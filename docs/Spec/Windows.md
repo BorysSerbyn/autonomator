@@ -4,7 +4,8 @@ The plan for procauto on Windows: what the Windows version is, where today's cod
 
 ## What it is
 - **The same three parts as on Linux**: the core and its CLI (`procauto.exe`), the tray (automator-tray, built for Windows) and the window app (automator-windows, Fyne), all through the CLI only, as on Linux
-- **Windows 10 (1809 or later) and 11, amd64**; arm64 when it builds and tests from the same runners at no extra cost
+- **Windows 10 (1809 or later) and 11, amd64**; on arm64 Windows the same amd64 build runs under Windows' emulation, with no arm64 asset
+- **Experimental**: the Windows version is offered as experimental in the guides and on its release asset
 - **Installed per user**, with no admin rights: the app in `%LOCALAPPDATA%\Programs\<Folder>\`, its config and data where `os.UserConfigDir` and the core's layout put them (`%APPDATA%`), the CLI on my user `PATH`
 - **Templates** name `windows` in `platforms` to be offered on Windows (`routines.Platforms` gains `windows`); one without `platforms` is offered everywhere, as now
 
@@ -27,7 +28,9 @@ Each per-OS piece gets a `_windows.go` file behind the interface it already has:
 | Downloaded executables (`programs/quarantine`) | the `Zone.Identifier` stream removed from what I trusted |
 | The scheduler's log (`cli/schedulerlog`) | the scheduler's own log file, as the tray's is (`frontend.log`), since there's no journal |
 | Permissions (`sysenv/permissions`) | `unsupported`, as most are on Linux: Windows asks for none the app's plugins declare |
-| Updates (`update`) | the asset `<app>-windows-amd64.zip`; unpacked with `archive/zip`; checked by its Authenticode signature (`WinVerifyTrust`) and the signer's name; installed by the PowerShell installer, which renames the running `.exe` aside before putting the new one in place |
+| Updates (`update`) | the asset `<app>-windows-amd64.zip`; unpacked with `archive/zip`; checked against `SHA256SUMS` as Linux's are (`verifyApp` does nothing, as on Linux); installed by the PowerShell installer, which renames the running `.exe` aside before putting the new one in place |
+| Finding `claude` (`agent.FindClaude`) | `PATH`, then `%USERPROFILE%\.local\bin\claude.exe`, where Claude Code's native installer puts it without always adding it to `PATH`; its settings are `%USERPROFILE%\.claude\settings.json`, which `os.UserHomeDir` already gives |
+| The status line command (`usage statusline install`) | quoted for PowerShell (`& '<path to procauto.exe>' usage statusline`), the shell Claude Code runs status line commands in on Windows |
 | Building from source (`update/build`) | not offered on Windows |
 
 Shared code that assumes Unix today, and changes with it:
@@ -51,8 +54,9 @@ Shared code that assumes Unix today, and changes with it:
 
 ## Distribution on Windows
 - **Release asset**: `<app>-windows-amd64.zip` (the CLI, the tray, the windows app, icons, templates, `install.ps1`), in `SHA256SUMS`
-- **Built and signed on GitHub's `windows-latest` runner** in the Release workflow (MinGW-w64 for the windows app); signed with a code-signing certificate held in the repository's secrets (Azure Trusted Signing or an OV certificate), and timestamped
-- **Installing**: `install.ps1` (one command: `irm <url>/install.ps1 | iex`), per user: unpacks the zip, adds the CLI to my user `PATH`, makes a Start menu shortcut with the AppUserModelID, runs `setup`; `uninstall` removes all of it, `--purge` my config and data too
+- **Built on GitHub's `windows-latest` runner** in the Release workflow (MinGW-w64 for the windows app), **unsigned**, as Linux's releases are: what's installed is checked against `SHA256SUMS` from the release
+- **Installing**: `install.ps1` (one command: `irm <url>/install.ps1 | iex`), per user: downloads the zip itself (so no browser marks it as from the web), checks it, unpacks it, clears any `Zone.Identifier` (`Unblock-File`), adds the CLI to my user `PATH`, makes a Start menu shortcut with the AppUserModelID, runs `setup`; `uninstall` removes all of it, `--purge` my config and data too
+- **Smart App Control**: where it's on (some clean installs of Windows 11), it blocks unsigned programs, so the app won't run; Getting started says so, and that turning it off is the way
 - **Homebrew** stays macOS and Linux; Windows has no package manager entry to begin with
 
 ## Build order
@@ -60,11 +64,15 @@ Shared code that assumes Unix today, and changes with it:
 2. **Packaging**: `make package-windows`, `install.ps1`, the Release workflow's Windows job (unsigned at first), and updates from one release to the next
 3. **The tray**: icon, menu, toasts, single instance, start at login
 4. **The windows app**: its build on the runner and its lock; its screens need no change
-5. **Signing and the guides**: the certificate, Getting started's Windows install, Troubleshooting's Windows logs; then Scope's "No Windows support" goes
-6. **On a real Windows PC**: install, setup with sign-ins, a routine, a hook, a program, notifications, start at login after a restart, and an update, before the release is announced
+5. **The guides**: Getting started's Windows install (and Smart App Control), Troubleshooting's Windows logs; then Scope's "No Windows support" becomes "experimental on Windows"
+6. **On Windows itself**: in the test VM (below): install, setup with sign-ins, a routine on the `claude-code` backend, a hook, a program, notifications, start at login after a restart, and an update from one release to the next
 
-## Open questions
-- Which code-signing route: Azure Trusted Signing (cheapest, needs an identity check) or an OV certificate on a hardware token (works with any CI, but the token can't sit on a GitHub runner)
-- Which Windows machine is the real-PC check: mine (a VM on the Mac is arm64 Windows) or someone else's
-- Whether arm64 is worth a second asset from the start
-- Whether `claude` on Windows (Claude Code's native installer, `claude.exe`) needs any change to how the `claude-code` backend finds and runs it
+## Testing on Windows
+- **CI**: the core's and the tray's tests on GitHub's `windows-latest` runner on each push, beside `make ci`'s cross-compiles
+- **A Windows 11 VM on my Mac**: Windows 11 arm64 under QEMU (HVF), headless, set up unattended, in `~/vms/windows11/` (`start.sh`, `stop.sh`, `ssh.sh`); driven over SSH, with Git for Windows and Go in it; its screen is read through VNC on localhost (QEMU's `screendump`), so the tray and the windows app can be looked at; the amd64 build runs there under emulation
+
+## Decisions
+These move to [[Spec/Technical Decisions|Technical Decisions]] when the port lands.
+- **Unsigned releases, as Linux's**: Windows code signing has no simple route for me: Azure Artifact Signing (about $10 a month) is reported to have paused onboarding individual developers (Microsoft Q&A, March 2026), and an OV certificate lives on a hardware token no GitHub runner can hold. Installing through `install.ps1` keeps SmartScreen out of the way (it checks only what a browser marked as downloaded); Smart App Control can't be got round without signing, and the Windows version is experimental. Signing is added once Artifact Signing takes individuals again
+- **amd64 only**: Windows on Arm runs amd64 programs under emulation, and the windows app's cgo build for arm64 would need a second toolchain (llvm-mingw) or runner
+- **A local VM over a borrowed PC**: it's always there, scriptable over SSH, and can be reset; what it can't show (a real GPU's OpenGL, a native amd64 CPU) the CI runner and the first people trying it do
