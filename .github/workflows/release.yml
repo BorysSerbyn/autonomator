@@ -115,7 +115,7 @@ jobs:
           path: build/dist/*
           if-no-files-found: error
 
-  # Windows, amd64 only and unsigned (experimental: docs/Spec/Windows.md):
+  # Windows, amd64 only and unsigned (experimental: Technical Requirements, Windows):
   # cross-compiled here, its install tested on Windows itself.
   # The Windows windows app (Fyne, so cgo): built natively with the runner's
   # MinGW-w64, as a GUI program.

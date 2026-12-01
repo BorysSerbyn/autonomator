@@ -956,3 +956,92 @@ A plugin bridging to a desktop app (iMCP) does nothing while the app is quit: it
 - **A setup step checking the app opens at login**: it can't be told reliably, so it would say no when it's yes
 - **Opening it only before a run**: setup and health would show nothing wrong until a run, and a hook's run waits on it
 - **Failing the connect without opening it**: the fix is opening it, which the app can do
+
+## Decision: Windows, experimental: unsigned, amd64 only, tested in a VM on my Mac
+The Windows version is the Linux one's parts built for Windows, offered as experimental. Releases are unsigned, as Linux's are: what's installed is checked against `SHA256SUMS`, and installing through `install.ps1` (which downloads the zip itself) keeps SmartScreen out of the way, since it checks only what a browser marked as downloaded. Smart App Control, where it's on, blocks unsigned programs and can't be got round; Getting started says so. Only amd64 is built: Windows on Arm runs it under emulation. It's tried in a Windows 11 arm64 VM on my Mac (QEMU, headless, driven over SSH, its screen read over VNC) and on GitHub's `windows-latest` runner.
+
+### Rejected
+- **Signing with Azure Artifact Signing** (about $10 a month): reported to have paused onboarding individual developers (Microsoft Q&A, March 2026); signing is added once it takes individuals again
+- **An OV certificate**: it lives on a hardware token no GitHub runner can hold
+- **An arm64 build too**: the windows app's cgo build for arm64 needs a second toolchain (llvm-mingw) or runner, for what emulation already runs
+- **A borrowed PC for testing**: not always there, not scriptable over SSH, can't be reset; what the VM can't show (a real GPU's OpenGL, a native amd64 CPU) the runner and the first people trying it do
+
+## Decision: on Windows, what starts detached gets a console that's never shown
+The scheduler, an update and `start`'s runs start with `CREATE_NO_WINDOW` (with `CREATE_NEW_PROCESS_GROUP`, and out of the starter's job where it allows): a console of their own, never shown, which the console programs they start (a routine's program, `claude`, the installer's commands) share.
+
+### Rejected
+- **`DETACHED_PROCESS`**: no console at all, so each console program it starts opens a window of its own, and `CTRL_BREAK_EVENT` can't reach them
+
+## Decision: the Windows scheduler starts at login through a launcher of its own, `automator-start`
+`procauto.exe` is a console program: started from the Run key it gets a console window of its own, and, its parent being Explorer, cobra takes it for a double-click and only says to run it from a terminal. The Run value runs `automator-start.exe <command>.exe login-items start`: a tiny GUI program that opens no window and runs the command with a console that's never shown, which starts the daemon detached.
+
+### Rejected
+- **The tray starting the scheduler**: turning the tray off at login would turn the scheduler off too
+- **The CLI built as a GUI program**: its output would be lost in terminals
+- **`conhost --headless`**: undocumented
+- **A Task Scheduler task**: a console program it starts at logon shows a window too, and running it without one needs my password stored or S4U, which can't reach my credentials
+
+## Decision: the Windows scheduler is stopped by a named event, else by its PID
+`login-items stop` sets `Local\<bundle ID>.Scheduler.Stop.<hash>`, which the daemon waits on, so its runs end and record how they ended; one still running 15 seconds later is ended by the PID it wrote. Starting at login is turned on and off in `StartupApproved\Run`, where Windows itself (Task Manager, Settings) does it.
+
+### Rejected
+- **A signal**: Windows has none another process can send
+- **`CTRL_BREAK_EVENT`**: it needs a console in common, which the detached daemon shares with nothing
+- **Terminating it at once**: its runs would be cut off unrecorded
+- **Deleting the Run value to turn it off**: it would lose what it runs, which only the installer knows
+
+## Decision: on Windows, a run's process tree stands in for its process group
+A program or an agent CLI runs in a process group of its own, asked to end with `CTRL_BREAK_EVENT`; killing it ends it and every process descended from it that started since it did, found by parent ID in a process snapshot.
+
+### Rejected
+- **A Job object (kill on close)**: `os/exec` can't start a process inside one (that needs it started suspended, put in the job, then resumed), and putting it in one after it starts misses what it starts at once
+
+## Decision: Windows' status line command is written for Git Bash and PowerShell alike
+Claude Code on Windows runs status line commands through Git Bash when it's installed, else PowerShell, whose quoting has no form in common: an unquoted path with forward slashes reads the same in both, and a short (8.3) name has no spaces. The status line I had before is run the same way.
+
+### Rejected
+- **PowerShell's `& '<path>'`**: Git Bash, where most Claude Code users on Windows have it, can't read it
+- **`cmd /c`**: neither shell runs it that way, so a status line written for them would break
+
+## Decision: Credential Manager values are kept in parts when long
+A credential holds at most 2,560 bytes, less than some OAuth tokens with their refresh tokens; a longer value is split across `<target>#1`, `#2`, …, the key's own credential saying how many. The Keychain and the Secret Service have no such limit, so only the Windows store splits.
+
+### Rejected
+- **Compressing it**: still unbounded
+- **A file beside the config, encrypted with DPAPI**: a second store to keep, where the OS's own is the rule
+
+## Decision: symlinks in a plugin's folder are copied as what they point to on Windows
+Making a symlink needs Developer Mode or an administrator there.
+
+### Rejected
+- **A directory junction**: it needs no rights, but holds an absolute path, which moving the staged copy into place would break; and junctions are only for folders
+
+## Decision: the Windows core is cross-compiled; only the windows app is built on Windows
+None of the core, `automator-start` and the tray needs cgo, so `make package-windows` builds them anywhere `make` and `zip` are; the windows app (cgo) is built on `windows-latest` with its MinGW-w64 in the release workflow, and locally in the Linux windows app's Docker image, which carries MinGW-w64 too. Only the install test needs Windows.
+
+### Rejected
+- **The whole package on a Windows runner**: `make`, `zip` and bash aren't its tools, for steps Linux does as well
+- **The windows app in Docker for releases too**: minutes cold on a runner, where MinGW-w64 is already installed
+
+## Decision: Windows' installer replaces `bin\` file by file
+Windows won't rename or delete a running `.exe`, nor the folder holding it, but will rename the `.exe`; during an update the CLI running it is running. `share\` is swapped whole; each file in `bin\` is renamed aside (`.old-<n>`) and removed by the next install.
+
+### Rejected
+- **Swapping the folder, as on macOS and Linux**: refused while anything in it runs
+- **Scheduling the old files' removal at reboot**: needs an administrator
+
+## Decision: the Windows tray's toasts go through PowerShell, their buttons through a URL scheme
+Toasts are shown through Windows' WinRT API by a short PowerShell run with no window; a click and a button open the app's own URL scheme, registered to `automator-tray --activate`, which hands them to the running tray as `--open` is. The AppUserModelID's name and icon are registered under `HKCU\Software\Classes\AppUserModelId\<ID>`.
+
+### Rejected
+- **A COM activator for the buttons**: a COM server the tray would register and implement in WinRT's vtables, with no cgo
+- **WinRT bindings in the tray**: a dependency or a vtable layer of its own, for toasts that are rare, where a second of PowerShell with no window is fine
+- **Balloon notifications** (`Shell_NotifyIcon`): no buttons, so no Acknowledge
+- **The AppUserModelID set on the Start menu shortcut**: that needs `IPropertyStore`, which PowerShell can't reach without compiling code
+
+## Decision: one Windows tray through a file lock and a Unix socket
+A lock on `tray.lock` makes one tray; `--open`, `--activate` and taking over reach it through `tray.sock`, as the windows app's window is held.
+
+### Rejected
+- **A named mutex**: it belongs to the thread that took it, which Go doesn't keep
+- **A named pipe**: a pipe server of the tray's own, where Go's `net` speaks Unix sockets on Windows 10 1803 and later

@@ -5,8 +5,8 @@ Back to [[Home]]. See also [[Spec/Requirements/Technical/Distribution|Technical:
 - **An app built on it chooses**: its releases can be public too, or private, for the people it invites, who sign in to GitHub to install and update it
 
 ## Install, update, uninstall
-- **Installable without building from source**, on macOS and Linux
-- **One command each** to install, update and uninstall, on both
+- **Installable without building from source**, on macOS and Linux, and on Windows (experimental: unsigned, amd64, which Windows on Arm runs emulated)
+- **One command each** to install, update and uninstall, on each
 - **Verified**: installing and updating only ever install a release verified as the one published, and nothing from it runs before that check passes
 - **Updates move only to published releases**, never to unreleased commits; a development build newer than the latest release is left alone. `update --check` only reports
 - **Updates say what's wrong**: when the releases can't be read (no network; for a private app, no GitHub access), updating says why and changes nothing
@@ -18,10 +18,10 @@ Back to [[Home]]. See also [[Spec/Requirements/Technical/Distribution|Technical:
 - **Checked every hour** by the scheduler (a private app's with the same GitHub sign-in as `update`), so the menu and Updates know of a newer release without asking GitHub; when the releases can't be read, Updates says why and nothing installs
 - **Release notes**: Updates shows the installed version's notes and a newer release's, as their GitHub releases have them (`update notes`)
 - **Uninstalling keeps my data**: config, routines, history, logs and secrets stay unless I ask for them to go too
-- **Starts at login**: install sets the scheduler, and the menu bar app on macOS or the tray in Linux desktop sessions, to start at login and starts them now (the tray only in a desktop session: a headless machine runs without it)
-- **Found where apps are**: on macOS the app is in `~/Applications`; on Linux install adds it to the desktop's app menu, and uninstall removes it
+- **Starts at login**: install sets the scheduler, and the menu bar app on macOS, the tray in Linux desktop sessions or the tray on Windows, to start at login and starts them now (the tray only in a desktop session: a headless machine runs without it)
+- **Found where apps are**: on macOS the app is in `~/Applications`; on Linux install adds it to the desktop's app menu, on Windows to the Start menu, and uninstall removes it
 - **Seamless dev updates**: reinstalling a local build is one quick command; no re-granting permissions, no re-entering secrets, no logging out; running apps restart on the new build
-- **Homebrew**: a private tap, for invited people (a cask on macOS, a formula on Linux)
+- **Homebrew**: a private tap, for invited people (a cask on macOS, a formula on Linux); Windows has no package manager entry
 
 ## Versions
 - **Every install is a known version**, following semantic versioning (major.minor.patch)

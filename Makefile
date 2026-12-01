@@ -10,7 +10,7 @@ SHELL := /bin/bash
 # do in the binary (automator.App) and when installing, so they agree.
 INSTALL_SH    ?= $(CURDIR)/install.sh
 # The app's Windows installer, when it has a Windows version (experimental:
-# docs/Spec/Windows.md); an app without one makes no Windows package
+# docs/Spec/Requirements/Technical/Distribution.md); an app without one makes no Windows package
 INSTALL_PS1   ?= $(dir $(INSTALL_SH))install.ps1
 # The Go module and the main package of the app's CLI
 GO_DIR        ?= $(CURDIR)/core

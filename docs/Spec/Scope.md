@@ -9,19 +9,18 @@ Back to [[Home]]. Details live in the [[Spec/Requirements/Functional/Functional 
 - **A scheduler** that starts at login, catches up after sleep within each routine's staleness, and records every due run; the same daemon runs the watchers and the hooks
 - **Permissions, known before the first run**: what runs code (a plugin, a program, a watcher) declares what the OS must allow it (input monitoring, notifications, …); a prompt needs its plugins'. The scheduler checks them as the app, and one that isn't granted is a problem before anything runs
 - **Guardrails**: a tool allowlist per routine, dry runs that intercept every write, and trust: a routine runs for real only while what it can reach is what I approved; a program, a watcher or a hook's program runs only while its executable is the one I approved, and a hook only while what it acts on is too. Event data reaches a hook's prompt marked as outside data
-- **Frontends over one core**: the `procauto` CLI (the API), automator-ui on macOS, a tray on Linux, and Claude or any MCP client through `procauto mcp serve`
+- **Frontends over one core**: the `procauto` CLI (the API), automator-ui on macOS, a tray on Linux and on Windows, and Claude or any MCP client through `procauto mcp serve`
 - **Around runs**: run history, memories, notifications (with a link, or waiting for me to acknowledge them), a usage limit per backend, `doctor`, templates to share routines, programs, hooks and watchers, a guided `setup`
-- **Distribution**: prebuilt, verified releases for macOS and Linux, one-command install, update and uninstall, automatic updates, a private Homebrew tap, and installing through an LLM (`AGENTS.md`)
+- **Distribution**: prebuilt, verified releases for macOS and Linux, and experimental ones for Windows, one-command install, update and uninstall, automatic updates, a private Homebrew tap, and installing through an LLM (`AGENTS.md`)
 
 ## What it isn't
 - Not a chat assistant or an open-ended agent: routines are fixed prompts run unattended, with no one answering questions mid-run
 - Not tied to any service: the engine knows no specific service; integrations are MCP servers I add
 - On Linux, no days-and-time picker for a routine's schedule: it's edited as its cron setting
-- No Windows support (the core cross-compiles for it, nothing more)
+- On Windows, experimental: unsigned (where Smart App Control is on, it blocks it) and amd64 only (Windows on Arm runs it emulated)
 - Memories are mine: routines never write them
 
 ## Not in scope
-- **Windows**: the core, the tray and the window app on Windows, planned in [[Spec/Windows|Windows]]
 - **The scheduler as one more source**: the scheduler's slots handed to the dispatcher that runs hooks, so a schedule is one more trigger under the hood; for now the scheduler keeps its own queue
 - **Watchers from plugins**: events from a plugin (an MCP server's resource subscriptions, say), beside watchers that are programs
 - **Programs compiled into a build**: programs a plugin registers as Go functions, beside the executables I add

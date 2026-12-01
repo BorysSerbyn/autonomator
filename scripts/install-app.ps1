@@ -2,7 +2,7 @@
 # share\<FOLDER> of the app's tree, bin\<COMMAND>.exe beside share). Its
 # install.env names the app (NAME, COMMAND, FOLDER) and its build. It's the
 # Windows counterpart of install-app.sh: install.ps1, `<COMMAND> update` and
-# `<COMMAND> uninstall` run it. Experimental (docs/Spec/Windows.md).
+# `<COMMAND> uninstall` run it. Experimental (docs/Spec/Requirements/Technical/Distribution.md).
 #
 # Usage (options as install-app.sh takes them, so the CLI passes the same):
 #   install-app.ps1 install [--to <path>]

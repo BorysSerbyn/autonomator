@@ -8,11 +8,11 @@ Process Automator runs **routines**: prompt files that a model (Claude) runs on 
 - **The model backend** runs routines: `claude-code` (Claude Code on your Claude plan), `claude-api` (an Anthropic API key, paid per token), `local` (your own model server, such as Ollama; experimental, untested) or `codex` (OpenAI's Codex CLI on your Codex sign-in; experimental, untested)
 - **The scheduler** starts at login and runs enabled routines on their schedules
 - **The `procauto` CLI** does everything; every command has `--help`
-- **The menu bar app** (macOS) shows whether all is well and lets you manage routines without a terminal; on Linux, **the tray** shows the same status, menu and notifications ([[Guides/The menu bar app|The menu bar app]])
+- **The menu bar app** (macOS) shows whether all is well and lets you manage routines without a terminal; on Linux and Windows, **the tray** shows the same status, menu and notifications ([[Guides/The menu bar app|The menu bar app]])
 - **The MCP server** gives Claude everything the CLI does ([[Guides/Using it from Claude|Using it from Claude]])
 
 ## Requirements
-- macOS 14 or later on a Mac with Apple silicon (Intel Macs aren't supported), or Linux (x86-64 or ARM64)
+- macOS 14 or later on a Mac with Apple silicon (Intel Macs aren't supported), Linux (x86-64 or ARM64), or, experimental, Windows 10 (1809 or later) or 11 (x64; on Windows on Arm it runs emulated)
 - [Claude Code](https://claude.com/claude-code) at the version `install.sh` names (`CLAUDE_CODE_MIN`) or later: the installer refuses an older one (`claude update`). Routines on another model backend don't need it: `--without-claude-code`. With only Codex installed, the installer goes ahead and runs routines on Codex
 - Linux only: `secret-tool` (package `libsecret-tools`) to keep sign-ins, and a systemd user session to start the scheduler at login. The tray needs a desktop with a system tray (StatusNotifierItem): on GNOME, the AppIndicator extension, which Ubuntu enables by default
 
@@ -37,8 +37,26 @@ It downloads the latest release for your machine, checks its checksum (and on ma
 |---|---|
 | macOS | `~/Applications/Process Automator.app` |
 | Linux | `~/.local/lib/process-automator` |
+| Windows | `%LOCALAPPDATA%\Programs\process-automator` |
 
 `./install.sh --help` lists its options (`--version`, `--from <archive>`, `--yes`, `--without-claude-code`).
+
+### On Windows (experimental)
+In PowerShell (no administrator needed):
+
+```powershell
+irm https://github.com/BorysSerbyn/process-automator/releases/latest/download/install.ps1 | iex
+```
+
+With options (`--yes`, `--version`, `--from <zip>`, `--without-claude-code`, as `install.sh` takes them): `& ([scriptblock]::Create((irm https://github.com/BorysSerbyn/process-automator/releases/latest/download/install.ps1))) --yes`.
+
+It checks Claude Code, downloads the latest release and checks its checksum, installs it for you alone, adds `procauto` to your `PATH` (a new terminal sees it), puts **Process Automator** in the Start menu, starts the scheduler and the tray now and at login, then offers to run setup.
+
+The Windows version is experimental:
+- **Unsigned**: releases are checked by checksum, not signed. Installing with `install.ps1` keeps SmartScreen from asking. **Smart App Control**, where it's on (some new Windows 11 installs: Windows Security › App & browser control), blocks unsigned programs, so the app won't run; turning it off is the way (Windows doesn't let you turn it back on without resetting)
+- **The tray's icon** goes to the taskbar's overflow (`^`) at first: drag it out, or turn it on in Settings › Personalization › Taskbar › Other system tray icons
+- **The window** (Setup, Settings, Routines…) needs OpenGL, which a PC's graphics driver has; where it can't open, the tray opens each screen as its command in a terminal
+- **Sign-ins** are kept in Credential Manager, which an SSH session can't reach: sign in from your desktop
 
 ### Building it from the checkout
 When there's no published release for your machine, `install.sh` says so. Build it instead:
@@ -66,7 +84,7 @@ Setup takes you through what the app needs, in order:
 6. **Sign-ins**: each server your routines use. One that needs something set up first walks you through it before asking for anything ([[Guides/Plugins and sign-ins|Plugins and sign-ins]])
 7. **Turn on routines**: what each routine can reach, for you to approve; one yes trusts it and runs it on its schedule ([[Guides/Routines#Turn it on|Turn it on]])
 
-Run it in a terminal with `procauto setup`, which asks before each step and skips what's done, or open **Finish Setup (N to do)…** from the menu bar or the Linux tray (also **Setup** in the app's window), which shows every step with a button for each. Run it again any time, e.g. after adding a routine. Until the required steps are done, the menu bar dot is red with "Setup isn't finished".
+Run it in a terminal with `procauto setup`, which asks before each step and skips what's done, or open **Finish Setup (N to do)…** from the menu bar or the tray (also **Setup** in the app's window), which shows every step with a button for each. Run it again any time, e.g. after adding a routine. Until the required steps are done, the menu bar dot is red with "Setup isn't finished".
 
 ## Update
 New releases install by themselves, as soon as no routine or hook is running, and a notification tells you; **Manage Updates…** in the menu bar app's or tray's menu turns that off, shows what's new, and checks and installs now (see [[Guides/The menu bar app#Updates|Updates]]). In a terminal, `procauto update` installs the latest release if it's newer (`--check` only reports; `update progress` says what one installing is doing; `update status` where updates stand). It verifies the download like the installer, replaces the app where it is and restarts it. Your routines, settings and sign-ins are kept.
@@ -75,7 +93,7 @@ New releases install by themselves, as soon as no routine or hook is running, an
 `procauto uninstall` removes the app, its `procauto` link and its login items. Your config, routines, history, logs and secrets stay, unless you add `--purge`.
 
 ## Where things are
-`procauto paths` shows where the app keeps its config file, routines folder, run status, history, notifications and templates. The data folder is `~/Library/Application Support/process-automator/` on macOS and `~/.config/process-automator/` on Linux; on macOS the scheduler logs to `~/Library/Logs/process-automator/scheduler.log`.
+`procauto paths` shows where the app keeps its config file, routines folder, run status, history, notifications and templates. The data folder is `~/Library/Application Support/process-automator/` on macOS, `~/.config/process-automator/` on Linux and `%APPDATA%\process-automator\` on Windows; on macOS the scheduler logs to `~/Library/Logs/process-automator/scheduler.log`, on Windows to `scheduler.log` in the data folder.
 
 ## On Linux
 The CLI and the scheduler work as on macOS. Only templates that run on Linux are offered. The scheduler is the systemd user unit `procauto-scheduler.service` (logs: `journalctl --user -u procauto-scheduler`). systemd runs it only while you're logged in: on a server, to run routines when you're not, turn on lingering once (`sudo loginctl enable-linger $USER`; the installer says so when it's off). If you set `XDG_CONFIG_HOME`, set it for systemd's user session too (`~/.config/environment.d/`), or the scheduler reads another config folder than `procauto` (the installer notes it).
@@ -83,3 +101,6 @@ The CLI and the scheduler work as on macOS. Only templates that run on Linux are
 In a desktop session the **tray** takes the menu bar app's place: the same icon and status dot, menu and notifications ([[Guides/The menu bar app#The Linux tray|The Linux tray]]). It starts at login from `~/.config/autostart/procauto-tray.desktop`, and the installer starts it at once when you install from the desktop. On a machine with no desktop nothing starts it, and the app works the same without it.
 
 On GNOME the tray shows only with the **AppIndicator extension**: Ubuntu enables it by default; elsewhere install "AppIndicator and KStatusNotifierItem Support" (package `gnome-shell-extension-appindicator`) and turn it on. KDE Plasma, Xfce, Cinnamon and most other desktops show it as they are.
+
+## On Windows
+Experimental (see [[#On Windows (experimental)|installing it]]). The CLI and the scheduler work as on macOS; only templates that run on Windows are offered. The scheduler and the **tray** start at login (Task Manager's Startup apps lists both, and turning one off there is the same as `procauto login-items disable`). The tray has the menu bar app's icon, status dot, menu and notifications; a notification waiting for you has an **Acknowledge** button. Programs are `.exe`, `.cmd`, `.bat` or `.ps1` files (Windows has no execute bit). `procauto uninstall` removes the app, its Start menu entry, its login items and its `PATH` entry.

@@ -40,7 +40,7 @@ jobs:
           go-version-file: core/go.mod
       - run: go test -race ./...
 
-  # The Windows version is experimental (docs/Spec/Windows.md): the core's
+  # The Windows version is experimental (Technical Requirements, Windows): the core's
   # tests on Windows itself, as Linux's run on Linux.
   core-windows:
     runs-on: windows-latest

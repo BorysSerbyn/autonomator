@@ -34,6 +34,12 @@ curl -fsSL https://github.com/BorysSerbyn/process-automator/releases/latest/down
 
 or from a checkout of the repository, `./install.sh --yes`.
 
+On Windows (experimental; tell them it's unsigned, and that Smart App Control, where it's on, blocks it), in PowerShell:
+
+```powershell
+& ([scriptblock]::Create((irm https://github.com/BorysSerbyn/process-automator/releases/latest/download/install.ps1))) --yes
+```
+
 It downloads the latest release for this machine, checks its checksum (and on macOS its signature), installs it (macOS: `~/Applications/Process Automator.app`; Linux: `~/.local/lib/process-automator`), links `procauto` into `~/.local/bin`, and starts the scheduler (and the menu bar app on macOS, or the tray in a Linux desktop session) now and at login. On a Linux machine without a desktop it says the tray starts only in desktop sessions: that's expected, nothing is missing. If a check fails, show them the error; don't work around it.
 
 **No published release for this machine** (install.sh says so): build it from a checkout instead (clone `https://github.com/BorysSerbyn/process-automator` first if there isn't one). On macOS:

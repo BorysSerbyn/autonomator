@@ -42,7 +42,8 @@ A routine stays red until its next run goes well (or you pause it).
 |---|---|
 | Scheduler (macOS) | `~/Library/Logs/process-automator/scheduler.log` |
 | Scheduler (Linux) | `journalctl --user -u procauto-scheduler` |
-| Tray and its window (Linux) | `frontend.log` in the data folder (started again past 1 MB; the one before is `frontend.log.old`): why a screen opened in a terminal, why the scheduler didn't start |
+| Scheduler (Windows) | `scheduler.log` in the data folder (`%APPDATA%\process-automator\`) |
+| Tray and its window (Linux, Windows) | `frontend.log` in the data folder (started again past 1 MB; the one before is `frontend.log.old`): why a screen opened in a terminal, why the scheduler didn't start |
 | Runs started in the background (`start`, **Run Now** in the menu bar app) | `start.log` in the data folder |
 | Updates (installed automatically, or from Updates) | `update.log` in the data folder |
 | Changes made by Claude through the MCP server | `mcp-changes.jsonl` in the data folder |
@@ -66,3 +67,8 @@ To send the logs another way, **Export Logs…** (or `procauto routines logs <na
 - **A secret "can't be read"** (`auth status` shows a problem, or a backend or routine says so): the Keychain (macOS) or keyring (Linux) holding it is locked. On macOS, unlock the login Keychain in Keychain Access. On Linux it says **"the keyring is locked"**: your secrets are in the Secret Service keyring, which is locked. A desktop session unlocks it when you log in; on a machine without one, unlock it yourself (for GNOME Keyring, `gnome-keyring-daemon --unlock`), then try again. Other `secret-tool` errors (no keyring running) are fixed the same way
 - **`notify_me` fails: "no desktop notification service is running"** (Linux): routines' notifications need a desktop session's notification service; on a machine without a desktop, leave `notify` out of the routine
 - **A local server isn't found by the scheduler**: give its command as an absolute path, or make sure it's on your login shell's `PATH`
+- **Windows: the app won't run, or Windows says it's blocked**: Smart App Control blocks unsigned programs, and the Windows version is unsigned. Turn it off (Windows Security › App & browser control › Smart App Control) to use it. SmartScreen asking ("Windows protected your PC") means the zip came through a browser: install with `install.ps1` instead, which downloads it itself
+- **Windows: no tray icon**: it's in the taskbar's overflow (`^`) until you drag it out (or Settings › Personalization › Taskbar › Other system tray icons). Not running at all: start **Process Automator** from the Start menu, and check Task Manager › Startup apps has it on
+- **Windows: screens open as text in a terminal**: the window couldn't open, usually for want of OpenGL (a graphics driver; on Windows on Arm, the GPU driver's, or Microsoft's OpenCL and OpenGL Compatibility Pack). `frontend.log` says why
+- **Windows: no notifications**: check Settings › System › Notifications allows **Process Automator** and that Do not disturb is off; `frontend.log` names a toast that couldn't be shown
+- **Windows: a sign-in can't be kept** ("A specified logon session does not exist"): Credential Manager isn't reachable from an SSH session; sign in from your desktop

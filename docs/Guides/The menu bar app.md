@@ -1,6 +1,6 @@
 Back to [[Home]]. See also [[Guides/Routines|Routines]], [[Guides/Writing a hook|Writing a hook]], [[Guides/Settings|Settings]], [[Guides/Troubleshooting|Troubleshooting]].
 
-The menu bar app (automator-ui, macOS) starts at login. On Linux the tray takes its place: see [[#The Linux tray|The Linux tray]]. It's an hourglass in the menu bar with a status dot, and one window for everything else; everything it does is also a `procauto` command.
+The menu bar app (automator-ui, macOS) starts at login. On Linux the tray takes its place: see [[#The Linux tray|The Linux tray]]; on Windows too: [[#The tray on Windows|The tray on Windows]]. It's an hourglass in the menu bar with a status dot, and one window for everything else; everything it does is also a `procauto` command.
 
 **Quit** stops the app: the menu bar app and the scheduler, so no routine runs until you open it again. Both start again at your next login, as before. **Opening the app** (**Process Automator** in `~/Applications`, Spotlight or Launchpad) starts the scheduler if it isn't running; opening it while it runs opens **Setup** while setup has steps left, else **Settings** (a click on one of its notifications opens only what it's about). In a terminal, `procauto login-items stop` and `procauto login-items start` do the same.
 
@@ -107,3 +107,6 @@ A screen opens in your terminal instead (`$TERMINAL`, else the first of `xdg-ter
 | Updates | `procauto update --ask` |
 
 On GNOME the tray needs the AppIndicator extension (Ubuntu has it on); see [[Guides/Getting started#On Linux|On Linux]].
+
+## The tray on Windows
+On Windows (experimental) the tray is the Linux one in the notification area, by the clock: the same icon and dot, menu, notifications and window. Windows 11 puts a new icon in the overflow (`^`): drag it onto the taskbar to keep it in sight. Its notifications are Windows' own; one waiting for you has an **Acknowledge** button, and a click opens what it's about. **Process Automator** in the Start menu opens the app as the Linux app menu's entry does. Where the window can't open (no OpenGL), a screen opens as its command (the table above) in a terminal window. It starts at login, as the scheduler does: Task Manager › Startup apps lists both. Its log is `frontend.log` in the data folder.
