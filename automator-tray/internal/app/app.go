@@ -27,6 +27,9 @@ type Info struct {
 	// Icons is the folder of the tray's icons (made from the app's logo
 	// when it was packaged).
 	Icons string
+	// URLScheme is the URL scheme the tray's notifications open on Windows
+	// (URL_SCHEME, which install-app.ps1 reads too); empty elsewhere.
+	URLScheme string
 }
 
 // IconsFolder is the tray's icons folder, beside install.env.
@@ -62,7 +65,7 @@ func Discover(exe, dir string) (Info, error) {
 	}
 	info := Info{
 		Name: env["NAME"], Command: env["COMMAND"], Version: env["VERSION"], BundleID: env["BUNDLE_ID"],
-		Icons: filepath.Join(dir, IconsFolder),
+		Icons: filepath.Join(dir, IconsFolder), URLScheme: env["URL_SCHEME"],
 	}
 	if info.Name == "" || info.Command == "" || strings.ContainsRune(info.Command, '/') {
 		return Info{}, fmt.Errorf("%s doesn't name the app (NAME, COMMAND)", filepath.Join(dir, "install.env"))

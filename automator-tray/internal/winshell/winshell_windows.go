@@ -2,6 +2,7 @@ package winshell
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -144,10 +145,16 @@ func Register(aumid, name, icon, scheme, exe string) error {
 // tray's own: each toast is a short PowerShell run with no window.
 type Toasts struct {
 	AUMID, Scheme string
+	// Gone is told each toast that's gone from the notification center
+	// (nothing more comes of it): it keeps an app's newest KeptToasts.
+	Gone func(id uint32)
 
 	mu   sync.Mutex
 	next uint32
 }
+
+// toastTimeout is how long showing a toast may take.
+const toastTimeout = 30 * time.Second
 
 // Notify shows a note as a toast and returns its ID.
 func (t *Toasts) Notify(n tray.Note) (uint32, error) {
@@ -155,10 +162,16 @@ func (t *Toasts) Notify(n tray.Note) (uint32, error) {
 	t.next++
 	id := t.next
 	t.mu.Unlock()
+	if t.Gone != nil && id > KeptToasts {
+		t.Gone(id - KeptToasts)
+	}
 	content := Toast{Title: n.Summary, Body: n.Body, Actions: n.Actions, Persistent: n.Persistent}.XML(t.Scheme, id)
-	cmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", pwsh.Encode(ToastScript))
+	ctx, cancel := context.WithTimeout(context.Background(), toastTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", pwsh.Encode(ToastScript))
 	cmd.Env = append(os.Environ(), ToastEnv(t.AUMID, content)...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}
+	cmd.WaitDelay = time.Second
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return 0, fmt.Errorf("showing a toast: %v: %s", err, strings.TrimSpace(string(out)))
 	}

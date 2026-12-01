@@ -37,7 +37,7 @@ func write(t *testing.T, path, body string, mode os.FileMode) {
 func TestDiscoverNamesTheAppFromItsPackage(t *testing.T) {
 	root := t.TempDir()
 	exe := tree(t, root, "acme-automator", "acme-auto",
-		"OS=linux\nNAME=\"Acme Automator\"\nCOMMAND=acme-auto\nFOLDER=acme-automator\nVERSION=2.1.0\nBUNDLE_ID=com.acme.acme-auto\nUI_LABEL=acme-auto-tray.desktop\n")
+		"OS=linux\nNAME=\"Acme Automator\"\nCOMMAND=acme-auto\nFOLDER=acme-automator\nVERSION=2.1.0\nBUNDLE_ID=com.acme.acme-auto\nUI_LABEL=acme-auto-tray.desktop\nURL_SCHEME=acme-auto-tray\n")
 	info, err := Discover(exe, "")
 	if err != nil {
 		t.Fatal(err)
@@ -45,6 +45,7 @@ func TestDiscoverNamesTheAppFromItsPackage(t *testing.T) {
 	want := Info{
 		Name: "Acme Automator", Command: "acme-auto", CLI: filepath.Join(root, "bin", "acme-auto"+ExeSuffix), Version: "2.1.0",
 		BundleID: "com.acme.acme-auto", Icons: filepath.Join(root, "share", "acme-automator", IconsFolder),
+		URLScheme: "acme-auto-tray",
 	}
 	if info != want {
 		t.Fatalf("got %+v\nwant %+v", info, want)

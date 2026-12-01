@@ -31,23 +31,41 @@ type Desk struct {
 	notifications Notifications
 	mu            sync.Mutex
 	handlers      map[uint32]func(action string)
+	// posting counts Notify calls under way, which the lock isn't held
+	// across (showing a note can take a second); early keeps the actions
+	// invoked meanwhile on notes with no handler yet, for their Post.
+	posting int
+	early   map[uint32]string
 }
 
 // NewDesk posts through n.
 func NewDesk(n Notifications) *Desk {
-	return &Desk{notifications: n, handlers: map[uint32]func(string){}}
+	return &Desk{notifications: n, handlers: map[uint32]func(string){}, early: map[uint32]string{}}
 }
 
-// Post shows a note; onAction (if any) gets each of its actions invoked.
+// Post shows a note; onAction (if any) gets each of its actions invoked,
+// one invoked before Notify returned too.
 func (d *Desk) Post(n Note, onAction func(action string)) error {
 	d.mu.Lock()
-	defer d.mu.Unlock() // held across Notify, so an action can't come before its handler
+	d.posting++
+	d.mu.Unlock()
 	id, err := d.notifications.Notify(n)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.posting--
+	action, invoked := d.early[id]
+	delete(d.early, id)
+	if d.posting == 0 {
+		clear(d.early) // other apps' notes', or ones without a handler
+	}
 	if err != nil {
 		return err
 	}
 	if onAction != nil {
 		d.handlers[id] = onAction
+		if invoked {
+			go onAction(action)
+		}
 	}
 	return nil
 }
@@ -60,6 +78,9 @@ func (d *Desk) CanAsk() bool { return d.notifications.CanAsk() }
 func (d *Desk) Invoked(id uint32, action string) {
 	d.mu.Lock()
 	h := d.handlers[id]
+	if h == nil && d.posting > 0 {
+		d.early[id] = action // perhaps a note still being posted
+	}
 	d.mu.Unlock()
 	if h != nil {
 		go h(action)

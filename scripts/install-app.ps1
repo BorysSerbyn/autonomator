@@ -52,6 +52,7 @@ foreach ($line in Get-Content -LiteralPath (Join-Path $here 'install.env')) {
 }
 $NAME = $cfg.NAME; $COMMAND = $cfg.COMMAND; $FOLDER = $cfg.FOLDER; $VERSION = $cfg.VERSION
 $UI_LABEL = $cfg.UI_LABEL; $SCHED_LABEL = $cfg.SCHED_LABEL; $KEYCHAIN_SERVICE = $cfg.KEYCHAIN_SERVICE; $BUNDLE_ID = $cfg.BUNDLE_ID
+$URL_SCHEME = $cfg.URL_SCHEME
 $coreRel = "bin\$COMMAND.exe"
 $trayRel = 'bin\automator-tray.exe'
 $startRel = 'bin\automator-start.exe'
@@ -270,7 +271,7 @@ function Uninstall-App {
         # (its AppUserModelID and URL scheme: automator-tray's winshell.Register).
         Remove-Item -LiteralPath (Shortcut-Path) -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath "HKCU:\Software\Classes\AppUserModelId\$BUNDLE_ID" -Recurse -ErrorAction SilentlyContinue
-        Remove-Item -LiteralPath "HKCU:\Software\Classes\$($COMMAND.ToLower())-tray" -Recurse -ErrorAction SilentlyContinue
+        if ($URL_SCHEME) { Remove-Item -LiteralPath "HKCU:\Software\Classes\$URL_SCHEME" -Recurse -ErrorAction SilentlyContinue }
     }
     if ($purge) {
         $pathsArgs = @()

@@ -49,9 +49,6 @@ func main() {
 	}
 }
 
-// scheme is the URL scheme the app's toasts open (<command>-tray).
-func scheme(info app.Info) string { return strings.ToLower(info.Command) + "-tray" }
-
 func run(dir string, open bool, activate string) error {
 	exe, err := os.Executable()
 	if err == nil {
@@ -102,10 +99,13 @@ func run(dir string, open bool, activate string) error {
 	openLog(info)
 	log.Printf("%s %s: started (pid %d)", info.Name, info.Version, os.Getpid())
 	aumid := info.BundleID
-	if err := winshell.Register(aumid, info.Name, filepath.Join(info.Icons, AppIcon), scheme(info), exe); err != nil {
+	if info.URLScheme == "" {
+		return fmt.Errorf("%s's install.env names no URL_SCHEME (its notifications' clicks)", info.Name)
+	}
+	if err := winshell.Register(aumid, info.Name, filepath.Join(info.Icons, AppIcon), info.URLScheme, exe); err != nil {
 		log.Printf("registering its notifications: %v", err)
 	}
-	toasts := &winshell.Toasts{AUMID: aumid, Scheme: scheme(info)}
+	toasts := &winshell.Toasts{AUMID: aumid, Scheme: info.URLScheme}
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
@@ -117,6 +117,7 @@ func run(dir string, open bool, activate string) error {
 	}
 	t := tray.New(info, v, toasts, tray.OpenWindow, systray.Quit)
 	v.choose = t.Choose
+	toasts.Gone = t.Desk().Closed
 	ln, err := winshell.Serve(folder, func(msg string) {
 		verb, arg, _ := strings.Cut(msg, " ")
 		switch verb {
@@ -125,8 +126,10 @@ func run(dir string, open bool, activate string) error {
 		case "quit":
 			systray.Quit()
 		case "activate":
-			if id, action, ok := winshell.ParseActivation(scheme(info), arg); ok {
+			if id, action, ok := winshell.ParseActivation(info.URLScheme, arg); ok {
+				// A toast acted on is gone: Windows sends nothing more of it.
 				t.Desk().Invoked(id, action)
+				t.Desk().Closed(id)
 			}
 		}
 	})

@@ -104,17 +104,24 @@ func (t Toast) XML(scheme string, id uint32) string {
 	return b.String()
 }
 
+// KeptToasts is how many of an app's toasts Windows' notification center
+// keeps: an older one is gone, and can't be clicked any more.
+const KeptToasts = 20
+
 // ToastScript shows a toast through Windows' WinRT toast API, run by
 // PowerShell. Its content (Toast.XML) and the app's AppUserModelID come from
 // the environment (ToastEnv), never written into the script: a note's text
 // comes from routines and plugins, and PowerShell reads more than ' as a
 // quote (‘ ’ ‚ ‛ too), so text written in could end the string and run.
-const ToastScript = `$ErrorActionPreference = 'Stop'
+const ToastScript = toastLoad + `
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($env:` + toastAppEnv + `).Show((New-Object Windows.UI.Notifications.ToastNotification $x))`
+
+// toastLoad loads the toast's XML into $x.
+const toastLoad = `$ErrorActionPreference = 'Stop'
 [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
 [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
 $x = New-Object Windows.Data.Xml.Dom.XmlDocument
-$x.LoadXml($env:` + toastXMLEnv + `)
-[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($env:` + toastAppEnv + `).Show((New-Object Windows.UI.Notifications.ToastNotification $x))`
+$x.LoadXml($env:` + toastXMLEnv + `)`
 
 const (
 	toastXMLEnv = "AUTOMATOR_TOAST_XML"
