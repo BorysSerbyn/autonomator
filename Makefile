@@ -117,7 +117,7 @@ export MACOS_INSTALL_ENV LINUX_INSTALL_ENV WINDOWS_INSTALL_ENV
 
 TIMED = TIMINGS="$(TIMINGS)" "$(CURDIR)/scripts/timed.sh"
 
-.PHONY: contracts help deps build build-core build-ui bundle package package-linux package-windowstest test-core test-tray test-windows test-ui lint fmt install uninstall release publish ci version clean check-identity
+.PHONY: contracts help deps build build-core build-ui bundle package package-linux package-windows test test-core test-tray test-windows test-ui lint fmt install uninstall release publish ci version clean check-identity
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
