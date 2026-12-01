@@ -97,7 +97,7 @@ func TestPluginFolderTrial(t *testing.T) {
 
 func TestPluginCommandTrial(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	if out, err := cli(t, cfg, "plugins", "add", "nope", "--command", "/does/not/exist"); err == nil || !strings.Contains(out, "nothing added") {
+	if out, err := cli(t, cfg, "plugins", "add", "nope", "--command", filepath.Join(t.TempDir(), "does-not-exist")); err == nil || !strings.Contains(out, "nothing added") {
 		t.Fatalf("a server that doesn't start was added: %s", out)
 	}
 	if b, _ := os.ReadFile(cfg); strings.Contains(string(b), "nope") {

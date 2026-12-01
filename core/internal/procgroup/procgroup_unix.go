@@ -5,6 +5,7 @@
 package procgroup
 
 import (
+	"os"
 	"os/exec"
 	"syscall"
 )
@@ -28,4 +29,11 @@ func Signal(cmd *exec.Cmd, kill bool) {
 		sig = syscall.SIGKILL
 	}
 	_ = syscall.Kill(-cmd.Process.Pid, sig)
+}
+
+// Interruptible makes cancelling cmd (made with exec.CommandContext)
+// interrupt it (SIGINT) rather than kill it, so it can record how it ended.
+// Call it before cmd starts.
+func Interruptible(cmd *exec.Cmd) {
+	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
 }

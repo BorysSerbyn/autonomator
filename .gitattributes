@@ -1,0 +1,3 @@
+# LF everywhere, Windows checkouts included: generated files (contracts/),
+# embedded guides and golden files are compared byte for byte.
+* text=auto eol=lf

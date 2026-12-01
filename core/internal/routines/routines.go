@@ -65,7 +65,7 @@ type Routine struct {
 	// Params are the routine's parameters (automator.parameters): inputs whose
 	// values are per-routine settings (routines.<name>.params.<param>).
 	Params []Param
-	// Platforms it runs on (automator.platforms: macos, linux); empty means all.
+	// Platforms it runs on (automator.platforms: macos, linux, windows); empty means all.
 	Platforms []string
 	// Backends it works with (automator.backends: llm.backend's values);
 	// empty means any.
@@ -171,7 +171,7 @@ func (p Param) Setting(routine string) settings.Setting {
 
 // Platforms are the platforms automator.platforms can name; Platform is
 // the one this process runs on.
-var Platforms = []string{"macos", "linux"}
+var Platforms = []string{"macos", "linux", "windows"}
 
 // Platform is this OS as routines name it.
 func Platform() string {

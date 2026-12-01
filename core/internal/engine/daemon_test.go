@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -230,9 +231,13 @@ func TestScheduledJobsHavePrograms(t *testing.T) {
 	add := func(name string) {
 		t.Helper()
 		src := t.TempDir()
-		_ = os.WriteFile(filepath.Join(src, "prog"), []byte("#!/bin/sh\ntrue\n"), 0o755)
+		prog := "prog"
+		if runtime.GOOS == "windows" {
+			prog = "prog.cmd"
+		}
+		_ = os.WriteFile(filepath.Join(src, prog), []byte("#!/bin/sh\ntrue\n"), 0o755)
 		desc := filepath.Join(src, programs.DescriptionFile)
-		_ = os.WriteFile(desc, []byte("executable: ./prog\nwrites: false\nschedule: \"0 9 * * *\"\n"), 0o600)
+		_ = os.WriteFile(desc, []byte("executable: ./"+prog+"\nwrites: false\nschedule: \"0 9 * * *\"\n"), 0o600)
 		if _, err := programs.Add(a.Layout.Programs(), name, desc, false); err != nil {
 			t.Fatal(err)
 		}

@@ -132,7 +132,7 @@ func TestParameters(t *testing.T) {
 	write("reserved", "automator.parameters:\n  - {name: today, type: string}\n")
 	write("badname", "automator.parameters:\n  - {name: Look-Back, type: string}\n")
 	write("noenum", "automator.parameters:\n  - {name: x, type: enum}\n")
-	write("badplatform", "automator.platforms: [windows]\n")
+	write("badplatform", "automator.platforms: [freebsd]\n")
 	write("badbackend", "automator.backends: [gpt]\n")
 	write("clionly", "automator.backends: [claude-code]\n")
 	write("oldname", "automator.backends: [api]\n") // claude-api's former name

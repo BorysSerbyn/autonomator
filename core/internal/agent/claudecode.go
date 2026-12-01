@@ -62,13 +62,19 @@ func (*ClaudeCode) Name() string { return "claude-code" }
 var ErrNoClaude = errors.New("claude-code backend: the `claude` CLI isn't on PATH (https://claude.com/claude-code)")
 
 // FindClaude locates the claude binary on PATH (which includes the user's
-// login-shell PATH, whoever started the command: see sysenv).
+// login-shell PATH, whoever started the command: see sysenv), else where
+// its installer puts it on this OS without always adding it to PATH.
 func FindClaude() (string, error) {
 	p, err := exec.LookPath("claude")
-	if err != nil {
-		return "", ErrNoClaude
+	if err == nil {
+		return p, nil
 	}
-	return p, nil
+	for _, p := range claudeInstalls() {
+		if p, err := exec.LookPath(p); err == nil {
+			return p, nil
+		}
+	}
+	return "", ErrNoClaude
 }
 
 // toolCallTimeout is how long an agent CLI lets one call to the app's tools

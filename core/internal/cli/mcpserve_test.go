@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -61,7 +62,11 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	for _, name := range []string{"claude", "codex"} {
-		_ = os.WriteFile(filepath.Join(fakeCLIDir, name), []byte("#!/bin/sh\necho 'tests never run "+name+"' >&2\nexit 1\n"), 0o700)
+		file, script := name, "#!/bin/sh\necho 'tests never run "+name+"' >&2\nexit 1\n"
+		if runtime.GOOS == "windows" {
+			file, script = name+".cmd", "@echo tests never run "+name+" 1>&2\r\n@exit /b 1\r\n"
+		}
+		_ = os.WriteFile(filepath.Join(fakeCLIDir, file), []byte(script), 0o700)
 	}
 	_ = os.Setenv("PATH", fakeCLIDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	agent.SetVersionForTests(func(name string) (string, error) {

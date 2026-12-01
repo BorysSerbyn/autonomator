@@ -1,4 +1,4 @@
-//go:build !unix
+//go:build !unix && !windows
 
 package cli
 
@@ -7,6 +7,7 @@ import (
 	"io"
 	"os/exec"
 	"runtime"
+	"strings"
 )
 
 // detach does nothing special on this OS.
@@ -16,3 +17,6 @@ func detach(*exec.Cmd) {}
 func runShell(string, io.Reader, io.Writer, io.Writer) error {
 	return errors.New("shell commands aren't supported on " + runtime.GOOS)
 }
+
+// shellQuote quotes a word for sh.
+func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }

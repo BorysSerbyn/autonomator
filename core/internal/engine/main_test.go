@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/BorysSerbyn/process-automator/core/internal/agent"
@@ -76,6 +77,9 @@ func fakeCLIsOnPath() (undo func()) {
 	}
 	for _, name := range []string{"claude", "codex"} {
 		script := "#!/bin/sh\necho 'tests never run " + name + "' >&2\nexit 1\n"
+		if runtime.GOOS == "windows" {
+			name, script = name+".cmd", "@echo tests never run "+name+" 1>&2\r\n@exit /b 1\r\n"
+		}
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(script), 0o700); err != nil {
 			panic(err)
 		}

@@ -19,6 +19,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/BorysSerbyn/process-automator/core/internal/engine"
+	"github.com/BorysSerbyn/process-automator/core/internal/procgroup"
 	"github.com/BorysSerbyn/process-automator/core/internal/product"
 	"github.com/BorysSerbyn/process-automator/core/pluginapi"
 )
@@ -466,7 +467,7 @@ func (s *automatorServer) run(ctx context.Context, req *sdk.CallToolRequest, t c
 	}
 	// A cancelled call interrupts the command rather than killing it, so it can
 	// record its outcome (a run marks itself failed) and stop what it started.
-	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
+	procgroup.Interruptible(cmd)
 	cmd.WaitDelay = 15 * time.Second
 	var stdout bytes.Buffer
 	cmd.Stdout = &stdout

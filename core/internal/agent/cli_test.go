@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -57,6 +58,9 @@ func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func TestCLIGivesToolsWhatTheyNeed(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("its stand-in agent CLI is a shell script")
+	}
 	fake := &fakeCLI{t: t}
 	tool := Tool{
 		Name: "secret_word", InputSchema: map[string]any{"type": "object"},

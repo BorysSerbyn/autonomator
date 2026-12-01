@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
 	"text/tabwriter"
 	"time"
 
@@ -198,6 +197,3 @@ func statusLineCommand(a *engine.App) (string, error) {
 	}
 	return command + " " + statusline.Marker, nil
 }
-
-// shellQuote quotes a word for sh.
-func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }

@@ -183,10 +183,20 @@ func readManifest(dir string) (pluginManifest, error) {
 	if m.Permissions, err = permissions.Check(manifestFile, m.Permissions); err != nil {
 		return m, err
 	}
-	if c := m.Command; !filepath.IsAbs(c) && strings.ContainsRune(c, filepath.Separator) && !insideDir(".", c) {
+	if c := m.Command; !filepath.IsAbs(c) && strings.ContainsAny(c, pathSeparators) && !insideDir(".", c) {
 		return m, fmt.Errorf("%s: command %q points outside the folder", manifestFile, c)
 	}
 	return m, nil
+}
+
+// pathSeparators are what separates a path's parts: / everywhere, and the
+// OS's own (\ on Windows), so a command with either is a path, not a name.
+const pathSeparators = "/" + string(filepath.Separator)
+
+// rooted is whether path doesn't depend on the folder it's in: absolute, or
+// on Windows starting at a drive's root (/etc/hosts) or naming a drive.
+func rooted(path string) bool {
+	return filepath.IsAbs(path) || filepath.VolumeName(path) != "" || path != "" && strings.ContainsRune(pathSeparators, rune(path[0]))
 }
 
 // insideDir reports whether rel, relative to base, stays inside base.
@@ -199,7 +209,7 @@ func insideDir(base, rel string) bool {
 // command path (./server) is resolved inside the folder.
 func (m pluginManifest) spec(dir string) pluginapi.ServerSpec {
 	cmd := m.Command
-	if !filepath.IsAbs(cmd) && strings.ContainsRune(cmd, filepath.Separator) {
+	if !filepath.IsAbs(cmd) && strings.ContainsAny(cmd, pathSeparators) {
 		cmd = filepath.Join(dir, cmd)
 	}
 	return pluginapi.ServerSpec{Description: m.Description, Command: cmd, Args: m.Args, Env: m.Env, Pairing: m.Pairing, Dir: dir}
@@ -305,10 +315,10 @@ func copyTree(src, dst string) error {
 			if err != nil {
 				return err
 			}
-			if filepath.IsAbs(link) || !insideDir(src, filepath.Join(filepath.Dir(rel), link)) {
+			if rooted(link) || !insideDir(src, filepath.Join(filepath.Dir(rel), link)) {
 				return fmt.Errorf("symlink %s points outside the folder (%s); replace it with a copy", rel, link)
 			}
-			return os.Symlink(link, target)
+			return copyLink(link, filepath.Join(filepath.Dir(path), link), target)
 		case info.Mode().IsRegular():
 			b, err := os.ReadFile(path)
 			if err != nil {

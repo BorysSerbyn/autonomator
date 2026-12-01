@@ -4,13 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/process-automator/core/internal/engine"
-
 	"github.com/BorysSerbyn/process-automator/core/internal/product"
+	"github.com/BorysSerbyn/process-automator/core/internal/update"
 )
 
 func newUninstallCmd() *cobra.Command {
@@ -43,11 +42,11 @@ func newUninstallCmd() *cobra.Command {
 			if err := engine.UninstallClaudeStatusLine(a); err != nil {
 				fmt.Fprintln(cmd.ErrOrStderr(), "warning: putting back your Claude Code status line:", err)
 			}
-			args := []string{installer, "uninstall", "--config", a.Layout.Config()}
+			args := []string{"uninstall", "--config", a.Layout.Config()}
 			if purge {
 				args = append(args, "--purge")
 			}
-			c := exec.CommandContext(cmd.Context(), "bash", args...)
+			c := update.InstallerCommand(cmd.Context(), installer, args...)
 			c.Stdout, c.Stderr = cmd.OutOrStdout(), cmd.ErrOrStderr()
 			return c.Run()
 		}),

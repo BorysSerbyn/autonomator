@@ -347,7 +347,14 @@ func goComments() (map[string]string, error) {
 	if err := r.AddGoComments(gopath.Join(module, filepath.ToSlash(relCwd)), relInternal); err != nil {
 		return nil, err
 	}
-	return r.CommentMap, nil
+	// Keys start with package paths, which the extractor joins (path.Join)
+	// with file paths: on Windows those have backslashes, so ..\cli is left
+	// unresolved.
+	comments := make(map[string]string, len(r.CommentMap))
+	for k, v := range r.CommentMap {
+		comments[gopath.Clean(strings.ReplaceAll(k, `\`, "/"))] = v
+	}
+	return comments, nil
 }
 
 // --- settings schema ---------------------------------------------------------

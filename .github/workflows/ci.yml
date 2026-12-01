@@ -40,6 +40,22 @@ jobs:
           go-version-file: core/go.mod
       - run: go test -race ./...
 
+  # The Windows version is experimental (docs/Spec/Windows.md): the core's
+  # tests on Windows itself, as Linux's run on Linux.
+  core-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: core
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: core/go.mod
+      - run: go test ./...
+
   automator-ui:
     runs-on: macos-latest
     defaults:

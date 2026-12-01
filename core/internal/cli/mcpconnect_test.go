@@ -151,7 +151,8 @@ func TestMCPConnect(t *testing.T) {
 		t.Errorf("second connect: %s %v", out, err)
 	}
 	// One whose command is gone isn't connected; connect replaces it.
-	_ = os.WriteFile(filepath.Join(dir, ".claude.json"), []byte(`{"mcpServers":{"procauto":{"command":"/gone/procauto","args":["mcp","serve"]}}}`), 0o600)
+	gone := filepath.ToSlash(filepath.Join(t.TempDir(), "gone", "procauto"))
+	_ = os.WriteFile(filepath.Join(dir, ".claude.json"), []byte(`{"mcpServers":{"procauto":{"command":"`+gone+`","args":["mcp","serve"]}}}`), 0o600)
 	if s, _ = step(); s.Done {
 		t.Errorf("a server whose command is gone counts: %+v", s)
 	}

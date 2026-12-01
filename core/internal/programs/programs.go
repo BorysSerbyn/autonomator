@@ -392,8 +392,8 @@ func Install(store, name, file string, raw []byte, exe string, replace bool) err
 			return fmt.Errorf("its executable: %w", err)
 		case !info.Mode().IsRegular():
 			return fmt.Errorf("its executable %s isn't a file", exe)
-		case info.Mode().Perm()&0o111 == 0:
-			return fmt.Errorf("its executable %s can't be run (chmod +x it)", exe)
+		case !IsExecutable(exe, info):
+			return errors.New(notExecutable(exe))
 		}
 	}
 	dir := filepath.Join(store, name)

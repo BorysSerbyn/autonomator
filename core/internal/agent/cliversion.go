@@ -164,7 +164,8 @@ var runVersion = func(ctx context.Context, path string) ([]byte, error) {
 func SetVersionForTests(version func(name string) (string, error)) (undo func()) {
 	saved := runVersion
 	runVersion = func(_ context.Context, path string) ([]byte, error) {
-		v, err := version(strings.TrimSuffix(filepath.Base(path), ".exe"))
+		base := filepath.Base(path) // claude, claude.exe, claude.cmd
+		v, err := version(strings.TrimSuffix(base, filepath.Ext(base)))
 		return []byte(v), err
 	}
 	forgetVersions()

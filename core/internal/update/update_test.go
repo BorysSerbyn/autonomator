@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -183,14 +184,14 @@ func TestUntarGzAndFindInstaller(t *testing.T) {
 	archive := writeTarGz(t, []tarEntry{
 		{name: "app/", typ: tar.TypeDir, mode: 0o755},
 		{name: "app/bin/procauto", body: "bin", typ: tar.TypeReg, mode: 0o755},
-		{name: "app/share/process-automator/install-app.sh", body: "#!/bin/sh", typ: tar.TypeReg, mode: 0o755},
+		{name: "app/share/process-automator/" + InstallerName, body: "#!/bin/sh", typ: tar.TypeReg, mode: 0o755},
 		{name: "app/share/process-automator/templates/x.prompt", body: "x", typ: tar.TypeReg, mode: 0o644},
 	})
 	dir := t.TempDir()
 	if err := untarGz(archive, dir); err != nil {
 		t.Fatal(err)
 	}
-	if fi, err := os.Stat(filepath.Join(dir, "app", "bin", "procauto")); err != nil || fi.Mode().Perm()&0o100 == 0 {
+	if fi, err := os.Stat(filepath.Join(dir, "app", "bin", "procauto")); err != nil || runtime.GOOS != "windows" && fi.Mode().Perm()&0o100 == 0 {
 		t.Fatalf("binary not unpacked executable: %v %v", fi, err)
 	}
 	app, script, err := findInstaller(dir)

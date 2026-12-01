@@ -70,7 +70,8 @@ func TestClaudeCodeMCPServer(t *testing.T) {
 	if _, ok, _ := p.MCPServer("other"); ok {
 		t.Error("found a server that isn't there")
 	}
-	_ = os.WriteFile(path, []byte(`{"mcpServers":{"app":{"command":"/gone/app"}}}`), 0o600)
+	gone := filepath.ToSlash(filepath.Join(t.TempDir(), "gone", "app"))
+	_ = os.WriteFile(path, []byte(`{"mcpServers":{"app":{"command":"`+gone+`"}}}`), 0o600)
 	if problem, _ := ClaudeMCPProblem(p, "app"); problem == "" {
 		t.Error("a server whose command is gone, no problem")
 	}

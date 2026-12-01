@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"os/exec"
+	"runtime"
 	"testing"
 	"time"
 
@@ -64,6 +65,9 @@ func runFor(ctx context.Context, t *testing.T, a *Agent) time.Duration {
 // A run's deadline ends the tool calls its agent CLI made, so a plugin
 // waiting on something that never answers doesn't keep the run going.
 func TestARunsEndEndsItsToolCalls(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("its stand-in agent CLI is a shell script")
+	}
 	called, cancelled := make(chan struct{}), make(chan struct{})
 	a := waitingAgent(func(ctx context.Context) {
 		close(called)

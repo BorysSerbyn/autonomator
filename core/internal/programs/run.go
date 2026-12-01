@@ -101,11 +101,11 @@ type Execution struct {
 var DisplayEnv = []string{"DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "XDG_SESSION_TYPE", "XDG_CURRENT_DESKTOP"}
 
 // Environment is what a program runs with, and nothing else from the app's
-// own: a fixed PATH, HOME, TMPDIR, the desktop session's DisplayEnv that are
-// set, and vars (secrets, what the run is for).
+// own: a fixed PATH, HOME, TMPDIR, the desktop session's DisplayEnv and the
+// OS's own variables that are set, and vars (secrets, what the run is for).
 func Environment(home string, vars map[string]string) []string {
 	env := []string{"PATH=" + DefaultPath, "HOME=" + home, "TMPDIR=" + os.TempDir()}
-	for _, k := range DisplayEnv {
+	for _, k := range append(slices.Clone(DisplayEnv), systemEnv...) {
 		if v, ok := os.LookupEnv(k); ok && v != "" {
 			env = append(env, k+"="+v)
 		}
@@ -140,7 +140,8 @@ func Exec(ctx context.Context, inv Invocation) (*Execution, error) {
 		defer close(copied)
 		_, _ = io.Copy(out, r)
 	}()
-	cmd := exec.Command(inv.Executable, inv.Args...)
+	name, args := command(inv.Executable, inv.Args)
+	cmd := exec.Command(name, args...)
 	cmd.Dir = inv.Dir
 	cmd.Env = append(slices.Clone(inv.Env), ResultEnv+"="+resultPath, NotifyEnv+"="+notifyPath)
 	cmd.Stdout, cmd.Stderr = w, w

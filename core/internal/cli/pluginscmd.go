@@ -165,7 +165,7 @@ func newPluginsAddCmd() *cobra.Command {
 			if exists && !replace {
 				return fmt.Errorf("%q already exists; use --replace to replace it", name)
 			}
-			if c := spec.Command; c != "" && strings.ContainsRune(c, filepath.Separator) && !filepath.IsAbs(c) {
+			if c := spec.Command; c != "" && strings.ContainsAny(c, pathSeparators) && !filepath.IsAbs(c) {
 				return fmt.Errorf("--command %q: use an absolute path (it runs from the scheduler, not from here)", c)
 			}
 			fmt.Fprintf(cmd.ErrOrStderr(), "Trying %s: starting it, MCP handshake, listing its tools…\n", name)

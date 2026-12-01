@@ -40,10 +40,6 @@ import (
 // SumsName is the checksums file every release carries (sha256sum format).
 const SumsName = "SHA256SUMS"
 
-// InstallerName is the installer script inside an artifact, next to its
-// templates (macOS: Contents/Resources; Linux: share/process-automator).
-const InstallerName = "install-app.sh"
-
 // maxDownload caps an artifact's size, and maxSums a SHA256SUMS file's.
 const (
 	maxDownload = 512 << 20
@@ -396,7 +392,7 @@ func (s Source) Install(ctx context.Context, r Release, appRoot, teamID string, 
 		return err
 	}
 	step("Installing " + r.Tag)
-	cmd := exec.CommandContext(ctx, "bash", script, "install", "--to", appRoot)
+	cmd := InstallerCommand(ctx, script, "install", "--to", appRoot)
 	cmd.Stdout, cmd.Stderr = out, out
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("install %s: %w", r.Tag, err)

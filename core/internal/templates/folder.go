@@ -342,7 +342,7 @@ func checkFolder(t Template, all []Template) error {
 		}
 		if t.Build == nil {
 			info, err := os.Stat(filepath.Join(t.Dir, rel))
-			if err != nil || !info.Mode().IsRegular() || info.Mode()&0o111 == 0 {
+			if err != nil || !programs.IsExecutable(filepath.Join(t.Dir, rel), info) {
 				errs = append(errs, fmt.Errorf("its executable %s isn't there, or can't be run (or declare a build)", rel))
 			}
 		}

@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -37,7 +38,7 @@ func TestAutoUpdatePass(t *testing.T) {
 		if startErr != nil {
 			return nil, startErr
 		}
-		return exec.Command("true"), nil
+		return exec.Command(os.Args[0], "-test.run=^$"), nil // this test binary, running nothing
 	}
 	now := time.Now()
 	// Checked a minute ago: no check now (tests never reach GitHub).

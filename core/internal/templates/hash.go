@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/BorysSerbyn/process-automator/core/internal/programs"
 )
 
 // A template's hash is its content's: a routine template's file, a folder
@@ -68,7 +70,7 @@ func (t Template) folderHash() (string, error) {
 				return err
 			}
 			exec := "-"
-			if info.Mode()&0o111 != 0 {
+			if programs.IsExecutable(path, info) {
 				exec = "x"
 			}
 			entries = append(entries, entry{rel, rel + " " + exec + " " + h})
