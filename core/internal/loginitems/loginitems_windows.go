@@ -26,8 +26,9 @@ import (
 // installer (install-app.ps1) writes: the tray, and the scheduler (`login-items
 // start`, which starts the daemon detached, with no window). Starting at login
 // is whether Windows' StartupApproved list (Task Manager's Startup apps)
-// has the value turned off. The scheduler is the daemon process holding the
-// daemon lock; it's stopped through a named event, then by its PID file.
+// has the value turned off. The scheduler is the daemon holding the daemon
+// lock; it runs while its named stop event exists, and is stopped through
+// it, else by its PID file.
 
 // Labels are the tray's and the scheduler's Run values.
 func Labels() map[string]string {
@@ -156,17 +157,48 @@ func StopEventName(lockPath string) string {
 // daemonLock is the daemon's lock in dataDir (engine.Layout.DaemonLock).
 func daemonLock(dataDir string) string { return filepath.Join(dataDir, "daemon.lock") }
 
-// lockHeld is whether a daemon holds the lock at path.
-func lockHeld(path string) (bool, error) {
-	unlock, err := filelock.Lock(path, false)
-	if errors.Is(err, filelock.ErrHeld) {
-		return true, nil
+// startLock is held while the scheduler is being started, so two starts at
+// once (the scheduler's and the tray's Run values, at login) start one.
+func startLock(dataDir string) string { return filepath.Join(dataDir, "scheduler-start.lock") }
+
+// WritePID writes this process's PID to the PID file at path.
+func WritePID(path string) error { return os.WriteFile(path, []byte(strconv.Itoa(os.Getpid())), 0o600) }
+
+// RemovePID removes the PID file at path if it's this process's, never
+// another daemon's.
+func RemovePID(path string) {
+	if pid, err := readPID(path); err == nil && pid == uint32(os.Getpid()) {
+		_ = os.Remove(path)
 	}
+}
+
+func readPID(path string) (uint32, error) {
+	b, err := os.ReadFile(path)
 	if err != nil {
-		return false, err
+		return 0, err
 	}
-	unlock()
-	return false, nil
+	pid, err := strconv.ParseUint(strings.TrimSpace(string(b)), 10, 32)
+	return uint32(pid), err
+}
+
+// scheduler is what starting and stopping the daemon does outside the
+// app's files (tests replace it: they never start a daemon or end a
+// process).
+var scheduler schedulerOS = winScheduler{}
+
+type schedulerOS interface {
+	// up is whether a daemon runs for the lock at lock: its stop event exists
+	// (the daemon holds it open from before it takes the lock until after
+	// it lets go). Asking never takes the lock, which would stop a daemon
+	// taking it at that moment.
+	up(lock string) bool
+	// spawn starts `daemon` detached, with no window, its output appended to
+	// the scheduler's log in dataDir.
+	spawn(dataDir string) error
+	// ask sets the stop event of the daemon for lock (false: there's none).
+	ask(lock string) bool
+	// end ends the daemon pid, and what it started (its runs).
+	end(pid uint32) error
 }
 
 func isSchedulerRunning(string) (bool, error) {
@@ -174,37 +206,83 @@ func isSchedulerRunning(string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return lockHeld(daemonLock(data))
+	return scheduler.up(daemonLock(data)), nil
 }
 
 // schedulerWait is how long starting and stopping wait for the daemon.
 var schedulerWait = 15 * time.Second
 
-// waitLock waits until the lock at path is held (or not), up to schedulerWait.
-func waitLock(path string, held bool) bool {
+// waitUp waits until the daemon for lock runs (or doesn't), up to
+// schedulerWait.
+func waitUp(lock string, up bool) bool {
 	for deadline := time.Now().Add(schedulerWait); ; {
-		if h, err := lockHeld(path); err == nil && h == held {
+		if scheduler.up(lock) == up {
 			return true
 		}
 		if time.Now().After(deadline) {
 			return false
 		}
-		time.Sleep(100 * time.Millisecond)
+		time.Sleep(50 * time.Millisecond)
 	}
 }
 
-// startScheduler starts `daemon` detached, with no window, its output
-// appended to the scheduler's log.
+// startScheduler starts the daemon, one start at a time: one started
+// meanwhile is left running.
 func startScheduler(string) error {
 	data, err := schedulerData()
 	if err != nil {
 		return err
 	}
-	exe, err := os.Executable()
+	if err := os.MkdirAll(data, 0o700); err != nil {
+		return err
+	}
+	unlock, err := filelock.Lock(startLock(data), true)
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(data, 0o700); err != nil {
+	defer unlock()
+	lock := daemonLock(data)
+	if scheduler.up(lock) {
+		return nil
+	}
+	if err := scheduler.spawn(data); err != nil {
+		return fmt.Errorf("starting the scheduler: %w", err)
+	}
+	if !waitUp(lock, true) {
+		return fmt.Errorf("the scheduler didn't start: see %s", SchedulerLog(data))
+	}
+	return nil
+}
+
+// stopScheduler asks the daemon to stop (its stop event), so its runs
+// record how they ended; one still running after schedulerWait is ended by
+// the PID it wrote, with what it started.
+func stopScheduler(string) error {
+	data, err := schedulerData()
+	if err != nil {
+		return err
+	}
+	lock := daemonLock(data)
+	if scheduler.ask(lock) && waitUp(lock, false) || !scheduler.up(lock) {
+		return nil
+	}
+	pid, err := readPID(SchedulerPIDFile(data))
+	if err != nil {
+		return fmt.Errorf("the scheduler didn't stop, and its PID can't be read: %w", err)
+	}
+	if err := scheduler.end(pid); err != nil {
+		return fmt.Errorf("ending the scheduler (PID %d): %w", pid, err)
+	}
+	return nil
+}
+
+type winScheduler struct{}
+
+func (winScheduler) up(lock string) bool { return winproc.EventExists(StopEventName(lock)) }
+
+func (winScheduler) spawn(data string) error {
+	exe, err := os.Executable()
+	if err != nil {
 		return err
 	}
 	log, err := os.OpenFile(SchedulerLog(data), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
@@ -214,43 +292,39 @@ func startScheduler(string) error {
 	defer func() { _ = log.Close() }()
 	cmd := exec.Command(exe, "daemon")
 	cmd.Stdout, cmd.Stderr = log, log
-	if err := winproc.StartDetached(cmd); err != nil {
-		return fmt.Errorf("starting the scheduler: %w", err)
-	}
-	if !waitLock(daemonLock(data), true) {
-		return fmt.Errorf("the scheduler didn't start: see %s", SchedulerLog(data))
-	}
-	return nil
+	return winproc.StartDetached(cmd)
 }
 
-// stopScheduler asks the daemon to stop (its stop event), so its runs
-// record how they ended; one that hasn't stopped by schedulerWait is ended.
-func stopScheduler(string) error {
-	data, err := schedulerData()
+func (winScheduler) ask(lock string) bool {
+	name, err := windows.UTF16PtrFromString(StopEventName(lock))
+	if err != nil {
+		return false
+	}
+	ev, err := windows.OpenEvent(windows.EVENT_MODIFY_STATE, false, name)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = windows.CloseHandle(ev) }()
+	return windows.SetEvent(ev) == nil
+}
+
+// end ends the daemon pid, once it's known to be this app's (its executable
+// is this one, or this one put aside by an update: <name>.exe.old-<n>), and
+// every process it started since it started.
+func (winScheduler) end(pid uint32) error {
+	exe, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	lock := daemonLock(data)
-	if name, err := windows.UTF16PtrFromString(StopEventName(lock)); err == nil {
-		if ev, err := windows.OpenEvent(windows.EVENT_MODIFY_STATE, false, name); err == nil {
-			_ = windows.SetEvent(ev)
-			_ = windows.CloseHandle(ev)
-			if waitLock(lock, false) {
-				return nil
-			}
-		}
+	image := winproc.ImagePath(pid)
+	if !strings.HasPrefix(strings.ToLower(filepath.Base(image)), strings.ToLower(filepath.Base(exe))) {
+		return fmt.Errorf("process %d isn't the scheduler (%s)", pid, image)
 	}
-	b, err := os.ReadFile(SchedulerPIDFile(data))
-	if err != nil {
-		return fmt.Errorf("the scheduler didn't stop, and its PID can't be read: %w", err)
+	since, _ := winproc.Created(pid)
+	if err := winproc.Terminate(pid); err != nil {
+		return err
 	}
-	pid, err := strconv.ParseUint(strings.TrimSpace(string(b)), 10, 32)
-	if err != nil {
-		return fmt.Errorf("the scheduler didn't stop, and its PID file is corrupt: %w", err)
-	}
-	if err := winproc.Terminate(uint32(pid)); err != nil {
-		return fmt.Errorf("ending the scheduler (PID %d): %w", pid, err)
-	}
+	winproc.EndDescendants(pid, since, time.Time{})
 	return nil
 }
 

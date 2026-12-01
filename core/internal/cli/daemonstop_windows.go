@@ -3,27 +3,21 @@ package cli
 import (
 	"context"
 	"errors"
-	"os"
-	"strconv"
 
 	"golang.org/x/sys/windows"
 
 	"github.com/BorysSerbyn/process-automator/core/internal/engine"
-	"github.com/BorysSerbyn/process-automator/core/internal/filelock"
 	"github.com/BorysSerbyn/process-automator/core/internal/loginitems"
 )
 
 // daemonContext ends ctx when the daemon is asked to stop: on Windows,
 // which can't signal a process that shares no console, by its named stop
-// event (`login-items stop` sets it). Its PID is written, for ending one
-// that doesn't stop. Another daemon already running is left alone (this one
-// won't get its lock). done cleans up.
+// event (`login-items stop` sets it), which it holds open while it runs
+// (`login-items` tells it runs by that). Its PID is written, for ending one
+// that doesn't stop. With the event already there, another daemon runs: this
+// one won't get its lock, and leaves the event and the PID file alone. done
+// cleans up, the event last (the daemon's lock is let go by then).
 func daemonContext(ctx context.Context, a *engine.App) (_ context.Context, done func()) {
-	if unlock, err := filelock.Lock(a.Layout.DaemonLock(), false); errors.Is(err, filelock.ErrHeld) {
-		return ctx, func() {}
-	} else if err == nil {
-		unlock()
-	}
 	name, err := windows.UTF16PtrFromString(loginitems.StopEventName(a.Layout.DaemonLock()))
 	if err != nil {
 		return ctx, func() {}
@@ -33,14 +27,15 @@ func daemonContext(ctx context.Context, a *engine.App) (_ context.Context, done 
 		return ctx, func() {}
 	}
 	if errors.Is(err, windows.ERROR_ALREADY_EXISTS) {
-		_ = windows.ResetEvent(ev) // set for a daemon that's gone
+		_ = windows.CloseHandle(ev)
+		return ctx, func() {}
 	}
 	pidFile := loginitems.SchedulerPIDFile(a.Layout.Data())
-	_ = os.WriteFile(pidFile, []byte(strconv.Itoa(os.Getpid())), 0o600)
+	_ = loginitems.WritePID(pidFile)
 	ctx, stopWatching := onEvent(ctx, ev)
 	return ctx, func() {
 		stopWatching()
-		_ = os.Remove(pidFile)
+		loginitems.RemovePID(pidFile)
 		_ = windows.CloseHandle(ev)
 	}
 }

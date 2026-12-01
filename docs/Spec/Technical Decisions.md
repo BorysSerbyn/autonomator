@@ -982,13 +982,14 @@ The scheduler, an update and `start`'s runs start with `CREATE_NO_WINDOW` (with 
 - **A Task Scheduler task**: a console program it starts at logon shows a window too, and running it without one needs my password stored or S4U, which can't reach my credentials
 
 ## Decision: the Windows scheduler is stopped by a named event, else by its PID
-`login-items stop` sets `Local\<bundle ID>.Scheduler.Stop.<hash>`, which the daemon waits on, so its runs end and record how they ended; one still running 15 seconds later is ended by the PID it wrote. Starting at login is turned on and off in `StartupApproved\Run`, where Windows itself (Task Manager, Settings) does it.
+`login-items stop` sets `Local\<bundle ID>.Scheduler.Stop.<hash>`, which the daemon waits on, so its runs end and record how they ended; one still running 15 seconds later is ended by the PID it wrote, with its runs. The daemon holds that event open while it runs, so whether it exists is whether a daemon runs: asking never touches the daemon lock. Starts take a lock of their own, so the two Run values starting it at login start one. Starting at login is turned on and off in `StartupApproved\Run`, where Windows itself (Task Manager, Settings) does it.
 
 ### Rejected
 - **A signal**: Windows has none another process can send
 - **`CTRL_BREAK_EVENT`**: it needs a console in common, which the detached daemon shares with nothing
 - **Terminating it at once**: its runs would be cut off unrecorded
 - **Deleting the Run value to turn it off**: it would lose what it runs, which only the installer knows
+- **Asking whether it runs by trying the daemon lock**: the daemon takes it once, without waiting, so a check holding it at that moment made the daemon exit as if another ran
 
 ## Decision: on Windows, a run's process tree stands in for its process group
 A program or an agent CLI runs in a process group of its own, asked to end with `CTRL_BREAK_EVENT`; killing it ends it and every process descended from it that started since it did, found by parent ID in a process snapshot.
