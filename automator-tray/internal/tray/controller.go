@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log"
-	"os/exec"
 	"reflect"
 	"strings"
 	"sync"
@@ -302,13 +301,5 @@ func (t *Tray) Alert(title, text string) {
 	_ = t.desk.Post(Note{Summary: title, Body: text}, nil)
 }
 
-// OpenURL opens a link in the desktop's default browser (xdg-open), not
-// waiting for it.
-func OpenURL(url string) error {
-	cmd := exec.Command("xdg-open", url)
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	go func() { _ = cmd.Wait() }()
-	return nil
-}
+// OpenURL opens a link in the desktop's default browser, not waiting for it.
+func OpenURL(url string) error { return openURL(url) }

@@ -1,4 +1,4 @@
-//go:build !linux
+//go:build !linux && !windows
 
 // automator-tray is the Linux tray of an app built on process-automator
 // (macOS has automator-ui).

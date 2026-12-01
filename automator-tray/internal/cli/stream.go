@@ -38,6 +38,7 @@ func (c CLI) Follow(ctx context.Context, onStatus func(*RunStatus)) {
 func (c CLI) watch(ctx context.Context, onStatus func(*RunStatus)) error {
 	cmd := exec.CommandContext(ctx, c.Path, "status", "--watch")
 	endWithParent(cmd)
+	noWindow(cmd)
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		return err

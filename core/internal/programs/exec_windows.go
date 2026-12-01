@@ -19,7 +19,7 @@ var DefaultPath = sysenv.RegistryPath()
 // program as the app has them (without SystemRoot, even the network fails).
 var systemEnv = []string{
 	"SystemRoot", "SystemDrive", "windir", "ComSpec", "PATHEXT", "OS",
-	"USERPROFILE", "USERNAME", "USERDOMAIN", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA",
+	"USERPROFILE", "USERNAME", "USERDOMAIN", "COMPUTERNAME", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA",
 	"ProgramData", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432",
 	"CommonProgramFiles", "CommonProgramFiles(x86)", "CommonProgramW6432",
 	"PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS", "PSModulePath", "TEMP", "TMP",

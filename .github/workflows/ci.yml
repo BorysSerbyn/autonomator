@@ -55,6 +55,11 @@ jobs:
         with:
           go-version-file: core/go.mod
       - run: go test ./...
+      # The tray's packages that run on Windows: the others' tests stand in
+      # for the CLI with shell scripts (Linux's tray).
+      - name: Tray (Windows packages)
+        working-directory: automator-tray
+        run: go test ./internal/app/ ./internal/winshell/ ./internal/desktop/ ./cmd/...
 
   automator-ui:
     runs-on: macos-latest

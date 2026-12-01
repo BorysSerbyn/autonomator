@@ -164,16 +164,21 @@ package-linux: ## Release artifact for Linux (build/dist), for LINUX_ARCH=amd64|
 	  "$(BUILD)/linux-$(LINUX_ARCH)/install.env" "$(BUILD)/linux-$(LINUX_ARCH)/automator-tray" "$(BUILD)/linux-$(LINUX_ARCH)/tray" \
 	  $(if $(filter docker,$(LINUX_WINDOWS)),"$(BUILD)/linux-$(LINUX_ARCH)/automator-windows")
 
-package-windows: ## Release artifact for Windows amd64 (build/dist; experimental, unsigned): the core, templates, installer
+package-windows: ## Release artifact for Windows amd64 (build/dist; experimental, unsigned): the core, the tray, templates, installer
 	@[ -f "$(INSTALL_PS1)" ] || { echo "package-windows: this app has no Windows installer ($(INSTALL_PS1))"; exit 1; }
 	@mkdir -p "$(BUILD)/windows-amd64"
 	cd "$(GO_DIR)" && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags '$(LINUX_LDFLAGS)' \
 	  -o "$(BUILD)/windows-amd64/$(CLI).exe" $(MAIN)
 	cd "$(GO_DIR)" && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags '-s -w -H windowsgui' \
 	  -o "$(BUILD)/windows-amd64/automator-start.exe" github.com/BorysSerbyn/process-automator/core/cmd/automator-start
+	cd "$(TRAY_DIR)" && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags '-s -w -H windowsgui' \
+	  -o "$(BUILD)/windows-amd64/automator-tray.exe" .
+	rm -rf "$(BUILD)/windows-amd64/tray"
+	cd "$(TRAY_DIR)" && go run ./cmd/trayicons "$(LOGO)" "$(BUILD)/windows-amd64/tray"
 	@printf '%s\n' "$$WINDOWS_INSTALL_ENV" > "$(BUILD)/windows-amd64/install.env"
 	TEMPLATES="$(TEMPLATES)" scripts/package.sh windows "$(BUILD)/windows-amd64/$(CLI).exe" "$(DIST)" \
-	  "$(BUILD)/windows-amd64/install.env" "$(BUILD)/windows-amd64/automator-start.exe"
+	  "$(BUILD)/windows-amd64/install.env" "$(BUILD)/windows-amd64/automator-start.exe" \
+	  "$(BUILD)/windows-amd64/automator-tray.exe" "$(BUILD)/windows-amd64/tray"
 
 contracts: ## Regenerate contracts/ (CLI reference, output schemas, settings schema) from code
 	cd core && go run ./cmd/gencontracts ../contracts
@@ -192,9 +197,9 @@ test-windows:
 test-ui:
 	cd automator-ui && swift test
 
-lint: ## Lint Go and Swift (the tray as built for Linux, too; the windows app as built here, with cgo)
+lint: ## Lint Go and Swift (the tray as built for Linux and Windows, too; the windows app as built here, with cgo)
 	cd core && golangci-lint run
-	cd automator-tray && golangci-lint run && GOOS=linux golangci-lint run
+	cd automator-tray && golangci-lint run && GOOS=linux golangci-lint run && GOOS=windows golangci-lint run
 	cd automator-tray/windows && golangci-lint run
 	cd automator-ui && swift format lint --recursive --strict Sources Tests
 
@@ -224,7 +229,7 @@ ci: ## The checks CI ran, here: tests, lint, Linux/Windows builds, shellcheck, t
 	@$(TIMED) "test: automator-ui (swift)" '$(MAKE) test-ui'
 	@$(TIMED) "lint" '$(MAKE) lint'
 	@$(TIMED) "cross-compile: core (linux, windows)" 'cd core && GOOS=linux go build ./... && GOOS=windows go build ./...'
-	@$(TIMED) "cross-compile: tray (linux amd64, arm64)" 'cd automator-tray && for arch in amd64 arm64; do CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build ./... || exit 1; done'
+	@$(TIMED) "cross-compile: tray (linux amd64, arm64; windows amd64)" 'cd automator-tray && for arch in amd64 arm64; do CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build ./... || exit 1; done && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./...'
 	@$(TIMED) "shellcheck" 'if command -v shellcheck >/dev/null; then shellcheck install.sh scripts/*.sh; \
 	  else echo "shellcheck skipped: not installed (make deps)"; fi'
 	@$(TIMED) "test: install-app.sh" 'scripts/test-install-app.sh'

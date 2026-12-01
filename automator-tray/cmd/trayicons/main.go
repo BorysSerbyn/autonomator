@@ -27,6 +27,7 @@ import (
 
 	"github.com/BorysSerbyn/process-automator/automator-tray/internal/desktop"
 	"github.com/BorysSerbyn/process-automator/automator-tray/internal/tray"
+	"github.com/BorysSerbyn/process-automator/automator-tray/internal/winshell"
 )
 
 // The icons' sizes: the tray's frames (the desktop scales them to its
@@ -87,7 +88,19 @@ func run(logo, out string) error {
 	if err != nil {
 		return err
 	}
-	return writePNG(filepath.Join(out, "app.png"), icon)
+	if err := writePNG(filepath.Join(out, "app.png"), icon); err != nil {
+		return err
+	}
+	// And as an .ico, for Windows' Start menu shortcut.
+	b, err := os.ReadFile(filepath.Join(out, "app.png"))
+	if err != nil {
+		return err
+	}
+	ico, err := winshell.ICO(b)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(out, "app.ico"), ico, 0o644)
 }
 
 // mask renders a one-colour SVG at size×size: its alpha is the shape.

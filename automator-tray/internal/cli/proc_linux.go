@@ -9,3 +9,6 @@ import (
 func endWithParent(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGTERM}
 }
+
+// noWindow: a command opens no window here.
+func noWindow(*exec.Cmd) {}

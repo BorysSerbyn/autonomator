@@ -48,6 +48,7 @@ func (c CLI) exec(limit time.Duration, args []string) ([]byte, error) {
 	}
 	defer cancel()
 	cmd := exec.CommandContext(ctx, c.Path, args...)
+	noWindow(cmd)
 	// What it started that keeps its output open isn't waited for long.
 	cmd.WaitDelay = 5 * time.Second
 	var stdout, stderr bytes.Buffer

@@ -19,7 +19,7 @@ func tree(t *testing.T, root, folder, command, env string) string {
 		}
 	}
 	write(t, filepath.Join(share, "install.env"), env, 0o644)
-	write(t, filepath.Join(root, "bin", command), "#!/bin/sh\n", 0o755)
+	write(t, filepath.Join(root, "bin", command+ExeSuffix), "#!/bin/sh\n", 0o755)
 	tray := filepath.Join(root, "bin", "automator-tray")
 	write(t, tray, "", 0o755)
 	return tray
@@ -43,7 +43,7 @@ func TestDiscoverNamesTheAppFromItsPackage(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := Info{
-		Name: "Acme Automator", Command: "acme-auto", CLI: filepath.Join(root, "bin", "acme-auto"), Version: "2.1.0",
+		Name: "Acme Automator", Command: "acme-auto", CLI: filepath.Join(root, "bin", "acme-auto"+ExeSuffix), Version: "2.1.0",
 		BundleID: "com.acme.acme-auto", Icons: filepath.Join(root, "share", "acme-automator", IconsFolder),
 	}
 	if info != want {

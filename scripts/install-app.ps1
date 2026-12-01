@@ -51,7 +51,7 @@ foreach ($line in Get-Content -LiteralPath (Join-Path $here 'install.env')) {
     if ($line -match '^([A-Z_]+)=(.*)$') { $cfg[$Matches[1]] = $Matches[2].Trim().Trim('"') }
 }
 $NAME = $cfg.NAME; $COMMAND = $cfg.COMMAND; $FOLDER = $cfg.FOLDER; $VERSION = $cfg.VERSION
-$UI_LABEL = $cfg.UI_LABEL; $SCHED_LABEL = $cfg.SCHED_LABEL; $KEYCHAIN_SERVICE = $cfg.KEYCHAIN_SERVICE
+$UI_LABEL = $cfg.UI_LABEL; $SCHED_LABEL = $cfg.SCHED_LABEL; $KEYCHAIN_SERVICE = $cfg.KEYCHAIN_SERVICE; $BUNDLE_ID = $cfg.BUNDLE_ID
 $coreRel = "bin\$COMMAND.exe"
 $trayRel = 'bin\automator-tray.exe'
 $startRel = 'bin\automator-start.exe'
@@ -183,8 +183,30 @@ function Login-Items([string]$app) {
         if ($LASTEXITCODE -ne 0) {
             [Console]::Error.WriteLine("The scheduler didn't start: ``$COMMAND login-items start`` says why.")
         }
+        # The scheduler first: opening the app starts it if it isn't running,
+        # which mustn't race the start above.
+        if (Test-Path -LiteralPath $tray) {
+            Set-Shortcut $app $tray
+            Start-Process -FilePath $tray
+            Write-Output "Login item: $UI_LABEL (the tray; started)"
+        }
     }
     Write-Output "Login item: $SCHED_LABEL (scheduler log: $COMMAND paths shows the data folder; scheduler.log there)"
+}
+
+# Shortcut-Path: the app's Start menu shortcut.
+function Shortcut-Path { Join-Path ([Environment]::GetFolderPath('Programs')) "$NAME.lnk" }
+
+# Set-Shortcut <app> <tray>: the Start menu shortcut, which opens the app
+# (the tray with --open: the running one opens a window, or it starts).
+function Set-Shortcut([string]$app, [string]$tray) {
+    $link = (New-Object -ComObject WScript.Shell).CreateShortcut((Shortcut-Path))
+    $link.TargetPath = $tray
+    $link.Arguments = '--open'
+    $link.WorkingDirectory = Split-Path -Parent $tray
+    $link.IconLocation = (Join-Path $app "share\$FOLDER\tray\app.ico") + ',0'
+    $link.Description = $NAME
+    $link.Save()
 }
 
 function Install-App {
@@ -244,6 +266,11 @@ function Uninstall-App {
             Remove-ItemProperty -LiteralPath $approvedKey -Name $label -ErrorAction SilentlyContinue
         }
         Remove-From-Path (Join-Path $root 'bin')
+        # The Start menu shortcut, and what the tray registers for its toasts
+        # (its AppUserModelID and URL scheme: automator-tray's winshell.Register).
+        Remove-Item -LiteralPath (Shortcut-Path) -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath "HKCU:\Software\Classes\AppUserModelId\$BUNDLE_ID" -Recurse -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath "HKCU:\Software\Classes\$($COMMAND.ToLower())-tray" -Recurse -ErrorAction SilentlyContinue
     }
     if ($purge) {
         $pathsArgs = @()

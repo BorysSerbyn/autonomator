@@ -33,7 +33,7 @@ type Info struct {
 const IconsFolder = "tray"
 
 // Discover finds the app of the tray at exe, from the Linux tree it was
-// packaged in: exe is <root>/bin/automator-tray, the CLI <root>/bin/<COMMAND>,
+// packaged in: exe is <root>/bin/automator-tray, the CLI <root>/bin/<COMMAND> (.exe on Windows),
 // and <root>/share/<FOLDER>/ holds install.env and the tray's icons. dir,
 // when set, is that share folder (development and tests).
 func Discover(exe, dir string) (Info, error) {
@@ -70,8 +70,8 @@ func Discover(exe, dir string) (Info, error) {
 	if info.Version == "" {
 		info.Version = "dev"
 	}
-	info.CLI = filepath.Join(filepath.Dir(exe), info.Command)
-	if st, err := os.Stat(info.CLI); err != nil || st.IsDir() || st.Mode()&0o111 == 0 {
+	info.CLI = filepath.Join(filepath.Dir(exe), info.Command+ExeSuffix)
+	if st, err := os.Stat(info.CLI); err != nil || !Runnable(info.CLI, st) {
 		return Info{}, fmt.Errorf("no %s CLI beside the tray (%s)", info.Name, info.CLI)
 	}
 	return info, nil

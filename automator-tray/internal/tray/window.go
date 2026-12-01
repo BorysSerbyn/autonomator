@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/BorysSerbyn/process-automator/automator-tray/internal/app"
 )
 
 // WindowKind is one of the app's screens (automator-ui's), each shown in
@@ -156,12 +158,12 @@ func openWindow(getenv func(string) string, cliPath string, w Window, terminal f
 // (`automator-windows <kind> [<name> [review | run <id>]]`), or nil when it isn't installed
 // beside the CLI, or there's no display to show it on.
 func WindowsCommand(getenv func(string) string, cliPath string, w Window) []string {
-	if getenv("DISPLAY") == "" && getenv("WAYLAND_DISPLAY") == "" {
-		log.Printf("the %s window: no display (DISPLAY, WAYLAND_DISPLAY); opening it in a terminal", w.Kind)
+	if why := noDisplay(getenv); why != "" {
+		log.Printf("the %s window: %s; opening it in a terminal", w.Kind, why)
 		return nil
 	}
-	exe := filepath.Join(filepath.Dir(cliPath), WindowsApp)
-	if st, err := os.Stat(exe); err != nil || st.IsDir() || st.Mode()&0o111 == 0 {
+	exe := filepath.Join(filepath.Dir(cliPath), WindowsApp+app.ExeSuffix)
+	if st, err := os.Stat(exe); err != nil || !app.Runnable(exe, st) {
 		log.Printf("the %s window: no windows app at %s; opening it in a terminal", w.Kind, exe)
 		return nil
 	}
@@ -179,12 +181,10 @@ func WindowsCommand(getenv func(string) string, cliPath string, w Window) []stri
 
 // openInTerminal runs w's CLI command in my terminal.
 func openInTerminal(cliPath string, w Window) error {
-	argv, err := TerminalCommand(os.Getenv, exec.LookPath, append([]string{cliPath}, w.Command()...))
+	cmd, err := terminal(append([]string{cliPath}, w.Command()...))
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(argv[0], argv[1:]...)
-	detach(cmd)
 	if err := cmd.Start(); err != nil {
 		return err
 	}

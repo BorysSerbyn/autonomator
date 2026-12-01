@@ -75,6 +75,10 @@ try {
     $cli = Join-Path $app "bin\$command.exe"
     if (-not (Test-Path -LiteralPath $cli)) { Fail "no CLI at $cli" }
     if (-not (Test-Path -LiteralPath (Join-Path $app 'bin\automator-start.exe'))) { Fail 'no automator-start beside the CLI (it starts the scheduler at login)' }
+    if (-not (Test-Path -LiteralPath (Join-Path $app 'bin\automator-tray.exe'))) { Fail 'no tray beside the CLI' }
+    foreach ($icon in 'app.ico', 'app.png', 'status-green-dim.png') {
+        if (-not (Test-Path -LiteralPath (Join-Path $app "share\$folder\tray\$icon"))) { Fail "the tray's icons lack $icon" }
+    }
 
     Write-Output '--- use'
     & $cli version
