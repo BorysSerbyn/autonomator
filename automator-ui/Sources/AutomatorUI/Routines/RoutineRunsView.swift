@@ -120,7 +120,11 @@ struct RunDetail: View {
                 if let result = entry.result {
                     resultView(result)
                 } else if let text = entry.reason ?? entry.error {
-                    Text(text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    HStack(alignment: .top) {
+                        Text(text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 8)
+                        CopyButton(text: text)
+                    }
                 }
                 if let program = entry.program {
                     ProgramRunView(run: program, finishedAt: entry.finishedAt)
@@ -164,9 +168,12 @@ struct RunDetail: View {
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(12)
+                .padding(.trailing, 20)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(
-                    Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                )
+                .copyable(result.text)
         }
         if let calls = result.calls, !calls.isEmpty {
             ToolCallsView(calls: calls)
@@ -239,14 +246,16 @@ struct ProgramRunView: View {
             .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
             .padding(10)
+            .padding(.trailing, 20)
             .frame(maxWidth: .infinity, alignment: .leading)
         let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
         if output.split(separator: "\n", omittingEmptySubsequences: false).count > Self.scrollingLines {
             ScrollView { text }
                 .frame(height: 320)
                 .background(Color.primary.opacity(0.035), in: shape)
+                .copyable(output)
         } else {
-            text.background(Color.primary.opacity(0.035), in: shape)
+            text.background(Color.primary.opacity(0.035), in: shape).copyable(output)
         }
     }
 }
@@ -360,13 +369,15 @@ struct CallResultView: View {
             .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
             .padding(8)
+            .padding(.trailing, 20)
             .frame(maxWidth: .infinity, alignment: .leading)
         if text.split(separator: "\n", omittingEmptySubsequences: false).count > 16 || text.count > 1500 {
             ScrollView { label }
                 .frame(height: 220)
                 .background(Color.primary.opacity(0.035), in: shape)
+                .copyable(text)
         } else {
-            label.background(Color.primary.opacity(0.035), in: shape)
+            label.background(Color.primary.opacity(0.035), in: shape).copyable(text)
         }
     }
 }
@@ -410,6 +421,8 @@ struct ArgumentsView: View {
                     .font(.caption.monospaced())
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                CopyButton(text: argument.value)
             }
         }
     }
@@ -464,10 +477,14 @@ struct EventView: View {
             }
             let data = event.dataText
             if !data.isEmpty {
-                Text(verbatim: data)
-                    .font(.caption.monospaced())
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .top) {
+                    Text(verbatim: data)
+                        .font(.caption.monospaced())
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    CopyButton(text: data)
+                }
             }
         }
         .padding(10)

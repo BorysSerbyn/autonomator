@@ -700,7 +700,8 @@ func toolCalls(res *cli.RunResult, open bool, toggle func()) fyne.CanvasObject {
 			arg := widget.NewLabelWithStyle(a, fyne.TextAlignLeading, fyne.TextStyle{Monospace: true})
 			arg.Wrapping = fyne.TextWrapBreak
 			arg.SizeName = captionSize
-			row.Add(padded(-8, -4, 24, 0, arg))
+			arg.Selectable = true
+			row.Add(padded(-8, -4, 24, 0, withCopy(arg, a)))
 		}
 		switch {
 		case c.Error != "":
@@ -710,7 +711,8 @@ func toolCalls(res *cli.RunResult, open bool, toggle func()) fyne.CanvasObject {
 			out := widget.NewLabelWithStyle("→ "+c.Result, fyne.TextAlignLeading, fyne.TextStyle{Monospace: true})
 			out.Wrapping = fyne.TextWrapBreak
 			out.SizeName = captionSize
-			row.Add(padded(-8, -4, 24, 0, out))
+			out.Selectable = true
+			row.Add(padded(-8, -4, 24, 0, withCopy(out, c.Result)))
 		}
 		if note := clippedText(c); note != "" {
 			row.Add(padded(0, 0, 24, 0, quiet(note)))

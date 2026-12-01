@@ -194,12 +194,13 @@ func (h *runHistory) detail(id string) fyne.CanvasObject {
 		if res.Evidence != "" {
 			evidence := quiet(res.Evidence)
 			evidence.Wrapping = fyne.TextWrapWord
+			evidence.Selectable = true
 			box.Add(evidence)
 		}
 		if res.Text != "" {
 			out := text(res.Text)
 			out.Selectable = true
-			box.Add(card(true, padded(4, 4, 6, 6, out)))
+			box.Add(card(true, withCopy(padded(4, 4, 6, 6, out), res.Text)))
 		}
 		box.Add(toolCalls(res, h.openCalls[id], func() {
 			h.openCalls[id] = !h.openCalls[id]
@@ -209,7 +210,9 @@ func (h *runHistory) detail(id string) fyne.CanvasObject {
 		box.Add(container.NewBorder(nil, nil, quiet(tokens), report))
 	} else {
 		if t := firstNonEmpty(e.Reason, e.Error); t != "" {
-			box.Add(text(t))
+			l := text(t)
+			l.Selectable = true
+			box.Add(withCopy(l, t))
 		}
 		if p := e.Program; p != nil {
 			box.Add(programRun(*p, e.FinishedAt, h.now()))
@@ -243,7 +246,7 @@ func events(list []cli.Event, now time.Time) fyne.CanvasObject {
 		if data := e.DataText(); data != "" {
 			d := mono(data)
 			d.SizeName = captionSize
-			row.Add(padded(-8, 0, 0, 0, d))
+			row.Add(withCopy(padded(-8, 0, 0, 0, d), data))
 		}
 		rows = append(rows, padded(2, 2, 6, 6, row))
 	}

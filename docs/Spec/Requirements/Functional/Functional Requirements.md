@@ -133,7 +133,7 @@ Managing the app is possible entirely from macOS's menu bar app (automator-ui), 
   - status: last run (when, outcome, reason), next run, why it can't be scheduled
   - its schedule in plain words (e.g. "At 09:20, Monday through Friday"), edited with a days-and-time picker or a custom cron
   - what it can reach (trusting it is turning it on, above)
-  - its runs: what each did, its tool calls and writes, and its output
+  - its runs: what each did, its tool calls and writes, and its output; every block of a run's text (its reply or reason, a tool's arguments and result, a program's output, an event's data) can be selected, and has a copy button
   - controls: run now or dry run, stop, pause/resume, delete
   - **Export Logs…** (the zip, shown in the file manager) and **Report a Bug…**: a title, what happened, and **Attach logs** (off until I tick it, saying the logs hold the runs' text and tool results); it opens the issue in my browser, saying it's filed from my GitHub account and public on a public repository, and after it, which file to drag onto the issue
   - its memories (see, add, remove) and its own settings

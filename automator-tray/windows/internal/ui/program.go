@@ -131,7 +131,7 @@ func programRun(p cli.ProgramRun, finished *time.Time, now time.Time) fyne.Canva
 		scroll.SetMinSize(fyne.NewSize(0, 320))
 		out = scroll
 	}
-	box.Add(card(true, out))
+	box.Add(card(true, withCopy(out, p.Output)))
 	if p.OutputTruncated {
 		box.Add(secondary("It printed more than is kept: this is its start and its end, with what was left out marked between them."))
 	}
