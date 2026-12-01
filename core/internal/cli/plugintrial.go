@@ -318,7 +318,7 @@ func copyTree(src, dst string) error {
 			if rooted(link) || !insideDir(src, filepath.Join(filepath.Dir(rel), link)) {
 				return fmt.Errorf("symlink %s points outside the folder (%s); replace it with a copy", rel, link)
 			}
-			return copyLink(link, filepath.Join(filepath.Dir(path), link), target)
+			return copyLink(path, link, target)
 		case info.Mode().IsRegular():
 			b, err := os.ReadFile(path)
 			if err != nil {

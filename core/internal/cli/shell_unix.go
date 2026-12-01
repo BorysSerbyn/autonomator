@@ -5,7 +5,6 @@ package cli
 import (
 	"io"
 	"os/exec"
-	"strings"
 	"syscall"
 )
 
@@ -25,4 +24,4 @@ func runShell(command string, stdin io.Reader, stdout, stderr io.Writer) error {
 
 // shellQuote quotes a word for sh, the shell Claude Code runs status line
 // commands in here.
-func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+func shellQuote(s string) string { return shQuote(s) }

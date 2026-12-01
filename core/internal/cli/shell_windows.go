@@ -6,20 +6,17 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"strings"
-	"syscall"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/BorysSerbyn/process-automator/core/internal/winproc"
 )
 
-// detach makes cmd outlive this process and the console it runs in: a
-// process group of its own, with a console of its own that's never shown
-// (so it opens no window, and what it starts shares that console).
-func detach(cmd *exec.Cmd) {
-	cmd.SysProcAttr = &syscall.SysProcAttr{
-		CreationFlags: windows.CREATE_NEW_PROCESS_GROUP | windows.CREATE_NO_WINDOW,
-	}
-}
+// detach makes cmd outlive this process, the console it runs in and its
+// job, where that allows it: a process group of its own, with a console of
+// its own that's never shown (so it opens no window, and what it starts
+// shares that console).
+func detach(cmd *exec.Cmd) { winproc.Detach(cmd) }
 
 // runShell runs a status line command as Claude Code does on Windows:
 // through Git Bash when it's installed, else PowerShell; with the given
@@ -72,7 +69,7 @@ func shellQuote(s string) string {
 			return w
 		}
 	}
-	return "'" + strings.ReplaceAll(filepath.ToSlash(s), "'", `'\''`) + "'"
+	return shQuote(filepath.ToSlash(s))
 }
 
 // shortPath is path's short (8.3) name, or "" when it has none.

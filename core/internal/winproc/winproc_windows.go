@@ -17,9 +17,9 @@ import (
 // console of its own that's never shown, which what it starts shares.
 const DetachedFlags = windows.CREATE_NEW_PROCESS_GROUP | windows.CREATE_NO_WINDOW | windows.CREATE_BREAKAWAY_FROM_JOB
 
-// StartDetached starts cmd with DetachedFlags and lets it go. In a job that
-// doesn't allow breaking away, it starts in that job.
-func StartDetached(cmd *exec.Cmd) error {
+// Detach has cmd start with DetachedFlags. In a job that doesn't allow
+// breaking away, it starts in that job.
+func Detach(cmd *exec.Cmd) {
 	attr := cmd.SysProcAttr
 	if attr == nil {
 		attr = &syscall.SysProcAttr{}
@@ -29,6 +29,11 @@ func StartDetached(cmd *exec.Cmd) error {
 		attr.CreationFlags &^= windows.CREATE_BREAKAWAY_FROM_JOB
 	}
 	cmd.SysProcAttr = attr
+}
+
+// StartDetached starts cmd detached (Detach) and lets it go.
+func StartDetached(cmd *exec.Cmd) error {
+	Detach(cmd)
 	if err := cmd.Start(); err != nil {
 		return err
 	}
