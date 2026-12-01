@@ -71,6 +71,9 @@ func fakeSchedulerFor(t *testing.T) (*fakeScheduler, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := os.MkdirAll(data, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	f := &fakeScheduler{stops: true}
 	old, oldWait := scheduler, schedulerWait
 	scheduler, schedulerWait = f, 2*time.Second
