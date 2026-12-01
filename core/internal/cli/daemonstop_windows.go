@@ -37,17 +37,30 @@ func daemonContext(ctx context.Context, a *engine.App) (_ context.Context, done 
 	}
 	pidFile := loginitems.SchedulerPIDFile(a.Layout.Data())
 	_ = os.WriteFile(pidFile, []byte(strconv.Itoa(os.Getpid())), 0o600)
+	ctx, stopWatching := onEvent(ctx, ev)
+	return ctx, func() {
+		stopWatching()
+		_ = os.Remove(pidFile)
+		_ = windows.CloseHandle(ev)
+	}
+}
+
+// onEvent is ctx ended when ev is set. stop ends it too, and returns once
+// nothing waits on ev any more, so ev can then be closed (closing a handle
+// while a wait on it is pending is undefined).
+func onEvent(ctx context.Context, ev windows.Handle) (_ context.Context, stop func()) {
 	ctx, cancel := context.WithCancel(ctx)
+	waited := make(chan struct{})
 	go func() {
+		defer close(waited)
 		for ctx.Err() == nil {
-			if r, err := windows.WaitForSingleObject(ev, 1000); err == nil && r == windows.WAIT_OBJECT_0 {
+			if r, err := windows.WaitForSingleObject(ev, 200); err == nil && r == windows.WAIT_OBJECT_0 {
 				cancel()
 			}
 		}
 	}()
 	return ctx, func() {
 		cancel()
-		_ = os.Remove(pidFile)
-		_ = windows.CloseHandle(ev)
+		<-waited
 	}
 }
