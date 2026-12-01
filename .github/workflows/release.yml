@@ -115,8 +115,41 @@ jobs:
           path: build/dist/*
           if-no-files-found: error
 
+  # Windows, amd64 only and unsigned (experimental: docs/Spec/Windows.md):
+  # cross-compiled here, its install tested on Windows itself.
+  windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: core/go.mod
+      - run: make package-windows SOURCE_DIR=
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-amd64
+          path: build/dist/*
+          if-no-files-found: error
+
+  windows-install-test:
+    needs: windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-amd64
+          path: dist
+      - shell: powershell
+        run: |
+          $zip = (Get-ChildItem dist -Filter *-windows-amd64.zip | Select-Object -First 1).FullName
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-install.ps1 $zip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
   publish:
-    needs: [macos, linux]
+    needs: [macos, linux, windows, windows-install-test]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
@@ -125,8 +158,8 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      # install.sh too: the one-line install downloads the latest release's.
-      - run: cp install.sh dist/ && cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS
+      # install.sh and install.ps1 too: the one-line installs download the latest release's.
+      - run: cp install.sh install.ps1 dist/ && cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}

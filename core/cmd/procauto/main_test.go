@@ -9,12 +9,19 @@ import (
 	"github.com/BorysSerbyn/process-automator/core/internal/agent"
 )
 
-// The app's identity is said three times: here (the binary), in install.sh
-// (installing a release) and in the Makefile (packaging). They must agree.
+// The app's identity is said four times: here (the binary), in install.sh
+// and install.ps1 (installing a release) and in the Makefile (packaging).
+// They must agree.
 func TestIdentityInStep(t *testing.T) {
 	install := assignments(t, "../../../install.sh", `^([A-Z_]+)=(.*)$`)
+	ps := assignments(t, "../../../install.ps1", psAssignment)
 	mk := assignments(t, "../../../Makefile", `^([A-Z_]+)\s*\?=\s*(.*)$`)
 	for _, c := range []struct{ what, got, want string }{
+		{"install.ps1 NAME", ps["NAME"], app.Name},
+		{"install.ps1 COMMAND", ps["COMMAND"], app.Command},
+		{"install.ps1 FOLDER", ps["FOLDER"], app.Folder},
+		{"install.ps1 REPO", ps["REPO"], app.ReleaseRepo},
+		{"install.ps1 PUBLIC", ps["PUBLIC"], map[bool]string{true: "1"}[app.PublicReleases]},
 		{"install.sh NAME", install["NAME"], app.Name},
 		{"install.sh COMMAND", install["COMMAND"], app.Command},
 		{"install.sh FOLDER", install["FOLDER"], app.Folder},
@@ -54,4 +61,11 @@ func TestInstallerRequiresNewestClaudeCode(t *testing.T) {
 	if got, want := install["CLAUDE_CODE_MIN"], agent.NewestClaudeCode().Since().String(); got != want {
 		t.Fatalf("install.sh's CLAUDE_CODE_MIN is %q, but the newest Claude Code implementation is for %s", got, want)
 	}
+	ps := assignments(t, "../../../install.ps1", psAssignment)
+	if got, want := ps["CLAUDE_CODE_MIN"], agent.NewestClaudeCode().Since().String(); got != want {
+		t.Fatalf("install.ps1's CLAUDE_CODE_MIN is %q, but the newest Claude Code implementation is for %s", got, want)
+	}
 }
+
+// psAssignment is install.ps1's top-level $VAR = 'value' lines.
+const psAssignment = `^\$([A-Z_]+)\s*=\s*'(.*)'\s*$`

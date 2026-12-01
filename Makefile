@@ -9,6 +9,9 @@ SHELL := /bin/bash
 # The app's installer. Its NAME, COMMAND and FOLDER name the app here as they
 # do in the binary (automator.App) and when installing, so they agree.
 INSTALL_SH    ?= $(CURDIR)/install.sh
+# The app's Windows installer, when it has a Windows version (experimental:
+# docs/Spec/Windows.md); an app without one makes no Windows package
+INSTALL_PS1   ?= $(dir $(INSTALL_SH))install.ps1
 # The Go module and the main package of the app's CLI
 GO_DIR        ?= $(CURDIR)/core
 MAIN          ?= ./cmd/procauto
@@ -99,11 +102,22 @@ UI_LABEL=$(LINUX_UI_LABEL)
 SCHED_LABEL=$(LINUX_SCHED_LABEL)
 KEYCHAIN_SERVICE=$(BUNDLE_ID)
 endef
-export MACOS_INSTALL_ENV LINUX_INSTALL_ENV
+define WINDOWS_INSTALL_ENV
+OS=windows
+NAME="$(APP_NAME)"
+COMMAND=$(CLI)
+FOLDER=$(FOLDER)
+VERSION=$(VERSION)
+BUNDLE_ID=$(BUNDLE_ID)
+UI_LABEL=$(CLI)-tray
+SCHED_LABEL=$(CLI)-scheduler
+KEYCHAIN_SERVICE=$(BUNDLE_ID)
+endef
+export MACOS_INSTALL_ENV LINUX_INSTALL_ENV WINDOWS_INSTALL_ENV
 
 TIMED = TIMINGS="$(TIMINGS)" "$(CURDIR)/scripts/timed.sh"
 
-.PHONY: contracts help deps build build-core build-ui bundle package package-linux test test-core test-tray test-windows test-ui lint fmt install uninstall release publish ci version clean check-identity
+.PHONY: contracts help deps build build-core build-ui bundle package package-linux package-windowstest test-core test-tray test-windows test-ui lint fmt install uninstall release publish ci version clean check-identity
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -149,6 +163,17 @@ package-linux: ## Release artifact for Linux (build/dist), for LINUX_ARCH=amd64|
 	TEMPLATES="$(TEMPLATES)" scripts/package.sh linux "$(BUILD)/linux-$(LINUX_ARCH)/$(CLI)" "$(DIST)" $(LINUX_ARCH) \
 	  "$(BUILD)/linux-$(LINUX_ARCH)/install.env" "$(BUILD)/linux-$(LINUX_ARCH)/automator-tray" "$(BUILD)/linux-$(LINUX_ARCH)/tray" \
 	  $(if $(filter docker,$(LINUX_WINDOWS)),"$(BUILD)/linux-$(LINUX_ARCH)/automator-windows")
+
+package-windows: ## Release artifact for Windows amd64 (build/dist; experimental, unsigned): the core, templates, installer
+	@[ -f "$(INSTALL_PS1)" ] || { echo "package-windows: this app has no Windows installer ($(INSTALL_PS1))"; exit 1; }
+	@mkdir -p "$(BUILD)/windows-amd64"
+	cd "$(GO_DIR)" && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags '$(LINUX_LDFLAGS)' \
+	  -o "$(BUILD)/windows-amd64/$(CLI).exe" $(MAIN)
+	cd "$(GO_DIR)" && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags '-s -w -H windowsgui' \
+	  -o "$(BUILD)/windows-amd64/automator-start.exe" github.com/BorysSerbyn/process-automator/core/cmd/automator-start
+	@printf '%s\n' "$$WINDOWS_INSTALL_ENV" > "$(BUILD)/windows-amd64/install.env"
+	TEMPLATES="$(TEMPLATES)" scripts/package.sh windows "$(BUILD)/windows-amd64/$(CLI).exe" "$(DIST)" \
+	  "$(BUILD)/windows-amd64/install.env" "$(BUILD)/windows-amd64/automator-start.exe"
 
 contracts: ## Regenerate contracts/ (CLI reference, output schemas, settings schema) from code
 	cd core && go run ./cmd/gencontracts ../contracts
@@ -210,6 +235,11 @@ ci: ## The checks CI ran, here: tests, lint, Linux/Windows builds, shellcheck, t
 	  tar -tzf "$(BUILD)"/ci/*-linux-amd64.tar.gz | grep -Eq '^[^/]+/bin/automator-windows$$' && \
 	  tar -tzf "$(BUILD)"/ci/*-linux-amd64.tar.gz | grep -Eq '^[^/]+/share/[^/]+/tray/status-green-dim\.png$$' || \
 	  { echo "the Linux package lacks the tray, the windows app or the tray's icons"; exit 1; }
+	@$(TIMED) "package: windows amd64" '$(MAKE) package-windows BUNDLE_PREFIX=ci.test DIST="$(BUILD)/ci"'
+	@unzip -l "$(BUILD)"/ci/*-windows-amd64.zip | grep -Eq ' [^/]+/bin/$(CLI)\.exe$$' && \
+	  unzip -l "$(BUILD)"/ci/*-windows-amd64.zip | grep -Eq ' [^/]+/share/[^/]+/install-app\.ps1$$' && \
+	  unzip -l "$(BUILD)"/ci/*-windows-amd64.zip | grep -Eq ' [^/]+/bin/automator-start\.exe$$' || \
+	  { echo "the Windows package lacks the CLI or its installer"; exit 1; }
 	@$(TIMED) "windows app: linux arm64 (docker; for make publish)" 'scripts/build-linux-windows.sh "$(TRAY_DIR)" arm64 "$(BUILD)/ci/automator-windows-arm64"'
 	@$(TIMED) "package: macos" '$(MAKE) package SIGN_IDENTITY=- BUNDLE_PREFIX=ci.test DIST="$(BUILD)/ci"'
 	@$(TIMED) "test: install (macos artifact)" 'scripts/test-install.sh "$(BUILD)"/ci/*-macos.zip'

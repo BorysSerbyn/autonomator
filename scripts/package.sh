@@ -10,6 +10,10 @@
 #         (the windows app, when given) and share/<FOLDER>/
 #         (templates, installer, systemd unit, autostart and app menu entry templates,
 #         the tray's icons in tray/)
+#   package.sh windows <core-binary> <out-dir> <install.env> <start-binary>
+#       → <out-dir>/<FOLDER>-<version>-windows-amd64.zip, holding bin/<COMMAND>.exe,
+#         bin/automator-start.exe (runs the scheduler at login with no window) and
+#         share/<FOLDER>/ (templates, install-app.ps1, install.env)
 # TEMPLATES is the templates folder the Linux tree ships (default: the repo's templates/).
 set -euo pipefail
 scripts="$(cd "$(dirname "$0")" && pwd)"
@@ -54,6 +58,26 @@ case $kind in
     # No macOS extended attributes (AppleDouble ._ files) when packaged on a Mac.
     (cd "$stage" && COPYFILE_DISABLE=1 tar --no-xattrs -czf "$out/$name.tar.gz" "$name")
     echo "$out/$name.tar.gz"
+    ;;
+  windows)
+    core=$1 out=$2 env=$3 start=$4
+    version=$(env_var "$env" VERSION) folder=$(env_var "$env" FOLDER) command=$(env_var "$env" COMMAND)
+    templates=${TEMPLATES:-$scripts/../templates}
+    name="$folder-$version-windows-amd64"
+    stage=$(mktemp -d)
+    trap 'rm -rf "$stage"' EXIT
+    tree="$stage/$name"
+    mkdir -p "$tree/bin" "$tree/share/$folder"
+    cp "$core" "$tree/bin/$command.exe"
+    cp "$start" "$tree/bin/automator-start.exe"
+    if [ -d "$templates" ]; then cp -R "$templates" "$tree/share/$folder/templates"; else mkdir "$tree/share/$folder/templates"; fi
+    cp "$scripts/install-app.ps1" "$tree/share/$folder/"
+    cp "$env" "$tree/share/$folder/install.env"
+    mkdir -p "$out"
+    out=$(cd "$out" && pwd)
+    rm -f "$out/$name.zip"
+    (cd "$stage" && zip -qrX "$out/$name.zip" "$name")
+    echo "$out/$name.zip"
     ;;
   *) echo "package.sh: unknown kind $kind" >&2; exit 1 ;;
 esac

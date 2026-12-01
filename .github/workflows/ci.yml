@@ -91,3 +91,42 @@ jobs:
         if: runner.os == 'Linux'
       - run: ${{ matrix.package }}
       - run: scripts/test-install.sh ${{ matrix.artifact }}
+
+  # The Windows artifact (cross-compiled: the core needs no cgo), installed
+  # with install.ps1 on Windows itself, used, updated over a running copy and
+  # uninstalled (scripts/test-install.ps1).
+  package-windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: core/go.mod
+      - run: make package-windows BUNDLE_PREFIX=ci.test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-ci
+          path: build/dist/*-windows-amd64.zip
+          if-no-files-found: error
+
+  installer-windows:
+    needs: package-windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-ci
+          path: dist
+      - shell: pwsh
+        run: |
+          $found = foreach ($f in 'install.ps1', 'scripts/install-app.ps1', 'scripts/test-install.ps1') { Invoke-ScriptAnalyzer -Path $f -Severity Error }
+          $found | Format-Table -AutoSize
+          if ($found) { exit 1 }
+      - shell: powershell
+        run: |
+          $zip = (Get-ChildItem dist -Filter *-windows-amd64.zip | Select-Object -First 1).FullName
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-install.ps1 $zip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

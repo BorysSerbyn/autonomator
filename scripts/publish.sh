@@ -88,6 +88,12 @@ for arch in amd64 arm64; do
   timed "package: linux $arch" "make package-linux LINUX_ARCH=$arch SOURCE_DIR= DIST='$out'"
 done
 timed "package: macos" "make package SOURCE_DIR= SIGN_IDENTITY='$identity' DIST='$out'"
+# Windows (experimental), for an app with a Windows installer beside its
+# install.sh; its install test is the release workflow's (it needs Windows).
+installer_ps1="$(dirname "$installer")/install.ps1"
+if [[ -f $installer_ps1 ]]; then
+  timed "package: windows amd64" "make package-windows SOURCE_DIR= INSTALL_PS1='$installer_ps1' DIST='$out'"
+fi
 
 zip=$(find "$out" -name "*-$version-macos.zip")
 [[ -n $zip ]] || die "no $version macOS artifact in $out (is the build's version $version?)"
@@ -118,6 +124,7 @@ if [[ -n $previous ]]; then
 fi
 timed "test: install (macos artifact)" "INSTALL_SH='$installer' '$scripts/test-install.sh' '$zip'"
 cp "$installer" "$out/install.sh"
+if [[ -f $installer_ps1 ]]; then cp "$installer_ps1" "$out/install.ps1"; fi
 (cd "$out" && shasum -a 256 -- * > SHA256SUMS && cat SHA256SUMS)
 
 "$scripts/timed.sh" --summary "$TIMINGS"
