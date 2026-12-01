@@ -12,6 +12,7 @@ import (
 	"github.com/firebase/genkit/go/ai"
 	"github.com/firebase/genkit/go/genkit"
 
+	"github.com/BorysSerbyn/process-automator/core/internal/procgroup"
 	"github.com/BorysSerbyn/process-automator/core/internal/product"
 )
 
@@ -180,11 +181,7 @@ func (b *CLI) Run(ctx context.Context, j Job) (*Output, error) {
 	cmd.Stdin = strings.NewReader(user)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	// Stopped (the run cancelled, the scheduler stopping), the CLI is killed;
-	// what it started that still holds its output (MCP servers, a tool's
-	// command) mustn't keep the run from ending.
-	cmd.WaitDelay = cliWaitDelay
-	runErr := cmd.Run()
+	runErr := runInGroup(cmd, cmd.Run)
 	out, err := b.Tool.Result(run, stdout.Bytes(), stderr.Bytes(), runErr)
 	if out != nil {
 		out.Schema = outputSchema(rendered)
@@ -196,6 +193,26 @@ func (b *CLI) Run(ctx context.Context, j Job) (*Output, error) {
 		}
 	}
 	return out, err
+}
+
+// runInGroup runs an agent CLI's cmd (with run: cmd.Run, cmd.Output, …) in a
+// process group of its own, so that it ends with everything it started (a
+// tool's command, a background process). Stopped (the run cancelled, the
+// scheduler stopping), the group is asked to end, then the CLI is killed after
+// cliWaitDelay; what it started that still holds its output (a process that
+// left the group) mustn't keep the run from ending. However it ended, the
+// group is then killed: nothing the CLI left behind outlives it.
+func runInGroup(cmd *exec.Cmd, run func() error) error {
+	procgroup.New(cmd)
+	if cmd.Cancel != nil { // made with exec.CommandContext
+		cmd.Cancel = func() error {
+			procgroup.Signal(cmd, false)
+			return nil
+		}
+	}
+	cmd.WaitDelay = cliWaitDelay
+	defer procgroup.Signal(cmd, true)
+	return run()
 }
 
 // outputSchema is the rendered prompt's output schema (Dotprompt output:), or nil.

@@ -26,10 +26,13 @@ func (b *ClaudeCode) PlanUsage(ctx context.Context) ([]usage.Limit, error) {
 	defer func() { _ = os.RemoveAll(dir) }()
 	cmd := exec.CommandContext(ctx, b.Path, b.protocol().UsageArgs()...)
 	cmd.Dir, cmd.Env = dir, b.env()
-	cmd.WaitDelay = cliWaitDelay
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	out, err := cmd.Output()
+	var out []byte
+	err = runInGroup(cmd, func() (err error) {
+		out, err = cmd.Output()
+		return err
+	})
 	if err != nil {
 		return nil, fmt.Errorf("claude /usage: %w: %s", err, strings.TrimSpace(stderr.String()))
 	}

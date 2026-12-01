@@ -18,7 +18,7 @@ Each per-OS piece gets a `_windows.go` file behind the interface it already has:
 | File locks (`filelock`) | `LockFileEx` / `UnlockFileEx` (`golang.org/x/sys/windows`) |
 | Start at login, start and stop (`loginitems`) | the scheduler and the tray as entries under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`; start and stop by PID file and process, as on Linux; `UIName` "tray app" |
 | Starting the scheduler detached (`engine/detach`) | `DETACHED_PROCESS`, `CREATE_NEW_PROCESS_GROUP` and `CREATE_BREAKAWAY_FROM_JOB`, so it outlives the console and the frontend that started it |
-| A program and what it started (`programs/procgroup`) | each run in a Job object (kill on close); stopping sends `CTRL_BREAK_EVENT` to its process group, then terminates the job after the grace period |
+| A program or an agent CLI and what it started (`procgroup`) | each run in a Job object (kill on close); stopping sends `CTRL_BREAK_EVENT` to its process group, then terminates the job after the grace period |
 | Executables (`programs`, `templates`) | an executable is a file ending in one of `PATHEXT`'s extensions (`.exe`, `.cmd`, `.bat`, `.ps1` run through `powershell -File`), since Windows has no execute bit |
 | The default `PATH` for programs (`programs/path`) | the user's and the system's `PATH` from the registry, so a scheduler started at login sees what a new terminal would |
 | Opening a URL or file, showing a file (`cli/browser`) | `ShellExecute` "open"; `explorer /select,<file>` |

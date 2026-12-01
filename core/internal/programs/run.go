@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/BorysSerbyn/process-automator/core/internal/procgroup"
 )
 
 // What a program is told when it runs, as environment variables.
@@ -171,7 +173,7 @@ func Exec(ctx context.Context, inv Invocation) (*Execution, error) {
 		defer func() { _ = in.Close() }()
 		cmd.Stdin = in
 	}
-	newGroup(cmd)
+	procgroup.New(cmd)
 	startErr := cmd.Start()
 	_ = w.Close()
 	if outW != nil {
@@ -194,15 +196,15 @@ func Exec(ctx context.Context, inv Invocation) (*Execution, error) {
 	case waitErr = <-exited:
 	case <-ctx.Done():
 		stopped = true
-		signalGroup(cmd, false)
+		procgroup.Signal(cmd, false)
 		select {
 		case waitErr = <-exited:
 		case <-time.After(stopGrace):
-			signalGroup(cmd, true)
+			procgroup.Signal(cmd, true)
 			waitErr = <-exited
 		}
 	}
-	signalGroup(cmd, true) // anything it left behind
+	procgroup.Signal(cmd, true) // anything it left behind
 	select {
 	case <-copied:
 	case <-time.After(time.Second): // a process that left its group holds the output
