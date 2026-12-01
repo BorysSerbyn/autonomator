@@ -23,3 +23,4 @@ What the app is, and why it's built the way it is:
 - [[Spec/Requirements/Technical/Technical Requirements|Technical Requirements]]
 - Distribution: [[Spec/Requirements/Functional/Distribution|functional]] · [[Spec/Requirements/Technical/Distribution|technical]]
 - [[Spec/Technical Decisions|Technical Decisions]]
+- [[Spec/Windows|Windows]] (the plan for a Windows version: what it is, where the code falls short, the order to build it in)

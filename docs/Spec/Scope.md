@@ -21,6 +21,7 @@ Back to [[Home]]. Details live in the [[Spec/Requirements/Functional/Functional 
 - Memories are mine: routines never write them
 
 ## Not in scope
+- **Windows**: the core, the tray and the window app on Windows, planned in [[Spec/Windows|Windows]]
 - **The scheduler as one more source**: the scheduler's slots handed to the dispatcher that runs hooks, so a schedule is one more trigger under the hood; for now the scheduler keeps its own queue
 - **Watchers from plugins**: events from a plugin (an MCP server's resource subscriptions, say), beside watchers that are programs
 - **Programs compiled into a build**: programs a plugin registers as Go functions, beside the executables I add
