@@ -4,7 +4,9 @@ package instance
 
 import (
 	"errors"
+	"fmt"
 	"os"
+	"path/filepath"
 	"syscall"
 )
 
@@ -19,3 +21,9 @@ func tryLock(f *os.File) (bool, error) {
 
 // terminate asks the process pid to end (SIGTERM).
 func terminate(pid int) error { return syscall.Kill(pid, syscall.SIGTERM) }
+
+// userDir is my own folder in the temp folder, where there's no runtime
+// folder.
+func userDir(app string) string {
+	return filepath.Join(os.TempDir(), fmt.Sprintf("%s-%d", app, os.Getuid()))
+}

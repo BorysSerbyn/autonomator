@@ -32,12 +32,12 @@ type Holder struct {
 }
 
 // Dir is the folder the locks and sockets of an app's windows are in: the
-// session's runtime folder (private to me), else one of mine in the temp folder.
+// session's runtime folder (private to me), else one of mine (userDir).
 func Dir(getenv func(string) string, app string) string {
 	if d := getenv("XDG_RUNTIME_DIR"); d != "" {
 		return filepath.Join(d, app)
 	}
-	return filepath.Join(os.TempDir(), fmt.Sprintf("%s-%d", app, os.Getuid()))
+	return userDir(app)
 }
 
 // Claim makes this process the one holding the window named name, in dir.

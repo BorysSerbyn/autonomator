@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Builds the Linux windows app (automator-windows: Fyne, so cgo, OpenGL, X11
-# and Wayland) for one architecture, in a Docker container: cross-compiling
-# cgo from macOS needs Linux's C libraries, which the container has
+# Builds the windows app (automator-windows: Fyne, so cgo) for Linux (OpenGL,
+# X11 and Wayland) on one architecture, or for Windows (amd64, with MinGW-w64,
+# as a GUI program), in a Docker container: cross-compiling cgo from macOS
+# needs the target's C libraries and compiler, which the container has
 # (scripts/linux-windows.Dockerfile). Any Docker works (OrbStack, Docker
-# Desktop, Colima, Docker on Linux).
+# Desktop, Colima, Docker on Linux). Releases build the Windows one on a
+# Windows runner instead (MinGW-w64 there).
 # Two caches keep it from compiling cold:
 #   - the binary itself, by what it's built from (the tray folder's files,
 #     the architecture, Go's version and the image's Dockerfile), in
@@ -15,18 +17,20 @@
 #   - Go's module and build caches, in Docker volumes named for Go's
 #     version; those for another version (and its image) are removed, so a
 #     toolchain change starts clean
-# Usage: build-linux-windows.sh <tray-dir> <amd64|arm64> <output-binary>
+# Usage: build-linux-windows.sh <tray-dir> <amd64|arm64|windows-amd64> <output-binary>
 set -euo pipefail
 scripts="$(cd "$(dirname "$0")" && pwd)"
-tray=${1:?usage: build-linux-windows.sh <tray-dir> <amd64|arm64> <output-binary>}
-arch=${2:?usage: build-linux-windows.sh <tray-dir> <amd64|arm64> <output-binary>}
-out=${3:?usage: build-linux-windows.sh <tray-dir> <amd64|arm64> <output-binary>}
+tray=${1:?usage: build-linux-windows.sh <tray-dir> <amd64|arm64|windows-amd64> <output-binary>}
+arch=${2:?usage: build-linux-windows.sh <tray-dir> <amd64|arm64|windows-amd64> <output-binary>}
+out=${3:?usage: build-linux-windows.sh <tray-dir> <amd64|arm64|windows-amd64> <output-binary>}
 die() { echo "build-linux-windows.sh: $*" >&2; exit 1; }
 
+goos=linux goarch=$arch ldflags='-s -w'
 case $arch in
   amd64) triplet=x86_64-linux-gnu ;;
   arm64) triplet=aarch64-linux-gnu ;;
-  *) die "unknown architecture $arch (amd64, arm64)" ;;
+  windows-amd64) triplet=x86_64-w64-mingw32 goos=windows goarch=amd64 ldflags='-s -w -H windowsgui' ;;
+  *) die "unknown architecture $arch (amd64, arm64, windows-amd64)" ;;
 esac
 tray=$(cd "$tray" && pwd)
 go_version=$(sed -n 's/^go //p' "$tray/windows/go.mod")
@@ -73,9 +77,9 @@ docker run --rm \
   -v "$tray:/src:ro" -v "$out_dir:/out" \
   -v "$gomod:/go/pkg/mod" -v "$gocache:/root/.cache/go-build" \
   -w /src/windows \
-  -e CGO_ENABLED=1 -e GOOS=linux -e GOARCH="$arch" -e CC="$triplet-gcc" \
+  -e CGO_ENABLED=1 -e GOOS="$goos" -e GOARCH="$goarch" -e CC="$triplet-gcc" \
   -e PKG_CONFIG_PATH= -e PKG_CONFIG_LIBDIR="/usr/lib/$triplet/pkgconfig:/usr/share/pkgconfig" \
-  "$image" sh -c "go build -trimpath -ldflags '-s -w' -o '/out/$name' . && chown $(id -u):$(id -g) '/out/$name'"
+  "$image" sh -c "go build -trimpath -ldflags '$ldflags' -o '/out/$name' . && chown $(id -u):$(id -g) '/out/$name'"
 
 # Kept for the next build from the same inputs; the newest 8 stay.
 mkdir -p "$cache/$key.tmp"

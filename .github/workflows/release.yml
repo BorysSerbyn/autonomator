@@ -117,7 +117,31 @@ jobs:
 
   # Windows, amd64 only and unsigned (experimental: docs/Spec/Windows.md):
   # cross-compiled here, its install tested on Windows itself.
+  # The Windows windows app (Fyne, so cgo): built natively with the runner's
+  # MinGW-w64, as a GUI program.
+  windows-app:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: automator-tray/windows/go.mod
+      - name: Build automator-windows.exe
+        shell: pwsh
+        working-directory: automator-tray/windows
+        run: |
+          $env:Path = "C:\mingw64\bin;$env:Path"
+          $env:CGO_ENABLED = '1'
+          gcc --version | Select-Object -First 1
+          go build -trimpath -ldflags '-s -w -H windowsgui' -o "$env:GITHUB_WORKSPACE\automator-windows.exe" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-app
+          path: automator-windows.exe
+          if-no-files-found: error
+
   windows:
+    needs: windows-app
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -126,7 +150,11 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: core/go.mod
-      - run: make package-windows SOURCE_DIR=
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-app
+          path: build/windows-app
+      - run: make package-windows SOURCE_DIR= WINDOWS_APP=build/windows-app/automator-windows.exe
       - uses: actions/upload-artifact@v4
         with:
           name: windows-amd64
@@ -154,9 +182,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # The release artifacts, not what they were built from (windows-app).
       - uses: actions/download-artifact@v4
         with:
           path: dist
+          pattern: "{macos,linux-*,windows-amd64}"
           merge-multiple: true
       # install.sh and install.ps1 too: the one-line installs download the latest release's.
       - run: cp install.sh install.ps1 dist/ && cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS
