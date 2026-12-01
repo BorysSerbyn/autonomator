@@ -2,7 +2,6 @@ package winshell
 
 import (
 	"bufio"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"net"
@@ -13,11 +12,11 @@ import (
 	"sync"
 	"syscall"
 	"time"
-	"unicode/utf16"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 
+	"github.com/BorysSerbyn/process-automator/automator-tray/internal/pwsh"
 	"github.com/BorysSerbyn/process-automator/automator-tray/internal/tray"
 )
 
@@ -157,13 +156,8 @@ func (t *Toasts) Notify(n tray.Note) (uint32, error) {
 	id := t.next
 	t.mu.Unlock()
 	content := Toast{Title: n.Summary, Body: n.Body, Actions: n.Actions, Persistent: n.Persistent}.XML(t.Scheme, id)
-	script := `$ErrorActionPreference = 'Stop'
-[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
-[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
-$x = New-Object Windows.Data.Xml.Dom.XmlDocument
-$x.LoadXml('` + strings.ReplaceAll(content, "'", "''") + `')
-[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('` + strings.ReplaceAll(t.AUMID, "'", "''") + `').Show((New-Object Windows.UI.Notifications.ToastNotification $x))`
-	cmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encode(script))
+	cmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", pwsh.Encode(ToastScript))
+	cmd.Env = append(os.Environ(), ToastEnv(t.AUMID, content)...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return 0, fmt.Errorf("showing a toast: %v: %s", err, strings.TrimSpace(string(out)))
@@ -173,13 +167,3 @@ $x.LoadXml('` + strings.ReplaceAll(content, "'", "''") + `')
 
 // CanAsk is whether toasts can have buttons: they can.
 func (t *Toasts) CanAsk() bool { return true }
-
-// encode is a script as -EncodedCommand takes it: UTF-16LE, base64.
-func encode(script string) string {
-	u := utf16.Encode([]rune(script))
-	b := make([]byte, 2*len(u))
-	for i, c := range u {
-		b[2*i], b[2*i+1] = byte(c), byte(c>>8)
-	}
-	return base64.StdEncoding.EncodeToString(b)
-}

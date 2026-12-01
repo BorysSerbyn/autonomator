@@ -45,6 +45,30 @@ func TestToastXML(t *testing.T) {
 	}
 }
 
+// A note's text never becomes part of the script that shows it: PowerShell
+// takes ’ (as LLM text often has) for a quote, so it could end a string there.
+func TestToastContentIsntScript(t *testing.T) {
+	hostile := "It’s done’); Start-Process calc; (‘"
+	xml := Toast{Title: hostile, Body: "it's"}.XML("pa", 1)
+	env := ToastEnv("com.example.app", xml)
+	if strings.Contains(ToastScript, "’") || strings.Contains(ToastScript, "calc") {
+		t.Fatalf("the script holds the note's text:\n%s", ToastScript)
+	}
+	got := map[string]string{}
+	for _, kv := range env {
+		k, v, _ := strings.Cut(kv, "=")
+		got[k] = v
+	}
+	if got[toastXMLEnv] != xml || got[toastAppEnv] != "com.example.app" {
+		t.Errorf("env %v", env)
+	}
+	for _, name := range []string{toastXMLEnv, toastAppEnv} {
+		if !strings.Contains(ToastScript, "$env:"+name) {
+			t.Errorf("the script doesn't read %s", name)
+		}
+	}
+}
+
 func TestICO(t *testing.T) {
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, image.NewNRGBA(image.Rect(0, 0, 16, 32))); err != nil {

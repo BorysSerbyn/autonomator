@@ -104,6 +104,29 @@ func (t Toast) XML(scheme string, id uint32) string {
 	return b.String()
 }
 
+// ToastScript shows a toast through Windows' WinRT toast API, run by
+// PowerShell. Its content (Toast.XML) and the app's AppUserModelID come from
+// the environment (ToastEnv), never written into the script: a note's text
+// comes from routines and plugins, and PowerShell reads more than ' as a
+// quote (‘ ’ ‚ ‛ too), so text written in could end the string and run.
+const ToastScript = `$ErrorActionPreference = 'Stop'
+[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
+[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
+$x = New-Object Windows.Data.Xml.Dom.XmlDocument
+$x.LoadXml($env:` + toastXMLEnv + `)
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($env:` + toastAppEnv + `).Show((New-Object Windows.UI.Notifications.ToastNotification $x))`
+
+const (
+	toastXMLEnv = "AUTOMATOR_TOAST_XML"
+	toastAppEnv = "AUTOMATOR_TOAST_APP"
+)
+
+// ToastEnv is what ToastScript reads: the toast's XML, and the app's
+// AppUserModelID it's shown as.
+func ToastEnv(aumid, xml string) []string {
+	return []string{toastXMLEnv + "=" + xml, toastAppEnv + "=" + aumid}
+}
+
 // ICO wraps a PNG in an .ico file (one image, PNG-compressed, as Windows
 // Vista and later read), which is what the tray icon and its menu's icons
 // are on Windows. The PNG's size is read from its header.

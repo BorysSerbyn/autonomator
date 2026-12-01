@@ -59,7 +59,7 @@ jobs:
       # for the CLI with shell scripts (Linux's tray).
       - name: Tray (Windows packages)
         working-directory: automator-tray
-        run: go test ./internal/app/ ./internal/winshell/ ./internal/desktop/ ./cmd/...
+        run: go test ./internal/app/ ./internal/winshell/ ./internal/pwsh/ ./internal/desktop/ ./cmd/...
 
   automator-ui:
     runs-on: macos-latest
