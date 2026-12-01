@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"strings"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -68,21 +69,113 @@ type Process struct {
 
 // List is the processes running now.
 func List() ([]Process, error) {
+	var out []Process
+	err := snapshot(func(e *windows.ProcessEntry32) {
+		out = append(out, Process{PID: e.ProcessID, Name: windows.UTF16ToString(e.ExeFile[:])})
+	})
+	return out, err
+}
+
+// snapshot calls each with every process running now.
+func snapshot(each func(*windows.ProcessEntry32)) error {
 	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer func() { _ = windows.CloseHandle(snap) }()
 	var e windows.ProcessEntry32
 	e.Size = uint32(unsafe.Sizeof(e))
-	var out []Process
 	for err = windows.Process32First(snap, &e); err == nil; err = windows.Process32Next(snap, &e) {
-		out = append(out, Process{PID: e.ProcessID, Name: windows.UTF16ToString(e.ExeFile[:])})
+		each(&e)
 	}
 	if !errors.Is(err, windows.ERROR_NO_MORE_FILES) {
-		return out, err
+		return err
 	}
-	return out, nil
+	return nil
+}
+
+// Created is when process pid started (false: no such process, or it can't
+// be read).
+func Created(pid uint32) (time.Time, bool) {
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	if err != nil {
+		return time.Time{}, false
+	}
+	defer func() { _ = windows.CloseHandle(h) }()
+	return created(h)
+}
+
+func created(h windows.Handle) (time.Time, bool) {
+	var c, exited, kernel, user windows.Filetime
+	if windows.GetProcessTimes(h, &c, &exited, &kernel, &user) != nil {
+		return time.Time{}, false
+	}
+	return time.Unix(0, c.Nanoseconds()), true
+}
+
+// EndDescendants terminates the processes descended from root, by parent
+// ID in a snapshot: those that started at or after since (an earlier one
+// has an ID reused since its parent's ended), and of root's own children
+// only those that started before until (zero: no bound; set when root's ID
+// is now another process's, whose children aren't root's). Never this
+// process or its ancestors (stopping the scheduler from its own update).
+func EndDescendants(root uint32, since, until time.Time) {
+	parents := map[uint32]uint32{}
+	if snapshot(func(e *windows.ProcessEntry32) { parents[e.ProcessID] = e.ParentProcessID }) != nil {
+		return
+	}
+	spare := lineage(parents, windows.GetCurrentProcessId())
+	kids := children(parents)
+	seen := map[uint32]bool{root: true}
+	type node struct {
+		pid   uint32
+		until time.Time
+	}
+	var queue []node
+	for _, c := range kids[root] {
+		queue = append(queue, node{c, until})
+	}
+	for ; len(queue) > 0; queue = queue[1:] {
+		n := queue[0]
+		if seen[n.pid] || spare[n.pid] {
+			continue
+		}
+		seen[n.pid] = true
+		if terminate(n.pid, since, n.until) {
+			for _, c := range kids[n.pid] {
+				queue = append(queue, node{c, time.Time{}})
+			}
+		}
+	}
+}
+
+// terminate ends process pid if it started in [since, until) (zero: no
+// bound); whether it was one to end (one gone may have children left).
+func terminate(pid uint32, since, until time.Time) bool {
+	h, err := windows.OpenProcess(windows.PROCESS_TERMINATE|windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	if err != nil {
+		return errors.Is(err, windows.ERROR_INVALID_PARAMETER) // gone: its children may not be
+	}
+	defer func() { _ = windows.CloseHandle(h) }()
+	if t, ok := created(h); ok && (!since.IsZero() && t.Before(since) || !until.IsZero() && !t.Before(until)) {
+		return false // another process, with a reused ID
+	}
+	_ = windows.TerminateProcess(h, 1)
+	return true
+}
+
+// EventExists is whether the named event exists: some process holds it open.
+func EventExists(name string) bool {
+	p, err := windows.UTF16PtrFromString(name)
+	if err != nil {
+		return false
+	}
+	h, err := windows.OpenEvent(windows.SYNCHRONIZE, false, p)
+	if err != nil {
+		return !errors.Is(err, windows.ERROR_FILE_NOT_FOUND)
+	}
+	_ = windows.CloseHandle(h)
+	return true
 }
 
 // Named is whether a process runs whose executable is name (with or

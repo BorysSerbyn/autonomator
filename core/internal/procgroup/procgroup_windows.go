@@ -4,22 +4,24 @@ package procgroup
 
 import (
 	"errors"
+	"os"
 	"os/exec"
 	"sync"
 	"syscall"
 	"time"
-	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/BorysSerbyn/process-automator/core/internal/winproc"
 )
 
 // On Windows a process group is a console's: asking one to end is
 // CTRL_BREAK_EVENT to it, which reaches the console programs in it that
 // share this process's console (the scheduler's, never shown; a terminal's).
-// Killing ends the command and every process descended from it, found by
-// their parent IDs: a Job object would be surer, but os/exec can't start a
-// process inside one, and putting it in one after it starts misses what it
-// starts first.
+// Killing ends the command (by its handle) and every process descended from
+// it, found by their parent IDs (winproc.EndDescendants): a Job object would
+// be surer, but os/exec can't start a process inside one, and putting it in
+// one after it starts misses what it starts first.
 
 // started is when each command was made a group (New), so a process whose
 // parent ID is the command's but that started before it (the ID reused)
@@ -51,7 +53,7 @@ func Signal(cmd *exec.Cmd, kill bool) {
 		started.Delete(cmd)
 	}
 	t, _ := since.(time.Time)
-	killTree(uint32(cmd.Process.Pid), t)
+	killTree(cmd, t)
 }
 
 // Interruptible makes cancelling cmd (made with exec.CommandContext)
@@ -81,51 +83,17 @@ func breakGroup(pid int) error {
 	return nil
 }
 
-// killTree terminates root and its descendants started since then.
-func killTree(root uint32, since time.Time) {
-	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
-	if err != nil {
-		terminate(root, time.Time{})
-		return
-	}
-	children := map[uint32][]uint32{}
-	var e windows.ProcessEntry32
-	e.Size = uint32(unsafe.Sizeof(e))
-	for err = windows.Process32First(snap, &e); err == nil; err = windows.Process32Next(snap, &e) {
-		if e.ProcessID != e.ParentProcessID {
-			children[e.ParentProcessID] = append(children[e.ParentProcessID], e.ProcessID)
+// killTree ends cmd and every process descended from it that started since
+// then. cmd itself is ended through its own handle (os.Process), never by
+// its ID: once it's been waited for, that ID may be another process's, whose
+// children (started since it did) aren't cmd's either.
+func killTree(cmd *exec.Cmd, since time.Time) {
+	root := uint32(cmd.Process.Pid)
+	var until time.Time
+	if errors.Is(cmd.Process.Kill(), os.ErrProcessDone) {
+		if t, ok := winproc.Created(root); ok {
+			until = t // the ID is another process's now
 		}
 	}
-	_ = windows.CloseHandle(snap)
-	terminate(root, time.Time{})
-	seen := map[uint32]bool{root: true}
-	for queue := children[root]; len(queue) > 0; queue = queue[1:] {
-		pid := queue[0]
-		if seen[pid] {
-			continue
-		}
-		seen[pid] = true
-		if terminate(pid, since) {
-			queue = append(queue, children[pid]...)
-		}
-	}
-}
-
-// terminate ends process pid if it started after since (zero: whenever);
-// whether it was one to end.
-func terminate(pid uint32, since time.Time) bool {
-	h, err := windows.OpenProcess(windows.PROCESS_TERMINATE|windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
-	if err != nil {
-		return !errors.Is(err, windows.ERROR_INVALID_PARAMETER) // gone: its children may not be
-	}
-	defer func() { _ = windows.CloseHandle(h) }()
-	if !since.IsZero() {
-		var created, exited, kernel, user windows.Filetime
-		if windows.GetProcessTimes(h, &created, &exited, &kernel, &user) == nil &&
-			time.Unix(0, created.Nanoseconds()).Before(since) {
-			return false // another process, with a reused ID
-		}
-	}
-	_ = windows.TerminateProcess(h, 1)
-	return true
+	winproc.EndDescendants(root, since, until)
 }
