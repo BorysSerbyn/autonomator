@@ -198,8 +198,19 @@ func validatePlugin(p pluginapi.Plugin) error {
 	if _, err := permissions.Check(fmt.Sprintf("plugin %q", p.Name), p.Permissions); err != nil {
 		return err
 	}
-	if app := p.App; app != nil && (strings.TrimSpace(app.Name) == "" || app.Path == "" || app.Process == "") {
-		return fmt.Errorf("plugin %q: App needs a Name, a Path and a Process", p.Name)
+	apps := p.Apps
+	if p.App != nil {
+		apps = append([]pluginapi.App{*p.App}, apps...)
+	}
+	seen := map[string]bool{}
+	for _, app := range apps {
+		if strings.TrimSpace(app.Name) == "" || app.Path == "" || app.Process == "" {
+			return fmt.Errorf("plugin %q: an app needs a Name, a Path and a Process", p.Name)
+		}
+		if seen[app.Name] {
+			return fmt.Errorf("plugin %q: two apps are named %s", p.Name, app.Name)
+		}
+		seen[app.Name] = true
 	}
 	switch {
 	case (p.External == nil) == (p.InProcess == nil):

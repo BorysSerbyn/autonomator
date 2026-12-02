@@ -453,7 +453,7 @@ commands:
         usage: machine-readable output
     jsonOutput: cli/plugins-list.schema.json
   - command: plugins open-app
-    usage: procauto plugins open-app <plugin> [flags]
+    usage: procauto plugins open-app <plugin|app> [flags]
     summary: Open the desktop app a plugin needs running (iMCP, say), in the background, unless it's running
     flags:
       - name: --json

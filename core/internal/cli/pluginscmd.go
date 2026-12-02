@@ -351,14 +351,15 @@ func countSet(cmd *cobra.Command, names ...string) int {
 
 func newPluginsOpenAppCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "open-app <plugin>",
+		Use:   "open-app <plugin|app>",
 		Short: "Open the desktop app a plugin needs running (iMCP, say), in the background, unless it's running",
 		Long: "Some plugins need an app running (pluginapi.Plugin.App): setup has a step while it isn't. The scheduler " +
 			"keeps it open while routines or hooks that are on use the plugin (plugins.open-apps), and a run opens it " +
-			"before connecting; this opens it now.",
+			"before connecting; this opens it now. Given a plugin, it opens its first app; given an app's name (a plugin's " +
+			"further app, pluginapi.Plugin.Apps), that app.",
 		Args: cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			app, ok := a.AppOf(args[0])
+			app, ok := a.FindApp(args[0])
 			if !ok {
 				return fmt.Errorf("%s needs no app running (or isn't a plugin: `%s plugins list`)", args[0], product.Command)
 			}

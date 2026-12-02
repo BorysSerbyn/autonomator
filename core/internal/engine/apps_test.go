@@ -191,3 +191,58 @@ func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
 		t.Fatalf("opened with plugins.open-apps off: %v", apps.openedApps())
 	}
 }
+
+// An app only some of a plugin's tools need is a step of its own, only for
+// routines that allow one of them; `plugins open-app` takes its name, and
+// connecting to the plugin doesn't open it.
+func TestAnAppForSomeToolsIsNeededOnlyByThem(t *testing.T) {
+	apps := useFakeApps(t)
+	bridge := pluginapi.App{Name: "Bridge", Path: filepath.Join(t.TempDir(), "Bridge.app"), Process: "Bridge"}
+	mail := pluginapi.App{Name: "Mail", Path: filepath.Join(t.TempDir(), "Mail.app"), Process: "Mail", Tools: []string{"mail_search"}}
+	for _, p := range []string{bridge.Path, mail.Path} {
+		if err := os.MkdirAll(p, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a := permApp(t, "", pluginapi.Plugin{Name: "bridge", App: &bridge, Apps: []pluginapi.App{mail}, InProcess: &pluginapi.InProcess{
+		Serve: func(pluginapi.Host) (*sdk.Server, error) {
+			return sdk.NewServer(&sdk.Implementation{Name: "bridge"}, nil), nil
+		},
+	}})
+	steps := func() map[string]SetupStep {
+		out, err := a.Setup()
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := map[string]SetupStep{}
+		for _, st := range out.Steps {
+			if st.Step == StepApp {
+				m[st.Title] = st
+			}
+		}
+		return m
+	}
+	writePrompt(t, a, "calendar", "automator.servers: [bridge]\ntools: [events_list]\n")
+	if got := steps(); len(got) != 1 || got["Keep Bridge running"].Subject != "bridge" {
+		t.Fatalf("without a mail tool: %+v", got)
+	}
+	writePrompt(t, a, "scout", "automator.servers: [bridge]\ntools: [mail_search]\n")
+	st, ok := steps()["Keep Mail running"]
+	if !ok || st.Subject != "Mail" || st.Status != "Not running; used by scout" || !strings.HasSuffix(st.Commands[0], "plugins open-app Mail") {
+		t.Fatalf("with a mail tool: %+v", steps())
+	}
+	if got, ok := a.FindApp("Mail"); !ok || got.Process != "Mail" {
+		t.Fatalf("FindApp(Mail) = %+v, %v", got, ok)
+	}
+	if got, ok := a.FindApp("bridge"); !ok || got.Name != "Bridge" {
+		t.Fatalf("FindApp(bridge) = %+v, %v", got, ok)
+	}
+	s, err := a.Connector.Connect(context.Background(), "bridge")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = s.Close()
+	if opened := apps.openedApps(); len(opened) != 1 || opened[0] != bridge.Path {
+		t.Fatalf("connecting opened %v; want only Bridge", opened)
+	}
+}

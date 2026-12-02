@@ -39,14 +39,57 @@ type NeededApp struct {
 	on bool
 }
 
-// AppOf is the app the plugin (or account of one) named server needs, if any.
-func (a *App) AppOf(server string) (pluginapi.App, bool) {
+// AppsOf are the apps the plugin (or account of one) named server needs:
+// its App first, then its Apps.
+func (a *App) AppsOf(server string) []pluginapi.App {
 	for _, p := range a.Plugins {
-		if p.Name == server && p.App != nil {
-			return *p.App, true
+		if p.Name != server {
+			continue
+		}
+		var out []pluginapi.App
+		if p.App != nil {
+			out = append(out, *p.App)
+		}
+		return append(out, p.Apps...)
+	}
+	return nil
+}
+
+// FindApp is the app `plugins open-app` names: a plugin's first app, or an
+// app of any plugin by its name.
+func (a *App) FindApp(name string) (pluginapi.App, bool) {
+	if apps := a.AppsOf(name); len(apps) > 0 {
+		return apps[0], true
+	}
+	for _, p := range a.Plugins {
+		for _, app := range a.AppsOf(p.Name) {
+			if strings.EqualFold(app.Name, name) {
+				return app, true
+			}
 		}
 	}
 	return pluginapi.App{}, false
+}
+
+// allowedTools are the tools x allows (an LLM routine's, or a hook's
+// prompt's); a program allows none.
+func allowedTools(x Runnable) []string {
+	switch v := x.(type) {
+	case *llmRoutine:
+		return v.r.Tools
+	case *hook:
+		return allowedTools(v.action)
+	}
+	return nil
+}
+
+// usesApp is whether x needs app: always, unless the app is only for some
+// tools and x allows none of them.
+func usesApp(x Runnable, app pluginapi.App) bool {
+	if len(app.Tools) == 0 {
+		return true
+	}
+	return slices.ContainsFunc(allowedTools(x), func(t string) bool { return slices.Contains(app.Tools, t) })
 }
 
 // NeededApps are the apps the routines and hooks use (through their plugins,
@@ -64,22 +107,23 @@ func (a *App) NeededApps() ([]NeededApp, error) {
 	for _, x := range append(all, hooks...) {
 		on := a.isOn(x)
 		for _, s := range x.reaches(a) {
-			app, ok := a.AppOf(s)
-			if !ok {
-				continue
+			for _, app := range a.AppsOf(s) {
+				if !usesApp(x, app) {
+					continue
+				}
+				n := byName[app.Name]
+				if n == nil {
+					n = &NeededApp{App: app}
+					byName[app.Name] = n
+				}
+				if !slices.Contains(n.Plugins, s) {
+					n.Plugins = append(n.Plugins, s)
+				}
+				if !slices.Contains(n.Users, x.Name()) {
+					n.Users = append(n.Users, x.Name())
+				}
+				n.on = n.on || on
 			}
-			n := byName[app.Name]
-			if n == nil {
-				n = &NeededApp{App: app}
-				byName[app.Name] = n
-			}
-			if !slices.Contains(n.Plugins, s) {
-				n.Plugins = append(n.Plugins, s)
-			}
-			if !slices.Contains(n.Users, x.Name()) {
-				n.Users = append(n.Users, x.Name())
-			}
-			n.on = n.on || on
 		}
 	}
 	out := make([]NeededApp, 0, len(byName))
@@ -135,8 +179,13 @@ func OpenApp(ctx context.Context, app pluginapi.App) error {
 // to it: a server bridging to an app that's quit waits for it, never
 // answering.
 func (a *App) beforeConnect(ctx context.Context, server string) error {
-	if app, ok := a.AppOf(server); ok {
-		return OpenApp(ctx, app)
+	for _, app := range a.AppsOf(server) {
+		if len(app.Tools) > 0 {
+			continue // the plugin answers without it
+		}
+		if err := OpenApp(ctx, app); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -188,16 +237,30 @@ func (a *App) appSteps() ([]SetupStep, error) {
 	for _, n := range apps {
 		running := AppRunning(n.App)
 		who := strings.Join(n.Users, ", ")
-		st := SetupStep{Step: StepApp, Subject: n.Plugins[0], Title: "Keep " + n.Name + " running", Done: running,
+		// What `plugins open-app` takes: the plugin, for its first app;
+		// another app by its name.
+		subject := n.Plugins[0]
+		if first, ok := a.FindApp(subject); !ok || first.Name != n.Name {
+			subject = n.Name
+		}
+		st := SetupStep{Step: StepApp, Subject: subject, Title: "Keep " + n.Name + " running", Done: running,
 			Status:   "Running; used by " + who,
 			Ask:      "Open " + n.Name + "? " + who + " need it running.",
-			Commands: []string{product.Command + " plugins open-app " + n.Plugins[0]}}
+			Commands: []string{product.Command + " plugins open-app " + shellQuote(subject)}}
 		if !running {
 			st.Status = "Not running; used by " + who
 		}
 		steps = append(steps, st)
 	}
 	return steps, nil
+}
+
+// shellQuote is s as one shell word (an app's name may have spaces).
+func shellQuote(s string) string {
+	if s != "" && !strings.ContainsAny(s, " \t\n'\"\\$`!*?[]{}()<>|&;#~") {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // SetAppsForTests replaces looking for an app's process and opening one,

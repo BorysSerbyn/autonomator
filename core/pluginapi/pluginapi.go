@@ -41,6 +41,9 @@ type Plugin struct {
 	// are on use the plugin. Set it in a per-OS file: it names an install
 	// path. Accounts of the plugin share it.
 	App *App
+	// Apps are further apps it needs running, each like App, with a setup
+	// step of its own: an app only some of its tools need (App.Tools), say.
+	Apps []App
 
 	// External presets an external MCP server. The config file's
 	// mcpServers.<name> entry, if present, replaces it.
@@ -60,6 +63,11 @@ type App struct {
 	Path string
 	// Process is its running process's name, as pgrep -x matches it ("iMCP").
 	Process string
+	// Tools, when set, are the plugin's tools that need it: only routines
+	// and hooks that allow one of them need it running, and connecting to
+	// the plugin doesn't open it (the plugin answers without it; those tools
+	// just find nothing new while it's quit).
+	Tools []string
 }
 
 // InProcess is an in-process plugin: Go code that builds an MCP server.
