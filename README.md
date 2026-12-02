@@ -4,7 +4,7 @@
 
 # autonomator
 
-Hand off the chores that eat your day. Write down what you want done, pick when it should happen, and it gets done in the background while you work.
+Hand off the chores that eat your day, and let them run themselves. Write down what you want done, pick when it should happen, and it gets done in the background while you work. There's no chat window to sit in and little it needs from you, but it doesn't shut you out: a routine can draft what it made and queue it for your approval.
 
 A routine can run every morning, or the moment something happens: a meeting starts, an email lands, someone reviews your PR. Let a model handle the fuzzy work with the tools you trust it with. When a plain script will do, skip the model entirely. Either way, you get a quiet notification when it matters and a full history of what ran.
 

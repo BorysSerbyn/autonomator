@@ -1061,3 +1061,41 @@ A lock on `tray.lock` makes one tray; `--open`, `--activate` and taking over rea
 ### Rejected
 - **A named mutex**: it belongs to the thread that took it, which Go doesn't keep
 - **A named pipe**: a pipe server of the tray's own, where Go's `net` speaks Unix sockets on Windows 10 1803 and later
+
+## Decision: renamed to Autonomator, with every install moved, not left behind
+The app automates processes that run on their own: it needs little of me, and has no chat window of its own; I take part through what it drafts and queues for my approval. "Process Automator" said only half of that, so it's Autonomator (`autono`, `autonomator`), everywhere, identifiers included. Every install made under the former names moves with it, keeping everything: a rename that cost my sign-ins, history or login-item choices would be worse than the old name.
+
+### Rejected
+- **Renaming only what's shown**: the folder, bundle ID and CLI would keep the old name forever, in every path, log and command I type
+- **A fresh start**: everyone would sign in again, lose history and trust, and redo setup
+
+## Decision: the installer replaces the former install, and the core moves what's its own
+Moving an install has two halves, done where each is already handled. The installer (`install-app.sh`, `install-app.ps1`) is what puts apps, CLI links and login items in place and takes them away, on every path an install takes (`install.sh`, the former version's update, `make install`, Homebrew's postflight), and it's what runs while nothing of the app is: so it stops the former login items, puts this app in place, and removes the former app, link and items. What's the core's, it leaves to the core, through `autono migrate`, run by the installer between the two: the data folder (where `os.UserConfigDir` puts it on each OS), the secrets (only the core can list and read each OS's store: Credential Manager has no command), and Claude Code's status line and MCP servers (the core writes them, through the protocol of the Claude Code version installed). Each step does only what's left, so a failed one is finished by running it again.
+
+The data folder is moved, with a link left behind, rather than copied or used where it is. Renaming is one step that can't half happen; the link keeps working what still names the former path (the former version's update, which runs this installer and then records its result there; a setting naming a folder inside it; trust records holding such a path). Where the move fails (on Windows, the former update still holds its log open), the former folder is used where it is until the scheduler, starting, can move it.
+
+### Rejected
+- **The installer alone**: bash and PowerShell would need their own readers of every OS's secrets store and of Claude Code's settings, twice over, besides the core's
+- **The core alone, on first start**: the former login items would still start the former app at login, and the former update runs the installer, not the new core's start
+- **Copying the data folder**: two copies of my routines and history, and a failure halfway leaves both partial
+- **Using the former folder forever**: every path would keep the former name, and the name would live on in the code
+
+## Decision: the former names are the installer's, set in the binary at link time
+`install.sh` holds the former names (`FORMER_*`) beside the app's own, and the build hands them to the installer (`install.env`) and the binary (`-X`, as the version is), so they're said once. They aren't fields of `automator.App`: an app built on the engine that was never renamed (all of them but this one) has nothing to set, and the public API stays as it was.
+
+### Rejected
+- **`automator.App.Former`**: a field only one app would ever fill, in the API every other app is built against
+- **Flags to `migrate`**: the scheduler's retry of the data folder's move runs with none, and I would have to know the former names to run it again
+
+## Decision: releases carry their artifacts under the former name too, for a while
+A version installed under the former names updates by looking for `process-automator-<version>-…` in the latest release, checks it against `SHA256SUMS` and runs the installer inside it: so each release also carries each artifact under that name, the same bytes, listed in `SHA256SUMS`, and the installer inside replaces the former install. Those versions find the latest release only if they follow the renamed repository's redirect (below): the former names' last release does, and comes out before the repository is renamed, so an install updating by itself takes it first; one that misses it (offline all along) moves with the one-line install, which replaces it the same way. Once no install under the former names is left to update, the copies go (`scripts/legacy-assets.sh`).
+
+### Rejected
+- **A last release under the former names that installs the new one itself**: the move would be written twice, once in the former version that's never updated again
+- **Keeping a repository under the former name for its releases**: GitHub's redirect from the former name to the renamed repository would stop, for clones and Go modules too
+
+## Decision: updates follow a renamed repository's redirect
+GitHub redirects a renamed repository's pages to the new name's (301), and its latest-release page then to the tag (302). Reading only the first redirect took the rename for "no releases": so `update`, `install.sh` and `install.ps1` follow a redirect to another repository's latest-release page on the same site (five at most), and `update` reads the release's files from the new name.
+
+### Rejected
+- **Following every redirect**: the tag is read from the redirect to it; following that one too would land on the release's page, which says nothing reliable about the tag
