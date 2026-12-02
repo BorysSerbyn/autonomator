@@ -260,7 +260,7 @@ Back to [[Home]]. See also [[Spec/Requirements/Functional/Functional Requirement
 - **`mcp call <server> <tool> [json-args]`** calls one tool outside any routine, for debugging (writes run for real); `mcp tools <server>` lists a server's tools
 
 ## Scheduler
-- **`procauto daemon`** runs the scheduler, started at login and kept alive by the OS (a LaunchAgent with `KeepAlive`, or a systemd user unit); the OS does no scheduling
+- **`procauto daemon`** runs the scheduler, started at login and kept alive by the OS (a LaunchAgent with `KeepAlive`, or a systemd user unit), at normal priority (the LaunchAgent's `ProcessType` is `Standard`); the OS does no scheduling
 - **Every 30s** it re-reads config, settings and routine files and runs what's due, and starts or stops the watchers hooks listen to (see [[#Hooks]]); it heartbeats run status every 10s (`validUntil` = now + 60s)
 - **At once when woken** (`engine/wake.go`): it looks for the `wake` file every 250 ms (`WakePoll`), removes it and makes a pass then (the same pass: permissions, run status, slots, watchers), so a hook turned on hears its watcher, and one paused stops it, within about a second. A start removes a wake left from before (its first pass covers it). A hook it pauses for its rate, and the OS's answer to a permission request, make a pass too
 - **Slots**: the most recent unhandled slot of each routine is due; older than its staleness, it's recorded as `missed`, not run; only the latest slot counts after a long outage. Slots are marked handled before running (at most once). On first start only a slot within its staleness runs, and nothing is reported missed
