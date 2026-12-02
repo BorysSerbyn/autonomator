@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"testing"
+	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -110,5 +111,22 @@ func TestCommandEnvSecrets(t *testing.T) {
 	}
 	if !env["TOKEN=s3cret"] || !env["MODE=fast"] || len(cmd.Env) < len(os.Environ()) {
 		t.Fatalf("env missing entries")
+	}
+}
+
+// A sign-in marked rejected that the server accepts again counts as signed
+// in once more.
+func TestAcceptedConnectionClearsRejected(t *testing.T) {
+	url := testServer(t, false, "Authorization", "Bearer a1")
+	store := secrets.NewMemory()
+	a := expiredAuth("http://unused", "r1")
+	a.Token.Expiry = time.Now().Add(time.Hour)
+	a.Rejected = true
+	_ = saveAuth(store, "t", a)
+	if err := connectAndPing(t, pluginapi.ServerSpec{URL: url, Auth: pluginapi.AuthOAuth}, store); err != nil {
+		t.Fatal(err)
+	}
+	if in, err := (&Connector{Secrets: store}).SignedIn("t"); !in || err != nil {
+		t.Fatalf("signed in %v, %v; want true", in, err)
 	}
 }

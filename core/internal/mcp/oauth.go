@@ -35,8 +35,8 @@ type storedAuth struct {
 	Token        *oauth2.Token    `json:"token"`
 	// Rejected is set when the server turned this sign-in down (its refresh
 	// was refused, or it asked for a new sign-in): it no longer counts as
-	// signed in, so setup asks for one, until a sign-in or a refresh that
-	// works replaces it.
+	// signed in, so setup asks for one, until a sign-in, a refresh that works
+	// or a connection the server accepts clears it.
 	Rejected bool `json:"rejected,omitempty"`
 }
 
@@ -75,6 +75,16 @@ func markRejected(store secrets.Store, server string, used *oauth2.Token) {
 		return
 	}
 	stored.Rejected = true
+	_ = saveAuth(store, server, stored)
+}
+
+// clearRejected unmarks a stored sign-in the server has accepted again.
+func clearRejected(store secrets.Store, server string) {
+	stored, err := loadAuth(store, server)
+	if err != nil || !stored.Rejected {
+		return
+	}
+	stored.Rejected = false
 	_ = saveAuth(store, server, stored)
 }
 

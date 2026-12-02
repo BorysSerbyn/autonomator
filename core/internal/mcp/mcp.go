@@ -128,7 +128,11 @@ func (c *Connector) ConnectFor(ctx context.Context, name string, run Run) (*Sess
 		}
 		transport = &sdk.CommandTransport{Command: cmd}
 	}
-	return c.connect(ctx, name, transport)
+	s, err := c.connect(ctx, name, transport)
+	if err == nil && config.Remote(srv) && config.OAuth(srv) {
+		clearRejected(c.Secrets, name) // the server took it after all
+	}
+	return s, err
 }
 
 // Pair connects to a local server without its secrets and lists its tools, so a
