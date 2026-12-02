@@ -8,6 +8,11 @@
 #   - purge_secrets on both OSes: a locked store is reported, not "removed".
 #   - The Linux app menu entry: written with the tray's path quoted (a home
 #     with a space, & and $), and removed.
+#   - Replacing an install made under the app's former names (macOS, with
+#     the fake launchctl; Linux, with a fake systemctl): from the former
+#     version's update (--to its app) and from a new install beside it; its
+#     login items, app, CLI link and menu entry replaced, `migrate` run,
+#     starting at login kept as it was; again, nothing left to do.
 set -euo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 tmp=$(mktemp -d)
@@ -26,7 +31,10 @@ case $1 in
     label=${2##*/}
     [ -f "$state/$label" ] || { echo "Could not find service \"$label\"" >&2; exit 113; }
     printf '%s = {\n\tstate = running\n\tpid = 99999999\n}\n' "$2" ;;
-  print-disabled) printf 'disabled services = {\n\t"off.agent" => disabled\n}\n' ;;
+  print-disabled)
+    printf 'disabled services = {\n\t"off.agent" => disabled\n'
+    [ ! -f "$state/disabled" ] || sed 's/.*/\t"&" => disabled/' "$state/disabled"
+    printf '}\n' ;;
   bootout)
     label=${2##*/}
     [ -f "$state/$label" ] || { echo "Boot-out failed: 3: No such process" >&2; exit 3; }
@@ -35,7 +43,8 @@ case $1 in
     label=$(basename "$3" .plist)
     [ ! -f "$state/$label" ] || { echo "Bootstrap failed: 5: Input/output error" >&2; exit 5; }
     : > "$state/$label" ;;
-  enable|disable) ;;
+  enable) [ ! -f "$state/disabled" ] || { grep -vxF "${2##*/}" "$state/disabled" > "$state/disabled.new" || true; mv "$state/disabled.new" "$state/disabled"; } ;;
+  disable) echo "${2##*/}" >> "$state/disabled" ;;
   *) echo "fake launchctl: unexpected $*" >&2; exit 64 ;;
 esac
 EOF
@@ -129,5 +138,137 @@ grep -qxF "Categories=Utility;" "$entry" || fail "the app menu entry has no cate
 menu remove_menu_entry || fail "remove_menu_entry failed"
 [ ! -e "$entry" ] || fail "remove_menu_entry left the entry"
 menu remove_menu_entry || fail "remove_menu_entry of no entry failed"
+
+# Replacing an install made under the former names. A fake app of each
+# version: its CLI records what it's run with (the new one's `migrate`).
+cat > "$tmp/bin/ditto" <<'EOF2'
+#!/bin/sh
+exec cp -R "$1" "$2"
+EOF2
+cat > "$tmp/bin/systemctl" <<'EOF2'
+#!/usr/bin/env bash
+# A user manager whose units are files in $FAKE_SYSTEMD: <unit>.enabled, <unit>.running.
+[ "$1" = --user ] && shift
+echo "$*" >> "$FAKE_SYSTEMD/calls"
+case $1 in
+  show-environment) echo "HOME=$HOME" ;;
+  is-enabled) [ "$2" = --quiet ] && shift; [ -f "$FAKE_SYSTEMD/$2.enabled" ] ;;
+  enable) : > "$FAKE_SYSTEMD/$2.enabled" ;;
+  disable) rm -f "$FAKE_SYSTEMD/$2.enabled" ;;
+  start|restart) : > "$FAKE_SYSTEMD/$2.running" ;;
+  stop) rm -f "$FAKE_SYSTEMD/$2.running" ;;
+  daemon-reload) ;;
+  *) exit 0 ;;
+esac
+EOF2
+chmod +x "$tmp/bin/ditto" "$tmp/bin/systemctl"
+# app <os> <dir> <name> <command> <folder> <former names...>: a fake app tree.
+app() {
+  local os=$1 dir=$2 name=$3 command=$4 folder=$5 res core
+  if [ "$os" = macos ]; then res="$dir/Contents/Resources" core="$dir/Contents/MacOS/$command"
+  else res="$dir/share/$folder" core="$dir/bin/$command"; fi
+  mkdir -p "$res" "$(dirname "$core")"
+  printf '#!/bin/sh\necho "%s $*" >> "%s/ran"\n' "$command" "$tmp" > "$core"
+  chmod +x "$core"
+  cp "$repo/scripts/install-app.sh" "$repo/scripts/"*.in "$res/"
+  if [ "$os" = macos ]; then
+    printf '#!/bin/sh\n' > "$dir/Contents/MacOS/AutomatorUI"
+    printf 'OS=macos\nNAME="%s"\nCOMMAND=%s\nFOLDER=%s\nVERSION=9\nBUNDLE_ID=dev.%s\nUI_LABEL=dev.%s.ui\nSCHED_LABEL=dev.%s.scheduler\nKEYCHAIN_SERVICE=dev.%s\n' \
+      "$name" "$command" "$folder" "$command" "$command" "$command" "$command" > "$res/install.env"
+  else
+    mkdir -p "$dir/share/$folder/tray"
+    printf '#!/bin/sh\n' > "$dir/bin/automator-tray"
+    chmod +x "$dir/bin/automator-tray"
+    printf 'OS=linux\nNAME="%s"\nCOMMAND=%s\nFOLDER=%s\nVERSION=9\nBUNDLE_ID=dev.%s\nUI_LABEL=%s-tray.desktop\nSCHED_LABEL=%s-scheduler.service\nKEYCHAIN_SERVICE=dev.%s\n' \
+      "$name" "$command" "$folder" "$command" "$command" "$command" "$command" > "$res/install.env"
+  fi
+  if [ $# -gt 5 ]; then
+    local fname=$6 fcommand=$7 ffolder=$8
+    printf 'FORMER_NAME="%s"\nFORMER_COMMAND=%s\nFORMER_FOLDER=%s\nFORMER_BUNDLE_ID=dev.%s\nFORMER_KEYCHAIN_SERVICE=dev.%s\n' \
+      "$fname" "$fcommand" "$ffolder" "$fcommand" "$fcommand" >> "$res/install.env"
+    if [ "$os" = macos ]; then
+      printf 'FORMER_UI_LABEL=dev.%s.ui\nFORMER_SCHED_LABEL=dev.%s.scheduler\n' "$fcommand" "$fcommand" >> "$res/install.env"
+    else
+      printf 'FORMER_UI_LABEL=%s-tray.desktop\nFORMER_SCHED_LABEL=%s-scheduler.service\n' "$fcommand" "$fcommand" >> "$res/install.env"
+    fi
+  fi
+}
+for os in macos linux; do
+  h="$tmp/former-$os/home dir"
+  rm -rf "$tmp/former-$os" "$tmp/state" "$tmp/ran"
+  mkdir -p "$h" "$tmp/state"
+  export FAKE_SYSTEMD="$tmp/state"
+  if [ "$os" = macos ]; then
+    former="$h/Applications/Old Auto.app" new="$h/Applications/New Auto.app"
+    core=Contents/MacOS fcore="$former/Contents/MacOS/oldauto" res="Contents/Resources"
+    data="$h/Library/Application Support/old-auto"
+  else
+    former="$h/.local/lib/old-auto" new="$h/.local/lib/new-auto"
+    core=bin fcore="$former/bin/oldauto" res="share/new-auto"
+    data="$h/.config/old-auto"
+  fi
+  app "$os" "$former" "Old Auto" oldauto old-auto
+  app "$os" "$tmp/former-$os/release/x" "New Auto" newauto new-auto "Old Auto" oldauto old-auto
+  release="$tmp/former-$os/release/x"
+  mkdir -p "$data" "$h/.local/bin"
+  ln -s "$fcore" "$h/.local/bin/oldauto"
+  # The former version installed, with its login items running, the UI turned
+  # off at login; a former link of someone else's elsewhere is left alone.
+  HOME="$h" XDG_CONFIG_HOME="" XDG_DATA_HOME="" bash "$(find "$former" -name install-app.sh)" login-items >/dev/null ||
+    fail "$os: installing the former version's login items failed"
+  if [ "$os" = macos ]; then
+    { loaded dev.oldauto.scheduler && loaded dev.oldauto.ui; } || fail "macos: the former login items aren't loaded"
+    echo dev.oldauto.ui > "$tmp/state/disabled"
+    mkdir -p "$h/Library/Logs/old-auto" && echo log > "$h/Library/Logs/old-auto/scheduler.log"
+  else
+    [ -f "$tmp/state/oldauto-scheduler.service.running" ] || fail "linux: the former scheduler isn't running"
+    rm "$tmp/state/oldauto-scheduler.service.enabled" # turned off at login
+    echo "Hidden=true" >> "$h/.config/autostart/oldauto-tray.desktop"
+    [ -f "$h/.local/share/applications/oldauto.desktop" ] || fail "linux: no former app menu entry"
+  fi
+  # The former version's update runs the new installer with --to its app.
+  out=$(HOME="$h" XDG_CONFIG_HOME="" XDG_DATA_HOME="" bash "$(find "$release" -name install-app.sh)" install --to "$former" 2>&1) ||
+    fail "$os: the update from the former version failed: $out"
+  [ -x "$new/$core/newauto" ] || fail "$os: the new app isn't at $new: $out"
+  [ ! -e "$former" ] || fail "$os: the former app is still there"
+  [ "$(readlink "$h/.local/bin/newauto")" = "$new/$core/newauto" ] || fail "$os: no CLI link to the new app"
+  [ ! -e "$h/.local/bin/oldauto" ] && [ ! -L "$h/.local/bin/oldauto" ] || fail "$os: the former CLI link is still there"
+  grep -qx "newauto migrate" "$tmp/ran" || fail "$os: migrate wasn't run: $(cat "$tmp/ran" 2>/dev/null)"
+  if [ "$os" = macos ]; then
+    for f in "$h/Library/LaunchAgents/"*oldauto*; do [ ! -e "$f" ] || fail "macos: a former LaunchAgent is still there: $f"; done
+    if loaded dev.oldauto.scheduler || loaded dev.oldauto.ui; then fail "macos: a former login item is still loaded"; fi
+    { loaded dev.newauto.scheduler && loaded dev.newauto.ui; } || fail "macos: the new login items aren't loaded"
+    grep -qx dev.newauto.ui "$tmp/state/disabled" || fail "macos: the UI, off at login, is on at login now"
+    grep -qx dev.newauto.scheduler "$tmp/state/disabled" && fail "macos: the scheduler is off at login now"
+    [ "$(cat "$h/Library/Logs/new-auto/scheduler.log")" = log ] && [ ! -e "$h/Library/Logs/old-auto" ] || fail "macos: the logs weren't moved"
+  else
+    [ ! -e "$h/.config/systemd/user/oldauto-scheduler.service" ] || fail "linux: the former unit is still there"
+    [ ! -e "$h/.config/autostart/oldauto-tray.desktop" ] || fail "linux: the former autostart entry is still there"
+    [ ! -e "$h/.local/share/applications/oldauto.desktop" ] || fail "linux: the former app menu entry is still there"
+    [ -f "$tmp/state/newauto-scheduler.service.running" ] || fail "linux: the new scheduler isn't running"
+    [ ! -f "$tmp/state/newauto-scheduler.service.enabled" ] || fail "linux: the scheduler, off at login, is on at login now"
+    grep -qx "Hidden=true" "$h/.config/autostart/newauto-tray.desktop" || fail "linux: the tray, off at login, is on at login now"
+    [ -f "$h/.local/share/applications/newauto.desktop" ] || fail "linux: no app menu entry"
+  fi
+  # What migrate does to the data folder (the fake app's doesn't): moved, a link left.
+  mv "$data" "${data%old-auto}new-auto" && ln -s "${data%old-auto}new-auto" "$data"
+  # Again (an update of the new version): nothing of the former is left to do.
+  rm -f "$tmp/ran"
+  out=$(HOME="$h" XDG_CONFIG_HOME="" XDG_DATA_HOME="" bash "$(find "$release" -name install-app.sh)" install --to "$new" 2>&1) ||
+    fail "$os: updating again failed: $out"
+  case $out in *"Old Auto"*) fail "$os: updating again replaced the former install again: $out" ;; esac
+  # The data folder left as a folder (the move failed, or the former app was
+  # removed by hand): a new install beside it runs migrate.
+  rm "$data" && mkdir "$data"
+  out=$(HOME="$h" XDG_CONFIG_HOME="" XDG_DATA_HOME="" bash "$(find "$release" -name install-app.sh)" install 2>&1) ||
+    fail "$os: installing with the former data left failed: $out"
+  grep -qx "newauto migrate" "$tmp/ran" || fail "$os: migrate wasn't run for the former data left"
+  # A fresh install beside a former one (install.sh, not the former update).
+  rm -rf "$new" "$tmp/ran"
+  app "$os" "$former" "Old Auto" oldauto old-auto
+  out=$(HOME="$h" XDG_CONFIG_HOME="" XDG_DATA_HOME="" bash "$(find "$release" -name install-app.sh)" install 2>&1) ||
+    fail "$os: installing beside the former version failed: $out"
+  [ -x "$new/$core/newauto" ] && [ ! -e "$former" ] || fail "$os: installing beside the former version didn't replace it: $out"
+done
 
 echo "--- ok"

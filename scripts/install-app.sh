@@ -42,6 +42,16 @@
 # The scheduler is (re)started before the frontend: opening the app starts
 # the scheduler if it isn't running, which mustn't race the installer's own
 # (re)start of it.
+#
+# An app that was renamed (install.env's FORMER_*) replaces an install made
+# under its former names: installing (and `login-items`, Homebrew's) finds
+# it (the app --to names, when an update of the former version runs this;
+# one beside where this goes; the one the former CLI link leads to), stops
+# its login items, puts this app in place under its own name, runs
+# `<COMMAND> migrate` (the data folder, secrets, Claude Code's and Codex's
+# links to the app), and removes the former login items, app, CLI link and
+# app menu entry; on macOS its logs folder is moved. Starting at login stays
+# as I chose it for the former items. Running it again finds nothing left.
 set -euo pipefail
 
 main() {
@@ -51,6 +61,11 @@ main() {
   # SCHED_LABEL, KEYCHAIN_SERVICE
   # shellcheck source=/dev/null
   . "$here/install.env"
+  # The former names (empty: the app was never renamed), and what derives
+  # from them: FORMER_NAME, FORMER_COMMAND, FORMER_FOLDER, FORMER_UI_LABEL,
+  # FORMER_SCHED_LABEL, FORMER_KEYCHAIN_SERVICE.
+  FORMER_NAME=${FORMER_NAME:-} FORMER_COMMAND=${FORMER_COMMAND:-} FORMER_FOLDER=${FORMER_FOLDER:-}
+  FORMER_UI_LABEL=${FORMER_UI_LABEL:-} FORMER_SCHED_LABEL=${FORMER_SCHED_LABEL:-}
 
   local action=${1:-}
   [ $# -gt 0 ] && shift
@@ -69,14 +84,18 @@ main() {
   if [ "$OS" = macos ]; then
     INSTALL_DIR=${INSTALL_DIR:-$HOME/Applications}
     app_name="$NAME.app" core_rel="Contents/MacOS/$COMMAND"
+    former_app_name="$FORMER_NAME.app" former_core_rel="Contents/MacOS/$FORMER_COMMAND"
   else
     INSTALL_DIR=${INSTALL_DIR:-$HOME/.local/lib}
     app_name="$FOLDER" core_rel="bin/$COMMAND"
+    former_app_name="$FORMER_FOLDER" former_core_rel="bin/$FORMER_COMMAND"
   fi
+  # Starting at login turned off for the former login items, kept for these.
+  keep_off_ui="" keep_off_sched=""
 
   case $action in
     install) install_app ;;
-    login-items) login_items "$root" ;;
+    login-items) login_items_replacing_former "$root" ;;
     uninstall) uninstall_app ;;
     *) die "usage: install-app.sh install [--to <path>] | login-items | uninstall [--purge] [--config <file>]" ;;
   esac
@@ -86,13 +105,20 @@ die() { echo "install-app.sh: $*" >&2; exit 1; }
 system() { [ -z "$files_only" ]; }
 
 install_app() {
-  local dest link=1
+  local dest link=1 former=""
   if [ -n "$to" ]; then
     dest=$to link=""
+    # The former version's update replaces its own app (--to): this one
+    # goes beside it, under its own name, links its CLI, and replaces it.
+    if [ -n "$FORMER_COMMAND" ] && [ "$(basename "$to")" = "$former_app_name" ]; then
+      former=$to dest="$(dirname "$to")/$app_name" link=1
+    fi
   else
     dest="$INSTALL_DIR/$app_name"
   fi
+  [ -n "$former" ] || former=$(find_former "$dest")
   mkdir -p "$(dirname "$dest")"
+  [ -z "$former" ] || stop_former "$former"
   if [ "$root" != "$dest" ]; then
     stop_items "$dest"
     # Copy beside it, then swap, so a failed copy leaves the installed app
@@ -101,6 +127,7 @@ install_app() {
     if ! copy_app "$root" "$dest.new" || ! swap_in "$dest"; then
       rm -rf "$dest.new"
       if [ -x "$dest/$core_rel" ]; then login_items "$dest" >/dev/null || true; fi
+      [ -z "$former" ] || restart_former "$former"
       die "couldn't put $NAME $VERSION in place at $dest: the app there is left as it was"
     fi
     rm -rf "$dest.old"
@@ -109,9 +136,140 @@ install_app() {
     mkdir -p "$BIN_DIR"
     ln -sfn "$dest/$core_rel" "$BIN_DIR/$COMMAND"
   fi
+  replace_former "$dest" "$former"
   login_items "$dest"
   echo "Installed $NAME $VERSION: $dest"
   if [ -n "$link" ]; then echo "CLI: $BIN_DIR/$COMMAND"; fi
+}
+
+# --- An install made under the former names --------------------------------
+
+# find_former <dest>: the app installed under the former names, if any: the
+# one beside <dest>, else the one the former CLI link leads to.
+find_former() {
+  [ -n "$FORMER_COMMAND" ] || return 0
+  local app target
+  app="$(dirname "$1")/$former_app_name"
+  if [ -x "$app/$former_core_rel" ]; then echo "$app"; return 0; fi
+  if [ -L "$BIN_DIR/$FORMER_COMMAND" ]; then
+    target=$(readlink "$BIN_DIR/$FORMER_COMMAND")
+    app=${target%/"$former_core_rel"}
+    if [ "$app" != "$target" ] && [ "$(basename "$app")" = "$former_app_name" ] && [ -x "$app/$former_core_rel" ]; then
+      echo "$app"
+    fi
+  fi
+  return 0
+}
+
+# former_data: the data folder the former version kept (as the OS's config
+# folder is found: os.UserConfigDir), when it's still a folder (not the
+# link the move leaves).
+former_data() {
+  local dir
+  if [ "$OS" = macos ]; then dir="$HOME/Library/Application Support/$FORMER_FOLDER"
+  else dir="${XDG_CONFIG_HOME:-$HOME/.config}/$FORMER_FOLDER"; fi
+  if [ -d "$dir" ] && [ ! -L "$dir" ]; then echo "$dir"; fi
+}
+
+# stop_former <app>: the former login items stopped (and the former app's
+# frontends), noting which were turned off at login.
+stop_former() {
+  local app=$1
+  if [ "$OS" = macos ]; then
+    if system; then
+      if disabled "$FORMER_UI_LABEL"; then keep_off_ui=1; fi
+      if disabled "$FORMER_SCHED_LABEL"; then keep_off_sched=1; fi
+      stop_agent "$FORMER_UI_LABEL"
+      stop_copies "$app/Contents/MacOS/AutomatorUI"
+      stop_agent "$FORMER_SCHED_LABEL"
+    fi
+  else
+    if [ -f "$(autostart_entry "$FORMER_UI_LABEL")" ] && entry_hidden "$(autostart_entry "$FORMER_UI_LABEL")"; then keep_off_ui=1; fi
+    if system; then
+      stop_tray "$app/bin/automator-tray"
+      close_windows "$app/bin/automator-windows"
+      if user_session && [ -f "$(units_dir)/$FORMER_SCHED_LABEL" ]; then
+        systemctl --user is-enabled --quiet "$FORMER_SCHED_LABEL" 2>/dev/null || keep_off_sched=1
+        systemctl --user stop "$FORMER_SCHED_LABEL" 2>/dev/null || true
+      fi
+    fi
+  fi
+}
+
+# restart_former <app>: the former login items started again (this install
+# failed before replacing them).
+restart_former() {
+  system || return 0
+  local app=$1
+  if [ "$OS" = macos ]; then
+    local agents="$HOME/Library/LaunchAgents"
+    [ ! -f "$agents/$FORMER_SCHED_LABEL.plist" ] || load_agent "$agents/$FORMER_SCHED_LABEL.plist" "$FORMER_SCHED_LABEL" || true
+    [ ! -f "$agents/$FORMER_UI_LABEL.plist" ] || load_agent "$agents/$FORMER_UI_LABEL.plist" "$FORMER_UI_LABEL" || true
+  else
+    if user_session; then systemctl --user start "$FORMER_SCHED_LABEL" 2>/dev/null || true; fi
+    [ ! -x "$app/bin/automator-tray" ] || start_tray "$app/bin/automator-tray" || true
+  fi
+}
+
+# replace_former <dest> <former-app>: the former install replaced by the app
+# at <dest>: its data, secrets and Claude Code's and Codex's links moved
+# (`migrate`, when there's a former app or data folder), its login items,
+# app menu entry, CLI link and app removed. Without a former app (Homebrew
+# removed it), what's left of it.
+replace_former() {
+  local dest=$1 former=$2
+  [ -n "$FORMER_COMMAND" ] || return 0
+  if [ -n "$former" ] || [ -n "$(former_data)" ]; then
+    if [ "$OS" = macos ]; then
+      local logs="$HOME/Library/Logs"
+      if [ -d "$logs/$FORMER_FOLDER" ] && [ ! -e "$logs/$FOLDER" ]; then mv "$logs/$FORMER_FOLDER" "$logs/$FOLDER"; fi
+    fi
+    echo "Moving $FORMER_NAME's data, secrets and links to $NAME:"
+    "$dest/$core_rel" migrate ${files_only:+--files-only} ||
+      echo "Note: some of $FORMER_NAME's install couldn't be moved (above); \`$COMMAND migrate\` tries again." >&2
+  fi
+  if [ "$OS" = macos ]; then
+    rm -f "$HOME/Library/LaunchAgents/$FORMER_UI_LABEL.plist" "$HOME/Library/LaunchAgents/$FORMER_SCHED_LABEL.plist"
+  else
+    local units
+    units=$(units_dir)
+    if [ -f "$units/$FORMER_SCHED_LABEL" ]; then
+      if system && user_session; then systemctl --user disable "$FORMER_SCHED_LABEL" 2>/dev/null || true; fi
+      rm -f "$units/$FORMER_SCHED_LABEL"
+      if system && user_session; then systemctl --user daemon-reload 2>/dev/null || true; fi
+    fi
+    rm -f "$(autostart_entry "$FORMER_UI_LABEL")"
+    local menu
+    menu="$(dirname "$(menu_entry)")/$FORMER_COMMAND.desktop"
+    if [ -f "$menu" ]; then rm -f "$menu"; refresh_menu "$(dirname "$menu")"; fi
+  fi
+  # The former CLI link, when it leads to the former app or nowhere.
+  local link="$BIN_DIR/$FORMER_COMMAND" target
+  if [ -L "$link" ]; then
+    target=$(readlink "$link")
+    if [ ! -e "$link" ] || { [ -n "$former" ] && [ "${target#"$former"/}" != "$target" ]; }; then rm -f "$link"; fi
+  fi
+  if [ -n "$former" ] && [ -e "$former" ]; then
+    rm -rf "$former"
+    echo "Replaced $FORMER_NAME ($former)."
+  fi
+}
+
+# login_items_replacing_former <app>: login_items, the former install's
+# replaced first (Homebrew: the former app is gone already, or beside it).
+login_items_replacing_former() {
+  local former=""
+  former=$(find_former "$1")
+  [ -z "$former" ] || stop_former "$former"
+  if [ -n "$FORMER_COMMAND" ] && [ -z "$former" ] && system && [ "$OS" = macos ]; then
+    # The former app gone (Homebrew removed it): its login items may still run.
+    if disabled "$FORMER_UI_LABEL"; then keep_off_ui=1; fi
+    if disabled "$FORMER_SCHED_LABEL"; then keep_off_sched=1; fi
+    stop_agent "$FORMER_UI_LABEL"
+    stop_agent "$FORMER_SCHED_LABEL"
+  fi
+  replace_former "$1" "$former"
+  login_items "$1"
 }
 
 # copy_app <from> <to>: a copy of the app, as each OS's tools make one.
@@ -149,6 +307,9 @@ login_items() {
       -e "s|__PATH__|$(plist_value "$(sched_path)")|" -e "s|__LOG__|$(plist_value "$logs/scheduler.log")|" \
       "$here/scheduler.plist.in" > "$agents/$SCHED_LABEL.plist"
     if system; then
+      # Turned off at login under the former names: off under these too.
+      if [ -n "$keep_off_sched" ]; then launchctl disable "$(launchd_domain)/$SCHED_LABEL"; fi
+      if [ -n "$keep_off_ui" ]; then launchctl disable "$(launchd_domain)/$UI_LABEL"; fi
       load_agent "$agents/$SCHED_LABEL.plist" "$SCHED_LABEL"
       load_agent "$agents/$UI_LABEL.plist" "$UI_LABEL"
     fi
@@ -216,8 +377,9 @@ install_scheduler() {
       return 0
     fi
     systemctl --user daemon-reload
-    # A first install starts at login; a reinstall keeps the choice.
-    [ -z "$existed" ] && systemctl --user enable "$SCHED_LABEL"
+    # A first install starts at login; a reinstall keeps the choice (and one
+    # replacing the former names' install keeps the former one's).
+    [ -z "$existed" ] && [ -z "$keep_off_sched" ] && systemctl --user enable "$SCHED_LABEL"
     systemctl --user restart "$SCHED_LABEL"
     scheduler_notes
   fi
@@ -242,7 +404,13 @@ scheduler_notes() {
 
 # --- The Linux tray ---------------------------------------------------------
 
-autostart_entry() { echo "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/$UI_LABEL"; }
+# autostart_entry [label]: the tray's XDG autostart entry (the former one's, given its label).
+autostart_entry() { echo "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/${1:-$UI_LABEL}"; }
+
+# entry_hidden <entry>: the autostart entry is turned off (`login-items disable`).
+entry_hidden() {
+  grep -Eq '^[[:space:]]*(Hidden[[:space:]]*=[[:space:]]*true|X-GNOME-Autostart-enabled[[:space:]]*=[[:space:]]*false)' "$1"
+}
 
 # install_tray <app>: the tray's autostart entry, and the tray (re)started.
 install_tray() {
@@ -250,8 +418,9 @@ install_tray() {
   exe="$app/bin/automator-tray" entry=$(autostart_entry)
   [ -n "$UI_LABEL" ] && [ -x "$exe" ] || return 0
   mkdir -p "$(dirname "$entry")"
-  # A reinstall keeps the choice (`login-items disable` hides the entry).
-  if [ -f "$entry" ] && grep -Eq '^[[:space:]]*(Hidden[[:space:]]*=[[:space:]]*true|X-GNOME-Autostart-enabled[[:space:]]*=[[:space:]]*false)' "$entry"; then
+  # A reinstall keeps the choice (`login-items disable` hides the entry),
+  # and one replacing the former names' install, the former one's.
+  if { [ -f "$entry" ] && entry_hidden "$entry"; } || [ -n "$keep_off_ui" ]; then
     hidden=1
   fi
   sed -e "s|__NAME__|$(sed_value "$NAME")|g" -e "s|__PROGRAM__|$(sed_value "$(desktop_quoted "$exe")")|" \
@@ -506,6 +675,12 @@ uninstall_app() {
     data=$("$core" ${config:+--config "$config"} paths --json | sed -n 's/^  "data": "\(.*\)",*$/\1/p' |
       sed -e 's/\\u0026/\&/g; s/\\u003c/</g; s/\\u003e/>/g; s/\\"/"/g; s/\\\\/\\/g')
     if [ -n "$data" ] && [ -d "$data" ]; then echo "Removing $data"; rm -rf "$data"; fi
+    # The link the move from the former names left to it.
+    if [ -n "$FORMER_FOLDER" ] && [ -n "$data" ]; then
+      local former_link
+      former_link="$(dirname "$data")/$FORMER_FOLDER"
+      if [ -L "$former_link" ] && [ ! -e "$former_link" ]; then rm -f "$former_link"; fi
+    fi
     if [ "$OS" = macos ]; then rm -rf "$HOME/Library/Logs/$FOLDER"; fi
     if system; then purge_secrets; fi
   fi
