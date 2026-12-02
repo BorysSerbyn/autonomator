@@ -1,6 +1,8 @@
 # Installs a Windows release artifact into a throwaway profile with
 # install.ps1, uses it, installs it again over a running copy (as an update
-# does), and uninstalls it with --purge, checking each step. Files only: it
+# does), and uninstalls it with --purge, checking each step. For an app that
+# was renamed (FORMER_* in the artifact's install.env), the first install
+# replaces one made under the former names, its data moved. Files only: it
 # never touches the registry (PATH, Run), Credential Manager or the
 # scheduler, so it's safe on a machine with a real install.
 # Usage: powershell -File scripts/test-install.ps1 <artifact.zip>
@@ -68,10 +70,35 @@ try {
     Fake-Claude (Join-Path $sandbox 'claude-new') "$($parts[0]).$([int]$parts[1] + 1).0"
     $env:Path = (Join-Path $sandbox 'claude-new') + ";$path"
 
+    # An install made under the former names, when the app had some: the
+    # artifact's own tree under them, with its data.
+    $unpacked = Join-Path $sandbox 'unpacked'
+    Expand-Archive -LiteralPath $zip -DestinationPath $unpacked
+    $env_ = @{}
+    foreach ($line in Get-Content -LiteralPath (Get-ChildItem -LiteralPath $unpacked -Recurse -Filter install.env | Select-Object -First 1).FullName) {
+        if ($line -match '^([A-Z_]+)=(.*)$') { $env_[$Matches[1]] = $Matches[2].Trim().Trim('"') }
+    }
+    $formerCommand = if ($env_.ContainsKey('FORMER_COMMAND')) { $env_.FORMER_COMMAND } else { '' }
+    if ($formerCommand) {
+        $formerApp = Join-Path $env:LOCALAPPDATA "Programs\$($env_.FORMER_FOLDER)"
+        Copy-Item -LiteralPath (Get-ChildItem -LiteralPath $unpacked -Directory | Select-Object -First 1).FullName -Destination $formerApp -Recurse
+        Rename-Item -LiteralPath (Join-Path $formerApp "bin\$command.exe") -NewName "$formerCommand.exe"
+        $formerData = Join-Path $env:APPDATA $env_.FORMER_FOLDER
+        New-Item -ItemType Directory -Force -Path $formerData | Out-Null
+        Set-Content -LiteralPath (Join-Path $formerData 'config.yaml') -Value "settings:`n  history.retention-days: 41"
+    }
+
     Write-Output '--- install'
     $r = Run-Installer @('--from', $zip, '--yes', '--files-only')
     if (-not $r.ok) { Fail "install failed: $($r.out)" }
     $app = Join-Path $env:LOCALAPPDATA "Programs\$folder"
+    if ($formerCommand) {
+        if (Test-Path -LiteralPath $formerApp) { Fail "the former install is still there: $($r.out)" }
+        $item = Get-Item -LiteralPath $formerData -Force -ErrorAction SilentlyContinue
+        if (-not $item -or -not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { Fail "the former data folder wasn't moved (no junction left): $($r.out)" }
+        $kept = & (Join-Path $app "bin\$command.exe") settings get history.retention-days | Out-String
+        if ($kept -notmatch '41') { Fail "the former settings weren't kept: $kept $($r.out)" }
+    }
     $cli = Join-Path $app "bin\$command.exe"
     if (-not (Test-Path -LiteralPath $cli)) { Fail "no CLI at $cli" }
     if (-not (Test-Path -LiteralPath (Join-Path $app 'bin\automator-start.exe'))) { Fail 'no automator-start beside the CLI (it starts the scheduler at login)' }
@@ -119,6 +146,7 @@ try {
     if ($LASTEXITCODE -ne 0) { Fail 'uninstall failed' }
     if (Test-Path -LiteralPath $app) { Fail 'the app is still there' }
     if (Test-Path -LiteralPath $paths.data) { Fail "--purge left $($paths.data)" }
+    if ($formerCommand -and (Get-Item -LiteralPath $formerData -Force -ErrorAction SilentlyContinue)) { Fail "--purge left the junction at $formerData" }
     Write-Output 'test-install: OK'
 } finally {
     $env:Path = $path

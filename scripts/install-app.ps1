@@ -25,6 +25,14 @@
 # chose it: Windows keeps that apart, in StartupApproved, which only
 # `<COMMAND> login-items enable|disable` (and Task Manager) change.
 #
+# An app that was renamed (install.env's FORMER_*) replaces an install made
+# under its former names, as install-app.sh does: the one --to names (the
+# former version's update), the one beside where this goes, or the one whose
+# bin folder is on my PATH. Its scheduler and tray are stopped, this app put
+# in place under its own name, `<COMMAND> migrate` run, and its Run and
+# StartupApproved values (starting at login kept as I chose it), PATH entry,
+# Start menu shortcut, toast registration and app removed.
+#
 # A running .exe can't be replaced or deleted on Windows, but can be renamed:
 # each one in place is renamed aside (<name>.exe.old-<n>) before the new one
 # goes in, and what's left aside is removed by the next install.
@@ -53,6 +61,11 @@ foreach ($line in Get-Content -LiteralPath (Join-Path $here 'install.env')) {
 $NAME = $cfg.NAME; $COMMAND = $cfg.COMMAND; $FOLDER = $cfg.FOLDER; $VERSION = $cfg.VERSION
 $UI_LABEL = $cfg.UI_LABEL; $SCHED_LABEL = $cfg.SCHED_LABEL; $KEYCHAIN_SERVICE = $cfg.KEYCHAIN_SERVICE; $BUNDLE_ID = $cfg.BUNDLE_ID
 $URL_SCHEME = $cfg.URL_SCHEME
+# The former names (empty: the app was never renamed), and what derives from them.
+function Cfg([string]$key) { if ($cfg.ContainsKey($key)) { return [string]$cfg[$key] } else { return '' } }
+$FORMER_NAME = Cfg 'FORMER_NAME'; $FORMER_COMMAND = Cfg 'FORMER_COMMAND'; $FORMER_FOLDER = Cfg 'FORMER_FOLDER'
+$FORMER_BUNDLE_ID = Cfg 'FORMER_BUNDLE_ID'; $FORMER_UI_LABEL = Cfg 'FORMER_UI_LABEL'; $FORMER_SCHED_LABEL = Cfg 'FORMER_SCHED_LABEL'
+$FORMER_URL_SCHEME = Cfg 'FORMER_URL_SCHEME'
 $coreRel = "bin\$COMMAND.exe"
 $trayRel = 'bin\automator-tray.exe'
 $startRel = 'bin\automator-start.exe'
@@ -210,15 +223,111 @@ function Set-Shortcut([string]$app, [string]$tray) {
     $link.Save()
 }
 
+# Find-Former <dest>: the app installed under the former names, if any: the
+# one beside <dest>, else the one whose bin folder is on my PATH.
+function Find-Former([string]$dest) {
+    if (-not $FORMER_COMMAND) { return '' }
+    $exe = "bin\$FORMER_COMMAND.exe"
+    $app = Join-Path (Split-Path -Parent $dest) $FORMER_FOLDER
+    if (Test-Path -LiteralPath (Join-Path $app $exe)) { return $app }
+    if (System) {
+        foreach ($bin in ((User-Path) -split ';')) {
+            if (-not $bin) { continue }
+            $app = Split-Path -Parent ([Environment]::ExpandEnvironmentVariables($bin).TrimEnd('\'))
+            if ($app -and (Split-Path -Leaf $app) -ieq $FORMER_FOLDER -and (Test-Path -LiteralPath (Join-Path $app $exe))) { return $app }
+        }
+    }
+    return ''
+}
+
+# Former-Data: the data folder the former version kept, when it's still a
+# folder (not the junction the move leaves).
+function Former-Data {
+    $dir = Join-Path $env:APPDATA $FORMER_FOLDER
+    $item = Get-Item -LiteralPath $dir -Force -ErrorAction SilentlyContinue
+    if ($item -and $item.PSIsContainer -and -not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return $dir }
+    return ''
+}
+
+# Stop-Former <app>: the former scheduler and tray stopped.
+function Stop-Former([string]$app) {
+    if (-not (System)) { return }
+    $core = Join-Path $app "bin\$FORMER_COMMAND.exe"
+    if (Test-Path -LiteralPath $core) { Native { & $core login-items stop } | Out-Null }
+}
+
+# Replace-Former <dest> <former>: the former install replaced by the app at
+# <dest>: `migrate` run (when there's a former app or data folder), its
+# login items' values moved, its PATH entry, shortcut, toast registration
+# and app removed.
+function Replace-Former([string]$dest, [string]$former) {
+    if (-not $FORMER_COMMAND) { return }
+    if ($former -or (Former-Data)) {
+        Write-Output "Moving $FORMER_NAME's data, secrets and links to ${NAME}:"
+        $migrateArgs = @('migrate')
+        if ($filesOnly) { $migrateArgs += '--files-only' }
+        $core = Join-Path $dest $coreRel
+        $ErrorActionPreference = 'Continue'
+        & $core @migrateArgs 2>&1 | ForEach-Object { Write-Output "$_" }
+        if ($LASTEXITCODE -ne 0) {
+            [Console]::Error.WriteLine("Note: some of $FORMER_NAME's install couldn't be moved (above); ``$COMMAND migrate`` tries again.")
+        }
+        $ErrorActionPreference = 'Stop'
+    }
+    if (System) {
+        New-Item -Path $approvedKey -Force | Out-Null
+        foreach ($pair in @(@($FORMER_SCHED_LABEL, $SCHED_LABEL), @($FORMER_UI_LABEL, $UI_LABEL))) {
+            $old = $pair[0]; $new = $pair[1]
+            if (-not $old) { continue }
+            # Starting at login as I chose it (StartupApproved) for the former item.
+            $approved = (Get-ItemProperty -LiteralPath $approvedKey -ErrorAction SilentlyContinue).PSObject.Properties[$old]
+            if ($approved -and $new) { Set-ItemProperty -LiteralPath $approvedKey -Name $new -Value $approved.Value -Type Binary }
+            Remove-ItemProperty -LiteralPath $runKey -Name $old -ErrorAction SilentlyContinue
+            Remove-ItemProperty -LiteralPath $approvedKey -Name $old -ErrorAction SilentlyContinue
+        }
+        if ($former) { Remove-From-Path (Join-Path $former 'bin') }
+        Remove-Item -LiteralPath (Join-Path ([Environment]::GetFolderPath('Programs')) "$FORMER_NAME.lnk") -ErrorAction SilentlyContinue
+        if ($FORMER_BUNDLE_ID) { Remove-Item -LiteralPath "HKCU:\Software\Classes\AppUserModelId\$FORMER_BUNDLE_ID" -Recurse -ErrorAction SilentlyContinue }
+        if ($FORMER_URL_SCHEME) { Remove-Item -LiteralPath "HKCU:\Software\Classes\$FORMER_URL_SCHEME" -Recurse -ErrorAction SilentlyContinue }
+    }
+    if ($former -and (Test-Path -LiteralPath $former)) {
+        # The former CLI may be running (its update runs this): moved out to
+        # the temp folder, which Windows cleans.
+        foreach ($exe in Get-ChildItem -LiteralPath (Join-Path $former 'bin') -File -ErrorAction SilentlyContinue) {
+            try {
+                Remove-Item -LiteralPath $exe.FullName -Force
+            } catch {
+                Move-Item -LiteralPath $exe.FullName -Destination (Join-Path $env:TEMP ("$($exe.Name)." + [guid]::NewGuid() + '.old')) -ErrorAction SilentlyContinue
+            }
+        }
+        Remove-Item -LiteralPath $former -Recurse -Force -ErrorAction SilentlyContinue
+        if (Test-Path -LiteralPath $former) {
+            [Console]::Error.WriteLine("Note: $former couldn't be removed whole (a file in it is in use): remove it once $FORMER_NAME has stopped.")
+        } else {
+            Write-Output "Replaced $FORMER_NAME ($former)."
+        }
+    }
+}
+
 function Install-App {
-    $link = $true
-    if ($to) { $dest = $to; $link = $false } else { $dest = Join-Path $installDir $FOLDER }
+    $link = $true; $former = ''
+    if ($to) {
+        $dest = $to; $link = $false
+        # The former version's update replaces its own app (--to): this one
+        # goes beside it, under its own name, on PATH, and replaces it.
+        if ($FORMER_COMMAND -and (Split-Path -Leaf $to.TrimEnd('\')) -ieq $FORMER_FOLDER) {
+            $former = $to; $dest = Join-Path (Split-Path -Parent $to.TrimEnd('\')) $FOLDER; $link = $true
+        }
+    } else { $dest = Join-Path $installDir $FOLDER }
+    if (-not $former) { $former = Find-Former $dest }
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dest) | Out-Null
+    if ($former) { Stop-Former $former }
     if ($root -ine $dest) {
         Stop-Items $dest
         Copy-App $root $dest
     }
     if ($link -and (System)) { Add-To-Path (Join-Path $dest 'bin') }
+    Replace-Former $dest $former
     Login-Items $dest
     Write-Output "Installed $NAME ${VERSION}: $dest"
     if ($link) { Write-Output ("CLI: " + (Join-Path $dest $coreRel)) }
@@ -280,6 +389,12 @@ function Uninstall-App {
         if ($data -and (Test-Path -LiteralPath $data)) {
             Write-Output "Removing $data"
             Remove-Item -LiteralPath $data -Recurse -Force
+        }
+        # The junction the move from the former names left to it.
+        if ($data -and $FORMER_FOLDER) {
+            $junction = Join-Path (Split-Path -Parent $data) $FORMER_FOLDER
+            $item = Get-Item -LiteralPath $junction -Force -ErrorAction SilentlyContinue
+            if ($item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { $item.Delete() }
         }
         if (System) { Remove-Secrets }
     }
