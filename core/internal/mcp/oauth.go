@@ -33,6 +33,11 @@ type storedAuth struct {
 	AuthStyle    oauth2.AuthStyle `json:"authStyle"`
 	Scopes       []string         `json:"scopes,omitempty"`
 	Token        *oauth2.Token    `json:"token"`
+	// Rejected is set when the server turned this sign-in down (its refresh
+	// was refused, or it asked for a new sign-in): it no longer counts as
+	// signed in, so setup asks for one, until a sign-in or a refresh that
+	// works replaces it.
+	Rejected bool `json:"rejected,omitempty"`
 }
 
 func authKey(server string) string { return "oauth/" + server }
@@ -58,6 +63,21 @@ func loadAuth(store secrets.Store, server string) (*storedAuth, error) {
 	return &a, nil
 }
 
+// markRejected records that the server turned down the sign-in whose token
+// was used: only if that's still the stored one (a sign-in since replaced
+// it). Failing to record it changes nothing: the run still needs a sign-in.
+func markRejected(store secrets.Store, server string, used *oauth2.Token) {
+	stored, err := loadAuth(store, server)
+	if err != nil || stored.Rejected {
+		return
+	}
+	if used != nil && stored.Token != nil && (stored.Token.AccessToken != used.AccessToken || stored.Token.RefreshToken != used.RefreshToken) {
+		return
+	}
+	stored.Rejected = true
+	_ = saveAuth(store, server, stored)
+}
+
 func saveAuth(store secrets.Store, server string, a *storedAuth) error {
 	raw, err := json.Marshal(a)
 	if err != nil {
@@ -78,6 +98,13 @@ type persistingTokenSource struct {
 	server  string
 	auth    *storedAuth
 	lockDir string // where credential locks live; "" for none
+}
+
+// current is the token it holds now.
+func (p *persistingTokenSource) current() *oauth2.Token {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.auth.Token
 }
 
 func (p *persistingTokenSource) Token() (*oauth2.Token, error) {
@@ -114,12 +141,13 @@ func (p *persistingTokenSource) Token() (*oauth2.Token, error) {
 		var re *oauth2.RetrieveError
 		if errors.As(err, &re) {
 			// Refresh rejected (expired/revoked): the user has to sign in again.
+			markRejected(p.store, p.server, p.auth.Token)
 			return nil, &NeedsReauthError{Server: p.server, Cause: err}
 		}
 		return nil, err
 	}
 	if p.auth.Token == nil || t.AccessToken != p.auth.Token.AccessToken || t.RefreshToken != p.auth.Token.RefreshToken {
-		p.auth.Token = t
+		p.auth.Token, p.auth.Rejected = t, false
 		if err := saveAuth(p.store, p.server, p.auth); err != nil {
 			return nil, fmt.Errorf("persist token for %s: %w", p.server, err)
 		}
@@ -144,6 +172,7 @@ func (c *Connector) unattendedAuth(name string, srv pluginapi.ServerSpec) (auth.
 		ScopeFilter:         fixedScopes(srv.Scopes),
 		InitialTokenSource:  ts,
 		AuthorizationCodeFetcher: func(context.Context, *auth.AuthorizationArgs) (*auth.AuthorizationResult, error) {
+			markRejected(c.Secrets, name, ts.current())
 			return nil, &NeedsReauthError{Server: name, Cause: errors.New("server requested a new sign-in")}
 		},
 	})
@@ -255,11 +284,14 @@ func (c *Connector) Logout(name string) error { return c.Secrets.Delete(authKey(
 
 // SignedIn reports whether credentials are stored for a remote server.
 func (c *Connector) SignedIn(name string) (bool, error) {
-	_, err := loadAuth(c.Secrets, name)
+	a, err := loadAuth(c.Secrets, name)
 	if errors.Is(err, secrets.ErrNotFound) {
 		return false, nil
 	}
-	return err == nil, err
+	if err != nil {
+		return false, err
+	}
+	return !a.Rejected, nil
 }
 
 func fixedScopes(scopes []string) func([]string) []string {

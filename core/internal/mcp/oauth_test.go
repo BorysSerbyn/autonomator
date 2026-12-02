@@ -69,12 +69,46 @@ func TestPersistingTokenSourceSavesRotatedTokens(t *testing.T) {
 	}
 }
 
+// A refused refresh needs a new sign-in, and the stored one stops counting
+// as signed in (setup asks for it) until a refresh that works replaces it.
 func TestPersistingTokenSourceRefreshRejectedNeedsReauth(t *testing.T) {
-	srv := httptest.NewServer(&tokenServer{current: "other"})
+	ts := &tokenServer{current: "other"}
+	srv := httptest.NewServer(ts)
 	defer srv.Close()
-	p := &persistingTokenSource{store: secrets.NewMemory(), server: "remote", auth: expiredAuth(srv.URL, "r1")}
+	store := secrets.NewMemory()
+	_ = saveAuth(store, "remote", expiredAuth(srv.URL, "r1"))
+	c := &Connector{Secrets: store}
+	if in, err := c.SignedIn("remote"); !in || err != nil {
+		t.Fatalf("before: signed in %v, %v", in, err)
+	}
+	p := &persistingTokenSource{store: store, server: "remote", auth: expiredAuth(srv.URL, "r1")}
 	if _, err := p.Token(); !errors.Is(err, ErrNeedsReauth) {
 		t.Fatalf("err = %v, want ErrNeedsReauth", err)
+	}
+	if in, err := c.SignedIn("remote"); in || err != nil {
+		t.Fatalf("after the refusal: signed in %v, %v; want false", in, err)
+	}
+	ts.mu.Lock()
+	ts.current = "r1" // the server takes it again
+	ts.mu.Unlock()
+	a, _ := loadAuth(store, "remote")
+	p = &persistingTokenSource{store: store, server: "remote", auth: a}
+	if _, err := p.Token(); err != nil {
+		t.Fatalf("refresh: %v", err)
+	}
+	if in, err := c.SignedIn("remote"); !in || err != nil {
+		t.Fatalf("after a refresh that works: signed in %v, %v; want true", in, err)
+	}
+}
+
+// A refusal of a token a sign-in has since replaced leaves the new one be.
+func TestRejectingAReplacedTokenKeepsTheNewSignIn(t *testing.T) {
+	store := secrets.NewMemory()
+	old := expiredAuth("http://unused", "r1")
+	_ = saveAuth(store, "remote", expiredAuth("http://unused", "r2"))
+	markRejected(store, "remote", old.Token)
+	if in, _ := (&Connector{Secrets: store}).SignedIn("remote"); !in {
+		t.Fatal("a newer sign-in was marked rejected")
 	}
 }
 
