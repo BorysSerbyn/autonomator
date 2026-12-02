@@ -287,7 +287,7 @@ struct SetupStepRow: View {
     }
 }
 
-/// A step's title and the core's status under it.
+/// A step's title and the core's status under it; its context menu copies the status.
 struct StepText: View {
     let step: SetupStep
     let prominent: Bool
@@ -303,6 +303,7 @@ struct StepText: View {
                 .fixedSize(horizontal: false, vertical: expanded)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .copyMenu(CopyItem(title: "Copy Status", text: step.status))
     }
 }
 

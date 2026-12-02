@@ -581,7 +581,7 @@ func (r *Routine) statusRows() []fyne.CanvasObject {
 		}
 		content := []fyne.CanvasObject{container.NewBorder(nil, nil, line, show)}
 		if last.Reason != "" {
-			content = append(content, secondary(last.Reason))
+			content = append(content, withCopy(selectableQuiet(last.Reason), last.Reason))
 		}
 		rows = append(rows, infoRow("Last run", content...))
 	}

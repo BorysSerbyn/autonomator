@@ -156,7 +156,8 @@ func (h *Hooks) render() fyne.CanvasObject {
 }
 
 // hookRow is one hook: its health and name, kind, whether it's on and
-// trusted, what it acts on, its last run, its summary; the row opens it.
+// trusted, what it acts on, its last run, its summary; the row opens it,
+// and a right-click copies its summary and reason.
 func (h *Hooks) hookRow(hk cli.HookInfo) fyne.CanvasObject {
 	st := h.status.Hook(hk.Name)
 	health, summary := "", ""
@@ -173,15 +174,18 @@ func (h *Hooks) hookRow(hk cli.HookInfo) fyne.CanvasObject {
 	}
 	name := container.NewHBox(rowTitle(hk.Name), tag(kind, ""))
 	body := lines(name, secondary(onText(hk.On)))
+	reason := ""
 	if last != nil {
 		body.Add(lastRunLine(last, h.now()))
+		reason = last.Reason
 	}
 	n := hk.Name
-	return listRow(health, padded(4, 4, 0, 0, body), summary, turnOnFunc(hk.TurnOn, func() { h.turnOn(n) }), func() { h.openHook(n) })
+	return listRow(health, padded(4, 4, 0, 0, body), summary, reason, turnOnFunc(hk.TurnOn, func() { h.turnOn(n) }), func() { h.openHook(n) })
 }
 
 // watcherRow is one watcher: its name and state, how it runs, the hooks
-// listening, and why it's failing; the row opens it.
+// listening, and why it's failing; the row opens it, and a right-click
+// copies why it's failing.
 func (h *Hooks) watcherRow(w cli.WatcherInfo) fyne.CanvasObject {
 	name := container.NewHBox(rowTitle(w.Name))
 	for _, t := range watcherTags(w) {
@@ -202,5 +206,7 @@ func (h *Hooks) watcherRow(w cli.WatcherInfo) fyne.CanvasObject {
 		body.Add(l)
 	}
 	n := w.Name
-	return newLinkRow(func() { h.openWatcher(n) }, padded(4, 4, 0, 0, body))
+	row := newLinkRow(func() { h.openWatcher(n) }, padded(4, 4, 0, 0, body))
+	row.copies = []copyItem{{"Copy Error", w.Error}}
+	return row
 }

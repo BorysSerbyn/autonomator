@@ -232,7 +232,9 @@ struct Banner<Actions: View>: View {
                     Text(message)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
+                        .withCopyButton(message)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -302,6 +304,14 @@ struct PendingLabel: View {
     }
 }
 
+/// The clipboard, as the windows copy to it.
+enum Clipboard {
+    static func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+}
+
 /// A small button that copies text, showing a tick for a moment after.
 struct CopyButton: View {
     let text: String
@@ -309,8 +319,7 @@ struct CopyButton: View {
 
     var body: some View {
         Button {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
+            Clipboard.copy(text)
             copied = true
             Task {
                 try? await Task.sleep(for: .milliseconds(1500))
@@ -325,9 +334,40 @@ struct CopyButton: View {
     }
 }
 
+/// A context menu's Copy item: what it says ("Copy Reason") and the text it
+/// copies (none or empty: no item).
+struct CopyItem {
+    let title: String
+    let text: String?
+}
+
 extension View {
     /// The view with a copy button for text at its top right.
     func copyable(_ text: String) -> some View {
         overlay(alignment: .topTrailing) { CopyButton(text: text).padding(6) }
+    }
+
+    /// The view (a line of text) with a copy button for text at its right.
+    func withCopyButton(_ text: String) -> some View {
+        HStack(alignment: .top) {
+            self
+            Spacer(minLength: 8)
+            CopyButton(text: text)
+        }
+    }
+
+    /// The view with a context menu copying each item's text: a dense row's
+    /// status and reason, where a copy button per row would clutter it.
+    @ViewBuilder func copyMenu(_ items: CopyItem...) -> some View {
+        let items = items.compactMap { item in item.text.flatMap { $0.isEmpty ? nil : (item.title, $0) } }
+        if items.isEmpty {
+            self
+        } else {
+            contextMenu {
+                ForEach(items, id: \.0) { title, text in
+                    Button(title) { Clipboard.copy(text) }
+                }
+            }
+        }
     }
 }

@@ -58,7 +58,7 @@ struct RoutineRunsView<Model: RunHistoryModel>: View {
 }
 
 /// One run: when, how it ended, how many tool calls and what it cost; open,
-/// what it did.
+/// what it did. Its context menu copies why it ended so.
 struct RunRow: View {
     let run: RunSummary
     let open: Bool
@@ -93,6 +93,7 @@ struct RunRow: View {
             .font(.subheadline.monospacedDigit())
             .foregroundStyle(.secondary)
         }
+        .copyMenu(CopyItem(title: "Copy Reason", text: run.reason))
         if open {
             RunDetail(entry: entry, error: error, openReport: openReport)
                 .padding(.leading, 34)
@@ -120,11 +121,8 @@ struct RunDetail: View {
                 if let result = entry.result {
                     resultView(result)
                 } else if let text = entry.reason ?? entry.error {
-                    HStack(alignment: .top) {
-                        Text(text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 8)
-                        CopyButton(text: text)
-                    }
+                    Text(text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        .withCopyButton(text)
                 }
                 if let program = entry.program {
                     ProgramRunView(run: program, finishedAt: entry.finishedAt)
@@ -477,14 +475,11 @@ struct EventView: View {
             }
             let data = event.dataText
             if !data.isEmpty {
-                HStack(alignment: .top) {
-                    Text(verbatim: data)
-                        .font(.caption.monospaced())
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 8)
-                    CopyButton(text: data)
-                }
+                Text(verbatim: data)
+                    .font(.caption.monospaced())
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .withCopyButton(data)
             }
         }
         .padding(10)

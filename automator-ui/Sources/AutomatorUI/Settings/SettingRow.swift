@@ -128,7 +128,8 @@ struct NotImplementedTag: View {
     }
 }
 
-/// The core's message when it refused a change.
+/// The core's message when it refused a change or why something can't run:
+/// selectable, with a copy button.
 struct RowError: View {
     let message: String
 
@@ -136,6 +137,8 @@ struct RowError: View {
         Label(message, systemImage: "exclamationmark.circle.fill")
             .font(.subheadline)
             .foregroundStyle(.red)
+            .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
+            .withCopyButton(message)
     }
 }

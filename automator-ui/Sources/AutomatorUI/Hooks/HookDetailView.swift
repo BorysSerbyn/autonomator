@@ -82,6 +82,7 @@ struct HookDetailView: View {
                     Text(summary)
                         .font(.subheadline)
                         .foregroundStyle(model.entry?.health == "error" ? Color.red : Color.secondary)
+                        .textSelection(.enabled)
                 }
             }
             Spacer(minLength: 12)
@@ -205,6 +206,7 @@ struct FireSheet: View {
                     }
                     if let text = output.text ?? output.reason, !text.isEmpty {
                         Text(verbatim: text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                            .withCopyButton(text)
                     }
                     if let program = output.program {
                         ProgramRunView(run: program, finishedAt: nil)
@@ -257,6 +259,7 @@ struct HookOverview: View {
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
+                        .withCopyButton(reason)
                 }
             } else {
                 Text("Never").foregroundStyle(.secondary)

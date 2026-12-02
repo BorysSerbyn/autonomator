@@ -36,3 +36,63 @@ func copyButton(s string) *widget.Button {
 func withCopy(obj fyne.CanvasObject, s string) fyne.CanvasObject {
 	return container.NewBorder(nil, nil, nil, container.NewVBox(copyButton(s)), obj)
 }
+
+// copyItem is a context menu's Copy item: what it says ("Copy Reason") and
+// the text it copies (empty: no item).
+type copyItem struct{ label, text string }
+
+// copyMenu is a dense row's context menu, copying its status and reason
+// where a copy button per row would clutter it; nil when there's nothing to
+// copy.
+func copyMenu(items []copyItem) *fyne.Menu {
+	var menu []*fyne.MenuItem
+	for _, it := range items {
+		if it.text == "" {
+			continue
+		}
+		s := it.text
+		menu = append(menu, fyne.NewMenuItem(it.label, func() { copyToClipboard(s) }))
+	}
+	if len(menu) == 0 {
+		return nil
+	}
+	return fyne.NewMenu("", menu...)
+}
+
+// showCopyMenu shows o's copy menu where it was right-clicked.
+func showCopyMenu(o fyne.CanvasObject, ev *fyne.PointEvent, items []copyItem) {
+	m := copyMenu(items)
+	if m == nil {
+		return
+	}
+	if c := fyne.CurrentApp().Driver().CanvasForObject(o); c != nil {
+		widget.ShowPopUpMenuAtPosition(m, c, ev.AbsolutePosition)
+	}
+}
+
+// copyArea is content a right-click copies texts of (copyMenu): a dense row
+// that isn't a button.
+type copyArea struct {
+	widget.BaseWidget
+	content fyne.CanvasObject
+	copies  []copyItem
+}
+
+func newCopyArea(content fyne.CanvasObject, copies ...copyItem) *copyArea {
+	a := &copyArea{content: content, copies: copies}
+	a.ExtendBaseWidget(a)
+	return a
+}
+
+func (a *copyArea) CreateRenderer() fyne.WidgetRenderer { return widget.NewSimpleRenderer(a.content) }
+
+// TappedSecondary shows its copy menu.
+func (a *copyArea) TappedSecondary(ev *fyne.PointEvent) { showCopyMenu(a, ev, a.copies) }
+
+// selectableQuiet is quieter text that wraps and can be selected (⌘C or
+// Ctrl+C copies a selection): a status's reason.
+func selectableQuiet(s string) *widget.Label {
+	l := selectable(s)
+	l.Importance = widget.LowImportance
+	return l
+}

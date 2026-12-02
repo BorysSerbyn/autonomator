@@ -143,7 +143,8 @@ func (r *Routines) header() fyne.CanvasObject {
 }
 
 // row is one routine: its health and name, its schedule, its last run, its
-// summary; the whole row opens it.
+// summary; the whole row opens it, and a right-click copies its summary and
+// reason.
 func (r *Routines) row(rt cli.RoutineInfo) fyne.CanvasObject {
 	st := r.status.Routine(rt.Name)
 	health, summary := "", ""
@@ -160,11 +161,13 @@ func (r *Routines) row(rt cli.RoutineInfo) fyne.CanvasObject {
 		schedule = "No schedule"
 	}
 	body := lines(name, secondary(schedule))
+	reason := ""
 	if last != nil {
 		body.Add(lastRunLine(last, r.now()))
+		reason = last.Reason
 	}
 	name2 := rt.Name
-	return listRow(health, padded(4, 4, 0, 0, body), summary, turnOnFunc(rt.TurnOn, func() { r.turnOn(name2) }), func() { r.openRoutine(name2) })
+	return listRow(health, padded(4, 4, 0, 0, body), summary, reason, turnOnFunc(rt.TurnOn, func() { r.turnOn(name2) }), func() { r.openRoutine(name2) })
 }
 
 // turnOnFunc is Turn On… for a list's row while it needs turning on (it

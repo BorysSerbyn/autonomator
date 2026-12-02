@@ -369,7 +369,9 @@ func (w *Watcher) hooks() []fyne.CanvasObject {
 		}
 		n := name
 		row := container.NewBorder(nil, nil, healthDot(health, 10), trailing, widget.NewLabel(name))
-		rows = append(rows, divider(), newLinkRow(func() { w.openHook(n) }, row))
+		link := newLinkRow(func() { w.openHook(n) }, row)
+		link.copies = []copyItem{{"Copy Status", summary}}
+		rows = append(rows, divider(), link)
 	}
 	return rows
 }

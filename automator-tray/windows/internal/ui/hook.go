@@ -533,7 +533,7 @@ func fireResult(out cli.FireOutput, now time.Time) fyne.CanvasObject {
 	if t := firstNonEmpty(out.Text, out.Reason); t != "" {
 		l := text(t)
 		l.Selectable = true
-		box.Add(l)
+		box.Add(withCopy(l, t))
 	}
 	if out.Program != nil {
 		box.Add(programRun(*out.Program, nil, now))
@@ -606,7 +606,7 @@ func (h *Hook) statusRows() []fyne.CanvasObject {
 		}
 		content := []fyne.CanvasObject{container.NewBorder(nil, nil, line, show)}
 		if last.Reason != "" {
-			content = append(content, secondary(last.Reason))
+			content = append(content, withCopy(selectableQuiet(last.Reason), last.Reason))
 		}
 		rows = append(rows, infoRow("Last run", content...))
 	}

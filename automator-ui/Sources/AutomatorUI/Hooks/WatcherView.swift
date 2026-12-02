@@ -337,6 +337,7 @@ struct WatcherView: View {
                         .lineLimit(1)
                 }
             }
+            .copyMenu(CopyItem(title: "Copy Status", text: entry?.summary))
         }
     }
 

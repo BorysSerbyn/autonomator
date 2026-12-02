@@ -133,7 +133,7 @@ func (h *runHistory) view() fyne.CanvasObject {
 }
 
 // row is one run: when, how it ended, what started it, why; how many tool
-// calls it made and what it cost.
+// calls it made and what it cost. A right-click copies why.
 func (h *runHistory) row(run cli.RunSummary) fyne.CanvasObject {
 	line := container.NewHBox(widget.NewLabelWithStyle(when(run.StartedAt, h.now()), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 		outcomeTag(run.Outcome))
@@ -158,7 +158,9 @@ func (h *runHistory) row(run cli.RunSummary) fyne.CanvasObject {
 		numbers.Add(quiet(cost(*run.CostUSD)))
 	}
 	id := run.ID
-	return newDisclosure(h.openRuns[id], false, func() { h.toggle(id) }, container.NewBorder(nil, nil, nil, numbers, left))
+	row := newDisclosure(h.openRuns[id], false, func() { h.toggle(id) }, container.NewBorder(nil, nil, nil, numbers, left))
+	row.copies = []copyItem{{"Copy Reason", run.Reason}}
+	return row
 }
 
 // detail is what a run did: a hook's events, its report (done, nothing to

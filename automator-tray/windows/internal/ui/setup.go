@@ -540,6 +540,7 @@ func (s *Setup) stepView(step cli.SetupStep, prominent bool) fyne.CanvasObject {
 	open := s.isOpen(step)
 	row := newDisclosure(open, prominent, func() { s.toggle(step) },
 		container.NewBorder(nil, nil, container.NewCenter(mark(step)), container.NewCenter(s.stepTags(step)), stepText(step, prominent, open)))
+	row.copies = []copyItem{{"Copy Status", step.Status}}
 	if !open {
 		return row
 	}
@@ -636,7 +637,8 @@ func (s *Setup) stepRow(step cli.SetupStep) fyne.CanvasObject {
 		}
 	}
 	trailing.Add(container.NewCenter(s.stepTags(step)))
-	box := container.NewVBox(container.NewBorder(nil, nil, container.NewCenter(mark(step)), trailing, stepText(step, false, true)))
+	head := container.NewBorder(nil, nil, container.NewCenter(mark(step)), trailing, stepText(step, false, true))
+	box := container.NewVBox(newCopyArea(head, copyItem{"Copy Status", step.Status}))
 	if prepare != "" {
 		box.Add(padded(4, 0, 28, 0, s.preparation(step, prepare)))
 	}
@@ -646,7 +648,8 @@ func (s *Setup) stepRow(step cli.SetupStep) fyne.CanvasObject {
 	return padded(4, 4, rowInset+20, rowInset, box)
 }
 
-// stepText is a step's title and the core's status under it.
+// stepText is a step's title and the core's status under it (a right-click
+// on its row copies the status).
 func stepText(step cli.SetupStep, prominent, expanded bool) fyne.CanvasObject {
 	status := secondary(step.Status)
 	if !expanded {

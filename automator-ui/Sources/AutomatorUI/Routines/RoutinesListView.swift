@@ -109,7 +109,7 @@ struct RoutinesListView: View {
 }
 
 /// One routine in the list: its health and name, its schedule, its last run;
-/// the whole row opens it.
+/// the whole row opens it, and its context menu copies its status and reason.
 struct RoutineListRow: View {
     let routine: RoutineInfo
     let status: RoutineStatus?
@@ -158,6 +158,9 @@ struct RoutineListRow: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .help("Show \(routine.name)")
+        .copyMenu(
+            CopyItem(title: "Copy Status", text: status?.summary),
+            CopyItem(title: "Copy Reason", text: (status?.lastRun ?? routine.lastRun)?.reason))
     }
 }
 

@@ -186,9 +186,10 @@ func secondary(s string) *widget.RichText {
 }
 
 // headerSummary is a routine's or a hook's summary under its title: quiet,
-// or red when it's in error.
+// or red when it's in error; selectable.
 func headerSummary(s string, danger bool) *widget.Label {
 	l := text(s)
+	l.Selectable = true
 	l.Importance = widget.LowImportance
 	if danger {
 		l.Importance = widget.DangerImportance
@@ -223,15 +224,17 @@ func secondaryLine(s string) *widget.RichText {
 	return t
 }
 
-// errorRow is the core's message when it refused something.
+// errorRow is the core's message when it refused something or why
+// something can't run: selectable, with a copy button.
 func errorRow(message string) fyne.CanvasObject {
-	l := text(message)
+	l := selectable(message)
 	l.Importance = widget.DangerImportance
 	icon := widget.NewIcon(theme.NewErrorThemedResource(theme.ErrorIcon()))
-	return container.NewBorder(nil, nil, leadingIcon(icon), nil, l)
+	return withCopy(container.NewBorder(nil, nil, leadingIcon(icon), nil, l), message)
 }
 
-// banner is a window-wide note above the content.
+// banner is a window-wide note above the content; its message is
+// selectable, with a copy button.
 func banner(title, message string) fyne.CanvasObject {
 	icon := widget.NewIcon(theme.NewErrorThemedResource(theme.ErrorIcon()))
 	bg := canvas.NewRectangle(tint(theme.ColorNameError, 26))
@@ -240,7 +243,7 @@ func banner(title, message string) fyne.CanvasObject {
 	bg.CornerRadius = 10
 	body := lines(heading(title, false))
 	if message != "" {
-		body.Add(secondary(message))
+		body.Add(withCopy(selectableQuiet(message), message))
 	}
 	return container.NewStack(bg, padded(4, 4, 12, 6, container.NewBorder(nil, nil, leadingIcon(icon), nil, body)))
 }
@@ -297,6 +300,7 @@ func right(o ...fyne.CanvasObject) fyne.CanvasObject {
 
 // disclosure is a row that opens and closes what's under it: a chevron,
 // then its content; the whole row is the button, and it highlights on hover.
+// A right-click copies its copies (a setup step's status: copyMenu).
 type disclosure struct {
 	widget.BaseWidget
 	open     bool
@@ -304,6 +308,7 @@ type disclosure struct {
 	toggle   func()
 	hover    *canvas.Rectangle
 	vertical float32
+	copies   []copyItem
 }
 
 func newDisclosure(open, prominent bool, toggle func(), content fyne.CanvasObject) *disclosure {
@@ -322,6 +327,9 @@ func (d *disclosure) CreateRenderer() fyne.WidgetRenderer {
 
 // Tapped opens or closes it.
 func (d *disclosure) Tapped(*fyne.PointEvent) { d.toggle() }
+
+// TappedSecondary shows its copy menu.
+func (d *disclosure) TappedSecondary(ev *fyne.PointEvent) { showCopyMenu(d, ev, d.copies) }
 
 // MouseIn highlights it.
 func (d *disclosure) MouseIn(*desktop.MouseEvent) {

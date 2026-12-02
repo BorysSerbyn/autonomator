@@ -55,13 +55,15 @@ func outcomeTag(outcome string) fyne.CanvasObject { return tag(outcome, outcomeC
 // linkRow is a row that opens something: its content, what goes at its
 // right (a summary, a button), then a chevron; the whole row is the button,
 // and it highlights on hover. Its content's text starts where a list's
-// divider does, whatever goes at its right.
+// divider does, whatever goes at its right. A right-click copies its copies
+// (its status, its reason: copyMenu).
 type linkRow struct {
 	widget.BaseWidget
 	content  fyne.CanvasObject
 	trailing []fyne.CanvasObject
 	open     func()
 	hover    *canvas.Rectangle
+	copies   []copyItem
 }
 
 func newLinkRow(open func(), content fyne.CanvasObject, trailing ...fyne.CanvasObject) *linkRow {
@@ -87,8 +89,9 @@ const listInset = rowInset + 10 + 10
 // listRow is a routine's or a hook's row in its list: its health dot, its
 // lines, its summary at the right (red when it's in error), Turn On… while
 // it needs turning on (turnOn nil: not), then the chevron. Every state lines
-// up the same: the dot, the text and the chevron don't move.
-func listRow(health string, content fyne.CanvasObject, summary string, turnOn, open func()) *linkRow {
+// up the same: the dot, the text and the chevron don't move. A right-click
+// copies its summary and its last run's reason.
+func listRow(health string, content fyne.CanvasObject, summary, reason string, turnOn, open func()) *linkRow {
 	var trailing []fyne.CanvasObject
 	if summary != "" {
 		trailing = append(trailing, fixedWidth(180, summaryText(summary, health == "error")))
@@ -99,7 +102,9 @@ func listRow(health string, content fyne.CanvasObject, summary string, turnOn, o
 		trailing = append(trailing, b)
 	}
 	dot := padded(0, 0, theme.InnerPadding(), 10-theme.InnerPadding(), healthDot(health, 10))
-	return newLinkRow(open, container.NewBorder(nil, nil, dot, nil, content), trailing...)
+	r := newLinkRow(open, container.NewBorder(nil, nil, dot, nil, content), trailing...)
+	r.copies = []copyItem{{"Copy Status", summary}, {"Copy Reason", reason}}
+	return r
 }
 
 // listDivider is the hairline between a list's rows, from where their text starts.
@@ -109,6 +114,9 @@ func listDivider() fyne.CanvasObject {
 
 // Tapped opens it.
 func (r *linkRow) Tapped(*fyne.PointEvent) { r.open() }
+
+// TappedSecondary shows its copy menu.
+func (r *linkRow) TappedSecondary(ev *fyne.PointEvent) { showCopyMenu(r, ev, r.copies) }
 
 // MouseIn highlights it.
 func (r *linkRow) MouseIn(*desktop.MouseEvent) {

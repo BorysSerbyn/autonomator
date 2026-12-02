@@ -84,6 +84,7 @@ struct RoutineDetailView: View {
                     Text(summary)
                         .font(.subheadline)
                         .foregroundStyle(model.entry?.health == "error" ? Color.red : Color.secondary)
+                        .textSelection(.enabled)
                 }
             }
             Spacer(minLength: 12)
@@ -217,6 +218,7 @@ struct RoutineOverview: View {
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
+                        .withCopyButton(reason)
                 }
             } else {
                 Text("Never").foregroundStyle(.secondary)
@@ -540,8 +542,7 @@ struct ProgramRows: View {
                         .foregroundStyle(.secondary)
                         .help(checksum)
                     Button {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(checksum, forType: .string)
+                        Clipboard.copy(checksum)
                     } label: {
                         Image(systemName: "doc.on.doc")
                     }

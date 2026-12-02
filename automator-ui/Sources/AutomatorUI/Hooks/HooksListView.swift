@@ -135,7 +135,8 @@ struct HooksListView: View {
 }
 
 /// One hook in the list: its health and name, kind, what it acts on in
-/// words, whether it's on, its last run; the whole row opens it.
+/// words, whether it's on, its last run; the whole row opens it, and its
+/// context menu copies its status and reason.
 struct HookListRow: View {
     let hook: HookInfo
     let status: RoutineStatus?
@@ -170,11 +171,15 @@ struct HookListRow: View {
                     .lineLimit(1)
             }
         }
+        .copyMenu(
+            CopyItem(title: "Copy Status", text: status?.summary),
+            CopyItem(title: "Copy Reason", text: (status?.lastRun ?? hook.lastRun)?.reason))
     }
 }
 
 /// One watcher in the list: its name, how it runs, trusted and paused, the
-/// hooks listening, and why it's failing; the whole row opens it.
+/// hooks listening, and why it's failing; the whole row opens it, and its
+/// context menu copies why it's failing.
 struct WatcherListRow: View {
     let watcher: WatcherInfo
     let open: () -> Void
@@ -205,5 +210,6 @@ struct WatcherListRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .copyMenu(CopyItem(title: "Copy Error", text: watcher.error))
     }
 }
