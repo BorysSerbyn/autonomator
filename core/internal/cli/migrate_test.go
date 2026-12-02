@@ -37,14 +37,15 @@ func testHome(t *testing.T) (configDir string) {
 	return dir
 }
 
-// migrate runs `migrate --json` with the default config, as the installer does.
-func migrate(t *testing.T) (engine.Migration, error) {
+// migrate runs `migrate --json` with the default config, as the installer
+// does, with args after.
+func migrate(t *testing.T, args ...string) (engine.Migration, error) {
 	t.Helper()
 	root := NewRoot(nil)
 	var out, errOut bytes.Buffer
 	root.SetOut(&out)
 	root.SetErr(&errOut)
-	root.SetArgs([]string{"migrate", "--json"})
+	root.SetArgs(append([]string{"migrate", "--json"}, args...))
 	err := root.Execute()
 	var m engine.Migration
 	if jerr := json.Unmarshal(out.Bytes(), &m); jerr != nil {
@@ -159,6 +160,99 @@ func TestMigrate(t *testing.T) {
 		if s.Did != "" || s.Problem != "" {
 			t.Errorf("again, %s: %+v", s.Step, s)
 		}
+	}
+}
+
+// A rename of the name only (Chrono Automator to Chrono Auto: its command,
+// folder, bundle ID and Keychain service kept), with the former.env giving
+// only FORMER_NAME or every former name, those kept the same as the app's:
+// the data folder, the secrets and Claude Code's and Codex's MCP server are
+// left as they are (none is moved onto itself), and Claude Code's status
+// line, which runs the former app (--former-app, the installer's), runs this
+// one. Again, nothing is left to do.
+func TestMigrateNameOnly(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		command, folder string
+	}{
+		{"FORMER_NAME only", "", ""},
+		{"the other former names the app's own", product.Command, product.Folder},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			orig := product.Former
+			product.Former.Name, product.Former.Command, product.Former.Folder = "Old Name", tc.command, tc.folder
+			t.Cleanup(func() { product.Former = orig })
+			configDir := testHome(t)
+			own := filepath.Join(configDir, product.Folder)
+			_ = os.MkdirAll(filepath.Join(own, "history", "run-1"), 0o700)
+			_ = os.WriteFile(filepath.Join(own, "config.yaml"), []byte("settings:\n  history.retention-days: 30\n"), 0o600)
+			_ = os.WriteFile(filepath.Join(own, "history", "run-1", "x.txt"), []byte("kept"), 0o600)
+			// The former service is the app's own: one store, which a move
+			// onto itself would empty.
+			_ = testSecrets.Set("anthropic", "sk-1")
+			origFormer := formerSecretStore
+			formerSecretStore = func() secrets.Store { return testSecrets }
+			t.Cleanup(func() { formerSecretStore = origFormer; _ = testSecrets.Delete("anthropic") })
+			claudeDir, codexDir := t.TempDir(), t.TempDir()
+			t.Setenv("CLAUDE_CONFIG_DIR", claudeDir)
+			t.Setenv("CODEX_HOME", codexDir)
+			engine.ForgetCodexMCP()
+			formerApp := filepath.Join(t.TempDir(), "Old Name.app")
+			oldExe := filepath.ToSlash(filepath.Join(formerApp, "Contents", "MacOS", product.Command))
+			settings := filepath.Join(claudeDir, "settings.json")
+			_ = os.WriteFile(settings, []byte(`{"theme":"dark","statusLine":{"type":"command","command":"'`+oldExe+`' usage statusline"}}`), 0o600)
+			claudeJSON := `{"mcpServers":{"` + product.Command + `":{"command":"/home/me/.local/bin/` + product.Command + `","args":["mcp","serve"]}}}`
+			codexJSON := `[{"name":"` + product.Command + `","transport":{"type":"stdio","command":"/home/me/.local/bin/` + product.Command + `","args":["mcp","serve"]}}]`
+			_ = os.WriteFile(filepath.Join(claudeDir, ".claude.json"), []byte(claudeJSON), 0o600)
+			_ = os.WriteFile(filepath.Join(codexDir, "servers.json"), []byte(codexJSON), 0o600)
+
+			m, err := migrate(t, "--former-app", formerApp)
+			if err != nil {
+				t.Fatalf("migrate: %v %+v", err, m)
+			}
+			if m.From != "Old Name" {
+				t.Errorf("from %q", m.From)
+			}
+			for _, s := range m.Steps {
+				if s.Problem != "" {
+					t.Errorf("%s: %s", s.Step, s.Problem)
+				}
+				if (s.Step == engine.MigrateStepStatusLine) != (s.Did != "") {
+					t.Errorf("%s: %+v", s.Step, s)
+				}
+			}
+			if b, err := os.ReadFile(filepath.Join(own, "history", "run-1", "x.txt")); err != nil || string(b) != "kept" {
+				t.Errorf("the data folder: %v", err)
+			}
+			if fi, err := os.Lstat(own); err != nil || !fi.IsDir() {
+				t.Errorf("the data folder isn't a folder: %v", err)
+			}
+			if v, err := testSecrets.Get("anthropic"); err != nil || v != "sk-1" {
+				t.Errorf("the secret: %q, %v", v, err)
+			}
+			b, _ := os.ReadFile(settings)
+			if strings.Contains(string(b), "Old Name.app") || !strings.Contains(string(b), "usage statusline") || !strings.Contains(string(b), `"theme": "dark"`) {
+				t.Errorf("Claude Code's settings: %s", b)
+			}
+			if b, _ := os.ReadFile(filepath.Join(claudeDir, ".claude.json")); string(b) != claudeJSON {
+				t.Errorf("Claude Code's MCP servers changed: %s", b)
+			}
+			if b, _ := os.ReadFile(filepath.Join(codexDir, "servers.json")); string(b) != codexJSON {
+				t.Errorf("Codex's MCP servers changed: %s", b)
+			}
+
+			// Again: nothing to do.
+			engine.ForgetCodexMCP()
+			m, err = migrate(t, "--former-app", formerApp)
+			if err != nil {
+				t.Fatalf("again: %v %+v", err, m)
+			}
+			for _, s := range m.Steps {
+				if s.Did != "" || s.Problem != "" {
+					t.Errorf("again, %s: %+v", s.Step, s)
+				}
+			}
+		})
 	}
 }
 

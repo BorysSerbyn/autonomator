@@ -64,10 +64,14 @@ FOLDER    := $(call install_var,FOLDER)
 # the identifiers they gave it, derived as the app's own are below: the
 # installer moves an install made under them to these (install.env's
 # FORMER_*), and so does the binary (`<CLI> migrate`)
+# A former name left unset, or the same as the app's, was kept (a rename of
+# the name only keeps the command and folder): empty, so nothing derived
+# from it moves.
 former_var = $(if $(wildcard $(FORMER_ENV)),$(shell sed -n 's/^$(1)=//p' "$(FORMER_ENV)" | tr -d '"'))
-FORMER_NAME   := $(call former_var,FORMER_NAME)
-FORMER_CLI    := $(call former_var,FORMER_COMMAND)
-FORMER_FOLDER := $(call former_var,FORMER_FOLDER)
+changed = $(if $(and $(findstring x$(1)x,x$(2)x),$(findstring x$(2)x,x$(1)x)),,$(1))
+FORMER_NAME   := $(call changed,$(call former_var,FORMER_NAME),$(APP_NAME))
+FORMER_CLI    := $(call changed,$(call former_var,FORMER_COMMAND),$(CLI))
+FORMER_FOLDER := $(call changed,$(call former_var,FORMER_FOLDER),$(FOLDER))
 FORMER_BUNDLE_ID := $(if $(FORMER_CLI),$(BUNDLE_PREFIX).$(FORMER_CLI))
 SIGN_IDENTITY ?= $(APP_NAME) Dev
 

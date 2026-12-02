@@ -18,6 +18,7 @@ var formerSecretStore = func() secrets.Store { return secrets.Default(product.Fo
 
 func newMigrateCmd() *cobra.Command {
 	var filesOnly bool
+	var formerApp string
 	cmd := &cobra.Command{
 		Use:   "migrate",
 		Short: "Move an install made under the app's former name to this one: its data, secrets, and what Claude Code and Codex run of it",
@@ -26,12 +27,14 @@ func newMigrateCmd() *cobra.Command {
 			"there once it's copied and reads back), and points Claude Code's status line and Claude Code's and " +
 			"Codex's MCP server for it at this app. The installer runs it after replacing the former app and its " +
 			"login items; running it again does what's left. --files-only moves only the data folder and the " +
-			"status line (tests: no secrets store, no claude or codex run).",
+			"status line (tests: no secrets store, no claude or codex run). A step whose former identifier is the " +
+			"app's own (a rename that kept it) does nothing. --former-app is the app installed under the former " +
+			"names that the installer replaces: a status line running it runs this app.",
 		Annotations: map[string]string{annNotReadOnly: "it moves the app's data and secrets"},
 		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			out := engine.Migration{From: product.Former.Name, Steps: []engine.MigrationStep{}}
-			if product.Former.Command == "" {
+			out := engine.Migration{From: formerName(), Steps: []engine.MigrationStep{}}
+			if !product.Renamed() {
 				return emit(cmd, out, product.Name+" has no former name: nothing to migrate.")
 			}
 			// The data folder first: the app then loads from where it is now.
@@ -44,7 +47,7 @@ func newMigrateCmd() *cobra.Command {
 				out.Steps = append(out.Steps, engine.MigrateSecrets(formerSecretStore(), secretStore()))
 			}
 			if command, err := statusLineCommand(a); err == nil {
-				out.Steps = append(out.Steps, a.MigrateStatusLine(command))
+				out.Steps = append(out.Steps, a.MigrateStatusLine(command, formerApp))
 			}
 			if !filesOnly {
 				out.Steps = append(out.Steps, migrateClaudeMCP(cmd, a), migrateCodexMCP(cmd, a))
@@ -59,18 +62,19 @@ func newMigrateCmd() *cobra.Command {
 				}
 			}
 			if len(lines) == 0 {
-				lines = []string{"Nothing left to move from " + product.Former.Name + "."}
+				lines = []string{"Nothing left to move from " + formerName() + "."}
 			}
 			if err := emit(cmd, out, strings.Join(lines, "\n")); err != nil {
 				return err
 			}
 			if out.Problems() {
-				return errors.New("some of " + product.Former.Name + "'s install is left (above): `" + product.Command + " migrate` again moves what it can")
+				return errors.New("some of " + formerName() + "'s install is left (above): `" + product.Command + " migrate` again moves what it can")
 			}
 			return nil
 		},
 	}
 	cmd.Flags().BoolVar(&filesOnly, "files-only", false, "only the data folder and Claude Code's status line (tests)")
+	cmd.Flags().StringVar(&formerApp, "former-app", "", "the app installed under the former names that this one replaces (the installer's)")
 	jsonFlag(cmd.Flags(), engine.Migration{})
 	return cmd
 }
@@ -79,11 +83,14 @@ func newMigrateCmd() *cobra.Command {
 // of the former name's, when Claude Code has that one.
 func migrateClaudeMCP(cmd *cobra.Command, a *engine.App) engine.MigrationStep {
 	step := engine.MigrationStep{Step: engine.MigrateStepClaudeMCP}
+	if product.FormerCommand() == "" {
+		return step // the server's name kept
+	}
 	path, protocol, err := engine.FindClaudeCode(a)
 	if err != nil {
 		return step // no Claude Code this app works with
 	}
-	if _, there, _ := protocol.MCPServer(product.Former.Command); !there {
+	if _, there, _ := protocol.MCPServer(product.FormerCommand()); !there {
 		return step
 	}
 	command, err := mcpServeCommand()
@@ -91,19 +98,22 @@ func migrateClaudeMCP(cmd *cobra.Command, a *engine.App) engine.MigrationStep {
 		_, err = registerClaude(cmd, path, protocol, command)
 	}
 	if err == nil {
-		err = runClaude(cmd.Context(), path, protocol.MCPRemoveArgs(product.Former.Command)...)
+		err = runClaude(cmd.Context(), path, protocol.MCPRemoveArgs(product.FormerCommand())...)
 	}
 	if err != nil {
-		step.Problem = "Claude Code still has the " + product.Former.Command + " MCP server: " + err.Error()
+		step.Problem = "Claude Code still has the " + product.FormerCommand() + " MCP server: " + err.Error()
 		return step
 	}
-	step.Did = "Claude Code's MCP server " + product.Former.Command + " is now " + product.Command + " (`" + strings.Join(command, " ") + "`)"
+	step.Did = "Claude Code's MCP server " + product.FormerCommand() + " is now " + product.Command + " (`" + strings.Join(command, " ") + "`)"
 	return step
 }
 
 // migrateCodexMCP does the same for Codex.
 func migrateCodexMCP(cmd *cobra.Command, a *engine.App) engine.MigrationStep {
 	step := engine.MigrationStep{Step: engine.MigrateStepCodexMCP}
+	if product.FormerCommand() == "" {
+		return step
+	}
 	path, protocol, err := engine.FindCodex(a)
 	if err != nil {
 		return step
@@ -115,7 +125,7 @@ func migrateCodexMCP(cmd *cobra.Command, a *engine.App) engine.MigrationStep {
 		step.Problem = "couldn't list Codex's MCP servers: " + err.Error()
 		return step
 	}
-	if _, there, err := protocol.MCPServer(list, product.Former.Command); err != nil || !there {
+	if _, there, err := protocol.MCPServer(list, product.FormerCommand()); err != nil || !there {
 		return step
 	}
 	command, err := mcpServeCommand()
@@ -123,12 +133,24 @@ func migrateCodexMCP(cmd *cobra.Command, a *engine.App) engine.MigrationStep {
 		_, err = registerCodex(cmd, path, protocol, command)
 	}
 	if err == nil {
-		_, err = agent.RunCodex(ctx, path, protocol.MCPRemoveArgs(product.Former.Command)...)
+		_, err = agent.RunCodex(ctx, path, protocol.MCPRemoveArgs(product.FormerCommand())...)
 	}
 	if err != nil {
-		step.Problem = "Codex still has the " + product.Former.Command + " MCP server: " + err.Error()
+		step.Problem = "Codex still has the " + product.FormerCommand() + " MCP server: " + err.Error()
 		return step
 	}
-	step.Did = "Codex's MCP server " + product.Former.Command + " is now " + product.Command + " (`" + strings.Join(command, " ") + "`)"
+	step.Did = "Codex's MCP server " + product.FormerCommand() + " is now " + product.Command + " (`" + strings.Join(command, " ") + "`)"
 	return step
+}
+
+// formerName is the app's name before it was renamed: its former name, or
+// its own when only its other names changed.
+func formerName() string {
+	if n := product.FormerName(); n != "" {
+		return n
+	}
+	if product.Renamed() {
+		return product.Name
+	}
+	return ""
 }

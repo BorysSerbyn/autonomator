@@ -85,8 +85,8 @@ func Folders() (own, former string, err error) {
 		return "", "", err
 	}
 	own = filepath.Join(dir, product.Folder)
-	if product.Former.Folder != "" && product.Former.Folder != product.Folder {
-		former = filepath.Join(dir, product.Former.Folder)
+	if f := product.FormerFolder(); f != "" {
+		former = filepath.Join(dir, f)
 	}
 	return own, former, nil
 }

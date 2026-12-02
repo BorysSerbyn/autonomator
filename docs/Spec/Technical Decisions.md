@@ -1088,6 +1088,13 @@ The data folder is moved, with a link left behind, rather than copied or used wh
 - **`automator.App.Former`**: a field only one app would ever fill, in the API every other app is built against
 - **Flags to `migrate`**: the scheduler's retry of the data folder's move runs with none, and I would have to know the former names to run it again
 
+## Decision: a rename may keep some names, and nothing kept moves
+An app built on the engine may rename only what's shown: its name, its command, folder and identifiers kept. Each former name is optional, and one unset or the same as the app's own was kept: every step derived from it is skipped, in the build, the installer and `migrate` alike, since moving a thing onto itself destroys it (secrets copied to their own service, then deleted from it; an MCP server registered under its name, then removed; the Linux tree taken for the former install and removed after it was installed). The former app is found by the name it carries: on macOS the `.app` is named after the app, so it moves; on Linux and Windows it's the folder, so it stays where it is, and only what carries the name changes (the Start menu shortcut). The app being installed is never taken for the former one, whatever the names say. Claude Code's status line runs the app's own executable, a path inside the `.app`, so the installer tells `migrate` where the former app was (`--former-app`); the MCP servers run the CLI link, which stays, so they stay.
+
+### Rejected
+- **Every former name required**: an app that kept its command or folder would have to repeat its own, and each step would move it onto itself
+- **`migrate` recognizing the former app by its name in a path**: how the app is bundled on each OS is the packaging's, not the core's; the installer has the path already. Without it, `migrate` still does every other step, so running it by hand needs nothing
+
 ## Decision: releases carry their artifacts under the former name too, for a while
 A version installed under the former names updates by looking for `process-automator-<version>-…` in the latest release, checks it against `SHA256SUMS` and runs the installer inside it: so each release also carries each artifact under that name, the same bytes, listed in `SHA256SUMS`, and the installer inside replaces the former install. Those versions find the latest release only if they follow the renamed repository's redirect (below): the former names' last release does, and comes out before the repository is renamed, so an install updating by itself takes it first; one that misses it (offline all along) moves with the one-line install, which replaces it the same way. Once no install under the former names is left to update, the copies go (`scripts/legacy-assets.sh`).
 

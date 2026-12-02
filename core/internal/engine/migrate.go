@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -19,7 +20,9 @@ import (
 // items, app and CLI link, and runs `migrate`, which does the rest with
 // these: the data folder, the secrets, and what Claude Code and Codex run of
 // it. Each step does what's left and nothing twice, so running it again is
-// safe; a step that can't finish says what's left and why.
+// safe; a step that can't finish says what's left and why. A step whose
+// former identifier is the app's own (a rename that kept it: only the name
+// changed, say) has nothing to move, and does nothing.
 
 // Migration steps.
 const (
@@ -43,8 +46,8 @@ type MigrationStep struct {
 
 // Migration is what `migrate` did.
 type Migration struct {
-	// From is the app's former name; empty when it never had one (nothing
-	// to do).
+	// From is the app's former name (its own, when only its other names
+	// changed); empty when it was never renamed (nothing to do).
 	From  string          `json:"from,omitempty"`
 	Steps []MigrationStep `json:"steps"`
 }
@@ -113,10 +116,11 @@ func MigrateData() MigrationStep {
 
 // MigrateSecrets moves the secrets stored under the former name's service
 // (from) to the app's (to): each is copied, read back, then removed from
-// the former service (secrets.Move).
+// the former service (secrets.Move). The service kept (the command was):
+// nothing.
 func MigrateSecrets(from, to secrets.Store) MigrationStep {
 	step := MigrationStep{Step: MigrateStepSecrets}
-	if product.Former.Command == "" {
+	if product.FormerBundleID() == "" {
 		return step
 	}
 	res, err := secrets.Move(from, to)
@@ -141,10 +145,13 @@ func MigrateSecrets(from, to secrets.Store) MigrationStep {
 
 // MigrateStatusLine points Claude Code's status line at the app (command:
 // what `usage statusline install` puts there) when it runs the former
-// one's, keeping the status line it wraps.
-func (a *App) MigrateStatusLine(command string) MigrationStep {
+// one's, keeping the status line it wraps: one that names the former
+// command, or the former app (formerApp: the installer's path to the app it
+// replaces, "" for none).
+func (a *App) MigrateStatusLine(command, formerApp string) MigrationStep {
 	step := MigrationStep{Step: MigrateStepStatusLine}
-	if product.Former.Command == "" {
+	formerCommand := product.FormerCommand()
+	if formerCommand == "" && formerApp == "" {
 		return step
 	}
 	format, err := ClaudeStatusLine(a)
@@ -157,13 +164,41 @@ func (a *App) MigrateStatusLine(command string) MigrationStep {
 		return step
 	}
 	if !strings.HasSuffix(strings.TrimSpace(current), statusline.Marker) || current == command ||
-		!strings.Contains(current, product.Former.Command) {
+		!namesFormer(current, formerCommand, formerApp) {
 		return step
 	}
+	was := formerCommand
+	if was == "" {
+		was = formerApp
+	}
 	if err := statusline.Install(format, a.Layout.StatusLine(), command); err != nil {
-		step.Problem = fmt.Sprintf("Claude Code's status line still runs %s: %v", product.Former.Command, err)
+		step.Problem = fmt.Sprintf("Claude Code's status line still runs %s: %v", was, err)
 		return step
 	}
 	step.Did = "Claude Code's status line runs " + command
 	return step
+}
+
+// namesFormer is whether a command runs the former install: it names the
+// former command, or a path in the former app (as given, or resolved).
+func namesFormer(command, formerCommand, formerApp string) bool {
+	if formerCommand != "" && strings.Contains(command, formerCommand) {
+		return true
+	}
+	if formerApp == "" {
+		return false
+	}
+	paths := []string{formerApp}
+	if resolved, err := filepath.EvalSymlinks(formerApp); err == nil && resolved != formerApp {
+		paths = append(paths, resolved)
+	}
+	for _, p := range paths {
+		p = strings.TrimRight(p, `/\`)
+		for _, sep := range []string{"/", `\`} {
+			if strings.Contains(command, p+sep) {
+				return true
+			}
+		}
+	}
+	return false
 }

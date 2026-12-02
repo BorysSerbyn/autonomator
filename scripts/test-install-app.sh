@@ -13,6 +13,14 @@
 #     version's update (--to its app) and from a new install beside it; its
 #     login items, app, CLI link and menu entry replaced, `migrate` run,
 #     starting at login kept as it was; again, nothing left to do.
+#   - A rename of the name only (its command, folder and identifiers kept;
+#     the former.env giving only FORMER_NAME, or the others the same as the
+#     app's): on macOS the app moves to its new name, its login items and CLI
+#     link following it, and `migrate` is run for the status line; on Linux
+#     the tree stays where it is. Nothing of the app's own is removed or moved
+#     onto itself, the app updated from is never taken for the former one,
+#     and an install a release without this already updated in place (the
+#     new name in the former app) moves too.
 set -euo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 tmp=$(mktemp -d)
@@ -182,7 +190,10 @@ app() {
     printf 'OS=linux\nNAME="%s"\nCOMMAND=%s\nFOLDER=%s\nVERSION=9\nBUNDLE_ID=dev.%s\nUI_LABEL=%s-tray.desktop\nSCHED_LABEL=%s-scheduler.service\nKEYCHAIN_SERVICE=dev.%s\n' \
       "$name" "$command" "$folder" "$command" "$command" "$command" "$command" > "$res/install.env"
   fi
-  if [ $# -gt 5 ]; then
+  if [ $# -gt 5 ] && [ -z "$7" ]; then
+    printf 'FORMER_NAME="%s"\nFORMER_COMMAND=\nFORMER_FOLDER=\nFORMER_BUNDLE_ID=\nFORMER_KEYCHAIN_SERVICE=\nFORMER_UI_LABEL=\nFORMER_SCHED_LABEL=\n' \
+      "$6" >> "$res/install.env"
+  elif [ $# -gt 5 ]; then
     local fname=$6 fcommand=$7 ffolder=$8
     printf 'FORMER_NAME="%s"\nFORMER_COMMAND=%s\nFORMER_FOLDER=%s\nFORMER_BUNDLE_ID=dev.%s\nFORMER_KEYCHAIN_SERVICE=dev.%s\n' \
       "$fname" "$fcommand" "$ffolder" "$fcommand" "$fcommand" >> "$res/install.env"
@@ -233,7 +244,7 @@ for os in macos linux; do
   [ ! -e "$former" ] || fail "$os: the former app is still there"
   [ "$(readlink "$h/.local/bin/newauto")" = "$new/$core/newauto" ] || fail "$os: no CLI link to the new app"
   [ ! -e "$h/.local/bin/oldauto" ] && [ ! -L "$h/.local/bin/oldauto" ] || fail "$os: the former CLI link is still there"
-  grep -qx "newauto migrate" "$tmp/ran" || fail "$os: migrate wasn't run: $(cat "$tmp/ran" 2>/dev/null)"
+  grep -qxF "newauto migrate --former-app $former" "$tmp/ran" || fail "$os: migrate wasn't run: $(cat "$tmp/ran" 2>/dev/null)"
   if [ "$os" = macos ]; then
     for f in "$h/Library/LaunchAgents/"*oldauto*; do [ ! -e "$f" ] || fail "macos: a former LaunchAgent is still there: $f"; done
     if loaded dev.oldauto.scheduler || loaded dev.oldauto.ui; then fail "macos: a former login item is still loaded"; fi
@@ -269,6 +280,94 @@ for os in macos linux; do
   out=$(HOME="$h" XDG_CONFIG_HOME="" XDG_DATA_HOME="" bash "$(find "$release" -name install-app.sh)" install 2>&1) ||
     fail "$os: installing beside the former version failed: $out"
   [ -x "$new/$core/newauto" ] && [ ! -e "$former" ] || fail "$os: installing beside the former version didn't replace it: $out"
+done
+
+# A rename of the name only: Chrono Automator to Chrono Auto, chrono-auto kept.
+for os in macos linux; do
+  for kept in "" chrono-auto; do
+    case="$os, FORMER_NAME only"
+    [ -z "$kept" ] || case="$os, the other former names the app's own"
+    h="$tmp/name-$os/home dir"
+    rm -rf "$tmp/name-$os" "$tmp/state" "$tmp/ran"
+    mkdir -p "$h/.local/bin" "$tmp/state"
+    export FAKE_SYSTEMD="$tmp/state"
+    if [ "$os" = macos ]; then
+      former="$h/Applications/Chrono Automator.app" new="$h/Applications/Chrono Auto.app"
+      core=Contents/MacOS data="$h/Library/Application Support/chrono-auto"
+    else
+      former="$h/.local/lib/chrono-auto" new="$h/.local/lib/chrono-auto"
+      core=bin data="$h/.config/chrono-auto"
+    fi
+    release="$tmp/name-$os/release/x"
+    app "$os" "$release" "Chrono Auto" chrono-auto chrono-auto "Chrono Automator" "$kept" "$kept"
+    for from in before in-place; do
+      rm -rf "$former" "$new" "$tmp/ran" "$data" "$h/Library"
+      # The version updated from: before the rename, or one a release without
+      # this updated in place (the new name in the former app, no former names).
+      if [ $from = before ]; then app "$os" "$former" "Chrono Automator" chrono-auto chrono-auto
+      else app "$os" "$former" "Chrono Auto" chrono-auto chrono-auto; fi
+      mkdir -p "$data" && echo kept > "$data/config.yaml"
+      ln -sfn "$former/$core/chrono-auto" "$h/.local/bin/chrono-auto"
+      HOME="$h" XDG_CONFIG_HOME="" XDG_DATA_HOME="" bash "$(find "$former" -name install-app.sh)" login-items >/dev/null ||
+        fail "$case, $from: installing the former version's login items failed"
+      if [ "$os" = macos ]; then
+        echo dev.chrono-auto.ui > "$tmp/state/disabled"
+        mkdir -p "$h/Library/Logs/chrono-auto" && echo log > "$h/Library/Logs/chrono-auto/scheduler.log"
+      else
+        echo "Hidden=true" >> "$h/.config/autostart/chrono-auto-tray.desktop"
+      fi
+      # The former version's update: the new installer, --to its app.
+      out=$(HOME="$h" XDG_CONFIG_HOME="" XDG_DATA_HOME="" bash "$(find "$release" -name install-app.sh)" install --to "$former" 2>&1) ||
+        fail "$case, $from: the update failed: $out"
+      [ -x "$new/$core/chrono-auto" ] || fail "$case, $from: the app isn't at $new: $out"
+      grep -qxF 'NAME="Chrono Auto"' "$(find "$new" -name install.env)" || fail "$case, $from: $new isn't the new version"
+      [ "$(readlink "$h/.local/bin/chrono-auto")" = "$new/$core/chrono-auto" ] || fail "$case, $from: the CLI link: $(readlink "$h/.local/bin/chrono-auto")"
+      [ "$(cat "$data/config.yaml")" = kept ] && [ ! -L "$data" ] || fail "$case, $from: the data folder was moved"
+      if [ "$os" = macos ]; then
+        [ ! -e "$former" ] || fail "$case, $from: the former app is still there: $out"
+        grep -qxF "chrono-auto migrate --former-app $former" "$tmp/ran" || fail "$case, $from: migrate wasn't run: $(cat "$tmp/ran" 2>/dev/null)"
+        for label in dev.chrono-auto.ui dev.chrono-auto.scheduler; do
+          grep -qF "$new/" "$h/Library/LaunchAgents/$label.plist" || fail "$case, $from: $label doesn't run the app at $new"
+          loaded $label || fail "$case, $from: $label isn't loaded"
+        done
+        grep -qx dev.chrono-auto.ui "$tmp/state/disabled" || fail "$case, $from: the UI, off at login, is on at login now"
+        grep -qx dev.chrono-auto.scheduler "$tmp/state/disabled" && fail "$case, $from: the scheduler is off at login now"
+        [ "$(cat "$h/Library/Logs/chrono-auto/scheduler.log")" = log ] || fail "$case, $from: the logs were moved"
+      else
+        [ ! -e "$tmp/ran" ] || fail "$case, $from: migrate was run with nothing to move: $(cat "$tmp/ran")"
+        case $out in *Replaced*|*Moving*) fail "$case, $from: the tree was taken for a former install: $out" ;; esac
+        [ -f "$h/.config/systemd/user/chrono-auto-scheduler.service" ] && [ -f "$tmp/state/chrono-auto-scheduler.service.running" ] ||
+          fail "$case, $from: the scheduler's unit or run is gone"
+        grep -qx "Hidden=true" "$h/.config/autostart/chrono-auto-tray.desktop" || fail "$case, $from: the tray's autostart entry: off at login is lost, or it's gone"
+        [ -f "$h/.local/share/applications/chrono-auto.desktop" ] || fail "$case, $from: no app menu entry"
+      fi
+      # Again (an update of the new version): nothing of the former is left to do.
+      rm -f "$tmp/ran"
+      out=$(HOME="$h" XDG_CONFIG_HOME="" XDG_DATA_HOME="" bash "$(find "$release" -name install-app.sh)" install --to "$new" 2>&1) ||
+        fail "$case, $from: updating again failed: $out"
+      [ -x "$new/$core/chrono-auto" ] || fail "$case, $from: updating again removed the app: $out"
+      [ ! -e "$tmp/ran" ] || fail "$case, $from: updating again ran migrate: $(cat "$tmp/ran")"
+      case $out in *Replaced*) fail "$case, $from: updating again replaced a former install: $out" ;; esac
+    done
+    # A fresh install (install.sh) beside the former app: it's replaced.
+    if [ "$os" = macos ]; then
+      rm -rf "$new"
+      app "$os" "$former" "Chrono Automator" chrono-auto chrono-auto
+      ln -sfn "$former/$core/chrono-auto" "$h/.local/bin/chrono-auto"
+      out=$(HOME="$h" bash "$(find "$release" -name install-app.sh)" install 2>&1) ||
+        fail "$case: installing beside the former version failed: $out"
+      [ -x "$new/$core/chrono-auto" ] && [ ! -e "$former" ] || fail "$case: installing beside the former version didn't replace it: $out"
+      [ "$(readlink "$h/.local/bin/chrono-auto")" = "$new/$core/chrono-auto" ] || fail "$case: the CLI link after a fresh install"
+      # login-items (Homebrew's) with the CLI link still at the former app:
+      # it's replaced, the link following it.
+      app "$os" "$former" "Chrono Automator" chrono-auto chrono-auto
+      ln -sfn "$former/$core/chrono-auto" "$h/.local/bin/chrono-auto"
+      rm -rf "$new" && cp -R "$release" "$new"
+      out=$(HOME="$h" bash "$new/Contents/Resources/install-app.sh" login-items 2>&1) || fail "$case: login-items failed: $out"
+      [ ! -e "$former" ] && [ "$(readlink "$h/.local/bin/chrono-auto")" = "$new/$core/chrono-auto" ] ||
+        fail "$case: login-items left the former app or the link: $out"
+    fi
+  done
 done
 
 echo "--- ok"
