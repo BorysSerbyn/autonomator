@@ -118,6 +118,13 @@ Routines may run in parallel. The hazard that forced one run at a time is OAuth 
 ### Rejected
 - **Parallel only for routines without OAuth servers**: would rule out most routines, and adding a server could silently change whether a routine may run in parallel
 
+## Decision: a sign-in the server turned down is marked, not forgotten
+When a server refuses a refresh or asks for a new sign-in, the stored credentials are kept and marked rejected, so setup and `auth status` show it signed out, and only if they're still the ones the run used. A sign-in, a refresh that works or a connection the server accepts clears the mark.
+
+### Rejected
+- **Deleting the stored credentials**: a refusal that was the server's mistake, or a race with another process's refresh, would lose a working sign-in and the client registration with it
+- **Leaving it signed in until I look at the failed run**: setup would say nothing is left to do while every run needs a sign-in
+
 ## Decision: routines are Dotprompt files on the device
 Each routine is one Dotprompt file in the routines folder; the binary contains none. Routine settings are Dotprompt extension fields (`automator.*`), the format's own mechanism for custom frontmatter, so they can't collide with Dotprompt keys, and the folder follows Dotprompt's conventions (`_name.prompt` is a partial). Routines change without app updates, and where to act and how to format belongs in the prompt, not code.
 
