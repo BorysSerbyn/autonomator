@@ -89,13 +89,23 @@ function Latest-Tag {
         if (-not (Have gh)) { Die "$REPO's releases are private: install the GitHub CLI (gh) and sign in" }
         return (Native { & gh release view --repo $REPO --json tagName --jq .tagName }).Trim()
     }
-    $req = [System.Net.HttpWebRequest]::Create("$WEB/$REPO/releases/latest")
-    $req.AllowAutoRedirect = $false
-    try { $resp = $req.GetResponse() } catch [System.Net.WebException] {
-        if (-not $_.Exception.Response) { Die "can't reach GitHub to find $NAME's latest release" }
-        $resp = $_.Exception.Response
+    # A renamed repository first redirects to its new name's latest-release
+    # page: that's followed (a few times at most).
+    $url = "$WEB/$REPO/releases/latest"
+    for ($hops = 0; ; $hops++) {
+        $req = [System.Net.HttpWebRequest]::Create($url)
+        $req.AllowAutoRedirect = $false
+        try { $resp = $req.GetResponse() } catch [System.Net.WebException] {
+            if (-not $_.Exception.Response) { Die "can't reach GitHub to find $NAME's latest release" }
+            $resp = $_.Exception.Response
+        }
+        $code = [int]$resp.StatusCode; $location = $resp.Headers['Location']; $resp.Close()
+        if ($hops -lt 5 -and $code -ge 300 -and $code -lt 400 -and $location -match '^(https?://[^/]+)?/[^/]+/[^/]+/releases/latest$') {
+            $url = [string][System.Uri]::new([System.Uri]$url, $location)
+            continue
+        }
+        break
     }
-    $code = [int]$resp.StatusCode; $location = $resp.Headers['Location']; $resp.Close()
     if ($code -ge 300 -and $code -lt 400 -and $location -match '/releases/tag/([^/]+)$') { return $Matches[1] }
     if ($code -ge 300 -and $code -lt 400) { return '' }
     if ($code -eq 404) { Die "can't find $NAME's releases: GitHub has no public repository $REPO" }

@@ -215,7 +215,8 @@ if [ "$(install_var PUBLIC)" = 1 ]; then
     echo "v$v" > "$sandbox/releases/latest"
     cat > "$sandbox/server.py" <<'EOF'
 import http.server, os, re, sys, urllib.parse
-root, portfile, log = sys.argv[1:4]
+root, portfile, log, renamed = sys.argv[1:5]
+old, new = renamed.split("=")
 class Pages(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         path = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)
@@ -223,6 +224,9 @@ class Pages(http.server.BaseHTTPRequestHandler):
             f.write(("AUTH " if self.headers.get("Authorization") else "") + path + "\n")
         if self.headers.get("Authorization"):
             return self.send_error(403)
+        # A renamed repository: each of its pages moved to the new name's (301).
+        if path.startswith(f"/{old}/"):
+            return self.redirect(f"/{new}/" + path[len(old) + 2:], 301)
         m = re.fullmatch(r"/(.+)/releases/latest", path)
         if m:
             latest = os.path.join(root, "latest")
@@ -239,8 +243,8 @@ class Pages(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             return self.wfile.write(body)
         self.send_error(404)
-    def redirect(self, to):
-        self.send_response(302)
+    def redirect(self, to, code=302):
+        self.send_response(code)
         self.send_header("Location", f"http://127.0.0.1:{self.server.server_port}{to}")
         self.end_headers()
     def log_message(self, *args):
@@ -251,7 +255,7 @@ with open(portfile + ".tmp", "w") as f:
 os.rename(portfile + ".tmp", portfile)
 srv.serve_forever()
 EOF
-    python3 -I "$sandbox/server.py" "$sandbox/releases" "$sandbox/port" "$sandbox/requests.log" &
+    python3 -I "$sandbox/server.py" "$sandbox/releases" "$sandbox/port" "$sandbox/requests.log" "renamed/before=$(install_var REPO)" &
     server=$!
     for _ in $(seq 50); do [ -s "$sandbox/port" ] && break; sleep 0.1; done
     [ -s "$sandbox/port" ] || fail "the stand-in for GitHub didn't start"
@@ -278,6 +282,13 @@ EOF
     public --version "v$v" --yes --files-only </dev/null
     "$cli" uninstall --purge --yes
     grep -qx "/[^ ]*/releases/latest" "$sandbox/requests.log" || fail "install.sh didn't ask for the latest release"
+    # From a repository's former name (renamed: GitHub redirects its pages).
+    sed "s|^REPO=.*|REPO=renamed/before|" "$sandbox/install-public.sh" > "$sandbox/install-renamed.sh"
+    PATH="$sandbox/fakebin:$PATH" bash "$sandbox/install-renamed.sh" --yes --files-only </dev/null ||
+      fail "install.sh didn't install the latest release from the repository's former name"
+    "$cli" version >/dev/null
+    "$cli" uninstall --purge --yes
+    grep -qx "/renamed/before/releases/latest" "$sandbox/requests.log" || fail "install.sh didn't ask the former name"
     grep -q "/releases/download/v$v/$base$" "$sandbox/requests.log" || fail "install.sh didn't download $base"
 
     refused "a release without this machine's download" "release v0.0.1 has no" --version v0.0.1

@@ -21,10 +21,14 @@ import (
 // where the file is stored. Any request carrying a token fails the test.
 type fakeReleasePages struct {
 	*httptest.Server
-	mu       sync.Mutex
-	tag      string            // the latest release; "" for none
-	files    map[string][]byte // its files
-	status   map[string]int    // paths answered with this status instead
+	mu     sync.Mutex
+	tag    string            // the latest release; "" for none
+	files  map[string][]byte // its files
+	status map[string]int    // paths answered with this status instead
+	// renamed are repositories that were renamed: every page of one
+	// redirects (301) to the same page of the repository it's now (o/r, or
+	// another renamed one), as GitHub's do.
+	renamed  map[string]string
 	requests []string
 }
 
@@ -48,6 +52,12 @@ func newFakeReleasePages(t *testing.T, tag string, files map[string][]byte) *fak
 		if code, ok := f.status[r.URL.Path]; ok {
 			w.WriteHeader(code)
 			return
+		}
+		for old, now := range f.renamed {
+			if rest, ok := strings.CutPrefix(r.URL.Path, "/"+old+"/"); ok {
+				http.Redirect(w, r, "/"+now+"/"+rest, http.StatusMovedPermanently)
+				return
+			}
 		}
 		switch path := r.URL.Path; {
 		case path == "/o/r/releases/latest":
@@ -185,6 +195,35 @@ func TestPublicReleases(t *testing.T) {
 		t.Fatalf("listed but missing: %v", err)
 	}
 	checkNoSignIn(t, err)
+}
+
+// A renamed repository's /releases/latest first redirects to the new name's
+// (GitHub's 301 for a rename), then to the tag: both are followed, and the
+// files read from the new name. A redirect loop ends.
+func TestPublicReleasesRenamedRepository(t *testing.T) {
+	noSignIn(t)
+	ctx := context.Background()
+	good := []byte("the artifact")
+	files := map[string][]byte{"a-1.2.0-macos.zip": good, SumsName: []byte(sha(good) + "  a-1.2.0-macos.zip\n")}
+	srv := newFakeReleasePages(t, "v1.2.0", files)
+	srv.locked(func() { srv.renamed = map[string]string{"o/old": "o/r", "x/older": "o/old"} })
+	for _, repo := range []string{"o/old", "x/older"} {
+		s := Source{Web: srv.URL, Repo: repo}
+		rel, err := s.Latest(ctx)
+		if err != nil || rel.Tag != "v1.2.0" || len(rel.Assets) != 2 {
+			t.Fatalf("%s: Latest = %+v, %v", repo, rel, err)
+		}
+		if a, _ := rel.Asset("a-1.2.0-macos.zip"); !strings.Contains(a.URL, "/o/r/releases/download/") {
+			t.Fatalf("%s: the file is read from %s, not the repository's new name", repo, a.URL)
+		}
+		if _, err := s.Fetch(ctx, rel, "a-1.2.0-macos.zip", t.TempDir()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	srv.locked(func() { srv.renamed = map[string]string{"o/a": "o/b", "o/b": "o/a"} })
+	if _, err := (Source{Web: srv.URL, Repo: "o/a"}).Latest(ctx); err == nil || !strings.Contains(err.Error(), "too many") {
+		t.Fatalf("a redirect loop: %v", err)
+	}
 }
 
 func TestPublicReleasesErrors(t *testing.T) {

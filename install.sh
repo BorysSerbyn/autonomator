@@ -267,11 +267,21 @@ api() {
 }
 
 # public_latest_tag: the tag GitHub's latest-release page redirects to
-# (…/releases/tag/<tag>; with no releases, it sends the releases page).
+# (…/releases/tag/<tag>; with no releases, it sends the releases page). A
+# renamed repository first redirects to its new name's latest-release page:
+# that's followed (a few times at most).
 public_latest_tag() {
-  local location
-  location=$(curl -q -sS -o /dev/null -w '%{http_code} %{redirect_url}' "$WEB/$REPO/releases/latest") ||
-    die "can't reach GitHub to find $NAME's latest release"
+  local location url="$WEB/$REPO/releases/latest" hops=0
+  while :; do
+    location=$(curl -q -sS -o /dev/null -w '%{http_code} %{redirect_url}' "$url") ||
+      die "can't reach GitHub to find $NAME's latest release"
+    hops=$((hops + 1))
+    if [ "$hops" -le 5 ] && [[ $location == 3??\ */releases/latest ]]; then
+      url=${location#* }
+    else
+      break
+    fi
+  done
   case $location in
     3??\ */releases/tag/*) echo "${location##*/releases/tag/}" ;;
     3??\ *) ;;

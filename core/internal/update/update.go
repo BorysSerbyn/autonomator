@@ -205,29 +205,41 @@ func (s Source) downloadURL(tag, name string) string {
 
 // latestPublic finds the latest release from where GitHub's
 // /releases/latest page redirects (…/releases/tag/<tag>, or the releases page
-// when there are none), and its files from its SHA256SUMS.
+// when there are none), and its files from its SHA256SUMS. A repository that
+// was renamed (or moved to another owner) first redirects to its new name's
+// /releases/latest: that's followed, and its files are read from there.
 func (s Source) latestPublic(ctx context.Context) (Release, error) {
 	latestURL := s.releasesURL() + "/latest"
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, latestURL, nil)
-	if err != nil {
-		return Release{}, err
-	}
 	noFollow := *s.client()
 	noFollow.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	resp, err := noFollow.Do(req)
-	if err != nil {
-		return Release{}, fmt.Errorf("can't reach GitHub: %w", err)
-	}
-	_ = resp.Body.Close()
-	switch {
-	case resp.StatusCode == http.StatusNotFound:
-		return Release{}, fmt.Errorf("%s: %s (GitHub has no public repository %s)", latestURL, resp.Status, s.Repo)
-	case resp.StatusCode < 300 || resp.StatusCode > 399:
-		return Release{}, fmt.Errorf("%s: %s", latestURL, resp.Status)
-	}
-	loc, err := resp.Location()
-	if err != nil {
-		return Release{}, fmt.Errorf("%s: %s, to nowhere", latestURL, resp.Status)
+	var loc *url.URL
+	for hops := 0; ; hops++ {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, latestURL, nil)
+		if err != nil {
+			return Release{}, err
+		}
+		resp, err := noFollow.Do(req)
+		if err != nil {
+			return Release{}, fmt.Errorf("can't reach GitHub: %w", err)
+		}
+		_ = resp.Body.Close()
+		switch {
+		case resp.StatusCode == http.StatusNotFound:
+			return Release{}, fmt.Errorf("%s: %s (GitHub has no public repository %s)", latestURL, resp.Status, s.Repo)
+		case resp.StatusCode < 300 || resp.StatusCode > 399:
+			return Release{}, fmt.Errorf("%s: %s", latestURL, resp.Status)
+		}
+		if loc, err = resp.Location(); err != nil {
+			return Release{}, fmt.Errorf("%s: %s, to nowhere", latestURL, resp.Status)
+		}
+		repo, renamed := s.renamedRepo(req.URL, loc)
+		if !renamed {
+			break
+		}
+		if hops >= maxRenames {
+			return Release{}, fmt.Errorf("%s: redirected too many times", s.releasesURL()+"/latest")
+		}
+		s.Repo, latestURL = repo, loc.String()
 	}
 	i := strings.LastIndex(loc.Path, "/releases/tag/")
 	if i < 0 {
@@ -262,6 +274,26 @@ func (s Source) latestPublic(ctx context.Context) (Release, error) {
 		return Release{}, fmt.Errorf("release %s's %s: %w", tag, SumsName, err)
 	}
 	return rel, nil
+}
+
+// maxRenames caps the renames latestPublic follows.
+const maxRenames = 5
+
+// renamedRepo reads a redirect from a repository's /releases/latest page
+// (from) to another repository's on the same site (to), as GitHub sends for
+// a renamed one: the repository (owner/name) it now is.
+func (s Source) renamedRepo(from, to *url.URL) (repo string, ok bool) {
+	web, err := url.Parse(strings.TrimSuffix(s.Web, "/"))
+	if err != nil || to.Host != from.Host {
+		return "", false
+	}
+	rest, ok := strings.CutPrefix(to.Path, web.Path+"/")
+	if !ok {
+		return "", false
+	}
+	repo, ok = strings.CutSuffix(rest, "/releases/latest")
+	owner, name, two := strings.Cut(repo, "/")
+	return repo, ok && two && owner != "" && name != "" && !strings.Contains(name, "/")
 }
 
 // Newer reports whether the release tag is newer than the running version
