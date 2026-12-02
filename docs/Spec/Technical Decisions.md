@@ -964,6 +964,14 @@ A plugin bridging to a desktop app (iMCP) does nothing while the app is quit: it
 - **Opening it only before a run**: setup and health would show nothing wrong until a run, and a hook's run waits on it
 - **Failing the connect without opening it**: the fix is opening it, which the app can do
 
+## Decision: a plugin can need several apps, some only for some of its tools
+A plugin may bridge to more than one app, and one of them may serve only a few of its tools (Apple Mail for a plugin's mail tools, say): requiring it for every routine that uses the plugin would keep an app open, and a setup step red, for routines that never touch it. So `pluginapi` gained `Plugin.Apps` (further apps beside `App`, which stays as it was so plugins written against it don't change) and `App.Tools` (the tools that need it): an app with tools is needed only by routines and hooks that allow one of them, and connecting doesn't open it, since the plugin answers without it. `plugins open-app` takes an app's name as well as a plugin's, so each app's setup step opens that app.
+
+### Rejected
+- **A plugin per app**: the tools are one server's; splitting it would split its sign-in and configuration
+- **Replacing `App` with a list**: every plugin already written against `App` would break
+- **Opening every app on connect**: a routine with no tool that needs the app would wait on it, and fail when it isn't installed
+
 ## Decision: Windows, experimental: unsigned, amd64 only, tested in a VM on my Mac
 The Windows version is the Linux one's parts built for Windows, offered as experimental. Releases are unsigned, as Linux's are: what's installed is checked against `SHA256SUMS`, and installing through `install.ps1` (which downloads the zip itself) keeps SmartScreen out of the way, since it checks only what a browser marked as downloaded. Smart App Control, where it's on, blocks unsigned programs and can't be got round; Getting started says so. Only amd64 is built: Windows on Arm runs it under emulation. It's tried in a Windows 11 arm64 VM on my Mac (QEMU, headless, driven over SSH, its screen read over VNC) and on GitHub's `windows-latest` runner.
 
