@@ -48,3 +48,18 @@ sed -e "s|__TAG__|$tag|g" -e "s|__VERSION__|$v|g" -e "s|__REPO__|$repo|g" \
   "$here/../packaging/homebrew/autonomator.formula.rb.in" > "$tap/Formula/autonomator.rb"
 echo "$tap/Casks/autonomator.rb"
 echo "$tap/Formula/autonomator.rb"
+# The app's former name (install.sh's FORMER_FOLDER) renamed in the tap, so
+# `brew upgrade` moves an install of the former cask or formula to these;
+# the cask's postflight (install-app.sh login-items) then replaces what's
+# left of it.
+former=$(sed -n 's/^FORMER_FOLDER=//p' "$here/../install.sh" | tr -d '"')
+if [ -n "$former" ]; then
+  for f in cask_renames.json formula_renames.json; do
+    if [ -f "$tap/$f" ] && command -v jq >/dev/null; then
+      jq --arg old "$former" --arg new autonomator '.[$old] = $new' "$tap/$f" > "$tap/$f.new" && mv "$tap/$f.new" "$tap/$f"
+    elif [ ! -f "$tap/$f" ]; then
+      printf '{\n  "%s": "autonomator"\n}\n' "$former" > "$tap/$f"
+    fi
+    echo "$tap/$f"
+  done
+fi

@@ -316,6 +316,17 @@ commands:
   - command: memory rm
     usage: autono memory rm <id>
     summary: Forget a memory
+  - command: migrate
+    usage: autono migrate [flags]
+    summary: 'Move an install made under the app''s former name to this one: its data, secrets, and what Claude Code and Codex run of it'
+    flags:
+      - name: --files-only
+        type: bool
+        usage: only the data folder and Claude Code's status line (tests)
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/migrate.schema.json
   - command: notifications ack
     usage: autono notifications ack [<id>...] [flags]
     summary: Acknowledge notifications waiting for it

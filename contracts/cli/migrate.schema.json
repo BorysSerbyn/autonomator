@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "migrate.schema.json",
+  "properties": {
+    "from": {
+      "type": "string",
+      "description": "From is the app's former name; empty when it never had one (nothing\nto do)."
+    },
+    "steps": {
+      "items": {
+        "properties": {
+          "step": {
+            "type": "string",
+            "description": "Step is which: data, secrets, statusline, claude-code (its MCP\nserver), codex (its MCP server)."
+          },
+          "did": {
+            "type": "string",
+            "description": "Did says what it moved or changed; empty when there was nothing to do."
+          },
+          "problem": {
+            "type": "string",
+            "description": "Problem says what's left, and why; empty when nothing is."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "step"
+        ],
+        "description": "MigrationStep is what one step of moving a former install did."
+      },
+      "type": "array"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "steps"
+  ],
+  "title": "autono migrate --json",
+  "description": "Migration is what `migrate` did."
+}

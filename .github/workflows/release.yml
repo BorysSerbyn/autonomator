@@ -189,7 +189,10 @@ jobs:
           pattern: "{macos,linux-*,windows-amd64}"
           merge-multiple: true
       # install.sh and install.ps1 too: the one-line installs download the latest release's.
-      - run: cp install.sh install.ps1 dist/ && cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS
+      # The artifacts also under the app's former name (install.sh's FORMER_FOLDER),
+      # for installs under it to update: drop the step once none is left
+      # (scripts/legacy-assets.sh says when).
+      - run: cp install.sh install.ps1 dist/ && scripts/legacy-assets.sh dist && cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -209,7 +212,7 @@ jobs:
           git clone "https://x-access-token:$TAP_TOKEN@github.com/$TAP_REPO.git" "$RUNNER_TEMP/tap"
           scripts/homebrew.sh "$GITHUB_REF_NAME" dist "$RUNNER_TEMP/tap"
           cd "$RUNNER_TEMP/tap"
-          git add Casks Formula
+          git add Casks Formula $(ls cask_renames.json formula_renames.json 2>/dev/null)
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -m "autonomator $GITHUB_REF_NAME"
           git push
