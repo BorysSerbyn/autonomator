@@ -166,6 +166,9 @@ try {
         & $cli version | Out-Null
         if ($LASTEXITCODE -ne 0) { Fail "the app doesn't run after a rename of the name only: $out" }
     }
+    # The artifact as it is again, for the uninstall below.
+    $r = Run-Installer @('--from', $zip, '--yes', '--files-only')
+    if (-not $r.ok) { Fail "installing the artifact again failed: $($r.out)" }
 
     Write-Output '--- uninstall'
     $ErrorActionPreference = 'Continue'
