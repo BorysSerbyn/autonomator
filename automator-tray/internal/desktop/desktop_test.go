@@ -125,7 +125,7 @@ func TestDispatch(t *testing.T) {
 
 func TestBusName(t *testing.T) {
 	for id, want := range map[string]string{
-		"dev.autono":       "dev.autono.Tray",
+		"dev.autono":         "dev.autono.Tray",
 		"com.acme.acme-auto": "com.acme.acme-auto.Tray",
 		"ci.test.x":          "ci.test.x.Tray",
 		"com.1acme.x":        "",
