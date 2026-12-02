@@ -291,7 +291,8 @@ final class SetupViewModel: ObservableObject {
         }
     }
 
-    /// Opens the app a plugin needs (the step's subject is the plugin).
+    /// Opens the app a plugin needs (the step's subject is the plugin, or the
+    /// app's name for a plugin's further app: `plugins open-app` takes both).
     func openApp(_ step: SetupStep) {
         guard let plugin = step.subject else { return }
         run(step) { cli in

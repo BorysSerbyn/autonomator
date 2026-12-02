@@ -1423,6 +1423,11 @@ components:
           type: string
         running:
           type: boolean
+        tools:
+          description: Tools, when set, are the only tools that need it.
+          items:
+            type: string
+          type: array
       required:
         - name
         - running
@@ -1492,6 +1497,11 @@ components:
         app:
           $ref: '#/components/schemas/PluginApp'
           description: App is the desktop app it needs running, if any.
+        apps:
+          description: Apps are the further apps it needs (pluginapi.Plugin.Apps).
+          items:
+            $ref: '#/components/schemas/PluginApp'
+          type: array
         description:
           type: string
         endpoint:

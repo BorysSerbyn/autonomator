@@ -55,20 +55,20 @@ func (a *App) AppsOf(server string) []pluginapi.App {
 	return nil
 }
 
-// FindApp is the app `plugins open-app` names: a plugin's first app, or an
-// app of any plugin by its name.
-func (a *App) FindApp(name string) (pluginapi.App, bool) {
+// FindApp is the app `plugins open-app` names, and the plugin that needs
+// it: a plugin's first app, or an app of any plugin by its name.
+func (a *App) FindApp(name string) (app pluginapi.App, plugin string, ok bool) {
 	if apps := a.AppsOf(name); len(apps) > 0 {
-		return apps[0], true
+		return apps[0], name, true
 	}
 	for _, p := range a.Plugins {
 		for _, app := range a.AppsOf(p.Name) {
 			if strings.EqualFold(app.Name, name) {
-				return app, true
+				return app, p.Name, true
 			}
 		}
 	}
-	return pluginapi.App{}, false
+	return pluginapi.App{}, "", false
 }
 
 // allowedTools are the tools x allows (an LLM routine's, or a hook's
@@ -240,7 +240,7 @@ func (a *App) appSteps() ([]SetupStep, error) {
 		// What `plugins open-app` takes: the plugin, for its first app;
 		// another app by its name.
 		subject := n.Plugins[0]
-		if first, ok := a.FindApp(subject); !ok || first.Name != n.Name {
+		if first, _, ok := a.FindApp(subject); !ok || first.Name != n.Name {
 			subject = n.Name
 		}
 		st := SetupStep{Step: StepApp, Subject: subject, Title: "Keep " + n.Name + " running", Done: running,

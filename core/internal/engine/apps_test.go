@@ -231,11 +231,11 @@ func TestAnAppForSomeToolsIsNeededOnlyByThem(t *testing.T) {
 	if !ok || st.Subject != "Mail" || st.Status != "Not running; used by scout" || !strings.HasSuffix(st.Commands[0], "plugins open-app Mail") {
 		t.Fatalf("with a mail tool: %+v", steps())
 	}
-	if got, ok := a.FindApp("Mail"); !ok || got.Process != "Mail" {
-		t.Fatalf("FindApp(Mail) = %+v, %v", got, ok)
+	if got, plugin, ok := a.FindApp("Mail"); !ok || got.Process != "Mail" || plugin != "bridge" {
+		t.Fatalf("FindApp(Mail) = %+v, %s, %v", got, plugin, ok)
 	}
-	if got, ok := a.FindApp("bridge"); !ok || got.Name != "Bridge" {
-		t.Fatalf("FindApp(bridge) = %+v, %v", got, ok)
+	if got, plugin, ok := a.FindApp("bridge"); !ok || got.Name != "Bridge" || plugin != "bridge" {
+		t.Fatalf("FindApp(bridge) = %+v, %s, %v", got, plugin, ok)
 	}
 	s, err := a.Connector.Connect(context.Background(), "bridge")
 	if err != nil {

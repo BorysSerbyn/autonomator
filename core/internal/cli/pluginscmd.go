@@ -32,12 +32,16 @@ type PluginInfo struct {
 	AccountOf string `json:"accountOf,omitempty"`
 	// App is the desktop app it needs running, if any.
 	App *PluginApp `json:"app,omitempty"`
+	// Apps are the further apps it needs (pluginapi.Plugin.Apps).
+	Apps []PluginApp `json:"apps,omitempty"`
 }
 
 // PluginApp is a desktop app a plugin needs running, and whether it is.
 type PluginApp struct {
 	Name    string `json:"name"`
 	Running bool   `json:"running"`
+	// Tools, when set, are the only tools that need it.
+	Tools []string `json:"tools,omitempty"`
 }
 
 // OpenAppOutput is `plugins open-app --json`.
@@ -65,7 +69,10 @@ func newPluginsCmd() *cobra.Command {
 					row.Kind, row.Endpoint = endpoint(a.Config.MCPServers[p.Name])
 				}
 				if p.App != nil {
-					row.App = &PluginApp{Name: p.App.Name, Running: engine.AppRunning(*p.App)}
+					row.App = &PluginApp{Name: p.App.Name, Running: engine.AppRunning(*p.App), Tools: p.App.Tools}
+				}
+				for _, app := range p.Apps {
+					row.Apps = append(row.Apps, PluginApp{Name: app.Name, Running: engine.AppRunning(app), Tools: app.Tools})
 				}
 				rows = append(rows, row)
 			}
@@ -359,14 +366,14 @@ func newPluginsOpenAppCmd() *cobra.Command {
 			"further app, pluginapi.Plugin.Apps), that app.",
 		Args: cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			app, ok := a.FindApp(args[0])
+			app, plugin, ok := a.FindApp(args[0])
 			if !ok {
 				return fmt.Errorf("%s needs no app running (or isn't a plugin: `%s plugins list`)", args[0], product.Command)
 			}
 			if err := engine.OpenApp(cmd.Context(), app); err != nil {
 				return err
 			}
-			return emit(cmd, OpenAppOutput{Plugin: args[0], App: app.Name, Running: true}, app.Name+" is running.")
+			return emit(cmd, OpenAppOutput{Plugin: plugin, App: app.Name, Running: true}, app.Name+" is running.")
 		}),
 	}
 	jsonFlag(cmd.Flags(), OpenAppOutput{})
