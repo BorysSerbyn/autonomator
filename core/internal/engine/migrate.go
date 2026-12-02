@@ -188,14 +188,16 @@ func namesFormer(command, formerCommand, formerApp string) bool {
 	if formerApp == "" {
 		return false
 	}
+	// As given or resolved, with either separator (on Windows the status
+	// line names it with forward slashes, for Git Bash).
 	paths := []string{formerApp}
 	if resolved, err := filepath.EvalSymlinks(formerApp); err == nil && resolved != formerApp {
 		paths = append(paths, resolved)
 	}
 	for _, p := range paths {
 		p = strings.TrimRight(p, `/\`)
-		for _, sep := range []string{"/", `\`} {
-			if strings.Contains(command, p+sep) {
+		for _, form := range []string{p + "/", p + `\`, filepath.ToSlash(p) + "/"} {
+			if strings.Contains(command, form) {
 				return true
 			}
 		}
