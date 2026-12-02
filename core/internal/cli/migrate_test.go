@@ -239,8 +239,8 @@ func TestMigrateDataAdoptsThenMoves(t *testing.T) {
 	if p, _ := configPath(NewRoot(nil)); p != filepath.Join(own, "config.yaml") {
 		t.Fatalf("both there, the app uses %s", p)
 	}
-	if runtime.GOOS == "windows" {
-		return
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		return // no read-only folder to make (root writes anywhere)
 	}
 	// The move fails (the former folder's parent is read-only): it's used where it is.
 	_ = os.RemoveAll(own)

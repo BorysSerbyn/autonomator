@@ -2,6 +2,7 @@ package secrets
 
 import (
 	"errors"
+	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -14,8 +15,9 @@ import (
 func fakeSecretTool(t *testing.T) (items map[string]string, locked map[string]bool) {
 	t.Helper()
 	items, locked = map[string]string{}, map[string]bool{}
-	orig := secretTool
-	t.Cleanup(func() { secretTool = orig })
+	orig, origSearch := secretTool, secretToolSearch
+	t.Cleanup(func() { secretTool, secretToolSearch = orig, origSearch })
+	secretToolSearch = func(args ...string) ([]byte, error) { return secretTool("", append([]string{"search"}, args...)...) }
 	secretTool = func(stdin string, args ...string) ([]byte, error) {
 		notFound := exec.Command("false").Run() // a bare non-zero exit
 		switch args[0] {
@@ -123,5 +125,37 @@ func TestSecretServiceKeys(t *testing.T) {
 	keys, err := old.Keys()
 	if err != nil || strings.Join(keys, ",") != "a,b" {
 		t.Fatalf("Keys = %v, %v (items %v)", keys, err, items)
+	}
+}
+
+// The real secret-tool, in a running and unlocked keyring: secrets move
+// from one service to another. Opt in with AUTONO_SECRET_SERVICE_TEST=1
+// (it writes to the keyring; a throwaway one, in a container, say).
+func TestSecretServiceMoveReal(t *testing.T) {
+	if os.Getenv("AUTONO_SECRET_SERVICE_TEST") == "" {
+		t.Skip("set AUTONO_SECRET_SERVICE_TEST=1 to run (it writes to the keyring)")
+	}
+	from, to := SecretService{Service: "dev.autono.test.from"}, SecretService{Service: "dev.autono.test.to"}
+	vals := map[string]string{"anthropic": "sk-1", "notes.oauth": `{"token":"t","multi":"line\nvalue"}`}
+	for k, v := range vals {
+		if err := from.Set(k, v); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = from.Delete(k); _ = to.Delete(k) })
+	}
+	if keys, err := from.Keys(); err != nil || strings.Join(keys, ",") != "anthropic,notes.oauth" {
+		t.Fatalf("Keys = %v, %v", keys, err)
+	}
+	res, err := Move(from, to)
+	if err != nil || len(res.Moved) != 2 || len(res.Left) != 0 {
+		t.Fatalf("Move = %+v, %v", res, err)
+	}
+	for k, v := range vals {
+		if got, err := to.Get(k); err != nil || got != v {
+			t.Errorf("%s = %q, %v", k, got, err)
+		}
+	}
+	if keys, err := from.Keys(); err != nil || len(keys) != 0 {
+		t.Fatalf("left: %v, %v", keys, err)
 	}
 }
