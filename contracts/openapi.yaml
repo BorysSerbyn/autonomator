@@ -934,8 +934,8 @@ components:
       properties:
         from:
           description: |-
-            From is the app's former name; empty when it never had one (nothing
-            to do).
+            From is the app's former name (its own, when only its other names
+            changed); empty when it was never renamed (nothing to do).
           type: string
         steps:
           items:

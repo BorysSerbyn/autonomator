@@ -4,7 +4,7 @@
   "properties": {
     "from": {
       "type": "string",
-      "description": "From is the app's former name; empty when it never had one (nothing\nto do)."
+      "description": "From is the app's former name (its own, when only its other names\nchanged); empty when it was never renamed (nothing to do)."
     },
     "steps": {
       "items": {

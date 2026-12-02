@@ -323,6 +323,9 @@ commands:
       - name: --files-only
         type: bool
         usage: only the data folder and Claude Code's status line (tests)
+      - name: --former-app
+        type: string
+        usage: the app installed under the former names that this one replaces (the installer's)
       - name: --json
         type: bool
         usage: machine-readable output

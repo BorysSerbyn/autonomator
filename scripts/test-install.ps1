@@ -2,7 +2,10 @@
 # install.ps1, uses it, installs it again over a running copy (as an update
 # does), and uninstalls it with --purge, checking each step. For an app that
 # was renamed (FORMER_* in the artifact's install.env), the first install
-# replaces one made under the former names, its data moved. Files only: it
+# replaces one made under the former names, its data moved. A rename of the
+# name only (the artifact's install.env given FORMER_NAME alone, or with the
+# other former names the same as its own) updates the app where it is,
+# nothing of it taken for a former install. Files only: it
 # never touches the registry (PATH, Run), Credential Manager or the
 # scheduler, so it's safe on a machine with a real install.
 # Usage: powershell -File scripts/test-install.ps1 <artifact.zip>
@@ -136,6 +139,33 @@ try {
     if (-not $r.ok) { Fail "installing again failed: $($r.out)" }
     if (Get-ChildItem -LiteralPath (Join-Path $app 'bin') -Filter '*.old-*') { Fail 'what was put aside wasn''t cleared once it stopped' }
     if (Test-Path -LiteralPath "$app.new") { Fail "an install left $app.new" }
+
+    Write-Output '--- a rename of the name only'
+    $formerEnvs = @(
+        @('FORMER_NAME="Old Name"'),
+        @('FORMER_NAME="Old Name"', "FORMER_COMMAND=$command", "FORMER_FOLDER=$folder", "FORMER_BUNDLE_ID=$($env_.BUNDLE_ID)",
+            "FORMER_UI_LABEL=$($env_.UI_LABEL)", "FORMER_SCHED_LABEL=$($env_.SCHED_LABEL)", "FORMER_URL_SCHEME=$($env_.URL_SCHEME)"))
+    foreach ($formerEnv in $formerEnvs) {
+        $tree = Join-Path $sandbox 'renamed'
+        Remove-Item -LiteralPath $tree -Recurse -Force -ErrorAction SilentlyContinue
+        Copy-Item -LiteralPath (Get-ChildItem -LiteralPath $unpacked -Directory | Select-Object -First 1).FullName -Destination $tree -Recurse
+        $envFile = (Get-ChildItem -LiteralPath $tree -Recurse -Filter install.env | Select-Object -First 1).FullName
+        $lines = @(Get-Content -LiteralPath $envFile | Where-Object { $_ -notmatch '^FORMER_' })
+        Set-Content -LiteralPath $envFile -Value ($lines + $formerEnv)
+        $script = (Get-ChildItem -LiteralPath $tree -Recurse -Filter install-app.ps1 | Select-Object -First 1).FullName
+        $ErrorActionPreference = 'Continue'
+        $out = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script install --to $app --files-only 2>&1 |
+            ForEach-Object { "$_" }) -join "`n"
+        $ok = ($LASTEXITCODE -eq 0)
+        $ErrorActionPreference = 'Stop'
+        if (-not $ok) { Fail "updating to a rename of the name only failed: $out" }
+        if (-not (Test-Path -LiteralPath $cli)) { Fail "a rename of the name only removed the app: $out" }
+        if ($out -match 'Replaced|Moving') { Fail "a rename of the name only took the app for a former install: $out" }
+        $item = Get-Item -LiteralPath $paths.data -Force -ErrorAction SilentlyContinue
+        if (-not $item -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { Fail "a rename of the name only moved the data folder: $out" }
+        & $cli version | Out-Null
+        if ($LASTEXITCODE -ne 0) { Fail "the app doesn't run after a rename of the name only: $out" }
+    }
 
     Write-Output '--- uninstall'
     $ErrorActionPreference = 'Continue'

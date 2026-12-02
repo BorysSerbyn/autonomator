@@ -31,7 +31,11 @@
 # bin folder is on my PATH. Its scheduler and tray are stopped, this app put
 # in place under its own name, `<COMMAND> migrate` run, and its Run and
 # StartupApproved values (starting at login kept as I chose it), PATH entry,
-# Start menu shortcut, toast registration and app removed.
+# Start menu shortcut, toast registration and app removed. A former name
+# left empty, or the same as the app's, was kept, and nothing derived from it
+# moves: a rename of the name only replaces just the Start menu shortcut,
+# the app's folder staying where it is. The app being installed is never
+# taken for the former one.
 #
 # A running .exe can't be replaced or deleted on Windows, but can be renamed:
 # each one in place is renamed aside (<name>.exe.old-<n>) before the new one
@@ -66,7 +70,18 @@ function Cfg([string]$key) { if ($cfg.ContainsKey($key)) { return [string]$cfg[$
 $FORMER_NAME = Cfg 'FORMER_NAME'; $FORMER_COMMAND = Cfg 'FORMER_COMMAND'; $FORMER_FOLDER = Cfg 'FORMER_FOLDER'
 $FORMER_BUNDLE_ID = Cfg 'FORMER_BUNDLE_ID'; $FORMER_UI_LABEL = Cfg 'FORMER_UI_LABEL'; $FORMER_SCHED_LABEL = Cfg 'FORMER_SCHED_LABEL'
 $FORMER_URL_SCHEME = Cfg 'FORMER_URL_SCHEME'
+# One the same as the app's own was kept: empty.
+if ($FORMER_NAME -eq $NAME) { $FORMER_NAME = '' }
+if ($FORMER_COMMAND -eq $COMMAND) { $FORMER_COMMAND = '' }
+if ($FORMER_FOLDER -eq $FOLDER) { $FORMER_FOLDER = '' }
+if ($FORMER_BUNDLE_ID -eq $BUNDLE_ID) { $FORMER_BUNDLE_ID = '' }
+if ($FORMER_UI_LABEL -eq $UI_LABEL) { $FORMER_UI_LABEL = '' }
+if ($FORMER_SCHED_LABEL -eq $SCHED_LABEL) { $FORMER_SCHED_LABEL = '' }
+if ($FORMER_URL_SCHEME -eq $URL_SCHEME) { $FORMER_URL_SCHEME = '' }
+$renamed = [bool]($FORMER_NAME -or $FORMER_COMMAND -or $FORMER_FOLDER)
+$formerName = if ($FORMER_NAME) { $FORMER_NAME } else { $NAME }
 $coreRel = "bin\$COMMAND.exe"
+$formerCoreRel = if ($FORMER_COMMAND) { "bin\$FORMER_COMMAND.exe" } else { $coreRel }
 $trayRel = 'bin\automator-tray.exe'
 $startRel = 'bin\automator-start.exe'
 
@@ -224,10 +239,11 @@ function Set-Shortcut([string]$app, [string]$tray) {
 }
 
 # Find-Former <dest>: the app installed under the former names, if any: the
-# one beside <dest>, else the one whose bin folder is on my PATH.
+# one beside <dest>, else the one whose bin folder is on my PATH; none when
+# the folder name was kept (it's <dest>).
 function Find-Former([string]$dest) {
-    if (-not $FORMER_COMMAND) { return '' }
-    $exe = "bin\$FORMER_COMMAND.exe"
+    if (-not $FORMER_FOLDER) { return '' }
+    $exe = $formerCoreRel
     $app = Join-Path (Split-Path -Parent $dest) $FORMER_FOLDER
     if (Test-Path -LiteralPath (Join-Path $app $exe)) { return $app }
     if (System) {
@@ -243,6 +259,7 @@ function Find-Former([string]$dest) {
 # Former-Data: the data folder the former version kept, when it's still a
 # folder (not the junction the move leaves).
 function Former-Data {
+    if (-not $FORMER_FOLDER) { return '' }
     $dir = Join-Path $env:APPDATA $FORMER_FOLDER
     $item = Get-Item -LiteralPath $dir -Force -ErrorAction SilentlyContinue
     if ($item -and $item.PSIsContainer -and -not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return $dir }
@@ -252,7 +269,7 @@ function Former-Data {
 # Stop-Former <app>: the former scheduler and tray stopped.
 function Stop-Former([string]$app) {
     if (-not (System)) { return }
-    $core = Join-Path $app "bin\$FORMER_COMMAND.exe"
+    $core = Join-Path $app $formerCoreRel
     if (Test-Path -LiteralPath $core) { Native { & $core login-items stop } | Out-Null }
 }
 
@@ -261,16 +278,18 @@ function Stop-Former([string]$app) {
 # login items' values moved, its PATH entry, shortcut, toast registration
 # and app removed.
 function Replace-Former([string]$dest, [string]$former) {
-    if (-not $FORMER_COMMAND) { return }
+    if (-not $renamed) { return }
+    if ($former -and $former.TrimEnd('\') -ieq $dest.TrimEnd('\')) { $former = '' }
     if ($former -or (Former-Data)) {
-        Write-Output "Moving $FORMER_NAME's data, secrets and links to ${NAME}:"
+        Write-Output "Moving $formerName's data, secrets and links to ${NAME}:"
         $migrateArgs = @('migrate')
         if ($filesOnly) { $migrateArgs += '--files-only' }
+        if ($former) { $migrateArgs += @('--former-app', $former) }
         $core = Join-Path $dest $coreRel
         $ErrorActionPreference = 'Continue'
         & $core @migrateArgs 2>&1 | ForEach-Object { Write-Output "$_" }
         if ($LASTEXITCODE -ne 0) {
-            [Console]::Error.WriteLine("Note: some of $FORMER_NAME's install couldn't be moved (above); ``$COMMAND migrate`` tries again.")
+            [Console]::Error.WriteLine("Note: some of $formerName's install couldn't be moved (above); ``$COMMAND migrate`` tries again.")
         }
         $ErrorActionPreference = 'Stop'
     }
@@ -286,7 +305,7 @@ function Replace-Former([string]$dest, [string]$former) {
             Remove-ItemProperty -LiteralPath $approvedKey -Name $old -ErrorAction SilentlyContinue
         }
         if ($former) { Remove-From-Path (Join-Path $former 'bin') }
-        Remove-Item -LiteralPath (Join-Path ([Environment]::GetFolderPath('Programs')) "$FORMER_NAME.lnk") -ErrorAction SilentlyContinue
+        if ($FORMER_NAME) { Remove-Item -LiteralPath (Join-Path ([Environment]::GetFolderPath('Programs')) "$FORMER_NAME.lnk") -ErrorAction SilentlyContinue }
         if ($FORMER_BUNDLE_ID) { Remove-Item -LiteralPath "HKCU:\Software\Classes\AppUserModelId\$FORMER_BUNDLE_ID" -Recurse -ErrorAction SilentlyContinue }
         if ($FORMER_URL_SCHEME) { Remove-Item -LiteralPath "HKCU:\Software\Classes\$FORMER_URL_SCHEME" -Recurse -ErrorAction SilentlyContinue }
     }
@@ -302,9 +321,9 @@ function Replace-Former([string]$dest, [string]$former) {
         }
         Remove-Item -LiteralPath $former -Recurse -Force -ErrorAction SilentlyContinue
         if (Test-Path -LiteralPath $former) {
-            [Console]::Error.WriteLine("Note: $former couldn't be removed whole (a file in it is in use): remove it once $FORMER_NAME has stopped.")
+            [Console]::Error.WriteLine("Note: $former couldn't be removed whole (a file in it is in use): remove it once $formerName has stopped.")
         } else {
-            Write-Output "Replaced $FORMER_NAME ($former)."
+            Write-Output "Replaced $formerName ($former)."
         }
     }
 }
@@ -315,7 +334,7 @@ function Install-App {
         $dest = $to; $link = $false
         # The former version's update replaces its own app (--to): this one
         # goes beside it, under its own name, on PATH, and replaces it.
-        if ($FORMER_COMMAND -and (Split-Path -Leaf $to.TrimEnd('\')) -ieq $FORMER_FOLDER) {
+        if ($FORMER_FOLDER -and (Split-Path -Leaf $to.TrimEnd('\')) -ieq $FORMER_FOLDER) {
             $former = $to; $dest = Join-Path (Split-Path -Parent $to.TrimEnd('\')) $FOLDER; $link = $true
         }
     } else { $dest = Join-Path $installDir $FOLDER }
