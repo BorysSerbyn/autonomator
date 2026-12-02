@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/contract"
+	"github.com/BorysSerbyn/autonomator/core/internal/contract"
 )
 
 func main() {

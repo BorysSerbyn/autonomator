@@ -2,9 +2,9 @@
 // failed, needed a sign-in, were skipped or missed; updates; setup with
 // steps left) for frontends
 // to deliver. The core only records them; frontends ask for the pending ones
-// (`procauto notifications list --pending --json`), show them (automator-ui
+// (`autono notifications list --pending --json`), show them (automator-ui
 // as desktop notifications), mark them delivered, and on a click run
-// `procauto notifications open <id>`, which says what to show: the run it's
+// `autono notifications open <id>`, which says what to show: the run it's
 // about, in its routine's window, or the app.
 //
 // It also keeps the notifications a routine or hook asked the app for in
@@ -27,7 +27,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 )
 
 // SchemaVersion is the notifications file's format version.

@@ -9,7 +9,7 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/cli"
 )
 
 // TemplateUpdates is the Template Updates screen: what I installed from a

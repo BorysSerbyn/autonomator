@@ -23,9 +23,9 @@ server=""
 trap '[ -z "$server" ] || kill "$server" 2>/dev/null; rm -rf "$sandbox"' EXIT
 # A home with a space and an & in its path, as paths in login items must
 # survive (quoting for systemd and desktop entries, XML for plists, and sed).
-export HOME="$sandbox/home & dir" XDG_CONFIG_HOME="$sandbox/home & dir/.config" PROCAUTO_INSTALL_FILES_ONLY=1
+export HOME="$sandbox/home & dir" XDG_CONFIG_HOME="$sandbox/home & dir/.config" AUTONO_INSTALL_FILES_ONLY=1
 # Local builds carry an ad-hoc signature, not the release's Developer ID.
-export PROCAUTO_INSTALL_UNSIGNED=${PROCAUTO_INSTALL_UNSIGNED-1}
+export AUTONO_INSTALL_UNSIGNED=${AUTONO_INSTALL_UNSIGNED-1}
 unset INSTALL_DIR BIN_DIR
 mkdir -p "$HOME"
 fail() { echo "test-install: $*" >&2; exit 1; }

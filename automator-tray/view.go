@@ -9,9 +9,9 @@ import (
 
 	"fyne.io/systray"
 
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/app"
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/cli"
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/tray"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/app"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/tray"
 )
 
 // openLog has the tray log to the app's frontend log, as `paths` names it;

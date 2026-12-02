@@ -7,8 +7,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/loginitems"
-	"github.com/BorysSerbyn/process-automator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/loginitems"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
 // anyUI names the frontend in help, which is the same on every OS (the

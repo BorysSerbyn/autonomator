@@ -31,6 +31,6 @@
     "routine",
     "path"
   ],
-  "title": "procauto routines delete --json",
+  "title": "autono routines delete --json",
   "description": "RoutineChange is the output of `routines create/update/delete --json`."
 }

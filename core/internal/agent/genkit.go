@@ -13,8 +13,8 @@ import (
 	"github.com/firebase/genkit/go/plugins/compat_oai"
 	"github.com/firebase/genkit/go/plugins/middleware"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/product"
-	"github.com/BorysSerbyn/process-automator/core/pluginapi"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 // The backends Genkit runs (their llm.backend values).

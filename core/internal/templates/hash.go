@@ -9,7 +9,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 )
 
 // A template's hash is its content's: a routine template's file, a folder

@@ -10,7 +10,7 @@ import (
 
 	"github.com/godbus/dbus/v5"
 
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/tray"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/tray"
 )
 
 // The notifications service, as the Desktop Notifications Specification names it.

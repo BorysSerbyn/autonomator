@@ -24,6 +24,6 @@
     "tag",
     "notes"
   ],
-  "title": "procauto update notes --json",
+  "title": "autono update notes --json",
   "description": "NotesOutput is `update notes --json`: a release's notes."
 }

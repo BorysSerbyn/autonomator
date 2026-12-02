@@ -16,6 +16,6 @@
   "required": [
     "installed"
   ],
-  "title": "procauto usage statusline install --json",
+  "title": "autono usage statusline install --json",
   "description": "StatusLineOutput is `usage statusline install|uninstall --json`."
 }

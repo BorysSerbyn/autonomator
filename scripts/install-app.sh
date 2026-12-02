@@ -16,7 +16,7 @@
 #       Stops and removes the login items, the CLI link and this app; --purge
 #       also the config, data (routines, history), logs and secrets.
 # Options:
-#   --files-only (or PROCAUTO_INSTALL_FILES_ONLY=1): only files; never touches
+#   --files-only (or AUTONO_INSTALL_FILES_ONLY=1): only files; never touches
 #       launchd, systemd or the keychain (tests, packaging).
 # Environment: INSTALL_DIR (macOS: ~/Applications; Linux: ~/.local/lib) and
 #   BIN_DIR (~/.local/bin).
@@ -54,7 +54,7 @@ main() {
 
   local action=${1:-}
   [ $# -gt 0 ] && shift
-  to="" purge="" config="" files_only=${PROCAUTO_INSTALL_FILES_ONLY:-}
+  to="" purge="" config="" files_only=${AUTONO_INSTALL_FILES_ONLY:-}
   while [ $# -gt 0 ]; do
     case $1 in
       --to) to=$2; shift 2 ;;

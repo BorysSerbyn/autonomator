@@ -69,6 +69,6 @@
   "required": [
     "plugin"
   ],
-  "title": "procauto plugins remove --json",
+  "title": "autono plugins remove --json",
   "description": "PluginChange is the output of `plugins add/remove --json`."
 }

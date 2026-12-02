@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/engine"
-	"github.com/BorysSerbyn/process-automator/core/internal/engine/enginetest"
-	"github.com/BorysSerbyn/process-automator/core/internal/hooks"
-	"github.com/BorysSerbyn/process-automator/core/internal/watchers"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
 // Turning a hook on is one review and one yes: the review shows what its

@@ -7,13 +7,13 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/engine"
-	"github.com/BorysSerbyn/process-automator/core/internal/programs"
-	"github.com/BorysSerbyn/process-automator/core/internal/routines"
-	"github.com/BorysSerbyn/process-automator/core/internal/runstatus"
-	"github.com/BorysSerbyn/process-automator/core/internal/schedule"
-	"github.com/BorysSerbyn/process-automator/core/internal/scheduler"
-	"github.com/BorysSerbyn/process-automator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/routines"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/schedule"
+	"github.com/BorysSerbyn/autonomator/core/internal/scheduler"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 // RoutineInfo is one row of `routines list --json`: a routine of either kind

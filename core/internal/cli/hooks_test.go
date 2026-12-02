@@ -8,12 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/engine/enginetest"
-	"github.com/BorysSerbyn/process-automator/core/internal/history"
-	"github.com/BorysSerbyn/process-automator/core/internal/hooks"
-	"github.com/BorysSerbyn/process-automator/core/internal/runstatus"
-	"github.com/BorysSerbyn/process-automator/core/internal/settings"
-	"github.com/BorysSerbyn/process-automator/core/internal/watchers"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
 // hookFiles writes a file and, when body isn't empty, an executable named

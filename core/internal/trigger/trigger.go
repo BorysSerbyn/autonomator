@@ -10,9 +10,9 @@ import "time"
 const (
 	// Schedule is a cron slot fired by the scheduler.
 	Schedule = "schedule"
-	// Manual is `procauto run` (or a frontend's "run now").
+	// Manual is `autono run` (or a frontend's "run now").
 	Manual = "manual"
-	// Backfill is `procauto run --date`: a run as of a past day.
+	// Backfill is `autono run --date`: a run as of a past day.
 	Backfill = "backfill"
 	// Event is a hook's run for an event a watcher printed (a hook fired by
 	// hand with a sample event is Manual).

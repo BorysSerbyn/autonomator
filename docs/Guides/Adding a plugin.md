@@ -3,10 +3,10 @@ Back to [[Home]]. See also [[Guides/Plugins and sign-ins|Plugins and sign-ins]],
 A plugin is any MCP server: one that exists, or one you write. How to add one is in the app itself:
 
 ```sh
-procauto guide plugins
+autono guide plugins
 ```
 
-It covers the three ways `procauto plugins add <name>` adds a server (`--url`, `--command`, `--dir`), a minimal plugin folder with its `plugin.yaml`, the permissions a server can declare, the annotation and secret rules, and the commands to check it. `plugins add --help` lists every flag. `procauto plugins remove <name>` takes a server out again and forgets its credentials. `procauto plugins add <name> --account-of <plugin>` adds a second account of a plugin, signed in with its own credentials (`auth login <name>`). Names are lowercase letters, digits and dashes; `notify` is taken by the plugin the app ships with.
+It covers the three ways `autono plugins add <name>` adds a server (`--url`, `--command`, `--dir`), a minimal plugin folder with its `plugin.yaml`, the permissions a server can declare, the annotation and secret rules, and the commands to check it. `plugins add --help` lists every flag. `autono plugins remove <name>` takes a server out again and forgets its credentials. `autono plugins add <name> --account-of <plugin>` adds a second account of a plugin, signed in with its own credentials (`auth login <name>`). Names are lowercase letters, digits and dashes; `notify` is taken by the plugin the app ships with.
 
 ## Plugin folders
 - The folder is copied into the app, so where it was written doesn't matter; the server runs from the copy, which is its working directory. `--replace` installs a new version (the old one stays if the new one fails its trial); `plugins remove` deletes the copy
@@ -15,7 +15,7 @@ It covers the three ways `procauto plugins add <name>` adds a server (`--url`, `
 - `pairing` is for local apps that approve clients themselves and then show a credential once: `auth login` connects first so the app can ask, then asks you to paste the credential
 
 ## In the config file
-Servers can also be written by hand under `mcpServers` in the config file (`procauto paths` shows where). Unknown or misspelled fields are an error, so a typo shows up immediately instead of being ignored. Secrets are `{secret-key}` references in `env` or `headers`, asked for by `procauto auth login <name>`; then `procauto plugins check <name>` tries the server.
+Servers can also be written by hand under `mcpServers` in the config file (`autono paths` shows where). Unknown or misspelled fields are an error, so a typo shows up immediately instead of being ignored. Secrets are `{secret-key}` references in `env` or `headers`, asked for by `autono auth login <name>`; then `autono plugins check <name>` tries the server.
 
 ### Local command (stdio)
 

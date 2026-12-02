@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
 // On macOS, login items are LaunchAgents installed by scripts/install-app.sh;

@@ -17,11 +17,11 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 	"golang.org/x/oauth2"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/config"
-	"github.com/BorysSerbyn/process-automator/core/internal/filelock"
-	"github.com/BorysSerbyn/process-automator/core/internal/product"
-	"github.com/BorysSerbyn/process-automator/core/internal/secrets"
-	"github.com/BorysSerbyn/process-automator/core/pluginapi"
+	"github.com/BorysSerbyn/autonomator/core/internal/config"
+	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 // storedAuth is what's persisted per remote server: the dynamically registered

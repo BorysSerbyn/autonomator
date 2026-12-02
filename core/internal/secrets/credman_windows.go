@@ -10,7 +10,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
 // CredentialManager stores secrets as generic credentials in Windows

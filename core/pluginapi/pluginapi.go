@@ -122,7 +122,7 @@ type Host interface {
 	DataDir() (string, error)
 	// RoutineConfig decodes the running routine's section for this plugin
 	// (automator.plugins.<name> in the routine file) into v by its yaml tags,
-	// keeping v's values when there's none, or no routine (e.g. `procauto
+	// keeping v's values when there's none, or no routine (e.g. `autono
 	// mcp tools`). Unknown fields are an error. Only plugins with
 	// RoutineSection set get one.
 	RoutineConfig(v any) error
@@ -152,7 +152,7 @@ type Notice struct {
 }
 
 // Run is the routine run a plugin session serves. It's zero outside a run
-// (e.g. `procauto mcp tools`, `plugins check`) and in sessions a plugin
+// (e.g. `autono mcp tools`, `plugins check`) and in sessions a plugin
 // opens to another plugin (Host.Connect).
 type Run struct {
 	// Routine is the routine's name.

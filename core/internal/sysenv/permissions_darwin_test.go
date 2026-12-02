@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/permissions"
+	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 )
 
 // Every permission has a System Settings pane that opens it.

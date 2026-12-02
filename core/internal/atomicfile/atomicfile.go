@@ -10,7 +10,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/filelock"
+	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 )
 
 // Write replaces path's contents (owner-only, 0600) through a hidden temp file

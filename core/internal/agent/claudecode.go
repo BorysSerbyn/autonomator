@@ -21,7 +21,7 @@ import (
 	"github.com/firebase/genkit/go/ai"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
 // ClaudeCode is the Claude Code CLI (`claude -p`) as a CLI tool, so

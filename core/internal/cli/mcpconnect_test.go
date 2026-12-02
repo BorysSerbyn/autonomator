@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/agent"
-	"github.com/BorysSerbyn/process-automator/core/internal/engine"
-	"github.com/BorysSerbyn/process-automator/core/internal/engine/enginetest"
+	"github.com/BorysSerbyn/autonomator/core/internal/agent"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 )
 
 // fakeClaudeMCP stands in for `claude mcp add|remove --scope user`: it edits
@@ -96,7 +96,7 @@ func claudeConfig() string { return filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR")
 func connectClaude(t *testing.T) {
 	t.Helper()
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
-	if err := fakeClaude(context.Background(), "claude", agent.NewestClaudeCode().MCPAddArgs("procauto", []string{os.Args[0], "mcp", "serve"})...); err != nil {
+	if err := fakeClaude(context.Background(), "claude", agent.NewestClaudeCode().MCPAddArgs("autono", []string{os.Args[0], "mcp", "serve"})...); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -122,7 +122,7 @@ func TestMCPConnect(t *testing.T) {
 		return engine.SetupStep{}, out.Done
 	}
 	s, done := step()
-	if s.Done || s.Optional || !s.Auto || done || !slices.Contains(s.Commands, "procauto mcp connect") {
+	if s.Done || s.Optional || !s.Auto || done || !slices.Contains(s.Commands, "autono mcp connect") {
 		t.Fatalf("not connected: %+v (setup done %v)", s, done)
 	}
 	// Something else in Claude Code's config is kept.
@@ -142,7 +142,7 @@ func TestMCPConnect(t *testing.T) {
 		Theme string `json:"theme"`
 	}
 	_ = json.Unmarshal(b, &got)
-	srv := got.MCPServers["procauto"]
+	srv := got.MCPServers["autono"]
 	if got.Theme != "dark" || len(got.MCPServers) != 2 || !slices.Equal(srv.Args, []string{"mcp", "serve"}) || !filepath.IsAbs(srv.Command) {
 		t.Errorf("Claude Code's config: %s", b)
 	}
@@ -151,8 +151,8 @@ func TestMCPConnect(t *testing.T) {
 		t.Errorf("second connect: %s %v", out, err)
 	}
 	// One whose command is gone isn't connected; connect replaces it.
-	gone := filepath.ToSlash(filepath.Join(t.TempDir(), "gone", "procauto"))
-	_ = os.WriteFile(filepath.Join(dir, ".claude.json"), []byte(`{"mcpServers":{"procauto":{"command":"`+gone+`","args":["mcp","serve"]}}}`), 0o600)
+	gone := filepath.ToSlash(filepath.Join(t.TempDir(), "gone", "autono"))
+	_ = os.WriteFile(filepath.Join(dir, ".claude.json"), []byte(`{"mcpServers":{"autono":{"command":"`+gone+`","args":["mcp","serve"]}}}`), 0o600)
 	if s, _ = step(); s.Done {
 		t.Errorf("a server whose command is gone counts: %+v", s)
 	}
@@ -206,7 +206,7 @@ func TestMCPConnectCodex(t *testing.T) {
 		t.Fatalf("connected, yet: %+v", s)
 	}
 	b, _ := os.ReadFile(filepath.Join(os.Getenv("CODEX_HOME"), "servers.json"))
-	if !strings.Contains(string(b), `"name":"procauto"`) || !strings.Contains(string(b), `"args":["mcp","serve"]`) {
+	if !strings.Contains(string(b), `"name":"autono"`) || !strings.Contains(string(b), `"args":["mcp","serve"]`) {
 		t.Fatalf("Codex's servers: %s", b)
 	}
 	if out, err := cli(t, cfg, "mcp", "connect", "--json"); err != nil || !strings.Contains(out, `"already": true`) {

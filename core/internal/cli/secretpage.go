@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/product"
-	"github.com/BorysSerbyn/process-automator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
 // secretPageTimeout is how long a secret page waits to be filled in.

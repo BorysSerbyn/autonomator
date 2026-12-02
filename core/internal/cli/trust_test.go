@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/engine"
-	"github.com/BorysSerbyn/process-automator/core/internal/engine/enginetest"
-	"github.com/BorysSerbyn/process-automator/core/internal/routines"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
+	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 )
 
 func TestTrust(t *testing.T) {
@@ -103,7 +103,7 @@ func TestDoctor(t *testing.T) {
 	if err == nil {
 		t.Fatal("doctor passed with problems")
 	}
-	for _, want := range []string{`"area": "scheduler"`, `"subject": "new"`, `"fix": "procauto routines trust new"`} {
+	for _, want := range []string{`"area": "scheduler"`, `"subject": "new"`, `"fix": "autono routines trust new"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("doctor lacks %s:\n%s", want, out)
 		}

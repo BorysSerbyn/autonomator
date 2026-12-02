@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/app"
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/app"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/cli"
 )
 
 // View is the tray icon and its menu on the desktop.

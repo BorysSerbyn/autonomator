@@ -80,10 +80,10 @@ jobs:
         include:
           - os: macos-latest
             package: make package SIGN_IDENTITY=- BUNDLE_PREFIX=ci.test
-            artifact: build/dist/process-automator-*-macos.zip
+            artifact: build/dist/autonomator-*-macos.zip
           - os: ubuntu-latest
             package: make package-linux BUNDLE_PREFIX=ci.test
-            artifact: build/dist/process-automator-*-linux-amd64.tar.gz
+            artifact: build/dist/autonomator-*-linux-amd64.tar.gz
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

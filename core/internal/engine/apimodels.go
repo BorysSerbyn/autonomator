@@ -4,10 +4,10 @@ import (
 	"context"
 	"strings"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/agent"
-	"github.com/BorysSerbyn/process-automator/core/internal/product"
-	"github.com/BorysSerbyn/process-automator/core/internal/routines"
-	"github.com/BorysSerbyn/process-automator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/agent"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/routines"
+	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
 // apiModelProblem is what keeps a routine's model from running on the

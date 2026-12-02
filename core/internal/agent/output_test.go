@@ -48,7 +48,7 @@ func TestOutputSchemaFromPrompt(t *testing.T) {
 
 func TestClaudeCodeStructuredOutput(t *testing.T) {
 	cc := &ClaudeCode{Path: "claude"}
-	cmd, err := cc.Command(context.Background(), CLIRun{System: "s", MCP: MCPEndpoint{Name: "procauto", URL: "u", Token: "t"}, OutputSchema: fruitSchema})
+	cmd, err := cc.Command(context.Background(), CLIRun{System: "s", MCP: MCPEndpoint{Name: "autono", URL: "u", Token: "t"}, OutputSchema: fruitSchema})
 	if err != nil {
 		t.Fatal(err)
 	}

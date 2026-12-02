@@ -5,13 +5,13 @@ import Foundation
 /// built on the core.
 public enum AppInfo {
     /// What people see: the app, its windows and its menu.
-    public static var name: String { string("CFBundleName") ?? "Process Automator" }
+    public static var name: String { string("CFBundleName") ?? "Autonomator" }
 
     /// The core's CLI, bundled next to automator-ui.
-    public static var command: String { string("ProcAutoCommand") ?? "procauto" }
+    public static var command: String { string("AutonoCommand") ?? "autono" }
 
     /// The build's version.
-    public static var version: String { string("ProcAutoVersion") ?? "dev" }
+    public static var version: String { string("AutonoVersion") ?? "dev" }
 
     private static func string(_ key: String) -> String? {
         guard let value = Bundle.main.object(forInfoDictionaryKey: key) as? String, !value.isEmpty else { return nil }

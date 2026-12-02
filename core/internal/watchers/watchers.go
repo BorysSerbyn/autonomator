@@ -24,8 +24,8 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/programs"
-	"github.com/BorysSerbyn/process-automator/core/internal/yamlfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
 )
 
 // DescriptionFile is a watcher's description file's name, in its folder.

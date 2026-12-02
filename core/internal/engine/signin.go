@@ -4,12 +4,12 @@ import (
 	"errors"
 	"sort"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/agent"
-	"github.com/BorysSerbyn/process-automator/core/internal/config"
-	"github.com/BorysSerbyn/process-automator/core/internal/hooks"
-	"github.com/BorysSerbyn/process-automator/core/internal/programs"
-	"github.com/BorysSerbyn/process-automator/core/internal/secrets"
-	"github.com/BorysSerbyn/process-automator/core/internal/watchers"
+	"github.com/BorysSerbyn/autonomator/core/internal/agent"
+	"github.com/BorysSerbyn/autonomator/core/internal/config"
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
 // SignIn is one name `auth login` takes and what signing in to it is: the

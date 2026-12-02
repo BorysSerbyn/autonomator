@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/cli"
 )
 
 // Lines as `status --watch` prints them.

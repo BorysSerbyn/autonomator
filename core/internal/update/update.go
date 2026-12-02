@@ -34,7 +34,7 @@ import (
 
 	"golang.org/x/mod/semver"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
 // SumsName is the checksums file every release carries (sha256sum format).

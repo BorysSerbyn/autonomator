@@ -6,7 +6,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/winproc"
+	"github.com/BorysSerbyn/autonomator/core/internal/winproc"
 )
 
 // openExternal opens a URL, file or folder with its default app, as a

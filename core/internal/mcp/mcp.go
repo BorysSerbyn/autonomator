@@ -16,14 +16,14 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/config"
-	"github.com/BorysSerbyn/process-automator/core/internal/product"
-	"github.com/BorysSerbyn/process-automator/core/internal/secrets"
-	"github.com/BorysSerbyn/process-automator/core/pluginapi"
+	"github.com/BorysSerbyn/autonomator/core/internal/config"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 // ErrNeedsReauth means a server's credentials are missing, expired or revoked and
-// the user must sign in again (`procauto auth login <server>`). Unattended runs
+// the user must sign in again (`autono auth login <server>`). Unattended runs
 // report this as the "needs-reauth" outcome rather than a generic failure.
 var ErrNeedsReauth = errors.New("needs re-authentication")
 

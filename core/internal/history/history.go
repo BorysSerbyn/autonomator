@@ -1,7 +1,7 @@
 // Package history keeps one record per routine run on disk:
 // <dir>/<routine>/<started>.json. Every run that was due leaves a record:
 // executed runs (any outcome), missed slots and runs cut off by a restart. Dry
-// runs leave none. `procauto runs` reads it; retention prunes it.
+// runs leave none. `autono runs` reads it; retention prunes it.
 package history
 
 import (
@@ -15,11 +15,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/agent"
-	"github.com/BorysSerbyn/process-automator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/process-automator/core/internal/programs"
-	"github.com/BorysSerbyn/process-automator/core/internal/runstatus"
-	"github.com/BorysSerbyn/process-automator/core/internal/watchers"
+	"github.com/BorysSerbyn/autonomator/core/internal/agent"
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
 // stamp names a record after its start time (seconds; unique per routine).

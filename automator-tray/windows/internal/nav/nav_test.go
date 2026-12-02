@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/cli"
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/tray"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/tray"
 )
 
 func routine(n string) Destination { return Destination{Kind: tray.RoutineWindow, Name: n} }

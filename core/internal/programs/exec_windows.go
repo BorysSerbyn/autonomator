@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/sysenv"
+	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
 // DefaultPath is the PATH a program runs with: the user's and the system's

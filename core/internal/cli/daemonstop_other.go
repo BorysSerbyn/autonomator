@@ -5,7 +5,7 @@ package cli
 import (
 	"context"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 )
 
 // daemonContext: the daemon is stopped by signals here (its service

@@ -65,10 +65,10 @@ func TestServeToolsRequiresToken(t *testing.T) {
 }
 
 // TestClaudeCodeLive runs a real headless Claude Code session (uses the
-// subscription). Opt in with PROCAUTO_LIVE_CLAUDE=1.
+// subscription). Opt in with AUTONO_LIVE_CLAUDE=1.
 func TestClaudeCodeLive(t *testing.T) {
-	if os.Getenv("PROCAUTO_LIVE_CLAUDE") == "" {
-		t.Skip("set PROCAUTO_LIVE_CLAUDE=1")
+	if os.Getenv("AUTONO_LIVE_CLAUDE") == "" {
+		t.Skip("set AUTONO_LIVE_CLAUDE=1")
 	}
 	path, err := FindClaude()
 	if err != nil {
@@ -124,7 +124,7 @@ func TestClaudeCodeEnvironment(t *testing.T) {
 	folder := t.TempDir()
 	_ = os.WriteFile(filepath.Join(folder, "CLAUDE.md"), []byte("Use the staging API.\n"), 0o600)
 	cc := &ClaudeCode{Path: "claude"}
-	base := CLIRun{System: "sys", MCP: MCPEndpoint{Name: "procauto", URL: "http://x", Token: "t"}, MaxTurns: 3}
+	base := CLIRun{System: "sys", MCP: MCPEndpoint{Name: "autono", URL: "http://x", Token: "t"}, MaxTurns: 3}
 
 	r := base
 	r.Folder, r.SaveSession, r.SessionID, r.BuiltinTools = folder, true, "6f1c2d6e-0000-4000-8000-000000000001", []string{"Read", "Bash"}
@@ -135,7 +135,7 @@ func TestClaudeCodeEnvironment(t *testing.T) {
 	if v, _ := argValue(cmd.Args, "--tools"); v != "Read,Bash" {
 		t.Errorf("--tools %q", v)
 	}
-	if v, _ := argValue(cmd.Args, "--allowedTools"); v != "mcp__procauto,Read,Bash" {
+	if v, _ := argValue(cmd.Args, "--allowedTools"); v != "mcp__autono,Read,Bash" {
 		t.Errorf("--allowedTools %q", v)
 	}
 	if v, _ := argValue(cmd.Args, "--session-id"); v != r.SessionID || hasArg(cmd.Args, "--no-session-persistence") {
@@ -152,7 +152,7 @@ func TestClaudeCodeEnvironment(t *testing.T) {
 		} `json:"mcpServers"`
 	}
 	if v, _ := argValue(cmd.Args, "--mcp-config"); json.Unmarshal([]byte(v), &mcpConfig) != nil ||
-		mcpConfig.MCPServers["procauto"].Timeout != time.Hour.Milliseconds() {
+		mcpConfig.MCPServers["autono"].Timeout != time.Hour.Milliseconds() {
 		t.Errorf("--mcp-config timeout: %q", v)
 	}
 	if v, _ := argValue(cmd.Args, "--setting-sources"); v != "" || !hasArg(cmd.Args, "--restricted") {

@@ -9,10 +9,10 @@
 # Two caches keep it from compiling cold:
 #   - the binary itself, by what it's built from (the tray folder's files,
 #     the architecture, Go's version and the image's Dockerfile), in
-#     $PA_BUILD_CACHE (default: ~/Library/Caches/process-automator-build on
-#     macOS, $XDG_CACHE_HOME/process-automator-build elsewhere): the same
+#     $PA_BUILD_CACHE (default: ~/Library/Caches/autonomator-build on
+#     macOS, $XDG_CACHE_HOME/autonomator-build elsewhere): the same
 #     sources give the same binary, so a package built again (make publish
-#     after make ci, another app on the same process-automator) copies it.
+#     after make ci, another app on the same autonomator) copies it.
 #     The newest 8 are kept; NO_BUILD_CACHE=1 builds anyway
 #   - Go's module and build caches, in Docker volumes named for Go's
 #     version; those for another version (and its image) are removed, so a
@@ -41,8 +41,8 @@ mkdir -p "$(dirname "$out")"
 sha() { shasum -a 256 | cut -d' ' -f1; }
 sources=$(cd "$tray" && find . -type f ! -path './.git/*' -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256 | sha)
 key=$(printf '%s\n' "$sources" "$arch" "$go_version" "$(sha < "$scripts/linux-windows.Dockerfile")" | sha)
-if [[ $(uname) == Darwin ]]; then default_cache=$HOME/Library/Caches/process-automator-build
-else default_cache=${XDG_CACHE_HOME:-$HOME/.cache}/process-automator-build; fi
+if [[ $(uname) == Darwin ]]; then default_cache=$HOME/Library/Caches/autonomator-build
+else default_cache=${XDG_CACHE_HOME:-$HOME/.cache}/autonomator-build; fi
 cache="${PA_BUILD_CACHE:-$default_cache}/linux-windows"
 if [[ -z ${NO_BUILD_CACHE:-} && -f $cache/$key/automator-windows ]]; then
   cp "$cache/$key/automator-windows" "$out"

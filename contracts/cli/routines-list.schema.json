@@ -309,5 +309,5 @@
     "description": "RoutineInfo is one row of `routines list --json`: a routine of either kind with its effective settings (file values overridden by settings)."
   },
   "type": "array",
-  "title": "procauto routines list --json"
+  "title": "autono routines list --json"
 }

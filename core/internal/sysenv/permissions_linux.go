@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/permissions"
+	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 )
 
 // inputDevices are the devices reading the keyboard and mouse needs (a

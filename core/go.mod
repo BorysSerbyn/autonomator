@@ -1,4 +1,4 @@
-module github.com/BorysSerbyn/process-automator/core
+module github.com/BorysSerbyn/autonomator/core
 
 go 1.27.4
 

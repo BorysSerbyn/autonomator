@@ -1,5 +1,5 @@
-# Rendered by scripts/homebrew.sh from process-automator's packaging/homebrew for __TAG__; edit it there, not in the tap.
-class ProcessAutomator < Formula
+# Rendered by scripts/homebrew.sh from autonomator's packaging/homebrew for __TAG__; edit it there, not in the tap.
+class Autonomator < Formula
   desc "Scheduled LLM routines (CLI and scheduler)"
   homepage "https://github.com/__REPO__"
   version "__VERSION__"
@@ -23,26 +23,26 @@ class ProcessAutomator < Formula
   end
 
   def install
-    # The release's layout as is: bin/procauto finds share/process-automator/ next to it.
+    # The release's layout as is: bin/autono finds share/autonomator/ next to it.
     libexec.install Dir["*"]
-    bin.install_symlink libexec/"bin/procauto"
+    bin.install_symlink libexec/"bin/autono"
   end
 
   def caveats
     <<~EOS
       Start the scheduler now and at login (a systemd user unit, __SCHED_LABEL__),
       and the tray in desktop sessions (an autostart entry, __UI_LABEL__):
-        #{opt_libexec}/share/process-automator/install-app.sh login-items
+        #{opt_libexec}/share/autonomator/install-app.sh login-items
       Then set it up (templates, the model backend, sign-ins):
-        procauto setup
+        autono setup
       Secrets go to the Secret Service keyring through secret-tool (libsecret-tools).
-      Update with `brew upgrade process-automator`. Before `brew uninstall`:
+      Update with `brew upgrade autonomator`. Before `brew uninstall`:
         systemctl --user disable --now __SCHED_LABEL__
         rm ~/.config/autostart/__UI_LABEL__   # and Quit the tray
     EOS
   end
 
   test do
-    assert_match version.to_s, shell_output("#{bin}/procauto version")
+    assert_match version.to_s, shell_output("#{bin}/autono version")
   end
 end

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/core/pluginapi"
+	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 // stuck is a server that starts and never answers.

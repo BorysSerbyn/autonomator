@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/product"
-	"github.com/BorysSerbyn/process-automator/core/internal/trust"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
 // TrustStore records which routines are trusted with what.

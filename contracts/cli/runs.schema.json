@@ -72,5 +72,5 @@
     "description": "Summary is an entry without the agent result, for listings."
   },
   "type": "array",
-  "title": "procauto runs --json"
+  "title": "autono runs --json"
 }

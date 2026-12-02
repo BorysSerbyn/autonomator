@@ -83,6 +83,6 @@
     "body",
     "opened"
   ],
-  "title": "procauto hooks report --json",
+  "title": "autono hooks report --json",
   "description": "ReportOutput is `routines report --json` and `hooks report --json`: the bug report's new-issue page, filled in, and the logs to attach to it."
 }

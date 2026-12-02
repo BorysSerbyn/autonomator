@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="automator-ui/Resources/Logo/AppIcon-1024.png" alt="Process Automator logo: an hourglass drawn as one stroke running into a green status dot" width="160">
+  <img src="automator-ui/Resources/Logo/AppIcon-1024.png" alt="Autonomator logo: an hourglass drawn as one stroke running into a green status dot" width="160">
 </p>
 
-# process-automator
+# autonomator
 
 Hand off the chores that eat your day. Write down what you want done, pick when it should happen, and it gets done in the background while you work.
 
@@ -11,10 +11,10 @@ A routine can run every morning, or the moment something happens: a meeting star
 ## Install
 
 ```sh
-curl -fsSL https://github.com/BorysSerbyn/process-automator/releases/latest/download/install.sh | bash
+curl -fsSL https://github.com/BorysSerbyn/autonomator/releases/latest/download/install.sh | bash
 ```
 
-or `./install.sh` from a checkout. No GitHub account needed. Or ask Claude Code (or another coding agent) to "find the process-automator repo and install it": it follows [`AGENTS.md`](AGENTS.md) and walks you through setup. See [Getting started](docs/Guides/Getting%20started.md) for requirements, building from source, updating and uninstalling.
+or `./install.sh` from a checkout. No GitHub account needed. Or ask Claude Code (or another coding agent) to "find the autonomator repo and install it": it follows [`AGENTS.md`](AGENTS.md) and walks you through setup. See [Getting started](docs/Guides/Getting%20started.md) for requirements, building from source, updating and uninstalling.
 
 ## Documentation
 

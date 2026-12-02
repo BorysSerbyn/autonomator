@@ -17,10 +17,10 @@ import (
 	"os"
 	"strings"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 )
 
-// Marker ends the app's status line command ("<procauto> usage statusline").
+// Marker ends the app's status line command ("<autono> usage statusline").
 const Marker = "usage statusline"
 
 // Format is how a Claude Code version keeps its status line: its settings

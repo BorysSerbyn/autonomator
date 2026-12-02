@@ -36,5 +36,5 @@ Back to [[Home]]. See also [[Spec/Requirements/Technical/Distribution|Technical:
 - **Usable without routines**: installing templates is optional
 
 ## Installing through an LLM
-- **I can tell an LLM** (e.g. Claude Code) "find the process-automator repo and install it", and it installs the app by following instructions the repository keeps for LLMs
+- **I can tell an LLM** (e.g. Claude Code) "find the autonomator repo and install it", and it installs the app by following instructions the repository keeps for LLMs
 - **It asks rather than chooses**: it guides me through the same choices as the installer and setup (which templates, the model backend, sign-ins, turning routines on), one question at a time

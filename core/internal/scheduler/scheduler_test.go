@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/trigger"
+	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 )
 
 type harness struct {

@@ -21,7 +21,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 )
 
 // Info is one permission: its name, as files write it, and what the OS

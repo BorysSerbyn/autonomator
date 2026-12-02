@@ -13,7 +13,7 @@ import (
 
 // pluginEnv makes the test binary a stdio MCP server: "good" (annotated
 // tools), "unannotated" (a tool without annotations) or "empty" (no tools).
-const pluginEnv = "PROCAUTO_TEST_AS_PLUGIN"
+const pluginEnv = "AUTONO_TEST_AS_PLUGIN"
 
 func servePluginFixture(mode string) {
 	srv := sdk.NewServer(&sdk.Implementation{Name: "fixture", Version: "1"}, nil)

@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/runstatus"
-	"github.com/BorysSerbyn/process-automator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
 // The package's own tests can't use enginetest (it imports the engine).

@@ -57,6 +57,6 @@
     "updateAvailable",
     "installing"
   ],
-  "title": "procauto update status --json",
+  "title": "autono update status --json",
   "description": "UpdateStatus is where updates stand (`update status --json`), from what the app already knows: nothing is asked of GitHub."
 }

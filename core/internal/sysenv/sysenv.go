@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 )
 
 // SaveLoginShellPath runs the login shell for its PATH (slow: profiles can

@@ -183,22 +183,22 @@ func writeTarGz(t *testing.T, entries []tarEntry) string {
 func TestUntarGzAndFindInstaller(t *testing.T) {
 	archive := writeTarGz(t, []tarEntry{
 		{name: "app/", typ: tar.TypeDir, mode: 0o755},
-		{name: "app/bin/procauto", body: "bin", typ: tar.TypeReg, mode: 0o755},
-		{name: "app/share/process-automator/" + InstallerName, body: "#!/bin/sh", typ: tar.TypeReg, mode: 0o755},
-		{name: "app/share/process-automator/templates/x.prompt", body: "x", typ: tar.TypeReg, mode: 0o644},
+		{name: "app/bin/autono", body: "bin", typ: tar.TypeReg, mode: 0o755},
+		{name: "app/share/autonomator/" + InstallerName, body: "#!/bin/sh", typ: tar.TypeReg, mode: 0o755},
+		{name: "app/share/autonomator/templates/x.prompt", body: "x", typ: tar.TypeReg, mode: 0o644},
 	})
 	dir := t.TempDir()
 	if err := untarGz(archive, dir); err != nil {
 		t.Fatal(err)
 	}
-	if fi, err := os.Stat(filepath.Join(dir, "app", "bin", "procauto")); err != nil || runtime.GOOS != "windows" && fi.Mode().Perm()&0o100 == 0 {
+	if fi, err := os.Stat(filepath.Join(dir, "app", "bin", "autono")); err != nil || runtime.GOOS != "windows" && fi.Mode().Perm()&0o100 == 0 {
 		t.Fatalf("binary not unpacked executable: %v %v", fi, err)
 	}
 	app, script, err := findInstaller(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if app != filepath.Join(dir, "app") || script != filepath.Join(dir, "app", "share", "process-automator", InstallerName) {
+	if app != filepath.Join(dir, "app") || script != filepath.Join(dir, "app", "share", "autonomator", InstallerName) {
 		t.Fatalf("app %q, script %q", app, script)
 	}
 

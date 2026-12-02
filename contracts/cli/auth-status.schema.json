@@ -31,5 +31,5 @@
     "description": "AuthStatus is one row of `auth status --json`."
   },
   "type": "array",
-  "title": "procauto auth status --json"
+  "title": "autono auth status --json"
 }

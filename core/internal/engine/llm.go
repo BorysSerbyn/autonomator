@@ -10,16 +10,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/agent"
-	"github.com/BorysSerbyn/process-automator/core/internal/mcp"
-	"github.com/BorysSerbyn/process-automator/core/internal/product"
-	"github.com/BorysSerbyn/process-automator/core/internal/routines"
-	"github.com/BorysSerbyn/process-automator/core/internal/runstatus"
-	"github.com/BorysSerbyn/process-automator/core/internal/settings"
-	"github.com/BorysSerbyn/process-automator/core/internal/trigger"
-	"github.com/BorysSerbyn/process-automator/core/internal/trust"
-	"github.com/BorysSerbyn/process-automator/core/internal/usage"
-	"github.com/BorysSerbyn/process-automator/core/internal/watchers"
+	"github.com/BorysSerbyn/autonomator/core/internal/agent"
+	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/routines"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
+	"github.com/BorysSerbyn/autonomator/core/internal/trust"
+	"github.com/BorysSerbyn/autonomator/core/internal/usage"
+	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
 // An LLM routine (a routine, unless a kind is named): a prompt file a model

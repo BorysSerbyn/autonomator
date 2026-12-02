@@ -9,14 +9,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/dispatch"
-	"github.com/BorysSerbyn/process-automator/core/internal/hooks"
-	"github.com/BorysSerbyn/process-automator/core/internal/product"
-	"github.com/BorysSerbyn/process-automator/core/internal/runstatus"
-	"github.com/BorysSerbyn/process-automator/core/internal/settings"
-	"github.com/BorysSerbyn/process-automator/core/internal/sysenv"
-	"github.com/BorysSerbyn/process-automator/core/internal/trigger"
-	"github.com/BorysSerbyn/process-automator/core/internal/watchers"
+	"github.com/BorysSerbyn/autonomator/core/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
+	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
+	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
 // The daemon runs hooks beside the scheduler, in the same process: it runs

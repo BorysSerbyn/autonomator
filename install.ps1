@@ -37,10 +37,10 @@ function Native([scriptblock]$run) {
 }
 
 # The app, as install.sh names it (a test keeps the two, and the binary, in step).
-$REPO = 'BorysSerbyn/process-automator'
-$NAME = 'Process Automator'
-$COMMAND = 'procauto'
-$FOLDER = 'process-automator'
+$REPO = 'BorysSerbyn/autonomator'
+$NAME = 'Autonomator'
+$COMMAND = 'autono'
+$FOLDER = 'autonomator'
 $PUBLIC = '1'
 $CLAUDE_CODE_MIN = '2.1.331'
 $WEB = 'https://github.com'

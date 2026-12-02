@@ -222,6 +222,6 @@
     "hooks",
     "source"
   ],
-  "title": "procauto watchers show --json",
+  "title": "autono watchers show --json",
   "description": "WatcherDetail is `watchers show --json`: a watcher with its description file's source."
 }

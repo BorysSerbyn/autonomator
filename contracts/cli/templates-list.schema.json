@@ -214,5 +214,5 @@
     "description": "TemplateInfo is one row of `templates list --json`."
   },
   "type": "array",
-  "title": "procauto templates list --json"
+  "title": "autono templates list --json"
 }

@@ -12,10 +12,10 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/permissions"
-	"github.com/BorysSerbyn/process-automator/core/internal/product"
-	"github.com/BorysSerbyn/process-automator/core/internal/yamlfile"
-	"github.com/BorysSerbyn/process-automator/core/pluginapi"
+	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
+	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 // Config is the whole config file, over the plugins' defaults.

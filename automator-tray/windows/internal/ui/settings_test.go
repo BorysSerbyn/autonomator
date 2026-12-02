@@ -9,7 +9,7 @@ import (
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
 
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/cli"
 )
 
 func newSettingsFor(t *testing.T, replies map[string]string) (*Settings, *fakeCLI) {

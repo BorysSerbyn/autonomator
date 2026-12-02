@@ -63,7 +63,7 @@ func canBreakAway() bool {
 // Process is one running process.
 type Process struct {
 	PID uint32
-	// Name is its executable's file name (procauto.exe).
+	// Name is its executable's file name (autono.exe).
 	Name string
 }
 

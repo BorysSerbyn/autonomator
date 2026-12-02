@@ -186,6 +186,6 @@
     "changes",
     "trusted"
   ],
-  "title": "procauto watchers trust --json",
+  "title": "autono watchers trust --json",
   "description": "WatcherTrustOutput is `watchers trust --json`."
 }

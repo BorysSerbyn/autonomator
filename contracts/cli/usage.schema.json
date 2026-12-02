@@ -110,6 +110,6 @@
     "windows",
     "over"
   ],
-  "title": "procauto usage --json",
+  "title": "autono usage --json",
   "description": "Report is usage against the limit, for the backend in use."
 }

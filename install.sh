@@ -37,11 +37,11 @@ set -euo pipefail
 # <FOLDER>-<version>-…) and whether its releases are public (1) or private
 # (empty). The binary says the same (automator.App) and the build reads the
 # names from here (Makefile).
-REPO=BorysSerbyn/process-automator
+REPO=BorysSerbyn/autonomator
 TEAM_ID=
-NAME="Process Automator"
-COMMAND=procauto
-FOLDER=process-automator
+NAME="Autonomator"
+COMMAND=autono
+FOLDER=autonomator
 PUBLIC=1
 
 # The Claude Code a new install requires: the version the newest of the
@@ -340,12 +340,12 @@ verify_sum() {
 }
 
 # verify_app <app>: its signature seals every file; a release must be TEAM_ID's
-# Developer ID signature, notarized. PROCAUTO_INSTALL_UNSIGNED=1 accepts any valid
+# Developer ID signature, notarized. AUTONO_INSTALL_UNSIGNED=1 accepts any valid
 # signature (testing local builds).
 verify_app() {
   local app=$1 team
   codesign --verify --deep --strict "$app" || die "the app's signature doesn't verify: not installing it"
-  if [ -z "$TEAM_ID" ] || [ -n "${PROCAUTO_INSTALL_UNSIGNED:-}" ]; then
+  if [ -z "$TEAM_ID" ] || [ -n "${AUTONO_INSTALL_UNSIGNED:-}" ]; then
     say "Signature OK (not checked against a Developer ID)."
     return
   fi

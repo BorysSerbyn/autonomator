@@ -12,11 +12,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/agent"
-	"github.com/BorysSerbyn/process-automator/core/internal/engine"
-	"github.com/BorysSerbyn/process-automator/core/internal/product"
-	"github.com/BorysSerbyn/process-automator/core/internal/settings"
-	"github.com/BorysSerbyn/process-automator/core/internal/templates"
+	"github.com/BorysSerbyn/autonomator/core/internal/agent"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 )
 
 func newSetupCmd() *cobra.Command {
@@ -286,7 +286,7 @@ func pickNumbers(w io.Writer, answer string, n int) []int {
 	return out
 }
 
-// runSelf runs a procauto command (this binary, this config) attached to
+// runSelf runs a autono command (this binary, this config) attached to
 // the terminal, so its own questions and sign-in flows work as usual. It
 // reports its own errors there; a failure to start it is written here.
 func runSelf(a *engine.App, in io.Reader, out, errOut io.Writer, args ...string) {

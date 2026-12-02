@@ -37,6 +37,6 @@
     "updated",
     "inProgress"
   ],
-  "title": "procauto update --json",
+  "title": "autono update --json",
   "description": "UpdateOutput is `update --json`."
 }

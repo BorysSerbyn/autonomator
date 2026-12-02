@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 // status --watch prints the status at once, then a line each time the file

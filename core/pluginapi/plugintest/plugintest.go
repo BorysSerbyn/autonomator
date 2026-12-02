@@ -10,8 +10,8 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/yamlfile"
-	"github.com/BorysSerbyn/process-automator/core/pluginapi"
+	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
+	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 // Host is a test pluginapi.Host. Each method answers from its field: Connect

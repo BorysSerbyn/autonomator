@@ -9,10 +9,10 @@ import (
 
 	"fyne.io/fyne/v2/test"
 
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/cli"
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/tray"
-	"github.com/BorysSerbyn/process-automator/automator-tray/windows/internal/shell"
-	"github.com/BorysSerbyn/process-automator/automator-tray/windows/internal/ui"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/tray"
+	"github.com/BorysSerbyn/autonomator/automator-tray/windows/internal/shell"
+	"github.com/BorysSerbyn/autonomator/automator-tray/windows/internal/ui"
 )
 
 // The arguments name one window: a kind, and a routine's name for a

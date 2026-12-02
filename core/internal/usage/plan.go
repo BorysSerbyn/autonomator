@@ -8,7 +8,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 )
 
 // Plan is what's known of the Claude plan's usage (plan-usage.json): the

@@ -408,6 +408,6 @@
     "changes",
     "trusted"
   ],
-  "title": "procauto hooks trust --json",
+  "title": "autono hooks trust --json",
   "description": "TrustOutput is `routines trust --json`."
 }

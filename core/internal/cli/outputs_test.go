@@ -11,8 +11,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/loginitems"
-	"github.com/BorysSerbyn/process-automator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/loginitems"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 // Every command with --json declares its output type (jsonFlag), so it lands
@@ -23,7 +23,7 @@ func TestEveryJSONCommandDeclaresItsOutput(t *testing.T) {
 	var walk func(c *cobra.Command)
 	walk = func(c *cobra.Command) {
 		if c.Runnable() && c.Flag("json") != nil {
-			if path := strings.TrimPrefix(c.CommandPath(), "procauto "); outputs[path] == nil {
+			if path := strings.TrimPrefix(c.CommandPath(), "autono "); outputs[path] == nil {
 				t.Errorf("%q has a --json flag that doesn't declare its output (use jsonFlag)", path)
 			}
 		}

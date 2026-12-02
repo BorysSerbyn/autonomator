@@ -3541,7 +3541,7 @@ components:
         - args
       type: object
 info:
-  title: procauto frontend types
+  title: autono frontend types
   version: "1"
 openapi: 3.1.0
 paths: {}

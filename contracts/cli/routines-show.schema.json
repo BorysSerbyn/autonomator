@@ -310,6 +310,6 @@
     "trusted",
     "source"
   ],
-  "title": "procauto routines show --json",
+  "title": "autono routines show --json",
   "description": "RoutineDetail is `routines show --json`: a routine of either kind with its file's source."
 }

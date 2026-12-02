@@ -2,7 +2,7 @@
   "$id": "settings.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "Generated from core/internal/settings. Values live under `settings:` in the config file; change them with `procauto settings set <key> <value>`.",
+  "description": "Generated from core/internal/settings. Values live under `settings:` in the config file; change them with `autono settings set <key> <value>`.",
   "patternProperties": {
     "^routines\\.[a-z0-9][a-z0-9-]*\\.builtinTools$": {
       "default": [],
@@ -185,7 +185,7 @@
       "x-type": "string"
     }
   },
-  "title": "procauto settings",
+  "title": "autono settings",
   "type": "object",
   "x-order": [
     "llm.backend",

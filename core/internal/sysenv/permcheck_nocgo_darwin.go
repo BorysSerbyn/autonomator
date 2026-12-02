@@ -2,7 +2,7 @@
 
 package sysenv
 
-import "github.com/BorysSerbyn/process-automator/core/internal/permissions"
+import "github.com/BorysSerbyn/autonomator/core/internal/permissions"
 
 // CheckPermission can't ask macOS without cgo: every permission is unknown,
 // never taken for missing.

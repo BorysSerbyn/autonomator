@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/agent"
-	"github.com/BorysSerbyn/process-automator/core/internal/routines"
+	"github.com/BorysSerbyn/autonomator/core/internal/agent"
+	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 )
 
 // Readiness is whether a routine of either kind can run, as far as can be

@@ -27,6 +27,6 @@
     "hook",
     "path"
   ],
-  "title": "procauto hooks add --json",
+  "title": "autono hooks add --json",
   "description": "HookChange is the output of `hooks add/update/delete/pause/resume --json`."
 }

@@ -38,6 +38,6 @@
     "notification",
     "action"
   ],
-  "title": "procauto notifications open --json",
+  "title": "autono notifications open --json",
   "description": "ClickOutput is `notifications open --json`: what clicking a notification shows."
 }

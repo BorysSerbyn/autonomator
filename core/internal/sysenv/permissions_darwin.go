@@ -1,6 +1,6 @@
 package sysenv
 
-import "github.com/BorysSerbyn/process-automator/core/internal/permissions"
+import "github.com/BorysSerbyn/autonomator/core/internal/permissions"
 
 // Where each permission is turned on: System Settings' privacy panes, opened
 // by x-apple.systempreferences: addresses.

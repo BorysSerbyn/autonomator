@@ -313,6 +313,6 @@
     "startedAt",
     "outcome"
   ],
-  "title": "procauto runs show --json",
+  "title": "autono runs show --json",
   "description": "Entry is one run's record."
 }

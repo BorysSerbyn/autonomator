@@ -16,7 +16,7 @@ if [[ -f docs/Progress.md ]]; then
 fi
 if [[ -n $line ]]; then
   rest=${line#"- $version, "}
-  head=${rest%%: *}  # e.g. "on process-automator 3.9.0"
+  head=${rest%%: *}  # e.g. "on autonomator 3.9.0"
   body=${rest#*: }
   [[ $head != "$rest" ]] || { head=""; body=$rest; }
   case $head in

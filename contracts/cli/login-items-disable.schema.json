@@ -49,6 +49,6 @@
     "enabled",
     "items"
   ],
-  "title": "procauto login-items disable --json",
+  "title": "autono login-items disable --json",
   "description": "Status is `login-items --json`: whether the app starts at login."
 }

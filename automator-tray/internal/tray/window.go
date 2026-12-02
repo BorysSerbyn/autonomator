@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/app"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/app"
 )
 
 // WindowKind is one of the app's screens (automator-ui's), each shown in

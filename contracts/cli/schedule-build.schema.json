@@ -56,6 +56,6 @@
     "text",
     "next"
   ],
-  "title": "procauto schedule build --json",
+  "title": "autono schedule build --json",
   "description": "Info is a schedule as frontends show it."
 }

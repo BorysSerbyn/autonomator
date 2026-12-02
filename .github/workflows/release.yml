@@ -82,11 +82,11 @@ jobs:
         run: |
           export APPLE_API_KEY_PATH="$RUNNER_TEMP/notary.p8"
           echo "$API_KEY_P8_BASE64" | base64 --decode > "$APPLE_API_KEY_PATH"
-          scripts/notarize.sh "build/Process Automator.app"
-      - run: scripts/package.sh macos "build/Process Automator.app" build/dist
+          scripts/notarize.sh "build/Autonomator.app"
+      - run: scripts/package.sh macos "build/Autonomator.app" build/dist
       # A release is checked as install.sh checks it.
       - name: Install test
-        run: PROCAUTO_INSTALL_UNSIGNED=$([ "$PUBLISH" = true ] || echo 1) scripts/test-install.sh build/dist/process-automator-*-macos.zip
+        run: AUTONO_INSTALL_UNSIGNED=$([ "$PUBLISH" = true ] || echo 1) scripts/test-install.sh build/dist/autonomator-*-macos.zip
       - uses: actions/upload-artifact@v4
         with:
           name: macos
@@ -108,7 +108,7 @@ jobs:
       - run: make package-linux LINUX_ARCH=${{ matrix.arch }} SOURCE_DIR=
       - name: Install test
         if: matrix.arch == 'amd64'
-        run: scripts/test-install.sh build/dist/process-automator-*-linux-amd64.tar.gz
+        run: scripts/test-install.sh build/dist/autonomator-*-linux-amd64.tar.gz
       - uses: actions/upload-artifact@v4
         with:
           name: linux-${{ matrix.arch }}
@@ -211,5 +211,5 @@ jobs:
           cd "$RUNNER_TEMP/tap"
           git add Casks Formula
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -m "process-automator $GITHUB_REF_NAME"
+            commit -m "autonomator $GITHUB_REF_NAME"
           git push

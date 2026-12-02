@@ -8,10 +8,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/agent"
-	"github.com/BorysSerbyn/process-automator/core/internal/secrets"
-	"github.com/BorysSerbyn/process-automator/core/internal/statusline"
-	"github.com/BorysSerbyn/process-automator/core/internal/usage"
+	"github.com/BorysSerbyn/autonomator/core/internal/agent"
+	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
+	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
 // BackendDef is one model backend.

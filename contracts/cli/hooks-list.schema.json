@@ -309,5 +309,5 @@
     "description": "HookInfo is one row of `hooks list --json`: a hook with its effective settings and last run."
   },
   "type": "array",
-  "title": "procauto hooks list --json"
+  "title": "autono hooks list --json"
 }

@@ -6,7 +6,7 @@
 # release with the artifacts and the app's install.sh (so a public app installs
 # with curl -fsSL https://github.com/<repo>/releases/latest/download/install.sh
 # | bash). Nothing is pushed or published unless every step before passed.
-# Usage: run from the app's repository (process-automator's, or an app's built
+# Usage: run from the app's repository (autonomator's, or an app's built
 # on it: its Makefile has package and package-linux taking SOURCE_DIR,
 # SIGN_IDENTITY, LINUX_ARCH and DIST), at a commit tagged by make release.
 #   SIGN_IDENTITY   an identity in your keychains, by name or hash, or

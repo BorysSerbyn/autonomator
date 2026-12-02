@@ -25,6 +25,6 @@
     "scheduler",
     "changed"
   ],
-  "title": "procauto login-items stop --json",
+  "title": "autono login-items stop --json",
   "description": "RunningOutput is `login-items start --json` and `login-items stop --json`: whether the scheduler runs now, and what the command changed."
 }

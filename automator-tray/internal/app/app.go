@@ -15,7 +15,7 @@ import (
 // Info is the app: its names, its version, and where its CLI and the
 // tray's icons are.
 type Info struct {
-	// Name is what people see: the menu, the notifications ("Process Automator").
+	// Name is what people see: the menu, the notifications ("Autonomator").
 	Name string
 	// Command is the CLI's name, and CLI the binary itself, beside the tray.
 	Command string

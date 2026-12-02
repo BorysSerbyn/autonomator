@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 )
 
 // Setup with steps left is told once when the daemon starts, and again only

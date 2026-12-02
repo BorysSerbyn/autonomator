@@ -11,10 +11,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/engine"
-	"github.com/BorysSerbyn/process-automator/core/internal/engine/enginetest"
-	"github.com/BorysSerbyn/process-automator/core/internal/secrets"
-	"github.com/BorysSerbyn/process-automator/core/internal/usage"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
+	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
 // backendStepOf is setup --json's backend step.
@@ -51,10 +51,10 @@ func TestLocalSetupJSON(t *testing.T) {
 		return slices.ContainsFunc(s.Commands, func(c string) bool { return strings.HasPrefix(c, prefix) })
 	}
 	for _, want := range []string{
-		"procauto settings set llm.backend <claude-code|claude-api|local|codex>",
-		"procauto settings set llm.local.url <url>   # local only",
-		"procauto settings set llm.local.model <model>   # local only",
-		"procauto auth login local --browser   # local only: when the server needs an API key",
+		"autono settings set llm.backend <claude-code|claude-api|local|codex>",
+		"autono settings set llm.local.url <url>   # local only",
+		"autono settings set llm.local.model <model>   # local only",
+		"autono auth login local --browser   # local only: when the server needs an API key",
 	} {
 		if !hasCommand(s, want) {
 			t.Errorf("no %q in %q", want, s.Commands)
@@ -69,7 +69,7 @@ func TestLocalSetupJSON(t *testing.T) {
 	enginetest.Set(t, cfg, engine.LocalModelSetting, "qwen3:8b")
 	s = backendStepOf(t, cfg)
 	if !s.Done || s.Status != "Runs with local (experimental, untested), ready" || strings.Contains(s.Ask, "On local") ||
-		!hasCommand(s, "procauto settings set llm.local.url <url>   # local only, experimental and untested: when the server isn't at http://gpu-box:11434/v1") {
+		!hasCommand(s, "autono settings set llm.local.url <url>   # local only, experimental and untested: when the server isn't at http://gpu-box:11434/v1") {
 		t.Errorf("ready: %+v", s)
 	}
 

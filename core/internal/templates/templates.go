@@ -23,8 +23,8 @@ import (
 
 	"github.com/firebase/genkit/go/genkit"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/routines"
-	"github.com/BorysSerbyn/process-automator/core/internal/trigger"
+	"github.com/BorysSerbyn/autonomator/core/internal/routines"
+	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 )
 
 // Template is one template: a routine file, or a folder.

@@ -140,6 +140,6 @@
   "required": [
     "permissions"
   ],
-  "title": "procauto permissions list --json",
+  "title": "autono permissions list --json",
   "description": "PermissionReport is what's needed, by what, and what the scheduler last found (`permissions list`)."
 }

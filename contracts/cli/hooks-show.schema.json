@@ -530,6 +530,6 @@
     "trusted",
     "source"
   ],
-  "title": "procauto hooks show --json",
+  "title": "autono hooks show --json",
   "description": "HookDetail is `hooks show --json`: a hook with its file's source and its watcher."
 }

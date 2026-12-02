@@ -8,8 +8,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/permissions"
-	"github.com/BorysSerbyn/process-automator/core/pluginapi"
+	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
+	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 // Remote reports whether the server is reached over HTTP.

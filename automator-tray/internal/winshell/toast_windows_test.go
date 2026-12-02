@@ -9,7 +9,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/pwsh"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/pwsh"
 )
 
 // On Windows itself: a toast whose text has PowerShell's quotes (’ above

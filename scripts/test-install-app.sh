@@ -117,7 +117,7 @@ chmod +x "$menu_home/app/bin/automator-tray"
 cp "$repo/scripts/app.desktop.in" "$tmp/"
 menu() { # menu <function> [args]: with the installer's names, in that home
   HOME="$menu_home" XDG_DATA_HOME="" OS=linux NAME="Acme Auto" COMMAND=acme FOLDER=acme here="$tmp" \
-    PROCAUTO_INSTALL_FILES_ONLY=1 files_only=1 bash -c '. "$1"; shift; "$@"' _ "$repo/scripts/install-app.sh" "$@"
+    AUTONO_INSTALL_FILES_ONLY=1 files_only=1 bash -c '. "$1"; shift; "$@"' _ "$repo/scripts/install-app.sh" "$@"
 }
 menu install_menu_entry "$menu_home/app" >/dev/null || fail "install_menu_entry failed"
 entry="$menu_home/.local/share/applications/acme.desktop"

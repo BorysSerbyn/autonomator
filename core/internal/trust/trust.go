@@ -19,7 +19,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 )
 
 // Surface is what a routine can reach.

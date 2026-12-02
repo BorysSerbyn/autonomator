@@ -60,6 +60,6 @@
     "ok",
     "findings"
   ],
-  "title": "procauto doctor --json",
+  "title": "autono doctor --json",
   "description": "DoctorOutput is `doctor --json`."
 }

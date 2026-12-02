@@ -24,5 +24,5 @@
     "description": "ToolInfo is one row of `mcp tools --json`."
   },
   "type": "array",
-  "title": "procauto mcp tools --json"
+  "title": "autono mcp tools --json"
 }

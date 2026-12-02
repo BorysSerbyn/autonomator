@@ -7,7 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 )
 
 // StartOutput is `start --json`: a run started in the background.

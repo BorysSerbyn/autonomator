@@ -191,6 +191,6 @@
   },
   "additionalProperties": false,
   "type": "object",
-  "title": "procauto hooks fire --json",
+  "title": "autono hooks fire --json",
   "description": "RunOutput is `run --json`: how the run went."
 }

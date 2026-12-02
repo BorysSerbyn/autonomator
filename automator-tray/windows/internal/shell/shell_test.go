@@ -14,10 +14,10 @@ import (
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
 
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/cli"
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/tray"
-	"github.com/BorysSerbyn/process-automator/automator-tray/windows/internal/nav"
-	"github.com/BorysSerbyn/process-automator/automator-tray/windows/internal/ui"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/tray"
+	"github.com/BorysSerbyn/autonomator/automator-tray/windows/internal/nav"
+	"github.com/BorysSerbyn/autonomator/automator-tray/windows/internal/ui"
 )
 
 // now runs work and what it returns at once: the tests' Async.

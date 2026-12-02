@@ -19,6 +19,6 @@
     "watcher",
     "path"
   ],
-  "title": "procauto watchers resume --json",
+  "title": "autono watchers resume --json",
   "description": "WatcherChange is the output of `watchers add/update/delete/pause/resume --json`."
 }

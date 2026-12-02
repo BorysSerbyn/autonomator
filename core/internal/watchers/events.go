@@ -13,7 +13,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 )
 
 // Event is one thing that happened, as a watcher prints it on a line of its

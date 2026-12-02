@@ -88,6 +88,6 @@
   },
   "additionalProperties": false,
   "type": "object",
-  "title": "procauto guide --json",
+  "title": "autono guide --json",
   "description": "GuideOutput is `guide --json`: the topics (no topic given), or one topic."
 }

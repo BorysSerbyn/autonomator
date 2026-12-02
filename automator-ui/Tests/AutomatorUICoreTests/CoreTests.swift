@@ -88,7 +88,7 @@ import Testing
     // Otherwise what it wrote to stderr, all of it.
     #expect(output("", "Error: \(multiline)\n").failure.message == multiline)
     #expect(output("", "panic: boom").failure.message == "panic: boom")
-    #expect(output("", "").failure.message == "procauto failed")
+    #expect(output("", "").failure.message == "autono failed")
 }
 
 @Test func decodesReasonsAndSummary() throws {
@@ -190,7 +190,7 @@ private func fakeCLI(failStop: Bool = false) throws -> (CLI, URL) {
     let dir = FileManager.default.temporaryDirectory.appending(path: "automator-ui-test-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     let log = dir.appending(path: "log")
-    let script = dir.appending(path: "procauto")
+    let script = dir.appending(path: "autono")
     let fail =
         failStop
         ? #"[ "$*" = "login-items stop --json" ] && { echo '{"error":"launchctl bootout failed"}'; exit 1; }"# : ""
@@ -470,7 +470,7 @@ private func loggingCLI(reply: String) throws -> (CLI, URL) {
     let dir = FileManager.default.temporaryDirectory.appending(path: "automator-ui-test-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     let log = dir.appending(path: "log")
-    let script = dir.appending(path: "procauto")
+    let script = dir.appending(path: "autono")
     try """
     #!/bin/sh
     echo "$*" >> '\(log.path)'
@@ -535,7 +535,7 @@ private func scriptedCLI(_ replies: [String: String]) throws -> (CLI, URL) {
         try body.write(to: file, atomically: true, encoding: .utf8)
         cases += "  '\(args)') cat '\(file.path)'; exit \(failing ? 1 : 0) ;;\n"
     }
-    let script = dir.appending(path: "procauto")
+    let script = dir.appending(path: "autono")
     try """
     #!/bin/sh
     echo "$*" >> '\(log.path)'
@@ -709,7 +709,7 @@ private func reportReply(opened: Bool, logs: Bool) -> String {
 @MainActor
 @Test func reportingABugSaysWhyItCouldnt() async throws {
     let refusal =
-        "Process Automator takes no bug reports (its build names nowhere to send them): export the logs with `procauto hooks logs open-meet` and send them to whoever maintains it"
+        "Autonomator takes no bug reports (its build names nowhere to send them): export the logs with `autono hooks logs open-meet` and send them to whoever maintains it"
     let (cli, _) = try scriptedCLI([
         "hooks report open-meet --title= --description= --dry-run --json": "!\(refusal)",
         "hooks report open-meet --title=x --description= --json": "!no hook named open-meet",
@@ -872,7 +872,7 @@ private func permissionFlippingCLI() throws -> CLI {
     try review.write(to: dir.appending(path: "missing"), atomically: true, encoding: .utf8)
     try review.replacingOccurrences(of: #""state":"missing""#, with: #""state":"granted""#)
         .write(to: dir.appending(path: "granted"), atomically: true, encoding: .utf8)
-    let script = dir.appending(path: "procauto")
+    let script = dir.appending(path: "autono")
     try """
     #!/bin/sh
     if [ -e '\(dir.path)/asked' ]; then cat '\(dir.path)/granted'; else touch '\(dir.path)/asked'; cat '\(dir.path)/missing'; fi
@@ -981,7 +981,7 @@ private func acknowledgingCLI() throws -> CLI {
     try "[\(older.joined(separator: ","))]".write(to: dir.appending(path: "before"), atomically: true, encoding: .utf8)
     try "[\((older + [n7Acked]).joined(separator: ","))]".write(
         to: dir.appending(path: "after"), atomically: true, encoding: .utf8)
-    let script = dir.appending(path: "procauto")
+    let script = dir.appending(path: "autono")
     try """
     #!/bin/sh
     cd '\(dir.path)'

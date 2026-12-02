@@ -50,7 +50,7 @@ func fakeSecretTool(t *testing.T) (items map[string]string, locked map[string]bo
 
 func TestSecretServiceRoundTrip(t *testing.T) {
 	items, _ := fakeSecretTool(t)
-	s := SecretService{Service: "test.procauto"}
+	s := SecretService{Service: "test.autono"}
 	if _, err := s.Get("k"); err != ErrNotFound {
 		t.Fatalf("missing: %v", err)
 	}
@@ -58,13 +58,13 @@ func TestSecretServiceRoundTrip(t *testing.T) {
 	if err := s.Set("k", value); err != nil {
 		t.Fatal(err)
 	}
-	if items["test.procauto/k"] == value {
+	if items["test.autono/k"] == value {
 		t.Fatal("stored unencoded")
 	}
 	if got, err := s.Get("k"); err != nil || got != value {
 		t.Fatalf("Get = %q, %v", got, err)
 	}
-	items["test.procauto/by-hand"] = "plain\n"
+	items["test.autono/by-hand"] = "plain\n"
 	if got, _ := s.Get("by-hand"); got != "plain" {
 		t.Fatalf("hand-stored value = %q", got)
 	}
@@ -80,7 +80,7 @@ func TestSecretServiceRoundTrip(t *testing.T) {
 // signed in): it says the keyring is locked.
 func TestSecretServiceLockedKeyring(t *testing.T) {
 	_, locked := fakeSecretTool(t)
-	s := SecretService{Service: "test.procauto"}
+	s := SecretService{Service: "test.autono"}
 	if err := s.Set("k", "v"); err != nil {
 		t.Fatal(err)
 	}

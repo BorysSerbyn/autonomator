@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/config"
+	"github.com/BorysSerbyn/autonomator/core/internal/config"
 )
 
 // AddAccount adds name as an account of the plugin (or added server) of: the

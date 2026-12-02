@@ -222,5 +222,5 @@
     "description": "WatcherInfo is one row of `watchers list --json`."
   },
   "type": "array",
-  "title": "procauto watchers list --json"
+  "title": "autono watchers list --json"
 }

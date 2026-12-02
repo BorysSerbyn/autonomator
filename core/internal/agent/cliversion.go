@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 )
 
 // An agent CLI's protocol (ClaudeCodeProtocol, CodexProtocol) has an

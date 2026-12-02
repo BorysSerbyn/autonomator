@@ -1,4 +1,4 @@
-// automator-windows is the window of an app built on process-automator on
+// automator-windows is the window of an app built on autonomator on
 // Linux, automator-ui's window's counterpart: the tray starts it for one of
 // its screens (`automator-windows setup`, `automator-windows routine standup`,
 // `automator-windows hook open-meet run r-42`), which it shows in the app's
@@ -27,12 +27,12 @@ import (
 	"fyne.io/fyne/v2"
 	fyneapp "fyne.io/fyne/v2/app"
 
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/app"
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/cli"
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/tray"
-	"github.com/BorysSerbyn/process-automator/automator-tray/windows/internal/instance"
-	"github.com/BorysSerbyn/process-automator/automator-tray/windows/internal/shell"
-	"github.com/BorysSerbyn/process-automator/automator-tray/windows/internal/ui"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/app"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/tray"
+	"github.com/BorysSerbyn/autonomator/automator-tray/windows/internal/instance"
+	"github.com/BorysSerbyn/autonomator/automator-tray/windows/internal/shell"
+	"github.com/BorysSerbyn/autonomator/automator-tray/windows/internal/ui"
 )
 
 func main() {

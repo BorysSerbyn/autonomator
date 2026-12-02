@@ -28,6 +28,6 @@
     "after",
     "applied"
   ],
-  "title": "procauto memory compact --json",
+  "title": "autono memory compact --json",
   "description": "CompactOutput is `memory compact --json`."
 }

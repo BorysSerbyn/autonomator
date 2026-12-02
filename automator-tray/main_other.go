@@ -1,6 +1,6 @@
 //go:build !linux && !windows
 
-// automator-tray is the Linux tray of an app built on process-automator
+// automator-tray is the Linux tray of an app built on autonomator
 // (macOS has automator-ui).
 package main
 

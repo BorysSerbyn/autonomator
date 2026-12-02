@@ -16,17 +16,17 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/agent"
-	"github.com/BorysSerbyn/process-automator/core/internal/engine"
-	"github.com/BorysSerbyn/process-automator/core/internal/engine/enginetest"
-	"github.com/BorysSerbyn/process-automator/core/internal/product"
-	"github.com/BorysSerbyn/process-automator/core/internal/secrets"
-	"github.com/BorysSerbyn/process-automator/core/pluginapi"
+	"github.com/BorysSerbyn/autonomator/core/internal/agent"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-// The test binary doubles as the procauto CLI, so the MCP server's tools
+// The test binary doubles as the autono CLI, so the MCP server's tools
 // (which run the CLI as a subprocess) can be tested end to end.
-const cliEnv = "PROCAUTO_TEST_AS_CLI"
+const cliEnv = "AUTONO_TEST_AS_CLI"
 
 // testSecrets replaces the keychain in every test (and in the test binary
 // run as the CLI), so tests never touch real credentials.

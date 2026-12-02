@@ -6,18 +6,18 @@ A routine goes through the same steps whichever way you add it: **add it**, **tr
 Write a routine file ([[Guides/Writing a routine|Writing a routine]]), then add it:
 
 ```sh
-procauto routines create digest --from ./digest.prompt
-procauto routines update digest --from ./digest.prompt   # replace it later; its settings are kept
+autono routines create digest --from ./digest.prompt
+autono routines update digest --from ./digest.prompt   # replace it later; its settings are kept
 ```
 
-Both validate the file first. A routine that runs an executable instead of a model is a program: see [[Guides/Writing a program|Writing a program]]. You can also edit files in the routines folder directly (`procauto paths` shows where), or ask Claude to write one ([[Guides/Using it from Claude|Using it from Claude]]). `procauto routines delete <name>` removes a routine with its settings, trust and memories; its run history stays.
+Both validate the file first. A routine that runs an executable instead of a model is a program: see [[Guides/Writing a program|Writing a program]]. You can also edit files in the routines folder directly (`autono paths` shows where), or ask Claude to write one ([[Guides/Using it from Claude|Using it from Claude]]). `autono routines delete <name>` removes a routine with its settings, trust and memories; its run history stays.
 
 ## Add one from a template
 Templates are routines (and programs, hooks and watchers) shared as files, grouped by tags (general to specific). The app ships none: they come from the repository's `templates/` folder when you or your team add some there, and a release carries whatever that folder holds.
 
 ```sh
-procauto templates list
-procauto templates install projects/acme/standup --set channel=C0123456789
+autono templates list
+autono templates install projects/acme/standup --set channel=C0123456789
 ```
 
 - `--set <param>=<value>` gives a parameter its value (repeatable); a required one you leave out is asked for. `--as <name>` names the routine differently, e.g. to install one template twice with different parameters
@@ -27,12 +27,12 @@ procauto templates install projects/acme/standup --set channel=C0123456789
 - Programs, hooks and watchers can be templates too: `templates list` shows each one's kind. Installing one adds it off and untrusted, as adding it from its files would; one that ships as source is built first, so its toolchain (e.g. `go`, or Xcode's `swiftc`) must be installed. Installing a hook installs the watcher it listens to with it when you don't have it. Turn them on with `routines trust <name> --resume` or `hooks trust <name> --resume`
 - In the menu bar app: Setup › **Templates**
 
-Check which servers an installed routine uses (`procauto routines show <name>`), add any that are missing ([[Guides/Adding a plugin|Adding a plugin]]) and sign in to them ([[Guides/Plugins and sign-ins|Plugins and sign-ins]]).
+Check which servers an installed routine uses (`autono routines show <name>`), add any that are missing ([[Guides/Adding a plugin|Adding a plugin]]) and sign in to them ([[Guides/Plugins and sign-ins|Plugins and sign-ins]]).
 
 ## Try it
 ```sh
-procauto routines check digest     # without calling the model: file, settings, servers connect, allowed tools exist
-procauto run digest --dry-run      # a real run, except that nothing is posted or written
+autono routines check digest     # without calling the model: file, settings, servers connect, allowed tools exist
+autono run digest --dry-run      # a real run, except that nothing is posted or written
 ```
 
 A dry run calls the model and every read-only tool for real, and intercepts every tool that writes: it prints what each write would have sent, then the routine's final reply. Dry runs need no trust and leave no run history. From the menu bar app, **Run Now** › **Dry Run** runs it in the background; its output goes to `start.log` in the data folder.
@@ -41,7 +41,7 @@ A dry run calls the model and every read-only tool for real, and intercepts ever
 A routine runs for real only once you've trusted it with what it can reach: its servers, the tools it may call (split into writes and reads), the agent CLI's built-in tools it may use, its plugin sections and its folder.
 
 ```sh
-procauto routines trust digest     # shows what it can reach and what changed, then asks
+autono routines trust digest     # shows what it can reach and what changed, then asks
 ```
 
 In the menu bar app: **Turn On…** (on the routine's screen, beside it in Routines, or from the menu), then **Trust and Turn On**, which also resumes it; Setup's turn-on steps do the same. Only you can trust a routine: Claude can't, through the MCP server.
@@ -52,9 +52,9 @@ In the menu bar app: **Turn On…** (on the routine's screen, beside it in Routi
 New routines start paused and untrusted. Turning one on is one step: trusting it with what it can reach, and running it on its schedule.
 
 ```sh
-procauto routines trust digest --resume   # shows what it can reach, then one yes trusts it and resumes it
-procauto routines resume digest           # runs on its schedule (once trusted)
-procauto routines pause digest            # doesn't; you can still run it by hand
+autono routines trust digest --resume   # shows what it can reach, then one yes trusts it and resumes it
+autono routines resume digest           # runs on its schedule (once trusted)
+autono routines pause digest            # doesn't; you can still run it by hand
 ```
 
 In the menu bar app: **Pause** / **Resume** on its screen. A routine without a schedule only runs by hand.
@@ -62,29 +62,29 @@ In the menu bar app: **Pause** / **Resume** on its screen. A routine without a s
 To change when it runs, use the schedule picker on its screen, or set a cron (local time):
 
 ```sh
-procauto schedule describe '20 9 * * 1-5'                       # "At 09:20, Monday through Friday", next times
-procauto schedule build --days mon,wed,fri --at 08:30           # the cron for those days and time
-procauto settings set routines.digest.schedule '0 17 * * 5'
+autono schedule describe '20 9 * * 1-5'                       # "At 09:20, Monday through Friday", next times
+autono schedule build --days mon,wed,fri --at 08:30           # the cron for those days and time
+autono settings set routines.digest.schedule '0 17 * * 5'
 ```
 
 If your computer was asleep or off at a scheduled time, the run starts when the scheduler is back, as long as it's no later than the routine's `staleness`; later than that it's recorded as missed. A Mac waking briefly in the night for maintenance doesn't start runs; they wait until it's properly awake. A run cut off by the computer going to sleep runs again once it's awake, as long as it hadn't changed anything yet.
 
 ## Run it now, stop it
 ```sh
-procauto run digest                         # now, in this terminal; prints its reply
-procauto start digest                       # now, in the background
-procauto run digest --date 2026-11-16       # as of a past day (a backfill)
-procauto stop digest                        # stops a run in progress or waiting its turn
+autono run digest                         # now, in this terminal; prints its reply
+autono start digest                       # now, in the background
+autono run digest --date 2026-11-16       # as of a past day (a backfill)
+autono stop digest                        # stops a run in progress or waiting its turn
 ```
 
 In the menu bar app: **Run Now** and **Stop**. Running by hand ignores the schedule and whether the routine is paused, but needs trust. Runs take turns, one at a time, unless a routine is set to run in parallel; one waiting shows as "Waiting for its turn". A stopped run is recorded as stopped, not failed. A backfill computes `today` and `since` for that day: Monday's date covers Friday.
 
 ## Read what it did
 ```sh
-procauto runs                                    # recent runs: when, trigger, outcome, why
-procauto runs digest --since 7d
-procauto runs show digest/2026-11-19T092022        # one run: inputs, tool calls, writes, tokens, final text
-procauto runs show digest/2026-11-19T092022 --open # as a readable report
+autono runs                                    # recent runs: when, trigger, outcome, why
+autono runs digest --since 7d
+autono runs show digest/2026-11-19T092022        # one run: inputs, tool calls, writes, tokens, final text
+autono runs show digest/2026-11-19T092022 --open # as a readable report
 ```
 
 In the menu bar app: the routine's **Runs** tab. Outcomes are `success`, `failed`, `needs-reauth`, `missed`, `skipped` (over the usage limit) and `stopped`. History is kept for `history.retention-days` (90 by default).
@@ -93,12 +93,12 @@ In the menu bar app: the routine's **Runs** tab. Outcomes are `success`, `failed
 Memories are short, lasting rules you give routines, e.g. "Leave out issues labelled wontfix". They're yours only: routines read them, never write them.
 
 ```sh
-procauto memory add "Write dates as YYYY-MM-DD"                          # for every routine
-procauto memory add "Leave out issues labelled wontfix" --routine digest  # for one routine
-procauto memory list [--routine digest]
-procauto memory edit <id> "<new text>"
-procauto memory rm <id>
-procauto memory compact [--routine digest]   # merges duplicates and outdated ones, after showing you
+autono memory add "Write dates as YYYY-MM-DD"                          # for every routine
+autono memory add "Leave out issues labelled wontfix" --routine digest  # for one routine
+autono memory list [--routine digest]
+autono memory edit <id> "<new text>"
+autono memory rm <id>
+autono memory compact [--routine digest]   # merges duplicates and outdated ones, after showing you
 ```
 
 A routine gets them only where its prompt includes `{{> memories}}`. Each memories file is kept small (`memories.max-chars`); past it, `memory add` asks you to compact first. They're plain Markdown files in the data folder (`memories/_global.md`, `memories/<routine>.md`, one memory per `- ` line), which you can edit by hand. In the menu bar app, a routine window's **Memories** tab shows that routine's own.

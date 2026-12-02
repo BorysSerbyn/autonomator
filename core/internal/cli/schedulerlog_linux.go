@@ -4,7 +4,7 @@ import (
 	"os/exec"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/loginitems"
+	"github.com/BorysSerbyn/autonomator/core/internal/loginitems"
 )
 
 // schedulerLog is the scheduler's log since a time: on Linux, its systemd

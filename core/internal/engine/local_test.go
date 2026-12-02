@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/routines"
-	"github.com/BorysSerbyn/process-automator/core/internal/usage"
+	"github.com/BorysSerbyn/autonomator/core/internal/routines"
+	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
 // On the local backend, readiness needs no network: the server's URL is an
@@ -17,12 +17,12 @@ func TestLocalReadiness(t *testing.T) {
 	a := testApp(t)
 	setSetting(t, a, "llm.backend", "local")
 	b, err := a.BackendReady()
-	if err != nil || b.Problem != "no model is set: `procauto settings set llm.local.model <model>` (its name on the server, e.g. qwen3:8b)" ||
+	if err != nil || b.Problem != "no model is set: `autono settings set llm.local.model <model>` (its name on the server, e.g. qwen3:8b)" ||
 		!strings.HasPrefix(b.Status(), "Runs with local (experimental, untested), but no model is set") || b.SignIn != "" {
 		t.Errorf("no model: %+v %v", b, err)
 	}
 	claude := writeRoutine(t, a, "claude", "anthropic/claude-sonnet-5-5")
-	if p := problemsOf(a, claude); p != "the local backend has no model to run it on (llm.local.model) [fix: procauto settings set llm.local.model <model>]" {
+	if p := problemsOf(a, claude); p != "the local backend has no model to run it on (llm.local.model) [fix: autono settings set llm.local.model <model>]" {
 		t.Errorf("a Claude routine, no model: %s", p)
 	}
 	own := writeRoutine(t, a, "own", "local/llama3.2:3b")
@@ -31,7 +31,7 @@ func TestLocalReadiness(t *testing.T) {
 	}
 
 	setSetting(t, a, LocalURLSetting, "")
-	if b, _ := a.BackendReady(); !strings.HasPrefix(b.Problem, "no server URL is set: `procauto settings set llm.local.url <url>`, and no model is set") {
+	if b, _ := a.BackendReady(); !strings.HasPrefix(b.Problem, "no server URL is set: `autono settings set llm.local.url <url>`, and no model is set") {
 		t.Errorf("no URL, no model: %+v", b)
 	}
 	if p := problemsOf(a, own); !strings.Contains(p, "the local server (experimental, untested) can't be used: no URL is set") {
@@ -39,7 +39,7 @@ func TestLocalReadiness(t *testing.T) {
 	}
 	setSetting(t, a, LocalURLSetting, "localhost:11434")
 	setSetting(t, a, LocalModelSetting, "qwen3:8b")
-	if b, _ := a.BackendReady(); b.Problem != `the server URL "localhost:11434" isn't an http(s) URL: `+"`procauto settings set llm.local.url <url>`" {
+	if b, _ := a.BackendReady(); b.Problem != `the server URL "localhost:11434" isn't an http(s) URL: `+"`autono settings set llm.local.url <url>`" {
 		t.Errorf("not a URL: %+v", b)
 	}
 

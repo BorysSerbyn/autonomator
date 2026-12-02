@@ -18,9 +18,9 @@
 	<string>__SHORT_VERSION__</string>
 	<key>CFBundleVersion</key>
 	<string>__SHORT_VERSION__</string>
-	<key>ProcAutoVersion</key>
+	<key>AutonoVersion</key>
 	<string>__VERSION__</string>
-	<key>ProcAutoCommand</key>
+	<key>AutonoCommand</key>
 	<string>__COMMAND__</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>

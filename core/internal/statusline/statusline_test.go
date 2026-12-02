@@ -21,13 +21,13 @@ func TestInstallKeepsMineAndRestoresIt(t *testing.T) {
 }
 `
 	_ = os.WriteFile(settings, []byte(mine), 0o600)
-	ours := "'/x/procauto' usage statusline"
+	ours := "'/x/autono' usage statusline"
 	if err := Install(format(settings), savedPath, ours); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(settings)
 	got := string(b)
-	if !strings.Contains(got, `"command": "'/x/procauto' usage statusline"`) || !strings.Contains(got, `"refreshInterval": 60`) {
+	if !strings.Contains(got, `"command": "'/x/autono' usage statusline"`) || !strings.Contains(got, `"refreshInterval": 60`) {
 		t.Errorf("installed:\n%s", got)
 	}
 	if strings.Index(got, `"model"`) > strings.Index(got, `"statusLine"`) || strings.Index(got, `"statusLine"`) > strings.Index(got, `"hooks"`) {
@@ -40,7 +40,7 @@ func TestInstallKeepsMineAndRestoresIt(t *testing.T) {
 		t.Errorf("original %q", orig)
 	}
 	// Installing again (the app moved) keeps the original.
-	_ = Install(format(settings), savedPath, "'/y/procauto' usage statusline")
+	_ = Install(format(settings), savedPath, "'/y/autono' usage statusline")
 	if orig, _ := Original(format(settings), savedPath); orig != "bash ~/.claude/statusline-codeburn.sh" {
 		t.Errorf("original after reinstall %q", orig)
 	}
@@ -59,7 +59,7 @@ func TestInstallKeepsMineAndRestoresIt(t *testing.T) {
 func TestInstallWithoutAStatusLine(t *testing.T) {
 	dir := t.TempDir()
 	settings, savedPath := filepath.Join(dir, "settings.json"), filepath.Join(dir, "statusline.json")
-	if err := Install(format(settings), savedPath, "procauto usage statusline"); err != nil {
+	if err := Install(format(settings), savedPath, "autono usage statusline"); err != nil {
 		t.Fatal(err)
 	}
 	if orig, _ := Original(format(settings), savedPath); orig != "" {

@@ -86,6 +86,6 @@
     "valueText",
     "defaultText"
   ],
-  "title": "procauto settings set --json",
+  "title": "autono settings set --json",
   "description": "State is a setting with its effective value."
 }

@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/permissions"
+	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 )
 
 // On Linux, input-monitoring is read access to the input devices; the rest

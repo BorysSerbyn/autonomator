@@ -70,6 +70,6 @@
     "by",
     "asked"
   ],
-  "title": "procauto permissions request --json",
+  "title": "autono permissions request --json",
   "description": "PermissionRequest is how asking the OS for a permission went (`permissions request`)."
 }

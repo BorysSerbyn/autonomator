@@ -11,6 +11,6 @@
   "required": [
     "version"
   ],
-  "title": "procauto version --json",
+  "title": "autono version --json",
   "description": "VersionOutput is `version --json`."
 }

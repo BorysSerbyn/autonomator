@@ -25,9 +25,9 @@ import (
 	"github.com/srwiley/rasterx"
 	xdraw "golang.org/x/image/draw"
 
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/desktop"
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/tray"
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/winshell"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/desktop"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/tray"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/winshell"
 )
 
 // The icons' sizes: the tray's frames (the desktop scales them to its

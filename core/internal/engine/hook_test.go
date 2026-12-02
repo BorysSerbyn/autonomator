@@ -13,13 +13,13 @@ import (
 
 	"github.com/google/dotprompt/go/dotprompt"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/agent"
-	"github.com/BorysSerbyn/process-automator/core/internal/engine"
-	"github.com/BorysSerbyn/process-automator/core/internal/engine/enginetest"
-	"github.com/BorysSerbyn/process-automator/core/internal/hooks"
-	"github.com/BorysSerbyn/process-automator/core/internal/settings"
-	"github.com/BorysSerbyn/process-automator/core/internal/trigger"
-	"github.com/BorysSerbyn/process-automator/core/internal/watchers"
+	"github.com/BorysSerbyn/autonomator/core/internal/agent"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
+	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
 const calWatcher = "executable: ./watch\nmode: poll\n"
@@ -171,7 +171,7 @@ func TestHookTrustCoversTriggerAndWatcher(t *testing.T) {
 	}
 	rd := a.Assess(x)
 	if rd.Untrusted != "" || len(rd.Problems) != 1 || !strings.Contains(rd.Problems[0].Text, "its watcher cal isn't trusted") ||
-		!strings.HasPrefix(rd.All()[0].Fix, "procauto hooks trust ") {
+		!strings.HasPrefix(rd.All()[0].Fix, "autono hooks trust ") {
 		t.Fatalf("readiness %+v", rd)
 	}
 	if err := a.TrustWatcher(w); err != nil {
@@ -186,7 +186,7 @@ func TestHookTrustCoversTriggerAndWatcher(t *testing.T) {
 		t.Fatal(err)
 	}
 	if all := a.Assess(x).All(); len(all) != 1 || !strings.Contains(all[0].Text, "its watcher cal is paused") ||
-		all[0].Fix != "procauto watchers resume cal" {
+		all[0].Fix != "autono watchers resume cal" {
 		t.Fatalf("a paused watcher: %+v", all)
 	}
 	if _, err := st.Set("watchers.cal.enabled", "true"); err != nil {
@@ -201,7 +201,7 @@ func TestHookTrustCoversTriggerAndWatcher(t *testing.T) {
 	if err != nil || !changed || !strings.Contains(why, "acts on meeting.ended events, not meeting.started ones") {
 		t.Fatalf("after another type: %q %v %v", why, changed, err)
 	}
-	if u, _ := a.Untrusted(x); !strings.Contains(u, "procauto hooks trust open-meet") {
+	if u, _ := a.Untrusted(x); !strings.Contains(u, "autono hooks trust open-meet") {
 		t.Fatalf("its fix: %q", u)
 	}
 	if err := a.Trust(x); err != nil {

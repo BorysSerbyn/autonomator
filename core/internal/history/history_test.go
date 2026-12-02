@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/agent"
-	"github.com/BorysSerbyn/process-automator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/agent"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 var t0 = time.Date(2026, 11, 19, 9, 20, 22, 0, time.UTC)

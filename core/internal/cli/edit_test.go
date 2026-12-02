@@ -10,8 +10,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/engine/enginetest"
-	"github.com/BorysSerbyn/process-automator/core/pluginapi"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
+	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 // cli runs the command line against a fresh root with config at cfg.

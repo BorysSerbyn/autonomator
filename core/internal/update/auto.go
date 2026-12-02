@@ -7,7 +7,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 )
 
 // Automatic updates: the scheduler checks for a newer release every

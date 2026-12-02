@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/cli"
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/tray"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/tray"
 )
 
 // Sections are the sidebar's, in order: each is a window kind the tray

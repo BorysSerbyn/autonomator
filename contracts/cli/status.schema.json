@@ -367,6 +367,6 @@
     "busy",
     "routines"
   ],
-  "title": "procauto status --json",
+  "title": "autono status --json",
   "description": "Status is the whole record."
 }

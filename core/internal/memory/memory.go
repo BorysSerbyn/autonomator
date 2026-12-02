@@ -16,8 +16,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/process-automator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
 // Global is the scope every routine gets.

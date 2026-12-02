@@ -156,7 +156,7 @@ static int pa_request(int which) {
 import "C"
 
 import (
-	"github.com/BorysSerbyn/process-automator/core/internal/permissions"
+	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 )
 
 // checkable are the permissions macOS has a public way to check, and ask

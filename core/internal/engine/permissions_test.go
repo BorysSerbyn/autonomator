@@ -15,16 +15,16 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/history"
-	"github.com/BorysSerbyn/process-automator/core/internal/hooks"
-	"github.com/BorysSerbyn/process-automator/core/internal/permissions"
-	"github.com/BorysSerbyn/process-automator/core/internal/programs"
-	"github.com/BorysSerbyn/process-automator/core/internal/runstatus"
-	"github.com/BorysSerbyn/process-automator/core/internal/secrets"
-	"github.com/BorysSerbyn/process-automator/core/internal/settings"
-	"github.com/BorysSerbyn/process-automator/core/internal/trigger"
-	"github.com/BorysSerbyn/process-automator/core/internal/watchers"
-	"github.com/BorysSerbyn/process-automator/core/pluginapi"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
+	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
+	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
+	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 // fakeOS is what the OS says of each permission, for a test; an
@@ -172,7 +172,7 @@ func TestPromptNeedsItsPluginsPermissions(t *testing.T) {
 	}
 	// Setup's step for it asks the OS.
 	_, steps, err := a.loadRoutines()
-	if err != nil || len(steps) != 1 || steps[0].Commands[0] != "procauto permissions request input-monitoring" {
+	if err != nil || len(steps) != 1 || steps[0].Commands[0] != "autono permissions request input-monitoring" {
 		t.Fatalf("setup: %+v %v", steps, err)
 	}
 	// One that can't be checked is never taken for missing.

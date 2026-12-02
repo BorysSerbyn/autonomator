@@ -21,7 +21,7 @@ private func fakeCLI(failOverride: Bool = false, withWatcher: Bool = false) thro
     let dir = FileManager.default.temporaryDirectory.appending(path: "automator-ui-test-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     let log = dir.appending(path: "log")
-    let script = dir.appending(path: "procauto")
+    let script = dir.appending(path: "autono")
     let failed = dir.appending(path: "failed")
     let override =
         failOverride

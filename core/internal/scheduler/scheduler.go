@@ -35,8 +35,8 @@ import (
 
 	"github.com/robfig/cron/v3"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/process-automator/core/internal/trigger"
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 )
 
 // Job is one routine as the scheduler sees it.

@@ -90,5 +90,5 @@
     "description": "State is a setting with its effective value."
   },
   "type": "array",
-  "title": "procauto settings list --json"
+  "title": "autono settings list --json"
 }

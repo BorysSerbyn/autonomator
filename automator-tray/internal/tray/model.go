@@ -8,7 +8,7 @@ package tray
 import (
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/cli"
 )
 
 // Light is what the status dot shows.

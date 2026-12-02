@@ -3,7 +3,7 @@ package engine
 import (
 	"testing"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/permissions"
+	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 )
 
 // The scheduler checks in a fresh child of itself (macOS caches answers in a

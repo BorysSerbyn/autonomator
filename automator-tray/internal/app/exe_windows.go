@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// ExeSuffix ends the app's executables' names (procauto.exe, automator-windows.exe).
+// ExeSuffix ends the app's executables' names (autono.exe, automator-windows.exe).
 const ExeSuffix = ".exe"
 
 // Runnable is whether the file at path (info) can be run: a file ending in

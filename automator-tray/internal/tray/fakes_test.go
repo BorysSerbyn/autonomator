@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/app"
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/app"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/cli"
 )
 
 // fakeCLI is a stand-in for the app's CLI: a shell script that logs each

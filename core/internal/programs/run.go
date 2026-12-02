@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/procgroup"
+	"github.com/BorysSerbyn/autonomator/core/internal/procgroup"
 )
 
 // What a program is told when it runs, as environment variables.

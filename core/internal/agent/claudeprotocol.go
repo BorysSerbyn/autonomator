@@ -8,8 +8,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/statusline"
-	"github.com/BorysSerbyn/process-automator/core/internal/usage"
+	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
+	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
 // ClaudeCodeProtocol is everything the claude-code backend asks of Claude

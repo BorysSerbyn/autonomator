@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/product"
-	"github.com/BorysSerbyn/process-automator/core/internal/statusline"
-	"github.com/BorysSerbyn/process-automator/core/internal/usage"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
+	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
 // claudeCode2_1_331 is Claude Code from 2.1.331.
@@ -74,7 +74,7 @@ func (claudeCode2_1_331) RunEnv(base []string, oauthToken string) []string {
 		}
 		env = append(env, kv)
 	}
-	// Memories are user-driven only (`procauto memory`): Claude Code must not
+	// Memories are user-driven only (`autono memory`): Claude Code must not
 	// write its own, nor read org-level ones into the routine.
 	env = append(env, "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1", "CLAUDE_CODE_DISABLE_ORG_MEMORY=1")
 	if oauthToken != "" {

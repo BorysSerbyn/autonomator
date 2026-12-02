@@ -3,7 +3,7 @@ package tray
 import (
 	"sync"
 
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/cli"
 )
 
 // Notifier delivers the app's own notifications (runs that failed,

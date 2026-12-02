@@ -12,8 +12,8 @@ import (
 )
 
 const (
-	startMarker = "__PROCAUTO_PATH__"
-	endMarker   = "__PROCAUTO_END__"
+	startMarker = "__AUTONO_PATH__"
+	endMarker   = "__AUTONO_END__"
 )
 
 // loginShellPath runs the user's interactive login shell once and reads its

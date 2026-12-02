@@ -78,5 +78,5 @@
     "description": "Notification is one thing to tell me."
   },
   "type": "array",
-  "title": "procauto notifications list --json"
+  "title": "autono notifications list --json"
 }

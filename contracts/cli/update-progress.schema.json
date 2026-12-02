@@ -47,6 +47,6 @@
     "state",
     "log"
   ],
-  "title": "procauto update progress --json",
+  "title": "autono update progress --json",
   "description": "UpdateProgress is `update progress --json`: the latest update, as it goes."
 }

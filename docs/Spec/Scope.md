@@ -9,7 +9,7 @@ Back to [[Home]]. Details live in the [[Spec/Requirements/Functional/Functional 
 - **A scheduler** that starts at login, catches up after sleep within each routine's staleness, and records every due run; the same daemon runs the watchers and the hooks
 - **Permissions, known before the first run**: what runs code (a plugin, a program, a watcher) declares what the OS must allow it (input monitoring, notifications, …); a prompt needs its plugins'. The scheduler checks them as the app, and one that isn't granted is a problem before anything runs
 - **Guardrails**: a tool allowlist per routine, dry runs that intercept every write, and trust: a routine runs for real only while what it can reach is what I approved; a program, a watcher or a hook's program runs only while its executable is the one I approved, and a hook only while what it acts on is too. Event data reaches a hook's prompt marked as outside data
-- **Frontends over one core**: the `procauto` CLI (the API), automator-ui on macOS, a tray on Linux and on Windows, and Claude or any MCP client through `procauto mcp serve`
+- **Frontends over one core**: the `autono` CLI (the API), automator-ui on macOS, a tray on Linux and on Windows, and Claude or any MCP client through `autono mcp serve`
 - **Around runs**: run history, memories, notifications (with a link, or waiting for me to acknowledge them), a usage limit per backend, `doctor`, templates to share routines, programs, hooks and watchers, a guided `setup`
 - **Distribution**: prebuilt, verified releases for macOS and Linux, and experimental ones for Windows, one-command install, update and uninstall, automatic updates, a private Homebrew tap, and installing through an LLM (`AGENTS.md`)
 

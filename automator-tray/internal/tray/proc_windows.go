@@ -6,7 +6,7 @@ import (
 
 	win "golang.org/x/sys/windows"
 
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/pwsh"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/pwsh"
 )
 
 // detach starts cmd so it outlives the tray: a process group of its own,

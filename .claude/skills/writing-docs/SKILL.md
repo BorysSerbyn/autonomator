@@ -1,6 +1,6 @@
 ---
 name: writing-docs
-description: How process-automator's docs are organised and formatted. Use when adding to or editing anything in docs/ (requirements, technical decisions, scope, guides).
+description: How autonomator's docs are organised and formatted. Use when adding to or editing anything in docs/ (requirements, technical decisions, scope, guides).
 ---
 
 # Writing docs

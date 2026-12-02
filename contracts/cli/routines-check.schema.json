@@ -68,5 +68,5 @@
     "description": "RoutineCheck is one row of `routines check --json`."
   },
   "type": "array",
-  "title": "procauto routines check --json"
+  "title": "autono routines check --json"
 }

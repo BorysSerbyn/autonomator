@@ -20,15 +20,15 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/agent"
-	"github.com/BorysSerbyn/process-automator/core/internal/engine"
-	"github.com/BorysSerbyn/process-automator/core/internal/engine/enginetest"
-	"github.com/BorysSerbyn/process-automator/core/internal/history"
-	"github.com/BorysSerbyn/process-automator/core/internal/runstatus"
-	"github.com/BorysSerbyn/process-automator/core/internal/settings"
-	"github.com/BorysSerbyn/process-automator/core/internal/trigger"
-	"github.com/BorysSerbyn/process-automator/core/internal/usage"
-	"github.com/BorysSerbyn/process-automator/core/pluginapi"
+	"github.com/BorysSerbyn/autonomator/core/internal/agent"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
+	"github.com/BorysSerbyn/autonomator/core/internal/usage"
+	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 // setup --json lists every step and the commands for each, changing nothing.
@@ -70,7 +70,7 @@ func TestSetupSteps(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, m := steps()
-	if s := m["turn-on fresh"]; s.Done || s.Optional || !slices.Contains(s.Commands, "procauto routines trust fresh --yes --resume") ||
+	if s := m["turn-on fresh"]; s.Done || s.Optional || !slices.Contains(s.Commands, "autono routines trust fresh --yes --resume") ||
 		!strings.Contains(s.Ask, "and run it on its schedule (At 09:20, Monday through Friday)") {
 		t.Errorf("turn-on step: %+v", s)
 	}

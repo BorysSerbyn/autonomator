@@ -15,7 +15,7 @@ import (
 
 	"golang.org/x/mod/semver"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 )
 
 // Notes are a release's notes, as its GitHub release has them.

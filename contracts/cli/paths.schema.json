@@ -57,6 +57,6 @@
     "mcpChanges",
     "frontendLog"
   ],
-  "title": "procauto paths --json",
+  "title": "autono paths --json",
   "description": "PathsOutput is `paths --json`: where the app keeps its files."
 }

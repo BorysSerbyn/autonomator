@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/notifications"
-	"github.com/BorysSerbyn/process-automator/core/internal/product"
-	"github.com/BorysSerbyn/process-automator/core/internal/update"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/update"
 )
 
 // Updates: where releases come from, what installing the latest involves,
@@ -259,10 +259,10 @@ const (
 	// DetachedUpdateEnv marks an update running detached: it reports its
 	// result as a notification, since whoever started it may be gone
 	// (automator-ui restarts).
-	DetachedUpdateEnv = "PROCAUTO_DETACHED_UPDATE"
+	DetachedUpdateEnv = "AUTONO_DETACHED_UPDATE"
 	// AutoUpdateEnv marks one the scheduler started by itself: it installs
 	// only a published download, and its notification says it was automatic.
-	AutoUpdateEnv = "PROCAUTO_AUTO_UPDATE"
+	AutoUpdateEnv = "AUTONO_AUTO_UPDATE"
 )
 
 // updateCommand is the command a detached update runs: this executable's

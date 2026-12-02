@@ -12,7 +12,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/winproc"
+	"github.com/BorysSerbyn/autonomator/core/internal/winproc"
 )
 
 // On Windows a process group is a console's: asking one to end is

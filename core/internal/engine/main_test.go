@@ -9,8 +9,8 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/agent"
-	"github.com/BorysSerbyn/process-automator/core/internal/permissions"
+	"github.com/BorysSerbyn/autonomator/core/internal/agent"
+	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 )
 
 // TestMain keeps every test from asking the OS about permissions (and a

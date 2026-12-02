@@ -191,6 +191,6 @@
   },
   "additionalProperties": false,
   "type": "object",
-  "title": "procauto run --json",
+  "title": "autono run --json",
   "description": "RunOutput is `run --json`: how the run went."
 }

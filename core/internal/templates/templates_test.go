@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/routines"
+	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 )
 
 func write(t *testing.T, path, body string) {

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/trigger"
+	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 )
 
 // recorder is a dispatcher whose runs block until their gate opens, and

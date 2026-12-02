@@ -6,8 +6,8 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/BorysSerbyn/process-automator/core/pluginapi"
-	"github.com/BorysSerbyn/process-automator/core/pluginapi/plugintest"
+	"github.com/BorysSerbyn/autonomator/core/pluginapi"
+	"github.com/BorysSerbyn/autonomator/core/pluginapi/plugintest"
 )
 
 // notify_me hands every notification to the app (which shows it as one of

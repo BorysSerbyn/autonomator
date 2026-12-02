@@ -1,4 +1,4 @@
-module github.com/BorysSerbyn/process-automator/automator-tray
+module github.com/BorysSerbyn/autonomator/automator-tray
 
 go 1.27.4
 

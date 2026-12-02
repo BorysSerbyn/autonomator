@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/agent"
-	"github.com/BorysSerbyn/process-automator/core/internal/history"
-	"github.com/BorysSerbyn/process-automator/core/internal/routines"
-	"github.com/BorysSerbyn/process-automator/core/internal/secrets"
-	"github.com/BorysSerbyn/process-automator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/agent"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/routines"
+	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 // writeRoutine writes a routine running model and returns it, loaded.
@@ -86,7 +86,7 @@ func TestAPIReadiness(t *testing.T) {
 	if b, _ := a.BackendReady(); b.Problem != "no Anthropic API key is stored" {
 		t.Errorf("an Anthropic model, no key: %+v", b)
 	}
-	if p := problemsOf(a, claude); p != "its model anthropic/claude-sonnet-5-5 needs an Anthropic API key, and none is stored [fix: procauto auth login anthropic]" {
+	if p := problemsOf(a, claude); p != "its model anthropic/claude-sonnet-5-5 needs an Anthropic API key, and none is stored [fix: autono auth login anthropic]" {
 		t.Errorf("claude, no key: %s", p)
 	}
 	_ = a.Connector.Secrets.Set(AnthropicKey, "sk-ant-test")
@@ -99,7 +99,7 @@ func TestAPIReadiness(t *testing.T) {
 
 	setSetting(t, a, LocalURLSetting, "")
 	if p := problemsOf(a, local); !strings.Contains(p, "its model local/qwen3:8b needs the local server (experimental, untested), but no URL is set") ||
-		!strings.Contains(p, "fix: procauto settings set llm.local.url <url>") {
+		!strings.Contains(p, "fix: autono settings set llm.local.url <url>") {
 		t.Errorf("no URL: %s", p)
 	}
 	former := writeRoutine(t, a, "former", "openai-compat/qwen3:8b") // local's former name

@@ -1,5 +1,5 @@
-# Rendered by scripts/homebrew.sh from process-automator's packaging/homebrew for __TAG__; edit it there, not in the tap.
-cask "process-automator" do
+# Rendered by scripts/homebrew.sh from autonomator's packaging/homebrew for __TAG__; edit it there, not in the tap.
+cask "autonomator" do
   version "__VERSION__"
   sha256 "__MACOS_SHA256__"
 
@@ -10,20 +10,20 @@ cask "process-automator" do
         "Accept: application/octet-stream",
         *(ENV["HOMEBREW_GITHUB_API_TOKEN"] ? ["Authorization: Bearer #{ENV["HOMEBREW_GITHUB_API_TOKEN"]}"] : []),
       ]
-  name "Process Automator"
+  name "Autonomator"
   desc "Scheduled LLM routines, with a menu bar status indicator"
   homepage "https://github.com/__REPO__"
 
-  # The app updates itself (`procauto update`, or Update in its menu).
+  # The app updates itself (`autono update`, or Update in its menu).
   auto_updates true
   depends_on macos: ">= :sonoma"
 
-  app "Process Automator.app"
-  binary "#{appdir}/Process Automator.app/Contents/MacOS/procauto"
+  app "Autonomator.app"
+  binary "#{appdir}/Autonomator.app/Contents/MacOS/autono"
 
   # Starts the app and its scheduler now and at login (LaunchAgents).
   postflight do
-    system_command "#{appdir}/Process Automator.app/Contents/Resources/install-app.sh",
+    system_command "#{appdir}/Autonomator.app/Contents/Resources/install-app.sh",
                    args: ["login-items"]
   end
 
@@ -33,11 +33,11 @@ cask "process-automator" do
               "~/Library/LaunchAgents/__SCHED_LABEL__.plist",
             ]
 
-  # Secrets stay in the Keychain (service __KEYCHAIN_SERVICE__); `procauto uninstall --purge` removes them.
+  # Secrets stay in the Keychain (service __KEYCHAIN_SERVICE__); `autono uninstall --purge` removes them.
   zap trash: [
-    "~/Library/Application Support/process-automator",
-    "~/Library/Logs/process-automator",
+    "~/Library/Application Support/autonomator",
+    "~/Library/Logs/autonomator",
   ]
 
-  caveats "Set it up with `procauto setup` (templates, the model backend, sign-ins)."
+  caveats "Set it up with `autono setup` (templates, the model backend, sign-ins)."
 end

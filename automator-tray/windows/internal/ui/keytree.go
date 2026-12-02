@@ -3,7 +3,7 @@ package ui
 import (
 	"strings"
 
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/cli"
 )
 
 // entry is a setting in its group, labelled without its groups' names.

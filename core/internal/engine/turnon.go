@@ -3,8 +3,8 @@ package engine
 import (
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/trust"
-	"github.com/BorysSerbyn/process-automator/core/internal/watchers"
+	"github.com/BorysSerbyn/autonomator/core/internal/trust"
+	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
 // Turning something on (a routine, a program, a hook) is one review and

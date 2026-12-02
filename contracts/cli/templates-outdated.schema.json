@@ -65,5 +65,5 @@
     "description": "TemplateUpdate is one install whose template changed: one row of `templates outdated --json`."
   },
   "type": "array",
-  "title": "procauto templates outdated --json"
+  "title": "autono templates outdated --json"
 }

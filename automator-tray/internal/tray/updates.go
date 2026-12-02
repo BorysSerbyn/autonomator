@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/cli"
 )
 
 // How often Updates asks: where updates stand (no network: the scheduler

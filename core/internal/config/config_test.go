@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BorysSerbyn/process-automator/core/pluginapi"
+	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 var base = map[string]pluginapi.ServerSpec{

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-<!-- Process Automator app icon - small sizes (16, 32 px): heavier stroke (variant: the stroke's head joins the dot): the hourglass mark itself on a transparent background.
+<!-- Autonomator app icon - small sizes (16, 32 px): heavier stroke (variant: the stroke's head joins the dot): the hourglass mark itself on a transparent background.
      Same geometry as the menu bar glyph (glyph.svg). The stroke is coloured along its length (violet at the tail, blue,
      cyan at the head) in 360 overlapping slices drawn in stroke order, so the second pass over the waist sits on top; the
      status dot (systemGreen) is the stroke's head. -->

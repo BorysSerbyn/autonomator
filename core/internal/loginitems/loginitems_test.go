@@ -11,7 +11,7 @@ import (
 
 // sleeperEnv makes the test binary a process that just waits (TestMain):
 // a frontend for login-items stop to stop.
-const sleeperEnv = "PROCAUTO_TEST_SLEEPER"
+const sleeperEnv = "AUTONO_TEST_SLEEPER"
 
 // startSleeper runs this test binary as a stand-in frontend, and reports
 // whether it has exited.

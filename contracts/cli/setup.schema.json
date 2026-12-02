@@ -103,6 +103,6 @@
     "done",
     "remaining"
   ],
-  "title": "procauto setup --json",
+  "title": "autono setup --json",
   "description": "SetupOutput is `setup --json`: every step, in order of kind (templates, backend, plan usage, Claude Code's MCP connection, routines to fix, sign-ins, routines to turn on)."
 }

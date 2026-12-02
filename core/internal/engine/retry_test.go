@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/agent"
-	"github.com/BorysSerbyn/process-automator/core/internal/mcp"
+	"github.com/BorysSerbyn/autonomator/core/internal/agent"
+	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 )
 
 // A run the computer's sleep cut off runs again only when that can't do

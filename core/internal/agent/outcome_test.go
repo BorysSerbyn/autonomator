@@ -12,7 +12,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/mcp"
+	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 )
 
 // script is a fake model: it calls the job's tools in order, then stops.

@@ -82,7 +82,7 @@ func TestCLIGivesToolsWhatTheyNeed(t *testing.T) {
 		t.Fatalf("tools %v, unauthenticated connect refused: %v", fake.tools, fake.tokenOK)
 	}
 	dir, rest, _ := strings.Cut(out.Text, "|")
-	if !strings.Contains(dir, "procauto-run-") || rest != "Today is Wednesday." {
+	if !strings.Contains(dir, "autono-run-") || rest != "Today is Wednesday." {
 		t.Fatalf("output %q: want an empty temp dir and the user prompt on stdin", out.Text)
 	}
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
@@ -92,7 +92,7 @@ func TestCLIGivesToolsWhatTheyNeed(t *testing.T) {
 
 func TestEffortReachesClaudeCode(t *testing.T) {
 	args := func(effort string) string {
-		cmd, err := (&ClaudeCode{Path: "/bin/claude"}).Command(context.Background(), CLIRun{Effort: effort, MCP: MCPEndpoint{Name: "procauto"}})
+		cmd, err := (&ClaudeCode{Path: "/bin/claude"}).Command(context.Background(), CLIRun{Effort: effort, MCP: MCPEndpoint{Name: "autono"}})
 		if err != nil {
 			t.Fatal(err)
 		}

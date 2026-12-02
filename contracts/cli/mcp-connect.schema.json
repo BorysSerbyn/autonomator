@@ -50,6 +50,6 @@
     "command",
     "clients"
   ],
-  "title": "procauto mcp connect --json",
+  "title": "autono mcp connect --json",
   "description": "MCPConnectOutput is `mcp connect --json`: the agent CLIs installed (Claude Code at user scope, Codex in its own config) have the app's MCP server, in every folder."
 }

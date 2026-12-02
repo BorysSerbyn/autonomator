@@ -12,8 +12,8 @@ import (
 	"github.com/firebase/genkit/go/ai"
 	"github.com/firebase/genkit/go/genkit"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/procgroup"
-	"github.com/BorysSerbyn/process-automator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/procgroup"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
 // CLI runs the model loop with a headless coding-agent CLI on the user's

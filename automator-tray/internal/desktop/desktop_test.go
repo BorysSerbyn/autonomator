@@ -9,7 +9,7 @@ import (
 
 	"github.com/godbus/dbus/v5"
 
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/tray"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/tray"
 )
 
 // fakeObject is the notifications service's object: it records calls and
@@ -125,7 +125,7 @@ func TestDispatch(t *testing.T) {
 
 func TestBusName(t *testing.T) {
 	for id, want := range map[string]string{
-		"dev.procauto":       "dev.procauto.Tray",
+		"dev.autono":       "dev.autono.Tray",
 		"com.acme.acme-auto": "com.acme.acme-auto.Tray",
 		"ci.test.x":          "ci.test.x.Tray",
 		"com.1acme.x":        "",

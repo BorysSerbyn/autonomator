@@ -20,6 +20,6 @@
     "app",
     "running"
   ],
-  "title": "procauto plugins open-app --json",
+  "title": "autono plugins open-app --json",
   "description": "OpenAppOutput is `plugins open-app --json`."
 }

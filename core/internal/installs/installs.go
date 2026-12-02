@@ -13,7 +13,7 @@ import (
 	"io/fs"
 	"os"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 )
 
 // SchemaVersion is the file's format.

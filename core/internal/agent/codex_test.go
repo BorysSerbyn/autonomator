@@ -27,7 +27,7 @@ func codexConfig(args []string) map[string]string {
 	return out
 }
 
-var codexBase = CLIRun{System: "sys", MCP: MCPEndpoint{Name: "procauto", URL: "http://127.0.0.1:5555/mcp", Token: "secret-token"}, MaxTurns: 30}
+var codexBase = CLIRun{System: "sys", MCP: MCPEndpoint{Name: "autono", URL: "http://127.0.0.1:5555/mcp", Token: "secret-token"}, MaxTurns: 30}
 
 // A normal run: exactly this command line, the token only in the environment.
 func TestCodexCommandLine(t *testing.T) {
@@ -56,12 +56,12 @@ func TestCodexCommandLine(t *testing.T) {
 		"--config", "features.goals=false", "--config", "features.hooks=false",
 		"--config", "skills.include_instructions=false", "--config", "skills.bundled.enabled=false",
 		"--config", "tools.experimental_request_user_input.enabled=false",
-		"--config", `mcp_servers.procauto.url="http://127.0.0.1:5555/mcp"`,
-		"--config", `mcp_servers.procauto.bearer_token_env_var="AUTOMATOR_MCP_TOKEN"`,
-		"--config", "mcp_servers.procauto.required=true",
-		"--config", `mcp_servers.procauto.default_tools_approval_mode="approve"`,
-		"--config", `mcp_servers.procauto.omit_tools_from=["deferred"]`,
-		"--config", "mcp_servers.procauto.tool_timeout_sec=3600.0",
+		"--config", `mcp_servers.autono.url="http://127.0.0.1:5555/mcp"`,
+		"--config", `mcp_servers.autono.bearer_token_env_var="AUTOMATOR_MCP_TOKEN"`,
+		"--config", "mcp_servers.autono.required=true",
+		"--config", `mcp_servers.autono.default_tools_approval_mode="approve"`,
+		"--config", `mcp_servers.autono.omit_tools_from=["deferred"]`,
+		"--config", "mcp_servers.autono.tool_timeout_sec=3600.0",
 		"--config", `model_reasoning_effort="high"`,
 		"-",
 	}

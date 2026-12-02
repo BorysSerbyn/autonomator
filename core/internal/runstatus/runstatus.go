@@ -46,7 +46,7 @@ const (
 	// routine's previous run). Waiting doesn't count toward busy, the timeout
 	// or the stuck limit.
 	OutcomeQueued Outcome = "queued"
-	// OutcomeStopped is a run stopped on request (`procauto stop`); not a failure.
+	// OutcomeStopped is a run stopped on request (`autono stop`); not a failure.
 	OutcomeStopped Outcome = "stopped"
 )
 

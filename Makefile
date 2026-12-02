@@ -2,7 +2,7 @@
 SHELL := /bin/bash
 
 # ---- Config (override on the command line or in the environment) -----------
-# Another app built on process-automator runs the build targets here from its
+# Another app built on autonomator runs the build targets here from its
 # own Makefile (make -C <this checkout> bundle ...), passing its own INSTALL_SH,
 # GO_DIR, MAIN, TEMPLATES, LOGO, BUNDLE_PREFIX, SOURCE_DIR, BUILD and VERSION.
 #
@@ -14,7 +14,7 @@ INSTALL_SH    ?= $(CURDIR)/install.sh
 INSTALL_PS1   ?= $(dir $(INSTALL_SH))install.ps1
 # The Go module and the main package of the app's CLI
 GO_DIR        ?= $(CURDIR)/core
-MAIN          ?= ./cmd/procauto
+MAIN          ?= ./cmd/autono
 # The routine templates the app ships, and its logo (AppIcon.icns, glyph.svg, dot.svg)
 TEMPLATES     ?= $(CURDIR)/templates
 LOGO          ?= $(CURDIR)/automator-ui/Resources/Logo
@@ -76,7 +76,7 @@ UI_SCRATCH := .build-release
 # Where swift build puts automator-ui (asked when bundling: it depends on the toolchain)
 UI_BIN     = $(shell cd automator-ui && swift build -c release --scratch-path $(UI_SCRATCH) --show-bin-path)/AutomatorUI
 # The build's values, set in the automator package (the binary's names are its automator.App)
-AUTOMATOR := github.com/BorysSerbyn/process-automator/core/automator
+AUTOMATOR := github.com/BorysSerbyn/autonomator/core/automator
 COMMON_LDFLAGS := -s -w -X "$(AUTOMATOR).version=$(VERSION)" -X "$(AUTOMATOR).sourceDir=$(SOURCE_DIR)" \
              -X "$(AUTOMATOR).bundlePrefix=$(BUNDLE_PREFIX)" -X "$(AUTOMATOR).releaseAPI=$(RELEASE_API)" \
              -X "$(AUTOMATOR).releaseWeb=$(RELEASE_WEB)"
@@ -175,7 +175,7 @@ package-windows: ## Release artifact for Windows amd64 (build/dist; experimental
 	cd "$(GO_DIR)" && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags '$(LINUX_LDFLAGS)' \
 	  -o "$(BUILD)/windows-amd64/$(CLI).exe" $(MAIN)
 	cd "$(GO_DIR)" && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags '-s -w -H windowsgui' \
-	  -o "$(BUILD)/windows-amd64/automator-start.exe" github.com/BorysSerbyn/process-automator/core/cmd/automator-start
+	  -o "$(BUILD)/windows-amd64/automator-start.exe" github.com/BorysSerbyn/autonomator/core/cmd/automator-start
 	cd "$(TRAY_DIR)" && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags '-s -w -H windowsgui' \
 	  -o "$(BUILD)/windows-amd64/automator-tray.exe" .
 	rm -rf "$(BUILD)/windows-amd64/tray"

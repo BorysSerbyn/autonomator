@@ -1,6 +1,6 @@
 # Build output
 /build/
-/core/procauto
+/core/autono
 /automator-tray/automator-tray
 automator-ui/.build/
 automator-ui/.build-release/

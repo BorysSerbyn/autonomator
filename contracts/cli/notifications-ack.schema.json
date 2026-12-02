@@ -87,6 +87,6 @@
   "required": [
     "acknowledged"
   ],
-  "title": "procauto notifications ack --json",
+  "title": "autono notifications ack --json",
   "description": "AckOutput is `notifications ack --json`: the notifications acknowledged (none for ones acknowledged already)."
 }

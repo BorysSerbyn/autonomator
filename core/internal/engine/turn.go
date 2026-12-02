@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/filelock"
+	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 )
 
 // A run takes its turn before it starts: its routine's own lock (a routine
@@ -59,7 +59,7 @@ func takeTurn(ctx context.Context, a *App, routine string, parallel bool, waitin
 	return release, nil
 }
 
-// ErrStopped is why a run stopped on request (`procauto stop`).
+// ErrStopped is why a run stopped on request (`autono stop`).
 var ErrStopped = errors.New("stopped on request")
 
 // RequestStop asks a routine's run to stop, whichever process runs it: the

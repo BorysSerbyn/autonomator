@@ -370,7 +370,7 @@ func TestOpenAICompatProbe(t *testing.T) {
 	}))
 	defer keyed.Close()
 	for key, want := range map[string]string{
-		"":      "needs an API key (HTTP 401): `procauto auth login local`",
+		"":      "needs an API key (HTTP 401): `autono auth login local`",
 		"wrong": "refuses its API key (HTTP 401)",
 		"right": "",
 	} {

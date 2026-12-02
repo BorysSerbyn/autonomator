@@ -51,6 +51,6 @@
     "runs",
     "files"
   ],
-  "title": "procauto routines logs --json",
+  "title": "autono routines logs --json",
   "description": "LogsOutput is `routines logs --json` and `hooks logs --json`: the zip of a routine's or hook's recent logs, and what's in it, to show before it's shared."
 }

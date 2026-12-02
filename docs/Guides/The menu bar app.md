@@ -1,8 +1,8 @@
 Back to [[Home]]. See also [[Guides/Routines|Routines]], [[Guides/Writing a hook|Writing a hook]], [[Guides/Settings|Settings]], [[Guides/Troubleshooting|Troubleshooting]].
 
-The menu bar app (automator-ui, macOS) starts at login. On Linux the tray takes its place: see [[#The Linux tray|The Linux tray]]; on Windows too: [[#The tray on Windows|The tray on Windows]]. It's an hourglass in the menu bar with a status dot, and one window for everything else; everything it does is also a `procauto` command.
+The menu bar app (automator-ui, macOS) starts at login. On Linux the tray takes its place: see [[#The Linux tray|The Linux tray]]; on Windows too: [[#The tray on Windows|The tray on Windows]]. It's an hourglass in the menu bar with a status dot, and one window for everything else; everything it does is also a `autono` command.
 
-**Quit** stops the app: the menu bar app and the scheduler, so no routine runs until you open it again. Both start again at your next login, as before. **Opening the app** (**Process Automator** in `~/Applications`, Spotlight or Launchpad) starts the scheduler if it isn't running; opening it while it runs opens **Setup** while setup has steps left, else **Settings** (a click on one of its notifications opens only what it's about). In a terminal, `procauto login-items stop` and `procauto login-items start` do the same.
+**Quit** stops the app: the menu bar app and the scheduler, so no routine runs until you open it again. Both start again at your next login, as before. **Opening the app** (**Autonomator** in `~/Applications`, Spotlight or Launchpad) starts the scheduler if it isn't running; opening it while it runs opens **Setup** while setup has steps left, else **Settings** (a click on one of its notifications opens only what it's about). In a terminal, `autono login-items stop` and `autono login-items start` do the same.
 
 ## The dot
 | Dot | Means |
@@ -26,11 +26,11 @@ Everything the menu opens shows in [[#The window|the app's window]].
 One window holds everything: a sidebar with **Routines**, **Hooks** and **Acknowledgements**, then **Setup**, **Settings** and **Updates**. Beside them, how many notifications wait for you, how many setup steps are left, and **New** when a newer release is out (**Updating** while one installs). The sidebar is always there. Clicking a routine, hook or watcher opens it in the same window. The **‹** and **›** at the top left go back and forward through every screen you've shown since the window opened, across sections, as a browser does (hover one to see where it goes; dimmed when there's nowhere to go): ⌘[ and ⌘], your mouse's back and forward buttons, or a three-finger swipe (when swiping between pages is set to three fingers) do the same. What the menu or a notification opens shows in its own section: a routine under Routines, a hook or a watcher under Hooks, the window coming to the front, with **‹** back to the section's list. Close it any time; it opens again centred, with nothing to go back to.
 
 ## Updates
-- **Install updates automatically** (on unless you turn it off): new releases install by themselves. The app checks every hour, and installs a newer release as soon as no routine or hook is running, so it never cuts a run off; the app restarts, the window with it. A notification tells you afterwards ("Process Automator updated to 4.0.0"); click it to see what's new here. If one fails, a notification says why, the version you had keeps working, and it's tried again the next day. Under the switch: why a newer release hasn't installed yet ("v4.0.0 installs automatically once nothing is running (standup is running)"), or why it can't here (a development build updates with `make install`, a Homebrew formula with `brew upgrade`)
+- **Install updates automatically** (on unless you turn it off): new releases install by themselves. The app checks every hour, and installs a newer release as soon as no routine or hook is running, so it never cuts a run off; the app restarts, the window with it. A notification tells you afterwards ("Autonomator updated to 4.0.0"); click it to see what's new here. If one fails, a notification says why, the version you had keeps working, and it's tried again the next day. Under the switch: why a newer release hasn't installed yet ("v4.0.0 installs automatically once nothing is running (standup is running)"), or why it can't here (a development build updates with `make install`, a Homebrew formula with `brew upgrade`)
 - **Installed**: the version you have and its release notes (scroll them; links open in your browser), with **View on GitHub**
 - **Check for Updates** asks GitHub now (the app also checks every hour by itself). A newer release shows with its notes and **Install Now**, which downloads it, checks it's genuine, installs it and restarts the app, in under a minute; otherwise it says you're up to date, or why it couldn't check (no network; for a private app, no GitHub access). While it checks or installs, the button shows it's working and can't be pressed again; an update installing shows what it's doing (downloading, checking it's genuine, installing) and the latest line of its output. Leave it or close the window any time: the update carries on. If it fails, Updates says why
 
-`procauto update status` says the same in a terminal, `procauto update notes` shows the notes, and `procauto settings set update.auto false` turns automatic updates off.
+`autono update status` says the same in a terminal, `autono update notes` shows the notes, and `autono settings set update.auto false` turns automatic updates off.
 
 ## Routines
 Every routine with its health, schedule in words, last run and status, and **Turn On…** beside one that needs turning on. Click a routine to open it.
@@ -53,7 +53,7 @@ A program's screen (see [[Guides/Writing a program|Writing a program]]) is the s
 - **Dry Run** says what it does with this program, under it in the arrow's menu: one that writes is passed `--dry-run`; one that doesn't runs as it is. Either way it needs trusting first
 - **What it runs**, in place of what it can reach: the app's copy of its executable and its SHA-256 (the copy button copies all of it), whether it writes, its arguments, and its secrets, each with the variable it's passed as and whether it's stored. **Sign In…**, while one isn't, opens your browser to enter them
 - **Runs**: each run's summary, exit code, whether it was a dry run, when it finished, and what it printed; past a limit, only its start and end are kept, and it says so
-- **Settings**: fewer settings of its own (no model, effort or folder); then its description file, read-only (`procauto routines update` changes it), with its description and data folder, where it works
+- **Settings**: fewer settings of its own (no model, effort or folder); then its description file, read-only (`autono routines update` changes it), with its description and data folder, where it works
 - No **Memories**; **Delete…** removes its copy, settings, trust and secrets, and keeps its run history and data folder
 
 What each of these means is in [[Guides/Routines|Routines]].
@@ -88,7 +88,7 @@ The menu bar app shows every notification: runs that **failed**, **need a sign-i
 macOS asks once whether the app may show notifications; until you allow it, they wait.
 
 ## The Linux tray
-In a Linux desktop session the tray (automator-tray) shows the same icon and dot in the system tray: the dot dims and brightens while a routine runs. Its menu is the menu bar app's, and so are its notifications and what a click on one opens. It starts at login. **Quit** stops it and the scheduler, as on macOS, until you open the app again or log in again. The app is in your desktop's app menu (search for **Process Automator**): opening it starts the scheduler and brings the tray back, or, while the tray runs, opens Setup or Settings as on macOS. The tray's log is `frontend.log` in the data folder (see [[Guides/Troubleshooting#Logs|Logs]]).
+In a Linux desktop session the tray (automator-tray) shows the same icon and dot in the system tray: the dot dims and brightens while a routine runs. Its menu is the menu bar app's, and so are its notifications and what a click on one opens. It starts at login. **Quit** stops it and the scheduler, as on macOS, until you open the app again or log in again. The app is in your desktop's app menu (search for **Autonomator**): opening it starts the scheduler and brings the tray back, or, while the tray runs, opens Setup or Settings as on macOS. The tray's log is `frontend.log` in the data folder (see [[Guides/Troubleshooting#Logs|Logs]]).
 
 Its window is the menu bar app's ([[#The window]]), with the same sections and screens; what the tray opens shows in it, and the window comes to the front. Back and Forward are Alt+Left and Alt+Right; the mouse's back and forward buttons do nothing there. A routine's screen has the same controls and tabs (**Overview**, **Runs**, **Memories**, **Settings**), but no days-and-time picker: its schedule is its `schedule` setting, in cron, under **Settings**. A program's is the menu bar app's too; what **Dry Run** does with it is written under the controls. **Turn On…** opens its review above the tabs, and so does a hook's **Fire…** with its sample event; the permissions rows are the menu bar app's, and on Linux, where most permissions aren't checked, there are usually none, and a reason about a hook with no run opens its screen.
 
@@ -96,17 +96,17 @@ A screen opens in your terminal instead (`$TERMINAL`, else the first of `xdg-ter
 
 | Screen | Runs |
 |---|---|
-| Setup | `procauto setup` |
-| Settings | `procauto settings list --scope app` |
-| Routines | `procauto routines list` |
-| A routine | `procauto routines show <routine>` (on its review: `procauto routines trust <routine> --resume`; on a run: `procauto runs show <run>`) |
-| Hooks | `procauto hooks list` |
-| Acknowledgements | `procauto notifications list --waiting` (past ones: `--acknowledged`) |
-| A hook | `procauto hooks show <hook>` (on its review: `procauto hooks trust <hook> --resume`; on a run: `procauto runs show <run>`) |
-| A watcher | `procauto watchers show <watcher>` |
-| Updates | `procauto update --ask` |
+| Setup | `autono setup` |
+| Settings | `autono settings list --scope app` |
+| Routines | `autono routines list` |
+| A routine | `autono routines show <routine>` (on its review: `autono routines trust <routine> --resume`; on a run: `autono runs show <run>`) |
+| Hooks | `autono hooks list` |
+| Acknowledgements | `autono notifications list --waiting` (past ones: `--acknowledged`) |
+| A hook | `autono hooks show <hook>` (on its review: `autono hooks trust <hook> --resume`; on a run: `autono runs show <run>`) |
+| A watcher | `autono watchers show <watcher>` |
+| Updates | `autono update --ask` |
 
 On GNOME the tray needs the AppIndicator extension (Ubuntu has it on); see [[Guides/Getting started#On Linux|On Linux]].
 
 ## The tray on Windows
-On Windows (experimental) the tray is the Linux one in the notification area, by the clock: the same icon and dot, menu, notifications and window. Windows 11 puts a new icon in the overflow (`^`): drag it onto the taskbar to keep it in sight. Its notifications are Windows' own; one waiting for you has an **Acknowledge** button, and a click opens what it's about. **Process Automator** in the Start menu opens the app as the Linux app menu's entry does. Where the window can't open (no OpenGL), a screen opens as its command (the table above) in a terminal window. It starts at login, as the scheduler does: Task Manager › Startup apps lists both. Its log is `frontend.log` in the data folder.
+On Windows (experimental) the tray is the Linux one in the notification area, by the clock: the same icon and dot, menu, notifications and window. Windows 11 puts a new icon in the overflow (`^`): drag it onto the taskbar to keep it in sight. Its notifications are Windows' own; one waiting for you has an **Acknowledge** button, and a click opens what it's about. **Autonomator** in the Start menu opens the app as the Linux app menu's entry does. Where the window can't open (no OpenGL), a screen opens as its command (the table above) in a terminal window. It starts at login, as the scheduler does: Task Manager › Startup apps lists both. Its log is `frontend.log` in the data folder.

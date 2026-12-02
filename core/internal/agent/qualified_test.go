@@ -8,7 +8,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/mcp"
+	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 )
 
 // twoAccounts serves two accounts of one chat plugin, "chat" and

@@ -17,8 +17,8 @@ import (
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/pwsh"
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/tray"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/pwsh"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/tray"
 )
 
 // Folder is the tray's own folder: its lock and socket, in

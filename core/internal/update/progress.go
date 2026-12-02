@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/process-automator/core/internal/filelock"
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 )
 
 // Progress is how the latest update went, or is going: kept in a file by

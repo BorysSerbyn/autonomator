@@ -9,7 +9,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 )
 
 // State is what the daemon keeps of each watcher across restarts, so it

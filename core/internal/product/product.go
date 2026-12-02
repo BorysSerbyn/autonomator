@@ -1,18 +1,18 @@
 // Package product is what makes this build one app: its names, its
 // identifiers, where its updates come from, and its build metadata. The
 // public automator package sets it once, before anything runs (automator.Main);
-// the defaults are Process Automator's, which tests see.
+// the defaults are Autonomator's, which tests see.
 package product
 
 // The app's names.
 var (
 	// Name is what people see: the app, its windows and its messages.
-	Name = "Process Automator"
+	Name = "Autonomator"
 	// Command is the CLI's name: the binary, and the commands messages suggest.
-	Command = "procauto"
+	Command = "autono"
 	// Folder names the app's config and data folder (in the OS's config
 	// folder), its logs folder, its release artifacts and its Linux install.
-	Folder = "process-automator"
+	Folder = "autonomator"
 	// BundlePrefix is the reverse-DNS prefix of the app's identifiers (see
 	// BundleID).
 	BundlePrefix = "dev"
@@ -47,7 +47,7 @@ var TemplatesDir = ""
 // GitHub CLI. Otherwise they're read through the GitHub API (ReleaseAPI),
 // signed in.
 var (
-	ReleaseRepo    = "BorysSerbyn/process-automator"
+	ReleaseRepo    = "BorysSerbyn/autonomator"
 	PublicReleases = true
 	ReleaseWeb     = "https://github.com"
 	ReleaseAPI     = "https://api.github.com"

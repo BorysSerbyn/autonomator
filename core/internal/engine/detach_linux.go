@@ -8,7 +8,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
 // startDetached starts cmd so it outlives this process and whatever stops

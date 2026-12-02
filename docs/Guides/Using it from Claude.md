@@ -1,21 +1,21 @@
 Back to [[Home]]. See also [[Guides/Routines|Routines]], [[Spec/Requirements/Functional/Agentic Functional Requirements|Agentic Functional Requirements]].
 
-The app is also an MCP server: every `procauto` command is a tool. Connected to Claude Code, Claude Desktop or any MCP client, Claude can do almost anything you can with the app, by asking it in plain words.
+The app is also an MCP server: every `autono` command is a tool. Connected to Claude Code, Claude Desktop or any MCP client, Claude can do almost anything you can with the app, by asking it in plain words.
 
 ## Connect it
-On the `claude-code` backend, setup connects Claude Code for you: `/mcp` lists `procauto` in every folder. On `codex`, it connects Codex the same way. To do it yourself:
+On the `claude-code` backend, setup connects Claude Code for you: `/mcp` lists `autono` in every folder. On `codex`, it connects Codex the same way. To do it yourself:
 
 ```sh
-procauto mcp connect     # claude mcp add --scope user procauto -- ~/.local/bin/procauto mcp serve
-                         # and, with Codex installed: codex mcp add procauto -- ~/.local/bin/procauto mcp serve
+autono mcp connect     # claude mcp add --scope user autono -- ~/.local/bin/autono mcp serve
+                         # and, with Codex installed: codex mcp add autono -- ~/.local/bin/autono mcp serve
 ```
 
-For another MCP client, add a stdio server whose command is `procauto mcp serve` (use the full path, `~/.local/bin/procauto`, if the client doesn't find it). `mcp serve --read-only` serves only the tools that change nothing.
+For another MCP client, add a stdio server whose command is `autono mcp serve` (use the full path, `~/.local/bin/autono`, if the client doesn't find it). `mcp serve --read-only` serves only the tools that change nothing.
 
-After `procauto update`, reconnect the server so the client sees new or changed tools.
+After `autono update`, reconnect the server so the client sees new or changed tools.
 
 ## What Claude can do
-- Write a routine from your description (it reads `procauto guide routines` first): pick its servers and tools, set its schedule and parameters, create it, check it and dry-run it to show you what it would do
+- Write a routine from your description (it reads `autono guide routines` first): pick its servers and tools, set its schedule and parameters, create it, check it and dry-run it to show you what it would do
 - Install templates, add plugins and try them, change settings
 - Read your routines, plugins and their tools, run history and outcomes, and explain why something failed (`doctor`)
 - Run, start, stop, pause and resume routines, programs too; add and remove memories
@@ -30,7 +30,7 @@ After `procauto update`, reconnect the server so the client sees new or changed 
 - **Secrets**: a sign-in asked for by Claude opens in your browser (an OAuth page, or a local page where you type a key). Keys and tokens never pass through the chat
 - **Uninstalling** and the scheduler itself are terminal-only
 
-Everything Claude changes through the server is logged in `mcp-changes.jsonl` in the data folder (`procauto paths` shows where).
+Everything Claude changes through the server is logged in `mcp-changes.jsonl` in the data folder (`autono paths` shows where).
 
 ## Inside routines
 Routines don't get this server: it's the app's interface for you and Claude, not a plugin. A Go plugin compiled into a build can read it (`Host.ConnectApp`, read-only tools only).

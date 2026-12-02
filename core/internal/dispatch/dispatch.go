@@ -22,7 +22,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/trigger"
+	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 )
 
 // MaxPending is how many occurrences may wait behind a target's run.

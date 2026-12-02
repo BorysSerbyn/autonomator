@@ -1,5 +1,5 @@
 // Package automator turns the engine into one app: with its own names,
-// identifiers, release source and plugins. cmd/procauto is Process
+// identifiers, release source and plugins. cmd/autono is Process
 // Automator; another app imports this package (and pluginapi, for its
 // plugins), and its main package calls Main.
 //
@@ -15,12 +15,12 @@ import (
 	"os"
 	"strings"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/cli"
-	"github.com/BorysSerbyn/process-automator/core/internal/config"
-	"github.com/BorysSerbyn/process-automator/core/internal/engine"
-	"github.com/BorysSerbyn/process-automator/core/internal/product"
-	"github.com/BorysSerbyn/process-automator/core/internal/templates"
-	"github.com/BorysSerbyn/process-automator/core/pluginapi"
+	"github.com/BorysSerbyn/autonomator/core/internal/cli"
+	"github.com/BorysSerbyn/autonomator/core/internal/config"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/templates"
+	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 // App is what makes a build one app. The Makefile's APP_NAME, CLI, FOLDER and
@@ -28,14 +28,14 @@ import (
 // PUBLIC, say the same for packaging and installing: keep them in step.
 type App struct {
 	// Name is what people see: the app, its windows and its messages
-	// ("Process Automator").
+	// ("Autonomator").
 	Name string
 	// Command is the CLI's name: the binary, and the commands messages
-	// suggest ("procauto"). Lowercase letters, digits and dashes.
+	// suggest ("autono"). Lowercase letters, digits and dashes.
 	Command string
 	// Folder names the config and data folder (in the OS's config folder),
 	// the logs folder, the release artifacts and the Linux install
-	// ("process-automator"). Lowercase letters, digits and dashes.
+	// ("autonomator"). Lowercase letters, digits and dashes.
 	Folder string
 	// BundlePrefix is the reverse-DNS prefix of the app's identifiers: the
 	// bundle ID is BundlePrefix.Command, and the login items and the Keychain
@@ -66,7 +66,7 @@ type App struct {
 }
 
 // The values the Makefile sets at link time, with -X
-// github.com/BorysSerbyn/process-automator/core/automator.<name>=<value>.
+// github.com/BorysSerbyn/autonomator/core/automator.<name>=<value>.
 // Empty means unset.
 var (
 	version      string // the build's version (scripts/version.sh)

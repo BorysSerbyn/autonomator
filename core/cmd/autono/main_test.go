@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/agent"
+	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 )
 
 // The app's identity is said four times: here (the binary), in install.sh

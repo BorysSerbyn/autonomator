@@ -3,7 +3,7 @@ package engine
 import (
 	"os/exec"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/winproc"
+	"github.com/BorysSerbyn/autonomator/core/internal/winproc"
 )
 
 // startDetached starts cmd so it outlives this process and whatever stops

@@ -90,5 +90,5 @@
     "description": "PluginInfo is one row of `plugins list --json`."
   },
   "type": "array",
-  "title": "procauto plugins list --json"
+  "title": "autono plugins list --json"
 }

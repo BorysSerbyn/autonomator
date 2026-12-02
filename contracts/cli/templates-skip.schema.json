@@ -14,6 +14,6 @@
   "required": [
     "skipped"
   ],
-  "title": "procauto templates skip --json",
+  "title": "autono templates skip --json",
   "description": "SkipOutput is `templates skip --json`."
 }

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
 // On Linux, login items are installed by install-app.sh: the tray, an XDG

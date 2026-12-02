@@ -20,6 +20,6 @@
     "dryRun",
     "log"
   ],
-  "title": "procauto start --json",
+  "title": "autono start --json",
   "description": "StartOutput is `start --json`: a run started in the background."
 }

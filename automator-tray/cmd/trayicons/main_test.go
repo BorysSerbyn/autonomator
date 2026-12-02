@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/desktop"
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/tray"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/desktop"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/tray"
 )
 
 func decode(t *testing.T, path string) image.Image {

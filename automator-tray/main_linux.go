@@ -1,4 +1,4 @@
-// automator-tray is the Linux tray of an app built on process-automator:
+// automator-tray is the Linux tray of an app built on autonomator:
 // the counterpart of automator-ui's menu bar indicator. It shows the core's
 // run status in its icon and menu, delivers the app's notifications and
 // offers updates, through the app's CLI only. Windows open through the
@@ -23,9 +23,9 @@ import (
 
 	"fyne.io/systray"
 
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/app"
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/desktop"
-	"github.com/BorysSerbyn/process-automator/automator-tray/internal/tray"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/app"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/desktop"
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/tray"
 )
 
 // AppIcon is the app's icon in the tray's icons folder (notifications).

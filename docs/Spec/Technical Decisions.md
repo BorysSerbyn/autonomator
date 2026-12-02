@@ -21,7 +21,7 @@ The model loop sits behind a `Backend` interface chosen by `llm.backend`. `claud
 - **API only**: everyone with a Claude plan would pay twice
 
 ## Decision: an in-process scheduler in a long-running daemon
-`procauto daemon` runs the scheduler; the OS (a LaunchAgent with `KeepAlive`, or a systemd user unit) only starts it at login and keeps it alive. It polls every 30s rather than sleeping until the next slot, which keeps it correct across sleep and wake, and the same daemon runs on both OSes. Started by the OS with a minimal PATH, it adds my login shell's PATH (as Goose's desktop app does), so `claude` and MCP servers are found as in a terminal. It runs at normal priority, not as a background process: macOS gives a `Background` job almost no CPU while the Mac is busy, so its heartbeat lapsed and frontends said it wasn't responding (and its runs, `claude` included, were throttled too), though it sits idle almost all the time. Stopping it signals the daemon alone (launchd does; systemd is told to, `KillMode=mixed`): it cancels its runs and records them as interrupted, where a run's own process signalled beside it could end first and be recorded as a failure.
+`autono daemon` runs the scheduler; the OS (a LaunchAgent with `KeepAlive`, or a systemd user unit) only starts it at login and keeps it alive. It polls every 30s rather than sleeping until the next slot, which keeps it correct across sleep and wake, and the same daemon runs on both OSes. Started by the OS with a minimal PATH, it adds my login shell's PATH (as Goose's desktop app does), so `claude` and MCP servers are found as in a terminal. It runs at normal priority, not as a background process: macOS gives a `Background` job almost no CPU while the Mac is busy, so its heartbeat lapsed and frontends said it wasn't responding (and its runs, `claude` included, were throttled too), though it sits idle almost all the time. Stopping it signals the daemon alone (launchd does; systemd is told to, `KillMode=mixed`): it cancels its runs and records them as interrupted, where a run's own process signalled beside it could end first and be recorded as a failure.
 
 ### Rejected
 - **OS scheduling** (launchd `StartCalendarInterval`, systemd timers): a job per routine rewritten on every settings change, per OS, and unable to report "missed" or "can't be scheduled"; cron schedules, staleness and catch-up are the app's policy
@@ -292,7 +292,7 @@ Outside GNOME, KDE and Xfce, `xdg-open` runs the browser itself and returns only
 - **Not waiting at all**: a failure would never be seen, and the link never printed for me to open
 
 ## Decision: Claude manages routines through the core's own MCP server
-People make routines by talking to Claude, so Claude is another frontend: `procauto mcp serve` serves the same surface as the CLI. Every CLI command is a tool by default, derived from the command tree, and one override table holds the exceptions, so the server isn't edited when the CLI grows. The guardrail is my approval rather than missing tools: side-effecting tools are annotated so the client asks first, created routines start disabled and untrusted, and trust stays in my terminal.
+People make routines by talking to Claude, so Claude is another frontend: `autono mcp serve` serves the same surface as the CLI. Every CLI command is a tool by default, derived from the command tree, and one override table holds the exceptions, so the server isn't edited when the CLI grows. The guardrail is my approval rather than missing tools: side-effecting tools are annotated so the client asks first, created routines start disabled and untrusted, and trust stays in my terminal.
 
 ### Rejected
 - **Claude uses the CLI through a shell**: works in Claude Code, but not in clients without a shell, not inside routines, and the model would parse help text instead of typed tools
@@ -379,10 +379,10 @@ The Keychain is reached by shelling out to `/usr/bin/security` and the Secret Se
 `secret-tool lookup` prints nothing both when there's no such item and when its keyring is locked and can't be unlocked (no prompt can be shown), so an empty lookup is checked with `secret-tool search`, which lists locked items: a locked keyring then says so, instead of looking like a sign-in never made
 
 ## Decision: one installer script, inside every artifact
-Installing is one bash script, `install-app.sh`, shipped inside the artifact it installs, with an `install.env` the build writes. `make install`, `install.sh`, `procauto update`, `procauto uninstall` and the Homebrew cask all run it, so a fix to installing reaches every path, and each version installs itself with its own rules (an update runs the new version's script, after verifying it). launchd, systemd and the secrets stores stay in the script and the per-OS files, out of the core.
+Installing is one bash script, `install-app.sh`, shipped inside the artifact it installs, with an `install.env` the build writes. `make install`, `install.sh`, `autono update`, `autono uninstall` and the Homebrew cask all run it, so a fix to installing reaches every path, and each version installs itself with its own rules (an update runs the new version's script, after verifying it). launchd, systemd and the secrets stores stay in the script and the per-OS files, out of the core.
 
 ### Rejected
-- **Installing in Go** (`procauto install`): OS-specific installing in the core, against its OS boundary; and the first install would need a binary to install the binary
+- **Installing in Go** (`autono install`): OS-specific installing in the core, against its OS boundary; and the first install would need a binary to install the binary
 - **Separate logic per path** (Makefile, `install.sh`, `update`, Homebrew): four copies to keep in step
 - **A `.pkg` or `.dmg`**: needs admin rights or a drag to Applications, and still wouldn't set up the CLI and login items
 
@@ -500,7 +500,7 @@ Without an Apple Developer account, releases are signed with a self-signed certi
 - **Waiting for a Developer ID**: no release anyone else can install until then
 
 ## Decision: public releases are read from GitHub's web pages, with no sign-in
-Process Automator's releases are public, so installing and updating need no GitHub account and no `gh`. `install.sh` (with curl) and `update` read them as a browser would: the latest release is the tag `https://github.com/<repo>/releases/latest` redirects to, its files are downloaded from `https://github.com/<repo>/releases/download/<tag>/<name>`, and its `SHA256SUMS` is its list of files. No token is sent, there's no API rate limit, and the checksum and signature checks are those of private releases. Whether an app's releases are public is its own choice (`PublicReleases`, `PUBLIC` in `install.sh`), and private is the default, so an app built on the engine that keeps its releases private reads them signed in, as below. Every release carries its app's `install.sh`, so a public app installs with one line from its latest release.
+Autonomator's releases are public, so installing and updating need no GitHub account and no `gh`. `install.sh` (with curl) and `update` read them as a browser would: the latest release is the tag `https://github.com/<repo>/releases/latest` redirects to, its files are downloaded from `https://github.com/<repo>/releases/download/<tag>/<name>`, and its `SHA256SUMS` is its list of files. No token is sent, there's no API rate limit, and the checksum and signature checks are those of private releases. Whether an app's releases are public is its own choice (`PublicReleases`, `PUBLIC` in `install.sh`), and private is the default, so an app built on the engine that keeps its releases private reads them signed in, as below. Every release carries its app's `install.sh`, so a public app installs with one line from its latest release.
 
 ### Rejected
 - **The GitHub API without a token**: 60 requests an hour per IP address, shared by everyone behind it, and a refusal reads like a missing sign-in
@@ -988,7 +988,7 @@ The scheduler, an update and `start`'s runs start with `CREATE_NO_WINDOW` (with 
 - **`DETACHED_PROCESS`**: no console at all, so each console program it starts opens a window of its own, and `CTRL_BREAK_EVENT` can't reach them
 
 ## Decision: the Windows scheduler starts at login through a launcher of its own, `automator-start`
-`procauto.exe` is a console program: started from the Run key it gets a console window of its own, and, its parent being Explorer, cobra takes it for a double-click and only says to run it from a terminal. The Run value runs `automator-start.exe <command>.exe login-items start`: a tiny GUI program that opens no window and runs the command with a console that's never shown, which starts the daemon detached.
+`autono.exe` is a console program: started from the Run key it gets a console window of its own, and, its parent being Explorer, cobra takes it for a double-click and only says to run it from a terminal. The Run value runs `automator-start.exe <command>.exe login-items start`: a tiny GUI program that opens no window and runs the command with a console that's never shown, which starts the daemon detached.
 
 ### Rejected
 - **The tray starting the scheduler**: turning the tray off at login would turn the scheduler off too

@@ -23,5 +23,5 @@
     "description": "Memory is one thing to remember."
   },
   "type": "array",
-  "title": "procauto memory list --json"
+  "title": "autono memory list --json"
 }

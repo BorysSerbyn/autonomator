@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/process-automator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 )
 
 // script adds a watcher whose executable is a shell script with body; it

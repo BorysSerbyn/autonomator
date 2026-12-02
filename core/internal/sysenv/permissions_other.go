@@ -2,7 +2,7 @@
 
 package sysenv
 
-import "github.com/BorysSerbyn/process-automator/core/internal/permissions"
+import "github.com/BorysSerbyn/autonomator/core/internal/permissions"
 
 // CheckPermission: permissions aren't checked on this OS.
 func CheckPermission(string) permissions.Status { return permissions.Unsupported }

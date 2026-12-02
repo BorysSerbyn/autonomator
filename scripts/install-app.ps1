@@ -13,7 +13,7 @@
 #       Stops and removes the login items, the PATH entry and this app;
 #       --purge also the config, data (routines, history, logs) and secrets.
 # Options:
-#   --files-only (or PROCAUTO_INSTALL_FILES_ONLY=1): only files; never touches
+#   --files-only (or AUTONO_INSTALL_FILES_ONLY=1): only files; never touches
 #       the registry (PATH, Run), Credential Manager or running processes
 #       (tests, packaging).
 # Environment: INSTALL_DIR (default: %LOCALAPPDATA%\Programs).
@@ -59,7 +59,7 @@ $startRel = 'bin\automator-start.exe'
 
 $action = ''
 if ($args.Count -gt 0) { $action = [string]$args[0] }
-$to = ''; $purge = $false; $config = ''; $filesOnly = ($env:PROCAUTO_INSTALL_FILES_ONLY -eq '1')
+$to = ''; $purge = $false; $config = ''; $filesOnly = ($env:AUTONO_INSTALL_FILES_ONLY -eq '1')
 for ($i = 1; $i -lt $args.Count; $i++) {
     switch ([string]$args[$i]) {
         '--to' { $i++; $to = [string]$args[$i] }
@@ -151,8 +151,8 @@ function Set-User-Path([string]$value) {
     Set-ItemProperty -LiteralPath 'HKCU:\Environment' -Name Path -Value $value -Type ExpandString
     # Setting a variable through .NET broadcasts WM_SETTINGCHANGE, so new
     # terminals see the change; this one is set and removed at once.
-    [Environment]::SetEnvironmentVariable('PROCAUTO_PATH_CHANGED', '1', 'User')
-    [Environment]::SetEnvironmentVariable('PROCAUTO_PATH_CHANGED', $null, 'User')
+    [Environment]::SetEnvironmentVariable('AUTONO_PATH_CHANGED', '1', 'User')
+    [Environment]::SetEnvironmentVariable('AUTONO_PATH_CHANGED', $null, 'User')
 }
 
 function Add-To-Path([string]$bin) {
@@ -227,7 +227,7 @@ function Install-App {
 # Remove-Secrets: the app's credentials (targets "<service>:…") removed from
 # Credential Manager; says when some are left.
 function Remove-Secrets {
-    Add-Type -Namespace ProcAuto -Name Cred -MemberDefinition @'
+    Add-Type -Namespace Autono -Name Cred -MemberDefinition @'
 [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
 public static extern bool CredEnumerateW(string filter, int flags, out int count, out IntPtr creds);
 [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -248,8 +248,8 @@ public static string[] Targets(string filter) {
 }
 '@
     $filter = "${KEYCHAIN_SERVICE}:*"
-    foreach ($t in [ProcAuto.Cred]::Targets($filter)) { [void][ProcAuto.Cred]::CredDeleteW($t, 1, 0) }
-    if ([ProcAuto.Cred]::Targets($filter).Count -gt 0) {
+    foreach ($t in [Autono.Cred]::Targets($filter)) { [void][Autono.Cred]::CredDeleteW($t, 1, 0) }
+    if ([Autono.Cred]::Targets($filter).Count -gt 0) {
         [Console]::Error.WriteLine("Some of the app's secrets ($KEYCHAIN_SERVICE) couldn't be removed: remove them in Credential Manager (Windows Credentials).")
     } else {
         Write-Output "Removed the app's secrets ($KEYCHAIN_SERVICE)"

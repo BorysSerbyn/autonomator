@@ -18,6 +18,6 @@
     "routine",
     "outcome"
   ],
-  "title": "procauto stop --json",
+  "title": "autono stop --json",
   "description": "StopOutput is `stop --json`: how the stopped run ended."
 }

@@ -12,14 +12,14 @@ import (
 
 func TestActivationRoundTrip(t *testing.T) {
 	for _, action := range []string{"default", "ack", "a b/c&d"} {
-		u := ActivationURL("procauto-tray", 42, action)
-		id, got, ok := ParseActivation("procauto-tray", u)
+		u := ActivationURL("autono-tray", 42, action)
+		id, got, ok := ParseActivation("autono-tray", u)
 		if !ok || id != 42 || got != action {
 			t.Errorf("%q: %d %q %v", u, id, got, ok)
 		}
 	}
-	for _, bad := range []string{"other:1/ack", "procauto-tray:x/ack", "procauto-tray:1", "procauto-tray:1/"} {
-		if _, _, ok := ParseActivation("procauto-tray", bad); ok {
+	for _, bad := range []string{"other:1/ack", "autono-tray:x/ack", "autono-tray:1", "autono-tray:1/"} {
+		if _, _, ok := ParseActivation("autono-tray", bad); ok {
 			t.Errorf("%q accepted", bad)
 		}
 	}

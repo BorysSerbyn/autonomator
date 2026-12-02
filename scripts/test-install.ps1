@@ -28,7 +28,7 @@ New-Item -ItemType Directory -Force -Path (Join-Path $home_ 'AppData\Roaming'), 
 $env:USERPROFILE = $home_
 $env:APPDATA = Join-Path $home_ 'AppData\Roaming'
 $env:LOCALAPPDATA = Join-Path $home_ 'AppData\Local'
-$env:PROCAUTO_INSTALL_FILES_ONLY = '1'
+$env:AUTONO_INSTALL_FILES_ONLY = '1'
 Remove-Item Env:\INSTALL_DIR -ErrorAction SilentlyContinue
 
 # Run-Installer <args>: install.ps1 in a PowerShell of its own; its output

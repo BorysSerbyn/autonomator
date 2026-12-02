@@ -6,12 +6,12 @@ import (
 	"testing"
 )
 
-// Touches the real login Keychain; opt in with PROCAUTO_KEYCHAIN_TEST=1.
+// Touches the real login Keychain; opt in with AUTONO_KEYCHAIN_TEST=1.
 func TestKeychainRoundTrip(t *testing.T) {
-	if os.Getenv("PROCAUTO_KEYCHAIN_TEST") == "" {
-		t.Skip("set PROCAUTO_KEYCHAIN_TEST=1 to run")
+	if os.Getenv("AUTONO_KEYCHAIN_TEST") == "" {
+		t.Skip("set AUTONO_KEYCHAIN_TEST=1 to run")
 	}
-	k := Keychain{Service: "dev.procauto.test"}
+	k := Keychain{Service: "dev.autono.test"}
 	key := "roundtrip"
 	val := `{"json":"with \"quotes\" and\nnewlines"}`
 	t.Cleanup(func() { _ = k.Delete(key) })
