@@ -75,8 +75,9 @@ var (
 	releaseAPI   string // the GitHub API private releases are read from (RELEASE_API)
 	releaseWeb   string // the GitHub web address public releases are read from (RELEASE_WEB)
 	bundlePrefix string // overrides App.BundlePrefix (BUNDLE_PREFIX)
-	// The names the app had before it was renamed (install.sh's FORMER_NAME,
-	// FORMER_COMMAND, FORMER_FOLDER; empty: none): installs made under them
+	// The names the app had before it was renamed (FORMER_NAME,
+	// FORMER_COMMAND, FORMER_FOLDER in the former.env beside its install.sh;
+	// empty: none): installs made under them
 	// are moved to the app's.
 	formerName, formerCommand, formerFolder string
 )

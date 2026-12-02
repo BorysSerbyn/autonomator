@@ -126,8 +126,8 @@ fi
 timed "test: install (macos artifact)" "INSTALL_SH='$installer' '$scripts/test-install.sh' '$zip'"
 cp "$installer" "$out/install.sh"
 if [[ -f $installer_ps1 ]]; then cp "$installer_ps1" "$out/install.ps1"; fi
-# The artifacts also under the app's former name (the installer's
-# FORMER_FOLDER), for installs under it to update: drop this once none is
+# The artifacts also under the app's former name (former.env's FORMER_FOLDER,
+# beside the installer), for installs under it to update: drop this once none is
 # left (scripts/legacy-assets.sh says when).
 "$scripts/legacy-assets.sh" "$out" "$installer"
 (cd "$out" && shasum -a 256 -- * > SHA256SUMS && cat SHA256SUMS)

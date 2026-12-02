@@ -9,6 +9,9 @@ SHELL := /bin/bash
 # The app's installer. Its NAME, COMMAND and FOLDER name the app here as they
 # do in the binary (automator.App) and when installing, so they agree.
 INSTALL_SH    ?= $(CURDIR)/install.sh
+# The names the app had before it was renamed, when it was (an app that never
+# was has no such file): FORMER_NAME, FORMER_COMMAND, FORMER_FOLDER
+FORMER_ENV    ?= $(dir $(INSTALL_SH))former.env
 # The app's Windows installer, when it has a Windows version (experimental:
 # docs/Spec/Requirements/Technical/Distribution.md); an app without one makes no Windows package
 INSTALL_PS1   ?= $(dir $(INSTALL_SH))install.ps1
@@ -57,13 +60,14 @@ install_var = $(shell sed -n 's/^$(1)=//p' "$(INSTALL_SH)" | tr -d '"')
 APP_NAME  := $(call install_var,NAME)
 CLI       := $(call install_var,COMMAND)
 FOLDER    := $(call install_var,FOLDER)
-# The names the app had before it was renamed (empty: never), and the
-# identifiers they gave it, derived as the app's own are below: the installer
-# moves an install made under them to these (install.env's FORMER_*), and so
-# does the binary (`<CLI> migrate`)
-FORMER_NAME   := $(call install_var,FORMER_NAME)
-FORMER_CLI    := $(call install_var,FORMER_COMMAND)
-FORMER_FOLDER := $(call install_var,FORMER_FOLDER)
+# The names the app had before it was renamed (FORMER_ENV; empty: never), and
+# the identifiers they gave it, derived as the app's own are below: the
+# installer moves an install made under them to these (install.env's
+# FORMER_*), and so does the binary (`<CLI> migrate`)
+former_var = $(if $(wildcard $(FORMER_ENV)),$(shell sed -n 's/^$(1)=//p' "$(FORMER_ENV)" | tr -d '"'))
+FORMER_NAME   := $(call former_var,FORMER_NAME)
+FORMER_CLI    := $(call former_var,FORMER_COMMAND)
+FORMER_FOLDER := $(call former_var,FORMER_FOLDER)
 FORMER_BUNDLE_ID := $(if $(FORMER_CLI),$(BUNDLE_PREFIX).$(FORMER_CLI))
 SIGN_IDENTITY ?= $(APP_NAME) Dev
 

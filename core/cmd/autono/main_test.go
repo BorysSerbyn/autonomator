@@ -69,3 +69,22 @@ func TestInstallerRequiresNewestClaudeCode(t *testing.T) {
 
 // psAssignment is install.ps1's top-level $VAR = 'value' lines.
 const psAssignment = `^\$([A-Z_]+)\s*=\s*'(.*)'\s*$`
+
+// The former names are in former.env beside install.sh, never in it: another
+// app's install.sh is this one with its own names in the header, and
+// mustn't inherit Autonomator's former ones (its installer would take a
+// Process Automator install for its own).
+func TestFormerNamesBesideInstallSh(t *testing.T) {
+	for k := range assignments(t, "../../../install.sh", `^([A-Z_]+)=(.*)$`) {
+		if strings.HasPrefix(k, "FORMER_") {
+			t.Errorf("install.sh sets %s: the former names belong in former.env", k)
+		}
+	}
+	former := assignments(t, "../../../former.env", `^([A-Z_]+)=(.*)$`)
+	if former["FORMER_NAME"] == "" || former["FORMER_COMMAND"] == "" || former["FORMER_FOLDER"] == "" {
+		t.Fatalf("former.env names no former app: %v", former)
+	}
+	if former["FORMER_COMMAND"] == app.Command || former["FORMER_FOLDER"] == app.Folder || former["FORMER_NAME"] == app.Name {
+		t.Errorf("former.env's names are the app's own: %v", former)
+	}
+}

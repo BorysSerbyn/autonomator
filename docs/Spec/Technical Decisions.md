@@ -1080,10 +1080,11 @@ The data folder is moved, with a link left behind, rather than copied or used wh
 - **Copying the data folder**: two copies of my routines and history, and a failure halfway leaves both partial
 - **Using the former folder forever**: every path would keep the former name, and the name would live on in the code
 
-## Decision: the former names are the installer's, set in the binary at link time
-`install.sh` holds the former names (`FORMER_*`) beside the app's own, and the build hands them to the installer (`install.env`) and the binary (`-X`, as the version is), so they're said once. They aren't fields of `automator.App`: an app built on the engine that was never renamed (all of them but this one) has nothing to set, and the public API stays as it was.
+## Decision: the former names are a file beside install.sh, set in the binary at link time
+`former.env`, beside `install.sh`, holds the former names (`FORMER_*`), and the build hands them to the installer (`install.env`) and the binary (`-X`, as the version is), so they're said once. An app built on the engine that was never renamed (all of them but this one) has no such file, as one without a Windows version has no `install.ps1`. They aren't fields of `automator.App`: such an app would have nothing to set, and the public API stays as it was.
 
 ### Rejected
+- **In `install.sh`, beside the app's names**: another app's `install.sh` is this one with its own names in the header; it would inherit these, and its installer would take a Process Automator install for its own
 - **`automator.App.Former`**: a field only one app would ever fill, in the API every other app is built against
 - **Flags to `migrate`**: the scheduler's retry of the data folder's move runs with none, and I would have to know the former names to run it again
 

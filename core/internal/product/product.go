@@ -20,8 +20,8 @@ var (
 
 // Former is the names the app had before it was renamed (zero: it never
 // was): an install made under them is moved to these (engine's Migrate).
-// The build sets it from the app's install.sh (FORMER_NAME, FORMER_COMMAND,
-// FORMER_FOLDER), as the installer reads them.
+// The build sets it from the app's former.env (FORMER_NAME, FORMER_COMMAND,
+// FORMER_FOLDER), as it writes them for the installer.
 var Former struct{ Name, Command, Folder string }
 
 // FormerBundleID is the bundle ID the app had under its former names, from
