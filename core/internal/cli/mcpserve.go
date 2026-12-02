@@ -72,6 +72,7 @@ func mcpOverrides() map[string]mcpOverride {
 		"templates override": {exclude: "overriding replaces my routines', hooks' and watchers' files (and code) and keeps " +
 			"their trust: it's mine, in the app's window or a terminal"},
 		"uninstall":        {exclude: "removing the app (and this server with it) is mine, from a terminal"},
+		"migrate":          {exclude: "the installer runs it, when it replaces an install made under the app's former name"},
 		"login-items stop": {exclude: "quitting the app is mine: Quit in its menu, or a terminal"},
 		"usage statusline": {exclude: "it's Claude Code's status line; it reads Claude Code's input on stdin"},
 		"guide":            {plain: true},

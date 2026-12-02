@@ -75,6 +75,10 @@ var (
 	releaseAPI   string // the GitHub API private releases are read from (RELEASE_API)
 	releaseWeb   string // the GitHub web address public releases are read from (RELEASE_WEB)
 	bundlePrefix string // overrides App.BundlePrefix (BUNDLE_PREFIX)
+	// The names the app had before it was renamed (install.sh's FORMER_NAME,
+	// FORMER_COMMAND, FORMER_FOLDER; empty: none): installs made under them
+	// are moved to the app's.
+	formerName, formerCommand, formerFolder string
 )
 
 // Main runs the app's command line (os.Args) and returns its error, which
@@ -100,6 +104,7 @@ func (a App) apply() {
 	product.BundlePrefix = a.BundlePrefix
 	product.ReleaseRepo, product.PublicReleases, product.TeamID = a.ReleaseRepo, a.PublicReleases, a.TeamID
 	product.BugReports = a.BugReports
+	product.Former.Name, product.Former.Command, product.Former.Folder = formerName, formerCommand, formerFolder
 	for dst, v := range map[*string]string{
 		&product.BundlePrefix: bundlePrefix, &product.Version: version, &product.SourceDir: sourceDir,
 		&product.TemplatesDir: templatesDir, &product.ReleaseAPI: releaseAPI, &product.ReleaseWeb: releaseWeb,

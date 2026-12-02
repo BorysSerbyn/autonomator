@@ -18,6 +18,21 @@ var (
 	BundlePrefix = "dev"
 )
 
+// Former is the names the app had before it was renamed (zero: it never
+// was): an install made under them is moved to these (engine's Migrate).
+// The build sets it from the app's install.sh (FORMER_NAME, FORMER_COMMAND,
+// FORMER_FOLDER), as the installer reads them.
+var Former struct{ Name, Command, Folder string }
+
+// FormerBundleID is the bundle ID the app had under its former names, from
+// which its former login items and Keychain service derive ("" for none).
+func FormerBundleID() string {
+	if Former.Command == "" {
+		return ""
+	}
+	return BundlePrefix + "." + Former.Command
+}
+
 // BundleID is the app's bundle ID: BundlePrefix.Command. The login items
 // (LoginItemLabels) and the Keychain service derive from it.
 func BundleID() string { return BundlePrefix + "." + Command }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"slices"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -93,6 +94,27 @@ func (s SecretService) Set(key, value string) error {
 		return fmt.Errorf("secret service set %q: %w", key, err)
 	}
 	return nil
+}
+
+// Keys implements Lister: the accounts of the items under the service,
+// locked ones too (`secret-tool search --all` lists their attributes).
+func (s SecretService) Keys() ([]string, error) {
+	out, err := secretTool("", "search", "--all", "service", s.Service)
+	if err != nil {
+		var exit *exec.ExitError
+		if errors.Is(err, errNoSecretTool) || (errors.As(err, &exit) && len(bytes.TrimSpace(out)) == 0) {
+			return nil, nil // nothing stored, or nothing matched
+		}
+		return nil, fmt.Errorf("secret service list: %w", err)
+	}
+	var keys []string
+	for _, line := range strings.Split(string(out), "\n") {
+		if k, ok := strings.CutPrefix(strings.TrimSpace(line), "attribute.account = "); ok && k != "" {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return slices.Compact(keys), nil
 }
 
 // Delete implements Store. Deleting a missing key is not an error.

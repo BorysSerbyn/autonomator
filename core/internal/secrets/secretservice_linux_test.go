@@ -30,6 +30,18 @@ func fakeSecretTool(t *testing.T) (items map[string]string, locked map[string]bo
 			}
 			return []byte(v), nil
 		case "search":
+			if args[1] == "--all" { // search --all service <service>
+				var out strings.Builder
+				for k := range items {
+					if svc, acct, _ := strings.Cut(k, "/"); svc == args[3] {
+						out.WriteString("[/" + acct + "]\nlabel = x\nattribute.service = " + svc + "\nattribute.account = " + acct + "\n")
+					}
+				}
+				if out.Len() == 0 {
+					return nil, notFound
+				}
+				return []byte(out.String()), nil
+			}
 			if _, ok := items[args[2]+"/"+args[4]]; ok {
 				return []byte("[/1]\nlabel = x\nattribute.account = " + args[4] + "\n"), nil
 			}
@@ -91,5 +103,25 @@ func TestSecretServiceLockedKeyring(t *testing.T) {
 	}
 	if _, err := s.Get("missing"); err != ErrNotFound {
 		t.Fatalf("a missing key while locked: %v", err)
+	}
+}
+
+// Keys lists the service's accounts, locked ones too, and no other service's.
+func TestSecretServiceKeys(t *testing.T) {
+	items, locked := fakeSecretTool(t)
+	old, other := SecretService{Service: "dev.old"}, SecretService{Service: "dev.other"}
+	if keys, err := old.Keys(); err != nil || len(keys) != 0 {
+		t.Fatalf("none: %v %v", keys, err)
+	}
+	for _, k := range []string{"b", "a"} {
+		if err := old.Set(k, "v-"+k); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = other.Set("c", "v")
+	locked["b"] = true
+	keys, err := old.Keys()
+	if err != nil || strings.Join(keys, ",") != "a,b" {
+		t.Fatalf("Keys = %v, %v (items %v)", keys, err, items)
 	}
 }

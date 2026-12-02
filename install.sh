@@ -43,6 +43,13 @@ NAME="Autonomator"
 COMMAND=autono
 FOLDER=autonomator
 PUBLIC=1
+# The names the app had before, when it was renamed (empty: never): an
+# install under them is moved to these when this version is installed (the
+# installer, and `<COMMAND> migrate`), keeping its data, secrets and login
+# items. The build reads them from here (Makefile).
+FORMER_NAME="Process Automator"
+FORMER_COMMAND=procauto
+FORMER_FOLDER=process-automator
 
 # The Claude Code a new install requires: the version the newest of the
 # claude-code backend's implementations is for (agent.NewestClaudeCode; a
