@@ -13,7 +13,7 @@ import (
 
 // A plugin's notice is the app's notification about the run: refused
 // without a title, a body to acknowledge, or with a link that isn't http(s);
-// one to acknowledge is in run status (so health is error) until it's
+// one to acknowledge is in run status (so health is attention) until it's
 // acknowledged.
 func TestRunNotification(t *testing.T) {
 	files := LayoutOf(filepath.Join(t.TempDir(), "config.yaml"))
@@ -31,8 +31,8 @@ func TestRunNotification(t *testing.T) {
 	if n, _ := notifications.Get(files.Notifications(), linked); n.URL != "https://github.com/o/r/pull/1" || n.Waiting() || n.Kind != notifications.KindRun {
 		t.Fatalf("linked: %+v", n)
 	}
-	if s, _ := runstatus.Load(files.RunStatus()); s.Health == runstatus.HealthError {
-		t.Fatal("a link alone turned it red")
+	if s, _ := runstatus.Load(files.RunStatus()); s.Health == runstatus.HealthError || s.Health == runstatus.HealthAttention {
+		t.Fatalf("a link alone counted: %s", s.Health)
 	}
 	id, err := h.Notify(pluginapi.Notice{Title: "Ana asked for the report", Body: "in #team", Urgent: true, Acknowledge: true})
 	if err != nil {
@@ -44,7 +44,7 @@ func TestRunNotification(t *testing.T) {
 		t.Fatalf("%+v %v", n, err)
 	}
 	s, _ := runstatus.Load(files.RunStatus())
-	if s.Health != runstatus.HealthError || len(s.Waiting) != 1 || s.Waiting[0].ID != id {
+	if s.Health != runstatus.HealthAttention || len(s.Waiting) != 1 || s.Waiting[0].ID != id {
 		t.Fatalf("status: %+v", s)
 	}
 	if _, err := a.Acknowledge(nil, false, time.Now()); err == nil {
@@ -53,7 +53,7 @@ func TestRunNotification(t *testing.T) {
 	if done, err := a.Acknowledge([]string{id}, false, time.Now()); err != nil || len(done) != 1 {
 		t.Fatal(done, err)
 	}
-	if s, _ := runstatus.Load(files.RunStatus()); s.Health == runstatus.HealthError || len(s.Waiting) != 0 {
-		t.Fatalf("still red: %+v", s)
+	if s, _ := runstatus.Load(files.RunStatus()); s.Health != runstatus.HealthNone || len(s.Waiting) != 0 {
+		t.Fatalf("still waiting: %+v", s)
 	}
 }
