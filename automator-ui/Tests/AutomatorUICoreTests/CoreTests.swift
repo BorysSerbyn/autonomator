@@ -931,7 +931,7 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
             """
             {"schemaVersion":1,"updatedAt":"2026-11-23T09:00:00Z","health":"error","busy":false,"routines":[],
              "pendingAcknowledgements":2,"waiting":[{"id":"n7","title":"a"},{"id":"n8","title":"b"}],
-             "reasons":[{"text":"2 notifications need acknowledgement","detail":"a\\nb","acknowledge":true},
+             "reasons":[{"text":"Needs acknowledgement","detail":"a\\nb","acknowledge":true},
                         {"routine":"digest","text":"digest can't be scheduled"}]}
             """.utf8))
     #expect(status.reasons?.map(\.target) == [.notifications, .routine("digest", run: nil)])

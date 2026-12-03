@@ -417,10 +417,10 @@ func TestWaitingNotifications(t *testing.T) {
 	}
 	s := set(Waiting{ID: "1", Title: "Ana asked for the report"})
 	if s.Health != HealthError || s.PendingAcknowledgements != 1 || len(s.Reasons) != 1 || !s.Reasons[0].Acknowledge ||
-		s.Reasons[0].Text != "1 notification needs acknowledgement" || s.Reasons[0].Detail != "Ana asked for the report" {
+		s.Reasons[0].Text != "Needs acknowledgement" || s.Reasons[0].Detail != "Ana asked for the report" {
 		t.Fatalf("one waiting: %+v", s)
 	}
-	if s := set(Waiting{ID: "1", Title: "x"}, Waiting{ID: "2", Title: "y"}); s.Reasons[0].Text != "2 notifications need acknowledgement" {
+	if s := set(Waiting{ID: "1", Title: "x"}, Waiting{ID: "2", Title: "y"}); s.Reasons[0].Text != "Needs acknowledgement" {
 		t.Fatalf("two waiting: %+v", s.Reasons)
 	}
 	if s := set(); s.Health != HealthOK || len(s.Reasons) != 0 || s.Waiting != nil || s.PendingAcknowledgements != 0 {

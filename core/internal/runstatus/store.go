@@ -192,10 +192,9 @@ func assess(s *Status, now time.Time) (Health, []Reason) {
 			Detail: "Still to do: " + strings.Join(s.SetupLeft, ", ")})
 	}
 	if n := len(s.Waiting); n > 0 {
-		text, titles := "1 notification needs acknowledgement", []string{}
-		if n > 1 {
-			text = fmt.Sprintf("%d notifications need acknowledgement", n)
-		}
+		// No count: the menu's Notifications item gives it, and a short
+		// line keeps the menu narrow.
+		text, titles := "Needs acknowledgement", []string{}
 		for _, w := range s.Waiting {
 			titles = append(titles, w.Title)
 		}

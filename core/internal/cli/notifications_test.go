@@ -109,7 +109,7 @@ func TestNotificationsAck(t *testing.T) {
 		len(waiting) != 2 || !waiting[0].Acknowledge || waiting[0].AcknowledgedAt != nil {
 		t.Fatalf("waiting: %s %v", out, err)
 	}
-	if out, _ := cli(t, cfg, "status"); !strings.Contains(out, "2 notifications need acknowledgement") {
+	if out, _ := cli(t, cfg, "status"); !strings.Contains(out, "Needs acknowledgement") {
 		t.Fatalf("status: %s", out)
 	}
 	if out, _ := cli(t, cfg, "doctor", "--json"); !strings.Contains(out, `"area": "notifications"`) || !strings.Contains(out, "notifications ack "+ids[0]) {
@@ -124,7 +124,7 @@ func TestNotificationsAck(t *testing.T) {
 	if out, err := cli(t, cfg, "notifications", "ack", ids[0]); err != nil || !strings.Contains(out, "Acknowledged 1: Ana asked") {
 		t.Fatalf("ack: %s %v", out, err)
 	}
-	if out, _ := cli(t, cfg, "status"); !strings.Contains(out, "1 notification needs acknowledgement") {
+	if out, _ := cli(t, cfg, "status"); !strings.Contains(out, "Needs acknowledgement") {
 		t.Fatalf("status: %s", out)
 	}
 	var past []notifications.Notification

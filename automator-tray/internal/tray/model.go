@@ -165,7 +165,7 @@ func statusItems(s *cli.RunStatus, now time.Time) []MenuItem {
 			// Setup's steps, turning on what isn't trusted among them.
 			item.Action = Action{Kind: ShowWindow, Window: Window{Kind: SetupWindow}}
 		case r.Acknowledge:
-			// "2 notifications need acknowledgement": Notifications, to acknowledge them.
+			// "Needs acknowledgement": Notifications, to acknowledge them.
 			item.Action = Action{Kind: ShowWindow, Window: Window{Kind: NotificationsWindow}}
 		case r.Watcher != "":
 			item.Action = Action{Kind: ShowWindow, Window: Window{Kind: WatcherWindow, Routine: r.Watcher}}
