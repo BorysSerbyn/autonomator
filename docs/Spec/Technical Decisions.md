@@ -181,6 +181,7 @@ Every notification ends up in one list, Notifications (which replaced Acknowledg
 - **Two groups of filters (source, and state) or a Failed pill**: more to read and to combine for little gain; one row of three pills, one at a time, is the simplest to scan
 - **Sorting and classifying in each frontend**: two copies of one rule (in Swift and in Go) that would drift; the core already knows kind and acknowledgement
 - **Endless scrolling, or numbered pages**: Show More keeps the newest in view and needs no page state the core would have to hold
+- **Acknowledge beside the text, as the other rows' chevron is**: the button took a column of its own and squeezed the title and text sideways, worst in the rows that matter most; a waiting row is taller instead, with more of its text and the button on its own line under it, where the text starts
 - **A count in the menu's status line** ("2 notifications need acknowledgement"): it stretches the tray's menu, and the Notifications item beside it already says how many ("Notifications (2)"); the line says only "Needs acknowledgement"
 
 ## Decision: program, hook and watcher templates ship as source, built when they're installed

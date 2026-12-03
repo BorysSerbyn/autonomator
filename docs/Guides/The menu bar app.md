@@ -9,11 +9,12 @@ The menu bar app (automator-ui, macOS) starts at login. On Linux the tray takes 
 |---|---|
 | Green | Every enabled routine is fine |
 | Green, pulsing | A routine is running |
+| Yellow | Nothing is wrong, but a notification waits for you to acknowledge it (anything red wins) |
 | Grey | No routines are enabled |
 | Red | Something needs you: a routine failed, was missed or skipped, needs a sign-in or can't be scheduled; setup isn't finished; or the scheduler isn't responding |
 
 ## The menu
-- The version, then the status: "All good", or **why it's red**, one line per reason. While routines' notifications wait for you to acknowledge them, the first line is "Needs acknowledgement": click it for [[#Notifications]]. A run that failed, needs a sign-in, or was skipped or missed has a red dot before it. Hover a reason for the detail; click it to open its routine's (or hook's) screen on the run it's about, or, when nothing ran (it isn't trusted, say), on [[#Turning one on|its review]]. [[Guides/Troubleshooting|Troubleshooting]] lists the reasons and their fixes
+- The version, then the status: "All good", or **why it's red**, one line per reason. While routines' notifications wait for you to acknowledge them, the first line is "Needs acknowledgement", with a yellow dot: click it for [[#Notifications]]. A run that failed, needs a sign-in, or was skipped or missed has a red dot before it. Hover a reason for the detail; click it to open its routine's (or hook's) screen on the run it's about, or, when nothing ran (it isn't trusted, say), on [[#Turning one on|its review]]. [[Guides/Troubleshooting|Troubleshooting]] lists the reasons and their fixes
 - **Finish Setup (N to do)…** while setup has steps left (it's the status line then): opens [[#Setup]], where what's left is done in turn, turning on each routine, program or hook that needs it one after another
 - **Manage Updates…**, on its own between separators: opens [[#Updates]]. Under it, "v4.0.0 available" when a newer release is out, or "Updating to v4.0.0…" while one installs (the app restarts when it's done)
 - **Routines ›**: **All Routines…**, then each routine with its status ("Next: tomorrow 09:20", "Paused", "Running since 09:20", "digest failed"). Click one to open it, on its review when it needs turning on
@@ -84,7 +85,7 @@ Setup's steps, grouped: **Templates** (tick templates, fill in their parameters,
 Every notification the app keeps, in one list: the ones waiting for you to acknowledge first, then the rest, newest first.
 - **Where they come from**: **System** ones are the app's own: runs that **failed**, **need a sign-in**, were **missed** or were **skipped** (turn these off with `runs.failure-notifications`), updates installed or failed, and setup left unfinished (at login, and when something new needs setting up, such as a routine to turn on). **Routines & hooks** ones are what routines, hooks and programs tell you (`notify_me`, `$PA_NOTIFY`). Each row's icon says which: a gear for the app, a clock for a routine, a bolt for a hook
 - **Filters**: the pills at the top, **Needs acknowledgement**, **System** and **Routines & hooks**, show only those; click the chosen one again to see them all
-- **A row**: its title, when, and the first two lines of its text (hover for all of it); right-click to copy its title or text. Clicking it does what clicking the notification does: its link (a pull request, in the app that opens such links), else the run, on its routine's or hook's screen; an update's opens [[#Updates]], and setup's opens Setup
+- **A row**: its title, when, and the first two lines of its text (hover for all of it; one waiting for you is taller: four lines, and **Acknowledge** under them); right-click to copy its title or text. Clicking it does what clicking the notification does: its link (a pull request, in the app that opens such links), else the run, on its routine's or hook's screen; an update's opens [[#Updates]], and setup's opens Setup
 - **Acknowledge**: on one a routine or hook asked you to acknowledge; it keeps the dot red until you do. **Acknowledge All** when several wait. The notification itself has **Acknowledge** too (on Linux, where the desktop shows notification buttons); clicking it opens what it's about without acknowledging it
 - **Show More** at the bottom shows 50 more. The app keeps the newest 200, up to 30 days (`notifications.max-kept` and `notifications.retention-days` in [[Guides/Settings|Settings]]); ones waiting for you are kept until you acknowledge them
 
