@@ -117,7 +117,7 @@ func diagnose(cmd *cobra.Command, a *engine.App, now time.Time) []Finding {
 	if status != nil {
 		for _, w := range status.Waiting {
 			add("notifications", w.Title, "waits for me to acknowledge it",
-				"acknowledge it from its notification or the app, or `"+product.Command+" notifications ack "+w.ID+"`")
+				"acknowledge it from its notification or Notifications in the app, or `"+product.Command+" notifications ack "+w.ID+"`")
 		}
 	}
 

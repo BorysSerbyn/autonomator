@@ -50,7 +50,7 @@ extension RunStatusReason {
     /// What choosing a reason opens.
     public enum Target: Equatable, Sendable {
         /// Notifications: those waiting for me among them
-        /// ("(2) Acknowledgements pending").
+        /// ("2 notifications need acknowledgement").
         case notifications
         /// The Setup window: setup's steps still to do, among them turning
         /// on what isn't trusted, one after another.

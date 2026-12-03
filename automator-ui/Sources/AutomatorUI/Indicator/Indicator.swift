@@ -178,7 +178,7 @@ final class Indicator: NSObject, NSMenuDelegate {
 
     /// What the status is, in the core's words: why it's red (each reason
     /// opens what it's about, `RunStatusReason.target`: Notifications for
-    /// "(2) Acknowledgements pending"; a routine's or hook's window, on its
+    /// "2 notifications need acknowledgement"; a routine's or hook's window, on its
     /// run if it names one, else on its Turn On review if it needs one; a
     /// watcher's; one about a failed run has a red dot before it), or its
     /// summary.

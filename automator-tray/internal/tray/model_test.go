@@ -31,7 +31,7 @@ const (
 		`{"routine":"brief","hook":true,"text":"brief failed","run":"brief/r1","failed":true},` +
 		`{"watcher":"cal","text":"cal is failing: no network (open-meet and brief listen to it)"},` +
 		`{"routine":"standup","text":"standup can't be scheduled","detail":"it isn't trusted"},` +
-		`{"text":"(2) Acknowledgements pending","detail":"a\nb","acknowledge":true}],` +
+		`{"text":"2 notifications need acknowledgement","detail":"a\nb","acknowledge":true}],` +
 		`"waiting":[{"id":"n1","title":"a"},{"id":"n2","title":"b"}]}`
 	// lineNoHeartbeat has no validUntil: the scheduler never said it's up.
 	lineNoHeartbeat = `{"schemaVersion":1,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":true,"routines":[]}`
@@ -163,7 +163,7 @@ func TestTheMenu(t *testing.T) {
 			{Text: "brief failed", Health: "error", Action: onRun(HookWindow, "brief", "brief/r1")},
 			{Text: "cal is failing: no network (open-meet and brief listen to it)", Action: window(WatcherWindow, "cal")},
 			{Text: "standup can't be scheduled", Action: review(RoutineWindow, "standup")},
-			{Text: "(2) Acknowledgements pending", Action: window(NotificationsWindow, "")},
+			{Text: "2 notifications need acknowledgement", Action: window(NotificationsWindow, "")},
 		}, withHooks(waiting(2, tail(
 			MenuItem{Text: "standup — Next: tomorrow 09:20", Health: "ok", Action: review(RoutineWindow, "standup")},
 		)),
