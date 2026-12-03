@@ -39,6 +39,7 @@ struct HealthDot: View {
     private var color: Color {
         switch health {
         case "ok": .green
+        case "attention": .yellow
         case "error": .red
         default: .gray
         }

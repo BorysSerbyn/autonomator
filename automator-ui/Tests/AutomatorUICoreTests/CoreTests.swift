@@ -954,6 +954,33 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     #expect(notes[0].waiting && notes[0].source == .run)
 }
 
+// Waiting rows are taller: more of their text shows.
+@Test func aWaitingRowShowsMoreOfItsText() throws {
+    let waiting = try CoreJSON.decoder().decode([CoreNotification].self, from: Data(waitingNote.utf8))[0]
+    let other = try CoreJSON.decoder().decode([CoreNotification].self, from: Data(notesJSON(1).utf8))[0]
+    #expect(waiting.textLines == 4 && other.textLines == 2)
+}
+
+// Attention (only that a notification needs acknowledgement) is yellow;
+// the menu's reason for it has a yellow dot, a failed run's a red one.
+@Test func attentionIsYellow() throws {
+    let status = try RunStatus.decode(
+        Data(
+            """
+            {"schemaVersion":1,"updatedAt":"2026-11-23T09:00:00Z","validUntil":"2026-11-23T09:01:00Z",
+             "health":"attention","busy":false,"routines":[],"waiting":[{"id":"n7","title":"a"}],
+             "reasons":[{"text":"Needs acknowledgement","detail":"a","acknowledge":true},
+                        {"routine":"standup","text":"standup failed","run":"standup/r1","failed":true},
+                        {"routine":"digest","text":"digest can't be scheduled"}]}
+            """.utf8))
+    let now = try #require(CoreJSON.parseDate("2026-11-23T09:00:30Z"))
+    #expect(RunStatus.light(for: status, now: now) == .yellow)
+    #expect(status.reasons?.map(\.dot) == [.yellow, .red, nil])
+    // Past validUntil, red like any status that isn't responding.
+    let later = try #require(CoreJSON.parseDate("2026-11-23T09:02:00Z"))
+    #expect(RunStatus.light(for: status, now: later) == .red)
+}
+
 @Test func eachPillIsACoreFilter() {
     #expect(NotificationFilter.allCases.map(\.title) == ["Needs acknowledgement", "System", "Routines & hooks"])
     #expect(

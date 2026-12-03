@@ -203,7 +203,7 @@ final class Indicator: NSObject, NSMenuDelegate {
                 return textItem(
                     MenuTextView(
                         text: reason.text, detail: reason.detail, lines: 2, dimmed: click == nil,
-                        dot: reason.isFailed ? .systemRed : nil, onClick: click))
+                        dot: reason.dot.map(Self.colour), onClick: click))
             }
         }
         return [NSMenuItem(title: status.summary ?? "", action: nil, keyEquivalent: "")]
@@ -236,12 +236,17 @@ final class Indicator: NSObject, NSMenuDelegate {
     }
 
     private func setLight(_ light: RunStatus.Light) {
-        dotView.contentTintColor =
-            switch light {
-            case .green: .systemGreen
-            case .red: .systemRed
-            case .grey: .systemGray
-            }
+        dotView.contentTintColor = Self.colour(light)
+    }
+
+    /// A light's colour: the status dot's, and a reason's dot.
+    static func colour(_ light: RunStatus.Light) -> NSColor {
+        switch light {
+        case .green: .systemGreen
+        case .yellow: .systemYellow
+        case .red: .systemRed
+        case .grey: .systemGray
+        }
     }
 
     /// Fades the dot in and out while a routine runs.

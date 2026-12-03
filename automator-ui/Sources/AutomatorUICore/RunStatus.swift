@@ -13,7 +13,7 @@ extension RunStatus {
     }
 
     /// What the menu bar dot shows.
-    public enum Light: Equatable, Sendable { case green, red, grey }
+    public enum Light: Equatable, Sendable { case green, yellow, red, grey }
 
     /// Whether the dot pulses: the core says a routine is running, and its status
     /// is still valid (an expired status shows red, not activity).
@@ -37,6 +37,7 @@ extension RunStatus {
         guard let status, responding(status, now: now) else { return .red }
         switch status.health {
         case .ok: return .green
+        case .attention: return .yellow
         case .error: return .red
         // Something waits for me to acknowledge it: red, as it was, until
         // the indicator has a light of its own for it.
@@ -80,4 +81,13 @@ extension RunStatusReason {
     /// Whether it's about a run that failed (needs a sign-in, was skipped
     /// or missed): the menu marks it with a red dot.
     public var isFailed: Bool { failed == true }
+
+    /// The dot before it in the menu: red for a failed run, yellow for
+    /// notifications needing acknowledgement (what makes the status
+    /// attention, yellow); none for the others.
+    public var dot: RunStatus.Light? {
+        if isFailed { return .red }
+        if acknowledge == true { return .yellow }
+        return nil
+    }
 }

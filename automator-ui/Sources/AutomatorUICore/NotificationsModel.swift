@@ -29,6 +29,13 @@ public enum NotificationFilter: String, CaseIterable, Hashable, Sendable {
     }
 }
 
+extension CoreNotification {
+    /// How many lines of its text its row in Notifications shows: four
+    /// while it waits to be acknowledged (its row is taller, Acknowledge
+    /// under the text), else two.
+    public var textLines: Int { waiting ? 4 : 2 }
+}
+
 extension CLI {
     /// The app's notifications as the core orders them (those waiting
     /// first, then the rest, each newest first), filtered, at most limit

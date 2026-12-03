@@ -70,8 +70,8 @@ struct NotificationsView: View {
     static func subtitle(waiting: Int) -> String {
         switch waiting {
         case 0: "Everything the app, your routines and your hooks told you, newest first."
-        case 1: "1 needs acknowledgement. The dot stays red until you acknowledge it."
-        default: "\(waiting) need acknowledgement. The dot stays red until you acknowledge them."
+        case 1: "1 needs acknowledgement. The dot stays yellow until you acknowledge it."
+        default: "\(waiting) need acknowledgement. The dot stays yellow until you acknowledge them."
         }
     }
 
@@ -186,9 +186,11 @@ struct NotificationsEmpty: View {
 }
 
 /// One notification in the list: an icon for what made it (the app, a
-/// routine, a hook), its title and when, its text clipped to two lines; an
-/// Acknowledge button while it waits. The whole row opens what it's about,
-/// and its context menu copies its title and text.
+/// routine, a hook), its title and when, its text clipped to two lines. One
+/// waiting is taller: its icon in the accent colour, its text clipped to
+/// four lines, and Acknowledge on a line of its own under it, where the text
+/// starts, so nothing beside the text squeezes it. The row opens what it's
+/// about, and its context menu copies its title and text.
 struct NotificationRow: View {
     let note: CoreNotification
     let working: Bool
@@ -204,16 +206,19 @@ struct NotificationRow: View {
         return note.hook == true ? SidebarSection.hooks.systemImage : SidebarSection.routines.systemImage
     }
 
+    private static let iconSize: CGFloat = 26
+    private static let spacing: CGFloat = 12
+
     private var bodyText: String { note.body?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
             Button(action: open) {
-                HStack(alignment: .top, spacing: 12) {
+                HStack(alignment: .top, spacing: Self.spacing) {
                     Image(systemName: Self.symbol(note))
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(note.waiting ? Color.accentColor : Color.secondary)
-                        .frame(width: 26, height: 26)
+                        .frame(width: Self.iconSize, height: Self.iconSize)
                         .background(
                             (note.waiting ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.06)), in: Circle()
                         )
@@ -233,7 +238,7 @@ struct NotificationRow: View {
                             Text(verbatim: bodyText)
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
-                                .lineLimit(2)
+                                .lineLimit(note.textLines)
                                 .truncationMode(.tail)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -242,7 +247,7 @@ struct NotificationRow: View {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(.tertiary)
-                        .frame(height: 26)
+                        .frame(height: Self.iconSize)
                 }
                 .contentShape(Rectangle())
             }
@@ -259,11 +264,12 @@ struct NotificationRow: View {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
                 .disabled(working)
-                .help("It stops waiting; once none waits, the dot is no longer red for it")
+                .padding(.leading, Self.iconSize + Self.spacing)
+                .help("It stops waiting; once none waits, the dot is no longer yellow for it")
             }
         }
         .padding(.horizontal, SettingsMetrics.rowInset)
-        .padding(.vertical, 10)
+        .padding(.vertical, note.waiting ? 12 : 10)
         .background(hovering ? Color.primary.opacity(0.05) : .clear)
         .onHover { hovering = $0 }
         .copyMenu(CopyItem(title: "Copy Title", text: note.title), CopyItem(title: "Copy Text", text: bodyText))
