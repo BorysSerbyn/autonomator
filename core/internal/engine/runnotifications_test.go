@@ -57,3 +57,50 @@ func TestRunNotification(t *testing.T) {
 		t.Fatalf("still waiting: %+v", s)
 	}
 }
+
+// Open (a click) acknowledges one that waits, so health drops from
+// attention; one that doesn't wait, or was acknowledged already, is left
+// as it is.
+func TestOpenAcknowledges(t *testing.T) {
+	files := LayoutOf(filepath.Join(t.TempDir(), "config.yaml"))
+	a := &App{Layout: files}
+	h := &host{files: files, run: mcp.Run{Run: pluginapi.Run{Routine: "scout", ID: "scout/2026-11-23T090000"}}}
+	plain, err := h.Notify(pluginapi.Notice{Title: "FYI"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked, err := h.Notify(pluginapi.Notice{Title: "Ana asked for the report", Body: "in #team", Acknowledge: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	health := func() runstatus.Health {
+		t.Helper()
+		s, err := runstatus.Load(files.RunStatus())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.Health
+	}
+	if h := health(); h != runstatus.HealthAttention {
+		t.Fatalf("before: %s", h)
+	}
+	t0 := time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)
+	if n, acked, err := a.Open(plain, t0); err != nil || acked || n.ID != plain || n.AcknowledgedAt != nil {
+		t.Fatalf("plain: %+v %v %v", n, acked, err)
+	}
+	if h := health(); h != runstatus.HealthAttention {
+		t.Fatalf("after a plain one: %s", h)
+	}
+	if n, acked, err := a.Open(asked, t0); err != nil || !acked || n.ID != asked || n.AcknowledgedAt == nil || !n.AcknowledgedAt.Equal(t0) {
+		t.Fatalf("waiting: %+v %v %v", n, acked, err)
+	}
+	if h := health(); h != runstatus.HealthNone {
+		t.Fatalf("after: %s", h)
+	}
+	if n, acked, err := a.Open(asked, t0.Add(time.Hour)); err != nil || acked || !n.AcknowledgedAt.Equal(t0) {
+		t.Fatalf("again: %+v %v %v", n, acked, err)
+	}
+	if _, _, err := a.Open("nope", t0); err == nil {
+		t.Fatal("opened an unknown one")
+	}
+}

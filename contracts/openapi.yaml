@@ -150,6 +150,11 @@ components:
       additionalProperties: false
       description: 'ClickOutput is `notifications open --json`: what clicking a notification shows.'
       properties:
+        acknowledged:
+          description: |-
+            Acknowledged is true when the click acknowledged it: it was waiting
+            for me to acknowledge it, and no longer is.
+          type: boolean
         action:
           description: |-
             Action is what to show: open-url (the notification has a link: open

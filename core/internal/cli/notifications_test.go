@@ -80,6 +80,92 @@ func TestNotificationClick(t *testing.T) {
 	}
 }
 
+// Clicking one waiting to be acknowledged acknowledges it, as ack would, and
+// it's out of run status; clicking one that doesn't wait changes
+// nothing, and one acknowledged already keeps its time.
+func TestNotificationClickAcknowledges(t *testing.T) {
+	a, _ := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
+	cfg := a.Layout.Config()
+	add := func(n notifications.Notification) string {
+		t.Helper()
+		n, err := notifications.Add(a.Layout.Notifications(), n, time.Now(), notifications.DefaultKeep)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n.ID
+	}
+	click := func(id string) ClickOutput {
+		t.Helper()
+		out, err := cli(t, cfg, "notifications", "open", id, "--json")
+		var got ClickOutput
+		if err != nil || json.Unmarshal([]byte(out), &got) != nil {
+			t.Fatalf("open %s: %s %v", id, out, err)
+		}
+		return got
+	}
+	get := func(id string) notifications.Notification {
+		t.Helper()
+		n, err := notifications.Get(a.Layout.Notifications(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	// waiting is run status's count (the CLI's setup check may add a
+	// reason of its own here, so not its health; the engine's test has it).
+	waiting := func() int {
+		t.Helper()
+		s, err := runstatus.Load(a.Layout.RunStatus())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.PendingAcknowledgements
+	}
+	plain := add(notifications.Notification{Kind: notifications.KindRun, Title: "FYI", Routine: "r", URL: "https://example.com/fyi"})
+	asked := add(notifications.Notification{Kind: notifications.KindRun, Title: "Ana asked for a review", Body: "b",
+		Acknowledge: true, Routine: "r", URL: "https://github.com/o/r/pull/2"})
+	if err := a.SyncStatus(time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := runstatus.Load(a.Layout.RunStatus()); s.Health != runstatus.HealthAttention || s.PendingAcknowledgements != 1 {
+		t.Fatalf("before: %+v", s)
+	}
+	// One that doesn't wait: nothing changes.
+	if got := click(plain); got.Acknowledged || got.Action != "open-url" {
+		t.Fatalf("plain click: %+v", got)
+	}
+	if n := get(plain); n.AcknowledgedAt != nil {
+		t.Fatalf("plain acknowledged: %+v", n)
+	}
+	if w := waiting(); w != 1 {
+		t.Fatalf("after a plain click: %d waiting", w)
+	}
+	// One that waits: acknowledged, and opened as before.
+	if got := click(asked); got != (ClickOutput{Notification: asked, Action: "open-url", URL: "https://github.com/o/r/pull/2", Acknowledged: true}) {
+		t.Fatalf("waiting click: %+v", got)
+	}
+	n := get(asked)
+	if n.AcknowledgedAt == nil || n.Waiting() {
+		t.Fatalf("not acknowledged: %+v", n)
+	}
+	if w := waiting(); w != 0 {
+		t.Fatalf("after the click: %d waiting", w)
+	}
+	// Clicked again: acknowledged already, its time left alone.
+	if got := click(asked); got.Acknowledged {
+		t.Fatalf("second click: %+v", got)
+	}
+	if again := get(asked); !again.AcknowledgedAt.Equal(*n.AcknowledgedAt) {
+		t.Fatalf("time moved: %v, was %v", again.AcknowledgedAt, n.AcknowledgedAt)
+	}
+	if out, err := cli(t, cfg, "notifications", "open", asked); err != nil || strings.Contains(out, "acknowledged") {
+		t.Fatalf("text, acknowledged already: %s %v", out, err)
+	}
+	if _, err := cli(t, cfg, "notifications", "open", "nope"); err == nil {
+		t.Fatal("opened an unknown notification")
+	}
+}
+
 func lastRunID(t *testing.T, a *engine.App, routine string) string {
 	t.Helper()
 	run := lastRun(a, routine)

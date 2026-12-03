@@ -370,7 +370,7 @@ commands:
     jsonOutput: cli/notifications-list.schema.json
   - command: notifications open
     usage: autono notifications open <id> [flags]
-    summary: Say what clicking a notification shows (frontends call this on a click)
+    summary: Say what clicking a notification shows, and acknowledge it if it waits (frontends call this on a click)
     flags:
       - name: --json
         type: bool

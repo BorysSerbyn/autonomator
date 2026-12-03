@@ -54,6 +54,23 @@ func (a *App) Acknowledge(ids []string, all bool, now time.Time) ([]notification
 	return done, syncWaiting(a.Layout, now)
 }
 
+// Open is a click on a notification (its banner, its row, the menu's
+// line): it returns the notification, and acknowledges it first when it
+// waits, as Acknowledge does (opening it is my seeing it), saying whether
+// it did. One that doesn't wait, or was acknowledged already, is left as it
+// is. Dismissing one never comes here.
+func (a *App) Open(id string, now time.Time) (notifications.Notification, bool, error) {
+	done, err := a.Acknowledge([]string{id}, false, now)
+	if err != nil {
+		return notifications.Notification{}, false, err
+	}
+	if len(done) == 1 {
+		return done[0], true, nil
+	}
+	n, err := notifications.Get(a.Layout.Notifications(), id)
+	return n, false, err
+}
+
 // syncWaiting puts the notifications waiting to be acknowledged in run
 // status, as the notifications file has them.
 func syncWaiting(files Layout, now time.Time) error {

@@ -30,6 +30,10 @@
     "hook": {
       "type": "boolean",
       "description": "Hook is true when Routine names a hook: show the hook's window."
+    },
+    "acknowledged": {
+      "type": "boolean",
+      "description": "Acknowledged is true when the click acknowledged it: it was waiting\nfor me to acknowledge it, and no longer is."
     }
   },
   "additionalProperties": false,
