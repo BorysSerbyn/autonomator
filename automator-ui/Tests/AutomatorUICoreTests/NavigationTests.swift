@@ -119,8 +119,8 @@ import Testing
 @Test func choosingASectionShowsItsOwnScreen() {
     var nav = NavigationState()
     nav.show(.routine("standup"))
-    nav.select(.acknowledgements)
-    #expect(nav.section == .acknowledgements && nav.path.isEmpty && nav.open == [.acknowledgements])
+    nav.select(.notifications)
+    #expect(nav.section == .notifications && nav.path.isEmpty && nav.open == [.notifications])
 }
 
 // Deleted: it closes, and what was opened from it.
@@ -151,7 +151,7 @@ import Testing
 @Test func destinationsAreNamedAsTheSidebarAndTheirItems() {
     #expect(
         SidebarSection.allCases.map(\.title) == [
-            "Routines", "Hooks", "Acknowledgements", "Setup", "Settings", "Updates",
+            "Routines", "Hooks", "Notifications", "Setup", "Settings", "Updates",
         ])
     #expect(SidebarSection.groups.flatMap { $0 } == SidebarSection.allCases)
     #expect(Destination.routine("standup").title == "standup")
@@ -168,7 +168,11 @@ import Testing
              "setupLeft":["backend","turn-on"],
              "waiting":[{"id":"a","title":"Hi"}]}
             """.utf8))
-    #expect(SidebarSection.acknowledgements.badge(for: status) == "1")
+    #expect(SidebarSection.notifications.badge(for: status) == "1")
+    // The menu's Notifications says it too; with none waiting, just its name.
+    #expect(SidebarSection.notifications.menuTitle(for: status) == "Notifications (1)")
+    #expect(SidebarSection.notifications.menuTitle(for: nil) == "Notifications")
+    #expect(SidebarSection.settings.menuTitle(for: status) == "Settings")
     #expect(SidebarSection.setup.badge(for: status) == "2 to do")
     #expect(SidebarSection.routines.badge(for: status) == nil)
     #expect(SidebarSection.setup.badge(for: nil) == nil)

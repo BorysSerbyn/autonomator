@@ -66,7 +66,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
                 content.body = note.body ?? ""
                 content.sound = .default
                 content.userInfo = ["id": note.id]
-                if note.needsAcknowledging { content.categoryIdentifier = Self.acknowledgeCategory }
+                if note.waiting { content.categoryIdentifier = Self.acknowledgeCategory }
                 if note.urgent == true { content.interruptionLevel = .timeSensitive }
                 do {
                     try await center.add(UNNotificationRequest(identifier: note.id, content: content, trigger: nil))

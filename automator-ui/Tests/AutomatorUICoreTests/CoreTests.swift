@@ -109,7 +109,8 @@ import Testing
 
 @Test func eachReasonOpensWhatItsAbout() throws {
     // Two hooks on one failing watcher: one reason, about the watcher, which
-    // opens the watcher's window; the others open their run, hook or routine.
+    // opens the watcher's window; the others open their hook or routine, on
+    // the run when there's one (a failed run's, marked failed).
     let json = """
         {"schemaVersion":1,"updatedAt":"2026-11-22T14:55:10Z","health":"error","busy":false,"routines":[],
          "hooks":[{"name":"home-joke","enabled":true,"watcher":"home-key",
@@ -117,18 +118,19 @@ import Testing
                    "problem":"its watcher home-key is failing: can't listen to the keyboard","health":"error"}],
          "reasons":[{"watcher":"home-key",
                      "text":"home-key is failing: can't listen to the keyboard (home-joke and say-hi listen to it)"},
-                    {"routine":"say-hi","hook":true,"text":"say-hi failed","run":"say-hi/r1"},
+                    {"routine":"say-hi","hook":true,"text":"say-hi failed","run":"say-hi/r1","failed":true},
                     {"routine":"wave","hook":true,"text":"wave can't run","detail":"it isn't trusted"},
-                    {"routine":"standup","text":"standup failed","run":"standup/r2"},
+                    {"routine":"standup","text":"standup failed","run":"standup/r2","failed":true},
                     {"routine":"digest","text":"digest can't be scheduled"},
                     {"text":"The scheduler can't work"}]}
         """
     let status = try RunStatus.decode(Data(json.utf8))
     #expect(
         status.reasons?.map(\.target) == [
-            .watcher("home-key"), .hook("say-hi", run: "say-hi/r1"), .hook("wave", run: nil), .run("standup/r2"),
-            .routine("digest"), nil,
+            .watcher("home-key"), .hook("say-hi", run: "say-hi/r1"), .hook("wave", run: nil),
+            .routine("standup", run: "standup/r2"), .routine("digest", run: nil), nil,
         ])
+    #expect(status.reasons?.map(\.isFailed) == [false, true, false, true, false, false])
     #expect(status.hook("home-joke")?.watcher == "home-key")
 }
 
@@ -152,8 +154,8 @@ import Testing
     // `notifications list --pending --json`.
     let json = """
         [{"id":"a","at":"2026-11-19T09:21:03.5-05:00","kind":"failure","title":"standup failed","body":"timed out",
-          "routine":"standup","run":"standup/2026-11-19T092001"},
-         {"id":"b","at":"2026-11-19T10:00:00Z","kind":"app","title":"Updated to 2.2.0"}]
+          "routine":"standup","run":"standup/2026-11-19T092001","source":"system","waiting":false},
+         {"id":"b","at":"2026-11-19T10:00:00Z","kind":"app","title":"Updated to 2.2.0","source":"system","waiting":false}]
         """
     let list = try CoreJSON.decoder().decode([CoreNotification].self, from: Data(json.utf8))
     #expect(list.map(\.id) == ["a", "b"])
@@ -898,15 +900,32 @@ private func permissionFlippingCLI() throws -> CLI {
     await turnOn.statusChanged()
 }
 
-// MARK: Acknowledgements
+// MARK: Notifications
 
 private let waitingNote = """
     [{"id":"n7","at":"2026-11-23T09:00:00Z","kind":"run","title":"Scout found a match","body":"3 new listings",
-      "routine":"marco-scout","run":"marco-scout/2026-11-23T090000","acknowledge":true}]
+      "routine":"marco-scout","run":"marco-scout/2026-11-23T090000","acknowledge":true,"source":"run","waiting":true}]
     """
 
+/// A page of notifications as the core lists them: n1 the newest.
+private func notesJSON(_ count: Int, source: String = "system") -> String {
+    let notes = (1...max(count, 1)).prefix(count).map {
+        #"{"id":"n\#($0)","at":"2026-11-23T09:00:00Z","kind":"app","title":"Note \#($0)","source":"\#(source)","waiting":false}"#
+    }
+    return "[\(notes.joined(separator: ","))]"
+}
+
+private func waitingStatus(_ ids: [String]) throws -> RunStatus {
+    try RunStatus.decode(
+        Data(
+            """
+            {"schemaVersion":1,"updatedAt":"2026-11-23T09:00:00Z","health":"error","busy":false,"routines":[],
+             "waiting":[\(ids.map { #"{"id":"\#($0)","title":"t"}"# }.joined(separator: ","))]}
+            """.utf8))
+}
+
 @Test func decodesWhatWaitsForAcknowledging() throws {
-    // The reason that's the menu's status line opens the Acknowledgements window.
+    // The reason that's the menu's status line opens Notifications.
     let status = try RunStatus.decode(
         Data(
             """
@@ -915,124 +934,93 @@ private let waitingNote = """
              "reasons":[{"text":"(2) Acknowledgements pending","detail":"a\\nb","acknowledge":true},
                         {"routine":"digest","text":"digest can't be scheduled"}]}
             """.utf8))
-    #expect(status.reasons?.map(\.target) == [.acknowledgements, .routine("digest")])
+    #expect(status.reasons?.map(\.target) == [.notifications, .routine("digest", run: nil)])
     #expect(status.waiting?.map(\.id) == ["n7", "n8"])
+    // Whether one waits, and its source, are the core's.
     let notes = try CoreJSON.decoder().decode([CoreNotification].self, from: Data(waitingNote.utf8))
-    #expect(notes[0].needsAcknowledging)
-    let acked = try CoreJSON.decoder().decode(
-        [CoreNotification].self,
-        from: Data(
-            waitingNote.replacingOccurrences(
-                of: #""acknowledge":true"#, with: #""acknowledge":true,"acknowledgedAt":"2026-11-23T09:05:00Z""#
-            )
-            .utf8))
-    #expect(!acked[0].needsAcknowledging)
+    #expect(notes[0].waiting && notes[0].source == .run)
+}
+
+@Test func eachPillIsACoreFilter() {
+    #expect(NotificationFilter.allCases.map(\.title) == ["Needs acknowledgement", "System", "Routines & hooks"])
+    #expect(
+        NotificationFilter.allCases.map(\.arguments) == [
+            ["--waiting"], ["--source", "system"], ["--source", "run"],
+        ])
 }
 
 @MainActor
-@Test func acknowledgingRunsTheCoresCommands() async throws {
+@Test func notificationsLoadAPageAndShowMore() async throws {
     let (cli, log) = try scriptedCLI([
-        "notifications list --waiting --json": waitingNote,
-        "notifications list --acknowledged --json": "[]",
+        "notifications list --limit 51 --json": notesJSON(51),
+        "notifications list --limit 101 --json": notesJSON(60),
+    ])
+    let model = NotificationsModel(cli: cli)
+    await model.update(try waitingStatus(["n7", "n8"]))
+    #expect(model.waitingCount == 2)
+    // A page, and more to show.
+    #expect(model.notes.count == 50 && model.more && model.notes.first?.id == "n1")
+    await model.showMore()
+    #expect(model.notes.count == 60 && !model.more)
+    #expect(ran(log) == ["notifications list --limit 51 --json", "notifications list --limit 101 --json"])
+}
+
+@MainActor
+@Test func aPillFiltersAndChosenAgainShowsEveryOne() async throws {
+    let (cli, log) = try scriptedCLI([
+        "notifications list --limit 51 --json": notesJSON(3),
+        "notifications list --waiting --limit 51 --json": waitingNote,
+        "notifications list --source system --limit 51 --json": notesJSON(2),
+        "notifications list --source run --limit 51 --json": "[]",
+    ])
+    let model = NotificationsModel(cli: cli)
+    await model.load()
+    await model.choose(.waiting)
+    #expect(model.filter == .waiting && model.notes.map(\.id) == ["n7"])
+    await model.choose(.system)
+    #expect(model.filter == .system && model.notes.count == 2)
+    await model.choose(.run)
+    #expect(model.notes.isEmpty && model.loaded)
+    await model.choose(.run)
+    #expect(model.filter == nil && model.notes.count == 3)
+    #expect(
+        ran(log) == [
+            "notifications list --limit 51 --json", "notifications list --waiting --limit 51 --json",
+            "notifications list --source system --limit 51 --json",
+            "notifications list --source run --limit 51 --json", "notifications list --limit 51 --json",
+        ])
+}
+
+@MainActor
+@Test func acknowledgingAndClickingRunTheCoresCommands() async throws {
+    let (cli, log) = try scriptedCLI([
+        "notifications list --limit 51 --json": waitingNote,
         "notifications ack n7 --json": #"{"acknowledged":[]}"#,
         "notifications ack --all --json": "!the notifications file is locked",
+        "notifications open n7 --json":
+            #"{"notification":"n7","action":"show-run","routine":"marco-scout","run":"marco-scout/2026-11-23T090000"}"#,
     ])
-    let model = Acknowledgements(cli: cli)
-    let status = { (ids: [String]) in
-        try RunStatus.decode(
-            Data(
-                """
-                {"schemaVersion":1,"updatedAt":"2026-11-23T09:00:00Z","health":"error","busy":false,"routines":[],
-                 "pendingAcknowledgements":\(ids.count),"waiting":[\(ids.map { #"{"id":"\#($0)","title":"t"}"# }.joined(separator: ","))]}
-                """.utf8))
-    }
-    await model.update(try status(["n7"]))
-    #expect(model.waiting.map(\.title) == ["Scout found a match"])
-    // The same notifications waiting (a heartbeat): not read again.
-    await model.update(try status(["n7"]))
+    let model = NotificationsModel(cli: cli)
     await model.acknowledge("n7")
     #expect(model.error == nil && model.acknowledging.isEmpty)
     await model.acknowledgeAll()
     #expect(model.error == "the notifications file is locked")
+    let click = await model.click("n7")
+    #expect(click?.action == .show_hyphen_run && click?.routine == "marco-scout" && model.error == nil)
     #expect(
         ran(log) == [
-            "notifications list --waiting --json", "notifications list --acknowledged --json",
-            "notifications ack n7 --json", "notifications list --waiting --json",
-            "notifications list --acknowledged --json", "notifications ack --all --json",
-            "notifications list --waiting --json", "notifications list --acknowledged --json",
+            "notifications ack n7 --json", "notifications list --limit 51 --json",
+            "notifications ack --all --json", "notifications list --limit 51 --json",
+            "notifications open n7 --json",
         ])
 }
 
-/// A core whose notifications change as they're acknowledged: n7 waits
-/// until `notifications ack n7`, then it's the last acknowledged; seven
-/// older ones were acknowledged before (p1 first).
-private func acknowledgingCLI() throws -> CLI {
-    let dir = FileManager.default.temporaryDirectory.appending(path: "automator-ui-test-\(UUID().uuidString)")
-    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    let older = (1...7).map {
-        #"{"id":"p\#($0)","at":"2026-11-20T09:00:00Z","kind":"run","title":"Past \#($0)","acknowledge":true,"#
-            + #""acknowledgedAt":"2026-11-20T1\#($0):00:00Z"}"#
-    }
-    let n7Acked =
-        #"{"id":"n7","at":"2026-11-23T09:00:00Z","kind":"run","title":"Scout found a match","#
-        + #""routine":"marco-scout","run":"marco-scout/2026-11-23T090000","acknowledge":true,"#
-        + #""acknowledgedAt":"2026-11-23T09:05:00Z"}"#
-    try waitingNote.write(to: dir.appending(path: "waiting"), atomically: true, encoding: .utf8)
-    try "[\(older.joined(separator: ","))]".write(to: dir.appending(path: "before"), atomically: true, encoding: .utf8)
-    try "[\((older + [n7Acked]).joined(separator: ","))]".write(
-        to: dir.appending(path: "after"), atomically: true, encoding: .utf8)
-    let script = dir.appending(path: "autono")
-    try """
-    #!/bin/sh
-    cd '\(dir.path)'
-    case "$*" in
-      'notifications list --waiting --json') if [ -f acked ]; then echo '[]'; else cat waiting; fi ;;
-      'notifications list --acknowledged --json') if [ -f acked ]; then cat after; else cat before; fi ;;
-      'notifications ack n7 --json') touch acked; echo '{"acknowledged":[]}' ;;
-      *) echo '{}' ;;
-    esac
-    """.write(to: script, atomically: true, encoding: .utf8)
-    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
-    return CLI(executable: script)
-}
-
 @MainActor
-@Test func pastAcknowledgementsLoadTheMostRecentFirst() async throws {
-    let model = Acknowledgements(cli: try acknowledgingCLI())
+@Test func notificationsSayWhyTheyCouldntBeRead() async throws {
+    let (cli, _) = try scriptedCLI(["notifications list --limit 51 --json": "!the notifications file is locked"])
+    let model = NotificationsModel(cli: cli)
     await model.load()
-    #expect(model.waiting.map(\.id) == ["n7"])
-    #expect(model.pastError == nil)
-    // The last acknowledged first; the most recent few showing, Show More
-    // showing the rest.
-    #expect(model.past.map(\.id) == ["p7", "p6", "p5", "p4", "p3", "p2", "p1"])
-    #expect(model.pastShowing.map(\.id) == ["p7", "p6", "p5", "p4", "p3"])
-    #expect(model.past.allSatisfy { !$0.needsAcknowledging && $0.acknowledgedAt != nil })
-    model.showMorePast()
-    #expect(model.pastShowing.count == 7)
-}
-
-@MainActor
-@Test func acknowledgingOneMovesItToThePast() async throws {
-    let model = Acknowledgements(cli: try acknowledgingCLI())
-    await model.load()
-    #expect(!model.past.contains { $0.id == "n7" })
-    await model.acknowledge("n7")
-    #expect(model.waiting.isEmpty)
-    #expect(model.past.first?.id == "n7")
-    #expect(model.past.first?.title == "Scout found a match")
-    #expect(model.past.count == 8)
-}
-
-@MainActor
-@Test func pastAcknowledgementsSayWhyTheyCouldntBeRead() async throws {
-    let (cli, _) = try scriptedCLI([
-        "notifications list --waiting --json": "[]",
-        "notifications list --acknowledged --json": "!the notifications file is locked",
-    ])
-    let model = Acknowledgements(cli: cli)
-    await model.load()
-    #expect(model.loadError == nil && model.waiting.isEmpty)
-    #expect(model.pastError == "the notifications file is locked")
+    #expect(model.loaded && model.notes.isEmpty && model.loadError == "the notifications file is locked")
 }
 
 @Test func setupsReasonOpensSetup() throws {

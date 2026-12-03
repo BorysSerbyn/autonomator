@@ -7,7 +7,8 @@ import QuartzCore
 /// words (while setup isn't done, its reason "Finish Setup (N to do)…",
 /// opening Setup); Manage Updates… (saying when an update is available or
 /// installing); Routines › (each routine with its status), Hooks › (each
-/// hook with its status, while there are any), Settings; Quit.
+/// hook with its status, while there are any), Notifications (with how many
+/// wait to be acknowledged), Settings; Quit.
 @MainActor
 final class Indicator: NSObject, NSMenuDelegate {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -16,10 +17,9 @@ final class Indicator: NSObject, NSMenuDelegate {
     private let quit: () -> Void
     private let openSettings: () -> Void
     private let openRoutines: () -> Void
-    private let openRoutine: (String) -> Void
-    private let openRun: (String) -> Void
+    private let openRoutine: (String, String?) -> Void
     private let openHooks: () -> Void
-    private let openAcknowledgements: () -> Void
+    private let openNotifications: () -> Void
     private let openHook: (String, String?) -> Void
     private let openWatcher: (String) -> Void
     private let openSetup: () -> Void
@@ -33,22 +33,21 @@ final class Indicator: NSObject, NSMenuDelegate {
     init(
         updates: Updates, quit: @escaping () -> Void, openSettings: @escaping () -> Void,
         openRoutines: @escaping () -> Void,
-        openRoutine: @escaping (String) -> Void, openRun: @escaping (String) -> Void,
+        openRoutine: @escaping (String, String?) -> Void,
         openHooks: @escaping () -> Void, openHook: @escaping (String, String?) -> Void,
-        openAcknowledgements: @escaping () -> Void,
+        openNotifications: @escaping () -> Void,
         openWatcher: @escaping (String) -> Void, openSetup: @escaping () -> Void
     ) {
         self.openSetup = openSetup
         self.openWatcher = openWatcher
         self.openHooks = openHooks
-        self.openAcknowledgements = openAcknowledgements
+        self.openNotifications = openNotifications
         self.openHook = openHook
         self.updates = updates
         self.quit = quit
         self.openSettings = openSettings
         self.openRoutines = openRoutines
         self.openRoutine = openRoutine
-        self.openRun = openRun
         super.init()
         // Where it sits is the user's (⌘-drag); macOS remembers it under this
         // name, so it stays put across updates and restarts.
@@ -79,6 +78,11 @@ final class Indicator: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         menu.addItem(routinesItem())
         if let hooks = hooksItem() { menu.addItem(hooks) }
+        let notifications = NSMenuItem(
+            title: SidebarSection.notifications.menuTitle(for: status), action: #selector(notificationsChosen),
+            keyEquivalent: "")
+        notifications.target = self
+        menu.addItem(notifications)
         let settings = NSMenuItem(title: "Settings", action: #selector(settingsChosen), keyEquivalent: ",")
         settings.target = self
         menu.addItem(settings)
@@ -89,6 +93,8 @@ final class Indicator: NSObject, NSMenuDelegate {
     }
 
     @objc private func settingsChosen() { openSettings() }
+
+    @objc private func notificationsChosen() { openNotifications() }
 
     /// Quit stops the scheduler too, then quits (the app's quit).
     @objc private func quitChosen() { quit() }
@@ -113,7 +119,7 @@ final class Indicator: NSObject, NSMenuDelegate {
                 item.target = self
                 item.representedObject = routine.name
                 item.view = RoutineMenuView(name: routine.name, summary: routine.summary, health: routine.health) {
-                    [weak self] in self?.openRoutine(routine.name)
+                    [weak self] in self?.openRoutine(routine.name, nil)
                 }
                 submenu.addItem(item)
             }
@@ -162,7 +168,7 @@ final class Indicator: NSObject, NSMenuDelegate {
 
     /// A routine chosen from the keyboard (a click goes through its view).
     @objc private func routineChosen(_ item: NSMenuItem) {
-        if let name = item.representedObject as? String { openRoutine(name) }
+        if let name = item.representedObject as? String { openRoutine(name, nil) }
     }
 
     /// Routine rows draw their own highlight: redraw them as it moves.
@@ -171,10 +177,11 @@ final class Indicator: NSObject, NSMenuDelegate {
     }
 
     /// What the status is, in the core's words: why it's red (each reason
-    /// opens what it's about, `RunStatusReason.target`: the Acknowledgements
-    /// window for "(2) Acknowledgements pending"; the run; a hook's
-    /// window, on its run if it names one, else on its Turn On review if it
-    /// needs one; a routine's with no run; a watcher's), or its summary.
+    /// opens what it's about, `RunStatusReason.target`: Notifications for
+    /// "(2) Acknowledgements pending"; a routine's or hook's window, on its
+    /// run if it names one, else on its Turn On review if it needs one; a
+    /// watcher's; one about a failed run has a red dot before it), or its
+    /// summary.
     private func statusItems() -> [NSMenuItem] {
         guard RunStatus.responding(status), let status else {
             return [NSMenuItem(title: "Not responding", action: nil, keyEquivalent: "")]
@@ -183,19 +190,20 @@ final class Indicator: NSObject, NSMenuDelegate {
             return reasons.map { reason in
                 var click: (() -> Void)?
                 switch reason.target {
-                case .acknowledgements: click = { [weak self] in self?.openAcknowledgements() }
+                case .notifications: click = { [weak self] in self?.openNotifications() }
                 // Setup's steps, turning on what isn't trusted among them.
                 case .setup: click = { [weak self] in self?.openSetup() }
                 case .watcher(let watcher): click = { [weak self] in self?.openWatcher(watcher) }
                 case .hook(let hook, let run): click = { [weak self] in self?.openHook(hook, run) }
-                case .run(let id): click = { [weak self] in self?.openRun(id) }
-                // Its window, on its Turn On review when it needs turning on.
-                case .routine(let routine): click = { [weak self] in self?.openRoutine(routine) }
+                // Its window, on the run; with none, on its Turn On review
+                // when it needs turning on.
+                case .routine(let routine, let run): click = { [weak self] in self?.openRoutine(routine, run) }
                 case nil: break
                 }
                 return textItem(
                     MenuTextView(
-                        text: reason.text, detail: reason.detail, lines: 2, dimmed: click == nil, onClick: click))
+                        text: reason.text, detail: reason.detail, lines: 2, dimmed: click == nil,
+                        dot: reason.isFailed ? .systemRed : nil, onClick: click))
             }
         }
         return [NSMenuItem(title: status.summary ?? "", action: nil, keyEquivalent: "")]

@@ -25,7 +25,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
 
     private var routinesModel: RoutinesModel?
     private var hooksModel: HooksModel?
-    private var acknowledgementsModel: Acknowledgements?
+    private var notificationsModel: NotificationsModel?
     private var setupModel: SetupViewModel?
     private var settingsModel: SettingsModel?
     private var templateUpdatesModel: TemplateUpdates?
@@ -119,7 +119,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         let open = Set(next.open)
         if !open.contains(.routines) { routinesModel = nil }
         if !open.contains(.hooks) { hooksModel = nil }
-        if !open.contains(.acknowledgements) { acknowledgementsModel = nil }
+        if !open.contains(.notifications) { notificationsModel = nil }
         if !open.contains(.setup) { setupModel = nil }
         // Another screen shown over it skips nothing: they're offered at the
         // next launch (only closing the window, or Not now, is choosing).
@@ -144,9 +144,9 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         case .hooks:
             guard hooksModel == nil else { return false }
             hooksModel = HooksModel(cli: cli, status: status)
-        case .acknowledgements:
-            guard acknowledgementsModel == nil else { return false }
-            acknowledgementsModel = Acknowledgements(cli: cli)
+        case .notifications:
+            guard notificationsModel == nil else { return false }
+            notificationsModel = NotificationsModel(cli: cli)
         case .setup:
             guard setupModel == nil else { return false }
             let model = SetupViewModel(
@@ -188,8 +188,8 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         switch destination {
         case .routines: routinesModel?.load()
         case .hooks: hooksModel?.load()
-        case .acknowledgements:
-            if let model = acknowledgementsModel { Task { await model.load() } }
+        case .notifications:
+            if let model = notificationsModel { Task { await model.update(status) } }
         case .setup: setupModel?.load()
         case .settings: settingsModel?.load()  // what changed elsewhere since it was last shown
         case .updates: updates.opened()
@@ -227,6 +227,24 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         }
     }
 
+    /// A notification clicked in Notifications: what the core says it
+    /// opens (`notifications open`), as a click on the notification itself
+    /// does: its link, in the default browser; its run, in its routine's
+    /// (or hook's) screen; Updates; Setup; or Routines. A screen opens on
+    /// top of Notifications.
+    private func open(_ click: Components.Schemas.ClickOutput) {
+        switch click.action {
+        case .open_hyphen_url:
+            if let link = click.url, let url = URL(string: link) { NSWorkspace.shared.open(url) }
+        case .show_hyphen_run:
+            guard let routine = click.routine else { return }
+            push(click.hook == true ? .hook(routine) : .routine(routine), run: click.run)
+        case .show_hyphen_updates: push(.updates)
+        case .show_hyphen_setup: push(.setup)
+        case .show_hyphen_app: push(.routines)
+        }
+    }
+
     // MARK: Run status
 
     func update(_ status: RunStatus?) {
@@ -236,7 +254,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         for model in routineModels.values { model.update(status) }
         for model in hookModels.values { model.update(status) }
         for model in watcherModels.values { model.update(status) }
-        if let model = acknowledgementsModel { Task { await model.update(status) } }
+        if let model = notificationsModel { Task { await model.update(status) } }
     }
 
     // MARK: The window
@@ -286,7 +304,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
             self.settingsOpenGroups = self.settingsModel?.expanded ?? self.settingsOpenGroups
             self.routinesModel = nil
             self.hooksModel = nil
-            self.acknowledgementsModel = nil
+            self.notificationsModel = nil
             self.setupModel = nil
             self.settingsModel = nil
             if let model = self.templateUpdatesModel { self.leftUndecided(model) }
@@ -328,11 +346,9 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
                     turnOn: { [weak self] in self?.push(.hook($0), review: true) },
                     openWatcher: { [weak self] in self?.push(.watcher($0)) })
             }
-        case .acknowledgements:
-            if let model = acknowledgementsModel {
-                AcknowledgementsView(model: model) { [weak self] name, run, hook in
-                    self?.push(hook ? .hook(name) : .routine(name), run: run)
-                }
+        case .notifications:
+            if let model = notificationsModel {
+                NotificationsView(model: model) { [weak self] click in self?.open(click) }
             }
         case .setup:
             if let model = setupModel { SetupView(model: model) }
@@ -435,7 +451,7 @@ extension SidebarSection {
         switch self {
         case .routines: "clock"
         case .hooks: "bolt"
-        case .acknowledgements: "checkmark.bubble"
+        case .notifications: "bell"
         case .setup: "checklist"
         case .settings: "gearshape"
         case .updates: "arrow.down.circle"

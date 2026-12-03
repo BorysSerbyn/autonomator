@@ -5,14 +5,14 @@ import Foundation
 /// What it shows is a NavigationState; the Linux windows app follows the
 /// same rules (automator-tray/windows/internal/nav).
 public enum SidebarSection: String, CaseIterable, Hashable, Sendable {
-    case routines, hooks, acknowledgements, setup, settings, updates
+    case routines, hooks, notifications, setup, settings, updates
 
     /// Its name in the sidebar.
     public var title: String {
         switch self {
         case .routines: "Routines"
         case .hooks: "Hooks"
-        case .acknowledgements: "Acknowledgements"
+        case .notifications: "Notifications"
         case .setup: "Setup"
         case .settings: "Settings"
         case .updates: "Updates"
@@ -24,7 +24,7 @@ public enum SidebarSection: String, CaseIterable, Hashable, Sendable {
         switch self {
         case .routines: .routines
         case .hooks: .hooks
-        case .acknowledgements: .acknowledgements
+        case .notifications: .notifications
         case .setup: .setup
         case .settings: .settings
         case .updates: .updates
@@ -33,7 +33,7 @@ public enum SidebarSection: String, CaseIterable, Hashable, Sendable {
 
     /// The sidebar's groups: what runs, then the app's own.
     public static let groups: [[SidebarSection]] = [
-        [.routines, .hooks, .acknowledgements], [.setup, .settings, .updates],
+        [.routines, .hooks, .notifications], [.setup, .settings, .updates],
     ]
 
     /// What the sidebar shows beside it, from run status: how many
@@ -41,7 +41,7 @@ public enum SidebarSection: String, CaseIterable, Hashable, Sendable {
     /// (nil: nothing). Updates' is the menu's note, which run status doesn't hold.
     public func badge(for status: RunStatus?) -> String? {
         switch self {
-        case .acknowledgements:
+        case .notifications:
             let n = status?.waiting?.count ?? 0
             return n > 0 ? "\(n)" : nil
         case .setup:
@@ -50,12 +50,19 @@ public enum SidebarSection: String, CaseIterable, Hashable, Sendable {
         default: return nil
         }
     }
+
+    /// Its item in the menu bar's menu: Notifications says how many wait to
+    /// be acknowledged, as its badge does ("Notifications (2)").
+    public func menuTitle(for status: RunStatus?) -> String {
+        guard self == .notifications, let waiting = badge(for: status) else { return title }
+        return "\(title) (\(waiting))"
+    }
 }
 
 /// Something the window shows: a section's own screen, or one routine's,
 /// hook's or watcher's.
 public enum Destination: Hashable, Sendable {
-    case routines, hooks, acknowledgements, setup, settings, updates
+    case routines, hooks, notifications, setup, settings, updates
     /// The installs whose template changed in this version, to override or
     /// not: opened when the app starts after an update changed some, over
     /// Updates (Back goes to what's new).
@@ -71,7 +78,7 @@ public enum Destination: Hashable, Sendable {
         switch self {
         case .routines, .routine: .routines
         case .hooks, .hook, .watcher: .hooks
-        case .acknowledgements: .acknowledgements
+        case .notifications: .notifications
         case .setup: .setup
         case .settings: .settings
         case .updates, .templateUpdates: .updates

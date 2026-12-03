@@ -49,9 +49,9 @@ public typealias RunStatusReason = Components.Schemas.RunStatusReason
 extension RunStatusReason {
     /// What choosing a reason opens.
     public enum Target: Equatable, Sendable {
-        /// The Acknowledgements window: notifications waiting for me
+        /// Notifications: those waiting for me among them
         /// ("(2) Acknowledgements pending").
-        case acknowledgements
+        case notifications
         /// The Setup window: setup's steps still to do, among them turning
         /// on what isn't trusted, one after another.
         case setup
@@ -59,20 +59,22 @@ extension RunStatusReason {
         case watcher(String)
         /// A hook's window, on its run if it names one.
         case hook(String, run: String?)
-        /// The run's report.
-        case run(String)
-        /// A routine's window (nothing ran: it isn't trusted, say).
-        case routine(String)
+        /// A routine's window, on its run if it names one (a run that
+        /// failed); with none, nothing ran (it isn't trusted, say).
+        case routine(String, run: String?)
     }
 
     /// What choosing it opens, from what it's about (nil: nothing).
     public var target: Target? {
-        if acknowledge == true { return .acknowledgements }
+        if acknowledge == true { return .notifications }
         if setup == true { return .setup }
         if let watcher, !watcher.isEmpty { return .watcher(watcher) }
-        if hook == true, let routine, !routine.isEmpty { return .hook(routine, run: run) }
-        if let run, !run.isEmpty { return .run(run) }
-        if let routine, !routine.isEmpty { return .routine(routine) }
-        return nil
+        guard let routine, !routine.isEmpty else { return nil }
+        let run = run?.isEmpty == false ? run : nil
+        return hook == true ? .hook(routine, run: run) : .routine(routine, run: run)
     }
+
+    /// Whether it's about a run that failed (needs a sign-in, was skipped
+    /// or missed): the menu marks it with a red dot.
+    public var isFailed: Bool { failed == true }
 }

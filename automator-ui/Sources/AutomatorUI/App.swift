@@ -44,11 +44,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             updates: updates, quit: { [weak self] in self?.quit() },
             openSettings: { [weak self] in self?.window?.show(.settings) },
             openRoutines: { [weak self] in self?.window?.show(.routines) },
-            openRoutine: { [weak self] name in self?.window?.show(.routine(name), review: true) },
-            openRun: { [weak self] id in self?.openRun(id) },
+            openRoutine: { [weak self] name, run in self?.window?.show(.routine(name), run: run, review: run == nil) },
             openHooks: { [weak self] in self?.window?.show(.hooks) },
             openHook: { [weak self] name, run in self?.window?.show(.hook(name), run: run, review: run == nil) },
-            openAcknowledgements: { [weak self] in self?.window?.show(.acknowledgements) },
+            openNotifications: { [weak self] in self?.window?.show(.notifications) },
             openWatcher: { [weak self] name in self?.window?.show(.watcher(name)) },
             openSetup: { [weak self] in self?.window?.show(.setup) })
         notifier.setUp(cli: cli) { [weak self] click in self?.show(click) }
@@ -141,15 +140,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window?.show(.setup)
         } else {
             window?.show(.routines)
-        }
-    }
-
-    private func openRun(_ id: String) {
-        guard let cli else { return }
-        Task {
-            if let failure = await cli.background({ $0.openRun(id) }) {
-                showAlert("Couldn't open the run", failure.message)
-            }
         }
     }
 
