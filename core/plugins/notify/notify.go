@@ -36,7 +36,7 @@ func serve(h pluginapi.Host) (*sdk.Server, error) {
 	s := sdk.NewServer(&sdk.Implementation{Name: Name, Version: "1"}, nil)
 	type in struct {
 		Title       string `json:"title" jsonschema:"short, like a headline"`
-		Body        string `json:"body,omitempty" jsonschema:"a sentence or two; required with acknowledge, where it may be long (a whole report): the banner shows its start, the app's Acknowledgements window all of it"`
+		Body        string `json:"body,omitempty" jsonschema:"a sentence or two; required with acknowledge, where it may be long (a whole report): the banner shows its start, the app's Notifications screen its first lines (its row copies all of it)"`
 		URL         string `json:"url,omitempty" jsonschema:"a link (http or https) it's about, such as a pull request: clicking the notification opens it"`
 		Urgent      bool   `json:"urgent,omitempty" jsonschema:"only for something I must see now: it breaks through focus modes"`
 		Acknowledge bool   `json:"acknowledge,omitempty" jsonschema:"true when I must act on it, e.g. someone asked me for something: it waits, with an Acknowledge button, and the app's status stays red until I acknowledge it"`

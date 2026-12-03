@@ -21,6 +21,8 @@ autono settings reset llm.backend         # back to the default
 | `llm.usage-limit` | `90%` | With `claude-code`: see [[#Usage limit]] |
 | `llm.budget.window`, `llm.budget.window-usd`, `llm.budget.weekly-usd` | `5h`, `2`, `20` | With `claude-api`: see [[#Usage limit]] |
 | `history.retention-days` | `90` | How long run history and logs are kept |
+| `notifications.max-kept` | `200` | How many of the app's notifications are kept, the newest (at least 50); ones waiting for you to acknowledge them are kept besides |
+| `notifications.retention-days` | `30` | How long the app's notifications are kept; ones waiting for you to acknowledge them are kept until you do |
 | `runs.failure-notifications` | `true` | The app's own notification when a run fails, needs a sign-in, is missed or skipped |
 | `plugins.open-apps` | `true` | Keep open the apps plugins need (iMCP, say): the scheduler opens one in the background while a routine or hook that's on uses it. Off, setup says when one isn't running |
 | `memories.max-chars` | `4000` | How much each memories file may hold |
