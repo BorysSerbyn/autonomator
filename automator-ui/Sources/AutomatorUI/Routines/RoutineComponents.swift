@@ -22,8 +22,8 @@ extension RunStatus {
     func routine(_ name: String) -> RoutineStatus? { routines.first { $0.name == name } }
 }
 
-/// A routine's health as the core judged it: ok green, error red, anything
-/// else (none: paused) grey.
+/// A health as the core judged it: ok green, attention yellow, error red,
+/// anything else (none: paused) grey.
 struct HealthDot: View {
     let health: String?
     var size: CGFloat = 9
