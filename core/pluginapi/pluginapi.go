@@ -147,7 +147,8 @@ type Notice struct {
 	Urgent bool
 	// Acknowledge makes it wait for me to acknowledge it: the app's
 	// frontends show it with an Acknowledge button and list it until I do,
-	// and the app's health is error meanwhile.
+	// and the app's health is attention meanwhile (unless something makes
+	// it error).
 	Acknowledge bool
 }
 

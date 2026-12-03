@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -57,5 +58,29 @@ func TestStatusWatchNotOverMCP(t *testing.T) {
 	props := tools["status"].tool.InputSchema.(map[string]any)["properties"].(map[string]any)
 	if _, ok := props["watch"]; ok {
 		t.Fatal("status --watch is an MCP argument")
+	}
+}
+
+// status in words: health, its summary when it has one, then the reasons;
+// attention says what needs acknowledging, and with error it's among them.
+func TestPrintStatus(t *testing.T) {
+	until := time.Now().Add(time.Minute)
+	acks := runstatus.Reason{Acknowledge: true, Text: "Needs acknowledgement"}
+	for name, tc := range map[string]struct {
+		s    runstatus.Status
+		want string
+	}{
+		"ok":        {runstatus.Status{Health: runstatus.HealthOK, Summary: "All good"}, "ok: All good\n"},
+		"none":      {runstatus.Status{Health: runstatus.HealthNone, Summary: "No routines enabled"}, "none: No routines enabled\n"},
+		"attention": {runstatus.Status{Health: runstatus.HealthAttention, Reasons: []runstatus.Reason{acks}}, "attention\n- Needs acknowledgement\n"},
+		"error": {runstatus.Status{Health: runstatus.HealthError, Reasons: []runstatus.Reason{{Text: "standup failed", Failed: true}, acks}},
+			"error\n- standup failed\n- Needs acknowledgement\n"},
+	} {
+		tc.s.ValidUntil = &until
+		var b strings.Builder
+		printStatus(&b, &tc.s)
+		if b.String() != tc.want {
+			t.Errorf("%s: %q, want %q", name, b.String(), tc.want)
+		}
 	}
 }

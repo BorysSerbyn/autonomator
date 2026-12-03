@@ -3,8 +3,8 @@
 // built only on pluginapi, for apps that list it in their plugins. Every
 // notification is handed to the app (pluginapi.Host.Notify), which shows it
 // as one of its own about the run: a click opens its link (url) or else the
-// run, and one to acknowledge has an Acknowledge button and keeps the app
-// red until I acknowledge it.
+// run, and one to acknowledge has an Acknowledge button and keeps the app's
+// status asking for my attention until I acknowledge it.
 package notify
 
 import (
@@ -39,7 +39,7 @@ func serve(h pluginapi.Host) (*sdk.Server, error) {
 		Body        string `json:"body,omitempty" jsonschema:"a sentence or two; required with acknowledge, where it may be long (a whole report): the banner shows its start, the app's Notifications screen its first lines (its row copies all of it)"`
 		URL         string `json:"url,omitempty" jsonschema:"a link (http or https) it's about, such as a pull request: clicking the notification opens it"`
 		Urgent      bool   `json:"urgent,omitempty" jsonschema:"only for something I must see now: it breaks through focus modes"`
-		Acknowledge bool   `json:"acknowledge,omitempty" jsonschema:"true when I must act on it, e.g. someone asked me for something: it waits, with an Acknowledge button, and the app's status stays red until I acknowledge it"`
+		Acknowledge bool   `json:"acknowledge,omitempty" jsonschema:"true when I must act on it, e.g. someone asked me for something: it waits, with an Acknowledge button, and the app's status asks for my attention until I acknowledge it"`
 	}
 	sdk.AddTool(s, &sdk.Tool{
 		Name: "notify_me",
@@ -47,7 +47,7 @@ func serve(h pluginapi.Host) (*sdk.Server, error) {
 			"not for routine progress. Give url when it's about something with a link (a pull request, a thread): " +
 			"clicking the notification opens it; without one, clicking opens this run's details. " +
 			"Set acknowledge for what I must act on and mustn't miss (one notification per thing, e.g. each request " +
-			"someone made of me): it waits for me to acknowledge it, and the app shows red until I do; " +
+			"someone made of me): it waits for me to acknowledge it, and the app's status asks for my attention until I do; " +
 			"plain notifications are for what's only worth knowing.",
 		Annotations: &sdk.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: new(false), OpenWorldHint: new(false)},
 	}, func(_ context.Context, _ *sdk.CallToolRequest, args in) (*sdk.CallToolResult, any, error) {

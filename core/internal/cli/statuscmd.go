@@ -25,7 +25,8 @@ func newStatusCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "status",
 		Short: "Show the app's status: health, why, and each routine's last and next run",
-		Long: "The run status the scheduler keeps: health (ok, error, none) with the reasons, whether a routine " +
+		Long: "The run status the scheduler keeps: health (error: something's wrong; attention: nothing is, but " +
+			"something waits for me to acknowledge it; ok; none: no routines on) with the reasons, whether a routine " +
 			"is running, and each routine's last and next run. Past validUntil the scheduler isn't responding. " +
 			"--watch prints it again, one JSON line each time it changes, until stopped (frontends follow it so).",
 		Annotations: readOnly(),
@@ -87,13 +88,14 @@ func watchStatus(ctx context.Context, path string, w io.Writer) error {
 	}
 }
 
-// printStatus is the status in words.
+// printStatus is the status in words: health, with its summary when it has
+// one (the reasons follow when it's error or attention).
 func printStatus(w io.Writer, s *runstatus.Status) {
-	summary := s.Summary
-	if summary == "" {
-		summary = string(s.Health)
+	if s.Summary != "" {
+		fmt.Fprintf(w, "%s: %s\n", s.Health, s.Summary)
+	} else {
+		fmt.Fprintln(w, s.Health)
 	}
-	fmt.Fprintf(w, "%s: %s\n", s.Health, summary)
 	if s.ValidUntil == nil || time.Now().After(*s.ValidUntil) {
 		fmt.Fprintf(w, "The scheduler isn't responding (no recent heartbeat): `%s login-items start` starts it, `%s doctor` says more.\n",
 			product.Command, product.Command)

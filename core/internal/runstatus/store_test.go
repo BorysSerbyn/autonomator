@@ -400,7 +400,7 @@ func TestOneReasonPerWatcher(t *testing.T) {
 	}
 }
 
-// A notification waiting to be acknowledged makes health error, with a
+// A notification waiting to be acknowledged makes health attention, with a
 // reason to choose; none waiting, health is what it otherwise is.
 func TestWaitingNotifications(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
@@ -416,7 +416,7 @@ func TestWaitingNotifications(t *testing.T) {
 		return s
 	}
 	s := set(Waiting{ID: "1", Title: "Ana asked for the report"})
-	if s.Health != HealthError || s.PendingAcknowledgements != 1 || len(s.Reasons) != 1 || !s.Reasons[0].Acknowledge ||
+	if s.Health != HealthAttention || s.PendingAcknowledgements != 1 || len(s.Reasons) != 1 || !s.Reasons[0].Acknowledge ||
 		s.Reasons[0].Text != "Needs acknowledgement" || s.Reasons[0].Detail != "Ana asked for the report" {
 		t.Fatalf("one waiting: %+v", s)
 	}
@@ -482,4 +482,113 @@ func TestReasonFailed(t *testing.T) {
 	if why := whyUnhealthy(Routine{Name: "a", Enabled: true, Problem: "not trusted"}, now); why.Failed {
 		t.Errorf("can't be scheduled: %+v", why)
 	}
+}
+
+// The app's health by precedence: error over attention over ok over none.
+func TestOverall(t *testing.T) {
+	for _, tc := range []struct {
+		wrong, attention bool
+		enabled, want    Health
+	}{
+		{false, false, HealthOK, HealthOK},
+		{false, false, HealthNone, HealthNone},
+		{false, true, HealthOK, HealthAttention},
+		{false, true, HealthNone, HealthAttention},
+		{true, false, HealthOK, HealthError},
+		{true, true, HealthOK, HealthError},
+		{true, true, HealthNone, HealthError},
+	} {
+		if got := overall(tc.wrong, tc.attention, tc.enabled); got != tc.want {
+			t.Errorf("wrong %v, attention %v, %s: %s, want %s", tc.wrong, tc.attention, tc.enabled, got, tc.want)
+		}
+	}
+}
+
+// Whatever makes health error wins over notifications waiting to be
+// acknowledged, and each is still a reason; attention alone is attention,
+// with routines on, none on or none at all.
+func TestAttentionPrecedence(t *testing.T) {
+	waiting := []Waiting{{ID: "1", Title: "Ana asked for the report"}}
+	failed := &Run{StartedAt: t0, Outcome: OutcomeFailed, Reason: "boom"}
+	for name, tc := range map[string]struct {
+		s    Status
+		want Health
+	}{
+		"waiting, routines fine":   {Status{Waiting: waiting, Routines: []Routine{{Name: "a", Enabled: true, NextRunAt: at(time.Hour)}}}, HealthAttention},
+		"waiting, none on":         {Status{Waiting: waiting, Routines: []Routine{{Name: "a"}}}, HealthAttention},
+		"waiting, no routines":     {Status{Waiting: waiting}, HealthAttention},
+		"waiting, a run failed":    {Status{Waiting: waiting, Routines: []Routine{{Name: "a", Enabled: true, LastRun: failed}}}, HealthError},
+		"waiting, needs a sign-in": {Status{Waiting: waiting, Routines: []Routine{{Name: "a", Enabled: true, LastRun: &Run{StartedAt: t0, Outcome: OutcomeNeedsReauth}}}}, HealthError},
+		"waiting, slot missed":     {Status{Waiting: waiting, Routines: []Routine{{Name: "a", Enabled: true, NextRunAt: at(-10 * time.Minute)}}}, HealthError},
+		"waiting, can't schedule":  {Status{Waiting: waiting, Routines: []Routine{{Name: "a", Enabled: true, Problem: "bad cron"}}}, HealthError},
+		"waiting, scheduler":       {Status{Waiting: waiting, Problem: "config doesn't load"}, HealthError},
+		"waiting, setup left":      {Status{Waiting: waiting, SetupLeft: []string{"Sign in"}}, HealthError},
+		"waiting, a hook failed":   {Status{Waiting: waiting, Hooks: []Routine{{Name: "h", Enabled: true, LastRun: failed}}}, HealthError},
+		"waiting, a watcher":       {Status{Waiting: waiting, Hooks: []Routine{{Name: "h", Enabled: true, Watcher: "w", WatcherProblem: "w is paused"}}}, HealthError},
+		"nothing waiting, fine":    {Status{Routines: []Routine{{Name: "a", Enabled: true, NextRunAt: at(time.Hour)}}}, HealthOK},
+		"nothing waiting, none on": {Status{Routines: []Routine{{Name: "a"}}}, HealthNone},
+	} {
+		got, reasons := assess(&tc.s, t0)
+		if got != tc.want {
+			t.Errorf("%s: %s, want %s", name, got, tc.want)
+		}
+		acks := 0
+		for _, r := range reasons {
+			if r.Acknowledge {
+				acks++
+			}
+		}
+		if wantAcks := min(len(tc.s.Waiting), 1); acks != wantAcks || (got == HealthError) != (len(reasons) > acks) {
+			t.Errorf("%s: reasons %+v", name, reasons)
+		}
+	}
+}
+
+// Health is worked out from all that's true at each write, never from what
+// changed last: a failure stays red whether a notification to acknowledge
+// comes after it or before it, and only once it's cleared is it attention.
+func TestAttentionNeverOverridesError(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "run-status.json")
+	if err := Sync(path, map[string]Setup{"a": {Enabled: true}}, t0); err != nil {
+		t.Fatal(err)
+	}
+	wait := func(w ...Waiting) {
+		t.Helper()
+		if err := SetWaiting(path, func() ([]Waiting, error) { return w, nil }, t0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(o Outcome) {
+		t.Helper()
+		if err := Record(path, "a", Run{StartedAt: t0, Outcome: o, Reason: "boom"}, t0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	expect := func(step string, want Health) {
+		t.Helper()
+		if s := load(t, path); s.Health != want {
+			t.Fatalf("%s: %s, want %s (%+v)", step, s.Health, want, s.Reasons)
+		}
+	}
+	// A failed run, then one to acknowledge, then another, then a heartbeat.
+	run(OutcomeFailed)
+	expect("failed", HealthError)
+	wait(Waiting{ID: "1", Title: "x"})
+	expect("failed, then one to acknowledge", HealthError)
+	wait(Waiting{ID: "1", Title: "x"}, Waiting{ID: "2", Title: "y"})
+	expect("failed, then another to acknowledge", HealthError)
+	if err := Heartbeat(path, t0, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	expect("after a heartbeat", HealthError)
+	// The failure cleared while one still waits: attention.
+	run(OutcomeSuccess)
+	expect("cleared, one waiting", HealthAttention)
+	// One to acknowledge, then a failed run.
+	run(OutcomeFailed)
+	expect("waiting, then failed", HealthError)
+	wait()
+	expect("acknowledged, still failed", HealthError)
+	run(OutcomeSuccess)
+	expect("all clear", HealthOK)
 }

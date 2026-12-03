@@ -39,7 +39,7 @@
           },
           "warning": {
             "type": "boolean",
-            "description": "Warning is a finding that doesn't make the status red, nor doctor\nfail, but wants fixing (an LLM routine without an outcome contract)."
+            "description": "Warning is a finding that doesn't make the status red, nor doctor\nfail, but wants doing: an LLM routine without an outcome contract, or\na notification waiting for me to acknowledge it (health attention)."
           }
         },
         "additionalProperties": false,

@@ -28,6 +28,19 @@ import Testing
     #expect(status.routines.first?.lastRun?.outcome == .success)
 }
 
+@Test func decodesAttention() throws {
+    // Nothing wrong, but a notification waits to be acknowledged.
+    let json = """
+        {"schemaVersion":1,"updatedAt":"2026-11-18T09:30:00Z","health":"attention","busy":false,"routines":[],
+         "pendingAcknowledgements":1,"waiting":[{"id":"1","title":"Ana asked for the report"}],
+         "reasons":[{"text":"Needs acknowledgement","acknowledge":true,"detail":"Ana asked for the report"}]}
+        """
+    let status = try RunStatus.decode(Data(json.utf8))
+    #expect(status.health == .attention)
+    #expect(status.pendingAcknowledgements == 1)
+    #expect(status.reasons?.first?.target == .notifications)
+}
+
 @Test func lightShowsTheCoresVerdictWhileItResponds() throws {
     func status(_ health: String, validUntil: String? = "2026-11-18T09:31:00Z") throws -> RunStatus {
         let valid = validUntil.map { #""validUntil":"\#($0)","# } ?? ""

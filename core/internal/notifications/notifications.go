@@ -112,7 +112,8 @@ type Notification struct {
 	DeliveredAt *time.Time `json:"deliveredAt,omitempty"`
 	// Acknowledge is true when it waits for me to acknowledge it (only kind
 	// run may): frontends show it with an Acknowledge action that runs
-	// `notifications ack <id>`, and health is error until then.
+	// `notifications ack <id>`, and health is attention (unless something
+	// makes it error) until then.
 	Acknowledge bool `json:"acknowledge,omitempty"`
 	// AcknowledgedAt is when I acknowledged it; absent while it waits.
 	AcknowledgedAt *time.Time `json:"acknowledgedAt,omitempty"`

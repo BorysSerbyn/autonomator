@@ -14,7 +14,8 @@ import (
 // plugin through Host.Notify, a program through $PA_NOTIFY), and it's the
 // app's, which frontends show: a click opens its link, if it has one, and
 // one to acknowledge has an Acknowledge button and is in run status (so
-// health is error) until I acknowledge it (Acknowledge). Each change to
+// health is attention, unless something makes it error) until I
+// acknowledge it (Acknowledge). Each change to
 // what waits rewrites run status at once, which is what frontends follow.
 
 // Notify records n as the app's notification about the run the session

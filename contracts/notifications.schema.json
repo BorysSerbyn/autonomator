@@ -64,7 +64,7 @@
           },
           "acknowledge": {
             "type": "boolean",
-            "description": "Acknowledge is true when it waits for me to acknowledge it (only kind\nrun may): frontends show it with an Acknowledge action that runs\n`notifications ack \u003cid\u003e`, and health is error until then."
+            "description": "Acknowledge is true when it waits for me to acknowledge it (only kind\nrun may): frontends show it with an Acknowledge action that runs\n`notifications ack \u003cid\u003e`, and health is attention (unless something\nmakes it error) until then."
           },
           "acknowledgedAt": {
             "type": "string",

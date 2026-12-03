@@ -7,14 +7,19 @@ import "time"
 // SchemaVersion is the contract version this package reads and writes.
 const SchemaVersion = 1
 
-// Health is the core's verdict; frontends show it as is.
+// Health is the core's verdict; frontends show it as is. The app's is one
+// of the four, by precedence (overall, in store.go): error, attention, ok, none. A
+// routine's or a hook's own is never attention.
 type Health string
 
 // Health values.
 const (
 	HealthOK    Health = "ok"    // every routine is healthy
-	HealthError Health = "error" // one or more routines aren't
-	HealthNone  Health = "none"  // no routines are set up
+	HealthError Health = "error" // something's wrong (a routine, a hook, the scheduler, setup)
+	// HealthAttention is nothing wrong, but something waits for me to
+	// acknowledge it (notifications to acknowledge, for now).
+	HealthAttention Health = "attention"
+	HealthNone      Health = "none" // no routines are set up
 )
 
 // SchedulerGrace is how long past a slot the scheduler may take to pick it up
@@ -57,12 +62,17 @@ type Status struct {
 	// ValidUntil is the scheduler's heartbeat: the status holds until then.
 	// Past it (or absent), the core isn't responding.
 	ValidUntil *time.Time `json:"validUntil,omitempty"`
-	Health     Health     `json:"health" jsonschema:"enum=ok,enum=error,enum=none"`
+	// Health is the app's verdict, from all that's true now: error while
+	// anything is wrong (whatever else is true); attention while nothing
+	// is, but something waits for me to acknowledge it; ok while routines
+	// or hooks are on and fine; none while none is on.
+	Health Health `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none"`
 	// SetupLeft names the setup steps still to do (`setup --json`'s titles;
 	// empty when setup is done). Unfinished setup makes health error.
 	SetupLeft []string `json:"setupLeft,omitempty"`
 	// PendingAcknowledgements is how many notifications wait for me to
-	// acknowledge them (Waiting's length); any makes health error.
+	// acknowledge them (Waiting's length); any makes health attention,
+	// unless something makes it error.
 	PendingAcknowledgements int `json:"pendingAcknowledgements,omitempty"`
 	// Waiting are those notifications (`notifications list --waiting`),
 	// oldest first.
@@ -80,12 +90,13 @@ type Status struct {
 	// Hooks are the hooks, as routines are: each with its last run, its
 	// health and summary. A hook is never among Routines.
 	Hooks []Routine `json:"hooks,omitempty"`
-	// Reasons say why health is error, in words, for frontends to show as
-	// they are; empty when it isn't. They come from the same rules as health.
+	// Reasons say why health is error or attention, in words, for frontends
+	// to show as they are; empty when it's neither. They come from the same
+	// rules as health: with error, those needing attention are among them.
 	Reasons []Reason `json:"reasons,omitempty"`
 }
 
-// Reason is one thing making health error.
+// Reason is one thing making health error, or (Acknowledge) attention.
 type Reason struct {
 	// Routine it's about; empty for the scheduler itself.
 	Routine string `json:"routine,omitempty"`

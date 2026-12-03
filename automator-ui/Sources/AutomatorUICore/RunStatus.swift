@@ -38,6 +38,9 @@ extension RunStatus {
         switch status.health {
         case .ok: return .green
         case .error: return .red
+        // Something waits for me to acknowledge it: red, as it was, until
+        // the indicator has a light of its own for it.
+        case .attention: return .red
         case .none: return .grey
         }
     }

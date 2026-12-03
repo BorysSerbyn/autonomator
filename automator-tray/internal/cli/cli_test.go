@@ -259,9 +259,10 @@ func TestSigningInHasNoTimeLimit(t *testing.T) {
 
 func TestParseStatus(t *testing.T) {
 	for line, ok := range map[string]bool{
-		`{"schemaVersion":1,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":false,"routines":[]}`:    true,
-		`{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":false,"routines":[]}`:    false,
-		`{"schemaVersion":1,"updatedAt":"2026-11-17T08:05:00Z","health":"great","busy":false,"routines":[]}`: false,
+		`{"schemaVersion":1,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":false,"routines":[]}`:        true,
+		`{"schemaVersion":1,"updatedAt":"2026-11-17T08:05:00Z","health":"attention","busy":false,"routines":[]}`: true,
+		`{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":false,"routines":[]}`:        false,
+		`{"schemaVersion":1,"updatedAt":"2026-11-17T08:05:00Z","health":"great","busy":false,"routines":[]}`:     false,
 		`not json`: false,
 	} {
 		if got := ParseStatus([]byte(line)) != nil; got != ok {

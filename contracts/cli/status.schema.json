@@ -19,8 +19,10 @@
       "enum": [
         "ok",
         "error",
+        "attention",
         "none"
-      ]
+      ],
+      "description": "Health is the app's verdict, from all that's true now: error while\nanything is wrong (whatever else is true); attention while nothing\nis, but something waits for me to acknowledge it; ok while routines\nor hooks are on and fine; none while none is on."
     },
     "setupLeft": {
       "items": {
@@ -31,7 +33,7 @@
     },
     "pendingAcknowledgements": {
       "type": "integer",
-      "description": "PendingAcknowledgements is how many notifications wait for me to\nacknowledge them (Waiting's length); any makes health error."
+      "description": "PendingAcknowledgements is how many notifications wait for me to\nacknowledge them (Waiting's length); any makes health attention,\nunless something makes it error."
     },
     "waiting": {
       "items": {
@@ -356,10 +358,10 @@
         "required": [
           "text"
         ],
-        "description": "Reason is one thing making health error."
+        "description": "Reason is one thing making health error, or (Acknowledge) attention."
       },
       "type": "array",
-      "description": "Reasons say why health is error, in words, for frontends to show as\nthey are; empty when it isn't. They come from the same rules as health."
+      "description": "Reasons say why health is error or attention, in words, for frontends\nto show as they are; empty when it's neither. They come from the same\nrules as health: with error, those needing attention are among them."
     }
   },
   "additionalProperties": false,

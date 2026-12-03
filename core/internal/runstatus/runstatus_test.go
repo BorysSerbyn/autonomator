@@ -50,7 +50,7 @@ func TestSchemaEnumsMatchConstants(t *testing.T) {
 		return out
 	}
 	h, _ := reflect.TypeOf(Status{}).FieldByName("Health")
-	if got := strings.Join(enum(h), ","); got != strings.Join([]string{string(HealthOK), string(HealthError), string(HealthNone)}, ",") {
+	if got := strings.Join(enum(h), ","); got != strings.Join([]string{string(HealthOK), string(HealthError), string(HealthAttention), string(HealthNone)}, ",") {
 		t.Errorf("health enum = %s", got)
 	}
 	o, _ := reflect.TypeOf(Run{}).FieldByName("Outcome")

@@ -71,7 +71,7 @@ func ParseStatus(line []byte) *RunStatus {
 		return nil
 	}
 	switch s.Health {
-	case "ok", "error", "none":
+	case "ok", "error", "attention", "none":
 		return &s
 	}
 	return nil

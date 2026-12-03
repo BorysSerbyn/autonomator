@@ -420,7 +420,8 @@ components:
         warning:
           description: |-
             Warning is a finding that doesn't make the status red, nor doctor
-            fail, but wants fixing (an LLM routine without an outcome contract).
+            fail, but wants doing: an LLM routine without an outcome contract, or
+            a notification waiting for me to acknowledge it (health attention).
           type: boolean
       required:
         - area
@@ -794,7 +795,8 @@ components:
           description: |-
             Acknowledge is true when it waits for me to acknowledge it (only kind
             run may): frontends show it with an Acknowledge action that runs
-            `notifications ack <id>`, and health is error until then.
+            `notifications ack <id>`, and health is attention (unless something
+            makes it error) until then.
           type: boolean
         acknowledgedAt:
           description: AcknowledgedAt is when I acknowledged it; absent while it waits.
@@ -1093,7 +1095,8 @@ components:
           description: |-
             Acknowledge is true when it waits for me to acknowledge it (only kind
             run may): frontends show it with an Acknowledge action that runs
-            `notifications ack <id>`, and health is error until then.
+            `notifications ack <id>`, and health is attention (unless something
+            makes it error) until then.
           type: boolean
         acknowledgedAt:
           description: AcknowledgedAt is when I acknowledged it; absent while it waits.
@@ -2243,9 +2246,15 @@ components:
             MaxRunDuration); frontends show activity from it.
           type: boolean
         health:
+          description: |-
+            Health is the app's verdict, from all that's true now: error while
+            anything is wrong (whatever else is true); attention while nothing
+            is, but something waits for me to acknowledge it; ok while routines
+            or hooks are on and fine; none while none is on.
           enum:
             - ok
             - error
+            - attention
             - none
           type: string
         hooks:
@@ -2258,7 +2267,8 @@ components:
         pendingAcknowledgements:
           description: |-
             PendingAcknowledgements is how many notifications wait for me to
-            acknowledge them (Waiting's length); any makes health error.
+            acknowledge them (Waiting's length); any makes health attention,
+            unless something makes it error.
           type: integer
         problem:
           description: |-
@@ -2267,8 +2277,9 @@ components:
           type: string
         reasons:
           description: |-
-            Reasons say why health is error, in words, for frontends to show as
-            they are; empty when it isn't. They come from the same rules as health.
+            Reasons say why health is error or attention, in words, for frontends
+            to show as they are; empty when it's neither. They come from the same
+            rules as health: with error, those needing attention are among them.
           items:
             $ref: '#/components/schemas/RunStatusReason'
           type: array
@@ -2315,7 +2326,7 @@ components:
       type: object
     RunStatusReason:
       additionalProperties: false
-      description: Reason is one thing making health error.
+      description: Reason is one thing making health error, or (Acknowledge) attention.
       properties:
         acknowledge:
           description: |-

@@ -175,23 +175,47 @@ func Heartbeat(path string, now time.Time, ttl time.Duration) error {
 // health is the core's verdict at a given time: an error when the scheduler
 // can't work, or when an enabled routine can't be scheduled, its last run
 // didn't succeed (or is stuck running), or the scheduler didn't pick up its
-// slot in time.
+// slot in time; attention when nothing is wrong but a notification waits to
+// be acknowledged.
 func health(s *Status, now time.Time) Health {
 	h, _ := assess(s, now)
 	return h
 }
 
-// assess is health and the reasons for it, from one set of rules.
+// overall is the app's health from what's true now, by precedence: error
+// while anything is wrong, whatever else is true and whenever it came;
+// attention while nothing is but something waits for me to acknowledge it;
+// else what the routines and hooks make it (ok when any is on, none when
+// none is). The one rule for the app's health (assess applies it).
+func overall(wrong, attention bool, enabled Health) Health {
+	switch {
+	case wrong:
+		return HealthError
+	case attention:
+		return HealthAttention
+	default:
+		return enabled
+	}
+}
+
+// assess is health and the reasons for it, from one set of rules, all of
+// them on the whole status as it is now (never on what changed last).
 func assess(s *Status, now time.Time) (Health, []Reason) {
 	reasons := []Reason{}
+	// wrong counts the reasons that make it error; the rest (Acknowledge)
+	// need attention.
+	wrong := 0
 	if s.Problem != "" {
 		reasons = append(reasons, Reason{Text: "The scheduler can't work", Detail: s.Problem})
+		wrong++
 	}
 	if n := len(s.SetupLeft); n > 0 {
 		reasons = append(reasons, Reason{Setup: true, Text: fmt.Sprintf("Finish Setup (%d to do)…", n),
 			Detail: "Still to do: " + strings.Join(s.SetupLeft, ", ")})
+		wrong++
 	}
-	if n := len(s.Waiting); n > 0 {
+	attention := len(s.Waiting) > 0
+	if attention {
 		// No count: the menu's Notifications item gives it, and a short
 		// line keeps the menu narrow.
 		text, titles := "Needs acknowledgement", []string{}
@@ -207,6 +231,7 @@ func assess(s *Status, now time.Time) (Health, []Reason) {
 		}
 		if why := whyUnhealthy(r, now); why.Text != "" && !turnOnOnly(r) {
 			reasons = append(reasons, why)
+			wrong++
 		}
 		verdict = HealthOK
 	}
@@ -232,6 +257,7 @@ func assess(s *Status, now time.Time) (Health, []Reason) {
 				why.Text = h.Name + " can't run"
 			}
 			reasons = append(reasons, why)
+			wrong++
 		}
 		verdict = HealthOK
 	}
@@ -243,11 +269,9 @@ func assess(s *Status, now time.Time) (Health, []Reason) {
 		}
 		reasons = append(reasons, Reason{Watcher: w,
 			Text: fmt.Sprintf("%s (%s %s to it)", watcherProblems[w], andList(hooks), verb)})
+		wrong++
 	}
-	if len(reasons) > 0 {
-		return HealthError, reasons
-	}
-	return verdict, reasons
+	return overall(wrong > 0, attention, verdict), reasons
 }
 
 // turnOnOnly is whether all that's wrong with an entry is that it, or its

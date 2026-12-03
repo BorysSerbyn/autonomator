@@ -27,7 +27,8 @@ type Finding struct {
 	Permission string `json:"permission,omitempty"`
 	Open       string `json:"open,omitempty"`
 	// Warning is a finding that doesn't make the status red, nor doctor
-	// fail, but wants fixing (an LLM routine without an outcome contract).
+	// fail, but wants doing: an LLM routine without an outcome contract, or
+	// a notification waiting for me to acknowledge it (health attention).
 	Warning bool `json:"warning,omitempty"`
 }
 
@@ -47,7 +48,8 @@ func newDoctorCmd() *cobra.Command {
 			"servers connect (signed in) and offer its tools, its model's provider is set up (the local " +
 			"server answers and has the model) or, for a program, its secrets are stored; and its last run didn't fail. Hooks that are on " +
 			"too: and their watchers are there, trusted and working. Each problem comes " +
-			"with what fixes it. Fails if there are any.",
+			"with what fixes it. Fails if there are any. Notifications waiting for me to acknowledge them " +
+			"(health attention) are listed as warnings: they don't make it fail.",
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
@@ -115,9 +117,11 @@ func diagnose(cmd *cobra.Command, a *engine.App, now time.Time) []Finding {
 	}
 
 	if status != nil {
+		// Waiting isn't wrong: it needs attention, not fixing (a warning).
 		for _, w := range status.Waiting {
-			add("notifications", w.Title, "waits for me to acknowledge it",
-				"acknowledge it from its notification or Notifications in the app, or `"+product.Command+" notifications ack "+w.ID+"`")
+			findings = append(findings, Finding{Area: "notifications", Subject: w.Title, Problem: "waits for me to acknowledge it",
+				Fix:     "acknowledge it from its notification or Notifications in the app, or `" + product.Command + " notifications ack " + w.ID + "`",
+				Warning: true})
 		}
 	}
 

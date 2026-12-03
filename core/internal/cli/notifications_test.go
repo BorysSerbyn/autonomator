@@ -10,6 +10,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 // Clicking one of the app's notifications opens the app: one about a run
@@ -89,7 +90,8 @@ func lastRunID(t *testing.T, a *engine.App, routine string) string {
 }
 
 // Notifications waiting to be acknowledged: listed as waiting, in run
-// status (red) until `notifications ack`, one by one or all.
+// status (attention) until `notifications ack`, one by one or all; doctor
+// lists them as warnings, so it passes.
 func TestNotificationsAck(t *testing.T) {
 	a, _ := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
@@ -112,8 +114,21 @@ func TestNotificationsAck(t *testing.T) {
 	if out, _ := cli(t, cfg, "status"); !strings.Contains(out, "Needs acknowledgement") {
 		t.Fatalf("status: %s", out)
 	}
-	if out, _ := cli(t, cfg, "doctor", "--json"); !strings.Contains(out, `"area": "notifications"`) || !strings.Contains(out, "notifications ack "+ids[0]) {
+	if out, _ := cli(t, cfg, "status", "--json"); !strings.Contains(out, `"health": "attention"`) || !strings.Contains(out, `"pendingAcknowledgements": 2`) {
+		t.Fatalf("status --json: %s", out)
+	}
+	if err := runstatus.Heartbeat(a.Layout.RunStatus(), time.Now(), time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	var doc DoctorOutput
+	out, err := cli(t, cfg, "doctor", "--json")
+	if err != nil || json.Unmarshal([]byte(out), &doc) != nil || !doc.OK || !strings.Contains(out, "notifications ack "+ids[0]) {
 		t.Fatalf("doctor: %s", out)
+	}
+	for _, f := range doc.Findings {
+		if f.Area == "notifications" && !f.Warning {
+			t.Fatalf("a notification waiting is a problem: %+v", f)
+		}
 	}
 	if _, err := cli(t, cfg, "notifications", "ack"); err == nil {
 		t.Fatal("ack with nothing named")
