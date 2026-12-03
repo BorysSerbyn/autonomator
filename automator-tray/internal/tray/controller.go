@@ -185,8 +185,6 @@ func (t *Tray) setPulsingLocked(on bool) {
 // Choose does what a menu item does.
 func (t *Tray) Choose(a Action) {
 	switch a.Kind {
-	case OpenRun:
-		go t.openRun(a.Run)
 	case ShowWindow:
 		t.open(a.Window)
 	case Quit:
@@ -243,12 +241,6 @@ func (t *Tray) OpenApp() {
 	t.open(ReopenWindow(status))
 }
 
-func (t *Tray) openRun(id string) {
-	if err := t.cli.OpenRun(id); err != nil {
-		t.Alert("Couldn't open the run", err.Error())
-	}
-}
-
 // open opens a window through the window seam; when it can't, it says how to
 // do the same in a terminal.
 func (t *Tray) open(w Window) {
@@ -259,6 +251,14 @@ func (t *Tray) open(w Window) {
 			"Run `"+t.info.Command+" "+strings.Join(w.Command(), " ")+"` in a terminal. ("+err.Error()+")")
 	case err != nil:
 		t.Alert("Couldn't open it", err.Error())
+	}
+}
+
+// openRun opens a run's report (a click on a notification about a run that
+// names no routine).
+func (t *Tray) openRun(id string) {
+	if err := t.cli.OpenRun(id); err != nil {
+		t.Alert("Couldn't open the run", err.Error())
 	}
 }
 

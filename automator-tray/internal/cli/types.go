@@ -31,6 +31,9 @@ type Reason struct {
 	Detail string `json:"detail,omitempty"`
 	// Run is the run it's about, if any (as `runs show` takes it).
 	Run string `json:"run,omitempty"`
+	// Failed is true when it's about a run that failed, needs a sign-in, or
+	// was skipped or missed: it shows with a red dot, and opens the run.
+	Failed bool `json:"failed,omitempty"`
 	// Routine is the routine it's about; a hook's name when Hook is true.
 	Routine string `json:"routine,omitempty"`
 	Hook    bool   `json:"hook,omitempty"`
@@ -93,12 +96,17 @@ func (s *RunStatus) Hook(name string) *RoutineStatus {
 const SupportedSchemaVersion = 1
 
 // Notification is one of the app's own notifications (`notifications list
-// --pending --json`).
+// --json`).
 type Notification struct {
 	ID    string    `json:"id"`
 	At    time.Time `json:"at"`
 	Title string    `json:"title"`
 	Body  string    `json:"body,omitempty"`
+	// Source is what made it: system (the app's own) or run (what a routine
+	// or hook asked for in its run).
+	Source string `json:"source"`
+	// Waiting is true while it waits for me to acknowledge it.
+	Waiting bool `json:"waiting"`
 	// Routine and Run are what it's about (Hook: Routine names a hook).
 	Routine string `json:"routine,omitempty"`
 	Run     string `json:"run,omitempty"`
@@ -111,9 +119,6 @@ type Notification struct {
 	// URL is a link it's about (http or https): clicking it opens it.
 	URL string `json:"url,omitempty"`
 }
-
-// Waiting is whether it waits for me to acknowledge it.
-func (n Notification) Waiting() bool { return n.Acknowledge && n.AcknowledgedAt == nil }
 
 // ClickOutput is `notifications open --json`: what a click shows.
 type ClickOutput struct {

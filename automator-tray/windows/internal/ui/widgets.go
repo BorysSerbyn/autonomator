@@ -156,6 +156,13 @@ func text(s string) *widget.Label {
 	return l
 }
 
+// selectable is wrapping text that can be selected and copied.
+func selectable(s string) *widget.Label {
+	l := text(s)
+	l.Selectable = true
+	return l
+}
+
 // pageTitle is a screen's title: big and bold.
 func pageTitle(s string) *widget.Label {
 	l := widget.NewLabel(s)

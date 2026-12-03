@@ -1,0 +1,10 @@
+[
+ {"id": "n8", "at": "2026-11-21T10:00:00Z", "kind": "run", "source": "run", "waiting": true, "title": "Door open", "routine": "front-door", "hook": true, "urgent": true, "acknowledge": true,
+  "body": "Report\nline 1 of the scout's report\nline 2 of the scout's report\nline 3 of the scout's report"},
+ {"id": "n7", "at": "2026-11-21T09:00:00Z", "kind": "run", "source": "run", "waiting": true, "title": "Scout found a match", "body": "**3** new listings <b>now</b>",
+  "routine": "marco-scout", "run": "marco-scout/2026-11-21T090000", "acknowledge": true},
+ {"id": "n6", "at": "2026-11-21T11:00:00Z", "kind": "failure", "source": "system", "waiting": false, "title": "standup failed", "body": "tracker: token expired",
+  "routine": "standup", "run": "standup/2026-11-21T110000"},
+ {"id": "n5", "at": "2026-11-21T08:00:00Z", "kind": "run", "source": "run", "waiting": false, "title": "PR reviewed", "url": "https://github.com/o/r/pull/1", "routine": "reviews"},
+ {"id": "n4", "at": "2026-11-20T08:00:00Z", "kind": "app", "source": "system", "waiting": false, "title": "Updated to 5.1.0", "update": true}
+]

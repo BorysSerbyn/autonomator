@@ -197,7 +197,8 @@ struct NotificationRow: View {
     @State private var hovering = false
 
     /// Its source's symbol: the app's own (a gear), a routine's (the
-    /// Routines clock) or a hook's (the Hooks bolt), as the sidebar has them.
+    /// Routines clock) or a hook's (the Hooks bolt), as the sidebar has them;
+    /// in the accent colour while it waits.
     static func symbol(_ note: CoreNotification) -> String {
         if note.source == .system { return SidebarSection.settings.systemImage }
         return note.hook == true ? SidebarSection.hooks.systemImage : SidebarSection.routines.systemImage
@@ -211,10 +212,11 @@ struct NotificationRow: View {
                 HStack(alignment: .top, spacing: 12) {
                     Image(systemName: Self.symbol(note))
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(note.waiting ? Color.orange : Color.secondary)
+                        .foregroundStyle(note.waiting ? Color.accentColor : Color.secondary)
                         .frame(width: 26, height: 26)
                         .background(
-                            (note.waiting ? Color.orange.opacity(0.14) : Color.primary.opacity(0.06)), in: Circle())
+                            (note.waiting ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.06)), in: Circle()
+                        )
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text(verbatim: note.title)
@@ -237,6 +239,10 @@ struct NotificationRow: View {
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(.tertiary)
+                        .frame(height: 26)
                 }
                 .contentShape(Rectangle())
             }

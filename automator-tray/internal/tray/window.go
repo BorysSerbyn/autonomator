@@ -29,11 +29,11 @@ const (
 	// HooksWindow is every hook and watcher; HookWindow one hook's and
 	// WatcherWindow one watcher's (Window.Routine names it).
 	HooksWindow WindowKind = "hooks"
-	// AcknowledgementsWindow lists the notifications waiting for me to
-	// acknowledge them.
-	AcknowledgementsWindow WindowKind = "acknowledgements"
-	HookWindow             WindowKind = "hook"
-	WatcherWindow          WindowKind = "watcher"
+	// NotificationsWindow lists the app's notifications, those waiting for
+	// me to acknowledge them first.
+	NotificationsWindow WindowKind = "notifications"
+	HookWindow          WindowKind = "hook"
+	WatcherWindow       WindowKind = "watcher"
 	// UpdatesWindow is Manage Updates: automatic updates on or off, the
 	// installed version and its notes, checking and installing.
 	UpdatesWindow WindowKind = "updates"
@@ -52,7 +52,7 @@ type Window struct {
 	// it needs turning on (from the menu, a reason).
 	Review bool
 	// Run opens a routine's or hook's window on one of its runs (from a
-	// notification's click).
+	// notification's click, a failed run's reason).
 	Run string
 }
 
@@ -78,8 +78,8 @@ func (w Window) Command() []string {
 		return []string{"routines", "show", w.Routine}
 	case HooksWindow:
 		return []string{"hooks", "list"}
-	case AcknowledgementsWindow:
-		return []string{"notifications", "list", "--waiting"}
+	case NotificationsWindow:
+		return []string{"notifications", "list"}
 	case HookWindow:
 		if w.Run != "" {
 			return []string{"runs", "show", w.Run}

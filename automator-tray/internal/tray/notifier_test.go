@@ -137,7 +137,7 @@ func TestAClickThatFailsSaysWhy(t *testing.T) {
 func TestAcknowledgeOnANotification(t *testing.T) {
 	f := newFakeCLI(t)
 	f.answer("notifications list --pending --json", `[{"id":"n7","at":"2026-11-23T09:00:00Z","kind":"run",`+
-		`"title":"Door open","routine":"front-door","run":"r-7","urgent":true,"acknowledge":true}]`)
+		`"title":"Door open","routine":"front-door","run":"r-7","urgent":true,"acknowledge":true,"source":"run","waiting":true}]`)
 	f.answer("notifications open n7 --json", `{"notification":"n7","action":"show-run","routine":"front-door","run":"r-7"}`)
 	tr, _, n, w := newTray(t, f)
 	tr.notifier.deliver()

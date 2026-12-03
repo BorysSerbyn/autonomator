@@ -306,8 +306,8 @@ func (s *Shell) makeView(d nav.Destination) View {
 		return ui.NewRoutines(c, async, push(tray.RoutineWindow), review(tray.RoutineWindow))
 	case tray.RoutineWindow:
 		return ui.NewRoutine(c, win, async, d.Name, deleted)
-	case tray.AcknowledgementsWindow:
-		return ui.NewAcknowledgements(c, async)
+	case tray.NotificationsWindow:
+		return ui.NewNotifications(c, async, func(click cli.ClickOutput) { s.Push(ClickWindow(click)) })
 	case tray.HooksWindow:
 		return ui.NewHooks(c, async, push(tray.HookWindow), review(tray.HookWindow), push(tray.WatcherWindow))
 	case tray.HookWindow:
@@ -318,6 +318,28 @@ func (s *Shell) makeView(d nav.Destination) View {
 		return ui.NewTemplateUpdates(c, async, s.closeTemplateUpdates)
 	}
 	return ui.NewUpdates(c, async)
+}
+
+// ClickWindow is the screen a click on one of the app's notifications
+// shows (`notifications open`), as the tray's click does: the run it's
+// about in its routine's or hook's screen, Updates, Setup, or Routines. An
+// open-url's link isn't a screen: the Notifications screen opens it.
+func ClickWindow(click cli.ClickOutput) tray.Window {
+	switch click.Action {
+	case "show-run":
+		if click.Routine == "" {
+			break
+		}
+		if click.Hook {
+			return tray.Window{Kind: tray.HookWindow, Routine: click.Routine, Run: click.Run}
+		}
+		return tray.Window{Kind: tray.RoutineWindow, Routine: click.Routine, Run: click.Run}
+	case "show-updates":
+		return tray.Window{Kind: tray.UpdatesWindow}
+	case "show-setup":
+		return tray.Window{Kind: tray.SetupWindow}
+	}
+	return tray.Window{Kind: tray.RoutinesWindow}
 }
 
 // drawBar is Back and Forward, always there in the same place, each
@@ -369,15 +391,15 @@ func (s *Shell) drawSidebar() {
 }
 
 // icon is a section's, as automator-ui's sidebar has them: a clock, a
-// bolt, a bubble with a check, a checklist, a gear, an arrow down.
+// bolt, a bell, a checklist, a gear, an arrow down.
 func icon(section tray.WindowKind) fyne.Resource {
 	switch section {
 	case tray.RoutinesWindow:
 		return ui.ClockIcon
 	case tray.HooksWindow:
 		return ui.BoltIcon
-	case tray.AcknowledgementsWindow:
-		return ui.AcknowledgeIcon
+	case tray.NotificationsWindow:
+		return ui.BellIcon
 	case tray.SetupWindow:
 		return ui.ChecklistIcon
 	case tray.SettingsWindow:

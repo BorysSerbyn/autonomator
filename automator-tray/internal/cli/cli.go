@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -109,19 +110,25 @@ func (c CLI) PendingNotifications() ([]Notification, error) {
 	return out, c.call(&out, "notifications", "list", "--pending")
 }
 
-// WaitingNotifications are the notifications waiting for me to acknowledge
-// them, oldest first (`notifications list --waiting`).
-func (c CLI) WaitingNotifications() ([]Notification, error) {
+// Notifications are the app's notifications, as the Notifications screen
+// lists them: those waiting to be acknowledged first, then the rest, each
+// newest first (`notifications list`), at most limit of them (0: all).
+// filter narrows them: "waiting" (`--waiting`), "system" or "run"
+// (`--source`); "": all of them.
+func (c CLI) Notifications(filter string, limit int) ([]Notification, error) {
+	args := []string{"notifications", "list"}
+	switch filter {
+	case "":
+	case "waiting":
+		args = append(args, "--waiting")
+	default:
+		args = append(args, "--source", filter)
+	}
+	if limit > 0 {
+		args = append(args, "--limit", strconv.Itoa(limit))
+	}
 	var out []Notification
-	return out, c.call(&out, "notifications", "list", "--waiting")
-}
-
-// AcknowledgedNotifications are the notifications I've acknowledged, the
-// last acknowledged last (`notifications list --acknowledged`): the newest
-// kept, none older than the core keeps notifications.
-func (c CLI) AcknowledgedNotifications() ([]Notification, error) {
-	var out []Notification
-	return out, c.call(&out, "notifications", "list", "--acknowledged")
+	return out, c.call(&out, args...)
 }
 
 // Acknowledge acknowledges notifications (`notifications ack <id>...`), or

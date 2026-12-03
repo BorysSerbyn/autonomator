@@ -107,7 +107,7 @@ func TestEachScreenShowsInItsSection(t *testing.T) {
 		{tray.Window{Kind: tray.HooksWindow}, tray.HooksWindow, &ui.Hooks{}, "Acme"},
 		{tray.Window{Kind: tray.HookWindow, Routine: "open-meet"}, tray.HooksWindow, &ui.Hook{}, "open-meet — Acme"},
 		{tray.Window{Kind: tray.WatcherWindow, Routine: "cal"}, tray.HooksWindow, &ui.Watcher{}, "cal — Acme"},
-		{tray.Window{Kind: tray.AcknowledgementsWindow}, tray.AcknowledgementsWindow, &ui.Acknowledgements{}, "Acme"},
+		{tray.Window{Kind: tray.NotificationsWindow}, tray.NotificationsWindow, &ui.Notifications{}, "Acme"},
 		{tray.Window{Kind: tray.UpdatesWindow}, tray.UpdatesWindow, &ui.Updates{}, "Acme"},
 		{tray.Window{Kind: tray.TemplateUpdatesWindow}, tray.TemplateUpdatesWindow, &ui.TemplateUpdates{}, "Acme"},
 	} {
@@ -217,14 +217,14 @@ func TestTheSidebarChoosesASection(t *testing.T) {
 			names = append(names, b.Text)
 		}
 	}
-	if want := []string{"Routines", "Hooks", "Acknowledgements", "Setup", "Settings", "Updates"}; !slices.Equal(names, want) {
+	if want := []string{"Routines", "Hooks", "Notifications", "Setup", "Settings", "Updates"}; !slices.Equal(names, want) {
 		t.Fatalf("the sidebar: %q", names)
 	}
-	test.Tap(side["Acknowledgements"])
-	if _, ok := s.Shown().(*ui.Acknowledgements); !ok || len(s.State().Path()) > 0 || s.State().BackTitle() != "standup" {
+	test.Tap(side["Notifications"])
+	if _, ok := s.Shown().(*ui.Notifications); !ok || len(s.State().Path()) > 0 || s.State().BackTitle() != "standup" {
 		t.Fatalf("%T", s.Shown())
 	}
-	if buttons(s.sidebar)["Acknowledgements"].Importance != widget.HighImportance {
+	if buttons(s.sidebar)["Notifications"].Importance != widget.HighImportance {
 		t.Fatal("not marked")
 	}
 }
@@ -316,5 +316,29 @@ func TestTemplateUpdatesClosesBackToWhereTheWindowWas(t *testing.T) {
 	s.Shown().(*ui.TemplateUpdates).NotNow()
 	if !closed {
 		t.Error("the window opened for it didn't close")
+	}
+}
+
+// A click on a notification in Notifications shows what it's about, as the
+// tray's click does: the run in its routine's or hook's screen, opened on
+// top of Notifications (Back goes to it); Updates, Setup or Routines.
+func TestNotificationClicksOpenTheirScreens(t *testing.T) {
+	for click, want := range map[cli.ClickOutput]tray.Window{
+		{Action: "show-run", Routine: "standup", Run: "standup/r1"}:            {Kind: tray.RoutineWindow, Routine: "standup", Run: "standup/r1"},
+		{Action: "show-run", Routine: "open-meet", Hook: true, Run: "open/r2"}: {Kind: tray.HookWindow, Routine: "open-meet", Run: "open/r2"},
+		{Action: "show-run", Run: "r3"}:                                        {Kind: tray.RoutinesWindow},
+		{Action: "show-updates"}:                                               {Kind: tray.UpdatesWindow},
+		{Action: "show-setup"}:                                                 {Kind: tray.SetupWindow},
+		{Action: "show-app"}:                                                   {Kind: tray.RoutinesWindow},
+	} {
+		if got := ClickWindow(click); got != want {
+			t.Errorf("%+v: %+v, want %+v", click, got, want)
+		}
+	}
+	s, _, _ := newShell(t)
+	s.Show(tray.Window{Kind: tray.NotificationsWindow})
+	s.Push(ClickWindow(cli.ClickOutput{Action: "show-run", Routine: "standup", Run: "standup/r1"}))
+	if _, ok := s.Shown().(*ui.Routine); !ok || s.State().Section() != tray.NotificationsWindow || s.State().BackTitle() != "Notifications" {
+		t.Fatalf("%T in %s, back to %q", s.Shown(), s.State().Section(), s.State().BackTitle())
 	}
 }

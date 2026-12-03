@@ -120,17 +120,16 @@ func TestBusyPulses(t *testing.T) {
 	}
 }
 
-// Menu items do what automator-ui's do: a reason opens its run, windows open
-// through the seam, Quit quits the tray.
+// Menu items do what automator-ui's do: windows open through the seam (a
+// failed run's reason, its routine's on that run), Quit quits the tray.
 func TestChoosingMenuItems(t *testing.T) {
 	f := newFakeCLI(t)
 	tr, _, n, w := newTray(t, f)
 	quit := make(chan struct{})
 	tr.quit = func() { close(quit) }
 
-	tr.Choose(Action{Kind: OpenRun, Run: "r-42"})
-	eventually(t, "the run", func() bool { return f.hasRun("runs show r-42 --open") })
-	for _, win := range []Window{{Kind: SetupWindow}, {Kind: SettingsWindow}, {Kind: RoutinesWindow}, {Kind: RoutineWindow, Routine: "standup"}} {
+	for _, win := range []Window{{Kind: SetupWindow}, {Kind: SettingsWindow}, {Kind: RoutinesWindow}, {Kind: RoutineWindow, Routine: "standup"},
+		{Kind: RoutineWindow, Routine: "standup", Run: "r-42"}, {Kind: NotificationsWindow}} {
 		tr.Choose(Action{Kind: ShowWindow, Window: win})
 		if !w.has(win) {
 			t.Fatalf("%+v not opened", win)
@@ -149,10 +148,6 @@ func TestChoosingMenuItems(t *testing.T) {
 	if id == 0 || !strings.Contains(n.note(id).Body, "Run `acme-auto setup` in a terminal") {
 		t.Fatalf("%+v", n.notes)
 	}
-	// A run that doesn't open says why.
-	f.fail("runs show r-1 --open", "no run r-1")
-	tr.Choose(Action{Kind: OpenRun, Run: "r-1"})
-	eventually(t, "the alert", func() bool { return n.find("Couldn't open the run") != 0 })
 }
 
 // Manage Updates… says what the core says: an update available, or one

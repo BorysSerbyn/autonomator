@@ -40,7 +40,7 @@ func main() {
 	log.SetPrefix("automator-windows: ")
 	dir := flag.String("app", "", "the app's share folder, holding install.env (default: found beside this program)")
 	flag.Usage = func() {
-		fmt.Fprintln(flag.CommandLine.Output(), "usage: automator-windows [--app <folder>] setup|settings|routines|routine <name> [review|run <id>]|hooks|hook <name> [review|run <id>]|watcher <name>|acknowledgements|updates|template-updates")
+		fmt.Fprintln(flag.CommandLine.Output(), "usage: automator-windows [--app <folder>] setup|settings|routines|routine <name> [review|run <id>]|hooks|hook <name> [review|run <id>]|watcher <name>|notifications|updates|template-updates")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -69,7 +69,7 @@ func window(args []string) (tray.Window, error) {
 	}
 	w := tray.Window{Kind: tray.WindowKind(args[0])}
 	switch w.Kind {
-	case tray.SetupWindow, tray.SettingsWindow, tray.RoutinesWindow, tray.HooksWindow, tray.AcknowledgementsWindow, tray.UpdatesWindow,
+	case tray.SetupWindow, tray.SettingsWindow, tray.RoutinesWindow, tray.HooksWindow, tray.NotificationsWindow, tray.UpdatesWindow,
 		tray.TemplateUpdatesWindow:
 		if len(args) == 1 {
 			return w, nil

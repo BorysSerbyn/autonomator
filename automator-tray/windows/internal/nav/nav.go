@@ -15,7 +15,7 @@ import (
 // Sections are the sidebar's, in order: each is a window kind the tray
 // opens (tray.Window), shown as a section's own screen.
 var Sections = []tray.WindowKind{
-	tray.RoutinesWindow, tray.HooksWindow, tray.AcknowledgementsWindow,
+	tray.RoutinesWindow, tray.HooksWindow, tray.NotificationsWindow,
 	tray.SetupWindow, tray.SettingsWindow, tray.UpdatesWindow,
 }
 
@@ -23,7 +23,7 @@ var Sections = []tray.WindowKind{
 var Groups = [][]tray.WindowKind{Sections[:3], Sections[3:]}
 
 var titles = map[tray.WindowKind]string{
-	tray.RoutinesWindow: "Routines", tray.HooksWindow: "Hooks", tray.AcknowledgementsWindow: "Acknowledgements",
+	tray.RoutinesWindow: "Routines", tray.HooksWindow: "Hooks", tray.NotificationsWindow: "Notifications",
 	tray.SetupWindow: "Setup", tray.SettingsWindow: "Settings", tray.UpdatesWindow: "Updates",
 	// Not a section: opened by the tray as it starts, on its own.
 	tray.TemplateUpdatesWindow: "Template Updates",
@@ -41,7 +41,7 @@ func Badge(section tray.WindowKind, s *cli.RunStatus) string {
 		return ""
 	}
 	switch section {
-	case tray.AcknowledgementsWindow:
+	case tray.NotificationsWindow:
 		if n := len(s.Waiting); n > 0 {
 			return strconv.Itoa(n)
 		}

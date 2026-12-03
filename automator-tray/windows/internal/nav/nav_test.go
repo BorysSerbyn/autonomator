@@ -88,8 +88,8 @@ func TestOpeningFromInsideStaysInTheSection(t *testing.T) {
 func TestChoosingASectionShowsItsOwnScreen(t *testing.T) {
 	s := New(tray.RoutinesWindow)
 	s.Show(routine("standup"))
-	s.Select(tray.AcknowledgementsWindow)
-	if s.Section() != tray.AcknowledgementsWindow || len(s.Path()) > 0 {
+	s.Select(tray.NotificationsWindow)
+	if s.Section() != tray.NotificationsWindow || len(s.Path()) > 0 {
 		t.Fatalf("%+v", s)
 	}
 }
@@ -230,7 +230,7 @@ func TestTheSectionsAreNamedAsOnTheMac(t *testing.T) {
 	for _, s := range Sections {
 		names = append(names, Title(s))
 	}
-	want := []string{"Routines", "Hooks", "Acknowledgements", "Setup", "Settings", "Updates"}
+	want := []string{"Routines", "Hooks", "Notifications", "Setup", "Settings", "Updates"}
 	if !slices.Equal(names, want) || !slices.Equal(slices.Concat(Groups...), Sections) {
 		t.Fatal(names)
 	}
@@ -242,9 +242,9 @@ func TestTheSectionsAreNamedAsOnTheMac(t *testing.T) {
 // The sidebar says how many notifications wait and how many setup steps are left.
 func TestTheSidebarCountsWhatWaits(t *testing.T) {
 	s := &cli.RunStatus{SetupLeft: []string{"backend", "turn-on"}, Waiting: []cli.Waiting{{ID: "a"}}}
-	if Badge(tray.AcknowledgementsWindow, s) != "1" || Badge(tray.SetupWindow, s) != "2 to do" ||
+	if Badge(tray.NotificationsWindow, s) != "1" || Badge(tray.SetupWindow, s) != "2 to do" ||
 		Badge(tray.RoutinesWindow, s) != "" || Badge(tray.SetupWindow, nil) != "" {
-		t.Fatal(Badge(tray.AcknowledgementsWindow, s), Badge(tray.SetupWindow, s))
+		t.Fatal(Badge(tray.NotificationsWindow, s), Badge(tray.SetupWindow, s))
 	}
 }
 

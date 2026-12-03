@@ -24,8 +24,8 @@ var (
 	ClockIcon = svgIcon("clock", "M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z")
 	// BoltIcon is a bolt: Hooks, run when something happens.
 	BoltIcon = svgIcon("bolt", "M7 2v11h3v9l7-12h-4l4-8z")
-	// AcknowledgeIcon is a speech bubble with a check: Acknowledgements.
-	AcknowledgeIcon = svgIcon("acknowledge", "M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H5.17L4 17.17V4h16v12zM10.5 13.5l-3-3 1.41-1.41 1.59 1.58 4.59-4.58L16.5 7.5z")
+	// BellIcon is a bell: Notifications.
+	BellIcon = svgIcon("bell", "M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z")
 	// ChecklistIcon is a checklist: Setup.
 	ChecklistIcon = svgIcon("checklist", "M22 7h-9v2h9V7zm0 8h-9v2h9v-2zM5.54 11L2 7.46l1.41-1.41 2.12 2.12 4.24-4.24 1.41 1.41L5.54 11zm0 8L2 15.46l1.41-1.41 2.12 2.12 4.24-4.24 1.41 1.41L5.54 19z")
 	// DownloadCircleIcon is an arrow down in a circle: Updates.

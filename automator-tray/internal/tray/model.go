@@ -6,6 +6,7 @@
 package tray
 
 import (
+	"strconv"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/automator-tray/internal/cli"
@@ -90,8 +91,6 @@ type ActionKind string
 // What menu items do.
 const (
 	None ActionKind = ""
-	// OpenRun opens a run's report (`runs show <id> --open`).
-	OpenRun ActionKind = "open-run"
 	// ShowWindow opens one of the app's windows (through the window seam).
 	ShowWindow ActionKind = "show-window"
 	Quit       ActionKind = "quit"
@@ -100,7 +99,6 @@ const (
 // Action is a menu item's action and what it's about.
 type Action struct {
 	Kind   ActionKind
-	Run    string
 	Window Window
 }
 
@@ -109,7 +107,8 @@ type Action struct {
 type MenuItem struct {
 	Text      string
 	Separator bool
-	// Health is a routine's own health (ok, error, none), shown as a dot.
+	// Health is a routine's own health (ok, error, none), shown as a dot;
+	// a failed run's reason has error's (red).
 	Health  string
 	Action  Action
 	Submenu []MenuItem
@@ -125,8 +124,9 @@ const MenuText = 80
 // status in the core's words (while setup isn't done, its reason "Finish
 // Setup (N to do)…", opening Setup), Manage Updates… (update: saying when
 // one is available or installing), Routines › (each routine with its
-// health and summary), Hooks › (each hook, while there are any), Settings,
-// Quit.
+// health and summary), Hooks › (each hook, while there are any),
+// Notifications (with how many wait to be acknowledged: "Notifications
+// (2)"), Settings, Quit.
 func Menu(name, version string, s *cli.RunStatus, now time.Time, update MenuItem) []MenuItem {
 	items := []MenuItem{{Text: name + " " + version}}
 	items = append(items, statusItems(s, now)...)
@@ -134,6 +134,11 @@ func Menu(name, version string, s *cli.RunStatus, now time.Time, update MenuItem
 	if s != nil && len(s.Hooks) > 0 {
 		items = append(items, hooksItem(s))
 	}
+	notifications := "Notifications"
+	if s != nil && len(s.Waiting) > 0 {
+		notifications += " (" + strconv.Itoa(len(s.Waiting)) + ")"
+	}
+	items = append(items, MenuItem{Text: notifications, Action: Action{Kind: ShowWindow, Window: Window{Kind: NotificationsWindow}}})
 	return append(items,
 		MenuItem{Text: "Settings", Action: Action{Kind: ShowWindow, Window: Window{Kind: SettingsWindow}}},
 		separator(),
@@ -142,9 +147,9 @@ func Menu(name, version string, s *cli.RunStatus, now time.Time, update MenuItem
 }
 
 // statusItems are what the status is, in the core's words: why it's red
-// (each reason opens the run it's about; one about a routine or hook with
-// no run, its window on its Turn On review; one about a watcher, its
-// window), or its summary.
+// (one about a failed run with a red dot, opening its routine's or hook's
+// window on that run; one about a routine or hook with no run, its window
+// on its Turn On review; one about a watcher, its window), or its summary.
 func statusItems(s *cli.RunStatus, now time.Time) []MenuItem {
 	if !Responding(s, now) {
 		return []MenuItem{{Text: "Not responding"}}
@@ -160,17 +165,24 @@ func statusItems(s *cli.RunStatus, now time.Time) []MenuItem {
 			// Setup's steps, turning on what isn't trusted among them.
 			item.Action = Action{Kind: ShowWindow, Window: Window{Kind: SetupWindow}}
 		case r.Acknowledge:
-			// "(2) Acknowledgements pending": the window to acknowledge them.
-			item.Action = Action{Kind: ShowWindow, Window: Window{Kind: AcknowledgementsWindow}}
+			// "(2) Acknowledgements pending": Notifications, to acknowledge them.
+			item.Action = Action{Kind: ShowWindow, Window: Window{Kind: NotificationsWindow}}
 		case r.Watcher != "":
 			item.Action = Action{Kind: ShowWindow, Window: Window{Kind: WatcherWindow, Routine: r.Watcher}}
-		case r.Run != "":
-			item.Action = Action{Kind: OpenRun, Run: r.Run}
+		case r.Run != "" && r.Routine != "":
+			kind := RoutineWindow
+			if r.Hook {
+				kind = HookWindow
+			}
+			item.Action = Action{Kind: ShowWindow, Window: Window{Kind: kind, Routine: r.Routine, Run: r.Run}}
 		case r.Hook && r.Routine != "":
 			item.Action = Action{Kind: ShowWindow, Window: Window{Kind: HookWindow, Routine: r.Routine, Review: true}}
 		case r.Routine != "":
 			// Nothing ran (it isn't trusted, say): its window, on its review.
 			item.Action = Action{Kind: ShowWindow, Window: Window{Kind: RoutineWindow, Routine: r.Routine, Review: true}}
+		}
+		if r.Failed {
+			item.Health = "error"
 		}
 		items = append(items, item)
 	}
