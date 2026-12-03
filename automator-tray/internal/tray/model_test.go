@@ -33,6 +33,10 @@ const (
 		`{"routine":"standup","text":"standup can't be scheduled","detail":"it isn't trusted"},` +
 		`{"text":"Needs acknowledgement","detail":"a\nb","acknowledge":true}],` +
 		`"waiting":[{"id":"n1","title":"a"},{"id":"n2","title":"b"}]}`
+	// lineAttention: all that's wrong is a notification needing
+	// acknowledgement: yellow.
+	lineAttention = `{"schemaVersion":1,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"attention","busy":false,` +
+		`"routines":[],"reasons":[{"text":"Needs acknowledgement","detail":"a","acknowledge":true}],"waiting":[{"id":"n1","title":"a"}]}`
 	// lineNoHeartbeat has no validUntil: the scheduler never said it's up.
 	lineNoHeartbeat = `{"schemaVersion":1,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":true,"routines":[]}`
 )
@@ -66,6 +70,8 @@ func TestTheLight(t *testing.T) {
 		{"busy", lineBusy, fresh, Green, true},
 		{"error, busy", lineError, fresh, Red, true},
 		{"none", lineNone, fresh, Grey, false},
+		{"attention", lineAttention, fresh, Yellow, false},
+		{"attention, stale", lineAttention, stale, Red, false},
 		{"ok, stale", lineOK, stale, Red, false},
 		{"busy, stale", lineBusy, stale, Red, false},
 		{"none, stale", lineNone, stale, Red, false},
@@ -97,7 +103,8 @@ func TestFramesNameTheirIcons(t *testing.T) {
 	for _, f := range Frames() {
 		files = append(files, f.File())
 	}
-	want := []string{"status-green.png", "status-green-dim.png", "status-red.png", "status-red-dim.png", "status-grey.png", "status-grey-dim.png"}
+	want := []string{"status-green.png", "status-green-dim.png", "status-yellow.png", "status-yellow-dim.png",
+		"status-red.png", "status-red-dim.png", "status-grey.png", "status-grey-dim.png"}
 	if !reflect.DeepEqual(files, want) {
 		t.Fatalf("%v", files)
 	}
@@ -163,7 +170,7 @@ func TestTheMenu(t *testing.T) {
 			{Text: "brief failed", Health: "error", Action: onRun(HookWindow, "brief", "brief/r1")},
 			{Text: "cal is failing: no network (open-meet and brief listen to it)", Action: window(WatcherWindow, "cal")},
 			{Text: "standup can't be scheduled", Action: review(RoutineWindow, "standup")},
-			{Text: "Needs acknowledgement", Action: window(NotificationsWindow, "")},
+			{Text: "Needs acknowledgement", Health: "attention", Action: window(NotificationsWindow, "")},
 		}, withHooks(waiting(2, tail(
 			MenuItem{Text: "standup — Next: tomorrow 09:20", Health: "ok", Action: review(RoutineWindow, "standup")},
 		)),

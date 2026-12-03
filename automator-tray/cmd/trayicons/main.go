@@ -49,7 +49,7 @@ const (
 )
 
 // lights are the dot's colours, as the routines' dots.
-var lights = map[tray.Light]string{tray.Green: "ok", tray.Red: "error", tray.Grey: "none"}
+var lights = map[tray.Light]string{tray.Green: "ok", tray.Yellow: "attention", tray.Red: "error", tray.Grey: "none"}
 
 func main() {
 	if len(os.Args) != 3 {

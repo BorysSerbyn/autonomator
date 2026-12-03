@@ -33,7 +33,8 @@ func pillNamed(t *testing.T, n *Notifications, name string) *pill {
 }
 
 // Every notification, in the core's order, as a row: its source's icon,
-// its title, when, its text cut to two lines, Acknowledge while it waits;
+// its title, when, its text cut to two lines; one waiting taller, its text
+// cut to four lines and Acknowledge under it;
 // what waits is counted from run status, with Acknowledge All for more
 // than one.
 func TestTheNotificationsScreen(t *testing.T) {
@@ -42,7 +43,7 @@ func TestTheNotificationsScreen(t *testing.T) {
 	n.now = noon
 	n.Update(&cli.RunStatus{Waiting: []cli.Waiting{{ID: "n8"}, {ID: "n7"}}})
 	c := n.Content()
-	mustShow(t, c, "Notifications", "2 need acknowledgement. The dot stays red until you acknowledge them.",
+	mustShow(t, c, "Notifications", "2 need acknowledgement. The dot stays yellow until you acknowledge them.",
 		"Needs acknowledgement", "System", "Routines & hooks",
 		"Door open", "Scout found a match", "**3** new listings <b>now</b>", "standup failed", "tracker: token expired",
 		"PR reviewed", "Updated to 5.1.0", "Today at", "Yesterday at")
@@ -58,18 +59,30 @@ func TestTheNotificationsScreen(t *testing.T) {
 		t.Fatal("not Acknowledge on each waiting, and Acknowledge All")
 	}
 	// The text is one line of words, cut to two lines with an ellipsis.
-	var clipped *widget.RichText
+	var cut *widget.RichText
 	for _, r := range all[*widget.RichText](rows[0]) {
 		if strings.Contains(r.String(), "line 1 of the scout's report") {
-			clipped = r
+			cut = r
 		}
 	}
-	if clipped == nil || strings.Contains(clipped.String(), "\n") || clipped.Truncation != fyne.TextTruncateEllipsis {
-		t.Fatalf("text not cut to two lines: %+v", clipped)
+	if cut == nil || strings.Contains(cut.String(), "\n") || cut.Truncation != fyne.TextTruncateEllipsis {
+		t.Fatalf("text not cut: %+v", cut)
 	}
 	line := fyne.MeasureText("M", theme.TextSize(), fyne.TextStyle{}).Height
-	if h := twoLines("x").MinSize().Height; h < 2*line || h > 3*line+2*theme.InnerPadding() {
+	if h := clipped("x", 2).MinSize().Height; h < 2*line || h > 3*line+2*theme.InnerPadding() {
 		t.Fatalf("two lines are %v tall (a line: %v)", h, line)
+	}
+	// One waiting is taller: four lines of text, and Acknowledge on a line
+	// of its own under it, not beside the text.
+	if h := clipped("x", waitingLines).MinSize().Height; h < 4*line {
+		t.Fatalf("four lines are %v tall (a line: %v)", h, line)
+	}
+	waitingRow, plainRow := rows[0], rows[2]
+	if waitingRow.MinSize().Height <= plainRow.MinSize().Height+line {
+		t.Errorf("a waiting row (%v) isn't taller than another (%v)", waitingRow.MinSize().Height, plainRow.MinSize().Height)
+	}
+	if len(buttons(waitingRow, "Acknowledge")) != 1 || len(waitingRow.trailing) != 0 {
+		t.Error("Acknowledge isn't under the text, on a line of its own")
 	}
 	// The icon says where it came from: a hook's bolt, a routine's clock,
 	// the app's gear.
@@ -91,7 +104,7 @@ func TestTheNotificationsScreen(t *testing.T) {
 		t.Error("redrawn with nothing changed")
 	}
 	n.Update(&cli.RunStatus{Waiting: []cli.Waiting{{ID: "n8"}}})
-	mustShow(t, n.Content(), "1 needs acknowledgement. The dot stays red until you acknowledge it.")
+	mustShow(t, n.Content(), "1 needs acknowledgement. The dot stays yellow until you acknowledge it.")
 	if len(buttons(n.Content(), "Acknowledge All")) != 0 {
 		t.Error("Acknowledge All for one")
 	}

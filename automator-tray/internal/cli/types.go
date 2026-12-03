@@ -9,7 +9,8 @@ import "time"
 type RunStatus struct {
 	SchemaVersion int        `json:"schemaVersion"`
 	ValidUntil    *time.Time `json:"validUntil,omitempty"`
-	// Health is ok, error, attention or none.
+	// Health is ok, attention (only that a notification needs
+	// acknowledgement: yellow), error or none.
 	Health    string          `json:"health"`
 	Busy      bool            `json:"busy"`
 	Summary   string          `json:"summary,omitempty"`

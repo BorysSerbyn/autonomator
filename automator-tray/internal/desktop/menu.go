@@ -12,12 +12,13 @@ import (
 // marks a mnemonic there, and two make one.
 func Label(text string) string { return strings.ReplaceAll(text, "_", "__") }
 
-// Colours are the lights' (automator-ui's system green, red and grey), as
-// the routines' dots show them.
+// Colours are the lights' (automator-ui's system green, yellow, red and
+// grey), as the routines' dots and the reasons' show them.
 var Colours = map[string]color.NRGBA{
-	"ok":    {R: 0x34, G: 0xC7, B: 0x59, A: 0xFF},
-	"error": {R: 0xFF, G: 0x3B, B: 0x30, A: 0xFF},
-	"none":  {R: 0x8E, G: 0x8E, B: 0x93, A: 0xFF},
+	"ok":        {R: 0x34, G: 0xC7, B: 0x59, A: 0xFF},
+	"attention": {R: 0xFF, G: 0xCC, B: 0x00, A: 0xFF},
+	"error":     {R: 0xFF, G: 0x3B, B: 0x30, A: 0xFF},
+	"none":      {R: 0x8E, G: 0x8E, B: 0x93, A: 0xFF},
 }
 
 // Dot is a routine's health dot for its menu row, as a PNG.

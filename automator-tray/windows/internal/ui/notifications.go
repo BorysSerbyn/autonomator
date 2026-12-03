@@ -22,8 +22,9 @@ import (
 // acknowledgement (`--waiting`), System (`--source system`: the app's own)
 // and Routines & hooks (`--source run`); tapping the one chosen again
 // shows them all. Each is a row: an icon for its source, its title, when,
-// its text cut to two lines, and Acknowledge while it waits (Acknowledge
-// All in the header while more than one does). A click on a row does what
+// its text cut to two lines; one waiting is taller, its text cut to four
+// lines and Acknowledge under it (Acknowledge All in the header while more
+// than one waits). A click on a row does what
 // a click on the notification does (`notifications open <id>`); a
 // right-click copies its title or text. A page at a time, Show More for
 // the next. Read again when run status changes, redrawn only when what it
@@ -194,9 +195,9 @@ func (n *Notifications) render() fyne.CanvasObject {
 	subtitle := "Everything the app, your routines and your hooks told you, newest first."
 	switch w := len(n.waiting); {
 	case w == 1:
-		subtitle = "1 needs acknowledgement. The dot stays red until you acknowledge it."
+		subtitle = "1 needs acknowledgement. The dot stays yellow until you acknowledge it."
 	case w > 1:
-		subtitle = itoa(w) + " need acknowledgement. The dot stays red until you acknowledge them."
+		subtitle = itoa(w) + " need acknowledgement. The dot stays yellow until you acknowledge them."
 	}
 	title := lines(pageTitle("Notifications"), secondary(subtitle))
 	var all fyne.CanvasObject = container.NewHBox()
@@ -277,9 +278,11 @@ func notificationIcon(note cli.Notification) fyne.Resource {
 	return ClockIcon
 }
 
-// row is one notification: its source's icon, its title and when, its
-// text cut to two lines, and Acknowledge while it waits; the whole row
-// opens it, a right-click copies its title or text.
+// row is one notification: its source's icon, its title and when, and its
+// text cut to two lines; the whole row opens it, a right-click copies its
+// title or text. One waiting is taller: its icon in the accent colour, its
+// text cut to four lines, and Acknowledge on a line of its own under it,
+// where the text starts, so nothing beside the text squeezes it.
 func (n *Notifications) row(note cli.Notification) fyne.CanvasObject {
 	icon := widget.NewIcon(theme.NewPrimaryThemedResource(notificationIcon(note)))
 	if !note.Waiting {
@@ -289,22 +292,25 @@ func (n *Notifications) row(note cli.Notification) fyne.CanvasObject {
 	title.Truncation = fyne.TextTruncateEllipsis
 	at := secondaryLine(when(note.At, n.now()))
 	body := lines(container.NewBorder(nil, nil, nil, at, title))
-	if text := strings.Join(strings.Fields(note.Body), " "); text != "" {
-		body.Add(twoLines(text))
+	textLines := 2
+	if note.Waiting {
+		textLines = waitingLines
 	}
-	var trailing []fyne.CanvasObject
+	if text := strings.Join(strings.Fields(note.Body), " "); text != "" {
+		body.Add(clipped(text, textLines))
+	}
 	id := note.ID
 	switch {
 	case !note.Waiting:
 	case n.acknowledging[id]:
-		trailing = append(trailing, spinner())
+		body.Add(container.NewHBox(spinner()))
 	default:
 		ack := widget.NewButton("Acknowledge", func() { n.acknowledge(id) })
 		ack.Importance = widget.HighImportance
-		trailing = append(trailing, ack)
+		body.Add(padded(2, 2, 0, 0, container.NewHBox(ack)))
 	}
 	lead := container.NewVBox(padded(theme.InnerPadding(), 0, 0, 6, sized(20, icon)))
-	r := newLinkRow(func() { n.open(id) }, padded(4, 4, 0, 0, container.NewBorder(nil, nil, lead, nil, body)), trailing...)
+	r := newLinkRow(func() { n.open(id) }, padded(4, 4, 0, 0, container.NewBorder(nil, nil, lead, nil, body)))
 	r.copies = []copyItem{{"Copy Title", note.Title}, {"Copy Text", note.Body}}
 	return r
 }
@@ -315,13 +321,17 @@ func notificationDivider() fyne.CanvasObject {
 	return padded(0, 0, rowInset+20+6, 0, widget.NewSeparator())
 }
 
-// twoLines is quiet text wrapped to the width it's given and cut to two
-// lines, ending in an ellipsis when there's more: a notification's text in
-// its row.
-func twoLines(s string) fyne.CanvasObject {
+// waitingLines is how many lines of its text a notification waiting to be
+// acknowledged shows (others: two).
+const waitingLines = 4
+
+// clipped is quiet text wrapped to the width it's given and cut to a number
+// of lines, ending in an ellipsis when there's more: a notification's text
+// in its row.
+func clipped(s string, lines int) fyne.CanvasObject {
 	t := secondary(s)
 	t.Truncation = fyne.TextTruncateEllipsis
-	return container.New(&linesTallLayout{lines: 2}, t)
+	return container.New(&linesTallLayout{lines: lines}, t)
 }
 
 // linesTallLayout is as tall as a number of lines of text, whatever its

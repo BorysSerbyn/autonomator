@@ -15,11 +15,13 @@ import (
 // routine's health as a dot, a run's outcome as a tag, a row that opens
 // something, the tabs of a routine's window.
 
-// healthColours are the lights' (automator-ui's system green, red and grey).
+// healthColours are the lights' (automator-ui's system green, yellow, red
+// and grey).
 var healthColours = map[string]color.NRGBA{
-	"ok":    {R: 0x34, G: 0xC7, B: 0x59, A: 0xFF},
-	"error": {R: 0xFF, G: 0x3B, B: 0x30, A: 0xFF},
-	"none":  {R: 0x8E, G: 0x8E, B: 0x93, A: 0xFF},
+	"ok":        {R: 0x34, G: 0xC7, B: 0x59, A: 0xFF},
+	"attention": {R: 0xFF, G: 0xCC, B: 0x00, A: 0xFF},
+	"error":     {R: 0xFF, G: 0x3B, B: 0x30, A: 0xFF},
+	"none":      {R: 0x8E, G: 0x8E, B: 0x93, A: 0xFF},
 }
 
 // healthDot is a routine's health, as the core gives it (none, or unknown: grey).

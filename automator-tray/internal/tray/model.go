@@ -15,12 +15,13 @@ import (
 // Light is what the status dot shows.
 type Light string
 
-// The lights: the core's health as is (ok, error, none), and red when it
-// isn't responding.
+// The lights: the core's health as is (ok, attention, error, none), and
+// red when it isn't responding.
 const (
-	Green Light = "green"
-	Red   Light = "red"
-	Grey  Light = "grey"
+	Green  Light = "green"
+	Yellow Light = "yellow"
+	Red    Light = "red"
+	Grey   Light = "grey"
 )
 
 // Responding is whether the core is responding: its status is readable and
@@ -39,6 +40,8 @@ func LightFor(s *cli.RunStatus, now time.Time) Light {
 	switch s.Health {
 	case "ok":
 		return Green
+	case "attention":
+		return Yellow
 	case "none":
 		return Grey
 	}
@@ -69,7 +72,7 @@ func (f Frame) File() string {
 // Frames are every icon the tray shows, made when the app is packaged.
 func Frames() []Frame {
 	var out []Frame
-	for _, l := range []Light{Green, Red, Grey} {
+	for _, l := range []Light{Green, Yellow, Red, Grey} {
 		out = append(out, Frame{Light: l}, Frame{Light: l, Dim: true})
 	}
 	return out
@@ -108,7 +111,8 @@ type MenuItem struct {
 	Text      string
 	Separator bool
 	// Health is a routine's own health (ok, error, none), shown as a dot;
-	// a failed run's reason has error's (red).
+	// a failed run's reason has error's (red), and the one about
+	// notifications needing acknowledgement attention's (yellow).
 	Health  string
 	Action  Action
 	Submenu []MenuItem
@@ -181,8 +185,12 @@ func statusItems(s *cli.RunStatus, now time.Time) []MenuItem {
 			// Nothing ran (it isn't trusted, say): its window, on its review.
 			item.Action = Action{Kind: ShowWindow, Window: Window{Kind: RoutineWindow, Routine: r.Routine, Review: true}}
 		}
-		if r.Failed {
+		switch {
+		case r.Failed:
 			item.Health = "error"
+		case r.Acknowledge:
+			// What makes the status yellow.
+			item.Health = "attention"
 		}
 		items = append(items, item)
 	}
