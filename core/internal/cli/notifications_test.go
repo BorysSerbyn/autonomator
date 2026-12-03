@@ -30,7 +30,7 @@ func TestNotificationClick(t *testing.T) {
 	}
 	runID := lastRunID(t, a, "r")
 	add := func(n notifications.Notification) string {
-		n, err := notifications.Add(a.Layout.Notifications(), n, time.Now())
+		n, err := notifications.Add(a.Layout.Notifications(), n, time.Now(), notifications.DefaultKeep)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -95,7 +95,7 @@ func TestNotificationsAck(t *testing.T) {
 	cfg := a.Layout.Config()
 	var ids []string
 	for _, title := range []string{"Ana asked for the report", "Ben asked for a review"} {
-		n, err := notifications.Add(a.Layout.Notifications(), notifications.Notification{Kind: notifications.KindRun, Title: title, Body: "b", Acknowledge: true, Routine: "r"}, time.Now())
+		n, err := notifications.Add(a.Layout.Notifications(), notifications.Notification{Kind: notifications.KindRun, Title: title, Body: "b", Acknowledge: true, Routine: "r"}, time.Now(), notifications.DefaultKeep)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -145,5 +145,50 @@ func TestNotificationsAck(t *testing.T) {
 	}
 	if out, _ := cli(t, cfg, "notifications", "list", "--waiting", "--json"); strings.TrimSpace(out) != "[]" {
 		t.Fatalf("waiting after: %s", out)
+	}
+}
+
+// `notifications list --json` gives each one's source and whether it
+// waits, those waiting first, then the rest newest first; --source filters
+// by source and --limit cuts it.
+func TestNotificationsListSources(t *testing.T) {
+	a, _ := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
+	cfg := a.Layout.Config()
+	now := time.Now()
+	add := func(n notifications.Notification, ago time.Duration) string {
+		n, err := notifications.Add(a.Layout.Notifications(), n, now.Add(-ago), notifications.DefaultKeep)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n.ID
+	}
+	wait := add(notifications.Notification{Kind: notifications.KindRun, Title: "ask", Body: "b", Acknowledge: true, Routine: "r"}, 3*time.Hour)
+	failed := add(notifications.Notification{Kind: notifications.KindFailure, Title: "r failed", Routine: "r"}, 2*time.Hour)
+	note := add(notifications.Notification{Kind: notifications.KindRun, Title: "done", Routine: "r"}, time.Hour)
+	list := func(args ...string) []notifications.ListedNotification {
+		t.Helper()
+		out, err := cli(t, cfg, append([]string{"notifications", "list", "--json"}, args...)...)
+		var got []notifications.ListedNotification
+		if err != nil || json.Unmarshal([]byte(out), &got) != nil {
+			t.Fatalf("list %v: %s %v", args, out, err)
+		}
+		return got
+	}
+	got := list()
+	if len(got) != 3 || got[0].ID != wait || !got[0].Waiting || got[0].Source != "run" ||
+		got[1].ID != note || got[1].Waiting || got[2].ID != failed || got[2].Source != "system" {
+		t.Fatalf("list: %+v", got)
+	}
+	if got := list("--source", "system"); len(got) != 1 || got[0].ID != failed {
+		t.Fatalf("system: %+v", got)
+	}
+	if got := list("--source", "run", "--limit", "1"); len(got) != 1 || got[0].ID != wait {
+		t.Fatalf("run, limit 1: %+v", got)
+	}
+	if _, err := cli(t, cfg, "notifications", "list", "--source", "routine"); err == nil {
+		t.Fatal("an unknown source")
+	}
+	if _, err := cli(t, cfg, "notifications", "list", "--limit", "-1"); err == nil {
+		t.Fatal("a negative limit")
 	}
 }

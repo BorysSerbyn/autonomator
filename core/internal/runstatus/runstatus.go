@@ -101,6 +101,10 @@ type Reason struct {
 	Detail string `json:"detail,omitempty"`
 	// Run is the run it's about (a history ID, as `runs show` takes), if any.
 	Run string `json:"run,omitempty"`
+	// Failed is true when it's about a run that failed, needs a sign-in,
+	// or was skipped or missed: frontends mark it as failed (a red dot), and
+	// choosing it shows the run in its routine's or hook's window.
+	Failed bool `json:"failed,omitempty"`
 	// Acknowledge is true when it's about notifications waiting for me to
 	// acknowledge them: choosing it shows them (`notifications list
 	// --waiting`), to acknowledge.

@@ -29,7 +29,7 @@ func (h *host) Notify(n pluginapi.Notice) (string, error) {
 // routine or hook (named; "" when there's none), and puts it in run status
 // when it waits.
 func addRunNotification(files Layout, name string, hook bool, runID string, n pluginapi.Notice, now time.Time) (notifications.Notification, error) {
-	note, err := notifications.Add(files.Notifications(), notifications.Notification{
+	note, err := addNotification(files, notifications.Notification{
 		Kind: notifications.KindRun, Title: n.Title, Body: n.Body, URL: n.URL, Urgent: n.Urgent, Acknowledge: n.Acknowledge,
 		Routine: name, Run: runID, Hook: hook,
 	}, now)

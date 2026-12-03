@@ -786,6 +786,92 @@ components:
         - routine
         - path
       type: object
+    ListedNotification:
+      additionalProperties: false
+      description: 'ListedNotification is a notification as `notifications list` gives it: with its source and whether it waits, so frontends needn''t work them out.'
+      properties:
+        acknowledge:
+          description: |-
+            Acknowledge is true when it waits for me to acknowledge it (only kind
+            run may): frontends show it with an Acknowledge action that runs
+            `notifications ack <id>`, and health is error until then.
+          type: boolean
+        acknowledgedAt:
+          description: AcknowledgedAt is when I acknowledged it; absent while it waits.
+          format: date-time
+          type: string
+        at:
+          format: date-time
+          type: string
+        body:
+          type: string
+        deliveredAt:
+          description: DeliveredAt is when a frontend showed it; absent until then.
+          format: date-time
+          type: string
+        hook:
+          description: Hook is true when Routine names a hook, not a routine.
+          type: boolean
+        id:
+          type: string
+        kind:
+          description: |-
+            Kind is "failure" (a run that failed, needs a sign-in, or was skipped
+            or missed), "app" (about the app, e.g. an update) or "run" (a
+            routine's or hook's own, asked for in its run: a plugin's, such as
+            notify_me's, or a program's through $PA_NOTIFY).
+          enum:
+            - failure
+            - app
+            - run
+          type: string
+        routine:
+          description: Routine and Run (a run ID, as in `runs show`) are what it's about, if any.
+          type: string
+        run:
+          type: string
+        setup:
+          description: |-
+            Setup is true when it's about setup having steps left: a click shows
+            the app's setup.
+          type: boolean
+        source:
+          description: |-
+            Source is "system" (the app's own: a run that failed, needs a
+            sign-in, was skipped or missed; an update; setup) or "run" (what a
+            routine or hook asked for in its run).
+          enum:
+            - system
+            - run
+          type: string
+        title:
+          type: string
+        update:
+          description: |-
+            Update is true when it's about an update (one installed, or failed):
+            a click shows the app's updates.
+          type: boolean
+        urgent:
+          description: |-
+            Urgent breaks through focus modes where the OS allows (macOS
+            time-sensitive, Linux critical urgency).
+          type: boolean
+        url:
+          description: |-
+            URL is a link (http or https) a click on it opens (`notifications
+            open`: open-url); only kind run has one.
+          type: string
+        waiting:
+          description: Waiting is true while it waits for me to acknowledge it.
+          type: boolean
+      required:
+        - id
+        - at
+        - kind
+        - title
+        - source
+        - waiting
+      type: object
     LogFile:
       additionalProperties: false
       description: LogFile is one file in a logs zip.
@@ -2239,6 +2325,12 @@ components:
           type: boolean
         detail:
           type: string
+        failed:
+          description: |-
+            Failed is true when it's about a run that failed, needs a sign-in,
+            or was skipped or missed: frontends mark it as failed (a red dot), and
+            choosing it shows the run in its routine's or hook's window.
+          type: boolean
         hook:
           description: Hook is true when Routine names a hook, not a routine.
           type: boolean

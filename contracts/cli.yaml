@@ -346,17 +346,24 @@ commands:
     summary: Mark notifications delivered (frontends call this after showing them)
   - command: notifications list
     usage: autono notifications list [flags]
-    summary: List notifications, newest last
+    summary: List notifications, those waiting to be acknowledged first, then the rest, each newest first
     flags:
       - name: --acknowledged
         type: bool
-        usage: only those I've acknowledged, the last acknowledged last
+        usage: only those I've acknowledged
       - name: --json
         type: bool
         usage: machine-readable output
+      - name: --limit
+        type: int
+        default: "0"
+        usage: 'at most this many, the first in the order listed (0: all)'
       - name: --pending
         type: bool
-        usage: only those not delivered yet
+        usage: only those not delivered yet, oldest first
+      - name: --source
+        type: string
+        usage: 'only those of a source: system (the app''s own) or run (what a routine or hook asked for)'
       - name: --waiting
         type: bool
         usage: only those waiting for me to acknowledge them

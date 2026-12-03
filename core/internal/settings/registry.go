@@ -123,6 +123,16 @@ var Registry = []Setting{
 		Description: "How long run history and logs are kept.",
 	},
 	{
+		Key: "notifications.max-kept", Type: TypeInt, Default: 200, Min: ptr(50), Unit: "notifications",
+		Description: "How many of the app's notifications are kept, the newest (those waiting to be acknowledged " +
+			"are kept besides, until acknowledged).",
+	},
+	{
+		Key: "notifications.retention-days", Type: TypeInt, Default: 30, Min: ptr(1), Unit: "days",
+		Description: "How long the app's notifications are kept (those waiting to be acknowledged are kept " +
+			"until acknowledged).",
+	},
+	{
 		Key: "runs.failure-notifications", Type: TypeBool, Default: true,
 		Description: "Notify me when a run fails, needs a sign-in, or is skipped or missed (clicking one opens the app on the run).",
 	},

@@ -338,6 +338,10 @@
             "type": "string",
             "description": "Run is the run it's about (a history ID, as `runs show` takes), if any."
           },
+          "failed": {
+            "type": "boolean",
+            "description": "Failed is true when it's about a run that failed, needs a sign-in,\nor was skipped or missed: frontends mark it as failed (a red dot), and\nchoosing it shows the run in its routine's or hook's window."
+          },
           "acknowledge": {
             "type": "boolean",
             "description": "Acknowledge is true when it's about notifications waiting for me to\nacknowledge them: choosing it shows them (`notifications list\n--waiting`), to acknowledge."

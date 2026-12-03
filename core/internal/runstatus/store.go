@@ -392,13 +392,13 @@ func whyUnhealthy(r Routine, now time.Time) Reason {
 			why.Text, why.Detail = r.Name+" is stuck", "Its run is still going past its deadline."
 		}
 	case OutcomeNeedsReauth:
-		why.Text, why.Detail = r.Name+" needs a sign-in", run.Reason
+		why.Text, why.Detail, why.Failed = r.Name+" needs a sign-in", run.Reason, true
 	case OutcomeMissed:
-		why.Text, why.Detail = r.Name+" missed its run", run.Reason
+		why.Text, why.Detail, why.Failed = r.Name+" missed its run", run.Reason, true
 	case OutcomeSkipped:
-		why.Text, why.Detail = r.Name+" was skipped", run.Reason
+		why.Text, why.Detail, why.Failed = r.Name+" was skipped", run.Reason, true
 	default:
-		why.Text, why.Detail = r.Name+" failed", run.Reason
+		why.Text, why.Detail, why.Failed = r.Name+" failed", run.Reason, true
 	}
 	return why
 }

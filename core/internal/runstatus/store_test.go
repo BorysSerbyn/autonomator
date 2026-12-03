@@ -465,3 +465,21 @@ func TestWhatNeedsTurningOnIsSetups(t *testing.T) {
 		}
 	}
 }
+
+// A reason about a run that failed, needs a sign-in, or was skipped or
+// missed is marked failed; others (one that can't be scheduled, one stuck)
+// aren't.
+func TestReasonFailed(t *testing.T) {
+	now := time.Date(2026, 11, 19, 20, 0, 0, 0, time.Local)
+	for outcome, want := range map[Outcome]bool{
+		OutcomeFailed: true, OutcomeNeedsReauth: true, OutcomeSkipped: true, OutcomeMissed: true,
+	} {
+		why := whyUnhealthy(Routine{Name: "a", Enabled: true, LastRun: &Run{ID: "a/1", StartedAt: now, Outcome: outcome}}, now)
+		if why.Failed != want || why.Run == "" {
+			t.Errorf("%s: %+v", outcome, why)
+		}
+	}
+	if why := whyUnhealthy(Routine{Name: "a", Enabled: true, Problem: "not trusted"}, now); why.Failed {
+		t.Errorf("can't be scheduled: %+v", why)
+	}
+}

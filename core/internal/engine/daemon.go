@@ -12,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/scheduler"
@@ -389,8 +390,12 @@ func scheduleProblem(rd Readiness) string {
 	return strings.Join(why, "; ")
 }
 
-// pruneHistory deletes history entries older than history.retention-days.
+// pruneHistory deletes history entries older than history.retention-days,
+// and the notifications the notifications.* settings don't keep.
 func pruneHistory(a *App) {
+	if err := notifications.Prune(a.Layout.Notifications(), notificationKeep(a.Layout), time.Now()); err != nil {
+		logf("notifications: %v", err)
+	}
 	vals, err := a.Settings()
 	if err != nil {
 		logf("history: %v", err)

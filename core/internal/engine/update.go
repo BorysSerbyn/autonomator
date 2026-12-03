@@ -304,7 +304,7 @@ func (a *App) StartDetachedUpdate(automatic bool) error {
 // failed): a click on it shows the app's updates.
 func (a *App) RecordUpdate(title, body string) {
 	n := notifications.Notification{Kind: notifications.KindApp, Update: true, Title: title, Body: body}
-	if _, err := notifications.Add(a.Layout.Notifications(), n, time.Now()); err != nil {
+	if _, err := addNotification(a.Layout, n, time.Now()); err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record a notification:", err)
 	}
 }

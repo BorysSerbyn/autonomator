@@ -160,6 +160,22 @@
       "x-type": "int",
       "x-unit": "characters"
     },
+    "notifications.max-kept": {
+      "default": 200,
+      "description": "How many of the app's notifications are kept, the newest (those waiting to be acknowledged are kept besides, until acknowledged).",
+      "minimum": 50,
+      "type": "integer",
+      "x-type": "int",
+      "x-unit": "notifications"
+    },
+    "notifications.retention-days": {
+      "default": 30,
+      "description": "How long the app's notifications are kept (those waiting to be acknowledged are kept until acknowledged).",
+      "minimum": 1,
+      "type": "integer",
+      "x-type": "int",
+      "x-unit": "days"
+    },
     "plugins.open-apps": {
       "default": true,
       "description": "Keep open the apps plugins need (iMCP, say): the scheduler opens one in the background when it isn't running and a routine or hook that's on uses its plugin. Off, setup says when one isn't running; a run still opens it before connecting to its plugin.",
@@ -197,6 +213,8 @@
     "llm.budget.window-usd",
     "llm.budget.weekly-usd",
     "history.retention-days",
+    "notifications.max-kept",
+    "notifications.retention-days",
     "runs.failure-notifications",
     "plugins.open-apps",
     "update.auto",

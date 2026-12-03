@@ -65,6 +65,18 @@
         "type": "string",
         "format": "date-time",
         "description": "AcknowledgedAt is when I acknowledged it; absent while it waits."
+      },
+      "source": {
+        "type": "string",
+        "enum": [
+          "system",
+          "run"
+        ],
+        "description": "Source is \"system\" (the app's own: a run that failed, needs a\nsign-in, was skipped or missed; an update; setup) or \"run\" (what a\nroutine or hook asked for in its run)."
+      },
+      "waiting": {
+        "type": "boolean",
+        "description": "Waiting is true while it waits for me to acknowledge it."
       }
     },
     "additionalProperties": false,
@@ -73,9 +85,11 @@
       "id",
       "at",
       "kind",
-      "title"
+      "title",
+      "source",
+      "waiting"
     ],
-    "description": "Notification is one thing to tell me."
+    "description": "ListedNotification is a notification as `notifications list` gives it: with its source and whether it waits, so frontends needn't work them out."
   },
   "type": "array",
   "title": "autono notifications list --json"

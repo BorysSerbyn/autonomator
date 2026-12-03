@@ -27,7 +27,7 @@ func (n *setupNotifier) record(a *App, left []string, now time.Time) {
 	if !news {
 		return
 	}
-	_, err := notifications.Add(a.Layout.Notifications(), setupNotification(left), now)
+	_, err := addNotification(a.Layout, setupNotification(left), now)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record a notification:", err)
 	}

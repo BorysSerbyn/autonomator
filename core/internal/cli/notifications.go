@@ -42,67 +42,60 @@ func newNotificationsCmd() *cobra.Command {
 }
 
 func newNotificationsListCmd() *cobra.Command {
-	var pending, waiting, acknowledged bool
+	var filter notifications.Filter
+	var limit int
 	cmd := &cobra.Command{
 		Use:   "list",
-		Short: "List notifications, newest last",
-		Long: "The app's notifications, newest last. Those waiting for me to acknowledge them (a routine's or hook's, " +
-			"asked for through a plugin, such as notify_me with acknowledge) have acknowledge set, and no acknowledgedAt until " +
-			"`notifications ack`.",
+		Short: "List notifications, those waiting to be acknowledged first, then the rest, each newest first",
+		Long: "Every one of the app's notifications, as the Notifications screen shows them: those waiting for me to " +
+			"acknowledge them first, then the rest, each newest first (with --pending, the order to deliver them in: " +
+			"oldest first). Each has a source: system (the app's own: a run that failed, needs a sign-in, was skipped " +
+			"or missed; an update; setup) or run (what a routine or hook asked for in its run, through a plugin such " +
+			"as notify_me, or a program's $PA_NOTIFY); and waiting, while it waits for `notifications ack`.",
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
+			if filter.Waiting && filter.Acknowledged {
+				return errors.New("--waiting and --acknowledged exclude each other")
+			}
+			if filter.Source != "" && filter.Source != notifications.SourceSystem && filter.Source != notifications.SourceRun {
+				return fmt.Errorf("--source is %s or %s", notifications.SourceSystem, notifications.SourceRun)
+			}
+			if limit < 0 {
+				return errors.New("--limit can't be negative")
+			}
 			f, err := notifications.Load(a.Layout.Notifications())
 			if err != nil {
 				return err
 			}
-			if waiting && acknowledged {
-				return errors.New("--waiting and --acknowledged exclude each other")
-			}
-			list := f.Notifications
-			switch {
-			case waiting:
-				list = f.Waiting()
-			case acknowledged:
-				list = f.Acknowledged()
-			}
-			if pending {
-				var undelivered []notifications.Notification
-				for _, n := range list {
-					if n.DeliveredAt == nil {
-						undelivered = append(undelivered, n)
-					}
-				}
-				list = undelivered
-			}
-			if list == nil {
-				list = []notifications.Notification{}
-			}
+			list := f.List(filter, limit)
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), list)
 			}
 			tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
-			fmt.Fprintln(tw, "ID\tAT\tKIND\tTITLE\tDELIVERED\tACKNOWLEDGED")
+			fmt.Fprintln(tw, "ID\tAT\tSOURCE\tTITLE\tDELIVERED\tACKNOWLEDGED")
 			for _, n := range list {
 				delivered, acked := "no", ""
 				if n.DeliveredAt != nil {
 					delivered = "yes"
 				}
 				switch {
-				case n.Waiting():
+				case n.Waiting:
 					acked = "waiting"
 				case n.AcknowledgedAt != nil:
 					acked = "yes"
 				}
-				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", n.ID, n.At.Local().Format("Mon Jan 2 15:04"), n.Kind, n.Title, delivered, acked)
+				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", n.ID, n.At.Local().Format("Mon Jan 2 15:04"), n.Source, n.Title, delivered, acked)
 			}
 			return tw.Flush()
 		}),
 	}
-	cmd.Flags().BoolVar(&pending, "pending", false, "only those not delivered yet")
-	cmd.Flags().BoolVar(&waiting, "waiting", false, "only those waiting for me to acknowledge them")
-	cmd.Flags().BoolVar(&acknowledged, "acknowledged", false, "only those I've acknowledged, the last acknowledged last")
-	jsonFlag(cmd.Flags(), []notifications.Notification{})
+	cmd.Flags().BoolVar(&filter.Pending, "pending", false, "only those not delivered yet, oldest first")
+	cmd.Flags().BoolVar(&filter.Waiting, "waiting", false, "only those waiting for me to acknowledge them")
+	cmd.Flags().BoolVar(&filter.Acknowledged, "acknowledged", false, "only those I've acknowledged")
+	cmd.Flags().StringVar(&filter.Source, "source", "", "only those of a source: system (the app's own) or run (what a routine or hook asked for)")
+	cmd.Flags().IntVar(&limit, "limit", 0, "at most this many, the first in the order listed (0: all)")
+	jsonFlag(cmd.Flags(), []notifications.ListedNotification{})
 	return cmd
 }
 

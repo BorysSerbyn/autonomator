@@ -37,7 +37,7 @@ func addFailureNotification(a *App, routine string, run runstatus.Run) {
 	if r := []rune(body); len(r) > 240 {
 		body = string(r[:240]) + "…"
 	}
-	_, err := notifications.Add(a.Layout.Notifications(), notifications.Notification{
+	_, err := addNotification(a.Layout, notifications.Notification{
 		Kind: notifications.KindFailure, Title: title, Body: body,
 		Routine: routine, Run: history.RunID(routine, run.StartedAt), Hook: a.IsHook(routine),
 	}, time.Now())
