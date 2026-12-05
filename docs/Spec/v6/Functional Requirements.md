@@ -5,6 +5,7 @@ Back to [[Home]]. See also [[Spec/v6/Scope|v6 Scope]], [[Spec/v6/Technical Requi
 - **A server** has the CLI and the scheduler, but no tray, window or menu bar app. Its scheduler runs as a service that starts with the machine. `setup` runs in the terminal, with the steps a server needs (no start-at-login, notifications or permissions steps). `--without-claude-code` works as on a desktop
 - **A relay** has the CLI and the relay's web server, no scheduler, and runs no routines or hooks. Unlike the other kinds it's installed for the whole machine (with `sudo`), so it can run as a user of its own (see [[#Kept harmless]]). Its `setup` asks for its remotes, the address to serve on, and the admin's name and password
 - **Platforms**: servers and relays on Linux (amd64, arm64); desktops on macOS, Linux and Windows (experimental), all of which can add remotes
+- **No model at all** (`--without-llm`, with any kind): an install that only runs programs, program hooks and watchers, for a machine with no model to call. Its backend is `none`: setup asks for no backend or sign-in to one, LLM routines and prompt hooks can't be added, installed from templates or run (saying the install has no model backend), and templates offer only programs, program hooks and watchers. Setting a backend later (`settings set backend …`) turns LLM routines on, with nothing reinstalled
 
 ## A server
 - **Runs without me**: its scheduler doesn't need me logged in, a desktop session or a display
