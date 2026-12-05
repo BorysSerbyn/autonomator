@@ -1,6 +1,7 @@
 package runstatus
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -271,7 +272,74 @@ func assess(s *Status, now time.Time) (Health, []Reason) {
 			Text: fmt.Sprintf("%s (%s %s to it)", watcherProblems[w], andList(hooks), verb)})
 		wrong++
 	}
+	for _, r := range s.Remotes {
+		if why := remoteDown(r, now); why.Text != "" {
+			reasons = append(reasons, why)
+		}
+		for _, why := range r.Reasons {
+			why.Remote = r.Name
+			reasons = append(reasons, why)
+		}
+		switch r.Health {
+		case HealthError:
+			wrong++
+		case HealthAttention:
+			attention = true
+		case HealthOK:
+			verdict = HealthOK
+		}
+	}
 	return overall(wrong > 0, attention, verdict), reasons
+}
+
+func remoteDown(r Remote, now time.Time) Reason {
+	why := Reason{Remote: r.Name, Detail: r.Problem}
+	switch {
+	case r.State == RemoteUnreachable:
+		why.Text = fmt.Sprintf("%s can't be reached (since %s)", r.Name, when(r.Since, now))
+	case r.State != RemoteConnected:
+		why.Text = fmt.Sprintf("%s runs an incompatible version (since %s)", r.Name, when(r.Since, now))
+	case !r.SchedulerAlive:
+		why.Text = r.Name + "'s scheduler isn't running"
+	}
+	return why
+}
+
+func normalized(r Remote) Remote {
+	if r.State == RemoteConnected {
+		r.LastSeen = nil
+	}
+	if r.State != RemoteConnected || !r.SchedulerAlive {
+		r.Health, r.Reasons = HealthError, nil
+	}
+	return r
+}
+
+// SetRemotes records the remotes' states; unchanged, it writes nothing.
+func SetRemotes(path string, remotes []Remote, now time.Time) error {
+	list := make([]Remote, len(remotes))
+	for i, r := range remotes {
+		list[i] = normalized(r)
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
+	if cur, err := Load(path); err == nil && slices.EqualFunc(cur.Remotes, list, sameRemote) {
+		return nil
+	}
+	return update(path, now, func(s *Status) { s.Remotes = list })
+}
+
+func sameRemote(a, b Remote) bool {
+	ja, _ := json.Marshal(a)
+	jb, _ := json.Marshal(b)
+	return bytes.Equal(ja, jb)
+}
+
+// Own is the status of this core alone, without its remotes.
+func (s *Status) Own(now time.Time) *Status {
+	own := *s
+	own.Routines, own.Hooks, own.Remotes = slices.Clone(s.Routines), slices.Clone(s.Hooks), nil
+	recompute(&own, now)
+	return &own
 }
 
 // turnOnOnly is whether all that's wrong with an entry is that it, or its

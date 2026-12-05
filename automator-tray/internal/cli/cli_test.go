@@ -223,7 +223,7 @@ esac`)
 // Run status keeps hooks apart from routines; a reason or a click about a
 // hook says so; a hook's run has its events, whose data is plain text.
 func TestHooksInWhatTheCoreSays(t *testing.T) {
-	s := ParseStatus([]byte(`{"schemaVersion":1,"updatedAt":"2026-11-22T14:55:10Z","health":"error","busy":false,
+	s := ParseStatus([]byte(`{"schemaVersion":2,"updatedAt":"2026-11-22T14:55:10Z","health":"error","busy":false,
 		"routines":[{"name":"standup","enabled":true}],
 		"hooks":[{"name":"open-meet","enabled":true,"health":"error","summary":"open-meet can't run"}],
 		"reasons":[{"routine":"open-meet","hook":true,"text":"open-meet can't run"}]}`))
@@ -259,10 +259,10 @@ func TestSigningInHasNoTimeLimit(t *testing.T) {
 
 func TestParseStatus(t *testing.T) {
 	for line, ok := range map[string]bool{
-		`{"schemaVersion":1,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":false,"routines":[]}`:        true,
-		`{"schemaVersion":1,"updatedAt":"2026-11-17T08:05:00Z","health":"attention","busy":false,"routines":[]}`: true,
-		`{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":false,"routines":[]}`:        false,
-		`{"schemaVersion":1,"updatedAt":"2026-11-17T08:05:00Z","health":"great","busy":false,"routines":[]}`:     false,
+		`{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":false,"routines":[]}`:        true,
+		`{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","health":"attention","busy":false,"routines":[]}`: true,
+		`{"schemaVersion":3,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":false,"routines":[]}`:        false,
+		`{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","health":"great","busy":false,"routines":[]}`:     false,
 		`not json`: false,
 	} {
 		if got := ParseStatus([]byte(line)) != nil; got != ok {
@@ -277,7 +277,7 @@ func TestFollowRestartsTheWatch(t *testing.T) {
 	RestartDelay = 10 * time.Millisecond
 	t.Cleanup(func() { RestartDelay = saved })
 	c := fake(t, `[ "$*" = "status --watch" ] || exit 2
-echo '{"schemaVersion":1,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":true,"routines":[{"name":"a","enabled":true}]}'
+echo '{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":true,"routines":[{"name":"a","enabled":true}]}'
 echo 'garbage'
 `)
 	ctx, cancel := context.WithCancel(context.Background())

@@ -5,7 +5,7 @@ package runstatus
 import "time"
 
 // SchemaVersion is the contract version this package reads and writes.
-const SchemaVersion = 1
+const SchemaVersion = 2
 
 // Health is the core's verdict; frontends show it as is. The app's is one
 // of the four, by precedence (overall, in store.go): error, attention, ok, none. A
@@ -94,6 +94,31 @@ type Status struct {
 	// to show as they are; empty when it's neither. They come from the same
 	// rules as health: with error, those needing attention are among them.
 	Reasons []Reason `json:"reasons,omitempty"`
+	Remotes []Remote `json:"remotes,omitempty"`
+}
+
+// RemoteState is whether a remote's session is up.
+type RemoteState string
+
+// RemoteState values.
+const (
+	RemoteConnected    RemoteState = "connected"
+	RemoteUnreachable  RemoteState = "unreachable"
+	RemoteIncompatible RemoteState = "incompatible"
+)
+
+// Remote is another core's state as its session last gave it.
+type Remote struct {
+	Name                  string      `json:"name"`
+	State                 RemoteState `json:"state" jsonschema:"enum=connected,enum=unreachable,enum=incompatible"`
+	Since                 time.Time   `json:"since"`
+	LastSeen              *time.Time  `json:"lastSeen,omitempty"`
+	Problem               string      `json:"problem,omitempty"`
+	SchedulerAlive        bool        `json:"schedulerAlive"`
+	Health                Health      `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none"`
+	Reasons               []Reason    `json:"reasons,omitempty"`
+	RowsRevision          int         `json:"rowsRevision"`
+	NotificationsRevision int         `json:"notificationsRevision"`
 }
 
 // Reason is one thing making health error, or (Acknowledge) attention.
@@ -122,7 +147,8 @@ type Reason struct {
 	Acknowledge bool `json:"acknowledge,omitempty"`
 	// Setup is true when it's about setup steps still to do (turning on
 	// what isn't trusted among them): choosing it opens setup.
-	Setup bool `json:"setup,omitempty"`
+	Setup  bool   `json:"setup,omitempty"`
+	Remote string `json:"remote,omitempty"`
 }
 
 // Waiting is a notification waiting for me to acknowledge it.

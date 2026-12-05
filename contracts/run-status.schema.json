@@ -351,6 +351,9 @@
           "setup": {
             "type": "boolean",
             "description": "Setup is true when it's about setup steps still to do (turning on\nwhat isn't trusted among them): choosing it opens setup."
+          },
+          "remote": {
+            "type": "string"
           }
         },
         "additionalProperties": false,
@@ -362,6 +365,116 @@
       },
       "type": "array",
       "description": "Reasons say why health is error or attention, in words, for frontends\nto show as they are; empty when it's neither. They come from the same\nrules as health: with error, those needing attention are among them."
+    },
+    "remotes": {
+      "items": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "connected",
+              "unreachable",
+              "incompatible"
+            ]
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastSeen": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "problem": {
+            "type": "string"
+          },
+          "schedulerAlive": {
+            "type": "boolean"
+          },
+          "health": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "error",
+              "attention",
+              "none"
+            ]
+          },
+          "reasons": {
+            "items": {
+              "properties": {
+                "routine": {
+                  "type": "string",
+                  "description": "Routine it's about; empty for the scheduler itself."
+                },
+                "hook": {
+                  "type": "boolean",
+                  "description": "Hook is true when Routine names a hook, not a routine."
+                },
+                "watcher": {
+                  "type": "string",
+                  "description": "Watcher is the watcher it's about, when what's wrong is a watcher's\n(failing, untrusted, paused, a permission it needs): one reason for\nit, naming the hooks that listen to it, and Routine is empty."
+                },
+                "text": {
+                  "type": "string",
+                  "description": "Text is a short headline (\"standup failed\"); Detail the full story (the\nrun's reason), for frontends to show on demand."
+                },
+                "detail": {
+                  "type": "string"
+                },
+                "run": {
+                  "type": "string",
+                  "description": "Run is the run it's about (a history ID, as `runs show` takes), if any."
+                },
+                "failed": {
+                  "type": "boolean",
+                  "description": "Failed is true when it's about a run that failed, needs a sign-in,\nor was skipped or missed: frontends mark it as failed (a red dot), and\nchoosing it shows the run in its routine's or hook's window."
+                },
+                "acknowledge": {
+                  "type": "boolean",
+                  "description": "Acknowledge is true when it's about notifications waiting for me to\nacknowledge them: choosing it shows them (`notifications list\n--waiting`), to acknowledge."
+                },
+                "setup": {
+                  "type": "boolean",
+                  "description": "Setup is true when it's about setup steps still to do (turning on\nwhat isn't trusted among them): choosing it opens setup."
+                },
+                "remote": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "type": "object",
+              "required": [
+                "text"
+              ],
+              "description": "Reason is one thing making health error, or (Acknowledge) attention."
+            },
+            "type": "array"
+          },
+          "rowsRevision": {
+            "type": "integer"
+          },
+          "notificationsRevision": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "state",
+          "since",
+          "schedulerAlive",
+          "health",
+          "rowsRevision",
+          "notificationsRevision"
+        ],
+        "description": "Remote is another core's state as its session last gave it."
+      },
+      "type": "array"
     }
   },
   "additionalProperties": false,

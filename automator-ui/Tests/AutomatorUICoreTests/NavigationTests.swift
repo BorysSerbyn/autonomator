@@ -164,7 +164,7 @@ import Testing
     let status = try RunStatus.decode(
         Data(
             """
-            {"schemaVersion":1,"updatedAt":"2026-11-18T09:30:00Z","health":"error","busy":false,"routines":[],
+            {"schemaVersion":2,"updatedAt":"2026-11-18T09:30:00Z","health":"error","busy":false,"routines":[],
              "setupLeft":["backend","turn-on"],
              "waiting":[{"id":"a","title":"Hi"}]}
             """.utf8))

@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-11-18T09:30:00Z",
+  "validUntil": "2026-11-18T09:31:00Z",
+  "health": "error",
+  "setupLeft": [
+    "Sign in to tracker"
+  ],
+  "pendingAcknowledgements": 1,
+  "waiting": [
+    {
+      "id": "n1",
+      "title": "Approve"
+    }
+  ],
+  "busy": true,
+  "routines": [
+    {
+      "name": "broken",
+      "enabled": true,
+      "problem": "its file doesn't parse",
+      "health": "error",
+      "summary": "broken can't be scheduled"
+    },
+    {
+      "name": "digest",
+      "enabled": true,
+      "lastRun": {
+        "trigger": "schedule",
+        "id": "digest-1",
+        "startedAt": "2026-11-18T09:30:00Z",
+        "finishedAt": "2026-11-18T09:31:00Z",
+        "outcome": "failed",
+        "reason": "exit 1"
+      },
+      "health": "error",
+      "summary": "digest failed"
+    },
+    {
+      "name": "paused",
+      "enabled": false,
+      "health": "none",
+      "summary": "Paused"
+    },
+    {
+      "name": "standup",
+      "enabled": true,
+      "nextRunAt": "2026-11-18T10:30:00Z",
+      "lastRun": {
+        "id": "standup-1",
+        "startedAt": "2026-11-18T09:30:00Z",
+        "deadline": "2026-11-18T09:40:00Z",
+        "outcome": "running"
+      },
+      "health": "ok",
+      "summary": "Running since 09:30"
+    }
+  ],
+  "hooks": [
+    {
+      "name": "onkey",
+      "enabled": true,
+      "problem": "its watcher keys is failing: boom",
+      "watcher": "keys",
+      "watcherProblem": "keys is failing: boom",
+      "health": "error",
+      "summary": "onkey can't run"
+    }
+  ],
+  "reasons": [
+    {
+      "text": "Finish Setup (1 to do)…",
+      "detail": "Still to do: Sign in to tracker",
+      "setup": true
+    },
+    {
+      "text": "Needs acknowledgement",
+      "detail": "Approve",
+      "acknowledge": true
+    },
+    {
+      "routine": "broken",
+      "text": "broken can't be scheduled",
+      "detail": "its file doesn't parse"
+    },
+    {
+      "routine": "digest",
+      "text": "digest failed",
+      "detail": "exit 1",
+      "run": "digest-1",
+      "failed": true
+    },
+    {
+      "watcher": "keys",
+      "text": "keys is failing: boom (onkey listens to it)"
+    }
+  ]
+}
