@@ -290,7 +290,10 @@ func (n *Notifications) row(note cli.Notification) fyne.CanvasObject {
 	}
 	title := widget.NewLabelWithStyle(note.Title, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	title.Truncation = fyne.TextTruncateEllipsis
-	at := secondaryLine(when(note.At, n.now()))
+	var at fyne.CanvasObject = secondaryLine(when(note.At, n.now()))
+	if note.Remote != "" {
+		at = container.NewHBox(tag(note.Remote, ""), at)
+	}
 	body := lines(container.NewBorder(nil, nil, nil, at, title))
 	textLines := 2
 	if note.Waiting {

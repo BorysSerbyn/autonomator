@@ -12,6 +12,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
@@ -580,4 +581,17 @@ func picker(options []string, selected string, changed func(string)) (*widget.Se
 		widest = max(widest, fyne.MeasureText(o, theme.TextSize(), fyne.TextStyle{}).Width)
 	}
 	return sel, fixedWidth(widest+theme.IconInlineSize()+4*theme.InnerPadding(), sel)
+}
+
+func confirmDialog(win fyne.Window) func(title, message, action string, yes func()) {
+	return func(title, message, action string, yes func()) {
+		d := dialog.NewConfirm(title, message, func(ok bool) {
+			if ok {
+				yes()
+			}
+		}, win)
+		d.SetConfirmText(action)
+		d.SetConfirmImportance(widget.DangerImportance)
+		d.Show()
+	}
 }

@@ -1,0 +1,72 @@
+package ui
+
+import (
+	"reflect"
+	"time"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
+
+	"github.com/BorysSerbyn/autonomator/automator-tray/internal/cli"
+)
+
+type section[T any] struct {
+	remote, state string
+	rows          []T
+}
+
+func sections[T any](rows []T, origin func(T) (remote, state string)) []section[T] {
+	out := []section[T]{{}}
+	index := map[string]int{"": 0}
+	for _, row := range rows {
+		remote, state := origin(row)
+		i, ok := index[remote]
+		if !ok {
+			i = len(out)
+			index[remote] = i
+			out = append(out, section[T]{remote: remote, state: state})
+		}
+		out[i].rows = append(out[i].rows, row)
+	}
+	return out
+}
+
+func grouped[T any](rows []T, origin func(T) (string, string), s *cli.RunStatus, now time.Time, empty string,
+	row func(T) fyne.CanvasObject, gap func() fyne.CanvasObject) []fyne.CanvasObject {
+	all := sections(rows, origin)
+	out := []fyne.CanvasObject{rowsCard(all[0].rows, empty, row, gap)}
+	for _, sec := range all[1:] {
+		out = append(out, remoteHeader(s, sec.remote, sec.state, now), rowsCard(sec.rows, "", row, gap))
+	}
+	return out
+}
+
+func rowsCard[T any](rows []T, empty string, row func(T) fyne.CanvasObject, gap func() fyne.CanvasObject) fyne.CanvasObject {
+	if len(rows) == 0 {
+		return card(false, padded(24, 24, 0, 0, container.NewCenter(quiet(empty))))
+	}
+	var objects []fyne.CanvasObject
+	for i, r := range rows {
+		if i > 0 {
+			objects = append(objects, gap())
+		}
+		objects = append(objects, row(r))
+	}
+	return card(false, objects...)
+}
+
+func remoteHeader(s *cli.RunStatus, remote, state string, now time.Time) fyne.CanvasObject {
+	words := remote + " · " + state
+	if r := s.Remote(remote); r != nil && r.LastSeen != nil {
+		words += " · last seen " + when(*r.LastSeen, now)
+	}
+	return padded(8, 0, 0, 0, heading(words, false))
+}
+
+func remoteNote(remote string) fyne.CanvasObject {
+	return quiet("Edited, trusted and deleted on " + remote + ".")
+}
+
+func rowsChanged(a, b *cli.RunStatus) bool {
+	return !reflect.DeepEqual(a.RowsRevisions(), b.RowsRevisions())
+}

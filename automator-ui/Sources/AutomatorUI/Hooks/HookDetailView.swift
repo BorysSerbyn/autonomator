@@ -84,6 +84,7 @@ struct HookDetailView: View {
                         .foregroundStyle(model.entry?.health == "error" ? Color.red : Color.secondary)
                         .textSelection(.enabled)
                 }
+                RemoteNote(row: model.detail)
             }
             Spacer(minLength: 12)
             controls.disabled(model.working || model.detail == nil)
@@ -113,28 +114,38 @@ struct HookDetailView: View {
             .help("Fire with a sample event: run it now, as a dry run or for real, as its watcher's event would")
         }
         if let detail = model.detail {
-            if detail.turnOn == true {
+            if detail.turnOn == true, !model.isRemote {
                 Button(action: model.startTurnOn) {
                     Label("Turn On…", systemImage: "power")
                 }
                 .buttonStyle(.borderedProminent)
                 .help("Review what it does and what tells it, then turn it on")
-            } else {
+            } else if detail.enabled {
                 Button {
                     model.setPaused(true)
                 } label: {
                     PendingLabel(pending: model.pending, actions: ["pause"], title: "Pause", systemImage: "pause.fill")
                 }
                 .help("Turn it off: it no longer runs on its events")
+            } else {
+                Button {
+                    model.setPaused(false)
+                } label: {
+                    PendingLabel(pending: model.pending, actions: ["resume"], title: "Resume", systemImage: "play.fill")
+                }
+                .help("Turn it on again: it runs on its events")
             }
         }
         Menu {
             Button("Export Logs…") { Task { await model.bugReport.exportLogs() } }
                 .help("Save its latest runs' logs as a zip, secrets redacted, and show it in Finder")
-            Button("Report a Bug…", action: model.bugReport.start)
-                .help("Open a new issue on GitHub about it, filled in, to submit from your own account")
-            Divider()
-            Button("Delete…", role: .destructive) { confirmingDelete = true }
+            Group {
+                Button("Report a Bug…", action: model.bugReport.start)
+                    .help("Open a new issue on GitHub about it, filled in, to submit from your own account")
+                Divider()
+                Button("Delete…", role: .destructive) { confirmingDelete = true }
+            }
+            .disabled(model.isRemote)
         } label: {
             Image(systemName: "ellipsis.circle")
         }
@@ -385,6 +396,7 @@ struct HookAccess: View {
             builtinTools: surface?.builtinTools ?? detail.builtinTools, folder: surface?.folder ?? detail.folder,
             program: model.trustReview?.program ?? detail.program,
             review: model.trustReview, error: model.trustError, trust: nil, working: model.working)
+        guard !model.isRemote else { return view }
         view.signIn = SignInAction(working: model.signingIn != nil, error: model.signInError) { [model] in
             model.signIn(model.name)
         }

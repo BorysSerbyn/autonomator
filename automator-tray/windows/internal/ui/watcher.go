@@ -7,7 +7,6 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
@@ -52,16 +51,7 @@ func NewWatcher(c cli.CLI, win fyne.Window, async Async, name string, deleted fu
 	w := &Watcher{cli: c, async: async, name: name, now: time.Now, deleted: deleted, openHook: openHook}
 	w.granter = newGranter(c, async, w.refresh, w.Load)
 	w.pending = newPendingAction(async, w.refresh)
-	w.confirm = func(title, message, action string, yes func()) {
-		d := dialog.NewConfirm(title, message, func(ok bool) {
-			if ok {
-				yes()
-			}
-		}, win)
-		d.SetConfirmText(action)
-		d.SetConfirmImportance(widget.DangerImportance)
-		d.Show()
-	}
+	w.confirm = confirmDialog(win)
 	w.scroll = container.NewVScroll(container.NewVBox())
 	w.refresh()
 	return w

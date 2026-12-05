@@ -72,7 +72,7 @@ func (r *Routines) Load() {
 // Update shows a new run status, and reads the list again when what the
 // routines are changed (their names, last outcomes, whether they're on).
 func (r *Routines) Update(s *cli.RunStatus) {
-	changed := !reflect.DeepEqual(routinesShape(r.status), routinesShape(s))
+	changed := !reflect.DeepEqual(routinesShape(r.status), routinesShape(s)) || rowsChanged(r.status, s)
 	r.status = s
 	r.refresh()
 	if changed {
@@ -117,19 +117,13 @@ func (r *Routines) render() fyne.CanvasObject {
 	switch {
 	case r.loadError != "":
 		box.Add(banner("Couldn't read the routines", r.loadError))
-	case r.loaded && len(r.routines) == 0:
-		box.Add(card(false, padded(24, 24, 0, 0, container.NewCenter(quiet("No routines installed.")))))
-	case len(r.routines) > 0:
-		var rows []fyne.CanvasObject
-		for i, rt := range r.routines {
-			if i > 0 {
-				rows = append(rows, listDivider())
-			}
-			rows = append(rows, r.row(rt))
-		}
-		box.Add(card(false, rows...))
-	default:
+	case !r.loaded:
 		box.Add(spinner())
+	default:
+		origin := func(rt cli.RoutineInfo) (string, string) { return rt.Remote, rt.RemoteState }
+		for _, o := range grouped(r.routines, origin, r.status, r.now(), "No routines installed.", r.row, listDivider) {
+			box.Add(o)
+		}
 	}
 	return box
 }
@@ -167,7 +161,7 @@ func (r *Routines) row(rt cli.RoutineInfo) fyne.CanvasObject {
 		reason = last.Reason
 	}
 	name2 := rt.Name
-	return listRow(health, padded(4, 4, 0, 0, body), summary, reason, turnOnFunc(rt.TurnOn, func() { r.turnOn(name2) }), func() { r.openRoutine(name2) })
+	return listRow(health, padded(4, 4, 0, 0, body), summary, reason, turnOnFunc(rt.TurnOn && rt.Remote == "", func() { r.turnOn(name2) }), func() { r.openRoutine(name2) })
 }
 
 // turnOnFunc is Turn On… for a list's row while it needs turning on (it

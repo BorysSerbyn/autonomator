@@ -65,7 +65,7 @@ func TestCallsRunTheCommandsAutomatorUIRuns(t *testing.T) {
 	c := fake(t, `echo "$*" >> '`+log+`'
 case "$*" in
   "update --check --json") echo '{"current":"1.0.0","latest":"v1.1.0","updateAvailable":true,"updated":false,"inProgress":false,"note":"It restarts."}' ;;
-  "notifications list --pending --local --json") echo '[{"id":"n1","at":"2026-11-17T08:00:00Z","kind":"failure","title":"standup failed","body":"why","routine":"standup","run":"r1","source":"system","waiting":false}]' ;;
+  "notifications list --pending --json") echo '[{"id":"n1","at":"2026-11-17T08:00:00Z","kind":"failure","title":"standup failed","body":"why","routine":"standup","run":"r1","source":"system","waiting":false}]' ;;
   *) echo '{}' ;;
 esac`)
 	u, err := c.UpdateCheck()
@@ -87,11 +87,11 @@ esac`)
 	}
 	_, _ = c.Notifications("", 0)
 	b, _ := os.ReadFile(log)
-	want := "update --check --json\nnotifications list --pending --local --json\nnotifications delivered n1 n2\n" +
+	want := "update --check --json\nnotifications list --pending --json\nnotifications delivered n1 n2\n" +
 		"runs show r1 --open\nnotifications open n1 --json\nupdate --detach --json\nupdate progress --json\n" +
-		"notifications list --local --limit 51 --json\nnotifications list --local --waiting --limit 51 --json\n" +
-		"notifications list --local --source system --limit 51 --json\nnotifications list --local --source run --limit 51 --json\n" +
-		"notifications list --local --json\n"
+		"notifications list --limit 51 --json\nnotifications list --waiting --limit 51 --json\n" +
+		"notifications list --source system --limit 51 --json\nnotifications list --source run --limit 51 --json\n" +
+		"notifications list --json\n"
 	if string(b) != want {
 		t.Fatalf("ran:\n%s\nwant:\n%s", b, want)
 	}
@@ -125,6 +125,12 @@ esac`)
 	_, _ = c.OverrideTemplates("standup", "open-meet")
 	_ = c.SkipTemplateUpdates("digest")
 	_ = c.OpenApp("imcp")
+	_, _ = c.Remotes()
+	_, _ = c.AddRemote("homelab", "me@homelab", "")
+	_, _ = c.AddRemote("nas", "nas", "/opt/autono")
+	_, _ = c.CheckRemotes()
+	_, _ = c.CheckRemotes("homelab")
+	_ = c.RemoveRemote("homelab")
 	b, _ := os.ReadFile(log)
 	want := strings.Join([]string{
 		"setup --json", "templates list --json",
@@ -135,6 +141,8 @@ esac`)
 		"login-items status --json", "login-items enable --json", "login-items disable --json",
 		"templates outdated --json", "templates override standup open-meet --json", "templates skip digest --json",
 		"plugins open-app imcp --json",
+		"remotes list --json", "remotes add homelab me@homelab --json", "remotes add nas nas --command /opt/autono --json",
+		"remotes check --json", "remotes check homelab --json", "remotes remove homelab",
 	}, "\n") + "\n"
 	if string(b) != want {
 		t.Fatalf("ran:\n%s\nwant:\n%s", b, want)
@@ -175,11 +183,11 @@ esac`)
 	_ = c.DeleteWatcher("cal")
 	b, _ := os.ReadFile(log)
 	want := strings.Join([]string{
-		"hooks list --local --json", "hooks show open-meet --json", "hooks trust open-meet --check --json",
+		"hooks list --json", "hooks show open-meet --json", "hooks trust open-meet --check --json",
 		"hooks trust open-meet --yes --json", "hooks trust open-meet --yes --resume --json",
 		"hooks pause open-meet --json", "hooks resume open-meet --json", "hooks delete open-meet --json",
 		`hooks fire open-meet --event-json {"id":"1","type":"meeting.started"} --dry-run --json`,
-		"watchers list --local --json", "watchers show cal --json", "watchers trust cal --check --json",
+		"watchers list --json", "watchers show cal --json", "watchers trust cal --check --json",
 		"watchers trust cal --yes --json", "watchers pause cal --json", "watchers resume cal --json",
 		"watchers delete cal --json",
 	}, "\n") + "\n"
@@ -348,6 +356,9 @@ func TestTypesMatchTheContracts(t *testing.T) {
 		"hooks-logs.schema.json":          LogsOutput{},
 		"routines-report.schema.json":     ReportOutput{},
 		"hooks-report.schema.json":        ReportOutput{},
+		"remotes-list.schema.json":        []RemoteInfo{},
+		"remotes-add.schema.json":         RemoteAdded{},
+		"remotes-check.schema.json":       RemotesCheck{},
 	} {
 		b, err := os.ReadFile(filepath.Join("..", "..", "..", "contracts", "cli", schema))
 		if err != nil {
