@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -21,6 +22,7 @@ type StartOutput struct {
 
 func newStartCmd() *cobra.Command {
 	var dryRun bool
+	var date string
 	cmd := &cobra.Command{
 		Use:   "start <routine>",
 		Short: "Start a routine's run (either kind) in the background and return at once (frontends: run now)",
@@ -37,8 +39,18 @@ func newStartCmd() *cobra.Command {
 				if err := a.CheckRun(x, dryRun); err != nil {
 					return StartOutput{}, err
 				}
-				return StartOutput{Routine: x.Name(), DryRun: dryRun, Log: a.Layout.StartLog()},
-					startDetached(a, withDryRun([]string{"run", x.Name()}, dryRun))
+				argv := withDryRun([]string{"run", x.Name()}, dryRun)
+				if date != "" {
+					cfg, err := a.RunConfig(x)
+					if err != nil {
+						return StartOutput{}, err
+					}
+					if _, err := engine.Backfill(date, cfg.Schedule, time.Now()); err != nil {
+						return StartOutput{}, err
+					}
+					argv = append(argv, "--date="+date)
+				}
+				return StartOutput{Routine: x.Name(), DryRun: dryRun, Log: a.Layout.StartLog()}, startDetached(a, argv)
 			})
 			if err != nil {
 				return err
@@ -46,17 +58,25 @@ func newStartCmd() *cobra.Command {
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), out)
 			}
-			kind := "Started"
-			if dryRun {
-				kind = "Started a dry run of"
-			}
-			fmt.Fprintf(cmd.OutOrStdout(), "%s %s in the background (log: %s).\n", kind, out.Routine, out.Log)
+			fmt.Fprintln(cmd.OutOrStdout(), startedText(out))
 			return nil
 		}),
 	}
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "intercept every side-effecting tool call (nothing is posted or written); a program that writes gets --dry-run")
+	cmd.Flags().StringVar(&date, "date", "", "run as of this day, YYYY-MM-DD (today or earlier): a backfill")
 	jsonFlag(cmd.Flags(), StartOutput{})
-	return onRemotes(cmd, "")
+	return forwarded(cmd)
+}
+
+func startedText(s StartOutput) string {
+	kind := "Started"
+	if s.DryRun {
+		kind = "Started a dry run of"
+	}
+	if s.Log == "" {
+		return fmt.Sprintf("%s %s in the background.", kind, s.Routine)
+	}
+	return fmt.Sprintf("%s %s in the background (log: %s).", kind, s.Routine, s.Log)
 }
 
 func withDryRun(args []string, dryRun bool) []string {

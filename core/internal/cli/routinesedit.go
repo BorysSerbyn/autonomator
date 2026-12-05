@@ -104,7 +104,7 @@ func newRoutinesShowCmd() *cobra.Command {
 		}),
 	}
 	jsonFlag(cmd.Flags(), RoutineDetail{})
-	return onRemotes(cmd, "")
+	return forwarded(cmd)
 }
 
 // sourceFlags are how create and update take a routine file's content.

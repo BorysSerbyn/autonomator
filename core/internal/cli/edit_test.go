@@ -15,7 +15,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-// cliJSON runs a command with --json and decodes what it prints on stdout.
 func cliJSON[T any](t *testing.T, cfg string, args ...string) T {
 	t.Helper()
 	root := NewRoot(nil)

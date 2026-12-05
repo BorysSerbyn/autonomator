@@ -140,7 +140,7 @@ func TestProgramCommands(t *testing.T) {
 	if ran.Program.Summary != "Copied 3 files" {
 		t.Fatalf("%+v", ran.Program)
 	}
-	runs := cliJSON[history.Page](t, cfg, "runs", "backup").Runs
+	runs := cliJSON[history.RunsPage](t, cfg, "runs", "backup").Runs
 	if len(runs) == 0 || runs[0].Kind != "program" || runs[0].Reason != "Copied 3 files" {
 		t.Fatalf("%+v", runs)
 	}

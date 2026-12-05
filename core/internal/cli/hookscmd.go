@@ -244,7 +244,7 @@ func newHooksShowCmd() *cobra.Command {
 		}),
 	}
 	jsonFlag(cmd.Flags(), HookDetail{})
-	return onRemotes(cmd, "")
+	return forwarded(cmd)
 }
 
 func newHooksAddCmd(update bool) *cobra.Command {
@@ -402,7 +402,7 @@ func newHooksPauseCmd(resume bool) *cobra.Command {
 		}),
 	}
 	jsonFlag(cmd.Flags(), HookChange{})
-	return onRemotes(cmd, "")
+	return forwarded(cmd)
 }
 
 func newHooksFireCmd() *cobra.Command {
@@ -445,10 +445,7 @@ func newHooksFireCmd() *cobra.Command {
 				return err
 			}
 			var out RunOutput
-			if err := cmd.Flags().Set("event-json", string(raw)); err != nil {
-				return err
-			}
-			if ok, err := remoteAnswer(cmd, a, args, &out); ok {
+			if _, ok, err := remoteAnswer(cmd, a, args, commandKey(cmd), map[string]any{toolName("event-json"): string(raw)}, &out); ok {
 				if err != nil {
 					return err
 				}
@@ -485,7 +482,7 @@ func newHooksFireCmd() *cobra.Command {
 	hideFromMCP(cmd, "event")
 	_ = cmd.Flags().SetAnnotation("event-json", annViaStdin, []string{"event"})
 	jsonFlag(cmd.Flags(), RunOutput{})
-	return onRemotes(cmd, "")
+	return forwarded(cmd)
 }
 
 // checkHookTools checks an LLM hook's servers and tools, as routines create

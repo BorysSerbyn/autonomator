@@ -172,7 +172,7 @@ type Memory struct {
 // together, with its effective settings (`routines list --kind all`).
 func (c CLI) Routines() ([]RoutineInfo, error) {
 	var out []RoutineInfo
-	return out, c.call(&out, "routines", "list", "--kind", "all")
+	return out, c.call(&out, "routines", "list", "--kind", "all", "--local")
 }
 
 // Routine is one routine in full (`routines show`).

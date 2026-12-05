@@ -1,11 +1,13 @@
 package cli
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -16,6 +18,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 )
 
@@ -30,23 +33,12 @@ func newRunsCmd() *cobra.Command {
 			"  " + product.Command + " runs show standup/2026-11-19T092022",
 		Args: cobra.MaximumNArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			page, err := remoteOr(cmd, a, args, func() (history.Page, error) {
-				if remoteName != "" {
-					var page history.Page
-					res, o, err := forward(cmd, a, remoteName, args)
-					if err != nil {
-						return page, err
-					}
-					return page, decodeAnswer(res, o, &page)
-				}
-				f := history.Filter{Limit: limit}
-				if len(args) == 1 {
-					f.Routine = args[0]
-				}
+			page, err := listRuns(cmd, a, args, remoteName, func(f history.Filter) (history.RunsPage, error) {
+				f.Limit = limit
 				if since != "" {
 					var err error
 					if f.Since, err = parseSince(since, time.Now()); err != nil {
-						return history.Page{}, err
+						return history.RunsPage{}, err
 					}
 				}
 				return history.ListPage(a.Layout.History(), f, before)
@@ -82,13 +74,33 @@ func newRunsCmd() *cobra.Command {
 			return nil
 		}),
 	}
-	jsonFlag(cmd.Flags(), history.Page{})
+	jsonFlag(cmd.Flags(), history.RunsPage{})
 	cmd.Flags().StringVar(&since, "since", "", "only runs started after this: a duration back (7d, 12h) or a date (2026-11-17)")
 	cmd.Flags().IntVar(&limit, "limit", 50, "at most this many runs (0 = all)")
 	cmd.Flags().StringVar(&before, "before", "", "the page after this run (a run ID, as next gives it)")
 	cmd.Flags().StringVar(&remoteName, "remote", "", "this remote's runs, asked of it now")
 	cmd.AddCommand(newRunsShowCmd())
-	return onRemotes(cmd, "")
+	return forwarded(cmd)
+}
+
+func listRuns(cmd *cobra.Command, a *engine.App, args []string, remoteName string, local func(history.Filter) (history.RunsPage, error)) (history.RunsPage, error) {
+	var f history.Filter
+	if len(args) == 1 {
+		theirs, name := remote.Split(args[0])
+		if theirs != "" && remoteName != "" && theirs != remoteName {
+			return history.RunsPage{}, fmt.Errorf("%s is on %s, not --remote %s", args[0], theirs, remoteName)
+		}
+		remoteName, f.Routine = cmp.Or(theirs, remoteName), name
+	}
+	if remoteName == "" {
+		return local(f)
+	}
+	var page history.RunsPage
+	res, err := forward(cmd, a, remoteName, "runs", slices.DeleteFunc([]string{f.Routine}, func(s string) bool { return s == "" }), nil)
+	if err == nil {
+		err = decodeAnswer(res, remoteName, &page)
+	}
+	return page, err
 }
 
 func newRunsShowCmd() *cobra.Command {
@@ -122,7 +134,7 @@ func newRunsShowCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&open, "open", false, "open a readable report of the run in the default app (frontends showing a run)")
 	hideFromMCP(cmd, "open") // opening on my desktop isn't a client's business
 	cmd.MarkFlagsMutuallyExclusive("open", "json")
-	return onRemotes(cmd, "")
+	return forwarded(cmd)
 }
 
 func printRun(w io.Writer, e *history.Entry) {

@@ -1264,22 +1264,6 @@ components:
       required:
         - overridden
       type: object
-    Page:
-      additionalProperties: false
-      description: Page is a page of runs, newest first; Next is the run to continue before, when there are More.
-      properties:
-        more:
-          type: boolean
-        next:
-          type: string
-        runs:
-          items:
-            $ref: '#/components/schemas/Summary'
-          type: array
-      required:
-        - runs
-        - more
-      type: object
     Param:
       additionalProperties: false
       description: Param is one routine parameter.
@@ -2724,6 +2708,22 @@ components:
       required:
         - scheduler
         - changed
+      type: object
+    RunsPage:
+      additionalProperties: false
+      description: RunsPage is a page of runs, newest first; Next is the run to continue before, when there are More.
+      properties:
+        more:
+          type: boolean
+        next:
+          type: string
+        runs:
+          items:
+            $ref: '#/components/schemas/Summary'
+          type: array
+      required:
+        - runs
+        - more
       type: object
     SetupOutput:
       additionalProperties: false

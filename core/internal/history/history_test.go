@@ -137,6 +137,9 @@ func TestListPage(t *testing.T) {
 	if all, _ := ListPage(dir, Filter{}, ""); len(all.Runs) != 6 || all.More {
 		t.Fatalf("no limit: %+v", all)
 	}
+	if _, err := ListPage(dir, Filter{Routine: "digest", Limit: 2}, first.Next); err == nil || err.Error() != first.Next+" is a run of standup, not of digest" {
+		t.Fatalf("another routine's run: %v", err)
+	}
 	if _, err := ListPage(dir, Filter{Limit: 2}, "standup/2020-01-01T000000"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("an unknown run: %v", err)
 	}

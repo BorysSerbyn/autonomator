@@ -142,16 +142,13 @@ func newLogsCmd(hook bool) *cobra.Command {
 	cmd.Flags().StringVar(&out, "out", "", "write the zip here (default: the app's reports folder, kept a week)")
 	hideFromMCP(cmd, "out") // a path on my disk isn't a client's business
 	jsonFlag(cmd.Flags(), LogsOutput{})
-	return onRemotes(cmd, "")
+	return forwarded(cmd)
 }
 
 func remoteLogs(cmd *cobra.Command, a *engine.App, args []string, s subject, out string) (*LogsOutput, error) {
-	res, o, ok, err := onRemote(cmd, a, args)
-	if !ok || err != nil {
-		return nil, err
-	}
 	var logs LogsOutput
-	if err := decodeAnswer(res, o, &logs); err != nil {
+	res, ok, err := remoteAnswer(cmd, a, args, commandKey(cmd), nil, &logs)
+	if !ok || err != nil {
 		return nil, err
 	}
 	if logs.Path, err = logsPath(a, s, out, time.Now()); err != nil {
@@ -160,7 +157,6 @@ func remoteLogs(cmd *cobra.Command, a *engine.App, args []string, s subject, out
 	return &logs, os.WriteFile(logs.Path, res.File, 0o600)
 }
 
-// logsPath is where a logs zip goes: out, or the reports folder.
 func logsPath(a *engine.App, s subject, out string, now time.Time) (string, error) {
 	if out != "" {
 		return out, nil

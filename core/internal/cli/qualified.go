@@ -2,7 +2,10 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,11 +23,13 @@ const annRemote = "remote"
 
 var namingArgs = []string{"<routine>", "[<routine>]", "<hook>", "<watcher>"}
 
-func onRemotes(cmd *cobra.Command, command string) *cobra.Command {
+var localFlags = []string{"json", "remote", "local"}
+
+func forwarded(cmd *cobra.Command) *cobra.Command {
 	if cmd.Annotations == nil {
 		cmd.Annotations = map[string]string{}
 	}
-	cmd.Annotations[annRemote] = command
+	cmd.Annotations[annRemote] = "true"
 	return cmd
 }
 
@@ -32,7 +37,7 @@ func refuseRemoteNames(root *cobra.Command) {
 	for _, c := range root.Commands() {
 		refuseRemoteNames(c)
 	}
-	if _, forwarded := root.Annotations[annRemote]; forwarded || root.RunE == nil || !takesName(root) {
+	if root.Annotations[annRemote] != "" || root.RunE == nil || !takesName(root) {
 		return
 	}
 	run := root.RunE
@@ -56,11 +61,38 @@ func doneOnRemote(cmd *cobra.Command, r string, args []string) error {
 	if err != nil {
 		return err
 	}
-	line, err := a.RemoteCommandLine(r, append(strings.Fields(commandKey(cmd)), args...))
-	if err != nil {
-		return err
+	rc, ok := a.Config.Remotes[r]
+	if !ok {
+		return fmt.Errorf("no remote %q", r)
 	}
-	return fmt.Errorf("done on the remote: `%s`", line)
+	words := append(append([]string{rc.Command}, strings.Fields(commandKey(cmd))...), args...)
+	visitSet(cmd, func(f *pflag.Flag) { words = append(words, flagWords(f)...) })
+	for i, w := range words {
+		words[i] = remote.ShellWord(w)
+	}
+	return fmt.Errorf("done on the remote, on %s: `%s`", r, strings.Join(words, " "))
+}
+
+func visitSet(cmd *cobra.Command, fn func(*pflag.Flag)) {
+	cmd.Flags().Visit(func(f *pflag.Flag) {
+		if cmd.InheritedFlags().Lookup(f.Name) == nil {
+			fn(f)
+		}
+	})
+}
+
+func flagWords(f *pflag.Flag) []string {
+	if v, ok := f.Value.(pflag.SliceValue); ok {
+		var out []string
+		for _, e := range v.GetSlice() {
+			out = append(out, "--"+f.Name+"="+e)
+		}
+		return out
+	}
+	if f.Value.Type() == "bool" && f.Value.String() == "true" {
+		return []string{"--" + f.Name}
+	}
+	return []string{"--" + f.Name + "=" + f.Value.String()}
 }
 
 type origin struct {
@@ -68,76 +100,97 @@ type origin struct {
 	state runstatus.RemoteState
 }
 
-func remoteAnswer(cmd *cobra.Command, a *engine.App, args []string, out any) (bool, error) {
-	res, o, ok, err := onRemote(cmd, a, args)
-	if !ok || err != nil {
-		return ok, err
-	}
-	return true, decodeAnswer(res, o, out)
-}
-
 func remoteOr[T any](cmd *cobra.Command, a *engine.App, args []string, local func() (T, error)) (T, error) {
 	var out T
-	if ok, err := remoteAnswer(cmd, a, args, &out); ok {
+	if _, ok, err := remoteAnswer(cmd, a, args, commandKey(cmd), nil, &out); ok {
 		return out, err
 	}
 	return local()
 }
 
-func decodeAnswer(res remote.Response, o origin, out any) error {
-	if err := json.Unmarshal(res.Output, out); err != nil {
-		return fmt.Errorf("%s: %w", o.name, err)
-	}
-	qualify(o, out)
-	return nil
-}
-
-func onRemote(cmd *cobra.Command, a *engine.App, args []string) (remote.Response, origin, bool, error) {
+func remoteAnswer(cmd *cobra.Command, a *engine.App, args []string, command string, extra map[string]any, out any) (remote.Response, bool, error) {
 	if len(args) == 0 {
-		return remote.Response{}, origin{}, false, nil
+		return remote.Response{}, false, nil
 	}
 	r, name := remote.Split(args[0])
 	if r == "" {
-		return remote.Response{}, origin{}, false, nil
+		return remote.Response{}, false, nil
 	}
-	res, o, err := forward(cmd, a, r, append([]string{name}, args[1:]...))
-	return res, o, true, err
+	res, err := forward(cmd, a, r, command, append([]string{name}, args[1:]...), extra)
+	if err == nil {
+		err = decodeAnswer(res, r, out)
+	}
+	return res, true, err
 }
 
-func forward(cmd *cobra.Command, a *engine.App, r string, args []string) (remote.Response, origin, error) {
-	command := cmd.Annotations[annRemote]
-	if command == "" {
-		command = commandKey(cmd)
+func decodeAnswer(res remote.Response, r string, out any) error {
+	if err := json.Unmarshal(res.Output, out); err != nil {
+		return fmt.Errorf("%s: %w", r, err)
 	}
-	o := origin{name: r, state: runstatus.RemoteConnected}
-	res, err := a.OnRemote(cmd.Context(), r, command, requestArgs(cmd, r, args))
-	if err == nil && res.ExitCode != 0 {
-		why := remote.Printable(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(res.Error), "Error:")))
-		if why == "" {
-			why = fmt.Sprintf("%s failed (exit %d)", command, res.ExitCode)
+	qualify(origin{name: r, state: runstatus.RemoteConnected}, out)
+	return nil
+}
+
+func forward(cmd *cobra.Command, a *engine.App, r, command string, args []string, extra map[string]any) (remote.Response, error) {
+	req, err := requestArgs(cmd, r, command, args)
+	if err != nil {
+		return remote.Response{}, err
+	}
+	maps.Copy(req, extra)
+	res, err := a.OnRemote(cmd.Context(), r, command, req)
+	if err != nil {
+		return res, err
+	}
+	if err := res.Err(); err != nil {
+		return res, failedOn(r, args, err)
+	}
+	return res, nil
+}
+
+func failedOn(r string, args []string, err error) error {
+	why := err.Error()
+	if len(args) > 0 && args[0] != "" {
+		name := regexp.MustCompile(`(^|[^\w:/-])` + regexp.QuoteMeta(args[0]) + `($|[^\w/-])`)
+		if q := name.ReplaceAllString(why, "${1}"+r+":"+args[0]+"${2}"); q != why {
+			return errors.New(q)
 		}
-		err = fmt.Errorf("%s: %s", r, why)
 	}
-	return res, o, err
+	return fmt.Errorf("%s: %s", r, why)
 }
 
-func requestArgs(cmd *cobra.Command, r string, args []string) map[string]any {
-	t := (&automatorServer{}).newTool(cmd, commandKey(cmd), "", false, "", "", false)
+func requestArgs(cmd *cobra.Command, r, command string, args []string) (map[string]any, error) {
+	target, _, err := cmd.Root().Find(strings.Fields(command))
+	if err != nil || commandKey(target) != command {
+		return nil, fmt.Errorf("no command %q", command)
+	}
+	t := servedTool(target)
 	out := map[string]any{}
 	for i, arg := range t.args {
 		if i < len(args) {
 			out[arg.prop] = args[i]
 		}
 	}
-	for prop, f := range t.flags {
-		if f.Changed && prop != "remote" && prop != "local" {
-			out[prop] = flagValue(f, r)
+	var refused error
+	visitSet(cmd, func(f *pflag.Flag) {
+		prop := toolName(f.Name)
+		switch {
+		case slices.Contains(localFlags, f.Name), hiddenFromMCP(f), slices.Contains(t.forced, "--"+f.Name):
+		case t.flags[prop] == nil:
+			refused = fmt.Errorf("--%s doesn't go to a remote's %s", f.Name, command)
+		case f.Name == "before":
+			theirs, local := remote.Split(f.Value.String())
+			if theirs != "" && theirs != r {
+				refused = fmt.Errorf("--before %s is a run on %s, not on %s", f.Value.String(), theirs, r)
+			}
+			out[prop] = local
+		default:
+			out[prop] = flagValue(f)
 		}
-	}
-	return out
+	})
+	return out, refused
 }
 
-func flagValue(f *pflag.Flag, r string) any {
+func flagValue(f *pflag.Flag) any {
 	if v, ok := f.Value.(pflag.SliceValue); ok {
 		return v.GetSlice()
 	}
@@ -147,9 +200,6 @@ func flagValue(f *pflag.Flag, r string) any {
 	case "int", "int64", "int32", "uint":
 		n, _ := strconv.ParseInt(f.Value.String(), 10, 64)
 		return n
-	}
-	if theirs, local := remote.Split(f.Value.String()); theirs == r {
-		return local
 	}
 	return f.Value.String()
 }
@@ -177,6 +227,7 @@ func qualify(o origin, v any) {
 	case *RoutineInfo:
 		o.of(&v.Name)
 		o.run(v.LastRun)
+		v.Path, v.Folder = "", ""
 		v.Remote, v.RemoteState = o.name, o.state
 	case *RoutineDetail:
 		qualify(o, &v.RoutineInfo)
@@ -184,6 +235,7 @@ func qualify(o origin, v any) {
 		o.of(&v.Name)
 		o.of(&v.On.Watcher)
 		o.run(v.LastRun)
+		v.Path, v.Folder = "", ""
 		v.Remote, v.RemoteState = o.name, o.state
 	case *HookDetail:
 		qualify(o, &v.HookInfo)
@@ -192,16 +244,20 @@ func qualify(o origin, v any) {
 		}
 	case *WatcherInfo:
 		o.of(&v.Name)
+		v.Path = ""
 		o.names(v.Hooks)
 		v.Remote, v.RemoteState = o.name, o.state
 	case *RoutineChange:
 		o.of(&v.Routine)
+		v.Path = ""
 	case *HookChange:
 		o.of(&v.Hook)
+		v.Path = ""
 	case *StopOutput:
 		o.of(&v.Routine)
 	case *StartOutput:
 		o.of(&v.Routine)
+		v.Log = ""
 	case *RunOutput:
 		if v.Started != nil {
 			qualify(o, v.Started)
@@ -213,13 +269,15 @@ func qualify(o origin, v any) {
 		if v != nil {
 			o.of(&v.ID)
 			o.of(&v.Routine)
+			v.Folder = ""
 		}
 	case **history.Entry:
 		qualify(o, *v)
-	case *history.Page:
+	case *history.RunsPage:
 		for i := range v.Runs {
 			o.of(&v.Runs[i].ID)
 			o.of(&v.Runs[i].Routine)
+			v.Runs[i].Folder = ""
 		}
 		o.of(&v.Next)
 	}

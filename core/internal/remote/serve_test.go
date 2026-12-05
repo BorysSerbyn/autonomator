@@ -127,9 +127,9 @@ func TestHelloAndRefusals(t *testing.T) {
 		if h.Protocol != Protocol || h.ReadOnly != readOnly || h.SchedulerAlive || h.BundleID == "" || h.StartedAt.IsZero() {
 			t.Fatalf("%+v", h)
 		}
-		refused := []string{"routines create", "settings set", "run", "routines list --json", ""}
+		refused := []string{"routines create", "settings set", "update", "routines list --json", ""}
 		if readOnly {
-			refused = append(refused, "start", "stop", "notifications list", "routines logs", "doctor", "hooks fire")
+			refused = append(refused, "run", "start", "stop", "notifications list", "routines logs", "doctor", "hooks fire")
 		}
 		for _, cmd := range refused {
 			if res := c.ask(t, cmd, nil); res.ExitCode == 0 || !strings.Contains(res.Error, "doesn't run") {

@@ -169,7 +169,7 @@ func TestHookCommands(t *testing.T) {
 		t.Fatalf("a program hook's dry run: %+v", ran.Program)
 	}
 	ran = cliJSON[RunOutput](t, cfg, "hooks", "fire", "open-meet", "--event", sample)
-	runs := cliJSON[history.Page](t, cfg, "runs", "open-meet").Runs
+	runs := cliJSON[history.RunsPage](t, cfg, "runs", "open-meet").Runs
 	if len(runs) != 1 || !runs[0].Hook || runs[0].Trigger != "manual" || runs[0].Kind != "program" {
 		t.Fatalf("runs: %+v", runs)
 	}

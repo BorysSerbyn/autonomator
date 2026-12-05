@@ -89,5 +89,5 @@
     "more"
   ],
   "title": "autono runs --json",
-  "description": "Page is a page of runs, newest first; Next is the run to continue before, when there are More."
+  "description": "RunsPage is a page of runs, newest first; Next is the run to continue before, when there are More."
 }

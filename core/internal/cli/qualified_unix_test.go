@@ -17,7 +17,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
@@ -116,7 +115,7 @@ func TestRemoteActions(t *testing.T) {
 	cfg := here.Layout.Config()
 
 	d := cliJSON[RoutineDetail](t, cfg, "routines", "show", "homelab:backup")
-	if d.Name != "homelab:backup" || d.Remote != "homelab" || d.RemoteState != runstatus.RemoteConnected || d.Program == nil {
+	if d.Name != "homelab:backup" || d.Remote != "homelab" || d.RemoteState != runstatus.RemoteConnected || d.Program == nil || d.Path != "" {
 		t.Fatalf("%+v", d.RoutineInfo)
 	}
 	if ch := cliJSON[RoutineChange](t, cfg, "routines", "pause", "homelab:backup"); ch.Routine != "homelab:backup" || *ch.Enabled {
@@ -129,14 +128,21 @@ func TestRemoteActions(t *testing.T) {
 		t.Fatalf("%v %s", err, out)
 	}
 
-	if out, err := cli(t, cfg, "stop", "homelab:backup"); err == nil || !strings.Contains(out, "homelab: backup isn't running") {
+	if out, err := cli(t, cfg, "stop", "homelab:backup"); err == nil || !strings.Contains(out, "homelab:backup isn't running") {
 		t.Fatalf("%v %s", err, out)
+	}
+	dry := cliJSON[RunOutput](t, cfg, "run", "homelab:backup", "--dry-run")
+	if dry.Started != nil || dry.Program == nil || !dry.Program.DryRun || dry.Kind != "program" {
+		t.Fatalf("a remote dry run: %+v", dry)
+	}
+	if out, err := cli(t, cfg, "run", "homelab:backup", "--date", "2999-01-01"); err == nil || !strings.Contains(out, "homelab") || !strings.Contains(out, "2999-01-01") {
+		t.Fatalf("--date didn't reach the remote: %v %s", err, out)
 	}
 	if err := os.WriteFile(slow, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	started := cliJSON[RunOutput](t, cfg, "run", "homelab:backup")
-	if started.Started == nil || started.Started.Routine != "homelab:backup" {
+	if started.Started == nil || started.Started.Routine != "homelab:backup" || started.Started.Log != "" {
 		t.Fatalf("%+v", started)
 	}
 	enginetest.WaitOutcome(t, there, "backup", runstatus.OutcomeRunning)
@@ -154,15 +160,21 @@ func TestRemoteActions(t *testing.T) {
 	}
 	enginetest.WaitOutcome(t, there, "backup", runstatus.OutcomeSuccess)
 
-	first := cliJSON[history.Page](t, cfg, "runs", "--remote", "homelab", "--limit", "1")
+	first := cliJSON[history.RunsPage](t, cfg, "runs", "--remote", "homelab", "--limit", "1")
 	if len(first.Runs) != 1 || !first.More || first.Next != first.Runs[0].ID || !strings.HasPrefix(first.Next, "homelab:backup/") || first.Runs[0].Routine != "homelab:backup" {
 		t.Fatalf("%+v", first)
 	}
-	second := cliJSON[history.Page](t, cfg, "runs", "homelab:backup", "--limit", "1", "--before", first.Next)
+	second := cliJSON[history.RunsPage](t, cfg, "runs", "homelab:backup", "--limit", "1", "--before", first.Next)
 	if len(second.Runs) != 1 || second.More || second.Runs[0].ID == first.Next || !strings.HasPrefix(second.Runs[0].ID, "homelab:") {
 		t.Fatalf("%+v", second)
 	}
-	if mine := cliJSON[history.Page](t, cfg, "runs"); len(mine.Runs) != 0 {
+	if out, err := cli(t, cfg, "runs", "--remote", "homelab", "--before", "nas:backup/2026-01-01T000000"); err == nil || !strings.Contains(out, "is a run on nas, not on homelab") {
+		t.Fatalf("%v %s", err, out)
+	}
+	if out, err := cli(t, cfg, "runs", "homelab:backup", "--remote", "nas"); err == nil || !strings.Contains(out, "not --remote nas") {
+		t.Fatalf("%v %s", err, out)
+	}
+	if mine := cliJSON[history.RunsPage](t, cfg, "runs"); len(mine.Runs) != 0 {
 		t.Fatalf("a remote's runs listed as mine: %+v", mine)
 	}
 	if e := cliJSON[history.Entry](t, cfg, "runs", "show", second.Runs[0].ID); e.ID != second.Runs[0].ID || e.Routine != "homelab:backup" || e.Outcome != runstatus.OutcomeStopped {
@@ -183,8 +195,11 @@ func TestRemoteActions(t *testing.T) {
 	if h := cliJSON[HookDetail](t, cfg, "hooks", "show", "homelab:open-meet"); h.Name != "homelab:open-meet" || h.Watcher == nil || h.Watcher.Name != "homelab:cal" {
 		t.Fatalf("%+v", h)
 	}
-	if ch := cliJSON[HookChange](t, cfg, "hooks", "resume", "homelab:open-meet"); ch.Hook != "homelab:open-meet" || !*ch.Enabled {
+	if ch := cliJSON[HookChange](t, cfg, "hooks", "resume", "homelab:open-meet"); ch.Hook != "homelab:open-meet" || !*ch.Enabled || ch.Path != "" {
 		t.Fatalf("%+v", ch)
+	}
+	if out, err := cli(t, cfg, "hooks", "pause", "homelab:open-meet"); err != nil || !strings.Contains(out, "Paused homelab:open-meet.") {
+		t.Fatalf("%v %s", err, out)
 	}
 	sample := filepath.Join(t.TempDir(), "event.json")
 	if err := os.WriteFile(sample, []byte(`{"id":"1","type":"meeting.started"}`), 0o600); err != nil {
@@ -194,8 +209,8 @@ func TestRemoteActions(t *testing.T) {
 		t.Fatalf("%v %s", err, out)
 	}
 
-	want := "done on the remote: `ssh " + remote.ShellWord("me@homelab") + " " + product.Command + " routines trust backup`"
-	if out, err := cli(t, cfg, "routines", "trust", "homelab:backup"); err == nil || !strings.Contains(out, want) {
+	want := "done on the remote, on homelab: `" + product.Command + " routines trust backup --yes`"
+	if out, err := cli(t, cfg, "routines", "trust", "homelab:backup", "--yes"); err == nil || !strings.Contains(out, want) {
 		t.Fatalf("%v %s", err, out)
 	}
 	if out, err := cli(t, cfg, "watchers", "show", "homelab:cal"); err == nil || !strings.Contains(out, "done on the remote") {

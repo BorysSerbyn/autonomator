@@ -159,29 +159,32 @@ func List(dir string, f Filter) ([]Summary, error) {
 	return out, nil
 }
 
-// Page is a page of runs, newest first; Next is the run to continue before, when there are More.
-type Page struct {
+// RunsPage is a page of runs, newest first; Next is the run to continue before, when there are More.
+type RunsPage struct {
 	Runs []Summary `json:"runs"`
 	More bool      `json:"more"`
 	Next string    `json:"next,omitempty"`
 }
 
 // ListPage is List a page at a time: at most f.Limit runs, from just before the run before (the start when empty).
-func ListPage(dir string, f Filter, before string) (Page, error) {
+func ListPage(dir string, f Filter, before string) (RunsPage, error) {
 	limit := f.Limit
 	f.Limit = 0
 	all, err := List(dir, f)
 	if err != nil {
-		return Page{}, err
+		return RunsPage{}, err
 	}
 	if before != "" {
 		i := slices.IndexFunc(all, func(s Summary) bool { return s.ID == before })
 		if i < 0 {
-			return Page{}, fmt.Errorf("%w: %s", ErrNotFound, before)
+			if routine, _, _ := strings.Cut(before, "/"); f.Routine != "" && routine != f.Routine {
+				return RunsPage{}, fmt.Errorf("%s is a run of %s, not of %s", before, routine, f.Routine)
+			}
+			return RunsPage{}, fmt.Errorf("%w: %s", ErrNotFound, before)
 		}
 		all = all[i+1:]
 	}
-	p := Page{Runs: all}
+	p := RunsPage{Runs: all}
 	if p.Runs == nil {
 		p.Runs = []Summary{}
 	}

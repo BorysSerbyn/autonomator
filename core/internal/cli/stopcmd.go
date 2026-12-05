@@ -38,7 +38,7 @@ func newStopCmd() *cobra.Command {
 		}),
 	}
 	jsonFlag(cmd.Flags(), StopOutput{})
-	return onRemotes(cmd, "")
+	return forwarded(cmd)
 }
 
 func stop(cmd *cobra.Command, a *engine.App, name string) (StopOutput, error) {

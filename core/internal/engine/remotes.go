@@ -116,19 +116,6 @@ func (a *App) OnRemote(ctx context.Context, name, command string, args map[strin
 	return res, nil
 }
 
-// RemoteCommandLine is how to run a command on the remote itself.
-func (a *App) RemoteCommandLine(name string, argv []string) (string, error) {
-	r, ok := a.Config.Remotes[name]
-	if !ok {
-		return "", fmt.Errorf("no remote %q", name)
-	}
-	words := []string{"ssh", remote.ShellWord(r.Destination), remote.ShellWord(r.Command)}
-	for _, w := range argv {
-		words = append(words, remote.ShellWord(w))
-	}
-	return strings.Join(words, " "), nil
-}
-
 // AddRemote checks a remote answers as this app, then saves it (replacing an entry of that name).
 func (a *App) AddRemote(ctx context.Context, name, destination, command string) (RemoteAdded, error) {
 	if command == "" {
@@ -217,8 +204,8 @@ func (a *App) checkRemote(ctx context.Context, name string, r config.RemoteCore)
 	switch {
 	case err != nil:
 		info.State, info.Problem = runstatus.RemoteUnreachable, err.Error()
-	case res.ExitCode != 0:
-		info.Problem = "its status failed: " + remote.Printable(strings.TrimSpace(res.Error))
+	case res.Err() != nil:
+		info.Problem = "its status failed: " + res.Err().Error()
 	case !c.Hello.SchedulerAlive:
 		info.Problem = "its scheduler isn't running"
 	}

@@ -84,6 +84,14 @@ func (s *automatorServer) serve(ctx context.Context, in io.Reader, out io.Writer
 	return srv.Serve(ctx)
 }
 
+var servedDryRun = map[string]string{"run": "dry-run"}
+
+func servedTool(c *cobra.Command) cliTool {
+	key := commandKey(c)
+	forced := servedDryRun[key]
+	return newTool(c, key, key, isReadOnly(c) || forced != "", forced, forced, false)
+}
+
 func (s *automatorServer) serveTools(commands []string) (map[string]cliTool, error) {
 	tools := map[string]cliTool{}
 	for _, key := range commands {
@@ -91,7 +99,7 @@ func (s *automatorServer) serveTools(commands []string) (map[string]cliTool, err
 		if err != nil || commandKey(c) != key {
 			return nil, fmt.Errorf("serve: no command %q", key)
 		}
-		tools[key] = s.newTool(c, key, key, isReadOnly(c), "", "", false)
+		tools[key] = servedTool(c)
 	}
 	return tools, nil
 }

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"sync"
 	"time"
 
@@ -54,6 +55,17 @@ type Response struct {
 	Output   json.RawMessage `json:"output,omitempty"`
 	Error    string          `json:"error,omitempty"`
 	File     []byte          `json:"file,omitempty"`
+}
+
+// Err is why the command failed, as the remote said it; nil when it succeeded.
+func (r Response) Err() error {
+	if r.ExitCode == 0 {
+		return nil
+	}
+	if why := Printable(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(r.Error), "Error:"))); why != "" {
+		return errors.New(why)
+	}
+	return fmt.Errorf("it failed (exit %d)", r.ExitCode)
 }
 
 // Message is what serve sends: Type says which of its fields is set.

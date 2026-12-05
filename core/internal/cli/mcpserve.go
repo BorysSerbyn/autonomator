@@ -207,11 +207,11 @@ func (s *automatorServer) toolsFor(c *cobra.Command, key string, ov mcpOverride)
 	roFlag := c.Annotations[annReadOnlyWith]
 	noFlags := ov.handle != nil
 	var out []cliTool
-	if base := s.newTool(c, key, toolName(strings.Fields(key)...), isReadOnly(c), roFlag, "", noFlags); !s.readOnly || base.ro {
+	if base := newTool(c, key, toolName(strings.Fields(key)...), isReadOnly(c), roFlag, "", noFlags); !s.readOnly || base.ro {
 		out = append(out, base)
 	}
 	if roFlag != "" && c.Flags().Lookup(roFlag) != nil {
-		out = append(out, s.newTool(c, key, toolName(append(strings.Fields(key), roFlag)...), true, roFlag, roFlag, noFlags))
+		out = append(out, newTool(c, key, toolName(append(strings.Fields(key), roFlag)...), true, roFlag, roFlag, noFlags))
 	}
 	for i := range out {
 		out[i].jsonOut = out[i].jsonOut && !ov.plain
@@ -219,7 +219,7 @@ func (s *automatorServer) toolsFor(c *cobra.Command, key string, ov mcpOverride)
 	return out
 }
 
-func (s *automatorServer) newTool(c *cobra.Command, key, name string, ro bool, roFlag, forced string, noFlags bool) cliTool {
+func newTool(c *cobra.Command, key, name string, ro bool, roFlag, forced string, noFlags bool) cliTool {
 	// --json may be inherited from a parent command (settings).
 	t := cliTool{cmd: c, key: key, flags: map[string]*pflag.Flag{}, ro: ro, jsonOut: c.Flag("json") != nil}
 	props := map[string]any{}

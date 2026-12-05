@@ -137,7 +137,7 @@ func TestBackGoesToTheList(t *testing.T) {
 	s, w, ran := newShell(t)
 	s.Show(tray.Window{Kind: tray.RoutineWindow, Routine: "standup"})
 	back, forward := arrows(t, s)
-	if back.Disabled() || !forward.Disabled() || !slices.Contains(ran(), "routines list --kind all --json") {
+	if back.Disabled() || !forward.Disabled() || !slices.Contains(ran(), "routines list --kind all --local --json") {
 		t.Fatalf("no Back, or the list unread: %q", ran())
 	}
 	list := s.views[nav.Destination{Kind: tray.RoutinesWindow}]
@@ -274,7 +274,7 @@ func TestShowingAgainReadsAgain(t *testing.T) {
 	count := func() int {
 		n := 0
 		for _, r := range ran() {
-			if r == "routines list --kind all --json" {
+			if r == "routines list --kind all --local --json" {
 				n++
 			}
 		}

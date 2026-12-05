@@ -141,7 +141,7 @@ func newRoutinesCmd() *cobra.Command {
 				return err
 			}
 			rows = slices.DeleteFunc(rows, func(r RoutineInfo) bool {
-				return !slices.ContainsFunc(kinds, func(k engine.Kind) bool { return k.Written() == r.Kind })
+				return r.Remote != "" && !slices.ContainsFunc(kinds, func(k engine.Kind) bool { return k.Written() == r.Kind })
 			})
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), rows)

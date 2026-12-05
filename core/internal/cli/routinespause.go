@@ -34,7 +34,7 @@ func newRoutinesPauseCmd(resume bool) *cobra.Command {
 		}),
 	}
 	jsonFlag(cmd.Flags(), RoutineChange{})
-	return onRemotes(cmd, "")
+	return forwarded(cmd)
 }
 
 // setEnabled pauses or resumes a routine of either kind, or a hook.

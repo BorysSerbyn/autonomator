@@ -517,12 +517,12 @@ private func loggingCLI(reply: String) throws -> (CLI, URL) {
     #expect(cli.signIn("cal") == nil)
     #expect(
         ran(log) == [
-            "hooks list --json", "hooks show open-meet --json", "hooks trust open-meet --check --json",
+            "hooks list --local --json", "hooks show open-meet --json", "hooks trust open-meet --check --json",
             "hooks trust open-meet --yes --json", "hooks trust open-meet --yes --resume --json",
             "hooks pause open-meet --json", "hooks resume open-meet --json", "hooks delete open-meet --json",
             #"hooks fire open-meet --event-json {"id":"1","type":"meeting.started"} --dry-run --json"#,
             #"hooks fire open-meet --event-json {"id":"1","type":"meeting.started"} --json"#,
-            "watchers list --json", "watchers show cal --json", "watchers trust cal --check --json",
+            "watchers list --local --json", "watchers show cal --json", "watchers trust cal --check --json",
             "watchers trust cal --yes --json", "watchers pause cal --json", "watchers resume cal --json",
             "watchers delete cal --json", "auth login cal --browser",
         ])
@@ -1137,4 +1137,14 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
         #"{"step":"app","subject":"imcp","title":"Keep iMCP running","done":false,"status":"Not running; used by standup"}"#
     let step = try? JSONDecoder().decode(Components.Schemas.SetupStep.self, from: Data(json.utf8))
     #expect(step?.step == .app && step?.subject == "imcp")
+}
+
+@Test func readsARoutinesRunsFromItsPage() throws {
+    let run =
+        #"{"id":"standup/2026-11-27T092000","routine":"standup","trigger":"schedule","#
+        + #""startedAt":"2026-11-27T09:20:00Z","outcome":"success"}"#
+    let (cli, log) = try loggingCLI(reply: #"{"runs":["# + run + #"],"more":true,"next":"standup/2026-11-27T092000"}"#)
+    let runs = try cli.runs("standup", limit: 1).get()
+    #expect(runs.map(\.id) == ["standup/2026-11-27T092000"] && runs.first?.outcome == "success")
+    #expect(ran(log) == ["runs standup --limit 1 --json"])
 }

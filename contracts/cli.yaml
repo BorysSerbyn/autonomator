@@ -839,6 +839,9 @@ commands:
     usage: autono start <routine> [flags]
     summary: 'Start a routine''s run (either kind) in the background and return at once (frontends: run now)'
     flags:
+      - name: --date
+        type: string
+        usage: 'run as of this day, YYYY-MM-DD (today or earlier): a backfill'
       - name: --dry-run
         type: bool
         usage: intercept every side-effecting tool call (nothing is posted or written); a program that writes gets --dry-run
