@@ -1,0 +1,82 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/remote"
+)
+
+func newServeCmd() *cobra.Command {
+	var readOnly bool
+	cmd := &cobra.Command{
+		Use:   "serve",
+		Short: "Serve this core to another over stdio: what `ssh <host> " + product.Command + " serve` runs",
+		Long: "A session for another core: it sends hello, then runs the commands it's asked for (status, lists, runs, " +
+			"pausing, logs) as the CLI would with --json, and sends status, notifications and pings as they come. " +
+			"--read-only runs only status and the list and show commands, without a run's tool calls, log or files.",
+		Args: cobra.NoArgs,
+		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
+			exe, err := os.Executable()
+			if err != nil {
+				return err
+			}
+			s := &automatorServer{root: cmd.Root(), exe: exe, configPath: a.Layout.Config()}
+			return s.serve(cmd.Context(), remote.NewConn(cmd.InOrStdin(), cmd.OutOrStdout()), a.Layout, readOnly)
+		}),
+	}
+	cmd.Flags().BoolVar(&readOnly, "read-only", false, "run only status and the list and show commands")
+	return cmd
+}
+
+func (s *automatorServer) serve(ctx context.Context, conn *remote.Conn, l engine.Layout, readOnly bool) error {
+	tools, err := s.serveTools(remote.Commands(readOnly))
+	if err != nil {
+		return err
+	}
+	srv := remote.Server{
+		Conn: conn, RunStatus: l.RunStatus(), Notifications: l.Notifications(), ReadOnly: readOnly,
+		Poll: time.Second, Ping: 15 * time.Second,
+		Run: func(ctx context.Context, command string, args map[string]any, extra []string) (remote.Ran, error) {
+			t := tools[command]
+			if err := t.checkArgs(args); err != nil {
+				return remote.Ran{}, err
+			}
+			cmd, err := s.command(ctx, t, args, extra...)
+			if err != nil {
+				return remote.Ran{}, err
+			}
+			var stdout, stderr bytes.Buffer
+			cmd.Stdout, cmd.Stderr = &stdout, &stderr
+			err = cmd.Run()
+			var exit *exec.ExitError
+			if err != nil && !errors.As(err, &exit) {
+				return remote.Ran{}, err
+			}
+			return remote.Ran{Stdout: stdout.Bytes(), Stderr: stderr.String(), ExitCode: cmd.ProcessState.ExitCode()}, nil
+		},
+	}
+	return srv.Serve(ctx)
+}
+
+func (s *automatorServer) serveTools(commands []string) (map[string]cliTool, error) {
+	tools := map[string]cliTool{}
+	for _, key := range commands {
+		c, _, err := s.root.Find(strings.Fields(key))
+		if err != nil || commandKey(c) != key {
+			return nil, fmt.Errorf("serve: no command %q", key)
+		}
+		tools[key] = s.newTool(c, key, key, isReadOnly(c), "", "", false)
+	}
+	return tools, nil
+}

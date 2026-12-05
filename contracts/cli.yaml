@@ -721,6 +721,13 @@ commands:
         type: bool
         usage: machine-readable output
     jsonOutput: cli/schedule-describe.schema.json
+  - command: serve
+    usage: autono serve [flags]
+    summary: 'Serve this core to another over stdio: what `ssh <host> autono serve` runs'
+    flags:
+      - name: --read-only
+        type: bool
+        usage: run only status and the list and show commands
   - command: settings get
     usage: autono settings get <key>
     summary: Print one setting's value

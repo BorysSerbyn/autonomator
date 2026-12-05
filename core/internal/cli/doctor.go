@@ -108,7 +108,7 @@ func diagnose(cmd *cobra.Command, a *engine.App, now time.Time) []Finding {
 	switch {
 	case err != nil:
 		add("scheduler", "run status", err.Error(), "")
-	case status.ValidUntil == nil || now.After(*status.ValidUntil):
+	case !status.SchedulerAlive(now):
 		add("scheduler", "scheduler", "isn't running, or stopped responding (run status isn't being refreshed)",
 			"`"+product.Command+" login-items start` (opening "+product.Name+" runs it too); if it keeps stopping, `"+
 				product.Command+" daemon` in a terminal shows why")
