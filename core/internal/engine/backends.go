@@ -5,11 +5,16 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/agent"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
@@ -99,6 +104,11 @@ var Backends = map[string]BackendDef{
 			return "", ""
 		},
 	},
+	routines.NoBackend: {
+		New:        func(*App) (agent.Backend, error) { return nil, noModel.Err() },
+		AgentModel: func(*App, string) (string, error) { return "", noModel.Err() },
+		Ready:      func(*App) (string, string) { return "", "" },
+	},
 	"codex": {
 		New: func(a *App) (agent.Backend, error) {
 			path, protocol, err := findCodex(a)
@@ -124,6 +134,22 @@ var Backends = map[string]BackendDef{
 			return "", ""
 		},
 	},
+}
+
+var noModel = Problem{Text: "this install has no model backend (llm.backend is " + routines.NoBackend + ")",
+	Fix: product.Command + " settings set llm.backend <" + strings.Join(modelBackends(), "|") + ">"}
+
+func modelBackends() []string {
+	def, _ := settings.Lookup("llm.backend")
+	return slices.DeleteFunc(slices.Clone(def.Enum), func(b string) bool { return b == routines.NoBackend })
+}
+
+// NoModel is why nothing can run on a model: llm.backend is none (nil otherwise).
+func (a *App) NoModel() *Problem {
+	if def, err := a.BackendDef(); err == nil && def.Name == routines.NoBackend {
+		return &noModel
+	}
+	return nil
 }
 
 // FindClaudeCode is the installed Claude Code: its binary, and the protocol
@@ -299,6 +325,9 @@ func (d BackendDef) State(a *App) BackendState {
 
 // Status is the backend and its state in words.
 func (b BackendState) Status() string {
+	if b.Name == routines.NoBackend {
+		return "No model backend: only programs, program hooks and watchers run"
+	}
 	name := b.Name
 	if b.Experimental {
 		name += " (experimental, untested)"

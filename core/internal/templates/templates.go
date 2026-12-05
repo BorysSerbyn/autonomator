@@ -23,6 +23,7 @@ import (
 
 	"github.com/firebase/genkit/go/genkit"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 )
@@ -94,10 +95,15 @@ func (t Template) RunsHere() bool {
 	return len(t.Platforms) == 0 || slices.Contains(t.Platforms, routines.Platform())
 }
 
+// NeedsModel reports whether what it adds runs on a model: an LLM routine or a prompt hook.
+func (t Template) NeedsModel() bool {
+	return t.Kind == KindRoutine || t.DescFile == hooks.PromptFile
+}
+
 // Supports reports whether the template works with backend (an llm.backend
-// value): only routines depend on one.
+// value): only what runs on a model depends on one.
 func (t Template) Supports(backend string) bool {
-	return t.Kind != KindRoutine || t.Routine.Supports(backend)
+	return !t.NeedsModel() || t.Routine.Supports(backend)
 }
 
 // List returns every template under dir, by ID; none when dir is empty or

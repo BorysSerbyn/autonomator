@@ -18,11 +18,9 @@ import (
 // implementation's, so a Claude Code release that changes something the
 // backend relies on gets a new implementation and the older ones stay.
 //
-// The newest implementation is what a new install requires (install.sh's
-// CLAUDE_CODE_MIN, which a test keeps equal to it). An app already installed
-// uses the newest one at or below its Claude Code's version, so updating the
-// app never makes me update Claude Code, until it's older than every
-// implementation kept.
+// The app uses the newest one at or below its Claude Code's version, so
+// updating the app never makes me update Claude Code, until it's older than
+// every implementation kept.
 type ClaudeCodeProtocol interface {
 	// Since is the oldest Claude Code version this implementation is for.
 	Since() Version
@@ -149,7 +147,7 @@ type ClaudeResult struct {
 // claudeCodeProtocols are the implementations kept, oldest first.
 var claudeCodeProtocols = []ClaudeCodeProtocol{claudeCode2_1_331{}}
 
-// NewestClaudeCode is the newest implementation: what a new install requires.
+// NewestClaudeCode is the newest implementation.
 func NewestClaudeCode() ClaudeCodeProtocol { return claudeCodeProtocols[len(claudeCodeProtocols)-1] }
 
 // OldestClaudeCode is the oldest implementation: older Claude Codes don't run.

@@ -601,6 +601,17 @@ Every local build is signed with the same self-signed certificate, with a stable
 ### Rejected
 - **Ad-hoc signing**: a new identity every build, so every grant and Keychain item would be asked for again
 
+## Decision: the installer asks for the backend, and no model is the backend `none`
+Which backend routines run on is setup's first real question, so a new install with a terminal asks it once the app is installed, by running setup's backend step alone (`setup --backend`): one question, in one place, with the checks the CLI already makes for the chosen backend (it knows the versions its implementations are for), rather than the installer assuming Claude Code and taking a flag to skip it. An install whose backend is set already asks and checks nothing, so an update never requires a newer CLI. Running only programs is a choice about what the app runs, not how it's installed: as a value of the existing `llm.backend` setting, `none` is one more case where the backend is already checked (adding, installing from a template, running, scheduling), and setting a real backend later turns LLM routines on with nothing reinstalled. Without a terminal the installer leaves the choice to setup instead of guessing.
+
+### Rejected
+- **A flag per backend, or `--without-claude-code`**: a flag to say what a question asks better; the old flag only skipped a check that the choice now decides
+- **Picking `codex` for an install that has Codex and no Claude Code**: a guess the question makes unnecessary
+- **The question in the installer scripts**: a second copy of setup's, in two languages, that drifts from it
+- **Checking the newest CLI version at install**: an update or reinstall would then require updating Claude Code or Codex for no reason
+- **A fourth install kind**: a server with no model is still a server; kinds would multiply
+- **Leaving the backend unset**: indistinguishable from setup not being finished, so setup and `doctor` would keep asking for one
+
 ## Decision: one `api` backend for any model API, its protocol following its URL
 A model API is a URL, a key and a model, whoever serves it, so one backend runs them all: `api`, set by `llm.api.url`, `llm.api.model` and a key stored with `auth login api`. Anthropic's API (host `api.anthropic.com`, the default) speaks its own protocol, through Genkit's `anthropic` plugin; every other API worth running (OpenAI's, DeepSeek, Qwen, Kimi; Ollama, llama.cpp's `llama-server`, vLLM, LM Studio) serves OpenAI's Chat Completions, through `compat_oai`. So the URL says the protocol, with nothing else to set, and the Genkit loop, gateway, dry runs and outcome rules stay the same. One API at a time is enough for now.
 
@@ -954,13 +965,12 @@ macOS delivers a click on one of the app's notifications twice: the notification
 ## Decision: agent CLIs through a protocol, one implementation per version
 The `claude-code` and `codex` backends depend on their CLI's flags, config keys and output, and a CLI that doesn't match them fails in the middle of a run, on a schedule, where nobody is watching. So everything a backend asks of its CLI is one interface per CLI (`ClaudeCodeProtocol`, `CodexProtocol`), with an implementation per CLI version that changed something it relies on, picked at run time from `<cli> --version`. A new implementation embeds the previous one and overrides what changed, so it says only the difference. An app already installed is updated without having to update its CLI too: it keeps using the implementation for the version it has, and only a CLI older than every implementation kept is refused, with a clear message rather than a broken run. A new implementation is added only when a CLI release breaks one of these operations. Both CLIs share the version, its cache and the picking; only what each CLI does differs.
 
-Claude Code is what most installs run on, so a new install requires the newest implementation's version (`install.sh` refuses an older or missing Claude Code, before downloading anything), and `--without-claude-code` skips that check for installs that only use another backend. Someone with Codex and no Claude Code would otherwise be stopped by the check with no hint that the app works on Codex, so then it installs anyway and picks the `codex` backend for them. Codex is optional and experimental: a fresh install mustn't need it, so the installer doesn't check it, and the newest Codex implementation's version is said only in the code, as the Codex to start on the backend with.
+No installer checks a CLI's version: a new install's backend question is setup's backend step, which says when the chosen CLI is missing or older than every implementation, and an update keeps working on any version an implementation is for.
 
 ### Rejected
 - **One minimum, raised with each change**: every app update that needed a newer CLI would require updating it first
 - **Checking `--version` on every run**: it would start the CLI (Node, for Claude Code) on every run, so the version is cached until the binary changes, and for an hour at most
 - **A note in the installer instead of a refusal**: notes in an installer's output get skipped, and the failure would only show up later as broken runs
-- **Requiring Codex in the installer too**: most installs never use it, and a backend chosen later says what it needs (setup, `doctor`)
 - **A protocol for Claude Code only**: Codex's flags and config keys (its feature toggles especially) change between releases too, and a run broken by one would be found the same way, on a schedule
 
 ## Decision: template updates are told by content, versions are for reading

@@ -57,6 +57,9 @@ type RunOptions struct {
 
 // CheckRun is why x can't run now (its trust), before it's started.
 func (a *App) CheckRun(x Runnable, dryRun bool) error {
+	if p := a.NoModel(); p != nil && x.Kind() == KindLLM {
+		return p.Err()
+	}
 	cfg, err := x.runConfig(a)
 	if err != nil || (dryRun && !cfg.DryRunsNeedTrust) {
 		return nil

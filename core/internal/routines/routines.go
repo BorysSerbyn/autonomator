@@ -186,10 +186,13 @@ func (r Routine) RunsHere() bool {
 	return len(r.Platforms) == 0 || slices.Contains(r.Platforms, Platform())
 }
 
+// NoBackend is llm.backend's value for no model at all.
+const NoBackend = "none"
+
 // Supports reports whether the routine works with backend (an llm.backend
 // value).
 func (r Routine) Supports(backend string) bool {
-	return len(r.Backends) == 0 || slices.Contains(r.Backends, backend)
+	return backend != NoBackend && (len(r.Backends) == 0 || slices.Contains(r.Backends, backend))
 }
 
 // Settings are the routine's per-routine settings, with defaults from its

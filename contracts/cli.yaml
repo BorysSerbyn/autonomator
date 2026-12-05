@@ -837,6 +837,9 @@ commands:
     usage: autono setup [flags]
     summary: 'Guided first run: templates, the model backend, sign-ins, and turning routines on'
     flags:
+      - name: --backend
+        type: bool
+        usage: only the model backend step (the installer runs it)
       - name: --json
         type: bool
         usage: list the steps and the commands for each, changing nothing

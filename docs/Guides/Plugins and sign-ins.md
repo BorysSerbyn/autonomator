@@ -25,11 +25,12 @@ autono auth login slack-work       # its own sign-in (its own app's client ID an
 A routine can use both (`automator.servers: [slack, slack-work]`); a tool both offer is listed with its server, `slack/slack_search` and `slack-work/slack_search` (`autono guide routines`). `plugins remove slack-work` forgets only that account's credentials.
 
 ## Model backend
-Routines run on one of three backends, set with `autono settings set llm.backend <name>` (or chosen in `autono setup`):
+Routines run on one of three backends, or none, set with `autono settings set llm.backend <name>` (or chosen in `autono setup`):
 
 - **`claude-code`** (recommended): Claude Code on your Claude plan. Install [Claude Code](https://claude.com/claude-code) and sign in to it (run `claude` once). If scheduled runs say Claude Code isn't logged in, run `claude setup-token` and store its token with `autono auth login claude-code`
 - **`api`** (the default): a model API with your key (below). On Anthropic's API (the default URL) it's paid per token
 - **`codex`** (experimental, untested: it has run only against a stand-in for OpenAI's API, never OpenAI itself; prefer `claude-code` or `api` on Anthropic's API): OpenAI's [Codex CLI](https://developers.openai.com/codex/cli) on your Codex sign-in (a ChatGPT plan or an OpenAI API key). Install it and run `codex login` once; the app uses that sign-in and keeps none of its own. Runs don't load your Codex `config.toml`, and read the sign-in from `~/.codex/auth.json` (Codex's default), not from the system keyring
+- **`none`**: no model, for a machine that only runs programs, program hooks and watchers. LLM routines and prompt hooks can't be added, installed or run, and templates list only what runs without a model; setting a backend later turns them on
 
 Claude Code and the API each have their own usage limit ([[Guides/Settings#Usage limit|Usage limit]]).
 

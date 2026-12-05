@@ -2,6 +2,8 @@ package engine
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -71,6 +73,14 @@ type Problem struct {
 	// it, or its hook's watcher, isn't trusted (never, or not since it
 	// changed). Setup lists those, rather than each being a reason.
 	Trust bool
+}
+
+// Err is the problem as an error, with its fix.
+func (p Problem) Err() error {
+	if p.Fix == "" {
+		return errors.New(p.Text)
+	}
+	return fmt.Errorf("%s: `%s`", p.Text, p.Fix)
 }
 
 // OnlyTrust is whether problems are all ones turning it on fixes (and

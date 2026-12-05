@@ -50,7 +50,7 @@ func TestAPISetupJSON(t *testing.T) {
 		return slices.ContainsFunc(s.Commands, func(c string) bool { return strings.HasPrefix(c, prefix) })
 	}
 	for _, want := range []string{
-		"autono settings set llm.backend <claude-code|api|codex>",
+		"autono settings set llm.backend <claude-code|api|codex|none>",
 		"autono settings set llm.api.url <url>   # api only",
 		"autono settings set llm.api.model <model>   # api only",
 		"autono auth login api --browser   # api only: its key",

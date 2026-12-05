@@ -82,6 +82,9 @@ func (l *llmRoutine) runConfig(a *App) (RunConfig, error) {
 // model's provider is set up, and every server it uses (directly or through
 // its plugins) is provided.
 func (l *llmRoutine) problems(a *App) []Problem {
+	if p := a.NoModel(); p != nil {
+		return []Problem{*p}
+	}
 	r := l.r
 	c, err := a.RoutineConfig(r)
 	if err != nil {
@@ -121,6 +124,9 @@ func (l *llmRoutine) problems(a *App) []Problem {
 }
 
 func (l *llmRoutine) check(ctx context.Context, a *App, rd *Readiness) {
+	if a.NoModel() != nil {
+		return
+	}
 	rd.CheckTools(ctx, a, l.r)
 	rd.CheckModel(ctx, a, l.r)
 }

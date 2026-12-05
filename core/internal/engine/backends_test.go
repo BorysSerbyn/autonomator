@@ -176,6 +176,9 @@ func TestBackendVocabulary(t *testing.T) {
 	a := testApp(t)
 	setSetting(t, a, APIModelSetting, "some-model")
 	for name, def := range Backends {
+		if name == routines.NoBackend {
+			continue
+		}
 		if len(def.ModelProviders) == 0 || def.DefaultModel == "" {
 			t.Errorf("%s: no model providers or default model", name)
 		}
