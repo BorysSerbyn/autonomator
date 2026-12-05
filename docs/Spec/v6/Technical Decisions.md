@@ -15,6 +15,13 @@ A long-lived session per remote gives the status, rows and notifications as they
 - **Actions through the daemon's session, over a local socket**: a socket (and a named pipe on Windows) between the CLI and the daemon to build and secure, to save under a second per action
 - **The core's MCP server over SSH**: built for a model's tools, with no events for status or notifications, and limiting what another core may do would be harder there
 
+## Decision: run history stays on the core that ran it, and comes a page at a time
+A core's run history can be large (every run, with its tool calls), and it's rarely looked at beyond the latest runs. Keeping it where it ran, and fetching a page when I look, means nothing to keep in step and nothing growing on my desktop; paging by the last run's ID stays correct while new runs arrive.
+
+### Rejected
+- **A cache of remotes' history on the desktop**: storage and syncing for what's read rarely; can come later if paging proves slow
+- **Paging by offset**: a run added between pages shifts every page by one
+
 ## Decision: a remote must be the same app
 Apps built on the engine differ in their plugins, templates and routine keys, so one's routines mean nothing to another. `hello` names the app, and a client takes only its own.
 

@@ -37,7 +37,9 @@ Back to [[Home]]. See also [[Spec/v6/Scope|v6 Scope]], [[Spec/v6/Functional Requ
 - **States**: `connected`, `unreachable` (no session, or no event or ping for 45 seconds), `incompatible` (another protocol version)
 - **The remote's latest state is kept** in `remotes/<name>.json` beside run status (its last `status`, its routine and hook rows, `lastSeen`), so lists show last-seen rows while it's unreachable
 - **Actions open a session of their own**: a command acting on a remote routine, hook or notification (`<remote>:<name>`: run, stop, pause, resume, fire, show, logs, ack, open) opens a short `serve` session to that remote (handshake, one request, close) and answers as the remote did, so it works whether or not the scheduler runs. Lists and statuses never open one: they read what the daemon's sessions keep
-- **Lists**: `routines list --json`, `hooks list --json` and `runs --json` give mine and every remote's rows, a remote's with `remote: <name>` and `remoteState`; `--remote <name>` and `--local` filter. A qualified name is unambiguous: routine and hook names have no `:`
+- **Lists**: `routines list --json` and `hooks list --json` give mine and every remote's rows (from what the daemon keeps), a remote's with `remote: <name>` and `remoteState`; `--remote <name>` and `--local` filter. A qualified name is unambiguous: routine and hook names have no `:`
+- **Runs stay where they ran**: each core keeps its own run history, and nothing of a remote's history is copied or cached. `runs` lists mine; `runs --remote <name>` or `runs <remote>:<routine>` asks that remote, in a session of its own
+- **Runs come a page at a time**: `runs` returns at most `--limit` runs (default 50), newest first, and takes `--before <run id>` for the page after; its JSON says whether there are more (`more`) and the ID to continue from (`next`). The same paging goes through `serve`, so a remote's history is never sent whole
 
 ## Health with remotes
 - **`run-status.json` gains `remotes`**: one entry per remote, its `state`, `health` (its own `run-status` health, or `error` when it isn't `connected`), `lastSeen`, and its reasons
