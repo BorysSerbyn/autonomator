@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -55,11 +54,8 @@ func (a *App) API() (agent.Genkit, error) {
 
 func newAPI(a *App) (agent.Backend, error) {
 	g, p, _ := a.apiServer()
-	switch {
-	case p != nil && p.Fix != "":
-		return nil, fmt.Errorf("%s: `%s`", p.Text, p.Fix)
-	case p != nil:
-		return nil, errors.New(p.Text)
+	if p != nil {
+		return nil, p.Err()
 	}
 	return &g, nil
 }

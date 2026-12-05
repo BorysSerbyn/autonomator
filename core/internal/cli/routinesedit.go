@@ -157,6 +157,9 @@ func newRoutinesCreateCmd() *cobra.Command {
 			if k == engine.KindProgram {
 				return addProgram(cmd, a, args[0], src, false)
 			}
+			if p := a.NoModel(); p != nil {
+				return p.Err()
+			}
 			source, err := src.read(cmd.InOrStdin())
 			if err != nil {
 				return err

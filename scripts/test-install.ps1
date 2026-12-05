@@ -64,14 +64,9 @@ try {
     $parts = $claudeMin.Split('.')
     $older = "$($parts[0]).$($parts[1]).$([int]$parts[2] - 1)"
 
-    Write-Output '--- Claude Code check'
+    # With --yes, a new install asks for no backend and checks none.
     Fake-Claude (Join-Path $sandbox 'claude-old') $older
     $env:Path = (Join-Path $sandbox 'claude-old') + ";$path"
-    $r = Run-Installer @('--from', $zip, '--yes', '--files-only')
-    if ($r.ok) { Fail "Claude Code $older, older than $claudeMin, was accepted" }
-    if ($r.out -notmatch [regex]::Escape("needs Claude Code $claudeMin or later, and yours is $older")) { Fail "Claude Code $older was refused without saying so: $($r.out)" }
-    Fake-Claude (Join-Path $sandbox 'claude-new') "$($parts[0]).$([int]$parts[1] + 1).0"
-    $env:Path = (Join-Path $sandbox 'claude-new') + ";$path"
 
     # An install made under the former names, when the app had some: the
     # artifact's own tree under them, with its data.
@@ -104,6 +99,17 @@ try {
     }
     $cli = Join-Path $app "bin\$command.exe"
     if (-not (Test-Path -LiteralPath $cli)) { Fail "no CLI at $cli" }
+    if ((& $cli settings get llm.backend --json | Out-String) -notmatch '"isDefault":\s*true') { Fail "--yes chose a backend: $($r.out)" }
+
+    Write-Output '--- the backend set: checked on reinstalling'
+    & $cli settings set llm.backend claude-code | Out-Null
+    $r = Run-Installer @('--from', $zip, '--yes', '--files-only')
+    if ($r.ok) { Fail "Claude Code $older, older than $claudeMin, was accepted" }
+    if ($r.out -notmatch [regex]::Escape("the claude-code backend needs Claude Code $claudeMin or later, and yours is $older")) { Fail "Claude Code $older was refused without saying so: $($r.out)" }
+    Fake-Claude (Join-Path $sandbox 'claude-new') "$($parts[0]).$([int]$parts[1] + 1).0"
+    $env:Path = (Join-Path $sandbox 'claude-new') + ";$path"
+    $r = Run-Installer @('--from', $zip, '--yes', '--files-only')
+    if (-not $r.ok -or $r.out -notmatch 'Claude Code [0-9.]+ OK') { Fail "reinstalling on claude-code failed: $($r.out)" }
     if (-not (Test-Path -LiteralPath (Join-Path $app 'bin\automator-start.exe'))) { Fail 'no automator-start beside the CLI (it starts the scheduler at login)' }
     if (-not (Test-Path -LiteralPath (Join-Path $app 'bin\automator-tray.exe'))) { Fail 'no tray beside the CLI' }
     if (-not (Test-Path -LiteralPath (Join-Path $app 'bin\automator-windows.exe'))) { Fail 'no windows app beside the CLI' }

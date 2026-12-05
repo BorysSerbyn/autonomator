@@ -14,7 +14,7 @@ autono settings reset llm.backend         # back to the default
 ## App-wide
 | Setting | Default | |
 |---|---|---|
-| `llm.backend` | `api` | What runs your routines: `claude-code`, Claude Code on your Claude subscription (recommended); `api`, a model API with your key, Anthropic's (paid per token) or any OpenAI-compatible one, hosted or your own such as Ollama (experimental, untested); `codex`, OpenAI's Codex CLI (experimental, untested). See [[Guides/Plugins and sign-ins#Model backend\|Model backend]] |
+| `llm.backend` | `api` | What runs your routines: `claude-code`, Claude Code on your Claude subscription (recommended); `api`, a model API with your key, Anthropic's (paid per token) or any OpenAI-compatible one, hosted or your own such as Ollama (experimental, untested); `codex`, OpenAI's Codex CLI (experimental, untested); `none`, no model, for a machine that only runs programs, program hooks and watchers. See [[Guides/Plugins and sign-ins#Model backend\|Model backend]] |
 | `llm.api.url` | `https://api.anthropic.com` | With `api`: the model API. Anthropic's speaks its own protocol; any other URL, OpenAI's (e.g. Ollama's `http://localhost:11434/v1`). See [[Guides/Plugins and sign-ins#A model API\|A model API]] |
 | `llm.api.model` | | With `api`: the model routines run on, its name on the API (e.g. `qwen3:8b`); a routine naming `anthropic/<model>` on Anthropic's API, or `openai/<model>` on another, keeps its own. Empty: each routine's own |
 | `llm.api.keep-alive` | `1m` | With `api` on an OpenAI-compatible server: how long it keeps the model loaded after the last request from anyone (Ollama; other servers ignore it). `0` unloads after each request; empty leaves the server's own (Ollama: 5 minutes) |

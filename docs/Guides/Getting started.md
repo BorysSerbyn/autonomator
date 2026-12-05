@@ -13,7 +13,7 @@ Autonomator runs **routines**: prompt files that a model (Claude) runs on a sche
 
 ## Requirements
 - macOS 14 or later on a Mac with Apple silicon (Intel Macs aren't supported), Linux (x86-64 or ARM64), or, experimental, Windows 10 (1809 or later) or 11 (x64; on Windows on Arm it runs emulated)
-- [Claude Code](https://claude.com/claude-code) at the version `install.sh` names (`CLAUDE_CODE_MIN`) or later: the installer refuses an older one (`claude update`). Routines on another model backend don't need it: `--without-claude-code`. With only Codex installed, the installer goes ahead and runs routines on Codex
+- What your model backend needs: the installer asks which one routines run on (`claude-code`, `codex`, `api`, or `none` for a machine that only runs programs, program hooks and watchers) and checks only that one: [Claude Code](https://claude.com/claude-code) at the version `install.sh` names (`CLAUDE_CODE_MIN`) or later (`claude update`), or the Codex CLI at `CODEX_MIN` or later. With `--yes` or no terminal it asks nothing and checks nothing: setup chooses later. On an update it keeps the backend set and checks that one
 - Linux only: `secret-tool` (package `libsecret-tools`) to keep sign-ins, and a systemd user session to start the scheduler at login. The tray needs a desktop with a system tray (StatusNotifierItem): on GNOME, the AppIndicator extension, which Ubuntu enables by default
 
 ## Install
@@ -39,7 +39,7 @@ It downloads the latest release for your machine, checks its checksum (and on ma
 | Linux | `~/.local/lib/autonomator` |
 | Windows | `%LOCALAPPDATA%\Programs\autonomator` |
 
-`./install.sh --help` lists its options (`--version`, `--from <archive>`, `--yes`, `--without-claude-code`).
+`./install.sh --help` lists its options (`--version`, `--from <archive>`, `--yes`, `--files-only`, `--server`).
 
 ### On Windows (experimental)
 In PowerShell (no administrator needed):
@@ -48,7 +48,7 @@ In PowerShell (no administrator needed):
 irm https://github.com/BorysSerbyn/autonomator/releases/latest/download/install.ps1 | iex
 ```
 
-With options (`--yes`, `--version`, `--from <zip>`, `--without-claude-code`, as `install.sh` takes them): `& ([scriptblock]::Create((irm https://github.com/BorysSerbyn/autonomator/releases/latest/download/install.ps1))) --yes`.
+With options (`--yes`, `--version`, `--from <zip>`, as `install.sh` takes them): `& ([scriptblock]::Create((irm https://github.com/BorysSerbyn/autonomator/releases/latest/download/install.ps1))) --yes`.
 
 It checks Claude Code, downloads the latest release and checks its checksum, installs it for you alone, adds `autono` to your `PATH` (a new terminal sees it), puts **Autonomator** in the Start menu, starts the scheduler and the tray now and at login, then offers to run setup.
 

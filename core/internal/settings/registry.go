@@ -76,12 +76,13 @@ func ptr(f float64) *float64 { return &f }
 // Registry lists every setting. Keys are dotted, lowercase, kebab-case segments.
 var Registry = []Setting{
 	{
-		Key: "llm.backend", Type: TypeEnum, Default: "api", Enum: []string{"claude-code", "api", "codex"},
+		Key: "llm.backend", Type: TypeEnum, Default: "api", Enum: []string{"claude-code", "api", "codex", "none"},
 		Description: "What runs your routines.",
 		EnumHelp: map[string]string{
 			"claude-code": "Claude Code on your Claude subscription (recommended)",
 			"api":         "A model API with your key: Anthropic's, paid per token, or any OpenAI-compatible server, hosted or your own (llm.api.url)",
 			"codex":       "OpenAI's Codex CLI (experimental, untested)",
+			"none":        "No model: only programs, program hooks and watchers run",
 		},
 		FormerValues: map[string]Former{
 			"claude-api": {To: "api"},

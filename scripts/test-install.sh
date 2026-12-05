@@ -39,40 +39,34 @@ claude_min=$(install_var CLAUDE_CODE_MIN)
 [ -n "$claude_min" ] || fail "$installer has no CLAUDE_CODE_MIN"
 fake_claude() { mkdir -p "$sandbox/$1" && printf '#!/bin/sh\necho "%s (Claude Code)"\n' "$2" > "$sandbox/$1/claude" && chmod +x "$sandbox/$1/claude"; }
 
-echo "--- Claude Code check"
-# Older ones are refused, compared part by part as numbers (2.1.40 is
-# older than 2.1.331, though it sorts after it as text).
+fake_codex() { mkdir -p "$sandbox/$1" && printf '#!/bin/sh\necho "codex-cli %s"\n' "$2" > "$sandbox/$1/codex" && chmod +x "$sandbox/$1/codex"; }
+codex_min=$(install_var CODEX_MIN)
+[ -n "$codex_min" ] || fail "$installer has no CODEX_MIN"
+system=/usr/bin:/bin:/usr/sbin:/sbin
+python=$(command -v python3 || true)
+# with_tty <answers> <command>...: runs the command with a terminal of its
+# own (its stdin empty), typing the answers (\n-separated) into it.
+with_tty() {
+  "$python" -I -c 'import os, pty, sys
+pid, fd = pty.fork()
+if pid == 0:
+    os.dup2(os.open(os.devnull, os.O_RDONLY), 0)
+    os.execvp(sys.argv[2], sys.argv[2:])
+os.write(fd, sys.argv[1].replace("\\n", "\n").encode())
+out = b""
+while True:
+    try:
+        data = os.read(fd, 4096)
+    except OSError:
+        break
+    if not data:
+        break
+    out += data
+sys.stdout.write(out.decode(errors="replace"))
+sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))' "$@"
+}
+# A newer Claude Code than required: the main install below runs with it.
 IFS=. read -r major minor patch <<<"$claude_min"
-older=("0.9.0" "$major.$minor.$((patch - 1))")
-[ "$minor" -gt 0 ] && older+=("$major.$((minor - 1)).$((patch + 1000))")
-for v in "${older[@]}"; do
-  fake_claude "claude-$v" "$v"
-  if out=$(PATH="$sandbox/claude-$v:$PATH" "$installer" --from "$sandbox/$(basename "$artifact")" --yes --files-only 2>&1); then
-    fail "Claude Code $v, older than $claude_min, was accepted"
-  fi
-  grep -q "needs Claude Code $claude_min or later, and yours is $v" <<<"$out" || fail "Claude Code $v was refused without saying so: $out"
-done
-# Missing: only where no claude comes with the system's own folders.
-if [ ! -e /usr/bin/claude ] && [ ! -e /bin/claude ]; then
-  if out=$(PATH=/usr/bin:/bin:/usr/sbin:/sbin "$installer" --from "$sandbox/$(basename "$artifact")" --yes --files-only 2>&1); then
-    fail "installing without Claude Code was accepted"
-  fi
-  grep -q "nor \`codex\` is on your PATH" <<<"$out" || fail "a missing Claude Code was refused without saying so: $out"
-fi
-[ ! -e "$HOME/.local/bin/$command" ] || fail "a refused install left files"
-# Codex without Claude Code: it installs (in a home of its own), its
-# routines on the codex backend. A stand-in codex: the real one never runs.
-if [ ! -e /usr/bin/claude ] && [ ! -e /bin/claude ]; then
-  mkdir -p "$sandbox/codex-bin" "$sandbox/codex-home"
-  printf '#!/bin/sh\necho "codex-cli 0.200.0"\n' > "$sandbox/codex-bin/codex" && chmod +x "$sandbox/codex-bin/codex"
-  out=$(HOME="$sandbox/codex-home" PATH="$sandbox/codex-bin:/usr/bin:/bin:/usr/sbin:/sbin" "$installer" --from "$sandbox/$(basename "$artifact")" --yes --files-only 2>&1) ||
-    fail "installing with Codex and no Claude Code failed: $out"
-  grep -q "routines will run on Codex" <<<"$out" || fail "installing with Codex didn't say it uses Codex: $out"
-  backend=$(HOME="$sandbox/codex-home" "$sandbox/codex-home/.local/bin/$command" settings get llm.backend --json | grep '"value"')
-  case $backend in *'"codex"'*) ;; *) fail "installing with Codex didn't choose the codex backend: $backend" ;; esac
-  HOME="$sandbox/codex-home" "$sandbox/codex-home/.local/bin/$command" uninstall --yes >/dev/null 2>&1 || true
-fi
-# A newer one than required installs (the main install below).
 fake_claude claude-newer "$major.$((minor + 1)).0"
 export PATH="$sandbox/claude-newer:$PATH"
 
@@ -114,6 +108,67 @@ case $(uname -s) in
     grep -qx "Icon=$app/share/$folder/tray/app.png" "$menu" || fail "the app menu entry's icon isn't the app's"
     ;;
 esac
+
+echo "--- the model backend"
+# --yes asks for none and checks none; one set is checked on reinstalling.
+"$cli" settings get llm.backend --json | grep -q '"isDefault": *true' || fail "--yes chose a model backend"
+"$cli" settings set llm.backend claude-code >/dev/null
+# Older ones are refused, compared part by part as numbers (2.1.40 is
+# older than 2.1.331, though it sorts after it as text).
+older=("0.9.0" "$major.$minor.$((patch - 1))")
+[ "$minor" -gt 0 ] && older+=("$major.$((minor - 1)).$((patch + 1000))")
+for v in "${older[@]}"; do
+  fake_claude "claude-$v" "$v"
+  if out=$(PATH="$sandbox/claude-$v:$PATH" "$installer" --from "$sandbox/$(basename "$artifact")" --yes --files-only 2>&1); then
+    fail "Claude Code $v, older than $claude_min, was accepted"
+  fi
+  grep -q "the claude-code backend needs Claude Code $claude_min or later, and yours is $v" <<<"$out" || fail "Claude Code $v was refused without saying so: $out"
+done
+if [ ! -e /usr/bin/claude ] && [ ! -e /bin/claude ]; then
+  if out=$(PATH=$system "$installer" --from "$sandbox/$(basename "$artifact")" --yes --files-only 2>&1); then
+    fail "reinstalling on claude-code without Claude Code was accepted"
+  fi
+  grep -q "\`claude\` isn't on your PATH" <<<"$out" || fail "a missing Claude Code was refused without saying so: $out"
+fi
+"$cli" settings set llm.backend codex >/dev/null
+fake_codex codex-old 0.1.0
+if out=$(PATH="$sandbox/codex-old:$PATH" "$installer" --from "$sandbox/$(basename "$artifact")" --yes --files-only 2>&1); then
+  fail "Codex 0.1.0, older than $codex_min, was accepted"
+fi
+grep -q "the codex backend needs Codex $codex_min or later, and yours is 0.1.0" <<<"$out" || fail "an old Codex was refused without saying so: $out"
+fake_codex codex-new "$codex_min"
+out=$(PATH="$sandbox/codex-new:$PATH" "$installer" --from "$sandbox/$(basename "$artifact")" --yes --files-only 2>&1) ||
+  fail "reinstalling on codex failed: $out"
+grep -q "Codex $codex_min OK" <<<"$out" || fail "reinstalling on codex didn't check Codex: $out"
+"$cli" settings reset llm.backend >/dev/null
+
+if [ -z "$python" ]; then
+  echo "--- choosing the backend: skipped (no python3)"
+else
+  echo "--- choosing the backend"
+  # fresh <home> <answers> <install.sh args>...: install.sh with a terminal, in a home of its own.
+  fresh() {
+    local home="$sandbox/fresh-$1" answers=$2
+    shift 2
+    mkdir -p "$home"
+    HOME="$home" XDG_CONFIG_HOME="$home/.config" with_tty "$answers" "$installer" --from "$sandbox/$(basename "$artifact")" --files-only "$@" 2>&1
+  }
+  backend_in() { HOME="$sandbox/fresh-$1" "$sandbox/fresh-$1/.local/bin/$command" settings get llm.backend --json; }
+  out=$(PATH=$system fresh none '9\nnone\nn\n') || fail "choosing none failed: $out"
+  grep -q "Which model backend" <<<"$out" || fail "a new install with a terminal didn't ask for the backend: $out"
+  grep -q "9 isn't one of them" <<<"$out" || fail "a wrong answer wasn't asked again: $out"
+  backend_in none | grep -q '"value": *"none"' || fail "choosing none didn't set it: $(backend_in none)"
+  out=$(PATH=$system fresh none 'n\n') || fail "reinstalling on none failed: $out"
+  ! grep -q "Which model backend" <<<"$out" || fail "a reinstall asked for the backend again: $out"
+  out=$(PATH=$system fresh default '\nn\n') || fail "choosing the default failed: $out"
+  backend_in default | grep -q '"isDefault": *false' || fail "Enter didn't set the default backend: $(backend_in default)"
+  fake_claude claude-old "0.9.0"
+  if out=$(PATH="$sandbox/claude-old:$system" fresh claude '2\nn\n'); then
+    fail "choosing claude-code with an old Claude Code was accepted: $out"
+  fi
+  grep -q "the claude-code backend needs Claude Code" <<<"$out" || fail "choosing claude-code didn't check Claude Code: $out"
+  [ ! -e "$sandbox/fresh-claude/.local/bin/$command" ] || fail "a refused install left files"
+fi
 
 echo "--- use"
 "$cli" version

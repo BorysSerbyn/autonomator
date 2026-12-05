@@ -512,7 +512,7 @@ func TestSetupInteractiveBackend(t *testing.T) {
 		"    1. claude-code  Claude Code on your Claude subscription (recommended)\n",
 		"    2. api          A model API with your key",
 		"    3. codex        OpenAI's Codex CLI (experimental, untested)\n",
-		"9 isn't one of them: a number from 1 to 3, or a name",
+		"9 isn't one of them: a number from 1 to 4, or a name",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)

@@ -90,7 +90,7 @@ func (a *App) Templates(all bool) ([]TemplateInfo, error) {
 	}
 	rows := []TemplateInfo{}
 	for _, t := range list {
-		if comesWithHook[t.ID] {
+		if comesWithHook[t.ID] || backend.Name == routines.NoBackend && t.NeedsModel() {
 			continue
 		}
 		row := TemplateInfo{Template: t, RunsHere: t.RunsHere(), SupportsBackend: t.Supports(backend.Name),
@@ -168,6 +168,9 @@ func (a *App) PlanTemplate(id string) (TemplatePlan, error) {
 	backend, err := a.BackendDef()
 	if err != nil {
 		return TemplatePlan{}, err
+	}
+	if p := a.NoModel(); p != nil && t.NeedsModel() {
+		return TemplatePlan{}, fmt.Errorf("%s runs on a model, and %w", t.ID, p.Err())
 	}
 	if !t.Supports(backend.Name) {
 		return TemplatePlan{}, fmt.Errorf("%s works only with the %s backend, and llm.backend is %s: switch with `%s settings set llm.backend %s` first",
