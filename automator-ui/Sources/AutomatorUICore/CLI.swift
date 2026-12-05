@@ -195,7 +195,7 @@ public struct CLI: Sendable {
 
     /// Every routine with its effective settings (`routines list`).
     public func routines() -> Result<[Components.Schemas.RoutineInfo], Failure> {
-        call([Components.Schemas.RoutineInfo].self, ["routines", "list", "--kind", "all"])
+        call([Components.Schemas.RoutineInfo].self, ["routines", "list", "--kind", "all", "--local"])
     }
 
     /// One routine in full (`routines show`).
@@ -205,7 +205,7 @@ public struct CLI: Sendable {
 
     /// A routine's run history, newest first (`runs <routine>`).
     public func runs(_ routine: String, limit: Int) -> Result<[Components.Schemas.Summary], Failure> {
-        call([Components.Schemas.Summary].self, ["runs", routine, "--limit", String(limit)])
+        call(Components.Schemas.RunsPage.self, ["runs", routine, "--limit", String(limit)]).map(\.runs)
     }
 
     /// One run in full: its result, writes and final text (`runs show`).

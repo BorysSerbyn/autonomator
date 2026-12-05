@@ -168,7 +168,7 @@ type FireOutput struct {
 // Hooks is every hook (`hooks list`).
 func (c CLI) Hooks() ([]HookInfo, error) {
 	var out []HookInfo
-	return out, c.call(&out, "hooks", "list")
+	return out, c.call(&out, "hooks", "list", "--local")
 }
 
 // Hook is one hook in full, with its watcher (`hooks show`).
@@ -233,7 +233,7 @@ func (c CLI) FireHook(name, event string, dryRun bool) (FireOutput, error) {
 // Watchers is every watcher (`watchers list`).
 func (c CLI) Watchers() ([]WatcherInfo, error) {
 	var out []WatcherInfo
-	return out, c.call(&out, "watchers", "list")
+	return out, c.call(&out, "watchers", "list", "--local")
 }
 
 // Watcher is one watcher in full (`watchers show`).

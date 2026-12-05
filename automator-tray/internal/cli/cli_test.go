@@ -175,11 +175,11 @@ esac`)
 	_ = c.DeleteWatcher("cal")
 	b, _ := os.ReadFile(log)
 	want := strings.Join([]string{
-		"hooks list --json", "hooks show open-meet --json", "hooks trust open-meet --check --json",
+		"hooks list --local --json", "hooks show open-meet --json", "hooks trust open-meet --check --json",
 		"hooks trust open-meet --yes --json", "hooks trust open-meet --yes --resume --json",
 		"hooks pause open-meet --json", "hooks resume open-meet --json", "hooks delete open-meet --json",
 		`hooks fire open-meet --event-json {"id":"1","type":"meeting.started"} --dry-run --json`,
-		"watchers list --json", "watchers show cal --json", "watchers trust cal --check --json",
+		"watchers list --local --json", "watchers show cal --json", "watchers trust cal --check --json",
 		"watchers trust cal --yes --json", "watchers pause cal --json", "watchers resume cal --json",
 		"watchers delete cal --json",
 	}, "\n") + "\n"
@@ -330,7 +330,7 @@ func TestTypesMatchTheContracts(t *testing.T) {
 		"paths.schema.json":               Paths{},
 		"routines-list.schema.json":       []RoutineInfo{},
 		"routines-show.schema.json":       RoutineDetail{},
-		"runs.schema.json":                []RunSummary{},
+		"runs.schema.json":                RunsPage{},
 		"runs-show.schema.json":           RunEntry{},
 		"memory-list.schema.json":         []Memory{},
 		"hooks-list.schema.json":          []HookInfo{},

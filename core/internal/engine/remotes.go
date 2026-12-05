@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -64,8 +66,7 @@ func (a *App) Remotes() []RemoteInfo {
 	out := []RemoteInfo{}
 	for name, r := range a.Config.Remotes {
 		info := RemoteInfo{Name: name, Destination: r.Destination, Command: r.Command, State: runstatus.RemoteUnknown}
-		var c RemoteCache
-		if b, err := os.ReadFile(a.Layout.RemoteCache(name)); err == nil && json.Unmarshal(b, &c) == nil && c.State != "" {
+		if c, ok := a.remoteCache(name); ok {
 			info.State, info.LastSeen, info.Problem = c.State, c.LastSeen, c.Problem
 			info.Since = &c.Since
 			if c.Hello != nil {
@@ -76,6 +77,43 @@ func (a *App) Remotes() []RemoteInfo {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
+}
+
+func (a *App) remoteCache(name string) (RemoteCache, bool) {
+	var c RemoteCache
+	b, err := os.ReadFile(a.Layout.RemoteCache(name))
+	return c, err == nil && json.Unmarshal(b, &c) == nil && c.State != ""
+}
+
+// RemoteRows are a remote's last rows of a list (routines, hooks or watchers), as the scheduler kept them.
+type RemoteRows struct {
+	Remote string
+	State  runstatus.RemoteState
+	Rows   json.RawMessage
+}
+
+// RemoteRows are each remote's last rows of a list, by remote name.
+func (a *App) RemoteRows(list string) []RemoteRows {
+	out := []RemoteRows{}
+	for _, name := range slices.Sorted(maps.Keys(a.Config.Remotes)) {
+		if c, ok := a.remoteCache(name); ok && c.Rows[list] != nil {
+			out = append(out, RemoteRows{Remote: name, State: c.State, Rows: c.Rows[list]})
+		}
+	}
+	return out
+}
+
+// OnRemote runs a command on a remote, in a session of its own.
+func (a *App) OnRemote(ctx context.Context, name, command string, args map[string]any) (remote.Response, error) {
+	r, ok := a.Config.Remotes[name]
+	if !ok {
+		return remote.Response{}, fmt.Errorf("no remote %q", name)
+	}
+	res, err := remote.Once(ctx, RemoteTransport(r), command, args)
+	if err != nil {
+		return res, fmt.Errorf("%s: %w", name, err)
+	}
+	return res, nil
 }
 
 // AddRemote checks a remote answers as this app, then saves it (replacing an entry of that name).
@@ -166,8 +204,8 @@ func (a *App) checkRemote(ctx context.Context, name string, r config.RemoteCore)
 	switch {
 	case err != nil:
 		info.State, info.Problem = runstatus.RemoteUnreachable, err.Error()
-	case res.ExitCode != 0:
-		info.Problem = "its status failed: " + remote.Printable(strings.TrimSpace(res.Error))
+	case res.Err() != nil:
+		info.Problem = "its status failed: " + res.Err().Error()
 	case !c.Hello.SchedulerAlive:
 		info.Problem = "its scheduler isn't running"
 	}

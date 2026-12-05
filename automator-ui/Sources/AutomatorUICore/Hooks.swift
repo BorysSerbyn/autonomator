@@ -144,7 +144,7 @@ extension CLI {
 
     /// Every hook with its effective settings (`hooks list`).
     public func hooks() -> Result<[Components.Schemas.HookInfo], Failure> {
-        call([Components.Schemas.HookInfo].self, ["hooks", "list"])
+        call([Components.Schemas.HookInfo].self, ["hooks", "list", "--local"])
     }
 
     /// One hook in full, with its watcher (`hooks show`).
@@ -192,7 +192,7 @@ extension CLI {
 
     /// Every watcher, with the hooks listening and how it last went (`watchers list`).
     public func watchers() -> Result<[Components.Schemas.WatcherInfo], Failure> {
-        call([Components.Schemas.WatcherInfo].self, ["watchers", "list"])
+        call([Components.Schemas.WatcherInfo].self, ["watchers", "list", "--local"])
     }
 
     /// One watcher in full, with its description file (`watchers show`).

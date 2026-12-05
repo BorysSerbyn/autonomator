@@ -218,11 +218,11 @@ func (k *remoteKeeper) refresh(ctx context.Context, r *keptRemote) {
 
 func ask(ctx context.Context, c *remote.Client, command string, args map[string]any, out any) error {
 	res, err := c.Do(ctx, command, args)
-	switch {
-	case err != nil:
-		return fmt.Errorf("%s: %w", command, err)
-	case res.ExitCode != 0:
-		return fmt.Errorf("%s failed: %s", command, remote.Printable(strings.TrimSpace(res.Error)))
+	if err == nil {
+		err = res.Err()
+	}
+	if err != nil {
+		return fmt.Errorf("%s failed: %w", command, err)
 	}
 	return json.Unmarshal(res.Output, out)
 }

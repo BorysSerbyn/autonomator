@@ -3,8 +3,6 @@
 package cli
 
 import (
-	"bytes"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -29,24 +27,6 @@ func programSource(t *testing.T, desc, body string) string {
 		t.Fatal(err)
 	}
 	return path
-}
-
-// cliJSON runs a command with --json and decodes what it prints on stdout.
-func cliJSON[T any](t *testing.T, cfg string, args ...string) T {
-	t.Helper()
-	root := NewRoot(nil)
-	var out, errOut bytes.Buffer
-	root.SetOut(&out)
-	root.SetErr(&errOut)
-	root.SetArgs(append([]string{"--config", cfg}, append(args, "--json")...))
-	if err := root.Execute(); err != nil {
-		t.Fatalf("%v\n%s%s", err, out.String(), errOut.String())
-	}
-	var v T
-	if err := json.Unmarshal(out.Bytes(), &v); err != nil {
-		t.Fatalf("%v\n%s", err, out.String())
-	}
-	return v
 }
 
 // A program, from adding it to deleting it, through the commands every
@@ -160,7 +140,7 @@ func TestProgramCommands(t *testing.T) {
 	if ran.Program.Summary != "Copied 3 files" {
 		t.Fatalf("%+v", ran.Program)
 	}
-	runs := cliJSON[[]history.Summary](t, cfg, "runs", "backup")
+	runs := cliJSON[history.RunsPage](t, cfg, "runs", "backup").Runs
 	if len(runs) == 0 || runs[0].Kind != "program" || runs[0].Reason != "Copied 3 files" {
 		t.Fatalf("%+v", runs)
 	}

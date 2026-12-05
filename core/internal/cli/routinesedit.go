@@ -63,19 +63,24 @@ func newRoutinesShowCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Args:        cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			x, err := a.Find(args[0])
+			d, err := remoteOr(cmd, a, args, func() (RoutineDetail, error) {
+				x, err := a.Find(args[0])
+				if err != nil {
+					return RoutineDetail{}, err
+				}
+				def, err := a.BackendDef()
+				if err != nil {
+					return RoutineDetail{}, err
+				}
+				status, err := runstatus.Load(a.Layout.RunStatus())
+				if err != nil {
+					fmt.Fprintf(cmd.ErrOrStderr(), "warning: can't read run status: %v\n", err)
+				}
+				return RoutineDetail{RoutineInfo: routineInfo(cmd, a, def, status, x, time.Now()), Source: x.Source()}, nil
+			})
 			if err != nil {
 				return err
 			}
-			def, err := a.BackendDef()
-			if err != nil {
-				return err
-			}
-			status, err := runstatus.Load(a.Layout.RunStatus())
-			if err != nil {
-				fmt.Fprintf(cmd.ErrOrStderr(), "warning: can't read run status: %v\n", err)
-			}
-			d := RoutineDetail{RoutineInfo: routineInfo(cmd, a, def, status, x, time.Now()), Source: x.Source()}
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), d)
 			}
@@ -99,7 +104,7 @@ func newRoutinesShowCmd() *cobra.Command {
 		}),
 	}
 	jsonFlag(cmd.Flags(), RoutineDetail{})
-	return cmd
+	return forwarded(cmd)
 }
 
 // sourceFlags are how create and update take a routine file's content.

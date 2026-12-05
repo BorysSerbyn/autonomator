@@ -30,34 +30,41 @@ func newStopCmd() *cobra.Command {
 		Annotations: map[string]string{annNotReadOnly: "it stops runs"},
 		Args:        cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			name := args[0]
-			if !inProgress(a, name) {
-				return fmt.Errorf("%s isn't running", name)
-			}
-			if err := a.RequestStop(name); err != nil {
+			out, err := remoteOr(cmd, a, args, func() (StopOutput, error) { return stop(cmd, a, args[0]) })
+			if err != nil {
 				return err
 			}
-			deadline := time.Now().Add(stopWait)
-			for inProgress(a, name) {
-				if time.Now().After(deadline) {
-					a.CancelStop(name)
-					return errors.New("asked the run to stop, but it hasn't ended; if its process is gone, the scheduler marks it interrupted when it next starts")
-				}
-				select {
-				case <-cmd.Context().Done():
-					return cmd.Context().Err()
-				case <-time.After(250 * time.Millisecond):
-				}
-			}
-			out := StopOutput{Routine: name}
-			if run := lastRun(a, name); run != nil {
-				out.Outcome, out.Reason = run.Outcome, run.Reason
-			}
-			return emit(cmd, out, fmt.Sprintf("%s: %s", name, out.Outcome))
+			return emit(cmd, out, fmt.Sprintf("%s: %s", out.Routine, out.Outcome))
 		}),
 	}
 	jsonFlag(cmd.Flags(), StopOutput{})
-	return cmd
+	return forwarded(cmd)
+}
+
+func stop(cmd *cobra.Command, a *engine.App, name string) (StopOutput, error) {
+	if !inProgress(a, name) {
+		return StopOutput{}, fmt.Errorf("%s isn't running", name)
+	}
+	if err := a.RequestStop(name); err != nil {
+		return StopOutput{}, err
+	}
+	deadline := time.Now().Add(stopWait)
+	for inProgress(a, name) {
+		if time.Now().After(deadline) {
+			a.CancelStop(name)
+			return StopOutput{}, errors.New("asked the run to stop, but it hasn't ended; if its process is gone, the scheduler marks it interrupted when it next starts")
+		}
+		select {
+		case <-cmd.Context().Done():
+			return StopOutput{}, cmd.Context().Err()
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+	out := StopOutput{Routine: name}
+	if run := lastRun(a, name); run != nil {
+		out.Outcome, out.Reason = run.Outcome, run.Reason
+	}
+	return out, nil
 }
 
 func lastRun(a *engine.App, name string) *runstatus.Run {

@@ -19,32 +19,33 @@ func newRoutinesPauseCmd(resume bool) *cobra.Command {
 		Use:   use,
 		Short: short,
 		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			a, err := loadApp(cmd)
+		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+			out, err := remoteOr(cmd, a, args, func() (RoutineChange, error) {
+				x, err := a.FindAny(args[0]) // a hook's name too
+				if err != nil {
+					return RoutineChange{}, err
+				}
+				return setEnabled(cmd, x, resume)
+			})
 			if err != nil {
 				return err
 			}
-			x, err := a.FindAny(args[0]) // a hook's name too
-			if err != nil {
-				return err
-			}
-			return setEnabled(cmd, x, resume, verb)
-		},
+			return emit(cmd, out, fmt.Sprintf("%s %s.", verb, out.Routine))
+		}),
 	}
 	jsonFlag(cmd.Flags(), RoutineChange{})
-	return cmd
+	return forwarded(cmd)
 }
 
 // setEnabled pauses or resumes a routine of either kind, or a hook.
-func setEnabled(cmd *cobra.Command, x engine.Runnable, on bool, verb string) error {
+func setEnabled(cmd *cobra.Command, x engine.Runnable, on bool) (RoutineChange, error) {
 	st, err := settingsStore(cmd)
 	if err != nil {
-		return err
+		return RoutineChange{}, err
 	}
 	if _, err := st.Set(enabledKey(x), fmt.Sprint(on)); err != nil {
-		return err
+		return RoutineChange{}, err
 	}
 	_, hook := engine.AsHook(x)
-	out := RoutineChange{Routine: x.Name(), Kind: x.Kind().Written(), Path: x.Path(), Enabled: &on, Hook: hook}
-	return emit(cmd, out, fmt.Sprintf("%s %s.", verb, x.Name()))
+	return RoutineChange{Routine: x.Name(), Kind: x.Kind().Written(), Path: x.Path(), Enabled: &on, Hook: hook}, nil
 }

@@ -9,8 +9,8 @@ import (
 )
 
 var hooksReplies = map[string]string{
-	"hooks list --json":    "@hooks.json",
-	"watchers list --json": "@watchers.json",
+	"hooks list --local --json":    "@hooks.json",
+	"watchers list --local --json": "@watchers.json",
 }
 
 // Every hook with its health, kind, what it acts on in words, whether it's
@@ -54,16 +54,16 @@ func TestHooksFollowRunStatus(t *testing.T) {
 	mustShow(t, h.Content(), "Not responding")
 	h.Update(statusFrom(t, "status-hooks.json"))
 	h.Update(statusFrom(t, "status-hooks.json"))
-	if n := f.count("hooks list --json"); n != 2 {
+	if n := f.count("hooks list --local --json"); n != 2 {
 		t.Fatalf("read %d times", n)
 	}
 	s := statusFrom(t, "status-hooks.json")
 	s.Hooks[1].Problem = "its watcher cal is paused, so it hears nothing"
 	h.Update(s)
-	if n := f.count("watchers list --json"); n != 3 {
+	if n := f.count("watchers list --local --json"); n != 3 {
 		t.Fatalf("read %d times", n)
 	}
-	empty := newFakeCLI(t, map[string]string{"hooks list --json": "[]", "watchers list --json": "!no watchers folder"})
+	empty := newFakeCLI(t, map[string]string{"hooks list --local --json": "[]", "watchers list --local --json": "!no watchers folder"})
 	h2 := NewHooks(empty.CLI, now, func(string) {}, func(string) {}, func(string) {})
 	h2.Load()
 	mustShow(t, h2.Content(), "No hooks.", "Couldn't read the watchers", "no watchers folder")
@@ -172,7 +172,7 @@ func TestFiringAHook(t *testing.T) {
 var briefReplies = map[string]string{
 	"hooks show brief --json":              "@hook-brief.json",
 	"settings list --routine brief --json": "[]",
-	"runs brief --limit 50 --json":         "[]",
+	"runs brief --limit 50 --json":         `{"runs":[]}`,
 	"memory list --routine brief --json":   "@memories-standup.json",
 	"hooks trust brief --check --json":     "@trust-hook-brief.json",
 }

@@ -14,7 +14,7 @@ func tellReplies(show string) map[string]string {
 		"hooks show tell --json":              show,
 		"hooks trust tell --check --json":     "@trust-hook-tell.json",
 		"settings list --routine tell --json": "[]",
-		"runs tell --limit 50 --json":         "[]",
+		"runs tell --limit 50 --json":         `{"runs":[]}`,
 		"memory list --routine tell --json":   "[]",
 		"permissions request input-monitoring --json": `{"permission":"input-monitoring","label":"Input Monitoring","state":"missing","asked":true,"by":[],` +
 			`"where":"in System Settings > Privacy & Security > Input Monitoring","settingsUrl":"x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"}`,

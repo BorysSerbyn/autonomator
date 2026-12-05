@@ -524,3 +524,15 @@ func TestControlPathFits(t *testing.T) {
 		t.Errorf("a control path too long for a socket: %q", opts)
 	}
 }
+
+func TestSplit(t *testing.T) {
+	for name, want := range map[string][2]string{
+		"standup":                      {"", "standup"},
+		"homelab:standup":              {"homelab", "standup"},
+		"homelab:standup/2026-11-19T0": {"homelab", "standup/2026-11-19T0"},
+	} {
+		if r, local := Split(name); r != want[0] || local != want[1] {
+			t.Errorf("%s: %q %q", name, r, local)
+		}
+	}
+}
