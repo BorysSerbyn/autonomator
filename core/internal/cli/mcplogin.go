@@ -122,6 +122,9 @@ func mcpLogin(ctx context.Context, s *automatorServer, req *sdk.CallToolRequest,
 		if name == "" {
 			return nil, fmt.Errorf("%s is required", t.args[0].prop)
 		}
+		if product.Server() {
+			return nil, fmt.Errorf("a server's sign-ins can't reach a browser through this client: run `%s auth login %s` in the server's terminal", product.Command, name)
+		}
 		a, err := engine.Load(s.configPath, s.plugins, secretStore(s.configPath))
 		if err != nil {
 			return nil, err

@@ -9,10 +9,7 @@
 #   install-app.sh install [--to <path>] [--server]
 #       Copies this app into place, links the CLI into $BIN_DIR and sets up and
 #       (re)starts the login items. --to replaces the app at <path> instead
-#       (`update`), leaving the CLI link as it is. --server (Linux) installs a
-#       server: the CLI and the scheduler, without the tray or the windows app.
-#       The kind is recorded in the installed install.env (INSTALL_KIND) on
-#       Linux; without one (the signed macOS app is never changed), a desktop.
+#       (`update`), leaving the CLI link as it is.
 #   install-app.sh login-items
 #       Sets up and (re)starts the login items for this app where it is (Homebrew).
 #   install-app.sh uninstall [--purge] [--config <file>]
@@ -67,6 +64,7 @@ main() {
   root=$(cd "$here/../.." && pwd)
   # OS (macos|linux), NAME, COMMAND, FOLDER, VERSION, BUNDLE_ID, UI_LABEL,
   # SCHED_LABEL, KEYCHAIN_SERVICE
+  unset INSTALL_KIND
   # shellcheck source=/dev/null
   . "$here/install.env"
   # The former names (empty: the app was never renamed), and what derives
@@ -170,7 +168,12 @@ record_kind() {
   grep -v '^INSTALL_KIND=' "$env" > "$env.new" || true
   echo "INSTALL_KIND=$INSTALL_KIND" >> "$env.new"
   mv "$env.new" "$env"
-  [ "$INSTALL_KIND" != server ] || rm -f "$1/bin/automator-tray" "$1/bin/automator-windows"
+  [ "$INSTALL_KIND" = server ] || return 0
+  if system; then
+    stop_tray "$1/bin/automator-tray"
+    close_windows "$1/bin/automator-windows"
+  fi
+  rm -f "$1/bin/automator-tray" "$1/bin/automator-windows"
 }
 
 # --- An install made under the former names --------------------------------

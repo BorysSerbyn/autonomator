@@ -364,6 +364,37 @@ func TestMCPLogin(t *testing.T) {
 	}
 }
 
+func TestMCPLoginOnAServerSendsMeToItsTerminal(t *testing.T) {
+	old := product.Server
+	product.Server = func() bool { return true }
+	t.Cleanup(func() { product.Server = old })
+	srv, err := testServer(t, false).build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	ct, st := sdk.NewInMemoryTransports()
+	if _, err := srv.Connect(ctx, st, nil); err != nil {
+		t.Fatal(err)
+	}
+	client := sdk.NewClient(&sdk.Implementation{Name: "test"}, &sdk.ClientOptions{
+		Capabilities: &sdk.ClientCapabilities{Elicitation: &sdk.ElicitationCapabilities{URL: &sdk.URLElicitationCapabilities{}}},
+		ElicitationHandler: func(context.Context, *sdk.ElicitRequest) (*sdk.ElicitResult, error) {
+			t.Error("a server showed a sign-in page")
+			return &sdk.ElicitResult{Action: "decline"}, nil
+		},
+	})
+	cs, err := client.Connect(ctx, ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cs.Close() }()
+	res, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: "auth_login", Arguments: map[string]any{"server": "anthropic"}})
+	if err != nil || !res.IsError || !strings.Contains(resultText(res), "auth login anthropic` in the server's terminal") {
+		t.Errorf("auth_login on a server: %v %s", err, resultText(res))
+	}
+}
+
 // The MCP server serves the guide as one read-only tool taking a topic, as
 // text, and its instructions send clients to it.
 func TestGuideOverMCP(t *testing.T) {

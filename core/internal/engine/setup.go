@@ -44,8 +44,8 @@ type SetupStep struct {
 	// step whose plugin needs it, e.g. creating a Slack app): numbered steps
 	// to show, and have done, first. `auth login` shows them too.
 	Prepare string `json:"prepare,omitempty"`
-	// SignIn is what the step still needs signed in (`auth login <signIn>
-	// --browser`): a server, or the API key the claude-api backend needs.
+	// SignIn is what the step still needs signed in (`auth login <signIn>`,
+	// with --browser on a desktop): a server, or the API key the claude-api backend needs.
 	SignIn string `json:"signIn,omitempty"`
 	// Setting is the setting the step chooses, for frontends to show and set
 	// (backend: llm.backend).

@@ -139,7 +139,7 @@ func (a *App) sourceDir() (string, error) {
 // below the app's root in both layouts. A development build has none, and
 // one Homebrew's formula installed is brew's to update and remove.
 func InstalledApp() (root, installer string, err error) {
-	templates, err := TemplatesDir()
+	templates, err := product.Templates()
 	if err != nil {
 		return "", "", err
 	}

@@ -34,7 +34,10 @@ func newAuthLoginCmd() *cobra.Command {
 			"system's secret store (for frontends without a terminal).",
 		Args: cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			ui := &terminalUI{prompt: newPrompt(cmd), browser: browser, noBrowser: noBrowser || engine.Server()}
+			ui, err := newTerminalUI(newPrompt(cmd), browser, noBrowser)
+			if err != nil {
+				return err
+			}
 			return login(cmd.Context(), a, args[0], ui)
 		}),
 	}
@@ -52,8 +55,7 @@ type loginUI interface {
 	Prepare(ctx context.Context, server, steps string) error
 	// Secret asks me for one secret value.
 	Secret(ctx context.Context, key, label string) (string, error)
-	// SignIn sends me to an OAuth sign-in page, and returns the address the
-	// browser was sent back to, or the code it showed, when I paste one.
+	// SignIn sends me to an OAuth sign-in page, returning what I paste back, if anything.
 	SignIn(ctx context.Context, server, url string) (string, error)
 	// Say reports progress.
 	Say(format string, args ...any)
@@ -124,6 +126,13 @@ type terminalUI struct {
 	steps     string // what to do first, also shown on the secret page
 }
 
+func newTerminalUI(p *prompt, browser, noBrowser bool) (*terminalUI, error) {
+	if browser && product.Server() {
+		return nil, errors.New("a server has no browser: keys are pasted here")
+	}
+	return &terminalUI{prompt: p, browser: browser, noBrowser: noBrowser || product.Server()}, nil
+}
+
 func (t *terminalUI) Prepare(_ context.Context, server, steps string) error {
 	t.steps = steps
 	t.Say("Before signing in to %s:\n%s", server, plainSteps(steps))
@@ -137,7 +146,7 @@ func (t *terminalUI) Prepare(_ context.Context, server, steps string) error {
 }
 
 func (t *terminalUI) Secret(ctx context.Context, _, label string) (string, error) {
-	if t.browser && !t.noBrowser {
+	if t.browser {
 		return secretPage(ctx, label, t.steps, func(url string) (func(), error) {
 			t.Say("Enter %s in your browser:\n  %s", label, url)
 			if err := openExternal(url); err != nil {

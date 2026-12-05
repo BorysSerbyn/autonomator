@@ -194,9 +194,7 @@ func (c *Connector) unattendedAuth(name string, srv pluginapi.ServerSpec) (auth.
 // an abandoned one frees its callback port and whoever waits on it.
 const loginTimeout = 10 * time.Minute
 
-// Login signs in to a remote server interactively: registers a client, sends
-// me to the sign-in page with signIn, waits for the loopback redirect (or the
-// one signIn returns), and stores the credentials.
+// Login signs in to a remote server interactively and stores the credentials.
 func (c *Connector) Login(ctx context.Context, name string, signIn func(string) (string, error)) error {
 	srv, ok := c.Servers[name]
 	if !ok {
@@ -314,8 +312,6 @@ func fixedScopes(scopes []string) func([]string) []string {
 	return func([]string) []string { return scopes }
 }
 
-// loopbackFetcher sends me to the authorization URL with signIn and waits
-// for the redirect on ln, or for the redirect or code signIn returns.
 func loopbackFetcher(ln net.Listener, signIn func(string) (string, error)) auth.AuthorizationCodeFetcher {
 	return func(ctx context.Context, args *auth.AuthorizationArgs) (*auth.AuthorizationResult, error) {
 		results := make(chan *auth.AuthorizationResult, 2)
@@ -346,7 +342,12 @@ func loopbackFetcher(ln net.Listener, signIn func(string) (string, error)) auth.
 				return
 			}
 			if pasted = strings.TrimSpace(pasted); pasted != "" {
-				results <- parsePasted(pasted, args.URL)
+				res, err := parsePasted(pasted, args.URL)
+				if err != nil {
+					failed <- err
+					return
+				}
+				results <- res
 			}
 		}()
 		select {
@@ -369,13 +370,17 @@ func resultOf(q url.Values) *auth.AuthorizationResult {
 	return &auth.AuthorizationResult{Code: q.Get("code"), State: q.Get("state"), Iss: q.Get("iss")}
 }
 
-func parsePasted(pasted, authURL string) *auth.AuthorizationResult {
-	if u, err := url.Parse(pasted); err == nil && u.Scheme != "" {
-		return resultOf(u.Query())
+func parsePasted(pasted, authURL string) (*auth.AuthorizationResult, error) {
+	if u, err := url.Parse(pasted); err == nil && (u.Query().Has("code") || u.Query().Has("error")) {
+		q := u.Query()
+		if e := q.Get("error"); e != "" {
+			return nil, fmt.Errorf("sign-in failed: %s", strings.TrimSpace(e+" "+q.Get("error_description")))
+		}
+		return resultOf(q), nil
 	}
 	state := ""
 	if u, err := url.Parse(authURL); err == nil {
 		state = u.Query().Get("state")
 	}
-	return &auth.AuthorizationResult{Code: pasted, State: state}
+	return &auth.AuthorizationResult{Code: pasted, State: state}, nil
 }

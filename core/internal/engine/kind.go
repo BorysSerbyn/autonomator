@@ -5,34 +5,14 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path/filepath"
-	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/loginitems"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
-// Server is whether this is a server install (install.env's INSTALL_KIND).
-func Server() bool {
-	templates, err := TemplatesDir()
-	if err != nil {
-		return false
-	}
-	b, err := os.ReadFile(filepath.Join(filepath.Dir(templates), "install.env"))
-	if err != nil {
-		return false
-	}
-	for _, line := range strings.Split(string(b), "\n") {
-		if v, ok := strings.CutPrefix(strings.TrimSpace(line), "INSTALL_KIND="); ok {
-			return strings.Trim(v, `"'`) == "server"
-		}
-	}
-	return false
-}
-
 func installerArgs() []string {
-	if Server() {
+	if product.Server() {
 		return []string{"--server"}
 	}
 	return nil
@@ -40,7 +20,7 @@ func installerArgs() []string {
 
 // SecretStore is where the app keeps its secrets: a file on a server, else the OS's store.
 func SecretStore(configPath string) secrets.Store {
-	if Server() {
+	if product.Server() {
 		return secrets.InFile(LayoutOf(configPath).secretsFile())
 	}
 	return secrets.Default(product.KeychainService())
@@ -49,21 +29,21 @@ func SecretStore(configPath string) secrets.Store {
 // LoginItemLabels are the login items this install has: a server's scheduler only.
 func LoginItemLabels() map[string]string {
 	labels := loginitems.Labels()
-	if Server() {
+	if product.Server() {
 		delete(labels, "ui")
 	}
 	return labels
 }
 
 func loginCommand(name string) string {
-	if Server() {
+	if product.Server() {
 		return product.Command + " auth login " + name
 	}
 	return product.Command + " auth login " + name + " --browser"
 }
 
 func loginHow() string {
-	if Server() {
+	if product.Server() {
 		return "It runs in this terminal: it asks for a key, or prints an address to open in a browser on any machine."
 	}
 	return "It opens the browser."
@@ -71,7 +51,7 @@ func loginHow() string {
 
 // SecretsProblems are a server's secrets file and data folder open to others.
 func (a *App) SecretsProblems() []Problem {
-	if !Server() {
+	if !product.Server() {
 		return nil
 	}
 	var out []Problem

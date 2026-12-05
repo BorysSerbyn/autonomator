@@ -1,9 +1,6 @@
 package update
 
-import (
-	"runtime"
-	"strings"
-)
+import "runtime"
 
 // buildSteps build and install a checkout on Linux: the release tarball for
 // this processor, installed by its own installer as a download would be.
@@ -12,6 +9,6 @@ import (
 func buildSteps(dir string, installerArgs []string) ([][]string, error) {
 	return [][]string{
 		{"make", "package-linux", "LINUX_ARCH=" + runtime.GOARCH, "SOURCE_DIR=" + dir},
-		{"sh", "-c", `./install.sh --yes --without-claude-code ` + strings.Join(installerArgs, " ") + ` --from "$(ls build/dist/*-linux-*.tar.gz | head -n 1)"`},
+		append([]string{"sh", "-c", `./install.sh --yes --without-claude-code "$@" --from "$(ls build/dist/*-linux-*.tar.gz | head -n 1)"`, "sh"}, installerArgs...),
 	}, nil
 }
