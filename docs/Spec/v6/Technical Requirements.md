@@ -30,7 +30,7 @@ Back to [[Home]]. See also [[Spec/v6/Scope|v6 Scope]], [[Spec/v6/Functional Requ
 - **`--read-only`** allows only status, the `list` and `show` commands, `runs` and `runs show`, and leaves out of their answers what the relay never shows: a run's tool calls, its log and its files. `hello` says it's read-only; it's what the relay's connections use
 - **Events**: `status` (the whole of `run-status.json`) whenever it changes, and `notification` for each one recorded after the session started; a `ping` every 15 seconds
 - **Only its own**: what `serve` answers and sends is the core's own routines, hooks, runs and notifications; a core's remotes are never served
-- **A run outlives its session**: `run` through `serve` starts the run detached on the remote and answers once it has started, so a session that drops (my laptop sleeping) doesn't stop it
+- **A run outlives its session**: `run` through `serve` starts the run detached on the remote and answers once it has started, so a session that drops (my laptop sleeping) doesn't stop it. A dry run (`run --dry-run`, `hooks fire --dry-run`) is answered in the session instead, with its result: it changes nothing, so a dropped session loses nothing
 - **Resuming an untrusted routine** fails as it does in the core's own CLI
 
 ## Remotes in the core
