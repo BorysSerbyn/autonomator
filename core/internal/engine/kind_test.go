@@ -60,12 +60,12 @@ func setupCommands(t *testing.T, a *App) string {
 func TestAServersSetupSignsInWithoutTheBrowserPage(t *testing.T) {
 	a := testApp(t)
 	installedAs(t, false)
-	if cmds := setupCommands(t, a); !strings.Contains(cmds, "auth login local --browser") {
+	if cmds := setupCommands(t, a); !strings.Contains(cmds, "auth login api --browser") {
 		t.Fatalf("a desktop's setup signs in without --browser:\n%s", cmds)
 	}
 	installedAs(t, true)
 	cmds := setupCommands(t, a)
-	if strings.Contains(cmds, "--browser") || !strings.Contains(cmds, "auth login local") {
+	if strings.Contains(cmds, "--browser") || !strings.Contains(cmds, "auth login api") {
 		t.Errorf("a server's setup:\n%s", cmds)
 	}
 }

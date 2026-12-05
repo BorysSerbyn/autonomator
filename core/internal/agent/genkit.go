@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -18,113 +19,108 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-// The backends Genkit runs (their llm.backend values).
+// APIBackend is the llm.backend Genkit runs: a model API at llm.api.url.
+const APIBackend = "api"
+
+// The protocols the api backend speaks: Anthropic's on its API, the OpenAI-compatible one anywhere else.
 const (
-	// ClaudeAPIBackend runs Claude on Anthropic's API, and routines whose
-	// model is local/<model> on the local server.
-	ClaudeAPIBackend = "claude-api"
-	// LocalBackend runs every routine on the local server.
-	LocalBackend = "local"
+	AnthropicProtocol = "anthropic"
+	OpenAIProtocol    = "openai"
 )
 
-// Model providers Genkit runs, as a routine's model names them
-// (<provider>/<model>).
+// AnthropicURL is Anthropic's API, llm.api.url's default.
+const AnthropicURL = "https://api.anthropic.com"
+
+// Model providers a routine's model names (<provider>/<model>).
 const (
-	// AnthropicProvider is the Anthropic API (pay per token, an API key).
 	AnthropicProvider = "anthropic"
-	// LocalProvider is my own OpenAI-compatible server, the one in
-	// llm.local.url (Ollama, llama.cpp's llama-server, vLLM, LM Studio, or a
-	// hosted API): experimental, untested.
-	LocalProvider = "local"
-	// FormerLocalProvider is LocalProvider's former name, still taken.
+	// LocalProvider and FormerLocalProvider are former names of OpenAIProvider on the api backend, still taken.
+	LocalProvider       = "local"
 	FormerLocalProvider = "openai-compat"
 )
 
-// Genkit runs the model loop in-process with Genkit: on claude-api,
-// anthropic/<model> on the Anthropic API and local/<model> on the local
-// server; on local, every routine on the local server. The frontmatter's
-// config applies.
+// APIProtocol is the protocol the api backend speaks to a URL.
+func APIProtocol(raw string) string {
+	if u, err := url.Parse(raw); err == nil && u.Hostname() == "api.anthropic.com" {
+		return AnthropicProtocol
+	}
+	return OpenAIProtocol
+}
+
+// APIProviders are the providers whose models a protocol serves.
+func APIProviders(protocol string) []string {
+	if protocol == AnthropicProtocol {
+		return []string{AnthropicProvider}
+	}
+	return []string{OpenAIProvider, LocalProvider, FormerLocalProvider}
+}
+
+// APIModel is the model ID a routine naming model runs on the api backend at serverURL, with llm.api.model def:
+// one named with a provider the URL serves runs as named; any other is replaced by def, or, with no def, runs as
+// named when it names no provider.
+func APIModel(serverURL, model, def string) (string, error) {
+	provider, id, prefixed := strings.Cut(model, "/")
+	switch {
+	case prefixed && id != "" && slices.Contains(APIProviders(APIProtocol(serverURL)), provider):
+		return id, nil
+	case def != "":
+		return def, nil
+	case model != "" && !prefixed:
+		return model, nil
+	case model == "":
+		return "", fmt.Errorf("the routine names no model, and llm.api.model isn't set: `%s settings set llm.api.model <model>`", product.Command)
+	}
+	return "", fmt.Errorf("its model %s isn't one %s serves, and llm.api.model isn't set: `%s settings set llm.api.model <model>` "+
+		"(the model it runs there)", model, serverURL, product.Command)
+}
+
+// LocalEfforts are the routine efforts a model on the OpenAI-compatible protocol takes, sent as
+// reasoning_effort: the values Ollama recognises (none turns thinking off). Any other (xhigh, max) fails the
+// run before it starts, rather than being sent to a server that may refuse it, or quietly ignore it.
+var LocalEfforts = []string{"none", "low", "medium", "high"}
+
+// Genkit runs the model loop in-process with Genkit, on the model API at URL in its protocol (APIProtocol).
+// The frontmatter's config applies.
 type Genkit struct {
-	// Backend is the llm.backend it is: ClaudeAPIBackend ("" too) or
-	// LocalBackend.
-	Backend string
-	// APIKey is the Anthropic API key; "" when none is stored (only local
-	// models run then).
-	APIKey string
-	// Local is my own OpenAI-compatible server.
-	Local OpenAICompat
-	// LocalModel is, on the local backend, the server's model routines run
-	// on (llm.local.model), whatever model they name, unless they name
-	// local/<model>.
-	LocalModel string
+	URL, APIKey string
+	// Model is llm.api.model (see APIModel).
+	Model string
+	// KeepAlive is sent as keep_alive on the OpenAI-compatible protocol (see OpenAICompat).
+	KeepAlive string
 }
 
 // Name implements Backend.
-func (b *Genkit) Name() string {
-	if b.Backend == "" {
-		return ClaudeAPIBackend
-	}
-	return b.Backend
-}
+func (b *Genkit) Name() string { return APIBackend }
 
-// APIModel checks that a routine's model is one the claude-api backend runs
-// (anthropic/<model> or local/<model>; openai-compat/<model> is local's
-// former name), and returns its provider (LocalProvider for either).
-// No model ("") is left to Genkit, which has no default: a run fails.
-func APIModel(model string) (provider string, err error) {
-	if model == "" {
-		return "", nil
-	}
-	provider, id, ok := strings.Cut(model, "/")
-	switch {
-	case !ok || id == "":
-		return "", fmt.Errorf("its model %q names no provider: the claude-api backend runs %s/<model> and %s/<model> models", model, AnthropicProvider, LocalProvider)
-	case provider == FormerLocalProvider:
-		return LocalProvider, nil
-	case provider != AnthropicProvider && provider != LocalProvider:
-		return "", fmt.Errorf("its model %q isn't one the claude-api backend runs: it runs %s/<model> and %s/<model> models", model, AnthropicProvider, LocalProvider)
-	}
-	return provider, nil
+// Server is the model API as an OpenAI-compatible server, for the OpenAI-compatible protocol.
+func (b *Genkit) Server() OpenAICompat {
+	return OpenAICompat{BaseURL: b.URL, APIKey: b.APIKey, KeepAlive: b.KeepAlive}
 }
-
-// LocalModel is the model a routine runs on the local server, as
-// local/<model>: the one it names as local/<model> (or
-// openai-compat/<model>), else def (llm.local.model on the local backend);
-// "" when neither.
-func LocalModel(model, def string) string {
-	if provider, id, ok := strings.Cut(model, "/"); ok && id != "" && (provider == LocalProvider || provider == FormerLocalProvider) {
-		return LocalProvider + "/" + id
-	}
-	if def == "" {
-		return ""
-	}
-	return LocalProvider + "/" + def
-}
-
-// LocalEfforts are the routine efforts a local model takes, sent as
-// reasoning_effort: the values Ollama recognises (none turns thinking off).
-// Any other (xhigh, max) fails the run before it starts, rather than being
-// sent to a server that may refuse it, or quietly ignore it.
-var LocalEfforts = []string{"none", "low", "medium", "high"}
 
 // Run implements Backend.
 func (b *Genkit) Run(ctx context.Context, j Job) (*Output, error) {
 	if j.Folder != "" || j.SaveSession || j.SessionID != "" || len(j.BuiltinTools) > 0 {
 		return nil, errors.New("folder, session and builtinTools need an agent CLI backend (llm.backend claude-code or codex)")
 	}
-	// Only the providers that are set up are registered: Genkit's Anthropic
-	// plugin refuses to start without a key.
+	protocol := APIProtocol(b.URL)
 	plugins := []api.Plugin{&middleware.Middleware{}}
-	if b.APIKey != "" {
+	provider := OpenAIProvider
+	switch {
+	case protocol == AnthropicProtocol && b.APIKey == "":
+		return nil, fmt.Errorf("no API key is stored for Anthropic's API: run `%s auth login api`, "+
+			"or use your Claude subscription with `%s settings set llm.backend claude-code`", product.Command, product.Command)
+	case protocol == AnthropicProtocol && j.Effort != "":
+		return nil, fmt.Errorf("effort %q isn't supported on Anthropic's API yet; leave it at default, or use an agent CLI backend (claude-code or codex)", j.Effort)
+	case protocol == AnthropicProtocol:
 		plugins = append(plugins, &anthropic.Anthropic{APIKey: b.APIKey})
-	}
-	if b.Local.BaseURL != "" {
-		// The routine's effort reaches the local server as reasoning_effort.
-		local := b.Local
-		local.ReasoningEffort = j.Effort
+		provider = AnthropicProvider
+	case j.Effort != "" && !slices.Contains(LocalEfforts, j.Effort):
+		return nil, fmt.Errorf("effort %q isn't one OpenAI-compatible models take (%s): Ollama knows no other reasoning_effort", j.Effort, strings.Join(LocalEfforts, ", "))
+	default:
+		server := b.Server()
+		server.ReasoningEffort = j.Effort
 		plugins = append(plugins, &compat_oai.OpenAICompatible{
-			Provider: LocalProvider, BaseURL: local.BaseURL, APIKey: local.APIKey,
-			Opts: local.requestOptions(),
+			Provider: OpenAIProvider, BaseURL: server.BaseURL, APIKey: server.APIKey, Opts: server.requestOptions(),
 		})
 	}
 	g := newGenkit(ctx, j, genkit.WithPlugins(plugins...))
@@ -156,17 +152,11 @@ func (b *Genkit) Run(ctx context.Context, j Job) (*Output, error) {
 	if err != nil {
 		return nil, fmt.Errorf("prompt %s: render: %w", j.Name, err)
 	}
-	model, provider, err := b.model(req.Model)
+	id, err := APIModel(b.URL, req.Model, b.Model)
 	if err != nil {
 		return nil, err
 	}
-	if j.Effort != "" && provider != LocalProvider {
-		return nil, fmt.Errorf("effort %q isn't supported for Anthropic API models yet; leave it at default, run the routine on a local/<model>, or use an agent CLI backend (claude-code or codex)", j.Effort)
-	}
-	if j.Effort != "" && !slices.Contains(LocalEfforts, j.Effort) {
-		return nil, fmt.Errorf("effort %q isn't one local models take (%s): Ollama knows no other reasoning_effort", j.Effort, strings.Join(LocalEfforts, ", "))
-	}
-	req.Model = model
+	req.Model = provider + "/" + id
 	if j.Instructions != "" {
 		req.Messages = withSystemText(req.Messages, j.Instructions)
 	}
@@ -175,7 +165,7 @@ func (b *Genkit) Run(ctx context.Context, j Job) (*Output, error) {
 	for _, t := range j.Tools {
 		req.Tools = append(req.Tools, t.Name)
 	}
-	if provider == LocalProvider {
+	if protocol == OpenAIProtocol {
 		// A tool error goes back to the model, as on agent CLI backends,
 		// including input that doesn't fit the tool's schema or a tool that
 		// doesn't exist (smaller models get these wrong more often): the
@@ -184,8 +174,8 @@ func (b *Genkit) Run(ctx context.Context, j Job) (*Output, error) {
 	}
 	resp, err := genkit.GenerateWithRequest(ctx, g, req, nil, nil)
 	if err != nil {
-		if provider == LocalProvider {
-			return nil, b.Local.plainError(err)
+		if protocol == OpenAIProtocol {
+			return nil, b.Server().plainError(err)
 		}
 		return nil, err
 	}
@@ -203,44 +193,14 @@ func (b *Genkit) Run(ctx context.Context, j Job) (*Output, error) {
 	}
 	if u != nil {
 		out.InputTokens, out.OutputTokens, out.CachedTokens = u.InputTokens, u.OutputTokens, u.CachedContentTokens
-		// The local server's models have no list price: their cost is
-		// unknown, and isn't counted toward the LLM budgets (no warning:
-		// there's no price to miss).
-		if provider == AnthropicProvider {
+		// Only Anthropic's models have a list price: others' cost is unknown, and isn't counted toward the LLM
+		// budgets (no warning: there's no price to miss).
+		if protocol == AnthropicProtocol {
 			out.Model = req.Model
 			out.CostUSD, out.Priced = apiCost(req.Model, u.InputTokens, u.OutputTokens, u.CachedContentTokens, u.CacheWriteTokens)
 		}
 	}
 	return out, nil
-}
-
-// model is the model a routine that names model runs (as Genkit names it),
-// and its provider, once that's set up.
-func (b *Genkit) model(model string) (string, string, error) {
-	if b.Backend == LocalBackend {
-		model = LocalModel(model, b.LocalModel)
-		if model == "" {
-			return "", "", fmt.Errorf("the local backend has no model to run: `%s settings set llm.local.model <model>` (its name on the server, e.g. qwen3:8b)", product.Command)
-		}
-	}
-	if model == "" {
-		return "", "", errors.New("the routine names no model, and the claude-api backend has no default: " +
-			"set its model (e.g. " + AnthropicProvider + "/claude-sonnet-5-5, or " + LocalProvider + "/<model> for the local server)")
-	}
-	provider, err := APIModel(model)
-	if err != nil {
-		return "", "", err
-	}
-	switch {
-	case provider == AnthropicProvider && b.APIKey == "":
-		return "", "", fmt.Errorf("its model %s needs an Anthropic API key, and none is stored: run `%s auth login anthropic`, "+
-			"or use your Claude subscription with `%s settings set llm.backend claude-code`", model, product.Command, product.Command)
-	case provider == LocalProvider && b.Local.BaseURL == "":
-		return "", "", fmt.Errorf("its model %s needs the local server's URL: `%s settings set llm.local.url <url>`", model, product.Command)
-	case provider == LocalProvider:
-		model = LocalModel(model, "") // openai-compat/<model> is local/<model>
-	}
-	return model, provider, nil
 }
 
 // withSystemText adds text to the prompt's system message, creating one if needed.

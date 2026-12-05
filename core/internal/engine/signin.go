@@ -2,6 +2,7 @@ package engine
 
 import (
 	"errors"
+	"slices"
 	"sort"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/agent"
@@ -11,6 +12,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
+
+// formerAPISignIns are the sign-ins api's key had before (claude-api's, local's and its former name).
+var formerAPISignIns = []string{"anthropic", agent.LocalProvider, agent.FormerLocalProvider}
 
 // SignIn is one name `auth login` takes and what signing in to it is: the
 // secrets it asks for, in order, then (for a remote server) the OAuth
@@ -53,12 +57,14 @@ type Secret struct {
 // keys, the configured servers, the in-process plugins that declare secrets,
 // and the programs that do.
 func (a *App) SignIns() []SignIn {
+	protocol := agent.AnthropicProtocol
+	if vals, err := a.Settings(); err == nil {
+		protocol = agent.APIProtocol(vals.String(APIURLSetting))
+	}
 	out := []SignIn{
-		{Name: "anthropic", Kind: "api-key", Secrets: []Secret{{Key: AnthropicKey, Label: "your Anthropic API key"}}},
+		{Name: agent.APIBackend, Kind: "api-key", Optional: protocol != agent.AnthropicProtocol, Secrets: []Secret{apiSecret(protocol)}},
 		{Name: "claude-code", Kind: "token", Optional: true,
 			Secrets: []Secret{{Key: ClaudeCodeTokenKey, Label: "the token printed by `claude setup-token`"}}},
-		{Name: agent.LocalProvider, Kind: "api-key", Optional: true,
-			Secrets: []Secret{{Key: LocalKey, Former: []string{formerLocalKey}, Label: "the local model server's API key"}}},
 	}
 	for name, srv := range a.Config.MCPServers {
 		s := SignIn{Name: name, Kind: "local", OAuth: config.OAuth(srv), Pairing: srv.Pairing}
@@ -132,11 +138,10 @@ func (a *App) SignIns() []SignIn {
 	return out
 }
 
-// FindSignIn is the sign-in a name names (the local server's former name
-// too).
+// FindSignIn is the sign-in a name names (api's former names too).
 func (a *App) FindSignIn(name string) (SignIn, bool) {
-	if name == agent.FormerLocalProvider {
-		name = agent.LocalProvider
+	if slices.Contains(formerAPISignIns, name) {
+		name = agent.APIBackend
 	}
 	for _, s := range a.SignIns() {
 		if s.Name == name {

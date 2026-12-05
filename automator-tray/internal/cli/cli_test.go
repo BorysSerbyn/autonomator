@@ -110,8 +110,8 @@ esac`)
 	_, _ = c.Templates()
 	_ = c.InstallTemplate("projects/acme/standup", []Value{{"channel", "#team"}, {"when", "9:00"}})
 	_, _ = c.AppSettings()
-	_, _ = c.SetSetting("llm.backend", "local")
-	_, _ = c.ResetSetting("llm.local.url")
+	_, _ = c.SetSetting("llm.backend", "api")
+	_, _ = c.ResetSetting("llm.api.url")
 	_ = c.SignIn("tracker")
 	_, _ = c.TrustCheck("standup")
 	_ = c.TurnOn("standup")
@@ -129,7 +129,7 @@ esac`)
 	want := strings.Join([]string{
 		"setup --json", "templates list --json",
 		"templates install projects/acme/standup --set channel=#team --set when=9:00 --json",
-		"settings list --scope app --json", "settings set llm.backend local --json", "settings reset llm.local.url --json",
+		"settings list --scope app --json", "settings set llm.backend api --json", "settings reset llm.api.url --json",
 		"auth login tracker --browser", "routines trust standup --check --json", "routines trust standup --yes --resume --json",
 		"mcp connect --json", "usage statusline install --json", "usage --json",
 		"login-items status --json", "login-items enable --json", "login-items disable --json",

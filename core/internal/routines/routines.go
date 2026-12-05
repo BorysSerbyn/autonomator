@@ -490,13 +490,17 @@ func parseSource(path, name string, raw []byte, hook bool) (Routine, error) {
 		}
 	}
 	if def, ok := settings.Lookup("llm.backend"); ok {
-		for i, b := range backends {
+		var named []string
+		for _, b := range backends {
 			b = def.Canonical(b) // a former name is the backend it became
-			backends[i] = b
 			if !slices.Contains(def.Enum, b) {
 				return Routine{}, fmt.Errorf("%s.backends: unknown backend %q (want %s)", Namespace, b, strings.Join(def.Enum, " or "))
 			}
+			if !slices.Contains(named, b) {
+				named = append(named, b)
+			}
 		}
+		r.Backends = named
 	}
 	if _, ok := file["staleness"]; ok && !r.Scheduled() && !hook {
 		return Routine{}, fmt.Errorf("%s.staleness needs %s.schedule", Namespace, Namespace)

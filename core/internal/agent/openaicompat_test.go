@@ -135,7 +135,7 @@ func runCompat(t *testing.T, f *fakeOpenAI, key string, dryRun bool) (*Result, e
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
 	ag := testAgent(0, dryRun, nil)
-	ag.Backend = &Genkit{Local: OpenAICompat{BaseURL: srv.URL + "/v1", APIKey: key}}
+	ag.Backend = &Genkit{URL: srv.URL + "/v1", APIKey: key}
 	return ag.Run(context.Background(), Request{Name: "r", Source: compatRoutine, Servers: []string{"chat"}, Tools: []string{"read", "post"}})
 }
 
@@ -152,7 +152,7 @@ func TestOpenAICompatRunCallsToolsThroughTheGateway(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Text != "All posted." || res.Outcome != OutcomeDone || res.Backend != "claude-api" {
+	if res.Text != "All posted." || res.Outcome != OutcomeDone || res.Backend != "api" {
 		t.Errorf("result: %+v", res)
 	}
 	// The second turn's two calls run together: either may be recorded first.
@@ -264,7 +264,7 @@ func TestOpenAICompatServerError(t *testing.T) {
 	f := &fakeOpenAI{t: t, fail: http.StatusInternalServerError}
 	_, err := runCompat(t, f, "", false)
 	if err == nil || !strings.Contains(err.Error(), "answered with an error (HTTP 500): model runner has crashed") ||
-		!strings.Contains(err.Error(), "local server at http://127.0.0.1:") {
+		!strings.Contains(err.Error(), "server at http://127.0.0.1:") {
 		t.Errorf("err = %v", err)
 	}
 }
@@ -272,9 +272,9 @@ func TestOpenAICompatServerError(t *testing.T) {
 func TestOpenAICompatUnreachable(t *testing.T) {
 	url := closedURL(t)
 	ag := testAgent(0, false, nil)
-	ag.Backend = &Genkit{Local: OpenAICompat{BaseURL: url + "/v1"}}
+	ag.Backend = &Genkit{URL: url + "/v1"}
 	_, err := ag.Run(context.Background(), Request{Name: "r", Source: compatRoutine, Servers: []string{"chat"}, Tools: []string{"read"}})
-	if err == nil || !strings.Contains(err.Error(), "the local server at "+url+"/v1 isn't answering") {
+	if err == nil || !strings.Contains(err.Error(), "the server at "+url+"/v1 isn't answering") {
 		t.Errorf("err = %v", err)
 	}
 }
@@ -291,48 +291,94 @@ func closedURL(t *testing.T) string {
 	return url
 }
 
-func TestGenkitRoutesByProvider(t *testing.T) {
-	src := func(model string) string {
-		return "---\nmodel: " + model + "\n---\nGo."
-	}
-	run := func(b *Genkit, model string) error {
-		_, err := b.Run(context.Background(), Job{Name: "r", Source: src(model), MaxTurns: 3})
-		return err
-	}
-	for model, want := range map[string]string{
-		"anthropic/claude-sonnet-5-5": "needs an Anthropic API key, and none is stored",
-		"local/qwen3":                 "needs the local server's URL",
-		"openai-compat/qwen3":         "needs the local server's URL",
-		"openai/gpt-5.5":              "isn't one the claude-api backend runs",
-		"claude-sonnet-5-5":           "names no provider",
+func TestAPIProtocol(t *testing.T) {
+	for url, want := range map[string]string{
+		AnthropicURL:                  AnthropicProtocol,
+		"https://api.anthropic.com/":  AnthropicProtocol,
+		"http://localhost:11434/v1":   OpenAIProtocol,
+		"https://api.openai.com/v1":   OpenAIProtocol,
+		"https://api.deepseek.com/v1": OpenAIProtocol,
 	} {
-		if err := run(&Genkit{}, model); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%s: %v, want %q", model, err, want)
+		if got := APIProtocol(url); got != want {
+			t.Errorf("%s: %s, want %s", url, got, want)
 		}
 	}
-	if err := run(&Genkit{}, ""); err == nil || !strings.Contains(err.Error(), "names no model") {
-		t.Errorf("no model: %v", err)
+}
+
+func runModel(b *Genkit, model string) error {
+	src := "---\nmodel: " + model + "\n---\nGo."
+	if model == "" {
+		src = "Go."
 	}
-	// An Anthropic model goes to the Anthropic API, even with the local
-	// server set up.
+	_, err := b.Run(context.Background(), Job{Name: "r", Source: src, MaxTurns: 3})
+	return err
+}
+
+func TestAnthropicProtocol(t *testing.T) {
+	if err := runModel(&Genkit{URL: AnthropicURL}, "anthropic/claude-sonnet-5-5"); err == nil || !strings.Contains(err.Error(), "auth login api") {
+		t.Errorf("no key: %v", err)
+	}
 	anthropicAPI := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusTeapot)
 	}))
 	defer anthropicAPI.Close()
 	t.Setenv("ANTHROPIC_BASE_URL", anthropicAPI.URL)
-	compat := &fakeOpenAI{t: t}
-	srv := httptest.NewServer(compat)
+	b := &Genkit{URL: AnthropicURL, APIKey: "sk-ant-test"}
+	for _, model := range []string{"anthropic/claude-sonnet-5-5", "claude-sonnet-5-5"} {
+		if err := runModel(b, model); err == nil || !strings.Contains(err.Error(), "418") {
+			t.Errorf("%s: %v", model, err)
+		}
+	}
+	if err := runModel(b, "openai/gpt-5.5"); err == nil || !strings.Contains(err.Error(), "settings set llm.api.model") {
+		t.Errorf("an OpenAI model on Anthropic's API: %v", err)
+	}
+	b.Model = "claude-haiku-5-5"
+	if err := runModel(b, "openai/gpt-5.5"); err == nil || !strings.Contains(err.Error(), "418") {
+		t.Errorf("llm.api.model replaces it: %v", err)
+	}
+}
+
+// On any other URL, a model named for the server runs as named, and llm.api.model replaces the others; the key
+// is sent only when one is stored.
+func TestOpenAIProtocol(t *testing.T) {
+	f := &fakeOpenAI{t: t}
+	srv := httptest.NewServer(f)
 	defer srv.Close()
-	b := &Genkit{APIKey: "sk-ant-test", Local: OpenAICompat{BaseURL: srv.URL + "/v1"}}
-	if err := run(b, "anthropic/claude-sonnet-5-5"); err == nil || !strings.Contains(err.Error(), "418") || len(compat.requests) != 0 {
-		t.Errorf("anthropic model: %v, %d requests to the OpenAI-compatible server", err, len(compat.requests))
+	b := &Genkit{URL: srv.URL + "/v1", Model: "qwen3:8b"}
+	for model, want := range map[string]string{
+		"anthropic/claude-sonnet-5-5": "qwen3:8b",
+		"":                            "qwen3:8b",
+		"claude-sonnet-5-5":           "qwen3:8b",
+		"openai/gpt-5.5":              "gpt-5.5",
+		"local/llama3.2:3b":           "llama3.2:3b",
+		"openai-compat/llama3.2:3b":   "llama3.2:3b",
+	} {
+		f.requests = nil
+		if err := runModel(b, model); err != nil || len(f.requests) != 1 || f.requests[0].Model != want {
+			t.Errorf("%q: %v, %+v, want %s", model, err, f.requests, want)
+		}
 	}
-	if err := run(b, "local/qwen3"); err != nil || len(compat.requests) != 1 || compat.requests[0].Model != "qwen3" {
-		t.Errorf("local model: %v, %+v", err, compat.requests)
+	for _, h := range f.auth {
+		if h != "" {
+			t.Errorf("Authorization without a key = %q", h)
+		}
 	}
-	// openai-compat/<model> is local/<model>'s former name.
-	if err := run(b, "openai-compat/qwen3:8b"); err != nil || len(compat.requests) != 2 || compat.requests[1].Model != "qwen3:8b" {
-		t.Errorf("openai-compat model: %v, %+v", err, compat.requests)
+	f.auth = nil
+	keyed := *b
+	keyed.APIKey = "sk-local"
+	if err := runModel(&keyed, "anthropic/claude-haiku-5-5"); err != nil || len(f.auth) != 1 || f.auth[0] != "Bearer sk-local" {
+		t.Errorf("with a key: %v, %q", err, f.auth)
+	}
+
+	none := &Genkit{URL: srv.URL + "/v1"}
+	for model, want := range map[string]string{"anthropic/claude-sonnet-5-5": "settings set llm.api.model <model>", "": "names no model"} {
+		if err := runModel(none, model); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q with no llm.api.model: %v", model, err)
+		}
+	}
+	f.requests = nil
+	if err := runModel(none, "llama3"); err != nil || f.requests[0].Model != "llama3" {
+		t.Errorf("no llm.api.model, a model without a provider: %v", err)
 	}
 }
 
@@ -371,7 +417,7 @@ func TestOpenAICompatProbe(t *testing.T) {
 	}))
 	defer keyed.Close()
 	for key, want := range map[string]string{
-		"":      "needs an API key (HTTP 401): `autono auth login local`",
+		"":      "needs an API key (HTTP 401): `autono auth login api`",
 		"wrong": "refuses its API key (HTTP 401)",
 		"right": "",
 	} {
@@ -410,67 +456,12 @@ func TestOpenAICompatToolErrorsGoBackToTheModel(t *testing.T) {
 	}
 }
 
-// The local backend runs every routine on its model (llm.local.model),
-// whatever model the routine names, unless it names local/<model>; it sends
-// the server's key only when one is stored.
-func TestLocalBackendRunsItsModel(t *testing.T) {
-	f := &fakeOpenAI{t: t}
-	srv := httptest.NewServer(f)
-	defer srv.Close()
-	run := func(b *Genkit, model string) error {
-		src := "---\nmodel: " + model + "\n---\nGo."
-		if model == "" {
-			src = "Go."
-		}
-		_, err := b.Run(context.Background(), Job{Name: "r", Source: src, MaxTurns: 3})
-		return err
-	}
-	b := &Genkit{Backend: LocalBackend, Local: OpenAICompat{BaseURL: srv.URL + "/v1"}, LocalModel: "qwen3:8b"}
-	if b.Name() != "local" {
-		t.Errorf("name %q", b.Name())
-	}
-	for model, want := range map[string]string{
-		"anthropic/claude-sonnet-5-5": "qwen3:8b",
-		"":                            "qwen3:8b",
-		"openai/gpt-5.5":              "qwen3:8b",
-		"local/llama3.2:3b":           "llama3.2:3b",
-		"openai-compat/llama3.2:3b":   "llama3.2:3b",
-	} {
-		f.requests = nil
-		if err := run(b, model); err != nil || len(f.requests) != 1 || f.requests[0].Model != want {
-			t.Errorf("%q: %v, %+v, want %s", model, err, f.requests, want)
-		}
-	}
-	for _, h := range f.auth {
-		if h != "" {
-			t.Errorf("Authorization without a key = %q", h)
-		}
-	}
-	f.auth = nil
-	keyed := *b
-	keyed.Local.APIKey = "sk-local"
-	if err := run(&keyed, "anthropic/claude-haiku-5-5"); err != nil || len(f.auth) != 1 || f.auth[0] != "Bearer sk-local" {
-		t.Errorf("with a key: %v, %q", err, f.auth)
-	}
-
-	none := &Genkit{Backend: LocalBackend, Local: OpenAICompat{BaseURL: srv.URL + "/v1"}}
-	if err := run(none, "anthropic/claude-sonnet-5-5"); err == nil || !strings.Contains(err.Error(), "settings set llm.local.model <model>") {
-		t.Errorf("no model set: %v", err)
-	}
-	if err := run(none, "local/qwen3"); err != nil {
-		t.Errorf("no model set, a routine naming its own: %v", err)
-	}
-	if err := run(&Genkit{Backend: LocalBackend, LocalModel: "qwen3"}, ""); err == nil || !strings.Contains(err.Error(), "settings set llm.local.url <url>") {
-		t.Errorf("no URL: %v", err)
-	}
-}
-
 func runKeepAlive(t *testing.T, f *fakeOpenAI, keepAlive string) (*Result, error) {
 	t.Helper()
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
 	ag := testAgent(0, false, nil)
-	ag.Backend = &Genkit{Local: OpenAICompat{BaseURL: srv.URL + "/v1", KeepAlive: keepAlive}}
+	ag.Backend = &Genkit{URL: srv.URL + "/v1", KeepAlive: keepAlive}
 	return ag.Run(context.Background(), Request{Name: "r", Source: compatRoutine, Servers: []string{"chat"}, Tools: []string{"read", "post"}})
 }
 
@@ -538,7 +529,7 @@ func runEffort(t *testing.T, f *fakeOpenAI, effort, keepAlive string) (*Result, 
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
 	ag := testAgent(0, false, nil)
-	ag.Backend = &Genkit{Local: OpenAICompat{BaseURL: srv.URL + "/v1", KeepAlive: keepAlive}}
+	ag.Backend = &Genkit{URL: srv.URL + "/v1", KeepAlive: keepAlive}
 	return ag.Run(context.Background(), Request{Name: "r", Source: compatRoutine, Servers: []string{"chat"}, Tools: []string{"read", "post"}, Effort: effort})
 }
 
@@ -566,7 +557,7 @@ func TestLocalEffortOnlyOllamas(t *testing.T) {
 	for _, effort := range []string{"xhigh", "max"} {
 		f := &fakeOpenAI{t: t, turns: [][]toolCall{{reportCall("done")}}}
 		_, err := runEffort(t, f, effort, "")
-		if err == nil || !strings.Contains(err.Error(), "isn't one local models take") {
+		if err == nil || !strings.Contains(err.Error(), "isn't one OpenAI-compatible models take") {
 			t.Errorf("%s: err %v, want it refused", effort, err)
 		}
 		if len(f.requests) != 0 {

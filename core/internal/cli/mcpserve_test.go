@@ -327,7 +327,7 @@ func TestMCPLogin(t *testing.T) {
 	for _, version := range []string{"", "2025-11-25"} {
 		for _, decline := range []bool{false, true} {
 			name := fmt.Sprintf("protocol %q decline %v", version, decline)
-			_ = testSecrets.Delete(engine.AnthropicKey)
+			_ = testSecrets.Delete(engine.APIKey)
 			s := testServer(t, false)
 			srv, err := s.build()
 			if err != nil {
@@ -354,11 +354,11 @@ func TestMCPLogin(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			res, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: "auth_login", Arguments: map[string]any{"server": "anthropic"}})
+			res, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: "auth_login", Arguments: map[string]any{"server": "api"}})
 			if err != nil {
 				t.Fatalf("%s: %v", name, err)
 			}
-			got, _ := testSecrets.Get(engine.AnthropicKey)
+			got, _ := testSecrets.Get(engine.APIKey)
 			switch {
 			case shown != 1:
 				t.Errorf("%s: page shown %d times", name, shown)
@@ -399,8 +399,8 @@ func TestMCPLoginOnAServerSendsMeToItsTerminal(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = cs.Close() }()
-	res, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: "auth_login", Arguments: map[string]any{"server": "anthropic"}})
-	if err != nil || !res.IsError || !strings.Contains(resultText(res), "auth login anthropic` in the server's terminal") {
+	res, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: "auth_login", Arguments: map[string]any{"server": "api"}})
+	if err != nil || !res.IsError || !strings.Contains(resultText(res), "auth login api` in the server's terminal") {
 		t.Errorf("auth_login on a server: %v %s", err, resultText(res))
 	}
 }

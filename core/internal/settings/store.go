@@ -76,11 +76,7 @@ func markInactive(states []State) {
 		}
 	}
 	for i, st := range states {
-		switch {
-		case st.Backend == "" || st.Backend == backend || st.AlsoBackend == backend:
-		case st.AlsoBackend != "":
-			states[i].Inactive = "only used with llm.backend " + st.Backend + " or " + st.AlsoBackend
-		default:
+		if st.Backend != "" && st.Backend != backend {
 			states[i].Inactive = "only used with llm.backend " + st.Backend
 		}
 	}
@@ -180,6 +176,13 @@ func (s Store) read() (map[string]any, error) {
 			file.Settings[key] = v
 		}
 	}
+	for key, v := range implied(func(key string) (string, bool) {
+		v, ok := file.Settings[key].(string)
+		_, set := file.Settings[key]
+		return v, ok || set
+	}) {
+		file.Settings[key] = v
+	}
 	return file.Settings, nil
 }
 
@@ -197,8 +200,30 @@ func (s Store) edit(fn func(section *yaml.Node) error) error {
 				yamlfile.Set(section, key, v)
 			}
 		}
+		for key, v := range implied(func(key string) (string, bool) {
+			n := yamlfile.Get(section, key)
+			if n == nil {
+				return "", false
+			}
+			return n.Value, true
+		}) {
+			yamlfile.Set(section, key, &yaml.Node{Kind: yaml.ScalarNode, Value: v})
+		}
 		return fn(section)
 	})
+}
+
+func implied(get func(key string) (string, bool)) map[string]string {
+	out := map[string]string{}
+	for _, def := range Registry {
+		v, _ := get(def.Key)
+		for key, val := range def.EnumImplies[v] {
+			if _, set := get(key); !set {
+				out[key] = val
+			}
+		}
+	}
+	return out
 }
 
 // ResetPrefix removes every override whose key starts with prefix (e.g. a

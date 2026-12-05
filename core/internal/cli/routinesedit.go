@@ -326,7 +326,7 @@ func newRoutinesCheckCmd() *cobra.Command {
 		Long: "Without calling the model or any tool: parses each routine file, resolves its settings (required " +
 			"parameters set, folder exists), checks every server it uses is provided, connects to its servers and " +
 			"confirms each allowlisted tool is offered by exactly one of them, as a run would, checks the servers " +
-			"its plugins reach are signed in, and checks its model's provider is set up (a model on the local server: the server is asked for " +
+			"its plugins reach are signed in, and checks its model's provider is set up (a model on an OpenAI-compatible API: the server is asked for " +
 			"its models). A program: its description file and settings, and its secrets stored. Without a routine, " +
 			"it checks the LLM routines (--kind program or all: programs too). Fails if any routine has a problem.",
 		Annotations: readOnly(),

@@ -140,14 +140,15 @@ func TestEffectiveConfig(t *testing.T) {
 }
 
 func TestBackendModelMapping(t *testing.T) {
-	for name, want := range map[string]string{"claude-api": "anthropic/claude-haiku-5-5", "claude-code": "claude-haiku-5-5", "codex": ""} {
+	a := testApp(t)
+	for name, want := range map[string]string{"api": "claude-haiku-5-5", "claude-code": "claude-haiku-5-5", "codex": ""} {
 		if name == "codex" {
-			if _, err := Backends[name].AgentModel(nil, "anthropic/claude-haiku-5-5"); err == nil {
+			if _, err := Backends[name].AgentModel(a, "anthropic/claude-haiku-5-5"); err == nil {
 				t.Error("codex took a Claude model")
 			}
 			continue
 		}
-		got, err := Backends[name].AgentModel(nil, "anthropic/claude-haiku-5-5")
+		got, err := Backends[name].AgentModel(a, "anthropic/claude-haiku-5-5")
 		if err != nil || got != want {
 			t.Errorf("%s: %q %v", name, got, err)
 		}

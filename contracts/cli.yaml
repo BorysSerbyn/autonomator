@@ -988,7 +988,7 @@ commands:
     jsonOutput: cli/update-status.schema.json
   - command: usage
     usage: autono usage [flags]
-    summary: 'LLM usage against its limit: the Claude plan''s usage (claude-code) or API spend (claude-api); none on codex'
+    summary: 'LLM usage against its limit: the Claude plan''s usage (claude-code) or spend on Anthropic''s API (api); none on codex'
     flags:
       - name: --json
         type: bool

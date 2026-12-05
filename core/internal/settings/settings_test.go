@@ -252,7 +252,7 @@ func TestValues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v.Int("history.retention-days") != 30 || v.String("llm.backend") != "claude-api" || !v.Bool("runs.failure-notifications") ||
+	if v.Int("history.retention-days") != 30 || v.String("llm.backend") != "api" || !v.Bool("runs.failure-notifications") ||
 		v.Float("llm.budget.weekly-usd") != 20 || !slices.Equal(v.List("routines.r.builtinTools"), []string{"Read"}) {
 		t.Fatalf("values: %+v", v)
 	}
@@ -281,28 +281,48 @@ func TestEnumHelpCoversTheChoices(t *testing.T) {
 	}
 }
 
-// A former enum value (llm.backend's api) is read as the one it became,
-// shown so, and taken by `settings set`; the config file keeps what it says.
+// Former enum values (llm.backend's claude-api and local) are read as the one they became, shown so, and taken by
+// `settings set`; the config file keeps what it says. local meant Ollama on this machine, unless the file named
+// another server; the next change writes it.
 func TestEnumAliases(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "config.yaml")
-	if err := os.WriteFile(path, []byte("settings:\n  llm.backend: api\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	s := Store{Path: path}
-	if st, err := s.Get("llm.backend"); err != nil || st.Value != "claude-api" || st.ValueText != "claude-api" || st.IsDefault {
-		t.Fatalf("get: %+v %v", st, err)
-	}
-	states, _ := s.List()
-	for _, st := range states {
-		if st.Key == "llm.budget.window" && st.Inactive != "" {
-			t.Errorf("claude-api's settings are inactive on api: %q", st.Inactive)
+	for _, tc := range []struct{ file, url string }{
+		{"llm.backend: claude-api\n", "https://api.anthropic.com"},
+		{"llm.backend: local\n", "http://localhost:11434/v1"},
+		{"llm.backend: local\n  llm.local.url: http://gpu:8000/v1\n  llm.local.model: qwen3:8b\n  llm.local.keep-alive: 5m\n", "http://gpu:8000/v1"},
+	} {
+		path := filepath.Join(t.TempDir(), "config.yaml")
+		if err := os.WriteFile(path, []byte("settings:\n  "+tc.file), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		s := Store{Path: path}
+		if st, err := s.Get("llm.backend"); err != nil || st.Value != "api" || st.ValueText != "api" || st.IsDefault {
+			t.Fatalf("get: %+v %v", st, err)
+		}
+		v, _ := s.Values()
+		if v.String("llm.api.url") != tc.url {
+			t.Errorf("%q: url %s, want %s", tc.file, v.String("llm.api.url"), tc.url)
+		}
+		if strings.Contains(tc.file, "qwen") && (v.String("llm.api.model") != "qwen3:8b" || v.String("llm.api.keep-alive") != "5m") {
+			t.Errorf("llm.local.* not retired to llm.api.*: %v %v", v.String("llm.api.model"), v.String("llm.api.keep-alive"))
+		}
+		states, _ := s.List()
+		for _, st := range states {
+			if st.Key == "llm.budget.window" && st.Inactive != "" {
+				t.Errorf("the api backend's settings are inactive: %q", st.Inactive)
+			}
+		}
+		if raw, _ := os.ReadFile(path); !strings.Contains(string(raw), strings.SplitN(tc.file, "\n", 2)[0]) {
+			t.Errorf("the file was rewritten:\n%s", raw)
+		}
+		if _, err := s.Set("llm.backend", "api"); err != nil {
+			t.Fatal(err)
+		}
+		if v, _ := s.Values(); v.String("llm.api.url") != tc.url {
+			t.Errorf("%q: after a change, url %s", tc.file, v.String("llm.api.url"))
 		}
 	}
-	if raw, _ := os.ReadFile(path); !strings.Contains(string(raw), "llm.backend: api") {
-		t.Errorf("the file was rewritten:\n%s", raw)
-	}
-	if st, err := s.Set("llm.backend", "api"); err != nil || st.Value != "claude-api" {
-		t.Errorf("set api: %+v %v", st, err)
+	if st, err := (Store{Path: filepath.Join(t.TempDir(), "c.yaml")}).Set("llm.backend", "local"); err != nil || st.Value != "api" {
+		t.Errorf("set local: %+v %v", st, err)
 	}
 	def, _ := Lookup("llm.backend")
 	if got := def.Canonical("codex"); got != "codex" {

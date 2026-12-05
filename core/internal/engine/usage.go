@@ -16,7 +16,7 @@ const PlanUsageMaxAge = 10 * time.Minute
 // Usage is the LLM usage limit now, as the backend in use means it: the
 // Claude plan's usage against llm.usage-limit (claude-code, read from Claude
 // Code when the last reading is older than PlanUsageMaxAge), API spend
-// against the llm.budget.* budgets (claude-api), or none (a backend with neither).
+// against the llm.budget.* budgets (api on Anthropic's API), or none (a backend with neither).
 func (a *App) Usage(ctx context.Context, now time.Time) (usage.Report, error) {
 	vals, err := a.Settings()
 	if err != nil {
@@ -24,7 +24,7 @@ func (a *App) Usage(ctx context.Context, now time.Time) (usage.Report, error) {
 	}
 	def, ok := Backends[vals.String("llm.backend")]
 	switch {
-	case !ok || def.Priced:
+	case !ok || def.Priced != nil && def.Priced(a):
 		return apiBudget(a, vals, now)
 	case def.PlanUsage == nil:
 		return usage.Report{Kind: usage.KindNone, Windows: []usage.Window{}}, nil
@@ -38,7 +38,7 @@ func (a *App) Usage(ctx context.Context, now time.Time) (usage.Report, error) {
 	return usage.AssessPlan(plan, vals.Float("llm.usage-limit"), now), nil
 }
 
-// apiBudget is what claude-api runs spent, from the run history, against the budgets.
+// apiBudget is what runs on Anthropic's API spent, from the run history, against the budgets.
 func apiBudget(a *App, vals settings.Values, now time.Time) (usage.Report, error) {
 	b := usage.Budgets{WindowUSD: vals.Float("llm.budget.window-usd"), WeeklyUSD: vals.Float("llm.budget.weekly-usd")}
 	var err error
@@ -51,7 +51,7 @@ func apiBudget(a *App, vals settings.Values, now time.Time) (usage.Report, error
 	}
 	var runs []usage.Run
 	for _, s := range list {
-		if s.Backend == "claude-api" || s.Backend == "api" { // api: its former name, in older runs
+		if s.Backend == "api" || s.Backend == "claude-api" { // claude-api: its former name, in older runs
 			runs = append(runs, usage.Run{StartedAt: s.StartedAt, CostUSD: s.CostUSD})
 		}
 	}

@@ -25,7 +25,7 @@
     },
     "^routines\\.[a-z0-9][a-z0-9-]*\\.effort$": {
       "default": "default",
-      "description": "How hard the model thinks; default leaves it to the model backend. none turns thinking off (local models only); local models take none, low, medium or high, sent as reasoning_effort. Defaults to `automator.effort` in the routine's file.",
+      "description": "How hard the model thinks; default leaves it to the model backend. none turns thinking off (on an OpenAI-compatible API only); there, the api backend takes none, low, medium or high, sent as reasoning_effort. Defaults to `automator.effort` in the routine's file.",
       "enum": [
         "default",
         "none",
@@ -92,13 +92,30 @@
       "x-type": "int",
       "x-unit": "days"
     },
+    "llm.api.keep-alive": {
+      "default": "1m",
+      "description": "How long an OpenAI-compatible server keeps the model loaded after the last request from anyone, sent with each request (Ollama's keep_alive; other servers ignore it). 0 unloads after each request; empty leaves the server's own.",
+      "type": "string",
+      "x-type": "string"
+    },
+    "llm.api.model": {
+      "default": "",
+      "description": "The model routines run on with the api backend: its name on llm.api.url (e.g. claude-sonnet-5-5, gpt-5.5, qwen3:8b). It replaces the model a routine names, unless that's one named for llm.api.url's protocol (anthropic/<model> on Anthropic's API; openai/<model> on any other). Empty: each routine's own.",
+      "type": "string",
+      "x-type": "string"
+    },
+    "llm.api.url": {
+      "default": "https://api.anthropic.com",
+      "description": "The model API the api backend runs routines on. Anthropic's API (the default) speaks its own protocol and its runs count toward the llm.budget.* budgets at list prices; any other URL speaks the OpenAI-compatible one: OpenAI's (https://api.openai.com/v1), DeepSeek, Kimi, or your own server such as Ollama (http://localhost:11434/v1), llama.cpp's llama-server, vLLM or LM Studio (experimental, untested); those runs have no list price. Its key: `auth login api` (Ollama needs none).",
+      "type": "string",
+      "x-type": "string"
+    },
     "llm.backend": {
-      "default": "claude-api",
+      "default": "api",
       "description": "What runs your routines.",
       "enum": [
         "claude-code",
-        "claude-api",
-        "local",
+        "api",
         "codex"
       ],
       "type": "string",
@@ -106,7 +123,7 @@
     },
     "llm.budget.weekly-usd": {
       "default": 20,
-      "description": "API spend allowed in the rolling 7 days (0: no limit); past it, scheduled runs don't start.",
+      "description": "Spend on Anthropic's API allowed in the rolling 7 days (0: no limit); past it, scheduled runs don't start.",
       "minimum": 0,
       "type": "number",
       "x-type": "number",
@@ -114,35 +131,17 @@
     },
     "llm.budget.window": {
       "default": "5h",
-      "description": "Length of the rolling short budget window.",
+      "description": "Length of the rolling short budget window (runs on Anthropic's API).",
       "type": "string",
       "x-type": "duration"
     },
     "llm.budget.window-usd": {
       "default": 2,
-      "description": "API spend allowed in the rolling short window (0: no limit); past it, scheduled runs don't start.",
+      "description": "Spend on Anthropic's API allowed in the rolling short window (0: no limit); past it, scheduled runs don't start.",
       "minimum": 0,
       "type": "number",
       "x-type": "number",
       "x-unit": "USD"
-    },
-    "llm.local.keep-alive": {
-      "default": "1m",
-      "description": "How long the local server keeps the model loaded after the last request from anyone, sent with each request (Ollama's keep_alive; other servers ignore it). 0 unloads after each request; empty leaves the server's own.",
-      "type": "string",
-      "x-type": "string"
-    },
-    "llm.local.model": {
-      "default": "",
-      "description": "The model the local backend runs routines on: its name on the server (e.g. qwen3:8b; `ollama list` shows the ones pulled). It replaces the model a routine names, unless that's local/<model>, another model on the same server.",
-      "type": "string",
-      "x-type": "string"
-    },
-    "llm.local.url": {
-      "default": "http://localhost:11434/v1",
-      "description": "Experimental, untested: the OpenAI-compatible server the local backend runs routines on, and claude-api runs routines whose model is local/<model> on. The default is Ollama on this machine; llama.cpp's llama-server, vLLM, LM Studio and hosted APIs such as DeepSeek, Qwen (DashScope) or Kimi (Moonshot) work too. A server that needs an API key gets it with `auth login local`. Its runs have no list price, so they don't count toward the llm.budget.* budgets.",
-      "type": "string",
-      "x-type": "string"
     },
     "llm.usage-limit": {
       "default": 90,
@@ -206,9 +205,9 @@
   "type": "object",
   "x-order": [
     "llm.backend",
-    "llm.local.url",
-    "llm.local.keep-alive",
-    "llm.local.model",
+    "llm.api.url",
+    "llm.api.model",
+    "llm.api.keep-alive",
     "llm.usage-limit",
     "llm.budget.window",
     "llm.budget.window-usd",
