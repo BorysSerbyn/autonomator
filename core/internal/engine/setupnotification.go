@@ -16,18 +16,24 @@ import (
 // started: so once when the daemon starts (at login) with setup unfinished,
 // and again whenever a step is added (a new routine to turn on, a sign-in it
 // needs), but not on every pass while the same steps are left. A step done
-// and later back again counts as new.
+// and later back again counts as new. Only the latest is kept, and none
+// once setup is done.
 type setupNotifier struct {
-	told []string
+	told    []string
+	started bool
 }
 
 func (n *setupNotifier) record(a *App, left []string, now time.Time) {
 	news := slices.ContainsFunc(left, func(step string) bool { return !slices.Contains(n.told, step) })
-	n.told = slices.Clone(left)
-	if !news {
-		return
+	done := len(left) == 0 && (len(n.told) > 0 || !n.started)
+	n.told, n.started = slices.Clone(left), true
+	var err error
+	switch {
+	case news:
+		_, err = addNotification(a.Layout, setupNotification(left), now)
+	case done:
+		err = notifications.DropSetup(a.Layout.Notifications())
 	}
-	_, err := addNotification(a.Layout, setupNotification(left), now)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record a notification:", err)
 	}

@@ -192,11 +192,14 @@ func TestRemoteActions(t *testing.T) {
 		_ = z.Close()
 	}
 
+	if w := cliJSON[WatcherDetail](t, cfg, "watchers", "show", "homelab:cal"); w.Name != "homelab:cal" || len(w.Hooks) != 1 || w.Hooks[0] != "homelab:open-meet" {
+		t.Fatalf("%+v", w)
+	}
 	if h := cliJSON[HookDetail](t, cfg, "hooks", "show", "homelab:open-meet"); h.Name != "homelab:open-meet" || h.Watcher == nil || h.Watcher.Name != "homelab:cal" {
 		t.Fatalf("%+v", h)
 	}
-	if ch := cliJSON[HookChange](t, cfg, "hooks", "resume", "homelab:open-meet"); ch.Hook != "homelab:open-meet" || !*ch.Enabled || ch.Path != "" {
-		t.Fatalf("%+v", ch)
+	if out, err := cli(t, cfg, "hooks", "resume", "homelab:open-meet"); err == nil || !strings.Contains(out, "homelab:open-meet isn't trusted, so it can't be resumed from another core") {
+		t.Fatalf("%v %s", err, out)
 	}
 	if out, err := cli(t, cfg, "hooks", "pause", "homelab:open-meet"); err != nil || !strings.Contains(out, "Paused homelab:open-meet.") {
 		t.Fatalf("%v %s", err, out)
@@ -213,7 +216,7 @@ func TestRemoteActions(t *testing.T) {
 	if out, err := cli(t, cfg, "routines", "trust", "homelab:backup", "--yes"); err == nil || !strings.Contains(out, want) {
 		t.Fatalf("%v %s", err, out)
 	}
-	if out, err := cli(t, cfg, "watchers", "show", "homelab:cal"); err == nil || !strings.Contains(out, "done on the remote") {
+	if out, err := cli(t, cfg, "watchers", "trust", "homelab:cal", "--yes"); err == nil || !strings.Contains(out, "done on the remote") {
 		t.Fatalf("%v %s", err, out)
 	}
 	if out, err := cli(t, cfg, "routines", "show", "nas:backup"); err == nil || !strings.Contains(out, `no remote "nas"`) {

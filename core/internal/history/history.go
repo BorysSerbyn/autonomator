@@ -14,6 +14,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/agent"
@@ -23,13 +24,35 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
-// stamp names a record after its start time (seconds; unique per routine).
-const stamp = "2006-01-02T150405"
+// stamp names a record after its start time, to the nanosecond (Now keeps it unique in a process).
+func stamp(started time.Time) string {
+	if started.Nanosecond() == 0 {
+		return started.Format("2006-01-02T150405")
+	}
+	return started.Format("2006-01-02T150405.000000000")
+}
+
+var lastStart struct {
+	sync.Mutex
+	at time.Time
+}
+
+// Now is when a run starts: never the same instant as another run started in this process.
+func Now() time.Time {
+	lastStart.Lock()
+	defer lastStart.Unlock()
+	t := time.Now()
+	if !t.After(lastStart.at) {
+		t = lastStart.at.Add(time.Nanosecond)
+	}
+	lastStart.at = t
+	return t
+}
 
 // RunID is the ID a run started at started gets in history, e.g.
-// "standup/2026-11-19T092022", known before the run is saved.
+// "standup/2026-11-19T092022.123456789", known before the run is saved.
 func RunID(routine string, started time.Time) string {
-	return routine + "/" + started.Format(stamp)
+	return routine + "/" + stamp(started)
 }
 
 // Entry is one run's record.
@@ -105,7 +128,7 @@ type Summary struct {
 // Save writes e (its ID is set from routine and start time).
 func Save(dir string, e Entry) error {
 	e.ID = RunID(e.Routine, e.StartedAt)
-	path := filepath.Join(dir, e.Routine, e.StartedAt.Format(stamp)+".json")
+	path := filepath.Join(dir, e.Routine, stamp(e.StartedAt)+".json")
 	return atomicfile.WriteJSON(path, e)
 }
 

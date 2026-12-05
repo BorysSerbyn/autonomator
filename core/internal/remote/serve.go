@@ -208,10 +208,17 @@ func reshape[T any](raw []byte, f func(*T) any) (json.RawMessage, error) {
 }
 
 func (s *Server) status(st *runstatus.Status, now time.Time) *runstatus.Status {
+	own := st.Own(now)
 	if s.ReadOnly {
-		st.Waiting = nil
+		own.Waiting = nil
+		own.Reasons = slices.Clone(own.Reasons)
+		for i := range own.Reasons {
+			if own.Reasons[i].Acknowledge {
+				own.Reasons[i].Detail = ""
+			}
+		}
 	}
-	return st.Own(now)
+	return own
 }
 
 func (s *Server) watch(ctx context.Context, w *watched) error {

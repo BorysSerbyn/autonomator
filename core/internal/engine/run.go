@@ -153,7 +153,7 @@ func (a *App) Run(ctx context.Context, x Runnable, o RunOptions) (*RunResult, er
 		return nil, ended(called, nil, err)
 	}
 	defer release()
-	started := time.Now() // the run itself starts now; waiting doesn't count
+	started := history.Now() // the run itself starts now; waiting doesn't count
 	if !o.StaleAfter.IsZero() && started.After(o.StaleAfter) {
 		reason := fmt.Sprintf("got its turn at %s, past its staleness (other runs took longer); not run",
 			started.Format("15:04"))

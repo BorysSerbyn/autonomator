@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -74,7 +75,6 @@ type events struct {
 	listening map[string][]listener // by watcher
 	attempts  map[string][]time.Time
 	started   map[string][]time.Time
-	lastStart map[string]time.Time
 	runners   sync.WaitGroup
 }
 
@@ -103,7 +103,7 @@ func newEvents(a *App, reload func() (*App, error)) *events {
 	e := &events{
 		reload: reload, layout: a.Layout, state: st, minBackoff: time.Second, awakePoll: awakePoll,
 		running: map[string]*watcherRun{}, listening: map[string][]listener{},
-		attempts: map[string][]time.Time{}, started: map[string][]time.Time{}, lastStart: map[string]time.Time{},
+		attempts: map[string][]time.Time{}, started: map[string][]time.Time{},
 	}
 	e.disp = &dispatch.Dispatcher{Run: e.run, Missed: e.missed, Queued: e.queued}
 	return e
@@ -447,11 +447,10 @@ func (e *events) run(ctx context.Context, d dispatch.Due) {
 		return
 	}
 	if !untilFullyAwake(ctx, name) {
-		run := runOutcome(time.Now(), time.Now(), nil, errors.New("interrupted before it started (the scheduler stopped while waiting for the computer to wake fully)"))
+		run := runOutcome(history.Now(), time.Now(), nil, errors.New("interrupted before it started (the scheduler stopped while waiting for the computer to wake fully)"))
 		recordRun(a, name, occ, run, nil)
 		return
 	}
-	e.spaced(name)
 	logf("%s: running for %s", name, occ.ID)
 	res, err := a.Run(ctx, x, RunOptions{Occurrence: occ, QueuedAt: d.QueuedAt, StaleAfter: occ.At.Add(c.Staleness), Log: logWriter{name}})
 	switch {
@@ -463,20 +462,6 @@ func (e *events) run(ctx context.Context, d dispatch.Due) {
 	default:
 		logf("%s: done [%s]", name, res.Line)
 	}
-}
-
-// spaced waits, when it must, so that two runs of a hook never start in the
-// same second (a run's history ID is its start, to the second).
-func (e *events) spaced(name string) {
-	e.mu.Lock()
-	last := e.lastStart[name]
-	e.mu.Unlock()
-	if now := time.Now(); now.Truncate(time.Second).Equal(last.Truncate(time.Second)) {
-		time.Sleep(last.Truncate(time.Second).Add(time.Second).Sub(now))
-	}
-	e.mu.Lock()
-	e.lastStart[name] = time.Now()
-	e.mu.Unlock()
 }
 
 // pause pauses a hook that ran far past its rate, recording why as a
@@ -503,8 +488,7 @@ func (e *events) pause(a *App, x Runnable, occ trigger.Occurrence, why string) {
 	if e.wake != nil {
 		e.wake()
 	}
-	e.spaced(name)
-	now := time.Now()
+	now := history.Now()
 	recordRun(a, name, occ, runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeSkipped, Reason: why}, nil)
 }
 

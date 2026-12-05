@@ -183,7 +183,8 @@ func TestReadOnlyAnswers(t *testing.T) {
 			t.Errorf("read-only %v: %s", readOnly, run)
 		}
 		status := string(c.ask(t, "status", nil).Output)
-		if strings.Contains(status, "secret waiting") != !readOnly {
+		if strings.Contains(status, "secret waiting") != !readOnly || !strings.Contains(status, `"health":"attention"`) ||
+			!strings.Contains(status, "Needs acknowledgement") {
 			t.Errorf("read-only %v: %s", readOnly, status)
 		}
 		failed := c.ask(t, "runs", map[string]any{"routine": "x"})

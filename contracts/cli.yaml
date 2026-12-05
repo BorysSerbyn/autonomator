@@ -523,6 +523,9 @@ commands:
       - name: --json
         type: bool
         usage: machine-readable output
+      - name: --replace
+        type: bool
+        usage: replace the remote of that name, keeping what was kept of it here
     jsonOutput: cli/remotes-add.schema.json
   - command: remotes check
     usage: autono remotes check [<name>] [flags]

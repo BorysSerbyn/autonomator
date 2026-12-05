@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -205,4 +206,27 @@ func TestClientOverServe(t *testing.T) {
 		t.Fatal(err)
 	}
 	<-c.Done()
+}
+
+func TestServeResumesOnlyTrusted(t *testing.T) {
+	a, _ := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
+	cfg := a.Layout.Config()
+	if err := a.InitTrust(); err != nil {
+		t.Fatal(err)
+	}
+	src := "---\nautomator.outcome: {done: It went., nothingToDo: []}\n---\nGo.\n"
+	if err := os.WriteFile(filepath.Join(a.Layout.Routines(), "fresh.prompt"), []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := startServe(t, cfg, false)
+	if res := c.ask(t, "routines resume", map[string]any{"routine": "fresh"}); res.ExitCode == 0 ||
+		!strings.Contains(res.Error+string(res.Output), "can't be resumed from another core") {
+		t.Errorf("an untrusted routine was resumed through serve: %+v", res)
+	}
+	if res := c.ask(t, "routines resume", map[string]any{"routine": "standup"}); res.ExitCode != 0 {
+		t.Errorf("a trusted routine wasn't resumed: %+v", res)
+	}
+	if out, err := cli(t, cfg, "routines", "resume", "fresh"); err != nil {
+		t.Errorf("local resume: %v %s", err, out)
+	}
 }

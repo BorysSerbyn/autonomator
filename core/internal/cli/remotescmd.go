@@ -16,6 +16,7 @@ func newRemotesCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "remotes", Short: "Other cores, reached over SSH, whose routines and hooks show here"}
 
 	var command string
+	var replace bool
 	add := &cobra.Command{
 		Use:   "add <name> <destination>",
 		Short: "Add a remote: another core ssh can reach at destination (user@host, or a host from your SSH config)",
@@ -26,7 +27,7 @@ func newRemotesCmd() *cobra.Command {
 			"  " + product.Command + " remotes add nas nas --command ~/.local/bin/" + product.Command,
 		Args: cobra.ExactArgs(2),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			added, err := a.AddRemote(cmd.Context(), args[0], args[1], command)
+			added, err := a.AddRemote(cmd.Context(), args[0], args[1], command, replace)
 			if err != nil {
 				return err
 			}
@@ -45,6 +46,7 @@ func newRemotesCmd() *cobra.Command {
 		}),
 	}
 	add.Flags().StringVar(&command, "command", "", "the app's command on the remote, when it isn't on the PATH an SSH session gets (default "+product.Command+")")
+	add.Flags().BoolVar(&replace, "replace", false, "replace the remote of that name, keeping what was kept of it here")
 	jsonFlag(add.Flags(), engine.RemoteAdded{})
 
 	remove := &cobra.Command{

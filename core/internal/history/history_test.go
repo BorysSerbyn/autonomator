@@ -87,7 +87,7 @@ func TestPrune(t *testing.T) {
 	dir := t.TempDir()
 	_ = Save(dir, Entry{Routine: "standup", StartedAt: t0, Outcome: runstatus.OutcomeSuccess})
 	_ = Save(dir, Entry{Routine: "standup", StartedAt: t0.Add(time.Hour), Outcome: runstatus.OutcomeSuccess})
-	old := filepath.Join(dir, "standup", t0.Format(stamp)+".json")
+	old := filepath.Join(dir, "standup", stamp(t0)+".json")
 	_ = os.Chtimes(old, t0, t0)
 	if err := Prune(dir, t0.Add(time.Minute)); err != nil {
 		t.Fatal(err)
@@ -142,5 +142,35 @@ func TestListPage(t *testing.T) {
 	}
 	if _, err := ListPage(dir, Filter{Limit: 2}, "standup/2020-01-01T000000"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("an unknown run: %v", err)
+	}
+}
+
+func TestRunsStartedTogetherKeepTheirRecords(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "quick"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "quick", "2026-11-19T092022.json"),
+		[]byte(`{"id": "quick/2026-11-19T092022", "routine": "quick", "startedAt": "2026-11-19T09:20:22Z", "outcome": "success"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for range 3 {
+		e := Entry{Routine: "quick", StartedAt: Now(), Outcome: runstatus.OutcomeSuccess}
+		if err := Save(dir, e); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, RunID(e.Routine, e.StartedAt))
+	}
+	page, err := ListPage(dir, Filter{Routine: "quick", Limit: 2}, "")
+	if err != nil || len(page.Runs) != 2 || page.Runs[0].ID != ids[2] || page.Runs[1].ID != ids[1] || !page.More {
+		t.Fatalf("%v %+v", err, page)
+	}
+	rest, err := ListPage(dir, Filter{Routine: "quick"}, page.Next)
+	if err != nil || len(rest.Runs) != 2 || rest.Runs[0].ID != ids[0] || rest.Runs[1].ID != "quick/2026-11-19T092022" {
+		t.Fatalf("%v %+v", err, rest)
+	}
+	if _, err := Get(dir, "quick/2026-11-19T092022"); err != nil {
+		t.Fatalf("an older ID: %v", err)
 	}
 }

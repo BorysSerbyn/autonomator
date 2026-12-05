@@ -220,11 +220,16 @@ func newWatchersShowCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Args:        cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			w, err := a.FindWatcher(args[0])
+			d, err := remoteOr(cmd, a, args, func() (WatcherDetail, error) {
+				w, err := a.FindWatcher(args[0])
+				if err != nil {
+					return WatcherDetail{}, err
+				}
+				return WatcherDetail{WatcherInfo: watcherInfo(a, w, nil), Source: w.Source}, nil
+			})
 			if err != nil {
 				return err
 			}
-			d := WatcherDetail{WatcherInfo: watcherInfo(a, w, nil), Source: w.Source}
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), d)
 			}
@@ -253,7 +258,7 @@ func newWatchersShowCmd() *cobra.Command {
 		}),
 	}
 	jsonFlag(cmd.Flags(), WatcherDetail{})
-	return cmd
+	return forwarded(cmd)
 }
 
 func newWatchersAddCmd(update bool) *cobra.Command {

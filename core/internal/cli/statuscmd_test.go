@@ -75,6 +75,12 @@ func TestPrintStatus(t *testing.T) {
 		"attention": {runstatus.Status{Health: runstatus.HealthAttention, Reasons: []runstatus.Reason{acks}}, "attention\n- Needs acknowledgement\n"},
 		"error": {runstatus.Status{Health: runstatus.HealthError, Reasons: []runstatus.Reason{{Text: "standup failed", Failed: true}, acks}},
 			"error\n- standup failed\n- Needs acknowledgement\n"},
+		"remote": {runstatus.Status{Health: runstatus.HealthError, Reasons: []runstatus.Reason{
+			{Remote: "homelab", Routine: "homelab:failing", Text: "failing failed", Failed: true},
+			{Remote: "homelab", Text: "Needs acknowledgement", Acknowledge: true},
+			{Remote: "nas", Text: "nas can't be reached (since 10:00)"},
+			{Remote: "pi", Text: "pi's scheduler isn't running"},
+		}}, "error\n- homelab: failing failed\n- homelab: Needs acknowledgement\n- nas can't be reached (since 10:00)\n- pi's scheduler isn't running\n"},
 	} {
 		tc.s.ValidUntil = &until
 		var b strings.Builder

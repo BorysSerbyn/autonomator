@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -104,6 +105,10 @@ func printStatus(w io.Writer, s *runstatus.Status) {
 		fmt.Fprintln(w, "Problem:", s.Problem)
 	}
 	for _, r := range s.Reasons {
+		if r.Remote != "" && !strings.HasPrefix(r.Text, r.Remote+" ") && !strings.HasPrefix(r.Text, r.Remote+"'s ") {
+			fmt.Fprintf(w, "- %s: %s\n", r.Remote, r.Text)
+			continue
+		}
 		fmt.Fprintln(w, "-", r.Text)
 	}
 }

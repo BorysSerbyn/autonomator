@@ -48,6 +48,12 @@ func TestDaemonCopiesRemoteNotifications(t *testing.T) {
 	if n := remoteCopy(t, here, before.ID); n.DeliveredAt == nil || n.Run != "r1" || n.Title != "before" || !n.Waiting() {
 		t.Fatalf("one made while no session showed it: %+v", n)
 	}
+	if err := reloaded(t, here).RemoveRemote("homelab"); err != nil {
+		t.Fatal(err)
+	}
+	setRemote(t, here, "me@homelab")
+	time.Sleep(300 * time.Millisecond)
+	waitUntil(t, "removed and added again at once, still caught up", func() bool { return remoteCopy(t, here, before.ID) != nil })
 
 	after, err := addRunNotification(there.Layout, "nightly", false, "r2", pluginapi.Notice{Title: "after"}, time.Now())
 	if err != nil {
