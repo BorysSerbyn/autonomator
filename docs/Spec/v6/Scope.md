@@ -29,7 +29,7 @@ v6 runs my routines and hooks on more than one machine and shows them all in one
 1. **Servers**: `--server`, secrets in a file, sign-ins without a browser
 2. **`autono serve`**: a core's session over stdio (the requests, the status stream, the version handshake, `--read-only`)
 3. **Remotes in the core**: the remotes config and commands, connections from the daemon, qualified names, remote rows in lists, health roll-up, remote notifications and acknowledging them
-4. **Remotes in the frontends**: the Remote sections, adding a remote in Settings, the status's remote reasons, on macOS, Linux and Windows
-5. **No model at all**: `--without-llm`, backend `none`
+4. **No model at all**: `--without-llm`, backend `none`
+5. **Remotes in the frontends**: the Remote sections, adding a remote in Settings, the status's remote reasons, on macOS, Linux and Windows
 6. **The relay**: `--relay` (its own user and hardened service), its sign-in, its web server and PWA
 7. **The guides**: a server, remotes, the relay, and what I set up myself (SSH keys, a restricted key for the relay, the network, HTTPS in front of the relay)
