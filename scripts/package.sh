@@ -55,6 +55,7 @@ case $kind in
     if [ -d "$templates" ]; then cp -R "$templates" "$tree/share/$folder/templates"; else mkdir "$tree/share/$folder/templates"; fi
     cp "$scripts/install-app.sh" "$scripts/scheduler.service.in" "$scripts/tray.desktop.in" "$scripts/app.desktop.in" "$tree/share/$folder/"
     cp "$env" "$tree/share/$folder/install.env"
+    cp "$scripts/../LICENSE.md" "$tree/share/$folder/LICENSE.md"
     mkdir -p "$out"
     out=$(cd "$out" && pwd)
     # No macOS extended attributes (AppleDouble ._ files) when packaged on a Mac.
@@ -78,6 +79,7 @@ case $kind in
     if [ -d "$templates" ]; then cp -R "$templates" "$tree/share/$folder/templates"; else mkdir "$tree/share/$folder/templates"; fi
     cp "$scripts/install-app.ps1" "$tree/share/$folder/"
     cp "$env" "$tree/share/$folder/install.env"
+    cp "$scripts/../LICENSE.md" "$tree/share/$folder/LICENSE.md"
     mkdir -p "$out"
     out=$(cd "$out" && pwd)
     rm -f "$out/$name.zip"

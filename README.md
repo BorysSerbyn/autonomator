@@ -16,6 +16,10 @@ curl -fsSL https://github.com/BorysSerbyn/autonomator/releases/latest/download/i
 
 or `./install.sh` from a checkout. No GitHub account needed. Or ask Claude Code (or another coding agent) to "find the autonomator repo and install it": it follows [`AGENTS.md`](AGENTS.md) and walks you through setup. See [Getting started](docs/Guides/Getting%20started.md) for requirements, building from source, updating and uninstalling.
 
+## License
+
+Free to use, change and share under the [PolyForm Shield License 1.0.0](LICENSE.md), for any purpose but one: you can't sell it, or offer anything built with it, as a product that competes with it. Each copy keeps the license and its `Required Notice` line.
+
 ## Documentation
 
 [`docs/`](docs/Home.md) (an Obsidian vault): guides for using it, writing routines, hooks and plugins, and the spec. Working on the code: [Developing](docs/Guides/Developing.md).

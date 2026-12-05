@@ -25,6 +25,8 @@ cp "$logo/glyph.svg" "$logo/dot.svg" "$logo/AppIcon.icns" "$res/"
 if [ -d "$templates" ]; then cp -R "$templates" "$res/templates"; else mkdir "$res/templates"; fi
 cp "$scripts/install-app.sh" "$scripts/launchagent.plist.in" "$scripts/scheduler.plist.in" "$res/"
 cp "$env" "$res/install.env"
+# The engine's license and its Required Notice (PolyForm Shield: every copy carries them).
+cp "$scripts/../LICENSE.md" "$res/LICENSE.md"
 sed -e "s|__SHORT_VERSION__|${VERSION%%-*}|g" -e "s|__VERSION__|$VERSION|g" -e "s|__BUNDLE_ID__|$BUNDLE_ID|g" \
   -e "s|__NAME__|$NAME|g" -e "s|__COMMAND__|$COMMAND|g" "$src/Info.plist" > "$app/Contents/Info.plist"
 # Signing refuses extended attributes (Finder info, quarantine) on what it seals.

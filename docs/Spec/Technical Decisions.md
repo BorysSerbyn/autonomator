@@ -6,6 +6,14 @@ The core is Go: a scheduled CLI doing mostly HTTP and JSON, shipped as a single 
 ### Rejected
 - **Rust**: no official Anthropic SDK and a younger MCP SDK (`rmcp`); its performance and memory advantages don't matter here
 
+## Decision: PolyForm Shield, not an open-source license
+Autonomator is free for anyone to use, change and share, companies included and for their own work, but not to sell or to build a competing product from. The PolyForm Shield License 1.0.0 says exactly that in plain words, and an app built on it (a company's own, like the private ones that import it) is a permitted use: it doesn't compete. The license is source-available, not open source.
+
+### Rejected
+- **An open-source license (MIT, Apache, GPL)**: anyone could sell it or offer it as a paid service
+- **PolyForm Noncommercial**: a company couldn't use it even for its own work without a separate license
+- **No license**: nobody could legally use or change it at all
+
 ## Decision: Genkit (Go) as the AI framework
 [Genkit](https://github.com/firebase/genkit) handles model calls, tool calling and prompts: a first-party Anthropic plugin built on `anthropic-sdk-go`, [Dotprompt](https://google.github.io/dotprompt/) built in (one file per prompt, YAML frontmatter plus a template), tracing that shows the exact prompt and tokens of a run, and one API across models. The accepted cost: a framework at the core, so leaving it would be a rewrite, and Claude-specific API features arrive only once its plugin supports them.
 
