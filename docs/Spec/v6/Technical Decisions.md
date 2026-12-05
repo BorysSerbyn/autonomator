@@ -22,10 +22,11 @@ A core's run history can be large (every run, with its tool calls), and it's rar
 - **A cache of remotes' history on the desktop**: storage and syncing for what's read rarely; can come later if paging proves slow
 - **Paging by offset**: a run added between pages shifts every page by one
 
-## Decision: no model is a backend value, `none`, not a kind of install
-Running only programs is a choice about what the app runs, not how it's installed: a desktop, a server or a later change of mind can all want it. As a value of the existing `backend` setting it's one more case where the backend is already checked, and setting a real backend later turns LLM routines on with nothing reinstalled.
+## Decision: the installer asks for the backend, and no model is the backend `none`
+Which backend routines run on decides what the installer must check (Claude Code, Codex, or nothing), so it asks, rather than assuming Claude Code and taking a flag to skip it. Running only programs is a choice about what the app runs, not how it's installed: as a value of the existing `backend` setting, `none` is one more case where the backend is already checked, and setting a real backend later turns LLM routines on with nothing reinstalled. Without a terminal the installer leaves the choice to setup instead of guessing.
 
 ### Rejected
+- **A flag per backend, or `--without-claude-code`**: a flag to say what a question asks better; the old flag only skipped a check that the choice now decides
 - **A fourth install kind**: a server with no model is still a server; kinds would multiply
 - **Leaving the backend unset**: indistinguishable from setup not being finished, so setup and `doctor` would keep asking for one
 
