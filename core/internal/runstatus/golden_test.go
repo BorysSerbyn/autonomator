@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
-	"strconv"
 	"testing"
 	"time"
 )
@@ -52,7 +51,6 @@ func TestNoRemotesWritesWhatItAlwaysHas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = bytes.Replace(want, []byte(`"schemaVersion": 1,`), []byte(`"schemaVersion": `+strconv.Itoa(SchemaVersion)+`,`), 1)
 	if !bytes.Equal(got, want) {
 		t.Errorf("run-status.json without remotes changed:\n%s\nwant:\n%s", got, want)
 	}

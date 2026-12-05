@@ -80,22 +80,26 @@ func TestRemoteReasons(t *testing.T) {
 		up("b", HealthError, failed),
 		Remote{Name: "a", State: RemoteUnreachable, Since: t0.Add(-time.Hour), Problem: "ssh: no route", Health: HealthOK, Reasons: []Reason{failed}},
 		Remote{Name: "c", State: RemoteConnected, Since: t0, Health: HealthOK},
+		Remote{Name: "d", State: RemoteIncompatible, Since: t0, Problem: "it runs 7.0.0, this is 6.0.0"},
+		up("e", HealthError),
 	)
 	var got []string
 	for _, r := range s.Reasons {
-		got = append(got, r.Remote+"|"+r.Text+"|"+r.Detail+"|"+r.Run)
+		got = append(got, r.Remote+"|"+r.Routine+"|"+r.Text+"|"+r.Detail+"|"+r.Run)
 	}
 	want := []string{
-		"|a failed|boom|",
-		"a|a can't be reached (since " + when(t0.Add(-time.Hour), t0) + ")|ssh: no route|",
-		"b|nightly failed||nightly-1",
-		"c|c's scheduler isn't running||",
+		"|a|a failed|boom|",
+		"a||a can't be reached (since " + when(t0.Add(-time.Hour), t0) + ")|ssh: no route|",
+		"b|b:nightly|nightly failed||b:nightly-1",
+		"c||c's scheduler isn't running||",
+		"d||d runs an incompatible version (since " + when(t0, t0) + ")|it runs 7.0.0, this is 6.0.0|",
+		"e||e has a problem||",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("reasons:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 	for _, r := range s.Remotes {
-		if r.Name != "b" && (r.Health != HealthError || r.Reasons != nil) {
+		if r.Name != "b" && r.Name != "e" && (r.Health != HealthError || r.Reasons != nil) {
 			t.Errorf("%s isn't red without its old reasons: %+v", r.Name, r)
 		}
 	}
@@ -106,7 +110,8 @@ func TestRedWinsWhateverArrivesFirst(t *testing.T) {
 	ack := Reason{Acknowledge: true, Text: "Needs acknowledgement"}
 	expect := func(step string, want Health) {
 		t.Helper()
-		if s := load(t, path); s.Health != want {
+		s := load(t, path)
+		if s.Health != want || (want == HealthError) != slices.ContainsFunc(s.Reasons, func(r Reason) bool { return !r.Acknowledge }) {
 			t.Fatalf("%s: %s, want %s (%+v)", step, s.Health, want, s.Reasons)
 		}
 	}
@@ -150,6 +155,22 @@ func TestPingsDontRewriteRunStatus(t *testing.T) {
 	}
 }
 
+func TestOwnStatusIsThisCoresAlone(t *testing.T) {
+	s := setRemotes(t, withLocal(t, HealthNone), up("homelab", HealthOK))
+	if own := s.Own(t0); s.Health != HealthOK || own.Health != HealthNone || own.Summary != "No routines enabled" {
+		t.Errorf("nothing on here, a remote ok: %s; own %s %q", s.Health, own.Health, own.Summary)
+	}
+	s = setRemotes(t, withLocal(t, HealthAttention), up("homelab", HealthAttention, Reason{Acknowledge: true, Text: "Needs acknowledgement"}))
+	own := s.Own(t0)
+	if own.Health != HealthAttention || own.PendingAcknowledgements != 1 || len(own.Reasons) != 1 || own.Reasons[0].Remote != "" {
+		t.Errorf("attention here and on a remote: own %s %d %+v", own.Health, own.PendingAcknowledgements, own.Reasons)
+	}
+	s = setRemotes(t, withLocal(t, HealthOK), up("homelab", HealthAttention, Reason{Acknowledge: true, Text: "Needs acknowledgement"}))
+	if own := s.Own(t0); own.Health != HealthOK || own.PendingAcknowledgements != 0 || len(own.Reasons) != 0 {
+		t.Errorf("attention only on a remote: own %s %d %+v", own.Health, own.PendingAcknowledgements, own.Reasons)
+	}
+}
+
 func TestOwnStatusLeavesRemotesOut(t *testing.T) {
 	path := withLocal(t, HealthOK)
 	s := setRemotes(t, path, Remote{Name: "homelab", State: RemoteUnreachable, Since: t0})
@@ -166,5 +187,10 @@ func TestRemoteEnumsMatchConstants(t *testing.T) {
 	f, _ := reflect.TypeOf(Remote{}).FieldByName("State")
 	if got := f.Tag.Get("jsonschema"); got != "enum="+string(RemoteConnected)+",enum="+string(RemoteUnreachable)+",enum="+string(RemoteIncompatible) {
 		t.Errorf("state enum = %s", got)
+	}
+	h, _ := reflect.TypeOf(Remote{}).FieldByName("Health")
+	sh, _ := reflect.TypeOf(Status{}).FieldByName("Health")
+	if h.Tag.Get("jsonschema") != sh.Tag.Get("jsonschema") {
+		t.Errorf("a remote's health enum = %s", h.Tag.Get("jsonschema"))
 	}
 }

@@ -273,15 +273,19 @@ func assess(s *Status, now time.Time) (Health, []Reason) {
 		wrong++
 	}
 	for _, r := range s.Remotes {
-		if why := remoteDown(r, now); why.Text != "" {
-			reasons = append(reasons, why)
+		if down(r) {
+			reasons = append(reasons, remoteDown(r, now))
+			wrong++
+			continue
 		}
 		for _, why := range r.Reasons {
-			why.Remote = r.Name
-			reasons = append(reasons, why)
+			reasons = append(reasons, onRemote(r.Name, why))
 		}
 		switch r.Health {
 		case HealthError:
+			if len(r.Reasons) == 0 {
+				reasons = append(reasons, Reason{Remote: r.Name, Text: r.Name + " has a problem"})
+			}
 			wrong++
 		case HealthAttention:
 			attention = true
@@ -292,15 +296,29 @@ func assess(s *Status, now time.Time) (Health, []Reason) {
 	return overall(wrong > 0, attention, verdict), reasons
 }
 
+func down(r Remote) bool { return r.State != RemoteConnected || !r.SchedulerAlive }
+
 func remoteDown(r Remote, now time.Time) Reason {
 	why := Reason{Remote: r.Name, Detail: r.Problem}
-	switch {
-	case r.State == RemoteUnreachable:
+	switch r.State {
+	case RemoteUnreachable:
 		why.Text = fmt.Sprintf("%s can't be reached (since %s)", r.Name, when(r.Since, now))
-	case r.State != RemoteConnected:
+	case RemoteIncompatible:
 		why.Text = fmt.Sprintf("%s runs an incompatible version (since %s)", r.Name, when(r.Since, now))
-	case !r.SchedulerAlive:
+	case RemoteConnected:
 		why.Text = r.Name + "'s scheduler isn't running"
+	default:
+		why.Text = r.Name + " isn't connected"
+	}
+	return why
+}
+
+func onRemote(remote string, why Reason) Reason {
+	why.Remote = remote
+	for _, name := range []*string{&why.Routine, &why.Run, &why.Watcher} {
+		if *name != "" {
+			*name = remote + ":" + *name
+		}
 	}
 	return why
 }
@@ -309,7 +327,7 @@ func normalized(r Remote) Remote {
 	if r.State == RemoteConnected {
 		r.LastSeen = nil
 	}
-	if r.State != RemoteConnected || !r.SchedulerAlive {
+	if down(r) {
 		r.Health, r.Reasons = HealthError, nil
 	}
 	return r
@@ -317,21 +335,24 @@ func normalized(r Remote) Remote {
 
 // SetRemotes records the remotes' states; unchanged, it writes nothing.
 func SetRemotes(path string, remotes []Remote, now time.Time) error {
-	list := make([]Remote, len(remotes))
-	for i, r := range remotes {
-		list[i] = normalized(r)
+	list := make([]Remote, 0, len(remotes))
+	for _, r := range remotes {
+		list = append(list, normalized(r))
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
-	if cur, err := Load(path); err == nil && slices.EqualFunc(cur.Remotes, list, sameRemote) {
-		return nil
-	}
-	return update(path, now, func(s *Status) { s.Remotes = list })
-}
-
-func sameRemote(a, b Remote) bool {
-	ja, _ := json.Marshal(a)
-	jb, _ := json.Marshal(b)
-	return bytes.Equal(ja, jb)
+	return atomicfile.Locked(path, func() error {
+		s, err := Load(path)
+		if err != nil {
+			return err
+		}
+		was, _ := json.Marshal(s.Remotes)
+		if is, _ := json.Marshal(list); bytes.Equal(was, is) || len(s.Remotes)+len(list) == 0 {
+			return nil
+		}
+		s.Remotes = list
+		recompute(s, now)
+		return atomicfile.WriteJSON(path, s)
+	})
 }
 
 // Own is the status of this core alone, without its remotes.

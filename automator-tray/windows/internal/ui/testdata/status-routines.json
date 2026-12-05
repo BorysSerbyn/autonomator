@@ -1,4 +1,4 @@
-{"schemaVersion": 1, "updatedAt": "2026-11-21T11:59:30Z", "validUntil": "2099-01-01T00:00:00Z", "health": "error", "busy": false,
+{"schemaVersion": 2, "updatedAt": "2026-11-21T11:59:30Z", "validUntil": "2099-01-01T00:00:00Z", "health": "error", "busy": false,
  "summary": "1 routine needs you",
  "routines": [
   {"name": "standup", "enabled": true, "health": "ok", "summary": "Next: Monday 09:20", "nextRunAt": "2026-11-23T09:20:00Z",
