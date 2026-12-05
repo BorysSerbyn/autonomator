@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"os/exec"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 type serveClient struct {
@@ -164,4 +166,43 @@ func TestServeCommands(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestClientOverServe(t *testing.T) {
+	a, _ := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	serve := remote.Command{Path: exe, Args: []string{"--config", a.Layout.Config(), "serve"}, Env: []string{cliEnv + "=1"}}
+	ctx := context.Background()
+	if res, err := remote.Once(ctx, serve, "routines list", nil); err != nil || res.ExitCode != 0 || !strings.Contains(string(res.Output), `"standup"`) {
+		t.Fatalf("%v %+v", err, res)
+	}
+	c, err := remote.Dial(ctx, serve)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Hello.App != product.Name || c.Hello.ReadOnly {
+		t.Fatalf("%+v", c.Hello)
+	}
+	if res, err := c.Do(ctx, "routines pause", map[string]any{"routine": "standup"}); err != nil || res.ExitCode != 0 {
+		t.Fatalf("%v %+v", err, res)
+	}
+	if err := runstatus.SetSetup(a.Layout.RunStatus(), []string{"Sign in to Slack"}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	changed := false
+	for m := range c.Events() {
+		if changed = m.Type == "status" && len(m.Status.SetupLeft) == 1; changed {
+			break
+		}
+	}
+	if !changed {
+		t.Fatalf("no status event: %v", c.Err())
+	}
+	if err := c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	<-c.Done()
 }
