@@ -31,11 +31,12 @@ Which backend routines run on decides what the installer must check (Claude Code
 - **Leaving the backend unset**: indistinguishable from setup not being finished, so setup and `doctor` would keep asking for one
 
 ## Decision: one `api` backend, whose protocol follows its URL
-What separated `claude-api` and `local` was the protocol, not the vendor: `local` already ran on any OpenAI-compatible server, hosted or not, including OpenAI's, under a name that hid it. One backend for "a model API with my key" says what it is; the URL decides the protocol, so Anthropic's API keeps its native features (caching, thinking, prices for budgets) and everything else speaks the OpenAI-compatible protocol. Aliases and retired settings keep existing configs working.
+What separated `claude-api` and `local` was the protocol, not the vendor: `local` already ran on any OpenAI-compatible server, hosted or not, including OpenAI's, under a name that hid it. One backend for "a model API with my key" says what it is; the URL decides the protocol, so Anthropic's API keeps its native features (caching, thinking, prices for budgets) and everything else speaks the OpenAI-compatible protocol. Aliases and per-backend migration keep existing configs working. Everything runs on the one URL: templates name `anthropic/claude-*`, and routing those to Anthropic for someone on another API would defeat the point; a former setup mixing Anthropic with a local server for some routines picks one.
 
 ### Rejected
 - **A backend per vendor** (`openai-api`, `deepseek-api`, …): one more option for every provider speaking the same protocol
 - **Anthropic through its OpenAI-compatible endpoint**: one protocol, but no prompt caching or native thinking, and no reliable usage for budgets
+- **Routing by model prefix across protocols** (`anthropic/` always to Anthropic): every template names an Anthropic model, so anyone on another API would have routines sent where they have no key
 - **Keeping both names**: `local` keeps reading as "on this machine" when it's any server
 
 ## Decision: a remote must be the same app
