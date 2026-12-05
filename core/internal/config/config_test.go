@@ -160,6 +160,7 @@ func TestRemotes(t *testing.T) {
 	for name, r := range map[string]RemoteCore{
 		"Home": {Destination: "h", Command: "autono"}, "a:b": {Destination: "h", Command: "autono"},
 		"empty": {Command: "autono"}, "option": {Destination: "-oProxyCommand=evil", Command: "autono"}, "nocmd": {Destination: "h"},
+		"space": {Destination: "me@host -oProxyCommand=x", Command: "autono"}, "control": {Destination: "me@host\n", Command: "autono"},
 	} {
 		if err := SetRemote(path, name, r); err == nil {
 			t.Errorf("saved %s: %+v", name, r)
@@ -171,7 +172,7 @@ func TestRemotes(t *testing.T) {
 	if err := os.WriteFile(path, []byte("remotes:\n  Bad:\n    destination: h\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Load(path, nil); err == nil || !strings.Contains(err.Error(), "remotes.Bad") {
-		t.Fatalf("loaded a bad name: %v", err)
+	if cfg, err := Load(path, nil); err == nil || !strings.Contains(err.Error(), "remotes.Bad") || len(cfg.Remotes) != 0 {
+		t.Fatalf("loaded a bad name: %v %+v", err, cfg.Remotes)
 	}
 }

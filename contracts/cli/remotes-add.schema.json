@@ -48,5 +48,5 @@
     "authorizedKeys"
   ],
   "title": "autono remotes add --json",
-  "description": "RemoteAdded is a remote just added, and the line that limits a key to its sessions."
+  "description": "RemoteAdded is a remote just added, and the options that limit a key to its sessions."
 }

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -20,7 +22,11 @@ import (
 const foreignEnv = "AUTONO_TEST_FOREIGN_SERVE"
 
 func serveForeignHello() {
-	b, _ := json.Marshal(remote.Message{Type: "hello", Hello: &remote.Hello{App: "Other", BundleID: "com.example.other", Version: "9.0.0", Protocol: remote.Protocol}})
+	h := remote.Hello{App: "Oth\x1ber\x07", BundleID: "com.example.other", Version: "9.0.0", Protocol: remote.Protocol}
+	if os.Getenv(foreignEnv) == "windows" {
+		h = remote.Hello{App: product.Name, BundleID: product.BundleID(), Version: product.Version, Protocol: remote.Protocol, OS: "windows"}
+	}
+	b, _ := json.Marshal(remote.Message{Type: "hello", Hello: &h})
 	_, _ = os.Stdout.Write(append(b, '\n'))
 	_, _ = io.Copy(io.Discard, os.Stdin)
 }
@@ -51,9 +57,13 @@ func TestRemotes(t *testing.T) {
 	if err == nil || !strings.Contains(out, "run `ssh me@nowhere` yourself") || !strings.Contains(out, "--command ~/.local/bin/") {
 		t.Fatalf("unreachable: %v %s", err, out)
 	}
-	useTransport(t, []string{foreignEnv + "=1"})
-	if out, err := cli(t, cfg, "remotes", "add", "homelab", "me@homelab"); err == nil || !strings.Contains(out, "it runs Other 9.0.0") {
-		t.Fatalf("another app: %v %s", err, out)
+	useTransport(t, []string{foreignEnv + "=other"})
+	if out, err := cli(t, cfg, "remotes", "add", "homelab", "me@homelab"); err == nil || !strings.Contains(out, "it runs Other 9.0.0") || strings.Contains(out, "\x1b") {
+		t.Fatalf("another app: %v %q", err, out)
+	}
+	useTransport(t, []string{foreignEnv + "=windows"})
+	if out, err := cli(t, cfg, "remotes", "add", "homelab", "me@homelab"); err == nil || !strings.Contains(out, "Windows") {
+		t.Fatalf("a Windows core: %v %s", err, out)
 	}
 	if rows := cliJSON[[]engine.RemoteInfo](t, cfg, "remotes", "list"); len(rows) != 0 {
 		t.Fatalf("saved a remote that failed its check: %+v", rows)
@@ -61,26 +71,34 @@ func TestRemotes(t *testing.T) {
 
 	useTransport(t, []string{cliEnv + "=1"}, "--config", there.Layout.Config(), "serve")
 	added := cliJSON[engine.RemoteAdded](t, cfg, "remotes", "add", "homelab", "me@homelab")
-	if added.State != "connected" || added.Version == "" || added.AuthorizedKeys != `restrict,command="`+exe+` serve"` {
+	want := `restrict,command="` + strings.ReplaceAll(remote.ShellWord(exe)+" serve", `"`, `\"`) + `"`
+	if added.State != "connected" || added.Version == "" || added.AuthorizedKeys != want || !strings.Contains(added.Problem, "scheduler isn't running") {
 		t.Fatalf("%+v", added)
 	}
-	if out, err := cli(t, cfg, "remotes", "add", "homelab", "me@other"); err == nil || !strings.Contains(out, "already a remote") {
-		t.Fatalf("added twice: %v %s", err, out)
-	}
+	cliJSON[engine.RemoteAdded](t, cfg, "remotes", "add", "nas", "me@nas")
 	rows := cliJSON[[]engine.RemoteInfo](t, cfg, "remotes", "list")
-	if len(rows) != 1 || rows[0].Name != "homelab" || rows[0].Destination != "me@homelab" || rows[0].Command != product.Command || rows[0].State != "unknown" {
+	if len(rows) != 2 || rows[0].Name != "homelab" || rows[0].Destination != "me@homelab" || rows[0].Command != product.Command || rows[0].State != "unknown" {
 		t.Fatalf("%+v", rows)
 	}
 	seen := time.Now().Add(-time.Minute).Truncate(time.Second)
-	if err := atomicfile.WriteJSON(here.Layout.RemoteCache("homelab"), engine.RemoteCache{State: runstatus.RemoteUnreachable, Since: seen, LastSeen: &seen, Version: "6.0.0", Problem: "no word"}); err != nil {
+	cache := engine.RemoteCache{Remote: runstatus.Remote{Name: "homelab", State: runstatus.RemoteUnreachable, Since: seen, LastSeen: &seen, Problem: "no word"},
+		Hello: &remote.Hello{Version: "6.0.0"}}
+	if err := atomicfile.WriteJSON(here.Layout.RemoteCache("homelab"), cache); err != nil {
 		t.Fatal(err)
 	}
+	cliJSON[engine.RemoteAdded](t, cfg, "remotes", "add", "homelab", "me@elsewhere")
 	rows = cliJSON[[]engine.RemoteInfo](t, cfg, "remotes", "list")
-	if r := rows[0]; r.State != "unreachable" || r.Version != "6.0.0" || r.Since == nil || !r.Since.Equal(seen) || r.Problem != "no word" {
-		t.Fatalf("%+v", r)
+	if r := rows[0]; r.Destination != "me@elsewhere" || r.State != "unreachable" || r.Version != "6.0.0" || r.Since == nil || !r.Since.Equal(seen) || r.Problem != "no word" {
+		t.Fatalf("re-added, or its cache: %+v", r)
 	}
-	check := cliJSON[RemotesCheckOutput](t, cfg, "remotes", "check")
-	if len(check.Remotes) != 1 || check.Remotes[0].State != "connected" {
+	if out, err := cli(t, cfg, "remotes", "check", "homelab"); err == nil || !strings.Contains(out, "scheduler isn't running") {
+		t.Fatalf("a dead scheduler checked fine: %v %s", err, out)
+	}
+	if err := runstatus.Heartbeat(there.Layout.RunStatus(), time.Now(), time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	check := cliJSON[engine.RemotesCheck](t, cfg, "remotes", "check")
+	if len(check.Remotes) != 2 || check.Remotes[0].State != "connected" || check.Remotes[0].Problem != "" {
 		t.Fatalf("%+v", check)
 	}
 
@@ -90,10 +108,32 @@ func TestRemotes(t *testing.T) {
 	if _, err := os.Stat(here.Layout.RemoteCache("homelab")); !os.IsNotExist(err) {
 		t.Fatalf("the cache is still there: %v", err)
 	}
-	if rows := cliJSON[[]engine.RemoteInfo](t, cfg, "remotes", "list"); len(rows) != 0 {
+	if rows := cliJSON[[]engine.RemoteInfo](t, cfg, "remotes", "list"); len(rows) != 1 || rows[0].Name != "nas" {
 		t.Fatalf("%+v", rows)
 	}
 	if _, err := cli(t, cfg, "remotes", "remove", "homelab"); err == nil {
 		t.Fatal("removed a remote twice")
+	}
+}
+
+func TestInvokedAs(t *testing.T) {
+	dir := t.TempDir()
+	name := "pt-cmd"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if got := invokedAs("pt-cmd", "/real/exe"); got != filepath.Join(dir, name) {
+		t.Errorf("on the PATH: %s", got)
+	}
+	t.Chdir(dir)
+	if got := invokedAs("./"+name, "/real/exe"); !filepath.IsAbs(got) || filepath.Base(got) != name {
+		t.Errorf("relative: %s", got)
+	}
+	if got := invokedAs("pt-no-such-command", "/real/exe"); got != "/real/exe" {
+		t.Errorf("fallback: %s", got)
 	}
 }

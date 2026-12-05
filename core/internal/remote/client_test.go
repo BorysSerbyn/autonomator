@@ -229,7 +229,7 @@ func TestShellWord(t *testing.T) {
 		"/opt/my apps/autono": "'/opt/my apps/autono'", "~/my apps/autono": "~/'my apps/autono'",
 		"autono; rm -rf ~": "'autono; rm -rf ~'", "it's": `'it'\''s'`, "~root/autono": "'~root/autono'", "": "''",
 	} {
-		if got := shellWord(in); got != want {
+		if got := ShellWord(in); got != want {
 			t.Errorf("%q: %s, want %s", in, got, want)
 		}
 	}

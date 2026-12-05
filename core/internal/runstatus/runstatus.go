@@ -105,6 +105,7 @@ const (
 	RemoteConnected    RemoteState = "connected"
 	RemoteUnreachable  RemoteState = "unreachable"
 	RemoteIncompatible RemoteState = "incompatible"
+	RemoteUnknown      RemoteState = "unknown"
 )
 
 // Remote is another core's state as its session last gave it.

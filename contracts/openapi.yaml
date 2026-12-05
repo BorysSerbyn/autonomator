@@ -1734,7 +1734,7 @@ components:
       type: object
     RemoteAdded:
       additionalProperties: false
-      description: RemoteAdded is a remote just added, and the line that limits a key to its sessions.
+      description: RemoteAdded is a remote just added, and the options that limit a key to its sessions.
       properties:
         authorizedKeys:
           type: string
@@ -1801,9 +1801,9 @@ components:
         - command
         - state
       type: object
-    RemotesCheckOutput:
+    RemotesCheck:
       additionalProperties: false
-      description: 'RemotesCheckOutput is `remotes check --json`: each remote as it answered now.'
+      description: RemotesCheck is each remote as it answered now, and what keeps ssh from the SSH agent here.
       properties:
         agentProblem:
           type: string

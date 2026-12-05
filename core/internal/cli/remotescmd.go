@@ -9,15 +9,8 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
-
-// RemotesCheckOutput is `remotes check --json`: each remote as it answered now.
-type RemotesCheckOutput struct {
-	Remotes      []engine.RemoteInfo `json:"remotes"`
-	AgentProblem string              `json:"agentProblem,omitempty"`
-}
 
 func newRemotesCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "remotes", Short: "Other cores, reached over SSH, whose routines and hooks show here"}
@@ -41,7 +34,11 @@ func newRemotesCmd() *cobra.Command {
 				return writeJSON(cmd.OutOrStdout(), added)
 			}
 			w := cmd.OutOrStdout()
-			fmt.Fprintf(w, "Added %s (%s %s at %s).\n\n", added.Name, product.Name, added.Version, added.Destination)
+			fmt.Fprintf(w, "Added %s (%s %s at %s).\n", added.Name, product.Name, added.Version, added.Destination)
+			if added.Problem != "" {
+				fmt.Fprintf(w, "Note: %s.\n", added.Problem)
+			}
+			fmt.Fprintln(w)
 			fmt.Fprintf(w, "To limit the key this machine uses to these sessions, start its line in %s's ~/.ssh/authorized_keys with:\n  %s\n",
 				added.Destination, added.AuthorizedKeys)
 			return nil
@@ -89,15 +86,14 @@ func newRemotesCmd() *cobra.Command {
 			if len(args) == 1 {
 				name = args[0]
 			}
-			rows, err := a.CheckRemotes(cmd.Context(), name)
+			out, err := a.CheckRemotes(cmd.Context(), name)
 			if err != nil {
 				return err
 			}
-			out := RemotesCheckOutput{Remotes: rows, AgentProblem: remote.AgentProblem()}
 			if wantsJSON(cmd) {
 				err = writeJSON(cmd.OutOrStdout(), out)
 			} else {
-				printRemotes(cmd.OutOrStdout(), rows)
+				printRemotes(cmd.OutOrStdout(), out.Remotes)
 				if out.AgentProblem != "" {
 					fmt.Fprintln(cmd.OutOrStdout(), "Note:", out.AgentProblem)
 				}
@@ -105,15 +101,15 @@ func newRemotesCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			for _, r := range rows {
-				if r.State != string(runstatus.RemoteConnected) {
+			for _, r := range out.Remotes {
+				if r.State != runstatus.RemoteConnected || r.Problem != "" {
 					return reported(errors.New("not every remote answered"))
 				}
 			}
 			return nil
 		}),
 	}
-	jsonFlag(check.Flags(), RemotesCheckOutput{})
+	jsonFlag(check.Flags(), engine.RemotesCheck{})
 
 	cmd.AddCommand(add, remove, list, check)
 	return cmd

@@ -33,6 +33,7 @@ type Hello struct {
 	BundleID       string    `json:"bundleId"`
 	Version        string    `json:"version"`
 	Executable     string    `json:"executable"`
+	OS             string    `json:"os"`
 	Protocol       int       `json:"protocol"`
 	ReadOnly       bool      `json:"readOnly"`
 	StartedAt      time.Time `json:"startedAt"`

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode"
 
 	"go.yaml.in/yaml/v3"
 
@@ -145,7 +146,10 @@ func Load(path string, base map[string]pluginapi.ServerSpec) (Config, error) {
 		if r.Command == "" {
 			r.Command = product.Command
 		}
-		errs = append(errs, ValidateRemote(name, r))
+		if err := ValidateRemote(name, r); err != nil {
+			errs = append(errs, err)
+			continue
+		}
 		cfg.Remotes[name] = r
 	}
 	return cfg, errors.Join(append(errs, cfg.Validate())...)
@@ -214,7 +218,8 @@ func ValidateRemote(name string, r RemoteCore) error {
 	switch {
 	case !ValidName(name):
 		return fmt.Errorf("config remotes.%s: names are lowercase letters, digits and dashes", name)
-	case r.Destination == "" || strings.HasPrefix(r.Destination, "-"):
+	case r.Destination == "" || strings.HasPrefix(r.Destination, "-") ||
+		strings.IndexFunc(r.Destination, func(c rune) bool { return unicode.IsSpace(c) || unicode.IsControl(c) }) >= 0:
 		return fmt.Errorf("config remotes.%s: destination is what ssh connects to (user@host, or a host from your SSH config)", name)
 	case strings.TrimSpace(r.Command) == "":
 		return fmt.Errorf("config remotes.%s: command is the app's command there", name)

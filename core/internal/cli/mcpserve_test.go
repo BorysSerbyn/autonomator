@@ -99,7 +99,7 @@ func TestMain(m *testing.M) {
 		servePluginFixture(mode)
 		os.Exit(0)
 	}
-	if os.Getenv(foreignEnv) == "1" {
+	if os.Getenv(foreignEnv) != "" {
 		serveForeignHello()
 		os.Exit(0)
 	}
