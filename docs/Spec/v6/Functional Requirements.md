@@ -22,6 +22,7 @@ Back to [[Home]]. See also [[Spec/v6/Scope|v6 Scope]], [[Spec/v6/Technical Requi
 - **Listing, checking and removing** (`remotes list`, `remotes check [<name>]`, `remotes remove <name>`): each with its state (connected, unreachable, incompatible), its version, and since when
 - **Any core can be a remote**: a server, or another macOS or Linux desktop that SSH can reach; a Windows core can't (it's experimental, and its SSH server runs commands through `cmd`), though a Windows desktop can add remotes. What a core shows to another is its own routines, hooks, runs and notifications, never its remotes'
 - **I set up the access**: SSH keys, the network between my machines and how the remote runs `autono` over SSH are mine to arrange; the app uses my SSH as it is
+- **Who can use a remote**: whoever can SSH in as the user the core is installed under (no root, no other port, no accounts). A key restricted to `serve` can read and act (run, stop, pause, resume, fire, acknowledge) but not add, trust, edit, sign in or read secrets; one restricted to `serve --read-only` can only read. One core serves several clients at once, each key with its own access
 
 ## Remote routines and hooks
 - **Same pages, their own section**: in the CLI and the UI, Routines and Hooks list mine first, then a **Remote** section per remote, under its name. A remote that can't be reached shows its rows as last seen, marked as such
