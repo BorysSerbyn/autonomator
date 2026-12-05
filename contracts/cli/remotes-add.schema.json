@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "remotes-add.schema.json",
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "destination": {
+      "type": "string"
+    },
+    "command": {
+      "type": "string"
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "connected",
+        "unreachable",
+        "incompatible",
+        "unknown"
+      ]
+    },
+    "version": {
+      "type": "string"
+    },
+    "since": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "lastSeen": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "problem": {
+      "type": "string"
+    },
+    "authorizedKeys": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "name",
+    "destination",
+    "command",
+    "state",
+    "authorizedKeys"
+  ],
+  "title": "autono remotes add --json",
+  "description": "RemoteAdded is a remote just added, and the line that limits a key to its sessions."
+}

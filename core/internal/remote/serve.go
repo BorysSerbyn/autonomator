@@ -61,6 +61,7 @@ type Server struct {
 	RunStatus     string
 	Notifications string
 	ReadOnly      bool
+	Executable    string
 	Poll, Ping    time.Duration
 	Run           func(ctx context.Context, command string, args map[string]any, extra []string) (Ran, error)
 	conn          *Conn
@@ -80,7 +81,7 @@ func (s *Server) Serve(ctx context.Context) error {
 	now := time.Now()
 	w := s.start(now)
 	err := s.conn.Send(Message{Type: "hello", Hello: &Hello{
-		App: product.Name, BundleID: product.BundleID(), Version: product.Version, Protocol: Protocol,
+		App: product.Name, BundleID: product.BundleID(), Version: product.Version, Executable: s.Executable, Protocol: Protocol,
 		ReadOnly: s.ReadOnly, StartedAt: now, SchedulerAlive: w.alive,
 	}})
 	if err != nil {

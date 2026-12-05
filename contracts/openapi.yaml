@@ -1732,6 +1732,88 @@ components:
         - env
         - stored
       type: object
+    RemoteAdded:
+      additionalProperties: false
+      description: RemoteAdded is a remote just added, and the line that limits a key to its sessions.
+      properties:
+        authorizedKeys:
+          type: string
+        command:
+          type: string
+        destination:
+          type: string
+        lastSeen:
+          format: date-time
+          type: string
+        name:
+          type: string
+        problem:
+          type: string
+        since:
+          format: date-time
+          type: string
+        state:
+          enum:
+            - connected
+            - unreachable
+            - incompatible
+            - unknown
+          type: string
+        version:
+          type: string
+      required:
+        - name
+        - destination
+        - command
+        - state
+        - authorizedKeys
+      type: object
+    RemoteInfo:
+      additionalProperties: false
+      description: RemoteInfo is a remote as `remotes list` shows it.
+      properties:
+        command:
+          type: string
+        destination:
+          type: string
+        lastSeen:
+          format: date-time
+          type: string
+        name:
+          type: string
+        problem:
+          type: string
+        since:
+          format: date-time
+          type: string
+        state:
+          enum:
+            - connected
+            - unreachable
+            - incompatible
+            - unknown
+          type: string
+        version:
+          type: string
+      required:
+        - name
+        - destination
+        - command
+        - state
+      type: object
+    RemotesCheckOutput:
+      additionalProperties: false
+      description: 'RemotesCheckOutput is `remotes check --json`: each remote as it answered now.'
+      properties:
+        agentProblem:
+          type: string
+        remotes:
+          items:
+            $ref: '#/components/schemas/RemoteInfo'
+          type: array
+      required:
+        - remotes
+      type: object
     Report:
       additionalProperties: false
       description: Report is usage against the limit, for the backend in use.

@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 
@@ -34,6 +35,13 @@ type Config struct {
 	// of. The engine resolves them; an external one's server is here, in
 	// MCPServers, once Load has resolved it (AccountSpec).
 	Accounts map[string]string
+	Remotes  map[string]RemoteCore
+}
+
+// RemoteCore is a remotes.<name> entry: another core, reached with ssh at Destination, where Command runs the app.
+type RemoteCore struct {
+	Destination string `yaml:"destination"`
+	Command     string `yaml:"command,omitempty"`
 }
 
 // Account is an accounts.<name> entry: the plugin it's an account of.
@@ -43,9 +51,10 @@ type Account struct {
 
 // file is the config file as written, decoded strictly.
 type file struct {
-	MCPServers map[string]Server    `yaml:"mcpServers"`
-	Plugins    map[string]yaml.Node `yaml:"plugins"`
-	Accounts   map[string]Account   `yaml:"accounts"`
+	MCPServers map[string]Server     `yaml:"mcpServers"`
+	Plugins    map[string]yaml.Node  `yaml:"plugins"`
+	Accounts   map[string]Account    `yaml:"accounts"`
+	Remotes    map[string]RemoteCore `yaml:"remotes"`
 	// Settings are read and written by the settings store; listed so the
 	// strict decoder accepts them.
 	Settings yaml.Node `yaml:"settings"`
@@ -94,7 +103,7 @@ func Folders() (own, former string, err error) {
 // Load reads the config file at path over base (server definitions from plugins).
 // A missing file yields base. Servers named in the file replace base entries entirely.
 func Load(path string, base map[string]pluginapi.ServerSpec) (Config, error) {
-	cfg := Config{MCPServers: map[string]pluginapi.ServerSpec{}, Permissions: map[string][]string{}, Plugins: map[string]yaml.Node{}, Accounts: map[string]string{}}
+	cfg := Config{MCPServers: map[string]pluginapi.ServerSpec{}, Permissions: map[string][]string{}, Plugins: map[string]yaml.Node{}, Accounts: map[string]string{}, Remotes: map[string]RemoteCore{}}
 	for name, s := range base {
 		cfg.MCPServers[name] = s
 	}
@@ -132,6 +141,13 @@ func Load(path string, base map[string]pluginapi.ServerSpec) (Config, error) {
 		}
 		cfg.Accounts[name] = acct.Of
 	}
+	for name, r := range f.Remotes {
+		if r.Command == "" {
+			r.Command = product.Command
+		}
+		errs = append(errs, ValidateRemote(name, r))
+		cfg.Remotes[name] = r
+	}
 	return cfg, errors.Join(append(errs, cfg.Validate())...)
 }
 
@@ -167,6 +183,7 @@ func hasKey[V any](m map[string]V, k string) bool {
 const (
 	serversKey  = "mcpServers"
 	accountsKey = "accounts"
+	remotesKey  = "remotes"
 )
 
 // SetAccount writes accounts.<name>: an account of the plugin of. The rest
@@ -186,6 +203,47 @@ func SetAccount(path, name, of string) error {
 func RemoveAccount(path, name string) (bool, error) {
 	removed := false
 	err := yamlfile.EditSection(path, accountsKey, func(section *yaml.Node) error {
+		removed = yamlfile.Delete(section, name)
+		return nil
+	})
+	return removed, err
+}
+
+// ValidateRemote checks a remote's entry.
+func ValidateRemote(name string, r RemoteCore) error {
+	switch {
+	case !ValidName(name):
+		return fmt.Errorf("config remotes.%s: names are lowercase letters, digits and dashes", name)
+	case r.Destination == "" || strings.HasPrefix(r.Destination, "-"):
+		return fmt.Errorf("config remotes.%s: destination is what ssh connects to (user@host, or a host from your SSH config)", name)
+	case strings.TrimSpace(r.Command) == "":
+		return fmt.Errorf("config remotes.%s: command is the app's command there", name)
+	}
+	return nil
+}
+
+// SetRemote writes remotes.<name> after validating it. The rest of the file is preserved.
+func SetRemote(path, name string, r RemoteCore) error {
+	if err := ValidateRemote(name, r); err != nil {
+		return err
+	}
+	if r.Command == product.Command {
+		r.Command = ""
+	}
+	return yamlfile.EditSection(path, remotesKey, func(section *yaml.Node) error {
+		var val yaml.Node
+		if err := val.Encode(r); err != nil {
+			return err
+		}
+		yamlfile.Set(section, name, &val)
+		return nil
+	})
+}
+
+// RemoveRemote deletes remotes.<name>; it reports whether the file had it.
+func RemoveRemote(path, name string) (bool, error) {
+	removed := false
+	err := yamlfile.EditSection(path, remotesKey, func(section *yaml.Node) error {
 		removed = yamlfile.Delete(section, name)
 		return nil
 	})

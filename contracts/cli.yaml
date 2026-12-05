@@ -495,6 +495,39 @@ commands:
         type: bool
         usage: machine-readable output
     jsonOutput: cli/plugins-remove.schema.json
+  - command: remotes add
+    usage: autono remotes add <name> <destination> [flags]
+    summary: 'Add a remote: another core ssh can reach at destination (user@host, or a host from your SSH config)'
+    example: |-
+      autono remotes add homelab me@homelab.local
+      autono remotes add nas nas --command ~/.local/bin/autono
+    flags:
+      - name: --command
+        type: string
+        usage: the app's command on the remote, when it isn't on the PATH an SSH session gets (default autono)
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/remotes-add.schema.json
+  - command: remotes check
+    usage: autono remotes check [<name>] [flags]
+    summary: Connect to each remote (or the one named) now, and say how it answered
+    flags:
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/remotes-check.schema.json
+  - command: remotes list
+    usage: autono remotes list [flags]
+    summary: List the remotes, each as the scheduler last saw it (unknown until it has)
+    flags:
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/remotes-list.schema.json
+  - command: remotes remove
+    usage: autono remotes remove <name>
+    summary: Remove a remote, and what was kept of it here
   - command: routines check
     usage: autono routines check [<routine>] [flags]
     summary: 'Check routines would run: file, settings, servers connect, allowlisted tools exist'
