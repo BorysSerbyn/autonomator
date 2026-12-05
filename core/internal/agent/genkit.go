@@ -102,9 +102,6 @@ func LocalModel(model, def string) string {
 
 // Run implements Backend.
 func (b *Genkit) Run(ctx context.Context, j Job) (*Output, error) {
-	if j.Effort != "" {
-		return nil, fmt.Errorf("effort %q isn't supported by the %s backend yet; leave it at default or use an agent CLI backend (claude-code or codex)", j.Effort, b.Name())
-	}
 	if j.Folder != "" || j.SaveSession || j.SessionID != "" || len(j.BuiltinTools) > 0 {
 		return nil, errors.New("folder, session and builtinTools need an agent CLI backend (llm.backend claude-code or codex)")
 	}
@@ -115,9 +112,12 @@ func (b *Genkit) Run(ctx context.Context, j Job) (*Output, error) {
 		plugins = append(plugins, &anthropic.Anthropic{APIKey: b.APIKey})
 	}
 	if b.Local.BaseURL != "" {
+		// The routine's effort reaches the local server as reasoning_effort.
+		local := b.Local
+		local.ReasoningEffort = j.Effort
 		plugins = append(plugins, &compat_oai.OpenAICompatible{
-			Provider: LocalProvider, BaseURL: b.Local.BaseURL, APIKey: b.Local.APIKey,
-			Opts: b.Local.requestOptions(),
+			Provider: LocalProvider, BaseURL: local.BaseURL, APIKey: local.APIKey,
+			Opts: local.requestOptions(),
 		})
 	}
 	g := newGenkit(ctx, j, genkit.WithPlugins(plugins...))
@@ -152,6 +152,9 @@ func (b *Genkit) Run(ctx context.Context, j Job) (*Output, error) {
 	model, provider, err := b.model(req.Model)
 	if err != nil {
 		return nil, err
+	}
+	if j.Effort != "" && provider != LocalProvider {
+		return nil, fmt.Errorf("effort %q isn't supported for Anthropic API models yet; leave it at default, run the routine on a local/<model>, or use an agent CLI backend (claude-code or codex)", j.Effort)
 	}
 	req.Model = model
 	if j.Instructions != "" {

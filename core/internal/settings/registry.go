@@ -209,8 +209,9 @@ var RoutineFields = []RoutineField{
 	},
 	{
 		Name: "effort", Type: TypeEnum, Default: "default",
-		Enum:        []string{"default", "low", "medium", "high", "xhigh", "max"},
-		Description: "How hard the model thinks; default leaves it to the model backend.",
+		Enum: []string{"default", "none", "low", "medium", "high", "xhigh", "max"},
+		Description: "How hard the model thinks; default leaves it to the model backend. none turns thinking off " +
+			"(local models only); on local models it's sent as reasoning_effort.",
 	},
 	{
 		Name: "folder", Type: TypePath,

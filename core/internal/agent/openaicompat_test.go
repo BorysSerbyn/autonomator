@@ -40,9 +40,10 @@ type fakeOpenAI struct {
 }
 
 type chatRequest struct {
-	Model     string          `json:"model"`
-	KeepAlive json.RawMessage `json:"keep_alive"`
-	Messages  []struct {
+	Model           string          `json:"model"`
+	KeepAlive       json.RawMessage `json:"keep_alive"`
+	ReasoningEffort json.RawMessage `json:"reasoning_effort"`
+	Messages        []struct {
 		Role       string `json:"role"`
 		Content    any    `json:"content"`
 		ToolCallID string `json:"tool_call_id"`
@@ -529,5 +530,62 @@ func TestLocalKeepAliveOtherBadRequest(t *testing.T) {
 	}
 	if len(f.requests) != 1 {
 		t.Errorf("a 400 was retried: %d requests", len(f.requests))
+	}
+}
+
+func runEffort(t *testing.T, f *fakeOpenAI, effort, keepAlive string) (*Result, error) {
+	t.Helper()
+	srv := httptest.NewServer(f)
+	t.Cleanup(srv.Close)
+	ag := testAgent(0, false, nil)
+	ag.Backend = &Genkit{Local: OpenAICompat{BaseURL: srv.URL + "/v1", KeepAlive: keepAlive}}
+	return ag.Run(context.Background(), Request{Name: "r", Source: compatRoutine, Servers: []string{"chat"}, Tools: []string{"read", "post"}, Effort: effort})
+}
+
+// A routine's effort reaches every chat request of its run as
+// reasoning_effort, "none" (no thinking) included.
+func TestLocalEffortOnEveryRequest(t *testing.T) {
+	for _, effort := range []string{"none", "high"} {
+		f := &fakeOpenAI{t: t, turns: [][]toolCall{{{"read", map[string]any{}}}, {reportCall("done")}}}
+		if _, err := runEffort(t, f, effort, ""); err != nil {
+			t.Fatalf("%s: %v", effort, err)
+		}
+		if len(f.requests) < 3 {
+			t.Fatalf("%s: a multi-turn run made %d requests", effort, len(f.requests))
+		}
+		for i, r := range f.requests {
+			if string(r.ReasoningEffort) != `"`+effort+`"` || r.KeepAlive != nil {
+				t.Errorf("%s: request %d: reasoning_effort %s, keep_alive %s", effort, i, r.ReasoningEffort, r.KeepAlive)
+			}
+		}
+	}
+}
+
+// Effort left at default sends no reasoning_effort: the model decides.
+func TestLocalEffortDefault(t *testing.T) {
+	f := &fakeOpenAI{t: t, turns: [][]toolCall{{reportCall("done")}}}
+	if _, err := runEffort(t, f, "default", ""); err != nil {
+		t.Fatal(err)
+	}
+	for i, r := range f.requests {
+		if r.ReasoningEffort != nil {
+			t.Errorf("request %d: reasoning_effort %s sent", i, r.ReasoningEffort)
+		}
+	}
+}
+
+// A server that refuses keep_alive still gets the routine's effort.
+func TestLocalEffortKeptWhenKeepAliveRefused(t *testing.T) {
+	f := &fakeOpenAI{t: t, refuseKeepAlive: true, turns: [][]toolCall{{{"read", map[string]any{}}}, {reportCall("done")}}}
+	if _, err := runEffort(t, f, "low", "1m0s"); err != nil {
+		t.Fatal(err)
+	}
+	if f.refused != 1 || len(f.requests) < 3 {
+		t.Fatalf("refused %d, then %d requests", f.refused, len(f.requests))
+	}
+	for i, r := range f.requests {
+		if string(r.ReasoningEffort) != `"low"` || r.KeepAlive != nil {
+			t.Errorf("request %d: reasoning_effort %s, keep_alive %s", i, r.ReasoningEffort, r.KeepAlive)
+		}
 	}
 }

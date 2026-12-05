@@ -37,6 +37,13 @@ type OpenAICompat struct {
 	// app) keep it loaded with their own. Servers that ignore unknown fields
 	// ignore it; one that refuses it gets the request again without it.
 	KeepAlive string
+	// ReasoningEffort, when set, is sent with every chat request as
+	// reasoning_effort: the routine's effort ("none" turns thinking off, or
+	// low … max). Ollama maps it to its think setting; llama-server and vLLM
+	// take it as OpenAI's field. It wins over a reasoning_effort in the
+	// routine file's config. Unlike keep_alive, a server that refuses it
+	// fails the run: the routine asked for it.
+	ReasoningEffort string
 }
 
 // keepAliveRefused are the servers (by base URL) that refused keep_alive in
@@ -45,20 +52,22 @@ var keepAliveRefused sync.Map
 
 // requestOptions are the OpenAI client's options for this server.
 func (c OpenAICompat) requestOptions() []option.RequestOption {
-	if c.KeepAlive == "" {
+	if c.KeepAlive == "" && c.ReasoningEffort == "" {
 		return nil
 	}
-	return []option.RequestOption{option.WithMiddleware(c.addKeepAlive)}
+	return []option.RequestOption{option.WithMiddleware(c.addFields)}
 }
 
-// addKeepAlive adds keep_alive to a chat request's JSON body. A 400 that
-// refuses the field sends the request again as it was, and the field isn't
-// sent to that server again.
-func (c OpenAICompat) addKeepAlive(req *http.Request, next option.MiddlewareNext) (*http.Response, error) {
+// addFields adds reasoning_effort and keep_alive to a chat request's JSON
+// body. A 400 that refuses keep_alive sends the request again without it
+// (reasoning_effort kept), and keep_alive isn't sent to that server again.
+func (c OpenAICompat) addFields(req *http.Request, next option.MiddlewareNext) (*http.Response, error) {
 	if !strings.HasSuffix(req.URL.Path, "/chat/completions") || req.Body == nil {
 		return next(req)
 	}
-	if _, refused := keepAliveRefused.Load(c.BaseURL); refused {
+	_, refused := keepAliveRefused.Load(c.BaseURL)
+	keepAlive := c.KeepAlive != "" && !refused
+	if !keepAlive && c.ReasoningEffort == "" {
 		return next(req)
 	}
 	body, err := io.ReadAll(req.Body)
@@ -70,10 +79,22 @@ func (c OpenAICompat) addKeepAlive(req *http.Request, next option.MiddlewareNext
 	if json.Unmarshal(body, &fields) != nil {
 		return next(withBody(req, body))
 	}
+	if c.ReasoningEffort != "" {
+		fields["reasoning_effort"], _ = json.Marshal(c.ReasoningEffort)
+	}
+	// without is the request without keep_alive: sent as it is when there's
+	// none to send, or again when the server refuses it.
+	without, err := json.Marshal(fields)
+	if err != nil {
+		return next(withBody(req, body))
+	}
+	if !keepAlive {
+		return next(withBody(req, without))
+	}
 	fields["keep_alive"], _ = json.Marshal(c.KeepAlive)
 	with, err := json.Marshal(fields)
 	if err != nil {
-		return next(withBody(req, body))
+		return next(withBody(req, without))
 	}
 	resp, err := next(withBody(req, with))
 	if err != nil || resp.StatusCode != http.StatusBadRequest {
@@ -86,7 +107,7 @@ func (c OpenAICompat) addKeepAlive(req *http.Request, next option.MiddlewareNext
 		return resp, nil
 	}
 	keepAliveRefused.Store(c.BaseURL, true)
-	return next(withBody(req, body))
+	return next(withBody(req, without))
 }
 
 // refusesKeepAlive says a 400's body refuses the keep_alive field (by name,

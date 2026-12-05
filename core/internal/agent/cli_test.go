@@ -104,8 +104,12 @@ func TestEffortReachesClaudeCode(t *testing.T) {
 	if effort("default") != "" || effort("max") != "max" {
 		t.Fatal(`"default" means no effort`)
 	}
-	if _, err := (&Genkit{}).Run(context.Background(), Job{Effort: "high"}); err == nil || !strings.Contains(err.Error(), "effort") {
-		t.Fatalf("claude-api backend must reject effort: %v", err)
+	anthropicJob := Job{Name: "r", Source: "---\nmodel: anthropic/claude-sonnet-5-5\n---\nGo.", MaxTurns: 3, Effort: "high"}
+	if _, err := (&Genkit{APIKey: "sk-ant-test"}).Run(context.Background(), anthropicJob); err == nil || !strings.Contains(err.Error(), "effort") {
+		t.Fatalf("Anthropic API models must reject effort: %v", err)
+	}
+	if _, err := (&ClaudeCode{Path: "/bin/claude"}).Command(context.Background(), CLIRun{Effort: "none", MCP: MCPEndpoint{Name: "autono"}}); err == nil || !strings.Contains(err.Error(), "local backend") {
+		t.Fatalf(`Claude Code must reject effort "none": %v`, err)
 	}
 }
 
