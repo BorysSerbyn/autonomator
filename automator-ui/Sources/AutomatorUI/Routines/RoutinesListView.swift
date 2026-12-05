@@ -37,10 +37,12 @@ final class RoutinesModel: ObservableObject {
     /// A new run status. The list itself changes only with what the routines
     /// are (a run finishing, a routine paused or deleted), so it's re-read then.
     func update(_ status: RunStatus?) {
-        let before = self.status?.routines.map { [$0.name, $0.lastRun?.outcome.rawValue, String($0.enabled)] }
-        let after = status?.routines.map { [$0.name, $0.lastRun?.outcome.rawValue, String($0.enabled)] }
+        let shape = { (s: RunStatus?) in
+            s?.routines.map { [$0.name, $0.lastRun?.outcome.rawValue, String($0.enabled)] }
+        }
+        let changed = shape(self.status) != shape(status) || self.status?.rowsRevisions != status?.rowsRevisions
         self.status = status
-        if before != after { load() }
+        if changed { load() }
     }
 }
 
@@ -64,27 +66,19 @@ struct RoutinesListView: View {
                     Banner(
                         title: "Couldn't read the routines", message: error, systemImage: "xmark.octagon.fill",
                         tint: .red)
-                } else if model.loaded && model.routines.isEmpty {
-                    SettingsCard {
-                        Text("No routines installed.")
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity)
-                            .padding(24)
-                    }
-                } else if !model.routines.isEmpty {
-                    SettingsCard {
-                        ForEach(Array(model.routines.enumerated()), id: \.element.name) { index, routine in
-                            if index > 0 { Divider().padding(.leading, 38) }
-                            HStack(spacing: 0) {
-                                RoutineListRow(routine: routine, status: model.status?.routine(routine.name)) {
-                                    openRoutine(routine.name)
-                                }
-                                if routine.turnOn == true {
-                                    TurnOnButton { turnOn(routine.name) }
-                                }
-                            }
+                } else {
+                    let sections = RemoteSection.grouped(model.routines)
+                    if model.loaded && sections[0].rows.isEmpty {
+                        SettingsCard {
+                            Text("No routines installed.")
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity)
+                                .padding(24)
                         }
+                    } else if !sections[0].rows.isEmpty {
+                        RowsCard(rows: sections[0].rows, row: row)
                     }
+                    RemoteSectionsView(sections: Array(sections.dropFirst()), status: model.status, row: row)
                 }
             }
             .padding(20)
@@ -93,6 +87,17 @@ struct RoutinesListView: View {
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .frame(minWidth: 520, idealWidth: 600, minHeight: 320, idealHeight: 460)
+    }
+
+    private func row(_ routine: RoutineInfo) -> some View {
+        HStack(spacing: 0) {
+            RoutineListRow(routine: routine, status: model.status?.routine(routine.name)) {
+                openRoutine(routine.name)
+            }
+            if routine.turnOn == true, !routine.isRemote {
+                TurnOnButton { turnOn(routine.name) }
+            }
+        }
     }
 
     private var header: some View {

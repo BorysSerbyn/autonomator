@@ -36,6 +36,8 @@ type RoutineInfo struct {
 	Description string `json:"description,omitempty"`
 	// Permissions are what the OS must allow it, with their state.
 	Permissions []PermissionNeed `json:"permissions,omitempty"`
+	Remote      string           `json:"remote,omitempty"`
+	RemoteState string           `json:"remoteState,omitempty"`
 }
 
 // RoutineDetail is a routine in full (`routines show --json`): its row, and
@@ -172,7 +174,7 @@ type Memory struct {
 // together, with its effective settings (`routines list --kind all`).
 func (c CLI) Routines() ([]RoutineInfo, error) {
 	var out []RoutineInfo
-	return out, c.call(&out, "routines", "list", "--kind", "all", "--local")
+	return out, c.call(&out, "routines", "list", "--kind", "all")
 }
 
 // Routine is one routine in full (`routines show`).

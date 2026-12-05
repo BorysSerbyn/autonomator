@@ -62,7 +62,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             var delivered: [String] = []
             for note in fresh {
                 let content = UNMutableNotificationContent()
-                content.title = note.title
+                content.title = note.displayTitle
                 content.body = note.body ?? ""
                 content.sound = .default
                 content.userInfo = ["id": note.id]

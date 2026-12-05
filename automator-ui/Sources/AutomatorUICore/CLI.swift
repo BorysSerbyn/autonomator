@@ -195,7 +195,7 @@ public struct CLI: Sendable {
 
     /// Every routine with its effective settings (`routines list`).
     public func routines() -> Result<[Components.Schemas.RoutineInfo], Failure> {
-        call([Components.Schemas.RoutineInfo].self, ["routines", "list", "--kind", "all", "--local"])
+        call([Components.Schemas.RoutineInfo].self, ["routines", "list", "--kind", "all"])
     }
 
     /// One routine in full (`routines show`).
@@ -348,7 +348,7 @@ public struct CLI: Sendable {
     /// The app's own notifications not delivered yet, oldest first
     /// (`notifications list --pending`).
     public func pendingNotifications() -> Result<[CoreNotification], Failure> {
-        call([CoreNotification].self, ["notifications", "list", "--pending", "--local"])
+        call([CoreNotification].self, ["notifications", "list", "--pending"])
     }
 
     /// Records that notifications were shown.

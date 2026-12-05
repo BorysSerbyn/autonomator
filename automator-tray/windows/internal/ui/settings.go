@@ -37,6 +37,7 @@ type Settings struct {
 	loginError string
 	usage      *cli.Report
 	usageError string
+	remotes    *remotes
 	// expanded are the groups open (their key tree ids): top-level groups
 	// start open, subgroups closed.
 	expanded       map[string]bool
@@ -51,6 +52,7 @@ type Settings struct {
 func NewSettings(c cli.CLI, win fyne.Window, async Async, appName string) *Settings {
 	s := &Settings{cli: c, win: win, async: async, appName: appName, now: time.Now,
 		errors: map[string]string{}, expanded: map[string]bool{}}
+	s.remotes = newRemotes(c, win, async, s.refresh, func() time.Time { return s.now() })
 	s.scroll = container.NewVScroll(container.NewVBox())
 	s.refresh()
 	return s
@@ -98,6 +100,7 @@ func (s *Settings) Load() {
 		}
 	})
 	s.LoadUsage()
+	s.remotes.load()
 }
 
 // LoadUsage reads LLM usage; only the latest answer counts.
@@ -194,7 +197,8 @@ func (s *Settings) render() fyne.CanvasObject {
 	if s.loadError != "" {
 		return container.NewVBox(banner("No settings", s.loadError))
 	}
-	box := container.NewVBox(card(false, s.startAtLogin()), card(false, usageView(s.usage, s.usageError, s.now())...))
+	box := container.NewVBox(card(false, s.startAtLogin()), card(false, usageView(s.usage, s.usageError, s.now())...),
+		s.remotes.view())
 	for _, g := range keyTree(s.settings) {
 		box.Add(s.groupView(g))
 	}

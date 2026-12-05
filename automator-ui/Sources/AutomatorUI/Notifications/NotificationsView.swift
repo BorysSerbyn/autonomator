@@ -228,6 +228,7 @@ struct NotificationRow: View {
                                 .font(.body.weight(.semibold))
                                 .lineLimit(1)
                                 .truncationMode(.tail)
+                            if let remote = note.remote, !remote.isEmpty { Tag(text: remote) }
                             Spacer(minLength: 8)
                             Text(Formats.when(note.at))
                                 .font(.subheadline)

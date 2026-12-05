@@ -63,6 +63,7 @@ extension RunStatusReason {
         /// A routine's window, on its run if it names one (a run that
         /// failed); with none, nothing ran (it isn't trusted, say).
         case routine(String, run: String?)
+        case remotes
     }
 
     /// What choosing it opens, from what it's about (nil: nothing).
@@ -70,7 +71,7 @@ extension RunStatusReason {
         if acknowledge == true { return .notifications }
         if setup == true { return .setup }
         if let watcher, !watcher.isEmpty { return .watcher(watcher) }
-        guard let routine, !routine.isEmpty else { return nil }
+        guard let routine, !routine.isEmpty else { return remote?.isEmpty == false ? .remotes : nil }
         let run = run?.isEmpty == false ? run : nil
         return hook == true ? .hook(routine, run: run) : .routine(routine, run: run)
     }

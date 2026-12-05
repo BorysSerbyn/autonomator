@@ -86,6 +86,7 @@ struct RoutineDetailView: View {
                         .foregroundStyle(model.entry?.health == "error" ? Color.red : Color.secondary)
                         .textSelection(.enabled)
                 }
+                RemoteNote(row: model.detail)
             }
             Spacer(minLength: 12)
             controls.disabled(model.working || model.detail == nil)
@@ -120,7 +121,7 @@ struct RoutineDetailView: View {
             .help(runHelp)
         }
         if let detail = model.detail {
-            if detail.turnOn == true {
+            if detail.turnOn == true, !model.isRemote {
                 Button(action: model.startTurnOn) {
                     Label("Turn On…", systemImage: "power")
                 }
@@ -136,15 +137,18 @@ struct RoutineDetailView: View {
             }
         }
         Menu {
-            if model.detail?.turnOn == false, model.detail?.enabled == false {
+            if model.detail?.turnOn == false || model.isRemote, model.detail?.enabled == false {
                 Button("Resume") { model.setPaused(false) }
             }
             Button("Export Logs…") { Task { await model.bugReport.exportLogs() } }
                 .help("Save its latest runs' logs as a zip, secrets redacted, and show it in Finder")
-            Button("Report a Bug…", action: model.bugReport.start)
-                .help("Open a new issue on GitHub about it, filled in, to submit from your own account")
-            Divider()
-            Button("Delete…", role: .destructive) { confirmingDelete = true }
+            Group {
+                Button("Report a Bug…", action: model.bugReport.start)
+                    .help("Open a new issue on GitHub about it, filled in, to submit from your own account")
+                Divider()
+                Button("Delete…", role: .destructive) { confirmingDelete = true }
+            }
+            .disabled(model.isRemote)
         } label: {
             Image(systemName: "ellipsis.circle")
         }
@@ -271,6 +275,7 @@ struct RoutineAccess: View {
             builtinTools: surface?.builtinTools ?? detail.builtinTools, folder: surface?.folder ?? detail.folder,
             program: model.trustReview?.program ?? detail.program,
             review: model.trustReview, error: model.trustError, trust: nil, working: model.working)
+        guard !model.isRemote else { return view }
         view.signIn = SignInAction(working: model.signingIn != nil, error: model.signInError) { [model] in
             model.signIn(model.name)
         }

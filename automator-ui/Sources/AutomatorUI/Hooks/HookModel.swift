@@ -92,14 +92,17 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
 
     /// Its entry in run status (health, summary, last run, problem).
     var entry: RoutineStatus? { status?.hook(name) }
-    var running: Bool { [.running, .queued].contains(entry?.lastRun?.outcome) }
+    var running: Bool { [.running, .queued].contains((entry?.lastRun ?? detail?.lastRun)?.outcome) }
     var isProgram: Bool { detail?.isProgram ?? false }
     /// The tabs it has: a program hook has no memories.
-    var tabs: [Tab] { Tab.allCases.filter { $0 != .memories || !isProgram } }
+    var isRemote: Bool { detail?.isRemote ?? false }
+    var tabs: [Tab] {
+        isRemote ? [.overview, .runs] : Tab.allCases.filter { $0 != .memories || !isProgram }
+    }
 
     func load() {
         loadDetail()
-        loadSettings()
+        if detail != nil, !isRemote { loadSettings() }
         loadRuns()
     }
 
@@ -108,8 +111,10 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
     func update(_ status: RunStatus?) {
         defer { pending.settle() }
         let before = entry
+        let revisions = self.status?.rowsRevisions
         self.status = status
-        if entry?.lastRun != before?.lastRun || entry?.problem != before?.problem {
+        if entry?.lastRun != before?.lastRun || entry?.problem != before?.problem || status?.rowsRevisions != revisions
+        {
             loadDetail()
             loadRuns()
             Task { await turnOn.statusChanged() }
@@ -140,15 +145,16 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
             switch await cli.background({ [name] in $0.hook(name) }) {
             case .success(let detail):
                 defer { pending.settle() }
+                if self.detail == nil, !detail.isRemote { loadSettings() }
                 granter.saw(detail.permissions ?? [])
                 if !(detail.permissions ?? []).blocking.isEmpty { watchPermissions() }
                 if self.detail == nil, sampleEvent.isEmpty { sampleEvent = HookWords.sampleEvent(detail.on) }
                 self.detail = detail
                 loadError = nil
-                if !detail.isProgram, memories == nil, memoryError == nil { loadMemories() }
+                if !detail.isProgram, !detail.isRemote, memories == nil, memoryError == nil { loadMemories() }
                 if reviewWhenLoaded {
                     reviewWhenLoaded = false
-                    if detail.turnOn == true { turnOn.start() }
+                    if detail.turnOn == true, !detail.isRemote { turnOn.start() }
                 }
             case .failure(let failure):
                 loadError = failure.message
@@ -325,7 +331,7 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
 
     func toggleAccess() {
         withAnimation(.easeInOut(duration: 0.18)) { accessOpen.toggle() }
-        if accessOpen, trustReview == nil { loadTrust() }
+        if accessOpen, trustReview == nil, !isRemote { loadTrust() }
     }
 
     func loadTrust() {
