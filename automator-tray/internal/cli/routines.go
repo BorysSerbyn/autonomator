@@ -187,10 +187,17 @@ func (c CLI) RoutineSettings(name string) ([]Setting, error) {
 	return out, c.call(&out, "settings", "list", "--routine", name)
 }
 
+// RunsPage is a page of a routine's history (`runs <routine> --json`).
+type RunsPage struct {
+	Runs []RunSummary `json:"runs"`
+	More bool         `json:"more"`
+	Next string       `json:"next,omitempty"`
+}
+
 // Runs is a routine's run history, newest first (`runs <routine> --limit`).
 func (c CLI) Runs(routine string, limit int) ([]RunSummary, error) {
-	var out []RunSummary
-	return out, c.call(&out, "runs", routine, "--limit", strconv.Itoa(limit))
+	var out RunsPage
+	return out.Runs, c.call(&out, "runs", routine, "--limit", strconv.Itoa(limit))
 }
 
 // Run is one run in full (`runs show`).

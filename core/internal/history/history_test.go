@@ -111,3 +111,33 @@ func TestNamesStayInTheHistory(t *testing.T) {
 		}
 	}
 }
+
+func TestListPage(t *testing.T) {
+	dir := t.TempDir()
+	for i := range 5 {
+		if err := Save(dir, Entry{Routine: "standup", StartedAt: t0.Add(time.Duration(i) * time.Minute), Outcome: runstatus.OutcomeSuccess}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first, err := ListPage(dir, Filter{Limit: 2}, "")
+	if err != nil || len(first.Runs) != 2 || !first.More || first.Next != first.Runs[1].ID || first.Runs[0].StartedAt != t0.Add(4*time.Minute) {
+		t.Fatalf("%v %+v", err, first)
+	}
+	if err := Save(dir, Entry{Routine: "standup", StartedAt: t0.Add(time.Hour), Outcome: runstatus.OutcomeSuccess}); err != nil {
+		t.Fatal(err)
+	}
+	second, err := ListPage(dir, Filter{Limit: 2}, first.Next)
+	if err != nil || len(second.Runs) != 2 || !second.More || second.Runs[0].StartedAt != t0.Add(2*time.Minute) {
+		t.Fatalf("a new run moved the page: %v %+v", err, second)
+	}
+	last, err := ListPage(dir, Filter{Limit: 2}, second.Next)
+	if err != nil || len(last.Runs) != 1 || last.More || last.Next != "" {
+		t.Fatalf("%v %+v", err, last)
+	}
+	if all, _ := ListPage(dir, Filter{}, ""); len(all.Runs) != 6 || all.More {
+		t.Fatalf("no limit: %+v", all)
+	}
+	if _, err := ListPage(dir, Filter{Limit: 2}, "standup/2020-01-01T000000"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("an unknown run: %v", err)
+	}
+}

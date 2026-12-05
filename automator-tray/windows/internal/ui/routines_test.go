@@ -171,7 +171,7 @@ func TestTurningOnARoutine(t *testing.T) {
 		"routines show digest --json":           "@routine-digest.json",
 		"routines trust digest --check --json":  "@trust-digest.json",
 		"settings list --routine digest --json": "[]",
-		"runs digest --limit 50 --json":         "[]",
+		"runs digest --limit 50 --json":         `{"runs":[]}`,
 		"memory list --routine digest --json":   "[]",
 	})
 	c := r.Content()
@@ -201,7 +201,7 @@ func TestTurningOnSaysWhyItCouldnt(t *testing.T) {
 		"routines trust digest --check --json":        "!notify: it needs a sign-in",
 		"routines trust digest --yes --resume --json": "!the config file is locked",
 		"settings list --routine digest --json":       "[]",
-		"runs digest --limit 50 --json":               "[]",
+		"runs digest --limit 50 --json":               `{"runs":[]}`,
 		"memory list --routine digest --json":         "[]",
 	})
 	test.Tap(button(t, r.Content(), "Turn On…"))

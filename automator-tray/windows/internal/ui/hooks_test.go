@@ -172,7 +172,7 @@ func TestFiringAHook(t *testing.T) {
 var briefReplies = map[string]string{
 	"hooks show brief --json":              "@hook-brief.json",
 	"settings list --routine brief --json": "[]",
-	"runs brief --limit 50 --json":         "[]",
+	"runs brief --limit 50 --json":         `{"runs":[]}`,
 	"memory list --routine brief --json":   "@memories-standup.json",
 	"hooks trust brief --check --json":     "@trust-hook-brief.json",
 }

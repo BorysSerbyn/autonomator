@@ -101,6 +101,12 @@ commands:
       - name: --json
         type: bool
         usage: machine-readable output
+      - name: --local
+        type: bool
+        usage: only this core's rows, not its remotes'
+      - name: --remote
+        type: string
+        usage: only this remote's rows (as it last gave them)
     jsonOutput: cli/hooks-list.schema.json
   - command: hooks logs
     usage: autono hooks logs <hook> [flags]
@@ -580,6 +586,12 @@ commands:
       - name: --kind
         type: string
         usage: llm (the default), program, or all
+      - name: --local
+        type: bool
+        usage: only this core's rows, not its remotes'
+      - name: --remote
+        type: string
+        usage: only this remote's rows (as it last gave them)
     jsonOutput: cli/routines-list.schema.json
   - command: routines logs
     usage: autono routines logs <routine> [flags]
@@ -714,6 +726,9 @@ commands:
       autono runs standup --since 7d
       autono runs show standup/2026-11-19T092022
     flags:
+      - name: --before
+        type: string
+        usage: the page after this run (a run ID, as next gives it)
       - name: --json
         type: bool
         usage: machine-readable output
@@ -721,6 +736,9 @@ commands:
         type: int
         default: "50"
         usage: at most this many runs (0 = all)
+      - name: --remote
+        type: string
+        usage: this remote's runs, asked of it now
       - name: --since
         type: string
         usage: 'only runs started after this: a duration back (7d, 12h) or a date (2026-11-17)'
@@ -1021,6 +1039,12 @@ commands:
       - name: --json
         type: bool
         usage: machine-readable output
+      - name: --local
+        type: bool
+        usage: only this core's rows, not its remotes'
+      - name: --remote
+        type: string
+        usage: only this remote's rows (as it last gave them)
     jsonOutput: cli/watchers-list.schema.json
   - command: watchers pause
     usage: autono watchers pause <watcher> [flags]

@@ -29,15 +29,18 @@ func newStartCmd() *cobra.Command {
 		Annotations: map[string]string{annNotReadOnly: "it runs a routine"},
 		Args:        cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			x, err := a.Find(args[0])
+			out, err := remoteOr(cmd, a, args, func() (StartOutput, error) {
+				x, err := a.Find(args[0])
+				if err != nil {
+					return StartOutput{}, err
+				}
+				if err := a.CheckRun(x, dryRun); err != nil {
+					return StartOutput{}, err
+				}
+				return StartOutput{Routine: x.Name(), DryRun: dryRun, Log: a.Layout.StartLog()},
+					startDetached(a, withDryRun([]string{"run", x.Name()}, dryRun))
+			})
 			if err != nil {
-				return err
-			}
-			if err := a.CheckRun(x, dryRun); err != nil {
-				return err
-			}
-			out := StartOutput{Routine: x.Name(), DryRun: dryRun, Log: a.Layout.StartLog()}
-			if err := startDetached(a, withDryRun([]string{"run", x.Name()}, dryRun)); err != nil {
 				return err
 			}
 			if wantsJSON(cmd) {
@@ -47,13 +50,13 @@ func newStartCmd() *cobra.Command {
 			if dryRun {
 				kind = "Started a dry run of"
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "%s %s in the background (log: %s).\n", kind, x.Name(), out.Log)
+			fmt.Fprintf(cmd.OutOrStdout(), "%s %s in the background (log: %s).\n", kind, out.Routine, out.Log)
 			return nil
 		}),
 	}
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "intercept every side-effecting tool call (nothing is posted or written); a program that writes gets --dry-run")
 	jsonFlag(cmd.Flags(), StartOutput{})
-	return cmd
+	return onRemotes(cmd, "")
 }
 
 func withDryRun(args []string, dryRun bool) []string {

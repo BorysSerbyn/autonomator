@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -146,11 +147,48 @@ func List(dir string, f Filter) ([]Summary, error) {
 		}
 		out = append(out, s)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].StartedAt.After(out[j].StartedAt) })
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].StartedAt.Equal(out[j].StartedAt) {
+			return out[i].StartedAt.After(out[j].StartedAt)
+		}
+		return out[i].ID > out[j].ID
+	})
 	if f.Limit > 0 && len(out) > f.Limit {
 		out = out[:f.Limit]
 	}
 	return out, nil
+}
+
+// Page is a page of runs, newest first; Next is the run to continue before, when there are More.
+type Page struct {
+	Runs []Summary `json:"runs"`
+	More bool      `json:"more"`
+	Next string    `json:"next,omitempty"`
+}
+
+// ListPage is List a page at a time: at most f.Limit runs, from just before the run before (the start when empty).
+func ListPage(dir string, f Filter, before string) (Page, error) {
+	limit := f.Limit
+	f.Limit = 0
+	all, err := List(dir, f)
+	if err != nil {
+		return Page{}, err
+	}
+	if before != "" {
+		i := slices.IndexFunc(all, func(s Summary) bool { return s.ID == before })
+		if i < 0 {
+			return Page{}, fmt.Errorf("%w: %s", ErrNotFound, before)
+		}
+		all = all[i+1:]
+	}
+	p := Page{Runs: all}
+	if p.Runs == nil {
+		p.Runs = []Summary{}
+	}
+	if limit > 0 && len(all) > limit {
+		p.Runs, p.More, p.Next = all[:limit], true, all[limit-1].ID
+	}
+	return p, nil
 }
 
 // ErrNotFound means no run has that ID.

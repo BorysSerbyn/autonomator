@@ -61,6 +61,12 @@ func (s *automatorServer) serve(ctx context.Context, in io.Reader, out io.Writer
 					return remote.Ran{}, fmt.Errorf("%s: serve acts on this core only, never on its remotes", v)
 				}
 			}
+			if _, ok := args["remote"]; ok {
+				return remote.Ran{}, errors.New("serve acts on this core only, never on its remotes")
+			}
+			if t.cmd.Flags().Lookup("local") != nil {
+				extra = append(extra, "--local")
+			}
 			cmd, err := s.command(ctx, t, args, extra...)
 			if err != nil {
 				return remote.Ran{}, err

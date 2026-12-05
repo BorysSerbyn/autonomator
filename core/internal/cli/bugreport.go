@@ -120,7 +120,10 @@ func newLogsCmd(hook bool) *cobra.Command {
 		Example: "  " + product.Command + " " + what + "s logs standup\n  " + product.Command + " " + what + "s logs standup --since 2d --out ~/Desktop/standup.zip",
 		Args:    cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			res, err := exportLogs(a, subject{name: args[0], hook: hook}, o, out, time.Now())
+			res, err := remoteLogs(cmd, a, args, subject{name: args[0], hook: hook}, out)
+			if res == nil && err == nil {
+				res, err = exportLogs(a, subject{name: args[0], hook: hook}, o, out, time.Now())
+			}
 			if err != nil {
 				return err
 			}
@@ -139,7 +142,39 @@ func newLogsCmd(hook bool) *cobra.Command {
 	cmd.Flags().StringVar(&out, "out", "", "write the zip here (default: the app's reports folder, kept a week)")
 	hideFromMCP(cmd, "out") // a path on my disk isn't a client's business
 	jsonFlag(cmd.Flags(), LogsOutput{})
-	return cmd
+	return onRemotes(cmd, "")
+}
+
+func remoteLogs(cmd *cobra.Command, a *engine.App, args []string, s subject, out string) (*LogsOutput, error) {
+	res, o, ok, err := onRemote(cmd, a, args)
+	if !ok || err != nil {
+		return nil, err
+	}
+	var logs LogsOutput
+	if err := decodeAnswer(res, o, &logs); err != nil {
+		return nil, err
+	}
+	if logs.Path, err = logsPath(a, s, out, time.Now()); err != nil {
+		return nil, err
+	}
+	return &logs, os.WriteFile(logs.Path, res.File, 0o600)
+}
+
+// logsPath is where a logs zip goes: out, or the reports folder.
+func logsPath(a *engine.App, s subject, out string, now time.Time) (string, error) {
+	if out != "" {
+		return out, nil
+	}
+	dir := a.Layout.Reports()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	pruneReports(dir, now)
+	prefix := ""
+	if s.hook {
+		prefix = "hook-"
+	}
+	return filepath.Join(dir, prefix+strings.ReplaceAll(s.name, ":", "-")+"-logs-"+now.Format("2006-01-02T150405")+".zip"), nil
 }
 
 func newReportCmd(hook bool) *cobra.Command {
@@ -358,17 +393,9 @@ func exportLogs(a *engine.App, s subject, o logOptions, out string, now time.Tim
 
 // write writes the zip to out, or the reports folder.
 func (c *collected) write(a *engine.App, out string) (*LogsOutput, error) {
-	if out == "" {
-		dir := a.Layout.Reports()
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			return nil, err
-		}
-		pruneReports(dir, c.now)
-		prefix := ""
-		if c.subject.hook {
-			prefix = "hook-"
-		}
-		out = filepath.Join(dir, prefix+c.subject.name+"-logs-"+c.now.Format("2006-01-02T150405")+".zip")
+	out, err := logsPath(a, c.subject, out, c.now)
+	if err != nil {
+		return nil, err
 	}
 	files := c.files(a)
 	f, err := os.OpenFile(out, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)

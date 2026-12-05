@@ -6,6 +6,17 @@
       "name": {
         "type": "string"
       },
+      "remote": {
+        "type": "string"
+      },
+      "remoteState": {
+        "type": "string",
+        "enum": [
+          "connected",
+          "unreachable",
+          "incompatible"
+        ]
+      },
       "kind": {
         "type": "string",
         "enum": [

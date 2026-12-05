@@ -37,7 +37,7 @@ var readOnlyCommands = []string{
 
 var fileCommands = []string{"routines logs", "hooks logs"}
 
-var addedFlags = map[string]string{"hooks fire": "--detach", "doctor": "--local"}
+var addedFlags = map[string]string{"hooks fire": "--detach"}
 
 // Commands are the CLI commands serve runs, by path.
 func Commands(readOnly bool) []string {

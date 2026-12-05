@@ -330,7 +330,7 @@ func TestTypesMatchTheContracts(t *testing.T) {
 		"paths.schema.json":               Paths{},
 		"routines-list.schema.json":       []RoutineInfo{},
 		"routines-show.schema.json":       RoutineDetail{},
-		"runs.schema.json":                []RunSummary{},
+		"runs.schema.json":                RunsPage{},
 		"runs-show.schema.json":           RunEntry{},
 		"memory-list.schema.json":         []Memory{},
 		"hooks-list.schema.json":          []HookInfo{},

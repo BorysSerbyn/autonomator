@@ -589,6 +589,14 @@ components:
         rate:
           description: Rate is how many runs it may start in any hour.
           type: integer
+        remote:
+          type: string
+        remoteState:
+          enum:
+            - connected
+            - unreachable
+            - incompatible
+          type: string
         servers:
           description: |-
             Servers, Tools, BuiltinTools and Model are an LLM hook's, as an LLM
@@ -697,6 +705,14 @@ components:
         rate:
           description: Rate is how many runs it may start in any hour.
           type: integer
+        remote:
+          type: string
+        remoteState:
+          enum:
+            - connected
+            - unreachable
+            - incompatible
+          type: string
         servers:
           description: |-
             Servers, Tools, BuiltinTools and Model are an LLM hook's, as an LLM
@@ -1247,6 +1263,22 @@ components:
           type: array
       required:
         - overridden
+      type: object
+    Page:
+      additionalProperties: false
+      description: Page is a page of runs, newest first; Next is the run to continue before, when there are More.
+      properties:
+        more:
+          type: boolean
+        next:
+          type: string
+        runs:
+          items:
+            $ref: '#/components/schemas/Summary'
+          type: array
+      required:
+        - runs
+        - more
       type: object
     Param:
       additionalProperties: false
@@ -2091,6 +2123,14 @@ components:
         program:
           $ref: '#/components/schemas/ProgramInfo'
           description: 'Program is a program''s own: what runs and with what.'
+        remote:
+          type: string
+        remoteState:
+          enum:
+            - connected
+            - unreachable
+            - incompatible
+          type: string
         schedule:
           description: Schedule is the cron schedule; absent for routines run only by hand.
           type: string
@@ -2211,6 +2251,14 @@ components:
         program:
           $ref: '#/components/schemas/ProgramInfo'
           description: 'Program is a program''s own: what runs and with what.'
+        remote:
+          type: string
+        remoteState:
+          enum:
+            - connected
+            - unreachable
+            - incompatible
+          type: string
         schedule:
           description: Schedule is the cron schedule; absent for routines run only by hand.
           type: string
@@ -3530,6 +3578,14 @@ components:
           items:
             $ref: '#/components/schemas/PermissionNeed'
           type: array
+        remote:
+          type: string
+        remoteState:
+          enum:
+            - connected
+            - unreachable
+            - incompatible
+          type: string
         secrets:
           items:
             $ref: '#/components/schemas/ProgramSecret'
@@ -3659,6 +3715,14 @@ components:
           items:
             $ref: '#/components/schemas/PermissionNeed'
           type: array
+        remote:
+          type: string
+        remoteState:
+          enum:
+            - connected
+            - unreachable
+            - incompatible
+          type: string
         secrets:
           items:
             $ref: '#/components/schemas/ProgramSecret'

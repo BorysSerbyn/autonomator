@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,6 +14,24 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
+
+// cliJSON runs a command with --json and decodes what it prints on stdout.
+func cliJSON[T any](t *testing.T, cfg string, args ...string) T {
+	t.Helper()
+	root := NewRoot(nil)
+	var out, errOut bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&errOut)
+	root.SetArgs(append([]string{"--config", cfg}, append(args, "--json")...))
+	if err := root.Execute(); err != nil {
+		t.Fatalf("%v\n%s%s", err, out.String(), errOut.String())
+	}
+	var v T
+	if err := json.Unmarshal(out.Bytes(), &v); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	return v
+}
 
 // cli runs the command line against a fresh root with config at cfg.
 func cli(t *testing.T, cfg string, args ...string) (string, error) {

@@ -205,7 +205,7 @@ public struct CLI: Sendable {
 
     /// A routine's run history, newest first (`runs <routine>`).
     public func runs(_ routine: String, limit: Int) -> Result<[Components.Schemas.Summary], Failure> {
-        call([Components.Schemas.Summary].self, ["runs", routine, "--limit", String(limit)])
+        call(Components.Schemas.Page.self, ["runs", routine, "--limit", String(limit)]).map(\.runs)
     }
 
     /// One run in full: its result, writes and final text (`runs show`).

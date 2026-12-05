@@ -1,4 +1,24 @@
-[
- {"id": "standup/2026-11-21T092001", "routine": "standup", "trigger": "schedule", "startedAt": "2026-11-21T09:20:01Z", "outcome": "success", "toolCalls": 2, "backend": "claude-api", "costUsd": 0.0421},
- {"id": "standup/2026-11-20T092001", "routine": "standup", "trigger": "manual", "startedAt": "2026-11-20T09:20:01Z", "outcome": "failed", "reason": "Slack said: not_in_channel", "toolCalls": 1}
-]
+{
+  "runs": [
+    {
+      "id": "standup/2026-11-21T092001",
+      "routine": "standup",
+      "trigger": "schedule",
+      "startedAt": "2026-11-21T09:20:01Z",
+      "outcome": "success",
+      "toolCalls": 2,
+      "backend": "claude-api",
+      "costUsd": 0.0421
+    },
+    {
+      "id": "standup/2026-11-20T092001",
+      "routine": "standup",
+      "trigger": "manual",
+      "startedAt": "2026-11-20T09:20:01Z",
+      "outcome": "failed",
+      "reason": "Slack said: not_in_channel",
+      "toolCalls": 1
+    }
+  ],
+  "more": false
+}
