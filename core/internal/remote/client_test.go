@@ -1,6 +1,7 @@
 package remote
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,11 +12,10 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -232,13 +232,25 @@ func TestHelloTimeout(t *testing.T) {
 	}
 }
 
+type pings struct {
+	io.Writer
+	sent atomic.Int64
+}
+
+func (p *pings) Write(b []byte) (int, error) {
+	if bytes.Contains(b, []byte(`"type":"ping"`)) {
+		p.sent.Add(1)
+	}
+	return p.Writer.Write(b)
+}
+
 func TestEventsAreNeverDropped(t *testing.T) {
 	dir := t.TempDir()
-	notes := filepath.Join(dir, "notifications.json")
 	fromServer, toClient := io.Pipe()
 	fromClient, toServer := io.Pipe()
-	srv := &Server{In: fromClient, Out: toClient, RunStatus: filepath.Join(dir, "run-status.json"), Notifications: notes,
-		Poll: 5 * time.Millisecond, Ping: time.Hour, Run: answering(`[]`)}
+	out := &pings{Writer: toClient}
+	srv := &Server{In: fromClient, Out: out, RunStatus: filepath.Join(dir, "run-status.json"), Notifications: filepath.Join(dir, "notifications.json"),
+		Poll: time.Hour, Ping: time.Millisecond, Run: answering(`[]`)}
 	go func() {
 		_ = srv.Serve(context.Background())
 		_ = toClient.Close()
@@ -248,26 +260,22 @@ func TestEventsAreNeverDropped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var ns []notifications.Notification
-	for i := range 200 {
-		ns = append(ns, notifications.Notification{ID: fmt.Sprint(i), At: time.Now(), Kind: notifications.KindApp})
-	}
-	if err := atomicfile.WriteJSON(notes, notifications.File{SchemaVersion: notifications.SchemaVersion, Notifications: ns}); err != nil {
-		t.Fatal(err)
-	}
-	time.Sleep(50 * time.Millisecond)
+	time.Sleep(100 * time.Millisecond)
 	if res, err := c.Do(context.Background(), "routines list", nil); err != nil || string(res.Output) != "[]" {
 		t.Fatalf("an answer behind unread events: %v %+v", err, res)
 	}
-	got := 0
-	for got < len(ns) {
+	sent := out.sent.Load()
+	if sent < 20 {
+		t.Fatalf("only %d pings sent", sent)
+	}
+	for got := int64(0); got < sent; {
 		select {
 		case m := <-c.Events():
-			if m.Type == "notification" {
+			if m.Type == "ping" {
 				got++
 			}
 		case <-time.After(5 * time.Second):
-			t.Fatalf("%d of %d notifications", got, len(ns))
+			t.Fatalf("%d of %d pings", got, sent)
 		}
 	}
 	_ = c.Close()

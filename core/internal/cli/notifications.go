@@ -58,7 +58,8 @@ func newNotificationsListCmd() *cobra.Command {
 			"acknowledge them first, then the rest, each newest first (with --pending, the order to deliver them in: " +
 			"oldest first). Each has a source: system (the app's own: a run that failed, needs a sign-in, was skipped " +
 			"or missed; an update; setup) or run (what a routine or hook asked for in its run, through a plugin such " +
-			"as notify_me, or a program's $PA_NOTIFY); and waiting, while it waits for `notifications ack`.",
+			"as notify_me, or a program's $PA_NOTIFY); and waiting, while it waits for `notifications ack`. A remote's are " +
+			"those of its last snapshot (the newest and the oldest waiting); --remote with --before asks it for the next page.",
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
@@ -71,7 +72,7 @@ func newNotificationsListCmd() *cobra.Command {
 			if limit < 0 {
 				return errors.New("--limit can't be negative")
 			}
-			list, err := a.ListNotifications(scope.sources(a), filter, limit)
+			list, err := listNotifications(cmd, a, scope, filter, limit)
 			if err != nil {
 				return err
 			}
@@ -101,9 +102,22 @@ func newNotificationsListCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&filter.Acknowledged, "acknowledged", false, "only those I've acknowledged")
 	cmd.Flags().StringVar(&filter.Source, "source", "", "only those of a source: system (the app's own) or run (what a routine or hook asked for)")
 	cmd.Flags().IntVar(&limit, "limit", 0, "at most this many, the first in the order listed (0: all)")
+	cmd.Flags().StringVar(&filter.Before, "before", "", "the page after this notification (an ID); with --remote, asked of the remote now")
 	scope.flags(cmd)
 	jsonFlag(cmd.Flags(), []notifications.ListedNotification{})
 	return cmd
+}
+
+func listNotifications(cmd *cobra.Command, a *engine.App, scope listScope, filter notifications.Filter, limit int) ([]notifications.ListedNotification, error) {
+	if scope.remote == "" || filter.Before == "" {
+		return a.ListNotifications(scope.sources(a), filter, limit)
+	}
+	res, err := forward(cmd, a, scope.remote, "notifications list", nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	list := []notifications.ListedNotification{}
+	return list, decodeAnswer(res, scope.remote, &list)
 }
 
 func newNotificationsDeliveredCmd() *cobra.Command {

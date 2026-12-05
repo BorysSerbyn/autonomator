@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -325,6 +326,52 @@ func TestEvents(t *testing.T) {
 		}
 		must(runstatus.SetSetup(status, nil, t0))
 		s.changes(w, t0)
+		if !readOnly {
+			later := notifications.Notification{ID: "later", At: t0.Add(time.Minute), Kind: notifications.KindApp}
+			again := notifications.Notification{ID: "again", At: t0.Add(2 * time.Minute), Kind: notifications.KindApp}
+			write(before, raced, later, again)
+			if got := types(s.changes(w, t0)); got != "notification" {
+				t.Errorf("two new ones: %q", got)
+			}
+			if got := types(s.changes(w, t0)); got != "" {
+				t.Errorf("none new: %q", got)
+			}
+			write(before, raced)
+		}
+	}
+}
+
+// The window is serve's own answer, from the notifications file, and not read-only.
+func TestWindowAnswer(t *testing.T) {
+	notes := filepath.Join(t.TempDir(), "notifications.json")
+	t0 := time.Now()
+	f := notifications.File{SchemaVersion: notifications.SchemaVersion}
+	for i := range 130 {
+		f.Notifications = append(f.Notifications, notifications.Notification{ID: fmt.Sprint(i), At: t0.Add(time.Duration(i) * time.Second), Kind: notifications.KindRun, Title: "t", Body: "b", Acknowledge: i < 60})
+	}
+	if err := atomicfile.WriteJSON(notes, f); err != nil {
+		t.Fatal(err)
+	}
+	c := serve(t, &Server{Notifications: notes, Run: answering(`[]`)})
+	c.next(t, "hello")
+	res := c.ask(t, WindowCommand, nil)
+	var w notifications.Window
+	if err := json.Unmarshal(res.Output, &w); err != nil || res.ExitCode != 0 {
+		t.Fatalf("%v %+v", err, res)
+	}
+	if w.Count != 130 || w.Waiting != 60 || len(w.Notifications) != 100 || w.Notifications[0].ID != "0" || w.Notifications[99].ID != "129" {
+		t.Fatalf("%d %d %d", w.Count, w.Waiting, len(w.Notifications))
+	}
+	if err := os.WriteFile(notes, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if res := c.ask(t, WindowCommand, nil); res.ExitCode == 0 || res.Error == "" {
+		t.Fatalf("an unreadable file: %+v", res)
+	}
+	ro := serve(t, &Server{Notifications: notes, ReadOnly: true, Run: answering(`[]`)})
+	ro.next(t, "hello")
+	if res := ro.ask(t, WindowCommand, nil); res.ExitCode == 0 || !strings.Contains(res.Error, "doesn't run") {
+		t.Fatalf("read-only: %+v", res)
 	}
 }
 

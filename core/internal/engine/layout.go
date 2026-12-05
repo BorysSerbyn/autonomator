@@ -103,10 +103,13 @@ func (l Layout) Reports() string { return l.in("reports") }
 // RemoteCache is what the scheduler keeps of a remote's latest state.
 func (l Layout) RemoteCache(name string) string { return l.in("remotes", name+".json") }
 
-// RemoteNotifications are a remote's notifications, as the scheduler recorded them.
+// RemoteNotifications is the scheduler's snapshot of a window of a remote's notifications.
 func (l Layout) RemoteNotifications(name string) string {
 	return l.in("remotes", name+".notifications.json")
 }
+
+// RemoteShown is the time up to which a remote's notifications were offered to my frontends.
+func (l Layout) RemoteShown(name string) string { return l.in("remotes", name+".shown.json") }
 
 // StartLog is where runs started with `start` log.
 func (l Layout) StartLog() string { return l.in("start.log") }

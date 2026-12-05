@@ -37,6 +37,9 @@ var readOnlyCommands = []string{
 
 var fileCommands = []string{"routines logs", "hooks logs"}
 
+// WindowCommand answers with the core's notifications.Window; serve answers it itself, and not read-only.
+const WindowCommand = "notifications window"
+
 // Commands are the CLI commands serve runs, by path.
 func Commands(readOnly bool) []string {
 	if readOnly {
@@ -69,7 +72,7 @@ type Server struct {
 type watched struct {
 	status []byte
 	alive  bool
-	seen   map[string]bool
+	newest time.Time
 }
 
 // Serve says hello, then answers requests and sends events until the client goes away.
@@ -145,6 +148,9 @@ func (s *Server) respond(res Response) error {
 
 func (s *Server) answer(ctx context.Context, req Request) Response {
 	res := Response{ID: req.ID, ExitCode: 1}
+	if req.Command == WindowCommand && !s.ReadOnly {
+		return s.window(res)
+	}
 	if !slices.Contains(Commands(s.ReadOnly), req.Command) {
 		res.Error = "serve doesn't run " + req.Command
 		return res
@@ -199,6 +205,19 @@ func (s *Server) shown(command string, ran Ran) (json.RawMessage, error) {
 	return out, nil
 }
 
+func (s *Server) window(res Response) Response {
+	f, err := notifications.Load(s.Notifications)
+	if err == nil {
+		res.Output, err = json.Marshal(f.Window())
+	}
+	if err != nil {
+		res.Error = err.Error()
+		return res
+	}
+	res.ExitCode = 0
+	return res
+}
+
 func reshape[T any](raw []byte, f func(*T) any) (json.RawMessage, error) {
 	var v T
 	if err := json.Unmarshal(raw, &v); err != nil {
@@ -211,6 +230,7 @@ func (s *Server) status(st *runstatus.Status, now time.Time) *runstatus.Status {
 	own := st.Own(now)
 	if s.ReadOnly {
 		own.Waiting = nil
+		own.Reasons = slices.Clone(own.Reasons)
 		for i := range own.Reasons {
 			if own.Reasons[i].Acknowledge {
 				own.Reasons[i].Detail = ""
@@ -243,15 +263,8 @@ func (s *Server) watch(ctx context.Context, w *watched) error {
 }
 
 func (s *Server) start(now time.Time) *watched {
-	w := &watched{seen: map[string]bool{}}
+	w := &watched{newest: now}
 	s.lookStatus(w, now)
-	if f, err := notifications.Load(s.Notifications); err == nil {
-		for _, n := range f.Notifications {
-			if !n.At.After(now) {
-				w.seen[n.ID] = true
-			}
-		}
-	}
 	return w
 }
 
@@ -289,13 +302,14 @@ func (s *Server) newNotifications(w *watched) []Message {
 	if err != nil {
 		return nil
 	}
-	var msgs []Message
-	for i := range f.Notifications {
-		n := &f.Notifications[i]
-		if !w.seen[n.ID] && !n.Setup {
-			w.seen[n.ID] = true
-			msgs = append(msgs, Message{Type: "notification", Notification: n})
+	was := w.newest
+	for _, n := range f.Notifications {
+		if n.At.After(w.newest) {
+			w.newest = n.At
 		}
 	}
-	return msgs
+	if w.newest.Equal(was) {
+		return nil
+	}
+	return []Message{{Type: "notification"}}
 }

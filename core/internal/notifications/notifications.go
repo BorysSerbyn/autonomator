@@ -20,7 +20,6 @@
 package notifications
 
 import (
-	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -142,7 +141,7 @@ type ListedNotification struct {
 	Source string `json:"source" jsonschema:"enum=system,enum=run"`
 	// Waiting is true while it waits for me to acknowledge it.
 	Waiting bool `json:"waiting"`
-	// Remote is the remote that made it, for a copy of a remote's notification ("": this core's own).
+	// Remote is the remote that made it ("": this core's own).
 	Remote string `json:"remote,omitempty"`
 }
 
@@ -156,6 +155,9 @@ type Filter struct {
 	// Pending: only those not delivered yet, in the order to deliver them
 	// (oldest first).
 	Pending bool
+	// Before: only those after this one in the order listed (the next page;
+	// none when it isn't there).
+	Before string
 }
 
 // List is the notifications f matches, in the one order (Sorted; pending
@@ -166,6 +168,13 @@ func (f *File) List(filter Filter, limit int) []ListedNotification {
 	if filter.Pending {
 		list = slices.Clone(f.Notifications)
 		slices.SortStableFunc(list, func(a, b Notification) int { return a.At.Compare(b.At) })
+	}
+	if filter.Before != "" {
+		i := slices.IndexFunc(list, func(n Notification) bool { return n.ID == filter.Before })
+		list = list[i+1:]
+		if i < 0 {
+			list = nil
+		}
 	}
 	for _, n := range list {
 		switch {
@@ -181,6 +190,43 @@ func (f *File) List(filter Filter, limit int) []ListedNotification {
 		out = append(out, ListedNotification{Notification: n, Source: n.Source(), Waiting: n.Waiting()})
 	}
 	return out
+}
+
+// Has is whether f has the notification with this ID.
+func (f *File) Has(id string) bool {
+	return slices.ContainsFunc(f.Notifications, func(n Notification) bool { return n.ID == id })
+}
+
+// WindowSize is how many of the newest, and of the oldest waiting, a Window has.
+const WindowSize = 50
+
+// Window is a bounded part of a core's notifications: the newest WindowSize,
+// the oldest WindowSize waiting, and how many there are, and waiting.
+type Window struct {
+	Notifications []Notification `json:"notifications"`
+	Count         int            `json:"count"`
+	Waiting       int            `json:"waiting"`
+}
+
+// Window is f's Window.
+func (f *File) Window() Window {
+	byAge := slices.Clone(f.Notifications)
+	slices.SortStableFunc(byAge, func(a, b Notification) int { return a.At.Compare(b.At) })
+	waiting := slices.DeleteFunc(slices.Clone(byAge), func(n Notification) bool { return !n.Waiting() })
+	in := map[string]bool{}
+	for _, n := range byAge[max(0, len(byAge)-WindowSize):] {
+		in[n.ID] = true
+	}
+	for _, n := range waiting[:min(len(waiting), WindowSize)] {
+		in[n.ID] = true
+	}
+	w := Window{Notifications: []Notification{}, Count: len(byAge), Waiting: len(waiting)}
+	for _, n := range byAge {
+		if in[n.ID] {
+			w.Notifications = append(w.Notifications, n)
+		}
+	}
+	return w
 }
 
 // Sorted is the notifications in the one order they're listed in: those
@@ -233,72 +279,6 @@ func DropSetup(path string) error {
 }
 
 func isSetup(n Notification) bool { return n.Setup }
-
-// Import records copies of another core's notifications by ID; a new one made at or before deliveredBefore comes delivered.
-func Import(path string, list []Notification, deliveredBefore time.Time, keep Keep, now time.Time) (changed bool, err error) {
-	return copies(path, keep, now, func(f *File) { merge(f, list, deliveredBefore, now) })
-}
-
-// Sync is Import of the other core's whole list: a copy waiting here that the list no longer has is acknowledged.
-func Sync(path string, list []Notification, deliveredBefore time.Time, keep Keep, now time.Time) (changed bool, err error) {
-	return copies(path, keep, now, func(f *File) {
-		merge(f, list, deliveredBefore, now)
-		theirs := map[string]bool{}
-		for _, n := range list {
-			theirs[n.ID] = true
-		}
-		settle(f, func(id string) bool { return !theirs[id] }, now)
-	})
-}
-
-// Settle acknowledges the copies named that still wait here.
-func Settle(path string, ids []string, keep Keep, now time.Time) (changed bool, err error) {
-	return copies(path, keep, now, func(f *File) { settle(f, func(id string) bool { return slices.Contains(ids, id) }, now) })
-}
-
-func copies(path string, keep Keep, now time.Time, fn func(*File)) (changed bool, err error) {
-	err = atomicfile.UpdateJSON(path, Load, func(f *File) error {
-		was, _ := json.Marshal(f.Notifications)
-		fn(f)
-		f.Notifications = prune(f.Notifications, keep, now)
-		f.SchemaVersion = SchemaVersion
-		is, _ := json.Marshal(f.Notifications)
-		changed = !bytes.Equal(was, is)
-		return nil
-	})
-	return changed, err
-}
-
-func merge(f *File, list []Notification, deliveredBefore, now time.Time) {
-	index := map[string]int{}
-	for i, n := range f.Notifications {
-		index[n.ID] = i
-	}
-	for _, n := range list {
-		if i, ok := index[n.ID]; ok {
-			if mine := &f.Notifications[i]; mine.AcknowledgedAt == nil {
-				mine.AcknowledgedAt = n.AcknowledgedAt
-			}
-			continue
-		}
-		n.DeliveredAt = nil
-		if !n.At.After(deliveredBefore) {
-			t := now
-			n.DeliveredAt = &t
-		}
-		index[n.ID] = len(f.Notifications)
-		f.Notifications = append(f.Notifications, n)
-	}
-}
-
-func settle(f *File, acknowledged func(id string) bool, now time.Time) {
-	for i := range f.Notifications {
-		if n := &f.Notifications[i]; n.Waiting() && acknowledged(n.ID) {
-			t := now
-			n.AcknowledgedAt = &t
-		}
-	}
-}
 
 // Prune drops what keep doesn't keep (lowering the settings takes effect
 // without waiting for a new notification). Nothing to drop, it writes

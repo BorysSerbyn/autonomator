@@ -33,7 +33,7 @@
     },
     "pendingAcknowledgements": {
       "type": "integer",
-      "description": "PendingAcknowledgements is how many notifications wait for me to\nacknowledge them (Waiting's length); any makes health attention,\nunless something makes it error."
+      "description": "PendingAcknowledgements is how many notifications wait for me to\nacknowledge them; any makes health attention, unless something makes\nit error."
     },
     "waiting": {
       "items": {
@@ -55,7 +55,7 @@
         "description": "Waiting is a notification waiting for me to acknowledge it."
       },
       "type": "array",
-      "description": "Waiting are those notifications (`notifications list --waiting`),\noldest first."
+      "description": "Waiting are the first WaitingShown of them (`notifications list\n--waiting` has them all), oldest first."
     },
     "busy": {
       "type": "boolean",
@@ -458,6 +458,13 @@
             "type": "integer"
           },
           "notificationsRevision": {
+            "type": "integer"
+          },
+          "notifications": {
+            "type": "integer",
+            "description": "Notifications and NotificationsWaiting count all of its notifications, and those waiting, as its last snapshot had them."
+          },
+          "notificationsWaiting": {
             "type": "integer"
           }
         },

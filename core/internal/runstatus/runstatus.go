@@ -71,11 +71,11 @@ type Status struct {
 	// empty when setup is done). Unfinished setup makes health error.
 	SetupLeft []string `json:"setupLeft,omitempty"`
 	// PendingAcknowledgements is how many notifications wait for me to
-	// acknowledge them (Waiting's length); any makes health attention,
-	// unless something makes it error.
+	// acknowledge them; any makes health attention, unless something makes
+	// it error.
 	PendingAcknowledgements int `json:"pendingAcknowledgements,omitempty"`
-	// Waiting are those notifications (`notifications list --waiting`),
-	// oldest first.
+	// Waiting are the first WaitingShown of them (`notifications list
+	// --waiting` has them all), oldest first.
 	Waiting []Waiting `json:"waiting,omitempty"`
 	// Busy is true while a routine is running (not counting runs stuck past
 	// MaxRunDuration); frontends show activity from it.
@@ -120,6 +120,9 @@ type Remote struct {
 	Reasons               []Reason    `json:"reasons,omitempty"`
 	RowsRevision          int         `json:"rowsRevision"`
 	NotificationsRevision int         `json:"notificationsRevision"`
+	// Notifications and NotificationsWaiting count all of its notifications, and those waiting, as its last snapshot had them.
+	Notifications        int `json:"notifications,omitempty"`
+	NotificationsWaiting int `json:"notificationsWaiting,omitempty"`
 }
 
 // Reason is one thing making health error, or (Acknowledge) attention.

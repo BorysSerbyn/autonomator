@@ -3,150 +3,328 @@
 package engine
 
 import (
-	"context"
+	"encoding/json"
+	"fmt"
 	"os"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-func remoteCopy(t *testing.T, a *App, id string) *notifications.Notification {
-	t.Helper()
-	n, err := notifications.Get(a.Layout.RemoteNotifications("homelab"), id)
-	if err != nil {
-		return nil
-	}
-	return &n
+func fastFetch(t *testing.T) {
+	was := fetchDelay
+	fetchDelay = 20 * time.Millisecond
+	t.Cleanup(func() { fetchDelay = was })
 }
 
-func TestDaemonCopiesRemoteNotifications(t *testing.T) {
-	here, other, there := testApp(t), testApp(t), testApp(t)
+func snapshot(t *testing.T, a *App) (notifications.Window, bool) {
+	t.Helper()
+	b, err := os.ReadFile(a.Layout.RemoteNotifications("homelab"))
+	if os.IsNotExist(err) {
+		return notifications.Window{}, false
+	}
+	var w notifications.Window
+	if err == nil {
+		err = json.Unmarshal(b, &w)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return w, true
+}
+
+func ids(list []notifications.Notification) string {
+	out := make([]string, len(list))
+	for i, n := range list {
+		out[i] = n.ID
+	}
+	return strings.Join(out, " ")
+}
+
+func listed(t *testing.T, a *App, pending bool) string {
+	t.Helper()
+	list, err := reloaded(t, a).ListNotifications([]string{"homelab"}, notifications.Filter{Pending: pending}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := make([]string, len(list))
+	for i, n := range list {
+		out[i] = n.ID
+	}
+	return strings.Join(out, " ")
+}
+
+func theirWindow(t *testing.T, there *App) notifications.Window {
+	t.Helper()
+	f, err := notifications.Load(there.Layout.Notifications())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f.Window()
+}
+
+func mirrors(t *testing.T, here, there *App) func() bool {
+	return func() bool {
+		w, ok := snapshot(t, here)
+		want := theirWindow(t, there)
+		got, _ := json.Marshal(w)
+		is, _ := json.Marshal(want)
+		return ok && string(got) == string(is)
+	}
+}
+
+func notify(t *testing.T, there *App, title string, waits bool, at time.Time) notifications.Notification {
+	t.Helper()
+	body := ""
+	if waits {
+		body = "look"
+	}
+	n, err := addRunNotification(there.Layout, "nightly", false, "r-"+title, pluginapi.Notice{Title: title, Body: body, Acknowledge: waits}, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func q(n notifications.Notification) string { return "homelab:" + n.ID }
+
+// The snapshot is the remote's window, replaced whole on connecting, on a
+// notification event and when its waiting count changes, and nothing else;
+// it's deleted when the session drops or a fetch fails, and back, with the
+// mark at the session's start, after the next fetch.
+func TestRemoteNotificationsMirror(t *testing.T) {
+	fastFetch(t)
+	here, there := testApp(t), testApp(t)
 	p := useRemote(t, there)
-	for _, f := range []string{here.Layout.RemoteCache("gone"), here.Layout.RemoteNotifications("gone")} {
-		if err := atomicfile.WriteJSON(f, struct{}{}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	before, err := addRunNotification(there.Layout, "nightly", false, "r1", pluginapi.Notice{Title: "before", Body: "look", Acknowledge: true}, time.Now().Add(-time.Minute))
-	if err != nil {
+	if err := runstatus.Heartbeat(there.Layout.RunStatus(), time.Now(), time.Hour); err != nil {
 		t.Fatal(err)
 	}
-	setup, err := addNotification(there.Layout, setupNotification([]string{"Model backend"}), time.Now().Add(-time.Minute))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, a := range []*App{here, other} {
-		setRemote(t, a, "me@homelab")
-		runDaemon(t, a)
-	}
+	before := notify(t, there, "before", true, time.Now().Add(-time.Minute))
+	old := notify(t, there, "old", false, time.Now().Add(-30*time.Second))
+	setRemote(t, here, "me@homelab")
+	runDaemon(t, here)
 
-	waitUntil(t, "a removed remote's files swept", func() bool {
-		_, cache := os.Stat(here.Layout.RemoteCache("gone"))
-		_, notes := os.Stat(here.Layout.RemoteNotifications("gone"))
-		return os.IsNotExist(cache) && os.IsNotExist(notes)
-	})
-	waitUntil(t, "caught up", func() bool { return remoteCopy(t, here, before.ID) != nil && remoteCopy(t, other, before.ID) != nil })
-	if remoteCopy(t, here, setup.ID) != nil {
-		t.Fatal("a remote's setup notification was copied")
+	waitUntil(t, "the window on connecting", mirrors(t, here, there))
+	if got := listed(t, here, false); got != q(before)+" "+q(old) {
+		t.Fatalf("listed: %s", got)
 	}
-	if n := remoteCopy(t, here, before.ID); n.DeliveredAt == nil || n.Run != "r1" || n.Title != "before" || !n.Waiting() {
-		t.Fatalf("one made while no session showed it: %+v", n)
+	if got := listed(t, here, true); got != "" {
+		t.Fatalf("made before the session, they don't pop up: %s", got)
 	}
-
-	after, err := addRunNotification(there.Layout, "nightly", false, "r2", pluginapi.Notice{Title: "after"}, time.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	waitUntil(t, "the event", func() bool { return remoteCopy(t, here, after.ID) != nil && remoteCopy(t, other, after.ID) != nil })
-	if n := remoteCopy(t, here, after.ID); n.DeliveredAt != nil {
-		t.Fatalf("one made during the session came delivered: %+v", n)
-	}
-	waitUntil(t, "the revision bumped", func() bool {
+	waitUntil(t, "the counts", func() bool {
 		_, r := statusRemote(t, here)
-		return r.NotificationsRevision >= 2
+		return r.Notifications == 2 && r.NotificationsWaiting == 1 && r.NotificationsRevision == 1
 	})
 
-	if err := reloaded(t, here).MarkDelivered([]string{"homelab:" + after.ID}, time.Now()); err != nil {
-		t.Fatal(err)
+	asked := p.ask(remote.WindowCommand)
+	setSetup(t, there, "Sign in")
+	waitUntil(t, "a status change", func() bool {
+		c := readCache(t, here, "homelab")
+		return c.Status != nil && len(c.Status.SetupLeft) == 1
+	})
+	time.Sleep(1500 * time.Millisecond)
+	if n := p.ask(remote.WindowCommand); n != asked {
+		t.Fatalf("fetched again on a status change that kept the waiting count, or a ping: %d, then %d", asked, n)
 	}
-	if remoteCopy(t, here, after.ID).DeliveredAt == nil || remoteCopy(t, other, after.ID).DeliveredAt != nil {
-		t.Fatal("each client delivers its own copy")
-	}
-	if n, _ := notifications.Get(there.Layout.Notifications(), after.ID); n.DeliveredAt != nil {
-		t.Fatal("delivered on the remote")
+	setSetup(t, there)
+
+	after := notify(t, there, "after", false, time.Now())
+	waitUntil(t, "replaced on a notification event", mirrors(t, here, there))
+	if got := listed(t, here, true); got != q(after) {
+		t.Fatalf("made in the session, it's pending: %s", got)
 	}
 
 	if _, err := there.Acknowledge([]string{before.ID}, false, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	waitUntil(t, "acknowledged from the remote", func() bool {
-		return !remoteCopy(t, here, before.ID).Waiting() && !remoteCopy(t, other, before.ID).Waiting()
+	waitUntil(t, "replaced when the waiting count changed", func() bool {
+		w, _ := snapshot(t, here)
+		return mirrors(t, here, there)() && w.Waiting == 0
 	})
 
-	again, err := addRunNotification(there.Layout, "nightly", false, "r3", pluginapi.Notice{Title: "again", Body: "look", Acknowledge: true}, time.Now())
-	if err != nil {
+	f, _ := notifications.Load(there.Layout.Notifications())
+	f.Notifications = slices.DeleteFunc(f.Notifications, func(n notifications.Notification) bool { return n.ID == old.ID })
+	if err := atomicfile.WriteJSON(there.Layout.Notifications(), f); err != nil {
 		t.Fatal(err)
 	}
-	waitUntil(t, "the new one", func() bool { return remoteCopy(t, here, again.ID) != nil })
-	p.kill()
-	waitUntil(t, "unreachable", func() bool {
-		_, r := statusRemote(t, here)
-		return r.State == runstatus.RemoteUnreachable
+	again := notify(t, there, "again", false, time.Now())
+	waitUntil(t, "never merged", func() bool {
+		w, _ := snapshot(t, here)
+		return mirrors(t, here, there)() && !strings.Contains(ids(w.Notifications), old.ID) && strings.Contains(ids(w.Notifications), again.ID)
 	})
-	if _, err := there.Acknowledge([]string{again.ID}, false, time.Now()); err != nil {
+
+	if err := os.WriteFile(there.Layout.Notifications(), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := atomicfile.WriteJSON(there.Layout.Notifications(), notifications.File{SchemaVersion: notifications.SchemaVersion}); err != nil {
+	if err := runstatus.SetWaiting(there.Layout.RunStatus(), func() ([]runstatus.Waiting, error) {
+		return []runstatus.Waiting{{ID: "x", Title: "x"}}, nil
+	}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
+	waitUntil(t, "deleted when a fetch fails", func() bool {
+		_, ok := snapshot(t, here)
+		_, r := statusRemote(t, here)
+		return !ok && r.Notifications == 0 && strings.Contains(r.Problem, remote.WindowCommand)
+	})
+	if got := listed(t, here, false); got != "" {
+		t.Fatalf("listed while deleted: %s", got)
+	}
+	if got := listed(t, here, true); got != "" {
+		t.Fatalf("pending while deleted: %s", got)
+	}
+	if _, r := statusRemote(t, here); r.State != runstatus.RemoteConnected {
+		t.Fatalf("a failed fetch: %+v", r)
+	}
+	if err := atomicfile.WriteJSON(there.Layout.Notifications(), f); err != nil {
+		t.Fatal(err)
+	}
+	if err := runstatus.SetWaiting(there.Layout.RunStatus(), func() ([]runstatus.Waiting, error) { return nil, nil }, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "back after the next fetch", mirrors(t, here, there))
+	if got := listed(t, here, true); got != q(after) {
+		t.Fatalf("back, the mark where it was: %s", got)
+	}
+
+	p.kill()
+	waitUntil(t, "deleted when the session drops", func() bool {
+		_, ok := snapshot(t, here)
+		_, r := statusRemote(t, here)
+		return !ok && r.State == runstatus.RemoteUnreachable
+	})
+	if got := listed(t, here, false); got != "" {
+		t.Fatalf("listed while unreachable: %s", got)
+	}
+	missed := notify(t, there, "missed", true, time.Now())
+	time.Sleep(10 * time.Millisecond)
 	p.revive()
-	waitUntil(t, "acknowledged and pruned while away, settled on reconnecting", func() bool { return !remoteCopy(t, here, again.ID).Waiting() })
+	waitUntil(t, "back on reconnecting", func() bool {
+		w, _ := snapshot(t, here)
+		return mirrors(t, here, there)() && strings.Contains(ids(w.Notifications), missed.ID)
+	})
+	if got := listed(t, here, true); got != "" {
+		t.Fatalf("what was missed while unreachable popped up: %s", got)
+	}
+	waitUntil(t, "one missed still waits", func() bool {
+		s, _ := statusRemote(t, here)
+		return slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return r.Remote == "homelab" && r.Acknowledge })
+	})
 }
 
-// Removing a remote leaves what was kept of it to the scheduler: removed and
-// added again between two of its passes, it keeps its copies; a pass without
-// it drops them (stray lock files too), and one with it catches up again.
-func TestRemoveAndAddAgain(t *testing.T) {
+// Each client keeps its own mark, moved by delivering one of the remote's.
+func TestRemoteNotificationsShownMarks(t *testing.T) {
+	fastFetch(t)
+	here, other, there := testApp(t), testApp(t), testApp(t)
+	useRemote(t, there)
+	gone := []string{here.Layout.RemoteCache("gone"), here.Layout.RemoteNotifications("gone"), here.Layout.RemoteShown("gone")}
+	for _, f := range gone {
+		if err := atomicfile.WriteJSON(f, struct{}{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, a := range []*App{here, other} {
+		setRemote(t, a, "me@homelab")
+		runDaemon(t, a)
+	}
+	waitUntil(t, "both connected", func() bool {
+		_, a := snapshot(t, here)
+		_, b := snapshot(t, other)
+		return a && b
+	})
+	waitUntil(t, "a removed remote's files swept", func() bool {
+		return !slices.ContainsFunc(gone, func(f string) bool { _, err := os.Stat(f); return err == nil })
+	})
+	first := notify(t, there, "first", false, time.Now())
+	second := notify(t, there, "second", false, time.Now().Add(time.Millisecond))
+	both := q(first) + " " + q(second)
+	waitUntil(t, "both pending on both", func() bool { return listed(t, here, true) == both && listed(t, other, true) == both })
+
+	if err := reloaded(t, here).MarkDelivered([]string{q(first)}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got := listed(t, here, true); got != q(second) {
+		t.Fatalf("delivered up to the first: %s", got)
+	}
+	if got := listed(t, other, true); got != both {
+		t.Fatalf("the other client's mark moved: %s", got)
+	}
+	if err := reloaded(t, here).MarkDelivered([]string{q(first)}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := reloaded(t, other).MarkDelivered([]string{q(second)}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if listed(t, here, true) != q(second) || listed(t, other, true) != "" {
+		t.Fatalf("%s / %s", listed(t, here, true), listed(t, other, true))
+	}
+	if n, _ := notifications.Get(there.Layout.Notifications(), second.ID); n.DeliveredAt != nil {
+		t.Fatal("delivered on the remote")
+	}
+
+	if err := reloaded(t, other).RemoveRemote("homelab"); err != nil {
+		t.Fatal(err)
+	}
+	setRemote(t, other, "me@homelab")
+	time.Sleep(300 * time.Millisecond)
+	waitUntil(t, "removed and added again at once, still mirrored", mirrors(t, other, there))
+	if got := listed(t, other, true); got != "" {
+		t.Fatalf("removed and added again, what was shown popped up again: %s", got)
+	}
+}
+
+// More than the window on the remote: the snapshot has the newest 50 and the
+// oldest 50 waiting (13 of them among the newest), and the counts say how
+// many there are.
+func TestRemoteNotificationsWindow(t *testing.T) {
+	fastFetch(t)
 	here, there := testApp(t), testApp(t)
 	useRemote(t, there)
-	n, err := addRunNotification(there.Layout, "nightly", false, "r1", pluginapi.Notice{Title: "n"}, time.Now().Add(-time.Minute))
-	if err != nil {
-		t.Fatal(err)
+	t0 := time.Now().Add(-time.Hour)
+	f := notifications.File{SchemaVersion: notifications.SchemaVersion}
+	for i := range 160 {
+		f.Notifications = append(f.Notifications, notifications.Notification{ID: fmt.Sprintf("n%03d", i), At: t0.Add(time.Duration(i) * time.Second),
+			Kind: notifications.KindRun, Title: "t", Body: "b", Acknowledge: i%3 == 0})
 	}
-	stray := here.Layout.RemoteNotifications("gone") + ".lock"
-	if err := atomicfile.Write(stray, nil); err != nil {
+	if err := atomicfile.WriteJSON(there.Layout.Notifications(), f); err != nil {
 		t.Fatal(err)
 	}
 	setRemote(t, here, "me@homelab")
-	with := reloaded(t, here).Config.Remotes
-	k := newRemoteKeeper(here.Layout)
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(func() { cancel(); k.stop() })
+	runDaemon(t, here)
+	waitUntil(t, "the window", mirrors(t, here, there))
+	w, _ := snapshot(t, here)
+	if len(w.Notifications) != 87 || w.Count != 160 || w.Waiting != 54 || w.Notifications[0].ID != "n000" || w.Notifications[86].ID != "n159" {
+		t.Fatalf("%d in it, counts %d %d, from %s", len(w.Notifications), w.Count, w.Waiting, w.Notifications[0].ID)
+	}
+	waitUntil(t, "the counts", func() bool {
+		_, r := statusRemote(t, here)
+		return r.Notifications == 160 && r.NotificationsWaiting == 54
+	})
+}
 
-	k.sync(ctx, with)
-	waitUntil(t, "caught up", func() bool { return remoteCopy(t, here, n.ID) != nil })
-	if _, err := os.Stat(stray); !os.IsNotExist(err) {
-		t.Fatalf("a stray lock file was kept: %v", err)
-	}
-	if err := reloaded(t, here).RemoveRemote("homelab"); err != nil {
-		t.Fatal(err)
-	}
-	if remoteCopy(t, here, n.ID) == nil {
-		t.Fatal("remotes remove dropped the copies itself")
-	}
+// A read-only session has no notifications to mirror: none is asked for.
+func TestRemoteNotificationsReadOnly(t *testing.T) {
+	fastFetch(t)
+	here, there := testApp(t), testApp(t)
+	p := useRemote(t, there)
+	p.readOnly = true
+	notify(t, there, "waits", true, time.Now())
 	setRemote(t, here, "me@homelab")
-	k.sync(ctx, reloaded(t, here).Config.Remotes)
-	if remoteCopy(t, here, n.ID) == nil {
-		t.Fatal("removed and added again between passes, the copies went")
+	runDaemon(t, here)
+	waitUntil(t, "its rows", func() bool {
+		_, r := statusRemote(t, here)
+		return r != nil && r.RowsRevision == 1
+	})
+	if _, ok := snapshot(t, here); ok || p.ask(remote.WindowCommand) != 0 {
+		t.Fatal("asked a read-only session for its notifications")
 	}
-	k.sync(ctx, nil)
-	if _, err := os.Stat(here.Layout.RemoteNotifications("homelab")); !os.IsNotExist(err) {
-		t.Fatalf("a pass without it kept its copies: %v", err)
+	if _, r := statusRemote(t, here); r.Problem != "" {
+		t.Fatalf("%+v", r)
 	}
-	k.sync(ctx, with)
-	waitUntil(t, "caught up again", func() bool { return remoteCopy(t, here, n.ID) != nil })
 }

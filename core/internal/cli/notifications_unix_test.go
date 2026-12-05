@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 )
 
@@ -27,7 +28,7 @@ func TestRemoteNotifications(t *testing.T) {
 	app := add(there.Layout.Notifications(), notifications.Notification{Kind: notifications.KindApp, Title: "updated"}, now.Add(-time.Minute))
 	mine := add(here.Layout.Notifications(), notifications.Notification{Kind: notifications.KindApp, Title: "mine"}, now.Add(-90*time.Second))
 	f, _ := notifications.Load(there.Layout.Notifications())
-	if _, err := notifications.Import(here.Layout.RemoteNotifications("homelab"), f.Notifications, time.Time{}, notifications.DefaultKeep, now); err != nil {
+	if err := atomicfile.WriteJSON(here.Layout.RemoteNotifications("homelab"), f.Window()); err != nil {
 		t.Fatal(err)
 	}
 	ids := func(args ...string) string {
@@ -54,11 +55,24 @@ func TestRemoteNotifications(t *testing.T) {
 		t.Fatalf("--local: %s", got)
 	}
 
-	if out, err := cli(t, cfg, "notifications", "delivered", q(app), mine); err != nil {
+	if got := ids("--before", q(look)); got != q(app)+" "+mine {
+		t.Fatalf("--before across all: %s", got)
+	}
+	if got := ids("--remote", "homelab", "--before", q(check)); got != q(look)+" "+q(app) {
+		t.Fatalf("--before asked of the remote: %s", got)
+	}
+	if out, err := cli(t, cfg, "notifications", "list", "--remote", "homelab", "--before", "nas:x"); err == nil || !strings.Contains(out, "is on nas") {
+		t.Fatalf("another remote's ID: %v %s", err, out)
+	}
+	if out, err := cli(t, cfg, "notifications", "list", "--before", "nope"); err == nil || !strings.Contains(out, `"nope"`) {
+		t.Fatalf("--before one not there: %v %s", err, out)
+	}
+
+	if out, err := cli(t, cfg, "notifications", "delivered", q(look), mine); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
-	if got := ids("--pending"); got != q(look)+" "+q(check) {
-		t.Fatalf("delivered here: %s", got)
+	if got := ids("--pending"); got != q(check)+" "+q(app) {
+		t.Fatalf("delivered here, up to it: %s", got)
 	}
 	if n, _ := notifications.Get(there.Layout.Notifications(), app); n.DeliveredAt != nil {
 		t.Fatal("delivered on the remote")

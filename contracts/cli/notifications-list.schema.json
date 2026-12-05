@@ -80,7 +80,7 @@
       },
       "remote": {
         "type": "string",
-        "description": "Remote is the remote that made it, for a copy of a remote's notification (\"\": this core's own)."
+        "description": "Remote is the remote that made it (\"\": this core's own)."
       }
     },
     "additionalProperties": false,
