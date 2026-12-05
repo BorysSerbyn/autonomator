@@ -63,7 +63,7 @@ OAuth expects a browser on the same machine. Printing the address and reading ba
 - **Signing in on the desktop and copying the tokens over**: refresh tokens used from two machines, which providers with rotating tokens revoke
 
 ## Decision: the relay is a core with no routines, and reads remotes through `serve --read-only`
-The relay reuses the remotes config, the connection code and the contracts; what it adds is a web server. Read-only sessions mean its key, even unrestricted, can't run anything through `serve`; limiting the key to that command in `authorized_keys` keeps it from a shell too, so `remotes add` prints the line.
+The relay reuses the remotes config, the connection code and the contracts; what it adds is a web server. Its key is limited on each core to `serve --read-only` (see below).
 
 ### Rejected
 - **A separate relay app with its own way of reaching cores**: the connection code and the contracts twice
@@ -85,8 +85,17 @@ Each layer protects itself: the network decides who can reach the relay, and the
 - **Signing in through another provider** (OAuth, the tailnet's identity): ties the relay to one provider or network
 - **TLS in the relay** (certificates from files, or ACME): certificates to manage, when Tailscale, Caddy or nginx already do it
 
+## Decision: the relay runs as its own user, with read-only enforced by the cores
+The relay is the one part reachable from my phone, so it's the likeliest to be attacked; taken over, it should be able to do no more than show what it already shows. So it runs as a system user with no rights beyond its own state, in a hardened systemd unit, unable to change its own binary or config; and what it may ask of a core is decided on the core, by the forced command on its key, which the relay can't change. The relay checks the session is read-only before using it, so a key left unrestricted is caught at `remotes add`, not after a compromise. This makes the relay the one install that needs root, and keeps it from updating itself: both are the price of it not being able to change itself.
+
+### Rejected
+- **The relay as my own user** (a systemd user unit, like a server's scheduler): taken over, it could read my files, my SSH keys and any core running as me
+- **Read-only decided by the relay** (`serve --read-only` only because the relay asks): a compromised relay would ask for more
+- **A restricted key as advice only**: a relay with an unrestricted key would work, and nothing would say so until it mattered
+- **A container**: more to install and run, for what a system user and systemd's sandboxing already give
+
 ## Decision: the app guards what's within its reach, and leaves the network to me
-How my machines reach each other is mine: the app can't tell a tailnet from the open internet. What it controls it keeps closed by default: the relay listens only on this machine until I give it another address (and warns when I do), a host key SSH doesn't know is never accepted for me, the relay's connections can only read, `remotes add` prints the restricted `authorized_keys` line, and `doctor` checks the files holding secrets are mine alone. Each is a default or a warning, never a block on what I chose.
+How my machines reach each other is mine: the app can't tell a tailnet from the open internet. What it controls it keeps closed by default: the relay listens only on this machine until I give it another address (and warns when I do), a host key SSH doesn't know is never accepted for me, the relay's connections can only read, `remotes add` prints the restricted `authorized_keys` line, and `doctor` checks the files holding secrets are mine alone. Each is a default or a warning, never a block on what I chose, except the relay's read-only key (see above), where the relay's whole safety rests on it.
 
 ### Rejected
 - **Accepting new host keys** (`StrictHostKeyChecking=accept-new`): convenient, and exactly how a connection to the wrong machine goes unnoticed

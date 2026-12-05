@@ -14,7 +14,7 @@ v6 runs my routines and hooks on more than one machine and shows them all in one
 - **Remotes on a desktop**: I add one or more remotes (CLI and UI). Their routines and hooks show in the same pages as mine, each remote in a section of its own. From my desktop I see their runs and can run, stop, pause and resume them; adding and trusting stay on the remote itself
 - **One health, rolled up**: a remote's problems are mine. One that can't be reached, or runs an incompatible version, is red, rebooting or not
 - **Notifications from remotes**: a remote's notifications (system ones, and routines' and hooks' including those to acknowledge) are shown by the desktops connected to it, not on the remote. Acknowledging one on any desktop acknowledges it for all of them
-- **The relay**: behind a sign-in (one admin user with a password), one page per core, each with its own status (offline, rather than red, when it can't be reached), its routines and hooks and their latest runs. Read-only
+- **The relay**: run as a user of its own with few rights, able only to read from cores, behind a sign-in (one admin user with a password), one page per core, each with its own status (offline, rather than red, when it can't be reached), its routines and hooks and their latest runs. Read-only
 
 ## Not in v6
 - **The relay's notifications** (Web Push to my phone) and **acting from the relay** (run, stop, acknowledge)
@@ -29,5 +29,5 @@ v6 runs my routines and hooks on more than one machine and shows them all in one
 2. **`autono serve`**: a core's session over stdio (the requests, the status stream, the version handshake, `--read-only`)
 3. **Remotes in the core**: the remotes config and commands, connections from the daemon, qualified names, remote rows in lists, health roll-up, remote notifications and acknowledging them
 4. **Remotes in the frontends**: the Remote sections, adding a remote in Settings, the status's remote reasons, on macOS, Linux and Windows
-5. **The relay**: `--relay`, its sign-in, its web server and PWA
+5. **The relay**: `--relay` (its own user and hardened service), its sign-in, its web server and PWA
 6. **The guides**: a server, remotes, the relay, and what I set up myself (SSH keys, a restricted key for the relay, the network, HTTPS in front of the relay)

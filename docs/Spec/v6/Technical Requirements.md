@@ -3,7 +3,7 @@ Back to [[Home]]. See also [[Spec/v6/Scope|v6 Scope]], [[Spec/v6/Functional Requ
 ## Install kinds
 - **`install.env` records the kind** (`INSTALL_KIND`: `desktop`, `server`, `relay`); the installer takes `--server` or `--relay` (with `--without-claude-code` as today), and `update` keeps the kind it finds
 - **A server** gets the CLI and the scheduler's systemd user unit, no tray, windows app or autostart entry; lingering stays mine to turn on, as today, and the installer gives the command. `login-items` covers the scheduler only
-- **A relay** gets the CLI and a systemd user unit for `autono relay serve`; no scheduler unit. `routines`, `hooks`, `run` and the other commands that need a scheduler say a relay runs none
+- **A relay** is installed by root (`sudo`, the only kind that is): the system user `autono-relay` (no login shell, home `/var/lib/autono-relay`), the binary in `/opt/autono-relay/` (owned by root), its config in `/etc/autono-relay/` (root's, readable by the relay's group), its state (sessions, kept remote state) in `/var/lib/autono-relay/`, and a systemd system unit for `autono relay serve` running as that user; no scheduler unit. `routines`, `hooks`, `run` and the other commands that need a scheduler say a relay runs none
 - **`setup`** takes its steps from the kind: a server skips start at login for a frontend, notifications and permissions; a relay's steps are its remotes, `relay.listen` and its admin
 
 ## Secrets on a server
@@ -22,7 +22,7 @@ Back to [[Home]]. See also [[Spec/v6/Scope|v6 Scope]], [[Spec/v6/Functional Requ
 - **Handshake**: the first message from `serve` is `hello`: the app's name, its version, the serve protocol version (`protocol`, an integer) and whether it's read-only. A client takes only its own protocol version; another is `incompatible`
 - **Requests are CLI commands**: argv for one of the commands `serve` allows, run as the CLI would with `--json`, answered with its JSON, its exit code and its error text. The answers are the existing contracts, so a remote's rows are the same types as mine
 - **What it allows**: status; routines, hooks, watchers and runs (`list`, `show`); `notifications list`, `ack` and `open`; `run` and `run --dry-run`; `stop`; `routines pause` and `resume`; `hooks pause`, `resume`, `fire --dry-run` and `fire`; `routines logs` and `hooks logs` (the zip sent as base64). Nothing that adds, trusts, edits, deletes, signs in or changes settings
-- **`--read-only`** allows only status, the `list` and `show` commands, `runs` and `runs show`; it's what the relay's connections use
+- **`--read-only`** allows only status, the `list` and `show` commands, `runs` and `runs show`, and leaves out of their answers what the relay never shows: a run's tool calls, its log and its files. `hello` says it's read-only; it's what the relay's connections use
 - **Events**: `status` (the whole of `run-status.json`) whenever it changes, and `notification` for each one recorded after the session started; a `ping` every 15 seconds
 - **Only its own**: what `serve` answers and sends is the core's own routines, hooks, runs and notifications; a core's remotes are never served
 - **Resuming an untrusted routine** fails as it does in the core's own CLI
@@ -64,10 +64,17 @@ Back to [[Home]]. See also [[Spec/v6/Scope|v6 Scope]], [[Spec/v6/Functional Requ
 - **Listening beyond the machine**: a `relay.listen` that isn't a loopback address is allowed, and `relay serve` and `setup` warn once that without HTTPS in front of it the password crosses the network readable
 - **No TLS of its own**: HTTPS (which a PWA needs to be installed, except on localhost) comes from what I put in front of it
 
+## The relay kept harmless
+- **The unit is hardened**: `User=autono-relay`, `NoNewPrivileges=yes`, `ProtectSystem=strict`, `ProtectHome=yes`, `PrivateTmp=yes`, `PrivateDevices=yes`, `ReadWritePaths=/var/lib/autono-relay`, `CapabilityBoundingSet=` (none), `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX`, `SystemCallFilter=@system-service`, `MemoryDenyWriteExecute=yes`, `UMask=0077`; a `relay.listen` port under 1024 is refused, since it has no capability to bind one
+- **Its SSH key** is its own, made at install (`/var/lib/autono-relay/.ssh/id_ed25519`, the relay's alone); `remotes add` on a relay prints its public key in the `authorized_keys` line `restrict,command="<command> serve --read-only" <key>`
+- **Read-only is checked**: `remotes add` and every connection refuse a session whose `hello` isn't read-only (the key's line missing or wrong), with the line to add; read-only comes from the core's forced command, not from what the relay asks for
+- **Config the relay can't write**: users (`/etc/autono-relay/users.json`), remotes and `relay.listen` are root's, readable by the relay; `relay password` and `remotes add`/`remove` on a relay need root, and re-run themselves with `sudo` when they don't have it
+- **No self-update**: the relay checks for updates and shows one in its status; installing it is `sudo autono update`
+
 ## The relay's sign-in
-- **Users**: `relay/users.json` (mode `0600`) lists users by name, each with an Argon2id hash of the password (`golang.org/x/crypto/argon2`, a random salt per hash) and a role. v6 has one user, role `admin`, made in `setup`; the format is for more users with roles that name the cores they may see
+- **Users**: `/etc/autono-relay/users.json` (root's, mode `0640`, group `autono-relay`) lists users by name, each with an Argon2id hash of the password (`golang.org/x/crypto/argon2`, a random salt per hash) and a role. v6 has one user, role `admin`, made in `setup`; the format is for more users with roles that name the cores they may see
 - **`relay password`** sets the admin's password, typed twice in the terminal (at least 12 characters), and ends every session
-- **Signing in**: `POST /login` (name and password) sets a session cookie: a random 256-bit token, kept hashed in `relay/sessions.json`, `HttpOnly`, `SameSite=Strict`, `Secure` when the request came over HTTPS (itself or `X-Forwarded-Proto: https` from a proxy on a loopback address), valid 30 days from the last request. `POST /logout` ends it
+- **Signing in**: `POST /login` (name and password) sets a session cookie: a random 256-bit token, kept hashed in `/var/lib/autono-relay/sessions.json`, `HttpOnly`, `SameSite=Strict`, `Secure` when the request came over HTTPS (itself or `X-Forwarded-Proto: https` from a proxy on a loopback address), valid 30 days from the last request. `POST /logout` ends it
 - **Everything but the sign-in page and the app shell** (`/login`, the manifest, icons, the service worker's static files, none holding data) answers 401 without a valid session, `/api/events` included; the service worker never caches API answers
 - **Failed sign-ins** are slowed: after 5 in a row from one address, each wait doubles from 1 second up to 5 minutes; every failure is logged with the address
 

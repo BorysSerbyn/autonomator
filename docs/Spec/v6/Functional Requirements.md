@@ -3,7 +3,7 @@ Back to [[Home]]. See also [[Spec/v6/Scope|v6 Scope]], [[Spec/v6/Technical Requi
 ## Installing
 - **Three kinds of install**: a desktop (as today, with no flag), a server (`--server`) and a relay (`--relay`). The kind is chosen at install and kept through updates; installing another kind over one replaces it
 - **A server** has the CLI and the scheduler, but no tray, window or menu bar app. Its scheduler runs as a service that starts with the machine. `setup` runs in the terminal, with the steps a server needs (no start-at-login, notifications or permissions steps). `--without-claude-code` works as on a desktop
-- **A relay** has the CLI and the relay's web server, no scheduler, and runs no routines or hooks. Its `setup` asks for its remotes, the address to serve on, and the admin's name and password
+- **A relay** has the CLI and the relay's web server, no scheduler, and runs no routines or hooks. Unlike the other kinds it's installed for the whole machine (with `sudo`), so it can run as a user of its own (see [[#Kept harmless]]). Its `setup` asks for its remotes, the address to serve on, and the admin's name and password
 - **Platforms**: servers and relays on Linux (amd64, arm64); desktops on macOS, Linux and Windows (experimental), all of which can add remotes
 
 ## A server
@@ -15,7 +15,7 @@ Back to [[Home]]. See also [[Spec/v6/Scope|v6 Scope]], [[Spec/v6/Technical Requi
 - **Managed in its own terminal**: adding, trusting and editing its routines, programs, hooks, watchers and plugins is done there, over SSH, with the same commands as on a desktop
 
 ## Remotes
-- **Adding one** (`remotes add <name> <ssh-destination>`, or Settings › Remotes): a name I choose (lowercase letters, digits, dashes) and an SSH destination, as my own `ssh` would take it (`user@host`, a host from my SSH config). It's checked before it's saved: reachable, an `autono` there, a compatible version. A host my SSH doesn't know yet, or whose key changed, isn't accepted: it says to connect with `ssh` once myself. It prints the `authorized_keys` line that limits a key to what a remote's connection needs (read-only for a relay), for me to use if I want
+- **Adding one** (`remotes add <name> <ssh-destination>`, or Settings › Remotes): a name I choose (lowercase letters, digits, dashes) and an SSH destination, as my own `ssh` would take it (`user@host`, a host from my SSH config). It's checked before it's saved: reachable, an `autono` there, a compatible version. A host my SSH doesn't know yet, or whose key changed, isn't accepted: it says to connect with `ssh` once myself. It prints the `authorized_keys` line that limits a key to what a remote's connection needs (for a desktop's remotes, mine to use if I want; for a relay's, required)
 - **Listing, checking and removing** (`remotes list`, `remotes check [<name>]`, `remotes remove <name>`): each with its state (connected, unreachable, incompatible), its version, and since when
 - **Any core can be a remote**: a server, or another desktop that SSH can reach. What a core shows to another is its own routines, hooks, runs and notifications, never its remotes'
 - **I set up the access**: SSH keys, the network between my machines and how the remote runs `autono` over SSH are mine to arrange; the app uses my SSH as it is
@@ -41,8 +41,16 @@ Back to [[Home]]. See also [[Spec/v6/Scope|v6 Scope]], [[Spec/v6/Technical Requi
 
 ## The relay
 - **One page per core**: each core it connects to (servers and desktops alike) has its own section, with its own status: green, yellow, red, grey, or **offline** when the relay can't reach it, with when it was last seen. Cores are never pooled into one status
-- **What it shows**: each core's routines and hooks with their status, schedule in words and last run; a routine's or hook's latest runs; a run's outcome, reason and result. Updated within seconds while the page is open
+- **What it shows**: each core's routines and hooks with their status, schedule in words and last run; a routine's or hook's latest runs; a run's outcome, reason and result (never its tool calls, logs or files). Updated within seconds while the page is open
 - **Read-only**: no running, stopping, pausing, acknowledging or signing in
 - **On my phone**: a web app I can add to my home screen (a PWA). Nothing is installed on the phone
 - **Signing in**: one admin user, with a name and a password set in `setup` and changed with `relay password`. Every page but the sign-in page needs me signed in; I stay signed in on a device for 30 days, or until I sign out or the password changes
 - **Who can reach it is mine to decide**: the relay serves on the address I give it (only this machine unless I say otherwise). Putting HTTPS in front of it and keeping it off the open internet (a tailnet, say) is mine to set up; giving it an address beyond this machine warns that, without HTTPS in front, the password crosses the network readable
+
+## Kept harmless
+If the relay is taken over, it can do no more than read what it already shows.
+- **Its own user**: the relay runs as a system user made for it, with no login shell, no `sudo` and no access to my files or any core's; it can write only its own state folder
+- **It can't change itself**: its program and configuration belong to root, so it can't replace its own binary or widen its own access; it doesn't update itself (`sudo autono update` does), and says when an update is available
+- **Read-only, enforced by the cores**: each core decides what the relay's key may do, through the key's `authorized_keys` line, which fixes the command to `serve --read-only`. The relay refuses a remote whose session isn't read-only, so a key that could do more is never used
+- **Nothing worth stealing**: it holds no core's secrets or sign-ins, only its own SSH key and its users' password hashes
+- **Admin commands** (`relay password`, `remotes add` on a relay) are run with `sudo`
