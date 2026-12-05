@@ -3,18 +3,19 @@ Back to [[Home]]. See also [[Spec/v6/Scope|v6 Scope]], [[Spec/v6/Technical Requi
 ## Installing
 - **Three kinds of install**: a desktop (as today, with no flag), a server (`--server`) and a relay (`--relay`). The kind is chosen at install and kept through updates; installing another kind over one replaces it
 - **A server** has the CLI and the scheduler, but no tray, window or menu bar app. Its scheduler runs as a service that starts with the machine. `setup` runs in the terminal, with the steps a server needs (no start-at-login, notifications or permissions steps). `--without-claude-code` works as on a desktop
-- **A relay** has the CLI and the relay's web server, no scheduler, and runs no routines or hooks. Its `setup` asks for its remotes and the address to serve on
+- **A relay** has the CLI and the relay's web server, no scheduler, and runs no routines or hooks. Its `setup` asks for its remotes, the address to serve on, and the admin's name and password
 - **Platforms**: servers and relays on Linux (amd64, arm64); desktops on macOS, Linux and Windows (experimental), all of which can add remotes
 
 ## A server
 - **Runs without me**: its scheduler doesn't need me logged in, a desktop session or a display
 - **Signing in without a browser**: `auth login` on a server prints the address to open. I open it in a browser on any machine, and paste back the address the sign-in ended on (or the code it shows). Typed keys and tokens work as on a desktop
 - **Secrets without a keyring**: a server keeps its secrets in a file only I can read, since a server has no desktop keyring
+- **Checked by `doctor`**: the secrets file readable only by me, and the config folder only by me; looser permissions are a problem, with the command that fixes them
 - **Shows no notifications of its own**: they wait for the desktops connected to it (see [[#Notifications from remotes]]); what it made stays in `notifications list`
 - **Managed in its own terminal**: adding, trusting and editing its routines, programs, hooks, watchers and plugins is done there, over SSH, with the same commands as on a desktop
 
 ## Remotes
-- **Adding one** (`remotes add <name> <ssh-destination>`, or Settings › Remotes): a name I choose (lowercase letters, digits, dashes) and an SSH destination, as my own `ssh` would take it (`user@host`, a host from my SSH config). It's checked before it's saved: reachable, an `autono` there, a compatible version
+- **Adding one** (`remotes add <name> <ssh-destination>`, or Settings › Remotes): a name I choose (lowercase letters, digits, dashes) and an SSH destination, as my own `ssh` would take it (`user@host`, a host from my SSH config). It's checked before it's saved: reachable, an `autono` there, a compatible version. A host my SSH doesn't know yet, or whose key changed, isn't accepted: it says to connect with `ssh` once myself. It prints the `authorized_keys` line that limits a key to what a remote's connection needs (read-only for a relay), for me to use if I want
 - **Listing, checking and removing** (`remotes list`, `remotes check [<name>]`, `remotes remove <name>`): each with its state (connected, unreachable, incompatible), its version, and since when
 - **Any core can be a remote**: a server, or another desktop that SSH can reach. What a core shows to another is its own routines, hooks, runs and notifications, never its remotes'
 - **I set up the access**: SSH keys, the network between my machines and how the remote runs `autono` over SSH are mine to arrange; the app uses my SSH as it is
@@ -43,4 +44,5 @@ Back to [[Home]]. See also [[Spec/v6/Scope|v6 Scope]], [[Spec/v6/Technical Requi
 - **What it shows**: each core's routines and hooks with their status, schedule in words and last run; a routine's or hook's latest runs; a run's outcome, reason and result. Updated within seconds while the page is open
 - **Read-only**: no running, stopping, pausing, acknowledging or signing in
 - **On my phone**: a web app I can add to my home screen (a PWA). Nothing is installed on the phone
-- **Who can reach it is mine to decide**: the relay serves on the address I give it, with no sign-in of its own; putting HTTPS in front of it and keeping it off the open internet (a tailnet, say) is mine to set up
+- **Signing in**: one admin user, with a name and a password set in `setup` and changed with `relay password`. Every page but the sign-in page needs me signed in; I stay signed in on a device for 30 days, or until I sign out or the password changes
+- **Who can reach it is mine to decide**: the relay serves on the address I give it (only this machine unless I say otherwise). Putting HTTPS in front of it and keeping it off the open internet (a tailnet, say) is mine to set up; giving it an address beyond this machine warns that, without HTTPS in front, the password crosses the network readable

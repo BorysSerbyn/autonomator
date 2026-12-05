@@ -63,7 +63,7 @@ OAuth expects a browser on the same machine. Printing the address and reading ba
 - **Signing in on the desktop and copying the tokens over**: refresh tokens used from two machines, which providers with rotating tokens revoke
 
 ## Decision: the relay is a core with no routines, and reads remotes through `serve --read-only`
-The relay reuses the remotes config, the connection code and the contracts; what it adds is a web server. Read-only sessions mean its key, even unrestricted, can't run anything through `serve`; limiting the key to that command in `authorized_keys` keeps it from a shell too.
+The relay reuses the remotes config, the connection code and the contracts; what it adds is a web server. Read-only sessions mean its key, even unrestricted, can't run anything through `serve`; limiting the key to that command in `authorized_keys` keeps it from a shell too, so `remotes add` prints the line.
 
 ### Rejected
 - **A separate relay app with its own way of reaching cores**: the connection code and the contracts twice
@@ -75,12 +75,23 @@ On my phone I want to see which machine is in what state. A desktop that's aslee
 ### Rejected
 - **The desktop's rolled-up health on the relay**: one colour for everything, and an asleep laptop red all night
 
-## Decision: the relay has no sign-in and no TLS of its own; reaching it safely is mine to set up
-Everyone running a relay already has a way to reach their machines (a tailnet, a VPN, a reverse proxy), and each of those brings HTTPS and access control. Building accounts and certificates into the relay would duplicate them, badly. It's read-only in v6, which keeps what an exposed relay could leak to status and run results.
+## Decision: the relay has its own sign-in, one admin with a password, and no TLS of its own
+Each layer protects itself: the network decides who can reach the relay, and the relay decides who can read it, so a mistake in one (a port left open, a tailnet shared with someone) doesn't hand over the other. A password with a session cookie is the least that does it and works in a PWA. Users are a list with roles from the start, holding one admin in v6, so more users who each see some cores add rows, not a redesign. HTTPS stays with what's in front of the relay: everyone running one already has a way to reach their machines (a tailnet, a VPN, a reverse proxy) that brings certificates.
 
 ### Rejected
-- **Accounts or passkeys in the relay**: a login system to build and secure, for what the network in front of it already does
+- **No sign-in, the network alone**: one layer, and one mistake in it exposes every core's runs
+- **HTTP basic auth**: the password on every request, no signing out, and browsers' prompts handle a home-screen app badly
+- **Passkeys**: the better sign-in, but more to build, and they need HTTPS and a stable origin before the first sign-in; they can come with more users
+- **Signing in through another provider** (OAuth, the tailnet's identity): ties the relay to one provider or network
 - **TLS in the relay** (certificates from files, or ACME): certificates to manage, when Tailscale, Caddy or nginx already do it
+
+## Decision: the app guards what's within its reach, and leaves the network to me
+How my machines reach each other is mine: the app can't tell a tailnet from the open internet. What it controls it keeps closed by default: the relay listens only on this machine until I give it another address (and warns when I do), a host key SSH doesn't know is never accepted for me, the relay's connections can only read, `remotes add` prints the restricted `authorized_keys` line, and `doctor` checks the files holding secrets are mine alone. Each is a default or a warning, never a block on what I chose.
+
+### Rejected
+- **Accepting new host keys** (`StrictHostKeyChecking=accept-new`): convenient, and exactly how a connection to the wrong machine goes unnoticed
+- **Refusing a relay address beyond this machine**: the app can't know what's in front of it; a warning says what's at stake
+- **Setting up the network** (joining a tailnet, opening ports, getting certificates): decisions about my machines and accounts the app can't make for me
 
 ## Decision: servers and relays on Linux only
 A server is almost always Linux, and systemd is what keeps a core running there without a session. macOS and Windows servers would need their own services written and tested for little use.

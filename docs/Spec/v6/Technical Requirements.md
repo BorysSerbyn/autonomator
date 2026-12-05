@@ -4,12 +4,13 @@ Back to [[Home]]. See also [[Spec/v6/Scope|v6 Scope]], [[Spec/v6/Functional Requ
 - **`install.env` records the kind** (`INSTALL_KIND`: `desktop`, `server`, `relay`); the installer takes `--server` or `--relay` (with `--without-claude-code` as today), and `update` keeps the kind it finds
 - **A server** gets the CLI and the scheduler's systemd user unit, no tray, windows app or autostart entry; lingering stays mine to turn on, as today, and the installer gives the command. `login-items` covers the scheduler only
 - **A relay** gets the CLI and a systemd user unit for `autono relay serve`; no scheduler unit. `routines`, `hooks`, `run` and the other commands that need a scheduler say a relay runs none
-- **`setup`** takes its steps from the kind: a server skips start at login for a frontend, notifications and permissions; a relay's steps are its remotes and `relay.listen`
+- **`setup`** takes its steps from the kind: a server skips start at login for a frontend, notifications and permissions; a relay's steps are its remotes, `relay.listen` and its admin
 
 ## Secrets on a server
 - **`secrets.Store` gains a file store**: `secrets.json` in the config folder, mode `0600` in a `0700` folder, written atomically; one entry per key, as the keyring's items are
 - **Chosen by the kind**: a server always uses it; a desktop keeps the Keychain, the Secret Service or the Credential Manager
 - **Tests and redaction** treat it as the other stores: values are never printed, and the file is never in exported logs
+- **`doctor`** checks the file is `0600` and the config folder `0700` (area `secrets`), with the `chmod` that fixes it
 
 ## Sign-ins without a browser
 - **`auth login` on a server** (no display, or `--no-browser` anywhere) prints the authorization address instead of opening it, and reads from the terminal the address the browser was sent to (the `localhost` redirect that failed to load, from which it takes the code and state) or the code the provider shows; PKCE and the state check are as today
@@ -28,8 +29,8 @@ Back to [[Home]]. See also [[Spec/v6/Scope|v6 Scope]], [[Spec/v6/Functional Requ
 
 ## Remotes in the core
 - **Config**: `remotes.<name>` with `destination` (what `ssh` is given) and `command` (default `autono`, for a remote where it isn't on the PATH an SSH command gets). Names as plugins': lowercase letters, digits and dashes
-- **`remotes add <name> <destination> [--command <path>]`** connects once before saving: the handshake must succeed and be compatible. `remotes remove`, `remotes list [--json]` (name, destination, state, version, `since`, `lastSeen`), `remotes check [<name>]`
-- **Connections are the scheduler's**: the daemon keeps one `serve` session per remote, through the system's `ssh` (`ssh -o BatchMode=yes -o ServerAliveInterval=15 <destination> <command> serve`), so my SSH config, agent and keys apply as they are. A dropped session is retried with backoff, from 2 seconds up to 30
+- **`remotes add <name> <destination> [--command <path>]`** connects once before saving: the handshake must succeed and be compatible. `ssh` runs with `StrictHostKeyChecking=yes`, so an unknown or changed host key fails with a message to run `ssh <destination>` myself. It then prints the `authorized_keys` options that limit a key to the connection (`command="<command> serve"` or `serve --read-only` for a relay, with `restrict`). `remotes remove`, `remotes list [--json]` (name, destination, state, version, `since`, `lastSeen`), `remotes check [<name>]`
+- **Connections are the scheduler's**: the daemon keeps one `serve` session per remote, through the system's `ssh` (`ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ServerAliveInterval=15 <destination> <command> serve`), so my SSH config, agent and keys apply as they are. A dropped session is retried with backoff, from 2 seconds up to 30
 - **States**: `connected`, `unreachable` (no session, or no event or ping for 45 seconds), `incompatible` (another protocol version)
 - **The remote's latest state is kept** in `remotes/<name>.json` beside run status (its last `status`, its routine and hook rows, `lastSeen`), so lists show last-seen rows while it's unreachable
 - **The CLI asks the daemon**: a command naming a remote routine or hook (`<remote>:<name>`) is sent through the daemon's session for that remote over the daemon's local socket, so the CLI opens no SSH connection of its own and a remote's commands work only while the scheduler runs
@@ -60,8 +61,17 @@ Back to [[Home]]. See also [[Spec/v6/Scope|v6 Scope]], [[Spec/v6/Functional Requ
 - **Its remotes** are the remotes config, each connected with `<command> serve --read-only`, by the same connection code as the scheduler's (states, backoff, kept state)
 - **API**: `GET /api/cores` (each core: name, state, health, `lastSeen`, summary), `GET /api/cores/<name>/routines`, `/hooks`, `/runs`, `/runs/<id>`, all read-only, and `GET /api/events` (server-sent events: a core's state or status changed)
 - **A core's health on the relay** is its own: `offline` instead of `error` when the relay can't reach it, `incompatible` for another protocol version; nothing is rolled up
-- **No accounts, no TLS**: anyone who can reach `relay.listen` can read it; HTTPS (which a PWA needs to be installed, except on localhost) comes from what I put in front of it
+- **Listening beyond the machine**: a `relay.listen` that isn't a loopback address is allowed, and `relay serve` and `setup` warn once that without HTTPS in front of it the password crosses the network readable
+- **No TLS of its own**: HTTPS (which a PWA needs to be installed, except on localhost) comes from what I put in front of it
+
+## The relay's sign-in
+- **Users**: `relay/users.json` (mode `0600`) lists users by name, each with an Argon2id hash of the password (`golang.org/x/crypto/argon2`, a random salt per hash) and a role. v6 has one user, role `admin`, made in `setup`; the format is for more users with roles that name the cores they may see
+- **`relay password`** sets the admin's password, typed twice in the terminal (at least 12 characters), and ends every session
+- **Signing in**: `POST /login` (name and password) sets a session cookie: a random 256-bit token, kept hashed in `relay/sessions.json`, `HttpOnly`, `SameSite=Strict`, `Secure` when the request came over HTTPS (itself or `X-Forwarded-Proto: https` from a proxy on a loopback address), valid 30 days from the last request. `POST /logout` ends it
+- **Everything but the sign-in page and the app shell** (`/login`, the manifest, icons, the service worker's static files, none holding data) answers 401 without a valid session, `/api/events` included; the service worker never caches API answers
+- **Failed sign-ins** are slowed: after 5 in a row from one address, each wait doubles from 1 second up to 5 minutes; every failure is logged with the address
 
 ## Contracts and tests
 - **New contracts** in `contracts/`: the serve protocol's messages, `remotes list`, the `remote` fields on rows, `run-status.json`'s `remotes`, and the relay's API
+- **The relay's sign-in is tested** against the HTTP handlers: no data without a session, a changed password ending sessions, the backoff
 - **Tests never use SSH**: connections are tested against `autono serve` started as a child process over pipes, through the same interface the `ssh` transport implements
