@@ -168,7 +168,7 @@ func setupAPI(ctx context.Context, a *engine.App, p *prompt, self func(...string
 			break
 		}
 		if (agent.OpenAICompat{BaseURL: answer}).CheckURL() != nil {
-			fmt.Fprintf(w, "  %q isn't an http(s) URL, e.g. %s\n", answer, engine.OllamaURL)
+			fmt.Fprintf(w, "  %q isn't an http(s) URL, e.g. %s\n", answer, settings.OllamaURL)
 			continue
 		}
 		if _, err := store.Set(engine.APIURLSetting, answer); err != nil {

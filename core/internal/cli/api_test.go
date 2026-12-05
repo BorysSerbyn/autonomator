@@ -14,6 +14,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
@@ -41,7 +42,7 @@ func TestAPISetupJSON(t *testing.T) {
 	enginetest.Set(t, cfg, "llm.backend", "local")
 	enginetest.Set(t, cfg, engine.APIURLSetting, "localhost:11434")
 	s := backendStepOf(t, cfg)
-	if s.Done || s.SignIn != "" || !strings.Contains(s.Status, "Runs with api, but llm.api.url \"localhost:11434\" can't be used") ||
+	if s.Done || s.SignIn != "" || !strings.Contains(s.Status, "Runs with api, but llm.api.url can't be used: its URL \"localhost:11434\" isn't an http(s) URL") ||
 		!strings.Contains(s.Ask, "- api: A model API with your key") || !strings.Contains(s.Ask, "On api: is the model API localhost:11434") {
 		t.Errorf("not a URL: %+v", s)
 	}
@@ -58,10 +59,10 @@ func TestAPISetupJSON(t *testing.T) {
 			t.Errorf("no %q in %q", want, s.Commands)
 		}
 	}
-	enginetest.Set(t, cfg, engine.APIURLSetting, engine.OllamaURL)
+	enginetest.Set(t, cfg, engine.APIURLSetting, settings.OllamaURL)
 	s = backendStepOf(t, cfg)
 	if !s.Done || s.Status != "Runs with api, ready" || strings.Contains(s.Ask, "On api") ||
-		!hasCommand(s, "autono settings set llm.api.url <url>   # api only: when the model API isn't http://localhost:11434/v1 (Ollama on this machine)") {
+		!hasCommand(s, "autono settings set llm.api.url <url>   # api only: when the model API isn't http://localhost:11434/v1 (Ollama on this machine); any other URL") {
 		t.Errorf("ready: %+v", s)
 	}
 	out, err := cli(t, cfg, "usage", "--json")
@@ -75,14 +76,14 @@ func TestAPISetupJSON(t *testing.T) {
 	}
 }
 
-// The api sign-in stores the key under its own name, through its former names too (anthropic, local,
-// openai-compat); a key stored under claude-api's name still signs it in; doctor says when the server isn't
-// answering.
+// The api sign-in stores the key of the URL's protocol, under the names claude-api and local stored theirs; its former
+// names (anthropic, local, openai-compat) name their protocol's key, for login and logout alike; doctor says when the
+// server isn't answering.
 func TestAPISignIn(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	enginetest.Set(t, cfg, "llm.backend", "claude-api")
 	a := enginetest.Load(t, cfg)
-	keys := []string{engine.APIKey, engine.AnthropicKey, engine.LocalKey}
+	keys := []string{engine.AnthropicKey, engine.LocalKey}
 	for _, k := range keys {
 		_ = testSecrets.Delete(k)
 	}
@@ -93,10 +94,6 @@ func TestAPISignIn(t *testing.T) {
 	})
 	if s := backendStepOf(t, cfg); s.Done || s.SignIn != "api" {
 		t.Errorf("no key: %+v", s)
-	}
-	_ = testSecrets.Set(engine.AnthropicKey, "sk-ant-former")
-	if s := backendStepOf(t, cfg); !s.Done {
-		t.Errorf("claude-api's key: %+v", s)
 	}
 
 	login := func(name, key string) {
@@ -111,22 +108,26 @@ func TestAPISignIn(t *testing.T) {
 			t.Fatalf("%v\n%s", err, buf.String())
 		}
 	}
-	for _, name := range []string{"api", "anthropic", "local", "openai-compat"} {
+	for name, key := range map[string]string{"api": engine.AnthropicKey, "anthropic": engine.AnthropicKey, "local": engine.LocalKey, "openai-compat": engine.LocalKey} {
 		login(name, "sk-"+name)
-		if got, _ := testSecrets.Get(engine.APIKey); got != "sk-"+name {
-			t.Errorf("auth login %s stored %q", name, got)
+		if got, _ := testSecrets.Get(key); got != "sk-"+name {
+			t.Errorf("auth login %s stored %q under %s", name, got, key)
 		}
+	}
+	if s := backendStepOf(t, cfg); !s.Done {
+		t.Errorf("signed in: %+v", s)
 	}
 	if out, _ := cli(t, cfg, "auth", "status"); !strings.Contains(out, "api") {
 		t.Errorf("auth status:\n%s", out)
 	}
-	if _, err := cli(t, cfg, "auth", "logout", "api"); err != nil {
+	if _, err := cli(t, cfg, "auth", "logout", "local"); err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{engine.APIKey, engine.AnthropicKey} {
-		if _, err := testSecrets.Get(k); err == nil {
-			t.Errorf("logout kept %s", k)
-		}
+	if _, err := testSecrets.Get(engine.LocalKey); err == nil {
+		t.Error("logout local kept its key")
+	}
+	if _, err := testSecrets.Get(engine.AnthropicKey); err != nil {
+		t.Error("logout local forgot Anthropic's key")
 	}
 
 	l, _ := net.Listen("tcp", "127.0.0.1:0")

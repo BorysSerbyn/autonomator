@@ -30,8 +30,7 @@ type BackendDef struct {
 	// PlanUsage reads the plan's usage limits, for a backend whose plan's
 	// usage the app can read (claude-code); nil for others.
 	PlanUsage func(ctx context.Context, a *App) ([]usage.Limit, error)
-	// Priced is whether it's paid per token now (api on Anthropic's API): its runs have a cost, and the
-	// llm.budget.* budgets apply. A backend neither priced nor with PlanUsage has no usage limit in the app.
+	// Priced is whether its runs have a cost now (api on Anthropic's API), for the llm.budget.* budgets.
 	Priced func(a *App) bool
 	// ModelProviders are the providers a routine's model may name on it
 	// (<provider>/<model>); DefaultModel says in words what runs when a

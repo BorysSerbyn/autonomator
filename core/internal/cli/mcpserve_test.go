@@ -327,7 +327,7 @@ func TestMCPLogin(t *testing.T) {
 	for _, version := range []string{"", "2025-11-25"} {
 		for _, decline := range []bool{false, true} {
 			name := fmt.Sprintf("protocol %q decline %v", version, decline)
-			_ = testSecrets.Delete(engine.APIKey)
+			_ = testSecrets.Delete(engine.AnthropicKey)
 			s := testServer(t, false)
 			srv, err := s.build()
 			if err != nil {
@@ -358,7 +358,7 @@ func TestMCPLogin(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s: %v", name, err)
 			}
-			got, _ := testSecrets.Get(engine.APIKey)
+			got, _ := testSecrets.Get(engine.AnthropicKey)
 			switch {
 			case shown != 1:
 				t.Errorf("%s: page shown %d times", name, shown)

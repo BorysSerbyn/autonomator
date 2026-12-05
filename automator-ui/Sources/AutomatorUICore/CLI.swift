@@ -276,7 +276,7 @@ public struct CLI: Sendable {
         return call(Components.Schemas.InstallOutput.self, ["templates", "install", id] + sets)
     }
 
-    /// Signs in to a server, or stores the Anthropic API key (`auth login
+    /// Signs in to a server, or stores the api backend's key (`auth login
     /// --browser`: OAuth in the browser, keys on a local page there). It
     /// blocks until that's done.
     public func signIn(_ server: String) -> Failure? {

@@ -55,9 +55,7 @@ func APIProviders(protocol string) []string {
 	return []string{OpenAIProvider, LocalProvider, FormerLocalProvider}
 }
 
-// APIModel is the model ID a routine naming model runs on the api backend at serverURL, with llm.api.model def:
-// one named with a provider the URL serves runs as named; any other is replaced by def, or, with no def, runs as
-// named when it names no provider.
+// APIModel is the model ID a routine naming model runs at serverURL, with llm.api.model def.
 func APIModel(serverURL, model, def string) (string, error) {
 	provider, id, prefixed := strings.Cut(model, "/")
 	switch {
@@ -74,19 +72,12 @@ func APIModel(serverURL, model, def string) (string, error) {
 		"(the model it runs there)", model, serverURL, product.Command)
 }
 
-// LocalEfforts are the routine efforts a model on the OpenAI-compatible protocol takes, sent as
-// reasoning_effort: the values Ollama recognises (none turns thinking off). Any other (xhigh, max) fails the
-// run before it starts, rather than being sent to a server that may refuse it, or quietly ignore it.
-var LocalEfforts = []string{"none", "low", "medium", "high"}
+// OpenAIEfforts are the efforts the OpenAI-compatible protocol takes, sent as reasoning_effort (Ollama's values).
+var OpenAIEfforts = []string{"none", "low", "medium", "high"}
 
 // Genkit runs the model loop in-process with Genkit, on the model API at URL in its protocol (APIProtocol).
-// The frontmatter's config applies.
 type Genkit struct {
-	URL, APIKey string
-	// Model is llm.api.model (see APIModel).
-	Model string
-	// KeepAlive is sent as keep_alive on the OpenAI-compatible protocol (see OpenAICompat).
-	KeepAlive string
+	URL, APIKey, Model, KeepAlive string
 }
 
 // Name implements Backend.
@@ -106,16 +97,13 @@ func (b *Genkit) Run(ctx context.Context, j Job) (*Output, error) {
 	plugins := []api.Plugin{&middleware.Middleware{}}
 	provider := OpenAIProvider
 	switch {
-	case protocol == AnthropicProtocol && b.APIKey == "":
-		return nil, fmt.Errorf("no API key is stored for Anthropic's API: run `%s auth login api`, "+
-			"or use your Claude subscription with `%s settings set llm.backend claude-code`", product.Command, product.Command)
 	case protocol == AnthropicProtocol && j.Effort != "":
 		return nil, fmt.Errorf("effort %q isn't supported on Anthropic's API yet; leave it at default, or use an agent CLI backend (claude-code or codex)", j.Effort)
 	case protocol == AnthropicProtocol:
 		plugins = append(plugins, &anthropic.Anthropic{APIKey: b.APIKey})
 		provider = AnthropicProvider
-	case j.Effort != "" && !slices.Contains(LocalEfforts, j.Effort):
-		return nil, fmt.Errorf("effort %q isn't one OpenAI-compatible models take (%s): Ollama knows no other reasoning_effort", j.Effort, strings.Join(LocalEfforts, ", "))
+	case j.Effort != "" && !slices.Contains(OpenAIEfforts, j.Effort):
+		return nil, fmt.Errorf("effort %q isn't one OpenAI-compatible models take (%s): Ollama knows no other reasoning_effort", j.Effort, strings.Join(OpenAIEfforts, ", "))
 	default:
 		server := b.Server()
 		server.ReasoningEffort = j.Effort

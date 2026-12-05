@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -16,23 +17,19 @@ const (
 	APIKeepAliveSetting = "llm.api.keep-alive"
 )
 
-// APIKey is the secret-store key of the api backend's key.
-const APIKey = "api-key"
-
-// The keys of the backends api replaced (claude-api's, local's and its former one), still read for the protocol
-// each spoke.
+// The api backend's keys, one per protocol.
 const (
 	AnthropicKey   = "anthropic-api-key"
 	LocalKey       = "local-api-key"
 	formerLocalKey = "openai-compat-api-key"
 )
 
-func apiSecret(protocol string) Secret {
-	s := Secret{Key: APIKey, Label: "the model API's key", Former: []string{LocalKey, formerLocalKey}}
+func apiSignIn(protocol string) SignIn {
 	if protocol == agent.AnthropicProtocol {
-		s.Label, s.Former = "your Anthropic API key", []string{AnthropicKey}
+		return SignIn{Name: agent.APIBackend, Kind: "api-key", Secrets: []Secret{{Key: AnthropicKey, Label: "your Anthropic API key"}}}
 	}
-	return s
+	return SignIn{Name: agent.APIBackend, Kind: "api-key", Optional: true,
+		Secrets: []Secret{{Key: LocalKey, Former: []string{formerLocalKey}, Label: "the model API's key"}}}
 }
 
 // API is the api backend as the settings and the stored key make it.
@@ -50,43 +47,44 @@ func (a *App) API() (agent.Genkit, error) {
 		}
 		g.KeepAlive = d.String()
 	}
-	if g.APIKey, _, err = a.Stored(apiSecret(agent.APIProtocol(g.URL))); err != nil {
+	if g.APIKey, _, err = a.Stored(apiSignIn(agent.APIProtocol(g.URL)).Secrets[0]); err != nil {
 		return agent.Genkit{}, fmt.Errorf("can't read the model API's key: %w", err)
 	}
 	return g, nil
 }
 
 func newAPI(a *App) (agent.Backend, error) {
-	g, err := a.API()
-	return &g, err
+	g, p, _ := a.apiServer()
+	switch {
+	case p != nil && p.Fix != "":
+		return nil, fmt.Errorf("%s: `%s`", p.Text, p.Fix)
+	case p != nil:
+		return nil, errors.New(p.Text)
+	}
+	return &g, nil
 }
 
-func (a *App) apiServer() (agent.Genkit, *Problem) {
+func (a *App) apiServer() (g agent.Genkit, p *Problem, signIn string) {
 	g, err := a.API()
-	if err != nil {
-		return g, &Problem{Text: err.Error()}
-	}
-	if agent.APIProtocol(g.URL) == agent.AnthropicProtocol {
-		if g.APIKey == "" {
-			return g, &Problem{Text: "no API key is stored for Anthropic's API", Fix: product.Command + " auth login " + agent.APIBackend}
-		}
-		return g, nil
+	switch {
+	case err != nil:
+		return g, &Problem{Text: err.Error()}, ""
+	case agent.APIProtocol(g.URL) == agent.AnthropicProtocol && g.APIKey == "":
+		return g, &Problem{Text: "no API key is stored for Anthropic's API", Fix: product.Command + " auth login " + agent.APIBackend}, agent.APIBackend
+	case agent.APIProtocol(g.URL) == agent.AnthropicProtocol:
+		return g, nil, ""
 	}
 	if err := g.Server().CheckURL(); err != nil {
-		return g, &Problem{Text: fmt.Sprintf("llm.api.url %q can't be used: %v", g.URL, err), Fix: product.Command + " settings set " + APIURLSetting + " <url>"}
+		return g, &Problem{Text: "llm.api.url can't be used: " + err.Error(), Fix: product.Command + " settings set " + APIURLSetting + " <url>"}, ""
 	}
-	return g, nil
+	return g, nil, ""
 }
 
 func apiReady(a *App) (string, string) {
-	g, p := a.apiServer()
-	switch {
-	case p == nil:
-		return "", ""
-	case agent.APIProtocol(g.URL) == agent.AnthropicProtocol && g.APIKey == "":
-		return p.Text, agent.APIBackend
+	if _, p, signIn := a.apiServer(); p != nil {
+		return p.Text, signIn
 	}
-	return p.Text, ""
+	return "", ""
 }
 
 func apiAgentModel(a *App, model string) (string, error) {
@@ -101,7 +99,7 @@ func apiModelProblem(a *App, model string) *Problem {
 	if model == "" {
 		return nil
 	}
-	g, p := a.apiServer()
+	g, p, _ := a.apiServer()
 	if p != nil {
 		return p
 	}
@@ -112,7 +110,7 @@ func apiModelProblem(a *App, model string) *Problem {
 }
 
 func apiReachModel(ctx context.Context, a *App, model string) *Problem {
-	g, p := a.apiServer()
+	g, p, _ := a.apiServer()
 	if p != nil || agent.APIProtocol(g.URL) == agent.AnthropicProtocol {
 		return nil
 	}

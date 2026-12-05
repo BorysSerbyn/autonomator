@@ -2,43 +2,40 @@
   {
     "key": "llm.backend",
     "type": "enum",
-    "default": "claude-api",
+    "default": "api",
     "description": "What runs your routines.",
     "enum": [
       "claude-code",
-      "claude-api",
-      "local",
+      "api",
       "codex"
     ],
     "enumHelp": {
-      "claude-api": "Anthropic's API, paid per token",
+      "api": "A model API with your key: Anthropic's, paid per token, or any OpenAI-compatible server, hosted or your own (llm.api.url)",
       "claude-code": "Claude Code on your Claude subscription (recommended)",
-      "codex": "OpenAI's Codex CLI (experimental, untested)",
-      "local": "Your own model server, e.g. Ollama (experimental, untested)"
+      "codex": "OpenAI's Codex CLI (experimental, untested)"
     },
-    "value": "local",
+    "value": "api",
     "isDefault": false,
-    "valueText": "local",
-    "defaultText": "claude-api"
+    "valueText": "api",
+    "defaultText": "api"
   },
   {
-    "key": "llm.local.url",
+    "key": "llm.api.url",
     "type": "string",
-    "default": "http://localhost:11434/v1",
-    "description": "Experimental, untested: the OpenAI-compatible server the local backend runs routines on, and claude-api runs routines whose model is local/\u003cmodel\u003e on. The default is Ollama on this machine; llama.cpp's llama-server, vLLM, LM Studio and hosted APIs such as DeepSeek, Qwen (DashScope) or Kimi (Moonshot) work too. A server that needs an API key gets it with `auth login local`. Its runs have no list price, so they don't count toward the llm.budget.* budgets.",
-    "backend": "local",
-    "alsoBackend": "claude-api",
+    "default": "https://api.anthropic.com",
+    "description": "The model API the api backend runs routines on. Anthropic's API (the default) speaks its own protocol and its runs count toward the llm.budget.* budgets at list prices; any other URL speaks the OpenAI-compatible one: OpenAI's (https://api.openai.com/v1), DeepSeek, Kimi, or your own server such as Ollama (http://localhost:11434/v1), llama.cpp's llama-server, vLLM or LM Studio (experimental, untested); those runs have no list price. Its key: `auth login api` (Ollama needs none).",
+    "backend": "api",
     "value": "http://localhost:11434/v1",
-    "isDefault": true,
+    "isDefault": false,
     "valueText": "http://localhost:11434/v1",
-    "defaultText": "http://localhost:11434/v1"
+    "defaultText": "https://api.anthropic.com"
   },
   {
-    "key": "llm.local.model",
+    "key": "llm.api.model",
     "type": "string",
     "default": "",
-    "description": "The model the local backend runs routines on: its name on the server (e.g. qwen3:8b; `ollama list` shows the ones pulled). It replaces the model a routine names, unless that's local/\u003cmodel\u003e, another model on the same server.",
-    "backend": "local",
+    "description": "The model routines run on with the api backend: its name on llm.api.url (e.g. claude-sonnet-5-5, gpt-5.5, qwen3:8b). It replaces the model a routine names, unless that's one named for llm.api.url's protocol (anthropic/\u003cmodel\u003e on Anthropic's API; openai/\u003cmodel\u003e on any other, so a model whose name has a slash is written openai/org/model, e.g. openai/hf.co/org/model). Empty: each routine's own.",
+    "backend": "api",
     "value": "qwen3:8b",
     "isDefault": false,
     "valueText": "qwen3:8b",
@@ -63,41 +60,38 @@
     "key": "llm.budget.window",
     "type": "duration",
     "default": "5h",
-    "description": "Length of the rolling short budget window.",
-    "backend": "claude-api",
+    "description": "Length of the rolling short budget window (runs on Anthropic's API).",
+    "backend": "api",
     "value": "5h",
     "isDefault": true,
     "valueText": "5h",
-    "defaultText": "5h",
-    "inactive": "only used with llm.backend claude-api"
+    "defaultText": "5h"
   },
   {
     "key": "llm.budget.window-usd",
     "type": "number",
     "default": 2,
-    "description": "API spend allowed in the rolling short window (0: no limit); past it, scheduled runs don't start.",
+    "description": "Spend on Anthropic's API allowed in the rolling short window (0: no limit); past it, scheduled runs don't start.",
     "unit": "USD",
     "min": 0,
-    "backend": "claude-api",
+    "backend": "api",
     "value": 2,
     "isDefault": true,
     "valueText": "2",
-    "defaultText": "2",
-    "inactive": "only used with llm.backend claude-api"
+    "defaultText": "2"
   },
   {
     "key": "llm.budget.weekly-usd",
     "type": "number",
     "default": 20,
-    "description": "API spend allowed in the rolling 7 days (0: no limit); past it, scheduled runs don't start.",
+    "description": "Spend on Anthropic's API allowed in the rolling 7 days (0: no limit); past it, scheduled runs don't start.",
     "unit": "USD",
     "min": 0,
-    "backend": "claude-api",
+    "backend": "api",
     "value": 20,
     "isDefault": true,
     "valueText": "20",
-    "defaultText": "20",
-    "inactive": "only used with llm.backend claude-api"
+    "defaultText": "20"
   },
   {
     "key": "history.retention-days",

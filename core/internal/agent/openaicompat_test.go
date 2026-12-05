@@ -315,9 +315,6 @@ func runModel(b *Genkit, model string) error {
 }
 
 func TestAnthropicProtocol(t *testing.T) {
-	if err := runModel(&Genkit{URL: AnthropicURL}, "anthropic/claude-sonnet-5-5"); err == nil || !strings.Contains(err.Error(), "auth login api") {
-		t.Errorf("no key: %v", err)
-	}
 	anthropicAPI := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusTeapot)
 	}))

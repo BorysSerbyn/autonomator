@@ -60,8 +60,8 @@ func problemsOf(a *App, r routines.Routine) string {
 	return strings.Join(out, "; ")
 }
 
-// On Anthropic's API (llm.api.url's default) a key is needed, found under its former name too; a routine runs its
-// own anthropic/<model>, and llm.api.model replaces any other.
+// On Anthropic's API (llm.api.url's default) its own key is needed; a routine runs its own anthropic/<model>, and
+// llm.api.model replaces any other.
 func TestAPIOnAnthropic(t *testing.T) {
 	a := testApp(t)
 	if b, err := a.BackendReady(); err != nil || b.Problem != "no API key is stored for Anthropic's API" || b.SignIn != "api" {
@@ -71,14 +71,14 @@ func TestAPIOnAnthropic(t *testing.T) {
 	if p := problemsOf(a, claude); p != "no API key is stored for Anthropic's API [fix: autono auth login api]" {
 		t.Errorf("claude, no key: %s", p)
 	}
-	_ = a.Connector.Secrets.Set(AnthropicKey, "sk-ant-former")
+	_ = a.Connector.Secrets.Set(LocalKey, "sk-local")
+	if b, _ := a.BackendReady(); b.Problem == "" {
+		t.Errorf("an OpenAI-compatible server's key used on Anthropic's API: %+v", b)
+	}
+	_ = a.Connector.Secrets.Set(AnthropicKey, "sk-ant")
 	if b, _ := a.BackendReady(); b.Problem != "" || b.Status() != "Runs with api, ready" {
-		t.Errorf("the key under claude-api's name: %+v", b)
+		t.Errorf("the key: %+v", b)
 	}
-	if g, _ := a.API(); g.APIKey != "sk-ant-former" {
-		t.Errorf("key %q", g.APIKey)
-	}
-	_ = a.Connector.Secrets.Set(APIKey, "sk-ant")
 	if g, _ := a.API(); g.APIKey != "sk-ant" {
 		t.Errorf("key %q", g.APIKey)
 	}
@@ -106,7 +106,7 @@ func TestAPIOnAnthropic(t *testing.T) {
 }
 
 // Any other URL speaks the OpenAI-compatible protocol: no key needed, llm.api.model replaces a model named for
-// Anthropic, its key (under local's names too) is sent, never Anthropic's. Its runs have no cost, and no budget.
+// Anthropic, its own key is sent, never Anthropic's. Its runs have no cost, and no budget.
 func TestAPIOnAnOpenAIServer(t *testing.T) {
 	a := testApp(t)
 	srv, seen := fakeOllamaSeen(t, "qwen3:8b", "llama3.2:3b")
@@ -147,7 +147,7 @@ func TestAPIOnAnOpenAIServer(t *testing.T) {
 	if len(got) != 4 || got[0].model != "qwen3:8b" || got[2].model != "llama3.2:3b" || got[0].auth != "" {
 		t.Errorf("requests: %+v", got)
 	}
-	for _, k := range []string{formerLocalKey, LocalKey, APIKey} {
+	for _, k := range []string{formerLocalKey, LocalKey} {
 		_ = a.Connector.Secrets.Set(k, "sk-"+k)
 		run(claude)
 		if got := seen(); got[len(got)-1].auth != "Bearer sk-"+k {
@@ -258,7 +258,7 @@ func TestAPIReachModel(t *testing.T) {
 		}
 		return strings.Join(out, "; ")
 	}
-	_ = a.Connector.Secrets.Set(APIKey, "sk-ant")
+	_ = a.Connector.Secrets.Set(AnthropicKey, "sk-ant")
 	claude := writeRoutine(t, a, "claude", "anthropic/claude-sonnet-5-5")
 	if p := reach(claude); p != "" {
 		t.Errorf("Anthropic's API: %s", p)
@@ -289,13 +289,14 @@ func TestAPIReachModel(t *testing.T) {
 }
 
 // A config written for local reads as api on its server: llm.local.* are llm.api.*, and with no URL of its own,
-// Ollama on this machine.
+// Ollama on this machine. One written for claude-api stays on Anthropic's API: its llm.local.* are dropped.
 func TestAPIFromLocalConfig(t *testing.T) {
 	a := testApp(t)
 	for file, want := range map[string]agent.Genkit{
-		"llm.backend: local\n  llm.local.model: qwen3:8b\n":                                                     {URL: OllamaURL, Model: "qwen3:8b", KeepAlive: "1m0s"},
+		"llm.backend: local\n  llm.local.model: qwen3:8b\n":                                                     {URL: settings.OllamaURL, Model: "qwen3:8b", KeepAlive: "1m0s"},
 		"llm.backend: local\n  llm.openai-compat.base-url: http://gpu:8080/v1\n  llm.local.keep-alive: \"0\"\n": {URL: "http://gpu:8080/v1", KeepAlive: "0s"},
 		"llm.backend: claude-api\n": {URL: agent.AnthropicURL, KeepAlive: "1m0s"},
+		"llm.backend: claude-api\n  llm.local.url: http://gpu:8080/v1\n  llm.local.model: qwen3:8b\n": {URL: agent.AnthropicURL, KeepAlive: "1m0s"},
 	} {
 		if err := os.WriteFile(a.Layout.Config(), []byte("settings:\n  "+file), 0o600); err != nil {
 			t.Fatal(err)

@@ -100,7 +100,7 @@
     },
     "llm.api.model": {
       "default": "",
-      "description": "The model routines run on with the api backend: its name on llm.api.url (e.g. claude-sonnet-5-5, gpt-5.5, qwen3:8b). It replaces the model a routine names, unless that's one named for llm.api.url's protocol (anthropic/<model> on Anthropic's API; openai/<model> on any other). Empty: each routine's own.",
+      "description": "The model routines run on with the api backend: its name on llm.api.url (e.g. claude-sonnet-5-5, gpt-5.5, qwen3:8b). It replaces the model a routine names, unless that's one named for llm.api.url's protocol (anthropic/<model> on Anthropic's API; openai/<model> on any other, so a model whose name has a slash is written openai/org/model, e.g. openai/hf.co/org/model). Empty: each routine's own.",
       "type": "string",
       "x-type": "string"
     },

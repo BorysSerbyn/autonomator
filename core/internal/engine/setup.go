@@ -218,7 +218,7 @@ func (a *App) backendStep() (SetupStep, error) {
 			"OpenAI's, or a server such as Ollama)? And on a server other than Anthropic's, which model should routines run on?", now, APINote(now))
 	}
 	st.Commands = append(st.Commands,
-		fmt.Sprintf("%s settings set %s <url>   # api only: when the model API isn't %s%s (any other URL speaks the OpenAI-compatible protocol)",
+		fmt.Sprintf("%s settings set %s <url>   # api only: when the model API isn't %s%s; any other URL speaks the OpenAI-compatible protocol",
 			product.Command, APIURLSetting, now, APINote(now)),
 		fmt.Sprintf("%s settings set %s <model>   # api only: the model routines run on, its name there (e.g. qwen3:8b)",
 			product.Command, APIModelSetting))
@@ -228,13 +228,10 @@ func (a *App) backendStep() (SetupStep, error) {
 	return st, nil
 }
 
-// OllamaURL is Ollama's API on this machine.
-const OllamaURL = "http://localhost:11434/v1"
-
 // APINote says in words what a model API's URL is, when it's a well-known one.
 func APINote(url string) string {
 	switch {
-	case url == OllamaURL:
+	case url == settings.OllamaURL:
 		return " (Ollama on this machine)"
 	case agent.APIProtocol(url) == agent.AnthropicProtocol:
 		return " (Anthropic's API)"

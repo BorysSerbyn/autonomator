@@ -21,7 +21,7 @@ func now(work func() func()) { work()() }
 
 // fakeCLI is a stand-in for the app's CLI: a script that logs each command
 // and answers it from replies (by its arguments, joined by spaces): a
-// testdata file's name ("@setup-local.json"), "!message" for the core's
+// testdata file's name ("@setup-ollama.json"), "!message" for the core's
 // error, or the text itself. Anything else answers {}.
 type fakeCLI struct {
 	cli.CLI

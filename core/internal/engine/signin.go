@@ -2,7 +2,6 @@ package engine
 
 import (
 	"errors"
-	"slices"
 	"sort"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/agent"
@@ -12,9 +11,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
-
-// formerAPISignIns are the sign-ins api's key had before (claude-api's, local's and its former name).
-var formerAPISignIns = []string{"anthropic", agent.LocalProvider, agent.FormerLocalProvider}
 
 // SignIn is one name `auth login` takes and what signing in to it is: the
 // secrets it asks for, in order, then (for a remote server) the OAuth
@@ -62,7 +58,7 @@ func (a *App) SignIns() []SignIn {
 		protocol = agent.APIProtocol(vals.String(APIURLSetting))
 	}
 	out := []SignIn{
-		{Name: agent.APIBackend, Kind: "api-key", Optional: protocol != agent.AnthropicProtocol, Secrets: []Secret{apiSecret(protocol)}},
+		apiSignIn(protocol),
 		{Name: "claude-code", Kind: "token", Optional: true,
 			Secrets: []Secret{{Key: ClaudeCodeTokenKey, Label: "the token printed by `claude setup-token`"}}},
 	}
@@ -138,10 +134,13 @@ func (a *App) SignIns() []SignIn {
 	return out
 }
 
-// FindSignIn is the sign-in a name names (api's former names too).
+// FindSignIn is the sign-in a name names; api's former names name the key of the protocol each spoke.
 func (a *App) FindSignIn(name string) (SignIn, bool) {
-	if slices.Contains(formerAPISignIns, name) {
-		name = agent.APIBackend
+	switch name {
+	case "anthropic":
+		return apiSignIn(agent.AnthropicProtocol), true
+	case agent.LocalProvider, agent.FormerLocalProvider:
+		return apiSignIn(agent.OpenAIProtocol), true
 	}
 	for _, s := range a.SignIns() {
 		if s.Name == name {

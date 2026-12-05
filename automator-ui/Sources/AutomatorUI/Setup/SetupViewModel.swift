@@ -35,7 +35,7 @@ final class SetupViewModel: ObservableObject {
     /// The model backend setting (its choices and words come from the core).
     @Published var backend: SettingState?
     /// The settings the chosen backend needs set (the step's `settings`, e.g.
-    /// the local backend's server and model), in the core's order.
+    /// the api backend's URL and model), in the core's order.
     @Published var backendSettings: [SettingState] = []
     @Published var reviews: [String: TrustReview] = [:]
     /// Why a routine's review couldn't be read, by routine.
@@ -232,7 +232,7 @@ final class SetupViewModel: ObservableObject {
 
     // MARK: Sign-in, Claude Code, turning routines on
 
-    /// Signs in where the step says (a server, or the Anthropic API key):
+    /// Signs in where the step says (a server, or the api backend's key):
     /// OAuth in the browser, keys on a local page there.
     func signIn(_ step: SetupStep) {
         guard let server = step.signIn else { return }

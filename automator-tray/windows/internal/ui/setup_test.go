@@ -46,8 +46,8 @@ func TestSetupStepsRenderFromSetupJSON(t *testing.T) {
 	}
 	// The choice is the setting's value (`settings list`).
 	radios := all[*widget.RadioGroup](c)
-	if len(radios) != 1 || radios[0].Selected != "local" ||
-		!slices.Equal(radios[0].Options, []string{"claude-code", "claude-api", "local", "codex"}) {
+	if len(radios) != 1 || radios[0].Selected != "api" ||
+		!slices.Equal(radios[0].Options, []string{"claude-code", "api", "codex"}) {
 		t.Fatalf("backend picker: %d %q %q", len(radios), radios[0].Selected, radios[0].Options)
 	}
 	// The connection to Claude Code is done without asking, once: reading
@@ -128,9 +128,9 @@ func TestBackendPickerAndItsSettings(t *testing.T) {
 		"templates list --json":            "@templates.json",
 	})
 	c := s.Content()
-	mustShow(t, c, "Runs with local (experimental, untested), but no model is set", "llm.local.url", "llm.local.model")
+	mustShow(t, c, "Runs with api, but llm.api.url can't be used", "llm.api.url", "llm.api.model")
 	radio := all[*widget.RadioGroup](c)[0]
-	if radio.Selected != "local" {
+	if radio.Selected != "api" {
 		t.Fatalf("selected %q", radio.Selected)
 	}
 	radio.SetSelected("claude-code")
@@ -143,14 +143,14 @@ func TestBackendPickerAndItsSettings(t *testing.T) {
 		}
 	}
 	if model == nil {
-		t.Fatal("no field for llm.local.model")
+		t.Fatal("no field for llm.api.model")
 	}
 	model.SetText("llama3.3")
 	model.OnSubmitted(model.Text)
-	f.mustHaveRun(t, "settings set llm.local.model llama3.3 --json")
-	// llm.local.model isn't at its default: Reset puts it back.
-	test.Tap(button(t, s.Content(), "Reset"))
-	f.mustHaveRun(t, "settings reset llm.local.model --json")
+	f.mustHaveRun(t, "settings set llm.api.model llama3.3 --json")
+	// llm.api.model isn't at its default: Reset puts it back.
+	test.Tap(buttons(s.Content(), "Reset")[len(buttons(s.Content(), "Reset"))-1])
+	f.mustHaveRun(t, "settings reset llm.api.model --json")
 }
 
 // The template picker: projects first (none picked), then the templates of
@@ -246,7 +246,7 @@ func TestSignInsAndRoutinesToFix(t *testing.T) {
 	f.mustHaveRun(t, "auth login chat --browser")
 
 	test.Tap(button(t, s.Content(), "Enter API Key…"))
-	f.mustHaveRun(t, "auth login anthropic --browser")
+	f.mustHaveRun(t, "auth login api --browser")
 	test.Tap(button(t, s.Content(), "Open broken…"))
 	if !slices.Equal(*opened, []string{"broken"}) {
 		t.Errorf("opened %v", *opened)

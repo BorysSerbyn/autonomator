@@ -282,11 +282,12 @@ func TestEnumHelpCoversTheChoices(t *testing.T) {
 }
 
 // Former enum values (llm.backend's claude-api and local) are read as the one they became, shown so, and taken by
-// `settings set`; the config file keeps what it says. local meant Ollama on this machine, unless the file named
-// another server; the next change writes it.
+// `settings set`. local moves llm.local.* to llm.api.*, and meant Ollama on this machine unless it named another
+// server; claude-api drops them. The next change writes the file so.
 func TestEnumAliases(t *testing.T) {
 	for _, tc := range []struct{ file, url string }{
 		{"llm.backend: claude-api\n", "https://api.anthropic.com"},
+		{"llm.backend: claude-api\n  llm.local.url: http://gpu:8000/v1\n", "https://api.anthropic.com"},
 		{"llm.backend: local\n", "http://localhost:11434/v1"},
 		{"llm.backend: local\n  llm.local.url: http://gpu:8000/v1\n  llm.local.model: qwen3:8b\n  llm.local.keep-alive: 5m\n", "http://gpu:8000/v1"},
 	} {
@@ -314,11 +315,21 @@ func TestEnumAliases(t *testing.T) {
 		if raw, _ := os.ReadFile(path); !strings.Contains(string(raw), strings.SplitN(tc.file, "\n", 2)[0]) {
 			t.Errorf("the file was rewritten:\n%s", raw)
 		}
-		if _, err := s.Set("llm.backend", "api"); err != nil {
+		if _, err := s.Set("history.retention-days", "30"); err != nil {
 			t.Fatal(err)
 		}
 		if v, _ := s.Values(); v.String("llm.api.url") != tc.url {
 			t.Errorf("%q: after a change, url %s", tc.file, v.String("llm.api.url"))
+		}
+		raw, _ := os.ReadFile(path)
+		if !strings.Contains(string(raw), "llm.backend: api") || strings.Contains(string(raw), "llm.local") {
+			t.Errorf("a change didn't write the former value as it is now:\n%s", raw)
+		}
+		if _, err := s.Reset("llm.api.url"); err != nil {
+			t.Fatal(err)
+		}
+		if v, _ := s.Values(); v.String("llm.api.url") != "https://api.anthropic.com" {
+			t.Errorf("%q: reset undone: %s", tc.file, v.String("llm.api.url"))
 		}
 	}
 	if st, err := (Store{Path: filepath.Join(t.TempDir(), "c.yaml")}).Set("llm.backend", "local"); err != nil || st.Value != "api" {

@@ -50,21 +50,26 @@ type Setting struct {
 	// EnumHelp says in a line what each enum value means, for choosing one:
 	// setup lists them, the Settings window shows the selected one's.
 	EnumHelp map[string]string `json:"enumHelp,omitempty"`
-	// EnumAliases are former enum values still taken, each read as the value
-	// it became: a config file or routine that names one keeps working, and
-	// it's shown as the new value. The file isn't rewritten.
-	EnumAliases map[string]string `json:"-"`
-	Min         *float64          `json:"min,omitempty"`
-	Max         *float64          `json:"max,omitempty"`
+	// FormerValues are former enum values still taken, each read as the value it became.
+	FormerValues map[string]Former `json:"-"`
+	Min          *float64          `json:"min,omitempty"`
+	Max          *float64          `json:"max,omitempty"`
 	// NotImplemented marks a setting declared ahead of the feature that uses it:
 	// it can be set, but has no effect yet.
 	NotImplemented bool `json:"notImplemented,omitempty"`
-	// EnumImplies are the settings a former value meant, read as set while the config file doesn't set them,
-	// and written there by the next change to the settings (llm.backend local: Ollama on this machine).
-	EnumImplies map[string]map[string]string `json:"-"`
 	// Backend is the llm.backend it applies to; empty: every backend.
 	Backend string `json:"backend,omitempty"`
 }
+
+// Former is a former enum value: the value it became, the settings it retires, and those it meant while unset.
+type Former struct {
+	To      string
+	Retired map[string]string
+	Implies map[string]string
+}
+
+// OllamaURL is Ollama's API on this machine.
+const OllamaURL = "http://localhost:11434/v1"
 
 func ptr(f float64) *float64 { return &f }
 
@@ -78,8 +83,13 @@ var Registry = []Setting{
 			"api":         "A model API with your key: Anthropic's, paid per token, or any OpenAI-compatible server, hosted or your own (llm.api.url)",
 			"codex":       "OpenAI's Codex CLI (experimental, untested)",
 		},
-		EnumAliases: map[string]string{"claude-api": "api", "local": "api"},
-		EnumImplies: map[string]map[string]string{"local": {"llm.api.url": "http://localhost:11434/v1"}},
+		FormerValues: map[string]Former{
+			"claude-api": {To: "api"},
+			"local": {To: "api", Implies: map[string]string{"llm.api.url": OllamaURL}, Retired: map[string]string{
+				"llm.local.url": "llm.api.url", "llm.openai-compat.base-url": "llm.api.url",
+				"llm.local.model": "llm.api.model", "llm.local.keep-alive": "llm.api.keep-alive",
+			}},
+		},
 	},
 	{
 		Key: "llm.api.url", Type: TypeString, Default: "https://api.anthropic.com", Backend: "api",
@@ -93,7 +103,8 @@ var Registry = []Setting{
 		Key: "llm.api.model", Type: TypeString, Default: "", Backend: "api",
 		Description: "The model routines run on with the api backend: its name on llm.api.url (e.g. claude-sonnet-5-5, " +
 			"gpt-5.5, qwen3:8b). It replaces the model a routine names, unless that's one named for llm.api.url's protocol " +
-			"(anthropic/<model> on Anthropic's API; openai/<model> on any other). Empty: each routine's own.",
+			"(anthropic/<model> on Anthropic's API; openai/<model> on any other, so a model whose name has a slash is " +
+			"written openai/org/model, e.g. openai/hf.co/org/model). Empty: each routine's own.",
 	},
 	{
 		Key: "llm.api.keep-alive", Type: TypeString, Default: "1m", Backend: "api",
@@ -168,11 +179,11 @@ var Retired = map[string]string{
 	"notifications.failures": "runs.failure-notifications",
 	// Clicking a notification always shows its run.
 	"notifications.on-click": "",
-	// The local backend's settings, now the api backend's.
-	"llm.openai-compat.base-url": "llm.api.url",
-	"llm.local.url":              "llm.api.url",
-	"llm.local.model":            "llm.api.model",
-	"llm.local.keep-alive":       "llm.api.keep-alive",
+	// The local backend's, moved to llm.api.* only under llm.backend local.
+	"llm.openai-compat.base-url": "",
+	"llm.local.url":              "",
+	"llm.local.model":            "",
+	"llm.local.keep-alive":       "",
 }
 
 // RoutineField is a per-routine setting. A routine file sets it in its
@@ -433,11 +444,11 @@ func (s Setting) Parse(input string) (any, error) {
 	return nil, fmt.Errorf("%s: unsupported type %s", s.Key, s.Type)
 }
 
-// Canonical is an enum value as the setting takes it now: a former value
-// (EnumAliases) is the one it became; any other is returned as it is.
+// Canonical is an enum value as the setting takes it now: a former value is the one it became; any other is
+// returned as it is.
 func (s Setting) Canonical(v string) string {
-	if to, ok := s.EnumAliases[v]; ok {
-		return to
+	if f, ok := s.FormerValues[v]; ok {
+		return f.To
 	}
 	return v
 }
