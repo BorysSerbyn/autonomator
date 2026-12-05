@@ -17,7 +17,7 @@ import Testing
 @Test func decodesWhatTheCoreWrites() throws {
     // Shaped like the core's file: fractional seconds, routines with runs and next slots.
     let json = """
-        {"schemaVersion":1,"updatedAt":"2026-11-18T11:28:03.713458-05:00",
+        {"schemaVersion":2,"updatedAt":"2026-11-18T11:28:03.713458-05:00",
          "validUntil":"2026-11-18T11:29:03.713458-05:00","health":"ok","busy":false,
          "routines":[{"name":"standup","enabled":true,"nextRunAt":"2026-11-19T09:20:00-05:00",
            "lastRun":{"startedAt":"2026-11-18T09:20:01.5Z","outcome":"success"}}]}
@@ -31,7 +31,7 @@ import Testing
 @Test func decodesAttention() throws {
     // Nothing wrong, but a notification waits to be acknowledged.
     let json = """
-        {"schemaVersion":1,"updatedAt":"2026-11-18T09:30:00Z","health":"attention","busy":false,"routines":[],
+        {"schemaVersion":2,"updatedAt":"2026-11-18T09:30:00Z","health":"attention","busy":false,"routines":[],
          "pendingAcknowledgements":1,"waiting":[{"id":"1","title":"Ana asked for the report"}],
          "reasons":[{"text":"Needs acknowledgement","acknowledge":true,"detail":"Ana asked for the report"}]}
         """
@@ -47,7 +47,7 @@ import Testing
         return try RunStatus.decode(
             Data(
                 """
-                {"schemaVersion":1,"updatedAt":"2026-11-18T09:30:00Z",\(valid)"health":"\(health)","busy":false,"routines":[]}
+                {"schemaVersion":2,"updatedAt":"2026-11-18T09:30:00Z",\(valid)"health":"\(health)","busy":false,"routines":[]}
                 """.utf8))
     }
     let now = try #require(CoreJSON.parseDate("2026-11-18T09:30:30Z"))
@@ -106,7 +106,7 @@ import Testing
 
 @Test func decodesReasonsAndSummary() throws {
     let json = """
-        {"schemaVersion":1,"updatedAt":"2026-11-18T09:30:00Z","health":"error","busy":false,"routines":[],
+        {"schemaVersion":2,"updatedAt":"2026-11-18T09:30:00Z","health":"error","busy":false,"routines":[],
          "reasons":[{"routine":"standup","text":"standup failed","detail":"timed out","run":"standup/x"},
                     {"routine":"a","text":"a is stuck"}]}
         """
@@ -115,7 +115,7 @@ import Testing
     #expect(status.reasons?.last?.run == nil)
     let ok = try RunStatus.decode(
         Data(
-            #"{"schemaVersion":1,"updatedAt":"2026-11-18T09:30:00Z","health":"ok","busy":false,"routines":[],"summary":"All good"}"#
+            #"{"schemaVersion":2,"updatedAt":"2026-11-18T09:30:00Z","health":"ok","busy":false,"routines":[],"summary":"All good"}"#
                 .utf8))
     #expect(ok.summary == "All good")
 }
@@ -125,7 +125,7 @@ import Testing
     // opens the watcher's window; the others open their hook or routine, on
     // the run when there's one (a failed run's, marked failed).
     let json = """
-        {"schemaVersion":1,"updatedAt":"2026-11-22T14:55:10Z","health":"error","busy":false,"routines":[],
+        {"schemaVersion":2,"updatedAt":"2026-11-22T14:55:10Z","health":"error","busy":false,"routines":[],
          "hooks":[{"name":"home-joke","enabled":true,"watcher":"home-key",
                    "watcherProblem":"home-key is failing: can't listen to the keyboard",
                    "problem":"its watcher home-key is failing: can't listen to the keyboard","health":"error"}],
@@ -152,7 +152,7 @@ import Testing
         try RunStatus.decode(
             Data(
                 """
-                {"schemaVersion":1,"updatedAt":"2026-11-18T09:30:00Z","validUntil":"\(validUntil)",
+                {"schemaVersion":2,"updatedAt":"2026-11-18T09:30:00Z","validUntil":"\(validUntil)",
                  "health":"ok","busy":\(busy),"routines":[]}
                 """.utf8))
     }
@@ -177,7 +177,7 @@ import Testing
 
 @Test func statusStreamSplitsLines() {
     // `status --watch` prints a line per status; reads can split them anywhere.
-    let one = #"{"schemaVersion":1,"updatedAt":"2026-11-18T09:30:00Z","health":"ok","busy":false,"routines":[]}"#
+    let one = #"{"schemaVersion":2,"updatedAt":"2026-11-18T09:30:00Z","health":"ok","busy":false,"routines":[]}"#
     var buffer = Data((one + "\n" + one.prefix(20)).utf8)
     let lines = StatusStream.lines(from: &buffer)
     #expect(lines.count == 1)
@@ -228,7 +228,7 @@ private func ran(_ log: URL) -> [String] {
         try RunStatus.decode(
             Data(
                 """
-                {"schemaVersion":1,"updatedAt":"2026-11-18T09:30:00Z","health":"ok","busy":false,"routines":[]\(setupLeft)}
+                {"schemaVersion":2,"updatedAt":"2026-11-18T09:30:00Z","health":"ok","busy":false,"routines":[]\(setupLeft)}
                 """.utf8))
     }
     #expect(Lifecycle.reopenWindow(for: try status(#","setupLeft":["backend"]"#)) == .setup)
@@ -334,7 +334,7 @@ private func ran(_ log: URL) -> [String] {
 @Test func runStatusKeepsHooksApartFromRoutines() throws {
     // `status --watch` with hooks: their own array, and reasons about one say so.
     let json = """
-        {"schemaVersion":1,"updatedAt":"2026-11-22T14:55:10Z","health":"error","busy":false,
+        {"schemaVersion":2,"updatedAt":"2026-11-22T14:55:10Z","health":"error","busy":false,
          "routines":[{"name":"standup","enabled":true,"health":"ok","summary":"Runs by hand"}],
          "hooks":[{"name":"brief","enabled":false,"health":"none","summary":"Paused"},
                   {"name":"open-meet","enabled":true,"problem":"its watcher cal is paused, so it hears nothing",
@@ -349,7 +349,7 @@ private func ran(_ log: URL) -> [String] {
     #expect(status.reasons?.first?.hook == true)
     // No hooks: the array is absent.
     let none = try RunStatus.decode(
-        Data(#"{"schemaVersion":1,"updatedAt":"2026-11-22T14:55:10Z","health":"ok","busy":false,"routines":[]}"#.utf8))
+        Data(#"{"schemaVersion":2,"updatedAt":"2026-11-22T14:55:10Z","health":"ok","busy":false,"routines":[]}"#.utf8))
     #expect(none.hooks == nil && none.hook("brief") == nil)
     // A notification about a hook's run.
     let click = try CoreJSON.decoder().decode(
@@ -932,7 +932,7 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     try RunStatus.decode(
         Data(
             """
-            {"schemaVersion":1,"updatedAt":"2026-11-23T09:00:00Z","health":"error","busy":false,"routines":[],
+            {"schemaVersion":2,"updatedAt":"2026-11-23T09:00:00Z","health":"error","busy":false,"routines":[],
              "waiting":[\(ids.map { #"{"id":"\#($0)","title":"t"}"# }.joined(separator: ","))]}
             """.utf8))
 }
@@ -942,7 +942,7 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     let status = try RunStatus.decode(
         Data(
             """
-            {"schemaVersion":1,"updatedAt":"2026-11-23T09:00:00Z","health":"error","busy":false,"routines":[],
+            {"schemaVersion":2,"updatedAt":"2026-11-23T09:00:00Z","health":"error","busy":false,"routines":[],
              "pendingAcknowledgements":2,"waiting":[{"id":"n7","title":"a"},{"id":"n8","title":"b"}],
              "reasons":[{"text":"Needs acknowledgement","detail":"a\\nb","acknowledge":true},
                         {"routine":"digest","text":"digest can't be scheduled"}]}
@@ -967,7 +967,7 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     let status = try RunStatus.decode(
         Data(
             """
-            {"schemaVersion":1,"updatedAt":"2026-11-23T09:00:00Z","validUntil":"2026-11-23T09:01:00Z",
+            {"schemaVersion":2,"updatedAt":"2026-11-23T09:00:00Z","validUntil":"2026-11-23T09:01:00Z",
              "health":"attention","busy":false,"routines":[],"waiting":[{"id":"n7","title":"a"}],
              "reasons":[{"text":"Needs acknowledgement","detail":"a","acknowledge":true},
                         {"routine":"standup","text":"standup failed","run":"standup/r1","failed":true},
@@ -1068,7 +1068,7 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     let status = try RunStatus.decode(
         Data(
             """
-            {"schemaVersion":1,"updatedAt":"2026-11-23T09:00:00Z","health":"error","busy":false,"routines":[],
+            {"schemaVersion":2,"updatedAt":"2026-11-23T09:00:00Z","health":"error","busy":false,"routines":[],
              "hooks":[{"name":"pr-reviewed","enabled":true,"problem":"it isn't trusted","turnOn":true,"health":"error",
                        "summary":"Needs turning on"}],
              "setupLeft":["Turn on pr-reviewed"],

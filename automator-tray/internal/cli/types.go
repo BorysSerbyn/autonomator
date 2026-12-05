@@ -94,7 +94,7 @@ func (s *RunStatus) Hook(name string) *RoutineStatus {
 }
 
 // SupportedSchemaVersion is the run status version the tray reads.
-const SupportedSchemaVersion = 1
+const SupportedSchemaVersion = 2
 
 // Notification is one of the app's own notifications (`notifications list
 // --json`).

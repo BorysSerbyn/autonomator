@@ -2289,6 +2289,10 @@ components:
           items:
             $ref: '#/components/schemas/RunStatusReason'
           type: array
+        remotes:
+          items:
+            $ref: '#/components/schemas/RunStatusRemote'
+          type: array
         routines:
           items:
             $ref: '#/components/schemas/RunStatusRoutine'
@@ -2351,6 +2355,8 @@ components:
         hook:
           description: Hook is true when Routine names a hook, not a routine.
           type: boolean
+        remote:
+          type: string
         routine:
           description: Routine it's about; empty for the scheduler itself.
           type: string
@@ -2375,6 +2381,52 @@ components:
           type: string
       required:
         - text
+      type: object
+    RunStatusRemote:
+      additionalProperties: false
+      description: Remote is another core's state as its session last gave it.
+      properties:
+        health:
+          enum:
+            - ok
+            - error
+            - attention
+            - none
+          type: string
+        lastSeen:
+          format: date-time
+          type: string
+        name:
+          type: string
+        notificationsRevision:
+          type: integer
+        problem:
+          type: string
+        reasons:
+          items:
+            $ref: '#/components/schemas/RunStatusReason'
+          type: array
+        rowsRevision:
+          type: integer
+        schedulerAlive:
+          type: boolean
+        since:
+          format: date-time
+          type: string
+        state:
+          enum:
+            - connected
+            - unreachable
+            - incompatible
+          type: string
+      required:
+        - name
+        - state
+        - since
+        - schedulerAlive
+        - health
+        - rowsRevision
+        - notificationsRevision
       type: object
     RunStatusRoutine:
       additionalProperties: false

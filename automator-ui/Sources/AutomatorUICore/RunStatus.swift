@@ -6,7 +6,7 @@ import Foundation
 public typealias RunStatus = Components.Schemas.RunStatus
 
 extension RunStatus {
-    public static let supportedSchemaVersion = 1
+    public static let supportedSchemaVersion = 2
 
     public static func decode(_ data: Data) throws -> RunStatus {
         try CoreJSON.decoder().decode(RunStatus.self, from: data)
