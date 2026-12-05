@@ -79,9 +79,6 @@ func (l *Link) Run(ctx context.Context) {
 		case ctx.Err() != nil:
 			return
 		case l.slept(awake):
-			if r, ok := l.transport.(interface{ Reset() }); ok {
-				r.Reset()
-			}
 		case silent:
 			report(LinkState{State: runstatus.RemoteUnreachable, Problem: "no word from it for " + silenceLimit.String()})
 		default:

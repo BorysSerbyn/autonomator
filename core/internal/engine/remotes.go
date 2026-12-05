@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -20,13 +19,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-// RemoteTransport is how a remote is reached: the system's ssh, sharing connections in ~/.ssh/<command>.
+// RemoteTransport is how a remote is reached: the system's ssh.
 var RemoteTransport = func(r config.RemoteCore) remote.Transport {
-	dir := ""
-	if home, err := os.UserHomeDir(); err == nil {
-		dir = filepath.Join(home, ".ssh", product.Command)
-	}
-	return remote.SSH("ssh", r.Destination, r.Command, false, dir)
+	return remote.SSH("ssh", r.Destination, r.Command, false)
 }
 
 // RemoteCache is what the scheduler keeps of a remote: its entry in run status, its last hello, own status and rows.
