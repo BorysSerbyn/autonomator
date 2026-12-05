@@ -13,8 +13,9 @@ Back to [[Home]]. See also [[Spec/v6/Scope|v6 Scope]], [[Spec/v6/Functional Requ
 - **`doctor`** checks the file is `0600` and the config folder `0700` (area `secrets`), with the `chmod` that fixes it
 
 ## Sign-ins without a browser
-- **`auth login` on a server** (no display, or `--no-browser` anywhere) prints the authorization address instead of opening it, and reads from the terminal the address the browser was sent to (the `localhost` redirect that failed to load, from which it takes the code and state) or the code the provider shows; PKCE and the state check are as today
+- **`auth login` on a server, or with `--no-browser` anywhere,** prints the authorization address instead of opening it, and reads from the terminal the address the browser was sent to (the `localhost` redirect that failed to load, from which it takes the code and state) or the code the provider shows; PKCE and the state check are as today
 - **Typed keys and tokens** are as today
+- **Through the MCP server** (`auth_login`), a server refuses an OAuth sign-in and says to run `auth login <name>` in its terminal: there's no terminal to paste into
 
 ## `autono serve`
 - **A core's session over stdio**, for another core to run through SSH: `ssh <destination> autono serve`. One long-lived process per connection
