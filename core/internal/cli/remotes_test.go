@@ -137,3 +137,36 @@ func TestInvokedAs(t *testing.T) {
 		t.Errorf("fallback: %s", got)
 	}
 }
+
+func TestDoctorRemotes(t *testing.T) {
+	a, _ := enginetest.Fixture(t, nil, nil)
+	cfg := a.Layout.Config()
+	for _, name := range []string{"homelab", "nas", "pi"} {
+		if err := config.SetRemote(cfg, name, config.RemoteCore{Destination: "me@" + name, Command: product.Command}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := atomicfile.Write(a.Layout.SSHAgentProblem(), []byte("no agent")); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	if err := runstatus.SetRemotes(a.Layout.RunStatus(), []runstatus.Remote{
+		{Name: "homelab", State: runstatus.RemoteUnreachable, Since: now, Problem: "timed out"},
+		{Name: "nas", State: runstatus.RemoteConnected, Since: now},
+		{Name: "pi", State: runstatus.RemoteConnected, Since: now, SchedulerAlive: true, Health: runstatus.HealthOK},
+	}, now); err != nil {
+		t.Fatal(err)
+	}
+	out, _ := cli(t, cfg, "doctor", "--json")
+	for _, want := range []string{`"area": "remote"`, "can't be reached: timed out", "no agent; run `ssh me@homelab` yourself", "its scheduler isn't running"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("doctor lacks %s:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, `"subject": "pi"`) {
+		t.Errorf("a remote that's up was reported:\n%s", out)
+	}
+	if out, _ := cli(t, cfg, "remotes", "check", "pi", "--json"); !strings.Contains(out, `"agentProblem": "no agent"`) {
+		t.Errorf("not the scheduler's agent problem:\n%s", out)
+	}
+}

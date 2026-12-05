@@ -16,8 +16,8 @@ import (
 
 // Finding is one problem doctor found, with what fixes it.
 type Finding struct {
-	// Area is what it's about: scheduler, secrets, usage, notifications, routine, hook or run.
-	Area    string `json:"area" jsonschema:"enum=scheduler,enum=secrets,enum=usage,enum=notifications,enum=routine,enum=hook,enum=run"`
+	// Area is what it's about: scheduler, remote, secrets, usage, notifications, routine, hook or run.
+	Area    string `json:"area" jsonschema:"enum=scheduler,enum=remote,enum=secrets,enum=usage,enum=notifications,enum=routine,enum=hook,enum=run"`
 	Subject string `json:"subject"`
 	Problem string `json:"problem"`
 	Fix     string `json:"fix,omitempty"`
@@ -40,6 +40,7 @@ type DoctorOutput struct {
 }
 
 func newDoctorCmd() *cobra.Command {
+	var local bool
 	cmd := &cobra.Command{
 		Use:   "doctor",
 		Short: "Explain a red indicator: check the scheduler, enabled routines, their plugins and last runs",
@@ -53,7 +54,7 @@ func newDoctorCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			out := DoctorOutput{Findings: diagnose(cmd, a, time.Now())}
+			out := DoctorOutput{Findings: diagnose(cmd, a, time.Now(), local)}
 			n := 0
 			for _, f := range out.Findings {
 				if !f.Warning {
@@ -91,11 +92,13 @@ func newDoctorCmd() *cobra.Command {
 		}),
 	}
 	jsonFlag(cmd.Flags(), DoctorOutput{})
+	cmd.Flags().BoolVar(&local, "local", false, "check this core only, not its remotes")
+	hideFromMCP(cmd, "local")
 	return cmd
 }
 
 // diagnose finds what can turn the status red.
-func diagnose(cmd *cobra.Command, a *engine.App, now time.Time) []Finding {
+func diagnose(cmd *cobra.Command, a *engine.App, now time.Time, local bool) []Finding {
 	findings := []Finding{}
 	add := func(area, subject, problem, fix string) {
 		findings = append(findings, Finding{Area: area, Subject: subject, Problem: problem, Fix: fix})
@@ -117,6 +120,11 @@ func diagnose(cmd *cobra.Command, a *engine.App, now time.Time) []Finding {
 	}
 
 	if status != nil {
+		if !local {
+			for _, r := range a.RemoteProblems(cmd.Context(), status.Remotes) {
+				findings = append(findings, Finding{Area: r.Area, Subject: r.Subject, Problem: r.Text, Fix: r.Fix, Warning: r.Warning})
+			}
+		}
 		// Waiting isn't wrong: it needs attention, not fixing (a warning).
 		for _, w := range status.Waiting {
 			findings = append(findings, Finding{Area: "notifications", Subject: w.Title, Problem: "waits for me to acknowledge it",

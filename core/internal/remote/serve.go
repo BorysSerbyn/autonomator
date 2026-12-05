@@ -24,7 +24,7 @@ var fullCommands = []string{
 	"watchers list", "watchers show",
 	"runs", "runs show",
 	"notifications list", "notifications ack", "notifications open",
-	"start", "stop",
+	"start", "stop", "doctor",
 }
 
 var readOnlyCommands = []string{
@@ -37,7 +37,7 @@ var readOnlyCommands = []string{
 
 var fileCommands = []string{"routines logs", "hooks logs"}
 
-var detachedCommands = []string{"hooks fire"}
+var addedFlags = map[string]string{"hooks fire": "--detach", "doctor": "--local"}
 
 // Commands are the CLI commands serve runs, by path.
 func Commands(readOnly bool) []string {
@@ -152,8 +152,8 @@ func (s *Server) answer(ctx context.Context, req Request) Response {
 		return res
 	}
 	var extra []string
-	if slices.Contains(detachedCommands, req.Command) {
-		extra = append(extra, "--detach")
+	if flag, ok := addedFlags[req.Command]; ok {
+		extra = append(extra, flag)
 	}
 	var file string
 	if slices.Contains(fileCommands, req.Command) {
