@@ -1848,7 +1848,7 @@ components:
         kind:
           description: |-
             Kind is "plan" (claude-code: the Claude plan's usage against
-            llm.usage-limit), "budget" (claude-api: spend against llm.budget.*) or "none"
+            llm.usage-limit), "budget" (api on Anthropic's API: spend against llm.budget.*) or "none"
             (a backend with no usage limit in the app, e.g. codex: no windows, never over).
           enum:
             - plan
@@ -1941,7 +1941,7 @@ components:
           type: string
         costUsd:
           description: |-
-            CostUSD is the run's cost at API list prices: claude-api runs only (agent CLI
+            CostUSD is the run's cost at API list prices: api runs on Anthropic's API only (agent CLI
             runs are on the CLI's own plan, and the app never works out a cost for them).
           type: number
         dryRun:
@@ -2317,7 +2317,7 @@ components:
           type: string
         costUsd:
           description: |-
-            CostUSD is the run's cost at API list prices: claude-api runs only (agent CLI
+            CostUSD is the run's cost at API list prices: api runs on Anthropic's API only (agent CLI
             runs are on the CLI's own plan, and the app never works out a cost for them).
           type: number
         dryRun:
@@ -2795,15 +2795,15 @@ components:
         settings:
           description: |-
             Settings are further settings the step needs set, for frontends to show
-            and set with each setting's own control (backend: the local backend's
-            server and model).
+            and set with each setting's own control (backend: the api backend's
+            URL and model).
           items:
             type: string
           type: array
         signIn:
           description: |-
             SignIn is what the step still needs signed in (`auth login <signIn>`,
-            with --browser on a desktop): a server, or the API key the claude-api backend needs.
+            with --browser on a desktop): a server, or the api backend's key.
           type: string
         status:
           description: |-
@@ -2867,11 +2867,6 @@ components:
       additionalProperties: false
       description: State is a setting with its effective value.
       properties:
-        alsoBackend:
-          description: |-
-            AlsoBackend is another llm.backend it applies to, for some routines
-            (llm.local.url: claude-api's local/<model> routines).
-          type: string
         backend:
           description: 'Backend is the llm.backend it applies to; empty: every backend.'
           type: string
@@ -2976,7 +2971,7 @@ components:
           type: string
         costUsd:
           description: |-
-            CostUSD is the run's cost at API list prices: claude-api runs only (a Claude
+            CostUSD is the run's cost at API list prices: runs on Anthropic's API only (a Claude
             plan's runs have no cost).
           type: number
         finishedAt:

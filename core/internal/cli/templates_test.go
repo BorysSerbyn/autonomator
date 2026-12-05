@@ -104,7 +104,7 @@ func TestTemplateBackends(t *testing.T) {
 	var rows []engine.TemplateInfo
 	if err := json.Unmarshal([]byte(out), &rows); err != nil || len(rows) != 1 || rows[0].SupportsBackend ||
 		len(rows[0].Backends) != 1 || rows[0].Backends[0] != "claude-code" {
-		t.Fatalf("list on claude-api: %v\n%s", err, out)
+		t.Fatalf("list on api (set as claude-api): %v\n%s", err, out)
 	}
 	a, err := loadTest(cfg, nil)
 	if err != nil {
@@ -114,18 +114,12 @@ func TestTemplateBackends(t *testing.T) {
 		t.Errorf("setup offers templates on a backend they don't support: %v %+v", err, setup.Steps[0])
 	}
 	_, err = cli(t, cfg, "templates", "install", "personal/sweep")
-	if err == nil || !strings.Contains(err.Error(), "works only with the claude-code backend, and llm.backend is claude-api") ||
+	if err == nil || !strings.Contains(err.Error(), "works only with the claude-code backend, and llm.backend is api") ||
 		!strings.Contains(err.Error(), "settings set llm.backend claude-code") {
-		t.Fatalf("install on claude-api: %v", err)
+		t.Fatalf("install on api: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(filepath.Dir(cfg), "routines", "sweep.prompt")); !os.IsNotExist(err) {
 		t.Fatal("a refused install left a routine behind")
-	}
-	if _, err := cli(t, cfg, "settings", "set", "llm.backend", "local"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = cli(t, cfg, "templates", "install", "personal/sweep"); err == nil || !strings.Contains(err.Error(), "and llm.backend is local") {
-		t.Fatalf("install on local: %v", err)
 	}
 	if _, err := cli(t, cfg, "settings", "set", "llm.backend", "claude-code"); err != nil {
 		t.Fatal(err)

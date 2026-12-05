@@ -53,12 +53,14 @@ type Secret struct {
 // keys, the configured servers, the in-process plugins that declare secrets,
 // and the programs that do.
 func (a *App) SignIns() []SignIn {
+	protocol := agent.AnthropicProtocol
+	if vals, err := a.Settings(); err == nil {
+		protocol = agent.APIProtocol(vals.String(APIURLSetting))
+	}
 	out := []SignIn{
-		{Name: "anthropic", Kind: "api-key", Secrets: []Secret{{Key: AnthropicKey, Label: "your Anthropic API key"}}},
+		apiSignIn(protocol),
 		{Name: "claude-code", Kind: "token", Optional: true,
 			Secrets: []Secret{{Key: ClaudeCodeTokenKey, Label: "the token printed by `claude setup-token`"}}},
-		{Name: agent.LocalProvider, Kind: "api-key", Optional: true,
-			Secrets: []Secret{{Key: LocalKey, Former: []string{formerLocalKey}, Label: "the local model server's API key"}}},
 	}
 	for name, srv := range a.Config.MCPServers {
 		s := SignIn{Name: name, Kind: "local", OAuth: config.OAuth(srv), Pairing: srv.Pairing}
@@ -132,11 +134,13 @@ func (a *App) SignIns() []SignIn {
 	return out
 }
 
-// FindSignIn is the sign-in a name names (the local server's former name
-// too).
+// FindSignIn is the sign-in a name names; api's former names name the key of the protocol each spoke.
 func (a *App) FindSignIn(name string) (SignIn, bool) {
-	if name == agent.FormerLocalProvider {
-		name = agent.LocalProvider
+	switch name {
+	case "anthropic":
+		return apiSignIn(agent.AnthropicProtocol), true
+	case agent.LocalProvider, agent.FormerLocalProvider:
+		return apiSignIn(agent.OpenAIProtocol), true
 	}
 	for _, s := range a.SignIns() {
 		if s.Name == name {

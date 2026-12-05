@@ -88,7 +88,7 @@ func (b *ClaudeCode) Command(ctx context.Context, r CLIRun) (*exec.Cmd, error) {
 		return nil, err
 	}
 	if r.Effort == "none" {
-		return nil, errors.New(`effort "none" (no thinking) is only supported on the local backend; Claude Code takes low, medium, high, xhigh or max`)
+		return nil, errors.New(`effort "none" (no thinking) is only supported by the api backend on an OpenAI-compatible API; Claude Code takes low, medium, high, xhigh or max`)
 	}
 	builtins, err := claudeBuiltins(b.protocol().Builtins(), r.BuiltinTools, r.DryRun)
 	if err != nil {

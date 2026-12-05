@@ -43,9 +43,6 @@ type App struct {
 	builtin []pluginapi.Plugin
 }
 
-// AnthropicKey is the secret-store key of the Anthropic API key.
-const AnthropicKey = "anthropic-api-key"
-
 // ClaudeCodeTokenKey holds an optional `claude setup-token` token for the
 // claude-code backend (otherwise Claude Code's own login is used).
 const ClaudeCodeTokenKey = "claude-code-oauth-token"

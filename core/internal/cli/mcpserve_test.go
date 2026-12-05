@@ -354,7 +354,7 @@ func TestMCPLogin(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			res, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: "auth_login", Arguments: map[string]any{"server": "anthropic"}})
+			res, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: "auth_login", Arguments: map[string]any{"server": "api"}})
 			if err != nil {
 				t.Fatalf("%s: %v", name, err)
 			}
@@ -399,8 +399,8 @@ func TestMCPLoginOnAServerSendsMeToItsTerminal(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = cs.Close() }()
-	res, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: "auth_login", Arguments: map[string]any{"server": "anthropic"}})
-	if err != nil || !res.IsError || !strings.Contains(resultText(res), "auth login anthropic` in the server's terminal") {
+	res, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: "auth_login", Arguments: map[string]any{"server": "api"}})
+	if err != nil || !res.IsError || !strings.Contains(resultText(res), "auth login api` in the server's terminal") {
 		t.Errorf("auth_login on a server: %v %s", err, resultText(res))
 	}
 }

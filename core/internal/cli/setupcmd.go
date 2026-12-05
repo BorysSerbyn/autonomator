@@ -88,8 +88,8 @@ func setupInteractive(cmd *cobra.Command, a *engine.App) error {
 	if b, err = a.BackendReady(); err != nil {
 		return err
 	}
-	if b.Name == agent.LocalBackend {
-		if err := setupLocal(cmd.Context(), a, p, self); err != nil {
+	if b.Name == agent.APIBackend {
+		if err := setupAPI(cmd.Context(), a, p, self); err != nil {
 			return err
 		}
 		if b, err = a.BackendReady(); err != nil {
@@ -151,39 +151,41 @@ func setupInteractive(cmd *cobra.Command, a *engine.App) error {
 	return nil
 }
 
-// setupLocal asks for the local backend's server and model: the server's
-// URL (Enter keeps it), then one of the models it lists, by number or name,
-// or a model's name when it doesn't answer. It asks for the server's API key
-// only when the server wants one (HTTP 401 or 403).
-func setupLocal(ctx context.Context, a *engine.App, p *prompt, self func(...string)) error {
+// setupAPI asks for the api backend's URL (Enter keeps it); on an OpenAI-compatible server, then one of the
+// models it lists, by number or name, or a model's name when it doesn't answer, asking for its key only when the
+// server wants one (HTTP 401 or 403). Anthropic's API's key is the sign-in asked for after.
+func setupAPI(ctx context.Context, a *engine.App, p *prompt, self func(...string)) error {
 	w := p.out
 	store := settings.Store{Path: a.Layout.Config()}
 	vals, err := a.Settings()
 	if err != nil {
 		return err
 	}
-	def, _ := settings.Lookup(engine.LocalURLSetting)
-	url := vals.String(engine.LocalURLSetting)
+	url := vals.String(engine.APIURLSetting)
 	for {
-		answer := p.Ask("  Your model server's URL [Enter keeps " + url + engine.OllamaNote(url, def.Default) + "]:")
+		answer := p.Ask("  The model API's URL, Anthropic's or any OpenAI-compatible one [Enter keeps " + url + engine.APINote(url) + "]:")
 		if answer == "" {
 			break
 		}
 		if (agent.OpenAICompat{BaseURL: answer}).CheckURL() != nil {
-			fmt.Fprintf(w, "  %q isn't an http(s) URL, e.g. %v\n", answer, def.Default)
+			fmt.Fprintf(w, "  %q isn't an http(s) URL, e.g. %s\n", answer, settings.OllamaURL)
 			continue
 		}
-		if _, err := store.Set(engine.LocalURLSetting, answer); err != nil {
+		if _, err := store.Set(engine.APIURLSetting, answer); err != nil {
 			return err
 		}
+		url = answer
 		break
 	}
+	if agent.APIProtocol(url) == agent.AnthropicProtocol {
+		return nil
+	}
 	models := func() ([]string, bool, error) {
-		c, err := a.Local()
+		g, err := a.API()
 		if err != nil {
 			return nil, false, err
 		}
-		return c.Models(ctx)
+		return g.Server().Models(ctx)
 	}
 	ids, listed, err := models()
 	var needsKey *agent.NeedsKeyError
@@ -192,11 +194,11 @@ func setupLocal(ctx context.Context, a *engine.App, p *prompt, self func(...stri
 		q = "  The server at %s refuses its API key. Enter another now?"
 	}
 	if needsKey != nil && p.Confirm(fmt.Sprintf(q, needsKey.BaseURL), true) {
-		self("auth", "login", agent.LocalProvider)
+		self("auth", "login", agent.APIBackend)
 		ids, listed, err = models()
 	}
 	keep := ""
-	if now := vals.String(engine.LocalModelSetting); now != "" {
+	if now := vals.String(engine.APIModelSetting); now != "" {
 		keep = " [Enter keeps " + now + "]"
 	}
 	byName := "  Which model should routines run on? Its name on the server (e.g. qwen3:8b)" + keep + ":"
@@ -218,7 +220,7 @@ func setupLocal(ctx context.Context, a *engine.App, p *prompt, self func(...stri
 		model = p.Ask(byName)
 	}
 	if model != "" {
-		if _, err := store.Set(engine.LocalModelSetting, model); err != nil {
+		if _, err := store.Set(engine.APIModelSetting, model); err != nil {
 			return err
 		}
 	}

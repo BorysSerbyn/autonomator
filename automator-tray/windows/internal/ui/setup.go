@@ -51,7 +51,7 @@ type Setup struct {
 	values map[string]map[string]string
 	// backend is the model backend setting (its choices come from the core),
 	// and backendSettings what the chosen backend needs set (the step's
-	// settings, e.g. the local backend's server and model).
+	// settings, e.g. the api backend's URL and model).
 	backend         *cli.Setting
 	backendSettings []cli.Setting
 	reviews         map[string]cli.TrustOutput

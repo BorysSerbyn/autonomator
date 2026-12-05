@@ -16,18 +16,18 @@
       "step": "backend",
       "title": "Model backend",
       "done": true,
-      "status": "Runs with local (experimental, untested), ready",
-      "ask": "Which backend should run your routines?\n- claude-code: Claude Code on your Claude subscription (recommended)\n- claude-api: Anthropic's API, paid per token\n- local: Your own model server, e.g. Ollama (experimental, untested)\n- codex: OpenAI's Codex CLI (experimental, untested)",
+      "status": "Runs with api, ready",
+      "ask": "Which backend should run your routines?\n- claude-code: Claude Code on your Claude subscription (recommended)\n- api: A model API with your key: Anthropic's, paid per token, or any OpenAI-compatible server, hosted or your own (llm.api.url)\n- codex: OpenAI's Codex CLI (experimental, untested)",
       "setting": "llm.backend",
       "settings": [
-        "llm.local.url",
-        "llm.local.model"
+        "llm.api.url",
+        "llm.api.model"
       ],
       "commands": [
-        "autono settings set llm.backend \u003cclaude-code|claude-api|local|codex\u003e",
-        "autono settings set llm.local.url \u003curl\u003e   # local only, experimental and untested: when the server isn't at http://localhost:11434/v1 (Ollama on this machine)",
-        "autono settings set llm.local.model \u003cmodel\u003e   # local only: the model routines run on, its name on the server (e.g. qwen3:8b)",
-        "autono auth login local --browser   # local only: when the server needs an API key (doctor says so; hosted ones do, Ollama doesn't)"
+        "autono settings set llm.backend \u003cclaude-code|api|codex\u003e",
+        "autono settings set llm.api.url \u003curl\u003e   # api only: when the model API isn't http://localhost:11434/v1 (Ollama on this machine); any other URL speaks the OpenAI-compatible protocol",
+        "autono settings set llm.api.model \u003cmodel\u003e   # api only: the model routines run on, its name there (e.g. qwen3:8b)",
+        "autono auth login api --browser   # api only: its key (Anthropic's and hosted APIs need one; Ollama doesn't)"
       ]
     },
     {

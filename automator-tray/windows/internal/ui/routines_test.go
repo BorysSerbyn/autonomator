@@ -243,7 +243,7 @@ func TestARoutinesRuns(t *testing.T) {
 	r.ShowTab(RunsTab)
 	c := r.Content()
 	mustShow(t, c, "2 runs", "2 tool calls", "$0.04", "Slack said: not_in_channel", "Posted the standup to #team.",
-		"done", "Posted in #team at 09:21", "3 tool calls, 1 write", "1200 in · 340 out · 800 cached · claude-api")
+		"done", "Posted in #team at 09:21", "3 tool calls, 1 write", "1200 in · 340 out · 800 cached · api")
 	// The tool calls are folded until opened: then each with its arguments
 	// and what it returned, clipped ones saying so.
 	mustNotShow(t, c, "channel: #team")

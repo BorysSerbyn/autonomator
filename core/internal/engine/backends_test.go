@@ -174,6 +174,7 @@ func TestBuiltinToolsPerBackend(t *testing.T) {
 // its model providers, and its built-in tool names.
 func TestBackendVocabulary(t *testing.T) {
 	a := testApp(t)
+	setSetting(t, a, APIModelSetting, "some-model")
 	for name, def := range Backends {
 		if len(def.ModelProviders) == 0 || def.DefaultModel == "" {
 			t.Errorf("%s: no model providers or default model", name)
@@ -183,7 +184,7 @@ func TestBackendVocabulary(t *testing.T) {
 				t.Errorf("%s refuses %s/<model>: %v", name, p, err)
 			}
 		}
-		if _, err := def.AgentModel(a, "nobody/some-model"); err == nil && name != "local" {
+		if _, err := def.AgentModel(a, "nobody/some-model"); err == nil && name != "api" {
 			t.Errorf("%s takes a provider it doesn't list", name)
 		}
 		if (def.Builtins == nil) != (def.CheckBuiltinTools == nil) {

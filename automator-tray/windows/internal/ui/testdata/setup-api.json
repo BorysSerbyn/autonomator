@@ -16,16 +16,19 @@
       "step": "backend",
       "title": "Model backend",
       "done": false,
-      "status": "Runs with claude-api, but no Anthropic API key is stored",
-      "ask": "Which backend should run your routines?\n- claude-code: Claude Code on your Claude subscription (recommended)\n- claude-api: Anthropic's API, paid per token\n- local: Your own model server, e.g. Ollama (experimental, untested)\n- codex: OpenAI's Codex CLI (experimental, untested)",
-      "signIn": "anthropic",
+      "status": "Runs with api, but no API key is stored for Anthropic's API",
+      "ask": "Which backend should run your routines?\n- claude-code: Claude Code on your Claude subscription (recommended)\n- api: A model API with your key: Anthropic's, paid per token, or any OpenAI-compatible server, hosted or your own (llm.api.url)\n- codex: OpenAI's Codex CLI (experimental, untested)\nOn api: is the model API https://api.anthropic.com (Anthropic's API), or which (another URL speaks the OpenAI-compatible protocol: OpenAI's, or a server such as Ollama)? And on a server other than Anthropic's, which model should routines run on?",
+      "signIn": "api",
       "setting": "llm.backend",
+      "settings": [
+        "llm.api.url",
+        "llm.api.model"
+      ],
       "commands": [
-        "autono settings set llm.backend \u003cclaude-code|claude-api|local|codex\u003e",
-        "autono auth login anthropic --browser",
-        "autono settings set llm.local.url \u003curl\u003e   # local only, experimental and untested: when the server isn't at http://localhost:11434/v1 (Ollama on this machine)",
-        "autono settings set llm.local.model \u003cmodel\u003e   # local only: the model routines run on, its name on the server (e.g. qwen3:8b)",
-        "autono auth login local --browser   # local only: when the server needs an API key (doctor says so; hosted ones do, Ollama doesn't)"
+        "autono settings set llm.backend \u003cclaude-code|api|codex\u003e",
+        "autono auth login api --browser",
+        "autono settings set llm.api.url \u003curl\u003e   # api only: when the model API isn't https://api.anthropic.com (Anthropic's API); any other URL speaks the OpenAI-compatible protocol",
+        "autono settings set llm.api.model \u003cmodel\u003e   # api only: the model routines run on, its name there (e.g. qwen3:8b)"
       ]
     },
     {

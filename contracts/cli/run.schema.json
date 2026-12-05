@@ -109,7 +109,7 @@
     },
     "costUsd": {
       "type": "number",
-      "description": "CostUSD is the run's cost at API list prices: claude-api runs only (agent CLI\nruns are on the CLI's own plan, and the app never works out a cost for them)."
+      "description": "CostUSD is the run's cost at API list prices: api runs on Anthropic's API only (agent CLI\nruns are on the CLI's own plan, and the app never works out a cost for them)."
     },
     "promptSource": {
       "type": "string",

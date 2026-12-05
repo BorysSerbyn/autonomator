@@ -4,9 +4,9 @@
       "step": "backend",
       "title": "Model backend",
       "done": false,
-      "status": "Runs with claude-api, but no Anthropic API key is stored",
+      "status": "Runs with api, but no API key is stored for Anthropic's API",
       "ask": "Which backend should run your routines?",
-      "signIn": "anthropic",
+      "signIn": "api",
       "setting": "llm.backend"
     },
     {

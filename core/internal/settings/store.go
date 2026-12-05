@@ -76,11 +76,7 @@ func markInactive(states []State) {
 		}
 	}
 	for i, st := range states {
-		switch {
-		case st.Backend == "" || st.Backend == backend || st.AlsoBackend == backend:
-		case st.AlsoBackend != "":
-			states[i].Inactive = "only used with llm.backend " + st.Backend + " or " + st.AlsoBackend
-		default:
+		if st.Backend != "" && st.Backend != backend {
 			states[i].Inactive = "only used with llm.backend " + st.Backend
 		}
 	}
@@ -170,35 +166,98 @@ func (s Store) read() (map[string]any, error) {
 	if file.Settings == nil {
 		file.Settings = map[string]any{}
 	}
-	for old, key := range Retired {
-		v, ok := file.Settings[old]
-		if !ok {
-			continue
-		}
-		delete(file.Settings, old)
-		if _, set := file.Settings[key]; key != "" && !set {
-			file.Settings[key] = v
-		}
-	}
+	migrate(mapSection(file.Settings), false)
 	return file.Settings, nil
 }
 
-// edit applies fn to the settings section of the config file, in place,
-// rewriting retired settings first (see Retired).
+// edit applies fn to the settings section of the config file, in place, rewriting retired settings and former
+// values first (see Retired and Former).
 func (s Store) edit(fn func(section *yaml.Node) error) error {
 	return yamlfile.EditSection(s.Path, sectionKey, func(section *yaml.Node) error {
-		for old, key := range Retired {
-			v := yamlfile.Get(section, old)
-			if v == nil {
-				continue
-			}
-			yamlfile.Delete(section, old)
-			if key != "" && yamlfile.Get(section, key) == nil {
-				yamlfile.Set(section, key, v)
-			}
-		}
+		migrate(nodeSection{section}, true)
 		return fn(section)
 	})
+}
+
+type section interface {
+	value(key string) string
+	move(from, to string)
+	put(key, value string)
+	replace(key, value string)
+}
+
+func migrate(s section, canonical bool) {
+	for _, def := range Registry {
+		f, ok := def.FormerValues[s.value(def.Key)]
+		if !ok {
+			continue
+		}
+		for from, to := range f.Retired {
+			s.move(from, to)
+		}
+		for key, v := range f.Implies {
+			s.put(key, v)
+		}
+		if canonical {
+			s.replace(def.Key, f.To)
+		}
+	}
+	for from, to := range Retired {
+		s.move(from, to)
+	}
+}
+
+type mapSection map[string]any
+
+func (m mapSection) value(key string) string { v, _ := m[key].(string); return v }
+
+func (m mapSection) move(from, to string) {
+	v, ok := m[from]
+	if !ok {
+		return
+	}
+	delete(m, from)
+	if _, set := m[to]; to != "" && !set {
+		m[to] = v
+	}
+}
+
+func (m mapSection) put(key, value string) {
+	if _, set := m[key]; !set {
+		m[key] = value
+	}
+}
+
+func (m mapSection) replace(key, value string) { m[key] = value }
+
+type nodeSection struct{ *yaml.Node }
+
+func (n nodeSection) value(key string) string {
+	if v := yamlfile.Get(n.Node, key); v != nil {
+		return v.Value
+	}
+	return ""
+}
+
+func (n nodeSection) move(from, to string) {
+	v := yamlfile.Get(n.Node, from)
+	if v == nil {
+		return
+	}
+	yamlfile.Delete(n.Node, from)
+	if to != "" && yamlfile.Get(n.Node, to) == nil {
+		yamlfile.Set(n.Node, to, v)
+	}
+}
+
+func (n nodeSection) put(key, value string) {
+	if yamlfile.Get(n.Node, key) == nil {
+		n.replace(key, value)
+	}
+}
+
+func (n nodeSection) replace(key, value string) {
+	yamlfile.Set(n.Node, key, &yaml.Node{Kind: yaml.ScalarNode, Value: value})
 }
 
 // ResetPrefix removes every override whose key starts with prefix (e.g. a
