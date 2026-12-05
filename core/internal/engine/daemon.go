@@ -106,6 +106,8 @@ func (a *App) Daemon(ctx context.Context) error {
 	ev.wake = wake.poke
 	_ = os.Remove(a.Layout.WakeRequest())
 	go watchWake(ctx, a.Layout.WakeRequest(), wake)
+	recordAgentProblem(a.Layout)
+	remotes := newRemoteKeeper(a.Layout, wake.poke)
 	setup := &setupNotifier{}
 	apps := &appKeeper{}
 	s := &scheduler.Scheduler{
@@ -130,6 +132,7 @@ func (a *App) Daemon(ctx context.Context) error {
 			apps.keep(ctx, cur, time.Now()) // before setup: an app it opens isn't a step left
 			recordSetup(cur, setup)
 			ev.sync(ctx, cur)
+			remotes.sync(ctx, cur.Config.Remotes)
 			return jobs, nil
 		},
 		Run: func(ctx context.Context, j scheduler.Job, occ trigger.Occurrence, queuedAt *time.Time) {
@@ -221,7 +224,7 @@ func (a *App) Daemon(ctx context.Context) error {
 		case <-ctx.Done():
 			// Runs in progress were cancelled with ctx: let them record how they ended.
 			done := make(chan struct{})
-			go func() { s.Wait(); ev.stop(); close(done) }()
+			go func() { s.Wait(); ev.stop(); remotes.stop(); close(done) }()
 			select {
 			case <-done:
 			case <-time.After(30 * time.Second):

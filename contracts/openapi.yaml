@@ -399,9 +399,10 @@ components:
       description: Finding is one problem doctor found, with what fixes it.
       properties:
         area:
-          description: 'Area is what it''s about: scheduler, secrets, usage, notifications, routine, hook or run.'
+          description: 'Area is what it''s about: scheduler, remote, secrets, usage, notifications, routine, hook or run.'
           enum:
             - scheduler
+            - remote
             - secrets
             - usage
             - notifications
@@ -1803,7 +1804,7 @@ components:
       type: object
     RemotesCheck:
       additionalProperties: false
-      description: RemotesCheck is each remote as it answered now, and what keeps ssh from the SSH agent here.
+      description: RemotesCheck is each remote as it answered now, and what keeps the scheduler's ssh from the SSH agent.
       properties:
         agentProblem:
           type: string

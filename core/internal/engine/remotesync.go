@@ -1,0 +1,266 @@
+package engine
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/config"
+	"github.com/BorysSerbyn/autonomator/core/internal/remote"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+)
+
+const fetchDelay = time.Second
+
+var rowQueries = []struct {
+	key, command string
+	args         map[string]any
+}{
+	{"routines", "routines list", map[string]any{"kind": "all"}},
+	{"hooks", "hooks list", nil},
+	{"watchers", "watchers list", nil},
+}
+
+type remoteKeeper struct {
+	layout Layout
+	wake   func()
+	mu     sync.Mutex
+	kept   map[string]*keptRemote
+}
+
+type keptRemote struct {
+	name     string
+	cfg      config.RemoteCore
+	cancel   context.CancelFunc
+	done     chan struct{}
+	fetch    chan struct{}
+	cache    RemoteCache
+	client   *remote.Client
+	lastSeen time.Time
+}
+
+func newRemoteKeeper(layout Layout, wake func()) *remoteKeeper {
+	return &remoteKeeper{layout: layout, wake: wake, kept: map[string]*keptRemote{}}
+}
+
+func (k *remoteKeeper) sync(ctx context.Context, remotes map[string]config.RemoteCore) {
+	for name, r := range k.kept {
+		if cfg, ok := remotes[name]; ok && cfg == r.cfg {
+			continue
+		}
+		r.cancel()
+		<-r.done
+		k.mu.Lock()
+		delete(k.kept, name)
+		k.mu.Unlock()
+		if _, ok := remotes[name]; !ok {
+			_ = os.Remove(k.layout.RemoteCache(name))
+		}
+	}
+	for name, cfg := range remotes {
+		if _, ok := k.kept[name]; !ok {
+			k.start(ctx, name, cfg)
+		}
+	}
+	k.mu.Lock()
+	k.publish()
+	k.mu.Unlock()
+}
+
+func (k *remoteKeeper) stop() {
+	for _, r := range k.kept {
+		r.cancel()
+		<-r.done
+	}
+}
+
+func (k *remoteKeeper) start(ctx context.Context, name string, cfg config.RemoteCore) {
+	ctx, cancel := context.WithCancel(ctx)
+	r := &keptRemote{name: name, cfg: cfg, cancel: cancel, done: make(chan struct{}), fetch: make(chan struct{}, 1)}
+	if b, err := os.ReadFile(k.layout.RemoteCache(name)); err == nil {
+		_ = json.Unmarshal(b, &r.cache)
+	}
+	r.cache.Name = name
+	k.mu.Lock()
+	k.kept[name] = r
+	k.mu.Unlock()
+	link := remote.NewLink(RemoteTransport(cfg),
+		func(s remote.LinkState) { k.linked(r, s) },
+		func(m remote.Message) { k.heard(r, m) })
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() { defer wg.Done(); link.Run(ctx) }()
+	go func() { defer wg.Done(); k.fetchLoop(ctx, r) }()
+	go func() { wg.Wait(); close(r.done) }()
+}
+
+func (k *remoteKeeper) linked(r *keptRemote, s remote.LinkState) {
+	now := time.Now()
+	changed := k.update(r, func(c *RemoteCache) {
+		if c.State != s.State {
+			c.Since = now
+		}
+		c.State, c.Problem, r.client = s.State, s.Problem, s.Client
+		if s.Hello != nil {
+			c.Hello = s.Hello
+		}
+		if s.State == runstatus.RemoteConnected {
+			c.SchedulerAlive, r.lastSeen = s.Hello.SchedulerAlive, now
+		}
+	})
+	if changed {
+		logf("remote %s: %s", r.name, describe(s))
+		k.wake()
+	}
+	if s.State == runstatus.RemoteConnected {
+		requestFetch(r)
+	}
+}
+
+func describe(s remote.LinkState) string {
+	if s.Problem == "" {
+		return string(s.State)
+	}
+	return string(s.State) + ": " + s.Problem
+}
+
+func (k *remoteKeeper) heard(r *keptRemote, m remote.Message) {
+	k.mu.Lock()
+	r.lastSeen = time.Now()
+	k.mu.Unlock()
+	switch {
+	case m.Type == "status" && m.Status != nil:
+		k.update(r, func(c *RemoteCache) { setStatus(c, m.Status) })
+		requestFetch(r)
+	case m.Type == "scheduler" && m.SchedulerAlive != nil:
+		if k.update(r, func(c *RemoteCache) { c.SchedulerAlive = *m.SchedulerAlive }) {
+			k.wake()
+		}
+	}
+}
+
+func setStatus(c *RemoteCache, s *runstatus.Status) {
+	c.Status, c.Health, c.Reasons = s, s.Health, s.Reasons
+}
+
+func requestFetch(r *keptRemote) {
+	select {
+	case r.fetch <- struct{}{}:
+	default:
+	}
+}
+
+func (k *remoteKeeper) fetchLoop(ctx context.Context, r *keptRemote) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-r.fetch:
+		}
+		if !sleepCtx(ctx, fetchDelay) {
+			return
+		}
+		select {
+		case <-r.fetch:
+		default:
+		}
+		if err := k.refresh(ctx, r); err != nil && ctx.Err() == nil {
+			logf("remote %s: %v", r.name, err)
+		}
+	}
+}
+
+func (k *remoteKeeper) refresh(ctx context.Context, r *keptRemote) error {
+	k.mu.Lock()
+	c := r.client
+	k.mu.Unlock()
+	if c == nil {
+		return nil
+	}
+	var status runstatus.Status
+	if err := ask(ctx, c, "status", nil, &status); err != nil {
+		return err
+	}
+	rows := map[string]json.RawMessage{}
+	for _, q := range rowQueries {
+		var out json.RawMessage
+		if err := ask(ctx, c, q.command, q.args, &out); err != nil {
+			return err
+		}
+		rows[q.key] = out
+	}
+	k.update(r, func(c *RemoteCache) {
+		setStatus(c, &status)
+		was, _ := json.Marshal(c.Rows)
+		if is, _ := json.Marshal(rows); !bytes.Equal(was, is) {
+			c.Rows = rows
+			c.RowsRevision++
+		}
+	})
+	return nil
+}
+
+func ask(ctx context.Context, c *remote.Client, command string, args map[string]any, out any) error {
+	res, err := c.Do(ctx, command, args)
+	switch {
+	case err != nil:
+		return err
+	case res.ExitCode != 0:
+		return fmt.Errorf("%s failed: %s", command, remote.Printable(strings.TrimSpace(res.Error)))
+	}
+	return json.Unmarshal(res.Output, out)
+}
+
+func (k *remoteKeeper) update(r *keptRemote, change func(*RemoteCache)) (stateChanged bool) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	was := r.cache.Remote
+	change(&r.cache)
+	if !r.lastSeen.IsZero() {
+		seen := r.lastSeen
+		r.cache.LastSeen = &seen
+	}
+	if err := atomicfile.WriteJSON(k.layout.RemoteCache(r.name), r.cache); err != nil {
+		logf("remote %s: %v", r.name, err)
+	}
+	k.publish()
+	return was.State != r.cache.State || was.SchedulerAlive != r.cache.SchedulerAlive
+}
+
+func (k *remoteKeeper) publish() {
+	list := make([]runstatus.Remote, 0, len(k.kept))
+	for _, r := range k.kept {
+		if r.cache.State != "" {
+			list = append(list, r.cache.Remote)
+		}
+	}
+	if err := runstatus.SetRemotes(k.layout.RunStatus(), list, time.Now()); err != nil {
+		logf("run status: remotes: %v", err)
+	}
+}
+
+func recordAgentProblem(l Layout) {
+	path := l.SSHAgentProblem()
+	if p := remote.AgentProblem(); p != "" {
+		if err := atomicfile.Write(path, []byte(p)); err != nil {
+			logf("ssh agent: %v", err)
+		}
+		return
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		logf("ssh agent: %v", err)
+	}
+}
+
+// AgentProblem is what keeps the scheduler's ssh from the SSH agent, as it found when it started.
+func (a *App) AgentProblem() string {
+	b, _ := os.ReadFile(a.Layout.SSHAgentProblem())
+	return string(b)
+}

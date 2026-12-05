@@ -26,10 +26,12 @@ var RemoteTransport = func(r config.RemoteCore) remote.Transport {
 	return remote.SSH("ssh", r.Destination, r.Command, false, dir)
 }
 
-// RemoteCache is what the scheduler keeps of a remote: its entry in run status, and its last hello.
+// RemoteCache is what the scheduler keeps of a remote: its entry in run status, its last hello, own status and rows.
 type RemoteCache struct {
 	runstatus.Remote
-	Hello *remote.Hello `json:"hello,omitempty"`
+	Hello  *remote.Hello              `json:"hello,omitempty"`
+	Status *runstatus.Status          `json:"status,omitempty"`
+	Rows   map[string]json.RawMessage `json:"rows,omitempty"`
 }
 
 // RemoteInfo is a remote as `remotes list` shows it.
@@ -50,7 +52,7 @@ type RemoteAdded struct {
 	AuthorizedKeys string `json:"authorizedKeys"`
 }
 
-// RemotesCheck is each remote as it answered now, and what keeps ssh from the SSH agent here.
+// RemotesCheck is each remote as it answered now, and what keeps the scheduler's ssh from the SSH agent.
 type RemotesCheck struct {
 	Remotes      []RemoteInfo `json:"remotes"`
 	AgentProblem string       `json:"agentProblem,omitempty"`
@@ -129,7 +131,7 @@ type checkedRemote struct {
 
 // CheckRemotes connects to each remote (or the one named) now.
 func (a *App) CheckRemotes(ctx context.Context, name string) (RemotesCheck, error) {
-	out := RemotesCheck{Remotes: []RemoteInfo{}, AgentProblem: remote.AgentProblem()}
+	out := RemotesCheck{Remotes: []RemoteInfo{}, AgentProblem: a.AgentProblem()}
 	names := []string{name}
 	if name == "" {
 		names = names[:0]
@@ -169,4 +171,34 @@ func (a *App) checkRemote(ctx context.Context, name string, r config.RemoteCore)
 		info.Problem = "its scheduler isn't running"
 	}
 	return checkedRemote{RemoteInfo: info, executable: c.Hello.Executable}
+}
+
+// RemoteProblem is what keeps a remote from being up, and how to fix it.
+type RemoteProblem struct {
+	Remote string
+	Problem
+}
+
+// RemoteProblems are the remotes that are down, as the scheduler last found them.
+func (a *App) RemoteProblems(remotes []runstatus.Remote) []RemoteProblem {
+	out := []RemoteProblem{}
+	for _, r := range remotes {
+		p := Problem{Text: r.Problem}
+		switch {
+		case r.State == runstatus.RemoteIncompatible:
+			p.Fix = "update " + product.Name + " here or on " + r.Name + ", so both speak the same protocol"
+		case r.State != runstatus.RemoteConnected:
+			p.Text = "can't be reached: " + r.Problem
+			p.Fix = "run `ssh " + a.Config.Remotes[r.Name].Destination + "` yourself to see why, then `" + product.Command + " remotes check " + r.Name + "`"
+			if agent := a.AgentProblem(); agent != "" {
+				p.Fix = agent + "; " + p.Fix
+			}
+		case !r.SchedulerAlive:
+			p.Text, p.Fix = "its scheduler isn't running", "`"+product.Command+" login-items start` on "+r.Name
+		default:
+			continue
+		}
+		out = append(out, RemoteProblem{Remote: r.Name, Problem: p})
+	}
+	return out
 }

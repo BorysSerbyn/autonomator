@@ -16,8 +16,8 @@ import (
 
 // Finding is one problem doctor found, with what fixes it.
 type Finding struct {
-	// Area is what it's about: scheduler, secrets, usage, notifications, routine, hook or run.
-	Area    string `json:"area" jsonschema:"enum=scheduler,enum=secrets,enum=usage,enum=notifications,enum=routine,enum=hook,enum=run"`
+	// Area is what it's about: scheduler, remote, secrets, usage, notifications, routine, hook or run.
+	Area    string `json:"area" jsonschema:"enum=scheduler,enum=remote,enum=secrets,enum=usage,enum=notifications,enum=routine,enum=hook,enum=run"`
 	Subject string `json:"subject"`
 	Problem string `json:"problem"`
 	Fix     string `json:"fix,omitempty"`
@@ -117,6 +117,9 @@ func diagnose(cmd *cobra.Command, a *engine.App, now time.Time) []Finding {
 	}
 
 	if status != nil {
+		for _, r := range a.RemoteProblems(status.Remotes) {
+			addProblem("remote", r.Remote, r.Problem)
+		}
 		// Waiting isn't wrong: it needs attention, not fixing (a warning).
 		for _, w := range status.Waiting {
 			findings = append(findings, Finding{Area: "notifications", Subject: w.Title, Problem: "waits for me to acknowledge it",
