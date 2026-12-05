@@ -19,3 +19,5 @@ func runShell(string, io.Reader, io.Writer, io.Writer) error {
 
 // shellQuote quotes a word for sh.
 func shellQuote(s string) string { return shQuote(s) }
+
+func ignoreBrokenPipes() {}

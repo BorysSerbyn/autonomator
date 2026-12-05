@@ -3,6 +3,7 @@ package remote
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -16,12 +17,15 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
 type client struct {
 	conn     *Conn
+	raw      io.WriteCloser
 	messages chan Message
 	nextID   int
+	ended    chan error
 }
 
 func serve(t *testing.T, srv *Server) *client {
@@ -41,14 +45,14 @@ func serve(t *testing.T, srv *Server) *client {
 	}
 	fromServer, toClient := io.Pipe()
 	fromClient, toServer := io.Pipe()
-	srv.Conn = NewConn(fromClient, toClient)
+	srv.In, srv.Out = fromClient, toClient
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
 		done <- srv.Serve(ctx)
 		_ = toClient.Close()
 	}()
-	c := &client{conn: NewConn(fromServer, toServer), messages: make(chan Message, 100)}
+	c := &client{conn: NewConn(fromServer, toServer), raw: toServer, messages: make(chan Message, 100)}
 	go func() {
 		for {
 			var m Message
@@ -59,6 +63,7 @@ func serve(t *testing.T, srv *Server) *client {
 			c.messages <- m
 		}
 	}()
+	c.ended = done
 	t.Cleanup(func() {
 		_ = toServer.Close()
 		cancel()
@@ -81,15 +86,6 @@ func (c *client) next(t *testing.T, kind string) Message {
 		t.Fatalf("no %s", kind)
 	}
 	return Message{}
-}
-
-func (c *client) quiet(t *testing.T, d time.Duration) {
-	t.Helper()
-	select {
-	case m := <-c.messages:
-		t.Fatalf("unexpected %s: %+v", m.Type, m)
-	case <-time.After(d):
-	}
 }
 
 func (c *client) ask(t *testing.T, command string, args map[string]any) Response {
@@ -163,34 +159,65 @@ func TestStatusAnswerIsItsOwn(t *testing.T) {
 	}
 }
 
-func TestReadOnlyRunHasNoDetail(t *testing.T) {
-	e := history.Entry{ID: "r/1", Routine: "r", Folder: "/home/me/work", SessionID: "s1", Outcome: runstatus.OutcomeSuccess,
-		Result:  &agent.Result{Text: "Posted the report", PromptSource: "/home/me/r.prompt", Calls: []agent.Call{{Tool: "slack_send_message"}}, Writes: []agent.Write{{Tool: "slack_send_message"}}},
-		Program: &programs.Execution{ExitCode: 0, Summary: "Copied", Output: "secret log"}}
-	raw := mustJSON(t, e)
+func TestReadOnlyAnswers(t *testing.T) {
+	e := history.Entry{ID: "r/1", Routine: "r", Folder: "/home/me/work", Outcome: runstatus.OutcomeSuccess,
+		Inputs: map[string]any{"since": "secret input"},
+		Events: []watchers.Event{{ID: "1", Type: "mail", Data: map[string]any{"from": "secret event"}}},
+		Result: &agent.Result{Text: "Posted the report", Evidence: "secret evidence", Output: "secret output",
+			Calls: []agent.Call{{Tool: "secret_call"}}, Writes: []agent.Write{{Tool: "secret_write"}}},
+		Program: &programs.Execution{Summary: "Copied", Output: "secret log"}}
+	st := runstatus.Status{SchemaVersion: runstatus.SchemaVersion, PendingAcknowledgements: 1,
+		Waiting: []runstatus.Waiting{{ID: "n1", Title: "secret waiting"}}}
 	for _, readOnly := range []bool{false, true} {
-		c := serve(t, &Server{ReadOnly: readOnly, Run: answering(raw)})
+		answers := map[string]Ran{
+			"runs show": {Stdout: []byte(mustJSON(t, e))},
+			"status":    {Stdout: []byte(mustJSON(t, st))},
+			"runs":      {Stdout: []byte(`{"error": "secret failure"}`), Stderr: "Error: no such routine", ExitCode: 1},
+		}
+		c := serve(t, &Server{ReadOnly: readOnly, Run: func(_ context.Context, command string, _ map[string]any, _ []string) (Ran, error) {
+			return answers[command], nil
+		}})
 		c.next(t, "hello")
-		out := string(c.ask(t, "runs show", map[string]any{"id": "r/1"}).Output)
-		stripped := !strings.Contains(out, "slack_send_message") && !strings.Contains(out, "secret log") &&
-			!strings.Contains(out, "/home/me") && !strings.Contains(out, "s1")
-		if stripped != readOnly || !strings.Contains(out, "Posted the report") || !strings.Contains(out, "Copied") {
-			t.Fatalf("read-only %v: %s", readOnly, out)
+		run := string(c.ask(t, "runs show", map[string]any{"id": "r/1"}).Output)
+		if !strings.Contains(run, "Posted the report") || !strings.Contains(run, "Copied") || strings.Contains(run, "secret") != !readOnly {
+			t.Errorf("read-only %v: %s", readOnly, run)
+		}
+		status := string(c.ask(t, "status", nil).Output)
+		if strings.Contains(status, "secret waiting") != !readOnly {
+			t.Errorf("read-only %v: %s", readOnly, status)
+		}
+		failed := c.ask(t, "runs", map[string]any{"routine": "x"})
+		if failed.ExitCode != 1 || failed.Error == "" || strings.Contains(string(failed.Output), "secret") != !readOnly {
+			t.Errorf("read-only %v: %+v", readOnly, failed)
 		}
 	}
 }
 
-func TestLogsComeBackAsBytes(t *testing.T) {
+func TestExtraFlags(t *testing.T) {
 	var out string
 	c := serve(t, &Server{Run: func(_ context.Context, command string, _ map[string]any, extra []string) (Ran, error) {
-		if command != "routines logs" || len(extra) != 1 || !strings.HasPrefix(extra[0], "--out=") {
-			t.Errorf("%s %v", command, extra)
-			return Ran{ExitCode: 1}, nil
+		switch command {
+		case "hooks fire":
+			if len(extra) != 1 || extra[0] != "--detach" {
+				t.Errorf("fire: %v", extra)
+			}
+			return Ran{Stdout: []byte(`{}`)}, nil
+		case "routines logs":
+			if len(extra) != 1 || !strings.HasPrefix(extra[0], "--out=") {
+				t.Errorf("logs: %v", extra)
+				return Ran{ExitCode: 1}, nil
+			}
+			out = strings.TrimPrefix(extra[0], "--out=")
+			return Ran{Stdout: []byte(`{"path":"x"}`)}, os.WriteFile(out, []byte("PK zip"), 0o600)
 		}
-		out = strings.TrimPrefix(extra[0], "--out=")
-		return Ran{Stdout: []byte(`{"path":"x"}`)}, os.WriteFile(out, []byte("PK zip"), 0o600)
+		if len(extra) != 0 {
+			t.Errorf("%s: %v", command, extra)
+		}
+		return Ran{Stdout: []byte(`{}`)}, nil
 	}})
 	c.next(t, "hello")
+	c.ask(t, "hooks fire", map[string]any{"hook": "h"})
+	c.ask(t, "stop", map[string]any{"routine": "r"})
 	res := c.ask(t, "routines logs", map[string]any{"routine": "standup"})
 	if res.ExitCode != 0 || string(res.File) != "PK zip" {
 		t.Fatalf("%+v", res)
@@ -200,52 +227,116 @@ func TestLogsComeBackAsBytes(t *testing.T) {
 	}
 }
 
+func TestBadLines(t *testing.T) {
+	c := serve(t, &Server{Run: answering(`[]`)})
+	c.next(t, "hello")
+	if _, err := io.WriteString(c.raw, "{not json\n"); err != nil {
+		t.Fatal(err)
+	}
+	if res := c.next(t, "response").Response; res.ID != 0 || res.ExitCode == 0 || res.Error == "" {
+		t.Fatalf("%+v", res)
+	}
+	if res := c.ask(t, "routines list", nil); res.ExitCode != 0 {
+		t.Fatalf("the session didn't go on: %+v", res)
+	}
+	go func() { _, _ = io.WriteString(c.raw, `{"id":1,"command":"`+strings.Repeat("x", maxRequest)+"\"}\n") }()
+	if err := <-c.ended; err == nil || !errors.Is(err, ErrTooBig) {
+		t.Fatalf("an oversize request: %v", err)
+	}
+	c.ended <- nil
+}
+
+func TestDisconnectStopsTheCommand(t *testing.T) {
+	stopped := make(chan struct{})
+	c := serve(t, &Server{Run: func(ctx context.Context, _ string, _ map[string]any, _ []string) (Ran, error) {
+		<-ctx.Done()
+		close(stopped)
+		return Ran{}, ctx.Err()
+	}})
+	c.next(t, "hello")
+	if err := c.conn.Send(Request{ID: 1, Command: "routines logs", Args: map[string]any{"routine": "r"}}); err != nil {
+		t.Fatal(err)
+	}
+	_ = c.raw.Close()
+	select {
+	case <-stopped:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the command went on after the session ended")
+	}
+}
+
 func TestEvents(t *testing.T) {
 	dir := t.TempDir()
 	status, notes := filepath.Join(dir, "run-status.json"), filepath.Join(dir, "notifications.json")
-	now := time.Now()
-	if err := runstatus.SetRemotes(status, nil, now); err != nil {
-		t.Fatal(err)
-	}
-	if err := runstatus.Heartbeat(status, now, 300*time.Millisecond); err != nil {
-		t.Fatal(err)
-	}
-	old := notifications.Notification{ID: "old", At: now, Kind: notifications.KindApp, Title: "Before"}
-	if err := atomicfile.WriteJSON(notes, notifications.File{SchemaVersion: notifications.SchemaVersion, Notifications: []notifications.Notification{old}}); err != nil {
-		t.Fatal(err)
-	}
-	c := serve(t, &Server{RunStatus: status, Notifications: notes})
-	if !c.next(t, "hello").Hello.SchedulerAlive {
-		t.Fatal("the scheduler's heartbeat holds")
-	}
-	for range 3 {
-		if err := runstatus.Heartbeat(status, time.Now(), 300*time.Millisecond); err != nil {
+	t0 := time.Now()
+	write := func(ns ...notifications.Notification) {
+		t.Helper()
+		if err := atomicfile.WriteJSON(notes, notifications.File{SchemaVersion: notifications.SchemaVersion, Notifications: ns}); err != nil {
 			t.Fatal(err)
 		}
-		c.quiet(t, 50*time.Millisecond)
 	}
-	if alive := c.next(t, "scheduler").SchedulerAlive; alive == nil || *alive {
-		t.Fatalf("the heartbeat stopped: %v", alive)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := runstatus.SetRemotes(status, []runstatus.Remote{{Name: "homelab", State: runstatus.RemoteUnreachable}}, time.Now()); err != nil {
-		t.Fatal(err)
+	types := func(msgs []Message) string {
+		var out []string
+		for _, m := range msgs {
+			out = append(out, m.Type)
+		}
+		return strings.Join(out, " ")
 	}
-	c.quiet(t, 100*time.Millisecond)
+	before := notifications.Notification{ID: "before", At: t0.Add(-time.Second), Kind: notifications.KindApp}
+	raced := notifications.Notification{ID: "raced", At: t0.Add(time.Millisecond), Kind: notifications.KindApp}
+	must(runstatus.Heartbeat(status, t0, time.Minute))
+	write(before, raced)
+	for _, readOnly := range []bool{false, true} {
+		s := &Server{RunStatus: status, Notifications: notes, ReadOnly: readOnly}
+		w := s.start(t0)
+		if !w.alive {
+			t.Fatal("the heartbeat holds")
+		}
+		want := "notification"
+		if readOnly {
+			want = ""
+		}
+		if got := types(s.changes(w, t0)); got != want {
+			t.Errorf("read-only %v, at the start: %q", readOnly, got)
+		}
+		must(runstatus.Heartbeat(status, t0.Add(time.Second), time.Minute))
+		if got := types(s.changes(w, t0.Add(time.Second))); got != "" {
+			t.Errorf("a heartbeat: %q", got)
+		}
+		if got := types(s.changes(w, t0.Add(2*time.Minute))); got != "scheduler" || w.alive {
+			t.Errorf("the heartbeat lapsed: %q", got)
+		}
+		must(runstatus.SetRemotes(status, []runstatus.Remote{{Name: "homelab", State: runstatus.RemoteUnreachable}}, t0))
+		if got := types(s.changes(w, t0.Add(2*time.Minute))); got != "" {
+			t.Errorf("a remote changed: %q", got)
+		}
+		must(runstatus.SetSetup(status, []string{"Sign in to Slack"}, t0))
+		msgs := s.changes(w, t0.Add(2*time.Minute))
+		if got := types(msgs); got != "status" || len(msgs[0].Status.SetupLeft) != 1 || len(msgs[0].Status.Remotes) != 0 {
+			t.Errorf("setup changed: %q %+v", got, msgs)
+		}
+		must(runstatus.SetSetup(status, nil, t0))
+		s.changes(w, t0)
+	}
+}
+
+func TestEventsOverTheSession(t *testing.T) {
+	dir := t.TempDir()
+	status := filepath.Join(dir, "run-status.json")
+	c := serve(t, &Server{RunStatus: status})
+	c.next(t, "hello")
 	if err := runstatus.SetSetup(status, []string{"Sign in to Slack"}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if st := c.next(t, "status").Status; len(st.SetupLeft) != 1 || len(st.Remotes) != 0 {
+	if st := c.next(t, "status").Status; len(st.SetupLeft) != 1 {
 		t.Fatalf("%+v", st)
 	}
-	c.quiet(t, 100*time.Millisecond)
-	fresh := notifications.Notification{ID: "new", At: time.Now(), Kind: notifications.KindApp, Title: "After"}
-	if err := atomicfile.WriteJSON(notes, notifications.File{SchemaVersion: notifications.SchemaVersion, Notifications: []notifications.Notification{fresh, old}}); err != nil {
-		t.Fatal(err)
-	}
-	if n := c.next(t, "notification").Notification; n.ID != "new" {
-		t.Fatalf("%+v", n)
-	}
-	c.quiet(t, 100*time.Millisecond)
 }
 
 func TestPing(t *testing.T) {

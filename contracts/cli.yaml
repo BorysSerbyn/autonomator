@@ -75,6 +75,9 @@ commands:
       autono hooks fire open-meet --event sample.json --dry-run
       echo '{"id":"1","type":"meeting.started","data":{"link":"https://meet.google.com/abc"}}' | autono hooks fire open-meet --event -
     flags:
+      - name: --detach
+        type: bool
+        usage: fire it in the background and return once it has started, as `start` runs a routine
       - name: --dry-run
         type: bool
         usage: intercept an LLM hook's side-effecting tool calls; a program hook that writes gets --dry-run

@@ -116,6 +116,12 @@ func TestServe(t *testing.T) {
 	if res := c.ask(t, "routines logs", map[string]any{"routine": "standup", "out": "/tmp/x.zip"}); res.ExitCode == 0 || !strings.Contains(res.Error, "unknown argument") {
 		t.Errorf("logs took --out: %+v", res)
 	}
+	if res := c.ask(t, "routines show", map[string]any{"routine": "homelab:standup"}); res.ExitCode == 0 || !strings.Contains(res.Error, "this core only") {
+		t.Errorf("a remote's routine: %+v", res)
+	}
+	if res := c.ask(t, "runs", map[string]any{"routine": "../../elsewhere"}); res.ExitCode == 0 {
+		t.Errorf("runs read outside the history: %+v", res)
+	}
 	if res := c.ask(t, "routines delete", map[string]any{"routine": "standup"}); res.ExitCode == 0 || !strings.Contains(res.Error, "doesn't run") {
 		t.Errorf("%+v", res)
 	}

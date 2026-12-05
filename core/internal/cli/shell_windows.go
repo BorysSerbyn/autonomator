@@ -85,3 +85,5 @@ func shortPath(path string) string {
 	}
 	return windows.UTF16ToString(buf[:n])
 }
+
+func ignoreBrokenPipes() {}

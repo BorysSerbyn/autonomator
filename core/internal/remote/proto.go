@@ -17,10 +17,15 @@ import (
 // Protocol is the serve protocol's version.
 const Protocol = 1
 
-const maxMessage = 64 << 20
+const (
+	maxMessage = 64 << 20
+	maxRequest = 1 << 20
+)
 
 // ErrTooBig is a message over the protocol's size cap.
-var ErrTooBig = fmt.Errorf("a message is over %d MiB", maxMessage>>20)
+var ErrTooBig = errors.New("a message is over the size limit")
+
+var errMalformed = errors.New("not a message")
 
 // Hello is serve's first message.
 type Hello struct {
@@ -67,9 +72,11 @@ type Conn struct {
 }
 
 // NewConn reads messages from r and writes them to w.
-func NewConn(r io.Reader, w io.Writer) *Conn {
+func NewConn(r io.Reader, w io.Writer) *Conn { return newConn(r, w, maxMessage) }
+
+func newConn(r io.Reader, w io.Writer, readCap int) *Conn {
 	in := bufio.NewScanner(r)
-	in.Buffer(make([]byte, 64<<10), maxMessage+1)
+	in.Buffer(make([]byte, 0, 64<<10), readCap+1)
 	return &Conn{in: in, out: w}
 }
 
@@ -99,5 +106,8 @@ func (c *Conn) Receive(v any) error {
 		}
 		return io.EOF
 	}
-	return json.Unmarshal(c.in.Bytes(), v)
+	if err := json.Unmarshal(c.in.Bytes(), v); err != nil {
+		return fmt.Errorf("%w: %v", errMalformed, err)
+	}
+	return nil
 }

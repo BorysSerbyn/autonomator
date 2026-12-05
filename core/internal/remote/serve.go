@@ -11,7 +11,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -38,6 +37,8 @@ var readOnlyCommands = []string{
 
 var fileCommands = []string{"routines logs", "hooks logs"}
 
+var detachedCommands = []string{"hooks fire"}
+
 // Commands are the CLI commands serve runs, by path.
 func Commands(readOnly bool) []string {
 	if readOnly {
@@ -55,12 +56,14 @@ type Ran struct {
 
 // Server is serve's side of a session.
 type Server struct {
-	Conn          *Conn
+	In            io.Reader
+	Out           io.Writer
 	RunStatus     string
 	Notifications string
 	ReadOnly      bool
 	Poll, Ping    time.Duration
 	Run           func(ctx context.Context, command string, args map[string]any, extra []string) (Ran, error)
+	conn          *Conn
 }
 
 type watched struct {
@@ -69,27 +72,27 @@ type watched struct {
 	seen   map[string]bool
 }
 
-// Serve says hello, then answers requests in order and sends events, until
-// the client goes away or ctx ends.
+// Serve says hello, then answers requests and sends events until the client goes away.
 func (s *Server) Serve(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	s.conn = newConn(s.In, s.Out, maxRequest)
 	now := time.Now()
 	w := s.start(now)
-	err := s.Conn.Send(Message{Type: "hello", Hello: &Hello{
+	err := s.conn.Send(Message{Type: "hello", Hello: &Hello{
 		App: product.Name, BundleID: product.BundleID(), Version: product.Version, Protocol: Protocol,
 		ReadOnly: s.ReadOnly, StartedAt: now, SchedulerAlive: w.alive,
 	}})
 	if err != nil {
 		return err
 	}
-	events := make(chan error, 1)
-	go func() { events <- s.watch(ctx, w) }()
-	requests := make(chan error, 1)
-	go func() { requests <- s.answerAll(ctx) }()
+	requests := make(chan Request)
+	ended := make(chan error, 3)
+	go func() { ended <- s.read(ctx, requests) }()
+	go func() { ended <- s.answerAll(ctx, requests) }()
+	go func() { ended <- s.watch(ctx, w) }()
 	select {
-	case err = <-requests:
-	case err = <-events:
+	case err = <-ended:
 	case <-ctx.Done():
 	}
 	if errors.Is(err, io.EOF) {
@@ -98,21 +101,46 @@ func (s *Server) Serve(ctx context.Context) error {
 	return err
 }
 
-func (s *Server) answerAll(ctx context.Context) error {
+func (s *Server) read(ctx context.Context, requests chan<- Request) error {
 	for {
 		var req Request
-		if err := s.Conn.Receive(&req); err != nil {
-			return err
-		}
-		res := s.answer(ctx, req)
-		err := s.Conn.Send(Message{Type: "response", Response: &res})
-		if errors.Is(err, ErrTooBig) {
-			err = s.Conn.Send(Message{Type: "response", Response: &Response{ID: req.ID, ExitCode: 1, Error: err.Error()}})
+		err := s.conn.Receive(&req)
+		if errors.Is(err, errMalformed) {
+			if err := s.respond(Response{ExitCode: 1, Error: err.Error()}); err != nil {
+				return err
+			}
+			continue
 		}
 		if err != nil {
 			return err
 		}
+		select {
+		case requests <- req:
+		case <-ctx.Done():
+			return nil
+		}
 	}
+}
+
+func (s *Server) answerAll(ctx context.Context, requests <-chan Request) error {
+	for {
+		select {
+		case req := <-requests:
+			if err := s.respond(s.answer(ctx, req)); err != nil {
+				return err
+			}
+		case <-ctx.Done():
+			return nil
+		}
+	}
+}
+
+func (s *Server) respond(res Response) error {
+	err := s.conn.Send(Message{Type: "response", Response: &res})
+	if errors.Is(err, ErrTooBig) {
+		err = s.conn.Send(Message{Type: "response", Response: &Response{ID: res.ID, ExitCode: 1, Error: err.Error()}})
+	}
+	return err
 }
 
 func (s *Server) answer(ctx context.Context, req Request) Response {
@@ -122,6 +150,9 @@ func (s *Server) answer(ctx context.Context, req Request) Response {
 		return res
 	}
 	var extra []string
+	if slices.Contains(detachedCommands, req.Command) {
+		extra = append(extra, "--detach")
+	}
 	var file string
 	if slices.Contains(fileCommands, req.Command) {
 		dir, err := os.MkdirTemp("", product.Command+"-serve-")
@@ -131,7 +162,7 @@ func (s *Server) answer(ctx context.Context, req Request) Response {
 		}
 		defer func() { _ = os.RemoveAll(dir) }()
 		file = filepath.Join(dir, "export.zip")
-		extra = []string{"--out=" + file}
+		extra = append(extra, "--out="+file)
 	}
 	ran, err := s.Run(ctx, req.Command, req.Args, extra)
 	if err != nil {
@@ -153,18 +184,17 @@ func (s *Server) answer(ctx context.Context, req Request) Response {
 
 func (s *Server) shown(command string, ran Ran) (json.RawMessage, error) {
 	out := bytes.TrimSpace(ran.Stdout)
-	if len(out) == 0 {
-		return nil, nil
-	}
-	if !json.Valid(out) {
-		return nil, errors.New(command + " didn't answer JSON")
-	}
 	switch {
+	case len(out) == 0, ran.ExitCode != 0 && s.ReadOnly:
+		return nil, nil
+	case !json.Valid(out):
+		return nil, errors.New(command + " didn't answer JSON")
 	case ran.ExitCode != 0:
+		return out, nil
 	case command == "status":
-		return reshape(out, func(st *runstatus.Status) any { return st.Own(time.Now()) })
+		return reshape(out, func(st *runstatus.Status) any { return s.status(st, time.Now()) })
 	case command == "runs show" && s.ReadOnly:
-		return reshape(out, func(e *history.Entry) any { return withoutDetail(e) })
+		return reshape(out, func(e *history.Entry) any { return e.Public() })
 	}
 	return out, nil
 }
@@ -177,15 +207,11 @@ func reshape[T any](raw []byte, f func(*T) any) (json.RawMessage, error) {
 	return json.Marshal(f(&v))
 }
 
-func withoutDetail(e *history.Entry) *history.Entry {
-	e.Folder, e.SessionID = "", ""
-	if r := e.Result; r != nil {
-		r.Calls, r.Writes, r.PromptSource = nil, []agent.Write{}, ""
+func (s *Server) status(st *runstatus.Status, now time.Time) *runstatus.Status {
+	if s.ReadOnly {
+		st.Waiting = nil
 	}
-	if p := e.Program; p != nil {
-		p.Output, p.OutputTruncated = "", false
-	}
-	return e
+	return st.Own(now)
 }
 
 func (s *Server) watch(ctx context.Context, w *watched) error {
@@ -203,7 +229,7 @@ func (s *Server) watch(ctx context.Context, w *watched) error {
 			msgs = s.changes(w, now)
 		}
 		for _, m := range msgs {
-			if err := s.Conn.Send(m); err != nil {
+			if err := s.conn.Send(m); err != nil {
 				return err
 			}
 		}
@@ -213,7 +239,13 @@ func (s *Server) watch(ctx context.Context, w *watched) error {
 func (s *Server) start(now time.Time) *watched {
 	w := &watched{seen: map[string]bool{}}
 	s.lookStatus(w, now)
-	s.newNotifications(w)
+	if f, err := notifications.Load(s.Notifications); err == nil {
+		for _, n := range f.Notifications {
+			if !n.At.After(now) {
+				w.seen[n.ID] = true
+			}
+		}
+	}
 	return w
 }
 
@@ -227,6 +259,9 @@ func (s *Server) changes(w *watched, now time.Time) []Message {
 	if own != nil && !bytes.Equal(w.status, wasStatus) {
 		msgs = append(msgs, Message{Type: "status", Status: own})
 	}
+	if s.ReadOnly {
+		return msgs
+	}
 	return append(msgs, s.newNotifications(w)...)
 }
 
@@ -236,7 +271,7 @@ func (s *Server) lookStatus(w *watched, now time.Time) *runstatus.Status {
 		return nil
 	}
 	w.alive = st.SchedulerAlive(now)
-	own := st.Own(now)
+	own := s.status(st, now)
 	quiet := *own
 	quiet.UpdatedAt, quiet.ValidUntil = time.Time{}, nil
 	w.status, _ = json.Marshal(quiet)

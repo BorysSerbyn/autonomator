@@ -386,7 +386,7 @@ func newHooksPauseCmd(resume bool) *cobra.Command {
 
 func newHooksFireCmd() *cobra.Command {
 	var event, eventJSON string
-	var dryRun bool
+	var dryRun, detach bool
 	cmd := &cobra.Command{
 		Use: "fire <hook>",
 		Annotations: map[string]string{
@@ -426,11 +426,22 @@ func newHooksFireCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			res, err := a.Fire(cmd.Context(), x, ev, engine.RunOptions{DryRun: dryRun, Log: cmd.ErrOrStderr()})
-			if err != nil {
-				return err
+			var out RunOutput
+			if detach {
+				if err := a.CheckFire(x, ev, dryRun); err != nil {
+					return err
+				}
+				out.Started = &StartOutput{Routine: x.Name(), DryRun: dryRun, Log: a.Layout.StartLog()}
+				if err := startDetached(a, withDryRun([]string{"hooks", "fire", x.Name(), "--event-json=" + string(raw)}, dryRun)); err != nil {
+					return err
+				}
+			} else {
+				res, err := a.Fire(cmd.Context(), x, ev, engine.RunOptions{DryRun: dryRun, Log: cmd.ErrOrStderr()})
+				if err != nil {
+					return err
+				}
+				out = RunOutput{Result: res.Agent, Kind: res.Kind.Written(), Program: res.Program}
 			}
-			out := RunOutput{Result: res.Agent, Kind: res.Kind.Written(), Program: res.Program}
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), out)
 			}
@@ -441,6 +452,8 @@ func newHooksFireCmd() *cobra.Command {
 	cmd.Flags().StringVar(&event, "event", "", "the sample event's file: a JSON object as its watcher prints it (- for stdin)")
 	cmd.Flags().StringVar(&eventJSON, "event-json", "", "the sample event itself, as JSON")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "intercept an LLM hook's side-effecting tool calls; a program hook that writes gets --dry-run")
+	cmd.Flags().BoolVar(&detach, "detach", false, "fire it in the background and return once it has started, as `start` runs a routine")
+	hideFromMCP(cmd, "detach")
 	// Over MCP the event comes as its JSON (on stdin), never as a path to read.
 	hideFromMCP(cmd, "event")
 	_ = cmd.Flags().SetAnnotation("event-json", annViaStdin, []string{"event"})

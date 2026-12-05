@@ -133,6 +133,9 @@ func TestHookCommands(t *testing.T) {
 	if out, err := cli(t, cfg, "hooks", "fire", "open-meet", "--event", sample, "--dry-run"); err == nil || !strings.Contains(out, "not trusted") {
 		t.Fatalf("an untrusted program hook fired: %v %s", err, out)
 	}
+	if out, err := cli(t, cfg, "hooks", "fire", "open-meet", "--event", sample, "--dry-run", "--detach"); err == nil || !strings.Contains(out, "not trusted") {
+		t.Fatalf("an untrusted program hook was started: %v %s", err, out)
+	}
 	fired := cliJSON[RunOutput](t, cfg, "hooks", "fire", "brief", "--event", sample, "--dry-run")
 	if fired.Result == nil || fired.Kind != "" {
 		t.Fatalf("an LLM hook's dry run: %+v", fired)

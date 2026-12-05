@@ -83,10 +83,15 @@ type RunOutput struct {
 	Kind string `json:"kind,omitempty" jsonschema:"enum=llm,enum=program"`
 	// Program is a program's run: its exit code, summary and output.
 	Program *programs.Execution `json:"program,omitempty"`
+	Started *StartOutput        `json:"started,omitempty"`
 }
 
 func printResult(cmd *cobra.Command, o RunOutput) {
 	out := cmd.OutOrStdout()
+	if s := o.Started; s != nil {
+		fmt.Fprintf(out, "Started %s in the background (log: %s).\n", s.Routine, s.Log)
+		return
+	}
 	if p := o.Program; p != nil {
 		if p.Summary != "" {
 			fmt.Fprintf(out, "%s\n", p.Summary)

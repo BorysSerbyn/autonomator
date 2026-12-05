@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
@@ -32,25 +33,31 @@ func newServeCmd() *cobra.Command {
 				return err
 			}
 			s := &automatorServer{root: cmd.Root(), exe: exe, configPath: a.Layout.Config()}
-			return s.serve(cmd.Context(), remote.NewConn(cmd.InOrStdin(), cmd.OutOrStdout()), a.Layout, readOnly)
+			ignoreBrokenPipes()
+			return s.serve(cmd.Context(), cmd.InOrStdin(), cmd.OutOrStdout(), a.Layout, readOnly)
 		}),
 	}
 	cmd.Flags().BoolVar(&readOnly, "read-only", false, "run only status and the list and show commands")
 	return cmd
 }
 
-func (s *automatorServer) serve(ctx context.Context, conn *remote.Conn, l engine.Layout, readOnly bool) error {
+func (s *automatorServer) serve(ctx context.Context, in io.Reader, out io.Writer, l engine.Layout, readOnly bool) error {
 	tools, err := s.serveTools(remote.Commands(readOnly))
 	if err != nil {
 		return err
 	}
 	srv := remote.Server{
-		Conn: conn, RunStatus: l.RunStatus(), Notifications: l.Notifications(), ReadOnly: readOnly,
+		In: in, Out: out, RunStatus: l.RunStatus(), Notifications: l.Notifications(), ReadOnly: readOnly,
 		Poll: time.Second, Ping: 15 * time.Second,
 		Run: func(ctx context.Context, command string, args map[string]any, extra []string) (remote.Ran, error) {
 			t := tools[command]
 			if err := t.checkArgs(args); err != nil {
 				return remote.Ran{}, err
+			}
+			for _, a := range t.args {
+				if v, _ := args[a.prop].(string); strings.Contains(v, ":") {
+					return remote.Ran{}, fmt.Errorf("%s: serve acts on this core only, never on its remotes", v)
+				}
 			}
 			cmd, err := s.command(ctx, t, args, extra...)
 			if err != nil {
