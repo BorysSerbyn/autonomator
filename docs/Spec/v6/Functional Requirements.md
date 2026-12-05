@@ -1,0 +1,46 @@
+Back to [[Home]]. See also [[Spec/v6/Scope|v6 Scope]], [[Spec/v6/Technical Requirements|v6 Technical Requirements]]. Why: [[Spec/v6/Technical Decisions|v6 Technical Decisions]].
+
+## Installing
+- **Three kinds of install**: a desktop (as today, with no flag), a server (`--server`) and a relay (`--relay`). The kind is chosen at install and kept through updates; installing another kind over one replaces it
+- **A server** has the CLI and the scheduler, but no tray, window or menu bar app. Its scheduler runs as a service that starts with the machine. `setup` runs in the terminal, with the steps a server needs (no start-at-login, notifications or permissions steps). `--without-claude-code` works as on a desktop
+- **A relay** has the CLI and the relay's web server, no scheduler, and runs no routines or hooks. Its `setup` asks for its remotes and the address to serve on
+- **Platforms**: servers and relays on Linux (amd64, arm64); desktops on macOS, Linux and Windows (experimental), all of which can add remotes
+
+## A server
+- **Runs without me**: its scheduler doesn't need me logged in, a desktop session or a display
+- **Signing in without a browser**: `auth login` on a server prints the address to open. I open it in a browser on any machine, and paste back the address the sign-in ended on (or the code it shows). Typed keys and tokens work as on a desktop
+- **Secrets without a keyring**: a server keeps its secrets in a file only I can read, since a server has no desktop keyring
+- **Shows no notifications of its own**: they wait for the desktops connected to it (see [[#Notifications from remotes]]); what it made stays in `notifications list`
+- **Managed in its own terminal**: adding, trusting and editing its routines, programs, hooks, watchers and plugins is done there, over SSH, with the same commands as on a desktop
+
+## Remotes
+- **Adding one** (`remotes add <name> <ssh-destination>`, or Settings › Remotes): a name I choose (lowercase letters, digits, dashes) and an SSH destination, as my own `ssh` would take it (`user@host`, a host from my SSH config). It's checked before it's saved: reachable, an `autono` there, a compatible version
+- **Listing, checking and removing** (`remotes list`, `remotes check [<name>]`, `remotes remove <name>`): each with its state (connected, unreachable, incompatible), its version, and since when
+- **Any core can be a remote**: a server, or another desktop that SSH can reach. What a core shows to another is its own routines, hooks, runs and notifications, never its remotes'
+- **I set up the access**: SSH keys, the network between my machines and how the remote runs `autono` over SSH are mine to arrange; the app uses my SSH as it is
+
+## Remote routines and hooks
+- **Same pages, their own section**: in the CLI and the UI, Routines and Hooks list mine first, then a **Remote** section per remote, under its name. A remote that can't be reached shows its rows as last seen, marked as such
+- **Named with their remote**: `<remote>:<name>` (`homelab:daily-report`) wherever the CLI takes a routine or hook. Lists take `--remote <name>` (only that remote) and `--local`
+- **What I can do from here**: see a remote routine or hook, its settings, schedule and status; its runs and their details; run it (or dry-run it), stop it, pause and resume it; fire a hook with a sample event; export its logs. Each goes to the remote, which does it as if I'd typed it there
+- **What stays on the remote**: adding, trusting, editing and deleting; sign-ins; settings; templates; plugins. The UI shows these as unavailable for a remote row, saying to do it on the remote
+- **Trust is the remote's**: a remote routine that isn't trusted can't be resumed from here. Resuming one that is trusted is only resuming
+
+## Notifications from remotes
+- **Shown by the desktops connected to it**: a remote's notifications (system ones, and those its routines and hooks send, including ones to acknowledge) appear on every desktop connected to it, as that desktop's own notifications, saying which remote they're from. Clicking one opens what it's about on that remote (its run, or its link)
+- **In the Notifications screen**: a remote's notifications are listed with mine, each labelled with its remote, and filtered as mine are
+- **Acknowledging** one from a remote (its button, opening it, `notifications ack <remote>:<id>`) acknowledges it on the remote, so it's acknowledged on every desktop connected to it
+- **While unreachable**: notifications a remote made while my desktop couldn't reach it aren't shown as desktop notifications when it reconnects; they're in the Notifications screen, and ones still waiting keep the status yellow
+
+## Status
+- **Remotes roll up**: the status dot and `doctor` cover my remotes as well as my own routines and hooks. A remote that's red makes mine red, and one that needs acknowledgement makes mine yellow; red wins, whoever it comes from
+- **Unreachable is red**: a remote I can't reach (rebooting or not), or one whose version isn't compatible with mine, is red, with a reason naming the remote and what's wrong
+- **Reasons say which remote**: a remote's reasons are listed under its name, each opening what it's about on that remote
+- **Within seconds**: a change on a remote that's connected shows on my desktop within seconds; one that can't be reached is red within a minute
+
+## The relay
+- **One page per core**: each core it connects to (servers and desktops alike) has its own section, with its own status: green, yellow, red, grey, or **offline** when the relay can't reach it, with when it was last seen. Cores are never pooled into one status
+- **What it shows**: each core's routines and hooks with their status, schedule in words and last run; a routine's or hook's latest runs; a run's outcome, reason and result. Updated within seconds while the page is open
+- **Read-only**: no running, stopping, pausing, acknowledging or signing in
+- **On my phone**: a web app I can add to my home screen (a PWA). Nothing is installed on the phone
+- **Who can reach it is mine to decide**: the relay serves on the address I give it, with no sign-in of its own; putting HTTPS in front of it and keeping it off the open internet (a tailnet, say) is mine to set up

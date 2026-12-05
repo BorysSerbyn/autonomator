@@ -1,0 +1,67 @@
+Back to [[Home]]. See also [[Spec/v6/Scope|v6 Scope]], [[Spec/v6/Functional Requirements|v6 Functional Requirements]]. Why: [[Spec/v6/Technical Decisions|v6 Technical Decisions]]. Today's: [[Spec/Requirements/Technical/Technical Requirements|Technical Requirements]].
+
+## Install kinds
+- **`install.env` records the kind** (`INSTALL_KIND`: `desktop`, `server`, `relay`); the installer takes `--server` or `--relay` (with `--without-claude-code` as today), and `update` keeps the kind it finds
+- **A server** gets the CLI and the scheduler's systemd user unit, no tray, windows app or autostart entry; lingering stays mine to turn on, as today, and the installer gives the command. `login-items` covers the scheduler only
+- **A relay** gets the CLI and a systemd user unit for `autono relay serve`; no scheduler unit. `routines`, `hooks`, `run` and the other commands that need a scheduler say a relay runs none
+- **`setup`** takes its steps from the kind: a server skips start at login for a frontend, notifications and permissions; a relay's steps are its remotes and `relay.listen`
+
+## Secrets on a server
+- **`secrets.Store` gains a file store**: `secrets.json` in the config folder, mode `0600` in a `0700` folder, written atomically; one entry per key, as the keyring's items are
+- **Chosen by the kind**: a server always uses it; a desktop keeps the Keychain, the Secret Service or the Credential Manager
+- **Tests and redaction** treat it as the other stores: values are never printed, and the file is never in exported logs
+
+## Sign-ins without a browser
+- **`auth login` on a server** (no display, or `--no-browser` anywhere) prints the authorization address instead of opening it, and reads from the terminal the address the browser was sent to (the `localhost` redirect that failed to load, from which it takes the code and state) or the code the provider shows; PKCE and the state check are as today
+- **Typed keys and tokens** are as today
+
+## `autono serve`
+- **A core's session over stdio**, for another core to run through SSH: `ssh <destination> autono serve`. One long-lived process per connection
+- **Framing**: newline-delimited JSON messages both ways; requests carry an `id`, answers the same `id`; the core also sends events unasked
+- **Handshake**: the first message from `serve` is `hello`: the app's name, its version, the serve protocol version (`protocol`, an integer) and whether it's read-only. A client takes only its own protocol version; another is `incompatible`
+- **Requests are CLI commands**: argv for one of the commands `serve` allows, run as the CLI would with `--json`, answered with its JSON, its exit code and its error text. The answers are the existing contracts, so a remote's rows are the same types as mine
+- **What it allows**: status; routines, hooks, watchers and runs (`list`, `show`); `notifications list`, `ack` and `open`; `run` and `run --dry-run`; `stop`; `routines pause` and `resume`; `hooks pause`, `resume`, `fire --dry-run` and `fire`; `routines logs` and `hooks logs` (the zip sent as base64). Nothing that adds, trusts, edits, deletes, signs in or changes settings
+- **`--read-only`** allows only status, the `list` and `show` commands, `runs` and `runs show`; it's what the relay's connections use
+- **Events**: `status` (the whole of `run-status.json`) whenever it changes, and `notification` for each one recorded after the session started; a `ping` every 15 seconds
+- **Only its own**: what `serve` answers and sends is the core's own routines, hooks, runs and notifications; a core's remotes are never served
+- **Resuming an untrusted routine** fails as it does in the core's own CLI
+
+## Remotes in the core
+- **Config**: `remotes.<name>` with `destination` (what `ssh` is given) and `command` (default `autono`, for a remote where it isn't on the PATH an SSH command gets). Names as plugins': lowercase letters, digits and dashes
+- **`remotes add <name> <destination> [--command <path>]`** connects once before saving: the handshake must succeed and be compatible. `remotes remove`, `remotes list [--json]` (name, destination, state, version, `since`, `lastSeen`), `remotes check [<name>]`
+- **Connections are the scheduler's**: the daemon keeps one `serve` session per remote, through the system's `ssh` (`ssh -o BatchMode=yes -o ServerAliveInterval=15 <destination> <command> serve`), so my SSH config, agent and keys apply as they are. A dropped session is retried with backoff, from 2 seconds up to 30
+- **States**: `connected`, `unreachable` (no session, or no event or ping for 45 seconds), `incompatible` (another protocol version)
+- **The remote's latest state is kept** in `remotes/<name>.json` beside run status (its last `status`, its routine and hook rows, `lastSeen`), so lists show last-seen rows while it's unreachable
+- **The CLI asks the daemon**: a command naming a remote routine or hook (`<remote>:<name>`) is sent through the daemon's session for that remote over the daemon's local socket, so the CLI opens no SSH connection of its own and a remote's commands work only while the scheduler runs
+- **Lists**: `routines list --json`, `hooks list --json` and `runs --json` give mine and every remote's rows, a remote's with `remote: <name>` and `remoteState`; `--remote <name>` and `--local` filter. A qualified name is unambiguous: routine and hook names have no `:`
+
+## Health with remotes
+- **`run-status.json` gains `remotes`**: one entry per remote, its `state`, `health` (its own `run-status` health, or `error` when it isn't `connected`), `lastSeen`, and its reasons
+- **Rolling up** (`runstatus.overall`): every remote's health is taken with my own: `error` from anywhere is `error`, then `attention`, then `ok`; `none` only when nothing anywhere is enabled. Red wins whatever came first
+- **Reasons**: a remote's reasons carry `remote: <name>`; one that's unreachable or incompatible has a reason of its own (the remote, its state, since when, and for `incompatible` the two versions)
+- **`doctor`** checks each remote (area `remote`): reachable, compatible, and the remote's own `doctor` problems, run through its session
+
+## Notifications from remotes
+- **Who keeps what**: whether a notification is acknowledged is kept by the core that made it, so every client sees the same; whether it was shown as a desktop notification is kept by each client
+- **Delivering**: the daemon records each `notification` event from a remote in `remotes/<name>.notifications.json` (kept as `notifications.max-kept` and `notifications.retention-days` say, waiting ones besides), pending for my frontends; a frontend shows it as one of its own, with the remote's name, and marks it delivered locally (`notifications delivered <remote>:<id>`), as it does mine
+- **Catching up**: on reconnecting, the daemon takes the remote's `notifications list` and records what it lacks as already delivered, so nothing missed while unreachable pops up; its waiting ones count toward the status
+- **Listing**: `notifications list --json` gives mine and every remote's, a remote's with `remote: <name>`; the filters apply across them; waiting ones first, then newest first, as today
+- **Acknowledging and opening** a remote's (`notifications ack <remote>:<id>`, `notifications open <remote>:<id>`) go to the remote through the session; the remote's next `status` event clears it everywhere
+- **A server records but doesn't deliver**: with no frontend, its notifications stay pending on it, and its desktops' copies are what's shown
+
+## Frontends
+- **No remote logic in a frontend**: the macOS app, the tray and the windows app read the rows, statuses and notifications the CLI gives, and group by `remote`
+- **Routines and Hooks** list mine, then a section per remote (its name and state, last seen when unreachable). A remote row offers what `serve` allows; the rest is shown disabled, saying it's done on the remote
+- **Settings › Remotes**: the list (`remotes list`), add (name, destination, command), remove, and check
+- **The status line and menus** take the rolled-up health as they take health today; a remote's reasons are labelled with its name
+
+## The relay
+- **`autono relay serve`**: a web server on `relay.listen` (default `127.0.0.1:8470`), plain HTTP, serving the PWA (embedded in the binary: a manifest, icons, a service worker that caches the app shell) and a JSON API
+- **Its remotes** are the remotes config, each connected with `<command> serve --read-only`, by the same connection code as the scheduler's (states, backoff, kept state)
+- **API**: `GET /api/cores` (each core: name, state, health, `lastSeen`, summary), `GET /api/cores/<name>/routines`, `/hooks`, `/runs`, `/runs/<id>`, all read-only, and `GET /api/events` (server-sent events: a core's state or status changed)
+- **A core's health on the relay** is its own: `offline` instead of `error` when the relay can't reach it, `incompatible` for another protocol version; nothing is rolled up
+- **No accounts, no TLS**: anyone who can reach `relay.listen` can read it; HTTPS (which a PWA needs to be installed, except on localhost) comes from what I put in front of it
+
+## Contracts and tests
+- **New contracts** in `contracts/`: the serve protocol's messages, `remotes list`, the `remote` fields on rows, `run-status.json`'s `remotes`, and the relay's API
+- **Tests never use SSH**: connections are tested against `autono serve` started as a child process over pipes, through the same interface the `ssh` transport implements
