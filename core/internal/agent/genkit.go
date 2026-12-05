@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/firebase/genkit/go/ai"
@@ -100,6 +101,12 @@ func LocalModel(model, def string) string {
 	return LocalProvider + "/" + def
 }
 
+// LocalEfforts are the routine efforts a local model takes, sent as
+// reasoning_effort: the values Ollama recognises (none turns thinking off).
+// Any other (xhigh, max) fails the run before it starts, rather than being
+// sent to a server that may refuse it, or quietly ignore it.
+var LocalEfforts = []string{"none", "low", "medium", "high"}
+
 // Run implements Backend.
 func (b *Genkit) Run(ctx context.Context, j Job) (*Output, error) {
 	if j.Folder != "" || j.SaveSession || j.SessionID != "" || len(j.BuiltinTools) > 0 {
@@ -155,6 +162,9 @@ func (b *Genkit) Run(ctx context.Context, j Job) (*Output, error) {
 	}
 	if j.Effort != "" && provider != LocalProvider {
 		return nil, fmt.Errorf("effort %q isn't supported for Anthropic API models yet; leave it at default, run the routine on a local/<model>, or use an agent CLI backend (claude-code or codex)", j.Effort)
+	}
+	if j.Effort != "" && !slices.Contains(LocalEfforts, j.Effort) {
+		return nil, fmt.Errorf("effort %q isn't one local models take (%s): Ollama knows no other reasoning_effort", j.Effort, strings.Join(LocalEfforts, ", "))
 	}
 	req.Model = model
 	if j.Instructions != "" {

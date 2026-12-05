@@ -25,7 +25,7 @@
     },
     "^routines\\.[a-z0-9][a-z0-9-]*\\.effort$": {
       "default": "default",
-      "description": "How hard the model thinks; default leaves it to the model backend. none turns thinking off (local models only); on local models it's sent as reasoning_effort. Defaults to `automator.effort` in the routine's file.",
+      "description": "How hard the model thinks; default leaves it to the model backend. none turns thinking off (local models only); local models take none, low, medium or high, sent as reasoning_effort. Defaults to `automator.effort` in the routine's file.",
       "enum": [
         "default",
         "none",

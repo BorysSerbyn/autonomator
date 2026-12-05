@@ -561,6 +561,20 @@ func TestLocalEffortOnEveryRequest(t *testing.T) {
 	}
 }
 
+// An effort Ollama doesn't recognise (xhigh, max) fails before any request.
+func TestLocalEffortOnlyOllamas(t *testing.T) {
+	for _, effort := range []string{"xhigh", "max"} {
+		f := &fakeOpenAI{t: t, turns: [][]toolCall{{reportCall("done")}}}
+		_, err := runEffort(t, f, effort, "")
+		if err == nil || !strings.Contains(err.Error(), "isn't one local models take") {
+			t.Errorf("%s: err %v, want it refused", effort, err)
+		}
+		if len(f.requests) != 0 {
+			t.Errorf("%s: %d requests sent", effort, len(f.requests))
+		}
+	}
+}
+
 // Effort left at default sends no reasoning_effort: the model decides.
 func TestLocalEffortDefault(t *testing.T) {
 	f := &fakeOpenAI{t: t, turns: [][]toolCall{{reportCall("done")}}}
