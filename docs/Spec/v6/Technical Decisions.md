@@ -7,11 +7,12 @@ A remote is the `autono` CLI run over `ssh`. The CLI is already the API every fr
 - **An HTTPS API on each core**: a second API to keep in step with the CLI, tokens and certificates to manage, and a new open port on a machine that runs programs and models
 - **A message broker or a hosted service in between**: something else to run and trust, for what one SSH connection does
 
-## Decision: one long-lived `serve` session per remote, not an SSH command per call
-A session gives the status and notifications as they change, and keeps each call to the time of the command, not a new SSH handshake. Requests are still CLI commands, so the session adds framing and events, not another API.
+## Decision: the daemon's long-lived sessions watch; each action opens a short session of its own
+A long-lived session per remote gives the status, rows and notifications as they change, without polling, and lists read what it keeps, so they cost no SSH. An action (run, stop, acknowledge) is rare and worth a handshake: opening a short `serve` session of its own, with the same client and the same version check, needs no channel between the CLI and the daemon (they share only files today), and works while the scheduler is stopped.
 
 ### Rejected
-- **`ssh host autono … --json` per call**: a handshake each time, and polling for status and notifications
+- **`ssh host autono … --json` per call, for everything**: a handshake for every list, and polling for status and notifications
+- **Actions through the daemon's session, over a local socket**: a socket (and a named pipe on Windows) between the CLI and the daemon to build and secure, to save under a second per action
 - **The core's MCP server over SSH**: built for a model's tools, with no events for status or notifications, and limiting what another core may do would be harder there
 
 ## Decision: the system's `ssh`, not an SSH library

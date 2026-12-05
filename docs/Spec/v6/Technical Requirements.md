@@ -33,7 +33,7 @@ Back to [[Home]]. See also [[Spec/v6/Scope|v6 Scope]], [[Spec/v6/Functional Requ
 - **Connections are the scheduler's**: the daemon keeps one `serve` session per remote, through the system's `ssh` (`ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ServerAliveInterval=15 <destination> <command> serve`), so my SSH config, agent and keys apply as they are. A dropped session is retried with backoff, from 2 seconds up to 30
 - **States**: `connected`, `unreachable` (no session, or no event or ping for 45 seconds), `incompatible` (another protocol version)
 - **The remote's latest state is kept** in `remotes/<name>.json` beside run status (its last `status`, its routine and hook rows, `lastSeen`), so lists show last-seen rows while it's unreachable
-- **The CLI asks the daemon**: a command naming a remote routine or hook (`<remote>:<name>`) is sent through the daemon's session for that remote over the daemon's local socket, so the CLI opens no SSH connection of its own and a remote's commands work only while the scheduler runs
+- **Actions open a session of their own**: a command acting on a remote routine, hook or notification (`<remote>:<name>`: run, stop, pause, resume, fire, show, logs, ack, open) opens a short `serve` session to that remote (handshake, one request, close) and answers as the remote did, so it works whether or not the scheduler runs. Lists and statuses never open one: they read what the daemon's sessions keep
 - **Lists**: `routines list --json`, `hooks list --json` and `runs --json` give mine and every remote's rows, a remote's with `remote: <name>` and `remoteState`; `--remote <name>` and `--local` filter. A qualified name is unambiguous: routine and hook names have no `:`
 
 ## Health with remotes
@@ -47,7 +47,7 @@ Back to [[Home]]. See also [[Spec/v6/Scope|v6 Scope]], [[Spec/v6/Functional Requ
 - **Delivering**: the daemon records each `notification` event from a remote in `remotes/<name>.notifications.json` (kept as `notifications.max-kept` and `notifications.retention-days` say, waiting ones besides), pending for my frontends; a frontend shows it as one of its own, with the remote's name, and marks it delivered locally (`notifications delivered <remote>:<id>`), as it does mine
 - **Catching up**: on reconnecting, the daemon takes the remote's `notifications list` and records what it lacks as already delivered, so nothing missed while unreachable pops up; its waiting ones count toward the status
 - **Listing**: `notifications list --json` gives mine and every remote's, a remote's with `remote: <name>`; the filters apply across them; waiting ones first, then newest first, as today
-- **Acknowledging and opening** a remote's (`notifications ack <remote>:<id>`, `notifications open <remote>:<id>`) go to the remote through the session; the remote's next `status` event clears it everywhere
+- **Acknowledging and opening** a remote's (`notifications ack <remote>:<id>`, `notifications open <remote>:<id>`) go to the remote in a session of their own; the remote's next `status` event clears it everywhere
 - **A server records but doesn't deliver**: with no frontend, its notifications stay pending on it, and its desktops' copies are what's shown
 
 ## Frontends
