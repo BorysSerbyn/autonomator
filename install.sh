@@ -21,6 +21,9 @@
 #                        model backend (otherwise Claude Code at
 #                        CLAUDE_CODE_MIN or later is required, unless only
 #                        Codex is installed: then routines run on Codex)
+#   --server             (Linux) install a server: the CLI and the scheduler,
+#                        no tray or window; secrets in a file, sign-ins
+#                        without a browser here
 # Environment: INSTALL_DIR, BIN_DIR (see scripts/install-app.sh). Public
 # releases are downloaded with curl, signed in to nothing. Private ones are
 # read with GH_TOKEN or GITHUB_TOKEN, else the first account the GitHub CLI is
@@ -57,7 +60,7 @@ WEB=https://github.com
 API=https://api.github.com
 
 main() {
-  local version="" from="" yes="" files_only="" claude_code=1
+  local version="" from="" yes="" files_only="" claude_code=1 server=""
   use_codex=""
   while [ $# -gt 0 ]; do
     case $1 in
@@ -68,10 +71,11 @@ main() {
       --yes) yes=1; shift ;;
       --files-only) files_only=1; shift ;;
       --without-claude-code) claude_code=""; shift ;;
+      --server) server=1; shift ;;
       -h|--help)
         # Piped (curl ... | bash), there's no file to read the help from.
         if [ -f "$0" ]; then sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'
-        else echo "Options: --version <vX.Y.Z>, --from <archive>, --yes, --files-only, --without-claude-code (the script's header says more)"; fi
+        else echo "Options: --version <vX.Y.Z>, --from <archive>, --yes, --files-only, --without-claude-code, --server (the script's header says more)"; fi
         exit 0 ;;
       *) die "unknown option $1 (see --help)" ;;
     esac
@@ -89,7 +93,8 @@ main() {
     *) die "no release for $(uname -m) processors" ;;
   esac
   [ "$os/$arch" != macos/amd64 ] || die "$NAME needs a Mac with Apple silicon: there's no release for Intel Macs"
-  prerequisites "$os" "$from"
+  [ -z "$server" ] || [ "$os" = linux ] || die "--server is for Linux: a Mac is installed as a desktop (without --server)"
+  prerequisites "$os" "$from" "$server"
   [ -z "$claude_code" ] || check_claude_code
   [ -n "$from" ] || [ -n "$PUBLIC" ] || pick_token
 
@@ -128,7 +133,7 @@ main() {
   [ -n "$installer" ] || die "$archive has no installer (install-app.sh)"
   if [ "$os" = macos ]; then verify_app "$(cd "$(dirname "$installer")/../.." && pwd)"; fi
 
-  bash "$installer" install ${files_only:+--files-only}
+  bash "$installer" install ${files_only:+--files-only} ${server:+--server}
 
   local cli="${BIN_DIR:-$HOME/.local/bin}/$COMMAND"
   [ -z "$use_codex" ] || codex_backend "$cli"
@@ -165,7 +170,7 @@ have() { command -v "$1" >/dev/null 2>&1; }
 have_tty() { { : < /dev/tty > /dev/tty; } 2>/dev/null; }
 
 prerequisites() {
-  local os=$1 from=$2 missing=()
+  local os=$1 from=$2 server=$3 missing=()
   if [ -n "$from" ]; then :
   elif [ -n "$PUBLIC" ]; then have curl || missing+=(curl)
   else have curl || have gh || missing+=("curl (or the GitHub CLI, gh)")
@@ -176,7 +181,7 @@ prerequisites() {
   else
     have tar || missing+=(tar)
     have sha256sum || missing+=(sha256sum)
-    have secret-tool || say "Note: secret-tool isn't installed; sign-ins need it to keep their secrets (package libsecret-tools)."
+    [ -n "$server" ] || have secret-tool || say "Note: secret-tool isn't installed; sign-ins need it to keep their secrets (package libsecret-tools)."
   fi
   if [ ${#missing[@]} -gt 0 ]; then die "missing: ${missing[*]}"; fi
 }

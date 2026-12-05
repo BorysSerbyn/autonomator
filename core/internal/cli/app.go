@@ -9,13 +9,11 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
-	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 // secretStore is where the app keeps secrets (tests swap in a memory store).
-var secretStore = func() secrets.Store { return secrets.Default(product.KeychainService()) }
+var secretStore = engine.SecretStore
 
 type pluginsKey struct{}
 
@@ -43,7 +41,7 @@ func loadApp(cmd *cobra.Command) (*engine.App, error) {
 	if err != nil {
 		return nil, err
 	}
-	return engine.Load(path, pluginsFrom(cmd.Context()), secretStore())
+	return engine.Load(path, pluginsFrom(cmd.Context()), secretStore(path))
 }
 
 // loadAppForEdit is loadApp under the edit lock (see engine.LoadForEdit).
@@ -52,7 +50,7 @@ func loadAppForEdit(cmd *cobra.Command) (a *engine.App, unlock func(), err error
 	if err != nil {
 		return nil, nil, err
 	}
-	return engine.LoadForEdit(path, pluginsFrom(cmd.Context()), secretStore())
+	return engine.LoadForEdit(path, pluginsFrom(cmd.Context()), secretStore(path))
 }
 
 // withApp is a command's RunE that loads the app first.

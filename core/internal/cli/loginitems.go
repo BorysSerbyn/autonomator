@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/loginitems"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
@@ -24,7 +25,7 @@ func newLoginItemsCmd() *cobra.Command {
 			"runs it); start starts the scheduler now (opening the app runs it). Neither changes starting at login.",
 	}
 	show := func(cmd *cobra.Command) error {
-		items, err := loginitems.List(loginitems.Labels())
+		items, err := loginitems.List(engine.LoginItemLabels())
 		if err != nil {
 			return err
 		}
@@ -46,7 +47,7 @@ func newLoginItemsCmd() *cobra.Command {
 	}
 	set := func(on bool) func(*cobra.Command, []string) error {
 		return func(cmd *cobra.Command, _ []string) error {
-			if err := loginitems.Set(loginitems.Labels(), on); err != nil {
+			if err := loginitems.Set(engine.LoginItemLabels(), on); err != nil {
 				return err
 			}
 			return show(cmd)
@@ -71,7 +72,7 @@ func newLoginItemsCmd() *cobra.Command {
 			Annotations: map[string]string{annNotReadOnly: "it starts the scheduler"},
 			Args:        cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error {
-				out, err := loginitems.Start(loginitems.Labels())
+				out, err := loginitems.Start(engine.LoginItemLabels())
 				if err != nil {
 					return err
 				}
@@ -99,7 +100,7 @@ func newLoginItemsCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				out, err := loginitems.Stop(loginitems.Labels(), filepath.Dir(exe), []int{os.Getpid(), os.Getppid()})
+				out, err := loginitems.Stop(engine.LoginItemLabels(), filepath.Dir(exe), []int{os.Getpid(), os.Getppid()})
 				if err != nil {
 					return err
 				}

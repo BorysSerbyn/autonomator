@@ -113,11 +113,11 @@ func (a *App) planUpdate(ctx context.Context) (UpdatePlan, error) {
 func (p UpdatePlan) Install(ctx context.Context, appRoot string, step func(string), out io.Writer) error {
 	if p.release != nil {
 		fmt.Fprintf(out, "Installing %s into %s…\n", p.Tag, appRoot)
-		return p.src.Install(ctx, *p.release, appRoot, product.TeamID, step, out)
+		return p.src.Install(ctx, *p.release, appRoot, product.TeamID, step, out, installerArgs()...)
 	}
 	step("Building " + p.Tag + " from the source checkout")
 	fmt.Fprintf(out, "Building %s from %s…\n", p.Tag, p.dir)
-	return update.BuildInstall(ctx, p.dir, p.Tag, out)
+	return update.BuildInstall(ctx, p.dir, p.Tag, out, installerArgs()...)
 }
 
 // sourceDir is the checkout to build releases from: the setting, else the

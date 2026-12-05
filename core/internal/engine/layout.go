@@ -66,6 +66,8 @@ func (l Layout) MCPChanges() string { return l.in("mcp-changes.jsonl") }
 // Memories is the memories folder.
 func (l Layout) Memories() string { return l.in("memories") }
 
+func (l Layout) secretsFile() string { return l.in("secrets.json") }
+
 // Trust records which routines are trusted with what.
 func (l Layout) Trust() string { return l.in("trust.json") }
 

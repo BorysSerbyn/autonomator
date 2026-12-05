@@ -38,7 +38,7 @@ func loadTest(cfg string, plugins []pluginapi.Plugin) (*engine.App, error) {
 }
 
 func TestMain(m *testing.M) {
-	secretStore = func() secrets.Store { return testSecrets }
+	secretStore = func(string) secrets.Store { return testSecrets }
 	useLoginPath = false // tests never run the login shell
 	// Tests never touch Claude Code's real settings (the status line, its MCP servers).
 	claudeDir, err := os.MkdirTemp("", "pt-claude-")
