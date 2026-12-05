@@ -15,6 +15,12 @@ A long-lived session per remote gives the status, rows and notifications as they
 - **Actions through the daemon's session, over a local socket**: a socket (and a named pipe on Windows) between the CLI and the daemon to build and secure, to save under a second per action
 - **The core's MCP server over SSH**: built for a model's tools, with no events for status or notifications, and limiting what another core may do would be harder there
 
+## Decision: a remote must be the same app
+Apps built on the engine differ in their plugins, templates and routine keys, so one's routines mean nothing to another. `hello` names the app, and a client takes only its own.
+
+### Rejected
+- **Any app on the same protocol**: rows and actions that look right and fail on what one app has and the other hasn't
+
 ## Decision: the system's `ssh`, not an SSH library
 My SSH config (host aliases, `ProxyJump`, keys per host), my agent and my known hosts apply as they are, and I can test a destination with `ssh` myself. A library would need each of these done again.
 

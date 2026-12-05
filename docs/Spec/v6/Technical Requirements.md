@@ -19,12 +19,14 @@ Back to [[Home]]. See also [[Spec/v6/Scope|v6 Scope]], [[Spec/v6/Functional Requ
 ## `autono serve`
 - **A core's session over stdio**, for another core to run through SSH: `ssh <destination> autono serve`. One long-lived process per connection
 - **Framing**: newline-delimited JSON messages both ways; requests carry an `id`, answers the same `id`; the core also sends events unasked
-- **Handshake**: the first message from `serve` is `hello`: the app's name, its version, the serve protocol version (`protocol`, an integer) and whether it's read-only. A client takes only its own protocol version; another is `incompatible`
-- **Requests are CLI commands**: argv for one of the commands `serve` allows, run as the CLI would with `--json`, answered with its JSON, its exit code and its error text. The answers are the existing contracts, so a remote's rows are the same types as mine
+- **Handshake**: the first message from `serve` is `hello`: the app's name, its version, the serve protocol version (`protocol`, an integer), whether it's read-only, when the session started, and whether the core's scheduler is running (`schedulerAlive`, judged by `serve` on its own clock). A client takes only its own app and protocol version; another is `incompatible`
+- **A scheduler that isn't running** on a connected remote is `error`, with a reason; `serve` sends an event when it starts or stops
+- **Requests are CLI commands**: a command and its arguments (never raw argv), checked and turned into argv as the MCP server's tools are, for one of the commands `serve` allows, run as the CLI would with `--json`, answered with its JSON, its exit code and its error text. The answers are the existing contracts, so a remote's rows are the same types as mine
 - **What it allows**: status; routines, hooks, watchers and runs (`list`, `show`); `notifications list`, `ack` and `open`; `run` and `run --dry-run`; `stop`; `routines pause` and `resume`; `hooks pause`, `resume`, `fire --dry-run` and `fire`; `routines logs` and `hooks logs` (the zip sent as base64). Nothing that adds, trusts, edits, deletes, signs in or changes settings
 - **`--read-only`** allows only status, the `list` and `show` commands, `runs` and `runs show`, and leaves out of their answers what the relay never shows: a run's tool calls, its log and its files. `hello` says it's read-only; it's what the relay's connections use
 - **Events**: `status` (the whole of `run-status.json`) whenever it changes, and `notification` for each one recorded after the session started; a `ping` every 15 seconds
 - **Only its own**: what `serve` answers and sends is the core's own routines, hooks, runs and notifications; a core's remotes are never served
+- **A run outlives its session**: `run` through `serve` starts the run detached on the remote and answers once it has started, so a session that drops (my laptop sleeping) doesn't stop it
 - **Resuming an untrusted routine** fails as it does in the core's own CLI
 
 ## Remotes in the core
