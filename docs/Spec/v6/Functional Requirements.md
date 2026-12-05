@@ -20,7 +20,7 @@ Back to [[Home]]. See also [[Spec/v6/Scope|v6 Scope]], [[Spec/v6/Technical Requi
 ## Remotes
 - **Adding one** (`remotes add <name> <ssh-destination>`, or Settings › Remotes): a name I choose (lowercase letters, digits, dashes) and an SSH destination, as my own `ssh` would take it (`user@host`, a host from my SSH config). It's checked before it's saved: reachable, an `autono` there, a compatible version. A host my SSH doesn't know yet, or whose key changed, isn't accepted: it says to connect with `ssh` once myself. It prints the `authorized_keys` line that limits a key to what a remote's connection needs (for a desktop's remotes, mine to use if I want; for a relay's, required)
 - **Listing, checking and removing** (`remotes list`, `remotes check [<name>]`, `remotes remove <name>`): each with its state (connected, unreachable, incompatible), its version, and since when
-- **Any core can be a remote**: a server, or another desktop that SSH can reach. What a core shows to another is its own routines, hooks, runs and notifications, never its remotes'
+- **Any core can be a remote**: a server, or another macOS or Linux desktop that SSH can reach; a Windows core can't (it's experimental, and its SSH server runs commands through `cmd`), though a Windows desktop can add remotes. What a core shows to another is its own routines, hooks, runs and notifications, never its remotes'
 - **I set up the access**: SSH keys, the network between my machines and how the remote runs `autono` over SSH are mine to arrange; the app uses my SSH as it is
 
 ## Remote routines and hooks
