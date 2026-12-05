@@ -11,7 +11,8 @@
 #       (re)starts the login items. --to replaces the app at <path> instead
 #       (`update`), leaving the CLI link as it is. --server (Linux) installs a
 #       server: the CLI and the scheduler, without the tray or the windows app.
-#       The kind is recorded in the installed install.env (INSTALL_KIND).
+#       The kind is recorded in the installed install.env (INSTALL_KIND) on
+#       Linux; without one (the signed macOS app is never changed), a desktop.
 #   install-app.sh login-items
 #       Sets up and (re)starts the login items for this app where it is (Homebrew).
 #   install-app.sh uninstall [--purge] [--config <file>]
@@ -164,6 +165,7 @@ install_app() {
 }
 
 record_kind() {
+  [ "$OS" = linux ] || return 0
   local env="$1/${here#"$root"/}/install.env"
   grep -v '^INSTALL_KIND=' "$env" > "$env.new" || true
   echo "INSTALL_KIND=$INSTALL_KIND" >> "$env.new"
