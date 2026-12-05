@@ -20,23 +20,30 @@ func newAuthCmd() *cobra.Command {
 }
 
 func newAuthLoginCmd() *cobra.Command {
-	var browser bool
+	var browser, noBrowser bool
 	cmd := &cobra.Command{
 		Use: "login <server|anthropic|claude-code|local>",
 		Short: "Sign in to a server (browser for remote servers; paste credentials for local ones; " +
 			"`anthropic` stores the API key; `claude-code` stores a `claude setup-token` token, optional; " +
 			"`local` stores the local model server's API key, for one that needs it (experimental, untested); " +
 			"codex keeps its own sign-in: `codex login`)",
-		Long: "Signs in to a server. OAuth servers open the browser. Keys and tokens are pasted into the terminal " +
+		Long: "Signs in to a server. OAuth servers open the browser; on a server, or with --no-browser, the address " +
+			"is printed instead, to open in a browser on any machine, and the address the browser ended on (or the " +
+			"code it shows) is pasted back. Keys and tokens are pasted into the terminal " +
 			"(or read from stdin), or with --browser entered on a local page that stores them straight in the " +
 			"system's secret store (for frontends without a terminal).",
 		Args: cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			ui := &terminalUI{prompt: newPrompt(cmd), browser: browser}
+			ui, err := newTerminalUI(newPrompt(cmd), browser, noBrowser)
+			if err != nil {
+				return err
+			}
 			return login(cmd.Context(), a, args[0], ui)
 		}),
 	}
 	cmd.Flags().BoolVar(&browser, "browser", false, "enter keys and tokens on a local page in the browser instead of the terminal")
+	cmd.Flags().BoolVar(&noBrowser, "no-browser", false, "print the sign-in address instead of opening it, and paste back where the browser ended up")
+	cmd.MarkFlagsMutuallyExclusive("browser", "no-browser")
 	return cmd
 }
 
@@ -48,8 +55,8 @@ type loginUI interface {
 	Prepare(ctx context.Context, server, steps string) error
 	// Secret asks me for one secret value.
 	Secret(ctx context.Context, key, label string) (string, error)
-	// SignIn sends me to an OAuth sign-in page.
-	SignIn(ctx context.Context, server, url string) error
+	// SignIn sends me to an OAuth sign-in page, returning what I paste back, if anything.
+	SignIn(ctx context.Context, server, url string) (string, error)
 	// Say reports progress.
 	Say(format string, args ...any)
 }
@@ -100,7 +107,7 @@ func login(ctx context.Context, a *engine.App, name string, ui loginUI) error {
 		}
 	}
 	if s.OAuth {
-		if err := a.Connector.Login(ctx, s.Name, func(url string) error { return ui.SignIn(ctx, s.Name, url) }); err != nil {
+		if err := a.Connector.Login(ctx, s.Name, func(url string) (string, error) { return ui.SignIn(ctx, s.Name, url) }); err != nil {
 			return err
 		}
 		ui.Say("Signed in to %s.", s.Name)
@@ -114,8 +121,16 @@ func login(ctx context.Context, a *engine.App, name string, ui loginUI) error {
 // entered on a local browser page with --browser.
 type terminalUI struct {
 	*prompt
-	browser bool
-	steps   string // what to do first, also shown on the secret page
+	browser   bool
+	noBrowser bool
+	steps     string // what to do first, also shown on the secret page
+}
+
+func newTerminalUI(p *prompt, browser, noBrowser bool) (*terminalUI, error) {
+	if browser && product.Server() {
+		return nil, errors.New("a server has no browser: keys are pasted here")
+	}
+	return &terminalUI{prompt: p, browser: browser, noBrowser: noBrowser || product.Server()}, nil
 }
 
 func (t *terminalUI) Prepare(_ context.Context, server, steps string) error {
@@ -141,6 +156,10 @@ func (t *terminalUI) Secret(ctx context.Context, _, label string) (string, error
 		})
 	}
 	fmt.Fprintf(t.out, "Paste %s and press Enter: ", label)
+	return t.readLine()
+}
+
+func (t *terminalUI) readLine() (string, error) {
 	line, err := t.in.ReadString('\n')
 	if err != nil && line == "" {
 		return "", err
@@ -148,12 +167,17 @@ func (t *terminalUI) Secret(ctx context.Context, _, label string) (string, error
 	return line, nil
 }
 
-func (t *terminalUI) SignIn(_ context.Context, server, url string) error {
+func (t *terminalUI) SignIn(_ context.Context, server, url string) (string, error) {
+	if t.noBrowser {
+		t.Say("Sign in to %s: open this address in a browser on any machine:\n  %s", server, url)
+		fmt.Fprint(t.out, "Then paste the address the browser ended on (it may not load), or the code it shows, and press Enter: ")
+		return t.readLine()
+	}
 	t.Say("Sign in to %s in your browser:\n  %s", server, url)
 	if err := openExternal(url); err != nil {
 		t.Say("(open that link yourself)")
 	}
-	return nil
+	return "", nil
 }
 
 func (t *terminalUI) Say(format string, args ...any) { fmt.Fprintf(t.out, format+"\n", args...) }

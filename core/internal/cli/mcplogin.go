@@ -122,7 +122,10 @@ func mcpLogin(ctx context.Context, s *automatorServer, req *sdk.CallToolRequest,
 		if name == "" {
 			return nil, fmt.Errorf("%s is required", t.args[0].prop)
 		}
-		a, err := engine.Load(s.configPath, s.plugins, secretStore())
+		if product.Server() {
+			return nil, fmt.Errorf("a server's sign-ins can't reach a browser through this client: run `%s auth login %s` in the server's terminal", product.Command, name)
+		}
+		a, err := engine.Load(s.configPath, s.plugins, secretStore(s.configPath))
 		if err != nil {
 			return nil, err
 		}
@@ -234,8 +237,8 @@ func (p *pendingLogin) Secret(ctx context.Context, _, label string) (string, err
 }
 
 // SignIn implements loginUI with the server's OAuth page.
-func (p *pendingLogin) SignIn(ctx context.Context, server, url string) error {
-	return p.present(ctx, url, "Sign in to "+server+" for "+product.Command+".")
+func (p *pendingLogin) SignIn(ctx context.Context, server, url string) (string, error) {
+	return "", p.present(ctx, url, "Sign in to "+server+" for "+product.Command+".")
 }
 
 // present shows me a page: through the client, which then calls again, or

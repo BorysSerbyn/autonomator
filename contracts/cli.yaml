@@ -12,6 +12,9 @@ commands:
       - name: --browser
         type: bool
         usage: enter keys and tokens on a local page in the browser instead of the terminal
+      - name: --no-browser
+        type: bool
+        usage: print the sign-in address instead of opening it, and paste back where the browser ended up
   - command: auth logout
     usage: autono auth logout <server|anthropic|claude-code|local>
     summary: Forget a server's stored credentials

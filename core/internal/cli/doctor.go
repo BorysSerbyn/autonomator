@@ -16,8 +16,8 @@ import (
 
 // Finding is one problem doctor found, with what fixes it.
 type Finding struct {
-	// Area is what it's about: scheduler, usage, notifications, routine, hook or run.
-	Area    string `json:"area" jsonschema:"enum=scheduler,enum=usage,enum=notifications,enum=routine,enum=hook,enum=run"`
+	// Area is what it's about: scheduler, secrets, usage, notifications, routine, hook or run.
+	Area    string `json:"area" jsonschema:"enum=scheduler,enum=secrets,enum=usage,enum=notifications,enum=routine,enum=hook,enum=run"`
 	Subject string `json:"subject"`
 	Problem string `json:"problem"`
 	Fix     string `json:"fix,omitempty"`
@@ -123,6 +123,10 @@ func diagnose(cmd *cobra.Command, a *engine.App, now time.Time) []Finding {
 				Fix:     "acknowledge it from its notification or Notifications in the app, or `" + product.Command + " notifications ack " + w.ID + "`",
 				Warning: true})
 		}
+	}
+
+	for _, p := range a.SecretsProblems() {
+		addProblem("secrets", "secrets", p)
 	}
 
 	if r, err := a.Usage(cmd.Context(), now); err != nil {

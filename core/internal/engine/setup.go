@@ -44,8 +44,8 @@ type SetupStep struct {
 	// step whose plugin needs it, e.g. creating a Slack app): numbered steps
 	// to show, and have done, first. `auth login` shows them too.
 	Prepare string `json:"prepare,omitempty"`
-	// SignIn is what the step still needs signed in (`auth login <signIn>
-	// --browser`): a server, or the API key the claude-api backend needs.
+	// SignIn is what the step still needs signed in (`auth login <signIn>`,
+	// with --browser on a desktop): a server, or the API key the claude-api backend needs.
 	SignIn string `json:"signIn,omitempty"`
 	// Setting is the setting the step chooses, for frontends to show and set
 	// (backend: llm.backend).
@@ -206,7 +206,7 @@ func (a *App) backendStep() (SetupStep, error) {
 		Ask:      "Which backend should run your routines?\n" + strings.Join(ChoiceLines(def, "- ", ": "), "\n"),
 		Commands: []string{product.Command + " settings set " + def.Key + " <" + strings.Join(def.Enum, "|") + ">"}}
 	if b.SignIn != "" {
-		st.Commands = append(st.Commands, product.Command+" auth login "+b.SignIn+" --browser")
+		st.Commands = append(st.Commands, loginCommand(b.SignIn))
 	}
 	// The local backend's server and model (claude-api runs local/<model>
 	// routines on that server too).
@@ -225,7 +225,7 @@ func (a *App) backendStep() (SetupStep, error) {
 			product.Command, LocalURLSetting, now, OllamaNote(now, url.Default)),
 		fmt.Sprintf("%s settings set %s <model>   # local only: the model routines run on, its name on the server (e.g. qwen3:8b)",
 			product.Command, LocalModelSetting),
-		product.Command+" auth login local --browser   # local only: when the server needs an API key (doctor says so; hosted ones do, Ollama doesn't)")
+		loginCommand("local")+"   # local only: when the server needs an API key (doctor says so; hosted ones do, Ollama doesn't)")
 	return st, nil
 }
 
@@ -429,8 +429,8 @@ func (a *App) signInSteps(loaded []loadedRoutine) []SetupStep {
 		}
 		st := SetupStep{Step: StepSignIn, Subject: s.Name, Title: title, Done: in,
 			Status:   "Signed in; used by " + strings.Join(who, ", "),
-			Ask:      "Sign in to " + s.Name + "? It opens the browser.",
-			Commands: []string{product.Command + " auth login " + s.Name + " --browser"}}
+			Ask:      "Sign in to " + s.Name + "? " + loginHow(),
+			Commands: []string{loginCommand(s.Name)}}
 		if !in {
 			st.Status, st.SignIn, st.Prepare = "Not signed in; used by "+strings.Join(who, ", "), s.Name, s.Prepare
 		}

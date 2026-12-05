@@ -2,11 +2,9 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -55,33 +53,10 @@ type TemplateWatcher struct {
 // selected backend, and not installed yet.
 func (t TemplateInfo) Installable() bool { return t.RunsHere && t.SupportsBackend && !t.Installed }
 
-// TemplatesDir is where the app's templates are: bundled next to the binary
-// (product.TemplatesDir, relative to the executable), or the source checkout's
-// in a development build.
-func TemplatesDir() (string, error) {
-	if dir := product.TemplatesDir; dir != "" {
-		if filepath.IsAbs(dir) {
-			return dir, nil
-		}
-		exe, err := os.Executable()
-		if err != nil {
-			return "", err
-		}
-		if exe, err = filepath.EvalSymlinks(exe); err != nil { // the CLI is a symlink into the app
-			return "", err
-		}
-		return filepath.Join(filepath.Dir(exe), dir), nil
-	}
-	if product.SourceDir != "" {
-		return filepath.Join(product.SourceDir, "templates"), nil
-	}
-	return "", errors.New("this build doesn't know where its templates are")
-}
-
 // Templates is the templates for this OS (all: every OS), each saying
 // whether one of its kind and name is installed.
 func (a *App) Templates(all bool) ([]TemplateInfo, error) {
-	dir, err := TemplatesDir()
+	dir, err := product.Templates()
 	if err != nil {
 		return nil, err
 	}
@@ -179,7 +154,7 @@ type TemplatePlan struct {
 // PlanTemplate finds the template id and works out what installing it
 // adds. It refuses one for another OS, or the selected backend's.
 func (a *App) PlanTemplate(id string) (TemplatePlan, error) {
-	dir, err := TemplatesDir()
+	dir, err := product.Templates()
 	if err != nil {
 		return TemplatePlan{}, err
 	}

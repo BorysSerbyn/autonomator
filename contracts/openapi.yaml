@@ -399,9 +399,10 @@ components:
       description: Finding is one problem doctor found, with what fixes it.
       properties:
         area:
-          description: 'Area is what it''s about: scheduler, usage, notifications, routine, hook or run.'
+          description: 'Area is what it''s about: scheduler, secrets, usage, notifications, routine, hook or run.'
           enum:
             - scheduler
+            - secrets
             - usage
             - notifications
             - routine
@@ -2613,8 +2614,8 @@ components:
           type: array
         signIn:
           description: |-
-            SignIn is what the step still needs signed in (`auth login <signIn>
-            --browser`): a server, or the API key the claude-api backend needs.
+            SignIn is what the step still needs signed in (`auth login <signIn>`,
+            with --browser on a desktop): a server, or the API key the claude-api backend needs.
           type: string
         status:
           description: |-

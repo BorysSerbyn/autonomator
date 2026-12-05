@@ -8,8 +8,10 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -192,9 +194,8 @@ func (c *Connector) unattendedAuth(name string, srv pluginapi.ServerSpec) (auth.
 // an abandoned one frees its callback port and whoever waits on it.
 const loginTimeout = 10 * time.Minute
 
-// Login signs in to a remote server interactively: registers a client, opens the
-// browser via openURL, waits for the loopback redirect, and stores the credentials.
-func (c *Connector) Login(ctx context.Context, name string, openURL func(string) error) error {
+// Login signs in to a remote server interactively and stores the credentials.
+func (c *Connector) Login(ctx context.Context, name string, signIn func(string) (string, error)) error {
 	srv, ok := c.Servers[name]
 	if !ok {
 		return fmt.Errorf("unknown mcp server %q", name)
@@ -216,7 +217,7 @@ func (c *Connector) Login(ctx context.Context, name string, openURL func(string)
 	cfg := &auth.AuthorizationCodeHandlerConfig{
 		ScopeFilter:              fixedScopes(srv.Scopes),
 		RequestRefreshToken:      true,
-		AuthorizationCodeFetcher: loopbackFetcher(ln, openURL),
+		AuthorizationCodeFetcher: loopbackFetcher(ln, signIn),
 	}
 	if oc := srv.OAuthClient; oc != nil {
 		// Pre-registered app (no dynamic registration). Its registration lists the
@@ -311,10 +312,10 @@ func fixedScopes(scopes []string) func([]string) []string {
 	return func([]string) []string { return scopes }
 }
 
-// loopbackFetcher opens the authorization URL and waits for the redirect on ln.
-func loopbackFetcher(ln net.Listener, openURL func(string) error) auth.AuthorizationCodeFetcher {
+func loopbackFetcher(ln net.Listener, signIn func(string) (string, error)) auth.AuthorizationCodeFetcher {
 	return func(ctx context.Context, args *auth.AuthorizationArgs) (*auth.AuthorizationResult, error) {
-		results := make(chan *auth.AuthorizationResult, 1)
+		results := make(chan *auth.AuthorizationResult, 2)
+		failed := make(chan error, 1)
 		srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path != "/callback" {
 				http.NotFound(w, r)
@@ -327,26 +328,59 @@ func loopbackFetcher(ln net.Listener, openURL func(string) error) auth.Authoriza
 				_, _ = io.WriteString(w, "Signed in to "+product.Name+". You can close this tab.")
 			}
 			select {
-			case results <- &auth.AuthorizationResult{Code: q.Get("code"), State: q.Get("state"), Iss: q.Get("iss")}:
+			case results <- resultOf(q):
 			default:
 			}
 		})}
 		go func() { _ = srv.Serve(ln) }()
 		defer srv.Close()
 
-		if err := openURL(args.URL); err != nil {
-			return nil, fmt.Errorf("open browser: %w", err)
-		}
+		go func() {
+			pasted, err := signIn(args.URL)
+			if err != nil {
+				failed <- err
+				return
+			}
+			if pasted = strings.TrimSpace(pasted); pasted != "" {
+				res, err := parsePasted(pasted, args.URL)
+				if err != nil {
+					failed <- err
+					return
+				}
+				results <- res
+			}
+		}()
 		select {
 		case res := <-results:
 			if res.Code == "" {
 				return nil, errors.New("sign-in was not completed")
 			}
 			return res, nil
+		case err := <-failed:
+			return nil, err
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		case <-time.After(loginTimeout):
 			return nil, fmt.Errorf("sign-in wasn't finished within %s: start it again", loginTimeout)
 		}
 	}
+}
+
+func resultOf(q url.Values) *auth.AuthorizationResult {
+	return &auth.AuthorizationResult{Code: q.Get("code"), State: q.Get("state"), Iss: q.Get("iss")}
+}
+
+func parsePasted(pasted, authURL string) (*auth.AuthorizationResult, error) {
+	if u, err := url.Parse(pasted); err == nil && (u.Query().Has("code") || u.Query().Has("error")) {
+		q := u.Query()
+		if e := q.Get("error"); e != "" {
+			return nil, fmt.Errorf("sign-in failed: %s", strings.TrimSpace(e+" "+q.Get("error_description")))
+		}
+		return resultOf(q), nil
+	}
+	state := ""
+	if u, err := url.Parse(authURL); err == nil {
+		state = u.Query().Get("state")
+	}
+	return &auth.AuthorizationResult{Code: pasted, State: state}, nil
 }
