@@ -850,6 +850,9 @@ components:
             - app
             - run
           type: string
+        remote:
+          description: 'Remote is the remote that made it, for a copy of a remote''s notification ("": this core''s own).'
+          type: string
         routine:
           description: Routine and Run (a run ID, as in `runs show`) are what it's about, if any.
           type: string

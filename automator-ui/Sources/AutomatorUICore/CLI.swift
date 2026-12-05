@@ -347,7 +347,7 @@ public struct CLI: Sendable {
     /// The app's own notifications not delivered yet, oldest first
     /// (`notifications list --pending`).
     public func pendingNotifications() -> Result<[CoreNotification], Failure> {
-        call([CoreNotification].self, ["notifications", "list", "--pending"])
+        call([CoreNotification].self, ["notifications", "list", "--pending", "--local"])
     }
 
     /// Records that notifications were shown.

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -52,6 +53,14 @@ func (p *pipeRemote) Dial() (io.ReadWriteCloser, error) {
 func (p *pipeRemote) run(_ context.Context, command string, _ map[string]any, _ []string) (remote.Ran, error) {
 	if command == "status" {
 		b, err := os.ReadFile(p.core.RunStatus())
+		return remote.Ran{Stdout: b}, err
+	}
+	if command == "notifications list" {
+		f, err := notifications.Load(p.core.Notifications())
+		if err != nil {
+			return remote.Ran{}, err
+		}
+		b, err := json.Marshal(f.List(notifications.Filter{}, 0))
 		return remote.Ran{Stdout: b}, err
 	}
 	p.mu.Lock()

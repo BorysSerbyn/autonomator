@@ -107,7 +107,7 @@ func (c CLI) call(out any, args ...string) error {
 // delivered yet, oldest first (`notifications list --pending`).
 func (c CLI) PendingNotifications() ([]Notification, error) {
 	var out []Notification
-	return out, c.call(&out, "notifications", "list", "--pending")
+	return out, c.call(&out, "notifications", "list", "--pending", "--local")
 }
 
 // Notifications are the app's notifications, as the Notifications screen
@@ -116,7 +116,7 @@ func (c CLI) PendingNotifications() ([]Notification, error) {
 // filter narrows them: "waiting" (`--waiting`), "system" or "run"
 // (`--source`); "": all of them.
 func (c CLI) Notifications(filter string, limit int) ([]Notification, error) {
-	args := []string{"notifications", "list"}
+	args := []string{"notifications", "list", "--local"}
 	switch filter {
 	case "":
 	case "waiting":

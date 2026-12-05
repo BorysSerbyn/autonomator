@@ -186,3 +186,37 @@ func TestKeep(t *testing.T) {
 		t.Fatalf("pruned past For: %+v", f.Notifications)
 	}
 }
+
+func TestImport(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "copies.json")
+	start := time.Date(2026, 11, 19, 9, 0, 0, 0, time.UTC)
+	theirs := time.Date(2026, 11, 19, 8, 0, 0, 0, time.UTC)
+	was := []Notification{
+		{ID: "a", At: start.Add(-time.Second), Kind: KindRun, Title: "a", Run: "r1", Acknowledge: true, DeliveredAt: &theirs},
+		{ID: "b", At: start, Kind: KindApp, Title: "b"},
+		{ID: "c", At: start.Add(time.Nanosecond), Kind: KindApp, Title: "c"},
+	}
+	now := start.Add(time.Minute)
+	if changed, err := Import(path, was, start, DefaultKeep, now); err != nil || !changed {
+		t.Fatal(changed, err)
+	}
+	f, _ := Load(path)
+	if len(f.Notifications) != 3 || f.Notifications[0].ID != "a" || f.Notifications[0].Run != "r1" || !f.Notifications[0].DeliveredAt.Equal(now) {
+		t.Fatalf("kept as the remote made it, delivered here when it was made before the session: %+v", f.Notifications)
+	}
+	if f.Notifications[1].DeliveredAt == nil || f.Notifications[2].DeliveredAt != nil {
+		t.Fatalf("only those made at or before the session start come delivered: %+v", f.Notifications)
+	}
+	if changed, err := Import(path, was, now, DefaultKeep, now.Add(time.Minute)); err != nil || changed {
+		t.Fatal("importing again changed the copies", changed, err)
+	}
+
+	acked := was[0]
+	acked.AcknowledgedAt = &now
+	if changed, _ := Import(path, []Notification{acked}, time.Time{}, DefaultKeep, now); !changed {
+		t.Fatal("the acknowledgement wasn't taken")
+	}
+	if n, _ := Get(path, "a"); n.Waiting() || !n.DeliveredAt.Equal(now) {
+		t.Fatalf("acknowledged, keeping its own delivery: %+v", n)
+	}
+}

@@ -14,6 +14,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -45,6 +46,7 @@ type keptRemote struct {
 	client     *remote.Client
 	needStatus bool
 	lastSeen   time.Time
+	started    time.Time
 }
 
 func newRemoteKeeper(layout Layout) *remoteKeeper {
@@ -62,6 +64,7 @@ func (k *remoteKeeper) sync(ctx context.Context, remotes map[string]config.Remot
 		delete(k.kept, name)
 		k.mu.Unlock()
 		_ = os.Remove(k.layout.RemoteCache(name))
+		_ = os.Remove(k.layout.RemoteNotifications(name))
 	}
 	for name, cfg := range remotes {
 		if _, ok := k.kept[name]; !ok {
@@ -111,7 +114,7 @@ func (k *remoteKeeper) linked(r *keptRemote, s remote.LinkState) {
 			c.Hello = s.Hello
 		}
 		if s.State == runstatus.RemoteConnected {
-			c.SchedulerAlive, r.lastSeen, r.needStatus = s.Hello.SchedulerAlive, now, true
+			c.SchedulerAlive, r.lastSeen, r.needStatus, r.started = s.Hello.SchedulerAlive, now, true, s.Hello.StartedAt
 		}
 	}) {
 		logf("remote %s: %s %s", r.name, s.State, s.Problem)
@@ -131,6 +134,10 @@ func (k *remoteKeeper) heard(r *keptRemote, m remote.Message) {
 		requestFetch(r)
 	case m.Type == "scheduler" && m.SchedulerAlive != nil:
 		k.update(r, func(c *RemoteCache) { c.SchedulerAlive = *m.SchedulerAlive })
+	case m.Type == "notification" && m.Notification != nil:
+		if err := k.importNotifications(r, []notifications.Notification{*m.Notification}, time.Time{}); err != nil {
+			logf("remote %s: notifications: %v", r.name, err)
+		}
 	}
 }
 
@@ -165,7 +172,7 @@ func (k *remoteKeeper) fetchLoop(ctx context.Context, r *keptRemote) {
 
 func (k *remoteKeeper) refresh(ctx context.Context, r *keptRemote) {
 	k.mu.Lock()
-	c, needStatus := r.client, r.needStatus
+	c, needStatus, started := r.client, r.needStatus, r.started
 	k.mu.Unlock()
 	if c == nil {
 		return
@@ -185,6 +192,14 @@ func (k *remoteKeeper) refresh(ctx context.Context, r *keptRemote) {
 			continue
 		}
 		rows[q.key] = out
+	}
+	var notes []notifications.Notification
+	err := ask(ctx, c, "notifications list", nil, &notes)
+	if err == nil {
+		err = k.importNotifications(r, notes, started)
+	}
+	if err != nil {
+		failed = append(failed, err.Error())
 	}
 	if ctx.Err() != nil {
 		return
@@ -214,6 +229,14 @@ func (k *remoteKeeper) refresh(ctx context.Context, r *keptRemote) {
 			cache.RowsRevision++
 		}
 	})
+}
+
+func (k *remoteKeeper) importNotifications(r *keptRemote, list []notifications.Notification, deliveredBefore time.Time) error {
+	changed, err := notifications.Import(k.layout.RemoteNotifications(r.name), list, deliveredBefore, notificationKeep(k.layout), time.Now())
+	if changed {
+		k.update(r, func(c *RemoteCache) { c.NotificationsRevision++ })
+	}
+	return err
 }
 
 func ask(ctx context.Context, c *remote.Client, command string, args map[string]any, out any) error {

@@ -351,7 +351,7 @@ commands:
     flags:
       - name: --all
         type: bool
-        usage: every notification waiting
+        usage: every notification of this core's waiting
       - name: --json
         type: bool
         usage: machine-readable output
@@ -373,9 +373,15 @@ commands:
         type: int
         default: "0"
         usage: 'at most this many, the first in the order listed (0: all)'
+      - name: --local
+        type: bool
+        usage: only this core's rows, not its remotes'
       - name: --pending
         type: bool
         usage: only those not delivered yet, oldest first
+      - name: --remote
+        type: string
+        usage: only this remote's rows (as it last gave them)
       - name: --source
         type: string
         usage: 'only those of a source: system (the app''s own) or run (what a routine or hook asked for)'

@@ -20,6 +20,7 @@
 package notifications
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -141,6 +142,8 @@ type ListedNotification struct {
 	Source string `json:"source" jsonschema:"enum=system,enum=run"`
 	// Waiting is true while it waits for me to acknowledge it.
 	Waiting bool `json:"waiting"`
+	// Remote is the remote that made it, for a copy of a remote's notification ("": this core's own).
+	Remote string `json:"remote,omitempty"`
 }
 
 // Filter is which notifications to list (zero: all of them).
@@ -219,6 +222,38 @@ func Add(path string, n Notification, now time.Time, keep Keep) (Notification, e
 		f.Notifications = prune(append(f.Notifications, n), keep, now)
 	})
 	return n, err
+}
+
+// Import records copies of another core's notifications, keeping their IDs: a new one made at or before
+// deliveredBefore is recorded as delivered (it happened while no session showed it); one already here
+// takes the original's acknowledgement and keeps its own delivery. Changed is whether the file changed.
+func Import(path string, list []Notification, deliveredBefore time.Time, keep Keep, now time.Time) (changed bool, err error) {
+	err = atomicfile.UpdateJSON(path, Load, func(f *File) error {
+		was, _ := json.Marshal(f.Notifications)
+		index := map[string]int{}
+		for i, n := range f.Notifications {
+			index[n.ID] = i
+		}
+		for _, n := range list {
+			if i, ok := index[n.ID]; ok {
+				f.Notifications[i].AcknowledgedAt = n.AcknowledgedAt
+				continue
+			}
+			n.DeliveredAt = nil
+			if !n.At.After(deliveredBefore) {
+				t := now
+				n.DeliveredAt = &t
+			}
+			index[n.ID] = len(f.Notifications)
+			f.Notifications = append(f.Notifications, n)
+		}
+		f.Notifications = prune(f.Notifications, keep, now)
+		f.SchemaVersion = SchemaVersion
+		is, _ := json.Marshal(f.Notifications)
+		changed = !bytes.Equal(was, is)
+		return nil
+	})
+	return changed, err
 }
 
 // Prune drops what keep doesn't keep (lowering the settings takes effect

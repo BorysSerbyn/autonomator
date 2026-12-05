@@ -43,7 +43,7 @@ extension CLI {
     public func notifications(_ filter: NotificationFilter?, limit: Int) -> Result<[CoreNotification], Failure> {
         call(
             [CoreNotification].self,
-            ["notifications", "list"] + (filter?.arguments ?? []) + ["--limit", String(limit)])
+            ["notifications", "list", "--local"] + (filter?.arguments ?? []) + ["--limit", String(limit)])
     }
 
     /// Acknowledges notifications (`notifications ack <id>...`).

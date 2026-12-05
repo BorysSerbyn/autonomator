@@ -15,6 +15,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -273,6 +274,18 @@ func qualify(o origin, v any) {
 		}
 	case **history.Entry:
 		qualify(o, *v)
+	case *ClickOutput:
+		o.of(&v.Notification)
+		o.of(&v.Routine)
+		o.of(&v.Run)
+	case *AckOutput:
+		for i := range v.Acknowledged {
+			qualify(o, &v.Acknowledged[i])
+		}
+	case *notifications.Notification:
+		o.of(&v.ID)
+		o.of(&v.Routine)
+		o.of(&v.Run)
 	case *history.RunsPage:
 		for i := range v.Runs {
 			o.of(&v.Runs[i].ID)
@@ -299,6 +312,16 @@ func (s *listScope) flags(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&s.remote, "remote", "", "only this remote's rows (as it last gave them)")
 	cmd.Flags().BoolVar(&s.local, "local", false, "only this core's rows, not its remotes'")
 	cmd.MarkFlagsMutuallyExclusive("remote", "local")
+}
+
+func (s listScope) sources(a *engine.App) []string {
+	switch {
+	case s.local:
+		return []string{""}
+	case s.remote != "":
+		return []string{s.remote}
+	}
+	return append([]string{""}, slices.Sorted(maps.Keys(a.Config.Remotes))...)
 }
 
 func scoped[T any](cmd *cobra.Command, a *engine.App, s listScope, list string, local func() ([]T, error)) ([]T, error) {
