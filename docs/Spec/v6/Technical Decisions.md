@@ -30,6 +30,14 @@ Which backend routines run on decides what the installer must check (Claude Code
 - **A fourth install kind**: a server with no model is still a server; kinds would multiply
 - **Leaving the backend unset**: indistinguishable from setup not being finished, so setup and `doctor` would keep asking for one
 
+## Decision: one `api` backend, whose protocol follows its URL
+What separated `claude-api` and `local` was the protocol, not the vendor: `local` already ran on any OpenAI-compatible server, hosted or not, including OpenAI's, under a name that hid it. One backend for "a model API with my key" says what it is; the URL decides the protocol, so Anthropic's API keeps its native features (caching, thinking, prices for budgets) and everything else speaks the OpenAI-compatible protocol. Aliases and retired settings keep existing configs working.
+
+### Rejected
+- **A backend per vendor** (`openai-api`, `deepseek-api`, …): one more option for every provider speaking the same protocol
+- **Anthropic through its OpenAI-compatible endpoint**: one protocol, but no prompt caching or native thinking, and no reliable usage for budgets
+- **Keeping both names**: `local` keeps reading as "on this machine" when it's any server
+
 ## Decision: a remote must be the same app
 Apps built on the engine differ in their plugins, templates and routine keys, so one's routines mean nothing to another. `hello` names the app, and a client takes only its own.
 
