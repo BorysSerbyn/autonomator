@@ -107,7 +107,7 @@ func (a *App) Daemon(ctx context.Context) error {
 	_ = os.Remove(a.Layout.WakeRequest())
 	go watchWake(ctx, a.Layout.WakeRequest(), wake)
 	recordAgentProblem(a.Layout)
-	remotes := newRemoteKeeper(a.Layout, wake.poke)
+	remotes := newRemoteKeeper(a.Layout)
 	setup := &setupNotifier{}
 	apps := &appKeeper{}
 	s := &scheduler.Scheduler{

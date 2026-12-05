@@ -36,6 +36,9 @@ commands:
       - name: --json
         type: bool
         usage: machine-readable output
+      - name: --local
+        type: bool
+        usage: check this core only, not its remotes
     jsonOutput: cli/doctor.schema.json
   - command: guide
     usage: autono guide [<topic>] [flags]

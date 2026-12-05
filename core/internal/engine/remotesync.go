@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"strings"
 	"sync"
@@ -30,24 +31,24 @@ var rowQueries = []struct {
 
 type remoteKeeper struct {
 	layout Layout
-	wake   func()
 	mu     sync.Mutex
 	kept   map[string]*keptRemote
 }
 
 type keptRemote struct {
-	name     string
-	cfg      config.RemoteCore
-	cancel   context.CancelFunc
-	done     chan struct{}
-	fetch    chan struct{}
-	cache    RemoteCache
-	client   *remote.Client
-	lastSeen time.Time
+	name       string
+	cfg        config.RemoteCore
+	cancel     context.CancelFunc
+	done       chan struct{}
+	fetch      chan struct{}
+	cache      RemoteCache
+	client     *remote.Client
+	needStatus bool
+	lastSeen   time.Time
 }
 
-func newRemoteKeeper(layout Layout, wake func()) *remoteKeeper {
-	return &remoteKeeper{layout: layout, wake: wake, kept: map[string]*keptRemote{}}
+func newRemoteKeeper(layout Layout) *remoteKeeper {
+	return &remoteKeeper{layout: layout, kept: map[string]*keptRemote{}}
 }
 
 func (k *remoteKeeper) sync(ctx context.Context, remotes map[string]config.RemoteCore) {
@@ -60,9 +61,7 @@ func (k *remoteKeeper) sync(ctx context.Context, remotes map[string]config.Remot
 		k.mu.Lock()
 		delete(k.kept, name)
 		k.mu.Unlock()
-		if _, ok := remotes[name]; !ok {
-			_ = os.Remove(k.layout.RemoteCache(name))
-		}
+		_ = os.Remove(k.layout.RemoteCache(name))
 	}
 	for name, cfg := range remotes {
 		if _, ok := k.kept[name]; !ok {
@@ -103,7 +102,7 @@ func (k *remoteKeeper) start(ctx context.Context, name string, cfg config.Remote
 
 func (k *remoteKeeper) linked(r *keptRemote, s remote.LinkState) {
 	now := time.Now()
-	changed := k.update(r, func(c *RemoteCache) {
+	if k.update(r, func(c *RemoteCache) {
 		if c.State != s.State {
 			c.Since = now
 		}
@@ -112,23 +111,14 @@ func (k *remoteKeeper) linked(r *keptRemote, s remote.LinkState) {
 			c.Hello = s.Hello
 		}
 		if s.State == runstatus.RemoteConnected {
-			c.SchedulerAlive, r.lastSeen = s.Hello.SchedulerAlive, now
+			c.SchedulerAlive, r.lastSeen, r.needStatus = s.Hello.SchedulerAlive, now, true
 		}
-	})
-	if changed {
-		logf("remote %s: %s", r.name, describe(s))
-		k.wake()
+	}) {
+		logf("remote %s: %s %s", r.name, s.State, s.Problem)
 	}
 	if s.State == runstatus.RemoteConnected {
 		requestFetch(r)
 	}
-}
-
-func describe(s remote.LinkState) string {
-	if s.Problem == "" {
-		return string(s.State)
-	}
-	return string(s.State) + ": " + s.Problem
 }
 
 func (k *remoteKeeper) heard(r *keptRemote, m remote.Message) {
@@ -140,9 +130,7 @@ func (k *remoteKeeper) heard(r *keptRemote, m remote.Message) {
 		k.update(r, func(c *RemoteCache) { setStatus(c, m.Status) })
 		requestFetch(r)
 	case m.Type == "scheduler" && m.SchedulerAlive != nil:
-		if k.update(r, func(c *RemoteCache) { c.SchedulerAlive = *m.SchedulerAlive }) {
-			k.wake()
-		}
+		k.update(r, func(c *RemoteCache) { c.SchedulerAlive = *m.SchedulerAlive })
 	}
 }
 
@@ -171,47 +159,68 @@ func (k *remoteKeeper) fetchLoop(ctx context.Context, r *keptRemote) {
 		case <-r.fetch:
 		default:
 		}
-		if err := k.refresh(ctx, r); err != nil && ctx.Err() == nil {
-			logf("remote %s: %v", r.name, err)
-		}
+		k.refresh(ctx, r)
 	}
 }
 
-func (k *remoteKeeper) refresh(ctx context.Context, r *keptRemote) error {
+func (k *remoteKeeper) refresh(ctx context.Context, r *keptRemote) {
 	k.mu.Lock()
-	c := r.client
+	c, needStatus := r.client, r.needStatus
 	k.mu.Unlock()
 	if c == nil {
-		return nil
+		return
 	}
-	var status runstatus.Status
-	if err := ask(ctx, c, "status", nil, &status); err != nil {
-		return err
+	var failed []string
+	var status *runstatus.Status
+	if needStatus {
+		if err := ask(ctx, c, "status", nil, &status); err != nil {
+			failed = append(failed, err.Error())
+		}
 	}
 	rows := map[string]json.RawMessage{}
 	for _, q := range rowQueries {
 		var out json.RawMessage
 		if err := ask(ctx, c, q.command, q.args, &out); err != nil {
-			return err
+			failed = append(failed, err.Error())
+			continue
 		}
 		rows[q.key] = out
 	}
-	k.update(r, func(c *RemoteCache) {
-		setStatus(c, &status)
-		was, _ := json.Marshal(c.Rows)
-		if is, _ := json.Marshal(rows); !bytes.Equal(was, is) {
-			c.Rows = rows
-			c.RowsRevision++
+	if ctx.Err() != nil {
+		return
+	}
+	problem := ""
+	if len(failed) > 0 {
+		problem = "it didn't answer all the scheduler asks: " + strings.Join(failed, "; ")
+		logf("remote %s: %s", r.name, problem)
+	}
+	k.update(r, func(cache *RemoteCache) {
+		if r.client != c {
+			return
+		}
+		if status != nil {
+			setStatus(cache, status)
+			r.needStatus = false
+		}
+		cache.Problem = problem
+		merged := maps.Clone(cache.Rows)
+		if merged == nil {
+			merged = map[string]json.RawMessage{}
+		}
+		maps.Copy(merged, rows)
+		was, _ := json.Marshal(cache.Rows)
+		if is, _ := json.Marshal(merged); !bytes.Equal(was, is) {
+			cache.Rows = merged
+			cache.RowsRevision++
 		}
 	})
-	return nil
 }
 
 func ask(ctx context.Context, c *remote.Client, command string, args map[string]any, out any) error {
 	res, err := c.Do(ctx, command, args)
 	switch {
 	case err != nil:
-		return err
+		return fmt.Errorf("%s: %w", command, err)
 	case res.ExitCode != 0:
 		return fmt.Errorf("%s failed: %s", command, remote.Printable(strings.TrimSpace(res.Error)))
 	}
@@ -249,7 +258,7 @@ func (k *remoteKeeper) publish() {
 func recordAgentProblem(l Layout) {
 	path := l.SSHAgentProblem()
 	if p := remote.AgentProblem(); p != "" {
-		if err := atomicfile.Write(path, []byte(p)); err != nil {
+		if err := atomicfile.Write(path, []byte("in the scheduler, "+p)); err != nil {
 			logf("ssh agent: %v", err)
 		}
 		return

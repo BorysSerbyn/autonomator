@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
 type pipeRemote struct {
@@ -55,8 +57,15 @@ func (p *pipeRemote) run(_ context.Context, command string, _ map[string]any, _ 
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.asked[command]++
+	if p.rows[command] == "!" {
+		return remote.Ran{ExitCode: 1, Stderr: "refused"}, nil
+	}
 	return remote.Ran{Stdout: []byte(p.rows[command])}, nil
 }
+
+type refused struct{}
+
+func (refused) Dial() (io.ReadWriteCloser, error) { return nil, errors.New("no route to host") }
 
 func (p *pipeRemote) ask(command string) int {
 	p.mu.Lock()
@@ -84,22 +93,41 @@ func useRemote(t *testing.T, there *App) *pipeRemote {
 	p := &pipeRemote{core: there.Layout, asked: map[string]int{},
 		rows: map[string]string{"routines list": `[{"name":"nightly"}]`, "hooks list": `[]`, "watchers list": `[]`}}
 	was := RemoteTransport
-	RemoteTransport = func(config.RemoteCore) remote.Transport { return p }
+	RemoteTransport = func(r config.RemoteCore) remote.Transport {
+		if r.Destination != "me@homelab" {
+			return refused{}
+		}
+		return p
+	}
 	t.Cleanup(func() { RemoteTransport = was })
 	return p
 }
 
-func runDaemon(t *testing.T, a *App) {
+func runDaemon(t *testing.T, a *App) (stop func()) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- a.Daemon(ctx) }()
-	t.Cleanup(func() {
-		cancel()
-		if err := <-done; err != nil {
-			t.Error(err)
-		}
-	})
+	var once sync.Once
+	stop = func() {
+		once.Do(func() {
+			cancel()
+			if err := <-done; err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	t.Cleanup(stop)
+	return stop
+}
+
+func modified(t *testing.T, path string) time.Time {
+	t.Helper()
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return info.ModTime()
 }
 
 func statusRemote(t *testing.T, a *App) (*runstatus.Status, *runstatus.Remote) {
@@ -135,6 +163,32 @@ func readCache(t *testing.T, a *App, name string) RemoteCache {
 	return c
 }
 
+func setRemote(t *testing.T, a *App, destination string) {
+	t.Helper()
+	if err := config.SetRemote(a.Layout.Config(), "homelab", config.RemoteCore{Destination: destination, Command: "autono"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Wake(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func reloaded(t *testing.T, a *App) *App {
+	t.Helper()
+	cur, err := Load(a.Layout.Config(), nil, secrets.NewMemory())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cur
+}
+
+func setSetup(t *testing.T, a *App, left ...string) {
+	t.Helper()
+	if err := runstatus.SetSetup(a.Layout.RunStatus(), left, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestDaemonKeepsRemotes(t *testing.T) {
 	here, there := testApp(t), testApp(t)
 	p := useRemote(t, there)
@@ -144,10 +198,8 @@ func TestDaemonKeepsRemotes(t *testing.T) {
 	if err := runstatus.SetRemotes(there.Layout.RunStatus(), []runstatus.Remote{{Name: "here", State: runstatus.RemoteUnreachable, Since: time.Now()}}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if err := config.SetRemote(here.Layout.Config(), "homelab", config.RemoteCore{Destination: "me@homelab", Command: "autono"}); err != nil {
-		t.Fatal(err)
-	}
-	runDaemon(t, here)
+	setRemote(t, here, "me@homelab")
+	stop := runDaemon(t, here)
 
 	waitUntil(t, "the remote's rows", func() bool {
 		_, r := statusRemote(t, here)
@@ -162,8 +214,8 @@ func TestDaemonKeepsRemotes(t *testing.T) {
 		t.Fatalf("cache: %+v", c)
 	}
 
-	asked := p.ask("routines list")
-	for range 5 {
+	asked, written := p.ask("routines list"), modified(t, here.Layout.RemoteCache("homelab"))
+	for range 8 {
 		if err := runstatus.Heartbeat(there.Layout.RunStatus(), time.Now(), time.Hour); err != nil {
 			t.Fatal(err)
 		}
@@ -172,10 +224,12 @@ func TestDaemonKeepsRemotes(t *testing.T) {
 	if n := p.ask("routines list"); n != asked {
 		t.Fatalf("heartbeats refetched rows: %d, then %d", asked, n)
 	}
-
-	if err := runstatus.SetSetup(there.Layout.RunStatus(), []string{"Sign in"}, time.Now()); err != nil {
-		t.Fatal(err)
+	if !modified(t, here.Layout.RemoteCache("homelab")).Equal(written) {
+		t.Fatal("pings rewrote the cache")
 	}
+
+	p.setRows("doctor", `{"ok":false,"findings":[{"area":"scheduler","subject":"setup","problem":"Sign in","fix":"autono setup"}]}`)
+	setSetup(t, there, "Sign in")
 	waitUntil(t, "its red", func() bool {
 		s, r := statusRemote(t, here)
 		return r.Health == runstatus.HealthError && s.Health == runstatus.HealthError && fromRemote(s)
@@ -184,28 +238,65 @@ func TestDaemonKeepsRemotes(t *testing.T) {
 	if _, r := statusRemote(t, here); r.RowsRevision != 1 {
 		t.Fatalf("unchanged rows bumped the revision: %+v", r)
 	}
+	s, _ = statusRemote(t, here)
+	if found := reloaded(t, here).RemoteProblems(context.Background(), s.Remotes); len(found) != 1 || found[0].Subject != "homelab:setup" || found[0].Fix != "on homelab: autono setup" {
+		t.Fatalf("its doctor: %+v", found)
+	}
 
 	p.setRows("routines list", `[{"name":"nightly"},{"name":"backup"}]`)
-	if err := runstatus.SetSetup(there.Layout.RunStatus(), nil, time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	waitUntil(t, "the new rows", func() bool {
+	p.setRows("watchers list", "!")
+	setSetup(t, there)
+	waitUntil(t, "the new rows, despite a list refused", func() bool {
 		s, r := statusRemote(t, here)
-		return r.RowsRevision == 2 && r.Health != runstatus.HealthError && !fromRemote(s)
+		return r.RowsRevision == 2 && r.Health != runstatus.HealthError && !fromRemote(s) && strings.Contains(r.Problem, "watchers list failed: refused")
 	})
+	if c := readCache(t, here, "homelab"); compact(c.Rows["watchers"]) != `[]` {
+		t.Fatalf("the refused list's last rows were lost: %+v", c.Rows)
+	}
+	p.setRows("watchers list", `[]`)
+	setSetup(t, there, "again")
+	waitUntil(t, "the problem cleared", func() bool {
+		_, r := statusRemote(t, here)
+		return r.Problem == "" && r.RowsRevision == 2
+	})
+	setSetup(t, there)
 
+	stop()
+	asked = p.ask("routines list")
+	runDaemon(t, here)
+	waitUntil(t, "rows refetched after a restart", func() bool { return p.ask("routines list") > asked })
+	time.Sleep(200 * time.Millisecond)
+	if _, r := statusRemote(t, here); r.State != runstatus.RemoteConnected || r.RowsRevision != 2 {
+		t.Fatalf("a restart: %+v", r)
+	}
+
+	setRemote(t, here, "me@moved")
+	waitUntil(t, "moved, unreachable", func() bool {
+		s, r := statusRemote(t, here)
+		return r != nil && r.State == runstatus.RemoteUnreachable && fromRemote(s)
+	})
+	if c := readCache(t, here, "homelab"); c.Rows != nil || c.Hello != nil {
+		t.Fatalf("the old destination's cache was kept: %+v", c)
+	}
+
+	setRemote(t, here, "me@homelab")
+	waitUntil(t, "back", func() bool {
+		_, r := statusRemote(t, here)
+		return r != nil && r.State == runstatus.RemoteConnected && r.RowsRevision == 1
+	})
 	p.kill()
 	waitUntil(t, "unreachable", func() bool {
 		s, r := statusRemote(t, here)
 		return r.State == runstatus.RemoteUnreachable && s.Health == runstatus.HealthError && fromRemote(s)
 	})
-	if _, r := statusRemote(t, here); r.LastSeen == nil || r.Problem == "" {
+	s, r = statusRemote(t, here)
+	if r.LastSeen == nil || r.Problem == "" {
 		t.Fatalf("%+v", r)
 	}
 	if c := readCache(t, here, "homelab"); c.State != runstatus.RemoteUnreachable || len(c.Rows["routines"]) == 0 {
 		t.Fatalf("the cache lost its last rows: %+v", c)
 	}
-	if found := here.RemoteProblems(func() []runstatus.Remote { s, _ := statusRemote(t, here); return s.Remotes }()); len(found) != 1 || found[0].Remote != "homelab" {
+	if found := reloaded(t, here).RemoteProblems(context.Background(), s.Remotes); len(found) != 1 || found[0].Subject != "homelab" || !strings.Contains(found[0].Fix, "ssh me@homelab") {
 		t.Fatalf("%+v", found)
 	}
 

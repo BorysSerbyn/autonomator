@@ -17,10 +17,10 @@ func controlOptions(dir string) []string {
 	return []string{"-o", "ControlMaster=auto", "-o", "ControlPersist=60", "-o", "ControlPath=" + path}
 }
 
-// AgentProblem is why ssh started by this process (the scheduler) can't use the SSH agent ("" when it can).
+// AgentProblem is why ssh started by this process can't use the SSH agent ("" when it can).
 func AgentProblem() string {
 	if os.Getenv("SSH_AUTH_SOCK") == "" {
-		return "the scheduler has no SSH_AUTH_SOCK, so its ssh can't use your SSH agent's keys"
+		return "SSH_AUTH_SOCK isn't set, so ssh can't use your SSH agent's keys"
 	}
 	return ""
 }
