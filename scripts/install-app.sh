@@ -758,6 +758,11 @@ uninstall_app() {
       rm -f "$link"
     fi
   fi
+  local mux="$HOME/.ssh/$COMMAND"
+  if [ -d "$mux" ]; then
+    find "$mux" -maxdepth 1 -type s -exec rm -f {} + 2>/dev/null || true
+    rmdir "$mux" 2>/dev/null || true
+  fi
   rm -rf "$root"
   echo "Uninstalled $NAME $VERSION."
 }

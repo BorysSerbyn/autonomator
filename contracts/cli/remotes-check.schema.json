@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "remotes-check.schema.json",
+  "properties": {
+    "remotes": {
+      "items": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "destination": {
+            "type": "string"
+          },
+          "command": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "connected",
+              "unreachable",
+              "incompatible",
+              "unknown"
+            ]
+          },
+          "version": {
+            "type": "string"
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastSeen": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "problem": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "destination",
+          "command",
+          "state"
+        ],
+        "description": "RemoteInfo is a remote as `remotes list` shows it."
+      },
+      "type": "array"
+    },
+    "agentProblem": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "remotes"
+  ],
+  "title": "autono remotes check --json",
+  "description": "RemotesCheck is each remote as it answered now, and what keeps ssh from the SSH agent here."
+}

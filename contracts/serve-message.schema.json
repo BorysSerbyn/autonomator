@@ -24,6 +24,12 @@
         "version": {
           "type": "string"
         },
+        "executable": {
+          "type": "string"
+        },
+        "os": {
+          "type": "string"
+        },
         "protocol": {
           "type": "integer"
         },
@@ -44,6 +50,8 @@
         "app",
         "bundleId",
         "version",
+        "executable",
+        "os",
         "protocol",
         "readOnly",
         "startedAt",

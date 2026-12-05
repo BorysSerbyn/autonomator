@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
@@ -132,5 +133,46 @@ func TestServerPermissions(t *testing.T) {
 	}
 	if err := SetServer(path, "keys", Server{ServerSpec: pluginapi.ServerSpec{Command: "/z"}, Permissions: []string{"keyboard"}}); err == nil {
 		t.Fatal("wrote an unknown permission")
+	}
+}
+
+func TestRemotes(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte("# mine\nremotes:\n  nas:\n    destination: me@nas\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetRemote(path, "homelab", RemoteCore{Destination: "homelab", Command: "~/bin/autono"}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.Remotes["nas"]; got.Destination != "me@nas" || got.Command != product.Command {
+		t.Errorf("nas: %+v", got)
+	}
+	if got := cfg.Remotes["homelab"]; got.Command != "~/bin/autono" {
+		t.Errorf("homelab: %+v", got)
+	}
+	if raw, _ := os.ReadFile(path); !strings.Contains(string(raw), "# mine") {
+		t.Errorf("comment lost:\n%s", raw)
+	}
+	for name, r := range map[string]RemoteCore{
+		"Home": {Destination: "h", Command: "autono"}, "a:b": {Destination: "h", Command: "autono"},
+		"empty": {Command: "autono"}, "option": {Destination: "-oProxyCommand=evil", Command: "autono"}, "nocmd": {Destination: "h"},
+		"space": {Destination: "me@host -oProxyCommand=x", Command: "autono"}, "control": {Destination: "me@host\n", Command: "autono"},
+	} {
+		if err := SetRemote(path, name, r); err == nil {
+			t.Errorf("saved %s: %+v", name, r)
+		}
+	}
+	if removed, err := RemoveRemote(path, "nas"); err != nil || !removed {
+		t.Fatalf("%v %v", removed, err)
+	}
+	if err := os.WriteFile(path, []byte("remotes:\n  Bad:\n    destination: h\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, err := Load(path, nil); err == nil || !strings.Contains(err.Error(), "remotes.Bad") || len(cfg.Remotes) != 0 {
+		t.Fatalf("loaded a bad name: %v %+v", err, cfg.Remotes)
 	}
 }

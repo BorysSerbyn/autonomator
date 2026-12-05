@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/procgroup"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -20,10 +21,16 @@ import (
 // ErrUnreachable is a session that couldn't be had, or ended.
 var ErrUnreachable = errors.New("can't be reached")
 
-// IncompatibleError is a remote running another app or protocol.
-type IncompatibleError struct{ Theirs, Ours Hello }
+// IncompatibleError is a remote running another app or protocol, or on an OS that can't be a remote.
+type IncompatibleError struct {
+	Theirs, Ours Hello
+	Reason       string
+}
 
 func (e *IncompatibleError) Error() string {
+	if e.Reason != "" {
+		return e.Reason
+	}
 	return fmt.Sprintf("it runs %s %s (protocol %d), this is %s %s (protocol %d)",
 		e.Theirs.App, e.Theirs.Version, e.Theirs.Protocol, e.Ours.App, e.Ours.Version, e.Ours.Protocol)
 }
@@ -54,7 +61,7 @@ func SSH(ssh, destination, command string, readOnly bool, controlDir string) SSH
 	control := controlOptions(controlDir)
 	opts := append([]string{"-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ServerAliveInterval=15",
 		"-o", "ConnectTimeout=10"}, control...)
-	args := append(slices.Clone(opts), "--", destination, shellWord(command), "serve")
+	args := append(slices.Clone(opts), "--", destination, ShellWord(command), "serve")
 	if readOnly {
 		args = append(args, "--read-only")
 	}
@@ -78,9 +85,10 @@ func (t SSHTransport) Reset() {
 	_ = cmd.Run()
 }
 
-func shellWord(s string) string {
+// ShellWord is s as one word for a POSIX shell.
+func ShellWord(s string) string {
 	if rest, ok := strings.CutPrefix(s, "~/"); ok {
-		return "~/" + shellWord(rest)
+		return "~/" + ShellWord(rest)
 	}
 	if s != "" && strings.Trim(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./-") == "" {
 		return s
@@ -168,7 +176,22 @@ func (t *tail) lastLine() string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	lines := strings.Split(string(bytes.TrimSpace(t.buf)), "\n")
-	return strings.TrimSpace(lines[len(lines)-1])
+	return Printable(strings.TrimSpace(lines[len(lines)-1]))
+}
+
+// Printable is s without control characters, for text a remote sent.
+func Printable(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, s)
+}
+
+func printableHello(h Hello) Hello {
+	h.App, h.BundleID, h.Version, h.Executable, h.OS = Printable(h.App), Printable(h.BundleID), Printable(h.Version), Printable(h.Executable), Printable(h.OS)
+	return h
 }
 
 var helloTimeout = 20 * time.Second
@@ -220,11 +243,15 @@ func Dial(ctx context.Context, t Transport) (*Client, error) {
 		}
 		return nil, fmt.Errorf("%w: %w", ErrUnreachable, err)
 	}
-	c.Hello = *hello.Hello
+	c.Hello = printableHello(*hello.Hello)
 	ours := Hello{App: product.Name, BundleID: product.BundleID(), Version: product.Version, Protocol: Protocol}
-	if c.Hello.BundleID != ours.BundleID || c.Hello.Protocol != ours.Protocol {
+	switch {
+	case c.Hello.BundleID != ours.BundleID || c.Hello.Protocol != ours.Protocol:
 		_ = stream.Close()
 		return nil, &IncompatibleError{Theirs: c.Hello, Ours: ours}
+	case c.Hello.OS == "windows":
+		_ = stream.Close()
+		return nil, &IncompatibleError{Theirs: c.Hello, Ours: ours, Reason: "it runs on Windows, which can't be a remote yet"}
 	}
 	go c.read()
 	go c.pump()

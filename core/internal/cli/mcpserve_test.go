@@ -17,9 +17,11 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/agent"
+	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
@@ -87,10 +89,18 @@ func TestMain(m *testing.M) {
 	schedulerLog = func(time.Time) (string, error) { return "", nil }
 	// Nor run the real gh: the release token is GH_TOKEN's, if a test sets it.
 	engine.FindReleaseToken = func(context.Context, string, string) (string, []string) { return os.Getenv("GH_TOKEN"), nil }
+	// Nor share SSH connections in ~/.ssh: remotes go through the fake ssh, or a test's own transport.
+	engine.RemoteTransport = func(r config.RemoteCore) remote.Transport {
+		return remote.SSH("ssh", r.Destination, r.Command, false, "")
+	}
 	// Nor reach GitHub: tests that read releases serve their own.
 	product.ReleaseWeb, product.ReleaseAPI = "http://127.0.0.1:1", "http://127.0.0.1:1"
 	if mode := os.Getenv(pluginEnv); mode != "" {
 		servePluginFixture(mode)
+		os.Exit(0)
+	}
+	if os.Getenv(foreignEnv) != "" {
+		serveForeignHello()
 		os.Exit(0)
 	}
 	if os.Getenv(cliEnv) == "1" {

@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
+	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 )
 
 func newServeCmd() *cobra.Command {
@@ -47,7 +49,7 @@ func (s *automatorServer) serve(ctx context.Context, in io.Reader, out io.Writer
 		return err
 	}
 	srv := remote.Server{
-		In: in, Out: out, RunStatus: l.RunStatus(), Notifications: l.Notifications(), ReadOnly: readOnly,
+		Executable: invokedAs(os.Args[0], s.exe), OS: routines.Platform(), In: in, Out: out, RunStatus: l.RunStatus(), Notifications: l.Notifications(), ReadOnly: readOnly,
 		Poll: time.Second, Ping: 15 * time.Second,
 		Run: func(ctx context.Context, command string, args map[string]any, extra []string) (remote.Ran, error) {
 			t := tools[command]
@@ -86,4 +88,13 @@ func (s *automatorServer) serveTools(commands []string) (map[string]cliTool, err
 		tools[key] = s.newTool(c, key, key, isReadOnly(c), "", "", false)
 	}
 	return tools, nil
+}
+
+func invokedAs(arg0, exe string) string {
+	if path, err := exec.LookPath(arg0); err == nil {
+		if abs, err := filepath.Abs(path); err == nil {
+			return abs
+		}
+	}
+	return exe
 }

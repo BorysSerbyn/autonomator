@@ -100,6 +100,14 @@ func (l Layout) LoginPath() string { return l.in("login-path") }
 // Reports holds run reports written for opening.
 func (l Layout) Reports() string { return l.in("reports") }
 
+// RemoteCache is what the scheduler keeps of a remote's latest state.
+func (l Layout) RemoteCache(name string) string { return l.in("remotes", name+".json") }
+
+// RemoteNotifications are a remote's notifications, as the scheduler recorded them.
+func (l Layout) RemoteNotifications(name string) string {
+	return l.in("remotes", name+".notifications.json")
+}
+
 // StartLog is where runs started with `start` log.
 func (l Layout) StartLog() string { return l.in("start.log") }
 
