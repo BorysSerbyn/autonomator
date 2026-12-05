@@ -23,6 +23,7 @@ v6 runs my routines and hooks on more than one machine and shows them all in one
 - **Adding, trusting, editing or deleting** a remote's routines, programs, hooks, watchers or plugins from another machine
 - **Remotes of remotes**: a core shows its own routines to whoever connects, never its remotes'
 - **Servers and relays on macOS or Windows**: `--server` and `--relay` are for Linux. A Windows desktop can add remotes
+- **A Windows core as a remote**: a Windows desktop's own routines and hooks can't be shown on another desktop or on the relay (its SSH server runs commands through `cmd`, which needs quoting of its own, and the Windows version is experimental); planned for a v6.x release
 - **More than one relay user**: v6 has one admin; users who each see some cores come later
 - **Securing the network**: how my cores and my relay reach each other (a tailnet, a VPN, port forwarding) and HTTPS in front of the relay are for me to set up. The app does what's within its own reach: nothing listens beyond the machine unless I say so, host keys are never accepted silently, the relay's access is read-only and behind its own sign-in
 

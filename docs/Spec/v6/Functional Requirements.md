@@ -43,7 +43,7 @@ Back to [[Home]]. See also [[Spec/v6/Scope|v6 Scope]], [[Spec/v6/Technical Requi
 - **Within seconds**: a change on a remote that's connected shows on my desktop within seconds; one that can't be reached is red within a minute
 
 ## The relay
-- **One page per core**: each core it connects to (servers and desktops alike) has its own section, with its own status: green, yellow, red, grey, or **offline** when the relay can't reach it, with when it was last seen. Cores are never pooled into one status
+- **One page per core**: each core it connects to (servers and macOS or Linux desktops alike; not a Windows desktop, which can't be a remote) has its own section, with its own status: green, yellow, red, grey, or **offline** when the relay can't reach it, with when it was last seen. Cores are never pooled into one status
 - **What it shows**: each core's routines and hooks with their status, schedule in words and last run; a routine's or hook's latest runs; a run's outcome, reason and result (never its tool calls, logs or files). Updated within seconds while the page is open
 - **Read-only**: no running, stopping, pausing, acknowledging or signing in
 - **On my phone**: a web app I can add to my home screen (a PWA). Nothing is installed on the phone
