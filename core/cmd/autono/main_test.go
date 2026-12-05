@@ -3,12 +3,8 @@ package main
 import (
 	"os"
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/agent"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 // The app's identity is said four times: here (the binary), in install.sh
@@ -55,28 +51,6 @@ func assignments(t *testing.T, path, pattern string) map[string]string {
 		}
 	}
 	return out
-}
-
-// The installers offer llm.backend's values, the default first, and check
-// the Claude Code and Codex the newest implementations are for.
-func TestInstallersInStepWithBackends(t *testing.T) {
-	def, _ := settings.Lookup("llm.backend")
-	backends := append([]string{def.Default.(string)}, slices.DeleteFunc(slices.Clone(def.Enum), func(b string) bool { return b == def.Default })...)
-	want := map[string]string{
-		"BACKENDS":        strings.Join(backends, " "),
-		"CLAUDE_CODE_MIN": agent.NewestClaudeCode().Since().String(),
-		"CODEX_MIN":       agent.NewestCodex().Since().String(),
-	}
-	for file, vars := range map[string]map[string]string{
-		"install.sh":  assignments(t, "../../../install.sh", `^([A-Z_]+)=(.*)$`),
-		"install.ps1": assignments(t, "../../../install.ps1", psAssignment),
-	} {
-		for k, v := range want {
-			if vars[k] != v {
-				t.Errorf("%s's %s is %q, want %q", file, k, vars[k], v)
-			}
-		}
-	}
 }
 
 // psAssignment is install.ps1's top-level $VAR = 'value' lines.

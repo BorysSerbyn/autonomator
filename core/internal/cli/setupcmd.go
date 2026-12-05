@@ -20,6 +20,7 @@ import (
 )
 
 func newSetupCmd() *cobra.Command {
+	var backendOnly bool
 	cmd := &cobra.Command{
 		Use:   "setup",
 		Short: "Guided first run: templates, the model backend, sign-ins, and turning routines on",
@@ -39,10 +40,11 @@ func newSetupCmd() *cobra.Command {
 			if !isTerminal(os.Stdin) {
 				return errors.New("setup asks questions: run it in a terminal, or see the steps with --json")
 			}
-			return setupInteractive(cmd, a)
+			return setupInteractive(cmd, a, backendOnly)
 		}),
 	}
 	jsonFlag(cmd.Flags(), engine.SetupOutput{}).Usage = "list the steps and the commands for each, changing nothing"
+	cmd.Flags().BoolVar(&backendOnly, "backend", false, "only the model backend step (the installer runs it)")
 	return cmd
 }
 
@@ -50,11 +52,15 @@ func newSetupCmd() *cobra.Command {
 // it installs templates, signs in and turns routines on through the same
 // commands setup --json lists (run attached to the terminal, so their own
 // questions work), and sets the backend directly.
-func setupInteractive(cmd *cobra.Command, a *engine.App) error {
+func setupInteractive(cmd *cobra.Command, a *engine.App, backendOnly bool) error {
 	w := cmd.OutOrStdout()
 	p := newPrompt(cmd)
 	// A command that fails says why itself, on the terminal.
 	self := func(args ...string) { runSelf(a, cmd.InOrStdin(), w, cmd.ErrOrStderr(), args...) }
+	if backendOnly {
+		fmt.Fprintln(w, "Model backend")
+		return setupBackend(cmd, a, p, self)
+	}
 
 	fmt.Fprintln(w, "Setting up "+product.Name+". Nothing changes without your yes.")
 
@@ -64,48 +70,8 @@ func setupInteractive(cmd *cobra.Command, a *engine.App) error {
 	}
 
 	fmt.Fprintln(w, "\n2. Model backend")
-	b, err := a.BackendReady()
-	if err != nil {
+	if err := setupBackend(cmd, a, p, self); err != nil {
 		return err
-	}
-	fmt.Fprintln(w, "  Now: "+b.Status())
-	def, _ := settings.Lookup("llm.backend")
-	fmt.Fprintln(w, "  Which backend should run your routines?")
-	for i, line := range engine.ChoiceLines(def, "", "  ") {
-		fmt.Fprintf(w, "    %d. %s\n", i+1, line)
-	}
-	for {
-		choice := strings.ToLower(p.Pick("  Number or name [Enter keeps "+b.Name+"]:", def.Enum))
-		if choice == "" || choice == b.Name {
-			break
-		}
-		if _, err := (settings.Store{Path: a.Layout.Config()}).Set("llm.backend", choice); err != nil {
-			fmt.Fprintf(w, "  %q isn't one of them: a number from 1 to %d, or a name\n", choice, len(def.Enum))
-			continue
-		}
-		break
-	}
-	if b, err = a.BackendReady(); err != nil {
-		return err
-	}
-	if b.Name == agent.APIBackend {
-		if err := setupAPI(cmd.Context(), a, p, self); err != nil {
-			return err
-		}
-		if b, err = a.BackendReady(); err != nil {
-			return err
-		}
-	}
-	if b.SignIn != "" && p.Confirm("  "+engine.Capitalize(b.Problem)+". Sign in to "+b.SignIn+" now?", true) {
-		self("auth", "login", b.SignIn)
-	} else if b.Problem != "" {
-		fmt.Fprintln(w, "  Still needed: "+b.Problem)
-	}
-	if st, ok, err := a.MCPStep(); err != nil {
-		return err
-	} else if ok && !st.Done {
-		fmt.Fprintln(w, "  Connecting Claude Code to "+product.Command+"'s MCP server:")
-		self("mcp", "connect")
 	}
 
 	fmt.Fprintln(w, "\n3. Routines and sign-ins")
@@ -149,6 +115,74 @@ func setupInteractive(cmd *cobra.Command, a *engine.App) error {
 		}
 	}
 	return nil
+}
+
+// setupBackend asks which backend runs routines, unless one was chosen and is ready, then what it needs.
+func setupBackend(cmd *cobra.Command, a *engine.App, p *prompt, self func(...string)) error {
+	w := cmd.OutOrStdout()
+	b, err := a.BackendReady()
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(w, "  Now: "+b.Status())
+	chosen, err := backendChosen(a)
+	switch {
+	case err != nil:
+		return err
+	case chosen && b.Problem == "":
+		return nil
+	}
+	def, _ := settings.Lookup("llm.backend")
+	fmt.Fprintln(w, "  Which backend should run your routines?")
+	for i, line := range engine.ChoiceLines(def, "", "  ") {
+		fmt.Fprintf(w, "    %d. %s\n", i+1, line)
+	}
+	enter := "[Enter keeps " + b.Name + "]"
+	if !chosen {
+		enter = "[Enter: choose later]"
+	}
+	for {
+		choice := strings.ToLower(p.Pick("  Number or name "+enter+":", def.Enum))
+		if choice == "" && !chosen {
+			return nil
+		}
+		if choice == "" || choice == b.Name && chosen {
+			break
+		}
+		if _, err := (settings.Store{Path: a.Layout.Config()}).Set("llm.backend", choice); err != nil {
+			fmt.Fprintf(w, "  %q isn't one of them: a number from 1 to %d, or a name\n", choice, len(def.Enum))
+			continue
+		}
+		break
+	}
+	if b, err = a.BackendReady(); err != nil {
+		return err
+	}
+	if b.Name == agent.APIBackend {
+		if err := setupAPI(cmd.Context(), a, p, self); err != nil {
+			return err
+		}
+		if b, err = a.BackendReady(); err != nil {
+			return err
+		}
+	}
+	if b.SignIn != "" && p.Confirm("  "+engine.Capitalize(b.Problem)+". Sign in to "+b.SignIn+" now?", true) {
+		self("auth", "login", b.SignIn)
+	} else if b.Problem != "" {
+		fmt.Fprintln(w, "  Still needed: "+b.Problem)
+	}
+	if st, ok, err := a.MCPStep(); err != nil {
+		return err
+	} else if ok && !st.Done {
+		fmt.Fprintln(w, "  Connecting Claude Code to "+product.Command+"'s MCP server:")
+		self("mcp", "connect")
+	}
+	return nil
+}
+
+func backendChosen(a *engine.App) (bool, error) {
+	st, err := (settings.Store{Path: a.Layout.Config()}).Get("llm.backend")
+	return err == nil && !st.IsDefault, err
 }
 
 // setupAPI asks for the api backend's URL (Enter keeps it); on an OpenAI-compatible server, then one of the

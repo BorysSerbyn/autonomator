@@ -14,9 +14,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
-// On backend none, nothing that runs on a model is added, installed or run,
-// each saying why; setup and doctor ask for no backend, and templates offer
-// only what runs without one.
 func TestNoModelBackendCommands(t *testing.T) {
 	tdir := t.TempDir()
 	put := func(path, body string, mode os.FileMode) {

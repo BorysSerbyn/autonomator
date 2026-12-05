@@ -11,8 +11,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 )
 
-// On backend none, LLM routines aren't scheduled and can't run, saying why;
-// programs are scheduled as ever, and the backend asks for nothing.
 func TestNoModelBackend(t *testing.T) {
 	a := testApp(t)
 	setSetting(t, a, "llm.backend", routines.NoBackend)

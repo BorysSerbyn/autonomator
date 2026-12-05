@@ -73,7 +73,7 @@ func (a *App) AddHook(name, from string, replace bool) (hooks.Hook, error) {
 	if err != nil {
 		return hooks.Hook{}, err
 	}
-	if p := a.NoModel(); p != nil && parsed.Prompt != nil && !replace {
+	if p := a.NoModel(); p != nil && parsed.Prompt != nil {
 		return hooks.Hook{}, p.Err()
 	}
 	if err := a.CheckOn(parsed.On); err != nil {

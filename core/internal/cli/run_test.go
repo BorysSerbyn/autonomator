@@ -484,7 +484,7 @@ func TestSetupStatusNotWithoutData(t *testing.T) {
 // Interactive setup lists the backends one per line with what each means,
 // takes a number or a name, and asks again for anything else.
 // setupWith runs the interactive setup on cfg, answering with input.
-func setupWith(t *testing.T, cfg, input string) string {
+func setupWith(t *testing.T, cfg, input string, backendOnly bool) string {
 	t.Helper()
 	a := enginetest.Load(t, cfg)
 	cmd, _, err := NewRoot(nil).Find([]string{"setup"})
@@ -499,7 +499,7 @@ func setupWith(t *testing.T, cfg, input string) string {
 	cmd.SetOut(&out)
 	cmd.SetErr(&out)
 	cmd.SetIn(strings.NewReader(input))
-	if err := setupInteractive(cmd, a); err != nil {
+	if err := setupInteractive(cmd, a, backendOnly); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
 	return out.String()
@@ -507,7 +507,7 @@ func setupWith(t *testing.T, cfg, input string) string {
 
 func TestSetupInteractiveBackend(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	got := setupWith(t, cfg, "9\n3\n\n\n\n\n\n")
+	got := setupWith(t, cfg, "9\n3\n\n\n\n\n\n", false)
 	for _, want := range []string{
 		"    1. claude-code  Claude Code on your Claude subscription (recommended)\n",
 		"    2. api          A model API with your key",
@@ -520,6 +520,29 @@ func TestSetupInteractiveBackend(t *testing.T) {
 	}
 	if v, _ := cli(t, cfg, "settings", "get", "llm.backend"); !strings.Contains(v, "codex") {
 		t.Errorf("backend after choosing 3: %s", v)
+	}
+}
+
+func TestSetupBackendStep(t *testing.T) {
+	cfg := filepath.Join(t.TempDir(), "config.yaml")
+	backend := func() string {
+		out, _ := cli(t, cfg, "settings", "get", "llm.backend", "--json")
+		return out
+	}
+	if got := setupWith(t, cfg, "", true); !strings.Contains(got, "[Enter: choose later]") || strings.Contains(got, "Sign in") ||
+		!strings.Contains(backend(), `"isDefault": true`) {
+		t.Fatalf("no answer chose a backend:\n%s\n%s", got, backend())
+	}
+	if got := setupWith(t, cfg, "4\n", true); strings.Contains(got, "Templates") || !strings.Contains(backend(), `"value": "none"`) {
+		t.Fatalf("choosing none:\n%s\n%s", got, backend())
+	}
+	if got := setupWith(t, cfg, "", true); strings.Contains(got, "Which backend") {
+		t.Fatalf("a backend chosen and ready was asked again:\n%s", got)
+	}
+	cfg = filepath.Join(t.TempDir(), "config.yaml")
+	setupWith(t, cfg, "api\n\nn\n", true)
+	if !strings.Contains(backend(), `"isDefault": false`) {
+		t.Fatalf("choosing the default didn't set it: %s", backend())
 	}
 }
 
@@ -563,7 +586,7 @@ func TestSetupInteractiveAPI(t *testing.T) {
 
 	// The default URL, kept; no model asked for, the key is.
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	out := setupWith(t, cfg, "2\n\nn\n")
+	out := setupWith(t, cfg, "2\n\nn\n", false)
 	if !strings.Contains(out, "[Enter keeps https://api.anthropic.com (Anthropic's API)]:") || strings.Contains(out, "Which model") ||
 		!strings.Contains(out, "No API key is stored for Anthropic's API. Sign in to api now?") {
 		t.Errorf("Anthropic's API:\n%s", out)
@@ -582,7 +605,7 @@ func TestSetupInteractiveAPI(t *testing.T) {
 	}))
 	defer srv.Close()
 	cfg = filepath.Join(t.TempDir(), "config.yaml")
-	out = setupWith(t, cfg, "2\n"+srv.URL+"/v1\n7\n2\n")
+	out = setupWith(t, cfg, "2\n"+srv.URL+"/v1\n7\n2\n", false)
 	for _, want := range []string{"The server has:\n    1. qwen3:8b\n    2. llama3.2:3b\n", "7 isn't one of them: a number from 1 to 2, or a name", "All set."} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in:\n%s", want, out)
@@ -600,7 +623,7 @@ func TestSetupInteractiveAPI(t *testing.T) {
 	down := "http://" + l.Addr().String() + "/v1"
 	_ = l.Close()
 	cfg = filepath.Join(t.TempDir(), "config.yaml")
-	out = setupWith(t, cfg, "2\nlocalhost:1\n"+down+"\nqwen3:8b\n")
+	out = setupWith(t, cfg, "2\nlocalhost:1\n"+down+"\nqwen3:8b\n", false)
 	for _, want := range []string{`"localhost:1" isn't an http(s) URL`, "Nothing answers at " + down + ".", "Its name on the server (e.g. qwen3:8b):"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in:\n%s", want, out)

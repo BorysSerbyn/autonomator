@@ -90,7 +90,7 @@ func (a *App) Templates(all bool) ([]TemplateInfo, error) {
 	}
 	rows := []TemplateInfo{}
 	for _, t := range list {
-		if comesWithHook[t.ID] || backend.Name == routines.NoBackend && t.NeedsModel() {
+		if comesWithHook[t.ID] || backend.Name == routines.NoBackend && !t.Supports(backend.Name) {
 			continue
 		}
 		row := TemplateInfo{Template: t, RunsHere: t.RunsHere(), SupportsBackend: t.Supports(backend.Name),
