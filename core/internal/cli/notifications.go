@@ -3,6 +3,8 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -183,9 +185,9 @@ func newNotificationsAckCmd() *cobra.Command {
 			return nil
 		},
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			done, err := acknowledge(cmd, a, args, all)
-			if err != nil {
-				return err
+			done, failed := acknowledge(cmd, a, args, all)
+			if failed != nil && len(done) == 0 {
+				return failed
 			}
 			titles := make([]string, len(done))
 			for i, n := range done {
@@ -195,34 +197,64 @@ func newNotificationsAckCmd() *cobra.Command {
 			if len(done) > 0 {
 				text = fmt.Sprintf("Acknowledged %d: %s", len(done), strings.Join(titles, "; "))
 			}
-			return emit(cmd, AckOutput{Acknowledged: done}, text)
+			if err := emit(cmd, AckOutput{Acknowledged: done}, text); err != nil {
+				return err
+			}
+			return failed
 		}),
 	}
-	cmd.Flags().BoolVar(&all, "all", false, "every notification of this core's waiting")
+	cmd.Flags().BoolVar(&all, "all", false, "every notification waiting on this core (not its remotes')")
 	jsonFlag(cmd.Flags(), AckOutput{})
 	return cmd
 }
 
 func acknowledge(cmd *cobra.Command, a *engine.App, ids []string, all bool) ([]notifications.Notification, error) {
 	var mine []string
-	done := []notifications.Notification{}
+	theirs := map[string][]string{}
 	for _, id := range ids {
-		if r, _ := remote.Split(id); r == "" {
+		if r, n := remote.Split(id); r != "" {
+			theirs[r] = append(theirs[r], n)
+		} else {
 			mine = append(mine, id)
-			continue
 		}
-		var out AckOutput
-		if _, _, err := remoteAnswer(cmd, a, []string{id}, "notifications ack", nil, &out); err != nil {
+	}
+	done := []notifications.Notification{}
+	if len(mine) > 0 || all {
+		var err error
+		if done, err = a.Acknowledge(mine, all, time.Now()); err != nil {
 			return nil, err
 		}
-		done = append(done, out.Acknowledged...)
 	}
-	if len(mine) > 0 || all {
-		local, err := a.Acknowledge(mine, all, time.Now())
+	for _, r := range slices.Sorted(maps.Keys(theirs)) {
+		acked, err := acknowledgeOn(cmd, a, r, theirs[r])
+		done = append(done, acked...)
+		if err != nil {
+			return done, err
+		}
+	}
+	return done, nil
+}
+
+func acknowledgeOn(cmd *cobra.Command, a *engine.App, r string, ids []string) ([]notifications.Notification, error) {
+	reqs := make([]map[string]any, len(ids))
+	for i, id := range ids {
+		req, err := requestArgs(cmd, r, "notifications ack", []string{id})
 		if err != nil {
 			return nil, err
 		}
-		done = append(local, done...)
+		reqs[i] = req
 	}
-	return done, nil
+	answers, err := a.OnRemoteEach(cmd.Context(), r, "notifications ack", reqs)
+	var done []notifications.Notification
+	for i, res := range answers {
+		if why := res.Err(); why != nil {
+			return done, failedOn(r, ids[i:i+1], why)
+		}
+		var out AckOutput
+		if err := decodeAnswer(res, r, &out); err != nil {
+			return done, err
+		}
+		done = append(done, out.Acknowledged...)
+	}
+	return done, err
 }

@@ -224,29 +224,32 @@ func Add(path string, n Notification, now time.Time, keep Keep) (Notification, e
 	return n, err
 }
 
-// Import records copies of another core's notifications, keeping their IDs: a new one made at or before
-// deliveredBefore is recorded as delivered (it happened while no session showed it); one already here
-// takes the original's acknowledgement and keeps its own delivery. Changed is whether the file changed.
+// Import records copies of another core's notifications by ID; a new one made at or before deliveredBefore comes delivered.
 func Import(path string, list []Notification, deliveredBefore time.Time, keep Keep, now time.Time) (changed bool, err error) {
+	return copies(path, keep, now, func(f *File) { merge(f, list, deliveredBefore, now) })
+}
+
+// Sync is Import of the other core's whole list: a copy waiting here that the list no longer has is acknowledged.
+func Sync(path string, list []Notification, deliveredBefore time.Time, keep Keep, now time.Time) (changed bool, err error) {
+	return copies(path, keep, now, func(f *File) {
+		merge(f, list, deliveredBefore, now)
+		theirs := map[string]bool{}
+		for _, n := range list {
+			theirs[n.ID] = true
+		}
+		settle(f, func(id string) bool { return !theirs[id] }, now)
+	})
+}
+
+// Settle acknowledges the copies named that still wait here.
+func Settle(path string, ids []string, keep Keep, now time.Time) (changed bool, err error) {
+	return copies(path, keep, now, func(f *File) { settle(f, func(id string) bool { return slices.Contains(ids, id) }, now) })
+}
+
+func copies(path string, keep Keep, now time.Time, fn func(*File)) (changed bool, err error) {
 	err = atomicfile.UpdateJSON(path, Load, func(f *File) error {
 		was, _ := json.Marshal(f.Notifications)
-		index := map[string]int{}
-		for i, n := range f.Notifications {
-			index[n.ID] = i
-		}
-		for _, n := range list {
-			if i, ok := index[n.ID]; ok {
-				f.Notifications[i].AcknowledgedAt = n.AcknowledgedAt
-				continue
-			}
-			n.DeliveredAt = nil
-			if !n.At.After(deliveredBefore) {
-				t := now
-				n.DeliveredAt = &t
-			}
-			index[n.ID] = len(f.Notifications)
-			f.Notifications = append(f.Notifications, n)
-		}
+		fn(f)
 		f.Notifications = prune(f.Notifications, keep, now)
 		f.SchemaVersion = SchemaVersion
 		is, _ := json.Marshal(f.Notifications)
@@ -254,6 +257,37 @@ func Import(path string, list []Notification, deliveredBefore time.Time, keep Ke
 		return nil
 	})
 	return changed, err
+}
+
+func merge(f *File, list []Notification, deliveredBefore, now time.Time) {
+	index := map[string]int{}
+	for i, n := range f.Notifications {
+		index[n.ID] = i
+	}
+	for _, n := range list {
+		if i, ok := index[n.ID]; ok {
+			if mine := &f.Notifications[i]; mine.AcknowledgedAt == nil {
+				mine.AcknowledgedAt = n.AcknowledgedAt
+			}
+			continue
+		}
+		n.DeliveredAt = nil
+		if !n.At.After(deliveredBefore) {
+			t := now
+			n.DeliveredAt = &t
+		}
+		index[n.ID] = len(f.Notifications)
+		f.Notifications = append(f.Notifications, n)
+	}
+}
+
+func settle(f *File, acknowledged func(id string) bool, now time.Time) {
+	for i := range f.Notifications {
+		if n := &f.Notifications[i]; n.Waiting() && acknowledged(n.ID) {
+			t := now
+			n.AcknowledgedAt = &t
+		}
+	}
 }
 
 // Prune drops what keep doesn't keep (lowering the settings takes effect

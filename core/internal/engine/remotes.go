@@ -116,6 +116,19 @@ func (a *App) OnRemote(ctx context.Context, name, command string, args map[strin
 	return res, nil
 }
 
+// OnRemoteEach runs a command on a remote once for each set of args, in one session (see remote.Each).
+func (a *App) OnRemoteEach(ctx context.Context, name, command string, args []map[string]any) ([]remote.Response, error) {
+	r, ok := a.Config.Remotes[name]
+	if !ok {
+		return nil, fmt.Errorf("no remote %q", name)
+	}
+	res, err := remote.Each(ctx, RemoteTransport(r), command, args)
+	if err != nil {
+		return res, fmt.Errorf("%s: %w", name, err)
+	}
+	return res, nil
+}
+
 // AddRemote checks a remote answers as this app, then saves it (replacing an entry of that name).
 func (a *App) AddRemote(ctx context.Context, name, destination, command string) (RemoteAdded, error) {
 	if command == "" {

@@ -8,10 +8,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 )
 
-// ListNotifications lists the notifications of each source named ("": this core's own; else a remote's
-// copies, with their IDs, routines and runs qualified by it) together, as notifications.File.List does.
+// ListNotifications lists this core's notifications ("" in sources) and remotes' copies (Qualified) together.
 func (a *App) ListNotifications(sources []string, filter notifications.Filter, limit int) ([]notifications.ListedNotification, error) {
 	all := &notifications.File{}
+	from := map[string]string{}
 	for _, r := range sources {
 		path, err := a.notificationsOf(r)
 		if err != nil {
@@ -23,20 +23,26 @@ func (a *App) ListNotifications(sources []string, filter notifications.Filter, l
 		}
 		for _, n := range f.Notifications {
 			if r != "" {
-				n.ID, n.Routine, n.Run = qualified(r, n.ID), qualified(r, n.Routine), qualified(r, n.Run)
+				n = Qualified(r, n)
+				from[n.ID] = r
 			}
 			all.Notifications = append(all.Notifications, n)
 		}
 	}
 	list := all.List(filter, limit)
 	for i := range list {
-		list[i].Remote, _ = remote.Split(list[i].ID)
+		list[i].Remote = from[list[i].ID]
 	}
 	return list, nil
 }
 
-// MarkDelivered records that a frontend showed these notifications; a remote's (<remote>:<id>) is
-// delivered on this core's copy.
+// Qualified is a remote's notification as this core shows it: its ID, routine and run qualified by the remote.
+func Qualified(r string, n notifications.Notification) notifications.Notification {
+	n.ID, n.Routine, n.Run = remote.Join(r, n.ID), remote.Join(r, n.Routine), remote.Join(r, n.Run)
+	return n
+}
+
+// MarkDelivered records that a frontend showed these notifications; a remote's is delivered on its copy here.
 func (a *App) MarkDelivered(ids []string, now time.Time) error {
 	byRemote := map[string][]string{}
 	for _, id := range ids {
@@ -63,11 +69,4 @@ func (a *App) notificationsOf(r string) (string, error) {
 		return "", fmt.Errorf("no remote %q", r)
 	}
 	return a.Layout.RemoteNotifications(r), nil
-}
-
-func qualified(r, name string) string {
-	if name == "" {
-		return ""
-	}
-	return r + ":" + name
 }

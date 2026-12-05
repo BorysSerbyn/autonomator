@@ -88,6 +88,12 @@ func (p *pipeRemote) setRows(command, rows string) {
 	p.rows[command] = rows
 }
 
+func (p *pipeRemote) revive() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.down = false
+}
+
 func (p *pipeRemote) kill() {
 	p.mu.Lock()
 	defer p.mu.Unlock()

@@ -369,10 +369,31 @@ func (c *Client) Close() error {
 
 // Once opens a session, runs one command and closes it.
 func Once(ctx context.Context, t Transport, command string, args map[string]any) (Response, error) {
-	c, err := Dial(ctx, t)
-	if err != nil {
+	res, err := Each(ctx, t, command, []map[string]any{args})
+	if len(res) == 0 {
 		return Response{}, err
 	}
+	return res[0], err
+}
+
+// Each opens a session, runs a command once for each set of args, in order, and closes it; it stops at the
+// first answer that failed, returning the answers so far.
+func Each(ctx context.Context, t Transport, command string, args []map[string]any) ([]Response, error) {
+	c, err := Dial(ctx, t)
+	if err != nil {
+		return nil, err
+	}
 	defer func() { _ = c.Close() }()
-	return c.Do(ctx, command, args)
+	var out []Response
+	for _, a := range args {
+		res, err := c.Do(ctx, command, a)
+		if err != nil {
+			return out, err
+		}
+		out = append(out, res)
+		if res.Err() != nil {
+			break
+		}
+	}
+	return out, nil
 }

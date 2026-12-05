@@ -206,9 +206,7 @@ func flagValue(f *pflag.Flag) any {
 }
 
 func (o origin) of(s *string) {
-	if *s != "" {
-		*s = o.name + ":" + *s
-	}
+	*s = remote.Join(o.name, *s)
 }
 
 func (o origin) run(r *runstatus.Run) {
@@ -283,9 +281,7 @@ func qualify(o origin, v any) {
 			qualify(o, &v.Acknowledged[i])
 		}
 	case *notifications.Notification:
-		o.of(&v.ID)
-		o.of(&v.Routine)
-		o.of(&v.Run)
+		*v = engine.Qualified(o.name, *v)
 	case *history.RunsPage:
 		for i := range v.Runs {
 			o.of(&v.Runs[i].ID)

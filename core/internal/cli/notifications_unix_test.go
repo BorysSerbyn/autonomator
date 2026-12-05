@@ -68,14 +68,18 @@ func TestRemoteNotifications(t *testing.T) {
 	if c.Notification != q(look) || c.Action != "show-run" || c.Routine != "homelab:backup" || c.Run != "homelab:r1" || !c.Acknowledged {
 		t.Fatalf("%+v", c)
 	}
-	acked := cliJSON[AckOutput](t, cfg, "notifications", "ack", q(check), mine)
+	acked := cliJSON[AckOutput](t, cfg, "notifications", "ack", q(check), q(app), mine)
 	if len(acked.Acknowledged) != 1 || acked.Acknowledged[0].ID != q(check) {
 		t.Fatalf("%+v", acked)
 	}
 	if theirs, _ := notifications.Load(there.Layout.Notifications()); len(theirs.Waiting()) != 0 {
 		t.Fatalf("not acknowledged on the remote: %+v", theirs.Waiting())
 	}
-	if out, err := cli(t, cfg, "notifications", "ack", q("nope")); err == nil || !strings.Contains(out, q("nope")) {
+	waits := add(here.Layout.Notifications(), notifications.Notification{Kind: notifications.KindRun, Title: "waits", Body: "here", Acknowledge: true}, now)
+	if out, err := cli(t, cfg, "notifications", "ack", waits, q("nope")); err == nil || !strings.Contains(out, "Acknowledged 1: waits") || !strings.Contains(out, q("nope")) {
+		t.Fatalf("a part failing hid what was acknowledged: %v %s", err, out)
+	}
+	if out, err := cli(t, cfg, "notifications", "ack", "nope", q(check)); err == nil || !strings.Contains(out, `"nope"`) {
 		t.Fatalf("%v %s", err, out)
 	}
 

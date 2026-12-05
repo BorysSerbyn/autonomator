@@ -220,3 +220,32 @@ func TestImport(t *testing.T) {
 		t.Fatalf("acknowledged, keeping its own delivery: %+v", n)
 	}
 }
+
+func TestSyncAndSettle(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "copies.json")
+	now := time.Date(2026, 11, 19, 9, 0, 0, 0, time.UTC)
+	waits := func(id string) Notification {
+		return Notification{ID: id, At: now.Add(-time.Hour), Kind: KindRun, Title: id, Body: "b", Acknowledge: true}
+	}
+	if _, err := Import(path, []Notification{waits("pruned"), waits("kept"), waits("settled")}, time.Time{}, DefaultKeep, now); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := Sync(path, []Notification{waits("kept"), waits("settled")}, now, DefaultKeep, now); err != nil || !changed {
+		t.Fatal(changed, err)
+	}
+	if n, _ := Get(path, "pruned"); n.Waiting() {
+		t.Fatal("a copy the remote no longer has still waits")
+	}
+	if changed, _ := Settle(path, []string{"settled", "unknown"}, DefaultKeep, now); !changed {
+		t.Fatal("settled nothing")
+	}
+	if n, _ := Get(path, "settled"); n.Waiting() {
+		t.Fatal("settled, still waiting")
+	}
+	if changed, _ := Import(path, []Notification{waits("settled")}, time.Time{}, DefaultKeep, now); changed {
+		t.Fatal("a late event cleared an acknowledgement")
+	}
+	if n, _ := Get(path, "kept"); !n.Waiting() {
+		t.Fatal("one still waiting on the remote was acknowledged")
+	}
+}
