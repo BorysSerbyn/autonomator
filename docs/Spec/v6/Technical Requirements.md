@@ -51,12 +51,13 @@ Back to [[Home]]. See also [[Spec/v6/Scope|v6 Scope]], [[Spec/v6/Functional Requ
 - **`doctor`** checks each remote (area `remote`): reachable, compatible, and the remote's own `doctor` problems, run through its session
 
 ## Notifications from remotes
-- **Who keeps what**: whether a notification is acknowledged is kept by the core that made it, so every client sees the same; whether it was shown as a desktop notification is kept by each client
-- **Delivering**: the daemon records each `notification` event from a remote in `remotes/<name>.notifications.json` (kept as `notifications.max-kept` and `notifications.retention-days` say, waiting ones besides), pending for my frontends; a frontend shows it as one of its own, with the remote's name, and marks it delivered locally (`notifications delivered <remote>:<id>`), as it does mine
-- **Catching up**: on reconnecting, the daemon takes the remote's `notifications list` and records what it lacks as already delivered, so nothing missed while unreachable pops up; its waiting ones count toward the status
-- **Listing**: `notifications list --json` gives mine and every remote's, a remote's with `remote: <name>`; the filters apply across them; waiting ones first, then newest first, as today
-- **Acknowledging and opening** a remote's (`notifications ack <remote>:<id>`, `notifications open <remote>:<id>`) go to the remote in a session of their own; the remote's next `status` event clears it everywhere
-- **A server records but doesn't deliver**: with no frontend, its notifications stay pending on it, and its desktops' copies are what's shown
+- **Who keeps what**: whether a notification is acknowledged is kept by the core that made it, so every client sees the same; each client keeps only how far it has shown a remote's notifications
+- **A mirror, never edited**: the daemon keeps a snapshot of a window of each remote's notifications in `remotes/<name>.notifications.json`: the newest 50, the oldest 50 waiting to be acknowledged, and the counts of all and of waiting ones. On connecting, and whenever a `notification` event or a change to the remote's waiting count arrives, it fetches that window again and replaces the snapshot whole; it never merges or changes it. While the remote can't be reached, the snapshot is shown as last seen
+- **Shown up to here**: per remote, the daemon keeps one mark, the time up to which that remote's notifications have been offered to my frontends. `notifications list --pending` gives a remote's notifications in the snapshot made after the mark; on connecting, the mark moves to the session's start, so nothing made while unreachable pops up. Frontends mark them delivered as today (`notifications delivered <remote>:<id>`), which moves the mark
+- **Listing**: `notifications list --json` gives mine and every remote's snapshot, a remote's with `remote: <name>` and qualified IDs; filters and order as today; each remote's counts say how many more there are. Older ones of a remote are fetched from it a page at a time (`notifications list --remote <name> --before <id>`), in a session of their own, and never kept
+- **Acknowledging and opening** a remote's (`notifications ack <remote>:<id>`, `notifications open <remote>:<id>`) go to the remote in a session of their own; the snapshot changes when the remote's next waiting count does
+- **The status's waiting list is bounded**: `run-status.json` carries the number waiting and the first 50 of them (`id`, `title`), on every core
+- **A server records but doesn't deliver**: with no frontend, its notifications stay pending on it; its desktops' mirrors are what's shown
 
 ## Frontends
 - **No remote logic in a frontend**: the macOS app, the tray and the windows app read the rows, statuses and notifications the CLI gives, and group by `remote`

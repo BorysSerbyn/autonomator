@@ -33,7 +33,7 @@ Back to [[Home]]. See also [[Spec/v6/Scope|v6 Scope]], [[Spec/v6/Technical Requi
 
 ## Notifications from remotes
 - **Shown by the desktops connected to it**: a remote's notifications (system ones, and those its routines and hooks send, including ones to acknowledge) appear on every desktop connected to it, as that desktop's own notifications, saying which remote they're from. Clicking one opens what it's about on that remote (its run, or its link)
-- **In the Notifications screen**: a remote's notifications are listed with mine, each labelled with its remote, and filtered as mine are
+- **In the Notifications screen**: a remote's notifications are listed with mine, each labelled with its remote, and filtered as mine are; the newest and those waiting are there at once, and older ones load from the remote as I scroll, with how many more there are
 - **Acknowledging** one from a remote (its button, opening it, `notifications ack <remote>:<id>`) acknowledges it on the remote, so it's acknowledged on every desktop connected to it
 - **While unreachable**: notifications a remote made while my desktop couldn't reach it aren't shown as desktop notifications when it reconnects; they're in the Notifications screen, and ones still waiting keep the status yellow
 

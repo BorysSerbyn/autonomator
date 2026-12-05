@@ -65,12 +65,16 @@ A remote I can't reach is something that needs me, whether it's rebooting or dow
 - **A grace period before red**: a down server hidden for that long, and one more setting
 - **Unreachable as yellow, or a colour of its own**: yellow means something to acknowledge, and a fifth colour is one more thing to learn
 
-## Decision: acknowledgement is kept by the core that made the notification; delivery by each client
-Several desktops can connect to one remote, and acknowledging is about the thing I had to act on, so it's acknowledged once for all of them. It's also what's simplest: the remote already keeps it and already counts what's waiting in its health, which rolls up as is. Showing a desktop notification is about one screen, so each client keeps that itself, and a remote marks nothing delivered for its clients.
+## Decision: a remote's notifications are a bounded mirror, with a mark for what's been shown
+Several desktops can connect to one remote, and acknowledging is about the thing I had to act on, so it's acknowledged once, on the remote, for all of them. Each desktop keeps a snapshot of a fixed window of the remote's notifications (the newest, the oldest waiting, and counts), fetched again and replaced whole when something changes, and one mark of how far it has shown them. Nothing is merged or reconciled, every part has a known size (the snapshot, each fetch, the status's waiting list), and older notifications are paged from the remote like run history. It's the same pattern as a remote's routine rows.
 
 ### Rejected
-- **Each client keeping acknowledgements**: acknowledging on one desktop would leave the others yellow, the remote's own health couldn't count what waits, and clients would have to sync
+- **Copies kept and reconciled on each desktop**: importing, catching up, settling acknowledgements and pruning, each with its own races, for what a replaced snapshot gives
+- **A numbered event log per remote**: exact, but a log to keep, compact and version
+- **No local state, every list asked live**: a handshake per remote for the Notifications screen, and nothing shown while one is unreachable
+- **Each client keeping acknowledgements**: acknowledging on one desktop would leave the others yellow
 - **Delivery kept on the remote**: the first desktop to show one would mark it delivered, and the others would never show it
+- **Expiring notifications left waiting**: it would quietly change what "needs acknowledgement" means; a remote's waiting list is paged instead
 
 ## Decision: a core serves only its own routines, never its remotes'
 Serving remotes' routines would let one core reach another's through a third, make loops possible (two desktops with each other as remotes) and blur whose problem a reason is. Each client connects to each core it wants.
