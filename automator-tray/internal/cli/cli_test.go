@@ -65,7 +65,7 @@ func TestCallsRunTheCommandsAutomatorUIRuns(t *testing.T) {
 	c := fake(t, `echo "$*" >> '`+log+`'
 case "$*" in
   "update --check --json") echo '{"current":"1.0.0","latest":"v1.1.0","updateAvailable":true,"updated":false,"inProgress":false,"note":"It restarts."}' ;;
-  "notifications list --pending --json") echo '[{"id":"n1","at":"2026-11-17T08:00:00Z","kind":"failure","title":"standup failed","body":"why","routine":"standup","run":"r1","source":"system","waiting":false}]' ;;
+  "notifications list --pending --local --json") echo '[{"id":"n1","at":"2026-11-17T08:00:00Z","kind":"failure","title":"standup failed","body":"why","routine":"standup","run":"r1","source":"system","waiting":false}]' ;;
   *) echo '{}' ;;
 esac`)
 	u, err := c.UpdateCheck()
@@ -87,11 +87,11 @@ esac`)
 	}
 	_, _ = c.Notifications("", 0)
 	b, _ := os.ReadFile(log)
-	want := "update --check --json\nnotifications list --pending --json\nnotifications delivered n1 n2\n" +
+	want := "update --check --json\nnotifications list --pending --local --json\nnotifications delivered n1 n2\n" +
 		"runs show r1 --open\nnotifications open n1 --json\nupdate --detach --json\nupdate progress --json\n" +
-		"notifications list --limit 51 --json\nnotifications list --waiting --limit 51 --json\n" +
-		"notifications list --source system --limit 51 --json\nnotifications list --source run --limit 51 --json\n" +
-		"notifications list --json\n"
+		"notifications list --local --limit 51 --json\nnotifications list --local --waiting --limit 51 --json\n" +
+		"notifications list --local --source system --limit 51 --json\nnotifications list --local --source run --limit 51 --json\n" +
+		"notifications list --local --json\n"
 	if string(b) != want {
 		t.Fatalf("ran:\n%s\nwant:\n%s", b, want)
 	}

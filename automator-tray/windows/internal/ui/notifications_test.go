@@ -15,7 +15,7 @@ import (
 )
 
 // list is the command the screen reads a page with.
-const list = "notifications list --limit 51 --json"
+const list = "notifications list --local --limit 51 --json"
 
 // notificationRows are the screen's rows, in order.
 func notificationRows(n *Notifications) []*linkRow { return all[*linkRow](n.Content()) }
@@ -115,15 +115,15 @@ func TestTheNotificationsScreen(t *testing.T) {
 func TestTheNotificationsFilters(t *testing.T) {
 	f := newFakeCLI(t, map[string]string{
 		list: "@notifications.json",
-		"notifications list --waiting --limit 51 --json":       "[]",
-		"notifications list --source system --limit 51 --json": `[{"id":"n4","at":"2026-11-20T08:00:00Z","kind":"app","source":"system","title":"Updated to 5.1.0"}]`,
-		"notifications list --source run --limit 51 --json":    "[]",
+		"notifications list --local --waiting --limit 51 --json":       "[]",
+		"notifications list --local --source system --limit 51 --json": `[{"id":"n4","at":"2026-11-20T08:00:00Z","kind":"app","source":"system","title":"Updated to 5.1.0"}]`,
+		"notifications list --local --source run --limit 51 --json":    "[]",
 	})
 	n := NewNotifications(f.CLI, now, nil)
 	n.now = noon
 	n.Load()
 	test.Tap(pillNamed(t, n, "System"))
-	f.mustHaveRun(t, "notifications list --source system --limit 51 --json")
+	f.mustHaveRun(t, "notifications list --local --source system --limit 51 --json")
 	if !pillNamed(t, n, "System").chosen || pillNamed(t, n, "Routines & hooks").chosen {
 		t.Fatal("System not the one chosen")
 	}
@@ -141,7 +141,7 @@ func TestTheNotificationsFilters(t *testing.T) {
 		mustShow(t, n.Content(), empty)
 		test.Tap(pillNamed(t, n, name))
 	}
-	f.mustHaveRun(t, "notifications list --waiting --limit 51 --json", "notifications list --source run --limit 51 --json")
+	f.mustHaveRun(t, "notifications list --local --waiting --limit 51 --json", "notifications list --local --source run --limit 51 --json")
 
 	none := NewNotifications(newFakeCLI(t, map[string]string{list: "[]"}).CLI, now, nil)
 	none.Load()
@@ -208,9 +208,9 @@ func TestNotificationPages(t *testing.T) {
 		return "[" + strings.Join(items, ",") + "]"
 	}
 	f := newFakeCLI(t, map[string]string{
-		list:                                    page(1, 51),
-		"notifications list --limit 101 --json": page(1, 60),
-		"notifications list --source system --limit 51 --json": page(1, 3),
+		list: page(1, 51),
+		"notifications list --local --limit 101 --json":                page(1, 60),
+		"notifications list --local --source system --limit 51 --json": page(1, 3),
 	})
 	n := NewNotifications(f.CLI, now, nil)
 	n.now = noon
@@ -220,7 +220,7 @@ func TestNotificationPages(t *testing.T) {
 	}
 	mustNotShow(t, n.Content(), "Note 51")
 	test.Tap(button(t, n.Content(), "Show More"))
-	f.mustHaveRun(t, "notifications list --limit 101 --json")
+	f.mustHaveRun(t, "notifications list --local --limit 101 --json")
 	if rows := notificationRows(n); len(rows) != 60 {
 		t.Fatalf("%d rows after Show More", len(rows))
 	}

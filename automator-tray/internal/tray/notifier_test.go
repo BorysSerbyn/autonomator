@@ -16,7 +16,7 @@ const pending = `[
 // and a click (default action), and marked delivered.
 func TestPendingNotificationsAreDeliveredOnce(t *testing.T) {
 	f := newFakeCLI(t)
-	f.answer("notifications list --pending --json", pending)
+	f.answer("notifications list --pending --local --json", pending)
 	tr, _, n, _ := newTray(t, f)
 	tr.notifier.deliver()
 
@@ -41,10 +41,10 @@ func TestPendingNotificationsAreDeliveredOnce(t *testing.T) {
 // a long-running tray doesn't keep every notification it ever showed.
 func TestShownNotificationsAreForgottenOnceDelivered(t *testing.T) {
 	f := newFakeCLI(t)
-	f.answer("notifications list --pending --json", pending)
+	f.answer("notifications list --pending --local --json", pending)
 	tr, _, _, _ := newTray(t, f)
 	tr.notifier.deliver()
-	f.answer("notifications list --pending --json", "[]")
+	f.answer("notifications list --pending --local --json", "[]")
 	tr.notifier.deliver()
 	tr.notifier.mu.Lock()
 	defer tr.notifier.mu.Unlock()
@@ -56,7 +56,7 @@ func TestShownNotificationsAreForgottenOnceDelivered(t *testing.T) {
 // A note the desktop doesn't take stays pending, and is posted next time.
 func TestUnshownNotificationsStayPending(t *testing.T) {
 	f := newFakeCLI(t)
-	f.answer("notifications list --pending --json", pending)
+	f.answer("notifications list --pending --local --json", pending)
 	tr, _, n, _ := newTray(t, f)
 	n.refuse["standup failed"] = true
 	tr.notifier.deliver()
@@ -73,7 +73,7 @@ func TestUnshownNotificationsStayPending(t *testing.T) {
 // When the core can't be asked, nothing is posted or marked.
 func TestNoDeliveryWhenTheCoreFails(t *testing.T) {
 	f := newFakeCLI(t)
-	f.fail("notifications list --pending --json", "config doesn't load")
+	f.fail("notifications list --pending --local --json", "config doesn't load")
 	tr, _, n, _ := newTray(t, f)
 	tr.notifier.deliver()
 	if n.count() != 0 || len(f.ran()) != 1 {
@@ -86,7 +86,7 @@ func TestNoDeliveryWhenTheCoreFails(t *testing.T) {
 // actions do nothing.
 func TestAClickShowsWhatTheCoreSays(t *testing.T) {
 	f := newFakeCLI(t)
-	f.answer("notifications list --pending --json", strings.TrimSuffix(pending, "\n]")+`,
+	f.answer("notifications list --pending --local --json", strings.TrimSuffix(pending, "\n]")+`,
  {"id":"n3","at":"2026-11-17T08:02:00Z","kind":"app","setup":true,"title":"Finish setting up","body":"Still to do: Model backend"}
 ]`)
 	f.answer("notifications open n1 --json", `{"notification":"n1","action":"show-run","routine":"standup","run":"r-42"}`)
@@ -120,7 +120,7 @@ func TestAClickShowsWhatTheCoreSays(t *testing.T) {
 // A click the core can't follow says why, in its words.
 func TestAClickThatFailsSaysWhy(t *testing.T) {
 	f := newFakeCLI(t)
-	f.answer("notifications list --pending --json", pending)
+	f.answer("notifications list --pending --local --json", pending)
 	f.fail("notifications open n1 --json", "no notification n1")
 	tr, _, n, _ := newTray(t, f)
 	tr.notifier.deliver()
@@ -136,7 +136,7 @@ func TestAClickThatFailsSaysWhy(t *testing.T) {
 // while a click on it still opens it, acknowledging nothing.
 func TestAcknowledgeOnANotification(t *testing.T) {
 	f := newFakeCLI(t)
-	f.answer("notifications list --pending --json", `[{"id":"n7","at":"2026-11-23T09:00:00Z","kind":"run",`+
+	f.answer("notifications list --pending --local --json", `[{"id":"n7","at":"2026-11-23T09:00:00Z","kind":"run",`+
 		`"title":"Door open","routine":"front-door","run":"r-7","urgent":true,"acknowledge":true,"source":"run","waiting":true}]`)
 	f.answer("notifications open n7 --json", `{"notification":"n7","action":"show-run","routine":"front-door","run":"r-7"}`)
 	tr, _, n, w := newTray(t, f)
@@ -159,7 +159,7 @@ func TestAcknowledgeOnANotification(t *testing.T) {
 // A click on one about a link opens the link (open-url), and nothing else.
 func TestAClickOpensItsLink(t *testing.T) {
 	f := newFakeCLI(t)
-	f.answer("notifications list --pending --json", `[{"id":"n9","at":"2026-11-23T09:00:00Z","kind":"run",`+
+	f.answer("notifications list --pending --local --json", `[{"id":"n9","at":"2026-11-23T09:00:00Z","kind":"run",`+
 		`"title":"Review requested","url":"https://github.com/acme/app/pull/7"}]`)
 	f.answer("notifications open n9 --json", `{"notification":"n9","action":"open-url","url":"https://github.com/acme/app/pull/7"}`)
 	tr, _, n, w := newTray(t, f)
@@ -184,7 +184,7 @@ func TestAClickOpensItsLink(t *testing.T) {
 // names no routine or hook, its report (`runs show --open`).
 func TestAClickOnAHooksRunOrAnUnnamedOne(t *testing.T) {
 	f := newFakeCLI(t)
-	f.answer("notifications list --pending --json", pending)
+	f.answer("notifications list --pending --local --json", pending)
 	f.answer("notifications open n1 --json", `{"notification":"n1","action":"show-run","routine":"open-meet","run":"r-9","hook":true}`)
 	f.answer("notifications open n2 --json", `{"notification":"n2","action":"show-run","run":"r-10"}`)
 	tr, _, n, w := newTray(t, f)

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -54,6 +55,14 @@ func (p *pipeRemote) run(_ context.Context, command string, _ map[string]any, _ 
 		b, err := os.ReadFile(p.core.RunStatus())
 		return remote.Ran{Stdout: b}, err
 	}
+	if command == "notifications list" {
+		f, err := notifications.Load(p.core.Notifications())
+		if err != nil {
+			return remote.Ran{}, err
+		}
+		b, err := json.Marshal(f.List(notifications.Filter{}, 0))
+		return remote.Ran{Stdout: b}, err
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.asked[command]++
@@ -77,6 +86,12 @@ func (p *pipeRemote) setRows(command, rows string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.rows[command] = rows
+}
+
+func (p *pipeRemote) revive() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.down = false
 }
 
 func (p *pipeRemote) kill() {

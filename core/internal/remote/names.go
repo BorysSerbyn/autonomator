@@ -9,3 +9,11 @@ func Split(name string) (remoteName, local string) {
 	}
 	return "", name
 }
+
+// Join qualifies a name with its remote: "homelab", "standup" is "homelab:standup"; an empty name stays empty.
+func Join(remoteName, name string) string {
+	if name == "" {
+		return ""
+	}
+	return remoteName + ":" + name
+}

@@ -32,7 +32,7 @@ func (c *clock) set(t time.Time) {
 // validUntil goes red on the next refresh.
 func TestAStatusShowsAndDelivers(t *testing.T) {
 	f := newFakeCLI(t)
-	f.answer("notifications list --pending --json", pending)
+	f.answer("notifications list --pending --local --json", pending)
 	tr, v, n, _ := newTray(t, f)
 	c := &clock{t: fresh}
 	tr.now = c.now
@@ -64,12 +64,12 @@ func TestAStatusShowsAndDelivers(t *testing.T) {
 // notifications; a change does.
 func TestAHeartbeatDoesntAskForNotifications(t *testing.T) {
 	f := newFakeCLI(t)
-	f.answer("notifications list --pending --json", "[]")
+	f.answer("notifications list --pending --local --json", "[]")
 	tr, _, _, _ := newTray(t, f)
 	asks := func() int {
 		n := 0
 		for _, c := range f.ran() {
-			if c == "notifications list --pending --json" {
+			if c == "notifications list --pending --local --json" {
 				n++
 			}
 		}

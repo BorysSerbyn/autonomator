@@ -164,7 +164,7 @@ import Testing
 }
 
 @Test func decodesPendingNotifications() throws {
-    // `notifications list --pending --json`.
+    // `notifications list --pending --local --json`.
     let json = """
         [{"id":"a","at":"2026-11-19T09:21:03.5-05:00","kind":"failure","title":"standup failed","body":"timed out",
           "routine":"standup","run":"standup/2026-11-19T092001","source":"system","waiting":false},
@@ -992,8 +992,8 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
 @MainActor
 @Test func notificationsLoadAPageAndShowMore() async throws {
     let (cli, log) = try scriptedCLI([
-        "notifications list --limit 51 --json": notesJSON(51),
-        "notifications list --limit 101 --json": notesJSON(60),
+        "notifications list --local --limit 51 --json": notesJSON(51),
+        "notifications list --local --limit 101 --json": notesJSON(60),
     ])
     let model = NotificationsModel(cli: cli)
     await model.update(try waitingStatus(["n7", "n8"]))
@@ -1002,16 +1002,17 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     #expect(model.notes.count == 50 && model.more && model.notes.first?.id == "n1")
     await model.showMore()
     #expect(model.notes.count == 60 && !model.more)
-    #expect(ran(log) == ["notifications list --limit 51 --json", "notifications list --limit 101 --json"])
+    #expect(
+        ran(log) == ["notifications list --local --limit 51 --json", "notifications list --local --limit 101 --json"])
 }
 
 @MainActor
 @Test func aPillFiltersAndChosenAgainShowsEveryOne() async throws {
     let (cli, log) = try scriptedCLI([
-        "notifications list --limit 51 --json": notesJSON(3),
-        "notifications list --waiting --limit 51 --json": waitingNote,
-        "notifications list --source system --limit 51 --json": notesJSON(2),
-        "notifications list --source run --limit 51 --json": "[]",
+        "notifications list --local --limit 51 --json": notesJSON(3),
+        "notifications list --local --waiting --limit 51 --json": waitingNote,
+        "notifications list --local --source system --limit 51 --json": notesJSON(2),
+        "notifications list --local --source run --limit 51 --json": "[]",
     ])
     let model = NotificationsModel(cli: cli)
     await model.load()
@@ -1025,16 +1026,16 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     #expect(model.filter == nil && model.notes.count == 3)
     #expect(
         ran(log) == [
-            "notifications list --limit 51 --json", "notifications list --waiting --limit 51 --json",
-            "notifications list --source system --limit 51 --json",
-            "notifications list --source run --limit 51 --json", "notifications list --limit 51 --json",
+            "notifications list --local --limit 51 --json", "notifications list --local --waiting --limit 51 --json",
+            "notifications list --local --source system --limit 51 --json",
+            "notifications list --local --source run --limit 51 --json", "notifications list --local --limit 51 --json",
         ])
 }
 
 @MainActor
 @Test func acknowledgingAndClickingRunTheCoresCommands() async throws {
     let (cli, log) = try scriptedCLI([
-        "notifications list --limit 51 --json": waitingNote,
+        "notifications list --local --limit 51 --json": waitingNote,
         "notifications ack n7 --json": #"{"acknowledged":[]}"#,
         "notifications ack --all --json": "!the notifications file is locked",
         "notifications open n7 --json":
@@ -1049,15 +1050,16 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     #expect(click?.action == .show_hyphen_run && click?.routine == "marco-scout" && model.error == nil)
     #expect(
         ran(log) == [
-            "notifications ack n7 --json", "notifications list --limit 51 --json",
-            "notifications ack --all --json", "notifications list --limit 51 --json",
+            "notifications ack n7 --json", "notifications list --local --limit 51 --json",
+            "notifications ack --all --json", "notifications list --local --limit 51 --json",
             "notifications open n7 --json",
         ])
 }
 
 @MainActor
 @Test func notificationsSayWhyTheyCouldntBeRead() async throws {
-    let (cli, _) = try scriptedCLI(["notifications list --limit 51 --json": "!the notifications file is locked"])
+    let (cli, _) = try scriptedCLI(["notifications list --local --limit 51 --json": "!the notifications file is locked"]
+    )
     let model = NotificationsModel(cli: cli)
     await model.load()
     #expect(model.loaded && model.notes.isEmpty && model.loadError == "the notifications file is locked")

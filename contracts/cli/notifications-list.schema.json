@@ -77,6 +77,10 @@
       "waiting": {
         "type": "boolean",
         "description": "Waiting is true while it waits for me to acknowledge it."
+      },
+      "remote": {
+        "type": "string",
+        "description": "Remote is the remote that made it, for a copy of a remote's notification (\"\": this core's own)."
       }
     },
     "additionalProperties": false,
