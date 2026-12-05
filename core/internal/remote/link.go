@@ -11,11 +11,12 @@ import (
 
 const silenceLimit = 45 * time.Second
 
-// LinkState is a link's state, as it changes.
+// LinkState is a link's state, as it changes; Client is the session while connected.
 type LinkState struct {
 	State   runstatus.RemoteState
 	Problem string
 	Hello   *Hello
+	Client  *Client
 }
 
 // Link keeps a session with a remote open, reconnecting as it drops.
@@ -46,6 +47,15 @@ func (l *Link) Run(ctx context.Context) {
 			l.onState(s)
 		}
 	}
+	wait := func() bool {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(backoff):
+		}
+		backoff = min(2*backoff, l.maxBackoff)
+		return true
+	}
 	for ctx.Err() == nil {
 		c, err := Dial(ctx, l.transport)
 		if ctx.Err() != nil {
@@ -58,63 +68,52 @@ func (l *Link) Run(ctx context.Context) {
 				s = LinkState{State: runstatus.RemoteIncompatible, Problem: err.Error(), Hello: &incompatible.Theirs}
 			}
 			report(s)
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(backoff):
-			}
-			backoff = min(2*backoff, l.maxBackoff)
+			wait()
 			continue
 		}
-		backoff = l.minBackoff
-		report(LinkState{State: runstatus.RemoteConnected, Hello: &c.Hello})
-		ended := l.follow(ctx, c)
+		started, awake := l.now(), time.Now()
+		report(LinkState{State: runstatus.RemoteConnected, Hello: &c.Hello, Client: c})
+		silent := l.follow(ctx, c)
 		_ = c.Close()
 		switch {
 		case ctx.Err() != nil:
-		case ended == silent:
-			report(LinkState{State: runstatus.RemoteUnreachable, Problem: "no word from it for " + silenceLimit.String()})
-		case ended == dropped:
-			select {
-			case <-ctx.Done():
-			case <-time.After(l.minBackoff):
+			return
+		case l.slept(awake):
+			if r, ok := l.transport.(interface{ Reset() }); ok {
+				r.Reset()
 			}
+		case silent:
+			report(LinkState{State: runstatus.RemoteUnreachable, Problem: "no word from it for " + silenceLimit.String()})
+		default:
+			if l.now().Sub(started) >= l.maxBackoff {
+				backoff = l.minBackoff
+			}
+			wait()
 		}
 	}
 }
 
-type ending int
-
-const (
-	dropped ending = iota
-	silent
-	woke
-)
-
-func (l *Link) follow(ctx context.Context, c *Client) ending {
+func (l *Link) follow(ctx context.Context, c *Client) (silent bool) {
 	check := time.NewTicker(l.check)
 	defer check.Stop()
-	lastSeen, lastCheck := l.now(), time.Now()
+	lastSeen, awake := l.now(), time.Now()
 	for {
 		select {
 		case <-ctx.Done():
-			return dropped
+			return false
 		case m, ok := <-c.Events():
-			if !ok && l.slept(lastCheck) {
-				return woke
-			}
 			if !ok {
-				return dropped
+				return false
 			}
 			lastSeen = l.now()
 			l.onMessage(m)
 		case <-check.C:
-			if l.slept(lastCheck) {
-				return woke
+			if l.slept(awake) {
+				return false
 			}
-			lastCheck = time.Now()
+			awake = time.Now()
 			if l.now().Sub(lastSeen) > silenceLimit {
-				return silent
+				return true
 			}
 		}
 	}

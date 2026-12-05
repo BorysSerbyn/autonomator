@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -40,16 +41,51 @@ type Command struct {
 	Hint string
 }
 
+// SSHTransport is the system's ssh to a destination, sharing one connection
+// per destination where it can (in controlDir).
+type SSHTransport struct {
+	Command
+	reset []string
+}
+
 // SSH is the transport through the system's ssh to a destination, whose
 // command (autono, or its path) runs serve.
-func SSH(ssh, destination, command string, readOnly bool, controlDir string) Command {
-	args := append([]string{"-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ServerAliveInterval=15"},
-		controlOptions(controlDir)...)
-	args = append(args, "--", destination, command, "serve")
+func SSH(ssh, destination, command string, readOnly bool, controlDir string) SSHTransport {
+	control := controlOptions(controlDir)
+	opts := append([]string{"-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ServerAliveInterval=15",
+		"-o", "ConnectTimeout=10"}, control...)
+	args := append(slices.Clone(opts), "--", destination, shellWord(command), "serve")
 	if readOnly {
 		args = append(args, "--read-only")
 	}
-	return Command{Path: ssh, Args: args, Hint: "run `ssh " + destination + "` yourself to see why"}
+	t := SSHTransport{Command: Command{Path: ssh, Args: args, Hint: "run `ssh " + destination + "` yourself to see why"}}
+	if len(control) > 0 {
+		t.reset = append(append([]string{"-O", "exit"}, control...), "--", destination)
+	}
+	return t
+}
+
+// Reset ends the shared connection, which may be dead after a sleep.
+func (t SSHTransport) Reset() {
+	if len(t.reset) == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, t.Path, t.reset...)
+	cmd.Env = append(os.Environ(), t.Env...)
+	noWindow(cmd)
+	_ = cmd.Run()
+}
+
+func shellWord(s string) string {
+	if rest, ok := strings.CutPrefix(s, "~/"); ok {
+		return "~/" + shellWord(rest)
+	}
+	if s != "" && strings.Trim(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./-") == "" {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // Dial starts the command.
@@ -135,17 +171,24 @@ func (t *tail) lastLine() string {
 	return strings.TrimSpace(lines[len(lines)-1])
 }
 
+var helloTimeout = 20 * time.Second
+
 // Client is a session with a remote's serve.
 type Client struct {
 	Hello   Hello
 	conn    *Conn
 	stream  io.ReadWriteCloser
 	events  chan Message
+	more    chan struct{}
+	closing chan struct{}
 	done    chan struct{}
 	mu      sync.Mutex
+	queue   []Message
+	ended   bool
 	nextID  int
 	pending map[int]chan Response
 	err     error
+	once    sync.Once
 }
 
 // Dial opens a session: its hello must be this app's, on this protocol.
@@ -154,9 +197,11 @@ func Dial(ctx context.Context, t Transport) (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrUnreachable, err)
 	}
-	c := &Client{conn: NewConn(stream, stream), stream: stream, events: make(chan Message, 64),
-		done: make(chan struct{}), pending: map[int]chan Response{}}
-	stop := context.AfterFunc(ctx, func() { _ = stream.Close() })
+	c := &Client{conn: NewConn(stream, stream), stream: stream, events: make(chan Message), more: make(chan struct{}, 1),
+		closing: make(chan struct{}), done: make(chan struct{}), pending: map[int]chan Response{}}
+	waiting, cancel := context.WithTimeout(ctx, helloTimeout)
+	defer cancel()
+	stop := context.AfterFunc(waiting, func() { _ = stream.Close() })
 	var hello Message
 	err = c.conn.Receive(&hello)
 	stop()
@@ -164,7 +209,13 @@ func Dial(ctx context.Context, t Transport) (*Client, error) {
 		err = errors.New("its first message wasn't hello")
 	}
 	if err != nil {
-		if closed := stream.Close(); closed != nil {
+		closed := stream.Close()
+		switch {
+		case ctx.Err() != nil:
+			return nil, ctx.Err()
+		case waiting.Err() != nil:
+			err = fmt.Errorf("no answer within %s", helloTimeout)
+		case closed != nil:
 			err = closed
 		}
 		return nil, fmt.Errorf("%w: %w", ErrUnreachable, err)
@@ -176,6 +227,7 @@ func Dial(ctx context.Context, t Transport) (*Client, error) {
 		return nil, &IncompatibleError{Theirs: c.Hello, Ours: ours}
 	}
 	go c.read()
+	go c.pump()
 	return c, nil
 }
 
@@ -187,10 +239,10 @@ func (c *Client) read() {
 			break
 		}
 		if m.Type != "response" || m.Response == nil {
-			select {
-			case c.events <- m:
-			default:
-			}
+			c.mu.Lock()
+			c.queue = append(c.queue, m)
+			c.mu.Unlock()
+			c.signal()
 			continue
 		}
 		c.mu.Lock()
@@ -205,10 +257,40 @@ func (c *Client) read() {
 		err = closed
 	}
 	c.mu.Lock()
-	c.err = fmt.Errorf("%w: %w", ErrUnreachable, err)
+	c.err, c.ended = fmt.Errorf("%w: %w", ErrUnreachable, err), true
 	c.mu.Unlock()
-	close(c.events)
 	close(c.done)
+	c.signal()
+}
+
+func (c *Client) signal() {
+	select {
+	case c.more <- struct{}{}:
+	default:
+	}
+}
+
+func (c *Client) pump() {
+	defer close(c.events)
+	for {
+		c.mu.Lock()
+		queued, ended := c.queue, c.ended
+		c.queue = nil
+		c.mu.Unlock()
+		for _, m := range queued {
+			select {
+			case c.events <- m:
+			case <-c.closing:
+				return
+			}
+		}
+		if ended && len(queued) == 0 {
+			return
+		}
+		if len(queued) == 0 {
+			<-c.more
+		}
+	}
 }
 
 // Do runs a command on the remote and returns its answer.
@@ -219,7 +301,13 @@ func (c *Client) Do(ctx context.Context, command string, args map[string]any) (R
 	id := c.nextID
 	c.pending[id] = answer
 	c.mu.Unlock()
+	forget := func() {
+		c.mu.Lock()
+		delete(c.pending, id)
+		c.mu.Unlock()
+	}
 	if err := c.conn.Send(Request{ID: id, Command: command, Args: args}); err != nil {
+		forget()
 		return Response{}, fmt.Errorf("%w: %w", ErrUnreachable, err)
 	}
 	select {
@@ -228,14 +316,12 @@ func (c *Client) Do(ctx context.Context, command string, args map[string]any) (R
 	case <-c.done:
 		return Response{}, c.Err()
 	case <-ctx.Done():
-		c.mu.Lock()
-		delete(c.pending, id)
-		c.mu.Unlock()
+		forget()
 		return Response{}, ctx.Err()
 	}
 }
 
-// Events are what the remote sends unasked; closed when the session ends.
+// Events are what the remote sends unasked, none dropped; closed once the session has ended and they're all read.
 func (c *Client) Events() <-chan Message { return c.events }
 
 // Done is closed when the session ends.
@@ -248,8 +334,11 @@ func (c *Client) Err() error {
 	return c.err
 }
 
-// Close ends the session.
-func (c *Client) Close() error { return c.stream.Close() }
+// Close ends the session; events not read yet are dropped.
+func (c *Client) Close() error {
+	c.once.Do(func() { close(c.closing) })
+	return c.stream.Close()
+}
 
 // Once opens a session, runs one command and closes it.
 func Once(ctx context.Context, t Transport, command string, args map[string]any) (Response, error) {

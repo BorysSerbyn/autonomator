@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -58,7 +60,16 @@ type fakeTransport struct {
 	dials    int
 	fail     func(dial int) bool
 	hello    *Hello
+	mute     bool
+	drop     bool
+	resets   int
 	sessions []func()
+}
+
+func (f *fakeTransport) Reset() {
+	f.mu.Lock()
+	f.resets++
+	f.mu.Unlock()
 }
 
 func (f *fakeTransport) Dial() (io.ReadWriteCloser, error) {
@@ -75,10 +86,19 @@ func (f *fakeTransport) Dial() (io.ReadWriteCloser, error) {
 	f.mu.Lock()
 	f.sessions = append(f.sessions, end)
 	f.mu.Unlock()
-	if f.hello != nil {
+	if f.hello != nil || f.mute || f.drop {
+		hello := f.hello
+		if f.drop {
+			hello = &Hello{App: product.Name, BundleID: product.BundleID(), Protocol: Protocol}
+		}
 		go func() {
-			b, _ := json.Marshal(Message{Type: "hello", Hello: f.hello})
-			_, _ = toClient.Write(append(b, '\n'))
+			if hello != nil {
+				b, _ := json.Marshal(Message{Type: "hello", Hello: hello})
+				_, _ = toClient.Write(append(b, '\n'))
+			}
+			if f.drop {
+				end()
+			}
 			_, _ = io.Copy(io.Discard, fromClient)
 		}()
 		return &stream{Reader: fromServer, toServer: toServer, end: end}, nil
@@ -150,20 +170,30 @@ func TestDialErrors(t *testing.T) {
 	}
 }
 
-func fakeSSH(t *testing.T, mode string) (Command, string) {
+func shortDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("/tmp", "c")
+	if err != nil {
+		return t.TempDir()
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
+}
+
+func fakeSSH(t *testing.T, mode, command string) (SSHTransport, string) {
 	t.Helper()
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
 	argsFile := filepath.Join(t.TempDir(), "args.json")
-	ssh := SSH(exe, "me@homelab", "/opt/autono/autono", true, filepath.Join(t.TempDir(), "ssh"))
+	ssh := SSH(exe, "me@homelab", command, true, filepath.Join(shortDir(t), "ssh"))
 	ssh.Env = []string{fakeSSHEnv + "=" + mode, fakeSSHArgs + "=" + argsFile}
 	return ssh, argsFile
 }
 
 func TestSSH(t *testing.T) {
-	ssh, argsFile := fakeSSH(t, "serve")
+	ssh, argsFile := fakeSSH(t, "serve", "/opt/my apps/autono")
 	res, err := Once(context.Background(), ssh, "routines list", nil)
 	if err != nil || string(res.Output) != `["served"]` {
 		t.Fatalf("%v %+v", err, res)
@@ -174,10 +204,10 @@ func TestSSH(t *testing.T) {
 		t.Fatalf("%v %s", err, raw)
 	}
 	at := slices.Index(args, "--")
-	if at < 0 || !slices.Equal(args[at:], []string{"--", "me@homelab", "/opt/autono/autono", "serve", "--read-only"}) {
+	if at < 0 || !slices.Equal(args[at:], []string{"--", "me@homelab", "'/opt/my apps/autono'", "serve", "--read-only"}) {
 		t.Fatalf("%q", args)
 	}
-	for _, opt := range []string{"BatchMode=yes", "StrictHostKeyChecking=yes", "ServerAliveInterval=15"} {
+	for _, opt := range []string{"BatchMode=yes", "StrictHostKeyChecking=yes", "ServerAliveInterval=15", "ConnectTimeout=10"} {
 		if i := slices.Index(args, opt); i < 1 || args[i-1] != "-o" || i > at {
 			t.Errorf("no -o %s: %q", opt, args)
 		}
@@ -186,12 +216,83 @@ func TestSSH(t *testing.T) {
 		t.Errorf("control options: %q", args)
 	}
 
-	failing, _ := fakeSSH(t, "fail")
+	failing, _ := fakeSSH(t, "fail", "autono")
 	_, err = Once(context.Background(), failing, "status", nil)
 	if !errors.Is(err, ErrUnreachable) || !strings.Contains(err.Error(), "Host key verification failed") || !strings.Contains(err.Error(), "run `ssh me@homelab` yourself") {
 		t.Fatalf("%v", err)
 	}
 }
+
+func TestShellWord(t *testing.T) {
+	for in, want := range map[string]string{
+		"autono": "autono", "/opt/autono/bin/autono": "/opt/autono/bin/autono", "~/bin/autono": "~/bin/autono",
+		"/opt/my apps/autono": "'/opt/my apps/autono'", "~/my apps/autono": "~/'my apps/autono'",
+		"autono; rm -rf ~": "'autono; rm -rf ~'", "it's": `'it'\''s'`, "~root/autono": "'~root/autono'", "": "''",
+	} {
+		if got := shellWord(in); got != want {
+			t.Errorf("%q: %s, want %s", in, got, want)
+		}
+	}
+}
+
+func TestHelloTimeout(t *testing.T) {
+	was := helloTimeout
+	helloTimeout = 50 * time.Millisecond
+	t.Cleanup(func() { helloTimeout = was })
+	if _, err := Dial(context.Background(), &fakeTransport{t: t, mute: true}); !errors.Is(err, ErrUnreachable) || !strings.Contains(err.Error(), "no answer") {
+		t.Fatalf("%v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(10*time.Millisecond, cancel)
+	if _, err := Dial(ctx, &fakeTransport{t: t, mute: true}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled: %v", err)
+	}
+}
+
+func TestEventsAreNeverDropped(t *testing.T) {
+	dir := t.TempDir()
+	notes := filepath.Join(dir, "notifications.json")
+	fromServer, toClient := io.Pipe()
+	fromClient, toServer := io.Pipe()
+	srv := &Server{In: fromClient, Out: toClient, RunStatus: filepath.Join(dir, "run-status.json"), Notifications: notes,
+		Poll: 5 * time.Millisecond, Ping: time.Hour, Run: answering(`[]`)}
+	go func() {
+		_ = srv.Serve(context.Background())
+		_ = toClient.Close()
+	}()
+	end := func() { _ = toClient.Close(); _ = fromClient.Close() }
+	c, err := Dial(context.Background(), transportOf{&stream{Reader: fromServer, toServer: toServer, end: end}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ns []notifications.Notification
+	for i := range 200 {
+		ns = append(ns, notifications.Notification{ID: fmt.Sprint(i), At: time.Now(), Kind: notifications.KindApp})
+	}
+	if err := atomicfile.WriteJSON(notes, notifications.File{SchemaVersion: notifications.SchemaVersion, Notifications: ns}); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if res, err := c.Do(context.Background(), "routines list", nil); err != nil || string(res.Output) != "[]" {
+		t.Fatalf("an answer behind unread events: %v %+v", err, res)
+	}
+	got := 0
+	for got < len(ns) {
+		select {
+		case m := <-c.Events():
+			if m.Type == "notification" {
+				got++
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%d of %d notifications", got, len(ns))
+		}
+	}
+	_ = c.Close()
+}
+
+type transportOf struct{ s io.ReadWriteCloser }
+
+func (t transportOf) Dial() (io.ReadWriteCloser, error) { return t.s, nil }
 
 type recorder struct {
 	mu     sync.Mutex
@@ -252,20 +353,57 @@ func (r *recorder) waitFor(t *testing.T, want ...runstatus.RemoteState) {
 }
 
 type clock struct {
-	mu  sync.Mutex
-	now time.Time
+	mu    sync.Mutex
+	now   time.Time
+	reads int
 }
 
 func (c *clock) read() time.Time {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.reads++
 	return c.now
 }
 
-func (c *clock) advance(d time.Duration) {
+func (c *clock) advance(d time.Duration) int {
 	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.now = c.now.Add(d)
-	c.mu.Unlock()
+	return c.reads
+}
+
+func (c *clock) readSince(t *testing.T, reads, more int) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		c.mu.Lock()
+		n := c.reads
+		c.mu.Unlock()
+		if n >= reads+more {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the link stopped checking")
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+type sleeper struct {
+	mu     sync.Mutex
+	wokeAt time.Time
+}
+
+func (s *sleeper) slept(since time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.wokeAt.After(since)
+}
+
+func (s *sleeper) wake() {
+	s.mu.Lock()
+	s.wokeAt = time.Now()
+	s.mu.Unlock()
 }
 
 func runLink(t *testing.T, f *fakeTransport, slept func(time.Time) bool) (*recorder, *clock) {
@@ -273,7 +411,8 @@ func runLink(t *testing.T, f *fakeTransport, slept func(time.Time) bool) (*recor
 	r := newRecorder()
 	clk := &clock{now: time.Now()}
 	l := NewLink(f, r.state, r.message)
-	l.now, l.check, l.minBackoff, l.maxBackoff = clk.read, 5*time.Millisecond, 10*time.Millisecond, 40*time.Millisecond
+	l.now, l.check, l.minBackoff, l.maxBackoff = clk.read, 5*time.Millisecond, 10*time.Millisecond, 80*time.Millisecond
+	l.slept = func(time.Time) bool { return false }
 	if slept != nil {
 		l.slept = slept
 	}
@@ -295,6 +434,12 @@ func TestLinkReconnects(t *testing.T) {
 	r, _ := runLink(t, f, nil)
 	connected, unreachable := runstatus.RemoteConnected, runstatus.RemoteUnreachable
 	r.waitFor(t, unreachable, connected)
+	if r.at(1).Client == nil {
+		t.Fatal("no session to send requests over")
+	}
+	if res, err := r.at(1).Client.Do(context.Background(), "runs", nil); err != nil || res.ExitCode != 0 {
+		t.Fatalf("%v %+v", err, res)
+	}
 	f.kill()
 	r.waitFor(t, unreachable, connected, unreachable, connected)
 	if s := r.at(2); !strings.Contains(s.Problem, "connection refused") {
@@ -310,12 +455,28 @@ func TestLinkDropRetriesBeforeUnreachable(t *testing.T) {
 	r.waitFor(t, runstatus.RemoteConnected, runstatus.RemoteConnected)
 }
 
+func TestLinkBacksOffFromAcceptThenDrop(t *testing.T) {
+	f := &fakeTransport{t: t, drop: true}
+	r, _ := runLink(t, f, nil)
+	var at []time.Time
+	for len(at) < 6 {
+		select {
+		case <-r.seen:
+			at = append(at, time.Now())
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%d connections", len(at))
+		}
+	}
+	if gap := at[5].Sub(at[4]); gap < 70*time.Millisecond {
+		t.Fatalf("reconnecting every %s", gap)
+	}
+}
+
 func TestLinkSilence(t *testing.T) {
 	f := &fakeTransport{t: t}
 	r, clk := runLink(t, f, nil)
 	r.waitFor(t, runstatus.RemoteConnected)
-	clk.advance(silenceLimit - time.Second)
-	time.Sleep(30 * time.Millisecond)
+	clk.readSince(t, clk.advance(silenceLimit-time.Second), 3)
 	if n := r.count(); n != 1 {
 		t.Fatalf("%d state changes before the limit", n)
 	}
@@ -327,30 +488,39 @@ func TestLinkSilence(t *testing.T) {
 }
 
 func TestLinkWake(t *testing.T) {
-	var mu sync.Mutex
-	asleep := false
-	slept := func(time.Time) bool {
-		mu.Lock()
-		defer mu.Unlock()
-		was := asleep
-		asleep = false
-		return was
-	}
-	wake := func() {
-		mu.Lock()
-		asleep = true
-		mu.Unlock()
-	}
+	sl := &sleeper{}
 	f := &fakeTransport{t: t}
-	r, _ := runLink(t, f, slept)
-	r.waitFor(t, runstatus.RemoteConnected)
-	wake()
-	r.waitFor(t, runstatus.RemoteConnected, runstatus.RemoteConnected)
+	r, _ := runLink(t, f, sl.slept)
+	connected := runstatus.RemoteConnected
+	r.waitFor(t, connected)
+	sl.wake()
+	r.waitFor(t, connected, connected)
 
+	f.kill()
+	sl.wake()
+	r.waitFor(t, connected, connected, connected)
 	f.mu.Lock()
+	resets := f.resets
 	next := f.dials + 1
 	f.fail = func(n int) bool { return n == next }
 	f.mu.Unlock()
-	wake()
-	r.waitFor(t, runstatus.RemoteConnected, runstatus.RemoteConnected, runstatus.RemoteUnreachable)
+	if resets != 2 {
+		t.Fatalf("%d resets of the shared connection", resets)
+	}
+	sl.wake()
+	r.waitFor(t, connected, connected, connected, runstatus.RemoteUnreachable, connected)
+}
+
+func TestControlPathFits(t *testing.T) {
+	if len(controlOptions("x")) == 0 {
+		t.Skip("no connection sharing on this OS")
+	}
+	short := shortDir(t)
+	if opts := controlOptions(filepath.Join(short, "ssh")); len(opts) == 0 {
+		t.Error("no sharing in a short folder")
+	}
+	long := filepath.Join(short, strings.Repeat("a", 50))
+	if opts := controlOptions(long); len(opts) != 0 {
+		t.Errorf("a control path too long for a socket: %q", opts)
+	}
 }

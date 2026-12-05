@@ -375,6 +375,7 @@ func TestSignInPrepares(t *testing.T) {
 		Secrets: []pluginapi.SecretSpec{{Name: "token", Prompt: "the token"}},
 	}}
 	a := enginetest.Load(t, cfg, p)
+	t.Cleanup(func() { _ = logout(a, "pt-app") })
 	var out bytes.Buffer
 	ui := &terminalUI{prompt: &prompt{in: bufio.NewReader(strings.NewReader("n\n")), out: &out}}
 	if err := login(context.Background(), a, "pt-app", ui); err == nil || strings.Contains(out.String(), "Paste the token") {
