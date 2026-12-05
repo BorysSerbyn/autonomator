@@ -96,7 +96,7 @@ func printStatus(w io.Writer, s *runstatus.Status) {
 	} else {
 		fmt.Fprintln(w, s.Health)
 	}
-	if s.ValidUntil == nil || time.Now().After(*s.ValidUntil) {
+	if !s.SchedulerAlive(time.Now()) {
 		fmt.Fprintf(w, "The scheduler isn't responding (no recent heartbeat): `%s login-items start` starts it, `%s doctor` says more.\n",
 			product.Command, product.Command)
 	}

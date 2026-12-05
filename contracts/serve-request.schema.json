@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "serve-request.schema.json",
+  "properties": {
+    "id": {
+      "type": "integer"
+    },
+    "command": {
+      "type": "string"
+    },
+    "args": {
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "id",
+    "command"
+  ],
+  "title": "Serve request",
+  "description": "One line a client sends `serve`: Request is a CLI command for serve to run."
+}

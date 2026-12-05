@@ -33,8 +33,11 @@ func newStartCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if err := a.CheckRun(x, dryRun); err != nil {
+				return err
+			}
 			out := StartOutput{Routine: x.Name(), DryRun: dryRun, Log: a.Layout.StartLog()}
-			if err := startDetachedRun(a, x.Name(), dryRun, out.Log); err != nil {
+			if err := startDetached(a, withDryRun([]string{"run", x.Name()}, dryRun)); err != nil {
 				return err
 			}
 			if wantsJSON(cmd) {
@@ -53,22 +56,24 @@ func newStartCmd() *cobra.Command {
 	return cmd
 }
 
-// startDetachedRun runs `run <routine>` detached, appending its output to log.
-func startDetachedRun(a *engine.App, name string, dryRun bool, log string) error {
+func withDryRun(args []string, dryRun bool) []string {
+	if dryRun {
+		return append(args, "--dry-run")
+	}
+	return args
+}
+
+func startDetached(a *engine.App, args []string) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	logf, err := os.OpenFile(log, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	logf, err := os.OpenFile(a.Layout.StartLog(), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = logf.Close() }()
-	args := []string{"--config", a.Layout.Config(), "run", name}
-	if dryRun {
-		args = append(args, "--dry-run")
-	}
-	cmd := exec.Command(exe, args...)
+	cmd := exec.Command(exe, append([]string{"--config", a.Layout.Config()}, args...)...)
 	cmd.Stdout, cmd.Stderr = logf, logf
 	detach(cmd)
 	if err := cmd.Start(); err != nil {

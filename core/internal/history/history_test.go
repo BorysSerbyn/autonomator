@@ -99,3 +99,15 @@ func TestPrune(t *testing.T) {
 		t.Fatalf("pruning a missing history: %v", err)
 	}
 }
+
+func TestNamesStayInTheHistory(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"../x", "a/b", `a\b`, "*", "a?", "[a]", ".."} {
+		if _, err := List(dir, Filter{Routine: name}); err == nil {
+			t.Errorf("listed %q", name)
+		}
+		if _, err := Get(dir, name+"/2026-11-19T092022"); err == nil || errors.Is(err, ErrNotFound) {
+			t.Errorf("got %q: %v", name, err)
+		}
+	}
+}

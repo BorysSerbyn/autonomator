@@ -1,0 +1,167 @@
+package cli
+
+import (
+	"bytes"
+	"os"
+	"os/exec"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/remote"
+)
+
+type serveClient struct {
+	conn   *remote.Conn
+	cmd    *exec.Cmd
+	hello  *remote.Hello
+	nextID int
+}
+
+func startServe(t *testing.T, cfg string, readOnly bool, prepare ...func(*exec.Cmd)) *serveClient {
+	t.Helper()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"--config", cfg, "serve"}
+	if readOnly {
+		args = append(args, "--read-only")
+	}
+	cmd := exec.Command(exe, args...)
+	cmd.Env = append(os.Environ(), cliEnv+"=1")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	for _, p := range prepare {
+		p(cmd)
+	}
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	c := &serveClient{conn: remote.NewConn(stdout, stdin), cmd: cmd}
+	t.Cleanup(func() {
+		_ = stdin.Close()
+		done := make(chan struct{})
+		go func() {
+			_ = cmd.Wait()
+			close(done)
+		}()
+		select {
+		case <-done:
+		case <-time.After(10 * time.Second):
+			_ = cmd.Process.Kill()
+			t.Errorf("serve didn't end with its session:\n%s", stderr.String())
+		}
+	})
+	var m remote.Message
+	if err := c.conn.Receive(&m); err != nil || m.Type != "hello" {
+		t.Fatalf("%v %+v\n%s", err, m, stderr.String())
+	}
+	c.hello = m.Hello
+	return c
+}
+
+func (c *serveClient) ask(t *testing.T, command string, args map[string]any) remote.Response {
+	t.Helper()
+	c.nextID++
+	if err := c.conn.Send(remote.Request{ID: c.nextID, Command: command, Args: args}); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		var m remote.Message
+		if err := c.conn.Receive(&m); err != nil {
+			t.Fatal(err)
+		}
+		if m.Type == "response" {
+			if m.Response.ID != c.nextID {
+				t.Fatalf("answered %d, asked %d", m.Response.ID, c.nextID)
+			}
+			return *m.Response
+		}
+	}
+}
+
+func TestServe(t *testing.T) {
+	a, _ := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
+	cfg := a.Layout.Config()
+	c := startServe(t, cfg, false)
+	if h := c.hello; h.App != product.Name || h.BundleID != product.BundleID() || h.Protocol != remote.Protocol || h.ReadOnly {
+		t.Fatalf("%+v", h)
+	}
+	if res := c.ask(t, "routines list", nil); res.ExitCode != 0 || !strings.Contains(string(res.Output), `"standup"`) {
+		t.Fatalf("%+v", res)
+	}
+	if res := c.ask(t, "routines pause", map[string]any{"routine": "standup"}); res.ExitCode != 0 {
+		t.Fatalf("%+v", res)
+	}
+	for _, args := range []map[string]any{{"routine": "standup", "config": "/elsewhere"}, {"routine": "standup", "--config": "/elsewhere"}, {"routine": "standup", "source": "Go."}} {
+		if res := c.ask(t, "routines show", args); res.ExitCode == 0 || !strings.Contains(res.Error, "unknown argument") {
+			t.Errorf("%v: %+v", args, res)
+		}
+	}
+	if res := c.ask(t, "routines show", map[string]any{"routine": "--config=/elsewhere"}); res.ExitCode == 0 || !strings.Contains(res.Error, "--config=/elsewhere") {
+		t.Errorf("a positional argument was taken as a flag: %+v", res)
+	}
+	if res := c.ask(t, "routines logs", map[string]any{"routine": "standup", "out": "/tmp/x.zip"}); res.ExitCode == 0 || !strings.Contains(res.Error, "unknown argument") {
+		t.Errorf("logs took --out: %+v", res)
+	}
+	if res := c.ask(t, "routines show", map[string]any{"routine": "homelab:standup"}); res.ExitCode == 0 || !strings.Contains(res.Error, "this core only") {
+		t.Errorf("a remote's routine: %+v", res)
+	}
+	if res := c.ask(t, "runs", map[string]any{"routine": "../../elsewhere"}); res.ExitCode == 0 {
+		t.Errorf("runs read outside the history: %+v", res)
+	}
+	if res := c.ask(t, "routines delete", map[string]any{"routine": "standup"}); res.ExitCode == 0 || !strings.Contains(res.Error, "doesn't run") {
+		t.Errorf("%+v", res)
+	}
+
+	ro := startServe(t, cfg, true)
+	if !ro.hello.ReadOnly {
+		t.Fatal("hello doesn't say read-only")
+	}
+	if res := ro.ask(t, "routines resume", map[string]any{"routine": "standup"}); res.ExitCode == 0 {
+		t.Errorf("read-only resumed: %+v", res)
+	}
+	if res := ro.ask(t, "routines show", map[string]any{"routine": "standup"}); res.ExitCode != 0 || !strings.Contains(string(res.Output), `"standup"`) {
+		t.Errorf("%+v", res)
+	}
+}
+
+func TestServeCommands(t *testing.T) {
+	full := []string{"hooks fire", "hooks list", "hooks logs", "hooks pause", "hooks resume", "hooks show",
+		"notifications ack", "notifications list", "notifications open",
+		"routines list", "routines logs", "routines pause", "routines resume", "routines show",
+		"runs", "runs show", "start", "status", "stop", "watchers list", "watchers show"}
+	readOnly := []string{"hooks list", "hooks show", "routines list", "routines show", "runs", "runs show", "status", "watchers list", "watchers show"}
+	for _, ro := range []bool{false, true} {
+		want := full
+		if ro {
+			want = readOnly
+		}
+		got := slices.Sorted(slices.Values(remote.Commands(ro)))
+		if !slices.Equal(got, want) {
+			t.Errorf("read-only %v serves %v", ro, got)
+		}
+		s := &automatorServer{root: NewRoot(nil)}
+		tools, err := s.serveTools(got)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for key, tool := range tools {
+			if ro && !tool.ro {
+				t.Errorf("read-only serves %s, which isn't read-only", key)
+			}
+		}
+	}
+}

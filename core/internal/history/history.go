@@ -119,6 +119,9 @@ type Filter struct {
 func List(dir string, f Filter) ([]Summary, error) {
 	pattern := filepath.Join(dir, "*", "*.json")
 	if f.Routine != "" {
+		if !plainName(f.Routine) {
+			return nil, fmt.Errorf("no routine or hook is named %q", f.Routine)
+		}
 		pattern = filepath.Join(dir, f.Routine, "*.json")
 	}
 	paths, err := filepath.Glob(pattern)
@@ -156,7 +159,7 @@ var ErrNotFound = errors.New("no such run")
 // Get returns one run by ID ("<routine>/<started>").
 func Get(dir, id string) (*Entry, error) {
 	routine, started, ok := strings.Cut(id, "/")
-	if !ok || routine == "" || started == "" || strings.ContainsAny(started, `/\`) || strings.Contains(routine, "..") {
+	if !ok || !plainName(routine) || !plainName(started) {
 		return nil, fmt.Errorf("run id %q: want <routine>/<started>, e.g. standup/2026-11-19T092022", id)
 	}
 	e, err := read(filepath.Join(dir, routine, started+".json"))
@@ -164,6 +167,25 @@ func Get(dir, id string) (*Entry, error) {
 		return nil, fmt.Errorf("%w: %s", ErrNotFound, id)
 	}
 	return e, err
+}
+
+func plainName(s string) bool {
+	return s != "" && !strings.ContainsAny(s, `/\*?[]`) && !strings.Contains(s, "..")
+}
+
+// Public is the run without its detail: only the fields it lists.
+func (e *Entry) Public() *Entry {
+	p := &Entry{
+		ID: e.ID, Routine: e.Routine, Kind: e.Kind, Trigger: e.Trigger, TriggerID: e.TriggerID, For: e.For,
+		StartedAt: e.StartedAt, FinishedAt: e.FinishedAt, Outcome: e.Outcome, Reason: e.Reason, Hook: e.Hook,
+	}
+	if r := e.Result; r != nil {
+		p.Result = &agent.Result{Text: r.Text, Outcome: r.Outcome, Reason: r.Reason, DryRun: r.DryRun, Writes: []agent.Write{}}
+	}
+	if x := e.Program; x != nil {
+		p.Program = &programs.Execution{ExitCode: x.ExitCode, Summary: x.Summary, DryRun: x.DryRun}
+	}
+	return p
 }
 
 // Prune deletes records older than cutoff.

@@ -52,6 +52,7 @@ func mcpOverrides() map[string]mcpOverride {
 	return map[string]mcpOverride{
 		"daemon":      {exclude: "runs forever; it's started at login, not called"},
 		"mcp serve":   {exclude: "this server itself"},
+		"serve":       {exclude: "another core's session, over SSH"},
 		"mcp connect": {exclude: "connecting Claude Code to this server is setup's; a client calling it is connected already"},
 		"help":        {exclude: "tool descriptions carry the help"},
 		"completion":  {exclude: "shell completion scripts"},
@@ -341,7 +342,7 @@ func (t cliTool) checkArgs(args map[string]any) error {
 // argv is the command line for a call: path, flags, then positional args, and
 // what the command reads on stdin (a flag sent that way, e.g. a routine's
 // source, which can be too big for a command line).
-func (t cliTool) argv(configPath string, args map[string]any) (argv []string, stdin string, err error) {
+func (t cliTool) argv(configPath string, args map[string]any, extra ...string) (argv []string, stdin string, err error) {
 	out := append([]string{"--config", configPath}, strings.Fields(t.key)...)
 	out = append(out, t.forced...)
 	if t.jsonOut {
@@ -376,7 +377,7 @@ func (t cliTool) argv(configPath string, args map[string]any) (argv []string, st
 			out = append(out, fmt.Sprintf("%s=%v", name, v))
 		}
 	}
-	out = append(out, "--")
+	out = append(append(out, extra...), "--")
 	for _, a := range t.args {
 		v, ok := args[a.prop]
 		if !ok || v == nil || v == "" {
@@ -457,19 +458,10 @@ func (s *automatorServer) build() (*sdk.Server, error) {
 // run runs the command as a subprocess (so its output can never mix with the
 // protocol on stdout), streaming its log lines as progress.
 func (s *automatorServer) run(ctx context.Context, req *sdk.CallToolRequest, t cliTool, args map[string]any) *sdk.CallToolResult {
-	argv, stdin, err := t.argv(s.configPath, args)
+	cmd, err := s.command(ctx, t, args)
 	if err != nil {
 		return toolText(err.Error(), true)
 	}
-	cmd := exec.CommandContext(ctx, s.exe, argv...)
-	cmd.Env = append(os.Environ(), s.env...)
-	if stdin != "" {
-		cmd.Stdin = strings.NewReader(stdin)
-	}
-	// A cancelled call interrupts the command rather than killing it, so it can
-	// record its outcome (a run marks itself failed) and stop what it started.
-	procgroup.Interruptible(cmd)
-	cmd.WaitDelay = 15 * time.Second
 	var stdout bytes.Buffer
 	cmd.Stdout = &stdout
 	stderr, err := cmd.StderrPipe()
@@ -512,6 +504,23 @@ func (s *automatorServer) run(ctx context.Context, req *sdk.CallToolRequest, t c
 		res.Content = []sdk.Content{&sdk.TextContent{Text: "done"}}
 	}
 	return res
+}
+
+func (s *automatorServer) command(ctx context.Context, t cliTool, args map[string]any, extra ...string) (*exec.Cmd, error) {
+	argv, stdin, err := t.argv(s.configPath, args, extra...)
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.CommandContext(ctx, s.exe, argv...)
+	cmd.Env = append(os.Environ(), s.env...)
+	if stdin != "" {
+		cmd.Stdin = strings.NewReader(stdin)
+	}
+	// A cancelled call interrupts the command rather than killing it, so it can
+	// record its outcome (a run marks itself failed) and stop what it started.
+	procgroup.Interruptible(cmd)
+	cmd.WaitDelay = 15 * time.Second
+	return cmd, nil
 }
 
 func toolText(text string, isError bool) *sdk.CallToolResult {

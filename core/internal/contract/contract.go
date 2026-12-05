@@ -5,6 +5,8 @@
 //	contracts/settings.schema.json    every setting, from the settings registry
 //	contracts/run-status.schema.json  the run-status file frontends watch
 //	contracts/notifications.schema.json  the notifications file frontends deliver
+//	contracts/serve-request.schema.json  a request a client sends `serve`
+//	contracts/serve-message.schema.json  a message `serve` sends (hello, responses, events)
 //	contracts/openapi.yaml            every type a frontend reads (run status and each
 //	                                  --json output) as OpenAPI components, for generating
 //	                                  frontend types (automator-ui does at build time)
@@ -34,6 +36,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/cli"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
@@ -63,11 +66,15 @@ func Generate() (map[string][]byte, error) {
 		}
 		files["cli/"+schemaName(path)] = b
 	}
-	if files["run-status.schema.json"], err = runStatusSchema(comments); err != nil {
-		return nil, err
-	}
-	if files["notifications.schema.json"], err = notificationsSchema(comments); err != nil {
-		return nil, err
+	for name, f := range map[string]fileContract{
+		"run-status.schema.json":    {runstatus.Status{}, "Run status", "Written by the Go core, watched by frontends: "},
+		"notifications.schema.json": {notifications.File{}, "Notifications", "Written by the Go core, delivered by frontends: "},
+		"serve-request.schema.json": {remote.Request{}, "Serve request", "One line a client sends `serve`: "},
+		"serve-message.schema.json": {remote.Message{}, "Serve message", "One line `serve` sends: "},
+	} {
+		if files[name], err = f.schema(name, comments); err != nil {
+			return nil, err
+		}
 	}
 	if files["openapi.yaml"], err = openAPI(comments, outputs); err != nil {
 		return nil, err
@@ -194,21 +201,17 @@ func outputSchema(commandPath string, v any, comments map[string]string) ([]byte
 	return marshal(s)
 }
 
-func runStatusSchema(comments map[string]string) ([]byte, error) {
-	r := &jsonschema.Reflector{ExpandedStruct: true, DoNotReference: true, CommentMap: comments, Mapper: enums}
-	s := r.Reflect(runstatus.Status{})
-	s.ID = "run-status.schema.json"
-	s.Title = "Run status"
-	s.Description = "Written by the Go core, watched by frontends: " + s.Description
-	return marshal(s)
+type fileContract struct {
+	v            any
+	title, intro string
 }
 
-func notificationsSchema(comments map[string]string) ([]byte, error) {
+func (f fileContract) schema(id string, comments map[string]string) ([]byte, error) {
 	r := &jsonschema.Reflector{ExpandedStruct: true, DoNotReference: true, CommentMap: comments, Mapper: enums}
-	s := r.Reflect(notifications.File{})
-	s.ID = "notifications.schema.json"
-	s.Title = "Notifications"
-	s.Description = "Written by the Go core, delivered by frontends: " + s.Description
+	s := r.Reflect(f.v)
+	s.ID = jsonschema.ID(id)
+	s.Title = f.title
+	s.Description = f.intro + s.Description
 	return marshal(s)
 }
 

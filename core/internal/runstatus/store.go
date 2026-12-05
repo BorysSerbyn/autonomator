@@ -355,6 +355,11 @@ func SetRemotes(path string, remotes []Remote, now time.Time) error {
 	})
 }
 
+// SchedulerAlive is whether the scheduler's heartbeat still holds at now.
+func (s *Status) SchedulerAlive(now time.Time) bool {
+	return s.ValidUntil != nil && !now.After(*s.ValidUntil)
+}
+
 // Own is the status of this core alone, without its remotes.
 func (s *Status) Own(now time.Time) *Status {
 	own := *s

@@ -55,6 +55,27 @@ type RunOptions struct {
 	Log        io.Writer
 }
 
+// CheckRun is why x can't run now (its trust), before it's started.
+func (a *App) CheckRun(x Runnable, dryRun bool) error {
+	cfg, err := x.runConfig(a)
+	if err != nil || (dryRun && !cfg.DryRunsNeedTrust) {
+		return nil
+	}
+	if err := a.InitTrust(); err != nil {
+		return err
+	}
+	why, err := a.Untrusted(x)
+	switch {
+	case err != nil:
+		return err
+	case why == "":
+		return nil
+	case dryRun:
+		return fmt.Errorf("%s isn't trusted to run, even as a dry run: %s", x.Name(), why)
+	}
+	return fmt.Errorf("%s isn't trusted to run for real: %s (a dry run needs no trust)", x.Name(), why)
+}
+
 // Run runs a routine of either kind once it has its turn (see takeTurn),
 // then records the outcome in run status and history. Dry runs record
 // nothing. What's the same for every kind is here: trust, its turn,
@@ -68,20 +89,8 @@ func (a *App) Run(ctx context.Context, x Runnable, o RunOptions) (*RunResult, er
 		occ = trigger.New(trigger.Manual, called)
 	}
 	cfg, cfgErr := x.runConfig(a)
-	if cfgErr == nil && (!o.DryRun || cfg.DryRunsNeedTrust) {
-		if err := a.InitTrust(); err != nil {
-			return nil, err
-		}
-		why, err := a.Untrusted(x)
-		if err != nil {
-			return nil, err
-		}
-		if why != "" {
-			if o.DryRun {
-				return nil, fmt.Errorf("%s isn't trusted to run, even as a dry run: %s", name, why)
-			}
-			return nil, fmt.Errorf("%s isn't trusted to run for real: %s (a dry run needs no trust)", name, why)
-		}
+	if err := a.CheckRun(x, o.DryRun); err != nil {
+		return nil, err
 	}
 	queuedAt := o.QueuedAt
 	// live is what run status shows of the run besides its state: where it

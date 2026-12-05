@@ -54,14 +54,14 @@ func TestMain(m *testing.M) {
 	}
 	_ = os.Setenv("CODEX_HOME", codexDir)
 	agent.RunCodex = fakeCodex
-	// Stand-ins for claude and codex, first on PATH, that only fail; their
+	// Stand-ins for claude, codex and ssh, first on PATH, that only fail; their
 	// versions are the newest supported, answered without running them, and
 	// Codex's sign-in check says it's signed in.
 	fakeCLIDir, err := os.MkdirTemp("", "fake-clis-")
 	if err != nil {
 		panic(err)
 	}
-	for _, name := range []string{"claude", "codex"} {
+	for _, name := range []string{"claude", "codex", "ssh"} {
 		file, script := name, "#!/bin/sh\necho 'tests never run "+name+"' >&2\nexit 1\n"
 		if runtime.GOOS == "windows" {
 			file, script = name+".cmd", "@echo tests never run "+name+" 1>&2\r\n@exit /b 1\r\n"

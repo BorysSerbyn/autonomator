@@ -389,7 +389,7 @@ func (a *App) RequestPermission(ctx context.Context, name string, now time.Time)
 		return PermissionRequest{}, fmt.Errorf("unknown permission %q (one of: %s)", name, strings.Join(permissions.Names(), ", "))
 	}
 	out := PermissionRequest{PermissionNeed: a.permissionNeed(name, a.PermissionState(), nil)}
-	if st, err := runstatus.Load(a.Layout.RunStatus()); err != nil || st.ValidUntil == nil || now.After(*st.ValidUntil) {
+	if st, err := runstatus.Load(a.Layout.RunStatus()); err != nil || !st.SchedulerAlive(now) {
 		out.Why = "the scheduler isn't running, and only it asks as " + product.Name + ": `" + product.Command + " login-items start` (opening " + product.Name + " runs it too)"
 		return out, nil
 	}

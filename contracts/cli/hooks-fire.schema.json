@@ -187,6 +187,27 @@
         "dryRun"
       ],
       "description": "Program is a program's run: its exit code, summary and output."
+    },
+    "started": {
+      "properties": {
+        "routine": {
+          "type": "string"
+        },
+        "dryRun": {
+          "type": "boolean"
+        },
+        "log": {
+          "type": "string",
+          "description": "Log is where the run's output goes; its outcome is in run status and\nthe run history, as for any run."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "routine",
+        "dryRun",
+        "log"
+      ]
     }
   },
   "additionalProperties": false,
