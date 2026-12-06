@@ -114,13 +114,13 @@ struct HookDetailView: View {
             .help("Fire with a sample event: run it now, as a dry run or for real, as its watcher's event would")
         }
         if let detail = model.detail {
-            if detail.turnOn == true, !model.isRemote {
+            if detail.offersTurnOn {
                 Button(action: model.startTurnOn) {
                     Label("Turn On…", systemImage: "power")
                 }
                 .buttonStyle(.borderedProminent)
                 .help("Review what it does and what tells it, then turn it on")
-            } else if detail.enabled {
+            } else if detail.enabled || !model.isRemote {
                 Button {
                     model.setPaused(true)
                 } label: {
@@ -320,7 +320,8 @@ struct HookTrigger: View {
                     HStack(spacing: 6) {
                         Button(watcher.name) { openWatcher(watcher.name) }
                             .buttonStyle(.link)
-                            .help("Open \(watcher.name)")
+                            .disabled(detail.isRemote)
+                            .help(detail.isRemote ? detail.doneOnRemote : "Open \(watcher.name)")
                         WatcherTags(trusted: watcher.trusted, enabled: watcher.enabled, error: watcher.error)
                     }
                     Text(watcher.modeText).font(.subheadline).foregroundStyle(.secondary)

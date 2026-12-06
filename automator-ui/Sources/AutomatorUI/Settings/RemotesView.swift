@@ -28,7 +28,7 @@ final class RemotesModel: ObservableObject {
     }
 
     func add() {
-        let (name, destination, command) = (name, destination, command)
+        let (name, destination, command) = (trimmed(name), trimmed(destination), trimmed(command))
         Task {
             guard let added = await perform({ $0.addRemote(name, destination: destination, command: command) })
             else { return }
@@ -48,6 +48,8 @@ final class RemotesModel: ObservableObject {
             if removed != nil { load() }
         }
     }
+
+    private func trimmed(_ text: String) -> String { text.trimmingCharacters(in: .whitespaces) }
 
     private func perform<T: Sendable>(_ work: @escaping @Sendable (CLI) -> Result<T, CLI.Failure>) async -> T? {
         working = true
@@ -129,7 +131,7 @@ struct RemotesCard: View {
             if let error = model.error { RowError(message: error) }
             if let problem = model.agentProblem, !problem.isEmpty { RowError(message: problem) }
             if let added = model.added {
-                Text("Added \(added.name). To limit its key, put this line in the remote's authorized_keys:")
+                Text("Put this line in the remote's ~/.ssh/authorized_keys:")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Text(added.authorizedKeys)

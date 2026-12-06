@@ -11,7 +11,21 @@ public protocol RemoteRow {
 
 extension RemoteRow {
     public var isRemote: Bool { remote?.isEmpty == false }
+    public var doneOnRemote: String { "Done on \(remote ?? "")" }
 }
+
+public protocol TurnOnRow: RemoteRow {
+    var turnOn: Bool? { get }
+}
+
+extension TurnOnRow {
+    public var offersTurnOn: Bool { turnOn == true && !isRemote }
+}
+
+extension Components.Schemas.RoutineInfo: TurnOnRow {}
+extension Components.Schemas.RoutineDetail: TurnOnRow {}
+extension Components.Schemas.HookInfo: TurnOnRow {}
+extension Components.Schemas.HookDetail: TurnOnRow {}
 
 extension Components.Schemas.RoutineInfo: RemoteRow {
     public var remoteStateName: String? { remoteState?.rawValue }
@@ -49,6 +63,11 @@ public struct RemoteSection<Row: RemoteRow> {
             }
         }
         return sections
+    }
+
+    public func stateText(_ status: RunStatus?, when: (Date) -> String) -> String {
+        let lastSeen = remote.flatMap { status?.remote($0)?.lastSeen }.map { "last seen \(when($0))" }
+        return [state, lastSeen].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }
 

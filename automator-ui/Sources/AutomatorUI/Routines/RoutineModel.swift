@@ -98,8 +98,7 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
     }
 
     func load() {
-        loadDetail()
-        if detail != nil, !isRemote { loadSettings() }
+        loadDetail(withSettings: true)
         loadRuns()
     }
 
@@ -137,12 +136,12 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
         }
     }
 
-    private func loadDetail() {
+    private func loadDetail(withSettings: Bool = false) {
         Task {
             switch await cli.background({ [name] in $0.routine(name) }) {
             case .success(let detail):
                 defer { pending.settle() }
-                if self.detail == nil, !detail.isRemote { loadSettings() }
+                if withSettings, !detail.isRemote { loadSettings() }
                 granter.saw(detail.permissions ?? [])
                 if !(detail.permissions ?? []).blocking.isEmpty { watchPermissions() }
                 self.detail = detail
@@ -150,7 +149,7 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
                 if !detail.isProgram, !detail.isRemote, memories == nil, memoryError == nil { loadMemories() }
                 if reviewWhenLoaded {
                     reviewWhenLoaded = false
-                    if detail.turnOn == true, !detail.isRemote { turnOn.start() }
+                    if detail.offersTurnOn { turnOn.start() }
                 }
             case .failure(let failure):
                 loadError = failure.message

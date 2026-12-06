@@ -51,6 +51,9 @@ type RoutineDetail struct {
 // it has no servers, tools, model or memories.
 func (r RoutineInfo) IsProgram() bool { return r.Kind == "program" }
 
+// OffersTurnOn is whether Turn On… is offered: trust is a remote's own.
+func (r RoutineInfo) OffersTurnOn() bool { return r.TurnOn && r.Remote == "" }
+
 // ProgramInfo is what a program runs: the app's copy of its executable, and
 // what its description file declares.
 type ProgramInfo struct {

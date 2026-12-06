@@ -2,6 +2,7 @@ package ui
 
 import (
 	"reflect"
+	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -56,11 +57,14 @@ func rowsCard[T any](rows []T, empty string, row func(T) fyne.CanvasObject, gap 
 }
 
 func remoteHeader(s *cli.RunStatus, remote, state string, now time.Time) fyne.CanvasObject {
-	words := remote + " · " + state
-	if r := s.Remote(remote); r != nil && r.LastSeen != nil {
-		words += " · last seen " + when(*r.LastSeen, now)
+	words := []string{remote}
+	if state != "" {
+		words = append(words, state)
 	}
-	return padded(8, 0, 0, 0, heading(words, false))
+	if r := s.Remote(remote); r != nil && r.LastSeen != nil {
+		words = append(words, "last seen "+when(*r.LastSeen, now))
+	}
+	return padded(8, 0, 0, 0, heading(strings.Join(words, " · "), false))
 }
 
 func remoteNote(remote string) fyne.CanvasObject {

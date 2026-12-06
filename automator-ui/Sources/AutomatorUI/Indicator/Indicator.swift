@@ -202,12 +202,9 @@ final class Indicator: NSObject, NSMenuDelegate {
         var click: (() -> Void)?
         switch reason.target {
         case .notifications: click = { [weak self] in self?.openNotifications() }
-        // Setup's steps, turning on what isn't trusted among them.
         case .setup: click = { [weak self] in self?.openSetup() }
         case .watcher(let watcher): click = { [weak self] in self?.openWatcher(watcher) }
         case .hook(let hook, let run): click = { [weak self] in self?.openHook(hook, run) }
-        // Its window, on the run; with none, on its Turn On review
-        // when it needs turning on.
         case .routine(let routine, let run): click = { [weak self] in self?.openRoutine(routine, run) }
         case .remotes: click = { [weak self] in self?.openSettings() }
         case nil: break
