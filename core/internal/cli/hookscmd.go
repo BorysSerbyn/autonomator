@@ -73,12 +73,7 @@ type HookInfo struct {
 	// as run status has them (a remote's, as its last status had them).
 	Health  runstatus.Health `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none"`
 	Summary string           `json:"summary,omitempty"`
-	// Actions are what this core takes on it now: pause while it's on,
-	// resume while it's paused and trusted, trust while it isn't trusted,
-	// turn-on while TurnOn; on a remote's, only what its serve runs.
-	// Absent when none (a remote while it isn't connected, or serving
-	// read-only).
-	Actions []string `json:"actions,omitempty" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=pause,enum=resume,enum=logs,enum=fire,enum=fire-dry-run,enum=edit,enum=delete,enum=trust,enum=turn-on"`
+	Actions []string         `json:"actions,omitempty" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=fire,enum=fire-dry-run,enum=edit,enum=delete"`
 	// Permissions are what the OS must allow it before it can work: its
 	// action's (an LLM hook's plugins', a program hook's own) and its
 	// watcher's, with what declares each and what the scheduler last found;
@@ -106,6 +101,10 @@ type HookChange struct {
 	// Enabled is whether it runs on its events after the change (added
 	// hooks start off; absent for deletes).
 	Enabled *bool `json:"enabled,omitempty"`
+}
+
+func (r HookInfo) rowState() rowState {
+	return rowState{true, r.Enabled, r.Trusted, r.TurnOn}
 }
 
 func newHooksCmd() *cobra.Command {
@@ -208,7 +207,7 @@ func hookInfo(cmd *cobra.Command, a *engine.App, status *runstatus.Status, x eng
 	}
 	row.TurnOn = a.NeedsTurnOn(x)
 	e := status.Entry(x.Name())
-	row.LastRun, row.Health, row.Summary, row.Actions = e.LastRun, e.Health, e.Summary, origin{}.actions(rowState{true, row.Enabled, row.Trusted, row.TurnOn})
+	row.LastRun, row.Health, row.Summary, row.Actions = e.LastRun, e.Health, e.Summary, origin{}.actions(row.rowState())
 	return row
 }
 

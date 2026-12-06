@@ -116,17 +116,32 @@ func TestRemoteLists(t *testing.T) {
 
 func TestRowActions(t *testing.T) {
 	here, there, _ := remoteCore(t)
-	cfg := here.Layout.Config()
+	cfg, thereCfg := here.Layout.Config(), there.Layout.Config()
 	enginetest.AddProgram(t, here, "raw", "executable: ./prog\nwrites: false\n", "true\n", false)
-	for _, args := range [][]string{{"routines", "resume", "mine"}, {"routines", "pause", "raw"}, {"routines", "resume", "backup"}} {
-		c := cfg
-		if args[2] == "backup" {
-			c = there.Layout.Config()
-		}
+	enginetest.AddProgram(t, here, "daily", "executable: ./prog\nwrites: false\nschedule: \"0 9 * * *\"\n", "true\n", true)
+	enginetest.AddProgram(t, there, "raw", "executable: ./prog\nwrites: false\n", "true\n", false)
+	watcher := hookFiles(t, watchers.DescriptionFile, "executable: ./watch\nmode: poll\ninterval: 30s\n", "watch", "true\n")
+	program := hookFiles(t, hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: keys}\n", "act", "true\n")
+	cliJSON[WatcherChange](t, cfg, "watchers", "add", "keys", "--from", watcher)
+	cliJSON[HookChange](t, cfg, "hooks", "add", "press", "--from", program)
+	a, err := loadTest(cfg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x, err := a.FindHook("press")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Trust(x); err != nil {
+		t.Fatal(err)
+	}
+	run := func(c string, args ...string) {
+		t.Helper()
 		if out, err := cli(t, c, args...); err != nil {
 			t.Fatalf("%v %s", err, out)
 		}
 	}
+	run(cfg, "routines", "pause", "daily")
 	rows := func() map[string]string {
 		out := map[string]string{}
 		for _, r := range cliJSON[[]RoutineInfo](t, cfg, "routines", "list", "--kind", "all") {
@@ -137,49 +152,55 @@ func TestRowActions(t *testing.T) {
 		}
 		return out
 	}
+	expect := func(want map[string]string) {
+		t.Helper()
+		got := rows()
+		for name, w := range want {
+			if got[name] != w {
+				t.Errorf("%s: %q, want %q", name, got[name], w)
+			}
+		}
+	}
 	status := func(readOnly bool) func(*engine.RemoteCache) {
 		return func(c *engine.RemoteCache) {
 			c.Hello = &remote.Hello{ReadOnly: readOnly}
-			c.Status = &runstatus.Status{
-				Routines: []runstatus.Routine{{Name: "backup", Health: runstatus.HealthError, Summary: "backup failed"}},
-			}
+			c.Status = &runstatus.Status{Routines: []runstatus.Routine{{Name: "backup", Health: runstatus.HealthError, Summary: "backup failed"}}}
 		}
 	}
 
 	keepRows(t, here, there, runstatus.RemoteConnected, status(false))
-	for name, want := range map[string]string{
+	expect(map[string]string{
 		"mine":              "run,dry-run,stop,pause,logs,edit,delete",
-		"raw":               "run,dry-run,stop,logs,edit,delete,trust,turn-on",
+		"raw":               "run,dry-run,stop,turn-on,logs,edit,delete",
+		"daily":             "run,dry-run,stop,turn-on,logs,edit,delete",
+		"press":             "stop,turn-on,logs,fire,fire-dry-run,edit,delete",
 		"homelab:backup":    "run,dry-run,stop,pause,logs",
+		"homelab:raw":       "run,dry-run,stop,pause,logs",
 		"homelab:open-meet": "stop,logs,fire,fire-dry-run",
-	} {
-		if got := rows()[name]; got != want {
-			t.Fatalf("%s: %s, want %s", name, got, want)
-		}
-	}
-	if out, err := cli(t, cfg, "routines", "pause", "mine"); err != nil {
-		t.Fatalf("%v %s", err, out)
-	}
-	if got := rows()["mine"]; got != "run,dry-run,stop,resume,logs,edit,delete" {
-		t.Fatalf("paused and trusted: %s", got)
+	})
+	if h := cliJSON[HookDetail](t, cfg, "hooks", "show", "press"); !h.Trusted || h.Enabled || h.Watcher == nil || h.Watcher.Trusted {
+		t.Fatalf("not a trusted, paused hook on an untrusted watcher: %+v", h)
 	}
 	theirs := cliJSON[[]RoutineInfo](t, cfg, "routines", "list", "--kind", "all", "--remote", "homelab")[0]
-	hook := cliJSON[[]HookInfo](t, cfg, "hooks", "list")[0]
+	hook := cliJSON[[]HookInfo](t, cfg, "hooks", "list", "--remote", "homelab")[0]
 	if theirs.Health != runstatus.HealthError || theirs.Summary != "backup failed" || hook.Summary != "Paused" {
 		t.Fatalf("not from the remote's status, or overwritten without an entry: %+v %+v", theirs, hook)
 	}
-	if d := cliJSON[RoutineDetail](t, cfg, "routines", "show", "homelab:backup"); strings.Join(d.Actions, ",") != "run,dry-run,stop,pause,logs" {
-		t.Fatalf("show, asked of the remote: %v", d.Actions)
-	}
+
+	run(cfg, "routines", "pause", "mine")
+	run(thereCfg, "routines", "pause", "backup")
+	run(thereCfg, "routines", "pause", "raw")
+	keepRows(t, here, there, runstatus.RemoteConnected, status(false))
+	expect(map[string]string{
+		"mine":           "run,dry-run,stop,resume,logs,edit,delete",
+		"homelab:backup": "run,dry-run,stop,resume,logs",
+		"homelab:raw":    "run,dry-run,stop,logs",
+	})
 
 	keepRows(t, here, there, runstatus.RemoteConnected, status(true))
-	if r := rows(); r["homelab:backup"] != "" || r["homelab:open-meet"] != "" {
-		t.Fatalf("read-only: %v", r)
-	}
+	expect(map[string]string{"homelab:backup": "", "homelab:open-meet": ""})
 	keepRows(t, here, there, runstatus.RemoteUnreachable, status(false))
-	if r := rows(); r["homelab:backup"] != "" || r["homelab:open-meet"] != "" {
-		t.Fatalf("unreachable: %v", r)
-	}
+	expect(map[string]string{"homelab:backup": "", "homelab:open-meet": ""})
 
 	d := HookDetail{HookInfo: HookInfo{Name: "open-meet", Permissions: []engine.PermissionNeed{{By: []engine.PermissionSource{{Kind: "watcher", Name: "cal"}, {Kind: "plugin", Name: "imcp"}}}}}}
 	qualify(origin{engine.RemoteView{Remote: "homelab", State: runstatus.RemoteConnected}}, &d)
@@ -204,7 +225,7 @@ func TestRemoteActions(t *testing.T) {
 	cfg := here.Layout.Config()
 
 	d := cliJSON[RoutineDetail](t, cfg, "routines", "show", "homelab:backup")
-	if d.Name != "homelab:backup" || d.Remote != "homelab" || d.RemoteState != runstatus.RemoteConnected || d.Program == nil || d.Path != "" {
+	if d.Name != "homelab:backup" || d.Remote != "homelab" || d.RemoteState != runstatus.RemoteConnected || d.Program == nil || d.Path != "" || len(d.Actions) != 0 {
 		t.Fatalf("%+v", d.RoutineInfo)
 	}
 	if ch := cliJSON[RoutineChange](t, cfg, "routines", "pause", "homelab:backup"); ch.Routine != "homelab:backup" || *ch.Enabled {

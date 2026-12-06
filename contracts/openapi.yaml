@@ -533,17 +533,12 @@ components:
       description: 'HookDetail is `hooks show --json`: a hook with its file''s source and its watcher.'
       properties:
         actions:
-          description: |-
-            Actions are what this core takes on it now: pause while it's on,
-            resume while it's paused and trusted, trust while it isn't trusted,
-            turn-on while TurnOn; on a remote's, only what its serve runs.
-            Absent when none (a remote while it isn't connected, or serving
-            read-only).
           items:
             enum:
               - run
               - dry-run
               - stop
+              - turn-on
               - pause
               - resume
               - logs
@@ -551,8 +546,6 @@ components:
               - fire-dry-run
               - edit
               - delete
-              - trust
-              - turn-on
             type: string
           type: array
         batch:
@@ -684,17 +677,12 @@ components:
       description: 'HookInfo is one row of `hooks list --json`: a hook with its effective settings and last run.'
       properties:
         actions:
-          description: |-
-            Actions are what this core takes on it now: pause while it's on,
-            resume while it's paused and trusted, trust while it isn't trusted,
-            turn-on while TurnOn; on a remote's, only what its serve runs.
-            Absent when none (a remote while it isn't connected, or serving
-            read-only).
           items:
             enum:
               - run
               - dry-run
               - stop
+              - turn-on
               - pause
               - resume
               - logs
@@ -702,8 +690,6 @@ components:
               - fire-dry-run
               - edit
               - delete
-              - trust
-              - turn-on
             type: string
           type: array
         batch:
@@ -2119,17 +2105,12 @@ components:
       description: 'RoutineDetail is `routines show --json`: a routine of either kind with its file''s source.'
       properties:
         actions:
-          description: |-
-            Actions are what this core takes on it now: pause while it's on,
-            resume while it's paused and trusted, trust while it isn't trusted,
-            turn-on while TurnOn; on a remote's, only what its serve runs.
-            Absent when none (a remote while it isn't connected, or serving
-            read-only).
           items:
             enum:
               - run
               - dry-run
               - stop
+              - turn-on
               - pause
               - resume
               - logs
@@ -2137,8 +2118,6 @@ components:
               - fire-dry-run
               - edit
               - delete
-              - trust
-              - turn-on
             type: string
           type: array
         agentEffort:
@@ -2282,17 +2261,12 @@ components:
       description: 'RoutineInfo is one row of `routines list --json`: a routine of either kind with its effective settings (file values overridden by settings).'
       properties:
         actions:
-          description: |-
-            Actions are what this core takes on it now: pause while it's on,
-            resume while it's paused and trusted, trust while it isn't trusted,
-            turn-on while TurnOn; on a remote's, only what its serve runs.
-            Absent when none (a remote while it isn't connected, or serving
-            read-only).
           items:
             enum:
               - run
               - dry-run
               - stop
+              - turn-on
               - pause
               - resume
               - logs
@@ -2300,8 +2274,6 @@ components:
               - fire-dry-run
               - edit
               - delete
-              - trust
-              - turn-on
             type: string
           type: array
         agentEffort:

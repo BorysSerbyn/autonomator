@@ -256,19 +256,17 @@
             "run",
             "dry-run",
             "stop",
+            "turn-on",
             "pause",
             "resume",
             "logs",
             "fire",
             "fire-dry-run",
             "edit",
-            "delete",
-            "trust",
-            "turn-on"
+            "delete"
           ]
         },
-        "type": "array",
-        "description": "Actions are what this core takes on it now: pause while it's on,\nresume while it's paused and trusted, trust while it isn't trusted,\nturn-on while TurnOn; on a remote's, only what its serve runs.\nAbsent when none (a remote while it isn't connected, or serving\nread-only)."
+        "type": "array"
       },
       "permissions": {
         "items": {
