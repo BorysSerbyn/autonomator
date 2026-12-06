@@ -94,7 +94,7 @@ struct RoutinesListView: View {
             RoutineListRow(routine: routine, status: model.status?.routine(routine.name)) {
                 openRoutine(routine.name)
             }
-            if routine.offersTurnOn {
+            if routine.can("turn-on") {
                 TurnOnButton { turnOn(routine.name) }
             }
         }
@@ -122,9 +122,11 @@ struct RoutineListRow: View {
     @State private var hovering = false
 
     var body: some View {
+        let health = routine.shownHealth(status)
+        let summary = routine.shownSummary(status)
         Button(action: open) {
             HStack(alignment: .center, spacing: 12) {
-                HealthDot(health: status?.health, size: 10)
+                HealthDot(health: health, size: 10)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
                         Text(routine.name).font(.title3.weight(.semibold))
@@ -145,10 +147,10 @@ struct RoutineListRow: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if let summary = status?.summary {
+                if let summary {
                     Text(summary)
                         .font(.subheadline)
-                        .foregroundStyle(status?.health == "error" ? Color.red : Color.secondary)
+                        .foregroundStyle(health == "error" ? Color.red : Color.secondary)
                         .lineLimit(1)
                 }
                 Image(systemName: "chevron.right")
@@ -164,7 +166,7 @@ struct RoutineListRow: View {
         .onHover { hovering = $0 }
         .help("Show \(routine.name)")
         .copyMenu(
-            CopyItem(title: "Copy Status", text: status?.summary),
+            CopyItem(title: "Copy Status", text: summary),
             CopyItem(title: "Copy Reason", text: (status?.lastRun ?? routine.lastRun)?.reason))
     }
 }

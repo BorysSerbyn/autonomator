@@ -67,18 +67,21 @@ func TestRemoteRoutinesHaveTheirOwnSection(t *testing.T) {
 	}
 }
 
-func TestARemoteRoutineOffersWhatTheRemoteDoes(t *testing.T) {
+func TestARemoteRoutineOffersWhatItsActionsSay(t *testing.T) {
 	r, f, _ := newRoutineFor(t, "homelab:backup", map[string]string{"routines show homelab:backup --json": `{"name":"homelab:backup",
 	 "path":"p","servers":[],"tools":[],"enabled":true,"builtinTools":[],"trusted":true,"source":"","remote":"homelab","remoteState":"connected",
-	 "lastRun":{"id":"homelab:r1","outcome":"running"}}`})
+	 "health":"error","summary":"backup failed","actions":["run","dry-run","stop","pause","logs"],"lastRun":{"id":"homelab:r1","outcome":"running"}}`})
 	c := r.Content()
-	mustShow(t, c, "Edited, trusted and deleted on homelab.")
-	if !button(t, c, "Delete…").Disabled() || !button(t, c, "Report a Bug…").Disabled() || button(t, c, "Stop").Disabled() ||
-		button(t, c, "Pause").Disabled() || button(t, c, "Export Logs…").Disabled() {
-		t.Fatal("a remote routine's controls")
+	mustShow(t, c, "Done on homelab", "backup failed")
+	for _, off := range []string{"Delete…", "Report a Bug…", "Memories", "Settings"} {
+		if !button(t, c, off).Disabled() {
+			t.Errorf("%s is offered", off)
+		}
 	}
-	if len(buttons(c, "Memories")) != 0 || len(buttons(c, "Settings")) != 0 {
-		t.Fatal("a remote routine has Memories or Settings")
+	for _, on := range []string{"Stop", "Pause", "Export Logs…"} {
+		if button(t, c, on).Disabled() {
+			t.Errorf("%s isn't offered", on)
+		}
 	}
 	for _, cmd := range []string{"settings list --routine homelab:backup --json", "memory list --routine homelab:backup --json"} {
 		if f.count(cmd) != 0 {
@@ -89,14 +92,43 @@ func TestARemoteRoutineOffersWhatTheRemoteDoes(t *testing.T) {
 	f.mustHaveRun(t, "stop homelab:backup --json")
 }
 
-func TestARemoteWatcherDoesntOpen(t *testing.T) {
+func TestARowWithNoActionsOffersNothing(t *testing.T) {
+	r, _, _ := newRoutineFor(t, "homelab:backup", map[string]string{"routines show homelab:backup --json": `{"name":"homelab:backup",
+	 "path":"p","servers":[],"tools":[],"enabled":false,"builtinTools":[],"trusted":true,"source":"","remote":"homelab","remoteState":"unreachable"}`})
+	c := r.Content()
+	for _, off := range []string{"Run Now", "Dry Run", "Resume", "Delete…", "Export Logs…", "Report a Bug…", "Memories", "Settings"} {
+		if !button(t, c, off).Disabled() {
+			t.Errorf("%s is offered", off)
+		}
+	}
+}
+
+func TestARemoteRowsHealthAndSummaryAreItsOwn(t *testing.T) {
+	f := newFakeCLI(t, map[string]string{"routines list --kind all --json": `[{"name":"homelab:backup","path":"p","servers":[],"tools":[],
+	 "enabled":true,"builtinTools":[],"trusted":true,"remote":"homelab","remoteState":"connected","health":"error","summary":"backup failed"}]`})
+	r := NewRoutines(f.CLI, now, func(string) {}, func(string) {})
+	r.now = noon
+	r.Update(remoteStatus(1))
+	mustShow(t, r.Content(), "homelab:backup", "backup failed")
+}
+
+func TestARemoteWatcherOpensWithItsControlsDoneThere(t *testing.T) {
+	var opened []string
 	f := newFakeCLI(t, map[string]string{"hooks list --json": "[]", "watchers list --json": `[{"name":"homelab:inbox","path":"p",
 	 "mode":"poll","executable":"e","args":[],"secrets":[],"enabled":true,"trusted":true,"hooks":[],"remote":"homelab","remoteState":"connected"}]`})
-	h := NewHooks(f.CLI, now, func(string) {}, func(string) {}, func(string) { t.Fatal("opened") })
+	h := NewHooks(f.CLI, now, func(string) {}, func(string) {}, func(n string) { opened = append(opened, n) })
 	h.Load()
-	mustShow(t, h.Content(), "No hooks.", "No watchers.", "homelab · connected", "homelab:inbox", "Done on homelab")
-	if len(all[*linkRow](h.Content())) != 0 {
-		t.Fatal("a remote watcher's row opens")
+	mustShow(t, h.Content(), "homelab · connected", "homelab:inbox")
+	test.Tap(all[*linkRow](h.Content())[0])
+	if len(opened) != 1 || opened[0] != "homelab:inbox" {
+		t.Fatalf("opened %q", opened)
+	}
+	w := NewWatcher(f.CLI, window(t), now, "homelab:inbox", func() {}, func(string) {})
+	w.detail = &cli.WatcherDetail{WatcherInfo: cli.WatcherInfo{Name: "homelab:inbox", Enabled: true, Trusted: true, Remote: "homelab"}}
+	w.refresh()
+	mustShow(t, w.Content(), "Done on homelab")
+	if !button(t, w.Content(), "Pause").Disabled() || !button(t, w.Content(), "Delete…").Disabled() {
+		t.Fatal("a remote watcher's controls are offered")
 	}
 }
 

@@ -64,7 +64,7 @@ final class WatcherModel: ObservableObject {
                 self.detail = detail
                 if !(detail.permissions ?? []).blocking.isEmpty { watchPermissions() }
                 loadError = nil
-                if !detail.trusted, review == nil { loadTrust() }
+                if !detail.trusted, !detail.isRemote, review == nil { loadTrust() }
             case .failure(let failure):
                 loadError = failure.message
             }
@@ -233,10 +233,13 @@ struct WatcherView: View {
                             pending: model.pending, actions: ["pause", "resume"], title: enabled ? "Pause" : "Resume",
                             systemImage: enabled ? "pause.fill" : "play.circle")
                     }
-                    .help(enabled ? "Stop it: the hooks listening hear nothing until it's resumed" : "Run it again")
+                    .offered(
+                        model.detail?.isRemote == false, on: model.detail,
+                        help: enabled ? "Stop it: the hooks listening hear nothing until it's resumed" : "Run it again")
                 }
                 Menu {
                     Button("Delete…", role: .destructive) { confirmingDelete = true }
+                        .offered(model.detail?.isRemote == false, on: model.detail)
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
@@ -352,7 +355,8 @@ struct WatcherView: View {
         Divider().padding(.leading, SettingsMetrics.rowInset)
         ProgramRows(
             program: model.review?.program ?? detail.program,
-            signIn: SignInAction(working: model.signingIn, error: model.signInError) { [model] in model.signIn() },
+            signIn: detail.isRemote
+                ? nil : SignInAction(working: model.signingIn, error: model.signInError) { [model] in model.signIn() },
             showsWrites: false)
         if let changes = model.review?.changes, !changes.isEmpty {
             InfoRow(label: "Changed") {
@@ -368,7 +372,7 @@ struct WatcherView: View {
             }
             .padding(.horizontal, SettingsMetrics.rowInset)
             .padding(.bottom, 8)
-        } else if !detail.trusted, model.review == nil {
+        } else if !detail.trusted, !detail.isRemote, model.review == nil {
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
                 Text("Reading what it runs…").font(.subheadline).foregroundStyle(.secondary)
@@ -389,6 +393,7 @@ struct WatcherView: View {
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(model.working || model.review == nil)
+                .offered(!detail.isRemote, on: detail)
             }
             .padding(.horizontal, SettingsMetrics.rowInset)
             .padding(.vertical, 12)

@@ -115,7 +115,7 @@ struct HooksListView: View {
     private func hookRow(_ hook: HookInfo) -> some View {
         HStack(spacing: 0) {
             HookListRow(hook: hook, status: model.status?.hook(hook.name)) { openHook(hook.name) }
-            if hook.offersTurnOn { TurnOnButton { turnOn(hook.name) } }
+            if hook.can("turn-on") { TurnOnButton { turnOn(hook.name) } }
         }
     }
 
@@ -139,7 +139,6 @@ struct HooksListView: View {
 
     private func watcherRow(_ watcher: WatcherInfo) -> some View {
         WatcherListRow(watcher: watcher) { openWatcher(watcher.name) }
-            .disabled(watcher.isRemote)
     }
 }
 
@@ -152,8 +151,10 @@ struct HookListRow: View {
     let open: () -> Void
 
     var body: some View {
+        let health = hook.shownHealth(status)
+        let summary = hook.shownSummary(status)
         ListRow(help: "Show \(hook.name)", open: open) {
-            HealthDot(health: status?.health, size: 10)
+            HealthDot(health: health, size: 10)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(hook.name).font(.title3.weight(.semibold))
@@ -173,15 +174,15 @@ struct HookListRow: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let summary = status?.summary {
+            if let summary {
                 Text(summary)
                     .font(.subheadline)
-                    .foregroundStyle(status?.health == "error" ? Color.red : Color.secondary)
+                    .foregroundStyle(health == "error" ? Color.red : Color.secondary)
                     .lineLimit(1)
             }
         }
         .copyMenu(
-            CopyItem(title: "Copy Status", text: status?.summary),
+            CopyItem(title: "Copy Status", text: summary),
             CopyItem(title: "Copy Reason", text: (status?.lastRun ?? hook.lastRun)?.reason))
     }
 }
@@ -194,7 +195,7 @@ struct WatcherListRow: View {
     let open: () -> Void
 
     var body: some View {
-        ListRow(help: watcher.isRemote ? watcher.doneOnRemote : "Show \(watcher.name)", open: open) {
+        ListRow(help: "Show \(watcher.name)", open: open) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(watcher.name).font(.body.weight(.semibold))

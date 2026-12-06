@@ -14,18 +14,41 @@ extension RemoteRow {
     public var doneOnRemote: String { "Done on \(remote ?? "")" }
 }
 
-public protocol TurnOnRow: RemoteRow {
-    var turnOn: Bool? { get }
+public protocol ActionRow: RemoteRow {
+    var actionNames: [String] { get }
+    var healthName: String? { get }
+    var summaryText: String? { get }
 }
 
-extension TurnOnRow {
-    public var offersTurnOn: Bool { turnOn == true && !isRemote }
+extension ActionRow {
+    public func can(_ action: String) -> Bool { actionNames.contains(action) }
+    public func shownHealth(_ entry: Components.Schemas.RunStatusRoutine?) -> String? { entry?.health ?? healthName }
+    public func shownSummary(_ entry: Components.Schemas.RunStatusRoutine?) -> String? { entry?.summary ?? summaryText }
 }
 
-extension Components.Schemas.RoutineInfo: TurnOnRow {}
-extension Components.Schemas.RoutineDetail: TurnOnRow {}
-extension Components.Schemas.HookInfo: TurnOnRow {}
-extension Components.Schemas.HookDetail: TurnOnRow {}
+extension Components.Schemas.RoutineInfo: ActionRow {
+    public var actionNames: [String] { actions?.map(\.rawValue) ?? [] }
+    public var healthName: String? { health?.rawValue }
+    public var summaryText: String? { summary }
+}
+
+extension Components.Schemas.RoutineDetail: ActionRow {
+    public var actionNames: [String] { actions?.map(\.rawValue) ?? [] }
+    public var healthName: String? { health?.rawValue }
+    public var summaryText: String? { summary }
+}
+
+extension Components.Schemas.HookInfo: ActionRow {
+    public var actionNames: [String] { actions?.map(\.rawValue) ?? [] }
+    public var healthName: String? { health?.rawValue }
+    public var summaryText: String? { summary }
+}
+
+extension Components.Schemas.HookDetail: ActionRow {
+    public var actionNames: [String] { actions?.map(\.rawValue) ?? [] }
+    public var healthName: String? { health?.rawValue }
+    public var summaryText: String? { summary }
+}
 
 extension Components.Schemas.RoutineInfo: RemoteRow {
     public var remoteStateName: String? { remoteState?.rawValue }
@@ -44,6 +67,10 @@ extension Components.Schemas.HookDetail: RemoteRow {
 }
 
 extension Components.Schemas.WatcherInfo: RemoteRow {
+    public var remoteStateName: String? { remoteState?.rawValue }
+}
+
+extension Components.Schemas.WatcherDetail: RemoteRow {
     public var remoteStateName: String? { remoteState?.rawValue }
 }
 

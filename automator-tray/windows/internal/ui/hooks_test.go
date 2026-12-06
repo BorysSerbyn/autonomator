@@ -119,8 +119,10 @@ func TestAProgramHooksWindow(t *testing.T) {
 	}
 	release(h.pending)
 	test.Tap(button(t, h.Content(), "Delete…"))
-	f.mustHaveRun(t, "hooks trust open-meet --check --json", "auth login open-meet --browser", "hooks pause open-meet --json",
-		"hooks delete open-meet --json")
+	f.mustHaveRun(t, "auth login open-meet --browser", "hooks pause open-meet --json", "hooks delete open-meet --json")
+	if f.count("hooks trust open-meet --check --json") != 0 {
+		t.Error("checked trust where Turn On isn't offered")
+	}
 	want := "watcher cal,asked: Its copy, settings, trust and secrets are deleted. Its run history is kept.,deleted"
 	if got := strings.Join(*events, ","); got != want {
 		t.Fatalf("got %q", got)

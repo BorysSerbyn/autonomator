@@ -57,6 +57,8 @@ func NewWatcher(c cli.CLI, win fyne.Window, async Async, name string, deleted fu
 	return w
 }
 
+func (w *Watcher) local() bool { return w.detail != nil && w.detail.Remote == "" }
+
 // Content is what the window shows.
 func (w *Watcher) Content() fyne.CanvasObject { return w.scroll }
 
@@ -72,7 +74,7 @@ func (w *Watcher) Load() {
 				w.pending.settle()
 				w.granter.saw(d.Permissions)
 				w.watchPermissions()
-				if !d.Trusted && w.review == nil {
+				if !d.Trusted && w.review == nil && d.Remote == "" {
 					w.loadTrust()
 				}
 			}
@@ -253,6 +255,9 @@ func (w *Watcher) header() fyne.CanvasObject {
 			line.Add(t)
 		}
 		title.Add(line)
+		if d.Remote != "" {
+			title.Add(remoteNote(d.Remote))
+		}
 	}
 	var buttons []*widget.Button
 	if d := w.detail; d != nil {
@@ -263,14 +268,7 @@ func (w *Watcher) header() fyne.CanvasObject {
 		}
 	}
 	buttons = append(buttons, widget.NewButtonWithIcon("Delete…", theme.DeleteIcon(), w.askDelete))
-	row := container.NewHBox()
-	for _, b := range buttons {
-		if w.pending.busy() || w.detail == nil {
-			b.Disable()
-		}
-		row.Add(b)
-	}
-	return container.NewBorder(nil, nil, nil, container.NewCenter(row), title)
+	return container.NewBorder(nil, nil, nil, container.NewCenter(buttonRow(buttons, w.pending.busy() || !w.local())), title)
 }
 
 // state is how it runs and last went.
@@ -380,7 +378,11 @@ func (w *Watcher) access() []fyne.CanvasObject {
 		program, changes = w.review.Program, w.review.Changes
 	}
 	objects := []fyne.CanvasObject{cardTitle("What it runs", state), divider()}
-	objects = append(objects, executableRows(program, signInRow(&program, w.signingIn, w.signInError, w.signIn), false)...)
+	var signIn fyne.CanvasObject
+	if w.local() {
+		signIn = signInRow(&program, w.signingIn, w.signInError, w.signIn)
+	}
+	objects = append(objects, executableRows(program, signIn, false)...)
 	objects = append(objects, changedRows(changes)...)
 	switch {
 	case w.trustError != "" && w.review == nil:
@@ -388,11 +390,11 @@ func (w *Watcher) access() []fyne.CanvasObject {
 			widget.NewButton("Try Again", w.loadTrust), errorRow(w.trustError))))
 	case w.trustError != "":
 		objects = append(objects, padded(0, 8, rowInset, rowInset, errorRow(w.trustError)))
-	case !d.Trusted && w.review == nil:
+	case !d.Trusted && w.review == nil && w.local():
 		objects = append(objects, padded(0, 8, rowInset, rowInset, container.NewHBox(spinner(), quiet("Reading what it runs…"))))
 	}
 	var do func()
-	if !d.Trusted && w.review != nil {
+	if !d.Trusted && w.review != nil && w.local() {
 		do = w.trust
 	}
 	return reviewButton(objects, "Trust", "Turning on a hook that listens to it trusts it too; this trusts it alone.", do, w.pending.busy())

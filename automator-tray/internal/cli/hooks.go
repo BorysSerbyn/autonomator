@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -58,14 +59,17 @@ type HookInfo struct {
 	Permissions []PermissionNeed `json:"permissions,omitempty"`
 	Remote      string           `json:"remote,omitempty"`
 	RemoteState string           `json:"remoteState,omitempty"`
+	Health      string           `json:"health,omitempty"`
+	Summary     string           `json:"summary,omitempty"`
+	Actions     []string         `json:"actions,omitempty"`
 }
 
 // IsProgram is whether it's a program hook, not an LLM hook: it has no
 // servers, tools, model or memories.
 func (h HookInfo) IsProgram() bool { return h.Kind == "program" }
 
-// OffersTurnOn is whether Turn On… is offered: trust is a remote's own.
-func (h HookInfo) OffersTurnOn() bool { return h.TurnOn && h.Remote == "" }
+// Can is whether the core takes an action on it now.
+func (h HookInfo) Can(action string) bool { return slices.Contains(h.Actions, action) }
 
 // HookDetail is a hook in full (`hooks show --json`): its row, its file as
 // written, and its watcher (nil: there's none by that name).

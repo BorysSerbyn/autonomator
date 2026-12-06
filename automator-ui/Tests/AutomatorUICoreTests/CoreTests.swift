@@ -1234,15 +1234,24 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     #expect(section.stateText(nil, when: { _ in "09:28" }) == "unreachable")
 }
 
-@Test func aRemoteHookNeverOffersTurnOn() throws {
-    let hook = { (name: String, remote: String) in
-        let origin = remote.isEmpty ? "" : #","remote":"\#(remote)","remoteState":"connected""#
-        return
-            #"{"name":"\#(name)","path":"/p","on":{"watcher":"cal"},"enabled":false,"staleness":"10m","timeout":"5m","rate":10,"trusted":false,"turnOn":true,"source":"","watcher":{"name":"cal","path":"/w","mode":"poll","executable":"/x","args":[],"secrets":[],"enabled":true,"trusted":true,"hooks":[]}\#(origin)}"#
+@Test func aRowOffersExactlyItsActions() throws {
+    let hook = { (name: String, extra: String) in
+        #"{"name":"\#(name)","path":"/p","on":{"watcher":"cal"},"enabled":false,"staleness":"10m","timeout":"5m","rate":10,"trusted":false,"turnOn":true,"source":"","watcher":{"name":"cal","path":"/w","mode":"poll","executable":"/x","args":[],"secrets":[],"enabled":true,"trusted":true,"hooks":[]}\#(extra)}"#
     }
-    let remote = try CoreJSON.decoder().decode(
-        Components.Schemas.HookDetail.self, from: Data(hook("homelab:tell", "homelab").utf8))
-    let mine = try CoreJSON.decoder().decode(Components.Schemas.HookDetail.self, from: Data(hook("tell", "").utf8))
-    #expect(remote.isRemote && !remote.offersTurnOn && remote.doneOnRemote == "Done on homelab")
-    #expect(!mine.isRemote && mine.offersTurnOn)
+    let decode = { (json: String) in
+        try CoreJSON.decoder().decode(Components.Schemas.HookDetail.self, from: Data(json.utf8))
+    }
+    let mine = try decode(hook("tell", #","actions":["fire","turn-on","edit","delete"]"#))
+    let remote = try decode(
+        hook(
+            "homelab:tell",
+            #","remote":"homelab","remoteState":"connected","actions":["fire","logs"],"health":"error","summary":"tell failed""#
+        ))
+    let unreachable = try decode(hook("homelab:tell", #","remote":"homelab","remoteState":"unreachable""#))
+    #expect(mine.can("turn-on") && mine.can("edit") && !mine.can("pause"))
+    #expect(remote.can("fire") && remote.can("logs") && !remote.can("turn-on") && !remote.can("edit"))
+    #expect(remote.doneOnRemote == "Done on homelab")
+    #expect(unreachable.actionNames.isEmpty && !unreachable.can("run"))
+    #expect(remote.shownHealth(nil) == "error" && remote.shownSummary(nil) == "tell failed")
+    #expect(mine.shownHealth(nil) == nil)
 }

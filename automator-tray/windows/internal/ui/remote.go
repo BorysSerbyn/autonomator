@@ -7,6 +7,8 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/theme"
+	"fyne.io/fyne/v2/widget"
 
 	"github.com/BorysSerbyn/autonomator/automator-tray/internal/cli"
 )
@@ -68,7 +70,51 @@ func remoteHeader(s *cli.RunStatus, remote, state string, now time.Time) fyne.Ca
 }
 
 func remoteNote(remote string) fyne.CanvasObject {
-	return quiet("Edited, trusted and deleted on " + remote + ".")
+	return quiet("Done on " + remote)
+}
+
+func offer(b *widget.Button, ok bool) *widget.Button {
+	if !ok {
+		b.Disable()
+	}
+	return b
+}
+
+func editTabs(can func(string) bool) []string {
+	if can("edit") {
+		return nil
+	}
+	return []string{MemoriesTab, SettingsTab}
+}
+
+func standing(e *cli.RoutineStatus, health, summary string) (string, string) {
+	if e != nil {
+		return e.Health, e.Summary
+	}
+	return health, summary
+}
+
+func buttonRow(buttons []*widget.Button, busy bool) fyne.CanvasObject {
+	row := container.NewHBox()
+	for _, b := range buttons {
+		if busy {
+			b.Disable()
+		}
+		row.Add(b)
+	}
+	return row
+}
+
+func toggle(can func(string) bool, enabled bool, p *pendingAction, turnOn func(), paused func(bool)) *widget.Button {
+	switch {
+	case can("turn-on"):
+		on := widget.NewButtonWithIcon("Turn On…", theme.ConfirmIcon(), turnOn)
+		on.Importance = widget.HighImportance
+		return on
+	case can("pause"), !can("resume") && enabled:
+		return offer(widget.NewButtonWithIcon(p.title("Pause", "pause"), theme.MediaPauseIcon(), func() { paused(true) }), can("pause"))
+	}
+	return offer(widget.NewButtonWithIcon(p.title("Resume", "resume"), theme.MediaPlayIcon(), func() { paused(false) }), can("resume"))
 }
 
 func rowsChanged(a, b *cli.RunStatus) bool {

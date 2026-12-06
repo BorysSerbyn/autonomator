@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"slices"
 	"strconv"
 	"time"
 )
@@ -38,6 +39,9 @@ type RoutineInfo struct {
 	Permissions []PermissionNeed `json:"permissions,omitempty"`
 	Remote      string           `json:"remote,omitempty"`
 	RemoteState string           `json:"remoteState,omitempty"`
+	Health      string           `json:"health,omitempty"`
+	Summary     string           `json:"summary,omitempty"`
+	Actions     []string         `json:"actions,omitempty"`
 }
 
 // RoutineDetail is a routine in full (`routines show --json`): its row, and
@@ -51,8 +55,8 @@ type RoutineDetail struct {
 // it has no servers, tools, model or memories.
 func (r RoutineInfo) IsProgram() bool { return r.Kind == "program" }
 
-// OffersTurnOn is whether Turn On… is offered: trust is a remote's own.
-func (r RoutineInfo) OffersTurnOn() bool { return r.TurnOn && r.Remote == "" }
+// Can is whether the core takes an action on it now.
+func (r RoutineInfo) Can(action string) bool { return slices.Contains(r.Actions, action) }
 
 // ProgramInfo is what a program runs: the app's copy of its executable, and
 // what its description file declares.

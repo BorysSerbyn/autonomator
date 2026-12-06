@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image/color"
+	"slices"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -140,10 +141,10 @@ func (r *linkRow) Cursor() desktop.Cursor { return desktop.PointerCursor }
 
 // segmented is a row of buttons, one per choice, the chosen one prominent:
 // a routine window's tabs.
-func segmented(choices []string, chosen string, choose func(string)) fyne.CanvasObject {
+func segmented(choices []string, chosen string, choose func(string), disabled ...string) fyne.CanvasObject {
 	row := container.NewHBox()
 	for _, c := range choices {
-		b := widget.NewButton(c, func() { choose(c) })
+		b := offer(widget.NewButton(c, func() { choose(c) }), !slices.Contains(disabled, c))
 		if c == chosen {
 			b.Importance = widget.HighImportance
 		}

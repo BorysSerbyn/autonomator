@@ -7,7 +7,6 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/BorysSerbyn/autonomator/automator-tray/internal/cli"
@@ -149,10 +148,9 @@ func (h *Hooks) render() fyne.CanvasObject {
 // and a right-click copies its summary and reason.
 func (h *Hooks) hookRow(hk cli.HookInfo) fyne.CanvasObject {
 	st := h.status.Hook(hk.Name)
-	health, summary := "", ""
+	health, summary := standing(st, hk.Health, hk.Summary)
 	last := hk.LastRun
 	if st != nil {
-		health, summary = st.Health, st.Summary
 		if st.LastRun != nil {
 			last = st.LastRun
 		}
@@ -169,7 +167,7 @@ func (h *Hooks) hookRow(hk cli.HookInfo) fyne.CanvasObject {
 		reason = last.Reason
 	}
 	n := hk.Name
-	return listRow(health, padded(4, 4, 0, 0, body), summary, reason, turnOnFunc(hk.OffersTurnOn(), func() { h.turnOn(n) }), func() { h.openHook(n) })
+	return listRow(health, padded(4, 4, 0, 0, body), summary, reason, turnOnFunc(hk.Can("turn-on"), func() { h.turnOn(n) }), func() { h.openHook(n) })
 }
 
 // watcherRow is one watcher: its name and state, how it runs, the hooks
@@ -193,10 +191,6 @@ func (h *Hooks) watcherRow(w cli.WatcherInfo) fyne.CanvasObject {
 		l := text(why)
 		l.Importance = widget.DangerImportance
 		body.Add(l)
-	}
-	if w.Remote != "" {
-		body.Add(quiet("Done on " + w.Remote))
-		return padded(4, 4, rowInset-theme.InnerPadding(), rowInset, body)
 	}
 	n := w.Name
 	row := newLinkRow(func() { h.openWatcher(n) }, padded(4, 4, 0, 0, body))
