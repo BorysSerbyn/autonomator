@@ -39,7 +39,7 @@ It downloads the latest release for your machine, checks its checksum (and on ma
 | Linux | `~/.local/lib/autonomator` |
 | Windows | `%LOCALAPPDATA%\Programs\autonomator` |
 
-`./install.sh --help` lists its options (`--version`, `--from <archive>`, `--yes`, `--files-only`, `--server`).
+`./install.sh --help` lists its options (`--version`, `--from <archive>`, `--yes`, `--files-only`, `--server`). `--server` installs a server, with no UI, on Linux: [[Guides/Installing a server|Installing a server]].
 
 ### On Windows (experimental)
 In PowerShell (no administrator needed):
