@@ -162,9 +162,9 @@ type NeedsKeyError struct {
 
 func (e *NeedsKeyError) Error() string {
 	if e.Refused {
-		return fmt.Sprintf("the server at %s refuses its API key (HTTP %d): `%s auth login %s` with another", e.BaseURL, e.Status, product.Command, LocalProvider)
+		return fmt.Sprintf("the server at %s refuses its API key (HTTP %d): `%s auth login %s` with another", e.BaseURL, e.Status, product.Command, APIBackend)
 	}
-	return fmt.Sprintf("the server at %s needs an API key (HTTP %d): `%s auth login %s`", e.BaseURL, e.Status, product.Command, LocalProvider)
+	return fmt.Sprintf("the server at %s needs an API key (HTTP %d): `%s auth login %s`", e.BaseURL, e.Status, product.Command, APIBackend)
 }
 
 // Models asks the server for its models (GET <base URL>/models, which every
@@ -192,7 +192,7 @@ func (c OpenAICompat) Models(ctx context.Context) (ids []string, ok bool, err er
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
 		return nil, false, &NeedsKeyError{BaseURL: c.BaseURL, Status: resp.StatusCode, Refused: c.APIKey != ""}
 	case resp.StatusCode == http.StatusNotFound:
-		return nil, false, fmt.Errorf("the server at %s has no OpenAI-compatible API there (HTTP 404 for /models): check llm.local.url (it usually ends in /v1)", c.BaseURL)
+		return nil, false, fmt.Errorf("the server at %s has no OpenAI-compatible API there (HTTP 404 for /models): check llm.api.url (it usually ends in /v1)", c.BaseURL)
 	case resp.StatusCode/100 != 2:
 		return nil, false, fmt.Errorf("the server at %s answered with an error (HTTP %d)", c.BaseURL, resp.StatusCode)
 	}
@@ -247,9 +247,9 @@ func (c OpenAICompat) plainError(err error) error {
 		if msg == "" {
 			msg = "no details"
 		}
-		return fmt.Errorf("the local server at %s answered with an error (HTTP %d): %s", c.BaseURL, apiErr.StatusCode, msg)
+		return fmt.Errorf("the server at %s answered with an error (HTTP %d): %s", c.BaseURL, apiErr.StatusCode, msg)
 	case errors.As(err, &netErr):
-		return fmt.Errorf("the local server at %s isn't answering%s: %w", c.BaseURL, c.hint(), err)
+		return fmt.Errorf("the server at %s isn't answering%s: %w", c.BaseURL, c.hint(), err)
 	}
 	return err // not the server's (max turns, a tool)
 }

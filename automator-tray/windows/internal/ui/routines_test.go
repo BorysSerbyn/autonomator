@@ -171,7 +171,7 @@ func TestTurningOnARoutine(t *testing.T) {
 		"routines show digest --json":           "@routine-digest.json",
 		"routines trust digest --check --json":  "@trust-digest.json",
 		"settings list --routine digest --json": "[]",
-		"runs digest --limit 50 --json":         "[]",
+		"runs digest --limit 50 --json":         `{"runs":[]}`,
 		"memory list --routine digest --json":   "[]",
 	})
 	c := r.Content()
@@ -201,7 +201,7 @@ func TestTurningOnSaysWhyItCouldnt(t *testing.T) {
 		"routines trust digest --check --json":        "!notify: it needs a sign-in",
 		"routines trust digest --yes --resume --json": "!the config file is locked",
 		"settings list --routine digest --json":       "[]",
-		"runs digest --limit 50 --json":               "[]",
+		"runs digest --limit 50 --json":               `{"runs":[]}`,
 		"memory list --routine digest --json":         "[]",
 	})
 	test.Tap(button(t, r.Content(), "Turn On…"))
@@ -243,7 +243,7 @@ func TestARoutinesRuns(t *testing.T) {
 	r.ShowTab(RunsTab)
 	c := r.Content()
 	mustShow(t, c, "2 runs", "2 tool calls", "$0.04", "Slack said: not_in_channel", "Posted the standup to #team.",
-		"done", "Posted in #team at 09:21", "3 tool calls, 1 write", "1200 in · 340 out · 800 cached · claude-api")
+		"done", "Posted in #team at 09:21", "3 tool calls, 1 write", "1200 in · 340 out · 800 cached · api")
 	// The tool calls are folded until opened: then each with its arguments
 	// and what it returned, clipped ones saying so.
 	mustNotShow(t, c, "channel: #team")
@@ -328,7 +328,7 @@ func TestAProgramsWindow(t *testing.T) {
 		t.Errorf("copied %q", got)
 	}
 	test.Tap(button(t, r.Content(), "Sign In…"))
-	f.mustHaveRun(t, "auth login backup --browser")
+	f.mustHaveRun(t, "auth login backup --browser --kind program")
 	if f.count("routines show backup --json") < 2 || f.count("routines trust backup --check --json") < 2 {
 		t.Error("what's stored wasn't read again after signing in")
 	}

@@ -63,19 +63,24 @@ func newRoutinesShowCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Args:        cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			x, err := a.Find(args[0])
+			d, err := remoteOr(cmd, a, args, func() (RoutineDetail, error) {
+				x, err := a.Find(args[0])
+				if err != nil {
+					return RoutineDetail{}, err
+				}
+				def, err := a.BackendDef()
+				if err != nil {
+					return RoutineDetail{}, err
+				}
+				status, err := runstatus.Load(a.Layout.RunStatus())
+				if err != nil {
+					fmt.Fprintf(cmd.ErrOrStderr(), "warning: can't read run status: %v\n", err)
+				}
+				return RoutineDetail{RoutineInfo: routineInfo(cmd, a, def, status, x, time.Now()), Source: x.Source()}, nil
+			})
 			if err != nil {
 				return err
 			}
-			def, err := a.BackendDef()
-			if err != nil {
-				return err
-			}
-			status, err := runstatus.Load(a.Layout.RunStatus())
-			if err != nil {
-				fmt.Fprintf(cmd.ErrOrStderr(), "warning: can't read run status: %v\n", err)
-			}
-			d := RoutineDetail{RoutineInfo: routineInfo(cmd, a, def, status, x, time.Now()), Source: x.Source()}
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), d)
 			}
@@ -99,7 +104,7 @@ func newRoutinesShowCmd() *cobra.Command {
 		}),
 	}
 	jsonFlag(cmd.Flags(), RoutineDetail{})
-	return cmd
+	return forwarded(cmd)
 }
 
 // sourceFlags are how create and update take a routine file's content.
@@ -151,6 +156,9 @@ func newRoutinesCreateCmd() *cobra.Command {
 			}
 			if k == engine.KindProgram {
 				return addProgram(cmd, a, args[0], src, false)
+			}
+			if p := a.NoModel(); p != nil {
+				return p.Err()
 			}
 			source, err := src.read(cmd.InOrStdin())
 			if err != nil {
@@ -321,7 +329,7 @@ func newRoutinesCheckCmd() *cobra.Command {
 		Long: "Without calling the model or any tool: parses each routine file, resolves its settings (required " +
 			"parameters set, folder exists), checks every server it uses is provided, connects to its servers and " +
 			"confirms each allowlisted tool is offered by exactly one of them, as a run would, checks the servers " +
-			"its plugins reach are signed in, and checks its model's provider is set up (a model on the local server: the server is asked for " +
+			"its plugins reach are signed in, and checks its model's provider is set up (a model on an OpenAI-compatible API: the server is asked for " +
 			"its models). A program: its description file and settings, and its secrets stored. Without a routine, " +
 			"it checks the LLM routines (--kind program or all: programs too). Fails if any routine has a problem.",
 		Annotations: readOnly(),

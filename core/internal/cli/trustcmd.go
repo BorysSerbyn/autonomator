@@ -60,9 +60,9 @@ type TrustOutput struct {
 	// write tools acts on outside event data.
 	Warnings []string `json:"warnings,omitempty"`
 	// SignIns are the sign-ins it still needs before it works (`auth login
-	// <name>`): its servers', its own secrets' (a program's, a hook's), and
-	// its watcher's. Trusting doesn't wait for them.
-	SignIns []string `json:"signIns,omitempty"`
+	// <name> --kind <kind>`): its servers', its own secrets' (a program's, a
+	// hook's), and its watcher's. Trusting doesn't wait for them.
+	SignIns []engine.SignInNeed `json:"signIns,omitempty"`
 	// Permissions are what the OS must allow it before it works: an LLM
 	// routine's plugins', a program's own, a hook's action's and its
 	// watcher's, each with what declares it and what the scheduler last
@@ -208,7 +208,7 @@ func trustRunnable(cmd *cobra.Command, a *engine.App, x engine.Runnable, yes, ch
 		if !wantsJSON(cmd) {
 			describeSurface(cmd, out, toolsErr)
 			if len(out.SignIns) > 0 {
-				fmt.Fprintf(cmd.OutOrStdout(), "It needs signing in before it works: %s.\n", signInCommands(out.SignIns))
+				fmt.Fprintf(cmd.OutOrStdout(), "It needs signing in before it works: %s.\n", signInCommands(a, out.SignIns))
 			}
 			describePermissions(cmd.OutOrStdout(), out.Permissions)
 		}
@@ -266,7 +266,7 @@ func trustRunnable(cmd *cobra.Command, a *engine.App, x engine.Runnable, yes, ch
 		done = append(done, "It hears nothing: its watcher "+out.Watcher.Name+" "+out.Watcher.Untrusted)
 	}
 	if len(out.SignIns) > 0 {
-		done = append(done, "It still needs signing in: "+signInCommands(out.SignIns))
+		done = append(done, "It still needs signing in: "+signInCommands(a, out.SignIns))
 	}
 	for _, p := range engine.PermissionProblems(name, out.Permissions) {
 		done = append(done, "Before it runs, "+p.Text+" (fix: "+p.Fix+")")
@@ -448,10 +448,14 @@ func hookWatcher(a *engine.App, name string) *WatcherTrust {
 }
 
 // signInCommands are the commands that sign in to names.
-func signInCommands(names []string) string {
+func signInCommands(a *engine.App, needs []engine.SignInNeed) string {
 	var cmds []string
-	for _, n := range names {
-		cmds = append(cmds, "`"+product.Command+" auth login "+n+"`")
+	for _, n := range needs {
+		cmd := product.Command + " auth login " + n.Name
+		if len(a.SignInKinds(n.Name)) > 1 {
+			cmd += " --kind " + n.Kind
+		}
+		cmds = append(cmds, "`"+cmd+"`")
 	}
 	return strings.Join(cmds, ", ")
 }

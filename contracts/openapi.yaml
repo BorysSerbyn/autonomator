@@ -399,9 +399,11 @@ components:
       description: Finding is one problem doctor found, with what fixes it.
       properties:
         area:
-          description: 'Area is what it''s about: scheduler, usage, notifications, routine, hook or run.'
+          description: 'Area is what it''s about: scheduler, remote, secrets, usage, notifications, routine, hook or run.'
           enum:
             - scheduler
+            - remote
+            - secrets
             - usage
             - notifications
             - routine
@@ -530,6 +532,25 @@ components:
       additionalProperties: false
       description: 'HookDetail is `hooks show --json`: a hook with its file''s source and its watcher.'
       properties:
+        actions:
+          description: 'Actions are what this core takes on it now (sign-in: `auth login <name> --kind hook`).'
+          items:
+            enum:
+              - run
+              - dry-run
+              - stop
+              - turn-on
+              - pause
+              - resume
+              - logs
+              - report
+              - fire
+              - fire-dry-run
+              - sign-in
+              - edit
+              - delete
+            type: string
+          type: array
         batch:
           description: Batch (an LLM hook's) gives one run every event that waited for it.
           type: boolean
@@ -543,6 +564,16 @@ components:
           type: boolean
         folder:
           description: 'Folder is where its runs work (absent: a temporary folder).'
+          type: string
+        health:
+          description: |-
+            Health and Summary are its own verdict and its state in a few words,
+            as run status has them (a remote's, as its last status had them).
+          enum:
+            - ok
+            - error
+            - attention
+            - none
           type: string
         kind:
           description: Kind is program for a program hook; absent for an LLM hook (llm).
@@ -587,6 +618,14 @@ components:
         rate:
           description: Rate is how many runs it may start in any hour.
           type: integer
+        remote:
+          type: string
+        remoteState:
+          enum:
+            - connected
+            - unreachable
+            - incompatible
+          type: string
         servers:
           description: |-
             Servers, Tools, BuiltinTools and Model are an LLM hook's, as an LLM
@@ -598,6 +637,8 @@ components:
           description: Source is its file as written.
           type: string
         staleness:
+          type: string
+        summary:
           type: string
         timeout:
           type: string
@@ -638,6 +679,25 @@ components:
       additionalProperties: false
       description: 'HookInfo is one row of `hooks list --json`: a hook with its effective settings and last run.'
       properties:
+        actions:
+          description: 'Actions are what this core takes on it now (sign-in: `auth login <name> --kind hook`).'
+          items:
+            enum:
+              - run
+              - dry-run
+              - stop
+              - turn-on
+              - pause
+              - resume
+              - logs
+              - report
+              - fire
+              - fire-dry-run
+              - sign-in
+              - edit
+              - delete
+            type: string
+          type: array
         batch:
           description: Batch (an LLM hook's) gives one run every event that waited for it.
           type: boolean
@@ -651,6 +711,16 @@ components:
           type: boolean
         folder:
           description: 'Folder is where its runs work (absent: a temporary folder).'
+          type: string
+        health:
+          description: |-
+            Health and Summary are its own verdict and its state in a few words,
+            as run status has them (a remote's, as its last status had them).
+          enum:
+            - ok
+            - error
+            - attention
+            - none
           type: string
         kind:
           description: Kind is program for a program hook; absent for an LLM hook (llm).
@@ -695,6 +765,14 @@ components:
         rate:
           description: Rate is how many runs it may start in any hour.
           type: integer
+        remote:
+          type: string
+        remoteState:
+          enum:
+            - connected
+            - unreachable
+            - incompatible
+          type: string
         servers:
           description: |-
             Servers, Tools, BuiltinTools and Model are an LLM hook's, as an LLM
@@ -703,6 +781,8 @@ components:
             type: string
           type: array
         staleness:
+          type: string
+        summary:
           type: string
         timeout:
           type: string
@@ -831,6 +911,9 @@ components:
             - failure
             - app
             - run
+          type: string
+        remote:
+          description: 'Remote is the remote that made it ("": this core''s own).'
           type: string
         routine:
           description: Routine and Run (a run ID, as in `runs show`) are what it's about, if any.
@@ -1731,6 +1814,88 @@ components:
         - env
         - stored
       type: object
+    RemoteAdded:
+      additionalProperties: false
+      description: RemoteAdded is a remote just added, and the options that limit a key to its sessions.
+      properties:
+        authorizedKeys:
+          type: string
+        command:
+          type: string
+        destination:
+          type: string
+        lastSeen:
+          format: date-time
+          type: string
+        name:
+          type: string
+        problem:
+          type: string
+        since:
+          format: date-time
+          type: string
+        state:
+          enum:
+            - connected
+            - unreachable
+            - incompatible
+            - unknown
+          type: string
+        version:
+          type: string
+      required:
+        - name
+        - destination
+        - command
+        - state
+        - authorizedKeys
+      type: object
+    RemoteInfo:
+      additionalProperties: false
+      description: RemoteInfo is a remote as `remotes list` shows it.
+      properties:
+        command:
+          type: string
+        destination:
+          type: string
+        lastSeen:
+          format: date-time
+          type: string
+        name:
+          type: string
+        problem:
+          type: string
+        since:
+          format: date-time
+          type: string
+        state:
+          enum:
+            - connected
+            - unreachable
+            - incompatible
+            - unknown
+          type: string
+        version:
+          type: string
+      required:
+        - name
+        - destination
+        - command
+        - state
+      type: object
+    RemotesCheck:
+      additionalProperties: false
+      description: RemotesCheck is each remote as it answered now, and what keeps the scheduler's ssh from the SSH agent.
+      properties:
+        agentProblem:
+          type: string
+        remotes:
+          items:
+            $ref: '#/components/schemas/RemoteInfo'
+          type: array
+      required:
+        - remotes
+      type: object
     Report:
       additionalProperties: false
       description: Report is usage against the limit, for the backend in use.
@@ -1745,7 +1910,7 @@ components:
         kind:
           description: |-
             Kind is "plan" (claude-code: the Claude plan's usage against
-            llm.usage-limit), "budget" (claude-api: spend against llm.budget.*) or "none"
+            llm.usage-limit), "budget" (api on Anthropic's API: spend against llm.budget.*) or "none"
             (a backend with no usage limit in the app, e.g. codex: no windows, never over).
           enum:
             - plan
@@ -1838,7 +2003,7 @@ components:
           type: string
         costUsd:
           description: |-
-            CostUSD is the run's cost at API list prices: claude-api runs only (agent CLI
+            CostUSD is the run's cost at API list prices: api runs on Anthropic's API only (agent CLI
             runs are on the CLI's own plan, and the app never works out a cost for them).
           type: number
         dryRun:
@@ -1945,6 +2110,25 @@ components:
       additionalProperties: false
       description: 'RoutineDetail is `routines show --json`: a routine of either kind with its file''s source.'
       properties:
+        actions:
+          description: 'Actions are what this core takes on it now (sign-in: `auth login <name> --kind program`).'
+          items:
+            enum:
+              - run
+              - dry-run
+              - stop
+              - turn-on
+              - pause
+              - resume
+              - logs
+              - report
+              - fire
+              - fire-dry-run
+              - sign-in
+              - edit
+              - delete
+            type: string
+          type: array
         agentEffort:
           type: string
         agentModel:
@@ -1973,6 +2157,16 @@ components:
           description: |-
             Folder is where its runs work (absent: a temporary folder; a
             program's data folder); frontends can filter routines by it.
+          type: string
+        health:
+          description: |-
+            Health and Summary are its own verdict and its state in a few words,
+            as run status has them (a remote's, as its last status had them).
+          enum:
+            - ok
+            - error
+            - attention
+            - none
           type: string
         kind:
           description: Kind is program for a program; absent for an LLM routine (llm).
@@ -2007,6 +2201,14 @@ components:
         program:
           $ref: '#/components/schemas/ProgramInfo'
           description: 'Program is a program''s own: what runs and with what.'
+        remote:
+          type: string
+        remoteState:
+          enum:
+            - connected
+            - unreachable
+            - incompatible
+          type: string
         schedule:
           description: Schedule is the cron schedule; absent for routines run only by hand.
           type: string
@@ -2028,6 +2230,8 @@ components:
             prompt, a program's description file.
           type: string
         staleness:
+          type: string
+        summary:
           type: string
         timeout:
           type: string
@@ -2065,6 +2269,25 @@ components:
       additionalProperties: false
       description: 'RoutineInfo is one row of `routines list --json`: a routine of either kind with its effective settings (file values overridden by settings).'
       properties:
+        actions:
+          description: 'Actions are what this core takes on it now (sign-in: `auth login <name> --kind program`).'
+          items:
+            enum:
+              - run
+              - dry-run
+              - stop
+              - turn-on
+              - pause
+              - resume
+              - logs
+              - report
+              - fire
+              - fire-dry-run
+              - sign-in
+              - edit
+              - delete
+            type: string
+          type: array
         agentEffort:
           type: string
         agentModel:
@@ -2093,6 +2316,16 @@ components:
           description: |-
             Folder is where its runs work (absent: a temporary folder; a
             program's data folder); frontends can filter routines by it.
+          type: string
+        health:
+          description: |-
+            Health and Summary are its own verdict and its state in a few words,
+            as run status has them (a remote's, as its last status had them).
+          enum:
+            - ok
+            - error
+            - attention
+            - none
           type: string
         kind:
           description: Kind is program for a program; absent for an LLM routine (llm).
@@ -2127,6 +2360,14 @@ components:
         program:
           $ref: '#/components/schemas/ProgramInfo'
           description: 'Program is a program''s own: what runs and with what.'
+        remote:
+          type: string
+        remoteState:
+          enum:
+            - connected
+            - unreachable
+            - incompatible
+          type: string
         schedule:
           description: Schedule is the cron schedule; absent for routines run only by hand.
           type: string
@@ -2143,6 +2384,8 @@ components:
             "discard"; empty for a program.
           type: string
         staleness:
+          type: string
+        summary:
           type: string
         timeout:
           type: string
@@ -2198,7 +2441,7 @@ components:
           type: string
         costUsd:
           description: |-
-            CostUSD is the run's cost at API list prices: claude-api runs only (agent CLI
+            CostUSD is the run's cost at API list prices: api runs on Anthropic's API only (agent CLI
             runs are on the CLI's own plan, and the app never works out a cost for them).
           type: number
         dryRun:
@@ -2232,6 +2475,8 @@ components:
           type: string
         reason:
           type: string
+        started:
+          $ref: '#/components/schemas/StartOutput'
         text:
           type: string
         toolCalls:
@@ -2272,8 +2517,8 @@ components:
         pendingAcknowledgements:
           description: |-
             PendingAcknowledgements is how many notifications wait for me to
-            acknowledge them (Waiting's length); any makes health attention,
-            unless something makes it error.
+            acknowledge them; any makes health attention, unless something makes
+            it error.
           type: integer
         problem:
           description: |-
@@ -2287,6 +2532,10 @@ components:
             rules as health: with error, those needing attention are among them.
           items:
             $ref: '#/components/schemas/RunStatusReason'
+          type: array
+        remotes:
+          items:
+            $ref: '#/components/schemas/RunStatusRemote'
           type: array
         routines:
           items:
@@ -2317,8 +2566,8 @@ components:
           type: string
         waiting:
           description: |-
-            Waiting are those notifications (`notifications list --waiting`),
-            oldest first.
+            Waiting are the first WaitingShown of them (`notifications list
+            --waiting` has them all), oldest first.
           items:
             $ref: '#/components/schemas/RunStatusWaiting'
           type: array
@@ -2350,6 +2599,8 @@ components:
         hook:
           description: Hook is true when Routine names a hook, not a routine.
           type: boolean
+        remote:
+          type: string
         routine:
           description: Routine it's about; empty for the scheduler itself.
           type: string
@@ -2374,6 +2625,57 @@ components:
           type: string
       required:
         - text
+      type: object
+    RunStatusRemote:
+      additionalProperties: false
+      description: Remote is another core's state as its session last gave it.
+      properties:
+        health:
+          enum:
+            - ok
+            - error
+            - attention
+            - none
+          type: string
+        lastSeen:
+          format: date-time
+          type: string
+        name:
+          type: string
+        notifications:
+          description: Notifications and NotificationsWaiting count all of its notifications, and those waiting, as its last snapshot had them.
+          type: integer
+        notificationsRevision:
+          type: integer
+        notificationsWaiting:
+          type: integer
+        problem:
+          type: string
+        reasons:
+          items:
+            $ref: '#/components/schemas/RunStatusReason'
+          type: array
+        rowsRevision:
+          type: integer
+        schedulerAlive:
+          type: boolean
+        since:
+          format: date-time
+          type: string
+        state:
+          enum:
+            - connected
+            - unreachable
+            - incompatible
+          type: string
+      required:
+        - name
+        - state
+        - since
+        - schedulerAlive
+        - health
+        - rowsRevision
+        - notificationsRevision
       type: object
     RunStatusRoutine:
       additionalProperties: false
@@ -2539,6 +2841,22 @@ components:
         - scheduler
         - changed
       type: object
+    RunsPage:
+      additionalProperties: false
+      description: RunsPage is a page of runs, newest first; Next is the run to continue before, when there are More.
+      properties:
+        more:
+          type: boolean
+        next:
+          type: string
+        runs:
+          items:
+            $ref: '#/components/schemas/Summary'
+          type: array
+      required:
+        - runs
+        - more
+      type: object
     SetupOutput:
       additionalProperties: false
       description: 'SetupOutput is `setup --json`: every step, in order of kind (templates, backend, plan usage, Claude Code''s MCP connection, routines to fix, sign-ins, routines to turn on).'
@@ -2606,15 +2924,15 @@ components:
         settings:
           description: |-
             Settings are further settings the step needs set, for frontends to show
-            and set with each setting's own control (backend: the local backend's
-            server and model).
+            and set with each setting's own control (backend: the api backend's
+            URL and model).
           items:
             type: string
           type: array
         signIn:
           description: |-
-            SignIn is what the step still needs signed in (`auth login <signIn>
-            --browser`): a server, or the API key the claude-api backend needs.
+            SignIn is what the step still needs signed in (`auth login <signIn>`,
+            with --browser on a desktop): a server, or the api backend's key.
           type: string
         status:
           description: |-
@@ -2644,6 +2962,27 @@ components:
         - title
         - done
         - status
+      type: object
+    SignInNeed:
+      additionalProperties: false
+      description: 'SignInNeed is a sign-in still needed: `auth login <name> --kind <kind>`.'
+      properties:
+        kind:
+          enum:
+            - remote
+            - local
+            - in-process
+            - api-key
+            - token
+            - program
+            - hook
+            - watcher
+          type: string
+        name:
+          type: string
+      required:
+        - name
+        - kind
       type: object
     SkipOutput:
       additionalProperties: false
@@ -2678,11 +3017,6 @@ components:
       additionalProperties: false
       description: State is a setting with its effective value.
       properties:
-        alsoBackend:
-          description: |-
-            AlsoBackend is another llm.backend it applies to, for some routines
-            (llm.local.url: claude-api's local/<model> routines).
-          type: string
         backend:
           description: 'Backend is the llm.backend it applies to; empty: every backend.'
           type: string
@@ -2787,7 +3121,7 @@ components:
           type: string
         costUsd:
           description: |-
-            CostUSD is the run's cost at API list prices: claude-api runs only (a Claude
+            CostUSD is the run's cost at API list prices: runs on Anthropic's API only (a Claude
             plan's runs have no cost).
           type: number
         finishedAt:
@@ -3117,10 +3451,10 @@ components:
         signIns:
           description: |-
             SignIns are the sign-ins it still needs before it works (`auth login
-            <name>`): its servers', its own secrets' (a program's, a hook's), and
-            its watcher's. Trusting doesn't wait for them.
+            <name> --kind <kind>`): its servers', its own secrets' (a program's, a
+            hook's), and its watcher's. Trusting doesn't wait for them.
           items:
-            type: string
+            $ref: '#/components/schemas/SignInNeed'
           type: array
         surface:
           $ref: '#/components/schemas/Surface'
@@ -3315,6 +3649,17 @@ components:
       additionalProperties: false
       description: 'WatcherDetail is `watchers show --json`: a watcher with its description file''s source.'
       properties:
+        actions:
+          description: 'Actions are what this core takes on it now (sign-in: `auth login <name> --kind watcher`).'
+          items:
+            enum:
+              - turn-on
+              - pause
+              - resume
+              - sign-in
+              - delete
+            type: string
+          type: array
         args:
           items:
             type: string
@@ -3392,6 +3737,14 @@ components:
           items:
             $ref: '#/components/schemas/PermissionNeed'
           type: array
+        remote:
+          type: string
+        remoteState:
+          enum:
+            - connected
+            - unreachable
+            - incompatible
+          type: string
         secrets:
           items:
             $ref: '#/components/schemas/ProgramSecret'
@@ -3444,6 +3797,17 @@ components:
       additionalProperties: false
       description: WatcherInfo is one row of `watchers list --json`.
       properties:
+        actions:
+          description: 'Actions are what this core takes on it now (sign-in: `auth login <name> --kind watcher`).'
+          items:
+            enum:
+              - turn-on
+              - pause
+              - resume
+              - sign-in
+              - delete
+            type: string
+          type: array
         args:
           items:
             type: string
@@ -3521,6 +3885,14 @@ components:
           items:
             $ref: '#/components/schemas/PermissionNeed'
           type: array
+        remote:
+          type: string
+        remoteState:
+          enum:
+            - connected
+            - unreachable
+            - incompatible
+          type: string
         secrets:
           items:
             $ref: '#/components/schemas/ProgramSecret'

@@ -8,7 +8,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
-	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -16,8 +15,8 @@ import (
 
 // Finding is one problem doctor found, with what fixes it.
 type Finding struct {
-	// Area is what it's about: scheduler, usage, notifications, routine, hook or run.
-	Area    string `json:"area" jsonschema:"enum=scheduler,enum=usage,enum=notifications,enum=routine,enum=hook,enum=run"`
+	// Area is what it's about: scheduler, remote, secrets, usage, notifications, routine, hook or run.
+	Area    string `json:"area" jsonschema:"enum=scheduler,enum=remote,enum=secrets,enum=usage,enum=notifications,enum=routine,enum=hook,enum=run"`
 	Subject string `json:"subject"`
 	Problem string `json:"problem"`
 	Fix     string `json:"fix,omitempty"`
@@ -40,6 +39,7 @@ type DoctorOutput struct {
 }
 
 func newDoctorCmd() *cobra.Command {
+	var local bool
 	cmd := &cobra.Command{
 		Use:   "doctor",
 		Short: "Explain a red indicator: check the scheduler, enabled routines, their plugins and last runs",
@@ -53,7 +53,7 @@ func newDoctorCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			out := DoctorOutput{Findings: diagnose(cmd, a, time.Now())}
+			out := DoctorOutput{Findings: diagnose(cmd, a, time.Now(), local)}
 			n := 0
 			for _, f := range out.Findings {
 				if !f.Warning {
@@ -91,11 +91,13 @@ func newDoctorCmd() *cobra.Command {
 		}),
 	}
 	jsonFlag(cmd.Flags(), DoctorOutput{})
+	cmd.Flags().BoolVar(&local, "local", false, "check this core only, not its remotes")
+	hideFromMCP(cmd, "local")
 	return cmd
 }
 
 // diagnose finds what can turn the status red.
-func diagnose(cmd *cobra.Command, a *engine.App, now time.Time) []Finding {
+func diagnose(cmd *cobra.Command, a *engine.App, now time.Time, local bool) []Finding {
 	findings := []Finding{}
 	add := func(area, subject, problem, fix string) {
 		findings = append(findings, Finding{Area: area, Subject: subject, Problem: problem, Fix: fix})
@@ -108,7 +110,7 @@ func diagnose(cmd *cobra.Command, a *engine.App, now time.Time) []Finding {
 	switch {
 	case err != nil:
 		add("scheduler", "run status", err.Error(), "")
-	case status.ValidUntil == nil || now.After(*status.ValidUntil):
+	case !status.SchedulerAlive(now):
 		add("scheduler", "scheduler", "isn't running, or stopped responding (run status isn't being refreshed)",
 			"`"+product.Command+" login-items start` (opening "+product.Name+" runs it too); if it keeps stopping, `"+
 				product.Command+" daemon` in a terminal shows why")
@@ -117,12 +119,21 @@ func diagnose(cmd *cobra.Command, a *engine.App, now time.Time) []Finding {
 	}
 
 	if status != nil {
+		if !local {
+			for _, r := range a.RemoteProblems(cmd.Context(), status.Remotes) {
+				findings = append(findings, Finding{Area: r.Area, Subject: r.Subject, Problem: r.Text, Fix: r.Fix, Warning: r.Warning})
+			}
+		}
 		// Waiting isn't wrong: it needs attention, not fixing (a warning).
 		for _, w := range status.Waiting {
 			findings = append(findings, Finding{Area: "notifications", Subject: w.Title, Problem: "waits for me to acknowledge it",
 				Fix:     "acknowledge it from its notification or Notifications in the app, or `" + product.Command + " notifications ack " + w.ID + "`",
 				Warning: true})
 		}
+	}
+
+	for _, p := range a.SecretsProblems() {
+		addProblem("secrets", "secrets", p)
 	}
 
 	if r, err := a.Usage(cmd.Context(), now); err != nil {
@@ -180,7 +191,7 @@ func lastRunFinding(add func(area, subject, problem, fix string), status *runsta
 	switch run.Outcome {
 	case runstatus.OutcomeFailed, runstatus.OutcomeMissed, runstatus.OutcomeSkipped:
 		add("run", name, fmt.Sprintf("its last run %s: %s", run.Outcome, run.Reason),
-			"see it: "+product.Command+" runs show "+history.RunID(name, run.StartedAt))
+			"see it: "+product.Command+" runs show "+run.ID)
 	case runstatus.OutcomeNeedsReauth:
 		add("run", name, "its last run needed a sign-in: "+run.Reason, product.Command+" auth status shows which one")
 	}

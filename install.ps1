@@ -11,14 +11,10 @@
 #   --version <vX.Y.Z>   install that release instead of the latest
 #   --from <archive>     install a local artifact (verified against a
 #                        SHA256SUMS next to it when there is one)
-#   --yes                ask nothing; setup is left to `<COMMAND> setup`
+#   --yes                ask nothing; the model backend and the rest of
+#                        setup are left to `<COMMAND> setup`
 #   --files-only         only files: no login items, PATH or Credential
 #                        Manager (tests)
-#   --without-claude-code
-#                        install without Claude Code, for routines on another
-#                        model backend (otherwise Claude Code at
-#                        CLAUDE_CODE_MIN or later is required, unless only
-#                        Codex is installed: then routines run on Codex)
 # Environment: INSTALL_DIR (see scripts/install-app.ps1).
 #
 # It downloads the artifact itself (so no browser marks it as downloaded),
@@ -42,7 +38,6 @@ $NAME = 'Autonomator'
 $COMMAND = 'autono'
 $FOLDER = 'autonomator'
 $PUBLIC = '1'
-$CLAUDE_CODE_MIN = '2.1.331'
 $WEB = 'https://github.com'
 
 function Say([string]$msg) { [Console]::Error.WriteLine($msg) }
@@ -51,36 +46,8 @@ function Say([string]$msg) { [Console]::Error.WriteLine($msg) }
 function Die([string]$msg) { throw "install.ps1: $msg" }
 function Have([string]$cmd) { [bool](Get-Command $cmd -ErrorAction SilentlyContinue) }
 
-# Version-At-Least <a> <b>: dotted version a is b or later.
-function Version-At-Least([string]$a, [string]$b) {
-    $x = $a.Split('.'); $y = $b.Split('.')
-    for ($i = 0; $i -lt [Math]::Max($x.Count, $y.Count); $i++) {
-        $p = 0; $q = 0
-        if ($i -lt $x.Count) { $p = [int]$x[$i] }
-        if ($i -lt $y.Count) { $q = [int]$y[$i] }
-        if ($p -gt $q) { return $true }
-        if ($p -lt $q) { return $false }
-    }
-    return $true
-}
-
-# Check-Claude-Code: Claude Code at CLAUDE_CODE_MIN or later; without it,
-# Codex (routines then run on it: returns $true).
-function Check-Claude-Code {
-    $how = 'install it (https://claude.com/claude-code) or Codex (https://developers.openai.com/codex/cli), or pass --without-claude-code to use another model backend'
-    if (-not (Have claude) -and (Have codex)) {
-        Say 'Claude Code isn''t installed; Codex is: routines will run on Codex (the codex backend, experimental).'
-        return $true
-    }
-    if (-not (Have claude)) { Die "$NAME needs Claude Code $CLAUDE_CODE_MIN or later (or Codex), and neither ``claude`` nor ``codex`` is on your PATH: $how" }
-    $out = Native { & claude --version }
-    if ($out -notmatch '([0-9]+(\.[0-9]+)+)') { Die "can't tell which Claude Code ``claude`` is (``claude --version`` printed no version): $NAME needs $CLAUDE_CODE_MIN or later" }
-    $v = $Matches[1]
-    if (-not (Version-At-Least $v $CLAUDE_CODE_MIN)) {
-        Die "$NAME needs Claude Code $CLAUDE_CODE_MIN or later, and yours is ${v}: update it (``claude update``), then run this again"
-    }
-    Say "Claude Code $v OK."
-    return $false
+function Backend-Chosen([string]$cli) {
+    return (Native { & $cli settings get llm.backend --json }) -match '"isDefault":\s*false'
 }
 
 # Latest-Tag: the tag GitHub's latest-release page redirects to.
@@ -140,21 +107,18 @@ function Verify-Sum([string]$file, [string]$sums) {
 }
 
 function Main([string[]]$argv) {
-    $version = ''; $from = ''; $yes = $false; $filesOnly = $false; $claudeCode = $true
+    $version = ''; $from = ''; $yes = $false; $filesOnly = $false
     for ($i = 0; $i -lt $argv.Count; $i++) {
         switch ($argv[$i]) {
             '--version' { $i++; $version = $argv[$i] }
             '--from' { $i++; $from = $argv[$i] }
             '--yes' { $yes = $true }
             '--files-only' { $filesOnly = $true }
-            '--without-claude-code' { $claudeCode = $false }
             default { Die "unknown option $($argv[$i]) (the script's header lists them)" }
         }
     }
     if (-not [Environment]::Is64BitOperatingSystem) { Die "$NAME needs 64-bit Windows" }
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    $useCodex = $false
-    if ($claudeCode) { $useCodex = Check-Claude-Code }
 
     $tmp = Join-Path ([IO.Path]::GetTempPath()) ("$COMMAND-install-" + [guid]::NewGuid())
     New-Item -ItemType Directory -Path $tmp | Out-Null
@@ -195,18 +159,14 @@ function Main([string[]]$argv) {
     $cli = Join-Path $bin "$COMMAND.exe"
     # This session's PATH too, so the CLI works here at once.
     if (-not (($env:Path -split ';') -contains $bin)) { $env:Path = "$env:Path;$bin" }
-    if ($useCodex) {
-        $backend = Native { & $cli settings get llm.backend --json }
-        if ($backend -match '"isDefault":\s*true') {
-            Native { & $cli settings set llm.backend codex } | Out-Null
-            Say "Model backend: codex (sign in with ``codex login`` if you haven't)."
-        }
-        Native { & $cli mcp connect } | Out-Null
-        if ($LASTEXITCODE -eq 0) { Say "Codex has $COMMAND's MCP server: a new Codex session lists its tools." }
-        else { Say "Couldn't give Codex $COMMAND's MCP server: ``$COMMAND mcp connect`` says why." }
+    $interactive = -not $yes -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected
+    $steps = 'templates, model backend, sign-ins'
+    if ($interactive -and -not (Backend-Chosen $cli)) {
+        & $cli setup --backend
+        $steps = 'templates, sign-ins'
     }
-    if (-not $yes -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
-        $answer = Read-Host 'Set it up now (templates, model backend, sign-ins)? [Y/n]'
+    if ($interactive) {
+        $answer = Read-Host "Set it up now ($steps)? [Y/n]"
         if ($answer -notmatch '^(n|no)$') { & $cli setup; return }
     }
     Say "Next: ``$COMMAND setup`` picks templates, the model backend and sign-ins (``$COMMAND setup --json`` lists the steps)."

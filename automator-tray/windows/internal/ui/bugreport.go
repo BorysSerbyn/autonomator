@@ -49,13 +49,13 @@ func (b *bugReporter) noun() string {
 }
 
 // view is its two buttons.
-func (b *bugReporter) view() fyne.CanvasObject {
-	export := widget.NewButton("Export Logs…", b.exportLogs)
+func (b *bugReporter) view(can func(string) bool) fyne.CanvasObject {
+	export := offer(widget.NewButton("Export Logs…", b.exportLogs), can("logs"))
 	if b.exporting {
 		export.SetText("Exporting…")
 		export.Disable()
 	}
-	report := widget.NewButton("Report a Bug…", b.startReport)
+	report := offer(widget.NewButton("Report a Bug…", b.startReport), can("report"))
 	export.Importance, report.Importance = widget.LowImportance, widget.LowImportance
 	return right(export, report)
 }

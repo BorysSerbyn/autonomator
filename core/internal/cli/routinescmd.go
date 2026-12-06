@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"slices"
 	"text/tabwriter"
 	"time"
 
@@ -21,7 +22,9 @@ import (
 // program's row has kind program and its program section; what only an LLM
 // routine has is empty for it (no servers, tools or built-in tools).
 type RoutineInfo struct {
-	Name string `json:"name"`
+	Name        string                `json:"name"`
+	Remote      string                `json:"remote,omitempty"`
+	RemoteState runstatus.RemoteState `json:"remoteState,omitempty" jsonschema:"enum=connected,enum=unreachable,enum=incompatible"`
 	// Kind is program for a program; absent for an LLM routine (llm).
 	Kind string `json:"kind,omitempty" jsonschema:"enum=llm,enum=program"`
 	// Path is its file: an LLM routine's .prompt file, a program's
@@ -69,6 +72,12 @@ type RoutineInfo struct {
 	Next *time.Time `json:"next,omitempty"`
 	// LastRun is the latest outcome from run status.
 	LastRun *runstatus.Run `json:"lastRun,omitempty"`
+	// Health and Summary are its own verdict and its state in a few words,
+	// as run status has them (a remote's, as its last status had them).
+	Health  runstatus.Health `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none"`
+	Summary string           `json:"summary,omitempty"`
+	// Actions are what this core takes on it now (sign-in: `auth login <name> --kind program`).
+	Actions []string `json:"actions,omitempty" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=edit,enum=delete"`
 	// Program is a program's own: what runs and with what.
 	Program *ProgramInfo `json:"program,omitempty"`
 	// Permissions are what the OS must allow it before it can work: its plugins' for an
@@ -99,9 +108,14 @@ type ProgramSecret struct {
 	Stored bool   `json:"stored"`
 }
 
+func (r RoutineInfo) rowState() rowState {
+	return rowState{routineRow, r.Enabled, r.Trusted, r.TurnOn, r.Program != nil && len(r.Program.Secrets) > 0}
+}
+
 func newRoutinesCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "routines", Short: "Routines installed on this device: LLM routines (a .prompt file each) and, with --kind, programs"}
 	var kind string
+	var scope listScope
 	list := &cobra.Command{
 		Use:         "list",
 		Annotations: readOnly(),
@@ -112,24 +126,33 @@ func newRoutinesCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			all, broken, err := a.All(kinds...)
+			rows, err := scoped(cmd, a, scope, "routines", func() ([]RoutineInfo, error) {
+				all, broken, err := a.All(kinds...)
+				if err != nil {
+					return nil, err
+				}
+				warnBroken(cmd, broken)
+				status, err := runstatus.Load(a.Layout.RunStatus())
+				if err != nil {
+					fmt.Fprintf(cmd.ErrOrStderr(), "warning: can't read run status: %v\n", err)
+				}
+				now := time.Now()
+				def, err := a.BackendDef()
+				if err != nil {
+					return nil, err
+				}
+				rows := make([]RoutineInfo, 0, len(all))
+				for _, x := range all {
+					rows = append(rows, routineInfo(cmd, a, def, status, x, now))
+				}
+				return rows, nil
+			})
 			if err != nil {
 				return err
 			}
-			warnBroken(cmd, broken)
-			status, err := runstatus.Load(a.Layout.RunStatus())
-			if err != nil {
-				fmt.Fprintf(cmd.ErrOrStderr(), "warning: can't read run status: %v\n", err)
-			}
-			now := time.Now()
-			def, err := a.BackendDef()
-			if err != nil {
-				return err
-			}
-			rows := make([]RoutineInfo, 0, len(all))
-			for _, x := range all {
-				rows = append(rows, routineInfo(cmd, a, def, status, x, now))
-			}
+			rows = slices.DeleteFunc(rows, func(r RoutineInfo) bool {
+				return r.Remote != "" && !slices.ContainsFunc(kinds, func(k engine.Kind) bool { return k.Written() == r.Kind })
+			})
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), rows)
 			}
@@ -156,7 +179,7 @@ func newRoutinesCmd() *cobra.Command {
 				if k == "" {
 					k = string(engine.KindLLM)
 				}
-				fmt.Fprintf(tw, "%s\t%s\t%v\t%s\t%s\t%s\n", r.Name, k, r.Enabled, sched, next, last)
+				fmt.Fprintf(tw, "%s\t%s\t%v\t%s\t%s\t%s\n", rowName(r.Name, r.RemoteState), k, r.Enabled, sched, next, last)
 			}
 			_ = tw.Flush()
 			fmt.Fprintf(out, "\nFolder: %s\n", dir)
@@ -165,6 +188,7 @@ func newRoutinesCmd() *cobra.Command {
 	}
 	list.Flags().StringVar(&kind, "kind", "", "llm (the default), program, or all")
 	jsonFlag(list.Flags(), []RoutineInfo{})
+	scope.flags(list)
 	cmd.AddCommand(list, newRoutinesShowCmd(), newRoutinesCreateCmd(), newRoutinesUpdateCmd(), newRoutinesDeleteCmd(), newRoutinesCheckCmd(), newRoutinesTrustCmd(), newRoutinesPauseCmd(false), newRoutinesPauseCmd(true),
 		newLogsCmd(false), newReportCmd(false))
 	return cmd
@@ -214,7 +238,8 @@ func routineInfo(cmd *cobra.Command, a *engine.App, def engine.BackendDef, statu
 		}
 	}
 	row.TurnOn = a.NeedsTurnOn(x)
-	row.LastRun = status.LastRun(x.Name())
+	e := status.Entry(x.Name())
+	row.LastRun, row.Health, row.Summary = e.LastRun, e.Health, e.Summary
 	// What only one kind has.
 	if r, _, err := engine.AsRoutine(x, ""); err == nil {
 		llmInfo(cmd, a, def, r, &row)
@@ -222,6 +247,7 @@ func routineInfo(cmd *cobra.Command, a *engine.App, def engine.BackendDef, statu
 	if p, err := engine.AsProgram(x); err == nil {
 		row.Program = programInfo(a, p)
 	}
+	row.Actions = origin{}.actions(row.rowState())
 	return row
 }
 

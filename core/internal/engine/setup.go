@@ -44,15 +44,15 @@ type SetupStep struct {
 	// step whose plugin needs it, e.g. creating a Slack app): numbered steps
 	// to show, and have done, first. `auth login` shows them too.
 	Prepare string `json:"prepare,omitempty"`
-	// SignIn is what the step still needs signed in (`auth login <signIn>
-	// --browser`): a server, or the API key the claude-api backend needs.
+	// SignIn is what the step still needs signed in (`auth login <signIn>`,
+	// with --browser on a desktop): a server, or the api backend's key.
 	SignIn string `json:"signIn,omitempty"`
 	// Setting is the setting the step chooses, for frontends to show and set
 	// (backend: llm.backend).
 	Setting string `json:"setting,omitempty"`
 	// Settings are further settings the step needs set, for frontends to show
-	// and set with each setting's own control (backend: the local backend's
-	// server and model).
+	// and set with each setting's own control (backend: the api backend's
+	// URL and model).
 	Settings []string `json:"settings,omitempty"`
 	// Commands do the step once I've answered: placeholders in <angle
 	// brackets> are my answers, and a trailing # comment says when a command
@@ -206,33 +206,35 @@ func (a *App) backendStep() (SetupStep, error) {
 		Ask:      "Which backend should run your routines?\n" + strings.Join(ChoiceLines(def, "- ", ": "), "\n"),
 		Commands: []string{product.Command + " settings set " + def.Key + " <" + strings.Join(def.Enum, "|") + ">"}}
 	if b.SignIn != "" {
-		st.Commands = append(st.Commands, product.Command+" auth login "+b.SignIn+" --browser")
+		st.Commands = append(st.Commands, loginCommand(b.SignIn))
 	}
-	// The local backend's server and model (claude-api runs local/<model>
-	// routines on that server too).
-	url, _ := settings.Lookup(LocalURLSetting)
 	vals, err := a.Settings()
 	if err != nil {
 		return SetupStep{}, err
 	}
-	now := vals.String(LocalURLSetting)
-	if b.Name == agent.LocalBackend && b.Problem != "" {
-		st.Ask += fmt.Sprintf("\nOn local: which model should routines run on (its name on your server, e.g. qwen3:8b; "+
-			"`ollama list` shows the ones pulled)? And is the server at %s%s, or where is it?", now, OllamaNote(now, url.Default))
+	now := vals.String(APIURLSetting)
+	if b.Name == agent.APIBackend && b.Problem != "" {
+		st.Ask += fmt.Sprintf("\nOn api: is the model API %s%s, or which (another URL speaks the OpenAI-compatible protocol: "+
+			"OpenAI's, or a server such as Ollama)? And on a server other than Anthropic's, which model should routines run on?", now, APINote(now))
 	}
 	st.Commands = append(st.Commands,
-		fmt.Sprintf("%s settings set %s <url>   # local only, experimental and untested: when the server isn't at %s%s",
-			product.Command, LocalURLSetting, now, OllamaNote(now, url.Default)),
-		fmt.Sprintf("%s settings set %s <model>   # local only: the model routines run on, its name on the server (e.g. qwen3:8b)",
-			product.Command, LocalModelSetting),
-		product.Command+" auth login local --browser   # local only: when the server needs an API key (doctor says so; hosted ones do, Ollama doesn't)")
+		fmt.Sprintf("%s settings set %s <url>   # api only: when the model API isn't %s%s; any other URL speaks the OpenAI-compatible protocol",
+			product.Command, APIURLSetting, now, APINote(now)),
+		fmt.Sprintf("%s settings set %s <model>   # api only: the model routines run on, its name there (e.g. qwen3:8b)",
+			product.Command, APIModelSetting))
+	if b.SignIn == "" {
+		st.Commands = append(st.Commands, loginCommand(agent.APIBackend)+"   # api only: its key (Anthropic's and hosted APIs need one; Ollama doesn't)")
+	}
 	return st, nil
 }
 
-// OllamaNote names Ollama on this machine when url is the default one.
-func OllamaNote(url string, def any) string {
-	if url == fmt.Sprint(def) {
+// APINote says in words what a model API's URL is, when it's a well-known one.
+func APINote(url string) string {
+	switch {
+	case url == settings.OllamaURL:
 		return " (Ollama on this machine)"
+	case agent.APIProtocol(url) == agent.AnthropicProtocol:
+		return " (Anthropic's API)"
 	}
 	return ""
 }
@@ -429,8 +431,8 @@ func (a *App) signInSteps(loaded []loadedRoutine) []SetupStep {
 		}
 		st := SetupStep{Step: StepSignIn, Subject: s.Name, Title: title, Done: in,
 			Status:   "Signed in; used by " + strings.Join(who, ", "),
-			Ask:      "Sign in to " + s.Name + "? It opens the browser.",
-			Commands: []string{product.Command + " auth login " + s.Name + " --browser"}}
+			Ask:      "Sign in to " + s.Name + "? " + loginHow(),
+			Commands: []string{loginCommand(s.Name)}}
 		if !in {
 			st.Status, st.SignIn, st.Prepare = "Not signed in; used by "+strings.Join(who, ", "), s.Name, s.Prepare
 		}

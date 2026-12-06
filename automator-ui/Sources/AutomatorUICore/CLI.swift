@@ -205,7 +205,7 @@ public struct CLI: Sendable {
 
     /// A routine's run history, newest first (`runs <routine>`).
     public func runs(_ routine: String, limit: Int) -> Result<[Components.Schemas.Summary], Failure> {
-        call([Components.Schemas.Summary].self, ["runs", routine, "--limit", String(limit)])
+        call(Components.Schemas.RunsPage.self, ["runs", routine, "--limit", String(limit)]).map(\.runs)
     }
 
     /// One run in full: its result, writes and final text (`runs show`).
@@ -276,11 +276,12 @@ public struct CLI: Sendable {
         return call(Components.Schemas.InstallOutput.self, ["templates", "install", id] + sets)
     }
 
-    /// Signs in to a server, or stores the Anthropic API key (`auth login
+    /// Signs in to a server, or stores the api backend's key (`auth login
     /// --browser`: OAuth in the browser, keys on a local page there). It
     /// blocks until that's done.
-    public func signIn(_ server: String) -> Failure? {
-        perform(["auth", "login", server, "--browser"], timeout: .infinity)  // waits while I sign in
+    public func signIn(_ server: String, kind: String? = nil) -> Failure? {
+        let kindArgs = kind.map { ["--kind", $0] } ?? []
+        return perform(["auth", "login", server, "--browser"] + kindArgs, timeout: .infinity)  // waits while I sign in
     }
 
     /// Records the Claude plan's usage from Claude Code's status line: wraps

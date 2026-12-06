@@ -12,7 +12,7 @@ struct TurnOnReview: View {
     let retry: () -> Void
     var signingIn: String?
     var signInError: String?
-    let signIn: (String) -> Void
+    let signIn: (_ name: String, _ kind: String) -> Void
     /// Grant… for the permissions it needs that aren't allowed yet.
     var granter: PermissionGranter?
     @State private var detailsOpen = false
@@ -47,7 +47,8 @@ struct TurnOnReview: View {
         }
         if let signIns = review.signIns, !signIns.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                ForEach(signIns, id: \.self) { name in
+                ForEach(signIns, id: \.self) { need in
+                    let name = need.name
                     HStack(spacing: 8) {
                         Image(systemName: "key.fill").foregroundStyle(.orange)
                         Text("\(name) needs signing in").frame(maxWidth: .infinity, alignment: .leading)
@@ -55,7 +56,7 @@ struct TurnOnReview: View {
                             ProgressView().controlSize(.small)
                             Text("In your browser…").font(.subheadline).foregroundStyle(.secondary)
                         } else {
-                            Button("Sign In…") { signIn(name) }
+                            Button("Sign In…") { signIn(name, need.kind.rawValue) }
                                 .disabled(signingIn != nil)
                                 .help("Enter what it needs on a page in your browser; it's stored in the Keychain")
                         }
@@ -126,7 +127,8 @@ struct TurnOnSheet: View {
                 TurnOnReview(
                     summary: summary, review: turnOn.review, loadError: turnOn.loadError,
                     retry: { Task { await turnOn.load() } }, signingIn: turnOn.signingIn,
-                    signInError: turnOn.signInError, signIn: { name in Task { await turnOn.signIn(name) } },
+                    signInError: turnOn.signInError,
+                    signIn: { name, kind in Task { await turnOn.signIn(name, kind: kind) } },
                     granter: turnOn.granter
                 )
                 .frame(maxWidth: .infinity, alignment: .leading)

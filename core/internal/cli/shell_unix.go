@@ -5,6 +5,7 @@ package cli
 import (
 	"io"
 	"os/exec"
+	"os/signal"
 	"syscall"
 )
 
@@ -13,6 +14,8 @@ import (
 func detach(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 }
+
+func ignoreBrokenPipes() { signal.Ignore(syscall.SIGPIPE) }
 
 // runShell runs a shell command with the given stdin, stdout and stderr,
 // and waits for it.

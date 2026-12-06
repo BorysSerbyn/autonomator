@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// Budgets are the llm.budget.* settings (the claude-api backend).
+// Budgets are the llm.budget.* settings (the api backend on Anthropic's API).
 type Budgets struct {
 	// Window is the short window's length.
 	Window time.Duration

@@ -156,6 +156,22 @@ func TestAcknowledgeOnANotification(t *testing.T) {
 	eventually(t, "it to be acknowledged", func() bool { return f.hasRun("notifications ack n7 --json") })
 }
 
+func TestARemoteNotificationIsLabelledAndActsOnItsRemote(t *testing.T) {
+	f := newFakeCLI(t)
+	f.answer("notifications list --pending --json", `[{"id":"homelab:n3","at":"2026-11-23T09:00:00Z","kind":"failure",`+
+		`"title":"backup failed","remote":"homelab","routine":"homelab:backup","run":"homelab:r3","source":"system","waiting":true}]`)
+	f.answer("notifications open homelab:n3 --json", `{"notification":"homelab:n3","action":"show-run","routine":"homelab:backup","run":"homelab:r3"}`)
+	tr, _, n, w := newTray(t, f)
+	tr.notifier.deliver()
+	i := n.find("homelab: backup failed")
+	tr.Desk().Invoked(i, "default")
+	eventually(t, "the remote routine on its run", func() bool {
+		return w.has(Window{Kind: RoutineWindow, Routine: "homelab:backup", Run: "homelab:r3"})
+	})
+	tr.Desk().Invoked(i, "acknowledge")
+	eventually(t, "it to be acknowledged", func() bool { return f.hasRun("notifications ack homelab:n3 --json") })
+}
+
 // A click on one about a link opens the link (open-url), and nothing else.
 func TestAClickOpensItsLink(t *testing.T) {
 	f := newFakeCLI(t)

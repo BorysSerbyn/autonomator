@@ -119,8 +119,10 @@ func TestAProgramHooksWindow(t *testing.T) {
 	}
 	release(h.pending)
 	test.Tap(button(t, h.Content(), "Delete…"))
-	f.mustHaveRun(t, "hooks trust open-meet --check --json", "auth login open-meet --browser", "hooks pause open-meet --json",
-		"hooks delete open-meet --json")
+	f.mustHaveRun(t, "auth login open-meet --browser --kind hook", "hooks pause open-meet --json", "hooks delete open-meet --json")
+	if f.count("hooks trust open-meet --check --json") != 0 {
+		t.Error("checked trust where Turn On isn't offered")
+	}
 	want := "watcher cal,asked: Its copy, settings, trust and secrets are deleted. Its run history is kept.,deleted"
 	if got := strings.Join(*events, ","); got != want {
 		t.Fatalf("got %q", got)
@@ -172,7 +174,7 @@ func TestFiringAHook(t *testing.T) {
 var briefReplies = map[string]string{
 	"hooks show brief --json":              "@hook-brief.json",
 	"settings list --routine brief --json": "[]",
-	"runs brief --limit 50 --json":         "[]",
+	"runs brief --limit 50 --json":         `{"runs":[]}`,
 	"memory list --routine brief --json":   "@memories-standup.json",
 	"hooks trust brief --check --json":     "@trust-hook-brief.json",
 }
@@ -200,7 +202,7 @@ func TestTurningOnAHookAndItsWatcher(t *testing.T) {
 		"it can write (Bash) and acts on outside event data", "cal needs signing in",
 		"It can be turned on now; it works once signed in.", "Its watcher, cal, is trusted with it")
 	test.Tap(button(t, c, "Sign In…"))
-	f.mustHaveRun(t, "auth login cal --browser")
+	f.mustHaveRun(t, "auth login cal --browser --kind watcher")
 	if f.count("hooks trust brief --check --json") != 2 {
 		t.Error("the review wasn't read again after signing in")
 	}
@@ -296,12 +298,10 @@ func TestAWatchersWindow(t *testing.T) {
 	mustNotShow(t, c, "Writes")
 	test.Tap(all[*linkRow](c)[0])
 	test.Tap(button(t, w.Content(), "Sign In…"))
-	test.Tap(button(t, w.Content(), "Trust"))
-	release(w.pending)
-	test.Tap(button(t, w.Content(), "Resume"))
+	test.Tap(button(t, w.Content(), "Turn On…"))
 	release(w.pending)
 	test.Tap(button(t, w.Content(), "Delete…"))
-	f.mustHaveRun(t, "auth login inbox --browser", "watchers trust inbox --yes --json", "watchers resume inbox --json",
+	f.mustHaveRun(t, "auth login inbox --browser --kind watcher", "watchers trust inbox --yes --json",
 		"watchers delete inbox --json")
 	want := "hook triage,asked: Its copy, settings, trust, secrets and state are deleted. The hooks listening to it stay, and hear nothing.,deleted"
 	if got := strings.Join(events, ","); got != want {

@@ -51,7 +51,7 @@ type Setup struct {
 	values map[string]map[string]string
 	// backend is the model backend setting (its choices come from the core),
 	// and backendSettings what the chosen backend needs set (the step's
-	// settings, e.g. the local backend's server and model).
+	// settings, e.g. the api backend's URL and model).
 	backend         *cli.Setting
 	backendSettings []cli.Setting
 	reviews         map[string]cli.TrustOutput
@@ -582,9 +582,9 @@ func (s *Setup) action(step cli.SetupStep) fyne.CanvasObject {
 			if wontRun := cli.WontRunText(r.Permissions); wontRun != "" {
 				rows = append(rows, padded(0, 0, rowInset-8, rowInset-8, secondary(wontRun)))
 			}
-			for _, name := range r.SignIns {
-				n := name
-				signIn := s.button("Sign In…", step, func() { s.run(step, func() error { return s.cli.SignIn(n) }, nil) })
+			for _, need := range r.SignIns {
+				n, kind := need.Name, need.Kind
+				signIn := s.button("Sign In…", step, func() { s.run(step, func() error { return s.cli.SignIn(n, kind) }, nil) })
 				rows = append(rows, padded(4, 0, rowInset-8, rowInset-8, container.NewBorder(nil, nil, nil, signIn,
 					widget.NewLabel(n+" needs signing in"))))
 			}

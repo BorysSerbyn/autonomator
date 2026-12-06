@@ -74,7 +74,7 @@ func (n *Notifier) deliver() {
 	var delivered []string
 	for _, note := range fresh {
 		id := note.ID
-		posted := Note{Summary: note.Title, Body: note.Body, Actions: []string{"default", "Open"}, Urgent: note.Urgent}
+		posted := Note{Summary: note.DisplayTitle(), Body: note.Body, Actions: []string{"default", "Open"}, Urgent: note.Urgent}
 		if note.Waiting {
 			// One waiting for me has Acknowledge (where the desktop shows
 			// buttons; elsewhere the menu's acknowledgement line), and stays.

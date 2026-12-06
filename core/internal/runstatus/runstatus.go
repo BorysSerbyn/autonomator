@@ -5,7 +5,7 @@ package runstatus
 import "time"
 
 // SchemaVersion is the contract version this package reads and writes.
-const SchemaVersion = 1
+const SchemaVersion = 2
 
 // Health is the core's verdict; frontends show it as is. The app's is one
 // of the four, by precedence (overall, in store.go): error, attention, ok, none. A
@@ -71,11 +71,11 @@ type Status struct {
 	// empty when setup is done). Unfinished setup makes health error.
 	SetupLeft []string `json:"setupLeft,omitempty"`
 	// PendingAcknowledgements is how many notifications wait for me to
-	// acknowledge them (Waiting's length); any makes health attention,
-	// unless something makes it error.
+	// acknowledge them; any makes health attention, unless something makes
+	// it error.
 	PendingAcknowledgements int `json:"pendingAcknowledgements,omitempty"`
-	// Waiting are those notifications (`notifications list --waiting`),
-	// oldest first.
+	// Waiting are the first WaitingShown of them (`notifications list
+	// --waiting` has them all), oldest first.
 	Waiting []Waiting `json:"waiting,omitempty"`
 	// Busy is true while a routine is running (not counting runs stuck past
 	// MaxRunDuration); frontends show activity from it.
@@ -94,6 +94,35 @@ type Status struct {
 	// to show as they are; empty when it's neither. They come from the same
 	// rules as health: with error, those needing attention are among them.
 	Reasons []Reason `json:"reasons,omitempty"`
+	Remotes []Remote `json:"remotes,omitempty"`
+}
+
+// RemoteState is whether a remote's session is up.
+type RemoteState string
+
+// RemoteState values.
+const (
+	RemoteConnected    RemoteState = "connected"
+	RemoteUnreachable  RemoteState = "unreachable"
+	RemoteIncompatible RemoteState = "incompatible"
+	RemoteUnknown      RemoteState = "unknown"
+)
+
+// Remote is another core's state as its session last gave it.
+type Remote struct {
+	Name                  string      `json:"name"`
+	State                 RemoteState `json:"state" jsonschema:"enum=connected,enum=unreachable,enum=incompatible"`
+	Since                 time.Time   `json:"since"`
+	LastSeen              *time.Time  `json:"lastSeen,omitempty"`
+	Problem               string      `json:"problem,omitempty"`
+	SchedulerAlive        bool        `json:"schedulerAlive"`
+	Health                Health      `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none"`
+	Reasons               []Reason    `json:"reasons,omitempty"`
+	RowsRevision          int         `json:"rowsRevision"`
+	NotificationsRevision int         `json:"notificationsRevision"`
+	// Notifications and NotificationsWaiting count all of its notifications, and those waiting, as its last snapshot had them.
+	Notifications        int `json:"notifications,omitempty"`
+	NotificationsWaiting int `json:"notificationsWaiting,omitempty"`
 }
 
 // Reason is one thing making health error, or (Acknowledge) attention.
@@ -122,7 +151,8 @@ type Reason struct {
 	Acknowledge bool `json:"acknowledge,omitempty"`
 	// Setup is true when it's about setup steps still to do (turning on
 	// what isn't trusted among them): choosing it opens setup.
-	Setup bool `json:"setup,omitempty"`
+	Setup  bool   `json:"setup,omitempty"`
+	Remote string `json:"remote,omitempty"`
 }
 
 // Waiting is a notification waiting for me to acknowledge it.
@@ -205,15 +235,20 @@ type Run struct {
 // LastRun is a routine's (or a hook's) last run; nil when it has none, or
 // there's no status.
 func (s *Status) LastRun(routine string) *Run {
-	if s == nil {
-		return nil
-	}
-	for _, list := range [][]Routine{s.Routines, s.Hooks} {
-		for _, r := range list {
-			if r.Name == routine {
-				return r.LastRun
+	return s.Entry(routine).LastRun
+}
+
+// Entry is a routine's (or a hook's) entry; empty when it has none, or
+// there's no status.
+func (s *Status) Entry(routine string) Routine {
+	if s != nil {
+		for _, list := range [][]Routine{s.Routines, s.Hooks} {
+			for _, r := range list {
+				if r.Name == routine {
+					return r
+				}
 			}
 		}
 	}
-	return nil
+	return Routine{}
 }

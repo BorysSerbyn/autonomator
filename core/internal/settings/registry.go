@@ -50,55 +50,68 @@ type Setting struct {
 	// EnumHelp says in a line what each enum value means, for choosing one:
 	// setup lists them, the Settings window shows the selected one's.
 	EnumHelp map[string]string `json:"enumHelp,omitempty"`
-	// EnumAliases are former enum values still taken, each read as the value
-	// it became: a config file or routine that names one keeps working, and
-	// it's shown as the new value. The file isn't rewritten.
-	EnumAliases map[string]string `json:"-"`
-	Min         *float64          `json:"min,omitempty"`
-	Max         *float64          `json:"max,omitempty"`
+	// FormerValues are former enum values still taken, each read as the value it became.
+	FormerValues map[string]Former `json:"-"`
+	Min          *float64          `json:"min,omitempty"`
+	Max          *float64          `json:"max,omitempty"`
 	// NotImplemented marks a setting declared ahead of the feature that uses it:
 	// it can be set, but has no effect yet.
 	NotImplemented bool `json:"notImplemented,omitempty"`
 	// Backend is the llm.backend it applies to; empty: every backend.
 	Backend string `json:"backend,omitempty"`
-	// AlsoBackend is another llm.backend it applies to, for some routines
-	// (llm.local.url: claude-api's local/<model> routines).
-	AlsoBackend string `json:"alsoBackend,omitempty"`
 }
+
+// Former is a former enum value: the value it became, the settings it retires, and those it meant while unset.
+type Former struct {
+	To      string
+	Retired map[string]string
+	Implies map[string]string
+}
+
+// OllamaURL is Ollama's API on this machine.
+const OllamaURL = "http://localhost:11434/v1"
 
 func ptr(f float64) *float64 { return &f }
 
 // Registry lists every setting. Keys are dotted, lowercase, kebab-case segments.
 var Registry = []Setting{
 	{
-		Key: "llm.backend", Type: TypeEnum, Default: "claude-api", Enum: []string{"claude-code", "claude-api", "local", "codex"},
+		Key: "llm.backend", Type: TypeEnum, Default: "api", Enum: []string{"claude-code", "api", "codex", "none"},
 		Description: "What runs your routines.",
 		EnumHelp: map[string]string{
 			"claude-code": "Claude Code on your Claude subscription (recommended)",
-			"claude-api":  "Anthropic's API, paid per token",
-			"local":       "Your own model server, e.g. Ollama (experimental, untested)",
+			"api":         "A model API with your key: Anthropic's, paid per token, or any OpenAI-compatible server, hosted or your own (llm.api.url)",
 			"codex":       "OpenAI's Codex CLI (experimental, untested)",
+			"none":        "No model: only programs, program hooks and watchers run",
 		},
-		EnumAliases: map[string]string{"api": "claude-api"},
+		FormerValues: map[string]Former{
+			"claude-api": {To: "api"},
+			"local": {To: "api", Implies: map[string]string{"llm.api.url": OllamaURL}, Retired: map[string]string{
+				"llm.local.url": "llm.api.url", "llm.openai-compat.base-url": "llm.api.url",
+				"llm.local.model": "llm.api.model", "llm.local.keep-alive": "llm.api.keep-alive",
+			}},
+		},
 	},
 	{
-		Key: "llm.local.url", Type: TypeString, Default: "http://localhost:11434/v1", Backend: "local", AlsoBackend: "claude-api",
-		Description: "Experimental, untested: the OpenAI-compatible server the local backend runs routines on, and claude-api " +
-			"runs routines whose model is local/<model> on. The default is Ollama on this machine; llama.cpp's llama-server, " +
-			"vLLM, LM Studio and hosted APIs such as DeepSeek, Qwen (DashScope) or Kimi (Moonshot) work too. A server that " +
-			"needs an API key gets it with `auth login local`. Its runs have no list price, so they don't count toward the " +
-			"llm.budget.* budgets.",
+		Key: "llm.api.url", Type: TypeString, Default: "https://api.anthropic.com", Backend: "api",
+		Description: "The model API the api backend runs routines on. Anthropic's API (the default) speaks its own protocol " +
+			"and its runs count toward the llm.budget.* budgets at list prices; any other URL speaks the OpenAI-compatible " +
+			"one: OpenAI's (https://api.openai.com/v1), DeepSeek, Kimi, or your own server such as Ollama " +
+			"(http://localhost:11434/v1), llama.cpp's llama-server, vLLM or LM Studio (experimental, untested); those runs " +
+			"have no list price. Its key: `auth login api` (Ollama needs none).",
 	},
 	{
-		Key: "llm.local.keep-alive", Type: TypeString, Default: "1m", Backend: "local", AlsoBackend: "claude-api",
-		Description: "How long the local server keeps the model loaded after the last request from anyone, sent with each " +
-			"request (Ollama's keep_alive; other servers ignore it). 0 unloads after each request; empty leaves the server's own.",
+		Key: "llm.api.model", Type: TypeString, Default: "", Backend: "api",
+		Description: "The model routines run on with the api backend: its name on llm.api.url (e.g. claude-sonnet-5-5, " +
+			"gpt-5.5, qwen3:8b). It replaces the model a routine names, unless that's one named for llm.api.url's protocol " +
+			"(anthropic/<model> on Anthropic's API; openai/<model> on any other, so a model whose name has a slash is " +
+			"written openai/org/model, e.g. openai/hf.co/org/model). Empty: each routine's own.",
 	},
 	{
-		Key: "llm.local.model", Type: TypeString, Default: "", Backend: "local",
-		Description: "The model the local backend runs routines on: its name on the server (e.g. qwen3:8b; `ollama list` " +
-			"shows the ones pulled). It replaces the model a routine names, unless that's local/<model>, another model on " +
-			"the same server.",
+		Key: "llm.api.keep-alive", Type: TypeString, Default: "1m", Backend: "api",
+		Description: "How long an OpenAI-compatible server keeps the model loaded after the last request from anyone, sent " +
+			"with each request (Ollama's keep_alive; other servers ignore it). 0 unloads after each request; empty leaves " +
+			"the server's own.",
 	},
 	{
 		Key: "llm.usage-limit", Type: TypePercent, Default: 90.0, Min: ptr(0), Max: ptr(100), Unit: "%", Backend: "claude-code",
@@ -107,16 +120,16 @@ var Registry = []Setting{
 			"scheduled runs until it resets.",
 	},
 	{
-		Key: "llm.budget.window", Type: TypeDuration, Default: "5h", Backend: "claude-api",
-		Description: "Length of the rolling short budget window.",
+		Key: "llm.budget.window", Type: TypeDuration, Default: "5h", Backend: "api",
+		Description: "Length of the rolling short budget window (runs on Anthropic's API).",
 	},
 	{
-		Key: "llm.budget.window-usd", Type: TypeNumber, Default: 2.0, Min: ptr(0), Unit: "USD", Backend: "claude-api",
-		Description: "API spend allowed in the rolling short window (0: no limit); past it, scheduled runs don't start.",
+		Key: "llm.budget.window-usd", Type: TypeNumber, Default: 2.0, Min: ptr(0), Unit: "USD", Backend: "api",
+		Description: "Spend on Anthropic's API allowed in the rolling short window (0: no limit); past it, scheduled runs don't start.",
 	},
 	{
-		Key: "llm.budget.weekly-usd", Type: TypeNumber, Default: 20.0, Min: ptr(0), Unit: "USD", Backend: "claude-api",
-		Description: "API spend allowed in the rolling 7 days (0: no limit); past it, scheduled runs don't start.",
+		Key: "llm.budget.weekly-usd", Type: TypeNumber, Default: 20.0, Min: ptr(0), Unit: "USD", Backend: "api",
+		Description: "Spend on Anthropic's API allowed in the rolling 7 days (0: no limit); past it, scheduled runs don't start.",
 	},
 	{
 		Key: "history.retention-days", Type: TypeInt, Default: 90, Min: ptr(1), Unit: "days",
@@ -167,9 +180,11 @@ var Retired = map[string]string{
 	"notifications.failures": "runs.failure-notifications",
 	// Clicking a notification always shows its run.
 	"notifications.on-click": "",
-	// The local backend's server, which claude-api's local/<model> (formerly
-	// openai-compat/<model>) routines run on too.
-	"llm.openai-compat.base-url": "llm.local.url",
+	// The local backend's, moved to llm.api.* only under llm.backend local.
+	"llm.openai-compat.base-url": "",
+	"llm.local.url":              "",
+	"llm.local.model":            "",
+	"llm.local.keep-alive":       "",
 }
 
 // RoutineField is a per-routine setting. A routine file sets it in its
@@ -211,7 +226,7 @@ var RoutineFields = []RoutineField{
 		Name: "effort", Type: TypeEnum, Default: "default",
 		Enum: []string{"default", "none", "low", "medium", "high", "xhigh", "max"},
 		Description: "How hard the model thinks; default leaves it to the model backend. none turns thinking off " +
-			"(local models only); local models take none, low, medium or high, sent as reasoning_effort.",
+			"(on an OpenAI-compatible API only); there, the api backend takes none, low, medium or high, sent as reasoning_effort.",
 	},
 	{
 		Name: "folder", Type: TypePath,
@@ -430,11 +445,11 @@ func (s Setting) Parse(input string) (any, error) {
 	return nil, fmt.Errorf("%s: unsupported type %s", s.Key, s.Type)
 }
 
-// Canonical is an enum value as the setting takes it now: a former value
-// (EnumAliases) is the one it became; any other is returned as it is.
+// Canonical is an enum value as the setting takes it now: a former value is the one it became; any other is
+// returned as it is.
 func (s Setting) Canonical(v string) string {
-	if to, ok := s.EnumAliases[v]; ok {
-		return to
+	if f, ok := s.FormerValues[v]; ok {
+		return f.To
 	}
 	return v
 }

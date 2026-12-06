@@ -155,6 +155,7 @@ struct SettingsView: View {
                                     if !Task.isCancelled { model.loadUsage() }
                                 }
                             }
+                        RemotesCard(cli: model.cli)
                         ForEach(KeyTree.build(model.settings) { $0.key }) { group in
                             SettingsGroupView(group: group, model: model)
                         }

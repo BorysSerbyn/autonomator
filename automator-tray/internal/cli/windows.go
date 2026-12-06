@@ -49,12 +49,22 @@ func (c CLI) ResetSetting(key string) (Setting, error) {
 	return out, c.call(&out, "settings", "reset", key)
 }
 
-// SignIn signs in where a setup step says (`auth login <server> --browser`):
-// OAuth in the browser, keys on a local page there. It waits as long as
-// that takes: no time limit.
-func (c CLI) SignIn(server string) error {
-	_, err := c.exec(0, []string{"auth", "login", server, "--browser"})
+// SignIn signs in where a setup step or a review says (`auth login <server>
+// --browser`, with --kind when one is given): OAuth in the browser, keys on
+// a local page there. It waits as long as that takes: no time limit.
+func (c CLI) SignIn(server string, kind ...string) error {
+	args := []string{"auth", "login", server, "--browser"}
+	for _, k := range kind {
+		args = append(args, "--kind", k)
+	}
+	_, err := c.exec(0, args)
 	return err
+}
+
+// SignInNeed is a sign-in a review says is still needed.
+type SignInNeed struct {
+	Name string `json:"name"`
+	Kind string `json:"kind"`
 }
 
 // TrustCheck is what a routine can reach, without trusting it (`routines
@@ -201,8 +211,8 @@ type TrustOutput struct {
 	Trigger  *Trigger      `json:"trigger,omitempty"`
 	Watcher  *WatcherTrust `json:"watcher,omitempty"`
 	Warnings []string      `json:"warnings,omitempty"`
-	// SignIns are the sign-ins it still needs before it works (`auth login <name>`).
-	SignIns []string `json:"signIns,omitempty"`
+	// SignIns are the sign-ins it still needs before it works (`auth login <name> --kind <kind>`).
+	SignIns []SignInNeed `json:"signIns,omitempty"`
 	// Permissions are what the OS must allow it before it works, each with
 	// what the scheduler last found (`permissions request <permission>`
 	// asks for one).

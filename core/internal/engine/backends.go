@@ -5,11 +5,16 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/agent"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
@@ -18,8 +23,7 @@ import (
 type BackendDef struct {
 	// Name is its llm.backend value (set when it's looked up).
 	Name string
-	// Settings are the settings it needs set (local: its server and model),
-	// for setup to show with the backend.
+	// Settings are the settings it needs set (api: its URL and model), for setup to show with the backend.
 	Settings []string
 	New      func(a *App) (agent.Backend, error)
 	// AgentModel maps a routine's model (as written in its file) to what the
@@ -31,10 +35,8 @@ type BackendDef struct {
 	// PlanUsage reads the plan's usage limits, for a backend whose plan's
 	// usage the app can read (claude-code); nil for others.
 	PlanUsage func(ctx context.Context, a *App) ([]usage.Limit, error)
-	// Priced is a backend paid per token (claude-api): its runs have a cost, and
-	// the llm.budget.* budgets apply. A backend neither priced nor with
-	// PlanUsage has no usage limit in the app.
-	Priced bool
+	// Priced is whether its runs have a cost now (api on Anthropic's API), for the llm.budget.* budgets.
+	Priced func(a *App) bool
 	// ModelProviders are the providers a routine's model may name on it
 	// (<provider>/<model>); DefaultModel says in words what runs when a
 	// routine names none. A test checks AgentModel takes each provider.
@@ -64,41 +66,16 @@ type BackendDef struct {
 // agent CLI, as an agent.CLITool) is one entry here plus its value in the
 // setting's enum (a test keeps the two in sync).
 var Backends = map[string]BackendDef{
-	"claude-api": {
-		New: func(a *App) (agent.Backend, error) {
-			// Each provider's set-up is checked when a routine's model needs it.
-			key, _, err := secrets.Lookup(a.Connector.Secrets, AnthropicKey)
-			if err != nil {
-				return nil, fmt.Errorf("can't read the Anthropic API key: %w", err)
-			}
-			local, err := a.Local()
-			if err != nil {
-				return nil, err
-			}
-			return &agent.Genkit{Backend: agent.ClaudeAPIBackend, APIKey: key, Local: local}, nil
-		},
-		AgentModel: func(_ *App, model string) (string, error) { // Genkit takes the file's names
-			provider, err := agent.APIModel(model)
-			if provider == agent.LocalProvider {
-				model = agent.LocalModel(model, "")
-			}
-			return model, err
-		},
-		ModelProviders: []string{agent.AnthropicProvider, agent.LocalProvider},
-		DefaultModel:   "none: name one",
-		Priced:         true,
+	"api": {
+		New:            newAPI,
+		Settings:       []string{APIURLSetting, APIModelSetting},
+		AgentModel:     apiAgentModel,
+		ModelProviders: []string{agent.AnthropicProvider, agent.OpenAIProvider, agent.LocalProvider},
+		DefaultModel:   "llm.api.model, which also runs every model not named for llm.api.url's protocol; else the routine's own",
+		Priced:         apiPriced,
 		ModelProblem:   apiModelProblem,
 		ReachModel:     apiReachModel,
-		Ready: func(a *App) (string, string) {
-			_, stored, err := secrets.Lookup(a.Connector.Secrets, AnthropicKey)
-			switch {
-			case err != nil:
-				return "the Anthropic API key can't be read: " + err.Error(), ""
-			case stored || onlyLocal(a):
-				return "", ""
-			}
-			return "no Anthropic API key is stored", "anthropic"
-		},
+		Ready:          apiReady,
 	},
 	"claude-code": {
 		New: func(a *App) (agent.Backend, error) {
@@ -127,18 +104,10 @@ var Backends = map[string]BackendDef{
 			return "", ""
 		},
 	},
-	"local": {
-		New:      newLocal,
-		Settings: []string{LocalURLSetting, LocalModelSetting},
-		// Routine files name Claude models: they run on llm.local.model
-		// unless they name local/<model>.
-		AgentModel:     func(a *App, model string) (string, error) { return agent.LocalModel(model, a.localModel()), nil },
-		ModelProviders: []string{agent.LocalProvider},
-		DefaultModel:   "llm.local.model, which also runs every model that isn't local/<model>",
-		Experimental:   true, // tried only with a fake server
-		ModelProblem:   localModelProblem,
-		ReachModel:     localReachModel,
-		Ready:          localReady,
+	routines.NoBackend: {
+		New:        func(*App) (agent.Backend, error) { return nil, noModel.Err() },
+		AgentModel: func(*App, string) (string, error) { return "", noModel.Err() },
+		Ready:      func(*App) (string, string) { return "", "" },
 	},
 	"codex": {
 		New: func(a *App) (agent.Backend, error) {
@@ -165,6 +134,22 @@ var Backends = map[string]BackendDef{
 			return "", ""
 		},
 	},
+}
+
+var noModel = Problem{Text: "this install has no model backend (llm.backend is " + routines.NoBackend + ")",
+	Fix: product.Command + " settings set llm.backend <" + strings.Join(modelBackends(), "|") + ">"}
+
+func modelBackends() []string {
+	def, _ := settings.Lookup("llm.backend")
+	return slices.DeleteFunc(slices.Clone(def.Enum), func(b string) bool { return b == routines.NoBackend })
+}
+
+// NoModel is why nothing can run on a model: llm.backend is none (nil otherwise).
+func (a *App) NoModel() *Problem {
+	if def, err := a.BackendDef(); err == nil && def.Name == routines.NoBackend {
+		return &noModel
+	}
+	return nil
 }
 
 // FindClaudeCode is the installed Claude Code: its binary, and the protocol
@@ -340,6 +325,9 @@ func (d BackendDef) State(a *App) BackendState {
 
 // Status is the backend and its state in words.
 func (b BackendState) Status() string {
+	if b.Name == routines.NoBackend {
+		return "No model backend: only programs, program hooks and watchers run"
+	}
 	name := b.Name
 	if b.Experimental {
 		name += " (experimental, untested)"

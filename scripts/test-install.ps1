@@ -20,8 +20,8 @@ $vars = @{}
 foreach ($line in Get-Content -LiteralPath $installer) {
     if ($line -match '^\$([A-Z_]+)\s*=\s*''(.*)''\s*$') { $vars[$Matches[1]] = $Matches[2] }
 }
-$command = $vars.COMMAND; $folder = $vars.FOLDER; $claudeMin = $vars.CLAUDE_CODE_MIN
-if (-not $command -or -not $folder -or -not $claudeMin) { throw "test-install: $installer doesn't name the app" }
+$command = $vars.COMMAND; $folder = $vars.FOLDER
+if (-not $command -or -not $folder) { throw "test-install: $installer doesn't name the app" }
 
 function Fail([string]$msg) { throw "test-install: $msg" }
 
@@ -56,23 +56,6 @@ try {
     $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLower()
     Set-Content -LiteralPath (Join-Path $sandbox 'SHA256SUMS') -Value "$hash  $(Split-Path -Leaf $zip)"
 
-    # Claude Code, as a stand-in reporting a version: the real one never runs.
-    function Fake-Claude([string]$dir, [string]$version) {
-        New-Item -ItemType Directory -Force -Path $dir | Out-Null
-        Set-Content -LiteralPath (Join-Path $dir 'claude.cmd') -Value "@echo $version (Claude Code)"
-    }
-    $parts = $claudeMin.Split('.')
-    $older = "$($parts[0]).$($parts[1]).$([int]$parts[2] - 1)"
-
-    Write-Output '--- Claude Code check'
-    Fake-Claude (Join-Path $sandbox 'claude-old') $older
-    $env:Path = (Join-Path $sandbox 'claude-old') + ";$path"
-    $r = Run-Installer @('--from', $zip, '--yes', '--files-only')
-    if ($r.ok) { Fail "Claude Code $older, older than $claudeMin, was accepted" }
-    if ($r.out -notmatch [regex]::Escape("needs Claude Code $claudeMin or later, and yours is $older")) { Fail "Claude Code $older was refused without saying so: $($r.out)" }
-    Fake-Claude (Join-Path $sandbox 'claude-new') "$($parts[0]).$([int]$parts[1] + 1).0"
-    $env:Path = (Join-Path $sandbox 'claude-new') + ";$path"
-
     # An install made under the former names, when the app had some: the
     # artifact's own tree under them, with its data.
     $unpacked = Join-Path $sandbox 'unpacked'
@@ -104,6 +87,7 @@ try {
     }
     $cli = Join-Path $app "bin\$command.exe"
     if (-not (Test-Path -LiteralPath $cli)) { Fail "no CLI at $cli" }
+    if ((& $cli settings get llm.backend --json | Out-String) -notmatch '"isDefault":\s*true') { Fail "--yes chose a backend: $($r.out)" }
     if (-not (Test-Path -LiteralPath (Join-Path $app 'bin\automator-start.exe'))) { Fail 'no automator-start beside the CLI (it starts the scheduler at login)' }
     if (-not (Test-Path -LiteralPath (Join-Path $app 'bin\automator-tray.exe'))) { Fail 'no tray beside the CLI' }
     if (-not (Test-Path -LiteralPath (Join-Path $app 'bin\automator-windows.exe'))) { Fail 'no windows app beside the CLI' }

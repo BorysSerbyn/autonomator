@@ -38,6 +38,22 @@ func newRunCmd() *cobra.Command {
 			"  " + product.Command + " run weekly-report --date 2026-11-16   # as if it were Mon Nov 16",
 		Args: cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+			if dryRun {
+				var out RunOutput
+				if _, ok, err := remoteAnswer(cmd, a, args, "run", nil, &out); ok {
+					if err != nil {
+						return err
+					}
+					return showRun(cmd, out)
+				}
+			}
+			var started StartOutput
+			if _, ok, err := remoteAnswer(cmd, a, args, "start", nil, &started); ok {
+				if err != nil {
+					return err
+				}
+				return showRun(cmd, RunOutput{Started: &started})
+			}
 			x, err := a.Find(args[0])
 			if err != nil {
 				return err
@@ -59,14 +75,10 @@ func newRunCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			out := RunOutput{Result: res.Agent, Kind: res.Kind.Written(), Program: res.Program}
-			if wantsJSON(cmd) {
-				return writeJSON(cmd.OutOrStdout(), out)
-			}
-			printResult(cmd, out)
-			return nil
+			return showRun(cmd, RunOutput{Result: res.Agent, Kind: res.Kind.Written(), Program: res.Program})
 		}),
 	}
+	forwarded(cmd)
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "intercept every side-effecting tool call (nothing is posted or written); a program that writes gets --dry-run")
 	jsonFlag(cmd.Flags(), RunOutput{})
 	cmd.Flags().StringVar(&date, "date", "", "run as of this day, YYYY-MM-DD (today or earlier): a backfill")
@@ -83,10 +95,23 @@ type RunOutput struct {
 	Kind string `json:"kind,omitempty" jsonschema:"enum=llm,enum=program"`
 	// Program is a program's run: its exit code, summary and output.
 	Program *programs.Execution `json:"program,omitempty"`
+	Started *StartOutput        `json:"started,omitempty"`
+}
+
+func showRun(cmd *cobra.Command, out RunOutput) error {
+	if wantsJSON(cmd) {
+		return writeJSON(cmd.OutOrStdout(), out)
+	}
+	printResult(cmd, out)
+	return nil
 }
 
 func printResult(cmd *cobra.Command, o RunOutput) {
 	out := cmd.OutOrStdout()
+	if s := o.Started; s != nil {
+		fmt.Fprintln(out, startedText(*s))
+		return
+	}
 	if p := o.Program; p != nil {
 		if p.Summary != "" {
 			fmt.Fprintf(out, "%s\n", p.Summary)

@@ -1,0 +1,590 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "serve-message.schema.json",
+  "properties": {
+    "type": {
+      "type": "string",
+      "enum": [
+        "hello",
+        "response",
+        "status",
+        "notification",
+        "scheduler",
+        "ping"
+      ]
+    },
+    "hello": {
+      "properties": {
+        "app": {
+          "type": "string"
+        },
+        "bundleId": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "executable": {
+          "type": "string"
+        },
+        "os": {
+          "type": "string"
+        },
+        "protocol": {
+          "type": "integer"
+        },
+        "readOnly": {
+          "type": "boolean"
+        },
+        "startedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "schedulerAlive": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "app",
+        "bundleId",
+        "version",
+        "executable",
+        "os",
+        "protocol",
+        "readOnly",
+        "startedAt",
+        "schedulerAlive"
+      ]
+    },
+    "response": {
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "exitCode": {
+          "type": "integer"
+        },
+        "output": true,
+        "error": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string",
+          "contentEncoding": "base64"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "exitCode"
+      ]
+    },
+    "status": {
+      "properties": {
+        "schemaVersion": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "validUntil": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ValidUntil is the scheduler's heartbeat: the status holds until then.\nPast it (or absent), the core isn't responding."
+        },
+        "health": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "error",
+            "attention",
+            "none"
+          ],
+          "description": "Health is the app's verdict, from all that's true now: error while\nanything is wrong (whatever else is true); attention while nothing\nis, but something waits for me to acknowledge it; ok while routines\nor hooks are on and fine; none while none is on."
+        },
+        "setupLeft": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "SetupLeft names the setup steps still to do (`setup --json`'s titles;\nempty when setup is done). Unfinished setup makes health error."
+        },
+        "pendingAcknowledgements": {
+          "type": "integer",
+          "description": "PendingAcknowledgements is how many notifications wait for me to\nacknowledge them; any makes health attention, unless something makes\nit error."
+        },
+        "waiting": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "ID is the notification's (`notifications ack \u003cid\u003e`)."
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "id",
+              "title"
+            ],
+            "description": "Waiting is a notification waiting for me to acknowledge it."
+          },
+          "type": "array",
+          "description": "Waiting are the first WaitingShown of them (`notifications list\n--waiting` has them all), oldest first."
+        },
+        "busy": {
+          "type": "boolean",
+          "description": "Busy is true while a routine is running (not counting runs stuck past\nMaxRunDuration); frontends show activity from it."
+        },
+        "summary": {
+          "type": "string",
+          "description": "Summary is the state in a few words (\"All good\", \"No routines\nenabled\"), for frontends to show when there are no reasons."
+        },
+        "problem": {
+          "type": "string",
+          "description": "Problem says why the scheduler can't work right now (e.g. the config\nfile doesn't load); set and cleared by the scheduler on every check."
+        },
+        "routines": {
+          "items": {
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "problem": {
+                "type": "string",
+                "description": "Problem says why the routine can't be scheduled (e.g. its file doesn't\nparse). It's current state, cleared as soon as the routine is fixed. A\nhook's ends with what's wrong with its watcher, when something is:\n\"its watcher \" and WatcherProblem."
+              },
+              "watcher": {
+                "type": "string",
+                "description": "Watcher is the watcher a hook listens to, and WatcherProblem what's\nwrong with it that keeps the hook from hearing its events (failing,\nuntrusted, paused, a permission it needs), said about the watcher\n(\"keys is failing: …\"): the same for every hook on it, so it's one\nreason, about the watcher, not one per hook."
+              },
+              "watcherProblem": {
+                "type": "string"
+              },
+              "turnOn": {
+                "type": "boolean",
+                "description": "TurnOn is true when all that keeps it from running is that it, or its\nwatcher, isn't trusted: turning it on fixes it, setup lists it, and\nit's no reason of its own (setup's reason covers it)."
+              },
+              "healthResetAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "HealthResetAt is when the scheduler last found that a permission it\nneeds changed (its state, or which ones it needs): a run that started\nbefore then no longer counts toward its health, which is none until it\nruns again. Its runs stay in history as they were."
+              },
+              "nextRunAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "NextRunAt is the next slot the scheduler will handle (enabled, scheduled\nroutines only). The scheduler moves it forward as soon as it picks a slot\nup, so one more than SchedulerGrace in the past means it didn't."
+              },
+              "lastRun": {
+                "properties": {
+                  "trigger": {
+                    "type": "string",
+                    "description": "Trigger is what started the run: \"schedule\", \"manual\", \"backfill\" or\n(a hook's) \"event\" (empty in records from before triggers were\nrecorded)."
+                  },
+                  "for": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "For is the time the run is for (the schedule slot, the backfilled day)."
+                  },
+                  "id": {
+                    "type": "string",
+                    "description": "ID is the run's history ID (as `runs show` takes)."
+                  },
+                  "sessionId": {
+                    "type": "string",
+                    "description": "SessionID is the run's saved agent CLI session (routines with\nsession: save): set when the run starts if the app picks its ID, when\nit ends if the CLI does (Backend says which CLI resumes it)."
+                  },
+                  "backend": {
+                    "type": "string",
+                    "description": "Backend is the model backend running it, or that ran it (llm.backend's\nvalue), once it got as far as the model."
+                  },
+                  "folder": {
+                    "type": "string",
+                    "description": "Folder is the folder the run worked in (where its session resumes\nfrom), unless it was an empty temporary one."
+                  },
+                  "startedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "finishedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "deadline": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "Deadline is when a running run is stopped (its routine's timeout)."
+                  },
+                  "queuedAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "QueuedAt is when the run started waiting for its turn, if it had to."
+                  },
+                  "outcome": {
+                    "type": "string",
+                    "enum": [
+                      "success",
+                      "failed",
+                      "skipped",
+                      "missed",
+                      "needs-reauth",
+                      "running",
+                      "queued",
+                      "stopped"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                  "startedAt",
+                  "outcome"
+                ]
+              },
+              "health": {
+                "type": "string",
+                "description": "Health is the routine's own verdict: error when it makes the app's\nhealth error, ok while it's enabled and fine, none while it's paused\nor, after a health reset, until it runs again."
+              },
+              "summary": {
+                "type": "string",
+                "description": "Summary is its state in a few words (\"Next: tomorrow 09:20\", \"standup\nfailed\", \"Paused\"), for frontends to show as is."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "name",
+              "enabled"
+            ],
+            "description": "Routine is one routine's entry."
+          },
+          "type": "array"
+        },
+        "hooks": {
+          "items": {
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "problem": {
+                "type": "string",
+                "description": "Problem says why the routine can't be scheduled (e.g. its file doesn't\nparse). It's current state, cleared as soon as the routine is fixed. A\nhook's ends with what's wrong with its watcher, when something is:\n\"its watcher \" and WatcherProblem."
+              },
+              "watcher": {
+                "type": "string",
+                "description": "Watcher is the watcher a hook listens to, and WatcherProblem what's\nwrong with it that keeps the hook from hearing its events (failing,\nuntrusted, paused, a permission it needs), said about the watcher\n(\"keys is failing: …\"): the same for every hook on it, so it's one\nreason, about the watcher, not one per hook."
+              },
+              "watcherProblem": {
+                "type": "string"
+              },
+              "turnOn": {
+                "type": "boolean",
+                "description": "TurnOn is true when all that keeps it from running is that it, or its\nwatcher, isn't trusted: turning it on fixes it, setup lists it, and\nit's no reason of its own (setup's reason covers it)."
+              },
+              "healthResetAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "HealthResetAt is when the scheduler last found that a permission it\nneeds changed (its state, or which ones it needs): a run that started\nbefore then no longer counts toward its health, which is none until it\nruns again. Its runs stay in history as they were."
+              },
+              "nextRunAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "NextRunAt is the next slot the scheduler will handle (enabled, scheduled\nroutines only). The scheduler moves it forward as soon as it picks a slot\nup, so one more than SchedulerGrace in the past means it didn't."
+              },
+              "lastRun": {
+                "properties": {
+                  "trigger": {
+                    "type": "string",
+                    "description": "Trigger is what started the run: \"schedule\", \"manual\", \"backfill\" or\n(a hook's) \"event\" (empty in records from before triggers were\nrecorded)."
+                  },
+                  "for": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "For is the time the run is for (the schedule slot, the backfilled day)."
+                  },
+                  "id": {
+                    "type": "string",
+                    "description": "ID is the run's history ID (as `runs show` takes)."
+                  },
+                  "sessionId": {
+                    "type": "string",
+                    "description": "SessionID is the run's saved agent CLI session (routines with\nsession: save): set when the run starts if the app picks its ID, when\nit ends if the CLI does (Backend says which CLI resumes it)."
+                  },
+                  "backend": {
+                    "type": "string",
+                    "description": "Backend is the model backend running it, or that ran it (llm.backend's\nvalue), once it got as far as the model."
+                  },
+                  "folder": {
+                    "type": "string",
+                    "description": "Folder is the folder the run worked in (where its session resumes\nfrom), unless it was an empty temporary one."
+                  },
+                  "startedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "finishedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "deadline": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "Deadline is when a running run is stopped (its routine's timeout)."
+                  },
+                  "queuedAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "QueuedAt is when the run started waiting for its turn, if it had to."
+                  },
+                  "outcome": {
+                    "type": "string",
+                    "enum": [
+                      "success",
+                      "failed",
+                      "skipped",
+                      "missed",
+                      "needs-reauth",
+                      "running",
+                      "queued",
+                      "stopped"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                  "startedAt",
+                  "outcome"
+                ]
+              },
+              "health": {
+                "type": "string",
+                "description": "Health is the routine's own verdict: error when it makes the app's\nhealth error, ok while it's enabled and fine, none while it's paused\nor, after a health reset, until it runs again."
+              },
+              "summary": {
+                "type": "string",
+                "description": "Summary is its state in a few words (\"Next: tomorrow 09:20\", \"standup\nfailed\", \"Paused\"), for frontends to show as is."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "name",
+              "enabled"
+            ],
+            "description": "Routine is one routine's entry."
+          },
+          "type": "array",
+          "description": "Hooks are the hooks, as routines are: each with its last run, its\nhealth and summary. A hook is never among Routines."
+        },
+        "reasons": {
+          "items": {
+            "properties": {
+              "routine": {
+                "type": "string",
+                "description": "Routine it's about; empty for the scheduler itself."
+              },
+              "hook": {
+                "type": "boolean",
+                "description": "Hook is true when Routine names a hook, not a routine."
+              },
+              "watcher": {
+                "type": "string",
+                "description": "Watcher is the watcher it's about, when what's wrong is a watcher's\n(failing, untrusted, paused, a permission it needs): one reason for\nit, naming the hooks that listen to it, and Routine is empty."
+              },
+              "text": {
+                "type": "string",
+                "description": "Text is a short headline (\"standup failed\"); Detail the full story (the\nrun's reason), for frontends to show on demand."
+              },
+              "detail": {
+                "type": "string"
+              },
+              "run": {
+                "type": "string",
+                "description": "Run is the run it's about (a history ID, as `runs show` takes), if any."
+              },
+              "failed": {
+                "type": "boolean",
+                "description": "Failed is true when it's about a run that failed, needs a sign-in,\nor was skipped or missed: frontends mark it as failed (a red dot), and\nchoosing it shows the run in its routine's or hook's window."
+              },
+              "acknowledge": {
+                "type": "boolean",
+                "description": "Acknowledge is true when it's about notifications waiting for me to\nacknowledge them: choosing it shows them (`notifications list\n--waiting`), to acknowledge."
+              },
+              "setup": {
+                "type": "boolean",
+                "description": "Setup is true when it's about setup steps still to do (turning on\nwhat isn't trusted among them): choosing it opens setup."
+              },
+              "remote": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "text"
+            ],
+            "description": "Reason is one thing making health error, or (Acknowledge) attention."
+          },
+          "type": "array",
+          "description": "Reasons say why health is error or attention, in words, for frontends\nto show as they are; empty when it's neither. They come from the same\nrules as health: with error, those needing attention are among them."
+        },
+        "remotes": {
+          "items": {
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "connected",
+                  "unreachable",
+                  "incompatible"
+                ]
+              },
+              "since": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "lastSeen": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "problem": {
+                "type": "string"
+              },
+              "schedulerAlive": {
+                "type": "boolean"
+              },
+              "health": {
+                "type": "string",
+                "enum": [
+                  "ok",
+                  "error",
+                  "attention",
+                  "none"
+                ]
+              },
+              "reasons": {
+                "items": {
+                  "properties": {
+                    "routine": {
+                      "type": "string",
+                      "description": "Routine it's about; empty for the scheduler itself."
+                    },
+                    "hook": {
+                      "type": "boolean",
+                      "description": "Hook is true when Routine names a hook, not a routine."
+                    },
+                    "watcher": {
+                      "type": "string",
+                      "description": "Watcher is the watcher it's about, when what's wrong is a watcher's\n(failing, untrusted, paused, a permission it needs): one reason for\nit, naming the hooks that listen to it, and Routine is empty."
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "Text is a short headline (\"standup failed\"); Detail the full story (the\nrun's reason), for frontends to show on demand."
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "run": {
+                      "type": "string",
+                      "description": "Run is the run it's about (a history ID, as `runs show` takes), if any."
+                    },
+                    "failed": {
+                      "type": "boolean",
+                      "description": "Failed is true when it's about a run that failed, needs a sign-in,\nor was skipped or missed: frontends mark it as failed (a red dot), and\nchoosing it shows the run in its routine's or hook's window."
+                    },
+                    "acknowledge": {
+                      "type": "boolean",
+                      "description": "Acknowledge is true when it's about notifications waiting for me to\nacknowledge them: choosing it shows them (`notifications list\n--waiting`), to acknowledge."
+                    },
+                    "setup": {
+                      "type": "boolean",
+                      "description": "Setup is true when it's about setup steps still to do (turning on\nwhat isn't trusted among them): choosing it opens setup."
+                    },
+                    "remote": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "text"
+                  ],
+                  "description": "Reason is one thing making health error, or (Acknowledge) attention."
+                },
+                "type": "array"
+              },
+              "rowsRevision": {
+                "type": "integer"
+              },
+              "notificationsRevision": {
+                "type": "integer"
+              },
+              "notifications": {
+                "type": "integer",
+                "description": "Notifications and NotificationsWaiting count all of its notifications, and those waiting, as its last snapshot had them."
+              },
+              "notificationsWaiting": {
+                "type": "integer"
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "name",
+              "state",
+              "since",
+              "schedulerAlive",
+              "health",
+              "rowsRevision",
+              "notificationsRevision"
+            ],
+            "description": "Remote is another core's state as its session last gave it."
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "schemaVersion",
+        "updatedAt",
+        "health",
+        "busy",
+        "routines"
+      ]
+    },
+    "schedulerAlive": {
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "type"
+  ],
+  "title": "Serve message",
+  "description": "One line `serve` sends: Message is what serve sends: Type says which of its fields is set."
+}

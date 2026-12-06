@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,6 +14,23 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
+
+func cliJSON[T any](t *testing.T, cfg string, args ...string) T {
+	t.Helper()
+	root := NewRoot(nil)
+	var out, errOut bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&errOut)
+	root.SetArgs(append([]string{"--config", cfg}, append(args, "--json")...))
+	if err := root.Execute(); err != nil {
+		t.Fatalf("%v\n%s%s", err, out.String(), errOut.String())
+	}
+	var v T
+	if err := json.Unmarshal(out.Bytes(), &v); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	return v
+}
 
 // cli runs the command line against a fresh root with config at cfg.
 func cli(t *testing.T, cfg string, args ...string) (string, error) {
@@ -116,13 +134,21 @@ func TestPluginNamesAndFolders(t *testing.T) {
 func TestRemoveKeepsSharedSecrets(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	remote := signInServer(t)
+	keys := []string{"shared-token", "one-key", "two-key"}
+	forget := func() {
+		for _, k := range keys {
+			_ = testSecrets.Delete(k)
+		}
+	}
+	forget()
+	t.Cleanup(forget)
 	for _, n := range []string{"one", "two"} {
 		if _, err := cli(t, cfg, "plugins", "add", n, "--url", remote, "--auth", "headers",
 			"--header", "Authorization=Bearer {shared-token}", "--header", "X-Own={"+n+"-key}"); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, k := range []string{"shared-token", "one-key", "two-key"} {
+	for _, k := range keys {
 		_ = testSecrets.Set(k, "v")
 	}
 	if _, err := cli(t, cfg, "plugins", "remove", "one"); err != nil {

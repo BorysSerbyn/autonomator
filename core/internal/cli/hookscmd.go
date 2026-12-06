@@ -27,7 +27,9 @@ import (
 // HookInfo is one row of `hooks list --json`: a hook with its effective
 // settings and last run.
 type HookInfo struct {
-	Name string `json:"name"`
+	Name        string                `json:"name"`
+	Remote      string                `json:"remote,omitempty"`
+	RemoteState runstatus.RemoteState `json:"remoteState,omitempty" jsonschema:"enum=connected,enum=unreachable,enum=incompatible"`
 	// Kind is program for a program hook; absent for an LLM hook (llm).
 	Kind string `json:"kind,omitempty" jsonschema:"enum=llm,enum=program"`
 	// Path is its file: its prompt, or its program's description file (in
@@ -67,6 +69,12 @@ type HookInfo struct {
 	Program *ProgramInfo `json:"program,omitempty"`
 	// LastRun is its latest outcome from run status.
 	LastRun *runstatus.Run `json:"lastRun,omitempty"`
+	// Health and Summary are its own verdict and its state in a few words,
+	// as run status has them (a remote's, as its last status had them).
+	Health  runstatus.Health `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none"`
+	Summary string           `json:"summary,omitempty"`
+	// Actions are what this core takes on it now (sign-in: `auth login <name> --kind hook`).
+	Actions []string `json:"actions,omitempty" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=edit,enum=delete"`
 	// Permissions are what the OS must allow it before it can work: its
 	// action's (an LLM hook's plugins', a program hook's own) and its
 	// watcher's, with what declares each and what the scheduler last found;
@@ -96,6 +104,10 @@ type HookChange struct {
 	Enabled *bool `json:"enabled,omitempty"`
 }
 
+func (r HookInfo) rowState() rowState {
+	return rowState{hookRow, r.Enabled, r.Trusted, r.TurnOn, r.Program != nil && len(r.Program.Secrets) > 0}
+}
+
 func newHooksCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "hooks",
@@ -110,21 +122,28 @@ func newHooksCmd() *cobra.Command {
 }
 
 func newHooksListCmd() *cobra.Command {
+	var scope listScope
 	cmd := &cobra.Command{
 		Use:         "list",
 		Short:       "List hooks: what each acts on, whether it's on, and its last run",
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			all, broken, err := a.Hooks()
+			rows, err := scoped(cmd, a, scope, "hooks", func() ([]HookInfo, error) {
+				all, broken, err := a.Hooks()
+				if err != nil {
+					return nil, err
+				}
+				warnBroken(cmd, broken)
+				status, _ := runstatus.Load(a.Layout.RunStatus())
+				rows := make([]HookInfo, 0, len(all))
+				for _, x := range all {
+					rows = append(rows, hookInfo(cmd, a, status, x))
+				}
+				return rows, nil
+			})
 			if err != nil {
 				return err
-			}
-			warnBroken(cmd, broken)
-			status, _ := runstatus.Load(a.Layout.RunStatus())
-			rows := make([]HookInfo, 0, len(all))
-			for _, x := range all {
-				rows = append(rows, hookInfo(cmd, a, status, x))
 			}
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), rows)
@@ -145,12 +164,13 @@ func newHooksListCmd() *cobra.Command {
 				if k == "" {
 					k = string(engine.KindLLM)
 				}
-				fmt.Fprintf(tw, "%s\t%s\t%v\t%s\t%s\n", h.Name, k, h.Enabled, h.On.When(), last)
+				fmt.Fprintf(tw, "%s\t%s\t%v\t%s\t%s\n", rowName(h.Name, h.RemoteState), k, h.Enabled, h.On.When(), last)
 			}
 			return tw.Flush()
 		}),
 	}
 	jsonFlag(cmd.Flags(), []HookInfo{})
+	scope.flags(cmd)
 	return cmd
 }
 
@@ -187,7 +207,8 @@ func hookInfo(cmd *cobra.Command, a *engine.App, status *runstatus.Status, x eng
 		row.Program = programInfo(a, *p)
 	}
 	row.TurnOn = a.NeedsTurnOn(x)
-	row.LastRun = status.LastRun(x.Name())
+	e := status.Entry(x.Name())
+	row.LastRun, row.Health, row.Summary, row.Actions = e.LastRun, e.Health, e.Summary, origin{}.actions(row.rowState())
 	return row
 }
 
@@ -198,15 +219,21 @@ func newHooksShowCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Args:        cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			x, err := a.FindHook(args[0])
+			d, err := remoteOr(cmd, a, args, func() (HookDetail, error) {
+				x, err := a.FindHook(args[0])
+				if err != nil {
+					return HookDetail{}, err
+				}
+				status, _ := runstatus.Load(a.Layout.RunStatus())
+				d := HookDetail{HookInfo: hookInfo(cmd, a, status, x), Source: x.Source()}
+				if w, err := a.FindWatcher(d.On.Watcher); err == nil {
+					info := watcherInfo(a, w, nil)
+					d.Watcher = &info
+				}
+				return d, nil
+			})
 			if err != nil {
 				return err
-			}
-			status, _ := runstatus.Load(a.Layout.RunStatus())
-			d := HookDetail{HookInfo: hookInfo(cmd, a, status, x), Source: x.Source()}
-			if w, err := a.FindWatcher(d.On.Watcher); err == nil {
-				info := watcherInfo(a, w, nil)
-				d.Watcher = &info
 			}
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), d)
@@ -228,7 +255,7 @@ func newHooksShowCmd() *cobra.Command {
 		}),
 	}
 	jsonFlag(cmd.Flags(), HookDetail{})
-	return cmd
+	return forwarded(cmd)
 }
 
 func newHooksAddCmd(update bool) *cobra.Command {
@@ -295,7 +322,7 @@ func newHooksDeleteCmd() *cobra.Command {
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			name := args[0]
 			var keys []string
-			if s, ok := a.FindSignIn(name); ok && s.Kind == "hook" {
+			if s, ok := a.FindSignInOf(name, "hook"); ok {
 				for _, sec := range s.Secrets {
 					keys = append(keys, sec.Key)
 				}
@@ -360,33 +387,45 @@ func newHooksPauseCmd(resume bool) *cobra.Command {
 	if resume {
 		use, short, verb = "resume <hook>", "Turn a paused hook on again", "Resumed"
 	}
+	var ifTrusted bool
 	cmd := &cobra.Command{
 		Use:   use,
 		Short: short,
 		Args:  cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			x, err := a.FindHook(args[0])
+			out, err := remoteOr(cmd, a, args, func() (HookChange, error) {
+				x, err := a.FindHook(args[0])
+				if err != nil {
+					return HookChange{}, err
+				}
+				if err := resumable(a, x, ifTrusted); err != nil {
+					return HookChange{}, err
+				}
+				st, err := settingsStore(cmd)
+				if err != nil {
+					return HookChange{}, err
+				}
+				if _, err := st.Set(enabledKey(x), fmt.Sprint(resume)); err != nil {
+					return HookChange{}, err
+				}
+				return HookChange{Hook: x.Name(), Kind: x.Kind().Written(), Path: x.Path(), Enabled: &resume}, nil
+			})
 			if err != nil {
 				return err
 			}
-			st, err := settingsStore(cmd)
-			if err != nil {
-				return err
-			}
-			if _, err := st.Set(enabledKey(x), fmt.Sprint(resume)); err != nil {
-				return err
-			}
-			return emit(cmd, HookChange{Hook: x.Name(), Kind: x.Kind().Written(), Path: x.Path(), Enabled: &resume},
-				fmt.Sprintf("%s %s.", verb, x.Name()))
+			return emit(cmd, out, fmt.Sprintf("%s %s.", verb, out.Hook))
 		}),
 	}
 	jsonFlag(cmd.Flags(), HookChange{})
-	return cmd
+	if resume {
+		ifTrustedFlag(cmd, &ifTrusted)
+	}
+	return forwarded(cmd)
 }
 
 func newHooksFireCmd() *cobra.Command {
 	var event, eventJSON string
-	var dryRun bool
+	var dryRun, detach bool
 	cmd := &cobra.Command{
 		Use: "fire <hook>",
 		Annotations: map[string]string{
@@ -403,11 +442,8 @@ func newHooksFireCmd() *cobra.Command {
 			product.Command + " hooks fire open-meet --event -",
 		Args: cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			x, err := a.FindHook(args[0])
-			if err != nil {
-				return err
-			}
 			var raw []byte
+			var err error
 			switch {
 			case (event == "") == (eventJSON == ""):
 				return errors.New("give the sample event: --event <file> (- for stdin)")
@@ -426,26 +462,45 @@ func newHooksFireCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			res, err := a.Fire(cmd.Context(), x, ev, engine.RunOptions{DryRun: dryRun, Log: cmd.ErrOrStderr()})
+			var out RunOutput
+			if _, ok, err := remoteAnswer(cmd, a, args, commandKey(cmd), map[string]any{toolName("event-json"): string(raw)}, &out); ok {
+				if err != nil {
+					return err
+				}
+				return showRun(cmd, out)
+			}
+			x, err := a.FindHook(args[0])
 			if err != nil {
 				return err
 			}
-			out := RunOutput{Result: res.Agent, Kind: res.Kind.Written(), Program: res.Program}
-			if wantsJSON(cmd) {
-				return writeJSON(cmd.OutOrStdout(), out)
+			if detach {
+				if err := a.CheckFire(x, ev, dryRun); err != nil {
+					return err
+				}
+				out.Started = &StartOutput{Routine: x.Name(), DryRun: dryRun, Log: a.Layout.StartLog()}
+				if err := startDetached(a, withDryRun([]string{"hooks", "fire", x.Name(), "--event-json=" + string(raw)}, dryRun)); err != nil {
+					return err
+				}
+			} else {
+				res, err := a.Fire(cmd.Context(), x, ev, engine.RunOptions{DryRun: dryRun, Log: cmd.ErrOrStderr()})
+				if err != nil {
+					return err
+				}
+				out = RunOutput{Result: res.Agent, Kind: res.Kind.Written(), Program: res.Program}
 			}
-			printResult(cmd, out)
-			return nil
+			return showRun(cmd, out)
 		}),
 	}
 	cmd.Flags().StringVar(&event, "event", "", "the sample event's file: a JSON object as its watcher prints it (- for stdin)")
 	cmd.Flags().StringVar(&eventJSON, "event-json", "", "the sample event itself, as JSON")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "intercept an LLM hook's side-effecting tool calls; a program hook that writes gets --dry-run")
+	cmd.Flags().BoolVar(&detach, "detach", false, "fire it in the background and return once it has started, as `start` runs a routine")
+	hideFromMCP(cmd, "detach")
 	// Over MCP the event comes as its JSON (on stdin), never as a path to read.
 	hideFromMCP(cmd, "event")
 	_ = cmd.Flags().SetAnnotation("event-json", annViaStdin, []string{"event"})
 	jsonFlag(cmd.Flags(), RunOutput{})
-	return cmd
+	return forwarded(cmd)
 }
 
 // checkHookTools checks an LLM hook's servers and tools, as routines create

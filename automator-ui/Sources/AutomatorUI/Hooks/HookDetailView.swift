@@ -43,7 +43,9 @@ struct HookDetailView: View {
                     PermissionsBanner(name: model.name, permissions: detail.permissions ?? [], granter: model.granter)
                 }
                 Picker("Show", selection: $model.tab) {
-                    ForEach(model.tabs) { Text($0.rawValue).tag($0) }
+                    ForEach(model.tabs) { tab in
+                        Text(tab.rawValue).tag(tab).disabled(model.detail?.offers(tab: tab.rawValue) != true)
+                    }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -75,13 +77,13 @@ struct HookDetailView: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: 12) {
-            HealthDot(health: model.entry?.health, size: 12)
+            HealthDot(health: model.health, size: 12)
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.name).font(.title2.weight(.semibold))
-                if let summary = model.entry?.summary {
+                if let summary = model.summary {
                     Text(summary)
                         .font(.subheadline)
-                        .foregroundStyle(model.entry?.health == "error" ? Color.red : Color.secondary)
+                        .foregroundStyle(model.health == "error" ? Color.red : Color.secondary)
                         .textSelection(.enabled)
                 }
             }
@@ -103,38 +105,39 @@ struct HookDetailView: View {
             Button(role: .destructive, action: model.stop) {
                 PendingLabel(pending: model.pending, actions: ["stop"], title: "Stop", systemImage: "stop.fill")
             }
-            .help("Stop the run in progress (or waiting for its turn); it's recorded as stopped")
+            .offered(
+                model.can("stop"), on: model.detail,
+                help: "Stop the run in progress (or waiting for its turn); it's recorded as stopped")
         } else {
             Button {
                 firing = true
             } label: {
                 Label("Fire…", systemImage: "bolt.fill")
             }
-            .help("Fire with a sample event: run it now, as a dry run or for real, as its watcher's event would")
+            .offered(
+                model.can("fire") || model.can("fire-dry-run"), on: model.detail,
+                help: "Fire with a sample event: run it now, as a dry run or for real, as its watcher's event would")
         }
         if let detail = model.detail {
-            if detail.turnOn == true {
-                Button(action: model.startTurnOn) {
-                    Label("Turn On…", systemImage: "power")
-                }
-                .buttonStyle(.borderedProminent)
-                .help("Review what it does and what tells it, then turn it on")
-            } else {
-                Button {
-                    model.setPaused(true)
-                } label: {
-                    PendingLabel(pending: model.pending, actions: ["pause"], title: "Pause", systemImage: "pause.fill")
-                }
-                .help("Turn it off: it no longer runs on its events")
-            }
+            StateToggle(
+                row: detail, pending: model.pending,
+                turnOnHelp: "Review what it does and what tells it, then turn it on",
+                pauseHelp: "Turn it off: it no longer runs on its events",
+                resumeHelp: "Turn it on again: it runs on its events", turnOn: model.startTurnOn,
+                setPaused: model.setPaused)
         }
         Menu {
             Button("Export Logs…") { Task { await model.bugReport.exportLogs() } }
-                .help("Save its latest runs' logs as a zip, secrets redacted, and show it in Finder")
+                .offered(
+                    model.can("logs"), on: model.detail,
+                    help: "Save its latest runs' logs as a zip, secrets redacted, and show it in Finder")
             Button("Report a Bug…", action: model.bugReport.start)
-                .help("Open a new issue on GitHub about it, filled in, to submit from your own account")
+                .offered(
+                    model.can("report"), on: model.detail,
+                    help: "Open a new issue on GitHub about it, filled in, to submit from your own account")
             Divider()
             Button("Delete…", role: .destructive) { confirmingDelete = true }
+                .offered(model.can("delete"), on: model.detail)
         } label: {
             Image(systemName: "ellipsis.circle")
         }
@@ -181,10 +184,14 @@ struct FireSheet: View {
                     .help("Close this; a run going carries on, and a real one shows in Runs")
                 Group {
                     Button("Dry Run") { model.fire(dryRun: true) }
-                        .help(HookWords.dryRun(program: model.isProgram))
+                        .offered(
+                            model.can("fire-dry-run"), on: model.detail,
+                            help: HookWords.dryRun(program: model.isProgram))
                     Button("Fire") { model.fire(dryRun: false) }
                         .keyboardShortcut(.defaultAction)
-                        .help("Run it for real on this event; it needs trusting")
+                        .offered(
+                            model.can("fire"), on: model.detail,
+                            help: "Run it for real on this event; it needs trusting")
                 }
                 .disabled(model.firing != nil)
             }
@@ -385,6 +392,7 @@ struct HookAccess: View {
             builtinTools: surface?.builtinTools ?? detail.builtinTools, folder: surface?.folder ?? detail.folder,
             program: model.trustReview?.program ?? detail.program,
             review: model.trustReview, error: model.trustError, trust: nil, working: model.working)
+        guard model.can("sign-in") else { return view }
         view.signIn = SignInAction(working: model.signingIn != nil, error: model.signInError) { [model] in
             model.signIn(model.name)
         }

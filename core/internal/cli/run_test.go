@@ -215,8 +215,8 @@ func TestUsageLimitPlan(t *testing.T) {
 	if out, _ := cli(t, cfg, "doctor"); !strings.Contains(out, "scheduled runs don't start") {
 		t.Errorf("doctor doesn't say:\n%s", out)
 	}
-	if out, _ := cli(t, cfg, "settings", "list"); !strings.Contains(out, "[only used with llm.backend claude-api]") {
-		t.Errorf("budgets aren't marked as the claude-api backend's:\n%s", out)
+	if out, _ := cli(t, cfg, "settings", "list"); !strings.Contains(out, "[only used with llm.backend api]") {
+		t.Errorf("budgets aren't marked as the api backend's:\n%s", out)
 	}
 }
 
@@ -251,7 +251,7 @@ func TestUsageLimitBudget(t *testing.T) {
 		}
 	}
 	at := time.Now().Add(-time.Hour)
-	// api is claude-api's former name, in older runs; a plan's run never counts.
+	// claude-api is api's former name, in older runs; a plan's run never counts.
 	for i, run := range []struct {
 		backend string
 		cost    float64
@@ -375,9 +375,10 @@ func TestSignInPrepares(t *testing.T) {
 		Secrets: []pluginapi.SecretSpec{{Name: "token", Prompt: "the token"}},
 	}}
 	a := enginetest.Load(t, cfg, p)
+	t.Cleanup(func() { _ = logout(a, "pt-app") })
 	var out bytes.Buffer
 	ui := &terminalUI{prompt: &prompt{in: bufio.NewReader(strings.NewReader("n\n")), out: &out}}
-	if err := login(context.Background(), a, "pt-app", ui); err == nil || strings.Contains(out.String(), "Paste the token") {
+	if err := login(context.Background(), a, "pt-app", "", ui); err == nil || strings.Contains(out.String(), "Paste the token") {
 		t.Fatalf("went on without the preparation done: %v\n%s", err, out.String())
 	}
 	if !strings.Contains(out.String(), "1. Create the app.") {
@@ -385,13 +386,13 @@ func TestSignInPrepares(t *testing.T) {
 	}
 	out.Reset()
 	ui = &terminalUI{prompt: &prompt{in: bufio.NewReader(strings.NewReader("y\nsecret\n")), out: &out}}
-	if err := login(context.Background(), a, "pt-app", ui); err != nil {
+	if err := login(context.Background(), a, "pt-app", "", ui); err != nil {
 		t.Fatal(err)
 	}
 	// Signed in, it isn't shown again.
 	out.Reset()
 	ui = &terminalUI{prompt: &prompt{in: bufio.NewReader(strings.NewReader("other\n")), out: &out}}
-	_ = login(context.Background(), a, "pt-app", ui)
+	_ = login(context.Background(), a, "pt-app", "", ui)
 	if strings.Contains(out.String(), "Create the app") {
 		t.Errorf("preparation shown once signed in:\n%s", out.String())
 	}
@@ -483,7 +484,7 @@ func TestSetupStatusNotWithoutData(t *testing.T) {
 // Interactive setup lists the backends one per line with what each means,
 // takes a number or a name, and asks again for anything else.
 // setupWith runs the interactive setup on cfg, answering with input.
-func setupWith(t *testing.T, cfg, input string) string {
+func setupWith(t *testing.T, cfg, input string, backendOnly bool) string {
 	t.Helper()
 	a := enginetest.Load(t, cfg)
 	cmd, _, err := NewRoot(nil).Find([]string{"setup"})
@@ -498,7 +499,7 @@ func setupWith(t *testing.T, cfg, input string) string {
 	cmd.SetOut(&out)
 	cmd.SetErr(&out)
 	cmd.SetIn(strings.NewReader(input))
-	if err := setupInteractive(cmd, a); err != nil {
+	if err := setupInteractive(cmd, a, backendOnly); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
 	return out.String()
@@ -506,12 +507,11 @@ func setupWith(t *testing.T, cfg, input string) string {
 
 func TestSetupInteractiveBackend(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	got := setupWith(t, cfg, "9\n4\n\n\n\n\n\n")
+	got := setupWith(t, cfg, "9\n3\n\n\n\n\n\n", false)
 	for _, want := range []string{
 		"    1. claude-code  Claude Code on your Claude subscription (recommended)\n",
-		"    2. claude-api   Anthropic's API, paid per token\n",
-		"    3. local        Your own model server, e.g. Ollama (experimental, untested)\n",
-		"    4. codex        OpenAI's Codex CLI (experimental, untested)\n",
+		"    2. api          A model API with your key",
+		"    3. codex        OpenAI's Codex CLI (experimental, untested)\n",
 		"9 isn't one of them: a number from 1 to 4, or a name",
 	} {
 		if !strings.Contains(got, want) {
@@ -519,36 +519,60 @@ func TestSetupInteractiveBackend(t *testing.T) {
 		}
 	}
 	if v, _ := cli(t, cfg, "settings", "get", "llm.backend"); !strings.Contains(v, "codex") {
-		t.Errorf("backend after choosing 4: %s", v)
+		t.Errorf("backend after choosing 3: %s", v)
 	}
 }
 
-// A config that still names the api backend runs on claude-api, its new
-// name, and says so; the file keeps what it says.
-func TestFormerBackendName(t *testing.T) {
+func TestSetupBackendStep(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	if err := os.WriteFile(cfg, []byte("settings:\n  llm.backend: api\n"), 0o600); err != nil {
-		t.Fatal(err)
+	backend := func() string {
+		out, _ := cli(t, cfg, "settings", "get", "llm.backend", "--json")
+		return out
 	}
-	if out, err := cli(t, cfg, "settings", "get", "llm.backend"); err != nil || !strings.Contains(out, "claude-api") {
-		t.Errorf("settings get: %v\n%s", err, out)
+	if got := setupWith(t, cfg, "", true); !strings.Contains(got, "[Enter: choose later]") || strings.Contains(got, "Sign in") ||
+		!strings.Contains(backend(), `"isDefault": true`) {
+		t.Fatalf("no answer chose a backend:\n%s\n%s", got, backend())
 	}
-	a := enginetest.Load(t, cfg)
-	if def, err := a.BackendDef(); err != nil || def.Name != "claude-api" || !def.Priced {
-		t.Errorf("backend: %+v %v", def.Name, err)
+	if got := setupWith(t, cfg, "4\n", true); strings.Contains(got, "Templates") || !strings.Contains(backend(), `"value": "none"`) {
+		t.Fatalf("choosing none:\n%s\n%s", got, backend())
 	}
-	if b, err := a.BackendReady(); err != nil || !strings.HasPrefix(b.Status(), "Runs with claude-api") {
-		t.Errorf("status: %+v %v", b, err)
+	if got := setupWith(t, cfg, "", true); strings.Contains(got, "Which backend") {
+		t.Fatalf("a backend chosen and ready was asked again:\n%s", got)
 	}
-	if raw, _ := os.ReadFile(cfg); !strings.Contains(string(raw), "llm.backend: api") {
-		t.Errorf("the config was rewritten:\n%s", raw)
+	cfg = filepath.Join(t.TempDir(), "config.yaml")
+	setupWith(t, cfg, "api\n\nn\n", true)
+	if !strings.Contains(backend(), `"isDefault": false`) {
+		t.Fatalf("choosing the default didn't set it: %s", backend())
 	}
 }
 
-// Choosing local, setup asks for the server's URL (Enter keeps the default,
-// Ollama on this machine), then a model: picked by number from those the
-// server lists, or typed when it doesn't answer.
-func TestSetupInteractiveLocal(t *testing.T) {
+// A config that still names claude-api or local runs on api, and says so; the file keeps what it says.
+func TestFormerBackendNames(t *testing.T) {
+	for _, former := range []string{"claude-api", "local"} {
+		cfg := filepath.Join(t.TempDir(), "config.yaml")
+		if err := os.WriteFile(cfg, []byte("settings:\n  llm.backend: "+former+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := cli(t, cfg, "settings", "get", "llm.backend"); err != nil || !strings.Contains(out, "api") || strings.Contains(out, former) {
+			t.Errorf("settings get: %v\n%s", err, out)
+		}
+		a := enginetest.Load(t, cfg)
+		if def, err := a.BackendDef(); err != nil || def.Name != "api" || def.Priced(a) != (former == "claude-api") {
+			t.Errorf("%s: backend %+v %v", former, def.Name, err)
+		}
+		if b, err := a.BackendReady(); err != nil || !strings.HasPrefix(b.Status(), "Runs with api") {
+			t.Errorf("status: %+v %v", b, err)
+		}
+		if raw, _ := os.ReadFile(cfg); !strings.Contains(string(raw), "llm.backend: "+former) {
+			t.Errorf("the config was rewritten:\n%s", raw)
+		}
+	}
+}
+
+// Choosing api, setup asks for its URL (Enter keeps it: Anthropic's API, whose key is asked for next); on an
+// OpenAI-compatible server, then a model: picked by number from those the server lists, or typed when it doesn't
+// answer.
+func TestSetupInteractiveAPI(t *testing.T) {
 	get := func(cfg, key string) settings.State {
 		t.Helper()
 		a := enginetest.Load(t, cfg)
@@ -560,17 +584,15 @@ func TestSetupInteractiveLocal(t *testing.T) {
 		return st
 	}
 
-	// The default URL, kept; the model typed (whether or not Ollama runs here).
+	// The default URL, kept; no model asked for, the key is.
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	out := setupWith(t, cfg, "3\n\nqwen3:8b\n")
-	if !strings.Contains(out, "Your model server's URL [Enter keeps http://localhost:11434/v1 (Ollama on this machine)]:") {
-		t.Errorf("URL question:\n%s", out)
+	out := setupWith(t, cfg, "2\n\nn\n", false)
+	if !strings.Contains(out, "[Enter keeps https://api.anthropic.com (Anthropic's API)]:") || strings.Contains(out, "Which model") ||
+		!strings.Contains(out, "No API key is stored for Anthropic's API. Sign in to api now?") {
+		t.Errorf("Anthropic's API:\n%s", out)
 	}
-	if st := get(cfg, engine.LocalURLSetting); !st.IsDefault {
+	if st := get(cfg, engine.APIURLSetting); !st.IsDefault {
 		t.Errorf("Enter changed the URL: %+v", st)
-	}
-	if st := get(cfg, engine.LocalModelSetting); st.Value != "qwen3:8b" {
-		t.Errorf("model: %+v\n%s", st, out)
 	}
 
 	// A server that answers: its models, one picked by number.
@@ -583,16 +605,16 @@ func TestSetupInteractiveLocal(t *testing.T) {
 	}))
 	defer srv.Close()
 	cfg = filepath.Join(t.TempDir(), "config.yaml")
-	out = setupWith(t, cfg, "3\n"+srv.URL+"/v1\n7\n2\n")
+	out = setupWith(t, cfg, "2\n"+srv.URL+"/v1\n7\n2\n", false)
 	for _, want := range []string{"The server has:\n    1. qwen3:8b\n    2. llama3.2:3b\n", "7 isn't one of them: a number from 1 to 2, or a name", "All set."} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in:\n%s", want, out)
 		}
 	}
-	if st := get(cfg, engine.LocalURLSetting); st.Value != srv.URL+"/v1" {
+	if st := get(cfg, engine.APIURLSetting); st.Value != srv.URL+"/v1" {
 		t.Errorf("URL: %+v", st)
 	}
-	if st := get(cfg, engine.LocalModelSetting); st.Value != "llama3.2:3b" {
+	if st := get(cfg, engine.APIModelSetting); st.Value != "llama3.2:3b" {
 		t.Errorf("model by number: %+v", st)
 	}
 
@@ -601,22 +623,21 @@ func TestSetupInteractiveLocal(t *testing.T) {
 	down := "http://" + l.Addr().String() + "/v1"
 	_ = l.Close()
 	cfg = filepath.Join(t.TempDir(), "config.yaml")
-	out = setupWith(t, cfg, "3\nlocalhost:1\n"+down+"\nqwen3:8b\n")
+	out = setupWith(t, cfg, "2\nlocalhost:1\n"+down+"\nqwen3:8b\n", false)
 	for _, want := range []string{`"localhost:1" isn't an http(s) URL`, "Nothing answers at " + down + ".", "Its name on the server (e.g. qwen3:8b):"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in:\n%s", want, out)
 		}
 	}
-	if st := get(cfg, engine.LocalModelSetting); st.Value != "qwen3:8b" {
+	if st := get(cfg, engine.APIModelSetting); st.Value != "qwen3:8b" {
 		t.Errorf("typed model: %+v", st)
 	}
-	if b, _ := enginetest.Load(t, cfg).BackendReady(); b.Name != "local" || b.Problem != "" {
+	if b, _ := enginetest.Load(t, cfg).BackendReady(); b.Name != "api" || b.Problem != "" {
 		t.Errorf("backend: %+v", b)
 	}
 }
 
-// The backend step names the settings its backend needs (local: its server
-// and model), so a frontend shows them with the backend, and none otherwise.
+// The backend step names the settings its backend needs (api: its URL and model), so a frontend shows them with the backend, and none otherwise.
 func TestBackendStepSettings(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	enginetest.Load(t, cfg)
@@ -631,14 +652,17 @@ func TestBackendStepSettings(t *testing.T) {
 		}
 		return nil
 	}
+	if _, err := cli(t, cfg, "settings", "set", "llm.backend", "claude-code"); err != nil {
+		t.Fatal(err)
+	}
 	if s := settingsOf(); len(s) != 0 {
 		t.Errorf("claude-code: %v", s)
 	}
-	if _, err := cli(t, cfg, "settings", "set", "llm.backend", "local"); err != nil {
+	if _, err := cli(t, cfg, "settings", "set", "llm.backend", "api"); err != nil {
 		t.Fatal(err)
 	}
-	if s := settingsOf(); !slices.Equal(s, []string{"llm.local.url", "llm.local.model"}) {
-		t.Errorf("local: %v", s)
+	if s := settingsOf(); !slices.Equal(s, []string{"llm.api.url", "llm.api.model"}) {
+		t.Errorf("api: %v", s)
 	}
 }
 

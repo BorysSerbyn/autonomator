@@ -1,8 +1,11 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -11,6 +14,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 )
 
 // The core records the app's own notifications; frontends deliver them (see package notifications).
@@ -47,6 +51,7 @@ func newNotificationsCmd() *cobra.Command {
 func newNotificationsListCmd() *cobra.Command {
 	var filter notifications.Filter
 	var limit int
+	var scope listScope
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List notifications, those waiting to be acknowledged first, then the rest, each newest first",
@@ -54,7 +59,8 @@ func newNotificationsListCmd() *cobra.Command {
 			"acknowledge them first, then the rest, each newest first (with --pending, the order to deliver them in: " +
 			"oldest first). Each has a source: system (the app's own: a run that failed, needs a sign-in, was skipped " +
 			"or missed; an update; setup) or run (what a routine or hook asked for in its run, through a plugin such " +
-			"as notify_me, or a program's $PA_NOTIFY); and waiting, while it waits for `notifications ack`.",
+			"as notify_me, or a program's $PA_NOTIFY); and waiting, while it waits for `notifications ack`. A remote's are " +
+			"those of its last snapshot (the newest and the oldest waiting); --remote with --before asks it for the next page.",
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
@@ -67,11 +73,10 @@ func newNotificationsListCmd() *cobra.Command {
 			if limit < 0 {
 				return errors.New("--limit can't be negative")
 			}
-			f, err := notifications.Load(a.Layout.Notifications())
+			list, err := listNotifications(cmd, a, scope, filter, limit)
 			if err != nil {
 				return err
 			}
-			list := f.List(filter, limit)
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), list)
 			}
@@ -98,8 +103,33 @@ func newNotificationsListCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&filter.Acknowledged, "acknowledged", false, "only those I've acknowledged")
 	cmd.Flags().StringVar(&filter.Source, "source", "", "only those of a source: system (the app's own) or run (what a routine or hook asked for)")
 	cmd.Flags().IntVar(&limit, "limit", 0, "at most this many, the first in the order listed (0: all)")
+	cmd.Flags().StringVar(&filter.Before, "before", "", "the page after this notification (an ID), with --remote (asked of it now) or --local")
+	scope.flags(cmd)
 	jsonFlag(cmd.Flags(), []notifications.ListedNotification{})
 	return cmd
+}
+
+func listNotifications(cmd *cobra.Command, a *engine.App, scope listScope, filter notifications.Filter, limit int) ([]notifications.ListedNotification, error) {
+	switch {
+	case filter.Before == "" || scope.local:
+		return a.ListNotifications(scope.sources(a), filter, limit)
+	case scope.remote == "":
+		return nil, errors.New("--before needs --remote (or --local)")
+	}
+	res, err := forward(cmd, a, scope.remote, "notifications list", nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	list := []notifications.ListedNotification{}
+	if err := json.Unmarshal(res.Output, &list); err != nil {
+		return nil, fmt.Errorf("%s: %w", scope.remote, err)
+	}
+	list = slices.DeleteFunc(list, func(l notifications.ListedNotification) bool { return notifications.IsSetup(l.Notification) })
+	here := a.ShownHere(scope.remote)
+	for i := range list {
+		list[i].Notification, list[i].Remote = here(list[i].Notification), scope.remote
+	}
+	return list, nil
 }
 
 func newNotificationsDeliveredCmd() *cobra.Command {
@@ -109,7 +139,7 @@ func newNotificationsDeliveredCmd() *cobra.Command {
 		Annotations: map[string]string{annNotReadOnly: "only frontends deliver notifications"},
 		Args:        cobra.MinimumNArgs(1),
 		RunE: withApp(func(_ *cobra.Command, a *engine.App, args []string) error {
-			return notifications.MarkDelivered(a.Layout.Notifications(), args, time.Now())
+			return a.MarkDelivered(args, time.Now())
 		}),
 	}
 }
@@ -128,23 +158,15 @@ func newNotificationsOpenCmd() *cobra.Command {
 			"dismissing one.",
 		Args: cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			n, acked, err := a.Open(args[0], time.Now())
+			out, err := remoteOr(cmd, a, args, func() (ClickOutput, error) {
+				n, acked, err := a.Open(args[0], time.Now())
+				return click(n, acked), err
+			})
 			if err != nil {
 				return err
 			}
-			out := ClickOutput{Notification: n.ID, Action: "show-app", Acknowledged: acked}
-			switch {
-			case n.URL != "":
-				out.Action, out.URL = "open-url", n.URL
-			case n.Run != "":
-				out.Action, out.Routine, out.Run, out.Hook = "show-run", n.Routine, n.Run, n.Hook
-			case n.Update:
-				out.Action = "show-updates"
-			case n.Setup:
-				out.Action = "show-setup"
-			}
 			text := strings.TrimSpace(out.Action + " " + out.Run + out.URL)
-			if acked {
+			if out.Acknowledged {
 				text += " (acknowledged)"
 			}
 			return emit(cmd, out, text)
@@ -152,6 +174,21 @@ func newNotificationsOpenCmd() *cobra.Command {
 	}
 	jsonFlag(cmd.Flags(), ClickOutput{})
 	return cmd
+}
+
+func click(n notifications.Notification, acked bool) ClickOutput {
+	out := ClickOutput{Notification: n.ID, Action: "show-app", Acknowledged: acked}
+	switch {
+	case n.URL != "":
+		out.Action, out.URL = "open-url", n.URL
+	case n.Run != "":
+		out.Action, out.Routine, out.Run, out.Hook = "show-run", n.Routine, n.Run, n.Hook
+	case n.Update:
+		out.Action = "show-updates"
+	case n.Setup:
+		out.Action = "show-setup"
+	}
+	return out
 }
 
 // AckOutput is `notifications ack --json`: the notifications acknowledged
@@ -174,9 +211,9 @@ func newNotificationsAckCmd() *cobra.Command {
 			return nil
 		},
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			done, err := a.Acknowledge(args, all, time.Now())
-			if err != nil {
-				return err
+			done, failed := acknowledge(cmd, a, args, all)
+			if failed != nil && len(done) == 0 {
+				return failed
 			}
 			titles := make([]string, len(done))
 			for i, n := range done {
@@ -186,10 +223,64 @@ func newNotificationsAckCmd() *cobra.Command {
 			if len(done) > 0 {
 				text = fmt.Sprintf("Acknowledged %d: %s", len(done), strings.Join(titles, "; "))
 			}
-			return emit(cmd, AckOutput{Acknowledged: done}, text)
+			if err := emit(cmd, AckOutput{Acknowledged: done}, text); err != nil {
+				return err
+			}
+			return failed
 		}),
 	}
-	cmd.Flags().BoolVar(&all, "all", false, "every notification waiting")
+	cmd.Flags().BoolVar(&all, "all", false, "every notification waiting on this core (not its remotes')")
 	jsonFlag(cmd.Flags(), AckOutput{})
 	return cmd
+}
+
+func acknowledge(cmd *cobra.Command, a *engine.App, ids []string, all bool) ([]notifications.Notification, error) {
+	var mine []string
+	theirs := map[string][]string{}
+	for _, id := range ids {
+		if r, n := remote.Split(id); r != "" {
+			theirs[r] = append(theirs[r], n)
+		} else {
+			mine = append(mine, id)
+		}
+	}
+	done := []notifications.Notification{}
+	if len(mine) > 0 || all {
+		var err error
+		if done, err = a.Acknowledge(mine, all, time.Now()); err != nil {
+			return nil, err
+		}
+	}
+	for _, r := range slices.Sorted(maps.Keys(theirs)) {
+		acked, err := acknowledgeOn(cmd, a, r, theirs[r])
+		done = append(done, acked...)
+		if err != nil {
+			return done, err
+		}
+	}
+	return done, nil
+}
+
+func acknowledgeOn(cmd *cobra.Command, a *engine.App, r string, ids []string) ([]notifications.Notification, error) {
+	reqs := make([]map[string]any, len(ids))
+	for i, id := range ids {
+		req, err := requestArgs(cmd, r, "notifications ack", []string{id})
+		if err != nil {
+			return nil, err
+		}
+		reqs[i] = req
+	}
+	answers, err := a.OnRemoteEach(cmd.Context(), r, "notifications ack", reqs)
+	var done []notifications.Notification
+	for i, res := range answers {
+		if why := res.Err(); why != nil {
+			return done, failedOn(r, ids[i:i+1], why)
+		}
+		var out AckOutput
+		if err := decodeAnswer(a, res, r, &out); err != nil {
+			return done, err
+		}
+		done = append(done, out.Acknowledged...)
+	}
+	return done, err
 }

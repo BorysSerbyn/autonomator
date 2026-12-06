@@ -74,7 +74,7 @@ func TestAnOlderStartHandsItsScreenToTheWindow(t *testing.T) {
 // tray's menu, starts this app for the watcher's screen, which the window
 // opens on that watcher, under Hooks.
 func TestAReasonAboutAWatcherOpensItsWindow(t *testing.T) {
-	line := `{"schemaVersion":1,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"error",` +
+	line := `{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"error",` +
 		`"busy":false,"routines":[],"hooks":[{"name":"home-joke","enabled":true,"health":"error"},{"name":"say-hi","enabled":true,"health":"error"}],` +
 		`"reasons":[{"watcher":"home-key","text":"home-key is failing: can't listen (home-joke and say-hi listen to it)"}]}`
 	s := cli.ParseStatus([]byte(line))

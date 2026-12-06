@@ -5,9 +5,11 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
@@ -133,6 +135,9 @@ func TestHookCommands(t *testing.T) {
 	if out, err := cli(t, cfg, "hooks", "fire", "open-meet", "--event", sample, "--dry-run"); err == nil || !strings.Contains(out, "not trusted") {
 		t.Fatalf("an untrusted program hook fired: %v %s", err, out)
 	}
+	if out, err := cli(t, cfg, "hooks", "fire", "open-meet", "--event", sample, "--dry-run", "--detach"); err == nil || !strings.Contains(out, "not trusted") {
+		t.Fatalf("an untrusted program hook was started: %v %s", err, out)
+	}
 	fired := cliJSON[RunOutput](t, cfg, "hooks", "fire", "brief", "--event", sample, "--dry-run")
 	if fired.Result == nil || fired.Kind != "" {
 		t.Fatalf("an LLM hook's dry run: %+v", fired)
@@ -166,7 +171,7 @@ func TestHookCommands(t *testing.T) {
 		t.Fatalf("a program hook's dry run: %+v", ran.Program)
 	}
 	ran = cliJSON[RunOutput](t, cfg, "hooks", "fire", "open-meet", "--event", sample)
-	runs := cliJSON[[]history.Summary](t, cfg, "runs", "open-meet")
+	runs := cliJSON[history.RunsPage](t, cfg, "runs", "open-meet").Runs
 	if len(runs) != 1 || !runs[0].Hook || runs[0].Trigger != "manual" || runs[0].Kind != "program" {
 		t.Fatalf("runs: %+v", runs)
 	}
@@ -336,5 +341,40 @@ func TestHooksSayTheirWatchersLabels(t *testing.T) {
 	}
 	if d := cliJSON[WatcherDetail](t, cfg, "watchers", "show", "cal"); d.Hint == "" || d.Events != nil {
 		t.Fatalf("%+v", d)
+	}
+}
+
+func TestSameNamedSignIns(t *testing.T) {
+	a, _ := enginetest.Fixture(t, nil, nil)
+	cfg := a.Layout.Config()
+	watcher := hookFiles(t, watchers.DescriptionFile, "executable: ./watch\nmode: poll\ninterval: 30s\nsecrets:\n  - name: token\n", "watch", "true\n")
+	program := hookFiles(t, hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: dup}\n", "act", "true\n")
+	cliJSON[WatcherChange](t, cfg, "watchers", "add", "dup", "--from", watcher)
+	cliJSON[HookChange](t, cfg, "hooks", "add", "meet", "--from", program)
+	enginetest.AddProgram(t, a, "dup", "executable: ./prog\nwrites: false\nsecrets:\n  - name: token\n", "true\n", false)
+	if out, err := cli(t, cfg, "watchers", "update", "dup", "--from", watcher); err == nil || !strings.Contains(out, "already a sign-in's name") {
+		t.Fatalf("%v %s", err, out)
+	}
+	for range 5 {
+		a, err := loadTest(cfg, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if kinds := strings.Join(a.SignInKinds("dup"), ","); kinds != "program,watcher" {
+			t.Fatalf("%s", kinds)
+		}
+		if s, ok := a.FindSignInOf("dup", "watcher"); !ok || s.Kind != "watcher" {
+			t.Fatalf("%+v", s)
+		}
+	}
+	if out, err := cli(t, cfg, "auth", "login", "dup"); err == nil || !strings.Contains(out, "--kind (program, watcher)") {
+		t.Fatalf("%v %s", err, out)
+	}
+	review := cliJSON[TrustOutput](t, cfg, "hooks", "trust", "meet", "--check")
+	if !slices.Equal(review.SignIns, []engine.SignInNeed{{Name: "dup", Kind: "watcher"}}) {
+		t.Fatalf("%+v", review.SignIns)
+	}
+	if out, _ := cli(t, cfg, "hooks", "trust", "meet", "--check"); !strings.Contains(out, "auth login dup --kind watcher`") {
+		t.Fatalf("%s", out)
 	}
 }

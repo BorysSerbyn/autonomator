@@ -184,6 +184,8 @@ func statusItems(s *cli.RunStatus, now time.Time) []MenuItem {
 		case r.Routine != "":
 			// Nothing ran (it isn't trusted, say): its window, on its review.
 			item.Action = Action{Kind: ShowWindow, Window: Window{Kind: RoutineWindow, Routine: r.Routine, Review: true}}
+		case r.Remote != "":
+			item.Action = Action{Kind: ShowWindow, Window: Window{Kind: SettingsWindow}}
 		}
 		switch {
 		case r.Failed:

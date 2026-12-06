@@ -13,6 +13,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/installs"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -162,7 +163,7 @@ func dirHash(dir string) (string, error) {
 
 // shipped is the templates this app ships, for this OS.
 func shipped() ([]templates.Template, error) {
-	dir, err := TemplatesDir()
+	dir, err := product.Templates()
 	if err != nil {
 		return nil, err
 	}

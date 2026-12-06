@@ -6,6 +6,17 @@
       "name": {
         "type": "string"
       },
+      "remote": {
+        "type": "string"
+      },
+      "remoteState": {
+        "type": "string",
+        "enum": [
+          "connected",
+          "unreachable",
+          "incompatible"
+        ]
+      },
       "kind": {
         "type": "string",
         "enum": [
@@ -224,6 +235,41 @@
           "outcome"
         ],
         "description": "LastRun is its latest outcome from run status."
+      },
+      "health": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "error",
+          "attention",
+          "none"
+        ],
+        "description": "Health and Summary are its own verdict and its state in a few words,\nas run status has them (a remote's, as its last status had them)."
+      },
+      "summary": {
+        "type": "string"
+      },
+      "actions": {
+        "items": {
+          "type": "string",
+          "enum": [
+            "run",
+            "dry-run",
+            "stop",
+            "turn-on",
+            "pause",
+            "resume",
+            "logs",
+            "report",
+            "fire",
+            "fire-dry-run",
+            "sign-in",
+            "edit",
+            "delete"
+          ]
+        },
+        "type": "array",
+        "description": "Actions are what this core takes on it now (sign-in: `auth login \u003cname\u003e --kind hook`)."
       },
       "permissions": {
         "items": {

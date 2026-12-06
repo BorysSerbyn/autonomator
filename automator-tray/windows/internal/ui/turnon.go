@@ -140,11 +140,11 @@ func (t *turnOn) confirm() {
 
 // signIn signs in where the review says one is still needed (`auth login
 // <name> --browser`, waiting while I do), then reads the review again.
-func (t *turnOn) signIn(name string) {
+func (t *turnOn) signIn(name, kind string) {
 	t.signingIn = name
 	t.redraw()
 	t.async(func() func() {
-		err := t.cli.SignIn(name)
+		err := t.cli.SignIn(name, kind)
 		return func() {
 			t.signingIn, t.signInError = "", ""
 			if err != nil {
@@ -178,13 +178,13 @@ func (t *turnOn) view() fyne.CanvasObject {
 		// What it needs before it works: the permissions the OS hasn't
 		// allowed yet, and the sign-ins.
 		objects = append(objects, t.granter.rows(cli.BlockingPermissions(r.Permissions))...)
-		for _, name := range r.SignIns {
-			n := name
+		for _, need := range r.SignIns {
+			n, kind := need.Name, need.Kind
 			var action fyne.CanvasObject
 			if t.signingIn == n {
 				action = container.NewHBox(spinner(), quiet("In your browser…"))
 			} else {
-				b := widget.NewButton("Sign In…", func() { t.signIn(n) })
+				b := widget.NewButton("Sign In…", func() { t.signIn(n, kind) })
 				if t.signingIn != "" {
 					b.Disable()
 				}

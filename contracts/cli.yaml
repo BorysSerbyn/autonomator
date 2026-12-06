@@ -6,14 +6,20 @@ globalFlags:
     usage: 'config file (default: per-user config dir)'
 commands:
   - command: auth login
-    usage: autono auth login <server|anthropic|claude-code|local> [flags]
-    summary: 'Sign in to a server (browser for remote servers; paste credentials for local ones; `anthropic` stores the API key; `claude-code` stores a `claude setup-token` token, optional; `local` stores the local model server''s API key, for one that needs it (experimental, untested); codex keeps its own sign-in: `codex login`)'
+    usage: autono auth login <server|api|claude-code|program|hook|watcher> [flags]
+    summary: 'Sign in to a server (browser for remote servers; paste credentials for local ones; `api` stores the model API''s key: Anthropic''s, or an OpenAI-compatible server''s, optional; `claude-code` stores a `claude setup-token` token, optional; a program''s, hook''s or watcher''s name stores its secrets; codex keeps its own sign-in: `codex login`)'
     flags:
       - name: --browser
         type: bool
         usage: enter keys and tokens on a local page in the browser instead of the terminal
+      - name: --kind
+        type: string
+        usage: the kind of sign-in the name names (program, hook or watcher for their own secrets), when several have it
+      - name: --no-browser
+        type: bool
+        usage: print the sign-in address instead of opening it, and paste back where the browser ended up
   - command: auth logout
-    usage: autono auth logout <server|anthropic|claude-code|local>
+    usage: autono auth logout <server|api|claude-code|program|hook|watcher>
     summary: Forget a server's stored credentials
   - command: auth status
     usage: autono auth status [flags]
@@ -33,6 +39,9 @@ commands:
       - name: --json
         type: bool
         usage: machine-readable output
+      - name: --local
+        type: bool
+        usage: check this core only, not its remotes
     jsonOutput: cli/doctor.schema.json
   - command: guide
     usage: autono guide [<topic>] [flags]
@@ -72,6 +81,9 @@ commands:
       autono hooks fire open-meet --event sample.json --dry-run
       echo '{"id":"1","type":"meeting.started","data":{"link":"https://meet.google.com/abc"}}' | autono hooks fire open-meet --event -
     flags:
+      - name: --detach
+        type: bool
+        usage: fire it in the background and return once it has started, as `start` runs a routine
       - name: --dry-run
         type: bool
         usage: intercept an LLM hook's side-effecting tool calls; a program hook that writes gets --dry-run
@@ -92,6 +104,12 @@ commands:
       - name: --json
         type: bool
         usage: machine-readable output
+      - name: --local
+        type: bool
+        usage: only this core's rows, not its remotes'
+      - name: --remote
+        type: string
+        usage: only this remote's rows (as it last gave them)
     jsonOutput: cli/hooks-list.schema.json
   - command: hooks logs
     usage: autono hooks logs <hook> [flags]
@@ -336,7 +354,7 @@ commands:
     flags:
       - name: --all
         type: bool
-        usage: every notification waiting
+        usage: every notification waiting on this core (not its remotes')
       - name: --json
         type: bool
         usage: machine-readable output
@@ -351,6 +369,9 @@ commands:
       - name: --acknowledged
         type: bool
         usage: only those I've acknowledged
+      - name: --before
+        type: string
+        usage: the page after this notification (an ID), with --remote (asked of it now) or --local
       - name: --json
         type: bool
         usage: machine-readable output
@@ -358,9 +379,15 @@ commands:
         type: int
         default: "0"
         usage: 'at most this many, the first in the order listed (0: all)'
+      - name: --local
+        type: bool
+        usage: only this core's rows, not its remotes'
       - name: --pending
         type: bool
         usage: only those not delivered yet, oldest first
+      - name: --remote
+        type: string
+        usage: only this remote's rows (as it last gave them)
       - name: --source
         type: string
         usage: 'only those of a source: system (the app''s own) or run (what a routine or hook asked for)'
@@ -489,6 +516,42 @@ commands:
         type: bool
         usage: machine-readable output
     jsonOutput: cli/plugins-remove.schema.json
+  - command: remotes add
+    usage: autono remotes add <name> <destination> [flags]
+    summary: 'Add a remote: another core ssh can reach at destination (user@host, or a host from your SSH config)'
+    example: |-
+      autono remotes add homelab me@homelab.local
+      autono remotes add nas nas --command ~/.local/bin/autono
+    flags:
+      - name: --command
+        type: string
+        usage: the app's command on the remote, when it isn't on the PATH an SSH session gets (default autono)
+      - name: --json
+        type: bool
+        usage: machine-readable output
+      - name: --replace
+        type: bool
+        usage: replace the remote of that name, keeping what was kept of it here
+    jsonOutput: cli/remotes-add.schema.json
+  - command: remotes check
+    usage: autono remotes check [<name>] [flags]
+    summary: Connect to each remote (or the one named) now, and say how it answered
+    flags:
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/remotes-check.schema.json
+  - command: remotes list
+    usage: autono remotes list [flags]
+    summary: List the remotes, each as the scheduler last saw it (unknown until it has)
+    flags:
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/remotes-list.schema.json
+  - command: remotes remove
+    usage: autono remotes remove <name>
+    summary: Remove a remote, and what was kept of it here
   - command: routines check
     usage: autono routines check [<routine>] [flags]
     summary: 'Check routines would run: file, settings, servers connect, allowlisted tools exist'
@@ -538,6 +601,12 @@ commands:
       - name: --kind
         type: string
         usage: llm (the default), program, or all
+      - name: --local
+        type: bool
+        usage: only this core's rows, not its remotes'
+      - name: --remote
+        type: string
+        usage: only this remote's rows (as it last gave them)
     jsonOutput: cli/routines-list.schema.json
   - command: routines logs
     usage: autono routines logs <routine> [flags]
@@ -672,6 +741,9 @@ commands:
       autono runs standup --since 7d
       autono runs show standup/2026-11-19T092022
     flags:
+      - name: --before
+        type: string
+        usage: the page after this run (a run ID, as next gives it)
       - name: --json
         type: bool
         usage: machine-readable output
@@ -679,6 +751,9 @@ commands:
         type: int
         default: "50"
         usage: at most this many runs (0 = all)
+      - name: --remote
+        type: string
+        usage: this remote's runs, asked of it now
       - name: --since
         type: string
         usage: 'only runs started after this: a duration back (7d, 12h) or a date (2026-11-17)'
@@ -718,6 +793,13 @@ commands:
         type: bool
         usage: machine-readable output
     jsonOutput: cli/schedule-describe.schema.json
+  - command: serve
+    usage: autono serve [flags]
+    summary: 'Serve this core to another over stdio: what `ssh <host> autono serve` runs'
+    flags:
+      - name: --read-only
+        type: bool
+        usage: run only status and the list and show commands
   - command: settings get
     usage: autono settings get <key>
     summary: Print one setting's value
@@ -764,6 +846,9 @@ commands:
     usage: autono setup [flags]
     summary: 'Guided first run: templates, the model backend, sign-ins, and turning routines on'
     flags:
+      - name: --backend
+        type: bool
+        usage: only the model backend step (the installer runs it)
       - name: --json
         type: bool
         usage: list the steps and the commands for each, changing nothing
@@ -772,6 +857,9 @@ commands:
     usage: autono start <routine> [flags]
     summary: 'Start a routine''s run (either kind) in the background and return at once (frontends: run now)'
     flags:
+      - name: --date
+        type: string
+        usage: 'run as of this day, YYYY-MM-DD (today or earlier): a backfill'
       - name: --dry-run
         type: bool
         usage: intercept every side-effecting tool call (nothing is posted or written); a program that writes gets --dry-run
@@ -912,7 +1000,7 @@ commands:
     jsonOutput: cli/update-status.schema.json
   - command: usage
     usage: autono usage [flags]
-    summary: 'LLM usage against its limit: the Claude plan''s usage (claude-code) or API spend (claude-api); none on codex'
+    summary: 'LLM usage against its limit: the Claude plan''s usage (claude-code) or spend on Anthropic''s API (api); none on codex'
     flags:
       - name: --json
         type: bool
@@ -972,6 +1060,12 @@ commands:
       - name: --json
         type: bool
         usage: machine-readable output
+      - name: --local
+        type: bool
+        usage: only this core's rows, not its remotes'
+      - name: --remote
+        type: string
+        usage: only this remote's rows (as it last gave them)
     jsonOutput: cli/watchers-list.schema.json
   - command: watchers pause
     usage: autono watchers pause <watcher> [flags]

@@ -13,13 +13,15 @@
             "type": "string",
             "enum": [
               "scheduler",
+              "remote",
+              "secrets",
               "usage",
               "notifications",
               "routine",
               "hook",
               "run"
             ],
-            "description": "Area is what it's about: scheduler, usage, notifications, routine, hook or run."
+            "description": "Area is what it's about: scheduler, remote, secrets, usage, notifications, routine, hook or run."
           },
           "subject": {
             "type": "string"

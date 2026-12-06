@@ -396,7 +396,7 @@ func sumFor(sumsPath, name string) (string, error) {
 // then runs its installer to replace the app at appRoot (the installed .app,
 // or the installed Linux tree). step is told each step as it starts, in
 // words; out gets the installer's output.
-func (s Source) Install(ctx context.Context, r Release, appRoot, teamID string, step func(string), out io.Writer) error {
+func (s Source) Install(ctx context.Context, r Release, appRoot, teamID string, step func(string), out io.Writer, installerArgs ...string) error {
 	name, err := AssetName(r.Version())
 	if err != nil {
 		return err
@@ -424,7 +424,7 @@ func (s Source) Install(ctx context.Context, r Release, appRoot, teamID string, 
 		return err
 	}
 	step("Installing " + r.Tag)
-	cmd := InstallerCommand(ctx, script, "install", "--to", appRoot)
+	cmd := InstallerCommand(ctx, script, append([]string{"install", "--to", appRoot}, installerArgs...)...)
 	cmd.Stdout, cmd.Stderr = out, out
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("install %s: %w", r.Tag, err)

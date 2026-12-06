@@ -110,9 +110,10 @@ esac`)
 	_, _ = c.Templates()
 	_ = c.InstallTemplate("projects/acme/standup", []Value{{"channel", "#team"}, {"when", "9:00"}})
 	_, _ = c.AppSettings()
-	_, _ = c.SetSetting("llm.backend", "local")
-	_, _ = c.ResetSetting("llm.local.url")
+	_, _ = c.SetSetting("llm.backend", "api")
+	_, _ = c.ResetSetting("llm.api.url")
 	_ = c.SignIn("tracker")
+	_ = c.SignIn("backup", "program")
 	_, _ = c.TrustCheck("standup")
 	_ = c.TurnOn("standup")
 	_ = c.ConnectClaudeCode()
@@ -125,16 +126,24 @@ esac`)
 	_, _ = c.OverrideTemplates("standup", "open-meet")
 	_ = c.SkipTemplateUpdates("digest")
 	_ = c.OpenApp("imcp")
+	_, _ = c.Remotes()
+	_, _ = c.AddRemote("homelab", "me@homelab", "")
+	_, _ = c.AddRemote("nas", "nas", "/opt/autono")
+	_, _ = c.CheckRemotes()
+	_, _ = c.CheckRemotes("homelab")
+	_ = c.RemoveRemote("homelab")
 	b, _ := os.ReadFile(log)
 	want := strings.Join([]string{
 		"setup --json", "templates list --json",
 		"templates install projects/acme/standup --set channel=#team --set when=9:00 --json",
-		"settings list --scope app --json", "settings set llm.backend local --json", "settings reset llm.local.url --json",
-		"auth login tracker --browser", "routines trust standup --check --json", "routines trust standup --yes --resume --json",
+		"settings list --scope app --json", "settings set llm.backend api --json", "settings reset llm.api.url --json",
+		"auth login tracker --browser", "auth login backup --browser --kind program", "routines trust standup --check --json", "routines trust standup --yes --resume --json",
 		"mcp connect --json", "usage statusline install --json", "usage --json",
 		"login-items status --json", "login-items enable --json", "login-items disable --json",
 		"templates outdated --json", "templates override standup open-meet --json", "templates skip digest --json",
 		"plugins open-app imcp --json",
+		"remotes list --json", "remotes add homelab me@homelab --json", "remotes add nas nas --command /opt/autono --json",
+		"remotes check --json", "remotes check homelab --json", "remotes remove homelab",
 	}, "\n") + "\n"
 	if string(b) != want {
 		t.Fatalf("ran:\n%s\nwant:\n%s", b, want)
@@ -223,7 +232,7 @@ esac`)
 // Run status keeps hooks apart from routines; a reason or a click about a
 // hook says so; a hook's run has its events, whose data is plain text.
 func TestHooksInWhatTheCoreSays(t *testing.T) {
-	s := ParseStatus([]byte(`{"schemaVersion":1,"updatedAt":"2026-11-22T14:55:10Z","health":"error","busy":false,
+	s := ParseStatus([]byte(`{"schemaVersion":2,"updatedAt":"2026-11-22T14:55:10Z","health":"error","busy":false,
 		"routines":[{"name":"standup","enabled":true}],
 		"hooks":[{"name":"open-meet","enabled":true,"health":"error","summary":"open-meet can't run"}],
 		"reasons":[{"routine":"open-meet","hook":true,"text":"open-meet can't run"}]}`))
@@ -259,10 +268,10 @@ func TestSigningInHasNoTimeLimit(t *testing.T) {
 
 func TestParseStatus(t *testing.T) {
 	for line, ok := range map[string]bool{
-		`{"schemaVersion":1,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":false,"routines":[]}`:        true,
-		`{"schemaVersion":1,"updatedAt":"2026-11-17T08:05:00Z","health":"attention","busy":false,"routines":[]}`: true,
-		`{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":false,"routines":[]}`:        false,
-		`{"schemaVersion":1,"updatedAt":"2026-11-17T08:05:00Z","health":"great","busy":false,"routines":[]}`:     false,
+		`{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":false,"routines":[]}`:        true,
+		`{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","health":"attention","busy":false,"routines":[]}`: true,
+		`{"schemaVersion":3,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":false,"routines":[]}`:        false,
+		`{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","health":"great","busy":false,"routines":[]}`:     false,
 		`not json`: false,
 	} {
 		if got := ParseStatus([]byte(line)) != nil; got != ok {
@@ -277,7 +286,7 @@ func TestFollowRestartsTheWatch(t *testing.T) {
 	RestartDelay = 10 * time.Millisecond
 	t.Cleanup(func() { RestartDelay = saved })
 	c := fake(t, `[ "$*" = "status --watch" ] || exit 2
-echo '{"schemaVersion":1,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":true,"routines":[{"name":"a","enabled":true}]}'
+echo '{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":true,"routines":[{"name":"a","enabled":true}]}'
 echo 'garbage'
 `)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -330,7 +339,7 @@ func TestTypesMatchTheContracts(t *testing.T) {
 		"paths.schema.json":               Paths{},
 		"routines-list.schema.json":       []RoutineInfo{},
 		"routines-show.schema.json":       RoutineDetail{},
-		"runs.schema.json":                []RunSummary{},
+		"runs.schema.json":                RunsPage{},
 		"runs-show.schema.json":           RunEntry{},
 		"memory-list.schema.json":         []Memory{},
 		"hooks-list.schema.json":          []HookInfo{},
@@ -348,6 +357,9 @@ func TestTypesMatchTheContracts(t *testing.T) {
 		"hooks-logs.schema.json":          LogsOutput{},
 		"routines-report.schema.json":     ReportOutput{},
 		"hooks-report.schema.json":        ReportOutput{},
+		"remotes-list.schema.json":        []RemoteInfo{},
+		"remotes-add.schema.json":         RemoteAdded{},
+		"remotes-check.schema.json":       RemotesCheck{},
 	} {
 		b, err := os.ReadFile(filepath.Join("..", "..", "..", "contracts", "cli", schema))
 		if err != nil {

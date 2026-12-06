@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -56,11 +57,19 @@ type HookInfo struct {
 	LastRun      *LastRun     `json:"lastRun,omitempty"`
 	// Permissions are what the OS must allow it, with their state.
 	Permissions []PermissionNeed `json:"permissions,omitempty"`
+	Remote      string           `json:"remote,omitempty"`
+	RemoteState string           `json:"remoteState,omitempty"`
+	Health      string           `json:"health,omitempty"`
+	Summary     string           `json:"summary,omitempty"`
+	Actions     []string         `json:"actions,omitempty"`
 }
 
 // IsProgram is whether it's a program hook, not an LLM hook: it has no
 // servers, tools, model or memories.
 func (h HookInfo) IsProgram() bool { return h.Kind == "program" }
+
+// Can is whether the core takes an action on it now.
+func (h HookInfo) Can(action string) bool { return slices.Contains(h.Actions, action) }
 
 // HookDetail is a hook in full (`hooks show --json`): its row, its file as
 // written, and its watcher (nil: there's none by that name).
@@ -102,8 +111,14 @@ type WatcherInfo struct {
 	// none, and Hint nudges it to).
 	Events []WatcherEvent `json:"events,omitempty"`
 	// Hint is a nudge that never makes it red.
-	Hint string `json:"hint,omitempty"`
+	Hint        string   `json:"hint,omitempty"`
+	Remote      string   `json:"remote,omitempty"`
+	RemoteState string   `json:"remoteState,omitempty"`
+	Actions     []string `json:"actions,omitempty"`
 }
+
+// Can is whether the core takes an action on it now.
+func (w WatcherInfo) Can(action string) bool { return slices.Contains(w.Actions, action) }
 
 // WatcherDetail is a watcher in full (`watchers show --json`).
 type WatcherDetail struct {

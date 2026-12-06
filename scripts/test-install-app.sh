@@ -21,6 +21,9 @@
 #     onto itself, the app updated from is never taken for the former one,
 #     and an install a release without this already updated in place (the
 #     new name in the former app) moves too.
+#   - A server (--server, Linux): its kind in the installed install.env, no
+#     tray, windows app, autostart or menu entry; kept by an update given
+#     --server; a desktop installed over it brings them back; refused on macOS.
 set -euo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 tmp=$(mktemp -d)
@@ -369,5 +372,32 @@ for os in macos linux; do
     fi
   done
 done
+
+h="$tmp/server/home dir"
+rm -rf "$tmp/server" "$tmp/state"
+mkdir -p "$h" "$tmp/state"
+export FAKE_SYSTEMD="$tmp/state"
+release="$tmp/server/release/x" dest="$h/.local/lib/acme"
+app linux "$release" Acme acme acme
+printf '#!/bin/sh\n' > "$release/bin/automator-windows"
+installer="$release/share/acme/install-app.sh"
+inst() { HOME="$h" XDG_CONFIG_HOME="" XDG_DATA_HOME="" bash "$installer" "$@" 2>&1; }
+kind() { sed -n 's/^INSTALL_KIND=//p' "$dest/share/acme/install.env"; }
+out=$(inst install) || fail "server: the desktop install failed: $out"
+[ "$(kind)" = desktop ] && [ -f "$h/.config/autostart/acme-tray.desktop" ] || fail "server: the desktop install: $(kind): $out"
+out=$(inst install --server) || fail "server: installing a server over a desktop failed: $out"
+[ "$(kind)" = server ] || fail "server: the kind recorded is $(kind)"
+[ ! -e "$dest/bin/automator-tray" ] && [ ! -e "$dest/bin/automator-windows" ] || fail "server: the tray or the windows app is installed"
+[ ! -e "$h/.config/autostart/acme-tray.desktop" ] && [ ! -e "$h/.local/share/applications/acme.desktop" ] ||
+  fail "server: the tray's autostart or app menu entry is left"
+[ -f "$tmp/state/acme-scheduler.service.running" ] || fail "server: the scheduler isn't running"
+out=$(inst install --to "$dest" --server) || fail "server: the update failed: $out"
+[ "$(kind)" = server ] && [ "$(grep -c '^INSTALL_KIND=' "$dest/share/acme/install.env")" = 1 ] || fail "server: the update didn't keep the kind once"
+out=$(inst install) || fail "server: installing a desktop over a server failed: $out"
+[ "$(kind)" = desktop ] && [ -x "$dest/bin/automator-tray" ] && [ -f "$h/.config/autostart/acme-tray.desktop" ] ||
+  fail "server: a desktop over a server: $(kind): $out"
+app macos "$tmp/server/mac.app" Acme acme acme
+out=$(HOME="$h" bash "$tmp/server/mac.app/Contents/Resources/install-app.sh" install --server 2>&1) && fail "server: --server installed on macOS: $out"
+case $out in *"Linux only"*) ;; *) fail "server: macOS refused --server without saying why: $out" ;; esac
 
 echo "--- ok"

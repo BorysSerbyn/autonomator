@@ -13,14 +13,13 @@
 #   --version <vX.Y.Z>   install that release instead of the latest
 #   --from <archive>     install a local artifact (verified against a
 #                        SHA256SUMS next to it when there is one)
-#   --yes                ask nothing (no terminal needed); setup is left to
-#                        `<COMMAND> setup` (or `setup --json` for an LLM)
+#   --yes                ask nothing (no terminal needed); the model backend
+#                        and the rest of setup are left to `<COMMAND> setup`
+#                        (or `setup --json` for an LLM)
 #   --files-only         only files: no login items started, no keychain (tests)
-#   --without-claude-code
-#                        install without Claude Code, for routines on another
-#                        model backend (otherwise Claude Code at
-#                        CLAUDE_CODE_MIN or later is required, unless only
-#                        Codex is installed: then routines run on Codex)
+#   --server             (Linux) install a server: the CLI and the scheduler,
+#                        no tray or window; secrets in a file, sign-ins
+#                        without a browser here
 # Environment: INSTALL_DIR, BIN_DIR (see scripts/install-app.sh). Public
 # releases are downloaded with curl, signed in to nothing. Private ones are
 # read with GH_TOKEN or GITHUB_TOKEN, else the first account the GitHub CLI is
@@ -44,12 +43,6 @@ COMMAND=autono
 FOLDER=autonomator
 PUBLIC=1
 
-# The Claude Code a new install requires: the version the newest of the
-# claude-code backend's implementations is for (agent.NewestClaudeCode; a
-# test keeps them equal). An install already there keeps running on an older
-# Claude Code, through the implementation for its version.
-CLAUDE_CODE_MIN=2.1.331
-
 # Public releases are read from GitHub's web pages (WEB) with curl, ignoring
 # any .curlrc (-q) so nothing is sent but the request; private ones
 # through its API.
@@ -57,8 +50,7 @@ WEB=https://github.com
 API=https://api.github.com
 
 main() {
-  local version="" from="" yes="" files_only="" claude_code=1
-  use_codex=""
+  local version="" from="" yes="" files_only="" server=""
   while [ $# -gt 0 ]; do
     case $1 in
       --version|--from)
@@ -67,11 +59,11 @@ main() {
         shift 2 ;;
       --yes) yes=1; shift ;;
       --files-only) files_only=1; shift ;;
-      --without-claude-code) claude_code=""; shift ;;
+      --server) server=1; shift ;;
       -h|--help)
         # Piped (curl ... | bash), there's no file to read the help from.
         if [ -f "$0" ]; then sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'
-        else echo "Options: --version <vX.Y.Z>, --from <archive>, --yes, --files-only, --without-claude-code (the script's header says more)"; fi
+        else echo "Options: --version <vX.Y.Z>, --from <archive>, --yes, --files-only, --server (the script's header says more)"; fi
         exit 0 ;;
       *) die "unknown option $1 (see --help)" ;;
     esac
@@ -89,8 +81,8 @@ main() {
     *) die "no release for $(uname -m) processors" ;;
   esac
   [ "$os/$arch" != macos/amd64 ] || die "$NAME needs a Mac with Apple silicon: there's no release for Intel Macs"
-  prerequisites "$os" "$from"
-  [ -z "$claude_code" ] || check_claude_code
+  [ -z "$server" ] || [ "$os" = linux ] || die "--server is for Linux: a Mac is installed as a desktop (without --server)"
+  prerequisites "$os" "$from" "$server"
   [ -n "$from" ] || [ -n "$PUBLIC" ] || pick_token
 
   tmp=$(mktemp -d)
@@ -128,16 +120,19 @@ main() {
   [ -n "$installer" ] || die "$archive has no installer (install-app.sh)"
   if [ "$os" = macos ]; then verify_app "$(cd "$(dirname "$installer")/../.." && pwd)"; fi
 
-  bash "$installer" install ${files_only:+--files-only}
+  bash "$installer" install ${files_only:+--files-only} ${server:+--server}
 
-  local cli="${BIN_DIR:-$HOME/.local/bin}/$COMMAND"
-  [ -z "$use_codex" ] || codex_backend "$cli"
+  local cli="${BIN_DIR:-$HOME/.local/bin}/$COMMAND" steps="templates, model backend, sign-ins"
+  if [ -z "$yes" ] && have_tty && ! backend_chosen "$cli"; then
+    "$cli" setup --backend < /dev/tty > /dev/tty 2>&1 || true
+    steps="templates, sign-ins"
+  fi
   case ":$PATH:" in
     *":$(dirname "$cli"):"*) ;;
     *) say "Note: $(dirname "$cli") isn't on your PATH; add it to use \`$COMMAND\` by name." ;;
   esac
   if [ -z "$yes" ] && have_tty; then
-    printf 'Set it up now (templates, model backend, sign-ins)? [Y/n] ' > /dev/tty
+    printf 'Set it up now (%s)? [Y/n] ' "$steps" > /dev/tty
     local answer
     read -r answer < /dev/tty || answer=n
     case $answer in
@@ -165,7 +160,7 @@ have() { command -v "$1" >/dev/null 2>&1; }
 have_tty() { { : < /dev/tty > /dev/tty; } 2>/dev/null; }
 
 prerequisites() {
-  local os=$1 from=$2 missing=()
+  local os=$1 from=$2 server=$3 missing=()
   if [ -n "$from" ]; then :
   elif [ -n "$PUBLIC" ]; then have curl || missing+=(curl)
   else have curl || have gh || missing+=("curl (or the GitHub CLI, gh)")
@@ -176,56 +171,12 @@ prerequisites() {
   else
     have tar || missing+=(tar)
     have sha256sum || missing+=(sha256sum)
-    have secret-tool || say "Note: secret-tool isn't installed; sign-ins need it to keep their secrets (package libsecret-tools)."
+    [ -n "$server" ] || have secret-tool || say "Note: secret-tool isn't installed; sign-ins need it to keep their secrets (package libsecret-tools)."
   fi
   if [ ${#missing[@]} -gt 0 ]; then die "missing: ${missing[*]}"; fi
 }
 
-# codex_backend: an install on Codex runs routines on it, unless a backend
-# was chosen before (an earlier install's).
-codex_backend() {
-  local cli=$1
-  [ -x "$cli" ] || return 0
-  if "$cli" settings get llm.backend --json 2>/dev/null | grep -q '"isDefault": *true'; then
-    "$cli" settings set llm.backend codex >/dev/null && say "Model backend: codex (sign in with \`codex login\` if you haven't)."
-  fi
-  # Codex's sessions get the app's tools (setup does it too).
-  if "$cli" mcp connect >/dev/null 2>&1; then
-    say "Codex has $COMMAND's MCP server: a new Codex session lists its tools."
-  else
-    say "Couldn't give Codex $COMMAND's MCP server: \`$COMMAND mcp connect\` says why."
-  fi
-}
-
-# check_claude_code: Claude Code is installed, at CLAUDE_CODE_MIN or later;
-# without it, Codex is (use_codex: routines run on it).
-check_claude_code() {
-  local how="install it (https://claude.com/claude-code) or Codex (https://developers.openai.com/codex/cli), or pass --without-claude-code to use another model backend"
-  if ! have claude && have codex; then
-    say "Claude Code isn't installed; Codex is: routines will run on Codex (the codex backend, experimental)."
-    use_codex=1
-    return 0
-  fi
-  have claude || die "$NAME needs Claude Code $CLAUDE_CODE_MIN or later (or Codex), and neither \`claude\` nor \`codex\` is on your PATH: $how"
-  local v
-  v=$(claude --version 2>/dev/null </dev/null | grep -oE '[0-9]+(\.[0-9]+)+' | head -n 1) || v=""
-  [ -n "$v" ] || die "can't tell which Claude Code \`claude\` is (\`claude --version\` printed no version): $NAME needs $CLAUDE_CODE_MIN or later"
-  version_at_least "$v" "$CLAUDE_CODE_MIN" ||
-    die "$NAME needs Claude Code $CLAUDE_CODE_MIN or later, and yours is $v: update it (\`claude update\`), then run this again"
-  say "Claude Code $v OK."
-}
-
-# version_at_least <a> <b>: dotted version a is b or later.
-version_at_least() {
-  local IFS=. i x y
-  # shellcheck disable=SC2206 # split on dots
-  local a=($1) b=($2)
-  for ((i = 0; i < ${#a[@]} || i < ${#b[@]}; i++)); do
-    x=${a[i]:-0} y=${b[i]:-0}
-    if ((10#$x > 10#$y)); then return 0; fi
-    if ((10#$x < 10#$y)); then return 1; fi
-  done
-}
+backend_chosen() { "$1" settings get llm.backend --json 2>/dev/null | grep -q '"isDefault": *false'; }
 
 token() { echo "${GH_TOKEN:-${GITHUB_TOKEN:-}}"; }
 

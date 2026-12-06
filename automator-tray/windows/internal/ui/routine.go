@@ -9,7 +9,6 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
@@ -97,16 +96,7 @@ func NewRoutine(c cli.CLI, win fyne.Window, async Async, name string, deleted fu
 	r.pending = newPendingAction(async, r.refresh)
 	r.granter = newGranter(c, async, r.refresh, r.loadDetail)
 	r.bugs = newBugReporter(c, win, async, name, false, r.refresh, func(msg string) { r.actionError = msg; r.refresh() })
-	r.confirm = func(title, message, action string, yes func()) {
-		d := dialog.NewConfirm(title, message, func(ok bool) {
-			if ok {
-				yes()
-			}
-		}, win)
-		d.SetConfirmText(action)
-		d.SetConfirmImportance(widget.DangerImportance)
-		d.Show()
-	}
+	r.confirm = confirmDialog(win)
 	r.scroll = container.NewVScroll(container.NewVBox())
 	r.refresh()
 	return r
@@ -118,17 +108,25 @@ func (r *Routine) Content() fyne.CanvasObject { return r.scroll }
 // entry is the routine's entry in run status.
 func (r *Routine) entry() *cli.RoutineStatus { return r.status.Routine(r.name) }
 
-// running is whether a run is going or waiting its turn: Stop replaces Run Now.
-func (r *Routine) running() bool {
-	e := r.entry()
-	return e != nil && e.LastRun.InProgress()
+func (r *Routine) lastRun() *cli.LastRun {
+	if e := r.entry(); e != nil && e.LastRun != nil {
+		return e.LastRun
+	}
+	if r.detail != nil {
+		return r.detail.LastRun
+	}
+	return nil
 }
+
+// running is whether a run is going or waiting its turn: Stop replaces Run Now.
+func (r *Routine) running() bool { return r.lastRun().InProgress() }
+
+func (r *Routine) can(action string) bool { return r.detail != nil && r.detail.Can(action) }
 
 // Load reads everything again (its memories once it's known to be an LLM
 // routine: a program has none).
 func (r *Routine) Load() {
-	r.loadDetail()
-	r.loadSettings()
+	r.read(r.loadSettings)
 	r.history.load()
 }
 
@@ -150,13 +148,14 @@ func (r *Routine) Update(s *cli.RunStatus) {
 	if e := r.entry(); e != nil {
 		before = *e
 	}
+	rows := rowsChanged(r.status, s)
 	r.status = s
 	if e := r.entry(); e != nil {
 		after = *e
 	}
 	r.pending.settle()
 	r.refresh()
-	if !sameRun(before.LastRun, after.LastRun) || before.Problem != after.Problem {
+	if !sameRun(before.LastRun, after.LastRun) || before.Problem != after.Problem || rows {
 		r.loadDetail()
 		r.history.load()
 		r.turnOn.statusChanged()
@@ -176,7 +175,9 @@ func (r *Routine) ShowTab(tab string) {
 	r.refresh()
 }
 
-func (r *Routine) loadDetail() {
+func (r *Routine) loadDetail() { r.read(nil) }
+
+func (r *Routine) read(local func()) {
 	r.async(func() func() {
 		d, err := r.cli.Routine(r.name)
 		return func() {
@@ -187,12 +188,17 @@ func (r *Routine) loadDetail() {
 				r.pending.settle()
 				r.granter.saw(d.Permissions)
 				r.watchPermissions()
-				if !d.IsProgram() && !r.memories.loaded {
-					r.memories.load()
+				if d.Can("edit") {
+					if local != nil {
+						local()
+					}
+					if !d.IsProgram() && !r.memories.loaded {
+						r.memories.load()
+					}
 				}
 				if r.reviewWhenLoaded {
 					r.reviewWhenLoaded = false
-					if d.TurnOn {
+					if d.Can("turn-on") {
 						r.turnOn.start()
 					}
 				}
@@ -333,7 +339,7 @@ func (r *Routine) apply(key string, change func() error) {
 
 func (r *Routine) toggleAccess() {
 	r.accessOpen = !r.accessOpen
-	if r.accessOpen && r.review == nil {
+	if r.accessOpen && r.review == nil && r.can("turn-on") {
 		r.loadTrust()
 	}
 	r.refresh()
@@ -360,7 +366,7 @@ func (r *Routine) signIn() {
 	r.signingIn = true
 	r.refresh()
 	r.async(func() func() {
-		err := r.cli.SignIn(r.name)
+		err := r.cli.SignIn(r.name, "program")
 		return func() {
 			r.signingIn, r.signInError = false, ""
 			if err != nil {
@@ -408,7 +414,7 @@ func (r *Routine) Review() {
 		r.reviewWhenLoaded = true
 		return
 	}
-	if r.detail.TurnOn {
+	if r.detail.Can("turn-on") {
 		r.turnOn.start()
 	}
 }
@@ -471,7 +477,7 @@ func (r *Routine) render() fyne.CanvasObject {
 			box.Add(b)
 		}
 	}
-	box.Add(segmented(r.tabs(), r.tab, r.ShowTab))
+	box.Add(segmented(r.tabs(), r.tab, r.ShowTab, editTabs(r.can)...))
 	switch r.tab {
 	case RunsTab:
 		box.Add(r.history.view())
@@ -490,14 +496,17 @@ func (r *Routine) render() fyne.CanvasObject {
 }
 
 func (r *Routine) header() fyne.CanvasObject {
-	e := r.entry()
-	health := ""
+	var health, summary string
+	if d := r.detail; d != nil {
+		health, summary = d.Health, d.Summary
+	}
+	health, summary = standing(r.entry(), health, summary)
 	title := lines(pageTitle(r.name))
-	if e != nil {
-		health = e.Health
-		if e.Summary != "" {
-			title.Add(headerSummary(e.Summary, e.Health == "error"))
-		}
+	if summary != "" {
+		title.Add(headerSummary(summary, health == "error"))
+	}
+	if d := r.detail; d != nil && d.Remote != "" {
+		title.Add(remoteNote(d.Remote))
 	}
 	return container.NewBorder(nil, nil, padded(0, 0, 0, 2, healthDot(health, 12)), container.NewCenter(r.controls()), title)
 }
@@ -505,34 +514,18 @@ func (r *Routine) header() fyne.CanvasObject {
 func (r *Routine) controls() fyne.CanvasObject {
 	var buttons []*widget.Button
 	if r.running() {
-		stop := widget.NewButtonWithIcon(r.pending.title("Stop", "stop"), theme.MediaStopIcon(), r.stop)
+		stop := offer(widget.NewButtonWithIcon(r.pending.title("Stop", "stop"), theme.MediaStopIcon(), r.stop), r.can("stop"))
 		stop.Importance = widget.DangerImportance
 		buttons = append(buttons, stop)
 	} else {
-		run := widget.NewButtonWithIcon(r.pending.title("Run Now", "run"), theme.MediaPlayIcon(), func() { r.runNow(false) })
-		buttons = append(buttons, run, widget.NewButton(r.pending.title("Dry Run", "dry-run"), func() { r.runNow(true) }))
+		run := offer(widget.NewButtonWithIcon(r.pending.title("Run Now", "run"), theme.MediaPlayIcon(), func() { r.runNow(false) }), r.can("run"))
+		buttons = append(buttons, run, offer(widget.NewButton(r.pending.title("Dry Run", "dry-run"), func() { r.runNow(true) }), r.can("dry-run")))
 	}
 	if d := r.detail; d != nil {
-		switch {
-		case d.TurnOn:
-			on := widget.NewButtonWithIcon("Turn On…", theme.ConfirmIcon(), r.turnOn.start)
-			on.Importance = widget.HighImportance
-			buttons = append(buttons, on)
-		case d.Enabled:
-			buttons = append(buttons, widget.NewButtonWithIcon(r.pending.title("Pause", "pause"), theme.MediaPauseIcon(), func() { r.setPaused(true) }))
-		default:
-			buttons = append(buttons, widget.NewButtonWithIcon(r.pending.title("Resume", "resume"), theme.MediaPlayIcon(), func() { r.setPaused(false) }))
-		}
+		buttons = append(buttons, toggle(r.can, r.pending, r.turnOn.start, r.setPaused))
 	}
-	buttons = append(buttons, widget.NewButtonWithIcon("Delete…", theme.DeleteIcon(), r.askDelete))
-	row := container.NewHBox()
-	for _, b := range buttons {
-		if r.pending.busy() || r.detail == nil {
-			b.Disable()
-		}
-		row.Add(b)
-	}
-	return row
+	buttons = append(buttons, offer(widget.NewButtonWithIcon("Delete…", theme.DeleteIcon(), r.askDelete), r.can("delete")))
+	return buttonRow(buttons, r.pending.busy())
 }
 
 // Overview: the status, what it can reach, and Export Logs… and Report a Bug….
@@ -545,7 +538,7 @@ func (r *Routine) overview() fyne.CanvasObject {
 			box.Add(c)
 		}
 	}
-	box.Add(r.bugs.view())
+	box.Add(r.bugs.view(r.can))
 	return box
 }
 
@@ -555,12 +548,7 @@ func (r *Routine) statusRows() []fyne.CanvasObject {
 	if e != nil && e.Problem != "" {
 		rows = append(rows, infoRow("Can't schedule", errorRow(e.Problem)))
 	}
-	var last *cli.LastRun
-	if e != nil && e.LastRun != nil {
-		last = e.LastRun
-	} else if r.detail != nil {
-		last = r.detail.LastRun
-	}
+	last := r.lastRun()
 	if last == nil {
 		rows = append(rows, infoRow("Last run", quiet("Never")))
 	} else {
@@ -623,7 +611,7 @@ func (r *Routine) access() []fyne.CanvasObject {
 		review = *r.review
 	}
 	var signIn fyne.CanvasObject
-	if review.Program != nil {
+	if review.Program != nil && r.can("sign-in") {
 		signIn = r.signInRow(review.Program)
 	}
 	// Read only: Turn On… is where it's trusted.

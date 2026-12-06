@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"slices"
 	"strconv"
 	"time"
 )
@@ -36,6 +37,11 @@ type RoutineInfo struct {
 	Description string `json:"description,omitempty"`
 	// Permissions are what the OS must allow it, with their state.
 	Permissions []PermissionNeed `json:"permissions,omitempty"`
+	Remote      string           `json:"remote,omitempty"`
+	RemoteState string           `json:"remoteState,omitempty"`
+	Health      string           `json:"health,omitempty"`
+	Summary     string           `json:"summary,omitempty"`
+	Actions     []string         `json:"actions,omitempty"`
 }
 
 // RoutineDetail is a routine in full (`routines show --json`): its row, and
@@ -48,6 +54,9 @@ type RoutineDetail struct {
 // IsProgram is whether it's a program (an executable), not an LLM routine:
 // it has no servers, tools, model or memories.
 func (r RoutineInfo) IsProgram() bool { return r.Kind == "program" }
+
+// Can is whether the core takes an action on it now.
+func (r RoutineInfo) Can(action string) bool { return slices.Contains(r.Actions, action) }
 
 // ProgramInfo is what a program runs: the app's copy of its executable, and
 // what its description file declares.
@@ -187,10 +196,17 @@ func (c CLI) RoutineSettings(name string) ([]Setting, error) {
 	return out, c.call(&out, "settings", "list", "--routine", name)
 }
 
+// RunsPage is a page of a routine's history (`runs <routine> --json`).
+type RunsPage struct {
+	Runs []RunSummary `json:"runs"`
+	More bool         `json:"more"`
+	Next string       `json:"next,omitempty"`
+}
+
 // Runs is a routine's run history, newest first (`runs <routine> --limit`).
 func (c CLI) Runs(routine string, limit int) ([]RunSummary, error) {
-	var out []RunSummary
-	return out, c.call(&out, "runs", routine, "--limit", strconv.Itoa(limit))
+	var out RunsPage
+	return out.Runs, c.call(&out, "runs", routine, "--limit", strconv.Itoa(limit))
 }
 
 // Run is one run in full (`runs show`).

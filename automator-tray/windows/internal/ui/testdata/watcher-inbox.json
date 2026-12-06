@@ -1,5 +1,5 @@
 {
- "name": "inbox",
+ "name": "inbox", "actions": ["turn-on", "sign-in", "delete"],
  "path": "/home/me/.config/acme/watchers/inbox/watcher.yaml",
  "description": "New mail",
  "mode": "stream",

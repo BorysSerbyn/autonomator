@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -55,6 +56,30 @@ type RunOptions struct {
 	Log        io.Writer
 }
 
+// CheckRun is why x can't run now (its trust), before it's started.
+func (a *App) CheckRun(x Runnable, dryRun bool) error {
+	if p := a.NoModel(); p != nil && x.Kind() == KindLLM {
+		return p.Err()
+	}
+	cfg, err := x.runConfig(a)
+	if err != nil || (dryRun && !cfg.DryRunsNeedTrust) {
+		return nil
+	}
+	if err := a.InitTrust(); err != nil {
+		return err
+	}
+	why, err := a.Untrusted(x)
+	switch {
+	case err != nil:
+		return err
+	case why == "":
+		return nil
+	case dryRun:
+		return fmt.Errorf("%s isn't trusted to run, even as a dry run: %s", x.Name(), why)
+	}
+	return fmt.Errorf("%s isn't trusted to run for real: %s (a dry run needs no trust)", x.Name(), why)
+}
+
 // Run runs a routine of either kind once it has its turn (see takeTurn),
 // then records the outcome in run status and history. Dry runs record
 // nothing. What's the same for every kind is here: trust, its turn,
@@ -68,20 +93,8 @@ func (a *App) Run(ctx context.Context, x Runnable, o RunOptions) (*RunResult, er
 		occ = trigger.New(trigger.Manual, called)
 	}
 	cfg, cfgErr := x.runConfig(a)
-	if cfgErr == nil && (!o.DryRun || cfg.DryRunsNeedTrust) {
-		if err := a.InitTrust(); err != nil {
-			return nil, err
-		}
-		why, err := a.Untrusted(x)
-		if err != nil {
-			return nil, err
-		}
-		if why != "" {
-			if o.DryRun {
-				return nil, fmt.Errorf("%s isn't trusted to run, even as a dry run: %s", name, why)
-			}
-			return nil, fmt.Errorf("%s isn't trusted to run for real: %s (a dry run needs no trust)", name, why)
-		}
+	if err := a.CheckRun(x, o.DryRun); err != nil {
+		return nil, err
 	}
 	queuedAt := o.QueuedAt
 	// live is what run status shows of the run besides its state: where it
@@ -89,6 +102,7 @@ func (a *App) Run(ctx context.Context, x Runnable, o RunOptions) (*RunResult, er
 	live := runstatus.Run{Folder: cfg.WorkFolder}
 	withLive := func(run runstatus.Run) runstatus.Run {
 		run.SessionID, run.Folder, run.QueuedAt, run.Backend = live.SessionID, live.Folder, queuedAt, live.Backend
+		run.ID = cmp.Or(run.ID, live.ID)
 		return run
 	}
 	// record puts the run's state in run status while it waits or runs;
@@ -142,10 +156,17 @@ func (a *App) Run(ctx context.Context, x Runnable, o RunOptions) (*RunResult, er
 	}
 	defer release()
 	started := time.Now() // the run itself starts now; waiting doesn't count
+	id := history.RunID(name, started)
+	if !o.DryRun {
+		if id, err = history.Reserve(a.Layout.History(), name, started); err != nil {
+			return nil, ended(started, nil, err)
+		}
+		live.ID = id
+	}
 	if !o.StaleAfter.IsZero() && started.After(o.StaleAfter) {
 		reason := fmt.Sprintf("got its turn at %s, past its staleness (other runs took longer); not run",
 			started.Format("15:04"))
-		finish(runstatus.Run{StartedAt: occ.At, FinishedAt: &started, Outcome: runstatus.OutcomeMissed, Reason: reason}, nil)
+		finish(runstatus.Run{StartedAt: started, FinishedAt: &started, Outcome: runstatus.OutcomeMissed, Reason: reason}, nil)
 		return nil, errors.New("missed: " + reason)
 	}
 	if !o.DryRun && cfg.UsesModel {
@@ -167,7 +188,7 @@ func (a *App) Run(ctx context.Context, x Runnable, o RunOptions) (*RunResult, er
 	runCtx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	res, err := x.run(runCtx, a, runContext{
-		occ: occ, started: started, dryRun: o.DryRun, log: o.Log, cfg: cfg, id: history.RunID(name, started),
+		occ: occ, started: started, dryRun: o.DryRun, log: o.Log, cfg: cfg, id: id,
 		note: func(change func(*runstatus.Run)) {
 			change(&live)
 			record(running)
@@ -197,16 +218,25 @@ func forOccurrence(run runstatus.Run, o trigger.Occurrence) runstatus.Run {
 // res is nil for a run that didn't get as far as its kind's run.
 func recordRun(a *App, name string, occ trigger.Occurrence, run runstatus.Run, res *RunResult) {
 	run = forOccurrence(run, occ)
+	var err error
+	if run.ID == "" {
+		run.ID, err = history.Reserve(a.Layout.History(), name, run.StartedAt)
+	}
 	writeStatus(a, name, run)
 	e := history.Entry{
-		Routine: name, Kind: a.kindOf(name).Written(), Trigger: occ.Trigger, TriggerID: occ.ID, For: run.For,
+		ID: run.ID, Routine: name, Kind: a.kindOf(name).Written(), Trigger: occ.Trigger, TriggerID: occ.ID, For: run.For,
 		SessionID: run.SessionID, Folder: run.Folder, StartedAt: run.StartedAt, FinishedAt: run.FinishedAt,
 		Outcome: run.Outcome, Reason: run.Reason, Hook: a.IsHook(name), Events: occurrenceEvents(occ),
 	}
 	if res != nil {
 		e.Kind, e.Inputs, e.Result, e.Program = res.Kind.Written(), res.Inputs, res.Agent, res.Program
 	}
-	saveHistory(a, e)
+	if err == nil {
+		err = history.Save(a.Layout.History(), e)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "warning: could not save run history:", err)
+	}
 	addFailureNotification(a, name, run)
 }
 
@@ -225,9 +255,6 @@ func runOutcome(started, finished time.Time, res *RunResult, runErr error) runst
 
 // writeStatus records a routine's (or a hook's) run in run status.
 func writeStatus(a *App, name string, run runstatus.Run) {
-	if run.ID == "" {
-		run.ID = history.RunID(name, run.StartedAt) // the history record it is (or will be)
-	}
 	record := runstatus.Record
 	if a.IsHook(name) {
 		record = runstatus.RecordHook
@@ -239,12 +266,6 @@ func writeStatus(a *App, name string, run runstatus.Run) {
 
 // saveHistory records a run in the run history; a failure to write it is only
 // warned about (the run's outcome is already in run status).
-func saveHistory(a *App, e history.Entry) {
-	if err := history.Save(a.Layout.History(), e); err != nil {
-		fmt.Fprintln(os.Stderr, "warning: could not save run history:", err)
-	}
-}
-
 // withParams adds a routine's parameter values to its inputs.
 func withParams(inputs, params map[string]any) map[string]any {
 	out := make(map[string]any, len(inputs)+len(params))

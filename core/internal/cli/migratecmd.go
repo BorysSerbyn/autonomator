@@ -44,7 +44,7 @@ func newMigrateCmd() *cobra.Command {
 				return err
 			}
 			if !filesOnly {
-				out.Steps = append(out.Steps, engine.MigrateSecrets(formerSecretStore(), secretStore()))
+				out.Steps = append(out.Steps, engine.MigrateSecrets(formerSecretStore(), a.Connector.Secrets))
 			}
 			if command, err := statusLineCommand(a); err == nil {
 				out.Steps = append(out.Steps, a.MigrateStatusLine(command, formerApp))

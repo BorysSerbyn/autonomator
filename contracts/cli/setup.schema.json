@@ -55,7 +55,7 @@
           },
           "signIn": {
             "type": "string",
-            "description": "SignIn is what the step still needs signed in (`auth login \u003csignIn\u003e\n--browser`): a server, or the API key the claude-api backend needs."
+            "description": "SignIn is what the step still needs signed in (`auth login \u003csignIn\u003e`,\nwith --browser on a desktop): a server, or the api backend's key."
           },
           "setting": {
             "type": "string",
@@ -66,7 +66,7 @@
               "type": "string"
             },
             "type": "array",
-            "description": "Settings are further settings the step needs set, for frontends to show\nand set with each setting's own control (backend: the local backend's\nserver and model)."
+            "description": "Settings are further settings the step needs set, for frontends to show\nand set with each setting's own control (backend: the api backend's\nURL and model)."
           },
           "commands": {
             "items": {

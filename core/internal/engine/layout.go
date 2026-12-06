@@ -66,6 +66,8 @@ func (l Layout) MCPChanges() string { return l.in("mcp-changes.jsonl") }
 // Memories is the memories folder.
 func (l Layout) Memories() string { return l.in("memories") }
 
+func (l Layout) secretsFile() string { return l.in("secrets.json") }
+
 // Trust records which routines are trusted with what.
 func (l Layout) Trust() string { return l.in("trust.json") }
 
@@ -97,6 +99,17 @@ func (l Layout) LoginPath() string { return l.in("login-path") }
 
 // Reports holds run reports written for opening.
 func (l Layout) Reports() string { return l.in("reports") }
+
+// RemoteCache is what the scheduler keeps of a remote's latest state.
+func (l Layout) RemoteCache(name string) string { return l.in("remotes", name+".json") }
+
+// RemoteNotifications is the scheduler's snapshot of a window of a remote's notifications.
+func (l Layout) RemoteNotifications(name string) string {
+	return l.in("remotes", name+".notifications.json")
+}
+
+// RemoteShown is the time up to which a remote's notifications were offered to my frontends.
+func (l Layout) RemoteShown(name string) string { return l.in("remotes", name+".shown.json") }
 
 // StartLog is where runs started with `start` log.
 func (l Layout) StartLog() string { return l.in("start.log") }
@@ -155,6 +168,9 @@ func (l Layout) PermissionRequests() string { return l.in("permission-requests")
 
 // DaemonLock is held by the one running daemon.
 func (l Layout) DaemonLock() string { return l.in("daemon.lock") }
+
+// SSHAgentProblem is what keeps the scheduler's ssh from the SSH agent, when something does.
+func (l Layout) SSHAgentProblem() string { return l.in("ssh-agent-problem") }
 
 // WakeRequest is the file a command that changed what the scheduler runs
 // writes, for it to make a pass at once (Wake).

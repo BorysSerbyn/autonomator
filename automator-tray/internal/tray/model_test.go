@@ -10,20 +10,20 @@ import (
 
 // Lines as `status --watch` prints them.
 const (
-	lineOK = `{"schemaVersion":1,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"ok","busy":false,` +
+	lineOK = `{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"ok","busy":false,` +
 		`"summary":"All good","routines":[{"name":"weekly_report","enabled":true,"health":"ok","summary":"Next: tomorrow 09:20"},` +
 		`{"name":"standup","enabled":false,"health":"none","summary":"Paused"}]}`
-	lineBusy = `{"schemaVersion":1,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"ok","busy":true,` +
+	lineBusy = `{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"ok","busy":true,` +
 		`"summary":"Running standup","routines":[]}`
-	lineError = `{"schemaVersion":1,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"error","busy":true,` +
+	lineError = `{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"error","busy":true,` +
 		`"setupLeft":["Choose the model backend"],"routines":[{"name":"standup","enabled":true,"health":"error","summary":"standup failed"}],` +
 		`"reasons":[{"routine":"standup","text":"standup needs a sign-in","detail":"tracker: token expired","run":"r-42","failed":true},` +
 		`{"text":"Finish Setup (1 to do)…","setup":true}]}`
-	lineNone = `{"schemaVersion":1,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"none","busy":false,` +
+	lineNone = `{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"none","busy":false,` +
 		`"summary":"No routines enabled","routines":[]}`
 	// lineHooks has hooks beside the routines, reasons about them, and one
 	// about the watcher they listen to.
-	lineHooks = `{"schemaVersion":1,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"error","busy":false,` +
+	lineHooks = `{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"error","busy":false,` +
 		`"routines":[{"name":"standup","enabled":true,"health":"ok","summary":"Next: tomorrow 09:20"}],` +
 		`"hooks":[{"name":"brief","enabled":false,"health":"none","summary":"Paused"},` +
 		`{"name":"open-meet","enabled":true,"health":"error","summary":"open-meet can't run"}],` +
@@ -35,10 +35,17 @@ const (
 		`"waiting":[{"id":"n1","title":"a"},{"id":"n2","title":"b"}]}`
 	// lineAttention: all that's wrong is a notification needing
 	// acknowledgement: yellow.
-	lineAttention = `{"schemaVersion":1,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"attention","busy":false,` +
+	lineAttention = `{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"attention","busy":false,` +
 		`"routines":[],"reasons":[{"text":"Needs acknowledgement","detail":"a","acknowledge":true}],"waiting":[{"id":"n1","title":"a"}]}`
+	lineRemotes = `{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"error","busy":false,` +
+		`"routines":[],"reasons":[{"routine":"standup","text":"standup failed","run":"r1","failed":true},` +
+		`{"remote":"homelab","routine":"homelab:backup","text":"homelab: backup failed","run":"homelab:r2","failed":true},` +
+		`{"remote":"homelab","hook":true,"routine":"homelab:tell","text":"homelab: tell can't run"},` +
+		`{"remote":"nas","text":"nas can't be reached (since 2 minutes ago)"}],` +
+		`"remotes":[{"name":"homelab","state":"connected","since":"2026-11-17T08:00:00Z","schedulerAlive":true,"health":"error","rowsRevision":3,"notificationsRevision":1},` +
+		`{"name":"nas","state":"unreachable","since":"2026-11-17T08:03:00Z","schedulerAlive":false,"health":"error","rowsRevision":0,"notificationsRevision":0}]}`
 	// lineNoHeartbeat has no validUntil: the scheduler never said it's up.
-	lineNoHeartbeat = `{"schemaVersion":1,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":true,"routines":[]}`
+	lineNoHeartbeat = `{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":true,"routines":[]}`
 )
 
 var (
@@ -177,6 +184,13 @@ func TestTheMenu(t *testing.T) {
 			MenuItem{Text: "brief — Paused", Health: "none", Action: review(HookWindow, "brief")},
 			MenuItem{Text: "open-meet — open-meet can't run", Health: "error", Action: review(HookWindow, "open-meet")},
 		)...)},
+		{"remotes: their reasons as the core words them, opening what they're about there; one about the remote itself, Settings", lineRemotes, fresh, append([]MenuItem{
+			version,
+			{Text: "standup failed", Health: "error", Action: onRun(RoutineWindow, "standup", "r1")},
+			{Text: "homelab: backup failed", Health: "error", Action: onRun(RoutineWindow, "homelab:backup", "homelab:r2")},
+			{Text: "homelab: tell can't run", Action: review(HookWindow, "homelab:tell")},
+			{Text: "nas can't be reached (since 2 minutes ago)", Action: window(SettingsWindow, "")},
+		}, tail(MenuItem{Text: "No routines"})...)},
 		{"no routines", lineNone, fresh, append([]MenuItem{version, {Text: "No routines enabled"}}, tail(MenuItem{Text: "No routines"})...)},
 		{"no status", "", fresh, append([]MenuItem{version, {Text: "Not responding"}}, tail(MenuItem{Text: "Not responding"})...)},
 	} {

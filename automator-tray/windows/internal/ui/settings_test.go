@@ -30,7 +30,7 @@ func TestSettingsControlsPerType(t *testing.T) {
 	mustShow(t, c, "llm", "history", "runs", "update", "memories", "budget", "3 settings",
 		"backend", "What runs your routines.",
 		// The selected backend's own line.
-		"Your own model server, e.g. Ollama (experimental, untested)",
+		"A model API with your key: Anthropic's, paid per token, or any OpenAI-compatible server, hosted or your own (llm.api.url)",
 		"usage-limit", "only used with llm.backend claude-code", "retention-days", "failure-notifications")
 	// llm › budget starts closed.
 	mustNotShow(t, c, "window-usd")
@@ -38,7 +38,7 @@ func TestSettingsControlsPerType(t *testing.T) {
 	mustShow(t, s.Content(), "window-usd", "weekly-usd")
 
 	selects := all[*widget.Select](s.Content())
-	if len(selects) != 1 || selects[0].Selected != "local" {
+	if len(selects) != 1 || selects[0].Selected != "api" {
 		t.Fatalf("pickers: %d", len(selects))
 	}
 	checks := 0
@@ -70,13 +70,13 @@ func TestSettingsControlsPerType(t *testing.T) {
 		t.Errorf("update.source-dir: %+v", f)
 	}
 	// Only settings away from their default have Reset: llm.backend, and
-	// llm.local.model once llm › local is open.
+	// llm.api.url and llm.api.model once llm › api is open.
 	if n := len(buttons(s.Content(), "Reset")); n != 1 {
 		t.Errorf("%d Reset buttons", n)
 	}
-	test.Tap(rowOf(t, s.Content(), "local"))
-	if n := len(buttons(s.Content(), "Reset")); n != 2 {
-		t.Errorf("%d Reset buttons with llm › local open", n)
+	test.Tap(rowOf(t, s.Content(), "api"))
+	if n := len(buttons(s.Content(), "Reset")); n != 3 {
+		t.Errorf("%d Reset buttons with llm › api open", n)
 	}
 }
 
@@ -183,7 +183,7 @@ func TestSettingsUnreadable(t *testing.T) {
 
 func TestKeyTree(t *testing.T) {
 	var settings []cli.Setting
-	for _, k := range []string{"llm.backend", "llm.budget.window", "history.retention-days", "llm.budget.weekly-usd", "llm.local.url", "solo", "llm.usage-limit"} {
+	for _, k := range []string{"llm.backend", "llm.budget.window", "history.retention-days", "llm.budget.weekly-usd", "llm.api.url", "solo", "llm.usage-limit"} {
 		settings = append(settings, cli.Setting{Key: k})
 	}
 	type flat struct {
@@ -207,7 +207,7 @@ func TestKeyTree(t *testing.T) {
 	want := []flat{
 		{id: "llm", entries: []string{"backend", "usage-limit"}, groups: []flat{
 			{id: "llm.budget", entries: []string{"window", "weekly-usd"}},
-			{id: "llm.local", entries: []string{"url"}},
+			{id: "llm.api", entries: []string{"url"}},
 		}},
 		{id: "history", entries: []string{"retention-days"}},
 		{id: "solo", entries: []string{"solo"}},

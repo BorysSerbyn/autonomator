@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -22,13 +23,17 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
-// stamp names a record after its start time (seconds; unique per routine).
-const stamp = "2006-01-02T150405"
+func stamp(started time.Time) string {
+	if started.Nanosecond() == 0 {
+		return started.Format("2006-01-02T150405")
+	}
+	return started.Format("2006-01-02T150405.000000000")
+}
 
 // RunID is the ID a run started at started gets in history, e.g.
-// "standup/2026-11-19T092022", known before the run is saved.
+// "standup/2026-11-19T092022.123456789", known before the run is saved.
 func RunID(routine string, started time.Time) string {
-	return routine + "/" + started.Format(stamp)
+	return routine + "/" + stamp(started)
 }
 
 // Entry is one run's record.
@@ -96,16 +101,47 @@ type Summary struct {
 	ToolCalls  int               `json:"toolCalls,omitempty"`
 	// Backend is what ran it (an llm.backend value), when it got as far as the model.
 	Backend string `json:"backend,omitempty"`
-	// CostUSD is the run's cost at API list prices: claude-api runs only (a Claude
+	// CostUSD is the run's cost at API list prices: runs on Anthropic's API only (a Claude
 	// plan's runs have no cost).
 	CostUSD float64 `json:"costUsd,omitempty"`
 }
 
-// Save writes e (its ID is set from routine and start time).
+// Reserve claims the record of a run of routine started at started, a
+// nanosecond later each time one has it already (another run, in any
+// process), and returns its ID.
+func Reserve(dir, routine string, started time.Time) (string, error) {
+	if !plainName(routine) {
+		return "", fmt.Errorf("no routine or hook is named %q", routine)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, routine), 0o700); err != nil {
+		return "", err
+	}
+	for t := started; ; t = t.Add(time.Nanosecond) {
+		f, err := os.OpenFile(filepath.Join(dir, routine, stamp(t)+".json"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if errors.Is(err, fs.ErrExist) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		return RunID(routine, t), f.Close()
+	}
+}
+
+// Save writes e as the record e.ID names, reserving one when it has none.
 func Save(dir string, e Entry) error {
-	e.ID = RunID(e.Routine, e.StartedAt)
-	path := filepath.Join(dir, e.Routine, e.StartedAt.Format(stamp)+".json")
-	return atomicfile.WriteJSON(path, e)
+	if e.ID == "" {
+		id, err := Reserve(dir, e.Routine, e.StartedAt)
+		if err != nil {
+			return err
+		}
+		e.ID = id
+	}
+	routine, started, ok := strings.Cut(e.ID, "/")
+	if !ok || routine != e.Routine || !plainName(started) {
+		return fmt.Errorf("run id %q isn't a run of %s", e.ID, e.Routine)
+	}
+	return atomicfile.WriteJSON(filepath.Join(dir, routine, started+".json"), e)
 }
 
 // Filter selects runs for List. Zero values match everything.
@@ -119,6 +155,9 @@ type Filter struct {
 func List(dir string, f Filter) ([]Summary, error) {
 	pattern := filepath.Join(dir, "*", "*.json")
 	if f.Routine != "" {
+		if !plainName(f.Routine) {
+			return nil, fmt.Errorf("no routine or hook is named %q", f.Routine)
+		}
 		pattern = filepath.Join(dir, f.Routine, "*.json")
 	}
 	paths, err := filepath.Glob(pattern)
@@ -128,6 +167,9 @@ func List(dir string, f Filter) ([]Summary, error) {
 	var out []Summary
 	for _, p := range paths {
 		e, err := read(p)
+		if errors.Is(err, errReserved) {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -143,11 +185,51 @@ func List(dir string, f Filter) ([]Summary, error) {
 		}
 		out = append(out, s)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].StartedAt.After(out[j].StartedAt) })
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].StartedAt.Equal(out[j].StartedAt) {
+			return out[i].StartedAt.After(out[j].StartedAt)
+		}
+		return out[i].ID > out[j].ID
+	})
 	if f.Limit > 0 && len(out) > f.Limit {
 		out = out[:f.Limit]
 	}
 	return out, nil
+}
+
+// RunsPage is a page of runs, newest first; Next is the run to continue before, when there are More.
+type RunsPage struct {
+	Runs []Summary `json:"runs"`
+	More bool      `json:"more"`
+	Next string    `json:"next,omitempty"`
+}
+
+// ListPage is List a page at a time: at most f.Limit runs, from just before the run before (the start when empty).
+func ListPage(dir string, f Filter, before string) (RunsPage, error) {
+	limit := f.Limit
+	f.Limit = 0
+	all, err := List(dir, f)
+	if err != nil {
+		return RunsPage{}, err
+	}
+	if before != "" {
+		i := slices.IndexFunc(all, func(s Summary) bool { return s.ID == before })
+		if i < 0 {
+			if routine, _, _ := strings.Cut(before, "/"); f.Routine != "" && routine != f.Routine {
+				return RunsPage{}, fmt.Errorf("%s is a run of %s, not of %s", before, routine, f.Routine)
+			}
+			return RunsPage{}, fmt.Errorf("%w: %s", ErrNotFound, before)
+		}
+		all = all[i+1:]
+	}
+	p := RunsPage{Runs: all}
+	if p.Runs == nil {
+		p.Runs = []Summary{}
+	}
+	if limit > 0 && len(all) > limit {
+		p.Runs, p.More, p.Next = all[:limit], true, all[limit-1].ID
+	}
+	return p, nil
 }
 
 // ErrNotFound means no run has that ID.
@@ -156,14 +238,33 @@ var ErrNotFound = errors.New("no such run")
 // Get returns one run by ID ("<routine>/<started>").
 func Get(dir, id string) (*Entry, error) {
 	routine, started, ok := strings.Cut(id, "/")
-	if !ok || routine == "" || started == "" || strings.ContainsAny(started, `/\`) || strings.Contains(routine, "..") {
+	if !ok || !plainName(routine) || !plainName(started) {
 		return nil, fmt.Errorf("run id %q: want <routine>/<started>, e.g. standup/2026-11-19T092022", id)
 	}
 	e, err := read(filepath.Join(dir, routine, started+".json"))
-	if errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, errReserved) {
 		return nil, fmt.Errorf("%w: %s", ErrNotFound, id)
 	}
 	return e, err
+}
+
+func plainName(s string) bool {
+	return s != "" && !strings.ContainsAny(s, `/\*?[]`) && !strings.Contains(s, "..")
+}
+
+// Public is the run without its detail: only the fields it lists.
+func (e *Entry) Public() *Entry {
+	p := &Entry{
+		ID: e.ID, Routine: e.Routine, Kind: e.Kind, Trigger: e.Trigger, TriggerID: e.TriggerID, For: e.For,
+		StartedAt: e.StartedAt, FinishedAt: e.FinishedAt, Outcome: e.Outcome, Reason: e.Reason, Hook: e.Hook,
+	}
+	if r := e.Result; r != nil {
+		p.Result = &agent.Result{Text: r.Text, Outcome: r.Outcome, Reason: r.Reason, DryRun: r.DryRun, Writes: []agent.Write{}}
+	}
+	if x := e.Program; x != nil {
+		p.Program = &programs.Execution{ExitCode: x.ExitCode, Summary: x.Summary, DryRun: x.DryRun}
+	}
+	return p
 }
 
 // Prune deletes records older than cutoff.
@@ -182,11 +283,15 @@ func Prune(dir string, cutoff time.Time) error {
 	})
 }
 
-// read loads a record; older records get their ID and outcome filled in.
+var errReserved = errors.New("reserved for a run not recorded yet")
+
 func read(path string) (*Entry, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
+	}
+	if len(b) == 0 {
+		return nil, errReserved
 	}
 	var e Entry
 	if err := json.Unmarshal(b, &e); err != nil {

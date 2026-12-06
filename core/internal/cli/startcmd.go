@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -21,6 +22,7 @@ type StartOutput struct {
 
 func newStartCmd() *cobra.Command {
 	var dryRun bool
+	var date string
 	cmd := &cobra.Command{
 		Use:   "start <routine>",
 		Short: "Start a routine's run (either kind) in the background and return at once (frontends: run now)",
@@ -29,46 +31,72 @@ func newStartCmd() *cobra.Command {
 		Annotations: map[string]string{annNotReadOnly: "it runs a routine"},
 		Args:        cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			x, err := a.Find(args[0])
+			out, err := remoteOr(cmd, a, args, func() (StartOutput, error) {
+				x, err := a.Find(args[0])
+				if err != nil {
+					return StartOutput{}, err
+				}
+				if err := a.CheckRun(x, dryRun); err != nil {
+					return StartOutput{}, err
+				}
+				argv := withDryRun([]string{"run", x.Name()}, dryRun)
+				if date != "" {
+					cfg, err := a.RunConfig(x)
+					if err != nil {
+						return StartOutput{}, err
+					}
+					if _, err := engine.Backfill(date, cfg.Schedule, time.Now()); err != nil {
+						return StartOutput{}, err
+					}
+					argv = append(argv, "--date="+date)
+				}
+				return StartOutput{Routine: x.Name(), DryRun: dryRun, Log: a.Layout.StartLog()}, startDetached(a, argv)
+			})
 			if err != nil {
-				return err
-			}
-			out := StartOutput{Routine: x.Name(), DryRun: dryRun, Log: a.Layout.StartLog()}
-			if err := startDetachedRun(a, x.Name(), dryRun, out.Log); err != nil {
 				return err
 			}
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), out)
 			}
-			kind := "Started"
-			if dryRun {
-				kind = "Started a dry run of"
-			}
-			fmt.Fprintf(cmd.OutOrStdout(), "%s %s in the background (log: %s).\n", kind, x.Name(), out.Log)
+			fmt.Fprintln(cmd.OutOrStdout(), startedText(out))
 			return nil
 		}),
 	}
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "intercept every side-effecting tool call (nothing is posted or written); a program that writes gets --dry-run")
+	cmd.Flags().StringVar(&date, "date", "", "run as of this day, YYYY-MM-DD (today or earlier): a backfill")
 	jsonFlag(cmd.Flags(), StartOutput{})
-	return cmd
+	return forwarded(cmd)
 }
 
-// startDetachedRun runs `run <routine>` detached, appending its output to log.
-func startDetachedRun(a *engine.App, name string, dryRun bool, log string) error {
+func startedText(s StartOutput) string {
+	kind := "Started"
+	if s.DryRun {
+		kind = "Started a dry run of"
+	}
+	if s.Log == "" {
+		return fmt.Sprintf("%s %s in the background.", kind, s.Routine)
+	}
+	return fmt.Sprintf("%s %s in the background (log: %s).", kind, s.Routine, s.Log)
+}
+
+func withDryRun(args []string, dryRun bool) []string {
+	if dryRun {
+		return append(args, "--dry-run")
+	}
+	return args
+}
+
+func startDetached(a *engine.App, args []string) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	logf, err := os.OpenFile(log, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	logf, err := os.OpenFile(a.Layout.StartLog(), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = logf.Close() }()
-	args := []string{"--config", a.Layout.Config(), "run", name}
-	if dryRun {
-		args = append(args, "--dry-run")
-	}
-	cmd := exec.Command(exe, args...)
+	cmd := exec.Command(exe, append([]string{"--config", a.Layout.Config()}, args...)...)
 	cmd.Stdout, cmd.Stderr = logf, logf
 	detach(cmd)
 	if err := cmd.Start(); err != nil {

@@ -122,11 +122,15 @@ func mcpLogin(ctx context.Context, s *automatorServer, req *sdk.CallToolRequest,
 		if name == "" {
 			return nil, fmt.Errorf("%s is required", t.args[0].prop)
 		}
-		a, err := engine.Load(s.configPath, s.plugins, secretStore())
+		if product.Server() {
+			return nil, fmt.Errorf("a server's sign-ins can't reach a browser through this client: run `%s auth login %s` in the server's terminal", product.Command, name)
+		}
+		a, err := engine.Load(s.configPath, s.plugins, secretStore(s.configPath))
 		if err != nil {
 			return nil, err
 		}
-		p = s.startLogin(a, name, req.Session)
+		kind, _ := args["kind"].(string)
+		p = s.startLogin(a, name, kind, req.Session)
 		p.setNotify(progressNotifier(ctx, req))
 	}
 
@@ -156,7 +160,7 @@ func mcpLogin(ctx context.Context, s *automatorServer, req *sdk.CallToolRequest,
 }
 
 // startLogin runs a sign-in in the background.
-func (s *automatorServer) startLogin(a *engine.App, name string, ss *sdk.ServerSession) *pendingLogin {
+func (s *automatorServer) startLogin(a *engine.App, name, kind string, ss *sdk.ServerSession) *pendingLogin {
 	ctx, cancel := context.WithTimeout(context.Background(), loginTimeout)
 	p := &pendingLogin{
 		id: randomID(), session: ss, urlOK: clientShowsURLs(ss),
@@ -166,7 +170,7 @@ func (s *automatorServer) startLogin(a *engine.App, name string, ss *sdk.ServerS
 	go func() {
 		defer cancel()
 		defer s.logins.remove(p.id)
-		err := login(ctx, a, name, p)
+		err := login(ctx, a, name, kind, p)
 		p.steps <- loginStep{err: err} // buffered: delivered even if nobody calls again
 	}()
 	return p
@@ -234,8 +238,8 @@ func (p *pendingLogin) Secret(ctx context.Context, _, label string) (string, err
 }
 
 // SignIn implements loginUI with the server's OAuth page.
-func (p *pendingLogin) SignIn(ctx context.Context, server, url string) error {
-	return p.present(ctx, url, "Sign in to "+server+" for "+product.Command+".")
+func (p *pendingLogin) SignIn(ctx context.Context, server, url string) (string, error) {
+	return "", p.present(ctx, url, "Sign in to "+server+" for "+product.Command+".")
 }
 
 // present shows me a page: through the client, which then calls again, or

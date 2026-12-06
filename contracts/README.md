@@ -8,6 +8,7 @@ The interfaces between the Go core and anything that talks to it (the menu bar a
 | `cli/<command>.schema.json` | JSON Schema of each command's `--json` output | Generated |
 | `settings.schema.json` | Every setting: type, default, limits, unit, description | Generated from the settings registry |
 | `run-status.schema.json` | The run-status file the core writes and frontends watch | Generated from the run-status types |
+| `serve-request.schema.json`, `serve-message.schema.json` | The `serve` protocol: one JSON line per request, and per hello, response or event | Generated from the protocol types |
 | `openapi.yaml` | Every type a frontend reads (run status, each `--json` output) as OpenAPI components | Generated |
 | `examples/` | Example files both the Go and Swift test suites check against | Hand-written |
 

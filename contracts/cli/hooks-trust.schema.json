@@ -326,10 +326,34 @@
     },
     "signIns": {
       "items": {
-        "type": "string"
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "remote",
+              "local",
+              "in-process",
+              "api-key",
+              "token",
+              "program",
+              "hook",
+              "watcher"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "kind"
+        ],
+        "description": "SignInNeed is a sign-in still needed: `auth login \u003cname\u003e --kind \u003ckind\u003e`."
       },
       "type": "array",
-      "description": "SignIns are the sign-ins it still needs before it works (`auth login\n\u003cname\u003e`): its servers', its own secrets' (a program's, a hook's), and\nits watcher's. Trusting doesn't wait for them."
+      "description": "SignIns are the sign-ins it still needs before it works (`auth login\n\u003cname\u003e --kind \u003ckind\u003e`): its servers', its own secrets' (a program's, a\nhook's), and its watcher's. Trusting doesn't wait for them."
     },
     "permissions": {
       "items": {

@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
 // PathsOutput is `paths --json`: where the app keeps its files. Frontends
@@ -41,7 +42,7 @@ func pathsOf(l engine.Layout) PathsOutput {
 		History: l.History(), Notifications: l.Notifications(), MCPChanges: l.MCPChanges(),
 		FrontendLog: l.FrontendLog(),
 	}
-	p.Templates, _ = engine.TemplatesDir()
+	p.Templates, _ = product.Templates()
 	return p
 }
 

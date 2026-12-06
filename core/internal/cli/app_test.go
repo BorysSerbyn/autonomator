@@ -149,7 +149,7 @@ func TestPluginConnectsToTheApp(t *testing.T) {
 			t.Errorf("read-only server offers %s", write)
 		}
 	}
-	if strings.TrimSpace(r.runs) != "[]" {
+	if !strings.Contains(r.runs, `"runs": []`) {
 		t.Errorf("runs on an empty app: %q", r.runs)
 	}
 }

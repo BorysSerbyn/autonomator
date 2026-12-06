@@ -5,7 +5,6 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
@@ -90,16 +89,7 @@ func NewHook(c cli.CLI, win fyne.Window, async Async, name string, deleted func(
 	h.pending = newPendingAction(async, h.refresh)
 	h.granter = newGranter(c, async, h.refresh, h.loadDetail)
 	h.bugs = newBugReporter(c, win, async, name, true, h.refresh, func(msg string) { h.actionError = msg; h.refresh() })
-	h.confirm = func(title, message, action string, yes func()) {
-		d := dialog.NewConfirm(title, message, func(ok bool) {
-			if ok {
-				yes()
-			}
-		}, win)
-		d.SetConfirmText(action)
-		d.SetConfirmImportance(widget.DangerImportance)
-		d.Show()
-	}
+	h.confirm = confirmDialog(win)
 	h.scroll = container.NewVScroll(container.NewVBox())
 	h.refresh()
 	return h
@@ -110,10 +100,19 @@ func (h *Hook) Content() fyne.CanvasObject { return h.scroll }
 
 func (h *Hook) entry() *cli.RoutineStatus { return h.status.Hook(h.name) }
 
-func (h *Hook) running() bool {
-	e := h.entry()
-	return e != nil && e.LastRun.InProgress()
+func (h *Hook) lastRun() *cli.LastRun {
+	if e := h.entry(); e != nil && e.LastRun != nil {
+		return e.LastRun
+	}
+	if h.detail != nil {
+		return h.detail.LastRun
+	}
+	return nil
 }
+
+func (h *Hook) running() bool { return h.lastRun().InProgress() }
+
+func (h *Hook) can(action string) bool { return h.detail != nil && h.detail.Can(action) }
 
 func (h *Hook) isProgram() bool { return h.detail != nil && h.detail.IsProgram() }
 
@@ -127,8 +126,7 @@ func (h *Hook) tabs() []string {
 
 // Load reads everything again.
 func (h *Hook) Load() {
-	h.loadDetail()
-	h.loadSettings()
+	h.read(h.loadSettings)
 	h.history.load()
 }
 
@@ -139,13 +137,14 @@ func (h *Hook) Update(s *cli.RunStatus) {
 	if e := h.entry(); e != nil {
 		before = *e
 	}
+	rows := rowsChanged(h.status, s)
 	h.status = s
 	if e := h.entry(); e != nil {
 		after = *e
 	}
 	h.pending.settle()
 	h.refresh()
-	if !sameRun(before.LastRun, after.LastRun) || before.Problem != after.Problem {
+	if !sameRun(before.LastRun, after.LastRun) || before.Problem != after.Problem || rows {
 		h.loadDetail()
 		h.history.load()
 		h.turnOn.statusChanged()
@@ -158,7 +157,9 @@ func (h *Hook) ShowTab(tab string) {
 	h.refresh()
 }
 
-func (h *Hook) loadDetail() {
+func (h *Hook) loadDetail() { h.read(nil) }
+
+func (h *Hook) read(local func()) {
 	h.async(func() func() {
 		d, err := h.cli.Hook(h.name)
 		return func() {
@@ -172,12 +173,17 @@ func (h *Hook) loadDetail() {
 				h.pending.settle()
 				h.granter.saw(d.Permissions)
 				h.watchPermissions()
-				if !d.IsProgram() && !h.memories.loaded {
-					h.memories.load()
+				if d.Can("edit") {
+					if local != nil {
+						local()
+					}
+					if !d.IsProgram() && !h.memories.loaded {
+						h.memories.load()
+					}
 				}
 				if h.reviewWhenLoaded {
 					h.reviewWhenLoaded = false
-					if d.TurnOn {
+					if d.Can("turn-on") {
 						h.turnOn.start()
 					}
 				}
@@ -315,7 +321,7 @@ func (h *Hook) apply(key string, change func() error) {
 
 func (h *Hook) toggleAccess() {
 	h.accessOpen = !h.accessOpen
-	if h.accessOpen && h.review == nil {
+	if h.accessOpen && h.review == nil && h.can("turn-on") {
 		h.loadTrust()
 	}
 	h.refresh()
@@ -339,7 +345,7 @@ func (h *Hook) signIn() {
 	h.signingIn = true
 	h.refresh()
 	h.async(func() func() {
-		err := h.cli.SignIn(h.name)
+		err := h.cli.SignIn(h.name, "hook")
 		return func() {
 			h.signingIn, h.signInError = false, ""
 			if err != nil {
@@ -361,7 +367,7 @@ func (h *Hook) Review() {
 		h.reviewWhenLoaded = true
 		return
 	}
-	if h.detail.TurnOn {
+	if h.detail.Can("turn-on") {
 		h.turnOn.start()
 	}
 }
@@ -417,7 +423,7 @@ func (h *Hook) render() fyne.CanvasObject {
 			box.Add(b)
 		}
 	}
-	box.Add(segmented(h.tabs(), h.tab, h.ShowTab))
+	box.Add(segmented(h.tabs(), h.tab, h.ShowTab, editTabs(h.can)...))
 	switch h.tab {
 	case RunsTab:
 		box.Add(h.history.view())
@@ -436,14 +442,17 @@ func (h *Hook) render() fyne.CanvasObject {
 }
 
 func (h *Hook) header() fyne.CanvasObject {
-	e := h.entry()
-	health := ""
+	var health, summary string
+	if d := h.detail; d != nil {
+		health, summary = d.Health, d.Summary
+	}
+	health, summary = standing(h.entry(), health, summary)
 	title := lines(pageTitle(h.name))
-	if e != nil {
-		health = e.Health
-		if e.Summary != "" {
-			title.Add(headerSummary(e.Summary, e.Health == "error"))
-		}
+	if summary != "" {
+		title.Add(headerSummary(summary, health == "error"))
+	}
+	if d := h.detail; d != nil && d.Remote != "" {
+		title.Add(remoteNote(d.Remote))
 	}
 	return container.NewBorder(nil, nil, padded(0, 0, 0, 2, healthDot(health, 12)), container.NewCenter(h.controls()), title)
 }
@@ -451,30 +460,17 @@ func (h *Hook) header() fyne.CanvasObject {
 func (h *Hook) controls() fyne.CanvasObject {
 	var buttons []*widget.Button
 	if h.running() {
-		stop := widget.NewButtonWithIcon(h.pending.title("Stop", "stop"), theme.MediaStopIcon(), h.stop)
+		stop := offer(widget.NewButtonWithIcon(h.pending.title("Stop", "stop"), theme.MediaStopIcon(), h.stop), h.can("stop"))
 		stop.Importance = widget.DangerImportance
 		buttons = append(buttons, stop)
 	} else {
-		buttons = append(buttons, widget.NewButtonWithIcon("Fire…", theme.MediaPlayIcon(), h.toggleFire))
+		buttons = append(buttons, offer(widget.NewButtonWithIcon("Fire…", theme.MediaPlayIcon(), h.toggleFire), h.can("fire") || h.can("fire-dry-run")))
 	}
 	if d := h.detail; d != nil {
-		if d.TurnOn {
-			on := widget.NewButtonWithIcon("Turn On…", theme.ConfirmIcon(), h.turnOn.start)
-			on.Importance = widget.HighImportance
-			buttons = append(buttons, on)
-		} else {
-			buttons = append(buttons, widget.NewButtonWithIcon(h.pending.title("Pause", "pause"), theme.MediaPauseIcon(), func() { h.setPaused(true) }))
-		}
+		buttons = append(buttons, toggle(h.can, h.pending, h.turnOn.start, h.setPaused))
 	}
-	buttons = append(buttons, widget.NewButtonWithIcon("Delete…", theme.DeleteIcon(), h.askDelete))
-	row := container.NewHBox()
-	for _, b := range buttons {
-		if h.pending.busy() || h.detail == nil {
-			b.Disable()
-		}
-		row.Add(b)
-	}
-	return row
+	buttons = append(buttons, offer(widget.NewButtonWithIcon("Delete…", theme.DeleteIcon(), h.askDelete), h.can("delete")))
+	return buttonRow(buttons, h.pending.busy())
 }
 
 // fireView is Fire with a sample event: one event as JSON, as its watcher
@@ -485,8 +481,8 @@ func (h *Hook) fireView() fyne.CanvasObject {
 	editor.SetText(h.sample)
 	editor.SetMinRowsVisible(5)
 	editor.OnChanged = func(s string) { h.sample = s }
-	dry := widget.NewButton("Dry Run", func() { h.fire(true) })
-	fire := widget.NewButton("Fire", func() { h.fire(false) })
+	dry := offer(widget.NewButton("Dry Run", func() { h.fire(true) }), h.can("fire-dry-run"))
+	fire := offer(widget.NewButton("Fire", func() { h.fire(false) }), h.can("fire"))
 	fire.Importance = widget.HighImportance
 	closeButton := widget.NewButton("Close", h.toggleFire)
 	if h.firing != "" {
@@ -563,7 +559,7 @@ func (h *Hook) overview() fyne.CanvasObject {
 			box.Add(c)
 		}
 	}
-	box.Add(h.bugs.view())
+	box.Add(h.bugs.view(h.can))
 	return box
 }
 
@@ -580,12 +576,7 @@ func (h *Hook) statusRows() []fyne.CanvasObject {
 	if problem != "" {
 		rows = append(rows, infoRow("Can't run", errorRow(problem)))
 	}
-	var last *cli.LastRun
-	if e != nil && e.LastRun != nil {
-		last = e.LastRun
-	} else if h.detail != nil {
-		last = h.detail.LastRun
-	}
+	last := h.lastRun()
 	if last == nil {
 		rows = append(rows, infoRow("Last run", quiet("Never")))
 	} else {
@@ -725,7 +716,7 @@ func (h *Hook) access() []fyne.CanvasObject {
 		objects = append(objects, infoRow("Tools", errorRow(review.ToolsError)))
 	}
 	var signIn fyne.CanvasObject
-	if review.Program != nil {
+	if review.Program != nil && h.can("sign-in") {
 		signIn = h.signInRow(review.Program)
 	}
 	// Read only: Turn On… is where it's trusted.

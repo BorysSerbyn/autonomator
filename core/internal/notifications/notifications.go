@@ -141,6 +141,8 @@ type ListedNotification struct {
 	Source string `json:"source" jsonschema:"enum=system,enum=run"`
 	// Waiting is true while it waits for me to acknowledge it.
 	Waiting bool `json:"waiting"`
+	// Remote is the remote that made it ("": this core's own).
+	Remote string `json:"remote,omitempty"`
 }
 
 // Filter is which notifications to list (zero: all of them).
@@ -153,6 +155,8 @@ type Filter struct {
 	// Pending: only those not delivered yet, in the order to deliver them
 	// (oldest first).
 	Pending bool
+	// Before: only those after this one in the order listed (the next page).
+	Before string
 }
 
 // List is the notifications f matches, in the one order (Sorted; pending
@@ -163,6 +167,10 @@ func (f *File) List(filter Filter, limit int) []ListedNotification {
 	if filter.Pending {
 		list = slices.Clone(f.Notifications)
 		slices.SortStableFunc(list, func(a, b Notification) int { return a.At.Compare(b.At) })
+	}
+	if filter.Before != "" {
+		i := slices.IndexFunc(list, func(n Notification) bool { return n.ID == filter.Before })
+		list = list[i+1:]
 	}
 	for _, n := range list {
 		switch {
@@ -178,6 +186,43 @@ func (f *File) List(filter Filter, limit int) []ListedNotification {
 		out = append(out, ListedNotification{Notification: n, Source: n.Source(), Waiting: n.Waiting()})
 	}
 	return out
+}
+
+// Has is whether f has the notification with this ID.
+func (f *File) Has(id string) bool {
+	return slices.ContainsFunc(f.Notifications, func(n Notification) bool { return n.ID == id })
+}
+
+// WindowSize is how many of the newest, and of the oldest waiting, a Window has.
+const WindowSize = 50
+
+// Window is a bounded part of a core's notifications: the newest WindowSize,
+// the oldest WindowSize waiting, and how many there are, and waiting.
+type Window struct {
+	Notifications []Notification `json:"notifications"`
+	Count         int            `json:"count"`
+	Waiting       int            `json:"waiting"`
+}
+
+// Window is f's Window.
+func (f *File) Window() Window {
+	byAge := slices.Clone(f.Notifications)
+	slices.SortStableFunc(byAge, func(a, b Notification) int { return a.At.Compare(b.At) })
+	waiting := slices.DeleteFunc(slices.Clone(byAge), func(n Notification) bool { return !n.Waiting() })
+	in := map[string]bool{}
+	for _, n := range byAge[max(0, len(byAge)-WindowSize):] {
+		in[n.ID] = true
+	}
+	for _, n := range waiting[:min(len(waiting), WindowSize)] {
+		in[n.ID] = true
+	}
+	w := Window{Notifications: []Notification{}, Count: len(byAge), Waiting: len(waiting)}
+	for _, n := range byAge {
+		if in[n.ID] {
+			w.Notifications = append(w.Notifications, n)
+		}
+	}
+	return w
 }
 
 // Sorted is the notifications in the one order they're listed in: those
@@ -216,10 +261,21 @@ func Add(path string, n Notification, now time.Time, keep Keep) (Notification, e
 	n.ID, n.At = now.UTC().Format("20060102T150405")+"-"+hex.EncodeToString(b), now
 	n.AcknowledgedAt = nil
 	err := update(path, func(f *File) {
+		if n.Setup {
+			f.Notifications = slices.DeleteFunc(f.Notifications, IsSetup)
+		}
 		f.Notifications = prune(append(f.Notifications, n), keep, now)
 	})
 	return n, err
 }
+
+// DropSetup removes the setup notifications.
+func DropSetup(path string) error {
+	return update(path, func(f *File) { f.Notifications = slices.DeleteFunc(f.Notifications, IsSetup) })
+}
+
+// IsSetup is whether it's about setup having steps left: this core's own, never another's to show.
+func IsSetup(n Notification) bool { return n.Setup }
 
 // Prune drops what keep doesn't keep (lowering the settings takes effect
 // without waiting for a new notification). Nothing to drop, it writes

@@ -13,6 +13,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
@@ -25,9 +26,11 @@ import (
 
 // WatcherInfo is one row of `watchers list --json`.
 type WatcherInfo struct {
-	Name        string `json:"name"`
-	Path        string `json:"path"`
-	Description string `json:"description,omitempty"`
+	Name        string                `json:"name"`
+	Remote      string                `json:"remote,omitempty"`
+	RemoteState runstatus.RemoteState `json:"remoteState,omitempty" jsonschema:"enum=connected,enum=unreachable,enum=incompatible"`
+	Path        string                `json:"path"`
+	Description string                `json:"description,omitempty"`
 	// Mode is poll (run every interval) or stream (one long-lived process).
 	Mode string `json:"mode" jsonschema:"enum=poll,enum=stream"`
 	// Interval and Timeout are a poll watcher's: how often it runs, and how
@@ -61,6 +64,8 @@ type WatcherInfo struct {
 	// what the scheduler last found: it isn't started while one isn't
 	// granted. Absent when none.
 	Permissions []engine.PermissionNeed `json:"permissions,omitempty"`
+	// Actions are what this core takes on it now (sign-in: `auth login <name> --kind watcher`).
+	Actions []string `json:"actions,omitempty" jsonschema:"enum=turn-on,enum=pause,enum=resume,enum=sign-in,enum=delete"`
 	// Events are the events it declares it prints, in its file's order,
 	// each with its label and the hooks that act on it. Absent when it
 	// declares none: it may print any type (Hint says so).
@@ -68,6 +73,10 @@ type WatcherInfo struct {
 	// Hint is a nudge about how it's written that doesn't keep it from
 	// running (it doesn't declare its events): never a problem.
 	Hint string `json:"hint,omitempty"`
+}
+
+func (w WatcherInfo) rowState() rowState {
+	return rowState{watcherRow, w.Enabled, w.Trusted, !w.Trusted, len(w.Secrets) > 0}
 }
 
 // WatcherDetail is `watchers show --json`: a watcher with its description
@@ -151,6 +160,7 @@ func watcherInfo(a *engine.App, w watchers.Watcher, all []engine.Runnable) Watch
 		info.Events = engine.WatcherEvents(w, all)
 	}
 	info.Hint = engine.WatcherHint(w)
+	info.Actions = origin{}.actions(info.rowState())
 	if st, err := watchers.LoadState(a.Layout.WatcherState()); err == nil {
 		if ws := st.Watchers[w.Name]; ws != nil {
 			info.LastPollAt, info.StartedAt, info.LastEventAt = ws.LastPollAt, ws.StartedAt, ws.LastEventAt
@@ -161,21 +171,28 @@ func watcherInfo(a *engine.App, w watchers.Watcher, all []engine.Runnable) Watch
 }
 
 func newWatchersListCmd() *cobra.Command {
+	var scope listScope
 	cmd := &cobra.Command{
 		Use:         "list",
 		Short:       "List watchers: their mode, trust, the hooks listening and how they last went",
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			ws, broken, err := a.Watchers()
+			rows, err := scoped(cmd, a, scope, "watchers", func() ([]WatcherInfo, error) {
+				ws, broken, err := a.Watchers()
+				if err != nil {
+					return nil, err
+				}
+				warnBroken(cmd, broken)
+				all, _, _ := a.Hooks()
+				rows := make([]WatcherInfo, 0, len(ws))
+				for _, w := range ws {
+					rows = append(rows, watcherInfo(a, w, all))
+				}
+				return rows, nil
+			})
 			if err != nil {
 				return err
-			}
-			warnBroken(cmd, broken)
-			all, _, _ := a.Hooks()
-			rows := make([]WatcherInfo, 0, len(ws))
-			for _, w := range ws {
-				rows = append(rows, watcherInfo(a, w, all))
 			}
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), rows)
@@ -193,12 +210,13 @@ func newWatchersListCmd() *cobra.Command {
 				if hooksText == "" {
 					hooksText = "-"
 				}
-				fmt.Fprintf(tw, "%s\t%s\t%v\t%v\t%s\t%s\n", w.Name, w.Mode, w.Enabled, w.Trusted, hooksText, oneLine(w.Error, 50))
+				fmt.Fprintf(tw, "%s\t%s\t%v\t%v\t%s\t%s\n", rowName(w.Name, w.RemoteState), w.Mode, w.Enabled, w.Trusted, hooksText, oneLine(w.Error, 50))
 			}
 			return tw.Flush()
 		}),
 	}
 	jsonFlag(cmd.Flags(), []WatcherInfo{})
+	scope.flags(cmd)
 	return cmd
 }
 
@@ -209,11 +227,16 @@ func newWatchersShowCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Args:        cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			w, err := a.FindWatcher(args[0])
+			d, err := remoteOr(cmd, a, args, func() (WatcherDetail, error) {
+				w, err := a.FindWatcher(args[0])
+				if err != nil {
+					return WatcherDetail{}, err
+				}
+				return WatcherDetail{WatcherInfo: watcherInfo(a, w, nil), Source: w.Source}, nil
+			})
 			if err != nil {
 				return err
 			}
-			d := WatcherDetail{WatcherInfo: watcherInfo(a, w, nil), Source: w.Source}
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), d)
 			}
@@ -242,7 +265,7 @@ func newWatchersShowCmd() *cobra.Command {
 		}),
 	}
 	jsonFlag(cmd.Flags(), WatcherDetail{})
-	return cmd
+	return forwarded(cmd)
 }
 
 func newWatchersAddCmd(update bool) *cobra.Command {
@@ -310,7 +333,7 @@ func newWatchersDeleteCmd() *cobra.Command {
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			name := args[0]
 			var keys []string
-			if s, ok := a.FindSignIn(name); ok && s.Kind == "watcher" {
+			if s, ok := a.FindSignInOf(name, "watcher"); ok {
 				for _, sec := range s.Secrets {
 					keys = append(keys, sec.Key)
 				}

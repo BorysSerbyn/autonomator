@@ -41,7 +41,9 @@ struct RoutineDetailView: View {
                     PermissionsBanner(name: model.name, permissions: detail.permissions ?? [], granter: model.granter)
                 }
                 Picker("Show", selection: $model.tab) {
-                    ForEach(model.tabs) { Text($0.rawValue).tag($0) }
+                    ForEach(model.tabs) { tab in
+                        Text(tab.rawValue).tag(tab).disabled(model.detail?.offers(tab: tab.rawValue) != true)
+                    }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -77,13 +79,13 @@ struct RoutineDetailView: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: 12) {
-            HealthDot(health: model.entry?.health, size: 12)
+            HealthDot(health: model.health, size: 12)
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.name).font(.title2.weight(.semibold))
-                if let summary = model.entry?.summary {
+                if let summary = model.summary {
                     Text(summary)
                         .font(.subheadline)
-                        .foregroundStyle(model.entry?.health == "error" ? Color.red : Color.secondary)
+                        .foregroundStyle(model.health == "error" ? Color.red : Color.secondary)
                         .textSelection(.enabled)
                 }
             }
@@ -97,12 +99,15 @@ struct RoutineDetailView: View {
             Button(role: .destructive, action: model.stop) {
                 PendingLabel(pending: model.pending, actions: ["stop"], title: "Stop", systemImage: "stop.fill")
             }
-            .help("Stop the run in progress (or waiting for its turn); it's recorded as stopped")
+            .offered(
+                model.can("stop"), on: model.detail,
+                help: "Stop the run in progress (or waiting for its turn); it's recorded as stopped")
         } else {
             Menu {
                 Button("Dry Run") { model.runNow(dryRun: true) }
-                    .help(
-                        model.detail?.program?.dryRunText
+                    .offered(
+                        model.can("dry-run"), on: model.detail,
+                        help: model.detail?.program?.dryRunText
                             ?? "Run it with every write intercepted: nothing is posted or changed")
                 if let program = model.detail?.program {
                     // What a program's dry run is, under it: it depends on whether it writes.
@@ -114,37 +119,29 @@ struct RoutineDetailView: View {
                 PendingLabel(
                     pending: model.pending, actions: ["run", "dry-run"], title: "Run Now", systemImage: "play.fill")
             } primaryAction: {
-                model.runNow(dryRun: false)
+                if model.can("run") { model.runNow(dryRun: false) }
             }
             .fixedSize()
-            .help(runHelp)
+            .offered(model.can("run") || model.can("dry-run"), on: model.detail, help: runHelp)
         }
         if let detail = model.detail {
-            if detail.turnOn == true {
-                Button(action: model.startTurnOn) {
-                    Label("Turn On…", systemImage: "power")
-                }
-                .buttonStyle(.borderedProminent)
-                .help("Review what it can reach, then turn it on")
-            } else if detail.enabled {
-                Button {
-                    model.setPaused(true)
-                } label: {
-                    PendingLabel(pending: model.pending, actions: ["pause"], title: "Pause", systemImage: "pause.fill")
-                }
-                .help("Stop running it on its schedule")
-            }
+            StateToggle(
+                row: detail, pending: model.pending,
+                turnOnHelp: "Review what it can reach, then turn it on", pauseHelp: "Stop running it on its schedule",
+                resumeHelp: "Run it on its schedule again", turnOn: model.startTurnOn, setPaused: model.setPaused)
         }
         Menu {
-            if model.detail?.turnOn == false, model.detail?.enabled == false {
-                Button("Resume") { model.setPaused(false) }
-            }
             Button("Export Logs…") { Task { await model.bugReport.exportLogs() } }
-                .help("Save its latest runs' logs as a zip, secrets redacted, and show it in Finder")
+                .offered(
+                    model.can("logs"), on: model.detail,
+                    help: "Save its latest runs' logs as a zip, secrets redacted, and show it in Finder")
             Button("Report a Bug…", action: model.bugReport.start)
-                .help("Open a new issue on GitHub about it, filled in, to submit from your own account")
+                .offered(
+                    model.can("report"), on: model.detail,
+                    help: "Open a new issue on GitHub about it, filled in, to submit from your own account")
             Divider()
             Button("Delete…", role: .destructive) { confirmingDelete = true }
+                .offered(model.can("delete"), on: model.detail)
         } label: {
             Image(systemName: "ellipsis.circle")
         }
@@ -271,6 +268,7 @@ struct RoutineAccess: View {
             builtinTools: surface?.builtinTools ?? detail.builtinTools, folder: surface?.folder ?? detail.folder,
             program: model.trustReview?.program ?? detail.program,
             review: model.trustReview, error: model.trustError, trust: nil, working: model.working)
+        guard model.can("sign-in") else { return view }
         view.signIn = SignInAction(working: model.signingIn != nil, error: model.signInError) { [model] in
             model.signIn(model.name)
         }

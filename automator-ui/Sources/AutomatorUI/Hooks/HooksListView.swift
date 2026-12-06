@@ -51,7 +51,7 @@ final class HooksModel: ObservableObject {
         let shape = { (s: RunStatus?) in
             s?.hooks?.map { [$0.name, $0.lastRun?.outcome.rawValue, String($0.enabled), $0.problem] }
         }
-        let changed = shape(self.status) != shape(status)
+        let changed = shape(self.status) != shape(status) || self.status?.rowsRevisions != status?.rowsRevisions
         self.status = status
         if changed { load() }
     }
@@ -99,38 +99,46 @@ struct HooksListView: View {
     @ViewBuilder private var hooks: some View {
         if let error = model.loadError {
             Banner(title: "Couldn't read the hooks", message: error, systemImage: "xmark.octagon.fill", tint: .red)
-        } else if model.loaded && model.hooks.isEmpty {
-            SettingsCard {
-                Text("No hooks.").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(24)
-            }
-        } else if !model.hooks.isEmpty {
-            SettingsCard {
-                ForEach(Array(model.hooks.enumerated()), id: \.element.name) { index, hook in
-                    if index > 0 { Divider().padding(.leading, 38) }
-                    HStack(spacing: 0) {
-                        HookListRow(hook: hook, status: model.status?.hook(hook.name)) { openHook(hook.name) }
-                        if hook.turnOn == true { TurnOnButton { turnOn(hook.name) } }
-                    }
+        } else {
+            let sections = RemoteSection.grouped(model.hooks)
+            if model.loaded && sections[0].rows.isEmpty {
+                SettingsCard {
+                    Text("No hooks.").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(24)
                 }
+            } else if !sections[0].rows.isEmpty {
+                RowsCard(rows: sections[0].rows, row: hookRow)
             }
+            RemoteSectionsView(sections: Array(sections.dropFirst()), status: model.status, row: hookRow)
+        }
+    }
+
+    private func hookRow(_ hook: HookInfo) -> some View {
+        HStack(spacing: 0) {
+            HookListRow(hook: hook, status: model.status?.hook(hook.name)) { openHook(hook.name) }
+            if hook.can("turn-on") { TurnOnButton { turnOn(hook.name) } }
         }
     }
 
     @ViewBuilder private var watchers: some View {
         if let error = model.watchersError {
             Banner(title: "Couldn't read the watchers", message: error, systemImage: "xmark.octagon.fill", tint: .red)
-        } else if model.loaded && model.watchers.isEmpty {
-            SettingsCard {
-                Text("No watchers.").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(24)
-            }
-        } else if !model.watchers.isEmpty {
-            SettingsCard {
-                ForEach(Array(model.watchers.enumerated()), id: \.element.name) { index, watcher in
-                    if index > 0 { Divider().padding(.leading, SettingsMetrics.rowInset) }
-                    WatcherListRow(watcher: watcher) { openWatcher(watcher.name) }
+        } else {
+            let sections = RemoteSection.grouped(model.watchers)
+            if model.loaded && sections[0].rows.isEmpty {
+                SettingsCard {
+                    Text("No watchers.").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(24)
                 }
+            } else if !sections[0].rows.isEmpty {
+                RowsCard(rows: sections[0].rows, dividerInset: SettingsMetrics.rowInset, row: watcherRow)
             }
+            RemoteSectionsView(
+                sections: Array(sections.dropFirst()), status: model.status, dividerInset: SettingsMetrics.rowInset,
+                row: watcherRow)
         }
+    }
+
+    private func watcherRow(_ watcher: WatcherInfo) -> some View {
+        WatcherListRow(watcher: watcher) { openWatcher(watcher.name) }
     }
 }
 
@@ -143,8 +151,10 @@ struct HookListRow: View {
     let open: () -> Void
 
     var body: some View {
+        let health = hook.shownHealth(status)
+        let summary = hook.shownSummary(status)
         ListRow(help: "Show \(hook.name)", open: open) {
-            HealthDot(health: status?.health, size: 10)
+            HealthDot(health: health, size: 10)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(hook.name).font(.title3.weight(.semibold))
@@ -164,15 +174,15 @@ struct HookListRow: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let summary = status?.summary {
+            if let summary {
                 Text(summary)
                     .font(.subheadline)
-                    .foregroundStyle(status?.health == "error" ? Color.red : Color.secondary)
+                    .foregroundStyle(health == "error" ? Color.red : Color.secondary)
                     .lineLimit(1)
             }
         }
         .copyMenu(
-            CopyItem(title: "Copy Status", text: status?.summary),
+            CopyItem(title: "Copy Status", text: summary),
             CopyItem(title: "Copy Reason", text: (status?.lastRun ?? hook.lastRun)?.reason))
     }
 }

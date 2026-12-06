@@ -42,8 +42,8 @@ func SourceLatest(ctx context.Context, dir string) (string, error) {
 // BuildInstall builds and installs tag (buildSteps, per OS) in a temporary
 // git worktree, so the checkout itself (and any work in progress there) is
 // never touched. SOURCE_DIR tells the build which checkout future updates use.
-func BuildInstall(ctx context.Context, dir, tag string, out io.Writer) error {
-	steps, err := buildSteps(dir)
+func BuildInstall(ctx context.Context, dir, tag string, out io.Writer, installerArgs ...string) error {
+	steps, err := buildSteps(dir, installerArgs)
 	if err != nil {
 		return err
 	}

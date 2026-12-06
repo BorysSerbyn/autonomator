@@ -1,6 +1,7 @@
 package runstatus
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -271,7 +272,100 @@ func assess(s *Status, now time.Time) (Health, []Reason) {
 			Text: fmt.Sprintf("%s (%s %s to it)", watcherProblems[w], andList(hooks), verb)})
 		wrong++
 	}
+	for _, r := range s.Remotes {
+		if down(r) {
+			reasons = append(reasons, remoteDown(r, now))
+			wrong++
+			continue
+		}
+		for _, why := range r.Reasons {
+			reasons = append(reasons, onRemote(r.Name, why))
+		}
+		switch r.Health {
+		case HealthError:
+			if len(r.Reasons) == 0 {
+				reasons = append(reasons, Reason{Remote: r.Name, Text: r.Name + " has a problem"})
+			}
+			wrong++
+		case HealthAttention:
+			attention = true
+		case HealthOK:
+			verdict = HealthOK
+		}
+	}
 	return overall(wrong > 0, attention, verdict), reasons
+}
+
+func down(r Remote) bool { return r.State != RemoteConnected || !r.SchedulerAlive }
+
+func remoteDown(r Remote, now time.Time) Reason {
+	why := Reason{Remote: r.Name, Detail: r.Problem}
+	switch r.State {
+	case RemoteUnreachable:
+		why.Text = fmt.Sprintf("%s can't be reached (since %s)", r.Name, when(r.Since, now))
+	case RemoteIncompatible:
+		why.Text = fmt.Sprintf("%s runs an incompatible version (since %s)", r.Name, when(r.Since, now))
+	case RemoteConnected:
+		why.Text = r.Name + "'s scheduler isn't running"
+	default:
+		why.Text = r.Name + " isn't connected"
+	}
+	return why
+}
+
+func onRemote(remote string, why Reason) Reason {
+	why.Remote, why.Text, why.Setup = remote, remote+": "+why.Text, false
+	for _, name := range []*string{&why.Routine, &why.Run, &why.Watcher} {
+		if *name != "" {
+			*name = remote + ":" + *name
+		}
+	}
+	return why
+}
+
+func normalized(r Remote) Remote {
+	if r.State == RemoteConnected {
+		r.LastSeen = nil
+	}
+	if down(r) {
+		r.Health, r.Reasons = HealthError, nil
+	}
+	return r
+}
+
+// SetRemotes records the remotes' states; unchanged, it writes nothing.
+func SetRemotes(path string, remotes []Remote, now time.Time) error {
+	list := make([]Remote, 0, len(remotes))
+	for _, r := range remotes {
+		list = append(list, normalized(r))
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
+	return atomicfile.Locked(path, func() error {
+		s, err := Load(path)
+		if err != nil {
+			return err
+		}
+		was, _ := json.Marshal(s.Remotes)
+		if is, _ := json.Marshal(list); bytes.Equal(was, is) || len(s.Remotes)+len(list) == 0 {
+			return nil
+		}
+		s.Remotes = list
+		recompute(s, now)
+		return atomicfile.WriteJSON(path, s)
+	})
+}
+
+// SchedulerAlive is whether the scheduler's heartbeat still holds at now.
+func (s *Status) SchedulerAlive(now time.Time) bool {
+	return s.ValidUntil != nil && !now.After(*s.ValidUntil)
+}
+
+// Own is the status of this core alone, without its remotes.
+func (s *Status) Own(now time.Time) *Status {
+	own := *s
+	own.Routines, own.Hooks, own.Remotes = slices.Clone(s.Routines), slices.Clone(s.Hooks), nil
+	recompute(&own, now)
+	return &own
 }
 
 // turnOnOnly is whether all that's wrong with an entry is that it, or its
@@ -435,13 +529,16 @@ func SetSetup(path string, left []string, now time.Time) error {
 	return update(path, now, func(s *Status) { s.SetupLeft = left })
 }
 
-// SetWaiting records the notifications waiting to be acknowledged, as
-// waiting gives them: called under the run-status lock, so the last of
-// several writers records what the notifications file says last.
-// Unchanged, it writes nothing.
+// WaitingShown is how many of the notifications waiting the status lists.
+const WaitingShown = 50
+
+// SetWaiting records how many notifications wait to be acknowledged, and the
+// first WaitingShown of them, as waiting gives them (oldest first): called
+// under the run-status lock, so the last of several writers records what the
+// notifications file says last. Unchanged, it writes nothing.
 func SetWaiting(path string, waiting func() ([]Waiting, error), now time.Time) error {
 	return atomicfile.Locked(path, func() error {
-		list, err := waiting()
+		all, err := waiting()
 		if err != nil {
 			return err
 		}
@@ -449,10 +546,11 @@ func SetWaiting(path string, waiting func() ([]Waiting, error), now time.Time) e
 		if err != nil {
 			return err
 		}
-		if slices.Equal(s.Waiting, list) {
+		list := all[:min(len(all), WaitingShown)]
+		if slices.Equal(s.Waiting, list) && s.PendingAcknowledgements == len(all) {
 			return nil
 		}
-		s.Waiting = list
+		s.Waiting, s.PendingAcknowledgements = list, len(all)
 		recompute(s, now)
 		return atomicfile.WriteJSON(path, s)
 	})
@@ -512,7 +610,6 @@ func recompute(s *Status, now time.Time) {
 	for i := range s.Hooks {
 		s.Hooks[i].Health, s.Hooks[i].Summary = hookState(s.Hooks[i], now)
 	}
-	s.PendingAcknowledgements = len(s.Waiting)
 	s.Health, s.Reasons = assess(s, now)
 	s.Summary = summary(s.Health)
 	s.Busy = busy(s, now)

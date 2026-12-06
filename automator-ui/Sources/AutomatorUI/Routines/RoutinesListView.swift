@@ -37,10 +37,12 @@ final class RoutinesModel: ObservableObject {
     /// A new run status. The list itself changes only with what the routines
     /// are (a run finishing, a routine paused or deleted), so it's re-read then.
     func update(_ status: RunStatus?) {
-        let before = self.status?.routines.map { [$0.name, $0.lastRun?.outcome.rawValue, String($0.enabled)] }
-        let after = status?.routines.map { [$0.name, $0.lastRun?.outcome.rawValue, String($0.enabled)] }
+        let shape = { (s: RunStatus?) in
+            s?.routines.map { [$0.name, $0.lastRun?.outcome.rawValue, String($0.enabled)] }
+        }
+        let changed = shape(self.status) != shape(status) || self.status?.rowsRevisions != status?.rowsRevisions
         self.status = status
-        if before != after { load() }
+        if changed { load() }
     }
 }
 
@@ -64,27 +66,19 @@ struct RoutinesListView: View {
                     Banner(
                         title: "Couldn't read the routines", message: error, systemImage: "xmark.octagon.fill",
                         tint: .red)
-                } else if model.loaded && model.routines.isEmpty {
-                    SettingsCard {
-                        Text("No routines installed.")
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity)
-                            .padding(24)
-                    }
-                } else if !model.routines.isEmpty {
-                    SettingsCard {
-                        ForEach(Array(model.routines.enumerated()), id: \.element.name) { index, routine in
-                            if index > 0 { Divider().padding(.leading, 38) }
-                            HStack(spacing: 0) {
-                                RoutineListRow(routine: routine, status: model.status?.routine(routine.name)) {
-                                    openRoutine(routine.name)
-                                }
-                                if routine.turnOn == true {
-                                    TurnOnButton { turnOn(routine.name) }
-                                }
-                            }
+                } else {
+                    let sections = RemoteSection.grouped(model.routines)
+                    if model.loaded && sections[0].rows.isEmpty {
+                        SettingsCard {
+                            Text("No routines installed.")
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity)
+                                .padding(24)
                         }
+                    } else if !sections[0].rows.isEmpty {
+                        RowsCard(rows: sections[0].rows, row: row)
                     }
+                    RemoteSectionsView(sections: Array(sections.dropFirst()), status: model.status, row: row)
                 }
             }
             .padding(20)
@@ -93,6 +87,17 @@ struct RoutinesListView: View {
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .frame(minWidth: 520, idealWidth: 600, minHeight: 320, idealHeight: 460)
+    }
+
+    private func row(_ routine: RoutineInfo) -> some View {
+        HStack(spacing: 0) {
+            RoutineListRow(routine: routine, status: model.status?.routine(routine.name)) {
+                openRoutine(routine.name)
+            }
+            if routine.can("turn-on") {
+                TurnOnButton { turnOn(routine.name) }
+            }
+        }
     }
 
     private var header: some View {
@@ -117,9 +122,11 @@ struct RoutineListRow: View {
     @State private var hovering = false
 
     var body: some View {
+        let health = routine.shownHealth(status)
+        let summary = routine.shownSummary(status)
         Button(action: open) {
             HStack(alignment: .center, spacing: 12) {
-                HealthDot(health: status?.health, size: 10)
+                HealthDot(health: health, size: 10)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
                         Text(routine.name).font(.title3.weight(.semibold))
@@ -140,10 +147,10 @@ struct RoutineListRow: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if let summary = status?.summary {
+                if let summary {
                     Text(summary)
                         .font(.subheadline)
-                        .foregroundStyle(status?.health == "error" ? Color.red : Color.secondary)
+                        .foregroundStyle(health == "error" ? Color.red : Color.secondary)
                         .lineLimit(1)
                 }
                 Image(systemName: "chevron.right")
@@ -159,7 +166,7 @@ struct RoutineListRow: View {
         .onHover { hovering = $0 }
         .help("Show \(routine.name)")
         .copyMenu(
-            CopyItem(title: "Copy Status", text: status?.summary),
+            CopyItem(title: "Copy Status", text: summary),
             CopyItem(title: "Copy Reason", text: (status?.lastRun ?? routine.lastRun)?.reason))
     }
 }

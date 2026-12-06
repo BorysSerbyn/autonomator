@@ -381,8 +381,25 @@ func keepFresh(occ trigger.Occurrence, staleness time.Duration, now time.Time) (
 // Fire runs a hook for an event given by hand (a sample: `hooks fire`), as a
 // watcher's would, but now and whatever its staleness and rate.
 func (a *App) Fire(ctx context.Context, x Runnable, ev watchers.Event, o RunOptions) (*RunResult, error) {
+	ev, err := a.fired(x, ev)
+	if err != nil {
+		return nil, err
+	}
+	o.Occurrence = EventOccurrence(trigger.Manual, ev)
+	return a.Run(ctx, x, o)
+}
+
+// CheckFire is why x can't be fired with ev now, before it's started.
+func (a *App) CheckFire(x Runnable, ev watchers.Event, dryRun bool) error {
+	if _, err := a.fired(x, ev); err != nil {
+		return err
+	}
+	return a.CheckRun(x, dryRun)
+}
+
+func (a *App) fired(x Runnable, ev watchers.Event) (watchers.Event, error) {
 	if _, ok := x.(*hook); !ok {
-		return nil, fmt.Errorf("%s isn't a hook", x.Name())
+		return ev, fmt.Errorf("%s isn't a hook", x.Name())
 	}
 	if ev.Watcher == "" {
 		h, _ := AsHook(x)
@@ -390,10 +407,9 @@ func (a *App) Fire(ctx context.Context, x Runnable, ev watchers.Event, o RunOpti
 	}
 	// As the watcher's would be: one of a type it doesn't print is dropped.
 	if w, err := a.FindWatcher(ev.Watcher); err == nil && !w.Declares(ev.Type) {
-		return nil, fmt.Errorf("the watcher %s doesn't print %s events: it declares %s", w.Name, ev.Type, declaredText(w))
+		return ev, fmt.Errorf("the watcher %s doesn't print %s events: it declares %s", w.Name, ev.Type, declaredText(w))
 	}
-	o.Occurrence = EventOccurrence(trigger.Manual, ev)
-	return a.Run(ctx, x, o)
+	return ev, nil
 }
 
 // takenElsewhere says what else has name ("" when nothing does) besides

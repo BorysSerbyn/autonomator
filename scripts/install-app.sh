@@ -6,7 +6,7 @@
 # `<COMMAND> uninstall` and the Homebrew cask and formula all run it.
 #
 # Usage:
-#   install-app.sh install [--to <path>]
+#   install-app.sh install [--to <path>] [--server]
 #       Copies this app into place, links the CLI into $BIN_DIR and sets up and
 #       (re)starts the login items. --to replaces the app at <path> instead
 #       (`update`), leaving the CLI link as it is.
@@ -64,6 +64,7 @@ main() {
   root=$(cd "$here/../.." && pwd)
   # OS (macos|linux), NAME, COMMAND, FOLDER, VERSION, BUNDLE_ID, UI_LABEL,
   # SCHED_LABEL, KEYCHAIN_SERVICE
+  unset INSTALL_KIND
   # shellcheck source=/dev/null
   . "$here/install.env"
   # The former names (empty: the app was never renamed), and what derives
@@ -83,16 +84,19 @@ main() {
   local action=${1:-}
   [ $# -gt 0 ] && shift
   to="" purge="" config="" files_only=${AUTONO_INSTALL_FILES_ONLY:-}
+  INSTALL_KIND=${INSTALL_KIND:-desktop}
   while [ $# -gt 0 ]; do
     case $1 in
       --to) to=$2; shift 2 ;;
       --purge) purge=1; shift ;;
       --config) config=$2; shift 2 ;;
       --files-only) files_only=1; shift ;;
+      --server) INSTALL_KIND=server; shift ;;
       *) die "unknown option $1" ;;
     esac
   done
 
+  [ "$INSTALL_KIND" != server ] || [ "$OS" = linux ] || die "a server is installed on Linux only"
   BIN_DIR=${BIN_DIR:-$HOME/.local/bin}
   if [ "$OS" = macos ]; then
     INSTALL_DIR=${INSTALL_DIR:-$HOME/Applications}
@@ -112,7 +116,7 @@ main() {
     install) install_app ;;
     login-items) login_items_replacing_former "$root" ;;
     uninstall) uninstall_app ;;
-    *) die "usage: install-app.sh install [--to <path>] | login-items | uninstall [--purge] [--config <file>]" ;;
+    *) die "usage: install-app.sh install [--to <path>] [--server] | login-items | uninstall [--purge] [--config <file>]" ;;
   esac
 }
 
@@ -147,14 +151,29 @@ install_app() {
     fi
     rm -rf "$dest.old"
   fi
+  record_kind "$dest"
   if [ -n "$link" ]; then
     mkdir -p "$BIN_DIR"
     ln -sfn "$dest/$core_rel" "$BIN_DIR/$COMMAND"
   fi
   replace_former "$dest" "$former"
   login_items "$dest"
-  echo "Installed $NAME $VERSION: $dest"
+  echo "Installed $NAME $VERSION ($INSTALL_KIND): $dest"
   if [ -n "$link" ]; then echo "CLI: $BIN_DIR/$COMMAND"; fi
+}
+
+record_kind() {
+  [ "$OS" = linux ] || return 0
+  local env="$1/${here#"$root"/}/install.env"
+  grep -v '^INSTALL_KIND=' "$env" > "$env.new" || true
+  echo "INSTALL_KIND=$INSTALL_KIND" >> "$env.new"
+  mv "$env.new" "$env"
+  [ "$INSTALL_KIND" = server ] || return 0
+  if system; then
+    stop_tray "$1/bin/automator-tray"
+    close_windows "$1/bin/automator-windows"
+  fi
+  rm -f "$1/bin/automator-tray" "$1/bin/automator-windows"
 }
 
 # --- An install made under the former names --------------------------------
@@ -357,8 +376,13 @@ login_items() {
     echo "Login items: $UI_LABEL, $SCHED_LABEL (scheduler log: $logs/scheduler.log)"
   else
     install_scheduler "$app"
-    install_tray "$app"
-    install_menu_entry "$app"
+    if [ "$INSTALL_KIND" = server ]; then
+      [ -z "$UI_LABEL" ] || rm -f "$(autostart_entry)"
+      remove_menu_entry
+    else
+      install_tray "$app"
+      install_menu_entry "$app"
+    fi
   fi
 }
 
@@ -437,7 +461,8 @@ scheduler_notes() {
       "so the scheduler would read another config folder than \`$COMMAND\` here. Set it the same for both" \
       "(e.g. in ~/.config/environment.d/), log in again, and reinstall." >&2
   fi
-  if ! graphical_session && [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null)" = no ]; then
+  if { [ "$INSTALL_KIND" = server ] || ! graphical_session; } &&
+    [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null)" = no ]; then
     echo "Note: the scheduler runs only while you're logged in. To run routines when you're not," \
       "keep your user session running: \`sudo loginctl enable-linger $(id -un)\`." >&2
   fi
@@ -723,7 +748,7 @@ uninstall_app() {
       if [ -L "$former_link" ] && [ ! -e "$former_link" ]; then rm -f "$former_link"; fi
     fi
     if [ "$OS" = macos ]; then rm -rf "$HOME/Library/Logs/$FOLDER"; fi
-    if system; then purge_secrets; fi
+    if system && [ "$INSTALL_KIND" != server ]; then purge_secrets; fi
   fi
   # The CLI link, only if it's ours (compared resolved: /var is /private/var on macOS).
   local link="$BIN_DIR/$COMMAND" target
@@ -732,6 +757,11 @@ uninstall_app() {
     if [ "$(cd "$(dirname "$target")" 2>/dev/null && pwd -P)/$(basename "$target")" = "$(cd "$(dirname "$core")" && pwd -P)/$(basename "$core")" ]; then
       rm -f "$link"
     fi
+  fi
+  local mux="$HOME/.ssh/$COMMAND"
+  if [ -d "$mux" ]; then
+    find "$mux" -maxdepth 1 -type s -exec rm -f {} + 2>/dev/null || true
+    rmdir "$mux" 2>/dev/null || true
   fi
   rm -rf "$root"
   echo "Uninstalled $NAME $VERSION."

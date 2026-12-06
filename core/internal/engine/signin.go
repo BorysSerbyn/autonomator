@@ -2,7 +2,8 @@ package engine
 
 import (
 	"errors"
-	"sort"
+	"slices"
+	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
@@ -53,12 +54,14 @@ type Secret struct {
 // keys, the configured servers, the in-process plugins that declare secrets,
 // and the programs that do.
 func (a *App) SignIns() []SignIn {
+	protocol := agent.AnthropicProtocol
+	if vals, err := a.Settings(); err == nil {
+		protocol = agent.APIProtocol(vals.String(APIURLSetting))
+	}
 	out := []SignIn{
-		{Name: "anthropic", Kind: "api-key", Secrets: []Secret{{Key: AnthropicKey, Label: "your Anthropic API key"}}},
+		apiSignIn(protocol),
 		{Name: "claude-code", Kind: "token", Optional: true,
 			Secrets: []Secret{{Key: ClaudeCodeTokenKey, Label: "the token printed by `claude setup-token`"}}},
-		{Name: agent.LocalProvider, Kind: "api-key", Optional: true,
-			Secrets: []Secret{{Key: LocalKey, Former: []string{formerLocalKey}, Label: "the local model server's API key"}}},
 	}
 	for name, srv := range a.Config.MCPServers {
 		s := SignIn{Name: name, Kind: "local", OAuth: config.OAuth(srv), Pairing: srv.Pairing}
@@ -128,22 +131,48 @@ func (a *App) SignIns() []SignIn {
 		}
 		out[i].AccountOf = a.Accounts[out[i].Name]
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	slices.SortStableFunc(out, func(x, y SignIn) int { return strings.Compare(x.Name, y.Name) })
 	return out
 }
 
-// FindSignIn is the sign-in a name names (the local server's former name
-// too).
+// FindSignIn is the sign-in a name names (the first in SignIns' order when
+// several of different kinds have it); api's former names name the key of
+// the protocol each spoke.
 func (a *App) FindSignIn(name string) (SignIn, bool) {
-	if name == agent.FormerLocalProvider {
-		name = agent.LocalProvider
+	return a.FindSignInOf(name, "")
+}
+
+// FindSignInOf is the sign-in of a kind a name names; any kind when kind is empty.
+func (a *App) FindSignInOf(name, kind string) (SignIn, bool) {
+	if kind == "" {
+		switch name {
+		case "anthropic":
+			return apiSignIn(agent.AnthropicProtocol), true
+		case agent.LocalProvider, agent.FormerLocalProvider:
+			return apiSignIn(agent.OpenAIProtocol), true
+		}
 	}
 	for _, s := range a.SignIns() {
-		if s.Name == name {
+		if s.Name == name && (kind == "" || s.Kind == kind) {
 			return s, true
 		}
 	}
 	return SignIn{}, false
+}
+
+// SignInKinds are the kinds of the sign-ins named name, in SignIns' order.
+func (a *App) SignInKinds(name string) []string {
+	var out []string
+	for _, s := range a.SignIns() {
+		if s.Name == name {
+			out = append(out, s.Kind)
+		}
+	}
+	return out
+}
+
+func (a *App) signInTaken(name, kind string) bool {
+	return slices.ContainsFunc(a.SignInKinds(name), func(k string) bool { return k != kind })
 }
 
 // Stored is the secret's value and whether it's stored, under its key or

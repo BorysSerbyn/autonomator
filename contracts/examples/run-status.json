@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "updatedAt": "2026-11-17T08:05:00Z",
   "validUntil": "2026-11-17T08:06:00Z",
   "health": "error",
@@ -30,6 +30,24 @@
       "routine": "standup",
       "text": "standup needs a sign-in",
       "detail": "tracker: token expired"
+    },
+    {
+      "text": "homelab can't be reached (since today 07:50)",
+      "detail": "ssh: connect to host homelab port 22: Connection refused",
+      "remote": "homelab"
+    }
+  ],
+  "remotes": [
+    {
+      "name": "homelab",
+      "state": "unreachable",
+      "since": "2026-11-17T07:50:00Z",
+      "lastSeen": "2026-11-17T07:49:45Z",
+      "problem": "ssh: connect to host homelab port 22: Connection refused",
+      "schedulerAlive": false,
+      "health": "error",
+      "rowsRevision": 3,
+      "notificationsRevision": 1
     }
   ]
 }

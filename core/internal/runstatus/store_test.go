@@ -1,6 +1,7 @@
 package runstatus
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -431,6 +432,16 @@ func TestWaitingNotifications(t *testing.T) {
 	set()
 	if after, _ := os.Stat(path); !after.ModTime().Equal(before.ModTime()) {
 		t.Error("an unchanged list was written")
+	}
+	many := make([]Waiting, WaitingShown+20)
+	for i := range many {
+		many[i] = Waiting{ID: fmt.Sprint(i), Title: "t"}
+	}
+	if s := set(many...); s.PendingAcknowledgements != len(many) || len(s.Waiting) != WaitingShown || s.Waiting[0].ID != "0" || s.Health != HealthAttention {
+		t.Fatalf("more than it lists: %d, %d listed", s.PendingAcknowledgements, len(s.Waiting))
+	}
+	if s := set(many[1:]...); s.PendingAcknowledgements != len(many)-1 || s.Waiting[0].ID != "1" {
+		t.Fatalf("one fewer: %d %+v", s.PendingAcknowledgements, s.Waiting[0])
 	}
 }
 
