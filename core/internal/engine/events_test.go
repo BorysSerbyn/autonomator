@@ -184,12 +184,12 @@ exit 1
 `)
 	addHook(t, a, "open-meet", hooks.DescriptionFile, recordingHook, "cat >> got.jsonl\n")
 	_, stop := startEvents(t, a)
-	waitUntil(t, "two starts' events", func() bool { return len(gotEvents(a, "open-meet")) >= 2 })
+	waitUntil(t, "two starts' events, and its stream's end recorded", func() bool {
+		st, _ := watchers.LoadState(a.Layout.WatcherState())
+		ws := st.Watchers["cal"]
+		return len(gotEvents(a, "open-meet")) >= 2 && ws != nil && strings.Contains(ws.Error, "its stream ended")
+	})
 	stop()
-	st, _ := watchers.LoadState(a.Layout.WatcherState())
-	if ws := st.Watchers["cal"]; ws == nil || !strings.Contains(ws.Error, "its stream ended") {
-		t.Fatalf("state %+v", st.Watchers["cal"])
-	}
 	x, _ := a.FindHook("open-meet")
 	rd := a.Assess(x)
 	if len(rd.Problems) != 1 || !strings.Contains(rd.Problems[0].Text, "its watcher cal is failing") {

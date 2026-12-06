@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -101,6 +102,7 @@ func (a *App) Run(ctx context.Context, x Runnable, o RunOptions) (*RunResult, er
 	live := runstatus.Run{Folder: cfg.WorkFolder}
 	withLive := func(run runstatus.Run) runstatus.Run {
 		run.SessionID, run.Folder, run.QueuedAt, run.Backend = live.SessionID, live.Folder, queuedAt, live.Backend
+		run.ID = cmp.Or(run.ID, live.ID)
 		return run
 	}
 	// record puts the run's state in run status while it waits or runs;
@@ -153,7 +155,14 @@ func (a *App) Run(ctx context.Context, x Runnable, o RunOptions) (*RunResult, er
 		return nil, ended(called, nil, err)
 	}
 	defer release()
-	started := history.Now() // the run itself starts now; waiting doesn't count
+	started := time.Now() // the run itself starts now; waiting doesn't count
+	id := history.RunID(name, started)
+	if !o.DryRun {
+		if id, err = history.Reserve(a.Layout.History(), name, started); err != nil {
+			return nil, ended(started, nil, err)
+		}
+		live.ID = id
+	}
 	if !o.StaleAfter.IsZero() && started.After(o.StaleAfter) {
 		reason := fmt.Sprintf("got its turn at %s, past its staleness (other runs took longer); not run",
 			started.Format("15:04"))
@@ -179,7 +188,7 @@ func (a *App) Run(ctx context.Context, x Runnable, o RunOptions) (*RunResult, er
 	runCtx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	res, err := x.run(runCtx, a, runContext{
-		occ: occ, started: started, dryRun: o.DryRun, log: o.Log, cfg: cfg, id: history.RunID(name, started),
+		occ: occ, started: started, dryRun: o.DryRun, log: o.Log, cfg: cfg, id: id,
 		note: func(change func(*runstatus.Run)) {
 			change(&live)
 			record(running)
@@ -209,9 +218,12 @@ func forOccurrence(run runstatus.Run, o trigger.Occurrence) runstatus.Run {
 // res is nil for a run that didn't get as far as its kind's run.
 func recordRun(a *App, name string, occ trigger.Occurrence, run runstatus.Run, res *RunResult) {
 	run = forOccurrence(run, occ)
+	if run.ID == "" {
+		run.ID, _ = history.Reserve(a.Layout.History(), name, run.StartedAt)
+	}
 	writeStatus(a, name, run)
 	e := history.Entry{
-		Routine: name, Kind: a.kindOf(name).Written(), Trigger: occ.Trigger, TriggerID: occ.ID, For: run.For,
+		ID: run.ID, Routine: name, Kind: a.kindOf(name).Written(), Trigger: occ.Trigger, TriggerID: occ.ID, For: run.For,
 		SessionID: run.SessionID, Folder: run.Folder, StartedAt: run.StartedAt, FinishedAt: run.FinishedAt,
 		Outcome: run.Outcome, Reason: run.Reason, Hook: a.IsHook(name), Events: occurrenceEvents(occ),
 	}
@@ -237,9 +249,6 @@ func runOutcome(started, finished time.Time, res *RunResult, runErr error) runst
 
 // writeStatus records a routine's (or a hook's) run in run status.
 func writeStatus(a *App, name string, run runstatus.Run) {
-	if run.ID == "" {
-		run.ID = history.RunID(name, run.StartedAt) // the history record it is (or will be)
-	}
 	record := runstatus.Record
 	if a.IsHook(name) {
 		record = runstatus.RecordHook

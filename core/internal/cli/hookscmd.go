@@ -387,7 +387,7 @@ func newHooksPauseCmd(resume bool) *cobra.Command {
 				if err != nil {
 					return HookChange{}, err
 				}
-				if err := resumable(a, x, resume && ifTrusted); err != nil {
+				if err := resumable(a, x, ifTrusted); err != nil {
 					return HookChange{}, err
 				}
 				st, err := settingsStore(cmd)
@@ -406,7 +406,9 @@ func newHooksPauseCmd(resume bool) *cobra.Command {
 		}),
 	}
 	jsonFlag(cmd.Flags(), HookChange{})
-	ifTrustedFlag(cmd, &ifTrusted)
+	if resume {
+		ifTrustedFlag(cmd, &ifTrusted)
+	}
 	return forwarded(cmd)
 }
 

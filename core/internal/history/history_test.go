@@ -155,19 +155,42 @@ func TestRunsStartedTogetherKeepTheirRecords(t *testing.T) {
 		t.Fatal(err)
 	}
 	var ids []string
+	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	for range 3 {
-		e := Entry{Routine: "quick", StartedAt: Now(), Outcome: runstatus.OutcomeSuccess}
-		if err := Save(dir, e); err != nil {
+		id, err := Reserve(dir, "quick", at)
+		if err != nil {
 			t.Fatal(err)
 		}
-		ids = append(ids, RunID(e.Routine, e.StartedAt))
+		if _, err := Get(dir, id); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("a reserved record: %v", err)
+		}
+		if l, _ := List(dir, Filter{}); len(l) != 1+len(ids) {
+			t.Fatalf("a reserved record listed: %+v", l)
+		}
+		if err := Save(dir, Entry{ID: id, Routine: "quick", StartedAt: at, Outcome: runstatus.OutcomeSuccess}); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
 	}
+	if ids[0] != "quick/2026-11-20T090000" || ids[1] != "quick/2026-11-20T090000.000000001" || ids[2] != "quick/2026-11-20T090000.000000002" {
+		t.Fatalf("%v", ids)
+	}
+	if err := Save(dir, Entry{Routine: "quick", StartedAt: at, Outcome: runstatus.OutcomeSuccess}); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := List(dir, Filter{}); len(l) != 5 {
+		t.Fatalf("saved without a reservation, it took a record of its own: %d", len(l))
+	}
+	if err := Save(dir, Entry{ID: "other/2026-11-20T090000", Routine: "quick"}); err == nil {
+		t.Fatal("saved another routine's record")
+	}
+	ids = append(ids, "quick/2026-11-20T090000.000000003")
 	page, err := ListPage(dir, Filter{Routine: "quick", Limit: 2}, "")
-	if err != nil || len(page.Runs) != 2 || page.Runs[0].ID != ids[2] || page.Runs[1].ID != ids[1] || !page.More {
+	if err != nil || len(page.Runs) != 2 || page.Runs[0].ID != ids[3] || page.Runs[1].ID != ids[2] || !page.More {
 		t.Fatalf("%v %+v", err, page)
 	}
 	rest, err := ListPage(dir, Filter{Routine: "quick"}, page.Next)
-	if err != nil || len(rest.Runs) != 2 || rest.Runs[0].ID != ids[0] || rest.Runs[1].ID != "quick/2026-11-19T092022" {
+	if err != nil || len(rest.Runs) != 3 || rest.Runs[1].ID != ids[0] || rest.Runs[2].ID != "quick/2026-11-19T092022" {
 		t.Fatalf("%v %+v", err, rest)
 	}
 	if _, err := Get(dir, "quick/2026-11-19T092022"); err != nil {

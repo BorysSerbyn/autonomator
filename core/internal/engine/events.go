@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -447,7 +446,7 @@ func (e *events) run(ctx context.Context, d dispatch.Due) {
 		return
 	}
 	if !untilFullyAwake(ctx, name) {
-		run := runOutcome(history.Now(), time.Now(), nil, errors.New("interrupted before it started (the scheduler stopped while waiting for the computer to wake fully)"))
+		run := runOutcome(time.Now(), time.Now(), nil, errors.New("interrupted before it started (the scheduler stopped while waiting for the computer to wake fully)"))
 		recordRun(a, name, occ, run, nil)
 		return
 	}
@@ -488,7 +487,7 @@ func (e *events) pause(a *App, x Runnable, occ trigger.Occurrence, why string) {
 	if e.wake != nil {
 		e.wake()
 	}
-	now := history.Now()
+	now := time.Now()
 	recordRun(a, name, occ, runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeSkipped, Reason: why}, nil)
 }
 

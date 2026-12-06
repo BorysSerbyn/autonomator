@@ -16,8 +16,7 @@ import (
 // started: so once when the daemon starts (at login) with setup unfinished,
 // and again whenever a step is added (a new routine to turn on, a sign-in it
 // needs), but not on every pass while the same steps are left. A step done
-// and later back again counts as new. Only the latest is kept, and none
-// once setup is done.
+// and later back again counts as new.
 type setupNotifier struct {
 	told    []string
 	started bool

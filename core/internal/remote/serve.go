@@ -211,7 +211,6 @@ func (s *Server) status(st *runstatus.Status, now time.Time) *runstatus.Status {
 	own := st.Own(now)
 	if s.ReadOnly {
 		own.Waiting = nil
-		own.Reasons = slices.Clone(own.Reasons)
 		for i := range own.Reasons {
 			if own.Reasons[i].Acknowledge {
 				own.Reasons[i].Detail = ""
@@ -293,7 +292,7 @@ func (s *Server) newNotifications(w *watched) []Message {
 	var msgs []Message
 	for i := range f.Notifications {
 		n := &f.Notifications[i]
-		if !w.seen[n.ID] {
+		if !w.seen[n.ID] && !n.Setup {
 			w.seen[n.ID] = true
 			msgs = append(msgs, Message{Type: "notification", Notification: n})
 		}

@@ -205,8 +205,7 @@ func Sorted(list []Notification) []Notification {
 
 // Add records a notification (its ID and time are set here), pruning what
 // keep doesn't keep, and returns it. Only one of kind run may wait to be
-// acknowledged or carry a link, and it must be Valid. A setup one replaces
-// the setup ones before it.
+// acknowledged or carry a link, and it must be Valid.
 func Add(path string, n Notification, now time.Time, keep Keep) (Notification, error) {
 	if n.Kind == KindRun {
 		if err := Valid(n.Title, n.Body, n.URL, n.Acknowledge); err != nil {

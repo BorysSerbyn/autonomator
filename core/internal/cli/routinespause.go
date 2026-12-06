@@ -26,7 +26,7 @@ func newRoutinesPauseCmd(resume bool) *cobra.Command {
 				if err != nil {
 					return RoutineChange{}, err
 				}
-				if err := resumable(a, x, resume && ifTrusted); err != nil {
+				if err := resumable(a, x, ifTrusted); err != nil {
 					return RoutineChange{}, err
 				}
 				return setEnabled(cmd, x, resume)
@@ -38,11 +38,12 @@ func newRoutinesPauseCmd(resume bool) *cobra.Command {
 		}),
 	}
 	jsonFlag(cmd.Flags(), RoutineChange{})
-	ifTrustedFlag(cmd, &ifTrusted)
+	if resume {
+		ifTrustedFlag(cmd, &ifTrusted)
+	}
 	return forwarded(cmd)
 }
 
-// ifTrustedFlag is the hidden --if-trusted serve passes: from another core, only what's trusted here is resumed.
 func ifTrustedFlag(cmd *cobra.Command, v *bool) {
 	cmd.Flags().BoolVar(v, ifTrustedName, false, "refuse unless it's trusted")
 	_ = cmd.Flags().MarkHidden(ifTrustedName)

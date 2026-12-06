@@ -9,8 +9,7 @@ import (
 )
 
 // Setup with steps left is told once when the daemon starts, and again only
-// when a step is added (or comes back), not on every pass; only the latest
-// is kept, and none once it's done, even by another daemon.
+// when a step is added (or comes back), not on every pass.
 func TestSetupNotification(t *testing.T) {
 	a := testApp(t)
 	n := &setupNotifier{}
@@ -30,7 +29,7 @@ func TestSetupNotification(t *testing.T) {
 		{nil, 0},                                    // set up: nothing to tell
 		{[]string{"Model backend"}, 1},              // started with a step left
 		{[]string{"Model backend"}, 1},              // the same step: told already
-		{[]string{"Model backend", "Turn on r"}, 1}, // a new routine to turn on, replacing it
+		{[]string{"Model backend", "Turn on r"}, 1}, // a new routine to turn on
 		{[]string{"Turn on r"}, 1},                  // one done
 		{nil, 0},                                    // all done
 		{[]string{"Turn on r"}, 1},                  // back again
