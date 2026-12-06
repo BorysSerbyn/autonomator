@@ -127,7 +127,7 @@ Containers, systemd and plain users are each how someone already runs services; 
 
 ### Rejected
 - **A container image as the way to install it**: an image to build, publish and patch, for what a Dockerfile example lets me build myself
-- **An installer that makes a system user and a hardened unit**: root to install, and one way of running it chosen for everyone
+- **An installer that also makes a system user and a hardened unit**: root to install, and one way of running it chosen for everyone (the install script only puts the binary in place)
 - **Read-only decided by the relay** (`serve --read-only` only because the relay asks): a compromised relay would ask for more
 - **A restricted key as advice only**: a relay with an unrestricted key would work, and nothing would say so until it mattered
 
