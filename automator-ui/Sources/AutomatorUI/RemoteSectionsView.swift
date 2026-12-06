@@ -10,7 +10,6 @@ extension View {
 
 struct StateToggle: View {
     let row: any Actionable
-    let enabled: Bool
     @ObservedObject var pending: PendingAction
     let turnOnHelp: String
     let pauseHelp: String
@@ -23,32 +22,20 @@ struct StateToggle: View {
             Button(action: turnOn) { Label("Turn On…", systemImage: "power") }
                 .buttonStyle(.borderedProminent)
                 .help(turnOnHelp)
-        } else if row.can("pause") || (enabled && !row.can("resume")) {
+        } else if row.can("resume") {
+            Button {
+                setPaused(false)
+            } label: {
+                PendingLabel(pending: pending, actions: ["resume"], title: "Resume", systemImage: "play.fill")
+            }
+            .help(resumeHelp)
+        } else {
             Button {
                 setPaused(true)
             } label: {
                 PendingLabel(pending: pending, actions: ["pause"], title: "Pause", systemImage: "pause.fill")
             }
             .offered(row.can("pause"), on: row, help: pauseHelp)
-        } else {
-            Button {
-                setPaused(false)
-            } label: {
-                PendingLabel(pending: pending, actions: ["resume"], title: "Resume", systemImage: "play.fill")
-            }
-            .offered(row.can("resume"), on: row, help: resumeHelp)
-        }
-    }
-}
-
-struct DoneOnRemote: View {
-    let row: (any RemoteRow)?
-
-    var body: some View {
-        if let row {
-            SettingsCard {
-                Text(row.doneOnRemote).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(24)
-            }
         }
     }
 }

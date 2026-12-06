@@ -227,11 +227,13 @@ struct WatcherView: View {
             Group {
                 if let detail = model.detail {
                     StateToggle(
-                        row: detail, enabled: detail.enabled, pending: model.pending,
+                        row: detail, pending: model.pending,
                         turnOnHelp:
                             "Trust it: turning on a hook that listens to it trusts it too; this trusts it alone",
                         pauseHelp: "Stop it: the hooks listening hear nothing until it's resumed",
-                        resumeHelp: "Run it again", turnOn: model.trust, setPaused: model.setPaused)
+                        resumeHelp: "Run it again", turnOn: model.trust, setPaused: model.setPaused
+                    )
+                    .disabled(detail.can("turn-on") && model.review == nil)
                 }
                 Menu {
                     Button("Delete…", role: .destructive) { confirmingDelete = true }

@@ -186,15 +186,7 @@ final class Indicator: NSObject, NSMenuDelegate {
         guard RunStatus.responding(status), let status else {
             return [NSMenuItem(title: "Not responding", action: nil, keyEquivalent: "")]
         }
-        let lines = status.reasonLines
-        if !lines.isEmpty {
-            return lines.map { line in
-                switch line {
-                case .remote(let remote): textItem(MenuTextView(text: remote, lines: 1, dimmed: true))
-                case .reason(let reason): reasonItem(reason)
-                }
-            }
-        }
+        if let reasons = status.reasons, !reasons.isEmpty { return reasons.map(reasonItem) }
         return [NSMenuItem(title: status.summary ?? "", action: nil, keyEquivalent: "")]
     }
 

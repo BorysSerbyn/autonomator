@@ -96,7 +96,7 @@ func TestARowWithNoActionsOffersNothing(t *testing.T) {
 	r, _, _ := newRoutineFor(t, "homelab:backup", map[string]string{"routines show homelab:backup --json": `{"name":"homelab:backup",
 	 "path":"p","servers":[],"tools":[],"enabled":false,"builtinTools":[],"trusted":true,"source":"","remote":"homelab","remoteState":"unreachable"}`})
 	c := r.Content()
-	for _, off := range []string{"Run Now", "Dry Run", "Resume", "Delete…", "Export Logs…", "Report a Bug…", "Memories", "Settings"} {
+	for _, off := range []string{"Run Now", "Dry Run", "Pause", "Delete…", "Export Logs…", "Report a Bug…", "Memories", "Settings"} {
 		if !button(t, c, off).Disabled() {
 			t.Errorf("%s is offered", off)
 		}
@@ -193,5 +193,16 @@ func TestARemoteHeaderWithoutAStateSaysOnlyItsName(t *testing.T) {
 	mustShow(t, remoteHeader(nil, "homelab", "", noon()), "homelab")
 	if hasText(remoteHeader(nil, "homelab", "", noon()), "homelab · ") {
 		t.Fatal("a trailing separator")
+	}
+}
+
+func TestAWatchersTurnOnWaitsForItsReview(t *testing.T) {
+	f := newFakeCLI(t, map[string]string{"watchers show inbox --json": "@watcher-inbox.json",
+		"watchers trust inbox --check --json": "!the executable can't be read"})
+	w := NewWatcher(f.CLI, window(t), now, "inbox", func() {}, func(string) {})
+	w.Load()
+	mustShow(t, w.Content(), "the executable can't be read", "Turn On… trusts it alone")
+	if !button(t, w.Content(), "Turn On…").Disabled() {
+		t.Fatal("Turn On… before its review")
 	}
 }

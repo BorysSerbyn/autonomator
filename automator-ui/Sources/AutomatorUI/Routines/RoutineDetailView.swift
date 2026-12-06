@@ -41,7 +41,9 @@ struct RoutineDetailView: View {
                     PermissionsBanner(name: model.name, permissions: detail.permissions ?? [], granter: model.granter)
                 }
                 Picker("Show", selection: $model.tab) {
-                    ForEach(model.tabs) { Text($0.rawValue).tag($0) }
+                    ForEach(model.tabs) { tab in
+                        Text(tab.rawValue).tag(tab).disabled(model.detail?.offers(tab: tab.rawValue) != true)
+                    }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -50,9 +52,6 @@ struct RoutineDetailView: View {
                 switch model.tab {
                 case .overview: RoutineOverview(model: model)
                 case .runs: RoutineRunsView(model: model)
-                case .memories,
-                    .settings where !model.can("edit"):
-                    DoneOnRemote(row: model.detail)
                 case .memories: RoutineMemoriesView(model: model)
                 case .settings: RoutineSettingsView(model: model)
                 }
@@ -120,14 +119,14 @@ struct RoutineDetailView: View {
                 PendingLabel(
                     pending: model.pending, actions: ["run", "dry-run"], title: "Run Now", systemImage: "play.fill")
             } primaryAction: {
-                model.runNow(dryRun: false)
+                if model.can("run") { model.runNow(dryRun: false) }
             }
             .fixedSize()
             .offered(model.can("run") || model.can("dry-run"), on: model.detail, help: runHelp)
         }
         if let detail = model.detail {
             StateToggle(
-                row: detail, enabled: detail.enabled, pending: model.pending,
+                row: detail, pending: model.pending,
                 turnOnHelp: "Review what it can reach, then turn it on", pauseHelp: "Stop running it on its schedule",
                 resumeHelp: "Run it on its schedule again", turnOn: model.startTurnOn, setPaused: model.setPaused)
         }

@@ -20,6 +20,7 @@ public protocol Actionable: RemoteRow {
 
 extension Actionable {
     public func can(_ action: String) -> Bool { actionNames.contains(action) }
+    public func offers(tab: String) -> Bool { !["Memories", "Settings"].contains(tab) || can("edit") }
 }
 
 public protocol ActionRow: Actionable {
@@ -113,22 +114,6 @@ public struct RemoteSection<Row: RemoteRow> {
 }
 
 extension RunStatus {
-    public enum ReasonLine: Hashable, Sendable {
-        case remote(String)
-        case reason(RunStatusReason)
-    }
-
-    public var reasonLines: [ReasonLine] {
-        var lines: [ReasonLine] = []
-        var previous: String?
-        for reason in reasons ?? [] {
-            if let remote = reason.remote, !remote.isEmpty, remote != previous { lines.append(.remote(remote)) }
-            previous = reason.remote
-            lines.append(.reason(reason))
-        }
-        return lines
-    }
-
     public func remote(_ name: String) -> Components.Schemas.RunStatusRemote? {
         remotes?.first { $0.name == name }
     }

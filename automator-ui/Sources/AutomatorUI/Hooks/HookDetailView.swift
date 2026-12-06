@@ -43,7 +43,9 @@ struct HookDetailView: View {
                     PermissionsBanner(name: model.name, permissions: detail.permissions ?? [], granter: model.granter)
                 }
                 Picker("Show", selection: $model.tab) {
-                    ForEach(model.tabs) { Text($0.rawValue).tag($0) }
+                    ForEach(model.tabs) { tab in
+                        Text(tab.rawValue).tag(tab).disabled(model.detail?.offers(tab: tab.rawValue) != true)
+                    }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -52,9 +54,6 @@ struct HookDetailView: View {
                 switch model.tab {
                 case .overview: HookOverview(model: model, openWatcher: openWatcher)
                 case .runs: RoutineRunsView(model: model)
-                case .memories,
-                    .settings where !model.can("edit"):
-                    DoneOnRemote(row: model.detail)
                 case .memories: RoutineMemoriesView(model: model)
                 case .settings: HookSettingsView(model: model)
                 }
@@ -121,7 +120,7 @@ struct HookDetailView: View {
         }
         if let detail = model.detail {
             StateToggle(
-                row: detail, enabled: detail.enabled, pending: model.pending,
+                row: detail, pending: model.pending,
                 turnOnHelp: "Review what it does and what tells it, then turn it on",
                 pauseHelp: "Turn it off: it no longer runs on its events",
                 resumeHelp: "Turn it on again: it runs on its events", turnOn: model.startTurnOn,

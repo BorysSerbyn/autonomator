@@ -261,7 +261,7 @@ func (w *Watcher) header() fyne.CanvasObject {
 	}
 	var buttons []*widget.Button
 	if d := w.detail; d != nil {
-		buttons = append(buttons, toggle(w.can, d.Enabled, w.pending, w.trust, w.setPaused))
+		buttons = append(buttons, offer(toggle(w.can, w.pending, w.trust, w.setPaused), !w.can("turn-on") || w.review != nil))
 	}
 	buttons = append(buttons, offer(widget.NewButtonWithIcon("Delete…", theme.DeleteIcon(), w.askDelete), w.can("delete")))
 	return container.NewBorder(nil, nil, nil, container.NewCenter(buttonRow(buttons, w.pending.busy() || w.detail == nil)), title)
@@ -389,7 +389,10 @@ func (w *Watcher) access() []fyne.CanvasObject {
 	case w.can("turn-on") && w.review == nil:
 		objects = append(objects, padded(0, 8, rowInset, rowInset, container.NewHBox(spinner(), quiet("Reading what it runs…"))))
 	}
-	return append(objects, padded(0, 6, 0, 0, container.NewHBox()))
+	if w.can("turn-on") {
+		objects = append(objects, divider(), padded(4, 4, rowInset, rowInset, secondary("Turning on a hook that listens to it trusts it too; Turn On… trusts it alone.")))
+	}
+	return objects
 }
 
 // modeText is how a watcher runs, in words: "Polled every 30s", "Streams events".

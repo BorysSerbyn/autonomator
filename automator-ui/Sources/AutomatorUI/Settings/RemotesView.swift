@@ -131,7 +131,7 @@ struct RemotesCard: View {
             if let error = model.error { RowError(message: error) }
             if let problem = model.agentProblem, !problem.isEmpty { RowError(message: problem) }
             if let added = model.added {
-                Text("Put this line in the remote's ~/.ssh/authorized_keys:")
+                Text("On the remote, put this before your key's line in ~/.ssh/authorized_keys:")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Text(added.authorizedKeys)

@@ -39,8 +39,8 @@ const (
 		`"routines":[],"reasons":[{"text":"Needs acknowledgement","detail":"a","acknowledge":true}],"waiting":[{"id":"n1","title":"a"}]}`
 	lineRemotes = `{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"error","busy":false,` +
 		`"routines":[],"reasons":[{"routine":"standup","text":"standup failed","run":"r1","failed":true},` +
-		`{"remote":"homelab","routine":"homelab:backup","text":"backup failed","run":"homelab:r2","failed":true},` +
-		`{"remote":"homelab","hook":true,"routine":"homelab:tell","text":"tell can't run"},` +
+		`{"remote":"homelab","routine":"homelab:backup","text":"homelab: backup failed","run":"homelab:r2","failed":true},` +
+		`{"remote":"homelab","hook":true,"routine":"homelab:tell","text":"homelab: tell can't run"},` +
 		`{"remote":"nas","text":"nas can't be reached (since 2 minutes ago)"}],` +
 		`"remotes":[{"name":"homelab","state":"connected","since":"2026-11-17T08:00:00Z","schedulerAlive":true,"health":"error","rowsRevision":3,"notificationsRevision":1},` +
 		`{"name":"nas","state":"unreachable","since":"2026-11-17T08:03:00Z","schedulerAlive":false,"health":"error","rowsRevision":0,"notificationsRevision":0}]}`
@@ -184,13 +184,11 @@ func TestTheMenu(t *testing.T) {
 			MenuItem{Text: "brief — Paused", Health: "none", Action: review(HookWindow, "brief")},
 			MenuItem{Text: "open-meet — open-meet can't run", Health: "error", Action: review(HookWindow, "open-meet")},
 		)...)},
-		{"remotes: their reasons under each one's name, opening what they're about there; one about the remote itself, Settings", lineRemotes, fresh, append([]MenuItem{
+		{"remotes: their reasons as the core words them, opening what they're about there; one about the remote itself, Settings", lineRemotes, fresh, append([]MenuItem{
 			version,
 			{Text: "standup failed", Health: "error", Action: onRun(RoutineWindow, "standup", "r1")},
-			{Text: "homelab"},
-			{Text: "backup failed", Health: "error", Action: onRun(RoutineWindow, "homelab:backup", "homelab:r2")},
-			{Text: "tell can't run", Action: review(HookWindow, "homelab:tell")},
-			{Text: "nas"},
+			{Text: "homelab: backup failed", Health: "error", Action: onRun(RoutineWindow, "homelab:backup", "homelab:r2")},
+			{Text: "homelab: tell can't run", Action: review(HookWindow, "homelab:tell")},
 			{Text: "nas can't be reached (since 2 minutes ago)", Action: window(SettingsWindow, "")},
 		}, tail(MenuItem{Text: "No routines"})...)},
 		{"no routines", lineNone, fresh, append([]MenuItem{version, {Text: "No routines enabled"}}, tail(MenuItem{Text: "No routines"})...)},

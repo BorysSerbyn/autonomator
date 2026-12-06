@@ -105,16 +105,16 @@ func buttonRow(buttons []*widget.Button, busy bool) fyne.CanvasObject {
 	return row
 }
 
-func toggle(can func(string) bool, enabled bool, p *pendingAction, turnOn func(), paused func(bool)) *widget.Button {
+func toggle(can func(string) bool, p *pendingAction, turnOn func(), paused func(bool)) *widget.Button {
 	switch {
 	case can("turn-on"):
 		on := widget.NewButtonWithIcon("Turn On…", theme.ConfirmIcon(), turnOn)
 		on.Importance = widget.HighImportance
 		return on
-	case can("pause"), !can("resume") && enabled:
-		return offer(widget.NewButtonWithIcon(p.title("Pause", "pause"), theme.MediaPauseIcon(), func() { paused(true) }), can("pause"))
+	case can("resume"):
+		return widget.NewButtonWithIcon(p.title("Resume", "resume"), theme.MediaPlayIcon(), func() { paused(false) })
 	}
-	return offer(widget.NewButtonWithIcon(p.title("Resume", "resume"), theme.MediaPlayIcon(), func() { paused(false) }), can("resume"))
+	return offer(widget.NewButtonWithIcon(p.title("Pause", "pause"), theme.MediaPauseIcon(), func() { paused(true) }), can("pause"))
 }
 
 func rowsChanged(a, b *cli.RunStatus) bool {

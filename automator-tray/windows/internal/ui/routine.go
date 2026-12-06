@@ -522,7 +522,7 @@ func (r *Routine) controls() fyne.CanvasObject {
 		buttons = append(buttons, run, offer(widget.NewButton(r.pending.title("Dry Run", "dry-run"), func() { r.runNow(true) }), r.can("dry-run")))
 	}
 	if d := r.detail; d != nil {
-		buttons = append(buttons, toggle(r.can, d.Enabled, r.pending, r.turnOn.start, r.setPaused))
+		buttons = append(buttons, toggle(r.can, r.pending, r.turnOn.start, r.setPaused))
 	}
 	buttons = append(buttons, offer(widget.NewButtonWithIcon("Delete…", theme.DeleteIcon(), r.askDelete), r.can("delete")))
 	return buttonRow(buttons, r.pending.busy())

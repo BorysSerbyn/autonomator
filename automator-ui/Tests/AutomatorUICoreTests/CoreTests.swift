@@ -1167,13 +1167,13 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     #expect(RemoteSection.grouped(Array(rows.prefix(1))).map(\.rows.count) == [0, 1])
 }
 
-@Test func remoteReasonsAreListedUnderTheirRemote() throws {
+@Test func remoteReasonsOpenWhatTheyreAboutThere() throws {
     let json = """
         {"schemaVersion":2,"updatedAt":"2026-12-05T09:30:00Z","health":"error","busy":false,"routines":[],
          "reasons":[{"routine":"standup","text":"standup failed","run":"standup/r1","failed":true},
                     {"remote":"homelab","text":"homelab can't be reached (since 2 minutes)"},
-                    {"remote":"homelab","routine":"homelab:digest","text":"digest failed","run":"homelab:digest/r2"},
-                    {"remote":"nas","routine":"nas:backup","text":"backup can't be scheduled"}],
+                    {"remote":"homelab","routine":"homelab:digest","text":"homelab: digest failed","run":"homelab:digest/r2"},
+                    {"remote":"nas","routine":"nas:backup","text":"nas: backup can't be scheduled"}],
          "remotes":[{"name":"homelab","state":"unreachable","since":"2026-12-05T09:28:00Z","schedulerAlive":false,
                      "health":"error","rowsRevision":3,"notificationsRevision":1,"lastSeen":"2026-12-05T09:28:00Z"},
                     {"name":"nas","state":"connected","since":"2026-12-05T08:00:00Z","schedulerAlive":true,
@@ -1181,11 +1181,6 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
         """
     let status = try RunStatus.decode(Data(json.utf8))
     let reasons = status.reasons ?? []
-    #expect(
-        status.reasonLines == [
-            .reason(reasons[0]), .remote("homelab"), .reason(reasons[1]), .reason(reasons[2]), .remote("nas"),
-            .reason(reasons[3]),
-        ])
     #expect(
         reasons.map(\.target) == [
             .routine("standup", run: "standup/r1"), .remotes, .routine("homelab:digest", run: "homelab:digest/r2"),
@@ -1267,4 +1262,16 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     )
     #expect(mine.can("turn-on") && mine.can("sign-in") && mine.can("delete") && !mine.can("pause"))
     #expect(!remote.can("turn-on") && !remote.can("delete") && remote.doneOnRemote == "Done on homelab")
+}
+
+@Test func memoriesAndSettingsAreOfferedOnlyWithEdit() throws {
+    let routine = { (actions: String) in
+        #"{"name":"standup","path":"/p","servers":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true,"source":""\#(actions)}"#
+    }
+    let mine = try CoreJSON.decoder().decode(
+        Components.Schemas.RoutineDetail.self, from: Data(routine(#","actions":["run","edit"]"#).utf8))
+    let remote = try CoreJSON.decoder().decode(
+        Components.Schemas.RoutineDetail.self, from: Data(routine(#","actions":["run"]"#).utf8))
+    #expect(["Overview", "Runs", "Memories", "Settings"].map { mine.offers(tab: $0) } == [true, true, true, true])
+    #expect(["Overview", "Runs", "Memories", "Settings"].map { remote.offers(tab: $0) } == [true, true, false, false])
 }

@@ -162,12 +162,7 @@ func statusItems(s *cli.RunStatus, now time.Time) []MenuItem {
 		return []MenuItem{{Text: shorten(s.Summary)}}
 	}
 	var items []MenuItem
-	remote := ""
 	for _, r := range s.Reasons {
-		if r.Remote != remote && r.Remote != "" {
-			items = append(items, MenuItem{Text: r.Remote})
-		}
-		remote = r.Remote
 		item := MenuItem{Text: shorten(r.Text)}
 		switch {
 		case r.Setup:

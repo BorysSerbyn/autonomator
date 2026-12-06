@@ -467,7 +467,7 @@ func (h *Hook) controls() fyne.CanvasObject {
 		buttons = append(buttons, offer(widget.NewButtonWithIcon("Fire…", theme.MediaPlayIcon(), h.toggleFire), h.can("fire") || h.can("fire-dry-run")))
 	}
 	if d := h.detail; d != nil {
-		buttons = append(buttons, toggle(h.can, d.Enabled, h.pending, h.turnOn.start, h.setPaused))
+		buttons = append(buttons, toggle(h.can, h.pending, h.turnOn.start, h.setPaused))
 	}
 	buttons = append(buttons, offer(widget.NewButtonWithIcon("Delete…", theme.DeleteIcon(), h.askDelete), h.can("delete")))
 	return buttonRow(buttons, h.pending.busy())

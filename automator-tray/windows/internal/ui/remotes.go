@@ -118,7 +118,7 @@ func (r *remotes) view() fyne.CanvasObject {
 	objects = append(objects, divider(), r.form())
 	if a := r.added; a != nil {
 		objects = append(objects, padded(0, 8, rowInset-8, rowInset-8, lines(
-			secondary("Put this line in the remote's ~/.ssh/authorized_keys:"),
+			secondary("On the remote, put this before your key's line in ~/.ssh/authorized_keys:"),
 			withCopy(mono(a.AuthorizedKeys), a.AuthorizedKeys))))
 	}
 	return card(false, objects...)
