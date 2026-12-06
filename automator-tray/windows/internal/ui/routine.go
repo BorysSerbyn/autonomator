@@ -366,7 +366,7 @@ func (r *Routine) signIn() {
 	r.signingIn = true
 	r.refresh()
 	r.async(func() func() {
-		err := r.cli.SignIn(r.name)
+		err := r.cli.SignIn(r.name, "program")
 		return func() {
 			r.signingIn, r.signInError = false, ""
 			if err != nil {

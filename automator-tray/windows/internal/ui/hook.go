@@ -345,7 +345,7 @@ func (h *Hook) signIn() {
 	h.signingIn = true
 	h.refresh()
 	h.async(func() func() {
-		err := h.cli.SignIn(h.name)
+		err := h.cli.SignIn(h.name, "hook")
 		return func() {
 			h.signingIn, h.signInError = false, ""
 			if err != nil {

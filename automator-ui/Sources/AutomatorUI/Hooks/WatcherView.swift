@@ -114,7 +114,7 @@ final class WatcherModel: ObservableObject {
     func signIn() {
         signingIn = true
         Task {
-            let failure = await cli.background { [name] in $0.signIn(name) }
+            let failure = await cli.background { [name] in $0.signIn(name, kind: "watcher") }
             signingIn = false
             signInError = failure?.message
             load()

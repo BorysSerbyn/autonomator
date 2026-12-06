@@ -365,7 +365,7 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
     func signIn(_ signInName: String) {
         signingIn = signInName
         Task {
-            let failure = await cli.background { $0.signIn(signInName) }
+            let failure = await cli.background { $0.signIn(signInName, kind: "program") }
             signingIn = nil
             signInError = failure?.message
             loadDetail()

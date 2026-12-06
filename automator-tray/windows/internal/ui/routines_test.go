@@ -328,7 +328,7 @@ func TestAProgramsWindow(t *testing.T) {
 		t.Errorf("copied %q", got)
 	}
 	test.Tap(button(t, r.Content(), "Sign In…"))
-	f.mustHaveRun(t, "auth login backup --browser")
+	f.mustHaveRun(t, "auth login backup --browser --kind program")
 	if f.count("routines show backup --json") < 2 || f.count("routines trust backup --check --json") < 2 {
 		t.Error("what's stored wasn't read again after signing in")
 	}

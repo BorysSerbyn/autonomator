@@ -113,6 +113,7 @@ esac`)
 	_, _ = c.SetSetting("llm.backend", "api")
 	_, _ = c.ResetSetting("llm.api.url")
 	_ = c.SignIn("tracker")
+	_ = c.SignIn("backup", "program")
 	_, _ = c.TrustCheck("standup")
 	_ = c.TurnOn("standup")
 	_ = c.ConnectClaudeCode()
@@ -136,7 +137,7 @@ esac`)
 		"setup --json", "templates list --json",
 		"templates install projects/acme/standup --set channel=#team --set when=9:00 --json",
 		"settings list --scope app --json", "settings set llm.backend api --json", "settings reset llm.api.url --json",
-		"auth login tracker --browser", "routines trust standup --check --json", "routines trust standup --yes --resume --json",
+		"auth login tracker --browser", "auth login backup --browser --kind program", "routines trust standup --check --json", "routines trust standup --yes --resume --json",
 		"mcp connect --json", "usage statusline install --json", "usage --json",
 		"login-items status --json", "login-items enable --json", "login-items disable --json",
 		"templates outdated --json", "templates override standup open-meet --json", "templates skip digest --json",

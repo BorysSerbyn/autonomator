@@ -157,7 +157,7 @@ func (w *Watcher) signIn() {
 	w.signingIn = true
 	w.refresh()
 	w.async(func() func() {
-		err := w.cli.SignIn(w.name)
+		err := w.cli.SignIn(w.name, "watcher")
 		return func() {
 			w.signingIn, w.signInError = false, ""
 			if err != nil {

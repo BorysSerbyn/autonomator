@@ -119,7 +119,7 @@ func TestAProgramHooksWindow(t *testing.T) {
 	}
 	release(h.pending)
 	test.Tap(button(t, h.Content(), "Delete…"))
-	f.mustHaveRun(t, "auth login open-meet --browser", "hooks pause open-meet --json", "hooks delete open-meet --json")
+	f.mustHaveRun(t, "auth login open-meet --browser --kind hook", "hooks pause open-meet --json", "hooks delete open-meet --json")
 	if f.count("hooks trust open-meet --check --json") != 0 {
 		t.Error("checked trust where Turn On isn't offered")
 	}
@@ -301,7 +301,7 @@ func TestAWatchersWindow(t *testing.T) {
 	test.Tap(button(t, w.Content(), "Turn On…"))
 	release(w.pending)
 	test.Tap(button(t, w.Content(), "Delete…"))
-	f.mustHaveRun(t, "auth login inbox --browser", "watchers trust inbox --yes --json",
+	f.mustHaveRun(t, "auth login inbox --browser --kind watcher", "watchers trust inbox --yes --json",
 		"watchers delete inbox --json")
 	want := "hook triage,asked: Its copy, settings, trust, secrets and state are deleted. The hooks listening to it stay, and hear nothing.,deleted"
 	if got := strings.Join(events, ","); got != want {

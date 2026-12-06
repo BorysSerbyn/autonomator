@@ -325,8 +325,8 @@ private func ran(_ log: URL) -> [String] {
 @Test func signingInToAProgramRunsAuthLogin() throws {
     // A program's window signs in to its secrets as setup's sign-in step does.
     let (cli, log) = try fakeCLI()
-    #expect(cli.signIn("backup") == nil)
-    #expect(ran(log) == ["auth login backup --browser"])
+    #expect(cli.signIn("backup", kind: "program") == nil)
+    #expect(ran(log) == ["auth login backup --browser --kind program"])
 }
 
 // MARK: Hooks and watchers
@@ -514,7 +514,7 @@ private func loggingCLI(reply: String) throws -> (CLI, URL) {
     _ = cli.setWatcherPaused("cal", true)
     _ = cli.setWatcherPaused("cal", false)
     _ = cli.deleteWatcher("cal")
-    #expect(cli.signIn("cal") == nil)
+    #expect(cli.signIn("cal", kind: "watcher") == nil)
     #expect(
         ran(log) == [
             "hooks list --json", "hooks show open-meet --json", "hooks trust open-meet --check --json",
@@ -524,7 +524,7 @@ private func loggingCLI(reply: String) throws -> (CLI, URL) {
             #"hooks fire open-meet --event-json {"id":"1","type":"meeting.started"} --json"#,
             "watchers list --json", "watchers show cal --json", "watchers trust cal --check --json",
             "watchers trust cal --yes --json", "watchers pause cal --json", "watchers resume cal --json",
-            "watchers delete cal --json", "auth login cal --browser",
+            "watchers delete cal --json", "auth login cal --browser --kind watcher",
         ])
 }
 
