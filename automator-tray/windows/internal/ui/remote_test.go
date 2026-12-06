@@ -132,3 +132,34 @@ func TestARemotesNotificationIsLabelled(t *testing.T) {
 	test.Tap(all[*linkRow](n.Content())[0])
 	f.mustHaveRun(t, "notifications open homelab:n1 --json")
 }
+
+func TestARemoteRoutineNeverStartsTurnOn(t *testing.T) {
+	r, f, _ := newRoutineFor(t, "homelab:backup", map[string]string{"routines show homelab:backup --json": `{"name":"homelab:backup",
+	 "path":"p","servers":[],"tools":[],"enabled":false,"builtinTools":[],"trusted":false,"turnOn":true,"source":"","remote":"homelab",
+	 "remoteState":"connected"}`})
+	r.Review()
+	if r.turnOn.showing || f.count("routines trust homelab:backup --check --json") != 0 || len(buttons(r.Content(), "Turn On…")) != 0 {
+		t.Fatal("a remote routine started Turn On")
+	}
+}
+
+func TestAFailedRemovalSaysWhy(t *testing.T) {
+	s, f := newSettingsFor(t, map[string]string{
+		"remotes list --json":              `[{"name":"homelab","destination":"me@homelab","command":"autono","state":"connected"}]`,
+		"settings list --scope app --json": "[]",
+		"remotes remove homelab":           "!the config file is locked",
+	})
+	s.remotes.confirm = func(_, _, _ string, yes func()) { yes() }
+	test.Tap(button(t, s.Content(), "Remove…"))
+	mustShow(t, s.Content(), "the config file is locked", "homelab")
+	if n := f.count("remotes list --json"); n != 1 {
+		t.Fatalf("read the remotes %d times", n)
+	}
+}
+
+func TestARemoteHeaderWithoutAStateSaysOnlyItsName(t *testing.T) {
+	mustShow(t, remoteHeader(nil, "homelab", "", noon()), "homelab")
+	if hasText(remoteHeader(nil, "homelab", "", noon()), "homelab · ") {
+		t.Fatal("a trailing separator")
+	}
+}

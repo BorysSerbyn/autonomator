@@ -94,7 +94,7 @@ struct RoutinesListView: View {
             RoutineListRow(routine: routine, status: model.status?.routine(routine.name)) {
                 openRoutine(routine.name)
             }
-            if routine.turnOn == true, !routine.isRemote {
+            if routine.offersTurnOn {
                 TurnOnButton { turnOn(routine.name) }
             }
         }

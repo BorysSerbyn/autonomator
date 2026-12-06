@@ -191,7 +191,7 @@ func (h *Hook) read(local func()) {
 				}
 				if h.reviewWhenLoaded {
 					h.reviewWhenLoaded = false
-					if d.TurnOn {
+					if d.OffersTurnOn() {
 						h.turnOn.start()
 					}
 				}
@@ -375,7 +375,7 @@ func (h *Hook) Review() {
 		h.reviewWhenLoaded = true
 		return
 	}
-	if h.detail.TurnOn {
+	if h.detail.OffersTurnOn() {
 		h.turnOn.start()
 	}
 }
@@ -476,7 +476,7 @@ func (h *Hook) controls() fyne.CanvasObject {
 	}
 	if d := h.detail; d != nil {
 		switch {
-		case d.TurnOn && d.Remote == "":
+		case d.OffersTurnOn():
 			on := widget.NewButtonWithIcon("Turn On…", theme.ConfirmIcon(), h.turnOn.start)
 			on.Importance = widget.HighImportance
 			buttons = append(buttons, on)

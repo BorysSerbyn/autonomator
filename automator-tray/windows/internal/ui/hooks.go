@@ -169,7 +169,7 @@ func (h *Hooks) hookRow(hk cli.HookInfo) fyne.CanvasObject {
 		reason = last.Reason
 	}
 	n := hk.Name
-	return listRow(health, padded(4, 4, 0, 0, body), summary, reason, turnOnFunc(hk.TurnOn && hk.Remote == "", func() { h.turnOn(n) }), func() { h.openHook(n) })
+	return listRow(health, padded(4, 4, 0, 0, body), summary, reason, turnOnFunc(hk.OffersTurnOn(), func() { h.turnOn(n) }), func() { h.openHook(n) })
 }
 
 // watcherRow is one watcher: its name and state, how it runs, the hooks

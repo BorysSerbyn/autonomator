@@ -80,7 +80,10 @@ func (r *remotes) remove(name string) {
 			err := r.cli.RemoveRemote(name)
 			return func() {
 				r.problem = errText(err)
-				r.load()
+				if err == nil {
+					r.load()
+				}
+				r.redraw()
 			}
 		})
 	})
@@ -115,7 +118,7 @@ func (r *remotes) view() fyne.CanvasObject {
 	objects = append(objects, divider(), r.form())
 	if a := r.added; a != nil {
 		objects = append(objects, padded(0, 8, rowInset-8, rowInset-8, lines(
-			secondary("To limit a key to "+a.Name+", put this line in its ~/.ssh/authorized_keys:"),
+			secondary("Put this line in the remote's ~/.ssh/authorized_keys:"),
 			withCopy(mono(a.AuthorizedKeys), a.AuthorizedKeys))))
 	}
 	return card(false, objects...)

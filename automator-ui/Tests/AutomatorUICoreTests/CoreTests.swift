@@ -1218,3 +1218,31 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
             "remotes add nas nas --command /opt/autono --json", "remotes check --json", "remotes remove homelab",
         ])
 }
+
+@Test func anUnreachableRemotesSectionSaysWhenItWasLastSeen() throws {
+    let rows = try CoreJSON.decoder().decode(
+        [Components.Schemas.RoutineInfo].self,
+        from: Data(
+            #"[{"name":"homelab:a","path":"/p","servers":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true,"remote":"homelab","remoteState":"unreachable"}]"#
+                .utf8))
+    let status = try RunStatus.decode(
+        Data(
+            #"{"schemaVersion":2,"updatedAt":"2026-12-05T09:30:00Z","health":"error","busy":false,"routines":[],"remotes":[{"name":"homelab","state":"unreachable","since":"2026-12-05T09:28:00Z","schedulerAlive":false,"health":"error","rowsRevision":3,"notificationsRevision":1,"lastSeen":"2026-12-05T09:28:00Z"}]}"#
+                .utf8))
+    let section = RemoteSection.grouped(rows)[1]
+    #expect(section.stateText(status, when: { _ in "09:28" }) == "unreachable · last seen 09:28")
+    #expect(section.stateText(nil, when: { _ in "09:28" }) == "unreachable")
+}
+
+@Test func aRemoteHookNeverOffersTurnOn() throws {
+    let hook = { (name: String, remote: String) in
+        let origin = remote.isEmpty ? "" : #","remote":"\#(remote)","remoteState":"connected""#
+        return
+            #"{"name":"\#(name)","path":"/p","on":{"watcher":"cal"},"enabled":false,"staleness":"10m","timeout":"5m","rate":10,"trusted":false,"turnOn":true,"source":"","watcher":{"name":"cal","path":"/w","mode":"poll","executable":"/x","args":[],"secrets":[],"enabled":true,"trusted":true,"hooks":[]}\#(origin)}"#
+    }
+    let remote = try CoreJSON.decoder().decode(
+        Components.Schemas.HookDetail.self, from: Data(hook("homelab:tell", "homelab").utf8))
+    let mine = try CoreJSON.decoder().decode(Components.Schemas.HookDetail.self, from: Data(hook("tell", "").utf8))
+    #expect(remote.isRemote && !remote.offersTurnOn && remote.doneOnRemote == "Done on homelab")
+    #expect(!mine.isRemote && mine.offersTurnOn)
+}

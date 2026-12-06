@@ -1,10 +1,6 @@
 import AutomatorUICore
 import SwiftUI
 
-extension RemoteRow {
-    var doneOnRemote: String { "Done on \(remote ?? "")" }
-}
-
 struct RemoteNote: View {
     let row: (any RemoteRow)?
 
@@ -43,15 +39,10 @@ struct RemoteSectionsView<Row: RemoteRow, RowView: View>: View {
             let section = sections[index]
             VStack(alignment: .leading, spacing: 2) {
                 Text(section.remote ?? "").font(.headline)
-                Text(state(section)).font(.subheadline).foregroundStyle(.secondary)
+                Text(section.stateText(status, when: Formats.when)).font(.subheadline).foregroundStyle(.secondary)
             }
             .padding(.top, 6)
             RowsCard(rows: section.rows, dividerInset: dividerInset, row: row)
         }
-    }
-
-    private func state(_ section: RemoteSection<Row>) -> String {
-        let lastSeen = section.remote.flatMap { status?.remote($0)?.lastSeen }.map { "last seen \(Formats.when($0))" }
-        return [section.state, lastSeen].compactMap { $0 }.joined(separator: " · ")
     }
 }

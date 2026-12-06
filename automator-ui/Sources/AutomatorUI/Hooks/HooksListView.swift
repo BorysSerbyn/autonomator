@@ -115,7 +115,7 @@ struct HooksListView: View {
     private func hookRow(_ hook: HookInfo) -> some View {
         HStack(spacing: 0) {
             HookListRow(hook: hook, status: model.status?.hook(hook.name)) { openHook(hook.name) }
-            if hook.turnOn == true, !hook.isRemote { TurnOnButton { turnOn(hook.name) } }
+            if hook.offersTurnOn { TurnOnButton { turnOn(hook.name) } }
         }
     }
 

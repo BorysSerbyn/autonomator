@@ -161,7 +161,7 @@ func (r *Routines) row(rt cli.RoutineInfo) fyne.CanvasObject {
 		reason = last.Reason
 	}
 	name2 := rt.Name
-	return listRow(health, padded(4, 4, 0, 0, body), summary, reason, turnOnFunc(rt.TurnOn && rt.Remote == "", func() { r.turnOn(name2) }), func() { r.openRoutine(name2) })
+	return listRow(health, padded(4, 4, 0, 0, body), summary, reason, turnOnFunc(rt.OffersTurnOn(), func() { r.turnOn(name2) }), func() { r.openRoutine(name2) })
 }
 
 // turnOnFunc is Turn On… for a list's row while it needs turning on (it

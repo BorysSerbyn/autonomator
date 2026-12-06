@@ -121,7 +121,7 @@ struct RoutineDetailView: View {
             .help(runHelp)
         }
         if let detail = model.detail {
-            if detail.turnOn == true, !model.isRemote {
+            if detail.offersTurnOn {
                 Button(action: model.startTurnOn) {
                     Label("Turn On…", systemImage: "power")
                 }
@@ -137,7 +137,7 @@ struct RoutineDetailView: View {
             }
         }
         Menu {
-            if model.detail?.turnOn == false || model.isRemote, model.detail?.enabled == false {
+            if model.detail?.offersTurnOn == false, model.detail?.enabled == false {
                 Button("Resume") { model.setPaused(false) }
             }
             Button("Export Logs…") { Task { await model.bugReport.exportLogs() } }

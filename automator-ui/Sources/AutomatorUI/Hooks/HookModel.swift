@@ -101,8 +101,7 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
     }
 
     func load() {
-        loadDetail()
-        if detail != nil, !isRemote { loadSettings() }
+        loadDetail(withSettings: true)
         loadRuns()
     }
 
@@ -140,12 +139,12 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
         }
     }
 
-    private func loadDetail() {
+    private func loadDetail(withSettings: Bool = false) {
         Task {
             switch await cli.background({ [name] in $0.hook(name) }) {
             case .success(let detail):
                 defer { pending.settle() }
-                if self.detail == nil, !detail.isRemote { loadSettings() }
+                if withSettings, !detail.isRemote { loadSettings() }
                 granter.saw(detail.permissions ?? [])
                 if !(detail.permissions ?? []).blocking.isEmpty { watchPermissions() }
                 if self.detail == nil, sampleEvent.isEmpty { sampleEvent = HookWords.sampleEvent(detail.on) }
@@ -154,7 +153,7 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
                 if !detail.isProgram, !detail.isRemote, memories == nil, memoryError == nil { loadMemories() }
                 if reviewWhenLoaded {
                     reviewWhenLoaded = false
-                    if detail.turnOn == true, !detail.isRemote { turnOn.start() }
+                    if detail.offersTurnOn { turnOn.start() }
                 }
             case .failure(let failure):
                 loadError = failure.message
