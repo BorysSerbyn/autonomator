@@ -98,31 +98,41 @@ func flagWords(f *pflag.Flag) []string {
 
 type origin struct{ engine.RemoteView }
 
-type rowAction struct{ name, routine, hook string }
+type rowState struct{ hook, enabled, trusted, turnOn bool }
 
-var rowActions = []rowAction{
-	{"run", "start", ""},
-	{"dry-run", "run", ""},
-	{"stop", "stop", "stop"},
-	{"pause", "routines pause", "hooks pause"},
-	{"resume", "routines resume", "hooks resume"},
-	{"logs", "routines logs", "hooks logs"},
-	{"fire", "", "hooks fire"},
-	{"fire-dry-run", "", "hooks fire"},
-	{"edit", "routines update", "hooks update"},
-	{"delete", "routines delete", "hooks delete"},
-	{"trust", "routines trust", "hooks trust"},
-	{"turn-on", "routines trust", "hooks trust"},
+type rowAction struct {
+	name, routine, hook string
+	when                func(rowState) bool
 }
 
-func (o origin) actions(hook bool) []string {
-	out := []string{}
+var rowActions = []rowAction{
+	{"run", "start", "", nil},
+	{"dry-run", "run", "", nil},
+	{"stop", "stop", "stop", nil},
+	{"pause", "routines pause", "hooks pause", func(r rowState) bool { return r.enabled }},
+	{"resume", "routines resume", "hooks resume", func(r rowState) bool { return !r.enabled && r.trusted }},
+	{"logs", "routines logs", "hooks logs", nil},
+	{"fire", "", "hooks fire", nil},
+	{"fire-dry-run", "", "hooks fire", nil},
+	{"edit", "routines update", "hooks update", nil},
+	{"delete", "routines delete", "hooks delete", nil},
+	{"trust", "routines trust", "hooks trust", func(r rowState) bool { return !r.trusted }},
+	{"turn-on", "routines trust", "hooks trust", func(r rowState) bool { return r.turnOn }},
+}
+
+func (ra rowAction) command(hook bool) string {
+	if hook {
+		return ra.hook
+	}
+	return ra.routine
+}
+
+func (o origin) actions(r rowState) []string {
+	var out []string
 	for _, ra := range rowActions {
-		command := ra.routine
-		if hook {
-			command = ra.hook
-		}
-		if command != "" && (o.Remote == "" || o.State == runstatus.RemoteConnected && slices.Contains(remote.Commands(o.ReadOnly), command)) {
+		command := ra.command(r.hook)
+		if command != "" && (ra.when == nil || ra.when(r)) &&
+			(o.Remote == "" || o.State == runstatus.RemoteConnected && slices.Contains(remote.Commands(o.ReadOnly), command)) {
 			out = append(out, ra.name)
 		}
 	}
@@ -157,6 +167,7 @@ func decodeAnswer(a *engine.App, res remote.Response, r string, out any) error {
 		return fmt.Errorf("%s: %w", r, err)
 	}
 	o := origin{a.RemoteView(r)}
+	o.ReadOnly = o.ReadOnly || o.State == runstatus.RemoteUnknown
 	o.State, o.Status = runstatus.RemoteConnected, nil
 	qualify(o, out)
 	return nil
@@ -262,8 +273,7 @@ func (o origin) needs(needs []engine.PermissionNeed) {
 }
 
 func (o origin) standing(name string, health *runstatus.Health, summary *string) {
-	if o.Status != nil {
-		e := o.Status.Entry(name)
+	if e := o.Status.Entry(name); e.Name != "" {
 		*health, *summary = e.Health, e.Summary
 	}
 }
@@ -276,7 +286,7 @@ func qualify(o origin, v any) {
 		o.run(v.LastRun)
 		o.needs(v.Permissions)
 		v.Path, v.Folder = "", ""
-		v.Remote, v.RemoteState, v.Actions = o.Remote, o.State, o.actions(false)
+		v.Remote, v.RemoteState, v.Actions = o.Remote, o.State, o.actions(rowState{false, v.Enabled, v.Trusted, v.TurnOn})
 	case *RoutineDetail:
 		qualify(o, &v.RoutineInfo)
 	case *HookInfo:
@@ -286,7 +296,7 @@ func qualify(o origin, v any) {
 		o.run(v.LastRun)
 		o.needs(v.Permissions)
 		v.Path, v.Folder = "", ""
-		v.Remote, v.RemoteState, v.Actions = o.Remote, o.State, o.actions(true)
+		v.Remote, v.RemoteState, v.Actions = o.Remote, o.State, o.actions(rowState{true, v.Enabled, v.Trusted, v.TurnOn})
 	case *HookDetail:
 		qualify(o, &v.HookInfo)
 		if v.Watcher != nil {

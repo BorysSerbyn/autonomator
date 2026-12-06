@@ -534,11 +534,25 @@ components:
       properties:
         actions:
           description: |-
-            Actions are what this core takes on it (run, dry-run, stop, pause,
-            resume, logs, fire, fire-dry-run, edit, delete, trust, turn-on): on
-            a remote's, what its serve runs; absent when none (a remote while it
-            isn't connected, or one serving read-only).
+            Actions are what this core takes on it now: pause while it's on,
+            resume while it's paused and trusted, trust while it isn't trusted,
+            turn-on while TurnOn; on a remote's, only what its serve runs.
+            Absent when none (a remote while it isn't connected, or serving
+            read-only).
           items:
+            enum:
+              - run
+              - dry-run
+              - stop
+              - pause
+              - resume
+              - logs
+              - fire
+              - fire-dry-run
+              - edit
+              - delete
+              - trust
+              - turn-on
             type: string
           type: array
         batch:
@@ -671,11 +685,25 @@ components:
       properties:
         actions:
           description: |-
-            Actions are what this core takes on it (run, dry-run, stop, pause,
-            resume, logs, fire, fire-dry-run, edit, delete, trust, turn-on): on
-            a remote's, what its serve runs; absent when none (a remote while it
-            isn't connected, or one serving read-only).
+            Actions are what this core takes on it now: pause while it's on,
+            resume while it's paused and trusted, trust while it isn't trusted,
+            turn-on while TurnOn; on a remote's, only what its serve runs.
+            Absent when none (a remote while it isn't connected, or serving
+            read-only).
           items:
+            enum:
+              - run
+              - dry-run
+              - stop
+              - pause
+              - resume
+              - logs
+              - fire
+              - fire-dry-run
+              - edit
+              - delete
+              - trust
+              - turn-on
             type: string
           type: array
         batch:
@@ -2092,11 +2120,25 @@ components:
       properties:
         actions:
           description: |-
-            Actions are what this core takes on it (run, dry-run, stop, pause,
-            resume, logs, fire, fire-dry-run, edit, delete, trust, turn-on): on
-            a remote's, what its serve runs; absent when none (a remote while it
-            isn't connected, or one serving read-only).
+            Actions are what this core takes on it now: pause while it's on,
+            resume while it's paused and trusted, trust while it isn't trusted,
+            turn-on while TurnOn; on a remote's, only what its serve runs.
+            Absent when none (a remote while it isn't connected, or serving
+            read-only).
           items:
+            enum:
+              - run
+              - dry-run
+              - stop
+              - pause
+              - resume
+              - logs
+              - fire
+              - fire-dry-run
+              - edit
+              - delete
+              - trust
+              - turn-on
             type: string
           type: array
         agentEffort:
@@ -2241,11 +2283,25 @@ components:
       properties:
         actions:
           description: |-
-            Actions are what this core takes on it (run, dry-run, stop, pause,
-            resume, logs, fire, fire-dry-run, edit, delete, trust, turn-on): on
-            a remote's, what its serve runs; absent when none (a remote while it
-            isn't connected, or one serving read-only).
+            Actions are what this core takes on it now: pause while it's on,
+            resume while it's paused and trusted, trust while it isn't trusted,
+            turn-on while TurnOn; on a remote's, only what its serve runs.
+            Absent when none (a remote while it isn't connected, or serving
+            read-only).
           items:
+            enum:
+              - run
+              - dry-run
+              - stop
+              - pause
+              - resume
+              - logs
+              - fire
+              - fire-dry-run
+              - edit
+              - delete
+              - trust
+              - turn-on
             type: string
           type: array
         agentEffort:

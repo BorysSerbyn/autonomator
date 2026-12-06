@@ -251,10 +251,24 @@
       },
       "actions": {
         "items": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "run",
+            "dry-run",
+            "stop",
+            "pause",
+            "resume",
+            "logs",
+            "fire",
+            "fire-dry-run",
+            "edit",
+            "delete",
+            "trust",
+            "turn-on"
+          ]
         },
         "type": "array",
-        "description": "Actions are what this core takes on it (run, dry-run, stop, pause,\nresume, logs, fire, fire-dry-run, edit, delete, trust, turn-on): on\na remote's, what its serve runs; absent when none (a remote while it\nisn't connected, or one serving read-only)."
+        "description": "Actions are what this core takes on it now: pause while it's on,\nresume while it's paused and trusted, trust while it isn't trusted,\nturn-on while TurnOn; on a remote's, only what its serve runs.\nAbsent when none (a remote while it isn't connected, or serving\nread-only)."
       },
       "permissions": {
         "items": {
