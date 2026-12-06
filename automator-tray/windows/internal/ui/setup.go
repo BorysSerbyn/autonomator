@@ -582,9 +582,9 @@ func (s *Setup) action(step cli.SetupStep) fyne.CanvasObject {
 			if wontRun := cli.WontRunText(r.Permissions); wontRun != "" {
 				rows = append(rows, padded(0, 0, rowInset-8, rowInset-8, secondary(wontRun)))
 			}
-			for _, name := range r.SignIns {
-				n := name
-				signIn := s.button("Sign In…", step, func() { s.run(step, func() error { return s.cli.SignIn(n) }, nil) })
+			for _, need := range r.SignIns {
+				n, kind := need.Name, need.Kind
+				signIn := s.button("Sign In…", step, func() { s.run(step, func() error { return s.cli.SignIn(n, kind) }, nil) })
 				rows = append(rows, padded(4, 0, rowInset-8, rowInset-8, container.NewBorder(nil, nil, nil, signIn,
 					widget.NewLabel(n+" needs signing in"))))
 			}

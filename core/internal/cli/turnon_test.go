@@ -37,7 +37,7 @@ func TestTurningAHookOnTrustsItsWatcher(t *testing.T) {
 		len(w.Program.Secrets) != 1 || w.Program.Secrets[0].Stored {
 		t.Fatalf("the review lacks what its watcher runs: %+v %+v", w, w.Program)
 	}
-	if !slices.Equal(review.SignIns, []string{"turnon-cal"}) {
+	if !slices.Equal(review.SignIns, []engine.SignInNeed{{Name: "turnon-cal", Kind: "watcher"}}) {
 		t.Fatalf("sign-ins: %v", review.SignIns)
 	}
 	if out, _ := cli(t, cfg, "hooks", "trust", "turnon-meet", "--check"); !strings.Contains(out, "trusting the hook trusts it too") ||
@@ -118,7 +118,7 @@ func TestTurningRoutinesOn(t *testing.T) {
 		t.Fatal("a paused, untrusted program doesn't need turning on")
 	}
 	review := cliJSON[TrustOutput](t, cfg, "routines", "trust", "turnon-backup", "--check")
-	if !slices.Equal(review.SignIns, []string{"turnon-backup"}) || review.Watcher != nil {
+	if !slices.Equal(review.SignIns, []engine.SignInNeed{{Name: "turnon-backup", Kind: "program"}}) || review.Watcher != nil {
 		t.Fatalf("%+v", review)
 	}
 	cliJSON[TrustOutput](t, cfg, "routines", "trust", "turnon-backup", "--yes")

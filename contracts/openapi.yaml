@@ -2963,6 +2963,27 @@ components:
         - done
         - status
       type: object
+    SignInNeed:
+      additionalProperties: false
+      description: 'SignInNeed is a sign-in still needed: `auth login <name> --kind <kind>`.'
+      properties:
+        kind:
+          enum:
+            - remote
+            - local
+            - in-process
+            - api-key
+            - token
+            - program
+            - hook
+            - watcher
+          type: string
+        name:
+          type: string
+      required:
+        - name
+        - kind
+      type: object
     SkipOutput:
       additionalProperties: false
       description: SkipOutput is `templates skip --json`.
@@ -3430,10 +3451,10 @@ components:
         signIns:
           description: |-
             SignIns are the sign-ins it still needs before it works (`auth login
-            <name>`): its servers', its own secrets' (a program's, a hook's), and
-            its watcher's. Trusting doesn't wait for them.
+            <name> --kind <kind>`): its servers', its own secrets' (a program's, a
+            hook's), and its watcher's. Trusting doesn't wait for them.
           items:
-            type: string
+            $ref: '#/components/schemas/SignInNeed'
           type: array
         surface:
           $ref: '#/components/schemas/Surface'

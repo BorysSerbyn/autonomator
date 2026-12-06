@@ -253,10 +253,10 @@ final class SetupViewModel: ObservableObject {
 
     /// Signs in where a turn-on review says one is still needed, then reads
     /// the steps (and their reviews) again.
-    func signIn(named name: String) {
+    func signIn(named name: String, kind: String? = nil) {
         signingIn = name
         Task {
-            let failure = await cli.background { $0.signIn(name) }
+            let failure = await cli.background { $0.signIn(name, kind: kind) }
             signingIn = nil
             signInError = failure?.message
             if failure == nil { changed() }

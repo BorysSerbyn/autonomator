@@ -5,9 +5,11 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
@@ -346,15 +348,11 @@ func TestSameNamedSignIns(t *testing.T) {
 	a, _ := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
 	watcher := hookFiles(t, watchers.DescriptionFile, "executable: ./watch\nmode: poll\ninterval: 30s\nsecrets:\n  - name: token\n", "watch", "true\n")
-	program := hookFiles(t, hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: dup}\nsecrets:\n  - name: token\n", "act", "true\n")
+	program := hookFiles(t, hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: dup}\n", "act", "true\n")
 	cliJSON[WatcherChange](t, cfg, "watchers", "add", "dup", "--from", watcher)
-	if out, err := cli(t, cfg, "hooks", "add", "dup", "--from", program); err == nil {
-		t.Fatalf("a hook named as a watcher: %s", out)
-	}
-	if _, err := hooks.Add(a.Layout.Hooks(), "dup", program, false); err != nil {
-		t.Fatal(err)
-	}
-	if out, err := cli(t, cfg, "hooks", "update", "dup", "--from", program); err == nil || !strings.Contains(out, "already a sign-in's name") {
+	cliJSON[HookChange](t, cfg, "hooks", "add", "meet", "--from", program)
+	enginetest.AddProgram(t, a, "dup", "executable: ./prog\nwrites: false\nsecrets:\n  - name: token\n", "true\n", false)
+	if out, err := cli(t, cfg, "watchers", "update", "dup", "--from", watcher); err == nil || !strings.Contains(out, "already a sign-in's name") {
 		t.Fatalf("%v %s", err, out)
 	}
 	for range 5 {
@@ -362,14 +360,21 @@ func TestSameNamedSignIns(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if kinds := strings.Join(a.SignInKinds("dup"), ","); kinds != "hook,watcher" {
+		if kinds := strings.Join(a.SignInKinds("dup"), ","); kinds != "program,watcher" {
 			t.Fatalf("%s", kinds)
 		}
 		if s, ok := a.FindSignInOf("dup", "watcher"); !ok || s.Kind != "watcher" {
 			t.Fatalf("%+v", s)
 		}
 	}
-	if out, err := cli(t, cfg, "auth", "login", "dup"); err == nil || !strings.Contains(out, "--kind (hook, watcher)") {
+	if out, err := cli(t, cfg, "auth", "login", "dup"); err == nil || !strings.Contains(out, "--kind (program, watcher)") {
 		t.Fatalf("%v %s", err, out)
+	}
+	review := cliJSON[TrustOutput](t, cfg, "hooks", "trust", "meet", "--check")
+	if !slices.Equal(review.SignIns, []engine.SignInNeed{{Name: "dup", Kind: "watcher"}}) {
+		t.Fatalf("%+v", review.SignIns)
+	}
+	if out, _ := cli(t, cfg, "hooks", "trust", "meet", "--check"); !strings.Contains(out, "auth login dup --kind watcher`") {
+		t.Fatalf("%s", out)
 	}
 }

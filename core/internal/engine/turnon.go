@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
@@ -58,31 +59,35 @@ func (a *App) HookWatcherReview(name string) WatcherReview {
 	return r
 }
 
-// SignInsNeeded are the sign-ins x still needs before it works, by the
-// name `auth login` takes: its servers', its own secrets' (a program's or
-// a hook's), and its hook's watcher's.
-func (a *App) SignInsNeeded(x Runnable) []string {
-	names := []string{x.Name()}
+// SignInNeed is a sign-in still needed: `auth login <name> --kind <kind>`.
+type SignInNeed struct {
+	Name string `json:"name"`
+	Kind string `json:"kind" jsonschema:"enum=remote,enum=local,enum=in-process,enum=api-key,enum=token,enum=program,enum=hook,enum=watcher"`
+}
+
+// SignInsNeeded are the sign-ins x still needs before it works: its
+// servers', its own secrets' (a program's or a hook's), and its hook's
+// watcher's.
+func (a *App) SignInsNeeded(x Runnable) []SignInNeed {
+	wanted := []SignInNeed{{x.Name(), "program"}}
 	if r, _, err := AsRoutine(x, ""); err == nil {
-		names = append(names, r.Servers...)
+		for _, s := range r.Servers {
+			wanted = append(wanted, SignInNeed{s, ""})
+		}
 	}
 	if h, ok := AsHook(x); ok {
+		wanted[0].Kind = "hook"
 		if h.Prompt != nil {
-			names = append(names, h.Prompt.Servers...)
+			for _, s := range h.Prompt.Servers {
+				wanted = append(wanted, SignInNeed{s, ""})
+			}
 		}
-		if _, err := a.FindWatcher(h.On.Watcher); err == nil {
-			names = append(names, h.On.Watcher)
-		}
+		wanted = append(wanted, SignInNeed{h.On.Watcher, "watcher"})
 	}
-	var out []string
-	seen := map[string]bool{}
-	for _, n := range names {
-		if seen[n] {
-			continue
-		}
-		seen[n] = true
-		if s, ok := a.FindSignIn(n); ok && a.Missing(s) {
-			out = append(out, n)
+	var out []SignInNeed
+	for _, w := range wanted {
+		if s, ok := a.FindSignInOf(w.Name, w.Kind); ok && a.Missing(s) && !slices.Contains(out, SignInNeed{s.Name, s.Kind}) {
+			out = append(out, SignInNeed{s.Name, s.Kind})
 		}
 	}
 	return out

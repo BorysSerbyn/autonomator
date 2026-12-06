@@ -279,8 +279,9 @@ public struct CLI: Sendable {
     /// Signs in to a server, or stores the api backend's key (`auth login
     /// --browser`: OAuth in the browser, keys on a local page there). It
     /// blocks until that's done.
-    public func signIn(_ server: String) -> Failure? {
-        perform(["auth", "login", server, "--browser"], timeout: .infinity)  // waits while I sign in
+    public func signIn(_ server: String, kind: String? = nil) -> Failure? {
+        let kindArgs = kind.map { ["--kind", $0] } ?? []
+        return perform(["auth", "login", server, "--browser"] + kindArgs, timeout: .infinity)  // waits while I sign in
     }
 
     /// Records the Claude plan's usage from Claude Code's status line: wraps

@@ -105,10 +105,10 @@ public final class TurnOn: ObservableObject {
     }
 
     /// Signs in where the review says one is still needed (`auth login
-    /// <name> --browser`, waiting while I do), then reads the review again.
-    public func signIn(_ signInName: String) async {
+    /// <name> --browser --kind <kind>`, waiting while I do), then reads the review again.
+    public func signIn(_ signInName: String, kind: String? = nil) async {
         signingIn = signInName
-        let failure = await cli.background { $0.signIn(signInName) }
+        let failure = await cli.background { $0.signIn(signInName, kind: kind) }
         signingIn = nil
         signInError = failure?.message
         await load()

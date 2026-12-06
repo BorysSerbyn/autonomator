@@ -569,7 +569,7 @@ private let hookReview = """
      "watcher":{"name":"cal","trusted":false,"untrusted":"not trusted yet","mode":"poll","description":"My calendar",
        "program":{"executable":"/w/watch","checksum":"4ef3","args":[],"writes":false,
          "secrets":[{"name":"cal-token","env":"CAL_TOKEN","stored":false}]}},
-     "signIns":["cal"]}
+     "signIns":[{"name":"cal","kind":"watcher"}]}
     """
 
 @MainActor
@@ -590,7 +590,7 @@ private let hookReview = """
     #expect(review.needsTrust && review.confirmTitle == "Trust and Turn On")
     #expect(review.watcherToTrust?.program?.executable == "/w/watch")
     #expect(review.missingWatcher == nil)
-    #expect(review.signIns == ["cal"])
+    #expect(review.signIns?.map(\.name) == ["cal"] && review.signIns?.first?.kind == .watcher)
     await turnOn.confirm()
     #expect(!turnOn.showing && turnOn.error == nil && reloaded == 1)
     #expect(ran(log) == ["hooks trust open-meet --check --json", "hooks trust open-meet --yes --resume --json"])
@@ -623,9 +623,9 @@ private let hookReview = """
 @Test func signingInFromTheReviewReadsItAgain() async throws {
     let (cli, log) = try scriptedCLI(["hooks trust open-meet --check --json": hookReview])
     let turnOn = TurnOn(name: "open-meet", kind: .hook, cli: cli)
-    await turnOn.signIn("cal")
+    await turnOn.signIn("cal", kind: "watcher")
     #expect(turnOn.signingIn == nil && turnOn.signInError == nil && turnOn.review != nil)
-    #expect(ran(log) == ["auth login cal --browser", "hooks trust open-meet --check --json"])
+    #expect(ran(log) == ["auth login cal --browser --kind watcher", "hooks trust open-meet --check --json"])
 }
 
 // MARK: Logs and bug reports

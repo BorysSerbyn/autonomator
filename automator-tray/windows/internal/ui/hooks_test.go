@@ -200,7 +200,7 @@ func TestTurningOnAHookAndItsWatcher(t *testing.T) {
 		"it can write (Bash) and acts on outside event data", "cal needs signing in",
 		"It can be turned on now; it works once signed in.", "Its watcher, cal, is trusted with it")
 	test.Tap(button(t, c, "Sign In…"))
-	f.mustHaveRun(t, "auth login cal --browser")
+	f.mustHaveRun(t, "auth login cal --browser --kind watcher")
 	if f.count("hooks trust brief --check --json") != 2 {
 		t.Error("the review wasn't read again after signing in")
 	}

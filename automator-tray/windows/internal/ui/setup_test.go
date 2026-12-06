@@ -107,12 +107,12 @@ func TestTurnOnTrustsAndResumes(t *testing.T) {
 func TestTurnOnSignsInFromTheReview(t *testing.T) {
 	s, f, _ := newSetupFor(t, map[string]string{
 		"setup --json":                          "@setup-claude-code.json",
-		"routines trust standup --check --json": `{"routine":"standup","surface":{"servers":["tracker"],"tools":[]},"changes":[],"trusted":true,"signIns":["tracker"]}`,
+		"routines trust standup --check --json": `{"routine":"standup","surface":{"servers":["tracker"],"tools":[]},"changes":[],"trusted":true,"signIns":[{"name":"tracker","kind":"remote"}]}`,
 		"routines trust digest --check --json":  "@trust.json",
 	})
 	mustShow(t, s.Content(), "tracker needs signing in")
 	test.Tap(button(t, s.Content(), "Sign In…"))
-	f.mustHaveRun(t, "auth login tracker --browser")
+	f.mustHaveRun(t, "auth login tracker --browser --kind remote")
 	if len(buttons(s.Content(), "Turn On")) != 1 {
 		t.Error("a trusted routine's review doesn't just Turn On")
 	}
