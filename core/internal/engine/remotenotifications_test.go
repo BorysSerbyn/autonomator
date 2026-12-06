@@ -266,6 +266,13 @@ func TestRemoteNotificationsDelivered(t *testing.T) {
 	if err := reloaded(t, other).MarkDelivered([]string{q(second), "homelab:nope"}, time.Now()); err == nil || !strings.Contains(err.Error(), "homelab:nope") {
 		t.Fatalf("an ID not in the snapshot: %v", err)
 	}
+	local := notify(t, other, "local", false, at)
+	if err := reloaded(t, other).MarkDelivered([]string{local.ID, q(second), "zz:nope"}, time.Now()); err == nil || !strings.Contains(err.Error(), `no remote "zz"`) {
+		t.Fatalf("an ID on no remote: %v", err)
+	}
+	if n, _ := notifications.Get(other.Layout.Notifications(), local.ID); n.DeliveredAt != nil {
+		t.Fatal("a refused delivery delivered a local one")
+	}
 	if got := listed(t, other, true); got != all {
 		t.Fatalf("a refused delivery delivered: %s", got)
 	}
@@ -277,6 +284,19 @@ func TestRemoteNotificationsDelivered(t *testing.T) {
 		if (n.DeliveredAt != nil) != (n.ID != q(second)) || (n.DeliveredAt != nil && n.DeliveredAt.Before(at)) {
 			t.Fatalf("delivered here, when it was: %+v", n)
 		}
+	}
+
+	if err := os.WriteFile(here.Layout.RemoteShown("homelab"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := listed(t, here, true); got != all {
+		t.Fatalf("an unreadable shown file: %s", got)
+	}
+	if err := reloaded(t, here).MarkDelivered([]string{q(first), q(third)}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got := listed(t, here, true); got != q(second) {
+		t.Fatalf("delivered over an unreadable shown file: %s", got)
 	}
 
 	if err := reloaded(t, here).RemoveRemote("homelab"); err != nil {

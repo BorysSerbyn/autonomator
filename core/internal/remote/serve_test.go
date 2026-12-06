@@ -95,11 +95,21 @@ func (c *client) ask(t *testing.T, command string, args map[string]any) Response
 	if err := c.conn.Send(Request{ID: c.nextID, Command: command, Args: args}); err != nil {
 		t.Fatal(err)
 	}
-	res := c.next(t, "response").Response
-	if res.ID != c.nextID {
-		t.Fatalf("answered %d, asked %d", res.ID, c.nextID)
+	deadline := time.After(5 * time.Second)
+	for {
+		select {
+		case m := <-c.messages:
+			if m.Type != "response" {
+				continue
+			}
+			if m.Response.ID != c.nextID {
+				t.Fatalf("answered %d, asked %d", m.Response.ID, c.nextID)
+			}
+			return *m.Response
+		case <-deadline:
+			t.Fatal("no response")
+		}
 	}
-	return *res
 }
 
 func answering(stdout string) func(context.Context, string, map[string]any, []string) (Ran, error) {

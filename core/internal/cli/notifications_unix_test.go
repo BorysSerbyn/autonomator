@@ -62,6 +62,7 @@ func TestRemoteNotifications(t *testing.T) {
 	if got := ids("--local", "--before", mine); got != mine2 {
 		t.Fatalf("--local --before: %s", got)
 	}
+	add(there.Layout.Notifications(), notifications.Notification{Kind: notifications.KindApp, Title: "set up", Setup: true}, now.Add(-4*time.Minute))
 	if got := ids("--remote", "homelab", "--before", q(check)); got != q(look)+" "+q(app) {
 		t.Fatalf("--before asked of the remote: %s", got)
 	}

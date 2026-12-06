@@ -257,7 +257,9 @@ func (s *Server) watch(ctx context.Context, w *watched) error {
 func (s *Server) start(now time.Time) *watched {
 	w := &watched{}
 	s.lookStatus(w, now)
-	w.window, _ = s.window()
+	if !s.ReadOnly {
+		w.window, _ = s.window()
+	}
 	return w
 }
 
@@ -299,6 +301,6 @@ func (s *Server) window() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	f.Notifications = slices.DeleteFunc(f.Notifications, func(n notifications.Notification) bool { return n.Setup })
+	f.Notifications = slices.DeleteFunc(f.Notifications, notifications.IsSetup)
 	return json.Marshal(f.Window())
 }

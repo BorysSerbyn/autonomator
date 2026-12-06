@@ -262,7 +262,7 @@ func Add(path string, n Notification, now time.Time, keep Keep) (Notification, e
 	n.AcknowledgedAt = nil
 	err := update(path, func(f *File) {
 		if n.Setup {
-			f.Notifications = slices.DeleteFunc(f.Notifications, isSetup)
+			f.Notifications = slices.DeleteFunc(f.Notifications, IsSetup)
 		}
 		f.Notifications = prune(append(f.Notifications, n), keep, now)
 	})
@@ -271,10 +271,11 @@ func Add(path string, n Notification, now time.Time, keep Keep) (Notification, e
 
 // DropSetup removes the setup notifications.
 func DropSetup(path string) error {
-	return update(path, func(f *File) { f.Notifications = slices.DeleteFunc(f.Notifications, isSetup) })
+	return update(path, func(f *File) { f.Notifications = slices.DeleteFunc(f.Notifications, IsSetup) })
 }
 
-func isSetup(n Notification) bool { return n.Setup }
+// IsSetup is whether it's about setup having steps left: this core's own, never another's to show.
+func IsSetup(n Notification) bool { return n.Setup }
 
 // Prune drops what keep doesn't keep (lowering the settings takes effect
 // without waiting for a new notification). Nothing to drop, it writes

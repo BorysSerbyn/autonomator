@@ -166,7 +166,7 @@ func (a *App) Run(ctx context.Context, x Runnable, o RunOptions) (*RunResult, er
 	if !o.StaleAfter.IsZero() && started.After(o.StaleAfter) {
 		reason := fmt.Sprintf("got its turn at %s, past its staleness (other runs took longer); not run",
 			started.Format("15:04"))
-		finish(runstatus.Run{StartedAt: occ.At, FinishedAt: &started, Outcome: runstatus.OutcomeMissed, Reason: reason}, nil)
+		finish(runstatus.Run{StartedAt: started, FinishedAt: &started, Outcome: runstatus.OutcomeMissed, Reason: reason}, nil)
 		return nil, errors.New("missed: " + reason)
 	}
 	if !o.DryRun && cfg.UsesModel {
@@ -218,8 +218,9 @@ func forOccurrence(run runstatus.Run, o trigger.Occurrence) runstatus.Run {
 // res is nil for a run that didn't get as far as its kind's run.
 func recordRun(a *App, name string, occ trigger.Occurrence, run runstatus.Run, res *RunResult) {
 	run = forOccurrence(run, occ)
+	var err error
 	if run.ID == "" {
-		run.ID, _ = history.Reserve(a.Layout.History(), name, run.StartedAt)
+		run.ID, err = history.Reserve(a.Layout.History(), name, run.StartedAt)
 	}
 	writeStatus(a, name, run)
 	e := history.Entry{
@@ -230,7 +231,12 @@ func recordRun(a *App, name string, occ trigger.Occurrence, run runstatus.Run, r
 	if res != nil {
 		e.Kind, e.Inputs, e.Result, e.Program = res.Kind.Written(), res.Inputs, res.Agent, res.Program
 	}
-	saveHistory(a, e)
+	if err == nil {
+		err = history.Save(a.Layout.History(), e)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "warning: could not save run history:", err)
+	}
 	addFailureNotification(a, name, run)
 }
 
@@ -260,12 +266,6 @@ func writeStatus(a *App, name string, run runstatus.Run) {
 
 // saveHistory records a run in the run history; a failure to write it is only
 // warned about (the run's outcome is already in run status).
-func saveHistory(a *App, e history.Entry) {
-	if err := history.Save(a.Layout.History(), e); err != nil {
-		fmt.Fprintln(os.Stderr, "warning: could not save run history:", err)
-	}
-}
-
 // withParams adds a routine's parameter values to its inputs.
 func withParams(inputs, params map[string]any) map[string]any {
 	out := make(map[string]any, len(inputs)+len(params))

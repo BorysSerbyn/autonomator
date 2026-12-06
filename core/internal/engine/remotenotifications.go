@@ -116,8 +116,16 @@ func (a *App) MarkDelivered(ids []string, now time.Time) error {
 			mine = append(mine, id)
 		}
 	}
+	held := map[string]map[string]bool{}
 	for _, r := range slices.Sorted(maps.Keys(theirs)) {
-		if err := a.deliveredOn(r, theirs[r], now); err != nil {
+		in, err := a.heldOn(r, theirs[r])
+		if err != nil {
+			return err
+		}
+		held[r] = in
+	}
+	for r, in := range held {
+		if err := a.deliveredOn(r, in, theirs[r], now); err != nil {
 			return err
 		}
 	}
@@ -127,9 +135,9 @@ func (a *App) MarkDelivered(ids []string, now time.Time) error {
 	return notifications.MarkDelivered(a.Layout.Notifications(), mine, now)
 }
 
-func (a *App) deliveredOn(r string, ids []string, now time.Time) error {
+func (a *App) heldOn(r string, ids []string) (map[string]bool, error) {
 	if _, ok := a.Config.Remotes[r]; !ok {
-		return fmt.Errorf("no remote %q", r)
+		return nil, fmt.Errorf("no remote %q", r)
 	}
 	w, _ := readJSON[notifications.Window](a.Layout.RemoteNotifications(r))
 	in := map[string]bool{}
@@ -138,9 +146,13 @@ func (a *App) deliveredOn(r string, ids []string, now time.Time) error {
 	}
 	for _, id := range ids {
 		if !in[id] {
-			return fmt.Errorf("no notification %q in what %s last gave", remote.Join(r, id), r)
+			return nil, fmt.Errorf("no notification %q in what %s last gave", remote.Join(r, id), r)
 		}
 	}
+	return in, nil
+}
+
+func (a *App) deliveredOn(r string, in map[string]bool, ids []string, now time.Time) error {
 	return atomicfile.UpdateJSON(a.Layout.RemoteShown(r), readJSON[shown], func(s *shown) error {
 		if s.Delivered == nil {
 			s.Delivered = map[string]time.Time{}

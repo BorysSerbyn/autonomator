@@ -283,7 +283,6 @@ func Prune(dir string, cutoff time.Time) error {
 	})
 }
 
-// read loads a record; older records get their ID and outcome filled in.
 var errReserved = errors.New("reserved for a run not recorded yet")
 
 func read(path string) (*Entry, error) {

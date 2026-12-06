@@ -124,6 +124,7 @@ func listNotifications(cmd *cobra.Command, a *engine.App, scope listScope, filte
 	if err := json.Unmarshal(res.Output, &list); err != nil {
 		return nil, fmt.Errorf("%s: %w", scope.remote, err)
 	}
+	list = slices.DeleteFunc(list, func(l notifications.ListedNotification) bool { return notifications.IsSetup(l.Notification) })
 	here := a.ShownHere(scope.remote)
 	for i := range list {
 		list[i].Notification, list[i].Remote = here(list[i].Notification), scope.remote
