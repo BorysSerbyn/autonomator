@@ -611,7 +611,7 @@ func (r *Routine) access() []fyne.CanvasObject {
 		review = *r.review
 	}
 	var signIn fyne.CanvasObject
-	if review.Program != nil && r.can("edit") {
+	if review.Program != nil && r.can("sign-in") {
 		signIn = r.signInRow(review.Program)
 	}
 	// Read only: Turn On… is where it's trusted.

@@ -716,7 +716,7 @@ func (h *Hook) access() []fyne.CanvasObject {
 		objects = append(objects, infoRow("Tools", errorRow(review.ToolsError)))
 	}
 	var signIn fyne.CanvasObject
-	if review.Program != nil && h.can("edit") {
+	if review.Program != nil && h.can("sign-in") {
 		signIn = h.signInRow(review.Program)
 	}
 	// Read only: Turn On… is where it's trusted.

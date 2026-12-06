@@ -1,4 +1,4 @@
-{"name": "backup", "actions": ["run", "dry-run", "stop", "turn-on", "logs", "edit", "delete"], "kind": "program", "path": "/home/me/.config/acme/programs/backup/program.yaml",
+{"name": "backup", "actions": ["run", "dry-run", "stop", "turn-on", "logs", "report", "sign-in", "edit", "delete"], "kind": "program", "path": "/home/me/.config/acme/programs/backup/program.yaml",
  "description": "Backs up my notes", "servers": [], "tools": [], "enabled": false, "timeout": "20m", "effort": "",
  "session": "", "builtinTools": [], "folder": "/home/me/.config/acme/program-data/backup", "trusted": false, "turnOn": true,
  "untrusted": "not trusted yet: review what it can reach with `acme routines trust backup`",

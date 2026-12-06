@@ -1255,3 +1255,16 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     #expect(remote.shownHealth(nil) == "error" && remote.shownSummary(nil) == "tell failed")
     #expect(mine.shownHealth(nil) == nil)
 }
+
+@Test func aWatcherOffersWhatItsActionsSay() throws {
+    let watcher = { (origin: String) in
+        #"{"name":"inbox","path":"/w","mode":"stream","executable":"/x","args":[],"secrets":[],"enabled":false,"trusted":false,"hooks":[]\#(origin)}"#
+    }
+    let mine = try CoreJSON.decoder().decode(
+        Components.Schemas.WatcherInfo.self, from: Data(watcher(#","actions":["turn-on","sign-in","delete"]"#).utf8))
+    let remote = try CoreJSON.decoder().decode(
+        Components.Schemas.WatcherInfo.self, from: Data(watcher(#","remote":"homelab","remoteState":"connected""#).utf8)
+    )
+    #expect(mine.can("turn-on") && mine.can("sign-in") && mine.can("delete") && !mine.can("pause"))
+    #expect(!remote.can("turn-on") && !remote.can("delete") && remote.doneOnRemote == "Done on homelab")
+}

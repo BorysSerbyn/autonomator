@@ -1,4 +1,4 @@
-{"name": "open-meet", "actions": ["stop", "fire", "fire-dry-run", "pause", "logs", "edit", "delete"], "kind": "program", "path": "/home/me/.config/acme/hooks/open-meet/hook.yaml", "description": "Opens Meet",
+{"name": "open-meet", "actions": ["stop", "fire", "fire-dry-run", "pause", "logs", "report", "sign-in", "edit", "delete"], "kind": "program", "path": "/home/me/.config/acme/hooks/open-meet/hook.yaml", "description": "Opens Meet",
  "on": {"watcher": "cal", "type": "meeting.started"}, "enabled": true, "staleness": "2m", "timeout": "20m", "rate": 20,
  "folder": "/home/me/.config/acme/hook-data/open-meet", "trusted": true,
  "program": {"executable": "/home/me/.config/acme/hooks/open-meet/act", "checksum": "666611730ed583c4fae0", "args": [], "writes": true,

@@ -1,5 +1,5 @@
 {
- "name": "tell", "actions": ["stop", "fire", "fire-dry-run", "pause", "logs", "edit", "delete"],
+ "name": "tell", "actions": ["stop", "fire", "fire-dry-run", "pause", "logs", "report", "edit", "delete"],
  "path": "/home/me/.config/acme/hooks/tell/hook.prompt",
  "description": "Tells me",
  "on": {

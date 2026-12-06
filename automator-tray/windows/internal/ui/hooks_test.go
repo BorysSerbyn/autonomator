@@ -298,12 +298,10 @@ func TestAWatchersWindow(t *testing.T) {
 	mustNotShow(t, c, "Writes")
 	test.Tap(all[*linkRow](c)[0])
 	test.Tap(button(t, w.Content(), "Sign In…"))
-	test.Tap(button(t, w.Content(), "Trust"))
-	release(w.pending)
-	test.Tap(button(t, w.Content(), "Resume"))
+	test.Tap(button(t, w.Content(), "Turn On…"))
 	release(w.pending)
 	test.Tap(button(t, w.Content(), "Delete…"))
-	f.mustHaveRun(t, "auth login inbox --browser", "watchers trust inbox --yes --json", "watchers resume inbox --json",
+	f.mustHaveRun(t, "auth login inbox --browser", "watchers trust inbox --yes --json",
 		"watchers delete inbox --json")
 	want := "hook triage,asked: Its copy, settings, trust, secrets and state are deleted. The hooks listening to it stay, and hear nothing.,deleted"
 	if got := strings.Join(events, ","); got != want {

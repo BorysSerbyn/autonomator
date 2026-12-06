@@ -55,7 +55,7 @@ func (b *bugReporter) view(can func(string) bool) fyne.CanvasObject {
 		export.SetText("Exporting…")
 		export.Disable()
 	}
-	report := offer(widget.NewButton("Report a Bug…", b.startReport), can("edit"))
+	report := offer(widget.NewButton("Report a Bug…", b.startReport), can("report"))
 	export.Importance, report.Importance = widget.LowImportance, widget.LowImportance
 	return right(export, report)
 }

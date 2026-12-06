@@ -9,7 +9,7 @@ extension View {
 }
 
 struct StateToggle: View {
-    let row: any ActionRow
+    let row: any Actionable
     let enabled: Bool
     @ObservedObject var pending: PendingAction
     let turnOnHelp: String

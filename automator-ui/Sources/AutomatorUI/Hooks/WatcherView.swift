@@ -64,7 +64,7 @@ final class WatcherModel: ObservableObject {
                 self.detail = detail
                 if !(detail.permissions ?? []).blocking.isEmpty { watchPermissions() }
                 loadError = nil
-                if !detail.trusted, !detail.isRemote, review == nil { loadTrust() }
+                if detail.can("turn-on"), review == nil { loadTrust() }
             case .failure(let failure):
                 loadError = failure.message
             }
@@ -225,21 +225,17 @@ struct WatcherView: View {
             }
             Spacer(minLength: 12)
             Group {
-                if let enabled = model.detail?.enabled {
-                    Button {
-                        model.setPaused(enabled)
-                    } label: {
-                        PendingLabel(
-                            pending: model.pending, actions: ["pause", "resume"], title: enabled ? "Pause" : "Resume",
-                            systemImage: enabled ? "pause.fill" : "play.circle")
-                    }
-                    .offered(
-                        model.detail?.isRemote == false, on: model.detail,
-                        help: enabled ? "Stop it: the hooks listening hear nothing until it's resumed" : "Run it again")
+                if let detail = model.detail {
+                    StateToggle(
+                        row: detail, enabled: detail.enabled, pending: model.pending,
+                        turnOnHelp:
+                            "Trust it: turning on a hook that listens to it trusts it too; this trusts it alone",
+                        pauseHelp: "Stop it: the hooks listening hear nothing until it's resumed",
+                        resumeHelp: "Run it again", turnOn: model.trust, setPaused: model.setPaused)
                 }
                 Menu {
                     Button("Delete…", role: .destructive) { confirmingDelete = true }
-                        .offered(model.detail?.isRemote == false, on: model.detail)
+                        .offered(model.detail?.can("delete") == true, on: model.detail)
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
@@ -355,7 +351,7 @@ struct WatcherView: View {
         Divider().padding(.leading, SettingsMetrics.rowInset)
         ProgramRows(
             program: model.review?.program ?? detail.program,
-            signIn: detail.isRemote
+            signIn: !detail.can("sign-in")
                 ? nil : SignInAction(working: model.signingIn, error: model.signInError) { [model] in model.signIn() },
             showsWrites: false)
         if let changes = model.review?.changes, !changes.isEmpty {
@@ -372,7 +368,7 @@ struct WatcherView: View {
             }
             .padding(.horizontal, SettingsMetrics.rowInset)
             .padding(.bottom, 8)
-        } else if !detail.trusted, !detail.isRemote, model.review == nil {
+        } else if detail.can("turn-on"), model.review == nil {
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
                 Text("Reading what it runs…").font(.subheadline).foregroundStyle(.secondary)
@@ -380,26 +376,7 @@ struct WatcherView: View {
             .padding(.horizontal, SettingsMetrics.rowInset)
             .padding(.bottom, 8)
         }
-        if !detail.trusted {
-            Divider().padding(.leading, SettingsMetrics.rowInset)
-            HStack(spacing: 12) {
-                Text("Turning on a hook that listens to it trusts it too; this trusts it alone.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
-                Button(action: model.trust) {
-                    PendingLabel(pending: model.pending, actions: ["trust"], title: "Trust")
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(model.working || model.review == nil)
-                .offered(!detail.isRemote, on: detail)
-            }
-            .padding(.horizontal, SettingsMetrics.rowInset)
-            .padding(.vertical, 12)
-        } else {
-            Spacer().frame(height: 4)
-        }
+        Spacer().frame(height: 4)
     }
 }
 

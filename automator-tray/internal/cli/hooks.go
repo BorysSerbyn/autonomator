@@ -111,10 +111,14 @@ type WatcherInfo struct {
 	// none, and Hint nudges it to).
 	Events []WatcherEvent `json:"events,omitempty"`
 	// Hint is a nudge that never makes it red.
-	Hint        string `json:"hint,omitempty"`
-	Remote      string `json:"remote,omitempty"`
-	RemoteState string `json:"remoteState,omitempty"`
+	Hint        string   `json:"hint,omitempty"`
+	Remote      string   `json:"remote,omitempty"`
+	RemoteState string   `json:"remoteState,omitempty"`
+	Actions     []string `json:"actions,omitempty"`
 }
+
+// Can is whether the core takes an action on it now.
+func (w WatcherInfo) Can(action string) bool { return slices.Contains(w.Actions, action) }
 
 // WatcherDetail is a watcher in full (`watchers show --json`).
 type WatcherDetail struct {

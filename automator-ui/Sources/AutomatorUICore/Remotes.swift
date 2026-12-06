@@ -14,14 +14,20 @@ extension RemoteRow {
     public var doneOnRemote: String { "Done on \(remote ?? "")" }
 }
 
-public protocol ActionRow: RemoteRow {
+public protocol Actionable: RemoteRow {
     var actionNames: [String] { get }
+}
+
+extension Actionable {
+    public func can(_ action: String) -> Bool { actionNames.contains(action) }
+}
+
+public protocol ActionRow: Actionable {
     var healthName: String? { get }
     var summaryText: String? { get }
 }
 
 extension ActionRow {
-    public func can(_ action: String) -> Bool { actionNames.contains(action) }
     public func shownHealth(_ entry: Components.Schemas.RunStatusRoutine?) -> String? { entry?.health ?? healthName }
     public func shownSummary(_ entry: Components.Schemas.RunStatusRoutine?) -> String? { entry?.summary ?? summaryText }
 }
@@ -48,6 +54,14 @@ extension Components.Schemas.HookDetail: ActionRow {
     public var actionNames: [String] { actions?.map(\.rawValue) ?? [] }
     public var healthName: String? { health?.rawValue }
     public var summaryText: String? { summary }
+}
+
+extension Components.Schemas.WatcherInfo: Actionable {
+    public var actionNames: [String] { actions?.map(\.rawValue) ?? [] }
+}
+
+extension Components.Schemas.WatcherDetail: Actionable {
+    public var actionNames: [String] { actions?.map(\.rawValue) ?? [] }
 }
 
 extension Components.Schemas.RoutineInfo: RemoteRow {

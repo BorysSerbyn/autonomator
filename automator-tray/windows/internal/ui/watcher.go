@@ -57,7 +57,7 @@ func NewWatcher(c cli.CLI, win fyne.Window, async Async, name string, deleted fu
 	return w
 }
 
-func (w *Watcher) local() bool { return w.detail != nil && w.detail.Remote == "" }
+func (w *Watcher) can(action string) bool { return w.detail != nil && w.detail.Can(action) }
 
 // Content is what the window shows.
 func (w *Watcher) Content() fyne.CanvasObject { return w.scroll }
@@ -74,7 +74,7 @@ func (w *Watcher) Load() {
 				w.pending.settle()
 				w.granter.saw(d.Permissions)
 				w.watchPermissions()
-				if !d.Trusted && w.review == nil && d.Remote == "" {
+				if d.Can("turn-on") && w.review == nil {
 					w.loadTrust()
 				}
 			}
@@ -261,14 +261,10 @@ func (w *Watcher) header() fyne.CanvasObject {
 	}
 	var buttons []*widget.Button
 	if d := w.detail; d != nil {
-		if d.Enabled {
-			buttons = append(buttons, widget.NewButtonWithIcon(w.pending.title("Pause", "pause"), theme.MediaPauseIcon(), func() { w.setPaused(true) }))
-		} else {
-			buttons = append(buttons, widget.NewButtonWithIcon(w.pending.title("Resume", "resume"), theme.MediaPlayIcon(), func() { w.setPaused(false) }))
-		}
+		buttons = append(buttons, toggle(w.can, d.Enabled, w.pending, w.trust, w.setPaused))
 	}
-	buttons = append(buttons, widget.NewButtonWithIcon("Delete…", theme.DeleteIcon(), w.askDelete))
-	return container.NewBorder(nil, nil, nil, container.NewCenter(buttonRow(buttons, w.pending.busy() || !w.local())), title)
+	buttons = append(buttons, offer(widget.NewButtonWithIcon("Delete…", theme.DeleteIcon(), w.askDelete), w.can("delete")))
+	return container.NewBorder(nil, nil, nil, container.NewCenter(buttonRow(buttons, w.pending.busy() || w.detail == nil)), title)
 }
 
 // state is how it runs and last went.
@@ -379,7 +375,7 @@ func (w *Watcher) access() []fyne.CanvasObject {
 	}
 	objects := []fyne.CanvasObject{cardTitle("What it runs", state), divider()}
 	var signIn fyne.CanvasObject
-	if w.local() {
+	if w.can("sign-in") {
 		signIn = signInRow(&program, w.signingIn, w.signInError, w.signIn)
 	}
 	objects = append(objects, executableRows(program, signIn, false)...)
@@ -390,14 +386,10 @@ func (w *Watcher) access() []fyne.CanvasObject {
 			widget.NewButton("Try Again", w.loadTrust), errorRow(w.trustError))))
 	case w.trustError != "":
 		objects = append(objects, padded(0, 8, rowInset, rowInset, errorRow(w.trustError)))
-	case !d.Trusted && w.review == nil && w.local():
+	case w.can("turn-on") && w.review == nil:
 		objects = append(objects, padded(0, 8, rowInset, rowInset, container.NewHBox(spinner(), quiet("Reading what it runs…"))))
 	}
-	var do func()
-	if !d.Trusted && w.review != nil && w.local() {
-		do = w.trust
-	}
-	return reviewButton(objects, "Trust", "Turning on a hook that listens to it trusts it too; this trusts it alone.", do, w.pending.busy())
+	return append(objects, padded(0, 6, 0, 0, container.NewHBox()))
 }
 
 // modeText is how a watcher runs, in words: "Polled every 30s", "Streams events".

@@ -138,7 +138,7 @@ struct RoutineDetailView: View {
                     help: "Save its latest runs' logs as a zip, secrets redacted, and show it in Finder")
             Button("Report a Bug…", action: model.bugReport.start)
                 .offered(
-                    model.can("edit"), on: model.detail,
+                    model.can("report"), on: model.detail,
                     help: "Open a new issue on GitHub about it, filled in, to submit from your own account")
             Divider()
             Button("Delete…", role: .destructive) { confirmingDelete = true }
@@ -269,7 +269,7 @@ struct RoutineAccess: View {
             builtinTools: surface?.builtinTools ?? detail.builtinTools, folder: surface?.folder ?? detail.folder,
             program: model.trustReview?.program ?? detail.program,
             review: model.trustReview, error: model.trustError, trust: nil, working: model.working)
-        guard model.can("edit") else { return view }
+        guard model.can("sign-in") else { return view }
         view.signIn = SignInAction(working: model.signingIn != nil, error: model.signInError) { [model] in
             model.signIn(model.name)
         }
