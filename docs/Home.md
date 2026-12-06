@@ -23,3 +23,10 @@ What the app is, and why it's built the way it is:
 - [[Spec/Requirements/Technical/Technical Requirements|Technical Requirements]]
 - Distribution: [[Spec/Requirements/Functional/Distribution|functional]] · [[Spec/Requirements/Technical/Distribution|technical]]
 - [[Spec/Technical Decisions|Technical Decisions]]
+
+## v6 spec
+What v6 adds (remotes, servers and the relay), until it lands:
+- [[Spec/v6/Scope|Scope]]
+- [[Spec/v6/Functional Requirements|Functional Requirements]]
+- [[Spec/v6/Technical Requirements|Technical Requirements]]
+- [[Spec/v6/Technical Decisions|Technical Decisions]]
