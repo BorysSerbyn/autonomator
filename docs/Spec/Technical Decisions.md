@@ -1150,3 +1150,104 @@ GitHub redirects a renamed repository's pages to the new name's (301), and its l
 
 ### Rejected
 - **Following every redirect**: the tag is read from the redirect to it; following that one too would land on the release's page, which says nothing reliable about the tag
+
+## Decision: cores reach each other over SSH, by running the CLI there
+A remote is the `autono` CLI run over `ssh`. The CLI is already the API every frontend uses, with JSON contracts, so a remote is one more caller: no new API, no accounts, no certificates and no new port. SSH brings authentication (my keys), encryption and the network I already have, and a key can be limited to one command in `authorized_keys`.
+
+### Rejected
+- **An HTTPS API on each core**: a second API to keep in step with the CLI, tokens and certificates to manage, and a new open port on a machine that runs programs and models
+- **A message broker or a hosted service in between**: something else to run and trust, for what one SSH connection does
+
+## Decision: the daemon's long-lived sessions watch; each action opens a short session of its own
+A long-lived session per remote gives the status, rows and notifications as they change, without polling, and lists read what it keeps, so they cost no SSH. An action (run, stop, acknowledge) is rare and worth a handshake: opening a short `serve` session of its own, with the same client and the same version check, needs no channel between the CLI and the daemon (they share only files today), and works while the scheduler is stopped.
+
+### Rejected
+- **`ssh host autono … --json` per call, for everything**: a handshake for every list, and polling for status and notifications
+- **Actions through the daemon's session, over a local socket**: a socket (and a named pipe on Windows) between the CLI and the daemon to build and secure, to save under a second per action
+- **The core's MCP server over SSH**: built for a model's tools, with no events for status or notifications, and limiting what another core may do would be harder there
+
+## Decision: run history stays on the core that ran it, and comes a page at a time
+A core's run history can be large (every run, with its tool calls), and it's rarely looked at beyond the latest runs. Keeping it where it ran, and fetching a page when I look, means nothing to keep in step and nothing growing on my desktop; paging by the last run's ID stays correct while new runs arrive.
+
+### Rejected
+- **A cache of remotes' history on the desktop**: storage and syncing for what's read rarely; can come later if paging proves slow
+- **Paging by offset**: a run added between pages shifts every page by one
+
+## Decision: a remote must be the same app
+Apps built on the engine differ in their plugins, templates and routine keys, so one's routines mean nothing to another. `hello` names the app by its bundle ID, and a client takes only its own.
+
+### Rejected
+- **Any app on the same protocol**: rows and actions that look right and fail on what one app has and the other hasn't
+
+## Decision: the system's `ssh`, not an SSH library
+My SSH config (host aliases, `ProxyJump`, keys per host), my agent and my known hosts apply as they are, and I can test a destination with `ssh` myself. A library would need each of these done again.
+
+### Rejected
+- **`golang.org/x/crypto/ssh`**: no SSH config, agent forwarding or `ProxyJump` without work of its own, and a second known-hosts file to keep
+
+## Decision: the desktop's core connects to remotes; frontends never do
+The daemon holds the sessions, rolls up health and records remote notifications, and the CLI gives frontends rows with a `remote` field. The macOS app, the tray and the windows app gain sections, not logic.
+
+### Rejected
+- **Each frontend connecting to remotes**: the same logic three times (Swift, the tray, Fyne), and three times as many SSH sessions
+- **The CLI connecting on each command**: no session to watch status between commands, and a handshake per call
+
+## Decision: an unreachable remote is red
+A remote I can't reach is something that needs me, whether it's rebooting or down, and telling them apart isn't reliable. One rule (unreachable is `error`) keeps health simple; a reboot is red for a minute.
+
+### Rejected
+- **A grace period before red**: a down server hidden for that long, and one more setting
+- **Unreachable as yellow, or a colour of its own**: yellow means something to acknowledge, and a fifth colour is one more thing to learn
+
+## Decision: a remote's notifications are a bounded mirror, with a mark for what's been shown
+Several desktops can connect to one remote, and acknowledging is about the thing I had to act on, so it's acknowledged once, on the remote, for all of them. Each desktop keeps a snapshot of a fixed window of the remote's notifications (the newest, the oldest waiting, and counts), fetched again and replaced whole when something changes, and one mark of how far it has shown them. Nothing is merged or reconciled, every part has a known size (the snapshot, each fetch, the status's waiting list), and older notifications are paged from the remote like run history. A snapshot that can't be refreshed is deleted rather than kept: what's shown is always what the remote last said while reachable, or nothing.
+
+### Rejected
+- **Copies kept and reconciled on each desktop**: importing, catching up, settling acknowledgements and pruning, each with its own races, for what a replaced snapshot gives
+- **A numbered event log per remote**: exact, but a log to keep, compact and version
+- **No local state, every list asked live**: a handshake per remote for the Notifications screen, and nothing shown while one is unreachable
+- **Each client keeping acknowledgements**: acknowledging on one desktop would leave the others yellow
+- **Delivery kept on the remote**: the first desktop to show one would mark it delivered, and the others would never show it
+- **Expiring notifications left waiting**: it would quietly change what "needs acknowledgement" means; a remote's waiting list is paged instead
+
+## Decision: a core serves only its own routines, never its remotes'
+Serving remotes' routines would let one core reach another's through a third, make loops possible (two desktops with each other as remotes) and blur whose problem a reason is. Each client connects to each core it wants.
+
+### Rejected
+- **Remotes passed through**: loops, doubled rows and health counted twice
+
+## Decision: a server keeps secrets in a `0600` file
+A server has no desktop keyring, and the Secret Service without a session needs a keyring daemon unlocked by a password no one types. A file only my user can read is what SSH keys and most server software rely on; encrypting it with a key kept on the same disk wouldn't protect it more.
+
+### Rejected
+- **The Secret Service with a headless keyring**: a daemon to start and unlock at boot, with the password stored somewhere anyway
+- **An encrypted file with a key beside it**: no protection a `0600` file doesn't already give
+- **systemd credentials**: only for system services, set up as root, and not something the CLI can write to
+
+## Decision: on a server, sign-ins print the address and take back the redirect
+OAuth expects a browser on the same machine. Printing the address and reading back the redirect that failed to load (or the code shown) needs nothing set up, works through any SSH session, and keeps PKCE and the state check.
+
+### Rejected
+- **Port forwarding the callback** (`ssh -L`): one more command to know, and a port to match per server
+- **Signing in on the desktop and copying the tokens over**: refresh tokens used from two machines, which providers with rotating tokens revoke
+
+## Decision: the app guards what's within its reach, and leaves the network to me
+How my machines reach each other is mine: the app can't tell a tailnet from the open internet. What it controls it keeps closed by default: `serve` listens on nothing (SSH brings it its sessions), a host key SSH doesn't know is never accepted for me, `remotes add` prints the restricted `authorized_keys` line, and `doctor` checks the files holding a server's secrets are mine alone. Each is a default or advice, never a block on what I chose.
+
+### Rejected
+- **Accepting new host keys** (`StrictHostKeyChecking=accept-new`): convenient, and exactly how a connection to the wrong machine goes unnoticed
+- **Requiring the restricted key**: a desktop that adds a remote is mine, with my own key; limiting it is worth offering, not enforcing
+- **Setting up the network** (joining a tailnet, opening ports): decisions about my machines and accounts the app can't make for me
+
+## Decision: servers on Linux only
+A server is almost always Linux, and systemd is what keeps a core running there without a session. macOS and Windows servers would need their own services written and tested for little use.
+
+### Rejected
+- **macOS servers** (a launchd daemon without a session): the Keychain and permissions behave differently with no one logged in
+- **Windows servers**: the Windows version is experimental
+
+## Decision: a Windows core can't be a remote yet
+Windows' OpenSSH server runs a session's command through `cmd`, whose quoting is its own, so the command line that runs `serve` (and a restricted key's forced command) would need a second form, tested on a Windows version that's still experimental. A client refuses a core whose `hello` says Windows, as incompatible, rather than fail in stranger ways later. A Windows desktop adding remotes needs none of this: its `ssh` is the client.
+
+### Rejected
+- **Quoting for `cmd` and PowerShell now**: a second command line to get right and test, for a platform still experimental

@@ -7,6 +7,7 @@ Back to [[Home]]. See also [[Spec/Requirements/Technical/Distribution|Technical:
 ## Install, update, uninstall
 - **Installable without building from source**, on macOS and Linux, and on Windows (experimental: unsigned, amd64, which Windows on Arm runs emulated)
 - **One command each** to install, update and uninstall, on each
+- **Two kinds of install**: a desktop (no flag) and a server (`--server`, Linux only: amd64 and arm64): the CLI and the scheduler, with no tray, window or app menu entry, the scheduler a service that starts with the machine once I keep my user session running (the installer gives the command). The kind is kept through updates; installing the other kind over one replaces it. See [[Spec/Requirements/Functional/Functional Requirements#Servers|Servers]]
 - **Verified**: installing and updating only ever install a release verified as the one published, and nothing from it runs before that check passes
 - **Updates move only to published releases**, never to unreleased commits; a development build newer than the latest release is left alone. `update --check` only reports
 - **Updates say what's wrong**: when the releases can't be read (no network; for a private app, no GitHub access), updating says why and changes nothing

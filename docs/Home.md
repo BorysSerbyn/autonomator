@@ -11,6 +11,8 @@ Everything needed to use the app, in reading order:
 - [[Guides/Plugins and sign-ins|Plugins and sign-ins]] (the model backend, the plugin that ships with the app, signing in)
 - [[Guides/Adding a plugin|Adding a plugin]] (any MCP server, or one of your own as a folder, through `autono guide plugins`; servers in the config file)
 - [[Guides/Settings|Settings]] (app-wide and per routine, the usage limit, start at login)
+- [[Guides/Installing a server|Installing a server]] (`--server`, signing in without a browser, its secrets file, keeping it running)
+- [[Guides/Remotes|Remotes]] (other cores over SSH: adding one, keys, who can use it, their status and notifications)
 - [[Guides/Using it from Claude|Using it from Claude]] (the MCP server)
 - [[Guides/Troubleshooting|Troubleshooting]] (a red dot, `doctor`, run history, logs)
 - [[Guides/Developing|Developing]] (building, testing, releasing, and building another app on it)
@@ -24,8 +26,8 @@ What the app is, and why it's built the way it is:
 - Distribution: [[Spec/Requirements/Functional/Distribution|functional]] · [[Spec/Requirements/Technical/Distribution|technical]]
 - [[Spec/Technical Decisions|Technical Decisions]]
 
-## v6 spec
-What v6 adds (remotes, servers and the relay), until it lands:
+## The relay's spec
+The relay (every core's status, read-only, on my phone), until it ships:
 - [[Spec/v6/Scope|Scope]]
 - [[Spec/v6/Functional Requirements|Functional Requirements]]
 - [[Spec/v6/Technical Requirements|Technical Requirements]]
