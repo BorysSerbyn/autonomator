@@ -87,6 +87,8 @@ func TestMain(m *testing.M) {
 	schedulerLog = func(time.Time) (string, error) { return "", nil }
 	// Nor run the real gh: the release token is GH_TOKEN's, if a test sets it.
 	engine.FindReleaseToken = func(context.Context, string, string) (string, []string) { return os.Getenv("GH_TOKEN"), nil }
+	// serve says it's on Linux, so a core served on this machine is a remote on any OS; a Windows one is refused (TestRemotes).
+	servedOS = func() string { return "linux" }
 	// Nor reach GitHub: tests that read releases serve their own.
 	product.ReleaseWeb, product.ReleaseAPI = "http://127.0.0.1:1", "http://127.0.0.1:1"
 	if mode := os.Getenv(pluginEnv); mode != "" {

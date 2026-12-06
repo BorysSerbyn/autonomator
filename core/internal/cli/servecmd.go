@@ -20,6 +20,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 )
 
+var servedOS = routines.Platform
+
 func newServeCmd() *cobra.Command {
 	var readOnly bool
 	cmd := &cobra.Command{
@@ -49,7 +51,7 @@ func (s *automatorServer) serve(ctx context.Context, in io.Reader, out io.Writer
 		return err
 	}
 	srv := remote.Server{
-		Executable: invokedAs(os.Args[0], s.exe), OS: routines.Platform(), In: in, Out: out, RunStatus: l.RunStatus(), Notifications: l.Notifications(), ReadOnly: readOnly,
+		Executable: invokedAs(os.Args[0], s.exe), OS: servedOS(), In: in, Out: out, RunStatus: l.RunStatus(), Notifications: l.Notifications(), ReadOnly: readOnly,
 		Poll: time.Second, Ping: 15 * time.Second,
 		Run: func(ctx context.Context, command string, args map[string]any, extra []string) (remote.Ran, error) {
 			t := tools[command]

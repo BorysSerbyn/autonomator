@@ -381,19 +381,21 @@ func (c *clock) readSince(t *testing.T, reads, more int) {
 }
 
 type sleeper struct {
-	mu     sync.Mutex
-	wokeAt time.Time
+	mu   sync.Mutex
+	woke bool
 }
 
-func (s *sleeper) slept(since time.Time) bool {
+func (s *sleeper) slept(time.Time) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.wokeAt.After(since)
+	woke := s.woke
+	s.woke = false
+	return woke
 }
 
 func (s *sleeper) wake() {
 	s.mu.Lock()
-	s.wokeAt = time.Now()
+	s.woke = true
 	s.mu.Unlock()
 }
 
