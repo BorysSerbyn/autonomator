@@ -7,7 +7,7 @@ v6 runs my routines and hooks on more than one machine and shows them all in one
 - **Desktop**: a core installed as today, with its UI. Every desktop runs a core: there's no UI without one
 - **Server**: a core installed with `--server`: no UI, its scheduler always running
 - **Remote**: another core that my core connects to (a server, or another desktop), with the name I gave it
-- **Relay**: an install with `--relay` that runs no routines. It connects to cores as remotes and serves their status to a browser (a PWA) on my phone
+- **Relay**: a separate app (`autono-relay`) that runs no routines and shares nothing with a core. It connects to cores over SSH, read-only, and serves their status to a browser (a PWA) on my phone
 
 ## What v6 is
 - **Servers**: `--server` installs a core with no UI that keeps running without a desktop session, signs in without a browser on the machine, and keeps secrets without a desktop keyring
@@ -16,13 +16,13 @@ v6 runs my routines and hooks on more than one machine and shows them all in one
 - **Notifications from remotes**: a remote's notifications (system ones, and routines' and hooks' including those to acknowledge) are shown by the desktops connected to it, not on the remote. Acknowledging one on any desktop acknowledges it for all of them
 - **One backend for any API**: `api` replaces `claude-api` and `local`, its protocol following its URL (Anthropic's own, or OpenAI-compatible for everyone else); old configs keep working
 - **Choosing the backend at install, or none**: the installer asks which model backend to use, or none for a core that runs only programs, program hooks and watchers; `--without-claude-code` goes
-- **The relay**: run as a user of its own with few rights, able only to read from cores, behind a sign-in (one admin user with a password), one page per core, each with its own status (offline, rather than red, when it can't be reached), its routines and hooks and their latest runs. Read-only
+- **The relay**: an app of its own, shipped as a binary for me to run as I like (examples for a container and for systemd), able only to read from cores, behind a sign-in (one admin user with a password), one page per core, each with its own status (offline, rather than red, when it can't be reached), its routines and hooks and their latest runs. Read-only
 
 ## Not in v6
 - **The relay's notifications** (Web Push to my phone) and **acting from the relay** (run, stop, acknowledge)
 - **Adding, trusting, editing or deleting** a remote's routines, programs, hooks, watchers or plugins from another machine
 - **Remotes of remotes**: a core shows its own routines to whoever connects, never its remotes'
-- **Servers and relays on macOS or Windows**: `--server` and `--relay` are for Linux. A Windows desktop can add remotes
+- **Servers and relays on macOS or Windows**: `--server` and the relay's binaries are for Linux. A Windows desktop can add remotes
 - **A Windows core as a remote**: a Windows desktop's own routines and hooks can't be shown on another desktop or on the relay (its SSH server runs commands through `cmd`, which needs quoting of its own, and the Windows version is experimental); planned for a v6.x release
 - **More than one relay user**: v6 has one admin; users who each see some cores come later
 - **Securing the network**: how my cores and my relay reach each other (a tailnet, a VPN, port forwarding) and HTTPS in front of the relay are for me to set up. The app does what's within its own reach: nothing listens beyond the machine unless I say so, host keys are never accepted silently, the relay's access is read-only and behind its own sign-in
@@ -33,5 +33,5 @@ v6 runs my routines and hooks on more than one machine and shows them all in one
 3. **Remotes in the core**: the remotes config and commands, connections from the daemon, qualified names, remote rows in lists, health roll-up, remote notifications and acknowledging them
 4. **The backends**: one `api` backend; the installer's question, backend `none`
 5. **Remotes in the frontends**: the Remote sections, adding a remote in Settings, the status's remote reasons, on macOS, Linux and Windows
-6. **The relay**: `--relay` (its own user and hardened service), its sign-in, its web server and PWA
+6. **The relay**: its own app (its SSH client, config and commands), its sign-in, its web server and PWA, its binaries and the examples for running it
 7. **The guides**: a server, remotes, the relay, and what I set up myself (SSH keys, a restricted key for the relay, the network, HTTPS in front of the relay)
