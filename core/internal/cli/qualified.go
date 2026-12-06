@@ -287,11 +287,6 @@ func qualify(o origin, v any) {
 		}
 	case *notifications.Notification:
 		*v = engine.Qualified(o.name, *v)
-	case *[]notifications.ListedNotification:
-		for i := range *v {
-			(*v)[i].Notification = engine.Qualified(o.name, (*v)[i].Notification)
-			(*v)[i].Remote = o.name
-		}
 	case *history.RunsPage:
 		for i := range v.Runs {
 			o.of(&v.Runs[i].ID)

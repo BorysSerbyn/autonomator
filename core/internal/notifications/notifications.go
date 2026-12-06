@@ -155,8 +155,7 @@ type Filter struct {
 	// Pending: only those not delivered yet, in the order to deliver them
 	// (oldest first).
 	Pending bool
-	// Before: only those after this one in the order listed (the next page;
-	// none when it isn't there).
+	// Before: only those after this one in the order listed (the next page).
 	Before string
 }
 
@@ -172,9 +171,6 @@ func (f *File) List(filter Filter, limit int) []ListedNotification {
 	if filter.Before != "" {
 		i := slices.IndexFunc(list, func(n Notification) bool { return n.ID == filter.Before })
 		list = list[i+1:]
-		if i < 0 {
-			list = nil
-		}
 	}
 	for _, n := range list {
 		switch {

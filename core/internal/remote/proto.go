@@ -67,8 +67,7 @@ func (r Response) Err() error {
 	return fmt.Errorf("it failed (exit %d)", r.ExitCode)
 }
 
-// Message is what serve sends: Type says which of its fields is set (a
-// notification event, that there's a new one, has none).
+// Message is what serve sends: Type says which of its fields is set.
 type Message struct {
 	Type           string            `json:"type" jsonschema:"enum=hello,enum=response,enum=status,enum=notification,enum=scheduler,enum=ping"`
 	Hello          *Hello            `json:"hello,omitempty"`

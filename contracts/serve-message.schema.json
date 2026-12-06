@@ -586,5 +586,5 @@
     "type"
   ],
   "title": "Serve message",
-  "description": "One line `serve` sends: Message is what serve sends: Type says which of its fields is set (a notification event, that there's a new one, has none)."
+  "description": "One line `serve` sends: Message is what serve sends: Type says which of its fields is set."
 }

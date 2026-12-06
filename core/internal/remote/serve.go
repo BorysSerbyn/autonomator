@@ -72,7 +72,7 @@ type Server struct {
 type watched struct {
 	status []byte
 	alive  bool
-	newest time.Time
+	window []byte
 }
 
 // Serve says hello, then answers requests and sends events until the client goes away.
@@ -149,7 +149,13 @@ func (s *Server) respond(res Response) error {
 func (s *Server) answer(ctx context.Context, req Request) Response {
 	res := Response{ID: req.ID, ExitCode: 1}
 	if req.Command == WindowCommand && !s.ReadOnly {
-		return s.window(res)
+		out, err := s.window()
+		if err != nil {
+			res.Error = err.Error()
+			return res
+		}
+		res.ExitCode, res.Output = 0, out
+		return res
 	}
 	if !slices.Contains(Commands(s.ReadOnly), req.Command) {
 		res.Error = "serve doesn't run " + req.Command
@@ -205,19 +211,6 @@ func (s *Server) shown(command string, ran Ran) (json.RawMessage, error) {
 	return out, nil
 }
 
-func (s *Server) window(res Response) Response {
-	f, err := notifications.Load(s.Notifications)
-	if err == nil {
-		res.Output, err = json.Marshal(f.Window())
-	}
-	if err != nil {
-		res.Error = err.Error()
-		return res
-	}
-	res.ExitCode = 0
-	return res
-}
-
 func reshape[T any](raw []byte, f func(*T) any) (json.RawMessage, error) {
 	var v T
 	if err := json.Unmarshal(raw, &v); err != nil {
@@ -230,7 +223,6 @@ func (s *Server) status(st *runstatus.Status, now time.Time) *runstatus.Status {
 	own := st.Own(now)
 	if s.ReadOnly {
 		own.Waiting = nil
-		own.Reasons = slices.Clone(own.Reasons)
 		for i := range own.Reasons {
 			if own.Reasons[i].Acknowledge {
 				own.Reasons[i].Detail = ""
@@ -263,8 +255,9 @@ func (s *Server) watch(ctx context.Context, w *watched) error {
 }
 
 func (s *Server) start(now time.Time) *watched {
-	w := &watched{newest: now}
+	w := &watched{}
 	s.lookStatus(w, now)
+	w.window, _ = s.window()
 	return w
 }
 
@@ -281,7 +274,11 @@ func (s *Server) changes(w *watched, now time.Time) []Message {
 	if s.ReadOnly {
 		return msgs
 	}
-	return append(msgs, s.newNotifications(w)...)
+	if b, _ := s.window(); !bytes.Equal(b, w.window) {
+		w.window = b
+		msgs = append(msgs, Message{Type: "notification"})
+	}
+	return msgs
 }
 
 func (s *Server) lookStatus(w *watched, now time.Time) *runstatus.Status {
@@ -297,19 +294,11 @@ func (s *Server) lookStatus(w *watched, now time.Time) *runstatus.Status {
 	return own
 }
 
-func (s *Server) newNotifications(w *watched) []Message {
+func (s *Server) window() ([]byte, error) {
 	f, err := notifications.Load(s.Notifications)
 	if err != nil {
-		return nil
+		return nil, err
 	}
-	was := w.newest
-	for _, n := range f.Notifications {
-		if n.At.After(w.newest) {
-			w.newest = n.At
-		}
-	}
-	if w.newest.Equal(was) {
-		return nil
-	}
-	return []Message{{Type: "notification"}}
+	f.Notifications = slices.DeleteFunc(f.Notifications, func(n notifications.Notification) bool { return n.Setup })
+	return json.Marshal(f.Window())
 }

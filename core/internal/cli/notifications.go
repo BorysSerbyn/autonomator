@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -102,22 +103,32 @@ func newNotificationsListCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&filter.Acknowledged, "acknowledged", false, "only those I've acknowledged")
 	cmd.Flags().StringVar(&filter.Source, "source", "", "only those of a source: system (the app's own) or run (what a routine or hook asked for)")
 	cmd.Flags().IntVar(&limit, "limit", 0, "at most this many, the first in the order listed (0: all)")
-	cmd.Flags().StringVar(&filter.Before, "before", "", "the page after this notification (an ID); with --remote, asked of the remote now")
+	cmd.Flags().StringVar(&filter.Before, "before", "", "the page after this notification (an ID), with --remote (asked of it now) or --local")
 	scope.flags(cmd)
 	jsonFlag(cmd.Flags(), []notifications.ListedNotification{})
 	return cmd
 }
 
 func listNotifications(cmd *cobra.Command, a *engine.App, scope listScope, filter notifications.Filter, limit int) ([]notifications.ListedNotification, error) {
-	if scope.remote == "" || filter.Before == "" {
+	switch {
+	case filter.Before == "" || scope.local:
 		return a.ListNotifications(scope.sources(a), filter, limit)
+	case scope.remote == "":
+		return nil, errors.New("--before needs --remote (or --local)")
 	}
 	res, err := forward(cmd, a, scope.remote, "notifications list", nil, nil)
 	if err != nil {
 		return nil, err
 	}
 	list := []notifications.ListedNotification{}
-	return list, decodeAnswer(res, scope.remote, &list)
+	if err := json.Unmarshal(res.Output, &list); err != nil {
+		return nil, fmt.Errorf("%s: %w", scope.remote, err)
+	}
+	here := a.ShownHere(scope.remote)
+	for i := range list {
+		list[i].Notification, list[i].Remote = here(list[i].Notification), scope.remote
+	}
+	return list, nil
 }
 
 func newNotificationsDeliveredCmd() *cobra.Command {

@@ -153,7 +153,6 @@ func TestList(t *testing.T) {
 	check("before", f.List(Filter{Before: link.ID}, 2), acked, update)
 	check("before, filtered", f.List(Filter{Before: oldWait.ID, Source: SourceSystem}, 0), update, failed)
 	check("before the last", f.List(Filter{Before: failed.ID}, 0))
-	check("before one not there", f.List(Filter{Before: "gone"}, 0))
 }
 
 // What's kept follows Keep: the newest Count, none older than For, and

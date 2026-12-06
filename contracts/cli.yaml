@@ -368,7 +368,7 @@ commands:
         usage: only those I've acknowledged
       - name: --before
         type: string
-        usage: the page after this notification (an ID); with --remote, asked of the remote now
+        usage: the page after this notification (an ID), with --remote (asked of it now) or --local
       - name: --json
         type: bool
         usage: machine-readable output

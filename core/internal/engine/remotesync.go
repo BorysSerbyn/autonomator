@@ -20,7 +20,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-var fetchDelay = time.Second
+const fetchDelay = time.Second
 
 var rowQueries = []struct {
 	key, command string
@@ -32,10 +32,11 @@ var rowQueries = []struct {
 }
 
 type remoteKeeper struct {
-	layout Layout
-	mu     sync.Mutex
-	kept   map[string]*keptRemote
-	swept  bool
+	layout     Layout
+	fetchDelay time.Duration
+	mu         sync.Mutex
+	kept       map[string]*keptRemote
+	swept      bool
 }
 
 type keptRemote struct {
@@ -52,14 +53,13 @@ type keptRemote struct {
 }
 
 func newRemoteKeeper(layout Layout) *remoteKeeper {
-	return &remoteKeeper{layout: layout, kept: map[string]*keptRemote{}}
+	return &remoteKeeper{layout: layout, fetchDelay: fetchDelay, kept: map[string]*keptRemote{}}
 }
 
 func (k *remoteKeeper) sweep(remotes map[string]config.RemoteCore) {
-	files, _ := filepath.Glob(k.layout.RemoteCache("*"))
+	files, _ := filepath.Glob(filepath.Join(filepath.Dir(k.layout.RemoteCache("x")), "*"))
 	for _, f := range files {
-		name := strings.TrimSuffix(filepath.Base(f), ".json")
-		name = strings.TrimSuffix(strings.TrimSuffix(name, ".notifications"), ".shown")
+		name, _, _ := strings.Cut(filepath.Base(f), ".")
 		if _, ok := remotes[name]; !ok {
 			k.forget(name)
 		}
@@ -150,9 +150,7 @@ func (k *remoteKeeper) linked(r *keptRemote, s remote.LinkState) {
 		logf("remote %s: %s %s", r.name, s.State, s.Problem)
 	}
 	if s.State == runstatus.RemoteConnected {
-		if err := moveShown(k.layout, r.name, s.Hello.StartedAt); err != nil {
-			logf("remote %s: notifications: %v", r.name, err)
-		}
+		_ = os.Remove(k.layout.RemoteShown(r.name))
 		requestFetch(r)
 	}
 }
@@ -163,12 +161,7 @@ func (k *remoteKeeper) heard(r *keptRemote, m remote.Message) {
 	k.mu.Unlock()
 	switch {
 	case m.Type == "status" && m.Status != nil:
-		k.update(r, func(c *RemoteCache) {
-			if c.Status == nil || c.Status.PendingAcknowledgements != m.Status.PendingAcknowledgements {
-				r.needNotes = true
-			}
-			setStatus(c, m.Status)
-		})
+		k.update(r, func(c *RemoteCache) { setStatus(c, m.Status) })
 		requestFetch(r)
 	case m.Type == "scheduler" && m.SchedulerAlive != nil:
 		k.update(r, func(c *RemoteCache) { c.SchedulerAlive = *m.SchedulerAlive })
@@ -198,7 +191,7 @@ func (k *remoteKeeper) fetchLoop(ctx context.Context, r *keptRemote) {
 			return
 		case <-r.fetch:
 		}
-		if !sleepCtx(ctx, fetchDelay) {
+		if !sleepCtx(ctx, k.fetchDelay) {
 			return
 		}
 		select {
