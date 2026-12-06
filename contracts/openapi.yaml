@@ -542,8 +542,10 @@ components:
               - pause
               - resume
               - logs
+              - report
               - fire
               - fire-dry-run
+              - sign-in
               - edit
               - delete
             type: string
@@ -686,8 +688,10 @@ components:
               - pause
               - resume
               - logs
+              - report
               - fire
               - fire-dry-run
+              - sign-in
               - edit
               - delete
             type: string
@@ -2114,8 +2118,10 @@ components:
               - pause
               - resume
               - logs
+              - report
               - fire
               - fire-dry-run
+              - sign-in
               - edit
               - delete
             type: string
@@ -2270,8 +2276,10 @@ components:
               - pause
               - resume
               - logs
+              - report
               - fire
               - fire-dry-run
+              - sign-in
               - edit
               - delete
             type: string
@@ -3616,6 +3624,16 @@ components:
       additionalProperties: false
       description: 'WatcherDetail is `watchers show --json`: a watcher with its description file''s source.'
       properties:
+        actions:
+          items:
+            enum:
+              - turn-on
+              - pause
+              - resume
+              - sign-in
+              - delete
+            type: string
+          type: array
         args:
           items:
             type: string
@@ -3753,6 +3771,16 @@ components:
       additionalProperties: false
       description: WatcherInfo is one row of `watchers list --json`.
       properties:
+        actions:
+          items:
+            enum:
+              - turn-on
+              - pause
+              - resume
+              - sign-in
+              - delete
+            type: string
+          type: array
         args:
           items:
             type: string

@@ -73,7 +73,7 @@ type HookInfo struct {
 	// as run status has them (a remote's, as its last status had them).
 	Health  runstatus.Health `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none"`
 	Summary string           `json:"summary,omitempty"`
-	Actions []string         `json:"actions,omitempty" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=fire,enum=fire-dry-run,enum=edit,enum=delete"`
+	Actions []string         `json:"actions,omitempty" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=edit,enum=delete"`
 	// Permissions are what the OS must allow it before it can work: its
 	// action's (an LLM hook's plugins', a program hook's own) and its
 	// watcher's, with what declares each and what the scheduler last found;
@@ -104,7 +104,7 @@ type HookChange struct {
 }
 
 func (r HookInfo) rowState() rowState {
-	return rowState{true, r.Enabled, r.Trusted, r.TurnOn}
+	return rowState{hookRow, r.Enabled, r.Trusted, r.TurnOn, r.Program != nil && len(r.Program.Secrets) > 0}
 }
 
 func newHooksCmd() *cobra.Command {

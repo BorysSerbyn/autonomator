@@ -117,10 +117,10 @@ func TestRemoteLists(t *testing.T) {
 func TestRowActions(t *testing.T) {
 	here, there, _ := remoteCore(t)
 	cfg, thereCfg := here.Layout.Config(), there.Layout.Config()
-	enginetest.AddProgram(t, here, "raw", "executable: ./prog\nwrites: false\n", "true\n", false)
+	enginetest.AddProgram(t, here, "raw", "executable: ./prog\nwrites: false\nsecrets:\n  - name: raw-token\n", "true\n", false)
 	enginetest.AddProgram(t, here, "daily", "executable: ./prog\nwrites: false\nschedule: \"0 9 * * *\"\n", "true\n", true)
 	enginetest.AddProgram(t, there, "raw", "executable: ./prog\nwrites: false\n", "true\n", false)
-	watcher := hookFiles(t, watchers.DescriptionFile, "executable: ./watch\nmode: poll\ninterval: 30s\n", "watch", "true\n")
+	watcher := hookFiles(t, watchers.DescriptionFile, "executable: ./watch\nmode: poll\ninterval: 30s\nsecrets:\n  - name: keys-token\n", "watch", "true\n")
 	program := hookFiles(t, hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: keys}\n", "act", "true\n")
 	cliJSON[WatcherChange](t, cfg, "watchers", "add", "keys", "--from", watcher)
 	cliJSON[HookChange](t, cfg, "hooks", "add", "press", "--from", program)
@@ -150,6 +150,9 @@ func TestRowActions(t *testing.T) {
 		for _, h := range cliJSON[[]HookInfo](t, cfg, "hooks", "list") {
 			out[h.Name] = strings.Join(h.Actions, ",")
 		}
+		for _, w := range cliJSON[[]WatcherInfo](t, cfg, "watchers", "list") {
+			out["watcher "+w.Name] = strings.Join(w.Actions, ",")
+		}
 		return out
 	}
 	expect := func(want map[string]string) {
@@ -170,17 +173,23 @@ func TestRowActions(t *testing.T) {
 
 	keepRows(t, here, there, runstatus.RemoteConnected, status(false))
 	expect(map[string]string{
-		"mine":              "run,dry-run,stop,pause,logs,edit,delete",
-		"raw":               "run,dry-run,stop,turn-on,logs,edit,delete",
-		"daily":             "run,dry-run,stop,turn-on,logs,edit,delete",
-		"press":             "stop,turn-on,logs,fire,fire-dry-run,edit,delete",
-		"homelab:backup":    "run,dry-run,stop,pause,logs",
-		"homelab:raw":       "run,dry-run,stop,pause,logs",
-		"homelab:open-meet": "stop,logs,fire,fire-dry-run",
+		"mine":                "run,dry-run,stop,pause,logs,report,edit,delete",
+		"raw":                 "run,dry-run,stop,turn-on,logs,report,sign-in,edit,delete",
+		"daily":               "run,dry-run,stop,turn-on,logs,report,edit,delete",
+		"press":               "stop,turn-on,logs,report,fire,fire-dry-run,edit,delete",
+		"homelab:backup":      "run,dry-run,stop,pause,logs",
+		"homelab:raw":         "run,dry-run,stop,pause,logs",
+		"homelab:open-meet":   "stop,logs,fire,fire-dry-run",
+		"watcher keys":        "turn-on,sign-in,delete",
+		"watcher homelab:cal": "",
 	})
 	if h := cliJSON[HookDetail](t, cfg, "hooks", "show", "press"); !h.Trusted || h.Enabled || h.Watcher == nil || h.Watcher.Trusted {
 		t.Fatalf("not a trusted, paused hook on an untrusted watcher: %+v", h)
 	}
+	run(cfg, "watchers", "trust", "keys", "--yes")
+	expect(map[string]string{"watcher keys": "pause,sign-in,delete"})
+	run(cfg, "watchers", "pause", "keys")
+	expect(map[string]string{"watcher keys": "resume,sign-in,delete"})
 	theirs := cliJSON[[]RoutineInfo](t, cfg, "routines", "list", "--kind", "all", "--remote", "homelab")[0]
 	hook := cliJSON[[]HookInfo](t, cfg, "hooks", "list", "--remote", "homelab")[0]
 	if theirs.Health != runstatus.HealthError || theirs.Summary != "backup failed" || hook.Summary != "Paused" {
@@ -192,7 +201,7 @@ func TestRowActions(t *testing.T) {
 	run(thereCfg, "routines", "pause", "raw")
 	keepRows(t, here, there, runstatus.RemoteConnected, status(false))
 	expect(map[string]string{
-		"mine":           "run,dry-run,stop,resume,logs,edit,delete",
+		"mine":           "run,dry-run,stop,resume,logs,report,edit,delete",
 		"homelab:backup": "run,dry-run,stop,resume,logs",
 		"homelab:raw":    "run,dry-run,stop,logs",
 	})
@@ -212,7 +221,7 @@ func TestRowActions(t *testing.T) {
 func TestRowActionsAreCommands(t *testing.T) {
 	root := NewRoot(nil)
 	for _, ra := range rowActions {
-		for _, path := range []string{ra.routine, ra.hook} {
+		for _, path := range ra.commands {
 			if c, _, err := root.Find(strings.Fields(path)); path != "" && (err != nil || commandKey(c) != path) {
 				t.Errorf("%s: no command %q", ra.name, path)
 			}

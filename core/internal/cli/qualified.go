@@ -98,32 +98,39 @@ func flagWords(f *pflag.Flag) []string {
 
 type origin struct{ engine.RemoteView }
 
-type rowState struct{ hook, enabled, trusted, turnOn bool }
+type rowKind int
+
+const (
+	routineRow rowKind = iota
+	hookRow
+	watcherRow
+)
+
+type rowState struct {
+	kind                            rowKind
+	enabled, trusted, turnOn, login bool
+}
 
 type rowAction struct {
-	name, routine, hook string
-	toggle              bool
+	name     string
+	commands [3]string
+	toggle   bool
 }
 
 var rowActions = []rowAction{
-	{"run", "start", "", false},
-	{"dry-run", "run", "", false},
-	{"stop", "stop", "stop", false},
-	{"turn-on", "routines trust", "hooks trust", true},
-	{"pause", "routines pause", "hooks pause", true},
-	{"resume", "routines resume", "hooks resume", true},
-	{"logs", "routines logs", "hooks logs", false},
-	{"fire", "", "hooks fire", false},
-	{"fire-dry-run", "", "hooks fire", false},
-	{"edit", "routines update", "hooks update", false},
-	{"delete", "routines delete", "hooks delete", false},
-}
-
-func (ra rowAction) command(hook bool) string {
-	if hook {
-		return ra.hook
-	}
-	return ra.routine
+	{"run", [3]string{"start", "", ""}, false},
+	{"dry-run", [3]string{"run", "", ""}, false},
+	{"stop", [3]string{"stop", "stop", ""}, false},
+	{"turn-on", [3]string{"routines trust", "hooks trust", "watchers trust"}, true},
+	{"pause", [3]string{"routines pause", "hooks pause", "watchers pause"}, true},
+	{"resume", [3]string{"routines resume", "hooks resume", "watchers resume"}, true},
+	{"logs", [3]string{"routines logs", "hooks logs", ""}, false},
+	{"report", [3]string{"routines report", "hooks report", ""}, false},
+	{"fire", [3]string{"", "hooks fire", ""}, false},
+	{"fire-dry-run", [3]string{"", "hooks fire", ""}, false},
+	{"sign-in", [3]string{"auth login", "auth login", "auth login"}, false},
+	{"edit", [3]string{"routines update", "hooks update", ""}, false},
+	{"delete", [3]string{"routines delete", "hooks delete", "watchers delete"}, false},
 }
 
 func (o origin) toggle(r rowState) string {
@@ -141,8 +148,8 @@ func (o origin) toggle(r rowState) string {
 func (o origin) actions(r rowState) []string {
 	var out []string
 	for _, ra := range rowActions {
-		command := ra.command(r.hook)
-		if command != "" && (!ra.toggle || ra.name == o.toggle(r)) &&
+		command := ra.commands[r.kind]
+		if command != "" && (!ra.toggle || ra.name == o.toggle(r)) && (ra.name != "sign-in" || r.login) &&
 			(o.Remote == "" || o.State == runstatus.RemoteConnected && slices.Contains(remote.Commands(o.ReadOnly), command)) {
 			out = append(out, ra.name)
 		}
@@ -321,7 +328,7 @@ func qualify(o origin, v any) {
 			o.names(v.Events[i].Hooks)
 		}
 		o.needs(v.Permissions)
-		v.Remote, v.RemoteState = o.Remote, o.State
+		v.Remote, v.RemoteState, v.Actions = o.Remote, o.State, o.actions(v.rowState())
 	case *WatcherDetail:
 		qualify(o, &v.WatcherInfo)
 	case *RoutineChange:

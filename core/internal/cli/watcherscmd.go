@@ -64,6 +64,7 @@ type WatcherInfo struct {
 	// what the scheduler last found: it isn't started while one isn't
 	// granted. Absent when none.
 	Permissions []engine.PermissionNeed `json:"permissions,omitempty"`
+	Actions     []string                `json:"actions,omitempty" jsonschema:"enum=turn-on,enum=pause,enum=resume,enum=sign-in,enum=delete"`
 	// Events are the events it declares it prints, in its file's order,
 	// each with its label and the hooks that act on it. Absent when it
 	// declares none: it may print any type (Hint says so).
@@ -71,6 +72,10 @@ type WatcherInfo struct {
 	// Hint is a nudge about how it's written that doesn't keep it from
 	// running (it doesn't declare its events): never a problem.
 	Hint string `json:"hint,omitempty"`
+}
+
+func (w WatcherInfo) rowState() rowState {
+	return rowState{watcherRow, w.Enabled, w.Trusted, !w.Trusted, len(w.Secrets) > 0}
 }
 
 // WatcherDetail is `watchers show --json`: a watcher with its description
@@ -154,6 +159,7 @@ func watcherInfo(a *engine.App, w watchers.Watcher, all []engine.Runnable) Watch
 		info.Events = engine.WatcherEvents(w, all)
 	}
 	info.Hint = engine.WatcherHint(w)
+	info.Actions = origin{}.actions(info.rowState())
 	if st, err := watchers.LoadState(a.Layout.WatcherState()); err == nil {
 		if ws := st.Watchers[w.Name]; ws != nil {
 			info.LastPollAt, info.StartedAt, info.LastEventAt = ws.LastPollAt, ws.StartedAt, ws.LastEventAt

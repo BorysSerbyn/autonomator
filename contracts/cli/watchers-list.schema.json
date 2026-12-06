@@ -182,6 +182,19 @@
         "type": "array",
         "description": "Permissions are what the OS must allow it, as its file declares, with\nwhat the scheduler last found: it isn't started while one isn't\ngranted. Absent when none."
       },
+      "actions": {
+        "items": {
+          "type": "string",
+          "enum": [
+            "turn-on",
+            "pause",
+            "resume",
+            "sign-in",
+            "delete"
+          ]
+        },
+        "type": "array"
+      },
       "events": {
         "items": {
           "properties": {

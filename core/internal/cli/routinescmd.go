@@ -76,7 +76,7 @@ type RoutineInfo struct {
 	// as run status has them (a remote's, as its last status had them).
 	Health  runstatus.Health `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none"`
 	Summary string           `json:"summary,omitempty"`
-	Actions []string         `json:"actions,omitempty" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=fire,enum=fire-dry-run,enum=edit,enum=delete"`
+	Actions []string         `json:"actions,omitempty" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=edit,enum=delete"`
 	// Program is a program's own: what runs and with what.
 	Program *ProgramInfo `json:"program,omitempty"`
 	// Permissions are what the OS must allow it before it can work: its plugins' for an
@@ -108,7 +108,7 @@ type ProgramSecret struct {
 }
 
 func (r RoutineInfo) rowState() rowState {
-	return rowState{false, r.Enabled, r.Trusted, r.TurnOn}
+	return rowState{routineRow, r.Enabled, r.Trusted, r.TurnOn, r.Program != nil && len(r.Program.Secrets) > 0}
 }
 
 func newRoutinesCmd() *cobra.Command {
@@ -238,7 +238,7 @@ func routineInfo(cmd *cobra.Command, a *engine.App, def engine.BackendDef, statu
 	}
 	row.TurnOn = a.NeedsTurnOn(x)
 	e := status.Entry(x.Name())
-	row.LastRun, row.Health, row.Summary, row.Actions = e.LastRun, e.Health, e.Summary, origin{}.actions(row.rowState())
+	row.LastRun, row.Health, row.Summary = e.LastRun, e.Health, e.Summary
 	// What only one kind has.
 	if r, _, err := engine.AsRoutine(x, ""); err == nil {
 		llmInfo(cmd, a, def, r, &row)
@@ -246,6 +246,7 @@ func routineInfo(cmd *cobra.Command, a *engine.App, def engine.BackendDef, statu
 	if p, err := engine.AsProgram(x); err == nil {
 		row.Program = programInfo(a, p)
 	}
+	row.Actions = origin{}.actions(row.rowState())
 	return row
 }
 
