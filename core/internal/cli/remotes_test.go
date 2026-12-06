@@ -71,7 +71,11 @@ func TestRemotes(t *testing.T) {
 
 	useTransport(t, []string{cliEnv + "=1"}, "--config", there.Layout.Config(), "serve")
 	added := cliJSON[engine.RemoteAdded](t, cfg, "remotes", "add", "homelab", "me@homelab")
-	want := `restrict,command="` + strings.ReplaceAll(remote.ShellWord(exe)+" serve", `"`, `\"`) + `"`
+	served := exe
+	if !strings.HasPrefix(exe, "/") {
+		served = product.Command
+	}
+	want := `restrict,command="` + strings.ReplaceAll(remote.ShellWord(served)+" serve", `"`, `\"`) + `"`
 	if added.State != "connected" || added.Version == "" || added.AuthorizedKeys != want || !strings.Contains(added.Problem, "scheduler isn't running") {
 		t.Fatalf("%+v", added)
 	}

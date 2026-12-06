@@ -73,7 +73,7 @@ func (l *Link) Run(ctx context.Context) {
 		}
 		started, awake := l.now(), time.Now()
 		report(LinkState{State: runstatus.RemoteConnected, Hello: &c.Hello, Client: c})
-		silent := l.follow(ctx, c)
+		silent := l.follow(ctx, c, started)
 		_ = c.Close()
 		switch {
 		case ctx.Err() != nil:
@@ -90,10 +90,10 @@ func (l *Link) Run(ctx context.Context) {
 	}
 }
 
-func (l *Link) follow(ctx context.Context, c *Client) (silent bool) {
+func (l *Link) follow(ctx context.Context, c *Client, lastSeen time.Time) (silent bool) {
 	check := time.NewTicker(l.check)
 	defer check.Stop()
-	lastSeen, awake := l.now(), time.Now()
+	awake := time.Now()
 	for {
 		select {
 		case <-ctx.Done():
