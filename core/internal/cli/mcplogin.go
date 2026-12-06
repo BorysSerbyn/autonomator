@@ -129,7 +129,8 @@ func mcpLogin(ctx context.Context, s *automatorServer, req *sdk.CallToolRequest,
 		if err != nil {
 			return nil, err
 		}
-		p = s.startLogin(a, name, req.Session)
+		kind, _ := args["kind"].(string)
+		p = s.startLogin(a, name, kind, req.Session)
 		p.setNotify(progressNotifier(ctx, req))
 	}
 
@@ -159,7 +160,7 @@ func mcpLogin(ctx context.Context, s *automatorServer, req *sdk.CallToolRequest,
 }
 
 // startLogin runs a sign-in in the background.
-func (s *automatorServer) startLogin(a *engine.App, name string, ss *sdk.ServerSession) *pendingLogin {
+func (s *automatorServer) startLogin(a *engine.App, name, kind string, ss *sdk.ServerSession) *pendingLogin {
 	ctx, cancel := context.WithTimeout(context.Background(), loginTimeout)
 	p := &pendingLogin{
 		id: randomID(), session: ss, urlOK: clientShowsURLs(ss),
@@ -169,7 +170,7 @@ func (s *automatorServer) startLogin(a *engine.App, name string, ss *sdk.ServerS
 	go func() {
 		defer cancel()
 		defer s.logins.remove(p.id)
-		err := login(ctx, a, name, p)
+		err := login(ctx, a, name, kind, p)
 		p.steps <- loginStep{err: err} // buffered: delivered even if nobody calls again
 	}()
 	return p

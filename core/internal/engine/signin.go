@@ -2,7 +2,8 @@ package engine
 
 import (
 	"errors"
-	"sort"
+	"slices"
+	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
@@ -130,24 +131,48 @@ func (a *App) SignIns() []SignIn {
 		}
 		out[i].AccountOf = a.Accounts[out[i].Name]
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	slices.SortStableFunc(out, func(x, y SignIn) int { return strings.Compare(x.Name, y.Name) })
 	return out
 }
 
-// FindSignIn is the sign-in a name names; api's former names name the key of the protocol each spoke.
+// FindSignIn is the sign-in a name names (the first in SignIns' order when
+// several of different kinds have it); api's former names name the key of
+// the protocol each spoke.
 func (a *App) FindSignIn(name string) (SignIn, bool) {
-	switch name {
-	case "anthropic":
-		return apiSignIn(agent.AnthropicProtocol), true
-	case agent.LocalProvider, agent.FormerLocalProvider:
-		return apiSignIn(agent.OpenAIProtocol), true
+	return a.FindSignInOf(name, "")
+}
+
+// FindSignInOf is the sign-in of a kind a name names; any kind when kind is empty.
+func (a *App) FindSignInOf(name, kind string) (SignIn, bool) {
+	if kind == "" {
+		switch name {
+		case "anthropic":
+			return apiSignIn(agent.AnthropicProtocol), true
+		case agent.LocalProvider, agent.FormerLocalProvider:
+			return apiSignIn(agent.OpenAIProtocol), true
+		}
 	}
 	for _, s := range a.SignIns() {
-		if s.Name == name {
+		if s.Name == name && (kind == "" || s.Kind == kind) {
 			return s, true
 		}
 	}
 	return SignIn{}, false
+}
+
+// SignInKinds are the kinds of the sign-ins named name, in SignIns' order.
+func (a *App) SignInKinds(name string) []string {
+	var out []string
+	for _, s := range a.SignIns() {
+		if s.Name == name {
+			out = append(out, s.Kind)
+		}
+	}
+	return out
+}
+
+func (a *App) signInTaken(name, kind string) bool {
+	return slices.ContainsFunc(a.SignInKinds(name), func(k string) bool { return k != kind })
 }
 
 // Stored is the secret's value and whether it's stored, under its key or

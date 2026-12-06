@@ -76,7 +76,8 @@ type RoutineInfo struct {
 	// as run status has them (a remote's, as its last status had them).
 	Health  runstatus.Health `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none"`
 	Summary string           `json:"summary,omitempty"`
-	Actions []string         `json:"actions,omitempty" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=edit,enum=delete"`
+	// Actions are what this core takes on it now (sign-in: `auth login <name> --kind program`).
+	Actions []string `json:"actions,omitempty" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=edit,enum=delete"`
 	// Program is a program's own: what runs and with what.
 	Program *ProgramInfo `json:"program,omitempty"`
 	// Permissions are what the OS must allow it before it can work: its plugins' for an

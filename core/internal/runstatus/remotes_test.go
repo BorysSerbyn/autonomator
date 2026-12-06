@@ -105,6 +105,14 @@ func TestRemoteReasons(t *testing.T) {
 	}
 }
 
+func TestRemoteSetupReasonIsTheRemotes(t *testing.T) {
+	setup := Reason{Setup: true, Text: "Setup has 1 step left"}
+	s := setRemotes(t, withLocal(t, HealthOK), up("homelab", HealthError, setup))
+	if len(s.Reasons) != 1 || s.Reasons[0].Setup || s.Reasons[0].Remote != "homelab" || s.Reasons[0].Text != "homelab: Setup has 1 step left" {
+		t.Fatalf("%+v", s.Reasons)
+	}
+}
+
 func TestRedWinsWhateverArrivesFirst(t *testing.T) {
 	path := withLocal(t, HealthOK)
 	ack := Reason{Acknowledge: true, Text: "Needs acknowledgement"}

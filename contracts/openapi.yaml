@@ -533,6 +533,7 @@ components:
       description: 'HookDetail is `hooks show --json`: a hook with its file''s source and its watcher.'
       properties:
         actions:
+          description: 'Actions are what this core takes on it now (sign-in: `auth login <name> --kind hook`).'
           items:
             enum:
               - run
@@ -679,6 +680,7 @@ components:
       description: 'HookInfo is one row of `hooks list --json`: a hook with its effective settings and last run.'
       properties:
         actions:
+          description: 'Actions are what this core takes on it now (sign-in: `auth login <name> --kind hook`).'
           items:
             enum:
               - run
@@ -2109,6 +2111,7 @@ components:
       description: 'RoutineDetail is `routines show --json`: a routine of either kind with its file''s source.'
       properties:
         actions:
+          description: 'Actions are what this core takes on it now (sign-in: `auth login <name> --kind program`).'
           items:
             enum:
               - run
@@ -2267,6 +2270,7 @@ components:
       description: 'RoutineInfo is one row of `routines list --json`: a routine of either kind with its effective settings (file values overridden by settings).'
       properties:
         actions:
+          description: 'Actions are what this core takes on it now (sign-in: `auth login <name> --kind program`).'
           items:
             enum:
               - run
@@ -3625,6 +3629,7 @@ components:
       description: 'WatcherDetail is `watchers show --json`: a watcher with its description file''s source.'
       properties:
         actions:
+          description: 'Actions are what this core takes on it now (sign-in: `auth login <name> --kind watcher`).'
           items:
             enum:
               - turn-on
@@ -3772,6 +3777,7 @@ components:
       description: WatcherInfo is one row of `watchers list --json`.
       properties:
         actions:
+          description: 'Actions are what this core takes on it now (sign-in: `auth login <name> --kind watcher`).'
           items:
             enum:
               - turn-on

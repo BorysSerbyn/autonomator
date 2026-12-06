@@ -64,7 +64,8 @@ type WatcherInfo struct {
 	// what the scheduler last found: it isn't started while one isn't
 	// granted. Absent when none.
 	Permissions []engine.PermissionNeed `json:"permissions,omitempty"`
-	Actions     []string                `json:"actions,omitempty" jsonschema:"enum=turn-on,enum=pause,enum=resume,enum=sign-in,enum=delete"`
+	// Actions are what this core takes on it now (sign-in: `auth login <name> --kind watcher`).
+	Actions []string `json:"actions,omitempty" jsonschema:"enum=turn-on,enum=pause,enum=resume,enum=sign-in,enum=delete"`
 	// Events are the events it declares it prints, in its file's order,
 	// each with its label and the hooks that act on it. Absent when it
 	// declares none: it may print any type (Hint says so).
@@ -332,7 +333,7 @@ func newWatchersDeleteCmd() *cobra.Command {
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			name := args[0]
 			var keys []string
-			if s, ok := a.FindSignIn(name); ok && s.Kind == "watcher" {
+			if s, ok := a.FindSignInOf(name, "watcher"); ok {
 				for _, sec := range s.Secrets {
 					keys = append(keys, sec.Key)
 				}

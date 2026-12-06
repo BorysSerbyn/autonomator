@@ -21,6 +21,7 @@ func newAuthCmd() *cobra.Command {
 
 func newAuthLoginCmd() *cobra.Command {
 	var browser, noBrowser bool
+	var kind string
 	cmd := &cobra.Command{
 		Use: "login <server|anthropic|claude-code|local>",
 		Short: "Sign in to a server (browser for remote servers; paste credentials for local ones; " +
@@ -38,11 +39,12 @@ func newAuthLoginCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return login(cmd.Context(), a, args[0], ui)
+			return login(cmd.Context(), a, args[0], kind, ui)
 		}),
 	}
 	cmd.Flags().BoolVar(&browser, "browser", false, "enter keys and tokens on a local page in the browser instead of the terminal")
 	cmd.Flags().BoolVar(&noBrowser, "no-browser", false, "print the sign-in address instead of opening it, and paste back where the browser ended up")
+	cmd.Flags().StringVar(&kind, "kind", "", "the kind of sign-in the name names (program, hook or watcher for their own secrets), when several have it")
 	cmd.MarkFlagsMutuallyExclusive("browser", "no-browser")
 	return cmd
 }
@@ -64,11 +66,14 @@ type loginUI interface {
 // login signs in to a server, a plugin, or a model backend's key: what's
 // still to do outside the app first, a local server's pairing, each secret
 // it asks for, then a remote server's OAuth sign-in.
-func login(ctx context.Context, a *engine.App, name string, ui loginUI) error {
+func login(ctx context.Context, a *engine.App, name, kind string, ui loginUI) error {
 	if name == "codex" {
 		return errors.New("the codex backend uses Codex's own sign-in: run `" + agent.NewestCodex().LoginCommand() + "` in a terminal")
 	}
-	s, ok := a.FindSignIn(name)
+	if kinds := a.SignInKinds(name); kind == "" && len(kinds) > 1 {
+		return fmt.Errorf("%s names more than one sign-in: say which with --kind (%s)", name, strings.Join(kinds, ", "))
+	}
+	s, ok := a.FindSignInOf(name, kind)
 	if !ok {
 		if _, plugin := a.FindPlugin(name); plugin {
 			return fmt.Errorf("%s needs no sign-in", name)

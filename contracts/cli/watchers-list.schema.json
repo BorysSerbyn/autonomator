@@ -193,7 +193,8 @@
             "delete"
           ]
         },
-        "type": "array"
+        "type": "array",
+        "description": "Actions are what this core takes on it now (sign-in: `auth login \u003cname\u003e --kind watcher`)."
       },
       "events": {
         "items": {

@@ -44,7 +44,7 @@ func (a *App) AddProgram(name, from string, replace bool) (programs.Program, err
 	if err != nil {
 		return programs.Program{}, err
 	}
-	if s, ok := a.FindSignIn(name); ok && s.Kind != "program" && len(parsed.Secrets) > 0 {
+	if a.signInTaken(name, "program") && len(parsed.Secrets) > 0 {
 		return programs.Program{}, fmt.Errorf("%s is already a sign-in's name (`%s auth login %s`): give a program with secrets another name", name, product.Command, name)
 	}
 	undo := func() {}
@@ -80,7 +80,7 @@ func (a *App) AddHook(name, from string, replace bool) (hooks.Hook, error) {
 		return hooks.Hook{}, err
 	}
 	if parsed.Program != nil && len(parsed.Program.Secrets) > 0 {
-		if s, ok := a.FindSignIn(name); ok && s.Kind != "hook" {
+		if a.signInTaken(name, "hook") {
 			return hooks.Hook{}, fmt.Errorf("%s is already a sign-in's name (`%s auth login %s`): give a hook with secrets another name", name, product.Command, name)
 		}
 	}
@@ -116,7 +116,7 @@ func (a *App) AddWatcher(name, from string, replace bool) (watchers.Watcher, err
 		return watchers.Watcher{}, err
 	}
 	if len(parsed.Program.Secrets) > 0 {
-		if s, ok := a.FindSignIn(name); ok && s.Kind != "watcher" {
+		if a.signInTaken(name, "watcher") {
 			return watchers.Watcher{}, fmt.Errorf("%s is already a sign-in's name (`%s auth login %s`): give a watcher with secrets another name", name, product.Command, name)
 		}
 	}

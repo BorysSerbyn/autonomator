@@ -314,7 +314,7 @@ func remoteDown(r Remote, now time.Time) Reason {
 }
 
 func onRemote(remote string, why Reason) Reason {
-	why.Remote, why.Text = remote, remote+": "+why.Text
+	why.Remote, why.Text, why.Setup = remote, remote+": "+why.Text, false
 	for _, name := range []*string{&why.Routine, &why.Run, &why.Watcher} {
 		if *name != "" {
 			*name = remote + ":" + *name

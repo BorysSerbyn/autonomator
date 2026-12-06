@@ -12,6 +12,9 @@ commands:
       - name: --browser
         type: bool
         usage: enter keys and tokens on a local page in the browser instead of the terminal
+      - name: --kind
+        type: string
+        usage: the kind of sign-in the name names (program, hook or watcher for their own secrets), when several have it
       - name: --no-browser
         type: bool
         usage: print the sign-in address instead of opening it, and paste back where the browser ended up

@@ -50,7 +50,7 @@ func addProgram(cmd *cobra.Command, a *engine.App, name string, src sourceFlags,
 // run history and data folder are kept.
 func deleteProgram(cmd *cobra.Command, a *engine.App, name string) error {
 	var keys []string
-	if s, ok := a.FindSignIn(name); ok && s.Kind == "program" {
+	if s, ok := a.FindSignInOf(name, "program"); ok {
 		for _, sec := range s.Secrets {
 			keys = append(keys, sec.Key)
 		}
