@@ -23,11 +23,11 @@ func newAuthLoginCmd() *cobra.Command {
 	var browser, noBrowser bool
 	var kind string
 	cmd := &cobra.Command{
-		Use: "login <server|anthropic|claude-code|local>",
+		Use: "login <server|api|claude-code|program|hook|watcher>",
 		Short: "Sign in to a server (browser for remote servers; paste credentials for local ones; " +
-			"`anthropic` stores the API key; `claude-code` stores a `claude setup-token` token, optional; " +
-			"`local` stores the local model server's API key, for one that needs it (experimental, untested); " +
-			"codex keeps its own sign-in: `codex login`)",
+			"`api` stores the model API's key: Anthropic's, or an OpenAI-compatible server's, optional; " +
+			"`claude-code` stores a `claude setup-token` token, optional; a program's, hook's or watcher's name " +
+			"stores its secrets; codex keeps its own sign-in: `codex login`)",
 		Long: "Signs in to a server. OAuth servers open the browser; on a server, or with --no-browser, the address " +
 			"is printed instead, to open in a browser on any machine, and the address the browser ended on (or the " +
 			"code it shows) is pasted back. Keys and tokens are pasted into the terminal " +
@@ -189,7 +189,7 @@ func (t *terminalUI) Say(format string, args ...any) { fmt.Fprintf(t.out, format
 
 func newAuthLogoutCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "logout <server|anthropic|claude-code|local>",
+		Use:   "logout <server|api|claude-code|program|hook|watcher>",
 		Short: "Forget a server's stored credentials",
 		Args:  cobra.ExactArgs(1),
 		RunE: withApp(func(_ *cobra.Command, a *engine.App, args []string) error {

@@ -6,8 +6,8 @@ globalFlags:
     usage: 'config file (default: per-user config dir)'
 commands:
   - command: auth login
-    usage: autono auth login <server|anthropic|claude-code|local> [flags]
-    summary: 'Sign in to a server (browser for remote servers; paste credentials for local ones; `anthropic` stores the API key; `claude-code` stores a `claude setup-token` token, optional; `local` stores the local model server''s API key, for one that needs it (experimental, untested); codex keeps its own sign-in: `codex login`)'
+    usage: autono auth login <server|api|claude-code|program|hook|watcher> [flags]
+    summary: 'Sign in to a server (browser for remote servers; paste credentials for local ones; `api` stores the model API''s key: Anthropic''s, or an OpenAI-compatible server''s, optional; `claude-code` stores a `claude setup-token` token, optional; a program''s, hook''s or watcher''s name stores its secrets; codex keeps its own sign-in: `codex login`)'
     flags:
       - name: --browser
         type: bool
@@ -19,7 +19,7 @@ commands:
         type: bool
         usage: print the sign-in address instead of opening it, and paste back where the browser ended up
   - command: auth logout
-    usage: autono auth logout <server|anthropic|claude-code|local>
+    usage: autono auth logout <server|api|claude-code|program|hook|watcher>
     summary: Forget a server's stored credentials
   - command: auth status
     usage: autono auth status [flags]
