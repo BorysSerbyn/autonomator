@@ -134,13 +134,21 @@ func TestPluginNamesAndFolders(t *testing.T) {
 func TestRemoveKeepsSharedSecrets(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	remote := signInServer(t)
+	keys := []string{"shared-token", "one-key", "two-key"}
+	forget := func() {
+		for _, k := range keys {
+			_ = testSecrets.Delete(k)
+		}
+	}
+	forget()
+	t.Cleanup(forget)
 	for _, n := range []string{"one", "two"} {
 		if _, err := cli(t, cfg, "plugins", "add", n, "--url", remote, "--auth", "headers",
 			"--header", "Authorization=Bearer {shared-token}", "--header", "X-Own={"+n+"-key}"); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, k := range []string{"shared-token", "one-key", "two-key"} {
+	for _, k := range keys {
 		_ = testSecrets.Set(k, "v")
 	}
 	if _, err := cli(t, cfg, "plugins", "remove", "one"); err != nil {

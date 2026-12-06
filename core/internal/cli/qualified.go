@@ -245,7 +245,12 @@ func qualify(o origin, v any) {
 		o.of(&v.Name)
 		v.Path = ""
 		o.names(v.Hooks)
+		for i := range v.Events {
+			o.names(v.Events[i].Hooks)
+		}
 		v.Remote, v.RemoteState = o.name, o.state
+	case *WatcherDetail:
+		qualify(o, &v.WatcherInfo)
 	case *RoutineChange:
 		o.of(&v.Routine)
 		v.Path = ""

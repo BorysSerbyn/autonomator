@@ -23,13 +23,17 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
-// stamp names a record after its start time (seconds; unique per routine).
-const stamp = "2006-01-02T150405"
+func stamp(started time.Time) string {
+	if started.Nanosecond() == 0 {
+		return started.Format("2006-01-02T150405")
+	}
+	return started.Format("2006-01-02T150405.000000000")
+}
 
 // RunID is the ID a run started at started gets in history, e.g.
-// "standup/2026-11-19T092022", known before the run is saved.
+// "standup/2026-11-19T092022.123456789", known before the run is saved.
 func RunID(routine string, started time.Time) string {
-	return routine + "/" + started.Format(stamp)
+	return routine + "/" + stamp(started)
 }
 
 // Entry is one run's record.
@@ -102,11 +106,42 @@ type Summary struct {
 	CostUSD float64 `json:"costUsd,omitempty"`
 }
 
-// Save writes e (its ID is set from routine and start time).
+// Reserve claims the record of a run of routine started at started, a
+// nanosecond later each time one has it already (another run, in any
+// process), and returns its ID.
+func Reserve(dir, routine string, started time.Time) (string, error) {
+	if !plainName(routine) {
+		return "", fmt.Errorf("no routine or hook is named %q", routine)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, routine), 0o700); err != nil {
+		return "", err
+	}
+	for t := started; ; t = t.Add(time.Nanosecond) {
+		f, err := os.OpenFile(filepath.Join(dir, routine, stamp(t)+".json"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if errors.Is(err, fs.ErrExist) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		return RunID(routine, t), f.Close()
+	}
+}
+
+// Save writes e as the record e.ID names, reserving one when it has none.
 func Save(dir string, e Entry) error {
-	e.ID = RunID(e.Routine, e.StartedAt)
-	path := filepath.Join(dir, e.Routine, e.StartedAt.Format(stamp)+".json")
-	return atomicfile.WriteJSON(path, e)
+	if e.ID == "" {
+		id, err := Reserve(dir, e.Routine, e.StartedAt)
+		if err != nil {
+			return err
+		}
+		e.ID = id
+	}
+	routine, started, ok := strings.Cut(e.ID, "/")
+	if !ok || routine != e.Routine || !plainName(started) {
+		return fmt.Errorf("run id %q isn't a run of %s", e.ID, e.Routine)
+	}
+	return atomicfile.WriteJSON(filepath.Join(dir, routine, started+".json"), e)
 }
 
 // Filter selects runs for List. Zero values match everything.
@@ -132,6 +167,9 @@ func List(dir string, f Filter) ([]Summary, error) {
 	var out []Summary
 	for _, p := range paths {
 		e, err := read(p)
+		if errors.Is(err, errReserved) {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -204,7 +242,7 @@ func Get(dir, id string) (*Entry, error) {
 		return nil, fmt.Errorf("run id %q: want <routine>/<started>, e.g. standup/2026-11-19T092022", id)
 	}
 	e, err := read(filepath.Join(dir, routine, started+".json"))
-	if errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, errReserved) {
 		return nil, fmt.Errorf("%w: %s", ErrNotFound, id)
 	}
 	return e, err
@@ -246,10 +284,15 @@ func Prune(dir string, cutoff time.Time) error {
 }
 
 // read loads a record; older records get their ID and outcome filled in.
+var errReserved = errors.New("reserved for a run not recorded yet")
+
 func read(path string) (*Entry, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
+	}
+	if len(b) == 0 {
+		return nil, errReserved
 	}
 	var e Entry
 	if err := json.Unmarshal(b, &e); err != nil {

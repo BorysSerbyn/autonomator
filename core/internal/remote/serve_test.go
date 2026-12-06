@@ -183,7 +183,8 @@ func TestReadOnlyAnswers(t *testing.T) {
 			t.Errorf("read-only %v: %s", readOnly, run)
 		}
 		status := string(c.ask(t, "status", nil).Output)
-		if strings.Contains(status, "secret waiting") != !readOnly {
+		if strings.Contains(status, "secret waiting") != !readOnly || !strings.Contains(status, `"health":"attention"`) ||
+			!strings.Contains(status, "Needs acknowledgement") {
 			t.Errorf("read-only %v: %s", readOnly, status)
 		}
 		failed := c.ask(t, "runs", map[string]any{"routine": "x"})
@@ -290,8 +291,9 @@ func TestEvents(t *testing.T) {
 	}
 	before := notifications.Notification{ID: "before", At: t0.Add(-time.Second), Kind: notifications.KindApp}
 	raced := notifications.Notification{ID: "raced", At: t0.Add(time.Millisecond), Kind: notifications.KindApp}
+	setup := notifications.Notification{ID: "setup", At: t0.Add(time.Millisecond), Kind: notifications.KindApp, Setup: true}
 	must(runstatus.Heartbeat(status, t0, time.Minute))
-	write(before, raced)
+	write(before, raced, setup)
 	for _, readOnly := range []bool{false, true} {
 		s := &Server{RunStatus: status, Notifications: notes, ReadOnly: readOnly}
 		w := s.start(t0)
@@ -302,8 +304,8 @@ func TestEvents(t *testing.T) {
 		if readOnly {
 			want = ""
 		}
-		if got := types(s.changes(w, t0)); got != want {
-			t.Errorf("read-only %v, at the start: %q", readOnly, got)
+		if msgs := s.changes(w, t0); types(msgs) != want || (want != "" && msgs[0].Notification.ID != "raced") {
+			t.Errorf("read-only %v, at the start, setup's not sent: %q", readOnly, types(msgs))
 		}
 		must(runstatus.Heartbeat(status, t0.Add(time.Second), time.Minute))
 		if got := types(s.changes(w, t0.Add(time.Second))); got != "" {

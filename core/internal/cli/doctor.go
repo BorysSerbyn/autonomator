@@ -8,7 +8,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
-	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -192,7 +191,7 @@ func lastRunFinding(add func(area, subject, problem, fix string), status *runsta
 	switch run.Outcome {
 	case runstatus.OutcomeFailed, runstatus.OutcomeMissed, runstatus.OutcomeSkipped:
 		add("run", name, fmt.Sprintf("its last run %s: %s", run.Outcome, run.Reason),
-			"see it: "+product.Command+" runs show "+history.RunID(name, run.StartedAt))
+			"see it: "+product.Command+" runs show "+run.ID)
 	case runstatus.OutcomeNeedsReauth:
 		add("run", name, "its last run needed a sign-in: "+run.Reason, product.Command+" auth status shows which one")
 	}

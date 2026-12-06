@@ -219,10 +219,20 @@ func Add(path string, n Notification, now time.Time, keep Keep) (Notification, e
 	n.ID, n.At = now.UTC().Format("20060102T150405")+"-"+hex.EncodeToString(b), now
 	n.AcknowledgedAt = nil
 	err := update(path, func(f *File) {
+		if n.Setup {
+			f.Notifications = slices.DeleteFunc(f.Notifications, isSetup)
+		}
 		f.Notifications = prune(append(f.Notifications, n), keep, now)
 	})
 	return n, err
 }
+
+// DropSetup removes the setup notifications.
+func DropSetup(path string) error {
+	return update(path, func(f *File) { f.Notifications = slices.DeleteFunc(f.Notifications, isSetup) })
+}
+
+func isSetup(n Notification) bool { return n.Setup }
 
 // Import records copies of another core's notifications by ID; a new one made at or before deliveredBefore comes delivered.
 func Import(path string, list []Notification, deliveredBefore time.Time, keep Keep, now time.Time) (changed bool, err error) {

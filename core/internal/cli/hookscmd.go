@@ -376,6 +376,7 @@ func newHooksPauseCmd(resume bool) *cobra.Command {
 	if resume {
 		use, short, verb = "resume <hook>", "Turn a paused hook on again", "Resumed"
 	}
+	var ifTrusted bool
 	cmd := &cobra.Command{
 		Use:   use,
 		Short: short,
@@ -384,6 +385,9 @@ func newHooksPauseCmd(resume bool) *cobra.Command {
 			out, err := remoteOr(cmd, a, args, func() (HookChange, error) {
 				x, err := a.FindHook(args[0])
 				if err != nil {
+					return HookChange{}, err
+				}
+				if err := resumable(a, x, ifTrusted); err != nil {
 					return HookChange{}, err
 				}
 				st, err := settingsStore(cmd)
@@ -402,6 +406,9 @@ func newHooksPauseCmd(resume bool) *cobra.Command {
 		}),
 	}
 	jsonFlag(cmd.Flags(), HookChange{})
+	if resume {
+		ifTrustedFlag(cmd, &ifTrusted)
+	}
 	return forwarded(cmd)
 }
 

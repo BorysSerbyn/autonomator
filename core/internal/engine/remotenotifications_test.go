@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"context"
 	"os"
 	"testing"
 	"time"
@@ -34,6 +35,10 @@ func TestDaemonCopiesRemoteNotifications(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	setup, err := addNotification(there.Layout, setupNotification([]string{"Model backend"}), time.Now().Add(-time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, a := range []*App{here, other} {
 		setRemote(t, a, "me@homelab")
 		runDaemon(t, a)
@@ -45,6 +50,9 @@ func TestDaemonCopiesRemoteNotifications(t *testing.T) {
 		return os.IsNotExist(cache) && os.IsNotExist(notes)
 	})
 	waitUntil(t, "caught up", func() bool { return remoteCopy(t, here, before.ID) != nil && remoteCopy(t, other, before.ID) != nil })
+	if remoteCopy(t, here, setup.ID) != nil {
+		t.Fatal("a remote's setup notification was copied")
+	}
 	if n := remoteCopy(t, here, before.ID); n.DeliveredAt == nil || n.Run != "r1" || n.Title != "before" || !n.Waiting() {
 		t.Fatalf("one made while no session showed it: %+v", n)
 	}
@@ -97,4 +105,48 @@ func TestDaemonCopiesRemoteNotifications(t *testing.T) {
 	}
 	p.revive()
 	waitUntil(t, "acknowledged and pruned while away, settled on reconnecting", func() bool { return !remoteCopy(t, here, again.ID).Waiting() })
+}
+
+// Removing a remote leaves what was kept of it to the scheduler: removed and
+// added again between two of its passes, it keeps its copies; a pass without
+// it drops them (stray lock files too), and one with it catches up again.
+func TestRemoveAndAddAgain(t *testing.T) {
+	here, there := testApp(t), testApp(t)
+	useRemote(t, there)
+	n, err := addRunNotification(there.Layout, "nightly", false, "r1", pluginapi.Notice{Title: "n"}, time.Now().Add(-time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stray := here.Layout.RemoteNotifications("gone") + ".lock"
+	if err := atomicfile.Write(stray, nil); err != nil {
+		t.Fatal(err)
+	}
+	setRemote(t, here, "me@homelab")
+	with := reloaded(t, here).Config.Remotes
+	k := newRemoteKeeper(here.Layout)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(func() { cancel(); k.stop() })
+
+	k.sync(ctx, with)
+	waitUntil(t, "caught up", func() bool { return remoteCopy(t, here, n.ID) != nil })
+	if _, err := os.Stat(stray); !os.IsNotExist(err) {
+		t.Fatalf("a stray lock file was kept: %v", err)
+	}
+	if err := reloaded(t, here).RemoveRemote("homelab"); err != nil {
+		t.Fatal(err)
+	}
+	if remoteCopy(t, here, n.ID) == nil {
+		t.Fatal("remotes remove dropped the copies itself")
+	}
+	setRemote(t, here, "me@homelab")
+	k.sync(ctx, reloaded(t, here).Config.Remotes)
+	if remoteCopy(t, here, n.ID) == nil {
+		t.Fatal("removed and added again between passes, the copies went")
+	}
+	k.sync(ctx, nil)
+	if _, err := os.Stat(here.Layout.RemoteNotifications("homelab")); !os.IsNotExist(err) {
+		t.Fatalf("a pass without it kept its copies: %v", err)
+	}
+	k.sync(ctx, with)
+	waitUntil(t, "caught up again", func() bool { return remoteCopy(t, here, n.ID) != nil })
 }

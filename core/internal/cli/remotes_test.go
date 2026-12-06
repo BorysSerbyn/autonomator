@@ -86,7 +86,10 @@ func TestRemotes(t *testing.T) {
 	if err := atomicfile.WriteJSON(here.Layout.RemoteCache("homelab"), cache); err != nil {
 		t.Fatal(err)
 	}
-	cliJSON[engine.RemoteAdded](t, cfg, "remotes", "add", "homelab", "me@elsewhere")
+	if out, err := cli(t, cfg, "remotes", "add", "homelab", "me@elsewhere"); err == nil || !strings.Contains(out, "already a remote") {
+		t.Fatalf("replaced without --replace: %v %s", err, out)
+	}
+	cliJSON[engine.RemoteAdded](t, cfg, "remotes", "add", "homelab", "me@elsewhere", "--replace")
 	rows = cliJSON[[]engine.RemoteInfo](t, cfg, "remotes", "list")
 	if r := rows[0]; r.Destination != "me@elsewhere" || r.State != "unreachable" || r.Version != "6.0.0" || r.Since == nil || !r.Since.Equal(seen) || r.Problem != "no word" {
 		t.Fatalf("re-added, or its cache: %+v", r)
@@ -104,9 +107,6 @@ func TestRemotes(t *testing.T) {
 
 	if out, err := cli(t, cfg, "remotes", "remove", "homelab"); err != nil {
 		t.Fatalf("%v %s", err, out)
-	}
-	if _, err := os.Stat(here.Layout.RemoteCache("homelab")); !os.IsNotExist(err) {
-		t.Fatalf("the cache is still there: %v", err)
 	}
 	if rows := cliJSON[[]engine.RemoteInfo](t, cfg, "remotes", "list"); len(rows) != 1 || rows[0].Name != "nas" {
 		t.Fatalf("%+v", rows)

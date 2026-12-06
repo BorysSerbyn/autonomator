@@ -62,14 +62,7 @@ type fakeTransport struct {
 	hello    *Hello
 	mute     bool
 	drop     bool
-	resets   int
 	sessions []func()
-}
-
-func (f *fakeTransport) Reset() {
-	f.mu.Lock()
-	f.resets++
-	f.mu.Unlock()
 }
 
 func (f *fakeTransport) Dial() (io.ReadWriteCloser, error) {
@@ -170,24 +163,14 @@ func TestDialErrors(t *testing.T) {
 	}
 }
 
-func shortDir(t *testing.T) string {
-	t.Helper()
-	dir, err := os.MkdirTemp("/tmp", "c")
-	if err != nil {
-		return t.TempDir()
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	return dir
-}
-
-func fakeSSH(t *testing.T, mode, command string) (SSHTransport, string) {
+func fakeSSH(t *testing.T, mode, command string) (Command, string) {
 	t.Helper()
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
 	argsFile := filepath.Join(t.TempDir(), "args.json")
-	ssh := SSH(exe, "me@homelab", command, true, filepath.Join(shortDir(t), "ssh"))
+	ssh := SSH(exe, "me@homelab", command, true)
 	ssh.Env = []string{fakeSSHEnv + "=" + mode, fakeSSHArgs + "=" + argsFile}
 	return ssh, argsFile
 }
@@ -212,8 +195,8 @@ func TestSSH(t *testing.T) {
 			t.Errorf("no -o %s: %q", opt, args)
 		}
 	}
-	if (len(controlOptions("x")) > 0) != strings.Contains(strings.Join(args, " "), "ControlPath=") {
-		t.Errorf("control options: %q", args)
+	if strings.Contains(strings.Join(args, " "), "Control") {
+		t.Errorf("a shared connection: %q", args)
 	}
 
 	failing, _ := fakeSSH(t, "fail", "autono")
@@ -500,29 +483,11 @@ func TestLinkWake(t *testing.T) {
 	sl.wake()
 	r.waitFor(t, connected, connected, connected)
 	f.mu.Lock()
-	resets := f.resets
 	next := f.dials + 1
 	f.fail = func(n int) bool { return n == next }
 	f.mu.Unlock()
-	if resets != 2 {
-		t.Fatalf("%d resets of the shared connection", resets)
-	}
 	sl.wake()
 	r.waitFor(t, connected, connected, connected, runstatus.RemoteUnreachable, connected)
-}
-
-func TestControlPathFits(t *testing.T) {
-	if len(controlOptions("x")) == 0 {
-		t.Skip("no connection sharing on this OS")
-	}
-	short := shortDir(t)
-	if opts := controlOptions(filepath.Join(short, "ssh")); len(opts) == 0 {
-		t.Error("no sharing in a short folder")
-	}
-	long := filepath.Join(short, strings.Repeat("a", 50))
-	if opts := controlOptions(long); len(opts) != 0 {
-		t.Errorf("a control path too long for a socket: %q", opts)
-	}
 }
 
 func TestSplit(t *testing.T) {

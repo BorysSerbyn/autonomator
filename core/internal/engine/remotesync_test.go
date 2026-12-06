@@ -290,14 +290,14 @@ func TestDaemonKeepsRemotes(t *testing.T) {
 		s, r := statusRemote(t, here)
 		return r != nil && r.State == runstatus.RemoteUnreachable && fromRemote(s)
 	})
-	if c := readCache(t, here, "homelab"); c.Rows != nil || c.Hello != nil {
-		t.Fatalf("the old destination's cache was kept: %+v", c)
+	if c := readCache(t, here, "homelab"); len(c.Rows["routines"]) == 0 {
+		t.Fatalf("a replaced destination lost the last rows: %+v", c)
 	}
 
 	setRemote(t, here, "me@homelab")
 	waitUntil(t, "back", func() bool {
 		_, r := statusRemote(t, here)
-		return r != nil && r.State == runstatus.RemoteConnected && r.RowsRevision == 1
+		return r != nil && r.State == runstatus.RemoteConnected && r.RowsRevision == 2
 	})
 	p.kill()
 	waitUntil(t, "unreachable", func() bool {

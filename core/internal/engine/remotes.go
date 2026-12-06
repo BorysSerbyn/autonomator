@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -20,13 +19,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-// RemoteTransport is how a remote is reached: the system's ssh, sharing connections in ~/.ssh/<command>.
+// RemoteTransport is how a remote is reached: the system's ssh.
 var RemoteTransport = func(r config.RemoteCore) remote.Transport {
-	dir := ""
-	if home, err := os.UserHomeDir(); err == nil {
-		dir = filepath.Join(home, ".ssh", product.Command)
-	}
-	return remote.SSH("ssh", r.Destination, r.Command, false, dir)
+	return remote.SSH("ssh", r.Destination, r.Command, false)
 }
 
 // RemoteCache is what the scheduler keeps of a remote: its entry in run status, its last hello, own status and rows.
@@ -129,8 +124,11 @@ func (a *App) OnRemoteEach(ctx context.Context, name, command string, args []map
 	return res, nil
 }
 
-// AddRemote checks a remote answers as this app, then saves it (replacing an entry of that name).
-func (a *App) AddRemote(ctx context.Context, name, destination, command string) (RemoteAdded, error) {
+// AddRemote checks a remote answers as this app, then saves it; an entry of that name is replaced only if replace.
+func (a *App) AddRemote(ctx context.Context, name, destination, command string, replace bool) (RemoteAdded, error) {
+	if _, ok := a.Config.Remotes[name]; ok && !replace {
+		return RemoteAdded{}, fmt.Errorf("%s is already a remote: --replace replaces it, or remove it first", name)
+	}
 	if command == "" {
 		command = product.Command
 	}
@@ -159,7 +157,7 @@ func authorizedKeys(executable, command string) string {
 	return `restrict,command="` + strings.ReplaceAll(remote.ShellWord(executable)+" serve", `"`, `\"`) + `"`
 }
 
-// RemoveRemote removes a remote, then what the scheduler kept of it.
+// RemoveRemote removes a remote; the scheduler then drops what it kept of it.
 func (a *App) RemoveRemote(name string) error {
 	removed, err := config.RemoveRemote(a.Layout.Config(), name)
 	if err != nil {
@@ -167,11 +165,6 @@ func (a *App) RemoveRemote(name string) error {
 	}
 	if !removed {
 		return fmt.Errorf("no remote %q", name)
-	}
-	for _, f := range []string{a.Layout.RemoteCache(name), a.Layout.RemoteNotifications(name)} {
-		if err := os.Remove(f); err != nil && !errors.Is(err, os.ErrNotExist) {
-			fmt.Fprintf(os.Stderr, "warning: removed %s, but not %s: %v\n", name, f, err)
-		}
 	}
 	return nil
 }

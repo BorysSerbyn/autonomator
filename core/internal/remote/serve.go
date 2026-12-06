@@ -208,10 +208,16 @@ func reshape[T any](raw []byte, f func(*T) any) (json.RawMessage, error) {
 }
 
 func (s *Server) status(st *runstatus.Status, now time.Time) *runstatus.Status {
+	own := st.Own(now)
 	if s.ReadOnly {
-		st.Waiting = nil
+		own.Waiting = nil
+		for i := range own.Reasons {
+			if own.Reasons[i].Acknowledge {
+				own.Reasons[i].Detail = ""
+			}
+		}
 	}
-	return st.Own(now)
+	return own
 }
 
 func (s *Server) watch(ctx context.Context, w *watched) error {
@@ -286,7 +292,7 @@ func (s *Server) newNotifications(w *watched) []Message {
 	var msgs []Message
 	for i := range f.Notifications {
 		n := &f.Notifications[i]
-		if !w.seen[n.ID] {
+		if !w.seen[n.ID] && !n.Setup {
 			w.seen[n.ID] = true
 			msgs = append(msgs, Message{Type: "notification", Notification: n})
 		}

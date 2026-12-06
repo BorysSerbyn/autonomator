@@ -87,7 +87,7 @@ func TestPrune(t *testing.T) {
 	dir := t.TempDir()
 	_ = Save(dir, Entry{Routine: "standup", StartedAt: t0, Outcome: runstatus.OutcomeSuccess})
 	_ = Save(dir, Entry{Routine: "standup", StartedAt: t0.Add(time.Hour), Outcome: runstatus.OutcomeSuccess})
-	old := filepath.Join(dir, "standup", t0.Format(stamp)+".json")
+	old := filepath.Join(dir, "standup", stamp(t0)+".json")
 	_ = os.Chtimes(old, t0, t0)
 	if err := Prune(dir, t0.Add(time.Minute)); err != nil {
 		t.Fatal(err)
@@ -142,5 +142,58 @@ func TestListPage(t *testing.T) {
 	}
 	if _, err := ListPage(dir, Filter{Limit: 2}, "standup/2020-01-01T000000"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("an unknown run: %v", err)
+	}
+}
+
+func TestRunsStartedTogetherKeepTheirRecords(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "quick"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "quick", "2026-11-19T092022.json"),
+		[]byte(`{"id": "quick/2026-11-19T092022", "routine": "quick", "startedAt": "2026-11-19T09:20:22Z", "outcome": "success"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
+	for range 3 {
+		id, err := Reserve(dir, "quick", at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Get(dir, id); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("a reserved record: %v", err)
+		}
+		if l, _ := List(dir, Filter{}); len(l) != 1+len(ids) {
+			t.Fatalf("a reserved record listed: %+v", l)
+		}
+		if err := Save(dir, Entry{ID: id, Routine: "quick", StartedAt: at, Outcome: runstatus.OutcomeSuccess}); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+	}
+	if ids[0] != "quick/2026-11-20T090000" || ids[1] != "quick/2026-11-20T090000.000000001" || ids[2] != "quick/2026-11-20T090000.000000002" {
+		t.Fatalf("%v", ids)
+	}
+	if err := Save(dir, Entry{Routine: "quick", StartedAt: at, Outcome: runstatus.OutcomeSuccess}); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := List(dir, Filter{}); len(l) != 5 {
+		t.Fatalf("saved without a reservation, it took a record of its own: %d", len(l))
+	}
+	if err := Save(dir, Entry{ID: "other/2026-11-20T090000", Routine: "quick"}); err == nil {
+		t.Fatal("saved another routine's record")
+	}
+	ids = append(ids, "quick/2026-11-20T090000.000000003")
+	page, err := ListPage(dir, Filter{Routine: "quick", Limit: 2}, "")
+	if err != nil || len(page.Runs) != 2 || page.Runs[0].ID != ids[3] || page.Runs[1].ID != ids[2] || !page.More {
+		t.Fatalf("%v %+v", err, page)
+	}
+	rest, err := ListPage(dir, Filter{Routine: "quick"}, page.Next)
+	if err != nil || len(rest.Runs) != 3 || rest.Runs[1].ID != ids[0] || rest.Runs[2].ID != "quick/2026-11-19T092022" {
+		t.Fatalf("%v %+v", err, rest)
+	}
+	if _, err := Get(dir, "quick/2026-11-19T092022"); err != nil {
+		t.Fatalf("an older ID: %v", err)
 	}
 }

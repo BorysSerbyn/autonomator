@@ -12,7 +12,9 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -261,5 +263,27 @@ func TestScheduledJobsHavePrograms(t *testing.T) {
 	}
 	if !strings.Contains(problems["fresh"], "not trusted yet") {
 		t.Fatalf("problems = %v", problems)
+	}
+}
+
+// A run keeps the ID it was given: one recorded before IDs had nanoseconds
+// (interrupted at startup) is saved, and notified, under that ID.
+func TestRecordRunKeepsItsID(t *testing.T) {
+	a := testApp(t)
+	started := time.Date(2026, 11, 19, 9, 20, 22, 123, time.UTC)
+	old := runstatus.Run{ID: "r/2026-11-19T092022", StartedAt: started, Outcome: runstatus.OutcomeFailed, Reason: "interrupted"}
+	recordRun(a, "r", trigger.New(trigger.Schedule, started), old, nil)
+	if _, err := history.Get(a.Layout.History(), old.ID); err != nil {
+		t.Fatalf("not saved under its ID: %v", err)
+	}
+	recordRun(a, "r", trigger.New(trigger.Schedule, started), runstatus.Run{StartedAt: started, Outcome: runstatus.OutcomeFailed, Reason: "again"}, nil)
+	s, _ := runstatus.Load(a.Layout.RunStatus())
+	id := s.LastRun("r").ID
+	if e, err := history.Get(a.Layout.History(), id); err != nil || e.Reason != "again" || id == old.ID {
+		t.Fatalf("a new one: %s %v", id, err)
+	}
+	f, _ := notifications.Load(a.Layout.Notifications())
+	if len(f.Notifications) != 2 || f.Notifications[0].Run != old.ID || f.Notifications[1].Run != id {
+		t.Fatalf("%+v", f.Notifications)
 	}
 }

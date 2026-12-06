@@ -58,11 +58,11 @@ func newRemoteKeeper(layout Layout) *remoteKeeper {
 }
 
 func (k *remoteKeeper) sweep(remotes map[string]config.RemoteCore) {
-	files, _ := filepath.Glob(k.layout.RemoteCache("*"))
+	files, _ := filepath.Glob(filepath.Join(filepath.Dir(k.layout.RemoteCache("x")), "*"))
 	for _, f := range files {
-		name := strings.TrimSuffix(strings.TrimSuffix(filepath.Base(f), ".json"), ".notifications")
+		name, _, _ := strings.Cut(filepath.Base(f), ".")
 		if _, ok := remotes[name]; !ok {
-			_ = os.Remove(f)
+			k.forget(name)
 		}
 	}
 	k.swept = true
@@ -81,8 +81,9 @@ func (k *remoteKeeper) sync(ctx context.Context, remotes map[string]config.Remot
 		k.mu.Lock()
 		delete(k.kept, name)
 		k.mu.Unlock()
-		_ = os.Remove(k.layout.RemoteCache(name))
-		_ = os.Remove(k.layout.RemoteNotifications(name))
+		if _, ok := remotes[name]; !ok {
+			k.forget(name)
+		}
 	}
 	for name, cfg := range remotes {
 		if _, ok := k.kept[name]; !ok {
@@ -92,6 +93,12 @@ func (k *remoteKeeper) sync(ctx context.Context, remotes map[string]config.Remot
 	k.mu.Lock()
 	k.publish()
 	k.mu.Unlock()
+}
+
+func (k *remoteKeeper) forget(name string) {
+	for _, f := range []string{k.layout.RemoteCache(name), k.layout.RemoteNotifications(name), k.layout.RemoteNotifications(name) + ".lock"} {
+		_ = os.Remove(f)
+	}
 }
 
 func (k *remoteKeeper) stop() {
@@ -239,6 +246,7 @@ func (k *remoteKeeper) refresh(ctx context.Context, r *keptRemote) {
 		if err := ask(ctx, c, "notifications list", nil, &notes); err != nil {
 			failed = append(failed, err.Error())
 		} else {
+			notes = slices.DeleteFunc(notes, func(n notifications.Notification) bool { return n.Setup })
 			caughtUp = k.notifications(r, func(path string, keep notifications.Keep, now time.Time) (bool, error) {
 				return notifications.Sync(path, notes, started, keep, now)
 			})

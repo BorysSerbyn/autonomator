@@ -5,7 +5,6 @@ import (
 	"os"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -39,7 +38,7 @@ func addFailureNotification(a *App, routine string, run runstatus.Run) {
 	}
 	_, err := addNotification(a.Layout, notifications.Notification{
 		Kind: notifications.KindFailure, Title: title, Body: body,
-		Routine: routine, Run: history.RunID(routine, run.StartedAt), Hook: a.IsHook(routine),
+		Routine: routine, Run: run.ID, Hook: a.IsHook(routine),
 	}, time.Now())
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record a notification:", err)

@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -48,41 +47,15 @@ type Command struct {
 	Hint string
 }
 
-// SSHTransport is the system's ssh to a destination, sharing one connection
-// per destination where it can (in controlDir).
-type SSHTransport struct {
-	Command
-	reset []string
-}
-
 // SSH is the transport through the system's ssh to a destination, whose
 // command (autono, or its path) runs serve.
-func SSH(ssh, destination, command string, readOnly bool, controlDir string) SSHTransport {
-	control := controlOptions(controlDir)
-	opts := append([]string{"-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ServerAliveInterval=15",
-		"-o", "ConnectTimeout=10"}, control...)
-	args := append(slices.Clone(opts), "--", destination, ShellWord(command), "serve")
+func SSH(ssh, destination, command string, readOnly bool) Command {
+	args := []string{"-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ServerAliveInterval=15",
+		"-o", "ConnectTimeout=10", "--", destination, ShellWord(command), "serve"}
 	if readOnly {
 		args = append(args, "--read-only")
 	}
-	t := SSHTransport{Command: Command{Path: ssh, Args: args, Hint: "run `ssh " + destination + "` yourself to see why"}}
-	if len(control) > 0 {
-		t.reset = append(append([]string{"-O", "exit"}, control...), "--", destination)
-	}
-	return t
-}
-
-// Reset ends the shared connection, which may be dead after a sleep.
-func (t SSHTransport) Reset() {
-	if len(t.reset) == 0 {
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, t.Path, t.reset...)
-	cmd.Env = append(os.Environ(), t.Env...)
-	noWindow(cmd)
-	_ = cmd.Run()
+	return Command{Path: ssh, Args: args, Hint: "run `ssh " + destination + "` yourself to see why"}
 }
 
 // ShellWord is s as one word for a POSIX shell.

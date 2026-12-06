@@ -90,7 +90,7 @@ func TestRemoteReasons(t *testing.T) {
 	want := []string{
 		"|a|a failed|boom|",
 		"a||a can't be reached (since " + when(t0.Add(-time.Hour), t0) + ")|ssh: no route|",
-		"b|b:nightly|nightly failed||b:nightly-1",
+		"b|b:nightly|b: nightly failed||b:nightly-1",
 		"c||c's scheduler isn't running||",
 		"d||d runs an incompatible version (since " + when(t0, t0) + ")|it runs 7.0.0, this is 6.0.0|",
 		"e||e has a problem||",

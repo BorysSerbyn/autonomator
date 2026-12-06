@@ -15,6 +15,7 @@ func newRoutinesPauseCmd(resume bool) *cobra.Command {
 	if resume {
 		use, short, verb = "resume <routine>", "Let a paused routine run on its schedule again", "Resumed"
 	}
+	var ifTrusted bool
 	cmd := &cobra.Command{
 		Use:   use,
 		Short: short,
@@ -23,6 +24,9 @@ func newRoutinesPauseCmd(resume bool) *cobra.Command {
 			out, err := remoteOr(cmd, a, args, func() (RoutineChange, error) {
 				x, err := a.FindAny(args[0]) // a hook's name too
 				if err != nil {
+					return RoutineChange{}, err
+				}
+				if err := resumable(a, x, ifTrusted); err != nil {
 					return RoutineChange{}, err
 				}
 				return setEnabled(cmd, x, resume)
@@ -34,7 +38,32 @@ func newRoutinesPauseCmd(resume bool) *cobra.Command {
 		}),
 	}
 	jsonFlag(cmd.Flags(), RoutineChange{})
+	if resume {
+		ifTrustedFlag(cmd, &ifTrusted)
+	}
 	return forwarded(cmd)
+}
+
+func ifTrustedFlag(cmd *cobra.Command, v *bool) {
+	cmd.Flags().BoolVar(v, ifTrustedName, false, "refuse unless it's trusted")
+	_ = cmd.Flags().MarkHidden(ifTrustedName)
+	hideFromMCP(cmd, ifTrustedName)
+}
+
+const ifTrustedName = "if-trusted"
+
+func resumable(a *engine.App, x engine.Runnable, mustBeTrusted bool) error {
+	if !mustBeTrusted {
+		return nil
+	}
+	if err := a.InitTrust(); err != nil {
+		return err
+	}
+	why, err := a.Untrusted(x)
+	if err != nil || why == "" {
+		return err
+	}
+	return fmt.Errorf("%s isn't trusted, so it can't be resumed from another core: trust it on its own core first", x.Name())
 }
 
 // setEnabled pauses or resumes a routine of either kind, or a hook.
