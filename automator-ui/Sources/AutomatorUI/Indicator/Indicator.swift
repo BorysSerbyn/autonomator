@@ -186,27 +186,33 @@ final class Indicator: NSObject, NSMenuDelegate {
         guard RunStatus.responding(status), let status else {
             return [NSMenuItem(title: "Not responding", action: nil, keyEquivalent: "")]
         }
-        if let reasons = status.reasons, !reasons.isEmpty {
-            return reasons.map { reason in
-                var click: (() -> Void)?
-                switch reason.target {
-                case .notifications: click = { [weak self] in self?.openNotifications() }
-                // Setup's steps, turning on what isn't trusted among them.
-                case .setup: click = { [weak self] in self?.openSetup() }
-                case .watcher(let watcher): click = { [weak self] in self?.openWatcher(watcher) }
-                case .hook(let hook, let run): click = { [weak self] in self?.openHook(hook, run) }
-                // Its window, on the run; with none, on its Turn On review
-                // when it needs turning on.
-                case .routine(let routine, let run): click = { [weak self] in self?.openRoutine(routine, run) }
-                case nil: break
+        let lines = status.reasonLines
+        if !lines.isEmpty {
+            return lines.map { line in
+                switch line {
+                case .remote(let remote): textItem(MenuTextView(text: remote, lines: 1, dimmed: true))
+                case .reason(let reason): reasonItem(reason)
                 }
-                return textItem(
-                    MenuTextView(
-                        text: reason.text, detail: reason.detail, lines: 2, dimmed: click == nil,
-                        dot: reason.dot.map(Self.colour), onClick: click))
             }
         }
         return [NSMenuItem(title: status.summary ?? "", action: nil, keyEquivalent: "")]
+    }
+
+    private func reasonItem(_ reason: RunStatusReason) -> NSMenuItem {
+        var click: (() -> Void)?
+        switch reason.target {
+        case .notifications: click = { [weak self] in self?.openNotifications() }
+        case .setup: click = { [weak self] in self?.openSetup() }
+        case .watcher(let watcher): click = { [weak self] in self?.openWatcher(watcher) }
+        case .hook(let hook, let run): click = { [weak self] in self?.openHook(hook, run) }
+        case .routine(let routine, let run): click = { [weak self] in self?.openRoutine(routine, run) }
+        case .remotes: click = { [weak self] in self?.openSettings() }
+        case nil: break
+        }
+        return textItem(
+            MenuTextView(
+                text: reason.text, detail: reason.detail, lines: 2, dimmed: click == nil,
+                dot: reason.dot.map(Self.colour), onClick: click))
     }
 
     private func textItem(_ view: MenuTextView) -> NSMenuItem { view.menuItem() }

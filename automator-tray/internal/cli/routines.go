@@ -36,6 +36,8 @@ type RoutineInfo struct {
 	Description string `json:"description,omitempty"`
 	// Permissions are what the OS must allow it, with their state.
 	Permissions []PermissionNeed `json:"permissions,omitempty"`
+	Remote      string           `json:"remote,omitempty"`
+	RemoteState string           `json:"remoteState,omitempty"`
 }
 
 // RoutineDetail is a routine in full (`routines show --json`): its row, and
@@ -48,6 +50,9 @@ type RoutineDetail struct {
 // IsProgram is whether it's a program (an executable), not an LLM routine:
 // it has no servers, tools, model or memories.
 func (r RoutineInfo) IsProgram() bool { return r.Kind == "program" }
+
+// OffersTurnOn is whether Turn On… is offered: trust is a remote's own.
+func (r RoutineInfo) OffersTurnOn() bool { return r.TurnOn && r.Remote == "" }
 
 // ProgramInfo is what a program runs: the app's copy of its executable, and
 // what its description file declares.
@@ -172,7 +177,7 @@ type Memory struct {
 // together, with its effective settings (`routines list --kind all`).
 func (c CLI) Routines() ([]RoutineInfo, error) {
 	var out []RoutineInfo
-	return out, c.call(&out, "routines", "list", "--kind", "all", "--local")
+	return out, c.call(&out, "routines", "list", "--kind", "all")
 }
 
 // Routine is one routine in full (`routines show`).

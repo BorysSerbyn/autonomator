@@ -36,7 +36,7 @@ func statusFrom(t *testing.T, file string) *cli.RunStatus {
 // Every routine with its health, schedule in words, last run and summary;
 // a row opens its routine; Setup and Settings are the sidebar's, not here.
 func TestRoutinesListsEachRoutine(t *testing.T) {
-	f := newFakeCLI(t, map[string]string{"routines list --kind all --local --json": "@routines.json"})
+	f := newFakeCLI(t, map[string]string{"routines list --kind all --json": "@routines.json"})
 	var opened []string
 	r := NewRoutines(f.CLI, now, func(n string) { opened = append(opened, n) }, func(n string) { opened = append(opened, "turn on "+n) })
 	r.now = noon
@@ -67,7 +67,7 @@ func TestRoutinesListsEachRoutine(t *testing.T) {
 // The list is read again when what the routines are changes in run status
 // (a run ended), not on every status; no status is not responding.
 func TestRoutinesFollowRunStatus(t *testing.T) {
-	f := newFakeCLI(t, map[string]string{"routines list --kind all --local --json": "@routines.json"})
+	f := newFakeCLI(t, map[string]string{"routines list --kind all --json": "@routines.json"})
 	r := NewRoutines(f.CLI, now, func(string) {}, func(string) {})
 	r.now = noon
 	r.Load()
@@ -75,24 +75,24 @@ func TestRoutinesFollowRunStatus(t *testing.T) {
 	s := statusFrom(t, "status-routines.json")
 	r.Update(s)
 	r.Update(statusFrom(t, "status-routines.json")) // a heartbeat
-	if n := f.count("routines list --kind all --local --json"); n != 2 {
+	if n := f.count("routines list --kind all --json"); n != 2 {
 		t.Fatalf("read %d times", n)
 	}
 	s2 := statusFrom(t, "status-routines.json")
 	s2.Routines[0].LastRun.Outcome = "running"
 	r.Update(s2)
-	if n := f.count("routines list --kind all --local --json"); n != 3 {
+	if n := f.count("routines list --kind all --json"); n != 3 {
 		t.Fatalf("read %d times", n)
 	}
 	mustShow(t, r.Content(), "running")
 }
 
 func TestRoutinesSayWhatWentWrong(t *testing.T) {
-	f := newFakeCLI(t, map[string]string{"routines list --kind all --local --json": "!the routines folder can't be read"})
+	f := newFakeCLI(t, map[string]string{"routines list --kind all --json": "!the routines folder can't be read"})
 	r := NewRoutines(f.CLI, now, func(string) {}, func(string) {})
 	r.Load()
 	mustShow(t, r.Content(), "Couldn't read the routines", "the routines folder can't be read")
-	f2 := newFakeCLI(t, map[string]string{"routines list --kind all --local --json": "[]"})
+	f2 := newFakeCLI(t, map[string]string{"routines list --kind all --json": "[]"})
 	r2 := NewRoutines(f2.CLI, now, func(string) {}, func(string) {})
 	r2.Load()
 	mustShow(t, r2.Content(), "No routines installed.")

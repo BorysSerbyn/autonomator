@@ -23,7 +23,8 @@ type RunStatus struct {
 	Waiting                 []Waiting `json:"waiting,omitempty"`
 	// Hooks are the hooks, as routines are (absent when there are none): a
 	// hook is never among Routines.
-	Hooks []RoutineStatus `json:"hooks,omitempty"`
+	Hooks   []RoutineStatus `json:"hooks,omitempty"`
+	Remotes []RemoteStatus  `json:"remotes,omitempty"`
 }
 
 // Reason is one thing making health error, in the core's words.
@@ -46,7 +47,8 @@ type Reason struct {
 	Acknowledge bool `json:"acknowledge,omitempty"`
 	// Setup is true when it's about setup's steps still to do (turning on
 	// what isn't trusted among them): choosing it opens setup.
-	Setup bool `json:"setup,omitempty"`
+	Setup  bool   `json:"setup,omitempty"`
+	Remote string `json:"remote,omitempty"`
 }
 
 // Waiting is a notification waiting for me to acknowledge it.
@@ -118,7 +120,16 @@ type Notification struct {
 	AcknowledgedAt *time.Time `json:"acknowledgedAt,omitempty"`
 	Urgent         bool       `json:"urgent,omitempty"`
 	// URL is a link it's about (http or https): clicking it opens it.
-	URL string `json:"url,omitempty"`
+	URL    string `json:"url,omitempty"`
+	Remote string `json:"remote,omitempty"`
+}
+
+// DisplayTitle is its title, labelled with its remote.
+func (n Notification) DisplayTitle() string {
+	if n.Remote == "" {
+		return n.Title
+	}
+	return n.Remote + ": " + n.Title
 }
 
 // ClickOutput is `notifications open --json`: what a click shows.

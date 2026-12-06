@@ -7,6 +7,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/BorysSerbyn/autonomator/automator-tray/internal/cli"
@@ -81,7 +82,7 @@ func (h *Hooks) Load() {
 // hooks are changed (their names, last outcomes, whether they're on, their
 // problems: a watcher's state).
 func (h *Hooks) Update(s *cli.RunStatus) {
-	changed := !reflect.DeepEqual(hooksShape(h.status), hooksShape(s))
+	changed := !reflect.DeepEqual(hooksShape(h.status), hooksShape(s)) || rowsChanged(h.status, s)
 	h.status = s
 	h.refresh()
 	if changed {
@@ -121,35 +122,23 @@ func (h *Hooks) render() fyne.CanvasObject {
 	switch {
 	case h.loadError != "":
 		box.Add(banner("Couldn't read the hooks", h.loadError))
-	case h.loaded && len(h.hooks) == 0:
-		box.Add(card(false, padded(24, 24, 0, 0, container.NewCenter(quiet("No hooks.")))))
-	case len(h.hooks) > 0:
-		var rows []fyne.CanvasObject
-		for i, hk := range h.hooks {
-			if i > 0 {
-				rows = append(rows, listDivider())
-			}
-			rows = append(rows, h.hookRow(hk))
-		}
-		box.Add(card(false, rows...))
-	default:
+	case !h.loaded:
 		box.Add(spinner())
+	default:
+		origin := func(hk cli.HookInfo) (string, string) { return hk.Remote, hk.RemoteState }
+		for _, o := range grouped(h.hooks, origin, h.status, h.now(), "No hooks.", h.hookRow, listDivider) {
+			box.Add(o)
+		}
 	}
 	box.Add(padded(8, 0, 0, 0, heading("Watchers", false)))
 	switch {
 	case h.watchersError != "":
 		box.Add(banner("Couldn't read the watchers", h.watchersError))
-	case h.loaded && len(h.watchers) == 0:
-		box.Add(card(false, padded(24, 24, 0, 0, container.NewCenter(quiet("No watchers.")))))
-	case len(h.watchers) > 0:
-		var rows []fyne.CanvasObject
-		for i, w := range h.watchers {
-			if i > 0 {
-				rows = append(rows, divider())
-			}
-			rows = append(rows, h.watcherRow(w))
+	case h.loaded:
+		origin := func(w cli.WatcherInfo) (string, string) { return w.Remote, w.RemoteState }
+		for _, o := range grouped(h.watchers, origin, h.status, h.now(), "No watchers.", h.watcherRow, divider) {
+			box.Add(o)
 		}
-		box.Add(card(false, rows...))
 	}
 	box.Add(rich("Add a hook or a watcher from a terminal: `" + h.cli.Command + " guide hooks` says how."))
 	return box
@@ -180,7 +169,7 @@ func (h *Hooks) hookRow(hk cli.HookInfo) fyne.CanvasObject {
 		reason = last.Reason
 	}
 	n := hk.Name
-	return listRow(health, padded(4, 4, 0, 0, body), summary, reason, turnOnFunc(hk.TurnOn, func() { h.turnOn(n) }), func() { h.openHook(n) })
+	return listRow(health, padded(4, 4, 0, 0, body), summary, reason, turnOnFunc(hk.OffersTurnOn(), func() { h.turnOn(n) }), func() { h.openHook(n) })
 }
 
 // watcherRow is one watcher: its name and state, how it runs, the hooks
@@ -204,6 +193,10 @@ func (h *Hooks) watcherRow(w cli.WatcherInfo) fyne.CanvasObject {
 		l := text(why)
 		l.Importance = widget.DangerImportance
 		body.Add(l)
+	}
+	if w.Remote != "" {
+		body.Add(quiet("Done on " + w.Remote))
+		return padded(4, 4, rowInset-theme.InnerPadding(), rowInset, body)
 	}
 	n := w.Name
 	row := newLinkRow(func() { h.openWatcher(n) }, padded(4, 4, 0, 0, body))

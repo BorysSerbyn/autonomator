@@ -56,11 +56,16 @@ type HookInfo struct {
 	LastRun      *LastRun     `json:"lastRun,omitempty"`
 	// Permissions are what the OS must allow it, with their state.
 	Permissions []PermissionNeed `json:"permissions,omitempty"`
+	Remote      string           `json:"remote,omitempty"`
+	RemoteState string           `json:"remoteState,omitempty"`
 }
 
 // IsProgram is whether it's a program hook, not an LLM hook: it has no
 // servers, tools, model or memories.
 func (h HookInfo) IsProgram() bool { return h.Kind == "program" }
+
+// OffersTurnOn is whether Turn On… is offered: trust is a remote's own.
+func (h HookInfo) OffersTurnOn() bool { return h.TurnOn && h.Remote == "" }
 
 // HookDetail is a hook in full (`hooks show --json`): its row, its file as
 // written, and its watcher (nil: there's none by that name).
@@ -102,7 +107,9 @@ type WatcherInfo struct {
 	// none, and Hint nudges it to).
 	Events []WatcherEvent `json:"events,omitempty"`
 	// Hint is a nudge that never makes it red.
-	Hint string `json:"hint,omitempty"`
+	Hint        string `json:"hint,omitempty"`
+	Remote      string `json:"remote,omitempty"`
+	RemoteState string `json:"remoteState,omitempty"`
 }
 
 // WatcherDetail is a watcher in full (`watchers show --json`).
@@ -168,7 +175,7 @@ type FireOutput struct {
 // Hooks is every hook (`hooks list`).
 func (c CLI) Hooks() ([]HookInfo, error) {
 	var out []HookInfo
-	return out, c.call(&out, "hooks", "list", "--local")
+	return out, c.call(&out, "hooks", "list")
 }
 
 // Hook is one hook in full, with its watcher (`hooks show`).
@@ -233,7 +240,7 @@ func (c CLI) FireHook(name, event string, dryRun bool) (FireOutput, error) {
 // Watchers is every watcher (`watchers list`).
 func (c CLI) Watchers() ([]WatcherInfo, error) {
 	var out []WatcherInfo
-	return out, c.call(&out, "watchers", "list", "--local")
+	return out, c.call(&out, "watchers", "list")
 }
 
 // Watcher is one watcher in full (`watchers show`).

@@ -164,7 +164,7 @@ import Testing
 }
 
 @Test func decodesPendingNotifications() throws {
-    // `notifications list --pending --local --json`.
+    // `notifications list --pending --json`.
     let json = """
         [{"id":"a","at":"2026-11-19T09:21:03.5-05:00","kind":"failure","title":"standup failed","body":"timed out",
           "routine":"standup","run":"standup/2026-11-19T092001","source":"system","waiting":false},
@@ -517,12 +517,12 @@ private func loggingCLI(reply: String) throws -> (CLI, URL) {
     #expect(cli.signIn("cal") == nil)
     #expect(
         ran(log) == [
-            "hooks list --local --json", "hooks show open-meet --json", "hooks trust open-meet --check --json",
+            "hooks list --json", "hooks show open-meet --json", "hooks trust open-meet --check --json",
             "hooks trust open-meet --yes --json", "hooks trust open-meet --yes --resume --json",
             "hooks pause open-meet --json", "hooks resume open-meet --json", "hooks delete open-meet --json",
             #"hooks fire open-meet --event-json {"id":"1","type":"meeting.started"} --dry-run --json"#,
             #"hooks fire open-meet --event-json {"id":"1","type":"meeting.started"} --json"#,
-            "watchers list --local --json", "watchers show cal --json", "watchers trust cal --check --json",
+            "watchers list --json", "watchers show cal --json", "watchers trust cal --check --json",
             "watchers trust cal --yes --json", "watchers pause cal --json", "watchers resume cal --json",
             "watchers delete cal --json", "auth login cal --browser",
         ])
@@ -992,8 +992,8 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
 @MainActor
 @Test func notificationsLoadAPageAndShowMore() async throws {
     let (cli, log) = try scriptedCLI([
-        "notifications list --local --limit 51 --json": notesJSON(51),
-        "notifications list --local --limit 101 --json": notesJSON(60),
+        "notifications list --limit 51 --json": notesJSON(51),
+        "notifications list --limit 101 --json": notesJSON(60),
     ])
     let model = NotificationsModel(cli: cli)
     await model.update(try waitingStatus(["n7", "n8"]))
@@ -1003,16 +1003,16 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     await model.showMore()
     #expect(model.notes.count == 60 && !model.more)
     #expect(
-        ran(log) == ["notifications list --local --limit 51 --json", "notifications list --local --limit 101 --json"])
+        ran(log) == ["notifications list --limit 51 --json", "notifications list --limit 101 --json"])
 }
 
 @MainActor
 @Test func aPillFiltersAndChosenAgainShowsEveryOne() async throws {
     let (cli, log) = try scriptedCLI([
-        "notifications list --local --limit 51 --json": notesJSON(3),
-        "notifications list --local --waiting --limit 51 --json": waitingNote,
-        "notifications list --local --source system --limit 51 --json": notesJSON(2),
-        "notifications list --local --source run --limit 51 --json": "[]",
+        "notifications list --limit 51 --json": notesJSON(3),
+        "notifications list --waiting --limit 51 --json": waitingNote,
+        "notifications list --source system --limit 51 --json": notesJSON(2),
+        "notifications list --source run --limit 51 --json": "[]",
     ])
     let model = NotificationsModel(cli: cli)
     await model.load()
@@ -1026,16 +1026,16 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     #expect(model.filter == nil && model.notes.count == 3)
     #expect(
         ran(log) == [
-            "notifications list --local --limit 51 --json", "notifications list --local --waiting --limit 51 --json",
-            "notifications list --local --source system --limit 51 --json",
-            "notifications list --local --source run --limit 51 --json", "notifications list --local --limit 51 --json",
+            "notifications list --limit 51 --json", "notifications list --waiting --limit 51 --json",
+            "notifications list --source system --limit 51 --json",
+            "notifications list --source run --limit 51 --json", "notifications list --limit 51 --json",
         ])
 }
 
 @MainActor
 @Test func acknowledgingAndClickingRunTheCoresCommands() async throws {
     let (cli, log) = try scriptedCLI([
-        "notifications list --local --limit 51 --json": waitingNote,
+        "notifications list --limit 51 --json": waitingNote,
         "notifications ack n7 --json": #"{"acknowledged":[]}"#,
         "notifications ack --all --json": "!the notifications file is locked",
         "notifications open n7 --json":
@@ -1050,15 +1050,15 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     #expect(click?.action == .show_hyphen_run && click?.routine == "marco-scout" && model.error == nil)
     #expect(
         ran(log) == [
-            "notifications ack n7 --json", "notifications list --local --limit 51 --json",
-            "notifications ack --all --json", "notifications list --local --limit 51 --json",
+            "notifications ack n7 --json", "notifications list --limit 51 --json",
+            "notifications ack --all --json", "notifications list --limit 51 --json",
             "notifications open n7 --json",
         ])
 }
 
 @MainActor
 @Test func notificationsSayWhyTheyCouldntBeRead() async throws {
-    let (cli, _) = try scriptedCLI(["notifications list --local --limit 51 --json": "!the notifications file is locked"]
+    let (cli, _) = try scriptedCLI(["notifications list --limit 51 --json": "!the notifications file is locked"]
     )
     let model = NotificationsModel(cli: cli)
     await model.load()
@@ -1149,4 +1149,100 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     let runs = try cli.runs("standup", limit: 1).get()
     #expect(runs.map(\.id) == ["standup/2026-11-27T092000"] && runs.first?.outcome == "success")
     #expect(ran(log) == ["runs standup --limit 1 --json"])
+}
+
+@Test func rowsAreGroupedMineFirstThenEachRemote() throws {
+    let row = { (name: String, remote: String) in
+        let origin = remote.isEmpty ? "" : #","remote":"\#(remote)","remoteState":"unreachable""#
+        return
+            #"{"name":"\#(name)","path":"/p","servers":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true\#(origin)}"#
+    }
+    let json =
+        "[\(row("homelab:a", "homelab")),\(row("standup", "")),\(row("nas:b", "nas")),\(row("homelab:c", "homelab"))]"
+    let rows = try CoreJSON.decoder().decode([Components.Schemas.RoutineInfo].self, from: Data(json.utf8))
+    let sections = RemoteSection.grouped(rows)
+    #expect(sections.map(\.remote) == [nil, "homelab", "nas"])
+    #expect(sections.map { $0.rows.map(\.name) } == [["standup"], ["homelab:a", "homelab:c"], ["nas:b"]])
+    #expect(sections[1].state == "unreachable")
+    #expect(RemoteSection.grouped(Array(rows.prefix(1))).map(\.rows.count) == [0, 1])
+}
+
+@Test func remoteReasonsAreListedUnderTheirRemote() throws {
+    let json = """
+        {"schemaVersion":2,"updatedAt":"2026-12-05T09:30:00Z","health":"error","busy":false,"routines":[],
+         "reasons":[{"routine":"standup","text":"standup failed","run":"standup/r1","failed":true},
+                    {"remote":"homelab","text":"homelab can't be reached (since 2 minutes)"},
+                    {"remote":"homelab","routine":"homelab:digest","text":"digest failed","run":"homelab:digest/r2"},
+                    {"remote":"nas","routine":"nas:backup","text":"backup can't be scheduled"}],
+         "remotes":[{"name":"homelab","state":"unreachable","since":"2026-12-05T09:28:00Z","schedulerAlive":false,
+                     "health":"error","rowsRevision":3,"notificationsRevision":1,"lastSeen":"2026-12-05T09:28:00Z"},
+                    {"name":"nas","state":"connected","since":"2026-12-05T08:00:00Z","schedulerAlive":true,
+                     "health":"error","rowsRevision":7,"notificationsRevision":2}]}
+        """
+    let status = try RunStatus.decode(Data(json.utf8))
+    let reasons = status.reasons ?? []
+    #expect(
+        status.reasonLines == [
+            .reason(reasons[0]), .remote("homelab"), .reason(reasons[1]), .reason(reasons[2]), .remote("nas"),
+            .reason(reasons[3]),
+        ])
+    #expect(
+        reasons.map(\.target) == [
+            .routine("standup", run: "standup/r1"), .remotes, .routine("homelab:digest", run: "homelab:digest/r2"),
+            .routine("nas:backup", run: nil),
+        ])
+    #expect(status.rowsRevisions == ["homelab": 3, "nas": 7])
+    #expect(status.remote("homelab")?.lastSeen != nil && status.remote("nas")?.lastSeen == nil)
+}
+
+@Test func aRemotesNotificationSaysWhichRemote() throws {
+    let json = """
+        [{"id":"homelab:n1","at":"2026-12-05T09:00:00Z","kind":"failure","title":"digest failed","source":"system",
+          "waiting":false,"remote":"homelab"},
+         {"id":"n2","at":"2026-12-05T09:00:00Z","kind":"app","title":"Updated","source":"system","waiting":false}]
+        """
+    let notes = try CoreJSON.decoder().decode([CoreNotification].self, from: Data(json.utf8))
+    #expect(notes.map(\.displayTitle) == ["homelab: digest failed", "Updated"])
+}
+
+@Test func remotesRunTheirCommands() throws {
+    let (cli, log) = try loggingCLI(reply: "[]")
+    _ = cli.remotes()
+    _ = cli.addRemote("homelab", destination: "me@homelab", command: "")
+    _ = cli.addRemote("nas", destination: "nas", command: "/opt/autono")
+    _ = cli.checkRemotes()
+    _ = cli.removeRemote("homelab")
+    #expect(
+        ran(log) == [
+            "remotes list --json", "remotes add homelab me@homelab --json",
+            "remotes add nas nas --command /opt/autono --json", "remotes check --json", "remotes remove homelab",
+        ])
+}
+
+@Test func anUnreachableRemotesSectionSaysWhenItWasLastSeen() throws {
+    let rows = try CoreJSON.decoder().decode(
+        [Components.Schemas.RoutineInfo].self,
+        from: Data(
+            #"[{"name":"homelab:a","path":"/p","servers":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true,"remote":"homelab","remoteState":"unreachable"}]"#
+                .utf8))
+    let status = try RunStatus.decode(
+        Data(
+            #"{"schemaVersion":2,"updatedAt":"2026-12-05T09:30:00Z","health":"error","busy":false,"routines":[],"remotes":[{"name":"homelab","state":"unreachable","since":"2026-12-05T09:28:00Z","schedulerAlive":false,"health":"error","rowsRevision":3,"notificationsRevision":1,"lastSeen":"2026-12-05T09:28:00Z"}]}"#
+                .utf8))
+    let section = RemoteSection.grouped(rows)[1]
+    #expect(section.stateText(status, when: { _ in "09:28" }) == "unreachable · last seen 09:28")
+    #expect(section.stateText(nil, when: { _ in "09:28" }) == "unreachable")
+}
+
+@Test func aRemoteHookNeverOffersTurnOn() throws {
+    let hook = { (name: String, remote: String) in
+        let origin = remote.isEmpty ? "" : #","remote":"\#(remote)","remoteState":"connected""#
+        return
+            #"{"name":"\#(name)","path":"/p","on":{"watcher":"cal"},"enabled":false,"staleness":"10m","timeout":"5m","rate":10,"trusted":false,"turnOn":true,"source":"","watcher":{"name":"cal","path":"/w","mode":"poll","executable":"/x","args":[],"secrets":[],"enabled":true,"trusted":true,"hooks":[]}\#(origin)}"#
+    }
+    let remote = try CoreJSON.decoder().decode(
+        Components.Schemas.HookDetail.self, from: Data(hook("homelab:tell", "homelab").utf8))
+    let mine = try CoreJSON.decoder().decode(Components.Schemas.HookDetail.self, from: Data(hook("tell", "").utf8))
+    #expect(remote.isRemote && !remote.offersTurnOn && remote.doneOnRemote == "Done on homelab")
+    #expect(!mine.isRemote && mine.offersTurnOn)
 }

@@ -88,15 +88,17 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
     var scheduleSetting: SettingState? { settings.first { $0._type == .cron } }
     var otherSettings: [SettingState] { settings.filter { $0._type != .cron } }
     /// A run in progress or waiting for its turn: Stop replaces Run Now.
-    var running: Bool { [.running, .queued].contains(entry?.lastRun?.outcome) }
+    var running: Bool { [.running, .queued].contains((entry?.lastRun ?? detail?.lastRun)?.outcome) }
     /// A program: only LLM routines have memories.
     var isProgram: Bool { detail?.isProgram ?? false }
     /// The tabs it has.
-    var tabs: [Tab] { Tab.allCases.filter { $0 != .memories || !isProgram } }
+    var isRemote: Bool { detail?.isRemote ?? false }
+    var tabs: [Tab] {
+        isRemote ? [.overview, .runs] : Tab.allCases.filter { $0 != .memories || !isProgram }
+    }
 
     func load() {
-        loadDetail()
-        loadSettings()
+        loadDetail(withSettings: true)
         loadRuns()
     }
 
@@ -105,8 +107,10 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
     func update(_ status: RunStatus?) {
         defer { pending.settle() }
         let before = entry
+        let revisions = self.status?.rowsRevisions
         self.status = status
-        if entry?.lastRun != before?.lastRun || entry?.problem != before?.problem {
+        if entry?.lastRun != before?.lastRun || entry?.problem != before?.problem || status?.rowsRevisions != revisions
+        {
             loadDetail()
             loadRuns()
             Task { await turnOn.statusChanged() }
@@ -132,19 +136,20 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
         }
     }
 
-    private func loadDetail() {
+    private func loadDetail(withSettings: Bool = false) {
         Task {
             switch await cli.background({ [name] in $0.routine(name) }) {
             case .success(let detail):
                 defer { pending.settle() }
+                if withSettings, !detail.isRemote { loadSettings() }
                 granter.saw(detail.permissions ?? [])
                 if !(detail.permissions ?? []).blocking.isEmpty { watchPermissions() }
                 self.detail = detail
                 loadError = nil
-                if !detail.isProgram, memories == nil, memoryError == nil { loadMemories() }
+                if !detail.isProgram, !detail.isRemote, memories == nil, memoryError == nil { loadMemories() }
                 if reviewWhenLoaded {
                     reviewWhenLoaded = false
-                    if detail.turnOn == true { turnOn.start() }
+                    if detail.offersTurnOn { turnOn.start() }
                 }
             case .failure(let failure):
                 loadError = failure.message
@@ -338,7 +343,7 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
 
     func toggleAccess() {
         withAnimation(.easeInOut(duration: 0.18)) { accessOpen.toggle() }
-        if accessOpen, trustReview == nil { loadTrust() }
+        if accessOpen, trustReview == nil, !isRemote { loadTrust() }
     }
 
     func loadTrust() {
