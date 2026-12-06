@@ -3,6 +3,7 @@ Back to [[Home]]. See also [[Spec/Requirements/Functional/Agentic Functional Req
 ## Platforms
 - **macOS and Linux**: the same CLI, scheduler and routines on both
 - **A menu bar app on macOS, a tray on Linux**: macOS's menu bar app (automator-ui) has the app's window too; Linux's tray has the same icon, menu and notifications and the same window
+- **Cores, desktops and servers**: a **core** is the engine, its scheduler and the CLI, on any machine. A **desktop** is a core with its UI (there's no UI without a core); a **server** is a core with no UI, on Linux ([[#Servers]]). A **remote** is another core my core connects to, under the name I gave it ([[#Remotes]])
 
 ## Routines
 - **Routines are files on my device**: the app ships with none; a routine is added or changed by adding or editing its file in the routines folder, with no app update
@@ -90,10 +91,11 @@ Back to [[Home]]. See also [[Spec/Requirements/Functional/Agentic Functional Req
 - **On Linux** input monitoring is read access to `/dev/input`; the others aren't checked
 
 ## Model backend
-- **Four backends**, chosen by a setting: Claude Code on my Claude plan (`claude-code`), Anthropic's API with my API key (`claude-api`), my own model server (`local`: Ollama on my machine by default, or another local or hosted OpenAI-compatible one, with an API key if it needs one), or OpenAI's Codex CLI on my Codex sign-in (`codex`). `local` and `codex` are experimental and untested, and said so where they're chosen
-- **Routines name Claude models**: on `local`, every routine runs on the one model I set for the server, unless it names another model there (`local/<model>`). On `claude-api`, a routine that names `local/<model>` runs on my server too; routines that only do need no Anthropic key
-- **Former names keep working**: a config, routine or template that says `api` (now `claude-api`), and the server's former setting, key and `openai-compat/<model>` models, work as before, with nothing to change
-- **Usage limit, by backend**: on my Claude plan, scheduled runs don't start while the plan's 5-hour or weekly usage is above a share I set; with an API key, they don't start once API spend in a short rolling window or the last 7 days passes the budgets I set (runs on my own server have no price and don't count); on my own server and on Codex there's none (a run that hits Codex's own limit fails, saying so). A run that doesn't start is recorded as skipped with the reason (red indicator, failure notification); runs I start by hand still run, with a warning. `usage` shows where I stand
+- **Three backends**, chosen by a setting: Claude Code on my Claude plan (`claude-code`), a model API with my key (`api`: Anthropic's by default, or any OpenAI-compatible one, hosted or my own such as Ollama, its protocol following its URL), or OpenAI's Codex CLI on my Codex sign-in (`codex`). OpenAI-compatible APIs and `codex` are experimental and untested, and said so where they're chosen
+- **No model at all** (backend `none`): setup asks for no backend or sign-in to one; LLM routines and prompt hooks can't be added, installed from templates or run (saying the install has no model backend); templates offer only programs, program hooks and watchers. Setting a backend later turns LLM routines on, with nothing reinstalled
+- **Routines name Claude models**: on `api`, every routine runs on the one model I set for the API, if I set one, unless it names a model for that API's protocol (`anthropic/<model>`, `openai/<model>`)
+- **Former names keep working**: a config, routine or template that says `claude-api` or `local` (now `api`; `local` keeping its server, Ollama on my machine if none was set), the `llm.local.*` and `llm.openai-compat.base-url` settings, the former sign-in names and keys, and `local/<model>` and `openai-compat/<model>` models, work as before, with nothing to change
+- **Usage limit, by backend**: on my Claude plan, scheduled runs don't start while the plan's 5-hour or weekly usage is above a share I set; on Anthropic's API, they don't start once API spend in a short rolling window or the last 7 days passes the budgets I set; on any other API and on Codex there's none (a run that hits Codex's own limit fails, saying so). A run that doesn't start is recorded as skipped with the reason (red indicator, failure notification); runs I start by hand still run, with a warning. `usage` shows where I stand
 - **No cost for plan runs**: on Claude Code or Codex the app never works out a dollar cost
 
 ## Runs
@@ -104,7 +106,27 @@ Back to [[Home]]. See also [[Spec/Requirements/Functional/Agentic Functional Req
 - **Outcomes**: success, failed, needs a sign-in, missed, skipped (over the usage limit) and stopped
 - **Structured results**: a routine can declare the shape of its result, so history and the UI show clean results instead of prose
 - **Health check** (`doctor`): explains a red indicator, hooks' too, with a fix for each problem, and fails while there's one; notifications waiting to be acknowledged are listed as warnings, which don't make it fail
-- **Routine check**: whether a routine would run (its file, settings, servers connecting, every allowed tool existing, and its model's provider set up and, for my own server, answering with the model), without calling the model
+- **Routine check**: whether a routine would run (its file, settings, servers connecting, every allowed tool existing, and its model's provider set up and, on an OpenAI-compatible API, answering with the model), without calling the model
+
+## Servers
+- **Runs without me**: a server's scheduler doesn't need me logged in, a desktop session or a display
+- **Signing in without a browser**: `auth login` on a server (or with `--no-browser` anywhere) prints the address to open; I open it in a browser on any machine and paste back the address the sign-in ended on (or the code it shows). Typed keys and tokens work as on a desktop. Claude can't start an OAuth sign-in on a server: it says to run `auth login <name>` in the server's terminal
+- **Secrets without a keyring**: a server keeps its secrets in a file only I can read; `doctor` reports that file, or the config folder, open to others, with the command that fixes it
+- **Shows no notifications of its own**: they're shown by the desktops connected to it ([[#Notifications]]); what it made stays in `notifications list`
+- **Managed in its own terminal**: adding, trusting and editing its routines, programs, hooks, watchers and plugins is done there, over SSH, with the same commands as on a desktop
+
+## Remotes
+- **Adding one** (`remotes add <name> <ssh-destination>`, or Settings › Remotes): a name I choose (lowercase letters, digits, dashes) and an SSH destination, as my own `ssh` takes it (`user@host`, a host from my SSH config), with `--command` for where the app is when it isn't on the `PATH` an SSH session gets. It's checked before it's saved: reachable, the same app there, a compatible version. A host my SSH doesn't know yet, or whose key changed, isn't accepted: it says to connect with `ssh` once myself. It prints the `authorized_keys` options that limit a key to what a remote's connection needs, mine to use if I want
+- **Listing, checking and removing** (`remotes list`, `remotes check [<name>]`, `remotes remove <name>`): each with its state (connected, unreachable, incompatible), its version, and since when
+- **Any core can be a remote**: a server, or another macOS or Linux desktop that SSH can reach; a Windows core can't (it's refused as incompatible), though a Windows desktop can add remotes. What a core shows to another is its own routines, hooks, runs and notifications, never its remotes'
+- **I set up the access**: SSH keys, the network between my machines and how the remote runs the app over SSH are mine to arrange; the app uses my SSH as it is, and never accepts a host key for me
+- **Who can use a remote**: whoever can SSH in as the user the core is installed under (no root, no other port, no accounts). A key restricted to `serve` can read and act (run, stop, pause, resume, fire, acknowledge) but not add, trust, edit, sign in or read secrets; one restricted to `serve --read-only` can only read. One core serves several clients at once, each key with its own access
+- **Same pages, their own section**: in the CLI and the UI, Routines and Hooks (watchers too) list mine first, then a section per remote, under its name. A remote that can't be reached shows its rows as last seen, marked as such
+- **Named with their remote**: `<remote>:<name>` (`homelab:daily-report`) wherever the CLI takes a routine, hook or notification. Lists take `--remote <name>` (only that remote) and `--local` (only mine)
+- **What I can do from here**: see a remote routine or hook, its settings, schedule and status; its runs and their details; run it (or dry-run it), stop it, pause and resume it; fire a hook with a sample event; export its logs. Each goes to the remote, which does it as if I'd typed it there; a run started from here keeps running if my connection drops
+- **What stays on the remote**: adding, trusting, editing and deleting; sign-ins; settings; templates; plugins. The UI shows these as unavailable for a remote row, saying to do it on the remote
+- **Trust is the remote's**: a remote routine that isn't trusted can't be resumed from here. Resuming one that is trusted is only resuming
+- **Runs stay where they ran**: a remote's run history is asked of it when I look, a page at a time, and never copied here
 
 ## Notifications
 - **From routines** (the notify plugin): a routine can send me a short desktop notification, a title and a message, shown by the app as one of its own notifications about that run (on macOS by the menu bar app, on Linux by the tray). An **urgent** one breaks through Focus/Do Not Disturb where the OS allows it and stays until dismissed; normal ones are quiet and fade. Clicking one opens its link (`url`, such as a pull request's) with the system's default browser, or, without one, the run that sent it, with its output. It has no settings, app-wide or per routine
@@ -112,6 +134,9 @@ Back to [[Home]]. See also [[Spec/Requirements/Functional/Agentic Functional Req
 - **The app's own**: a desktop notification when a run (a routine's or a hook's) fails, needs a sign-in, is missed or skipped, saying which routine or hook, when and why (can be turned off), when an update installs or fails, and when setup has a step left that it hasn't told me about since the scheduler started (so at login while setup is unfinished, and when a step is added, such as a new routine to turn on), saying what's left, shown by the menu bar app on macOS and the tray on Linux. Clicking any notification opens only what it's about, never Setup or Settings as well; clicking one of these opens the app's window on the run it's about, in its routine's or hook's screen, on Updates (an update's) or on Setup (setup's). They don't depend on the notify plugin
 - **Kept**: the newest 200 notifications, none older than 30 days (settings `notifications.max-kept`, at least 50, and `notifications.retention-days`); ones waiting to be acknowledged are kept besides, until acknowledged
 - **Where each comes from**: **system** notifications are the app's own (a run that failed, needs a sign-in, was skipped or missed; an update; setup); **routines & hooks** ones are what a routine or hook asked for in its run (the notify plugin, a program's `$PA_NOTIFY`)
+- **From remotes**: a remote's notifications (system ones but setup's, and those its routines and hooks send, including ones to acknowledge) appear on every desktop connected to it, as that desktop's own, saying which remote they're from. Clicking one opens what it's about on that remote (its run, or its link). In the Notifications screen they're listed with mine, each labelled with its remote and filtered as mine are; the newest and those waiting are there at once, and older ones load from the remote as I scroll
+- **Acknowledging one from a remote** (its button, opening it, `notifications ack <remote>:<id>`) acknowledges it on the remote, so it's acknowledged on every desktop connected to it; `notifications ack --all` acknowledges only mine
+- **While a remote is unreachable**: its notifications aren't shown at all (its status is red, saying so); when it reconnects they're back, and those made in between aren't shown as desktop notifications
 
 ## Status indicator
 - **Icon** in the macOS menu bar, or the Linux tray, with a status dot:
@@ -121,6 +146,8 @@ Back to [[Home]]. See also [[Spec/Requirements/Functional/Agentic Functional Req
   - **Grey**: no routines or hooks are enabled
   - **Pulsing**: a routine is running (whatever the colour); in the Linux tray the dot dims and brightens
 - Updates within seconds of anything changing
+- **Remotes roll up**: the status dot and `doctor` cover my remotes as well as my own routines and hooks (`doctor --local` only mine). A remote that's red makes mine red, and one that needs acknowledgement makes mine yellow; red wins, whoever it comes from. A remote's reasons are listed under its name, each opening what it's about on that remote
+- **Unreachable is red**: a remote I can't reach (rebooting or not), one whose version isn't compatible with mine, or one whose scheduler isn't running is red, with a reason naming the remote and what's wrong. A change on a connected remote shows within seconds; one that can't be reached is red within a minute
 
 ## UI
 Managing the app is possible entirely from macOS's menu bar app (automator-ui), without a terminal. The CLI does all of it too; the UI is another way in, not a replacement.
@@ -158,7 +185,7 @@ Managing the app is possible entirely from macOS's menu bar app (automator-ui), 
   - memories for an LLM hook only
 - **A watcher's screen**: how it runs and last went, why it's failing, the events it prints with the hooks acting on each (or the hint to declare them), the hooks listening, what it runs with signing in to its secrets and trusting it alone (rarely needed), its file (read-only); pause, resume and delete
 - **Setup**: every setup step with a button for each
-- **Settings**: start at login, LLM usage, and every app-wide setting with a control for its type
+- **Settings**: start at login, LLM usage, **Remotes** (each with its state; add, check, remove), and every app-wide setting with a control for its type
 - **Updates**: **Install updates automatically** at the top (on or off), saying why a newer release isn't installing by itself yet when it isn't; the installed version with its release notes, readable and scrollable; **Check for Updates**, which shows a newer release with its notes and **Install Now**, or says it's up to date (it shows it's working while it checks, and can't be pressed twice); an update installing, with what it's doing, and why one failed
 - **Start at login**: on or off
 - **Linux tray**: the same menu, updates, notifications and window; a routine's schedule is edited as its cron setting, with no days-and-time picker. With no display to show the window on, or without the windows app, each screen is its CLI command in my terminal (Setup: `setup`; Settings: `settings list --scope app`; Routines: `routines list --kind all`; a routine: `routines show <routine>`, on a run `runs show <run>`; Hooks: `hooks list`; Notifications: `notifications list`; a hook: `hooks show <hook>`; a watcher: `watchers show <watcher>`; Updates: `update --ask`)

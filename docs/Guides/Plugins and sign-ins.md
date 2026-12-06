@@ -25,23 +25,22 @@ autono auth login slack-work       # its own sign-in (its own app's client ID an
 A routine can use both (`automator.servers: [slack, slack-work]`); a tool both offer is listed with its server, `slack/slack_search` and `slack-work/slack_search` (`autono guide routines`). `plugins remove slack-work` forgets only that account's credentials.
 
 ## Model backend
-Routines run on one of four backends, set with `autono settings set llm.backend <name>` (or chosen in `autono setup`):
+Routines run on one of three backends, or none, set with `autono settings set llm.backend <name>` (or chosen in `autono setup`):
 
 - **`claude-code`** (recommended): Claude Code on your Claude plan. Install [Claude Code](https://claude.com/claude-code) and sign in to it (run `claude` once). If scheduled runs say Claude Code isn't logged in, run `claude setup-token` and store its token with `autono auth login claude-code`
-- **`claude-api`** (the default): Anthropic's API with your API key, paid per token. Store it with `autono auth login anthropic`
-- **`local`** (experimental, untested): your own model server (below)
-- **`codex`** (experimental, untested: it has run only against a stand-in for OpenAI's API, never OpenAI itself; prefer `claude-code` or `claude-api`): OpenAI's [Codex CLI](https://developers.openai.com/codex/cli) on your Codex sign-in (a ChatGPT plan or an OpenAI API key). Install it and run `codex login` once; the app uses that sign-in and keeps none of its own. Runs don't load your Codex `config.toml`, and read the sign-in from `~/.codex/auth.json` (Codex's default), not from the system keyring
+- **`api`** (the default): a model API with your key (below). On Anthropic's API (the default URL) it's paid per token
+- **`codex`** (experimental, untested: it has run only against a stand-in for OpenAI's API, never OpenAI itself; prefer `claude-code` or `api` on Anthropic's API): OpenAI's [Codex CLI](https://developers.openai.com/codex/cli) on your Codex sign-in (a ChatGPT plan or an OpenAI API key). Install it and run `codex login` once; the app uses that sign-in and keeps none of its own. Runs don't load your Codex `config.toml`, and read the sign-in from `~/.codex/auth.json` (Codex's default), not from the system keyring
+- **`none`**: no model, for a machine that only runs programs, program hooks and watchers. LLM routines and prompt hooks can't be added, installed or run, and templates list only what runs without a model; setting a backend later turns them on
 
 Claude Code and the API each have their own usage limit ([[Guides/Settings#Usage limit|Usage limit]]).
 
-### Your own model server (experimental, untested)
-On `local`, routines run on an OpenAI-compatible server you run or pay for: a local one (Ollama, llama.cpp's `llama-server`, vLLM, LM Studio) or a hosted one (DeepSeek, Qwen on DashScope, Kimi on Moonshot, ...). It has been tried only against a stand-in for the API and small models on Ollama, never with real work: prefer `claude-code` or `claude-api`.
-- **The server**: `llm.local.url`, by default Ollama on this machine (`http://localhost:11434/v1`). Install Ollama and pull a model yourself first (`ollama pull qwen3:8b`)
-- **The model**: `llm.local.model`, its name on the server (`qwen3:8b` on Ollama, `deepseek-chat` on DeepSeek). Every routine runs on it, whatever model its file names; a routine that names `local/<model>` runs on that one instead. Pick one that calls tools: routines need it to, and small models often don't, or call them wrong
-- **Its API key**, for a server that needs one (hosted ones do; Ollama doesn't): `autono auth login local`
-- `autono setup` asks for the server and lists its models to pick from; `autono doctor` asks the server whether it answers and has the model. Its runs have no list price and no usage limit
-- **Mixing with Claude**: on `claude-api`, a routine whose model is `local/<model>` runs on this server too (with the same URL and key), and when every routine does, no Anthropic key is needed
-- **Former names** still work: `openai-compat/<model>` models, the `llm.openai-compat.base-url` setting and a key stored with `auth login openai-compat`
+### A model API
+On `api`, routines run on the model API at `llm.api.url`. Anthropic's API (`https://api.anthropic.com`, the default) speaks its own protocol; any other URL speaks OpenAI's Chat Completions protocol: OpenAI's (`https://api.openai.com/v1`), a hosted one (DeepSeek, Qwen on DashScope, Kimi on Moonshot, ...) or your own server (Ollama, llama.cpp's `llama-server`, vLLM, LM Studio). OpenAI-compatible ones are experimental and untested: tried only against a stand-in for the API and small models on Ollama, never with real work.
+- **The URL**: `llm.api.url`. For Ollama on this machine, `http://localhost:11434/v1`; install Ollama and pull a model yourself first (`ollama pull qwen3:8b`)
+- **The model**: `llm.api.model`, its name on that API (`claude-sonnet-5-5`, `gpt-5.5`, `qwen3:8b`). When set, every routine runs on it, whatever model its file names, unless that names a model for the URL's protocol (`anthropic/<model>` on Anthropic's API, `openai/<model>` on any other; a model whose name has a slash is `openai/org/model`). Empty, each routine runs on its own model, so on a server other than Anthropic's set one. Pick one that calls tools: routines need it to, and small models often don't, or call them wrong
+- **Its API key**: `autono auth login api`, kept for the URL's protocol, so an Anthropic key is never sent elsewhere. Anthropic's API needs one; others only when the server asks (hosted ones do; Ollama doesn't)
+- `autono setup` asks for the URL and, on a server other than Anthropic's, lists its models to pick from; `autono doctor` asks such a server whether it answers and has the model. Only runs on Anthropic's API have a price and a usage limit
+- **Former names** still work: the `claude-api` and `local` backends (`local` keeps its server, Ollama's URL if none was set), the `llm.local.*` and `llm.openai-compat.base-url` settings, `auth login anthropic`, `local` and `openai-compat`, and `local/<model>` and `openai-compat/<model>` models
 
 ## The plugin that ships with the app
 The app ships with no integrations; one plugin comes with it and needs no sign-in:

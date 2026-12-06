@@ -22,7 +22,7 @@ Autonomator is free for anyone to use, change and share, companies included and 
 - **An existing agent runtime** (e.g. Hermes Agent): scheduling and MCP built in, but a Python runtime with its own always-on gateway, less control over the write path (guardrails in prompts rather than code), and a young dependency at the core. Revisit if routines ever outgrow fixed prompts
 
 ## Decision: model backends: an API key, or a headless agent CLI on my plan
-The model loop sits behind a `Backend` interface chosen by `llm.backend`. `claude-api` runs it in Genkit against the Anthropic API, paid per token. `claude-code` runs headless Claude Code on my Claude plan: a plan's credentials are reserved for Anthropic's own apps, and scripting Claude Code is the sanctioned way to use a plan from another program. Agent CLIs are a family: each (Claude Code, Codex; Gemini CLI or another later) is one `CLITool` plus a backend name, and gets prompt rendering, the loopback tool server, dry runs and the working folder for free. Claude Code is isolated from my own setup (no settings, hooks, plugins, slash commands, sessions or memory, and no inherited API key) so a run does only what its routine says and can't silently bill an API key. The accepted cost on `claude-code`: only `model` applies from the frontmatter, the loop is Claude Code's (I control max turns), and only Claude models run.
+The model loop sits behind a `Backend` interface chosen by `llm.backend`. `api` runs it in Genkit against a model API, Anthropic's paid per token. `claude-code` runs headless Claude Code on my Claude plan: a plan's credentials are reserved for Anthropic's own apps, and scripting Claude Code is the sanctioned way to use a plan from another program. Agent CLIs are a family: each (Claude Code, Codex; Gemini CLI or another later) is one `CLITool` plus a backend name, and gets prompt rendering, the loopback tool server, dry runs and the working folder for free. Claude Code is isolated from my own setup (no settings, hooks, plugins, slash commands, sessions or memory, and no inherited API key) so a run does only what its routine says and can't silently bill an API key. The accepted cost on `claude-code`: only `model` applies from the frontmatter, the loop is Claude Code's (I control max turns), and only Claude models run.
 
 ### Rejected
 - **Passing plan credentials to Genkit or the API**: against Anthropic's terms, and blocked
@@ -444,7 +444,7 @@ The timings found a second cost: automator-ui's release build, sharing `.build` 
 - **Keying the cache on the commit**: a commit that doesn't touch the tray would build it again, and an app's checkout of the engine is a different repository at the same sources
 
 ## Decision: templates name the backends they work with
-A template can list the backends it works with (`automator.backends`), and installing it on another backend is refused, saying how to switch. Some routines only make sense on an agent CLI (built-in tools, a folder, a saved session, effort): on `claude-api` or `local` they'd install and set up fine, then fail every run. Setup only offers templates that can be installed; `templates list` still shows the others, marked, since the backend can change.
+A template can list the backends it works with (`automator.backends`), and installing it on another backend is refused, saying how to switch. Some routines only make sense on an agent CLI (built-in tools, a folder, a saved session, effort): on `api` they'd install and set up fine, then fail every run. Setup only offers templates that can be installed; `templates list` still shows the others, marked, since the backend can change.
 
 ### Rejected
 - **Working it out from the fields a template uses**: implicit; a template author states it once instead
@@ -601,29 +601,42 @@ Every local build is signed with the same self-signed certificate, with a stable
 ### Rejected
 - **Ad-hoc signing**: a new identity every build, so every grant and Keychain item would be asked for again
 
-## Decision: my own model server is a backend of its own, `local`, apart from `claude-api`
-Local and other vendors' models (Ollama, llama.cpp's `llama-server`, vLLM, LM Studio; DeepSeek, Qwen, Kimi) all serve OpenAI's Chat Completions API, so Genkit's `compat_oai` plugin runs them, pointed at one URL (`llm.local.url`): one setting covers every such server, and the Genkit loop, gateway, dry runs and outcome rules stay the same. One server is enough for now: a second would be a named endpoint later, without changing this one's setting.
-
-They used to run on the backend called `api`, picked per routine by an `openai-compat/<model>` model, so one backend ran both Claude on Anthropic's API and Ollama, and its name said neither. Now each backend names what runs routines: `claude-api` is Anthropic's API, `local` is my own server. On `local`, a routine runs on the model I set for the server (`llm.local.model`) whatever its `model:` says: routine files and templates name Claude models, which no local server has, and there's no sensible mapping from a Claude model to whatever I've pulled, so switching backends needs no routine edited. A routine that needs a particular local model names it as `local/<model>`, which `local` honours. `claude-api` keeps running `local/<model>` routines on the same server with the same settings and key, so a cheap routine can run locally beside Claude ones; that's why `llm.local.url` applies to `claude-api` too (`AlsoBackend`), while `llm.local.model` doesn't.
-
-The rename keeps what's already set working, with nothing to do: `api` in the config or a routine's `automator.backends` reads as `claude-api` (an enum alias, normalized wherever values are read and validated, so the file a person wrote stays as they wrote it), `llm.openai-compat.base-url` is a retired setting read as `llm.local.url` (rewritten at the next settings change, like any retired setting), the key stored under `openai-compat` is read while `local`'s isn't stored, and `openai-compat/<model>` is `local/<model>`. Older runs recorded as `api` still count toward the budgets.
-
-Readiness checks what costs nothing (a URL, a model name, a key) wherever routines are judged, the scheduler's pass included; connecting to the server is left to `doctor`, `routines check`, the interactive setup and the run itself, since the scheduler judges every routine every 30 seconds and `setup --json` runs in that pass too. A server that's down then shows in the run's failure and in `doctor`, not as a routine that can't be scheduled. So a key can't be required up front: only the server answering 401 says it needs one. On `claude-api`, the Anthropic key stops being required when every routine runs on the server, since a local-only setup has no use for one.
-
-Its runs aren't priced: a local model costs nothing, but a hosted one does at a price the app doesn't know, so they count as unknown rather than free, and never toward the Anthropic budgets. On this server, tool errors (bad input, a tool that doesn't exist) go back to the model, as on agent CLI backends: smaller models make these mistakes, and the outcome rules still fail a run whose write didn't happen. It's labelled experimental and untested wherever it's offered, as `codex` is: it has been tried only against a stand-in for the API and small models on Ollama, whose tool calling is unreliable.
+## Decision: the installer asks for the backend, and no model is the backend `none`
+Which backend routines run on is setup's first real question, so a new install with a terminal asks it once the app is installed, by running setup's backend step alone (`setup --backend`): one question, in one place, with the checks the CLI already makes for the chosen backend (it knows the versions its implementations are for), rather than the installer assuming Claude Code and taking a flag to skip it. An install whose backend is set already asks and checks nothing, so an update never requires a newer CLI. Running only programs is a choice about what the app runs, not how it's installed: as a value of the existing `llm.backend` setting, `none` is one more case where the backend is already checked (adding, installing from a template, running, scheduling), and setting a real backend later turns LLM routines on with nothing reinstalled. Without a terminal the installer leaves the choice to setup instead of guessing.
 
 ### Rejected
-- **One `api` backend for both, picked by the routine's model** (as it was): the name covered two unrelated things, and running locally meant rewriting every routine's model
-- **Mapping Claude models to local ones** (e.g. Haiku to a small model): there's no right answer for what I've pulled, and one model set once is simpler to reason about
-- **Refusing routines that name Claude models on `local`**: every template does, so nothing would run
-- **Dropping the per-routine route on `claude-api`**: it's cheap to keep (the same server and settings), and mixing a local routine in with Claude ones is a real use
-- **Rewriting `api` to `claude-api` in the config file**: a person's file changing under them is surprising, and an alias costs a map entry
+- **A flag per backend, or `--without-claude-code`**: a flag to say what a question asks better; the old flag only skipped a check that the choice now decides
+- **Picking `codex` for an install that has Codex and no Claude Code**: a guess the question makes unnecessary
+- **The question in the installer scripts**: a second copy of setup's, in two languages, that drifts from it
+- **Checking the newest CLI version at install**: an update or reinstall would then require updating Claude Code or Codex for no reason
+- **A fourth install kind**: a server with no model is still a server; kinds would multiply
+- **Leaving the backend unset**: indistinguishable from setup not being finished, so setup and `doctor` would keep asking for one
+
+## Decision: one `api` backend for any model API, its protocol following its URL
+A model API is a URL, a key and a model, whoever serves it, so one backend runs them all: `api`, set by `llm.api.url`, `llm.api.model` and a key stored with `auth login api`. Anthropic's API (host `api.anthropic.com`, the default) speaks its own protocol, through Genkit's `anthropic` plugin; every other API worth running (OpenAI's, DeepSeek, Qwen, Kimi; Ollama, llama.cpp's `llama-server`, vLLM, LM Studio) serves OpenAI's Chat Completions, through `compat_oai`. So the URL says the protocol, with nothing else to set, and the Genkit loop, gateway, dry runs and outcome rules stay the same. One API at a time is enough for now.
+
+Keys are kept per protocol, so pointing the URL at another server never sends it the Anthropic key, and pointing it back needs nothing entered again. Only Anthropic's API has a price table, so only its runs are priced and count toward the budgets; another API's runs count as unknown rather than free.
+
+The model: routine files and templates name Claude models, which most servers don't have, and there's no sensible mapping from a Claude model to whatever I've pulled. So `llm.api.model`, when set, replaces the model a routine names, and switching APIs needs no routine edited. A routine that names a model for the URL's protocol (`anthropic/<model>` on Anthropic's API, `openai/<model>` elsewhere) keeps it, so one routine can still pick its own; with no `llm.api.model`, a bare model name runs as named.
+
+This replaces two backends, `claude-api` (Anthropic's API, with `local/<model>` routines routed to my server) and `local` (an OpenAI-compatible server), whose split made "which API" a backend choice. What's already set keeps working, with nothing to do: both read as `api`, and the next settings change writes it; under `local`, `llm.local.*` (and the older `llm.openai-compat.base-url`) read as `llm.api.*`, and with no URL set Ollama's, since that was `local`'s default; under any other backend they're dropped, so a `claude-api` config stays on Anthropic's API. The former sign-in names and keys, and `local/<model>` and `openai-compat/<model>` models, work too. Older runs recorded as `claude-api` still count toward the budgets.
+
+Readiness checks what costs nothing (a URL, a key) wherever routines are judged, the scheduler's pass included; connecting to a server is left to `doctor`, `routines check`, the interactive setup and the run itself, since the scheduler judges every routine every 30 seconds and `setup --json` runs in that pass too. A server that's down then shows in the run's failure and in `doctor`, not as a routine that can't be scheduled. So an OpenAI-compatible server's key can't be required up front: only the server answering 401 says it needs one. Effort applies on OpenAI-compatible APIs (`reasoning_effort`) and stays refused on Anthropic's.
+
+On OpenAI-compatible APIs, tool errors (bad input, a tool that doesn't exist) go back to the model, as on agent CLI backends: smaller models make these mistakes, and the outcome rules still fail a run whose write didn't happen. They're labelled experimental and untested wherever they're offered, as `codex` is: tried only against a stand-in for the API and small models on Ollama, whose tool calling is unreliable.
+
+### Rejected
+- **A backend per kind of API** (`claude-api` and `local`, as it was): which API is a setting, not a different way of running routines, and the split needed per-routine routing between them
+- **A protocol setting beside the URL**, for gateways that speak Anthropic's protocol elsewhere: no such use yet, and the URL alone covers every API named here
+- **One key for every API**: pointing the URL elsewhere would send the Anthropic key to another server
+- **Mapping Claude models to others** (e.g. Haiku to a small model): there's no right answer for what I've pulled, and one model set once is simpler to reason about
+- **Refusing routines that name Claude models on another API**: every template does, so nothing would run
 - **Genkit's `ollama` plugin**: Ollama only; `compat_oai` covers Ollama through its OpenAI-compatible API, and every other server too
 - **Checking the server in the scheduler's pass**, with a short timeout and a cache: a slow or blackholed server would still stall a pass, and the run reports the same failure
-- **Counting its runs as free**: a hosted API's spend would vanish from the record
+- **Counting other APIs' runs as free**: a hosted API's spend would vanish from the record
 
-## Decision: the local server keeps a model briefly after each request
-Every chat request to the local server carries `keep_alive` (`llm.local.keep-alive`, 1 minute), Ollama's extension to the OpenAI API, so a model's memory is freed a minute after a run instead of after Ollama's 5 minutes. Each request resets that time, so a run keeps its model loaded between turns, and so does anyone else using the model (a chat app's own requests). Ollama can't tell a client whether a model is in use (`/api/ps` has no such field), and unloading waits for requests in progress but then makes every other client reload. Servers that don't know the field ignore it; one that refuses it gets the request again without it.
+## Decision: an OpenAI-compatible server keeps a model briefly after each request
+Every chat request to an OpenAI-compatible API carries `keep_alive` (`llm.api.keep-alive`, 1 minute), Ollama's extension to the OpenAI API, so a model's memory is freed a minute after a run instead of after Ollama's 5 minutes. Each request resets that time, so a run keeps its model loaded between turns, and so does anyone else using the model (a chat app's own requests). Ollama can't tell a client whether a model is in use (`/api/ps` has no such field), and unloading waits for requests in progress but then makes every other client reload. Servers that don't know the field ignore it; one that refuses it gets the request again without it.
 
 ### Rejected
 - **Unloading the model after a run** (an empty request with `keep_alive: 0`): it would unload a model someone is chatting with
@@ -952,13 +965,12 @@ macOS delivers a click on one of the app's notifications twice: the notification
 ## Decision: agent CLIs through a protocol, one implementation per version
 The `claude-code` and `codex` backends depend on their CLI's flags, config keys and output, and a CLI that doesn't match them fails in the middle of a run, on a schedule, where nobody is watching. So everything a backend asks of its CLI is one interface per CLI (`ClaudeCodeProtocol`, `CodexProtocol`), with an implementation per CLI version that changed something it relies on, picked at run time from `<cli> --version`. A new implementation embeds the previous one and overrides what changed, so it says only the difference. An app already installed is updated without having to update its CLI too: it keeps using the implementation for the version it has, and only a CLI older than every implementation kept is refused, with a clear message rather than a broken run. A new implementation is added only when a CLI release breaks one of these operations. Both CLIs share the version, its cache and the picking; only what each CLI does differs.
 
-Claude Code is what most installs run on, so a new install requires the newest implementation's version (`install.sh` refuses an older or missing Claude Code, before downloading anything), and `--without-claude-code` skips that check for installs that only use another backend. Someone with Codex and no Claude Code would otherwise be stopped by the check with no hint that the app works on Codex, so then it installs anyway and picks the `codex` backend for them. Codex is optional and experimental: a fresh install mustn't need it, so the installer doesn't check it, and the newest Codex implementation's version is said only in the code, as the Codex to start on the backend with.
+No installer checks a CLI's version: a new install's backend question is setup's backend step, which says when the chosen CLI is missing or older than every implementation, and an update keeps working on any version an implementation is for.
 
 ### Rejected
 - **One minimum, raised with each change**: every app update that needed a newer CLI would require updating it first
 - **Checking `--version` on every run**: it would start the CLI (Node, for Claude Code) on every run, so the version is cached until the binary changes, and for an hour at most
 - **A note in the installer instead of a refusal**: notes in an installer's output get skipped, and the failure would only show up later as broken runs
-- **Requiring Codex in the installer too**: most installs never use it, and a backend chosen later says what it needs (setup, `doctor`)
 - **A protocol for Claude Code only**: Codex's flags and config keys (its feature toggles especially) change between releases too, and a run broken by one would be found the same way, on a schedule
 
 ## Decision: template updates are told by content, versions are for reading
@@ -1138,3 +1150,104 @@ GitHub redirects a renamed repository's pages to the new name's (301), and its l
 
 ### Rejected
 - **Following every redirect**: the tag is read from the redirect to it; following that one too would land on the release's page, which says nothing reliable about the tag
+
+## Decision: cores reach each other over SSH, by running the CLI there
+A remote is the `autono` CLI run over `ssh`. The CLI is already the API every frontend uses, with JSON contracts, so a remote is one more caller: no new API, no accounts, no certificates and no new port. SSH brings authentication (my keys), encryption and the network I already have, and a key can be limited to one command in `authorized_keys`.
+
+### Rejected
+- **An HTTPS API on each core**: a second API to keep in step with the CLI, tokens and certificates to manage, and a new open port on a machine that runs programs and models
+- **A message broker or a hosted service in between**: something else to run and trust, for what one SSH connection does
+
+## Decision: the daemon's long-lived sessions watch; each action opens a short session of its own
+A long-lived session per remote gives the status, rows and notifications as they change, without polling, and lists read what it keeps, so they cost no SSH. An action (run, stop, acknowledge) is rare and worth a handshake: opening a short `serve` session of its own, with the same client and the same version check, needs no channel between the CLI and the daemon (they share only files today), and works while the scheduler is stopped.
+
+### Rejected
+- **`ssh host autono … --json` per call, for everything**: a handshake for every list, and polling for status and notifications
+- **Actions through the daemon's session, over a local socket**: a socket (and a named pipe on Windows) between the CLI and the daemon to build and secure, to save under a second per action
+- **The core's MCP server over SSH**: built for a model's tools, with no events for status or notifications, and limiting what another core may do would be harder there
+
+## Decision: run history stays on the core that ran it, and comes a page at a time
+A core's run history can be large (every run, with its tool calls), and it's rarely looked at beyond the latest runs. Keeping it where it ran, and fetching a page when I look, means nothing to keep in step and nothing growing on my desktop; paging by the last run's ID stays correct while new runs arrive.
+
+### Rejected
+- **A cache of remotes' history on the desktop**: storage and syncing for what's read rarely; can come later if paging proves slow
+- **Paging by offset**: a run added between pages shifts every page by one
+
+## Decision: a remote must be the same app
+Apps built on the engine differ in their plugins, templates and routine keys, so one's routines mean nothing to another. `hello` names the app by its bundle ID, and a client takes only its own.
+
+### Rejected
+- **Any app on the same protocol**: rows and actions that look right and fail on what one app has and the other hasn't
+
+## Decision: the system's `ssh`, not an SSH library
+My SSH config (host aliases, `ProxyJump`, keys per host), my agent and my known hosts apply as they are, and I can test a destination with `ssh` myself. A library would need each of these done again.
+
+### Rejected
+- **`golang.org/x/crypto/ssh`**: no SSH config, agent forwarding or `ProxyJump` without work of its own, and a second known-hosts file to keep
+
+## Decision: the desktop's core connects to remotes; frontends never do
+The daemon holds the sessions, rolls up health and records remote notifications, and the CLI gives frontends rows with a `remote` field. The macOS app, the tray and the windows app gain sections, not logic.
+
+### Rejected
+- **Each frontend connecting to remotes**: the same logic three times (Swift, the tray, Fyne), and three times as many SSH sessions
+- **The CLI connecting on each command**: no session to watch status between commands, and a handshake per call
+
+## Decision: an unreachable remote is red
+A remote I can't reach is something that needs me, whether it's rebooting or down, and telling them apart isn't reliable. One rule (unreachable is `error`) keeps health simple; a reboot is red for a minute.
+
+### Rejected
+- **A grace period before red**: a down server hidden for that long, and one more setting
+- **Unreachable as yellow, or a colour of its own**: yellow means something to acknowledge, and a fifth colour is one more thing to learn
+
+## Decision: a remote's notifications are a bounded mirror, with a mark for what's been shown
+Several desktops can connect to one remote, and acknowledging is about the thing I had to act on, so it's acknowledged once, on the remote, for all of them. Each desktop keeps a snapshot of a fixed window of the remote's notifications (the newest, the oldest waiting, and counts), fetched again and replaced whole when something changes, and one mark of how far it has shown them. Nothing is merged or reconciled, every part has a known size (the snapshot, each fetch, the status's waiting list), and older notifications are paged from the remote like run history. A snapshot that can't be refreshed is deleted rather than kept: what's shown is always what the remote last said while reachable, or nothing.
+
+### Rejected
+- **Copies kept and reconciled on each desktop**: importing, catching up, settling acknowledgements and pruning, each with its own races, for what a replaced snapshot gives
+- **A numbered event log per remote**: exact, but a log to keep, compact and version
+- **No local state, every list asked live**: a handshake per remote for the Notifications screen, and nothing shown while one is unreachable
+- **Each client keeping acknowledgements**: acknowledging on one desktop would leave the others yellow
+- **Delivery kept on the remote**: the first desktop to show one would mark it delivered, and the others would never show it
+- **Expiring notifications left waiting**: it would quietly change what "needs acknowledgement" means; a remote's waiting list is paged instead
+
+## Decision: a core serves only its own routines, never its remotes'
+Serving remotes' routines would let one core reach another's through a third, make loops possible (two desktops with each other as remotes) and blur whose problem a reason is. Each client connects to each core it wants.
+
+### Rejected
+- **Remotes passed through**: loops, doubled rows and health counted twice
+
+## Decision: a server keeps secrets in a `0600` file
+A server has no desktop keyring, and the Secret Service without a session needs a keyring daemon unlocked by a password no one types. A file only my user can read is what SSH keys and most server software rely on; encrypting it with a key kept on the same disk wouldn't protect it more.
+
+### Rejected
+- **The Secret Service with a headless keyring**: a daemon to start and unlock at boot, with the password stored somewhere anyway
+- **An encrypted file with a key beside it**: no protection a `0600` file doesn't already give
+- **systemd credentials**: only for system services, set up as root, and not something the CLI can write to
+
+## Decision: on a server, sign-ins print the address and take back the redirect
+OAuth expects a browser on the same machine. Printing the address and reading back the redirect that failed to load (or the code shown) needs nothing set up, works through any SSH session, and keeps PKCE and the state check.
+
+### Rejected
+- **Port forwarding the callback** (`ssh -L`): one more command to know, and a port to match per server
+- **Signing in on the desktop and copying the tokens over**: refresh tokens used from two machines, which providers with rotating tokens revoke
+
+## Decision: the app guards what's within its reach, and leaves the network to me
+How my machines reach each other is mine: the app can't tell a tailnet from the open internet. What it controls it keeps closed by default: `serve` listens on nothing (SSH brings it its sessions), a host key SSH doesn't know is never accepted for me, `remotes add` prints the restricted `authorized_keys` line, and `doctor` checks the files holding a server's secrets are mine alone. Each is a default or advice, never a block on what I chose.
+
+### Rejected
+- **Accepting new host keys** (`StrictHostKeyChecking=accept-new`): convenient, and exactly how a connection to the wrong machine goes unnoticed
+- **Requiring the restricted key**: a desktop that adds a remote is mine, with my own key; limiting it is worth offering, not enforcing
+- **Setting up the network** (joining a tailnet, opening ports): decisions about my machines and accounts the app can't make for me
+
+## Decision: servers on Linux only
+A server is almost always Linux, and systemd is what keeps a core running there without a session. macOS and Windows servers would need their own services written and tested for little use.
+
+### Rejected
+- **macOS servers** (a launchd daemon without a session): the Keychain and permissions behave differently with no one logged in
+- **Windows servers**: the Windows version is experimental
+
+## Decision: a Windows core can't be a remote yet
+Windows' OpenSSH server runs a session's command through `cmd`, whose quoting is its own, so the command line that runs `serve` (and a restricted key's forced command) would need a second form, tested on a Windows version that's still experimental. A client refuses a core whose `hello` says Windows, as incompatible, rather than fail in stranger ways later. A Windows desktop adding remotes needs none of this: its `ssh` is the client.
+
+### Rejected
+- **Quoting for `cmd` and PowerShell now**: a second command line to get right and test, for a platform still experimental
