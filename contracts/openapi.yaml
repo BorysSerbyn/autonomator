@@ -532,6 +532,15 @@ components:
       additionalProperties: false
       description: 'HookDetail is `hooks show --json`: a hook with its file''s source and its watcher.'
       properties:
+        actions:
+          description: |-
+            Actions are what this core takes on it (run, dry-run, stop, pause,
+            resume, logs, fire, fire-dry-run, edit, delete, trust, turn-on): on
+            a remote's, what its serve runs; absent when none (a remote while it
+            isn't connected, or one serving read-only).
+          items:
+            type: string
+          type: array
         batch:
           description: Batch (an LLM hook's) gives one run every event that waited for it.
           type: boolean
@@ -545,6 +554,16 @@ components:
           type: boolean
         folder:
           description: 'Folder is where its runs work (absent: a temporary folder).'
+          type: string
+        health:
+          description: |-
+            Health and Summary are its own verdict and its state in a few words,
+            as run status has them (a remote's, as its last status had them).
+          enum:
+            - ok
+            - error
+            - attention
+            - none
           type: string
         kind:
           description: Kind is program for a program hook; absent for an LLM hook (llm).
@@ -609,6 +628,8 @@ components:
           type: string
         staleness:
           type: string
+        summary:
+          type: string
         timeout:
           type: string
         tools:
@@ -648,6 +669,15 @@ components:
       additionalProperties: false
       description: 'HookInfo is one row of `hooks list --json`: a hook with its effective settings and last run.'
       properties:
+        actions:
+          description: |-
+            Actions are what this core takes on it (run, dry-run, stop, pause,
+            resume, logs, fire, fire-dry-run, edit, delete, trust, turn-on): on
+            a remote's, what its serve runs; absent when none (a remote while it
+            isn't connected, or one serving read-only).
+          items:
+            type: string
+          type: array
         batch:
           description: Batch (an LLM hook's) gives one run every event that waited for it.
           type: boolean
@@ -661,6 +691,16 @@ components:
           type: boolean
         folder:
           description: 'Folder is where its runs work (absent: a temporary folder).'
+          type: string
+        health:
+          description: |-
+            Health and Summary are its own verdict and its state in a few words,
+            as run status has them (a remote's, as its last status had them).
+          enum:
+            - ok
+            - error
+            - attention
+            - none
           type: string
         kind:
           description: Kind is program for a program hook; absent for an LLM hook (llm).
@@ -721,6 +761,8 @@ components:
             type: string
           type: array
         staleness:
+          type: string
+        summary:
           type: string
         timeout:
           type: string
@@ -2048,6 +2090,15 @@ components:
       additionalProperties: false
       description: 'RoutineDetail is `routines show --json`: a routine of either kind with its file''s source.'
       properties:
+        actions:
+          description: |-
+            Actions are what this core takes on it (run, dry-run, stop, pause,
+            resume, logs, fire, fire-dry-run, edit, delete, trust, turn-on): on
+            a remote's, what its serve runs; absent when none (a remote while it
+            isn't connected, or one serving read-only).
+          items:
+            type: string
+          type: array
         agentEffort:
           type: string
         agentModel:
@@ -2076,6 +2127,16 @@ components:
           description: |-
             Folder is where its runs work (absent: a temporary folder; a
             program's data folder); frontends can filter routines by it.
+          type: string
+        health:
+          description: |-
+            Health and Summary are its own verdict and its state in a few words,
+            as run status has them (a remote's, as its last status had them).
+          enum:
+            - ok
+            - error
+            - attention
+            - none
           type: string
         kind:
           description: Kind is program for a program; absent for an LLM routine (llm).
@@ -2140,6 +2201,8 @@ components:
           type: string
         staleness:
           type: string
+        summary:
+          type: string
         timeout:
           type: string
         tools:
@@ -2176,6 +2239,15 @@ components:
       additionalProperties: false
       description: 'RoutineInfo is one row of `routines list --json`: a routine of either kind with its effective settings (file values overridden by settings).'
       properties:
+        actions:
+          description: |-
+            Actions are what this core takes on it (run, dry-run, stop, pause,
+            resume, logs, fire, fire-dry-run, edit, delete, trust, turn-on): on
+            a remote's, what its serve runs; absent when none (a remote while it
+            isn't connected, or one serving read-only).
+          items:
+            type: string
+          type: array
         agentEffort:
           type: string
         agentModel:
@@ -2204,6 +2276,16 @@ components:
           description: |-
             Folder is where its runs work (absent: a temporary folder; a
             program's data folder); frontends can filter routines by it.
+          type: string
+        health:
+          description: |-
+            Health and Summary are its own verdict and its state in a few words,
+            as run status has them (a remote's, as its last status had them).
+          enum:
+            - ok
+            - error
+            - attention
+            - none
           type: string
         kind:
           description: Kind is program for a program; absent for an LLM routine (llm).
@@ -2262,6 +2344,8 @@ components:
             "discard"; empty for a program.
           type: string
         staleness:
+          type: string
+        summary:
           type: string
         timeout:
           type: string

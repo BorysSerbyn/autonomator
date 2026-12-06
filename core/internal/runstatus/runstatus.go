@@ -235,15 +235,20 @@ type Run struct {
 // LastRun is a routine's (or a hook's) last run; nil when it has none, or
 // there's no status.
 func (s *Status) LastRun(routine string) *Run {
-	if s == nil {
-		return nil
-	}
-	for _, list := range [][]Routine{s.Routines, s.Hooks} {
-		for _, r := range list {
-			if r.Name == routine {
-				return r.LastRun
+	return s.Entry(routine).LastRun
+}
+
+// Entry is a routine's (or a hook's) entry; empty when it has none, or
+// there's no status.
+func (s *Status) Entry(routine string) Routine {
+	if s != nil {
+		for _, list := range [][]Routine{s.Routines, s.Hooks} {
+			for _, r := range list {
+				if r.Name == routine {
+					return r
+				}
 			}
 		}
 	}
-	return nil
+	return Routine{}
 }

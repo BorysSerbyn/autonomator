@@ -98,7 +98,7 @@ func listRuns(cmd *cobra.Command, a *engine.App, args []string, remoteName strin
 	var page history.RunsPage
 	res, err := forward(cmd, a, remoteName, "runs", slices.DeleteFunc([]string{f.Routine}, func(s string) bool { return s == "" }), nil)
 	if err == nil {
-		err = decodeAnswer(res, remoteName, &page)
+		err = decodeAnswer(a, res, remoteName, &page)
 	}
 	return page, err
 }

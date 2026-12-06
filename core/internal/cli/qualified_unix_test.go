@@ -17,6 +17,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
@@ -43,7 +44,7 @@ func remoteCore(t *testing.T) (here, there *engine.App, slow string) {
 	return here, there, slow
 }
 
-func keepRows(t *testing.T, here, there *engine.App, state runstatus.RemoteState) {
+func keepRows(t *testing.T, here, there *engine.App, state runstatus.RemoteState, edit ...func(*engine.RemoteCache)) {
 	t.Helper()
 	thereCfg := there.Layout.Config()
 	rows := map[string]json.RawMessage{
@@ -52,6 +53,9 @@ func keepRows(t *testing.T, here, there *engine.App, state runstatus.RemoteState
 		"watchers": cliJSON[json.RawMessage](t, thereCfg, "watchers", "list"),
 	}
 	c := engine.RemoteCache{Remote: runstatus.Remote{Name: "homelab", State: state}, Rows: rows}
+	for _, e := range edit {
+		e(&c)
+	}
 	if err := atomicfile.WriteJSON(here.Layout.RemoteCache("homelab"), c); err != nil {
 		t.Fatal(err)
 	}
@@ -107,6 +111,57 @@ func TestRemoteLists(t *testing.T) {
 	ws := cliJSON[[]WatcherInfo](t, cfg, "watchers", "list", "--remote", "homelab")
 	if len(ws) != 1 || ws[0].Name != "homelab:cal" || strings.Join(ws[0].Hooks, ",") != "homelab:open-meet" {
 		t.Fatalf("%+v", ws)
+	}
+}
+
+func TestRowActions(t *testing.T) {
+	here, there, _ := remoteCore(t)
+	cfg := here.Layout.Config()
+	actions := func() (mine, theirs RoutineInfo, hook HookInfo) {
+		rs := cliJSON[[]RoutineInfo](t, cfg, "routines", "list", "--kind", "all")
+		return rs[0], rs[1], cliJSON[[]HookInfo](t, cfg, "hooks", "list")[0]
+	}
+	status := func(readOnly bool) func(*engine.RemoteCache) {
+		return func(c *engine.RemoteCache) {
+			c.Hello = &remote.Hello{ReadOnly: readOnly}
+			c.Status = &runstatus.Status{
+				Routines: []runstatus.Routine{{Name: "backup", Health: runstatus.HealthError, Summary: "backup failed"}},
+				Hooks:    []runstatus.Routine{{Name: "open-meet", Health: runstatus.HealthNone, Summary: "Paused"}},
+			}
+		}
+	}
+
+	keepRows(t, here, there, runstatus.RemoteConnected, status(false))
+	mine, theirs, hook := actions()
+	if got := strings.Join(mine.Actions, ","); got != "run,dry-run,stop,pause,resume,logs,edit,delete,trust,turn-on" {
+		t.Fatalf("a local routine: %s", got)
+	}
+	if got := strings.Join(theirs.Actions, ","); got != "run,dry-run,stop,pause,resume,logs" {
+		t.Fatalf("a remote routine: %s", got)
+	}
+	if got := strings.Join(hook.Actions, ","); got != "stop,pause,resume,logs,fire,fire-dry-run" {
+		t.Fatalf("a remote hook: %s", got)
+	}
+	if theirs.Health != runstatus.HealthError || theirs.Summary != "backup failed" || hook.Health != runstatus.HealthNone || hook.Summary != "Paused" {
+		t.Fatalf("not from the remote's status: %+v %+v", theirs, hook)
+	}
+	if d := cliJSON[RoutineDetail](t, cfg, "routines", "show", "homelab:backup"); strings.Join(d.Actions, ",") != "run,dry-run,stop,pause,resume,logs" {
+		t.Fatalf("show: %v", d.Actions)
+	}
+
+	keepRows(t, here, there, runstatus.RemoteConnected, status(true))
+	if _, theirs, hook := actions(); len(theirs.Actions) != 0 || len(hook.Actions) != 0 {
+		t.Fatalf("read-only: %v %v", theirs.Actions, hook.Actions)
+	}
+	keepRows(t, here, there, runstatus.RemoteUnreachable, status(false))
+	if _, theirs, hook := actions(); len(theirs.Actions) != 0 || len(hook.Actions) != 0 || theirs.Health != runstatus.HealthError {
+		t.Fatalf("unreachable: %+v %v", theirs, hook.Actions)
+	}
+
+	d := HookDetail{HookInfo: HookInfo{Name: "open-meet", Permissions: []engine.PermissionNeed{{By: []engine.PermissionSource{{Kind: "watcher", Name: "cal"}, {Kind: "plugin", Name: "imcp"}}}}}}
+	qualify(origin{engine.RemoteView{Remote: "homelab", State: runstatus.RemoteConnected}}, &d)
+	if by := d.Permissions[0].By; by[0].Name != "homelab:cal" || by[1].Name != "imcp" {
+		t.Fatalf("%+v", by)
 	}
 }
 

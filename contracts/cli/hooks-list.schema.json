@@ -236,6 +236,26 @@
         ],
         "description": "LastRun is its latest outcome from run status."
       },
+      "health": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "error",
+          "attention",
+          "none"
+        ],
+        "description": "Health and Summary are its own verdict and its state in a few words,\nas run status has them (a remote's, as its last status had them)."
+      },
+      "summary": {
+        "type": "string"
+      },
+      "actions": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array",
+        "description": "Actions are what this core takes on it (run, dry-run, stop, pause,\nresume, logs, fire, fire-dry-run, edit, delete, trust, turn-on): on\na remote's, what its serve runs; absent when none (a remote while it\nisn't connected, or one serving read-only)."
+      },
       "permissions": {
         "items": {
           "properties": {

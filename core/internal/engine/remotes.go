@@ -80,11 +80,31 @@ func (a *App) remoteCache(name string) (RemoteCache, bool) {
 	return c, err == nil && json.Unmarshal(b, &c) == nil && c.State != ""
 }
 
+// RemoteView is what the scheduler last knew of a remote's session: its state, whether serve runs read-only there, and its own status.
+type RemoteView struct {
+	Remote   string
+	State    runstatus.RemoteState
+	ReadOnly bool
+	Status   *runstatus.Status
+}
+
+// RemoteView is a remote's view, unknown until the scheduler has kept one.
+func (a *App) RemoteView(name string) RemoteView {
+	c, ok := a.remoteCache(name)
+	if !ok {
+		return RemoteView{Remote: name, State: runstatus.RemoteUnknown}
+	}
+	return c.view(name)
+}
+
+func (c RemoteCache) view(name string) RemoteView {
+	return RemoteView{Remote: name, State: c.State, ReadOnly: c.Hello != nil && c.Hello.ReadOnly, Status: c.Status}
+}
+
 // RemoteRows are a remote's last rows of a list (routines, hooks or watchers), as the scheduler kept them.
 type RemoteRows struct {
-	Remote string
-	State  runstatus.RemoteState
-	Rows   json.RawMessage
+	RemoteView
+	Rows json.RawMessage
 }
 
 // RemoteRows are each remote's last rows of a list, by remote name.
@@ -92,7 +112,7 @@ func (a *App) RemoteRows(list string) []RemoteRows {
 	out := []RemoteRows{}
 	for _, name := range slices.Sorted(maps.Keys(a.Config.Remotes)) {
 		if c, ok := a.remoteCache(name); ok && c.Rows[list] != nil {
-			out = append(out, RemoteRows{Remote: name, State: c.State, Rows: c.Rows[list]})
+			out = append(out, RemoteRows{RemoteView: c.view(name), Rows: c.Rows[list]})
 		}
 	}
 	return out

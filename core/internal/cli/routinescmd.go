@@ -72,6 +72,15 @@ type RoutineInfo struct {
 	Next *time.Time `json:"next,omitempty"`
 	// LastRun is the latest outcome from run status.
 	LastRun *runstatus.Run `json:"lastRun,omitempty"`
+	// Health and Summary are its own verdict and its state in a few words,
+	// as run status has them (a remote's, as its last status had them).
+	Health  runstatus.Health `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none"`
+	Summary string           `json:"summary,omitempty"`
+	// Actions are what this core takes on it (run, dry-run, stop, pause,
+	// resume, logs, fire, fire-dry-run, edit, delete, trust, turn-on): on
+	// a remote's, what its serve runs; absent when none (a remote while it
+	// isn't connected, or one serving read-only).
+	Actions []string `json:"actions,omitempty"`
 	// Program is a program's own: what runs and with what.
 	Program *ProgramInfo `json:"program,omitempty"`
 	// Permissions are what the OS must allow it before it can work: its plugins' for an
@@ -228,7 +237,8 @@ func routineInfo(cmd *cobra.Command, a *engine.App, def engine.BackendDef, statu
 		}
 	}
 	row.TurnOn = a.NeedsTurnOn(x)
-	row.LastRun = status.LastRun(x.Name())
+	e := status.Entry(x.Name())
+	row.LastRun, row.Health, row.Summary, row.Actions = e.LastRun, e.Health, e.Summary, origin{}.actions(false)
 	// What only one kind has.
 	if r, _, err := engine.AsRoutine(x, ""); err == nil {
 		llmInfo(cmd, a, def, r, &row)

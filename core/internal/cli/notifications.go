@@ -277,7 +277,7 @@ func acknowledgeOn(cmd *cobra.Command, a *engine.App, r string, ids []string) ([
 			return done, failedOn(r, ids[i:i+1], why)
 		}
 		var out AckOutput
-		if err := decodeAnswer(res, r, &out); err != nil {
+		if err := decodeAnswer(a, res, r, &out); err != nil {
 			return done, err
 		}
 		done = append(done, out.Acknowledged...)

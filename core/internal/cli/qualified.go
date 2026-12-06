@@ -96,9 +96,37 @@ func flagWords(f *pflag.Flag) []string {
 	return []string{"--" + f.Name + "=" + f.Value.String()}
 }
 
-type origin struct {
-	name  string
-	state runstatus.RemoteState
+type origin struct{ engine.RemoteView }
+
+type rowAction struct{ name, routine, hook string }
+
+var rowActions = []rowAction{
+	{"run", "start", ""},
+	{"dry-run", "run", ""},
+	{"stop", "stop", "stop"},
+	{"pause", "routines pause", "hooks pause"},
+	{"resume", "routines resume", "hooks resume"},
+	{"logs", "routines logs", "hooks logs"},
+	{"fire", "", "hooks fire"},
+	{"fire-dry-run", "", "hooks fire"},
+	{"edit", "routines update", "hooks update"},
+	{"delete", "routines delete", "hooks delete"},
+	{"trust", "routines trust", "hooks trust"},
+	{"turn-on", "routines trust", "hooks trust"},
+}
+
+func (o origin) actions(hook bool) []string {
+	out := []string{}
+	for _, ra := range rowActions {
+		command := ra.routine
+		if hook {
+			command = ra.hook
+		}
+		if command != "" && (o.Remote == "" || o.State == runstatus.RemoteConnected && slices.Contains(remote.Commands(o.ReadOnly), command)) {
+			out = append(out, ra.name)
+		}
+	}
+	return out
 }
 
 func remoteOr[T any](cmd *cobra.Command, a *engine.App, args []string, local func() (T, error)) (T, error) {
@@ -119,16 +147,18 @@ func remoteAnswer(cmd *cobra.Command, a *engine.App, args []string, command stri
 	}
 	res, err := forward(cmd, a, r, command, append([]string{name}, args[1:]...), extra)
 	if err == nil {
-		err = decodeAnswer(res, r, out)
+		err = decodeAnswer(a, res, r, out)
 	}
 	return res, true, err
 }
 
-func decodeAnswer(res remote.Response, r string, out any) error {
+func decodeAnswer(a *engine.App, res remote.Response, r string, out any) error {
 	if err := json.Unmarshal(res.Output, out); err != nil {
 		return fmt.Errorf("%s: %w", r, err)
 	}
-	qualify(origin{name: r, state: runstatus.RemoteConnected}, out)
+	o := origin{a.RemoteView(r)}
+	o.State, o.Status = runstatus.RemoteConnected, nil
+	qualify(o, out)
 	return nil
 }
 
@@ -206,7 +236,7 @@ func flagValue(f *pflag.Flag) any {
 }
 
 func (o origin) of(s *string) {
-	*s = remote.Join(o.name, *s)
+	*s = remote.Join(o.Remote, *s)
 }
 
 func (o origin) run(r *runstatus.Run) {
@@ -221,21 +251,42 @@ func (o origin) names(names []string) {
 	}
 }
 
+func (o origin) needs(needs []engine.PermissionNeed) {
+	for _, n := range needs {
+		for i := range n.By {
+			if n.By[i].Kind != "plugin" {
+				o.of(&n.By[i].Name)
+			}
+		}
+	}
+}
+
+func (o origin) standing(name string, health *runstatus.Health, summary *string) {
+	if o.Status != nil {
+		e := o.Status.Entry(name)
+		*health, *summary = e.Health, e.Summary
+	}
+}
+
 func qualify(o origin, v any) {
 	switch v := v.(type) {
 	case *RoutineInfo:
+		o.standing(v.Name, &v.Health, &v.Summary)
 		o.of(&v.Name)
 		o.run(v.LastRun)
+		o.needs(v.Permissions)
 		v.Path, v.Folder = "", ""
-		v.Remote, v.RemoteState = o.name, o.state
+		v.Remote, v.RemoteState, v.Actions = o.Remote, o.State, o.actions(false)
 	case *RoutineDetail:
 		qualify(o, &v.RoutineInfo)
 	case *HookInfo:
+		o.standing(v.Name, &v.Health, &v.Summary)
 		o.of(&v.Name)
 		o.of(&v.On.Watcher)
 		o.run(v.LastRun)
+		o.needs(v.Permissions)
 		v.Path, v.Folder = "", ""
-		v.Remote, v.RemoteState = o.name, o.state
+		v.Remote, v.RemoteState, v.Actions = o.Remote, o.State, o.actions(true)
 	case *HookDetail:
 		qualify(o, &v.HookInfo)
 		if v.Watcher != nil {
@@ -248,7 +299,8 @@ func qualify(o origin, v any) {
 		for i := range v.Events {
 			o.names(v.Events[i].Hooks)
 		}
-		v.Remote, v.RemoteState = o.name, o.state
+		o.needs(v.Permissions)
+		v.Remote, v.RemoteState = o.Remote, o.State
 	case *WatcherDetail:
 		qualify(o, &v.WatcherInfo)
 	case *RoutineChange:
@@ -286,7 +338,7 @@ func qualify(o origin, v any) {
 			qualify(o, &v.Acknowledged[i])
 		}
 	case *notifications.Notification:
-		*v = engine.Qualified(o.name, *v)
+		*v = engine.Qualified(o.Remote, *v)
 	case *history.RunsPage:
 		for i := range v.Runs {
 			o.of(&v.Runs[i].ID)
@@ -349,7 +401,7 @@ func scoped[T any](cmd *cobra.Command, a *engine.App, s listScope, list string, 
 			continue
 		}
 		for i := range theirs {
-			qualify(origin{name: rr.Remote, state: rr.State}, &theirs[i])
+			qualify(origin{rr.RemoteView}, &theirs[i])
 		}
 		rows = append(rows, theirs...)
 	}
