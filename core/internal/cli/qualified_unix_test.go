@@ -168,7 +168,7 @@ func TestRemoteActions(t *testing.T) {
 	if len(second.Runs) != 1 || second.More || second.Runs[0].ID == first.Next || !strings.HasPrefix(second.Runs[0].ID, "homelab:") {
 		t.Fatalf("%+v", second)
 	}
-	if out, err := cli(t, cfg, "runs", "--remote", "homelab", "--before", "nas:backup/2026-01-01T000000"); err == nil || !strings.Contains(out, "is a run on nas, not on homelab") {
+	if out, err := cli(t, cfg, "runs", "--remote", "homelab", "--before", "nas:backup/2026-01-01T000000"); err == nil || !strings.Contains(out, "is on nas, not on homelab") {
 		t.Fatalf("%v %s", err, out)
 	}
 	if out, err := cli(t, cfg, "runs", "homelab:backup", "--remote", "nas"); err == nil || !strings.Contains(out, "not --remote nas") {

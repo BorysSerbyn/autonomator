@@ -529,13 +529,16 @@ func SetSetup(path string, left []string, now time.Time) error {
 	return update(path, now, func(s *Status) { s.SetupLeft = left })
 }
 
-// SetWaiting records the notifications waiting to be acknowledged, as
-// waiting gives them: called under the run-status lock, so the last of
-// several writers records what the notifications file says last.
-// Unchanged, it writes nothing.
+// WaitingShown is how many of the notifications waiting the status lists.
+const WaitingShown = 50
+
+// SetWaiting records how many notifications wait to be acknowledged, and the
+// first WaitingShown of them, as waiting gives them (oldest first): called
+// under the run-status lock, so the last of several writers records what the
+// notifications file says last. Unchanged, it writes nothing.
 func SetWaiting(path string, waiting func() ([]Waiting, error), now time.Time) error {
 	return atomicfile.Locked(path, func() error {
-		list, err := waiting()
+		all, err := waiting()
 		if err != nil {
 			return err
 		}
@@ -543,10 +546,11 @@ func SetWaiting(path string, waiting func() ([]Waiting, error), now time.Time) e
 		if err != nil {
 			return err
 		}
-		if slices.Equal(s.Waiting, list) {
+		list := all[:min(len(all), WaitingShown)]
+		if slices.Equal(s.Waiting, list) && s.PendingAcknowledgements == len(all) {
 			return nil
 		}
-		s.Waiting = list
+		s.Waiting, s.PendingAcknowledgements = list, len(all)
 		recompute(s, now)
 		return atomicfile.WriteJSON(path, s)
 	})
@@ -606,7 +610,6 @@ func recompute(s *Status, now time.Time) {
 	for i := range s.Hooks {
 		s.Hooks[i].Health, s.Hooks[i].Summary = hookState(s.Hooks[i], now)
 	}
-	s.PendingAcknowledgements = len(s.Waiting)
 	s.Health, s.Reasons = assess(s, now)
 	s.Summary = summary(s.Health)
 	s.Busy = busy(s, now)

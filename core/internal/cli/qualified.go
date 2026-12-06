@@ -181,7 +181,7 @@ func requestArgs(cmd *cobra.Command, r, command string, args []string) (map[stri
 		case f.Name == "before":
 			theirs, local := remote.Split(f.Value.String())
 			if theirs != "" && theirs != r {
-				refused = fmt.Errorf("--before %s is a run on %s, not on %s", f.Value.String(), theirs, r)
+				refused = fmt.Errorf("--before %s is on %s, not on %s", f.Value.String(), theirs, r)
 			}
 			out[prop] = local
 		default:

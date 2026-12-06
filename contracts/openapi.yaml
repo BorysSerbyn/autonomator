@@ -851,7 +851,7 @@ components:
             - run
           type: string
         remote:
-          description: 'Remote is the remote that made it, for a copy of a remote''s notification ("": this core''s own).'
+          description: 'Remote is the remote that made it ("": this core''s own).'
           type: string
         routine:
           description: Routine and Run (a run ID, as in `runs show`) are what it's about, if any.
@@ -2393,8 +2393,8 @@ components:
         pendingAcknowledgements:
           description: |-
             PendingAcknowledgements is how many notifications wait for me to
-            acknowledge them (Waiting's length); any makes health attention,
-            unless something makes it error.
+            acknowledge them; any makes health attention, unless something makes
+            it error.
           type: integer
         problem:
           description: |-
@@ -2442,8 +2442,8 @@ components:
           type: string
         waiting:
           description: |-
-            Waiting are those notifications (`notifications list --waiting`),
-            oldest first.
+            Waiting are the first WaitingShown of them (`notifications list
+            --waiting` has them all), oldest first.
           items:
             $ref: '#/components/schemas/RunStatusWaiting'
           type: array
@@ -2518,7 +2518,12 @@ components:
           type: string
         name:
           type: string
+        notifications:
+          description: Notifications and NotificationsWaiting count all of its notifications, and those waiting, as its last snapshot had them.
+          type: integer
         notificationsRevision:
+          type: integer
+        notificationsWaiting:
           type: integer
         problem:
           type: string

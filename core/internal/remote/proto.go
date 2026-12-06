@@ -11,7 +11,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -70,12 +69,11 @@ func (r Response) Err() error {
 
 // Message is what serve sends: Type says which of its fields is set.
 type Message struct {
-	Type           string                      `json:"type" jsonschema:"enum=hello,enum=response,enum=status,enum=notification,enum=scheduler,enum=ping"`
-	Hello          *Hello                      `json:"hello,omitempty"`
-	Response       *Response                   `json:"response,omitempty"`
-	Status         *runstatus.Status           `json:"status,omitempty"`
-	Notification   *notifications.Notification `json:"notification,omitempty"`
-	SchedulerAlive *bool                       `json:"schedulerAlive,omitempty"`
+	Type           string            `json:"type" jsonschema:"enum=hello,enum=response,enum=status,enum=notification,enum=scheduler,enum=ping"`
+	Hello          *Hello            `json:"hello,omitempty"`
+	Response       *Response         `json:"response,omitempty"`
+	Status         *runstatus.Status `json:"status,omitempty"`
+	SchedulerAlive *bool             `json:"schedulerAlive,omitempty"`
 }
 
 // Conn is one end of a session: newline-delimited JSON both ways.

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 )
 
@@ -27,7 +28,7 @@ func TestRemoteNotifications(t *testing.T) {
 	app := add(there.Layout.Notifications(), notifications.Notification{Kind: notifications.KindApp, Title: "updated"}, now.Add(-time.Minute))
 	mine := add(here.Layout.Notifications(), notifications.Notification{Kind: notifications.KindApp, Title: "mine"}, now.Add(-90*time.Second))
 	f, _ := notifications.Load(there.Layout.Notifications())
-	if _, err := notifications.Import(here.Layout.RemoteNotifications("homelab"), f.Notifications, time.Time{}, notifications.DefaultKeep, now); err != nil {
+	if err := atomicfile.WriteJSON(here.Layout.RemoteNotifications("homelab"), f.Window()); err != nil {
 		t.Fatal(err)
 	}
 	ids := func(args ...string) string {
@@ -54,11 +55,35 @@ func TestRemoteNotifications(t *testing.T) {
 		t.Fatalf("--local: %s", got)
 	}
 
-	if out, err := cli(t, cfg, "notifications", "delivered", q(app), mine); err != nil {
+	if out, err := cli(t, cfg, "notifications", "list", "--before", q(look)); err == nil || !strings.Contains(out, "needs --remote") {
+		t.Fatalf("--before across all: %v %s", err, out)
+	}
+	mine2 := add(here.Layout.Notifications(), notifications.Notification{Kind: notifications.KindApp, Title: "mine too"}, now.Add(-100*time.Second))
+	if got := ids("--local", "--before", mine); got != mine2 {
+		t.Fatalf("--local --before: %s", got)
+	}
+	if got := ids("--remote", "homelab", "--before", q(check)); got != q(look)+" "+q(app) {
+		t.Fatalf("--before asked of the remote: %s", got)
+	}
+	if out, err := cli(t, cfg, "notifications", "list", "--remote", "homelab", "--before", "nas:x"); err == nil || !strings.Contains(out, "is on nas") {
+		t.Fatalf("another remote's ID: %v %s", err, out)
+	}
+	if out, err := cli(t, cfg, "notifications", "list", "--local", "--before", "nope"); err == nil || !strings.Contains(out, `"nope"`) {
+		t.Fatalf("--before one not there: %v %s", err, out)
+	}
+
+	if out, err := cli(t, cfg, "notifications", "delivered", q(look), mine); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
-	if got := ids("--pending"); got != q(look)+" "+q(check) {
+	if got := ids("--pending"); got != q(check)+" "+mine2+" "+q(app) {
 		t.Fatalf("delivered here: %s", got)
+	}
+	if out, err := cli(t, cfg, "notifications", "delivered", q("nope")); err == nil || !strings.Contains(out, q("nope")) {
+		t.Fatalf("one not in the snapshot: %v %s", err, out)
+	}
+	page := cliJSON[[]notifications.ListedNotification](t, cfg, "notifications", "list", "--remote", "homelab", "--before", q(check))
+	if len(page) != 2 || page[0].ID != q(look) || page[0].DeliveredAt == nil || page[1].DeliveredAt != nil || page[0].Remote != "homelab" {
+		t.Fatalf("a live page, as delivered here: %+v", page)
 	}
 	if n, _ := notifications.Get(there.Layout.Notifications(), app); n.DeliveredAt != nil {
 		t.Fatal("delivered on the remote")

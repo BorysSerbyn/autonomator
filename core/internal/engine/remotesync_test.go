@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
-	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -23,6 +22,7 @@ import (
 
 type pipeRemote struct {
 	core     Layout
+	readOnly bool
 	mu       sync.Mutex
 	down     bool
 	rows     map[string]string
@@ -44,8 +44,8 @@ func (p *pipeRemote) Dial() (io.ReadWriteCloser, error) {
 	fromServer, toClient := io.Pipe()
 	fromClient, toServer := io.Pipe()
 	p.sessions = append(p.sessions, toClient)
-	s := &remote.Server{In: fromClient, Out: toClient, RunStatus: p.core.RunStatus(), Notifications: p.core.Notifications(),
-		Poll: 20 * time.Millisecond, Ping: time.Second, Run: p.run}
+	s := &remote.Server{In: requests{fromClient, p}, Out: toClient, RunStatus: p.core.RunStatus(), Notifications: p.core.Notifications(), ReadOnly: p.readOnly,
+		Poll: 20 * time.Millisecond, Ping: 50 * time.Millisecond, Run: p.run}
 	go func() { _ = toClient.CloseWithError(s.Serve(context.Background())) }()
 	return pipeConn{fromServer, toServer}, nil
 }
@@ -55,14 +55,6 @@ func (p *pipeRemote) run(_ context.Context, command string, _ map[string]any, _ 
 		b, err := os.ReadFile(p.core.RunStatus())
 		return remote.Ran{Stdout: b}, err
 	}
-	if command == "notifications list" {
-		f, err := notifications.Load(p.core.Notifications())
-		if err != nil {
-			return remote.Ran{}, err
-		}
-		b, err := json.Marshal(f.List(notifications.Filter{}, 0))
-		return remote.Ran{Stdout: b}, err
-	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.asked[command]++
@@ -70,6 +62,21 @@ func (p *pipeRemote) run(_ context.Context, command string, _ map[string]any, _ 
 		return remote.Ran{ExitCode: 1, Stderr: "refused"}, nil
 	}
 	return remote.Ran{Stdout: []byte(p.rows[command])}, nil
+}
+
+type requests struct {
+	io.Reader
+	p *pipeRemote
+}
+
+func (r requests) Read(b []byte) (int, error) {
+	n, err := r.Reader.Read(b)
+	if k := bytes.Count(b[:n], []byte(`"command":"`+remote.WindowCommand+`"`)); k > 0 {
+		r.p.mu.Lock()
+		r.p.asked[remote.WindowCommand] += k
+		r.p.mu.Unlock()
+	}
+	return n, err
 }
 
 type refused struct{}

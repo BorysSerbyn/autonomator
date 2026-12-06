@@ -37,6 +37,9 @@ var readOnlyCommands = []string{
 
 var fileCommands = []string{"routines logs", "hooks logs"}
 
+// WindowCommand answers with the core's notifications.Window; serve answers it itself, and not read-only.
+const WindowCommand = "notifications window"
+
 // Commands are the CLI commands serve runs, by path.
 func Commands(readOnly bool) []string {
 	if readOnly {
@@ -69,7 +72,7 @@ type Server struct {
 type watched struct {
 	status []byte
 	alive  bool
-	seen   map[string]bool
+	window []byte
 }
 
 // Serve says hello, then answers requests and sends events until the client goes away.
@@ -145,6 +148,15 @@ func (s *Server) respond(res Response) error {
 
 func (s *Server) answer(ctx context.Context, req Request) Response {
 	res := Response{ID: req.ID, ExitCode: 1}
+	if req.Command == WindowCommand && !s.ReadOnly {
+		out, err := s.window()
+		if err != nil {
+			res.Error = err.Error()
+			return res
+		}
+		res.ExitCode, res.Output = 0, out
+		return res
+	}
 	if !slices.Contains(Commands(s.ReadOnly), req.Command) {
 		res.Error = "serve doesn't run " + req.Command
 		return res
@@ -243,15 +255,9 @@ func (s *Server) watch(ctx context.Context, w *watched) error {
 }
 
 func (s *Server) start(now time.Time) *watched {
-	w := &watched{seen: map[string]bool{}}
+	w := &watched{}
 	s.lookStatus(w, now)
-	if f, err := notifications.Load(s.Notifications); err == nil {
-		for _, n := range f.Notifications {
-			if !n.At.After(now) {
-				w.seen[n.ID] = true
-			}
-		}
-	}
+	w.window, _ = s.window()
 	return w
 }
 
@@ -268,7 +274,11 @@ func (s *Server) changes(w *watched, now time.Time) []Message {
 	if s.ReadOnly {
 		return msgs
 	}
-	return append(msgs, s.newNotifications(w)...)
+	if b, _ := s.window(); !bytes.Equal(b, w.window) {
+		w.window = b
+		msgs = append(msgs, Message{Type: "notification"})
+	}
+	return msgs
 }
 
 func (s *Server) lookStatus(w *watched, now time.Time) *runstatus.Status {
@@ -284,18 +294,11 @@ func (s *Server) lookStatus(w *watched, now time.Time) *runstatus.Status {
 	return own
 }
 
-func (s *Server) newNotifications(w *watched) []Message {
+func (s *Server) window() ([]byte, error) {
 	f, err := notifications.Load(s.Notifications)
 	if err != nil {
-		return nil
+		return nil, err
 	}
-	var msgs []Message
-	for i := range f.Notifications {
-		n := &f.Notifications[i]
-		if !w.seen[n.ID] && !n.Setup {
-			w.seen[n.ID] = true
-			msgs = append(msgs, Message{Type: "notification", Notification: n})
-		}
-	}
-	return msgs
+	f.Notifications = slices.DeleteFunc(f.Notifications, func(n notifications.Notification) bool { return n.Setup })
+	return json.Marshal(f.Window())
 }

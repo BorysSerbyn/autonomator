@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -291,21 +292,16 @@ func TestEvents(t *testing.T) {
 	}
 	before := notifications.Notification{ID: "before", At: t0.Add(-time.Second), Kind: notifications.KindApp}
 	raced := notifications.Notification{ID: "raced", At: t0.Add(time.Millisecond), Kind: notifications.KindApp}
-	setup := notifications.Notification{ID: "setup", At: t0.Add(time.Millisecond), Kind: notifications.KindApp, Setup: true}
 	must(runstatus.Heartbeat(status, t0, time.Minute))
-	write(before, raced, setup)
+	write(before, raced)
 	for _, readOnly := range []bool{false, true} {
 		s := &Server{RunStatus: status, Notifications: notes, ReadOnly: readOnly}
 		w := s.start(t0)
 		if !w.alive {
 			t.Fatal("the heartbeat holds")
 		}
-		want := "notification"
-		if readOnly {
-			want = ""
-		}
-		if msgs := s.changes(w, t0); types(msgs) != want || (want != "" && msgs[0].Notification.ID != "raced") {
-			t.Errorf("read-only %v, at the start, setup's not sent: %q", readOnly, types(msgs))
+		if got := types(s.changes(w, t0)); got != "" {
+			t.Errorf("read-only %v, at the start: %q", readOnly, got)
 		}
 		must(runstatus.Heartbeat(status, t0.Add(time.Second), time.Minute))
 		if got := types(s.changes(w, t0.Add(time.Second))); got != "" {
@@ -325,6 +321,68 @@ func TestEvents(t *testing.T) {
 		}
 		must(runstatus.SetSetup(status, nil, t0))
 		s.changes(w, t0)
+		if !readOnly {
+			notified := func(what string, change func()) {
+				t.Helper()
+				change()
+				if got := types(s.changes(w, t0)); got != "notification" {
+					t.Errorf("%s: %q", what, got)
+				}
+				if got := types(s.changes(w, t0)); got != "" {
+					t.Errorf("%s, then nothing: %q", what, got)
+				}
+			}
+			waits := notifications.Notification{ID: "waits", At: t0, Kind: notifications.KindRun, Acknowledge: true}
+			older := notifications.Notification{ID: "older", At: t0.Add(-time.Hour), Kind: notifications.KindApp}
+			notified("one written later with an earlier time", func() { write(before, raced, waits, older) })
+			now := t0
+			acked := waits
+			acked.AcknowledgedAt = &now
+			fresh := notifications.Notification{ID: "fresh", At: t0, Kind: notifications.KindRun, Acknowledge: true}
+			notified("an acknowledgement and a new one waiting at once", func() { write(before, raced, acked, older, fresh) })
+			notified("pruned", func() { write(raced, acked, fresh) })
+			write(raced, acked, fresh, notifications.Notification{ID: "setup", At: t0, Kind: notifications.KindApp, Setup: true})
+			if got := types(s.changes(w, t0)); got != "" {
+				t.Errorf("a setup notification: %q", got)
+			}
+			notified("unreadable", func() { must(os.WriteFile(notes, []byte("{"), 0o600)) })
+			write(before, raced)
+		}
+	}
+}
+
+// The window is serve's own answer, from the notifications file, without setup's, and not read-only.
+func TestWindowAnswer(t *testing.T) {
+	notes := filepath.Join(t.TempDir(), "notifications.json")
+	t0 := time.Now()
+	f := notifications.File{SchemaVersion: notifications.SchemaVersion}
+	for i := range 130 {
+		f.Notifications = append(f.Notifications, notifications.Notification{ID: fmt.Sprint(i), At: t0.Add(time.Duration(i) * time.Second), Kind: notifications.KindRun, Title: "t", Body: "b", Acknowledge: i < 60})
+	}
+	f.Notifications = append(f.Notifications, notifications.Notification{ID: "setup", At: t0.Add(time.Hour), Kind: notifications.KindApp, Setup: true})
+	if err := atomicfile.WriteJSON(notes, f); err != nil {
+		t.Fatal(err)
+	}
+	c := serve(t, &Server{Notifications: notes, Run: answering(`[]`)})
+	c.next(t, "hello")
+	res := c.ask(t, WindowCommand, nil)
+	var w notifications.Window
+	if err := json.Unmarshal(res.Output, &w); err != nil || res.ExitCode != 0 {
+		t.Fatalf("%v %+v", err, res)
+	}
+	if w.Count != 130 || w.Waiting != 60 || len(w.Notifications) != 100 || w.Notifications[0].ID != "0" || w.Notifications[99].ID != "129" {
+		t.Fatalf("%d %d %d", w.Count, w.Waiting, len(w.Notifications))
+	}
+	if err := os.WriteFile(notes, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if res := c.ask(t, WindowCommand, nil); res.ExitCode == 0 || res.Error == "" {
+		t.Fatalf("an unreadable file: %+v", res)
+	}
+	ro := serve(t, &Server{Notifications: notes, ReadOnly: true, Run: answering(`[]`)})
+	ro.next(t, "hello")
+	if res := ro.ask(t, WindowCommand, nil); res.ExitCode == 0 || !strings.Contains(res.Error, "doesn't run") {
+		t.Fatalf("read-only: %+v", res)
 	}
 }
 

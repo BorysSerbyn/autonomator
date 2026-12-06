@@ -115,7 +115,7 @@
         },
         "pendingAcknowledgements": {
           "type": "integer",
-          "description": "PendingAcknowledgements is how many notifications wait for me to\nacknowledge them (Waiting's length); any makes health attention,\nunless something makes it error."
+          "description": "PendingAcknowledgements is how many notifications wait for me to\nacknowledge them; any makes health attention, unless something makes\nit error."
         },
         "waiting": {
           "items": {
@@ -137,7 +137,7 @@
             "description": "Waiting is a notification waiting for me to acknowledge it."
           },
           "type": "array",
-          "description": "Waiting are those notifications (`notifications list --waiting`),\noldest first."
+          "description": "Waiting are the first WaitingShown of them (`notifications list\n--waiting` has them all), oldest first."
         },
         "busy": {
           "type": "boolean",
@@ -541,6 +541,13 @@
               },
               "notificationsRevision": {
                 "type": "integer"
+              },
+              "notifications": {
+                "type": "integer",
+                "description": "Notifications and NotificationsWaiting count all of its notifications, and those waiting, as its last snapshot had them."
+              },
+              "notificationsWaiting": {
+                "type": "integer"
               }
             },
             "additionalProperties": false,
@@ -567,81 +574,6 @@
         "health",
         "busy",
         "routines"
-      ]
-    },
-    "notification": {
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "at": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "kind": {
-          "type": "string",
-          "enum": [
-            "failure",
-            "app",
-            "run"
-          ],
-          "description": "Kind is \"failure\" (a run that failed, needs a sign-in, or was skipped\nor missed), \"app\" (about the app, e.g. an update) or \"run\" (a\nroutine's or hook's own, asked for in its run: a plugin's, such as\nnotify_me's, or a program's through $PA_NOTIFY)."
-        },
-        "title": {
-          "type": "string"
-        },
-        "body": {
-          "type": "string"
-        },
-        "routine": {
-          "type": "string",
-          "description": "Routine and Run (a run ID, as in `runs show`) are what it's about, if any."
-        },
-        "run": {
-          "type": "string"
-        },
-        "hook": {
-          "type": "boolean",
-          "description": "Hook is true when Routine names a hook, not a routine."
-        },
-        "update": {
-          "type": "boolean",
-          "description": "Update is true when it's about an update (one installed, or failed):\na click shows the app's updates."
-        },
-        "setup": {
-          "type": "boolean",
-          "description": "Setup is true when it's about setup having steps left: a click shows\nthe app's setup."
-        },
-        "url": {
-          "type": "string",
-          "description": "URL is a link (http or https) a click on it opens (`notifications\nopen`: open-url); only kind run has one."
-        },
-        "urgent": {
-          "type": "boolean",
-          "description": "Urgent breaks through focus modes where the OS allows (macOS\ntime-sensitive, Linux critical urgency)."
-        },
-        "deliveredAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "DeliveredAt is when a frontend showed it; absent until then."
-        },
-        "acknowledge": {
-          "type": "boolean",
-          "description": "Acknowledge is true when it waits for me to acknowledge it (only kind\nrun may): frontends show it with an Acknowledge action that runs\n`notifications ack \u003cid\u003e`, and health is attention (unless something\nmakes it error) until then."
-        },
-        "acknowledgedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "AcknowledgedAt is when I acknowledged it; absent while it waits."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "id",
-        "at",
-        "kind",
-        "title"
       ]
     },
     "schedulerAlive": {
