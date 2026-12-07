@@ -227,6 +227,7 @@ func recordRun(a *App, name string, occ trigger.Occurrence, run runstatus.Run, r
 		ID: run.ID, Routine: name, Kind: a.kindOf(name).Written(), Trigger: occ.Trigger, TriggerID: occ.ID, For: run.For,
 		SessionID: run.SessionID, Folder: run.Folder, StartedAt: run.StartedAt, FinishedAt: run.FinishedAt,
 		Outcome: run.Outcome, Reason: run.Reason, Hook: a.IsHook(name), Events: occurrenceEvents(occ),
+		Occurrence: occurrenceOf(occ),
 	}
 	if res != nil {
 		e.Kind, e.Inputs, e.Result, e.Program = res.Kind.Written(), res.Inputs, res.Agent, res.Program
@@ -237,7 +238,17 @@ func recordRun(a *App, name string, occ trigger.Occurrence, run runstatus.Run, r
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not save run history:", err)
 	}
+	syncGaps(a, name)
 	notifyTurnedRed(a, time.Now())
+}
+
+// occurrenceOf is the occurrence a run is for, as history records it: a
+// hook's event, else its time.
+func occurrenceOf(occ trigger.Occurrence) string {
+	if o := history.EventOccurrence(occurrenceEvents(occ)); o != "" {
+		return o
+	}
+	return history.OccurrenceAt(occ.At)
 }
 
 func runOutcome(started, finished time.Time, res *RunResult, runErr error) runstatus.Run {

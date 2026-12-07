@@ -109,6 +109,8 @@ const (
 type rowState struct {
 	kind                            rowKind
 	enabled, trusted, turnOn, login bool
+	// gaps: it has gaps to dismiss.
+	gaps bool
 }
 
 type rowAction struct {
@@ -129,6 +131,7 @@ var rowActions = []rowAction{
 	{"fire", [3]string{"", "hooks fire", ""}, false},
 	{"fire-dry-run", [3]string{"", "hooks fire", ""}, false},
 	{"sign-in", [3]string{"auth login", "auth login", "auth login"}, false},
+	{"dismiss", [3]string{"routines dismiss", "hooks dismiss", ""}, false},
 	{"edit", [3]string{"routines update", "hooks update", ""}, false},
 	{"delete", [3]string{"routines delete", "hooks delete", "watchers delete"}, false},
 }
@@ -149,7 +152,7 @@ func (o origin) actions(r rowState) []string {
 	var out []string
 	for _, ra := range rowActions {
 		command := ra.commands[r.kind]
-		if command != "" && (!ra.toggle || ra.name == o.toggle(r)) && (ra.name != "sign-in" || r.login) &&
+		if command != "" && (!ra.toggle || ra.name == o.toggle(r)) && (ra.name != "sign-in" || r.login) && (ra.name != "dismiss" || r.gaps) &&
 			(o.Remote == "" || o.State == runstatus.RemoteConnected && slices.Contains(remote.Commands(o.ReadOnly), command)) {
 			out = append(out, ra.name)
 		}

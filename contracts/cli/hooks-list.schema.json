@@ -69,6 +69,20 @@
         "type": "integer",
         "description": "Rate is how many runs it may start in any hour."
       },
+      "eachRun": {
+        "type": "string",
+        "enum": [
+          "supersedes-previous",
+          "stands-alone"
+        ],
+        "description": "EachRun, CatchUpWindow and Gaps are as a routine's row has them."
+      },
+      "catchUpWindow": {
+        "type": "string"
+      },
+      "gaps": {
+        "type": "integer"
+      },
       "folder": {
         "type": "string",
         "description": "Folder is where its runs work (absent: a temporary folder)."
@@ -264,6 +278,7 @@
             "fire",
             "fire-dry-run",
             "sign-in",
+            "dismiss",
             "edit",
             "delete"
           ]

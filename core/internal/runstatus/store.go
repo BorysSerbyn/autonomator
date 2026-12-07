@@ -77,6 +77,8 @@ type Setup struct {
 	// or its watcher, isn't trusted): setup lists it, so it's no reason of
 	// its own.
 	TurnOn bool
+	// Gaps are its gaps, oldest first (none when its runs supersede).
+	Gaps []Gap
 }
 
 // Sync makes the file list exactly the routines and hooks set up on the
@@ -94,6 +96,7 @@ func Sync(path string, setups map[string]Setup, now time.Time) error {
 				Name: name, Enabled: setup.Enabled, Problem: setup.Problem, TurnOn: setup.TurnOn,
 				NextRunAt: setup.NextRunAt, LastRun: prev[name].LastRun, HealthResetAt: prev[name].HealthResetAt,
 			}
+			setGaps(&entry, setup.Gaps)
 			if setup.Hook {
 				entry.Watcher, entry.WatcherProblem = setup.Watcher, setup.WatcherProblem
 				if setup.WatcherProblem != "" {
@@ -105,6 +108,28 @@ func Sync(path string, setups map[string]Setup, now time.Time) error {
 			}
 		}
 	})
+}
+
+// SetGaps records a routine's (or a hook's) gaps, oldest first; one not
+// listed yet is left to the next Sync.
+func SetGaps(path, name string, gaps []Gap, now time.Time) error {
+	return update(path, now, func(s *Status) {
+		for _, list := range [][]Routine{s.Routines, s.Hooks} {
+			for i := range list {
+				if list[i].Name == name {
+					setGaps(&list[i], gaps)
+				}
+			}
+		}
+	})
+}
+
+func setGaps(r *Routine, gaps []Gap) {
+	r.Gaps, r.OldestGap = len(gaps), nil
+	if len(gaps) > 0 {
+		oldest := gaps[0]
+		r.OldestGap = &oldest
+	}
 }
 
 // watcherPart is a hook's problem about its watcher, as its Problem ends.
@@ -203,8 +228,8 @@ func overall(wrong, attention bool, enabled Health) Health {
 // them on the whole status as it is now (never on what changed last).
 func assess(s *Status, now time.Time) (Health, []Reason) {
 	reasons := []Reason{}
-	// wrong counts the reasons that make it error; the rest (Acknowledge)
-	// need attention.
+	// wrong counts the reasons that make it error; the rest (Acknowledge,
+	// Gaps) need attention.
 	wrong := 0
 	if s.Problem != "" {
 		reasons = append(reasons, Reason{Text: "The scheduler can't work", Detail: s.Problem})
@@ -233,6 +258,9 @@ func assess(s *Status, now time.Time) (Health, []Reason) {
 		if why := whyUnhealthy(r, now); why.Text != "" && !turnOnOnly(r) {
 			reasons = append(reasons, why)
 			wrong++
+		} else if why := gapsReason(r); why.Text != "" && !turnOnOnly(r) {
+			reasons = append(reasons, why)
+			attention = true
 		}
 		verdict = HealthOK
 	}
@@ -259,6 +287,10 @@ func assess(s *Status, now time.Time) (Health, []Reason) {
 			}
 			reasons = append(reasons, why)
 			wrong++
+		} else if why := gapsReason(h); why.Text != "" && !turnOnOnly(h) {
+			why.Hook = true
+			reasons = append(reasons, why)
+			attention = true
 		}
 		verdict = HealthOK
 	}
@@ -374,6 +406,7 @@ func (s *Status) Red(now time.Time) map[string]Reason {
 	red := map[string]Reason{}
 	for _, why := range s.Own(now).Reasons {
 		switch {
+		case why.Gaps: // attention, not red
 		case why.Watcher != "":
 			red["watcher:"+why.Watcher] = why
 		case why.Hook:
@@ -434,6 +467,9 @@ func entryState(r Routine, now time.Time, idle string) (Health, string) {
 			return HealthOK, "Waiting for its turn"
 		}
 	}
+	if text := gapsText(r); text != "" {
+		return HealthAttention, text
+	}
 	summary := idle
 	if r.NextRunAt != nil {
 		summary = "Next: " + when(*r.NextRunAt, now)
@@ -453,6 +489,28 @@ func hookState(h Routine, now time.Time) (Health, string) {
 		return health, h.Name + " can't run"
 	}
 	return health, summary
+}
+
+// gapsText is what its gaps need, in words ("" with none): "3 runs to
+// catch up, the oldest Mon 1 Dec 09:00".
+func gapsText(r Routine) string {
+	if r.Gaps == 0 || r.OldestGap == nil {
+		return ""
+	}
+	oldest := r.OldestGap.At.Local().Format("Mon 2 Jan 15:04")
+	if r.Gaps == 1 {
+		return "1 run to catch up, " + oldest
+	}
+	return fmt.Sprintf("%d runs to catch up, the oldest %s", r.Gaps, oldest)
+}
+
+// gapsReason is the attention its gaps need (Text empty with none).
+func gapsReason(r Routine) Reason {
+	text := gapsText(r)
+	if text == "" {
+		return Reason{}
+	}
+	return Reason{Routine: r.Name, Gaps: true, Text: r.Name + ": " + text, Run: r.OldestGap.Run}
 }
 
 // When is a time soon, as people say it (when).

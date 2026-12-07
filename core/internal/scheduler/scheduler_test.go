@@ -292,3 +292,30 @@ func TestDropWaiting(t *testing.T) {
 	default:
 	}
 }
+
+// A routine whose runs stand alone has each slot it missed recorded, back
+// to its window; one whose runs supersede, only the latest; and a paused
+// one, none.
+func TestEachMissedSlotWhenRunsStandAlone(t *testing.T) {
+	alone := standup
+	alone.Name, alone.EachMissed, alone.Window = "timesheet", true, 3*24*time.Hour
+	h := newHarness(t, "2026-11-18 09:30") // Wed
+	h.jobs = []Job{alone, standup}
+	h.tick(t, "2026-11-18 09:30")
+	// Off Wed 09:30 to Tue 09:22: the window (3 days) reaches back to Sat
+	// 09:22, so Mon's slot is missed on its own; Thu's and Fri's are past it.
+	got := h.tick(t, "2026-11-24 09:22")
+	want := "missed timesheet Mon 09:20; run standup Tue 09:20; run timesheet Tue 09:20"
+	if got != want {
+		t.Fatalf("after outage:\n got %q\nwant %q", got, want)
+	}
+	off := alone
+	off.Enabled = false
+	h.jobs = []Job{off}
+	h.tick(t, "2026-11-25 10:00")
+	h.tick(t, "2026-11-26 09:30") // paused through Thu's slot
+	h.jobs = []Job{alone}
+	if got := h.tick(t, "2026-11-27 09:00"); got != "" {
+		t.Fatalf("slots while paused were recorded: %q", got)
+	}
+}

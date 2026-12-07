@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/robfig/cron/v3"
 )
@@ -25,7 +24,7 @@ const (
 	TypeInt      Type = "int"
 	TypeNumber   Type = "number"
 	TypePercent  Type = "percent"  // 0–100; accepts "50" or "50%"
-	TypeDuration Type = "duration" // Go duration, e.g. "15m", "72h"
+	TypeDuration Type = "duration" // Go duration, or whole days first, e.g. "15m", "72h", "14d"
 	TypeCron     Type = "cron"     // 5-field cron expression, local time
 	TypeEnum     Type = "enum"
 	TypeString   Type = "string"
@@ -188,6 +187,12 @@ var Retired = map[string]string{
 	"llm.local.keep-alive":       "",
 }
 
+// each-run's values.
+const (
+	EachRunSupersedes  = "supersedes-previous"
+	EachRunStandsAlone = "stands-alone"
+)
+
 // RoutineField is a per-routine setting. A routine file sets it in its
 // frontmatter as automator.<Name>; settings override it per routine as
 // routines.<routine>.<Name>. Declaring a field here is all it takes: routine
@@ -222,6 +227,16 @@ var RoutineFields = []RoutineField{
 	{
 		Name: "timeout", Type: TypeDuration, Default: "20m",
 		Description: "How long a run may take before it's stopped and recorded as failed.",
+	},
+	{
+		Name: "each-run", Type: TypeEnum, Default: EachRunSupersedes, Enum: []string{EachRunSupersedes, EachRunStandsAlone},
+		Description: "supersedes-previous: a run that works makes the earlier ones that didn't irrelevant (its health is its " +
+			"last run's). stands-alone: each run's result is its own, so every occurrence missed or failed within its " +
+			"catch-up-window is a gap, recorded one by one, until a run of it succeeds or it's dismissed.",
+	},
+	{
+		Name: "catch-up-window", Type: TypeDuration, Default: "14d",
+		Description: "How far back an occurrence can be a gap (each-run stands-alone); older ones stay in its history.",
 	},
 	{
 		Name: "effort", Type: TypeEnum, Default: "default",
@@ -266,7 +281,7 @@ func RoutineFieldNames() []string {
 
 // ProgramFields are the per-routine settings a program has: when it runs, and
 // for how long. The others are an LLM routine's.
-var ProgramFields = []string{"enabled", "schedule", "staleness", "timeout"}
+var ProgramFields = []string{"enabled", "schedule", "staleness", "timeout", "each-run", "catch-up-window"}
 
 // HookFields are a hook's own settings, besides what its action takes
 // (HookActionFields): hooks.<hook>.<Name>, set in its file as automator.<Name>
@@ -284,6 +299,16 @@ var HookFields = []RoutineField{
 	{
 		Name: "timeout", Type: TypeDuration, Default: "20m",
 		Description: "How long a run may take before it's stopped and recorded as failed.",
+	},
+	{
+		Name: "each-run", Type: TypeEnum, Default: EachRunSupersedes, Enum: []string{EachRunSupersedes, EachRunStandsAlone},
+		Description: "supersedes-previous: a run that works makes the earlier ones that didn't irrelevant (its health is its " +
+			"last run's). stands-alone: each run's result is its own, so every occurrence missed or failed within its " +
+			"catch-up-window is a gap, recorded one by one, until a run of it succeeds or it's dismissed.",
+	},
+	{
+		Name: "catch-up-window", Type: TypeDuration, Default: "14d",
+		Description: "How far back an occurrence can be a gap (each-run stands-alone); older ones stay in its history.",
 	},
 	{
 		Name: "rate", Type: TypeInt, Default: 60, Min: ptr(1), Max: ptr(3600), Unit: "runs an hour",
@@ -409,9 +434,9 @@ func (s Setting) Parse(input string) (any, error) {
 		}
 		return v, s.checkRange(v)
 	case TypeDuration:
-		d, err := time.ParseDuration(in)
+		d, err := ParseDuration(in)
 		if err != nil || d <= 0 {
-			return nil, fmt.Errorf("%s: want a positive duration like 15m or 72h", s.Key)
+			return nil, fmt.Errorf("%s: want a positive duration like 15m, 72h or 14d", s.Key)
 		}
 		return in, nil
 	case TypeCron:

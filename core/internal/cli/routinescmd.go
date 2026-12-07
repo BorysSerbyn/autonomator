@@ -43,6 +43,14 @@ type RoutineInfo struct {
 	ScheduleText string `json:"scheduleText,omitempty"`
 	Staleness    string `json:"staleness,omitempty"`
 	Timeout      string `json:"timeout"`
+	// EachRun is how its runs relate: supersedes-previous (a run that works
+	// makes earlier failures irrelevant) or stands-alone (each run's result
+	// is its own: missed and failed ones are gaps); absent from an older core.
+	EachRun string `json:"eachRun,omitempty" jsonschema:"enum=supersedes-previous,enum=stands-alone"`
+	// CatchUpWindow is how far back an occurrence can be a gap (stands-alone only).
+	CatchUpWindow string `json:"catchUpWindow,omitempty"`
+	// Gaps is how many gaps it has (stands-alone only), as run status has them.
+	Gaps int `json:"gaps,omitempty"`
 	// Effort is the routine's effort setting ("default" leaves it to the
 	// backend); empty for a program.
 	Effort string `json:"effort"`
@@ -77,7 +85,7 @@ type RoutineInfo struct {
 	Health  runstatus.Health `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none"`
 	Summary string           `json:"summary,omitempty"`
 	// Actions are what this core takes on it now (sign-in: `auth login <name> --kind program`).
-	Actions []string `json:"actions,omitempty" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=edit,enum=delete"`
+	Actions []string `json:"actions,omitempty" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=dismiss,enum=edit,enum=delete"`
 	// Program is a program's own: what runs and with what.
 	Program *ProgramInfo `json:"program,omitempty"`
 	// Permissions are what the OS must allow it before it can work: its plugins' for an
@@ -109,7 +117,7 @@ type ProgramSecret struct {
 }
 
 func (r RoutineInfo) rowState() rowState {
-	return rowState{routineRow, r.Enabled, r.Trusted, r.TurnOn, r.Program != nil && len(r.Program.Secrets) > 0}
+	return rowState{routineRow, r.Enabled, r.Trusted, r.TurnOn, r.Program != nil && len(r.Program.Secrets) > 0, r.Gaps > 0}
 }
 
 func newRoutinesCmd() *cobra.Command {
@@ -190,7 +198,7 @@ func newRoutinesCmd() *cobra.Command {
 	jsonFlag(list.Flags(), []RoutineInfo{})
 	scope.flags(list)
 	cmd.AddCommand(list, newRoutinesShowCmd(), newRoutinesCreateCmd(), newRoutinesUpdateCmd(), newRoutinesDeleteCmd(), newRoutinesCheckCmd(), newRoutinesTrustCmd(), newRoutinesPauseCmd(false), newRoutinesPauseCmd(true),
-		newLogsCmd(false), newReportCmd(false))
+		newLogsCmd(false), newReportCmd(false), newDismissCmd(false))
 	return cmd
 }
 
@@ -221,6 +229,7 @@ func routineInfo(cmd *cobra.Command, a *engine.App, def engine.BackendDef, statu
 		Enabled: c.Enabled, Schedule: c.Schedule, Timeout: settings.DurationText(c.Timeout), Folder: c.WorkFolder,
 		Permissions: a.Permissions(x),
 	}
+	row.EachRun, row.CatchUpWindow = eachRunOf(c)
 	if rd.ConfigErr == nil {
 		if rd.TrustErr != nil {
 			fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s: %v\n", x.Name(), rd.TrustErr)
@@ -240,6 +249,9 @@ func routineInfo(cmd *cobra.Command, a *engine.App, def engine.BackendDef, statu
 	row.TurnOn = a.NeedsTurnOn(x)
 	e := status.Entry(x.Name())
 	row.LastRun, row.Health, row.Summary = e.LastRun, e.Health, e.Summary
+	if c.StandsAlone {
+		row.Gaps = e.Gaps
+	}
 	// What only one kind has.
 	if r, _, err := engine.AsRoutine(x, ""); err == nil {
 		llmInfo(cmd, a, def, r, &row)
@@ -303,4 +315,21 @@ func warnBroken(cmd *cobra.Command, broken []engine.Broken) {
 	for _, b := range broken {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: skipping %v\n", b)
 	}
+}
+
+// eachRunOf is each-run and, for runs that stand alone, the catch-up
+// window, as rows have them.
+func eachRunOf(c engine.RunConfig) (eachRun, window string) {
+	if !c.StandsAlone {
+		return settings.EachRunSupersedes, ""
+	}
+	return settings.EachRunStandsAlone, settings.DurationText(c.CatchUpWindow)
+}
+
+// eachRunText is each-run in words, for show.
+func eachRunText(eachRun, window string) string {
+	if eachRun == settings.EachRunStandsAlone {
+		return "stands on its own (gaps within " + window + ")"
+	}
+	return "replaces the last"
 }

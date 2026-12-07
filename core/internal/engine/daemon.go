@@ -320,7 +320,25 @@ func allSetups(a *App, jobs []scheduler.Job, problems map[string]string, now tim
 	for name, setup := range hookSetups(a) {
 		setups[name] = setup
 	}
+	withGaps(a, setups, now)
 	return setups
+}
+
+// withGaps adds their gaps to the setups of routines and hooks whose runs
+// stand alone, so they age out of the window as time goes by.
+func withGaps(a *App, setups map[string]runstatus.Setup, now time.Time) {
+	all, _, _ := a.All()
+	hooks, _, _ := a.Hooks()
+	for _, x := range append(all, hooks...) {
+		s, ok := setups[x.Name()]
+		if !ok {
+			continue
+		}
+		if gaps, err := a.Gaps(x, now); err == nil {
+			s.Gaps = gaps
+			setups[x.Name()] = s
+		}
+	}
 }
 
 // statusSetups is how each routine is set up, for runstatus.Sync: enabled,
@@ -364,7 +382,8 @@ func scheduledJobs(a *App) ([]scheduler.Job, map[string]string, error) {
 			continue
 		}
 		c := rd.Config
-		jobs = append(jobs, scheduler.Job{Name: x.Name(), Enabled: c.Enabled, Schedule: c.Schedule, Staleness: c.Staleness, Parallel: !c.Queued})
+		jobs = append(jobs, scheduler.Job{Name: x.Name(), Enabled: c.Enabled, Schedule: c.Schedule, Staleness: c.Staleness, Parallel: !c.Queued,
+			EachMissed: c.StandsAlone, Window: c.CatchUpWindow})
 	}
 	return jobs, problems, nil
 }

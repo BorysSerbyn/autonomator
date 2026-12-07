@@ -30,6 +30,9 @@
             "type": "string",
             "format": "date-time"
           },
+          "occurrence": {
+            "type": "string"
+          },
           "sessionId": {
             "type": "string"
           },

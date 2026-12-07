@@ -58,7 +58,7 @@ func (v Values) List(key string) []string { l, _ := v.Value(key).([]string); ret
 // Duration is a duration setting's value.
 func (v Values) Duration(key string) (time.Duration, error) {
 	s := v.String(key)
-	d, err := time.ParseDuration(s)
+	d, err := ParseDuration(s)
 	if err != nil {
 		return 0, fmt.Errorf("%s %q: %w", key, s, err)
 	}

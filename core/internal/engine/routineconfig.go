@@ -17,6 +17,12 @@ type RunConfig struct {
 	Schedule  string        // empty: runs only by hand
 	Staleness time.Duration // scheduled routines only
 	Timeout   time.Duration
+	// StandsAlone is each-run stands-alone: each run's result is its own,
+	// so a later success doesn't make up for an earlier failure (gaps).
+	// False: each run supersedes the previous ones.
+	StandsAlone bool
+	// CatchUpWindow is how far back an occurrence can be a gap.
+	CatchUpWindow time.Duration
 	// WorkFolder is where its runs work (an LLM routine's: see
 	// RoutineConfig.Folder; a program's: its data folder); empty: an empty
 	// temporary folder, deleted after.
@@ -65,6 +71,9 @@ func (a *App) RoutineConfig(r routines.Routine) (RoutineConfig, error) {
 	if c.Timeout, err = vals.Duration(key("timeout")); err != nil {
 		return c, err
 	}
+	if err := eachRun(&c.RunConfig, vals, key); err != nil {
+		return c, err
+	}
 	c.Effort = vals.String(key("effort"))
 	if folder := vals.String(key("folder")); folder != "" {
 		if c.Folder, err = settings.ExpandPath(folder); err != nil {
@@ -102,4 +111,12 @@ func (a *App) RoutineConfig(r routines.Routine) (RoutineConfig, error) {
 		return c, err
 	}
 	return c, nil
+}
+
+// eachRun reads each-run and catch-up-window, which every kind has.
+func eachRun(c *RunConfig, vals settings.Values, key func(string) string) error {
+	c.StandsAlone = vals.String(key("each-run")) == settings.EachRunStandsAlone
+	var err error
+	c.CatchUpWindow, err = vals.Duration(key("catch-up-window"))
+	return err
 }

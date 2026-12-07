@@ -635,3 +635,47 @@ func TestRed(t *testing.T) {
 		t.Errorf("watcher: %+v", why)
 	}
 }
+
+// Gaps make a routine or a hook attention (yellow) once its last run is
+// fine, with a reason of their own that isn't red; a failing last run is
+// still red; a health reset doesn't clear them; Sync and SetGaps set them.
+func TestGapsAreAttention(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "run-status.json")
+	gaps := []Gap{{Occurrence: "a", At: t0.Add(-48 * time.Hour), Outcome: OutcomeMissed, Run: "timesheet/1"}, {Occurrence: "b", At: t0.Add(-24 * time.Hour), Outcome: OutcomeFailed}}
+	if err := Sync(path, map[string]Setup{"timesheet": {Enabled: true, Gaps: gaps}, "triage": {Enabled: true, Hook: true}}, t0); err != nil {
+		t.Fatal(err)
+	}
+	if err := Record(path, "timesheet", Run{StartedAt: t0, Outcome: OutcomeSuccess}, t0); err != nil {
+		t.Fatal(err)
+	}
+	s := load(t, path)
+	r := s.Entry("timesheet")
+	if r.Gaps != 2 || r.OldestGap.Run != "timesheet/1" || r.Health != HealthAttention || !strings.HasPrefix(r.Summary, "2 runs to catch up, the oldest ") {
+		t.Fatalf("entry: %+v", r)
+	}
+	if s.Health != HealthAttention || len(s.Reasons) != 1 || !s.Reasons[0].Gaps || s.Reasons[0].Routine != "timesheet" || len(s.Red(t0)) != 0 {
+		t.Fatalf("status: %s %+v", s.Health, s.Reasons)
+	}
+	if err := ResetHealth(path, []string{"timesheet"}, t0.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if s := load(t, path); s.Entry("timesheet").Health != HealthAttention {
+		t.Fatalf("a health reset cleared the gaps: %+v", s.Entry("timesheet"))
+	}
+	if err := Record(path, "timesheet", Run{StartedAt: t0.Add(2 * time.Minute), Outcome: OutcomeFailed}, t0); err != nil {
+		t.Fatal(err)
+	}
+	if s := load(t, path); s.Health != HealthError || len(s.Reasons) != 1 || s.Reasons[0].Gaps {
+		t.Fatalf("red doesn't win: %s %+v", s.Health, s.Reasons)
+	}
+	if err := SetGaps(path, "triage", gaps[:1], t0); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetGaps(path, "timesheet", nil, t0); err != nil {
+		t.Fatal(err)
+	}
+	s = load(t, path)
+	if h := s.Entry("triage"); h.Health != HealthAttention || !strings.HasPrefix(h.Summary, "1 run to catch up, ") || s.Entry("timesheet").Gaps != 0 {
+		t.Fatalf("SetGaps: %+v", s)
+	}
+}

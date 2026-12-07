@@ -76,7 +76,7 @@ type WatcherInfo struct {
 }
 
 func (w WatcherInfo) rowState() rowState {
-	return rowState{watcherRow, w.Enabled, w.Trusted, !w.Trusted, len(w.Secrets) > 0}
+	return rowState{watcherRow, w.Enabled, w.Trusted, !w.Trusted, len(w.Secrets) > 0, false}
 }
 
 // WatcherDetail is `watchers show --json`: a watcher with its description

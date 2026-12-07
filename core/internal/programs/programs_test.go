@@ -51,7 +51,7 @@ func TestParse(t *testing.T) {
 	for _, s := range p.Settings() {
 		keys = append(keys, s.Key)
 	}
-	if got := strings.Join(keys, " "); got != "routines.backup.enabled routines.backup.schedule routines.backup.staleness routines.backup.timeout" {
+	if got := strings.Join(keys, " "); got != "routines.backup.enabled routines.backup.schedule routines.backup.staleness routines.backup.timeout routines.backup.each-run routines.backup.catch-up-window" {
 		t.Fatalf("settings: %s", got)
 	}
 	for _, bad := range []string{

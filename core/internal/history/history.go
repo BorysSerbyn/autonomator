@@ -52,6 +52,11 @@ type Entry struct {
 	// For is the time the run is for: the schedule slot, the backfilled day's
 	// time, or the start of a manual run. Its inputs (today, since) follow it.
 	For *time.Time `json:"for,omitempty"`
+	// Occurrence is the one time it was due that the record is about: a
+	// routine's For (OccurrenceAt), a hook's event (<watcher>:<event ID>,
+	// its batch's latest). Records written before occurrences get it from
+	// For (or StartedAt) and their events when read.
+	Occurrence string `json:"occurrence,omitempty"`
 	// SessionID is the run's saved agent CLI session, if it kept one.
 	SessionID string `json:"sessionId,omitempty"`
 	// Folder is the folder the run worked in (where its session resumes
@@ -92,6 +97,7 @@ type Summary struct {
 	Hook       bool              `json:"hook,omitempty"`
 	Trigger    string            `json:"trigger"`
 	For        *time.Time        `json:"for,omitempty"`
+	Occurrence string            `json:"occurrence,omitempty"`
 	SessionID  string            `json:"sessionId,omitempty"`
 	Folder     string            `json:"folder,omitempty"`
 	StartedAt  time.Time         `json:"startedAt"`
@@ -104,6 +110,30 @@ type Summary struct {
 	// CostUSD is the run's cost at API list prices: runs on Anthropic's API only (a Claude
 	// plan's runs have no cost).
 	CostUSD float64 `json:"costUsd,omitempty"`
+}
+
+// OccurrenceAt is a routine's occurrence at t: its time, in RFC 3339.
+func OccurrenceAt(t time.Time) string { return t.Local().Format(time.RFC3339) }
+
+// EventOccurrence is a hook's occurrence for its events: the latest's
+// (empty with none).
+func EventOccurrence(evs []watchers.Event) string {
+	if len(evs) == 0 {
+		return ""
+	}
+	last := evs[len(evs)-1]
+	return last.Watcher + ":" + last.ID
+}
+
+// occurrence is its occurrence from what it says besides.
+func (e *Entry) occurrence() string {
+	if o := EventOccurrence(e.Events); o != "" {
+		return o
+	}
+	if e.For != nil {
+		return OccurrenceAt(*e.For)
+	}
+	return OccurrenceAt(e.StartedAt)
 }
 
 // Reserve claims the record of a run of routine started at started, a
@@ -177,7 +207,7 @@ func List(dir string, f Filter) ([]Summary, error) {
 			continue
 		}
 		s := Summary{
-			ID: e.ID, Routine: e.Routine, Kind: e.Kind, Hook: e.Hook, Trigger: e.Trigger, For: e.For, SessionID: e.SessionID, Folder: e.Folder, StartedAt: e.StartedAt,
+			ID: e.ID, Routine: e.Routine, Kind: e.Kind, Hook: e.Hook, Trigger: e.Trigger, For: e.For, Occurrence: e.Occurrence, SessionID: e.SessionID, Folder: e.Folder, StartedAt: e.StartedAt,
 			FinishedAt: e.FinishedAt, Outcome: e.Outcome, Reason: e.Reason,
 		}
 		if e.Result != nil {
@@ -255,7 +285,7 @@ func plainName(s string) bool {
 // Public is the run without its detail: only the fields it lists.
 func (e *Entry) Public() *Entry {
 	p := &Entry{
-		ID: e.ID, Routine: e.Routine, Kind: e.Kind, Trigger: e.Trigger, TriggerID: e.TriggerID, For: e.For,
+		ID: e.ID, Routine: e.Routine, Kind: e.Kind, Trigger: e.Trigger, TriggerID: e.TriggerID, For: e.For, Occurrence: e.Occurrence,
 		StartedAt: e.StartedAt, FinishedAt: e.FinishedAt, Outcome: e.Outcome, Reason: e.Reason, Hook: e.Hook,
 	}
 	if r := e.Result; r != nil {
@@ -306,6 +336,9 @@ func read(path string) (*Entry, error) {
 	if e.For == nil && e.Slot != nil { // written before occurrences
 		e.For, e.Slot = e.Slot, nil
 	}
+	if e.Occurrence == "" { // written before occurrences were recorded
+		e.Occurrence = e.occurrence()
+	}
 	if e.Outcome == "" { // written before outcomes were recorded
 		switch {
 		case strings.Contains(e.Error, "needs re-authentication"):
@@ -317,4 +350,38 @@ func read(path string) (*Entry, error) {
 		}
 	}
 	return &e, nil
+}
+
+// Gaps are routine's (or a hook's) gaps among its records of occurrences
+// since a time, oldest first: per occurrence, its latest record decides
+// (one that succeeded, or a dismissal, closes it; a stopped run, a
+// skipped one or one still going isn't a gap). Its runs standing alone
+// is the caller's to know; paused or off time has no records, so no gaps.
+func Gaps(dir, routine string, since time.Time) ([]runstatus.Gap, error) {
+	runs, err := List(dir, Filter{Routine: routine, Since: since}) // newest first
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	gaps := []runstatus.Gap{}
+	for _, r := range runs {
+		occ := r.Occurrence
+		if seen[occ] {
+			continue
+		}
+		seen[occ] = true
+		at := r.StartedAt
+		if r.For != nil {
+			at = *r.For
+		}
+		if at.Before(since) {
+			continue
+		}
+		switch r.Outcome {
+		case runstatus.OutcomeMissed, runstatus.OutcomeFailed, runstatus.OutcomeNeedsReauth:
+			gaps = append(gaps, runstatus.Gap{Occurrence: occ, At: at, Outcome: r.Outcome, Reason: r.Reason, Run: r.ID})
+		}
+	}
+	sort.SliceStable(gaps, func(i, j int) bool { return gaps[i].At.Before(gaps[j].At) })
+	return gaps, nil
 }

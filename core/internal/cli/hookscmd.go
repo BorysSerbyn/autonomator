@@ -46,6 +46,10 @@ type HookInfo struct {
 	Timeout   string `json:"timeout"`
 	// Rate is how many runs it may start in any hour.
 	Rate int `json:"rate"`
+	// EachRun, CatchUpWindow and Gaps are as a routine's row has them.
+	EachRun       string `json:"eachRun,omitempty" jsonschema:"enum=supersedes-previous,enum=stands-alone"`
+	CatchUpWindow string `json:"catchUpWindow,omitempty"`
+	Gaps          int    `json:"gaps,omitempty"`
 	// Folder is where its runs work (absent: a temporary folder).
 	Folder string `json:"folder,omitempty"`
 	// Trusted is whether it may run for real (what it reaches and acts on
@@ -74,7 +78,7 @@ type HookInfo struct {
 	Health  runstatus.Health `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none"`
 	Summary string           `json:"summary,omitempty"`
 	// Actions are what this core takes on it now (sign-in: `auth login <name> --kind hook`).
-	Actions []string `json:"actions,omitempty" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=edit,enum=delete"`
+	Actions []string `json:"actions,omitempty" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=dismiss,enum=edit,enum=delete"`
 	// Permissions are what the OS must allow it before it can work: its
 	// action's (an LLM hook's plugins', a program hook's own) and its
 	// watcher's, with what declares each and what the scheduler last found;
@@ -91,6 +95,8 @@ type HookDetail struct {
 	// Watcher is the watcher it listens to (absent when there's none by
 	// that name).
 	Watcher *WatcherInfo `json:"watcher,omitempty"`
+	// GapList are its gaps, as a routine's detail has them.
+	GapList []runstatus.Gap `json:"gapList,omitempty"`
 }
 
 // HookChange is the output of `hooks add/update/delete/pause/resume --json`.
@@ -105,7 +111,7 @@ type HookChange struct {
 }
 
 func (r HookInfo) rowState() rowState {
-	return rowState{hookRow, r.Enabled, r.Trusted, r.TurnOn, r.Program != nil && len(r.Program.Secrets) > 0}
+	return rowState{hookRow, r.Enabled, r.Trusted, r.TurnOn, r.Program != nil && len(r.Program.Secrets) > 0, r.Gaps > 0}
 }
 
 func newHooksCmd() *cobra.Command {
@@ -117,7 +123,7 @@ func newHooksCmd() *cobra.Command {
 			product.Command + " guide hooks`.",
 	}
 	cmd.AddCommand(newHooksListCmd(), newHooksShowCmd(), newHooksAddCmd(false), newHooksAddCmd(true), newHooksDeleteCmd(),
-		newHooksTrustCmd(), newHooksPauseCmd(false), newHooksPauseCmd(true), newHooksFireCmd(), newLogsCmd(true), newReportCmd(true))
+		newHooksTrustCmd(), newHooksPauseCmd(false), newHooksPauseCmd(true), newHooksFireCmd(), newLogsCmd(true), newReportCmd(true), newDismissCmd(true))
 	return cmd
 }
 
@@ -187,6 +193,7 @@ func hookInfo(cmd *cobra.Command, a *engine.App, status *runstatus.Status, x eng
 	} else {
 		row.Enabled, row.Rate, row.Folder = c.Enabled, c.Rate, c.WorkFolder
 		row.Staleness, row.Timeout = settings.DurationText(c.Staleness), settings.DurationText(c.Timeout)
+		row.EachRun, row.CatchUpWindow = eachRunOf(c.RunConfig)
 		rd := a.Assess(x)
 		var why []string
 		for _, p := range rd.Problems {
@@ -208,6 +215,9 @@ func hookInfo(cmd *cobra.Command, a *engine.App, status *runstatus.Status, x eng
 	}
 	row.TurnOn = a.NeedsTurnOn(x)
 	e := status.Entry(x.Name())
+	if row.EachRun == settings.EachRunStandsAlone {
+		row.Gaps = e.Gaps
+	}
 	row.LastRun, row.Health, row.Summary, row.Actions = e.LastRun, e.Health, e.Summary, origin{}.actions(row.rowState())
 	return row
 }
@@ -225,7 +235,7 @@ func newHooksShowCmd() *cobra.Command {
 					return HookDetail{}, err
 				}
 				status, _ := runstatus.Load(a.Layout.RunStatus())
-				d := HookDetail{HookInfo: hookInfo(cmd, a, status, x), Source: x.Source()}
+				d := HookDetail{HookInfo: hookInfo(cmd, a, status, x), Source: x.Source(), GapList: gapList(cmd, a, x)}
 				if w, err := a.FindWatcher(d.On.Watcher); err == nil {
 					info := watcherInfo(a, w, nil)
 					d.Watcher = &info
@@ -243,13 +253,15 @@ func newHooksShowCmd() *cobra.Command {
 			if d.Untrusted != "" {
 				fmt.Fprintf(out, "            %s\n", d.Untrusted)
 			}
-			fmt.Fprintf(out, "  staleness %s\n  timeout   %s\n  rate      %d an hour\n", d.Staleness, d.Timeout, d.Rate)
+			fmt.Fprintf(out, "  staleness %s\n  timeout   %s\n  rate      %d an hour\n  each run  %s\n", d.Staleness, d.Timeout, d.Rate,
+				eachRunText(d.EachRun, d.CatchUpWindow))
 			if d.Problem != "" {
 				fmt.Fprintf(out, "  problem   %s\n", d.Problem)
 			}
 			if l := d.LastRun; l != nil {
 				fmt.Fprintf(out, "  last run  %s %s\n", l.Outcome, l.StartedAt.Local().Format("Mon Jan 2 15:04"))
 			}
+			printGaps(out, d.GapList)
 			fmt.Fprintf(out, "\n%s", d.Source)
 			return nil
 		}),

@@ -15,6 +15,9 @@
 //   - A routine never overlaps itself: while its run (queued or running) is
 //     going, its next slot isn't handled, so it waits, and is missed once it's
 //     past its staleness.
+//   - A routine whose runs stand alone (EachMissed) has every slot it missed
+//     recorded, one by one, back to its window; one whose runs supersede
+//     has only the latest (one missed record says all there is to say).
 //   - With no history (first start), only a slot within its staleness runs.
 //   - Disabled routines don't run and don't build up a backlog.
 //
@@ -47,6 +50,10 @@ type Job struct {
 	Enabled   bool
 	// Parallel runs alongside other runs instead of in the queue.
 	Parallel bool
+	// EachMissed records every slot missed since the last one handled, back
+	// to Window, not only the latest: its runs stand alone.
+	EachMissed bool
+	Window     time.Duration
 }
 
 // Scheduler runs due jobs. All callbacks are required.
@@ -150,6 +157,11 @@ func (s *Scheduler) Tick(ctx context.Context) error {
 		if !seen {
 			last = now.Add(-j.Staleness) // first start: only catch up within staleness
 			state.setTime(j.Name, trigger.Schedule, last)
+		}
+		if j.EachMissed {
+			for _, missed := range missedSlots(sched, last, now, j.Window) {
+				s.Missed(j.Name, trigger.New(trigger.Schedule, missed), now.Sub(missed))
+			}
 		}
 		slot := latestSlot(sched, last, now)
 		if slot.IsZero() {
@@ -273,6 +285,22 @@ func (s *Scheduler) done(name string) {
 func (s *Scheduler) Wait() { s.runs.Wait() }
 
 // latestSlot is the most recent firing in (after, now], or zero.
+// missedSlots are the slots after after, back to window before now, that
+// come before the latest one (latestSlot's to handle).
+func missedSlots(sched cron.Schedule, after, now time.Time, window time.Duration) []time.Time {
+	if from := now.Add(-window); after.Before(from) {
+		after = from
+	}
+	var slots []time.Time
+	for t := sched.Next(after); !t.After(now); t = sched.Next(t) {
+		slots = append(slots, t)
+	}
+	if len(slots) == 0 {
+		return nil
+	}
+	return slots[:len(slots)-1]
+}
+
 func latestSlot(sched cron.Schedule, after, now time.Time) time.Time {
 	var latest time.Time
 	for t := sched.Next(after); !t.After(now); t = sched.Next(t) {
