@@ -361,6 +361,7 @@ func qualify(o origin, v any) {
 		o.of(&v.Notification)
 		o.of(&v.Routine)
 		o.of(&v.Run)
+		o.of(&v.Watcher)
 	case *AckOutput:
 		for i := range v.Acknowledged {
 			qualify(o, &v.Acknowledged[i])

@@ -283,7 +283,7 @@ func TestRecordRunKeepsItsID(t *testing.T) {
 		t.Fatalf("a new one: %s %v", id, err)
 	}
 	f, _ := notifications.Load(a.Layout.Notifications())
-	if len(f.Notifications) != 2 || f.Notifications[0].Run != old.ID || f.Notifications[1].Run != id {
+	if len(f.Notifications) != 1 || f.Notifications[0].Run != old.ID {
 		t.Fatalf("%+v", f.Notifications)
 	}
 }

@@ -126,14 +126,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// A click on one of the app's notifications: its link, opened by the
-    /// system's default handler; the run it's about, in its routine's (or
-    /// hook's) screen; an update's, Updates (what's new); setup's, Setup; or the app
+    /// system's default handler; the routine or hook it's about, in its
+    /// screen (on its run, if any); a watcher's, its screen; an update's, Updates (what's new); setup's, Setup; or the app
     /// (Routines), in the app's window.
     private func show(_ click: Components.Schemas.ClickOutput) {
         if click.action == .open_hyphen_url, let link = click.url, let url = URL(string: link) {
             NSWorkspace.shared.open(url)
         } else if click.action == .show_hyphen_run, let routine = click.routine {
             window?.show(click.hook == true ? .hook(routine) : .routine(routine), run: click.run)
+        } else if click.action == .show_hyphen_watcher, let watcher = click.watcher {
+            window?.show(.watcher(watcher))
         } else if click.action == .show_hyphen_updates {
             window?.show(.updates)
         } else if click.action == .show_hyphen_setup {

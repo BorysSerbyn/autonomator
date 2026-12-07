@@ -263,9 +263,10 @@ func (t *Tray) openRun(id string) {
 }
 
 // showClick shows what a click on one of the app's notifications should:
-// the link it's about (open-url), the run it's about in its routine's or
-// hook's screen (its report when it names neither), an update's Updates,
-// or the app (its routines), as automator-ui's click does.
+// the link it's about (open-url), the routine or hook it's about in its
+// screen, on its run if any (the run's report when it names neither), a
+// watcher's screen, an update's Updates, or the app (its routines), as
+// automator-ui's click does.
 func (t *Tray) showClick(click cli.ClickOutput) {
 	if click.Action == "open-url" && click.URL != "" {
 		if err := t.openURL(click.URL); err != nil {
@@ -273,7 +274,7 @@ func (t *Tray) showClick(click cli.ClickOutput) {
 		}
 		return
 	}
-	if click.Action == "show-run" && click.Run != "" {
+	if click.Action == "show-run" && click.Run+click.Routine != "" {
 		switch {
 		case click.Routine == "":
 			t.openRun(click.Run)
@@ -282,6 +283,10 @@ func (t *Tray) showClick(click cli.ClickOutput) {
 		default:
 			t.open(Window{Kind: RoutineWindow, Routine: click.Routine, Run: click.Run})
 		}
+		return
+	}
+	if click.Action == "show-watcher" && click.Watcher != "" {
+		t.open(Window{Kind: WatcherWindow, Routine: click.Watcher})
 		return
 	}
 	if click.Action == "show-updates" {

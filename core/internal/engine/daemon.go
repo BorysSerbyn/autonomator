@@ -210,6 +210,7 @@ func (a *App) Daemon(ctx context.Context) error {
 		if err := syncWaiting(a.Layout, time.Now()); err != nil {
 			logf("run status: notifications waiting: %v", err)
 		}
+		notifyTurnedRed(a, time.Now())
 		if time.Since(lastPrune) > time.Hour {
 			if cur, err := reload(); err == nil {
 				pruneHistory(cur)

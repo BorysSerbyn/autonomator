@@ -135,13 +135,15 @@ func (n Notification) DisplayTitle() string {
 // ClickOutput is `notifications open --json`: what a click shows.
 type ClickOutput struct {
 	Notification string `json:"notification"`
-	// Action is open-url, show-run (Routine's Run), show-updates (the
-	// window's Updates), show-setup (the window's Setup) or show-app.
+	// Action is open-url, show-run (Routine, on its Run if any),
+	// show-watcher (Watcher), show-updates (the window's Updates),
+	// show-setup (the window's Setup) or show-app.
 	Action  string `json:"action"`
 	Routine string `json:"routine,omitempty"`
 	Run     string `json:"run,omitempty"`
 	// Hook is true when Routine names a hook.
-	Hook bool `json:"hook,omitempty"`
+	Hook    bool   `json:"hook,omitempty"`
+	Watcher string `json:"watcher,omitempty"`
 	// URL is what open-url opens (a link the notification is about).
 	URL string `json:"url,omitempty"`
 }

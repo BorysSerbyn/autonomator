@@ -19,7 +19,7 @@
               "app",
               "run"
             ],
-            "description": "Kind is \"failure\" (a run that failed, needs a sign-in, or was skipped\nor missed), \"app\" (about the app, e.g. an update) or \"run\" (a\nroutine's or hook's own, asked for in its run: a plugin's, such as\nnotify_me's, or a program's through $PA_NOTIFY)."
+            "description": "Kind is \"failure\" (a routine, hook or watcher that turned red), \"app\"\n(about the app, e.g. an update) or \"run\" (a routine's or hook's own,\nasked for in its run: a plugin's, such as notify_me's, or a program's\nthrough $PA_NOTIFY)."
           },
           "title": {
             "type": "string"
@@ -37,6 +37,10 @@
           "hook": {
             "type": "boolean",
             "description": "Hook is true when Routine names a hook, not a routine."
+          },
+          "watcher": {
+            "type": "string",
+            "description": "Watcher is the watcher it's about, if any."
           },
           "update": {
             "type": "boolean",

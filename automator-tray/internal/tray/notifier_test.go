@@ -212,3 +212,18 @@ func TestAClickOnAHooksRunOrAnUnnamedOne(t *testing.T) {
 	tr.Desk().Invoked(n.find("Updated to v2.2.0"), "default")
 	eventually(t, "the run's report", func() bool { return f.hasRun("runs show r-10 --open") })
 }
+
+// A click on one about a routine with no run opens its screen; one about a
+// watcher, the watcher's.
+func TestAClickOnARoutineOrAWatcher(t *testing.T) {
+	f := newFakeCLI(t)
+	f.answer("notifications list --pending --json", pending)
+	f.answer("notifications open n1 --json", `{"notification":"n1","action":"show-run","routine":"standup"}`)
+	f.answer("notifications open n2 --json", `{"notification":"n2","action":"show-watcher","watcher":"keys"}`)
+	tr, _, n, w := newTray(t, f)
+	tr.notifier.deliver()
+	tr.Desk().Invoked(n.find("standup failed"), "default")
+	eventually(t, "the routine", func() bool { return w.has(Window{Kind: RoutineWindow, Routine: "standup"}) })
+	tr.Desk().Invoked(n.find("Updated to v2.2.0"), "default")
+	eventually(t, "the watcher", func() bool { return w.has(Window{Kind: WatcherWindow, Routine: "keys"}) })
+}

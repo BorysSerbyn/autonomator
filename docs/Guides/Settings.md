@@ -23,7 +23,7 @@ autono settings reset llm.backend         # back to the default
 | `history.retention-days` | `90` | How long run history and logs are kept |
 | `notifications.max-kept` | `200` | How many of the app's notifications are kept, the newest (at least 50); ones waiting for you to acknowledge them are kept besides |
 | `notifications.retention-days` | `30` | How long the app's notifications are kept; ones waiting for you to acknowledge them are kept until you do |
-| `runs.failure-notifications` | `true` | The app's own notification when a run fails, needs a sign-in, is missed or skipped |
+| `runs.failure-notifications` | `true` | The app's own notification when a routine, hook or watcher turns red |
 | `plugins.open-apps` | `true` | Keep open the apps plugins need (iMCP, say): the scheduler opens one in the background while a routine or hook that's on uses it. Off, setup says when one isn't running |
 | `memories.max-chars` | `4000` | How much each memories file may hold |
 | `update.auto` | `true` | Install new releases by themselves, as soon as no routine or hook is running (also the switch in **Updates**); see [[Guides/Getting started#Update\|Update]] |

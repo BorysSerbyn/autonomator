@@ -214,7 +214,7 @@ func forOccurrence(run runstatus.Run, o trigger.Occurrence) runstatus.Run {
 }
 
 // recordRun records how a run ended, or why it never ran: in run status, in
-// history, and as a notification when it failed (see addFailureNotification).
+// history, notifying what turned red.
 // res is nil for a run that didn't get as far as its kind's run.
 func recordRun(a *App, name string, occ trigger.Occurrence, run runstatus.Run, res *RunResult) {
 	run = forOccurrence(run, occ)
@@ -237,7 +237,7 @@ func recordRun(a *App, name string, occ trigger.Occurrence, run runstatus.Run, r
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not save run history:", err)
 	}
-	addFailureNotification(a, name, run)
+	notifyTurnedRed(a, time.Now())
 }
 
 func runOutcome(started, finished time.Time, res *RunResult, runErr error) runstatus.Run {

@@ -161,29 +161,60 @@ func (failingBackend) Run(context.Context, agent.Job) (*agent.Output, error) {
 	return nil, errors.New("the model fell over")
 }
 
-func TestFailureNotification(t *testing.T) {
+func TestTurningRedNotifiesOnce(t *testing.T) {
 	a, set := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
-	enginetest.UseBackend(t, failingBackend{})
 	r, _ := set.Find("r")
-	if _, err := a.Execute(context.Background(), set, r, engine.RunOptions{}); err == nil {
-		t.Fatal("run should fail")
+	run := func(b agent.Backend, opts engine.RunOptions) {
+		enginetest.UseBackend(t, b)
+		_, _ = a.Execute(context.Background(), set, r, opts)
 	}
-	f, _ := notifications.Load(a.Layout.Notifications())
-	if len(f.Notifications) != 1 || f.Notifications[0].Kind != notifications.KindFailure || f.Notifications[0].Title != "r failed" ||
-		!strings.Contains(f.Notifications[0].Body, "fell over") || f.Notifications[0].Run == "" {
-		t.Fatalf("failure notification: %+v", f.Notifications)
+	count := func(want int) []notifications.Notification {
+		t.Helper()
+		f, _ := notifications.Load(a.Layout.Notifications())
+		if len(f.Notifications) != want {
+			t.Fatalf("%d notifications, want %d: %+v", len(f.Notifications), want, f.Notifications)
+		}
+		return f.Notifications
 	}
+	run(failingBackend{}, engine.RunOptions{})
+	n := count(1)[0]
+	if last := enginetest.LastRun(a, "r"); n.Kind != notifications.KindFailure || n.Title != "r failed" ||
+		!strings.Contains(n.Body, "fell over") || n.Routine != "r" || n.Hook || last == nil || n.Run != last.ID {
+		t.Fatalf("notification: %+v", n)
+	}
+	run(failingBackend{}, engine.RunOptions{})
+	count(1)
+	enginetest.Load(t, a.Layout.Config()).NotifyTurnedRed(time.Now())
+	count(1)
+	run(&enginetest.Backend{}, engine.RunOptions{})
+	run(failingBackend{}, engine.RunOptions{})
+	count(2)
+	run(&enginetest.Backend{}, engine.RunOptions{})
+	run(failingBackend{}, engine.RunOptions{DryRun: true})
+	count(2)
 	enginetest.Set(t, a.Layout.Config(), "runs.failure-notifications", "false")
-	_, _ = a.Execute(context.Background(), set, r, engine.RunOptions{})
-	if f, _ := notifications.Load(a.Layout.Notifications()); len(f.Notifications) != 1 {
-		t.Fatal("notified with runs.failure-notifications off")
+	run(failingBackend{}, engine.RunOptions{})
+	count(2)
+}
+
+func TestTurningRedForAnyReason(t *testing.T) {
+	a, _ := enginetest.Fixture(t, nil, nil)
+	now := time.Now()
+	_ = runstatus.Sync(a.Layout.RunStatus(), map[string]runstatus.Setup{
+		"broken": {Enabled: true, Problem: "its file doesn't parse"},
+		"h":      {Enabled: true, Hook: true, Watcher: "keys", WatcherProblem: "keys is failing: gone"},
+	}, now)
+	a.NotifyTurnedRed(now)
+	f, _ := notifications.Load(a.Layout.Notifications())
+	byTitle := map[string]notifications.Notification{}
+	for _, n := range f.Notifications {
+		byTitle[n.Title] = n
 	}
-	// Dry runs record nothing, notifications included.
-	_ = os.Remove(a.Layout.Notifications())
-	enginetest.Set(t, a.Layout.Config(), "runs.failure-notifications", "true")
-	_, _ = a.Execute(context.Background(), set, r, engine.RunOptions{DryRun: true})
-	if f, _ := notifications.Load(a.Layout.Notifications()); len(f.Notifications) != 0 {
-		t.Fatal("a dry run notified")
+	if n := byTitle["broken can't be scheduled"]; len(f.Notifications) != 2 || n.Routine != "broken" || n.Run != "" || n.Body != "its file doesn't parse" {
+		t.Fatalf("notifications: %+v", f.Notifications)
+	}
+	if n := byTitle["keys is failing: gone (h listens to it)"]; n.Watcher != "keys" || n.Routine != "" {
+		t.Fatalf("watcher's: %+v", f.Notifications)
 	}
 }
 

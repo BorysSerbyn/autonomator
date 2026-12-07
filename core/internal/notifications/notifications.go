@@ -1,11 +1,10 @@
-// Package notifications keeps the app's own notifications (runs that
-// failed, needed a sign-in, were skipped or missed; updates; setup with
-// steps left) for frontends
-// to deliver. The core only records them; frontends ask for the pending ones
+// Package notifications keeps the app's own notifications (a routine,
+// hook or watcher that turned red; updates; setup with steps left) for
+// frontends to deliver. The core only records them; frontends ask for the pending ones
 // (`autono notifications list --pending --json`), show them (automator-ui
 // as desktop notifications), mark them delivered, and on a click run
-// `autono notifications open <id>`, which says what to show: the run it's
-// about, in its routine's window, or the app.
+// `autono notifications open <id>`, which says what to show: the run,
+// routine, hook or watcher it's about, or the app.
 //
 // It also keeps the notifications a routine or hook asked the app for in
 // its run (kind run: a plugin's, through pluginapi.Host.Notify, or a
@@ -40,7 +39,7 @@ const SchemaVersion = 1
 
 // Kinds of notification.
 const (
-	// KindFailure is a run that failed, needs a sign-in, or was skipped or missed.
+	// KindFailure is a routine, hook or watcher that turned red.
 	KindFailure = "failure"
 	// KindApp is about the app itself (an update installed, or failed;
 	// setup with steps left).
@@ -55,8 +54,8 @@ const (
 
 // Sources: what made a notification.
 const (
-	// SourceSystem is the app's own (kinds failure and app): a run that
-	// failed, needed a sign-in, was skipped or missed; an update; setup.
+	// SourceSystem is the app's own (kinds failure and app): a routine,
+	// hook or watcher that turned red; an update; setup.
 	SourceSystem = "system"
 	// SourceRun is what a routine or hook asked for in its run (kind run).
 	SourceRun = "run"
@@ -84,10 +83,10 @@ type File struct {
 type Notification struct {
 	ID string    `json:"id"`
 	At time.Time `json:"at"`
-	// Kind is "failure" (a run that failed, needs a sign-in, or was skipped
-	// or missed), "app" (about the app, e.g. an update) or "run" (a
-	// routine's or hook's own, asked for in its run: a plugin's, such as
-	// notify_me's, or a program's through $PA_NOTIFY).
+	// Kind is "failure" (a routine, hook or watcher that turned red), "app"
+	// (about the app, e.g. an update) or "run" (a routine's or hook's own,
+	// asked for in its run: a plugin's, such as notify_me's, or a program's
+	// through $PA_NOTIFY).
 	Kind  string `json:"kind" jsonschema:"enum=failure,enum=app,enum=run"`
 	Title string `json:"title"`
 	Body  string `json:"body,omitempty"`
@@ -96,6 +95,8 @@ type Notification struct {
 	Run     string `json:"run,omitempty"`
 	// Hook is true when Routine names a hook, not a routine.
 	Hook bool `json:"hook,omitempty"`
+	// Watcher is the watcher it's about, if any.
+	Watcher string `json:"watcher,omitempty"`
 	// Update is true when it's about an update (one installed, or failed):
 	// a click shows the app's updates.
 	Update bool `json:"update,omitempty"`
@@ -135,9 +136,9 @@ func (n Notification) Source() string {
 // source and whether it waits, so frontends needn't work them out.
 type ListedNotification struct {
 	Notification
-	// Source is "system" (the app's own: a run that failed, needs a
-	// sign-in, was skipped or missed; an update; setup) or "run" (what a
-	// routine or hook asked for in its run).
+	// Source is "system" (the app's own: a routine, hook or watcher that
+	// turned red; an update; setup) or "run" (what a routine or hook asked
+	// for in its run).
 	Source string `json:"source" jsonschema:"enum=system,enum=run"`
 	// Waiting is true while it waits for me to acknowledge it.
 	Waiting bool `json:"waiting"`

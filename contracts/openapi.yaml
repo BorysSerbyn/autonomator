@@ -158,14 +158,16 @@ components:
         action:
           description: |-
             Action is what to show: open-url (the notification has a link: open
-            URL with the system's default handler), show-run (it's about a run: its
-            routine's window, on that run), show-updates (about an update: the
+            URL with the system's default handler), show-run (it's about a routine
+            or hook: its window, on its run if there's one), show-watcher (about a
+            watcher: its window), show-updates (about an update: the
             app's updates, its window's Updates), show-setup (about setup having
             steps left: its window's Setup) or show-app (about the app itself: the
             app).
           enum:
             - open-url
             - show-run
+            - show-watcher
             - show-updates
             - show-setup
             - show-app
@@ -182,6 +184,9 @@ components:
           type: string
         url:
           description: 'URL, for open-url: an http or https link.'
+          type: string
+        watcher:
+          description: Watcher, for show-watcher.
           type: string
       required:
         - notification
@@ -903,10 +908,10 @@ components:
           type: string
         kind:
           description: |-
-            Kind is "failure" (a run that failed, needs a sign-in, or was skipped
-            or missed), "app" (about the app, e.g. an update) or "run" (a
-            routine's or hook's own, asked for in its run: a plugin's, such as
-            notify_me's, or a program's through $PA_NOTIFY).
+            Kind is "failure" (a routine, hook or watcher that turned red), "app"
+            (about the app, e.g. an update) or "run" (a routine's or hook's own,
+            asked for in its run: a plugin's, such as notify_me's, or a program's
+            through $PA_NOTIFY).
           enum:
             - failure
             - app
@@ -927,9 +932,9 @@ components:
           type: boolean
         source:
           description: |-
-            Source is "system" (the app's own: a run that failed, needs a
-            sign-in, was skipped or missed; an update; setup) or "run" (what a
-            routine or hook asked for in its run).
+            Source is "system" (the app's own: a routine, hook or watcher that
+            turned red; an update; setup) or "run" (what a routine or hook asked
+            for in its run).
           enum:
             - system
             - run
@@ -954,6 +959,9 @@ components:
         waiting:
           description: Waiting is true while it waits for me to acknowledge it.
           type: boolean
+        watcher:
+          description: Watcher is the watcher it's about, if any.
+          type: string
       required:
         - id
         - at
@@ -1206,10 +1214,10 @@ components:
           type: string
         kind:
           description: |-
-            Kind is "failure" (a run that failed, needs a sign-in, or was skipped
-            or missed), "app" (about the app, e.g. an update) or "run" (a
-            routine's or hook's own, asked for in its run: a plugin's, such as
-            notify_me's, or a program's through $PA_NOTIFY).
+            Kind is "failure" (a routine, hook or watcher that turned red), "app"
+            (about the app, e.g. an update) or "run" (a routine's or hook's own,
+            asked for in its run: a plugin's, such as notify_me's, or a program's
+            through $PA_NOTIFY).
           enum:
             - failure
             - app
@@ -1241,6 +1249,9 @@ components:
           description: |-
             URL is a link (http or https) a click on it opens (`notifications
             open`: open-url); only kind run has one.
+          type: string
+        watcher:
+          description: Watcher is the watcher it's about, if any.
           type: string
       required:
         - id

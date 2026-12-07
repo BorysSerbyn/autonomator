@@ -34,7 +34,7 @@ type Notifications struct {
 	cli   cli.CLI
 	async Async
 	now   func() time.Time
-	// show shows what a click on one says to (show-run, show-updates,
+	// show shows what a click on one says to (show-run, show-watcher, show-updates,
 	// show-setup, show-app) in the app's window; openURL opens an open-url's
 	// link.
 	show    func(cli.ClickOutput)

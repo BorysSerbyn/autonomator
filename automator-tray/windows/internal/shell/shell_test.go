@@ -320,13 +320,16 @@ func TestTemplateUpdatesClosesBackToWhereTheWindowWas(t *testing.T) {
 }
 
 // A click on a notification in Notifications shows what it's about, as the
-// tray's click does: the run in its routine's or hook's screen, opened on
-// top of Notifications (Back goes to it); Updates, Setup or Routines.
+// tray's click does: the routine or hook in its screen (on its run, if
+// any), a watcher's screen, opened on top of Notifications (Back goes to
+// it); Updates, Setup or Routines.
 func TestNotificationClicksOpenTheirScreens(t *testing.T) {
 	for click, want := range map[cli.ClickOutput]tray.Window{
 		{Action: "show-run", Routine: "standup", Run: "standup/r1"}:            {Kind: tray.RoutineWindow, Routine: "standup", Run: "standup/r1"},
 		{Action: "show-run", Routine: "open-meet", Hook: true, Run: "open/r2"}: {Kind: tray.HookWindow, Routine: "open-meet", Run: "open/r2"},
 		{Action: "show-run", Run: "r3"}:                                        {Kind: tray.RoutinesWindow},
+		{Action: "show-run", Routine: "standup"}:                               {Kind: tray.RoutineWindow, Routine: "standup"},
+		{Action: "show-watcher", Watcher: "keys"}:                              {Kind: tray.WatcherWindow, Routine: "keys"},
 		{Action: "show-updates"}:                                               {Kind: tray.UpdatesWindow},
 		{Action: "show-setup"}:                                                 {Kind: tray.SetupWindow},
 		{Action: "show-app"}:                                                   {Kind: tray.RoutinesWindow},
