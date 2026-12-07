@@ -173,6 +173,10 @@ func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	apps.broken = true
+	// An app that doesn't start is waited for only briefly here.
+	orig := appStartWait
+	appStartWait = 300 * time.Millisecond
+	t.Cleanup(func() { appStartWait = orig })
 	k.keep(context.Background(), a, now)
 	if !slices.Equal(apps.openedApps(), []string{app.Path}) {
 		t.Fatalf("opened %v", apps.openedApps())

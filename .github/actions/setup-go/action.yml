@@ -1,0 +1,34 @@
+name: Set up Go, with its caches
+description: >
+  Go from the given go.mod, with its module and build caches restored. The
+  setup-go action's own cache looks for a go.sum at the root, where there's
+  none, so it's off; here each job keeps its caches under a key of its own
+  (its OS and job, and the modules), so jobs building different things don't
+  overwrite each other's. A key is saved once per set of modules: the
+  dependencies (cgo's included: Fyne, GLFW) come from it, and the
+  repository's own packages compile.
+inputs:
+  go-version-file:
+    description: The go.mod whose Go version to set up
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v5
+      with:
+        go-version-file: ${{ inputs.go-version-file }}
+        cache: false
+    - id: dirs
+      shell: bash
+      run: |
+        {
+          echo 'paths<<EOF'
+          go env GOCACHE
+          go env GOMODCACHE
+          echo EOF
+        } >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v4
+      with:
+        path: ${{ steps.dirs.outputs.paths }}
+        key: go-${{ runner.os }}-${{ github.job }}-${{ hashFiles('**/go.sum') }}
+        restore-keys: go-${{ runner.os }}-${{ github.job }}-

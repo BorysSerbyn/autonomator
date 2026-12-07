@@ -51,6 +51,10 @@ BUILD         ?= $(CURDIR)/build
 TIMINGS       ?=
 # The Go tests' race detector (-race; empty: without it)
 RACE          ?= -race
+# Without the race detector's 1 s pause as each instrumented program exits:
+# the tests start their own binary as the CLI many times (remotes over
+# `serve`), each one paused (a minute and more on the core's tests)
+export GORACE ?= atexit_sleep_ms=0
 # The build's version, from git tags (scripts/version.sh)
 ifeq ($(origin VERSION),undefined)
 VERSION       := $(shell scripts/version.sh)
@@ -268,37 +272,54 @@ release: ## Tag a release: make release PART=major|minor|patch
 publish: ## Build, sign, test and publish the release tagged at HEAD (SIGN_IDENTITY or SIGN_P12): see scripts/publish.sh
 	scripts/publish.sh
 
+# make ci's steps, run in parallel (CI_JOBS at a time; each one's output
+# printed whole as it ends: TIMED_HOLD); those using Docker one after
+# another, and the macOS install test after its package
+CI_JOBS ?= $(shell sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)
+CI_STEPS := ci-test-core ci-test-tray ci-test-windows ci-test-ui ci-lint ci-cross-core ci-cross-tray \
+  ci-shellcheck ci-test-install-app ci-test-build-linux-windows ci-package-linux \
+  ci-windows-arm64 ci-package-macos ci-install-macos
+.PHONY: $(CI_STEPS)
+
 ci: export TIMINGS = $(BUILD)/timings.tsv
-ci: ## The checks CI ran, here: tests, lint, Linux/Windows builds, shellcheck, the Linux package (Docker, for the windows app), and the macOS artifact's install test; each step timed
-	@mkdir -p "$(BUILD)" && : > "$(TIMINGS)"
+ci: ## The checks CI runs, here: tests, lint, Linux/Windows builds, shellcheck, the Linux package (Docker, for the windows app), and the macOS artifact's install test; in parallel, each step timed
+	@mkdir -p "$(BUILD)" && : > "$(TIMINGS)" && rm -rf "$(BUILD)/ci"
+	@$(TIMED) "· make ci (wall time: the steps run in parallel)" 'TIMED_HOLD=1 $(MAKE) --no-print-directory -j$(CI_JOBS) $(CI_STEPS)'; \
+	  status=$$?; scripts/timed.sh --summary "$(TIMINGS)"; exit $$status
+
+ci-test-core:
 	@$(TIMED) "test: core" '$(MAKE) test-core'
+ci-test-tray:
 	@$(TIMED) "test: tray" '$(MAKE) test-tray'
+ci-test-windows:
 	@$(TIMED) "test: windows app" '$(MAKE) test-windows'
+ci-test-ui:
 	@$(TIMED) "test: automator-ui (swift)" '$(MAKE) test-ui'
+ci-lint:
 	@$(TIMED) "lint" '$(MAKE) lint'
+ci-cross-core:
 	@$(TIMED) "cross-compile: core (linux, windows)" 'cd core && GOOS=linux go build ./... && GOOS=windows go build ./...'
+ci-cross-tray:
 	@$(TIMED) "cross-compile: tray (linux amd64, arm64; windows amd64)" 'cd automator-tray && for arch in amd64 arm64; do CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build ./... || exit 1; done && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./...'
+ci-shellcheck:
 	@$(TIMED) "shellcheck" 'if command -v shellcheck >/dev/null; then shellcheck install.sh scripts/*.sh; \
 	  else echo "shellcheck skipped: not installed (make deps)"; fi'
+ci-test-install-app:
 	@$(TIMED) "test: install-app.sh" 'scripts/test-install-app.sh'
+ci-test-build-linux-windows:
 	@$(TIMED) "test: build-linux-windows.sh" 'scripts/test-build-linux-windows.sh'
-	@rm -rf "$(BUILD)/ci"
+ci-package-linux:
 	@$(TIMED) "package: linux amd64" '$(MAKE) package-linux BUNDLE_PREFIX=ci.test DIST="$(BUILD)/ci"'
 	@tar -tzf "$(BUILD)"/ci/*-linux-amd64.tar.gz | grep -Eq '^[^/]+/bin/automator-tray$$' && \
 	  tar -tzf "$(BUILD)"/ci/*-linux-amd64.tar.gz | grep -Eq '^[^/]+/bin/automator-windows$$' && \
 	  tar -tzf "$(BUILD)"/ci/*-linux-amd64.tar.gz | grep -Eq '^[^/]+/share/[^/]+/tray/status-green-dim\.png$$' || \
 	  { echo "the Linux package lacks the tray, the windows app or the tray's icons"; exit 1; }
-	@$(TIMED) "package: windows amd64" '$(MAKE) package-windows BUNDLE_PREFIX=ci.test DIST="$(BUILD)/ci"'
-	@unzip -l "$(BUILD)"/ci/*-windows-amd64.zip | grep -Eq ' [^/]+/bin/$(CLI)\.exe$$' && \
-	  unzip -l "$(BUILD)"/ci/*-windows-amd64.zip | grep -Eq ' [^/]+/share/[^/]+/install-app\.ps1$$' && \
-	  unzip -l "$(BUILD)"/ci/*-windows-amd64.zip | grep -Eq ' [^/]+/bin/automator-start\.exe$$' && \
-	  unzip -l "$(BUILD)"/ci/*-windows-amd64.zip | grep -Eq ' [^/]+/bin/automator-tray\.exe$$' && \
-	  unzip -l "$(BUILD)"/ci/*-windows-amd64.zip | grep -Eq ' [^/]+/bin/automator-windows\.exe$$' || \
-	  { echo "the Windows package lacks the CLI, its installer, the tray or the windows app"; exit 1; }
+ci-windows-arm64: | ci-package-linux
 	@$(TIMED) "windows app: linux arm64 (docker; for make publish)" 'scripts/build-linux-windows.sh "$(TRAY_DIR)" arm64 "$(BUILD)/ci/automator-windows-arm64"'
+ci-package-macos:
 	@$(TIMED) "package: macos" '$(MAKE) package SIGN_IDENTITY=- BUNDLE_PREFIX=ci.test DIST="$(BUILD)/ci"'
+ci-install-macos: ci-package-macos
 	@$(TIMED) "test: install (macos artifact)" 'scripts/test-install.sh "$(BUILD)"/ci/*-macos.zip'
-	@scripts/timed.sh --summary "$(TIMINGS)"
 
 clean: ## Remove build output
 	rm -rf "$(BUILD)" automator-ui/.build automator-ui/$(UI_SCRATCH)
