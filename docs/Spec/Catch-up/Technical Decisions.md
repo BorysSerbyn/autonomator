@@ -22,8 +22,8 @@ Twenty gaps is about four working weeks of a daily routine: enough for a holiday
 - **One batch per press**: a button to press four times for what one press should do
 - **Stopping at the first failure**: one bad day would hold every other day back
 
-## Decision: occurrences are recorded one by one only when runs are separate
-For runs that supersede, one "missed" says all there is to say; for separate ones, each missed occurrence is a result that's missing, so each needs its record to be caught up. Recording them only when it matters keeps history as it is for everything else.
+## Decision: occurrences are recorded one by one only when runs stand alone
+For runs that supersede, one "missed" says all there is to say; for ones that stand alone, each missed occurrence is a result that's missing, so each needs its record to be caught up. Recording them only when it matters keeps history as it is for everything else.
 
 ### Rejected
 - **Every missed occurrence for everything**: a laptop closed for a week fills an hourly routine's history with misses nobody will act on
