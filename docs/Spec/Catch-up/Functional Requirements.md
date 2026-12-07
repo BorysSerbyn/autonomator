@@ -4,7 +4,7 @@ Some routines and hooks redo the same thing each time (signing in, syncing a mir
 
 ## Words
 - **Occurrence**: one time a routine or hook was due to run: a routine's scheduled time (at any frequency), or the event a hook acted on
-- **Gap**: an occurrence of a routine or hook whose runs are separate from each other, within its catch-up window, that has no successful run: it was missed, failed or needed a sign-in, and hasn't been caught up or dismissed
+- **Gap**: an occurrence of a routine or hook whose runs stand alone, within its catch-up window, that has no successful run: it was missed, failed or needed a sign-in, and hasn't been caught up or dismissed
 
 ## Each run
 - **Each routine, program and hook says how its runs relate** (`each-run`): `supersedes-previous` (a run that works makes the earlier ones that didn't irrelevant) or `stands-alone` (each run's result is its own, so a later success doesn't make up for an earlier failure). The default is `supersedes-previous`, as before
@@ -12,7 +12,7 @@ Some routines and hooks redo the same thing each time (signing in, syncing a mir
 - **Shown** on its screen beside its schedule (or what it acts on), in words: "Each run replaces the last" or "Each run stands on its own"
 
 ## Gaps
-- **Every occurrence counts** for one whose runs are separate: each one missed while the computer was asleep or off is recorded on its own, and so is each run that failed or needed a sign-in
+- **Every occurrence counts** for one whose runs stand alone: each one missed while the computer was asleep or off is recorded on its own, and so is each run that failed or needed a sign-in
 - **Not gaps**: occurrences while it was paused or off, and runs I stopped
 - **The catch-up window** (`catch-up-window`, default 14 days, set like its staleness) bounds them: older occurrences stay in its history but are no longer gaps
 - **A gap closes** when a run of that occurrence succeeds (caught up, or run by hand as of it), or when I dismiss it: one gap, or all of them. Dismissing is kept in its history
@@ -21,7 +21,7 @@ Some routines and hooks redo the same thing each time (signing in, syncing a mir
 
 ## Health
 - **Runs that supersede** keep today's rule: its health is its last run's
-- **Runs that are separate**: its last run failing is red, as for any routine or hook. When its last run succeeded but it has gaps, it's **yellow**, with a reason saying how many and the oldest ("3 runs to catch up, the oldest Mon 1 Dec 09:00"). With no gaps and its last run fine, it's green
+- **Runs that stand alone**: its last run failing is red, as for any routine or hook. When its last run succeeded but it has gaps, it's **yellow**, with a reason saying how many and the oldest ("3 runs to catch up, the oldest Mon 1 Dec 09:00"). With no gaps and its last run fine, it's green
 - **Yellow means something to see to that isn't broken**: a notification to acknowledge, or gaps to catch up. Red still wins; the reason opens its screen on its gaps
 - **Notifications**: turning yellow for gaps notifies nothing (the failure or miss behind a gap already turned it red, which did)
 
