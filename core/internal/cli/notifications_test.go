@@ -52,6 +52,14 @@ func TestNotificationClick(t *testing.T) {
 	if got := click(id); got != (ClickOutput{Notification: id, Action: "show-run", Routine: "r", Run: runID}) {
 		t.Fatalf("run click: %+v", got)
 	}
+	broken := add(notifications.Notification{Kind: notifications.KindFailure, Title: "h can't run", Routine: "h", Hook: true})
+	if got := click(broken); got != (ClickOutput{Notification: broken, Action: "show-run", Routine: "h", Hook: true}) {
+		t.Fatalf("hook click: %+v", got)
+	}
+	watcher := add(notifications.Notification{Kind: notifications.KindFailure, Title: "keys is failing", Watcher: "keys"})
+	if got := click(watcher); got != (ClickOutput{Notification: watcher, Action: "show-watcher", Watcher: "keys"}) {
+		t.Fatalf("watcher click: %+v", got)
+	}
 	link := add(notifications.Notification{Kind: notifications.KindRun, Title: "PR reviewed", URL: "https://github.com/o/r/pull/1", Routine: "r", Run: runID})
 	if got := click(link); got != (ClickOutput{Notification: link, Action: "open-url", URL: "https://github.com/o/r/pull/1"}) {
 		t.Fatalf("link click: %+v", got)

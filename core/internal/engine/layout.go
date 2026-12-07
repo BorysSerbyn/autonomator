@@ -54,6 +54,9 @@ func (l Layout) WatcherState() string { return l.in("watcher-state.json") }
 // RunStatus is the run-status file frontends watch.
 func (l Layout) RunStatus() string { return l.in("run-status.json") }
 
+// Red is what was red when the core last looked, to notify only what turns red.
+func (l Layout) Red() string { return l.in("red.json") }
+
 // Notifications is the notifications file frontends deliver from.
 func (l Layout) Notifications() string { return l.in("notifications.json") }
 

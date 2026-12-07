@@ -1,7 +1,7 @@
 // Package engine is the core behind the autono commands: it loads the
 // config and plugins, resolves routines' settings and readiness, runs them
 // (taking turns, honouring trust and the LLM budgets, recording run status,
-// history and failure notifications) and runs the scheduler. It knows nothing
+// history, and notifications of what turns red) and runs the scheduler. It knows nothing
 // of the command line; internal/cli is its frontend.
 package engine
 

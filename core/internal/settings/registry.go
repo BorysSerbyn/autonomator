@@ -147,7 +147,8 @@ var Registry = []Setting{
 	},
 	{
 		Key: "runs.failure-notifications", Type: TypeBool, Default: true,
-		Description: "Notify me when a run fails, needs a sign-in, or is skipped or missed (clicking one opens the app on the run).",
+		Description: "Notify me when a routine, hook or watcher turns red, once until it's well again (clicking one opens " +
+			"what it's about: the run, if it's about one).",
 	},
 	{
 		Key: "plugins.open-apps", Type: TypeBool, Default: true,

@@ -368,6 +368,23 @@ func (s *Status) Own(now time.Time) *Status {
 	return &own
 }
 
+// Red is what's red on this core, by what it's about: each routine, hook and
+// watcher that makes health error, with the reason it gives.
+func (s *Status) Red(now time.Time) map[string]Reason {
+	red := map[string]Reason{}
+	for _, why := range s.Own(now).Reasons {
+		switch {
+		case why.Watcher != "":
+			red["watcher:"+why.Watcher] = why
+		case why.Hook:
+			red["hook:"+why.Routine] = why
+		case why.Routine != "":
+			red["routine:"+why.Routine] = why
+		}
+	}
+	return red
+}
+
 // turnOnOnly is whether all that's wrong with an entry is that it, or its
 // watcher, isn't trusted: setup's steps list it (its reason is setup's).
 func turnOnOnly(r Routine) bool { return r.TurnOn && r.Problem != "" }

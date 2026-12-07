@@ -99,9 +99,9 @@ func (a *App) ShownHere(r string) func(notifications.Notification) notifications
 	}
 }
 
-// Qualified is a remote's notification as this core shows it: its ID, routine and run qualified by the remote.
+// Qualified is a remote's notification as this core shows it: its ID, routine, run and watcher qualified by the remote.
 func Qualified(r string, n notifications.Notification) notifications.Notification {
-	n.ID, n.Routine, n.Run = remote.Join(r, n.ID), remote.Join(r, n.Routine), remote.Join(r, n.Run)
+	n.ID, n.Routine, n.Run, n.Watcher = remote.Join(r, n.ID), remote.Join(r, n.Routine), remote.Join(r, n.Run), remote.Join(r, n.Watcher)
 	return n
 }
 

@@ -229,9 +229,9 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
 
     /// A notification clicked in Notifications: what the core says it
     /// opens (`notifications open`), as a click on the notification itself
-    /// does: its link, in the default browser; its run, in its routine's
-    /// (or hook's) screen; Updates; Setup; or Routines. A screen opens on
-    /// top of Notifications.
+    /// does: its link, in the default browser; its routine or hook, in its
+    /// screen (on its run, if any); its watcher's screen; Updates; Setup; or
+    /// Routines. A screen opens on top of Notifications.
     private func open(_ click: Components.Schemas.ClickOutput) {
         switch click.action {
         case .open_hyphen_url:
@@ -239,6 +239,9 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         case .show_hyphen_run:
             guard let routine = click.routine else { return }
             push(click.hook == true ? .hook(routine) : .routine(routine), run: click.run)
+        case .show_hyphen_watcher:
+            guard let watcher = click.watcher else { return }
+            push(.watcher(watcher))
         case .show_hyphen_updates: push(.updates)
         case .show_hyphen_setup: push(.setup)
         case .show_hyphen_app: push(.routines)

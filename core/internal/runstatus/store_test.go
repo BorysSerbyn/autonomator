@@ -603,3 +603,35 @@ func TestAttentionNeverOverridesError(t *testing.T) {
 	run(OutcomeSuccess)
 	expect("all clear", HealthOK)
 }
+
+func TestRed(t *testing.T) {
+	s := &Status{
+		Problem:   "config doesn't load",
+		SetupLeft: []string{"backend"},
+		Routines: []Routine{
+			{Name: "ok", Enabled: true, LastRun: &Run{StartedAt: t0, Outcome: OutcomeSuccess}},
+			{Name: "broken", Enabled: true, Problem: "bad cron"},
+			{Name: "paused", LastRun: &Run{StartedAt: t0, Outcome: OutcomeFailed}},
+			{Name: "untrusted", Enabled: true, Problem: "not trusted", TurnOn: true},
+		},
+		Hooks: []Routine{
+			{Name: "h", Enabled: true, LastRun: &Run{ID: "r1", StartedAt: t0, Outcome: OutcomeFailed, Reason: "boom"}},
+			{Name: "k1", Enabled: true, Watcher: "keys", WatcherProblem: "keys is failing: gone", Problem: watcherPart("keys is failing: gone")},
+			{Name: "k2", Enabled: true, Watcher: "keys", WatcherProblem: "keys is failing: gone", Problem: watcherPart("keys is failing: gone")},
+		},
+		Remotes: []Remote{{Name: "box", State: RemoteUnreachable}},
+	}
+	red := s.Red(t0)
+	if len(red) != 3 {
+		t.Fatalf("red: %+v", red)
+	}
+	if why := red["routine:broken"]; why.Text != "broken can't be scheduled" || why.Detail != "bad cron" {
+		t.Errorf("routine: %+v", why)
+	}
+	if why := red["hook:h"]; !why.Hook || why.Run != "r1" || why.Detail != "boom" {
+		t.Errorf("hook: %+v", why)
+	}
+	if why := red["watcher:keys"]; why.Watcher != "keys" || !strings.Contains(why.Text, "keys is failing") {
+		t.Errorf("watcher: %+v", why)
+	}
+}
