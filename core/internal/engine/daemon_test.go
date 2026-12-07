@@ -272,6 +272,7 @@ func TestRecordRunKeepsItsID(t *testing.T) {
 	a := testApp(t)
 	started := time.Date(2026, 11, 19, 9, 20, 22, 123, time.UTC)
 	old := runstatus.Run{ID: "r/2026-11-19T092022", StartedAt: started, Outcome: runstatus.OutcomeFailed, Reason: "interrupted"}
+	notifyTurnedRed(a, time.Now())
 	recordRun(a, "r", trigger.New(trigger.Schedule, started), old, nil)
 	if _, err := history.Get(a.Layout.History(), old.ID); err != nil {
 		t.Fatalf("not saved under its ID: %v", err)

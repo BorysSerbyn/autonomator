@@ -230,8 +230,8 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
     /// A notification clicked in Notifications: what the core says it
     /// opens (`notifications open`), as a click on the notification itself
     /// does: its link, in the default browser; its routine or hook, in its
-    /// screen (on its run, if any); its watcher's screen; Updates; Setup; or Routines. A screen opens on
-    /// top of Notifications.
+    /// screen (on its run, if any); its watcher's screen; Updates; Setup; or
+    /// Routines. A screen opens on top of Notifications.
     private func open(_ click: Components.Schemas.ClickOutput) {
         switch click.action {
         case .open_hyphen_url:

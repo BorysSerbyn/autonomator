@@ -323,8 +323,8 @@ func (s *Shell) makeView(d nav.Destination) View {
 // ClickWindow is the screen a click on one of the app's notifications
 // shows (`notifications open`), as the tray's click does: the routine or
 // hook it's about in its screen (on its run, if any), a watcher's screen,
-// Updates, Setup, or Routines. An
-// open-url's link isn't a screen: the Notifications screen opens it.
+// Updates, Setup, or Routines. An open-url's link isn't a screen: the
+// Notifications screen opens it.
 func ClickWindow(click cli.ClickOutput) tray.Window {
 	switch click.Action {
 	case "show-run":
