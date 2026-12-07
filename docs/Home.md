@@ -32,3 +32,10 @@ The relay (every core's status, read-only, on my phone), until it ships:
 - [[Spec/v6/Functional Requirements|Functional Requirements]]
 - [[Spec/v6/Technical Requirements|Technical Requirements]]
 - [[Spec/v6/Technical Decisions|Technical Decisions]]
+
+## Catch-up's spec
+Runs that stand on their own, their gaps and catching them up, until it ships:
+- [[Spec/Catch-up/Scope|Scope]]
+- [[Spec/Catch-up/Functional Requirements|Functional Requirements]]
+- [[Spec/Catch-up/Technical Requirements|Technical Requirements]]
+- [[Spec/Catch-up/Technical Decisions|Technical Decisions]]

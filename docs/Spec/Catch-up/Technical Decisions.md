@@ -1,0 +1,29 @@
+Back to [[Home]]. See also [[Spec/Catch-up/Functional Requirements|Catch-up Functional Requirements]], [[Spec/Catch-up/Technical Requirements|Catch-up Technical Requirements]]. The app's: [[Spec/Technical Decisions|Technical Decisions]].
+
+## Decision: runs say whether they supersede each other, defaulting to supersede
+What tells gcloud-login from timesheets is what a run covers: the same state each time, or a result of its own. Saying so is one setting on the routine or hook; health and catch-up follow from it. Superseding is how health has always worked, so it's the default and nothing changes until I mark one.
+
+### Rejected
+- **"Idempotent"**: it means running twice does what running once does, which is close but not the point; the point is whether a later run makes up for an earlier one
+- **A boolean** (`catch-up: true`): it names a consequence, not what the runs are, and reads as a switch for a button
+
+## Decision: gaps make it yellow, not red
+Nothing is broken when the last run worked: there's a hole to fill when I have time. Yellow already means something to see to that isn't failing, and red stays for what's broken now. The failure behind a gap already turned it red and notified, so the gap itself notifies nothing.
+
+### Rejected
+- **Red until caught up**: red for a week over one missed day, hiding what's actually failing
+- **Green with a count**: nothing would bring me back to the holes
+
+## Decision: catch-up is bounded, and runs to the end in the background
+Twenty gaps is about four working weeks of a daily routine: enough for a holiday, not an unbounded backlog of model runs. Batches of five, one after another, keep one press from flooding the queue while still finishing everything without me. A failure is one occurrence's problem, so the rest go on, and one notification at the end says what's left.
+
+### Rejected
+- **Everything in the window at once**: a long absence would queue hours of runs and spend without a look
+- **One batch per press**: a button to press four times for what one press should do
+- **Stopping at the first failure**: one bad day would hold every other day back
+
+## Decision: occurrences are recorded one by one only when runs are separate
+For runs that supersede, one "missed" says all there is to say; for separate ones, each missed occurrence is a result that's missing, so each needs its record to be caught up. Recording them only when it matters keeps history as it is for everything else.
+
+### Rejected
+- **Every missed occurrence for everything**: a laptop closed for a week fills an hourly routine's history with misses nobody will act on
