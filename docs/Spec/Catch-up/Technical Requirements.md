@@ -3,7 +3,7 @@ Back to [[Home]]. See also [[Spec/Catch-up/Functional Requirements|Catch-up Func
 ## Settings
 | Field | Default | Meaning |
 |---|---|---|
-| `run-outcome` | `supersedes-previous` | `supersedes-previous` or `separate-from-others`; in `RunConfig`, so every kind has it (`automator.run-outcome` in a prompt's or a hook's file, `run-outcome` in `program.yaml`, `routines.<name>.run-outcome` / `hooks.<name>.run-outcome` in settings) |
+| `each-run` | `supersedes-previous` | `supersedes-previous` or `stands-alone`; in `RunConfig`, so every kind has it (`automator.each-run` in a prompt's or a hook's file, `each-run` in `program.yaml`, `routines.<name>.each-run` / `hooks.<name>.each-run` in settings) |
 | `catch-up-window` | `14d` | How far back an occurrence can be a gap; ignored when runs supersede |
 
 ## Occurrences in history
@@ -15,7 +15,7 @@ Back to [[Home]]. See also [[Spec/Catch-up/Functional Requirements|Catch-up Func
 ## Gaps and health
 - **`Gaps`** is computed from history, in the core: per occurrence within the window, its latest record decides (success or `dismissed` closes it); paused or off time has no occurrences, stopped runs aren't gaps
 - **Run status** gains, per routine and hook, `gaps` (the count) and `oldestGap` (its occurrence and reason); health is `attention` when its last scheduled run is fine and `gaps > 0`, with a reason of kind `gaps` opening its screen. Catch-up records never set `lastRun`
-- **Rows** (`list`, `show`) carry `runOutcome`, `catchUpWindow` and `gaps`; `show` lists the gaps (occurrence, outcome, reason, the run's ID)
+- **Rows** (`list`, `show`) carry `eachRun`, `catchUpWindow` and `gaps`; `show` lists the gaps (occurrence, outcome, reason, the run's ID)
 - **Actions**: `catch-up` while it has gaps and `dismiss` on a gap, from the core's action table; remote rows get them when `serve` allows `catch-up` and `dismiss`
 
 ## Catch-up
