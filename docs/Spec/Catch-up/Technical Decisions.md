@@ -1,6 +1,6 @@
 Back to [[Home]]. See also [[Spec/Catch-up/Functional Requirements|Catch-up Functional Requirements]], [[Spec/Catch-up/Technical Requirements|Catch-up Technical Requirements]]. The app's: [[Spec/Technical Decisions|Technical Decisions]].
 
-## Decision: runs say whether they supersede each other, defaulting to supersede
+## Decision: each run either supersedes the previous ones or stands alone, defaulting to supersede
 What tells gcloud-login from timesheets is what a run covers: the same state each time, or a result of its own. Saying so is one setting on the routine or hook; health and catch-up follow from it. Superseding is how health has always worked, so it's the default and nothing changes until I mark one.
 
 ### Rejected
