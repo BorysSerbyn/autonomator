@@ -31,12 +31,12 @@ func CheckPermission(name string) permissions.Status {
 	return permissions.Missing
 }
 
-// CanRequestPermission: there is nothing to ask on this OS.
+// CanRequestPermission is false: there is nothing to ask on this OS.
 func CanRequestPermission(string) (ok bool, why string) {
 	return false, "Linux has no prompt for it"
 }
 
-// RequestPermission: there is nothing to ask on this OS.
+// RequestPermission does nothing: there is nothing to ask on this OS.
 func RequestPermission(string) {}
 
 // PermissionPane is how a permission is given on Linux, in words that

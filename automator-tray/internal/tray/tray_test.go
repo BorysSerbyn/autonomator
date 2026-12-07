@@ -77,6 +77,12 @@ func TestAHeartbeatDoesntAskForNotifications(t *testing.T) {
 	}
 	tr.Show(status(t, lineOK))
 	eventually(t, "the first ask", func() bool { return asks() == 1 })
+	// Done asking: a change while it asks isn't asked about again.
+	eventually(t, "the first ask's end", func() bool {
+		tr.notifier.mu.Lock()
+		defer tr.notifier.mu.Unlock()
+		return !tr.notifier.asking
+	})
 	beat := status(t, lineOK)
 	later := beat.ValidUntil.Add(time.Minute)
 	beat.ValidUntil = &later

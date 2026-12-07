@@ -4,63 +4,55 @@ on:
     branches: [main]
   pull_request:
 
+# A newer push to a pull request cancels the run it made stale.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Kept short (CLAUDE.md), and on what matters: macOS and Linux. The core's
+# tests run once, on Linux (make ci runs them on my Mac, its darwin files'
+# tests included); macOS gets what only it has (automator-ui, the app's
+# package and install test), Linux its package and install test. Windows
+# (experimental) only cross-compiles here; the release workflow tests its
+# install before publishing.
+# Every job restores what it compiled before (Go's caches: the setup-go action
+# here, .github/actions/setup-go), so a run compiles what changed; the tests
+# still all run (-count=1: none is taken from Go's test cache).
+env:
+  # No 1 s pause as each race-instrumented program exits (as in the Makefile):
+  # the tests start their own binary as the CLI many times
+  GORACE: atexit_sleep_ms=0
+
 jobs:
   core:
-    runs-on: macos-latest
-    defaults:
-      run:
-        working-directory: core
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v5
+      - uses: ./.github/actions/setup-go
         with:
           go-version-file: core/go.mod
-      - run: go test -race ./...
-      # The core runs on every OS: shared code stays OS-neutral (internal/osboundary)
-      # and per-OS files must exist for each.
-      - name: Cross-compile (Linux, Windows)
-        run: GOOS=linux go build ./... && GOOS=windows go build ./...
+      - name: Test the core
+        working-directory: core
+        run: go test -race -count=1 ./...
+      - name: Test the tray
+        working-directory: automator-tray
+        run: go test -race -count=1 ./...
+      # Shared code stays OS-neutral (internal/osboundary) and per-OS files
+      # must exist for each OS: the core for macOS and Windows, the tray (CGO-free)
+      # for Windows.
+      - name: Cross-compile (macOS, Windows)
+        run: |
+          (cd core && CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build ./... && GOOS=windows go build ./...)
+          (cd automator-tray && CGO_ENABLED=0 GOOS=windows go build ./...)
       - uses: golangci/golangci-lint-action@v8
         with:
           working-directory: core
 
-  core-linux:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: core
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: core/go.mod
-      - run: go test -race ./...
-
-  # The Windows version is experimental (Technical Requirements, Windows): the core's
-  # tests on Windows itself, as Linux's run on Linux.
-  core-windows:
-    runs-on: windows-latest
-    defaults:
-      run:
-        working-directory: core
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: core/go.mod
-      - run: go test ./...
-      # The tray's packages that run on Windows: the others' tests stand in
-      # for the CLI with shell scripts (Linux's tray).
-      - name: Tray (Windows packages)
-        working-directory: automator-tray
-        run: go test ./internal/app/ ./internal/winshell/ ./internal/pwsh/ ./internal/desktop/ ./cmd/...
-
+  # swift test builds every target (the app's too) before testing. SwiftPM's
+  # build folder is kept by Package.resolved: the dependencies
+  # (swift-openapi-generator and its own) come from it.
   automator-ui:
     runs-on: macos-latest
     defaults:
@@ -68,7 +60,11 @@ jobs:
         working-directory: automator-ui
     steps:
       - uses: actions/checkout@v4
-      - run: swift build
+      - uses: actions/cache@v4
+        with:
+          path: automator-ui/.build
+          key: swift-debug-${{ runner.os }}-${{ hashFiles('automator-ui/Package.resolved') }}
+          restore-keys: swift-debug-${{ runner.os }}-
       - run: swift test
 
   # Each platform's release artifact, installed with install.sh into a throwaway
@@ -89,77 +85,26 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v5
+      - uses: ./.github/actions/setup-go
         with:
           go-version-file: core/go.mod
+      # automator-ui's release build folder (macOS), by Package.resolved
+      - uses: actions/cache@v4
+        if: runner.os == 'macOS'
+        with:
+          path: automator-ui/.build-release
+          key: swift-release-${{ runner.os }}-${{ hashFiles('automator-ui/Package.resolved') }}
+          restore-keys: swift-release-${{ runner.os }}-
+      # The Linux windows app, as build-linux-windows.sh keeps it on my Mac
+      # (by the tray's files, the architecture, Go's version and the build
+      # image): sources built before are copied, not built again in Docker.
+      - uses: actions/cache@v4
+        if: runner.os == 'Linux'
+        with:
+          path: ~/.cache/autonomator-build
+          key: linux-windows-${{ hashFiles('automator-tray/**', 'scripts/linux-windows.Dockerfile') }}
+          restore-keys: linux-windows-
       - run: shellcheck install.sh scripts/*.sh
         if: runner.os == 'Linux'
       - run: ${{ matrix.package }}
       - run: scripts/test-install.sh ${{ matrix.artifact }}
-
-  # The Windows artifact (cross-compiled: the core needs no cgo), installed
-  # with install.ps1 on Windows itself, used, updated over a running copy and
-  # uninstalled (scripts/test-install.ps1).
-  # The Windows windows app (Fyne, so cgo): built natively with the runner's
-  # MinGW-w64, as a GUI program.
-  windows-app:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: automator-tray/windows/go.mod
-      - name: Build automator-windows.exe
-        shell: pwsh
-        working-directory: automator-tray/windows
-        run: |
-          $env:Path = "C:\mingw64\bin;$env:Path"
-          $env:CGO_ENABLED = '1'
-          gcc --version | Select-Object -First 1
-          go build -trimpath -ldflags '-s -w -H windowsgui' -o "$env:GITHUB_WORKSPACE\automator-windows.exe" .
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows-app-ci
-          path: automator-windows.exe
-          if-no-files-found: error
-
-  package-windows:
-    needs: windows-app
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: core/go.mod
-      - uses: actions/download-artifact@v4
-        with:
-          name: windows-app-ci
-          path: build/windows-app
-      - run: make package-windows BUNDLE_PREFIX=ci.test WINDOWS_APP=build/windows-app/automator-windows.exe
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows-ci
-          path: build/dist/*-windows-amd64.zip
-          if-no-files-found: error
-
-  installer-windows:
-    needs: package-windows
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: windows-ci
-          path: dist
-      - shell: pwsh
-        run: |
-          $found = foreach ($f in 'install.ps1', 'scripts/install-app.ps1', 'scripts/test-install.ps1') { Invoke-ScriptAnalyzer -Path $f -Severity Error }
-          $found | Format-Table -AutoSize
-          if ($found) { exit 1 }
-      - shell: powershell
-        run: |
-          $zip = (Get-ChildItem dist -Filter *-windows-amd64.zip | Select-Object -First 1).FullName
-          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-install.ps1 $zip
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
