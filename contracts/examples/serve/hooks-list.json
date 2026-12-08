@@ -1,0 +1,35 @@
+[
+  {
+    "name": "open-meet",
+    "kind": "program",
+    "path": "/home/me/.config/autono/hooks/open-meet/hook.yaml",
+    "on": {
+      "watcher": "cal",
+      "type": "meeting.started"
+    },
+    "enabled": true,
+    "staleness": "10m",
+    "timeout": "20m",
+    "rate": 60,
+    "eachRun": "supersedes-previous",
+    "folder": "/home/me/.config/autono/hook-data/open-meet",
+    "trusted": true,
+    "program": {
+      "executable": "/home/me/.config/autono/hooks/open-meet/act",
+      "checksum": "be2bb79ee3ec9a659644c659209f2e068fd069fdb1c1c6c4053f9fe0be48746c",
+      "args": [],
+      "writes": false,
+      "secrets": []
+    },
+    "actions": [
+      "stop",
+      "pause",
+      "logs",
+      "report",
+      "fire",
+      "fire-dry-run",
+      "edit",
+      "delete"
+    ]
+  }
+]

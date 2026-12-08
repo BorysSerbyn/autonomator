@@ -35,7 +35,8 @@ var readOnlyCommands = []string{
 	"runs", "runs show",
 }
 
-var fileCommands = []string{"routines logs", "hooks logs"}
+// FileCommands answer with a file (a zip of the logs) besides their output.
+var FileCommands = []string{"routines logs", "hooks logs"}
 
 // WindowCommand answers with the core's notifications.Window; serve answers it itself, and not read-only.
 const WindowCommand = "notifications window"
@@ -166,7 +167,7 @@ func (s *Server) answer(ctx context.Context, req Request) Response {
 		extra = append(extra, "--detach")
 	}
 	var file string
-	if slices.Contains(fileCommands, req.Command) {
+	if slices.Contains(FileCommands, req.Command) {
 		dir, err := os.MkdirTemp("", product.Command+"-serve-")
 		if err != nil {
 			res.Error = err.Error()

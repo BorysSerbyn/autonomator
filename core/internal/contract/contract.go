@@ -7,6 +7,8 @@
 //	contracts/notifications.schema.json  the notifications file frontends deliver
 //	contracts/serve-request.schema.json  a request a client sends `serve`
 //	contracts/serve-message.schema.json  a message `serve` sends (hello, responses, events)
+//	contracts/serve.yaml              the commands `serve` runs: their args, output and file
+//	contracts/notifications-window.schema.json  what `serve` answers `notifications window` with
 //	contracts/openapi.yaml            every type a frontend reads (run status and each
 //	                                  --json output) as OpenAPI components, for generating
 //	                                  frontend types (autonomator-ui does at build time)
@@ -26,6 +28,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 
@@ -67,14 +70,18 @@ func Generate() (map[string][]byte, error) {
 		files["cli/"+schemaName(path)] = b
 	}
 	for name, f := range map[string]fileContract{
-		"run-status.schema.json":    {runstatus.Status{}, "Run status", "Written by the Go core, watched by frontends: "},
-		"notifications.schema.json": {notifications.File{}, "Notifications", "Written by the Go core, delivered by frontends: "},
-		"serve-request.schema.json": {remote.Request{}, "Serve request", "One line a client sends `serve`: "},
-		"serve-message.schema.json": {remote.Message{}, "Serve message", "One line `serve` sends: "},
+		"run-status.schema.json":           {runstatus.Status{}, "Run status", "Written by the Go core, watched by frontends: "},
+		"notifications.schema.json":        {notifications.File{}, "Notifications", "Written by the Go core, delivered by frontends: "},
+		"serve-request.schema.json":        {remote.Request{}, "Serve request", "One line a client sends `serve`: "},
+		"serve-message.schema.json":        {remote.Message{}, "Serve message", "One line `serve` sends: "},
+		"notifications-window.schema.json": {notifications.Window{}, "Notifications window", "What `serve` answers `" + remote.WindowCommand + "` with: "},
 	} {
 		if files[name], err = f.schema(name, comments); err != nil {
 			return nil, err
 		}
+	}
+	if files["serve.yaml"], err = serveReference(root, outputs); err != nil {
+		return nil, err
 	}
 	if files["openapi.yaml"], err = openAPI(comments, outputs); err != nil {
 		return nil, err
@@ -143,12 +150,51 @@ func commandReference(root *cobra.Command, outputs map[string]any) ([]byte, erro
 	}
 	walk(root)
 	sort.Slice(ref.Commands, func(i, j int) bool { return ref.Commands[i].Command < ref.Commands[j].Command })
+	return encodeYAML(ref)
+}
 
+type serveDoc struct {
+	Protocol int         `yaml:"protocol"`
+	Commands []servedDoc `yaml:"commands"`
+}
+
+type servedDoc struct {
+	Command  string `yaml:"command"`
+	ReadOnly bool   `yaml:"readOnly"`
+	Args     any    `yaml:"args"`
+	Output   string `yaml:"output"`
+	File     bool   `yaml:"file,omitempty"`
+}
+
+// serveReference is every command serve runs: whether --read-only runs it,
+// the args a request gives it, the schema of its response's output, and
+// whether the response carries a file.
+func serveReference(root *cobra.Command, outputs map[string]any) ([]byte, error) {
+	args, err := cli.ServedArgs(root)
+	if err != nil {
+		return nil, err
+	}
+	doc := serveDoc{Protocol: remote.Protocol, Commands: []servedDoc{{
+		Command: remote.WindowCommand, Args: map[string]any{"type": "object", "properties": map[string]any{}, "additionalProperties": false},
+		Output: "notifications-window.schema.json",
+	}}}
+	for _, c := range remote.Commands(false) {
+		if _, ok := outputs[c]; !ok {
+			return nil, fmt.Errorf("serve runs %s, which has no --json output", c)
+		}
+		doc.Commands = append(doc.Commands, servedDoc{Command: c, ReadOnly: slices.Contains(remote.Commands(true), c), Args: args[c],
+			Output: "cli/" + schemaName(c), File: slices.Contains(remote.FileCommands, c)})
+	}
+	sort.Slice(doc.Commands, func(i, j int) bool { return doc.Commands[i].Command < doc.Commands[j].Command })
+	return encodeYAML(doc)
+}
+
+func encodeYAML(v any) ([]byte, error) {
 	var buf bytes.Buffer
 	buf.WriteString(header)
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
-	if err := enc.Encode(ref); err != nil {
+	if err := enc.Encode(v); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil

@@ -71,8 +71,9 @@ Back to [[Home]]. See also [[Spec/Requirements/Functional/Functional Requirement
 | `settings.schema.json` | Every setting: type, default, limits, unit, description |
 | `run-status.schema.json`, `notifications.schema.json` | The core's own files, as `status --json` and `notifications list --json` print them |
 | `serve-message.schema.json`, `serve-request.schema.json` | `serve`'s messages and the requests it takes |
+| `serve.yaml`, `notifications-window.schema.json` | Every command `serve` runs: whether `--read-only` runs it, its request's `args`, the schema of its response's `output`, and whether the response carries a file |
 | `openapi.yaml` | Every type a frontend reads, as OpenAPI components; autonomator-ui generates its Swift types from it at build time |
-| `examples/` | Hand-written examples both test suites check |
+| `examples/` | Hand-written examples both test suites check; `examples/serve/` has `serve --read-only`'s messages and answers, which a test checks against the schemas along with `serve`'s real ones |
 
 - **The guide** (`guide [<topic>]`, read-only) is in the binary, about a terminal screen per topic plus its generated tables: its text is written once, in `core/internal/cli/guide/<topic>.md`, and what the code defines is generated into it: the routine keys (`routines.Fields` and `settings.RoutineFields`), each backend's model providers, default model and built-in tools (`engine.Backends`: each agent CLI's from its newest protocol implementation), the inputs (worked out by `routines.Inputs`), the platforms, parameter types, outcomes, the app's plugins and `plugin.yaml`'s fields (`pluginManifest`'s `guide` tags). `--json` gives each section's text with its generated tables as data. Its examples are files tests run: the notes server is built and installed with `plugins add --dir`, and the example routine is created against it
 - **Errors as JSON**: a command given `--json` that fails prints `{"error": "..."}` on stdout; checks that report their own problems (`doctor`, `routines check`, `plugins check`) print only their result

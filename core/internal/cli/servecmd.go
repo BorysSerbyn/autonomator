@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -106,6 +107,26 @@ func (s *autonomatorServer) serveTools(commands []string) (map[string]cliTool, e
 		tools[key] = servedTool(c)
 	}
 	return tools, nil
+}
+
+// ServedArgs are the args a request gives each command serve runs, as JSON
+// Schemas: its MCP tool's input, less the flags serve sets or refuses.
+func ServedArgs(root *cobra.Command) (map[string]any, error) {
+	tools, err := (&autonomatorServer{root: root}).serveTools(remote.Commands(false))
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]any{}
+	for key, t := range tools {
+		schema := maps.Clone(t.tool.InputSchema.(map[string]any))
+		props := maps.Clone(schema["properties"].(map[string]any))
+		for _, f := range []string{"remote", "local", ifTrustedName} {
+			delete(props, toolName(f))
+		}
+		schema["properties"] = props
+		out[key] = schema
+	}
+	return out, nil
 }
 
 func invokedAs(arg0, exe string) string {
