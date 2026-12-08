@@ -5,8 +5,8 @@
 //	<name>.prompt    a routine (the file name is the routine name)
 //	_<name>.prompt   a partial, usable from any routine as {{> name}}
 //
-// Routine settings are Dotprompt extension fields in the "automator" namespace
-// (automator.servers, automator.schedule, automator.staleness); everything else in the
+// Routine settings are Dotprompt extension fields in the "autonomator" namespace
+// (autonomator.servers, autonomator.schedule, autonomator.staleness); everything else in the
 // frontmatter (model, config, tools, ...) is plain Dotprompt.
 package routines
 
@@ -38,8 +38,8 @@ import (
 const (
 	// Ext is the routine and partial file extension.
 	Ext = ".prompt"
-	// Namespace holds the app's frontmatter extension fields (automator.*).
-	Namespace = "automator"
+	// Namespace holds the app's frontmatter extension fields (autonomator.*).
+	Namespace = "autonomator"
 	// partialPrefix marks partial files, as in Dotprompt's directory store.
 	partialPrefix = "_"
 	// MemoriesPartial is provided by the app; a partial file may not use the name.
@@ -59,25 +59,25 @@ type Routine struct {
 	Model string
 	// Description is the frontmatter's description (Dotprompt's own field).
 	Description string
-	// File holds the routine settings its file sets (automator.<field>; see
+	// File holds the routine settings its file sets (autonomator.<field>; see
 	// settings.RoutineFields), as written. Effective values come from settings.
 	File map[string]any
-	// Params are the routine's parameters (automator.parameters): inputs whose
+	// Params are the routine's parameters (autonomator.parameters): inputs whose
 	// values are per-routine settings (routines.<name>.params.<param>).
 	Params []Param
-	// Platforms it runs on (automator.platforms: macos, linux, windows); empty means all.
+	// Platforms it runs on (autonomator.platforms: macos, linux, windows); empty means all.
 	Platforms []string
-	// Backends it works with (automator.backends: llm.backend's values);
+	// Backends it works with (autonomator.backends: llm.backend's values);
 	// empty means any.
 	Backends []string
-	// Version and Changes are a template's (automator.version,
-	// automator.changes): its version, for me to read, and what changed in
+	// Version and Changes are a template's (autonomator.version,
+	// autonomator.changes): its version, for me to read, and what changed in
 	// it. Neither affects how it runs.
 	Version, Changes string
 	// Plugins holds the routine's section for each in-process plugin it uses
-	// (automator.plugins.<name>), as written; the plugin decodes its own.
+	// (autonomator.plugins.<name>), as written; the plugin decodes its own.
 	Plugins map[string]any
-	// Outcome is its outcome contract (automator.outcome): what done means,
+	// Outcome is its outcome contract (autonomator.outcome): what done means,
 	// the only cases of nothing to do, and the writes done needs. Zero when
 	// it declares none.
 	Outcome agent.Contract
@@ -89,7 +89,7 @@ type Routine struct {
 	HookKeys map[string]any
 }
 
-// HookOnlyKeys are the automator.* keys only a hook's prompt has: what it
+// HookOnlyKeys are the autonomator.* keys only a hook's prompt has: what it
 // listens for, and whether it takes events in batches.
 var HookOnlyKeys = []string{"on", "batch"}
 
@@ -102,12 +102,12 @@ func (r Routine) Key(field string) string {
 	return "routines." + r.Name + "." + field
 }
 
-// Field is one of the app's frontmatter keys (automator.<Name>) that isn't a
+// Field is one of the app's frontmatter keys (autonomator.<Name>) that isn't a
 // per-routine setting; settings.RoutineFields are the others. Parsing
-// takes these and those, and nothing else under automator.
+// takes these and those, and nothing else under autonomator.
 type Field struct {
 	Name string
-	// Written is how a file writes it, when that isn't automator.<Name>.
+	// Written is how a file writes it, when that isn't autonomator.<Name>.
 	Written     string
 	Type        string
 	Description string
@@ -133,7 +133,7 @@ var Fields = []Field{
 		"`tools` done needs a successful call of."},
 }
 
-// OutcomeKeys are automator.outcome's keys.
+// OutcomeKeys are autonomator.outcome's keys.
 var OutcomeKeys = []string{"done", "nothingToDo", "writes"}
 
 // Param is one routine parameter. Its value is a per-routine setting; a
@@ -169,7 +169,7 @@ func (p Param) Setting(routine string) settings.Setting {
 	}
 }
 
-// Platforms are the platforms automator.platforms can name; Platform is
+// Platforms are the platforms autonomator.platforms can name; Platform is
 // the one this process runs on.
 var Platforms = []string{"macos", "linux", "windows"}
 
@@ -332,11 +332,11 @@ func parseSource(path, name string, raw []byte, hook bool) (Routine, error) {
 		return Routine{}, fmt.Errorf("write %s fields as dotted keys (%s.servers: [...]), not a nested %s: block", Namespace, Namespace, Namespace)
 	}
 	ext := doc.Ext[Namespace]
-	// Plugin sections can be written dotted (automator.plugins.scripts: ...),
-	// which Dotprompt files under the namespace "automator.plugins", or nested
-	// under automator.plugins; any other deeper automator.* key is unknown.
+	// Plugin sections can be written dotted (autonomator.plugins.scripts: ...),
+	// which Dotprompt files under the namespace "autonomator.plugins", or nested
+	// under autonomator.plugins; any other deeper autonomator.* key is unknown.
 	plugins := map[string]any{}
-	var outcome map[string]any // automator.outcome, dotted or nested
+	var outcome map[string]any // autonomator.outcome, dotted or nested
 	for ns, entries := range doc.Ext {
 		switch {
 		case ns == Namespace:
@@ -350,7 +350,7 @@ func parseSource(path, name string, raw []byte, hook bool) (Routine, error) {
 				plugins[name] = section
 			}
 		case hook && ns == Namespace+".on":
-			// automator.on.watcher: ..., written dotted.
+			// autonomator.on.watcher: ..., written dotted.
 			on := map[string]any{}
 			for field, v := range entries {
 				on[field] = v
@@ -520,7 +520,7 @@ func parseSource(path, name string, raw []byte, hook bool) (Routine, error) {
 	return r, nil
 }
 
-// parseOutcome reads automator.outcome: done says what success is,
+// parseOutcome reads autonomator.outcome: done says what success is,
 // nothingToDo the only cases of nothing to do (both needed once the section's
 // there; [] for none), and writes are tools of its own done needs a
 // successful call of (optional).
@@ -690,7 +690,7 @@ func Parse(name, source string) (Routine, error) {
 }
 
 // ParseHook validates source as the prompt of the hook name: a routine's
-// file without a schedule, whose automator.on says what it listens for (see
+// file without a schedule, whose autonomator.on says what it listens for (see
 // HookOnlyKeys) and whose settings are a hook's. path is where it's kept.
 func ParseHook(path, name, source string) (Routine, error) {
 	if !nameRE.MatchString(name) {
@@ -786,4 +786,18 @@ func checkFrontmatter(raw []byte) error {
 		return fmt.Errorf("frontmatter isn't valid YAML: %w", err)
 	}
 	return nil
+}
+
+// formerKey is a frontmatter key in the namespace Namespace replaced.
+var formerKey = regexp.MustCompile(`(?m)^automator\.`)
+
+// Renamespaced is src with its frontmatter's keys moved from the former
+// namespace (automator.*) to Namespace; changed is whether there were any.
+func Renamespaced(src string) (out string, changed bool) {
+	end := strings.Index(src, "\n---")
+	if !strings.HasPrefix(src, "---") || end < 0 {
+		return src, false
+	}
+	head := formerKey.ReplaceAllString(src[:end], Namespace+".")
+	return head + src[end:], head != src[:end]
 }

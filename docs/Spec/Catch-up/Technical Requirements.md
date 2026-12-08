@@ -3,7 +3,7 @@ Back to [[Home]]. See also [[Spec/Catch-up/Functional Requirements|Catch-up Func
 ## Settings
 | Field | Default | Meaning |
 |---|---|---|
-| `each-run` | `supersedes-previous` | `supersedes-previous` or `stands-alone`; in `RunConfig`, so every kind has it (`automator.each-run` in a prompt's or a hook's file, `each-run` in `program.yaml`, `routines.<name>.each-run` / `hooks.<name>.each-run` in settings) |
+| `each-run` | `supersedes-previous` | `supersedes-previous` or `stands-alone`; in `RunConfig`, so every kind has it (`autonomator.each-run` in a prompt's or a hook's file, `each-run` in `program.yaml`, `routines.<name>.each-run` / `hooks.<name>.each-run` in settings) |
 | `catch-up-window` | `14d` | How far back an occurrence can be a gap; ignored when runs supersede |
 
 ## Occurrences

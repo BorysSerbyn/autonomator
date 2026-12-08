@@ -89,12 +89,12 @@ case $(uname -s) in
     grep -qxF "Environment=\"PATH=$HOME/.local/bin:$HOME/.local/bin:/opt/homebrew/bin:/home/linuxbrew/.linuxbrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin\"" "$unit" ||
       fail "the scheduler unit's PATH isn't one quoted assignment"
     grep -qxF "Description=$name scheduler (runs routines on their schedules)" "$unit" || fail "the scheduler unit doesn't name the app"
-    [ -x "$app/bin/automator-tray" ] || fail "no tray beside the CLI"
+    [ -x "$app/bin/autonomator-tray" ] || fail "no tray beside the CLI"
     entry="$XDG_CONFIG_HOME/autostart/$command-tray.desktop"
-    grep -qx "Exec=\"$app/bin/automator-tray\"" "$entry" || fail "the tray's autostart entry doesn't run the installed tray"
+    grep -qx "Exec=\"$app/bin/autonomator-tray\"" "$entry" || fail "the tray's autostart entry doesn't run the installed tray"
     grep -qx "Name=$name" "$entry" || fail "the tray's autostart entry doesn't name the app"
     menu="$HOME/.local/share/applications/$command.desktop"
-    grep -qx "Exec=\"$app/bin/automator-tray\" --open" "$menu" || fail "the app menu entry doesn't open the installed tray"
+    grep -qx "Exec=\"$app/bin/autonomator-tray\" --open" "$menu" || fail "the app menu entry doesn't open the installed tray"
     grep -qx "Name=$name" "$menu" || fail "the app menu entry doesn't name the app"
     grep -qx "Icon=$app/share/$folder/tray/app.png" "$menu" || fail "the app menu entry's icon isn't the app's"
     ;;

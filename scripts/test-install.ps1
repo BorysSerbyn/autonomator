@@ -58,9 +58,9 @@ try {
     $cli = Join-Path $app "bin\$command.exe"
     if (-not (Test-Path -LiteralPath $cli)) { Fail "no CLI at $cli" }
     if ((& $cli settings get llm.backend --json | Out-String) -notmatch '"isDefault":\s*true') { Fail "--yes chose a backend: $($r.out)" }
-    if (-not (Test-Path -LiteralPath (Join-Path $app 'bin\automator-start.exe'))) { Fail 'no automator-start beside the CLI (it starts the scheduler at login)' }
-    if (-not (Test-Path -LiteralPath (Join-Path $app 'bin\automator-tray.exe'))) { Fail 'no tray beside the CLI' }
-    if (-not (Test-Path -LiteralPath (Join-Path $app 'bin\automator-windows.exe'))) { Fail 'no windows app beside the CLI' }
+    if (-not (Test-Path -LiteralPath (Join-Path $app 'bin\autonomator-start.exe'))) { Fail 'no autonomator-start beside the CLI (it starts the scheduler at login)' }
+    if (-not (Test-Path -LiteralPath (Join-Path $app 'bin\autonomator-tray.exe'))) { Fail 'no tray beside the CLI' }
+    if (-not (Test-Path -LiteralPath (Join-Path $app 'bin\autonomator-windows.exe'))) { Fail 'no windows app beside the CLI' }
     foreach ($icon in 'app.ico', 'app.png', 'status-green-dim.png') {
         if (-not (Test-Path -LiteralPath (Join-Path $app "share\$folder\tray\$icon"))) { Fail "the tray's icons lack $icon" }
     }
@@ -79,12 +79,15 @@ try {
     if ($status.installed) { Fail 'a files-only install wrote login items' }
 
     Write-Output '--- install over a running copy (an update)'
+    $oldNames = 'automator-start.exe', 'automator-tray.exe', 'automator-windows.exe'
+    foreach ($old in $oldNames) { Copy-Item -LiteralPath $cli -Destination (Join-Path $app "bin\$old") }
     $running =Start-Process -FilePath $cli -ArgumentList 'daemon' -PassThru -WindowStyle Hidden
     Start-Sleep -Seconds 2
     if ($running.HasExited) { Fail "a daemon to update over didn't keep running (exit $($running.ExitCode))" }
     $r = Run-Installer @('--from', $zip, '--yes', '--files-only')
     if (-not $r.ok) { Fail "installing over a running copy failed: $($r.out)" }
     if (-not (Get-ChildItem -LiteralPath (Join-Path $app 'bin') -Filter "$command.exe.old-*")) { Fail 'the running CLI wasn''t put aside' }
+    foreach ($old in $oldNames) { if (Test-Path -LiteralPath (Join-Path $app "bin\$old")) { Fail "the update left $old" } }
     & $cli version | Out-Null
     if ($LASTEXITCODE -ne 0) { Fail 'the CLI put in place over a running one doesn''t run' }
     Stop-Process -Id $running.Id -Force

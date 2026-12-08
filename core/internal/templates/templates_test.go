@@ -23,7 +23,7 @@ func fixture(t *testing.T) string {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "personal", "digest.prompt"), `---
 description: Finds open requests
-automator.parameters:
+autonomator.parameters:
   - {name: lookback, type: duration, default: 72h, description: How far back}
   - {name: channel, type: string, description: Chat channel ID}
 ---
@@ -32,7 +32,7 @@ Look back {{lookback}} in {{channel}}.`)
 	if routines.Platform() == "linux" {
 		other = "macos"
 	}
-	write(t, filepath.Join(dir, "projects", "acme", "elsewhere.prompt"), "---\nautomator.platforms: ["+other+"]\n---\nhi")
+	write(t, filepath.Join(dir, "projects", "acme", "elsewhere.prompt"), "---\nautonomator.platforms: ["+other+"]\n---\nhi")
 	write(t, filepath.Join(dir, "general.prompt"), "---\ndescription: Top level\n---\nhi")
 	return dir
 }
@@ -89,7 +89,7 @@ func TestFindAndCopy(t *testing.T) {
 
 func TestBrokenTemplateIsAnError(t *testing.T) {
 	dir := t.TempDir()
-	write(t, filepath.Join(dir, "x", "bad.prompt"), "---\nautomator.nope: 1\n---\nhi")
+	write(t, filepath.Join(dir, "x", "bad.prompt"), "---\nautonomator.nope: 1\n---\nhi")
 	if _, err := List(dir); err == nil {
 		t.Fatal("a template that doesn't load must be an error")
 	}
@@ -144,7 +144,7 @@ func TestCheck(t *testing.T) {
 	for name, body := range map[string]string{
 		"no memories":  "---\ndescription: x\n---\nHello {{today}}.",
 		"no time":      "---\ndescription: x\n---\nHello. {{> memories}}",
-		"doesn't load": "---\nautomator.schedul: daily\n---\nHello {{today}}. {{> memories}}",
+		"doesn't load": "---\nautonomator.schedul: daily\n---\nHello {{today}}. {{> memories}}",
 	} {
 		dir := t.TempDir()
 		write(t, filepath.Join(dir, "personal", "x.prompt"), body)

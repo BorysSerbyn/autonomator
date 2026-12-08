@@ -1,4 +1,4 @@
-# The image the windows app (automator-tray/windows) is built in: Go, for
+# The image the windows app (autonomator-tray/windows) is built in: Go, for
 # both Linux architectures the C libraries Fyne links against (OpenGL, X11,
 # Wayland) with a C compiler for the one this machine isn't, and MinGW-w64
 # for Windows (amd64).

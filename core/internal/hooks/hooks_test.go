@@ -11,7 +11,7 @@ import (
 
 const programHook = "description: Opens Meet\nexecutable: ./act\nwrites: false\non: {watcher: calendar, type: meeting.started}\nstaleness: 2m\nrate: 5\n"
 
-const promptHook = "---\ndescription: Triage\nautomator.on: {watcher: inbox, type: email.received}\nautomator.batch: true\nautomator.rate: 10\nautomator.outcome: {done: I know which emails need me, nothingToDo: []}\n---\nLook at {{event.data.subject}}.\n"
+const promptHook = "---\ndescription: Triage\nautonomator.on: {watcher: inbox, type: email.received}\nautonomator.batch: true\nautonomator.rate: 10\nautonomator.outcome: {done: I know which emails need me, nothingToDo: []}\n---\nLook at {{event.data.subject}}.\n"
 
 func TestParse(t *testing.T) {
 	h, err := Parse("open-meet", DescriptionFile, programHook)
@@ -50,7 +50,7 @@ func TestParse(t *testing.T) {
 		t.Fatal("a hook has a schedule setting")
 	}
 	// Written dotted.
-	if h, err := Parse("triage", "x.prompt", "---\nautomator.on.watcher: inbox\n---\nGo."); err != nil || h.On.Watcher != "inbox" || h.On.Type != "" {
+	if h, err := Parse("triage", "x.prompt", "---\nautonomator.on.watcher: inbox\n---\nGo."); err != nil || h.On.Watcher != "inbox" || h.On.Type != "" {
 		t.Fatalf("dotted on: %+v %v", h, err)
 	}
 	if !(On{Watcher: "w"}).Matches("anything") || (On{Watcher: "w", Type: "a"}).Matches("b") {
@@ -74,15 +74,15 @@ func TestParseRefuses(t *testing.T) {
 		"batch for programs": {DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: w}\nbatch: true\n", "batch is for an LLM hook"},
 		"a bad type":         {DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: w, type: \"a b\"}\n", "on.type"},
 		"a bad rate":         {DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: w}\nrate: 0\n", "rate"},
-		"prompt without on":  {"x.prompt", "---\ndescription: x\n---\nGo.", "automator.on is required"},
-		"prompt schedule":    {"x.prompt", "---\nautomator.on: {watcher: w}\nautomator.schedule: \"0 9 * * *\"\n---\nGo.", "no automator.schedule"},
-		"prompt parameters":  {"x.prompt", "---\nautomator.on: {watcher: w}\nautomator.parameters: [{name: x, type: string}]\n---\nGo.", "unknown field"},
-		"prompt bad on":      {"x.prompt", "---\nautomator.on: {watcher: w, when: now}\n---\nGo.", "unknown field"},
-		"prompt bad batch":   {"x.prompt", "---\nautomator.on: {watcher: w}\nautomator.batch: often\n---\nGo.", "batch"},
+		"prompt without on":  {"x.prompt", "---\ndescription: x\n---\nGo.", "autonomator.on is required"},
+		"prompt schedule":    {"x.prompt", "---\nautonomator.on: {watcher: w}\nautonomator.schedule: \"0 9 * * *\"\n---\nGo.", "no autonomator.schedule"},
+		"prompt parameters":  {"x.prompt", "---\nautonomator.on: {watcher: w}\nautonomator.parameters: [{name: x, type: string}]\n---\nGo.", "unknown field"},
+		"prompt bad on":      {"x.prompt", "---\nautonomator.on: {watcher: w, when: now}\n---\nGo.", "unknown field"},
+		"prompt bad batch":   {"x.prompt", "---\nautonomator.on: {watcher: w}\nautonomator.batch: often\n---\nGo.", "batch"},
 		"a bad permission":   {DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: w}\npermissions: [keys]\n", `unknown permission "keys"`},
 		"neither kind":       {"hook.txt", "Go.", "can't tell"},
 		// A prompt needs its plugins' permissions; it declares none.
-		"prompt permissions": {"x.prompt", "---\nautomator.on: {watcher: w}\nautomator.permissions: [notifications]\n---\nGo.", "has no automator.permissions"},
+		"prompt permissions": {"x.prompt", "---\nautonomator.on: {watcher: w}\nautonomator.permissions: [notifications]\n---\nGo.", "has no autonomator.permissions"},
 	} {
 		if _, err := Parse("h", c.path, c.src); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v (want %q)", name, err, c.want)
@@ -129,7 +129,7 @@ func TestAddLoadDelete(t *testing.T) {
 func TestAddRequiresAnOutcomeContract(t *testing.T) {
 	src := t.TempDir()
 	bare := filepath.Join(src, "bare.prompt")
-	_ = os.WriteFile(bare, []byte("---\nautomator.on: {watcher: inbox}\n---\nGo.\n"), 0o600)
+	_ = os.WriteFile(bare, []byte("---\nautonomator.on: {watcher: inbox}\n---\nGo.\n"), 0o600)
 	store := filepath.Join(t.TempDir(), "hooks")
 	if _, err := Add(store, "bare", bare, false); err == nil || !strings.Contains(err.Error(), "outcome") {
 		t.Fatalf("added an LLM hook without a contract: %v", err)
@@ -137,7 +137,7 @@ func TestAddRequiresAnOutcomeContract(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(store, "bare"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	_ = os.WriteFile(filepath.Join(store, "bare", PromptFile), []byte("---\nautomator.on: {watcher: inbox}\n---\nGo.\n"), 0o600)
+	_ = os.WriteFile(filepath.Join(store, "bare", PromptFile), []byte("---\nautonomator.on: {watcher: inbox}\n---\nGo.\n"), 0o600)
 	set, err := Load(store)
 	if err != nil || len(set.Hooks) != 1 || len(set.Errors) != 0 || set.Hooks[0].Prompt.Outcome.Declared() {
 		t.Fatalf("an older hook without a contract: %+v %v", set, err)

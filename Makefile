@@ -17,9 +17,9 @@ GO_DIR        ?= $(CURDIR)/core
 MAIN          ?= ./cmd/autono
 # The routine templates the app ships, and its logo (AppIcon.icns, glyph.svg, dot.svg)
 TEMPLATES     ?= $(CURDIR)/templates
-LOGO          ?= $(CURDIR)/automator-ui/Resources/Logo
+LOGO          ?= $(CURDIR)/autonomator-ui/Resources/Logo
 # The Linux tray's Go module (any app's: its names and icons come from the package)
-TRAY_DIR      ?= $(CURDIR)/automator-tray
+TRAY_DIR      ?= $(CURDIR)/autonomator-tray
 # Reverse-DNS prefix of the app's identifiers: the bundle ID is $(BUNDLE_PREFIX).$(CLI),
 # the login items $(BUNDLE_PREFIX).$(CLI).ui and .scheduler, the Keychain service $(BUNDLE_PREFIX).$(CLI)
 BUNDLE_PREFIX ?= dev
@@ -73,12 +73,12 @@ LINUX_SCHED_LABEL := $(CLI)-scheduler.service
 CORE_BIN  := $(BUILD)/$(CLI)
 APP_BUILD := $(BUILD)/$(APP_NAME).app
 DIST      := $(BUILD)/dist
-# automator-ui's release build has a build folder of its own: sharing .build
+# autonomator-ui's release build has a build folder of its own: sharing .build
 # with swift test's debug build made every release build after the tests
 # compile from scratch
 UI_SCRATCH := .build-release
-# Where swift build puts automator-ui (asked when bundling: it depends on the toolchain)
-UI_BIN     = $(shell cd automator-ui && swift build -c release --scratch-path $(UI_SCRATCH) --show-bin-path)/AutomatorUI
+# Where swift build puts autonomator-ui (asked when bundling: it depends on the toolchain)
+UI_BIN     = $(shell cd autonomator-ui && swift build -c release --scratch-path $(UI_SCRATCH) --show-bin-path)/AutonomatorUI
 # The build's values, set in the autonomator package (the binary's names are its autonomator.App)
 AUTONOMATOR := github.com/BorysSerbyn/autonomator/core/autonomator
 COMMON_LDFLAGS := -s -w -X "$(AUTONOMATOR).version=$(VERSION)" -X "$(AUTONOMATOR).sourceDir=$(SOURCE_DIR)" \
@@ -137,15 +137,15 @@ deps: ## Install dev tools (Brewfile)
 version: ## Print the build version
 	@echo $(VERSION)
 
-build: build-core build-ui ## Build the core and automator-ui
+build: build-core build-ui ## Build the core and autonomator-ui
 
-# macOS 14 like automator-ui, cgo included (the notify plugin's UserNotifications part)
+# macOS 14 like autonomator-ui, cgo included (the notify plugin's UserNotifications part)
 build-core:
 	@mkdir -p "$(BUILD)"
 	cd "$(GO_DIR)" && MACOSX_DEPLOYMENT_TARGET=14.0 CGO_CFLAGS="-O2 -g -mmacosx-version-min=14.0" go build -trimpath -ldflags '$(LDFLAGS)' -o "$(CORE_BIN)" $(MAIN)
 
 build-ui:
-	@$(TIMED) "· automator-ui (swift build)" 'cd automator-ui && swift build -c release --scratch-path $(UI_SCRATCH)'
+	@$(TIMED) "· autonomator-ui (swift build)" 'cd autonomator-ui && swift build -c release --scratch-path $(UI_SCRATCH)'
 
 bundle: build check-identity ## Assemble and sign the .app
 	@printf '%s\n' "$$MACOS_INSTALL_ENV" > "$(BUILD)/install.env"
@@ -160,18 +160,18 @@ package-linux: ## Release artifact for Linux (build/dist), for LINUX_ARCH=amd64|
 	cd "$(GO_DIR)" && CGO_ENABLED=0 GOOS=linux GOARCH=$(LINUX_ARCH) go build -trimpath -ldflags '$(LINUX_LDFLAGS)' \
 	  -o "$(BUILD)/linux-$(LINUX_ARCH)/$(CLI)" $(MAIN)
 	cd "$(TRAY_DIR)" && CGO_ENABLED=0 GOOS=linux GOARCH=$(LINUX_ARCH) go build -trimpath -ldflags '-s -w' \
-	  -o "$(BUILD)/linux-$(LINUX_ARCH)/automator-tray" .
-	rm -rf "$(BUILD)/linux-$(LINUX_ARCH)/tray" "$(BUILD)/linux-$(LINUX_ARCH)/automator-windows"
+	  -o "$(BUILD)/linux-$(LINUX_ARCH)/autonomator-tray" .
+	rm -rf "$(BUILD)/linux-$(LINUX_ARCH)/tray" "$(BUILD)/linux-$(LINUX_ARCH)/autonomator-windows"
 	cd "$(TRAY_DIR)" && go run ./cmd/trayicons "$(LOGO)" "$(BUILD)/linux-$(LINUX_ARCH)/tray"
 	@case "$(LINUX_WINDOWS)" in \
-	  docker) $(TIMED) "· windows app, linux $(LINUX_ARCH) (docker)" 'scripts/build-linux-windows.sh "$(TRAY_DIR)" $(LINUX_ARCH) "$(BUILD)/linux-$(LINUX_ARCH)/automator-windows"' ;; \
+	  docker) $(TIMED) "· windows app, linux $(LINUX_ARCH) (docker)" 'scripts/build-linux-windows.sh "$(TRAY_DIR)" $(LINUX_ARCH) "$(BUILD)/linux-$(LINUX_ARCH)/autonomator-windows"' ;; \
 	  none) echo "package-linux: without the windows app (LINUX_WINDOWS=none): the tray opens every window in a terminal" ;; \
 	  *) echo "package-linux: LINUX_WINDOWS is docker or none, not $(LINUX_WINDOWS)"; exit 1 ;; \
 	esac
 	@printf '%s\n' "$$LINUX_INSTALL_ENV" > "$(BUILD)/linux-$(LINUX_ARCH)/install.env"
 	TEMPLATES="$(TEMPLATES)" scripts/package.sh linux "$(BUILD)/linux-$(LINUX_ARCH)/$(CLI)" "$(DIST)" $(LINUX_ARCH) \
-	  "$(BUILD)/linux-$(LINUX_ARCH)/install.env" "$(BUILD)/linux-$(LINUX_ARCH)/automator-tray" "$(BUILD)/linux-$(LINUX_ARCH)/tray" \
-	  $(if $(filter docker,$(LINUX_WINDOWS)),"$(BUILD)/linux-$(LINUX_ARCH)/automator-windows")
+	  "$(BUILD)/linux-$(LINUX_ARCH)/install.env" "$(BUILD)/linux-$(LINUX_ARCH)/autonomator-tray" "$(BUILD)/linux-$(LINUX_ARCH)/tray" \
+	  $(if $(filter docker,$(LINUX_WINDOWS)),"$(BUILD)/linux-$(LINUX_ARCH)/autonomator-windows")
 
 package-windows: ## Release artifact for Windows amd64 (build/dist; experimental, unsigned): the core, the tray, the windows app (WINDOWS_APP), templates, installer
 	@[ -f "$(INSTALL_PS1)" ] || { echo "package-windows: this app has no Windows installer ($(INSTALL_PS1))"; exit 1; }
@@ -179,23 +179,23 @@ package-windows: ## Release artifact for Windows amd64 (build/dist; experimental
 	cd "$(GO_DIR)" && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags '$(LINUX_LDFLAGS)' \
 	  -o "$(BUILD)/windows-amd64/$(CLI).exe" $(MAIN)
 	cd "$(GO_DIR)" && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags '-s -w -H windowsgui' \
-	  -o "$(BUILD)/windows-amd64/automator-start.exe" github.com/BorysSerbyn/autonomator/core/cmd/automator-start
+	  -o "$(BUILD)/windows-amd64/autonomator-start.exe" github.com/BorysSerbyn/autonomator/core/cmd/autonomator-start
 	cd "$(TRAY_DIR)" && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags '-s -w -H windowsgui' \
-	  -o "$(BUILD)/windows-amd64/automator-tray.exe" .
+	  -o "$(BUILD)/windows-amd64/autonomator-tray.exe" .
 	rm -rf "$(BUILD)/windows-amd64/tray"
 	cd "$(TRAY_DIR)" && go run ./cmd/trayicons "$(LOGO)" "$(BUILD)/windows-amd64/tray"
-	rm -f "$(BUILD)/windows-amd64/automator-windows.exe"
+	rm -f "$(BUILD)/windows-amd64/autonomator-windows.exe"
 	@case "$(WINDOWS_APP)" in \
-	  docker) $(TIMED) "· windows app, windows amd64 (docker)" 'scripts/build-linux-windows.sh "$(TRAY_DIR)" windows-amd64 "$(BUILD)/windows-amd64/automator-windows.exe"' ;; \
+	  docker) $(TIMED) "· windows app, windows amd64 (docker)" 'scripts/build-linux-windows.sh "$(TRAY_DIR)" windows-amd64 "$(BUILD)/windows-amd64/autonomator-windows.exe"' ;; \
 	  none) echo "package-windows: without the windows app (WINDOWS_APP=none): the tray opens every window in a terminal" ;; \
-	  *) [ -f "$(WINDOWS_APP)" ] || { echo "package-windows: WINDOWS_APP is docker, none or a built automator-windows.exe, not $(WINDOWS_APP)"; exit 1; }; \
-	     cp "$(WINDOWS_APP)" "$(BUILD)/windows-amd64/automator-windows.exe" ;; \
+	  *) [ -f "$(WINDOWS_APP)" ] || { echo "package-windows: WINDOWS_APP is docker, none or a built autonomator-windows.exe, not $(WINDOWS_APP)"; exit 1; }; \
+	     cp "$(WINDOWS_APP)" "$(BUILD)/windows-amd64/autonomator-windows.exe" ;; \
 	esac
 	@printf '%s\n' "$$WINDOWS_INSTALL_ENV" > "$(BUILD)/windows-amd64/install.env"
 	TEMPLATES="$(TEMPLATES)" scripts/package.sh windows "$(BUILD)/windows-amd64/$(CLI).exe" "$(DIST)" \
-	  "$(BUILD)/windows-amd64/install.env" "$(BUILD)/windows-amd64/automator-start.exe" \
-	  "$(BUILD)/windows-amd64/automator-tray.exe" "$(BUILD)/windows-amd64/tray" \
-	  $(if $(filter-out none,$(WINDOWS_APP)),"$(BUILD)/windows-amd64/automator-windows.exe")
+	  "$(BUILD)/windows-amd64/install.env" "$(BUILD)/windows-amd64/autonomator-start.exe" \
+	  "$(BUILD)/windows-amd64/autonomator-tray.exe" "$(BUILD)/windows-amd64/tray" \
+	  $(if $(filter-out none,$(WINDOWS_APP)),"$(BUILD)/windows-amd64/autonomator-windows.exe")
 
 contracts: ## Regenerate contracts/ (CLI reference, output schemas, settings schema) from code
 	cd core && go run ./cmd/gencontracts ../contracts
@@ -206,24 +206,24 @@ test-core:
 	cd core && go test $(RACE) ./...
 
 test-tray:
-	cd automator-tray && go test $(RACE) ./...
+	cd autonomator-tray && go test $(RACE) ./...
 
 test-windows:
-	cd automator-tray/windows && go test $(RACE) ./...
+	cd autonomator-tray/windows && go test $(RACE) ./...
 
 test-ui:
-	cd automator-ui && swift test
+	cd autonomator-ui && swift test
 
 lint: ## Lint Go and Swift (the tray as built for Linux and Windows, too; the windows app as built here, with cgo)
 	cd core && golangci-lint run
-	cd automator-tray && golangci-lint run && GOOS=linux golangci-lint run && GOOS=windows golangci-lint run
-	cd automator-tray/windows && golangci-lint run
-	cd automator-ui && swift format lint --recursive --strict Sources Tests
+	cd autonomator-tray && golangci-lint run && GOOS=linux golangci-lint run && GOOS=windows golangci-lint run
+	cd autonomator-tray/windows && golangci-lint run
+	cd autonomator-ui && swift format lint --recursive --strict Sources Tests
 
 fmt: ## Format Go and Swift
 	cd core && gofmt -w .
-	cd automator-tray && gofmt -w .
-	cd automator-ui && swift format --in-place --recursive Sources Tests
+	cd autonomator-tray && gofmt -w .
+	cd autonomator-ui && swift format --in-place --recursive Sources Tests
 
 install: bundle ## Build, install and (re)start in place (the installer every install runs)
 	INSTALL_DIR="$(INSTALL_DIR)" BIN_DIR="$(BIN_DIR)" "$(APP_BUILD)/Contents/Resources/install-app.sh" install
@@ -259,13 +259,13 @@ ci-test-tray:
 ci-test-windows:
 	@$(TIMED) "test: windows app" '$(MAKE) test-windows'
 ci-test-ui:
-	@$(TIMED) "test: automator-ui (swift)" '$(MAKE) test-ui'
+	@$(TIMED) "test: autonomator-ui (swift)" '$(MAKE) test-ui'
 ci-lint:
 	@$(TIMED) "lint" '$(MAKE) lint'
 ci-cross-core:
 	@$(TIMED) "cross-compile: core (linux, windows)" 'cd core && GOOS=linux go build ./... && GOOS=windows go build ./...'
 ci-cross-tray:
-	@$(TIMED) "cross-compile: tray (linux amd64, arm64; windows amd64)" 'cd automator-tray && for arch in amd64 arm64; do CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build ./... || exit 1; done && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./...'
+	@$(TIMED) "cross-compile: tray (linux amd64, arm64; windows amd64)" 'cd autonomator-tray && for arch in amd64 arm64; do CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build ./... || exit 1; done && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./...'
 ci-shellcheck:
 	@$(TIMED) "shellcheck" 'if command -v shellcheck >/dev/null; then shellcheck install.sh scripts/*.sh; \
 	  else echo "shellcheck skipped: not installed (make deps)"; fi'
@@ -275,19 +275,19 @@ ci-test-build-linux-windows:
 	@$(TIMED) "test: build-linux-windows.sh" 'scripts/test-build-linux-windows.sh'
 ci-package-linux:
 	@$(TIMED) "package: linux amd64" '$(MAKE) package-linux BUNDLE_PREFIX=ci.test DIST="$(BUILD)/ci"'
-	@tar -tzf "$(BUILD)"/ci/*-linux-amd64.tar.gz | grep -Eq '^[^/]+/bin/automator-tray$$' && \
-	  tar -tzf "$(BUILD)"/ci/*-linux-amd64.tar.gz | grep -Eq '^[^/]+/bin/automator-windows$$' && \
+	@tar -tzf "$(BUILD)"/ci/*-linux-amd64.tar.gz | grep -Eq '^[^/]+/bin/autonomator-tray$$' && \
+	  tar -tzf "$(BUILD)"/ci/*-linux-amd64.tar.gz | grep -Eq '^[^/]+/bin/autonomator-windows$$' && \
 	  tar -tzf "$(BUILD)"/ci/*-linux-amd64.tar.gz | grep -Eq '^[^/]+/share/[^/]+/tray/status-green-dim\.png$$' || \
 	  { echo "the Linux package lacks the tray, the windows app or the tray's icons"; exit 1; }
 ci-windows-arm64: | ci-package-linux
-	@$(TIMED) "windows app: linux arm64 (docker; for make publish)" 'scripts/build-linux-windows.sh "$(TRAY_DIR)" arm64 "$(BUILD)/ci/automator-windows-arm64"'
+	@$(TIMED) "windows app: linux arm64 (docker; for make publish)" 'scripts/build-linux-windows.sh "$(TRAY_DIR)" arm64 "$(BUILD)/ci/autonomator-windows-arm64"'
 ci-package-macos:
 	@$(TIMED) "package: macos" '$(MAKE) package SIGN_IDENTITY=- BUNDLE_PREFIX=ci.test DIST="$(BUILD)/ci"'
 ci-install-macos: ci-package-macos
 	@$(TIMED) "test: install (macos artifact)" 'scripts/test-install.sh "$(BUILD)"/ci/*-macos.zip'
 
 clean: ## Remove build output
-	rm -rf "$(BUILD)" automator-ui/.build automator-ui/$(UI_SCRATCH)
+	rm -rf "$(BUILD)" autonomator-ui/.build autonomator-ui/$(UI_SCRATCH)
 
 check-identity:
 	@[ "$(SIGN_IDENTITY)" = "-" ] || security find-identity -p codesigning | grep -qF -e "\"$(SIGN_IDENTITY)\"" -e ") $(SIGN_IDENTITY) " || { \

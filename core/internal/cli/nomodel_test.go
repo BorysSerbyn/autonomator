@@ -23,12 +23,12 @@ func TestNoModelBackendCommands(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	put("personal/digest.prompt", "---\nautomator.outcome: {done: It went., nothingToDo: []}\n---\nDigest.\n", 0o600)
+	put("personal/digest.prompt", "---\nautonomator.outcome: {done: It went., nothingToDo: []}\n---\nDigest.\n", 0o600)
 	put("personal/cleaner/template.yaml", "description: Cleans up\n", 0o600)
 	put("personal/cleaner/program.yaml", "executable: ./clean\nwrites: true\n", 0o600)
 	put("personal/cleaner/clean", "#!/bin/sh\ntrue\n", 0o755)
 	put("personal/brief/template.yaml", "description: Briefs me\n", 0o600)
-	put("personal/brief/hook.prompt", "---\nautomator.on: {watcher: cal, type: meeting.started}\nautomator.outcome: {done: Briefed, nothingToDo: []}\n---\nBrief me.\n", 0o600)
+	put("personal/brief/hook.prompt", "---\nautonomator.on: {watcher: cal, type: meeting.started}\nautonomator.outcome: {done: Briefed, nothingToDo: []}\n---\nBrief me.\n", 0o600)
 	old := product.TemplatesDir
 	product.TemplatesDir = tdir
 	t.Cleanup(func() { product.TemplatesDir = old })
@@ -39,9 +39,9 @@ func TestNoModelBackendCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	const why = "no model backend (llm.backend is none)"
-	prompt := hookFiles(t, "brief.prompt", "---\nautomator.on: {watcher: cal, type: meeting.started}\nautomator.outcome: {done: Briefed, nothingToDo: []}\n---\nBrief me.\n", "", "")
+	prompt := hookFiles(t, "brief.prompt", "---\nautonomator.on: {watcher: cal, type: meeting.started}\nautonomator.outcome: {done: Briefed, nothingToDo: []}\n---\nBrief me.\n", "", "")
 	for what, args := range map[string][]string{
-		"routines create":         {"routines", "create", "digest", "--source", "---\nautomator.outcome: {done: It went., nothingToDo: []}\n---\nGo.\n"},
+		"routines create":         {"routines", "create", "digest", "--source", "---\nautonomator.outcome: {done: It went., nothingToDo: []}\n---\nGo.\n"},
 		"hooks add with a prompt": {"hooks", "add", "brief", "--from", prompt},
 		"templates install":       {"templates", "install", "personal/digest"},
 		"a prompt hook template":  {"templates", "install", "personal/brief"},

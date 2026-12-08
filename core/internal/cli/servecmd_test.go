@@ -156,7 +156,7 @@ func TestServeCommands(t *testing.T) {
 		if !slices.Equal(got, want) {
 			t.Errorf("read-only %v serves %v", ro, got)
 		}
-		s := &automatorServer{root: NewRoot(nil)}
+		s := &autonomatorServer{root: NewRoot(nil)}
 		tools, err := s.serveTools(got)
 		if err != nil {
 			t.Fatal(err)
@@ -214,7 +214,7 @@ func TestServeResumesOnlyTrusted(t *testing.T) {
 	if err := a.InitTrust(); err != nil {
 		t.Fatal(err)
 	}
-	src := "---\nautomator.outcome: {done: It went., nothingToDo: []}\n---\nGo.\n"
+	src := "---\nautonomator.outcome: {done: It went., nothingToDo: []}\n---\nGo.\n"
 	if err := os.WriteFile(filepath.Join(a.Layout.Routines(), "fresh.prompt"), []byte(src), 0o600); err != nil {
 		t.Fatal(err)
 	}

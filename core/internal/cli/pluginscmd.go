@@ -137,7 +137,7 @@ func newPluginsAddCmd() *cobra.Command {
 			"declare annotations (readOnlyHint). A server that needs credentials is tried as far as it can be; " +
 			"sign in with `auth login <name>`, then `plugins check <name>`. Secrets are referenced as {key} in " +
 			"--header/--env values (or the manifest's env), never given here. Routines use it by listing <name> " +
-			"in automator.servers. With --account-of <plugin>, <name> is instead another account of that plugin (a " +
+			"in autonomator.servers. With --account-of <plugin>, <name> is instead another account of that plugin (a " +
 			"built-in one or an added server): the same server under its own name, with credentials of its own " +
 			"(`auth login <name>`). How to add one, or write your own: `" + product.Command + " guide plugins`.",
 		Example: "  " + product.Command + " plugins add notion --url https://mcp.notion.com/mcp\n" +

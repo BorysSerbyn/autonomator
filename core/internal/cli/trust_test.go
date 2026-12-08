@@ -18,7 +18,7 @@ func TestTrust(t *testing.T) {
 	cfg := a.Layout.Config()
 	withNotesServer(t, cfg)
 	src := func(tools string) string {
-		return "---\nautomator.outcome: {done: It did it., nothingToDo: []}\nautomator.servers: [notes]\nautomator.schedule: \"0 9 * * *\"\ntools: [" + tools + "]\n---\nGo. {{> memories}}\n"
+		return "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.servers: [notes]\nautonomator.schedule: \"0 9 * * *\"\ntools: [" + tools + "]\n---\nGo. {{> memories}}\n"
 	}
 	if _, err := cli(t, cfg, "routines", "create", "fresh", "--source", src("list_notes")); err != nil {
 		t.Fatal(err)
@@ -97,7 +97,7 @@ func TestDoctor(t *testing.T) {
 	a, _ := enginetest.Fixture(t, map[string]string{"ok": "queue"}, nil)
 	cfg := a.Layout.Config()
 	withNotesServer(t, cfg)
-	_, _ = cli(t, cfg, "routines", "create", "new", "--source", "---\nautomator.outcome: {done: It did it., nothingToDo: []}\nautomator.servers: [notes]\ntools: [list_notes]\n---\nGo.")
+	_, _ = cli(t, cfg, "routines", "create", "new", "--source", "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.servers: [notes]\ntools: [list_notes]\n---\nGo.")
 	_, _ = cli(t, cfg, "settings", "set", "routines.new.enabled", "true")
 	out, err := cli(t, cfg, "doctor", "--json")
 	if err == nil {
@@ -143,11 +143,11 @@ func TestTrustCheckAndPause(t *testing.T) {
 func TestNoOutcomeContractIsAWarning(t *testing.T) {
 	a, _ := enginetest.Fixture(t, map[string]string{"ok": "queue"}, nil)
 	cfg := a.Layout.Config()
-	if err := os.WriteFile(filepath.Join(a.Layout.Routines(), "old.prompt"), []byte("---\nautomator.schedule: \"0 9 * * *\"\n---\nGo. {{> memories}}\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(a.Layout.Routines(), "old.prompt"), []byte("---\nautonomator.schedule: \"0 9 * * *\"\n---\nGo. {{> memories}}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	out, err := cli(t, cfg, "routines", "check", "old")
-	if err != nil || !strings.Contains(out, "ok    old") || !strings.Contains(out, "warning: it declares no automator.outcome") {
+	if err != nil || !strings.Contains(out, "ok    old") || !strings.Contains(out, "warning: it declares no autonomator.outcome") {
 		t.Fatalf("check: %v\n%s", err, out)
 	}
 	out, _ = cli(t, cfg, "doctor", "--json")
@@ -163,7 +163,7 @@ func TestOutcomeWritesAreWriteTools(t *testing.T) {
 		t.Fatalf("plugins add: %v\n%s", err, out)
 	}
 	out, err := cli(t, cfg, "routines", "create", "r", "--source",
-		"---\nautomator.outcome: {done: d, nothingToDo: [], writes: [read_thing]}\nautomator.servers: [fx]\ntools: [read_thing]\n---\nGo. {{> memories}}")
+		"---\nautonomator.outcome: {done: d, nothingToDo: [], writes: [read_thing]}\nautonomator.servers: [fx]\ntools: [read_thing]\n---\nGo. {{> memories}}")
 	if err == nil {
 		out, err = cli(t, cfg, "routines", "check", "r")
 	}

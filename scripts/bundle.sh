@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Assembles "<NAME>.app": automator-ui as the main executable, the Go core bundled alongside as <COMMAND>,
+# Assembles "<NAME>.app": autonomator-ui as the main executable, the Go core bundled alongside as <COMMAND>,
 # the templates, the logo, and the installer with what it needs (install-app.sh, install.env, the LaunchAgent templates).
 # Usage: bundle.sh <core-binary> <ui-binary> <out-dir> <sign-identity> <install.env>
 # install.env names the app and its build (NAME, COMMAND, VERSION, BUNDLE_ID).
-# TEMPLATES (default: the repo's templates/) and LOGO (default: automator-ui/Resources/Logo, holding
+# TEMPLATES (default: the repo's templates/) and LOGO (default: autonomator-ui/Resources/Logo, holding
 # AppIcon.icns, glyph.svg and dot.svg) are the app's own.
 # SIGN_FLAGS adds codesign flags (releases: --options runtime --timestamp, for notarization).
 set -euo pipefail
 core=$1 ui=$2 out=$3 identity=$4 env=$5
 scripts="$(cd "$(dirname "$0")" && pwd)"
-src="$scripts/../automator-ui/Resources"
+src="$scripts/../autonomator-ui/Resources"
 templates=${TEMPLATES:-$scripts/../templates} logo=${LOGO:-$src/Logo}
 # NAME, COMMAND, VERSION, BUNDLE_ID, …
 # shellcheck source=/dev/null
@@ -17,7 +17,7 @@ templates=${TEMPLATES:-$scripts/../templates} logo=${LOGO:-$src/Logo}
 app="$out/$NAME.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp "$ui" "$app/Contents/MacOS/AutomatorUI"
+cp "$ui" "$app/Contents/MacOS/AutonomatorUI"
 cp "$core" "$app/Contents/MacOS/$COMMAND"
 res="$app/Contents/Resources"
 cp "$logo/glyph.svg" "$logo/dot.svg" "$logo/AppIcon.icns" "$res/"

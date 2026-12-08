@@ -1,4 +1,4 @@
-Autonomator runs LLM **routines** on a schedule and **hooks** on events: prompt files that a model runs in the background, at a time or when something happens, with the tools I allow from MCP servers. A Go core and the `autono` CLI do the work; on macOS, automator-ui (a menu bar status indicator, and one window with routines, hooks, setup and settings) sits on top, and on Linux and Windows (experimental) a tray (automator-tray) with the same window (automator-windows). On its own the app does nothing: the routines and hooks I add give it a purpose.
+Autonomator runs LLM **routines** on a schedule and **hooks** on events: prompt files that a model runs in the background, at a time or when something happens, with the tools I allow from MCP servers. A Go core and the `autono` CLI do the work; on macOS, autonomator-ui (a menu bar status indicator, and one window with routines, hooks, setup and settings) sits on top, and on Linux and Windows (experimental) a tray (autonomator-tray) with the same window (autonomator-windows). On its own the app does nothing: the routines and hooks I add give it a purpose.
 
 ## Guides
 Everything needed to use the app, in reading order:

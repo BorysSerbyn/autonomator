@@ -276,8 +276,8 @@ func (a *App) sameButVersion(t templates.Template, name string) bool {
 	return withoutVersion(string(mine)) == withoutVersion(t.Routine.Source)
 }
 
-// withoutVersion is a routine file without its automator.version and
-// automator.changes lines.
+// withoutVersion is a routine file without its autonomator.version and
+// autonomator.changes lines.
 func withoutVersion(src string) string {
 	lines := strings.Split(src, "\n")
 	return strings.Join(slices.DeleteFunc(lines, func(l string) bool {

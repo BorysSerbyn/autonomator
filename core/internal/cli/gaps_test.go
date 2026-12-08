@@ -21,7 +21,7 @@ func TestShowAndDismissGaps(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	a := enginetest.Load(t, cfg)
 	_ = os.MkdirAll(a.Layout.Routines(), 0o700)
-	src := "---\nautomator.schedule: \"0 * * * *\"\nautomator.each-run: stands-alone\nautomator.catch-up-window: 7d\n---\nhi"
+	src := "---\nautonomator.schedule: \"0 * * * *\"\nautonomator.each-run: stands-alone\nautonomator.catch-up-window: 7d\n---\nhi"
 	if err := os.WriteFile(filepath.Join(a.Layout.Routines(), "timesheet.prompt"), []byte(src), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestCatchUpCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, each := range map[string]string{"timesheet": "stands-alone", "login": "supersedes-previous"} {
-		src := "---\nautomator.schedule: \"0 * * * *\"\nautomator.each-run: " + each + "\n---\nhi"
+		src := "---\nautonomator.schedule: \"0 * * * *\"\nautonomator.each-run: " + each + "\n---\nhi"
 		if err := os.WriteFile(filepath.Join(a.Layout.Routines(), name+".prompt"), []byte(src), 0o600); err != nil {
 			t.Fatal(err)
 		}

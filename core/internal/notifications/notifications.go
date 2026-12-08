@@ -1,7 +1,7 @@
 // Package notifications keeps the app's own notifications (a routine,
 // hook or watcher that turned red; updates; setup with steps left) for
 // frontends to deliver. The core only records them; frontends ask for the pending ones
-// (`autono notifications list --pending --json`), show them (automator-ui
+// (`autono notifications list --pending --json`), show them (autonomator-ui
 // as desktop notifications), mark them delivered, and on a click run
 // `autono notifications open <id>`, which says what to show: the run,
 // routine, hook or watcher it's about, or the app.

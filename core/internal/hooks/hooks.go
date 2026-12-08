@@ -124,11 +124,11 @@ var Fields = []programs.Field{
 	programs.PermissionsField,
 }
 
-// PromptKeys are an LLM hook's own automator.* keys, besides a routine's, for
+// PromptKeys are an LLM hook's own autonomator.* keys, besides a routine's, for
 // the guide and the docs.
 var PromptKeys = []programs.Field{
-	{Name: "automator.on", Type: "watcher, type", Description: "Required. What it listens for: watcher, a watcher's name, and type, one of the event types that watcher declares (left out, every type)."},
-	{Name: "automator.batch", Type: "bool", Description: "true: one run gets every event that came while it waited for its turn ({{events}}), instead of one run per event."},
+	{Name: "autonomator.on", Type: "watcher, type", Description: "Required. What it listens for: watcher, a watcher's name, and type, one of the event types that watcher declares (left out, every type)."},
+	{Name: "autonomator.batch", Type: "bool", Description: "true: one run gets every event that came while it waited for its turn ({{events}}), instead of one run per event."},
 }
 
 // file is a program hook's description file as written.

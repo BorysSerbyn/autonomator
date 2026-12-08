@@ -86,10 +86,10 @@ func TestGuideRoutinesCoversTheCode(t *testing.T) {
 	out := guideOut(t, "routines")
 	var want []string
 	for _, f := range routines.Fields {
-		want = append(want, "`automator."+f.Name)
+		want = append(want, "`autonomator."+f.Name)
 	}
 	for _, f := range settings.RoutineFields {
-		want = append(want, "`automator."+f.Name+"`")
+		want = append(want, "`autonomator."+f.Name+"`")
 	}
 	for name, b := range engine.Backends {
 		want = append(want, "`"+name+"`")
@@ -221,7 +221,7 @@ func TestGuideHooksCoversTheCode(t *testing.T) {
 		"$" + programs.ResultEnv, engine.UntrustedOpen, engine.UntrustedClose, "<" + engine.EventBlockTag + ">",
 		"watchers add <name> --from", "hooks add <name> --from", "hooks fire <name> --event",
 		"--dry-run", "hooks trust <name> --resume", "hooks pause <name>", "stop <name>", "auth login <name>",
-		"{{event}}", "{{events}}", "automator.batch", "on stdin", `{"cursor": "..."}`, "permissions request <permission>"}
+		"{{event}}", "{{events}}", "autonomator.batch", "on stdin", `{"cursor": "..."}`, "permissions request <permission>"}
 	for _, f := range hooks.Fields {
 		want = append(want, "`"+f.Name+"` (")
 	}

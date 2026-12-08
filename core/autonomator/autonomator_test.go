@@ -8,7 +8,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-var good = App{Name: "Acme Automator", Command: "acme-auto", Folder: "acme-auto", BundlePrefix: "com.acme", ReleaseRepo: "acme/automator"}
+var good = App{Name: "Acme Autonomator", Command: "acme-auto", Folder: "acme-auto", BundlePrefix: "com.acme", ReleaseRepo: "acme/autonomator"}
 
 func TestValidate(t *testing.T) {
 	if err := good.Validate(); err != nil {
@@ -19,7 +19,7 @@ func TestValidate(t *testing.T) {
 		"bad command":    func(a *App) { a.Command = "Acme Auto" },
 		"bad folder":     func(a *App) { a.Folder = "" },
 		"no prefix":      func(a *App) { a.BundlePrefix = "" },
-		"bad repo":       func(a *App) { a.ReleaseRepo = "automator" },
+		"bad repo":       func(a *App) { a.ReleaseRepo = "autonomator" },
 		"nested repo":    func(a *App) { a.ReleaseRepo = "acme/x/y" },
 		"bad bug repo":   func(a *App) { a.BugReports = "acme" },
 		"invalid plugin": func(a *App) { a.Plugins = []pluginapi.Plugin{{Name: "x"}} },
@@ -54,7 +54,7 @@ func TestApply(t *testing.T) {
 	good.apply()
 	got := strings.Join([]string{product.Name, product.Command, product.Folder, product.BundleID(), product.KeychainService(),
 		product.ReleaseRepo, product.Version}, ",")
-	want := "Acme Automator,acme-auto,acme-auto,ci.test.acme-auto,ci.test.acme-auto,acme/automator,1.2.3"
+	want := "Acme Autonomator,acme-auto,acme-auto,ci.test.acme-auto,ci.test.acme-auto,acme/autonomator,1.2.3"
 	if got != want {
 		t.Fatalf("got %s, want %s", got, want)
 	}

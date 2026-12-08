@@ -38,7 +38,7 @@ type RunConfig struct {
 	DryRunsNeedTrust bool
 }
 
-// RoutineConfig is an LLM routine's effective settings: its file's automator.*
+// RoutineConfig is an LLM routine's effective settings: its file's autonomator.*
 // values, overridden by settings (routines.<name>.<field>). Everything that
 // needs a routine setting reads it from here.
 type RoutineConfig struct {
@@ -85,7 +85,7 @@ func (a *App) RoutineConfig(r routines.Routine) (RoutineConfig, error) {
 	}
 	for name := range r.Plugins {
 		if p, ok := a.InProcess(name); !ok || !p.InProcess.RoutineSection {
-			return c, fmt.Errorf("automator.plugins.%s: the %s plugin takes no settings from routines", name, name)
+			return c, fmt.Errorf("autonomator.plugins.%s: the %s plugin takes no settings from routines", name, name)
 		}
 	}
 	c.SaveSession = vals.String(key("session")) == "save"

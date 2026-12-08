@@ -149,7 +149,7 @@ func problemsAbout(rd Readiness) map[string]Problem {
 func TestPromptNeedsItsPluginsPermissions(t *testing.T) {
 	fake := fakePermissions(t, map[string]permissions.Status{"input-monitoring": permissions.Missing, "calendars": permissions.Granted})
 	a := permApp(t, "mcpServers:\n  cal:\n    command: /bin/true\n    permissions: [calendars]\n", stubPlugin("keys", "input-monitoring"), stubPlugin("plain"))
-	x := writePrompt(t, a, "digest", "automator.servers: [keys, cal, plain]\n")
+	x := writePrompt(t, a, "digest", "autonomator.servers: [keys, cal, plain]\n")
 	if got := needNames(a.Permissions(x)); got != "input-monitoring=not-checked(plugin:keys) calendars=not-checked(plugin:cal)" {
 		t.Fatalf("before any check: %s", got)
 	}
@@ -192,7 +192,7 @@ func TestPromptNeedsItsPluginsPermissions(t *testing.T) {
 func TestMissingPermissionIsAScheduleProblem(t *testing.T) {
 	fakePermissions(t, map[string]permissions.Status{"notifications": permissions.Missing})
 	a := permApp(t, "", stubPlugin("notify", "notifications"))
-	x := writePrompt(t, a, "digest", "automator.servers: [notify]\nautomator.schedule: \"0 9 * * *\"\n")
+	x := writePrompt(t, a, "digest", "autonomator.servers: [notify]\nautonomator.schedule: \"0 9 * * *\"\n")
 	if err := a.InitTrust(); err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +216,7 @@ func TestHookNeedsItsActionsAndWatchersPermissions(t *testing.T) {
 	addHook(t, a, "click", hooks.DescriptionFile,
 		"executable: ./act\nwrites: false\non: {watcher: keys}\npermissions: [accessibility]\n", "true\n")
 	addHook(t, a, "tell", "tell.prompt",
-		"---\nautomator.on: {watcher: keys}\nautomator.servers: [notify]\ntools: [notify_me]\nautomator.outcome: {done: It is done, nothingToDo: []}\n---\nTell me.", "")
+		"---\nautonomator.on: {watcher: keys}\nautonomator.servers: [notify]\ntools: [notify_me]\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nTell me.", "")
 	click, _ := a.FindHook("click")
 	tell, _ := a.FindHook("tell")
 	if got := needNames(a.Permissions(click)); got != "input-monitoring=not-checked(watcher:keys) accessibility=not-checked(hook:click)" {
@@ -248,7 +248,7 @@ func TestHookNeedsItsActionsAndWatchersPermissions(t *testing.T) {
 func TestTrustCoversPermissions(t *testing.T) {
 	fakePermissions(t, map[string]permissions.Status{})
 	a := permApp(t, "mcpServers:\n  cal:\n    command: /bin/true\n")
-	x := writePrompt(t, a, "agenda", "automator.servers: [cal]\n")
+	x := writePrompt(t, a, "agenda", "autonomator.servers: [cal]\n")
 	if err := a.InitTrust(); err != nil {
 		t.Fatal(err)
 	}
@@ -297,7 +297,7 @@ func TestTrustCoversPermissions(t *testing.T) {
 func TestTrustFromBeforePermissions(t *testing.T) {
 	fakePermissions(t, map[string]permissions.Status{})
 	a := permApp(t, "mcpServers:\n  cal:\n    command: /bin/true\n    permissions: [calendars]\n")
-	x := writePrompt(t, a, "agenda", "automator.servers: [cal]\n")
+	x := writePrompt(t, a, "agenda", "autonomator.servers: [cal]\n")
 	old := `{"schemaVersion":1,"routines":{"agenda":{"surface":{"servers":["cal"],"tools":[]},"trustedAt":"2026-11-01T09:00:00Z"}}}`
 	if err := os.WriteFile(a.Layout.Trust(), []byte(old), 0o600); err != nil {
 		t.Fatal(err)
@@ -364,7 +364,7 @@ func TestWatcherWaitsForItsPermissions(t *testing.T) {
 func TestPermissionReport(t *testing.T) {
 	fakePermissions(t, map[string]permissions.Status{"notifications": permissions.Granted})
 	a := permApp(t, "", stubPlugin("notify", "notifications"))
-	writePrompt(t, a, "digest", "automator.servers: [notify]\n")
+	writePrompt(t, a, "digest", "autonomator.servers: [notify]\n")
 	addWatcher(t, a, "keys", "executable: ./watch\nmode: stream\npermissions: [input-monitoring]\n", "sleep 60\n")
 	r, err := a.PermissionReport(false)
 	if err != nil {

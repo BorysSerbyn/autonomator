@@ -132,7 +132,7 @@ func TestBuiltinToolsPerBackend(t *testing.T) {
 	dir := a.Layout.Routines()
 	_ = os.MkdirAll(dir, 0o700)
 	write := func(name, tools string) routines.Routine {
-		src := "---\nautomator.builtinTools: [" + tools + "]\n---\nGo.\n"
+		src := "---\nautonomator.builtinTools: [" + tools + "]\n---\nGo.\n"
 		_ = os.WriteFile(filepath.Join(dir, name+".prompt"), []byte(src), 0o600)
 		set, err := routines.Load(dir)
 		if err != nil {

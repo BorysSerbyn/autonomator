@@ -15,7 +15,7 @@ import (
 //  2. a write tool whose last attempt failed → failed, whatever the model says
 //     (the routine's side effect didn't happen);
 //  3. the routine's own report (report_outcome), held to its outcome
-//     contract (automator.outcome, see Contract): done only once the writes
+//     contract (autonomator.outcome, see Contract): done only once the writes
 //     it declares each succeeded, nothing_to_do only citing one of the cases
 //     it declares, failed otherwise. Not reporting at all is a failure: the
 //     core can't tell it did its job.
@@ -33,7 +33,7 @@ const (
 // OutcomeTool is the built-in tool every routine gets for reporting how it went.
 const OutcomeTool = "report_outcome"
 
-// Contract is a routine's outcome contract (automator.outcome): what a
+// Contract is a routine's outcome contract (autonomator.outcome): what a
 // successful run is. The zero contract is a routine that declares none: it
 // can report done or failed, never nothing_to_do.
 type Contract struct {

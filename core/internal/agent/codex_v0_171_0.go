@@ -18,7 +18,7 @@ func (codex0_171_0) Since() Version { return mustVersion("0.171.0") }
 
 // codexTokenEnv is the environment variable the run's MCP bearer token
 // reaches Codex in (bearer_token_env_var), so it's never on the command line.
-const codexTokenEnv = "AUTOMATOR_MCP_TOKEN"
+const codexTokenEnv = "AUTONOMATOR_MCP_TOKEN"
 
 func (codex0_171_0) ExecArgs(r CodexRun) []string {
 	sandbox := "read-only"

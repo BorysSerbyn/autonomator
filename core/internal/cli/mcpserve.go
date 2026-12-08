@@ -39,7 +39,7 @@ type mcpOverride struct {
 	// handle replaces running the command, e.g. to ask me for input through
 	// the client instead of a terminal. Its tool takes the positional
 	// arguments only (the command's flags are for terminals).
-	handle func(ctx context.Context, s *automatorServer, req *sdk.CallToolRequest, t cliTool, args map[string]any) (*sdk.CallToolResult, error)
+	handle func(ctx context.Context, s *autonomatorServer, req *sdk.CallToolRequest, t cliTool, args map[string]any) (*sdk.CallToolResult, error)
 	// after is added to a successful result.
 	after string
 	// plain serves the command's text output instead of its --json: prose a
@@ -60,7 +60,7 @@ func mcpOverrides() map[string]mcpOverride {
 		// through tool arguments or the model.
 		"auth login": {handle: mcpLogin},
 		// The approval prompt shows a tool call's arguments, not what the routine
-		// can reach: trusting is reviewed in a terminal (or automator-ui).
+		// can reach: trusting is reviewed in a terminal (or autonomator-ui).
 		"routines trust": {exclude: "trusting a routine is my decision, after reviewing what it can reach"},
 		// Hooks and watchers, like programs: Claude may list, show, fire (dry
 		// runs too), pause and stop them, never add or trust one.
@@ -97,7 +97,7 @@ func newMCPServeCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			s := &automatorServer{
+			s := &autonomatorServer{
 				root: cmd.Root(), exe: exe, configPath: a.Layout.Config(),
 				plugins: pluginsFrom(cmd.Context()), readOnly: readOnlyMode, base: cmd.Context(),
 			}
@@ -117,8 +117,8 @@ func newMCPServeCmd() *cobra.Command {
 	return cmd
 }
 
-// automatorServer serves a command tree as MCP tools.
-type automatorServer struct {
+// autonomatorServer serves a command tree as MCP tools.
+type autonomatorServer struct {
 	root       *cobra.Command
 	exe        string   // the binary commands run as
 	env        []string // extra environment for commands (tests)
@@ -135,7 +135,7 @@ type automatorServer struct {
 
 // drain waits (up to limit) for in-flight calls, so their commands record how
 // they ended before the server exits.
-func (s *automatorServer) drain(limit time.Duration) {
+func (s *autonomatorServer) drain(limit time.Duration) {
 	done := make(chan struct{})
 	go func() { s.inflight.Wait(); close(done) }()
 	select {
@@ -165,7 +165,7 @@ type cliArg struct {
 }
 
 // tools derives the tools from the command tree.
-func (s *automatorServer) tools() []cliTool {
+func (s *autonomatorServer) tools() []cliTool {
 	s.root.InitDefaultHelpCmd()
 	s.root.InitDefaultCompletionCmd()
 	overrides := mcpOverrides()
@@ -199,7 +199,7 @@ func toolName(parts ...string) string {
 
 // toolsFor is a command's tool, plus a read-only variant when a flag makes it
 // read-only (run_dry_run, update_check).
-func (s *automatorServer) toolsFor(c *cobra.Command, key string, ov mcpOverride) []cliTool {
+func (s *autonomatorServer) toolsFor(c *cobra.Command, key string, ov mcpOverride) []cliTool {
 	if s.readOnly && c.Annotations[annNotReadOnly] != "" {
 		return nil
 	}
@@ -406,7 +406,7 @@ var mcpInstructions = product.Command + " runs routines on a schedule, and hooks
 	"its prompt, so say so first; only the user grants one."
 
 // build makes the MCP server.
-func (s *automatorServer) build() (*sdk.Server, error) {
+func (s *autonomatorServer) build() (*sdk.Server, error) {
 	srv := sdk.NewServer(&sdk.Implementation{Name: product.Command, Version: product.Version}, &sdk.ServerOptions{
 		Instructions: mcpInstructions,
 	})
@@ -455,7 +455,7 @@ func (s *automatorServer) build() (*sdk.Server, error) {
 
 // run runs the command as a subprocess (so its output can never mix with the
 // protocol on stdout), streaming its log lines as progress.
-func (s *automatorServer) run(ctx context.Context, req *sdk.CallToolRequest, t cliTool, args map[string]any) *sdk.CallToolResult {
+func (s *autonomatorServer) run(ctx context.Context, req *sdk.CallToolRequest, t cliTool, args map[string]any) *sdk.CallToolResult {
 	cmd, err := s.command(ctx, t, args)
 	if err != nil {
 		return toolText(err.Error(), true)
@@ -504,7 +504,7 @@ func (s *automatorServer) run(ctx context.Context, req *sdk.CallToolRequest, t c
 	return res
 }
 
-func (s *automatorServer) command(ctx context.Context, t cliTool, args map[string]any, extra ...string) (*exec.Cmd, error) {
+func (s *autonomatorServer) command(ctx context.Context, t cliTool, args map[string]any, extra ...string) (*exec.Cmd, error) {
 	argv, stdin, err := t.argv(s.configPath, args, extra...)
 	if err != nil {
 		return nil, err
@@ -547,7 +547,7 @@ const (
 // Secrets go through elicitation, never arguments; values of flags marked
 // redacted (a plugin's env and headers, which may hold literal values) are
 // left out.
-func (s *automatorServer) logChange(t cliTool, args map[string]any, res *sdk.CallToolResult) {
+func (s *autonomatorServer) logChange(t cliTool, args map[string]any, res *sdk.CallToolResult) {
 	logged := map[string]any{}
 	for k, v := range args {
 		if f, ok := t.flags[k]; ok && len(f.Annotations[annRedact]) > 0 {

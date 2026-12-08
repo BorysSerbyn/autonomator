@@ -11,7 +11,7 @@ concurrency:
 
 # Kept short (CLAUDE.md), and on what matters: macOS and Linux. The core's
 # tests run once, on Linux (make ci runs them on my Mac, its darwin files'
-# tests included); macOS gets what only it has (automator-ui, the app's
+# tests included); macOS gets what only it has (autonomator-ui, the app's
 # package and install test), Linux its package and install test. Windows
 # (experimental) only cross-compiles here; the release workflow tests its
 # install before publishing.
@@ -37,7 +37,7 @@ jobs:
         working-directory: core
         run: go test -race -count=1 ./...
       - name: Test the tray
-        working-directory: automator-tray
+        working-directory: autonomator-tray
         run: go test -race -count=1 ./...
       # Shared code stays OS-neutral (internal/osboundary) and per-OS files
       # must exist for each OS: the core for macOS and Windows, the tray (CGO-free)
@@ -45,7 +45,7 @@ jobs:
       - name: Cross-compile (macOS, Windows)
         run: |
           (cd core && CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build ./... && GOOS=windows go build ./...)
-          (cd automator-tray && CGO_ENABLED=0 GOOS=windows go build ./...)
+          (cd autonomator-tray && CGO_ENABLED=0 GOOS=windows go build ./...)
       - uses: golangci/golangci-lint-action@v8
         with:
           working-directory: core
@@ -53,17 +53,17 @@ jobs:
   # swift test builds every target (the app's too) before testing. SwiftPM's
   # build folder is kept by Package.resolved: the dependencies
   # (swift-openapi-generator and its own) come from it.
-  automator-ui:
+  autonomator-ui:
     runs-on: macos-latest
     defaults:
       run:
-        working-directory: automator-ui
+        working-directory: autonomator-ui
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
         with:
-          path: automator-ui/.build
-          key: swift-debug-${{ runner.os }}-${{ hashFiles('automator-ui/Package.resolved') }}
+          path: autonomator-ui/.build
+          key: swift-debug-${{ runner.os }}-${{ hashFiles('autonomator-ui/Package.resolved') }}
           restore-keys: swift-debug-${{ runner.os }}-
       - run: swift test
 
@@ -88,12 +88,12 @@ jobs:
       - uses: ./.github/actions/setup-go
         with:
           go-version-file: core/go.mod
-      # automator-ui's release build folder (macOS), by Package.resolved
+      # autonomator-ui's release build folder (macOS), by Package.resolved
       - uses: actions/cache@v4
         if: runner.os == 'macOS'
         with:
-          path: automator-ui/.build-release
-          key: swift-release-${{ runner.os }}-${{ hashFiles('automator-ui/Package.resolved') }}
+          path: autonomator-ui/.build-release
+          key: swift-release-${{ runner.os }}-${{ hashFiles('autonomator-ui/Package.resolved') }}
           restore-keys: swift-release-${{ runner.os }}-
       # The Linux windows app, as build-linux-windows.sh keeps it on my Mac
       # (by the tray's files, the architecture, Go's version and the build
@@ -102,7 +102,7 @@ jobs:
         if: runner.os == 'Linux'
         with:
           path: ~/.cache/autonomator-build
-          key: linux-windows-${{ hashFiles('automator-tray/**', 'scripts/linux-windows.Dockerfile') }}
+          key: linux-windows-${{ hashFiles('autonomator-tray/**', 'scripts/linux-windows.Dockerfile') }}
           restore-keys: linux-windows-
       - run: shellcheck install.sh scripts/*.sh
         if: runner.os == 'Linux'

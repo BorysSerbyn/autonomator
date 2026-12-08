@@ -1,5 +1,5 @@
 ---
-automator.servers: [notes]
+autonomator.servers: [notes]
 tools: [list_notes]
 ---
 Summarise {{since}}.

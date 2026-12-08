@@ -21,7 +21,7 @@ import (
 // first time, reading them all.
 func BenchmarkGapsEveryMinute(b *testing.B) {
 	a := testApp(b)
-	x := writeGapsRoutine(b, a, "often", "automator.schedule: \"* * * * *\"\nautomator.each-run: stands-alone\n")
+	x := writeGapsRoutine(b, a, "often", "autonomator.schedule: \"* * * * *\"\nautonomator.each-run: stands-alone\n")
 	now := time.Now().Truncate(time.Minute)
 	from := now.Add(-14 * 24 * time.Hour)
 	on := occurrence.Routine{Schedule: "* * * * *", Since: from}

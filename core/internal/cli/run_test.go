@@ -65,7 +65,7 @@ func TestSetupSteps(t *testing.T) {
 	}
 
 	// Untrusted and paused: one step trusts it and turns its schedule on.
-	src := "---\nautomator.outcome: {done: It did it., nothingToDo: []}\nautomator.schedule: \"20 9 * * 1-5\"\n---\nGo.\n"
+	src := "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.schedule: \"20 9 * * 1-5\"\n---\nGo.\n"
 	if _, err := cli(t, cfg, "routines", "create", "fresh", "--source", src); err != nil {
 		t.Fatal(err)
 	}
@@ -402,7 +402,7 @@ func TestSignInPrepares(t *testing.T) {
 func TestSetupStatusRefreshes(t *testing.T) {
 	a, _ := enginetest.Fixture(t, map[string]string{"old": "queue"}, nil)
 	cfg := a.Layout.Config()
-	if _, err := cli(t, cfg, "routines", "create", "fresh", "--source", "---\nautomator.outcome: {done: It did it., nothingToDo: []}\nautomator.schedule: \"20 9 * * 1-5\"\n---\nGo.\n"); err != nil {
+	if _, err := cli(t, cfg, "routines", "create", "fresh", "--source", "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.schedule: \"20 9 * * 1-5\"\n---\nGo.\n"); err != nil {
 		t.Fatal(err)
 	}
 	left := func() []string {
@@ -428,7 +428,7 @@ func TestSetupStatusRefreshes(t *testing.T) {
 func TestRoutineStateAtOnce(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	enginetest.Load(t, cfg)
-	src := "---\nautomator.outcome: {done: It did it., nothingToDo: []}\nautomator.schedule: \"20 9 * * 1-5\"\n---\nGo.\n"
+	src := "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.schedule: \"20 9 * * 1-5\"\n---\nGo.\n"
 	if _, err := cli(t, cfg, "routines", "create", "daily", "--source", src); err != nil {
 		t.Fatal(err)
 	}

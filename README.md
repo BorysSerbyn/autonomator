@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="automator-ui/Resources/Logo/AppIcon-1024.png" alt="Autonomator logo: an hourglass drawn as one stroke running into a green status dot" width="160">
+  <img src="autonomator-ui/Resources/Logo/AppIcon-1024.png" alt="Autonomator logo: an hourglass drawn as one stroke running into a green status dot" width="160">
 </p>
 
 # autonomator

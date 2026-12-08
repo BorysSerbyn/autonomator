@@ -42,7 +42,7 @@ The model loop sits behind a `Backend` interface chosen by `llm.backend`. `api` 
 - **Treating an unreadable source as empty**: "no data" and "couldn't read" would look the same
 
 ## Decision: a routine declares its outcome contract, and the engine holds its report to it
-A run reported "nothing to do" when its channel read returned only April's messages and it took that as "no thread today": the model's judgement passed a failure as a success. So each routine says, in `automator.outcome`, what done means and the only cases of nothing to do, and the engine turns that into a few lines at the end of its instructions, a `report_outcome` that offers only what the contract allows, a refusal (a tool error the model can correct) for a report that breaks it, and a verdict that fails a run whose report cites no declared case, or claims done while a declared write never succeeded. Cases are few by design, usually none or one: each is another way for a failure to pass as a success, and models writing routines tend to list too many. The prompt doesn't restate the contract, which the engine adds; it only drops rules that contradict it. Both keys are required for new and changed routines and templates, but a routine written before still runs, warned about, so an update never stops a schedule. `evidence` is optional: it's what to read in the record, and enforcing it would add weight to every report without making it truer.
+A run reported "nothing to do" when its channel read returned only April's messages and it took that as "no thread today": the model's judgement passed a failure as a success. So each routine says, in `autonomator.outcome`, what done means and the only cases of nothing to do, and the engine turns that into a few lines at the end of its instructions, a `report_outcome` that offers only what the contract allows, a refusal (a tool error the model can correct) for a report that breaks it, and a verdict that fails a run whose report cites no declared case, or claims done while a declared write never succeeded. Cases are few by design, usually none or one: each is another way for a failure to pass as a success, and models writing routines tend to list too many. The prompt doesn't restate the contract, which the engine adds; it only drops rules that contradict it. Both keys are required for new and changed routines and templates, but a routine written before still runs, warned about, so an update never stops a schedule. `evidence` is optional: it's what to read in the record, and enforcing it would add weight to every report without making it truer.
 
 Every run also keeps its tool calls with what they returned, clipped and redacted, so a wrong verdict can be traced to what the tools said.
 
@@ -65,7 +65,7 @@ The engine knows no specific service, and the app ships with no integrations: a 
 - **HashiCorp go-plugin**: a custom RPC ABI heavier than MCP, and plugins would only work with this app
 
 ## Decision: other apps import the engine as a Go module, through a small public surface
-An app with its own plugins, templates and names is a separate repository whose `go.mod` requires `core/` at a pinned commit and whose main package calls `autonomator.Main` with an `autonomator.App`. Only `core/autonomator` and `core/pluginapi` are public, so the engine stays free to change everything else. It compiles into one binary with nothing downloaded at run time, and the app's repository can stay private on its own. The build is shared too: the app runs this repository's Makefile and scripts from a checkout at the pinned version, with its own values, and the one automator-ui reads the app's name and CLI from its bundle.
+An app with its own plugins, templates and names is a separate repository whose `go.mod` requires `core/` at a pinned commit and whose main package calls `autonomator.Main` with an `autonomator.App`. Only `core/autonomator` and `core/pluginapi` are public, so the engine stays free to change everything else. It compiles into one binary with nothing downloaded at run time, and the app's repository can stay private on its own. The build is shared too: the app runs this repository's Makefile and scripts from a checkout at the pinned version, with its own values, and the one autonomator-ui reads the app's name and CLI from its bundle.
 
 The identity is said three times (the `App`, `install.sh` and the Makefile) because each is read where the others can't be: the binary at run time, the installer before anything is installed, the build before the binary exists. A test keeps them in step. What changes from build to build (the version, the checkout, the packaging layout, a bundle prefix of its own for CI) is set at link time in `core/autonomator`, so the link-time names stay inside this repository.
 
@@ -134,7 +134,7 @@ When a server refuses a refresh or asks for a new sign-in, the stored credential
 - **Leaving it signed in until I look at the failed run**: setup would say nothing is left to do while every run needs a sign-in
 
 ## Decision: routines are Dotprompt files on the device
-Each routine is one Dotprompt file in the routines folder; the binary contains none. Routine settings are Dotprompt extension fields (`automator.*`), the format's own mechanism for custom frontmatter, so they can't collide with Dotprompt keys, and the folder follows Dotprompt's conventions (`_name.prompt` is a partial). Routines change without app updates, and where to act and how to format belongs in the prompt, not code.
+Each routine is one Dotprompt file in the routines folder; the binary contains none. Routine settings are Dotprompt extension fields (`autonomator.*`), the format's own mechanism for custom frontmatter, so they can't collide with Dotprompt keys, and the folder follows Dotprompt's conventions (`_name.prompt` is a partial). Routines change without app updates, and where to act and how to format belongs in the prompt, not code.
 
 ### Rejected
 - **Routines in Go code**: every change would be a release
@@ -154,10 +154,10 @@ A **template** is a routine file tracked in the repository's `templates/` so any
 - **Compiling templates into the binary**: sharing one would need a release
 
 ## Decision: the notify plugin hands every notification to the app
-`notify_me` records each notification with the app (`Host.Notify`), as one of the app's own about the run, and the frontends show it: on macOS automator-ui, on Linux the tray. A click then does what a click on any of the app's notifications does: it opens the notification's link if it has one, else the run it's about in its routine's or hook's window. Before, plain ones were posted by the plugin itself through the OS (UserNotifications as the app, the freedesktop service on Linux); a click then went to automator-ui, which knew nothing of it and opened Settings, so the default, what I expect, was missing: the run's details and output. The app's alerts (a routine, hook or watcher that turned red; an update) are the same records, of another kind, with their only setting an on/off for the run ones (`runs.failure-notifications`); nothing a routine does changes them.
+`notify_me` records each notification with the app (`Host.Notify`), as one of the app's own about the run, and the frontends show it: on macOS autonomator-ui, on Linux the tray. A click then does what a click on any of the app's notifications does: it opens the notification's link if it has one, else the run it's about in its routine's or hook's window. Before, plain ones were posted by the plugin itself through the OS (UserNotifications as the app, the freedesktop service on Linux); a click then went to autonomator-ui, which knew nothing of it and opened Settings, so the default, what I expect, was missing: the run's details and output. The app's alerts (a routine, hook or watcher that turned red; an update) are the same records, of another kind, with their only setting an on/off for the run ones (`runs.failure-notifications`); nothing a routine does changes them.
 
 ### Rejected
-- **The plugin posting plain ones through the OS itself**: a click can't reach anything that knows the run (on macOS it goes to automator-ui, with nothing to open but Settings), and Linux showed them with no click at all
+- **The plugin posting plain ones through the OS itself**: a click can't reach anything that knows the run (on macOS it goes to autonomator-ui, with nothing to open but Settings), and Linux showed them with no click at all
 - **An app-wide click action with per-routine overrides**: it governed the app's notifications too, so a routine's setting changed what clicking "<routine> failed" did
 - **The app notifying through `notify_me`**: the app's alerts would depend on a plugin, its trust and dry runs
 - **Shelling out to `osascript` or `notify-send`**: notifications attributed to Script Editor rather than the app, or a tool that may not be installed
@@ -167,7 +167,7 @@ A **template** is a routine file tracked in the repository's `templates/` so any
 A routine that finds something I must act on (a request someone made of me) needs it to wait for me: an Acknowledge button on the notification, and the status asking for my attention until I acknowledge it. Waiting, the status and a list of what waits are the app's (run status, the frontends, the CLI), so `notify_me` with `acknowledge` doesn't show the notification itself: it hands it to the app through `pluginapi.Host.Notify`, which records it in the app's notifications file (kind `run`, about the run), kept while it waits, and puts the waiting ones in run status, which makes health `attention` (see the next decision) with one reason ("Needs acknowledgement"), whatever else is wrong. The frontends deliver it like the app's other notifications, with an Acknowledge action running `notifications ack <id>`; a click on it opens its run, as any about a run does, and acknowledges it (`notifications open` does both): opening it is seeing what it's about, which is all acknowledging means, so the click is the acknowledgement and the button is for acknowledging without opening. Dismissing it isn't: closing it, or its fading on its own, may be without reading it, so it still waits, and the frontends run nothing on a dismissal. A link a click opens (a pull request) is the same: only the app can act on a click, so a notification with a `url` goes the same way, and its click opens the link (`open-url`). The host knows no plugin by name: any plugin may ask. Run status is rewritten as soon as one is recorded or acknowledged, under its lock and from the notifications file as it is then, so whichever writer is last records what's true, and `status --watch` shows it within its one-second poll; the daemon needs no wake, as nothing it runs changes.
 
 ### Rejected
-- **The plugin posting it with an action button itself**: on macOS the button's answer goes to the app's main executable (automator-ui), not the run that posted it, which has ended; both would need the same category name, and registering categories from the core replaces automator-ui's
+- **The plugin posting it with an action button itself**: on macOS the button's answer goes to the app's main executable (autonomator-ui), not the run that posted it, which has ended; both would need the same category name, and registering categories from the core replaces autonomator-ui's
 - **The plugin keeping its own file of what waits**: the engine would have to read a plugin's file to work out health, and know the plugin to do it
 - **A setting or frontmatter key making all of a routine's notifications wait**: a routine sends both kinds (a summary, and each request in it); the model knows which needs acting on
 - **Run status keeping only a count**: health and its reason are worked out from run status alone, and the reason names what waits
@@ -217,7 +217,7 @@ A program or program hook (one polling GitHub for review requests) needs the app
 The core is pure Go, except one darwin-only cgo file: sysenv's permission checks (`permcheck_darwin.go`), since IOKit's, Accessibility's, CoreGraphics', UserNotifications', EventKit's, Contacts' and AVFoundation's answers are Objective-C or C calls that must come from the process macOS attributes to the app. It builds only with `darwin && cgo` (without cgo, every permission is "unknown"), so Linux and Windows builds and cross-compiles stay CGO-free, and Linux uses D-Bus and file access in pure Go. The frameworks are linked directly: from the dyld shared cache they add no measurable start-up time to a command.
 
 ### Rejected
-- **Checks in automator-ui** (the core asks the Swift app): the scheduler would depend on the menu bar app running, and on Linux there's none to ask
+- **Checks in autonomator-ui** (the core asks the Swift app): the scheduler would depend on the menu bar app running, and on Linux there's none to ask
 - **A separate small Swift or Objective-C helper binary**: another executable to build, sign and ship for a handful of calls
 
 ## Decision: frontends talk to the core through the CLI only
@@ -231,13 +231,13 @@ The CLI is the API: a frontend runs commands with `--json` to read state and mak
 - **Polling `status --json` from the UI**: a process every few seconds, and a slower dot
 
 ## Decision: frontend types are generated from the Go types
-The Go types are the source of truth: `make contracts` emits JSON Schemas and `contracts/openapi.yaml` (Go doc comments as descriptions), and automator-ui generates its Swift types from it at build time (Apple's swift-openapi-generator), as Goose generates its UI's client from its Rust types. The core and the UI ship together, so decoding the full types is safe.
+The Go types are the source of truth: `make contracts` emits JSON Schemas and `contracts/openapi.yaml` (Go doc comments as descriptions), and autonomator-ui generates its Swift types from it at build time (Apple's swift-openapi-generator), as Goose generates its UI's client from its Rust types. The core and the UI ship together, so decoding the full types is safe.
 
 ### Rejected
 - **Hand-written Swift types**: they'd drift from the core unnoticed
 
-## Decision: automator-ui is a separate Swift app, macOS only
-The UI is a native SwiftUI/AppKit app, separate from the Go core, which stays pure Go (but for one cgo file, see the notify plugin). Every cross-platform option loses on macOS what the Swift app does well (dependable notification clicks, time-sensitive notifications, native menu bar behaviour, about 11 MB idle), so Linux has a frontend of its own (the tray, below). The app is named for being a UI app (automator-ui); the indicator is its menu bar part.
+## Decision: autonomator-ui is a separate Swift app, macOS only
+The UI is a native SwiftUI/AppKit app, separate from the Go core, which stays pure Go (but for one cgo file, see the notify plugin). Every cross-platform option loses on macOS what the Swift app does well (dependable notification clicks, time-sensitive notifications, native menu bar behaviour, about 11 MB idle), so Linux has a frontend of its own (the tray, below). The app is named for being a UI app (autonomator-ui); the indicator is its menu bar part.
 
 ### Rejected
 - **A Go menu bar library** (e.g. `fyne.io/systray`): one binary, but reaches AppKit through cgo
@@ -247,7 +247,7 @@ The UI is a native SwiftUI/AppKit app, separate from the Go core, which stays pu
 - **Native shells per OS with one shared web UI**: only pays off if a Linux menu bar app is wanted; the UI having no logic keeps a second shell cheap if it ever is
 
 ## Decision: Linux's tray is a small pure-Go process; its windows a separate one, on demand
-The Linux frontend is automator-tray, a Go binary on `fyne.io/systray`, which speaks StatusNotifierItem and dbusmenu straight over D-Bus (godbus): no cgo, GTK or libappindicator, so it builds CGO-free like the core, ships as one small static binary beside it, and stays about 10 MB resident, all day. Notifications go to `org.freedesktop.Notifications` the same way, with a default action for clicks and buttons for asking. It's a frontend like automator-ui (the CLI only, no names of its own), in its own Go module so the core's dependencies don't grow. Its icon frames are PNGs made from the app's logo when it's packaged, so the running tray only loads files; busy is two frames shown in turn rather than an animation, a signal every 0.8 seconds and only while a routine runs. Windows are a separate process (automator-windows, below), started when one is opened and gone when it's closed, so the toolkit is never resident. On stock GNOME a StatusNotifierItem shows only with the AppIndicator extension, which Ubuntu enables by default; any toolkit's tray has the same need. The menu is changed in place rather than rebuilt on every status: a rebuilt menu is first sent without its submenus' rows (the library's workaround for GTK's dbusmenu), and recent Plasma then won't open a submenu that's still empty, so Routines › could stay closed until the menu was read again.
+The Linux frontend is autonomator-tray, a Go binary on `fyne.io/systray`, which speaks StatusNotifierItem and dbusmenu straight over D-Bus (godbus): no cgo, GTK or libappindicator, so it builds CGO-free like the core, ships as one small static binary beside it, and stays about 10 MB resident, all day. Notifications go to `org.freedesktop.Notifications` the same way, with a default action for clicks and buttons for asking. It's a frontend like autonomator-ui (the CLI only, no names of its own), in its own Go module so the core's dependencies don't grow. Its icon frames are PNGs made from the app's logo when it's packaged, so the running tray only loads files; busy is two frames shown in turn rather than an animation, a signal every 0.8 seconds and only while a routine runs. Windows are a separate process (autonomator-windows, below), started when one is opened and gone when it's closed, so the toolkit is never resident. On stock GNOME a StatusNotifierItem shows only with the AppIndicator extension, which Ubuntu enables by default; any toolkit's tray has the same need. The menu is changed in place rather than rebuilt on every status: a rebuilt menu is first sent without its submenus' rows (the library's workaround for GTK's dbusmenu), and recent Plasma then won't open a submenu that's still empty, so Routines › could stay closed until the menu was read again.
 
 ### Rejected
 - **GTK in the tray process** (libayatana-appindicator through cgo): cgo in the Linux build, and a GTK stack resident all day for an icon and a menu
@@ -258,7 +258,7 @@ The Linux frontend is automator-tray, a Go binary on `fyne.io/systray`, which sp
 Updates are the window's Updates, as on macOS; without the windows app, the terminal asks (`update --ask`, the core saying what's available and asking). Whatever the tray waits for (a CLI command, the notification service) has a time limit: one that hangs mustn't stop notifications or update checks for the rest of its life.
 
 ## Decision: Linux's window is Fyne, a process of its own while it's open, in a module of their own
-automator-windows is Go on Fyne, so it uses the tray's CLI runner, app discovery and window function as they are, builds with the same toolchain, and runs on X11 and Wayland from one binary (GLFW 3.4). The tray starts it for the window, and it exits when the window closes: the toolkit and its OpenGL stack are loaded only while the window is open, and a window that can't open (no OpenGL, a broken display) costs the tray nothing: it falls back to the terminal. The one window is a file lock the kernel releases however the holder exits, with a socket beside it to tell the open window that a later start replaces it; it needs no session bus and is tested without one. It's a module of its own inside the tray's because Fyne moves shared dependencies (it requires a newer `fyne.io/systray`) and needs cgo: in its own module the tray's dependency versions, binary and CGO-free `go build ./...` stay exactly as they were.
+autonomator-windows is Go on Fyne, so it uses the tray's CLI runner, app discovery and window function as they are, builds with the same toolchain, and runs on X11 and Wayland from one binary (GLFW 3.4). The tray starts it for the window, and it exits when the window closes: the toolkit and its OpenGL stack are loaded only while the window is open, and a window that can't open (no OpenGL, a broken display) costs the tray nothing: it falls back to the terminal. The one window is a file lock the kernel releases however the holder exits, with a socket beside it to tell the open window that a later start replaces it; it needs no session bus and is tested without one. It's a module of its own inside the tray's because Fyne moves shared dependencies (it requires a newer `fyne.io/systray`) and needs cgo: in its own module the tray's dependency versions, binary and CGO-free `go build ./...` stay exactly as they were.
 
 ### Rejected
 - **GTK 4 through gotk4**: cgo as well, a GTK stack, and much longer builds; Go bindings less settled than Fyne
@@ -268,7 +268,7 @@ automator-windows is Go on Fyne, so it uses the tray's CLI runner, app discovery
 - **The windows in the tray's module**: Fyne's requirements would move the tray's own dependencies, and its CGO-free builds of `./...` would fail on Fyne's cgo
 
 ## Decision: the Linux windows app is built in Docker
-Fyne needs cgo against Linux's OpenGL, X11 and Wayland headers and libraries, which a Mac doesn't have, and releases are built on my Mac. `make package-linux` builds automator-windows in a Debian 12 container (the Go image of `go.mod`'s version) holding both architectures' libraries (Debian multiarch) and a C cross compiler for the architecture the machine isn't: both build at native speed from one image, with no emulation. Debian 12's glibc makes a binary that runs on glibc 2.34 or later (Ubuntu 22.04, Debian 12, Fedora 35 and newer). Any Docker works (OrbStack, Docker Desktop, Colima, Docker on Linux); Go's caches are kept in Docker volumes (see below for the binary's). `LINUX_WINDOWS=none` packages without it, for a machine with no Docker: the tray then opens every window in a terminal.
+Fyne needs cgo against Linux's OpenGL, X11 and Wayland headers and libraries, which a Mac doesn't have, and releases are built on my Mac. `make package-linux` builds autonomator-windows in a Debian 12 container (the Go image of `go.mod`'s version) holding both architectures' libraries (Debian multiarch) and a C cross compiler for the architecture the machine isn't: both build at native speed from one image, with no emulation. Debian 12's glibc makes a binary that runs on glibc 2.34 or later (Ubuntu 22.04, Debian 12, Fedora 35 and newer). Any Docker works (OrbStack, Docker Desktop, Colima, Docker on Linux); Go's caches are kept in Docker volumes (see below for the binary's). `LINUX_WINDOWS=none` packages without it, for a machine with no Docker: the tray then opens every window in a terminal.
 
 ### Rejected
 - **fyne-cross**: the same containers behind another tool, with its own images and versions to track, for what one Dockerfile does
@@ -349,7 +349,7 @@ New routines start paused and untrusted, and a routine is only useful once both 
 `mcp serve` is how Claude and other MCP clients use the app, as the CLI is in a terminal. Routines don't get it: none needs the app now, and one that did would use a plugin that talks to the MCP server, like any other service. A plugin that needs the app's routines or runs (e.g. to tell a routine's saved sessions from mine) opens a read-only session to it with `Host.ConnectApp`: one way in, the same tools Claude sees, and never the core's files.
 
 ### Rejected
-- **Serving it to routines as a built-in `automator` server**: a plugin in name only, special-cased in the core for no routine that needs it
+- **Serving it to routines as a built-in `autonomator` server**: a plugin in name only, special-cased in the core for no routine that needs it
 - **Plugins reading the data folder**: ties every plugin to the core's file layout
 
 ## Decision: MCP sign-in runs across calls
@@ -442,7 +442,7 @@ Most of it was waiting, not checking. Locally, `make ci`'s steps ran one after a
 ## Decision: builds are timed, and the windows app is reused by what it's built from
 `make ci` and `make publish` time each step and sum them up, so where the time goes is measured rather than guessed. The costly piece outside the tests is the Linux windows app, compiled with cgo in Docker for each architecture: `make ci` built it for amd64, `make publish` rebuilt it for both minutes later, and Chrono's release built the same sources again from its checkout. It doesn't carry the version or the app's names (the tray and windows app get them from the package's `install.env`), so a binary depends only on the tray folder's files, the architecture, Go's version and the build image's Dockerfile: built once for those, it's copied from a cache in my user cache folder, which every app built on the engine shares. `make ci` builds it for arm64 too, so a release after it finds both. Go's caches in Docker are volumes named for Go's version, and another version's volumes and image are removed when it builds: a toolchain change starts clean, and nothing grows without bound.
 
-The timings found a second cost: automator-ui's release build, sharing `.build` with `swift test`'s debug build, compiled from scratch after the tests every time (over a minute); it has a build folder of its own (`automator-ui/.build-release`), and takes seconds when nothing changed. The Go tests keep the race detector in `make ci`: the engine is concurrent throughout (the daemon, runs, watchers, file locks), and it costs about 13 seconds on a full run of the core's tests (36 s against 24 s), less when Go's test cache skips unchanged packages; `RACE=` leaves it out of a quick local `make test`.
+The timings found a second cost: autonomator-ui's release build, sharing `.build` with `swift test`'s debug build, compiled from scratch after the tests every time (over a minute); it has a build folder of its own (`autonomator-ui/.build-release`), and takes seconds when nothing changed. The Go tests keep the race detector in `make ci`: the engine is concurrent throughout (the daemon, runs, watchers, file locks), and it costs about 13 seconds on a full run of the core's tests (36 s against 24 s), less when Go's test cache skips unchanged packages; `RACE=` leaves it out of a quick local `make test`.
 
 ### Rejected
 - **`make publish` reusing `make ci`'s artifacts whole**: `make ci` runs before `make release` tags the commit, so its artifacts carry a development version (in the core binary, `install.env` and the file names) and the test bundle prefix; a release's must carry its own, so the core is built again (seconds, from Go's cache) and only what doesn't depend on them is reused
@@ -451,7 +451,7 @@ The timings found a second cost: automator-ui's release build, sharing `.build` 
 - **Keying the cache on the commit**: a commit that doesn't touch the tray would build it again, and an app's checkout of the engine is a different repository at the same sources
 
 ## Decision: templates name the backends they work with
-A template can list the backends it works with (`automator.backends`), and installing it on another backend is refused, saying how to switch. Some routines only make sense on an agent CLI (built-in tools, a folder, a saved session, effort): on `api` they'd install and set up fine, then fail every run. Setup only offers templates that can be installed; `templates list` still shows the others, marked, since the backend can change.
+A template can list the backends it works with (`autonomator.backends`), and installing it on another backend is refused, saying how to switch. Some routines only make sense on an agent CLI (built-in tools, a folder, a saved session, effort): on `api` they'd install and set up fine, then fail every run. Setup only offers templates that can be installed; `templates list` still shows the others, marked, since the backend can change.
 
 ### Rejected
 - **Working it out from the fields a template uses**: implicit; a template author states it once instead
@@ -535,7 +535,7 @@ Setup's `usage` step comes up when `/usage` answered without a usage report the 
 - **The last try decides**: setup flickers with every timeout
 
 ## Decision: macOS releases are for Apple silicon only
-A release builds the macOS app for Apple silicon only: building automator-ui for Intel too doubled the release build, for Macs nobody using the app has. The installer and `update` say so on an Intel Mac instead of installing an app that can't run.
+A release builds the macOS app for Apple silicon only: building autonomator-ui for Intel too doubled the release build, for Macs nobody using the app has. The installer and `update` say so on an Intel Mac instead of installing an app that can't run.
 
 ### Rejected
 - **A universal app**: twice the build time, for no one
@@ -567,15 +567,15 @@ An app whose repository is private needs a GitHub token to read its releases. `u
 - **Switching `gh`'s active account**: changes the person's setup for every other tool
 
 ## Decision: `update` replaces the app where it's installed
-An update installs over the running app's own location, whatever installed it, so updating from automator-ui works for an app installed by `install.sh`, `make install` or the Homebrew cask (which declares `auto_updates`, so brew leaves it to the app). Only the Homebrew formula's install, in brew's Cellar, is updated with `brew upgrade`.
+An update installs over the running app's own location, whatever installed it, so updating from autonomator-ui works for an app installed by `install.sh`, `make install` or the Homebrew cask (which declares `auto_updates`, so brew leaves it to the app). Only the Homebrew formula's install, in brew's Cellar, is updated with `brew upgrade`.
 
 ### Rejected
-- **Always `brew upgrade` for Homebrew installs**: automator-ui would need brew and its token in its environment, and the cask's app can't be told apart from one installed by hand
+- **Always `brew upgrade` for Homebrew installs**: autonomator-ui would need brew and its token in its environment, and the cask's app can't be told apart from one installed by hand
 - **Always building from a source checkout**: needs Go, Xcode and a checkout on every machine, and signs with a local certificate; it remains only the fallback when the releases were read and none has a download for the machine
 - **Building from the checkout whenever releases can't be read**: a missing sign-in or a network error turned into a build of minutes, from whatever the checkout's tags were, instead of saying what was wrong
 
 ## Decision: an update's progress is a file the installing process keeps
-An update runs detached from whoever started it (automator-ui restarts during it), and a build from the checkout takes minutes, so the process installing writes its step and the latest line of its output to `update-progress.json` as it goes, and `update progress` reports it. A frontend asks for it every few seconds while one installs; the lock still says whether one is.
+An update runs detached from whoever started it (autonomator-ui restarts during it), and a build from the checkout takes minutes, so the process installing writes its step and the latest line of its output to `update-progress.json` as it goes, and `update progress` reports it. A frontend asks for it every few seconds while one installs; the lock still says whether one is.
 
 ### Rejected
 - **Reading `update.log`**: frontends read no file of the core's, and a log says what was printed, not what step it's at
@@ -806,12 +806,12 @@ A hook runs for an event, so it has no run now: `hooks fire <hook>` gives it one
 - **Replaying the watcher's last event**: the app keeps events' IDs, not their data, and the last one may have been handled
 
 ## Decision: one window, its screens destinations in a sidebar
-The app has one window: a sidebar of sections (Routines, Hooks, Notifications; Setup, Settings, Updates), and in each section a stack of what was opened from it, with Back and Forward through where the window has been (see the decision below). With a window per screen, and one per routine, hook and watcher, I had several windows to find and close, and a link between screens opened yet another. The menus stay as they are: each item, reason and notification click opens its screen in that window, in the section it belongs to, and links inside the window stay in the section I'm in, so Back returns to where I was. The screens themselves didn't change: each is the same view as before, hosted as a destination, so the window is navigation and nothing else. Where it is follows the same rules on both OSes, as a value in each frontend's tested code (`NavigationState` in AutomatorUICore, `nav` in the windows app), and both draw it the same way: a sidebar, and a bar with Back and Forward inside the window's content. It opens fresh each time, centred: nothing about it is remembered. On Linux it's still a process started when the window opens, now one for the window rather than one per screen: a later start replaces it (see the decision below), so the tray and its window seam didn't change.
+The app has one window: a sidebar of sections (Routines, Hooks, Notifications; Setup, Settings, Updates), and in each section a stack of what was opened from it, with Back and Forward through where the window has been (see the decision below). With a window per screen, and one per routine, hook and watcher, I had several windows to find and close, and a link between screens opened yet another. The menus stay as they are: each item, reason and notification click opens its screen in that window, in the section it belongs to, and links inside the window stay in the section I'm in, so Back returns to where I was. The screens themselves didn't change: each is the same view as before, hosted as a destination, so the window is navigation and nothing else. Where it is follows the same rules on both OSes, as a value in each frontend's tested code (`NavigationState` in AutonomatorUICore, `nav` in the windows app), and both draw it the same way: a sidebar, and a bar with Back and Forward inside the window's content. It opens fresh each time, centred: nothing about it is remembered. On Linux it's still a process started when the window opens, now one for the window rather than one per screen: a later start replaces it (see the decision below), so the tray and its window seam didn't change.
 
 ### Rejected
 - **A window per screen** (as it was): windows piling up, and links between screens opening more
 - **Tabs**: no room for routines, hooks and watchers opened from a list, nor for Back
-- **A SwiftUI `WindowGroup` scene**: automator-ui is an AppKit menu bar app whose windows are opened from its menu; a scene brings its own opening and restoring rules
+- **A SwiftUI `WindowGroup` scene**: autonomator-ui is an AppKit menu bar app whose windows are opened from its menu; a scene brings its own opening and restoring rules
 - **SwiftUI's `NavigationSplitView` and `NavigationStack`, Fyne's `Navigation` container**: each toolkit's own sidebar toggle, Back and title, which differ between the two; on macOS they live in the window's toolbar, which a window hosting SwiftUI from AppKit has to bridge, and the window would resize itself to each screen's ideal size
 - **Remembering its size, place and sidebar**: something more to get wrong across screens of different sizes, for little
 
@@ -832,7 +832,7 @@ The mouse's back and forward buttons and the trackpad's swipe are what a Mac use
 
 
 ## Decision: on Linux, a later start replaces the open window
-automator-windows used to hand a later start's screen to the window already open: it showed the screen and asked to come to the front. Under KDE on Wayland a program can't bring its own window forward, so a window that was minimized, on another desktop or off-screen took every click from the tray's menu out of sight, and Settings or Manage Updates seemed to do nothing until the process was killed. A later start now replaces it: the open window quits (or, if it doesn't, is ended), and the new process opens a fresh window, which the compositor shows in front as any newly started app's. What the old window showed is lost, which is what the window does anyway: it opens fresh each time.
+autonomator-windows used to hand a later start's screen to the window already open: it showed the screen and asked to come to the front. Under KDE on Wayland a program can't bring its own window forward, so a window that was minimized, on another desktop or off-screen took every click from the tray's menu out of sight, and Settings or Manage Updates seemed to do nothing until the process was killed. A later start now replaces it: the open window quits (or, if it doesn't, is ended), and the new process opens a fresh window, which the compositor shows in front as any newly started app's. What the old window showed is lost, which is what the window does anyway: it opens fresh each time.
 
 ### Rejected
 - **Asking the compositor to raise it** (XDG activation): needs an activation token carried from the tray's click to the running window, and Fyne has no call that takes one
@@ -881,7 +881,7 @@ A hook's action is often opening something: a meeting's link, an app. On macOS a
 - **Passing the whole environment**: the app's own keys and whatever launchd or systemd happened to set
 
 ## Decision: what runs code declares its permissions; a prompt needs its plugins'
-A key-press hook looked healthy until it fired: then its watcher failed for lack of Input Monitoring, and its action's `notify_me` failed because notifications were off for the app. What the OS must allow is known by whoever wrote the code that needs it, so that's where it's declared: a plugin (`plugin.yaml`, the config entry, or the Go plugin's one field), a program, a program hook and a watcher. A prompt runs no code of its own: it needs the permissions of the plugins in its `automator.servers`, and a hook needs its action's and its watcher's. The set is macOS's privacy permissions, closed, so a typo is refused rather than ignored.
+A key-press hook looked healthy until it fired: then its watcher failed for lack of Input Monitoring, and its action's `notify_me` failed because notifications were off for the app. What the OS must allow is known by whoever wrote the code that needs it, so that's where it's declared: a plugin (`plugin.yaml`, the config entry, or the Go plugin's one field), a program, a program hook and a watcher. A prompt runs no code of its own: it needs the permissions of the plugins in its `autonomator.servers`, and a hook needs its action's and its watcher's. The set is macOS's privacy permissions, closed, so a typo is refused rather than ignored.
 
 ### Rejected
 - **Discovering them at the first run**: the failure that started this; health stays green until something fails, on a hook maybe days later, and the failure names a tool, not the permission
@@ -976,7 +976,7 @@ A routine, program or hook that isn't trusted (or whose watcher isn't), never or
 - **Turning them all on with one confirm, unreviewed**: each changed executable is what trust exists to show
 
 ## Decision: a reopen from a notification click is told by its sender
-macOS delivers a click on one of the app's notifications twice: the notification response, then a reopen Apple event sent by `usernoted`, the same event Finder, Spotlight and Launchpad send. automator-ui answers a reopen with Setup or Settings, so it reads the reopen's sender (its PID, then its executable) and opens nothing for one from `usernoted`: the click alone decides what opens.
+macOS delivers a click on one of the app's notifications twice: the notification response, then a reopen Apple event sent by `usernoted`, the same event Finder, Spotlight and Launchpad send. autonomator-ui answers a reopen with Setup or Settings, so it reads the reopen's sender (its PID, then its executable) and opens nothing for one from `usernoted`: the click alone decides what opens.
 
 ### Rejected
 - **Ignoring a reopen near a click in time**: a guess about timing, which a slow machine or a quick second open breaks
@@ -1050,8 +1050,8 @@ The scheduler, an update and `start`'s runs start with `CREATE_NO_WINDOW` (with 
 ### Rejected
 - **`DETACHED_PROCESS`**: no console at all, so each console program it starts opens a window of its own, and `CTRL_BREAK_EVENT` can't reach them
 
-## Decision: the Windows scheduler starts at login through a launcher of its own, `automator-start`
-`autono.exe` is a console program: started from the Run key it gets a console window of its own, and, its parent being Explorer, cobra takes it for a double-click and only says to run it from a terminal. The Run value runs `automator-start.exe <command>.exe login-items start`: a tiny GUI program that opens no window and runs the command with a console that's never shown, which starts the daemon detached.
+## Decision: the Windows scheduler starts at login through a launcher of its own, `autonomator-start`
+`autono.exe` is a console program: started from the Run key it gets a console window of its own, and, its parent being Explorer, cobra takes it for a double-click and only says to run it from a terminal. The Run value runs `autonomator-start.exe <command>.exe login-items start`: a tiny GUI program that opens no window and runs the command with a console that's never shown, which starts the daemon detached.
 
 ### Rejected
 - **The tray starting the scheduler**: turning the tray off at login would turn the scheduler off too
@@ -1096,7 +1096,7 @@ Making a symlink needs Developer Mode or an administrator there.
 - **A directory junction**: it needs no rights, but holds an absolute path, which moving the staged copy into place would break; and junctions are only for folders
 
 ## Decision: the Windows core is cross-compiled; only the windows app is built on Windows
-None of the core, `automator-start` and the tray needs cgo, so `make package-windows` builds them anywhere `make` and `zip` are; the windows app (cgo) is built on `windows-latest` with its MinGW-w64 in the release workflow, and locally in the Linux windows app's Docker image, which carries MinGW-w64 too. Only the install test needs Windows.
+None of the core, `autonomator-start` and the tray needs cgo, so `make package-windows` builds them anywhere `make` and `zip` are; the windows app (cgo) is built on `windows-latest` with its MinGW-w64 in the release workflow, and locally in the Linux windows app's Docker image, which carries MinGW-w64 too. Only the install test needs Windows.
 
 ### Rejected
 - **The whole package on a Windows runner**: `make`, `zip` and bash aren't its tools, for steps Linux does as well
@@ -1110,7 +1110,7 @@ Windows won't rename or delete a running `.exe`, nor the folder holding it, but 
 - **Scheduling the old files' removal at reboot**: needs an administrator
 
 ## Decision: the Windows tray's toasts go through PowerShell, their buttons through a URL scheme
-Toasts are shown through Windows' WinRT API by a short PowerShell run with no window; a click and a button open the app's own URL scheme, registered to `automator-tray --activate`, which hands them to the running tray as `--open` is. The AppUserModelID's name and icon are registered under `HKCU\Software\Classes\AppUserModelId\<ID>`.
+Toasts are shown through Windows' WinRT API by a short PowerShell run with no window; a click and a button open the app's own URL scheme, registered to `autonomator-tray --activate`, which hands them to the running tray as `--open` is. The AppUserModelID's name and icon are registered under `HKCU\Software\Classes\AppUserModelId\<ID>`.
 
 ### Rejected
 - **A COM activator for the buttons**: a COM server the tray would register and implement in WinRT's vtables, with no cgo

@@ -2,7 +2,7 @@ Back to [[Home]]. See also [[Spec/Requirements/Functional/Agentic Functional Req
 
 ## Platforms
 - **macOS and Linux**: the same CLI, scheduler and routines on both
-- **A menu bar app on macOS, a tray on Linux**: macOS's menu bar app (automator-ui) has the app's window too; Linux's tray has the same icon, menu and notifications and the same window
+- **A menu bar app on macOS, a tray on Linux**: macOS's menu bar app (autonomator-ui) has the app's window too; Linux's tray has the same icon, menu and notifications and the same window
 - **Cores, desktops and servers**: a **core** is the engine, its scheduler and the CLI, on any machine. A **desktop** is a core with its UI (there's no UI without a core); a **server** is a core with no UI, on Linux ([[#Servers]]). A **remote** is another core my core connects to, under the name I gave it ([[#Remotes]])
 
 ## Routines
@@ -150,7 +150,7 @@ Back to [[Home]]. See also [[Spec/Requirements/Functional/Agentic Functional Req
 - **Unreachable is red**: a remote I can't reach (rebooting or not), one whose version isn't compatible with mine, or one whose scheduler isn't running is red, with a reason naming the remote and what's wrong. A change on a connected remote shows within seconds; one that can't be reached is red within a minute
 
 ## UI
-Managing the app is possible entirely from macOS's menu bar app (automator-ui), without a terminal. The CLI does all of it too; the UI is another way in, not a replacement.
+Managing the app is possible entirely from macOS's menu bar app (autonomator-ui), without a terminal. The CLI does all of it too; the UI is another way in, not a replacement.
 - **One indicator**: the menu bar app runs once; a second copy (opened beside the running one, e.g. by macOS after a permission is granted) quits at once
 - **Menu** (the menu bar app's and the Linux tray's): the version; the status in words (while notifications wait for me to acknowledge them, "Needs acknowledgement" first, with a yellow dot before it, opening Notifications; each reason the dot is red, opening the routine's or hook's screen, on the run it's about (a run that failed, needed a sign-in, was skipped or missed: its line has a red dot before it), else on its review when it needs turning on, or the watcher's screen; while setup has steps left, one line, "Finish Setup (N to do)…", opening Setup); everything it opens shows in the app's window; then, between separators, **Manage Updates…**, which also says when a newer release is available or one is installing; **Routines ›** (all routines, then each with its status); **Hooks ›** while there are hooks (all hooks, then each with its status); **Notifications**, saying how many wait to be acknowledged ("Notifications (2)"); Settings; Quit
 - **Quit** stops the app: the menu bar app or tray, and the scheduler (no routine runs on its schedule until I open the app again); both start again at the next login. When the scheduler can't be stopped, it says why and quits anyway

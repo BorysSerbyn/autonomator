@@ -1,5 +1,5 @@
 // Package pluginapi is how an app compiles integrations into the engine. A
-// plugin is a named MCP server that routines list in automator.servers: an
+// plugin is a named MCP server that routines list in autonomator.servers: an
 // external one the app presets (External: a remote URL or a local command),
 // or Go code that builds one in-process (InProcess), which gets a Host from
 // the engine. It is a leaf package: it depends on the MCP SDK and nothing
@@ -14,7 +14,7 @@ import (
 
 // Plugin is one integration. Set exactly one of External or InProcess.
 type Plugin struct {
-	// Name is what routines use (automator.servers) and the plugin's config
+	// Name is what routines use (autonomator.servers) and the plugin's config
 	// key: lowercase letters, digits and dashes.
 	Name        string
 	Description string
@@ -80,7 +80,7 @@ type InProcess struct {
 	// Host.Secret reads them.
 	Secrets []SecretSpec
 	// RoutineSection says it reads a section from the routines that use it
-	// (Host.RoutineConfig). Routines may only write automator.plugins.<name>
+	// (Host.RoutineConfig). Routines may only write autonomator.plugins.<name>
 	// for plugins that do.
 	RoutineSection bool
 	// Uses names the other plugins it connects to through Host.Connect (as its
@@ -107,7 +107,7 @@ type Host interface {
 	// files: this is their way in. The caller closes it.
 	ConnectApp(ctx context.Context) (*sdk.ClientSession, error)
 	// AppName is the name of the app the plugin runs in (e.g. "Process
-	// Automator"), for what the plugin shows as the app's, such as a desktop
+	// Autonomator"), for what the plugin shows as the app's, such as a desktop
 	// notification's sender.
 	AppName() string
 	// Config decodes this plugin's config section (plugins.<name>) into v by
@@ -121,7 +121,7 @@ type Host interface {
 	// never pick their own paths.
 	DataDir() (string, error)
 	// RoutineConfig decodes the running routine's section for this plugin
-	// (automator.plugins.<name> in the routine file) into v by its yaml tags,
+	// (autonomator.plugins.<name> in the routine file) into v by its yaml tags,
 	// keeping v's values when there's none, or no routine (e.g. `autono
 	// mcp tools`). Unknown fields are an error. Only plugins with
 	// RoutineSection set get one.
@@ -161,7 +161,7 @@ type Run struct {
 	// ID is the run's history ID; "" when the routine is being checked
 	// rather than run (doctor, routines check, routines trust).
 	ID string
-	// Folder is the routine's folder (automator.folder); "" when it has none.
+	// Folder is the routine's folder (autonomator.folder); "" when it has none.
 	Folder string
 }
 

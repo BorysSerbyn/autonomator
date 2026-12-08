@@ -98,8 +98,8 @@ func TestStopStopsTheUnitAndTheTray(t *testing.T) {
 		t.Fatal(err)
 	}
 	tray, exited := startSleeper(t)
-	frontendExecutables = []string{filepath.Base(tray.Path), "automator-windows"}
-	t.Cleanup(func() { frontendExecutables = []string{"automator-tray", "automator-windows"} })
+	frontendExecutables = []string{filepath.Base(tray.Path), "autonomator-windows"}
+	t.Cleanup(func() { frontendExecutables = []string{"autonomator-tray", "autonomator-windows"} })
 	// The tray that asked is spared.
 	out, err := Stop(labels, filepath.Dir(tray.Path), []int{os.Getpid(), tray.Process.Pid})
 	if err != nil || !out.Changed || out.Scheduler != "stopped" || out.UIStopped || !hasCall(calls(), "systemctl --user stop "+labels["scheduler"]) {

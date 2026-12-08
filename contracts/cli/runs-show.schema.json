@@ -192,7 +192,7 @@
         },
         "case": {
           "type": "string",
-          "description": "Case is the nothing-to-do case a nothing_to_do report cited (one of\nthe routine's automator.outcome.nothingToDo); Evidence is what the\nreport gave as showing its outcome."
+          "description": "Case is the nothing-to-do case a nothing_to_do report cited (one of\nthe routine's autonomator.outcome.nothingToDo); Evidence is what the\nreport gave as showing its outcome."
         },
         "evidence": {
           "type": "string"

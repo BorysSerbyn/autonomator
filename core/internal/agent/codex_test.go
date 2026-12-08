@@ -57,7 +57,7 @@ func TestCodexCommandLine(t *testing.T) {
 		"--config", "skills.include_instructions=false", "--config", "skills.bundled.enabled=false",
 		"--config", "tools.experimental_request_user_input.enabled=false",
 		"--config", `mcp_servers.autono.url="http://127.0.0.1:5555/mcp"`,
-		"--config", `mcp_servers.autono.bearer_token_env_var="AUTOMATOR_MCP_TOKEN"`,
+		"--config", `mcp_servers.autono.bearer_token_env_var="AUTONOMATOR_MCP_TOKEN"`,
 		"--config", "mcp_servers.autono.required=true",
 		"--config", `mcp_servers.autono.default_tools_approval_mode="approve"`,
 		"--config", `mcp_servers.autono.omit_tools_from=["deferred"]`,
@@ -69,7 +69,7 @@ func TestCodexCommandLine(t *testing.T) {
 		t.Errorf("command line\n got %q\nwant %q", cmd.Args, want)
 	}
 	env := strings.Join(cmd.Env, "\n")
-	if !strings.Contains(env, "AUTOMATOR_MCP_TOKEN=secret-token") || strings.Contains(env, "CODEX_API_KEY") || strings.Contains(env, "OPENAI_API_KEY") {
+	if !strings.Contains(env, "AUTONOMATOR_MCP_TOKEN=secret-token") || strings.Contains(env, "CODEX_API_KEY") || strings.Contains(env, "OPENAI_API_KEY") {
 		t.Errorf("env: token missing, or an API key leaked")
 	}
 	if strings.Contains(strings.Join(cmd.Args, " "), "secret-token") {
@@ -339,7 +339,7 @@ func TestCodexThroughCLI(t *testing.T) {
 	}
 	script := filepath.Join(t.TempDir(), "codex")
 	body := "#!/bin/sh\n" +
-		`[ -n "$AUTOMATOR_MCP_TOKEN" ] || { echo "no token" >&2; exit 1; }` + "\n" +
+		`[ -n "$AUTONOMATOR_MCP_TOKEN" ] || { echo "no token" >&2; exit 1; }` + "\n" +
 		`prompt=$(cat)` + "\n" +
 		`echo '{"type":"thread.started","thread_id":"t-123"}'` + "\n" +
 		`printf '{"type":"item.completed","item":{"id":"i","type":"agent_message","text":"%s"}}\n' "$prompt"` + "\n" +

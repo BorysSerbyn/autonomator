@@ -68,7 +68,7 @@ func TestLogoutForgetsHeaderSecrets(t *testing.T) {
 }
 
 // The daemon reloads with the previous app's plugins, which include the
-// core's own automator and notify servers: they must not register twice.
+// core's own autonomator and notify servers: they must not register twice.
 func TestReloadWithAppPlugins(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	other := notesPlugin()

@@ -63,7 +63,7 @@ func TestLoadMissingDirIsEmpty(t *testing.T) {
 
 func TestCRLFAndToolsWithoutServers(t *testing.T) {
 	dir := t.TempDir()
-	_ = os.WriteFile(filepath.Join(dir, "win.prompt"), []byte("---\r\nautomator.servers: [notes]\r\ntools: [list_notes]\r\n---\r\nHi\r\n"), 0o600)
+	_ = os.WriteFile(filepath.Join(dir, "win.prompt"), []byte("---\r\nautonomator.servers: [notes]\r\ntools: [list_notes]\r\n---\r\nHi\r\n"), 0o600)
 	_ = os.WriteFile(filepath.Join(dir, "noservers.prompt"), []byte("---\ntools: [a]\n---\nhi"), 0o600)
 	set, err := Load(dir)
 	if err != nil {
@@ -91,11 +91,11 @@ func TestRoutineFields(t *testing.T) {
 	write := func(name, front string) {
 		_ = os.WriteFile(filepath.Join(dir, name+".prompt"), []byte("---\nmodel: anthropic/claude-haiku-5-5\n"+front+"---\nhi"), 0o600)
 	}
-	write("full", "automator.schedule: \"20 9 * * 1-5\"\nautomator.timeout: 90m\nautomator.effort: high\nautomator.enabled: false\n")
-	write("badeffort", "automator.effort: extreme\n")
-	write("badtimeout", "automator.timeout: soon\n")
+	write("full", "autonomator.schedule: \"20 9 * * 1-5\"\nautonomator.timeout: 90m\nautonomator.effort: high\nautonomator.enabled: false\n")
+	write("badeffort", "autonomator.effort: extreme\n")
+	write("badtimeout", "autonomator.timeout: soon\n")
 	// A prompt needs its plugins' permissions; it declares none.
-	write("permissions", "automator.permissions: [notifications]\n")
+	write("permissions", "autonomator.permissions: [notifications]\n")
 	set, err := Load(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -126,16 +126,16 @@ func TestParameters(t *testing.T) {
 	write := func(name, front string) {
 		_ = os.WriteFile(filepath.Join(dir, name+".prompt"), []byte("---\n"+front+"---\nhi"), 0o600)
 	}
-	write("ok", "automator.parameters:\n  - {name: lookback, type: duration, default: 72h}\n  - {name: tone, type: enum, enum: [brief, full]}\n")
-	write("badtype", "automator.parameters:\n  - {name: x, type: color}\n")
-	write("baddefault", "automator.parameters:\n  - {name: x, type: duration, default: soon}\n")
-	write("reserved", "automator.parameters:\n  - {name: today, type: string}\n")
-	write("badname", "automator.parameters:\n  - {name: Look-Back, type: string}\n")
-	write("noenum", "automator.parameters:\n  - {name: x, type: enum}\n")
-	write("badplatform", "automator.platforms: [freebsd]\n")
-	write("badbackend", "automator.backends: [gpt]\n")
-	write("clionly", "automator.backends: [claude-code]\n")
-	write("oldname", "automator.backends: [claude-api, local]\n") // api's former names
+	write("ok", "autonomator.parameters:\n  - {name: lookback, type: duration, default: 72h}\n  - {name: tone, type: enum, enum: [brief, full]}\n")
+	write("badtype", "autonomator.parameters:\n  - {name: x, type: color}\n")
+	write("baddefault", "autonomator.parameters:\n  - {name: x, type: duration, default: soon}\n")
+	write("reserved", "autonomator.parameters:\n  - {name: today, type: string}\n")
+	write("badname", "autonomator.parameters:\n  - {name: Look-Back, type: string}\n")
+	write("noenum", "autonomator.parameters:\n  - {name: x, type: enum}\n")
+	write("badplatform", "autonomator.platforms: [freebsd]\n")
+	write("badbackend", "autonomator.backends: [gpt]\n")
+	write("clionly", "autonomator.backends: [claude-code]\n")
+	write("oldname", "autonomator.backends: [claude-api, local]\n") // api's former names
 	set, err := Load(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -169,19 +169,19 @@ func TestParameters(t *testing.T) {
 
 func TestCreateUpdateDelete(t *testing.T) {
 	dir := t.TempDir()
-	src := "---\nautomator.servers: [notes]\nautomator.outcome: {done: It did it., nothingToDo: []}\n---\nDo it. {{> memories}}\n"
+	src := "---\nautonomator.servers: [notes]\nautonomator.outcome: {done: It did it., nothingToDo: []}\n---\nDo it. {{> memories}}\n"
 	if _, err := Create(dir, "Bad Name", src); err == nil {
 		t.Fatal("bad name accepted")
 	}
-	if _, err := Create(dir, "x", "---\nautomator:\n  servers: [notes]\n---\nhi"); err == nil {
-		t.Fatal("nested automator: block accepted (it would be ignored)")
+	if _, err := Create(dir, "x", "---\nautonomator:\n  servers: [notes]\n---\nhi"); err == nil {
+		t.Fatal("nested autonomator: block accepted (it would be ignored)")
 	}
-	for _, bad := range []string{"---\n: : :\n---\nhi", "---\nautomator.servers: [x]\nhi"} {
+	for _, bad := range []string{"---\n: : :\n---\nhi", "---\nautonomator.servers: [x]\nhi"} {
 		if _, err := Create(dir, "x", bad); err == nil {
 			t.Fatalf("broken frontmatter accepted: %q", bad)
 		}
 	}
-	if _, err := Create(dir, "x", "---\nautomator.nope: 1\n---\nhi"); err == nil {
+	if _, err := Create(dir, "x", "---\nautonomator.nope: 1\n---\nhi"); err == nil {
 		t.Fatal("invalid routine written")
 	}
 	if _, err := os.Stat(filepath.Join(dir, "x.prompt")); !os.IsNotExist(err) {
@@ -197,7 +197,7 @@ func TestCreateUpdateDelete(t *testing.T) {
 	if _, err := Update(dir, "y", src); err == nil {
 		t.Fatal("update created a routine")
 	}
-	if _, err := Update(dir, "x", "---\nautomator.nope: 1\n---\nhi"); err == nil {
+	if _, err := Update(dir, "x", "---\nautonomator.nope: 1\n---\nhi"); err == nil {
 		t.Fatal("invalid update accepted")
 	}
 	if r, err = Update(dir, "x", strings.Replace(src, "Do it.", "Do it now.", 1)); err != nil || !strings.Contains(r.Source, "now") {
@@ -217,7 +217,7 @@ func TestCreateUpdateDelete(t *testing.T) {
 
 func TestPluginSections(t *testing.T) {
 	dir := t.TempDir()
-	ok := "---\nautomator.servers: [scripts]\nautomator.outcome: {done: d, nothingToDo: []}\nautomator.plugins:\n  scripts: {sweep: ./sweep.sh}\n---\nGo. {{> memories}}\n"
+	ok := "---\nautonomator.servers: [scripts]\nautonomator.outcome: {done: d, nothingToDo: []}\nautonomator.plugins:\n  scripts: {sweep: ./sweep.sh}\n---\nGo. {{> memories}}\n"
 	r, err := Create(dir, "a", ok)
 	if err != nil {
 		t.Fatal(err)
@@ -226,7 +226,7 @@ func TestPluginSections(t *testing.T) {
 		t.Fatalf("plugins: %#v", r.Plugins)
 	}
 	// The dotted form, like every other routine field.
-	dotted, err := Parse("d", "---\nautomator.servers: [scripts]\nautomator.plugins.scripts: {sweep: ./sweep.sh}\n---\nGo.")
+	dotted, err := Parse("d", "---\nautonomator.servers: [scripts]\nautonomator.plugins.scripts: {sweep: ./sweep.sh}\n---\nGo.")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,11 +234,11 @@ func TestPluginSections(t *testing.T) {
 		t.Fatalf("dotted plugins section lost: %#v", dotted.Plugins)
 	}
 	for _, bad := range []string{
-		"---\nautomator.servers: [notes]\nautomator.plugins:\n  scripts: {x: y}\n---\nGo.",
-		"---\nautomator.servers: [notes]\nautomator.plugins.scripts: {x: y}\n---\nGo.",
-		"---\nautomator.servers: [scripts]\nautomator.plugins.scripts: {x: y}\nautomator.plugins:\n  scripts: {x: z}\n---\nGo.",
-		"---\nautomator.servers: [scripts]\nautomator.nope.deep: 1\n---\nGo.",
-		"---\nautomator.servers: [scripts]\nautomator.plugins: [scripts]\n---\nGo.",
+		"---\nautonomator.servers: [notes]\nautonomator.plugins:\n  scripts: {x: y}\n---\nGo.",
+		"---\nautonomator.servers: [notes]\nautonomator.plugins.scripts: {x: y}\n---\nGo.",
+		"---\nautonomator.servers: [scripts]\nautonomator.plugins.scripts: {x: y}\nautonomator.plugins:\n  scripts: {x: z}\n---\nGo.",
+		"---\nautonomator.servers: [scripts]\nautonomator.nope.deep: 1\n---\nGo.",
+		"---\nautonomator.servers: [scripts]\nautonomator.plugins: [scripts]\n---\nGo.",
 	} {
 		if _, err := Parse("b", bad); err == nil {
 			t.Errorf("accepted: %q", bad)
@@ -248,7 +248,7 @@ func TestPluginSections(t *testing.T) {
 
 // A parameter's required and defaultText are worked out, never written.
 func TestParamsComputedFields(t *testing.T) {
-	src := "---\nautomator.parameters:\n  - name: channel\n    type: string\n  - name: title\n    type: string\n    default: Daily\n---\nHi.\n"
+	src := "---\nautonomator.parameters:\n  - name: channel\n    type: string\n  - name: title\n    type: string\n    default: Daily\n---\nHi.\n"
 	r, err := Parse("p", src)
 	if err != nil {
 		t.Fatal(err)
@@ -264,8 +264,8 @@ func TestParamsComputedFields(t *testing.T) {
 // A tool named with its server (server/tool) names one of the routine's servers.
 func TestToolsNamedWithTheirServer(t *testing.T) {
 	dir := t.TempDir()
-	_ = os.WriteFile(filepath.Join(dir, "both.prompt"), []byte("---\nautomator.servers: [chat, chat-work]\ntools: [chat/search, chat-work/search, react]\n---\nhi"), 0o600)
-	_ = os.WriteFile(filepath.Join(dir, "other.prompt"), []byte("---\nautomator.servers: [chat]\ntools: [chat-work/search]\n---\nhi"), 0o600)
+	_ = os.WriteFile(filepath.Join(dir, "both.prompt"), []byte("---\nautonomator.servers: [chat, chat-work]\ntools: [chat/search, chat-work/search, react]\n---\nhi"), 0o600)
+	_ = os.WriteFile(filepath.Join(dir, "other.prompt"), []byte("---\nautonomator.servers: [chat]\ntools: [chat-work/search]\n---\nhi"), 0o600)
 	set, err := Load(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -278,11 +278,11 @@ func TestToolsNamedWithTheirServer(t *testing.T) {
 	}
 }
 
-// automator.outcome is the routine's outcome contract: nested or dotted,
+// autonomator.outcome is the routine's outcome contract: nested or dotted,
 // done needed once it's there, writes among its tools.
 func TestOutcomeContract(t *testing.T) {
-	const head = "---\nautomator.servers: [slack]\ntools: [slack_read_channel, slack_send_message]\n"
-	r, err := Parse("scrum", head+`automator.outcome:
+	const head = "---\nautonomator.servers: [slack]\ntools: [slack_read_channel, slack_send_message]\n"
+	r, err := Parse("scrum", head+`autonomator.outcome:
   done: A reply is posted in today's Polly "Daily Stand-Up" thread.
   nothingToDo: ["I already replied in today's thread", "No stand-up today (a holiday)"]
   writes: [slack_send_message]
@@ -295,7 +295,7 @@ Go.`)
 	if !c.Declared() || len(c.NothingToDo) != 2 || len(c.Writes) != 1 || c.Writes[0] != "slack_send_message" {
 		t.Fatalf("contract: %+v", c)
 	}
-	dotted, err := Parse("d", head+"automator.outcome.done: Posted.\nautomator.outcome.nothingToDo: []\n---\nGo.")
+	dotted, err := Parse("d", head+"autonomator.outcome.done: Posted.\nautonomator.outcome.nothingToDo: []\n---\nGo.")
 	if err != nil || dotted.Outcome.Done != "Posted." || len(dotted.Outcome.NothingToDo) != 0 {
 		t.Fatalf("dotted: %+v, %v", dotted.Outcome, err)
 	}
@@ -320,15 +320,15 @@ Go.`)
 		t.Fatalf("updated without a contract: %v", err)
 	}
 	for bad, want := range map[string]string{
-		"automator.outcome:\n  nothingToDo: [x]\n":                                                      "outcome.done",
-		"automator.outcome:\n  done: d\n  nothingToDo: []\n  writes: [slack_react]\n":                   `"slack_react" isn't one of its tools`,
-		"automator.outcome:\n  done: d\n  nothingToDo: []\n  writes: [notify_me]\n":                     "isn't one of its tools",
-		"automator.outcome:\n  done: d\n  nothingToDo: [a, a]\n":                                        "listed twice",
-		"automator.outcome:\n  done: d\n  nothingToDo: ['']\n":                                          "empty",
-		"automator.outcome:\n  done: d\n  nothingToDo: []\n  succeeds: x\n":                             "unknown field",
-		"automator.outcome: done\n":                                                                     "want a section",
-		"automator.outcome.done: d\nautomator.outcome.nothingToDo: []\nautomator.outcome:\n  done: e\n": "written twice",
-		"automator.outcome:\n  done: d\n  nothingToDo: just one\n":                                      "outcome",
+		"autonomator.outcome:\n  nothingToDo: [x]\n":                                                          "outcome.done",
+		"autonomator.outcome:\n  done: d\n  nothingToDo: []\n  writes: [slack_react]\n":                       `"slack_react" isn't one of its tools`,
+		"autonomator.outcome:\n  done: d\n  nothingToDo: []\n  writes: [notify_me]\n":                         "isn't one of its tools",
+		"autonomator.outcome:\n  done: d\n  nothingToDo: [a, a]\n":                                            "listed twice",
+		"autonomator.outcome:\n  done: d\n  nothingToDo: ['']\n":                                              "empty",
+		"autonomator.outcome:\n  done: d\n  nothingToDo: []\n  succeeds: x\n":                                 "unknown field",
+		"autonomator.outcome: done\n":                                                                         "want a section",
+		"autonomator.outcome.done: d\nautonomator.outcome.nothingToDo: []\nautonomator.outcome:\n  done: e\n": "written twice",
+		"autonomator.outcome:\n  done: d\n  nothingToDo: just one\n":                                          "outcome",
 	} {
 		if _, err := Parse("b", head+bad+"---\nGo."); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: err %v, want %q", bad, err, want)

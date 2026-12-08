@@ -283,7 +283,7 @@ commands:
   - command: mcp call
     usage: autono mcp call <server> <tool> [json-args]
     summary: Call one tool and print its result (debugging; runs writes for real)
-    example: autono mcp call automator runs '{"since":"7d"}'
+    example: autono mcp call autonomator runs '{"since":"7d"}'
   - command: mcp connect
     usage: autono mcp connect [flags]
     summary: Register this app's MCP server with Claude Code and Codex, whichever are installed, for every folder

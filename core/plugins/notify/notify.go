@@ -1,5 +1,5 @@
 // Package notify is the notify plugin: routines that list it in
-// automator.servers can notify me (notify_me). It's a plugin like any other,
+// autonomator.servers can notify me (notify_me). It's a plugin like any other,
 // built only on pluginapi, for apps that list it in their plugins. Every
 // notification is handed to the app (pluginapi.Host.Notify), which shows it
 // as one of its own about the run: a click opens its link (url) or else the
@@ -17,7 +17,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-// Name is the plugin's name, as routines list it in automator.servers.
+// Name is the plugin's name, as routines list it in autonomator.servers.
 const Name = "notify"
 
 // Plugin is the notify plugin.

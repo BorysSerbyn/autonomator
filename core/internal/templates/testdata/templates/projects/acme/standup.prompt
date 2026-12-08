@@ -1,11 +1,11 @@
 ---
 description: Drafts the team's daily stand-up from yesterday's work
-automator.outcome:
+autonomator.outcome:
   done: The stand-up draft is sent to me.
   nothingToDo: []
-automator.schedule: "15 9 * * 1-5"
-automator.servers: [notify]
-automator.parameters:
+autonomator.schedule: "15 9 * * 1-5"
+autonomator.servers: [notify]
+autonomator.parameters:
   - {name: team, type: string, default: Acme, description: The team the stand-up is for}
 tools: [notify_me]
 ---

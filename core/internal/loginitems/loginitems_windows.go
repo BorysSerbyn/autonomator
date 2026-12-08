@@ -128,7 +128,7 @@ func Set(labels map[string]string, on bool) error {
 const UIName = "tray app"
 
 // frontendExecutables are the tray and its windows app, beside the core.
-var frontendExecutables = []string{"automator-tray.exe", "automator-windows.exe"}
+var frontendExecutables = []string{"autonomator-tray.exe", "autonomator-windows.exe"}
 
 // schedulerData is the default config's data folder, where the scheduler
 // started at login keeps its lock, PID file and log.
