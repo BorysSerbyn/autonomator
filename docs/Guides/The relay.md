@@ -41,17 +41,17 @@ Set `TZ` in the unit first. Its log: `journalctl -u autono-relay`.
 - **Your cores**: each added as below; skip them and add them later
 
 ## Add a core
-1. **Give the relay's key read-only access.** `autono-relay key --command ~/.local/bin/autono` prints the relay's public key and the line for the core. `install.sh` puts `autono` in `~/.local/bin`, which the shell a forced command runs in doesn't have on its `PATH`, so give the full path (as the core's `which autono` says):
+1. **Give the relay's key read-only access.** `autono-relay key --command /home/me/.local/bin/autono` prints the relay's public key and the line for the core. `install.sh` puts `autono` in `~/.local/bin`, which the shell a forced command runs in doesn't have on its `PATH`, so give its absolute path on the core (as `which autono` says there). Don't write `~`: the shell where you type the command expands it to your home on the relay's machine, not the core's.
    ```
-   restrict,command="~/.local/bin/autono serve --read-only" ssh-ed25519 AAAA… autono-relay
+   restrict,command="/home/me/.local/bin/autono serve --read-only" ssh-ed25519 AAAA… autono-relay
    ```
    On the core, add that line to `~/.ssh/authorized_keys` of the user the core runs as. The relay only ever asks for a command that does nothing, so only this forced command serves it: a key without it is refused, with the line it needs.
-2. **Accept the core's host key**, into the relay's own `known_hosts` (it never accepts one by itself). Check the fingerprint and answer yes; then press Ctrl-C at the password prompt (the relay's key isn't yours to log in with):
+2. **Accept the core's host key**, into the relay's own `known_hosts` (it never accepts one by itself). Check the fingerprint and answer yes. Only keys are tried, so it never asks for a password: it stops there, or logs you in if one of your own keys opens the core (then `exit`):
    ```sh
-   ssh -o UserKnownHostsFile=~/.local/state/autono-relay/known_hosts me@homelab
+   ssh -o UserKnownHostsFile=~/.local/state/autono-relay/known_hosts -o PreferredAuthentications=publickey me@homelab
    ```
-   With systemd, `sudo ssh -o UserKnownHostsFile=/var/lib/autono-relay/known_hosts …`; with compose, `docker compose run --rm --entrypoint ssh setup -o UserKnownHostsFile=/var/lib/autono-relay/known_hosts …`. `remotes add` says this command when the key is unknown.
-3. **Add it**: `autono-relay remotes add homelab me@homelab --command ~/.local/bin/autono` connects first and saves it only if its key is restricted to `serve --read-only`. Then restart the relay.
+   With systemd, `sudo ssh -o UserKnownHostsFile=/var/lib/autono-relay/known_hosts -o PreferredAuthentications=publickey …`; with compose, `docker compose run --rm --entrypoint ssh setup -o UserKnownHostsFile=/var/lib/autono-relay/known_hosts -o PreferredAuthentications=publickey …`. `remotes add` says this command when the key is unknown.
+3. **Add it**: `autono-relay remotes add homelab me@homelab --command /home/me/.local/bin/autono` (the same absolute path) connects first and saves it only if its key is restricted to `serve --read-only`. Then restart the relay.
 
 `autono-relay remotes check` connects to each core and says how it went; `remotes list` shows each as last seen; `remotes remove <name>` forgets one.
 
@@ -75,6 +75,7 @@ relay.example.com {
 ```yaml
 proxies: ["172.16.0.0/12"]
 ```
+That's Docker's usual range; check the network the relay is on with `docker network inspect <network>` (its `Subnet`), as Docker and OrbStack may use `192.168.x` networks instead.
 Then the cookie is `Secure` over HTTPS, and failed sign-ins slow only the address they came from, rather than everyone behind the proxy. `proxies` takes addresses or CIDRs; without it, only loopback is trusted.
 
 The cores need no open port for the relay: it connects out to them over SSH.
