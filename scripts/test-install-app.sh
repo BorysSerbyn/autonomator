@@ -155,34 +155,27 @@ case $1 in
 esac
 EOF2
 chmod +x "$tmp/bin/systemctl"
-# app <os> <dir> <name> <command> <folder>: a fake app tree.
+# app <os> <dir>: a fake Acme app tree.
 app() {
-  local os=$1 dir=$2 name=$3 command=$4 folder=$5 res core
-  if [ "$os" = macos ]; then res="$dir/Contents/Resources" core="$dir/Contents/MacOS/$command"
-  else res="$dir/share/$folder" core="$dir/bin/$command"; fi
-  mkdir -p "$res" "$(dirname "$core")"
-  printf '#!/bin/sh\n' > "$core"
-  chmod +x "$core"
-  cp "$repo/scripts/install-app.sh" "$repo/scripts/"*.in "$res/"
+  local os=$1 dir=$2 res bin ui sched exes
   if [ "$os" = macos ]; then
-    printf '#!/bin/sh\n' > "$dir/Contents/MacOS/AutomatorUI"
-    printf 'OS=macos\nNAME="%s"\nCOMMAND=%s\nFOLDER=%s\nVERSION=9\nBUNDLE_ID=dev.%s\nUI_LABEL=dev.%s.ui\nSCHED_LABEL=dev.%s.scheduler\nKEYCHAIN_SERVICE=dev.%s\n' \
-      "$name" "$command" "$folder" "$command" "$command" "$command" "$command" > "$res/install.env"
+    res="$dir/Contents/Resources" bin="$dir/Contents/MacOS" ui=dev.acme.ui sched=dev.acme.scheduler exes="acme AutomatorUI"
   else
-    mkdir -p "$dir/share/$folder/tray"
-    printf '#!/bin/sh\n' > "$dir/bin/automator-tray"
-    chmod +x "$dir/bin/automator-tray"
-    printf 'OS=linux\nNAME="%s"\nCOMMAND=%s\nFOLDER=%s\nVERSION=9\nBUNDLE_ID=dev.%s\nUI_LABEL=%s-tray.desktop\nSCHED_LABEL=%s-scheduler.service\nKEYCHAIN_SERVICE=dev.%s\n' \
-      "$name" "$command" "$folder" "$command" "$command" "$command" "$command" > "$res/install.env"
+    res="$dir/share/acme" bin="$dir/bin" ui=acme-tray.desktop sched=acme-scheduler.service
+    exes="acme automator-tray automator-windows"
   fi
+  mkdir -p "$res/tray" "$bin"
+  for e in $exes; do printf '#!/bin/sh\n' > "$bin/$e" && chmod +x "$bin/$e"; done
+  cp "$repo/scripts/install-app.sh" "$repo/scripts/"*.in "$res/"
+  printf 'OS=%s\nNAME="Acme"\nCOMMAND=acme\nFOLDER=acme\nVERSION=9\nBUNDLE_ID=dev.acme\nUI_LABEL=%s\nSCHED_LABEL=%s\nKEYCHAIN_SERVICE=dev.acme\n' \
+    "$os" "$ui" "$sched" > "$res/install.env"
 }
 h="$tmp/server/home dir"
 rm -rf "$tmp/server" "$tmp/state"
 mkdir -p "$h" "$tmp/state"
 export FAKE_SYSTEMD="$tmp/state"
 release="$tmp/server/release/x" dest="$h/.local/lib/acme"
-app linux "$release" Acme acme acme
-printf '#!/bin/sh\n' > "$release/bin/automator-windows"
+app linux "$release"
 installer="$release/share/acme/install-app.sh"
 inst() { HOME="$h" XDG_CONFIG_HOME="" XDG_DATA_HOME="" bash "$installer" "$@" 2>&1; }
 kind() { sed -n 's/^INSTALL_KIND=//p' "$dest/share/acme/install.env"; }
@@ -199,7 +192,7 @@ out=$(inst install --to "$dest" --server) || fail "server: the update failed: $o
 out=$(inst install) || fail "server: installing a desktop over a server failed: $out"
 [ "$(kind)" = desktop ] && [ -x "$dest/bin/automator-tray" ] && [ -f "$h/.config/autostart/acme-tray.desktop" ] ||
   fail "server: a desktop over a server: $(kind): $out"
-app macos "$tmp/server/mac.app" Acme acme acme
+app macos "$tmp/server/mac.app"
 out=$(HOME="$h" bash "$tmp/server/mac.app/Contents/Resources/install-app.sh" install --server 2>&1) && fail "server: --server installed on macOS: $out"
 case $out in *"Linux only"*) ;; *) fail "server: macOS refused --server without saying why: $out" ;; esac
 
