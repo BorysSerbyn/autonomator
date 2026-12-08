@@ -18,6 +18,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/relay/internal/fakeserve"
 	"github.com/BorysSerbyn/autonomator/relay/internal/keeper"
 	"github.com/BorysSerbyn/autonomator/relay/internal/session"
+	"github.com/BorysSerbyn/autonomator/relay/internal/update"
 	"github.com/BorysSerbyn/autonomator/relay/internal/wire"
 )
 
@@ -238,4 +239,20 @@ func TestTheShellIsPublic(t *testing.T) {
 		}
 		get(path)
 	}
+}
+
+// A newer relay, when one is released, is said on the cores page; nothing else changes.
+func TestANewerRelayIsSaid(t *testing.T) {
+	c := newCores(t)
+	c.has(t, "/", 200, "3 cores")
+	if _, text := c.get(t, "/"); strings.Contains(text, "is available") {
+		t.Fatalf("an update without a check: %s", text)
+	}
+	releases := httptest.NewServer(http.RedirectHandler("/o/r/releases/tag/v9.0.0", http.StatusFound))
+	defer releases.Close()
+	c.server.Updates = &update.Checker{Releases: releases.URL + "/o/r", Current: "6.2.0"}
+	if err := c.server.Updates.Check(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	c.has(t, "/", 200, "autono-relay 9.0.0 is available: install.sh --relay updates it.")
 }

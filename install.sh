@@ -20,6 +20,9 @@
 #   --server             (Linux) install a server: the CLI and the scheduler,
 #                        no tray or window; secrets in a file, sign-ins
 #                        without a browser here
+#   --relay              (Linux) install or update only the relay
+#                        (autono-relay, beside the CLI's folder) and its
+#                        examples; nothing of the app, no service
 # Environment: INSTALL_DIR, BIN_DIR (see scripts/install-app.sh). Public
 # releases are downloaded with curl, signed in to nothing. Private ones are
 # read with GH_TOKEN or GITHUB_TOKEN, else the first account the GitHub CLI is
@@ -50,7 +53,7 @@ WEB=https://github.com
 API=https://api.github.com
 
 main() {
-  local version="" from="" yes="" files_only="" server=""
+  local version="" from="" yes="" files_only="" server="" relay=""
   while [ $# -gt 0 ]; do
     case $1 in
       --version|--from)
@@ -60,10 +63,11 @@ main() {
       --yes) yes=1; shift ;;
       --files-only) files_only=1; shift ;;
       --server) server=1; shift ;;
+      --relay) relay=1; shift ;;
       -h|--help)
         # Piped (curl ... | bash), there's no file to read the help from.
         if [ -f "$0" ]; then sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'
-        else echo "Options: --version <vX.Y.Z>, --from <archive>, --yes, --files-only, --server (the script's header says more)"; fi
+        else echo "Options: --version <vX.Y.Z>, --from <archive>, --yes, --files-only, --server, --relay (the script's header says more)"; fi
         exit 0 ;;
       *) die "unknown option $1 (see --help)" ;;
     esac
@@ -82,7 +86,9 @@ main() {
   esac
   [ "$os/$arch" != macos/amd64 ] || die "$NAME needs a Mac with Apple silicon: there's no release for Intel Macs"
   [ -z "$server" ] || [ "$os" = linux ] || die "--server is for Linux: a Mac is installed as a desktop (without --server)"
-  prerequisites "$os" "$from" "$server"
+  [ -z "$relay" ] || [ "$os" = linux ] || die "the relay runs on Linux: there's no relay for $(uname -s)"
+  [ -z "$relay" ] || [ -z "$server" ] || die "--relay installs only the relay: install a server apart (--server, without --relay)"
+  prerequisites "$os" "$from" "${server:-$relay}"
   [ -n "$from" ] || [ -n "$PUBLIC" ] || pick_token
 
   tmp=$(mktemp -d)
@@ -96,8 +102,10 @@ main() {
     version=${version:-$(latest_tag)}
     [ -n "$version" ] || no_release "$REPO has no releases yet"
     local v=${version#v} name
-    if [ "$os" = macos ]; then name="$FOLDER-$v-macos.zip"; else name="$FOLDER-$v-linux-$arch.tar.gz"; fi
-    say "Downloading $NAME $v ($name)…"
+    if [ -n "$relay" ]; then name="autono-relay-$v-linux-$arch.tar.gz"
+    elif [ "$os" = macos ]; then name="$FOLDER-$v-macos.zip"
+    else name="$FOLDER-$v-linux-$arch.tar.gz"; fi
+    say "Downloading ${relay:+the relay of }$NAME $v ($name)…"
     download "v$v" "$name"
     download "v$v" SHA256SUMS
     archive="$tmp/$name" sums="$tmp/SHA256SUMS"
@@ -115,6 +123,7 @@ main() {
     *.tar.gz) tar -xzf "$archive" -C "$tmp/unpacked" ;;
     *) die "$archive: expected a .zip (macOS) or .tar.gz (Linux)" ;;
   esac
+  if [ -n "$relay" ]; then install_relay "$archive" "$tmp/unpacked"; return; fi
   local installer
   installer=$(find "$tmp/unpacked" -name install-app.sh -type f | head -n 1)
   [ -n "$installer" ] || die "$archive has no installer (install-app.sh)"
@@ -170,10 +179,38 @@ prerequisites() {
     have codesign || missing+=(codesign)
   else
     have tar || missing+=(tar)
-    have sha256sum || missing+=(sha256sum)
+    have sha256sum || have shasum || missing+=(sha256sum)
     [ -n "$server" ] || have secret-tool || say "Note: secret-tool isn't installed; sign-ins need it to keep their secrets (package libsecret-tools)."
   fi
   if [ ${#missing[@]} -gt 0 ]; then die "missing: ${missing[*]}"; fi
+}
+
+# install_relay <archive> <unpacked>: autono-relay into the CLI's bin folder
+# (replacing it whole, so a running one keeps its own until restarted) and its
+# examples into the data folder; nothing else.
+install_relay() {
+  local archive=$1 tree bin=${BIN_DIR:-$HOME/.local/bin} share=${XDG_DATA_HOME:-$HOME/.local/share}/autono-relay was=""
+  tree=$(find "$2" -path '*/bin/autono-relay' -type f | head -n 1)
+  [ -n "$tree" ] || die "$archive has no relay (bin/autono-relay)"
+  tree=$(dirname "$(dirname "$tree")")
+  mkdir -p "$bin" "$share"
+  [ ! -x "$bin/autono-relay" ] || was=$("$bin/autono-relay" version 2>/dev/null) || was=""
+  cp "$tree/bin/autono-relay" "$bin/.autono-relay.new"
+  chmod 755 "$bin/.autono-relay.new"
+  mv -f "$bin/.autono-relay.new" "$bin/autono-relay"
+  rm -rf "$share/examples"
+  cp -R "$tree/share/autono-relay/examples" "$share/examples"
+  cp "$tree/share/autono-relay/LICENSE.md" "$share/"
+  local v
+  v=$(basename "$archive" .tar.gz) v=${v#autono-relay-} v=${v%-linux-*}
+  if [ -n "$was" ]; then say "Updated autono-relay from $was to $v in $bin (restart it where it runs)."
+  else say "Installed autono-relay $v in $bin."; fi
+  case ":$PATH:" in
+    *":$bin:"*) ;;
+    *) say "Note: $bin isn't on your PATH; add it to use \`autono-relay\` by name." ;;
+  esac
+  say "Examples to run it (a container, a systemd unit): $share/examples"
+  say "Next: \`autono-relay setup\` makes its key and asks its address, its admin and its cores."
 }
 
 backend_chosen() { "$1" settings get llm.backend --json 2>/dev/null | grep -q '"isDefault": *false'; }

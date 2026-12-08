@@ -62,6 +62,7 @@ main { max-width: 640px; margin: 0 auto; padding: 0 var(--page) 32px; }
 h1.hero { display: flex; align-items: center; gap: 10px; --dot: 14px; }
 h1 { font-size: var(--fs-large); font-weight: 700; letter-spacing: .01em; margin: 4px 0 2px; line-height: 1.15; }
 .lede { color: var(--secondary); font-size: var(--fs-sub); margin: 0 0 20px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.update { font-size: var(--fs-sub); margin: -8px 0 20px; }
 
 /* Sections and inset cards */
 .section { margin: 0 0 24px; }

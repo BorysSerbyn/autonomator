@@ -1,0 +1,43 @@
+# autono-relay with Docker Compose or Podman Compose, from the image the
+# Dockerfile beside this builds. The root and the config are read-only; it
+# writes only its state volume.
+#
+# Set up once: it writes the config and makes the relay's key in the state.
+# Answer 0.0.0.0:8470 for the address (inside the container; ports below
+# keeps it to this machine):
+#   mkdir -p config && sudo chown 10001 config     # the container's user
+#   docker compose run --rm setup
+#   docker compose up -d
+# The other commands run the same way (docker compose run --rm setup remotes
+# list); after setup, password or remotes add|remove, restart the relay.
+# Rootless Podman maps the container's user elsewhere: `podman unshare chown 10001 config`.
+x-relay: &relay
+  image: autono-relay
+  build: .
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  environment:
+    TZ: UTC # the zone the pages show times in, as Europe/Paris
+  volumes:
+    - ./config:/etc/autono-relay:ro
+    - state:/var/lib/autono-relay
+
+services:
+  relay:
+    <<: *relay
+    restart: unless-stopped
+    # This machine only: put HTTPS (Caddy, nginx, Tailscale) in front of it.
+    ports: ["127.0.0.1:8470:8470"]
+  setup:
+    <<: *relay
+    profiles: [setup]
+    command: [setup]
+    stdin_open: true
+    tty: true
+    volumes:
+      - ./config:/etc/autono-relay
+      - state:/var/lib/autono-relay
+
+volumes:
+  state:

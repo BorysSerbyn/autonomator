@@ -51,3 +51,10 @@ The relay is a Go server that already holds what the pages show, so it renders t
 - **A JS app on a JSON API**: two layers to keep in step, the API and the app that draws it, the app untested in Go
 - **Reloading on a timer instead of the change stream**: pages either stale or reloaded for nothing
 - **CSRF tokens**: machinery for what the cookie's `SameSite=Strict` and the origin check already refuse
+
+## Decision: times in the relay's time zone
+The pages are rendered on the relay, which can't know the browser's zone without a script or a setting; the relay's `TZ`, set in each example, is the zone of the person who runs it, which is almost always the zone they read it in.
+
+### Rejected
+- **Converting times in the browser**: a script on every page, for what `TZ` already says
+- **A time zone setting in `relay.yaml`**: a second way to say what `TZ` says

@@ -87,6 +87,12 @@ timed() { "$scripts/timed.sh" "$@"; }
 for arch in amd64 arm64; do
   timed "package: linux $arch" "make package-linux LINUX_ARCH=$arch SOURCE_DIR= DIST='$out'"
 done
+# The relay (autonomator's own: an app built on it has no relay/).
+if [[ -d relay ]]; then
+  for arch in amd64 arm64; do
+    timed "package: relay linux $arch" "make package-relay LINUX_ARCH=$arch DIST='$out'"
+  done
+fi
 timed "package: macos" "make package SOURCE_DIR= SIGN_IDENTITY='$identity' DIST='$out'"
 # Windows (experimental), for an app with a Windows installer beside its
 # install.sh; its install test is the release workflow's (it needs Windows).

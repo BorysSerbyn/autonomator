@@ -12,6 +12,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/relay/internal/auth"
 	"github.com/BorysSerbyn/autonomator/relay/internal/keeper"
+	"github.com/BorysSerbyn/autonomator/relay/internal/update"
 	pwa "github.com/BorysSerbyn/autonomator/relay/web"
 )
 
@@ -25,6 +26,8 @@ type Server struct {
 	Sessions *auth.Sessions
 	Backoff  *auth.Backoff
 	Cores    *keeper.Keeper
+	// Updates says when a newer relay is released (none when nil).
+	Updates *update.Checker
 	// Ping is how often events say the relay is there (15 seconds unless set).
 	Ping   time.Duration
 	events hub

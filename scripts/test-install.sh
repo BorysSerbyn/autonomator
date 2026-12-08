@@ -4,12 +4,18 @@
 # starts login items or touches the keychain, so it's safe on a machine with a
 # real install (use a BUNDLE_PREFIX of its own when packaging, too).
 # Usage: scripts/test-install.sh <artifact>
+#        scripts/test-install.sh --relay <relay-artifact>
+#   installs the relay with install.sh --relay, updates it, and checks it
+#   touched nothing of the app (off Linux, a stand-in uname says Linux, and
+#   the Linux binary isn't run).
 # INSTALL_SH is the app's installer (default: this repo's install.sh); the
 # app's names (NAME, COMMAND, FOLDER) are read from it. When its releases are
 # public (PUBLIC=1), it then installs the artifact again as a release served
 # by a local stand-in for GitHub's web pages (python3), checking install.sh
 # finds and downloads it with curl alone: gh never runs and no token is sent.
 set -euo pipefail
+relay=""
+if [ "${1:-}" = --relay ]; then relay=1; shift; fi
 artifact="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 installer="$(cd "$(dirname "${INSTALL_SH:-$repo/install.sh}")" && pwd)/$(basename "${INSTALL_SH:-install.sh}")"
@@ -60,6 +66,118 @@ while True:
 sys.stdout.write(out.decode(errors="replace"))
 sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))' "$@"
 }
+
+# start_releases: a local stand-in for GitHub's web pages serving
+# $sandbox/releases (python3), and install-public.sh, the installer reading it.
+start_releases() {
+  cat > "$sandbox/server.py" <<'EOF'
+import http.server, os, re, sys, urllib.parse
+root, portfile, log, renamed = sys.argv[1:5]
+old, new = renamed.split("=")
+class Pages(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        path = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)
+        with open(log, "a") as f:
+            f.write(("AUTH " if self.headers.get("Authorization") else "") + path + "\n")
+        if self.headers.get("Authorization"):
+            return self.send_error(403)
+        # A renamed repository: each of its pages moved to the new name's (301).
+        if path.startswith(f"/{old}/"):
+            return self.redirect(f"/{new}/" + path[len(old) + 2:], 301)
+        m = re.fullmatch(r"/(.+)/releases/latest", path)
+        if m:
+            latest = os.path.join(root, "latest")
+            tag = open(latest).read().strip() if os.path.exists(latest) else ""
+            return self.redirect(f"/{m[1]}/releases" + (f"/tag/{tag}" if tag else ""))
+        m = re.fullmatch(r"/.+/releases/download/([^/]+)/([^/]+)", path)
+        if m and os.path.isfile(os.path.join(root, m[1], m[2])):
+            return self.redirect(f"/storage/{m[1]}/{m[2]}")
+        m = re.fullmatch(r"/storage/([^/]+)/([^/]+)", path)
+        if m and os.path.isfile(os.path.join(root, m[1], m[2])):
+            body = open(os.path.join(root, m[1], m[2]), "rb").read()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            return self.wfile.write(body)
+        self.send_error(404)
+    def redirect(self, to, code=302):
+        self.send_response(code)
+        self.send_header("Location", f"http://127.0.0.1:{self.server.server_port}{to}")
+        self.end_headers()
+    def log_message(self, *args):
+        pass
+srv = http.server.HTTPServer(("127.0.0.1", 0), Pages)
+with open(portfile + ".tmp", "w") as f:
+    f.write(str(srv.server_port))
+os.rename(portfile + ".tmp", portfile)
+srv.serve_forever()
+EOF
+  python3 -I "$sandbox/server.py" "$sandbox/releases" "$sandbox/port" "$sandbox/requests.log" "renamed/before=$(install_var REPO)" &
+  server=$!
+  for _ in $(seq 50); do [ -s "$sandbox/port" ] && break; sleep 0.1; done
+  [ -s "$sandbox/port" ] || fail "the stand-in for GitHub didn't start"
+  sed "s|^WEB=.*|WEB=http://127.0.0.1:$(cat "$sandbox/port")|" "$installer" > "$sandbox/install-public.sh"
+}
+
+if [ -n "$relay" ]; then
+  base=$(basename "$artifact") arch=${artifact##*-linux-} arch=${arch%.tar.gz}
+  v=${base#autono-relay-} v=${v%-linux-*}
+  mkdir -p "$sandbox/fakebin" "$sandbox/archive"
+  tar -xzf "$artifact" -C "$sandbox/archive"
+  if [ "$(uname -s)" != Linux ]; then
+    echo "--- the relay is refused off Linux"
+    out=$(bash "$installer" --relay --from "$sandbox/$base" 2>&1 </dev/null) && fail "installed the relay on $(uname -s)"
+    case $out in *"the relay runs on Linux"*) ;; *) fail "off Linux: $out" ;; esac
+    machine=x86_64; [ "$arch" = amd64 ] || machine=aarch64
+    # shellcheck disable=SC2016 # $1 is the stand-in's
+    printf '#!/bin/sh\ncase "$1" in -m) echo %s ;; *) echo Linux ;; esac\n' "$machine" > "$sandbox/fakebin/uname"
+    chmod +x "$sandbox/fakebin/uname"
+  fi
+  relay_install() { PATH="$sandbox/fakebin:$PATH" bash "${INSTALLER:-$installer}" --relay "$@" 2>&1 </dev/null; }
+  bin="$HOME/.local/bin/autono-relay" examples="$HOME/.local/share/autono-relay/examples"
+  installed() {
+    cmp -s "$bin" "$sandbox/archive/${base%.tar.gz}/bin/autono-relay" || fail "$bin isn't the archive's relay"
+    if [ "$(uname -s)" = Linux ]; then [ "$("$bin" version)" = "$v" ] || fail "autono-relay version: $("$bin" version)"; fi
+  }
+
+  echo "--- install the relay"
+  out=$(relay_install --from "$sandbox/$base") || fail "install.sh --relay: $out"
+  echo "$out"
+  installed
+  for f in Dockerfile compose.yaml autono-relay.service; do [ -f "$examples/$f" ] || fail "no $examples/$f"; done
+  case $out in *"Examples to run it (a container, a systemd unit): $examples"*"Next: \`autono-relay setup\`"*) ;; *) fail "it didn't say where the examples are and what's next" ;; esac
+  # Nothing of the app: only the relay's files, in a home with nothing else.
+  files=$(cd "$HOME" && find . -type f | LC_ALL=C sort | tr '\n' ' ')
+  [ "$files" = "./.local/bin/autono-relay ./.local/share/autono-relay/LICENSE.md ./.local/share/autono-relay/examples/Dockerfile ./.local/share/autono-relay/examples/autono-relay.service ./.local/share/autono-relay/examples/compose.yaml " ] ||
+    fail "it wrote more than the relay: $files"
+
+  echo "--- update the relay"
+  printf '#!/bin/sh\necho 0.0.1\n' > "$bin"
+  out=$(relay_install --from "$sandbox/$base") || fail "install.sh --relay again: $out"
+  case $out in *"Updated autono-relay from 0.0.1 to $v"*) ;; *) fail "not updated: $out" ;; esac
+  installed
+
+  echo "--- a tampered relay is refused"
+  cp "$sandbox/SHA256SUMS" "$sandbox/SHA256SUMS.good"
+  echo "0000000000000000000000000000000000000000000000000000000000000000  $base" > "$sandbox/SHA256SUMS"
+  out=$(relay_install --from "$sandbox/$base") && fail "installed a tampered relay"
+  case $out in *"checksum mismatch"*) ;; *) fail "tampered: $out" ;; esac
+  mv "$sandbox/SHA256SUMS.good" "$sandbox/SHA256SUMS"
+
+  if [ "$(install_var PUBLIC)" = 1 ] && command -v python3 >/dev/null; then
+    echo "--- install the relay from public releases"
+    mkdir -p "$sandbox/releases/v$v"
+    cp "$sandbox/$base" "$sandbox/SHA256SUMS" "$sandbox/releases/v$v/"
+    echo "v$v" > "$sandbox/releases/latest"
+    start_releases
+    rm "$bin"
+    out=$(INSTALLER="$sandbox/install-public.sh" relay_install) || fail "install.sh --relay from the release: $out"
+    installed
+    grep -q "/releases/download/v$v/$base$" "$sandbox/requests.log" || fail "install.sh didn't download $base"
+  fi
+  echo "--- ok"
+  exit 0
+fi
 
 echo "--- install"
 "$installer" --from "$sandbox/$(basename "$artifact")" --yes --files-only
@@ -225,53 +343,7 @@ if [ "$(install_var PUBLIC)" = 1 ]; then
     mkdir -p "$sandbox/releases/v$v" "$sandbox/fakebin"
     cp "$sandbox/$base" "$sandbox/SHA256SUMS" "$sandbox/releases/v$v/"
     echo "v$v" > "$sandbox/releases/latest"
-    cat > "$sandbox/server.py" <<'EOF'
-import http.server, os, re, sys, urllib.parse
-root, portfile, log, renamed = sys.argv[1:5]
-old, new = renamed.split("=")
-class Pages(http.server.BaseHTTPRequestHandler):
-    def do_GET(self):
-        path = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)
-        with open(log, "a") as f:
-            f.write(("AUTH " if self.headers.get("Authorization") else "") + path + "\n")
-        if self.headers.get("Authorization"):
-            return self.send_error(403)
-        # A renamed repository: each of its pages moved to the new name's (301).
-        if path.startswith(f"/{old}/"):
-            return self.redirect(f"/{new}/" + path[len(old) + 2:], 301)
-        m = re.fullmatch(r"/(.+)/releases/latest", path)
-        if m:
-            latest = os.path.join(root, "latest")
-            tag = open(latest).read().strip() if os.path.exists(latest) else ""
-            return self.redirect(f"/{m[1]}/releases" + (f"/tag/{tag}" if tag else ""))
-        m = re.fullmatch(r"/.+/releases/download/([^/]+)/([^/]+)", path)
-        if m and os.path.isfile(os.path.join(root, m[1], m[2])):
-            return self.redirect(f"/storage/{m[1]}/{m[2]}")
-        m = re.fullmatch(r"/storage/([^/]+)/([^/]+)", path)
-        if m and os.path.isfile(os.path.join(root, m[1], m[2])):
-            body = open(os.path.join(root, m[1], m[2]), "rb").read()
-            self.send_response(200)
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            return self.wfile.write(body)
-        self.send_error(404)
-    def redirect(self, to, code=302):
-        self.send_response(code)
-        self.send_header("Location", f"http://127.0.0.1:{self.server.server_port}{to}")
-        self.end_headers()
-    def log_message(self, *args):
-        pass
-srv = http.server.HTTPServer(("127.0.0.1", 0), Pages)
-with open(portfile + ".tmp", "w") as f:
-    f.write(str(srv.server_port))
-os.rename(portfile + ".tmp", portfile)
-srv.serve_forever()
-EOF
-    python3 -I "$sandbox/server.py" "$sandbox/releases" "$sandbox/port" "$sandbox/requests.log" "renamed/before=$(install_var REPO)" &
-    server=$!
-    for _ in $(seq 50); do [ -s "$sandbox/port" ] && break; sleep 0.1; done
-    [ -s "$sandbox/port" ] || fail "the stand-in for GitHub didn't start"
-    sed "s|^WEB=.*|WEB=http://127.0.0.1:$(cat "$sandbox/port")|" "$installer" > "$sandbox/install-public.sh"
+    start_releases
     # No gh (one first on PATH records being run): with no token set, a private
     # installer would ask it for one; with one set, the token must not be sent.
     printf '#!/bin/sh\necho "$@" >> "%s"\nexit 1\n' "$sandbox/gh-ran" > "$sandbox/fakebin/gh"

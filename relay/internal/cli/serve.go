@@ -14,6 +14,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/relay/internal/keeper"
 	"github.com/BorysSerbyn/autonomator/relay/internal/session"
 	"github.com/BorysSerbyn/autonomator/relay/internal/sshkey"
+	"github.com/BorysSerbyn/autonomator/relay/internal/update"
 	"github.com/BorysSerbyn/autonomator/relay/internal/web"
 )
 
@@ -36,12 +37,14 @@ func (a *App) serve(ctx context.Context, p config.Paths, _ []string) error {
 		log.Print("Warning: ", warning)
 	}
 	s := &web.Server{Users: p.Users(), Sessions: auth.OpenSessions(p.Sessions(), p.Users()), Backoff: auth.NewBackoff()}
+	s.Updates = &update.Checker{Releases: a.Releases, Current: a.Version}
 	s.Cores = keeper.New(p, cfg.Remotes, func(r config.Remote) session.Transport { return a.Transport(p, r) }, s.Changed)
 	srv := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	kept := make(chan struct{})
 	go func() { s.Cores.Run(ctx); close(kept) }()
+	go s.Updates.Run(ctx)
 	go func() {
 		<-ctx.Done()
 		_ = srv.Close()
