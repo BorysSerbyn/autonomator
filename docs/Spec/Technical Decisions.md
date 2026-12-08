@@ -672,7 +672,7 @@ How to write a routine and how to add a plugin is a command, `guide`, so every i
 - **Putting it in the MCP server's instructions**: they're sent with every session; the guide is read when it's needed
 
 ## Decision: programs are a second kind of routine, behind one interface
-Some scheduled work needs no model: a program I wrote (usually in Go) does it the same way every time. It still wants everything around a run the app already has: a schedule, catch-up after sleep, pause, stop, run history, notifications, the status dot, trust. So a program is a routine of another kind, not a feature beside routines: `engine.Runnable` is what that machinery works on, an LLM routine and a program each implement it in their own file, and the split happens only at the step that runs (the agent for one, exec for the other) and at what each kind checks and trusts. "Routine" stays the umbrella word in commands (`routines list --kind program`), with an LLM routine as its default sense, so the commands people know keep working and a name finds either kind.
+Some scheduled work needs no model: a program I wrote (usually in Go) does it the same way every time. It still wants everything around a run the app already has: a schedule, catch-up after sleep, pause, stop, run history, notifications, the status dot, trust. So a program is a routine of another kind, not a feature beside routines: `engine.Runnable` is what that machinery works on, an LLM routine and a program each implement it in their own file, and the split happens only at the step that runs (the agent for one, exec for the other) and at what each kind checks and trusts. "Routine" stays the umbrella word in commands, so the commands people know keep working and a name finds either kind.
 
 ### Rejected
 - **One struct with a kind field**, branched on wherever kinds differ: the smell `pluginapi.Plugin` had, with fourteen branches on its own kind before it was split
@@ -680,12 +680,15 @@ Some scheduled work needs no model: a program I wrote (usually in Go) does it th
 - **A program as a fifth model backend**: backends run models; a program has no prompt, tools, MCP servers or tokens, and a backend is chosen for every routine at once
 - **A generic "command" field in a routine file**: a prompt file that's really a shell command would carry an allowlist, model and memories that mean nothing for it
 
-## Decision: no kind means an LLM routine, at every level
-The app is for LLM routines; programs are the add-on, named explicitly. So `kind` is absent wherever an LLM routine is meant: a CLI flag left out, an MCP argument, a JSON field, a run record, a trust record, a file. Everything written before programs reads the same, LLM routines' outputs and records are written exactly as before, and only where no name is given (listing, checking all, creating) does the default matter; a name finds either kind. Frontends ask for `--kind all` once, so programs and LLM routines show in the same lists.
+## Decision: neither kind is the default
+The app first treated programs as an add-on to LLM routines, named explicitly: a bare `routines list` showed LLM routines only, and `routines create` made one unless told `--kind program`. Once programs, hooks and templates of either kind became as ordinary as prompts, that read wrong: a routine is work on a schedule, and whether a prompt or an executable does it is a detail of that routine, not a lesser category. So the command line assumes neither: listing and checking take both kinds unless `--kind` names one, and creating takes the kind its file is (`.prompt` or `program.yaml`), as `hooks add` always has, with `--kind` only a check (or the answer for a file of neither extension). `--kind all` is still accepted, since remotes on older cores are asked for it, and is the same as no kind.
+
+Stored and written shapes stay as they were: an LLM routine's JSON rows, run records, trust records and files still leave `kind` out. That's a format, not a default: every reader already treats the absent value as `llm`, and changing it would rewrite every existing record for no reader's benefit.
 
 ### Rejected
-- **Writing `kind: llm` everywhere**: every existing output and record would change for a fact that's the default
-- **Listing both kinds by default**: a bare `routines list` would contradict "routine means LLM routine", and a script reading it would meet rows without a prompt
+- **Writing `kind: llm` everywhere**: every existing output and record would change, and old remotes and frontends would read them the same anyway
+- **Keeping LLM routines the default**: a bare `routines list` hid programs that run on the same schedule, and frontends had to remember `--kind all` to show what's really there
+- **Guessing a file's kind from its content**: a `.prompt` file's frontmatter is YAML too; the extension is what `hooks add` and templates already go by
 - **A second name space for programs**: two things named `backup` couldn't be told apart by `run backup`
 
 ## Decision: a program is trusted by checksum, and what runs is the app's copy
@@ -739,7 +742,7 @@ Through the app's MCP server Claude can list programs, run, stop and pause them 
 A hook is the same kind of prompt or program as a routine, run when something happens instead of on a schedule. No case needs one action both on a schedule and on an event, so a hook contains its own action, and a routine requires a schedule where a hook has none. Hooks have their own folder, commands (`hooks …`) and run-status list, and never show among routines: "routine" keeps meaning a scheduled LLM routine. Everything around a run is shared, because a hook is an `engine.Runnable` whose action is an LLM routine's or a program's side: trust, turns, keeping awake, stop, timeout, history and notifications are the code routines use, not a copy.
 
 ### Rejected
-- **A hook as a third kind of routine** (`routines list --kind hook`): a routine without a schedule already means "run by hand", and every routine list (frontends ask for `--kind all`) would fill with things that never run on one
+- **A hook as a third kind of routine** (`routines list --kind hook`): a routine without a schedule already means "run by hand", and every routine list would fill with things that never run on one
 - **A trigger field on a routine**, so one file could have a schedule and an event: no case needs both, and every routine command would have to handle a routine whose schedule isn't when it runs
 - **Hooks naming a routine to run**: the action would live apart from what sets it off, and trusting the hook wouldn't cover what it does
 

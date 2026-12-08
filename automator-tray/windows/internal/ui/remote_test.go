@@ -46,7 +46,7 @@ func remoteStatus(rowsRevision int) *cli.RunStatus {
 }
 
 func TestRemoteRoutinesHaveTheirOwnSection(t *testing.T) {
-	f := newFakeCLI(t, map[string]string{"routines list --kind all --json": remoteRoutines})
+	f := newFakeCLI(t, map[string]string{"routines list --json": remoteRoutines})
 	var opened []string
 	r := NewRoutines(f.CLI, now, func(n string) { opened = append(opened, n) }, func(string) {})
 	r.now = noon
@@ -62,7 +62,7 @@ func TestRemoteRoutinesHaveTheirOwnSection(t *testing.T) {
 	}
 	r.Update(remoteStatus(1))
 	r.Update(remoteStatus(2))
-	if n := f.count("routines list --kind all --json"); n != 2 {
+	if n := f.count("routines list --json"); n != 2 {
 		t.Fatalf("read %d times", n)
 	}
 }
@@ -104,7 +104,7 @@ func TestARowWithNoActionsOffersNothing(t *testing.T) {
 }
 
 func TestARemoteRowsHealthAndSummaryAreItsOwn(t *testing.T) {
-	f := newFakeCLI(t, map[string]string{"routines list --kind all --json": `[{"name":"homelab:backup","path":"p","servers":[],"tools":[],
+	f := newFakeCLI(t, map[string]string{"routines list --json": `[{"name":"homelab:backup","path":"p","servers":[],"tools":[],
 	 "enabled":true,"builtinTools":[],"trusted":true,"remote":"homelab","remoteState":"connected","health":"error","summary":"backup failed"}]`})
 	r := NewRoutines(f.CLI, now, func(string) {}, func(string) {})
 	r.now = noon

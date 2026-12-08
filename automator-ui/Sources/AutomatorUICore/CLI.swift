@@ -195,7 +195,7 @@ public struct CLI: Sendable {
 
     /// Every routine with its effective settings (`routines list`).
     public func routines() -> Result<[Components.Schemas.RoutineInfo], Failure> {
-        call([Components.Schemas.RoutineInfo].self, ["routines", "list", "--kind", "all"])
+        call([Components.Schemas.RoutineInfo].self, ["routines", "list"])
     }
 
     /// One routine in full (`routines show`).

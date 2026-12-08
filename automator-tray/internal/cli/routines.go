@@ -178,10 +178,10 @@ type Memory struct {
 }
 
 // Routines is every routine of either kind, LLM routines and programs
-// together, with its effective settings (`routines list --kind all`).
+// together, with its effective settings (`routines list`).
 func (c CLI) Routines() ([]RoutineInfo, error) {
 	var out []RoutineInfo
-	return out, c.call(&out, "routines", "list", "--kind", "all")
+	return out, c.call(&out, "routines", "list")
 }
 
 // Routine is one routine in full (`routines show`).

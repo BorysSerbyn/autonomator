@@ -1,6 +1,6 @@
 # Writing a program
 
-A program is a routine that runs an executable instead of a model: for work that needs no judgement, done the same way every time. Any executable will do; a Go binary is the usual one. Beside it goes a description file, `program.yaml`.
+A routine is an LLM prompt (`%{command} guide routines`) or a program, an executable: for work that needs no judgement, done the same way every time. Any executable will do; a Go binary is the usual one. Beside it goes a description file, `program.yaml`.
 
 ## Example
 ```yaml
@@ -27,7 +27,7 @@ secrets:
 - Stopping it, or its timeout, ends it and everything it started
 
 ## After writing it
-1. `%{command} routines create <name> --kind program --from <folder>/program.yaml`: copies it and its executable into the app; starts paused and untrusted. Only the person adds a program, never Claude
+1. `%{command} routines create <name> --from <folder>/program.yaml`: copies it and its executable into the app; starts paused and untrusted. Only the person adds a program, never Claude
 2. `%{command} auth login <name>` for its secrets, if it has any
 3. `%{command} routines trust <name> --resume`: the person reviews, trusts and turns it on
 4. `%{command} run <name> --dry-run`, once trusted

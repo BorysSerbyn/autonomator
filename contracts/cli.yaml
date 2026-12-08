@@ -572,14 +572,14 @@ commands:
         usage: machine-readable output
       - name: --kind
         type: string
-        usage: 'without a routine: llm (the default), program, or all'
+        usage: 'without a routine, only this kind: llm or program (default: both)'
     jsonOutput: cli/routines-check.schema.json
   - command: routines create
     usage: autono routines create <routine> [flags]
-    summary: 'Add a routine (an LLM routine; --kind program: a program), validated first; it starts disabled'
+    summary: Add a routine (an LLM prompt or a program, from its file), validated first; it starts disabled
     example: |-
       autono routines create standup --from ./standup.prompt
-      autono routines create backup --kind program --from ./backup/program.yaml
+      autono routines create backup --from ./backup/program.yaml
     flags:
       - name: --from
         type: string
@@ -589,7 +589,7 @@ commands:
         usage: machine-readable output
       - name: --kind
         type: string
-        usage: llm (the default), or program
+        usage: 'llm or program: checked against the file''s (needed only for a file that''s neither a .prompt nor a .yaml)'
       - name: --source
         type: string
         usage: the routine file's content (frontmatter and prompt)
@@ -615,14 +615,14 @@ commands:
     jsonOutput: cli/routines-dismiss.schema.json
   - command: routines list
     usage: autono routines list [flags]
-    summary: List routines with their schedule and enabled state (LLM routines; --kind program or all for programs)
+    summary: 'List routines of both kinds with their schedule and enabled state (--kind llm or program: only that kind)'
     flags:
       - name: --json
         type: bool
         usage: machine-readable output
       - name: --kind
         type: string
-        usage: llm (the default), program, or all
+        usage: 'only this kind: llm or program (default: both)'
       - name: --local
         type: bool
         usage: only this core's rows, not its remotes'

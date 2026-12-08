@@ -48,7 +48,7 @@ func keepRows(t *testing.T, here, there *engine.App, state runstatus.RemoteState
 	t.Helper()
 	thereCfg := there.Layout.Config()
 	rows := map[string]json.RawMessage{
-		"routines": cliJSON[json.RawMessage](t, thereCfg, "routines", "list", "--kind", "all"),
+		"routines": cliJSON[json.RawMessage](t, thereCfg, "routines", "list"),
 		"hooks":    cliJSON[json.RawMessage](t, thereCfg, "hooks", "list"),
 		"watchers": cliJSON[json.RawMessage](t, thereCfg, "watchers", "list"),
 	}
@@ -75,26 +75,26 @@ func TestRemoteLists(t *testing.T) {
 	keepRows(t, here, there, runstatus.RemoteUnreachable)
 	routineName := func(r RoutineInfo) string { return r.Name }
 
-	all := cliJSON[[]RoutineInfo](t, cfg, "routines", "list", "--kind", "all")
+	all := cliJSON[[]RoutineInfo](t, cfg, "routines", "list")
 	if got := strings.Join(names(all, routineName), " "); got != "mine homelab:backup" {
 		t.Fatalf("%s", got)
 	}
 	if r := all[1]; r.Remote != "homelab" || r.RemoteState != runstatus.RemoteUnreachable || all[0].Remote != "" {
 		t.Fatalf("%+v", all)
 	}
-	if got := names(cliJSON[[]RoutineInfo](t, cfg, "routines", "list", "--kind", "all", "--remote", "homelab"), routineName); strings.Join(got, " ") != "homelab:backup" {
+	if got := names(cliJSON[[]RoutineInfo](t, cfg, "routines", "list", "--remote", "homelab"), routineName); strings.Join(got, " ") != "homelab:backup" {
 		t.Fatalf("--remote: %v", got)
 	}
-	if got := names(cliJSON[[]RoutineInfo](t, cfg, "routines", "list", "--kind", "all", "--local"), routineName); strings.Join(got, " ") != "mine" {
+	if got := names(cliJSON[[]RoutineInfo](t, cfg, "routines", "list", "--local"), routineName); strings.Join(got, " ") != "mine" {
 		t.Fatalf("--local: %v", got)
 	}
-	if got := cliJSON[[]RoutineInfo](t, cfg, "routines", "list"); len(got) != 0 {
+	if got := cliJSON[[]RoutineInfo](t, cfg, "routines", "list", "--kind", "llm"); len(got) != 0 {
 		t.Fatalf("programs listed as LLM routines: %+v", got)
 	}
-	if out, err := cli(t, cfg, "routines", "list", "--kind", "all", "--remote", "nas"); err == nil || !strings.Contains(out, `no remote "nas"`) {
+	if out, err := cli(t, cfg, "routines", "list", "--remote", "nas"); err == nil || !strings.Contains(out, `no remote "nas"`) {
 		t.Fatalf("%v %s", err, out)
 	}
-	if out, _ := cli(t, cfg, "routines", "list", "--kind", "all"); !strings.Contains(out, "homelab:backup (last seen)") {
+	if out, _ := cli(t, cfg, "routines", "list"); !strings.Contains(out, "homelab:backup (last seen)") {
 		t.Fatalf("%s", out)
 	}
 	served := startServe(t, cfg, false)
@@ -144,7 +144,7 @@ func TestRowActions(t *testing.T) {
 	run(cfg, "routines", "pause", "daily")
 	rows := func() map[string]string {
 		out := map[string]string{}
-		for _, r := range cliJSON[[]RoutineInfo](t, cfg, "routines", "list", "--kind", "all") {
+		for _, r := range cliJSON[[]RoutineInfo](t, cfg, "routines", "list") {
 			out[r.Name] = strings.Join(r.Actions, ",")
 		}
 		for _, h := range cliJSON[[]HookInfo](t, cfg, "hooks", "list") {
@@ -190,7 +190,7 @@ func TestRowActions(t *testing.T) {
 	expect(map[string]string{"watcher keys": "pause,sign-in,delete"})
 	run(cfg, "watchers", "pause", "keys")
 	expect(map[string]string{"watcher keys": "resume,sign-in,delete"})
-	theirs := cliJSON[[]RoutineInfo](t, cfg, "routines", "list", "--kind", "all", "--remote", "homelab")[0]
+	theirs := cliJSON[[]RoutineInfo](t, cfg, "routines", "list", "--remote", "homelab")[0]
 	hook := cliJSON[[]HookInfo](t, cfg, "hooks", "list", "--remote", "homelab")[0]
 	if theirs.Health != runstatus.HealthError || theirs.Summary != "backup failed" || hook.Summary != "Paused" {
 		t.Fatalf("not from the remote's status, or overwritten without an entry: %+v %+v", theirs, hook)

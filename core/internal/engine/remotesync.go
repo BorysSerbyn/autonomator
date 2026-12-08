@@ -26,6 +26,7 @@ var rowQueries = []struct {
 	key, command string
 	args         map[string]any
 }{
+	// kind all: a core older than listing both kinds by default lists only LLM routines without it.
 	{"routines", "routines list", map[string]any{"kind": "all"}},
 	{"hooks", "hooks list", nil},
 	{"watchers", "watchers list", nil},

@@ -95,7 +95,7 @@ func (w Window) Command() []string {
 	case TemplateUpdatesWindow:
 		return []string{"templates", "outdated"}
 	}
-	return []string{"routines", "list", "--kind", "all"}
+	return []string{"routines", "list"}
 }
 
 // WindowsApp is the windows app (automator-windows), beside the tray and

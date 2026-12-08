@@ -260,7 +260,7 @@ private func ran(_ log: URL) -> [String] {
 }
 
 @Test func decodesRoutinesOfBothKinds() throws {
-    // `routines list --kind all`: an LLM routine has no kind; a program has kind program and its section.
+    // `routines list`: an LLM routine has no kind; a program has kind program and its section.
     let json = """
         [{"name":"standup","path":"/r/standup.prompt","servers":["chat"],"tools":["post"],"enabled":true,
           "timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true},

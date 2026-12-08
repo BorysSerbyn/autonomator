@@ -23,8 +23,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
-// Kind is what a routine runs: a model (an LLM routine, what "routine" means
-// unless a kind is named) or an executable (a program).
+// Kind is what a routine runs: a prompt, on a model (an LLM routine), or an
+// executable (a program); neither is what "routine" means by default.
 type Kind string
 
 // Kinds of routine.
@@ -33,7 +33,7 @@ const (
 	KindProgram Kind = "program"
 )
 
-// Kinds are every kind, the default first.
+// Kinds are every kind.
 var Kinds = []Kind{KindLLM, KindProgram}
 
 // Written is the kind as files and outputs write it: absent for an LLM

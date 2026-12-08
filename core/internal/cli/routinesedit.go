@@ -1,11 +1,14 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -143,18 +146,20 @@ func newRoutinesCreateCmd() *cobra.Command {
 	var kind string
 	cmd := &cobra.Command{
 		Use:   "create <routine>",
-		Short: "Add a routine (an LLM routine; --kind program: a program), validated first; it starts disabled",
-		Long: "Writes <routine>.prompt to the routines folder after validating it like any routine (never over an " +
-			"existing one, of either kind). The routine starts paused and untrusted: try it with `run <routine> --dry-run`, then turn " +
-			"it on with `routines trust <routine> --resume`. How to write the file: `" + product.Command + " guide routines`.\n\n" +
-			"With --kind program it adds a program instead: --from is its description file (program.yaml), and the " +
-			"executable it names is copied with it into the app's programs folder; that copy is what runs. It starts " +
-			"paused and untrusted too, and runs only once trusted, dry runs included. How to write one: `" + product.Command + " guide programs`.",
+		Short: "Add a routine (an LLM prompt or a program, from its file), validated first; it starts disabled",
+		Long: "Adds a routine of the kind its file is, after validating it like any routine (never over an existing one, " +
+			"of either kind); --kind, if given, must match. It starts paused and untrusted: try it with `run <routine> " +
+			"--dry-run`, then turn it on with `routines trust <routine> --resume`.\n\n" +
+			"An LLM prompt: a Dotprompt file (--from <file>.prompt, or its text as --source or on stdin), written to the " +
+			"routines folder as <routine>.prompt. How to write one: `" + product.Command + " guide routines`.\n\n" +
+			"A program: --from is its description file (program.yaml), and the executable it names is copied with it " +
+			"into the app's programs folder; that copy is what runs, only once trusted, dry runs included. How to write " +
+			"one: `" + product.Command + " guide programs`.",
 		Example: "  " + product.Command + " routines create standup --from ./standup.prompt\n" +
-			"  " + product.Command + " routines create backup --kind program --from ./backup/program.yaml",
+			"  " + product.Command + " routines create backup --from ./backup/program.yaml",
 		Args: cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			k, err := engine.ParseKind(kind)
+			k, err := createdKind(src, kind)
 			if err != nil {
 				return err
 			}
@@ -194,11 +199,38 @@ func newRoutinesCreateCmd() *cobra.Command {
 		}),
 	}
 	src.add(cmd)
-	cmd.Flags().StringVar(&kind, "kind", "", "llm (the default), or program")
+	cmd.Flags().StringVar(&kind, "kind", "", "llm or program: checked against the file's (needed only for a file that's neither a .prompt nor a .yaml)")
 	// Adding a program is mine: over MCP, only LLM routines are created.
 	hideFromMCP(cmd, "kind")
 	jsonFlag(cmd.Flags(), RoutineChange{})
 	return cmd
+}
+
+// createdKind is the kind of routine src is: a .prompt file, or a source
+// given as text, is an LLM prompt; a .yaml file (program.yaml) a program;
+// any other file the kind --kind names. A --kind that says otherwise fails.
+func createdKind(src sourceFlags, kind string) (engine.Kind, error) {
+	var is engine.Kind
+	switch ext := strings.ToLower(filepath.Ext(src.from)); {
+	case src.from == "" || src.from == "-" || ext == routines.Ext:
+		is = engine.KindLLM
+	case ext == ".yaml" || ext == ".yml":
+		is = engine.KindProgram
+	}
+	if kind == "" {
+		if is == "" {
+			return "", fmt.Errorf("can't tell what %s is: give a .prompt file, a program's %s, or --kind llm|program", src.from, programs.DescriptionFile)
+		}
+		return is, nil
+	}
+	k, err := engine.ParseKind(kind)
+	if err != nil {
+		return "", err
+	}
+	if is != "" && k != is {
+		return "", fmt.Errorf("--kind %s, but %s is %s", k, cmp.Or(src.from, "the source"), map[engine.Kind]string{engine.KindLLM: "an LLM prompt", engine.KindProgram: "a program's description file"}[is])
+	}
+	return k, nil
 }
 
 // toolsCheckTimeout bounds asking a routine's servers for their tools when
@@ -335,7 +367,7 @@ func newRoutinesCheckCmd() *cobra.Command {
 			"confirms each allowlisted tool is offered by exactly one of them, as a run would, checks the servers " +
 			"its plugins reach are signed in, and checks its model's provider is set up (a model on an OpenAI-compatible API: the server is asked for " +
 			"its models). A program: its description file and settings, and its secrets stored. Without a routine, " +
-			"it checks the LLM routines (--kind program or all: programs too). Fails if any routine has a problem.",
+			"it checks every routine (--kind llm or program: only that kind). Fails if any routine has a problem.",
 		Annotations: readOnly(),
 		Args:        cobra.MaximumNArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
@@ -391,7 +423,7 @@ func newRoutinesCheckCmd() *cobra.Command {
 			})
 		}),
 	}
-	cmd.Flags().StringVar(&kind, "kind", "", "without a routine: llm (the default), program, or all")
+	cmd.Flags().StringVar(&kind, "kind", "", "without a routine, only this kind: llm or program (default: both)")
 	jsonFlag(cmd.Flags(), []RoutineCheck{})
 	return cmd
 }
