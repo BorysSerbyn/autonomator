@@ -17,9 +17,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
-	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 )
 
 func newRunsCmd() *cobra.Command {
@@ -59,7 +59,7 @@ func newRunsCmd() *cobra.Command {
 			fmt.Fprintln(tw, "ID\tSTARTED\tTRIGGER\tOUTCOME\tREASON")
 			for _, r := range runs {
 				trig := r.Trigger
-				if r.Trigger == trigger.Backfill && r.For != nil {
+				if (occurrence.Occurrence{Trigger: r.Trigger}).CatchesUp() && r.For != nil {
 					trig += " " + r.For.Local().Format("Jan 2")
 				}
 				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", r.ID, r.StartedAt.Local().Format("Mon Jan 2 15:04"),
@@ -140,7 +140,7 @@ func newRunsShowCmd() *cobra.Command {
 func printRun(w io.Writer, e *history.Entry) {
 	fmt.Fprintf(w, "%s\n", e.ID)
 	fmt.Fprintf(w, "  trigger   %s\n", e.Trigger)
-	if e.For != nil && e.Trigger != trigger.Manual {
+	if e.For != nil && e.Trigger != occurrence.Manual {
 		fmt.Fprintf(w, "  for       %s\n", e.For.Local().Format("Mon Jan 2 15:04"))
 	}
 	fmt.Fprintf(w, "  started   %s\n", e.StartedAt.Local().Format("Mon Jan 2 15:04:05"))

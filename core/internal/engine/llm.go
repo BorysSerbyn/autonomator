@@ -12,11 +12,11 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
@@ -355,7 +355,7 @@ const eventBlockInput = "appEventBlock"
 // withEvents is an LLM hook's source with the event block added, and its
 // inputs: the routine's, with trigger's data left out and event and events
 // added.
-func withEvents(source string, occ trigger.Occurrence) (string, map[string]any) {
+func withEvents(source string, occ occurrence.Occurrence) (string, map[string]any) {
 	evs := occurrenceEvents(occ)
 	in := routines.Inputs(withoutData(occ))
 	list := make([]any, len(evs))
@@ -372,7 +372,7 @@ func withEvents(source string, occ trigger.Occurrence) (string, map[string]any) 
 
 // withoutData is the occurrence without what it carries (a hook's events
 // reach its prompt as event and events, delimited, never as trigger.data).
-func withoutData(occ trigger.Occurrence) trigger.Occurrence {
+func withoutData(occ occurrence.Occurrence) occurrence.Occurrence {
 	occ.Data = nil
 	return occ
 }

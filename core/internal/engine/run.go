@@ -12,30 +12,26 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
-	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 )
 
 // RunOptions say what a run is for and how it runs.
 type RunOptions struct {
 	DryRun bool
 	// Occurrence is what the run is for; zero means a manual run starting now.
-	Occurrence trigger.Occurrence
+	Occurrence occurrence.Occurrence
 	// QueuedAt is when the run started waiting, if it already waited (in the
 	// scheduler's queue) before this call.
 	QueuedAt *time.Time
-	// StaleAfter, for scheduled runs, is when the slot goes stale: a run that
+	// StaleAfter, for scheduled runs, is when the occurrence goes stale: a run that
 	// only gets its turn after that is recorded as missed instead of running
 	// late. Zero for runs started by hand.
 	StaleAfter time.Time
 	Log        io.Writer
-	// CatchUp is a run catching up a gap: it never shows as the last run in
-	// run status, so it can't turn it red, and its catch-up's stop request,
-	// not the routine's, stops it.
-	CatchUp bool
 }
 
 // CheckRun is why x can't run now (its trust), before it's started.
@@ -72,8 +68,12 @@ func (a *App) Run(ctx context.Context, x Runnable, o RunOptions) (*RunResult, er
 	name := x.Name()
 	occ := o.Occurrence
 	if occ.Trigger == "" {
-		occ = trigger.New(trigger.Manual, called)
+		occ = occurrence.New(occurrence.Manual, called)
 	}
+	// A catch-up's run never shows as the last run in run status, so it
+	// can't turn it red, and its catch-up's stop request, not the
+	// routine's, stops it.
+	catchUp := occ.CatchesUp()
 	cfg, cfgErr := x.runConfig(a)
 	if err := a.CheckRun(x, o.DryRun); err != nil {
 		return nil, err
@@ -90,7 +90,7 @@ func (a *App) Run(ctx context.Context, x Runnable, o RunOptions) (*RunResult, er
 	// record puts the run's state in run status while it waits or runs;
 	// finish records how it ended. Dry runs record nothing.
 	record := func(run runstatus.Run) {
-		if !o.DryRun && !o.CatchUp {
+		if !o.DryRun && !catchUp {
 			writeStatus(a, name, forOccurrence(withLive(run), occ))
 		}
 	}
@@ -98,7 +98,7 @@ func (a *App) Run(ctx context.Context, x Runnable, o RunOptions) (*RunResult, er
 		if o.DryRun {
 			return
 		}
-		saveRun(a, name, occ, withLive(run), res, !o.CatchUp)
+		saveRun(a, name, occ, withLive(run), res, !catchUp)
 		if cfgErr == nil {
 			afterRecord(a, name, &cfg)
 		} else {
@@ -112,7 +112,7 @@ func (a *App) Run(ctx context.Context, x Runnable, o RunOptions) (*RunResult, er
 	if queuedAt != nil {
 		since = *queuedAt
 	}
-	if !o.CatchUp {
+	if !catchUp {
 		var endWatch func()
 		ctx, endWatch = watchStop(ctx, a.Layout.StopRequest(name), since)
 		defer endWatch()
@@ -195,7 +195,7 @@ func (a *App) Run(ctx context.Context, x Runnable, o RunOptions) (*RunResult, er
 var slept = sysenv.Slept
 
 // forOccurrence adds what the run is for to its run-status record.
-func forOccurrence(run runstatus.Run, o trigger.Occurrence) runstatus.Run {
+func forOccurrence(run runstatus.Run, o occurrence.Occurrence) runstatus.Run {
 	run.Trigger = o.Trigger
 	if !o.At.IsZero() {
 		at := o.At
@@ -207,14 +207,14 @@ func forOccurrence(run runstatus.Run, o trigger.Occurrence) runstatus.Run {
 // recordRun records how a run ended, or why it never ran: in run status, in
 // history, notifying what turned red.
 // res is nil for a run that didn't get as far as its kind's run.
-func recordRun(a *App, name string, occ trigger.Occurrence, run runstatus.Run, res *RunResult) {
+func recordRun(a *App, name string, occ occurrence.Occurrence, run runstatus.Run, res *RunResult) {
 	saveRun(a, name, occ, run, res, true)
 	afterRecord(a, name, nil)
 }
 
 // saveRun records a run in history and (status) run status, without what
 // follows (afterRecord): several recorded together follow once.
-func saveRun(a *App, name string, occ trigger.Occurrence, run runstatus.Run, res *RunResult, status bool) {
+func saveRun(a *App, name string, occ occurrence.Occurrence, run runstatus.Run, res *RunResult, status bool) {
 	run = forOccurrence(run, occ)
 	var err error
 	if run.ID == "" {
@@ -249,11 +249,11 @@ func afterRecord(a *App, name string, cfg *RunConfig) {
 
 // occurrenceOf is the occurrence a run is for, as history records it: a
 // hook's event, else its time.
-func occurrenceOf(occ trigger.Occurrence) string {
+func occurrenceOf(occ occurrence.Occurrence) string {
 	if o := history.EventOccurrence(occurrenceEvents(occ)); o != "" {
 		return o
 	}
-	return history.OccurrenceAt(occ.At)
+	return occurrence.Key(occ.At)
 }
 
 func runOutcome(started, finished time.Time, res *RunResult, runErr error) runstatus.Run {
@@ -305,12 +305,12 @@ func newSessionID() string {
 
 // overBudget is why a scheduled run doesn't start: LLM usage is past the
 // usage limit ("" when it isn't). Runs started by hand go ahead, with a warning.
-func overBudget(ctx context.Context, a *App, occ trigger.Occurrence, log io.Writer, now time.Time) (string, error) {
+func overBudget(ctx context.Context, a *App, occ occurrence.Occurrence, log io.Writer, now time.Time) (string, error) {
 	r, err := a.Usage(ctx, now)
 	if err != nil || !r.Over {
 		return "", err
 	}
-	if occ.Trigger == trigger.Schedule {
+	if occ.Trigger == occurrence.Schedule {
 		return r.Reason, nil
 	}
 	if log != nil {

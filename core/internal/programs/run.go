@@ -24,7 +24,7 @@ const (
 	ResultEnv = "PA_RESULT"
 	// TriggerEnv is what started the run: schedule, manual or backfill.
 	TriggerEnv = "PA_TRIGGER"
-	// ForEnv is the time the run is for (RFC 3339): its schedule slot, the
+	// ForEnv is the time the run is for (RFC 3339): its time on its schedule, the
 	// backfilled day, or now.
 	ForEnv = "PA_FOR"
 	// RunIDEnv is the run's ID in the run history.

@@ -159,7 +159,7 @@
           "for": {
             "type": "string",
             "format": "date-time",
-            "description": "For is the time the run is for (the schedule slot, the backfilled day)."
+            "description": "For is the time the run is for (the time on its schedule, the backfilled day)."
           },
           "id": {
             "type": "string",

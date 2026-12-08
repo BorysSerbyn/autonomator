@@ -24,9 +24,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
@@ -194,7 +194,7 @@ func TestUsageLimitPlan(t *testing.T) {
 	a, set := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
 	r, _ := set.Find("r")
-	scheduled := engine.RunOptions{Occurrence: trigger.New(trigger.Schedule, time.Now())}
+	scheduled := engine.RunOptions{Occurrence: occurrence.New(occurrence.Schedule, time.Now())}
 	if _, err := a.Execute(context.Background(), set, r, scheduled); err != nil {
 		t.Fatalf("nothing known of the plan, yet the run was stopped: %v", err)
 	}
@@ -257,7 +257,7 @@ func TestUsageLimitBudget(t *testing.T) {
 		cost    float64
 	}{{"api", 1}, {"claude-api", 0.5}, {"claude-code", 1.5}} {
 		started := at.Add(time.Duration(i) * time.Minute)
-		_ = history.Save(a.Layout.History(), history.Entry{ID: history.RunID("r", started), Routine: "r", Trigger: trigger.Manual,
+		_ = history.Save(a.Layout.History(), history.Entry{ID: history.RunID("r", started), Routine: "r", Trigger: occurrence.Manual,
 			StartedAt: started, Outcome: runstatus.OutcomeSuccess, Result: &agent.Result{Backend: run.backend, CostUSD: run.cost}})
 	}
 	a = enginetest.Load(t, cfg)
@@ -265,7 +265,7 @@ func TestUsageLimitBudget(t *testing.T) {
 		t.Fatalf("usage:\n%s", out)
 	}
 	r, _ := set.Find("r")
-	_, err := a.Execute(context.Background(), set, r, engine.RunOptions{Occurrence: trigger.New(trigger.Schedule, time.Now())})
+	_, err := a.Execute(context.Background(), set, r, engine.RunOptions{Occurrence: occurrence.New(occurrence.Schedule, time.Now())})
 	if err == nil || !strings.Contains(err.Error(), "skipped: LLM spend in the last 5h is $1.50") {
 		t.Fatalf("scheduled run over the budget: %v", err)
 	}
@@ -679,7 +679,7 @@ func TestRunsShowToolCalls(t *testing.T) {
 				Result: "latest: April 2", Truncated: true, ResultSize: 9000},
 			{Tool: "slack_send_message", Server: "slack", Args: map[string]any{"text": "hi"}, Write: true, Error: "not_in_channel"},
 		}}
-	_ = history.Save(a.Layout.History(), history.Entry{Routine: "scrum", Trigger: trigger.Manual, StartedAt: started,
+	_ = history.Save(a.Layout.History(), history.Entry{Routine: "scrum", Trigger: occurrence.Manual, StartedAt: started,
 		Outcome: runstatus.OutcomeSuccess, Result: res})
 	id := history.RunID("scrum", started)
 	out, err := cli(t, cfg, "runs", "show", id)

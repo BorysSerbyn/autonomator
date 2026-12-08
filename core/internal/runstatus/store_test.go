@@ -24,8 +24,8 @@ func TestHealth(t *testing.T) {
 		"only disabled":              {[]Routine{{Name: "a", LastRun: failed}}, HealthNone},
 		"new, first run still ahead": {[]Routine{{Name: "a", Enabled: true, NextRunAt: at(time.Hour)}}, HealthOK},
 		"last run succeeded":         {[]Routine{{Name: "a", Enabled: true, LastRun: ok}}, HealthOK},
-		"slot due, within grace":     {[]Routine{{Name: "a", Enabled: true, NextRunAt: at(-time.Minute)}}, HealthOK},
-		"slot not picked up":         {[]Routine{{Name: "a", Enabled: true, NextRunAt: at(-10 * time.Minute)}}, HealthError},
+		"occurrence due, within grace":     {[]Routine{{Name: "a", Enabled: true, NextRunAt: at(-time.Minute)}}, HealthOK},
+		"occurrence not picked up":         {[]Routine{{Name: "a", Enabled: true, NextRunAt: at(-10 * time.Minute)}}, HealthError},
 		"can't be scheduled":         {[]Routine{{Name: "a", Enabled: true, Problem: "bad cron"}}, HealthError},
 		"last run failed":            {[]Routine{{Name: "a", Enabled: true, LastRun: failed}}, HealthError},
 		"disabled failure ignored":   {[]Routine{{Name: "a", Enabled: true, LastRun: ok}, {Name: "b", LastRun: failed}}, HealthOK},
@@ -110,10 +110,10 @@ func TestHeartbeat(t *testing.T) {
 	if s := load(t, path); !s.ValidUntil.Equal(t0.Add(time.Minute)) {
 		t.Fatalf("a run extended validity: %v", s.ValidUntil)
 	}
-	// Nobody moved standup's slot forward: the next beats see it as not picked up.
+	// Nobody moved standup's occurrence forward: the next beats see it as not picked up.
 	_ = Heartbeat(path, t0.Add(5*time.Minute), time.Minute)
 	if s := load(t, path); s.Health != HealthError {
-		t.Fatalf("stale slot not caught: %s", s.Health)
+		t.Fatalf("stale occurrence not caught: %s", s.Health)
 	}
 }
 
@@ -530,7 +530,7 @@ func TestAttentionPrecedence(t *testing.T) {
 		"waiting, no routines":     {Status{Waiting: waiting}, HealthAttention},
 		"waiting, a run failed":    {Status{Waiting: waiting, Routines: []Routine{{Name: "a", Enabled: true, LastRun: failed}}}, HealthError},
 		"waiting, needs a sign-in": {Status{Waiting: waiting, Routines: []Routine{{Name: "a", Enabled: true, LastRun: &Run{StartedAt: t0, Outcome: OutcomeNeedsReauth}}}}, HealthError},
-		"waiting, slot missed":     {Status{Waiting: waiting, Routines: []Routine{{Name: "a", Enabled: true, NextRunAt: at(-10 * time.Minute)}}}, HealthError},
+		"waiting, occurrence missed":     {Status{Waiting: waiting, Routines: []Routine{{Name: "a", Enabled: true, NextRunAt: at(-10 * time.Minute)}}}, HealthError},
 		"waiting, can't schedule":  {Status{Waiting: waiting, Routines: []Routine{{Name: "a", Enabled: true, Problem: "bad cron"}}}, HealthError},
 		"waiting, scheduler":       {Status{Waiting: waiting, Problem: "config doesn't load"}, HealthError},
 		"waiting, setup left":      {Status{Waiting: waiting, SetupLeft: []string{"Sign in"}}, HealthError},

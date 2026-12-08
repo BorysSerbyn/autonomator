@@ -18,12 +18,21 @@
         "properties": {
           "occurrence": {
             "type": "string",
-            "description": "Occurrence identifies it: a routine's scheduled time (RFC 3339), a\nhook's event (\u003cwatcher\u003e:\u003cevent ID\u003e)."
+            "description": "Occurrence identifies it: a routine's time (RFC 3339), a hook's event\n(\u003cwatcher\u003e:\u003cevent ID\u003e)."
           },
           "at": {
             "type": "string",
             "format": "date-time",
-            "description": "At is when it was due: the slot, or the event's time."
+            "description": "At is when it was due: its time, or the event's."
+          },
+          "trigger": {
+            "type": "string",
+            "enum": [
+              "schedule",
+              "backfill",
+              "event"
+            ],
+            "description": "Trigger is where it comes from: schedule, backfill, or (a hook's)\nevent."
           },
           "outcome": {
             "type": "string",
@@ -34,7 +43,7 @@
               "skipped",
               "stopped"
             ],
-            "description": "Outcome and Reason are its latest record's."
+            "description": "Outcome and Reason are its latest record's; with none, missed \"not\nrun\" (on its schedule) or no outcome, \"not run yet\" (backfilled)."
           },
           "reason": {
             "type": "string"
@@ -49,10 +58,9 @@
         "required": [
           "occurrence",
           "at",
-          "outcome",
-          "run"
+          "trigger"
         ],
-        "description": "Gap is an occurrence of a routine or a hook whose runs stand alone, within its catch-up window, that no run succeeded at and I didn't dismiss."
+        "description": "Gap is an occurrence of a routine or a hook whose runs stand alone that no run succeeded at and I didn't dismiss."
       },
       "type": "array",
       "description": "Gaps are the gaps it takes (would take), oldest first: at most 20. A\nbackfill's occurrence that never ran is one with no run."

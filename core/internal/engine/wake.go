@@ -16,7 +16,7 @@ import (
 // granted) reaches it within about a second, not on its next pass up to
 // TickInterval later. A command that changed something writes the wake
 // file (Changed); the daemon looks for it every WakePoll and makes a pass
-// at once: routines' slots, run status, and the watchers hooks listen to
+// at once: routines' occurrences, run status, and the watchers hooks listen to
 // started or stopped. A file, as stop and permission requests are: it
 // works the same on every OS, with no socket or signal to clean up, and
 // costs one failed remove when there's none.

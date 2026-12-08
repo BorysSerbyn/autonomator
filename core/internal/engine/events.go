@@ -12,11 +12,11 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
-	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
@@ -369,12 +369,12 @@ func (e *events) offer(ctx context.Context, l listener, ev watchers.Event, now t
 		logf("%s: dropped %s event %s: it happened %s ago, past its staleness (%s)", l.name, ev.Type, ev.ID,
 			late.Round(time.Second), settings.DurationText(l.staleness))
 		if a, err := e.reload(); err == nil {
-			recordDropped(a, l.name, EventOccurrence(trigger.Event, ev), fmt.Sprintf("not run: it happened %s ago, past its staleness (%s)",
+			recordDropped(a, l.name, EventOccurrence(occurrence.Event, ev), fmt.Sprintf("not run: it happened %s ago, past its staleness (%s)",
 				late.Round(time.Second), settings.DurationText(l.staleness)))
 		}
 		return
 	}
-	due := dispatch.Due{Target: l.name, Occurrence: EventOccurrence(trigger.Event, ev), Staleness: l.staleness, Parallel: l.parallel}
+	due := dispatch.Due{Target: l.name, Occurrence: EventOccurrence(occurrence.Event, ev), Staleness: l.staleness, Parallel: l.parallel}
 	if l.batch {
 		due.Merge = mergeEvents
 	}
@@ -474,7 +474,7 @@ func (e *events) run(ctx context.Context, d dispatch.Due) {
 
 // pause pauses a hook that ran far past its rate, recording why as a
 // skipped run (so its health says so, and a notification tells me).
-func (e *events) pause(a *App, x Runnable, occ trigger.Occurrence, why string) {
+func (e *events) pause(a *App, x Runnable, occ occurrence.Occurrence, why string) {
 	name := x.Name()
 	logf("%s: %s", name, why)
 	st := settings.Store{Path: a.Layout.Config(), Extra: x.Settings()}
@@ -534,7 +534,7 @@ func (e *events) missed(d dispatch.Due, late time.Duration) {
 // them, when its runs stand alone (they're a gap), unless their occurrence
 // has a record already: an event printed again after its watcher forgot
 // it (seen IDs don't last as long as the window) isn't missed again.
-func recordDropped(a *App, name string, occ trigger.Occurrence, reason string) {
+func recordDropped(a *App, name string, occ occurrence.Occurrence, reason string) {
 	x, err := a.FindHook(name)
 	if err != nil {
 		return
@@ -553,7 +553,7 @@ func recordDropped(a *App, name string, occ trigger.Occurrence, reason string) {
 
 // staleOf is the part of occ that keepFresh dropped (fresh is what it kept,
 // ok whether it kept any); false when it dropped none.
-func staleOf(occ, fresh trigger.Occurrence, ok bool) (trigger.Occurrence, bool) {
+func staleOf(occ, fresh occurrence.Occurrence, ok bool) (occurrence.Occurrence, bool) {
 	if !ok {
 		return occ, true
 	}
@@ -568,7 +568,7 @@ func staleOf(occ, fresh trigger.Occurrence, ok bool) (trigger.Occurrence, bool) 
 		}
 	}
 	if len(stale) == 0 {
-		return trigger.Occurrence{}, false
+		return occurrence.Occurrence{}, false
 	}
 	return EventOccurrence(occ.Trigger, stale...), true
 }

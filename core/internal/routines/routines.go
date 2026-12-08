@@ -31,8 +31,8 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 )
 
 const (
@@ -646,7 +646,7 @@ func decodeStrict(m map[string]any, v any) error {
 // it runs for: today, since and now are as of its time (a backfilled run sees
 // the day it's for), and trigger is what fired ({{trigger.kind}}: schedule,
 // manual or backfill; id, at, and data when the trigger has any).
-func Inputs(o trigger.Occurrence) map[string]any {
+func Inputs(o occurrence.Occurrence) map[string]any {
 	return map[string]any{
 		"today":   o.At.Format("Monday 2006-01-02"),
 		"since":   PreviousWorkday(o.At).Format("Monday 2006-01-02"),

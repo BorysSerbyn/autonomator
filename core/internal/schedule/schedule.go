@@ -12,7 +12,8 @@ import (
 	"time"
 
 	desc "github.com/lnquy/cron"
-	"github.com/robfig/cron/v3"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 // Days are the picker's day names, in cron's order (0 = Sunday).
@@ -40,15 +41,15 @@ type Info struct {
 
 // Describe says what a cron expression means, with its next n times after now.
 func Describe(expr string, now time.Time, n int) (Info, error) {
-	sched, err := cron.ParseStandard(expr)
-	if err != nil {
+	if err := occurrence.Valid(expr); err != nil {
 		return Info{}, fmt.Errorf("not a valid schedule %q: %w", expr, err)
 	}
 	info := Info{Cron: expr, Text: Text(expr), Picker: FromCron(expr), Next: []time.Time{}}
-	t := now
-	for range n {
-		t = sched.Next(t)
-		info.Next = append(info.Next, t)
+	for o := range occurrence.Future(expr, now) {
+		if len(info.Next) == n {
+			break
+		}
+		info.Next = append(info.Next, o.At)
 	}
 	return info, nil
 }

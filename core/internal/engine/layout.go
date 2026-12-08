@@ -84,7 +84,7 @@ func (l Layout) PluginData(plugin string) string { return l.in("plugin-data", pl
 // folder works: its own, kept, so the sessions can be resumed from it.
 func (l Layout) SessionFolder(routine string) string { return l.in("session-folders", routine) }
 
-// SchedulerState records which slots the scheduler handled.
+// SchedulerState records which occurrences the scheduler handled.
 func (l Layout) SchedulerState() string { return l.in("scheduler-state.json") }
 
 // PlanUsage is what's known of the Claude plan's usage (claude-code).

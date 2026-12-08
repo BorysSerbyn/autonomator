@@ -17,12 +17,12 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
@@ -465,7 +465,7 @@ func TestAPermissionChangeResetsHealth(t *testing.T) {
 		t.Fatalf("at first: %v", reasons)
 	}
 	before := time.Now().Add(-time.Second)
-	recordRun(a, "home-joke", trigger.Occurrence{Trigger: trigger.Event, At: before}, runstatus.Run{
+	recordRun(a, "home-joke", occurrence.Occurrence{Trigger: occurrence.Event, At: before}, runstatus.Run{
 		StartedAt: before, FinishedAt: &before, Outcome: runstatus.OutcomeFailed, Reason: "not allowed to listen"}, nil)
 	keyboard := errors.New("its stream ended: can't listen to the keyboard")
 	e.handle(ctx, "home-key", nil, nil, keyboard)
@@ -531,7 +531,7 @@ func TestAPermissionChangeResetsHealth(t *testing.T) {
 	e.handle(ctx, "home-key", nil, nil, keyboard)
 	time.Sleep(time.Millisecond)
 	now := time.Now()
-	recordRun(a, "say-hi", trigger.Occurrence{Trigger: trigger.Event, At: now}, runstatus.Run{
+	recordRun(a, "say-hi", occurrence.Occurrence{Trigger: occurrence.Event, At: now}, runstatus.Run{
 		StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeFailed, Reason: "it broke"}, nil)
 	if _, reasons = reasonTexts(t, a); !slices.Equal(reasons, []string{"say-hi failed", failing + " (home-joke and say-hi listen to it)"}) {
 		t.Fatalf("failing again: %q", reasons)
@@ -563,7 +563,7 @@ func TestDeclaringAnotherPermissionResetsHealth(t *testing.T) {
 	e := newEvents(a, func() (*App, error) { return a, nil })
 	recordPermissions(a, e, time.Now())
 	then := time.Now().Add(-time.Second)
-	recordRun(a, "snap", trigger.Occurrence{Trigger: trigger.Manual, At: then}, runstatus.Run{
+	recordRun(a, "snap", occurrence.Occurrence{Trigger: occurrence.Manual, At: then}, runstatus.Run{
 		StartedAt: then, FinishedAt: &then, Outcome: runstatus.OutcomeFailed, Reason: "the screen was black"}, nil)
 	if _, reasons := reasonTexts(t, a); !slices.Equal(reasons, []string{"snap failed"}) {
 		t.Fatalf("before: %q", reasons)

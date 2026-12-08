@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/scheduler"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -23,12 +24,11 @@ func (a *App) Gaps(x Runnable, now time.Time) ([]runstatus.Gap, error) {
 	return a.gapsOf(x.Name(), c, nil, now)
 }
 
-// gapsOf are name's gaps now, with the occurrences backfill besides its
-// own backfilled ones (a backfill not made yet), the latest
-// runstatus.MaxGaps. A hook's are its events recorded; a routine's are its
-// schedule's slots while it was on, since it was turned on or its schedule
-// set and within its window (but its latest while it may still run), and
-// its backfilled occurrences.
+// gapsOf are name's gaps now, oldest first, the latest runstatus.MaxGaps
+// (working them out stops there), with the occurrences backfill besides
+// its own backfilled ones (a backfill not made yet). A hook's are its
+// events recorded; a routine's are its occurrences within its window, but
+// its latest while it may still run, and its backfilled ones, whenever.
 func (a *App) gapsOf(name string, c RunConfig, backfill []time.Time, now time.Time) ([]runstatus.Gap, error) {
 	if !c.StandsAlone {
 		return nil, nil
@@ -41,57 +41,54 @@ func (a *App) gapsOf(name string, c RunConfig, backfill []time.Time, now time.Ti
 	if a.IsHook(name) {
 		return history.Gaps(a.Layout.History(), name, from, dismissed)
 	}
-	on, scheduled, err := scheduler.LoadOn(a.Layout.SchedulerState(), name)
+	r, _, err := scheduler.LoadOn(a.Layout.SchedulerState(), name)
 	if err != nil {
 		return nil, err
 	}
-	backfilled, err := history.Backfilled(a.Layout.Backfilled(name))
-	if err != nil {
+	r.Since = maxTime(r.Since, from)
+	to := now
+	for o := range r.Past(now) {
+		if now.Sub(o.At) <= c.Staleness || a.runningFor(name, o.At) {
+			to = o.At.Add(-time.Nanosecond)
+		}
+		break
+	}
+	if r.Backfilled, err = history.Backfilled(a.Layout.Backfilled(name)); err != nil {
 		return nil, err
 	}
-	backfilled = append(backfilled, backfill...)
-	slices.SortFunc(backfilled, time.Time.Compare)
+	r.Backfilled = append(r.Backfilled, backfill...)
 	since := from
-	if len(backfilled) > 0 && backfilled[0].Before(since) {
-		since = backfilled[0]
+	for _, t := range r.Backfilled {
+		since = minTime(since, t)
 	}
 	o, err := history.ReadOutcomes(a.Layout.History(), name, since, dismissed)
 	if err != nil {
 		return nil, err
 	}
 	gaps := []runstatus.Gap{}
-	add := func(t time.Time) {
-		if g, open := o.Gap(history.OccurrenceAt(t), t); open {
-			if gaps = append(gaps, g); len(gaps) > runstatus.MaxGaps {
-				gaps = gaps[1:]
+	for occ := range r.Past(to) {
+		if g, open := o.Gap(occ); open {
+			if gaps = append(gaps, g); len(gaps) == runstatus.MaxGaps {
+				break
 			}
 		}
 	}
-	var latest time.Time // added once a later slot comes, or it can't run anymore
-	if scheduled {
-		err = on.Occurrences(from, now, func(t time.Time) bool {
-			if !latest.IsZero() {
-				add(latest)
-			}
-			for ; len(backfilled) > 0 && !backfilled[0].After(t); backfilled = backfilled[1:] {
-				if !backfilled[0].Equal(t) {
-					add(backfilled[0])
-				}
-			}
-			latest = t
-			return true
-		})
-		if err != nil {
-			return nil, err
-		}
-	}
-	if !latest.IsZero() && now.Sub(latest) > c.Staleness && !a.runningFor(name, latest) {
-		add(latest)
-	}
-	for _, t := range backfilled {
-		add(t)
-	}
+	slices.Reverse(gaps)
 	return gaps, nil
+}
+
+func maxTime(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
+}
+
+func minTime(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+	return b
 }
 
 // runningFor says whether name's run for the occurrence at t is waiting or
@@ -197,7 +194,7 @@ func (a *App) settleBackfilled(name string) error {
 	if err != nil {
 		return err
 	}
-	return history.SetBackfilled(path, slices.DeleteFunc(at, func(t time.Time) bool { return o.Closed[history.OccurrenceAt(t)] }))
+	return history.SetBackfilled(path, slices.DeleteFunc(at, func(t time.Time) bool { return o.Closed[occurrence.Key(t)] }))
 }
 
 // findGap is the gap at occurrence: as written, or (a routine's) its time

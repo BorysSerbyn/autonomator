@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/agent"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
@@ -82,8 +83,8 @@ func TestEmptyAndOldRecords(t *testing.T) {
 	if got[0].Outcome != runstatus.OutcomeSuccess || got[0].ID != "standup/2026-11-18T092000" || got[1].Outcome != runstatus.OutcomeFailed || got[1].Reason != "boom" {
 		t.Fatalf("old records: %+v", got)
 	}
-	// Written before occurrences: its slot (else when it started) is its occurrence.
-	if want := OccurrenceAt(time.Date(2026, 11, 18, 9, 20, 0, 0, time.UTC)); got[0].Occurrence != want {
+	// Written before occurrences: when it started is its occurrence.
+	if want := occurrence.Key(time.Date(2026, 11, 18, 9, 20, 0, 0, time.UTC)); got[0].Occurrence != want {
 		t.Fatalf("old record's occurrence %q, want %q", got[0].Occurrence, want)
 	}
 }
@@ -96,7 +97,7 @@ func TestGaps(t *testing.T) {
 	day := func(d int) time.Time { return t0.AddDate(0, 0, d) }
 	rec := func(occ time.Time, started time.Time, o runstatus.Outcome) {
 		t.Helper()
-		if err := Save(dir, Entry{Routine: "timesheet", Trigger: "schedule", For: &occ, Occurrence: OccurrenceAt(occ), StartedAt: started, Outcome: o}); err != nil {
+		if err := Save(dir, Entry{Routine: "timesheet", Trigger: "schedule", For: &occ, Occurrence: occurrence.Key(occ), StartedAt: started, Outcome: o}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -108,7 +109,7 @@ func TestGaps(t *testing.T) {
 	rec(day(-2), day(-2), runstatus.OutcomeFailed)
 	rec(day(-1), day(-1), runstatus.OutcomeStopped)
 	rec(day(0), day(0), runstatus.OutcomeSuccess)
-	gaps, err := Gaps(dir, "timesheet", day(-14), map[string]time.Time{OccurrenceAt(day(-2)): t0})
+	gaps, err := Gaps(dir, "timesheet", day(-14), map[string]time.Time{occurrence.Key(day(-2)): t0})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -263,14 +264,14 @@ func TestGapsClosedForGoodAndZones(t *testing.T) {
 	}
 
 	paris := time.FixedZone("Paris", 3600)
-	if OccurrenceAt(at.In(paris)) != OccurrenceAt(at) || OccurrenceAt(at) != at.UTC().Format(time.RFC3339) {
-		t.Fatalf("not UTC: %s", OccurrenceAt(at.In(paris)))
+	if occurrence.Key(at.In(paris)) != occurrence.Key(at) || occurrence.Key(at) != at.UTC().Format(time.RFC3339) {
+		t.Fatalf("not UTC: %s", occurrence.Key(at.In(paris)))
 	}
 	save(Entry{Routine: "sheet", Trigger: "schedule", For: &at, Occurrence: at.In(paris).Format(time.RFC3339), StartedAt: at, Outcome: runstatus.OutcomeFailed})
-	if gaps, err := Gaps(dir, "sheet", t0.AddDate(0, 0, -14), nil); err != nil || len(gaps) != 1 || gaps[0].Occurrence != OccurrenceAt(at) {
+	if gaps, err := Gaps(dir, "sheet", t0.AddDate(0, 0, -14), nil); err != nil || len(gaps) != 1 || gaps[0].Occurrence != occurrence.Key(at) {
 		t.Fatalf("sheet: %+v %v", gaps, err)
 	}
-	save(Entry{Routine: "sheet", Trigger: "backfill", For: &at, Occurrence: OccurrenceAt(at), StartedAt: t0.Add(time.Minute), Outcome: runstatus.OutcomeSuccess})
+	save(Entry{Routine: "sheet", Trigger: "backfill", For: &at, Occurrence: occurrence.Key(at), StartedAt: t0.Add(time.Minute), Outcome: runstatus.OutcomeSuccess})
 	if gaps, _ := Gaps(dir, "sheet", t0.AddDate(0, 0, -14), nil); len(gaps) != 0 {
 		t.Fatalf("an offset key didn't match the UTC one: %+v", gaps)
 	}

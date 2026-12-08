@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -68,7 +70,11 @@ func newDismissCmd(hook bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return emit(cmd, out, fmt.Sprintf("Dismissed %d gap(s) of %s; %d left.", len(out.Dismissed), out.Routine, out.Gaps))
+			text := fmt.Sprintf("Dismissed %d gap(s) of %s; %d left.", len(out.Dismissed), out.Routine, out.Gaps)
+			if len(out.Dismissed) == 0 {
+				text = "No gaps."
+			}
+			return emit(cmd, out, text)
 		}),
 	}
 	cmd.Flags().BoolVar(&all, "all", false, "dismiss every gap")
@@ -102,10 +108,10 @@ func newCatchUpCmd(hook bool) *cobra.Command {
 	what, _, _ := gapsTarget(hook)
 	return catchUpCmd(hook, false, &cobra.Command{
 		Use:   "catch-up <" + what + ">",
-		Short: "Run the oldest 20 gaps of a " + what + " whose runs stand alone, in the background, in batches of 5",
+		Short: "Run the oldest 20 gaps of a " + what + " whose runs stand alone, in the background, one at a time",
 		Long: "Runs each gap as it would have run at its occurrence" + map[bool]string{false: " (as of its time)",
-			true: " (with the event it missed, as it was)"}[hook] + ", in batches of 5 one after another, detached " +
-			"so it keeps going whatever started it. Every gap taken is tried: one that fails again stays a gap. " +
+			true: " (with the event it missed, as it was)"}[hook] + ", oldest first, one after another, detached " +
+			"so it keeps going whatever started it. Every gap taken is tried: one that fails stays a gap. " +
 			"Its runs never count as its last run, so a failed one doesn't turn it red. Run status shows it " +
 			"(catchingUp), `stop` ends it (the gaps not yet run stay gaps), and one notification says how it went. " +
 			"With more than 20 gaps, catching up again takes the next ones. It's refused while it isn't trusted " +
@@ -119,10 +125,10 @@ func newBackfillCmd() *cobra.Command {
 	return catchUpCmd(false, true, &cobra.Command{
 		Use:   "backfill <routine>",
 		Short: "Make occurrences of a routine whose runs stand alone at past times (before it existed, or outside its schedule) and catch them up",
-		Long: "Makes occurrences: its schedule's slots from --from to --to (one day without --to), and each --at " +
+		Long: "Makes occurrences: its schedule's from --from to --to (one day without --to), and each --at " +
 			"time, whether its schedule has it or not. Each is a gap until a run of it succeeds or I dismiss it, " +
 			"and then they're caught up as `catch-up` does: the oldest 20 gaps, each as of its time, in the " +
-			"background in batches of 5; catching up again takes the ones left. A routine covering the previous " +
+			"background one at a time; catching up again takes the ones left. A routine covering the previous " +
 			"workday is backfilled with the day after the one to cover: for a Friday, the following Monday.",
 		Example: "  " + product.Command + " routines backfill timesheet --from 2026-11-16 --to 2026-11-20\n" +
 			"  " + product.Command + " routines backfill timesheet --at 2026-11-21T09:00   # a Saturday, off its schedule",
@@ -149,7 +155,7 @@ func catchUpCmd(hook, backfill bool, cmd *cobra.Command) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "%s: caught up %d of %d; %d failed again; %d not run\n", x.Name(), res.Done, res.Taken, res.Failed, res.Left)
+			fmt.Fprintf(cmd.OutOrStdout(), "%s: caught up %d of %d; %d failed; %d not run\n", x.Name(), res.Done, res.Taken, res.Failed, res.Left)
 			return nil
 		}
 		out, err := remoteOr(cmd, a, args, func() (CatchUpOutput, error) {
@@ -179,7 +185,7 @@ func catchUpCmd(hook, backfill bool, cmd *cobra.Command) *cobra.Command {
 				return out, err
 			}
 			if len(gaps) == 0 {
-				return out, fmt.Errorf("%s has nothing to %s", x.Name(), verb)
+				return out, fmt.Errorf("%s has nothing to %s", x.Name(), strings.ReplaceAll(verb, "-", " "))
 			}
 			if err := a.AddBackfilled(x, made); err != nil {
 				return out, err
@@ -197,7 +203,7 @@ func catchUpCmd(hook, backfill bool, cmd *cobra.Command) *cobra.Command {
 	})
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "list what it would take, in order, without running it")
 	if backfill {
-		cmd.Flags().StringVar(&from, "from", "", "the first day of its schedule's slots, YYYY-MM-DD")
+		cmd.Flags().StringVar(&from, "from", "", "the first day to take its schedule's occurrences of, YYYY-MM-DD")
 		cmd.Flags().StringVar(&to, "to", "", "the last day, YYYY-MM-DD (default: --from)")
 		cmd.Flags().StringSliceVar(&at, "at", nil, "a time to run as of, YYYY-MM-DDTHH:MM, on its schedule or not (repeatable)")
 	}
@@ -221,10 +227,12 @@ func catchUpText(out CatchUpOutput) string {
 		b.WriteString(":\n")
 	}
 	for _, g := range out.Gaps {
-		fmt.Fprintf(&b, "  %s  %s  %s\n", g.At.Local().Format("Mon 2 Jan 15:04"), g.Outcome, g.Occurrence)
+		fmt.Fprintln(&b, "  "+gapLine(g))
 	}
-	fmt.Fprintf(&b, "%d more left after them.", out.Left)
-	return b.String()
+	if out.Left > 0 {
+		fmt.Fprintf(&b, "%d more left after them.\n", out.Left)
+	}
+	return strings.TrimSuffix(b.String(), "\n")
 }
 
 // gapList is x's gaps for its detail, none when its runs supersede.
@@ -236,13 +244,37 @@ func gapList(cmd *cobra.Command, a *engine.App, x engine.Runnable) []runstatus.G
 	return gaps
 }
 
-// printGaps lists gaps for show.
+// printGaps lists gaps for show: the oldest CatchUpMax.
 func printGaps(out io.Writer, gaps []runstatus.Gap) {
 	if len(gaps) == 0 {
 		return
 	}
 	fmt.Fprintf(out, "  gaps      %s\n", runstatus.GapCount(len(gaps)))
-	for _, g := range gaps {
-		fmt.Fprintf(out, "    %s  %s  %s (%s)\n", g.Occurrence, g.Outcome, g.Reason, g.Run)
+	for _, g := range gaps[:min(len(gaps), engine.CatchUpMax)] {
+		fmt.Fprintln(out, "    "+gapLine(g))
 	}
+	if n := len(gaps) - engine.CatchUpMax; n > 0 {
+		more := fmt.Sprint(n)
+		if len(gaps) >= runstatus.MaxGaps {
+			more += "+"
+		}
+		fmt.Fprintf(out, "    and %s more\n", more)
+	}
+}
+
+// gapLine is a gap in words: when it was due, its occurrence (a hook's
+// event), what happened and its run.
+func gapLine(g runstatus.Gap) string {
+	line := g.At.Local().Format("Mon 2 Jan 15:04")
+	if g.Trigger == occurrence.Event {
+		line += "  " + g.Occurrence
+	}
+	line += "  " + cmp.Or(string(g.Outcome), "not run yet")
+	if g.Reason != "" && g.Outcome != "" {
+		line += "  " + g.Reason
+	}
+	if g.Run != "" {
+		line += " (" + g.Run + ")"
+	}
+	return line
 }

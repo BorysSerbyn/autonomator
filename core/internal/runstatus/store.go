@@ -222,7 +222,7 @@ func Heartbeat(path string, now time.Time, ttl time.Duration) error {
 // health is the core's verdict at a given time: an error when the scheduler
 // can't work, or when an enabled routine can't be scheduled, its last run
 // didn't succeed (or is stuck running), or the scheduler didn't pick up its
-// slot in time; attention when nothing is wrong but a notification waits to
+// occurrence in time; attention when nothing is wrong but a notification waits to
 // be acknowledged.
 func health(s *Status, now time.Time) Health {
 	h, _ := assess(s, now)
@@ -588,7 +588,7 @@ func whyUnhealthy(r Routine, now time.Time) Reason {
 	}
 	if r.NextRunAt != nil && now.Sub(*r.NextRunAt) > SchedulerGrace {
 		why.Text = fmt.Sprintf("%s didn't start at %s", r.Name, r.NextRunAt.Local().Format("15:04"))
-		why.Detail = "Its slot passed without a run: the scheduler may be stuck."
+		why.Detail = "Its occurrence passed without a run: the scheduler may be stuck."
 		return why
 	}
 	run := r.LastRun

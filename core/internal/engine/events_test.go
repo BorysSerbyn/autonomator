@@ -18,9 +18,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
@@ -140,7 +140,7 @@ echo '{"cursor":"c1"}'
 		t.Fatalf("got %v", got)
 	}
 	runs, _ := history.List(a.Layout.History(), history.Filter{Routine: "open-meet"})
-	if len(runs) != 3 || runs[0].Trigger != trigger.Event || !runs[0].Hook {
+	if len(runs) != 3 || runs[0].Trigger != occurrence.Event || !runs[0].Hook {
 		t.Fatalf("runs %+v", runs)
 	}
 	e, _ := history.Get(a.Layout.History(), runs[0].ID)
@@ -267,7 +267,7 @@ func TestRateLimitAndLoopPause(t *testing.T) {
 }
 
 func dueFor(name string, evs ...watchers.Event) dispatch.Due {
-	return dispatch.Due{Target: name, Occurrence: EventOccurrence(trigger.Event, evs...), Staleness: time.Hour}
+	return dispatch.Due{Target: name, Occurrence: EventOccurrence(occurrence.Event, evs...), Staleness: time.Hour}
 }
 
 // fakeModel is a model backend for an LLM hook: its first run waits for

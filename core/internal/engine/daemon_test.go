@@ -16,12 +16,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/scheduler"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
-	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 )
 
 func TestStatusSetups(t *testing.T) {
@@ -178,8 +178,8 @@ func TestStopWaitingInDaemonQueue(t *testing.T) {
 		Jobs: func() ([]scheduler.Job, error) {
 			return []scheduler.Job{job("first", time.Minute), job("second", time.Hour)}, nil
 		},
-		Run:    func(context.Context, scheduler.Job, trigger.Occurrence, *time.Time) { <-release },
-		Missed: func(string, trigger.Occurrence, time.Duration) {},
+		Run:    func(context.Context, scheduler.Job, occurrence.Occurrence, *time.Time) { <-release },
+		Missed: func(string, occurrence.Occurrence, time.Duration) {},
 		Now:    func() time.Time { return now },
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -249,11 +249,11 @@ func TestRecordRunKeepsItsID(t *testing.T) {
 	started := time.Date(2026, 11, 19, 9, 20, 22, 123, time.UTC)
 	old := runstatus.Run{ID: "r/2026-11-19T092022", StartedAt: started, Outcome: runstatus.OutcomeFailed, Reason: "interrupted"}
 	notifyTurnedRed(a, time.Now())
-	recordRun(a, "r", trigger.New(trigger.Schedule, started), old, nil)
+	recordRun(a, "r", occurrence.New(occurrence.Schedule, started), old, nil)
 	if _, err := history.Get(a.Layout.History(), old.ID); err != nil {
 		t.Fatalf("not saved under its ID: %v", err)
 	}
-	recordRun(a, "r", trigger.New(trigger.Schedule, started), runstatus.Run{StartedAt: started, Outcome: runstatus.OutcomeFailed, Reason: "again"}, nil)
+	recordRun(a, "r", occurrence.New(occurrence.Schedule, started), runstatus.Run{StartedAt: started, Outcome: runstatus.OutcomeFailed, Reason: "again"}, nil)
 	s, _ := runstatus.Load(a.Layout.RunStatus())
 	id := s.LastRun("r").ID
 	if e, err := history.Get(a.Layout.History(), id); err != nil || e.Reason != "again" || id == old.ID {

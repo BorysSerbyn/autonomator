@@ -12,13 +12,13 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/scheduler"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
@@ -328,7 +328,7 @@ func UpdateWatcher(t *testing.T, a *engine.App, name, desc, body string) {
 }
 
 // TurnOn records name as turned on at since with schedule, as the
-// scheduler does: its slots since are its occurrences.
+// scheduler does: its schedule's occurrences since are its own.
 func TurnOn(t *testing.T, a *engine.App, name, schedule string, since time.Time) {
 	t.Helper()
 	s := &scheduler.Scheduler{
@@ -336,8 +336,8 @@ func TurnOn(t *testing.T, a *engine.App, name, schedule string, since time.Time)
 		Jobs: func() ([]scheduler.Job, error) {
 			return []scheduler.Job{{Name: name, Schedule: schedule, Enabled: true, Window: 14 * 24 * time.Hour}}, nil
 		},
-		Run:    func(context.Context, scheduler.Job, trigger.Occurrence, *time.Time) {},
-		Missed: func(string, trigger.Occurrence, time.Duration) {},
+		Run:    func(context.Context, scheduler.Job, occurrence.Occurrence, *time.Time) {},
+		Missed: func(string, occurrence.Occurrence, time.Duration) {},
 		Now:    func() time.Time { return since },
 	}
 	if err := s.Tick(context.Background()); err != nil {

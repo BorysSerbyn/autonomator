@@ -7,8 +7,6 @@ import (
 	"errors"
 	"os"
 	"slices"
-	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -16,13 +14,13 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
-// hourlyGaps turns name (an hourly routine) on just before its slot n
-// hours ago, so the slots since, before this hour's, are its gaps, and
+// hourlyGaps turns name (an hourly routine) on just before its occurrence n
+// hours ago, so the occurrences since, before this hour's, are its gaps, and
 // returns their occurrences, the oldest first.
 func hourlyGaps(t *testing.T, a *App, name string, n int) []string {
 	t.Helper()
@@ -30,7 +28,7 @@ func hourlyGaps(t *testing.T, a *App, name string, n int) []string {
 	turnOn(t, a, name, "0 * * * *", hour.Add(-time.Duration(n)*time.Hour-time.Minute))
 	var occ []string
 	for i := n; i > 0; i-- {
-		occ = append(occ, history.OccurrenceAt(hour.Add(-time.Duration(i)*time.Hour)))
+		occ = append(occ, occurrence.Key(hour.Add(-time.Duration(i)*time.Hour)))
 	}
 	return occ
 }
@@ -52,48 +50,24 @@ func notificationsOf(t *testing.T, a *App) []notifications.Notification {
 	return f.Notifications
 }
 
-// One catch-up takes the 20 oldest gaps, as of their times, in batches of
-// 5 started together, each batch once the one before has ended; a failure
-// doesn't stop the rest, and one notification ends it.
-func TestCatchUpTakes20InBatchesOf5(t *testing.T) {
+// One catch-up takes the 20 oldest gaps, one at a time, oldest first, as
+// of their times; a failure doesn't stop the rest, and one notification
+// ends it.
+func TestCatchUpTakesThe20Oldest(t *testing.T) {
 	a := testApp(t)
 	x := writeGapsRoutine(t, a, "timesheet", "automator.schedule: \"0 * * * *\"\nautomator.each-run: stands-alone\n")
 	occ := hourlyGaps(t, a, "timesheet", 23)
 	if take, left, err := a.CatchUpPlan(x, nil, time.Now()); err != nil || len(take) != 20 || left != 3 || take[0].Occurrence != occ[0] {
 		t.Fatalf("plan: %d %d %v", len(take), left, err)
 	}
-
-	var mu sync.Mutex
 	var ran []string
-	arrived := 0
-	gates := map[int]chan struct{}{}
-	gate := func(batch int) chan struct{} {
-		if gates[batch] == nil {
-			gates[batch] = make(chan struct{})
-		}
-		return gates[batch]
-	}
 	fakeCatchUpRun(t, func(_ context.Context, o RunOptions) error {
-		mu.Lock()
-		if !o.CatchUp || o.Occurrence.Trigger != trigger.Backfill {
+		if o.Occurrence.Trigger != occurrence.CatchUp {
 			t.Errorf("not a catch-up as of its time: %+v", o)
 		}
-		ran = append(ran, history.OccurrenceAt(o.Occurrence.At))
-		fail := len(ran)%3 == 0
-		batch := arrived / CatchUpBatch
-		arrived++
-		g := gate(batch)
-		if arrived%CatchUpBatch == 0 {
-			close(g) // the whole batch is running together
-		}
-		mu.Unlock()
-		select {
-		case <-g:
-		case <-time.After(5 * time.Second):
-			return errors.New("its batch never ran together")
-		}
-		if fail {
-			return errors.New("failed again")
+		ran = append(ran, occurrence.Key(o.Occurrence.At))
+		if len(ran)%3 == 0 {
+			return errors.New("failed")
 		}
 		return nil
 	})
@@ -101,7 +75,6 @@ func TestCatchUpTakes20InBatchesOf5(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	slices.Sort(ran)
 	if !slices.Equal(ran, occ[:20]) {
 		t.Fatalf("ran %v, want the oldest 20", ran)
 	}
@@ -110,7 +83,7 @@ func TestCatchUpTakes20InBatchesOf5(t *testing.T) {
 	}
 	ns := notificationsOf(t, a)
 	if len(ns) != 1 || !ns[0].Gaps || ns[0].Routine != "timesheet" || ns[0].Kind != notifications.KindApp ||
-		!strings.Contains(ns[0].Title, "Caught up") || !strings.Contains(ns[0].Title, "failed again") {
+		ns[0].Title != "timesheet: Caught up 14 of 20; 6 failed" {
 		t.Fatalf("notifications: %+v", ns)
 	}
 	if e := entryOf(t, a, "timesheet"); e.CatchingUp != nil || a.CatchingUp("timesheet") {
@@ -134,16 +107,13 @@ func TestCatchUpStop(t *testing.T) {
 	if err := a.RequestStop("timesheet", false); err != nil {
 		t.Fatal(err)
 	}
-	var mu sync.Mutex
 	calls := 0
 	fakeCatchUpRun(t, func(ctx context.Context, o RunOptions) error {
-		mu.Lock()
 		calls++
 		if a.CatchingUp("timesheet") != true || entryOf(t, a, "timesheet").CatchingUp == nil {
 			t.Error("run status doesn't show the catch-up")
 		}
-		mu.Unlock()
-		switch history.OccurrenceAt(o.Occurrence.At) {
+		switch occurrence.Key(o.Occurrence.At) {
 		case occ[0]:
 			return nil
 		case occ[1]:
@@ -158,8 +128,11 @@ func TestCatchUpStop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !res.Stopped || res.Done != 1 || res.Left != 6 || calls != CatchUpBatch {
+	if !res.Stopped || res.Done != 1 || res.Left != 6 || calls != 2 {
 		t.Fatalf("result %+v after %d runs", res, calls)
+	}
+	if ns := notificationsOf(t, a); len(ns) != 1 || ns[0].Title != "timesheet: Stopped: caught up 1 of 7, 6 not run" {
+		t.Fatalf("notifications: %+v", ns)
 	}
 	if gaps, _ := a.Gaps(x, time.Now()); len(gaps) != 7 {
 		t.Fatalf("the stopped and unrun aren't gaps: %d", len(gaps))
@@ -189,7 +162,7 @@ func TestCatchUpRunLeavesTheRoutinesStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	ev := watchers.Event{ID: "m1", Watcher: "cal", At: time.Now()}
-	if _, err := a.Run(context.Background(), x, RunOptions{Occurrence: EventOccurrence(trigger.Event, ev), CatchUp: true}); err != nil {
+	if _, err := a.Run(context.Background(), x, RunOptions{Occurrence: EventOccurrence(occurrence.CatchUp, ev)}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(a.Layout.StopRequest("notes")); err != nil {
@@ -213,7 +186,7 @@ func TestCatchUpHookReplaysAndStaysGreen(t *testing.T) {
 		if id == "m3" {
 			outcome = runstatus.OutcomeSuccess
 		}
-		recordRun(a, "notes", EventOccurrence(trigger.Event, ev), runstatus.Run{StartedAt: time.Now(), Outcome: outcome}, nil)
+		recordRun(a, "notes", EventOccurrence(occurrence.Event, ev), runstatus.Run{StartedAt: time.Now(), Outcome: outcome}, nil)
 	}
 	if e := entryOf(t, a, "notes"); e.Gaps != 2 || e.Health != runstatus.HealthAttention {
 		t.Fatalf("before: %+v", e)
@@ -225,7 +198,7 @@ func TestCatchUpHookReplaysAndStaysGreen(t *testing.T) {
 	if err != nil || res.Done != 1 || res.Failed != 1 {
 		t.Fatalf("%+v %v", res, err)
 	}
-	if got := gotEvents(a, "notes"); !slices.Equal(slices.Sorted(slices.Values(got)), []string{"m1", "m2"}) {
+	if got := gotEvents(a, "notes"); !slices.Equal(got, []string{"m1", "m2"}) {
 		t.Fatalf("replayed %v", got)
 	}
 	gaps, _ := a.Gaps(x, time.Now())
@@ -233,7 +206,7 @@ func TestCatchUpHookReplaysAndStaysGreen(t *testing.T) {
 		t.Fatalf("gaps after: %+v", gaps)
 	}
 	rec, _ := history.Get(a.Layout.History(), gaps[0].Run)
-	if rec.Trigger != trigger.Event || len(rec.Events) != 1 || rec.Events[0].Data["title"] != "m2" {
+	if rec.Trigger != occurrence.CatchUp || len(rec.Events) != 1 || rec.Events[0].Data["title"] != "m2" {
 		t.Fatalf("its catch-up record: %+v", rec)
 	}
 	e := entryOf(t, a, "notes")
@@ -262,7 +235,7 @@ func TestCatchUpWaitsForItsLock(t *testing.T) {
 	}
 }
 
-// A backfill makes its schedule's slots on the days given and the times
+// A backfill makes its schedule's occurrences on the days given and the times
 // given, off its schedule too, occurrences: those no success closed and
 // not dismissed are gaps, oldest first, kept until they're closed. It's
 // refused when runs supersede, and for the future or past 1000.
@@ -281,10 +254,10 @@ func TestBackfill(t *testing.T) {
 	if err != nil || len(made) != 5 {
 		t.Fatalf("made %v %v", made, err)
 	}
-	recordRun(a, "sheet", trigger.New(trigger.Backfill, day.Add(9*time.Hour)), runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeSuccess}, nil)
-	recordRun(a, "sheet", trigger.New(trigger.Backfill, day.Add(17*time.Hour)), runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeFailed}, nil)
+	recordRun(a, "sheet", occurrence.New(occurrence.Backfill, day.Add(9*time.Hour)), runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeSuccess}, nil)
+	recordRun(a, "sheet", occurrence.New(occurrence.Backfill, day.Add(17*time.Hour)), runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeFailed}, nil)
 	take, left, err := a.CatchUpPlan(x, made, now)
-	if err != nil || left != 0 || len(take) != 4 || !take[0].At.Equal(day.Add(-3*time.Hour)) || take[1].Outcome != runstatus.OutcomeFailed || take[2].Run != "" ||
+	if err != nil || left != 0 || len(take) != 4 || !take[0].At.Equal(day.Add(-3*time.Hour)) || take[1].Outcome != runstatus.OutcomeFailed || take[2].Run != "" || take[2].Outcome != "" || take[2].Trigger != occurrence.Backfill ||
 		!take[3].At.Equal(day.AddDate(0, 0, 1).Add(17*time.Hour)) {
 		t.Fatalf("plan: %+v %d %v", take, left, err)
 	}

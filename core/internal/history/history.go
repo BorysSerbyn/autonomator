@@ -1,6 +1,6 @@
 // Package history keeps one record per routine run on disk:
 // <dir>/<routine>/<started>.json. Every run that was due leaves a record:
-// executed runs (any outcome), a missed slot and runs cut off by a restart. Dry
+// executed runs (any outcome), a missed occurrence and runs cut off by a restart. Dry
 // runs leave none. `autono runs` reads it; retention prunes it.
 package history
 
@@ -20,6 +20,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
@@ -51,11 +52,11 @@ type Entry struct {
 	Trigger string `json:"trigger"`
 	// TriggerID identifies the occurrence, e.g. "schedule:2026-11-19T09:20:00".
 	TriggerID string `json:"triggerId,omitempty"`
-	// For is the time the run is for: the schedule slot, the occurrence a
+	// For is the time the run is for: the time on its schedule, the occurrence a
 	// catch-up ran, or the start of a manual run. Its inputs (today, since) follow it.
 	For *time.Time `json:"for,omitempty"`
 	// Occurrence is the one time it was due that the record is about: a
-	// routine's For (OccurrenceAt), a hook's event (<watcher>:<event ID>,
+	// routine's For (occurrence.Key), a hook's event (<watcher>:<event ID>,
 	// its batch's latest). Records written before occurrences get it from
 	// For (or StartedAt) and their events when read.
 	Occurrence string `json:"occurrence,omitempty"`
@@ -66,9 +67,7 @@ type Entry struct {
 	SessionID string `json:"sessionId,omitempty"`
 	// Folder is the folder the run worked in (where its session resumes
 	// from), unless it was an empty temporary one.
-	Folder string `json:"folder,omitempty"`
-	// Slot is how records written before occurrences said For (schedule only).
-	Slot       *time.Time `json:"slot,omitempty"`
+	Folder     string     `json:"folder,omitempty"`
 	StartedAt  time.Time  `json:"startedAt"`
 	FinishedAt *time.Time `json:"finishedAt,omitempty"`
 	// Outcome and Reason are the run's result, as recorded in run status.
@@ -118,15 +117,11 @@ type Summary struct {
 	CostUSD float64 `json:"costUsd,omitempty"`
 }
 
-// OccurrenceAt is a routine's occurrence at t: its time, in RFC 3339 and
-// UTC, so it's the same key whatever the time zone.
-func OccurrenceAt(t time.Time) string { return t.UTC().Format(time.RFC3339) }
-
-// sameOccurrence is occ as OccurrenceAt writes it: one written with an
+// sameOccurrence is occ as occurrence.Key writes it: one written with an
 // offset (before keys were UTC) is its instant in UTC; a hook's is as is.
 func sameOccurrence(occ string) string {
 	if t, err := time.Parse(time.RFC3339, occ); err == nil {
-		return OccurrenceAt(t)
+		return occurrence.Key(t)
 	}
 	return occ
 }
@@ -138,7 +133,7 @@ func EventOccurrence(evs []watchers.Event) string {
 		return ""
 	}
 	last := evs[len(evs)-1]
-	return last.Watcher + ":" + last.ID
+	return occurrence.EventKey(last.Watcher, last.ID)
 }
 
 // Reserve claims the record of a run of routine started at started, a
@@ -351,9 +346,6 @@ func read(path string) (*Entry, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	e.ID, e.Occurrence, e.Outcome, e.Reason = r.ID, r.Occurrence, r.Outcome, r.Reason
-	if e.For == nil && e.Slot != nil { // written before occurrences
-		e.For, e.Slot = e.Slot, nil
-	}
 	if e.Result != nil && e.Result.Writes == nil { // written as null before runs started with an empty list
 		e.Result.Writes = []agent.Write{}
 	}
@@ -379,7 +371,7 @@ func readBrief(path string, b []byte) (Brief, error) {
 	}
 	var e struct {
 		ID, Routine, Occurrence, Reason, Error string
-		For, Slot                              *time.Time
+		For                                    *time.Time
 		StartedAt                              time.Time
 		Outcome                                runstatus.Outcome
 		Events                                 []watchers.Event
@@ -391,9 +383,6 @@ func readBrief(path string, b []byte) (Brief, error) {
 	if r.ID == "" {
 		r.ID = e.Routine + "/" + strings.TrimSuffix(filepath.Base(path), ".json")
 	}
-	if e.For == nil {
-		e.For = e.Slot // written before occurrences
-	}
 	if e.For != nil {
 		r.At = *e.For
 	}
@@ -402,7 +391,7 @@ func readBrief(path string, b []byte) (Brief, error) {
 	case len(e.Events) > 0:
 		r.Occurrence = EventOccurrence(e.Events)
 	default:
-		r.Occurrence = OccurrenceAt(r.At)
+		r.Occurrence = occurrence.Key(r.At)
 	}
 	r.Occurrence = sameOccurrence(r.Occurrence)
 	if r.Outcome == "" { // written before outcomes were recorded
@@ -477,17 +466,23 @@ func ReadOutcomes(dir, routine string, since time.Time, dismissed map[string]tim
 	return o, err
 }
 
-// Gap is the occurrence occ, due at at, as a gap, when it is one: as its
-// latest record has it, or missed with none.
-func (o Outcomes) Gap(occ string, at time.Time) (runstatus.Gap, bool) {
-	if o.Closed[occ] {
+// Gap is a routine's occurrence o as a gap, when it is one: as its latest
+// record has it, or, with none, missed (one on its schedule) or not run
+// yet (one backfilled).
+func (o Outcomes) Gap(occ occurrence.Occurrence) (runstatus.Gap, bool) {
+	key := occurrence.Key(occ.At)
+	if o.Closed[key] {
 		return runstatus.Gap{}, false
 	}
-	r, ok := o.Latest[occ]
-	if !ok {
-		return runstatus.Gap{Occurrence: occ, At: at, Outcome: runstatus.OutcomeMissed, Reason: "not run"}, true
+	g := runstatus.Gap{Occurrence: key, At: occ.At, Trigger: occ.Trigger}
+	if r, ok := o.Latest[key]; ok {
+		g.Outcome, g.Reason, g.Run = r.Outcome, r.Reason, r.ID
+	} else if occ.Trigger == occurrence.Schedule {
+		g.Outcome, g.Reason = runstatus.OutcomeMissed, "not run"
+	} else {
+		g.Reason = "not run yet"
 	}
-	return runstatus.Gap{Occurrence: occ, At: at, Outcome: r.Outcome, Reason: r.Reason, Run: r.ID}, true
+	return g, true
 }
 
 // Gaps are a hook's gaps since a time, oldest first, the latest
@@ -500,8 +495,7 @@ func Gaps(dir, hook string, since time.Time, dismissed map[string]time.Time) ([]
 	gaps := []runstatus.Gap{}
 	for occ, r := range o.Latest {
 		if !r.At.Before(since) {
-			g, _ := o.Gap(occ, r.At)
-			gaps = append(gaps, g)
+			gaps = append(gaps, runstatus.Gap{Occurrence: occ, At: r.At, Trigger: occurrence.Event, Outcome: r.Outcome, Reason: r.Reason, Run: r.ID})
 		}
 	}
 	slices.SortFunc(gaps, func(x, y runstatus.Gap) int {

@@ -9,12 +9,12 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/schedule"
-	"github.com/BorysSerbyn/autonomator/core/internal/scheduler"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
@@ -245,8 +245,8 @@ func routineInfo(cmd *cobra.Command, a *engine.App, def engine.BackendDef, statu
 		row.ScheduleText = schedule.Text(c.Schedule)
 	}
 	if c.Enabled && c.Schedule != "" {
-		if n := scheduler.Next(c.Schedule, now); !n.IsZero() {
-			row.Next = &n
+		if n, ok := occurrence.Next(c.Schedule, now); ok {
+			row.Next = &n.At
 		}
 	}
 	row.TurnOn = a.NeedsTurnOn(x)

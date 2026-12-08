@@ -11,9 +11,9 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
-	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 )
 
 func newRunCmd() *cobra.Command {
@@ -54,7 +54,7 @@ func newRunCmd() *cobra.Command {
 				return err
 			}
 			res, err := a.Run(cmd.Context(), x, engine.RunOptions{
-				DryRun: dryRun, Occurrence: trigger.New(trigger.Manual, time.Now()), Log: cmd.ErrOrStderr(),
+				DryRun: dryRun, Occurrence: occurrence.New(occurrence.Manual, time.Now()), Log: cmd.ErrOrStderr(),
 			})
 			if err != nil {
 				return err

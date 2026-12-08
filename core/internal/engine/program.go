@@ -11,10 +11,10 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
@@ -277,7 +277,7 @@ func (p *program) notify(a *App, rc runContext, lines []string) (notified, probl
 
 // eventFile writes the event a hook's program runs for (one: a program hook
 // doesn't batch) to a private temporary file, for its stdin.
-func eventFile(occ trigger.Occurrence) (string, error) {
+func eventFile(occ occurrence.Occurrence) (string, error) {
 	evs := occurrenceEvents(occ)
 	if len(evs) == 0 {
 		return "", errors.New("no event to run for")

@@ -11,7 +11,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
-	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -25,7 +25,7 @@ func TestShowAndDismissGaps(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(a.Layout.Routines(), "timesheet.prompt"), []byte(src), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	occurrence := lastHoursGap(t, a, "timesheet")
+	occ := lastHoursGap(t, a, "timesheet")
 	path := a.Layout.RunStatus()
 	if err := runstatus.Record(path, "timesheet", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess}, time.Now()); err != nil {
 		t.Fatal(err)
@@ -34,10 +34,10 @@ func TestShowAndDismissGaps(t *testing.T) {
 
 	d := cliJSON[RoutineDetail](t, cfg, "routines", "show", "timesheet")
 	if d.EachRun != "stands-alone" || d.CatchUpWindow != "7d" || d.Gaps != 1 || len(d.GapList) != 1 ||
-		d.GapList[0].Occurrence != occurrence || !slices.Contains(d.Actions, "dismiss") || d.Health != runstatus.HealthAttention {
+		d.GapList[0].Occurrence != occ || !slices.Contains(d.Actions, "dismiss") || d.Health != runstatus.HealthAttention {
 		t.Fatalf("show: %+v", d)
 	}
-	got := cliJSON[Dismissed](t, cfg, "routines", "dismiss", "timesheet", occurrence)
+	got := cliJSON[Dismissed](t, cfg, "routines", "dismiss", "timesheet", occ)
 	if len(got.Dismissed) != 1 || got.Gaps != 0 {
 		t.Fatalf("dismiss: %+v", got)
 	}
@@ -51,12 +51,12 @@ func TestShowAndDismissGaps(t *testing.T) {
 }
 
 // lastHoursGap turns name (an hourly routine) on just before last hour's
-// slot, its one gap (this hour's may still run), and returns it.
+// occurrence, its one gap (this hour's may still run), and returns it.
 func lastHoursGap(t *testing.T, a *engine.App, name string) string {
 	t.Helper()
-	slot := time.Now().Truncate(time.Hour).Add(-time.Hour)
-	enginetest.TurnOn(t, a, name, "0 * * * *", slot.Add(-time.Minute))
-	return history.OccurrenceAt(slot)
+	due := time.Now().Truncate(time.Hour).Add(-time.Hour)
+	enginetest.TurnOn(t, a, name, "0 * * * *", due.Add(-time.Minute))
+	return occurrence.Key(due)
 }
 
 // recordGaps records name's gaps in run status, as the scheduler does.
@@ -103,13 +103,13 @@ func TestCatchUpCommand(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	occurrence := lastHoursGap(t, a, "timesheet")
+	occ := lastHoursGap(t, a, "timesheet")
 	path := a.Layout.RunStatus()
 	_ = runstatus.Record(path, "timesheet", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess}, time.Now())
 	recordGaps(t, a, "timesheet")
 
 	dry := cliJSON[CatchUpOutput](t, cfg, "routines", "catch-up", "timesheet", "--dry-run")
-	if !dry.DryRun || len(dry.Gaps) != 1 || dry.Gaps[0].Occurrence != occurrence || dry.Left != 0 {
+	if !dry.DryRun || len(dry.Gaps) != 1 || dry.Gaps[0].Occurrence != occ || dry.Left != 0 {
 		t.Fatalf("dry run: %+v", dry)
 	}
 	if d := cliJSON[RoutineDetail](t, cfg, "routines", "show", "timesheet"); !slices.Contains(d.Actions, "catch-up") {

@@ -68,7 +68,7 @@ commands:
     jsonOutput: cli/hooks-add.schema.json
   - command: hooks catch-up
     usage: autono hooks catch-up <hook> [flags]
-    summary: Run the oldest 20 gaps of a hook whose runs stand alone, in the background, in batches of 5
+    summary: Run the oldest 20 gaps of a hook whose runs stand alone, in the background, one at a time
     flags:
       - name: --dry-run
         type: bool
@@ -575,7 +575,7 @@ commands:
         usage: list what it would take, in order, without running it
       - name: --from
         type: string
-        usage: the first day of its schedule's slots, YYYY-MM-DD
+        usage: the first day to take its schedule's occurrences of, YYYY-MM-DD
       - name: --json
         type: bool
         usage: machine-readable output
@@ -585,7 +585,7 @@ commands:
     jsonOutput: cli/routines-backfill.schema.json
   - command: routines catch-up
     usage: autono routines catch-up <routine> [flags]
-    summary: Run the oldest 20 gaps of a routine whose runs stand alone, in the background, in batches of 5
+    summary: Run the oldest 20 gaps of a routine whose runs stand alone, in the background, one at a time
     flags:
       - name: --dry-run
         type: bool

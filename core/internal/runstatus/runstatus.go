@@ -25,7 +25,7 @@ const (
 	HealthNone      Health = "none" // no routines are set up
 )
 
-// SchedulerGrace is how long past a slot the scheduler may take to pick it up
+// SchedulerGrace is how long past an occurrence the scheduler may take to pick it up
 // before the routine counts as unhealthy (the scheduler checks every 30s).
 const SchedulerGrace = 2 * time.Minute
 
@@ -58,8 +58,8 @@ const (
 	OutcomeStopped Outcome = "stopped"
 )
 
-// MaxGaps is the most gaps one has: the latest, shown as "1000+". A
-// backfill makes at most this many occurrences.
+// MaxGaps is the most gaps one has: the latest, shown as "1000+"; working
+// them out stops there. A backfill makes at most this many occurrences.
 const MaxGaps = 1000
 
 // GapCount is a number of gaps as shown: "1000+" past MaxGaps.
@@ -70,24 +70,27 @@ func GapCount(n int) string {
 	return fmt.Sprint(n)
 }
 
-// Gap is an occurrence of a routine or a hook whose runs stand alone,
-// within its catch-up window, that no run succeeded at and I didn't
-// dismiss.
+// Gap is an occurrence of a routine or a hook whose runs stand alone that
+// no run succeeded at and I didn't dismiss.
 type Gap struct {
-	// Occurrence identifies it: a routine's scheduled time (RFC 3339), a
-	// hook's event (<watcher>:<event ID>).
+	// Occurrence identifies it: a routine's time (RFC 3339), a hook's event
+	// (<watcher>:<event ID>).
 	Occurrence string `json:"occurrence"`
-	// At is when it was due: the slot, or the event's time.
+	// At is when it was due: its time, or the event's.
 	At time.Time `json:"at"`
-	// Outcome and Reason are its latest record's.
-	Outcome Outcome `json:"outcome" jsonschema:"enum=missed,enum=failed,enum=needs-reauth,enum=skipped,enum=stopped"`
+	// Trigger is where it comes from: schedule, backfill, or (a hook's)
+	// event.
+	Trigger string `json:"trigger" jsonschema:"enum=schedule,enum=backfill,enum=event"`
+	// Outcome and Reason are its latest record's; with none, missed "not
+	// run" (on its schedule) or no outcome, "not run yet" (backfilled).
+	Outcome Outcome `json:"outcome,omitempty" jsonschema:"enum=missed,enum=failed,enum=needs-reauth,enum=skipped,enum=stopped"`
 	Reason  string  `json:"reason,omitempty"`
 	// Run is that record's history ID.
-	Run string `json:"run"`
+	Run string `json:"run,omitempty"`
 }
 
 // CatchingUp is a catch-up under way: of the gaps it took, how many were
-// caught up (Done), failed again (Failed) and are still to run (Left).
+// caught up (Done), failed (Failed) and are still to run (Left).
 type CatchingUp struct {
 	StartedAt time.Time `json:"startedAt"`
 	Done      int       `json:"done"`
@@ -232,8 +235,8 @@ type Routine struct {
 	// before then no longer counts toward its health, which is none until it
 	// runs again. Its runs stay in history as they were.
 	HealthResetAt *time.Time `json:"healthResetAt,omitempty"`
-	// NextRunAt is the next slot the scheduler will handle (enabled, scheduled
-	// routines only). The scheduler moves it forward as soon as it picks a slot
+	// NextRunAt is the next occurrence the scheduler will handle (enabled, scheduled
+	// routines only). The scheduler moves it forward as soon as it picks an occurrence
 	// up, so one more than SchedulerGrace in the past means it didn't.
 	NextRunAt *time.Time `json:"nextRunAt,omitempty"`
 	LastRun   *Run       `json:"lastRun,omitempty"`
@@ -260,7 +263,7 @@ type Run struct {
 	// routine's catch-up, as of its occurrence's time) or (a hook's) "event" (empty in records from before triggers were
 	// recorded).
 	Trigger string `json:"trigger,omitempty"`
-	// For is the time the run is for (the schedule slot, the backfilled day).
+	// For is the time the run is for (the time on its schedule, the backfilled day).
 	For *time.Time `json:"for,omitempty"`
 	// ID is the run's history ID (as `runs show` takes).
 	ID string `json:"id,omitempty"`

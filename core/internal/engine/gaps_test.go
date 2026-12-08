@@ -8,10 +8,10 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/scheduler"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
@@ -40,8 +40,8 @@ func turnOn(t testing.TB, a *App, name, schedule string, since time.Time) {
 		Jobs: func() ([]scheduler.Job, error) {
 			return []scheduler.Job{{Name: name, Schedule: schedule, Enabled: true, Window: 14 * 24 * time.Hour}}, nil
 		},
-		Run:    func(context.Context, scheduler.Job, trigger.Occurrence, *time.Time) {},
-		Missed: func(string, trigger.Occurrence, time.Duration) {},
+		Run:    func(context.Context, scheduler.Job, occurrence.Occurrence, *time.Time) {},
+		Missed: func(string, occurrence.Occurrence, time.Duration) {},
 		Now:    func() time.Time { return since },
 	}
 	if err := s.Tick(context.Background()); err != nil {
@@ -70,15 +70,15 @@ func TestGapsByEachRun(t *testing.T) {
 	sheet := writeGapsRoutine(t, a, "timesheet", sched+"automator.each-run: stands-alone\n")
 	login := writeGapsRoutine(t, a, "login", sched)
 	hour := time.Now().Truncate(time.Hour)
-	slot := func(h int) time.Time { return hour.Add(time.Duration(h) * time.Hour) }
+	due := func(h int) time.Time { return hour.Add(time.Duration(h) * time.Hour) }
 	for _, name := range []string{"timesheet", "login"} {
-		turnOn(t, a, name, "0 * * * *", slot(-4).Add(-time.Minute))
-		recordRun(a, name, trigger.New(trigger.Schedule, slot(-20)), runstatus.Run{StartedAt: slot(-20), Outcome: runstatus.OutcomeFailed}, nil)
-		recordRun(a, name, trigger.New(trigger.Schedule, slot(-3)), runstatus.Run{StartedAt: slot(-3), Outcome: runstatus.OutcomeFailed}, nil)
-		recordRun(a, name, trigger.New(trigger.Schedule, slot(-2)), runstatus.Run{StartedAt: slot(-2), Outcome: runstatus.OutcomeStopped}, nil)
-		recordRun(a, name, trigger.New(trigger.Schedule, slot(-1)), runstatus.Run{StartedAt: slot(-1), Outcome: runstatus.OutcomeSuccess}, nil)
+		turnOn(t, a, name, "0 * * * *", due(-4).Add(-time.Minute))
+		recordRun(a, name, occurrence.New(occurrence.Schedule, due(-20)), runstatus.Run{StartedAt: due(-20), Outcome: runstatus.OutcomeFailed}, nil)
+		recordRun(a, name, occurrence.New(occurrence.Schedule, due(-3)), runstatus.Run{StartedAt: due(-3), Outcome: runstatus.OutcomeFailed}, nil)
+		recordRun(a, name, occurrence.New(occurrence.Schedule, due(-2)), runstatus.Run{StartedAt: due(-2), Outcome: runstatus.OutcomeStopped}, nil)
+		recordRun(a, name, occurrence.New(occurrence.Schedule, due(-1)), runstatus.Run{StartedAt: due(-1), Outcome: runstatus.OutcomeSuccess}, nil)
 	}
-	if e := entryOf(t, a, "timesheet"); e.Gaps != 3 || !e.OldestGap.At.Equal(slot(-4)) || e.OldestGap.Outcome != runstatus.OutcomeMissed ||
+	if e := entryOf(t, a, "timesheet"); e.Gaps != 3 || !e.OldestGap.At.Equal(due(-4)) || e.OldestGap.Outcome != runstatus.OutcomeMissed ||
 		e.OldestGap.Run != "" || e.Health != runstatus.HealthAttention {
 		t.Fatalf("stands alone: %+v %+v", e, e.OldestGap)
 	}
@@ -86,15 +86,15 @@ func TestGapsByEachRun(t *testing.T) {
 		t.Fatalf("supersedes: %+v", e)
 	}
 
-	recordRun(a, "timesheet", trigger.New(trigger.Backfill, slot(-4)), runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess}, nil)
-	if gaps, _ := a.Gaps(sheet, time.Now()); len(gaps) != 2 || !gaps[0].At.Equal(slot(-3)) {
+	recordRun(a, "timesheet", occurrence.New(occurrence.Backfill, due(-4)), runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess}, nil)
+	if gaps, _ := a.Gaps(sheet, time.Now()); len(gaps) != 2 || !gaps[0].At.Equal(due(-3)) {
 		t.Fatalf("after the run as of it: %+v", gaps)
 	}
 
 	if _, err := a.Dismiss(sheet, "2001-01-01T09:00", false, time.Now()); err == nil {
 		t.Fatal("dismissed a gap it doesn't have")
 	}
-	got, err := a.Dismiss(sheet, slot(-3).Format("2006-01-02T15:04"), false, time.Now())
+	got, err := a.Dismiss(sheet, due(-3).Format("2006-01-02T15:04"), false, time.Now())
 	if err != nil || len(got) != 1 {
 		t.Fatalf("dismiss: %+v %v", got, err)
 	}
@@ -157,7 +157,7 @@ func TestStaleEventIsAGap(t *testing.T) {
 	}
 	// Part of a batch gone stale waiting: only that part.
 	fresh := watchers.Event{ID: "m2", Watcher: "cal", At: time.Now()}
-	occ := EventOccurrence(trigger.Event, ev, fresh)
+	occ := EventOccurrence(occurrence.Event, ev, fresh)
 	kept, ok := keepFresh(occ, time.Minute, time.Now())
 	if stale, dropped := staleOf(occ, kept, ok); !dropped || len(occurrenceEvents(stale)) != 1 || occurrenceEvents(stale)[0].ID != "m1" {
 		t.Fatalf("stale part: %+v", stale)
@@ -170,7 +170,7 @@ func TestReprintedEventDoesntReopen(t *testing.T) {
 	a := testApp(t)
 	addHook(t, a, "notes", "hook.yaml", recordingHook+"each-run: stands-alone\n", "cat >/dev/null")
 	ev := watchers.Event{ID: "m1", Type: "meeting.started", Watcher: "cal", At: time.Now().Add(-8 * 24 * time.Hour)}
-	occ := EventOccurrence(trigger.Event, ev)
+	occ := EventOccurrence(occurrence.Event, ev)
 	recordRun(a, "notes", occ, runstatus.Run{StartedAt: ev.At, Outcome: runstatus.OutcomeSuccess}, nil)
 	e := &events{reload: func() (*App, error) { return a, nil }}
 	e.offer(context.Background(), listener{name: "notes", staleness: time.Minute}, ev, time.Now())

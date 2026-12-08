@@ -15,7 +15,7 @@ import Testing
 }
 
 @Test func decodesWhatTheCoreWrites() throws {
-    // Shaped like the core's file: fractional seconds, routines with runs and next slots.
+    // Shaped like the core's file: fractional seconds, routines with runs and next occurrences.
     let json = """
         {"schemaVersion":2,"updatedAt":"2026-11-18T11:28:03.713458-05:00",
          "validUntil":"2026-11-18T11:29:03.713458-05:00","health":"ok","busy":false,

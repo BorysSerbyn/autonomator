@@ -14,7 +14,7 @@ Some routines and hooks redo the same thing each time (signing in, syncing a mir
 ## Gaps
 - **Every occurrence counts** for one whose runs stand alone: one it didn't run, and one whose run didn't succeed, is a gap. It has at most its latest 1000 gaps, shown as "1000+"
 - **Paused, off or not yet turned on**: that time has no occurrences, so no gaps; once it's on, whatever keeps it from running leaves them
-- **Changing its schedule starts afresh**: the slots of its schedule before don't count, only those since
+- **Changing its schedule starts afresh**: the occurrences of its schedule before don't count, only those since
 - **The catch-up window** (`catch-up-window`, default 14 days, set like its staleness) bounds them: older occurrences stay in its history but are no longer gaps
 - **A gap closes** when a run of that occurrence succeeds, or when I dismiss it: one gap, or all of them (turning yellow back to green), counted as done as a success would be, for good. Dismissing isn't a run: run listings don't show it, and a run whose occurrence I dismissed keeps its outcome, marked dismissed
 - **Starting afresh doesn't clear them**: when a permission change makes past outcomes stop counting, gaps still count, since the missing result is still missing
@@ -29,20 +29,21 @@ Some routines and hooks redo the same thing each time (signing in, syncing a mir
 ## Catching up
 - **Catch up** (on its screen, in its menu, `routines catch-up <name>`, `hooks catch-up <name>`) runs its gaps, each as it would have run at its occurrence: a routine with its occurrence's time as its own (the date and time its prompt or program is given), a hook with the event it missed
 - **Bounded**: one catch-up takes at most the 20 oldest gaps; with more, it says how many are left, and catching up again takes the next ones
-- **In batches, in the background**: the gaps run in batches of 5, one batch after another, without me starting each; the batches run as the app's background work, so closing a window doesn't stop them. Within a batch, runs follow the routine's usual rules (one at a time for a routine in the run queue; a routine never overlaps itself)
-- **A failure doesn't stop it**: every gap taken is tried; one that fails again stays a gap with its new reason, and the rest go on
-- **When it's done**, one notification says how many were caught up and how many failed again, opening its screen on its gaps. A catch-up run that fails doesn't turn it red: its last scheduled run's outcome still decides that
+- **One at a time, oldest first, in the background**: the gaps run one after another without me starting each, as the app's background work, so closing a window doesn't stop them. Each takes its turn by the routine's usual rules (the run queue for a routine in it; a routine never overlaps itself)
+- **A failure doesn't stop it**: every gap taken is tried; one that fails stays a gap with its new reason, and the rest go on
+- **When it's done**, one notification says how many were caught up and how many failed (and, when it was stopped, how many weren't run), opening its screen on its gaps. A catch-up run that fails doesn't turn it red: its last scheduled run's outcome still decides that
 - **Seeing it first**: `catch-up --dry-run` lists the gaps it would take, in order, without running them; the Catch up button shows the same list to confirm
-- **Stopping**: stopping it ends the current run and drops the gaps not yet run; they stay gaps
+- **Stopping**: stopping it ends the current run (recorded as stopped) and runs no more; the gaps not run stay gaps, and nothing is recorded for them
 - **The usage limit** doesn't hold catch-up back, as for a run I start; over the limit it warns first
 - **Offered only when there are gaps**, and on a remote's routine or hook as any other action is (not on the relay, which only shows its yellow and its number of gaps)
 
 ## Backfill
-- **Backfill** (`routines backfill <name>`) makes occurrences a routine never had and catches them up: its schedule's slots on past days (`--from`, `--to`: before it existed, say), and one-off times whether its schedule has them or not (`--at`: a Saturday for a weekdays routine). They're gaps until each succeeds or I dismiss it, whatever its window, and changing its schedule keeps them
-- **Then a catch-up**: the oldest 20 gaps in batches of 5 in the background, with the same progress, `stop`, notification and `--dry-run`; catching up again takes the ones left. One that fails is a gap like any other
+- **Backfill** (`routines backfill <name>`) makes occurrences a routine never had and catches them up: its schedule's occurrences on past days (`--from`, `--to`: before it existed, say), and one-off times whether its schedule has them or not (`--at`: a Saturday for a weekdays routine). They're gaps until each succeeds or I dismiss it, whatever its window, and changing its schedule keeps them
+- **Then a catch-up**: the oldest 20 gaps, one at a time in the background, with the same progress, `stop`, notification and `--dry-run`; catching up again takes the ones left. One that fails is a gap like any other
 - **Runs that stand alone only**: one whose runs supersede has no gaps, so it's refused, as its catch-up is
 - **Routines only**: a hook's occurrences are events, which the app doesn't make up
 - **At most 1000 occurrences** in one backfill; more is refused, to be asked in smaller spans
+- **Its runs say so**: a backfilled occurrence's run has trigger `backfill`, a gap's catch-up run `catch-up`, so a program's `PA_TRIGGER` and `runs` tell them apart
 - **A routine covering the previous workday** is backfilled with the day after the one to cover: for a Friday, the following Monday
 
 ## Hooks
