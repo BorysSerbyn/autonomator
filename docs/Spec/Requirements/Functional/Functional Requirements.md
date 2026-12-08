@@ -168,6 +168,26 @@ Some routines and hooks redo the same thing each time (signing in, syncing a mir
 - **Trust is the remote's**: a remote routine that isn't trusted can't be resumed from here. Resuming one that is trusted is only resuming
 - **Runs stay where they ran**: a remote's run history is asked of it when I look, a page at a time, and never copied here
 
+## The relay
+The relay (`autono-relay`) shows every core's status, read-only, on my phone.
+- **An app of its own, not a core**: its own binary (`autono-relay`), installed by the same install script with `--relay`, which installs only the relay, nothing of the core (a machine can have both, installed apart). Running the script again with `--relay` updates it. How it runs (a container, a systemd unit, a user of its own) is mine to choose; the release's examples show each (see [[#The relay, kept harmless]]). Its `setup` asks for its cores, the address to serve on, and the admin's name and password
+- **Platforms**: Linux (amd64, arm64)
+- **Adding a core**: the relay's own `remotes add` prints the read-only `authorized_keys` line, which it requires (see [[#Remotes]] for who can use a core)
+- **One page per core**: each core it connects to (servers and macOS or Linux desktops alike; not a Windows desktop, which can't be a remote) has its own section, with its own status: green, yellow, red, grey, or **offline** when the relay can't reach it, with when it was last seen and its routines and hooks shown as last known (grey, with no next run). Cores are never pooled into one status
+- **What it shows**: each core's routines and hooks with their status, schedule in words and last run; a routine's or hook's latest runs; a run's outcome, reason and result (never its tool calls, logs or files). Updated within seconds while the page is open
+- **Read-only**: no running, stopping, pausing, acknowledging or signing in
+- **Yellow on the relay**: a core waiting for an acknowledgement shows yellow, with a hint (a tooltip) that the relay can't acknowledge: acknowledging the notification on another client (a desktop) clears it. What's waiting isn't shown
+- **On my phone**: a web app I can add to my home screen (a PWA). Nothing is installed on the phone
+- **Signing in**: one admin user, with a name and a password set in `setup` and changed with `autono-relay password`. Every page but the sign-in page needs me signed in; I stay signed in on a device for 30 days, or until I sign out or the password changes
+- **Who can reach it is mine to decide**: the relay serves on the address I give it (only this machine unless I say otherwise). Putting HTTPS in front of it and keeping it off the open internet (a tailnet, say) is mine to set up; giving it an address beyond this machine warns that, without HTTPS in front, the password crosses the network readable
+
+## The relay, kept harmless
+If the relay is taken over, it can do no more than read what it already shows.
+- **Divorced from the cores**: it shares no process, files, user or code with a core, even on the same machine; it reaches every core, a local one included, only over SSH
+- **Read-only, enforced by the cores**: each core decides what the relay's key may do, through the key's `authorized_keys` line, which fixes the command to `serve --read-only`. The relay refuses a core whose session isn't read-only, so a key that could do more is never used
+- **Confined as I run it**: the examples run it as a non-root user that can write only its state, with its program and config read-only; it never updates itself and says when an update is available
+- **Nothing worth stealing**: it holds no core's secrets or sign-ins, only its own SSH key and its users' password hashes
+
 ## Notifications
 - **From routines** (the notify plugin): a routine can send me a short desktop notification, a title and a message, shown by the app as one of its own notifications about that run (on macOS by the menu bar app, on Linux by the tray). An **urgent** one breaks through Focus/Do Not Disturb where the OS allows it and stays until dismissed; normal ones are quiet and fade. Clicking one opens its link (`url`, such as a pull request's) with the system's default browser, or, without one, the run that sent it, with its output. It has no settings, app-wide or per routine
 - **To acknowledge** (the notify plugin's `acknowledge`): one a routine asks me to acknowledge (something I must act on, such as a request someone made of me) is the app's own notification, about its run, with an Acknowledge button; it waits until I acknowledge it: with its Acknowledge button (on the notification or its row in the app), by opening it (clicking the notification, or its row in the app), or with `notifications ack` (one, or `--all`); dismissing it, or its going away on its own, doesn't, and the status is yellow, saying how many wait, until none does (red while anything else needs fixing). Clicking it opens its link if it has one, else the app on its run, as the app's own do. Waiting ones are kept however old
