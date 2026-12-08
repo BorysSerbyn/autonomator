@@ -1,0 +1,51 @@
+{
+  "name": "timesheet",
+  "path": "/home/me/.config/autono/routines/timesheet.prompt",
+  "servers": [],
+  "tools": [],
+  "enabled": true,
+  "schedule": "0 * * * *",
+  "scheduleText": "Every hour",
+  "staleness": "1h",
+  "timeout": "20m",
+  "eachRun": "stands-alone",
+  "catchUpWindow": "14d",
+  "gaps": 1,
+  "effort": "default",
+  "session": "discard",
+  "builtinTools": [],
+  "trusted": false,
+  "untrusted": "not trusted yet: review what it can reach with `autono routines trust timesheet`",
+  "turnOn": true,
+  "next": "2026-12-08T15:00:00-05:00",
+  "lastRun": {
+    "id": "timesheet/2026-12-08T090000.000000000",
+    "startedAt": "2026-12-08T09:00:00-05:00",
+    "finishedAt": "2026-12-08T09:00:41-05:00",
+    "outcome": "success"
+  },
+  "health": "attention",
+  "summary": "1 run to catch up, Tue 8 Dec 13:00",
+  "actions": [
+    "run",
+    "dry-run",
+    "stop",
+    "turn-on",
+    "logs",
+    "report",
+    "catch-up",
+    "dismiss",
+    "edit",
+    "delete"
+  ],
+  "source": "---\nautonomator.schedule: \"0 * * * *\"\nautonomator.each-run: stands-alone\n---\nhi",
+  "gapList": [
+    {
+      "occurrence": "2026-12-08T18:00:00Z",
+      "at": "2026-12-08T13:00:00-05:00",
+      "trigger": "schedule",
+      "outcome": "missed",
+      "reason": "not run"
+    }
+  ]
+}

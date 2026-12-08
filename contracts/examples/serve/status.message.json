@@ -1,0 +1,39 @@
+{
+  "type": "status",
+  "status": {
+    "schemaVersion": 2,
+    "updatedAt": "2026-12-08T14:05:00-05:00",
+    "validUntil": "2026-12-08T14:06:00-05:00",
+    "health": "attention",
+    "busy": false,
+    "routines": [
+      {
+        "name": "timesheet",
+        "enabled": true,
+        "lastRun": {
+          "id": "timesheet/2026-12-08T090000.000000000",
+          "startedAt": "2026-12-08T09:00:00-05:00",
+          "finishedAt": "2026-12-08T09:00:41-05:00",
+          "outcome": "success"
+        },
+        "gaps": 1,
+        "oldestGap": {
+          "occurrence": "2026-12-08T18:00:00Z",
+          "at": "2026-12-08T13:00:00-05:00",
+          "trigger": "schedule",
+          "outcome": "missed",
+          "reason": "not run"
+        },
+        "health": "attention",
+        "summary": "1 run to catch up, Tue 8 Dec 13:00"
+      }
+    ],
+    "reasons": [
+      {
+        "routine": "timesheet",
+        "text": "timesheet: 1 run to catch up, Tue 8 Dec 13:00",
+        "gaps": true
+      }
+    ]
+  }
+}
