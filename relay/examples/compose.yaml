@@ -14,7 +14,7 @@
 # Behind HTTPS on the host (Caddy, Tailscale), requests reach the relay from
 # Docker's gateway, not loopback: trust it in relay.yaml, so the cookie is
 # Secure and each client is slowed on its own:
-#   proxies: ["172.16.0.0/12"]
+#   proxies: ["172.16.0.0/12"]   (your network's subnet: docker network inspect <network>)
 # setup warns about 0.0.0.0: expected here, as the port is published on 127.0.0.1.
 x-relay: &relay
   image: autono-relay

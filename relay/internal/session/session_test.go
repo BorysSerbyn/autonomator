@@ -172,7 +172,7 @@ func TestSSH(t *testing.T) {
 	stub := func(script string) { _ = os.WriteFile(filepath.Join(bin, "ssh"), []byte("#!/bin/sh\n"+script), 0o755) }
 	stub("echo 'Host key verification failed.' >&2\nexit 255\n")
 	_, err := session.Dial(context.Background(), s, nil)
-	if err == nil || !strings.Contains(err.Error(), "accept its host key with `ssh -o UserKnownHostsFile=/state/known_hosts me@homelab`") {
+	if err == nil || !strings.Contains(err.Error(), "accept its host key with `ssh -o UserKnownHostsFile=/state/known_hosts -o PreferredAuthentications=publickey me@homelab`") {
 		t.Fatalf("%v", err)
 	}
 	stub("echo 'Permission denied (publickey).' >&2\nexit 255\n")

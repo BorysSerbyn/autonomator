@@ -54,7 +54,7 @@ func (s SSH) Dial() (io.ReadWriteCloser, error) {
 
 func (s SSH) hint(stderr string) string {
 	if strings.Contains(stderr, "Host key verification failed") {
-		return "accept its host key with `ssh -o UserKnownHostsFile=" + ShellWord(s.KnownHosts) + " " + ShellWord(s.Destination) + "`"
+		return "accept its host key with `ssh -o UserKnownHostsFile=" + ShellWord(s.KnownHosts) + " -o PreferredAuthentications=publickey " + ShellWord(s.Destination) + "`"
 	}
 	return "run `ssh " + strings.Join(quoted(s.Args()), " ") + "` yourself to see why"
 }
