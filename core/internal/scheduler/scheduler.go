@@ -41,7 +41,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
-// Job is one routine as the scheduler sees it.
+// Job is one routine as the scheduler sees it, or a hook (no schedule),
+// for when it's been on.
 type Job struct {
 	Name      string
 	Schedule  string // 5-field cron, local time; empty = by hand only
@@ -110,11 +111,10 @@ func (s *Scheduler) Tick(ctx context.Context) error {
 	now := s.now()
 	var run []due
 	for _, j := range jobs {
+		state.on(j, now)
 		if j.Schedule == "" {
-			delete(state.On, j.Name)
 			continue
 		}
-		state.on(j, now)
 		if !j.Enabled {
 			state.setTime(j.Name, occurrence.Schedule, now)
 			continue

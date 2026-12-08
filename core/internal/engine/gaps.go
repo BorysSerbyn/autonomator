@@ -27,7 +27,7 @@ func (a *App) Gaps(x Runnable, now time.Time) ([]runstatus.Gap, error) {
 // gapsOf are name's gaps now, oldest first, the latest runstatus.MaxGaps
 // (working them out stops there), with the occurrences backfill besides
 // its own backfilled ones (a backfill not made yet). A hook's are its
-// events recorded; a routine's are its occurrences within its window, but
+// events recorded since it was on and stood alone; a routine's are its occurrences within its window, but
 // its latest while it may still run, and its backfilled ones, whenever.
 func (a *App) gapsOf(name string, c RunConfig, backfill []time.Time, now time.Time) ([]runstatus.Gap, error) {
 	if !c.StandsAlone {
@@ -37,15 +37,18 @@ func (a *App) gapsOf(name string, c RunConfig, backfill []time.Time, now time.Ti
 	if err != nil {
 		return nil, err
 	}
-	from := now.Add(-c.CatchUpWindow)
-	if a.IsHook(name) {
-		return history.Gaps(a.Layout.History(), name, from, dismissed)
-	}
-	r, _, err := scheduler.LoadOn(a.Layout.SchedulerState(), name)
+	r, on, err := scheduler.LoadOn(a.Layout.SchedulerState(), name)
 	if err != nil {
 		return nil, err
 	}
+	from := now.Add(-c.CatchUpWindow)
 	r.Since = maxTime(r.Since, from)
+	if a.IsHook(name) {
+		if !on {
+			return []runstatus.Gap{}, nil
+		}
+		return history.Gaps(a.Layout.History(), name, r.Since, dismissed)
+	}
 	to := now
 	for o := range r.Past(now) {
 		if _, stale := occurrence.Stale(o.At, now, c.Staleness); !stale || a.runningFor(name, o.At) {
