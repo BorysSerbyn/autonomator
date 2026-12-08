@@ -1,0 +1,25 @@
+{{define "page"}}<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2f2f7">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>{{with .Title}}{{.}} · {{end}}Autonomator Relay</title>
+<link rel="manifest" href="/static/manifest.webmanifest">
+<link rel="icon" href="/static/icons/logo.png">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="/static/style.css">
+{{if not .SignIn}}<script src="/static/live.js" defer></script>{{end}}
+</head><body{{with .Core.Name}} data-core="{{.}}"{{end}}>{{template "body" .}}</body></html>{{end}}
+
+{{define "bar"}}<header class="bar"><div class="bar-in">
+{{with .Back}}<a class="back" href="{{.Href}}">{{.Text}}</a>{{end}}<span class="spacer"></span><span class="live">Live</span></div></header>{{end}}
+
+{{define "dot"}}<span class="dot {{.}}" role="img" aria-label="{{.}}"></span>{{end}}
+
+{{define "outcome"}}{{with .}}<span class="tag {{outcomeTint .}}">{{.}}</span>{{end}}{{end}}
+
+{{define "trigger"}}{{if and . (ne . "schedule")}}<span class="tag">{{.}}</span>{{end}}{{end}}
+
+{{define "facts"}}{{range .}}<dl class="info"><dt>{{.Label}}</dt><dd>{{.Value}}</dd></dl>{{end}}{{end}}

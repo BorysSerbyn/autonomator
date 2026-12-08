@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -45,7 +46,7 @@ func (r *relay) do(method, path, body string, cookie *http.Cookie, headers ...st
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.RemoteAddr = "192.0.2.7:5000"
 	if body != "" {
-		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
 	for i := 0; i+1 < len(headers); i += 2 {
 		if headers[i] == "RemoteAddr" {
@@ -63,7 +64,7 @@ func (r *relay) do(method, path, body string, cookie *http.Cookie, headers ...st
 }
 
 func (r *relay) signIn(password string, headers ...string) (*http.Response, *http.Cookie) {
-	res := r.do("POST", "/login", `{"name":"me","password":"`+password+`"}`, nil, headers...)
+	res := r.do("POST", "/login", url.Values{"name": {"me"}, "password": {password}}.Encode(), nil, headers...)
 	for _, c := range res.Cookies() {
 		if c.Name == CookieName {
 			return res, c
@@ -77,31 +78,37 @@ func body(res *http.Response) string {
 	return string(b)
 }
 
-// Nothing but signing in answers without a session; a session lasts until
-// signing out or the password changes.
+func redirectsTo(res *http.Response, path string) bool {
+	return res.StatusCode == http.StatusSeeOther && res.Header.Get("Location") == path
+}
+
+// Without a session every page sends to the sign-in, and the change stream
+// refuses; a session lasts until signing out or the password changes.
 func TestSigningIn(t *testing.T) {
 	r := newRelay(t, &Server{})
-	if res := r.do("GET", "/api/cores", "", nil); res.StatusCode != http.StatusUnauthorized || res.Header.Get("Cache-Control") != "no-store" {
-		t.Fatalf("%d", res.StatusCode)
+	for _, path := range []string{"/", "/cores/homelab", "/cores/homelab/runs/a/b", "/nothing"} {
+		if res := r.do("GET", path, "", nil); !redirectsTo(res, "/login") {
+			t.Fatalf("%s: %d %s", path, res.StatusCode, res.Header.Get("Location"))
+		}
 	}
-	if res := r.do("GET", "/api/events", "", &http.Cookie{Name: CookieName, Value: "made-up"}); res.StatusCode != http.StatusUnauthorized {
+	if res := r.do("GET", "/events", "", &http.Cookie{Name: CookieName, Value: "made-up"}); res.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("%d", res.StatusCode)
 	}
 	res, cookie := r.signIn("correct horse battery")
-	if res.StatusCode != http.StatusOK || cookie == nil || !cookie.HttpOnly || cookie.Secure || cookie.SameSite != http.SameSiteStrictMode ||
+	if !redirectsTo(res, "/") || cookie == nil || !cookie.HttpOnly || cookie.Secure || cookie.SameSite != http.SameSiteStrictMode ||
 		cookie.MaxAge != 30*24*3600 || cookie.Path != "/" || len(cookie.Value) != 43 {
 		t.Fatalf("%d %+v", res.StatusCode, cookie)
 	}
 	if !strings.Contains(r.log.String(), "me signed in from 192.0.2.7") {
 		t.Errorf("log: %s", r.log.String())
 	}
-	if res := r.do("GET", "/api/nothing", "", cookie); res.StatusCode != http.StatusNotFound {
+	if res := r.do("GET", "/nothing", "", cookie); res.StatusCode != http.StatusNotFound || res.Header.Get("Cache-Control") != "no-store" {
 		t.Fatalf("signed in: %d", res.StatusCode)
 	}
-	if res := r.do("POST", "/logout", "", cookie); res.StatusCode != http.StatusNoContent || res.Cookies()[0].MaxAge >= 0 {
+	if res := r.do("POST", "/logout", "", cookie); !redirectsTo(res, "/login") || res.Cookies()[0].MaxAge >= 0 {
 		t.Fatalf("logout %d", res.StatusCode)
 	}
-	if res := r.do("GET", "/api/nothing", "", cookie); res.StatusCode != http.StatusUnauthorized {
+	if res := r.do("GET", "/", "", cookie); !redirectsTo(res, "/login") {
 		t.Fatalf("after signing out: %d", res.StatusCode)
 	}
 
@@ -109,11 +116,31 @@ func TestSigningIn(t *testing.T) {
 	var u auth.Users
 	_ = u.SetPassword("me", auth.Admin, "another horse battery")
 	_ = u.Save(r.users)
-	if res := r.do("GET", "/api/nothing", "", cookie); res.StatusCode != http.StatusUnauthorized {
+	if res := r.do("GET", "/", "", cookie); !redirectsTo(res, "/login") {
 		t.Fatalf("after the password changed: %d", res.StatusCode)
 	}
-	if res := r.do("POST", "/login", "name=me&password=x", nil, "Content-Type", "application/x-www-form-urlencoded"); res.StatusCode != http.StatusBadRequest {
-		t.Fatalf("a form: %d", res.StatusCode)
+	res, cookie = r.signIn("correct horse battery")
+	if b := body(res); res.StatusCode != http.StatusUnauthorized || cookie != nil || !strings.Contains(b, "Wrong name or password.") || !strings.Contains(b, `value="me"`) {
+		t.Fatalf("%d %s", res.StatusCode, b)
+	}
+}
+
+// A POST from another site is refused; from the relay's own pages, or from
+// no browser, it isn't.
+func TestCrossSitePostsAreRefused(t *testing.T) {
+	r := newRelay(t, &Server{})
+	for _, headers := range [][]string{{"Sec-Fetch-Site", "cross-site"}, {"Origin", "https://evil.example"}} {
+		if res, cookie := r.signIn("correct horse battery", headers...); res.StatusCode != http.StatusForbidden || cookie != nil {
+			t.Errorf("%v: %d", headers, res.StatusCode)
+		}
+		if res := r.do("POST", "/logout", "", nil, headers...); res.StatusCode != http.StatusForbidden {
+			t.Errorf("%v: logout %d", headers, res.StatusCode)
+		}
+	}
+	for _, headers := range [][]string{{"Sec-Fetch-Site", "same-origin"}, {"Origin", "http://example.com"}, nil} {
+		if res, _ := r.signIn("correct horse battery", headers...); !redirectsTo(res, "/") {
+			t.Errorf("%v: %d", headers, res.StatusCode)
+		}
 	}
 }
 
@@ -144,10 +171,10 @@ func TestFailedSignInsAreSlowed(t *testing.T) {
 		t.Fatalf("%d logged: %s", n, r.log.String())
 	}
 	res, cookie := r.signIn("correct horse battery")
-	if res.StatusCode != http.StatusTooManyRequests || res.Header.Get("Retry-After") != "1" || cookie != nil {
+	if res.StatusCode != http.StatusTooManyRequests || res.Header.Get("Retry-After") != "1" || cookie != nil || !strings.Contains(body(res), "try again later") {
 		t.Fatalf("%d %q", res.StatusCode, res.Header.Get("Retry-After"))
 	}
-	if res, _ := r.signIn("correct horse battery", "RemoteAddr", "203.0.113.5:1"); res.StatusCode != http.StatusOK {
+	if res, _ := r.signIn("correct horse battery", "RemoteAddr", "203.0.113.5:1"); !redirectsTo(res, "/") {
 		t.Fatalf("another address: %d %s", res.StatusCode, body(res))
 	}
 }

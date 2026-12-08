@@ -1,0 +1,8 @@
+{{define "body"}}<div class="signin"><form class="box" method="post" action="/login">
+<img class="logo" src="/static/icons/logo.png" alt="Autonomator">
+<h1>Autonomator Relay</h1><p class="lede">Your cores, read-only</p>
+<div class="card"><input class="field" name="name" placeholder="Name" autocomplete="username" autocapitalize="none" required value="{{.Name}}">
+<input class="field" name="password" type="password" placeholder="Password" autocomplete="current-password" required></div>
+{{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+<button class="btn">Sign In</button>
+<p class="foot">You stay signed in on this device for 30 days.</p></form></div>{{end}}
