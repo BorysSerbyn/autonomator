@@ -1168,40 +1168,6 @@ components:
         - id
         - text
       type: object
-    Migration:
-      additionalProperties: false
-      description: Migration is what `migrate` did.
-      properties:
-        from:
-          description: |-
-            From is the app's former name (its own, when only its other names
-            changed); empty when it was never renamed (nothing to do).
-          type: string
-        steps:
-          items:
-            $ref: '#/components/schemas/MigrationStep'
-          type: array
-      required:
-        - steps
-      type: object
-    MigrationStep:
-      additionalProperties: false
-      description: MigrationStep is what one step of moving a former install did.
-      properties:
-        did:
-          description: Did says what it moved or changed; empty when there was nothing to do.
-          type: string
-        problem:
-          description: Problem says what's left, and why; empty when nothing is.
-          type: string
-        step:
-          description: |-
-            Step is which: data, secrets, statusline, claude-code (its MCP
-            server), codex (its MCP server).
-          type: string
-      required:
-        - step
-      type: object
     ModelUsage:
       additionalProperties: false
       description: ModelUsage is one model's weekly limit.

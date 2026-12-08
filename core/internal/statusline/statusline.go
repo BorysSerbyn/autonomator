@@ -56,15 +56,6 @@ func Installed(f Format) (bool, error) {
 	return strings.HasSuffix(strings.TrimSpace(f.command(sl)), Marker), nil
 }
 
-// Command is the command Claude Code's status line runs ("" when there's none).
-func Command(f Format) (string, error) {
-	sl, err := statusLineOf(f)
-	if err != nil || sl == nil {
-		return "", err
-	}
-	return f.command(sl), nil
-}
-
 // Install makes Claude Code's status line run command (the app's), saving the
 // one I had in savedPath to run and to restore. Already installed, it only
 // updates the command (e.g. the app moved), keeping what was saved.

@@ -189,10 +189,7 @@ jobs:
           pattern: "{macos,linux-*,windows-amd64}"
           merge-multiple: true
       # install.sh and install.ps1 too: the one-line installs download the latest release's.
-      # The artifacts also under the app's former name (former.env's FORMER_FOLDER),
-      # for installs under it to update: drop the step once none is left
-      # (scripts/legacy-assets.sh says when).
-      - run: cp install.sh install.ps1 dist/ && scripts/legacy-assets.sh dist && cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS
+      - run: cp install.sh install.ps1 dist/ && cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}

@@ -9,9 +9,6 @@ SHELL := /bin/bash
 # The app's installer. Its NAME, COMMAND and FOLDER name the app here as they
 # do in the binary (automator.App) and when installing, so they agree.
 INSTALL_SH    ?= $(CURDIR)/install.sh
-# The names the app had before it was renamed, when it was (an app that never
-# was has no such file): FORMER_NAME, FORMER_COMMAND, FORMER_FOLDER
-FORMER_ENV    ?= $(dir $(INSTALL_SH))former.env
 # The app's Windows installer, when it has a Windows version (experimental:
 # docs/Spec/Requirements/Technical/Distribution.md); an app without one makes no Windows package
 INSTALL_PS1   ?= $(dir $(INSTALL_SH))install.ps1
@@ -64,19 +61,6 @@ install_var = $(shell sed -n 's/^$(1)=//p' "$(INSTALL_SH)" | tr -d '"')
 APP_NAME  := $(call install_var,NAME)
 CLI       := $(call install_var,COMMAND)
 FOLDER    := $(call install_var,FOLDER)
-# The names the app had before it was renamed (FORMER_ENV; empty: never), and
-# the identifiers they gave it, derived as the app's own are below: the
-# installer moves an install made under them to these (install.env's
-# FORMER_*), and so does the binary (`<CLI> migrate`)
-# A former name left unset, or the same as the app's, was kept (a rename of
-# the name only keeps the command and folder): empty, so nothing derived
-# from it moves.
-former_var = $(if $(wildcard $(FORMER_ENV)),$(shell sed -n 's/^$(1)=//p' "$(FORMER_ENV)" | tr -d '"'))
-changed = $(if $(and $(findstring x$(1)x,x$(2)x),$(findstring x$(2)x,x$(1)x)),,$(1))
-FORMER_NAME   := $(call changed,$(call former_var,FORMER_NAME),$(APP_NAME))
-FORMER_CLI    := $(call changed,$(call former_var,FORMER_COMMAND),$(CLI))
-FORMER_FOLDER := $(call changed,$(call former_var,FORMER_FOLDER),$(FOLDER))
-FORMER_BUNDLE_ID := $(if $(FORMER_CLI),$(BUNDLE_PREFIX).$(FORMER_CLI))
 SIGN_IDENTITY ?= $(APP_NAME) Dev
 
 BUNDLE_ID := $(BUNDLE_PREFIX).$(CLI)
@@ -99,19 +83,10 @@ UI_BIN     = $(shell cd automator-ui && swift build -c release --scratch-path $(
 AUTOMATOR := github.com/BorysSerbyn/autonomator/core/automator
 COMMON_LDFLAGS := -s -w -X "$(AUTOMATOR).version=$(VERSION)" -X "$(AUTOMATOR).sourceDir=$(SOURCE_DIR)" \
              -X "$(AUTOMATOR).bundlePrefix=$(BUNDLE_PREFIX)" -X "$(AUTOMATOR).releaseAPI=$(RELEASE_API)" \
-             -X "$(AUTOMATOR).releaseWeb=$(RELEASE_WEB)" -X "$(AUTOMATOR).formerName=$(FORMER_NAME)" \
-             -X "$(AUTOMATOR).formerCommand=$(FORMER_CLI)" -X "$(AUTOMATOR).formerFolder=$(FORMER_FOLDER)"
+             -X "$(AUTOMATOR).releaseWeb=$(RELEASE_WEB)"
 LDFLAGS   := $(COMMON_LDFLAGS) -X "$(AUTOMATOR).templatesDir=../Resources/templates"
 LINUX_LDFLAGS := $(COMMON_LDFLAGS) -X "$(AUTOMATOR).templatesDir=../share/$(FOLDER)/templates"
 
-# The former names, and what derives from them on every OS (empty: none)
-define FORMER_INSTALL_ENV
-FORMER_NAME="$(FORMER_NAME)"
-FORMER_COMMAND=$(FORMER_CLI)
-FORMER_FOLDER=$(FORMER_FOLDER)
-FORMER_BUNDLE_ID=$(FORMER_BUNDLE_ID)
-FORMER_KEYCHAIN_SERVICE=$(FORMER_BUNDLE_ID)
-endef
 # What the installer (scripts/install-app.sh) needs to know about the build
 define MACOS_INSTALL_ENV
 OS=macos
@@ -123,9 +98,6 @@ BUNDLE_ID=$(BUNDLE_ID)
 UI_LABEL=$(UI_LABEL)
 SCHED_LABEL=$(SCHED_LABEL)
 KEYCHAIN_SERVICE=$(BUNDLE_ID)
-$(FORMER_INSTALL_ENV)
-FORMER_UI_LABEL=$(if $(FORMER_CLI),$(FORMER_BUNDLE_ID).ui)
-FORMER_SCHED_LABEL=$(if $(FORMER_CLI),$(FORMER_BUNDLE_ID).scheduler)
 endef
 define LINUX_INSTALL_ENV
 OS=linux
@@ -137,9 +109,6 @@ BUNDLE_ID=$(BUNDLE_ID)
 UI_LABEL=$(LINUX_UI_LABEL)
 SCHED_LABEL=$(LINUX_SCHED_LABEL)
 KEYCHAIN_SERVICE=$(BUNDLE_ID)
-$(FORMER_INSTALL_ENV)
-FORMER_UI_LABEL=$(if $(FORMER_CLI),$(FORMER_CLI)-tray.desktop)
-FORMER_SCHED_LABEL=$(if $(FORMER_CLI),$(FORMER_CLI)-scheduler.service)
 endef
 define WINDOWS_INSTALL_ENV
 OS=windows
@@ -152,10 +121,6 @@ UI_LABEL=$(CLI)-tray
 SCHED_LABEL=$(CLI)-scheduler
 URL_SCHEME=$(CLI)-tray
 KEYCHAIN_SERVICE=$(BUNDLE_ID)
-$(FORMER_INSTALL_ENV)
-FORMER_UI_LABEL=$(if $(FORMER_CLI),$(FORMER_CLI)-tray)
-FORMER_SCHED_LABEL=$(if $(FORMER_CLI),$(FORMER_CLI)-scheduler)
-FORMER_URL_SCHEME=$(if $(FORMER_CLI),$(FORMER_CLI)-tray)
 endef
 export MACOS_INSTALL_ENV LINUX_INSTALL_ENV WINDOWS_INSTALL_ENV
 

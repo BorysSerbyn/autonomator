@@ -294,13 +294,13 @@ EOF
     public --version "v$v" --yes --files-only </dev/null
     "$cli" uninstall --purge --yes
     grep -qx "/[^ ]*/releases/latest" "$sandbox/requests.log" || fail "install.sh didn't ask for the latest release"
-    # From a repository's former name (renamed: GitHub redirects its pages).
+    # From a renamed repository (GitHub redirects its pages).
     sed "s|^REPO=.*|REPO=renamed/before|" "$sandbox/install-public.sh" > "$sandbox/install-renamed.sh"
     PATH="$sandbox/fakebin:$PATH" bash "$sandbox/install-renamed.sh" --yes --files-only </dev/null ||
-      fail "install.sh didn't install the latest release from the repository's former name"
+      fail "install.sh didn't install the latest release from a renamed repository"
     "$cli" version >/dev/null
     "$cli" uninstall --purge --yes
-    grep -qx "/renamed/before/releases/latest" "$sandbox/requests.log" || fail "install.sh didn't ask the former name"
+    grep -qx "/renamed/before/releases/latest" "$sandbox/requests.log" || fail "install.sh didn't ask the renamed repository"
     grep -q "/releases/download/v$v/$base$" "$sandbox/requests.log" || fail "install.sh didn't download $base"
 
     refused "a release without this machine's download" "release v0.0.1 has no" --version v0.0.1

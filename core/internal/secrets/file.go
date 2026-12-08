@@ -5,9 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"maps"
 	"os"
-	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 )
@@ -56,12 +54,4 @@ func (f file) Delete(key string) error {
 		delete(m, key)
 		return nil
 	})
-}
-
-func (f file) Keys() ([]string, error) {
-	m, err := readFile(f.path)
-	if err != nil {
-		return nil, err
-	}
-	return slices.Sorted(maps.Keys(m)), nil
 }

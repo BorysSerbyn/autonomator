@@ -4,7 +4,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 	"unsafe"
@@ -38,8 +37,6 @@ type credentials interface {
 	read(target string) ([]byte, error) // ErrNotFound when there's none
 	write(target, user string, blob []byte) error
 	delete(target string) error // ErrNotFound when there's none
-	// targets lists the targets matching filter ("<prefix>*").
-	targets(filter string) ([]string, error)
 }
 
 func (c CredentialManager) target(key string) string { return c.Service + ":" + key }
@@ -122,30 +119,6 @@ func (c CredentialManager) Delete(key string) error {
 	return nil
 }
 
-// Keys implements Lister: the keys of the service's credentials (a value
-// kept in parts is one key).
-func (c CredentialManager) Keys() ([]string, error) {
-	targets, err := credStore.targets(c.Service + ":*")
-	if err != nil {
-		return nil, fmt.Errorf("credential manager list: %w", err)
-	}
-	all := map[string]bool{}
-	for _, t := range targets {
-		all[t] = true
-	}
-	var keys []string
-	for _, t := range targets {
-		if base, n, ok := strings.Cut(t, "#"); ok && all[base] {
-			if _, err := strconv.Atoi(n); err == nil {
-				continue // a part of base's value
-			}
-		}
-		keys = append(keys, strings.TrimPrefix(t, c.Service+":"))
-	}
-	slices.Sort(keys)
-	return keys, nil
-}
-
 // parts is how many parts the value at target is kept in (0: none).
 func (c CredentialManager) parts(target string) int {
 	b, err := credStore.read(target)
@@ -176,7 +149,6 @@ var (
 	procCredWriteW = advapi32.NewProc("CredWriteW")
 	procCredDelete = advapi32.NewProc("CredDeleteW")
 	procCredFree   = advapi32.NewProc("CredFree")
-	procCredEnum   = advapi32.NewProc("CredEnumerateW")
 )
 
 const (
@@ -254,28 +226,4 @@ func (winCredentials) delete(target string) error {
 		return err
 	}
 	return nil
-}
-
-func (winCredentials) targets(filter string) ([]string, error) {
-	f, err := windows.UTF16PtrFromString(filter)
-	if err != nil {
-		return nil, err
-	}
-	var count uint32
-	var creds **credential
-	r, _, err := procCredEnum.Call(uintptr(unsafe.Pointer(f)), 0, uintptr(unsafe.Pointer(&count)), uintptr(unsafe.Pointer(&creds)))
-	if r == 0 {
-		if errors.Is(err, windows.ERROR_NOT_FOUND) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	defer procCredFree.Call(uintptr(unsafe.Pointer(creds))) //nolint:errcheck // CredFree returns nothing
-	var out []string
-	for _, c := range unsafe.Slice(creds, count) {
-		if c.Type == credTypeGeneric {
-			out = append(out, windows.UTF16PtrToString(c.TargetName))
-		}
-	}
-	return out, nil
 }

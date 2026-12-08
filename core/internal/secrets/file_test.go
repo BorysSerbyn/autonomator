@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"sync"
 	"testing"
 )
@@ -17,9 +16,6 @@ func TestFileStore(t *testing.T) {
 	if _, err := f.Get("a"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("Get from no file: %v", err)
 	}
-	if keys, err := f.(Lister).Keys(); err != nil || len(keys) != 0 {
-		t.Fatalf("Keys of no file: %v %v", keys, err)
-	}
 	if err := f.Set("b", "two\nlines"); err != nil {
 		t.Fatal(err)
 	}
@@ -28,9 +24,6 @@ func TestFileStore(t *testing.T) {
 	}
 	if v, err := f.Get("b"); err != nil || v != "two\nlines" {
 		t.Fatalf("Get b = %q, %v", v, err)
-	}
-	if keys, _ := f.(Lister).Keys(); !slices.Equal(keys, []string{"a", "b"}) {
-		t.Fatalf("Keys = %v", keys)
 	}
 	if err := f.Delete("a"); err != nil {
 		t.Fatal(err)
@@ -65,7 +58,9 @@ func TestFileStoreKeepsConcurrentWrites(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	if got, _ := f.(Lister).Keys(); !slices.Equal(got, keys) {
-		t.Errorf("Keys = %v", got)
+	for _, k := range keys {
+		if v, err := f.Get(k); err != nil || v != k {
+			t.Errorf("%s = %q, %v", k, v, err)
+		}
 	}
 }
