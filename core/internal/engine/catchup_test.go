@@ -61,7 +61,7 @@ func TestCatchUpTakes20InBatchesOf5(t *testing.T) {
 	a := testApp(t)
 	x := writeGapsRoutine(t, a, "timesheet", "automator.schedule: \"0 * * * *\"\nautomator.each-run: stands-alone\n")
 	occ := missedSlots(t, a, "timesheet", 23)
-	if take, left, err := a.CatchUpPlan(x, time.Now()); err != nil || len(take) != 20 || left != 3 || take[0].Occurrence != occ[0] {
+	if take, left, err := a.CatchUpPlan(x, Backfill{}, time.Now()); err != nil || len(take) != 20 || left != 3 || take[0].Occurrence != occ[0] {
 		t.Fatalf("plan: %d %d %v", len(take), left, err)
 	}
 
@@ -99,7 +99,7 @@ func TestCatchUpTakes20InBatchesOf5(t *testing.T) {
 		}
 		return nil
 	})
-	res, err := a.CatchUp(context.Background(), x, nil)
+	res, err := a.CatchUp(context.Background(), x, Backfill{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +156,7 @@ func TestCatchUpStop(t *testing.T) {
 		<-ctx.Done()
 		return context.Cause(ctx)
 	})
-	res, err := a.CatchUp(context.Background(), x, nil)
+	res, err := a.CatchUp(context.Background(), x, Backfill{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +223,7 @@ func TestCatchUpHookReplaysAndStaysGreen(t *testing.T) {
 	was := turnPoll
 	turnPoll = time.Millisecond // its runs take turns
 	t.Cleanup(func() { turnPoll = was })
-	res, err := a.CatchUp(context.Background(), x, nil)
+	res, err := a.CatchUp(context.Background(), x, Backfill{}, nil)
 	if err != nil || res.Done != 1 || res.Failed != 1 {
 		t.Fatalf("%+v %v", res, err)
 	}
@@ -259,7 +259,43 @@ func TestCatchUpWaitsForItsLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	time.AfterFunc(10*time.Millisecond, unlock)
-	if _, err := a.CatchUp(context.Background(), x, nil); err != nil {
+	if _, err := a.CatchUp(context.Background(), x, Backfill{}, nil); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A backfill takes its schedule's slots on the days given and the times
+// given, off its schedule too, that no success or dismissal closed, oldest
+// first, whatever its each-run; the future is refused.
+func TestBackfillPlan(t *testing.T) {
+	a := testApp(t)
+	x := writeGapsRoutine(t, a, "login", "automator.schedule: \"0 9,17 * * *\"\n")
+	now := time.Now()
+	d := now.AddDate(0, 0, -3)
+	day := time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, time.Local)
+	days, err := ParseBackfill(day.Format("2006-01-02"), day.AddDate(0, 0, 1).Format("2006-01-02"), []string{day.Add(-3 * time.Hour).Format("2006-01-02T15:04")}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recordRun(a, "login", trigger.New(trigger.Backfill, day.Add(9*time.Hour)), runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeSuccess}, nil)
+	recordRun(a, "login", trigger.New(trigger.Schedule, day.Add(17*time.Hour)), runstatus.Run{StartedAt: day.Add(17 * time.Hour), Outcome: runstatus.OutcomeFailed}, nil)
+	take, left, err := a.CatchUpPlan(x, days, now)
+	if err != nil || left != 0 || len(take) != 4 || !take[0].At.Equal(day.Add(-3*time.Hour)) || take[1].Outcome != runstatus.OutcomeFailed || take[2].Run != "" ||
+		!take[3].At.Equal(day.AddDate(0, 0, 1).Add(17*time.Hour)) {
+		t.Fatalf("plan: %+v %d %v", take, left, err)
+	}
+	if err := a.CheckCatchUp(x, days); err != nil {
+		t.Fatalf("a backfill of one whose runs supersede: %v", err)
+	}
+	if err := a.CheckCatchUp(x, Backfill{}); err == nil {
+		t.Fatal("caught up one whose runs supersede")
+	}
+	every := writeGapsRoutine(t, a, "every", "automator.schedule: \"* * * * *\"\n")
+	month, _ := ParseBackfill(now.AddDate(0, 0, -30).Format("2006-01-02"), "", nil, now)
+	if _, _, err := a.CatchUpPlan(every, month, now); err == nil {
+		t.Fatal("backfilled more than 1000 occurrences")
+	}
+	if _, err := ParseBackfill("", "", []string{now.Add(time.Hour).Format("2006-01-02T15:04")}, now); err == nil {
+		t.Fatal("a day after today")
 	}
 }

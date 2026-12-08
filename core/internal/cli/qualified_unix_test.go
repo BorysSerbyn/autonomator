@@ -254,8 +254,8 @@ func TestRemoteActions(t *testing.T) {
 	if dry.Started != nil || dry.Program == nil || !dry.Program.DryRun || dry.Kind != "program" {
 		t.Fatalf("a remote dry run: %+v", dry)
 	}
-	if out, err := cli(t, cfg, "run", "homelab:backup", "--date", "2999-01-01"); err == nil || !strings.Contains(out, "homelab") || !strings.Contains(out, "2999-01-01") {
-		t.Fatalf("--date didn't reach the remote: %v %s", err, out)
+	if out, err := cli(t, cfg, "routines", "backfill", "homelab:backup", "--from", "2026-01-01", "--dry-run"); err == nil || !strings.Contains(out, "backup has no schedule") {
+		t.Fatalf("backfill didn't reach the remote: %v %s", err, out)
 	}
 	if err := os.WriteFile(slow, nil, 0o600); err != nil {
 		t.Fatal(err)

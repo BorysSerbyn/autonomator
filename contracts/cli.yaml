@@ -72,7 +72,7 @@ commands:
     flags:
       - name: --dry-run
         type: bool
-        usage: list the gaps it would take, in order, without running them
+        usage: list what it would take, in order, without running it
       - name: --json
         type: bool
         usage: machine-readable output
@@ -560,13 +560,36 @@ commands:
   - command: remotes remove
     usage: autono remotes remove <name>
     summary: Remove a remote, and what was kept of it here
+  - command: routines backfill
+    usage: autono routines backfill <routine> [flags]
+    summary: Run a routine as of past times (before it existed, or outside its schedule) as a catch-up does
+    example: |-
+      autono routines backfill timesheet --from 2026-11-16 --to 2026-11-20
+      autono routines backfill timesheet --at 2026-11-21T09:00   # a Saturday, off its schedule
+    flags:
+      - name: --at
+        type: stringSlice
+        usage: a time to run as of, YYYY-MM-DDTHH:MM, on its schedule or not (repeatable)
+      - name: --dry-run
+        type: bool
+        usage: list what it would take, in order, without running it
+      - name: --from
+        type: string
+        usage: the first day of its schedule's slots, YYYY-MM-DD
+      - name: --json
+        type: bool
+        usage: machine-readable output
+      - name: --to
+        type: string
+        usage: 'the last day, YYYY-MM-DD (default: --from)'
+    jsonOutput: cli/routines-backfill.schema.json
   - command: routines catch-up
     usage: autono routines catch-up <routine> [flags]
     summary: Run the oldest 20 gaps of a routine whose runs stand alone, in the background, in batches of 5
     flags:
       - name: --dry-run
         type: bool
-        usage: list the gaps it would take, in order, without running them
+        usage: list what it would take, in order, without running it
       - name: --json
         type: bool
         usage: machine-readable output
@@ -751,11 +774,7 @@ commands:
     example: |-
       autono run standup --dry-run   # everything except posting
       autono run standup
-      autono run weekly-report --date 2026-11-16   # as if it were Mon Nov 16
     flags:
-      - name: --date
-        type: string
-        usage: 'run as of this day, YYYY-MM-DD (today or earlier): a backfill'
       - name: --dry-run
         type: bool
         usage: intercept every side-effecting tool call (nothing is posted or written); a program that writes gets --dry-run
@@ -887,9 +906,6 @@ commands:
     usage: autono start <routine> [flags]
     summary: 'Start a routine''s run (either kind) in the background and return at once (frontends: run now)'
     flags:
-      - name: --date
-        type: string
-        usage: 'run as of this day, YYYY-MM-DD (today or earlier): a backfill'
       - name: --dry-run
         type: bool
         usage: intercept every side-effecting tool call (nothing is posted or written); a program that writes gets --dry-run

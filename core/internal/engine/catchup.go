@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"sync"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/scheduler"
 	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 )
 
@@ -25,10 +27,62 @@ const (
 	CatchUpBatch = 5
 )
 
-// CatchUpPlan is what catching x up would take now: its oldest gaps, at
-// most CatchUpMax, and how many are left beyond them.
-func (a *App) CatchUpPlan(x Runnable, now time.Time) (take []runstatus.Gap, left int, err error) {
-	gaps, err := a.Gaps(x, now)
+// Backfill is the occurrences a backfill makes: its schedule's slots on the
+// days From to To (local midnights), and the times At, whether its schedule
+// has them or not. Zero is a catch-up of its gaps.
+type Backfill struct {
+	From, To time.Time
+	At       []time.Time
+}
+
+// IsZero says it's no backfill: a catch-up of gaps.
+func (b Backfill) IsZero() bool { return b.From.IsZero() && len(b.At) == 0 }
+
+// ParseBackfill is the backfill of the days from to to (YYYY-MM-DD; to
+// empty: from alone; both empty: none) and the times at, none after now.
+func ParseBackfill(from, to string, at []string, now time.Time) (Backfill, error) {
+	var b Backfill
+	for _, s := range at {
+		t, ok := parseLocal(s)
+		if !ok {
+			return b, fmt.Errorf("--at %q: use YYYY-MM-DDTHH:MM", s)
+		}
+		b.At = append(b.At, t)
+	}
+	if from == "" && to != "" {
+		return b, errors.New("--to needs --from")
+	}
+	if from != "" {
+		var err error
+		if b.From, err = time.ParseInLocation("2006-01-02", from, time.Local); err != nil {
+			return b, fmt.Errorf("--from %q: use YYYY-MM-DD", from)
+		}
+		b.To = b.From
+		if to != "" {
+			if b.To, err = time.ParseInLocation("2006-01-02", to, time.Local); err != nil || b.To.Before(b.From) {
+				return b, fmt.Errorf("--to %q: use YYYY-MM-DD, from --from on", to)
+			}
+		}
+	}
+	if b.IsZero() {
+		return b, errors.New("say which: --from (and --to), or --at")
+	}
+	if b.From.After(now) || slices.ContainsFunc(b.At, func(t time.Time) bool { return t.After(now) }) {
+		return b, errors.New("a backfill can't be in the future")
+	}
+	return b, nil
+}
+
+// CatchUpPlan is what catching x up would take now, the oldest first, at
+// most CatchUpMax, and how many are left beyond them: its gaps, or a
+// backfill's occurrences that no success or dismissal closed.
+func (a *App) CatchUpPlan(x Runnable, b Backfill, now time.Time) (take []runstatus.Gap, left int, err error) {
+	var gaps []runstatus.Gap
+	if b.IsZero() {
+		gaps, err = a.Gaps(x, now)
+	} else {
+		gaps, err = a.backfill(x, b, now)
+	}
 	if err != nil {
 		return nil, 0, err
 	}
@@ -39,6 +93,31 @@ func (a *App) CatchUpPlan(x Runnable, now time.Time) (take []runstatus.Gap, left
 		gaps = []runstatus.Gap{}
 	}
 	return gaps, 0, nil
+}
+
+func (a *App) backfill(x Runnable, b Backfill, now time.Time) ([]runstatus.Gap, error) {
+	at := slices.Clone(b.At)
+	if !b.From.IsZero() {
+		c, err := x.runConfig(a)
+		if err != nil {
+			return nil, err
+		}
+		sched, err := scheduler.Parse(c.Schedule)
+		if c.Schedule == "" || err != nil {
+			return nil, fmt.Errorf("%s has no schedule to take days of: give times with --at", x.Name())
+		}
+		end := b.To.AddDate(0, 0, 1).Add(-time.Nanosecond)
+		if end.After(now) {
+			end = now
+		}
+		slots, more := scheduler.Slots(sched, b.From.Add(-time.Nanosecond), end, runstatus.MaxGaps)
+		if more {
+			return nil, fmt.Errorf("more than %d occurrences of %s on those days: backfill fewer", runstatus.MaxGaps, x.Name())
+		}
+		at = append(at, slots...)
+	}
+	slices.SortFunc(at, time.Time.Compare)
+	return history.Open(a.Layout.History(), x.Name(), slices.CompactFunc(at, time.Time.Equal))
 }
 
 // CatchingUp says whether a catch-up of name is running (its process
@@ -57,14 +136,15 @@ func (a *App) CatchingUp(name string) bool {
 }
 
 // CheckCatchUp is why x can't be caught up now, before it starts: its runs
-// supersede, it's catching up already, or it couldn't run (untrusted, not
-// ready; its watcher's problems don't matter: the events are kept).
-func (a *App) CheckCatchUp(x Runnable) error {
+// supersede (a backfill doesn't mind), it's catching up already, or
+// it couldn't run (untrusted, not ready; its watcher's problems don't
+// matter: the events are kept).
+func (a *App) CheckCatchUp(x Runnable, b Backfill) error {
 	c, err := x.runConfig(a)
 	if err != nil {
 		return err
 	}
-	if !c.StandsAlone {
+	if !c.StandsAlone && b.IsZero() {
 		return errSupersedes(x.Name())
 	}
 	if a.CatchingUp(x.Name()) {
@@ -107,7 +187,7 @@ var catchUpRun = func(ctx context.Context, a *App, x Runnable, o RunOptions) err
 	return err
 }
 
-// CatchUp runs x's oldest gaps (CatchUpPlan's) as they would have run, in
+// CatchUp runs what CatchUpPlan takes as they would have run, in
 // batches of CatchUpBatch, one batch after another: each through the usual
 // path (its turn, trust, the usage limit warned about), a routine as of its
 // occurrence's time, a hook with the events kept. Every one is tried: one
@@ -115,8 +195,8 @@ var catchUpRun = func(ctx context.Context, a *App, x Runnable, o RunOptions) err
 // never as its last run. Run status shows it while it runs (catchingUp);
 // `stop` ends it, and the gaps not yet run stay gaps. It ends with one
 // notification. One started while another runs waits for it, then takes
-// the gaps left.
-func (a *App) CatchUp(ctx context.Context, x Runnable, log io.Writer) (CaughtUp, error) {
+// what's left.
+func (a *App) CatchUp(ctx context.Context, x Runnable, b Backfill, log io.Writer) (CaughtUp, error) {
 	name := x.Name()
 	unlock, err := filelock.Lock(a.Layout.CatchUpLock(name), true)
 	if err != nil {
@@ -124,7 +204,7 @@ func (a *App) CatchUp(ctx context.Context, x Runnable, log io.Writer) (CaughtUp,
 	}
 	defer unlock()
 	started := time.Now()
-	take, _, err := a.CatchUpPlan(x, started)
+	take, _, err := a.CatchUpPlan(x, b, started)
 	if err != nil {
 		return CaughtUp{}, err
 	}

@@ -91,19 +91,17 @@ func Parse(expr string) (cron.Schedule, error) {
 	return cron.ParseStandard(expr)
 }
 
-// FirstOn is the schedule's first slot on day's date (local), or zero if it
-// has none that day or the expression is invalid.
-func FirstOn(expr string, day time.Time) time.Time {
-	s, err := Parse(expr)
-	if err != nil {
-		return time.Time{}
+// Slots are the schedule's first n slots in (after, to], oldest first, and
+// whether it has more there: it never looks past the n+1st.
+func Slots(sched cron.Schedule, after, to time.Time, n int) ([]time.Time, bool) {
+	var slots []time.Time
+	for t := sched.Next(after); !t.After(to); t = sched.Next(t) {
+		if len(slots) == n {
+			return slots, true
+		}
+		slots = append(slots, t)
 	}
-	start := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, day.Location())
-	t := s.Next(start.Add(-time.Nanosecond))
-	if !t.Before(start.AddDate(0, 0, 1)) {
-		return time.Time{}
-	}
-	return t
+	return slots, false
 }
 
 // Next is the next time the schedule fires after t, or zero for an invalid one.
@@ -296,19 +294,20 @@ const MaxMissed = 1000
 
 // missedSlots are the slots after after, back to window before now, that
 // come before the latest one (latestSlot's to handle): the latest MaxMissed
-// of them.
+// of them. It counts them first, so it never holds more.
 func missedSlots(sched cron.Schedule, after, now time.Time, window time.Duration) []time.Time {
 	if from := now.Add(-window); after.Before(from) {
 		after = from
 	}
-	var slots []time.Time
+	n := 0
 	for t := sched.Next(after); !t.After(now); t = sched.Next(t) {
-		slots = append(slots, t)
+		n++
 	}
-	if len(slots) == 0 {
-		return nil
+	for skip := n - 1 - MaxMissed; skip > 0; skip-- {
+		after = sched.Next(after)
 	}
-	return slots[max(0, len(slots)-1-MaxMissed) : len(slots)-1]
+	slots, _ := Slots(sched, after, now, min(n-1, MaxMissed))
+	return slots
 }
 
 // latestSlot is the most recent firing in (after, now], or zero.

@@ -242,7 +242,6 @@ Back to [[Home]]. See also [[Spec/Requirements/Functional/Functional Requirement
 
 ## Runs
 - **Occurrences**: every run carries what triggered it: kind (`schedule`, `manual`, `backfill`, `event`), a unique ID, the time it's for, optional data (a hook's events). Routines get it as the `trigger` input, and `today`/`since`/`now` are computed from its time (a scheduled run's `now` is its slot). Run status (`lastRun.trigger`, `lastRun.for`) and history (`trigger`, `triggerId`, `for`, `occurrence`: the time it's for in RFC 3339 and UTC, a hook's `<watcher>:<event ID>`; a record from before has its `for`, else its start) record it
-- **Backfill**: `run <routine> --date YYYY-MM-DD` runs as of that day (today or earlier): at the routine's first scheduled time that day, or the current time of day if it has none. Works with `--dry-run`, recorded with trigger `backfill`, never touches scheduler state
 - **`run`** runs in the terminal and prints the reply (`--json`: `RunOutput`, the agent's result with its fields at the top level, or for a program `kind` and its `program` section, so none of the agent's fields is required); **`start`** runs detached and returns at once, logging to `start.log`, followed through run status and history
 - **Outcome**, strongest first:
   1. a backend error (model or CLI error, max turns, timeout): `failed`
@@ -360,7 +359,7 @@ Back to [[Home]]. See also [[Spec/Requirements/Functional/Functional Requirement
 - **Opening** files and URLs uses `open` on macOS and `xdg-open` on Linux; `xdg-open` still running after 5 seconds has opened it (it may wait for the browser it started), one that fails before says so
 
 ## Usage limit
-- **Checked when a scheduled run gets its turn**: over the limit, it's recorded as `skipped` with the reason (red, so notified if it wasn't already); manual runs and backfills go ahead, warning in their log. `usage [--json]` reports the backend in use (`kind`: `plan`, `budget`, or `none`); `doctor` reports it when over
+- **Checked when a scheduled run gets its turn**: over the limit, it's recorded as `skipped` with the reason (red, so notified if it wasn't already); manual runs and catch-ups go ahead, warning in their log. `usage [--json]` reports the backend in use (`kind`: `plan`, `budget`, or `none`); `doctor` reports it when over
 - **`claude-code`**: `llm.usage-limit`, a share of the Claude plan's 5-hour and all-models weekly usage (single models' weekly limits are shown, not applied)
   - Read from Claude Code: `claude -p /usage` with stream-json output carries a `usage_report` (`rate_limits.limits`, rows by `kind`: `session`, `weekly_all`, `weekly_scoped`), read defensively, using no tokens
   - Kept in `plan-usage.json` with when it was read; read again when over 10 minutes old (when the scheduler starts, before a scheduled run, when `usage` is asked), never more often, even when it fails. A failed read keeps the last reading; with none, runs go ahead. A window past its reset is back at 0%

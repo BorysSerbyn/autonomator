@@ -55,11 +55,11 @@
         "description": "Gap is an occurrence of a routine or a hook whose runs stand alone, within its catch-up window, that no run succeeded at and I didn't dismiss."
       },
       "type": "array",
-      "description": "Gaps are the gaps it takes (would take), oldest first: at most 20."
+      "description": "Gaps are the gaps it takes (would take), oldest first: at most 20. A\nbackfill's occurrence that never ran is one with no run."
     },
     "left": {
       "type": "integer",
-      "description": "Left is how many gaps are left beyond them, for another catch-up."
+      "description": "Left is how many are left beyond them, for another catch-up."
     },
     "warning": {
       "type": "string",
@@ -78,5 +78,5 @@
     "left"
   ],
   "title": "autono hooks catch-up --json",
-  "description": "CatchUpOutput is the output of `routines catch-up` and `hooks catch-up --json`."
+  "description": "CatchUpOutput is the output of `routines catch-up`, `routines backfill` and `hooks catch-up --json`."
 }

@@ -51,3 +51,17 @@ Its runs end when it does, so they watch nothing themselves; the routine's stop 
 
 ### Rejected
 - **One request per name for both**: the wrong one stops, or none does
+
+## Decision: backfill is a catch-up of occurrences it makes
+Backfilling and catching up both run occurrences as of their times; the only difference is which ones. So backfill is the catch-up command with another selection: the slots of days I name, or one-off times its schedule doesn't have, less those already done. One runner gives both the batches, progress, `stop` and notification, and a one-day backfill is how a routine runs as of a past day. The occurrences it makes aren't recorded until they run: one that fails is then a gap like any other, and asking again takes the ones left.
+
+### Rejected
+- **Writing fake missed records for the backfilled times**: records that no run made, to be told apart from real ones
+- **Keeping `run --date` beside it**: two ways to run as of a time, with two sets of rules
+- **Backfilling hooks**: their occurrences are events, which would have to be made up
+
+## Decision: missed slots are recorded, not computed from the schedule
+Computing a routine's gaps from its schedule would need, besides its records, when it was on and what its schedule was at each time, since a changed schedule would otherwise invent slots it never had and lose ones it did; that's a log of its settings over time that nothing keeps today. Recording each missed slot as the scheduler passes it is a few lines where the scheduler already decides what's missed, and keeps each gap's reason. Either way it's bounded: the scheduler holds at most the latest 1000 slots of one pass, a backfill at most 1000, and `Gaps` keeps the latest 1000.
+
+### Rejected
+- **Gaps computed from the schedule, an on/off log and the successes**: a new log of enabled and schedule changes, to save writing records the scheduler already knows about

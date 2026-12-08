@@ -114,11 +114,7 @@ func findGap(gaps []runstatus.Gap, occurrence string) (runstatus.Gap, bool) {
 			return g, true
 		}
 	}
-	for _, layout := range []string{time.RFC3339, "2006-01-02T15:04:05", "2006-01-02T15:04", "2006-01-02 15:04:05", "2006-01-02 15:04"} {
-		t, err := time.ParseInLocation(layout, occurrence, time.Local)
-		if err != nil {
-			continue
-		}
+	if t, ok := parseLocal(occurrence); ok {
 		for _, g := range gaps {
 			if g.At.Equal(t) {
 				return g, true
@@ -126,6 +122,17 @@ func findGap(gaps []runstatus.Gap, occurrence string) (runstatus.Gap, bool) {
 		}
 	}
 	return runstatus.Gap{}, false
+}
+
+// parseLocal is s as a time, in local time unless it says its zone, to the
+// minute or second.
+func parseLocal(s string) (time.Time, bool) {
+	for _, layout := range []string{time.RFC3339, "2006-01-02T15:04:05", "2006-01-02T15:04", "2006-01-02 15:04:05", "2006-01-02 15:04"} {
+		if t, err := time.ParseInLocation(layout, s, time.Local); err == nil {
+			return t, true
+		}
+	}
+	return time.Time{}, false
 }
 
 // gapList is gaps' occurrences, for an error.

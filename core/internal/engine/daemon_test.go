@@ -163,32 +163,6 @@ func TestBackendModelMapping(t *testing.T) {
 	}
 }
 
-func TestBackfillOccurrence(t *testing.T) {
-	now := time.Date(2026, 11, 19, 14, 7, 30, 0, time.Local) // Thursday
-	o, err := Backfill("2026-11-17", "20 9 * * 1-5", now)
-	if err != nil || o.Trigger != trigger.Backfill || !o.At.Equal(time.Date(2026, 11, 17, 9, 20, 0, 0, time.Local)) {
-		t.Fatalf("scheduled day: %+v %v", o, err)
-	}
-	// No slot that day (weekend, or a manual-only routine): now's time of day.
-	o, _ = Backfill("2026-11-15", "20 9 * * 1-5", now)
-	if !o.At.Equal(time.Date(2026, 11, 15, 14, 7, 30, 0, time.Local)) {
-		t.Fatalf("no slot: %s", o.At)
-	}
-	o, _ = Backfill("2026-11-16", "", now)
-	if !o.At.Equal(time.Date(2026, 11, 16, 14, 7, 30, 0, time.Local)) {
-		t.Fatalf("manual-only: %s", o.At)
-	}
-	in := routines.Inputs(o)
-	if in["today"] != "Monday 2026-11-16" || in["since"] != "Friday 2026-11-13" {
-		t.Fatalf("inputs as of the day: %v", in)
-	}
-	for _, bad := range []string{"2026-11-20", "11/17", ""} {
-		if _, err := Backfill(bad, "", now); err == nil {
-			t.Errorf("%q accepted", bad)
-		}
-	}
-}
-
 // A run still waiting in the daemon's queue is stopped by a stop request.
 func TestStopWaitingInDaemonQueue(t *testing.T) {
 	a := testApp(t)

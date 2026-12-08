@@ -3,7 +3,7 @@ Back to [[Home]]. See also [[Spec/Catch-up/Technical Requirements|Catch-up Techn
 Some routines and hooks redo the same thing each time (signing in, syncing a mirror): the latest run that worked makes earlier failures irrelevant. Others produce something of their own each time (a day's timesheet): a run that works today leaves yesterday's hole. These pages describe telling them apart, showing the holes, and filling them. Until it ships, its requirements live here, then move into the main spec pages.
 
 ## Words
-- **Occurrence**: one time a routine or hook was due to run: a routine's scheduled time (at any frequency), or the event a hook acted on
+- **Occurrence**: one time a routine or hook was due to run: a routine's scheduled time (at any frequency) or a time I backfilled, or each event a hook's watcher gave it
 - **Gap**: an occurrence of a routine or hook whose runs stand alone, within its catch-up window, that no run succeeded at and that I haven't dismissed, whatever the reason
 
 ## Each run
@@ -12,10 +12,10 @@ Some routines and hooks redo the same thing each time (signing in, syncing a mir
 - **Shown** on its screen beside its schedule (or what it acts on), in words: "Each run replaces the last" or "Each run stands on its own"
 
 ## Gaps
-- **Every occurrence counts** for one whose runs stand alone: each one it didn't run is recorded on its own, and any run that didn't succeed leaves its occurrence a gap. One absence records at most its latest 1000, and a count of 1000 or more shows as "1000+"
+- **Every occurrence counts** for one whose runs stand alone: each one it didn't run is recorded on its own, and any run that didn't succeed leaves its occurrence a gap. It has at most its latest 1000 gaps, shown as "1000+"
 - **Paused or off** time has no occurrences, so no gaps
 - **The catch-up window** (`catch-up-window`, default 14 days, set like its staleness) bounds them: older occurrences stay in its history but are no longer gaps
-- **A gap closes** when a run of that occurrence succeeds (caught up, or run by hand as of it), or when I dismiss it: one gap, or all of them, for good. Dismissing is kept in its history
+- **A gap closes** when a run of that occurrence succeeds, or when I dismiss it: one gap, or all of them, for good. Dismissing is kept in its history, and isn't a run: run listings don't show it
 - **Starting afresh doesn't clear them**: when a permission change makes past outcomes stop counting, gaps still count, since the missing result is still missing
 - **Shown** on its screen: each gap, when it was due and its latest outcome and reason, with Dismiss; and the number of gaps in its row
 
@@ -36,6 +36,14 @@ Some routines and hooks redo the same thing each time (signing in, syncing a mir
 - **The usage limit** doesn't hold catch-up back, as for a run I start; over the limit it warns first
 - **Offered only when there are gaps**, and on a remote's routine or hook as any other action is (not on the relay, which only shows its yellow and its number of gaps)
 
+## Backfill
+- **Backfill** (`routines backfill <name>`) makes occurrences a routine never had and catches them up: its schedule's slots on past days (`--from`, `--to`: before it existed, say), and one-off times whether its schedule has them or not (`--at`: a Saturday for a weekdays routine). Those already succeeded or dismissed are skipped
+- **As a catch-up**: the oldest 20 in batches of 5 in the background, with the same progress, `stop`, notification and `--dry-run`; backfilling the same again takes the ones left. One that fails is a gap like any other
+- **Whatever its runs**: a routine whose runs supersede can be backfilled too; it has no gaps, so a plain catch-up of it is refused
+- **Routines only**: a hook's occurrences are events, which the app doesn't make up
+- **At most 1000 occurrences** in one backfill; more is refused, to be asked in smaller spans
+- **A routine covering the previous workday** is backfilled with the day after the one to cover: for a Friday, the following Monday
+
 ## Hooks
-- **A hook's occurrences are its events**: its gaps are events whose run didn't succeed, and events dropped for being older than its staleness, when the event was kept; an event its watcher prints again after it was acted on isn't missed again
+- **A hook's occurrences are its events**: every event its watcher gave it is one, so its gaps are events whose run didn't succeed and events it dropped unrun (past its staleness, or too many runs of it waiting); an event its watcher prints again after it was acted on isn't missed again
 - **Catching up a hook** runs it again with each gap's event, as it was; the event's data comes from outside, as it did the first time

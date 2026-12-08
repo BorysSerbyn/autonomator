@@ -201,7 +201,7 @@ func newRoutinesCmd() *cobra.Command {
 	jsonFlag(list.Flags(), []RoutineInfo{})
 	scope.flags(list)
 	cmd.AddCommand(list, newRoutinesShowCmd(), newRoutinesCreateCmd(), newRoutinesUpdateCmd(), newRoutinesDeleteCmd(), newRoutinesCheckCmd(), newRoutinesTrustCmd(), newRoutinesPauseCmd(false), newRoutinesPauseCmd(true),
-		newLogsCmd(false), newReportCmd(false), newCatchUpCmd(false), newDismissCmd(false))
+		newLogsCmd(false), newReportCmd(false), newCatchUpCmd(false), newBackfillCmd(), newDismissCmd(false))
 	return cmd
 }
 

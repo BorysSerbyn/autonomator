@@ -12,7 +12,7 @@ Back to [[Home]]. See also [[Spec/Requirements/Functional/Agentic Functional Req
 - **Schedule per routine**: a cron schedule in local time, changeable without editing the file; a routine without one runs only by hand
 - **Pause and resume**: any routine can be stopped from running on its schedule and started again without removing it
 - **Run now**: any routine can be run on demand, in the terminal or in the background, as a dry run or for real
-- **Backfill**: any routine can be run as of a past day (e.g. Monday's date, for a routine covering the previous workday, covers Friday)
+- **Backfill**: any routine can be run as of past days or times ([[Spec/Catch-up/Functional Requirements|Catch-up]])
 - **Stop**: a run in progress or waiting its turn can be stopped; it's recorded as stopped, not failed
 - **Missed runs**: if the computer is asleep or off at a scheduled time, the routine runs when the computer is next fully awake (not in a Mac's maintenance wake, which sleeps again within seconds), unless that's later than the routine's staleness window; then it's recorded as missed
 - **Sleep mid-run**: a run cut off by the computer sleeping (its connections drop) runs again from the start, once, if it changed nothing yet

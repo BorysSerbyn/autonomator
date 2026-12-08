@@ -70,12 +70,7 @@ func TestGapsByEachRun(t *testing.T) {
 		t.Fatalf("occurrence recorded: %q", e.Occurrence)
 	}
 
-	// Run by hand as of the day (--date): its slot is the occurrence.
-	occ, err := Backfill(slot(-3).Format("2006-01-02"), "0 9 * * *", today)
-	if err != nil {
-		t.Fatal(err)
-	}
-	recordRun(a, "timesheet", occ, runstatus.Run{StartedAt: today, Outcome: runstatus.OutcomeSuccess}, nil)
+	recordRun(a, "timesheet", trigger.New(trigger.Backfill, slot(-3)), runstatus.Run{StartedAt: today, Outcome: runstatus.OutcomeSuccess}, nil)
 	if gaps, _ := a.Gaps(sheet, time.Now()); len(gaps) != 2 || !gaps[0].At.Equal(slot(-2)) {
 		t.Fatalf("after the run as of it: %+v", gaps)
 	}
@@ -124,7 +119,7 @@ func TestStaleEventIsAGap(t *testing.T) {
 	}
 	e := &events{reload: func() (*App, error) { return a, nil }}
 	ev := watchers.Event{ID: "m1", Type: "meeting.started", Watcher: "cal", At: time.Now().Add(-time.Hour)}
-	e.offer(context.Background(), listener{name: "notes", staleness: time.Minute, standsAlone: true}, ev, time.Now())
+	e.offer(context.Background(), listener{name: "notes", staleness: time.Minute}, ev, time.Now())
 	gaps, err := a.Gaps(x, time.Now())
 	if err != nil || len(gaps) != 1 || gaps[0].Occurrence != "cal:m1" || gaps[0].Outcome != runstatus.OutcomeMissed {
 		t.Fatalf("gaps: %+v %v", gaps, err)
@@ -151,7 +146,7 @@ func TestReprintedEventDoesntReopen(t *testing.T) {
 	occ := EventOccurrence(trigger.Event, ev)
 	recordRun(a, "notes", occ, runstatus.Run{StartedAt: ev.At, Outcome: runstatus.OutcomeSuccess}, nil)
 	e := &events{reload: func() (*App, error) { return a, nil }}
-	e.offer(context.Background(), listener{name: "notes", staleness: time.Minute, standsAlone: true, window: 14 * 24 * time.Hour}, ev, time.Now())
+	e.offer(context.Background(), listener{name: "notes", staleness: time.Minute}, ev, time.Now())
 	runs, _ := history.List(a.Layout.History(), history.Filter{Routine: "notes"})
 	if len(runs) != 1 || entryOf(t, a, "notes").LastRun.Outcome != runstatus.OutcomeSuccess {
 		t.Fatalf("re-printed event recorded again: %+v", runs)

@@ -92,10 +92,6 @@ type listener struct {
 	staleness time.Duration
 	parallel  bool
 	batch     bool
-	// standsAlone: its runs stand alone, so an event dropped as stale is
-	// recorded as missed, with the event, to be caught up.
-	standsAlone bool
-	window      time.Duration
 }
 
 func newEvents(a *App, reload func() (*App, error)) *events {
@@ -196,8 +192,7 @@ func listenerOf(a *App, x Runnable) (listener, bool) {
 	if len(h.action.problems(a)) > 0 || len(a.listening(h.h, false)) > 0 || blocked(a.merged(h.action.needs(a))) {
 		return listener{}, false
 	}
-	return listener{name: x.Name(), on: c.On, staleness: c.Staleness, parallel: !c.Queued, batch: c.Batch,
-		standsAlone: c.StandsAlone, window: c.CatchUpWindow}, true
+	return listener{name: x.Name(), on: c.On, staleness: c.Staleness, parallel: !c.Queued, batch: c.Batch}, true
 }
 
 // runWatcher runs a watcher until ctx ends.
@@ -373,11 +368,9 @@ func (e *events) offer(ctx context.Context, l listener, ev watchers.Event, now t
 	if late := now.Sub(ev.At); late > l.staleness {
 		logf("%s: dropped %s event %s: it happened %s ago, past its staleness (%s)", l.name, ev.Type, ev.ID,
 			late.Round(time.Second), settings.DurationText(l.staleness))
-		if l.standsAlone {
-			if a, err := e.reload(); err == nil {
-				recordStale(a, l.name, l.window, EventOccurrence(trigger.Event, ev), fmt.Sprintf("not run: it happened %s ago, past its staleness (%s)",
-					late.Round(time.Second), settings.DurationText(l.staleness)))
-			}
+		if a, err := e.reload(); err == nil {
+			recordDropped(a, l.name, EventOccurrence(trigger.Event, ev), fmt.Sprintf("not run: it happened %s ago, past its staleness (%s)",
+				late.Round(time.Second), settings.DurationText(l.staleness)))
 		}
 		return
 	}
@@ -443,10 +436,8 @@ func (e *events) run(ctx context.Context, d dispatch.Due) {
 		return
 	}
 	occ, ok := keepFresh(d.Occurrence, c.Staleness, time.Now())
-	if c.StandsAlone {
-		if stale, dropped := staleOf(d.Occurrence, occ, ok); dropped {
-			recordStale(a, name, c.CatchUpWindow, stale, "not run: it went stale waiting for its turn")
-		}
+	if stale, dropped := staleOf(d.Occurrence, occ, ok); dropped {
+		recordDropped(a, name, stale, "not run: it went stale waiting for its turn")
 	}
 	if !ok {
 		logf("%s: dropped %s: it went stale waiting for its turn", name, d.Occurrence.ID)
@@ -515,6 +506,7 @@ func (e *events) missed(d dispatch.Due, late time.Duration) {
 	if late <= d.Staleness {
 		logf("%s: dropped %s: %d runs of it are waiting already", name, d.Occurrence.ID, dispatch.MaxPending)
 		if a, err := e.reload(); err == nil {
+			recordDropped(a, name, d.Occurrence, fmt.Sprintf("not run: %d runs of it were waiting already", dispatch.MaxPending))
 			if x, err := a.FindHook(name); err == nil {
 				if c, err := a.HookConfig(x); err == nil {
 					if adm, n := e.admit(name, c.Rate, time.Now()); adm == pause {
@@ -537,17 +529,25 @@ func (e *events) missed(d dispatch.Due, late time.Duration) {
 	}, nil)
 }
 
-// recordStale records a hook's events dropped as stale as a missed run,
-// with them (its runs stand alone: they're a gap), unless their occurrence
+// recordDropped records a hook's events dropped unrun as a missed run, with
+// them, when its runs stand alone (they're a gap), unless their occurrence
 // has a record already: an event printed again after its watcher forgot
 // it (seen IDs don't last as long as the window) isn't missed again.
-func recordStale(a *App, name string, window time.Duration, occ trigger.Occurrence, reason string) {
+func recordDropped(a *App, name string, occ trigger.Occurrence, reason string) {
+	x, err := a.FindHook(name)
+	if err != nil {
+		return
+	}
+	c, err := a.HookConfig(x)
+	if err != nil || !c.StandsAlone {
+		return
+	}
 	if done, err := history.Recorded(a.Layout.History(), name, occurrenceOf(occ), occ.At.Add(-history.Day)); err != nil || done {
 		return
 	}
 	now := time.Now()
 	saveRun(a, name, occ, runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeMissed, Reason: reason}, nil, true, false)
-	afterRecord(a, name, &RunConfig{StandsAlone: true, CatchUpWindow: window})
+	afterRecord(a, name, &c.RunConfig)
 }
 
 // staleOf is the part of occ that keepFresh dropped (fresh is what it kept,

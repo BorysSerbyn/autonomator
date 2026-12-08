@@ -276,3 +276,20 @@ func TestGapsClosedForGoodAndZones(t *testing.T) {
 		t.Fatalf("an offset key didn't match the UTC one: %+v", gaps)
 	}
 }
+
+// Listing runs leaves dismissals out.
+func TestRunsWithoutDismissals(t *testing.T) {
+	dir := t.TempDir()
+	a := t0.Add(-48 * time.Hour)
+	for _, e := range []Entry{
+		{Routine: "sheet", For: &a, StartedAt: a, Outcome: runstatus.OutcomeFailed},
+		{Routine: "sheet", For: &a, StartedAt: t0, Outcome: runstatus.OutcomeDismissed},
+	} {
+		if err := Save(dir, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if page, err := ListPage(dir, Filter{Routine: "sheet"}, ""); err != nil || len(page.Runs) != 1 || page.Runs[0].Outcome != runstatus.OutcomeFailed {
+		t.Fatalf("%+v %v", page.Runs, err)
+	}
+}

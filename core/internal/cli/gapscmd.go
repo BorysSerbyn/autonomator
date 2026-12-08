@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -75,16 +76,18 @@ func newDismissCmd(hook bool) *cobra.Command {
 	return forwarded(cmd)
 }
 
-// CatchUpOutput is the output of `routines catch-up` and `hooks catch-up --json`.
+// CatchUpOutput is the output of `routines catch-up`, `routines backfill`
+// and `hooks catch-up --json`.
 type CatchUpOutput struct {
 	Routine string `json:"routine"`
 	// Hook is true when Routine names a hook.
 	Hook bool `json:"hook,omitempty"`
 	// DryRun is true when it only lists the gaps it would take.
 	DryRun bool `json:"dryRun,omitempty"`
-	// Gaps are the gaps it takes (would take), oldest first: at most 20.
+	// Gaps are the gaps it takes (would take), oldest first: at most 20. A
+	// backfill's occurrence that never ran is one with no run.
 	Gaps []runstatus.Gap `json:"gaps"`
-	// Left is how many gaps are left beyond them, for another catch-up.
+	// Left is how many are left beyond them, for another catch-up.
 	Left int `json:"left"`
 	// Warning is why it may be held back but isn't: usage over the limit.
 	Warning string `json:"warning,omitempty"`
@@ -96,67 +99,112 @@ type CatchUpOutput struct {
 // newCatchUpCmd is `routines catch-up` (hook: `hooks catch-up`): runs its
 // oldest gaps in the background.
 func newCatchUpCmd(hook bool) *cobra.Command {
-	what, group, find := gapsTarget(hook)
-	var dryRun, here bool
-	cmd := &cobra.Command{
+	what, _, _ := gapsTarget(hook)
+	return catchUpCmd(hook, false, &cobra.Command{
 		Use:   "catch-up <" + what + ">",
 		Short: "Run the oldest 20 gaps of a " + what + " whose runs stand alone, in the background, in batches of 5",
-		Long: "Runs each gap as it would have run at its occurrence" + map[bool]string{false: " (as of its time, as `run --date` does)",
+		Long: "Runs each gap as it would have run at its occurrence" + map[bool]string{false: " (as of its time)",
 			true: " (with the event it missed, as it was)"}[hook] + ", in batches of 5 one after another, detached " +
 			"so it keeps going whatever started it. Every gap taken is tried: one that fails again stays a gap. " +
 			"Its runs never count as its last run, so a failed one doesn't turn it red. Run status shows it " +
 			"(catchingUp), `stop` ends it (the gaps not yet run stay gaps), and one notification says how it went. " +
 			"With more than 20 gaps, catching up again takes the next ones. It's refused while it isn't trusted " +
 			"or ready, and while a catch-up of it runs; over the usage limit it warns and runs anyway.",
-		Annotations: map[string]string{annReadOnlyWith: "dry-run"},
-		Args:        cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			if here {
-				x, err := find(a, args[0])
-				if err != nil {
-					return err
-				}
-				res, err := a.CatchUp(cmd.Context(), x, cmd.ErrOrStderr())
-				if err != nil {
-					return err
-				}
-				fmt.Fprintf(cmd.OutOrStdout(), "%s: caught up %d of %d; %d failed again; %d not run\n", x.Name(), res.Done, res.Taken, res.Failed, res.Left)
-				return nil
+	})
+}
+
+// newBackfillCmd is `routines backfill`: a catch-up of occurrences it
+// makes, on the days or at the times given.
+func newBackfillCmd() *cobra.Command {
+	return catchUpCmd(false, true, &cobra.Command{
+		Use:   "backfill <routine>",
+		Short: "Run a routine as of past times (before it existed, or outside its schedule) as a catch-up does",
+		Long: "Makes occurrences: its schedule's slots from --from to --to (one day without --to), and each --at " +
+			"time, whether its schedule has it or not. Those no run succeeded at and I didn't dismiss are caught " +
+			"up: each as of its time, the oldest 20, in the background in batches of 5, as `catch-up` does. One " +
+			"that fails is a gap like any other; backfilling the same again takes the ones left. A routine " +
+			"covering the previous workday is backfilled with the day after the one to cover: for a Friday, the " +
+			"following Monday.",
+		Example: "  " + product.Command + " routines backfill timesheet --from 2026-11-16 --to 2026-11-20\n" +
+			"  " + product.Command + " routines backfill timesheet --at 2026-11-21T09:00   # a Saturday, off its schedule",
+	})
+}
+
+// catchUpCmd is cmd running a catch-up: of its gaps, or (backfill) of the
+// occurrences --from, --to and --at make.
+func catchUpCmd(hook, backfill bool, cmd *cobra.Command) *cobra.Command {
+	_, group, find := gapsTarget(hook)
+	verb := strings.Fields(cmd.Use)[0]
+	var dryRun, here bool
+	var from, to string
+	var at []string
+	cmd.Annotations = map[string]string{annReadOnlyWith: "dry-run"}
+	cmd.Args = cobra.ExactArgs(1)
+	cmd.RunE = withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		var b engine.Backfill
+		if backfill {
+			var err error
+			if b, err = engine.ParseBackfill(from, to, at, time.Now()); err != nil {
+				return err
 			}
-			out, err := remoteOr(cmd, a, args, func() (CatchUpOutput, error) {
-				x, err := find(a, args[0])
-				if err != nil {
-					return CatchUpOutput{}, err
-				}
-				if !dryRun {
-					if err := a.CheckCatchUp(x); err != nil {
-						return CatchUpOutput{}, err
-					}
-				}
-				now := time.Now()
-				gaps, left, err := a.CatchUpPlan(x, now)
-				out := CatchUpOutput{Routine: x.Name(), Hook: hook, DryRun: dryRun, Gaps: gaps, Left: left}
-				if err != nil || dryRun {
-					return out, err
-				}
-				if len(gaps) == 0 {
-					return out, fmt.Errorf("%s has no gaps to catch up", x.Name())
-				}
-				out.Warning, out.Log = a.UsageWarning(cmd.Context(), x, now), a.Layout.StartLog()
-				return out, startDetached(a, []string{group, "catch-up", x.Name(), "--here"})
-			})
+		}
+		if here {
+			x, err := find(a, args[0])
 			if err != nil {
 				return err
 			}
-			if out.Warning != "" && !wantsJSON(cmd) {
-				fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s; catching up anyway, as you started it\n", out.Warning)
+			res, err := a.CatchUp(cmd.Context(), x, b, cmd.ErrOrStderr())
+			if err != nil {
+				return err
 			}
-			return emit(cmd, out, catchUpText(out))
-		}),
-	}
-	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "list the gaps it would take, in order, without running them")
-	cmd.Flags().BoolVar(&here, "here", false, "run the catch-up in this process (what the background process runs)")
+			fmt.Fprintf(cmd.OutOrStdout(), "%s: caught up %d of %d; %d failed again; %d not run\n", x.Name(), res.Done, res.Taken, res.Failed, res.Left)
+			return nil
+		}
+		out, err := remoteOr(cmd, a, args, func() (CatchUpOutput, error) {
+			x, err := find(a, args[0])
+			if err != nil {
+				return CatchUpOutput{}, err
+			}
+			if !dryRun {
+				if err := a.CheckCatchUp(x, b); err != nil {
+					return CatchUpOutput{}, err
+				}
+			}
+			now := time.Now()
+			gaps, left, err := a.CatchUpPlan(x, b, now)
+			out := CatchUpOutput{Routine: x.Name(), Hook: hook, DryRun: dryRun, Gaps: gaps, Left: left}
+			if err != nil || dryRun {
+				return out, err
+			}
+			if len(gaps) == 0 {
+				return out, fmt.Errorf("%s has nothing to %s", x.Name(), verb)
+			}
+			argv := []string{group, verb, x.Name(), "--here"}
+			if from != "" {
+				argv = append(argv, "--from", from, "--to", b.To.Format("2006-01-02"))
+			}
+			for _, t := range b.At {
+				argv = append(argv, "--at", t.Format(time.RFC3339))
+			}
+			out.Warning, out.Log = a.UsageWarning(cmd.Context(), x, now), a.Layout.StartLog()
+			return out, startDetached(a, argv)
+		})
+		if err != nil {
+			return err
+		}
+		if out.Warning != "" && !wantsJSON(cmd) {
+			fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s; running anyway, as you started it\n", out.Warning)
+		}
+		return emit(cmd, out, catchUpText(out))
+	})
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "list what it would take, in order, without running it")
+	cmd.Flags().BoolVar(&here, "here", false, "run it in this process (what the background process runs)")
 	_ = cmd.Flags().MarkHidden("here")
+	if backfill {
+		cmd.Flags().StringVar(&from, "from", "", "the first day of its schedule's slots, YYYY-MM-DD")
+		cmd.Flags().StringVar(&to, "to", "", "the last day, YYYY-MM-DD (default: --from)")
+		cmd.Flags().StringSliceVar(&at, "at", nil, "a time to run as of, YYYY-MM-DDTHH:MM, on its schedule or not (repeatable)")
+	}
 	jsonFlag(cmd.Flags(), CatchUpOutput{})
 	return forwarded(cmd)
 }
@@ -164,9 +212,9 @@ func newCatchUpCmd(hook bool) *cobra.Command {
 func catchUpText(out CatchUpOutput) string {
 	var b strings.Builder
 	if out.DryRun {
-		fmt.Fprintf(&b, "Would catch up %d gap(s) of %s, oldest first:\n", len(out.Gaps), out.Routine)
+		fmt.Fprintf(&b, "Would catch up %d of %s, oldest first:\n", len(out.Gaps), out.Routine)
 	} else {
-		fmt.Fprintf(&b, "Catching up %d gap(s) of %s in the background", len(out.Gaps), out.Routine)
+		fmt.Fprintf(&b, "Catching up %d of %s in the background", len(out.Gaps), out.Routine)
 		if out.Log != "" {
 			fmt.Fprintf(&b, " (log: %s)", out.Log)
 		}

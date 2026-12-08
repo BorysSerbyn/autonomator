@@ -5,6 +5,7 @@
 package history
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -251,6 +252,7 @@ type RunsPage struct {
 }
 
 // ListPage is List a page at a time: at most f.Limit runs, from just before the run before (the start when empty).
+// Dismissals aren't runs, so it leaves them out.
 func ListPage(dir string, f Filter, before string) (RunsPage, error) {
 	limit := f.Limit
 	f.Limit = 0
@@ -258,6 +260,7 @@ func ListPage(dir string, f Filter, before string) (RunsPage, error) {
 	if err != nil {
 		return RunsPage{}, err
 	}
+	all = withoutDismissals(all)
 	if before != "" {
 		i := slices.IndexFunc(all, func(s Summary) bool { return s.ID == before })
 		if i < 0 {
@@ -276,6 +279,11 @@ func ListPage(dir string, f Filter, before string) (RunsPage, error) {
 		p.Runs, p.More, p.Next = all[:limit], true, all[limit-1].ID
 	}
 	return p, nil
+}
+
+// withoutDismissals is runs without dismissals, which aren't runs.
+func withoutDismissals(runs []Summary) []Summary {
+	return slices.DeleteFunc(runs, func(r Summary) bool { return r.Outcome == runstatus.OutcomeDismissed })
 }
 
 // ErrNotFound means no run has that ID.
@@ -384,7 +392,7 @@ func read(path string) (*Entry, error) {
 }
 
 // Gaps are routine's (or a hook's) gaps among its records of occurrences
-// since a time, oldest first: an occurrence is closed for good by a success
+// since a time, oldest first, the latest runstatus.MaxGaps: an occurrence is closed for good by a success
 // or a dismissal, and every other one recorded is a gap, its latest record
 // saying why.
 func Gaps(dir, routine string, since time.Time) ([]runstatus.Gap, error) {
@@ -392,26 +400,69 @@ func Gaps(dir, routine string, since time.Time) ([]runstatus.Gap, error) {
 	if err != nil {
 		return nil, err
 	}
+	gaps := []runstatus.Gap{}
+	for _, g := range gapsIn(runs, since) {
+		gaps = append(gaps, g)
+	}
+	slices.SortFunc(gaps, func(x, y runstatus.Gap) int {
+		return cmp.Or(x.At.Compare(y.At), strings.Compare(x.Occurrence, y.Occurrence))
+	})
+	return gaps[max(0, len(gaps)-runstatus.MaxGaps):], nil
+}
+
+// Open are routine's occurrences at the times given, oldest first, that no
+// success or dismissal closed: each as its gap, or never run when it has no
+// record.
+func Open(dir, routine string, at []time.Time) ([]runstatus.Gap, error) {
+	if len(at) == 0 {
+		return []runstatus.Gap{}, nil
+	}
+	runs, err := List(dir, Filter{Routine: routine, Since: at[0]})
+	if err != nil {
+		return nil, err
+	}
+	gaps, closed := gapsIn(runs, at[0]), closedIn(runs)
+	open := []runstatus.Gap{}
+	for _, t := range at {
+		occ := OccurrenceAt(t)
+		switch g, ok := gaps[occ]; {
+		case closed[occ]:
+		case ok:
+			open = append(open, g)
+		default:
+			open = append(open, runstatus.Gap{Occurrence: occ, At: t, Outcome: runstatus.OutcomeMissed, Reason: "never run"})
+		}
+	}
+	return open, nil
+}
+
+// closedIn are the occurrences runs closed: by a success or a dismissal.
+func closedIn(runs []Summary) map[string]bool {
 	closed := map[string]bool{}
 	for _, r := range runs {
 		if r.Outcome == runstatus.OutcomeSuccess || r.Outcome == runstatus.OutcomeDismissed {
 			closed[r.Occurrence] = true
 		}
 	}
-	gaps := []runstatus.Gap{}
+	return closed
+}
+
+// gapsIn are the gaps among runs (newest first) of occurrences since a
+// time, by occurrence: each one not closed, as its latest record has it.
+func gapsIn(runs []Summary, since time.Time) map[string]runstatus.Gap {
+	closed := closedIn(runs)
+	gaps := map[string]runstatus.Gap{}
 	for _, r := range runs {
 		at := r.StartedAt
 		if r.For != nil {
 			at = *r.For
 		}
-		if closed[r.Occurrence] || at.Before(since) {
+		if _, seen := gaps[r.Occurrence]; seen || closed[r.Occurrence] || at.Before(since) {
 			continue
 		}
-		closed[r.Occurrence] = true
-		gaps = append(gaps, runstatus.Gap{Occurrence: r.Occurrence, At: at, Outcome: r.Outcome, Reason: r.Reason, Run: r.ID})
+		gaps[r.Occurrence] = runstatus.Gap{Occurrence: r.Occurrence, At: at, Outcome: r.Outcome, Reason: r.Reason, Run: r.ID}
 	}
-	sort.SliceStable(gaps, func(i, j int) bool { return gaps[i].At.Before(gaps[j].At) })
-	return gaps, nil
+	return gaps
 }
 
 // Recorded says whether routine (or a hook) has a record of occurrence

@@ -178,18 +178,6 @@ func TestStateVersion(t *testing.T) {
 	}
 }
 
-func TestFirstOn(t *testing.T) {
-	if got := FirstOn("20 9 * * 1-5", at(t, "2026-11-17 15:00")); !got.Equal(at(t, "2026-11-17 09:20")) {
-		t.Fatalf("weekday: %s", got)
-	}
-	if got := FirstOn("20 9 * * 1-5", at(t, "2026-11-21 15:00")); !got.IsZero() {
-		t.Fatalf("saturday has no slot: %s", got)
-	}
-	if got := FirstOn("0 0 * * *", at(t, "2026-11-17 15:00")); !got.Equal(at(t, "2026-11-17 00:00")) {
-		t.Fatalf("midnight slot: %s", got)
-	}
-}
-
 // Parallel routines run at the same time, alongside the queue.
 func TestParallelRunsOverlap(t *testing.T) {
 	h := newHarness(t, "2026-11-18 08:00")
@@ -338,5 +326,19 @@ func TestEachMissedSlotCapped(t *testing.T) {
 	h.tick(t, "2026-11-20 12:00")
 	if n := strings.Count(strings.Join(h.events, ";"), "missed"); n != MaxMissed {
 		t.Fatalf("%d missed recorded, want the latest %d", n, MaxMissed)
+	}
+}
+
+// An every-minute schedule over a 14-day window gives the latest 1000
+// missed slots without holding the rest.
+func TestMissedSlotsBounded(t *testing.T) {
+	sched, _ := Parse("* * * * *")
+	now := at(t, "2026-11-18 09:00")
+	slots := missedSlots(sched, now.AddDate(-1, 0, 0), now, 14*24*time.Hour)
+	if len(slots) != MaxMissed || !slots[len(slots)-1].Equal(now.Add(-time.Minute)) || cap(slots) > 2*MaxMissed {
+		t.Fatalf("%d slots, the last %s, cap %d", len(slots), slots[len(slots)-1], cap(slots))
+	}
+	if s, more := Slots(sched, now.AddDate(0, 0, -30), now, MaxMissed); len(s) != MaxMissed || !more {
+		t.Fatalf("Slots: %d %v", len(s), more)
 	}
 }

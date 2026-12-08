@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"time"
 
 	"github.com/spf13/cobra"
 
@@ -22,7 +21,6 @@ type StartOutput struct {
 
 func newStartCmd() *cobra.Command {
 	var dryRun bool
-	var date string
 	cmd := &cobra.Command{
 		Use:   "start <routine>",
 		Short: "Start a routine's run (either kind) in the background and return at once (frontends: run now)",
@@ -40,16 +38,6 @@ func newStartCmd() *cobra.Command {
 					return StartOutput{}, err
 				}
 				argv := withDryRun([]string{"run", x.Name()}, dryRun)
-				if date != "" {
-					cfg, err := a.RunConfig(x)
-					if err != nil {
-						return StartOutput{}, err
-					}
-					if _, err := engine.Backfill(date, cfg.Schedule, time.Now()); err != nil {
-						return StartOutput{}, err
-					}
-					argv = append(argv, "--date="+date)
-				}
 				return StartOutput{Routine: x.Name(), DryRun: dryRun, Log: a.Layout.StartLog()}, startDetached(a, argv)
 			})
 			if err != nil {
@@ -63,7 +51,6 @@ func newStartCmd() *cobra.Command {
 		}),
 	}
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "intercept every side-effecting tool call (nothing is posted or written); a program that writes gets --dry-run")
-	cmd.Flags().StringVar(&date, "date", "", "run as of this day, YYYY-MM-DD (today or earlier): a backfill")
 	jsonFlag(cmd.Flags(), StartOutput{})
 	return forwarded(cmd)
 }

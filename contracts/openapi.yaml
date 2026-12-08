@@ -127,13 +127,15 @@ components:
       type: object
     CatchUpOutput:
       additionalProperties: false
-      description: CatchUpOutput is the output of `routines catch-up` and `hooks catch-up --json`.
+      description: CatchUpOutput is the output of `routines catch-up`, `routines backfill` and `hooks catch-up --json`.
       properties:
         dryRun:
           description: DryRun is true when it only lists the gaps it would take.
           type: boolean
         gaps:
-          description: 'Gaps are the gaps it takes (would take), oldest first: at most 20.'
+          description: |-
+            Gaps are the gaps it takes (would take), oldest first: at most 20. A
+            backfill's occurrence that never ran is one with no run.
           items:
             $ref: '#/components/schemas/RunStatusGap'
           type: array
@@ -141,7 +143,7 @@ components:
           description: Hook is true when Routine names a hook.
           type: boolean
         left:
-          description: Left is how many gaps are left beyond them, for another catch-up.
+          description: Left is how many are left beyond them, for another catch-up.
           type: integer
         log:
           description: |-

@@ -14,32 +14,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/scheduler"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 )
-
-// Backfill is a run as of date: at the schedule's first slot that
-// day, or at now's time of day for routines with no slot then.
-func Backfill(date, schedule string, now time.Time) (trigger.Occurrence, error) {
-	day, err := time.ParseInLocation("2006-01-02", date, now.Location())
-	if err != nil {
-		return trigger.Occurrence{}, fmt.Errorf("--date %q: use YYYY-MM-DD", date)
-	}
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	if day.After(today) {
-		return trigger.Occurrence{}, fmt.Errorf("--date %s is in the future", date)
-	}
-	at := time.Time{}
-	if schedule != "" {
-		at = scheduler.FirstOn(schedule, day)
-	}
-	if at.IsZero() {
-		at = time.Date(day.Year(), day.Month(), day.Day(), now.Hour(), now.Minute(), now.Second(), 0, now.Location())
-	}
-	return trigger.New(trigger.Backfill, at), nil
-}
 
 // RunOptions say what a run is for and how it runs.
 type RunOptions struct {

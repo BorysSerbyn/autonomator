@@ -61,14 +61,14 @@ const (
 	OutcomeDismissed Outcome = "dismissed"
 )
 
-// GapsShownMax is the most gaps shown as a number; more are "1000+" (the
+// MaxGaps is the most gaps one has: the latest, shown as "1000+" (the
 // scheduler records at most this many missed slots at a time).
-const GapsShownMax = 1000
+const MaxGaps = 1000
 
-// GapCount is a number of gaps as shown: "1000+" past GapsShownMax.
+// GapCount is a number of gaps as shown: "1000+" past MaxGaps.
 func GapCount(n int) string {
-	if n >= GapsShownMax {
-		return fmt.Sprintf("%d+", GapsShownMax)
+	if n >= MaxGaps {
+		return fmt.Sprintf("%d+", MaxGaps)
 	}
 	return fmt.Sprint(n)
 }
