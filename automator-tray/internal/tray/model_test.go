@@ -37,7 +37,6 @@ const (
 	// acknowledgement: yellow.
 	lineAttention = `{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"attention","busy":false,` +
 		`"routines":[],"reasons":[{"text":"Needs acknowledgement","detail":"a","acknowledge":true}],"waiting":[{"id":"n1","title":"a"}]}`
-	// lineGaps is yellow for a routine's and a hook's missed occurrences.
 	lineGaps = `{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"attention","busy":false,` +
 		`"routines":[{"name":"timesheet","enabled":true,"health":"attention","summary":"3 runs to catch up","gaps":3}],` +
 		`"reasons":[{"routine":"timesheet","text":"timesheet: 3 runs to catch up, the oldest Mon 1 Dec 09:00","gaps":true},` +
@@ -222,7 +221,6 @@ func onRun(k WindowKind, name, run string) Action {
 	return Action{Kind: ShowWindow, Window: Window{Kind: k, Routine: name, Run: run}}
 }
 
-// onGaps is a routine's or hook's window on resolving its missed occurrences.
 func onGaps(k WindowKind, name string) Action {
 	return Action{Kind: ShowWindow, Window: Window{Kind: k, Routine: name, Gaps: true}}
 }

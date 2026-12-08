@@ -141,7 +141,6 @@ func (h *runHistory) row(run cli.RunSummary) fyne.CanvasObject {
 		line.Add(tag(run.Trigger, ""))
 	}
 	if run.Dismissed {
-		// Its occurrence was dismissed since: it stays as it ended, resolved.
 		line.Add(tag("dismissed", ""))
 	}
 	left := container.NewVBox(line)

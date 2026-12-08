@@ -173,19 +173,12 @@ func statusItems(s *cli.RunStatus, now time.Time) []MenuItem {
 			item.Action = Action{Kind: ShowWindow, Window: Window{Kind: NotificationsWindow}}
 		case r.Watcher != "":
 			item.Action = Action{Kind: ShowWindow, Window: Window{Kind: WatcherWindow, Routine: r.Watcher}}
-		case r.Gaps && r.Routine != "":
-			// Missed occurrences (yellow): its window, on resolving them.
+		case (r.Gaps || r.Run != "") && r.Routine != "":
 			kind := RoutineWindow
 			if r.Hook {
 				kind = HookWindow
 			}
-			item.Action = Action{Kind: ShowWindow, Window: Window{Kind: kind, Routine: r.Routine, Gaps: true}}
-		case r.Run != "" && r.Routine != "":
-			kind := RoutineWindow
-			if r.Hook {
-				kind = HookWindow
-			}
-			item.Action = Action{Kind: ShowWindow, Window: Window{Kind: kind, Routine: r.Routine, Run: r.Run}}
+			item.Action = Action{Kind: ShowWindow, Window: Window{Kind: kind, Routine: r.Routine, Run: r.Run, Gaps: r.Gaps}}
 		case r.Hook && r.Routine != "":
 			item.Action = Action{Kind: ShowWindow, Window: Window{Kind: HookWindow, Routine: r.Routine, Review: true}}
 		case r.Routine != "":
@@ -255,7 +248,7 @@ func hooksItem(s *cli.RunStatus) MenuItem {
 	return MenuItem{Text: "Hooks", Submenu: sub}
 }
 
-// healthOrNone is a routine's dot: ok green, attention yellow, error red, anything else grey.
+// healthOrNone is a routine's dot: ok green, error red, anything else grey.
 func healthOrNone(h string) string {
 	if h == "ok" || h == "error" || h == "attention" {
 		return h

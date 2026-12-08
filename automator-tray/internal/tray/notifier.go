@@ -23,7 +23,7 @@ type Notifier struct {
 	// lists them as pending (they were marked delivered).
 	posted map[string]bool
 	// asking is whether the core is being asked for pending ones (one ask
-	// at a time); asked is done once that ask has ended.
+	// at a time).
 	asking bool
 	asked  sync.WaitGroup
 }
@@ -49,7 +49,7 @@ func (n *Notifier) Deliver() {
 	}()
 }
 
-// Wait waits for an ask under way (Deliver) to end.
+// Wait waits for an ask under way to end.
 func (n *Notifier) Wait() { n.asked.Wait() }
 
 // deliver asks for the pending notifications, shows the ones not shown yet

@@ -51,10 +51,7 @@ type Hook struct {
 	// the hook is read, if it needs turning on (from the menu, a reason).
 	turnOn           *turnOn
 	reviewWhenLoaded bool
-	// resolve is Resolve Missed Occurrences…; resolveWhenLoaded opens it
-	// once it's read (from its yellow reason, a catch-up's notification).
-	resolve           *resolve
-	resolveWhenLoaded bool
+	resolve          *resolve
 	// granter is Grant… for the permissions it needs; watchingPermissions,
 	// whether it's read again while one isn't allowed.
 	granter             *granter
@@ -115,7 +112,10 @@ func (h *Hook) lastRun() *cli.LastRun {
 	return nil
 }
 
-func (h *Hook) running() bool { return h.lastRun().InProgress() }
+func (h *Hook) running() bool {
+	_, catchingUp := h.occurrences()
+	return catchingUp != nil || h.lastRun().InProgress()
+}
 
 func (h *Hook) can(action string) bool { return h.detail != nil && h.detail.Can(action) }
 
@@ -192,12 +192,7 @@ func (h *Hook) read(local func()) {
 						h.turnOn.start()
 					}
 				}
-				if h.resolveWhenLoaded {
-					h.resolveWhenLoaded = false
-					if h.resolve.offered() {
-						h.resolve.open()
-					}
-				}
+				h.resolve.loaded()
 			}
 			h.refresh()
 		}
@@ -371,49 +366,14 @@ func (h *Hook) signIn() {
 	})
 }
 
-// Resolve opens Resolve Missed Occurrences…, once it's read, if it has any
-// (the window opened, or raised, from its yellow reason or a catch-up's
-// notification).
-func (h *Hook) Resolve() {
-	if h.detail == nil {
-		h.resolveWhenLoaded = true
-		return
-	}
-	if h.resolve.offered() {
-		h.resolve.open()
-	}
-}
+// Resolve opens Resolve Missed Occurrences… once it's read.
+func (h *Hook) Resolve() { h.resolve.request(h.detail != nil) }
 
-// occurrences are its gaps and its catch-up under way, as run status has
-// them, else as its row does.
 func (h *Hook) occurrences() (int, *cli.CatchingUp) {
-	var o cli.Occurrences
-	if h.detail != nil {
-		o = h.detail.Occurrences
+	if h.detail == nil {
+		return occurrences(h.entry(), nil)
 	}
-	return occurrencesNow(h.entry(), o)
-}
-
-// stopCatchUp stops its catch-up: "Stopping…" until it's no longer under way.
-func (h *Hook) stopCatchUp() {
-	h.control("stop", "Stopping…", func() bool { _, c := h.occurrences(); return c == nil },
-		func() error { return h.cli.StopRun(h.name) }, nil)
-}
-
-// occurrencesView is what's under its header about missed occurrences:
-// why it's yellow, and its catch-up under way.
-func (h *Hook) occurrencesView(box *fyne.Container) {
-	gaps, catchingUp := h.occurrences()
-	if n := h.resolve.note(gaps); n != nil {
-		box.Add(n)
-	}
-	if catchingUp != nil {
-		stop := offer(widget.NewButtonWithIcon(h.pending.title("Stop", "stop"), theme.MediaStopIcon(), h.stopCatchUp), h.can("stop"))
-		if h.pending.busy() {
-			stop.Disable()
-		}
-		box.Add(catchingUpView(*catchingUp, stop))
-	}
+	return occurrences(h.entry(), &h.detail.Occurrences)
 }
 
 // Review opens its Turn On review, once it's read, if it needs turning on
@@ -462,7 +422,7 @@ func (h *Hook) refresh() {
 
 func (h *Hook) render() fyne.CanvasObject {
 	box := container.NewVBox(h.header())
-	h.occurrencesView(box)
+	box.Objects = append(box.Objects, h.resolve.status(h.occurrences())...)
 	if h.fireOpen {
 		box.Add(h.fireView())
 	}
@@ -511,13 +471,7 @@ func (h *Hook) header() fyne.CanvasObject {
 	if d := h.detail; d != nil && d.Remote != "" {
 		title.Add(remoteNote(d.Remote))
 	}
-	dot := padded(0, 0, 0, 2, healthDot(health, 12))
-	if h.resolve.offered() {
-		// Resolve Missed Occurrences… makes the controls too wide to share
-		// the title's line: they go under it, the title keeping its width.
-		return container.NewVBox(container.NewBorder(nil, nil, dot, nil, title), right(h.controls()))
-	}
-	return container.NewBorder(nil, nil, dot, container.NewCenter(h.controls()), title)
+	return detailHeader(health, title, h.controls(), h.resolve.offered())
 }
 
 func (h *Hook) controls() fyne.CanvasObject {
@@ -668,8 +622,7 @@ func (h *Hook) statusRows() []fyne.CanvasObject {
 		rows = append(rows, infoRow("Last run", content...))
 	}
 	if d := h.detail; d != nil {
-		gaps, _ := h.occurrences()
-		rows = append(rows, eachRunRows(d.Occurrences, gaps)...)
+		rows = append(rows, eachRunRows(d.Occurrences)...)
 	}
 	return append(rows, padded(0, 6, 0, 0, container.NewHBox()))
 }

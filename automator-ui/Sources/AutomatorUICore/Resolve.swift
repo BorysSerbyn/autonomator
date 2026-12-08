@@ -10,48 +10,36 @@ extension Gap: Identifiable {
 }
 
 extension CLI {
-    /// A routine's or hook's gaps, the oldest first (`show`'s gap list).
     public func gaps(_ name: String, kind: TurnOn.Kind) -> Result<[Gap], Failure> {
         kind == .hook ? hook(name).map { $0.gapList ?? [] } : routine(name).map { $0.gapList ?? [] }
     }
 
-    /// Runs a routine's (a hook's) oldest gaps in the background
-    /// (`routines catch-up`); with dryRun, only lists what it would take.
     public func catchUp(_ name: String, kind: TurnOn.Kind, dryRun: Bool) -> Result<CatchUpOutput, Failure> {
         call(
             CatchUpOutput.self,
             [kind == .hook ? "hooks" : "routines", "catch-up", name] + (dryRun ? ["--dry-run"] : []))
     }
 
-    /// Counts every gap of a routine (a hook) as done without running it
-    /// (`routines dismiss --all`).
     public func dismissAll(_ name: String, kind: TurnOn.Kind) -> Result<Components.Schemas.Dismissed, Failure> {
         call(Components.Schemas.Dismissed.self, [kind == .hook ? "hooks" : "routines", "dismiss", name, "--all"])
     }
 }
 
-/// Resolve Missed Occurrences…: one dialog with Catch Up and Dismiss, a
-/// short section explaining each, and each one's own step listing what it
-/// takes, with its confirm. Nothing can be picked: it's all of them (Catch
-/// Up: the oldest the core takes). What's offered is the core's (`catch-up`,
-/// `dismiss`); every failure stays in the dialog.
 @MainActor
 public final class Resolve: ObservableObject {
-    public enum Step: Sendable { case choose, catchUp, dismiss }
+    public enum Dialog: Identifiable, Sendable {
+        case choose, catchUp, dismiss
+        public var id: Self { self }
+    }
 
     public let name: String
     public let kind: TurnOn.Kind
     let cli: CLI
-    @Published public var showing = false
-    @Published public private(set) var step: Step = .choose
-    /// Every gap (`show`'s list), and what Catch Up would take (`catch-up --dry-run`).
+    @Published public var dialog: Dialog?
     @Published public private(set) var gaps: [Gap]?
-    @Published public private(set) var plan: CatchUpOutput?
-    @Published public private(set) var loadError: String?
-    /// The confirm is waiting for the core, and why it failed.
+    @Published public private(set) var left = 0
     @Published public private(set) var working = false
     @Published public private(set) var error: String?
-    /// Called once one was confirmed (the window reads it again).
     public var resolved: () -> Void = {}
 
     public init(name: String, kind: TurnOn.Kind, cli: CLI) {
@@ -60,48 +48,34 @@ public final class Resolve: ObservableObject {
         self.cli = cli
     }
 
-    /// Opens it on the choice, its gaps read afresh.
-    public func start() {
-        step = .choose
+    public func start() { Task { await show(.choose) } }
+
+    public func show(_ dialog: Dialog) async {
+        self.dialog = dialog
         gaps = nil
-        plan = nil
-        loadError = nil
+        left = 0
         error = nil
-        showing = true
-        Task { await loadGaps() }
-    }
-
-    public func loadGaps() async {
-        switch await cli.background({ [name, kind] in $0.gaps(name, kind: kind) }) {
-        case .success(let list):
-            gaps = list
-            loadError = nil
-        case .failure(let failure): loadError = failure.message
+        guard dialog != .choose else { return }
+        let result = await cli.background { [name, kind] cli in
+            dialog == .catchUp
+                ? cli.catchUp(name, kind: kind, dryRun: true).map { ($0.gaps, $0.left) }
+                : cli.gaps(name, kind: kind).map { ($0, 0) }
+        }
+        guard self.dialog == dialog else { return }
+        switch result {
+        case .success(let (gaps, left)):
+            self.gaps = gaps
+            self.left = left
+        case .failure(let failure): error = failure.message
         }
     }
 
-    /// Goes to Catch Up's or Dismiss's step (or back to the choice).
-    public func choose(_ next: Step) async {
-        step = next
-        error = nil
-        loadError = nil
-        guard next == .catchUp else { return }
-        plan = nil
-        switch await cli.background({ [name, kind] in $0.catchUp(name, kind: kind, dryRun: true) }) {
-        case .success(let plan): self.plan = plan
-        case .failure(let failure): loadError = failure.message
-        }
-    }
-
-    /// The step's confirm: catch up (in the background) or dismiss all. It
-    /// closes once the core took it; why it couldn't stays in it.
     public func confirm() async {
-        guard step != .choose else { return }
+        guard let dialog, dialog != .choose else { return }
         working = true
         error = nil
-        let catchingUp = step == .catchUp
         let failure = await cli.background { [name, kind] cli in
-            catchingUp
+            dialog == .catchUp
                 ? cli.catchUp(name, kind: kind, dryRun: false).failureMessage
                 : cli.dismissAll(name, kind: kind).failureMessage
         }
@@ -110,12 +84,11 @@ public final class Resolve: ObservableObject {
             error = failure
             return
         }
-        showing = false
+        self.dialog = nil
         resolved()
     }
 }
 
-/// Resolving missed occurrences in words, the same in every frontend.
 public enum ResolveWords {
     public static let button = "Resolve Missed Occurrences…"
     public static let catchUp =
@@ -123,25 +96,19 @@ public enum ResolveWords {
     public static let dismiss =
         "Counts them all as done without running them, for good. Their runs stay in Runs as they ended, marked dismissed."
 
-    /// A number of gaps: "1 missed occurrence", "1000+ missed occurrences"
-    /// (the core keeps the latest 1000).
     public static func count(_ n: Int) -> String {
         if n >= 1000 { return "1000+ missed occurrences" }
         return n == 1 ? "1 missed occurrence" : "\(n) missed occurrences"
     }
 
-    /// Why it's yellow, beside its Resolve button.
     public static func why(_ n: Int) -> String { "Yellow: \(count(n)) to catch up or dismiss." }
 
-    /// A catch-up under way: "Caught up 1 of 3 · 1 failed · 1 to go".
     public static func progress(_ c: CatchingUp) -> String {
         let taken = c.done + c.failed + c.left
         let failed = c.failed > 0 ? " · \(c.failed) failed" : ""
         return "Caught up \(c.done) of \(taken)\(failed) · \(c.left) to go"
     }
 
-    /// How a routine's or hook's runs relate (`each-run`), and what that
-    /// means; nil from a core that doesn't say.
     public static func eachRun(_ eachRun: String?, window: String?) -> (words: String, detail: String)? {
         switch eachRun {
         case "stands-alone":

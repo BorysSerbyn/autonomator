@@ -23,10 +23,6 @@ func timesheetStatus(gaps int, catchingUp *cli.CatchingUp) *cli.RunStatus {
 		Summary: "3 runs to catch up, the oldest Wed 18 Nov 17:00", Gaps: gaps, CatchingUp: catchingUp}}}
 }
 
-// One whose runs stand alone and has gaps: Resolve Missed Occurrences…
-// beside Run Now, yellow, with why it's yellow; its runs say how they
-// relate. The dialog offers Catch Up and Dismiss, explained when asked;
-// Catch Up lists what the core would take and runs `catch-up`.
 func TestResolveCatchesUp(t *testing.T) {
 	f := newFakeCLI(t, with(timesheetReplies, map[string]string{
 		"routines catch-up timesheet --json": `{"routine":"timesheet","left":0,"gaps":[]}`}))
@@ -36,18 +32,18 @@ func TestResolveCatchesUp(t *testing.T) {
 	r.Load()
 	c := r.Content()
 	mustShow(t, c, "Yellow: 3 missed occurrences to catch up or dismiss.", "Each run stands on its own",
-		"(for 14d)", "3 missed occurrences: why it's yellow")
+		"(for 14d)")
 	test.Tap(button(t, c, resolveTitle))
 	d := shownDialog(r.win)
 	if d == nil {
 		t.Fatal("no dialog")
 	}
-	mustShow(t, d, "Resolve missed occurrences of timesheet", "3 missed occurrences, the oldest Wed 18 Nov",
-		"they're why timesheet is yellow", "What's the difference?")
+	mustShow(t, d, "Resolve missed occurrences of timesheet", "They're why timesheet is yellow", "What's the difference?")
 	mustNotShow(t, d, catchUpExplain)
 	test.Tap(all[*disclosure](d)[0])
 	mustShow(t, d, catchUpExplain, dismissExplain)
 	test.Tap(button(t, d, "Catch Up…"))
+	d = shownDialog(r.win)
 	mustShow(t, d, "Catch up timesheet", "Wed 18 Nov", "missed", "failed")
 	mustNotShow(t, d, "more stay")
 	test.Tap(button(t, d, "Catch Up 2"))
@@ -55,16 +51,14 @@ func TestResolveCatchesUp(t *testing.T) {
 	if shownDialog(r.win) != nil {
 		t.Fatal("the dialog stayed")
 	}
-	// Under way: how far it got, and Stop.
 	r.Update(timesheetStatus(3, &cli.CatchingUp{StartedAt: time.Now(), Done: 1, Failed: 1, Left: 1}))
-	mustShow(t, r.Content(), "Catching up", "Caught up 1 of 3 · 1 failed · 1 to go")
-	// Runs are listed as any; one whose occurrence was dismissed says so.
+	c = r.Content()
+	mustShow(t, c, "Catching up", "Caught up 1 of 3 · 1 failed · 1 to go")
+	button(t, c, "Stop")
 	r.ShowTab(RunsTab)
 	mustShow(t, r.Content(), "dismissed")
 }
 
-// Dismiss lists every gap and dismisses them all; more than Catch Up
-// takes says how many are left; none is offered without the actions.
 func TestResolveDismissesAll(t *testing.T) {
 	f := newFakeCLI(t, with(timesheetReplies, map[string]string{
 		"routines catch-up timesheet --dry-run --json": `{"routine":"timesheet","dryRun":true,"left":7,"gaps":[` +
@@ -72,17 +66,19 @@ func TestResolveDismissesAll(t *testing.T) {
 		"routines dismiss timesheet --all --json": `{"routine":"timesheet","dismissed":[],"gaps":0}`}))
 	r := NewRoutine(f.CLI, window(t), now, "timesheet", func() {})
 	r.Update(timesheetStatus(3, nil))
-	r.Resolve() // from its yellow reason: once it's read
+	r.Resolve()
 	r.Load()
 	d := shownDialog(r.win)
 	if d == nil {
 		t.Fatal("no dialog once it was read")
 	}
 	test.Tap(button(t, d, "Catch Up…"))
-	mustShow(t, d, "7 more stay missed after these")
-	test.Tap(button(t, d, "Back"))
-	test.Tap(button(t, d, "Dismiss…"))
-	mustShow(t, d, "Dismiss 3 missed occurrences", "chrono: 502 Bad Gateway", "It can't be undone.")
+	mustShow(t, shownDialog(r.win), "7 more stay missed after these")
+	test.Tap(button(t, shownDialog(r.win), "Cancel"))
+	r.Resolve()
+	test.Tap(button(t, shownDialog(r.win), "Dismiss…"))
+	d = shownDialog(r.win)
+	mustShow(t, d, "Dismiss missed occurrences of timesheet", "chrono: 502 Bad Gateway", "It can't be undone.")
 	test.Tap(button(t, d, "Dismiss All"))
 	f.mustHaveRun(t, "routines dismiss timesheet --all --json")
 

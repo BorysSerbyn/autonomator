@@ -63,8 +63,6 @@ extension RunStatusReason {
         /// A routine's window, on its run if it names one (a run that
         /// failed); with none, nothing ran (it isn't trusted, say).
         case routine(String, run: String?)
-        /// A routine's or hook's window, on resolving its missed
-        /// occurrences (they make it yellow).
         case gaps(String, hook: Bool)
         case remotes
     }

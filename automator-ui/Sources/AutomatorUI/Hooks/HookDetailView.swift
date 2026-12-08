@@ -33,8 +33,7 @@ struct HookDetailView: View {
             VStack(alignment: .leading, spacing: 14) {
                 header
                 if let progress = model.catchingUp {
-                    CatchingUpCard(
-                        progress: progress, pending: model.pending, canStop: model.can("stop"), stop: model.stopCatchUp)
+                    CatchingUpCard(progress: progress)
                 }
                 if let error = model.actionError { RowError(message: error) }
                 ExportLogsStatus(report: model.bugReport)
@@ -53,8 +52,7 @@ struct HookDetailView: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                // Not on the header's or the window's other sheets' views: two sheets on one view clash.
-                .modifier(ResolvePresenter(resolve: model.resolve, can: model.can))
+                .modifier(ResolvePresenter(resolve: model.resolve, gaps: model.gaps, can: model.can))
                 .frame(maxWidth: 420)
                 .frame(maxWidth: .infinity)
                 switch model.tab {
@@ -82,29 +80,11 @@ struct HookDetailView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .trailing, spacing: 6) {
-            if model.resolvable {
-                // Resolve Missed Occurrences… can make the controls too wide
-                // to share the title's line: then they go under it.
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .center, spacing: 12) {
-                        title
-                        Spacer(minLength: 12)
-                        enabledControls
-                    }
-                    VStack(alignment: .trailing, spacing: 10) {
-                        title.frame(maxWidth: .infinity, alignment: .leading)
-                        enabledControls
-                    }
-                }
-                ResolveNote(gaps: model.gaps)
-            } else {
-                HStack(alignment: .center, spacing: 12) {
-                    title
-                    Spacer(minLength: 12)
-                    enabledControls
-                }
-            }
+        DetailHeader(
+            name: model.name, health: model.health, summary: model.summary,
+            gaps: model.resolvable ? model.gaps : nil
+        ) {
+            controls.disabled(model.working || model.detail == nil)
         }
         // On the header, not beside Fire…'s: two sheets on one view clash.
         .modifier(TurnOnPresenter(turnOn: model.turnOn, summary: turnOnSummary))
@@ -114,25 +94,6 @@ struct HookDetailView: View {
     private var turnOnSummary: String? {
         guard let detail = model.detail else { return nil }
         return [detail.description, "It runs when \(detail.on.phrase)."].compactMap { $0 }.joined(separator: " ")
-    }
-
-    private var title: some View {
-        HStack(alignment: .center, spacing: 12) {
-            HealthDot(health: model.health, size: 12)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(model.name).font(.title2.weight(.semibold))
-                if let summary = model.summary {
-                    Text(summary)
-                        .font(.subheadline)
-                        .foregroundStyle(model.health == "error" ? Color.red : Color.secondary)
-                        .textSelection(.enabled)
-                }
-            }
-        }
-    }
-
-    private var enabledControls: some View {
-        HStack(spacing: 12) { controls }.disabled(model.working || model.detail == nil)
     }
 
     @ViewBuilder private var controls: some View {
@@ -154,7 +115,7 @@ struct HookDetailView: View {
                 help: "Fire with a sample event: run it now, as a dry run or for real, as its watcher's event would")
         }
         if model.resolvable {
-            ResolveButton(resolve: model.resolve, gaps: model.gaps)
+            ResolveButton(resolve: model.resolve)
         }
         if let detail = model.detail {
             StateToggle(
@@ -310,7 +271,7 @@ struct HookOverview: View {
                 Text("Never").foregroundStyle(.secondary)
             }
         }
-        EachRunRows(eachRun: model.detail?.eachRunName, window: model.detail?.catchUpWindow, gaps: model.gaps)
+        EachRunRow(eachRun: model.detail?.eachRunName, window: model.detail?.catchUpWindow)
         Spacer().frame(height: 4)
     }
 }

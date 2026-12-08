@@ -47,9 +47,7 @@ type Reason struct {
 	Acknowledge bool `json:"acknowledge,omitempty"`
 	// Setup is true when it's about setup's steps still to do (turning on
 	// what isn't trusted among them): choosing it opens setup.
-	Setup bool `json:"setup,omitempty"`
-	// Gaps is true when it's about a routine's or hook's gaps to catch up
-	// or dismiss (yellow): choosing it opens its screen on resolving them.
+	Setup  bool   `json:"setup,omitempty"`
 	Gaps   bool   `json:"gaps,omitempty"`
 	Remote string `json:"remote,omitempty"`
 }
@@ -67,17 +65,14 @@ type RoutineStatus struct {
 	Health  string `json:"health,omitempty"`
 	Summary string `json:"summary,omitempty"`
 	// Problem says why it can't be scheduled.
-	Problem   string     `json:"problem,omitempty"`
-	NextRunAt *time.Time `json:"nextRunAt,omitempty"`
-	LastRun   *LastRun   `json:"lastRun,omitempty"`
-	// Gaps is how many gaps it has (its runs stand alone); CatchingUp, its
-	// catch-up while one runs.
+	Problem    string      `json:"problem,omitempty"`
+	NextRunAt  *time.Time  `json:"nextRunAt,omitempty"`
+	LastRun    *LastRun    `json:"lastRun,omitempty"`
 	Gaps       int         `json:"gaps,omitempty"`
 	CatchingUp *CatchingUp `json:"catchingUp,omitempty"`
 }
 
-// CatchingUp is a catch-up under way: of the gaps it took, how many were
-// caught up, failed again and are still to run.
+// CatchingUp is a catch-up under way.
 type CatchingUp struct {
 	StartedAt time.Time `json:"startedAt"`
 	Done      int       `json:"done"`
@@ -129,7 +124,8 @@ type Notification struct {
 	// Routine and Run are what it's about (Hook: Routine names a hook).
 	Routine string `json:"routine,omitempty"`
 	Run     string `json:"run,omitempty"`
-	Hook    bool   `json:"hook,omitempty"`
+	// Hook is true when Routine names a hook.
+	Hook bool `json:"hook,omitempty"`
 	// Acknowledge is true when it waits for me to acknowledge it, until
 	// AcknowledgedAt; Urgent breaks through do-not-disturb.
 	Acknowledge    bool       `json:"acknowledge,omitempty"`
@@ -157,8 +153,6 @@ type ClickOutput struct {
 	Action  string `json:"action"`
 	Routine string `json:"routine,omitempty"`
 	Run     string `json:"run,omitempty"`
-	// Hook is true when Routine names a hook; Gaps, with show-run, that
-	// it's about its gaps (a catch-up's end).
 	Hook    bool   `json:"hook,omitempty"`
 	Gaps    bool   `json:"gaps,omitempty"`
 	Watcher string `json:"watcher,omitempty"`

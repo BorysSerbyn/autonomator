@@ -75,7 +75,6 @@ struct RunRow: View {
                     OutcomeTag(outcome: run.outcome)
                     Tag(text: run.trigger)
                     if run.dismissed == true {
-                        // Its occurrence was dismissed since: it stays as it ended, resolved.
                         Tag(text: "dismissed").help("Its occurrence was dismissed: it no longer counts as missed")
                     }
                 }

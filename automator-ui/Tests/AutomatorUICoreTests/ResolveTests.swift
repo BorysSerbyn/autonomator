@@ -13,9 +13,6 @@ private let timesheet = """
      "actions":["run","catch-up","dismiss"],"gapList":\(gapList)}
     """
 
-// Resolve reads the gaps afresh, offers Catch Up (what the core would take,
-// and how many are left) and Dismiss (all of them), and closes once the
-// core took one; why it couldn't stays in it.
 @MainActor
 @Test func resolveCatchesUpOrDismissesAll() async throws {
     let (cli, log) = try scriptedCLI([
@@ -28,22 +25,18 @@ private let timesheet = """
     let resolve = Resolve(name: "timesheet", kind: .routine, cli: cli)
     var resolved = 0
     resolve.resolved = { resolved += 1 }
-    resolve.showing = true
-    await resolve.loadGaps()
-    #expect(resolve.gaps?.map(\.occurrence) == ["2026-11-18T17:00:00Z", "2026-11-19T17:00:00Z"])
-    await resolve.choose(.catchUp)
-    #expect(resolve.step == .catchUp && resolve.plan?.gaps.count == 2 && resolve.plan?.left == 5)
+    await resolve.show(.catchUp)
+    #expect(resolve.dialog == .catchUp && resolve.gaps?.count == 2 && resolve.left == 5)
     await resolve.confirm()
-    #expect(!resolve.showing && resolved == 1)
-    // Dismiss all: refused, it says why and stays open.
-    resolve.showing = true
-    await resolve.choose(.dismiss)
+    #expect(resolve.dialog == nil && resolved == 1)
+    await resolve.show(.dismiss)
+    #expect(resolve.gaps?.map(\.occurrence) == ["2026-11-18T17:00:00Z", "2026-11-19T17:00:00Z"] && resolve.left == 0)
     await resolve.confirm()
-    #expect(resolve.showing && resolve.error == "the history folder is read-only" && resolved == 1)
+    #expect(resolve.dialog == .dismiss && resolve.error == "the history folder is read-only" && resolved == 1)
     #expect(
         logged(log) == [
-            "routines show timesheet --json", "routines catch-up timesheet --dry-run --json",
-            "routines catch-up timesheet --json", "routines dismiss timesheet --all --json",
+            "routines catch-up timesheet --dry-run --json", "routines catch-up timesheet --json",
+            "routines show timesheet --json", "routines dismiss timesheet --all --json",
         ])
 }
 
@@ -58,8 +51,6 @@ private let timesheet = """
     #expect(ResolveWords.eachRun(nil, window: nil) == nil)
 }
 
-// A reason about missed occurrences has a yellow dot and opens its
-// routine's or hook's window on resolving them.
 @Test func missedOccurrencesReasonOpensResolve() throws {
     let status = try RunStatus.decode(
         Data(

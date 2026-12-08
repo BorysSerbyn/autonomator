@@ -35,8 +35,6 @@ type statusFollower interface{ Update(*cli.RunStatus) }
 // reviewer is a screen that can open its Turn On review.
 type reviewer interface{ Review() }
 
-// resolver is a screen that resolves missed occurrences (a routine's, a
-// hook's): opened on its gaps, it shows Resolve Missed Occurrences.
 type resolver interface{ Resolve() }
 
 // runShower is a screen that can show one of its runs.

@@ -22,7 +22,6 @@ final class Indicator: NSObject, NSMenuDelegate {
     private let openNotifications: () -> Void
     private let openHook: (String, String?) -> Void
     private let openWatcher: (String) -> Void
-    /// A routine's (hook: true, a hook's) window, on resolving its missed occurrences.
     private let openGaps: (String, Bool) -> Void
     private let openSetup: () -> Void
     /// The latest run status, shown as the core wrote it.

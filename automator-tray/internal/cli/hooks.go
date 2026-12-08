@@ -78,8 +78,7 @@ type HookDetail struct {
 	HookInfo
 	Source  string       `json:"source"`
 	Watcher *WatcherInfo `json:"watcher,omitempty"`
-	// GapList are its gaps, the oldest first.
-	GapList []Gap `json:"gapList,omitempty"`
+	GapList []Gap        `json:"gapList,omitempty"`
 }
 
 // WatcherInfo is a watcher (`watchers list --json`).

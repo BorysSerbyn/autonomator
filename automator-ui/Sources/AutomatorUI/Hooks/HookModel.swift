@@ -73,8 +73,6 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
     /// Opened to turn it on (from the menu, a reason, the list's Turn On…):
     /// the review shows once it's read, if it needs turning on.
     var reviewWhenLoaded = false
-    /// Resolve Missed Occurrences…: its dialog; resolveWhenLoaded opens it
-    /// once it's read (from its yellow reason, a catch-up's notification).
     let resolve: Resolve
     var resolveWhenLoaded = false
     private var openedLatestRun = false
@@ -98,16 +96,15 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
 
     /// Its entry in run status (health, summary, last run, problem).
     var entry: RoutineStatus? { status?.hook(name) }
-    var running: Bool { [.running, .queued].contains((entry?.lastRun ?? detail?.lastRun)?.outcome) }
+    var running: Bool {
+        catchingUp != nil || [.running, .queued].contains((entry?.lastRun ?? detail?.lastRun)?.outcome)
+    }
     var isProgram: Bool { detail?.isProgram ?? false }
     /// The tabs it has: a program hook has no memories.
     var tabs: [Tab] { Tab.allCases.filter { $0 != .memories || !isProgram } }
 
     func can(_ action: String) -> Bool { detail?.can(action) ?? false }
-    /// Whether it has missed occurrences to resolve: the core offers
-    /// catching up or dismissing only while it has.
     var resolvable: Bool { can("catch-up") || can("dismiss") }
-    /// Its gaps and its catch-up under way: run status's, else its row's.
     var gaps: Int { entry?.gaps ?? detail?.gaps ?? 0 }
     var catchingUp: CatchingUp? { entry != nil ? entry?.catchingUp : detail?.catchingUp }
     var health: String? { detail?.shownHealth(entry) ?? entry?.health }
@@ -240,12 +237,6 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
     // MARK: Controls
 
     /// Stop: "Stopping…" until it no longer runs.
-    /// Stops its catch-up: "Stopping…" until it's no longer under way.
-    func stopCatchUp() {
-        let stopped: @MainActor () -> Bool = { [weak self] in self?.catchingUp == nil }
-        control("stop", "Stopping…", until: stopped) { [name] in $0.stop(name).map { _ in () } }
-    }
-
     func stop() {
         let stopped: @MainActor () -> Bool = { [weak self] in !(self?.running ?? false) }
         control("stop", "Stopping…", until: stopped) { [name] in $0.stop(name).map { _ in () } }

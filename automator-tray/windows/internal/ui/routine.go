@@ -64,10 +64,7 @@ type Routine struct {
 	// the routine is read, if it needs turning on (from the menu, a reason).
 	turnOn           *turnOn
 	reviewWhenLoaded bool
-	// resolve is Resolve Missed Occurrences…; resolveWhenLoaded opens it
-	// once it's read (from its yellow reason, a catch-up's notification).
-	resolve           *resolve
-	resolveWhenLoaded bool
+	resolve          *resolve
 	// granter is Grant… for the permissions it needs; watchingPermissions,
 	// whether it's read again while one isn't allowed.
 	granter             *granter
@@ -124,7 +121,10 @@ func (r *Routine) lastRun() *cli.LastRun {
 }
 
 // running is whether a run is going or waiting its turn: Stop replaces Run Now.
-func (r *Routine) running() bool { return r.lastRun().InProgress() }
+func (r *Routine) running() bool {
+	_, catchingUp := r.occurrences()
+	return catchingUp != nil || r.lastRun().InProgress()
+}
 
 func (r *Routine) can(action string) bool { return r.detail != nil && r.detail.Can(action) }
 
@@ -207,12 +207,7 @@ func (r *Routine) read(local func()) {
 						r.turnOn.start()
 					}
 				}
-				if r.resolveWhenLoaded {
-					r.resolveWhenLoaded = false
-					if r.resolve.offered() {
-						r.resolve.open()
-					}
-				}
+				r.resolve.loaded()
 			}
 			r.refresh()
 		}
@@ -418,49 +413,14 @@ func signInRow(p *cli.ProgramInfo, signingIn bool, problem string, start func())
 	return box
 }
 
-// Resolve opens Resolve Missed Occurrences…, once it's read, if it has any
-// (the window opened, or raised, from its yellow reason or a catch-up's
-// notification).
-func (r *Routine) Resolve() {
-	if r.detail == nil {
-		r.resolveWhenLoaded = true
-		return
-	}
-	if r.resolve.offered() {
-		r.resolve.open()
-	}
-}
+// Resolve opens Resolve Missed Occurrences… once it's read.
+func (r *Routine) Resolve() { r.resolve.request(r.detail != nil) }
 
-// occurrences are its gaps and its catch-up under way, as run status has
-// them, else as its row does.
 func (r *Routine) occurrences() (int, *cli.CatchingUp) {
-	var o cli.Occurrences
-	if r.detail != nil {
-		o = r.detail.Occurrences
+	if r.detail == nil {
+		return occurrences(r.entry(), nil)
 	}
-	return occurrencesNow(r.entry(), o)
-}
-
-// stopCatchUp stops its catch-up: "Stopping…" until it's no longer under way.
-func (r *Routine) stopCatchUp() {
-	r.control("stop", "Stopping…", func() bool { _, c := r.occurrences(); return c == nil },
-		func() error { return r.cli.StopRun(r.name) }, nil)
-}
-
-// occurrencesView is what's under its header about missed occurrences:
-// why it's yellow, and its catch-up under way.
-func (r *Routine) occurrencesView(box *fyne.Container) {
-	gaps, catchingUp := r.occurrences()
-	if n := r.resolve.note(gaps); n != nil {
-		box.Add(n)
-	}
-	if catchingUp != nil {
-		stop := offer(widget.NewButtonWithIcon(r.pending.title("Stop", "stop"), theme.MediaStopIcon(), r.stopCatchUp), r.can("stop"))
-		if r.pending.busy() {
-			stop.Disable()
-		}
-		box.Add(catchingUpView(*catchingUp, stop))
-	}
+	return occurrences(r.entry(), &r.detail.Occurrences)
 }
 
 // Review opens its Turn On review, once it's read, if it needs turning on
@@ -512,7 +472,7 @@ func (r *Routine) refresh() {
 
 func (r *Routine) render() fyne.CanvasObject {
 	box := container.NewVBox(r.header())
-	r.occurrencesView(box)
+	box.Objects = append(box.Objects, r.resolve.status(r.occurrences())...)
 	if d := r.detail; d != nil && d.Program != nil && !r.running() {
 		// What Dry Run does with a program depends on whether it writes.
 		note := widget.NewRichText(&widget.TextSegment{Text: dryRunNote(*d.Program), Style: widget.RichTextStyle{
@@ -565,13 +525,7 @@ func (r *Routine) header() fyne.CanvasObject {
 	if d := r.detail; d != nil && d.Remote != "" {
 		title.Add(remoteNote(d.Remote))
 	}
-	dot := padded(0, 0, 0, 2, healthDot(health, 12))
-	if r.resolve.offered() {
-		// Resolve Missed Occurrences… makes the controls too wide to share
-		// the title's line: they go under it, the title keeping its width.
-		return container.NewVBox(container.NewBorder(nil, nil, dot, nil, title), right(r.controls()))
-	}
-	return container.NewBorder(nil, nil, dot, container.NewCenter(r.controls()), title)
+	return detailHeader(health, title, r.controls(), r.resolve.offered())
 }
 
 func (r *Routine) controls() fyne.CanvasObject {
@@ -651,8 +605,7 @@ func (r *Routine) statusRows() []fyne.CanvasObject {
 		rows = append(rows, infoRow("Next run", quiet("None")))
 	}
 	if d := r.detail; d != nil {
-		gaps, _ := r.occurrences()
-		rows = append(rows, eachRunRows(d.Occurrences, gaps)...)
+		rows = append(rows, eachRunRows(d.Occurrences)...)
 	}
 	return append(rows, padded(0, 6, 0, 0, container.NewHBox()))
 }
