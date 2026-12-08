@@ -11,6 +11,11 @@
 # The other commands run the same way (docker compose run --rm setup remotes
 # list); after setup, password or remotes add|remove, restart the relay.
 # Rootless Podman maps the container's user elsewhere: `podman unshare chown 10001 config`.
+# Behind HTTPS on the host (Caddy, Tailscale), requests reach the relay from
+# Docker's gateway, not loopback: trust it in relay.yaml, so the cookie is
+# Secure and each client is slowed on its own:
+#   proxies: ["172.16.0.0/12"]
+# setup warns about 0.0.0.0: expected here, as the port is published on 127.0.0.1.
 x-relay: &relay
   image: autono-relay
   build: .

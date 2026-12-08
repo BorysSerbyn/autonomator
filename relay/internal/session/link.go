@@ -97,7 +97,7 @@ func failed(err error) State {
 	case errors.As(err, &incompatible):
 		return State{State: Incompatible, Problem: err.Error(), Hello: &incompatible.Hello}
 	case errors.As(err, &notReadOnly):
-		return State{State: Incompatible, Problem: err.Error(), Hello: &notReadOnly.Hello}
+		return State{State: Incompatible, Problem: err.Error(), Hello: notReadOnly.Hello}
 	}
 	return State{State: Unreachable, Problem: err.Error()}
 }

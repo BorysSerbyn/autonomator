@@ -8,6 +8,7 @@ import (
 	"io"
 	"maps"
 	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -74,8 +75,31 @@ type Remote struct {
 
 // Config is relay.yaml.
 type Config struct {
-	Listen  string            `yaml:"listen"`
+	Listen string `yaml:"listen"`
+	// Proxies are the addresses (or CIDRs) whose X-Forwarded-Proto and
+	// X-Forwarded-For are trusted; loopback when none are given.
+	Proxies []string          `yaml:"proxies,omitempty"`
 	Remotes map[string]Remote `yaml:"remotes"`
+}
+
+// TrustedProxies are Proxies as prefixes, loopback when there are none.
+func (c Config) TrustedProxies() ([]netip.Prefix, error) {
+	if len(c.Proxies) == 0 {
+		return []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8"), netip.MustParsePrefix("::1/128")}, nil
+	}
+	var out []netip.Prefix
+	for _, p := range c.Proxies {
+		prefix, err := netip.ParsePrefix(p)
+		if err != nil {
+			addr, addrErr := netip.ParseAddr(p)
+			if addrErr != nil {
+				return nil, fmt.Errorf("proxies: %q isn't an address or a CIDR", p)
+			}
+			prefix = netip.PrefixFrom(addr, addr.BitLen())
+		}
+		out = append(out, prefix.Masked())
+	}
+	return out, nil
 }
 
 var validName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
@@ -103,6 +127,9 @@ func Load(path string) (Config, error) {
 	d := yaml.NewDecoder(f)
 	d.KnownFields(true)
 	if err := d.Decode(&c); err != nil && !errors.Is(err, io.EOF) {
+		return c, fmt.Errorf("%s: %w", path, err)
+	}
+	if _, err := c.TrustedProxies(); err != nil {
 		return c, fmt.Errorf("%s: %w", path, err)
 	}
 	for name, r := range c.Remotes {

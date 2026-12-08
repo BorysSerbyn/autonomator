@@ -25,14 +25,14 @@ type IncompatibleError struct {
 
 func (e *IncompatibleError) Error() string { return e.Reason }
 
-// NotReadOnlyError is a session that could do more than read: the core's key
-// for the relay isn't restricted to serve --read-only.
+// NotReadOnlyError is a core whose key for the relay isn't restricted to
+// serve --read-only: no serve answered (Hello is nil), or one that could do more.
 type NotReadOnlyError struct {
-	Hello wire.Hello
+	Hello *wire.Hello
 }
 
 func (e *NotReadOnlyError) Error() string {
-	return "its session isn't read-only: its authorized_keys line for the relay's key must force `serve --read-only`"
+	return "its key for the relay isn't restricted: its authorized_keys line must force `serve --read-only`"
 }
 
 var helloTimeout = 20 * time.Second
@@ -69,6 +69,9 @@ func Dial(ctx context.Context, t Transport, onMessage func(wire.Message)) (*Clie
 	if err != nil {
 		closed := stream.Close()
 		switch {
+		case errors.Is(err, io.EOF) && closed == nil && ctx.Err() == nil:
+			// The command the relay asks for does nothing: only a forced command serves.
+			return nil, &NotReadOnlyError{}
 		case ctx.Err() != nil:
 			return nil, ctx.Err()
 		case waiting.Err() != nil:
@@ -96,7 +99,7 @@ func check(h wire.Hello) error {
 	case h.OS == "windows":
 		return &IncompatibleError{Hello: h, Reason: "it runs on Windows, which can't be a remote"}
 	case !h.ReadOnly:
-		return &NotReadOnlyError{Hello: h}
+		return &NotReadOnlyError{Hello: &h}
 	}
 	return nil
 }

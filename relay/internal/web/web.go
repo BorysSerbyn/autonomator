@@ -6,6 +6,8 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -26,6 +28,8 @@ type Server struct {
 	Sessions *auth.Sessions
 	Backoff  *auth.Backoff
 	Cores    *keeper.Keeper
+	// Proxies are trusted to say a request's address and scheme (loopback when nil).
+	Proxies []netip.Prefix
 	// Updates says when a newer relay is released (none when nil).
 	Updates *update.Checker
 	// Ping is how often events say the relay is there (15 seconds unless set).
@@ -46,7 +50,14 @@ func (s *Server) Handler() http.Handler {
 	pages.HandleFunc("GET /cores/{name}/runs/{id...}", s.run)
 	pages.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) { notFound(w, "page") })
 
-	static := http.FileServerFS(pwa.Static)
+	files := http.FileServerFS(pwa.Static)
+	static := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/") {
+			http.NotFound(w, r) // no folder listings
+			return
+		}
+		files.ServeHTTP(w, r)
+	})
 	mux := http.NewServeMux()
 	mux.Handle("/", s.signedIn(pages, toSignIn))
 	mux.Handle("GET /events", s.signedIn(http.HandlerFunc(s.stream), func(w http.ResponseWriter, _ *http.Request) {
@@ -67,28 +78,50 @@ func noCache(next http.Handler) http.Handler {
 	})
 }
 
-// client is the address a request came from, and whether it came over HTTPS:
-// a proxy on a loopback address is trusted to say both.
-func client(r *http.Request) (addr string, https bool) {
+// client is the address a request came from, and whether it came over
+// HTTPS: a trusted proxy (Proxies) says both. The address is the nearest one
+// in X-Forwarded-For that isn't a trusted proxy.
+func (s *Server) client(r *http.Request) (addr string, https bool) {
 	addr, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		addr = r.RemoteAddr
 	}
 	https = r.TLS != nil
-	if ip := net.ParseIP(addr); ip == nil || !ip.IsLoopback() {
+	if !s.trusted(addr) {
 		return addr, https
 	}
 	if r.Header.Get("X-Forwarded-Proto") == "https" {
 		https = true
 	}
-	if hops := strings.Split(r.Header.Get("X-Forwarded-For"), ","); net.ParseIP(strings.TrimSpace(hops[len(hops)-1])) != nil {
-		addr = strings.TrimSpace(hops[len(hops)-1])
+	hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+	for i := len(hops) - 1; i >= 0; i-- {
+		hop := strings.TrimSpace(hops[i])
+		if _, err := netip.ParseAddr(hop); err != nil {
+			break
+		}
+		addr = hop
+		if !s.trusted(hop) {
+			break
+		}
 	}
 	return addr, https
 }
 
-func setCookie(w http.ResponseWriter, r *http.Request, token string, life time.Duration) {
-	_, https := client(r)
+func (s *Server) trusted(addr string) bool {
+	ip, err := netip.ParseAddr(addr)
+	if err != nil {
+		return false
+	}
+	ip = ip.Unmap()
+	proxies := s.Proxies
+	if proxies == nil {
+		proxies = []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8"), netip.MustParsePrefix("::1/128")}
+	}
+	return slices.ContainsFunc(proxies, func(p netip.Prefix) bool { return p.Contains(ip) })
+}
+
+func (s *Server) setCookie(w http.ResponseWriter, r *http.Request, token string, life time.Duration) {
+	_, https := s.client(r)
 	http.SetCookie(w, &http.Cookie{Name: CookieName, Value: token, Path: "/", MaxAge: int(life.Seconds()),
 		HttpOnly: true, Secure: https, SameSite: http.SameSiteStrictMode})
 }
@@ -109,7 +142,7 @@ func (s *Server) signedIn(next http.Handler, refuse http.HandlerFunc) http.Handl
 			return
 		}
 		if slid {
-			setCookie(w, r, token(r), auth.SessionLife)
+			s.setCookie(w, r, token(r), auth.SessionLife)
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -120,7 +153,7 @@ func signInPage(w http.ResponseWriter, status int, name, problem string) {
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
-	addr, _ := client(r)
+	addr, _ := s.client(r)
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	name, password := r.PostFormValue("name"), r.PostFormValue("password")
 	if wait := s.Backoff.Wait(addr); wait > 0 {
@@ -143,12 +176,12 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	log.Printf("%s signed in from %s", u.Name, addr)
-	setCookie(w, r, t, auth.SessionLife)
+	s.setCookie(w, r, t, auth.SessionLife)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	s.Sessions.End(token(r))
-	setCookie(w, r, "", -time.Second)
+	s.setCookie(w, r, "", -time.Second)
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }

@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,7 +16,7 @@ func TestMain(m *testing.M) {
 
 func TestUsers(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "users.json")
-	if _, err := LoadUsers(path); err != ErrNoUsers {
+	if _, err := LoadUsers(path); !errors.Is(err, ErrNoUsers) || !strings.Contains(err.Error(), "no "+path+", so no admin yet") {
 		t.Fatal(err)
 	}
 	var u Users

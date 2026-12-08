@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -44,5 +45,29 @@ func TestRelayYAMLByHand(t *testing.T) {
 		if _, err := Load(path); err == nil {
 			t.Errorf("%q loaded", bad)
 		}
+	}
+}
+
+func TestProxies(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "relay.yaml")
+	c, _ := Load(path)
+	if got, err := c.TrustedProxies(); err != nil || len(got) != 2 || got[0].String() != "127.0.0.0/8" {
+		t.Fatalf("default %v %v", got, err)
+	}
+	_ = os.WriteFile(path, []byte("proxies: [172.16.0.0/12, 10.0.0.1, \"fd00::/8\"]\n"), 0o600)
+	c, err := Load(path)
+	got, _ := c.TrustedProxies()
+	if err != nil || len(got) != 3 || got[1].String() != "10.0.0.1/32" {
+		t.Fatalf("%v %v", got, err)
+	}
+	if err := c.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := Load(path); len(again.Proxies) != 3 {
+		t.Fatalf("not kept: %+v", again)
+	}
+	_ = os.WriteFile(path, []byte("proxies: [docker]\n"), 0o600)
+	if _, err := Load(path); err == nil || !strings.Contains(err.Error(), `"docker" isn't an address or a CIDR`) {
+		t.Fatalf("%v", err)
 	}
 }

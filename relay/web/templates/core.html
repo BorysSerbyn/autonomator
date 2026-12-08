@@ -1,6 +1,7 @@
 {{define "body"}}{{template "bar" .}}<main>
 <h1 class="hero">{{template "dot" .Core.Health}}{{.Core.Name}}</h1>
 <p class="lede">{{if .Core.Away}}{{.Core.Problem}}{{else}}{{.Core.About}}{{end}}</p>
+{{if .Core.Away}}<p class="foot">{{with .Core.LastSeen}}Last seen {{ago .}}. {{end}}What follows is as last known{{with .Core.LastSeen}}, as of {{short .}}{{end}}.</p>{{end}}
 {{with .Core.Reasons}}<section class="section"><h2>Needs attention</h2><div class="card">{{range .}}
 {{if .Href}}<a class="row" href="{{.Href}}">{{else}}<div class="row">{{end}}{{template "dot" .Health}}<div class="main"><div class="sub ink">{{.Text}}</div></div>{{if .Href}}</a>{{else}}</div>{{end}}{{end}}</div>
 {{with $.Core.Hint}}<p class="foot">{{.}}</p>{{end}}</section>{{end}}

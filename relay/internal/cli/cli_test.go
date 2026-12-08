@@ -48,17 +48,27 @@ func TestRemotes(t *testing.T) {
 	full := fakeserve.New()
 	full.Hello.ReadOnly = false
 	r.serves["nas"] = full
+	plain := fakeserve.New()
+	plain.Plain = true
+	r.serves["me@box"] = plain
 
 	if code, out := r.do("remotes", "add", "homelab", "me@homelab"); code != 0 || !strings.Contains(out, "Added homelab: Autonomator 6.1.0 on linux, read-only") {
 		t.Fatalf("%d %s", code, out)
 	}
 	public, _ := sshkey.Public(r.app.Paths.Key())
 	code, out := r.do("remotes", "add", "nas", "nas", "--command", "/opt/autono")
-	if code != 1 || !strings.Contains(out, `restrict,command="/opt/autono serve --read-only" `+public) || !strings.Contains(out, "nas wasn't added: its session isn't read-only") {
+	if code != 1 || !strings.Contains(out, `restrict,command="/opt/autono serve --read-only" `+public) || !strings.Contains(out, "nas wasn't added: its key for the relay isn't restricted") {
 		t.Fatalf("%d %s", code, out)
 	}
+	code, out = r.do("remotes", "add", "box", "me@box", "--command", "~/.local/bin/autono")
+	if code != 1 || !strings.Contains(out, `restrict,command="~/.local/bin/autono serve --read-only" `+public) || !strings.Contains(out, "box wasn't added: its key for the relay isn't restricted") {
+		t.Fatalf("a plain key: %d %s", code, out)
+	}
 	if code, out := r.do("remotes", "add", "pi", "pi"); code != 1 || !strings.Contains(out, "Permission denied (publickey)") ||
-		!strings.Contains(out, "`autono-relay key --command autono`") {
+		!strings.Contains(out, "(`autono-relay key` prints") {
+		t.Fatalf("%d %s", code, out)
+	}
+	if code, out := r.do("remotes", "add", "pi", "pi", "--command", "~/.local/bin/autono"); code != 1 || !strings.Contains(out, "`autono-relay key --command ~/.local/bin/autono`") {
 		t.Fatalf("%d %s", code, out)
 	}
 	if code, _ := r.do("remotes", "add", "homelab", "me@homelab"); code != 1 {

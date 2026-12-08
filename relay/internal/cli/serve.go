@@ -36,7 +36,11 @@ func (a *App) serve(ctx context.Context, p config.Paths, _ []string) error {
 	if warning := config.ListenWarning(cfg.Listen); warning != "" {
 		log.Print("Warning: ", warning)
 	}
-	s := &web.Server{Users: p.Users(), Sessions: auth.OpenSessions(p.Sessions(), p.Users()), Backoff: auth.NewBackoff()}
+	proxies, err := cfg.TrustedProxies()
+	if err != nil {
+		return err
+	}
+	s := &web.Server{Proxies: proxies, Users: p.Users(), Sessions: auth.OpenSessions(p.Sessions(), p.Users()), Backoff: auth.NewBackoff()}
 	s.Updates = &update.Checker{Releases: a.Releases, Current: a.Version}
 	s.Cores = keeper.New(p, cfg.Remotes, func(r config.Remote) session.Transport { return a.Transport(p, r) }, s.Changed)
 	srv := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second}

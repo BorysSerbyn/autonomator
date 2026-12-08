@@ -123,7 +123,9 @@ func TestPages(t *testing.T) {
 		t.Fatalf("%+v", last)
 	}
 	c.serve.Set(func(s *fakeserve.Serve) { s.Failures["runs show"] = "no such run" })
-	c.has(t, "/cores/homelab/runs/x/1", http.StatusBadGateway, "no such run")
+	c.has(t, "/cores/homelab/runs/x/1", http.StatusNotFound, "no such run")
+	c.serve.Set(func(s *fakeserve.Serve) { s.Failures["runs show"] = "its folder can't be read" })
+	c.has(t, "/cores/homelab/runs/x/1", http.StatusBadGateway, "its folder can't be read")
 	c.has(t, "/cores/nas/runs/x/1", http.StatusServiceUnavailable, "can't be reached")
 	c.has(t, "/cores/pi", http.StatusNotFound, "No such core.")
 	c.has(t, "/cores/homelab/routines/nope", http.StatusNotFound, "No such routine.")
@@ -255,4 +257,40 @@ func TestANewerRelayIsSaid(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.has(t, "/", 200, "autono-relay 9.0.0 is available: install.sh --relay updates it.")
+}
+
+// An offline core's page says when it was last seen, and shows its rows as
+// last known: no live health, no next run, no ssh command.
+func TestAnOfflineCoreIsLastKnown(t *testing.T) {
+	c := newCores(t)
+	c.serve.Set(func(s *fakeserve.Serve) {
+		s.Unreachable = errors.New("exit status 255: Permission denied (publickey).; run `ssh -i /state/id_ed25519 homelab true` yourself to see why")
+	})
+	c.serve.Drop()
+	c.until(t, func(l []Core) bool { return l[0].Health == "offline" })
+	c.has(t, "/cores/homelab", 200, "Permission denied (publickey).", "Last seen", "What follows is as last known, as of")
+	_, page := c.get(t, "/cores/homelab")
+	res := c.do("GET", "/cores/homelab", "", c.cookie)
+	if b := body(res); strings.Contains(page, "ssh -i") || strings.Contains(b, `class="dot attention"`) || strings.Contains(b, `class="dot ok"`) {
+		t.Fatalf("live-looking: %s", b)
+	}
+	if _, text := c.get(t, "/cores/homelab/routines/timesheet"); strings.Contains(text, "Next run") {
+		t.Fatalf("%s", text)
+	}
+}
+
+// A run's output isn't repeated when it's its reason; /static/ lists nothing.
+func TestSmallThings(t *testing.T) {
+	c := newCores(t)
+	c.serve.Set(func(s *fakeserve.Serve) {
+		s.Answers["runs show"] = json.RawMessage(`{"id":"timesheet/1","routine":"timesheet","startedAt":"2026-12-08T09:00:00Z","outcome":"failed","reason":"No sheet.","result":{"text":"No sheet."}}`)
+	})
+	if _, text := c.get(t, "/cores/homelab/runs/timesheet/1"); strings.Count(text, "No sheet.") != 1 || strings.Contains(text, "Output") {
+		t.Fatalf("%s", text)
+	}
+	for _, path := range []string{"/static/", "/static/icons/"} {
+		if res := c.do("GET", path, "", nil); res.StatusCode != http.StatusNotFound {
+			t.Errorf("%s: %d", path, res.StatusCode)
+		}
+	}
 }
