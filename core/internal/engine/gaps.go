@@ -197,22 +197,13 @@ func (a *App) settleBackfilled(name string) error {
 	return history.SetBackfilled(path, slices.DeleteFunc(at, func(t time.Time) bool { return o.Closed[occurrence.Key(t)] }))
 }
 
-// findGap is the gap at occurrence: as written, or (a routine's) its time
-// in local time, to the minute or second.
+// findGap is the gap at occurrence, as `show` lists it.
 func findGap(gaps []runstatus.Gap, occurrence string) (runstatus.Gap, bool) {
-	for _, g := range gaps {
-		if g.Occurrence == occurrence {
-			return g, true
-		}
+	i := slices.IndexFunc(gaps, func(g runstatus.Gap) bool { return g.Occurrence == occurrence })
+	if i < 0 {
+		return runstatus.Gap{}, false
 	}
-	if t, ok := parseLocal(occurrence); ok {
-		for _, g := range gaps {
-			if g.At.Equal(t) {
-				return g, true
-			}
-		}
-	}
-	return runstatus.Gap{}, false
+	return gaps[i], true
 }
 
 // parseLocal is s as a time, in local time unless it says its zone, to the

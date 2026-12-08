@@ -378,8 +378,8 @@ func statusSetups(jobs []scheduler.Job, problems map[string]string, now time.Tim
 	setups := map[string]runstatus.Setup{}
 	for _, j := range jobs {
 		setup := runstatus.Setup{Enabled: j.Enabled}
-		if j.Enabled && j.Schedule != "" {
-			if next, ok := occurrence.Next(j.Schedule, now); ok {
+		if j.Enabled {
+			if next, err := occurrence.Next(j.Schedule, now); err == nil {
 				setup.NextRunAt = &next.At
 			}
 		}
@@ -419,7 +419,7 @@ func scheduledJobs(a *App) ([]scheduler.Job, map[string]string, error) {
 			c.Enabled = false // waiting to be turned on: off, as if paused
 		}
 		jobs = append(jobs, scheduler.Job{Name: x.Name(), Enabled: c.Enabled, Schedule: c.Schedule, Staleness: c.Staleness, Parallel: !c.Queued,
-			Window: c.CatchUpWindow})
+			Window: c.CatchUpWindow, StandsAlone: c.StandsAlone})
 	}
 	return jobs, problems, nil
 }

@@ -51,6 +51,9 @@ type Job struct {
 	Parallel bool
 	// Window is how long the spans it was off are kept (On).
 	Window time.Duration
+	// StandsAlone keeps its On: its runs stand alone, so its occurrences
+	// can be gaps.
+	StandsAlone bool
 }
 
 // Scheduler runs due jobs. All callbacks are required.
@@ -256,17 +259,17 @@ type state struct {
 	On map[string]*occurrence.Routine `json:"on,omitempty"`
 }
 
-// on records j as it is at now in its On: started afresh (from now, less
-// its staleness, as on a first start) when it's first turned on or its
-// schedule changes; an off span opened or closed.
+// on records j as it is at now in its On: started afresh (its occurrences
+// from now on) when it's first turned on, its schedule changes or its runs
+// come to stand alone; an off span opened or closed. One whose runs
+// supersede has none.
 func (st *state) on(j Job, now time.Time) {
 	o := st.On[j.Name]
-	if o == nil || o.Schedule != j.Schedule {
-		if !j.Enabled {
-			delete(st.On, j.Name) // never on with this schedule: off
-			return
+	if o == nil || o.Schedule != j.Schedule || !j.StandsAlone {
+		delete(st.On, j.Name)
+		if j.Enabled && j.StandsAlone {
+			st.On[j.Name] = &occurrence.Routine{Schedule: j.Schedule, Since: now.Add(-time.Nanosecond)}
 		}
-		st.On[j.Name] = &occurrence.Routine{Schedule: j.Schedule, Since: now.Add(-j.Staleness)}
 		return
 	}
 	open := len(o.Off) > 0 && o.Off[len(o.Off)-1].To.IsZero()

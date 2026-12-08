@@ -244,8 +244,8 @@ func routineInfo(cmd *cobra.Command, a *engine.App, def engine.BackendDef, statu
 		row.Staleness = settings.DurationText(c.Staleness)
 		row.ScheduleText = schedule.Text(c.Schedule)
 	}
-	if c.Enabled && c.Schedule != "" {
-		if n, ok := occurrence.Next(c.Schedule, now); ok {
+	if c.Enabled {
+		if n, err := occurrence.Next(c.Schedule, now); err == nil {
 			row.Next = &n.At
 		}
 	}

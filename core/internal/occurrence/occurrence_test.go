@@ -1,6 +1,7 @@
 package occurrence
 
 import (
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -31,11 +32,25 @@ func at(t *testing.T, s string) time.Time {
 }
 
 func TestNext(t *testing.T) {
-	if o, ok := Next("20 9 * * 1-5", at(t, "2026-11-20 10:00")); !ok || o.At.Format("Mon 15:04") != "Mon 09:20" || o.Trigger != Schedule { // Friday
-		t.Fatalf("Next = %+v", o)
+	if o, err := Next("20 9 * * 1-5", at(t, "2026-11-20 10:00")); err != nil || o.At.Format("Mon 15:04") != "Mon 09:20" || o.Trigger != Schedule { // Friday
+		t.Fatalf("Next = %+v %v", o, err)
 	}
-	if _, ok := Next("nope", time.Now()); ok {
-		t.Fatal("an invalid schedule has a next")
+	if _, err := Next("nope", time.Now()); err == nil || errors.Is(err, ErrNoFuture) {
+		t.Fatalf("an invalid schedule: %v", err)
+	}
+	if _, err := Next("0 0 30 2 *", time.Now()); !errors.Is(err, ErrNoFuture) {
+		t.Fatalf("one that never comes: %v", err)
+	}
+}
+
+// A hook has no schedule: its occurrences are events that happened, so
+// asking for its future is an error.
+func TestHookHasNoFuture(t *testing.T) {
+	if _, err := Future("", time.Now()); !errors.Is(err, ErrNoFuture) {
+		t.Fatalf("Future: %v", err)
+	}
+	if _, err := Next("", time.Now()); !errors.Is(err, ErrNoFuture) {
+		t.Fatalf("Next: %v", err)
 	}
 }
 
@@ -46,7 +61,7 @@ func TestPast(t *testing.T) {
 		Schedule:   "0 9 * * *",
 		Since:      at(t, "2026-11-16 08:00"), // Mon
 		Off:        []Span{{From: at(t, "2026-11-17 08:00"), To: at(t, "2026-11-19 08:00")}},
-		Backfilled: []time.Time{at(t, "2026-11-01 12:00"), at(t, "2026-11-20 09:00"), at(t, "2026-11-21 12:00")},
+		Backfilled: []time.Time{at(t, "2026-11-01 12:00"), at(t, "2026-11-20 09:00"), at(t, "2026-11-21 12:00"), at(t, "2026-11-01 12:00")},
 	}
 	var got []string
 	for o := range r.Past(at(t, "2026-11-21 10:00")) {

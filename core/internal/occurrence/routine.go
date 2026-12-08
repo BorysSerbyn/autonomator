@@ -1,6 +1,7 @@
 package occurrence
 
 import (
+	"errors"
 	"iter"
 	"slices"
 	"time"
@@ -15,28 +16,42 @@ func Valid(expr string) error {
 	return err
 }
 
+// ErrNoFuture is why there's no occurrence ahead: no schedule (a hook,
+// whose occurrences are events that happened, or a routine run by hand),
+// or one that never comes round.
+var ErrNoFuture = errors.New("no future occurrences")
+
 // Future are the occurrences of the schedule expr after t, oldest first,
-// for as long as the caller takes them (none for an invalid one).
-func Future(expr string, t time.Time) iter.Seq[Occurrence] {
+// for as long as the caller takes them: ErrNoFuture without one, why
+// it isn't a schedule when it isn't.
+func Future(expr string, t time.Time) (iter.Seq[Occurrence], error) {
+	if expr == "" {
+		return nil, ErrNoFuture
+	}
+	sched, err := cron.ParseStandard(expr)
+	if err != nil {
+		return nil, err
+	}
 	return func(yield func(Occurrence) bool) {
-		sched, err := cron.ParseStandard(expr)
-		if err != nil {
-			return
-		}
-		for t = sched.Next(t); !t.IsZero(); t = sched.Next(t) {
+		for t := sched.Next(t); !t.IsZero(); t = sched.Next(t) {
 			if !yield(New(Schedule, t)) {
 				return
 			}
 		}
-	}
+	}, nil
 }
 
-// Next is the schedule expr's next occurrence after t (false: none).
-func Next(expr string, t time.Time) (Occurrence, bool) {
-	for o := range Future(expr, t) {
-		return o, true
+// Next is the schedule expr's next occurrence after t, an error as
+// Future's, or ErrNoFuture when it never comes.
+func Next(expr string, t time.Time) (Occurrence, error) {
+	future, err := Future(expr, t)
+	if err != nil {
+		return Occurrence{}, err
 	}
-	return Occurrence{}, false
+	for o := range future {
+		return o, nil
+	}
+	return Occurrence{}, ErrNoFuture
 }
 
 // Routine is what a routine's occurrences come from: its schedule from
@@ -66,6 +81,7 @@ func (r Routine) Past(to time.Time) iter.Seq[Occurrence] {
 	return func(yield func(Occurrence) bool) {
 		backfilled := slices.Clone(r.Backfilled)
 		slices.SortFunc(backfilled, func(a, b time.Time) int { return b.Compare(a) })
+		backfilled = slices.CompactFunc(backfilled, time.Time.Equal)
 		for t := range r.scheduled(to) {
 			for ; len(backfilled) > 0 && !backfilled[0].Before(t); backfilled = backfilled[1:] {
 				if !backfilled[0].After(to) && !backfilled[0].Equal(t) && !yield(New(Backfill, backfilled[0])) {
