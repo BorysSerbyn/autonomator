@@ -16,6 +16,9 @@
 #         bin/autonomator-tray.exe, bin/autonomator-windows.exe (the windows app, when
 #         given) and share/<FOLDER>/ (templates, install-app.ps1, install.env, the
 #         tray's icons in tray/)
+#   package.sh relay <relay-binary> <out-dir> <version> <arch>
+#       → <out-dir>/autono-relay-<version>-linux-<arch>.tar.gz, holding
+#         bin/autono-relay and share/autono-relay/ (examples/, LICENSE.md)
 # TEMPLATES is the templates folder the Linux tree ships (default: the repo's templates/).
 set -euo pipefail
 scripts="$(cd "$(dirname "$0")" && pwd)"
@@ -85,6 +88,23 @@ case $kind in
     rm -f "$out/$name.zip"
     (cd "$stage" && zip -qrX "$out/$name.zip" "$name")
     echo "$out/$name.zip"
+    ;;
+  relay)
+    relay=$1 out=$2 version=$3 arch=$4
+    name="autono-relay-$version-linux-$arch"
+    stage=$(mktemp -d)
+    trap 'rm -rf "$stage"' EXIT
+    tree="$stage/$name"
+    mkdir -p "$tree/bin" "$tree/share/autono-relay/examples"
+    cp "$relay" "$tree/bin/autono-relay"
+    chmod 755 "$tree/bin/autono-relay"
+    cp "$scripts/../relay/examples/Dockerfile" "$scripts/../relay/examples/compose.yaml" \
+      "$scripts/../relay/examples/autono-relay.service" "$tree/share/autono-relay/examples/"
+    cp "$scripts/../LICENSE.md" "$tree/share/autono-relay/LICENSE.md"
+    mkdir -p "$out"
+    out=$(cd "$out" && pwd)
+    (cd "$stage" && COPYFILE_DISABLE=1 tar --no-xattrs -czf "$out/$name.tar.gz" "$name")
+    echo "$out/$name.tar.gz"
     ;;
   *) echo "package.sh: unknown kind $kind" >&2; exit 1 ;;
 esac

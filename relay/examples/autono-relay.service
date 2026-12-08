@@ -1,0 +1,37 @@
+# autono-relay as a system service, under a user made for it on each start
+# (DynamicUser), able to write only its state.
+#
+#   sudo install -m 755 ~/.local/bin/autono-relay /usr/local/bin/
+#   sudo autono-relay setup --config /etc/autono-relay --state /var/lib/autono-relay
+#   sudo cp autono-relay.service /etc/systemd/system/ && sudo systemctl enable --now autono-relay
+#
+# The config stays root's in /etc/autono-relay: the service reads a copy
+# (LoadCredential), made on each start, so restart it after setup, password or
+# remotes add|remove. Its state, the key included, is /var/lib/autono-relay.
+[Unit]
+Description=Autonomator relay
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/autono-relay serve --config %d --state %S/autono-relay
+LoadCredential=relay.yaml:/etc/autono-relay/relay.yaml
+LoadCredential=users.json:/etc/autono-relay/users.json
+StateDirectory=autono-relay
+# The zone the pages show times in, as Europe/Paris.
+Environment=TZ=UTC
+Restart=on-failure
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallFilter=@system-service
+MemoryDenyWriteExecute=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

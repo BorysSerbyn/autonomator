@@ -106,9 +106,12 @@ jobs:
         with:
           go-version-file: core/go.mod
       - run: make package-linux LINUX_ARCH=${{ matrix.arch }} SOURCE_DIR=
+      - run: make package-relay LINUX_ARCH=${{ matrix.arch }}
       - name: Install test
         if: matrix.arch == 'amd64'
-        run: scripts/test-install.sh build/dist/autonomator-*-linux-amd64.tar.gz
+        run: |
+          scripts/test-install.sh build/dist/autonomator-*-linux-amd64.tar.gz
+          scripts/test-install.sh --relay build/dist/autono-relay-*-linux-amd64.tar.gz
       - uses: actions/upload-artifact@v4
         with:
           name: linux-${{ matrix.arch }}

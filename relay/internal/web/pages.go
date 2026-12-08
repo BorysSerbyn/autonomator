@@ -79,6 +79,8 @@ type page struct {
 	Runs     []wire.Run
 	Run      wire.RunDetail
 	Output   string
+	// Update is a newer relay's version, when one is released.
+	Update string
 }
 
 var healthWords = map[string]string{"ok": "OK", "attention": "Attention", "error": "Error", "none": "Not running"}
@@ -309,7 +311,7 @@ func notFound(w http.ResponseWriter, what string) {
 }
 
 func (s *Server) cores(w http.ResponseWriter, _ *http.Request) {
-	p := page{Title: "Cores"}
+	p := page{Title: "Cores", Update: s.Updates.Available()}
 	for _, c := range s.Cores.Cores() {
 		p.Cores = append(p.Cores, view(c))
 	}

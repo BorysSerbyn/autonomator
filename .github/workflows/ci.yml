@@ -114,3 +114,6 @@ jobs:
         if: runner.os == 'Linux'
       - run: ${{ matrix.package }}
       - run: scripts/test-install.sh ${{ matrix.artifact }}
+      - name: The relay's package and install
+        if: runner.os == 'Linux'
+        run: make package-relay && scripts/test-install.sh --relay build/dist/autono-relay-*-linux-amd64.tar.gz

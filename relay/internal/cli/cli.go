@@ -23,7 +23,9 @@ type App struct {
 	Paths          config.Paths
 	// Transport reaches a core: the system's ssh, but for tests.
 	Transport func(config.Paths, config.Remote) session.Transport
-	in        *bufio.Reader
+	// Releases is the repository's page whose releases serve checks for a newer relay (none when empty).
+	Releases string
+	in       *bufio.Reader
 }
 
 // SSH is the transport through the system's ssh, with the relay's own key and known_hosts.

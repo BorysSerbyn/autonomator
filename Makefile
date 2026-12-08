@@ -126,7 +126,7 @@ export MACOS_INSTALL_ENV LINUX_INSTALL_ENV WINDOWS_INSTALL_ENV
 
 TIMED = TIMINGS="$(TIMINGS)" "$(CURDIR)/scripts/timed.sh"
 
-.PHONY: contracts help deps build build-core build-ui bundle package package-linux package-windows test test-core test-tray test-windows test-relay test-ui lint fmt install uninstall release publish ci version clean check-identity
+.PHONY: contracts help deps build build-core build-ui bundle package package-linux package-relay package-windows test test-core test-tray test-windows test-relay test-ui lint fmt install uninstall release publish ci version clean check-identity
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -172,6 +172,11 @@ package-linux: ## Release artifact for Linux (build/dist), for LINUX_ARCH=amd64|
 	TEMPLATES="$(TEMPLATES)" scripts/package.sh linux "$(BUILD)/linux-$(LINUX_ARCH)/$(CLI)" "$(DIST)" $(LINUX_ARCH) \
 	  "$(BUILD)/linux-$(LINUX_ARCH)/install.env" "$(BUILD)/linux-$(LINUX_ARCH)/autonomator-tray" "$(BUILD)/linux-$(LINUX_ARCH)/tray" \
 	  $(if $(filter docker,$(LINUX_WINDOWS)),"$(BUILD)/linux-$(LINUX_ARCH)/autonomator-windows")
+
+package-relay: ## The relay's release artifact (build/dist), for LINUX_ARCH=amd64|arm64: autono-relay and its examples
+	cd relay && CGO_ENABLED=0 GOOS=linux GOARCH=$(LINUX_ARCH) go build -trimpath -ldflags '-s -w -X main.version=$(VERSION)' \
+	  -o "$(BUILD)/relay-linux-$(LINUX_ARCH)/autono-relay" ./cmd/autono-relay
+	scripts/package.sh relay "$(BUILD)/relay-linux-$(LINUX_ARCH)/autono-relay" "$(DIST)" "$(VERSION)" $(LINUX_ARCH)
 
 package-windows: ## Release artifact for Windows amd64 (build/dist; experimental, unsigned): the core, the tray, the windows app (WINDOWS_APP), templates, installer
 	@[ -f "$(INSTALL_PS1)" ] || { echo "package-windows: this app has no Windows installer ($(INSTALL_PS1))"; exit 1; }
@@ -246,7 +251,7 @@ publish: ## Build, sign, test and publish the release tagged at HEAD (SIGN_IDENT
 # printed whole as it ends: TIMED_HOLD); those using Docker one after
 # another, and the macOS install test after its package
 CI_JOBS ?= $(shell sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)
-CI_STEPS := ci-test-core ci-test-tray ci-test-windows ci-test-relay ci-test-ui ci-lint ci-cross-core ci-cross-tray ci-cross-relay \
+CI_STEPS := ci-test-core ci-test-tray ci-test-windows ci-test-relay ci-test-ui ci-lint ci-cross-core ci-cross-tray ci-relay-package \
   ci-shellcheck ci-test-install-app ci-test-build-linux-windows ci-package-linux \
   ci-windows-arm64 ci-package-macos ci-install-macos
 .PHONY: $(CI_STEPS)
@@ -273,8 +278,9 @@ ci-cross-core:
 	@$(TIMED) "cross-compile: core (linux, windows)" 'cd core && GOOS=linux go build ./... && GOOS=windows go build ./...'
 ci-cross-tray:
 	@$(TIMED) "cross-compile: tray (linux amd64, arm64; windows amd64)" 'cd autonomator-tray && for arch in amd64 arm64; do CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build ./... || exit 1; done && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./...'
-ci-cross-relay:
-	@$(TIMED) "cross-compile: relay (linux amd64, arm64)" 'cd relay && for arch in amd64 arm64; do CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build ./... || exit 1; done'
+ci-relay-package:
+	@$(TIMED) "package and install test: relay (linux amd64, arm64)" 'for arch in amd64 arm64; do $(MAKE) package-relay LINUX_ARCH=$$arch DIST="$(BUILD)/ci/relay" >/dev/null || exit 1; done && \
+	  scripts/test-install.sh --relay "$(BUILD)"/ci/relay/autono-relay-*-linux-amd64.tar.gz'
 ci-shellcheck:
 	@$(TIMED) "shellcheck" 'if command -v shellcheck >/dev/null; then shellcheck install.sh scripts/*.sh; \
 	  else echo "shellcheck skipped: not installed (make deps)"; fi'
