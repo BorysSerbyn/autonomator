@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -55,6 +56,15 @@ func (p Paths) Sessions() string { return filepath.Join(p.State, "sessions.json"
 
 // Kept is where a core's kept state is.
 func (p Paths) Kept(name string) string { return filepath.Join(p.State, "cores", name+".json") }
+
+// ListenWarning is what's at stake serving on listen, when it's beyond this machine ("" when it isn't).
+func ListenWarning(listen string) string {
+	host, _, _ := net.SplitHostPort(listen)
+	if ip := net.ParseIP(host); host == "localhost" || ip != nil && ip.IsLoopback() {
+		return ""
+	}
+	return "the relay serves on " + listen + ", beyond this machine: without HTTPS in front of it, the password crosses the network readable"
+}
 
 // Remote is a core the relay reads.
 type Remote struct {
