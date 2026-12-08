@@ -1,7 +1,8 @@
-const shell = ["/static/style.css", "/static/live.js", "/static/offline.html", "/static/icons/logo.png"];
+const shell = ["/static/offline.html", "/static/style.css", "/static/icons/logo.png"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open("shell").then((c) => c.addAll(shell))));
+self.addEventListener("activate", (e) => e.waitUntil(self.registration.navigationPreload?.enable()));
 self.addEventListener("fetch", (e) => {
-  const path = new URL(e.request.url).pathname;
-  const fallback = e.request.mode === "navigate" ? "/static/offline.html" : shell.includes(path) && path;
-  if (fallback) e.respondWith(fetch(e.request).catch(() => caches.match(fallback)));
+  const url = new URL(e.request.url);
+  const fallback = e.request.mode === "navigate" ? "/static/offline.html" : !url.search && shell.includes(url.pathname) && url.pathname;
+  if (fallback) e.respondWith(Promise.resolve(e.preloadResponse).then((r) => r || fetch(e.request)).catch(() => caches.match(fallback)));
 });

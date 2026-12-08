@@ -41,7 +41,7 @@ type Server struct {
 // anyone, the pages and the change stream only for a session. A POST from
 // another site is refused.
 func (s *Server) Handler() http.Handler {
-	toSignIn := func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/login", http.StatusSeeOther) }
+	toSignIn := func(w http.ResponseWriter, _ *http.Request) { signInPage(w, http.StatusUnauthorized, "", "") }
 	pages := http.NewServeMux()
 	pages.HandleFunc("GET /{$}", s.cores)
 	pages.HandleFunc("GET /cores/{name}", s.core)
@@ -66,14 +66,19 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /login", func(w http.ResponseWriter, _ *http.Request) { signInPage(w, http.StatusOK, "", "") })
 	mux.HandleFunc("POST /login", s.login)
 	mux.HandleFunc("POST /logout", s.logout)
-	mux.Handle("GET /static/", http.StripPrefix("/static", noCache(static)))
-	mux.Handle("GET /sw.js", noCache(static))
+	mux.Handle("GET /static/", http.StripPrefix("/static", cached(static)))
+	mux.Handle("GET /sw.js", cached(static))
 	return http.NewCrossOriginProtection().Handler(mux)
 }
 
-func noCache(next http.Handler) http.Handler {
+// cached keeps a static file for good when it's asked for with the files'
+// version, and checks it each time otherwise.
+func cached(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-cache")
+		if r.URL.Query().Has("v") {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		}
 		next.ServeHTTP(w, r)
 	})
 }

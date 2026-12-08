@@ -6,11 +6,12 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>{{with .Title}}{{.}} · {{end}}Autonomator Relay</title>
-<link rel="manifest" href="/static/manifest.webmanifest">
-<link rel="icon" href="/static/icons/logo.png">
-<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
-<link rel="stylesheet" href="/static/style.css">
-{{if not .SignIn}}<script src="/static/live.js" defer></script>{{end}}
+<link rel="manifest" href="{{asset "manifest.webmanifest"}}">
+<link rel="icon" href="{{asset "icons/logo.png"}}">
+<link rel="apple-touch-icon" href="{{asset "icons/apple-touch-icon.png"}}">
+<link rel="stylesheet" href="{{asset "style.css"}}">
+{{if not .SignIn}}<script src="{{asset "live.js"}}" defer></script>
+<script type="speculationrules">{"prefetch": [{"where": {"and": [{"href_matches": "/*"}, {"not": {"href_matches": "/logout"}}]}, "eagerness": "moderate"}]}</script>{{end}}
 </head><body{{with .Core.Name}} data-core="{{.}}"{{end}}>{{template "body" .}}</body></html>{{end}}
 
 {{define "bar"}}<header class="bar"><div class="bar-in">

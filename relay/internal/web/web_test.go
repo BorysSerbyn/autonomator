@@ -79,6 +79,11 @@ func body(res *http.Response) string {
 	return string(b)
 }
 
+// asksToSignIn is whether res is the sign-in page, in place of the page asked for.
+func asksToSignIn(res *http.Response) bool {
+	return res.StatusCode == http.StatusUnauthorized && strings.Contains(body(res), `action="/login"`)
+}
+
 func redirectsTo(res *http.Response, path string) bool {
 	return res.StatusCode == http.StatusSeeOther && res.Header.Get("Location") == path
 }
@@ -88,7 +93,7 @@ func redirectsTo(res *http.Response, path string) bool {
 func TestSigningIn(t *testing.T) {
 	r := newRelay(t, &Server{})
 	for _, path := range []string{"/", "/cores/homelab", "/cores/homelab/runs/a/b", "/nothing"} {
-		if res := r.do("GET", path, "", nil); !redirectsTo(res, "/login") {
+		if res := r.do("GET", path, "", nil); !asksToSignIn(res) {
 			t.Fatalf("%s: %d %s", path, res.StatusCode, res.Header.Get("Location"))
 		}
 	}
@@ -109,7 +114,7 @@ func TestSigningIn(t *testing.T) {
 	if res := r.do("POST", "/logout", "", cookie); !redirectsTo(res, "/login") || res.Cookies()[0].MaxAge >= 0 {
 		t.Fatalf("logout %d", res.StatusCode)
 	}
-	if res := r.do("GET", "/", "", cookie); !redirectsTo(res, "/login") {
+	if res := r.do("GET", "/", "", cookie); !asksToSignIn(res) {
 		t.Fatalf("after signing out: %d", res.StatusCode)
 	}
 
@@ -117,7 +122,7 @@ func TestSigningIn(t *testing.T) {
 	var u auth.Users
 	_ = u.SetPassword("me", auth.Admin, "another horse battery")
 	_ = u.Save(r.users)
-	if res := r.do("GET", "/", "", cookie); !redirectsTo(res, "/login") {
+	if res := r.do("GET", "/", "", cookie); !asksToSignIn(res) {
 		t.Fatalf("after the password changed: %d", res.StatusCode)
 	}
 	res, cookie = r.signIn("correct horse battery")
