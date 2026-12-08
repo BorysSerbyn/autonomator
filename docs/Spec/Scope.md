@@ -7,6 +7,7 @@ Back to [[Home]]. Details live in the [[Spec/Requirements/Functional/Functional 
 - **Hooks, run on events**: a hook is a prompt or a program with a trigger instead of a schedule: it acts on the events of a watcher, a program the app runs that prints them, polled or streaming (a meeting starting, a new email). Several hooks can listen to one watcher. Hooks share running, stop, pause, history, notifications and trust with routines, but have their own folder and commands, and never show among routines; there's no "run now" for a hook, which fires with a sample event instead
 - **Tools come from MCP servers**: any server I add (remote or local, or a folder I wrote), plus `notify` (`notify_me`), a plugin compiled into the app; a plugin that signs in can be added again as a second account
 - **Three model backends**: Claude Code on my Claude plan (`claude-code`), a model API with my key (`api`: Anthropic's, or any OpenAI-compatible one, hosted or my own, experimental and untested), or OpenAI's Codex CLI on my Codex sign-in (`codex`, experimental and untested)
+- **Catch-up**: each routine and hook says whether a run supersedes the previous ones or stands on its own; for one whose runs stand alone, every occurrence in a window without a successful run is a gap, turning it yellow, which I catch up (its oldest 20, one at a time in the background) or dismiss, and a routine can be backfilled with times it never had
 - **A scheduler** that starts at login, catches up after sleep within each routine's staleness, and records every due run; the same daemon runs the watchers and the hooks
 - **Permissions, known before the first run**: what runs code (a plugin, a program, a watcher) declares what the OS must allow it (input monitoring, notifications, …); a prompt needs its plugins'. The scheduler checks them as the app, and one that isn't granted is a problem before anything runs
 - **Guardrails**: a tool allowlist per routine, dry runs that intercept every write, and trust: a routine runs for real only while what it can reach is what I approved; a program, a watcher or a hook's program runs only while its executable is the one I approved, and a hook only while what it acts on is too. Event data reaches a hook's prompt marked as outside data
@@ -22,6 +23,7 @@ Back to [[Home]]. Details live in the [[Spec/Requirements/Functional/Functional 
 - On Linux, no days-and-time picker for a routine's schedule: it's edited as its cron setting
 - On Windows, experimental: unsigned (where Smart App Control is on, it blocks it) and amd64 only (Windows on Arm runs it emulated)
 - Memories are mine: routines never write them
+- No gaps for runs that supersede: their health stays their last run's
 - Not a way to manage another machine: adding, trusting, editing or deleting a remote's routines, programs, hooks, watchers or plugins is done on the remote, in its own terminal
 - No remotes of remotes: a core shows its own routines to whoever connects, never its remotes'
 - Servers are Linux only

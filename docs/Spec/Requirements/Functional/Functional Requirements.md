@@ -12,7 +12,7 @@ Back to [[Home]]. See also [[Spec/Requirements/Functional/Agentic Functional Req
 - **Schedule per routine**: a cron schedule in local time, changeable without editing the file; a routine without one runs only by hand
 - **Pause and resume**: any routine can be stopped from running on its schedule and started again without removing it
 - **Run now**: any routine can be run on demand, in the terminal or in the background, as a dry run or for real
-- **Backfill**: any routine can be run as of past days or times ([[Spec/Catch-up/Functional Requirements|Catch-up]])
+- **Backfill**: any routine can be run as of past days or times ([[#Backfill]])
 - **Stop**: a run in progress or waiting its turn can be stopped; it's recorded as stopped, not failed
 - **Missed runs**: if the computer is asleep or off at a scheduled time, the routine runs when the computer is next fully awake (not in a Mac's maintenance wake, which sleeps again within seconds), unless that's later than the routine's staleness window; then it's recorded as missed
 - **Sleep mid-run**: a run cut off by the computer sleeping (its connections drop) runs again from the start, once, if it changed nothing yet
@@ -108,6 +108,46 @@ Back to [[Home]]. See also [[Spec/Requirements/Functional/Agentic Functional Req
 - **Health check** (`doctor`): explains a red indicator, hooks' too, with a fix for each problem, and fails while there's one; notifications waiting to be acknowledged are listed as warnings, which don't make it fail
 - **Routine check**: whether a routine would run (its file, settings, servers connecting, every allowed tool existing, and its model's provider set up and, on an OpenAI-compatible API, answering with the model), without calling the model
 
+## Occurrences and gaps
+Some routines and hooks redo the same thing each time (signing in, syncing a mirror): the latest run that worked makes earlier failures irrelevant. Others produce something of their own each time (a day's timesheet): a run that works today leaves yesterday's hole.
+- **Occurrence**: one time a routine or hook is due to run, past or future: a routine's scheduled time (at any frequency) or a time I backfilled, or each event a hook's watcher gave it. A routine's are worked out from its schedule when they're needed, never listed ahead
+- **Each routine (an LLM prompt or a program) and each hook says how its runs relate** (`each-run`): `supersedes-previous` (a run that works makes the earlier ones that didn't irrelevant) or `stands-alone` (each run's result is its own, so a later success doesn't make up for an earlier failure). The default is `supersedes-previous`
+- **Set in its file** (`autonomator.each-run`, `each-run` in a `program.yaml`), and overridden in its settings like its staleness
+- **Shown** on its screen beside its schedule (or what it acts on), in words: "Each run replaces the last" or "Each run stands on its own"
+- **A routine's occurrences** are its schedule's while it's on: time it's paused or off has none, and one never turned on counts as off; once it's on, whatever keeps it from running leaves them, and pausing and resuming keeps the gaps from before
+- **Starting afresh**: occurrences count from the later of the start of its catch-up window and the moment it was first turned on, its schedule was last set or its runs were made to stand alone, for routines and hooks alike (a hook's, the events it gets from then on): the occurrences before, and their gaps, don't count
+- **A hook's occurrences are its events**: every event its watcher gave it is one; an event it dropped unrun (past its staleness, too many runs of it waiting, past its rate) is recorded when its runs stand alone, whatever the reason; an event its watcher prints again after it was acted on isn't a new one
+- **Gaps**: for one whose runs stand alone, every occurrence within its catch-up window that no run succeeded at and that I haven't dismissed is a gap, whatever the reason: one it didn't run, and one whose run failed, needed a sign-in, was skipped or was stopped. One whose runs supersede has no gaps. They're counted up to the newest 1000, shown as "1000+": older ones, backfilled ones included, aren't shown or caught up until newer ones close
+- **The catch-up window** (`catch-up-window`, default 14 days, set like its staleness) bounds them: older occurrences stay in its history but are no longer gaps
+- **A gap closes for good** when a run of that occurrence succeeds or when I dismiss it: a later run of that occurrence, whatever its outcome, doesn't reopen it
+- **Dismissing** closes gaps without running them, as a success would: one or all of them from the CLI and from Claude (`routines dismiss <name> <occurrence>|--all`, `hooks dismiss …`, the occurrence as `show` lists it), all of them from the app's window. Dismissing isn't a run
+- **Starting afresh doesn't clear them**: when a permission change makes past outcomes stop counting, gaps still count, since the missing result is still missing
+- **Health**: one whose runs supersede keeps the usual rule (its health is its last run's). One whose runs stand alone is red when its last run failed, as any routine or hook is; when its last run is fine but it has gaps, it's **yellow**, with a reason saying how many and the oldest ("3 runs to catch up, the oldest Mon 1 Dec 09:00"), opening its screen on them; with no gaps and its last run fine, it's green. Red wins over yellow. Turning yellow for gaps notifies nothing: the failure or miss behind a gap already turned it red, which did
+- **Shown** on its screen: beside **Resolve Missed Occurrences…** (next to Run and Pause), a yellow line saying how many gaps there are and why it's yellow, the only place that explains it; and the number of gaps in its row. Its yellow reason in the menus opens its screen on it
+- **Resolve Missed Occurrences…** offers Catch Up and Dismiss, each opening a dialog of its own, complete in itself: what it does, a table that scrolls of every occurrence it takes (each one's due time, latest outcome and reason; none is picked, it takes them all), and Cancel and Confirm. Dismissing one gap is the CLI's and Claude's
+- **Its runs** are listed in time order like any other, catch-up runs among them; dismissals aren't listed, and a run whose occurrence was dismissed keeps its outcome, marked dismissed (a quiet tag in the window)
+
+## Catch-up
+- **Catch up** (on its screen, in its menu, `routines catch-up <name>`, `hooks catch-up <name>`) runs its gaps, each as it would have run at its occurrence: a routine with its occurrence's time as its own (the date and time its prompt or program is given), a hook with the event it missed, as it was (its data comes from outside, as it did the first time)
+- **Bounded**: one catch-up takes the 20 oldest gaps; with more, it says how many are left, and catching up again takes the next ones
+- **One at a time, oldest first, in the background**: the gaps run one after another without me starting each, as the app's background work, so closing a window doesn't stop them. Each takes its turn by the routine's usual rules (the run queue for a routine in it; a routine never overlaps itself)
+- **A failure doesn't stop it**: every gap taken is tried; one that fails stays a gap with its new reason, and the rest go on. Nothing is retried by itself and no gap is skipped for failing: catching up again takes the 20 oldest again, failed ones included, and I dismiss the ones I want to skip
+- **Progress**: while it runs, Stop takes Run's place at the top of its screen, and a card shows only its progress (how many were caught up, failed and are left), updated after each
+- **When it's done**, one notification says how many were caught up and how many failed (and, when it was stopped, how many weren't run), opening its screen on its gaps. Its runs are never its last run, so one that fails doesn't turn it red: its last scheduled run's outcome still decides that
+- **Seeing it first**: `catch-up --dry-run` lists the gaps it would take, in order, without running them; Catch Up's dialog shows the same list to confirm, with how many are left beyond it
+- **Stopping**: stopping it ends the current run (recorded as stopped) and runs no more; the gaps not run stay gaps, and nothing is recorded for them
+- **The usage limit** doesn't hold catch-up back, as for a run I start; over the limit it warns first
+- **Offered only when there are gaps**, and on a remote's routine or hook as any other action is (not on the relay, which only shows its yellow and its number of gaps)
+- **Its runs say so**: a gap's run has trigger `catch-up`, a backfilled occurrence's `backfill`, so a program's `PA_TRIGGER` and `runs` tell them apart
+
+## Backfill
+- **Backfill** (`routines backfill <name>`) makes occurrences a routine never had and catches them up: its schedule's occurrences on past days (`--from`, `--to`: before it existed, say), and one-off times whether its schedule has them or not (`--at`: a Saturday for a weekdays routine), none in the future. A backfill that would make more gaps than the gap check counts (1000) is refused, to be asked in smaller spans. They're kept until each succeeds or I dismiss it, gaps until then whatever its window, and changing its schedule keeps them
+- **Then a catch-up**: the oldest 20 gaps, as catching up takes them, with the same progress, `stop`, notification and `--dry-run`; catching up again takes the ones left. One that fails is a gap like any other
+- **Runs that stand alone only**: one whose runs supersede has no gaps, so it's refused, as its catch-up is
+- **Routines only**: a hook's occurrences are events, which the app doesn't make up
+- **The only way to run as of a past time**: a run I start is for now
+- **A routine covering the previous workday** is backfilled with the day after the one to cover: for a Friday, the following Monday
+
 ## Servers
 - **Runs without me**: a server's scheduler doesn't need me logged in, a desktop session or a display
 - **Signing in without a browser**: `auth login` on a server (or with `--no-browser` anywhere) prints the address to open; I open it in a browser on any machine and paste back the address the sign-in ended on (or the code it shows). Typed keys and tokens work as on a desktop. Claude can't start an OAuth sign-in on a server: it says to run `auth login <name>` in the server's terminal
@@ -142,7 +182,7 @@ Back to [[Home]]. See also [[Spec/Requirements/Functional/Agentic Functional Req
 - **Icon** in the macOS menu bar, or the Linux tray, with a status dot:
   - **Green**: every enabled routine is fine. A routine with no runs yet is fine while its next run is ahead
   - **Red**: something needs me: a routine failed, was missed or skipped, needs a sign-in, can't be scheduled (a permission it needs not granted among the reasons), didn't start at its time or is stuck; a hook that's on failed, was missed, was paused past its rate, or can't run (its watcher missing, untrusted, paused or failing); setup isn't finished (it has steps left, among them turning on a routine, program or hook that isn't trusted, never or not since it changed, or whose watcher isn't, whether it's on or off (one added off was never turned on; one trusted and paused was paused on purpose, and is no step): those are one reason, setup's, and its line opens setup, where each is reviewed and turned on in a row, not a line each); or the scheduler isn't responding. A watcher that's failing, untrusted, paused or missing a permission is one reason, naming the hooks that listen to it, however many there are. Red wins over every other colour: while anything here holds, the status is red, whatever needs acknowledging, and whatever came first
-  - **Yellow**: nothing is wrong, but something needs me to acknowledge it: a notification waits to be acknowledged. The status says it ("Needs acknowledgement") as a red one says its reasons
+  - **Yellow**: nothing is wrong, but something needs me to see to it: a notification waits to be acknowledged (the status says "Needs acknowledgement"), or a routine or hook has gaps to catch up ([[#Occurrences and gaps]]), each said as a red one's reasons are
   - **Grey**: no routines or hooks are enabled
   - **Pulsing**: a routine is running (whatever the colour); in the Linux tray the dot dims and brightens
 - Updates within seconds of anything changing

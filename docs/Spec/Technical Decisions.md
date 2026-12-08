@@ -176,13 +176,99 @@ A routine that finds something I must act on (a request someone made of me) need
 - **Dismissing it acknowledging too**: a notification closed unread, or gone on its own, would stop waiting with nobody having seen it
 
 ## Decision: yellow (health `attention`) is what needs acknowledging; red wins over it
-Something waiting for me to acknowledge it isn't something wrong: nothing failed, and nothing needs fixing, only my reading it. Red for it made a red dot mean two things, and `doctor` fail with nothing to fix. So the app's health has a fourth value, `attention` (frontends show it yellow): for now its one cause is notifications waiting to be acknowledged, and others may join it later (anything that wants me to look, not fix), each with its own reason. The order is error, attention, ok, none: red wins over yellow, yellow over green and grey. Health is worked out on every write from all that's true then (one function, `runstatus`'s `overall`, from the same rules as the reasons), never from what changed last: a failed run stays red whether a notification to acknowledge came after it or before, however many come, until no red cause is left, and only then is it yellow if something still waits. The reasons keep both: with red, "Needs acknowledgement" is among them, so nothing waiting is hidden. `doctor` lists what waits as warnings: it explains red, and fails only when something needs fixing. A routine's or hook's own health stays ok, error or none: acknowledging is the app's, not a routine's.
+Something waiting for me to acknowledge it isn't something wrong: nothing failed, and nothing needs fixing, only my reading it. Red for it made a red dot mean two things, and `doctor` fail with nothing to fix. So the app's health has a fourth value, `attention` (frontends show it yellow): its causes are notifications waiting to be acknowledged and gaps to catch up (anything that wants me to look, not fix), each with its own reason. The order is error, attention, ok, none: red wins over yellow, yellow over green and grey. Health is worked out on every write from all that's true then (one function, `runstatus`'s `overall`, from the same rules as the reasons), never from what changed last: a failed run stays red whether a notification to acknowledge came after it or before, however many come, until no red cause is left, and only then is it yellow if something still waits. The reasons keep both: with red, "Needs acknowledgement" is among them, so nothing waiting is hidden. `doctor` lists what waits as warnings: it explains red, and fails only when something needs fixing. A routine's or hook's own health stays ok, error or none: acknowledging is the app's, not a routine's.
 
 ### Rejected
 - **Keeping it red**: a request someone made of me would look like a failure, and a real failure would hide behind it
 - **Yellow winning while something new waits** (the latest event setting the colour): a failure would turn yellow when a notification came after it, though it still needs fixing; the colour says the worst of what's true now
 - **Frontends working out yellow** (from `pendingAcknowledgements` or `waiting`): a second copy of the rule, in Swift and in Go, that would drift; the core gives `health` and they show it as is
 - **`doctor` failing on what waits**: its exit code says something needs fixing, and a script or check relying on it would fail for a notification I haven't read yet
+
+## Decision: each run either supersedes the previous ones or stands alone, defaulting to supersede
+What tells gcloud-login from timesheets is what a run covers: the same state each time, or a result of its own. Saying so is one setting on the routine or hook; health and catch-up follow from it. Superseding is the usual rule for health, so it's the default, and a routine or hook has gaps only once I mark it.
+
+### Rejected
+- **"Idempotent"**: it means running twice does what running once does, which is close but not the point; the point is whether a later run makes up for an earlier one
+- **A boolean** (`catch-up: true`): it names a consequence, not what the runs are, and reads as a switch for a button
+
+## Decision: gaps make it yellow, not red
+Nothing is broken when the last run worked: there's a hole to fill when I have time. Yellow already means something to see to that isn't failing, and red stays for what's broken now. The failure behind a gap already turned it red and notified, so the gap itself notifies nothing.
+
+### Rejected
+- **Red until caught up**: red for a week over one missed day, hiding what's actually failing
+- **Green with a count**: nothing would bring me back to the holes
+
+## Decision: catch-up is bounded, and runs to the end in the background
+Twenty gaps is about four working weeks of a daily routine: enough for a holiday, not an unbounded backlog of model runs. They run one at a time, oldest first, finishing everything without me: a routine's runs take turns anyway, so running several together would only change their order. A failure is one occurrence's problem, so the rest go on, and one notification at the end says what's left. What fails stays a gap, as it is: the next catch-up takes the oldest 20 again, and a gap I want to skip is one I dismiss, so what's skipped is always my choice.
+
+### Rejected
+- **Everything in the window at once**: a long absence would queue hours of runs and spend without a look
+- **One run per press**: a button to press twenty times for what one press should do
+- **Several at once**: they'd wait on each other for the routine's turn, in whatever order they got it
+- **Stopping at the first failure**: one bad day would hold every other day back
+- **Retrying a failed gap by itself**: a run that failed for a reason fails again until I've seen to it, spending runs meanwhile
+- **Skipping gaps that keep failing**: the app would decide which results I can do without; dismissing says so
+
+## Decision: a routine's occurrences are computed from when it was on
+A routine's occurrences follow from its schedule, so they're worked out rather than written down: the scheduler keeps when the routine was first turned on, its schedule last set or its runs came to stand alone, and the spans it was paused or off, a few times per routine. A changed schedule starts afresh, since the occurrences before were another schedule's, and so do runs that come to stand alone, for routines and hooks alike, since a routine doesn't owe catch-ups from before it promised them. Only the latest occurrence it didn't run is recorded as missed, as for every routine: that's the run it didn't do, the rest are gaps. The gap check walks its occurrences newest first and stops at 1000 gaps, so an every-minute schedule over a long window costs time, not memory, and history is read a file at a time, keeping only what each occurrence's gap needs.
+
+### Rejected
+- **Storing a missed record per occurrence**: a changed schedule would need a history of its own, and a frequent schedule over a long absence would write a record per occurrence
+- **Counting the old schedule's occurrences after a change**: a log of every schedule it had, for a case where starting afresh is what I mean
+
+## Decision: occurrences are computed in one package
+An occurrence is when something is due, past or future, so when something happens or happened is one set of rules: a schedule's next occurrence, the latest due, the ones while a routine was on, the backfilled ones, and whether one is too late to start (past its staleness). They live in `occurrence`, which builds them on the fly from what a routine is (its schedule, when it was on, its backfilled times) and hands them out lazily, newest first into the past or oldest first into the future, for as long as the caller takes them. It's pure and knows nothing of runs or health: the scheduler takes the latest due, the dispatcher asks whether an event went stale, the gap check takes the past and checks each against the successes and dismissals, catch-up and backfill take the occurrences they run, and `show` and the schedule tools the next ones. Each consumer bounds what it takes: the gap check (in the engine, beside run status, which shows "1000+") stops at 1000, and a backfill is held to that same cap, since what it makes are gaps.
+
+### Rejected
+- **Each consumer stepping through cron itself**: the scheduler's latest due, the gaps' walk, a backfill's days and `show`'s next times were four loops over the same schedule, each with its own idea of the bounds
+- **A cap in the package**: a limit that suits gaps would cut the scheduler's or a backfill's walk short
+- **Occurrences listed ahead** (a stored row per due time): a store to keep in step with every schedule change, for what the schedule already says
+
+## Decision: gaps are worked out when something changes them
+Working out an every-minute routine's gaps means going through some 20,000 runs over 14 days. What's recorded of a routine works out its gaps at once: a run ending, a dropped event, a dismissal, a backfill. The daemon's pass works them out again only when a routine's config, its schedule or its time on (pausing, resuming) changed, or every 5 minutes, for occurrences that passed without a run; the other passes keep those recorded. A run's record isn't written again once it has ended, so a process reads each one once and keeps what a gap needs of it, and gaps are worked out one routine at a time, keeping only occurrence keys. Measured on such a routine: the first read in a process takes 1.1–1.4 s, each time after about 40 ms, and the daemon keeps about 8 MB for it.
+
+### Rejected
+- **Working them all out on every pass**: over a second of reading for each every-minute routine, every 30 seconds
+- **A cache file of outcomes**: a second record of the runs to keep in step with them; reading each once per process is enough
+
+## Decision: a catch-up's end opens its gaps through show-run
+Its notification is about a routine or a hook, like a failure's, so a click answers `show-run` for it, with `gaps` true saying to open its screen on its gaps. A frontend that doesn't know `gaps` still opens the right screen.
+
+### Rejected
+- **A new click action (`show-gaps`)**: a frontend that doesn't know it would open nothing
+
+## Decision: any occurrence without a success is a gap, whatever the reason
+A gap means a result is missing, and it's missing whether the run was missed, failed, needed a sign-in, was held back by the usage limit, was stopped, or never happened because the routine couldn't run (a folder missing, a permission lost). So every occurrence is treated the same way, and only a success or dismissing it closes one. Time while it's paused or off (`enabled` false), or not yet turned on, has no occurrences: not running it then is my choice, and a routine I've only just made mustn't start with a backlog. Once an occurrence has succeeded (or been dismissed), it's closed for good: a watcher printing an old event again, after it forgot it, mustn't reopen it.
+
+### Rejected
+- **Some reasons not counting** (a stopped run, a sign-in, the usage limit, an occurrence a later one followed within its staleness): each needs its own branch and its own question, and none changes that the result is missing
+
+## Decision: a catch-up has its own stop request
+Its runs end when it does, so they watch nothing themselves; the routine's stop request stays for its other runs. With one file for both, whichever watcher saw it first would take it: a catch-up run ending would take a stop meant for the catch-up, or a catch-up one meant for a scheduled run waiting behind it.
+
+### Rejected
+- **One request per name for both**: the wrong one stops, or none does
+
+## Decision: backfill makes occurrences and hands them to catch-up
+Backfilling and catching up both run occurrences as of their times; the only difference is where the occurrences come from. So a backfill only adds times to the routine's backfilled ones, and catching up does the rest: the runs, progress, `stop` and the notification. They're kept as times until each succeeds or is dismissed, since nothing about the schedule says they exist, and a schedule change leaves them, as they were never its occurrences. A routine whose runs supersede has no gaps, so it has nothing to backfill into.
+
+### Rejected
+- **A run as of a past day beside it**: two ways to run as of a time, with two sets of rules
+- **Backfilling hooks**: their occurrences are events, which would have to be made up
+
+## Decision: dismissing is kept apart from runs
+Dismissing a gap says its result isn't missing, as a success would, for good: a later run of it doesn't reopen it. It isn't a run, so it isn't a run record that listings would have to leave out; runs stay in time order, catch-up runs among them, and a failed run whose occurrence I dismissed only says so (`dismissed`). Each routine's and hook's dismissals are a small list of occurrences, read beside its records when gaps are worked out, and pruned to its window when written.
+
+### Rejected
+- **A record with an outcome of its own**: a run that never ran, in every listing of runs unless filtered out
+
+## Decision: missed occurrences are resolved from one button, all at once
+Catching up and dismissing are two answers to one question, what to do about the holes, so the screen has one button for it, Resolve Missed Occurrences…, beside Run and Pause, and one yellow line beside it says why it's yellow, so nowhere else repeats it. Catch Up and Dismiss each open a dialog complete in itself: what it does, every occurrence it will take in a table that scrolls, and Cancel and Confirm, so what I confirm is exactly what I see. They act on all the gaps (a catch-up on its oldest 20): picking single occurrences is the CLI's and Claude's, where I can name one. While a catch-up runs, Stop takes Run's place, where I'd look to stop a run, and its card shows only its progress.
+
+### Rejected
+- **Catch Up and Dismiss as separate buttons on the screen**: two buttons for one question
+- **Explaining the yellow in the dialogs or the progress card too**: the same words in several places, for what the line beside the button already says
+- **Selecting gaps in the table**: a checklist to manage for what's almost always all of them
 
 ## Decision: one Notifications screen, filtered by the core's two sources and what waits
 Every notification ends up in one list, Notifications (which replaced Acknowledgements, a screen only for those waiting): the ones waiting to be acknowledged pinned at the top, the rest under them, each newest first. Its three pills are single-select and each is one of the core's filters, so filtering is as simple to look at as to program: **Needs acknowledgement** (`--waiting`), **System** (`--source system`) and **Routines & hooks** (`--source run`); choosing the chosen one again shows them all. The source is who made it: **system** is everything the engine makes itself, kinds `failure` (a routine, hook or watcher that turned red) and `app` (updates, setup); **run** is what a routine or hook asked for in its run (kind `run`). The core sorts and classifies (`notifications list` gives `source` and `waiting`, in its order, with `--source` and `--limit`), so the menu bar app and the Linux and Windows window app show the same thing without a copy of the rules each. Pages of 50 with Show More, each asking the core for one more than it shows, to know there's more; how many are kept (200, 30 days) is two settings, as history's retention is, and what waits is never dropped.
@@ -769,7 +855,7 @@ A watcher may print an event again (a poll's window overlapping the last one, a 
 - **Trusting the cursor alone**: a watcher whose cursor is coarser than its events (a minute, a page) prints some twice
 
 ## Decision: an event past its staleness is dropped without a record
-An event older than its hook's staleness, by when it happened, is dropped: opening a meeting's link an hour after it started, because the computer slept through it, helps no one. It's logged, but not recorded as a missed run (unless its hook's runs stand alone, when it's a gap to catch up: [[Spec/Catch-up/Technical Decisions|Catch-up]]): a sleeping laptop would wake to a red dot and a notification for every email it slept through, when nothing's wrong. An event that went stale while waiting for its turn (other runs took long) is recorded as missed, as a routine's occurrence would be. A watcher isn't polled in a Mac's maintenance wake (the poll would be cut off within seconds); one due while the computer slept polls as soon as it's fully awake, and staleness decides.
+An event older than its hook's staleness, by when it happened, is dropped: opening a meeting's link an hour after it started, because the computer slept through it, helps no one. It's logged, but not recorded as a missed run (unless its hook's runs stand alone, when it's a gap to catch up): a sleeping laptop would wake to a red dot and a notification for every email it slept through, when nothing's wrong. An event that went stale while waiting for its turn (other runs took long) is recorded as missed, as a routine's occurrence would be. A watcher isn't polled in a Mac's maintenance wake (the poll would be cut off within seconds); one due while the computer slept polls as soon as it's fully awake, and staleness decides.
 
 ### Rejected
 - **Recording every stale event as missed**: red and notified after every sleep, for what the hook was told to ignore
