@@ -106,7 +106,7 @@ func TestTurningRoutinesOn(t *testing.T) {
 	desc := programSource(t, "executable: ./prog\nwrites: false\nschedule: \"0 9 * * *\"\nsecrets:\n  - name: turnon-api\n", "true\n")
 	cliJSON[RoutineChange](t, cfg, "routines", "create", "turnon-backup", "--kind", "program", "--from", desc)
 	row := func() RoutineInfo {
-		for _, r := range cliJSON[[]RoutineInfo](t, cfg, "routines", "list", "--kind", "all") {
+		for _, r := range cliJSON[[]RoutineInfo](t, cfg, "routines", "list") {
 			if r.Name == "turnon-backup" {
 				return r
 			}

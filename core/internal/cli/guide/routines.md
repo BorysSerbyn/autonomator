@@ -1,6 +1,6 @@
 # Writing a routine
 
-A Dotprompt file: YAML frontmatter, then a Handlebars prompt. The file name is the routine's name (lowercase letters, digits, dashes).
+A routine is an LLM prompt or a program, run on a schedule or by hand; this is the prompt (a program: `%{command} guide programs`). A Dotprompt file: YAML frontmatter, then a Handlebars prompt. The file name is the routine's name (lowercase letters, digits, dashes).
 
 ## Example
 %{file:new-notes.prompt}

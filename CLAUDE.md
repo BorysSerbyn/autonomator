@@ -1,6 +1,6 @@
 # autonomator
 
-LLM routines on a schedule and hooks on events: prompt files (or programs) run in the background, at a time or when a watcher prints an event, with tools from MCP servers.
+Routines on a schedule and hooks on events, each an LLM prompt or a program, run in the background, at a time or when a watcher prints an event, with tools from MCP servers.
 
 - `core/internal/`: Go engine (`engine`: loading, readiness, runs, the scheduler and the hooks beside it, setup's steps, sign-ins; Genkit for LLM; `dispatch` runs occurrences of any trigger; `hooks` and `watchers` their files) + the `autono` CLI over it (`cli`: commands, their output and questions), service-agnostic
 - `core/plugins/`: plugins any app built on the engine may compile in (`notify`), each built only on `pluginapi` like any other; the engine adds none and nothing in `core/internal/` imports one. `cmd/autono` lists `notify` in its plugins

@@ -1,6 +1,6 @@
 Back to [[Home]]. See also [[Guides/Routines|Routines]], [[Spec/Requirements/Functional/Functional Requirements#Programs|Programs]].
 
-A program is a routine that runs an executable instead of a model: for work that needs no judgement, done the same way every time. It's scheduled, run, stopped, paused and trusted like any routine, and shows up beside them. The reference is in the app, so it matches the version installed:
+A program is the kind of routine that runs an executable, where the other kind runs a prompt: for work that needs no judgement, done the same way every time. It's scheduled, run, stopped, paused and trusted like any routine, and shows up beside them. The reference is in the app, so it matches the version installed:
 
 ```sh
 autono guide programs

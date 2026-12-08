@@ -44,9 +44,9 @@ type guideTopic struct {
 }
 
 var guideTopics = []guideTopic{
-	{Name: "routines", Summary: "Writing a routine file: its keys, inputs, models and tools, how a run ends, and turning it on", file: "routines.md"},
+	{Name: "routines", Summary: "Writing an LLM routine's prompt file: its keys, inputs, models and tools, how a run ends, and turning it on", file: "routines.md"},
 	{Name: "plugins", Summary: "Giving routines new tools: adding an MCP server, or writing one and installing it as a plugin folder", file: "plugins.md"},
-	{Name: "programs", Summary: "Writing a program: a routine that runs an executable instead of a model, and its program.yaml", file: "programs.md"},
+	{Name: "programs", Summary: "Writing a program: a routine that runs an executable rather than a prompt, and its program.yaml", file: "programs.md"},
 	{Name: "hooks", Summary: "Writing a hook (a prompt or program run on events) and a watcher (what prints the events), and the event format", file: "hooks.md"},
 }
 

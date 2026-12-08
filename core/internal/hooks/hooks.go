@@ -150,11 +150,15 @@ type file struct {
 }
 
 // Parse validates source as hook name's file, which is a prompt (PromptFile,
-// or any .prompt file) or a program's description (otherwise), without
-// anything on disk: a program's executable isn't looked at.
+// or any .prompt file) or a program's description (hook.yaml, or any .yaml
+// file), without anything on disk: a program's executable isn't looked at.
 func Parse(name, path, source string) (Hook, error) {
-	if strings.HasSuffix(path, routines.Ext) {
+	switch ext := strings.ToLower(filepath.Ext(path)); ext {
+	case routines.Ext:
 		return parsePrompt(name, path, source)
+	case ".yaml", ".yml":
+	default:
+		return Hook{}, fmt.Errorf("can't tell what %s is: give a .prompt file or a program's %s", path, DescriptionFile)
 	}
 	if err := programs.CheckName("a hook", name, source); err != nil {
 		return Hook{}, err

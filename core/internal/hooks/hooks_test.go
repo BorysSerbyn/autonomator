@@ -80,6 +80,7 @@ func TestParseRefuses(t *testing.T) {
 		"prompt bad on":      {"x.prompt", "---\nautomator.on: {watcher: w, when: now}\n---\nGo.", "unknown field"},
 		"prompt bad batch":   {"x.prompt", "---\nautomator.on: {watcher: w}\nautomator.batch: often\n---\nGo.", "batch"},
 		"a bad permission":   {DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: w}\npermissions: [keys]\n", `unknown permission "keys"`},
+		"neither kind":       {"hook.txt", "Go.", "can't tell"},
 		// A prompt needs its plugins' permissions; it declares none.
 		"prompt permissions": {"x.prompt", "---\nautomator.on: {watcher: w}\nautomator.permissions: [notifications]\n---\nGo.", "has no automator.permissions"},
 	} {

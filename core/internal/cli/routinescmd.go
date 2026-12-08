@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -121,13 +122,13 @@ func (r RoutineInfo) rowState() rowState {
 }
 
 func newRoutinesCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "routines", Short: "Routines installed on this device: LLM routines (a .prompt file each) and, with --kind, programs"}
+	cmd := &cobra.Command{Use: "routines", Short: "Routines installed on this device: each an LLM prompt (a .prompt file) or a program (an executable)"}
 	var kind string
 	var scope listScope
 	list := &cobra.Command{
 		Use:         "list",
 		Annotations: readOnly(),
-		Short:       "List routines with their schedule and enabled state (LLM routines; --kind program or all for programs)",
+		Short:       "List routines of both kinds with their schedule and enabled state (--kind llm or program: only that kind)",
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
 			kinds, err := listedKinds(kind)
@@ -167,7 +168,7 @@ func newRoutinesCmd() *cobra.Command {
 			out := cmd.OutOrStdout()
 			dir := a.Layout.Routines()
 			if len(rows) == 0 {
-				fmt.Fprintf(out, "No routines. Add <name>.prompt files to %s (shared snippets: _<name>.prompt)\n", dir)
+				fmt.Fprintf(out, "No routines. Add one: %s routines create <name> --from <file> (an LLM prompt, <name>.prompt, or a program's program.yaml)\n", product.Command)
 				return nil
 			}
 			tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
@@ -194,7 +195,7 @@ func newRoutinesCmd() *cobra.Command {
 			return nil
 		}),
 	}
-	list.Flags().StringVar(&kind, "kind", "", "llm (the default), program, or all")
+	list.Flags().StringVar(&kind, "kind", "", "only this kind: llm or program (default: both)")
 	jsonFlag(list.Flags(), []RoutineInfo{})
 	scope.flags(list)
 	cmd.AddCommand(list, newRoutinesShowCmd(), newRoutinesCreateCmd(), newRoutinesUpdateCmd(), newRoutinesDeleteCmd(), newRoutinesCheckCmd(), newRoutinesTrustCmd(), newRoutinesPauseCmd(false), newRoutinesPauseCmd(true),
@@ -202,15 +203,15 @@ func newRoutinesCmd() *cobra.Command {
 	return cmd
 }
 
-// listedKinds are the kinds --kind names, where none is given (listing,
-// creating) an LLM routine: llm (the default), program, or all.
+// listedKinds are the kinds --kind names: llm or program, and every kind
+// when none is given (or all, as cores before both were listed ask).
 func listedKinds(kind string) ([]engine.Kind, error) {
-	if kind == "all" {
+	if kind == "" || kind == "all" {
 		return engine.Kinds, nil
 	}
 	k, err := engine.ParseKind(kind)
 	if err != nil {
-		return nil, fmt.Errorf("--kind %q: llm, program or all", kind)
+		return nil, fmt.Errorf("--kind %q: llm or program", kind)
 	}
 	return []engine.Kind{k}, nil
 }

@@ -30,8 +30,8 @@ func programSource(t *testing.T, desc, body string) string {
 }
 
 // A program, from adding it to deleting it, through the commands every
-// routine has: no kind means an LLM routine wherever no name is given, and a
-// name finds either kind.
+// routine has: neither kind is the default (a list has both, create takes
+// the kind its file is), and a name finds either kind.
 func TestProgramCommands(t *testing.T) {
 	a, _ := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	cfg := a.Layout.Config()
@@ -45,7 +45,13 @@ func TestProgramCommands(t *testing.T) {
 	if out, err := cli(t, cfg, "routines", "create", "backup", "--kind", "program", "--from", "-"); err == nil {
 		t.Fatalf("added a program from stdin: %s", out)
 	}
-	added := cliJSON[RoutineChange](t, cfg, "routines", "create", "backup", "--kind", "program", "--from", desc)
+	if out, err := cli(t, cfg, "routines", "create", "backup", "--kind", "llm", "--from", desc); err == nil || !strings.Contains(out, "--kind llm, but") {
+		t.Fatalf("--kind llm added a program.yaml: %v %s", err, out)
+	}
+	if out, err := cli(t, cfg, "routines", "create", "backup", "--from", filepath.Join(t.TempDir(), "backup.txt")); err == nil || !strings.Contains(out, "can't tell") {
+		t.Fatalf("a file of no kind: %v %s", err, out)
+	}
+	added := cliJSON[RoutineChange](t, cfg, "routines", "create", "backup", "--from", desc)
 	if added.Kind != "program" || added.Enabled == nil || *added.Enabled {
 		t.Fatalf("%+v", added)
 	}
@@ -57,7 +63,7 @@ func TestProgramCommands(t *testing.T) {
 		t.Fatalf("a program took a routine's name: %v %s", err, out)
 	}
 
-	// Listing: LLM routines unless a kind is named.
+	// Listing: both kinds unless one is named.
 	names := func(args ...string) string {
 		t.Helper()
 		rows := cliJSON[[]RoutineInfo](t, cfg, append([]string{"routines", "list"}, args...)...)
@@ -67,19 +73,22 @@ func TestProgramCommands(t *testing.T) {
 		}
 		return strings.Join(out, " ")
 	}
-	if got := names(); got != "standup:" {
+	if got := names(); got != "backup:program standup:" {
 		t.Fatalf("default list: %s", got)
+	}
+	if got := names("--kind", "llm"); got != "standup:" {
+		t.Fatalf("LLM routines: %s", got)
 	}
 	if got := names("--kind", "program"); got != "backup:program" {
 		t.Fatalf("programs: %s", got)
 	}
-	if got := names("--kind", "all"); got != "backup:program standup:" {
+	if got := names("--kind", "all"); got != "backup:program standup:" { // as older cores ask
 		t.Fatalf("all: %s", got)
 	}
 	if _, err := cli(t, cfg, "routines", "list", "--kind", "robot"); err == nil {
 		t.Fatal("an unknown kind listed")
 	}
-	raw, err := cli(t, cfg, "routines", "list", "--json")
+	raw, err := cli(t, cfg, "routines", "list", "--kind", "llm", "--json")
 	if err != nil || strings.Contains(raw, `"kind"`) || strings.Contains(raw, `"program"`) {
 		t.Fatalf("an LLM routine's row has a kind or program section: %s", raw)
 	}
@@ -155,7 +164,7 @@ func TestProgramCommands(t *testing.T) {
 	if _, err := enginetest.Secrets.Get(engine.ProgramSecretKey("backup", "api-token")); err == nil {
 		t.Fatal("its secret outlived it")
 	}
-	if got := names("--kind", "all"); got != "standup:" {
+	if got := names(); got != "standup:" {
 		t.Fatalf("after delete: %s", got)
 	}
 }

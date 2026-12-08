@@ -26,7 +26,7 @@ import (
 func NewRoot(plugins []pluginapi.Plugin) *cobra.Command {
 	root := &cobra.Command{
 		Use:           product.Command,
-		Short:         "LLM routines on a schedule, and hooks on events, with tools from MCP servers",
+		Short:         "Routines on a schedule and hooks on events, each an LLM prompt or a program",
 		Version:       product.Version,
 		SilenceUsage:  true,
 		SilenceErrors: false,

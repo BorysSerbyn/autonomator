@@ -7,7 +7,7 @@ Some routines and hooks redo the same thing each time (signing in, syncing a mir
 - **Gap**: an occurrence of a routine or hook whose runs stand alone, within its catch-up window, that has no successful run: it was missed, failed, needed a sign-in or was held back by the usage limit, and hasn't been caught up or dismissed
 
 ## Each run
-- **Each routine, program and hook says how its runs relate** (`each-run`): `supersedes-previous` (a run that works makes the earlier ones that didn't irrelevant) or `stands-alone` (each run's result is its own, so a later success doesn't make up for an earlier failure). The default is `supersedes-previous`, as before
+- **Each routine (an LLM prompt or a program) and each hook says how its runs relate** (`each-run`): `supersedes-previous` (a run that works makes the earlier ones that didn't irrelevant) or `stands-alone` (each run's result is its own, so a later success doesn't make up for an earlier failure). The default is `supersedes-previous`, as before
 - **Set in its file** (`automator.each-run`, `each-run` in a `program.yaml`), and overridden in its settings like its staleness
 - **Shown** on its screen beside its schedule (or what it acts on), in words: "Each run replaces the last" or "Each run stands on its own"
 
