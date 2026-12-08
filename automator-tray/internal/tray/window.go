@@ -54,6 +54,9 @@ type Window struct {
 	// Run opens a routine's or hook's window on one of its runs (from a
 	// notification's click, a failed run's reason).
 	Run string
+	// Gaps opens a routine's or hook's window on resolving its missed
+	// occurrences (from its yellow reason, a catch-up's notification).
+	Gaps bool
 }
 
 // Named is whether the window is about one routine, hook or watcher.
@@ -171,6 +174,8 @@ func WindowsCommand(getenv func(string) string, cliPath string, w Window) []stri
 		switch {
 		case w.Run != "" && w.Kind != WatcherWindow:
 			return []string{exe, string(w.Kind), w.Routine, "run", w.Run}
+		case w.Gaps && w.Kind != WatcherWindow:
+			return []string{exe, string(w.Kind), w.Routine, "gaps"}
 		case w.Review:
 			return []string{exe, string(w.Kind), w.Routine, "review"}
 		}

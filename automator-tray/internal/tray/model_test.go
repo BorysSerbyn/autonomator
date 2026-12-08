@@ -37,6 +37,11 @@ const (
 	// acknowledgement: yellow.
 	lineAttention = `{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"attention","busy":false,` +
 		`"routines":[],"reasons":[{"text":"Needs acknowledgement","detail":"a","acknowledge":true}],"waiting":[{"id":"n1","title":"a"}]}`
+	// lineGaps is yellow for a routine's and a hook's missed occurrences.
+	lineGaps = `{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"attention","busy":false,` +
+		`"routines":[{"name":"timesheet","enabled":true,"health":"attention","summary":"3 runs to catch up","gaps":3}],` +
+		`"reasons":[{"routine":"timesheet","text":"timesheet: 3 runs to catch up, the oldest Mon 1 Dec 09:00","gaps":true},` +
+		`{"routine":"homelab:tell","hook":true,"remote":"homelab","text":"homelab: tell: 1 run to catch up","gaps":true}]}`
 	lineRemotes = `{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"error","busy":false,` +
 		`"routines":[],"reasons":[{"routine":"standup","text":"standup failed","run":"r1","failed":true},` +
 		`{"remote":"homelab","routine":"homelab:backup","text":"homelab: backup failed","run":"homelab:r2","failed":true},` +
@@ -191,6 +196,13 @@ func TestTheMenu(t *testing.T) {
 			{Text: "homelab: tell can't run", Action: review(HookWindow, "homelab:tell")},
 			{Text: "nas can't be reached (since 2 minutes ago)", Action: window(SettingsWindow, "")},
 		}, tail(MenuItem{Text: "No routines"})...)},
+		{"gaps: a yellow reason, opening its routine's or hook's window on resolving them", lineGaps, fresh, append([]MenuItem{
+			version,
+			{Text: "timesheet: 3 runs to catch up, the oldest Mon 1 Dec 09:00", Health: "attention", Action: onGaps(RoutineWindow, "timesheet")},
+			{Text: "homelab: tell: 1 run to catch up", Health: "attention", Action: onGaps(HookWindow, "homelab:tell")},
+		}, tail(
+			MenuItem{Text: "timesheet — 3 runs to catch up", Health: "attention", Action: review(RoutineWindow, "timesheet")},
+		)...)},
 		{"no routines", lineNone, fresh, append([]MenuItem{version, {Text: "No routines enabled"}}, tail(MenuItem{Text: "No routines"})...)},
 		{"no status", "", fresh, append([]MenuItem{version, {Text: "Not responding"}}, tail(MenuItem{Text: "Not responding"})...)},
 	} {
@@ -208,6 +220,11 @@ func TestTheMenu(t *testing.T) {
 // onRun is a routine's or hook's window on one of its runs.
 func onRun(k WindowKind, name, run string) Action {
 	return Action{Kind: ShowWindow, Window: Window{Kind: k, Routine: name, Run: run}}
+}
+
+// onGaps is a routine's or hook's window on resolving its missed occurrences.
+func onGaps(k WindowKind, name string) Action {
+	return Action{Kind: ShowWindow, Window: Window{Kind: k, Routine: name, Gaps: true}}
 }
 
 // waiting is a menu's tail with Notifications saying how many wait.

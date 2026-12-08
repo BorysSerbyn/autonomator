@@ -49,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             openHook: { [weak self] name, run in self?.window?.show(.hook(name), run: run, review: run == nil) },
             openNotifications: { [weak self] in self?.window?.show(.notifications) },
             openWatcher: { [weak self] name in self?.window?.show(.watcher(name)) },
+            openGaps: { [weak self] name, hook in self?.window?.show(hook ? .hook(name) : .routine(name), gaps: true) },
             openSetup: { [weak self] in self?.window?.show(.setup) })
         notifier.setUp(cli: cli) { [weak self] click in self?.show(click) }
         followStatus()
@@ -134,7 +135,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if click.action == .open_hyphen_url, let link = click.url, let url = URL(string: link) {
             NSWorkspace.shared.open(url)
         } else if click.action == .show_hyphen_run, let routine = click.routine {
-            window?.show(click.hook == true ? .hook(routine) : .routine(routine), run: click.run)
+            window?.show(
+                click.hook == true ? .hook(routine) : .routine(routine), run: click.run, gaps: click.gaps == true)
         } else if click.action == .show_hyphen_watcher, let watcher = click.watcher {
             window?.show(.watcher(watcher))
         } else if click.action == .show_hyphen_updates {

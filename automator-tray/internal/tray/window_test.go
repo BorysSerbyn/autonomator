@@ -135,6 +135,7 @@ func TestWindowsOpenInTheWindowsAppWhereItHasThem(t *testing.T) {
 		{"manage updates", display, cliPath, Window{Kind: UpdatesWindow}, []string{app, "updates"}},
 		{"template updates", display, cliPath, Window{Kind: TemplateUpdatesWindow}, []string{app, "template-updates"}},
 		{"a routine's run", display, cliPath, Window{Kind: RoutineWindow, Routine: "standup", Run: "r-1"}, []string{app, "routine", "standup", "run", "r-1"}},
+		{"a routine's gaps", display, cliPath, Window{Kind: RoutineWindow, Routine: "standup", Gaps: true}, []string{app, "routine", "standup", "gaps"}},
 		{"a hook's run", display, cliPath, Window{Kind: HookWindow, Routine: "open-meet", Run: "r-2"}, []string{app, "hook", "open-meet", "run", "r-2"}},
 		{"no display", func(string) string { return "" }, cliPath, Window{Kind: SetupWindow}, nil},
 		{"no windows app", display, windowsApp(t, ""), Window{Kind: SetupWindow}, nil},

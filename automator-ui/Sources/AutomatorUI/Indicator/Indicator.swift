@@ -22,6 +22,8 @@ final class Indicator: NSObject, NSMenuDelegate {
     private let openNotifications: () -> Void
     private let openHook: (String, String?) -> Void
     private let openWatcher: (String) -> Void
+    /// A routine's (hook: true, a hook's) window, on resolving its missed occurrences.
+    private let openGaps: (String, Bool) -> Void
     private let openSetup: () -> Void
     /// The latest run status, shown as the core wrote it.
     private var status: RunStatus?
@@ -36,8 +38,10 @@ final class Indicator: NSObject, NSMenuDelegate {
         openRoutine: @escaping (String, String?) -> Void,
         openHooks: @escaping () -> Void, openHook: @escaping (String, String?) -> Void,
         openNotifications: @escaping () -> Void,
-        openWatcher: @escaping (String) -> Void, openSetup: @escaping () -> Void
+        openWatcher: @escaping (String) -> Void, openGaps: @escaping (String, Bool) -> Void,
+        openSetup: @escaping () -> Void
     ) {
+        self.openGaps = openGaps
         self.openSetup = openSetup
         self.openWatcher = openWatcher
         self.openHooks = openHooks
@@ -180,8 +184,9 @@ final class Indicator: NSObject, NSMenuDelegate {
     /// opens what it's about, `RunStatusReason.target`: Notifications for
     /// "Needs acknowledgement"; a routine's or hook's window, on its
     /// run if it names one, else on its Turn On review if it needs one; a
-    /// watcher's; one about a failed run has a red dot before it), or its
-    /// summary.
+    /// watcher's; one about a routine's or hook's missed occurrences, its
+    /// window on resolving them; one about a failed run has a red dot before
+    /// it, and one about missed occurrences a yellow one), or its summary.
     private func statusItems() -> [NSMenuItem] {
         guard RunStatus.responding(status), let status else {
             return [NSMenuItem(title: "Not responding", action: nil, keyEquivalent: "")]
@@ -198,6 +203,7 @@ final class Indicator: NSObject, NSMenuDelegate {
         case .watcher(let watcher): click = { [weak self] in self?.openWatcher(watcher) }
         case .hook(let hook, let run): click = { [weak self] in self?.openHook(hook, run) }
         case .routine(let routine, let run): click = { [weak self] in self?.openRoutine(routine, run) }
+        case .gaps(let name, let hook): click = { [weak self] in self?.openGaps(name, hook) }
         case .remotes: click = { [weak self] in self?.openSettings() }
         case nil: break
         }

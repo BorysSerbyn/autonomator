@@ -279,9 +279,9 @@ func (t *Tray) showClick(click cli.ClickOutput) {
 		case click.Routine == "":
 			t.openRun(click.Run)
 		case click.Hook:
-			t.open(Window{Kind: HookWindow, Routine: click.Routine, Run: click.Run})
+			t.open(Window{Kind: HookWindow, Routine: click.Routine, Run: click.Run, Gaps: click.Gaps})
 		default:
-			t.open(Window{Kind: RoutineWindow, Routine: click.Routine, Run: click.Run})
+			t.open(Window{Kind: RoutineWindow, Routine: click.Routine, Run: click.Run, Gaps: click.Gaps})
 		}
 		return
 	}

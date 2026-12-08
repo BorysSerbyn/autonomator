@@ -47,7 +47,10 @@ type Reason struct {
 	Acknowledge bool `json:"acknowledge,omitempty"`
 	// Setup is true when it's about setup's steps still to do (turning on
 	// what isn't trusted among them): choosing it opens setup.
-	Setup  bool   `json:"setup,omitempty"`
+	Setup bool `json:"setup,omitempty"`
+	// Gaps is true when it's about a routine's or hook's gaps to catch up
+	// or dismiss (yellow): choosing it opens its screen on resolving them.
+	Gaps   bool   `json:"gaps,omitempty"`
 	Remote string `json:"remote,omitempty"`
 }
 
@@ -67,6 +70,19 @@ type RoutineStatus struct {
 	Problem   string     `json:"problem,omitempty"`
 	NextRunAt *time.Time `json:"nextRunAt,omitempty"`
 	LastRun   *LastRun   `json:"lastRun,omitempty"`
+	// Gaps is how many gaps it has (its runs stand alone); CatchingUp, its
+	// catch-up while one runs.
+	Gaps       int         `json:"gaps,omitempty"`
+	CatchingUp *CatchingUp `json:"catchingUp,omitempty"`
+}
+
+// CatchingUp is a catch-up under way: of the gaps it took, how many were
+// caught up, failed again and are still to run.
+type CatchingUp struct {
+	StartedAt time.Time `json:"startedAt"`
+	Done      int       `json:"done"`
+	Failed    int       `json:"failed"`
+	Left      int       `json:"left"`
 }
 
 // Routine is a routine's entry in the status (nil: none).
@@ -141,8 +157,10 @@ type ClickOutput struct {
 	Action  string `json:"action"`
 	Routine string `json:"routine,omitempty"`
 	Run     string `json:"run,omitempty"`
-	// Hook is true when Routine names a hook.
+	// Hook is true when Routine names a hook; Gaps, with show-run, that
+	// it's about its gaps (a catch-up's end).
 	Hook    bool   `json:"hook,omitempty"`
+	Gaps    bool   `json:"gaps,omitempty"`
 	Watcher string `json:"watcher,omitempty"`
 	// URL is what open-url opens (a link the notification is about).
 	URL string `json:"url,omitempty"`

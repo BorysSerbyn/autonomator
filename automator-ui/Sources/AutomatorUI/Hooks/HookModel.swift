@@ -73,6 +73,10 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
     /// Opened to turn it on (from the menu, a reason, the list's Turn On…):
     /// the review shows once it's read, if it needs turning on.
     var reviewWhenLoaded = false
+    /// Resolve Missed Occurrences…: its dialog; resolveWhenLoaded opens it
+    /// once it's read (from its yellow reason, a catch-up's notification).
+    let resolve: Resolve
+    var resolveWhenLoaded = false
     private var openedLatestRun = false
 
     init(name: String, cli: CLI, status: RunStatus?) {
@@ -80,10 +84,12 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
         self.cli = cli
         self.status = status
         turnOn = TurnOn(name: name, kind: .hook, cli: cli)
+        resolve = Resolve(name: name, kind: .hook, cli: cli)
         granter = PermissionGranter(cli: cli, app: AppInfo.name)
         bugReport = BugReport(name: name, kind: .hook, cli: cli)
         pendingChanges = pending.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
         turnOn.turnedOn = { [weak self] in self?.load() }
+        resolve.resolved = { [weak self] in self?.load() }
         turnOn.granter.openURL = { NSWorkspace.shared.open($0) }
         granter.openURL = { NSWorkspace.shared.open($0) }
         bugReport.reveal = { NSWorkspace.shared.activateFileViewerSelecting([$0]) }
@@ -98,6 +104,12 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
     var tabs: [Tab] { Tab.allCases.filter { $0 != .memories || !isProgram } }
 
     func can(_ action: String) -> Bool { detail?.can(action) ?? false }
+    /// Whether it has missed occurrences to resolve: the core offers
+    /// catching up or dismissing only while it has.
+    var resolvable: Bool { can("catch-up") || can("dismiss") }
+    /// Its gaps and its catch-up under way: run status's, else its row's.
+    var gaps: Int { entry?.gaps ?? detail?.gaps ?? 0 }
+    var catchingUp: CatchingUp? { entry != nil ? entry?.catchingUp : detail?.catchingUp }
     var health: String? { detail?.shownHealth(entry) ?? entry?.health }
     var summary: String? { detail?.shownSummary(entry) ?? entry?.summary }
 
@@ -114,6 +126,7 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
         let revisions = self.status?.rowsRevisions
         self.status = status
         if entry?.lastRun != before?.lastRun || entry?.problem != before?.problem || status?.rowsRevisions != revisions
+            || entry?.gaps != before?.gaps || (entry?.catchingUp == nil) != (before?.catchingUp == nil)
         {
             loadDetail()
             loadRuns()
@@ -155,6 +168,10 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
                 if reviewWhenLoaded {
                     reviewWhenLoaded = false
                     if detail.can("turn-on") { turnOn.start() }
+                }
+                if resolveWhenLoaded {
+                    resolveWhenLoaded = false
+                    if resolvable { resolve.start() }
                 }
             case .failure(let failure):
                 loadError = failure.message
@@ -223,6 +240,12 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
     // MARK: Controls
 
     /// Stop: "Stopping…" until it no longer runs.
+    /// Stops its catch-up: "Stopping…" until it's no longer under way.
+    func stopCatchUp() {
+        let stopped: @MainActor () -> Bool = { [weak self] in self?.catchingUp == nil }
+        control("stop", "Stopping…", until: stopped) { [name] in $0.stop(name).map { _ in () } }
+    }
+
     func stop() {
         let stopped: @MainActor () -> Bool = { [weak self] in !(self?.running ?? false) }
         control("stop", "Stopping…", until: stopped) { [name] in $0.stop(name).map { _ in () } }

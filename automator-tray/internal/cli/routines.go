@@ -42,6 +42,46 @@ type RoutineInfo struct {
 	Health      string           `json:"health,omitempty"`
 	Summary     string           `json:"summary,omitempty"`
 	Actions     []string         `json:"actions,omitempty"`
+	Occurrences
+}
+
+// Occurrences is what a routine's or hook's row says of its occurrences: how its
+// runs relate (EachRun), and, when they stand alone, how many gaps it has
+// and its catch-up while one runs.
+type Occurrences struct {
+	// EachRun is supersedes-previous or stands-alone (absent: an older core).
+	EachRun       string      `json:"eachRun,omitempty"`
+	CatchUpWindow string      `json:"catchUpWindow,omitempty"`
+	Gaps          int         `json:"gaps,omitempty"`
+	CatchingUp    *CatchingUp `json:"catchingUp,omitempty"`
+}
+
+// Gap is an occurrence that no run succeeded at and I didn't dismiss: when
+// it was due, and its latest run's outcome and reason.
+type Gap struct {
+	Occurrence string    `json:"occurrence"`
+	At         time.Time `json:"at"`
+	Outcome    string    `json:"outcome"`
+	Reason     string    `json:"reason,omitempty"`
+	Run        string    `json:"run"`
+}
+
+// CatchUpOutput is `routines catch-up --json` (`hooks catch-up`): the
+// gaps it takes (with --dry-run, would take), the oldest first, how many
+// are left beyond them, and why it may be held back but isn't.
+type CatchUpOutput struct {
+	Routine string `json:"routine"`
+	DryRun  bool   `json:"dryRun,omitempty"`
+	Gaps    []Gap  `json:"gaps"`
+	Left    int    `json:"left"`
+	Warning string `json:"warning,omitempty"`
+}
+
+// Dismissed is `routines dismiss --json` (`hooks dismiss`).
+type Dismissed struct {
+	Routine   string `json:"routine"`
+	Dismissed []Gap  `json:"dismissed"`
+	Gaps      int    `json:"gaps"`
 }
 
 // RoutineDetail is a routine in full (`routines show --json`): its row, and
@@ -49,6 +89,8 @@ type RoutineInfo struct {
 type RoutineDetail struct {
 	RoutineInfo
 	Source string `json:"source"`
+	// GapList are its gaps, the oldest first.
+	GapList []Gap `json:"gapList,omitempty"`
 }
 
 // IsProgram is whether it's a program (an executable), not an LLM routine:
@@ -102,6 +144,9 @@ type RunSummary struct {
 	Reason    string    `json:"reason,omitempty"`
 	ToolCalls *int      `json:"toolCalls,omitempty"`
 	CostUSD   *float64  `json:"costUsd,omitempty"`
+	// Dismissed is true for a run that didn't succeed whose occurrence I
+	// dismissed since.
+	Dismissed bool `json:"dismissed,omitempty"`
 }
 
 // RunEntry is one run in full (`runs show <id> --json`).
@@ -247,6 +292,31 @@ func (c CLI) SetPaused(routine string, paused bool) error {
 func (c CLI) DeleteRoutine(routine string) error {
 	var out map[string]any
 	return c.call(&out, "routines", "delete", routine)
+}
+
+// CatchUp runs a routine's (hook: a hook's) oldest gaps in the background
+// (`routines catch-up`); with dryRun, it only lists them.
+func (c CLI) CatchUp(name string, hook, dryRun bool) (CatchUpOutput, error) {
+	args := []string{gapsGroup(hook), "catch-up", name}
+	if dryRun {
+		args = append(args, "--dry-run")
+	}
+	var out CatchUpOutput
+	return out, c.call(&out, args...)
+}
+
+// DismissAll counts every gap of a routine (hook: a hook) as done without
+// running it (`routines dismiss --all`).
+func (c CLI) DismissAll(name string, hook bool) (Dismissed, error) {
+	var out Dismissed
+	return out, c.call(&out, gapsGroup(hook), "dismiss", name, "--all")
+}
+
+func gapsGroup(hook bool) string {
+	if hook {
+		return "hooks"
+	}
+	return "routines"
 }
 
 // Trust trusts a routine with what it can reach, after its review

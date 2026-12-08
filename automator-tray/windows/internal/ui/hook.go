@@ -51,6 +51,10 @@ type Hook struct {
 	// the hook is read, if it needs turning on (from the menu, a reason).
 	turnOn           *turnOn
 	reviewWhenLoaded bool
+	// resolve is Resolve Missed Occurrences…; resolveWhenLoaded opens it
+	// once it's read (from its yellow reason, a catch-up's notification).
+	resolve           *resolve
+	resolveWhenLoaded bool
 	// granter is Grant… for the permissions it needs; watchingPermissions,
 	// whether it's read again while one isn't allowed.
 	granter             *granter
@@ -90,6 +94,7 @@ func NewHook(c cli.CLI, win fyne.Window, async Async, name string, deleted func(
 	h.granter = newGranter(c, async, h.refresh, h.loadDetail)
 	h.bugs = newBugReporter(c, win, async, name, true, h.refresh, func(msg string) { h.actionError = msg; h.refresh() })
 	h.confirm = confirmDialog(win)
+	h.resolve = newResolve(c, win, async, name, true, h.can, h.Load)
 	h.scroll = container.NewVScroll(container.NewVBox())
 	h.refresh()
 	return h
@@ -144,7 +149,7 @@ func (h *Hook) Update(s *cli.RunStatus) {
 	}
 	h.pending.settle()
 	h.refresh()
-	if !sameRun(before.LastRun, after.LastRun) || before.Problem != after.Problem || rows {
+	if !sameRun(before.LastRun, after.LastRun) || before.Problem != after.Problem || rows || occurrencesChanged(before, after) {
 		h.loadDetail()
 		h.history.load()
 		h.turnOn.statusChanged()
@@ -185,6 +190,12 @@ func (h *Hook) read(local func()) {
 					h.reviewWhenLoaded = false
 					if d.Can("turn-on") {
 						h.turnOn.start()
+					}
+				}
+				if h.resolveWhenLoaded {
+					h.resolveWhenLoaded = false
+					if h.resolve.offered() {
+						h.resolve.open()
 					}
 				}
 			}
@@ -360,6 +371,51 @@ func (h *Hook) signIn() {
 	})
 }
 
+// Resolve opens Resolve Missed Occurrences…, once it's read, if it has any
+// (the window opened, or raised, from its yellow reason or a catch-up's
+// notification).
+func (h *Hook) Resolve() {
+	if h.detail == nil {
+		h.resolveWhenLoaded = true
+		return
+	}
+	if h.resolve.offered() {
+		h.resolve.open()
+	}
+}
+
+// occurrences are its gaps and its catch-up under way, as run status has
+// them, else as its row does.
+func (h *Hook) occurrences() (int, *cli.CatchingUp) {
+	var o cli.Occurrences
+	if h.detail != nil {
+		o = h.detail.Occurrences
+	}
+	return occurrencesNow(h.entry(), o)
+}
+
+// stopCatchUp stops its catch-up: "Stopping…" until it's no longer under way.
+func (h *Hook) stopCatchUp() {
+	h.control("stop", "Stopping…", func() bool { _, c := h.occurrences(); return c == nil },
+		func() error { return h.cli.StopRun(h.name) }, nil)
+}
+
+// occurrencesView is what's under its header about missed occurrences:
+// why it's yellow, and its catch-up under way.
+func (h *Hook) occurrencesView(box *fyne.Container) {
+	gaps, catchingUp := h.occurrences()
+	if n := h.resolve.note(gaps); n != nil {
+		box.Add(n)
+	}
+	if catchingUp != nil {
+		stop := offer(widget.NewButtonWithIcon(h.pending.title("Stop", "stop"), theme.MediaStopIcon(), h.stopCatchUp), h.can("stop"))
+		if h.pending.busy() {
+			stop.Disable()
+		}
+		box.Add(catchingUpView(*catchingUp, stop))
+	}
+}
+
 // Review opens its Turn On review, once it's read, if it needs turning on
 // (the window opened, or raised, from the menu or a reason).
 func (h *Hook) Review() {
@@ -406,6 +462,7 @@ func (h *Hook) refresh() {
 
 func (h *Hook) render() fyne.CanvasObject {
 	box := container.NewVBox(h.header())
+	h.occurrencesView(box)
 	if h.fireOpen {
 		box.Add(h.fireView())
 	}
@@ -454,7 +511,13 @@ func (h *Hook) header() fyne.CanvasObject {
 	if d := h.detail; d != nil && d.Remote != "" {
 		title.Add(remoteNote(d.Remote))
 	}
-	return container.NewBorder(nil, nil, padded(0, 0, 0, 2, healthDot(health, 12)), container.NewCenter(h.controls()), title)
+	dot := padded(0, 0, 0, 2, healthDot(health, 12))
+	if h.resolve.offered() {
+		// Resolve Missed Occurrences… makes the controls too wide to share
+		// the title's line: they go under it, the title keeping its width.
+		return container.NewVBox(container.NewBorder(nil, nil, dot, nil, title), right(h.controls()))
+	}
+	return container.NewBorder(nil, nil, dot, container.NewCenter(h.controls()), title)
 }
 
 func (h *Hook) controls() fyne.CanvasObject {
@@ -465,6 +528,9 @@ func (h *Hook) controls() fyne.CanvasObject {
 		buttons = append(buttons, stop)
 	} else {
 		buttons = append(buttons, offer(widget.NewButtonWithIcon("Fire…", theme.MediaPlayIcon(), h.toggleFire), h.can("fire") || h.can("fire-dry-run")))
+	}
+	if h.resolve.offered() {
+		buttons = append(buttons, h.resolve.button())
 	}
 	if d := h.detail; d != nil {
 		buttons = append(buttons, toggle(h.can, h.pending, h.turnOn.start, h.setPaused))
@@ -600,6 +666,10 @@ func (h *Hook) statusRows() []fyne.CanvasObject {
 			content = append(content, withCopy(selectableQuiet(last.Reason), last.Reason))
 		}
 		rows = append(rows, infoRow("Last run", content...))
+	}
+	if d := h.detail; d != nil {
+		gaps, _ := h.occurrences()
+		rows = append(rows, eachRunRows(d.Occurrences, gaps)...)
 	}
 	return append(rows, padded(0, 6, 0, 0, container.NewHBox()))
 }
