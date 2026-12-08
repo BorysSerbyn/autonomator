@@ -1,0 +1,262 @@
+// Package keeper keeps a read-only session with each core, and each core's
+// latest state in the relay's state folder, shown while it's offline.
+package keeper
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log"
+	"os"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/BorysSerbyn/autonomator/relay/internal/config"
+	"github.com/BorysSerbyn/autonomator/relay/internal/session"
+	"github.com/BorysSerbyn/autonomator/relay/internal/wire"
+)
+
+// Core is what the relay keeps of a core.
+type Core struct {
+	Name     string         `json:"name"`
+	State    string         `json:"state"`
+	Since    time.Time      `json:"since"`
+	LastSeen *time.Time     `json:"lastSeen,omitempty"`
+	Problem  string         `json:"problem,omitempty"`
+	Hello    *wire.Hello    `json:"hello,omitempty"`
+	Status   *wire.Status   `json:"status,omitempty"`
+	Routines []wire.Routine `json:"routines,omitempty"`
+	Hooks    []wire.Hook    `json:"hooks,omitempty"`
+}
+
+type kept struct {
+	core       Core
+	client     *session.Client
+	needStatus bool
+	heardAt    time.Time
+	fetch      chan struct{}
+	link       *session.Link
+}
+
+// Keeper keeps the cores.
+type Keeper struct {
+	paths      config.Paths
+	FetchDelay time.Duration
+	mu         sync.Mutex
+	cores      map[string]*kept
+	changed    func(Core)
+}
+
+// New is a keeper of remotes, each reached through transport; changed hears
+// every change to a core.
+func New(paths config.Paths, remotes map[string]config.Remote, transport func(config.Remote) session.Transport, changed func(Core)) *Keeper {
+	k := &Keeper{paths: paths, FetchDelay: time.Second, cores: map[string]*kept{}, changed: changed}
+	for name, r := range remotes {
+		c := Load(paths, name)
+		if c.State != session.Incompatible {
+			c.State, c.Problem, c.Since = session.Unreachable, "not connected since the relay started", time.Now()
+		}
+		kc := &kept{core: c, fetch: make(chan struct{}, 1)}
+		kc.link = session.NewLink(transport(r), func(s session.State) { k.linked(kc, s) }, func(m wire.Message) { k.heard(kc, m) })
+		k.cores[name] = kc
+	}
+	return k
+}
+
+// Load is a core's kept state (its name alone if there's none).
+func Load(paths config.Paths, name string) Core {
+	c := Core{Name: name}
+	if b, err := os.ReadFile(paths.Kept(name)); err == nil {
+		_ = json.Unmarshal(b, &c)
+	}
+	c.Name = name
+	return c
+}
+
+// Forget removes a core's kept state.
+func Forget(paths config.Paths, name string) error {
+	if err := os.Remove(paths.Kept(name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// Run keeps every core until ctx ends.
+func (k *Keeper) Run(ctx context.Context) {
+	var wg sync.WaitGroup
+	for _, kc := range k.cores {
+		wg.Go(func() { kc.link.Run(ctx) })
+		wg.Go(func() { k.fetchLoop(ctx, kc) })
+	}
+	wg.Wait()
+}
+
+// Cores are the cores, by name.
+func (k *Keeper) Cores() []Core {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	out := make([]Core, 0, len(k.cores))
+	for _, kc := range k.cores {
+		out = append(out, kc.core)
+	}
+	slices.SortFunc(out, func(a, b Core) int { return strings.Compare(a.Name, b.Name) })
+	return out
+}
+
+// Core is one core; false when the relay has none by that name.
+func (k *Keeper) Core(name string) (Core, bool) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	kc, ok := k.cores[name]
+	if !ok {
+		return Core{}, false
+	}
+	return kc.core, true
+}
+
+// ErrNoCore is a name the relay has no core by.
+var ErrNoCore = errors.New("no such core")
+
+// Ask runs a read-only command on a core now, and decodes its output into out.
+func (k *Keeper) Ask(ctx context.Context, name, command string, args map[string]any, out any) error {
+	k.mu.Lock()
+	kc, ok := k.cores[name]
+	var c *session.Client
+	if ok {
+		c = kc.client
+	}
+	k.mu.Unlock()
+	switch {
+	case !ok:
+		return ErrNoCore
+	case c == nil:
+		return session.ErrUnreachable
+	}
+	return c.Do(ctx, command, args, out)
+}
+
+func (k *Keeper) linked(kc *kept, s session.State) {
+	now := time.Now()
+	k.update(kc, func(c *Core) {
+		switch {
+		case s.State == session.Connected:
+			c.LastSeen, kc.heardAt = &now, now
+		case c.State == session.Connected:
+			seen := kc.heardAt
+			c.LastSeen = &seen
+		}
+		if c.State != s.State {
+			c.Since = now
+		}
+		c.State, c.Problem, kc.client, kc.needStatus = s.State, s.Problem, s.Client, true
+		if s.Hello != nil {
+			h := *s.Hello
+			c.Hello = &h
+		}
+	})
+	if s.State != session.Connected {
+		log.Printf("core %s: %s: %s", kc.core.Name, s.State, s.Problem)
+		return
+	}
+	log.Printf("core %s: connected (%s %s)", kc.core.Name, s.Hello.App, s.Hello.Version)
+	requestFetch(kc)
+}
+
+func (k *Keeper) heard(kc *kept, m wire.Message) {
+	k.mu.Lock()
+	kc.heardAt = time.Now()
+	k.mu.Unlock()
+	switch {
+	case m.Type == "status" && m.Status != nil:
+		k.update(kc, func(c *Core) { c.Status, kc.needStatus = m.Status, false })
+		requestFetch(kc)
+	case m.Type == "scheduler" && m.SchedulerAlive != nil:
+		k.update(kc, func(c *Core) {
+			if c.Hello != nil {
+				h := *c.Hello
+				h.SchedulerAlive = *m.SchedulerAlive
+				c.Hello = &h
+			}
+		})
+	}
+}
+
+func requestFetch(kc *kept) {
+	select {
+	case kc.fetch <- struct{}{}:
+	default:
+	}
+}
+
+func (k *Keeper) fetchLoop(ctx context.Context, kc *kept) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-kc.fetch:
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(k.FetchDelay):
+		}
+		select {
+		case <-kc.fetch:
+		default:
+		}
+		k.refresh(ctx, kc)
+	}
+}
+
+func (k *Keeper) refresh(ctx context.Context, kc *kept) {
+	k.mu.Lock()
+	c, needStatus := kc.client, kc.needStatus
+	k.mu.Unlock()
+	if c == nil {
+		return
+	}
+	var status *wire.Status
+	var routines []wire.Routine
+	var hooks []wire.Hook
+	var err error
+	if needStatus {
+		err = c.Do(ctx, "status", nil, &status)
+	}
+	err = errors.Join(err, c.Do(ctx, "routines list", map[string]any{"kind": "all"}, &routines),
+		c.Do(ctx, "hooks list", nil, &hooks))
+	if ctx.Err() != nil {
+		return
+	}
+	if err != nil {
+		log.Printf("core %s: %v", kc.core.Name, err)
+	}
+	k.update(kc, func(core *Core) {
+		if kc.client != c || err != nil {
+			return
+		}
+		if status != nil {
+			core.Status, kc.needStatus = status, false
+		}
+		core.Routines, core.Hooks = routines, hooks
+	})
+}
+
+func (k *Keeper) update(kc *kept, change func(*Core)) {
+	k.mu.Lock()
+	was, _ := json.Marshal(kc.core)
+	change(&kc.core)
+	is, _ := json.Marshal(kc.core)
+	c := kc.core
+	k.mu.Unlock()
+	if string(was) == string(is) {
+		return
+	}
+	if err := config.WriteFile(k.paths.Kept(c.Name), is, 0o600); err != nil {
+		log.Printf("core %s: %v", c.Name, err)
+	}
+	if k.changed != nil {
+		k.changed(c)
+	}
+}

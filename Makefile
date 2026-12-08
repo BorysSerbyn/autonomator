@@ -126,7 +126,7 @@ export MACOS_INSTALL_ENV LINUX_INSTALL_ENV WINDOWS_INSTALL_ENV
 
 TIMED = TIMINGS="$(TIMINGS)" "$(CURDIR)/scripts/timed.sh"
 
-.PHONY: contracts help deps build build-core build-ui bundle package package-linux package-windows test test-core test-tray test-windows test-ui lint fmt install uninstall release publish ci version clean check-identity
+.PHONY: contracts help deps build build-core build-ui bundle package package-linux package-windows test test-core test-tray test-windows test-relay test-ui lint fmt install uninstall release publish ci version clean check-identity
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -200,7 +200,7 @@ package-windows: ## Release artifact for Windows amd64 (build/dist; experimental
 contracts: ## Regenerate contracts/ (CLI reference, output schemas, settings schema) from code
 	cd core && go run ./cmd/gencontracts ../contracts
 
-test: test-core test-tray test-windows test-ui ## Run all tests (RACE= for the Go ones without the race detector)
+test: test-core test-tray test-windows test-relay test-ui ## Run all tests (RACE= for the Go ones without the race detector)
 
 test-core:
 	cd core && go test $(RACE) ./...
@@ -211,6 +211,9 @@ test-tray:
 test-windows:
 	cd autonomator-tray/windows && go test $(RACE) ./...
 
+test-relay:
+	cd relay && go test $(RACE) ./...
+
 test-ui:
 	cd autonomator-ui && swift test
 
@@ -218,11 +221,13 @@ lint: ## Lint Go and Swift (the tray as built for Linux and Windows, too; the wi
 	cd core && golangci-lint run
 	cd autonomator-tray && golangci-lint run && GOOS=linux golangci-lint run && GOOS=windows golangci-lint run
 	cd autonomator-tray/windows && golangci-lint run
+	cd relay && golangci-lint run
 	cd autonomator-ui && swift format lint --recursive --strict Sources Tests
 
 fmt: ## Format Go and Swift
 	cd core && gofmt -w .
 	cd autonomator-tray && gofmt -w .
+	cd relay && gofmt -w .
 	cd autonomator-ui && swift format --in-place --recursive Sources Tests
 
 install: bundle ## Build, install and (re)start in place (the installer every install runs)
@@ -241,7 +246,7 @@ publish: ## Build, sign, test and publish the release tagged at HEAD (SIGN_IDENT
 # printed whole as it ends: TIMED_HOLD); those using Docker one after
 # another, and the macOS install test after its package
 CI_JOBS ?= $(shell sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)
-CI_STEPS := ci-test-core ci-test-tray ci-test-windows ci-test-ui ci-lint ci-cross-core ci-cross-tray \
+CI_STEPS := ci-test-core ci-test-tray ci-test-windows ci-test-relay ci-test-ui ci-lint ci-cross-core ci-cross-tray ci-cross-relay \
   ci-shellcheck ci-test-install-app ci-test-build-linux-windows ci-package-linux \
   ci-windows-arm64 ci-package-macos ci-install-macos
 .PHONY: $(CI_STEPS)
@@ -258,6 +263,8 @@ ci-test-tray:
 	@$(TIMED) "test: tray" '$(MAKE) test-tray'
 ci-test-windows:
 	@$(TIMED) "test: windows app" '$(MAKE) test-windows'
+ci-test-relay:
+	@$(TIMED) "test: relay" '$(MAKE) test-relay'
 ci-test-ui:
 	@$(TIMED) "test: autonomator-ui (swift)" '$(MAKE) test-ui'
 ci-lint:
@@ -266,6 +273,8 @@ ci-cross-core:
 	@$(TIMED) "cross-compile: core (linux, windows)" 'cd core && GOOS=linux go build ./... && GOOS=windows go build ./...'
 ci-cross-tray:
 	@$(TIMED) "cross-compile: tray (linux amd64, arm64; windows amd64)" 'cd autonomator-tray && for arch in amd64 arm64; do CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build ./... || exit 1; done && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./...'
+ci-cross-relay:
+	@$(TIMED) "cross-compile: relay (linux amd64, arm64)" 'cd relay && for arch in amd64 arm64; do CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build ./... || exit 1; done'
 ci-shellcheck:
 	@$(TIMED) "shellcheck" 'if command -v shellcheck >/dev/null; then shellcheck install.sh scripts/*.sh; \
 	  else echo "shellcheck skipped: not installed (make deps)"; fi'

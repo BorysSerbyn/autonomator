@@ -39,6 +39,9 @@ jobs:
       - name: Test the tray
         working-directory: autonomator-tray
         run: go test -race -count=1 ./...
+      - name: Test the relay
+        working-directory: relay
+        run: go test -race -count=1 ./...
       # Shared code stays OS-neutral (internal/osboundary) and per-OS files
       # must exist for each OS: the core for macOS and Windows, the tray (CGO-free)
       # for Windows.
@@ -49,6 +52,9 @@ jobs:
       - uses: golangci/golangci-lint-action@v8
         with:
           working-directory: core
+      - uses: golangci/golangci-lint-action@v8
+        with:
+          working-directory: relay
 
   # swift test builds every target (the app's too) before testing. SwiftPM's
   # build folder is kept by Package.resolved: the dependencies
