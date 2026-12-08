@@ -274,8 +274,12 @@ func TestAnOfflineCoreIsLastKnown(t *testing.T) {
 	if b := body(res); strings.Contains(page, "ssh -i") || strings.Contains(b, `class="dot attention"`) || strings.Contains(b, `class="dot ok"`) {
 		t.Fatalf("live-looking: %s", b)
 	}
-	if _, text := c.get(t, "/cores/homelab/routines/timesheet"); strings.Contains(text, "Next run") {
+	c.has(t, "/cores/homelab/routines/timesheet", 200, "What follows is as last known, as of", "Health Last known")
+	if _, text := c.get(t, "/cores/homelab/routines/timesheet"); strings.Contains(text, "Next run") || strings.Contains(text, "to catch up") {
 		t.Fatalf("%s", text)
+	}
+	if b := body(c.do("GET", "/cores/homelab/hooks/open-meet", "", c.cookie)); !strings.Contains(b, `aria-label="Last known"`) || strings.Contains(b, `aria-label="none"`) {
+		t.Fatalf("%s", b)
 	}
 }
 

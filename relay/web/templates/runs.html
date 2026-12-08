@@ -1,6 +1,7 @@
 {{define "body"}}{{template "bar" .}}<main>
 <h1 class="hero">{{template "dot" .Row.Health}}{{.Row.Name}}</h1>
 <p class="lede">{{.Row.Kind}} on {{.Core.Name}}</p>
+{{template "lastknown" .Core}}
 <section class="section"><div class="card plain">{{template "facts" .Facts}}
 <dl class="info"><dt>Health</dt><dd>{{template "dot" .Row.Health}}{{.Row.Summary}}</dd></dl>
 </div></section>

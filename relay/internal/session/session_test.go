@@ -153,7 +153,7 @@ func TestTheLinkRefusesAPlainKey(t *testing.T) {
 	serve.Plain = true
 	l := &link{}
 	quick(t, serve, l)
-	if s := l.wait(t, 1)[0]; s.State != session.Incompatible || !strings.Contains(s.Problem, "isn't restricted") || s.Hello != nil {
+	if s := l.wait(t, 1)[0]; s.State != session.Incompatible || !strings.Contains(s.Problem, "isn't restricted to `serve --read-only`") || s.Hello != nil {
 		t.Fatalf("%+v", s)
 	}
 }

@@ -57,11 +57,11 @@ func TestRemotes(t *testing.T) {
 	}
 	public, _ := sshkey.Public(r.app.Paths.Key())
 	code, out := r.do("remotes", "add", "nas", "nas", "--command", "/opt/autono")
-	if code != 1 || !strings.Contains(out, `restrict,command="/opt/autono serve --read-only" `+public) || !strings.Contains(out, "nas wasn't added: its key for the relay isn't restricted") {
+	if code != 1 || !strings.Contains(out, `restrict,command="/opt/autono serve --read-only" `+public) || !strings.Contains(out, "nas wasn't added: its key for the relay isn't restricted to `serve --read-only`") {
 		t.Fatalf("%d %s", code, out)
 	}
 	code, out = r.do("remotes", "add", "box", "me@box", "--command", "~/.local/bin/autono")
-	if code != 1 || !strings.Contains(out, `restrict,command="~/.local/bin/autono serve --read-only" `+public) || !strings.Contains(out, "box wasn't added: its key for the relay isn't restricted") {
+	if code != 1 || !strings.Contains(out, `restrict,command="~/.local/bin/autono serve --read-only" `+public) || !strings.Contains(out, "box wasn't added: its key for the relay isn't restricted to `serve --read-only`") {
 		t.Fatalf("a plain key: %d %s", code, out)
 	}
 	if code, out := r.do("remotes", "add", "pi", "pi"); code != 1 || !strings.Contains(out, "Permission denied (publickey)") ||

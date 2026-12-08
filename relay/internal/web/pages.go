@@ -85,6 +85,12 @@ type page struct {
 
 var healthWords = map[string]string{"ok": "OK", "attention": "Attention", "error": "Error", "none": "Not running"}
 
+// dotLabels are what a health dot says to a screen reader.
+var dotLabels = map[string]string{"ok": "OK", "attention": "Needs attention", "error": "Error", "none": "Not running",
+	"offline": "Offline", "incompatible": "Incompatible", "stale": "Last known"}
+
+func dotLabel(health string) string { return cmp.Or(dotLabels[health], health) }
+
 func oneLine(s string) string {
 	s, _, _ = strings.Cut(strings.TrimSpace(s), "\n")
 	return strings.TrimSpace(s)
@@ -129,7 +135,7 @@ func view(c keeper.Core) Core {
 	}
 	if v.Away() {
 		for i := range v.Reasons {
-			v.Reasons[i].Health = "none" // as last known
+			v.Reasons[i].Health = "stale" // as last known
 		}
 	}
 	return v
@@ -176,7 +182,7 @@ func rows(c keeper.Core) (routines, hooks []Row) {
 		// As last known: no live health, and no next run as if it were current.
 		for _, list := range [][]Row{routines, hooks} {
 			for i := range list {
-				list[i].Health, list[i].NextRunAt = "none", nil
+				list[i].Health, list[i].Summary, list[i].NextRunAt = "stale", "Last known", nil
 			}
 		}
 	}
@@ -299,7 +305,7 @@ func outcomeTint(outcome string) string {
 }
 
 var templates = func() map[string]*template.Template {
-	funcs := template.FuncMap{"short": short, "ago": ago, "took": took, "outcomeTint": outcomeTint}
+	funcs := template.FuncMap{"short": short, "ago": ago, "took": took, "outcomeTint": outcomeTint, "dotLabel": dotLabel}
 	m := map[string]*template.Template{}
 	for _, name := range []string{"signin", "cores", "core", "runs", "run", "problem"} {
 		m[name] = template.Must(template.New("").Funcs(funcs).ParseFS(pwa.Templates, "layout.html", name+".html"))

@@ -32,7 +32,7 @@ type NotReadOnlyError struct {
 }
 
 func (e *NotReadOnlyError) Error() string {
-	return "its key for the relay isn't restricted: its authorized_keys line must force `serve --read-only`"
+	return "its key for the relay isn't restricted to `serve --read-only`: its authorized_keys line must force it"
 }
 
 var helloTimeout = 20 * time.Second
