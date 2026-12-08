@@ -123,7 +123,7 @@ Back to [[Home]]. See also [[Spec/Requirements/Functional/Functional Requirement
 | `enabled` | `true` | Runs on its schedule (setting only; created and installed routines start `false`) |
 | `schedule` | none | Cron, local time; none means manual only. A routine without one in its file can't be given one through settings alone |
 | `staleness` | `1h` | How late a missed occurrence may still run |
-| `each-run` | `supersedes-previous` | `supersedes-previous` or `stands-alone`; in `RunConfig`, so every kind has it (`automator.each-run` in a prompt's or a hook's file, `each-run` in `program.yaml`, `routines.<name>.each-run` / `hooks.<name>.each-run` in settings) |
+| `each-run` | `supersedes-previous` | `supersedes-previous` or `stands-alone`; in `RunConfig`, so every kind has it (`autonomator.each-run` in a prompt's or a hook's file, `each-run` in `program.yaml`, `routines.<name>.each-run` / `hooks.<name>.each-run` in settings) |
 | `catch-up-window` | `14d` | How far back an occurrence can be a gap; ignored when runs supersede |
 | `timeout` | `20m` | Counted from when the run starts (not while queued); the deadline is in `lastRun.deadline`; stuck at deadline + 5m |
 | `effort` | `default` | `default`, `none`, `low`, `medium`, `high`, `xhigh`, `max`; Claude Code's `--effort`, Codex's `model_reasoning_effort` (same names; neither takes `none`); on an OpenAI-compatible API it takes only what Ollama recognises, `none`, `low`, `medium` or `high` (`xhigh` and `max` fail the run before it starts), and every chat request carries it as `reasoning_effort`, `none` turning thinking off, winning over one in the routine file's `config`, and a server that refuses it fails the run; on Anthropic's API only `default` |
