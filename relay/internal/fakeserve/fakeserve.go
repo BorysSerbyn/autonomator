@@ -21,10 +21,13 @@ type Serve struct {
 	Failures map[string]string
 	// Unreachable fails each dial with it.
 	Unreachable error
-	mu          sync.Mutex
-	conns       map[*wire.Conn]io.Closer
-	asked       []wire.Request
-	dials       int
+	// Plain is a core whose key for the relay isn't restricted: ssh runs
+	// what the relay asks for, which serves nothing.
+	Plain bool
+	mu    sync.Mutex
+	conns map[*wire.Conn]io.Closer
+	asked []wire.Request
+	dials int
 }
 
 // New is a read-only core on the relay's protocol, answering with the
@@ -66,10 +69,15 @@ func Example(name string) json.RawMessage {
 func (s *Serve) Dial() (io.ReadWriteCloser, error) {
 	s.mu.Lock()
 	s.dials++
-	unreachable, hello := s.Unreachable, s.Hello
+	unreachable, hello, plain := s.Unreachable, s.Hello, s.Plain
 	s.mu.Unlock()
 	if unreachable != nil {
 		return nil, unreachable
+	}
+	if plain {
+		r, w := io.Pipe()
+		_ = w.Close()
+		return pipes{Reader: r, WriteCloser: w}, nil
 	}
 	toServe, fromRelay := io.Pipe()
 	fromServe, toRelay := io.Pipe()

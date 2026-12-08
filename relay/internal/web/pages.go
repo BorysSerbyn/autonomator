@@ -85,6 +85,12 @@ type page struct {
 
 var healthWords = map[string]string{"ok": "OK", "attention": "Attention", "error": "Error", "none": "Not running"}
 
+// dotLabels are what a health dot says to a screen reader.
+var dotLabels = map[string]string{"ok": "OK", "attention": "Needs attention", "error": "Error", "none": "Not running",
+	"offline": "Offline", "incompatible": "Incompatible", "stale": "Last known"}
+
+func dotLabel(health string) string { return cmp.Or(dotLabels[health], health) }
+
 func oneLine(s string) string {
 	s, _, _ = strings.Cut(strings.TrimSpace(s), "\n")
 	return strings.TrimSpace(s)
@@ -98,7 +104,7 @@ func rowHref(core, name string, hook bool) string {
 }
 
 func view(c keeper.Core) Core {
-	v := Core{Name: c.Name, State: c.State, Problem: oneLine(c.Problem), LastSeen: c.LastSeen}
+	v := Core{Name: c.Name, State: c.State, Problem: session.Brief(oneLine(c.Problem)), LastSeen: c.LastSeen}
 	alive := false
 	if h := c.Hello; h != nil {
 		os := cmp.Or(map[string]string{"linux": "Linux", "darwin": "macOS"}[h.OS], h.OS)
@@ -126,6 +132,11 @@ func view(c keeper.Core) Core {
 		v.Health, v.Summary = "error", "Its scheduler isn't running"
 	case c.Status == nil:
 		v.Health, v.Summary = "none", "Connecting"
+	}
+	if v.Away() {
+		for i := range v.Reasons {
+			v.Reasons[i].Health = "stale" // as last known
+		}
 	}
 	return v
 }
@@ -166,7 +177,16 @@ func rows(c keeper.Core) (routines, hooks []Row) {
 	if c.Status != nil {
 		st = *c.Status
 	}
-	return merge(c.Name, routines, st.Routines, false), merge(c.Name, hooks, st.Hooks, true)
+	routines, hooks = merge(c.Name, routines, st.Routines, false), merge(c.Name, hooks, st.Hooks, true)
+	if c.State != session.Connected {
+		// As last known: no live health, and no next run as if it were current.
+		for _, list := range [][]Row{routines, hooks} {
+			for i := range list {
+				list[i].Health, list[i].Summary, list[i].NextRunAt = "stale", "Last known", nil
+			}
+		}
+	}
+	return routines, hooks
 }
 
 func merge(core string, rows []Row, statuses []wire.RowStatus, hook bool) []Row {
@@ -285,7 +305,7 @@ func outcomeTint(outcome string) string {
 }
 
 var templates = func() map[string]*template.Template {
-	funcs := template.FuncMap{"short": short, "ago": ago, "took": took, "outcomeTint": outcomeTint}
+	funcs := template.FuncMap{"short": short, "ago": ago, "took": took, "outcomeTint": outcomeTint, "dotLabel": dotLabel}
 	m := map[string]*template.Template{}
 	for _, name := range []string{"signin", "cores", "core", "runs", "run", "problem"} {
 		m[name] = template.Must(template.New("").Funcs(funcs).ParseFS(pwa.Templates, "layout.html", name+".html"))
@@ -345,6 +365,8 @@ func (s *Server) ask(r *http.Request, command string, args map[string]any, out a
 		return http.StatusServiceUnavailable, errors.New("the core can't be reached")
 	case errors.Is(err, context.DeadlineExceeded):
 		return http.StatusServiceUnavailable, errors.New("the core didn't answer in time")
+	case strings.Contains(err.Error(), "no such "):
+		return http.StatusNotFound, err
 	}
 	return http.StatusBadGateway, err
 }
@@ -395,6 +417,9 @@ func (s *Server) run(w http.ResponseWriter, r *http.Request) {
 	if run.Program != nil {
 		p.Facts = append(p.Facts, fact{"Exit code", fmt.Sprint(run.Program.ExitCode)})
 		p.Output = run.Program.Summary
+	}
+	if strings.TrimSpace(p.Output) == strings.TrimSpace(run.Reason) {
+		p.Output = ""
 	}
 	render(w, http.StatusOK, "run", p)
 }

@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -155,6 +156,32 @@ func TestBehindAProxy(t *testing.T) {
 	_, cookie = r.signIn("correct horse battery", "X-Forwarded-Proto", "https", "X-Forwarded-For", "198.51.100.9")
 	if cookie == nil || cookie.Secure || !strings.Contains(r.log.String(), "from 192.0.2.7") {
 		t.Fatalf("trusted a remote proxy: %+v", cookie)
+	}
+}
+
+// Behind Docker, the proxy is the bridge's gateway: trusted once in proxies,
+// each client then has its own address, so its failures slow only it.
+func TestAProxyOnDockersNetwork(t *testing.T) {
+	r := newRelay(t, &Server{Proxies: []netip.Prefix{netip.MustParsePrefix("172.16.0.0/12")}})
+	via := func(client string) []string {
+		return []string{"RemoteAddr", "172.17.0.1:4000", "X-Forwarded-Proto", "https", "X-Forwarded-For", client}
+	}
+	for range 5 {
+		r.signIn("wrong horse battery", via("198.51.100.66")...)
+	}
+	if !strings.Contains(r.log.String(), `sign-in failed for "me" from 198.51.100.66`) {
+		t.Fatalf("%s", r.log.String())
+	}
+	res, cookie := r.signIn("correct horse battery", via("198.51.100.9")...)
+	if res.StatusCode != http.StatusSeeOther || cookie == nil || !cookie.Secure || !strings.Contains(r.log.String(), "me signed in from 198.51.100.9") {
+		t.Fatalf("another client was slowed, or not Secure: %d %+v", res.StatusCode, cookie)
+	}
+	if res, _ := r.signIn("correct horse battery", via("198.51.100.66")...); res.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("the failing client: %d", res.StatusCode)
+	}
+	// Loopback isn't trusted once proxies say otherwise.
+	if _, cookie := r.signIn("correct horse battery", "RemoteAddr", "127.0.0.1:4000", "X-Forwarded-Proto", "https"); cookie == nil || cookie.Secure {
+		t.Fatalf("%+v", cookie)
 	}
 }
 

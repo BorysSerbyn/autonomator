@@ -52,7 +52,11 @@ func (a *App) check(ctx context.Context, p config.Paths, r config.Remote, public
 			r.Destination, sshkey.AuthorizedKeysLine(r.Command, public))
 		return "", err
 	case errors.Is(err, session.ErrUnreachable):
-		return "", fmt.Errorf("%w (`autono-relay key --command %s` prints the authorized_keys line it needs)", err, session.ShellWord(r.Command))
+		key := "autono-relay key"
+		if r.Command != config.DefaultCommand {
+			key += " --command " + session.ShellWord(r.Command)
+		}
+		return "", fmt.Errorf("%w (`%s` prints the authorized_keys line it needs)", err, key)
 	case err != nil:
 		return "", err
 	}

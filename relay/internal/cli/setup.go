@@ -60,7 +60,7 @@ func (a *App) setup(ctx context.Context, p config.Paths, _ []string) error {
 			fmt.Fprintln(a.Stdout, err)
 		}
 	}
-	fmt.Fprintln(a.Stdout, "Set up: `autono-relay serve` serves it.")
+	fmt.Fprintln(a.Stdout, "Set up. Next, start the relay: `autono-relay serve`, `docker compose up -d` or its systemd unit.")
 	return nil
 }
 

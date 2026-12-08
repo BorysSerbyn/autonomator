@@ -1,7 +1,9 @@
 package session_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -145,24 +147,52 @@ func TestTheLinkSaysWhyACoreIsIncompatible(t *testing.T) {
 	}
 }
 
-// ssh runs with the relay's own key and known_hosts, never asking; an
-// unknown host key fails with the command that accepts it.
+// Every connection checks again: a key no longer restricted is refused.
+func TestTheLinkRefusesAPlainKey(t *testing.T) {
+	serve := fakeserve.New()
+	serve.Plain = true
+	l := &link{}
+	quick(t, serve, l)
+	if s := l.wait(t, 1)[0]; s.State != session.Incompatible || !strings.Contains(s.Problem, "isn't restricted to `serve --read-only`") || s.Hello != nil {
+		t.Fatalf("%+v", s)
+	}
+}
+
+// ssh runs with the relay's own key and known_hosts, never asking, and asks
+// only for `true`; an unknown host key fails with the command that accepts it.
 func TestSSH(t *testing.T) {
-	s := session.SSH{Key: "/state/id_ed25519", KnownHosts: "/state/known_hosts", Destination: "me@homelab", Command: "/opt/my apps/autono"}
+	s := session.SSH{Key: "/state/id_ed25519", KnownHosts: "/state/known_hosts", Destination: "me@homelab"}
 	want := "-i /state/id_ed25519 -o UserKnownHostsFile=/state/known_hosts -o IdentitiesOnly=yes -o BatchMode=yes " +
-		"-o StrictHostKeyChecking=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -- me@homelab '/opt/my apps/autono' serve --read-only"
+		"-o StrictHostKeyChecking=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -- me@homelab true"
 	if got := strings.Join(s.Args(), " "); got != want {
 		t.Fatalf("%s", got)
 	}
 	bin := t.TempDir()
-	t.Setenv("PATH", bin)
-	_ = os.WriteFile(filepath.Join(bin, "ssh"), []byte("#!/bin/sh\necho 'Host key verification failed.' >&2\nexit 255\n"), 0o755)
+	t.Setenv("PATH", bin+":/usr/bin:/bin")
+	stub := func(script string) { _ = os.WriteFile(filepath.Join(bin, "ssh"), []byte("#!/bin/sh\n"+script), 0o755) }
+	stub("echo 'Host key verification failed.' >&2\nexit 255\n")
 	_, err := session.Dial(context.Background(), s, nil)
-	if err == nil || !strings.Contains(err.Error(), "accept its host key with `ssh -o UserKnownHostsFile=/state/known_hosts me@homelab`") {
+	if err == nil || !strings.Contains(err.Error(), "accept its host key with `ssh -o UserKnownHostsFile=/state/known_hosts -o PreferredAuthentications=publickey me@homelab`") {
 		t.Fatalf("%v", err)
 	}
-	_ = os.WriteFile(filepath.Join(bin, "ssh"), []byte("#!/bin/sh\necho 'Permission denied (publickey).' >&2\nexit 255\n"), 0o755)
+	stub("echo 'Permission denied (publickey).' >&2\nexit 255\n")
 	if _, err := session.Dial(context.Background(), s, nil); err == nil || !strings.Contains(err.Error(), "Permission denied (publickey).; run `ssh -i") {
 		t.Fatalf("%v", err)
 	}
+
+	// A plain key runs what the relay asks for, which serves nothing: refused.
+	var notReadOnly *session.NotReadOnlyError
+	stub("while [ \"$1\" != -- ]; do shift; done; shift 2; exec \"$@\"\n")
+	if _, err := session.Dial(context.Background(), s, nil); !errors.As(err, &notReadOnly) || notReadOnly.Hello != nil {
+		t.Fatalf("a plain key: %v", err)
+	}
+	// A forced command serves, whatever was asked for: accepted.
+	var hello bytes.Buffer
+	_ = json.Compact(&hello, fakeserve.Example("hello.message.json"))
+	stub("printf '%s\\n' '" + hello.String() + "'\nexec cat >/dev/null\n")
+	c, err := session.Dial(context.Background(), s, nil)
+	if err != nil || !c.Hello.ReadOnly {
+		t.Fatalf("a forced command: %v", err)
+	}
+	_ = c.Close()
 }

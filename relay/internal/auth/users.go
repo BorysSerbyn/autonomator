@@ -45,7 +45,7 @@ func LoadUsers(path string) (Users, error) {
 	var u Users
 	b, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return u, ErrNoUsers
+		return u, fmt.Errorf("no %s, so %w", path, ErrNoUsers)
 	}
 	if err != nil {
 		return u, err
