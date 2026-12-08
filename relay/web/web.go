@@ -1,4 +1,5 @@
-// Package web is the relay's web app (a PWA), embedded in its binary.
+// Package web is the relay's web app (a PWA): its pages' templates and its
+// static files, embedded in its binary.
 package web
 
 import (
@@ -6,8 +7,11 @@ import (
 	"io/fs"
 )
 
-//go:embed static
+//go:embed static templates
 var files embed.FS
 
-// Files are the app's files, served from the root.
-var Files, _ = fs.Sub(files, "static")
+// Static are the files anyone may fetch, none holding data.
+var Static, _ = fs.Sub(files, "static")
+
+// Templates are the pages, each rendered with layout.html.
+var Templates, _ = fs.Sub(files, "templates")

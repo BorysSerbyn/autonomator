@@ -1,0 +1,8 @@
+{{define "body"}}{{template "bar" .}}<main><h1>Cores</h1><p class="lede">{{len .Cores}} {{if eq (len .Cores) 1}}core{{else}}cores{{end}}</p>
+<section class="section"><div class="card">{{range .Cores}}
+<a class="row top" href="/cores/{{.Name}}">{{template "dot" .Health}}<div class="main">
+<div class="title"><span>{{.Name}}</span>{{if .Away}}<span class="tag">{{.Summary}}</span>{{end}}</div>
+<div class="sub">{{if .Away}}{{.Problem}}{{else}}{{.Summary}}{{end}}</div>
+{{if .Away}}{{with .LastSeen}}<div class="seen">Last seen {{ago .}}</div>{{end}}{{end}}</div></a>
+{{else}}<p class="empty">No cores yet: add one with <code>autono-relay remotes add</code>.</p>{{end}}</div></section>
+<form method="post" action="/logout"><button class="signout">Sign Out</button></form></main>{{end}}

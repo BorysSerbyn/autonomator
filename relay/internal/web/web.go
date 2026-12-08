@@ -2,10 +2,8 @@
 package web
 
 import (
-	"encoding/json"
 	"log"
 	"math"
-	"mime"
 	"net"
 	"net/http"
 	"strconv"
@@ -32,36 +30,38 @@ type Server struct {
 	events hub
 }
 
-// Handler is the server's routes: the app's files and the sign-in for
-// anyone, the API only for a session.
+// Handler is the server's routes: the sign-in and the static files for
+// anyone, the pages and the change stream only for a session. A POST from
+// another site is refused.
 func (s *Server) Handler() http.Handler {
-	api := http.NewServeMux()
-	api.HandleFunc("GET /api/cores", s.cores)
-	api.HandleFunc("GET /api/cores/{name}/routines", s.routines)
-	api.HandleFunc("GET /api/cores/{name}/hooks", s.hooks)
-	api.HandleFunc("GET /api/cores/{name}/runs", s.runs)
-	api.HandleFunc("GET /api/cores/{name}/runs/{id...}", s.run)
-	api.HandleFunc("GET /api/events", s.stream)
-	api.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusNotFound, problem{"no such API"})
-	})
+	toSignIn := func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/login", http.StatusSeeOther) }
+	pages := http.NewServeMux()
+	pages.HandleFunc("GET /{$}", s.cores)
+	pages.HandleFunc("GET /cores/{name}", s.core)
+	pages.HandleFunc("GET /cores/{name}/routines/{row}", s.runs(false))
+	pages.HandleFunc("GET /cores/{name}/hooks/{row}", s.runs(true))
+	pages.HandleFunc("GET /cores/{name}/runs/{id...}", s.run)
+	pages.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) { notFound(w, "page") })
 
+	static := http.FileServerFS(pwa.Static)
 	mux := http.NewServeMux()
-	mux.Handle("/api/", s.signedIn(api))
+	mux.Handle("/", s.signedIn(pages, toSignIn))
+	mux.Handle("GET /events", s.signedIn(http.HandlerFunc(s.stream), func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "sign in first", http.StatusUnauthorized)
+	}))
+	mux.HandleFunc("GET /login", func(w http.ResponseWriter, _ *http.Request) { signInPage(w, http.StatusOK, "", "") })
 	mux.HandleFunc("POST /login", s.login)
 	mux.HandleFunc("POST /logout", s.logout)
-	mux.HandleFunc("GET /login", func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, pwa.Files, "index.html") })
-	files := http.FileServerFS(pwa.Files)
-	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			w.Header().Set("Allow", "GET, HEAD")
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
+	mux.Handle("GET /static/", http.StripPrefix("/static", noCache(static)))
+	mux.Handle("GET /sw.js", noCache(static))
+	return http.NewCrossOriginProtection().Handler(mux)
+}
+
+func noCache(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-cache")
-		files.ServeHTTP(w, r)
-	}))
-	return mux
+		next.ServeHTTP(w, r)
+	})
 }
 
 // client is the address a request came from, and whether it came over HTTPS:
@@ -98,77 +98,54 @@ func token(r *http.Request) string {
 	return c.Value
 }
 
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
-}
-
-type problem struct {
-	Error string `json:"error"`
-}
-
-func (s *Server) signedIn(next http.Handler) http.Handler {
+func (s *Server) signedIn(next http.Handler, refuse http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, slid, ok := s.Sessions.Check(token(r))
 		if !ok {
-			writeJSON(w, http.StatusUnauthorized, problem{"sign in first"})
+			refuse(w, r)
 			return
 		}
 		if slid {
 			setCookie(w, r, token(r), auth.SessionLife)
 		}
-		w.Header().Set("Cache-Control", "no-store")
 		next.ServeHTTP(w, r)
 	})
 }
 
-type credentials struct {
-	Name     string `json:"name"`
-	Password string `json:"password"`
-}
-
-func isJSON(r *http.Request) bool {
-	t, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	return err == nil && t == "application/json"
+func signInPage(w http.ResponseWriter, status int, name, problem string) {
+	render(w, status, "signin", page{Title: "Sign In", SignIn: true, Name: name, Error: problem})
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	addr, _ := client(r)
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	name, password := r.PostFormValue("name"), r.PostFormValue("password")
 	if wait := s.Backoff.Wait(addr); wait > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
-		writeJSON(w, http.StatusTooManyRequests, problem{"too many failed sign-ins: try again later"})
-		return
-	}
-	var c credentials
-	if !isJSON(r) || json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&c) != nil {
-		writeJSON(w, http.StatusBadRequest, problem{"send the name and password as JSON"})
+		signInPage(w, http.StatusTooManyRequests, name, "Too many failed sign-ins: try again later.")
 		return
 	}
 	users, _ := auth.LoadUsers(s.Users)
-	u, ok := users.SignIn(c.Name, c.Password)
+	u, ok := users.SignIn(name, password)
 	if !ok {
 		s.Backoff.Failed(addr)
-		log.Printf("sign-in failed for %q from %s", c.Name, addr)
-		writeJSON(w, http.StatusUnauthorized, problem{"wrong name or password"})
+		log.Printf("sign-in failed for %q from %s", name, addr)
+		signInPage(w, http.StatusUnauthorized, name, "Wrong name or password.")
 		return
 	}
 	s.Backoff.Succeeded(addr)
 	t, err := s.Sessions.Start(u)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, problem{err.Error()})
+		signInPage(w, http.StatusInternalServerError, name, err.Error())
 		return
 	}
 	log.Printf("%s signed in from %s", u.Name, addr)
 	setCookie(w, r, t, auth.SessionLife)
-	writeJSON(w, http.StatusOK, struct {
-		Name string `json:"name"`
-	}{u.Name})
+	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	s.Sessions.End(token(r))
 	setCookie(w, r, "", -time.Second)
-	w.WriteHeader(http.StatusNoContent)
+	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }

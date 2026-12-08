@@ -43,3 +43,11 @@ What the relay controls it keeps closed by default: it listens only on this mach
 
 ## Decision: relays on Linux only
 Like a server, a relay is a service on a machine that's always on, which is almost always Linux; its binaries are built for Linux (amd64, arm64) only, and the examples are a container and a systemd unit.
+
+## Decision: server-rendered pages, nearly no JS
+The relay is a Go server that already holds what the pages show, so it renders them: one layer, tested in Go with the rest of the relay, and pages that work with scripts off. A phone is the client, so pages that are plain HTML load fast and keep nothing in the browser. What only a script can do stays in two small files: reloading the page when a core changes, and the service worker a home-screen app needs. Sign-in is a plain form, guarded against other sites by the `SameSite=Strict` cookie and an origin check, with no tokens to manage.
+
+### Rejected
+- **A JS app on a JSON API**: two layers to keep in step, the API and the app that draws it, the app untested in Go
+- **Reloading on a timer instead of the change stream**: pages either stale or reloaded for nothing
+- **CSRF tokens**: machinery for what the cookie's `SameSite=Strict` and the origin check already refuse

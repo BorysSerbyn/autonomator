@@ -1,0 +1,137 @@
+/* Design tokens follow autonomator-ui: system colours, 14pt row inset,
+   10pt card radius, health dots, capsule tags. */
+:root {
+  color-scheme: light dark;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* Apple system colours, light / dark */
+  --green:  light-dark(#34c759, #30d158);
+  --yellow: light-dark(#ffcc00, #ffd60a);
+  --red:    light-dark(#ff3b30, #ff453a);
+  --blue:   light-dark(#007aff, #0a84ff);
+  --orange: light-dark(#ff9500, #ff9f0a);
+  --gray:   light-dark(#8e8e93, #98989d);
+  /* text on a tinted capsule: yellow needs darkening to read in light */
+  --yellow-ink: light-dark(#a37a00, #ffd60a);
+
+  --bg:        light-dark(#f2f2f7, #000000);
+  --card:      light-dark(#ffffff, #1c1c1e);
+  --card-2:    light-dark(#f2f2f7, #2c2c2e);
+  --label:     light-dark(#000000, #ffffff);
+  --secondary: light-dark(rgb(60 60 67 / .6), rgb(235 235 245 / .6));
+  --tertiary:  light-dark(rgb(60 60 67 / .3), rgb(235 235 245 / .3));
+  --separator: light-dark(rgb(60 60 67 / .18), rgb(84 84 88 / .6));
+  --fill:      light-dark(rgb(120 120 128 / .12), rgb(120 120 128 / .24));
+  --bar:       light-dark(rgb(242 242 247 / .8), rgb(0 0 0 / .7));
+
+  --inset: 14px;      /* SettingsMetrics.rowInset */
+  --radius: 10px;     /* SettingsMetrics.cornerRadius */
+  --radius-sm: 6px;
+  --gap: 8px;
+  --page: 16px;
+  --dot: 10px;
+
+  --fs-large: 34px; --fs-title: 22px; --fs-body: 17px; --fs-sub: 15px; --fs-foot: 13px; --fs-cap: 12px;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; font: var(--fs-body)/1.3 var(--font); color: var(--label); background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  min-height: 100dvh;
+}
+a { color: inherit; text-decoration: none; }
+main { max-width: 640px; margin: 0 auto; padding: 0 var(--page) 32px; }
+
+/* Navigation bar: back link, live state; the large title scrolls under it */
+.bar {
+  position: sticky; top: 0; z-index: 2;
+  padding: env(safe-area-inset-top) var(--page) 0;
+  background: var(--bar); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px);
+}
+.bar-in { max-width: 640px; margin: 0 auto; height: 44px; display: flex; align-items: center; gap: var(--gap); }
+.back { color: var(--blue); display: flex; align-items: center; gap: 2px; font-size: var(--fs-body); }
+.back::before { content: ""; width: 10px; height: 10px; border: solid currentColor; border-width: 0 0 2.5px 2.5px; transform: rotate(45deg); margin: 0 4px 0 2px; border-radius: 1px; }
+.bar .spacer { flex: 1; }
+.live { font-size: var(--fs-cap); color: var(--secondary); display: flex; align-items: center; gap: 5px; }
+.live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+
+h1.hero { display: flex; align-items: center; gap: 10px; --dot: 14px; }
+h1 { font-size: var(--fs-large); font-weight: 700; letter-spacing: .01em; margin: 4px 0 2px; line-height: 1.15; }
+.lede { color: var(--secondary); font-size: var(--fs-sub); margin: 0 0 20px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+/* Sections and inset cards */
+.section { margin: 0 0 24px; }
+.section > h2 { font-size: var(--fs-foot); font-weight: 400; text-transform: uppercase; letter-spacing: .02em; color: var(--secondary); margin: 0 var(--inset) 6px; }
+.section > .foot { font-size: var(--fs-foot); color: var(--secondary); margin: 6px var(--inset) 0; }
+.card { background: var(--card); border-radius: var(--radius); overflow: hidden; }
+
+/* A row: leading dot, text, trailing meta; separators inset past the dot */
+.row { display: flex; align-items: center; gap: 12px; padding: 11px var(--inset); min-height: 44px; position: relative; }
+.row + .row::before { content: ""; position: absolute; top: 0; right: 0; left: calc(var(--inset) + var(--dot) + 12px); border-top: .5px solid var(--separator); }
+.card.plain .row + .row::before { left: var(--inset); }
+a.row:active { background: var(--fill); }
+a.row::after { content: ""; flex: none; width: 7px; height: 7px; border: solid var(--tertiary); border-width: 2px 2px 0 0; transform: rotate(45deg); margin-left: 2px; }
+.row .main { flex: 1; min-width: 0; }
+.row .title { display: flex; align-items: center; gap: 6px; font-weight: 500; min-width: 0; }
+.row .title .tag { flex: none; }
+.row .title span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .sub { color: var(--secondary); font-size: var(--fs-sub); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .sub.ink { color: var(--label); margin: 0; font-size: var(--fs-body); }
+.row .seen { color: var(--tertiary); font-size: var(--fs-foot); margin-top: 2px; }
+.row .meta { flex: none; width: var(--meta-w, auto); text-align: right; color: var(--secondary); font-size: var(--fs-sub); font-variant-numeric: tabular-nums; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.row.top { align-items: flex-start; }
+.row.top .dot { margin-top: 6px; }
+
+/* Health dot (HealthDot): ok green, attention yellow, error red, none grey;
+   offline is a hollow ring, incompatible a grey dot with a bar */
+.dot { flex: none; width: var(--dot); height: var(--dot); border-radius: 50%; background: var(--gray); box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .12); }
+.dot.ok { background: var(--green); }
+.dot.attention { background: var(--yellow); }
+.dot.error { background: var(--red); }
+.dot.offline { background: transparent; box-shadow: inset 0 0 0 1.5px var(--gray); }
+.dot.incompatible { position: relative; }
+.dot.incompatible::after { content: ""; position: absolute; inset: 4px 2px; background: var(--card); border-radius: 1px; }
+
+/* Capsule tag (Tag / OutcomeTag) */
+.tag { display: inline-block; font-size: var(--fs-cap); font-weight: 500; line-height: 1.5; padding: 0 7px; border-radius: 999px; color: var(--secondary); background: var(--fill); white-space: nowrap; }
+.tag.green { color: var(--green); background: color-mix(in srgb, var(--green) 14%, transparent); }
+.tag.red { color: var(--red); background: color-mix(in srgb, var(--red) 14%, transparent); }
+.tag.blue { color: var(--blue); background: color-mix(in srgb, var(--blue) 14%, transparent); }
+.tag.yellow { color: var(--yellow-ink); background: color-mix(in srgb, var(--yellow) 20%, transparent); }
+
+/* InfoRow: label left, value right */
+.info { margin: 0; display: grid; grid-template-columns: 96px 1fr; gap: 12px; padding: 10px var(--inset); position: relative; font-size: var(--fs-sub); }
+.info + .info::before { content: ""; position: absolute; top: 0; right: 0; left: var(--inset); border-top: .5px solid var(--separator); }
+.info dt { color: var(--secondary); }
+.info dd { margin: 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+
+.output { font: 13px/1.45 var(--mono); white-space: pre-wrap; word-break: break-word; padding: 12px var(--inset); margin: 0; background: var(--card); border-radius: var(--radius); }
+.reason { padding: 12px var(--inset); font-size: var(--fs-sub); }
+
+/* Sign-in */
+.signin { min-height: 100dvh; display: grid; place-items: center; padding: calc(env(safe-area-inset-top) + 24px) var(--page) 24px; }
+.signin .box { width: 100%; max-width: 360px; text-align: center; }
+.logo { display: block; width: 112px; height: 112px; margin: 0 auto 12px; }
+.signin h1 { font-size: 28px; }
+.signin .lede { justify-content: center; margin-bottom: 28px; }
+.field { display: block; width: 100%; font: inherit; color: inherit; background: transparent; border: 0; padding: 12px var(--inset); outline: none; }
+.field + .field { border-top: .5px solid var(--separator); }
+.btn { display: block; width: 100%; margin-top: 16px; padding: 14px; border: 0; border-radius: 12px; font: 600 var(--fs-body) var(--font); color: #fff; background: var(--blue); }
+.signin .foot { font-size: var(--fs-foot); color: var(--secondary); margin-top: 16px; }
+.signout { display: block; margin: 0 auto; font: inherit; background: none; border: 0; color: var(--red); padding: 12px; }
+.error { color: var(--red); font-size: var(--fs-foot); margin: 12px 0 0; }
+.empty { padding: 12px var(--inset); color: var(--secondary); font-size: var(--fs-sub); margin: 0; }
+
+/* Tight phones (360px) */
+@media (max-width: 370px) {
+  :root { --fs-large: 30px; --page: 12px; }
+  .row { gap: 10px; }
+}
+
+@media (min-width: 700px) {
+  main { padding-top: 12px; }
+}
