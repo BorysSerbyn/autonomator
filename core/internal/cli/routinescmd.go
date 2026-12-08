@@ -46,7 +46,7 @@ type RoutineInfo struct {
 	Timeout      string `json:"timeout"`
 	// EachRun is how its runs relate: supersedes-previous (a run that works
 	// makes earlier failures irrelevant) or stands-alone (each run's result
-	// is its own: missed and failed ones are gaps); absent from an older core.
+	// is its own: one that didn't succeed is a gap); absent from an older core.
 	EachRun string `json:"eachRun,omitempty" jsonschema:"enum=supersedes-previous,enum=stands-alone"`
 	// CatchUpWindow is how far back an occurrence can be a gap (stands-alone only).
 	CatchUpWindow string `json:"catchUpWindow,omitempty"`

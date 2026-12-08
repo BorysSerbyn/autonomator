@@ -15,7 +15,7 @@
 //   - A routine never overlaps itself: while its run (queued or running) is
 //     going, its next slot isn't handled, so it waits, and is missed once it's
 //     past its staleness.
-//   - A routine whose runs stand alone (EachMissed) has every slot it missed
+//   - A routine whose runs stand alone (EachMissed) has every slot it didn't run
 //     recorded, one by one, back to its window (the latest MaxMissed of
 //     them); one whose runs supersede has only the latest (one missed
 //     record says all there is to say).
@@ -142,11 +142,11 @@ func (s *Scheduler) Tick(ctx context.Context) error {
 	now := s.now()
 	var run []due
 	for _, j := range jobs {
-		if !j.Enabled { // off (or can't be scheduled): no occurrences
-			state.setTime(j.Name, trigger.Schedule, now)
+		if j.Schedule == "" {
 			continue
 		}
-		if j.Schedule == "" {
+		if !j.Enabled {
+			state.setTime(j.Name, trigger.Schedule, now)
 			continue
 		}
 		if s.isBusy(j.Name) {
@@ -163,7 +163,7 @@ func (s *Scheduler) Tick(ctx context.Context) error {
 		}
 		var missed []trigger.Occurrence
 		if j.EachMissed {
-			for _, t := range missedSlots(sched, last, now, j.Window, j.Staleness) {
+			for _, t := range missedSlots(sched, last, now, j.Window) {
 				missed = append(missed, trigger.New(trigger.Schedule, t))
 			}
 		}
@@ -250,7 +250,7 @@ func (s *Scheduler) work(ctx context.Context) {
 		s.queue = s.queue[1:]
 		s.mu.Unlock()
 		if now := s.now(); now.Sub(d.occ.At) > d.job.Staleness {
-			s.Missed(d.job, []trigger.Occurrence{d.occ}, now) // went stale waiting for an earlier run
+			s.Missed(d.job, []trigger.Occurrence{d.occ}, now)
 		} else {
 			s.Run(ctx, d.job, d.occ, d.queued)
 		}
@@ -295,10 +295,9 @@ func (s *Scheduler) Wait() { s.runs.Wait() }
 const MaxMissed = 1000
 
 // missedSlots are the slots after after, back to window before now, that
-// come before the latest one (latestSlot's to handle) and are past
-// staleness: the latest MaxMissed of them. One within its staleness that a
-// later slot came after was superseded, not missed.
-func missedSlots(sched cron.Schedule, after, now time.Time, window, staleness time.Duration) []time.Time {
+// come before the latest one (latestSlot's to handle): the latest MaxMissed
+// of them.
+func missedSlots(sched cron.Schedule, after, now time.Time, window time.Duration) []time.Time {
 	if from := now.Add(-window); after.Before(from) {
 		after = from
 	}
@@ -309,14 +308,7 @@ func missedSlots(sched cron.Schedule, after, now time.Time, window, staleness ti
 	if len(slots) == 0 {
 		return nil
 	}
-	slots = slots[:len(slots)-1]
-	for len(slots) > 0 && now.Sub(slots[len(slots)-1]) <= staleness {
-		slots = slots[:len(slots)-1]
-	}
-	if len(slots) > MaxMissed {
-		slots = slots[len(slots)-MaxMissed:]
-	}
-	return slots
+	return slots[max(0, len(slots)-1-MaxMissed) : len(slots)-1]
 }
 
 // latestSlot is the most recent firing in (after, now], or zero.

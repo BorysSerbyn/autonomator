@@ -88,9 +88,9 @@ func TestEmptyAndOldRecords(t *testing.T) {
 	}
 }
 
-// Per occurrence, its latest record decides: success or a dismissal closes
-// it, a stopped or skipped run isn't a gap, and only occurrences within the
-// window count. A hook's occurrence is its event.
+// Per occurrence, success or a dismissal closes it, any other latest record
+// is a gap, and only occurrences within the window count. A hook's
+// occurrence is its event.
 func TestGaps(t *testing.T) {
 	dir := t.TempDir()
 	day := func(d int) time.Time { return t0.AddDate(0, 0, d) }
@@ -113,8 +113,8 @@ func TestGaps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(gaps) != 2 || !gaps[0].At.Equal(day(-5)) || gaps[0].Outcome != runstatus.OutcomeMissed ||
-		!gaps[1].At.Equal(day(-3)) || gaps[1].Outcome != runstatus.OutcomeNeedsReauth || gaps[1].Run == "" {
+	if len(gaps) != 3 || !gaps[0].At.Equal(day(-5)) || gaps[0].Outcome != runstatus.OutcomeMissed ||
+		!gaps[1].At.Equal(day(-3)) || gaps[1].Outcome != runstatus.OutcomeNeedsReauth || gaps[1].Run == "" || gaps[2].Outcome != runstatus.OutcomeStopped {
 		t.Fatalf("gaps: %+v", gaps)
 	}
 	ev := Entry{Routine: "triage", Trigger: "event", Hook: true, For: &t0, StartedAt: t0, Outcome: runstatus.OutcomeFailed,
@@ -242,10 +242,9 @@ func TestRunsStartedTogetherKeepTheirRecords(t *testing.T) {
 	}
 }
 
-// A success closes its occurrence for good, whatever comes after; a
-// scheduled run skipped for the usage limit is a gap, a hook's skip isn't;
+// A success closes its occurrence for good, whatever comes after;
 // occurrence keys are UTC, and one written with an offset still matches.
-func TestGapsClosedForGoodSkipsAndZones(t *testing.T) {
+func TestGapsClosedForGoodAndZones(t *testing.T) {
 	dir := t.TempDir()
 	at := t0.Add(-time.Hour)
 	save := func(e Entry) {
@@ -257,8 +256,6 @@ func TestGapsClosedForGoodSkipsAndZones(t *testing.T) {
 	ev := []watchers.Event{{ID: "42", Watcher: "mail", At: at}}
 	save(Entry{Routine: "triage", Trigger: "event", Hook: true, For: &at, StartedAt: at, Outcome: runstatus.OutcomeSuccess, Events: ev})
 	save(Entry{Routine: "triage", Trigger: "event", Hook: true, For: &at, StartedAt: t0, Outcome: runstatus.OutcomeMissed, Events: ev})
-	save(Entry{Routine: "triage", Trigger: "event", Hook: true, For: &t0, StartedAt: t0, Outcome: runstatus.OutcomeSkipped,
-		Events: []watchers.Event{{ID: "43", Watcher: "mail", At: t0}}})
 	if gaps, err := Gaps(dir, "triage", t0.AddDate(0, 0, -14)); err != nil || len(gaps) != 0 {
 		t.Fatalf("hook: %+v %v", gaps, err)
 	}
@@ -271,13 +268,11 @@ func TestGapsClosedForGoodSkipsAndZones(t *testing.T) {
 		t.Fatalf("not UTC: %s", OccurrenceAt(at.In(paris)))
 	}
 	save(Entry{Routine: "sheet", Trigger: "schedule", For: &at, Occurrence: at.In(paris).Format(time.RFC3339), StartedAt: at, Outcome: runstatus.OutcomeFailed})
-	save(Entry{Routine: "sheet", Trigger: "schedule", For: &t0, StartedAt: t0, Outcome: runstatus.OutcomeSkipped})
-	gaps, err := Gaps(dir, "sheet", t0.AddDate(0, 0, -14))
-	if err != nil || len(gaps) != 2 || gaps[0].Occurrence != OccurrenceAt(at) || gaps[1].Outcome != runstatus.OutcomeSkipped {
+	if gaps, err := Gaps(dir, "sheet", t0.AddDate(0, 0, -14)); err != nil || len(gaps) != 1 || gaps[0].Occurrence != OccurrenceAt(at) {
 		t.Fatalf("sheet: %+v %v", gaps, err)
 	}
 	save(Entry{Routine: "sheet", Trigger: "backfill", For: &at, Occurrence: OccurrenceAt(at), StartedAt: t0.Add(time.Minute), Outcome: runstatus.OutcomeSuccess})
-	if gaps, _ := Gaps(dir, "sheet", t0.AddDate(0, 0, -14)); len(gaps) != 1 {
+	if gaps, _ := Gaps(dir, "sheet", t0.AddDate(0, 0, -14)); len(gaps) != 0 {
 		t.Fatalf("an offset key didn't match the UTC one: %+v", gaps)
 	}
 }

@@ -43,7 +43,6 @@ func newStopCmd() *cobra.Command {
 }
 
 func stop(cmd *cobra.Command, a *engine.App, name string) (StopOutput, error) {
-	// A catch-up's runs aren't its last run: it's stopped as a whole.
 	running := func() bool { return inProgress(a, name) }
 	catchUp := !running() && a.CatchingUp(name)
 	if catchUp {
@@ -51,13 +50,13 @@ func stop(cmd *cobra.Command, a *engine.App, name string) (StopOutput, error) {
 	} else if !running() {
 		return StopOutput{}, fmt.Errorf("%s isn't running", name)
 	}
-	if err := a.RequestStop(name); err != nil {
+	if err := a.RequestStop(name, catchUp); err != nil {
 		return StopOutput{}, err
 	}
 	deadline := time.Now().Add(stopWait)
 	for running() {
 		if time.Now().After(deadline) {
-			a.CancelStop(name)
+			a.CancelStop(name, catchUp)
 			return StopOutput{}, errors.New("asked the run to stop, but it hasn't ended; if its process is gone, the scheduler marks it interrupted when it next starts")
 		}
 		select {

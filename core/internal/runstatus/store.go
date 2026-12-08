@@ -79,8 +79,9 @@ type Setup struct {
 	TurnOn bool
 	// Gaps are its gaps, oldest first (none when its runs supersede).
 	Gaps []Gap
-	// CatchingUp is true while a catch-up of it runs: its progress is kept
-	// (one whose process is gone is dropped).
+	// CatchingUp is true while a catch-up of it runs: its progress is kept.
+	// One that started after now is kept too: it began after this was
+	// looked at.
 	CatchingUp bool
 }
 
@@ -99,8 +100,8 @@ func Sync(path string, setups map[string]Setup, now time.Time) error {
 				Name: name, Enabled: setup.Enabled, Problem: setup.Problem, TurnOn: setup.TurnOn,
 				NextRunAt: setup.NextRunAt, LastRun: prev[name].LastRun, HealthResetAt: prev[name].HealthResetAt,
 			}
-			if setup.CatchingUp {
-				entry.CatchingUp = prev[name].CatchingUp
+			if c := prev[name].CatchingUp; c != nil && (setup.CatchingUp || c.StartedAt.After(now)) {
+				entry.CatchingUp = c
 			}
 			setGaps(&entry, setup.Gaps)
 			if setup.Hook {
@@ -119,25 +120,22 @@ func Sync(path string, setups map[string]Setup, now time.Time) error {
 // SetGaps records a routine's (or a hook's) gaps, oldest first; one not
 // listed yet is left to the next Sync.
 func SetGaps(path, name string, gaps []Gap, now time.Time) error {
-	return update(path, now, func(s *Status) {
-		for _, list := range [][]Routine{s.Routines, s.Hooks} {
-			for i := range list {
-				if list[i].Name == name {
-					setGaps(&list[i], gaps)
-				}
-			}
-		}
-	})
+	return updateEntry(path, name, now, func(r *Routine) { setGaps(r, gaps) })
 }
 
 // SetCatchingUp records a routine's (or a hook's) catch-up under way; nil:
 // none is.
 func SetCatchingUp(path, name string, c *CatchingUp, now time.Time) error {
+	return updateEntry(path, name, now, func(r *Routine) { r.CatchingUp = c })
+}
+
+// updateEntry changes the routine's or the hook's entry called name.
+func updateEntry(path, name string, now time.Time, change func(*Routine)) error {
 	return update(path, now, func(s *Status) {
 		for _, list := range [][]Routine{s.Routines, s.Hooks} {
 			for i := range list {
 				if list[i].Name == name {
-					list[i].CatchingUp = c
+					change(&list[i])
 				}
 			}
 		}
@@ -426,7 +424,7 @@ func (s *Status) Red(now time.Time) map[string]Reason {
 	red := map[string]Reason{}
 	for _, why := range s.Own(now).Reasons {
 		switch {
-		case why.Gaps: // attention, not red
+		case why.Gaps:
 		case why.Watcher != "":
 			red["watcher:"+why.Watcher] = why
 		case why.Hook:

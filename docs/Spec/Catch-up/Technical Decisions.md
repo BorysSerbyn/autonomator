@@ -40,5 +40,14 @@ Its notification is about a routine or a hook, like a failure's, so a click answ
 ### Rejected
 - **A new click action (`show-gaps`)**: a frontend that doesn't know it would open nothing
 
-## Decision: a held-back run is a gap; a success closes its occurrence for good
-A run held back by the usage limit leaves its result missing as surely as a miss does. Once an occurrence has succeeded (or been dismissed), nothing later says its result is missing: a watcher printing an old event again, after it forgot it, mustn't reopen it.
+## Decision: any occurrence without a success is a gap, whatever the reason
+A gap means a result is missing, and it's missing whether the run was missed, failed, needed a sign-in, was held back by the usage limit, was stopped, or never happened because the routine couldn't run (untrusted, a folder missing). So history and the scheduler record every occurrence the same way, and only a success or a dismissal closes one. The one exception is time while it's paused or off (`enabled` false), which is my choice not to run it, so it has no occurrences. Waiting to be trusted or turned on isn't modelled as off, so it leaves gaps. Once an occurrence has succeeded (or been dismissed), it's closed for good: a watcher printing an old event again, after it forgot it, mustn't reopen it.
+
+### Rejected
+- **Telling reasons apart** (stopped or skipped not gaps, can't-be-scheduled time as off, a slot within its staleness superseded by the next): each needs its own branch and its own question, and none changes that the result is missing
+
+## Decision: a catch-up has its own stop request
+Its runs end when it does, so they watch nothing themselves; the routine's stop request stays for its other runs. Sharing one file let whichever watcher saw it first take it: a catch-up run ending took a stop meant for the catch-up, or a catch-up took one meant for a scheduled run waiting behind it.
+
+### Rejected
+- **One request per name for both**: the wrong one stops, or none does

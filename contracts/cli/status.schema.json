@@ -193,9 +193,10 @@
                   "missed",
                   "failed",
                   "needs-reauth",
-                  "skipped"
+                  "skipped",
+                  "stopped"
                 ],
-                "description": "Outcome and Reason are why it's a gap: its latest record's (skipped:\na scheduled run held back by the usage limit)."
+                "description": "Outcome and Reason are its latest record's."
               },
               "reason": {
                 "type": "string"
@@ -383,9 +384,10 @@
                   "missed",
                   "failed",
                   "needs-reauth",
-                  "skipped"
+                  "skipped",
+                  "stopped"
                 ],
-                "description": "Outcome and Reason are why it's a gap: its latest record's (skipped:\na scheduled run held back by the usage limit)."
+                "description": "Outcome and Reason are its latest record's."
               },
               "reason": {
                 "type": "string"

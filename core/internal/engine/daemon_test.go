@@ -217,7 +217,7 @@ func TestStopWaitingInDaemonQueue(t *testing.T) {
 	// It records the run (status, then history) after the status shows:
 	// wait for it before the test's folders go.
 	defer func() { cancel(); <-done }()
-	_ = a.RequestStop("second")
+	_ = a.RequestStop("second", false)
 	waitOutcome(t, a, "second", runstatus.OutcomeStopped)
 	if _, _, ok := s.Drop("second"); ok {
 		t.Fatal("still queued after being stopped")

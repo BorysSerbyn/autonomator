@@ -685,3 +685,27 @@ func TestGapCount(t *testing.T) {
 		t.Fatal(GapCount(999), GapCount(1000))
 	}
 }
+
+// Sync keeps a catch-up that started after it looked (its process took the
+// lock since), and drops one that ended before.
+func TestSyncKeepsANewerCatchUp(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "run-status.json")
+	setups := map[string]Setup{"timesheet": {Enabled: true}}
+	if err := Sync(path, setups, t0); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		started time.Time
+		kept    bool
+	}{{t0.Add(time.Second), true}, {t0.Add(-time.Second), false}} {
+		if err := SetCatchingUp(path, "timesheet", &CatchingUp{StartedAt: c.started}, t0); err != nil {
+			t.Fatal(err)
+		}
+		if err := Sync(path, setups, t0); err != nil {
+			t.Fatal(err)
+		}
+		if got := load(t, path).Entry("timesheet").CatchingUp != nil; got != c.kept {
+			t.Fatalf("started %s: kept %v", c.started, got)
+		}
+	}
+}

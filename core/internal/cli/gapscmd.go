@@ -23,19 +23,24 @@ type Dismissed struct {
 	Gaps int `json:"gaps"`
 }
 
+// gapsTarget is what the gaps commands act on: a routine, or (hook) a hook.
+func gapsTarget(hook bool) (what, group string, find func(*engine.App, string) (engine.Runnable, error)) {
+	if hook {
+		return "hook", "hooks", func(a *engine.App, name string) (engine.Runnable, error) { return a.FindHook(name) }
+	}
+	return "routine", "routines", func(a *engine.App, name string) (engine.Runnable, error) { return a.Find(name) }
+}
+
 // newDismissCmd is `routines dismiss` (hook: `hooks dismiss`): closes a gap,
 // or every one, without running it.
 func newDismissCmd(hook bool) *cobra.Command {
-	what, find := "routine", func(a *engine.App, name string) (engine.Runnable, error) { return a.Find(name) }
-	if hook {
-		what, find = "hook", func(a *engine.App, name string) (engine.Runnable, error) { return a.FindHook(name) }
-	}
+	what, _, find := gapsTarget(hook)
 	var all bool
 	cmd := &cobra.Command{
 		Use:   "dismiss <" + what + "> [<occurrence>]",
 		Short: "Close a gap of a " + what + " whose runs stand alone without running it (one, by its occurrence, or --all); kept in its history",
 		Long: "A gap is an occurrence (a time it was due" + map[bool]string{false: "", true: ": an event"}[hook] +
-			") within its catch-up window with no successful run: missed, failed or needing a sign-in. Dismissing it " +
+			") within its catch-up window that no run succeeded at, whatever the reason. Dismissing it " +
 			"records that it needs no run. The occurrence is as `show` lists it.",
 		Args: cobra.RangeArgs(1, 2),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
@@ -91,10 +96,7 @@ type CatchUpOutput struct {
 // newCatchUpCmd is `routines catch-up` (hook: `hooks catch-up`): runs its
 // oldest gaps in the background.
 func newCatchUpCmd(hook bool) *cobra.Command {
-	what, group, find := "routine", "routines", func(a *engine.App, name string) (engine.Runnable, error) { return a.Find(name) }
-	if hook {
-		what, group, find = "hook", "hooks", func(a *engine.App, name string) (engine.Runnable, error) { return a.FindHook(name) }
-	}
+	what, group, find := gapsTarget(hook)
 	var dryRun, here bool
 	cmd := &cobra.Command{
 		Use:   "catch-up <" + what + ">",

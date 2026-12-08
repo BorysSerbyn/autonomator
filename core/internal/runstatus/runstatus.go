@@ -74,18 +74,16 @@ func GapCount(n int) string {
 }
 
 // Gap is an occurrence of a routine or a hook whose runs stand alone,
-// within its catch-up window, with no successful run: missed, failed,
-// needing a sign-in or skipped for the usage limit, and neither caught
-// up nor dismissed.
+// within its catch-up window, that no run succeeded at and I didn't
+// dismiss.
 type Gap struct {
 	// Occurrence identifies it: a routine's scheduled time (RFC 3339), a
 	// hook's event (<watcher>:<event ID>).
 	Occurrence string `json:"occurrence"`
 	// At is when it was due: the slot, or the event's time.
 	At time.Time `json:"at"`
-	// Outcome and Reason are why it's a gap: its latest record's (skipped:
-	// a scheduled run held back by the usage limit).
-	Outcome Outcome `json:"outcome" jsonschema:"enum=missed,enum=failed,enum=needs-reauth,enum=skipped"`
+	// Outcome and Reason are its latest record's.
+	Outcome Outcome `json:"outcome" jsonschema:"enum=missed,enum=failed,enum=needs-reauth,enum=skipped,enum=stopped"`
 	Reason  string  `json:"reason,omitempty"`
 	// Run is that record's history ID.
 	Run string `json:"run"`

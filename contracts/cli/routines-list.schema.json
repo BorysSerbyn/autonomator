@@ -72,7 +72,7 @@
           "supersedes-previous",
           "stands-alone"
         ],
-        "description": "EachRun is how its runs relate: supersedes-previous (a run that works\nmakes earlier failures irrelevant) or stands-alone (each run's result\nis its own: missed and failed ones are gaps); absent from an older core."
+        "description": "EachRun is how its runs relate: supersedes-previous (a run that works\nmakes earlier failures irrelevant) or stands-alone (each run's result\nis its own: one that didn't succeed is a gap); absent from an older core."
       },
       "catchUpWindow": {
         "type": "string",

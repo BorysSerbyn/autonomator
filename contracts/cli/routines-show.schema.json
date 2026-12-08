@@ -71,7 +71,7 @@
         "supersedes-previous",
         "stands-alone"
       ],
-      "description": "EachRun is how its runs relate: supersedes-previous (a run that works\nmakes earlier failures irrelevant) or stands-alone (each run's result\nis its own: missed and failed ones are gaps); absent from an older core."
+      "description": "EachRun is how its runs relate: supersedes-previous (a run that works\nmakes earlier failures irrelevant) or stands-alone (each run's result\nis its own: one that didn't succeed is a gap); absent from an older core."
     },
     "catchUpWindow": {
       "type": "string",
@@ -402,9 +402,10 @@
               "missed",
               "failed",
               "needs-reauth",
-              "skipped"
+              "skipped",
+              "stopped"
             ],
-            "description": "Outcome and Reason are why it's a gap: its latest record's (skipped:\na scheduled run held back by the usage limit)."
+            "description": "Outcome and Reason are its latest record's."
           },
           "reason": {
             "type": "string"
@@ -422,7 +423,7 @@
           "outcome",
           "run"
         ],
-        "description": "Gap is an occurrence of a routine or a hook whose runs stand alone, within its catch-up window, with no successful run: missed, failed, needing a sign-in or skipped for the usage limit, and neither caught up nor dismissed."
+        "description": "Gap is an occurrence of a routine or a hook whose runs stand alone, within its catch-up window, that no run succeeded at and I didn't dismiss."
       },
       "type": "array",
       "description": "GapList are its gaps, oldest first (each-run stands-alone): each\noccurrence, why it's a gap, and its run."

@@ -322,18 +322,15 @@ func TestEachMissedSlotWhenRunsStandAlone(t *testing.T) {
 	}
 }
 
-// A slot within its staleness that a later one came after was superseded,
-// not missed: only slots past staleness are recorded, the latest 1000.
-func TestEachMissedOnlyPastStaleness(t *testing.T) {
+// Every slot it didn't run is missed, within its staleness or not, the
+// latest 1000.
+func TestEachMissedSlotCapped(t *testing.T) {
 	often := Job{Name: "often", Schedule: "*/10 * * * *", Staleness: time.Hour, Enabled: true, EachMissed: true, Window: 14 * 24 * time.Hour}
 	h := newHarness(t, "2026-11-18 09:00")
 	h.jobs = []Job{often}
 	h.tick(t, "2026-11-18 09:00")
-	if got := h.tick(t, "2026-11-18 09:30"); got != "run often Wed 09:30" {
+	if got := h.tick(t, "2026-11-18 09:30"); got != "missed often Wed 09:10; missed often Wed 09:20; run often Wed 09:30" {
 		t.Fatalf("30 minutes asleep: %q", got)
-	}
-	if got := h.tick(t, "2026-11-18 11:05"); got != "missed often Wed 09:40; missed often Wed 09:50; missed often Wed 10:00; run often Wed 11:00" {
-		t.Fatalf("an outage past staleness: %q", got)
 	}
 	every := Job{Name: "every", Schedule: "* * * * *", Staleness: time.Minute, Enabled: true, EachMissed: true, Window: 14 * 24 * time.Hour}
 	h.jobs = []Job{every}
@@ -341,21 +338,5 @@ func TestEachMissedOnlyPastStaleness(t *testing.T) {
 	h.tick(t, "2026-11-20 12:00")
 	if n := strings.Count(strings.Join(h.events, ";"), "missed"); n != MaxMissed {
 		t.Fatalf("%d missed recorded, want the latest %d", n, MaxMissed)
-	}
-}
-
-// One that can't be scheduled (an off job, with no schedule) builds no
-// backlog: fixed, it doesn't miss what came while it couldn't run.
-func TestUnschedulableBuildsNoBacklog(t *testing.T) {
-	alone := standup
-	alone.EachMissed, alone.Window = true, 14*24*time.Hour
-	h := newHarness(t, "2026-11-18 08:00")
-	h.jobs = []Job{alone}
-	h.tick(t, "2026-11-18 08:00")
-	h.jobs = []Job{{Name: "standup"}}
-	h.tick(t, "2026-11-20 08:00")
-	h.jobs = []Job{alone}
-	if got := h.tick(t, "2026-11-20 08:30"); got != "" {
-		t.Fatalf("fixed, it missed: %q", got)
 	}
 }

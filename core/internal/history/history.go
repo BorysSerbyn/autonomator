@@ -209,7 +209,7 @@ func List(dir string, f Filter) ([]Summary, error) {
 	}
 	var out []Summary
 	for _, p := range paths {
-		if !f.Since.IsZero() && startedBefore(p, f.Since.Add(-Day)) { // a day's slack for the name's zone
+		if !f.Since.IsZero() && startedBefore(p, f.Since.Add(-Day)) {
 			continue
 		}
 		e, err := read(p)
@@ -366,7 +366,7 @@ func read(path string) (*Entry, error) {
 	if e.For == nil && e.Slot != nil { // written before occurrences
 		e.For, e.Slot = e.Slot, nil
 	}
-	if e.Occurrence == "" { // written before occurrences were recorded
+	if e.Occurrence == "" {
 		e.Occurrence = e.occurrence()
 	}
 	e.Occurrence = sameOccurrence(e.Occurrence)
@@ -384,19 +384,15 @@ func read(path string) (*Entry, error) {
 }
 
 // Gaps are routine's (or a hook's) gaps among its records of occurrences
-// since a time, oldest first: a record that succeeded, or a dismissal,
-// closes its occurrence for good, whatever comes after; else its latest
-// record decides (missed, failed, needing a sign-in, or a scheduled run
-// skipped for the usage limit, is a gap; a stopped run, another skipped
-// one or one still going isn't; a catch-up run stopped doesn't count, so
-// its occurrence stays a gap). Its runs standing alone
-// is the caller's to know; paused or off time has no records, so no gaps.
+// since a time, oldest first: an occurrence is closed for good by a success
+// or a dismissal, and every other one recorded is a gap, its latest record
+// saying why.
 func Gaps(dir, routine string, since time.Time) ([]runstatus.Gap, error) {
-	runs, err := List(dir, Filter{Routine: routine, Since: since}) // newest first
+	runs, err := List(dir, Filter{Routine: routine, Since: since})
 	if err != nil {
 		return nil, err
 	}
-	seen, closed := map[string]bool{}, map[string]bool{}
+	closed := map[string]bool{}
 	for _, r := range runs {
 		if r.Outcome == runstatus.OutcomeSuccess || r.Outcome == runstatus.OutcomeDismissed {
 			closed[r.Occurrence] = true
@@ -404,23 +400,15 @@ func Gaps(dir, routine string, since time.Time) ([]runstatus.Gap, error) {
 	}
 	gaps := []runstatus.Gap{}
 	for _, r := range runs {
-		occ := r.Occurrence
-		if seen[occ] || closed[occ] || r.CatchUp && r.Outcome == runstatus.OutcomeStopped {
-			continue
-		}
-		seen[occ] = true
 		at := r.StartedAt
 		if r.For != nil {
 			at = *r.For
 		}
-		if at.Before(since) {
+		if closed[r.Occurrence] || at.Before(since) {
 			continue
 		}
-		switch {
-		case r.Outcome == runstatus.OutcomeMissed, r.Outcome == runstatus.OutcomeFailed, r.Outcome == runstatus.OutcomeNeedsReauth,
-			r.Outcome == runstatus.OutcomeSkipped && r.Trigger == "schedule": // only the usage limit skips a scheduled run
-			gaps = append(gaps, runstatus.Gap{Occurrence: occ, At: at, Outcome: r.Outcome, Reason: r.Reason, Run: r.ID})
-		}
+		closed[r.Occurrence] = true
+		gaps = append(gaps, runstatus.Gap{Occurrence: r.Occurrence, At: at, Outcome: r.Outcome, Reason: r.Reason, Run: r.ID})
 	}
 	sort.SliceStable(gaps, func(i, j int) bool { return gaps[i].At.Before(gaps[j].At) })
 	return gaps, nil

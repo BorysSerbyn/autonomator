@@ -54,8 +54,9 @@ type RunOptions struct {
 	// late. Zero for runs started by hand.
 	StaleAfter time.Time
 	Log        io.Writer
-	// CatchUp is a run catching up a gap: its record says so (catchUp), and
-	// it never shows as the last run in run status, so it can't turn it red.
+	// CatchUp is a run catching up a gap: its record says so (catchUp), it
+	// never shows as the last run in run status, so it can't turn it red,
+	// and its catch-up's stop request, not the routine's, stops it.
 	CatchUp bool
 }
 
@@ -133,8 +134,11 @@ func (a *App) Run(ctx context.Context, x Runnable, o RunOptions) (*RunResult, er
 	if queuedAt != nil {
 		since = *queuedAt
 	}
-	ctx, endWatch := watchStop(ctx, a.Layout.StopRequest(name), since)
-	defer endWatch()
+	if !o.CatchUp {
+		var endWatch func()
+		ctx, endWatch = watchStop(ctx, a.Layout.StopRequest(name), since)
+		defer endWatch()
+	}
 	ended := func(started time.Time, res *RunResult, err error) error {
 		run := runOutcome(started, time.Now(), res, err)
 		switch {

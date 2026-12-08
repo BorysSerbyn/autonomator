@@ -2250,7 +2250,7 @@ components:
           description: |-
             EachRun is how its runs relate: supersedes-previous (a run that works
             makes earlier failures irrelevant) or stands-alone (each run's result
-            is its own: missed and failed ones are gaps); absent from an older core.
+            is its own: one that didn't succeed is a gap); absent from an older core.
           enum:
             - supersedes-previous
             - stands-alone
@@ -2436,7 +2436,7 @@ components:
           description: |-
             EachRun is how its runs relate: supersedes-previous (a run that works
             makes earlier failures irrelevant) or stands-alone (each run's result
-            is its own: missed and failed ones are gaps); absent from an older core.
+            is its own: one that didn't succeed is a gap); absent from an older core.
           enum:
             - supersedes-previous
             - stands-alone
@@ -2739,7 +2739,7 @@ components:
       type: object
     RunStatusGap:
       additionalProperties: false
-      description: 'Gap is an occurrence of a routine or a hook whose runs stand alone, within its catch-up window, with no successful run: missed, failed, needing a sign-in or skipped for the usage limit, and neither caught up nor dismissed.'
+      description: Gap is an occurrence of a routine or a hook whose runs stand alone, within its catch-up window, that no run succeeded at and I didn't dismiss.
       properties:
         at:
           description: 'At is when it was due: the slot, or the event''s time.'
@@ -2751,14 +2751,13 @@ components:
             hook's event (<watcher>:<event ID>).
           type: string
         outcome:
-          description: |-
-            Outcome and Reason are why it's a gap: its latest record's (skipped:
-            a scheduled run held back by the usage limit).
+          description: Outcome and Reason are its latest record's.
           enum:
             - missed
             - failed
             - needs-reauth
             - skipped
+            - stopped
           type: string
         reason:
           type: string

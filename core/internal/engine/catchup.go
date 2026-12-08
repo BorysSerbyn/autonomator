@@ -14,7 +14,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 )
 
@@ -43,7 +42,8 @@ func (a *App) CatchUpPlan(x Runnable, now time.Time) (take []runstatus.Gap, left
 }
 
 // CatchingUp says whether a catch-up of name is running (its process
-// holds its lock).
+// holds its lock). It takes the lock for an instant, which a catch-up
+// starting then waits for.
 func (a *App) CatchingUp(name string) bool {
 	if _, err := os.Stat(a.Layout.CatchUpLock(name)); err != nil {
 		return false
@@ -65,7 +65,7 @@ func (a *App) CheckCatchUp(x Runnable) error {
 		return err
 	}
 	if !c.StandsAlone {
-		return fmt.Errorf("%s has no gaps to catch up: each of its runs replaces the last (each-run %s)", x.Name(), settings.EachRunSupersedes)
+		return errSupersedes(x.Name())
 	}
 	if a.CatchingUp(x.Name()) {
 		return fmt.Errorf("%s is catching up already (`%s stop %s` ends it)", x.Name(), product.Command, x.Name())
@@ -114,13 +114,12 @@ var catchUpRun = func(ctx context.Context, a *App, x Runnable, o RunOptions) err
 // that fails again stays a gap. Its runs are recorded as catch-up runs,
 // never as its last run. Run status shows it while it runs (catchingUp);
 // `stop` ends it, and the gaps not yet run stay gaps. It ends with one
-// notification.
+// notification. One started while another runs waits for it, then takes
+// the gaps left.
 func (a *App) CatchUp(ctx context.Context, x Runnable, log io.Writer) (CaughtUp, error) {
 	name := x.Name()
-	unlock, err := filelock.Lock(a.Layout.CatchUpLock(name), false)
-	if errors.Is(err, filelock.ErrHeld) {
-		return CaughtUp{}, fmt.Errorf("%s is catching up already", name)
-	} else if err != nil {
+	unlock, err := filelock.Lock(a.Layout.CatchUpLock(name), true)
+	if err != nil {
 		return CaughtUp{}, err
 	}
 	defer unlock()
@@ -140,7 +139,7 @@ func (a *App) CatchUp(ctx context.Context, x Runnable, log io.Writer) (CaughtUp,
 	show()
 	defer func() { _ = runstatus.SetCatchingUp(path, name, nil, time.Now()) }()
 
-	ctx, endWatch := watchStop(ctx, a.Layout.StopRequest(name), started)
+	ctx, endWatch := watchStop(ctx, a.Layout.CatchUpStop(name), started)
 	defer endWatch()
 	ctx, stopAll := context.WithCancelCause(ctx)
 	defer stopAll(nil)
@@ -162,7 +161,7 @@ func (a *App) CatchUp(ctx context.Context, x Runnable, log io.Writer) (CaughtUp,
 				case err == nil:
 					res.Done++
 				case errors.Is(err, ErrStopped), ctx.Err() != nil:
-					stopAll(ErrStopped) // the rest aren't run
+					stopAll(ErrStopped)
 					return
 				default:
 					res.Failed++

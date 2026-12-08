@@ -60,7 +60,7 @@ func TestGapsByEachRun(t *testing.T) {
 		recordRun(a, name, trigger.New(trigger.Schedule, slot(-20)), runstatus.Run{StartedAt: slot(-20), Outcome: runstatus.OutcomeFailed}, nil)
 		recordRun(a, name, trigger.New(trigger.Schedule, slot(0)), runstatus.Run{StartedAt: slot(0), Outcome: runstatus.OutcomeSuccess}, nil)
 	}
-	if e := entryOf(t, a, "timesheet"); e.Gaps != 2 || !e.OldestGap.At.Equal(slot(-3)) || e.Health != runstatus.HealthAttention {
+	if e := entryOf(t, a, "timesheet"); e.Gaps != 3 || !e.OldestGap.At.Equal(slot(-3)) || e.Health != runstatus.HealthAttention {
 		t.Fatalf("stands alone: %+v", e)
 	}
 	if e := entryOf(t, a, "login"); e.Gaps != 0 || e.Health != runstatus.HealthOK {
@@ -76,7 +76,7 @@ func TestGapsByEachRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	recordRun(a, "timesheet", occ, runstatus.Run{StartedAt: today, Outcome: runstatus.OutcomeSuccess}, nil)
-	if gaps, _ := a.Gaps(sheet, time.Now()); len(gaps) != 1 || !gaps[0].At.Equal(slot(-2)) {
+	if gaps, _ := a.Gaps(sheet, time.Now()); len(gaps) != 2 || !gaps[0].At.Equal(slot(-2)) {
 		t.Fatalf("after the run as of it: %+v", gaps)
 	}
 
@@ -87,7 +87,7 @@ func TestGapsByEachRun(t *testing.T) {
 	if err != nil || len(got) != 1 {
 		t.Fatalf("dismiss: %+v %v", got, err)
 	}
-	if e := entryOf(t, a, "timesheet"); e.Gaps != 0 || e.Health != runstatus.HealthOK {
+	if e := entryOf(t, a, "timesheet"); e.Gaps != 1 || e.OldestGap.Outcome != runstatus.OutcomeStopped {
 		t.Fatalf("after dismissing: %+v", e)
 	}
 	if _, err := a.Dismiss(login, "", true, time.Now()); err == nil {
@@ -98,10 +98,10 @@ func TestGapsByEachRun(t *testing.T) {
 	if _, err := (settings.Store{Path: a.Layout.Config(), Extra: login.Settings()}).Set("routines.login.each-run", "stands-alone"); err != nil {
 		t.Fatal(err)
 	}
-	if gaps, _ := a.Gaps(login, time.Now()); len(gaps) != 2 {
+	if gaps, _ := a.Gaps(login, time.Now()); len(gaps) != 3 {
 		t.Fatalf("overridden: %+v", gaps)
 	}
-	if got, err := a.Dismiss(login, "", true, time.Now()); err != nil || len(got) != 2 {
+	if got, err := a.Dismiss(login, "", true, time.Now()); err != nil || len(got) != 3 {
 		t.Fatalf("dismiss all: %+v %v", got, err)
 	}
 	if gaps, _ := a.Gaps(login, time.Now()); len(gaps) != 0 {

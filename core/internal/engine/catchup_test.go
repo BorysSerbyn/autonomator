@@ -5,12 +5,14 @@ package engine
 import (
 	"context"
 	"errors"
+	"os"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
@@ -118,13 +120,20 @@ func TestCatchUpTakes20InBatchesOf5(t *testing.T) {
 	}
 }
 
-// Stopping a catch-up ends its runs and runs no more; what it didn't run,
-// and the run it stopped, stay gaps.
+// Its own stop request ends a catch-up's runs and runs no more; what it
+// didn't run, and the run it stopped, stay gaps. A stop request for the
+// routine's other runs is left to them.
 func TestCatchUpStop(t *testing.T) {
+	was := stopPoll
+	stopPoll = time.Millisecond
+	t.Cleanup(func() { stopPoll = was })
 	a := testApp(t)
 	x := writeGapsRoutine(t, a, "timesheet", "automator.schedule: \"0 * * * *\"\nautomator.each-run: stands-alone\n")
 	occ := missedSlots(t, a, "timesheet", 7)
 	if err := runstatus.Record(a.Layout.RunStatus(), "timesheet", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.RequestStop("timesheet", false); err != nil {
 		t.Fatal(err)
 	}
 	var mu sync.Mutex
@@ -140,9 +149,9 @@ func TestCatchUpStop(t *testing.T) {
 		case occ[0]:
 			return nil
 		case occ[1]:
-			// As the run would be: stopped, and recorded so.
-			saveRun(a, "timesheet", o.Occurrence, runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeStopped}, nil, false, true)
-			return ErrStopped
+			if err := a.RequestStop("timesheet", true); err != nil {
+				t.Error(err)
+			}
 		}
 		<-ctx.Done()
 		return context.Cause(ctx)
@@ -159,6 +168,34 @@ func TestCatchUpStop(t *testing.T) {
 	}
 	if a.CatchingUp("timesheet") || entryOf(t, a, "timesheet").CatchingUp != nil {
 		t.Fatal("still catching up")
+	}
+	if _, err := os.Stat(a.Layout.StopRequest("timesheet")); err != nil {
+		t.Fatalf("the catch-up took the routine's stop request: %v", err)
+	}
+}
+
+// A catch-up's run leaves the routine's stop request alone, even one made
+// while it ran: it's for the routine's other runs.
+func TestCatchUpRunLeavesTheRoutinesStop(t *testing.T) {
+	a := testApp(t)
+	addHook(t, a, "notes", "hook.yaml", recordingHook+"each-run: stands-alone\n", "cat >/dev/null")
+	x, err := a.FindHook("notes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.RequestStop("notes", false); err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(a.Layout.StopRequest("notes"), later, later); err != nil {
+		t.Fatal(err)
+	}
+	ev := watchers.Event{ID: "m1", Watcher: "cal", At: time.Now()}
+	if _, err := a.Run(context.Background(), x, RunOptions{Occurrence: EventOccurrence(trigger.Event, ev), CatchUp: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(a.Layout.StopRequest("notes")); err != nil {
+		t.Fatalf("the catch-up's run took it: %v", err)
 	}
 }
 
@@ -209,5 +246,20 @@ func TestCatchUpHookReplaysAndStaysGreen(t *testing.T) {
 		if n.Kind == notifications.KindFailure {
 			t.Fatalf("a failed catch-up notified: %+v", n)
 		}
+	}
+}
+
+// A catch-up starting while its lock is held for an instant (CatchingUp
+// looking) waits for it instead of giving up.
+func TestCatchUpWaitsForItsLock(t *testing.T) {
+	a := testApp(t)
+	x := writeGapsRoutine(t, a, "timesheet", "automator.each-run: stands-alone\n")
+	unlock, err := filelock.Lock(a.Layout.CatchUpLock("timesheet"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(10*time.Millisecond, unlock)
+	if _, err := a.CatchUp(context.Background(), x, nil); err != nil {
+		t.Fatal(err)
 	}
 }

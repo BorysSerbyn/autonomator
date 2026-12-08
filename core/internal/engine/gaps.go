@@ -9,16 +9,29 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 )
 
 // Gaps are x's gaps now, oldest first: none when its runs supersede.
 func (a *App) Gaps(x Runnable, now time.Time) ([]runstatus.Gap, error) {
 	c, err := x.runConfig(a)
-	if err != nil || !c.StandsAlone {
+	if err != nil {
 		return nil, err
 	}
-	return history.Gaps(a.Layout.History(), x.Name(), now.Add(-c.CatchUpWindow))
+	return a.gapsOf(x.Name(), c, now)
+}
+
+func (a *App) gapsOf(name string, c RunConfig, now time.Time) ([]runstatus.Gap, error) {
+	if !c.StandsAlone {
+		return nil, nil
+	}
+	return history.Gaps(a.Layout.History(), name, now.Add(-c.CatchUpWindow))
+}
+
+// errSupersedes is why one whose runs supersede has no gaps to act on.
+func errSupersedes(name string) error {
+	return fmt.Errorf("%s has no gaps: each of its runs replaces the last (each-run %s)", name, settings.EachRunSupersedes)
 }
 
 // syncGaps records a routine's or a hook's gaps in run status, as its
@@ -37,11 +50,7 @@ func syncGaps(a *App, name string, cfg *RunConfig) {
 		cfg = &c
 	}
 	now := time.Now()
-	var gaps []runstatus.Gap
-	var err error
-	if cfg.StandsAlone {
-		gaps, err = history.Gaps(a.Layout.History(), name, now.Add(-cfg.CatchUpWindow))
-	}
+	gaps, err := a.gapsOf(name, *cfg, now)
 	if err == nil {
 		err = runstatus.SetGaps(a.Layout.RunStatus(), name, gaps, now)
 	}
@@ -59,9 +68,9 @@ func (a *App) Dismiss(x Runnable, occurrence string, all bool, now time.Time) ([
 		return nil, err
 	}
 	if !c.StandsAlone {
-		return nil, fmt.Errorf("%s has no gaps: each of its runs replaces the last (each-run %s)", x.Name(), "supersedes-previous")
+		return nil, errSupersedes(x.Name())
 	}
-	gaps, err := a.Gaps(x, now)
+	gaps, err := a.gapsOf(x.Name(), c, now)
 	if err != nil {
 		return nil, err
 	}

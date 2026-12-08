@@ -64,9 +64,10 @@ var ErrStopped = errors.New("stopped on request")
 
 // RequestStop asks a routine's run to stop, whichever process runs it: the
 // run finds the request (watchStop), or the scheduler while the run waits in
-// its queue (stopWaiting).
-func (a *App) RequestStop(routine string) error {
-	req := a.Layout.StopRequest(routine)
+// its queue (stopWaiting). With catchUp, it asks its catch-up instead, which
+// stops its own runs.
+func (a *App) RequestStop(routine string, catchUp bool) error {
+	req := a.stopRequest(routine, catchUp)
 	if err := os.MkdirAll(filepath.Dir(req), 0o700); err != nil {
 		return err
 	}
@@ -74,19 +75,30 @@ func (a *App) RequestStop(routine string) error {
 }
 
 // CancelStop withdraws a stop request no run took.
-func (a *App) CancelStop(routine string) { _ = os.Remove(a.Layout.StopRequest(routine)) }
+func (a *App) CancelStop(routine string, catchUp bool) {
+	_ = os.Remove(a.stopRequest(routine, catchUp))
+}
 
-// stopPoll is how often a run checks for a stop request.
-const stopPoll = time.Second
+// stopRequest is the stop request of routine's runs, or of its catch-up.
+func (a *App) stopRequest(routine string, catchUp bool) string {
+	if catchUp {
+		return a.Layout.CatchUpStop(routine)
+	}
+	return a.Layout.StopRequest(routine)
+}
+
+// stopPoll is how often a run checks for a stop request (a variable for
+// tests).
+var stopPoll = time.Second
 
 // watchStop cancels ctx (cause ErrStopped) when a stop request for the routine
 // appears, made at or after since (older ones were for earlier runs). done
 // ends the watch.
 func watchStop(ctx context.Context, path string, since time.Time) (context.Context, func()) {
 	ctx, cancel := context.WithCancelCause(ctx)
-	quit := make(chan struct{})
+	quit, poll := make(chan struct{}), stopPoll
 	go func() {
-		t := time.NewTicker(stopPoll)
+		t := time.NewTicker(poll)
 		defer t.Stop()
 		for {
 			select {

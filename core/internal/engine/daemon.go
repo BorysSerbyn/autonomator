@@ -126,14 +126,15 @@ func (a *App) Daemon(ctx context.Context) error {
 			}
 			// Before due slots are handled, so each one's nextRunAt has already
 			// moved on: a nextRunAt left in the past means the scheduler stalled.
-			if err := runstatus.Sync(cur.Layout.RunStatus(), allSetups(cur, jobs, problems, time.Now()), time.Now()); err != nil {
+			now := time.Now()
+			if err := runstatus.Sync(cur.Layout.RunStatus(), allSetups(cur, jobs, problems, now), now); err != nil {
 				logf("run status: %v", err)
 			}
 			apps.keep(ctx, cur, time.Now()) // before setup: an app it opens isn't a step left
 			recordSetup(cur, setup)
 			ev.sync(ctx, cur)
 			remotes.sync(ctx, cur.Config.Remotes)
-			return withOff(jobs, problems), nil
+			return jobs, nil
 		},
 		Run: func(ctx context.Context, j scheduler.Job, occ trigger.Occurrence, queuedAt *time.Time) {
 			name := j.Name
@@ -187,7 +188,7 @@ func (a *App) Daemon(ctx context.Context) error {
 					StartedAt: occ.At, Outcome: runstatus.OutcomeMissed,
 					Reason: fmt.Sprintf("not run at %s (computer asleep or off?); %s late is past the staleness window",
 						occ.At.Format("Mon 15:04"), late.Round(time.Minute)),
-				}, nil, i == len(missed)-1, false) // run status: the latest
+				}, nil, i == len(missed)-1, false)
 			}
 			afterRecord(a, name, &RunConfig{StandsAlone: j.EachMissed, CatchUpWindow: j.Window})
 		},
@@ -350,15 +351,6 @@ func withGaps(a *App, setups map[string]runstatus.Setup, now time.Time) {
 		s.CatchingUp = a.CatchingUp(x.Name())
 		setups[x.Name()] = s
 	}
-}
-
-// withOff adds the routines that can't be scheduled (problems) as off:
-// their time counts as off, so fixing one brings no backlog of misses.
-func withOff(jobs []scheduler.Job, problems map[string]string) []scheduler.Job {
-	for name := range problems {
-		jobs = append(jobs, scheduler.Job{Name: name})
-	}
-	return jobs
 }
 
 // statusSetups is how each routine is set up, for runstatus.Sync: enabled,

@@ -143,6 +143,12 @@ func (l Layout) RoutineLock(routine string) string {
 	return filepath.Join(l.Locks(), "routine-"+routine+".lock")
 }
 
+// CatchUpStop is the file `stop` writes to stop a routine's (or a hook's)
+// catch-up.
+func (l Layout) CatchUpStop(name string) string {
+	return filepath.Join(l.Locks(), "catch-up-"+name+".stop")
+}
+
 // CatchUpLock is held by a routine's (or a hook's) catch-up while it runs.
 func (l Layout) CatchUpLock(name string) string {
 	return filepath.Join(l.Locks(), "catch-up-"+name+".lock")
