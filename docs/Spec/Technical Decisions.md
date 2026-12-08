@@ -263,10 +263,11 @@ Dismissing a gap says its result isn't missing, as a success would, for good: a 
 - **A record with an outcome of its own**: a run that never ran, in every listing of runs unless filtered out
 
 ## Decision: missed occurrences are resolved from one button, all at once
-Catching up and dismissing are two answers to one question, what to do about the holes, so the screen has one button for it, Resolve Missed Occurrences…, beside Run and Pause, with the yellow explained next to it. Its dialog says what each answer does, folded until I want it, and each opens a step of its own that shows exactly what it will take, in a table that scrolls, and asks to confirm. They act on all the gaps (a catch-up on its oldest 20): picking single occurrences is the CLI's and Claude's, where I can name one.
+Catching up and dismissing are two answers to one question, what to do about the holes, so the screen has one button for it, Resolve Missed Occurrences…, beside Run and Pause, and one yellow line beside it says why it's yellow, so nowhere else repeats it. Catch Up and Dismiss each open a dialog complete in itself: what it does, every occurrence it will take in a table that scrolls, and Cancel and Confirm, so what I confirm is exactly what I see. They act on all the gaps (a catch-up on its oldest 20): picking single occurrences is the CLI's and Claude's, where I can name one. While a catch-up runs, Stop takes Run's place, where I'd look to stop a run, and its card shows only its progress.
 
 ### Rejected
-- **Catch Up and Dismiss as separate buttons on the screen**: two buttons for one question, and neither says why it's yellow
+- **Catch Up and Dismiss as separate buttons on the screen**: two buttons for one question
+- **Explaining the yellow in the dialogs or the progress card too**: the same words in several places, for what the line beside the button already says
 - **Selecting gaps in the table**: a checklist to manage for what's almost always all of them
 
 ## Decision: one Notifications screen, filtered by the core's two sources and what waits
