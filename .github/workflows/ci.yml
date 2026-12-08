@@ -9,7 +9,7 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Kept short (CLAUDE.md), and on what matters: macOS and Linux. The core's
+# Kept short, and on what matters: macOS and Linux. The core's
 # tests run once, on Linux (make ci runs them on my Mac, its darwin files'
 # tests included); macOS gets what only it has (autonomator-ui, the app's
 # package and install test), Linux its package and install test. Windows
