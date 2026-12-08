@@ -1,0 +1,91 @@
+Back to [[Home]]. See also [[Guides/Remotes|Remotes]], [[Guides/Installing a server|Installing a server]]. Spec: [[Spec/Requirements/Functional/Functional Requirements#The relay|The relay]].
+
+The **relay** (`autono-relay`) shows every core's status, routines, hooks and runs on your phone, read-only, as a web app. It's an app of its own: it runs nothing, holds no core's secrets, and reaches each core over SSH with a key the core limits to `serve --read-only`. Run it on a Linux machine that's always on (x86-64 or ARM64), with `ssh` installed.
+
+## Install
+```sh
+curl -fsSL https://github.com/BorysSerbyn/autonomator/releases/latest/download/install.sh | bash -s -- --relay
+```
+No root needed. It puts `autono-relay` in `~/.local/bin` and its examples in `~/.local/share/autono-relay/examples`, and installs nothing of a core. It sets up no service: pick one of the ways below.
+
+## Run it
+The pages show times in the relay's time zone: set `TZ` (`Europe/Paris`, say) where it runs; each example has it.
+
+**As yourself**, to try it: `autono-relay setup`, then `autono-relay serve`. Its config is `~/.config/autono-relay`, its state (its SSH key included) `~/.local/state/autono-relay`.
+
+**Docker or Podman**, from a copy of the examples (an update replaces the originals): a non-root user, a read-only root, the config mounted read-only, one state volume:
+```sh
+cp -R ~/.local/share/autono-relay/examples ~/relay && cd ~/relay
+cp ~/.local/bin/autono-relay .
+mkdir -p config && sudo chown 10001 config   # rootless Podman: podman unshare chown 10001 config
+docker compose run --rm setup                # answer 0.0.0.0:8470 for the address
+docker compose up -d
+```
+Other commands run the same way: `docker compose run --rm setup remotes check`. Set `TZ` in `compose.yaml`. The port is published on `127.0.0.1` only.
+
+**systemd** (a user made for it on each start, able to write only its state):
+```sh
+sudo install -m 755 ~/.local/bin/autono-relay /usr/local/bin/
+sudo autono-relay setup --config /etc/autono-relay --state /var/lib/autono-relay
+sudo cp ~/.local/share/autono-relay/examples/autono-relay.service /etc/systemd/system/
+sudo systemctl enable --now autono-relay
+```
+Set `TZ` in the unit first. The service reads a copy of `/etc/autono-relay`, made when it starts: after `setup`, `password` or `remotes add|remove`, run `sudo systemctl restart autono-relay` (with compose, `docker compose restart relay`; run as yourself, restart `serve`). Its log: `journalctl -u autono-relay`.
+
+## Set it up
+`setup` makes the relay's SSH key, then asks:
+- **The address to serve on**: `127.0.0.1:8470` keeps it to this machine, with HTTPS in front ([[#The network and HTTPS]]). Any other address warns that without HTTPS the password crosses the network readable
+- **The admin**: a name, and a password of at least 12 characters. `autono-relay password` changes it later, signing out every device
+- **Your cores**: each added as below; skip them and add them later
+
+## Add a core
+1. **Give the relay's key read-only access.** `autono-relay key` prints the relay's public key and the line for the core (`--command <path>` when the core's `autono` isn't on the `PATH` an SSH session gets):
+   ```
+   restrict,command="autono serve --read-only" ssh-ed25519 AAAA… autono-relay
+   ```
+   On the core, add that line to `~/.ssh/authorized_keys` of the user the core runs as. The relay refuses a core whose session isn't read-only, printing the line it needs.
+2. **Accept the core's host key**, into the relay's own `known_hosts` (it never accepts one by itself). Check the fingerprint and answer yes; the login itself may then fail, which is fine:
+   ```sh
+   ssh -o UserKnownHostsFile=~/.local/state/autono-relay/known_hosts me@homelab
+   ```
+   With systemd, `sudo ssh -o UserKnownHostsFile=/var/lib/autono-relay/known_hosts …`; with compose, `docker compose run --rm --entrypoint ssh setup -o UserKnownHostsFile=/var/lib/autono-relay/known_hosts …`. `remotes add` says this command when the key is unknown.
+3. **Add it**: `autono-relay remotes add homelab me@homelab` connects first and saves it only if its session is read-only. Then restart the relay.
+
+`autono-relay remotes check` connects to each core and says how it went; `remotes list` shows each as last seen; `remotes remove <name>` forgets one.
+
+## The network and HTTPS
+Keep the relay off the open internet: leave it on `127.0.0.1` and put HTTPS in front, from a tailnet or a reverse proxy. Phones install the web app only over HTTPS.
+
+**Tailscale**, on the relay's machine (only your tailnet can reach it):
+```sh
+sudo tailscale serve --bg 8470
+```
+It's then at `https://<machine>.<tailnet>.ts.net`.
+
+**Caddy**, with a domain pointing at the machine (Caddy gets the certificate); limit who can reach it with a firewall or VPN:
+```
+relay.example.com {
+	reverse_proxy 127.0.0.1:8470
+}
+```
+
+The cores need no open port for the relay: it connects out to them over SSH.
+
+## On your phone
+Open the relay's HTTPS address and sign in. To add it to the home screen:
+- **iPhone, Safari**: Share › Add to Home Screen
+- **Android, Chrome**: ⋮ › Add to Home screen (or Install app)
+
+It opens on its own, without the browser's bars. A page updates by itself within seconds while it's open. You stay signed in for 30 days from your last visit, until you sign out or the password changes.
+
+## Update
+The cores page says when a newer relay is released; it never updates itself. Run the installer again:
+```sh
+curl -fsSL https://github.com/BorysSerbyn/autonomator/releases/latest/download/install.sh | bash -s -- --relay
+```
+Then put the new binary where it runs, and restart it:
+- **Run as yourself**: restart `autono-relay serve`
+- **Docker or Podman**: in `~/relay`, `cp ~/.local/bin/autono-relay .`, then `docker compose build && docker compose up -d`
+- **systemd**: `sudo install -m 755 ~/.local/bin/autono-relay /usr/local/bin/ && sudo systemctl restart autono-relay`
+
+The relay works with any core on the same serve protocol; a core on another shows as incompatible, saying which.
