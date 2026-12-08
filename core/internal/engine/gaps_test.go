@@ -179,3 +179,35 @@ func TestReprintedEventDoesntReopen(t *testing.T) {
 		t.Fatalf("re-printed event recorded again: %+v", runs)
 	}
 }
+
+// The daemon works out gaps the first time, when the config or the time on
+// changes and GapsRefresh after; otherwise it keeps those recorded.
+func TestGapsWorkedOutWhenChanged(t *testing.T) {
+	a := testApp(t)
+	writeGapsRoutine(t, a, "hourly", "automator.schedule: \"0 * * * *\"\nautomator.each-run: stands-alone\n")
+	now := time.Now()
+	turnOn(t, a, "hourly", "0 * * * *", now.Add(-5*time.Hour))
+	checked := gapChecks{}
+	keeps := func(at time.Time) bool {
+		t.Helper()
+		s := map[string]runstatus.Setup{"hourly": {}}
+		withGaps(a, s, checked, at)
+		if !s["hourly"].KeepGaps && s["hourly"].Gaps == 0 {
+			t.Fatalf("no gaps worked out: %+v", s["hourly"])
+		}
+		return s["hourly"].KeepGaps
+	}
+	if keeps(now) {
+		t.Fatal("first time: kept")
+	}
+	if !keeps(now.Add(time.Minute)) {
+		t.Fatal("nothing changed: worked out")
+	}
+	turnOn(t, a, "hourly", "30 * * * *", now.Add(-3*time.Hour))
+	if keeps(now.Add(2 * time.Minute)) {
+		t.Fatal("time on changed: kept")
+	}
+	if keeps(now.Add(2*time.Minute + GapsRefresh)) {
+		t.Fatal("refresh due: kept")
+	}
+}

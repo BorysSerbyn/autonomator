@@ -30,6 +30,11 @@ const (
 	// HeartbeatTTL is how long one heartbeat holds. If the daemon stops (crash,
 	// not running) the status expires, which frontends report as not responding.
 	HeartbeatTTL = time.Minute
+	// GapsRefresh is how often the daemon works out gaps nothing recorded
+	// has changed: occurrences that passed without a run. A run, a dropped
+	// event, a dismissal or a backfill records them at once; a change to a
+	// routine's config or to when it's on, at the next pass.
+	GapsRefresh = 5 * time.Minute
 	// WakeSettle is how long the daemon gives the network to come back after
 	// the computer wakes, before starting runs.
 	WakeSettle = 15 * time.Second
@@ -110,6 +115,7 @@ func (a *App) Daemon(ctx context.Context) error {
 	remotes := newRemoteKeeper(a.Layout)
 	setup := &setupNotifier{}
 	apps := &appKeeper{}
+	checked := gapChecks{}
 	s := &scheduler.Scheduler{
 		StatePath: a.Layout.SchedulerState(),
 		Jobs: func() ([]scheduler.Job, error) {
@@ -127,7 +133,7 @@ func (a *App) Daemon(ctx context.Context) error {
 			// Before due occurrences are handled, so each one's nextRunAt has already
 			// moved on: a nextRunAt left in the past means the scheduler stalled.
 			now := time.Now()
-			if err := runstatus.Sync(cur.Layout.RunStatus(), allSetups(cur, jobs, problems, now), now); err != nil {
+			if err := runstatus.Sync(cur.Layout.RunStatus(), allSetups(cur, jobs, problems, checked, now), now); err != nil {
 				logf("run status: %v", err)
 			}
 			apps.keep(ctx, cur, time.Now()) // before setup: an app it opens isn't a step left
@@ -302,11 +308,12 @@ func (a *App) SyncStatus(now time.Time) error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(waitErr, runstatus.Sync(a.Layout.RunStatus(), allSetups(a, jobs, problems, now), now))
+	return errors.Join(waitErr, runstatus.Sync(a.Layout.RunStatus(), allSetups(a, jobs, problems, nil, now), now))
 }
 
-// allSetups are the routines' setups (statusSetups) and the hooks'.
-func allSetups(a *App, jobs []scheduler.Job, problems map[string]string, now time.Time) map[string]runstatus.Setup {
+// allSetups are the routines' setups (statusSetups) and the hooks', with
+// the gaps checked works out (none: those recorded are kept).
+func allSetups(a *App, jobs []scheduler.Job, problems map[string]string, checked gapChecks, now time.Time) map[string]runstatus.Setup {
 	setups := statusSetups(jobs, problems, now)
 	// A routine whose only problem is that it isn't trusted is setup's to
 	// turn on, not a reason of its own.
@@ -321,13 +328,25 @@ func allSetups(a *App, jobs []scheduler.Job, problems map[string]string, now tim
 	for name, setup := range hookSetups(a) {
 		setups[name] = setup
 	}
-	withGaps(a, setups, now)
+	withGaps(a, setups, checked, now)
 	return setups
 }
 
-// withGaps adds their gaps to the setups of routines and hooks whose runs
-// stand alone, so they age out of the window as time goes by.
-func withGaps(a *App, setups map[string]runstatus.Setup, now time.Time) {
+// gapChecks are when the daemon last worked out each one's gaps, and from
+// what config and time on.
+type gapChecks map[string]gapCheck
+
+type gapCheck struct {
+	c  RunConfig
+	on string
+	at time.Time
+}
+
+// withGaps adds to the setups of routines and hooks the gaps checked has
+// to work out: those whose config or time on changed since, or that it
+// last worked out GapsRefresh ago (with no checked, none). The others keep
+// the gaps recorded.
+func withGaps(a *App, setups map[string]runstatus.Setup, checked gapChecks, now time.Time) {
 	all, _, _ := a.All()
 	hooks, _, _ := a.Hooks()
 	for _, x := range append(all, hooks...) {
@@ -335,8 +354,18 @@ func withGaps(a *App, setups map[string]runstatus.Setup, now time.Time) {
 		if !ok {
 			continue
 		}
-		if gaps, err := a.Gaps(x, now); err == nil {
-			s.Gaps, s.OldestGap = runstatus.GapsOf(gaps)
+		s.KeepGaps = true
+		if c, err := x.runConfig(a); err == nil && checked != nil {
+			on, _, _ := scheduler.LoadOn(a.Layout.SchedulerState(), x.Name())
+			was, seen := checked[x.Name()]
+			cur := gapCheck{c: c, on: fmt.Sprint(on), at: now}
+			if !seen || was.c != cur.c || was.on != cur.on || now.Sub(was.at) >= GapsRefresh {
+				if gaps, err := a.gapsOf(x.Name(), c, nil, now); err == nil {
+					s.Gaps, s.OldestGap = runstatus.GapsOf(gaps)
+					s.KeepGaps = false
+					checked[x.Name()] = cur
+				}
+			}
 		}
 		s.CatchingUp = a.CatchingUp(x.Name())
 		setups[x.Name()] = s

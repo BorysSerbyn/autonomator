@@ -16,7 +16,9 @@ import (
 
 // An every-minute routine whose runs stand alone, on for its 14-day window
 // with a run (a tenth failed, each with a result) at every occurrence: what
-// working out its gaps costs (go test -bench Gaps -benchmem -run ^$).
+// working out its gaps costs once its runs have been read in this process,
+// as in the daemon (go test -bench Gaps -benchmem -run ^$); cold-ms is the
+// first time, reading them all.
 func BenchmarkGapsEveryMinute(b *testing.B) {
 	a := testApp(b)
 	x := writeGapsRoutine(b, a, "often", "automator.schedule: \"* * * * *\"\nautomator.each-run: stands-alone\n")
@@ -43,6 +45,11 @@ func BenchmarkGapsEveryMinute(b *testing.B) {
 		}
 		runs++
 	}
+	start := time.Now()
+	if _, err := a.Gaps(x, now); err != nil {
+		b.Fatal(err)
+	}
+	cold := time.Since(start)
 	b.ResetTimer()
 	for b.Loop() {
 		gaps, err := a.Gaps(x, now)
@@ -51,4 +58,5 @@ func BenchmarkGapsEveryMinute(b *testing.B) {
 		}
 	}
 	b.ReportMetric(float64(runs), "runs")
+	b.ReportMetric(float64(cold.Milliseconds()), "cold-ms")
 }

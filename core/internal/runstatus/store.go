@@ -78,9 +78,10 @@ type Setup struct {
 	// its own.
 	TurnOn bool
 	// Gaps is how many gaps it has (none when its runs supersede), and
-	// OldestGap the oldest (GapsOf).
+	// OldestGap the oldest (GapsOf); KeepGaps keeps those recorded instead.
 	Gaps      int
 	OldestGap *Gap
+	KeepGaps  bool
 	// CatchingUp is true while a catch-up of it runs: its progress is kept.
 	// One that started after now is kept too: it began after this was
 	// looked at.
@@ -106,6 +107,9 @@ func Sync(path string, setups map[string]Setup, now time.Time) error {
 				entry.CatchingUp = c
 			}
 			entry.Gaps, entry.OldestGap = setup.Gaps, setup.OldestGap
+			if setup.KeepGaps {
+				entry.Gaps, entry.OldestGap = prev[name].Gaps, prev[name].OldestGap
+			}
 			if setup.Hook {
 				entry.Watcher, entry.WatcherProblem = setup.Watcher, setup.WatcherProblem
 				if setup.WatcherProblem != "" {

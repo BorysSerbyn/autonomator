@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -291,5 +292,39 @@ func TestDismiss(t *testing.T) {
 	}
 	if r, err := Dismissed(path); err != nil || len(r) != 1 || !r["b"].Equal(t0) {
 		t.Fatalf("%v %v", r, err)
+	}
+}
+
+// A record is read again until it has ended, and once it has, not again.
+func TestEndedRecordsReadOnce(t *testing.T) {
+	dir := t.TempDir()
+	at := t0.Add(-time.Hour)
+	e := Entry{ID: RunID("sheet", at), Routine: "sheet", Trigger: "schedule", For: &at, Occurrence: occurrence.Key(at), StartedAt: at, Outcome: runstatus.OutcomeRunning}
+	read := func() Outcomes {
+		t.Helper()
+		o, err := ReadOutcomes(dir, "sheet", at.Add(-Day), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return o
+	}
+	if err := Save(dir, e); err != nil {
+		t.Fatal(err)
+	}
+	if o := read(); o.Latest[e.Occurrence].Outcome != runstatus.OutcomeRunning {
+		t.Fatalf("running: %+v", o)
+	}
+	e.Outcome = runstatus.OutcomeSuccess
+	if err := Save(dir, e); err != nil {
+		t.Fatal(err)
+	}
+	if o := read(); !o.Closed[e.Occurrence] {
+		t.Fatalf("ended: %+v", o)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "sheet", strings.TrimPrefix(e.ID, "sheet/")+".json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if o := read(); !o.Closed[e.Occurrence] {
+		t.Fatalf("read again: %+v", o)
 	}
 }

@@ -37,6 +37,13 @@ When something happens or happened is one set of rules: a schedule's next occurr
 - **Each consumer stepping through cron itself**: the scheduler's latest due, the gaps' walk, a backfill's days and `show`'s next times were four loops over the same schedule, each with its own idea of the bounds
 - **A cap in the package**: a limit that suits gaps would cut the scheduler's or a backfill's walk short
 
+## Decision: gaps are worked out when something changes them
+Working out an every-minute routine's gaps means going through some 20,000 runs. What's recorded of a routine works out its gaps at once: a run ending, a dropped event, a dismissal, a backfill. The daemon's pass works them out again only when a routine's config or its time on changed, or every 5 minutes, for occurrences that passed without a run; the other passes keep those recorded. A run's record isn't written again once it has ended, so a process reads each one once and keeps what a gap needs of it: after the first time, an every-minute routine's gaps take tens of milliseconds, not over a second.
+
+### Rejected
+- **Working them all out on every pass**: over a second of reading for each every-minute routine, every 30 seconds
+- **A cache file of outcomes**: a second record of the runs to keep in step with them; reading each once per process is enough
+
 ## Decision: a catch-up's end opens its gaps through show-run
 Its notification is about a routine or a hook, like a failure's, so a click answers `show-run` for it, with `gaps` true saying to open its screen on its gaps. A frontend that doesn't know `gaps` still opens the right screen.
 

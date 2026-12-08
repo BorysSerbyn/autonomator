@@ -16,6 +16,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/agent"
@@ -408,7 +409,8 @@ func readBrief(path string, b []byte) (Brief, error) {
 }
 
 // Scan calls visit with each record of routine (or a hook) started since a
-// time, reading only what Brief has, one file at a time.
+// time, reading only what Brief has, one file at a time. A record that has
+// ended isn't written again, so it's read once in a process (ended).
 func Scan(dir, routine string, since time.Time, visit func(Brief)) error {
 	if !plainName(routine) {
 		return fmt.Errorf("no routine or hook is named %q", routine)
@@ -417,26 +419,54 @@ func Scan(dir, routine string, since time.Time, visit func(Brief)) error {
 	if err != nil {
 		return err
 	}
+	key := filepath.Join(dir, routine)
+	known, read := ended.of(key), map[string]Brief{}
+	defer func() { ended.set(key, read) }()
 	for _, p := range paths {
 		if startedBefore(p, since.Add(-Day)) {
 			continue
 		}
-		b, err := os.ReadFile(p)
-		if err != nil {
-			return err
+		r, ok := known[p]
+		if !ok {
+			b, err := os.ReadFile(p)
+			if err != nil {
+				return err
+			}
+			if r, err = readBrief(p, b); errors.Is(err, errReserved) {
+				continue
+			} else if err != nil {
+				return err
+			}
 		}
-		r, err := readBrief(p, b)
-		if errors.Is(err, errReserved) {
-			continue
-		}
-		if err != nil {
-			return err
+		if r.Outcome != "" && r.Outcome != runstatus.OutcomeRunning && r.Outcome != runstatus.OutcomeQueued {
+			read[p] = r
 		}
 		if !r.StartedAt.Before(since) {
 			visit(r)
 		}
 	}
 	return nil
+}
+
+// ended are the records read that had ended, by routine: those a scan of
+// it last came across.
+var ended = briefs{m: map[string]map[string]Brief{}}
+
+type briefs struct {
+	mu sync.Mutex
+	m  map[string]map[string]Brief
+}
+
+func (b *briefs) of(key string) map[string]Brief {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.m[key]
+}
+
+func (b *briefs) set(key string, read map[string]Brief) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.m[key] = read
 }
 
 // Outcomes are what a routine's (or a hook's) records say of their
