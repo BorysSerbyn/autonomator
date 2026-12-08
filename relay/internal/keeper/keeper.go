@@ -249,11 +249,13 @@ func (k *Keeper) update(kc *kept, change func(*Core)) {
 	change(&kc.core)
 	is, _ := json.Marshal(kc.core)
 	c := kc.core
-	k.mu.Unlock()
 	if string(was) == string(is) {
+		k.mu.Unlock()
 		return
 	}
-	if err := config.WriteFile(k.paths.Kept(c.Name), is, 0o600); err != nil {
+	err := config.WriteFile(k.paths.Kept(c.Name), is, 0o600)
+	k.mu.Unlock()
+	if err != nil {
 		log.Printf("core %s: %v", c.Name, err)
 	}
 	if k.changed != nil {
