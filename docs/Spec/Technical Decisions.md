@@ -1366,6 +1366,20 @@ What the relay controls it keeps closed by default: it listens only on this mach
 - **Refusing a relay address beyond this machine**: the app can't know what's in front of it; a warning says what's at stake
 - **Getting certificates for it**: what's in front of it (Tailscale, Caddy, nginx) already does
 
+## Decision: the relay never asks for serve; only a forced command answers
+Whatever ssh runs when the key isn't restricted is what the relay asks for. Asking for `serve --read-only` would get a read-only session from a plain key, and leave the relay's key a shell on the core; asking for `true` gets nothing from a plain key, so a session exists only where the core forces one, and a core that sends no hello is refused as unrestricted.
+
+### Rejected
+- **Checking the hello alone**: a hello the relay asked for proves nothing about the key
+- **Probing for a shell** (running a command and expecting it to fail): one more command on the core, and it tests what a key can't do instead of relying on what it's forced to
+
+## Decision: trusted proxies are a list in `relay.yaml`, loopback by default
+A proxy's headers say whether the request came over HTTPS and from whom; only the proxy may say so. Loopback covers a proxy on the same machine; behind Docker's port publishing every request comes from its gateway, so the addresses to trust are mine to give, as one setting.
+
+### Rejected
+- **Trusting any private address**: anyone on the LAN could claim HTTPS and another client's address
+- **Ignoring the headers behind Docker**: cookies never `Secure`, and every client sharing one sign-in backoff, so anyone could lock the admin out
+
 ## Decision: relays on Linux only
 Like a server, a relay is a service on a machine that's always on, which is almost always Linux; its binaries are built for Linux (amd64, arm64) only, and the examples are a container and a systemd unit.
 

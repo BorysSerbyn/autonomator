@@ -9,7 +9,7 @@ curl -fsSL https://github.com/BorysSerbyn/autonomator/releases/latest/download/i
 No root needed. It puts `autono-relay` in `~/.local/bin` and its examples in `~/.local/share/autono-relay/examples`, and installs nothing of a core. It sets up no service: pick one of the ways below.
 
 ## Run it
-The pages show times in the relay's time zone: set `TZ` (`Europe/Paris`, say) where it runs; each example has it.
+The pages show times in the relay's time zone: set `TZ` (`Europe/Paris`, say) where it runs; each example has it. Give it the same `TZ` as your cores: the summaries a core writes (`1 run to catch up, Tue 8 Dec 13:00`) carry times in the core's own zone.
 
 **As yourself**, to try it: `autono-relay setup`, then `autono-relay serve`. Its config is `~/.config/autono-relay`, its state (its SSH key included) `~/.local/state/autono-relay`.
 
@@ -18,10 +18,10 @@ The pages show times in the relay's time zone: set `TZ` (`Europe/Paris`, say) wh
 cp -R ~/.local/share/autono-relay/examples ~/relay && cd ~/relay
 cp ~/.local/bin/autono-relay .
 mkdir -p config && sudo chown 10001 config   # rootless Podman: podman unshare chown 10001 config
-docker compose run --rm setup                # answer 0.0.0.0:8470 for the address
+docker compose run --rm setup                # answer 0.0.0.0:8470 for the address, inside the container
 docker compose up -d
 ```
-Other commands run the same way: `docker compose run --rm setup remotes check`. Set `TZ` in `compose.yaml`. The port is published on `127.0.0.1` only.
+Other commands run the same way: `docker compose run --rm setup remotes check`. Set `TZ` in `compose.yaml`. The port is published on `127.0.0.1` only, so `setup`'s warning about `0.0.0.0` is expected here.
 
 **systemd** (a user made for it on each start, able to write only its state):
 ```sh
@@ -30,7 +30,9 @@ sudo autono-relay setup --config /etc/autono-relay --state /var/lib/autono-relay
 sudo cp ~/.local/share/autono-relay/examples/autono-relay.service /etc/systemd/system/
 sudo systemctl enable --now autono-relay
 ```
-Set `TZ` in the unit first. The service reads a copy of `/etc/autono-relay`, made when it starts: after `setup`, `password` or `remotes add|remove`, run `sudo systemctl restart autono-relay` (with compose, `docker compose restart relay`; run as yourself, restart `serve`). Its log: `journalctl -u autono-relay`.
+Set `TZ` in the unit first. Its log: `journalctl -u autono-relay`.
+
+**Restarting**: after `remotes add|remove`, restart the relay however it runs (`docker compose restart relay`, or restart `serve`). Under systemd, restart it after `setup` and `password` too (`sudo systemctl restart autono-relay`): the service reads a copy of `/etc/autono-relay`, made when it starts. Elsewhere a new password applies at once.
 
 ## Set it up
 `setup` makes the relay's SSH key, then asks:
@@ -39,17 +41,17 @@ Set `TZ` in the unit first. The service reads a copy of `/etc/autono-relay`, mad
 - **Your cores**: each added as below; skip them and add them later
 
 ## Add a core
-1. **Give the relay's key read-only access.** `autono-relay key` prints the relay's public key and the line for the core (`--command <path>` when the core's `autono` isn't on the `PATH` an SSH session gets):
+1. **Give the relay's key read-only access.** `autono-relay key --command ~/.local/bin/autono` prints the relay's public key and the line for the core. `install.sh` puts `autono` in `~/.local/bin`, which the shell a forced command runs in doesn't have on its `PATH`, so give the full path (as the core's `which autono` says):
    ```
-   restrict,command="autono serve --read-only" ssh-ed25519 AAAA… autono-relay
+   restrict,command="~/.local/bin/autono serve --read-only" ssh-ed25519 AAAA… autono-relay
    ```
-   On the core, add that line to `~/.ssh/authorized_keys` of the user the core runs as. The relay refuses a core whose session isn't read-only, printing the line it needs.
-2. **Accept the core's host key**, into the relay's own `known_hosts` (it never accepts one by itself). Check the fingerprint and answer yes; the login itself may then fail, which is fine:
+   On the core, add that line to `~/.ssh/authorized_keys` of the user the core runs as. The relay only ever asks for a command that does nothing, so only this forced command serves it: a key without it is refused, with the line it needs.
+2. **Accept the core's host key**, into the relay's own `known_hosts` (it never accepts one by itself). Check the fingerprint and answer yes; then press Ctrl-C at the password prompt (the relay's key isn't yours to log in with):
    ```sh
    ssh -o UserKnownHostsFile=~/.local/state/autono-relay/known_hosts me@homelab
    ```
    With systemd, `sudo ssh -o UserKnownHostsFile=/var/lib/autono-relay/known_hosts …`; with compose, `docker compose run --rm --entrypoint ssh setup -o UserKnownHostsFile=/var/lib/autono-relay/known_hosts …`. `remotes add` says this command when the key is unknown.
-3. **Add it**: `autono-relay remotes add homelab me@homelab` connects first and saves it only if its session is read-only. Then restart the relay.
+3. **Add it**: `autono-relay remotes add homelab me@homelab --command ~/.local/bin/autono` connects first and saves it only if its key is restricted to `serve --read-only`. Then restart the relay.
 
 `autono-relay remotes check` connects to each core and says how it went; `remotes list` shows each as last seen; `remotes remove <name>` forgets one.
 
@@ -68,6 +70,12 @@ relay.example.com {
 	reverse_proxy 127.0.0.1:8470
 }
 ```
+
+**Behind Docker**, requests come from Docker's gateway, not loopback, so the relay ignores what the proxy says (HTTPS, the client's address) until you trust it, in `relay.yaml`:
+```yaml
+proxies: ["172.16.0.0/12"]
+```
+Then the cookie is `Secure` over HTTPS, and failed sign-ins slow only the address they came from, rather than everyone behind the proxy. `proxies` takes addresses or CIDRs; without it, only loopback is trusted.
 
 The cores need no open port for the relay: it connects out to them over SSH.
 
