@@ -51,6 +51,7 @@ func (a *App) commands() []command {
 		{name: "remotes remove", args: "<name>", summary: "Remove a core, and what the relay kept of it", least: 1, most: 1, run: (*App).removeRemote},
 		{name: "remotes list", summary: "List the cores, as last seen", run: (*App).listRemotes},
 		{name: "remotes check", args: "[<name>]", summary: "Connect to each core (or one) and say how it went", most: 1, run: (*App).checkRemotes},
+		{name: "serve", summary: "Serve the web app and its API, reading every core", run: (*App).serve},
 		{name: "setup", summary: "Set the relay up: its key, its address, its admin and its cores", run: (*App).setup},
 		{name: "password", summary: "Change the admin's password, ending every session", run: (*App).password},
 		{name: "key", args: "[--command <path>]", summary: "Print the relay's public key and the authorized_keys line a core needs",
