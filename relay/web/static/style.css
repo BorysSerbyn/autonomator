@@ -35,6 +35,8 @@
   --fs-large: 34px; --fs-title: 22px; --fs-body: 17px; --fs-sub: 15px; --fs-foot: 13px; --fs-cap: 12px;
 }
 
+@view-transition { navigation: auto; }
+
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body {
@@ -48,6 +50,7 @@ main { max-width: 640px; margin: 0 auto; padding: 0 var(--page) 32px; }
 
 /* Navigation bar: back link, live state; the large title scrolls under it */
 .bar {
+  view-transition-name: bar;
   position: sticky; top: 0; z-index: 2;
   padding: env(safe-area-inset-top) var(--page) 0;
   background: var(--bar); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px);

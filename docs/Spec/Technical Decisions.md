@@ -1384,11 +1384,13 @@ A proxy's headers say whether the request came over HTTPS and from whom; only th
 Like a server, a relay is a service on a machine that's always on, which is almost always Linux; its binaries are built for Linux (amd64, arm64) only, and the examples are a container and a systemd unit.
 
 ## Decision: server-rendered pages, nearly no JS
-The relay is a Go server that already holds what the pages show, so it renders them: one layer, tested in Go with the rest of the relay, and pages that work with scripts off. A phone is the client, so pages that are plain HTML load fast and keep nothing in the browser. What only a script can do stays in two small files: reloading the page when a core changes, and the service worker a home-screen app needs. Sign-in is a plain form, guarded against other sites by the `SameSite=Strict` cookie and an origin check, with no tokens to manage.
+The relay is a Go server that already holds what the pages show, so it renders them: one layer, tested in Go with the rest of the relay, and pages that work with scripts off. A phone is the client, so pages that are plain HTML load fast and keep nothing in the browser. What only a script can do stays in two small files: swapping in a page's fresh content when a core changes, and the service worker a home-screen app needs. Moving between pages uses what browsers do without scripts: view transitions so a page doesn't flash, speculation rules so the next one is fetched before the tap, and static files cached for good under a version. Pages stay `no-store`: a page cached in the browser would still show a core's runs after signing out, and browsers that keep `no-store` pages for back and forward drop them when the session cookie changes. Sign-in is a plain form, guarded against other sites by the `SameSite=Strict` cookie and an origin check, with no tokens to manage.
 
 ### Rejected
 - **A JS app on a JSON API**: two layers to keep in step, the API and the app that draws it, the app untested in Go
 - **Reloading on a timer instead of the change stream**: pages either stale or reloaded for nothing
+- **Reloading the whole page on a change**: a flash, the CSS and scripts asked for again, the stream reopened, and the focus lost
+- **Cacheable pages for instant back and forward**: after signing out, back would show the runs again
 - **CSRF tokens**: machinery for what the cookie's `SameSite=Strict` and the origin check already refuse
 
 ## Decision: times in the relay's time zone

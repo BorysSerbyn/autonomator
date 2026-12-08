@@ -305,7 +305,8 @@ func outcomeTint(outcome string) string {
 }
 
 var templates = func() map[string]*template.Template {
-	funcs := template.FuncMap{"short": short, "ago": ago, "took": took, "outcomeTint": outcomeTint, "dotLabel": dotLabel}
+	funcs := template.FuncMap{"short": short, "ago": ago, "took": took, "outcomeTint": outcomeTint, "dotLabel": dotLabel,
+		"asset": func(path string) string { return "/static/" + path + "?v=" + pwa.Version }}
 	m := map[string]*template.Template{}
 	for _, name := range []string{"signin", "cores", "core", "runs", "run", "problem"} {
 		m[name] = template.Must(template.New("").Funcs(funcs).ParseFS(pwa.Templates, "layout.html", name+".html"))

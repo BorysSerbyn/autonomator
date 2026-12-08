@@ -20,6 +20,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/relay/internal/session"
 	"github.com/BorysSerbyn/autonomator/relay/internal/update"
 	"github.com/BorysSerbyn/autonomator/relay/internal/wire"
+	pwa "github.com/BorysSerbyn/autonomator/relay/web"
 )
 
 type cores struct {
@@ -217,8 +218,13 @@ func TestTheShellIsPublic(t *testing.T) {
 		}
 		return body(res)
 	}
-	if b := get("/login"); !strings.Contains(b, `<form class="box" method="post" action="/login">`) || strings.Contains(b, "live.js") {
+	if b := get("/login"); !strings.Contains(b, `<form class="box" method="post" action="/login">`) || strings.Contains(b, "live.js") || strings.Contains(b, "speculationrules") {
 		t.Errorf("%s", b)
+	}
+	for path, cache := range map[string]string{"/static/style.css?v=" + pwa.Version: "public, max-age=31536000, immutable", "/static/style.css": "no-cache", "/sw.js": "no-cache"} {
+		if res := r.do("GET", path, "", nil); res.Header.Get("Cache-Control") != cache {
+			t.Errorf("%s: %q", path, res.Header.Get("Cache-Control"))
+		}
 	}
 	var manifest struct {
 		StartURL string `json:"start_url"`
@@ -240,6 +246,19 @@ func TestTheShellIsPublic(t *testing.T) {
 			t.Errorf("the service worker caches %s", path)
 		}
 		get(path)
+	}
+}
+
+// Signed-in pages ask for the static files by version, prefetch the pages they
+// link to, and listen for changes.
+func TestPagesLoadQuickly(t *testing.T) {
+	c := newCores(t)
+	b := body(c.do("GET", "/cores/homelab", "", c.cookie))
+	for _, want := range []string{`href="/static/style.css?v=` + pwa.Version + `"`, `src="/static/live.js?v=` + pwa.Version + `"`,
+		`<script type="speculationrules">{"prefetch": [{"where": {"and": [{"href_matches": "/*"}, {"not": {"href_matches": "/logout"}}]}, "eagerness": "moderate"}]}</script>`} {
+		if !strings.Contains(b, want) {
+			t.Errorf("no %s in %s", want, b)
+		}
 	}
 }
 
