@@ -546,7 +546,7 @@ func recordStale(a *App, name string, window time.Duration, occ trigger.Occurren
 		return
 	}
 	now := time.Now()
-	saveRun(a, name, occ, runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeMissed, Reason: reason}, nil, true)
+	saveRun(a, name, occ, runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeMissed, Reason: reason}, nil, true, false)
 	afterRecord(a, name, &RunConfig{StandsAlone: true, CatchUpWindow: window})
 }
 

@@ -91,6 +91,15 @@ type Gap struct {
 	Run string `json:"run"`
 }
 
+// CatchingUp is a catch-up under way: of the gaps it took, how many were
+// caught up (Done), failed again (Failed) and are still to run (Left).
+type CatchingUp struct {
+	StartedAt time.Time `json:"startedAt"`
+	Done      int       `json:"done"`
+	Failed    int       `json:"failed"`
+	Left      int       `json:"left"`
+}
+
 // Status is the whole record.
 type Status struct {
 	SchemaVersion int       `json:"schemaVersion"`
@@ -237,6 +246,9 @@ type Routine struct {
 	// the oldest of them. A health reset doesn't clear them.
 	Gaps      int  `json:"gaps,omitempty"`
 	OldestGap *Gap `json:"oldestGap,omitempty"`
+	// CatchingUp is its catch-up while one runs (`catch-up`); absent
+	// otherwise.
+	CatchingUp *CatchingUp `json:"catchingUp,omitempty"`
 	// Health is the routine's own verdict: error when it makes the app's
 	// health error; attention when nothing is wrong but it has gaps; ok
 	// while it's enabled and fine; none while it's paused or, after a

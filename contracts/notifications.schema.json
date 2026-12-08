@@ -53,6 +53,10 @@
             "type": "boolean",
             "description": "Setup is true when it's about setup having steps left: a click shows\nthe app's setup."
           },
+          "gaps": {
+            "type": "boolean",
+            "description": "Gaps is true when it's about a routine's or a hook's gaps (a\ncatch-up's end): a click shows its screen on its gaps."
+          },
           "url": {
             "type": "string",
             "description": "URL is a link (http or https) a click on it opens (`notifications\nopen`: open-url); only kind run has one."

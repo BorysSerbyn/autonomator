@@ -214,6 +214,32 @@
               "run"
             ]
           },
+          "catchingUp": {
+            "properties": {
+              "startedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "done": {
+                "type": "integer"
+              },
+              "failed": {
+                "type": "integer"
+              },
+              "left": {
+                "type": "integer"
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "startedAt",
+              "done",
+              "failed",
+              "left"
+            ],
+            "description": "CatchingUp is its catch-up while one runs (`catch-up`); absent\notherwise."
+          },
           "health": {
             "type": "string",
             "description": "Health is the routine's own verdict: error when it makes the app's\nhealth error; attention when nothing is wrong but it has gaps; ok\nwhile it's enabled and fine; none while it's paused or, after a\nhealth reset (with no gaps), until it runs again."
@@ -377,6 +403,32 @@
               "outcome",
               "run"
             ]
+          },
+          "catchingUp": {
+            "properties": {
+              "startedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "done": {
+                "type": "integer"
+              },
+              "failed": {
+                "type": "integer"
+              },
+              "left": {
+                "type": "integer"
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "startedAt",
+              "done",
+              "failed",
+              "left"
+            ],
+            "description": "CatchingUp is its catch-up while one runs (`catch-up`); absent\notherwise."
           },
           "health": {
             "type": "string",

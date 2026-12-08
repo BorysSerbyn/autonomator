@@ -33,6 +33,9 @@
           "occurrence": {
             "type": "string"
           },
+          "catchUp": {
+            "type": "boolean"
+          },
           "sessionId": {
             "type": "string"
           },

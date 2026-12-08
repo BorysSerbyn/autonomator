@@ -20,11 +20,13 @@ Back to [[Home]]. See also [[Spec/Catch-up/Functional Requirements|Catch-up Func
 
 ## Catch-up
 - **`routines catch-up <name> [--dry-run] [--json]`**, **`hooks catch-up <name> …`**: takes the 20 oldest gaps; `--dry-run` lists them (and how many are left beyond them)
-- **Detached**: it starts a background process (as `start` does) that runs them in batches of 5, each run through the usual path (queue, no overlap, trust, readiness) with the occurrence as its time; the command answers once it has started, with the gaps it took. Run status shows it (`catchingUp`: done, failed, left), and `stop` ends it
-- **Untrusted or not ready**: refused before it starts, as a run is
-- **The end**: one notification of the app's own (system), "Caught up N of M; K failed again", opening its screen
+- **Detached**: it starts a background process (as `start` does: `catch-up <name> --here`, logging to `start.log`) that holds `locks/catch-up-<name>.lock` and runs them in batches of 5 (`engine.CatchUp`): a batch's runs start together and take their turns as any run does (queue, no overlap, trust), and the next batch starts once they've all ended. A routine's gap runs with trigger `backfill` at its occurrence's time, as `run --date` does; a hook's with trigger `event` and the events its record kept. The command answers once it has started, with the gaps it took (`CatchUpOutput`: `gaps`, `left`, and `warning` when usage is over the limit, which doesn't hold it back)
+- **Run status** shows it per routine and hook (`catchingUp`: `startedAt`, `done`, `failed`, `left`), and so do rows; the scheduler drops one whose process is gone (its lock isn't held)
+- **`stop <name>`** ends it while it runs: its runs in progress end as `stopped`, the rest aren't run. A catch-up run that was stopped doesn't count in `Gaps`, so its occurrence stays a gap with its earlier reason
+- **Refused** before it starts when its runs supersede, while a catch-up of it runs, and while it isn't trusted or ready (its readiness problems, besides its watcher's: the events are kept), as a run is
+- **The end**: one notification of the app's own (system, kind `app`), "<name>: Caught up N of M; K failed again", its body how many gaps are left; it has `gaps` true, so opening it (`notifications open`) answers `show-run` for it with `gaps` true: its screen on its gaps
 - **`routines dismiss <name> <occurrence>|--all`**, **`hooks dismiss …`**: records dismissals
-- **`serve`** allows `catch-up` and `dismiss` (not read-only)
+- **`serve`** allows `routines|hooks catch-up` and `dismiss` (not read-only)
 
 ## Contracts and tests
 - **Contracts**: the new fields on rows and run status, `catch-up`'s and `dismiss`'s answers, the action names

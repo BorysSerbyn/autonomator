@@ -66,6 +66,17 @@ commands:
         type: bool
         usage: machine-readable output
     jsonOutput: cli/hooks-add.schema.json
+  - command: hooks catch-up
+    usage: autono hooks catch-up <hook> [flags]
+    summary: Run the oldest 20 gaps of a hook whose runs stand alone, in the background, in batches of 5
+    flags:
+      - name: --dry-run
+        type: bool
+        usage: list the gaps it would take, in order, without running them
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/hooks-catch-up.schema.json
   - command: hooks delete
     usage: autono hooks delete <hook> [flags]
     summary: 'Delete a hook: its copy, settings, trust and secrets (its run history is kept)'
@@ -549,6 +560,17 @@ commands:
   - command: remotes remove
     usage: autono remotes remove <name>
     summary: Remove a remote, and what was kept of it here
+  - command: routines catch-up
+    usage: autono routines catch-up <routine> [flags]
+    summary: Run the oldest 20 gaps of a routine whose runs stand alone, in the background, in batches of 5
+    flags:
+      - name: --dry-run
+        type: bool
+        usage: list the gaps it would take, in order, without running them
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/routines-catch-up.schema.json
   - command: routines check
     usage: autono routines check [<routine>] [flags]
     summary: 'Check routines would run: file, settings, servers connect, allowlisted tools exist'
@@ -888,7 +910,7 @@ commands:
     jsonOutput: cli/status.schema.json
   - command: stop
     usage: autono stop <routine> [flags]
-    summary: Stop a routine's run in progress (or waiting for its turn); it's recorded as stopped
+    summary: Stop a routine's run in progress (or waiting for its turn), or its catch-up; it's recorded as stopped
     flags:
       - name: --json
         type: bool

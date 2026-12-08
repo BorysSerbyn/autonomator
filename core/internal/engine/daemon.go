@@ -187,7 +187,7 @@ func (a *App) Daemon(ctx context.Context) error {
 					StartedAt: occ.At, Outcome: runstatus.OutcomeMissed,
 					Reason: fmt.Sprintf("not run at %s (computer asleep or off?); %s late is past the staleness window",
 						occ.At.Format("Mon 15:04"), late.Round(time.Minute)),
-				}, nil, i == len(missed)-1) // run status: the latest
+				}, nil, i == len(missed)-1, false) // run status: the latest
 			}
 			afterRecord(a, name, &RunConfig{StandsAlone: j.EachMissed, CatchUpWindow: j.Window})
 		},
@@ -346,8 +346,9 @@ func withGaps(a *App, setups map[string]runstatus.Setup, now time.Time) {
 		}
 		if gaps, err := a.Gaps(x, now); err == nil {
 			s.Gaps = gaps
-			setups[x.Name()] = s
 		}
+		s.CatchingUp = a.CatchingUp(x.Name())
+		setups[x.Name()] = s
 	}
 }
 

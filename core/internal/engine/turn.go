@@ -16,8 +16,8 @@ import (
 // Waiting is polled rather than blocking, so a wait can be cancelled or
 // stopped, and is recorded as queued.
 
-// turnPoll is how often a waiting run checks for its turn.
-const turnPoll = 500 * time.Millisecond
+// turnPoll is how often a waiting run checks for its turn (a variable for tests).
+var turnPoll = 500 * time.Millisecond
 
 // takeTurn takes the locks a run needs; waiting is called once if it has to
 // wait. release frees them.

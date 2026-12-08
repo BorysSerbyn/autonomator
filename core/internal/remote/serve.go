@@ -19,8 +19,8 @@ import (
 
 var fullCommands = []string{
 	"status",
-	"routines list", "routines show", "routines pause", "routines resume", "routines logs", "routines dismiss",
-	"hooks list", "hooks show", "hooks pause", "hooks resume", "hooks fire", "hooks logs", "hooks dismiss",
+	"routines list", "routines show", "routines pause", "routines resume", "routines logs", "routines catch-up", "routines dismiss",
+	"hooks list", "hooks show", "hooks pause", "hooks resume", "hooks fire", "hooks logs", "hooks catch-up", "hooks dismiss",
 	"watchers list", "watchers show",
 	"runs", "runs show",
 	"notifications list", "notifications ack", "notifications open",

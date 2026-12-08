@@ -34,6 +34,10 @@
       "type": "string",
       "description": "Occurrence is the one time it was due that the record is about: a\nroutine's For (OccurrenceAt), a hook's event (\u003cwatcher\u003e:\u003cevent ID\u003e,\nits batch's latest). Records written before occurrences get it from\nFor (or StartedAt) and their events when read."
     },
+    "catchUp": {
+      "type": "boolean",
+      "description": "CatchUp is true for a run that caught up a gap (`catch-up`)."
+    },
     "sessionId": {
       "type": "string",
       "description": "SessionID is the run's saved agent CLI session, if it kept one."

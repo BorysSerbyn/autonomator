@@ -54,6 +54,9 @@ type RunOptions struct {
 	// late. Zero for runs started by hand.
 	StaleAfter time.Time
 	Log        io.Writer
+	// CatchUp is a run catching up a gap: its record says so (catchUp), and
+	// it never shows as the last run in run status, so it can't turn it red.
+	CatchUp bool
 }
 
 // CheckRun is why x can't run now (its trust), before it's started.
@@ -108,7 +111,7 @@ func (a *App) Run(ctx context.Context, x Runnable, o RunOptions) (*RunResult, er
 	// record puts the run's state in run status while it waits or runs;
 	// finish records how it ended. Dry runs record nothing.
 	record := func(run runstatus.Run) {
-		if !o.DryRun {
+		if !o.DryRun && !o.CatchUp {
 			writeStatus(a, name, forOccurrence(withLive(run), occ))
 		}
 	}
@@ -116,7 +119,7 @@ func (a *App) Run(ctx context.Context, x Runnable, o RunOptions) (*RunResult, er
 		if o.DryRun {
 			return
 		}
-		saveRun(a, name, occ, withLive(run), res, true)
+		saveRun(a, name, occ, withLive(run), res, !o.CatchUp, o.CatchUp)
 		if cfgErr == nil {
 			afterRecord(a, name, &cfg)
 		} else {
@@ -223,13 +226,14 @@ func forOccurrence(run runstatus.Run, o trigger.Occurrence) runstatus.Run {
 // history, notifying what turned red.
 // res is nil for a run that didn't get as far as its kind's run.
 func recordRun(a *App, name string, occ trigger.Occurrence, run runstatus.Run, res *RunResult) {
-	saveRun(a, name, occ, run, res, true)
+	saveRun(a, name, occ, run, res, true, false)
 	afterRecord(a, name, nil)
 }
 
 // saveRun records a run in history and (status) run status, without what
-// follows (afterRecord): several recorded together follow once.
-func saveRun(a *App, name string, occ trigger.Occurrence, run runstatus.Run, res *RunResult, status bool) {
+// follows (afterRecord): several recorded together follow once. catchUp
+// marks a catch-up's run.
+func saveRun(a *App, name string, occ trigger.Occurrence, run runstatus.Run, res *RunResult, status, catchUp bool) {
 	run = forOccurrence(run, occ)
 	var err error
 	if run.ID == "" {
@@ -242,7 +246,7 @@ func saveRun(a *App, name string, occ trigger.Occurrence, run runstatus.Run, res
 		ID: run.ID, Routine: name, Kind: a.kindOf(name).Written(), Trigger: occ.Trigger, TriggerID: occ.ID, For: run.For,
 		SessionID: run.SessionID, Folder: run.Folder, StartedAt: run.StartedAt, FinishedAt: run.FinishedAt,
 		Outcome: run.Outcome, Reason: run.Reason, Hook: a.IsHook(name), Events: occurrenceEvents(occ),
-		Occurrence: occurrenceOf(occ),
+		Occurrence: occurrenceOf(occ), CatchUp: catchUp,
 	}
 	if res != nil {
 		e.Kind, e.Inputs, e.Result, e.Program = res.Kind.Written(), res.Inputs, res.Agent, res.Program

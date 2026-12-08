@@ -142,9 +142,9 @@ func TestServe(t *testing.T) {
 }
 
 func TestServeCommands(t *testing.T) {
-	full := []string{"doctor", "hooks dismiss", "hooks fire", "hooks list", "hooks logs", "hooks pause", "hooks resume", "hooks show",
+	full := []string{"doctor", "hooks catch-up", "hooks dismiss", "hooks fire", "hooks list", "hooks logs", "hooks pause", "hooks resume", "hooks show",
 		"notifications ack", "notifications list", "notifications open",
-		"routines dismiss", "routines list", "routines logs", "routines pause", "routines resume", "routines show",
+		"routines catch-up", "routines dismiss", "routines list", "routines logs", "routines pause", "routines resume", "routines show",
 		"run", "runs", "runs show", "start", "status", "stop", "watchers list", "watchers show"}
 	readOnly := []string{"hooks list", "hooks show", "routines list", "routines show", "runs", "runs show", "status", "watchers list", "watchers show"}
 	for _, ro := range []bool{false, true} {

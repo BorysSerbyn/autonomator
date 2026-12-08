@@ -79,6 +79,9 @@ type Setup struct {
 	TurnOn bool
 	// Gaps are its gaps, oldest first (none when its runs supersede).
 	Gaps []Gap
+	// CatchingUp is true while a catch-up of it runs: its progress is kept
+	// (one whose process is gone is dropped).
+	CatchingUp bool
 }
 
 // Sync makes the file list exactly the routines and hooks set up on the
@@ -95,6 +98,9 @@ func Sync(path string, setups map[string]Setup, now time.Time) error {
 			entry := Routine{
 				Name: name, Enabled: setup.Enabled, Problem: setup.Problem, TurnOn: setup.TurnOn,
 				NextRunAt: setup.NextRunAt, LastRun: prev[name].LastRun, HealthResetAt: prev[name].HealthResetAt,
+			}
+			if setup.CatchingUp {
+				entry.CatchingUp = prev[name].CatchingUp
 			}
 			setGaps(&entry, setup.Gaps)
 			if setup.Hook {
@@ -118,6 +124,20 @@ func SetGaps(path, name string, gaps []Gap, now time.Time) error {
 			for i := range list {
 				if list[i].Name == name {
 					setGaps(&list[i], gaps)
+				}
+			}
+		}
+	})
+}
+
+// SetCatchingUp records a routine's (or a hook's) catch-up under way; nil:
+// none is.
+func SetCatchingUp(path, name string, c *CatchingUp, now time.Time) error {
+	return update(path, now, func(s *Status) {
+		for _, list := range [][]Routine{s.Routines, s.Hooks} {
+			for i := range list {
+				if list[i].Name == name {
+					list[i].CatchingUp = c
 				}
 			}
 		}

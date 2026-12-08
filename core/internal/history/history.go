@@ -57,6 +57,8 @@ type Entry struct {
 	// its batch's latest). Records written before occurrences get it from
 	// For (or StartedAt) and their events when read.
 	Occurrence string `json:"occurrence,omitempty"`
+	// CatchUp is true for a run that caught up a gap (`catch-up`).
+	CatchUp bool `json:"catchUp,omitempty"`
 	// SessionID is the run's saved agent CLI session, if it kept one.
 	SessionID string `json:"sessionId,omitempty"`
 	// Folder is the folder the run worked in (where its session resumes
@@ -98,6 +100,7 @@ type Summary struct {
 	Trigger    string            `json:"trigger"`
 	For        *time.Time        `json:"for,omitempty"`
 	Occurrence string            `json:"occurrence,omitempty"`
+	CatchUp    bool              `json:"catchUp,omitempty"`
 	SessionID  string            `json:"sessionId,omitempty"`
 	Folder     string            `json:"folder,omitempty"`
 	StartedAt  time.Time         `json:"startedAt"`
@@ -220,7 +223,7 @@ func List(dir string, f Filter) ([]Summary, error) {
 			continue
 		}
 		s := Summary{
-			ID: e.ID, Routine: e.Routine, Kind: e.Kind, Hook: e.Hook, Trigger: e.Trigger, For: e.For, Occurrence: e.Occurrence, SessionID: e.SessionID, Folder: e.Folder, StartedAt: e.StartedAt,
+			ID: e.ID, Routine: e.Routine, Kind: e.Kind, Hook: e.Hook, Trigger: e.Trigger, For: e.For, Occurrence: e.Occurrence, CatchUp: e.CatchUp, SessionID: e.SessionID, Folder: e.Folder, StartedAt: e.StartedAt,
 			FinishedAt: e.FinishedAt, Outcome: e.Outcome, Reason: e.Reason,
 		}
 		if e.Result != nil {
@@ -385,7 +388,8 @@ func read(path string) (*Entry, error) {
 // closes its occurrence for good, whatever comes after; else its latest
 // record decides (missed, failed, needing a sign-in, or a scheduled run
 // skipped for the usage limit, is a gap; a stopped run, another skipped
-// one or one still going isn't). Its runs standing alone
+// one or one still going isn't; a catch-up run stopped doesn't count, so
+// its occurrence stays a gap). Its runs standing alone
 // is the caller's to know; paused or off time has no records, so no gaps.
 func Gaps(dir, routine string, since time.Time) ([]runstatus.Gap, error) {
 	runs, err := List(dir, Filter{Routine: routine, Since: since}) // newest first
@@ -401,7 +405,7 @@ func Gaps(dir, routine string, since time.Time) ([]runstatus.Gap, error) {
 	gaps := []runstatus.Gap{}
 	for _, r := range runs {
 		occ := r.Occurrence
-		if seen[occ] || closed[occ] {
+		if seen[occ] || closed[occ] || r.CatchUp && r.Outcome == runstatus.OutcomeStopped {
 			continue
 		}
 		seen[occ] = true

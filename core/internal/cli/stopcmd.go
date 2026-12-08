@@ -24,9 +24,10 @@ const stopWait = time.Minute
 func newStopCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "stop <routine>",
-		Short: "Stop a routine's run in progress (or waiting for its turn); it's recorded as stopped",
+		Short: "Stop a routine's run in progress (or waiting for its turn), or its catch-up; it's recorded as stopped",
 		Long: "Asks the run to stop, whichever process runs it (the scheduler, a terminal, a frontend), and waits " +
-			"for it to end. A stopped run is recorded as stopped, not as a failure.",
+			"for it to end. A stopped run is recorded as stopped, not as a failure. A catch-up (`catch-up`) is stopped as a " +
+			"whole: its run ends, and the gaps it didn't run stay gaps.",
 		Annotations: map[string]string{annNotReadOnly: "it stops runs"},
 		Args:        cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
@@ -42,14 +43,19 @@ func newStopCmd() *cobra.Command {
 }
 
 func stop(cmd *cobra.Command, a *engine.App, name string) (StopOutput, error) {
-	if !inProgress(a, name) {
+	// A catch-up's runs aren't its last run: it's stopped as a whole.
+	running := func() bool { return inProgress(a, name) }
+	catchUp := !running() && a.CatchingUp(name)
+	if catchUp {
+		running = func() bool { return a.CatchingUp(name) }
+	} else if !running() {
 		return StopOutput{}, fmt.Errorf("%s isn't running", name)
 	}
 	if err := a.RequestStop(name); err != nil {
 		return StopOutput{}, err
 	}
 	deadline := time.Now().Add(stopWait)
-	for inProgress(a, name) {
+	for running() {
 		if time.Now().After(deadline) {
 			a.CancelStop(name)
 			return StopOutput{}, errors.New("asked the run to stop, but it hasn't ended; if its process is gone, the scheduler marks it interrupted when it next starts")
@@ -61,7 +67,9 @@ func stop(cmd *cobra.Command, a *engine.App, name string) (StopOutput, error) {
 		}
 	}
 	out := StopOutput{Routine: name}
-	if run := lastRun(a, name); run != nil {
+	if catchUp {
+		out.Outcome, out.Reason = runstatus.OutcomeStopped, "its catch-up stopped; the gaps it didn't run stay gaps"
+	} else if run := lastRun(a, name); run != nil {
 		out.Outcome, out.Reason = run.Outcome, run.Reason
 	}
 	return out, nil

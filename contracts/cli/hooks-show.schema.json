@@ -82,6 +82,32 @@
     "gaps": {
       "type": "integer"
     },
+    "catchingUp": {
+      "properties": {
+        "startedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "done": {
+          "type": "integer"
+        },
+        "failed": {
+          "type": "integer"
+        },
+        "left": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "startedAt",
+        "done",
+        "failed",
+        "left"
+      ],
+      "description": "CatchingUp is its catch-up while one runs, as run status has it."
+    },
     "folder": {
       "type": "string",
       "description": "Folder is where its runs work (absent: a temporary folder)."
@@ -277,6 +303,7 @@
           "fire",
           "fire-dry-run",
           "sign-in",
+          "catch-up",
           "dismiss",
           "edit",
           "delete"

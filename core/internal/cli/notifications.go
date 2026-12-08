@@ -39,6 +39,9 @@ type ClickOutput struct {
 	Run     string `json:"run,omitempty"`
 	// Hook is true when Routine names a hook: show the hook's window.
 	Hook bool `json:"hook,omitempty"`
+	// Gaps is true, with show-run, when it's about its gaps (a catch-up's
+	// end): show its window on its gaps.
+	Gaps bool `json:"gaps,omitempty"`
 	// Watcher, for show-watcher.
 	Watcher string `json:"watcher,omitempty"`
 	// Acknowledged is true when the click acknowledged it: it was waiting
@@ -154,7 +157,7 @@ func newNotificationsOpenCmd() *cobra.Command {
 		Short: "Say what clicking a notification shows, and acknowledge it if it waits (frontends call this on a click)",
 		Long: "Clicking one of the app's notifications opens what it's about: its link, when it has one, with the " +
 			"system's default handler (open-url); else one about a routine or hook shows its window, on the run it's " +
-			"about if any (show-run), one about a watcher shows the watcher's (show-watcher), one about an update shows the app's updates (show-updates: Updates in the app's window), one about setup having steps left shows setup (show-setup: Setup " +
+			"about if any (show-run; on its gaps, gaps, for a catch-up's end), one about a watcher shows the watcher's (show-watcher), one about an update shows the app's updates (show-updates: Updates in the app's window), one about setup having steps left shows setup (show-setup: Setup " +
 			"in the app's window), any other " +
 			"about the app itself shows the app (show-app). " +
 			"The frontend shows it; this opens nothing. One waiting for me to acknowledge it is acknowledged " +
@@ -186,7 +189,7 @@ func click(n notifications.Notification, acked bool) ClickOutput {
 	case n.URL != "":
 		out.Action, out.URL = "open-url", n.URL
 	case n.Routine != "" || n.Run != "":
-		out.Action, out.Routine, out.Run, out.Hook = "show-run", n.Routine, n.Run, n.Hook
+		out.Action, out.Routine, out.Run, out.Hook, out.Gaps = "show-run", n.Routine, n.Run, n.Hook, n.Gaps
 	case n.Watcher != "":
 		out.Action, out.Watcher = "show-watcher", n.Watcher
 	case n.Update:

@@ -125,6 +125,39 @@ components:
         - args
         - write
       type: object
+    CatchUpOutput:
+      additionalProperties: false
+      description: CatchUpOutput is the output of `routines catch-up` and `hooks catch-up --json`.
+      properties:
+        dryRun:
+          description: DryRun is true when it only lists the gaps it would take.
+          type: boolean
+        gaps:
+          description: 'Gaps are the gaps it takes (would take), oldest first: at most 20.'
+          items:
+            $ref: '#/components/schemas/RunStatusGap'
+          type: array
+        hook:
+          description: Hook is true when Routine names a hook.
+          type: boolean
+        left:
+          description: Left is how many gaps are left beyond them, for another catch-up.
+          type: integer
+        log:
+          description: |-
+            Log is where its runs' output goes; how it went is in run status
+            (catchingUp while it runs), the run history and its notification.
+          type: string
+        routine:
+          type: string
+        warning:
+          description: 'Warning is why it may be held back but isn''t: usage over the limit.'
+          type: string
+      required:
+        - routine
+        - gaps
+        - left
+      type: object
     CheckedTool:
       additionalProperties: false
       description: CheckedTool is an allowlisted tool as a routine would get it.
@@ -172,6 +205,11 @@ components:
             - show-setup
             - show-app
           type: string
+        gaps:
+          description: |-
+            Gaps is true, with show-run, when it's about its gaps (a catch-up's
+            end): show its window on its gaps.
+          type: boolean
         hook:
           description: 'Hook is true when Routine names a hook: show the hook''s window.'
           type: boolean
@@ -254,6 +292,9 @@ components:
       additionalProperties: false
       description: Entry is one run's record.
       properties:
+        catchUp:
+          description: CatchUp is true for a run that caught up a gap (`catch-up`).
+          type: boolean
         error:
           description: Error is how records written before outcomes were recorded said a run failed.
           type: string
@@ -581,6 +622,7 @@ components:
               - fire
               - fire-dry-run
               - sign-in
+              - catch-up
               - dismiss
               - edit
               - delete
@@ -595,6 +637,9 @@ components:
           type: array
         catchUpWindow:
           type: string
+        catchingUp:
+          $ref: '#/components/schemas/RunStatusCatchingUp'
+          description: CatchingUp is its catch-up while one runs, as run status has it.
         description:
           type: string
         eachRun:
@@ -744,6 +789,7 @@ components:
               - fire
               - fire-dry-run
               - sign-in
+              - catch-up
               - dismiss
               - edit
               - delete
@@ -758,6 +804,9 @@ components:
           type: array
         catchUpWindow:
           type: string
+        catchingUp:
+          $ref: '#/components/schemas/RunStatusCatchingUp'
+          description: CatchingUp is its catch-up while one runs, as run status has it.
         description:
           type: string
         eachRun:
@@ -957,6 +1006,11 @@ components:
           description: DeliveredAt is when a frontend showed it; absent until then.
           format: date-time
           type: string
+        gaps:
+          description: |-
+            Gaps is true when it's about a routine's or a hook's gaps (a
+            catch-up's end): a click shows its screen on its gaps.
+          type: boolean
         hook:
           description: Hook is true when Routine names a hook, not a routine.
           type: boolean
@@ -1229,6 +1283,11 @@ components:
           description: DeliveredAt is when a frontend showed it; absent until then.
           format: date-time
           type: string
+        gaps:
+          description: |-
+            Gaps is true when it's about a routine's or a hook's gaps (a
+            catch-up's end): a click shows its screen on its gaps.
+          type: boolean
         hook:
           description: Hook is true when Routine names a hook, not a routine.
           type: boolean
@@ -2158,6 +2217,7 @@ components:
               - fire
               - fire-dry-run
               - sign-in
+              - catch-up
               - dismiss
               - edit
               - delete
@@ -2180,6 +2240,9 @@ components:
         catchUpWindow:
           description: CatchUpWindow is how far back an occurrence can be a gap (stands-alone only).
           type: string
+        catchingUp:
+          $ref: '#/components/schemas/RunStatusCatchingUp'
+          description: CatchingUp is its catch-up while one runs, as run status has it.
         description:
           description: Description is what its file says it does.
           type: string
@@ -2340,6 +2403,7 @@ components:
               - fire
               - fire-dry-run
               - sign-in
+              - catch-up
               - dismiss
               - edit
               - delete
@@ -2362,6 +2426,9 @@ components:
         catchUpWindow:
           description: CatchUpWindow is how far back an occurrence can be a gap (stands-alone only).
           type: string
+        catchingUp:
+          $ref: '#/components/schemas/RunStatusCatchingUp'
+          description: CatchingUp is its catch-up while one runs, as run status has it.
         description:
           description: Description is what its file says it does.
           type: string
@@ -2651,6 +2718,25 @@ components:
         - busy
         - routines
       type: object
+    RunStatusCatchingUp:
+      additionalProperties: false
+      description: 'CatchingUp is a catch-up under way: of the gaps it took, how many were caught up (Done), failed again (Failed) and are still to run (Left).'
+      properties:
+        done:
+          type: integer
+        failed:
+          type: integer
+        left:
+          type: integer
+        startedAt:
+          format: date-time
+          type: string
+      required:
+        - startedAt
+        - done
+        - failed
+        - left
+      type: object
     RunStatusGap:
       additionalProperties: false
       description: 'Gap is an occurrence of a routine or a hook whose runs stand alone, within its catch-up window, with no successful run: missed, failed, needing a sign-in or skipped for the usage limit, and neither caught up nor dismissed.'
@@ -2793,6 +2879,11 @@ components:
       additionalProperties: false
       description: Routine is one routine's entry.
       properties:
+        catchingUp:
+          $ref: '#/components/schemas/RunStatusCatchingUp'
+          description: |-
+            CatchingUp is its catch-up while one runs (`catch-up`); absent
+            otherwise.
         enabled:
           type: boolean
         gaps:
@@ -3239,6 +3330,8 @@ components:
         backend:
           description: Backend is what ran it (an llm.backend value), when it got as far as the model.
           type: string
+        catchUp:
+          type: boolean
         costUsd:
           description: |-
             CostUSD is the run's cost at API list prices: runs on Anthropic's API only (a Claude

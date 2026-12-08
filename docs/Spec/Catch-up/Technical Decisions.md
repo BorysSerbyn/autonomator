@@ -34,5 +34,11 @@ Writing a thousand small records is cheap, so the cap is generous: it only stops
 ### Rejected
 - **No cap**: an every-minute routine away for two weeks would write twenty thousand records in one pass
 
+## Decision: a catch-up's end opens its gaps through show-run
+Its notification is about a routine or a hook, like a failure's, so a click answers `show-run` for it, with `gaps` true saying to open its screen on its gaps. A frontend that doesn't know `gaps` still opens the right screen.
+
+### Rejected
+- **A new click action (`show-gaps`)**: a frontend that doesn't know it would open nothing
+
 ## Decision: a held-back run is a gap; a success closes its occurrence for good
 A run held back by the usage limit leaves its result missing as surely as a miss does. Once an occurrence has succeeded (or been dismissed), nothing later says its result is missing: a watcher printing an old event again, after it forgot it, mustn't reopen it.

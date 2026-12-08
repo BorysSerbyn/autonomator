@@ -143,6 +143,11 @@ func (l Layout) RoutineLock(routine string) string {
 	return filepath.Join(l.Locks(), "routine-"+routine+".lock")
 }
 
+// CatchUpLock is held by a routine's (or a hook's) catch-up while it runs.
+func (l Layout) CatchUpLock(name string) string {
+	return filepath.Join(l.Locks(), "catch-up-"+name+".lock")
+}
+
 // UpdateAuto is what automatic updates keep between the scheduler's passes.
 func (l Layout) UpdateAuto() string { return l.in("update-auto.json") }
 

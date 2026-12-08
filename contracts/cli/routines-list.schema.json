@@ -82,6 +82,32 @@
         "type": "integer",
         "description": "Gaps is how many gaps it has (stands-alone only), as run status has them."
       },
+      "catchingUp": {
+        "properties": {
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "done": {
+            "type": "integer"
+          },
+          "failed": {
+            "type": "integer"
+          },
+          "left": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "startedAt",
+          "done",
+          "failed",
+          "left"
+        ],
+        "description": "CatchingUp is its catch-up while one runs, as run status has it."
+      },
       "effort": {
         "type": "string",
         "description": "Effort is the routine's effort setting (\"default\" leaves it to the\nbackend); empty for a program."
@@ -222,6 +248,7 @@
             "fire",
             "fire-dry-run",
             "sign-in",
+            "catch-up",
             "dismiss",
             "edit",
             "delete"
