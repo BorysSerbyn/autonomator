@@ -32,6 +32,9 @@ struct HookDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header
+                if let progress = model.catchingUp {
+                    CatchingUpCard(progress: progress)
+                }
                 if let error = model.actionError { RowError(message: error) }
                 ExportLogsStatus(report: model.bugReport)
                 if let error = model.loadError, model.detail == nil {
@@ -49,6 +52,7 @@ struct HookDetailView: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
+                .modifier(ResolvePresenter(resolve: model.resolve, gaps: model.gaps, can: model.can))
                 .frame(maxWidth: 420)
                 .frame(maxWidth: .infinity)
                 switch model.tab {
@@ -76,18 +80,10 @@ struct HookDetailView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 12) {
-            HealthDot(health: model.health, size: 12)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(model.name).font(.title2.weight(.semibold))
-                if let summary = model.summary {
-                    Text(summary)
-                        .font(.subheadline)
-                        .foregroundStyle(model.health == "error" ? Color.red : Color.secondary)
-                        .textSelection(.enabled)
-                }
-            }
-            Spacer(minLength: 12)
+        DetailHeader(
+            name: model.name, health: model.health, summary: model.summary,
+            gaps: model.resolvable ? model.gaps : nil
+        ) {
             controls.disabled(model.working || model.detail == nil)
         }
         // On the header, not beside Fire…'s: two sheets on one view clash.
@@ -117,6 +113,9 @@ struct HookDetailView: View {
             .offered(
                 model.can("fire") || model.can("fire-dry-run"), on: model.detail,
                 help: "Fire with a sample event: run it now, as a dry run or for real, as its watcher's event would")
+        }
+        if model.resolvable {
+            ResolveButton(resolve: model.resolve)
         }
         if let detail = model.detail {
             StateToggle(
@@ -272,7 +271,8 @@ struct HookOverview: View {
                 Text("Never").foregroundStyle(.secondary)
             }
         }
-        .padding(.bottom, 4)
+        EachRunRow(eachRun: model.detail?.eachRunName, window: model.detail?.catchUpWindow)
+        Spacer().frame(height: 4)
     }
 }
 

@@ -32,6 +32,8 @@ func TestTheArgumentsNameAWindow(t *testing.T) {
 		{[]string{"watcher", "cal"}, tray.Window{Kind: tray.WatcherWindow, Routine: "cal"}, true},
 		{[]string{"routine", "standup", "run", "r-42"}, tray.Window{Kind: tray.RoutineWindow, Routine: "standup", Run: "r-42"}, true},
 		{[]string{"hook", "open-meet", "run", "r-7"}, tray.Window{Kind: tray.HookWindow, Routine: "open-meet", Run: "r-7"}, true},
+		{[]string{"hook", "open-meet", "gaps"}, tray.Window{Kind: tray.HookWindow, Routine: "open-meet", Gaps: true}, true},
+		{[]string{"watcher", "cal", "gaps"}, tray.Window{}, false},
 		{[]string{"watcher", "cal", "run", "r-7"}, tray.Window{}, false},
 		{[]string{"routine", "standup", "run"}, tray.Window{}, false},
 		{[]string{"hook"}, tray.Window{}, false},
@@ -55,7 +57,7 @@ func TestTheArgumentsNameAWindow(t *testing.T) {
 // arguments as one line of JSON: the window still shows that screen.
 func TestAnOlderStartHandsItsScreenToTheWindow(t *testing.T) {
 	for _, args := range [][]string{
-		{"setup"}, {"routine", "my report"}, {"hook", "open-meet", "review"}, {"routine", "standup", "run", "r-42"},
+		{"setup"}, {"routine", "my report"}, {"hook", "open-meet", "review"}, {"routine", "standup", "run", "r-42"}, {"routine", "standup", "gaps"},
 	} {
 		b, _ := json.Marshal(args)
 		want, _ := window(args)

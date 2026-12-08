@@ -30,6 +30,9 @@ struct RoutineDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header
+                if let progress = model.catchingUp {
+                    CatchingUpCard(progress: progress)
+                }
                 if let error = model.actionError { RowError(message: error) }
                 ExportLogsStatus(report: model.bugReport)
                 if let error = model.loadError, model.detail == nil {
@@ -47,6 +50,7 @@ struct RoutineDetailView: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
+                .modifier(ResolvePresenter(resolve: model.resolve, gaps: model.gaps, can: model.can))
                 .frame(maxWidth: 420)
                 .frame(maxWidth: .infinity)
                 switch model.tab {
@@ -78,18 +82,10 @@ struct RoutineDetailView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 12) {
-            HealthDot(health: model.health, size: 12)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(model.name).font(.title2.weight(.semibold))
-                if let summary = model.summary {
-                    Text(summary)
-                        .font(.subheadline)
-                        .foregroundStyle(model.health == "error" ? Color.red : Color.secondary)
-                        .textSelection(.enabled)
-                }
-            }
-            Spacer(minLength: 12)
+        DetailHeader(
+            name: model.name, health: model.health, summary: model.summary,
+            gaps: model.resolvable ? model.gaps : nil
+        ) {
             controls.disabled(model.working || model.detail == nil)
         }
     }
@@ -123,6 +119,9 @@ struct RoutineDetailView: View {
             }
             .fixedSize()
             .offered(model.can("run") || model.can("dry-run"), on: model.detail, help: runHelp)
+        }
+        if model.resolvable {
+            ResolveButton(resolve: model.resolve)
         }
         if let detail = model.detail {
             StateToggle(
@@ -228,7 +227,8 @@ struct RoutineOverview: View {
                 Text("None").foregroundStyle(.secondary)
             }
         }
-        .padding(.bottom, 4)
+        EachRunRow(eachRun: model.detail?.eachRunName, window: model.detail?.catchUpWindow)
+        Spacer().frame(height: 4)
     }
 }
 

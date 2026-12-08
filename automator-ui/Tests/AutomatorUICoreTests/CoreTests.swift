@@ -538,7 +538,7 @@ private func loggingCLI(reply: String) throws -> (CLI, URL) {
 
 /// A stand-in CLI answering each command (by its arguments) from `replies`
 /// ("!message": the core's error), logging what it's given; others get {}.
-private func scriptedCLI(_ replies: [String: String]) throws -> (CLI, URL) {
+func scriptedCLI(_ replies: [String: String]) throws -> (CLI, URL) {
     let dir = FileManager.default.temporaryDirectory.appending(path: "automator-ui-test-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     let log = dir.appending(path: "log")

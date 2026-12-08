@@ -63,6 +63,7 @@ extension RunStatusReason {
         /// A routine's window, on its run if it names one (a run that
         /// failed); with none, nothing ran (it isn't trusted, say).
         case routine(String, run: String?)
+        case gaps(String, hook: Bool)
         case remotes
     }
 
@@ -72,6 +73,7 @@ extension RunStatusReason {
         if setup == true { return .setup }
         if let watcher, !watcher.isEmpty { return .watcher(watcher) }
         guard let routine, !routine.isEmpty else { return remote?.isEmpty == false ? .remotes : nil }
+        if gaps == true { return .gaps(routine, hook: hook == true) }
         let run = run?.isEmpty == false ? run : nil
         return hook == true ? .hook(routine, run: run) : .routine(routine, run: run)
     }
@@ -81,11 +83,11 @@ extension RunStatusReason {
     public var isFailed: Bool { failed == true }
 
     /// The dot before it in the menu: red for a failed run, yellow for
-    /// notifications needing acknowledgement (what makes the status
-    /// attention, yellow); none for the others.
+    /// notifications needing acknowledgement and for missed occurrences
+    /// (what makes the status attention, yellow); none for the others.
     public var dot: RunStatus.Light? {
         if isFailed { return .red }
-        if acknowledge == true { return .yellow }
+        if acknowledge == true || gaps == true { return .yellow }
         return nil
     }
 }

@@ -140,6 +140,9 @@ func (h *runHistory) row(run cli.RunSummary) fyne.CanvasObject {
 	if run.Trigger != "" {
 		line.Add(tag(run.Trigger, ""))
 	}
+	if run.Dismissed {
+		line.Add(tag("dismissed", ""))
+	}
 	left := container.NewVBox(line)
 	if run.Reason != "" {
 		reason := quiet(run.Reason)

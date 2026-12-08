@@ -51,6 +51,7 @@ type Hook struct {
 	// the hook is read, if it needs turning on (from the menu, a reason).
 	turnOn           *turnOn
 	reviewWhenLoaded bool
+	resolve          *resolve
 	// granter is Grant… for the permissions it needs; watchingPermissions,
 	// whether it's read again while one isn't allowed.
 	granter             *granter
@@ -90,6 +91,7 @@ func NewHook(c cli.CLI, win fyne.Window, async Async, name string, deleted func(
 	h.granter = newGranter(c, async, h.refresh, h.loadDetail)
 	h.bugs = newBugReporter(c, win, async, name, true, h.refresh, func(msg string) { h.actionError = msg; h.refresh() })
 	h.confirm = confirmDialog(win)
+	h.resolve = newResolve(c, win, async, name, true, h.can, h.Load)
 	h.scroll = container.NewVScroll(container.NewVBox())
 	h.refresh()
 	return h
@@ -110,7 +112,10 @@ func (h *Hook) lastRun() *cli.LastRun {
 	return nil
 }
 
-func (h *Hook) running() bool { return h.lastRun().InProgress() }
+func (h *Hook) running() bool {
+	_, catchingUp := h.occurrences()
+	return catchingUp != nil || h.lastRun().InProgress()
+}
 
 func (h *Hook) can(action string) bool { return h.detail != nil && h.detail.Can(action) }
 
@@ -144,7 +149,7 @@ func (h *Hook) Update(s *cli.RunStatus) {
 	}
 	h.pending.settle()
 	h.refresh()
-	if !sameRun(before.LastRun, after.LastRun) || before.Problem != after.Problem || rows {
+	if !sameRun(before.LastRun, after.LastRun) || before.Problem != after.Problem || rows || occurrencesChanged(before, after) {
 		h.loadDetail()
 		h.history.load()
 		h.turnOn.statusChanged()
@@ -187,6 +192,7 @@ func (h *Hook) read(local func()) {
 						h.turnOn.start()
 					}
 				}
+				h.resolve.loaded()
 			}
 			h.refresh()
 		}
@@ -360,6 +366,16 @@ func (h *Hook) signIn() {
 	})
 }
 
+// Resolve opens Resolve Missed Occurrences… once it's read.
+func (h *Hook) Resolve() { h.resolve.request(h.detail != nil) }
+
+func (h *Hook) occurrences() (int, *cli.CatchingUp) {
+	if h.detail == nil {
+		return occurrences(h.entry(), nil)
+	}
+	return occurrences(h.entry(), &h.detail.Occurrences)
+}
+
 // Review opens its Turn On review, once it's read, if it needs turning on
 // (the window opened, or raised, from the menu or a reason).
 func (h *Hook) Review() {
@@ -406,6 +422,7 @@ func (h *Hook) refresh() {
 
 func (h *Hook) render() fyne.CanvasObject {
 	box := container.NewVBox(h.header())
+	box.Objects = append(box.Objects, h.resolve.status(h.occurrences())...)
 	if h.fireOpen {
 		box.Add(h.fireView())
 	}
@@ -454,7 +471,7 @@ func (h *Hook) header() fyne.CanvasObject {
 	if d := h.detail; d != nil && d.Remote != "" {
 		title.Add(remoteNote(d.Remote))
 	}
-	return container.NewBorder(nil, nil, padded(0, 0, 0, 2, healthDot(health, 12)), container.NewCenter(h.controls()), title)
+	return detailHeader(health, title, h.controls(), h.resolve.offered())
 }
 
 func (h *Hook) controls() fyne.CanvasObject {
@@ -465,6 +482,9 @@ func (h *Hook) controls() fyne.CanvasObject {
 		buttons = append(buttons, stop)
 	} else {
 		buttons = append(buttons, offer(widget.NewButtonWithIcon("Fire…", theme.MediaPlayIcon(), h.toggleFire), h.can("fire") || h.can("fire-dry-run")))
+	}
+	if h.resolve.offered() {
+		buttons = append(buttons, h.resolve.button())
 	}
 	if d := h.detail; d != nil {
 		buttons = append(buttons, toggle(h.can, h.pending, h.turnOn.start, h.setPaused))
@@ -600,6 +620,9 @@ func (h *Hook) statusRows() []fyne.CanvasObject {
 			content = append(content, withCopy(selectableQuiet(last.Reason), last.Reason))
 		}
 		rows = append(rows, infoRow("Last run", content...))
+	}
+	if d := h.detail; d != nil {
+		rows = append(rows, eachRunRows(d.Occurrences)...)
 	}
 	return append(rows, padded(0, 6, 0, 0, container.NewHBox()))
 }

@@ -18,7 +18,9 @@ Some routines and hooks redo the same thing each time (signing in, syncing a mir
 - **The catch-up window** (`catch-up-window`, default 14 days, set like its staleness) bounds them: older occurrences stay in its history but are no longer gaps
 - **A gap closes** when a run of that occurrence succeeds, or when I dismiss it: one gap, or all of them (turning yellow back to green), counted as done as a success would be, for good. Dismissing isn't a run: run listings don't show it, and a run whose occurrence I dismissed keeps its outcome, marked dismissed
 - **Starting afresh doesn't clear them**: when a permission change makes past outcomes stop counting, gaps still count, since the missing result is still missing
-- **Shown** on its screen: each gap, when it was due and its latest outcome and reason, with Dismiss and Dismiss all; and the number of gaps in its row
+- **Shown** on its screen: the number of gaps, with why it's yellow, beside **Resolve Missed Occurrences…** (next to Run and Pause), and the number of gaps in its row; its yellow reason in the menus opens its screen on it
+- **Resolve Missed Occurrences…** is one dialog: Catch Up and Dismiss side by side, what each does folded under them, and each opens its own dialog: the gaps it takes (each one's due time, latest outcome and reason) in a small table that scrolls, all of them (none is picked), and its confirm. Dismissing one gap is the CLI's (`dismiss <name> <occurrence>`)
+- **Its runs** are listed in time order like any other, catch-up runs among them; a run whose occurrence was dismissed keeps its outcome, marked dismissed
 
 ## Health
 - **Runs that supersede** keep today's rule: its health is its last run's
@@ -32,7 +34,8 @@ Some routines and hooks redo the same thing each time (signing in, syncing a mir
 - **One at a time, oldest first, in the background**: the gaps run one after another without me starting each, as the app's background work, so closing a window doesn't stop them. Each takes its turn by the routine's usual rules (the run queue for a routine in it; a routine never overlaps itself)
 - **A failure doesn't stop it**: every gap taken is tried; one that fails stays a gap with its new reason, and the rest go on
 - **When it's done**, one notification says how many were caught up and how many failed (and, when it was stopped, how many weren't run), opening its screen on its gaps. A catch-up run that fails doesn't turn it red: its last scheduled run's outcome still decides that
-- **Seeing it first**: `catch-up --dry-run` lists the gaps it would take, in order, without running them; the Catch up button shows the same list to confirm
+- **Seeing it first**: `catch-up --dry-run` lists the gaps it would take, in order, without running them; Catch Up's dialog shows the same list to confirm, with how many are left beyond it
+- **Progress**: while it runs, its screen shows how many were caught up, failed and are left, and Stop in place of Run
 - **Stopping**: stopping it ends the current run (recorded as stopped) and runs no more; the gaps not run stay gaps, and nothing is recorded for them
 - **The usage limit** doesn't hold catch-up back, as for a run I start; over the limit it warns first
 - **Offered only when there are gaps**, and on a remote's routine or hook as any other action is (not on the relay, which only shows its yellow and its number of gaps)

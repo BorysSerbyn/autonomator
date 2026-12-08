@@ -62,6 +62,7 @@ type HookInfo struct {
 	Health      string           `json:"health,omitempty"`
 	Summary     string           `json:"summary,omitempty"`
 	Actions     []string         `json:"actions,omitempty"`
+	Occurrences
 }
 
 // IsProgram is whether it's a program hook, not an LLM hook: it has no
@@ -77,6 +78,7 @@ type HookDetail struct {
 	HookInfo
 	Source  string       `json:"source"`
 	Watcher *WatcherInfo `json:"watcher,omitempty"`
+	GapList []Gap        `json:"gapList,omitempty"`
 }
 
 // WatcherInfo is a watcher (`watchers list --json`).

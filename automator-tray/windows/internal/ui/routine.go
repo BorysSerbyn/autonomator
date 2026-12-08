@@ -64,6 +64,7 @@ type Routine struct {
 	// the routine is read, if it needs turning on (from the menu, a reason).
 	turnOn           *turnOn
 	reviewWhenLoaded bool
+	resolve          *resolve
 	// granter is Grant… for the permissions it needs; watchingPermissions,
 	// whether it's read again while one isn't allowed.
 	granter             *granter
@@ -97,6 +98,7 @@ func NewRoutine(c cli.CLI, win fyne.Window, async Async, name string, deleted fu
 	r.granter = newGranter(c, async, r.refresh, r.loadDetail)
 	r.bugs = newBugReporter(c, win, async, name, false, r.refresh, func(msg string) { r.actionError = msg; r.refresh() })
 	r.confirm = confirmDialog(win)
+	r.resolve = newResolve(c, win, async, name, false, r.can, r.Load)
 	r.scroll = container.NewVScroll(container.NewVBox())
 	r.refresh()
 	return r
@@ -119,7 +121,10 @@ func (r *Routine) lastRun() *cli.LastRun {
 }
 
 // running is whether a run is going or waiting its turn: Stop replaces Run Now.
-func (r *Routine) running() bool { return r.lastRun().InProgress() }
+func (r *Routine) running() bool {
+	_, catchingUp := r.occurrences()
+	return catchingUp != nil || r.lastRun().InProgress()
+}
 
 func (r *Routine) can(action string) bool { return r.detail != nil && r.detail.Can(action) }
 
@@ -155,7 +160,7 @@ func (r *Routine) Update(s *cli.RunStatus) {
 	}
 	r.pending.settle()
 	r.refresh()
-	if !sameRun(before.LastRun, after.LastRun) || before.Problem != after.Problem || rows {
+	if !sameRun(before.LastRun, after.LastRun) || before.Problem != after.Problem || rows || occurrencesChanged(before, after) {
 		r.loadDetail()
 		r.history.load()
 		r.turnOn.statusChanged()
@@ -202,6 +207,7 @@ func (r *Routine) read(local func()) {
 						r.turnOn.start()
 					}
 				}
+				r.resolve.loaded()
 			}
 			r.refresh()
 		}
@@ -407,6 +413,16 @@ func signInRow(p *cli.ProgramInfo, signingIn bool, problem string, start func())
 	return box
 }
 
+// Resolve opens Resolve Missed Occurrences… once it's read.
+func (r *Routine) Resolve() { r.resolve.request(r.detail != nil) }
+
+func (r *Routine) occurrences() (int, *cli.CatchingUp) {
+	if r.detail == nil {
+		return occurrences(r.entry(), nil)
+	}
+	return occurrences(r.entry(), &r.detail.Occurrences)
+}
+
 // Review opens its Turn On review, once it's read, if it needs turning on
 // (the window opened, or raised, from the menu or a reason).
 func (r *Routine) Review() {
@@ -456,6 +472,7 @@ func (r *Routine) refresh() {
 
 func (r *Routine) render() fyne.CanvasObject {
 	box := container.NewVBox(r.header())
+	box.Objects = append(box.Objects, r.resolve.status(r.occurrences())...)
 	if d := r.detail; d != nil && d.Program != nil && !r.running() {
 		// What Dry Run does with a program depends on whether it writes.
 		note := widget.NewRichText(&widget.TextSegment{Text: dryRunNote(*d.Program), Style: widget.RichTextStyle{
@@ -508,7 +525,7 @@ func (r *Routine) header() fyne.CanvasObject {
 	if d := r.detail; d != nil && d.Remote != "" {
 		title.Add(remoteNote(d.Remote))
 	}
-	return container.NewBorder(nil, nil, padded(0, 0, 0, 2, healthDot(health, 12)), container.NewCenter(r.controls()), title)
+	return detailHeader(health, title, r.controls(), r.resolve.offered())
 }
 
 func (r *Routine) controls() fyne.CanvasObject {
@@ -520,6 +537,9 @@ func (r *Routine) controls() fyne.CanvasObject {
 	} else {
 		run := offer(widget.NewButtonWithIcon(r.pending.title("Run Now", "run"), theme.MediaPlayIcon(), func() { r.runNow(false) }), r.can("run"))
 		buttons = append(buttons, run, offer(widget.NewButton(r.pending.title("Dry Run", "dry-run"), func() { r.runNow(true) }), r.can("dry-run")))
+	}
+	if r.resolve.offered() {
+		buttons = append(buttons, r.resolve.button())
 	}
 	if d := r.detail; d != nil {
 		buttons = append(buttons, toggle(r.can, r.pending, r.turnOn.start, r.setPaused))
@@ -583,6 +603,9 @@ func (r *Routine) statusRows() []fyne.CanvasObject {
 		rows = append(rows, infoRow("Next run", widget.NewLabel(when(*next, r.now()))))
 	} else {
 		rows = append(rows, infoRow("Next run", quiet("None")))
+	}
+	if d := r.detail; d != nil {
+		rows = append(rows, eachRunRows(d.Occurrences)...)
 	}
 	return append(rows, padded(0, 6, 0, 0, container.NewHBox()))
 }

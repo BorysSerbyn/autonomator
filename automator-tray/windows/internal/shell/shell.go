@@ -35,6 +35,8 @@ type statusFollower interface{ Update(*cli.RunStatus) }
 // reviewer is a screen that can open its Turn On review.
 type reviewer interface{ Review() }
 
+type resolver interface{ Resolve() }
+
 // runShower is a screen that can show one of its runs.
 type runShower interface{ ShowRun(id string) }
 
@@ -271,6 +273,9 @@ func (s *Shell) load(d nav.Destination, w tray.Window) {
 	if r, ok := v.(runShower); ok && w.Run != "" {
 		r.ShowRun(w.Run)
 	}
+	if r, ok := v.(resolver); ok && w.Gaps {
+		r.Resolve()
+	}
 }
 
 // deleted: the screen closes (Back to what it was opened from), and the
@@ -332,9 +337,9 @@ func ClickWindow(click cli.ClickOutput) tray.Window {
 			break
 		}
 		if click.Hook {
-			return tray.Window{Kind: tray.HookWindow, Routine: click.Routine, Run: click.Run}
+			return tray.Window{Kind: tray.HookWindow, Routine: click.Routine, Run: click.Run, Gaps: click.Gaps}
 		}
-		return tray.Window{Kind: tray.RoutineWindow, Routine: click.Routine, Run: click.Run}
+		return tray.Window{Kind: tray.RoutineWindow, Routine: click.Routine, Run: click.Run, Gaps: click.Gaps}
 	case "show-watcher":
 		if click.Watcher != "" {
 			return tray.Window{Kind: tray.WatcherWindow, Routine: click.Watcher}

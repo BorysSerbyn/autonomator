@@ -14,7 +14,7 @@ final class RoutineMenuView: NSView {
     private let dot = NSView()
     private let onClick: () -> Void
 
-    /// health: the core's verdict (ok, error, none).
+    /// health: the core's verdict (ok, attention, error, none).
     init(name: String, summary: String?, health: String?, onClick: @escaping () -> Void) {
         self.onClick = onClick
         super.init(frame: NSRect(x: 0, y: 0, width: MenuTextView.menuWidth, height: Self.height))
@@ -27,6 +27,7 @@ final class RoutineMenuView: NSView {
         dot.layer?.backgroundColor =
             switch health {
             case "ok": NSColor.systemGreen.cgColor
+            case "attention": NSColor.systemYellow.cgColor
             case "error": NSColor.systemRed.cgColor
             default: NSColor.systemGray.cgColor
             }

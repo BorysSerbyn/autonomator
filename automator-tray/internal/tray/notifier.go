@@ -25,6 +25,7 @@ type Notifier struct {
 	// asking is whether the core is being asked for pending ones (one ask
 	// at a time).
 	asking bool
+	asked  sync.WaitGroup
 }
 
 // NewNotifier delivers c's notifications on desk.
@@ -41,8 +42,15 @@ func (n *Notifier) Deliver() {
 		return
 	}
 	n.asking = true
-	go n.deliver()
+	n.asked.Add(1)
+	go func() {
+		defer n.asked.Done()
+		n.deliver()
+	}()
 }
+
+// Wait waits for an ask under way to end.
+func (n *Notifier) Wait() { n.asked.Wait() }
 
 // deliver asks for the pending notifications, shows the ones not shown yet
 // and marks those shown delivered. Those the desktop didn't take stay pending.

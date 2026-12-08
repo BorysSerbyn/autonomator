@@ -360,6 +360,10 @@ func TestTypesMatchTheContracts(t *testing.T) {
 		"remotes-list.schema.json":        []RemoteInfo{},
 		"remotes-add.schema.json":         RemoteAdded{},
 		"remotes-check.schema.json":       RemotesCheck{},
+		"routines-catch-up.schema.json":   CatchUpOutput{},
+		"hooks-catch-up.schema.json":      CatchUpOutput{},
+		"routines-dismiss.schema.json":    Dismissed{},
+		"hooks-dismiss.schema.json":       Dismissed{},
 	} {
 		b, err := os.ReadFile(filepath.Join("..", "..", "..", "contracts", "cli", schema))
 		if err != nil {

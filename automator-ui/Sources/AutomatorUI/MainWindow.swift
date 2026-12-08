@@ -48,11 +48,12 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
     /// Opens a destination from outside the window (the menu, a
     /// notification, opening the app): in its section, the window in front.
     /// `run` shows one of a routine's or hook's runs; `review` its Turn On
-    /// review once it's read, if it needs turning on.
-    func show(_ destination: Destination, run: String? = nil, review: Bool = false) {
+    /// review once it's read, if it needs turning on; `gaps` Resolve Missed
+    /// Occurrences…, once it's read, if it has any.
+    func show(_ destination: Destination, run: String? = nil, review: Bool = false, gaps: Bool = false) {
         let opening = window == nil
         makeWindow()
-        go(to: destination, run: run, review: review) {
+        go(to: destination, run: run, review: review, gaps: gaps) {
             if opening { $0 = NavigationState(showing: destination) } else { $0.show(destination) }
         }
         bringToFront(window)
@@ -101,13 +102,13 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
     /// Where the window goes: the destination it opens is read (again, if
     /// it was open), with its run or review.
     private func go(
-        to destination: Destination, run: String? = nil, review: Bool = false,
+        to destination: Destination, run: String? = nil, review: Bool = false, gaps: Bool = false,
         _ change: (inout NavigationState) -> Void
     ) {
         var next = nav
         change(&next)
         apply(next, except: destination)
-        load(destination, run: run, review: review)
+        load(destination, run: run, review: review, gaps: gaps)
     }
 
     /// Moves to next: the models of what's open there made and read (but
@@ -184,7 +185,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
     }
 
     /// Reads what a destination shows (again), as opening its window did.
-    private func load(_ destination: Destination, run: String?, review: Bool) {
+    private func load(_ destination: Destination, run: String?, review: Bool, gaps: Bool = false) {
         switch destination {
         case .routines: routinesModel?.load()
         case .hooks: hooksModel?.load()
@@ -198,11 +199,13 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         case .routine(let name):
             guard let model = routineModels[name] else { return }
             if review { model.reviewWhenLoaded = true }
+            if gaps { model.resolveWhenLoaded = true }
             model.load()
             if let run { model.showRun(run) }
         case .hook(let name):
             guard let model = hookModels[name] else { return }
             if review { model.reviewWhenLoaded = true }
+            if gaps { model.resolveWhenLoaded = true }
             model.load()
             if let run { model.showRun(run) }
         case .watcher(let name): watcherModels[name]?.load()

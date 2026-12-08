@@ -48,6 +48,7 @@ type Reason struct {
 	// Setup is true when it's about setup's steps still to do (turning on
 	// what isn't trusted among them): choosing it opens setup.
 	Setup  bool   `json:"setup,omitempty"`
+	Gaps   bool   `json:"gaps,omitempty"`
 	Remote string `json:"remote,omitempty"`
 }
 
@@ -64,9 +65,19 @@ type RoutineStatus struct {
 	Health  string `json:"health,omitempty"`
 	Summary string `json:"summary,omitempty"`
 	// Problem says why it can't be scheduled.
-	Problem   string     `json:"problem,omitempty"`
-	NextRunAt *time.Time `json:"nextRunAt,omitempty"`
-	LastRun   *LastRun   `json:"lastRun,omitempty"`
+	Problem    string      `json:"problem,omitempty"`
+	NextRunAt  *time.Time  `json:"nextRunAt,omitempty"`
+	LastRun    *LastRun    `json:"lastRun,omitempty"`
+	Gaps       int         `json:"gaps,omitempty"`
+	CatchingUp *CatchingUp `json:"catchingUp,omitempty"`
+}
+
+// CatchingUp is a catch-up under way.
+type CatchingUp struct {
+	StartedAt time.Time `json:"startedAt"`
+	Done      int       `json:"done"`
+	Failed    int       `json:"failed"`
+	Left      int       `json:"left"`
 }
 
 // Routine is a routine's entry in the status (nil: none).
@@ -113,7 +124,8 @@ type Notification struct {
 	// Routine and Run are what it's about (Hook: Routine names a hook).
 	Routine string `json:"routine,omitempty"`
 	Run     string `json:"run,omitempty"`
-	Hook    bool   `json:"hook,omitempty"`
+	// Hook is true when Routine names a hook.
+	Hook bool `json:"hook,omitempty"`
 	// Acknowledge is true when it waits for me to acknowledge it, until
 	// AcknowledgedAt; Urgent breaks through do-not-disturb.
 	Acknowledge    bool       `json:"acknowledge,omitempty"`
@@ -141,8 +153,8 @@ type ClickOutput struct {
 	Action  string `json:"action"`
 	Routine string `json:"routine,omitempty"`
 	Run     string `json:"run,omitempty"`
-	// Hook is true when Routine names a hook.
 	Hook    bool   `json:"hook,omitempty"`
+	Gaps    bool   `json:"gaps,omitempty"`
 	Watcher string `json:"watcher,omitempty"`
 	// URL is what open-url opens (a link the notification is about).
 	URL string `json:"url,omitempty"`

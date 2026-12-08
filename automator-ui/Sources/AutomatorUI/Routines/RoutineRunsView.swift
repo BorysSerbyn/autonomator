@@ -74,6 +74,9 @@ struct RunRow: View {
                     Text(Formats.when(run.startedAt)).font(.body.weight(.medium))
                     OutcomeTag(outcome: run.outcome)
                     Tag(text: run.trigger)
+                    if run.dismissed == true {
+                        Tag(text: "dismissed").help("Its occurrence was dismissed: it no longer counts as missed")
+                    }
                 }
                 if let reason = run.reason, !reason.isEmpty {
                     Text(reason)

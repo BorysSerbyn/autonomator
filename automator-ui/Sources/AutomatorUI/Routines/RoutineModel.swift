@@ -65,6 +65,8 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
     /// Opened to turn it on (from the menu, a reason, a list's Turn On…):
     /// the review shows once it's read, if it needs turning on.
     var reviewWhenLoaded = false
+    let resolve: Resolve
+    var resolveWhenLoaded = false
     private var openedLatestRun = false
 
     init(name: String, cli: CLI, status: RunStatus?) {
@@ -72,10 +74,12 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
         self.cli = cli
         self.status = status
         turnOn = TurnOn(name: name, kind: .routine, cli: cli)
+        resolve = Resolve(name: name, kind: .routine, cli: cli)
         granter = PermissionGranter(cli: cli, app: AppInfo.name)
         bugReport = BugReport(name: name, kind: .routine, cli: cli)
         pendingChanges = pending.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
         turnOn.turnedOn = { [weak self] in self?.load() }
+        resolve.resolved = { [weak self] in self?.load() }
         turnOn.granter.openURL = { NSWorkspace.shared.open($0) }
         granter.openURL = { NSWorkspace.shared.open($0) }
         bugReport.reveal = { NSWorkspace.shared.activateFileViewerSelecting([$0]) }
@@ -88,13 +92,18 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
     var scheduleSetting: SettingState? { settings.first { $0._type == .cron } }
     var otherSettings: [SettingState] { settings.filter { $0._type != .cron } }
     /// A run in progress or waiting for its turn: Stop replaces Run Now.
-    var running: Bool { [.running, .queued].contains((entry?.lastRun ?? detail?.lastRun)?.outcome) }
+    var running: Bool {
+        catchingUp != nil || [.running, .queued].contains((entry?.lastRun ?? detail?.lastRun)?.outcome)
+    }
     /// A program: only LLM routines have memories.
     var isProgram: Bool { detail?.isProgram ?? false }
     /// The tabs it has.
     var tabs: [Tab] { Tab.allCases.filter { $0 != .memories || !isProgram } }
 
     func can(_ action: String) -> Bool { detail?.can(action) ?? false }
+    var resolvable: Bool { can("catch-up") || can("dismiss") }
+    var gaps: Int { entry?.gaps ?? detail?.gaps ?? 0 }
+    var catchingUp: CatchingUp? { entry != nil ? entry?.catchingUp : detail?.catchingUp }
     var health: String? { detail?.shownHealth(entry) ?? entry?.health }
     var summary: String? { detail?.shownSummary(entry) ?? entry?.summary }
 
@@ -111,6 +120,7 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
         let revisions = self.status?.rowsRevisions
         self.status = status
         if entry?.lastRun != before?.lastRun || entry?.problem != before?.problem || status?.rowsRevisions != revisions
+            || entry?.gaps != before?.gaps || (entry?.catchingUp == nil) != (before?.catchingUp == nil)
         {
             loadDetail()
             loadRuns()
@@ -151,6 +161,10 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
                 if reviewWhenLoaded {
                     reviewWhenLoaded = false
                     if detail.can("turn-on") { turnOn.start() }
+                }
+                if resolveWhenLoaded {
+                    resolveWhenLoaded = false
+                    if resolvable { resolve.start() }
                 }
             case .failure(let failure):
                 loadError = failure.message
