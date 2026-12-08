@@ -38,3 +38,6 @@ id_ed25519*
 
 # Logo build intermediates
 autonomator-ui/Resources/Logo/AppIcon.iconset/
+
+# My own instructions for Claude, not the project's (the skills in .claude/skills are)
+/CLAUDE.md
