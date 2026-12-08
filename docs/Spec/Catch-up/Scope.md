@@ -1,7 +1,7 @@
 Back to [[Home]]. The pages: [[Spec/Catch-up/Functional Requirements|Functional Requirements]] · [[Spec/Catch-up/Technical Requirements|Technical Requirements]] · [[Spec/Catch-up/Technical Decisions|Technical Decisions]]. The app: [[Spec/Scope|Scope]].
 
 ## What it is
-- **Each run**: each routine, program and hook says whether a run supersedes the previous ones or stands on its own
+- **Each run**: each routine (an LLM prompt or a program) and each hook says whether a run supersedes the previous ones or stands on its own
 - **Gaps**: for ones whose runs stand on their own, every missed or failed occurrence within a window is a gap, and gaps make it yellow once its last run works
 - **Catch up**: one action runs its oldest 20 gaps as they would have run, in background batches of 5, trying every one; gaps can also be dismissed
 

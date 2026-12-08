@@ -118,7 +118,7 @@ func newTemplatesInstallCmd() *cobra.Command {
 		Short: "Install a template: a routine, a program, a hook or a watcher; it starts off and untrusted",
 		Long: "A routine template is copied into the routines folder (never over an existing routine), its " +
 			"parameter values stored as routines.<name>.params.<param> settings. A program, hook or watcher template is " +
-			"added as `routines create --kind program`, `hooks add` or `watchers add` would add it, its parameter values " +
+			"added as `routines create`, `hooks add` or `watchers add` would add it, its parameter values " +
 			"filled into its description file, and its executable built first when it ships as source (the build's " +
 			"toolchain must be installed). A hook's watcher is installed with it from its template when it isn't there. " +
 			"Each starts off and untrusted (turn it on with `routines trust <name> --resume`, `hooks trust <name> --resume`). " +
