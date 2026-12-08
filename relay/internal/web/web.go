@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/relay/internal/auth"
+	"github.com/BorysSerbyn/autonomator/relay/internal/keeper"
+	pwa "github.com/BorysSerbyn/autonomator/relay/web"
 )
 
 // CookieName is the session cookie's name.
@@ -24,14 +26,41 @@ type Server struct {
 	Users    string
 	Sessions *auth.Sessions
 	Backoff  *auth.Backoff
+	Cores    *keeper.Keeper
+	// Ping is how often events say the relay is there (15 seconds unless set).
+	Ping   time.Duration
+	events hub
 }
 
-// Handler is the server's routes.
+// Handler is the server's routes: the app's files and the sign-in for
+// anyone, the API only for a session.
 func (s *Server) Handler() http.Handler {
+	api := http.NewServeMux()
+	api.HandleFunc("GET /api/cores", s.cores)
+	api.HandleFunc("GET /api/cores/{name}/routines", s.routines)
+	api.HandleFunc("GET /api/cores/{name}/hooks", s.hooks)
+	api.HandleFunc("GET /api/cores/{name}/runs", s.runs)
+	api.HandleFunc("GET /api/cores/{name}/runs/{id...}", s.run)
+	api.HandleFunc("GET /api/events", s.stream)
+	api.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusNotFound, problem{"no such API"})
+	})
+
 	mux := http.NewServeMux()
+	mux.Handle("/api/", s.signedIn(api))
 	mux.HandleFunc("POST /login", s.login)
 	mux.HandleFunc("POST /logout", s.logout)
-	mux.Handle("/api/", s.signedIn(http.NotFoundHandler()))
+	mux.HandleFunc("GET /login", func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, pwa.Files, "index.html") })
+	files := http.FileServerFS(pwa.Files)
+	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-cache")
+		files.ServeHTTP(w, r)
+	}))
 	return mux
 }
 

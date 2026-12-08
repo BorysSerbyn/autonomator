@@ -5,23 +5,10 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"strings"
 	"testing"
-	"time"
-)
 
-func contract(t *testing.T, name string) map[string]any {
-	t.Helper()
-	b, err := os.ReadFile(filepath.Join("..", "..", "..", "contracts", name))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var node map[string]any
-	if err := json.Unmarshal(b, &node); err != nil {
-		t.Fatal(err)
-	}
-	return node
-}
+	"github.com/BorysSerbyn/autonomator/relay/internal/contracttest"
+)
 
 // The relay's types read a core's JSON by the names contracts/ gives it:
 // each field is a property of its schema.
@@ -35,38 +22,8 @@ func TestTypesMatchTheContracts(t *testing.T) {
 		"cli/runs.schema.json":          Runs{},
 		"cli/runs-show.schema.json":     RunDetail{},
 	} {
-		checkFields(t, schema, reflect.TypeOf(v), contract(t, schema))
-	}
-}
-
-func checkFields(t *testing.T, where string, typ reflect.Type, node map[string]any) {
-	t.Helper()
-	for typ.Kind() == reflect.Slice || typ.Kind() == reflect.Pointer {
-		if typ.Kind() == reflect.Slice {
-			node, _ = node["items"].(map[string]any)
-		}
-		typ = typ.Elem()
-	}
-	if typ.Kind() != reflect.Struct || typ == reflect.TypeOf(time.Time{}) {
-		return
-	}
-	props, _ := node["properties"].(map[string]any)
-	for i := range typ.NumField() {
-		f := typ.Field(i)
-		if f.Anonymous {
-			checkFields(t, where, f.Type, node)
-			continue
-		}
-		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
-		if props[name] == true {
-			continue
-		}
-		prop, ok := props[name].(map[string]any)
-		if !ok {
-			t.Errorf("%s: no property %q (%s.%s)", where, name, typ.Name(), f.Name)
-			continue
-		}
-		checkFields(t, where+"."+name, f.Type, prop)
+		node := contracttest.Load(t, filepath.Join("..", "..", "..", "contracts", schema))
+		contracttest.Fields(t, schema, reflect.TypeOf(v), node, node)
 	}
 }
 

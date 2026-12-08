@@ -124,6 +124,7 @@ type Hook struct {
 	Name        string `json:"name"`
 	Kind        string `json:"kind,omitempty"`
 	Description string `json:"description,omitempty"`
+	Enabled     bool   `json:"enabled"`
 	On          On     `json:"on"`
 }
 
