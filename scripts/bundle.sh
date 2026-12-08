@@ -21,7 +21,7 @@ cp "$ui" "$app/Contents/MacOS/AutomatorUI"
 cp "$core" "$app/Contents/MacOS/$COMMAND"
 res="$app/Contents/Resources"
 cp "$logo/glyph.svg" "$logo/dot.svg" "$logo/AppIcon.icns" "$res/"
-# Routine templates, found by the core relative to its binary (the automator package's templatesDir).
+# Routine templates, found by the core relative to its binary (the autonomator package's templatesDir).
 if [ -d "$templates" ]; then cp -R "$templates" "$res/templates"; else mkdir "$res/templates"; fi
 cp "$scripts/install-app.sh" "$scripts/launchagent.plist.in" "$scripts/scheduler.plist.in" "$res/"
 cp "$env" "$res/install.env"

@@ -307,7 +307,7 @@ func recordPermissions(a *App, ev *events, now time.Time) {
 
 // PermissionsProbeEnv makes the app's binary, when it's set in its environment, print
 // what the OS allows it, as JSON, and exit, before anything else runs
-// (automator.Main): the scheduler's fresh check on every pass.
+// (autonomator.Main): the scheduler's fresh check on every pass.
 const PermissionsProbeEnv = "PA_PERMISSIONS_PROBE"
 
 // probeTimeout is how long one fresh check may take.

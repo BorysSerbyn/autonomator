@@ -1,4 +1,4 @@
-// Package automator turns the engine into one app: with its own names,
+// Package autonomator turns the engine into one app: with its own names,
 // identifiers, release source and plugins. cmd/autono is Autonomator;
 // another app imports this package (and pluginapi, for its
 // plugins), and its main package calls Main.
@@ -7,7 +7,7 @@
 // where the templates are packaged) is set at link time by the Makefile, with
 // -X on this package's unexported variables; an app's main package sets
 // nothing at link time.
-package automator
+package autonomator
 
 import (
 	"errors"
@@ -66,7 +66,7 @@ type App struct {
 }
 
 // The values the Makefile sets at link time, with -X
-// github.com/BorysSerbyn/autonomator/core/automator.<name>=<value>.
+// github.com/BorysSerbyn/autonomator/core/autonomator.<name>=<value>.
 // Empty means unset.
 var (
 	version      string // the build's version (scripts/version.sh)

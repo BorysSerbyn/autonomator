@@ -7,7 +7,7 @@ SHELL := /bin/bash
 # GO_DIR, MAIN, TEMPLATES, LOGO, BUNDLE_PREFIX, SOURCE_DIR, BUILD and VERSION.
 #
 # The app's installer. Its NAME, COMMAND and FOLDER name the app here as they
-# do in the binary (automator.App) and when installing, so they agree.
+# do in the binary (autonomator.App) and when installing, so they agree.
 INSTALL_SH    ?= $(CURDIR)/install.sh
 # The app's Windows installer, when it has a Windows version (experimental:
 # docs/Spec/Requirements/Technical/Distribution.md); an app without one makes no Windows package
@@ -79,13 +79,13 @@ DIST      := $(BUILD)/dist
 UI_SCRATCH := .build-release
 # Where swift build puts automator-ui (asked when bundling: it depends on the toolchain)
 UI_BIN     = $(shell cd automator-ui && swift build -c release --scratch-path $(UI_SCRATCH) --show-bin-path)/AutomatorUI
-# The build's values, set in the automator package (the binary's names are its automator.App)
-AUTOMATOR := github.com/BorysSerbyn/autonomator/core/automator
-COMMON_LDFLAGS := -s -w -X "$(AUTOMATOR).version=$(VERSION)" -X "$(AUTOMATOR).sourceDir=$(SOURCE_DIR)" \
-             -X "$(AUTOMATOR).bundlePrefix=$(BUNDLE_PREFIX)" -X "$(AUTOMATOR).releaseAPI=$(RELEASE_API)" \
-             -X "$(AUTOMATOR).releaseWeb=$(RELEASE_WEB)"
-LDFLAGS   := $(COMMON_LDFLAGS) -X "$(AUTOMATOR).templatesDir=../Resources/templates"
-LINUX_LDFLAGS := $(COMMON_LDFLAGS) -X "$(AUTOMATOR).templatesDir=../share/$(FOLDER)/templates"
+# The build's values, set in the autonomator package (the binary's names are its autonomator.App)
+AUTONOMATOR := github.com/BorysSerbyn/autonomator/core/autonomator
+COMMON_LDFLAGS := -s -w -X "$(AUTONOMATOR).version=$(VERSION)" -X "$(AUTONOMATOR).sourceDir=$(SOURCE_DIR)" \
+             -X "$(AUTONOMATOR).bundlePrefix=$(BUNDLE_PREFIX)" -X "$(AUTONOMATOR).releaseAPI=$(RELEASE_API)" \
+             -X "$(AUTONOMATOR).releaseWeb=$(RELEASE_WEB)"
+LDFLAGS   := $(COMMON_LDFLAGS) -X "$(AUTONOMATOR).templatesDir=../Resources/templates"
+LINUX_LDFLAGS := $(COMMON_LDFLAGS) -X "$(AUTONOMATOR).templatesDir=../share/$(FOLDER)/templates"
 
 # What the installer (scripts/install-app.sh) needs to know about the build
 define MACOS_INSTALL_ENV
