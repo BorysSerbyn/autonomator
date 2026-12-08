@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -60,6 +61,9 @@ type Entry struct {
 	Occurrence string `json:"occurrence,omitempty"`
 	// CatchUp is true for a run that caught up a gap (`catch-up`).
 	CatchUp bool `json:"catchUp,omitempty"`
+	// Resolved is true, when it's shown, for a run that didn't succeed
+	// whose occurrence I resolved since; never kept.
+	Resolved bool `json:"resolved,omitempty"`
 	// SessionID is the run's saved agent CLI session, if it kept one.
 	SessionID string `json:"sessionId,omitempty"`
 	// Folder is the folder the run worked in (where its session resumes
@@ -102,6 +106,7 @@ type Summary struct {
 	For        *time.Time        `json:"for,omitempty"`
 	Occurrence string            `json:"occurrence,omitempty"`
 	CatchUp    bool              `json:"catchUp,omitempty"`
+	Resolved   bool              `json:"resolved,omitempty"`
 	SessionID  string            `json:"sessionId,omitempty"`
 	Folder     string            `json:"folder,omitempty"`
 	StartedAt  time.Time         `json:"startedAt"`
@@ -252,7 +257,6 @@ type RunsPage struct {
 }
 
 // ListPage is List a page at a time: at most f.Limit runs, from just before the run before (the start when empty).
-// Dismissals aren't runs, so it leaves them out.
 func ListPage(dir string, f Filter, before string) (RunsPage, error) {
 	limit := f.Limit
 	f.Limit = 0
@@ -260,7 +264,6 @@ func ListPage(dir string, f Filter, before string) (RunsPage, error) {
 	if err != nil {
 		return RunsPage{}, err
 	}
-	all = withoutDismissals(all)
 	if before != "" {
 		i := slices.IndexFunc(all, func(s Summary) bool { return s.ID == before })
 		if i < 0 {
@@ -279,11 +282,6 @@ func ListPage(dir string, f Filter, before string) (RunsPage, error) {
 		p.Runs, p.More, p.Next = all[:limit], true, all[limit-1].ID
 	}
 	return p, nil
-}
-
-// withoutDismissals is runs without dismissals, which aren't runs.
-func withoutDismissals(runs []Summary) []Summary {
-	return slices.DeleteFunc(runs, func(r Summary) bool { return r.Outcome == runstatus.OutcomeDismissed })
 }
 
 // ErrNotFound means no run has that ID.
@@ -392,16 +390,16 @@ func read(path string) (*Entry, error) {
 }
 
 // Gaps are routine's (or a hook's) gaps among its records of occurrences
-// since a time, oldest first, the latest runstatus.MaxGaps: an occurrence is closed for good by a success
-// or a dismissal, and every other one recorded is a gap, its latest record
-// saying why.
-func Gaps(dir, routine string, since time.Time) ([]runstatus.Gap, error) {
+// since a time, oldest first, the latest runstatus.MaxGaps: an occurrence
+// is closed for good by a success or by being resolved, and every other one
+// recorded is a gap, its latest record saying why.
+func Gaps(dir, routine string, since time.Time, resolved map[string]time.Time) ([]runstatus.Gap, error) {
 	runs, err := List(dir, Filter{Routine: routine, Since: since})
 	if err != nil {
 		return nil, err
 	}
 	gaps := []runstatus.Gap{}
-	for _, g := range gapsIn(runs, since) {
+	for _, g := range gapsIn(runs, since, resolved) {
 		gaps = append(gaps, g)
 	}
 	slices.SortFunc(gaps, func(x, y runstatus.Gap) int {
@@ -411,9 +409,9 @@ func Gaps(dir, routine string, since time.Time) ([]runstatus.Gap, error) {
 }
 
 // Open are routine's occurrences at the times given, oldest first, that no
-// success or dismissal closed: each as its gap, or never run when it has no
-// record.
-func Open(dir, routine string, at []time.Time) ([]runstatus.Gap, error) {
+// success closed and that aren't resolved: each as its gap, or never run
+// when it has no record.
+func Open(dir, routine string, at []time.Time, resolved map[string]time.Time) ([]runstatus.Gap, error) {
 	if len(at) == 0 {
 		return []runstatus.Gap{}, nil
 	}
@@ -421,7 +419,7 @@ func Open(dir, routine string, at []time.Time) ([]runstatus.Gap, error) {
 	if err != nil {
 		return nil, err
 	}
-	gaps, closed := gapsIn(runs, at[0]), closedIn(runs)
+	gaps, closed := gapsIn(runs, at[0], resolved), closedIn(runs, resolved)
 	open := []runstatus.Gap{}
 	for _, t := range at {
 		occ := OccurrenceAt(t)
@@ -436,11 +434,14 @@ func Open(dir, routine string, at []time.Time) ([]runstatus.Gap, error) {
 	return open, nil
 }
 
-// closedIn are the occurrences runs closed: by a success or a dismissal.
-func closedIn(runs []Summary) map[string]bool {
+// closedIn are the occurrences closed: by a success among runs, or resolved.
+func closedIn(runs []Summary, resolved map[string]time.Time) map[string]bool {
 	closed := map[string]bool{}
+	for occ := range resolved {
+		closed[occ] = true
+	}
 	for _, r := range runs {
-		if r.Outcome == runstatus.OutcomeSuccess || r.Outcome == runstatus.OutcomeDismissed {
+		if r.Outcome == runstatus.OutcomeSuccess {
 			closed[r.Occurrence] = true
 		}
 	}
@@ -449,8 +450,8 @@ func closedIn(runs []Summary) map[string]bool {
 
 // gapsIn are the gaps among runs (newest first) of occurrences since a
 // time, by occurrence: each one not closed, as its latest record has it.
-func gapsIn(runs []Summary, since time.Time) map[string]runstatus.Gap {
-	closed := closedIn(runs)
+func gapsIn(runs []Summary, since time.Time, resolved map[string]time.Time) map[string]runstatus.Gap {
+	closed := closedIn(runs, resolved)
 	gaps := map[string]runstatus.Gap{}
 	for _, r := range runs {
 		at := r.StartedAt
@@ -463,6 +464,34 @@ func gapsIn(runs []Summary, since time.Time) map[string]runstatus.Gap {
 		gaps[r.Occurrence] = runstatus.Gap{Occurrence: r.Occurrence, At: at, Outcome: r.Outcome, Reason: r.Reason, Run: r.ID}
 	}
 	return gaps
+}
+
+// Resolved are the occurrences resolved in the file at path, by when: each
+// closed as a success closes one. A missing file has none.
+func Resolved(path string) (map[string]time.Time, error) {
+	resolved := map[string]time.Time{}
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return resolved, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return resolved, json.Unmarshal(b, &resolved)
+}
+
+// Resolve adds occurrences to the file at path, resolved at now, keeping
+// only those resolved since keep (older ones are past any window).
+func Resolve(path string, occurrences []string, now, keep time.Time) error {
+	resolved, err := Resolved(path)
+	if err != nil {
+		return err
+	}
+	maps.DeleteFunc(resolved, func(_ string, at time.Time) bool { return at.Before(keep) })
+	for _, occ := range occurrences {
+		resolved[occ] = now
+	}
+	return atomicfile.WriteJSON(path, resolved)
 }
 
 // Recorded says whether routine (or a hook) has a record of occurrence

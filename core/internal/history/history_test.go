@@ -88,7 +88,7 @@ func TestEmptyAndOldRecords(t *testing.T) {
 	}
 }
 
-// Per occurrence, success or a dismissal closes it, any other latest record
+// Per occurrence, success or resolving it closes it, any other latest record
 // is a gap, and only occurrences within the window count. A hook's
 // occurrence is its event.
 func TestGaps(t *testing.T) {
@@ -106,10 +106,9 @@ func TestGaps(t *testing.T) {
 	rec(day(-4), day(-1), runstatus.OutcomeSuccess) // run by hand as of it
 	rec(day(-3), day(-3), runstatus.OutcomeNeedsReauth)
 	rec(day(-2), day(-2), runstatus.OutcomeFailed)
-	rec(day(-2), day(0), runstatus.OutcomeDismissed)
 	rec(day(-1), day(-1), runstatus.OutcomeStopped)
 	rec(day(0), day(0), runstatus.OutcomeSuccess)
-	gaps, err := Gaps(dir, "timesheet", day(-14))
+	gaps, err := Gaps(dir, "timesheet", day(-14), map[string]time.Time{OccurrenceAt(day(-2)): t0})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +121,7 @@ func TestGaps(t *testing.T) {
 	if err := Save(dir, ev); err != nil {
 		t.Fatal(err)
 	}
-	if gaps, err := Gaps(dir, "triage", day(-14)); err != nil || len(gaps) != 1 || gaps[0].Occurrence != "mail:e1" {
+	if gaps, err := Gaps(dir, "triage", day(-14), nil); err != nil || len(gaps) != 1 || gaps[0].Occurrence != "mail:e1" {
 		t.Fatalf("a hook's gaps: %+v %v", gaps, err)
 	}
 }
@@ -256,7 +255,7 @@ func TestGapsClosedForGoodAndZones(t *testing.T) {
 	ev := []watchers.Event{{ID: "42", Watcher: "mail", At: at}}
 	save(Entry{Routine: "triage", Trigger: "event", Hook: true, For: &at, StartedAt: at, Outcome: runstatus.OutcomeSuccess, Events: ev})
 	save(Entry{Routine: "triage", Trigger: "event", Hook: true, For: &at, StartedAt: t0, Outcome: runstatus.OutcomeMissed, Events: ev})
-	if gaps, err := Gaps(dir, "triage", t0.AddDate(0, 0, -14)); err != nil || len(gaps) != 0 {
+	if gaps, err := Gaps(dir, "triage", t0.AddDate(0, 0, -14), nil); err != nil || len(gaps) != 0 {
 		t.Fatalf("hook: %+v %v", gaps, err)
 	}
 	if ok, err := Recorded(dir, "triage", "mail:42", at.Add(-Day)); err != nil || !ok {
@@ -268,28 +267,28 @@ func TestGapsClosedForGoodAndZones(t *testing.T) {
 		t.Fatalf("not UTC: %s", OccurrenceAt(at.In(paris)))
 	}
 	save(Entry{Routine: "sheet", Trigger: "schedule", For: &at, Occurrence: at.In(paris).Format(time.RFC3339), StartedAt: at, Outcome: runstatus.OutcomeFailed})
-	if gaps, err := Gaps(dir, "sheet", t0.AddDate(0, 0, -14)); err != nil || len(gaps) != 1 || gaps[0].Occurrence != OccurrenceAt(at) {
+	if gaps, err := Gaps(dir, "sheet", t0.AddDate(0, 0, -14), nil); err != nil || len(gaps) != 1 || gaps[0].Occurrence != OccurrenceAt(at) {
 		t.Fatalf("sheet: %+v %v", gaps, err)
 	}
 	save(Entry{Routine: "sheet", Trigger: "backfill", For: &at, Occurrence: OccurrenceAt(at), StartedAt: t0.Add(time.Minute), Outcome: runstatus.OutcomeSuccess})
-	if gaps, _ := Gaps(dir, "sheet", t0.AddDate(0, 0, -14)); len(gaps) != 0 {
+	if gaps, _ := Gaps(dir, "sheet", t0.AddDate(0, 0, -14), nil); len(gaps) != 0 {
 		t.Fatalf("an offset key didn't match the UTC one: %+v", gaps)
 	}
 }
 
-// Listing runs leaves dismissals out.
-func TestRunsWithoutDismissals(t *testing.T) {
-	dir := t.TempDir()
-	a := t0.Add(-48 * time.Hour)
-	for _, e := range []Entry{
-		{Routine: "sheet", For: &a, StartedAt: a, Outcome: runstatus.OutcomeFailed},
-		{Routine: "sheet", For: &a, StartedAt: t0, Outcome: runstatus.OutcomeDismissed},
-	} {
-		if err := Save(dir, e); err != nil {
-			t.Fatal(err)
-		}
+// Resolving keeps what was resolved since the cut-off, and adds to it.
+func TestResolve(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sheet.json")
+	if r, err := Resolved(path); err != nil || len(r) != 0 {
+		t.Fatalf("%v %v", r, err)
 	}
-	if page, err := ListPage(dir, Filter{Routine: "sheet"}, ""); err != nil || len(page.Runs) != 1 || page.Runs[0].Outcome != runstatus.OutcomeFailed {
-		t.Fatalf("%+v %v", page.Runs, err)
+	if err := Resolve(path, []string{"a"}, t0.Add(-48*time.Hour), time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Resolve(path, []string{"b"}, t0, t0.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := Resolved(path); err != nil || len(r) != 1 || !r["b"].Equal(t0) {
+		t.Fatalf("%v %v", r, err)
 	}
 }

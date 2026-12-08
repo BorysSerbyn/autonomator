@@ -199,7 +199,7 @@ var (
 		Name: "each-run", Type: TypeEnum, Default: EachRunSupersedes, Enum: []string{EachRunSupersedes, EachRunStandsAlone},
 		Description: "supersedes-previous: a run that works makes the earlier ones that didn't irrelevant (its health is its " +
 			"last run's). stands-alone: each run's result is its own, so every occurrence within its catch-up-window " +
-			"without a successful run is a gap, until a run of it succeeds or it's dismissed.",
+			"without a successful run is a gap, until a run of it succeeds or I resolve it.",
 	}
 	catchUpWindowField = RoutineField{
 		Name: "catch-up-window", Type: TypeDuration, Default: "14d",

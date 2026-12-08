@@ -41,7 +41,7 @@ func newRunsCmd() *cobra.Command {
 						return history.RunsPage{}, err
 					}
 				}
-				return history.ListPage(a.Layout.History(), f, before)
+				return a.RunsPage(f, before)
 			})
 			if err != nil {
 				return err
@@ -111,7 +111,7 @@ func newRunsShowCmd() *cobra.Command {
 		Short:       "Show one run in full: what it covered, how it ended, its tool calls and writes, and its final text (a program's: its exit code, summary and output)",
 		Args:        cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			e, err := remoteOr(cmd, a, args, func() (*history.Entry, error) { return history.Get(a.Layout.History(), args[0]) })
+			e, err := remoteOr(cmd, a, args, func() (*history.Entry, error) { return a.RunEntry(args[0]) })
 			if err != nil {
 				return err
 			}

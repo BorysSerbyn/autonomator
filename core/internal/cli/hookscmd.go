@@ -80,7 +80,7 @@ type HookInfo struct {
 	Health  runstatus.Health `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none"`
 	Summary string           `json:"summary,omitempty"`
 	// Actions are what this core takes on it now (sign-in: `auth login <name> --kind hook`).
-	Actions []string `json:"actions,omitempty" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=catch-up,enum=dismiss,enum=edit,enum=delete"`
+	Actions []string `json:"actions,omitempty" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=catch-up,enum=resolve,enum=edit,enum=delete"`
 	// Permissions are what the OS must allow it before it can work: its
 	// action's (an LLM hook's plugins', a program hook's own) and its
 	// watcher's, with what declares each and what the scheduler last found;
@@ -125,7 +125,7 @@ func newHooksCmd() *cobra.Command {
 			product.Command + " guide hooks`.",
 	}
 	cmd.AddCommand(newHooksListCmd(), newHooksShowCmd(), newHooksAddCmd(false), newHooksAddCmd(true), newHooksDeleteCmd(),
-		newHooksTrustCmd(), newHooksPauseCmd(false), newHooksPauseCmd(true), newHooksFireCmd(), newLogsCmd(true), newReportCmd(true), newCatchUpCmd(true), newDismissCmd(true))
+		newHooksTrustCmd(), newHooksPauseCmd(false), newHooksPauseCmd(true), newHooksFireCmd(), newLogsCmd(true), newReportCmd(true), newCatchUpCmd(true), newResolveCmd(true))
 	return cmd
 }
 

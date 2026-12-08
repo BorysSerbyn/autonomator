@@ -56,9 +56,6 @@ const (
 	OutcomeQueued Outcome = "queued"
 	// OutcomeStopped is a run stopped on request (`autono stop`); not a failure.
 	OutcomeStopped Outcome = "stopped"
-	// OutcomeDismissed is a gap I dismissed: a history record, never a run's
-	// outcome in run status.
-	OutcomeDismissed Outcome = "dismissed"
 )
 
 // MaxGaps is the most gaps one has: the latest, shown as "1000+" (the
@@ -75,7 +72,7 @@ func GapCount(n int) string {
 
 // Gap is an occurrence of a routine or a hook whose runs stand alone,
 // within its catch-up window, that no run succeeded at and I didn't
-// dismiss.
+// resolve.
 type Gap struct {
 	// Occurrence identifies it: a routine's scheduled time (RFC 3339), a
 	// hook's event (<watcher>:<event ID>).

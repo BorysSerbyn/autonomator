@@ -36,6 +36,9 @@
           "catchUp": {
             "type": "boolean"
           },
+          "resolved": {
+            "type": "boolean"
+          },
           "sessionId": {
             "type": "string"
           },

@@ -41,7 +41,7 @@ Its notification is about a routine or a hook, like a failure's, so a click answ
 - **A new click action (`show-gaps`)**: a frontend that doesn't know it would open nothing
 
 ## Decision: any occurrence without a success is a gap, whatever the reason
-A gap means a result is missing, and it's missing whether the run was missed, failed, needed a sign-in, was held back by the usage limit, was stopped, or never happened because the routine couldn't run (untrusted, a folder missing). So history and the scheduler record every occurrence the same way, and only a success or a dismissal closes one. The one exception is time while it's paused or off (`enabled` false), which is my choice not to run it, so it has no occurrences. Waiting to be trusted or turned on isn't modelled as off, so it leaves gaps. Once an occurrence has succeeded (or been dismissed), it's closed for good: a watcher printing an old event again, after it forgot it, mustn't reopen it.
+A gap means a result is missing, and it's missing whether the run was missed, failed, needed a sign-in, was held back by the usage limit, was stopped, or never happened because the routine couldn't run (untrusted, a folder missing). So history and the scheduler record every occurrence the same way, and only a success or resolving it closes one. The one exception is time while it's paused or off (`enabled` false), which is my choice not to run it, so it has no occurrences. Waiting to be trusted or turned on isn't modelled as off, so it leaves gaps. Once an occurrence has succeeded (or been resolved), it's closed for good: a watcher printing an old event again, after it forgot it, mustn't reopen it.
 
 ### Rejected
 - **Telling reasons apart** (stopped or skipped not gaps, can't-be-scheduled time as off, a slot within its staleness superseded by the next): each needs its own branch and its own question, and none changes that the result is missing
@@ -65,3 +65,9 @@ Computing a routine's gaps from its schedule would need, besides its records, wh
 
 ### Rejected
 - **Gaps computed from the schedule, an on/off log and the successes**: a new log of enabled and schedule changes, to save writing records the scheduler already knows about
+
+## Decision: resolving is kept apart from runs
+Resolving a gap says its result isn't missing, as a success would; it isn't a run, so it isn't a run record that listings would have to leave out. Each routine's and hook's resolutions are a small file of occurrences, read beside its records when gaps are worked out, and pruned to its window when written.
+
+### Rejected
+- **A record with an outcome of its own**: a run that never ran, in every listing of runs unless filtered out

@@ -123,7 +123,7 @@ var Fields = []Field{
 // program's and a program hook's file.
 var (
 	EachRunField = Field{"each-run", "enum", "supersedes-previous (the default: a run that works makes earlier failures irrelevant) " +
-		"or stands-alone (each run's result is its own: one that didn't succeed is a gap until caught up or dismissed)."}
+		"or stands-alone (each run's result is its own: one that didn't succeed is a gap until caught up or resolved)."}
 	CatchUpWindowField = Field{"catch-up-window", "duration", "How far back an occurrence without a successful run is a gap (stands-alone; default 14d)."}
 )
 

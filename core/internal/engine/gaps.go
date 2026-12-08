@@ -10,7 +10,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 )
 
 // Gaps are x's gaps now, oldest first: none when its runs supersede.
@@ -26,7 +25,11 @@ func (a *App) gapsOf(name string, c RunConfig, now time.Time) ([]runstatus.Gap, 
 	if !c.StandsAlone {
 		return nil, nil
 	}
-	return history.Gaps(a.Layout.History(), name, now.Add(-c.CatchUpWindow))
+	resolved, err := history.Resolved(a.Layout.Resolved(name))
+	if err != nil {
+		return nil, err
+	}
+	return history.Gaps(a.Layout.History(), name, now.Add(-c.CatchUpWindow), resolved)
 }
 
 // errSupersedes is why one whose runs supersede has no gaps to act on.
@@ -59,10 +62,10 @@ func syncGaps(a *App, name string, cfg *RunConfig) {
 	}
 }
 
-// Dismiss closes gaps of x without running them: the one at occurrence, or
-// (all) every one. Each is kept in its history as a dismissal (outcome
-// dismissed, its occurrence, when). It returns the gaps dismissed.
-func (a *App) Dismiss(x Runnable, occurrence string, all bool, now time.Time) ([]runstatus.Gap, error) {
+// Resolve closes gaps of x without running them, as a success would: the
+// one at occurrence, or (all) every one. They're kept apart from its runs
+// (Layout.Resolved). It returns the gaps resolved.
+func (a *App) Resolve(x Runnable, occurrence string, all bool, now time.Time) ([]runstatus.Gap, error) {
 	c, err := x.runConfig(a)
 	if err != nil {
 		return nil, err
@@ -87,17 +90,12 @@ func (a *App) Dismiss(x Runnable, occurrence string, all bool, now time.Time) ([
 		}
 		chosen = []runstatus.Gap{g}
 	}
-	_, hook := AsHook(x)
+	var occ []string
 	for _, g := range chosen {
-		at := g.At
-		e := history.Entry{
-			Routine: x.Name(), Kind: x.Kind().Written(), Trigger: trigger.Manual, For: &at, Occurrence: g.Occurrence,
-			StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeDismissed, Reason: "dismissed (was " + string(g.Outcome) + ")",
-			Hook: hook,
-		}
-		if err := history.Save(a.Layout.History(), e); err != nil {
-			return nil, err
-		}
+		occ = append(occ, g.Occurrence)
+	}
+	if err := history.Resolve(a.Layout.Resolved(x.Name()), occ, now, now.Add(-c.CatchUpWindow)); err != nil {
+		return nil, err
 	}
 	syncGaps(a, x.Name(), &c)
 	if chosen == nil {
@@ -145,4 +143,31 @@ func gapList(gaps []runstatus.Gap) string {
 		occ = append(occ, g.Occurrence)
 	}
 	return "its gaps: " + strings.Join(occ, ", ")
+}
+
+// RunsPage is history.ListPage's page, each run that didn't succeed marked
+// Resolved when its occurrence is.
+func (a *App) RunsPage(f history.Filter, before string) (history.RunsPage, error) {
+	page, err := history.ListPage(a.Layout.History(), f, before)
+	resolved := map[string]map[string]time.Time{}
+	for i, r := range page.Runs {
+		if _, ok := resolved[r.Routine]; !ok {
+			resolved[r.Routine], _ = history.Resolved(a.Layout.Resolved(r.Routine))
+		}
+		_, ok := resolved[r.Routine][r.Occurrence]
+		page.Runs[i].Resolved = ok && r.Outcome != runstatus.OutcomeSuccess
+	}
+	return page, err
+}
+
+// RunEntry is history.Get's run, marked Resolved when it didn't succeed and
+// its occurrence is.
+func (a *App) RunEntry(id string) (*history.Entry, error) {
+	e, err := history.Get(a.Layout.History(), id)
+	if err != nil || e.Outcome == runstatus.OutcomeSuccess {
+		return e, err
+	}
+	resolved, _ := history.Resolved(a.Layout.Resolved(e.Routine))
+	_, e.Resolved = resolved[e.Occurrence]
+	return e, nil
 }

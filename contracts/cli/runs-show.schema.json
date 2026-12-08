@@ -38,6 +38,10 @@
       "type": "boolean",
       "description": "CatchUp is true for a run that caught up a gap (`catch-up`)."
     },
+    "resolved": {
+      "type": "boolean",
+      "description": "Resolved is true, when it's shown, for a run that didn't succeed\nwhose occurrence I resolved since; never kept."
+    },
     "sessionId": {
       "type": "string",
       "description": "SessionID is the run's saved agent CLI session, if it kept one."

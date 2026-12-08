@@ -253,28 +253,6 @@ components:
         - after
         - applied
       type: object
-    Dismissed:
-      additionalProperties: false
-      description: Dismissed is the output of `routines dismiss` and `hooks dismiss --json`.
-      properties:
-        dismissed:
-          description: Dismissed are the gaps it dismissed, oldest first.
-          items:
-            $ref: '#/components/schemas/RunStatusGap'
-          type: array
-        gaps:
-          description: Gaps is how many gaps it has left.
-          type: integer
-        hook:
-          description: Hook is true when Routine names a hook.
-          type: boolean
-        routine:
-          type: string
-      required:
-        - routine
-        - dismissed
-        - gaps
-      type: object
     DoctorOutput:
       additionalProperties: false
       description: DoctorOutput is `doctor --json`.
@@ -355,6 +333,11 @@ components:
             starting it.
         reason:
           type: string
+        resolved:
+          description: |-
+            Resolved is true, when it's shown, for a run that didn't succeed
+            whose occurrence I resolved since; never kept.
+          type: boolean
         result:
           $ref: '#/components/schemas/Result'
           description: |-
@@ -625,7 +608,7 @@ components:
               - fire-dry-run
               - sign-in
               - catch-up
-              - dismiss
+              - resolve
               - edit
               - delete
             type: string
@@ -792,7 +775,7 @@ components:
               - fire-dry-run
               - sign-in
               - catch-up
-              - dismiss
+              - resolve
               - edit
               - delete
             type: string
@@ -2074,6 +2057,28 @@ components:
         - body
         - opened
       type: object
+    Resolved:
+      additionalProperties: false
+      description: Resolved is the output of `routines resolve` and `hooks resolve --json`.
+      properties:
+        gaps:
+          description: Gaps is how many gaps it has left.
+          type: integer
+        hook:
+          description: Hook is true when Routine names a hook.
+          type: boolean
+        resolved:
+          description: Resolved are the gaps it resolved, oldest first.
+          items:
+            $ref: '#/components/schemas/RunStatusGap'
+          type: array
+        routine:
+          type: string
+      required:
+        - routine
+        - resolved
+        - gaps
+      type: object
     Result:
       additionalProperties: false
       description: Result of a run.
@@ -2220,7 +2225,7 @@ components:
               - fire-dry-run
               - sign-in
               - catch-up
-              - dismiss
+              - resolve
               - edit
               - delete
             type: string
@@ -2406,7 +2411,7 @@ components:
               - fire-dry-run
               - sign-in
               - catch-up
-              - dismiss
+              - resolve
               - edit
               - delete
             type: string
@@ -2741,7 +2746,7 @@ components:
       type: object
     RunStatusGap:
       additionalProperties: false
-      description: Gap is an occurrence of a routine or a hook whose runs stand alone, within its catch-up window, that no run succeeded at and I didn't dismiss.
+      description: Gap is an occurrence of a routine or a hook whose runs stand alone, within its catch-up window, that no run succeeded at and I didn't resolve.
       properties:
         at:
           description: 'At is when it was due: the slot, or the event''s time.'
@@ -3365,6 +3370,8 @@ components:
           type: string
         reason:
           type: string
+        resolved:
+          type: boolean
         routine:
           type: string
         sessionId:

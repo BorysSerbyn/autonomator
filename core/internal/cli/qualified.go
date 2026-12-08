@@ -109,7 +109,7 @@ const (
 type rowState struct {
 	kind                            rowKind
 	enabled, trusted, turnOn, login bool
-	// gaps: it has gaps to catch up or dismiss; catchingUp: a catch-up
+	// gaps: it has gaps to catch up or resolve; catchingUp: a catch-up
 	// of it runs.
 	gaps, catchingUp bool
 }
@@ -133,7 +133,7 @@ var rowActions = []rowAction{
 	{"fire-dry-run", [3]string{"", "hooks fire", ""}, false},
 	{"sign-in", [3]string{"auth login", "auth login", "auth login"}, false},
 	{"catch-up", [3]string{"routines catch-up", "hooks catch-up", ""}, false},
-	{"dismiss", [3]string{"routines dismiss", "hooks dismiss", ""}, false},
+	{"resolve", [3]string{"routines resolve", "hooks resolve", ""}, false},
 	{"edit", [3]string{"routines update", "hooks update", ""}, false},
 	{"delete", [3]string{"routines delete", "hooks delete", "watchers delete"}, false},
 }
@@ -154,7 +154,7 @@ func (o origin) actions(r rowState) []string {
 	var out []string
 	for _, ra := range rowActions {
 		command := ra.commands[r.kind]
-		if command != "" && (!ra.toggle || ra.name == o.toggle(r)) && (ra.name != "sign-in" || r.login) && (ra.name != "dismiss" || r.gaps) &&
+		if command != "" && (!ra.toggle || ra.name == o.toggle(r)) && (ra.name != "sign-in" || r.login) && (ra.name != "resolve" || r.gaps) &&
 			(ra.name != "catch-up" || r.gaps && !r.catchingUp) &&
 			(o.Remote == "" || o.State == runstatus.RemoteConnected && slices.Contains(remote.Commands(o.ReadOnly), command)) {
 			out = append(out, ra.name)
@@ -349,9 +349,9 @@ func qualify(o origin, v any) {
 		o.of(&v.Routine)
 		o.gaps(v.Gaps)
 		v.Log = ""
-	case *Dismissed:
+	case *Resolved:
 		o.of(&v.Routine)
-		o.gaps(v.Dismissed)
+		o.gaps(v.Resolved)
 	case *RoutineChange:
 		o.of(&v.Routine)
 		v.Path = ""
