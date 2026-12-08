@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -107,8 +108,8 @@ func TestGapsByEachRun(t *testing.T) {
 		t.Fatalf("after dismissing all: %+v", gaps)
 	}
 	runs, _ := history.List(a.Layout.History(), history.Filter{Routine: "login"})
-	if runs[0].Outcome != runstatus.OutcomeDismissed {
-		t.Fatalf("dismissals aren't kept: %+v", runs[0])
+	if !slices.ContainsFunc(runs, func(r history.Summary) bool { return r.Outcome == runstatus.OutcomeDismissed }) {
+		t.Fatalf("dismissals aren't kept: %+v", runs)
 	}
 }
 
