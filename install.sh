@@ -34,7 +34,7 @@ set -euo pipefail
 # The app: where its releases come from, the Apple team that signs the macOS
 # app, its name, its CLI's name, its folder name (its artifacts are
 # <FOLDER>-<version>-…) and whether its releases are public (1) or private
-# (empty). The binary says the same (automator.App) and the build reads the
+# (empty). The binary says the same (autonomator.App) and the build reads the
 # names from here (Makefile).
 REPO=BorysSerbyn/autonomator
 TEAM_ID=

@@ -1,4 +1,4 @@
-package automator
+package autonomator
 
 import (
 	"strings"

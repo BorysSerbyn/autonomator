@@ -1,6 +1,6 @@
 // Package product is what makes this build one app: its names, its
 // identifiers, where its updates come from, and its build metadata. The
-// public automator package sets it once, before anything runs (automator.Main);
+// public autonomator package sets it once, before anything runs (autonomator.Main);
 // the defaults are Autonomator's, which tests see.
 package product
 
