@@ -41,11 +41,12 @@ type Info struct {
 
 // Describe says what a cron expression means, with its next n times after now.
 func Describe(expr string, now time.Time, n int) (Info, error) {
-	if err := occurrence.Valid(expr); err != nil {
+	future, err := occurrence.Future(expr, now)
+	if err != nil {
 		return Info{}, fmt.Errorf("not a valid schedule %q: %w", expr, err)
 	}
 	info := Info{Cron: expr, Text: Text(expr), Picker: FromCron(expr), Next: []time.Time{}}
-	for o := range occurrence.Future(expr, now) {
+	for o := range future {
 		if len(info.Next) == n {
 			break
 		}

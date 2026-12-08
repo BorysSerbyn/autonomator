@@ -10,7 +10,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -262,13 +261,10 @@ func printGaps(out io.Writer, gaps []runstatus.Gap) {
 	}
 }
 
-// gapLine is a gap in words: when it was due, its occurrence (a hook's
-// event), what happened and its run.
+// gapLine is a gap in words: when it was due, its occurrence (as dismiss
+// takes it), what happened and its run.
 func gapLine(g runstatus.Gap) string {
-	line := g.At.Local().Format("Mon 2 Jan 15:04")
-	if g.Trigger == occurrence.Event {
-		line += "  " + g.Occurrence
-	}
+	line := g.At.Local().Format("Mon 2 Jan 15:04") + "  " + g.Occurrence
 	line += "  " + cmp.Or(string(g.Outcome), "not run yet")
 	if g.Reason != "" && g.Outcome != "" {
 		line += "  " + g.Reason

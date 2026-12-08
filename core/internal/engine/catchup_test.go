@@ -182,6 +182,7 @@ func TestCatchUpHookReplaysAndStaysGreen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	turnOn(t, a, "notes", "", time.Now().Add(-2*time.Hour))
 	for _, id := range []string{"m1", "m2", "m3"} {
 		ev := watchers.Event{ID: id, Type: "meeting.started", Watcher: "cal", At: time.Now().Add(-time.Hour), Data: map[string]any{"title": id}}
 		outcome := runstatus.OutcomeFailed

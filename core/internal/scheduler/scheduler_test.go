@@ -276,11 +276,11 @@ func TestDropWaiting(t *testing.T) {
 }
 
 // A routine's occurrences are its schedule's while it was on: from when it was
-// first turned on (an occurrence within its staleness before included), less the
-// time it was paused, afresh when its schedule changes; one never turned on
-// has none.
+// first turned on (not one before, within its staleness or not), less the
+// time it was paused, afresh when its schedule changes or its runs come to
+// stand alone; one never turned on, or whose runs supersede, has none.
 func TestOccurrencesWhileOn(t *testing.T) {
-	daily := Job{Name: "sheet", Schedule: "0 9 * * *", Staleness: time.Hour, Enabled: false, Window: 14 * 24 * time.Hour}
+	daily := Job{Name: "sheet", Schedule: "0 9 * * *", Staleness: time.Hour, Enabled: false, Window: 14 * 24 * time.Hour, StandsAlone: true}
 	h := newHarness(t, "2026-11-16 08:00")
 	h.jobs = []Job{daily}
 	occurrences := func(now string) string {
@@ -301,14 +301,14 @@ func TestOccurrencesWhileOn(t *testing.T) {
 	}
 	daily.Enabled = true
 	h.jobs = []Job{daily}
-	h.tick(t, "2026-11-16 09:30") // Mon: on, its occurrence within staleness runs
+	h.tick(t, "2026-11-16 09:30") // Mon: on after its occurrence
 	paused := daily
 	paused.Enabled = false
 	h.jobs = []Job{paused}
 	h.tick(t, "2026-11-17 08:00") // Tue's and Wed's occurrences paused
 	h.jobs = []Job{daily}
 	h.tick(t, "2026-11-19 08:00")
-	if got := occurrences("2026-11-20 10:00"); got != "Mon Thu Fri" {
+	if got := occurrences("2026-11-20 10:00"); got != "Thu Fri" {
 		t.Fatalf("occurrences: %q", got)
 	}
 	daily.Schedule = "0 10 * * *"
@@ -316,5 +316,17 @@ func TestOccurrencesWhileOn(t *testing.T) {
 	h.tick(t, "2026-11-21 12:00")
 	if got := occurrences("2026-11-22 12:00"); got != "Sun" {
 		t.Fatalf("after a schedule change: %q", got)
+	}
+	daily.StandsAlone = false
+	h.jobs = []Job{daily}
+	h.tick(t, "2026-11-23 12:00")
+	if got := occurrences("2026-11-23 12:00"); got != "false <nil>" {
+		t.Fatalf("superseding: %q", got)
+	}
+	daily.StandsAlone = true
+	h.jobs = []Job{daily}
+	h.tick(t, "2026-11-24 09:30")
+	if got := occurrences("2026-11-25 12:00"); got != "Tue Wed" {
+		t.Fatalf("standing alone again: %q", got)
 	}
 }

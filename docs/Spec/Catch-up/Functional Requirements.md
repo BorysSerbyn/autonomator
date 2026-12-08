@@ -12,9 +12,9 @@ Some routines and hooks redo the same thing each time (signing in, syncing a mir
 - **Shown** on its screen beside its schedule (or what it acts on), in words: "Each run replaces the last" or "Each run stands on its own"
 
 ## Gaps
-- **Every occurrence counts** for one whose runs stand alone: one it didn't run, and one whose run didn't succeed, is a gap. It has at most its latest 1000 gaps, shown as "1000+"
-- **Paused, off or not yet turned on**: that time has no occurrences, so no gaps; once it's on, whatever keeps it from running leaves them
-- **Changing its schedule starts afresh**: the occurrences of its schedule before don't count, only those since
+- **Every occurrence counts** for one whose runs stand alone: one it didn't run, and one whose run didn't succeed, is a gap. It has at most its latest 1000 gaps, shown as "1000+": older ones, backfilled ones included, aren't shown or caught up until newer ones close
+- **Paused, off or not yet turned on**: that time has no occurrences, so no gaps; once it's on, whatever keeps it from running leaves them. Pausing and resuming keeps the gaps from before
+- **Turning it on, changing its schedule or making its runs stand alone starts afresh**: only the occurrences at or after it count (a hook's, the events it gets from then on)
 - **The catch-up window** (`catch-up-window`, default 14 days, set like its staleness) bounds them: older occurrences stay in its history but are no longer gaps
 - **A gap closes** when a run of that occurrence succeeds, or when I dismiss it: one gap, or all of them (turning yellow back to green), counted as done as a success would be, for good. Dismissing isn't a run: run listings don't show it, and a run whose occurrence I dismissed keeps its outcome, marked dismissed
 - **Starting afresh doesn't clear them**: when a permission change makes past outcomes stop counting, gaps still count, since the missing result is still missing

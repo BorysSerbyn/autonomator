@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -35,14 +36,19 @@ func writeGapsRoutine(t testing.TB, a *App, name, front string) Runnable {
 // scheduler does.
 func turnOn(t testing.TB, a *App, name, schedule string, since time.Time) {
 	t.Helper()
+	tick(t, a, scheduler.Job{Name: name, Schedule: schedule, Enabled: true, StandsAlone: true}, since)
+}
+
+// tick is the scheduler seeing j at now.
+func tick(t testing.TB, a *App, j scheduler.Job, now time.Time) {
+	t.Helper()
+	j.Window = 14 * 24 * time.Hour
 	s := &scheduler.Scheduler{
 		StatePath: a.Layout.SchedulerState(),
-		Jobs: func() ([]scheduler.Job, error) {
-			return []scheduler.Job{{Name: name, Schedule: schedule, Enabled: true, Window: 14 * 24 * time.Hour}}, nil
-		},
-		Run:    func(context.Context, scheduler.Job, occurrence.Occurrence, *time.Time) {},
-		Missed: func(string, occurrence.Occurrence, time.Duration) {},
-		Now:    func() time.Time { return since },
+		Jobs:      func() ([]scheduler.Job, error) { return []scheduler.Job{j}, nil },
+		Run:       func(context.Context, scheduler.Job, occurrence.Occurrence, *time.Time) {},
+		Missed:    func(string, occurrence.Occurrence, time.Duration) {},
+		Now:       func() time.Time { return now },
 	}
 	if err := s.Tick(context.Background()); err != nil {
 		t.Fatal(err)
@@ -94,7 +100,7 @@ func TestGapsByEachRun(t *testing.T) {
 	if _, err := a.Dismiss(sheet, "2001-01-01T09:00", false, time.Now()); err == nil {
 		t.Fatal("dismissed a gap it doesn't have")
 	}
-	got, err := a.Dismiss(sheet, due(-3).Format("2006-01-02T15:04"), false, time.Now())
+	got, err := a.Dismiss(sheet, occurrence.Key(due(-3)), false, time.Now())
 	if err != nil || len(got) != 1 {
 		t.Fatalf("dismiss: %+v %v", got, err)
 	}
@@ -144,6 +150,7 @@ func TestStaleEventIsAGap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	turnOn(t, a, "notes", "", time.Now().Add(-2*time.Hour))
 	e := &events{reload: func() (*App, error) { return a, nil }}
 	ev := watchers.Event{ID: "m1", Type: "meeting.started", Watcher: "cal", At: time.Now().Add(-time.Hour)}
 	e.offer(context.Background(), listener{name: "notes", staleness: time.Minute}, ev, time.Now())
@@ -209,5 +216,64 @@ func TestGapsWorkedOutWhenChanged(t *testing.T) {
 	}
 	if keeps(now.Add(2*time.Minute + GapsRefresh)) {
 		t.Fatal("refresh due: kept")
+	}
+}
+
+// Pausing a yellow routine and resuming it keeps its gaps: the paused
+// stretch has no occurrences, and nothing starts afresh.
+func TestPauseKeepsGaps(t *testing.T) {
+	a := testApp(t)
+	const hourly = "0 * * * *"
+	x := writeGapsRoutine(t, a, "timesheet", "automator.schedule: \""+hourly+"\"\nautomator.staleness: 30m\nautomator.each-run: stands-alone\n")
+	hour := time.Now().Truncate(time.Hour)
+	due := func(h int) time.Time { return hour.Add(time.Duration(h) * time.Hour) }
+	gaps := func(now time.Time) []int {
+		t.Helper()
+		gs, err := a.Gaps(x, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var hs []int
+		for _, g := range gs {
+			hs = append(hs, int(g.At.Sub(hour)/time.Hour))
+		}
+		return hs
+	}
+	turnOn(t, a, "timesheet", hourly, due(-10).Add(-time.Minute))
+	recordRun(a, "timesheet", occurrence.New(occurrence.Schedule, due(-7)), runstatus.Run{StartedAt: due(-7), Outcome: runstatus.OutcomeSuccess}, nil)
+	if got := gaps(due(-6).Add(45 * time.Minute)); !slices.Equal(got, []int{-10, -9, -8, -6}) {
+		t.Fatalf("before the pause: %v", got)
+	}
+	tick(t, a, scheduler.Job{Name: "timesheet", Schedule: hourly, StandsAlone: true}, due(-6).Add(50*time.Minute))
+	turnOn(t, a, "timesheet", hourly, due(-3).Add(30*time.Minute))
+	if got := gaps(due(-1).Add(45 * time.Minute)); !slices.Equal(got, []int{-10, -9, -8, -6, -2, -1}) {
+		t.Fatalf("after the resume: %v", got)
+	}
+	syncGaps(a, "timesheet", nil)
+	if e := entryOf(t, a, "timesheet"); e.Health != runstatus.HealthAttention || !e.OldestGap.At.Equal(due(-10)) {
+		t.Fatalf("resumed: %+v %+v", e, e.OldestGap)
+	}
+}
+
+// A hook's gaps are its events from when its runs came to stand alone:
+// those that failed before aren't.
+func TestHookGapsFromWhenItStandsAlone(t *testing.T) {
+	a := testApp(t)
+	addHook(t, a, "notes", "hook.yaml", recordingHook+"each-run: stands-alone\n", "cat >/dev/null")
+	x, err := a.FindHook("notes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	failed := func(id string, at time.Time) {
+		ev := watchers.Event{ID: id, Type: "meeting.started", Watcher: "cal", At: at}
+		recordRun(a, "notes", EventOccurrence(occurrence.Event, ev), runstatus.Run{StartedAt: at, Outcome: runstatus.OutcomeFailed}, nil)
+	}
+	now := time.Now()
+	tick(t, a, scheduler.Job{Name: "notes", Enabled: true}, now.Add(-4*time.Hour))
+	failed("m1", now.Add(-3*time.Hour))
+	turnOn(t, a, "notes", "", now.Add(-2*time.Hour))
+	failed("m2", now.Add(-time.Hour))
+	if gaps, err := a.Gaps(x, now); err != nil || len(gaps) != 1 || gaps[0].Occurrence != "cal:m2" {
+		t.Fatalf("gaps: %+v %v", gaps, err)
 	}
 }

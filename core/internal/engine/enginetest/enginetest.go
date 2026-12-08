@@ -334,7 +334,7 @@ func TurnOn(t *testing.T, a *engine.App, name, schedule string, since time.Time)
 	s := &scheduler.Scheduler{
 		StatePath: a.Layout.SchedulerState(),
 		Jobs: func() ([]scheduler.Job, error) {
-			return []scheduler.Job{{Name: name, Schedule: schedule, Enabled: true, Window: 14 * 24 * time.Hour}}, nil
+			return []scheduler.Job{{Name: name, Schedule: schedule, Enabled: true, Window: 14 * 24 * time.Hour, StandsAlone: true}}, nil
 		},
 		Run:    func(context.Context, scheduler.Job, occurrence.Occurrence, *time.Time) {},
 		Missed: func(string, occurrence.Occurrence, time.Duration) {},

@@ -37,6 +37,9 @@ func TestShowAndDismissGaps(t *testing.T) {
 		d.GapList[0].Occurrence != occ || !slices.Contains(d.Actions, "dismiss") || d.Health != runstatus.HealthAttention {
 		t.Fatalf("show: %+v", d)
 	}
+	if out, err := cli(t, cfg, "routines", "show", "timesheet"); err != nil || !strings.Contains(out, "  "+occ+"  ") {
+		t.Fatalf("show lists the occurrence dismiss takes: %v\n%s", err, out)
+	}
 	got := cliJSON[Dismissed](t, cfg, "routines", "dismiss", "timesheet", occ)
 	if len(got.Dismissed) != 1 || got.Gaps != 0 {
 		t.Fatalf("dismiss: %+v", got)
