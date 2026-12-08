@@ -69,6 +69,8 @@ autono settings set routines.digest.schedule '0 17 * * 5'
 
 If your computer was asleep or off at a scheduled time, the run starts when the scheduler is back, as long as it's no later than the routine's `staleness`; later than that it's recorded as missed. A Mac waking briefly in the night for maintenance doesn't start runs; they wait until it's properly awake. A run cut off by the computer going to sleep runs again once it's awake, as long as it hadn't changed anything yet.
 
+Most routines redo the same thing each time, so the latest run that works makes earlier failures irrelevant (`each-run: supersedes-previous`, the default). One whose runs each produce something of their own, a day's timesheet say, is `each-run: stands-alone`: every occurrence within its `catch-up-window` (14 days) that was missed while the computer was asleep or off, failed, needed a sign-in or was held back by the usage limit is a gap, and once its last run works it shows yellow with how many there are. `routines show <name>` lists them; `run <name> --date <day>` fills one, and `routines dismiss <name> <occurrence>` (or `--all`) closes them without running.
+
 ## Run it now, stop it
 ```sh
 autono run digest                         # now, in this terminal; prints its reply

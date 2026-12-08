@@ -119,6 +119,7 @@ var Fields = []programs.Field{
 	{Name: "staleness", Type: "duration", Description: "How old an event may be when it would run; older ones are dropped (default 10m)."},
 	{Name: "timeout", Type: "duration", Description: "How long a run may take before it's stopped (default 20m)."},
 	{Name: "rate", Type: "int", Description: "At most this many runs an hour (default 60); far past it, it's paused."},
+	programs.EachRunField, programs.CatchUpWindowField,
 	{Name: "secrets", Type: "list", Description: "Secrets it's given as environment variables: name, and optionally env and prompt."},
 	programs.PermissionsField,
 }
@@ -141,6 +142,8 @@ type file struct {
 	Batch       *bool             `yaml:"batch"`
 	Staleness   *string           `yaml:"staleness"`
 	Timeout     *string           `yaml:"timeout"`
+	EachRun     *string           `yaml:"each-run"`
+	CatchUp     *string           `yaml:"catch-up-window"`
 	Rate        *int              `yaml:"rate"`
 	Secrets     []programs.Secret `yaml:"secrets"`
 	Permissions []string          `yaml:"permissions"`
@@ -172,7 +175,7 @@ func Parse(name, path, source string) (Hook, error) {
 		return Hook{}, err
 	}
 	vals := map[string]any{}
-	for k, v := range map[string]*string{"staleness": f.Staleness, "timeout": f.Timeout} {
+	for k, v := range map[string]*string{"staleness": f.Staleness, "timeout": f.Timeout, "each-run": f.EachRun, "catch-up-window": f.CatchUp} {
 		if v != nil {
 			vals[k] = *v
 		}

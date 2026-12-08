@@ -213,6 +213,28 @@ components:
         - after
         - applied
       type: object
+    Dismissed:
+      additionalProperties: false
+      description: Dismissed is the output of `routines dismiss` and `hooks dismiss --json`.
+      properties:
+        dismissed:
+          description: Dismissed are the gaps it dismissed, oldest first.
+          items:
+            $ref: '#/components/schemas/RunStatusGap'
+          type: array
+        gaps:
+          description: Gaps is how many gaps it has left.
+          type: integer
+        hook:
+          description: Hook is true when Routine names a hook.
+          type: boolean
+        routine:
+          type: string
+      required:
+        - routine
+        - dismissed
+        - gaps
+      type: object
     DoctorOutput:
       additionalProperties: false
       description: DoctorOutput is `doctor --json`.
@@ -272,6 +294,13 @@ components:
           enum:
             - llm
             - program
+          type: string
+        occurrence:
+          description: |-
+            Occurrence is the one time it was due that the record is about: a
+            routine's For (OccurrenceAt), a hook's event (<watcher>:<event ID>,
+            its batch's latest). Records written before occurrences get it from
+            For (or StartedAt) and their events when read.
           type: string
         outcome:
           description: Outcome and Reason are the run's result, as recorded in run status.
@@ -552,6 +581,7 @@ components:
               - fire
               - fire-dry-run
               - sign-in
+              - dismiss
               - edit
               - delete
             type: string
@@ -563,13 +593,28 @@ components:
           items:
             type: string
           type: array
+        catchUpWindow:
+          type: string
         description:
+          type: string
+        eachRun:
+          description: EachRun, CatchUpWindow and Gaps are as a routine's row has them.
+          enum:
+            - supersedes-previous
+            - stands-alone
           type: string
         enabled:
           type: boolean
         folder:
           description: 'Folder is where its runs work (absent: a temporary folder).'
           type: string
+        gapList:
+          description: GapList are its gaps, as a routine's detail has them.
+          items:
+            $ref: '#/components/schemas/RunStatusGap'
+          type: array
+        gaps:
+          type: integer
         health:
           description: |-
             Health and Summary are its own verdict and its state in a few words,
@@ -699,6 +744,7 @@ components:
               - fire
               - fire-dry-run
               - sign-in
+              - dismiss
               - edit
               - delete
             type: string
@@ -710,13 +756,23 @@ components:
           items:
             type: string
           type: array
+        catchUpWindow:
+          type: string
         description:
+          type: string
+        eachRun:
+          description: EachRun, CatchUpWindow and Gaps are as a routine's row has them.
+          enum:
+            - supersedes-previous
+            - stands-alone
           type: string
         enabled:
           type: boolean
         folder:
           description: 'Folder is where its runs work (absent: a temporary folder).'
           type: string
+        gaps:
+          type: integer
         health:
           description: |-
             Health and Summary are its own verdict and its state in a few words,
@@ -2136,6 +2192,7 @@ components:
               - fire
               - fire-dry-run
               - sign-in
+              - dismiss
               - edit
               - delete
             type: string
@@ -2154,8 +2211,20 @@ components:
           items:
             type: string
           type: array
+        catchUpWindow:
+          description: CatchUpWindow is how far back an occurrence can be a gap (stands-alone only).
+          type: string
         description:
           description: Description is what its file says it does.
+          type: string
+        eachRun:
+          description: |-
+            EachRun is how its runs relate: supersedes-previous (a run that works
+            makes earlier failures irrelevant) or stands-alone (each run's result
+            is its own: missed and failed ones are gaps); absent from an older core.
+          enum:
+            - supersedes-previous
+            - stands-alone
           type: string
         effort:
           description: |-
@@ -2169,6 +2238,16 @@ components:
             Folder is where its runs work (absent: a temporary folder; a
             program's data folder); frontends can filter routines by it.
           type: string
+        gapList:
+          description: |-
+            GapList are its gaps, oldest first (each-run stands-alone): each
+            occurrence, why it's a gap, and its run.
+          items:
+            $ref: '#/components/schemas/RunStatusGap'
+          type: array
+        gaps:
+          description: Gaps is how many gaps it has (stands-alone only), as run status has them.
+          type: integer
         health:
           description: |-
             Health and Summary are its own verdict and its state in a few words,
@@ -2295,6 +2374,7 @@ components:
               - fire
               - fire-dry-run
               - sign-in
+              - dismiss
               - edit
               - delete
             type: string
@@ -2313,8 +2393,20 @@ components:
           items:
             type: string
           type: array
+        catchUpWindow:
+          description: CatchUpWindow is how far back an occurrence can be a gap (stands-alone only).
+          type: string
         description:
           description: Description is what its file says it does.
+          type: string
+        eachRun:
+          description: |-
+            EachRun is how its runs relate: supersedes-previous (a run that works
+            makes earlier failures irrelevant) or stands-alone (each run's result
+            is its own: missed and failed ones are gaps); absent from an older core.
+          enum:
+            - supersedes-previous
+            - stands-alone
           type: string
         effort:
           description: |-
@@ -2328,6 +2420,9 @@ components:
             Folder is where its runs work (absent: a temporary folder; a
             program's data folder); frontends can filter routines by it.
           type: string
+        gaps:
+          description: Gaps is how many gaps it has (stands-alone only), as run status has them.
+          type: integer
         health:
           description: |-
             Health and Summary are its own verdict and its state in a few words,
@@ -2510,7 +2605,8 @@ components:
           description: |-
             Health is the app's verdict, from all that's true now: error while
             anything is wrong (whatever else is true); attention while nothing
-            is, but something waits for me to acknowledge it; ok while routines
+            is, but something waits for me to see to it (a notification to
+            acknowledge, gaps to catch up); ok while routines
             or hooks are on and fine; none while none is on.
           enum:
             - ok
@@ -2589,6 +2685,40 @@ components:
         - busy
         - routines
       type: object
+    RunStatusGap:
+      additionalProperties: false
+      description: 'Gap is an occurrence of a routine or a hook whose runs stand alone, within its catch-up window, with no successful run: missed, failed, needing a sign-in or skipped for the usage limit, and neither caught up nor dismissed.'
+      properties:
+        at:
+          description: 'At is when it was due: the slot, or the event''s time.'
+          format: date-time
+          type: string
+        occurrence:
+          description: |-
+            Occurrence identifies it: a routine's scheduled time (RFC 3339), a
+            hook's event (<watcher>:<event ID>).
+          type: string
+        outcome:
+          description: |-
+            Outcome and Reason are why it's a gap: its latest record's (skipped:
+            a scheduled run held back by the usage limit).
+          enum:
+            - missed
+            - failed
+            - needs-reauth
+            - skipped
+          type: string
+        reason:
+          type: string
+        run:
+          description: Run is that record's history ID.
+          type: string
+      required:
+        - occurrence
+        - at
+        - outcome
+        - run
+      type: object
     RunStatusReason:
       additionalProperties: false
       description: Reason is one thing making health error, or (Acknowledge) attention.
@@ -2606,6 +2736,11 @@ components:
             Failed is true when it's about a run that failed, needs a sign-in,
             or was skipped or missed: frontends mark it as failed (a red dot), and
             choosing it shows the run in its routine's or hook's window.
+          type: boolean
+        gaps:
+          description: |-
+            Gaps is true when it's about a routine's or a hook's gaps to catch
+            up (attention): choosing it opens its screen on its gaps.
           type: boolean
         hook:
           description: Hook is true when Routine names a hook, not a routine.
@@ -2694,11 +2829,17 @@ components:
       properties:
         enabled:
           type: boolean
+        gaps:
+          description: |-
+            Gaps is how many gaps it has (each-run stands-alone), and OldestGap
+            the oldest of them. A health reset doesn't clear them.
+          type: integer
         health:
           description: |-
             Health is the routine's own verdict: error when it makes the app's
-            health error, ok while it's enabled and fine, none while it's paused
-            or, after a health reset, until it runs again.
+            health error; attention when nothing is wrong but it has gaps; ok
+            while it's enabled and fine; none while it's paused or, after a
+            health reset (with no gaps), until it runs again.
           type: string
         healthResetAt:
           description: |-
@@ -2719,6 +2860,8 @@ components:
             up, so one more than SchedulerGrace in the past means it didn't.
           format: date-time
           type: string
+        oldestGap:
+          $ref: '#/components/schemas/RunStatusGap'
         problem:
           description: |-
             Problem says why the routine can't be scheduled (e.g. its file doesn't
@@ -3155,6 +3298,8 @@ components:
           enum:
             - llm
             - program
+          type: string
+        occurrence:
           type: string
         outcome:
           type: string

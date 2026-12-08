@@ -26,6 +26,9 @@ type RoutineDetail struct {
 	// Source is its file as written: an LLM routine's frontmatter and
 	// prompt, a program's description file.
 	Source string `json:"source"`
+	// GapList are its gaps, oldest first (each-run stands-alone): each
+	// occurrence, why it's a gap, and its run.
+	GapList []runstatus.Gap `json:"gapList,omitempty"`
 }
 
 // RoutineChange is the output of `routines create/update/delete --json`.
@@ -76,7 +79,7 @@ func newRoutinesShowCmd() *cobra.Command {
 				if err != nil {
 					fmt.Fprintf(cmd.ErrOrStderr(), "warning: can't read run status: %v\n", err)
 				}
-				return RoutineDetail{RoutineInfo: routineInfo(cmd, a, def, status, x, time.Now()), Source: x.Source()}, nil
+				return RoutineDetail{RoutineInfo: routineInfo(cmd, a, def, status, x, time.Now()), Source: x.Source(), GapList: gapList(cmd, a, x)}, nil
 			})
 			if err != nil {
 				return err
@@ -89,7 +92,7 @@ func newRoutinesShowCmd() *cobra.Command {
 			if d.Schedule != "" {
 				fmt.Fprintf(out, "  schedule  %s (staleness %s)\n", d.Schedule, d.Staleness)
 			}
-			fmt.Fprintf(out, "  timeout   %s\n", d.Timeout)
+			fmt.Fprintf(out, "  timeout   %s\n  each run  %s\n", d.Timeout, eachRunText(d.EachRun, d.CatchUpWindow))
 			if d.Effort != "" {
 				fmt.Fprintf(out, "  effort    %s\n", d.Effort)
 			}
@@ -99,6 +102,7 @@ func newRoutinesShowCmd() *cobra.Command {
 			if l := d.LastRun; l != nil {
 				fmt.Fprintf(out, "  last run  %s %s\n", l.Outcome, l.StartedAt.Local().Format("Mon Jan 2 15:04"))
 			}
+			printGaps(out, d.GapList)
 			fmt.Fprintf(out, "\n%s", d.Source)
 			return nil
 		}),

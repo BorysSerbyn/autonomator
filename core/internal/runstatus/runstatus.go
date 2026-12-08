@@ -2,22 +2,25 @@
 // The shape is the contract in contracts/run-status.schema.json; keep both in sync.
 package runstatus
 
-import "time"
+import (
+	"fmt"
+	"time"
+)
 
 // SchemaVersion is the contract version this package reads and writes.
 const SchemaVersion = 2
 
 // Health is the core's verdict; frontends show it as is. The app's is one
 // of the four, by precedence (overall, in store.go): error, attention, ok, none. A
-// routine's or a hook's own is never attention.
+// routine's or a hook's own is attention only for gaps to catch up.
 type Health string
 
 // Health values.
 const (
 	HealthOK    Health = "ok"    // every routine is healthy
 	HealthError Health = "error" // something's wrong (a routine, a hook, the scheduler, setup)
-	// HealthAttention is nothing wrong, but something waits for me to
-	// acknowledge it (notifications to acknowledge, for now).
+	// HealthAttention is nothing wrong, but something waits for me to see
+	// to it: notifications to acknowledge, or gaps to catch up.
 	HealthAttention Health = "attention"
 	HealthNone      Health = "none" // no routines are set up
 )
@@ -53,7 +56,40 @@ const (
 	OutcomeQueued Outcome = "queued"
 	// OutcomeStopped is a run stopped on request (`autono stop`); not a failure.
 	OutcomeStopped Outcome = "stopped"
+	// OutcomeDismissed is a gap I dismissed: a history record, never a run's
+	// outcome in run status.
+	OutcomeDismissed Outcome = "dismissed"
 )
+
+// GapsShownMax is the most gaps shown as a number; more are "1000+" (the
+// scheduler records at most this many missed slots at a time).
+const GapsShownMax = 1000
+
+// GapCount is a number of gaps as shown: "1000+" past GapsShownMax.
+func GapCount(n int) string {
+	if n >= GapsShownMax {
+		return fmt.Sprintf("%d+", GapsShownMax)
+	}
+	return fmt.Sprint(n)
+}
+
+// Gap is an occurrence of a routine or a hook whose runs stand alone,
+// within its catch-up window, with no successful run: missed, failed,
+// needing a sign-in or skipped for the usage limit, and neither caught
+// up nor dismissed.
+type Gap struct {
+	// Occurrence identifies it: a routine's scheduled time (RFC 3339), a
+	// hook's event (<watcher>:<event ID>).
+	Occurrence string `json:"occurrence"`
+	// At is when it was due: the slot, or the event's time.
+	At time.Time `json:"at"`
+	// Outcome and Reason are why it's a gap: its latest record's (skipped:
+	// a scheduled run held back by the usage limit).
+	Outcome Outcome `json:"outcome" jsonschema:"enum=missed,enum=failed,enum=needs-reauth,enum=skipped"`
+	Reason  string  `json:"reason,omitempty"`
+	// Run is that record's history ID.
+	Run string `json:"run"`
+}
 
 // Status is the whole record.
 type Status struct {
@@ -64,7 +100,8 @@ type Status struct {
 	ValidUntil *time.Time `json:"validUntil,omitempty"`
 	// Health is the app's verdict, from all that's true now: error while
 	// anything is wrong (whatever else is true); attention while nothing
-	// is, but something waits for me to acknowledge it; ok while routines
+	// is, but something waits for me to see to it (a notification to
+	// acknowledge, gaps to catch up); ok while routines
 	// or hooks are on and fine; none while none is on.
 	Health Health `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none"`
 	// SetupLeft names the setup steps still to do (`setup --json`'s titles;
@@ -151,7 +188,10 @@ type Reason struct {
 	Acknowledge bool `json:"acknowledge,omitempty"`
 	// Setup is true when it's about setup steps still to do (turning on
 	// what isn't trusted among them): choosing it opens setup.
-	Setup  bool   `json:"setup,omitempty"`
+	Setup bool `json:"setup,omitempty"`
+	// Gaps is true when it's about a routine's or a hook's gaps to catch
+	// up (attention): choosing it opens its screen on its gaps.
+	Gaps   bool   `json:"gaps,omitempty"`
 	Remote string `json:"remote,omitempty"`
 }
 
@@ -193,9 +233,14 @@ type Routine struct {
 	// up, so one more than SchedulerGrace in the past means it didn't.
 	NextRunAt *time.Time `json:"nextRunAt,omitempty"`
 	LastRun   *Run       `json:"lastRun,omitempty"`
+	// Gaps is how many gaps it has (each-run stands-alone), and OldestGap
+	// the oldest of them. A health reset doesn't clear them.
+	Gaps      int  `json:"gaps,omitempty"`
+	OldestGap *Gap `json:"oldestGap,omitempty"`
 	// Health is the routine's own verdict: error when it makes the app's
-	// health error, ok while it's enabled and fine, none while it's paused
-	// or, after a health reset, until it runs again.
+	// health error; attention when nothing is wrong but it has gaps; ok
+	// while it's enabled and fine; none while it's paused or, after a
+	// health reset (with no gaps), until it runs again.
 	Health Health `json:"health,omitempty"`
 	// Summary is its state in a few words ("Next: tomorrow 09:20", "standup
 	// failed", "Paused"), for frontends to show as is.

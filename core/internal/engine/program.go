@@ -69,6 +69,9 @@ func (p *program) runConfig(a *App) (RunConfig, error) {
 	if c.Timeout, err = vals.Duration(key("timeout")); err != nil {
 		return c, err
 	}
+	if err := eachRun(&c, vals, key); err != nil {
+		return c, err
+	}
 	if !p.p.Scheduled() {
 		return c, nil
 	}

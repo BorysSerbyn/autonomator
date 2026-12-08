@@ -104,7 +104,7 @@
             "attention",
             "none"
           ],
-          "description": "Health is the app's verdict, from all that's true now: error while\nanything is wrong (whatever else is true); attention while nothing\nis, but something waits for me to acknowledge it; ok while routines\nor hooks are on and fine; none while none is on."
+          "description": "Health is the app's verdict, from all that's true now: error while\nanything is wrong (whatever else is true); attention while nothing\nis, but something waits for me to see to it (a notification to\nacknowledge, gaps to catch up); ok while routines\nor hooks are on and fine; none while none is on."
         },
         "setupLeft": {
           "items": {
@@ -254,9 +254,51 @@
                   "outcome"
                 ]
               },
+              "gaps": {
+                "type": "integer",
+                "description": "Gaps is how many gaps it has (each-run stands-alone), and OldestGap\nthe oldest of them. A health reset doesn't clear them."
+              },
+              "oldestGap": {
+                "properties": {
+                  "occurrence": {
+                    "type": "string",
+                    "description": "Occurrence identifies it: a routine's scheduled time (RFC 3339), a\nhook's event (\u003cwatcher\u003e:\u003cevent ID\u003e)."
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "At is when it was due: the slot, or the event's time."
+                  },
+                  "outcome": {
+                    "type": "string",
+                    "enum": [
+                      "missed",
+                      "failed",
+                      "needs-reauth",
+                      "skipped"
+                    ],
+                    "description": "Outcome and Reason are why it's a gap: its latest record's (skipped:\na scheduled run held back by the usage limit)."
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "run": {
+                    "type": "string",
+                    "description": "Run is that record's history ID."
+                  }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                  "occurrence",
+                  "at",
+                  "outcome",
+                  "run"
+                ]
+              },
               "health": {
                 "type": "string",
-                "description": "Health is the routine's own verdict: error when it makes the app's\nhealth error, ok while it's enabled and fine, none while it's paused\nor, after a health reset, until it runs again."
+                "description": "Health is the routine's own verdict: error when it makes the app's\nhealth error; attention when nothing is wrong but it has gaps; ok\nwhile it's enabled and fine; none while it's paused or, after a\nhealth reset (with no gaps), until it runs again."
               },
               "summary": {
                 "type": "string",
@@ -376,9 +418,51 @@
                   "outcome"
                 ]
               },
+              "gaps": {
+                "type": "integer",
+                "description": "Gaps is how many gaps it has (each-run stands-alone), and OldestGap\nthe oldest of them. A health reset doesn't clear them."
+              },
+              "oldestGap": {
+                "properties": {
+                  "occurrence": {
+                    "type": "string",
+                    "description": "Occurrence identifies it: a routine's scheduled time (RFC 3339), a\nhook's event (\u003cwatcher\u003e:\u003cevent ID\u003e)."
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "At is when it was due: the slot, or the event's time."
+                  },
+                  "outcome": {
+                    "type": "string",
+                    "enum": [
+                      "missed",
+                      "failed",
+                      "needs-reauth",
+                      "skipped"
+                    ],
+                    "description": "Outcome and Reason are why it's a gap: its latest record's (skipped:\na scheduled run held back by the usage limit)."
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "run": {
+                    "type": "string",
+                    "description": "Run is that record's history ID."
+                  }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                  "occurrence",
+                  "at",
+                  "outcome",
+                  "run"
+                ]
+              },
               "health": {
                 "type": "string",
-                "description": "Health is the routine's own verdict: error when it makes the app's\nhealth error, ok while it's enabled and fine, none while it's paused\nor, after a health reset, until it runs again."
+                "description": "Health is the routine's own verdict: error when it makes the app's\nhealth error; attention when nothing is wrong but it has gaps; ok\nwhile it's enabled and fine; none while it's paused or, after a\nhealth reset (with no gaps), until it runs again."
               },
               "summary": {
                 "type": "string",
@@ -433,6 +517,10 @@
               "setup": {
                 "type": "boolean",
                 "description": "Setup is true when it's about setup steps still to do (turning on\nwhat isn't trusted among them): choosing it opens setup."
+              },
+              "gaps": {
+                "type": "boolean",
+                "description": "Gaps is true when it's about a routine's or a hook's gaps to catch\nup (attention): choosing it opens its screen on its gaps."
               },
               "remote": {
                 "type": "string"
@@ -522,6 +610,10 @@
                     "setup": {
                       "type": "boolean",
                       "description": "Setup is true when it's about setup steps still to do (turning on\nwhat isn't trusted among them): choosing it opens setup."
+                    },
+                    "gaps": {
+                      "type": "boolean",
+                      "description": "Gaps is true when it's about a routine's or a hook's gaps to catch\nup (attention): choosing it opens its screen on its gaps."
                     },
                     "remote": {
                       "type": "string"

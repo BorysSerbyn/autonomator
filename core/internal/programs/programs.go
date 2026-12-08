@@ -93,6 +93,8 @@ type file struct {
 	Schedule    *string  `yaml:"schedule"`
 	Staleness   *string  `yaml:"staleness"`
 	Timeout     *string  `yaml:"timeout"`
+	EachRun     *string  `yaml:"each-run"`
+	CatchUp     *string  `yaml:"catch-up-window"`
 	Secrets     []Secret `yaml:"secrets"`
 	Permissions []string `yaml:"permissions"`
 }
@@ -112,9 +114,18 @@ var Fields = []Field{
 	{"schedule", "cron", "When it runs (local time); left out, only by hand."},
 	{"staleness", "duration", "How late a missed run may still run (needs schedule)."},
 	{"timeout", "duration", "How long a run may take before it's stopped."},
+	EachRunField, CatchUpWindowField,
 	{"secrets", "list", "Secrets it's given as environment variables: name, and optionally env and prompt."},
 	PermissionsField,
 }
+
+// EachRunField and CatchUpWindowField are the each-run keys, the same in a
+// program's and a program hook's file.
+var (
+	EachRunField = Field{"each-run", "enum", "supersedes-previous (the default: a run that works makes earlier failures irrelevant) " +
+		"or stands-alone (each run's result is its own: missed and failed ones are gaps until caught up or dismissed)."}
+	CatchUpWindowField = Field{"catch-up-window", "duration", "How far back a missed or failed run is a gap (stands-alone; default 14d)."}
+)
 
 // PermissionsField is the permissions key, the same in a program's, a
 // program hook's and a watcher's file.
@@ -153,7 +164,8 @@ func Parse(name, source string) (Program, error) {
 		return Program{}, fmt.Errorf("%s: staleness needs schedule", DescriptionFile)
 	}
 	settingsOf := map[string]any{}
-	for k, v := range map[string]*string{"schedule": f.Schedule, "staleness": f.Staleness, "timeout": f.Timeout} {
+	for k, v := range map[string]*string{"schedule": f.Schedule, "staleness": f.Staleness, "timeout": f.Timeout,
+		"each-run": f.EachRun, "catch-up-window": f.CatchUp} {
 		if v != nil {
 			settingsOf[k] = *v
 		}

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -91,6 +92,10 @@ type listener struct {
 	staleness time.Duration
 	parallel  bool
 	batch     bool
+	// standsAlone: its runs stand alone, so an event dropped as stale is
+	// recorded as missed, with the event, to be caught up.
+	standsAlone bool
+	window      time.Duration
 }
 
 func newEvents(a *App, reload func() (*App, error)) *events {
@@ -191,7 +196,8 @@ func listenerOf(a *App, x Runnable) (listener, bool) {
 	if len(h.action.problems(a)) > 0 || len(a.listening(h.h, false)) > 0 || blocked(a.merged(h.action.needs(a))) {
 		return listener{}, false
 	}
-	return listener{name: x.Name(), on: c.On, staleness: c.Staleness, parallel: !c.Queued, batch: c.Batch}, true
+	return listener{name: x.Name(), on: c.On, staleness: c.Staleness, parallel: !c.Queued, batch: c.Batch,
+		standsAlone: c.StandsAlone, window: c.CatchUpWindow}, true
 }
 
 // runWatcher runs a watcher until ctx ends.
@@ -367,6 +373,12 @@ func (e *events) offer(ctx context.Context, l listener, ev watchers.Event, now t
 	if late := now.Sub(ev.At); late > l.staleness {
 		logf("%s: dropped %s event %s: it happened %s ago, past its staleness (%s)", l.name, ev.Type, ev.ID,
 			late.Round(time.Second), settings.DurationText(l.staleness))
+		if l.standsAlone {
+			if a, err := e.reload(); err == nil {
+				recordStale(a, l.name, l.window, EventOccurrence(trigger.Event, ev), fmt.Sprintf("not run: it happened %s ago, past its staleness (%s)",
+					late.Round(time.Second), settings.DurationText(l.staleness)))
+			}
+		}
 		return
 	}
 	due := dispatch.Due{Target: l.name, Occurrence: EventOccurrence(trigger.Event, ev), Staleness: l.staleness, Parallel: l.parallel}
@@ -431,6 +443,11 @@ func (e *events) run(ctx context.Context, d dispatch.Due) {
 		return
 	}
 	occ, ok := keepFresh(d.Occurrence, c.Staleness, time.Now())
+	if c.StandsAlone {
+		if stale, dropped := staleOf(d.Occurrence, occ, ok); dropped {
+			recordStale(a, name, c.CatchUpWindow, stale, "not run: it went stale waiting for its turn")
+		}
+	}
 	if !ok {
 		logf("%s: dropped %s: it went stale waiting for its turn", name, d.Occurrence.ID)
 		return
@@ -518,6 +535,41 @@ func (e *events) missed(d dispatch.Due, late time.Duration) {
 		StartedAt: d.Occurrence.At, Outcome: runstatus.OutcomeMissed,
 		Reason: fmt.Sprintf("not run: it waited for its turn until %s late, past its staleness", late.Round(time.Second)),
 	}, nil)
+}
+
+// recordStale records a hook's events dropped as stale as a missed run,
+// with them (its runs stand alone: they're a gap), unless their occurrence
+// has a record already: an event printed again after its watcher forgot
+// it (seen IDs don't last as long as the window) isn't missed again.
+func recordStale(a *App, name string, window time.Duration, occ trigger.Occurrence, reason string) {
+	if done, err := history.Recorded(a.Layout.History(), name, occurrenceOf(occ), occ.At.Add(-history.Day)); err != nil || done {
+		return
+	}
+	now := time.Now()
+	saveRun(a, name, occ, runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeMissed, Reason: reason}, nil, true)
+	afterRecord(a, name, &RunConfig{StandsAlone: true, CatchUpWindow: window})
+}
+
+// staleOf is the part of occ that keepFresh dropped (fresh is what it kept,
+// ok whether it kept any); false when it dropped none.
+func staleOf(occ, fresh trigger.Occurrence, ok bool) (trigger.Occurrence, bool) {
+	if !ok {
+		return occ, true
+	}
+	kept := map[string]bool{}
+	for _, ev := range occurrenceEvents(fresh) {
+		kept[ev.Watcher+":"+ev.ID] = true
+	}
+	var stale []watchers.Event
+	for _, ev := range occurrenceEvents(occ) {
+		if !kept[ev.Watcher+":"+ev.ID] {
+			stale = append(stale, ev)
+		}
+	}
+	if len(stale) == 0 {
+		return trigger.Occurrence{}, false
+	}
+	return EventOccurrence(occ.Trigger, stale...), true
 }
 
 // queued records a hook's run waiting in the queue behind another run.

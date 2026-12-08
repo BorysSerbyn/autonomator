@@ -13,12 +13,28 @@
       "type": "array",
       "x-type": "list"
     },
+    "^routines\\.[a-z0-9][a-z0-9-]*\\.catch-up-window$": {
+      "default": "14d",
+      "description": "How far back an occurrence can be a gap (each-run stands-alone); older ones stay in its history. Defaults to `automator.catch-up-window` in the routine's file.",
+      "type": "string",
+      "x-type": "duration"
+    },
     "^routines\\.[a-z0-9][a-z0-9-]*\\.concurrency$": {
       "default": "queue",
       "description": "queue waits for other queued runs (one at a time on this device, tightest staleness first); parallel runs alongside them. A routine never overlaps itself either way. Defaults to `automator.concurrency` in the routine's file.",
       "enum": [
         "queue",
         "parallel"
+      ],
+      "type": "string",
+      "x-type": "enum"
+    },
+    "^routines\\.[a-z0-9][a-z0-9-]*\\.each-run$": {
+      "default": "supersedes-previous",
+      "description": "supersedes-previous: a run that works makes the earlier ones that didn't irrelevant (its health is its last run's). stands-alone: each run's result is its own, so every occurrence missed or failed within its catch-up-window is a gap, recorded one by one, until a run of it succeeds or it's dismissed. Defaults to `automator.each-run` in the routine's file.",
+      "enum": [
+        "supersedes-previous",
+        "stands-alone"
       ],
       "type": "string",
       "x-type": "enum"
