@@ -19,7 +19,7 @@
 # Environment: INSTALL_DIR (default: %LOCALAPPDATA%\Programs).
 #
 # The login items are values under HKCU\...\CurrentVersion\Run: the scheduler
-# (`<COMMAND> login-items start` through bin\automator-start.exe, so no
+# (`<COMMAND> login-items start` through bin\autonomator-start.exe, so no
 # console window opens; it starts the daemon detached, with none either) and,
 # when the app has one, the tray. Starting at login is kept as I
 # chose it: Windows keeps that apart, in StartupApproved, which only
@@ -54,8 +54,8 @@ $NAME = $cfg.NAME; $COMMAND = $cfg.COMMAND; $FOLDER = $cfg.FOLDER; $VERSION = $c
 $UI_LABEL = $cfg.UI_LABEL; $SCHED_LABEL = $cfg.SCHED_LABEL; $KEYCHAIN_SERVICE = $cfg.KEYCHAIN_SERVICE; $BUNDLE_ID = $cfg.BUNDLE_ID
 $URL_SCHEME = $cfg.URL_SCHEME
 $coreRel = "bin\$COMMAND.exe"
-$trayRel = 'bin\automator-tray.exe'
-$startRel = 'bin\automator-start.exe'
+$trayRel = 'bin\autonomator-tray.exe'
+$startRel = 'bin\autonomator-start.exe'
 
 $action = ''
 if ($args.Count -gt 0) { $action = [string]$args[0] }
@@ -137,6 +137,7 @@ function Copy-App([string]$from, [string]$dest) {
             Move-Item -LiteralPath $dir.FullName -Destination $target
         }
     }
+    foreach ($old in 'automator-start.exe', 'automator-tray.exe', 'automator-windows.exe') { Put-Aside (Join-Path $dest "bin\$old") }
     Remove-Item -LiteralPath $new -Recurse -Force -ErrorAction SilentlyContinue
 }
 
@@ -173,7 +174,7 @@ function Login-Items([string]$app) {
     $core = Join-Path $app $coreRel
     if (System) {
         New-Item -Path $runKey -Force | Out-Null
-        # Through automator-start (a GUI program), so logging on opens no
+        # Through autonomator-start (a GUI program), so logging on opens no
         # console window: the CLI is a console program.
         Set-ItemProperty -LiteralPath $runKey -Name $SCHED_LABEL -Value "`"$(Join-Path $app $startRel)`" `"$core`" login-items start"
         $tray = Join-Path $app $trayRel
@@ -268,7 +269,7 @@ function Uninstall-App {
         }
         Remove-From-Path (Join-Path $root 'bin')
         # The Start menu shortcut, and what the tray registers for its toasts
-        # (its AppUserModelID and URL scheme: automator-tray's winshell.Register).
+        # (its AppUserModelID and URL scheme: autonomator-tray's winshell.Register).
         Remove-Item -LiteralPath (Shortcut-Path) -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath "HKCU:\Software\Classes\AppUserModelId\$BUNDLE_ID" -Recurse -ErrorAction SilentlyContinue
         if ($URL_SCHEME) { Remove-Item -LiteralPath "HKCU:\Software\Classes\$URL_SCHEME" -Recurse -ErrorAction SilentlyContinue }

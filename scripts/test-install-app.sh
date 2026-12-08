@@ -11,6 +11,7 @@
 #   - A server (--server, Linux): its kind in the installed install.env, no
 #     tray, windows app, autostart or menu entry; kept by an update given
 #     --server; a desktop installed over it brings them back; refused on macOS.
+#   - An update over automator-* frontends stops them and leaves none.
 set -euo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 tmp=$(mktemp -d)
@@ -119,8 +120,8 @@ done
 # The app menu entry, files only, for an app under a home with a space, & and $.
 menu_home="$tmp/home & \$dir"
 mkdir -p "$menu_home/app/bin" "$menu_home/app/share/acme/tray"
-printf '#!/bin/sh\n' > "$menu_home/app/bin/automator-tray"
-chmod +x "$menu_home/app/bin/automator-tray"
+printf '#!/bin/sh\n' > "$menu_home/app/bin/autonomator-tray"
+chmod +x "$menu_home/app/bin/autonomator-tray"
 cp "$repo/scripts/app.desktop.in" "$tmp/"
 menu() { # menu <function> [args]: with the installer's names, in that home
   HOME="$menu_home" XDG_DATA_HOME="" OS=linux NAME="Acme Auto" COMMAND=acme FOLDER=acme here="$tmp" \
@@ -128,7 +129,7 @@ menu() { # menu <function> [args]: with the installer's names, in that home
 }
 menu install_menu_entry "$menu_home/app" >/dev/null || fail "install_menu_entry failed"
 entry="$menu_home/.local/share/applications/acme.desktop"
-grep -qxF "Exec=\"$tmp/home & \\\\\$dir/app/bin/automator-tray\" --open" "$entry" ||
+grep -qxF "Exec=\"$tmp/home & \\\\\$dir/app/bin/autonomator-tray\" --open" "$entry" ||
   fail "the app menu entry's Exec isn't the tray, quoted, with --open: $(grep Exec "$entry")"
 grep -qxF "Name=Acme Auto" "$entry" || fail "the app menu entry doesn't name the app"
 grep -qxF "Icon=$menu_home/app/share/acme/tray/app.png" "$entry" || fail "the app menu entry's icon: $(grep Icon "$entry")"
@@ -159,10 +160,10 @@ chmod +x "$tmp/bin/systemctl"
 app() {
   local os=$1 dir=$2 res bin ui sched exes
   if [ "$os" = macos ]; then
-    res="$dir/Contents/Resources" bin="$dir/Contents/MacOS" ui=dev.acme.ui sched=dev.acme.scheduler exes="acme AutomatorUI"
+    res="$dir/Contents/Resources" bin="$dir/Contents/MacOS" ui=dev.acme.ui sched=dev.acme.scheduler exes="acme AutonomatorUI"
   else
     res="$dir/share/acme" bin="$dir/bin" ui=acme-tray.desktop sched=acme-scheduler.service
-    exes="acme automator-tray automator-windows"
+    exes="acme autonomator-tray autonomator-windows"
   fi
   mkdir -p "$res/tray" "$bin"
   for e in $exes; do printf '#!/bin/sh\n' > "$bin/$e" && chmod +x "$bin/$e"; done
@@ -183,15 +184,23 @@ out=$(inst install) || fail "server: the desktop install failed: $out"
 [ "$(kind)" = desktop ] && [ -f "$h/.config/autostart/acme-tray.desktop" ] || fail "server: the desktop install: $(kind): $out"
 out=$(inst install --server) || fail "server: installing a server over a desktop failed: $out"
 [ "$(kind)" = server ] || fail "server: the kind recorded is $(kind)"
-[ ! -e "$dest/bin/automator-tray" ] && [ ! -e "$dest/bin/automator-windows" ] || fail "server: the tray or the windows app is installed"
+[ ! -e "$dest/bin/autonomator-tray" ] && [ ! -e "$dest/bin/autonomator-windows" ] || fail "server: the tray or the windows app is installed"
 [ ! -e "$h/.config/autostart/acme-tray.desktop" ] && [ ! -e "$h/.local/share/applications/acme.desktop" ] ||
   fail "server: the tray's autostart or app menu entry is left"
 [ -f "$tmp/state/acme-scheduler.service.running" ] || fail "server: the scheduler isn't running"
 out=$(inst install --to "$dest" --server) || fail "server: the update failed: $out"
 [ "$(kind)" = server ] && [ "$(grep -c '^INSTALL_KIND=' "$dest/share/acme/install.env")" = 1 ] || fail "server: the update didn't keep the kind once"
 out=$(inst install) || fail "server: installing a desktop over a server failed: $out"
-[ "$(kind)" = desktop ] && [ -x "$dest/bin/automator-tray" ] && [ -f "$h/.config/autostart/acme-tray.desktop" ] ||
+[ "$(kind)" = desktop ] && [ -x "$dest/bin/autonomator-tray" ] && [ -f "$h/.config/autostart/acme-tray.desktop" ] ||
   fail "server: a desktop over a server: $(kind): $out"
+printf '#!/bin/sh\n' | tee "$dest/bin/automator-tray" > "$dest/bin/automator-windows"
+out=$(inst install) || fail "old names: the update failed: $out"
+[ ! -e "$dest/bin/automator-tray" ] && [ ! -e "$dest/bin/automator-windows" ] || fail "old names: the update left the automator-* binaries"
+grep -qx "Exec=\"$dest/bin/autonomator-tray\"" "$h/.config/autostart/acme-tray.desktop" || fail "old names: the autostart entry doesn't run autonomator-tray"
+for os in macos linux; do
+  out=$(OS=$os files_only='' UI_LABEL=ui SCHED_LABEL=sched bash -c '. "$1"; stop_agent() { :; }; systemctl() { :; }; stop_copies() { echo "$1"; }; stop_tray() { echo "$1"; }; close_windows() { echo "$1"; }; stop_items /app' _ "$repo/scripts/install-app.sh")
+  case $out in *AutomatorUI* | *automator-tray*automator-windows*) ;; *) fail "old names: $os's update doesn't stop them: $out" ;; esac
+done
 app macos "$tmp/server/mac.app"
 out=$(HOME="$h" bash "$tmp/server/mac.app/Contents/Resources/install-app.sh" install --server 2>&1) && fail "server: --server installed on macOS: $out"
 case $out in *"Linux only"*) ;; *) fail "server: macOS refused --server without saying why: $out" ;; esac

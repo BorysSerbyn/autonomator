@@ -2,7 +2,7 @@ package loginitems
 
 import "testing"
 
-const entry = "[Desktop Entry]\nType=Application\nName=Acme Automator\nExec=/opt/acme/bin/automator-tray\n"
+const entry = "[Desktop Entry]\nType=Application\nName=Acme Autonomator\nExec=/opt/acme/bin/autonomator-tray\n"
 
 func TestAutostart(t *testing.T) {
 	if !autostartEnabled(entry) {

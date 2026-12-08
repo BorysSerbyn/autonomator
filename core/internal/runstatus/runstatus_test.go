@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// The shared example must round-trip unchanged; automator-ui decodes the same file.
+// The shared example must round-trip unchanged; autonomator-ui decodes the same file.
 func TestContractExampleRoundTrip(t *testing.T) {
 	raw, err := os.ReadFile("../../../contracts/examples/run-status.json")
 	if err != nil {

@@ -87,9 +87,9 @@ func (l *templateLab) app() *engine.App {
 }
 
 func digest(version, body string) string {
-	return "---\nautomator.version: \"" + version + "\"\nautomator.changes: Now " + version + "\n" +
-		"automator.outcome: {done: Posted., nothingToDo: []}\nautomator.schedule: \"0 8 * * 1-5\"\n" +
-		"automator.parameters:\n  - {name: channel, type: string}\n---\n" + body + " {{channel}}.\n"
+	return "---\nautonomator.version: \"" + version + "\"\nautonomator.changes: Now " + version + "\n" +
+		"autonomator.outcome: {done: Posted., nothingToDo: []}\nautonomator.schedule: \"0 8 * * 1-5\"\n" +
+		"autonomator.parameters:\n  - {name: channel, type: string}\n---\n" + body + " {{channel}}.\n"
 }
 
 // A routine installed from a template is offered when its template's
@@ -211,8 +211,8 @@ func TestTemplateUpdatesMatched(t *testing.T) {
 // general one of the same name.
 func TestTemplateUpdatesMatchedBeforeVersions(t *testing.T) {
 	l := newTemplateLab(t)
-	plain := "---\nautomator.outcome: {done: Posted., nothingToDo: []}\n---\nPost.\n"
-	versioned := "---\nautomator.version: \"1.0\"\nautomator.outcome: {done: Posted., nothingToDo: []}\n---\nPost.\n"
+	plain := "---\nautonomator.outcome: {done: Posted., nothingToDo: []}\n---\nPost.\n"
+	versioned := "---\nautonomator.version: \"1.0\"\nautonomator.outcome: {done: Posted., nothingToDo: []}\n---\nPost.\n"
 	l.put("projects/acme/standup.prompt", versioned, 0o600)
 	l.put("general/standup.prompt", strings.Replace(versioned, "Post.", "Post it.", 1), 0o600)
 	rdir := filepath.Join(filepath.Dir(l.cfg), "routines")

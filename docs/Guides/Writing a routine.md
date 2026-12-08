@@ -12,7 +12,7 @@ It has a working example, every frontmatter key with its type, default and meani
 Every routine declares what done means and when there's nothing to do; creating or updating one without them is refused:
 
 ```yaml
-automator.outcome:
+autonomator.outcome:
   done: My update is posted in today's Polly "Daily Stand-Up" thread.
   nothingToDo: [My update is already in today's thread]  # [] for none
   writes: [slack_send_message]  # optional: done needs a successful call of it
@@ -39,10 +39,10 @@ output:
 The run fails if the result doesn't match; a valid one is stored with the run and counts as done.
 
 ## Notifying you
-With `notify` in `automator.servers` and `notify_me` in `tools`, the model can send you a desktop notification: a `title`, a `body`, and `urgent` for something you must see now (it breaks through Focus). Clicking it opens the run (its details and output), or its `url` when it has one (a pull request, a thread). It's a write: dry runs intercept it. With `acknowledge`, it's for something you must act on (each request someone made of you, say): the app shows it with an Acknowledge button, the indicator stays yellow until you acknowledge it (red, while anything else is wrong), and clicking it opens its link, or its run, and acknowledges it (closing it doesn't); `notifications ack <id>` or `notifications ack --all` acknowledges from a terminal.
+With `notify` in `autonomator.servers` and `notify_me` in `tools`, the model can send you a desktop notification: a `title`, a `body`, and `urgent` for something you must see now (it breaks through Focus). Clicking it opens the run (its details and output), or its `url` when it has one (a pull request, a thread). It's a write: dry runs intercept it. With `acknowledge`, it's for something you must act on (each request someone made of you, say): the app shows it with an Acknowledge button, the indicator stays yellow until you acknowledge it (red, while anything else is wrong), and clicking it opens its link, or its run, and acknowledges it (closing it doesn't); `notifications ack <id>` or `notifications ack --all` acknowledges from a terminal.
 
 ## Working in a folder
-With `automator.folder`, a run works in that folder (an absolute path or `~/...`), and its `CLAUDE.md` (`claude-code`) or `AGENTS.md` (`codex`) is added to the instructions; the folder's own agent settings and hooks are never loaded. With `automator.builtinTools` the model can read or change files there, e.g. `[Read, Grep, Glob]` (on `codex`: `[shell]`). `automator.session: save` keeps the session so you can resume it from that folder (`claude --resume <id>`, `codex resume <id>`). `folder`, `session` and `builtinTools` need an agent CLI backend (`claude-code` or `codex`).
+With `autonomator.folder`, a run works in that folder (an absolute path or `~/...`), and its `CLAUDE.md` (`claude-code`) or `AGENTS.md` (`codex`) is added to the instructions; the folder's own agent settings and hooks are never loaded. With `autonomator.builtinTools` the model can read or change files there, e.g. `[Read, Grep, Glob]` (on `codex`: `[shell]`). `autonomator.session: save` keeps the session so you can resume it from that folder (`claude --resume <id>`, `codex resume <id>`). `folder`, `session` and `builtinTools` need an agent CLI backend (`claude-code` or `codex`).
 
 ## Thinking
-`automator.effort` (or the setting `routines.<name>.effort`) says how hard the model thinks. On `claude-code` and `codex` it's the CLI's own effort. On a local model it's sent to the server as `reasoning_effort`: `none` turns thinking off, which makes a simple routine much faster on a thinking model, and `low`, `medium` or `high` set how much it thinks; `xhigh` and `max` aren't for local models, and a run with one fails saying so. `default` leaves it to the model. Anthropic API models take only `default`.
+`autonomator.effort` (or the setting `routines.<name>.effort`) says how hard the model thinks. On `claude-code` and `codex` it's the CLI's own effort. On a local model it's sent to the server as `reasoning_effort`: `none` turns thinking off, which makes a simple routine much faster on a thinking model, and `low`, `medium` or `high` set how much it thinks; `xhigh` and `max` aren't for local models, and a run with one fails saying so. `default` leaves it to the model. Anthropic API models take only `default`.

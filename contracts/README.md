@@ -14,6 +14,6 @@ The interfaces between the Go core and anything that talks to it (the menu bar a
 
 Generated files come from `core/` (`make contracts`) and are committed; Go doc comments become schema descriptions. A Go test fails when they're out of date, so the code and the contract can't drift.
 
-Frontends generate their types from `openapi.yaml` instead of hand-writing them: automator-ui does it at build time (Apple's swift-openapi-generator plugin, via a link to this file in `automator-ui/Sources/AutomatorUICore/`). Change a Go type, run `make contracts`, and its types follow.
+Frontends generate their types from `openapi.yaml` instead of hand-writing them: autonomator-ui does it at build time (Apple's swift-openapi-generator plugin, via a link to this file in `autonomator-ui/Sources/AutonomatorUICore/`). Change a Go type, run `make contracts`, and its types follow.
 
 Adding a setting: add one entry to `core/internal/settings/registry.go`, then `make contracts`.

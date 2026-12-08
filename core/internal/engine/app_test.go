@@ -130,9 +130,9 @@ func TestRoutineEnvironmentRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, src := range map[string]string{
-		"relative folder":     "---\nautomator.folder: some/dir\n---\nGo.",
-		"section not taken":   "---\nautomator.servers: [noop]\nautomator.plugins.noop: {x: 1}\n---\nGo.",
-		"section of external": "---\nautomator.servers: [remote]\nautomator.plugins.remote: {x: 1}\n---\nGo.",
+		"relative folder":     "---\nautonomator.folder: some/dir\n---\nGo.",
+		"section not taken":   "---\nautonomator.servers: [noop]\nautonomator.plugins.noop: {x: 1}\n---\nGo.",
+		"section of external": "---\nautonomator.servers: [remote]\nautonomator.plugins.remote: {x: 1}\n---\nGo.",
 	} {
 		r, err := routines.Parse("r", src)
 		if err != nil {

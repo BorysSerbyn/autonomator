@@ -258,7 +258,7 @@ func (a *App) ReleaseNotes(ctx context.Context, tag string) (update.Notes, error
 const (
 	// DetachedUpdateEnv marks an update running detached: it reports its
 	// result as a notification, since whoever started it may be gone
-	// (automator-ui restarts).
+	// (autonomator-ui restarts).
 	DetachedUpdateEnv = "AUTONO_DETACHED_UPDATE"
 	// AutoUpdateEnv marks one the scheduler started by itself: it installs
 	// only a published download, and its notification says it was automatic.

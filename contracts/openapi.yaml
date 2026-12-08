@@ -1107,7 +1107,7 @@ components:
         label:
           type: string
         name:
-          description: Name is ui (macOS's menu bar app, automator-ui; Linux's tray) or scheduler.
+          description: Name is ui (macOS's menu bar app, autonomator-ui; Linux's tray) or scheduler.
           type: string
       required:
         - name
@@ -2090,7 +2090,7 @@ components:
         case:
           description: |-
             Case is the nothing-to-do case a nothing_to_do report cited (one of
-            the routine's automator.outcome.nothingToDo); Evidence is what the
+            the routine's autonomator.outcome.nothingToDo); Evidence is what the
             report gave as showing its outcome.
           type: string
         costUsd:
@@ -2575,7 +2575,7 @@ components:
         case:
           description: |-
             Case is the nothing-to-do case a nothing_to_do report cited (one of
-            the routine's automator.outcome.nothingToDo); Evidence is what the
+            the routine's autonomator.outcome.nothingToDo); Evidence is what the
             report gave as showing its outcome.
           type: string
         costUsd:
@@ -3487,7 +3487,7 @@ components:
           type: array
         version:
           description: |-
-            Version is its version (automator.version, or template.yaml's
+            Version is its version (autonomator.version, or template.yaml's
             version), for me to read, and Changes what changed in it. Hash is its
             content's (Hash): what tells whether it changed since it was installed.
           type: string

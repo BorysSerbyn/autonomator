@@ -138,7 +138,7 @@ func TestStopBootsOutTheSchedulerAndTheMenuBarApp(t *testing.T) {
 	// One opened from Finder (no agent) is sent SIGTERM.
 	sleeper, exited := startSleeper(t)
 	uiExecutable = filepath.Base(sleeper.Path)
-	t.Cleanup(func() { uiExecutable = "AutomatorUI" })
+	t.Cleanup(func() { uiExecutable = "AutonomatorUI" })
 	out, err = Stop(labels, filepath.Dir(sleeper.Path), []int{os.Getpid()})
 	if err != nil || !out.UIStopped || !exited() {
 		t.Fatal(out, err)
@@ -146,9 +146,9 @@ func TestStopBootsOutTheSchedulerAndTheMenuBarApp(t *testing.T) {
 }
 
 func TestProcessesRunningReadsPS(t *testing.T) {
-	ps := "  101 /Users/me/Applications/Acme Automator.app/Contents/MacOS/AutomatorUI\n" +
-		"  102 /Users/me/Applications/Other.app/Contents/MacOS/AutomatorUI\n  103 /bin/zsh\n"
-	got := processesRunning(ps, "/Users/me/Applications/Acme Automator.app/Contents/MacOS/AutomatorUI")
+	ps := "  101 /Users/me/Applications/Acme Autonomator.app/Contents/MacOS/AutonomatorUI\n" +
+		"  102 /Users/me/Applications/Other.app/Contents/MacOS/AutonomatorUI\n  103 /bin/zsh\n"
+	got := processesRunning(ps, "/Users/me/Applications/Acme Autonomator.app/Contents/MacOS/AutonomatorUI")
 	if len(got) != 1 || got[0] != 101 {
 		t.Fatal(got)
 	}

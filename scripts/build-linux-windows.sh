@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the windows app (automator-windows: Fyne, so cgo) for Linux (OpenGL,
+# Builds the windows app (autonomator-windows: Fyne, so cgo) for Linux (OpenGL,
 # X11 and Wayland) on one architecture, or for Windows (amd64, with MinGW-w64,
 # as a GUI program), in a Docker container: cross-compiling cgo from macOS
 # needs the target's C libraries and compiler, which the container has
@@ -44,8 +44,8 @@ key=$(printf '%s\n' "$sources" "$arch" "$go_version" "$(sha < "$scripts/linux-wi
 if [[ $(uname) == Darwin ]]; then default_cache=$HOME/Library/Caches/autonomator-build
 else default_cache=${XDG_CACHE_HOME:-$HOME/.cache}/autonomator-build; fi
 cache="${PA_BUILD_CACHE:-$default_cache}/linux-windows"
-if [[ -z ${NO_BUILD_CACHE:-} && -f $cache/$key/automator-windows ]]; then
-  cp "$cache/$key/automator-windows" "$out"
+if [[ -z ${NO_BUILD_CACHE:-} && -f $cache/$key/autonomator-windows ]]; then
+  cp "$cache/$key/autonomator-windows" "$out"
   touch "$cache/$key"
   echo "build-linux-windows.sh: $arch reused (built before from the same sources: $cache/$key)"
   echo "$out"
@@ -57,13 +57,13 @@ command -v docker >/dev/null ||
 docker info >/dev/null 2>&1 ||
   die "Docker isn't running: start it (OrbStack, Docker Desktop, Colima), or package without the windows app: LINUX_WINDOWS=none"
 
-image="automator-windows-build:go$go_version"
-gomod="automator-windows-gomod-go$go_version" gocache="automator-windows-gocache-go$go_version"
+image="autonomator-windows-build:go$go_version"
+gomod="autonomator-windows-gomod-go$go_version" gocache="autonomator-windows-gocache-go$go_version"
 # Another Go's caches and image: a toolchain change starts clean.
-for v in $(docker volume ls -q --filter name=automator-windows-go); do
+for v in $(docker volume ls -q --filter name=autonomator-windows-go); do
   [[ $v == "$gomod" || $v == "$gocache" ]] || docker volume rm "$v" >/dev/null 2>&1 || true
 done
-for i in $(docker image ls --format '{{.Repository}}:{{.Tag}}' automator-windows-build); do
+for i in $(docker image ls --format '{{.Repository}}:{{.Tag}}' autonomator-windows-build); do
   [[ $i == "$image" ]] || docker image rm "$i" >/dev/null 2>&1 || true
 done
 docker build -q -t "$image" --build-arg "GO_IMAGE=golang:$go_version-bookworm" - < "$scripts/linux-windows.Dockerfile" >/dev/null ||
@@ -83,7 +83,7 @@ docker run --rm \
 
 # Kept for the next build from the same inputs; the newest 8 stay.
 mkdir -p "$cache/$key.tmp"
-cp "$out" "$cache/$key.tmp/automator-windows"
+cp "$out" "$cache/$key.tmp/autonomator-windows"
 rm -rf "${cache:?}/${key:?}" && mv "$cache/$key.tmp" "$cache/$key"
 # shellcheck disable=SC2012 # names are hex keys
 ls -t "$cache" | tail -n +9 | while read -r old; do rm -rf "${cache:?}/$old"; done

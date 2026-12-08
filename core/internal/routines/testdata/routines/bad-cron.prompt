@@ -1,4 +1,4 @@
 ---
-automator.schedule: "every morning"
+autonomator.schedule: "every morning"
 ---
 bad cron

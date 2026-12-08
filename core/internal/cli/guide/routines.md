@@ -7,9 +7,9 @@ A routine is an LLM prompt or a program, run on a schedule or by hand; this is t
 
 ## Rules
 - Dotprompt keys: `description`, `model`, `tools`, `output` (result schema), `config`
-- App keys are dotted (`automator.servers:`); an unknown one is an error. Those marked settings can be overridden: `settings set routines.<routine>.<key> <value>`
+- App keys are dotted (`autonomator.servers:`); an unknown one is an error. Those marked settings can be overridden: `settings set routines.<routine>.<key> <value>`
 - `tools` are names its servers offer: `%{command} mcp tools <server>`. `routines create` refuses unknown servers and tools
-- A tool two of its servers offer (two accounts of one plugin: `automator.servers: [slack, slack-work]`) is named with its server, `server/tool` (`slack-work/slack_search`); an unqualified name offered by both is an error. The model sees `server/tool` as `server__tool`, described as that server's
+- A tool two of its servers offer (two accounts of one plugin: `autonomator.servers: [slack, slack-work]`) is named with its server, `server/tool` (`slack-work/slack_search`); an unqualified name offered by both is an error. The model sees `server/tool` as `server__tool`, described as that server's
 - `{{role "system"}}` starts the instructions, `{{role "user"}}` the request; no one answers questions during a run
 - The model ends by calling `%{outcomeTool}` (%{outcomes}), held to the routine's outcome contract (How a run ends); a run that never reports fails. Don't list it in `tools`
 - Parameters: `name`, `type` (%{paramTypes}), `description`, optional `default`; used as `{{name}}`
@@ -19,7 +19,7 @@ A routine is an LLM prompt or a program, run on a schedule or by hand; this is t
 Every routine says what done means and when there's nothing to do; `routines create`, `routines update` and template installs refuse one that doesn't:
 
 ```yaml
-automator.outcome:
+autonomator.outcome:
   done: My update is posted in today's Polly "Daily Stand-Up" thread.
   nothingToDo: [My update is already in today's thread]  # [] for none
   writes: [slack_send_message]  # optional: done needs a successful call of each

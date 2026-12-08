@@ -36,7 +36,7 @@ func newServeCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			s := &automatorServer{root: cmd.Root(), exe: exe, configPath: a.Layout.Config()}
+			s := &autonomatorServer{root: cmd.Root(), exe: exe, configPath: a.Layout.Config()}
 			ignoreBrokenPipes()
 			return s.serve(cmd.Context(), cmd.InOrStdin(), cmd.OutOrStdout(), a.Layout, readOnly)
 		}),
@@ -45,7 +45,7 @@ func newServeCmd() *cobra.Command {
 	return cmd
 }
 
-func (s *automatorServer) serve(ctx context.Context, in io.Reader, out io.Writer, l engine.Layout, readOnly bool) error {
+func (s *autonomatorServer) serve(ctx context.Context, in io.Reader, out io.Writer, l engine.Layout, readOnly bool) error {
 	tools, err := s.serveTools(remote.Commands(readOnly))
 	if err != nil {
 		return err
@@ -96,7 +96,7 @@ func servedTool(c *cobra.Command) cliTool {
 	return newTool(c, key, key, isReadOnly(c) || forced != "", forced, forced, false)
 }
 
-func (s *automatorServer) serveTools(commands []string) (map[string]cliTool, error) {
+func (s *autonomatorServer) serveTools(commands []string) (map[string]cliTool, error) {
 	tools := map[string]cliTool{}
 	for _, key := range commands {
 		c, _, err := s.root.Find(strings.Fields(key))

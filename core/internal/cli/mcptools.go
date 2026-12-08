@@ -66,7 +66,7 @@ func newMCPCmd() *cobra.Command {
 	call := &cobra.Command{
 		Use:     "call <server> <tool> [json-args]",
 		Short:   "Call one tool and print its result (debugging; runs writes for real)",
-		Example: "  " + product.Command + ` mcp call automator runs '{"since":"7d"}'`,
+		Example: "  " + product.Command + ` mcp call autonomator runs '{"since":"7d"}'`,
 		Args:    cobra.RangeArgs(2, 3),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var params map[string]any

@@ -60,11 +60,11 @@ func TestScheduledJobsReportsProblems(t *testing.T) {
 	}
 	write(cfg, "settings:\n  routines.badcron.schedule: \"61 9 * * *\"\n")
 	rd := filepath.Join(dir, "routines")
-	write(filepath.Join(rd, "good.prompt"), "---\nautomator.schedule: \"20 9 * * 1-5\"\n---\nhi")
-	write(filepath.Join(rd, "badcron.prompt"), "---\nautomator.schedule: \"20 9 * * 1-5\"\n---\nhi")
-	write(filepath.Join(rd, "typo.prompt"), "---\nautomator.schedul: \"20 9 * * *\"\n---\nhi")
+	write(filepath.Join(rd, "good.prompt"), "---\nautonomator.schedule: \"20 9 * * 1-5\"\n---\nhi")
+	write(filepath.Join(rd, "badcron.prompt"), "---\nautonomator.schedule: \"20 9 * * 1-5\"\n---\nhi")
+	write(filepath.Join(rd, "typo.prompt"), "---\nautonomator.schedul: \"20 9 * * *\"\n---\nhi")
 	// Enabled and scheduled, but its folder is gone: every run would fail.
-	write(filepath.Join(rd, "nofolder.prompt"), "---\nautomator.schedule: \"20 9 * * 1-5\"\nautomator.folder: "+filepath.Join(dir, "gone")+"\n---\nhi")
+	write(filepath.Join(rd, "nofolder.prompt"), "---\nautonomator.schedule: \"20 9 * * 1-5\"\nautonomator.folder: "+filepath.Join(dir, "gone")+"\n---\nhi")
 
 	a, err := Load(cfg, nil, secrets.NewMemory())
 	if err != nil {
@@ -74,7 +74,7 @@ func TestScheduledJobsReportsProblems(t *testing.T) {
 	if err := a.InitTrust(); err != nil {
 		t.Fatal(err)
 	}
-	write(filepath.Join(rd, "fresh.prompt"), "---\nautomator.schedule: \"20 9 * * 1-5\"\n---\nhi")
+	write(filepath.Join(rd, "fresh.prompt"), "---\nautonomator.schedule: \"20 9 * * 1-5\"\n---\nhi")
 	jobs, problems, err := scheduledJobs(a)
 	if err != nil {
 		t.Fatal(err)
@@ -121,8 +121,8 @@ func TestEffectiveConfig(t *testing.T) {
 	_ = os.WriteFile(cfg, []byte("settings:\n  routines.sweep.timeout: 90m\n  routines.sweep.effort: high\n"), 0o600)
 	rd := filepath.Join(dir, "routines")
 	_ = os.MkdirAll(rd, 0o700)
-	_ = os.WriteFile(filepath.Join(rd, "sweep.prompt"), []byte("---\nautomator.schedule: \"0 9 * * 1\"\nautomator.timeout: 30m\n---\nhi"), 0o600)
-	_ = os.WriteFile(filepath.Join(rd, "adhoc.prompt"), []byte("---\nautomator.effort: low\n---\nhi"), 0o600)
+	_ = os.WriteFile(filepath.Join(rd, "sweep.prompt"), []byte("---\nautonomator.schedule: \"0 9 * * 1\"\nautonomator.timeout: 30m\n---\nhi"), 0o600)
+	_ = os.WriteFile(filepath.Join(rd, "adhoc.prompt"), []byte("---\nautonomator.effort: low\n---\nhi"), 0o600)
 	a, err := Load(cfg, nil, secrets.NewMemory())
 	if err != nil {
 		t.Fatal(err)

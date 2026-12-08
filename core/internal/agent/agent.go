@@ -65,7 +65,7 @@ type Request struct {
 	SaveSession  bool
 	SessionID    string
 	BuiltinTools []string
-	// Contract is the routine's outcome contract (automator.outcome): how
+	// Contract is the routine's outcome contract (autonomator.outcome): how
 	// it's told to report, and what its report is held to.
 	Contract Contract
 }
@@ -110,7 +110,7 @@ type Result struct {
 	Outcome string `json:"outcome,omitempty"`
 	Reason  string `json:"reason,omitempty"`
 	// Case is the nothing-to-do case a nothing_to_do report cited (one of
-	// the routine's automator.outcome.nothingToDo); Evidence is what the
+	// the routine's autonomator.outcome.nothingToDo); Evidence is what the
 	// report gave as showing its outcome.
 	Case     string `json:"case,omitempty"`
 	Evidence string `json:"evidence,omitempty"`

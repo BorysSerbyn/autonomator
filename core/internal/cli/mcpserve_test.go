@@ -113,19 +113,19 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-func testServer(t *testing.T, readOnly bool) *automatorServer {
+func testServer(t *testing.T, readOnly bool) *autonomatorServer {
 	t.Helper()
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &automatorServer{
+	return &autonomatorServer{
 		root: NewRoot(nil), exe: exe, env: []string{cliEnv + "=1"},
 		configPath: filepath.Join(t.TempDir(), "config.yaml"), readOnly: readOnly,
 	}
 }
 
-func toolMap(s *automatorServer) map[string]cliTool {
+func toolMap(s *autonomatorServer) map[string]cliTool {
 	m := map[string]cliTool{}
 	for _, t := range s.tools() {
 		m[t.tool.Name] = t
@@ -241,7 +241,7 @@ func TestServeEndToEnd(t *testing.T) {
 		}
 		return res
 	}
-	src := "---\nautomator.outcome: {done: It did it., nothingToDo: []}\nautomator.servers: [notes]\nautomator.schedule: \"0 9 * * 1-5\"\n---\nSay hi. {{> memories}}\n"
+	src := "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.servers: [notes]\nautonomator.schedule: \"0 9 * * 1-5\"\n---\nSay hi. {{> memories}}\n"
 	if res := call("routines_create", map[string]any{"routine": "hello", "source": src}); res.IsError {
 		t.Fatalf("create: %s", resultText(res))
 	}

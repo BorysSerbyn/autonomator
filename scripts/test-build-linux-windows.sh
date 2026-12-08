@@ -19,11 +19,11 @@ case $1 in
   info|build) ;;
   volume)
     case $2 in
-      ls) printf '%s\n' automator-windows-gomod automator-windows-gocache-go1.0.0 automator-windows-gocache-go1.99.1 ;;
+      ls) printf '%s\n' autonomator-windows-gomod autonomator-windows-gocache-go1.0.0 autonomator-windows-gocache-go1.99.1 ;;
     esac ;;
   image)
     case $2 in
-      ls) printf '%s\n' automator-windows-build:go1.0.0 automator-windows-build:go1.99.1 ;;
+      ls) printf '%s\n' autonomator-windows-build:go1.0.0 autonomator-windows-build:go1.99.1 ;;
     esac ;;
   run)
     # The output folder is the one mounted at /out; the binary is the last
@@ -35,22 +35,22 @@ esac
 FAKE
 chmod +x "$tmp/bin/docker"
 export PATH="$tmp/bin:$PATH" FAKE_DOCKER_LOG="$tmp/docker.log" PA_BUILD_CACHE="$tmp/cache"
-build() { "$repo/scripts/build-linux-windows.sh" "$tmp/tray" amd64 "$tmp/out/automator-windows" >/dev/null; }
+build() { "$repo/scripts/build-linux-windows.sh" "$tmp/tray" amd64 "$tmp/out/autonomator-windows" >/dev/null; }
 runs() { grep -c '^run ' "$tmp/docker.log" || true; }
 
 build
 [[ $(runs) == 1 ]] || fail "the first build didn't run"
-first=$(cat "$tmp/out/automator-windows")
-grep -q 'volume rm automator-windows-gomod$' "$tmp/docker.log" || fail "an unversioned volume was kept"
-grep -q 'volume rm automator-windows-gocache-go1.0.0' "$tmp/docker.log" || fail "another Go's volume was kept"
-! grep -q 'volume rm automator-windows-gocache-go1.99.1' "$tmp/docker.log" || fail "this Go's volume was removed"
-grep -q 'image rm automator-windows-build:go1.0.0' "$tmp/docker.log" || fail "another Go's image was kept"
-grep -q -- '-v automator-windows-gomod-go1.99.1:/go/pkg/mod' "$tmp/docker.log" || fail "the module cache isn't this Go's volume"
+first=$(cat "$tmp/out/autonomator-windows")
+grep -q 'volume rm autonomator-windows-gomod$' "$tmp/docker.log" || fail "an unversioned volume was kept"
+grep -q 'volume rm autonomator-windows-gocache-go1.0.0' "$tmp/docker.log" || fail "another Go's volume was kept"
+! grep -q 'volume rm autonomator-windows-gocache-go1.99.1' "$tmp/docker.log" || fail "this Go's volume was removed"
+grep -q 'image rm autonomator-windows-build:go1.0.0' "$tmp/docker.log" || fail "another Go's image was kept"
+grep -q -- '-v autonomator-windows-gomod-go1.99.1:/go/pkg/mod' "$tmp/docker.log" || fail "the module cache isn't this Go's volume"
 
-rm "$tmp/out/automator-windows"
+rm "$tmp/out/autonomator-windows"
 build
 [[ $(runs) == 1 ]] || fail "the same sources were built again"
-[[ $(cat "$tmp/out/automator-windows") == "$first" ]] || fail "the cached binary wasn't the one built"
+[[ $(cat "$tmp/out/autonomator-windows") == "$first" ]] || fail "the cached binary wasn't the one built"
 
 NO_BUILD_CACHE=1 build
 [[ $(runs) == 2 ]] || fail "NO_BUILD_CACHE=1 didn't build"
@@ -58,6 +58,6 @@ NO_BUILD_CACHE=1 build
 echo '// changed' >> "$tmp/tray/windows/main.go"
 build
 [[ $(runs) == 3 ]] || fail "changed sources weren't built"
-"$repo/scripts/build-linux-windows.sh" "$tmp/tray" arm64 "$tmp/out/automator-windows" >/dev/null
+"$repo/scripts/build-linux-windows.sh" "$tmp/tray" arm64 "$tmp/out/autonomator-windows" >/dev/null
 [[ $(runs) == 4 ]] || fail "another architecture reused amd64's"
 echo "test-build-linux-windows: ok"

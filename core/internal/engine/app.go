@@ -215,7 +215,7 @@ func (a *App) Servers(r routines.Routine) []string {
 }
 
 // KnownServer reports whether a server name is an in-process plugin or a
-// configured server (what a routine's automator.servers may name).
+// configured server (what a routine's autonomator.servers may name).
 func (a *App) KnownServer(name string) bool {
 	_, builtin := a.Connector.Builtins[name]
 	_, server := a.Connector.Servers[name]
@@ -262,7 +262,7 @@ func (h *host) RoutineConfig(v any) error {
 		return nil
 	}
 	if err := yamlfile.DecodeStrict(section, v); err != nil {
-		return fmt.Errorf("automator.plugins.%s: %w", h.plugin.Name, err)
+		return fmt.Errorf("autonomator.plugins.%s: %w", h.plugin.Name, err)
 	}
 	return nil
 }

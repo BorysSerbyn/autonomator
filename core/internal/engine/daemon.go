@@ -81,6 +81,9 @@ func (a *App) Daemon(ctx context.Context) error {
 		recordRun(a, name, occ, run, nil)
 	}
 	go heartbeat(ctx, statusPath)
+	if err := a.migrateNamespace(); err != nil {
+		logf("routine and hook files: %v", err)
+	}
 	// What was installed from templates before installs were recorded is
 	// matched to its template once, so later templates compare with it.
 	if err := a.RecordMatchedInstalls(); err != nil {

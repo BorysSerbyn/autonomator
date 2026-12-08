@@ -8,7 +8,7 @@ Some routines and hooks redo the same thing each time (signing in, syncing a mir
 
 ## Each run
 - **Each routine (an LLM prompt or a program) and each hook says how its runs relate** (`each-run`): `supersedes-previous` (a run that works makes the earlier ones that didn't irrelevant) or `stands-alone` (each run's result is its own, so a later success doesn't make up for an earlier failure). The default is `supersedes-previous`, as before
-- **Set in its file** (`automator.each-run`, `each-run` in a `program.yaml`), and overridden in its settings like its staleness
+- **Set in its file** (`autonomator.each-run`, `each-run` in a `program.yaml`), and overridden in its settings like its staleness
 - **Shown** on its screen beside its schedule (or what it acts on), in words: "Each run replaces the last" or "Each run stands on its own"
 
 ## Gaps

@@ -132,7 +132,7 @@ const UIName = "tray"
 
 // frontendExecutables are the tray and its windows app, beside the core in
 // the Linux tree (install-app.sh stops them the same way).
-var frontendExecutables = []string{"automator-tray", "automator-windows"}
+var frontendExecutables = []string{"autonomator-tray", "autonomator-windows"}
 
 // userSession is whether systemd's user manager is reachable (a login
 // session, or lingering).

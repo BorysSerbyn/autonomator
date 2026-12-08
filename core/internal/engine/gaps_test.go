@@ -72,8 +72,8 @@ func entryOf(t *testing.T, a *App, name string) runstatus.Routine {
 // it, one or all.
 func TestGapsByEachRun(t *testing.T) {
 	a := testApp(t)
-	const sched = "automator.schedule: \"0 * * * *\"\nautomator.staleness: 2h\n"
-	sheet := writeGapsRoutine(t, a, "timesheet", sched+"automator.each-run: stands-alone\n")
+	const sched = "autonomator.schedule: \"0 * * * *\"\nautonomator.staleness: 2h\n"
+	sheet := writeGapsRoutine(t, a, "timesheet", sched+"autonomator.each-run: stands-alone\n")
 	login := writeGapsRoutine(t, a, "login", sched)
 	hour := time.Now().Truncate(time.Hour)
 	due := func(h int) time.Time { return hour.Add(time.Duration(h) * time.Hour) }
@@ -191,7 +191,7 @@ func TestReprintedEventDoesntReopen(t *testing.T) {
 // changes and GapsRefresh after; otherwise it keeps those recorded.
 func TestGapsWorkedOutWhenChanged(t *testing.T) {
 	a := testApp(t)
-	writeGapsRoutine(t, a, "hourly", "automator.schedule: \"0 * * * *\"\nautomator.each-run: stands-alone\n")
+	writeGapsRoutine(t, a, "hourly", "autonomator.schedule: \"0 * * * *\"\nautonomator.each-run: stands-alone\n")
 	now := time.Now()
 	turnOn(t, a, "hourly", "0 * * * *", now.Add(-5*time.Hour))
 	checked := gapChecks{}
@@ -224,7 +224,7 @@ func TestGapsWorkedOutWhenChanged(t *testing.T) {
 func TestPauseKeepsGaps(t *testing.T) {
 	a := testApp(t)
 	const hourly = "0 * * * *"
-	x := writeGapsRoutine(t, a, "timesheet", "automator.schedule: \""+hourly+"\"\nautomator.staleness: 30m\nautomator.each-run: stands-alone\n")
+	x := writeGapsRoutine(t, a, "timesheet", "autonomator.schedule: \""+hourly+"\"\nautonomator.staleness: 30m\nautonomator.each-run: stands-alone\n")
 	hour := time.Now().Truncate(time.Hour)
 	due := func(h int) time.Time { return hour.Add(time.Duration(h) * time.Hour) }
 	gaps := func(now time.Time) []int {

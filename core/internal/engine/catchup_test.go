@@ -57,7 +57,7 @@ func notificationsOf(t *testing.T, a *App) []notifications.Notification {
 // ends it.
 func TestCatchUpTakesThe20Oldest(t *testing.T) {
 	a := testApp(t)
-	x := writeGapsRoutine(t, a, "timesheet", "automator.schedule: \"0 * * * *\"\nautomator.each-run: stands-alone\n")
+	x := writeGapsRoutine(t, a, "timesheet", "autonomator.schedule: \"0 * * * *\"\nautonomator.each-run: stands-alone\n")
 	occ := hourlyGaps(t, a, "timesheet", 23)
 	if take, left, err := a.CatchUpPlan(x, nil, time.Now()); err != nil || len(take) != 20 || left != 3 || take[0].Occurrence != occ[0] {
 		t.Fatalf("plan: %d %d %v", len(take), left, err)
@@ -101,7 +101,7 @@ func TestCatchUpStop(t *testing.T) {
 	stopPoll = time.Millisecond
 	t.Cleanup(func() { stopPoll = was })
 	a := testApp(t)
-	x := writeGapsRoutine(t, a, "timesheet", "automator.schedule: \"0 * * * *\"\nautomator.each-run: stands-alone\n")
+	x := writeGapsRoutine(t, a, "timesheet", "autonomator.schedule: \"0 * * * *\"\nautonomator.each-run: stands-alone\n")
 	occ := hourlyGaps(t, a, "timesheet", 7)
 	if err := runstatus.Record(a.Layout.RunStatus(), "timesheet", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess}, time.Now()); err != nil {
 		t.Fatal(err)
@@ -227,7 +227,7 @@ func TestCatchUpHookReplaysAndStaysGreen(t *testing.T) {
 // looking) waits for it instead of giving up.
 func TestCatchUpWaitsForItsLock(t *testing.T) {
 	a := testApp(t)
-	x := writeGapsRoutine(t, a, "timesheet", "automator.each-run: stands-alone\n")
+	x := writeGapsRoutine(t, a, "timesheet", "autonomator.each-run: stands-alone\n")
 	unlock, err := filelock.Lock(a.Layout.CatchUpLock("timesheet"), false)
 	if err != nil {
 		t.Fatal(err)
@@ -244,7 +244,7 @@ func TestCatchUpWaitsForItsLock(t *testing.T) {
 // refused when runs supersede, and for the future or past 1000.
 func TestBackfill(t *testing.T) {
 	a := testApp(t)
-	x := writeGapsRoutine(t, a, "sheet", "automator.schedule: \"0 9,17 * * *\"\nautomator.each-run: stands-alone\n")
+	x := writeGapsRoutine(t, a, "sheet", "autonomator.schedule: \"0 9,17 * * *\"\nautonomator.each-run: stands-alone\n")
 	now := time.Now()
 	turnOn(t, a, "sheet", "0 9,17 * * *", now)
 	d := now.AddDate(0, 0, -3)
@@ -282,12 +282,12 @@ func TestBackfill(t *testing.T) {
 	if err := a.CheckCatchUp(x); err != nil {
 		t.Fatal(err)
 	}
-	login := writeGapsRoutine(t, a, "login", "automator.schedule: \"0 9 * * *\"\n")
+	login := writeGapsRoutine(t, a, "login", "autonomator.schedule: \"0 9 * * *\"\n")
 	if err := a.CheckCatchUp(login); err == nil {
 		t.Fatal("caught up one whose runs supersede")
 	}
 	month, _ := ParseBackfill(now.AddDate(0, 0, -30).Format("2006-01-02"), "", nil, now)
-	every := writeGapsRoutine(t, a, "every", "automator.schedule: \"* * * * *\"\n")
+	every := writeGapsRoutine(t, a, "every", "autonomator.schedule: \"* * * * *\"\n")
 	if _, err := a.BackfillOccurrences(every, month, now); err == nil {
 		t.Fatal("backfilled more than 1000 occurrences")
 	}

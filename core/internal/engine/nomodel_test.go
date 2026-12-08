@@ -19,7 +19,7 @@ func TestNoModelBackend(t *testing.T) {
 	}
 	_ = os.MkdirAll(a.Layout.Routines(), 0o700)
 	if err := os.WriteFile(filepath.Join(a.Layout.Routines(), "standup.prompt"),
-		[]byte("---\nautomator.schedule: \"20 9 * * 1-5\"\nautomator.outcome: {done: It went., nothingToDo: []}\n---\nGo."), 0o600); err != nil {
+		[]byte("---\nautonomator.schedule: \"20 9 * * 1-5\"\nautonomator.outcome: {done: It went., nothingToDo: []}\n---\nGo."), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	src := t.TempDir()

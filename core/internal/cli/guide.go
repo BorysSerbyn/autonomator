@@ -301,7 +301,7 @@ func (s guideSources) table(id string) (GuideTable, error) {
 	return GuideTable{}, fmt.Errorf("no table %q", id)
 }
 
-// routineFieldsTable is every automator.* key a routine file takes.
+// routineFieldsTable is every autonomator.* key a routine file takes.
 func routineFieldsTable() GuideTable {
 	t := GuideTable{ID: "fields", Columns: []string{"Key", "Type", "Default", "Setting", "Meaning"}}
 	for _, f := range routines.Fields {

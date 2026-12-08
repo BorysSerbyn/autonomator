@@ -9,7 +9,7 @@ import (
 
 // LoginItem is one thing that starts at login.
 type LoginItem struct {
-	// Name is ui (macOS's menu bar app, automator-ui; Linux's tray) or scheduler.
+	// Name is ui (macOS's menu bar app, autonomator-ui; Linux's tray) or scheduler.
 	Name  string `json:"name"`
 	Label string `json:"label"`
 	// Installed is whether it's set up to start at login at all (the

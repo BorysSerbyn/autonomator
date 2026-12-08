@@ -1,16 +1,16 @@
 ---
 description: Tells me each weekday morning about my notes on a topic
-automator.schedule: "0 9 * * 1-5"   # cron, local time; left out, it runs only by hand
-automator.timeout: 10m
-automator.servers: [notes, notify]  # the servers its tools come from
-automator.parameters:
+autonomator.schedule: "0 9 * * 1-5"   # cron, local time; left out, it runs only by hand
+autonomator.timeout: 10m
+autonomator.servers: [notes, notify]  # the servers its tools come from
+autonomator.parameters:
   - name: topic
     type: string
     default: work
     description: Only notes about this
 model: anthropic/claude-sonnet-5-5
 tools: [list_notes, notify_me]      # the only tools the model may call
-automator.outcome:                  # how it reports: needed
+autonomator.outcome:                  # how it reports: needed
   done: I'm notified once about today's notes on the topic.
   nothingToDo: [There are no notes about the topic]  # [] for none
   writes: [notify_me]               # optional: done needs a successful call

@@ -96,7 +96,7 @@ func TestAppsPluginsNeedAreASetupStep(t *testing.T) {
 	if st := appStep(t, a); st != nil {
 		t.Fatalf("a step with nothing using it: %+v", st)
 	}
-	writePrompt(t, a, "standup", "automator.servers: [calendar]\n")
+	writePrompt(t, a, "standup", "autonomator.servers: [calendar]\n")
 	st := appStep(t, a)
 	if st == nil || st.Done || st.Title != "Keep Bridge running" || st.Subject != "bridge" ||
 		st.Status != "Not running; used by standup" || !strings.Contains(st.Commands[0], "plugins open-app bridge") {
@@ -152,7 +152,7 @@ func TestConnectingOpensTheAppFirst(t *testing.T) {
 func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
 	apps := useFakeApps(t)
 	a, app := bridgeApp(t)
-	x := writePrompt(t, a, "standup", "automator.servers: [calendar]\n")
+	x := writePrompt(t, a, "standup", "autonomator.servers: [calendar]\n")
 	set := func(key, value string) {
 		t.Helper()
 		if _, err := (settings.Store{Path: a.Layout.Config(), Extra: x.Settings()}).Set(key, value); err != nil {
@@ -226,11 +226,11 @@ func TestAnAppForSomeToolsIsNeededOnlyByThem(t *testing.T) {
 		}
 		return m
 	}
-	writePrompt(t, a, "calendar", "automator.servers: [bridge]\ntools: [events_list]\n")
+	writePrompt(t, a, "calendar", "autonomator.servers: [bridge]\ntools: [events_list]\n")
 	if got := steps(); len(got) != 1 || got["Keep Bridge running"].Subject != "bridge" {
 		t.Fatalf("without a mail tool: %+v", got)
 	}
-	writePrompt(t, a, "scout", "automator.servers: [bridge]\ntools: [mail_search]\n")
+	writePrompt(t, a, "scout", "autonomator.servers: [bridge]\ntools: [mail_search]\n")
 	st, ok := steps()["Keep Mail running"]
 	if !ok || st.Subject != "Mail" || st.Status != "Not running; used by scout" || !strings.HasSuffix(st.Commands[0], "plugins open-app Mail") {
 		t.Fatalf("with a mail tool: %+v", steps())

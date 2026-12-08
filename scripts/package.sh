@@ -6,14 +6,14 @@
 #       → <out-dir>/<FOLDER>-<version>-macos.zip (the signed .app, zipped with ditto)
 #   package.sh linux <core-binary> <out-dir> <arch> <install.env> <tray-binary> <tray-icons> [<windows-binary>]
 #       → <out-dir>/<FOLDER>-<version>-linux-<arch>.tar.gz, holding bin/<COMMAND>,
-#         bin/automator-tray (the tray, beside the core), bin/automator-windows
+#         bin/autonomator-tray (the tray, beside the core), bin/autonomator-windows
 #         (the windows app, when given) and share/<FOLDER>/
 #         (templates, installer, systemd unit, autostart and app menu entry templates,
 #         the tray's icons in tray/)
 #   package.sh windows <core-binary> <out-dir> <install.env> <start-binary> <tray-binary> <tray-icons> [<windows-binary>]
 #       → <out-dir>/<FOLDER>-<version>-windows-amd64.zip, holding bin/<COMMAND>.exe,
-#         bin/automator-start.exe (runs the scheduler at login with no window),
-#         bin/automator-tray.exe, bin/automator-windows.exe (the windows app, when
+#         bin/autonomator-start.exe (runs the scheduler at login with no window),
+#         bin/autonomator-tray.exe, bin/autonomator-windows.exe (the windows app, when
 #         given) and share/<FOLDER>/ (templates, install-app.ps1, install.env, the
 #         tray's icons in tray/)
 # TEMPLATES is the templates folder the Linux tree ships (default: the repo's templates/).
@@ -45,11 +45,11 @@ case $kind in
     tree="$stage/$name"
     mkdir -p "$tree/bin" "$tree/share/$folder"
     cp "$core" "$tree/bin/$command"
-    cp "$tray" "$tree/bin/automator-tray"
-    chmod 755 "$tree/bin/$command" "$tree/bin/automator-tray"
+    cp "$tray" "$tree/bin/autonomator-tray"
+    chmod 755 "$tree/bin/$command" "$tree/bin/autonomator-tray"
     if [ -n "$windows" ]; then
-      cp "$windows" "$tree/bin/automator-windows"
-      chmod 755 "$tree/bin/automator-windows"
+      cp "$windows" "$tree/bin/autonomator-windows"
+      chmod 755 "$tree/bin/autonomator-windows"
     fi
     cp -R "$icons" "$tree/share/$folder/tray"
     if [ -d "$templates" ]; then cp -R "$templates" "$tree/share/$folder/templates"; else mkdir "$tree/share/$folder/templates"; fi
@@ -72,9 +72,9 @@ case $kind in
     tree="$stage/$name"
     mkdir -p "$tree/bin" "$tree/share/$folder"
     cp "$core" "$tree/bin/$command.exe"
-    cp "$start" "$tree/bin/automator-start.exe"
-    cp "$tray" "$tree/bin/automator-tray.exe"
-    if [ -n "$windows" ]; then cp "$windows" "$tree/bin/automator-windows.exe"; fi
+    cp "$start" "$tree/bin/autonomator-start.exe"
+    cp "$tray" "$tree/bin/autonomator-tray.exe"
+    if [ -n "$windows" ]; then cp "$windows" "$tree/bin/autonomator-windows.exe"; fi
     cp -R "$icons" "$tree/share/$folder/tray"
     if [ -d "$templates" ]; then cp -R "$templates" "$tree/share/$folder/templates"; else mkdir "$tree/share/$folder/templates"; fi
     cp "$scripts/install-app.ps1" "$tree/share/$folder/"

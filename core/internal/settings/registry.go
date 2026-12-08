@@ -208,7 +208,7 @@ var (
 )
 
 // RoutineField is a per-routine setting. A routine file sets it in its
-// frontmatter as automator.<Name>; settings override it per routine as
+// frontmatter as autonomator.<Name>; settings override it per routine as
 // routines.<routine>.<Name>. Declaring a field here is all it takes: routine
 // parsing, validation, `settings`, the settings schema and future settings UIs
 // all derive from this list.
@@ -276,7 +276,7 @@ var RoutineFields = []RoutineField{
 	},
 }
 
-// RoutineFieldNames are the automator.* names routine files may use for settings.
+// RoutineFieldNames are the autonomator.* names routine files may use for settings.
 func RoutineFieldNames() []string {
 	names := make([]string, len(RoutineFields))
 	for i, f := range RoutineFields {
@@ -290,7 +290,7 @@ func RoutineFieldNames() []string {
 var ProgramFields = []string{"enabled", "schedule", "staleness", "timeout", "each-run", "catch-up-window"}
 
 // HookFields are a hook's own settings, besides what its action takes
-// (HookActionFields): hooks.<hook>.<Name>, set in its file as automator.<Name>
+// (HookActionFields): hooks.<hook>.<Name>, set in its file as autonomator.<Name>
 // (a prompt's) or <Name> (a hook.yaml's).
 var HookFields = []RoutineField{
 	{
@@ -349,7 +349,7 @@ func WatcherSettings(watcher string) []Setting {
 }
 
 // RoutineSettings are the settings of one routine, with defaults taken from the
-// automator.* values in its file (fileValues; missing ones fall back to the
+// autonomator.* values in its file (fileValues; missing ones fall back to the
 // field's default). A routine without a schedule gets no scheduled-only fields.
 func RoutineSettings(routine string, fileValues map[string]any) []Setting {
 	return RoutineSettingsOf(routine, fileValues, nil)

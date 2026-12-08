@@ -99,7 +99,7 @@ func clientShowsURLs(ss *sdk.ServerSession) bool {
 
 // mcpLogin is the auth_login tool: it starts a sign-in, or continues one after
 // the client showed a page, and returns the next page or the outcome.
-func mcpLogin(ctx context.Context, s *automatorServer, req *sdk.CallToolRequest, t cliTool, args map[string]any) (*sdk.CallToolResult, error) {
+func mcpLogin(ctx context.Context, s *autonomatorServer, req *sdk.CallToolRequest, t cliTool, args map[string]any) (*sdk.CallToolResult, error) {
 	var p *pendingLogin
 	if state := req.Params.RequestState; state != "" {
 		if p = s.logins.get(state); p == nil {
@@ -160,7 +160,7 @@ func mcpLogin(ctx context.Context, s *automatorServer, req *sdk.CallToolRequest,
 }
 
 // startLogin runs a sign-in in the background.
-func (s *automatorServer) startLogin(a *engine.App, name, kind string, ss *sdk.ServerSession) *pendingLogin {
+func (s *autonomatorServer) startLogin(a *engine.App, name, kind string, ss *sdk.ServerSession) *pendingLogin {
 	ctx, cancel := context.WithTimeout(context.Background(), loginTimeout)
 	p := &pendingLogin{
 		id: randomID(), session: ss, urlOK: clientShowsURLs(ss),

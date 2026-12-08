@@ -51,7 +51,7 @@ type Template struct {
 	// Watcher is a hook's: the watcher it listens to, installed with it (from
 	// its template) when it isn't there.
 	Watcher string `json:"watcher,omitempty"`
-	// Version is its version (automator.version, or template.yaml's
+	// Version is its version (autonomator.version, or template.yaml's
 	// version), for me to read, and Changes what changed in it. Hash is its
 	// content's (Hash): what tells whether it changed since it was installed.
 	Version string           `json:"version,omitempty"`

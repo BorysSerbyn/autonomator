@@ -51,7 +51,7 @@ type Session = sdk.ClientSession
 
 // Run is the routine run an in-process server's session serves (zero
 // outside a run): what its plugin sees (pluginapi.Run), plus the routine's
-// automator.plugins sections, by plugin name, from which the engine gives
+// autonomator.plugins sections, by plugin name, from which the engine gives
 // each plugin its own.
 type Run struct {
 	pluginapi.Run

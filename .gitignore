@@ -1,10 +1,10 @@
 # Build output
 /build/
 /core/autono
-/automator-tray/automator-tray
-automator-ui/.build/
-automator-ui/.build-release/
-automator-ui/.swiftpm/
+/autonomator-tray/autonomator-tray
+autonomator-ui/.build/
+autonomator-ui/.build-release/
+autonomator-ui/.swiftpm/
 *.app
 *.test
 *.out
@@ -37,4 +37,4 @@ id_ed25519*
 *.swp
 
 # Logo build intermediates
-automator-ui/Resources/Logo/AppIcon.iconset/
+autonomator-ui/Resources/Logo/AppIcon.iconset/

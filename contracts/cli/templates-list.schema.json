@@ -111,7 +111,7 @@
       },
       "version": {
         "type": "string",
-        "description": "Version is its version (automator.version, or template.yaml's\nversion), for me to read, and Changes what changed in it. Hash is its\ncontent's (Hash): what tells whether it changed since it was installed."
+        "description": "Version is its version (autonomator.version, or template.yaml's\nversion), for me to read, and Changes what changed in it. Hash is its\ncontent's (Hash): what tells whether it changed since it was installed."
       },
       "changes": {
         "type": "string"

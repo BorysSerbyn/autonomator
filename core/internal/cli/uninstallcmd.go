@@ -17,7 +17,7 @@ func newUninstallCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "uninstall",
 		Short: "Remove the app, its CLI link and its login items; --purge also your config, routines, history, logs and secrets",
-		Long: "Stops the scheduler and automator-ui, removes their login items, the " + product.Command + " link and the app. " +
+		Long: "Stops the scheduler and autonomator-ui, removes their login items, the " + product.Command + " link and the app. " +
 			"Your config, routines, run history, logs and secrets stay unless you add --purge. Asks first; " +
 			"without a terminal it needs --yes. An app installed with Homebrew is removed with brew.",
 		Annotations: map[string]string{annNotReadOnly: "removing the app is mine"},

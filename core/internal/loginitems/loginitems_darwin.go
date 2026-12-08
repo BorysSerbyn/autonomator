@@ -19,7 +19,7 @@ import (
 // On macOS, login items are LaunchAgents installed by scripts/install-app.sh;
 // starting at login is launchd's enable/disable override for them.
 
-// Labels are the app's LaunchAgents: automator-ui and the scheduler,
+// Labels are the app's LaunchAgents: autonomator-ui and the scheduler,
 // named after the bundle ID (as the Makefile's UI_LABEL and SCHED_LABEL).
 func Labels() map[string]string {
 	return map[string]string{"ui": product.BundleID() + ".ui", "scheduler": product.BundleID() + ".scheduler"}
@@ -72,7 +72,7 @@ func Set(labels map[string]string, on bool) error {
 const UIName = "menu bar app"
 
 // uiExecutable is the menu bar app's binary, beside the core in the .app.
-var uiExecutable = "AutomatorUI"
+var uiExecutable = "AutonomatorUI"
 
 // The waits around launchd (tests shorten them): an agent stopping (the
 // scheduler waits up to 30s for its runs), and launchd letting go of one

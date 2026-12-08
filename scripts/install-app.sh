@@ -27,13 +27,13 @@
 # even when the load fails. It reads `launchctl print-disabled` as
 # core/internal/cli/loginitems_darwin.go does; keep the two in step.
 #
-# On Linux the tray (bin/automator-tray) starts at login from an XDG autostart
+# On Linux the tray (bin/autonomator-tray) starts at login from an XDG autostart
 # entry, in graphical sessions only; it's turned off at login by hiding the
 # entry (Hidden=true), as core/internal/cli/autostart.go reads and writes it.
 # A running tray is stopped (and waited for) before its files are replaced,
 # and started again in the session it ran in; with none running, it's started
 # only when this runs in a graphical session. A headless machine never starts it.
-# The windows app (bin/automator-windows) beside it is the tray's, started for
+# The windows app (bin/autonomator-windows) beside it is the tray's, started for
 # a window; windows open from the app being replaced are closed with it.
 # The app's entry in the desktop's app menu (applications/<COMMAND>.desktop
 # in XDG_DATA_HOME) runs the tray with --open: the running tray opens a
@@ -127,10 +127,10 @@ record_kind() {
   mv "$env.new" "$env"
   [ "$INSTALL_KIND" = server ] || return 0
   if system; then
-    stop_tray "$1/bin/automator-tray"
-    close_windows "$1/bin/automator-windows"
+    stop_tray "$1/bin/autonomator-tray"
+    close_windows "$1/bin/autonomator-windows"
   fi
-  rm -f "$1/bin/automator-tray" "$1/bin/automator-windows"
+  rm -f "$1/bin/autonomator-tray" "$1/bin/autonomator-windows"
 }
 
 # copy_app <from> <to>: a copy of the app, as each OS's tools make one.
@@ -162,7 +162,7 @@ login_items() {
     # Each value escaped for the plist's XML, then for sed, as the Linux unit
     # and autostart entry are for theirs: a home with & or | stays whole.
     sed -e "s|__LABEL__|$(plist_value "$UI_LABEL")|" \
-      -e "s|__PROGRAM__|$(plist_value "$app/Contents/MacOS/AutomatorUI")|" \
+      -e "s|__PROGRAM__|$(plist_value "$app/Contents/MacOS/AutonomatorUI")|" \
       "$here/launchagent.plist.in" > "$agents/$UI_LABEL.plist"
     sed -e "s|__LABEL__|$(plist_value "$SCHED_LABEL")|" -e "s|__PROGRAM__|$(plist_value "$app/$core_rel")|" \
       -e "s|__PATH__|$(plist_value "$(sched_path)")|" -e "s|__LOG__|$(plist_value "$logs/scheduler.log")|" \
@@ -278,7 +278,7 @@ entry_hidden() {
 # install_tray <app>: the tray's autostart entry, and the tray (re)started.
 install_tray() {
   local app=$1 exe entry hidden=""
-  exe="$app/bin/automator-tray" entry=$(autostart_entry)
+  exe="$app/bin/autonomator-tray" entry=$(autostart_entry)
   [ -n "$UI_LABEL" ] && [ -x "$exe" ] || return 0
   mkdir -p "$(dirname "$entry")"
   # A reinstall keeps the choice (`login-items disable` hides the entry).
@@ -301,7 +301,7 @@ menu_entry() { echo "${XDG_DATA_HOME:-$HOME/.local/share}/applications/$COMMAND.
 # opens it (the tray with --open).
 install_menu_entry() {
   local app=$1 exe entry
-  exe="$app/bin/automator-tray" entry=$(menu_entry)
+  exe="$app/bin/autonomator-tray" entry=$(menu_entry)
   [ -x "$exe" ] || return 0
   mkdir -p "$(dirname "$entry")"
   sed -e "s|__NAME__|$(sed_value "$NAME")|g" -e "s|__PROGRAM__|$(sed_value "$(desktop_quoted "$exe")")|" \
@@ -507,11 +507,15 @@ stop_items() {
   system || return 0
   if [ "$OS" = macos ]; then
     stop_agent "$UI_LABEL"
+    stop_copies "$1/Contents/MacOS/AutonomatorUI"
     stop_copies "$1/Contents/MacOS/AutomatorUI"
     stop_agent "$SCHED_LABEL"
   else
-    stop_tray "$1/bin/automator-tray"
-    close_windows "$1/bin/automator-windows"
+    local n
+    for n in autonomator automator; do
+      stop_tray "$1/bin/$n-tray"
+      close_windows "$1/bin/$n-windows"
+    done
     systemctl --user stop "$SCHED_LABEL" 2>/dev/null || true
   fi
 }

@@ -9,7 +9,7 @@
 //	contracts/serve-message.schema.json  a message `serve` sends (hello, responses, events)
 //	contracts/openapi.yaml            every type a frontend reads (run status and each
 //	                                  --json output) as OpenAPI components, for generating
-//	                                  frontend types (automator-ui does at build time)
+//	                                  frontend types (autonomator-ui does at build time)
 //
 // Go doc comments on the types become schema descriptions.
 //
@@ -375,7 +375,7 @@ func settingsSchema() ([]byte, error) {
 	for _, f := range settings.RoutineFields {
 		p := settingSchema(settings.Setting{
 			Type: f.Type, Default: f.Default, Unit: f.Unit, Enum: f.Enum, Min: f.Min, Max: f.Max,
-			Description: f.Description + " Defaults to `automator." + f.Name + "` in the routine's file.",
+			Description: f.Description + " Defaults to `autonomator." + f.Name + "` in the routine's file.",
 		})
 		if f.ScheduledOnly {
 			p["x-scheduledOnly"] = true
@@ -384,7 +384,7 @@ func settingsSchema() ([]byte, error) {
 	}
 	patterns[`^routines\.[a-z0-9][a-z0-9-]*\.params\.[a-z][a-z0-9_]*$`] = map[string]any{
 		"x-type":      "parameter",
-		"description": "A routine parameter's value (declared in its file's automator.parameters, with its type and default; required ones have no default).",
+		"description": "A routine parameter's value (declared in its file's autonomator.parameters, with its type and default; required ones have no default).",
 	}
 	doc := map[string]any{
 		"$schema":              "https://json-schema.org/draft/2020-12/schema",
