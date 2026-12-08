@@ -57,7 +57,7 @@ func TestResolveCatchesUp(t *testing.T) {
 	}
 	// Under way: how far it got, and Stop.
 	r.Update(timesheetStatus(3, &cli.CatchingUp{StartedAt: time.Now(), Done: 1, Failed: 1, Left: 1}))
-	mustShow(t, r.Content(), "Catching up", "Caught up 1 of 3 · 1 failed again · 1 to go")
+	mustShow(t, r.Content(), "Catching up", "Caught up 1 of 3 · 1 failed · 1 to go")
 	// Runs are listed as any; one whose occurrence was dismissed says so.
 	r.ShowTab(RunsTab)
 	mustShow(t, r.Content(), "dismissed")

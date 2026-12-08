@@ -13,8 +13,8 @@ import (
 // The words of resolving missed occurrences, as automator-ui has them.
 const (
 	resolveTitle   = "Resolve Missed Occurrences…"
-	catchUpExplain = "Runs each one as it would have run when it was due, the oldest 20 at a time, in the background, " +
-		"5 at once. One that fails again stays missed; the rest go on."
+	catchUpExplain = "Runs each one as it would have run when it was due, the oldest 20 at a time, one after another " +
+		"in the background. One that fails stays missed; the rest go on."
 	dismissExplain = "Counts them all as done without running them, for good. Their runs stay in Runs as they ended, " +
 		"marked dismissed."
 )
@@ -49,7 +49,7 @@ func catchingUpText(c cli.CatchingUp) string {
 	taken := c.Done + c.Failed + c.Left
 	s := "Caught up " + itoa(c.Done) + " of " + itoa(taken)
 	if c.Failed > 0 {
-		s += " · " + itoa(c.Failed) + " failed again"
+		s += " · " + itoa(c.Failed) + " failed"
 	}
 	return s + " · " + itoa(c.Left) + " to go"
 }
@@ -302,7 +302,7 @@ func gapTable(gaps []cli.Gap) fyne.CanvasObject {
 		}
 		why := secondaryLine(g.Reason)
 		why.Truncation = fyne.TextTruncateEllipsis
-		rows.Add(container.NewBorder(nil, nil, container.NewHBox(fixedWidth(150, widget.NewLabel(gapWhen(g))), outcomeTag(g.Outcome)), nil, why))
+		rows.Add(container.NewBorder(nil, nil, container.NewHBox(fixedWidth(150, widget.NewLabel(gapWhen(g))), gapOutcome(g)), nil, why))
 	}
 	scroll := container.NewVScroll(rows)
 	scroll.SetMinSize(fyne.NewSize(480, min(float32(len(gaps))*44, 200)))
@@ -362,4 +362,13 @@ func occurrencesNow(e *cli.RoutineStatus, o cli.Occurrences) (int, *cli.Catching
 // under way, changed: what the core offers on it may have.
 func occurrencesChanged(a, b cli.RoutineStatus) bool {
 	return a.Gaps != b.Gaps || (a.CatchingUp == nil) != (b.CatchingUp == nil)
+}
+
+// gapOutcome is a gap's latest outcome, tinted; "not run yet" for a
+// backfilled one with none.
+func gapOutcome(g cli.Gap) fyne.CanvasObject {
+	if g.Outcome == "" {
+		return tag("not run yet", "")
+	}
+	return outcomeTag(g.Outcome)
 }

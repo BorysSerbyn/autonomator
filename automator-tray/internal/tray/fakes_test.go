@@ -197,5 +197,8 @@ func newTray(t *testing.T, f *fakeCLI) (*Tray, *fakeView, *fakeNotifications, *w
 	v, n, w := &fakeView{}, newFakeNotifications(), &windows{}
 	info := app.Info{Name: "Acme Automator", Command: "acme-auto", CLI: f.cli.Path, Version: "2.1.0"}
 	tr := New(info, v, n, w.open, func() {})
+	// An ask for notifications under way runs the fake CLI, which writes in
+	// f's folder: it ends before the folder is removed.
+	t.Cleanup(tr.notifier.Wait)
 	return tr, v, n, w
 }

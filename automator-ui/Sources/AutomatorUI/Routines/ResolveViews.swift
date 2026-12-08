@@ -222,8 +222,11 @@ struct GapTable: View {
         Table(gaps) {
             TableColumn("Due") { gap in Text(due(gap.at)).monospacedDigit() }
                 .width(150)
-            TableColumn("Outcome") { gap in OutcomeTag(outcome: gap.outcome.rawValue) }
-                .width(96)
+            TableColumn("Outcome") { gap in
+                // None: a backfilled occurrence not run yet.
+                OutcomeTag(outcome: gap.outcome?.rawValue ?? "not run yet")
+            }
+            .width(96)
             TableColumn("Why") { gap in
                 Text(gap.reason ?? "").foregroundStyle(.secondary).help(gap.reason ?? "")
             }

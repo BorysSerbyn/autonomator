@@ -61,9 +61,10 @@ type Occurrences struct {
 type Gap struct {
 	Occurrence string    `json:"occurrence"`
 	At         time.Time `json:"at"`
-	Outcome    string    `json:"outcome"`
-	Reason     string    `json:"reason,omitempty"`
-	Run        string    `json:"run"`
+	// Outcome is its latest run's; empty for a backfilled one not run yet.
+	Outcome string `json:"outcome,omitempty"`
+	Reason  string `json:"reason,omitempty"`
+	Run     string `json:"run,omitempty"`
 }
 
 // CatchUpOutput is `routines catch-up --json` (`hooks catch-up`): the

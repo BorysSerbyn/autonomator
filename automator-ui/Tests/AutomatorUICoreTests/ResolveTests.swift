@@ -4,8 +4,8 @@ import Testing
 @testable import AutomatorUICore
 
 private let gapList = """
-    [{"occurrence":"2026-11-18T17:00:00Z","at":"2026-11-18T17:00:00Z","outcome":"missed","run":"t/1"},
-     {"occurrence":"2026-11-19T17:00:00Z","at":"2026-11-19T17:00:00Z","outcome":"failed","reason":"502","run":"t/2"}]
+    [{"occurrence":"2026-11-18T17:00:00Z","at":"2026-11-18T17:00:00Z","trigger":"schedule","outcome":"missed","run":"t/1"},
+     {"occurrence":"2026-11-19T17:00:00Z","at":"2026-11-19T17:00:00Z","trigger":"schedule","outcome":"failed","reason":"502","run":"t/2"}]
     """
 private let timesheet = """
     {"name":"timesheet","path":"/p","servers":[],"tools":[],"enabled":true,"trusted":true,"timeout":"10m","effort":"default","builtinTools":[],
@@ -51,7 +51,7 @@ private let timesheet = """
     #expect(ResolveWords.count(1) == "1 missed occurrence" && ResolveWords.count(1000) == "1000+ missed occurrences")
     #expect(ResolveWords.why(3) == "Yellow: 3 missed occurrences to catch up or dismiss.")
     let progress = CatchingUp(done: 1, failed: 1, left: 1, startedAt: Date())
-    #expect(ResolveWords.progress(progress) == "Caught up 1 of 3 · 1 failed again · 1 to go")
+    #expect(ResolveWords.progress(progress) == "Caught up 1 of 3 · 1 failed · 1 to go")
     #expect(ResolveWords.eachRun("stands-alone", window: "14d")?.words == "Each run stands on its own")
     #expect(ResolveWords.eachRun("stands-alone", window: "14d")?.detail.hasSuffix("(for 14d).") == true)
     #expect(ResolveWords.eachRun("supersedes-previous", window: nil)?.words == "Each run replaces the last")

@@ -119,7 +119,7 @@ public final class Resolve: ObservableObject {
 public enum ResolveWords {
     public static let button = "Resolve Missed Occurrences…"
     public static let catchUp =
-        "Runs each one as it would have run when it was due, the oldest 20 at a time, in the background, 5 at once. One that fails again stays missed; the rest go on."
+        "Runs each one as it would have run when it was due, the oldest 20 at a time, one after another in the background. One that fails stays missed; the rest go on."
     public static let dismiss =
         "Counts them all as done without running them, for good. Their runs stay in Runs as they ended, marked dismissed."
 
@@ -133,10 +133,10 @@ public enum ResolveWords {
     /// Why it's yellow, beside its Resolve button.
     public static func why(_ n: Int) -> String { "Yellow: \(count(n)) to catch up or dismiss." }
 
-    /// A catch-up under way: "Caught up 1 of 3 · 1 failed again · 1 to go".
+    /// A catch-up under way: "Caught up 1 of 3 · 1 failed · 1 to go".
     public static func progress(_ c: CatchingUp) -> String {
         let taken = c.done + c.failed + c.left
-        let failed = c.failed > 0 ? " · \(c.failed) failed again" : ""
+        let failed = c.failed > 0 ? " · \(c.failed) failed" : ""
         return "Caught up \(c.done) of \(taken)\(failed) · \(c.left) to go"
     }
 
