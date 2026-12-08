@@ -58,8 +58,9 @@ const (
 	OutcomeStopped Outcome = "stopped"
 )
 
-// MaxGaps is the most gaps one has: the latest, shown as "1000+" (the
-// scheduler records at most this many missed slots at a time).
+// MaxGaps is the most gaps one has: the latest, shown as "1000+". The
+// scheduler records at most this many missed slots at a time, and a
+// backfill makes at most this many occurrences.
 const MaxGaps = 1000
 
 // GapCount is a number of gaps as shown: "1000+" past MaxGaps.
@@ -256,8 +257,8 @@ type Routine struct {
 
 // Run is the most recent run of a routine.
 type Run struct {
-	// Trigger is what started the run: "schedule", "manual", "backfill" or
-	// (a hook's) "event" (empty in records from before triggers were
+	// Trigger is what started the run: "schedule", "manual", "backfill" (a
+	// routine's catch-up, as of its occurrence's time) or (a hook's) "event" (empty in records from before triggers were
 	// recorded).
 	Trigger string `json:"trigger,omitempty"`
 	// For is the time the run is for (the schedule slot, the backfilled day).

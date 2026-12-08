@@ -46,23 +46,21 @@ type Entry struct {
 	// Kind is the routine's kind: program for a program; absent for an LLM
 	// routine (llm).
 	Kind string `json:"kind,omitempty" jsonschema:"enum=llm,enum=program"`
-	// Trigger is what started the run: "schedule", "manual", "backfill" or
-	// (a hook's) "event".
+	// Trigger is what started the run: "schedule", "manual", "backfill" (a
+	// routine's catch-up, as of its occurrence's time) or (a hook's) "event".
 	Trigger string `json:"trigger"`
 	// TriggerID identifies the occurrence, e.g. "schedule:2026-11-19T09:20:00".
 	TriggerID string `json:"triggerId,omitempty"`
-	// For is the time the run is for: the schedule slot, the backfilled day's
-	// time, or the start of a manual run. Its inputs (today, since) follow it.
+	// For is the time the run is for: the schedule slot, the occurrence a
+	// catch-up ran, or the start of a manual run. Its inputs (today, since) follow it.
 	For *time.Time `json:"for,omitempty"`
 	// Occurrence is the one time it was due that the record is about: a
 	// routine's For (OccurrenceAt), a hook's event (<watcher>:<event ID>,
 	// its batch's latest). Records written before occurrences get it from
 	// For (or StartedAt) and their events when read.
 	Occurrence string `json:"occurrence,omitempty"`
-	// CatchUp is true for a run that caught up a gap (`catch-up`).
-	CatchUp bool `json:"catchUp,omitempty"`
-	// Dismissed is true, when it's shown, for a run that didn't succeed
-	// whose occurrence I dismissed since; never kept.
+	// Dismissed is true, when it's shown, for a run whose occurrence I
+	// dismissed; never kept.
 	Dismissed bool `json:"dismissed,omitempty"`
 	// SessionID is the run's saved agent CLI session, if it kept one.
 	SessionID string `json:"sessionId,omitempty"`
@@ -105,7 +103,6 @@ type Summary struct {
 	Trigger    string            `json:"trigger"`
 	For        *time.Time        `json:"for,omitempty"`
 	Occurrence string            `json:"occurrence,omitempty"`
-	CatchUp    bool              `json:"catchUp,omitempty"`
 	Dismissed  bool              `json:"dismissed,omitempty"`
 	SessionID  string            `json:"sessionId,omitempty"`
 	Folder     string            `json:"folder,omitempty"`
@@ -229,7 +226,7 @@ func List(dir string, f Filter) ([]Summary, error) {
 			continue
 		}
 		s := Summary{
-			ID: e.ID, Routine: e.Routine, Kind: e.Kind, Hook: e.Hook, Trigger: e.Trigger, For: e.For, Occurrence: e.Occurrence, CatchUp: e.CatchUp, SessionID: e.SessionID, Folder: e.Folder, StartedAt: e.StartedAt,
+			ID: e.ID, Routine: e.Routine, Kind: e.Kind, Hook: e.Hook, Trigger: e.Trigger, For: e.For, Occurrence: e.Occurrence, SessionID: e.SessionID, Folder: e.Folder, StartedAt: e.StartedAt,
 			FinishedAt: e.FinishedAt, Outcome: e.Outcome, Reason: e.Reason,
 		}
 		if e.Result != nil {
@@ -398,10 +395,7 @@ func Gaps(dir, routine string, since time.Time, dismissed map[string]time.Time) 
 	if err != nil {
 		return nil, err
 	}
-	gaps := []runstatus.Gap{}
-	for _, g := range gapsIn(runs, since, dismissed) {
-		gaps = append(gaps, g)
-	}
+	gaps := slices.AppendSeq([]runstatus.Gap{}, maps.Values(gapsIn(runs, since, dismissed)))
 	slices.SortFunc(gaps, func(x, y runstatus.Gap) int {
 		return cmp.Or(x.At.Compare(y.At), strings.Compare(x.Occurrence, y.Occurrence))
 	})

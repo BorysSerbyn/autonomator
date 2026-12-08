@@ -227,12 +227,13 @@ echo '{"id":"fresh","type":"meeting.started"}'
 	}
 }
 
-// A hook starts at most its rate of runs an hour; one due far past it is
+// A hook starts at most its rate of runs an hour, the events past it
+// dropped (gaps, when its runs stand alone); one due far past it is
 // paused, with a skipped run saying why.
 func TestRateLimitAndLoopPause(t *testing.T) {
 	a := testApp(t)
 	addWatcher(t, a, "cal", "executable: ./watch\nmode: stream\n", "exec sleep 30\n")
-	addHook(t, a, "open-meet", hooks.DescriptionFile, recordingHook+"rate: 1\n", "cat >> got.jsonl\n")
+	addHook(t, a, "open-meet", hooks.DescriptionFile, recordingHook+"rate: 1\neach-run: stands-alone\n", "cat >> got.jsonl\n")
 	e := newEvents(a, func() (*App, error) { return a, nil })
 	fire := func(id string) {
 		ev := watchers.Event{ID: id, Type: "meeting.started", At: time.Now(), Watcher: "cal"}
@@ -251,7 +252,7 @@ func TestRateLimitAndLoopPause(t *testing.T) {
 		t.Fatal("not paused")
 	}
 	runs, _ := history.List(a.Layout.History(), history.Filter{Routine: "open-meet"})
-	if len(runs) != 2 || runs[0].Outcome != runstatus.OutcomeSkipped || !strings.Contains(runs[0].Reason, "paused") ||
+	if len(runs) != 4 || runs[1].Outcome != runstatus.OutcomeMissed || !strings.Contains(runs[1].Reason, "its rate") || runs[0].Outcome != runstatus.OutcomeSkipped || !strings.Contains(runs[0].Reason, "paused") ||
 		!strings.Contains(runs[0].Reason, "hooks resume open-meet") {
 		t.Fatalf("runs %+v", runs)
 	}

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -78,7 +79,7 @@ func TestScheduledJobsReportsProblems(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(jobs) != 1 || jobs[0].Name != "good" {
+	if len(jobs) != 2 || jobs[0].Name != "fresh" || jobs[0].Enabled || jobs[1].Name != "good" || !jobs[1].Enabled {
 		t.Fatalf("jobs = %+v", jobs)
 	}
 	if problems["typo"] == "" || problems["badcron"] == "" || !strings.Contains(problems["nofolder"], "folder") ||
@@ -232,6 +233,7 @@ func TestScheduledJobsHavePrograms(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	jobs = slices.DeleteFunc(jobs, func(j scheduler.Job) bool { return !j.Enabled })
 	if len(jobs) != 1 || jobs[0].Name != "trusted" || !jobs[0].Parallel || jobs[0].Schedule != "0 9 * * *" {
 		t.Fatalf("jobs = %+v", jobs)
 	}

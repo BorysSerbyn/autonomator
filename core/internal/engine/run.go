@@ -32,9 +32,9 @@ type RunOptions struct {
 	// late. Zero for runs started by hand.
 	StaleAfter time.Time
 	Log        io.Writer
-	// CatchUp is a run catching up a gap: its record says so (catchUp), it
-	// never shows as the last run in run status, so it can't turn it red,
-	// and its catch-up's stop request, not the routine's, stops it.
+	// CatchUp is a run catching up a gap: it never shows as the last run in
+	// run status, so it can't turn it red, and its catch-up's stop request,
+	// not the routine's, stops it.
 	CatchUp bool
 }
 
@@ -98,7 +98,7 @@ func (a *App) Run(ctx context.Context, x Runnable, o RunOptions) (*RunResult, er
 		if o.DryRun {
 			return
 		}
-		saveRun(a, name, occ, withLive(run), res, !o.CatchUp, o.CatchUp)
+		saveRun(a, name, occ, withLive(run), res, !o.CatchUp)
 		if cfgErr == nil {
 			afterRecord(a, name, &cfg)
 		} else {
@@ -208,14 +208,13 @@ func forOccurrence(run runstatus.Run, o trigger.Occurrence) runstatus.Run {
 // history, notifying what turned red.
 // res is nil for a run that didn't get as far as its kind's run.
 func recordRun(a *App, name string, occ trigger.Occurrence, run runstatus.Run, res *RunResult) {
-	saveRun(a, name, occ, run, res, true, false)
+	saveRun(a, name, occ, run, res, true)
 	afterRecord(a, name, nil)
 }
 
 // saveRun records a run in history and (status) run status, without what
-// follows (afterRecord): several recorded together follow once. catchUp
-// marks a catch-up's run.
-func saveRun(a *App, name string, occ trigger.Occurrence, run runstatus.Run, res *RunResult, status, catchUp bool) {
+// follows (afterRecord): several recorded together follow once.
+func saveRun(a *App, name string, occ trigger.Occurrence, run runstatus.Run, res *RunResult, status bool) {
 	run = forOccurrence(run, occ)
 	var err error
 	if run.ID == "" {
@@ -228,7 +227,7 @@ func saveRun(a *App, name string, occ trigger.Occurrence, run runstatus.Run, res
 		ID: run.ID, Routine: name, Kind: a.kindOf(name).Written(), Trigger: occ.Trigger, TriggerID: occ.ID, For: run.For,
 		SessionID: run.SessionID, Folder: run.Folder, StartedAt: run.StartedAt, FinishedAt: run.FinishedAt,
 		Outcome: run.Outcome, Reason: run.Reason, Hook: a.IsHook(name), Events: occurrenceEvents(occ),
-		Occurrence: occurrenceOf(occ), CatchUp: catchUp,
+		Occurrence: occurrenceOf(occ),
 	}
 	if res != nil {
 		e.Kind, e.Inputs, e.Result, e.Program = res.Kind.Written(), res.Inputs, res.Agent, res.Program

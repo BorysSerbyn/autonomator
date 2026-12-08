@@ -145,8 +145,8 @@ func gapList(gaps []runstatus.Gap) string {
 	return "its gaps: " + strings.Join(occ, ", ")
 }
 
-// RunsPage is history.ListPage's page, each run that didn't succeed marked
-// Dismissed when its occurrence is.
+// RunsPage is history.ListPage's page, each run marked Dismissed when its
+// occurrence is.
 func (a *App) RunsPage(f history.Filter, before string) (history.RunsPage, error) {
 	page, err := history.ListPage(a.Layout.History(), f, before)
 	dismissed := map[string]map[string]time.Time{}
@@ -154,17 +154,15 @@ func (a *App) RunsPage(f history.Filter, before string) (history.RunsPage, error
 		if _, ok := dismissed[r.Routine]; !ok {
 			dismissed[r.Routine], _ = history.Dismissed(a.Layout.Dismissed(r.Routine))
 		}
-		_, ok := dismissed[r.Routine][r.Occurrence]
-		page.Runs[i].Dismissed = ok && r.Outcome != runstatus.OutcomeSuccess
+		_, page.Runs[i].Dismissed = dismissed[r.Routine][r.Occurrence]
 	}
 	return page, err
 }
 
-// RunEntry is history.Get's run, marked Dismissed when it didn't succeed and
-// its occurrence is.
+// RunEntry is history.Get's run, marked Dismissed when its occurrence is.
 func (a *App) RunEntry(id string) (*history.Entry, error) {
 	e, err := history.Get(a.Layout.History(), id)
-	if err != nil || e.Outcome == runstatus.OutcomeSuccess {
+	if err != nil {
 		return e, err
 	}
 	dismissed, _ := history.Dismissed(a.Layout.Dismissed(e.Routine))

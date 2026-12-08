@@ -446,6 +446,7 @@ func (e *events) run(ctx context.Context, d dispatch.Due) {
 	switch adm, n := e.admit(name, c.Rate, time.Now()); adm {
 	case overRate:
 		logf("%s: dropped %s: it already ran %d times in the last hour (its rate)", name, occ.ID, c.Rate)
+		recordDropped(a, name, occ, fmt.Sprintf("not run: it already ran %d times in the last hour (its rate)", c.Rate))
 		return
 	case pause:
 		e.pause(a, x, occ, fmt.Sprintf("paused: it was due to run %d times in the last hour, more than %d times its rate "+
@@ -546,7 +547,7 @@ func recordDropped(a *App, name string, occ trigger.Occurrence, reason string) {
 		return
 	}
 	now := time.Now()
-	saveRun(a, name, occ, runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeMissed, Reason: reason}, nil, true, false)
+	saveRun(a, name, occ, runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeMissed, Reason: reason}, nil, true)
 	afterRecord(a, name, &c.RunConfig)
 }
 

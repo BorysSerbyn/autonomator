@@ -19,7 +19,7 @@
     },
     "trigger": {
       "type": "string",
-      "description": "Trigger is what started the run: \"schedule\", \"manual\", \"backfill\" or\n(a hook's) \"event\"."
+      "description": "Trigger is what started the run: \"schedule\", \"manual\", \"backfill\" (a\nroutine's catch-up, as of its occurrence's time) or (a hook's) \"event\"."
     },
     "triggerId": {
       "type": "string",
@@ -28,19 +28,15 @@
     "for": {
       "type": "string",
       "format": "date-time",
-      "description": "For is the time the run is for: the schedule slot, the backfilled day's\ntime, or the start of a manual run. Its inputs (today, since) follow it."
+      "description": "For is the time the run is for: the schedule slot, the occurrence a\ncatch-up ran, or the start of a manual run. Its inputs (today, since) follow it."
     },
     "occurrence": {
       "type": "string",
       "description": "Occurrence is the one time it was due that the record is about: a\nroutine's For (OccurrenceAt), a hook's event (\u003cwatcher\u003e:\u003cevent ID\u003e,\nits batch's latest). Records written before occurrences get it from\nFor (or StartedAt) and their events when read."
     },
-    "catchUp": {
-      "type": "boolean",
-      "description": "CatchUp is true for a run that caught up a gap (`catch-up`)."
-    },
     "dismissed": {
       "type": "boolean",
-      "description": "Dismissed is true, when it's shown, for a run that didn't succeed\nwhose occurrence I dismissed since; never kept."
+      "description": "Dismissed is true, when it's shown, for a run whose occurrence I\ndismissed; never kept."
     },
     "sessionId": {
       "type": "string",

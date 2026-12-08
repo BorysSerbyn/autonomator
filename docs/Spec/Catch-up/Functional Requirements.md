@@ -13,7 +13,7 @@ Some routines and hooks redo the same thing each time (signing in, syncing a mir
 
 ## Gaps
 - **Every occurrence counts** for one whose runs stand alone: each one it didn't run is recorded on its own, and any run that didn't succeed leaves its occurrence a gap. It has at most its latest 1000 gaps, shown as "1000+"
-- **Paused or off** time has no occurrences, so no gaps
+- **Paused, off or not yet turned on**: that time has no occurrences, so no gaps; once it's on, whatever keeps it from running leaves them
 - **The catch-up window** (`catch-up-window`, default 14 days, set like its staleness) bounds them: older occurrences stay in its history but are no longer gaps
 - **A gap closes** when a run of that occurrence succeeds, or when I dismiss it: one gap, or all of them (turning yellow back to green), counted as done as a success would be, for good. Dismissing isn't a run: run listings don't show it, and a run whose occurrence I dismissed keeps its outcome, marked dismissed
 - **Starting afresh doesn't clear them**: when a permission change makes past outcomes stop counting, gaps still count, since the missing result is still missing
@@ -45,5 +45,5 @@ Some routines and hooks redo the same thing each time (signing in, syncing a mir
 - **A routine covering the previous workday** is backfilled with the day after the one to cover: for a Friday, the following Monday
 
 ## Hooks
-- **A hook's occurrences are its events**: every event its watcher gave it is one, so its gaps are events whose run didn't succeed and events it dropped unrun (past its staleness, or too many runs of it waiting); an event its watcher prints again after it was acted on isn't missed again
+- **A hook's occurrences are its events**: every event its watcher gave it is one, so its gaps are events whose run didn't succeed and every event it dropped unrun, whatever the reason; an event its watcher prints again after it was acted on isn't missed again
 - **Catching up a hook** runs it again with each gap's event, as it was; the event's data comes from outside, as it did the first time

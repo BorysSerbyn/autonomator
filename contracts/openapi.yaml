@@ -294,13 +294,10 @@ components:
       additionalProperties: false
       description: Entry is one run's record.
       properties:
-        catchUp:
-          description: CatchUp is true for a run that caught up a gap (`catch-up`).
-          type: boolean
         dismissed:
           description: |-
-            Dismissed is true, when it's shown, for a run that didn't succeed
-            whose occurrence I dismissed since; never kept.
+            Dismissed is true, when it's shown, for a run whose occurrence I
+            dismissed; never kept.
           type: boolean
         error:
           description: Error is how records written before outcomes were recorded said a run failed.
@@ -322,8 +319,8 @@ components:
           type: string
         for:
           description: |-
-            For is the time the run is for: the schedule slot, the backfilled day's
-            time, or the start of a manual run. Its inputs (today, since) follow it.
+            For is the time the run is for: the schedule slot, the occurrence a
+            catch-up ran, or the start of a manual run. Its inputs (today, since) follow it.
           format: date-time
           type: string
         hook:
@@ -379,8 +376,8 @@ components:
           type: string
         trigger:
           description: |-
-            Trigger is what started the run: "schedule", "manual", "backfill" or
-            (a hook's) "event".
+            Trigger is what started the run: "schedule", "manual", "backfill" (a
+            routine's catch-up, as of its occurrence's time) or (a hook's) "event".
           type: string
         triggerId:
           description: TriggerID identifies the occurrence, e.g. "schedule:2026-11-19T09:20:00".
@@ -3013,8 +3010,8 @@ components:
           type: string
         trigger:
           description: |-
-            Trigger is what started the run: "schedule", "manual", "backfill" or
-            (a hook's) "event" (empty in records from before triggers were
+            Trigger is what started the run: "schedule", "manual", "backfill" (a
+            routine's catch-up, as of its occurrence's time) or (a hook's) "event" (empty in records from before triggers were
             recorded).
           type: string
       required:
@@ -3336,8 +3333,6 @@ components:
         backend:
           description: Backend is what ran it (an llm.backend value), when it got as far as the model.
           type: string
-        catchUp:
-          type: boolean
         costUsd:
           description: |-
             CostUSD is the run's cost at API list prices: runs on Anthropic's API only (a Claude

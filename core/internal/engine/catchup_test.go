@@ -235,7 +235,7 @@ func TestCatchUpHookReplaysAndStaysGreen(t *testing.T) {
 		t.Fatalf("gaps after: %+v", gaps)
 	}
 	rec, _ := history.Get(a.Layout.History(), gaps[0].Run)
-	if !rec.CatchUp || rec.Trigger != trigger.Event || len(rec.Events) != 1 || rec.Events[0].Data["title"] != "m2" {
+	if rec.Trigger != trigger.Event || len(rec.Events) != 1 || rec.Events[0].Data["title"] != "m2" {
 		t.Fatalf("its catch-up record: %+v", rec)
 	}
 	e := entryOf(t, a, "notes")

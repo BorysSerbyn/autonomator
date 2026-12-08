@@ -33,9 +33,6 @@
           "occurrence": {
             "type": "string"
           },
-          "catchUp": {
-            "type": "boolean"
-          },
           "dismissed": {
             "type": "boolean"
           },

@@ -12,7 +12,7 @@ const (
 	Schedule = "schedule"
 	// Manual is `autono run` (or a frontend's "run now").
 	Manual = "manual"
-	// Backfill is `autono run --date`: a run as of a past day.
+	// Backfill is a routine's catch-up run: as of its occurrence's time.
 	Backfill = "backfill"
 	// Event is a hook's run for an event a watcher printed (a hook fired by
 	// hand with a sample event is Manual).
@@ -27,7 +27,7 @@ type Occurrence struct {
 	// ID is unique per routine and trigger, e.g. "schedule:2026-11-19T09:20:00".
 	ID string `json:"id"`
 	// At is the time the run is for: the slot, the start of a manual run, or
-	// the time on the backfilled day. A routine's today/since/now come from it.
+	// the occurrence a catch-up runs. A routine's today/since/now come from it.
 	At time.Time `json:"at"`
 	// Data is what the trigger carries: a hook's events, under "events".
 	Data map[string]any `json:"data,omitempty"`

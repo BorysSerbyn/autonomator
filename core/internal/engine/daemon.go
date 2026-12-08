@@ -188,7 +188,7 @@ func (a *App) Daemon(ctx context.Context) error {
 					StartedAt: occ.At, Outcome: runstatus.OutcomeMissed,
 					Reason: fmt.Sprintf("not run at %s (computer asleep or off?); %s late is past the staleness window",
 						occ.At.Format("Mon 15:04"), late.Round(time.Minute)),
-				}, nil, i == len(missed)-1, false)
+				}, nil, i == len(missed)-1)
 			}
 			afterRecord(a, name, &RunConfig{StandsAlone: j.EachMissed, CatchUpWindow: j.Window})
 		},
@@ -373,7 +373,8 @@ func statusSetups(jobs []scheduler.Job, problems map[string]string, now time.Tim
 
 // scheduledJobs is every routine of either kind with its effective
 // settings, plus why the others can't be scheduled (by routine name). Jobs
-// always have valid schedules.
+// always have valid schedules; one waiting to be turned on (its only
+// problem is trust) is a job that's off, so it has no occurrences.
 func scheduledJobs(a *App) ([]scheduler.Job, map[string]string, error) {
 	if err := a.InitTrust(); err != nil {
 		return nil, nil, err
@@ -389,11 +390,14 @@ func scheduledJobs(a *App) ([]scheduler.Job, map[string]string, error) {
 	jobs := make([]scheduler.Job, 0, len(all))
 	for _, x := range all {
 		rd := a.Assess(x)
+		c := rd.Config
 		if problem := scheduleProblem(rd); problem != "" {
 			problems[x.Name()] = problem
-			continue
+			if !OnlyTrust(rd.All()) {
+				continue
+			}
+			c.Enabled = false // waiting to be turned on: off, as if paused
 		}
-		c := rd.Config
 		jobs = append(jobs, scheduler.Job{Name: x.Name(), Enabled: c.Enabled, Schedule: c.Schedule, Staleness: c.Staleness, Parallel: !c.Queued,
 			EachMissed: c.StandsAlone, Window: c.CatchUpWindow})
 	}

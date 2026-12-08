@@ -16,8 +16,8 @@
 //     going, its next slot isn't handled, so it waits, and is missed once it's
 //     past its staleness.
 //   - A routine whose runs stand alone (EachMissed) has every slot it didn't run
-//     recorded, one by one, back to its window (the latest MaxMissed of
-//     them); one whose runs supersede has only the latest (one missed
+//     recorded, one by one, back to its window (the latest
+//     runstatus.MaxGaps of them); one whose runs supersede has only the latest (one missed
 //     record says all there is to say).
 //   - With no history (first start), only a slot within its staleness runs.
 //   - Disabled routines don't run and don't build up a backlog.
@@ -40,6 +40,7 @@ import (
 	"github.com/robfig/cron/v3"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 )
 
@@ -288,13 +289,9 @@ func (s *Scheduler) done(name string) {
 // Tick (on shutdown).
 func (s *Scheduler) Wait() { s.runs.Wait() }
 
-// MaxMissed is the most slots one pass records as missed for a routine
-// whose runs stand alone: the latest ones.
-const MaxMissed = 1000
-
 // missedSlots are the slots after after, back to window before now, that
-// come before the latest one (latestSlot's to handle): the latest MaxMissed
-// of them. It counts them first, so it never holds more.
+// come before the latest one (latestSlot's to handle): the latest
+// runstatus.MaxGaps of them, all a routine has. It counts them first, so it never holds more.
 func missedSlots(sched cron.Schedule, after, now time.Time, window time.Duration) []time.Time {
 	if from := now.Add(-window); after.Before(from) {
 		after = from
@@ -303,10 +300,10 @@ func missedSlots(sched cron.Schedule, after, now time.Time, window time.Duration
 	for t := sched.Next(after); !t.After(now); t = sched.Next(t) {
 		n++
 	}
-	for skip := n - 1 - MaxMissed; skip > 0; skip-- {
+	for skip := n - 1 - runstatus.MaxGaps; skip > 0; skip-- {
 		after = sched.Next(after)
 	}
-	slots, _ := Slots(sched, after, now, min(n-1, MaxMissed))
+	slots, _ := Slots(sched, after, now, min(n-1, runstatus.MaxGaps))
 	return slots
 }
 

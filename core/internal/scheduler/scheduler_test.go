@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 )
 
@@ -324,8 +325,8 @@ func TestEachMissedSlotCapped(t *testing.T) {
 	h.jobs = []Job{every}
 	h.tick(t, "2026-11-18 12:00")
 	h.tick(t, "2026-11-20 12:00")
-	if n := strings.Count(strings.Join(h.events, ";"), "missed"); n != MaxMissed {
-		t.Fatalf("%d missed recorded, want the latest %d", n, MaxMissed)
+	if n := strings.Count(strings.Join(h.events, ";"), "missed"); n != runstatus.MaxGaps {
+		t.Fatalf("%d missed recorded, want the latest %d", n, runstatus.MaxGaps)
 	}
 }
 
@@ -335,10 +336,10 @@ func TestMissedSlotsBounded(t *testing.T) {
 	sched, _ := Parse("* * * * *")
 	now := at(t, "2026-11-18 09:00")
 	slots := missedSlots(sched, now.AddDate(-1, 0, 0), now, 14*24*time.Hour)
-	if len(slots) != MaxMissed || !slots[len(slots)-1].Equal(now.Add(-time.Minute)) || cap(slots) > 2*MaxMissed {
+	if len(slots) != runstatus.MaxGaps || !slots[len(slots)-1].Equal(now.Add(-time.Minute)) || cap(slots) > 2*runstatus.MaxGaps {
 		t.Fatalf("%d slots, the last %s, cap %d", len(slots), slots[len(slots)-1], cap(slots))
 	}
-	if s, more := Slots(sched, now.AddDate(0, 0, -30), now, MaxMissed); len(s) != MaxMissed || !more {
+	if s, more := Slots(sched, now.AddDate(0, 0, -30), now, runstatus.MaxGaps); len(s) != runstatus.MaxGaps || !more {
 		t.Fatalf("Slots: %d %v", len(s), more)
 	}
 }
