@@ -41,7 +41,7 @@ func entryOf(t *testing.T, a *App, name string) runstatus.Routine {
 
 // A later success leaves the earlier misses and failures as gaps (yellow)
 // when runs stand alone, and not when they supersede; a run by hand as of
-// an occurrence closes it, and so does resolving it, one or all.
+// an occurrence closes it, and so does dismissing it, one or all.
 func TestGapsByEachRun(t *testing.T) {
 	a := testApp(t)
 	const sched = "automator.schedule: \"0 9 * * *\"\n"
@@ -74,30 +74,30 @@ func TestGapsByEachRun(t *testing.T) {
 		t.Fatalf("after the run as of it: %+v", gaps)
 	}
 
-	if _, err := a.Resolve(sheet, "2001-01-01T09:00", false, time.Now()); err == nil {
-		t.Fatal("resolved a gap it doesn't have")
+	if _, err := a.Dismiss(sheet, "2001-01-01T09:00", false, time.Now()); err == nil {
+		t.Fatal("dismissed a gap it doesn't have")
 	}
-	got, err := a.Resolve(sheet, slot(-2).Format("2006-01-02T15:04"), false, time.Now())
+	got, err := a.Dismiss(sheet, slot(-2).Format("2006-01-02T15:04"), false, time.Now())
 	if err != nil || len(got) != 1 {
-		t.Fatalf("resolve: %+v %v", got, err)
+		t.Fatalf("dismiss: %+v %v", got, err)
 	}
 	page, err := a.RunsPage(history.Filter{Routine: "timesheet"}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, r := range page.Runs {
-		if r.Resolved != (r.Occurrence == got[0].Occurrence) {
-			t.Fatalf("resolved marked wrong: %+v", r)
+		if r.Dismissed != (r.Occurrence == got[0].Occurrence) {
+			t.Fatalf("dismissed marked wrong: %+v", r)
 		}
 	}
-	if e, err := a.RunEntry(got[0].Run); err != nil || !e.Resolved || e.Outcome != runstatus.OutcomeFailed {
+	if e, err := a.RunEntry(got[0].Run); err != nil || !e.Dismissed || e.Outcome != runstatus.OutcomeFailed {
 		t.Fatalf("show: %+v %v", e, err)
 	}
 	if e := entryOf(t, a, "timesheet"); e.Gaps != 1 || e.OldestGap.Outcome != runstatus.OutcomeStopped {
-		t.Fatalf("after resolving: %+v", e)
+		t.Fatalf("after dismissing: %+v", e)
 	}
-	if _, err := a.Resolve(login, "", true, time.Now()); err == nil {
-		t.Fatal("resolved gaps of one whose runs supersede")
+	if _, err := a.Dismiss(login, "", true, time.Now()); err == nil {
+		t.Fatal("dismissed gaps of one whose runs supersede")
 	}
 
 	// Overridden in its settings: login's runs stand alone too.
@@ -107,14 +107,14 @@ func TestGapsByEachRun(t *testing.T) {
 	if gaps, _ := a.Gaps(login, time.Now()); len(gaps) != 3 {
 		t.Fatalf("overridden: %+v", gaps)
 	}
-	if got, err := a.Resolve(login, "", true, time.Now()); err != nil || len(got) != 3 {
-		t.Fatalf("resolve all: %+v %v", got, err)
+	if got, err := a.Dismiss(login, "", true, time.Now()); err != nil || len(got) != 3 {
+		t.Fatalf("dismiss all: %+v %v", got, err)
 	}
 	if gaps, _ := a.Gaps(login, time.Now()); len(gaps) != 0 {
-		t.Fatalf("after resolving all: %+v", gaps)
+		t.Fatalf("after dismissing all: %+v", gaps)
 	}
 	if runs, _ := history.List(a.Layout.History(), history.Filter{Routine: "login"}); len(runs) != 5 {
-		t.Fatalf("resolving wrote runs: %+v", runs)
+		t.Fatalf("dismissing wrote runs: %+v", runs)
 	}
 }
 

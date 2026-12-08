@@ -15,9 +15,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-// A routine whose runs stand alone shows them and its gaps, offers Resolve
-// while it has some, and resolving closes them.
-func TestShowAndResolveGaps(t *testing.T) {
+// A routine whose runs stand alone shows them and its gaps, offers Dismiss
+// while it has some, and dismissing closes them.
+func TestShowAndDismissGaps(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	a := enginetest.Load(t, cfg)
 	_ = os.MkdirAll(a.Layout.Routines(), 0o700)
@@ -41,30 +41,30 @@ func TestShowAndResolveGaps(t *testing.T) {
 
 	d := cliJSON[RoutineDetail](t, cfg, "routines", "show", "timesheet")
 	if d.EachRun != "stands-alone" || d.CatchUpWindow != "7d" || d.Gaps != 1 || len(d.GapList) != 1 ||
-		d.GapList[0].Occurrence != e.Occurrence || !slices.Contains(d.Actions, "resolve") || d.Health != runstatus.HealthAttention {
+		d.GapList[0].Occurrence != e.Occurrence || !slices.Contains(d.Actions, "dismiss") || d.Health != runstatus.HealthAttention {
 		t.Fatalf("show: %+v", d)
 	}
-	got := cliJSON[Resolved](t, cfg, "routines", "resolve", "timesheet", e.Occurrence)
-	if len(got.Resolved) != 1 || got.Gaps != 0 {
-		t.Fatalf("resolve: %+v", got)
+	got := cliJSON[Dismissed](t, cfg, "routines", "dismiss", "timesheet", e.Occurrence)
+	if len(got.Dismissed) != 1 || got.Gaps != 0 {
+		t.Fatalf("dismiss: %+v", got)
 	}
 	d = cliJSON[RoutineDetail](t, cfg, "routines", "show", "timesheet")
-	if d.Gaps != 0 || len(d.GapList) != 0 || slices.Contains(d.Actions, "resolve") {
-		t.Fatalf("after resolving: %+v", d)
+	if d.Gaps != 0 || len(d.GapList) != 0 || slices.Contains(d.Actions, "dismiss") {
+		t.Fatalf("after dismissing: %+v", d)
 	}
-	if _, err := cli(t, cfg, "routines", "resolve", "timesheet"); err == nil {
-		t.Fatal("resolved without saying which")
+	if _, err := cli(t, cfg, "routines", "dismiss", "timesheet"); err == nil {
+		t.Fatal("dismissed without saying which")
 	}
 }
 
-// A remote's resolve answer and gap lists name its runs as the remote's.
+// A remote's dismiss answer and gap lists name its runs as the remote's.
 func TestRemoteGapsAreQualified(t *testing.T) {
 	o := origin{engine.RemoteView{Remote: "homelab", State: runstatus.RemoteConnected}}
-	d := Resolved{Routine: "timesheet", Resolved: []runstatus.Gap{{Run: "timesheet/1"}}}
+	d := Dismissed{Routine: "timesheet", Dismissed: []runstatus.Gap{{Run: "timesheet/1"}}}
 	qualify(o, &d)
 	r := RoutineDetail{RoutineInfo: RoutineInfo{Name: "timesheet"}, GapList: []runstatus.Gap{{Run: "timesheet/1"}}}
 	qualify(o, &r)
-	if d.Routine != "homelab:timesheet" || d.Resolved[0].Run != "homelab:timesheet/1" || r.GapList[0].Run != "homelab:timesheet/1" {
+	if d.Routine != "homelab:timesheet" || d.Dismissed[0].Run != "homelab:timesheet/1" || r.GapList[0].Run != "homelab:timesheet/1" {
 		t.Fatalf("%+v %+v", d, r.GapList)
 	}
 }

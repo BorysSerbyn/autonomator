@@ -25,11 +25,11 @@ func (a *App) gapsOf(name string, c RunConfig, now time.Time) ([]runstatus.Gap, 
 	if !c.StandsAlone {
 		return nil, nil
 	}
-	resolved, err := history.Resolved(a.Layout.Resolved(name))
+	dismissed, err := history.Dismissed(a.Layout.Dismissed(name))
 	if err != nil {
 		return nil, err
 	}
-	return history.Gaps(a.Layout.History(), name, now.Add(-c.CatchUpWindow), resolved)
+	return history.Gaps(a.Layout.History(), name, now.Add(-c.CatchUpWindow), dismissed)
 }
 
 // errSupersedes is why one whose runs supersede has no gaps to act on.
@@ -62,10 +62,10 @@ func syncGaps(a *App, name string, cfg *RunConfig) {
 	}
 }
 
-// Resolve closes gaps of x without running them, as a success would: the
+// Dismiss closes gaps of x without running them, as a success would: the
 // one at occurrence, or (all) every one. They're kept apart from its runs
-// (Layout.Resolved). It returns the gaps resolved.
-func (a *App) Resolve(x Runnable, occurrence string, all bool, now time.Time) ([]runstatus.Gap, error) {
+// (Layout.Dismissed). It returns the gaps dismissed.
+func (a *App) Dismiss(x Runnable, occurrence string, all bool, now time.Time) ([]runstatus.Gap, error) {
 	c, err := x.runConfig(a)
 	if err != nil {
 		return nil, err
@@ -94,7 +94,7 @@ func (a *App) Resolve(x Runnable, occurrence string, all bool, now time.Time) ([
 	for _, g := range chosen {
 		occ = append(occ, g.Occurrence)
 	}
-	if err := history.Resolve(a.Layout.Resolved(x.Name()), occ, now, now.Add(-c.CatchUpWindow)); err != nil {
+	if err := history.Dismiss(a.Layout.Dismissed(x.Name()), occ, now, now.Add(-c.CatchUpWindow)); err != nil {
 		return nil, err
 	}
 	syncGaps(a, x.Name(), &c)
@@ -146,28 +146,28 @@ func gapList(gaps []runstatus.Gap) string {
 }
 
 // RunsPage is history.ListPage's page, each run that didn't succeed marked
-// Resolved when its occurrence is.
+// Dismissed when its occurrence is.
 func (a *App) RunsPage(f history.Filter, before string) (history.RunsPage, error) {
 	page, err := history.ListPage(a.Layout.History(), f, before)
-	resolved := map[string]map[string]time.Time{}
+	dismissed := map[string]map[string]time.Time{}
 	for i, r := range page.Runs {
-		if _, ok := resolved[r.Routine]; !ok {
-			resolved[r.Routine], _ = history.Resolved(a.Layout.Resolved(r.Routine))
+		if _, ok := dismissed[r.Routine]; !ok {
+			dismissed[r.Routine], _ = history.Dismissed(a.Layout.Dismissed(r.Routine))
 		}
-		_, ok := resolved[r.Routine][r.Occurrence]
-		page.Runs[i].Resolved = ok && r.Outcome != runstatus.OutcomeSuccess
+		_, ok := dismissed[r.Routine][r.Occurrence]
+		page.Runs[i].Dismissed = ok && r.Outcome != runstatus.OutcomeSuccess
 	}
 	return page, err
 }
 
-// RunEntry is history.Get's run, marked Resolved when it didn't succeed and
+// RunEntry is history.Get's run, marked Dismissed when it didn't succeed and
 // its occurrence is.
 func (a *App) RunEntry(id string) (*history.Entry, error) {
 	e, err := history.Get(a.Layout.History(), id)
 	if err != nil || e.Outcome == runstatus.OutcomeSuccess {
 		return e, err
 	}
-	resolved, _ := history.Resolved(a.Layout.Resolved(e.Routine))
-	_, e.Resolved = resolved[e.Occurrence]
+	dismissed, _ := history.Dismissed(a.Layout.Dismissed(e.Routine))
+	_, e.Dismissed = dismissed[e.Occurrence]
 	return e, nil
 }

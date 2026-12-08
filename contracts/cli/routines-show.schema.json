@@ -248,7 +248,7 @@
           "fire-dry-run",
           "sign-in",
           "catch-up",
-          "resolve",
+          "dismiss",
           "edit",
           "delete"
         ]
@@ -423,7 +423,7 @@
           "outcome",
           "run"
         ],
-        "description": "Gap is an occurrence of a routine or a hook whose runs stand alone, within its catch-up window, that no run succeeded at and I didn't resolve."
+        "description": "Gap is an occurrence of a routine or a hook whose runs stand alone, within its catch-up window, that no run succeeded at and I didn't dismiss."
       },
       "type": "array",
       "description": "GapList are its gaps, oldest first (each-run stands-alone): each\noccurrence, why it's a gap, and its run."

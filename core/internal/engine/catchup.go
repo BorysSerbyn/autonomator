@@ -75,7 +75,7 @@ func ParseBackfill(from, to string, at []string, now time.Time) (Backfill, error
 
 // CatchUpPlan is what catching x up would take now, the oldest first, at
 // most CatchUpMax, and how many are left beyond them: its gaps, or a
-// backfill's occurrences that no success closed and aren't resolved.
+// backfill's occurrences that no success closed and aren't dismissed.
 func (a *App) CatchUpPlan(x Runnable, b Backfill, now time.Time) (take []runstatus.Gap, left int, err error) {
 	var gaps []runstatus.Gap
 	if b.IsZero() {
@@ -117,11 +117,11 @@ func (a *App) backfill(x Runnable, b Backfill, now time.Time) ([]runstatus.Gap, 
 		at = append(at, slots...)
 	}
 	slices.SortFunc(at, time.Time.Compare)
-	resolved, err := history.Resolved(a.Layout.Resolved(x.Name()))
+	dismissed, err := history.Dismissed(a.Layout.Dismissed(x.Name()))
 	if err != nil {
 		return nil, err
 	}
-	return history.Open(a.Layout.History(), x.Name(), slices.CompactFunc(at, time.Time.Equal), resolved)
+	return history.Open(a.Layout.History(), x.Name(), slices.CompactFunc(at, time.Time.Equal), dismissed)
 }
 
 // CatchingUp says whether a catch-up of name is running (its process

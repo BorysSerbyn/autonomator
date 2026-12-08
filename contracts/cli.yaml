@@ -85,6 +85,17 @@ commands:
         type: bool
         usage: machine-readable output
     jsonOutput: cli/hooks-delete.schema.json
+  - command: hooks dismiss
+    usage: autono hooks dismiss <hook> [<occurrence>] [flags]
+    summary: Count a gap of a hook whose runs stand alone as done, as a success would, without running it (one, by its occurrence, or --all)
+    flags:
+      - name: --all
+        type: bool
+        usage: dismiss every gap
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/hooks-dismiss.schema.json
   - command: hooks fire
     usage: autono hooks fire <hook> [flags]
     summary: 'Run a hook now for a sample event (a file or stdin), as its watcher would: the way to try one out'
@@ -179,17 +190,6 @@ commands:
         type: string
         usage: 'the issue''s title (default: "<name>: ", to finish on the page)'
     jsonOutput: cli/hooks-report.schema.json
-  - command: hooks resolve
-    usage: autono hooks resolve <hook> [<occurrence>] [flags]
-    summary: Count a gap of a hook whose runs stand alone as done, as a success would, without running it (one, by its occurrence, or --all)
-    flags:
-      - name: --all
-        type: bool
-        usage: resolve every gap
-      - name: --json
-        type: bool
-        usage: machine-readable output
-    jsonOutput: cli/hooks-resolve.schema.json
   - command: hooks resume
     usage: autono hooks resume <hook> [flags]
     summary: Turn a paused hook on again
@@ -633,6 +633,17 @@ commands:
         type: bool
         usage: machine-readable output
     jsonOutput: cli/routines-delete.schema.json
+  - command: routines dismiss
+    usage: autono routines dismiss <routine> [<occurrence>] [flags]
+    summary: Count a gap of a routine whose runs stand alone as done, as a success would, without running it (one, by its occurrence, or --all)
+    flags:
+      - name: --all
+        type: bool
+        usage: dismiss every gap
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/routines-dismiss.schema.json
   - command: routines list
     usage: autono routines list [flags]
     summary: 'List routines of both kinds with their schedule and enabled state (--kind llm or program: only that kind)'
@@ -707,17 +718,6 @@ commands:
         type: string
         usage: 'the issue''s title (default: "<name>: ", to finish on the page)'
     jsonOutput: cli/routines-report.schema.json
-  - command: routines resolve
-    usage: autono routines resolve <routine> [<occurrence>] [flags]
-    summary: Count a gap of a routine whose runs stand alone as done, as a success would, without running it (one, by its occurrence, or --all)
-    flags:
-      - name: --all
-        type: bool
-        usage: resolve every gap
-      - name: --json
-        type: bool
-        usage: machine-readable output
-    jsonOutput: cli/routines-resolve.schema.json
   - command: routines resume
     usage: autono routines resume <routine> [flags]
     summary: Let a paused routine run on its schedule again

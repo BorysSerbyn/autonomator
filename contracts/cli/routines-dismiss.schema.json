@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "hooks-resolve.schema.json",
+  "$id": "routines-dismiss.schema.json",
   "properties": {
     "routine": {
       "type": "string"
@@ -9,7 +9,7 @@
       "type": "boolean",
       "description": "Hook is true when Routine names a hook."
     },
-    "resolved": {
+    "dismissed": {
       "items": {
         "properties": {
           "occurrence": {
@@ -48,10 +48,10 @@
           "outcome",
           "run"
         ],
-        "description": "Gap is an occurrence of a routine or a hook whose runs stand alone, within its catch-up window, that no run succeeded at and I didn't resolve."
+        "description": "Gap is an occurrence of a routine or a hook whose runs stand alone, within its catch-up window, that no run succeeded at and I didn't dismiss."
       },
       "type": "array",
-      "description": "Resolved are the gaps it resolved, oldest first."
+      "description": "Dismissed are the gaps it dismissed, oldest first."
     },
     "gaps": {
       "type": "integer",
@@ -62,9 +62,9 @@
   "type": "object",
   "required": [
     "routine",
-    "resolved",
+    "dismissed",
     "gaps"
   ],
-  "title": "autono hooks resolve --json",
-  "description": "Resolved is the output of `routines resolve` and `hooks resolve --json`."
+  "title": "autono routines dismiss --json",
+  "description": "Dismissed is the output of `routines dismiss` and `hooks dismiss --json`."
 }

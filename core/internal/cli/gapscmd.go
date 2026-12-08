@@ -13,13 +13,13 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-// Resolved is the output of `routines resolve` and `hooks resolve --json`.
-type Resolved struct {
+// Dismissed is the output of `routines dismiss` and `hooks dismiss --json`.
+type Dismissed struct {
 	Routine string `json:"routine"`
 	// Hook is true when Routine names a hook.
 	Hook bool `json:"hook,omitempty"`
-	// Resolved are the gaps it resolved, oldest first.
-	Resolved []runstatus.Gap `json:"resolved"`
+	// Dismissed are the gaps it dismissed, oldest first.
+	Dismissed []runstatus.Gap `json:"dismissed"`
 	// Gaps is how many gaps it has left.
 	Gaps int `json:"gaps"`
 }
@@ -32,47 +32,47 @@ func gapsTarget(hook bool) (what, group string, find func(*engine.App, string) (
 	return "routine", "routines", func(a *engine.App, name string) (engine.Runnable, error) { return a.Find(name) }
 }
 
-// newResolveCmd is `routines resolve` (hook: `hooks resolve`): closes a gap,
+// newDismissCmd is `routines dismiss` (hook: `hooks dismiss`): closes a gap,
 // or every one, without running it.
-func newResolveCmd(hook bool) *cobra.Command {
+func newDismissCmd(hook bool) *cobra.Command {
 	what, _, find := gapsTarget(hook)
 	var all bool
 	cmd := &cobra.Command{
-		Use:   "resolve <" + what + "> [<occurrence>]",
+		Use:   "dismiss <" + what + "> [<occurrence>]",
 		Short: "Count a gap of a " + what + " whose runs stand alone as done, as a success would, without running it (one, by its occurrence, or --all)",
 		Long: "A gap is an occurrence (a time it was due" + map[bool]string{false: "", true: ": an event"}[hook] +
-			") within its catch-up window that no run succeeded at, whatever the reason. Resolving it " +
+			") within its catch-up window that no run succeeded at, whatever the reason. Dismissing it " +
 			"closes it for good, as a success would. The occurrence is as `show` lists it.",
 		Args: cobra.RangeArgs(1, 2),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			out, err := remoteOr(cmd, a, args, func() (Resolved, error) {
+			out, err := remoteOr(cmd, a, args, func() (Dismissed, error) {
 				if len(args) == 2 == all {
-					return Resolved{}, fmt.Errorf("give one gap's occurrence or --all")
+					return Dismissed{}, fmt.Errorf("give one gap's occurrence or --all")
 				}
 				x, err := find(a, args[0])
 				if err != nil {
-					return Resolved{}, err
+					return Dismissed{}, err
 				}
 				occurrence := ""
 				if len(args) == 2 {
 					occurrence = args[1]
 				}
 				now := time.Now()
-				gaps, err := a.Resolve(x, occurrence, all, now)
+				gaps, err := a.Dismiss(x, occurrence, all, now)
 				if err != nil {
-					return Resolved{}, err
+					return Dismissed{}, err
 				}
 				left, _ := a.Gaps(x, now)
-				return Resolved{Routine: x.Name(), Hook: hook, Resolved: gaps, Gaps: len(left)}, nil
+				return Dismissed{Routine: x.Name(), Hook: hook, Dismissed: gaps, Gaps: len(left)}, nil
 			})
 			if err != nil {
 				return err
 			}
-			return emit(cmd, out, fmt.Sprintf("Resolved %d gap(s) of %s; %d left.", len(out.Resolved), out.Routine, out.Gaps))
+			return emit(cmd, out, fmt.Sprintf("Dismissed %d gap(s) of %s; %d left.", len(out.Dismissed), out.Routine, out.Gaps))
 		}),
 	}
-	cmd.Flags().BoolVar(&all, "all", false, "resolve every gap")
-	jsonFlag(cmd.Flags(), Resolved{})
+	cmd.Flags().BoolVar(&all, "all", false, "dismiss every gap")
+	jsonFlag(cmd.Flags(), Dismissed{})
 	return forwarded(cmd)
 }
 
@@ -120,7 +120,7 @@ func newBackfillCmd() *cobra.Command {
 		Use:   "backfill <routine>",
 		Short: "Run a routine as of past times (before it existed, or outside its schedule) as a catch-up does",
 		Long: "Makes occurrences: its schedule's slots from --from to --to (one day without --to), and each --at " +
-			"time, whether its schedule has it or not. Those no run succeeded at and I didn't resolve are caught " +
+			"time, whether its schedule has it or not. Those no run succeeded at and I didn't dismiss are caught " +
 			"up: each as of its time, the oldest 20, in the background in batches of 5, as `catch-up` does. One " +
 			"that fails is a gap like any other; backfilling the same again takes the ones left. A routine " +
 			"covering the previous workday is backfilled with the day after the one to cover: for a Friday, the " +

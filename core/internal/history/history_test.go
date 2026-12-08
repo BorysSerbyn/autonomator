@@ -88,7 +88,7 @@ func TestEmptyAndOldRecords(t *testing.T) {
 	}
 }
 
-// Per occurrence, success or resolving it closes it, any other latest record
+// Per occurrence, success or dismissing it closes it, any other latest record
 // is a gap, and only occurrences within the window count. A hook's
 // occurrence is its event.
 func TestGaps(t *testing.T) {
@@ -276,19 +276,19 @@ func TestGapsClosedForGoodAndZones(t *testing.T) {
 	}
 }
 
-// Resolving keeps what was resolved since the cut-off, and adds to it.
-func TestResolve(t *testing.T) {
+// Dismissing keeps what was dismissed since the cut-off, and adds to it.
+func TestDismiss(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "sheet.json")
-	if r, err := Resolved(path); err != nil || len(r) != 0 {
+	if r, err := Dismissed(path); err != nil || len(r) != 0 {
 		t.Fatalf("%v %v", r, err)
 	}
-	if err := Resolve(path, []string{"a"}, t0.Add(-48*time.Hour), time.Time{}); err != nil {
+	if err := Dismiss(path, []string{"a"}, t0.Add(-48*time.Hour), time.Time{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := Resolve(path, []string{"b"}, t0, t0.Add(-time.Hour)); err != nil {
+	if err := Dismiss(path, []string{"b"}, t0, t0.Add(-time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if r, err := Resolved(path); err != nil || len(r) != 1 || !r["b"].Equal(t0) {
+	if r, err := Dismissed(path); err != nil || len(r) != 1 || !r["b"].Equal(t0) {
 		t.Fatalf("%v %v", r, err)
 	}
 }

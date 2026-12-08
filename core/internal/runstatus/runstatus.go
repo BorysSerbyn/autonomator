@@ -72,7 +72,7 @@ func GapCount(n int) string {
 
 // Gap is an occurrence of a routine or a hook whose runs stand alone,
 // within its catch-up window, that no run succeeded at and I didn't
-// resolve.
+// dismiss.
 type Gap struct {
 	// Occurrence identifies it: a routine's scheduled time (RFC 3339), a
 	// hook's event (<watcher>:<event ID>).

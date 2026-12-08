@@ -61,9 +61,9 @@ type Entry struct {
 	Occurrence string `json:"occurrence,omitempty"`
 	// CatchUp is true for a run that caught up a gap (`catch-up`).
 	CatchUp bool `json:"catchUp,omitempty"`
-	// Resolved is true, when it's shown, for a run that didn't succeed
-	// whose occurrence I resolved since; never kept.
-	Resolved bool `json:"resolved,omitempty"`
+	// Dismissed is true, when it's shown, for a run that didn't succeed
+	// whose occurrence I dismissed since; never kept.
+	Dismissed bool `json:"dismissed,omitempty"`
 	// SessionID is the run's saved agent CLI session, if it kept one.
 	SessionID string `json:"sessionId,omitempty"`
 	// Folder is the folder the run worked in (where its session resumes
@@ -106,7 +106,7 @@ type Summary struct {
 	For        *time.Time        `json:"for,omitempty"`
 	Occurrence string            `json:"occurrence,omitempty"`
 	CatchUp    bool              `json:"catchUp,omitempty"`
-	Resolved   bool              `json:"resolved,omitempty"`
+	Dismissed   bool              `json:"dismissed,omitempty"`
 	SessionID  string            `json:"sessionId,omitempty"`
 	Folder     string            `json:"folder,omitempty"`
 	StartedAt  time.Time         `json:"startedAt"`
@@ -391,15 +391,15 @@ func read(path string) (*Entry, error) {
 
 // Gaps are routine's (or a hook's) gaps among its records of occurrences
 // since a time, oldest first, the latest runstatus.MaxGaps: an occurrence
-// is closed for good by a success or by being resolved, and every other one
+// is closed for good by a success or by being dismissed, and every other one
 // recorded is a gap, its latest record saying why.
-func Gaps(dir, routine string, since time.Time, resolved map[string]time.Time) ([]runstatus.Gap, error) {
+func Gaps(dir, routine string, since time.Time, dismissed map[string]time.Time) ([]runstatus.Gap, error) {
 	runs, err := List(dir, Filter{Routine: routine, Since: since})
 	if err != nil {
 		return nil, err
 	}
 	gaps := []runstatus.Gap{}
-	for _, g := range gapsIn(runs, since, resolved) {
+	for _, g := range gapsIn(runs, since, dismissed) {
 		gaps = append(gaps, g)
 	}
 	slices.SortFunc(gaps, func(x, y runstatus.Gap) int {
@@ -409,9 +409,9 @@ func Gaps(dir, routine string, since time.Time, resolved map[string]time.Time) (
 }
 
 // Open are routine's occurrences at the times given, oldest first, that no
-// success closed and that aren't resolved: each as its gap, or never run
+// success closed and that aren't dismissed: each as its gap, or never run
 // when it has no record.
-func Open(dir, routine string, at []time.Time, resolved map[string]time.Time) ([]runstatus.Gap, error) {
+func Open(dir, routine string, at []time.Time, dismissed map[string]time.Time) ([]runstatus.Gap, error) {
 	if len(at) == 0 {
 		return []runstatus.Gap{}, nil
 	}
@@ -419,7 +419,7 @@ func Open(dir, routine string, at []time.Time, resolved map[string]time.Time) ([
 	if err != nil {
 		return nil, err
 	}
-	gaps, closed := gapsIn(runs, at[0], resolved), closedIn(runs, resolved)
+	gaps, closed := gapsIn(runs, at[0], dismissed), closedIn(runs, dismissed)
 	open := []runstatus.Gap{}
 	for _, t := range at {
 		occ := OccurrenceAt(t)
@@ -434,10 +434,10 @@ func Open(dir, routine string, at []time.Time, resolved map[string]time.Time) ([
 	return open, nil
 }
 
-// closedIn are the occurrences closed: by a success among runs, or resolved.
-func closedIn(runs []Summary, resolved map[string]time.Time) map[string]bool {
+// closedIn are the occurrences closed: by a success among runs, or dismissed.
+func closedIn(runs []Summary, dismissed map[string]time.Time) map[string]bool {
 	closed := map[string]bool{}
-	for occ := range resolved {
+	for occ := range dismissed {
 		closed[occ] = true
 	}
 	for _, r := range runs {
@@ -450,8 +450,8 @@ func closedIn(runs []Summary, resolved map[string]time.Time) map[string]bool {
 
 // gapsIn are the gaps among runs (newest first) of occurrences since a
 // time, by occurrence: each one not closed, as its latest record has it.
-func gapsIn(runs []Summary, since time.Time, resolved map[string]time.Time) map[string]runstatus.Gap {
-	closed := closedIn(runs, resolved)
+func gapsIn(runs []Summary, since time.Time, dismissed map[string]time.Time) map[string]runstatus.Gap {
+	closed := closedIn(runs, dismissed)
 	gaps := map[string]runstatus.Gap{}
 	for _, r := range runs {
 		at := r.StartedAt
@@ -466,32 +466,32 @@ func gapsIn(runs []Summary, since time.Time, resolved map[string]time.Time) map[
 	return gaps
 }
 
-// Resolved are the occurrences resolved in the file at path, by when: each
+// Dismissed are the occurrences dismissed in the file at path, by when: each
 // closed as a success closes one. A missing file has none.
-func Resolved(path string) (map[string]time.Time, error) {
-	resolved := map[string]time.Time{}
+func Dismissed(path string) (map[string]time.Time, error) {
+	dismissed := map[string]time.Time{}
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return resolved, nil
+		return dismissed, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return resolved, json.Unmarshal(b, &resolved)
+	return dismissed, json.Unmarshal(b, &dismissed)
 }
 
-// Resolve adds occurrences to the file at path, resolved at now, keeping
-// only those resolved since keep (older ones are past any window).
-func Resolve(path string, occurrences []string, now, keep time.Time) error {
-	resolved, err := Resolved(path)
+// Dismiss adds occurrences to the file at path, dismissed at now, keeping
+// only those dismissed since keep (older ones are past any window).
+func Dismiss(path string, occurrences []string, now, keep time.Time) error {
+	dismissed, err := Dismissed(path)
 	if err != nil {
 		return err
 	}
-	maps.DeleteFunc(resolved, func(_ string, at time.Time) bool { return at.Before(keep) })
+	maps.DeleteFunc(dismissed, func(_ string, at time.Time) bool { return at.Before(keep) })
 	for _, occ := range occurrences {
-		resolved[occ] = now
+		dismissed[occ] = now
 	}
-	return atomicfile.WriteJSON(path, resolved)
+	return atomicfile.WriteJSON(path, dismissed)
 }
 
 // Recorded says whether routine (or a hook) has a record of occurrence

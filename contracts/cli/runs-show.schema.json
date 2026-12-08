@@ -38,9 +38,9 @@
       "type": "boolean",
       "description": "CatchUp is true for a run that caught up a gap (`catch-up`)."
     },
-    "resolved": {
+    "dismissed": {
       "type": "boolean",
-      "description": "Resolved is true, when it's shown, for a run that didn't succeed\nwhose occurrence I resolved since; never kept."
+      "description": "Dismissed is true, when it's shown, for a run that didn't succeed\nwhose occurrence I dismissed since; never kept."
     },
     "sessionId": {
       "type": "string",

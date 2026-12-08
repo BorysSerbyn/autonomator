@@ -249,7 +249,7 @@
             "fire-dry-run",
             "sign-in",
             "catch-up",
-            "resolve",
+            "dismiss",
             "edit",
             "delete"
           ]

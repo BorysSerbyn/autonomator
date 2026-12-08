@@ -143,8 +143,8 @@ func (l Layout) RoutineLock(routine string) string {
 	return filepath.Join(l.Locks(), "routine-"+routine+".lock")
 }
 
-// Resolved is the file of a routine's (or a hook's) occurrences I resolved.
-func (l Layout) Resolved(name string) string { return filepath.Join(l.in("resolved"), name+".json") }
+// Dismissed is the file of a routine's (or a hook's) occurrences I dismissed.
+func (l Layout) Dismissed(name string) string { return filepath.Join(l.in("dismissed"), name+".json") }
 
 // CatchUpStop is the file `stop` writes to stop a routine's (or a hook's)
 // catch-up.

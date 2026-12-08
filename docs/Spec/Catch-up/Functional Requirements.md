@@ -4,7 +4,7 @@ Some routines and hooks redo the same thing each time (signing in, syncing a mir
 
 ## Words
 - **Occurrence**: one time a routine or hook was due to run: a routine's scheduled time (at any frequency) or a time I backfilled, or each event a hook's watcher gave it
-- **Gap**: an occurrence of a routine or hook whose runs stand alone, within its catch-up window, that no run succeeded at and that I haven't resolved, whatever the reason
+- **Gap**: an occurrence of a routine or hook whose runs stand alone, within its catch-up window, that no run succeeded at and that I haven't dismissed, whatever the reason
 
 ## Each run
 - **Each routine (an LLM prompt or a program) and each hook says how its runs relate** (`each-run`): `supersedes-previous` (a run that works makes the earlier ones that didn't irrelevant) or `stands-alone` (each run's result is its own, so a later success doesn't make up for an earlier failure). The default is `supersedes-previous`, as before
@@ -15,9 +15,9 @@ Some routines and hooks redo the same thing each time (signing in, syncing a mir
 - **Every occurrence counts** for one whose runs stand alone: each one it didn't run is recorded on its own, and any run that didn't succeed leaves its occurrence a gap. It has at most its latest 1000 gaps, shown as "1000+"
 - **Paused or off** time has no occurrences, so no gaps
 - **The catch-up window** (`catch-up-window`, default 14 days, set like its staleness) bounds them: older occurrences stay in its history but are no longer gaps
-- **A gap closes** when a run of that occurrence succeeds, or when I resolve it: one gap, or all of them (turning yellow back to green), counted as done as a success would be, for good. Resolving isn't a run: run listings don't show it, and a run whose occurrence I resolved keeps its outcome, marked resolved
+- **A gap closes** when a run of that occurrence succeeds, or when I dismiss it: one gap, or all of them (turning yellow back to green), counted as done as a success would be, for good. Dismissing isn't a run: run listings don't show it, and a run whose occurrence I dismissed keeps its outcome, marked dismissed
 - **Starting afresh doesn't clear them**: when a permission change makes past outcomes stop counting, gaps still count, since the missing result is still missing
-- **Shown** on its screen: each gap, when it was due and its latest outcome and reason, with Resolve and Resolve all; and the number of gaps in its row
+- **Shown** on its screen: each gap, when it was due and its latest outcome and reason, with Dismiss and Dismiss all; and the number of gaps in its row
 
 ## Health
 - **Runs that supersede** keep today's rule: its health is its last run's
@@ -37,7 +37,7 @@ Some routines and hooks redo the same thing each time (signing in, syncing a mir
 - **Offered only when there are gaps**, and on a remote's routine or hook as any other action is (not on the relay, which only shows its yellow and its number of gaps)
 
 ## Backfill
-- **Backfill** (`routines backfill <name>`) makes occurrences a routine never had and catches them up: its schedule's slots on past days (`--from`, `--to`: before it existed, say), and one-off times whether its schedule has them or not (`--at`: a Saturday for a weekdays routine). Those already succeeded or resolved are skipped
+- **Backfill** (`routines backfill <name>`) makes occurrences a routine never had and catches them up: its schedule's slots on past days (`--from`, `--to`: before it existed, say), and one-off times whether its schedule has them or not (`--at`: a Saturday for a weekdays routine). Those already succeeded or dismissed are skipped
 - **As a catch-up**: the oldest 20 in batches of 5 in the background, with the same progress, `stop`, notification and `--dry-run`; backfilling the same again takes the ones left. One that fails is a gap like any other
 - **Whatever its runs**: a routine whose runs supersede can be backfilled too; it has no gaps, so a plain catch-up of it is refused
 - **Routines only**: a hook's occurrences are events, which the app doesn't make up

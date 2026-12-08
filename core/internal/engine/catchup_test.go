@@ -265,7 +265,7 @@ func TestCatchUpWaitsForItsLock(t *testing.T) {
 }
 
 // A backfill takes its schedule's slots on the days given and the times
-// given, off its schedule too, that no success closed and aren't resolved, oldest
+// given, off its schedule too, that no success closed and aren't dismissed, oldest
 // first, whatever its each-run; the future is refused.
 func TestBackfillPlan(t *testing.T) {
 	a := testApp(t)
