@@ -368,7 +368,7 @@ func occurrenceEvents(occ occurrence.Occurrence) []watchers.Event {
 func keepFresh(occ occurrence.Occurrence, staleness time.Duration, now time.Time) (occurrence.Occurrence, bool) {
 	var fresh []watchers.Event
 	for _, e := range occurrenceEvents(occ) {
-		if now.Sub(e.At) <= staleness {
+		if _, stale := occurrence.Stale(e.At, now, staleness); !stale {
 			fresh = append(fresh, e)
 		}
 	}

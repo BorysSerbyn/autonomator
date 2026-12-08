@@ -23,7 +23,10 @@ func Future(expr string, t time.Time) iter.Seq[Occurrence] {
 		if err != nil {
 			return
 		}
-		for t = sched.Next(t); !t.IsZero() && yield(New(Schedule, t)); t = sched.Next(t) {
+		for t = sched.Next(t); !t.IsZero(); t = sched.Next(t) {
+			if !yield(New(Schedule, t)) {
+				return
+			}
 		}
 	}
 }

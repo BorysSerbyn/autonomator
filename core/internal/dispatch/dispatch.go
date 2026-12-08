@@ -159,7 +159,7 @@ func (d *Dispatcher) announce(waiting []*Due) {
 
 // runOne runs due, or records it as missed when it's gone stale.
 func (d *Dispatcher) runOne(ctx context.Context, due *Due) {
-	if late := d.now().Sub(due.Occurrence.At); late > due.Staleness {
+	if late, stale := occurrence.Stale(due.Occurrence.At, d.now(), due.Staleness); stale {
 		d.Missed(*due, late)
 		return
 	}

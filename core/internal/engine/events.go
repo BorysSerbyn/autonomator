@@ -365,7 +365,7 @@ func (e *events) handle(ctx context.Context, watcher string, evs []watchers.Even
 
 // offer hands an event to a hook, unless it's past the hook's staleness.
 func (e *events) offer(ctx context.Context, l listener, ev watchers.Event, now time.Time) {
-	if late := now.Sub(ev.At); late > l.staleness {
+	if late, stale := occurrence.Stale(ev.At, now, l.staleness); stale {
 		logf("%s: dropped %s event %s: it happened %s ago, past its staleness (%s)", l.name, ev.Type, ev.ID,
 			late.Round(time.Second), settings.DurationText(l.staleness))
 		if a, err := e.reload(); err == nil {

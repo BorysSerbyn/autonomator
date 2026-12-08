@@ -25,11 +25,13 @@ import (
 func hourlyGaps(t *testing.T, a *App, name string, n int) []string {
 	t.Helper()
 	hour := time.Now().Truncate(time.Hour)
-	turnOn(t, a, name, "0 * * * *", hour.Add(-time.Duration(n)*time.Hour-time.Minute))
+	on := occurrence.Routine{Schedule: "0 * * * *", Since: hour.Add(-time.Duration(n)*time.Hour - time.Minute)}
+	turnOn(t, a, name, on.Schedule, on.Since)
 	var occ []string
-	for i := n; i > 0; i-- {
-		occ = append(occ, occurrence.Key(hour.Add(-time.Duration(i)*time.Hour)))
+	for o := range on.Past(hour.Add(-time.Nanosecond)) {
+		occ = append(occ, occurrence.Key(o.At))
 	}
+	slices.Reverse(occ)
 	return occ
 }
 

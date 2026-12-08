@@ -129,7 +129,7 @@ func (s *Scheduler) Tick(ctx context.Context) error {
 		}
 		for occ := range (occurrence.Routine{Schedule: j.Schedule, Since: last}).Past(now) {
 			state.setTime(j.Name, occurrence.Schedule, occ.At)
-			if late := now.Sub(occ.At); late > j.Staleness {
+			if late, stale := occurrence.Stale(occ.At, now, j.Staleness); stale {
 				s.Missed(j.Name, occ, late)
 			} else {
 				run = append(run, due{job: j, occ: occ})
@@ -205,7 +205,7 @@ func (s *Scheduler) work(ctx context.Context) {
 		d := s.queue[0]
 		s.queue = s.queue[1:]
 		s.mu.Unlock()
-		if late := s.now().Sub(d.occ.At); late > d.job.Staleness {
+		if late, stale := occurrence.Stale(d.occ.At, s.now(), d.job.Staleness); stale {
 			s.Missed(d.job.Name, d.occ, late)
 		} else {
 			s.Run(ctx, d.job, d.occ, d.queued)

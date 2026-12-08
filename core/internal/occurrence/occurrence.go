@@ -57,6 +57,13 @@ func New(kind string, t time.Time) Occurrence {
 // occurrence backfilled): never a routine's last run.
 func (o Occurrence) CatchesUp() bool { return o.Trigger == CatchUp || o.Trigger == Backfill }
 
+// Stale is how late something that happened at at is by now, and whether
+// that is past staleness (too late to start).
+func Stale(at, now time.Time, staleness time.Duration) (time.Duration, bool) {
+	late := now.Sub(at)
+	return late, late > staleness
+}
+
 // Input is the occurrence as the routine's `trigger` input.
 func (o Occurrence) Input() map[string]any {
 	in := map[string]any{"kind": o.Trigger, "id": o.ID, "at": o.At.Format(time.RFC3339)}

@@ -48,7 +48,7 @@ func (a *App) gapsOf(name string, c RunConfig, backfill []time.Time, now time.Ti
 	r.Since = maxTime(r.Since, from)
 	to := now
 	for o := range r.Past(now) {
-		if now.Sub(o.At) <= c.Staleness || a.runningFor(name, o.At) {
+		if _, stale := occurrence.Stale(o.At, now, c.Staleness); !stale || a.runningFor(name, o.At) {
 			to = o.At.Add(-time.Nanosecond)
 		}
 		break
