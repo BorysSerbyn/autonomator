@@ -20,15 +20,15 @@ func TestHealth(t *testing.T) {
 		routines []Routine
 		want     Health
 	}{
-		"no routines":                {nil, HealthNone},
-		"only disabled":              {[]Routine{{Name: "a", LastRun: failed}}, HealthNone},
-		"new, first run still ahead": {[]Routine{{Name: "a", Enabled: true, NextRunAt: at(time.Hour)}}, HealthOK},
-		"last run succeeded":         {[]Routine{{Name: "a", Enabled: true, LastRun: ok}}, HealthOK},
-		"occurrence due, within grace":     {[]Routine{{Name: "a", Enabled: true, NextRunAt: at(-time.Minute)}}, HealthOK},
-		"occurrence not picked up":         {[]Routine{{Name: "a", Enabled: true, NextRunAt: at(-10 * time.Minute)}}, HealthError},
-		"can't be scheduled":         {[]Routine{{Name: "a", Enabled: true, Problem: "bad cron"}}, HealthError},
-		"last run failed":            {[]Routine{{Name: "a", Enabled: true, LastRun: failed}}, HealthError},
-		"disabled failure ignored":   {[]Routine{{Name: "a", Enabled: true, LastRun: ok}, {Name: "b", LastRun: failed}}, HealthOK},
+		"no routines":                  {nil, HealthNone},
+		"only disabled":                {[]Routine{{Name: "a", LastRun: failed}}, HealthNone},
+		"new, first run still ahead":   {[]Routine{{Name: "a", Enabled: true, NextRunAt: at(time.Hour)}}, HealthOK},
+		"last run succeeded":           {[]Routine{{Name: "a", Enabled: true, LastRun: ok}}, HealthOK},
+		"occurrence due, within grace": {[]Routine{{Name: "a", Enabled: true, NextRunAt: at(-time.Minute)}}, HealthOK},
+		"occurrence not picked up":     {[]Routine{{Name: "a", Enabled: true, NextRunAt: at(-10 * time.Minute)}}, HealthError},
+		"can't be scheduled":           {[]Routine{{Name: "a", Enabled: true, Problem: "bad cron"}}, HealthError},
+		"last run failed":              {[]Routine{{Name: "a", Enabled: true, LastRun: failed}}, HealthError},
+		"disabled failure ignored":     {[]Routine{{Name: "a", Enabled: true, LastRun: ok}, {Name: "b", LastRun: failed}}, HealthOK},
 	} {
 		if got := health(&Status{Routines: tc.routines}, t0); got != tc.want {
 			t.Errorf("%s: %s, want %s", name, got, tc.want)
@@ -525,19 +525,19 @@ func TestAttentionPrecedence(t *testing.T) {
 		s    Status
 		want Health
 	}{
-		"waiting, routines fine":   {Status{Waiting: waiting, Routines: []Routine{{Name: "a", Enabled: true, NextRunAt: at(time.Hour)}}}, HealthAttention},
-		"waiting, none on":         {Status{Waiting: waiting, Routines: []Routine{{Name: "a"}}}, HealthAttention},
-		"waiting, no routines":     {Status{Waiting: waiting}, HealthAttention},
-		"waiting, a run failed":    {Status{Waiting: waiting, Routines: []Routine{{Name: "a", Enabled: true, LastRun: failed}}}, HealthError},
-		"waiting, needs a sign-in": {Status{Waiting: waiting, Routines: []Routine{{Name: "a", Enabled: true, LastRun: &Run{StartedAt: t0, Outcome: OutcomeNeedsReauth}}}}, HealthError},
-		"waiting, occurrence missed":     {Status{Waiting: waiting, Routines: []Routine{{Name: "a", Enabled: true, NextRunAt: at(-10 * time.Minute)}}}, HealthError},
-		"waiting, can't schedule":  {Status{Waiting: waiting, Routines: []Routine{{Name: "a", Enabled: true, Problem: "bad cron"}}}, HealthError},
-		"waiting, scheduler":       {Status{Waiting: waiting, Problem: "config doesn't load"}, HealthError},
-		"waiting, setup left":      {Status{Waiting: waiting, SetupLeft: []string{"Sign in"}}, HealthError},
-		"waiting, a hook failed":   {Status{Waiting: waiting, Hooks: []Routine{{Name: "h", Enabled: true, LastRun: failed}}}, HealthError},
-		"waiting, a watcher":       {Status{Waiting: waiting, Hooks: []Routine{{Name: "h", Enabled: true, Watcher: "w", WatcherProblem: "w is paused"}}}, HealthError},
-		"nothing waiting, fine":    {Status{Routines: []Routine{{Name: "a", Enabled: true, NextRunAt: at(time.Hour)}}}, HealthOK},
-		"nothing waiting, none on": {Status{Routines: []Routine{{Name: "a"}}}, HealthNone},
+		"waiting, routines fine":     {Status{Waiting: waiting, Routines: []Routine{{Name: "a", Enabled: true, NextRunAt: at(time.Hour)}}}, HealthAttention},
+		"waiting, none on":           {Status{Waiting: waiting, Routines: []Routine{{Name: "a"}}}, HealthAttention},
+		"waiting, no routines":       {Status{Waiting: waiting}, HealthAttention},
+		"waiting, a run failed":      {Status{Waiting: waiting, Routines: []Routine{{Name: "a", Enabled: true, LastRun: failed}}}, HealthError},
+		"waiting, needs a sign-in":   {Status{Waiting: waiting, Routines: []Routine{{Name: "a", Enabled: true, LastRun: &Run{StartedAt: t0, Outcome: OutcomeNeedsReauth}}}}, HealthError},
+		"waiting, occurrence missed": {Status{Waiting: waiting, Routines: []Routine{{Name: "a", Enabled: true, NextRunAt: at(-10 * time.Minute)}}}, HealthError},
+		"waiting, can't schedule":    {Status{Waiting: waiting, Routines: []Routine{{Name: "a", Enabled: true, Problem: "bad cron"}}}, HealthError},
+		"waiting, scheduler":         {Status{Waiting: waiting, Problem: "config doesn't load"}, HealthError},
+		"waiting, setup left":        {Status{Waiting: waiting, SetupLeft: []string{"Sign in"}}, HealthError},
+		"waiting, a hook failed":     {Status{Waiting: waiting, Hooks: []Routine{{Name: "h", Enabled: true, LastRun: failed}}}, HealthError},
+		"waiting, a watcher":         {Status{Waiting: waiting, Hooks: []Routine{{Name: "h", Enabled: true, Watcher: "w", WatcherProblem: "w is paused"}}}, HealthError},
+		"nothing waiting, fine":      {Status{Routines: []Routine{{Name: "a", Enabled: true, NextRunAt: at(time.Hour)}}}, HealthOK},
+		"nothing waiting, none on":   {Status{Routines: []Routine{{Name: "a"}}}, HealthNone},
 	} {
 		got, reasons := assess(&tc.s, t0)
 		if got != tc.want {

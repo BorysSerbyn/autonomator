@@ -147,7 +147,9 @@ func (l Layout) RoutineLock(routine string) string {
 func (l Layout) Dismissed(name string) string { return filepath.Join(l.in("dismissed"), name+".json") }
 
 // Backfilled is the file of a routine's backfilled occurrences.
-func (l Layout) Backfilled(name string) string { return filepath.Join(l.in("backfilled"), name+".json") }
+func (l Layout) Backfilled(name string) string {
+	return filepath.Join(l.in("backfilled"), name+".json")
+}
 
 // CatchUpStop is the file `stop` writes to stop a routine's (or a hook's)
 // catch-up.
