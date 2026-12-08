@@ -106,7 +106,7 @@ type Summary struct {
 	For        *time.Time        `json:"for,omitempty"`
 	Occurrence string            `json:"occurrence,omitempty"`
 	CatchUp    bool              `json:"catchUp,omitempty"`
-	Dismissed   bool              `json:"dismissed,omitempty"`
+	Dismissed  bool              `json:"dismissed,omitempty"`
 	SessionID  string            `json:"sessionId,omitempty"`
 	Folder     string            `json:"folder,omitempty"`
 	StartedAt  time.Time         `json:"startedAt"`
