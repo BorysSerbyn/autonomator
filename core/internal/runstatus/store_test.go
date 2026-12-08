@@ -642,7 +642,8 @@ func TestRed(t *testing.T) {
 func TestGapsAreAttention(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
 	gaps := []Gap{{Occurrence: "a", At: t0.Add(-48 * time.Hour), Outcome: OutcomeMissed, Run: "timesheet/1"}, {Occurrence: "b", At: t0.Add(-24 * time.Hour), Outcome: OutcomeFailed}}
-	if err := Sync(path, map[string]Setup{"timesheet": {Enabled: true, Gaps: gaps}, "triage": {Enabled: true, Hook: true}}, t0); err != nil {
+	n, oldest := GapsOf(gaps)
+	if err := Sync(path, map[string]Setup{"timesheet": {Enabled: true, Gaps: n, OldestGap: oldest}, "triage": {Enabled: true, Hook: true}}, t0); err != nil {
 		t.Fatal(err)
 	}
 	if err := Record(path, "timesheet", Run{StartedAt: t0, Outcome: OutcomeSuccess}, t0); err != nil {

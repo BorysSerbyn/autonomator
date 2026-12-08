@@ -2,6 +2,7 @@ package scheduler
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,7 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/robfig/cron/v3"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 )
 
@@ -31,10 +33,8 @@ func newHarness(t *testing.T, now string) *harness {
 			h.events = append(h.events, "run "+j.Name+" "+o.At.Format("Mon 15:04"))
 			h.now = h.now.Add(h.runTakes)
 		},
-		Missed: func(j Job, missed []trigger.Occurrence, _ time.Time) {
-			for _, o := range missed {
-				h.events = append(h.events, "missed "+j.Name+" "+o.At.Format("Mon 15:04"))
-			}
+		Missed: func(name string, o trigger.Occurrence, _ time.Duration) {
+			h.events = append(h.events, "missed "+name+" "+o.At.Format("Mon 15:04"))
 		},
 		Now: func() time.Time { return h.now },
 	}
@@ -284,62 +284,75 @@ func TestDropWaiting(t *testing.T) {
 	}
 }
 
-// A routine whose runs stand alone has each slot it missed recorded, back
-// to its window; one whose runs supersede, only the latest; and a paused
-// one, none.
-func TestEachMissedSlotWhenRunsStandAlone(t *testing.T) {
-	alone := standup
-	alone.Name, alone.EachMissed, alone.Window = "timesheet", true, 3*24*time.Hour
-	h := newHarness(t, "2026-11-18 09:30") // Wed
-	h.jobs = []Job{alone, standup}
-	h.tick(t, "2026-11-18 09:30")
-	// Off Wed 09:30 to Tue 09:22: the window (3 days) reaches back to Sat
-	// 09:22, so Mon's slot is missed on its own; Thu's and Fri's are past it.
-	got := h.tick(t, "2026-11-24 09:22")
-	want := "missed timesheet Mon 09:20; run standup Tue 09:20; run timesheet Tue 09:20"
-	if got != want {
-		t.Fatalf("after outage:\n got %q\nwant %q", got, want)
+// A routine's occurrences are its slots while it was on: from when it was
+// first turned on (a slot within its staleness before included), less the
+// time it was paused, afresh when its schedule changes; one never turned on
+// has none.
+func TestOccurrencesWhileOn(t *testing.T) {
+	daily := Job{Name: "sheet", Schedule: "0 9 * * *", Staleness: time.Hour, Enabled: false, Window: 14 * 24 * time.Hour}
+	h := newHarness(t, "2026-11-16 08:00")
+	h.jobs = []Job{daily}
+	occurrences := func(now string) string {
+		t.Helper()
+		on, ok, err := LoadOn(h.s.StatePath, "sheet")
+		if err != nil || !ok {
+			return fmt.Sprint(ok, err)
+		}
+		var got []string
+		_ = on.Occurrences(at(t, now).Add(-daily.Window), at(t, now), func(s time.Time) bool {
+			got = append(got, s.Format("Mon"))
+			return true
+		})
+		return strings.Join(got, " ")
 	}
-	off := alone
-	off.Enabled = false
-	h.jobs = []Job{off}
-	h.tick(t, "2026-11-25 10:00")
-	h.tick(t, "2026-11-26 09:30") // paused through Thu's slot
-	h.jobs = []Job{alone}
-	if got := h.tick(t, "2026-11-27 09:00"); got != "" {
-		t.Fatalf("slots while paused were recorded: %q", got)
+	h.tick(t, "2026-11-16 08:00")
+	if got := occurrences("2026-11-16 08:00"); got != "false <nil>" {
+		t.Fatalf("never turned on: %q", got)
+	}
+	daily.Enabled = true
+	h.jobs = []Job{daily}
+	h.tick(t, "2026-11-16 09:30") // Mon: on, its slot within staleness runs
+	paused := daily
+	paused.Enabled = false
+	h.jobs = []Job{paused}
+	h.tick(t, "2026-11-17 08:00") // Tue's and Wed's slots paused
+	h.jobs = []Job{daily}
+	h.tick(t, "2026-11-19 08:00")
+	if got := occurrences("2026-11-20 10:00"); got != "Mon Thu Fri" {
+		t.Fatalf("occurrences: %q", got)
+	}
+	daily.Schedule = "0 10 * * *"
+	h.jobs = []Job{daily}
+	h.tick(t, "2026-11-21 12:00")
+	if got := occurrences("2026-11-22 12:00"); got != "Sun" {
+		t.Fatalf("after a schedule change: %q", got)
 	}
 }
 
-// Every slot it didn't run is missed, within its staleness or not, the
-// latest 1000.
-func TestEachMissedSlotCapped(t *testing.T) {
-	often := Job{Name: "often", Schedule: "*/10 * * * *", Staleness: time.Hour, Enabled: true, EachMissed: true, Window: 14 * 24 * time.Hour}
-	h := newHarness(t, "2026-11-18 09:00")
-	h.jobs = []Job{often}
-	h.tick(t, "2026-11-18 09:00")
-	if got := h.tick(t, "2026-11-18 09:30"); got != "missed often Wed 09:10; missed often Wed 09:20; run often Wed 09:30" {
-		t.Fatalf("30 minutes asleep: %q", got)
-	}
-	every := Job{Name: "every", Schedule: "* * * * *", Staleness: time.Minute, Enabled: true, EachMissed: true, Window: 14 * 24 * time.Hour}
-	h.jobs = []Job{every}
-	h.tick(t, "2026-11-18 12:00")
-	h.tick(t, "2026-11-20 12:00")
-	if n := strings.Count(strings.Join(h.events, ";"), "missed"); n != runstatus.MaxGaps {
-		t.Fatalf("%d missed recorded, want the latest %d", n, runstatus.MaxGaps)
-	}
-}
-
-// An every-minute schedule over a 14-day window gives the latest 1000
-// missed slots without holding the rest.
-func TestMissedSlotsBounded(t *testing.T) {
-	sched, _ := Parse("* * * * *")
+// An every-minute schedule over a 14-day window is walked without holding
+// its slots, and stops when asked.
+func TestOccurrencesBounded(t *testing.T) {
 	now := at(t, "2026-11-18 09:00")
-	slots := missedSlots(sched, now.AddDate(-1, 0, 0), now, 14*24*time.Hour)
-	if len(slots) != runstatus.MaxGaps || !slots[len(slots)-1].Equal(now.Add(-time.Minute)) || cap(slots) > 2*runstatus.MaxGaps {
-		t.Fatalf("%d slots, the last %s, cap %d", len(slots), slots[len(slots)-1], cap(slots))
+	on := On{Schedule: "* * * * *", Since: now.AddDate(0, -1, 0)}
+	n := 0
+	_ = on.Occurrences(now.Add(-14*24*time.Hour), now, func(time.Time) bool { n++; return true })
+	if n != 14*24*60 {
+		t.Fatalf("%d slots", n)
 	}
-	if s, more := Slots(sched, now.AddDate(0, 0, -30), now, runstatus.MaxGaps); len(s) != runstatus.MaxGaps || !more {
+	n = 0
+	_ = on.Occurrences(now.Add(-14*24*time.Hour), now, func(time.Time) bool { n++; return n < 10 })
+	if n != 10 {
+		t.Fatalf("didn't stop: %d", n)
+	}
+	if s, more := Slots(mustParse(t, "* * * * *"), now.AddDate(0, 0, -30), now, 1000); len(s) != 1000 || !more {
 		t.Fatalf("Slots: %d %v", len(s), more)
 	}
+}
+
+func mustParse(t *testing.T, expr string) cron.Schedule {
+	s, err := Parse(expr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
 }

@@ -12,8 +12,9 @@ Some routines and hooks redo the same thing each time (signing in, syncing a mir
 - **Shown** on its screen beside its schedule (or what it acts on), in words: "Each run replaces the last" or "Each run stands on its own"
 
 ## Gaps
-- **Every occurrence counts** for one whose runs stand alone: each one it didn't run is recorded on its own, and any run that didn't succeed leaves its occurrence a gap. It has at most its latest 1000 gaps, shown as "1000+"
+- **Every occurrence counts** for one whose runs stand alone: one it didn't run, and one whose run didn't succeed, is a gap. It has at most its latest 1000 gaps, shown as "1000+"
 - **Paused, off or not yet turned on**: that time has no occurrences, so no gaps; once it's on, whatever keeps it from running leaves them
+- **Changing its schedule starts afresh**: the slots of its schedule before don't count, only those since
 - **The catch-up window** (`catch-up-window`, default 14 days, set like its staleness) bounds them: older occurrences stay in its history but are no longer gaps
 - **A gap closes** when a run of that occurrence succeeds, or when I dismiss it: one gap, or all of them (turning yellow back to green), counted as done as a success would be, for good. Dismissing isn't a run: run listings don't show it, and a run whose occurrence I dismissed keeps its outcome, marked dismissed
 - **Starting afresh doesn't clear them**: when a permission change makes past outcomes stop counting, gaps still count, since the missing result is still missing
@@ -37,9 +38,9 @@ Some routines and hooks redo the same thing each time (signing in, syncing a mir
 - **Offered only when there are gaps**, and on a remote's routine or hook as any other action is (not on the relay, which only shows its yellow and its number of gaps)
 
 ## Backfill
-- **Backfill** (`routines backfill <name>`) makes occurrences a routine never had and catches them up: its schedule's slots on past days (`--from`, `--to`: before it existed, say), and one-off times whether its schedule has them or not (`--at`: a Saturday for a weekdays routine). Those already succeeded or dismissed are skipped
-- **As a catch-up**: the oldest 20 in batches of 5 in the background, with the same progress, `stop`, notification and `--dry-run`; backfilling the same again takes the ones left. One that fails is a gap like any other
-- **Whatever its runs**: a routine whose runs supersede can be backfilled too; it has no gaps, so a plain catch-up of it is refused
+- **Backfill** (`routines backfill <name>`) makes occurrences a routine never had and catches them up: its schedule's slots on past days (`--from`, `--to`: before it existed, say), and one-off times whether its schedule has them or not (`--at`: a Saturday for a weekdays routine). They're gaps until each succeeds or I dismiss it, whatever its window, and changing its schedule keeps them
+- **Then a catch-up**: the oldest 20 gaps in batches of 5 in the background, with the same progress, `stop`, notification and `--dry-run`; catching up again takes the ones left. One that fails is a gap like any other
+- **Runs that stand alone only**: one whose runs supersede has no gaps, so it's refused, as its catch-up is
 - **Routines only**: a hook's occurrences are events, which the app doesn't make up
 - **At most 1000 occurrences** in one backfill; more is refused, to be asked in smaller spans
 - **A routine covering the previous workday** is backfilled with the day after the one to cover: for a Friday, the following Monday

@@ -12,7 +12,7 @@ import (
 // The package's own tests can't use enginetest (it imports the engine).
 
 // testApp is an app on an empty data folder.
-func testApp(t *testing.T) *App {
+func testApp(t testing.TB) *App {
 	t.Helper()
 	a, err := Load(filepath.Join(t.TempDir(), "config.yaml"), nil, secrets.NewMemory())
 	if err != nil {

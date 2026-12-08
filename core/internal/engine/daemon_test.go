@@ -179,7 +179,7 @@ func TestStopWaitingInDaemonQueue(t *testing.T) {
 			return []scheduler.Job{job("first", time.Minute), job("second", time.Hour)}, nil
 		},
 		Run:    func(context.Context, scheduler.Job, trigger.Occurrence, *time.Time) { <-release },
-		Missed: func(scheduler.Job, []trigger.Occurrence, time.Time) {},
+		Missed: func(string, trigger.Occurrence, time.Duration) {},
 		Now:    func() time.Time { return now },
 	}
 	ctx, cancel := context.WithCancel(context.Background())

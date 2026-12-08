@@ -58,8 +58,7 @@ const (
 	OutcomeStopped Outcome = "stopped"
 )
 
-// MaxGaps is the most gaps one has: the latest, shown as "1000+". The
-// scheduler records at most this many missed slots at a time, and a
+// MaxGaps is the most gaps one has: the latest, shown as "1000+". A
 // backfill makes at most this many occurrences.
 const MaxGaps = 1000
 

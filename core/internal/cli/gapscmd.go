@@ -113,25 +113,24 @@ func newCatchUpCmd(hook bool) *cobra.Command {
 	})
 }
 
-// newBackfillCmd is `routines backfill`: a catch-up of occurrences it
-// makes, on the days or at the times given.
+// newBackfillCmd is `routines backfill`: makes occurrences, on the days or
+// at the times given, then catches up.
 func newBackfillCmd() *cobra.Command {
 	return catchUpCmd(false, true, &cobra.Command{
 		Use:   "backfill <routine>",
-		Short: "Run a routine as of past times (before it existed, or outside its schedule) as a catch-up does",
+		Short: "Make occurrences of a routine whose runs stand alone at past times (before it existed, or outside its schedule) and catch them up",
 		Long: "Makes occurrences: its schedule's slots from --from to --to (one day without --to), and each --at " +
-			"time, whether its schedule has it or not. Those no run succeeded at and I didn't dismiss are caught " +
-			"up: each as of its time, the oldest 20, in the background in batches of 5, as `catch-up` does. One " +
-			"that fails is a gap like any other; backfilling the same again takes the ones left. A routine " +
-			"covering the previous workday is backfilled with the day after the one to cover: for a Friday, the " +
-			"following Monday.",
+			"time, whether its schedule has it or not. Each is a gap until a run of it succeeds or I dismiss it, " +
+			"and then they're caught up as `catch-up` does: the oldest 20 gaps, each as of its time, in the " +
+			"background in batches of 5; catching up again takes the ones left. A routine covering the previous " +
+			"workday is backfilled with the day after the one to cover: for a Friday, the following Monday.",
 		Example: "  " + product.Command + " routines backfill timesheet --from 2026-11-16 --to 2026-11-20\n" +
 			"  " + product.Command + " routines backfill timesheet --at 2026-11-21T09:00   # a Saturday, off its schedule",
 	})
 }
 
-// catchUpCmd is cmd running a catch-up: of its gaps, or (backfill) of the
-// occurrences --from, --to and --at make.
+// catchUpCmd is cmd running a catch-up of its gaps, (backfill) once
+// --from, --to and --at have made occurrences.
 func catchUpCmd(hook, backfill bool, cmd *cobra.Command) *cobra.Command {
 	_, group, find := gapsTarget(hook)
 	verb := strings.Fields(cmd.Use)[0]
@@ -141,19 +140,12 @@ func catchUpCmd(hook, backfill bool, cmd *cobra.Command) *cobra.Command {
 	cmd.Annotations = map[string]string{annReadOnlyWith: "dry-run"}
 	cmd.Args = cobra.ExactArgs(1)
 	cmd.RunE = withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-		var b engine.Backfill
-		if backfill {
-			var err error
-			if b, err = engine.ParseBackfill(from, to, at, time.Now()); err != nil {
-				return err
-			}
-		}
 		if here {
 			x, err := find(a, args[0])
 			if err != nil {
 				return err
 			}
-			res, err := a.CatchUp(cmd.Context(), x, b, cmd.ErrOrStderr())
+			res, err := a.CatchUp(cmd.Context(), x, cmd.ErrOrStderr())
 			if err != nil {
 				return err
 			}
@@ -165,13 +157,23 @@ func catchUpCmd(hook, backfill bool, cmd *cobra.Command) *cobra.Command {
 			if err != nil {
 				return CatchUpOutput{}, err
 			}
-			if !dryRun {
-				if err := a.CheckCatchUp(x, b); err != nil {
+			now := time.Now()
+			var made []time.Time
+			if backfill {
+				b, err := engine.ParseBackfill(from, to, at, now)
+				if err != nil {
+					return CatchUpOutput{}, err
+				}
+				if made, err = a.BackfillOccurrences(x, b, now); err != nil {
 					return CatchUpOutput{}, err
 				}
 			}
-			now := time.Now()
-			gaps, left, err := a.CatchUpPlan(x, b, now)
+			if !dryRun {
+				if err := a.CheckCatchUp(x); err != nil {
+					return CatchUpOutput{}, err
+				}
+			}
+			gaps, left, err := a.CatchUpPlan(x, made, now)
 			out := CatchUpOutput{Routine: x.Name(), Hook: hook, DryRun: dryRun, Gaps: gaps, Left: left}
 			if err != nil || dryRun {
 				return out, err
@@ -179,15 +181,11 @@ func catchUpCmd(hook, backfill bool, cmd *cobra.Command) *cobra.Command {
 			if len(gaps) == 0 {
 				return out, fmt.Errorf("%s has nothing to %s", x.Name(), verb)
 			}
-			argv := []string{group, verb, x.Name(), "--here"}
-			if from != "" {
-				argv = append(argv, "--from", from, "--to", b.To.Format("2006-01-02"))
-			}
-			for _, t := range b.At {
-				argv = append(argv, "--at", t.Format(time.RFC3339))
+			if err := a.AddBackfilled(x, made); err != nil {
+				return out, err
 			}
 			out.Warning, out.Log = a.UsageWarning(cmd.Context(), x, now), a.Layout.StartLog()
-			return out, startDetached(a, argv)
+			return out, startDetached(a, []string{group, "catch-up", x.Name(), "--here"})
 		})
 		if err != nil {
 			return err
@@ -198,12 +196,14 @@ func catchUpCmd(hook, backfill bool, cmd *cobra.Command) *cobra.Command {
 		return emit(cmd, out, catchUpText(out))
 	})
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "list what it would take, in order, without running it")
-	cmd.Flags().BoolVar(&here, "here", false, "run it in this process (what the background process runs)")
-	_ = cmd.Flags().MarkHidden("here")
 	if backfill {
 		cmd.Flags().StringVar(&from, "from", "", "the first day of its schedule's slots, YYYY-MM-DD")
 		cmd.Flags().StringVar(&to, "to", "", "the last day, YYYY-MM-DD (default: --from)")
 		cmd.Flags().StringSliceVar(&at, "at", nil, "a time to run as of, YYYY-MM-DDTHH:MM, on its schedule or not (repeatable)")
+	}
+	if !backfill {
+		cmd.Flags().BoolVar(&here, "here", false, "run it in this process (what the background process runs)")
+		_ = cmd.Flags().MarkHidden("here")
 	}
 	jsonFlag(cmd.Flags(), CatchUpOutput{})
 	return forwarded(cmd)

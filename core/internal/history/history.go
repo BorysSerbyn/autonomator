@@ -1,6 +1,6 @@
 // Package history keeps one record per routine run on disk:
 // <dir>/<routine>/<started>.json. Every run that was due leaves a record:
-// executed runs (any outcome), missed slots and runs cut off by a restart. Dry
+// executed runs (any outcome), a missed slot and runs cut off by a restart. Dry
 // runs leave none. `autono runs` reads it; retention prunes it.
 package history
 
@@ -139,17 +139,6 @@ func EventOccurrence(evs []watchers.Event) string {
 	}
 	last := evs[len(evs)-1]
 	return last.Watcher + ":" + last.ID
-}
-
-// occurrence is its occurrence from what it says besides.
-func (e *Entry) occurrence() string {
-	if o := EventOccurrence(e.Events); o != "" {
-		return o
-	}
-	if e.For != nil {
-		return OccurrenceAt(*e.For)
-	}
-	return OccurrenceAt(e.StartedAt)
 }
 
 // Reserve claims the record of a run of routine started at started, a
@@ -353,111 +342,172 @@ func read(path string) (*Entry, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(b) == 0 {
-		return nil, errReserved
+	r, err := readBrief(path, b)
+	if err != nil {
+		return nil, err
 	}
 	var e Entry
 	if err := json.Unmarshal(b, &e); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	if e.ID == "" {
-		e.ID = e.Routine + "/" + strings.TrimSuffix(filepath.Base(path), ".json")
+	e.ID, e.Occurrence, e.Outcome, e.Reason = r.ID, r.Occurrence, r.Outcome, r.Reason
+	if e.For == nil && e.Slot != nil { // written before occurrences
+		e.For, e.Slot = e.Slot, nil
 	}
 	if e.Result != nil && e.Result.Writes == nil { // written as null before runs started with an empty list
 		e.Result.Writes = []agent.Write{}
 	}
-	if e.For == nil && e.Slot != nil { // written before occurrences
-		e.For, e.Slot = e.Slot, nil
-	}
-	if e.Occurrence == "" {
-		e.Occurrence = e.occurrence()
-	}
-	e.Occurrence = sameOccurrence(e.Occurrence)
-	if e.Outcome == "" { // written before outcomes were recorded
-		switch {
-		case strings.Contains(e.Error, "needs re-authentication"):
-			e.Outcome, e.Reason = runstatus.OutcomeNeedsReauth, e.Error
-		case e.Error != "":
-			e.Outcome, e.Reason = runstatus.OutcomeFailed, e.Error
-		default:
-			e.Outcome = runstatus.OutcomeSuccess
-		}
-	}
 	return &e, nil
 }
 
-// Gaps are routine's (or a hook's) gaps among its records of occurrences
-// since a time, oldest first, the latest runstatus.MaxGaps: an occurrence
-// is closed for good by a success or by being dismissed, and every other one
-// recorded is a gap, its latest record saying why.
-func Gaps(dir, routine string, since time.Time, dismissed map[string]time.Time) ([]runstatus.Gap, error) {
-	runs, err := List(dir, Filter{Routine: routine, Since: since})
+// Brief is what gaps need of a record.
+type Brief struct {
+	ID string
+	// At is the time it was for (For), else when it started.
+	At         time.Time
+	StartedAt  time.Time
+	Occurrence string
+	Outcome    runstatus.Outcome
+	Reason     string
+}
+
+// readBrief reads only what Brief has of the record b at path, as records
+// written before occurrences and outcomes are read.
+func readBrief(path string, b []byte) (Brief, error) {
+	if len(b) == 0 {
+		return Brief{}, errReserved
+	}
+	var e struct {
+		ID, Routine, Occurrence, Reason, Error string
+		For, Slot                              *time.Time
+		StartedAt                              time.Time
+		Outcome                                runstatus.Outcome
+		Events                                 []watchers.Event
+	}
+	if err := json.Unmarshal(b, &e); err != nil {
+		return Brief{}, fmt.Errorf("%s: %w", path, err)
+	}
+	r := Brief{ID: e.ID, At: e.StartedAt, StartedAt: e.StartedAt, Occurrence: e.Occurrence, Outcome: e.Outcome, Reason: e.Reason}
+	if r.ID == "" {
+		r.ID = e.Routine + "/" + strings.TrimSuffix(filepath.Base(path), ".json")
+	}
+	if e.For == nil {
+		e.For = e.Slot // written before occurrences
+	}
+	if e.For != nil {
+		r.At = *e.For
+	}
+	switch {
+	case r.Occurrence != "":
+	case len(e.Events) > 0:
+		r.Occurrence = EventOccurrence(e.Events)
+	default:
+		r.Occurrence = OccurrenceAt(r.At)
+	}
+	r.Occurrence = sameOccurrence(r.Occurrence)
+	if r.Outcome == "" { // written before outcomes were recorded
+		switch {
+		case strings.Contains(e.Error, "needs re-authentication"):
+			r.Outcome, r.Reason = runstatus.OutcomeNeedsReauth, e.Error
+		case e.Error != "":
+			r.Outcome, r.Reason = runstatus.OutcomeFailed, e.Error
+		default:
+			r.Outcome = runstatus.OutcomeSuccess
+		}
+	}
+	return r, nil
+}
+
+// Scan calls visit with each record of routine (or a hook) started since a
+// time, reading only what Brief has, one file at a time.
+func Scan(dir, routine string, since time.Time, visit func(Brief)) error {
+	if !plainName(routine) {
+		return fmt.Errorf("no routine or hook is named %q", routine)
+	}
+	paths, err := filepath.Glob(filepath.Join(dir, routine, "*.json"))
+	if err != nil {
+		return err
+	}
+	for _, p := range paths {
+		if startedBefore(p, since.Add(-Day)) {
+			continue
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		r, err := readBrief(p, b)
+		if errors.Is(err, errReserved) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if !r.StartedAt.Before(since) {
+			visit(r)
+		}
+	}
+	return nil
+}
+
+// Outcomes are what a routine's (or a hook's) records say of their
+// occurrences: those closed for good (a success, or dismissed), and the
+// latest record of each other one.
+type Outcomes struct {
+	Closed map[string]bool
+	Latest map[string]Brief
+}
+
+// ReadOutcomes are the Outcomes of routine's records started since a time,
+// with the occurrences dismissed.
+func ReadOutcomes(dir, routine string, since time.Time, dismissed map[string]time.Time) (Outcomes, error) {
+	o := Outcomes{Closed: map[string]bool{}, Latest: map[string]Brief{}}
+	for occ := range dismissed {
+		o.Closed[occ] = true
+	}
+	err := Scan(dir, routine, since, func(r Brief) {
+		switch l, seen := o.Latest[r.Occurrence]; {
+		case r.Outcome == runstatus.OutcomeSuccess:
+			o.Closed[r.Occurrence] = true
+		case !seen || r.StartedAt.After(l.StartedAt):
+			o.Latest[r.Occurrence] = r
+		}
+	})
+	maps.DeleteFunc(o.Latest, func(occ string, _ Brief) bool { return o.Closed[occ] })
+	return o, err
+}
+
+// Gap is the occurrence occ, due at at, as a gap, when it is one: as its
+// latest record has it, or missed with none.
+func (o Outcomes) Gap(occ string, at time.Time) (runstatus.Gap, bool) {
+	if o.Closed[occ] {
+		return runstatus.Gap{}, false
+	}
+	r, ok := o.Latest[occ]
+	if !ok {
+		return runstatus.Gap{Occurrence: occ, At: at, Outcome: runstatus.OutcomeMissed, Reason: "not run"}, true
+	}
+	return runstatus.Gap{Occurrence: occ, At: at, Outcome: r.Outcome, Reason: r.Reason, Run: r.ID}, true
+}
+
+// Gaps are a hook's gaps since a time, oldest first, the latest
+// runstatus.MaxGaps: each occurrence recorded (an event) that's open.
+func Gaps(dir, hook string, since time.Time, dismissed map[string]time.Time) ([]runstatus.Gap, error) {
+	o, err := ReadOutcomes(dir, hook, since, dismissed)
 	if err != nil {
 		return nil, err
 	}
-	gaps := slices.AppendSeq([]runstatus.Gap{}, maps.Values(gapsIn(runs, since, dismissed)))
+	gaps := []runstatus.Gap{}
+	for occ, r := range o.Latest {
+		if !r.At.Before(since) {
+			g, _ := o.Gap(occ, r.At)
+			gaps = append(gaps, g)
+		}
+	}
 	slices.SortFunc(gaps, func(x, y runstatus.Gap) int {
 		return cmp.Or(x.At.Compare(y.At), strings.Compare(x.Occurrence, y.Occurrence))
 	})
 	return gaps[max(0, len(gaps)-runstatus.MaxGaps):], nil
-}
-
-// Open are routine's occurrences at the times given, oldest first, that no
-// success closed and that aren't dismissed: each as its gap, or never run
-// when it has no record.
-func Open(dir, routine string, at []time.Time, dismissed map[string]time.Time) ([]runstatus.Gap, error) {
-	if len(at) == 0 {
-		return []runstatus.Gap{}, nil
-	}
-	runs, err := List(dir, Filter{Routine: routine, Since: at[0]})
-	if err != nil {
-		return nil, err
-	}
-	gaps, closed := gapsIn(runs, at[0], dismissed), closedIn(runs, dismissed)
-	open := []runstatus.Gap{}
-	for _, t := range at {
-		occ := OccurrenceAt(t)
-		switch g, ok := gaps[occ]; {
-		case closed[occ]:
-		case ok:
-			open = append(open, g)
-		default:
-			open = append(open, runstatus.Gap{Occurrence: occ, At: t, Outcome: runstatus.OutcomeMissed, Reason: "never run"})
-		}
-	}
-	return open, nil
-}
-
-// closedIn are the occurrences closed: by a success among runs, or dismissed.
-func closedIn(runs []Summary, dismissed map[string]time.Time) map[string]bool {
-	closed := map[string]bool{}
-	for occ := range dismissed {
-		closed[occ] = true
-	}
-	for _, r := range runs {
-		if r.Outcome == runstatus.OutcomeSuccess {
-			closed[r.Occurrence] = true
-		}
-	}
-	return closed
-}
-
-// gapsIn are the gaps among runs (newest first) of occurrences since a
-// time, by occurrence: each one not closed, as its latest record has it.
-func gapsIn(runs []Summary, since time.Time, dismissed map[string]time.Time) map[string]runstatus.Gap {
-	closed := closedIn(runs, dismissed)
-	gaps := map[string]runstatus.Gap{}
-	for _, r := range runs {
-		at := r.StartedAt
-		if r.For != nil {
-			at = *r.For
-		}
-		if _, seen := gaps[r.Occurrence]; seen || closed[r.Occurrence] || at.Before(since) {
-			continue
-		}
-		gaps[r.Occurrence] = runstatus.Gap{Occurrence: r.Occurrence, At: at, Outcome: r.Outcome, Reason: r.Reason, Run: r.ID}
-	}
-	return gaps
 }
 
 // Dismissed are the occurrences dismissed in the file at path, by when: each
@@ -488,13 +538,39 @@ func Dismiss(path string, occurrences []string, now, keep time.Time) error {
 	return atomicfile.WriteJSON(path, dismissed)
 }
 
-// Recorded says whether routine (or a hook) has a record of occurrence
+// Recorded says whether a hook (or a routine) has a record of occurrence
 // among those started since a time.
-func Recorded(dir, routine, occurrence string, since time.Time) (bool, error) {
-	runs, err := List(dir, Filter{Routine: routine, Since: since})
-	if err != nil {
-		return false, err
-	}
+func Recorded(dir, name, occurrence string, since time.Time) (bool, error) {
 	occurrence = sameOccurrence(occurrence)
-	return slices.ContainsFunc(runs, func(r Summary) bool { return r.Occurrence == occurrence }), nil
+	found := false
+	err := Scan(dir, name, since, func(r Brief) { found = found || r.Occurrence == occurrence })
+	return found, err
+}
+
+// Backfilled are the occurrences backfilled in the file at path, oldest
+// first. A missing file has none.
+func Backfilled(path string) ([]time.Time, error) {
+	var at []time.Time
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return at, json.Unmarshal(b, &at)
+}
+
+// SetBackfilled makes the file at path list the occurrences at, oldest
+// first, once each (none: it's removed).
+func SetBackfilled(path string, at []time.Time) error {
+	slices.SortFunc(at, time.Time.Compare)
+	at = slices.CompactFunc(at, time.Time.Equal)
+	if len(at) == 0 {
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	return atomicfile.WriteJSON(path, at)
 }

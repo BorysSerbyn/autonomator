@@ -174,23 +174,13 @@ func (a *App) Daemon(ctx context.Context) error {
 			logf("%s: queued behind another run (slot %s)", name, occ.At.Format("Mon 15:04"))
 			writeStatus(a, name, forOccurrence(runstatus.Run{StartedAt: at, QueuedAt: &at, Outcome: runstatus.OutcomeQueued}, occ))
 		},
-		Missed: func(j scheduler.Job, missed []trigger.Occurrence, now time.Time) {
-			name := j.Name
-			if len(missed) > 1 {
-				logf("%s: missed %d slots, %s to %s", name, len(missed), missed[0].At.Format("Mon 15:04"), missed[len(missed)-1].At.Format("Mon 15:04"))
-			}
-			for i, occ := range missed {
-				late := now.Sub(occ.At)
-				if len(missed) == 1 {
-					logf("%s: missed the %s slot (%s late)", name, occ.At.Format("Mon 15:04"), late.Round(time.Minute))
-				}
-				saveRun(a, name, occ, runstatus.Run{
-					StartedAt: occ.At, Outcome: runstatus.OutcomeMissed,
-					Reason: fmt.Sprintf("not run at %s (computer asleep or off?); %s late is past the staleness window",
-						occ.At.Format("Mon 15:04"), late.Round(time.Minute)),
-				}, nil, i == len(missed)-1)
-			}
-			afterRecord(a, name, &RunConfig{StandsAlone: j.EachMissed, CatchUpWindow: j.Window})
+		Missed: func(name string, occ trigger.Occurrence, late time.Duration) {
+			logf("%s: missed the %s slot (%s late)", name, occ.At.Format("Mon 15:04"), late.Round(time.Minute))
+			recordRun(a, name, occ, runstatus.Run{
+				StartedAt: occ.At, Outcome: runstatus.OutcomeMissed,
+				Reason: fmt.Sprintf("not run at %s (computer asleep or off?); %s late is past the staleness window",
+					occ.At.Format("Mon 15:04"), late.Round(time.Minute)),
+			}, nil)
 		},
 	}
 
@@ -346,7 +336,7 @@ func withGaps(a *App, setups map[string]runstatus.Setup, now time.Time) {
 			continue
 		}
 		if gaps, err := a.Gaps(x, now); err == nil {
-			s.Gaps = gaps
+			s.Gaps, s.OldestGap = runstatus.GapsOf(gaps)
 		}
 		s.CatchingUp = a.CatchingUp(x.Name())
 		setups[x.Name()] = s
@@ -399,7 +389,7 @@ func scheduledJobs(a *App) ([]scheduler.Job, map[string]string, error) {
 			c.Enabled = false // waiting to be turned on: off, as if paused
 		}
 		jobs = append(jobs, scheduler.Job{Name: x.Name(), Enabled: c.Enabled, Schedule: c.Schedule, Staleness: c.Staleness, Parallel: !c.Queued,
-			EachMissed: c.StandsAlone, Window: c.CatchUpWindow})
+			Window: c.CatchUpWindow})
 	}
 	return jobs, problems, nil
 }

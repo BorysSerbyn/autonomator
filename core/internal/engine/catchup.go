@@ -29,14 +29,11 @@ const (
 
 // Backfill is the occurrences a backfill makes: its schedule's slots on the
 // days From to To (local midnights), and the times At, whether its schedule
-// has them or not. Zero is a catch-up of its gaps.
+// has them or not.
 type Backfill struct {
 	From, To time.Time
 	At       []time.Time
 }
-
-// IsZero says it's no backfill: a catch-up of gaps.
-func (b Backfill) IsZero() bool { return b.From.IsZero() && len(b.At) == 0 }
 
 // ParseBackfill is the backfill of the days from to to (YYYY-MM-DD; to
 // empty: from alone; both empty: none) and the times at, none after now.
@@ -64,7 +61,7 @@ func ParseBackfill(from, to string, at []string, now time.Time) (Backfill, error
 			}
 		}
 	}
-	if b.IsZero() {
+	if b.From.IsZero() && len(b.At) == 0 {
 		return b, errors.New("say which: --from (and --to), or --at")
 	}
 	if b.From.After(now) || slices.ContainsFunc(b.At, func(t time.Time) bool { return t.After(now) }) {
@@ -74,28 +71,23 @@ func ParseBackfill(from, to string, at []string, now time.Time) (Backfill, error
 }
 
 // CatchUpPlan is what catching x up would take now, the oldest first, at
-// most CatchUpMax, and how many are left beyond them: its gaps, or a
-// backfill's occurrences that no success closed and aren't dismissed.
-func (a *App) CatchUpPlan(x Runnable, b Backfill, now time.Time) (take []runstatus.Gap, left int, err error) {
-	var gaps []runstatus.Gap
-	if b.IsZero() {
-		gaps, err = a.Gaps(x, now)
-	} else {
-		gaps, err = a.backfill(x, b, now)
-	}
+// most CatchUpMax, and how many are left beyond them: its gaps, with the
+// occurrences backfill besides (a backfill not made yet).
+func (a *App) CatchUpPlan(x Runnable, backfill []time.Time, now time.Time) (take []runstatus.Gap, left int, err error) {
+	c, err := x.runConfig(a)
 	if err != nil {
 		return nil, 0, err
 	}
-	if len(gaps) > CatchUpMax {
-		return gaps[:CatchUpMax], len(gaps) - CatchUpMax, nil
+	gaps, err := a.gapsOf(x.Name(), c, backfill, now)
+	if err != nil || len(gaps) <= CatchUpMax {
+		return gaps, 0, err
 	}
-	if gaps == nil {
-		gaps = []runstatus.Gap{}
-	}
-	return gaps, 0, nil
+	return gaps[:CatchUpMax], len(gaps) - CatchUpMax, nil
 }
 
-func (a *App) backfill(x Runnable, b Backfill, now time.Time) ([]runstatus.Gap, error) {
+// BackfillOccurrences are the occurrences b makes of x, at most
+// runstatus.MaxGaps.
+func (a *App) BackfillOccurrences(x Runnable, b Backfill, now time.Time) ([]time.Time, error) {
 	at := slices.Clone(b.At)
 	if !b.From.IsZero() {
 		c, err := x.runConfig(a)
@@ -116,12 +108,25 @@ func (a *App) backfill(x Runnable, b Backfill, now time.Time) ([]runstatus.Gap, 
 		}
 		at = append(at, slots...)
 	}
-	slices.SortFunc(at, time.Time.Compare)
-	dismissed, err := history.Dismissed(a.Layout.Dismissed(x.Name()))
-	if err != nil {
-		return nil, err
+	return at, nil
+}
+
+// AddBackfilled makes the occurrences at of x's, until each succeeds or is
+// dismissed: gaps, for a catch-up to take.
+func (a *App) AddBackfilled(x Runnable, at []time.Time) error {
+	if len(at) == 0 {
+		return nil
 	}
-	return history.Open(a.Layout.History(), x.Name(), slices.CompactFunc(at, time.Time.Equal), dismissed)
+	path := a.Layout.Backfilled(x.Name())
+	had, err := history.Backfilled(path)
+	if err != nil {
+		return err
+	}
+	if err := history.SetBackfilled(path, append(had, at...)); err != nil {
+		return err
+	}
+	syncGaps(a, x.Name(), nil)
+	return nil
 }
 
 // CatchingUp says whether a catch-up of name is running (its process
@@ -139,16 +144,16 @@ func (a *App) CatchingUp(name string) bool {
 	return false
 }
 
-// CheckCatchUp is why x can't be caught up now, before it starts: its runs
-// supersede (a backfill doesn't mind), it's catching up already, or
+// CheckCatchUp is why x can't be caught up (or backfilled) now, before it
+// starts: its runs supersede, it's catching up already, or
 // it couldn't run (untrusted, not ready; its watcher's problems don't
 // matter: the events are kept).
-func (a *App) CheckCatchUp(x Runnable, b Backfill) error {
+func (a *App) CheckCatchUp(x Runnable) error {
 	c, err := x.runConfig(a)
 	if err != nil {
 		return err
 	}
-	if !c.StandsAlone && b.IsZero() {
+	if !c.StandsAlone {
 		return errSupersedes(x.Name())
 	}
 	if a.CatchingUp(x.Name()) {
@@ -200,7 +205,7 @@ var catchUpRun = func(ctx context.Context, a *App, x Runnable, o RunOptions) err
 // `stop` ends it, and the gaps not yet run stay gaps. It ends with one
 // notification. One started while another runs waits for it, then takes
 // what's left.
-func (a *App) CatchUp(ctx context.Context, x Runnable, b Backfill, log io.Writer) (CaughtUp, error) {
+func (a *App) CatchUp(ctx context.Context, x Runnable, log io.Writer) (CaughtUp, error) {
 	name := x.Name()
 	unlock, err := filelock.Lock(a.Layout.CatchUpLock(name), true)
 	if err != nil {
@@ -208,7 +213,7 @@ func (a *App) CatchUp(ctx context.Context, x Runnable, b Backfill, log io.Writer
 	}
 	defer unlock()
 	started := time.Now()
-	take, _, err := a.CatchUpPlan(x, b, started)
+	take, _, err := a.CatchUpPlan(x, nil, started)
 	if err != nil {
 		return CaughtUp{}, err
 	}
@@ -258,6 +263,9 @@ func (a *App) CatchUp(ctx context.Context, x Runnable, b Backfill, log io.Writer
 		wg.Wait()
 	}
 	res.Stopped = ctx.Err() != nil
+	if err := a.settleBackfilled(name); err != nil {
+		fmt.Fprintln(os.Stderr, "warning: could not settle backfilled occurrences:", err)
+	}
 	a.notifyCaughtUp(x, hook, res, time.Now())
 	return res, nil
 }

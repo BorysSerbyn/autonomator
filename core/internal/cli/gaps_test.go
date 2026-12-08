@@ -21,30 +21,23 @@ func TestShowAndDismissGaps(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	a := enginetest.Load(t, cfg)
 	_ = os.MkdirAll(a.Layout.Routines(), 0o700)
-	src := "---\nautomator.schedule: \"0 9 * * *\"\nautomator.each-run: stands-alone\nautomator.catch-up-window: 7d\n---\nhi"
+	src := "---\nautomator.schedule: \"0 * * * *\"\nautomator.each-run: stands-alone\nautomator.catch-up-window: 7d\n---\nhi"
 	if err := os.WriteFile(filepath.Join(a.Layout.Routines(), "timesheet.prompt"), []byte(src), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	slot := time.Now().Add(-26 * time.Hour).Truncate(time.Minute)
-	e := history.Entry{Routine: "timesheet", Trigger: "schedule", For: &slot, Occurrence: history.OccurrenceAt(slot), StartedAt: slot, Outcome: runstatus.OutcomeMissed}
-	if err := history.Save(a.Layout.History(), e); err != nil {
-		t.Fatal(err)
-	}
-	gaps, _ := history.Gaps(a.Layout.History(), "timesheet", slot.Add(-time.Hour), nil)
+	occurrence := lastHoursGap(t, a, "timesheet")
 	path := a.Layout.RunStatus()
 	if err := runstatus.Record(path, "timesheet", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if err := runstatus.SetGaps(path, "timesheet", gaps, time.Now()); err != nil {
-		t.Fatal(err)
-	}
+	recordGaps(t, a, "timesheet")
 
 	d := cliJSON[RoutineDetail](t, cfg, "routines", "show", "timesheet")
 	if d.EachRun != "stands-alone" || d.CatchUpWindow != "7d" || d.Gaps != 1 || len(d.GapList) != 1 ||
-		d.GapList[0].Occurrence != e.Occurrence || !slices.Contains(d.Actions, "dismiss") || d.Health != runstatus.HealthAttention {
+		d.GapList[0].Occurrence != occurrence || !slices.Contains(d.Actions, "dismiss") || d.Health != runstatus.HealthAttention {
 		t.Fatalf("show: %+v", d)
 	}
-	got := cliJSON[Dismissed](t, cfg, "routines", "dismiss", "timesheet", e.Occurrence)
+	got := cliJSON[Dismissed](t, cfg, "routines", "dismiss", "timesheet", occurrence)
 	if len(got.Dismissed) != 1 || got.Gaps != 0 {
 		t.Fatalf("dismiss: %+v", got)
 	}
@@ -54,6 +47,31 @@ func TestShowAndDismissGaps(t *testing.T) {
 	}
 	if _, err := cli(t, cfg, "routines", "dismiss", "timesheet"); err == nil {
 		t.Fatal("dismissed without saying which")
+	}
+}
+
+// lastHoursGap turns name (an hourly routine) on just before last hour's
+// slot, its one gap (this hour's may still run), and returns it.
+func lastHoursGap(t *testing.T, a *engine.App, name string) string {
+	t.Helper()
+	slot := time.Now().Truncate(time.Hour).Add(-time.Hour)
+	enginetest.TurnOn(t, a, name, "0 * * * *", slot.Add(-time.Minute))
+	return history.OccurrenceAt(slot)
+}
+
+// recordGaps records name's gaps in run status, as the scheduler does.
+func recordGaps(t *testing.T, a *engine.App, name string) {
+	t.Helper()
+	x, err := a.Find(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gaps, err := a.Gaps(x, time.Now())
+	if err == nil {
+		err = runstatus.SetGaps(a.Layout.RunStatus(), name, gaps, time.Now())
+	}
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -80,23 +98,18 @@ func TestCatchUpCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, each := range map[string]string{"timesheet": "stands-alone", "login": "supersedes-previous"} {
-		src := "---\nautomator.schedule: \"0 9 * * *\"\nautomator.each-run: " + each + "\n---\nhi"
+		src := "---\nautomator.schedule: \"0 * * * *\"\nautomator.each-run: " + each + "\n---\nhi"
 		if err := os.WriteFile(filepath.Join(a.Layout.Routines(), name+".prompt"), []byte(src), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	slot := time.Now().Add(-26 * time.Hour).Truncate(time.Minute)
-	e := history.Entry{Routine: "timesheet", Trigger: "schedule", For: &slot, Occurrence: history.OccurrenceAt(slot), StartedAt: slot, Outcome: runstatus.OutcomeMissed}
-	if err := history.Save(a.Layout.History(), e); err != nil {
-		t.Fatal(err)
-	}
-	gaps, _ := history.Gaps(a.Layout.History(), "timesheet", slot.Add(-time.Hour), nil)
+	occurrence := lastHoursGap(t, a, "timesheet")
 	path := a.Layout.RunStatus()
 	_ = runstatus.Record(path, "timesheet", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess}, time.Now())
-	_ = runstatus.SetGaps(path, "timesheet", gaps, time.Now())
+	recordGaps(t, a, "timesheet")
 
 	dry := cliJSON[CatchUpOutput](t, cfg, "routines", "catch-up", "timesheet", "--dry-run")
-	if !dry.DryRun || len(dry.Gaps) != 1 || dry.Gaps[0].Occurrence != e.Occurrence || dry.Left != 0 {
+	if !dry.DryRun || len(dry.Gaps) != 1 || dry.Gaps[0].Occurrence != occurrence || dry.Left != 0 {
 		t.Fatalf("dry run: %+v", dry)
 	}
 	if d := cliJSON[RoutineDetail](t, cfg, "routines", "show", "timesheet"); !slices.Contains(d.Actions, "catch-up") {

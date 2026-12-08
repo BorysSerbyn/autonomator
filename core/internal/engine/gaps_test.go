@@ -9,12 +9,13 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/scheduler"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
-func writeGapsRoutine(t *testing.T, a *App, name, front string) Runnable {
+func writeGapsRoutine(t testing.TB, a *App, name, front string) Runnable {
 	t.Helper()
 	rd := a.Layout.Routines()
 	if err := os.MkdirAll(rd, 0o700); err != nil {
@@ -30,6 +31,25 @@ func writeGapsRoutine(t *testing.T, a *App, name, front string) Runnable {
 	return x
 }
 
+// turnOn records name as turned on at since with schedule, as the
+// scheduler does.
+func turnOn(t testing.TB, a *App, name, schedule string, since time.Time) {
+	t.Helper()
+	s := &scheduler.Scheduler{
+		StatePath: a.Layout.SchedulerState(),
+		Jobs: func() ([]scheduler.Job, error) {
+			return []scheduler.Job{{Name: name, Schedule: schedule, Enabled: true, Window: 14 * 24 * time.Hour}}, nil
+		},
+		Run:    func(context.Context, scheduler.Job, trigger.Occurrence, *time.Time) {},
+		Missed: func(string, trigger.Occurrence, time.Duration) {},
+		Now:    func() time.Time { return since },
+	}
+	if err := s.Tick(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	s.Wait()
+}
+
 func entryOf(t *testing.T, a *App, name string) runstatus.Routine {
 	t.Helper()
 	s, err := runstatus.Load(a.Layout.RunStatus())
@@ -39,45 +59,42 @@ func entryOf(t *testing.T, a *App, name string) runstatus.Routine {
 	return s.Entry(name)
 }
 
-// A later success leaves the earlier misses and failures as gaps (yellow)
-// when runs stand alone, and not when they supersede; a run by hand as of
-// an occurrence closes it, and so does dismissing it, one or all.
+// A routine's occurrences while it was on that no run succeeded at are
+// gaps when its runs stand alone, whatever happened (no run, a failure, a
+// stop), and none when they supersede; a later success leaves them
+// (yellow). A run as of an occurrence closes it, and so does dismissing
+// it, one or all.
 func TestGapsByEachRun(t *testing.T) {
 	a := testApp(t)
-	const sched = "automator.schedule: \"0 9 * * *\"\n"
+	const sched = "automator.schedule: \"0 * * * *\"\nautomator.staleness: 2h\n"
 	sheet := writeGapsRoutine(t, a, "timesheet", sched+"automator.each-run: stands-alone\n")
 	login := writeGapsRoutine(t, a, "login", sched)
-	today := time.Now()
-	slot := func(d int) time.Time {
-		day := today.AddDate(0, 0, d)
-		return time.Date(day.Year(), day.Month(), day.Day(), 9, 0, 0, 0, time.Local)
-	}
+	hour := time.Now().Truncate(time.Hour)
+	slot := func(h int) time.Time { return hour.Add(time.Duration(h) * time.Hour) }
 	for _, name := range []string{"timesheet", "login"} {
-		recordRun(a, name, trigger.New(trigger.Schedule, slot(-3)), runstatus.Run{StartedAt: slot(-3), Outcome: runstatus.OutcomeMissed}, nil)
-		recordRun(a, name, trigger.New(trigger.Schedule, slot(-2)), runstatus.Run{StartedAt: slot(-2), Outcome: runstatus.OutcomeFailed}, nil)
-		recordRun(a, name, trigger.New(trigger.Schedule, slot(-1)), runstatus.Run{StartedAt: slot(-1), Outcome: runstatus.OutcomeStopped}, nil)
+		turnOn(t, a, name, "0 * * * *", slot(-4).Add(-time.Minute))
 		recordRun(a, name, trigger.New(trigger.Schedule, slot(-20)), runstatus.Run{StartedAt: slot(-20), Outcome: runstatus.OutcomeFailed}, nil)
-		recordRun(a, name, trigger.New(trigger.Schedule, slot(0)), runstatus.Run{StartedAt: slot(0), Outcome: runstatus.OutcomeSuccess}, nil)
+		recordRun(a, name, trigger.New(trigger.Schedule, slot(-3)), runstatus.Run{StartedAt: slot(-3), Outcome: runstatus.OutcomeFailed}, nil)
+		recordRun(a, name, trigger.New(trigger.Schedule, slot(-2)), runstatus.Run{StartedAt: slot(-2), Outcome: runstatus.OutcomeStopped}, nil)
+		recordRun(a, name, trigger.New(trigger.Schedule, slot(-1)), runstatus.Run{StartedAt: slot(-1), Outcome: runstatus.OutcomeSuccess}, nil)
 	}
-	if e := entryOf(t, a, "timesheet"); e.Gaps != 3 || !e.OldestGap.At.Equal(slot(-3)) || e.Health != runstatus.HealthAttention {
-		t.Fatalf("stands alone: %+v", e)
+	if e := entryOf(t, a, "timesheet"); e.Gaps != 3 || !e.OldestGap.At.Equal(slot(-4)) || e.OldestGap.Outcome != runstatus.OutcomeMissed ||
+		e.OldestGap.Run != "" || e.Health != runstatus.HealthAttention {
+		t.Fatalf("stands alone: %+v %+v", e, e.OldestGap)
 	}
 	if e := entryOf(t, a, "login"); e.Gaps != 0 || e.Health != runstatus.HealthOK {
 		t.Fatalf("supersedes: %+v", e)
 	}
-	if e, _ := history.Get(a.Layout.History(), entryOf(t, a, "timesheet").OldestGap.Run); e.Occurrence != history.OccurrenceAt(slot(-3)) {
-		t.Fatalf("occurrence recorded: %q", e.Occurrence)
-	}
 
-	recordRun(a, "timesheet", trigger.New(trigger.Backfill, slot(-3)), runstatus.Run{StartedAt: today, Outcome: runstatus.OutcomeSuccess}, nil)
-	if gaps, _ := a.Gaps(sheet, time.Now()); len(gaps) != 2 || !gaps[0].At.Equal(slot(-2)) {
+	recordRun(a, "timesheet", trigger.New(trigger.Backfill, slot(-4)), runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess}, nil)
+	if gaps, _ := a.Gaps(sheet, time.Now()); len(gaps) != 2 || !gaps[0].At.Equal(slot(-3)) {
 		t.Fatalf("after the run as of it: %+v", gaps)
 	}
 
 	if _, err := a.Dismiss(sheet, "2001-01-01T09:00", false, time.Now()); err == nil {
 		t.Fatal("dismissed a gap it doesn't have")
 	}
-	got, err := a.Dismiss(sheet, slot(-2).Format("2006-01-02T15:04"), false, time.Now())
+	got, err := a.Dismiss(sheet, slot(-3).Format("2006-01-02T15:04"), false, time.Now())
 	if err != nil || len(got) != 1 {
 		t.Fatalf("dismiss: %+v %v", got, err)
 	}
@@ -113,7 +130,7 @@ func TestGapsByEachRun(t *testing.T) {
 	if gaps, _ := a.Gaps(login, time.Now()); len(gaps) != 0 {
 		t.Fatalf("after dismissing all: %+v", gaps)
 	}
-	if runs, _ := history.List(a.Layout.History(), history.Filter{Routine: "login"}); len(runs) != 5 {
+	if runs, _ := history.List(a.Layout.History(), history.Filter{Routine: "login"}); len(runs) != 4 {
 		t.Fatalf("dismissing wrote runs: %+v", runs)
 	}
 }

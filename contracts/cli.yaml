@@ -562,7 +562,7 @@ commands:
     summary: Remove a remote, and what was kept of it here
   - command: routines backfill
     usage: autono routines backfill <routine> [flags]
-    summary: Run a routine as of past times (before it existed, or outside its schedule) as a catch-up does
+    summary: Make occurrences of a routine whose runs stand alone at past times (before it existed, or outside its schedule) and catch them up
     example: |-
       autono routines backfill timesheet --from 2026-11-16 --to 2026-11-20
       autono routines backfill timesheet --at 2026-11-21T09:00   # a Saturday, off its schedule

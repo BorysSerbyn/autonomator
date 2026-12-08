@@ -10,7 +10,7 @@ Back to [[Home]]. The pages: [[Spec/Catch-up/Functional Requirements|Functional 
 - **Gaps for runs that supersede**: their health stays their last run's
 
 ## Build order
-1. **Occurrences in history**: the `occurrence` field, missed occurrences recorded one by one, hooks' events kept
+1. **Occurrences**: the `occurrence` field, the spans a routine was on, hooks' events kept
 2. **The setting and gaps**: `each-run`, `catch-up-window`, gaps in run status and rows, yellow health, dismiss
 3. **Catch-up**: the command, background batches, the notification, the action
 4. **The frontends**: gaps on the screens, Catch up and Dismiss (one, or all, turning it green), the setting in words

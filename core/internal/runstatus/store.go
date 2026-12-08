@@ -77,8 +77,10 @@ type Setup struct {
 	// or its watcher, isn't trusted): setup lists it, so it's no reason of
 	// its own.
 	TurnOn bool
-	// Gaps are its gaps, oldest first (none when its runs supersede).
-	Gaps []Gap
+	// Gaps is how many gaps it has (none when its runs supersede), and
+	// OldestGap the oldest (GapsOf).
+	Gaps      int
+	OldestGap *Gap
 	// CatchingUp is true while a catch-up of it runs: its progress is kept.
 	// One that started after now is kept too: it began after this was
 	// looked at.
@@ -103,7 +105,7 @@ func Sync(path string, setups map[string]Setup, now time.Time) error {
 			if c := prev[name].CatchingUp; c != nil && (setup.CatchingUp || c.StartedAt.After(now)) {
 				entry.CatchingUp = c
 			}
-			setGaps(&entry, setup.Gaps)
+			entry.Gaps, entry.OldestGap = setup.Gaps, setup.OldestGap
 			if setup.Hook {
 				entry.Watcher, entry.WatcherProblem = setup.Watcher, setup.WatcherProblem
 				if setup.WatcherProblem != "" {
@@ -120,7 +122,7 @@ func Sync(path string, setups map[string]Setup, now time.Time) error {
 // SetGaps records a routine's (or a hook's) gaps, oldest first; one not
 // listed yet is left to the next Sync.
 func SetGaps(path, name string, gaps []Gap, now time.Time) error {
-	return updateEntry(path, name, now, func(r *Routine) { setGaps(r, gaps) })
+	return updateEntry(path, name, now, func(r *Routine) { r.Gaps, r.OldestGap = GapsOf(gaps) })
 }
 
 // SetCatchingUp records a routine's (or a hook's) catch-up under way; nil:
@@ -142,12 +144,13 @@ func updateEntry(path, name string, now time.Time, change func(*Routine)) error 
 	})
 }
 
-func setGaps(r *Routine, gaps []Gap) {
-	r.Gaps, r.OldestGap = len(gaps), nil
-	if len(gaps) > 0 {
-		oldest := gaps[0]
-		r.OldestGap = &oldest
+// GapsOf is how many gaps there are, and the oldest (gaps oldest first).
+func GapsOf(gaps []Gap) (int, *Gap) {
+	if len(gaps) == 0 {
+		return 0, nil
 	}
+	oldest := gaps[0]
+	return len(gaps), &oldest
 }
 
 // watcherPart is a hook's problem about its watcher, as its Problem ends.
