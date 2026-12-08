@@ -89,8 +89,6 @@ Run it in a terminal with `autono setup`, which asks before each step and skips 
 ## Update
 New releases install by themselves, as soon as no routine or hook is running, and a notification tells you; **Manage Updates…** in the menu bar app's or tray's menu turns that off, shows what's new, and checks and installs now (see [[Guides/The menu bar app#Updates|Updates]]). In a terminal, `autono update` installs the latest release if it's newer (`--check` only reports; `update progress` says what one installing is doing; `update status` where updates stand). It verifies the download like the installer, replaces the app where it is and restarts it. Your routines, settings and sign-ins are kept.
 
-Coming from Process Automator (`procauto`), the app's former name? Its update installs Autonomator in its place, and so does installing Autonomator: your routines, settings, history and sign-ins move over, the login items start as you had them, and Claude Code's status line and MCP server point at `autono`. If it says something couldn't be moved (a locked keychain, say), `autono migrate` tries again. On macOS, permissions granted to Process Automator (notifications, input monitoring, …) are asked for again: macOS keeps them per app.
-
 ## Uninstall
 `autono uninstall` removes the app, its `autono` link and its login items. Your config, routines, history, logs and secrets stay, unless you add `--purge`.
 

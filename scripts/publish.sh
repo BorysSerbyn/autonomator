@@ -106,7 +106,6 @@ if [[ -n $previous ]]; then
   prev="$out/../$previous-previous"
   rm -rf "$prev" && mkdir -p "$prev"
   if gh release download "$previous" -R "$repo" --pattern '*-macos.zip' --dir "$prev" >/dev/null 2>&1; then
-    # A release can carry its macOS app under the former name too (the same file).
     mkdir "$prev/app" && ditto -x -k "$(find "$prev" -maxdepth 1 -name '*-macos.zip' | head -n 1)" "$prev/app"
     was=$(designated "$(find "$prev/app" -maxdepth 2 -name '*.app' | head -n 1)")
     mkdir "$prev/new" && ditto -x -k "$zip" "$prev/new"
@@ -126,10 +125,6 @@ fi
 timed "test: install (macos artifact)" "INSTALL_SH='$installer' '$scripts/test-install.sh' '$zip'"
 cp "$installer" "$out/install.sh"
 if [[ -f $installer_ps1 ]]; then cp "$installer_ps1" "$out/install.ps1"; fi
-# The artifacts also under the app's former name (former.env's FORMER_FOLDER,
-# beside the installer), for installs under it to update: drop this once none is
-# left (scripts/legacy-assets.sh says when).
-"$scripts/legacy-assets.sh" "$out" "$installer"
 (cd "$out" && shasum -a 256 -- * > SHA256SUMS && cat SHA256SUMS)
 
 "$scripts/timed.sh" --summary "$TIMINGS"

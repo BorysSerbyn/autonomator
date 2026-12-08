@@ -18,48 +18,6 @@ var (
 	BundlePrefix = "dev"
 )
 
-// Former is the names the app had before it was renamed (zero: it never
-// was): an install made under them is moved to these (engine's Migrate).
-// The build sets it from the app's former.env (FORMER_NAME, FORMER_COMMAND,
-// FORMER_FOLDER), as it writes them for the installer. A rename may change
-// only some: a former name left unset, or the same as the app's, was kept
-// (FormerName, FormerCommand, FormerFolder), and nothing derived from it
-// moves.
-var Former struct{ Name, Command, Folder string }
-
-// FormerName is the name the app had before it was renamed ("" when it kept
-// its name).
-func FormerName() string { return former(Former.Name, Name) }
-
-// FormerCommand is the CLI's name before the app was renamed ("" when it
-// kept it): with it, its bundle ID, login items, Keychain service and MCP
-// server name.
-func FormerCommand() string { return former(Former.Command, Command) }
-
-// FormerFolder is the folder name the app had before it was renamed (""
-// when it kept it).
-func FormerFolder() string { return former(Former.Folder, Folder) }
-
-func former(was, is string) string {
-	if was == is {
-		return ""
-	}
-	return was
-}
-
-// Renamed is whether the app had other names: any of them.
-func Renamed() bool { return FormerName() != "" || FormerCommand() != "" || FormerFolder() != "" }
-
-// FormerBundleID is the bundle ID the app had under its former names, from
-// which its former login items and Keychain service derive ("" when it
-// kept its own: the command was kept).
-func FormerBundleID() string {
-	if FormerCommand() == "" {
-		return ""
-	}
-	return BundlePrefix + "." + FormerCommand()
-}
-
 // BundleID is the app's bundle ID: BundlePrefix.Command. The login items
 // (LoginItemLabels) and the Keychain service derive from it.
 func BundleID() string { return BundlePrefix + "." + Command }

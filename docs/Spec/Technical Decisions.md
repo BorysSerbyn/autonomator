@@ -1125,45 +1125,12 @@ A lock on `tray.lock` makes one tray; `--open`, `--activate` and taking over rea
 - **A named mutex**: it belongs to the thread that took it, which Go doesn't keep
 - **A named pipe**: a pipe server of the tray's own, where Go's `net` speaks Unix sockets on Windows 10 1803 and later
 
-## Decision: renamed to Autonomator, with every install moved, not left behind
-The app automates processes that run on their own: it needs little of me, and has no chat window of its own; I take part through what it drafts and queues for my approval. "Process Automator" said only half of that, so it's Autonomator (`autono`, `autonomator`), everywhere, identifiers included. Every install made under the former names moves with it, keeping everything: a rename that cost my sign-ins, history or login-item choices would be worse than the old name.
+## Decision: renamed to Autonomator, with no move of earlier installs
+The app automates processes that run on their own: it needs little of me, and has no chat window of its own; I take part through what it drafts and queues for my approval. Its first name said only half of that, so it's Autonomator (`autono`, `autonomator`), everywhere, identifiers included. An install made under the earlier name isn't moved: it's reinstalled by hand. The few installs there were didn't justify keeping migration code in the installers, the core and every release.
 
 ### Rejected
 - **Renaming only what's shown**: the folder, bundle ID and CLI would keep the old name forever, in every path, log and command I type
-- **A fresh start**: everyone would sign in again, lose history and trust, and redo setup
-
-## Decision: the installer replaces the former install, and the core moves what's its own
-Moving an install has two halves, done where each is already handled. The installer (`install-app.sh`, `install-app.ps1`) is what puts apps, CLI links and login items in place and takes them away, on every path an install takes (`install.sh`, the former version's update, `make install`, Homebrew's postflight), and it's what runs while nothing of the app is: so it stops the former login items, puts this app in place, and removes the former app, link and items. What's the core's, it leaves to the core, through `autono migrate`, run by the installer between the two: the data folder (where `os.UserConfigDir` puts it on each OS), the secrets (only the core can list and read each OS's store: Credential Manager has no command), and Claude Code's status line and MCP servers (the core writes them, through the protocol of the Claude Code version installed). Each step does only what's left, so a failed one is finished by running it again.
-
-The data folder is moved, with a link left behind, rather than copied or used where it is. Renaming is one step that can't half happen; the link keeps working what still names the former path (the former version's update, which runs this installer and then records its result there; a setting naming a folder inside it; trust records holding such a path). Where the move fails (on Windows, the former update still holds its log open), the former folder is used where it is until the scheduler, starting, can move it.
-
-### Rejected
-- **The installer alone**: bash and PowerShell would need their own readers of every OS's secrets store and of Claude Code's settings, twice over, besides the core's
-- **The core alone, on first start**: the former login items would still start the former app at login, and the former update runs the installer, not the new core's start
-- **Copying the data folder**: two copies of my routines and history, and a failure halfway leaves both partial
-- **Using the former folder forever**: every path would keep the former name, and the name would live on in the code
-
-## Decision: the former names are a file beside install.sh, set in the binary at link time
-`former.env`, beside `install.sh`, holds the former names (`FORMER_*`), and the build hands them to the installer (`install.env`) and the binary (`-X`, as the version is), so they're said once. An app built on the engine that was never renamed (all of them but this one) has no such file, as one without a Windows version has no `install.ps1`. They aren't fields of `automator.App`: such an app would have nothing to set, and the public API stays as it was.
-
-### Rejected
-- **In `install.sh`, beside the app's names**: another app's `install.sh` is this one with its own names in the header; it would inherit these, and its installer would take a Process Automator install for its own
-- **`automator.App.Former`**: a field only one app would ever fill, in the API every other app is built against
-- **Flags to `migrate`**: the scheduler's retry of the data folder's move runs with none, and I would have to know the former names to run it again
-
-## Decision: a rename may keep some names, and nothing kept moves
-An app built on the engine may rename only what's shown: its name, its command, folder and identifiers kept. Each former name is optional, and one unset or the same as the app's own was kept: every step derived from it is skipped, in the build, the installer and `migrate` alike, since moving a thing onto itself destroys it (secrets copied to their own service, then deleted from it; an MCP server registered under its name, then removed; the Linux tree taken for the former install and removed after it was installed). The former app is found by the name it carries: on macOS the `.app` is named after the app, so it moves; on Linux and Windows it's the folder, so it stays where it is, and only what carries the name changes (the Start menu shortcut). The app being installed is never taken for the former one, whatever the names say. Claude Code's status line runs the app's own executable, a path inside the `.app`, so the installer tells `migrate` where the former app was (`--former-app`); the MCP servers run the CLI link, which stays, so they stay.
-
-### Rejected
-- **Every former name required**: an app that kept its command or folder would have to repeat its own, and each step would move it onto itself
-- **`migrate` recognizing the former app by its name in a path**: how the app is bundled on each OS is the packaging's, not the core's; the installer has the path already. Without it, `migrate` still does every other step, so running it by hand needs nothing
-
-## Decision: releases carry their artifacts under the former name too, for a while
-A version installed under the former names updates by looking for `process-automator-<version>-…` in the latest release, checks it against `SHA256SUMS` and runs the installer inside it: so each release also carries each artifact under that name, the same bytes, listed in `SHA256SUMS`, and the installer inside replaces the former install. Those versions find the latest release only if they follow the renamed repository's redirect (below): the former names' last release does, and comes out before the repository is renamed, so an install updating by itself takes it first; one that misses it (offline all along) moves with the one-line install, which replaces it the same way. Once no install under the former names is left to update, the copies go (`scripts/legacy-assets.sh`).
-
-### Rejected
-- **A last release under the former names that installs the new one itself**: the move would be written twice, once in the former version that's never updated again
-- **Keeping a repository under the former name for its releases**: GitHub's redirect from the former name to the renamed repository would stop, for clones and Go modules too
+- **Moving every earlier install with it** (its data, secrets, login items and MCP servers, by the installer and an `autono migrate`, with each release carrying its artifacts under the earlier name too): a lot of code, tests and release steps for a handful of installs, and the name would live on in them
 
 ## Decision: updates follow a renamed repository's redirect
 GitHub redirects a renamed repository's pages to the new name's (301), and its latest-release page then to the tag (302). Reading only the first redirect took the rename for "no releases": so `update`, `install.sh` and `install.ps1` follow a redirect to another repository's latest-release page on the same site (five at most), and `update` reads the release's files from the new name.

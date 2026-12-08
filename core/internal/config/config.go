@@ -68,37 +68,14 @@ type Server struct {
 	Permissions          []string `yaml:"permissions,omitempty"`
 }
 
-// DefaultPath is the per-user config file location: in the app's folder
-// (Folders). While the folder the app had under its former name is there
-// and its own isn't (it hasn't been moved yet: engine's MigrateData), it's
-// the former one's, so the data is used where it is meanwhile.
+// DefaultPath is the per-user config file location: in the app's folder, in
+// the OS's config folder.
 func DefaultPath() (string, error) {
-	own, former, err := Folders()
+	dir, err := os.UserConfigDir()
 	if err != nil {
 		return "", err
 	}
-	if former != "" {
-		if _, err := os.Lstat(own); errors.Is(err, fs.ErrNotExist) {
-			if fi, err := os.Lstat(former); err == nil && fi.IsDir() {
-				return filepath.Join(former, "config.yaml"), nil
-			}
-		}
-	}
-	return filepath.Join(own, "config.yaml"), nil
-}
-
-// Folders are the app's config and data folder, in the OS's config folder,
-// and the one it had under its former name ("" when it had none).
-func Folders() (own, former string, err error) {
-	dir, err := os.UserConfigDir()
-	if err != nil {
-		return "", "", err
-	}
-	own = filepath.Join(dir, product.Folder)
-	if f := product.FormerFolder(); f != "" {
-		former = filepath.Join(dir, f)
-	}
-	return own, former, nil
+	return filepath.Join(dir, product.Folder, "config.yaml"), nil
 }
 
 // Load reads the config file at path over base (server definitions from plugins).

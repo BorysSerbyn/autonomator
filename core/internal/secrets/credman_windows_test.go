@@ -33,16 +33,6 @@ func (f fakeCredentials) delete(target string) error {
 	return nil
 }
 
-func (f fakeCredentials) targets(filter string) ([]string, error) {
-	var out []string
-	for t := range f {
-		if strings.HasPrefix(t, strings.TrimSuffix(filter, "*")) {
-			out = append(out, t)
-		}
-	}
-	return out, nil
-}
-
 func fakeStore(t *testing.T) fakeCredentials {
 	f := fakeCredentials{}
 	old := credStore
@@ -98,17 +88,4 @@ func keys(m fakeCredentials) []string {
 		out = append(out, k)
 	}
 	return out
-}
-
-// Keys lists the service's keys, a value in parts once.
-func TestCredentialManagerKeys(t *testing.T) {
-	f := fakeStore(t)
-	c := CredentialManager{Service: "dev.old"}
-	_ = c.Set("short", "v")
-	_ = c.Set("long", strings.Repeat("x", 3*credBlobMax))
-	_ = CredentialManager{Service: "dev.other"}.Set("theirs", "v")
-	keys, err := c.Keys()
-	if err != nil || strings.Join(keys, ",") != "long,short" {
-		t.Fatalf("Keys = %v, %v (%d credentials)", keys, err, len(f))
-	}
 }

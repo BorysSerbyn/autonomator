@@ -21,7 +21,7 @@ Your job is to run the commands and to ask the person, never to choose for them.
 - **OS**: macOS 14 or later on Apple silicon (not Intel Macs), or Linux (x86-64 or ARM64). Nothing else is supported; stop and say so.
 - **curl**: installing downloads the release with it. No GitHub account or GitHub CLI is needed: the releases are public.
 - **Linux only**: `secret-tool` (package `libsecret-tools`) for keeping sign-ins, and a systemd user session for starting the scheduler at login. Install the package only if they agree.
-- **Already installed?** If `autono version --json` works, the app is there: offer `autono update` instead, and go on to step 3. If `procauto` works instead, it's the app under its former name (Process Automator): installing (step 2) replaces it, keeping its routines, settings, sign-ins and login items; say so, then go on to step 3 with `autono`.
+- **Already installed?** If `autono version --json` works, the app is there: offer `autono update` instead, and go on to step 3.
 
 Don't install the model backend's tools or the apps behind MCP servers (Claude Code, the Codex CLI, local servers) yourself; setup says when one is needed, and you ask.
 
