@@ -68,7 +68,7 @@ A routine's screen (or a program's, for a program hook), but:
 - **Fire…** in place of Run Now: one event as JSON, as its watcher would print it (it starts with the type the hook acts on), with **Dry Run** and **Fire**, then how the run went. A program hook needs trusting even for a dry run; an LLM hook's dry run doesn't. A real fire shows in **Runs**
 - **Turn On…** while it's off, or it or its watcher isn't trusted: its review covers its watcher, and its confirm trusts both and turns it on ([[#Turning one on]]); else **Pause**. No schedule and no next run
 - **When it runs**: "When A meeting starts (from calendar)", with its watcher's state when it's paused or failing; open it for its watcher (click to open it), the event type, batches, staleness and rate
-- **Runs**: each run's trigger (`event`, or `manual` when fired) and the events it ran for: type, time, watcher and data, shown as plain text
+- **Runs**: each run's trigger (`event`, `catch-up` when caught up, or `manual` when fired) and the events it ran for: type, time, watcher and data, shown as plain text
 - **Memories** for an LLM hook only; **Settings** has its own (on, staleness, timeout, rate; an LLM hook's effort, folder, …) and its file, read-only
 - **Delete…** removes its copy, settings, trust and secrets, and keeps its run history
 
