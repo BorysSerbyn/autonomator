@@ -22,14 +22,26 @@ func (a *App) Gaps(x Runnable, now time.Time) ([]runstatus.Gap, error) {
 }
 
 // syncGaps records a routine's or a hook's gaps in run status, as its
-// history now has them.
-func syncGaps(a *App, name string) {
-	x, err := a.FindAny(name)
-	if err != nil {
-		return
+// history now has them. cfg is its config (nil: it's looked up, which
+// loads its kind's files).
+func syncGaps(a *App, name string, cfg *RunConfig) {
+	if cfg == nil {
+		x, err := a.FindAny(name)
+		if err != nil {
+			return
+		}
+		c, err := x.runConfig(a)
+		if err != nil {
+			return
+		}
+		cfg = &c
 	}
 	now := time.Now()
-	gaps, err := a.Gaps(x, now)
+	var gaps []runstatus.Gap
+	var err error
+	if cfg.StandsAlone {
+		gaps, err = history.Gaps(a.Layout.History(), name, now.Add(-cfg.CatchUpWindow))
+	}
 	if err == nil {
 		err = runstatus.SetGaps(a.Layout.RunStatus(), name, gaps, now)
 	}
@@ -78,7 +90,7 @@ func (a *App) Dismiss(x Runnable, occurrence string, all bool, now time.Time) ([
 			return nil, err
 		}
 	}
-	syncGaps(a, x.Name())
+	syncGaps(a, x.Name(), &c)
 	if chosen == nil {
 		chosen = []runstatus.Gap{}
 	}

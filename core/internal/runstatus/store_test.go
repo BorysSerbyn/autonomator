@@ -679,3 +679,9 @@ func TestGapsAreAttention(t *testing.T) {
 		t.Fatalf("SetGaps: %+v", s)
 	}
 }
+
+func TestGapCount(t *testing.T) {
+	if GapCount(999) != "999" || GapCount(1000) != "1000+" {
+		t.Fatal(GapCount(999), GapCount(1000))
+	}
+}

@@ -112,8 +112,18 @@ type Summary struct {
 	CostUSD float64 `json:"costUsd,omitempty"`
 }
 
-// OccurrenceAt is a routine's occurrence at t: its time, in RFC 3339.
-func OccurrenceAt(t time.Time) string { return t.Local().Format(time.RFC3339) }
+// OccurrenceAt is a routine's occurrence at t: its time, in RFC 3339 and
+// UTC, so it's the same key whatever the time zone.
+func OccurrenceAt(t time.Time) string { return t.UTC().Format(time.RFC3339) }
+
+// sameOccurrence is occ as OccurrenceAt writes it: one written with an
+// offset (before keys were UTC) is its instant in UTC; a hook's is as is.
+func sameOccurrence(occ string) string {
+	if t, err := time.Parse(time.RFC3339, occ); err == nil {
+		return OccurrenceAt(t)
+	}
+	return occ
+}
 
 // EventOccurrence is a hook's occurrence for its events: the latest's
 // (empty with none).
@@ -196,6 +206,9 @@ func List(dir string, f Filter) ([]Summary, error) {
 	}
 	var out []Summary
 	for _, p := range paths {
+		if !f.Since.IsZero() && startedBefore(p, f.Since.Add(-Day)) { // a day's slack for the name's zone
+			continue
+		}
 		e, err := read(p)
 		if errors.Is(err, errReserved) {
 			continue
@@ -313,6 +326,20 @@ func Prune(dir string, cutoff time.Time) error {
 	})
 }
 
+// Day is the slack List gives a record's file name, whose time has no zone.
+const Day = 24 * time.Hour
+
+// startedBefore says whether the record at path started before t, by its
+// file name (false when the name doesn't say).
+func startedBefore(path string, t time.Time) bool {
+	base := filepath.Base(path)
+	if len(base) < len("2006-01-02T150405") {
+		return false
+	}
+	started, err := time.ParseInLocation("2006-01-02T150405", base[:len("2006-01-02T150405")], time.Local)
+	return err == nil && started.Before(t)
+}
+
 var errReserved = errors.New("reserved for a run not recorded yet")
 
 func read(path string) (*Entry, error) {
@@ -339,6 +366,7 @@ func read(path string) (*Entry, error) {
 	if e.Occurrence == "" { // written before occurrences were recorded
 		e.Occurrence = e.occurrence()
 	}
+	e.Occurrence = sameOccurrence(e.Occurrence)
 	if e.Outcome == "" { // written before outcomes were recorded
 		switch {
 		case strings.Contains(e.Error, "needs re-authentication"):
@@ -353,20 +381,27 @@ func read(path string) (*Entry, error) {
 }
 
 // Gaps are routine's (or a hook's) gaps among its records of occurrences
-// since a time, oldest first: per occurrence, its latest record decides
-// (one that succeeded, or a dismissal, closes it; a stopped run, a
-// skipped one or one still going isn't a gap). Its runs standing alone
+// since a time, oldest first: a record that succeeded, or a dismissal,
+// closes its occurrence for good, whatever comes after; else its latest
+// record decides (missed, failed, needing a sign-in, or a scheduled run
+// skipped for the usage limit, is a gap; a stopped run, another skipped
+// one or one still going isn't). Its runs standing alone
 // is the caller's to know; paused or off time has no records, so no gaps.
 func Gaps(dir, routine string, since time.Time) ([]runstatus.Gap, error) {
 	runs, err := List(dir, Filter{Routine: routine, Since: since}) // newest first
 	if err != nil {
 		return nil, err
 	}
-	seen := map[string]bool{}
+	seen, closed := map[string]bool{}, map[string]bool{}
+	for _, r := range runs {
+		if r.Outcome == runstatus.OutcomeSuccess || r.Outcome == runstatus.OutcomeDismissed {
+			closed[r.Occurrence] = true
+		}
+	}
 	gaps := []runstatus.Gap{}
 	for _, r := range runs {
 		occ := r.Occurrence
-		if seen[occ] {
+		if seen[occ] || closed[occ] {
 			continue
 		}
 		seen[occ] = true
@@ -377,11 +412,23 @@ func Gaps(dir, routine string, since time.Time) ([]runstatus.Gap, error) {
 		if at.Before(since) {
 			continue
 		}
-		switch r.Outcome {
-		case runstatus.OutcomeMissed, runstatus.OutcomeFailed, runstatus.OutcomeNeedsReauth:
+		switch {
+		case r.Outcome == runstatus.OutcomeMissed, r.Outcome == runstatus.OutcomeFailed, r.Outcome == runstatus.OutcomeNeedsReauth,
+			r.Outcome == runstatus.OutcomeSkipped && r.Trigger == "schedule": // only the usage limit skips a scheduled run
 			gaps = append(gaps, runstatus.Gap{Occurrence: occ, At: at, Outcome: r.Outcome, Reason: r.Reason, Run: r.ID})
 		}
 	}
 	sort.SliceStable(gaps, func(i, j int) bool { return gaps[i].At.Before(gaps[j].At) })
 	return gaps, nil
+}
+
+// Recorded says whether routine (or a hook) has a record of occurrence
+// among those started since a time.
+func Recorded(dir, routine, occurrence string, since time.Time) (bool, error) {
+	runs, err := List(dir, Filter{Routine: routine, Since: since})
+	if err != nil {
+		return false, err
+	}
+	occurrence = sameOccurrence(occurrence)
+	return slices.ContainsFunc(runs, func(r Summary) bool { return r.Occurrence == occurrence }), nil
 }

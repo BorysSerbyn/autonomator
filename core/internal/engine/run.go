@@ -113,8 +113,14 @@ func (a *App) Run(ctx context.Context, x Runnable, o RunOptions) (*RunResult, er
 		}
 	}
 	finish := func(run runstatus.Run, res *RunResult) {
-		if !o.DryRun {
-			recordRun(a, name, occ, withLive(run), res)
+		if o.DryRun {
+			return
+		}
+		saveRun(a, name, occ, withLive(run), res, true)
+		if cfgErr == nil {
+			afterRecord(a, name, &cfg)
+		} else {
+			afterRecord(a, name, nil)
 		}
 	}
 
@@ -217,12 +223,21 @@ func forOccurrence(run runstatus.Run, o trigger.Occurrence) runstatus.Run {
 // history, notifying what turned red.
 // res is nil for a run that didn't get as far as its kind's run.
 func recordRun(a *App, name string, occ trigger.Occurrence, run runstatus.Run, res *RunResult) {
+	saveRun(a, name, occ, run, res, true)
+	afterRecord(a, name, nil)
+}
+
+// saveRun records a run in history and (status) run status, without what
+// follows (afterRecord): several recorded together follow once.
+func saveRun(a *App, name string, occ trigger.Occurrence, run runstatus.Run, res *RunResult, status bool) {
 	run = forOccurrence(run, occ)
 	var err error
 	if run.ID == "" {
 		run.ID, err = history.Reserve(a.Layout.History(), name, run.StartedAt)
 	}
-	writeStatus(a, name, run)
+	if status {
+		writeStatus(a, name, run)
+	}
 	e := history.Entry{
 		ID: run.ID, Routine: name, Kind: a.kindOf(name).Written(), Trigger: occ.Trigger, TriggerID: occ.ID, For: run.For,
 		SessionID: run.SessionID, Folder: run.Folder, StartedAt: run.StartedAt, FinishedAt: run.FinishedAt,
@@ -238,7 +253,12 @@ func recordRun(a *App, name string, occ trigger.Occurrence, run runstatus.Run, r
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not save run history:", err)
 	}
-	syncGaps(a, name)
+}
+
+// afterRecord follows what was recorded of name's runs: its gaps (cfg is
+// its config, nil to look it up), and what turned red.
+func afterRecord(a *App, name string, cfg *RunConfig) {
+	syncGaps(a, name, cfg)
 	notifyTurnedRed(a, time.Now())
 }
 

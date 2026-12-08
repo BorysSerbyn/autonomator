@@ -16,8 +16,9 @@
 //     going, its next slot isn't handled, so it waits, and is missed once it's
 //     past its staleness.
 //   - A routine whose runs stand alone (EachMissed) has every slot it missed
-//     recorded, one by one, back to its window; one whose runs supersede
-//     has only the latest (one missed record says all there is to say).
+//     recorded, one by one, back to its window (the latest MaxMissed of
+//     them); one whose runs supersede has only the latest (one missed
+//     record says all there is to say).
 //   - With no history (first start), only a slot within its staleness runs.
 //   - Disabled routines don't run and don't build up a backlog.
 //
@@ -68,8 +69,10 @@ type Scheduler struct {
 	// re-checks it before it starts. queuedAt is when it started waiting in
 	// the queue, nil when it didn't.
 	Run func(ctx context.Context, j Job, o trigger.Occurrence, queuedAt *time.Time)
-	// Missed records an occurrence that was too late to run.
-	Missed func(name string, o trigger.Occurrence, late time.Duration)
+	// Missed records occurrences of j that were too late to run (past its
+	// staleness at now), oldest first: one, or, for a job whose runs stand
+	// alone, each one an outage missed, together.
+	Missed func(j Job, missed []trigger.Occurrence, now time.Time)
 	// Queued, if set, records an occurrence waiting in the queue behind
 	// another run since at. Called outside the scheduler's lock.
 	Queued func(name string, o trigger.Occurrence, at time.Time)
@@ -139,11 +142,11 @@ func (s *Scheduler) Tick(ctx context.Context) error {
 	now := s.now()
 	var run []due
 	for _, j := range jobs {
-		if j.Schedule == "" {
+		if !j.Enabled { // off (or can't be scheduled): no occurrences
+			state.setTime(j.Name, trigger.Schedule, now)
 			continue
 		}
-		if !j.Enabled {
-			state.setTime(j.Name, trigger.Schedule, now)
+		if j.Schedule == "" {
 			continue
 		}
 		if s.isBusy(j.Name) {
@@ -158,22 +161,25 @@ func (s *Scheduler) Tick(ctx context.Context) error {
 			last = now.Add(-j.Staleness) // first start: only catch up within staleness
 			state.setTime(j.Name, trigger.Schedule, last)
 		}
+		var missed []trigger.Occurrence
 		if j.EachMissed {
-			for _, missed := range missedSlots(sched, last, now, j.Window) {
-				s.Missed(j.Name, trigger.New(trigger.Schedule, missed), now.Sub(missed))
+			for _, t := range missedSlots(sched, last, now, j.Window, j.Staleness) {
+				missed = append(missed, trigger.New(trigger.Schedule, t))
 			}
 		}
 		slot := latestSlot(sched, last, now)
-		if slot.IsZero() {
-			continue
+		if !slot.IsZero() {
+			state.setTime(j.Name, trigger.Schedule, slot)
+			occ := trigger.New(trigger.Schedule, slot)
+			if now.Sub(slot) > j.Staleness {
+				missed = append(missed, occ)
+			} else {
+				run = append(run, due{job: j, occ: occ})
+			}
 		}
-		state.setTime(j.Name, trigger.Schedule, slot)
-		occ := trigger.New(trigger.Schedule, slot)
-		if late := now.Sub(slot); late > j.Staleness {
-			s.Missed(j.Name, occ, late)
-			continue
+		if len(missed) > 0 {
+			s.Missed(j, missed, now)
 		}
-		run = append(run, due{job: j, occ: occ})
 	}
 	if err := s.save(state); err != nil {
 		return err // don't run what we couldn't mark handled
@@ -243,8 +249,8 @@ func (s *Scheduler) work(ctx context.Context) {
 		d := s.queue[0]
 		s.queue = s.queue[1:]
 		s.mu.Unlock()
-		if late := s.now().Sub(d.occ.At); late > d.job.Staleness {
-			s.Missed(d.job.Name, d.occ, late) // went stale waiting for an earlier run
+		if now := s.now(); now.Sub(d.occ.At) > d.job.Staleness {
+			s.Missed(d.job, []trigger.Occurrence{d.occ}, now) // went stale waiting for an earlier run
 		} else {
 			s.Run(ctx, d.job, d.occ, d.queued)
 		}
@@ -284,10 +290,15 @@ func (s *Scheduler) done(name string) {
 // Tick (on shutdown).
 func (s *Scheduler) Wait() { s.runs.Wait() }
 
-// latestSlot is the most recent firing in (after, now], or zero.
+// MaxMissed is the most slots one pass records as missed for a routine
+// whose runs stand alone: the latest ones.
+const MaxMissed = 1000
+
 // missedSlots are the slots after after, back to window before now, that
-// come before the latest one (latestSlot's to handle).
-func missedSlots(sched cron.Schedule, after, now time.Time, window time.Duration) []time.Time {
+// come before the latest one (latestSlot's to handle) and are past
+// staleness: the latest MaxMissed of them. One within its staleness that a
+// later slot came after was superseded, not missed.
+func missedSlots(sched cron.Schedule, after, now time.Time, window, staleness time.Duration) []time.Time {
 	if from := now.Add(-window); after.Before(from) {
 		after = from
 	}
@@ -298,9 +309,17 @@ func missedSlots(sched cron.Schedule, after, now time.Time, window time.Duration
 	if len(slots) == 0 {
 		return nil
 	}
-	return slots[:len(slots)-1]
+	slots = slots[:len(slots)-1]
+	for len(slots) > 0 && now.Sub(slots[len(slots)-1]) <= staleness {
+		slots = slots[:len(slots)-1]
+	}
+	if len(slots) > MaxMissed {
+		slots = slots[len(slots)-MaxMissed:]
+	}
+	return slots
 }
 
+// latestSlot is the most recent firing in (after, now], or zero.
 func latestSlot(sched cron.Schedule, after, now time.Time) time.Time {
 	var latest time.Time
 	for t := sched.Next(after); !t.After(now); t = sched.Next(t) {

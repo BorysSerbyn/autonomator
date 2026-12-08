@@ -501,7 +501,7 @@ func gapsText(r Routine) string {
 	if r.Gaps == 1 {
 		return "1 run to catch up, " + oldest
 	}
-	return fmt.Sprintf("%d runs to catch up, the oldest %s", r.Gaps, oldest)
+	return fmt.Sprintf("%s runs to catch up, the oldest %s", GapCount(r.Gaps), oldest)
 }
 
 // gapsReason is the attention its gaps need (Text empty with none).

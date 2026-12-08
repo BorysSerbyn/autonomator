@@ -133,7 +133,7 @@ func (a *App) Daemon(ctx context.Context) error {
 			recordSetup(cur, setup)
 			ev.sync(ctx, cur)
 			remotes.sync(ctx, cur.Config.Remotes)
-			return jobs, nil
+			return withOff(jobs, problems), nil
 		},
 		Run: func(ctx context.Context, j scheduler.Job, occ trigger.Occurrence, queuedAt *time.Time) {
 			name := j.Name
@@ -173,13 +173,23 @@ func (a *App) Daemon(ctx context.Context) error {
 			logf("%s: queued behind another run (slot %s)", name, occ.At.Format("Mon 15:04"))
 			writeStatus(a, name, forOccurrence(runstatus.Run{StartedAt: at, QueuedAt: &at, Outcome: runstatus.OutcomeQueued}, occ))
 		},
-		Missed: func(name string, occ trigger.Occurrence, late time.Duration) {
-			logf("%s: missed the %s slot (%s late)", name, occ.At.Format("Mon 15:04"), late.Round(time.Minute))
-			recordRun(a, name, occ, runstatus.Run{
-				StartedAt: occ.At, Outcome: runstatus.OutcomeMissed,
-				Reason: fmt.Sprintf("not run at %s (computer asleep or off?); %s late is past the staleness window",
-					occ.At.Format("Mon 15:04"), late.Round(time.Minute)),
-			}, nil)
+		Missed: func(j scheduler.Job, missed []trigger.Occurrence, now time.Time) {
+			name := j.Name
+			if len(missed) > 1 {
+				logf("%s: missed %d slots, %s to %s", name, len(missed), missed[0].At.Format("Mon 15:04"), missed[len(missed)-1].At.Format("Mon 15:04"))
+			}
+			for i, occ := range missed {
+				late := now.Sub(occ.At)
+				if len(missed) == 1 {
+					logf("%s: missed the %s slot (%s late)", name, occ.At.Format("Mon 15:04"), late.Round(time.Minute))
+				}
+				saveRun(a, name, occ, runstatus.Run{
+					StartedAt: occ.At, Outcome: runstatus.OutcomeMissed,
+					Reason: fmt.Sprintf("not run at %s (computer asleep or off?); %s late is past the staleness window",
+						occ.At.Format("Mon 15:04"), late.Round(time.Minute)),
+				}, nil, i == len(missed)-1) // run status: the latest
+			}
+			afterRecord(a, name, &RunConfig{StandsAlone: j.EachMissed, CatchUpWindow: j.Window})
 		},
 	}
 
@@ -339,6 +349,15 @@ func withGaps(a *App, setups map[string]runstatus.Setup, now time.Time) {
 			setups[x.Name()] = s
 		}
 	}
+}
+
+// withOff adds the routines that can't be scheduled (problems) as off:
+// their time counts as off, so fixing one brings no backlog of misses.
+func withOff(jobs []scheduler.Job, problems map[string]string) []scheduler.Job {
+	for name := range problems {
+		jobs = append(jobs, scheduler.Job{Name: name})
+	}
+	return jobs
 }
 
 // statusSetups is how each routine is set up, for runstatus.Sync: enabled,

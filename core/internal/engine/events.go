@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -94,6 +95,7 @@ type listener struct {
 	// standsAlone: its runs stand alone, so an event dropped as stale is
 	// recorded as missed, with the event, to be caught up.
 	standsAlone bool
+	window      time.Duration
 }
 
 func newEvents(a *App, reload func() (*App, error)) *events {
@@ -195,7 +197,7 @@ func listenerOf(a *App, x Runnable) (listener, bool) {
 		return listener{}, false
 	}
 	return listener{name: x.Name(), on: c.On, staleness: c.Staleness, parallel: !c.Queued, batch: c.Batch,
-		standsAlone: c.StandsAlone}, true
+		standsAlone: c.StandsAlone, window: c.CatchUpWindow}, true
 }
 
 // runWatcher runs a watcher until ctx ends.
@@ -373,7 +375,7 @@ func (e *events) offer(ctx context.Context, l listener, ev watchers.Event, now t
 			late.Round(time.Second), settings.DurationText(l.staleness))
 		if l.standsAlone {
 			if a, err := e.reload(); err == nil {
-				recordStale(a, l.name, EventOccurrence(trigger.Event, ev), fmt.Sprintf("not run: it happened %s ago, past its staleness (%s)",
+				recordStale(a, l.name, l.window, EventOccurrence(trigger.Event, ev), fmt.Sprintf("not run: it happened %s ago, past its staleness (%s)",
 					late.Round(time.Second), settings.DurationText(l.staleness)))
 			}
 		}
@@ -443,7 +445,7 @@ func (e *events) run(ctx context.Context, d dispatch.Due) {
 	occ, ok := keepFresh(d.Occurrence, c.Staleness, time.Now())
 	if c.StandsAlone {
 		if stale, dropped := staleOf(d.Occurrence, occ, ok); dropped {
-			recordStale(a, name, stale, "not run: it went stale waiting for its turn")
+			recordStale(a, name, c.CatchUpWindow, stale, "not run: it went stale waiting for its turn")
 		}
 	}
 	if !ok {
@@ -536,10 +538,16 @@ func (e *events) missed(d dispatch.Due, late time.Duration) {
 }
 
 // recordStale records a hook's events dropped as stale as a missed run,
-// with them (its runs stand alone: they're a gap).
-func recordStale(a *App, name string, occ trigger.Occurrence, reason string) {
+// with them (its runs stand alone: they're a gap), unless their occurrence
+// has a record already: an event printed again after its watcher forgot
+// it (seen IDs don't last as long as the window) isn't missed again.
+func recordStale(a *App, name string, window time.Duration, occ trigger.Occurrence, reason string) {
+	if done, err := history.Recorded(a.Layout.History(), name, occurrenceOf(occ), occ.At.Add(-history.Day)); err != nil || done {
+		return
+	}
 	now := time.Now()
-	recordRun(a, name, occ, runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeMissed, Reason: reason}, nil)
+	saveRun(a, name, occ, runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeMissed, Reason: reason}, nil, true)
+	afterRecord(a, name, &RunConfig{StandsAlone: true, CatchUpWindow: window})
 }
 
 // staleOf is the part of occ that keepFresh dropped (fresh is what it kept,

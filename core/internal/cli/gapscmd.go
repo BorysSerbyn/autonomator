@@ -83,7 +83,7 @@ func printGaps(out io.Writer, gaps []runstatus.Gap) {
 	if len(gaps) == 0 {
 		return
 	}
-	fmt.Fprintf(out, "  gaps      %d\n", len(gaps))
+	fmt.Fprintf(out, "  gaps      %s\n", runstatus.GapCount(len(gaps)))
 	for _, g := range gaps {
 		fmt.Fprintf(out, "    %s  %s  %s (%s)\n", g.Occurrence, g.Outcome, g.Reason, g.Run)
 	}

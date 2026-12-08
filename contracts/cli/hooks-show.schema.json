@@ -619,9 +619,10 @@
             "enum": [
               "missed",
               "failed",
-              "needs-reauth"
+              "needs-reauth",
+              "skipped"
             ],
-            "description": "Outcome and Reason are why it's a gap: its latest record's."
+            "description": "Outcome and Reason are why it's a gap: its latest record's (skipped:\na scheduled run held back by the usage limit)."
           },
           "reason": {
             "type": "string"
@@ -639,7 +640,7 @@
           "outcome",
           "run"
         ],
-        "description": "Gap is an occurrence of a routine or a hook whose runs stand alone, within its catch-up window, with no successful run: missed, failed or needing a sign-in, and neither caught up nor dismissed."
+        "description": "Gap is an occurrence of a routine or a hook whose runs stand alone, within its catch-up window, with no successful run: missed, failed, needing a sign-in or skipped for the usage limit, and neither caught up nor dismissed."
       },
       "type": "array",
       "description": "GapList are its gaps, as a routine's detail has them."

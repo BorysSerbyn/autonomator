@@ -274,9 +274,10 @@
                     "enum": [
                       "missed",
                       "failed",
-                      "needs-reauth"
+                      "needs-reauth",
+                      "skipped"
                     ],
-                    "description": "Outcome and Reason are why it's a gap: its latest record's."
+                    "description": "Outcome and Reason are why it's a gap: its latest record's (skipped:\na scheduled run held back by the usage limit)."
                   },
                   "reason": {
                     "type": "string"
@@ -437,9 +438,10 @@
                     "enum": [
                       "missed",
                       "failed",
-                      "needs-reauth"
+                      "needs-reauth",
+                      "skipped"
                     ],
-                    "description": "Outcome and Reason are why it's a gap: its latest record's."
+                    "description": "Outcome and Reason are why it's a gap: its latest record's (skipped:\na scheduled run held back by the usage limit)."
                   },
                   "reason": {
                     "type": "string"

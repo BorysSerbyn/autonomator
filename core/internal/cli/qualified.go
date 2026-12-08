@@ -277,6 +277,12 @@ func (o origin) run(r *runstatus.Run) {
 	}
 }
 
+func (o origin) gaps(gaps []runstatus.Gap) {
+	for i := range gaps {
+		o.of(&gaps[i].Run)
+	}
+}
+
 func (o origin) names(names []string) {
 	for i := range names {
 		o.of(&names[i])
@@ -310,6 +316,7 @@ func qualify(o origin, v any) {
 		v.Remote, v.RemoteState, v.Actions = o.Remote, o.State, o.actions(v.rowState())
 	case *RoutineDetail:
 		qualify(o, &v.RoutineInfo)
+		o.gaps(v.GapList)
 	case *HookInfo:
 		o.standing(v.Name, &v.Health, &v.Summary)
 		o.of(&v.Name)
@@ -320,6 +327,7 @@ func qualify(o origin, v any) {
 		v.Remote, v.RemoteState, v.Actions = o.Remote, o.State, o.actions(v.rowState())
 	case *HookDetail:
 		qualify(o, &v.HookInfo)
+		o.gaps(v.GapList)
 		if v.Watcher != nil {
 			qualify(o, v.Watcher)
 		}
@@ -334,6 +342,9 @@ func qualify(o origin, v any) {
 		v.Remote, v.RemoteState, v.Actions = o.Remote, o.State, o.actions(v.rowState())
 	case *WatcherDetail:
 		qualify(o, &v.WatcherInfo)
+	case *Dismissed:
+		o.of(&v.Routine)
+		o.gaps(v.Dismissed)
 	case *RoutineChange:
 		o.of(&v.Routine)
 		v.Path = ""

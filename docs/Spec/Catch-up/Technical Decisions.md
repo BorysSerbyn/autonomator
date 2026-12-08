@@ -27,3 +27,12 @@ For runs that supersede, one "missed" says all there is to say; for ones that st
 
 ### Rejected
 - **Every missed occurrence for everything**: a laptop closed for a week fills an hourly routine's history with misses nobody will act on
+
+## Decision: one absence records at most its latest 1000 missed occurrences
+Writing a thousand small records is cheap, so the cap is generous: it only stops a frequent schedule over a long absence from writing without end. Past it, the count shows as "1000+", since the older ones weren't recorded.
+
+### Rejected
+- **No cap**: an every-minute routine away for two weeks would write twenty thousand records in one pass
+
+## Decision: a held-back run is a gap; a success closes its occurrence for good
+A run held back by the usage limit leaves its result missing as surely as a miss does. Once an occurrence has succeeded (or been dismissed), nothing later says its result is missing: a watcher printing an old event again, after it forgot it, mustn't reopen it.

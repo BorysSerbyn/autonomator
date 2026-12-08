@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -51,5 +52,17 @@ func TestShowAndDismissGaps(t *testing.T) {
 	}
 	if _, err := cli(t, cfg, "routines", "dismiss", "timesheet"); err == nil {
 		t.Fatal("dismissed without saying which")
+	}
+}
+
+// A remote's dismiss answer and gap lists name its runs as the remote's.
+func TestRemoteGapsAreQualified(t *testing.T) {
+	o := origin{engine.RemoteView{Remote: "homelab", State: runstatus.RemoteConnected}}
+	d := Dismissed{Routine: "timesheet", Dismissed: []runstatus.Gap{{Run: "timesheet/1"}}}
+	qualify(o, &d)
+	r := RoutineDetail{RoutineInfo: RoutineInfo{Name: "timesheet"}, GapList: []runstatus.Gap{{Run: "timesheet/1"}}}
+	qualify(o, &r)
+	if d.Routine != "homelab:timesheet" || d.Dismissed[0].Run != "homelab:timesheet/1" || r.GapList[0].Run != "homelab:timesheet/1" {
+		t.Fatalf("%+v %+v", d, r.GapList)
 	}
 }

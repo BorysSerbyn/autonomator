@@ -7,14 +7,14 @@ Back to [[Home]]. See also [[Spec/Catch-up/Functional Requirements|Catch-up Func
 | `catch-up-window` | `14d` | How far back an occurrence can be a gap; ignored when runs supersede |
 
 ## Occurrences in history
-- **Every record says its occurrence** (`occurrence`): a routine's scheduled time (its slot, or the time of a run started by hand), a hook's event ID. A run started by hand as of a time has that time as its occurrence
-- **Missed occurrences are each recorded** for a routine whose runs stand alone: the scheduler, catching up after sleep or a stop, writes one missed record per occurrence past its staleness, back to the catch-up window. One whose runs supersede keeps one record for the missed ones, as before
-- **A hook's events are kept** with its record (the event as given to the hook), so a gap can be run again; an event dropped as stale is recorded as missed, with its event
+- **Every record says its occurrence** (`occurrence`): a routine's scheduled time (its slot, or the time of a run started by hand) in RFC 3339 and UTC (one written with an offset reads as its instant in UTC), a hook's event as `<watcher>:<event ID>` (a batch's latest). A run started by hand as of a time has that time as its occurrence
+- **Missed occurrences are each recorded** for a routine whose runs stand alone: the scheduler, catching up after sleep or a stop, writes one missed record per occurrence past its staleness, back to the catch-up window, at most the latest 1000 (`scheduler.MaxMissed`), together (one run-status write, one check for what turned red). A slot still within its staleness when a later one is due was superseded, not missed. Time a routine can't be scheduled (untrusted, a folder or permission missing) counts as off, as paused time does. One whose runs supersede keeps one record for the missed ones, as before
+- **A hook's events are kept** with its record (the event as given to the hook), so a gap can be run again; an event dropped as stale is recorded as missed, with its event, unless its occurrence has a record already (a watcher forgets seen events sooner than the window, and may print one again)
 - **Catch-up runs** carry `catchUp: true` and their occurrence; **dismissals** are records too (outcome `dismissed`, the occurrence, when)
 
 ## Gaps and health
-- **`Gaps`** is computed from history, in the core: per occurrence within the window, its latest record decides (success or `dismissed` closes it); paused or off time has no occurrences, stopped runs aren't gaps
-- **Run status** gains, per routine and hook, `gaps` (the count) and `oldestGap` (its occurrence and reason); health is `attention` when its last scheduled run is fine and `gaps > 0`, with a reason of kind `gaps` opening its screen. Catch-up records never set `lastRun`
+- **`Gaps`** is computed from history, in the core: per occurrence within the window, a success or a `dismissed` closes it for good, else its latest record decides (`missed`, `failed`, `needs-reauth`, and a scheduled run `skipped` for the usage limit, are gaps); paused or off time has no occurrences, stopped runs (and a hook's skips) aren't gaps. Listing reads only the records whose file names are within a day of the window
+- **Run status** gains, per routine and hook, `gaps` (the count; shown as "1000+" from 1000) and `oldestGap` (its occurrence and reason); health is `attention` when its last scheduled run is fine and `gaps > 0`, with a reason of kind `gaps` opening its screen. Catch-up records never set `lastRun`
 - **Rows** (`list`, `show`) carry `eachRun`, `catchUpWindow` and `gaps`; `show` lists the gaps (occurrence, outcome, reason, the run's ID)
 - **Actions**: `catch-up` while it has gaps and `dismiss` on a gap, from the core's action table; remote rows get them when `serve` allows `catch-up` and `dismiss`
 

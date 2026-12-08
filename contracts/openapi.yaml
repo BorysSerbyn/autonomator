@@ -2687,7 +2687,7 @@ components:
       type: object
     RunStatusGap:
       additionalProperties: false
-      description: 'Gap is an occurrence of a routine or a hook whose runs stand alone, within its catch-up window, with no successful run: missed, failed or needing a sign-in, and neither caught up nor dismissed.'
+      description: 'Gap is an occurrence of a routine or a hook whose runs stand alone, within its catch-up window, with no successful run: missed, failed, needing a sign-in or skipped for the usage limit, and neither caught up nor dismissed.'
       properties:
         at:
           description: 'At is when it was due: the slot, or the event''s time.'
@@ -2699,11 +2699,14 @@ components:
             hook's event (<watcher>:<event ID>).
           type: string
         outcome:
-          description: 'Outcome and Reason are why it''s a gap: its latest record''s.'
+          description: |-
+            Outcome and Reason are why it's a gap: its latest record's (skipped:
+            a scheduled run held back by the usage limit).
           enum:
             - missed
             - failed
             - needs-reauth
+            - skipped
           type: string
         reason:
           type: string

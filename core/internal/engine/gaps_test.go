@@ -140,3 +140,19 @@ func TestStaleEventIsAGap(t *testing.T) {
 		t.Fatalf("stale part: %+v", stale)
 	}
 }
+
+// An event its watcher prints again after forgetting it, once it's past
+// staleness, isn't recorded as missed: it has a record already.
+func TestReprintedEventDoesntReopen(t *testing.T) {
+	a := testApp(t)
+	addHook(t, a, "notes", "hook.yaml", recordingHook+"each-run: stands-alone\n", "cat >/dev/null")
+	ev := watchers.Event{ID: "m1", Type: "meeting.started", Watcher: "cal", At: time.Now().Add(-8 * 24 * time.Hour)}
+	occ := EventOccurrence(trigger.Event, ev)
+	recordRun(a, "notes", occ, runstatus.Run{StartedAt: ev.At, Outcome: runstatus.OutcomeSuccess}, nil)
+	e := &events{reload: func() (*App, error) { return a, nil }}
+	e.offer(context.Background(), listener{name: "notes", staleness: time.Minute, standsAlone: true, window: 14 * 24 * time.Hour}, ev, time.Now())
+	runs, _ := history.List(a.Layout.History(), history.Filter{Routine: "notes"})
+	if len(runs) != 1 || entryOf(t, a, "notes").LastRun.Outcome != runstatus.OutcomeSuccess {
+		t.Fatalf("re-printed event recorded again: %+v", runs)
+	}
+}
