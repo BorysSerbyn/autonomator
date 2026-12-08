@@ -24,8 +24,8 @@ import (
 	"github.com/firebase/genkit/go/genkit"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
-	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 )
 
 // Template is one template: a routine file, or a folder.
@@ -237,7 +237,7 @@ func checkOne(set *routines.Set, r routines.Routine, now time.Time) error {
 	if err != nil {
 		return fmt.Errorf("load: %w", err)
 	}
-	req, err := p.Render(context.Background(), routines.Inputs(trigger.New(trigger.Schedule, now)))
+	req, err := p.Render(context.Background(), routines.Inputs(occurrence.New(occurrence.Schedule, now)))
 	if err != nil {
 		return fmt.Errorf("render: %w", err)
 	}

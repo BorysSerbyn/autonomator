@@ -71,7 +71,7 @@
         "supersedes-previous",
         "stands-alone"
       ],
-      "description": "EachRun is how its runs relate: supersedes-previous (a run that works\nmakes earlier failures irrelevant) or stands-alone (each run's result\nis its own: missed and failed ones are gaps); absent from an older core."
+      "description": "EachRun is how its runs relate: supersedes-previous (a run that works\nmakes earlier failures irrelevant) or stands-alone (each run's result\nis its own: one that didn't succeed is a gap); absent from an older core."
     },
     "catchUpWindow": {
       "type": "string",
@@ -80,6 +80,32 @@
     "gaps": {
       "type": "integer",
       "description": "Gaps is how many gaps it has (stands-alone only), as run status has them."
+    },
+    "catchingUp": {
+      "properties": {
+        "startedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "done": {
+          "type": "integer"
+        },
+        "failed": {
+          "type": "integer"
+        },
+        "left": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "startedAt",
+        "done",
+        "failed",
+        "left"
+      ],
+      "description": "CatchingUp is its catch-up while one runs, as run status has it."
     },
     "effort": {
       "type": "string",
@@ -127,12 +153,12 @@
       "properties": {
         "trigger": {
           "type": "string",
-          "description": "Trigger is what started the run: \"schedule\", \"manual\", \"backfill\" or\n(a hook's) \"event\" (empty in records from before triggers were\nrecorded)."
+          "description": "Trigger is what started the run: \"schedule\", \"manual\", \"backfill\" (a\nroutine's catch-up, as of its occurrence's time) or (a hook's) \"event\" (empty in records from before triggers were\nrecorded)."
         },
         "for": {
           "type": "string",
           "format": "date-time",
-          "description": "For is the time the run is for (the schedule slot, the backfilled day)."
+          "description": "For is the time the run is for (the time on its schedule, the backfilled day)."
         },
         "id": {
           "type": "string",
@@ -221,6 +247,7 @@
           "fire",
           "fire-dry-run",
           "sign-in",
+          "catch-up",
           "dismiss",
           "edit",
           "delete"
@@ -362,12 +389,21 @@
         "properties": {
           "occurrence": {
             "type": "string",
-            "description": "Occurrence identifies it: a routine's scheduled time (RFC 3339), a\nhook's event (\u003cwatcher\u003e:\u003cevent ID\u003e)."
+            "description": "Occurrence identifies it: a routine's time (RFC 3339), a hook's event\n(\u003cwatcher\u003e:\u003cevent ID\u003e)."
           },
           "at": {
             "type": "string",
             "format": "date-time",
-            "description": "At is when it was due: the slot, or the event's time."
+            "description": "At is when it was due: its time, or the event's."
+          },
+          "trigger": {
+            "type": "string",
+            "enum": [
+              "schedule",
+              "backfill",
+              "event"
+            ],
+            "description": "Trigger is where it comes from: schedule, backfill, or (a hook's)\nevent."
           },
           "outcome": {
             "type": "string",
@@ -375,9 +411,10 @@
               "missed",
               "failed",
               "needs-reauth",
-              "skipped"
+              "skipped",
+              "stopped"
             ],
-            "description": "Outcome and Reason are why it's a gap: its latest record's (skipped:\na scheduled run held back by the usage limit)."
+            "description": "Outcome and Reason are its latest record's; with none, missed \"not\nrun\" (on its schedule) or no outcome, \"not run yet\" (backfilled)."
           },
           "reason": {
             "type": "string"
@@ -392,10 +429,9 @@
         "required": [
           "occurrence",
           "at",
-          "outcome",
-          "run"
+          "trigger"
         ],
-        "description": "Gap is an occurrence of a routine or a hook whose runs stand alone, within its catch-up window, with no successful run: missed, failed, needing a sign-in or skipped for the usage limit, and neither caught up nor dismissed."
+        "description": "Gap is an occurrence of a routine or a hook whose runs stand alone that no run succeeded at and I didn't dismiss."
       },
       "type": "array",
       "description": "GapList are its gaps, oldest first (each-run stands-alone): each\noccurrence, why it's a gap, and its run."

@@ -28,7 +28,7 @@ Back to [[Home]]. Details live in the [[Spec/Requirements/Functional/Functional 
 - Not a network: how my machines reach each other (a tailnet, a VPN, port forwarding) and their SSH keys are mine to set up. The app does what's within its reach: nothing listens beyond the machine, host keys are never accepted silently, and a remote's key can be limited to what it needs
 
 ## Not in scope
-- **The scheduler as one more source**: the scheduler's slots handed to the dispatcher that runs hooks, so a schedule is one more trigger under the hood; for now the scheduler keeps its own queue
+- **The scheduler as one more source**: the scheduler's occurrences handed to the dispatcher that runs hooks, so a schedule is one more trigger under the hood; for now the scheduler keeps its own queue
 - **Watchers from plugins**: events from a plugin (an MCP server's resource subscriptions, say), beside watchers that are programs
 - **Programs compiled into a build**: programs a plugin registers as Go functions, beside the executables I add
 - **A program's result starting an LLM routine**: a program handing what it found to a routine to act on

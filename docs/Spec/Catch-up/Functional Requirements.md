@@ -3,8 +3,8 @@ Back to [[Home]]. See also [[Spec/Catch-up/Technical Requirements|Catch-up Techn
 Some routines and hooks redo the same thing each time (signing in, syncing a mirror): the latest run that worked makes earlier failures irrelevant. Others produce something of their own each time (a day's timesheet): a run that works today leaves yesterday's hole. These pages describe telling them apart, showing the holes, and filling them. Until it ships, its requirements live here, then move into the main spec pages.
 
 ## Words
-- **Occurrence**: one time a routine or hook was due to run: a routine's scheduled time (at any frequency), or the event a hook acted on
-- **Gap**: an occurrence of a routine or hook whose runs stand alone, within its catch-up window, that has no successful run: it was missed, failed, needed a sign-in or was held back by the usage limit, and hasn't been caught up or dismissed
+- **Occurrence**: one time a routine or hook was due to run: a routine's scheduled time (at any frequency) or a time I backfilled, or each event a hook's watcher gave it
+- **Gap**: an occurrence of a routine or hook whose runs stand alone, within its catch-up window, that no run succeeded at and that I haven't dismissed, whatever the reason
 
 ## Each run
 - **Each routine (an LLM prompt or a program) and each hook says how its runs relate** (`each-run`): `supersedes-previous` (a run that works makes the earlier ones that didn't irrelevant) or `stands-alone` (each run's result is its own, so a later success doesn't make up for an earlier failure). The default is `supersedes-previous`, as before
@@ -12,12 +12,13 @@ Some routines and hooks redo the same thing each time (signing in, syncing a mir
 - **Shown** on its screen beside its schedule (or what it acts on), in words: "Each run replaces the last" or "Each run stands on its own"
 
 ## Gaps
-- **Every occurrence counts** for one whose runs stand alone: each one missed while the computer was asleep or off (past its staleness) is recorded on its own, and so is each run that failed, needed a sign-in or was held back by the usage limit. One absence records at most its latest 1000, and a count of 1000 or more shows as "1000+"
-- **Not gaps**: occurrences while it was paused or off, or couldn't run at all (untrusted, a folder or permission missing), runs I stopped, and an occurrence still within its staleness when a later one came (that one ran instead)
+- **Every occurrence counts** for one whose runs stand alone: one it didn't run, and one whose run didn't succeed, is a gap. It has at most its latest 1000 gaps, shown as "1000+"
+- **Paused, off or not yet turned on**: that time has no occurrences, so no gaps; once it's on, whatever keeps it from running leaves them
+- **Changing its schedule starts afresh**: the occurrences of its schedule before don't count, only those since
 - **The catch-up window** (`catch-up-window`, default 14 days, set like its staleness) bounds them: older occurrences stay in its history but are no longer gaps
-- **A gap closes** when a run of that occurrence succeeds (caught up, or run by hand as of it), or when I dismiss it: one gap, or all of them, for good. Dismissing is kept in its history
+- **A gap closes** when a run of that occurrence succeeds, or when I dismiss it: one gap, or all of them (turning yellow back to green), counted as done as a success would be, for good. Dismissing isn't a run: run listings don't show it, and a run whose occurrence I dismissed keeps its outcome, marked dismissed
 - **Starting afresh doesn't clear them**: when a permission change makes past outcomes stop counting, gaps still count, since the missing result is still missing
-- **Shown** on its screen: each gap, when it was due and why it's a gap (missed, failed, needed a sign-in, held back by the usage limit), with Dismiss; and the number of gaps in its row
+- **Shown** on its screen: each gap, when it was due and its latest outcome and reason, with Dismiss and Dismiss all; and the number of gaps in its row
 
 ## Health
 - **Runs that supersede** keep today's rule: its health is its last run's
@@ -28,14 +29,23 @@ Some routines and hooks redo the same thing each time (signing in, syncing a mir
 ## Catching up
 - **Catch up** (on its screen, in its menu, `routines catch-up <name>`, `hooks catch-up <name>`) runs its gaps, each as it would have run at its occurrence: a routine with its occurrence's time as its own (the date and time its prompt or program is given), a hook with the event it missed
 - **Bounded**: one catch-up takes at most the 20 oldest gaps; with more, it says how many are left, and catching up again takes the next ones
-- **In batches, in the background**: the gaps run in batches of 5, one batch after another, without me starting each; the batches run as the app's background work, so closing a window doesn't stop them. Within a batch, runs follow the routine's usual rules (one at a time for a routine in the run queue; a routine never overlaps itself)
-- **A failure doesn't stop it**: every gap taken is tried; one that fails again stays a gap with its new reason, and the rest go on
-- **When it's done**, one notification says how many were caught up and how many failed again, opening its screen on its gaps. A catch-up run that fails doesn't turn it red: its last scheduled run's outcome still decides that
+- **One at a time, oldest first, in the background**: the gaps run one after another without me starting each, as the app's background work, so closing a window doesn't stop them. Each takes its turn by the routine's usual rules (the run queue for a routine in it; a routine never overlaps itself)
+- **A failure doesn't stop it**: every gap taken is tried; one that fails stays a gap with its new reason, and the rest go on
+- **When it's done**, one notification says how many were caught up and how many failed (and, when it was stopped, how many weren't run), opening its screen on its gaps. A catch-up run that fails doesn't turn it red: its last scheduled run's outcome still decides that
 - **Seeing it first**: `catch-up --dry-run` lists the gaps it would take, in order, without running them; the Catch up button shows the same list to confirm
-- **Stopping**: stopping it ends the current run and drops the gaps not yet run; they stay gaps
+- **Stopping**: stopping it ends the current run (recorded as stopped) and runs no more; the gaps not run stay gaps, and nothing is recorded for them
 - **The usage limit** doesn't hold catch-up back, as for a run I start; over the limit it warns first
 - **Offered only when there are gaps**, and on a remote's routine or hook as any other action is (not on the relay, which only shows its yellow and its number of gaps)
 
+## Backfill
+- **Backfill** (`routines backfill <name>`) makes occurrences a routine never had and catches them up: its schedule's occurrences on past days (`--from`, `--to`: before it existed, say), and one-off times whether its schedule has them or not (`--at`: a Saturday for a weekdays routine). They're gaps until each succeeds or I dismiss it, whatever its window, and changing its schedule keeps them
+- **Then a catch-up**: the oldest 20 gaps, one at a time in the background, with the same progress, `stop`, notification and `--dry-run`; catching up again takes the ones left. One that fails is a gap like any other
+- **Runs that stand alone only**: one whose runs supersede has no gaps, so it's refused, as its catch-up is
+- **Routines only**: a hook's occurrences are events, which the app doesn't make up
+- **At most 1000 occurrences** in one backfill; more is refused, to be asked in smaller spans
+- **Its runs say so**: a backfilled occurrence's run has trigger `backfill`, a gap's catch-up run `catch-up`, so a program's `PA_TRIGGER` and `runs` tell them apart
+- **A routine covering the previous workday** is backfilled with the day after the one to cover: for a Friday, the following Monday
+
 ## Hooks
-- **A hook's occurrences are its events**: its gaps are events whose run failed or needed a sign-in, and events dropped for being older than its staleness, when the event was kept; an event its watcher prints again after it was acted on isn't missed again
+- **A hook's occurrences are its events**: every event its watcher gave it is one, so its gaps are events whose run didn't succeed and every event it dropped unrun, whatever the reason; an event its watcher prints again after it was acted on isn't missed again
 - **Catching up a hook** runs it again with each gap's event, as it was; the event's data comes from outside, as it did the first time

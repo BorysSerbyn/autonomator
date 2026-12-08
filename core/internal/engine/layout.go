@@ -84,7 +84,7 @@ func (l Layout) PluginData(plugin string) string { return l.in("plugin-data", pl
 // folder works: its own, kept, so the sessions can be resumed from it.
 func (l Layout) SessionFolder(routine string) string { return l.in("session-folders", routine) }
 
-// SchedulerState records which slots the scheduler handled.
+// SchedulerState records which occurrences the scheduler handled.
 func (l Layout) SchedulerState() string { return l.in("scheduler-state.json") }
 
 // PlanUsage is what's known of the Claude plan's usage (claude-code).
@@ -141,6 +141,25 @@ func (l Layout) Locks() string { return l.in("locks") }
 // RoutineLock is held by a routine's run (a routine never overlaps itself).
 func (l Layout) RoutineLock(routine string) string {
 	return filepath.Join(l.Locks(), "routine-"+routine+".lock")
+}
+
+// Dismissed is the file of a routine's (or a hook's) occurrences I dismissed.
+func (l Layout) Dismissed(name string) string { return filepath.Join(l.in("dismissed"), name+".json") }
+
+// Backfilled is the file of a routine's backfilled occurrences.
+func (l Layout) Backfilled(name string) string {
+	return filepath.Join(l.in("backfilled"), name+".json")
+}
+
+// CatchUpStop is the file `stop` writes to stop a routine's (or a hook's)
+// catch-up.
+func (l Layout) CatchUpStop(name string) string {
+	return filepath.Join(l.Locks(), "catch-up-"+name+".stop")
+}
+
+// CatchUpLock is held by a routine's (or a hook's) catch-up while it runs.
+func (l Layout) CatchUpLock(name string) string {
+	return filepath.Join(l.Locks(), "catch-up-"+name+".lock")
 }
 
 // UpdateAuto is what automatic updates keep between the scheduler's passes.

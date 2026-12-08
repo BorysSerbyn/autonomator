@@ -11,14 +11,13 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
-	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 )
 
 func newRunCmd() *cobra.Command {
 	var dryRun bool
-	var date string
 	cmd := &cobra.Command{
 		Use: "run <routine>",
 		Annotations: map[string]string{
@@ -26,16 +25,12 @@ func newRunCmd() *cobra.Command {
 			annNotReadOnly:  "running a routine, even a dry run, uses the model and takes a turn in the run queue",
 		},
 		Short: "Run a routine of either kind now (ignores its schedule and enabled flag)",
-		Long: "Runs a routine now. With --date it runs as of that day (a backfill): its today, since and now " +
-			"inputs are computed for the date, at the routine's first scheduled time that day (or the current " +
-			"time of day if it has none). A routine covering the previous workday is backfilled with the day " +
-			"after the one to cover: for a Friday, --date is the following Monday.\n\n" +
+		Long: "Runs a routine now; `routines backfill` runs it as of past days. " +
 			"A program runs its executable; on a dry run, one that writes is passed --dry-run and one that " +
 			"doesn't runs as it is. It's told what the run is for in $PA_TRIGGER and $PA_FOR, and runs only " +
 			"while trusted, dry runs included.",
 		Example: "  " + product.Command + " run standup --dry-run   # everything except posting\n" +
-			"  " + product.Command + " run standup\n" +
-			"  " + product.Command + " run weekly-report --date 2026-11-16   # as if it were Mon Nov 16",
+			"  " + product.Command + " run standup",
 		Args: cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			if dryRun {
@@ -58,19 +53,8 @@ func newRunCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			occ := trigger.New(trigger.Manual, time.Now())
-			if date != "" {
-				cfg, err := a.RunConfig(x)
-				if err != nil {
-					return err
-				}
-				if occ, err = engine.Backfill(date, cfg.Schedule, time.Now()); err != nil {
-					return err
-				}
-				fmt.Fprintf(cmd.ErrOrStderr(), "backfill: running %s as of %s\n", x.Name(), occ.At.Format("Mon Jan 2 2006 15:04"))
-			}
 			res, err := a.Run(cmd.Context(), x, engine.RunOptions{
-				DryRun: dryRun, Occurrence: occ, Log: cmd.ErrOrStderr(),
+				DryRun: dryRun, Occurrence: occurrence.New(occurrence.Manual, time.Now()), Log: cmd.ErrOrStderr(),
 			})
 			if err != nil {
 				return err
@@ -81,7 +65,6 @@ func newRunCmd() *cobra.Command {
 	forwarded(cmd)
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "intercept every side-effecting tool call (nothing is posted or written); a program that writes gets --dry-run")
 	jsonFlag(cmd.Flags(), RunOutput{})
-	cmd.Flags().StringVar(&date, "date", "", "run as of this day, YYYY-MM-DD (today or earlier): a backfill")
 	return cmd
 }
 

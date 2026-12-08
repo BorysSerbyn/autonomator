@@ -17,9 +17,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
@@ -59,7 +59,7 @@ func readZip(t *testing.T, path string) map[string]string {
 func saveRun(t *testing.T, a *engine.App, name string, hook bool, started time.Time, outcome runstatus.Outcome, reason string) string {
 	t.Helper()
 	done := started.Add(30 * time.Second)
-	if err := history.Save(a.Layout.History(), history.Entry{Routine: name, Hook: hook, Trigger: trigger.Manual, StartedAt: started,
+	if err := history.Save(a.Layout.History(), history.Entry{Routine: name, Hook: hook, Trigger: occurrence.Manual, StartedAt: started,
 		FinishedAt: &done, Outcome: outcome, Reason: reason}); err != nil {
 		t.Fatal(err)
 	}

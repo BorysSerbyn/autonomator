@@ -83,6 +83,32 @@
       "gaps": {
         "type": "integer"
       },
+      "catchingUp": {
+        "properties": {
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "done": {
+            "type": "integer"
+          },
+          "failed": {
+            "type": "integer"
+          },
+          "left": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "startedAt",
+          "done",
+          "failed",
+          "left"
+        ],
+        "description": "CatchingUp is its catch-up while one runs, as run status has it."
+      },
       "folder": {
         "type": "string",
         "description": "Folder is where its runs work (absent: a temporary folder)."
@@ -184,12 +210,12 @@
         "properties": {
           "trigger": {
             "type": "string",
-            "description": "Trigger is what started the run: \"schedule\", \"manual\", \"backfill\" or\n(a hook's) \"event\" (empty in records from before triggers were\nrecorded)."
+            "description": "Trigger is what started the run: \"schedule\", \"manual\", \"backfill\" (a\nroutine's catch-up, as of its occurrence's time) or (a hook's) \"event\" (empty in records from before triggers were\nrecorded)."
           },
           "for": {
             "type": "string",
             "format": "date-time",
-            "description": "For is the time the run is for (the schedule slot, the backfilled day)."
+            "description": "For is the time the run is for (the time on its schedule, the backfilled day)."
           },
           "id": {
             "type": "string",
@@ -278,6 +304,7 @@
             "fire",
             "fire-dry-run",
             "sign-in",
+            "catch-up",
             "dismiss",
             "edit",
             "delete"

@@ -32,6 +32,10 @@
       "type": "boolean",
       "description": "Hook is true when Routine names a hook: show the hook's window."
     },
+    "gaps": {
+      "type": "boolean",
+      "description": "Gaps is true, with show-run, when it's about its gaps (a catch-up's\nend): show its window on its gaps."
+    },
     "watcher": {
       "type": "string",
       "description": "Watcher, for show-watcher."

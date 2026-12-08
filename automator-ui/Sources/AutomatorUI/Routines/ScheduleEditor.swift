@@ -66,7 +66,7 @@ struct ScheduleEditor: View {
                 if changed { Tag(text: "Not saved", tint: .blue) }
             }
             if let next = shown?.next, !next.isEmpty {
-                Text("Next: " + next.map(Formats.slot).joined(separator: " · "))
+                Text("Next: " + next.map(Formats.occurrence).joined(separator: " · "))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             } else if shown == nil {

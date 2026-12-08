@@ -4,10 +4,12 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/agent"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
@@ -82,21 +84,21 @@ func TestEmptyAndOldRecords(t *testing.T) {
 	if got[0].Outcome != runstatus.OutcomeSuccess || got[0].ID != "standup/2026-11-18T092000" || got[1].Outcome != runstatus.OutcomeFailed || got[1].Reason != "boom" {
 		t.Fatalf("old records: %+v", got)
 	}
-	// Written before occurrences: its slot (else when it started) is its occurrence.
-	if want := OccurrenceAt(time.Date(2026, 11, 18, 9, 20, 0, 0, time.UTC)); got[0].Occurrence != want {
+	// Written before occurrences: when it started is its occurrence.
+	if want := occurrence.Key(time.Date(2026, 11, 18, 9, 20, 0, 0, time.UTC)); got[0].Occurrence != want {
 		t.Fatalf("old record's occurrence %q, want %q", got[0].Occurrence, want)
 	}
 }
 
-// Per occurrence, its latest record decides: success or a dismissal closes
-// it, a stopped or skipped run isn't a gap, and only occurrences within the
-// window count. A hook's occurrence is its event.
+// Per occurrence, success or dismissing it closes it, any other latest record
+// is a gap, and only occurrences within the window count. A hook's
+// occurrence is its event.
 func TestGaps(t *testing.T) {
 	dir := t.TempDir()
 	day := func(d int) time.Time { return t0.AddDate(0, 0, d) }
 	rec := func(occ time.Time, started time.Time, o runstatus.Outcome) {
 		t.Helper()
-		if err := Save(dir, Entry{Routine: "timesheet", Trigger: "schedule", For: &occ, Occurrence: OccurrenceAt(occ), StartedAt: started, Outcome: o}); err != nil {
+		if err := Save(dir, Entry{Routine: "timesheet", Trigger: "schedule", For: &occ, Occurrence: occurrence.Key(occ), StartedAt: started, Outcome: o}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -106,15 +108,14 @@ func TestGaps(t *testing.T) {
 	rec(day(-4), day(-1), runstatus.OutcomeSuccess) // run by hand as of it
 	rec(day(-3), day(-3), runstatus.OutcomeNeedsReauth)
 	rec(day(-2), day(-2), runstatus.OutcomeFailed)
-	rec(day(-2), day(0), runstatus.OutcomeDismissed)
 	rec(day(-1), day(-1), runstatus.OutcomeStopped)
 	rec(day(0), day(0), runstatus.OutcomeSuccess)
-	gaps, err := Gaps(dir, "timesheet", day(-14))
+	gaps, err := Gaps(dir, "timesheet", day(-14), map[string]time.Time{occurrence.Key(day(-2)): t0})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(gaps) != 2 || !gaps[0].At.Equal(day(-5)) || gaps[0].Outcome != runstatus.OutcomeMissed ||
-		!gaps[1].At.Equal(day(-3)) || gaps[1].Outcome != runstatus.OutcomeNeedsReauth || gaps[1].Run == "" {
+	if len(gaps) != 3 || !gaps[0].At.Equal(day(-5)) || gaps[0].Outcome != runstatus.OutcomeMissed ||
+		!gaps[1].At.Equal(day(-3)) || gaps[1].Outcome != runstatus.OutcomeNeedsReauth || gaps[1].Run == "" || gaps[2].Outcome != runstatus.OutcomeStopped {
 		t.Fatalf("gaps: %+v", gaps)
 	}
 	ev := Entry{Routine: "triage", Trigger: "event", Hook: true, For: &t0, StartedAt: t0, Outcome: runstatus.OutcomeFailed,
@@ -122,7 +123,7 @@ func TestGaps(t *testing.T) {
 	if err := Save(dir, ev); err != nil {
 		t.Fatal(err)
 	}
-	if gaps, err := Gaps(dir, "triage", day(-14)); err != nil || len(gaps) != 1 || gaps[0].Occurrence != "mail:e1" {
+	if gaps, err := Gaps(dir, "triage", day(-14), nil); err != nil || len(gaps) != 1 || gaps[0].Occurrence != "mail:e1" {
 		t.Fatalf("a hook's gaps: %+v %v", gaps, err)
 	}
 }
@@ -242,10 +243,9 @@ func TestRunsStartedTogetherKeepTheirRecords(t *testing.T) {
 	}
 }
 
-// A success closes its occurrence for good, whatever comes after; a
-// scheduled run skipped for the usage limit is a gap, a hook's skip isn't;
+// A success closes its occurrence for good, whatever comes after;
 // occurrence keys are UTC, and one written with an offset still matches.
-func TestGapsClosedForGoodSkipsAndZones(t *testing.T) {
+func TestGapsClosedForGoodAndZones(t *testing.T) {
 	dir := t.TempDir()
 	at := t0.Add(-time.Hour)
 	save := func(e Entry) {
@@ -257,9 +257,7 @@ func TestGapsClosedForGoodSkipsAndZones(t *testing.T) {
 	ev := []watchers.Event{{ID: "42", Watcher: "mail", At: at}}
 	save(Entry{Routine: "triage", Trigger: "event", Hook: true, For: &at, StartedAt: at, Outcome: runstatus.OutcomeSuccess, Events: ev})
 	save(Entry{Routine: "triage", Trigger: "event", Hook: true, For: &at, StartedAt: t0, Outcome: runstatus.OutcomeMissed, Events: ev})
-	save(Entry{Routine: "triage", Trigger: "event", Hook: true, For: &t0, StartedAt: t0, Outcome: runstatus.OutcomeSkipped,
-		Events: []watchers.Event{{ID: "43", Watcher: "mail", At: t0}}})
-	if gaps, err := Gaps(dir, "triage", t0.AddDate(0, 0, -14)); err != nil || len(gaps) != 0 {
+	if gaps, err := Gaps(dir, "triage", t0.AddDate(0, 0, -14), nil); err != nil || len(gaps) != 0 {
 		t.Fatalf("hook: %+v %v", gaps, err)
 	}
 	if ok, err := Recorded(dir, "triage", "mail:42", at.Add(-Day)); err != nil || !ok {
@@ -267,17 +265,66 @@ func TestGapsClosedForGoodSkipsAndZones(t *testing.T) {
 	}
 
 	paris := time.FixedZone("Paris", 3600)
-	if OccurrenceAt(at.In(paris)) != OccurrenceAt(at) || OccurrenceAt(at) != at.UTC().Format(time.RFC3339) {
-		t.Fatalf("not UTC: %s", OccurrenceAt(at.In(paris)))
+	if occurrence.Key(at.In(paris)) != occurrence.Key(at) || occurrence.Key(at) != at.UTC().Format(time.RFC3339) {
+		t.Fatalf("not UTC: %s", occurrence.Key(at.In(paris)))
 	}
 	save(Entry{Routine: "sheet", Trigger: "schedule", For: &at, Occurrence: at.In(paris).Format(time.RFC3339), StartedAt: at, Outcome: runstatus.OutcomeFailed})
-	save(Entry{Routine: "sheet", Trigger: "schedule", For: &t0, StartedAt: t0, Outcome: runstatus.OutcomeSkipped})
-	gaps, err := Gaps(dir, "sheet", t0.AddDate(0, 0, -14))
-	if err != nil || len(gaps) != 2 || gaps[0].Occurrence != OccurrenceAt(at) || gaps[1].Outcome != runstatus.OutcomeSkipped {
+	if gaps, err := Gaps(dir, "sheet", t0.AddDate(0, 0, -14), nil); err != nil || len(gaps) != 1 || gaps[0].Occurrence != occurrence.Key(at) {
 		t.Fatalf("sheet: %+v %v", gaps, err)
 	}
-	save(Entry{Routine: "sheet", Trigger: "backfill", For: &at, Occurrence: OccurrenceAt(at), StartedAt: t0.Add(time.Minute), Outcome: runstatus.OutcomeSuccess})
-	if gaps, _ := Gaps(dir, "sheet", t0.AddDate(0, 0, -14)); len(gaps) != 1 {
+	save(Entry{Routine: "sheet", Trigger: "backfill", For: &at, Occurrence: occurrence.Key(at), StartedAt: t0.Add(time.Minute), Outcome: runstatus.OutcomeSuccess})
+	if gaps, _ := Gaps(dir, "sheet", t0.AddDate(0, 0, -14), nil); len(gaps) != 0 {
 		t.Fatalf("an offset key didn't match the UTC one: %+v", gaps)
+	}
+}
+
+// Dismissing keeps what was dismissed since the cut-off, and adds to it.
+func TestDismiss(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sheet.json")
+	if r, err := Dismissed(path); err != nil || len(r) != 0 {
+		t.Fatalf("%v %v", r, err)
+	}
+	if err := Dismiss(path, []string{"a"}, t0.Add(-48*time.Hour), time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Dismiss(path, []string{"b"}, t0, t0.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := Dismissed(path); err != nil || len(r) != 1 || !r["b"].Equal(t0) {
+		t.Fatalf("%v %v", r, err)
+	}
+}
+
+// A record is read again until it has ended, and once it has, not again.
+func TestEndedRecordsReadOnce(t *testing.T) {
+	dir := t.TempDir()
+	at := t0.Add(-time.Hour)
+	e := Entry{ID: RunID("sheet", at), Routine: "sheet", Trigger: "schedule", For: &at, Occurrence: occurrence.Key(at), StartedAt: at, Outcome: runstatus.OutcomeRunning}
+	read := func() Outcomes {
+		t.Helper()
+		o, err := ReadOutcomes(dir, "sheet", at.Add(-Day), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return o
+	}
+	if err := Save(dir, e); err != nil {
+		t.Fatal(err)
+	}
+	if o := read(); o.Latest[e.Occurrence].Outcome != runstatus.OutcomeRunning {
+		t.Fatalf("running: %+v", o)
+	}
+	e.Outcome = runstatus.OutcomeSuccess
+	if err := Save(dir, e); err != nil {
+		t.Fatal(err)
+	}
+	if o := read(); !o.Closed[e.Occurrence] {
+		t.Fatalf("ended: %+v", o)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "sheet", strings.TrimPrefix(e.ID, "sheet/")+".json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if o := read(); !o.Closed[e.Occurrence] {
+		t.Fatalf("read again: %+v", o)
 	}
 }

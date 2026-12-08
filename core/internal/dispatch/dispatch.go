@@ -1,5 +1,5 @@
 // Package dispatch runs occurrences of triggers: sources (watchers' events
-// today; the scheduler's slots once it's moved here) submit what's due, and
+// today; the scheduler's occurrences once it's moved here) submit what's due, and
 // the dispatcher runs each target for it, taking turns as runs must. It's pure
 // policy, like the scheduler: it knows staleness, turns and batching, and
 // calls back to run a target or record one that went stale.
@@ -22,7 +22,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 // MaxPending is how many occurrences may wait behind a target's run.
@@ -31,14 +31,14 @@ const MaxPending = 50
 // Due is an occurrence a target is due to run for.
 type Due struct {
 	Target     string
-	Occurrence trigger.Occurrence
+	Occurrence occurrence.Occurrence
 	// Staleness is how long after Occurrence.At it may still start.
 	Staleness time.Duration
 	// Parallel runs it alongside other runs instead of in the queue.
 	Parallel bool
 	// Merge, if set, folds a later occurrence for the same target into this
 	// one while it waits (batching).
-	Merge func(waiting, next trigger.Occurrence) trigger.Occurrence
+	Merge func(waiting, next occurrence.Occurrence) occurrence.Occurrence
 	// QueuedAt is when it started waiting in the queue behind another run.
 	QueuedAt *time.Time
 }
@@ -159,7 +159,7 @@ func (d *Dispatcher) announce(waiting []*Due) {
 
 // runOne runs due, or records it as missed when it's gone stale.
 func (d *Dispatcher) runOne(ctx context.Context, due *Due) {
-	if late := d.now().Sub(due.Occurrence.At); late > due.Staleness {
+	if late, stale := occurrence.Stale(due.Occurrence.At, d.now(), due.Staleness); stale {
 		d.Missed(*due, late)
 		return
 	}

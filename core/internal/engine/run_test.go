@@ -55,7 +55,7 @@ func TestQueueAndParallel(t *testing.T) {
 	}
 }
 
-// A scheduled run that only gets its turn after its slot went stale (waiting
+// A scheduled run that only gets its turn after its occurrence went stale (waiting
 // behind a run elsewhere) is recorded as missed, not run late.
 func TestStaleAfterWaiting(t *testing.T) {
 	gate := make(chan struct{})

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 // recorder is a dispatcher whose runs block until their gate opens, and
@@ -59,8 +59,8 @@ func (r *recorder) got() ([]string, []string) {
 	return slices.Clone(r.ran), slices.Clone(r.missed)
 }
 
-func occ(id string) trigger.Occurrence {
-	return trigger.Occurrence{Trigger: trigger.Event, ID: id, At: time.Now()}
+func occ(id string) occurrence.Occurrence {
+	return occurrence.Occurrence{Trigger: occurrence.Event, ID: id, At: time.Now()}
 }
 
 func due(target, id string, parallel bool) Due {
@@ -163,7 +163,7 @@ func TestStaleIsMissed(t *testing.T) {
 func TestBatching(t *testing.T) {
 	r := newRecorder()
 	ctx := context.Background()
-	merge := func(waiting, next trigger.Occurrence) trigger.Occurrence {
+	merge := func(waiting, next occurrence.Occurrence) occurrence.Occurrence {
 		waiting.ID += "+" + next.ID
 		return waiting
 	}

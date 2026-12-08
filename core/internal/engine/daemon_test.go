@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,12 +16,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/scheduler"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
-	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 )
 
 func TestStatusSetups(t *testing.T) {
@@ -78,7 +79,7 @@ func TestScheduledJobsReportsProblems(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(jobs) != 1 || jobs[0].Name != "good" {
+	if len(jobs) != 2 || jobs[0].Name != "fresh" || jobs[0].Enabled || jobs[1].Name != "good" || !jobs[1].Enabled {
 		t.Fatalf("jobs = %+v", jobs)
 	}
 	if problems["typo"] == "" || problems["badcron"] == "" || !strings.Contains(problems["nofolder"], "folder") ||
@@ -87,7 +88,7 @@ func TestScheduledJobsReportsProblems(t *testing.T) {
 	}
 	// The one that only isn't trusted is setup's to turn on, no reason of
 	// its own; the one missing its folder stays one.
-	setups := allSetups(a, jobs, problems, time.Now())
+	setups := allSetups(a, jobs, problems, nil, time.Now())
 	if !setups["fresh"].TurnOn || setups["nofolder"].TurnOn || setups["typo"].TurnOn {
 		t.Fatalf("turn on: fresh %v, nofolder %v, typo %v", setups["fresh"].TurnOn, setups["nofolder"].TurnOn, setups["typo"].TurnOn)
 	}
@@ -163,32 +164,6 @@ func TestBackendModelMapping(t *testing.T) {
 	}
 }
 
-func TestBackfillOccurrence(t *testing.T) {
-	now := time.Date(2026, 11, 19, 14, 7, 30, 0, time.Local) // Thursday
-	o, err := Backfill("2026-11-17", "20 9 * * 1-5", now)
-	if err != nil || o.Trigger != trigger.Backfill || !o.At.Equal(time.Date(2026, 11, 17, 9, 20, 0, 0, time.Local)) {
-		t.Fatalf("scheduled day: %+v %v", o, err)
-	}
-	// No slot that day (weekend, or a manual-only routine): now's time of day.
-	o, _ = Backfill("2026-11-15", "20 9 * * 1-5", now)
-	if !o.At.Equal(time.Date(2026, 11, 15, 14, 7, 30, 0, time.Local)) {
-		t.Fatalf("no slot: %s", o.At)
-	}
-	o, _ = Backfill("2026-11-16", "", now)
-	if !o.At.Equal(time.Date(2026, 11, 16, 14, 7, 30, 0, time.Local)) {
-		t.Fatalf("manual-only: %s", o.At)
-	}
-	in := routines.Inputs(o)
-	if in["today"] != "Monday 2026-11-16" || in["since"] != "Friday 2026-11-13" {
-		t.Fatalf("inputs as of the day: %v", in)
-	}
-	for _, bad := range []string{"2026-11-20", "11/17", ""} {
-		if _, err := Backfill(bad, "", now); err == nil {
-			t.Errorf("%q accepted", bad)
-		}
-	}
-}
-
 // A run still waiting in the daemon's queue is stopped by a stop request.
 func TestStopWaitingInDaemonQueue(t *testing.T) {
 	a := testApp(t)
@@ -203,8 +178,8 @@ func TestStopWaitingInDaemonQueue(t *testing.T) {
 		Jobs: func() ([]scheduler.Job, error) {
 			return []scheduler.Job{job("first", time.Minute), job("second", time.Hour)}, nil
 		},
-		Run:    func(context.Context, scheduler.Job, trigger.Occurrence, *time.Time) { <-release },
-		Missed: func(scheduler.Job, []trigger.Occurrence, time.Time) {},
+		Run:    func(context.Context, scheduler.Job, occurrence.Occurrence, *time.Time) { <-release },
+		Missed: func(string, occurrence.Occurrence, time.Duration) {},
 		Now:    func() time.Time { return now },
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -217,7 +192,7 @@ func TestStopWaitingInDaemonQueue(t *testing.T) {
 	// It records the run (status, then history) after the status shows:
 	// wait for it before the test's folders go.
 	defer func() { cancel(); <-done }()
-	_ = a.RequestStop("second")
+	_ = a.RequestStop("second", false)
 	waitOutcome(t, a, "second", runstatus.OutcomeStopped)
 	if _, _, ok := s.Drop("second"); ok {
 		t.Fatal("still queued after being stopped")
@@ -258,6 +233,7 @@ func TestScheduledJobsHavePrograms(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	jobs = slices.DeleteFunc(jobs, func(j scheduler.Job) bool { return !j.Enabled })
 	if len(jobs) != 1 || jobs[0].Name != "trusted" || !jobs[0].Parallel || jobs[0].Schedule != "0 9 * * *" {
 		t.Fatalf("jobs = %+v", jobs)
 	}
@@ -273,11 +249,11 @@ func TestRecordRunKeepsItsID(t *testing.T) {
 	started := time.Date(2026, 11, 19, 9, 20, 22, 123, time.UTC)
 	old := runstatus.Run{ID: "r/2026-11-19T092022", StartedAt: started, Outcome: runstatus.OutcomeFailed, Reason: "interrupted"}
 	notifyTurnedRed(a, time.Now())
-	recordRun(a, "r", trigger.New(trigger.Schedule, started), old, nil)
+	recordRun(a, "r", occurrence.New(occurrence.Schedule, started), old, nil)
 	if _, err := history.Get(a.Layout.History(), old.ID); err != nil {
 		t.Fatalf("not saved under its ID: %v", err)
 	}
-	recordRun(a, "r", trigger.New(trigger.Schedule, started), runstatus.Run{StartedAt: started, Outcome: runstatus.OutcomeFailed, Reason: "again"}, nil)
+	recordRun(a, "r", occurrence.New(occurrence.Schedule, started), runstatus.Run{StartedAt: started, Outcome: runstatus.OutcomeFailed, Reason: "again"}, nil)
 	s, _ := runstatus.Load(a.Layout.RunStatus())
 	id := s.LastRun("r").ID
 	if e, err := history.Get(a.Layout.History(), id); err != nil || e.Reason != "again" || id == old.ID {

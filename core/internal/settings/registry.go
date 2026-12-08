@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/robfig/cron/v3"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 // Type is a setting's value type.
@@ -193,6 +193,20 @@ const (
 	EachRunStandsAlone = "stands-alone"
 )
 
+// eachRunField and catchUpWindowField are the same for routines and hooks.
+var (
+	eachRunField = RoutineField{
+		Name: "each-run", Type: TypeEnum, Default: EachRunSupersedes, Enum: []string{EachRunSupersedes, EachRunStandsAlone},
+		Description: "supersedes-previous: a run that works makes the earlier ones that didn't irrelevant (its health is its " +
+			"last run's). stands-alone: each run's result is its own, so every occurrence within its catch-up-window " +
+			"without a successful run is a gap, until a run of it succeeds or I dismiss it.",
+	}
+	catchUpWindowField = RoutineField{
+		Name: "catch-up-window", Type: TypeDuration, Default: "14d",
+		Description: "How far back an occurrence can be a gap (each-run stands-alone); older ones stay in its history.",
+	}
+)
+
 // RoutineField is a per-routine setting. A routine file sets it in its
 // frontmatter as automator.<Name>; settings override it per routine as
 // routines.<routine>.<Name>. Declaring a field here is all it takes: routine
@@ -228,16 +242,8 @@ var RoutineFields = []RoutineField{
 		Name: "timeout", Type: TypeDuration, Default: "20m",
 		Description: "How long a run may take before it's stopped and recorded as failed.",
 	},
-	{
-		Name: "each-run", Type: TypeEnum, Default: EachRunSupersedes, Enum: []string{EachRunSupersedes, EachRunStandsAlone},
-		Description: "supersedes-previous: a run that works makes the earlier ones that didn't irrelevant (its health is its " +
-			"last run's). stands-alone: each run's result is its own, so every occurrence missed or failed within its " +
-			"catch-up-window is a gap, recorded one by one, until a run of it succeeds or it's dismissed.",
-	},
-	{
-		Name: "catch-up-window", Type: TypeDuration, Default: "14d",
-		Description: "How far back an occurrence can be a gap (each-run stands-alone); older ones stay in its history.",
-	},
+	eachRunField,
+	catchUpWindowField,
 	{
 		Name: "effort", Type: TypeEnum, Default: "default",
 		Enum: []string{"default", "none", "low", "medium", "high", "xhigh", "max"},
@@ -300,16 +306,8 @@ var HookFields = []RoutineField{
 		Name: "timeout", Type: TypeDuration, Default: "20m",
 		Description: "How long a run may take before it's stopped and recorded as failed.",
 	},
-	{
-		Name: "each-run", Type: TypeEnum, Default: EachRunSupersedes, Enum: []string{EachRunSupersedes, EachRunStandsAlone},
-		Description: "supersedes-previous: a run that works makes the earlier ones that didn't irrelevant (its health is its " +
-			"last run's). stands-alone: each run's result is its own, so every occurrence missed or failed within its " +
-			"catch-up-window is a gap, recorded one by one, until a run of it succeeds or it's dismissed.",
-	},
-	{
-		Name: "catch-up-window", Type: TypeDuration, Default: "14d",
-		Description: "How far back an occurrence can be a gap (each-run stands-alone); older ones stay in its history.",
-	},
+	eachRunField,
+	catchUpWindowField,
 	{
 		Name: "rate", Type: TypeInt, Default: 60, Min: ptr(1), Max: ptr(3600), Unit: "runs an hour",
 		Description: "At most this many runs in any hour; an event past it is dropped. A hook due to run more " +
@@ -543,7 +541,7 @@ func checkCron(expr string) error {
 	if len(strings.Fields(expr)) != 5 {
 		return fmt.Errorf("want a 5-field cron expression (minute hour day month weekday), got %q", expr)
 	}
-	if _, err := cron.ParseStandard(expr); err != nil {
+	if err := occurrence.Valid(expr); err != nil {
 		return fmt.Errorf("invalid cron expression %q: %w", expr, err)
 	}
 	return nil

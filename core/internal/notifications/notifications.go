@@ -103,6 +103,9 @@ type Notification struct {
 	// Setup is true when it's about setup having steps left: a click shows
 	// the app's setup.
 	Setup bool `json:"setup,omitempty"`
+	// Gaps is true when it's about a routine's or a hook's gaps (a
+	// catch-up's end): a click shows its screen on its gaps.
+	Gaps bool `json:"gaps,omitempty"`
 	// URL is a link (http or https) a click on it opens (`notifications
 	// open`: open-url); only kind run has one.
 	URL string `json:"url,omitempty"`

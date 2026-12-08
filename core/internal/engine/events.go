@@ -12,11 +12,11 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
-	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
@@ -92,10 +92,6 @@ type listener struct {
 	staleness time.Duration
 	parallel  bool
 	batch     bool
-	// standsAlone: its runs stand alone, so an event dropped as stale is
-	// recorded as missed, with the event, to be caught up.
-	standsAlone bool
-	window      time.Duration
 }
 
 func newEvents(a *App, reload func() (*App, error)) *events {
@@ -196,8 +192,7 @@ func listenerOf(a *App, x Runnable) (listener, bool) {
 	if len(h.action.problems(a)) > 0 || len(a.listening(h.h, false)) > 0 || blocked(a.merged(h.action.needs(a))) {
 		return listener{}, false
 	}
-	return listener{name: x.Name(), on: c.On, staleness: c.Staleness, parallel: !c.Queued, batch: c.Batch,
-		standsAlone: c.StandsAlone, window: c.CatchUpWindow}, true
+	return listener{name: x.Name(), on: c.On, staleness: c.Staleness, parallel: !c.Queued, batch: c.Batch}, true
 }
 
 // runWatcher runs a watcher until ctx ends.
@@ -370,18 +365,16 @@ func (e *events) handle(ctx context.Context, watcher string, evs []watchers.Even
 
 // offer hands an event to a hook, unless it's past the hook's staleness.
 func (e *events) offer(ctx context.Context, l listener, ev watchers.Event, now time.Time) {
-	if late := now.Sub(ev.At); late > l.staleness {
+	if late, stale := occurrence.Stale(ev.At, now, l.staleness); stale {
 		logf("%s: dropped %s event %s: it happened %s ago, past its staleness (%s)", l.name, ev.Type, ev.ID,
 			late.Round(time.Second), settings.DurationText(l.staleness))
-		if l.standsAlone {
-			if a, err := e.reload(); err == nil {
-				recordStale(a, l.name, l.window, EventOccurrence(trigger.Event, ev), fmt.Sprintf("not run: it happened %s ago, past its staleness (%s)",
-					late.Round(time.Second), settings.DurationText(l.staleness)))
-			}
+		if a, err := e.reload(); err == nil {
+			recordDropped(a, l.name, EventOccurrence(occurrence.Event, ev), fmt.Sprintf("not run: it happened %s ago, past its staleness (%s)",
+				late.Round(time.Second), settings.DurationText(l.staleness)))
 		}
 		return
 	}
-	due := dispatch.Due{Target: l.name, Occurrence: EventOccurrence(trigger.Event, ev), Staleness: l.staleness, Parallel: l.parallel}
+	due := dispatch.Due{Target: l.name, Occurrence: EventOccurrence(occurrence.Event, ev), Staleness: l.staleness, Parallel: l.parallel}
 	if l.batch {
 		due.Merge = mergeEvents
 	}
@@ -443,10 +436,8 @@ func (e *events) run(ctx context.Context, d dispatch.Due) {
 		return
 	}
 	occ, ok := keepFresh(d.Occurrence, c.Staleness, time.Now())
-	if c.StandsAlone {
-		if stale, dropped := staleOf(d.Occurrence, occ, ok); dropped {
-			recordStale(a, name, c.CatchUpWindow, stale, "not run: it went stale waiting for its turn")
-		}
+	if stale, dropped := staleOf(d.Occurrence, occ, ok); dropped {
+		recordDropped(a, name, stale, "not run: it went stale waiting for its turn")
 	}
 	if !ok {
 		logf("%s: dropped %s: it went stale waiting for its turn", name, d.Occurrence.ID)
@@ -455,6 +446,7 @@ func (e *events) run(ctx context.Context, d dispatch.Due) {
 	switch adm, n := e.admit(name, c.Rate, time.Now()); adm {
 	case overRate:
 		logf("%s: dropped %s: it already ran %d times in the last hour (its rate)", name, occ.ID, c.Rate)
+		recordDropped(a, name, occ, fmt.Sprintf("not run: it already ran %d times in the last hour (its rate)", c.Rate))
 		return
 	case pause:
 		e.pause(a, x, occ, fmt.Sprintf("paused: it was due to run %d times in the last hour, more than %d times its rate "+
@@ -482,7 +474,7 @@ func (e *events) run(ctx context.Context, d dispatch.Due) {
 
 // pause pauses a hook that ran far past its rate, recording why as a
 // skipped run (so its health says so, and a notification tells me).
-func (e *events) pause(a *App, x Runnable, occ trigger.Occurrence, why string) {
+func (e *events) pause(a *App, x Runnable, occ occurrence.Occurrence, why string) {
 	name := x.Name()
 	logf("%s: %s", name, why)
 	st := settings.Store{Path: a.Layout.Config(), Extra: x.Settings()}
@@ -515,6 +507,7 @@ func (e *events) missed(d dispatch.Due, late time.Duration) {
 	if late <= d.Staleness {
 		logf("%s: dropped %s: %d runs of it are waiting already", name, d.Occurrence.ID, dispatch.MaxPending)
 		if a, err := e.reload(); err == nil {
+			recordDropped(a, name, d.Occurrence, fmt.Sprintf("not run: %d runs of it were waiting already", dispatch.MaxPending))
 			if x, err := a.FindHook(name); err == nil {
 				if c, err := a.HookConfig(x); err == nil {
 					if adm, n := e.admit(name, c.Rate, time.Now()); adm == pause {
@@ -537,22 +530,30 @@ func (e *events) missed(d dispatch.Due, late time.Duration) {
 	}, nil)
 }
 
-// recordStale records a hook's events dropped as stale as a missed run,
-// with them (its runs stand alone: they're a gap), unless their occurrence
+// recordDropped records a hook's events dropped unrun as a missed run, with
+// them, when its runs stand alone (they're a gap), unless their occurrence
 // has a record already: an event printed again after its watcher forgot
 // it (seen IDs don't last as long as the window) isn't missed again.
-func recordStale(a *App, name string, window time.Duration, occ trigger.Occurrence, reason string) {
+func recordDropped(a *App, name string, occ occurrence.Occurrence, reason string) {
+	x, err := a.FindHook(name)
+	if err != nil {
+		return
+	}
+	c, err := a.HookConfig(x)
+	if err != nil || !c.StandsAlone {
+		return
+	}
 	if done, err := history.Recorded(a.Layout.History(), name, occurrenceOf(occ), occ.At.Add(-history.Day)); err != nil || done {
 		return
 	}
 	now := time.Now()
 	saveRun(a, name, occ, runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeMissed, Reason: reason}, nil, true)
-	afterRecord(a, name, &RunConfig{StandsAlone: true, CatchUpWindow: window})
+	afterRecord(a, name, &c.RunConfig)
 }
 
 // staleOf is the part of occ that keepFresh dropped (fresh is what it kept,
 // ok whether it kept any); false when it dropped none.
-func staleOf(occ, fresh trigger.Occurrence, ok bool) (trigger.Occurrence, bool) {
+func staleOf(occ, fresh occurrence.Occurrence, ok bool) (occurrence.Occurrence, bool) {
 	if !ok {
 		return occ, true
 	}
@@ -567,7 +568,7 @@ func staleOf(occ, fresh trigger.Occurrence, ok bool) (trigger.Occurrence, bool) 
 		}
 	}
 	if len(stale) == 0 {
-		return trigger.Occurrence{}, false
+		return occurrence.Occurrence{}, false
 	}
 	return EventOccurrence(occ.Trigger, stale...), true
 }

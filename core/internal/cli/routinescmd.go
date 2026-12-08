@@ -9,12 +9,12 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/schedule"
-	"github.com/BorysSerbyn/autonomator/core/internal/scheduler"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
@@ -46,12 +46,14 @@ type RoutineInfo struct {
 	Timeout      string `json:"timeout"`
 	// EachRun is how its runs relate: supersedes-previous (a run that works
 	// makes earlier failures irrelevant) or stands-alone (each run's result
-	// is its own: missed and failed ones are gaps); absent from an older core.
+	// is its own: one that didn't succeed is a gap); absent from an older core.
 	EachRun string `json:"eachRun,omitempty" jsonschema:"enum=supersedes-previous,enum=stands-alone"`
 	// CatchUpWindow is how far back an occurrence can be a gap (stands-alone only).
 	CatchUpWindow string `json:"catchUpWindow,omitempty"`
 	// Gaps is how many gaps it has (stands-alone only), as run status has them.
 	Gaps int `json:"gaps,omitempty"`
+	// CatchingUp is its catch-up while one runs, as run status has it.
+	CatchingUp *runstatus.CatchingUp `json:"catchingUp,omitempty"`
 	// Effort is the routine's effort setting ("default" leaves it to the
 	// backend); empty for a program.
 	Effort string `json:"effort"`
@@ -86,7 +88,7 @@ type RoutineInfo struct {
 	Health  runstatus.Health `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none"`
 	Summary string           `json:"summary,omitempty"`
 	// Actions are what this core takes on it now (sign-in: `auth login <name> --kind program`).
-	Actions []string `json:"actions,omitempty" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=dismiss,enum=edit,enum=delete"`
+	Actions []string `json:"actions,omitempty" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=catch-up,enum=dismiss,enum=edit,enum=delete"`
 	// Program is a program's own: what runs and with what.
 	Program *ProgramInfo `json:"program,omitempty"`
 	// Permissions are what the OS must allow it before it can work: its plugins' for an
@@ -118,7 +120,7 @@ type ProgramSecret struct {
 }
 
 func (r RoutineInfo) rowState() rowState {
-	return rowState{routineRow, r.Enabled, r.Trusted, r.TurnOn, r.Program != nil && len(r.Program.Secrets) > 0, r.Gaps > 0}
+	return rowState{routineRow, r.Enabled, r.Trusted, r.TurnOn, r.Program != nil && len(r.Program.Secrets) > 0, r.Gaps > 0, r.CatchingUp != nil}
 }
 
 func newRoutinesCmd() *cobra.Command {
@@ -199,7 +201,7 @@ func newRoutinesCmd() *cobra.Command {
 	jsonFlag(list.Flags(), []RoutineInfo{})
 	scope.flags(list)
 	cmd.AddCommand(list, newRoutinesShowCmd(), newRoutinesCreateCmd(), newRoutinesUpdateCmd(), newRoutinesDeleteCmd(), newRoutinesCheckCmd(), newRoutinesTrustCmd(), newRoutinesPauseCmd(false), newRoutinesPauseCmd(true),
-		newLogsCmd(false), newReportCmd(false), newDismissCmd(false))
+		newLogsCmd(false), newReportCmd(false), newCatchUpCmd(false), newBackfillCmd(), newDismissCmd(false))
 	return cmd
 }
 
@@ -243,15 +245,15 @@ func routineInfo(cmd *cobra.Command, a *engine.App, def engine.BackendDef, statu
 		row.ScheduleText = schedule.Text(c.Schedule)
 	}
 	if c.Enabled && c.Schedule != "" {
-		if n := scheduler.Next(c.Schedule, now); !n.IsZero() {
-			row.Next = &n
+		if n, ok := occurrence.Next(c.Schedule, now); ok {
+			row.Next = &n.At
 		}
 	}
 	row.TurnOn = a.NeedsTurnOn(x)
 	e := status.Entry(x.Name())
 	row.LastRun, row.Health, row.Summary = e.LastRun, e.Health, e.Summary
 	if c.StandsAlone {
-		row.Gaps = e.Gaps
+		row.Gaps, row.CatchingUp = e.Gaps, e.CatchingUp
 	}
 	// What only one kind has.
 	if r, _, err := engine.AsRoutine(x, ""); err == nil {

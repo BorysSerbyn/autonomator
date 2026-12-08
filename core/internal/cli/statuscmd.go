@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -105,5 +106,10 @@ func printStatus(w io.Writer, s *runstatus.Status) {
 	}
 	for _, r := range s.Reasons {
 		fmt.Fprintln(w, "-", r.Text)
+	}
+	for _, r := range append(slices.Clone(s.Routines), s.Hooks...) {
+		if c := r.CatchingUp; c != nil {
+			fmt.Fprintf(w, "%s: catching up, %d done, %d failed, %d to go\n", r.Name, c.Done, c.Failed, c.Left)
+		}
 	}
 }

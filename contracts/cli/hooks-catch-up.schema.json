@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "hooks-catch-up.schema.json",
+  "properties": {
+    "routine": {
+      "type": "string"
+    },
+    "hook": {
+      "type": "boolean",
+      "description": "Hook is true when Routine names a hook."
+    },
+    "dryRun": {
+      "type": "boolean",
+      "description": "DryRun is true when it only lists the gaps it would take."
+    },
+    "gaps": {
+      "items": {
+        "properties": {
+          "occurrence": {
+            "type": "string",
+            "description": "Occurrence identifies it: a routine's time (RFC 3339), a hook's event\n(\u003cwatcher\u003e:\u003cevent ID\u003e)."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "At is when it was due: its time, or the event's."
+          },
+          "trigger": {
+            "type": "string",
+            "enum": [
+              "schedule",
+              "backfill",
+              "event"
+            ],
+            "description": "Trigger is where it comes from: schedule, backfill, or (a hook's)\nevent."
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "missed",
+              "failed",
+              "needs-reauth",
+              "skipped",
+              "stopped"
+            ],
+            "description": "Outcome and Reason are its latest record's; with none, missed \"not\nrun\" (on its schedule) or no outcome, \"not run yet\" (backfilled)."
+          },
+          "reason": {
+            "type": "string"
+          },
+          "run": {
+            "type": "string",
+            "description": "Run is that record's history ID."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "occurrence",
+          "at",
+          "trigger"
+        ],
+        "description": "Gap is an occurrence of a routine or a hook whose runs stand alone that no run succeeded at and I didn't dismiss."
+      },
+      "type": "array",
+      "description": "Gaps are the gaps it takes (would take), oldest first: at most 20. A\nbackfill's occurrence that never ran is one with no run."
+    },
+    "left": {
+      "type": "integer",
+      "description": "Left is how many are left beyond them, for another catch-up."
+    },
+    "warning": {
+      "type": "string",
+      "description": "Warning is why it may be held back but isn't: usage over the limit."
+    },
+    "log": {
+      "type": "string",
+      "description": "Log is where its runs' output goes; how it went is in run status\n(catchingUp while it runs), the run history and its notification."
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "routine",
+    "gaps",
+    "left"
+  ],
+  "title": "autono hooks catch-up --json",
+  "description": "CatchUpOutput is the output of `routines catch-up`, `routines backfill` and `hooks catch-up --json`."
+}

@@ -69,13 +69,14 @@ autono settings set routines.digest.schedule '0 17 * * 5'
 
 If your computer was asleep or off at a scheduled time, the run starts when the scheduler is back, as long as it's no later than the routine's `staleness`; later than that it's recorded as missed. A Mac waking briefly in the night for maintenance doesn't start runs; they wait until it's properly awake. A run cut off by the computer going to sleep runs again once it's awake, as long as it hadn't changed anything yet.
 
-Most routines redo the same thing each time, so the latest run that works makes earlier failures irrelevant (`each-run: supersedes-previous`, the default). One whose runs each produce something of their own, a day's timesheet say, is `each-run: stands-alone`: every occurrence within its `catch-up-window` (14 days) that was missed while the computer was asleep or off, failed, needed a sign-in or was held back by the usage limit is a gap, and once its last run works it shows yellow with how many there are. `routines show <name>` lists them; `run <name> --date <day>` fills one, and `routines dismiss <name> <occurrence>` (or `--all`) closes them without running.
+Most routines redo the same thing each time, so the latest run that works makes earlier failures irrelevant (`each-run: supersedes-previous`, the default). One whose runs each produce something of their own, a day's timesheet say, is `each-run: stands-alone`: every occurrence within its `catch-up-window` (14 days) without a successful run is a gap, whatever kept it from running or working (only time while it's paused, off or not yet turned on has none, and changing its schedule starts afresh), and once its last run works it shows yellow with how many there are. `routines show <name>` lists them, and `routines dismiss <name> <occurrence>` (or `--all`, back to green) counts them as done without running, as a success would. `routines catch-up <name>` runs the 20 oldest in the background, each as of its time, one at a time, oldest first, until all are tried, and one notification says how many were caught up and how many failed (those stay gaps; a failed catch-up doesn't turn it red); `--dry-run` lists the ones it would take, `stop <name>` ends it, and catching up again takes the next 20. Hooks have the same with `hooks catch-up`, each gap run again with the event it missed.
+
+To run a routine whose runs stand alone as of times it never had, before it existed or off its schedule, backfill them: `routines backfill <name> --from <day> [--to <day>]` takes its schedule's times on those days, `--at <day>T<time>` a one-off time (a Saturday for a weekdays routine); they're gaps until each succeeds or is dismissed, and they're caught up the same way. A routine covering the previous workday is backfilled with the day after: for a Friday, the following Monday.
 
 ## Run it now, stop it
 ```sh
 autono run digest                         # now, in this terminal; prints its reply
 autono start digest                       # now, in the background
-autono run digest --date 2026-11-16       # as of a past day (a backfill)
 autono stop digest                        # stops a run in progress or waiting its turn
 ```
 

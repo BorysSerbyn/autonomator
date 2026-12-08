@@ -205,7 +205,7 @@ enum Formats {
     }
 
     /// "Fri 20 Nov, 09:20": a scheduled time.
-    static func slot(_ date: Date) -> String {
+    static func occurrence(_ date: Date) -> String {
         date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute())
     }
 

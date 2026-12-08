@@ -4,21 +4,107 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
+	"github.com/BorysSerbyn/autonomator/core/internal/scheduler"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 // Gaps are x's gaps now, oldest first: none when its runs supersede.
 func (a *App) Gaps(x Runnable, now time.Time) ([]runstatus.Gap, error) {
 	c, err := x.runConfig(a)
-	if err != nil || !c.StandsAlone {
+	if err != nil {
 		return nil, err
 	}
-	return history.Gaps(a.Layout.History(), x.Name(), now.Add(-c.CatchUpWindow))
+	return a.gapsOf(x.Name(), c, nil, now)
+}
+
+// gapsOf are name's gaps now, oldest first, the latest runstatus.MaxGaps
+// (working them out stops there), with the occurrences backfill besides
+// its own backfilled ones (a backfill not made yet). A hook's are its
+// events recorded; a routine's are its occurrences within its window, but
+// its latest while it may still run, and its backfilled ones, whenever.
+func (a *App) gapsOf(name string, c RunConfig, backfill []time.Time, now time.Time) ([]runstatus.Gap, error) {
+	if !c.StandsAlone {
+		return nil, nil
+	}
+	dismissed, err := history.Dismissed(a.Layout.Dismissed(name))
+	if err != nil {
+		return nil, err
+	}
+	from := now.Add(-c.CatchUpWindow)
+	if a.IsHook(name) {
+		return history.Gaps(a.Layout.History(), name, from, dismissed)
+	}
+	r, _, err := scheduler.LoadOn(a.Layout.SchedulerState(), name)
+	if err != nil {
+		return nil, err
+	}
+	r.Since = maxTime(r.Since, from)
+	to := now
+	for o := range r.Past(now) {
+		if _, stale := occurrence.Stale(o.At, now, c.Staleness); !stale || a.runningFor(name, o.At) {
+			to = o.At.Add(-time.Nanosecond)
+		}
+		break
+	}
+	if r.Backfilled, err = history.Backfilled(a.Layout.Backfilled(name)); err != nil {
+		return nil, err
+	}
+	r.Backfilled = append(r.Backfilled, backfill...)
+	since := from
+	for _, t := range r.Backfilled {
+		since = minTime(since, t)
+	}
+	o, err := history.ReadOutcomes(a.Layout.History(), name, since, dismissed)
+	if err != nil {
+		return nil, err
+	}
+	gaps := []runstatus.Gap{}
+	for occ := range r.Past(to) {
+		if g, open := o.Gap(occ); open {
+			if gaps = append(gaps, g); len(gaps) == runstatus.MaxGaps {
+				break
+			}
+		}
+	}
+	slices.Reverse(gaps)
+	return gaps, nil
+}
+
+func maxTime(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
+}
+
+func minTime(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+	return b
+}
+
+// runningFor says whether name's run for the occurrence at t is waiting or
+// running, as run status has it.
+func (a *App) runningFor(name string, t time.Time) bool {
+	st, err := runstatus.Load(a.Layout.RunStatus())
+	if err != nil {
+		return false
+	}
+	r := st.Entry(name).LastRun
+	return r != nil && r.For != nil && r.For.Equal(t) && (r.Outcome == runstatus.OutcomeRunning || r.Outcome == runstatus.OutcomeQueued)
+}
+
+// errSupersedes is why one whose runs supersede has no gaps to act on.
+func errSupersedes(name string) error {
+	return fmt.Errorf("%s has no gaps: each of its runs replaces the last (each-run %s)", name, settings.EachRunSupersedes)
 }
 
 // syncGaps records a routine's or a hook's gaps in run status, as its
@@ -37,11 +123,7 @@ func syncGaps(a *App, name string, cfg *RunConfig) {
 		cfg = &c
 	}
 	now := time.Now()
-	var gaps []runstatus.Gap
-	var err error
-	if cfg.StandsAlone {
-		gaps, err = history.Gaps(a.Layout.History(), name, now.Add(-cfg.CatchUpWindow))
-	}
+	gaps, err := a.gapsOf(name, *cfg, nil, now)
 	if err == nil {
 		err = runstatus.SetGaps(a.Layout.RunStatus(), name, gaps, now)
 	}
@@ -50,18 +132,18 @@ func syncGaps(a *App, name string, cfg *RunConfig) {
 	}
 }
 
-// Dismiss closes gaps of x without running them: the one at occurrence, or
-// (all) every one. Each is kept in its history as a dismissal (outcome
-// dismissed, its occurrence, when). It returns the gaps dismissed.
+// Dismiss closes gaps of x without running them, as a success would: the
+// one at occurrence, or (all) every one. They're kept apart from its runs
+// (Layout.Dismissed). It returns the gaps dismissed.
 func (a *App) Dismiss(x Runnable, occurrence string, all bool, now time.Time) ([]runstatus.Gap, error) {
 	c, err := x.runConfig(a)
 	if err != nil {
 		return nil, err
 	}
 	if !c.StandsAlone {
-		return nil, fmt.Errorf("%s has no gaps: each of its runs replaces the last (each-run %s)", x.Name(), "supersedes-previous")
+		return nil, errSupersedes(x.Name())
 	}
-	gaps, err := a.Gaps(x, now)
+	gaps, err := a.gapsOf(x.Name(), c, nil, now)
 	if err != nil {
 		return nil, err
 	}
@@ -78,23 +160,41 @@ func (a *App) Dismiss(x Runnable, occurrence string, all bool, now time.Time) ([
 		}
 		chosen = []runstatus.Gap{g}
 	}
-	_, hook := AsHook(x)
+	var occ []string
 	for _, g := range chosen {
-		at := g.At
-		e := history.Entry{
-			Routine: x.Name(), Kind: x.Kind().Written(), Trigger: trigger.Manual, For: &at, Occurrence: g.Occurrence,
-			StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeDismissed, Reason: "dismissed (was " + string(g.Outcome) + ")",
-			Hook: hook,
-		}
-		if err := history.Save(a.Layout.History(), e); err != nil {
-			return nil, err
-		}
+		occ = append(occ, g.Occurrence)
+	}
+	if err := history.Dismiss(a.Layout.Dismissed(x.Name()), occ, now, now.Add(-c.CatchUpWindow)); err != nil {
+		return nil, err
+	}
+	if err := a.settleBackfilled(x.Name()); err != nil {
+		return nil, err
 	}
 	syncGaps(a, x.Name(), &c)
 	if chosen == nil {
 		chosen = []runstatus.Gap{}
 	}
 	return chosen, nil
+}
+
+// settleBackfilled drops name's backfilled occurrences that are closed (a
+// success, or dismissed), so they stay closed once their records are
+// pruned.
+func (a *App) settleBackfilled(name string) error {
+	path := a.Layout.Backfilled(name)
+	at, err := history.Backfilled(path)
+	if err != nil || len(at) == 0 {
+		return err
+	}
+	dismissed, err := history.Dismissed(a.Layout.Dismissed(name))
+	if err != nil {
+		return err
+	}
+	o, err := history.ReadOutcomes(a.Layout.History(), name, at[0], dismissed)
+	if err != nil {
+		return err
+	}
+	return history.SetBackfilled(path, slices.DeleteFunc(at, func(t time.Time) bool { return o.Closed[occurrence.Key(t)] }))
 }
 
 // findGap is the gap at occurrence: as written, or (a routine's) its time
@@ -105,11 +205,7 @@ func findGap(gaps []runstatus.Gap, occurrence string) (runstatus.Gap, bool) {
 			return g, true
 		}
 	}
-	for _, layout := range []string{time.RFC3339, "2006-01-02T15:04:05", "2006-01-02T15:04", "2006-01-02 15:04:05", "2006-01-02 15:04"} {
-		t, err := time.ParseInLocation(layout, occurrence, time.Local)
-		if err != nil {
-			continue
-		}
+	if t, ok := parseLocal(occurrence); ok {
 		for _, g := range gaps {
 			if g.At.Equal(t) {
 				return g, true
@@ -117,6 +213,17 @@ func findGap(gaps []runstatus.Gap, occurrence string) (runstatus.Gap, bool) {
 		}
 	}
 	return runstatus.Gap{}, false
+}
+
+// parseLocal is s as a time, in local time unless it says its zone, to the
+// minute or second.
+func parseLocal(s string) (time.Time, bool) {
+	for _, layout := range []string{time.RFC3339, "2006-01-02T15:04:05", "2006-01-02T15:04", "2006-01-02 15:04:05", "2006-01-02 15:04"} {
+		if t, err := time.ParseInLocation(layout, s, time.Local); err == nil {
+			return t, true
+		}
+	}
+	return time.Time{}, false
 }
 
 // gapList is gaps' occurrences, for an error.
@@ -129,4 +236,29 @@ func gapList(gaps []runstatus.Gap) string {
 		occ = append(occ, g.Occurrence)
 	}
 	return "its gaps: " + strings.Join(occ, ", ")
+}
+
+// RunsPage is history.ListPage's page, each run marked Dismissed when its
+// occurrence is.
+func (a *App) RunsPage(f history.Filter, before string) (history.RunsPage, error) {
+	page, err := history.ListPage(a.Layout.History(), f, before)
+	dismissed := map[string]map[string]time.Time{}
+	for i, r := range page.Runs {
+		if _, ok := dismissed[r.Routine]; !ok {
+			dismissed[r.Routine], _ = history.Dismissed(a.Layout.Dismissed(r.Routine))
+		}
+		_, page.Runs[i].Dismissed = dismissed[r.Routine][r.Occurrence]
+	}
+	return page, err
+}
+
+// RunEntry is history.Get's run, marked Dismissed when its occurrence is.
+func (a *App) RunEntry(id string) (*history.Entry, error) {
+	e, err := history.Get(a.Layout.History(), id)
+	if err != nil {
+		return e, err
+	}
+	dismissed, _ := history.Dismissed(a.Layout.Dismissed(e.Routine))
+	_, e.Dismissed = dismissed[e.Occurrence]
+	return e, nil
 }

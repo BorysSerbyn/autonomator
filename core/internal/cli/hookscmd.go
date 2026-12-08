@@ -50,6 +50,8 @@ type HookInfo struct {
 	EachRun       string `json:"eachRun,omitempty" jsonschema:"enum=supersedes-previous,enum=stands-alone"`
 	CatchUpWindow string `json:"catchUpWindow,omitempty"`
 	Gaps          int    `json:"gaps,omitempty"`
+	// CatchingUp is its catch-up while one runs, as run status has it.
+	CatchingUp *runstatus.CatchingUp `json:"catchingUp,omitempty"`
 	// Folder is where its runs work (absent: a temporary folder).
 	Folder string `json:"folder,omitempty"`
 	// Trusted is whether it may run for real (what it reaches and acts on
@@ -78,7 +80,7 @@ type HookInfo struct {
 	Health  runstatus.Health `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none"`
 	Summary string           `json:"summary,omitempty"`
 	// Actions are what this core takes on it now (sign-in: `auth login <name> --kind hook`).
-	Actions []string `json:"actions,omitempty" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=dismiss,enum=edit,enum=delete"`
+	Actions []string `json:"actions,omitempty" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=catch-up,enum=dismiss,enum=edit,enum=delete"`
 	// Permissions are what the OS must allow it before it can work: its
 	// action's (an LLM hook's plugins', a program hook's own) and its
 	// watcher's, with what declares each and what the scheduler last found;
@@ -111,7 +113,7 @@ type HookChange struct {
 }
 
 func (r HookInfo) rowState() rowState {
-	return rowState{hookRow, r.Enabled, r.Trusted, r.TurnOn, r.Program != nil && len(r.Program.Secrets) > 0, r.Gaps > 0}
+	return rowState{hookRow, r.Enabled, r.Trusted, r.TurnOn, r.Program != nil && len(r.Program.Secrets) > 0, r.Gaps > 0, r.CatchingUp != nil}
 }
 
 func newHooksCmd() *cobra.Command {
@@ -123,7 +125,7 @@ func newHooksCmd() *cobra.Command {
 			product.Command + " guide hooks`.",
 	}
 	cmd.AddCommand(newHooksListCmd(), newHooksShowCmd(), newHooksAddCmd(false), newHooksAddCmd(true), newHooksDeleteCmd(),
-		newHooksTrustCmd(), newHooksPauseCmd(false), newHooksPauseCmd(true), newHooksFireCmd(), newLogsCmd(true), newReportCmd(true), newDismissCmd(true))
+		newHooksTrustCmd(), newHooksPauseCmd(false), newHooksPauseCmd(true), newHooksFireCmd(), newLogsCmd(true), newReportCmd(true), newCatchUpCmd(true), newDismissCmd(true))
 	return cmd
 }
 
@@ -216,7 +218,7 @@ func hookInfo(cmd *cobra.Command, a *engine.App, status *runstatus.Status, x eng
 	row.TurnOn = a.NeedsTurnOn(x)
 	e := status.Entry(x.Name())
 	if row.EachRun == settings.EachRunStandsAlone {
-		row.Gaps = e.Gaps
+		row.Gaps, row.CatchingUp = e.Gaps, e.CatchingUp
 	}
 	row.LastRun, row.Health, row.Summary, row.Actions = e.LastRun, e.Health, e.Summary, origin{}.actions(row.rowState())
 	return row

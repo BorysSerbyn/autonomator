@@ -77,8 +77,15 @@ type Setup struct {
 	// or its watcher, isn't trusted): setup lists it, so it's no reason of
 	// its own.
 	TurnOn bool
-	// Gaps are its gaps, oldest first (none when its runs supersede).
-	Gaps []Gap
+	// Gaps is how many gaps it has (none when its runs supersede), and
+	// OldestGap the oldest (GapsOf); KeepGaps keeps those recorded instead.
+	Gaps      int
+	OldestGap *Gap
+	KeepGaps  bool
+	// CatchingUp is true while a catch-up of it runs: its progress is kept.
+	// One that started after now is kept too: it began after this was
+	// looked at.
+	CatchingUp bool
 }
 
 // Sync makes the file list exactly the routines and hooks set up on the
@@ -96,7 +103,13 @@ func Sync(path string, setups map[string]Setup, now time.Time) error {
 				Name: name, Enabled: setup.Enabled, Problem: setup.Problem, TurnOn: setup.TurnOn,
 				NextRunAt: setup.NextRunAt, LastRun: prev[name].LastRun, HealthResetAt: prev[name].HealthResetAt,
 			}
-			setGaps(&entry, setup.Gaps)
+			if c := prev[name].CatchingUp; c != nil && (setup.CatchingUp || c.StartedAt.After(now)) {
+				entry.CatchingUp = c
+			}
+			entry.Gaps, entry.OldestGap = setup.Gaps, setup.OldestGap
+			if setup.KeepGaps {
+				entry.Gaps, entry.OldestGap = prev[name].Gaps, prev[name].OldestGap
+			}
 			if setup.Hook {
 				entry.Watcher, entry.WatcherProblem = setup.Watcher, setup.WatcherProblem
 				if setup.WatcherProblem != "" {
@@ -113,23 +126,35 @@ func Sync(path string, setups map[string]Setup, now time.Time) error {
 // SetGaps records a routine's (or a hook's) gaps, oldest first; one not
 // listed yet is left to the next Sync.
 func SetGaps(path, name string, gaps []Gap, now time.Time) error {
+	return updateEntry(path, name, now, func(r *Routine) { r.Gaps, r.OldestGap = GapsOf(gaps) })
+}
+
+// SetCatchingUp records a routine's (or a hook's) catch-up under way; nil:
+// none is.
+func SetCatchingUp(path, name string, c *CatchingUp, now time.Time) error {
+	return updateEntry(path, name, now, func(r *Routine) { r.CatchingUp = c })
+}
+
+// updateEntry changes the routine's or the hook's entry called name.
+func updateEntry(path, name string, now time.Time, change func(*Routine)) error {
 	return update(path, now, func(s *Status) {
 		for _, list := range [][]Routine{s.Routines, s.Hooks} {
 			for i := range list {
 				if list[i].Name == name {
-					setGaps(&list[i], gaps)
+					change(&list[i])
 				}
 			}
 		}
 	})
 }
 
-func setGaps(r *Routine, gaps []Gap) {
-	r.Gaps, r.OldestGap = len(gaps), nil
-	if len(gaps) > 0 {
-		oldest := gaps[0]
-		r.OldestGap = &oldest
+// GapsOf is how many gaps there are, and the oldest (gaps oldest first).
+func GapsOf(gaps []Gap) (int, *Gap) {
+	if len(gaps) == 0 {
+		return 0, nil
 	}
+	oldest := gaps[0]
+	return len(gaps), &oldest
 }
 
 // watcherPart is a hook's problem about its watcher, as its Problem ends.
@@ -201,7 +226,7 @@ func Heartbeat(path string, now time.Time, ttl time.Duration) error {
 // health is the core's verdict at a given time: an error when the scheduler
 // can't work, or when an enabled routine can't be scheduled, its last run
 // didn't succeed (or is stuck running), or the scheduler didn't pick up its
-// slot in time; attention when nothing is wrong but a notification waits to
+// occurrence in time; attention when nothing is wrong but a notification waits to
 // be acknowledged.
 func health(s *Status, now time.Time) Health {
 	h, _ := assess(s, now)
@@ -406,7 +431,7 @@ func (s *Status) Red(now time.Time) map[string]Reason {
 	red := map[string]Reason{}
 	for _, why := range s.Own(now).Reasons {
 		switch {
-		case why.Gaps: // attention, not red
+		case why.Gaps:
 		case why.Watcher != "":
 			red["watcher:"+why.Watcher] = why
 		case why.Hook:
@@ -567,7 +592,7 @@ func whyUnhealthy(r Routine, now time.Time) Reason {
 	}
 	if r.NextRunAt != nil && now.Sub(*r.NextRunAt) > SchedulerGrace {
 		why.Text = fmt.Sprintf("%s didn't start at %s", r.Name, r.NextRunAt.Local().Format("15:04"))
-		why.Detail = "Its slot passed without a run: the scheduler may be stuck."
+		why.Detail = "Its occurrence passed without a run: the scheduler may be stuck."
 		return why
 	}
 	run := r.LastRun

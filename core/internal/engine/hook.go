@@ -10,10 +10,10 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
@@ -333,10 +333,10 @@ func (h *hook) run(ctx context.Context, a *App, rc runContext) (*RunResult, erro
 // MaxBatch is the most events one batch run gets: the latest ones.
 const MaxBatch = 100
 
-// EventOccurrence is a hook's run for events, fired by trig (trigger.Event,
-// or trigger.Manual for a sample fired by hand): it's for the latest one's
+// EventOccurrence is a hook's run for events, fired by trig (occurrence.Event,
+// or occurrence.Manual for a sample fired by hand): it's for the latest one's
 // time, and identified by it.
-func EventOccurrence(trig string, evs ...watchers.Event) trigger.Occurrence {
+func EventOccurrence(trig string, evs ...watchers.Event) occurrence.Occurrence {
 	if len(evs) > MaxBatch {
 		evs = evs[len(evs)-MaxBatch:]
 	}
@@ -347,28 +347,28 @@ func EventOccurrence(trig string, evs ...watchers.Event) trigger.Occurrence {
 			at = e.At
 		}
 	}
-	return trigger.Occurrence{Trigger: trig, ID: trig + ":" + last.Watcher + ":" + last.ID, At: at,
+	return occurrence.Occurrence{Trigger: trig, ID: trig + ":" + last.Watcher + ":" + last.ID, At: at,
 		Data: map[string]any{"events": evs}}
 }
 
 // mergeEvents folds a later occurrence's events into one waiting (a hook
 // that batches).
-func mergeEvents(waiting, next trigger.Occurrence) trigger.Occurrence {
+func mergeEvents(waiting, next occurrence.Occurrence) occurrence.Occurrence {
 	return EventOccurrence(waiting.Trigger, append(occurrenceEvents(waiting), occurrenceEvents(next)...)...)
 }
 
 // occurrenceEvents are the events an occurrence carries (a hook's run's).
-func occurrenceEvents(occ trigger.Occurrence) []watchers.Event {
+func occurrenceEvents(occ occurrence.Occurrence) []watchers.Event {
 	evs, _ := occ.Data["events"].([]watchers.Event)
 	return evs
 }
 
 // keepFresh is the occurrence with only its events no older than staleness
 // at now (ok false when none is left).
-func keepFresh(occ trigger.Occurrence, staleness time.Duration, now time.Time) (trigger.Occurrence, bool) {
+func keepFresh(occ occurrence.Occurrence, staleness time.Duration, now time.Time) (occurrence.Occurrence, bool) {
 	var fresh []watchers.Event
 	for _, e := range occurrenceEvents(occ) {
-		if now.Sub(e.At) <= staleness {
+		if _, stale := occurrence.Stale(e.At, now, staleness); !stale {
 			fresh = append(fresh, e)
 		}
 	}
@@ -385,7 +385,7 @@ func (a *App) Fire(ctx context.Context, x Runnable, ev watchers.Event, o RunOpti
 	if err != nil {
 		return nil, err
 	}
-	o.Occurrence = EventOccurrence(trigger.Manual, ev)
+	o.Occurrence = EventOccurrence(occurrence.Manual, ev)
 	return a.Run(ctx, x, o)
 }
 

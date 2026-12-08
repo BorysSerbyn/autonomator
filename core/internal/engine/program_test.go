@@ -187,7 +187,7 @@ func TestProgramStopKillsTheGroup(t *testing.T) {
 			t.Fatal("it never started its child")
 		}
 	}
-	if err := a.RequestStop("loop"); err != nil {
+	if err := a.RequestStop("loop", false); err != nil {
 		t.Fatal(err)
 	}
 	select {

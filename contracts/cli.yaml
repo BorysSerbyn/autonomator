@@ -66,6 +66,17 @@ commands:
         type: bool
         usage: machine-readable output
     jsonOutput: cli/hooks-add.schema.json
+  - command: hooks catch-up
+    usage: autono hooks catch-up <hook> [flags]
+    summary: Run the oldest 20 gaps of a hook whose runs stand alone, in the background, one at a time
+    flags:
+      - name: --dry-run
+        type: bool
+        usage: list what it would take, in order, without running it
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/hooks-catch-up.schema.json
   - command: hooks delete
     usage: autono hooks delete <hook> [flags]
     summary: 'Delete a hook: its copy, settings, trust and secrets (its run history is kept)'
@@ -76,7 +87,7 @@ commands:
     jsonOutput: cli/hooks-delete.schema.json
   - command: hooks dismiss
     usage: autono hooks dismiss <hook> [<occurrence>] [flags]
-    summary: Close a gap of a hook whose runs stand alone without running it (one, by its occurrence, or --all); kept in its history
+    summary: Count a gap of a hook whose runs stand alone as done, as a success would, without running it (one, by its occurrence, or --all)
     flags:
       - name: --all
         type: bool
@@ -549,6 +560,40 @@ commands:
   - command: remotes remove
     usage: autono remotes remove <name>
     summary: Remove a remote, and what was kept of it here
+  - command: routines backfill
+    usage: autono routines backfill <routine> [flags]
+    summary: Make occurrences of a routine whose runs stand alone at past times (before it existed, or outside its schedule) and catch them up
+    example: |-
+      autono routines backfill timesheet --from 2026-11-16 --to 2026-11-20
+      autono routines backfill timesheet --at 2026-11-21T09:00   # a Saturday, off its schedule
+    flags:
+      - name: --at
+        type: stringSlice
+        usage: a time to run as of, YYYY-MM-DDTHH:MM, on its schedule or not (repeatable)
+      - name: --dry-run
+        type: bool
+        usage: list what it would take, in order, without running it
+      - name: --from
+        type: string
+        usage: the first day to take its schedule's occurrences of, YYYY-MM-DD
+      - name: --json
+        type: bool
+        usage: machine-readable output
+      - name: --to
+        type: string
+        usage: 'the last day, YYYY-MM-DD (default: --from)'
+    jsonOutput: cli/routines-backfill.schema.json
+  - command: routines catch-up
+    usage: autono routines catch-up <routine> [flags]
+    summary: Run the oldest 20 gaps of a routine whose runs stand alone, in the background, one at a time
+    flags:
+      - name: --dry-run
+        type: bool
+        usage: list what it would take, in order, without running it
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/routines-catch-up.schema.json
   - command: routines check
     usage: autono routines check [<routine>] [flags]
     summary: 'Check routines would run: file, settings, servers connect, allowlisted tools exist'
@@ -590,7 +635,7 @@ commands:
     jsonOutput: cli/routines-delete.schema.json
   - command: routines dismiss
     usage: autono routines dismiss <routine> [<occurrence>] [flags]
-    summary: Close a gap of a routine whose runs stand alone without running it (one, by its occurrence, or --all); kept in its history
+    summary: Count a gap of a routine whose runs stand alone as done, as a success would, without running it (one, by its occurrence, or --all)
     flags:
       - name: --all
         type: bool
@@ -729,11 +774,7 @@ commands:
     example: |-
       autono run standup --dry-run   # everything except posting
       autono run standup
-      autono run weekly-report --date 2026-11-16   # as if it were Mon Nov 16
     flags:
-      - name: --date
-        type: string
-        usage: 'run as of this day, YYYY-MM-DD (today or earlier): a backfill'
       - name: --dry-run
         type: bool
         usage: intercept every side-effecting tool call (nothing is posted or written); a program that writes gets --dry-run
@@ -865,9 +906,6 @@ commands:
     usage: autono start <routine> [flags]
     summary: 'Start a routine''s run (either kind) in the background and return at once (frontends: run now)'
     flags:
-      - name: --date
-        type: string
-        usage: 'run as of this day, YYYY-MM-DD (today or earlier): a backfill'
       - name: --dry-run
         type: bool
         usage: intercept every side-effecting tool call (nothing is posted or written); a program that writes gets --dry-run
@@ -888,7 +926,7 @@ commands:
     jsonOutput: cli/status.schema.json
   - command: stop
     usage: autono stop <routine> [flags]
-    summary: Stop a routine's run in progress (or waiting for its turn); it's recorded as stopped
+    summary: Stop a routine's run in progress (or waiting for its turn), or its catch-up; it's recorded as stopped
     flags:
       - name: --json
         type: bool

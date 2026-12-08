@@ -17,8 +17,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/trigger"
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
@@ -59,7 +59,7 @@ func TestHookProgramGetsTheEvent(t *testing.T) {
 		t.Fatalf("stdin %q: %+v %v", line, got, err)
 	}
 	e := latest(t, a, "open-meet")
-	if !e.Hook || e.Trigger != trigger.Manual || len(e.Events) != 1 || e.Events[0].ID != "m1" || e.Kind != "program" {
+	if !e.Hook || e.Trigger != occurrence.Manual || len(e.Events) != 1 || e.Events[0].ID != "m1" || e.Kind != "program" {
 		t.Fatalf("its record: %+v", e)
 	}
 	// A dry run of a program hook needs trust, as a program's does.
