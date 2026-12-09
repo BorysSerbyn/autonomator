@@ -94,7 +94,7 @@ func permApp(t *testing.T, config string, plugins ...pluginapi.Plugin) *App {
 	return a
 }
 
-func writePrompt(t *testing.T, a *App, name, front string) Runnable {
+func writePrompt(t *testing.T, a *App, name, front string) *Hook {
 	t.Helper()
 	if err := os.MkdirAll(a.Layout.Routines(), 0o700); err != nil {
 		t.Fatal(err)

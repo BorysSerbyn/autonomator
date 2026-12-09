@@ -25,7 +25,8 @@ import (
 )
 
 // An LLM routine (a routine, unless a kind is named): a prompt file a model
-// runs with tools from its servers. This file is its side of Runnable.
+// runs with tools from its servers. This file is its side of a Hook (its
+// action).
 
 // llmRoutine is an LLM routine, with the set it's in (its partials); or an
 // LLM hook's prompt (event: its prompt gets the events it runs for).
@@ -35,26 +36,13 @@ type llmRoutine struct {
 	event bool
 }
 
-// LLM is r as a Runnable; set is the routines folder it's in (its partials;
+// LLM is r as a routine; set is the routines folder it's in (its partials;
 // nil when it won't run).
-func (a *App) LLM(r routines.Routine, set *routines.Set) Runnable {
+func (a *App) LLM(r routines.Routine, set *routines.Set) *Hook {
 	if set == nil {
 		set = &routines.Set{Partials: map[string]string{}}
 	}
-	return &llmRoutine{r: r, set: set}
-}
-
-// AsRoutine is x as an LLM routine, with its set; for a program, an error
-// saying only LLM routines have what (memories, a model).
-func AsRoutine(x Runnable, what string) (routines.Routine, *routines.Set, error) {
-	if _, ok := x.(*hook); ok {
-		return routines.Routine{}, nil, fmt.Errorf("%s is a hook: only LLM routines have %s", x.Name(), what)
-	}
-	l, ok := x.(*llmRoutine)
-	if !ok {
-		return routines.Routine{}, nil, fmt.Errorf("%s is a program: only LLM routines have %s", x.Name(), what)
-	}
-	return l.r, l.set, nil
+	return routineOf(&llmRoutine{r: r, set: set})
 }
 
 // Routine is the installed LLM routine named name, with the set it's in (its
@@ -65,7 +53,11 @@ func (a *App) Routine(name, what string) (routines.Routine, *routines.Set, error
 	if err != nil {
 		return routines.Routine{}, nil, err
 	}
-	return AsRoutine(x, what)
+	r, set := x.action.prompt()
+	if r == nil {
+		return routines.Routine{}, nil, fmt.Errorf("%s is a program: only LLM routines have %s", name, what)
+	}
+	return *r, set, nil
 }
 
 func (l *llmRoutine) Name() string                 { return l.r.Name }
@@ -76,6 +68,9 @@ func (l *llmRoutine) Source() string               { return l.r.Source }
 func (l *llmRoutine) Settings() []settings.Setting { return l.r.Settings() }
 func (l *llmRoutine) Store() *Store                { return llmStore }
 func (l *llmRoutine) secrets() []programs.Secret   { return nil }
+
+func (l *llmRoutine) prompt() (*routines.Routine, *routines.Set) { return &l.r, l.set }
+func (l *llmRoutine) program() *programs.Program                 { return nil }
 
 func (l *llmRoutine) runConfig(a *App) (RunConfig, error) {
 	c, err := a.RoutineConfig(l.r)

@@ -4,52 +4,136 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"iter"
 	"strings"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
-// A hook: a prompt or a program run when a watcher prints an event, not on a
-// schedule. Its action is a Runnable of either kind (an LLM routine's or a
-// program's side, told it runs for events), so everything around a run is
-// shared: trust, its turn, keeping awake, stopping, the timeout, run status,
-// history and notifications. This file is what a hook adds: what it listens
-// for, and what trusting it covers (its trigger too).
-
-// hook is a hook as the engine runs it.
-type hook struct {
-	h      hooks.Hook
-	action Runnable
+// Trigger is what sets a Hook off: its schedule (a routine's or a
+// program's, from the clock: the scheduler) or a watcher's events (a
+// hook's: see events.go).
+type Trigger interface {
+	// watcher is the watcher it listens to ("" for a schedule).
+	watcher() string
+	// config changes c, its action's settings, as it has them, and adds
+	// what only it has (what it listens for even when they don't resolve).
+	config(a *App, c *HookConfig) error
+	// Replay is its occurrences while it was on (on, as the scheduler
+	// recorded it), newest first, up to to; false when they can't be worked
+	// out again (a watcher's events are known only from their records).
+	Replay(on occurrence.Routine, to time.Time) (iter.Seq[occurrence.Occurrence], bool)
+	// approval is what trusting it approves (nil: nothing of its own).
+	approval() *trust.Trigger
+	// problems keep it from setting its hook off (failing: a watcher's
+	// failure counts too).
+	problems(a *App, failing bool) []Problem
+	needs(a *App) []need
+	// check is why a run for occ can't be (nil when it can).
+	check(occ occurrence.Occurrence) error
 }
 
-// HookConfig is a hook's effective settings: its action's, and what only a
-// hook has.
+// HookConfig is a hook's effective settings: its action's, and what only
+// its trigger has.
 type HookConfig struct {
 	RunConfig
-	// Rate is how many runs it may start in any hour.
+	// Rate is how many runs it may start in any hour (0: no limit, a
+	// schedule's).
 	Rate  int
 	Batch bool
 	On    hooks.On
 }
 
-// Hooks are every hook, sorted by name, and those that don't load. A name
-// a routine or a watcher has too is broken for the hook.
-func (a *App) Hooks() ([]Runnable, []Broken, error) {
-	items, broken, err := a.group(GroupHooks)
-	return as[Runnable](items), broken, err
+// HookConfig resolves x's effective settings, its trigger's too.
+func (a *App) HookConfig(x *Hook) (c HookConfig, err error) {
+	c.RunConfig, err = x.action.runConfig(a)
+	if terr := x.trigger.config(a, &c); err == nil {
+		err = terr
+	}
+	return c, err
 }
 
-// hookOf is h as a Runnable; set is the routines folder (its partials).
-func hookOf(h hooks.Hook, set *routines.Set) *hook {
-	x := &hook{h: h}
+// clock is a routine's or a program's trigger: its schedule (in its own
+// settings; none: run by hand only), whose occurrences the clock makes.
+type clock struct{}
+
+func (clock) watcher() string                   { return "" }
+func (clock) config(*App, *HookConfig) error    { return nil }
+func (clock) approval() *trust.Trigger          { return nil }
+func (clock) problems(*App, bool) []Problem     { return nil }
+func (clock) needs(*App) []need                 { return nil }
+func (clock) check(occurrence.Occurrence) error { return nil }
+func (clock) Replay(on occurrence.Routine, to time.Time) (iter.Seq[occurrence.Occurrence], bool) {
+	return on.Past(to), true
+}
+
+// on is a hook's trigger: its watcher's events of a type, and its folder.
+type on struct{ h hooks.Hook }
+
+func (t *on) Name() string                 { return t.h.Name }
+func (t *on) Path() string                 { return t.h.Path }
+func (t *on) Description() string          { return t.h.Description }
+func (t *on) Source() string               { return t.h.Source }
+func (t *on) Settings() []settings.Setting { return t.h.Settings() }
+func (t *on) Store() *Store                { return hookStore }
+func (t *on) watcher() string              { return t.h.On.Watcher }
+
+// config: no schedule, its staleness (how old an event may be) and rate.
+func (t *on) config(a *App, c *HookConfig) error {
+	c.Batch, c.On = t.h.Batch, t.h.On
+	vals, err := (settings.Store{Path: a.Layout.Config(), Extra: t.h.Settings()}).Values()
+	if err != nil {
+		return err
+	}
+	c.Schedule, c.Rate = "", vals.Int(t.h.Key("rate"))
+	c.Staleness, err = vals.Duration(t.h.Key("staleness"))
+	return err
+}
+
+func (t *on) Replay(occurrence.Routine, time.Time) (iter.Seq[occurrence.Occurrence], bool) {
+	return nil, false
+}
+
+func (t *on) approval() *trust.Trigger {
+	return &trust.Trigger{Watcher: t.h.On.Watcher, Type: t.h.On.Type, Batch: t.h.Batch}
+}
+
+func (t *on) problems(a *App, failing bool) []Problem { return a.listening(t.h, failing) }
+
+// needs: its watcher's.
+func (t *on) needs(a *App) []need {
+	if w, err := a.FindWatcher(t.h.On.Watcher); err == nil {
+		return WatcherItem(w).needs(a)
+	}
+	return nil
+}
+
+func (t *on) check(occ occurrence.Occurrence) error {
+	if len(hooks.EventsOf(occ)) == 0 {
+		return errors.New("a hook runs for an event, and this run has none")
+	}
+	return nil
+}
+
+// Hooks are every hook, sorted by name, and those that don't load. A name
+// a routine or a watcher has too is broken for the hook.
+func (a *App) Hooks() ([]*Hook, []Broken, error) {
+	items, broken, err := a.group(GroupHooks)
+	return as[*Hook](items), broken, err
+}
+
+// hookOf is h as a Hook; set is the routines folder (its partials).
+func hookOf(h hooks.Hook, set *routines.Set) *Hook {
+	t := &on{h: h}
+	x := &Hook{trigger: t, file: t}
 	if h.Prompt != nil {
 		if set == nil {
 			set = &routines.Set{Partials: map[string]string{}}
@@ -62,73 +146,17 @@ func hookOf(h hooks.Hook, set *routines.Set) *hook {
 }
 
 // FindHook is the hook named name.
-func (a *App) FindHook(name string) (Runnable, error) { return findAs[Runnable](a, GroupHooks, name) }
+func (a *App) FindHook(name string) (*Hook, error) { return findAs[*Hook](a, GroupHooks, name) }
 
 // HooksOn are the hooks that listen to each watcher, by its name.
 func (a *App) HooksOn() map[string][]hooks.Hook {
 	all, _, _ := a.Hooks()
 	out := map[string][]hooks.Hook{}
 	for _, x := range all {
-		h := x.(*hook).h
+		h := x.trigger.(*on).h
 		out[h.On.Watcher] = append(out[h.On.Watcher], h)
 	}
 	return out
-}
-
-// AsHook is x as a hook, when it is one.
-func AsHook(x Runnable) (hooks.Hook, bool) {
-	h, ok := x.(*hook)
-	if !ok {
-		return hooks.Hook{}, false
-	}
-	return h.h, true
-}
-
-// IsHook reports whether a hook has name.
-func (a *App) IsHook(name string) bool { return hookStore.Exists(a.Layout, name) }
-
-// HookConfig resolves a hook's effective settings.
-func (a *App) HookConfig(x Runnable) (HookConfig, error) {
-	h, ok := x.(*hook)
-	if !ok {
-		return HookConfig{}, fmt.Errorf("%s isn't a hook", x.Name())
-	}
-	c := HookConfig{Batch: h.h.Batch, On: h.h.On}
-	var err error
-	if c.RunConfig, err = h.runConfig(a); err != nil {
-		return c, err
-	}
-	vals, err := (settings.Store{Path: a.Layout.Config(), Extra: h.h.Settings()}).Values()
-	if err != nil {
-		return c, err
-	}
-	c.Rate = vals.Int(h.h.Key("rate"))
-	return c, nil
-}
-
-func (h *hook) Name() string                 { return h.h.Name }
-func (h *hook) Kind() Kind                   { return h.action.Kind() }
-func (h *hook) Path() string                 { return h.h.Path }
-func (h *hook) Description() string          { return h.h.Description }
-func (h *hook) Source() string               { return h.h.Source }
-func (h *hook) Settings() []settings.Setting { return h.h.Settings() }
-func (h *hook) Store() *Store                { return hookStore }
-func (h *hook) secrets() []programs.Secret   { return h.action.secrets() }
-
-// runConfig: its action's, with no schedule, and its staleness (how old an
-// event may be).
-func (h *hook) runConfig(a *App) (RunConfig, error) {
-	c, err := h.action.runConfig(a)
-	if err != nil {
-		return c, err
-	}
-	vals, err := (settings.Store{Path: a.Layout.Config(), Extra: h.h.Settings()}).Values()
-	if err != nil {
-		return c, err
-	}
-	c.Schedule = ""
-	c.Staleness, err = vals.Duration(h.h.Key("staleness"))
-	return c, err
 }
 
 // LabeledOn is on with its type's label, as its watcher declares it (none
@@ -206,12 +234,6 @@ func WatcherHint(w watchers.Watcher) string {
 		" (like key.end: End key pressed), so hooks pick from them and say what each means"
 }
 
-// problems: its action's, and what keeps it from hearing its events (see
-// listening).
-func (h *hook) problems(a *App) []Problem {
-	return append(h.action.problems(a), a.listening(h.h, true)...)
-}
-
 // listening is what keeps a hook from hearing its watcher's events: no such
 // watcher, one that doesn't load or doesn't print its type, isn't trusted or
 // is paused, and (failing) one whose polls fail or whose stream keeps ending.
@@ -250,41 +272,9 @@ func (a *App) listening(h hooks.Hook, failing bool) []Problem {
 	return nil
 }
 
-func (h *hook) check(ctx context.Context, a *App, rd *Readiness) { h.action.check(ctx, a, rd) }
-
-func (h *hook) reaches(a *App) []string { return h.action.reaches(a) }
-
-// needs: its action's (a prompt's plugins', or its program's) and its
-// watcher's.
-func (h *hook) needs(a *App) []need {
-	out := h.action.needs(a)
-	if w, err := a.FindWatcher(h.h.On.Watcher); err == nil {
-		out = append(out, WatcherItem(w).needs(a)...)
-	}
-	return out
-}
-
-// approval: its action's, and its trigger: another watcher or event type,
-// or batching, needs another review.
-func (h *hook) approval(a *App) (trust.Approval, error) {
-	ap, err := h.action.approval(a)
-	if err != nil {
-		return ap, err
-	}
-	ap.Trigger = &trust.Trigger{Watcher: h.h.On.Watcher, Type: h.h.On.Type, Batch: h.h.Batch}
-	return ap, nil
-}
-
-func (h *hook) run(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
-	if len(hooks.EventsOf(rc.occ)) == 0 {
-		return &RunResult{Kind: h.Kind()}, errors.New("a hook runs for an event, and this run has none")
-	}
-	return h.action.run(ctx, a, rc)
-}
-
 // Fire runs a hook for an event given by hand (a sample: `hooks fire`), as a
 // watcher's would, but now and whatever its staleness and rate.
-func (a *App) Fire(ctx context.Context, x Runnable, ev watchers.Event, o RunOptions) (*RunResult, error) {
+func (a *App) Fire(ctx context.Context, x *Hook, ev watchers.Event, o RunOptions) (*RunResult, error) {
 	ev, err := a.fired(x, ev)
 	if err != nil {
 		return nil, err
@@ -294,20 +284,19 @@ func (a *App) Fire(ctx context.Context, x Runnable, ev watchers.Event, o RunOpti
 }
 
 // CheckFire is why x can't be fired with ev now, before it's started.
-func (a *App) CheckFire(x Runnable, ev watchers.Event, dryRun bool) error {
+func (a *App) CheckFire(x *Hook, ev watchers.Event, dryRun bool) error {
 	if _, err := a.fired(x, ev); err != nil {
 		return err
 	}
 	return a.CheckRun(x, dryRun)
 }
 
-func (a *App) fired(x Runnable, ev watchers.Event) (watchers.Event, error) {
-	h, ok := AsHook(x)
-	if !ok {
+func (a *App) fired(x *Hook, ev watchers.Event) (watchers.Event, error) {
+	if x.Watcher() == "" {
 		return ev, fmt.Errorf("%s isn't a hook", x.Name())
 	}
 	if ev.Watcher == "" {
-		ev.Watcher = h.On.Watcher
+		ev.Watcher = x.Watcher()
 	}
 	// As the watcher's would be: one of a type it doesn't print is dropped.
 	if w, err := a.FindWatcher(ev.Watcher); err == nil && !w.Declares(ev.Type) {

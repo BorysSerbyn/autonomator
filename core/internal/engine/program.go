@@ -15,6 +15,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
@@ -22,7 +23,7 @@ import (
 )
 
 // A program: a routine that runs an executable instead of a model. This file
-// is its side of Runnable. It has no tools to allowlist and no writes to
+// is its side of a Hook (its action). It has no tools to allowlist and no writes to
 // intercept: trust by checksum is its guard, and what runs is the app's own
 // copy of what was trusted.
 
@@ -33,19 +34,6 @@ type program struct {
 	event bool
 }
 
-// AsProgram is x as a program; an error for an LLM routine, for what only
-// programs have.
-func AsProgram(x Runnable) (programs.Program, error) {
-	if _, ok := x.(*hook); ok {
-		return programs.Program{}, fmt.Errorf("%s is a hook, not a program", x.Name())
-	}
-	p, ok := x.(*program)
-	if !ok {
-		return programs.Program{}, fmt.Errorf("%s is an LLM routine, not a program", x.Name())
-	}
-	return p.p, nil
-}
-
 func (p *program) Name() string                 { return p.p.Name }
 func (p *program) Kind() Kind                   { return KindProgram }
 func (p *program) Path() string                 { return p.p.Path }
@@ -54,6 +42,9 @@ func (p *program) Source() string               { return p.p.Source }
 func (p *program) Settings() []settings.Setting { return p.p.Settings() }
 func (p *program) Store() *Store                { return programStore }
 func (p *program) secrets() []programs.Secret   { return p.p.Secrets }
+
+func (p *program) prompt() (*routines.Routine, *routines.Set) { return nil, nil }
+func (p *program) program() *programs.Program                 { return &p.p }
 
 // runConfig: its schedule and timeout; it works in its data folder, skips the
 // run queue (the queue is for the model's plan and usage limits), isn't held

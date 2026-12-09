@@ -39,7 +39,7 @@ func hourlyGaps(t *testing.T, a *App, name string, n int) []string {
 func fakeCatchUpRun(t *testing.T, run func(ctx context.Context, o RunOptions) error) {
 	t.Helper()
 	was := catchUpRun
-	catchUpRun = func(ctx context.Context, _ *App, _ Runnable, o RunOptions) error { return run(ctx, o) }
+	catchUpRun = func(ctx context.Context, _ *App, _ *Hook, o RunOptions) error { return run(ctx, o) }
 	t.Cleanup(func() { catchUpRun = was })
 }
 

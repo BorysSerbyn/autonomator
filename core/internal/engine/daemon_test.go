@@ -180,14 +180,15 @@ func TestStopWaitingInDaemonQueue(t *testing.T) {
 		return scheduler.Job{Name: name, Schedule: "20 9 * * *", Staleness: staleness, Enabled: true}
 	}
 	now := time.Date(2026, 11, 18, 8, 0, 0, 0, time.Local)
+	d := &dispatch.Dispatcher{Run: func(context.Context, dispatch.Due) { <-release }, Missed: func(dispatch.Due, time.Duration) {},
+		Now: func() time.Time { return now }}
 	s := &scheduler.Scheduler{
 		StatePath: filepath.Join(t.TempDir(), "state.json"),
 		Jobs: func() ([]scheduler.Job, error) {
 			return []scheduler.Job{job("first", time.Minute), job("second", time.Hour)}, nil
 		},
-		Run:    func(context.Context, scheduler.Job, occurrence.Occurrence, *time.Time) { <-release },
-		Missed: func(string, occurrence.Occurrence, time.Duration) {},
-		Now:    func() time.Time { return now },
+		Dispatcher: d,
+		Now:        func() time.Time { return now },
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -195,13 +196,13 @@ func TestStopWaitingInDaemonQueue(t *testing.T) {
 	now = now.Add(80 * time.Minute) // 09:20: first runs, second waits in the queue
 	_ = s.Tick(ctx)
 	done := make(chan struct{})
-	go func() { stopWaiting(ctx, a, s, &dispatch.Dispatcher{}); close(done) }()
+	go func() { stopWaiting(ctx, a, d); close(done) }()
 	// It records the run (status, then history) after the status shows:
 	// wait for it before the test's folders go.
 	defer func() { cancel(); <-done }()
 	_ = a.RequestStop("second", false)
 	waitOutcome(t, a, "second", runstatus.OutcomeStopped)
-	if _, _, ok := s.Drop("second"); ok {
+	if _, ok := d.Drop("second"); ok {
 		t.Fatal("still queued after being stopped")
 	}
 }

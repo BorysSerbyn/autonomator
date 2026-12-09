@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -17,7 +18,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
-func writeGapsRoutine(t testing.TB, a *App, name, front string) Runnable {
+func writeGapsRoutine(t testing.TB, a *App, name, front string) *Hook {
 	t.Helper()
 	rd := a.Layout.Routines()
 	if err := os.MkdirAll(rd, 0o700); err != nil {
@@ -44,17 +45,18 @@ func turnOn(t testing.TB, a *App, name, schedule string, since time.Time) {
 func tick(t testing.TB, a *App, j scheduler.Job, now time.Time) {
 	t.Helper()
 	j.Window = 14 * 24 * time.Hour
+	d := &dispatch.Dispatcher{Run: func(context.Context, dispatch.Due) {}, Missed: func(dispatch.Due, time.Duration) {},
+		Now: func() time.Time { return now }}
 	s := &scheduler.Scheduler{
-		StatePath: a.Layout.SchedulerState(),
-		Jobs:      func() ([]scheduler.Job, error) { return []scheduler.Job{j}, nil },
-		Run:       func(context.Context, scheduler.Job, occurrence.Occurrence, *time.Time) {},
-		Missed:    func(string, occurrence.Occurrence, time.Duration) {},
-		Now:       func() time.Time { return now },
+		StatePath:  a.Layout.SchedulerState(),
+		Jobs:       func() ([]scheduler.Job, error) { return []scheduler.Job{j}, nil },
+		Dispatcher: d,
+		Now:        func() time.Time { return now },
 	}
 	if err := s.Tick(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	s.Wait()
+	d.Wait()
 }
 
 func entryOf(t *testing.T, a *App, name string) runstatus.Routine {

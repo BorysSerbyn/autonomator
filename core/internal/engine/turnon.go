@@ -57,20 +57,15 @@ type SignInNeed struct {
 // SignInsNeeded are the sign-ins x still needs before it works: its
 // servers', its own secrets' (a program's or a hook's), and its hook's
 // watcher's.
-func (a *App) SignInsNeeded(x Runnable) []SignInNeed {
+func (a *App) SignInsNeeded(x *Hook) []SignInNeed {
 	wanted := []SignInNeed{{x.Name(), x.Store().Noun}}
-	if r, _, err := AsRoutine(x, ""); err == nil {
+	if r := x.Prompt(); r != nil {
 		for _, s := range r.Servers {
 			wanted = append(wanted, SignInNeed{s, ""})
 		}
 	}
-	if h, ok := AsHook(x); ok {
-		if h.Prompt != nil {
-			for _, s := range h.Prompt.Servers {
-				wanted = append(wanted, SignInNeed{s, ""})
-			}
-		}
-		wanted = append(wanted, SignInNeed{h.On.Watcher, watcherStore.Noun})
+	if w := x.Watcher(); w != "" {
+		wanted = append(wanted, SignInNeed{w, watcherStore.Noun})
 	}
 	var out []SignInNeed
 	signIns := a.SignIns()
@@ -85,7 +80,7 @@ func (a *App) SignInsNeeded(x Runnable) []SignInNeed {
 // NeedsTurnOn is whether turning x on (trusting it, with a hook's watcher,
 // and resuming it) has something to do: it isn't trusted; it's paused with
 // a schedule; or (a hook) it's off, or its watcher isn't trusted.
-func (a *App) NeedsTurnOn(x Runnable) bool {
+func (a *App) NeedsTurnOn(x *Hook) bool {
 	if why, err := a.Untrusted(x); err != nil || why != "" {
 		return true
 	}
@@ -93,14 +88,13 @@ func (a *App) NeedsTurnOn(x Runnable) bool {
 	if err != nil {
 		return true
 	}
-	h, isHook := AsHook(x)
-	if !isHook {
+	if x.Watcher() == "" {
 		return !c.Enabled && c.Schedule != ""
 	}
 	if !c.Enabled {
 		return true
 	}
-	w := a.HookWatcherReview(h.On.Watcher)
+	w := a.HookWatcherReview(x.Watcher())
 	return w.Watcher != nil && !w.Trusted
 }
 

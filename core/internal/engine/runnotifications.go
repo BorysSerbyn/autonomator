@@ -21,7 +21,7 @@ import (
 // serves.
 func (h *host) Notify(n pluginapi.Notice) (string, error) {
 	run := h.run.Run
-	note, err := addRunNotification(h.a.Layout, run.Routine, run.Routine != "" && h.a.IsHook(run.Routine), run.ID, n, time.Now())
+	note, err := addRunNotification(h.a.Layout, run.Routine, run.Routine != "" && func() bool { _, hook := h.a.recordOf(run.Routine); return hook }(), run.ID, n, time.Now())
 	return note.ID, err
 }
 

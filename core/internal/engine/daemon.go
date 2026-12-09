@@ -110,8 +110,9 @@ func (a *App) Daemon(ctx context.Context) error {
 		}
 	}()
 
-	// Hooks run in this daemon too: their watchers, and their runs through
-	// the dispatcher (see events.go).
+	// Routines and hooks run through one dispatcher: the scheduler's
+	// occurrences, and the events of the watchers hooks listen to (see
+	// events.go).
 	ev := newEvents(a, reload)
 	// A change to what it runs makes a pass at once. Its first pass covers
 	// a wake left from before it started.
@@ -150,55 +151,10 @@ func (a *App) Daemon(ctx context.Context) error {
 			remotes.sync(ctx, cur.Config.Remotes)
 			return jobs, nil
 		},
-		Run: func(ctx context.Context, j scheduler.Job, occ occurrence.Occurrence, queuedAt *time.Time) {
-			name := j.Name
-			// Anything that stops the routine from running is recorded as a
-			// failed run, not just logged: the occurrence is already handled.
-			fail := func(err error) {
-				logf("%s: %v", name, err)
-				run := runOutcome(occ.At, time.Now(), nil, err)
-				run.QueuedAt = queuedAt
-				recordRun(a, name, occ, run, nil)
-			}
-			cur, err := reload()
-			if err != nil {
-				fail(err)
-				return
-			}
-			x, err := cur.Find(name)
-			if err != nil {
-				fail(err)
-				return
-			}
-			if !untilFullyAwake(ctx, name) {
-				fail(errors.New("interrupted before it started (the scheduler stopped while waiting for the computer to wake fully)"))
-				return
-			}
-			logf("%s: running (due %s)", name, occ.At.Format("Mon 15:04"))
-			res, err := cur.Run(ctx, x, RunOptions{
-				Occurrence: occ, QueuedAt: queuedAt, StaleAfter: occ.At.Add(j.Staleness), Log: logWriter{name},
-			})
-			if err != nil {
-				logf("%s: failed: %v", name, err)
-				return
-			}
-			logf("%s: done [%s]", name, res.Line)
-		},
-		Queued: func(name string, occ occurrence.Occurrence, at time.Time) {
-			logf("%s: queued behind another run (due %s)", name, occ.At.Format("Mon 15:04"))
-			writeStatus(a, name, forOccurrence(runstatus.Run{StartedAt: at, QueuedAt: &at, Outcome: runstatus.OutcomeQueued}, occ))
-		},
-		Missed: func(name string, occ occurrence.Occurrence, late time.Duration) {
-			logf("%s: missed its %s occurrence (%s late)", name, occ.At.Format("Mon 15:04"), late.Round(time.Minute))
-			recordRun(a, name, occ, runstatus.Run{
-				StartedAt: occ.At, Outcome: runstatus.OutcomeMissed,
-				Reason: fmt.Sprintf("not run at %s (computer asleep or off?); %s late is past the staleness window",
-					occ.At.Format("Mon 15:04"), late.Round(time.Minute)),
-			}, nil)
-		},
+		Dispatcher: ev.disp,
 	}
 
-	go stopWaiting(ctx, a, s, ev.disp)
+	go stopWaiting(ctx, a, ev.disp)
 	go servePermissionRequests(ctx, a, ev, reload, newFollower(wake))
 
 	lastPrune := time.Time{}
@@ -240,7 +196,7 @@ func (a *App) Daemon(ctx context.Context) error {
 		case <-ctx.Done():
 			// Runs in progress were cancelled with ctx: let them record how they ended.
 			done := make(chan struct{})
-			go func() { s.Wait(); ev.stop(); remotes.stop(); close(done) }()
+			go func() { ev.stop(); remotes.stop(); close(done) }()
 			select {
 			case <-done:
 			case <-time.After(30 * time.Second):
@@ -368,7 +324,7 @@ func withGaps(a *App, setups map[string]runstatus.Setup, checked gapChecks, now 
 			was, seen := checked[x.Name()]
 			cur := gapCheck{c: c, on: fmt.Sprint(on), at: now}
 			if !seen || was.c != cur.c || was.on != cur.on || now.Sub(was.at) >= GapsRefresh {
-				if gaps, err := a.gapsOf(x.Name(), c, nil, now); err == nil {
+				if gaps, err := a.gapsOf(x, c, nil, now); err == nil {
 					s.Gaps, s.OldestGap = runstatus.GapsOf(gaps)
 					s.KeepGaps = false
 					checked[x.Name()] = cur
@@ -440,7 +396,7 @@ func scheduledJobs(a *App) ([]scheduler.Job, map[string]string, error) {
 	return jobs, problems, nil
 }
 
-func job(x Runnable, c RunConfig) scheduler.Job {
+func job(x *Hook, c RunConfig) scheduler.Job {
 	return scheduler.Job{Name: x.Name(), Enabled: c.Enabled, Schedule: c.Schedule, Staleness: c.Staleness, Parallel: !c.Queued,
 		Window: c.CatchUpWindow, StandsAlone: c.StandsAlone}
 }
@@ -506,11 +462,10 @@ func trimNL(p []byte) []byte {
 	return p
 }
 
-// stopWaiting stops runs still waiting in the scheduler's queue, or a hook's
-// in the dispatcher's, when a stop request for them comes in (runs already
-// handed over watch for it themselves): they're taken out of the queue and
-// recorded as stopped.
-func stopWaiting(ctx context.Context, a *App, s *scheduler.Scheduler, d *dispatch.Dispatcher) {
+// stopWaiting stops runs still waiting in the dispatcher's queue when a
+// stop request for them comes in (runs already handed over watch for it
+// themselves): they're taken out of the queue and recorded as stopped.
+func stopWaiting(ctx context.Context, a *App, d *dispatch.Dispatcher) {
 	t := time.NewTicker(stopPoll)
 	defer t.Stop()
 	dir := a.Layout.StopRequests()
@@ -526,14 +481,11 @@ func stopWaiting(ctx context.Context, a *App, s *scheduler.Scheduler, d *dispatc
 		}
 		for _, e := range entries {
 			name := e.Name()
-			occ, queuedAt, ok := s.Drop(name)
+			due, ok := d.Drop(name)
 			if !ok {
-				due, dropped := d.Drop(name)
-				if !dropped {
-					continue
-				}
-				occ, queuedAt = due.Occurrence, due.QueuedAt
+				continue
 			}
+			occ, queuedAt := due.Occurrence, due.QueuedAt
 			_ = os.Remove(filepath.Join(dir, name))
 			logf("%s: stopped while waiting for its turn", name)
 			now := time.Now()

@@ -15,6 +15,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/schedule"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
@@ -131,12 +132,13 @@ func newRoutinesTrustCmd() *cobra.Command {
 
 // trustRunnable reviews and trusts a routine of either kind, or a hook (with
 // --resume, also turning it on), as `routines trust` and `hooks trust` do.
-func trustRunnable(cmd *cobra.Command, a *engine.App, x engine.Runnable, yes, check, resume bool) error {
+func trustRunnable(cmd *cobra.Command, a *engine.App, x *engine.Hook, yes, check, resume bool) error {
 	name := x.Name()
-	c, err := a.RunConfig(x)
+	hc, err := a.HookConfig(x)
 	if err != nil {
 		return err
 	}
+	c := hc.RunConfig
 	f, _, err := a.TrustStore().Load()
 	if err != nil {
 		return err
@@ -145,11 +147,11 @@ func trustRunnable(cmd *cobra.Command, a *engine.App, x engine.Runnable, yes, ch
 	if err != nil {
 		return err
 	}
-	h, isHook := engine.AsHook(x)
+	isHook := x.Watcher() != ""
 	out := TrustOutput{Routine: name, Kind: x.Kind().Written(), Surface: trust.Surface{}.Normalized(), Changes: []string{}, Hook: isHook, Trigger: approval.Trigger}
 	if isHook {
-		out.Watcher = hookWatcher(a, h.On.Watcher)
-		on := a.LabeledOn(h.On)
+		out.Watcher = hookWatcher(a, x.Watcher())
+		on := a.LabeledOn(hc.On)
 		out.On = &on
 	}
 	// A hook's watcher that isn't trusted is trusted with it: one review,
@@ -191,18 +193,18 @@ func trustRunnable(cmd *cobra.Command, a *engine.App, x engine.Runnable, yes, ch
 	default:
 		// What each kind shows for review.
 		var toolsErr error
-		if r, _, err := engine.AsRoutine(x, ""); err == nil {
-			rc, _ := a.RoutineConfig(r)
-			out.Tools, toolsErr = llm.CheckTools(cmd.Context(), a.Connect(r, rc.WorkFolder, ""), r.Servers, r.Tools)
+		if r := x.Prompt(); r != nil {
+			rc, _ := a.RoutineConfig(*r)
+			out.Tools, toolsErr = llm.CheckTools(cmd.Context(), a.Connect(*r, rc.WorkFolder, ""), r.Servers, r.Tools)
 			if toolsErr != nil {
 				out.ToolsError = toolsErr.Error()
 			}
+			if isHook {
+				hookWarnings(a, *r, rc, x.Watcher(), toolsErr, &out)
+			}
 		}
-		if p, err := engine.AsProgram(x); err == nil {
-			out.Program = programInfo(a, p)
-		}
-		if isHook {
-			toolsErr = hookReview(cmd, a, h, &out)
+		if p := x.Program(); p != nil {
+			out.Program = programInfo(a, *p)
 		}
 		if !wantsJSON(cmd) {
 			describeSurface(cmd, out, toolsErr)
@@ -238,7 +240,7 @@ func trustRunnable(cmd *cobra.Command, a *engine.App, x engine.Runnable, yes, ch
 	if trustWatcher {
 		watcher = out.Watcher.review
 	}
-	if err := a.TrustWith(name, mine, h.On.Watcher, watcher); err != nil {
+	if err := a.TrustWith(name, mine, x.Watcher(), watcher); err != nil {
 		return err
 	}
 	if !out.Trusted {
@@ -387,37 +389,25 @@ func describeProgram(w io.Writer, out TrustOutput) {
 // hookReview adds what trusting a hook covers besides its action: its
 // trigger, its watcher's own trust, and the warning for an LLM hook that
 // can write and acts on outside data. It returns why its tools couldn't be
-// checked (an LLM hook's).
-func hookReview(cmd *cobra.Command, a *engine.App, h hooks.Hook, out *TrustOutput) error {
-	if h.Program != nil {
-		out.Program = programInfo(a, *h.Program)
-	}
-	if h.Prompt == nil {
-		return nil
-	}
-	r := *h.Prompt
-	rc, _ := a.RoutineConfig(r)
-	tools, err := llm.CheckTools(cmd.Context(), a.Connect(r, rc.WorkFolder, ""), r.Servers, r.Tools)
-	out.Tools = tools
-	if err != nil {
-		out.ToolsError = err.Error()
-	}
+// hookWarnings warns that a hook's prompt r (rc its settings) can write and
+// acts on data from its watcher (tools are its tools, toolsErr why they
+// couldn't be listed).
+func hookWarnings(a *engine.App, r routines.Routine, rc engine.RoutineConfig, watcher string, toolsErr error, out *TrustOutput) {
 	var writes []string
-	for _, t := range tools {
+	for _, t := range out.Tools {
 		if !t.ReadOnly {
 			writes = append(writes, t.Name)
 		}
 	}
-	if err != nil {
+	if toolsErr != nil {
 		writes = append(writes, r.Tools...) // which write is unknown: assume they may
 	}
 	writes = append(writes, a.WriteBuiltins(rc.BuiltinTools)...)
 	if len(writes) > 0 {
 		out.Warnings = append(out.Warnings, fmt.Sprintf("it can write (%s) and acts on outside event data: an event "+
 			"from %s could try to steer what it writes. Its prompt gets the data marked untrusted, but if it needn't "+
-			"write, read-only tools are safer; or let a program act on it", strings.Join(writes, ", "), h.On.Watcher))
+			"write, read-only tools are safer; or let a program act on it", strings.Join(writes, ", "), watcher))
 	}
-	return err
 }
 
 // hookWatcher is a hook's watcher as the hook's review shows it (the

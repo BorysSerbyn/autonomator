@@ -52,7 +52,7 @@ func ifTrustedFlag(cmd *cobra.Command, v *bool) {
 
 const ifTrustedName = "if-trusted"
 
-func resumable(a *engine.App, x engine.Runnable, mustBeTrusted bool) error {
+func resumable(a *engine.App, x *engine.Hook, mustBeTrusted bool) error {
 	if !mustBeTrusted {
 		return nil
 	}
@@ -67,7 +67,7 @@ func resumable(a *engine.App, x engine.Runnable, mustBeTrusted bool) error {
 }
 
 // setEnabled pauses or resumes a routine of either kind, or a hook.
-func setEnabled(cmd *cobra.Command, x engine.Runnable, on bool) (RoutineChange, error) {
+func setEnabled(cmd *cobra.Command, x *engine.Hook, on bool) (RoutineChange, error) {
 	st, err := settingsStore(cmd)
 	if err != nil {
 		return RoutineChange{}, err
@@ -75,6 +75,5 @@ func setEnabled(cmd *cobra.Command, x engine.Runnable, on bool) (RoutineChange, 
 	if _, err := st.Set(x.Store().Key(x.Name(), "enabled"), fmt.Sprint(on)); err != nil {
 		return RoutineChange{}, err
 	}
-	_, hook := engine.AsHook(x)
-	return RoutineChange{Routine: x.Name(), Kind: x.Kind().Written(), Path: x.Path(), Enabled: &on, Hook: hook}, nil
+	return RoutineChange{Routine: x.Name(), Kind: x.Kind().Written(), Path: x.Path(), Enabled: &on, Hook: x.Watcher() != ""}, nil
 }

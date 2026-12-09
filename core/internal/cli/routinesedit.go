@@ -358,7 +358,7 @@ func newRoutinesCheckCmd() *cobra.Command {
 		Args:        cobra.MaximumNArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			var rows []RoutineCheck
-			add := func(x engine.Runnable) {
+			add := func(x *engine.Hook) {
 				row := RoutineCheck{Routine: x.Name(), Kind: x.Kind().Written()}
 				rd := a.Assess(x)
 				rd.Check(cmd.Context(), a, x)

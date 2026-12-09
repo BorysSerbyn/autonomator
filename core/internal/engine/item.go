@@ -20,20 +20,10 @@ import (
 // Item is anything kept in one of the app's folders: an LLM routine, a
 // program, a hook or a watcher. What they share goes through it: names
 // unique across them, finding, trusting, pausing and deleting them, their
-// settings, permissions and secrets. Routines and hooks run (Runnable); a
+// settings, permissions and secrets. Routines and hooks run (Hook); a
 // watcher is how hooks hear events, and is only an Item.
 type Item interface {
-	Name() string
-	// Path is its file: a prompt, or a description file.
-	Path() string
-	Description() string
-	// Source is its file as written.
-	Source() string
-	// Settings are its own settings (<group>.<name>.<field>), with defaults
-	// from its file.
-	Settings() []settings.Setting
-	// Store is the folder it's kept in.
-	Store() *Store
+	file
 	// approval is what trusting it approves, as it is now.
 	approval(a *App) (trust.Approval, error)
 	// needs are the permissions it needs, with what declares each.
@@ -190,7 +180,7 @@ func init() {
 		return w.Path, err
 	}
 	programStore.load = folderLoad(programStore, programs.In, func(Layout) func(programs.Program) Item {
-		return func(p programs.Program) Item { return &program{p: p} }
+		return func(p programs.Program) Item { return routineOf(&program{p: p}) }
 	})
 	llmStore.load = func(l Layout) ([]Item, []Broken, error) {
 		set, err := routines.Load(l.Routines())
@@ -199,7 +189,7 @@ func init() {
 		}
 		var out []Item
 		for _, r := range set.Routines {
-			out = append(out, &llmRoutine{r: r, set: set})
+			out = append(out, routineOf(&llmRoutine{r: r, set: set}))
 		}
 		var broken []Broken
 		for _, e := range set.Errors {
@@ -268,7 +258,7 @@ func (a *App) group(g string) ([]Item, []Broken, error) {
 	kept := all[:0]
 	for _, x := range all {
 		kind := x.Store().Kind
-		if r, ok := x.(Runnable); ok {
+		if r, ok := x.(*Hook); ok {
 			kind = r.Kind()
 		}
 		if count[x.Name()] > 1 {
@@ -348,12 +338,12 @@ func (a *App) FindItem(name string) (Item, error) {
 
 // FindAny is the routine, program or hook named name: what commands that
 // take any of them (pause, resume, trust, stop) find.
-func (a *App) FindAny(name string) (Runnable, error) {
+func (a *App) FindAny(name string) (*Hook, error) {
 	g := GroupRoutines
 	if hookStore.Exists(a.Layout, name) {
 		g = GroupHooks
 	}
-	return findAs[Runnable](a, g, name)
+	return findAs[*Hook](a, g, name)
 }
 
 // findAs is find's item as a T.
@@ -475,8 +465,3 @@ func (l Layout) SettingsStore() (st settings.Store, skipped []Broken, err error)
 
 // WatcherItem is w as an Item.
 func WatcherItem(w watchers.Watcher) Item { return &watcher{w: w} }
-
-func fileExists(dir, name string) bool {
-	_, err := os.Stat(filepath.Join(dir, name))
-	return err == nil
-}

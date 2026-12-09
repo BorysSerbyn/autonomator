@@ -36,7 +36,7 @@ type RunOptions struct {
 }
 
 // CheckRun is why x can't run now (its trust), before it's started.
-func (a *App) CheckRun(x Runnable, dryRun bool) error {
+func (a *App) CheckRun(x *Hook, dryRun bool) error {
 	if p := a.NoModel(); p != nil && x.Kind() == KindLLM {
 		return p.Err()
 	}
@@ -64,7 +64,7 @@ func (a *App) CheckRun(x Runnable, dryRun bool) error {
 // nothing. What's the same for every kind is here: trust, its turn,
 // staleness, the usage limit, keeping awake, stopping, the timeout and the
 // records; the kind runs it.
-func (a *App) Run(ctx context.Context, x Runnable, o RunOptions) (*RunResult, error) {
+func (a *App) Run(ctx context.Context, x *Hook, o RunOptions) (*RunResult, error) {
 	called := time.Now()
 	name := x.Name()
 	occ := o.Occurrence
@@ -224,10 +224,11 @@ func saveRun(a *App, name string, occ occurrence.Occurrence, run runstatus.Run, 
 	if status {
 		writeStatus(a, name, run)
 	}
+	kind, hook := a.recordOf(name)
 	e := history.Entry{
-		ID: run.ID, Routine: name, Kind: a.kindOf(name).Written(), Trigger: occ.Trigger, TriggerID: occ.ID, For: run.For,
+		ID: run.ID, Routine: name, Kind: kind.Written(), Trigger: occ.Trigger, TriggerID: occ.ID, For: run.For,
 		SessionID: run.SessionID, Folder: run.Folder, StartedAt: run.StartedAt, FinishedAt: run.FinishedAt,
-		Outcome: run.Outcome, Reason: run.Reason, Hook: a.IsHook(name), Events: hooks.EventsOf(occ),
+		Outcome: run.Outcome, Reason: run.Reason, Hook: hook, Events: hooks.EventsOf(occ),
 		Occurrence: occurrenceOf(occ),
 	}
 	if res != nil {
@@ -270,10 +271,25 @@ func runOutcome(started, finished time.Time, res *RunResult, runErr error) runst
 	return run
 }
 
+// recordOf is how name's runs are recorded: its kind, and whether it's a
+// hook (it runs on a watcher's events), as installed; one that doesn't
+// load, as the folder it's in says.
+func (a *App) recordOf(name string) (Kind, bool) {
+	if x, err := a.FindAny(name); err == nil {
+		return x.Kind(), x.Watcher() != ""
+	}
+	for _, s := range stores {
+		if s.Exists(a.Layout, name) {
+			return s.Kind, s == hookStore
+		}
+	}
+	return KindLLM, false
+}
+
 // writeStatus records a routine's (or a hook's) run in run status.
 func writeStatus(a *App, name string, run runstatus.Run) {
 	record := runstatus.Record
-	if a.IsHook(name) {
+	if _, hook := a.recordOf(name); hook {
 		record = runstatus.RecordHook
 	}
 	if err := record(a.Layout.RunStatus(), name, run, time.Now()); err != nil {
@@ -304,14 +320,15 @@ func newSessionID() string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
 }
 
-// overBudget is why a scheduled run doesn't start: LLM usage is past the
-// usage limit ("" when it isn't). Runs started by hand go ahead, with a warning.
+// overBudget is why a run its trigger started (a schedule's or an event's)
+// doesn't start: LLM usage is past the usage limit ("" when it isn't). Runs
+// started by hand, and catch-ups, go ahead, with a warning.
 func overBudget(ctx context.Context, a *App, occ occurrence.Occurrence, log io.Writer, now time.Time) (string, error) {
 	r, err := a.Usage(ctx, now)
 	if err != nil || !r.Over {
 		return "", err
 	}
-	if occ.Trigger == occurrence.Schedule {
+	if occ.Trigger == occurrence.Schedule || occ.Trigger == occurrence.Event {
 		return r.Reason, nil
 	}
 	if log != nil {

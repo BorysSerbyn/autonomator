@@ -34,19 +34,16 @@ type NeededApp struct {
 
 // allowedTools are the tools x allows (an LLM routine's, or a hook's
 // prompt's); a program allows none.
-func allowedTools(x Runnable) []string {
-	switch v := x.(type) {
-	case *llmRoutine:
-		return v.r.Tools
-	case *hook:
-		return allowedTools(v.action)
+func allowedTools(x *Hook) []string {
+	if r := x.Prompt(); r != nil {
+		return r.Tools
 	}
 	return nil
 }
 
 // usesApp is whether x needs app: always, unless the app is only for some
 // tools and x allows none of them.
-func usesApp(x Runnable, app pluginapi.App) bool {
+func usesApp(x *Hook, app pluginapi.App) bool {
 	if len(app.Tools) == 0 {
 		return true
 	}
@@ -98,7 +95,7 @@ func (a *App) NeededApps() ([]NeededApp, error) {
 }
 
 // isOn reports whether x runs by itself: enabled and trusted.
-func (a *App) isOn(x Runnable) bool {
+func (a *App) isOn(x *Hook) bool {
 	cfg, err := x.runConfig(a)
 	if err != nil || !cfg.Enabled {
 		return false

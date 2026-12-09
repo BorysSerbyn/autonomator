@@ -1,10 +1,10 @@
-// Package dispatch runs occurrences of triggers: sources (watchers' events
-// today; the scheduler's occurrences once it's moved here) submit what's due, and
-// the dispatcher runs each target for it, taking turns as runs must. It's pure
-// policy, like the scheduler: it knows staleness, turns and batching, and
-// calls back to run a target or record one that went stale.
+// Package dispatch runs occurrences of triggers: sources (the scheduler's
+// clock, watchers' events) submit what's due, and the dispatcher runs each
+// target for it, taking turns as runs must. It's pure policy: it knows
+// staleness, turns and batching, and calls back to run a target or record
+// one that went stale.
 //
-// Semantics, the same as the scheduler's:
+// Semantics:
 //   - A target never overlaps itself: an occurrence for a target that's
 //     running (or waiting) waits behind it, in order, up to MaxPending;
 //     one past that is dropped as stale.
@@ -92,27 +92,34 @@ func (d *Dispatcher) target(name string) *target {
 
 // Submit hands over a due: it runs now (or takes its turn in the queue), or
 // waits behind the target's run going on. ctx is what runs get.
-func (d *Dispatcher) Submit(ctx context.Context, due Due) {
-	var missed *Due
-	var queued []*Due
+func (d *Dispatcher) Submit(ctx context.Context, due Due) { d.SubmitAll(ctx, []Due{due}) }
+
+// SubmitAll hands over dues at once, under one lock, in their order: what
+// a source found due together takes its turns together (those after the
+// first queued one wait behind it).
+func (d *Dispatcher) SubmitAll(ctx context.Context, dues []Due) {
+	var missed, queued []*Due
 	d.mu.Lock()
-	t := d.target(due.Target)
-	switch {
-	case due.Merge != nil && t.queued != nil:
-		t.queued.Occurrence = due.Merge(t.queued.Occurrence, due.Occurrence)
-	case due.Merge != nil && len(t.pending) > 0:
-		last := t.pending[len(t.pending)-1]
-		last.Occurrence = due.Merge(last.Occurrence, due.Occurrence)
-	case t.busy && len(t.pending) >= MaxPending:
-		missed = &due
-	case t.busy:
-		t.pending = append(t.pending, &due)
-	default:
-		queued = d.start(ctx, t, &due, false)
+	for i := range dues {
+		due := &dues[i]
+		t := d.target(due.Target)
+		switch {
+		case due.Merge != nil && t.queued != nil:
+			t.queued.Occurrence = due.Merge(t.queued.Occurrence, due.Occurrence)
+		case due.Merge != nil && len(t.pending) > 0:
+			last := t.pending[len(t.pending)-1]
+			last.Occurrence = due.Merge(last.Occurrence, due.Occurrence)
+		case t.busy && len(t.pending) >= MaxPending:
+			missed = append(missed, due)
+		case t.busy:
+			t.pending = append(t.pending, due)
+		default:
+			queued = append(queued, d.start(ctx, t, due, false)...)
+		}
 	}
 	d.mu.Unlock()
-	if missed != nil {
-		d.Missed(*missed, d.now().Sub(missed.Occurrence.At))
+	for _, m := range missed {
+		d.Missed(*m, d.now().Sub(m.Occurrence.At))
 	}
 	d.announce(queued)
 }
@@ -124,10 +131,16 @@ func (d *Dispatcher) Submit(ctx context.Context, due Due) {
 func (d *Dispatcher) start(ctx context.Context, t *target, due *Due, ownTurn bool) []*Due {
 	t.busy = true
 	if due.Parallel {
+		// It starts at once: its staleness is checked as it's handed over.
+		late, stale := occurrence.Stale(due.Occurrence.At, d.now(), due.Staleness)
 		d.runs.Add(1)
 		go func() {
 			defer d.runs.Done()
-			d.runOne(ctx, due)
+			if stale {
+				d.Missed(*due, late)
+			} else {
+				d.Run(ctx, *due)
+			}
 			d.finished(ctx, due.Target, false)
 		}()
 		return nil

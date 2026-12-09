@@ -102,7 +102,7 @@ func (a *App) TrustProblem(x Item) (why string, changed bool, err error) {
 }
 
 // RunConfig is the settings x has whatever its kind.
-func (a *App) RunConfig(x Runnable) (RunConfig, error) { return x.runConfig(a) }
+func (a *App) RunConfig(x *Hook) (RunConfig, error) { return x.runConfig(a) }
 
 // recordTrustedPermissions records the permissions that what was trusted
 // before permissions were declared needs now: it already needed them when

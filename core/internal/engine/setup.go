@@ -283,7 +283,7 @@ func (a *App) MCPStep() (SetupStep, bool, error) {
 
 // loadedRoutine is a routine of either kind whose settings resolve.
 type loadedRoutine struct {
-	Runnable
+	*Hook
 	cfg RunConfig
 }
 
@@ -429,13 +429,12 @@ func (a *App) hookTurnOnSteps() []SetupStep {
 		if rd.ConfigErr != nil {
 			continue
 		}
-		h, _ := AsHook(x)
 		var why []string
 		if rd.Untrusted != "" {
 			why = append(why, rd.Untrusted)
 		}
-		if w := a.HookWatcherReview(h.On.Watcher); w.Watcher != nil && !w.Trusted {
-			why = append(why, "its watcher "+h.On.Watcher+" isn't trusted ("+w.Untrusted+")")
+		if w := a.HookWatcherReview(x.Watcher()); w.Watcher != nil && !w.Trusted {
+			why = append(why, "its watcher "+x.Watcher()+" isn't trusted ("+w.Untrusted+")")
 		}
 		if len(why) == 0 {
 			continue

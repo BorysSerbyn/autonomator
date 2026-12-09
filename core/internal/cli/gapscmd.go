@@ -26,11 +26,11 @@ type Dismissed struct {
 }
 
 // gapsTarget is what the gaps commands act on: a routine, or (hook) a hook.
-func gapsTarget(hook bool) (what, group string, find func(*engine.App, string) (engine.Runnable, error)) {
+func gapsTarget(hook bool) (what, group string, find func(*engine.App, string) (*engine.Hook, error)) {
 	if hook {
-		return "hook", "hooks", func(a *engine.App, name string) (engine.Runnable, error) { return a.FindHook(name) }
+		return "hook", "hooks", func(a *engine.App, name string) (*engine.Hook, error) { return a.FindHook(name) }
 	}
-	return "routine", "routines", func(a *engine.App, name string) (engine.Runnable, error) { return a.Find(name) }
+	return "routine", "routines", func(a *engine.App, name string) (*engine.Hook, error) { return a.Find(name) }
 }
 
 // newDismissCmd is `routines dismiss` (hook: `hooks dismiss`): closes a gap,
@@ -235,7 +235,7 @@ func catchUpText(out CatchUpOutput) string {
 }
 
 // gapList is x's gaps for its detail, none when its runs supersede.
-func gapList(cmd *cobra.Command, a *engine.App, x engine.Runnable) []runstatus.Gap {
+func gapList(cmd *cobra.Command, a *engine.App, x *engine.Hook) []runstatus.Gap {
 	gaps, err := a.Gaps(x, time.Now())
 	if err != nil {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s: gaps: %v\n", x.Name(), err)

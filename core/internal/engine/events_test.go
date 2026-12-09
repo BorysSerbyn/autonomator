@@ -5,6 +5,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -388,5 +389,35 @@ func TestBatching(t *testing.T) {
 	}
 	if got := ids(m.jobs[1]); !slices.Equal(got, []string{"2", "3", "4"}) {
 		t.Fatalf("the batch: %v", got)
+	}
+}
+
+// A hook whose run can't start (it doesn't load when its turn comes)
+// records a failed run: its event is already handled.
+func TestHookThatCantStartRecordsFailure(t *testing.T) {
+	a := testApp(t)
+	addWatcher(t, a, "cal", "executable: ./watch\nmode: stream\n", "exec sleep 30\n")
+	addHook(t, a, "open-meet", hooks.DescriptionFile, recordingHook, "cat >> got.jsonl\n")
+	e := newEvents(a, func() (*App, error) { return nil, errors.New("config.yaml is broken") })
+	e.run(context.Background(), dueFor("open-meet", watchers.Event{ID: "1", Type: "meeting.started", At: time.Now(), Watcher: "cal"}))
+	runs, _ := history.List(a.Layout.History(), history.Filter{Routine: "open-meet"})
+	if len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeFailed || !strings.Contains(runs[0].Reason, "config.yaml is broken") || !runs[0].Hook {
+		t.Fatalf("runs %+v", runs)
+	}
+}
+
+// Every occurrence that isn't run is recorded as missed, once, whether runs
+// stand alone or supersede.
+func TestMissedRecordedOnce(t *testing.T) {
+	a := testApp(t)
+	addWatcher(t, a, "cal", "executable: ./watch\nmode: stream\n", "exec sleep 30\n")
+	addHook(t, a, "open-meet", hooks.DescriptionFile, recordingHook, "cat >> got.jsonl\n")
+	e := newEvents(a, func() (*App, error) { return a, nil })
+	d := dueFor("open-meet", watchers.Event{ID: "1", Type: "meeting.started", At: time.Now().Add(-2 * time.Hour), Watcher: "cal"})
+	e.missed(d, 2*time.Hour)
+	e.missed(d, 2*time.Hour)
+	runs, _ := history.List(a.Layout.History(), history.Filter{Routine: "open-meet"})
+	if len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeMissed || !strings.Contains(runs[0].Reason, "past its staleness") {
+		t.Fatalf("runs %+v", runs)
 	}
 }

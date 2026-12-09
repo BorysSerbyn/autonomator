@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
@@ -351,17 +351,18 @@ func UpdateWatcher(t *testing.T, a *engine.App, name, desc, body string) {
 // scheduler does: its schedule's occurrences since are its own.
 func TurnOn(t *testing.T, a *engine.App, name, schedule string, since time.Time) {
 	t.Helper()
+	d := &dispatch.Dispatcher{Run: func(context.Context, dispatch.Due) {}, Missed: func(dispatch.Due, time.Duration) {},
+		Now: func() time.Time { return since }}
 	s := &scheduler.Scheduler{
 		StatePath: a.Layout.SchedulerState(),
 		Jobs: func() ([]scheduler.Job, error) {
 			return []scheduler.Job{{Name: name, Schedule: schedule, Enabled: true, Window: 14 * 24 * time.Hour, StandsAlone: true}}, nil
 		},
-		Run:    func(context.Context, scheduler.Job, occurrence.Occurrence, *time.Time) {},
-		Missed: func(string, occurrence.Occurrence, time.Duration) {},
-		Now:    func() time.Time { return since },
+		Dispatcher: d,
+		Now:        func() time.Time { return since },
 	}
 	if err := s.Tick(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	s.Wait()
+	d.Wait()
 }
