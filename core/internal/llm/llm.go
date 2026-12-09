@@ -221,19 +221,34 @@ func modelBackends() []string {
 }
 
 // Unsupported answers zero for each capability a backend lacks, embedded.
-type Unsupported = unsupported
+type Unsupported struct{}
 
-type unsupported struct{}
+// Info is nothing said.
+func (Unsupported) Info() Info { return Info{} }
 
-func (unsupported) Info() Info                                       { return Info{} }
-func (unsupported) CheckBuiltins([]string) error                     { return nil }
-func (unsupported) Ready() (problem, signIn string)                  { return "", "" }
-func (unsupported) ModelProblem(string) *Problem                     { return nil }
-func (unsupported) ReachModel(context.Context, string) *Problem      { return nil }
-func (unsupported) Usage() string                                    { return usage.KindNone }
-func (unsupported) PlanUsage(context.Context) ([]usage.Limit, error) { return nil, nil }
-func (unsupported) Keys() []Key                                      { return nil }
-func (unsupported) MCP() (MCPConfig, bool)                           { return MCPConfig{}, false }
+// CheckBuiltins checks nothing.
+func (Unsupported) CheckBuiltins([]string) error { return nil }
+
+// Ready is nothing in the way.
+func (Unsupported) Ready() (problem, signIn string) { return "", "" }
+
+// ModelProblem is none.
+func (Unsupported) ModelProblem(string) *Problem { return nil }
+
+// ReachModel reaches nothing.
+func (Unsupported) ReachModel(context.Context, string) *Problem { return nil }
+
+// Usage is no usage limit.
+func (Unsupported) Usage() string { return usage.KindNone }
+
+// PlanUsage is no plan.
+func (Unsupported) PlanUsage(context.Context) ([]usage.Limit, error) { return nil, nil }
+
+// Keys are none.
+func (Unsupported) Keys() []Key { return nil }
+
+// MCP is no agent CLI.
+func (Unsupported) MCP() (MCPConfig, bool) { return MCPConfig{}, false }
 
 type none struct{ Unsupported }
 
