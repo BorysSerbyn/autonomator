@@ -87,8 +87,11 @@ func (w *Watcher) Load() {
 // changed (a hook's problem is its watcher's state).
 func (w *Watcher) Update(s *cli.RunStatus) {
 	changed := !sameHooks(w.status, s)
+	shown := shownChanged(w.status, s, w.now())
 	w.status = s
-	w.refresh()
+	if shown {
+		w.refresh()
+	}
 	if changed {
 		w.Load()
 	}
@@ -261,7 +264,7 @@ func (w *Watcher) header() fyne.CanvasObject {
 	}
 	var buttons []*widget.Button
 	if d := w.detail; d != nil {
-		buttons = append(buttons, offer(toggle(w.can, w.pending, w.trust, w.setPaused), !w.can("turn-on") || w.review != nil))
+		buttons = append(buttons, offer(toggle(w.can, w.pending, w.pending.title("Turn On", "trust"), w.trust, w.setPaused), !w.can("turn-on") || w.review != nil))
 	}
 	buttons = append(buttons, offer(widget.NewButtonWithIcon("Delete…", theme.DeleteIcon(), w.askDelete), w.can("delete")))
 	return container.NewBorder(nil, nil, nil, container.NewCenter(buttonRow(buttons, w.pending.busy() || w.detail == nil)), title)
@@ -387,7 +390,7 @@ func (w *Watcher) access() []fyne.CanvasObject {
 		objects = append(objects, padded(0, 8, rowInset, rowInset, container.NewHBox(spinner(), quiet("Reading what it runs…"))))
 	}
 	if w.can("turn-on") {
-		objects = append(objects, divider(), padded(4, 4, rowInset, rowInset, secondary("Turning on a hook that listens to it trusts it too; Turn On… trusts it alone.")))
+		objects = append(objects, divider(), padded(4, 4, rowInset, rowInset, secondary("Turning on a hook that listens to it trusts it too; Turn On trusts it alone.")))
 	}
 	return objects
 }

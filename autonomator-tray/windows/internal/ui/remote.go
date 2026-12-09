@@ -105,10 +105,12 @@ func buttonRow(buttons []*widget.Button, busy bool) fyne.CanvasObject {
 	return row
 }
 
-func toggle(can func(string) bool, p *pendingAction, turnOn func(), paused func(bool)) *widget.Button {
+// toggle is Turn On (titled turnOn's way: with an ellipsis when a review
+// follows), Resume or Pause, as the core offers.
+func toggle(can func(string) bool, p *pendingAction, title string, turnOn func(), paused func(bool)) *widget.Button {
 	switch {
 	case can("turn-on"):
-		on := widget.NewButtonWithIcon("Turn On…", theme.ConfirmIcon(), turnOn)
+		on := widget.NewButtonWithIcon(title, theme.ConfirmIcon(), turnOn)
 		on.Importance = widget.HighImportance
 		return on
 	case can("resume"):

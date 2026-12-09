@@ -1,4 +1,5 @@
 import AutonomatorUICore
+import Combine
 import SwiftUI
 
 /// Every routine (`routines list`) with its state from run status: what the
@@ -10,11 +11,17 @@ final class RoutinesModel: ObservableObject {
     @Published var loadError: String?
     @Published var loaded = false
     let cli: CLI
+    /// Turn On on a row with nothing to trust.
+    let turning: ListTurnOn
+    private var turningChanges: AnyCancellable?
     private var generation = 0
 
     init(cli: CLI, status: RunStatus?) {
         self.cli = cli
         self.status = status
+        turning = ListTurnOn(kind: .routine, cli: cli)
+        turning.done = { [weak self] in self?.load() }
+        turningChanges = turning.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
     }
 
     func load() {
@@ -49,7 +56,7 @@ final class RoutinesModel: ObservableObject {
 struct RoutinesListView: View {
     @ObservedObject var model: RoutinesModel
     let openRoutine: (String) -> Void
-    /// Opens a routine's window on its Turn On review.
+    /// Opens a routine's window on its Turn On… review.
     let turnOn: (String) -> Void
 
     var body: some View {
@@ -62,6 +69,7 @@ struct RoutinesListView: View {
                         message: "The scheduler isn't updating its status, so what's shown may be out of date.",
                         systemImage: "exclamationmark.triangle.fill", tint: .red)
                 }
+                TurnOnError(turning: model.turning)
                 if let error = model.loadError {
                     Banner(
                         title: "Couldn't read the routines", message: error, systemImage: "xmark.octagon.fill",
@@ -95,7 +103,9 @@ struct RoutinesListView: View {
                 openRoutine(routine.name)
             }
             if routine.can("turn-on") {
-                TurnOnButton { turnOn(routine.name) }
+                TurnOnButton(trusted: routine.trusted, turning: model.turning, name: routine.name) {
+                    turnOn(routine.name)
+                }
             }
         }
     }
@@ -171,15 +181,33 @@ struct RoutineListRow: View {
     }
 }
 
-/// Turn On… on a list's row: opens the window on its review.
+/// Turn On on a list's row: one with nothing to trust turns on in place;
+/// Turn On… opens the window on its review.
 struct TurnOnButton: View {
-    let action: () -> Void
+    let trusted: Bool
+    let turning: ListTurnOn
+    let name: String
+    let review: () -> Void
 
     var body: some View {
-        Button("Turn On…", action: action)
-            .buttonStyle(.borderedProminent)
-            .controlSize(.small)
-            .padding(.trailing, SettingsMetrics.rowInset)
-            .help("Review it, then turn it on")
+        Button(TurnOn.title(trusted: trusted)) {
+            if trusted { Task { await turning.start(name) } } else { review() }
+        }
+        .buttonStyle(.borderedProminent)
+        .controlSize(.small)
+        .disabled(turning.working == name)
+        .padding(.trailing, SettingsMetrics.rowInset)
+        .help(trusted ? "Turn it on: it has nothing new to trust" : "Review it, then turn it on")
+    }
+}
+
+/// Why a list's Turn On couldn't.
+struct TurnOnError: View {
+    let turning: ListTurnOn
+
+    var body: some View {
+        if let error = turning.error {
+            Banner(title: error, message: nil, systemImage: "xmark.octagon.fill", tint: .red)
+        }
     }
 }

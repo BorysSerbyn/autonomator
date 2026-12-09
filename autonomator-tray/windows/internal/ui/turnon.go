@@ -9,24 +9,32 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 )
 
-// turnOn is turning something on (an LLM routine, a program, a hook): one
-// review, read from `trust --check`, and one confirm, `trust --yes
-// --resume` (a hook's also trusts its watcher), with the sign-ins the
-// review says are still needed done from it. Every failure shows in it:
-// nothing fails silently. It mirrors autonomator-ui's TurnOn and TurnOnSheet;
-// a window shows it above its tabs while it's open.
+// turnOn is turning something on (an LLM routine, a program, a hook):
+// `trust --yes --resume` (a hook's also trusts its watcher). Trusted, that's
+// only resuming, done at once; otherwise it's confirmed in one review, read
+// from `trust --check`, in a dialog over the window, with the sign-ins the
+// review says are still needed done from it. Every failure shows in the
+// review: nothing fails silently. It mirrors autonomator-ui's TurnOn and
+// TurnOnSheet.
 type turnOn struct {
 	cli   cli.CLI
 	async Async
+	win   fyne.Window
 	name  string
 	hook  bool
-	// summary is what it does, in a line (the window's); redraw draws the
-	// window again; turnedOn reads it again once it's on.
+	// trusted is whether there's nothing to trust (the window's detail
+	// says); summary is what it does, in a line; redraw draws the window
+	// again; turnedOn reads it again once it's on.
+	trusted  func() bool
 	summary  func() string
 	redraw   func()
 	turnedOn func()
 
+	// showing is whether the review shows, in dialog, with its one confirm
+	// (kept across redraws, so a click on it is never lost).
 	showing     bool
+	dialog      *modal
+	confirmB    *widget.Button
 	review      *cli.TrustOutput
 	loadError   string
 	working     bool
@@ -40,10 +48,53 @@ type turnOn struct {
 	polling bool
 }
 
-func newTurnOn(c cli.CLI, async Async, name string, hook bool, summary func() string, redraw, turnedOn func()) *turnOn {
-	t := &turnOn{cli: c, async: async, name: name, hook: hook, summary: summary, redraw: redraw, turnedOn: turnedOn}
-	t.granter = newGranter(c, async, redraw, t.load)
+func newTurnOn(c cli.CLI, async Async, win fyne.Window, name string, hook bool, trusted func() bool, summary func() string, redraw, turnedOn func()) *turnOn {
+	t := &turnOn{cli: c, async: async, win: win, name: name, hook: hook, trusted: trusted, summary: summary, redraw: redraw, turnedOn: turnedOn}
+	t.granter = newGranter(c, async, t.update, t.load)
 	return t
+}
+
+// title is its button's: Turn On, or Turn On… when a review follows.
+func (t *turnOn) title() string {
+	switch {
+	case t.working && !t.showing:
+		return "Turning On…"
+	case t.trusted():
+		return "Turn On"
+	}
+	return "Turn On…"
+}
+
+// update draws the window and an open review again.
+func (t *turnOn) update() {
+	t.redraw()
+	if t.dialog == nil {
+		return
+	}
+	t.dialog.show(t.view())
+	title := "Trust and Turn On"
+	if t.review != nil {
+		title = t.review.ConfirmTitle()
+	}
+	t.confirmB.SetText(title)
+	if t.review == nil || t.working {
+		t.confirmB.Disable()
+	} else {
+		t.confirmB.Enable()
+	}
+}
+
+// open shows the review, read afresh.
+func (t *turnOn) open() {
+	if t.dialog == nil {
+		t.showing = true
+		t.confirmB = widget.NewButton("Trust and Turn On", t.confirm)
+		t.confirmB.Importance = widget.HighImportance
+		t.dialog = showModal(t.win, "Turn on "+t.name, []fyne.CanvasObject{widget.NewButton("Cancel", t.cancel), t.confirmB},
+			func() { t.showing, t.dialog = false, nil })
+	}
+	t.load()
+	t.update()
 }
 
 // waitingForPermission is whether the review shows a permission that isn't
@@ -76,15 +127,28 @@ func (t *turnOn) poll() {
 	}, t.load)
 }
 
-// start is Turn On…: the review shows, read afresh.
+// start is Turn On: at once when there's nothing to trust, else its review.
 func (t *turnOn) start() {
-	t.showing, t.err = true, ""
-	t.load()
-	t.redraw()
+	t.err = ""
+	if t.trusted() {
+		t.confirm()
+		return
+	}
+	t.open()
+}
+
+// review opens the review when there's something to trust (a window opened
+// to turn it on): resuming waits for a click.
+func (t *turnOn) startReview() {
+	if !t.trusted() {
+		t.start()
+	}
 }
 
 func (t *turnOn) cancel() {
-	t.showing = false
+	if t.dialog != nil {
+		t.dialog.hide()
+	}
 	t.redraw()
 }
 
@@ -108,16 +172,16 @@ func (t *turnOn) load() {
 					t.poll()
 				}
 			}
-			t.redraw()
+			t.update()
 		}
 	})
 }
 
 // confirm trusts what the review showed and turns it on; the review closes
-// once it's on, and why it couldn't stays in it.
+// once it's on, and why it couldn't shows in it (opened, if it wasn't).
 func (t *turnOn) confirm() {
 	t.working, t.err = true, ""
-	t.redraw()
+	t.update()
 	t.async(func() func() {
 		var err error
 		if t.hook {
@@ -129,10 +193,14 @@ func (t *turnOn) confirm() {
 			t.working = false
 			if err != nil {
 				t.err = err.Error()
-			} else {
-				t.showing, t.review = false, nil
-				t.turnedOn()
+				t.open()
+				return
 			}
+			t.review = nil
+			if t.dialog != nil {
+				t.dialog.hide()
+			}
+			t.turnedOn()
 			t.redraw()
 		}
 	})
@@ -142,7 +210,7 @@ func (t *turnOn) confirm() {
 // <name> --browser`, waiting while I do), then reads the review again.
 func (t *turnOn) signIn(name, kind string) {
 	t.signingIn = name
-	t.redraw()
+	t.update()
 	t.async(func() func() {
 		err := t.cli.SignIn(name, kind)
 		return func() {
@@ -151,16 +219,15 @@ func (t *turnOn) signIn(name, kind string) {
 				t.signInError = err.Error()
 			}
 			t.load()
-			t.redraw()
+			t.update()
 		}
 	})
 }
 
 // view is the review: what it does in a line, what to weigh, what it still
-// needs before it works, its details folded underneath, and Cancel and the
-// one confirm.
+// needs before it works, and its details folded underneath.
 func (t *turnOn) view() fyne.CanvasObject {
-	objects := []fyne.CanvasObject{cardTitle("Turn on " + t.name), divider()}
+	var objects []fyne.CanvasObject
 	inset := func(o fyne.CanvasObject) fyne.CanvasObject { return padded(2, 2, rowInset-8, rowInset-8, o) }
 	if s := t.summary(); s != "" {
 		objects = append(objects, inset(text(s)))
@@ -215,7 +282,7 @@ func (t *turnOn) view() fyne.CanvasObject {
 		}
 		objects = append(objects, newDisclosure(t.detailsOpen, false, func() {
 			t.detailsOpen = !t.detailsOpen
-			t.redraw()
+			t.update()
 		}, widget.NewLabel("Details")))
 		if t.detailsOpen {
 			details := trustReview(*r, "", "", nil, false, nil)
@@ -241,20 +308,8 @@ func (t *turnOn) view() fyne.CanvasObject {
 			objects = append(objects, padded(4, 0, rowInset-8, rowInset-8, l))
 		}
 	}
-	title := "Trust and Turn On"
-	if r != nil {
-		title = r.ConfirmTitle()
-	}
-	confirm := widget.NewButton(title, t.confirm)
-	confirm.Importance = widget.HighImportance
-	if r == nil || t.working {
-		confirm.Disable()
-	}
-	var status fyne.CanvasObject = container.NewHBox()
 	if t.working {
-		status = spinner()
+		objects = append(objects, container.NewHBox(spinner(), quiet("Turning it on…")))
 	}
-	objects = append(objects, divider(), padded(4, 8, rowInset-8, rowInset-8,
-		container.NewBorder(nil, nil, status, container.NewHBox(widget.NewButton("Cancel", t.cancel), confirm))))
-	return card(false, objects...)
+	return container.NewVBox(objects...)
 }

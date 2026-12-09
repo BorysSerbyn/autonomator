@@ -22,6 +22,7 @@ type Hooks struct {
 	async       Async
 	openHook    func(name string)
 	turnOn      func(name string)
+	turning     *listTurnOn
 	openWatcher func(name string)
 	now         func() time.Time
 
@@ -36,11 +37,18 @@ type Hooks struct {
 	scroll *container.Scroll
 }
 
+// hookTrusted is whether turning a hook on trusts nothing: it and its
+// watcher are trusted.
+func hookTrusted(hk cli.HookInfo, watcher *cli.WatcherInfo) bool {
+	return hk.Trusted && watcher != nil && watcher.Trusted
+}
+
 // NewHooks makes the Hooks window's content; Load reads it, Update gives it
 // run status.
 // turnOn opens a hook's window on its Turn On review.
 func NewHooks(c cli.CLI, async Async, openHook, turnOn, openWatcher func(string)) *Hooks {
 	h := &Hooks{cli: c, async: async, openHook: openHook, turnOn: turnOn, openWatcher: openWatcher, now: time.Now}
+	h.turning = &listTurnOn{async: async, redraw: h.refresh, turnedOn: h.Load}
 	h.scroll = container.NewVScroll(container.NewVBox())
 	h.refresh()
 	return h
@@ -82,8 +90,11 @@ func (h *Hooks) Load() {
 // problems: a watcher's state).
 func (h *Hooks) Update(s *cli.RunStatus) {
 	changed := !reflect.DeepEqual(hooksShape(h.status), hooksShape(s)) || rowsChanged(h.status, s)
+	shown := shownChanged(h.status, s, h.now())
 	h.status = s
-	h.refresh()
+	if shown {
+		h.refresh()
+	}
 	if changed {
 		h.Load()
 	}
@@ -115,6 +126,7 @@ func (h *Hooks) refresh() {
 func (h *Hooks) render() fyne.CanvasObject {
 	box := container.NewVBox(lines(pageTitle("Hooks"),
 		secondary("Prompts and programs run when something happens, instead of on a schedule.")))
+	box.Objects = append(box.Objects, h.turning.errors()...)
 	if !responding(h.status, h.now()) {
 		box.Add(banner("Not responding", "The scheduler isn't updating its status, so what's shown may be out of date."))
 	}
@@ -167,7 +179,14 @@ func (h *Hooks) hookRow(hk cli.HookInfo) fyne.CanvasObject {
 		reason = last.Reason
 	}
 	n := hk.Name
-	return listRow(health, running, padded(4, 4, 0, 0, body), summary, reason, turnOnFunc(hk.Can("turn-on"), func() { h.turnOn(n) }), func() { h.openHook(n) })
+	var watcher *cli.WatcherInfo
+	for i := range h.watchers {
+		if h.watchers[i].Name == hk.On.Watcher {
+			watcher = &h.watchers[i]
+		}
+	}
+	on := h.turning.button(n, hk.Can("turn-on"), hookTrusted(hk, watcher), func() { h.turnOn(n) }, func() error { return h.cli.TrustHook(n, true) })
+	return listRow(health, running, padded(4, 4, 0, 0, body), summary, reason, on, func() { h.openHook(n) })
 }
 
 // watcherRow is one watcher: its name and state, how it runs, the hooks

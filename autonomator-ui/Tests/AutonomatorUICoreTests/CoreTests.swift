@@ -620,6 +620,49 @@ private let hookReview = """
 }
 
 @MainActor
+@Test func turningOnOneWithNothingToTrustIsResuming() async throws {
+    let on = #"{"routine":"digest","surface":{"servers":[],"tools":[]},"changes":[],"trusted":true}"#
+    let (cli, log) = try scriptedCLI([
+        "routines trust digest --check --json": on,
+        "routines trust digest --yes --resume --json": on,
+        "routines trust locked --check --json": on,
+        "routines trust locked --yes --resume --json": "!the config file is locked",
+    ])
+    let turnOn = TurnOn(name: "digest", kind: .routine, cli: cli)
+    turnOn.trusted = { true }
+    var reloaded = 0
+    turnOn.turnedOn = { reloaded += 1 }
+    #expect(TurnOn.title(trusted: true) == "Turn On" && TurnOn.title(trusted: false) == "Turn On…")
+    // Opened on its review (from the menu, a reason): nothing to review, nothing done.
+    turnOn.startReview()
+    #expect(!turnOn.showing && ran(log).isEmpty)
+    // Turn On: on at once, no review.
+    turnOn.start()
+    try await until { reloaded == 1 }
+    #expect(!turnOn.showing && turnOn.error == nil)
+    #expect(ran(log) == ["routines trust digest --yes --resume --json"])
+    // Refused: the review shows, saying why.
+    let locked = TurnOn(name: "locked", kind: .routine, cli: cli)
+    locked.trusted = { true }
+    locked.start()
+    try await until { locked.review != nil }
+    #expect(locked.showing && locked.error == "the config file is locked")
+    // A list's row turns on in place, and says why it couldn't.
+    let list = ListTurnOn(kind: .routine, cli: cli)
+    await list.start("digest")
+    #expect(list.error == nil && list.working == nil)
+    await list.start("locked")
+    #expect(list.error == "Couldn't turn on locked: the config file is locked")
+}
+
+/// Waits for what a control started in a Task.
+@MainActor
+private func until(_ done: () -> Bool) async throws {
+    for _ in 0..<300 where !done() { try await Task.sleep(for: .milliseconds(10)) }
+    try #require(done())
+}
+
+@MainActor
 @Test func signingInFromTheReviewReadsItAgain() async throws {
     let (cli, log) = try scriptedCLI(["hooks trust open-meet --check --json": hookReview])
     let turnOn = TurnOn(name: "open-meet", kind: .hook, cli: cli)

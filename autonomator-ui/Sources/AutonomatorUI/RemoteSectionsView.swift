@@ -11,6 +11,7 @@ extension View {
 struct StateToggle: View {
     let row: any Actionable
     @ObservedObject var pending: PendingAction
+    var turnOnTitle = "Turn On…"
     let turnOnHelp: String
     let pauseHelp: String
     let resumeHelp: String
@@ -19,7 +20,7 @@ struct StateToggle: View {
 
     var body: some View {
         if row.can("turn-on") {
-            Button(action: turnOn) { Label("Turn On…", systemImage: "power") }
+            Button(action: turnOn) { Label(turnOnTitle, systemImage: "power") }
                 .buttonStyle(.borderedProminent)
                 .help(turnOnHelp)
         } else if row.can("resume") {

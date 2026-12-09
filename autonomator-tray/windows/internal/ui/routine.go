@@ -93,7 +93,7 @@ func NewRoutine(c cli.CLI, win fyne.Window, async Async, name string, deleted fu
 	r.history = newRunHistory(c, async, name, func() time.Time { return r.now() }, r.refresh,
 		func(msg string) { r.actionError = msg; r.refresh() })
 	r.memories = newMemoryList(c, async, name, r.refresh)
-	r.turnOn = newTurnOn(c, async, name, false, r.summary, r.refresh, r.Load)
+	r.turnOn = newTurnOn(c, async, win, name, false, func() bool { return r.detail != nil && r.detail.Trusted }, r.summary, r.refresh, r.Load)
 	r.pending = newPendingAction(async, r.refresh)
 	r.granter = newGranter(c, async, r.refresh, r.loadDetail)
 	r.bugs = newBugReporter(c, win, async, name, false, r.refresh, func(msg string) { r.actionError = msg; r.refresh() })
@@ -154,12 +154,16 @@ func (r *Routine) Update(s *cli.RunStatus) {
 		before = *e
 	}
 	rows := rowsChanged(r.status, s)
+	shown := shownChanged(r.status, s, r.now())
 	r.status = s
 	if e := r.entry(); e != nil {
 		after = *e
 	}
+	busy := r.pending.busy()
 	r.pending.settle()
-	r.refresh()
+	if shown || busy != r.pending.busy() {
+		r.refresh()
+	}
 	if !sameRun(before.LastRun, after.LastRun) || before.Problem != after.Problem || rows || occurrencesChanged(before, after) {
 		r.loadDetail()
 		r.history.load()
@@ -204,7 +208,7 @@ func (r *Routine) read(local func()) {
 				if r.reviewWhenLoaded {
 					r.reviewWhenLoaded = false
 					if d.Can("turn-on") {
-						r.turnOn.start()
+						r.turnOn.startReview()
 					}
 				}
 				r.resolve.loaded()
@@ -431,7 +435,7 @@ func (r *Routine) Review() {
 		return
 	}
 	if r.detail.Can("turn-on") {
-		r.turnOn.start()
+		r.turnOn.startReview()
 	}
 }
 
@@ -486,10 +490,7 @@ func (r *Routine) render() fyne.CanvasObject {
 	if r.loadError != "" && r.detail == nil {
 		box.Add(banner("Couldn't read "+r.name, r.loadError))
 	}
-	if r.turnOn.showing {
-		box.Add(r.turnOn.view())
-	}
-	if d := r.detail; d != nil && !r.turnOn.showing {
+	if d := r.detail; d != nil {
 		if b := r.granter.banner(r.name, d.Permissions); b != nil {
 			box.Add(b)
 		}
@@ -543,7 +544,7 @@ func (r *Routine) controls() fyne.CanvasObject {
 		buttons = append(buttons, r.resolve.button())
 	}
 	if d := r.detail; d != nil {
-		buttons = append(buttons, toggle(r.can, r.pending, r.turnOn.start, r.setPaused))
+		buttons = append(buttons, offer(toggle(r.can, r.pending, r.turnOn.title(), r.turnOn.start, r.setPaused), !r.turnOn.working))
 	}
 	buttons = append(buttons, offer(widget.NewButtonWithIcon("Delete…", theme.DeleteIcon(), r.askDelete), r.can("delete")))
 	return buttonRow(buttons, r.pending.busy())
