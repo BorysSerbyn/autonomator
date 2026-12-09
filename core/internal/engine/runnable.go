@@ -136,7 +136,7 @@ func (h *Hook) turnOnStep(a *App, c RunConfig) (SetupStep, bool, error) {
 	return h.trigger.turnOnStep(a, h, c)
 }
 
-func (h *Hook) plan(p *pass, a *App) { h.trigger.plan(p, a, h, a.Assess(h)) }
+func (h *Hook) plan(p *pass, a *App, rd Readiness) { h.trigger.plan(p, a, h, rd) }
 
 func (h *Hook) admit(e *events, a *App, c RunConfig, d dispatch.Due) (occurrence.Occurrence, bool) {
 	return h.trigger.admit(e, a, h, c, d)

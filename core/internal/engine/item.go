@@ -285,10 +285,7 @@ func (a *App) group(g string) ([]Item, []Broken, error) {
 	}
 	kept := all[:0]
 	for _, x := range all {
-		kind := x.Store().Kind
-		if r, ok := x.(*Hook); ok {
-			kind = r.Kind()
-		}
+		kind := x.Store().kindAt(a.Layout, x.Name())
 		if count[x.Name()] > 1 {
 			broken = append(broken, Broken{Kind: kind, Name: x.Name(), Path: x.Path(), Err: bothKinds(x.Name())})
 			continue

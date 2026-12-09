@@ -29,7 +29,7 @@ func newRoutinesPauseCmd(resume bool) *cobra.Command {
 				if err := resumable(a, x, ifTrusted); err != nil {
 					return RoutineChange{}, err
 				}
-				return setEnabled(cmd, x, resume)
+				return setEnabled(a, x, resume)
 			})
 			if err != nil {
 				return err
@@ -66,13 +66,8 @@ func resumable(a *engine.App, x *engine.Hook, mustBeTrusted bool) error {
 	return fmt.Errorf("%s isn't trusted, so it can't be resumed from another core: trust it on its own core first", x.Name())
 }
 
-// setEnabled pauses or resumes a routine of either kind, or a hook.
-func setEnabled(cmd *cobra.Command, x *engine.Hook, on bool) (RoutineChange, error) {
-	st, err := settingsStore(cmd)
-	if err != nil {
-		return RoutineChange{}, err
-	}
-	if _, err := st.Set(x.Store().Key(x.Name(), "enabled"), fmt.Sprint(on)); err != nil {
+func setEnabled(a *engine.App, x *engine.Hook, on bool) (RoutineChange, error) {
+	if err := a.SetEnabled(x, on); err != nil {
 		return RoutineChange{}, err
 	}
 	return RoutineChange{Routine: x.Name(), Kind: x.Kind().Written(), Path: x.Path(), Enabled: &on, Hook: x.Store().Group == engine.GroupHooks}, nil

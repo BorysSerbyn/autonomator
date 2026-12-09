@@ -128,7 +128,7 @@ func startEvents(t *testing.T, a *App) (*events, context.CancelFunc) {
 // start starts e's watchers.
 func start(e *events, a *App) (*events, context.CancelFunc) {
 	ctx, cancel := context.WithCancel(context.Background())
-	e.sync(ctx, a, listeningOf(a))
+	syncWatchers(ctx, e, a)
 	return e, func() { cancel(); e.stop() }
 }
 
@@ -258,17 +258,14 @@ echo '{"id":"fresh","type":"meeting.started"}'
 	}
 }
 
-// A hook starts at most its rate of runs an hour, the events past it
-// dropped (gaps, when its runs stand alone); one due far past it is
-// paused, with a skipped run saying why.
 func TestRateLimitAndLoopPause(t *testing.T) {
 	a := testApp(t)
 	addWatcher(t, a, "cal", "executable: ./watch\nmode: stream\n", "exec sleep 30\n")
-	addHook(t, a, "open-meet", hooks.DescriptionFile, recordingHook+"rate: 1\neach-run: stands-alone\n", "cat >> got.jsonl\n")
+	addHook(t, a, "open-meet", hooks.DescriptionFile, recordingHook+"rate: 1\n", "cat >> got.jsonl\n")
 	e := newEvents(a, func() (*App, error) { return a, nil })
 	fire := func(id string) {
 		ev := watchers.Event{ID: id, Type: "meeting.started", At: time.Now(), Watcher: "cal"}
-		e.run(context.Background(), dueFor("open-meet", ev))
+		submit(e, "open-meet", ev)
 	}
 	fire("1") // runs
 	fire("2") // past its rate: dropped
@@ -297,8 +294,9 @@ func TestRateLimitAndLoopPause(t *testing.T) {
 	}
 }
 
-func dueFor(name string, evs ...watchers.Event) dispatch.Due {
-	return dispatch.Due{Target: name, Occurrence: hooks.Occurrence(occurrence.Event, evs...), Staleness: time.Hour}
+func submit(e *events, name string, evs ...watchers.Event) {
+	e.disp.Submit(context.Background(), dispatch.Due{Target: name, Occurrence: hooks.Occurrence(occurrence.Event, evs...), Staleness: time.Hour, Parallel: true})
+	e.disp.Wait()
 }
 
 // fakeModel is a model backend for an LLM hook: its first run waits for
@@ -399,7 +397,7 @@ func TestHookThatCantStartRecordsFailure(t *testing.T) {
 	addWatcher(t, a, "cal", "executable: ./watch\nmode: stream\n", "exec sleep 30\n")
 	addHook(t, a, "open-meet", hooks.DescriptionFile, recordingHook, "cat >> got.jsonl\n")
 	e := newEvents(a, func() (*App, error) { return nil, errors.New("config.yaml is broken") })
-	e.run(context.Background(), dueFor("open-meet", watchers.Event{ID: "1", Type: "meeting.started", At: time.Now(), Watcher: "cal"}))
+	submit(e, "open-meet", watchers.Event{ID: "1", Type: "meeting.started", At: time.Now(), Watcher: "cal"})
 	runs, _ := history.List(a.Layout.History(), history.Filter{Routine: "open-meet"})
 	if len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeFailed || !strings.Contains(runs[0].Reason, "config.yaml is broken") || !runs[0].Hook {
 		t.Fatalf("runs %+v", runs)
@@ -413,33 +411,11 @@ func TestMissedRecordedOnce(t *testing.T) {
 	addWatcher(t, a, "cal", "executable: ./watch\nmode: stream\n", "exec sleep 30\n")
 	addHook(t, a, "open-meet", hooks.DescriptionFile, recordingHook, "cat >> got.jsonl\n")
 	e := newEvents(a, func() (*App, error) { return a, nil })
-	d := dueFor("open-meet", watchers.Event{ID: "1", Type: "meeting.started", At: time.Now().Add(-2 * time.Hour), Watcher: "cal"})
-	e.missed(d, 2*time.Hour)
-	e.missed(d, 2*time.Hour)
+	old := watchers.Event{ID: "1", Type: "meeting.started", At: time.Now().Add(-2 * time.Hour), Watcher: "cal"}
+	submit(e, "open-meet", old)
+	submit(e, "open-meet", old)
 	runs, _ := history.List(a.Layout.History(), history.Filter{Routine: "open-meet"})
 	if len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeMissed || !strings.Contains(runs[0].Reason, "past its staleness") {
-		t.Fatalf("runs %+v", runs)
-	}
-}
-
-func listeningOf(a *App) map[string][]listener {
-	p, err := a.plan(nil, time.Now())
-	if err != nil {
-		return nil
-	}
-	return p.listening
-}
-
-func TestDroppedRecordedWhenRunsSupersede(t *testing.T) {
-	a := testApp(t)
-	addWatcher(t, a, "cal", "executable: ./watch\nmode: stream\n", "exec sleep 30\n")
-	addHook(t, a, "open-meet", hooks.DescriptionFile, recordingHook+"rate: 1\n", "cat >> got.jsonl\n")
-	e := newEvents(a, func() (*App, error) { return a, nil })
-	for _, id := range []string{"1", "2"} {
-		e.run(context.Background(), dueFor("open-meet", watchers.Event{ID: id, Type: "meeting.started", At: time.Now(), Watcher: "cal"}))
-	}
-	runs, _ := history.List(a.Layout.History(), history.Filter{Routine: "open-meet"})
-	if len(runs) != 2 || runs[0].Occurrence != "cal:2" || runs[0].Outcome != runstatus.OutcomeMissed || !strings.Contains(runs[0].Reason, "its rate") {
 		t.Fatalf("runs %+v", runs)
 	}
 }
@@ -447,7 +423,7 @@ func TestDroppedRecordedWhenRunsSupersede(t *testing.T) {
 func TestDeletedHookRecordsNothing(t *testing.T) {
 	a := testApp(t)
 	e := newEvents(a, func() (*App, error) { return a, nil })
-	e.run(context.Background(), dueFor("gone", watchers.Event{ID: "1", Type: "meeting.started", At: time.Now(), Watcher: "cal"}))
+	submit(e, "gone", watchers.Event{ID: "1", Type: "meeting.started", At: time.Now(), Watcher: "cal"})
 	runs, _ := history.List(a.Layout.History(), history.Filter{Routine: "gone"})
 	s, _ := runstatus.Load(a.Layout.RunStatus())
 	if len(runs) != 0 || s.LastRun("gone") != nil {

@@ -41,10 +41,7 @@ func TestNoModelBackend(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	jobs, problems, err := scheduledJobs(a)
-	if err != nil {
-		t.Fatal(err)
-	}
+	jobs, problems := jobsOf(t, a), statusProblems(t, a)
 	const why = "this install has no model backend (llm.backend is none)"
 	if len(jobs) != 1 || jobs[0].Name != "backup" || !strings.Contains(problems["standup"], why) || len(problems) != 1 {
 		t.Fatalf("jobs %+v, problems %v", jobs, problems)

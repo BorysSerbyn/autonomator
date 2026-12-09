@@ -62,135 +62,125 @@ func (a *App) CheckRun(x *Hook, dryRun bool) error {
 
 // Run runs a routine of either kind once it has its turn (see takeTurn),
 // then records the outcome in run status and history. Dry runs record
-// nothing. What's the same for every kind is here: trust, its turn,
-// staleness, the usage limit, keeping awake, stopping, the timeout and the
-// records; the kind runs it.
+// nothing.
 func (a *App) Run(ctx context.Context, x *Hook, o RunOptions) (*RunResult, error) {
 	called := time.Now()
-	name := x.Name()
 	occ := o.Occurrence
 	if occ.Trigger == "" {
 		occ = occurrence.New(occurrence.Manual, called)
 	}
-	// A catch-up's run never shows as the last run in run status, so it
-	// can't turn it red, and its catch-up's stop request, not the
-	// routine's, stops it.
-	catchUp := occ.CatchesUp()
 	cfg, cfgErr := a.RunConfig(x)
 	if err := a.CheckRun(x, o.DryRun); err != nil {
 		return nil, err
 	}
-	queuedAt := o.QueuedAt
-	// live is what run status shows of the run besides its state: where it
-	// works, and what its kind notes (an agent CLI's session and backend).
-	live := runstatus.Run{Folder: cfg.WorkFolder}
-	withLive := func(run runstatus.Run) runstatus.Run {
-		run.SessionID, run.Folder, run.QueuedAt, run.Backend = live.SessionID, live.Folder, queuedAt, live.Backend
-		run.ID = cmp.Or(run.ID, live.ID)
-		return run
+	r := &runRecord{a: a, x: x, occ: occ, dryRun: o.DryRun, queuedAt: o.QueuedAt, live: runstatus.Run{Folder: cfg.WorkFolder}}
+	if cfgErr == nil {
+		r.cfg = &cfg
 	}
-	// record puts the run's state in run status while it waits or runs;
-	// finish records how it ended. Dry runs record nothing.
-	record := func(run runstatus.Run) {
-		if !o.DryRun && !catchUp {
-			writeStatus(a, x.subject(), forOccurrence(withLive(run), occ))
+	if !occ.CatchesUp() {
+		since := called
+		if o.QueuedAt != nil {
+			since = *o.QueuedAt
 		}
-	}
-	finish := func(run runstatus.Run, res *RunResult) {
-		if o.DryRun {
-			return
-		}
-		saveRun(a, x.subject(), occ, withLive(run), res, !catchUp)
-		if cfgErr == nil {
-			afterRecord(a, name, x, &cfg)
-		} else {
-			afterRecord(a, name, x, nil)
-		}
-	}
-
-	// A stop request made since the run was asked for (including while it
-	// waited in the scheduler's queue) stops it, waiting or running.
-	since := called
-	if queuedAt != nil {
-		since = *queuedAt
-	}
-	if !catchUp {
 		var endWatch func()
-		ctx, endWatch = watchStop(ctx, a.Layout.StopRequest(name), since)
+		ctx, endWatch = watchStop(ctx, a.Layout.StopRequest(x.Name()), since)
 		defer endWatch()
 	}
-	ended := func(started time.Time, res *RunResult, err error) error {
-		run := runOutcome(started, time.Now(), res, err)
-		switch {
-		case errors.Is(context.Cause(ctx), ErrStopped):
-			err = ErrStopped
-			run.Outcome, run.Reason = runstatus.OutcomeStopped, "stopped on request ("+product.Command+" stop)"
-		case errors.Is(err, context.Canceled), err != nil && ctx.Err() != nil:
-			// However the kind says it ended: an agent CLI killed with the
-			// run says "signal: killed", not that it was cancelled.
-			run.Reason = "interrupted before it finished (the scheduler stopped, or the run was cancelled)"
+	release, err := takeTurn(ctx, a, x.Name(), !cfg.Queued, func() {
+		if r.queuedAt == nil {
+			r.queuedAt = &called
 		}
-		finish(run, res)
-		return err
-	}
-
-	// Its turn: the routine's own lock and, for queued routines, the run queue.
-	// Waiting is on record as queued, so a run that's cut off (crash, restart)
-	// is found and failed by the scheduler instead of being lost.
-	release, err := takeTurn(ctx, a, name, !cfg.Queued, func() {
-		if queuedAt == nil {
-			t := called
-			queuedAt = &t
-		}
-		record(runstatus.Run{StartedAt: *queuedAt, Outcome: runstatus.OutcomeQueued})
+		r.record(runstatus.Run{StartedAt: *r.queuedAt, Outcome: runstatus.OutcomeQueued})
 	})
 	if err != nil {
-		return nil, ended(called, nil, err)
+		return nil, r.ended(ctx, called, nil, err)
 	}
 	defer release()
-	started := time.Now() // the run itself starts now; waiting doesn't count
-	id := history.RunID(name, started)
+	started := time.Now()
+	id := history.RunID(x.Name(), started)
 	if !o.DryRun {
-		if id, err = history.Reserve(a.Layout.History(), name, started); err != nil {
-			return nil, ended(started, nil, err)
+		if id, err = history.Reserve(a.Layout.History(), x.Name(), started); err != nil {
+			return nil, r.ended(ctx, started, nil, err)
 		}
-		live.ID = id
+		r.live.ID = id
 	}
 	if !o.StaleAfter.IsZero() && started.After(o.StaleAfter) {
-		reason := fmt.Sprintf("got its turn at %s, past its staleness (other runs took longer); not run",
-			started.Format("15:04"))
-		finish(runstatus.Run{StartedAt: started, FinishedAt: &started, Outcome: runstatus.OutcomeMissed, Reason: reason}, nil)
+		reason := fmt.Sprintf("got its turn at %s, past its staleness (other runs took longer); not run", started.Format("15:04"))
+		r.finish(runstatus.Run{StartedAt: started, FinishedAt: &started, Outcome: runstatus.OutcomeMissed, Reason: reason}, nil)
 		return nil, errors.New("missed: " + reason)
 	}
 	if !o.DryRun && cfg.UsesModel {
 		if skip, err := overBudget(ctx, a, occ, o.Log, started); err != nil {
-			return nil, ended(started, nil, err)
+			return nil, r.ended(ctx, started, nil, err)
 		} else if skip != "" {
-			finish(runstatus.Run{StartedAt: started, FinishedAt: &started, Outcome: runstatus.OutcomeSkipped, Reason: skip}, nil)
+			r.finish(runstatus.Run{StartedAt: started, FinishedAt: &started, Outcome: runstatus.OutcomeSkipped, Reason: skip}, nil)
 			return nil, errors.New("skipped: " + skip)
 		}
 	}
-	defer sysenv.KeepAwake()() // a run isn't cut off by idle sleep
-	record(runstatus.Run{StartedAt: started, Outcome: runstatus.OutcomeRunning})
+	defer sysenv.KeepAwake()()
+	r.record(runstatus.Run{StartedAt: started, Outcome: runstatus.OutcomeRunning})
 	if cfgErr != nil {
-		return nil, ended(started, nil, cfgErr)
+		return nil, r.ended(ctx, started, nil, cfgErr)
 	}
 	deadline := started.Add(cfg.Timeout)
 	running := runstatus.Run{StartedAt: started, Outcome: runstatus.OutcomeRunning, Deadline: &deadline}
-	record(running)
+	r.record(running)
 	runCtx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	res, err := x.run(runCtx, a, runContext{
 		occ: occ, started: started, dryRun: o.DryRun, log: o.Log, cfg: cfg, id: id,
 		note: func(change func(*runstatus.Run)) {
-			change(&live)
-			record(running)
+			change(&r.live)
+			r.record(running)
 		},
 	})
 	if err != nil && ctx.Err() == nil && errors.Is(runCtx.Err(), context.DeadlineExceeded) {
-		err = fmt.Errorf("timed out after %s (routines.%s.timeout): %w", settings.DurationText(cfg.Timeout), name, err)
+		err = fmt.Errorf("timed out after %s (routines.%s.timeout): %w", settings.DurationText(cfg.Timeout), x.Name(), err)
 	}
-	return res, ended(started, res, err)
+	return res, r.ended(ctx, started, res, err)
+}
+
+type runRecord struct {
+	a        *App
+	x        *Hook
+	occ      occurrence.Occurrence
+	dryRun   bool
+	queuedAt *time.Time
+	live     runstatus.Run
+	cfg      *RunConfig
+}
+
+func (r *runRecord) withLive(run runstatus.Run) runstatus.Run {
+	run.SessionID, run.Folder, run.QueuedAt, run.Backend = r.live.SessionID, r.live.Folder, r.queuedAt, r.live.Backend
+	run.ID = cmp.Or(run.ID, r.live.ID)
+	return run
+}
+
+func (r *runRecord) record(run runstatus.Run) {
+	if !r.dryRun && !r.occ.CatchesUp() {
+		writeStatus(r.a, r.x.subject(), forOccurrence(r.withLive(run), r.occ))
+	}
+}
+
+func (r *runRecord) finish(run runstatus.Run, res *RunResult) {
+	if r.dryRun {
+		return
+	}
+	saveRun(r.a, r.x.subject(), r.occ, r.withLive(run), res, !r.occ.CatchesUp())
+	afterRecord(r.a, r.x.Name(), r.x, r.cfg)
+}
+
+func (r *runRecord) ended(ctx context.Context, started time.Time, res *RunResult, err error) error {
+	run := runOutcome(started, time.Now(), res, err)
+	switch {
+	case errors.Is(context.Cause(ctx), ErrStopped):
+		err = ErrStopped
+		run.Outcome, run.Reason = runstatus.OutcomeStopped, "stopped on request ("+product.Command+" stop)"
+	case errors.Is(err, context.Canceled), err != nil && ctx.Err() != nil:
+		run.Reason = "interrupted before it finished (the scheduler stopped, or the run was cancelled)"
+	}
+	r.finish(run, res)
+	return err
 }
 
 // slept is whether the computer slept since a time (a variable for tests).

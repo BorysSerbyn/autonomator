@@ -201,9 +201,8 @@ func TestMissingPermissionIsAScheduleProblem(t *testing.T) {
 	if _, err := (settings.Store{Path: a.Layout.Config(), Extra: x.Settings()}).Set("routines.digest.enabled", "true"); err != nil {
 		t.Fatal(err)
 	}
-	_, problems, err := scheduledJobs(a)
-	if err != nil || !strings.Contains(problems["digest"], "Notifications permission") {
-		t.Fatalf("%v %v", problems, err)
+	if problems := statusProblems(t, a); !strings.Contains(problems["digest"], "Notifications permission") {
+		t.Fatalf("%v", problems)
 	}
 }
 
@@ -338,7 +337,7 @@ func TestWatcherWaitsForItsPermissions(t *testing.T) {
 		defer mu.Unlock()
 		started = started || format == "watcher %s: starting (%s)" && args[0] == "keys"
 	}
-	e.sync(context.Background(), a, listeningOf(a))
+	syncWatchers(context.Background(), e, a)
 	defer e.stop()
 	running := func() bool {
 		mu.Lock()
@@ -352,15 +351,15 @@ func TestWatcherWaitsForItsPermissions(t *testing.T) {
 	if probs := problemsAbout(a.Assess(x)); !strings.Contains(probs["input-monitoring"].Text, "its watcher keys needs the Input Monitoring permission") {
 		t.Fatalf("the hook's problem: %+v", probs)
 	}
-	setups := planSetups(t, a)
+	setups := statusOf(t, a, time.Now())
 	if setups["on-key"].Watcher != "keys" || !strings.HasPrefix(setups["on-key"].WatcherProblem, "keys needs the Input Monitoring permission") ||
-		setups["on-key"].Problem != "" {
+		setups["on-key"].Problem != "its watcher "+setups["on-key"].WatcherProblem {
 		t.Fatalf("run status: %+v", setups["on-key"])
 	}
 
 	fake.set("input-monitoring", permissions.Granted)
 	_, _ = a.RecordPermissions(time.Now())
-	e.sync(context.Background(), a, listeningOf(a))
+	syncWatchers(context.Background(), e, a)
 	if !running() {
 		t.Fatal("not started once granted")
 	}

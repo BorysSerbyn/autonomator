@@ -43,11 +43,7 @@ func TestStatusSetups(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(a.Layout.Routines(), "typo.prompt"), []byte("---\nautonomator.schedul: \"20 9 * * *\"\n---\nhi"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	p, err := a.plan(nil, now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	setups := p.setups
+	setups := statusOf(t, a, now)
 
 	if s := setups["standup"]; !s.Enabled || s.NextRunAt == nil || s.NextRunAt.Format("15:04") != "09:20" {
 		t.Errorf("standup: %+v", s)
@@ -92,10 +88,7 @@ func TestScheduledJobsReportsProblems(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(filepath.Join(rd, "fresh.prompt"), "---\nautonomator.schedule: \"20 9 * * 1-5\"\n---\nhi")
-	jobs, problems, err := scheduledJobs(a)
-	if err != nil {
-		t.Fatal(err)
-	}
+	jobs, problems := jobsOf(t, a), statusProblems(t, a)
 	if len(jobs) != 2 || jobs[0].Name != "fresh" || jobs[0].Enabled || jobs[1].Name != "good" || !jobs[1].Enabled {
 		t.Fatalf("jobs = %+v", jobs)
 	}
@@ -105,7 +98,7 @@ func TestScheduledJobsReportsProblems(t *testing.T) {
 	}
 	// The one that only isn't trusted is setup's to turn on, no reason of
 	// its own; the one missing its folder stays one.
-	setups := planSetups(t, a)
+	setups := statusOf(t, a, time.Now())
 	if !setups["fresh"].TurnOn || setups["nofolder"].TurnOn || setups["typo"].TurnOn {
 		t.Fatalf("turn on: fresh %v, nofolder %v, typo %v", setups["fresh"].TurnOn, setups["nofolder"].TurnOn, setups["typo"].TurnOn)
 	}
@@ -261,10 +254,7 @@ func TestScheduledJobsHavePrograms(t *testing.T) {
 	if err := a.Trust(x); err != nil {
 		t.Fatal(err)
 	}
-	jobs, problems, err := scheduledJobs(a)
-	if err != nil {
-		t.Fatal(err)
-	}
+	jobs, problems := jobsOf(t, a), statusProblems(t, a)
 	jobs = slices.DeleteFunc(jobs, func(j scheduler.Job) bool { return !j.Enabled })
 	if len(jobs) != 1 || jobs[0].Name != "trusted" || !jobs[0].Parallel || jobs[0].Schedule != "0 9 * * *" {
 		t.Fatalf("jobs = %+v", jobs)
@@ -295,27 +285,4 @@ func TestRecordRunKeepsItsID(t *testing.T) {
 	if len(f.Notifications) != 1 || f.Notifications[0].Run != old.ID {
 		t.Fatalf("%+v", f.Notifications)
 	}
-}
-
-func scheduledJobs(a *App) ([]scheduler.Job, map[string]string, error) {
-	p, err := a.plan(nil, time.Now())
-	if err != nil {
-		return nil, nil, err
-	}
-	problems := map[string]string{}
-	for name, s := range p.setups {
-		if s.Problem != "" && !s.Hook {
-			problems[name] = s.Problem
-		}
-	}
-	return p.jobs, problems, nil
-}
-
-func planSetups(t *testing.T, a *App) map[string]runstatus.Setup {
-	t.Helper()
-	p, err := a.plan(nil, time.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return p.setups
 }

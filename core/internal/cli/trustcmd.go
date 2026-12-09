@@ -129,85 +129,44 @@ func newRoutinesTrustCmd() *cobra.Command {
 	return cmd
 }
 
-// trustRunnable reviews and trusts a routine of either kind, or a hook (with
-// --resume, also turning it on), as `routines trust` and `hooks trust` do.
+type trustReview struct {
+	out          TrustOutput
+	approval     trust.Approval
+	trustWatcher bool
+	canResume    bool
+	turnOn, done string
+}
+
 func trustRunnable(cmd *cobra.Command, a *engine.App, x *engine.Hook, yes, check, resume bool) error {
-	name := x.Name()
-	c, err := a.RunConfig(x)
+	r, err := reviewTrust(a, x)
 	if err != nil {
 		return err
 	}
-	f, _, err := a.TrustStore().Load()
-	if err != nil {
-		return err
-	}
-	approval, err := a.Approval(x)
-	if err != nil {
-		return err
-	}
-	out := TrustOutput{Routine: name, Kind: x.Kind().Written(), Surface: trust.Surface{}.Normalized(), Changes: []string{},
-		Hook: x.Store().Group == engine.GroupHooks, Trigger: approval.Trigger, On: onOf(a, approval.Trigger)}
-	if t := approval.Trigger; t != nil {
-		out.Watcher = hookWatcher(a, t.Watcher)
-	}
-	trustWatcher := out.Watcher != nil && !out.Watcher.Trusted && out.Watcher.review.Approval != nil
-	out.SignIns = a.SignInsNeeded(x)
-	out.Permissions = a.Permissions(x)
-	if approval.Surface != nil {
-		out.Surface = approval.Surface.Normalized()
-	}
-	if rec, ok := f.Routines[name]; ok {
-		out.Changes = append(out.Changes, rec.ChangesTo(approval)...)
-		out.Trusted = rec.Approves(approval)
-	}
-	canResume, turnOn, resumed := x.TurnOn(a, name, c)
-	resuming := resume && canResume
+	name, out := x.Name(), &r.out
+	resuming := resume && r.canResume
 	question := "Trust " + name + " to run for real with this"
-	if trustWatcher {
+	if r.trustWatcher {
 		question = "Trust " + name + " and its watcher " + out.Watcher.Name + " to run for real with this"
 	}
 	if resuming {
-		question += ", and " + turnOn
+		question += ", and " + r.turnOn
 	}
 	switch {
-	case out.Trusted && !check && !resuming && !trustWatcher:
-		return emit(cmd, out, name+" is already trusted with what it can reach now.")
-	case out.Trusted && !check && !trustWatcher:
-		// Nothing to review: only the schedule to turn on.
+	case out.Trusted && !check && !resuming && !r.trustWatcher:
+		return emit(cmd, *out, name+" is already trusted with what it can reach now.")
+	case out.Trusted && !check && !r.trustWatcher:
 		if !wantsJSON(cmd) {
 			fmt.Fprintln(cmd.OutOrStdout(), name+" is already trusted with what it can reach now.")
 		}
-		question = strings.ToUpper(turnOn[:1]) + turnOn[1:]
-		question = strings.Replace(question, " it ", " "+name+" ", 1)
+		question = strings.Replace(engine.Capitalize(r.turnOn), " it ", " "+name+" ", 1)
 	default:
-		// What each kind shows for review.
-		var toolsErr error
-		if r := x.Prompt(); r != nil {
-			rc, _ := a.RoutineConfig(*r)
-			out.Tools, toolsErr = llm.CheckTools(cmd.Context(), a.Connect(*r, rc.WorkFolder, ""), r.Servers, r.Tools)
-			if toolsErr != nil {
-				out.ToolsError = toolsErr.Error()
-			}
-			if w := x.WriteWarning(writesOf(a, *r, rc, out.Tools, toolsErr)); w != "" {
-				out.Warnings = append(out.Warnings, w)
-			}
-		}
-		if p := x.Program(); p != nil {
-			out.Program = programInfo(a, *p)
-		}
-		if !wantsJSON(cmd) {
-			describeSurface(cmd, out, toolsErr)
-			if len(out.SignIns) > 0 {
-				fmt.Fprintf(cmd.OutOrStdout(), "It needs signing in before it works: %s.\n", signInCommands(a, out.SignIns))
-			}
-			describePermissions(cmd.OutOrStdout(), out.Permissions)
-		}
+		r.show(cmd, a, x)
 		if check {
 			note := "\nNothing trusted (--check only reviews)."
 			if out.Trusted {
 				note = "\nIt's trusted with what it can reach now."
 			}
-			return emit(cmd, out, note)
+			return emit(cmd, *out, note)
 		}
 		question = "\n" + question
 	}
@@ -219,33 +178,99 @@ func trustRunnable(cmd *cobra.Command, a *engine.App, x *engine.Hook, yes, check
 			return errors.New("nothing changed")
 		}
 	}
-	var done []string
-	// What was shown is what's trusted: the hook, and its watcher with it.
+	done, err := r.apply(a, x, resuming)
+	if err != nil {
+		return err
+	}
+	return emit(cmd, *out, done)
+}
+
+func reviewTrust(a *engine.App, x *engine.Hook) (*trustReview, error) {
+	c, err := a.RunConfig(x)
+	if err != nil {
+		return nil, err
+	}
+	f, _, err := a.TrustStore().Load()
+	if err != nil {
+		return nil, err
+	}
+	approval, err := a.Approval(x)
+	if err != nil {
+		return nil, err
+	}
+	r := &trustReview{approval: approval, out: TrustOutput{Routine: x.Name(), Kind: x.Kind().Written(), Surface: trust.Surface{}.Normalized(),
+		Changes: []string{}, Hook: x.Store().Group == engine.GroupHooks, Trigger: approval.Trigger, On: onOf(a, approval.Trigger),
+		SignIns: a.SignInsNeeded(x), Permissions: a.Permissions(x)}}
+	out := &r.out
+	if t := approval.Trigger; t != nil {
+		out.Watcher = hookWatcher(a, t.Watcher)
+		r.trustWatcher = !out.Watcher.Trusted && out.Watcher.review.Approval != nil
+	}
+	if approval.Surface != nil {
+		out.Surface = approval.Surface.Normalized()
+	}
+	if rec, ok := f.Routines[x.Name()]; ok {
+		out.Changes = append(out.Changes, rec.ChangesTo(approval)...)
+		out.Trusted = rec.Approves(approval)
+	}
+	r.canResume, r.turnOn, r.done = x.TurnOn(a, x.Name(), c)
+	return r, nil
+}
+
+func (r *trustReview) show(cmd *cobra.Command, a *engine.App, x *engine.Hook) {
+	out := &r.out
+	var toolsErr error
+	if p := x.Prompt(); p != nil {
+		rc, _ := a.RoutineConfig(*p)
+		out.Tools, toolsErr = llm.CheckTools(cmd.Context(), a.Connect(*p, rc.WorkFolder, ""), p.Servers, p.Tools)
+		if toolsErr != nil {
+			out.ToolsError = toolsErr.Error()
+		}
+		if w := x.WriteWarning(writesOf(a, *p, rc, out.Tools, toolsErr)); w != "" {
+			out.Warnings = append(out.Warnings, w)
+		}
+	}
+	if p := x.Program(); p != nil {
+		out.Program = programInfo(a, *p)
+	}
+	if wantsJSON(cmd) {
+		return
+	}
+	describeSurface(cmd, *out, toolsErr)
+	if len(out.SignIns) > 0 {
+		fmt.Fprintf(cmd.OutOrStdout(), "It needs signing in before it works: %s.\n", signInCommands(a, out.SignIns))
+	}
+	describePermissions(cmd.OutOrStdout(), out.Permissions)
+}
+
+func (r *trustReview) apply(a *engine.App, x *engine.Hook, resuming bool) (string, error) {
+	out, name := &r.out, x.Name()
 	var mine *trust.Approval
 	if !out.Trusted {
-		mine = &approval
+		mine = &r.approval
 	}
 	var watcher *engine.WatcherReview
-	if trustWatcher {
+	if r.trustWatcher {
 		watcher = out.Watcher.review
 	}
 	if err := a.TrustWith(name, mine, watcher); err != nil {
-		return err
+		return "", err
 	}
+	var done []string
 	if !out.Trusted {
 		out.Trusted = true
 		done = append(done, "Trusted "+name)
 	}
-	if trustWatcher {
+	if r.trustWatcher {
 		out.Watcher.Trusted, out.Watcher.Untrusted = true, ""
 		done = append(done, "Trusted its watcher "+out.Watcher.Name)
 	}
 	if resuming {
 		if err := a.SetEnabled(x, true); err != nil {
-			return err
+			return "", err
 		}
 		out.Resumed = true
-		done = append(done, resumed)
+		done = append(done, r.done)
 	}
 	if out.Watcher != nil && !out.Watcher.Trusted {
 		done = append(done, "It hears nothing: its watcher "+out.Watcher.Name+" "+out.Watcher.Untrusted)
@@ -256,7 +281,7 @@ func trustRunnable(cmd *cobra.Command, a *engine.App, x *engine.Hook, yes, check
 	for _, p := range engine.PermissionProblems(name, out.Permissions) {
 		done = append(done, "Before it runs, "+p.Text+" (fix: "+p.Fix+")")
 	}
-	return emit(cmd, out, strings.Join(done, ". ")+".")
+	return strings.Join(done, ". ") + ".", nil
 }
 
 // describePermissions prints the permissions something needs, with what
