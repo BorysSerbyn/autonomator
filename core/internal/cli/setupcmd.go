@@ -12,8 +12,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
@@ -158,7 +158,7 @@ func setupBackend(cmd *cobra.Command, a *engine.App, p *prompt, self func(...str
 	if b, err = a.BackendReady(); err != nil {
 		return err
 	}
-	if b.Name == agent.APIBackend {
+	if b.Name == api.APIBackend {
 		if err := setupAPI(cmd.Context(), a, p, self); err != nil {
 			return err
 		}
@@ -174,7 +174,7 @@ func setupBackend(cmd *cobra.Command, a *engine.App, p *prompt, self func(...str
 	if st, ok, err := a.MCPStep(); err != nil {
 		return err
 	} else if ok && !st.Done {
-		fmt.Fprintln(w, "  Connecting Claude Code to "+product.Command+"'s MCP server:")
+		fmt.Fprintln(w, "  Connecting "+strings.TrimSuffix(st.Title, " connection")+" to "+product.Command+"'s MCP server:")
 		self("mcp", "connect")
 	}
 	return nil
@@ -195,44 +195,44 @@ func setupAPI(ctx context.Context, a *engine.App, p *prompt, self func(...string
 	if err != nil {
 		return err
 	}
-	url := vals.String(engine.APIURLSetting)
+	url := vals.String(api.URLSetting)
 	for {
-		answer := p.Ask("  The model API's URL, Anthropic's or any OpenAI-compatible one [Enter keeps " + url + engine.APINote(url) + "]:")
+		answer := p.Ask("  The model API's URL, Anthropic's or any OpenAI-compatible one [Enter keeps " + url + api.Note(url) + "]:")
 		if answer == "" {
 			break
 		}
-		if (agent.OpenAICompat{BaseURL: answer}).CheckURL() != nil {
+		if (api.OpenAICompat{BaseURL: answer}).CheckURL() != nil {
 			fmt.Fprintf(w, "  %q isn't an http(s) URL, e.g. %s\n", answer, settings.OllamaURL)
 			continue
 		}
-		if _, err := store.Set(engine.APIURLSetting, answer); err != nil {
+		if _, err := store.Set(api.URLSetting, answer); err != nil {
 			return err
 		}
 		url = answer
 		break
 	}
-	if agent.APIProtocol(url) == agent.AnthropicProtocol {
+	if api.Protocol(url) == api.AnthropicProtocol {
 		return nil
 	}
 	models := func() ([]string, bool, error) {
-		g, err := a.API()
+		g, err := api.Load(a.LLMEnv())
 		if err != nil {
 			return nil, false, err
 		}
 		return g.Server().Models(ctx)
 	}
 	ids, listed, err := models()
-	var needsKey *agent.NeedsKeyError
+	var needsKey *api.NeedsKeyError
 	q := "  The server at %s needs an API key. Enter it now?"
 	if errors.As(err, &needsKey) && needsKey.Refused {
 		q = "  The server at %s refuses its API key. Enter another now?"
 	}
 	if needsKey != nil && p.Confirm(fmt.Sprintf(q, needsKey.BaseURL), true) {
-		self("auth", "login", agent.APIBackend)
+		self("auth", "login", api.APIBackend)
 		ids, listed, err = models()
 	}
 	keep := ""
-	if now := vals.String(engine.APIModelSetting); now != "" {
+	if now := vals.String(api.ModelSetting); now != "" {
 		keep = " [Enter keeps " + now + "]"
 	}
 	byName := "  Which model should routines run on? Its name on the server (e.g. qwen3:8b)" + keep + ":"
@@ -254,7 +254,7 @@ func setupAPI(ctx context.Context, a *engine.App, p *prompt, self func(...string
 		model = p.Ask(byName)
 	}
 	if model != "" {
-		if _, err := store.Set(engine.APIModelSetting, model); err != nil {
+		if _, err := store.Set(api.ModelSetting, model); err != nil {
 			return err
 		}
 	}

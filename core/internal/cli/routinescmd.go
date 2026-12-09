@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -151,13 +152,13 @@ func newRoutinesCmd() *cobra.Command {
 					fmt.Fprintf(cmd.ErrOrStderr(), "warning: can't read run status: %v\n", err)
 				}
 				now := time.Now()
-				def, err := a.BackendDef()
+				b, err := a.Backend()
 				if err != nil {
 					return nil, err
 				}
 				rows := make([]RoutineInfo, 0, len(all))
 				for _, x := range all {
-					rows = append(rows, routineInfo(cmd, a, def, status, x, now))
+					rows = append(rows, routineInfo(cmd, a, b, status, x, now))
 				}
 				return rows, nil
 			})
@@ -223,7 +224,7 @@ func listedKinds(kind string) ([]engine.Kind, error) {
 
 // routineInfo is a routine of either kind with its effective settings and
 // last run; problems with its settings are warned about, not fatal.
-func routineInfo(cmd *cobra.Command, a *engine.App, def engine.BackendDef, status *runstatus.Status, x engine.Runnable, now time.Time) RoutineInfo {
+func routineInfo(cmd *cobra.Command, a *engine.App, b llm.Backend, status *runstatus.Status, x engine.Runnable, now time.Time) RoutineInfo {
 	rd := a.Assess(x)
 	c := rd.Config
 	if rd.ConfigErr != nil {
@@ -260,7 +261,7 @@ func routineInfo(cmd *cobra.Command, a *engine.App, def engine.BackendDef, statu
 	}
 	// What only one kind has.
 	if r, _, err := engine.AsRoutine(x, ""); err == nil {
-		llmInfo(cmd, a, def, r, &row)
+		llmInfo(cmd, a, b, r, &row)
 	}
 	if p, err := engine.AsProgram(x); err == nil {
 		row.Program = programInfo(a, p)
@@ -271,7 +272,7 @@ func routineInfo(cmd *cobra.Command, a *engine.App, def engine.BackendDef, statu
 
 // llmInfo adds what an LLM routine has: its servers, tools and model, and
 // the settings the model backend takes.
-func llmInfo(cmd *cobra.Command, a *engine.App, def engine.BackendDef, r routines.Routine, row *RoutineInfo) {
+func llmInfo(cmd *cobra.Command, a *engine.App, b llm.Backend, r routines.Routine, row *RoutineInfo) {
 	row.Servers, row.Tools, row.Model = r.Servers, r.Tools, r.Model
 	row.Session = "discard"
 	if row.Servers == nil {
@@ -290,7 +291,7 @@ func llmInfo(cmd *cobra.Command, a *engine.App, def engine.BackendDef, r routine
 			row.BuiltinTools = c.BuiltinTools
 		}
 	}
-	if row.AgentModel, err = def.AgentModel(a, r.Model); err != nil {
+	if row.AgentModel, err = b.AgentModel(r.Model); err != nil {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s: %v\n", r.Name, err)
 	}
 	if row.Effort != "default" {

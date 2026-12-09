@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/agent"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
@@ -22,7 +22,7 @@ func TestSaveListGet(t *testing.T) {
 	runs := []Entry{
 		{Routine: "standup", Trigger: "schedule", StartedAt: t0, FinishedAt: &fin, Outcome: runstatus.OutcomeFailed,
 			Reason: "send_message failed", Inputs: map[string]any{"today": "Thursday 2026-11-19"},
-			Result: &agent.Result{ToolCalls: 6, CostUSD: 0.12, Text: "couldn't post"}},
+			Result: &llm.Result{ToolCalls: 6, CostUSD: 0.12, Text: "couldn't post"}},
 		{Routine: "digest", Trigger: "manual", StartedAt: t0.Add(time.Hour), Outcome: runstatus.OutcomeSuccess},
 		{Routine: "standup", Trigger: "schedule", StartedAt: t0.Add(-24 * time.Hour), Outcome: runstatus.OutcomeMissed},
 	}

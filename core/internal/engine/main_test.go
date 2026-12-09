@@ -9,7 +9,9 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/agent"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/codex"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 )
 
@@ -34,7 +36,7 @@ func TestMain(m *testing.M) {
 	// versions are testClaudeVersion's and testCodexVersion's, answered
 	// without running them, and Codex's sign-in check says it's signed in.
 	undo := fakeCLIsOnPath()
-	CodexLoginStatus = func(context.Context, string, agent.CodexProtocol) (string, error) { return "", nil }
+	codex.CodexLoginStatus = func(context.Context, string, codex.Protocol) (string, error) { return "", nil }
 	// A daemon started by a test never runs the login shell or reads the
 	// plan's usage (Claude Code's sign-in).
 	saveLoginPath = func(string) error { return nil }
@@ -55,8 +57,8 @@ func TestMain(m *testing.M) {
 // testClaudeVersion and testCodexVersion are the versions the stand-in
 // claude and codex report ("" fails).
 var (
-	testClaudeVersion = agent.NewestClaudeCode().Since().String()
-	testCodexVersion  = agent.NewestCodex().Since().String()
+	testClaudeVersion = claudecode.Protocols.Newest().Since().String()
+	testCodexVersion  = codex.Protocols.Newest().Since().String()
 )
 
 // testVersion answers `<name> --version` for the stand-ins.
@@ -85,6 +87,6 @@ func fakeCLIsOnPath() (undo func()) {
 		}
 	}
 	_ = os.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	restore := agent.SetVersionForTests(testVersion)
+	restore := llm.SetVersionForTests(testVersion)
 	return func() { restore(); _ = os.RemoveAll(dir) }
 }

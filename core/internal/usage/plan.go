@@ -170,7 +170,7 @@ func RecordLimitHit(path, window string, resetsAt, now time.Time) error {
 // session and all-models weekly limits apply. A window whose reset has
 // passed is back at 0%. Nothing known is never over: runs go ahead.
 func AssessPlan(p *Plan, limitPercent float64, now time.Time) Report {
-	r := Report{Kind: "plan", LimitPercent: limitPercent, FetchedAt: p.FetchedAt, ReadError: p.TryError, RecordedAt: p.RecordedAt}
+	r := Report{Kind: KindPlan, LimitPercent: limitPercent, FetchedAt: p.FetchedAt, ReadError: p.TryError, RecordedAt: p.RecordedAt}
 	for _, w := range []struct {
 		name, length, words string
 		known               *PlanWindow

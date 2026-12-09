@@ -11,9 +11,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
@@ -120,9 +120,9 @@ func newStatusLineCmd() *cobra.Command {
 			}
 			// A Claude Code older than every implementation records nothing,
 			// but my own status line still shows.
-			protocol, err := agent.ClaudeCodeForStatusLine(in)
+			protocol, err := claudecode.ForStatusLine(in)
 			if err != nil {
-				protocol = agent.OldestClaudeCode()
+				protocol = claudecode.Protocols.Oldest()
 			} else if session, weekly, err := protocol.StatusLineUsage(in); err == nil {
 				_ = usage.RecordStatusLine(a.Layout.PlanUsage(), session, weekly, time.Now())
 			}
@@ -145,7 +145,7 @@ func newStatusLineCmd() *cobra.Command {
 			Use: use, Short: short, Args: cobra.NoArgs,
 			Annotations: map[string]string{annNotReadOnly: "it changes Claude Code's settings"},
 			RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-				format, err := engine.ClaudeStatusLine(a)
+				format, err := claudecode.StatusLine(a.LLMEnv())
 				if err != nil {
 					return err
 				}
@@ -156,7 +156,7 @@ func newStatusLineCmd() *cobra.Command {
 					}
 					err = statusline.Install(format, a.Layout.StatusLine(), command)
 				} else {
-					err = engine.UninstallClaudeStatusLine(a)
+					err = claudecode.UninstallStatusLine(a.LLMEnv())
 				}
 				if err != nil {
 					return err

@@ -43,10 +43,6 @@ type App struct {
 	builtin []pluginapi.Plugin
 }
 
-// ClaudeCodeTokenKey holds an optional `claude setup-token` token for the
-// claude-code backend (otherwise Claude Code's own login is used).
-const ClaudeCodeTokenKey = "claude-code-oauth-token"
-
 // Load loads the config at path over the plugins' defaults and wires the
 // plugins it's given (the app's, the ones every app ships with included: the
 // engine adds none); secrets is where secrets are kept.

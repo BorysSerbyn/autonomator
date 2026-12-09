@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 )
 
 // partialsBackend records the memories partial each run got, and returns a
@@ -15,9 +15,9 @@ import (
 type partialsBackend struct{ memories *[]string }
 
 func (partialsBackend) Name() string { return "fake" }
-func (b partialsBackend) Run(ctx context.Context, j agent.Job) (*agent.Output, error) {
+func (b partialsBackend) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 	if j.Name == "memory-compact" {
-		return &agent.Output{
+		return &llm.Output{
 			Schema:     map[string]any{"type": "object"},
 			Structured: map[string]any{"memories": []any{"Weeks start on Monday", "Use the staging API"}},
 		}, nil
@@ -28,15 +28,13 @@ func (b partialsBackend) Run(ctx context.Context, j agent.Job) (*agent.Output, e
 			_, _ = tool.Call(ctx, map[string]any{"outcome": "done"})
 		}
 	}
-	return &agent.Output{Text: "ok"}, nil
+	return &llm.Output{Text: "ok"}, nil
 }
 
 func TestMemories(t *testing.T) {
 	a, set := enginetest.Fixture(t, map[string]string{"standup": "queue", "other": "queue"}, nil)
 	var got []string
-	orig := engine.Backends["claude-code"]
-	engine.Backends["claude-code"] = engine.BackendDef{New: func(*engine.App) (agent.Backend, error) { return partialsBackend{&got}, nil }, AgentModel: orig.AgentModel,
-		Ready: func(*engine.App) (string, string) { return "", "" }}
+	enginetest.UseBackend(t, partialsBackend{&got})
 	cfg := a.Layout.Config()
 	for _, args := range [][]string{
 		{"memory", "add", "Weeks start on Monday"},

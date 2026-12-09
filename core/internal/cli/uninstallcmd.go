@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/update"
 )
@@ -39,7 +40,7 @@ func newUninstallCmd() *cobra.Command {
 					return errors.New("nothing removed")
 				}
 			}
-			if err := engine.UninstallClaudeStatusLine(a); err != nil {
+			if err := claudecode.UninstallStatusLine(a.LLMEnv()); err != nil {
 				fmt.Fprintln(cmd.ErrOrStderr(), "warning: putting back your Claude Code status line:", err)
 			}
 			args := []string{"uninstall", "--config", a.Layout.Config()}

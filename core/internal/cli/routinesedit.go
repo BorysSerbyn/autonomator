@@ -13,8 +13,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
@@ -56,7 +56,7 @@ type RoutineCheck struct {
 	// Problem is why the routine wouldn't run (file, settings, servers or tools).
 	Problem string `json:"problem,omitempty"`
 	// Tools are an LLM routine's allowlisted tools and the server offering each.
-	Tools []agent.CheckedTool `json:"tools,omitempty"`
+	Tools []llm.CheckedTool `json:"tools,omitempty"`
 	// Warnings don't keep it from running, but want fixing (an LLM routine
 	// without an outcome contract).
 	Warnings []string `json:"warnings,omitempty"`
@@ -74,7 +74,7 @@ func newRoutinesShowCmd() *cobra.Command {
 				if err != nil {
 					return RoutineDetail{}, err
 				}
-				def, err := a.BackendDef()
+				b, err := a.Backend()
 				if err != nil {
 					return RoutineDetail{}, err
 				}
@@ -82,7 +82,7 @@ func newRoutinesShowCmd() *cobra.Command {
 				if err != nil {
 					fmt.Fprintf(cmd.ErrOrStderr(), "warning: can't read run status: %v\n", err)
 				}
-				return RoutineDetail{RoutineInfo: routineInfo(cmd, a, def, status, x, time.Now()), Source: x.Source(), GapList: gapList(cmd, a, x)}, nil
+				return RoutineDetail{RoutineInfo: routineInfo(cmd, a, b, status, x, time.Now()), Source: x.Source(), GapList: gapList(cmd, a, x)}, nil
 			})
 			if err != nil {
 				return err
@@ -258,8 +258,8 @@ func checkRoutineTools(cmd *cobra.Command, a *engine.App, r routines.Routine) er
 	}
 	ctx, cancel := context.WithTimeout(cmd.Context(), toolsCheckTimeout)
 	defer cancel()
-	_, err := agent.CheckTools(ctx, a.Connector, engine.RunOf(r, folder, ""), r.Servers, r.Tools)
-	var wrong *agent.ToolsError
+	_, err := llm.CheckTools(ctx, a.Connector, engine.RunOf(r, folder, ""), r.Servers, r.Tools)
+	var wrong *llm.ToolsError
 	switch {
 	case errors.As(err, &wrong):
 		return fmt.Errorf("%s: %w", r.Name, err)

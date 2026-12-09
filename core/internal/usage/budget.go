@@ -21,7 +21,7 @@ type Run struct {
 
 // AssessBudget sums each window's spend at now.
 func AssessBudget(runs []Run, b Budgets, now time.Time) Report {
-	r := Report{Kind: "budget"}
+	r := Report{Kind: KindBudget}
 	for _, w := range []struct {
 		name   string
 		length time.Duration

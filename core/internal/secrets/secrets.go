@@ -29,6 +29,17 @@ func Lookup(s Store, key string) (value string, stored bool, err error) {
 	return v, true, nil
 }
 
+// LookupAny is Lookup of the first of keys that's stored (a secret kept under
+// a former key too); err is the first that can't be read.
+func LookupAny(s Store, keys ...string) (value string, stored bool, err error) {
+	for _, k := range keys {
+		if v, ok, err := Lookup(s, k); err != nil || ok {
+			return v, ok, err
+		}
+	}
+	return "", false, nil
+}
+
 // Store reads and writes secrets by key.
 type Store interface {
 	Get(key string) (string, error)

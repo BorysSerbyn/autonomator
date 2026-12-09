@@ -4,10 +4,9 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"sync"
-	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/agent"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/schedule"
@@ -197,12 +196,12 @@ func (a *App) backendStep() (SetupStep, error) {
 		return SetupStep{}, err
 	}
 	def, _ := settings.Lookup("llm.backend")
-	backend, err := a.BackendDef()
+	backend, err := a.Backend()
 	if err != nil {
 		return SetupStep{}, err
 	}
 	st := SetupStep{Step: StepBackend, Title: "Model backend", Done: b.Problem == "", Status: b.Status(), SignIn: b.SignIn,
-		Setting: def.Key, Settings: backend.Settings,
+		Setting: def.Key, Settings: backend.Info().Settings,
 		Ask:      "Which backend should run your routines?\n" + strings.Join(ChoiceLines(def, "- ", ": "), "\n"),
 		Commands: []string{product.Command + " settings set " + def.Key + " <" + strings.Join(def.Enum, "|") + ">"}}
 	if b.SignIn != "" {
@@ -212,31 +211,14 @@ func (a *App) backendStep() (SetupStep, error) {
 	if err != nil {
 		return SetupStep{}, err
 	}
-	now := vals.String(APIURLSetting)
-	if b.Name == agent.APIBackend && b.Problem != "" {
-		st.Ask += fmt.Sprintf("\nOn api: is the model API %s%s, or which (another URL speaks the OpenAI-compatible protocol: "+
-			"OpenAI's, or a server such as Ollama)? And on a server other than Anthropic's, which model should routines run on?", now, APINote(now))
+	ask, commands, keyNote := api.SetupHints(product.Command, vals.String(api.URLSetting))
+	if b.Name == api.APIBackend && b.Problem != "" {
+		st.Ask += ask
 	}
-	st.Commands = append(st.Commands,
-		fmt.Sprintf("%s settings set %s <url>   # api only: when the model API isn't %s%s; any other URL speaks the OpenAI-compatible protocol",
-			product.Command, APIURLSetting, now, APINote(now)),
-		fmt.Sprintf("%s settings set %s <model>   # api only: the model routines run on, its name there (e.g. qwen3:8b)",
-			product.Command, APIModelSetting))
-	if b.SignIn == "" {
-		st.Commands = append(st.Commands, loginCommand(agent.APIBackend)+"   # api only: its key (Anthropic's and hosted APIs need one; Ollama doesn't)")
+	if st.Commands = append(st.Commands, commands...); b.SignIn == "" {
+		st.Commands = append(st.Commands, loginCommand(api.APIBackend)+keyNote)
 	}
 	return st, nil
-}
-
-// APINote says in words what a model API's URL is, when it's a well-known one.
-func APINote(url string) string {
-	switch {
-	case url == settings.OllamaURL:
-		return " (Ollama on this machine)"
-	case agent.APIProtocol(url) == agent.AnthropicProtocol:
-		return " (Anthropic's API)"
-	}
-	return ""
 }
 
 // usageStep is there while the app can't read the Claude plan's usage from
@@ -244,15 +226,15 @@ func APINote(url string) string {
 // failed try): it reads it from Claude Code's status line instead, once that
 // runs the app's command.
 func (a *App) usageStep() (SetupStep, bool, error) {
-	def, err := a.BackendDef()
-	if err != nil || def.PlanUsage == nil {
+	b, err := a.Backend()
+	if err != nil || b.Usage() != usage.KindPlan {
 		return SetupStep{}, false, err
 	}
 	plan, err := usage.LoadPlan(a.Layout.PlanUsage())
 	if err != nil || !plan.CantRead() {
 		return SetupStep{}, false, err
 	}
-	format, err := ClaudeStatusLine(a)
+	format, err := claudecode.StatusLine(a.LLMEnv())
 	if err != nil {
 		return SetupStep{}, false, nil // Claude Code's own problem is the backend's
 	}
@@ -277,91 +259,27 @@ func (a *App) usageStep() (SetupStep, bool, error) {
 // a server to the CLI, which asks before each tool call that changes
 // anything).
 func (a *App) MCPStep() (SetupStep, bool, error) {
-	def, err := a.BackendDef()
+	b, err := a.Backend()
 	if err != nil {
 		return SetupStep{}, false, err
 	}
-	switch def.Name {
-	case "codex":
-		return a.codexMCPStep()
-	case "claude-code":
-	default:
+	// The CLI missing or too old is the backend step's problem.
+	c, ok := b.MCP()
+	if !ok {
 		return SetupStep{}, false, nil
 	}
-	// Claude Code missing or too old is the backend step's problem.
-	_, protocol, err := FindClaudeCode(a)
-	if err != nil {
-		return SetupStep{}, false, nil
-	}
-	problem, err := agent.ClaudeMCPProblem(protocol, product.Command)
+	problem, err := c.Check(context.Background())
 	if err != nil {
 		return SetupStep{}, false, err
 	}
-	st := SetupStep{Step: StepMCP, Title: "Claude Code connection", Done: problem == "", Auto: true,
-		Status:   "Claude Code has " + product.Command + "'s MCP server: /mcp lists it in every folder",
+	st := SetupStep{Step: StepMCP, Title: c.CLI + " connection", Done: problem == "", Auto: true,
+		Status:   c.CLI + " has " + product.Command + "'s MCP server: " + c.Lists,
 		Commands: []string{product.Command + " mcp connect"}}
 	if problem != "" {
 		st.Status = Capitalize(problem)
 	}
 	return st, true, nil
 }
-
-// codexMCPStep is MCPStep on the codex backend. Listing Codex's servers
-// runs codex, so the answer is kept a minute (run status asks every pass).
-func (a *App) codexMCPStep() (SetupStep, bool, error) {
-	path, protocol, err := findCodex(a)
-	if err != nil {
-		return SetupStep{}, false, nil // Codex missing or too old is the backend step's problem
-	}
-	problem, err := codexMCP.check(path, func() (string, error) {
-		return agent.CodexMCPProblem(context.Background(), path, protocol, product.Command)
-	})
-	if err != nil { // setup goes on: this step says it couldn't tell
-		problem = "can't tell whether Codex has " + product.Command + "'s MCP server: " + err.Error()
-	}
-	st := SetupStep{Step: StepMCP, Title: "Codex connection", Done: problem == "", Auto: true,
-		Status:   "Codex has " + product.Command + "'s MCP server: its sessions list its tools in every folder",
-		Commands: []string{product.Command + " mcp connect"}}
-	if problem != "" {
-		st.Status = Capitalize(problem)
-	}
-	return st, true, nil
-}
-
-// codexMCP remembers whether Codex has the app's MCP server, for a minute.
-var codexMCP mcpCache
-
-type mcpCache struct {
-	mu      sync.Mutex
-	path    string
-	at      time.Time
-	problem string
-}
-
-func (c *mcpCache) check(path string, ask func() (string, error)) (string, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.path == path && time.Since(c.at) < time.Minute {
-		return c.problem, nil
-	}
-	problem, err := ask()
-	if err != nil {
-		return "", err
-	}
-	c.path, c.at, c.problem = path, time.Now(), problem
-	return problem, nil
-}
-
-// ForgetCodexMCP drops what's remembered of Codex's MCP server (it changed).
-func ForgetCodexMCP() {
-	codexMCP.mu.Lock()
-	codexMCP.at = time.Time{}
-	codexMCP.mu.Unlock()
-}
-
-// FindCodex is the installed Codex: its binary, and the protocol for its
-// version.
-func FindCodex(a *App) (string, agent.CodexProtocol, error) { return findCodex(a) }
 
 // loadedRoutine is a routine of either kind whose settings resolve.
 type loadedRoutine struct {

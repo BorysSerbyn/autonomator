@@ -10,9 +10,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/schedule"
@@ -36,7 +36,7 @@ type TrustOutput struct {
 	Program *ProgramInfo `json:"program,omitempty"`
 	// Tools are its allowlisted tools with the server offering each and
 	// whether it's read-only (absent when its servers couldn't be reached).
-	Tools []agent.CheckedTool `json:"tools,omitempty"`
+	Tools []llm.CheckedTool `json:"tools,omitempty"`
 	// ToolsError says why its tools couldn't be checked (e.g. a server needs
 	// a sign-in).
 	ToolsError string `json:"toolsError,omitempty"`
@@ -194,7 +194,7 @@ func trustRunnable(cmd *cobra.Command, a *engine.App, x engine.Runnable, yes, ch
 		var toolsErr error
 		if r, _, err := engine.AsRoutine(x, ""); err == nil {
 			rc, _ := a.RoutineConfig(r)
-			out.Tools, toolsErr = agent.CheckTools(cmd.Context(), a.Connector, engine.RunOf(r, rc.WorkFolder, ""), r.Servers, r.Tools)
+			out.Tools, toolsErr = llm.CheckTools(cmd.Context(), a.Connector, engine.RunOf(r, rc.WorkFolder, ""), r.Servers, r.Tools)
 			if toolsErr != nil {
 				out.ToolsError = toolsErr.Error()
 			}
@@ -410,7 +410,7 @@ func hookReview(cmd *cobra.Command, a *engine.App, h hooks.Hook, out *TrustOutpu
 	}
 	r := *h.Prompt
 	rc, _ := a.RoutineConfig(r)
-	tools, err := agent.CheckTools(cmd.Context(), a.Connector, engine.RunOf(r, rc.WorkFolder, ""), r.Servers, r.Tools)
+	tools, err := llm.CheckTools(cmd.Context(), a.Connector, engine.RunOf(r, rc.WorkFolder, ""), r.Servers, r.Tools)
 	out.Tools = tools
 	if err != nil {
 		out.ToolsError = err.Error()

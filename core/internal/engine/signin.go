@@ -5,9 +5,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
@@ -54,14 +55,11 @@ type Secret struct {
 // keys, the configured servers, the in-process plugins that declare secrets,
 // and the programs that do.
 func (a *App) SignIns() []SignIn {
-	protocol := agent.AnthropicProtocol
-	if vals, err := a.Settings(); err == nil {
-		protocol = agent.APIProtocol(vals.String(APIURLSetting))
-	}
-	out := []SignIn{
-		apiSignIn(protocol),
-		{Name: "claude-code", Kind: "token", Optional: true,
-			Secrets: []Secret{{Key: ClaudeCodeTokenKey, Label: "the token printed by `claude setup-token`"}}},
+	var out []SignIn
+	for _, k := range a.backendKeys() {
+		if !k.Unlisted {
+			out = append(out, keySignIn(k))
+		}
 	}
 	for name, srv := range a.Config.MCPServers {
 		s := SignIn{Name: name, Kind: "local", OAuth: config.OAuth(srv), Pairing: srv.Pairing}
@@ -144,12 +142,9 @@ func (a *App) FindSignIn(name string) (SignIn, bool) {
 
 // FindSignInOf is the sign-in of a kind a name names; any kind when kind is empty.
 func (a *App) FindSignInOf(name, kind string) (SignIn, bool) {
-	if kind == "" {
-		switch name {
-		case "anthropic":
-			return apiSignIn(agent.AnthropicProtocol), true
-		case agent.LocalProvider, agent.FormerLocalProvider:
-			return apiSignIn(agent.OpenAIProtocol), true
+	for _, k := range a.backendKeys() {
+		if kind == "" && slices.Contains(k.Aliases, name) {
+			return keySignIn(k), true
 		}
 	}
 	for _, s := range a.SignIns() {
@@ -158,6 +153,20 @@ func (a *App) FindSignInOf(name, kind string) (SignIn, bool) {
 		}
 	}
 	return SignIn{}, false
+}
+
+// backendKeys are the model backends' keys.
+func (a *App) backendKeys() []llm.Key {
+	var out []llm.Key
+	for _, b := range registry.All(a.LLMEnv()) {
+		out = append(out, b.Keys()...)
+	}
+	return out
+}
+
+// keySignIn is a model backend's key as its sign-in.
+func keySignIn(k llm.Key) SignIn {
+	return SignIn{Name: k.Name, Kind: k.Kind, Optional: k.Optional, Secrets: []Secret{{Key: k.Key, Label: k.Label, Former: k.Former}}}
 }
 
 // SignInKinds are the kinds of the sign-ins named name, in SignIns' order.
@@ -179,12 +188,7 @@ func (a *App) signInTaken(name, kind string) bool {
 // a former one; err is a secret that can't be read (a locked keychain),
 // which is never taken for one that isn't stored.
 func (a *App) Stored(s Secret) (value string, stored bool, err error) {
-	for _, k := range append([]string{s.Key}, s.Former...) {
-		if v, ok, err := secrets.Lookup(a.Connector.Secrets, k); err != nil || ok {
-			return v, ok, err
-		}
-	}
-	return "", false, nil
+	return secrets.LookupAny(a.Connector.Secrets, append([]string{s.Key}, s.Former...)...)
 }
 
 // SignInState is whether a sign-in has what it needs stored.

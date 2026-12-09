@@ -14,9 +14,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
@@ -215,7 +215,7 @@ func printRun(w io.Writer, e *history.Entry) {
 
 // printCalls is the run's tool-call record: each call, its arguments, and
 // what it returned or its error (as kept: clipped past the record's caps).
-func printCalls(w io.Writer, calls []agent.Call) {
+func printCalls(w io.Writer, calls []llm.Call) {
 	fmt.Fprintf(w, "\ntool calls (%d):\n", len(calls))
 	for i, c := range calls {
 		at := ""

@@ -20,10 +20,11 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -224,7 +225,7 @@ func TestUsageLimitPlan(t *testing.T) {
 func TestPlanLimitHit(t *testing.T) {
 	a, set := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	resets := time.Now().Add(2 * time.Hour).Truncate(time.Minute)
-	enginetest.UseBackend(t, limitBackend{&agent.PlanLimitError{Window: "weekly", ResetsAt: resets, Message: "You've hit your weekly limit"}})
+	enginetest.UseBackend(t, limitBackend{&llm.PlanLimitError{Window: "weekly", ResetsAt: resets, Message: "You've hit your weekly limit"}})
 	r, _ := set.Find("r")
 	if _, err := a.Execute(context.Background(), set, r, engine.RunOptions{}); err == nil {
 		t.Fatal("the run hit the limit, yet succeeded")
@@ -239,7 +240,7 @@ type limitBackend struct{ err error }
 
 func (limitBackend) Name() string { return "limit" }
 
-func (b limitBackend) Run(context.Context, agent.Job) (*agent.Output, error) { return nil, b.err }
+func (b limitBackend) Run(context.Context, llm.Job) (*llm.Output, error) { return nil, b.err }
 
 // With an API key, the limit is spend against the budgets (api runs only).
 func TestUsageLimitBudget(t *testing.T) {
@@ -258,7 +259,7 @@ func TestUsageLimitBudget(t *testing.T) {
 	}{{"api", 1}, {"claude-api", 0.5}, {"claude-code", 1.5}} {
 		started := at.Add(time.Duration(i) * time.Minute)
 		_ = history.Save(a.Layout.History(), history.Entry{ID: history.RunID("r", started), Routine: "r", Trigger: occurrence.Manual,
-			StartedAt: started, Outcome: runstatus.OutcomeSuccess, Result: &agent.Result{Backend: run.backend, CostUSD: run.cost}})
+			StartedAt: started, Outcome: runstatus.OutcomeSuccess, Result: &llm.Result{Backend: run.backend, CostUSD: run.cost}})
 	}
 	a = enginetest.Load(t, cfg)
 	if out, _ := cli(t, cfg, "usage"); !strings.Contains(out, "$1.50") || !strings.Contains(out, "past its $1.00 budget") {
@@ -305,7 +306,6 @@ func TestPlanUsageFallback(t *testing.T) {
 	if !slices.Contains(left(), "Plan usage") {
 		t.Errorf("run status after setup --json: %v", left())
 	}
-	unreadable := engine.Backends["claude-code"]
 	enginetest.UsePlanUsage(usage.Limit{Kind: "session", Percent: 10, ResetsAt: time.Now().Add(time.Hour)})
 	_ = os.Remove(a.Layout.PlanUsage()) // due for a reading
 	if _, err := cli(t, cfg, "usage"); err != nil {
@@ -314,7 +314,7 @@ func TestPlanUsageFallback(t *testing.T) {
 	if slices.Contains(left(), "Plan usage") {
 		t.Errorf("run status after usage read it: %v", left())
 	}
-	engine.Backends["claude-code"] = unreadable
+	enginetest.UnreadablePlanUsage()
 	_ = os.Remove(a.Layout.PlanUsage())
 	if _, err := a.Usage(context.Background(), time.Now()); err != nil {
 		t.Fatal(err)
@@ -557,8 +557,8 @@ func TestFormerBackendNames(t *testing.T) {
 			t.Errorf("settings get: %v\n%s", err, out)
 		}
 		a := enginetest.Load(t, cfg)
-		if def, err := a.BackendDef(); err != nil || def.Name != "api" || def.Priced(a) != (former == "claude-api") {
-			t.Errorf("%s: backend %+v %v", former, def.Name, err)
+		if b, err := a.Backend(); err != nil || b.Name() != "api" || (b.Usage() == usage.KindBudget) != (former == "claude-api") {
+			t.Errorf("%s: backend %+v %v", former, b, err)
 		}
 		if b, err := a.BackendReady(); err != nil || !strings.HasPrefix(b.Status(), "Runs with api") {
 			t.Errorf("status: %+v %v", b, err)
@@ -591,7 +591,7 @@ func TestSetupInteractiveAPI(t *testing.T) {
 		!strings.Contains(out, "No API key is stored for Anthropic's API. Sign in to api now?") {
 		t.Errorf("Anthropic's API:\n%s", out)
 	}
-	if st := get(cfg, engine.APIURLSetting); !st.IsDefault {
+	if st := get(cfg, api.URLSetting); !st.IsDefault {
 		t.Errorf("Enter changed the URL: %+v", st)
 	}
 
@@ -611,10 +611,10 @@ func TestSetupInteractiveAPI(t *testing.T) {
 			t.Errorf("missing %q in:\n%s", want, out)
 		}
 	}
-	if st := get(cfg, engine.APIURLSetting); st.Value != srv.URL+"/v1" {
+	if st := get(cfg, api.URLSetting); st.Value != srv.URL+"/v1" {
 		t.Errorf("URL: %+v", st)
 	}
-	if st := get(cfg, engine.APIModelSetting); st.Value != "llama3.2:3b" {
+	if st := get(cfg, api.ModelSetting); st.Value != "llama3.2:3b" {
 		t.Errorf("model by number: %+v", st)
 	}
 
@@ -629,7 +629,7 @@ func TestSetupInteractiveAPI(t *testing.T) {
 			t.Errorf("missing %q in:\n%s", want, out)
 		}
 	}
-	if st := get(cfg, engine.APIModelSetting); st.Value != "qwen3:8b" {
+	if st := get(cfg, api.ModelSetting); st.Value != "qwen3:8b" {
 		t.Errorf("typed model: %+v", st)
 	}
 	if b, _ := enginetest.Load(t, cfg).BackendReady(); b.Name != "api" || b.Problem != "" {
@@ -673,8 +673,8 @@ func TestRunsShowToolCalls(t *testing.T) {
 	cfg := a.Layout.Config()
 	started := time.Now().Add(-time.Minute)
 	at := started.Add(time.Second)
-	res := &agent.Result{Backend: "claude-code", Outcome: agent.OutcomeNothingToDo, Case: "My report is already in today's thread",
-		Evidence: "my reply at 09:12", Writes: []agent.Write{}, Calls: []agent.Call{
+	res := &llm.Result{Backend: "claude-code", Outcome: llm.OutcomeNothingToDo, Case: "My report is already in today's thread",
+		Evidence: "my reply at 09:12", Writes: []llm.Write{}, Calls: []llm.Call{
 			{Tool: "slack_read_channel", Server: "slack", Args: map[string]any{"channel": "C1"}, At: &at,
 				Result: "latest: April 2", Truncated: true, ResultSize: 9000},
 			{Tool: "slack_send_message", Server: "slack", Args: map[string]any{"text": "hi"}, Write: true, Error: "not_in_channel"},

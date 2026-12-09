@@ -16,9 +16,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 )
@@ -364,8 +364,8 @@ func collect(a *engine.App, s subject, o logOptions, now time.Time) (*collected,
 		}
 	}
 	if c.kind != "program" && c.kind != "program hook" {
-		if def, err := a.BackendDef(); err == nil {
-			c.backend = def.Name
+		if b, err := a.Backend(); err == nil {
+			c.backend = b.Name()
 		}
 	}
 	for _, r := range c.runs {
@@ -487,7 +487,7 @@ func (c *collected) about() string {
 	for _, r := range c.runs {
 		fmt.Fprintf(&b, "  %s  %s  %s\n", r.ID, r.Trigger, r.Outcome)
 	}
-	b.WriteString("\nWhat looks like a token, key or password is replaced with " + agent.Redacted +
+	b.WriteString("\nWhat looks like a token, key or password is replaced with " + llm.Redacted +
 		" and the home folder is written ~. The runs' text and tool results are as they were: read them before sharing.\n")
 	return b.String()
 }
@@ -561,7 +561,7 @@ func lineTime(line string) (time.Time, bool) {
 
 // scrub is text fit for a report: credentials redacted, the home folder ~.
 func scrub(s string) string {
-	s = agent.Redact(s)
+	s = llm.Redact(s)
 	if home, err := os.UserHomeDir(); err == nil && len(home) > 1 {
 		s = strings.ReplaceAll(s, home, "~")
 	}

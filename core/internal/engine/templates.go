@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
@@ -68,7 +69,7 @@ func (a *App) Templates(all bool) ([]TemplateInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	backend, err := a.BackendDef()
+	backend, err := a.Backend()
 	if err != nil {
 		return nil, err
 	}
@@ -90,10 +91,10 @@ func (a *App) Templates(all bool) ([]TemplateInfo, error) {
 	}
 	rows := []TemplateInfo{}
 	for _, t := range list {
-		if comesWithHook[t.ID] || backend.Name == routines.NoBackend && !t.Supports(backend.Name) {
+		if comesWithHook[t.ID] || backend.Name() == llm.NoBackend && !t.Supports(backend.Name()) {
 			continue
 		}
-		row := TemplateInfo{Template: t, RunsHere: t.RunsHere(), SupportsBackend: t.Supports(backend.Name),
+		row := TemplateInfo{Template: t, RunsHere: t.RunsHere(), SupportsBackend: t.Supports(backend.Name()),
 			Installed: a.templateInstalled(set, t)}
 		if rec, ok := records.Installs[t.Name]; ok && row.Installed && rec.Template == t.ID {
 			row.InstalledVersion = rec.Version
@@ -165,16 +166,16 @@ func (a *App) PlanTemplate(id string) (TemplatePlan, error) {
 	if !t.RunsHere() {
 		return TemplatePlan{}, fmt.Errorf("%s runs on %s, not %s", t.ID, strings.Join(t.Platforms, ", "), routines.Platform())
 	}
-	backend, err := a.BackendDef()
+	backend, err := a.Backend()
 	if err != nil {
 		return TemplatePlan{}, err
 	}
 	if p := a.NoModel(); p != nil && t.NeedsModel() {
 		return TemplatePlan{}, fmt.Errorf("%s runs on a model, and %w", t.ID, p.Err())
 	}
-	if !t.Supports(backend.Name) {
+	if !t.Supports(backend.Name()) {
 		return TemplatePlan{}, fmt.Errorf("%s works only with the %s backend, and llm.backend is %s: switch with `%s settings set llm.backend %s` first",
-			t.ID, strings.Join(t.Backends, " or "), backend.Name, product.Command, t.Backends[0])
+			t.ID, strings.Join(t.Backends, " or "), backend.Name(), product.Command, t.Backends[0])
 	}
 	plan := TemplatePlan{Template: t, Params: slices.Clone(t.Params)}
 	if t.Kind != templates.KindHook || watchers.Exists(a.Layout.Watchers(), t.Watcher) {
