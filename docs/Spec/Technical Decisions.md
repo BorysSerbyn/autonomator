@@ -1246,12 +1246,20 @@ A core's run history can be large (every run, with its tool calls), and it's rar
 - **A cache of remotes' history on the desktop**: storage and syncing for what's read rarely; can come later if paging proves slow
 - **Paging by offset**: a run added between pages shifts every page by one
 
-## Decision: the menu lists remotes' rows in one list, by name alone
-The menu's Routines › and Hooks › list mine, then a separator, then every remote's rows together, without their remote's name or a heading per remote. The menu is for a glance and a click; which remote a row is on, its state and when it was last seen are the window's, where each remote has its own section.
+## Decision: the menu lists remotes' rows in one list, named with their remote
+The menu's Routines › and Hooks › list mine, then a separator, then every remote's rows together, each as `<remote>:<name>`, with no heading per remote. The menu is for a glance and a click: the prefix says where a row is, as the CLI names it; a remote's state and when it was last seen are the window's, where each remote has its own section.
 
 ### Rejected
 - **A section per remote, under its name**: as the window has them; in a menu it's noise for a fact a click away
+- **Rows by name alone**: two remotes' rows of the same name couldn't be told apart, nor a remote's from mine
 - **Remote rows only in the window**: a remote's routine would then be the one thing the menu can't open
+
+## Decision: the Linux tray's menu is widened by padding its version line
+dbusmenu has no width: the desktop (GNOME's AppIndicator extension, KDE) sizes the menu to its widest row, which with short names leaves a narrow menu. The version line, the menu's first row and disabled, is padded with figure spaces to a fixed number of characters (`tray.MenuWidth`), so the menu is about 240 points wide. Figure spaces are neither trimmed nor collapsed by GTK, St or Qt labels. The Windows tray shares the menu, and is widened the same way.
+
+### Rejected
+- **A width property**: dbusmenu's item properties (label, icon, enabled, visible, toggle, shortcut, children-display) have none, and `fyne.io/systray` sets nothing else
+- **Padding every row, or an empty row of its own**: more to pad, or a blank row in the menu, for the same result
 
 ## Decision: a remote must be the same app
 Apps built on the engine differ in their plugins, templates and routine keys, so one's routines mean nothing to another. `hello` names the app by its bundle ID, and a client takes only its own.

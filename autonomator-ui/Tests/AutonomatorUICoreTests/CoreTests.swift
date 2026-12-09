@@ -1167,7 +1167,7 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     #expect(RemoteSection.grouped(Array(rows.prefix(1))).map(\.rows.count) == [0, 1])
 }
 
-@Test func theMenuListsMineThenMyRemotesRowsByNameAlone() throws {
+@Test func theMenuListsMineThenMyRemotesRowsWithTheirRemote() throws {
     let rows = try CoreJSON.decoder().decode(
         [Components.Schemas.RoutineInfo].self,
         from: Data(
@@ -1184,15 +1184,15 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
             {"schemaVersion":2,"updatedAt":"2026-12-05T09:30:00Z","health":"ok","busy":true,
              "routines":[{"name":"standup","enabled":true,"health":"ok","summary":"Next: 09:20"}]}
             """#.utf8))
-    let row = { (name: String, title: String, summary: String?, health: String?) in
-        MenuRow(name: name, title: title, summary: summary, health: health)
+    let row = { (name: String, summary: String?, health: String?) in
+        MenuRow(name: name, summary: summary, health: health)
     }
     #expect(
         MenuRow.list(mine: status.routines, theirs: rows) == [
-            row("standup", "standup", "Next: 09:20", "ok"), nil,
-            row("homelab:backup", "backup", "Running since 09:30", "ok"), row("nas:sync", "sync", nil, "error"),
+            row("standup", "Next: 09:20", "ok"), nil,
+            row("homelab:backup", "Running since 09:30", "ok"), row("nas:sync", nil, "error"),
         ])
-    #expect(MenuRow.list(mine: [], theirs: rows).first == row("homelab:backup", "backup", "Running since 09:30", "ok"))
+    #expect(MenuRow.list(mine: [], theirs: rows).first == row("homelab:backup", "Running since 09:30", "ok"))
     #expect(MenuRow.list(mine: status.routines, theirs: [Components.Schemas.RoutineInfo]()).count == 1)
     #expect(rows[1].shownRunning(nil) && !rows[2].shownRunning(nil))
     #expect(!rows[0].shownRunning(status.routines[0]))

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 )
@@ -129,6 +130,20 @@ func separator() MenuItem { return MenuItem{Separator: true} }
 // menu's width, then ends in an ellipsis; a tray menu can't wrap).
 const MenuText = 80
 
+// MenuWidth is the fewest characters the version line takes: neither
+// dbusmenu nor a Windows menu has a width, and both shrink to their rows,
+// so it's padded to keep the menu about 240 points wide.
+const MenuWidth = 34
+
+// widened is text padded with figure spaces (which no desktop trims or
+// collapses) to MenuWidth characters.
+func widened(text string) string {
+	if n := MenuWidth - utf8.RuneCountInString(text); n > 0 {
+		return text + strings.Repeat("\u2007", n)
+	}
+	return text
+}
+
 // Menu is the tray's menu for a status, as autonomator-ui's: the version, the
 // status in the core's words (while setup isn't done, its reason "Finish
 // Setup (N to do)…", opening Setup), Manage Updates… (update: saying when
@@ -137,7 +152,7 @@ const MenuText = 80
 // Notifications (with how many wait to be acknowledged: "Notifications
 // (2)"), Settings, Quit.
 func Menu(name, version string, s *cli.RunStatus, now time.Time, update MenuItem, remote Remote) []MenuItem {
-	items := []MenuItem{{Text: name + " " + version}}
+	items := []MenuItem{{Text: widened(name + " " + version)}}
 	items = append(items, statusItems(s, now)...)
 	items = append(items, separator(), update, separator(), routinesItem(s, remote.Routines))
 	if s != nil && len(s.Hooks)+len(remote.Hooks) > 0 {
@@ -212,8 +227,7 @@ type Remote struct {
 
 // routinesItem is Routines ›: All Routines…, then every routine with its
 // health and summary as the core gives them, then, after a separator, my
-// remotes' (by name alone: the window says which remote each is on);
-// choosing one opens it.
+// remotes' (named <remote>:<name>); choosing one opens it.
 func routinesItem(s *cli.RunStatus, remote []cli.RoutineInfo) MenuItem {
 	sub := []MenuItem{
 		{Text: "All Routines…", Action: Action{Kind: ShowWindow, Window: Window{Kind: RoutinesWindow}}},
@@ -228,11 +242,11 @@ func routinesItem(s *cli.RunStatus, remote []cli.RoutineInfo) MenuItem {
 	var mine, theirs []MenuItem
 	if s != nil {
 		for _, r := range s.Routines {
-			mine = append(mine, rowItem(r.Name, r.Name, r.Summary, r.Health, RoutineWindow))
+			mine = append(mine, rowItem(r.Name, r.Summary, r.Health, RoutineWindow))
 		}
 	}
 	for _, r := range remote {
-		theirs = append(theirs, rowItem(r.Name, bare(r.Name, r.Remote), r.Summary, r.Health, RoutineWindow))
+		theirs = append(theirs, rowItem(r.Name, r.Summary, r.Health, RoutineWindow))
 	}
 	return MenuItem{Text: "Routines", Submenu: append(sub, divided(mine, theirs)...)}
 }
@@ -248,17 +262,18 @@ func hooksItem(s *cli.RunStatus, remote []cli.HookInfo) MenuItem {
 	}
 	var mine, theirs []MenuItem
 	for _, h := range s.Hooks {
-		mine = append(mine, rowItem(h.Name, h.Name, h.Summary, h.Health, HookWindow))
+		mine = append(mine, rowItem(h.Name, h.Summary, h.Health, HookWindow))
 	}
 	for _, h := range remote {
-		theirs = append(theirs, rowItem(h.Name, bare(h.Name, h.Remote), h.Summary, h.Health, HookWindow))
+		theirs = append(theirs, rowItem(h.Name, h.Summary, h.Health, HookWindow))
 	}
 	return MenuItem{Text: "Hooks", Submenu: append(sub, divided(mine, theirs)...)}
 }
 
 // rowItem is a routine or hook: its name and summary, with its health's
 // dot, opening its window.
-func rowItem(name, text, summary, health string, kind WindowKind) MenuItem {
+func rowItem(name, summary, health string, kind WindowKind) MenuItem {
+	text := name
 	if summary != "" {
 		text += " — " + summary
 	}
@@ -273,9 +288,6 @@ func divided(mine, theirs []MenuItem) []MenuItem {
 	}
 	return append(mine, theirs...)
 }
-
-// bare is a remote row's name without its remote's.
-func bare(name, remote string) string { return strings.TrimPrefix(name, remote+":") }
 
 // healthOrNone is a routine's dot: ok green, error red, anything else grey.
 func healthOrNone(h string) string {

@@ -147,7 +147,7 @@ func TestRemoteRowsAreReadWhenTheyChange(t *testing.T) {
 	tr.Show(status(t, lineRemotes))
 	eventually(t, "the remote's routine", func() bool {
 		sub := routines()
-		return len(sub) == 3 && sub[2].Text == "backup" && sub[2].Action.Window.Routine == "homelab:backup"
+		return len(sub) == 3 && sub[2].Text == "homelab:backup" && sub[2].Action.Window.Routine == "homelab:backup"
 	})
 	beat := status(t, lineRemotes)
 	later := beat.ValidUntil.Add(time.Minute)
