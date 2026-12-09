@@ -114,6 +114,22 @@ func TestRemoteLists(t *testing.T) {
 	}
 }
 
+func TestRemoteRowsRunning(t *testing.T) {
+	here, there, _ := remoteCore(t)
+	cfg := here.Layout.Config()
+	running := func(c *engine.RemoteCache) {
+		c.Status = &runstatus.Status{Routines: []runstatus.Routine{{Name: "backup", Running: true}}, Hooks: []runstatus.Routine{{Name: "open-meet", Running: true}}}
+	}
+	for state, want := range map[runstatus.RemoteState]bool{runstatus.RemoteConnected: true, runstatus.RemoteUnreachable: false} {
+		keepRows(t, here, there, state, running)
+		r := cliJSON[[]RoutineInfo](t, cfg, "routines", "list", "--remote", "homelab")
+		h := cliJSON[[]HookInfo](t, cfg, "hooks", "list", "--remote", "homelab")
+		if r[0].Running != want || h[0].Running != want {
+			t.Errorf("%s: routine running %v, hook running %v, want %v", state, r[0].Running, h[0].Running, want)
+		}
+	}
+}
+
 func TestRowActions(t *testing.T) {
 	here, there, _ := remoteCore(t)
 	cfg, thereCfg := here.Layout.Config(), there.Layout.Config()

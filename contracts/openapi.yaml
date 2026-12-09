@@ -721,6 +721,11 @@ components:
             - unreachable
             - incompatible
           type: string
+        running:
+          description: |-
+            Running is true while a run of it is going, as run status has it
+            (never on a remote that isn't connected).
+          type: boolean
         servers:
           description: |-
             Servers, Tools, BuiltinTools and Model are an LLM hook's, as an LLM
@@ -883,6 +888,11 @@ components:
             - unreachable
             - incompatible
           type: string
+        running:
+          description: |-
+            Running is true while a run of it is going, as run status has it
+            (never on a remote that isn't connected).
+          type: boolean
         servers:
           description: |-
             Servers, Tools, BuiltinTools and Model are an LLM hook's, as an LLM
@@ -2328,6 +2338,11 @@ components:
             - unreachable
             - incompatible
           type: string
+        running:
+          description: |-
+            Running is true while a run of it is going, as run status has it
+            (never on a remote that isn't connected).
+          type: boolean
         schedule:
           description: Schedule is the cron schedule; absent for routines run only by hand.
           type: string
@@ -2507,6 +2522,11 @@ components:
             - unreachable
             - incompatible
           type: string
+        running:
+          description: |-
+            Running is true while a run of it is going, as run status has it
+            (never on a remote that isn't connected).
+          type: boolean
         schedule:
           description: Schedule is the cron schedule; absent for routines run only by hand.
           type: string
@@ -2631,8 +2651,9 @@ components:
       properties:
         busy:
           description: |-
-            Busy is true while a routine is running (not counting runs stuck past
-            MaxRunDuration); frontends show activity from it.
+            Busy is true while a routine or hook is running, here or on a
+            connected remote (not counting runs stuck past MaxRunDuration);
+            frontends show activity from it.
           type: boolean
         health:
           description: |-
@@ -2837,6 +2858,9 @@ components:
       additionalProperties: false
       description: Remote is another core's state as its session last gave it.
       properties:
+        busy:
+          description: Busy is its own status's, while it's connected and its scheduler runs.
+          type: boolean
         health:
           enum:
             - ok
@@ -2935,6 +2959,11 @@ components:
             hook's ends with what's wrong with its watcher, when something is:
             "its watcher " and WatcherProblem.
           type: string
+        running:
+          description: |-
+            Running is true while a run of it is going (not stuck): frontends
+            pulse its dot.
+          type: boolean
         summary:
           description: |-
             Summary is its state in a few words ("Next: tomorrow 09:20", "standup

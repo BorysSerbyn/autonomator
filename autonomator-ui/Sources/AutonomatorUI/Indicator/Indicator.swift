@@ -6,8 +6,8 @@ import QuartzCore
 /// while a routine runs), and its menu: the version, the status in the core's
 /// words (while setup isn't done, its reason "Finish Setup (N to do)…",
 /// opening Setup); Manage Updates… (saying when an update is available or
-/// installing); Routines › (each routine with its status), Hooks › (each
-/// hook with its status, while there are any), Notifications (with how many
+/// installing); Routines › (each routine with its status, mine then my
+/// remotes'), Hooks › (each hook likewise, while there are any), Notifications (with how many
 /// wait to be acknowledged), Settings; Quit.
 @MainActor
 final class Indicator: NSObject, NSMenuDelegate {
@@ -26,6 +26,8 @@ final class Indicator: NSObject, NSMenuDelegate {
     private let openSetup: () -> Void
     /// The latest run status, shown as the core wrote it.
     private var status: RunStatus?
+    /// My remotes' routines and hooks (`routines list`, `hooks list`), listed after mine.
+    var remote: (routines: [RoutineInfo], hooks: [HookInfo]) = ([], [])
 
     /// Icon frame in points; matches the 18×18 viewBox of the SVG assets.
     private static let iconSize = NSSize(width: 18, height: 18)
@@ -107,60 +109,30 @@ final class Indicator: NSObject, NSMenuDelegate {
 
     /// Routines ›: All Routines… (a menu item with a submenu can't be chosen
     /// itself), then every routine with its health and summary as the core
-    /// gives them; choosing one opens its window.
+    /// gives them, then, after a separator, my remotes' by name alone (the
+    /// window says which remote each is on); choosing one opens its window.
     private func routinesItem() -> NSMenuItem {
-        let submenu = NSMenu(title: "Routines")
-        submenu.minimumWidth = MenuTextView.menuWidth
-        submenu.delegate = self  // highlights its routine rows
-        let all = NSMenuItem(title: "All Routines…", action: #selector(routinesChosen), keyEquivalent: "")
-        all.target = self
-        submenu.addItem(all)
-        submenu.addItem(.separator())
-        if let status, !status.routines.isEmpty {
-            for routine in status.routines {
-                let item = NSMenuItem(title: routine.name, action: #selector(routineChosen(_:)), keyEquivalent: "")
-                item.target = self
-                item.representedObject = routine.name
-                item.view = RoutineMenuView(name: routine.name, summary: routine.summary, health: routine.health) {
-                    [weak self] in self?.openRoutine(routine.name, nil)
-                }
-                submenu.addItem(item)
-            }
-        } else {
+        let submenu = rowsMenu("Routines", all: #selector(routinesChosen))
+        let rows = MenuRow.list(mine: status?.routines ?? [], theirs: remote.routines)
+        if rows.isEmpty {
             let none = status == nil ? "Not responding" : "No routines"
             submenu.addItem(textItem(MenuTextView(text: none, lines: 1, dimmed: true)))
         }
-        let item = NSMenuItem(title: "Routines", action: nil, keyEquivalent: "")
-        item.submenu = submenu
-        return item
+        addRows(rows, to: submenu, action: #selector(routineChosen(_:))) { [weak self] in self?.openRoutine($0, nil) }
+        return item(submenu)
     }
 
     @objc private func routinesChosen() { openRoutines() }
 
-    /// Hooks ›, while run status has hooks: All Hooks…, then every hook with
-    /// its health and summary as the core gives them; choosing one opens its
-    /// window. Hooks aren't routines: they never show under Routines ›.
+    /// Hooks ›, while there are hooks: All Hooks…, then every hook as
+    /// Routines › has them; choosing one opens its window. Hooks aren't
+    /// routines: they never show under Routines ›.
     private func hooksItem() -> NSMenuItem? {
-        guard let hooks = status?.hooks, !hooks.isEmpty else { return nil }
-        let submenu = NSMenu(title: "Hooks")
-        submenu.minimumWidth = MenuTextView.menuWidth
-        submenu.delegate = self
-        let all = NSMenuItem(title: "All Hooks…", action: #selector(hooksChosen), keyEquivalent: "")
-        all.target = self
-        submenu.addItem(all)
-        submenu.addItem(.separator())
-        for hook in hooks {
-            let item = NSMenuItem(title: hook.name, action: #selector(hookChosen(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = hook.name
-            item.view = RoutineMenuView(name: hook.name, summary: hook.summary, health: hook.health) {
-                [weak self] in self?.openHook(hook.name, nil)
-            }
-            submenu.addItem(item)
-        }
-        let item = NSMenuItem(title: "Hooks", action: nil, keyEquivalent: "")
-        item.submenu = submenu
-        return item
+        let rows = MenuRow.list(mine: status?.hooks ?? [], theirs: remote.hooks)
+        guard !rows.isEmpty else { return nil }
+        let submenu = rowsMenu("Hooks", all: #selector(hooksChosen))
+        addRows(rows, to: submenu, action: #selector(hookChosen(_:))) { [weak self] in self?.openHook($0, nil) }
+        return item(submenu)
     }
 
     @objc private func hooksChosen() { openHooks() }
@@ -172,6 +144,39 @@ final class Indicator: NSObject, NSMenuDelegate {
     /// A routine chosen from the keyboard (a click goes through its view).
     @objc private func routineChosen(_ item: NSMenuItem) {
         if let name = item.representedObject as? String { openRoutine(name, nil) }
+    }
+
+    /// A submenu of rows: All <title>…, then a separator.
+    private func rowsMenu(_ title: String, all action: Selector) -> NSMenu {
+        let submenu = NSMenu(title: title)
+        submenu.minimumWidth = MenuTextView.menuWidth
+        submenu.delegate = self  // highlights its rows
+        let all = NSMenuItem(title: "All \(title)…", action: action, keyEquivalent: "")
+        all.target = self
+        submenu.addItem(all)
+        submenu.addItem(.separator())
+        return submenu
+    }
+
+    /// Each row with its health and summary (nil: a separator), choosing one opening it.
+    private func addRows(_ rows: [MenuRow?], to menu: NSMenu, action: Selector, open: @escaping (String) -> Void) {
+        for row in rows {
+            guard let row else {
+                menu.addItem(.separator())
+                continue
+            }
+            let item = NSMenuItem(title: row.title, action: action, keyEquivalent: "")
+            item.target = self
+            item.representedObject = row.name
+            item.view = RoutineMenuView(name: row.title, summary: row.summary, health: row.health) { open(row.name) }
+            menu.addItem(item)
+        }
+    }
+
+    private func item(_ submenu: NSMenu) -> NSMenuItem {
+        let item = NSMenuItem(title: submenu.title, action: nil, keyEquivalent: "")
+        item.submenu = submenu
+        return item
     }
 
     /// Routine rows draw their own highlight: redraw them as it moves.
@@ -252,20 +257,13 @@ final class Indicator: NSObject, NSMenuDelegate {
         }
     }
 
-    /// Fades the dot in and out while a routine runs.
+    /// Fades the dot in and out while a routine runs, here or on a remote.
     private func setPulsing(_ on: Bool) {
         dotView.wantsLayer = true
         guard let layer = dotView.layer else { return }
         let active = layer.animation(forKey: Self.pulseKey) != nil
         if on, !active {
-            let pulse = CABasicAnimation(keyPath: "opacity")
-            pulse.fromValue = 1.0
-            pulse.toValue = 0.25
-            pulse.duration = 0.8
-            pulse.autoreverses = true
-            pulse.repeatCount = .infinity
-            pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            layer.add(pulse, forKey: Self.pulseKey)
+            layer.add(Pulse.animation(), forKey: Self.pulseKey)
         } else if !on, active {
             layer.removeAnimation(forKey: Self.pulseKey)
         }

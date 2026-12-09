@@ -79,6 +79,9 @@ type HookInfo struct {
 	// as run status has them (a remote's, as its last status had them).
 	Health  runstatus.Health `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none"`
 	Summary string           `json:"summary,omitempty"`
+	// Running is true while a run of it is going, as run status has it
+	// (never on a remote that isn't connected).
+	Running bool `json:"running,omitempty"`
 	// Actions are what this core takes on it now (sign-in: `auth login <name> --kind hook`).
 	Actions []string `json:"actions,omitempty" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=catch-up,enum=dismiss,enum=edit,enum=delete"`
 	// Permissions are what the OS must allow it before it can work: its
@@ -220,7 +223,8 @@ func hookInfo(cmd *cobra.Command, a *engine.App, status *runstatus.Status, x eng
 	if row.EachRun == settings.EachRunStandsAlone {
 		row.Gaps, row.CatchingUp = e.Gaps, e.CatchingUp
 	}
-	row.LastRun, row.Health, row.Summary, row.Actions = e.LastRun, e.Health, e.Summary, origin{}.actions(row.rowState())
+	row.LastRun, row.Health, row.Summary, row.Running = e.LastRun, e.Health, e.Summary, e.Running
+	row.Actions = origin{}.actions(row.rowState())
 	return row
 }
 

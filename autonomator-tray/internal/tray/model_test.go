@@ -151,30 +151,38 @@ func tail(routines ...MenuItem) []MenuItem {
 
 func TestTheMenu(t *testing.T) {
 	version := MenuItem{Text: "Acme Autonomator 2.1.0"}
+	theirs := Remote{
+		Routines: []cli.RoutineInfo{
+			{Name: "homelab:backup", Remote: "homelab", Health: "ok", Summary: "Next: 02:00"},
+			{Name: "nas:sync", Remote: "nas", RemoteState: "unreachable", Health: "none"},
+		},
+		Hooks: []cli.HookInfo{{Name: "homelab:tell", Remote: "homelab", Health: "error", Summary: "tell can't run"}},
+	}
 	for _, c := range []struct {
-		name string
-		line string
-		now  time.Time
-		want []MenuItem
+		name   string
+		line   string
+		now    time.Time
+		want   []MenuItem
+		remote Remote
 	}{
 		{"ok: the summary, and each routine with its health and summary", lineOK, fresh, append([]MenuItem{
 			version, {Text: "All good"},
 		}, tail(
 			MenuItem{Text: "weekly_report — Next: tomorrow 09:20", Health: "ok", Action: review(RoutineWindow, "weekly_report")},
 			MenuItem{Text: "standup — Paused", Health: "none", Action: review(RoutineWindow, "standup")},
-		)...)},
+		)...), Remote{}},
 		{"error: each reason (a failed run's with a red dot, opening its routine on it; setup's, Setup), and no Finish Setup… of its own", lineError, fresh, append([]MenuItem{
 			version,
 			{Text: "standup needs a sign-in", Health: "error", Action: onRun(RoutineWindow, "standup", "r-42")},
 			{Text: "Finish Setup (1 to do)…", Action: window(SetupWindow, "")},
 		}, tail(
 			MenuItem{Text: "standup — standup failed", Health: "error", Action: review(RoutineWindow, "standup")},
-		)...)},
+		)...), Remote{}},
 		{"stale: not responding, the last routines stand", lineError, stale, append([]MenuItem{
 			version, {Text: "Not responding"},
 		}, tail(
 			MenuItem{Text: "standup — standup failed", Health: "error", Action: review(RoutineWindow, "standup")},
-		)...)},
+		)...), Remote{}},
 		{"hooks: their own submenu after Routines ›; a reason about one opens its window, or its window on its run; one about a watcher, the watcher's window; Notifications (2)", lineHooks, fresh, append([]MenuItem{
 			version,
 			{Text: "open-meet can't run", Action: review(HookWindow, "open-meet")},
@@ -187,29 +195,59 @@ func TestTheMenu(t *testing.T) {
 		)),
 			MenuItem{Text: "brief — Paused", Health: "none", Action: review(HookWindow, "brief")},
 			MenuItem{Text: "open-meet — open-meet can't run", Health: "error", Action: review(HookWindow, "open-meet")},
-		)...)},
+		)...), Remote{}},
 		{"remotes: their reasons as the core words them, opening what they're about there; one about the remote itself, Settings", lineRemotes, fresh, append([]MenuItem{
 			version,
 			{Text: "standup failed", Health: "error", Action: onRun(RoutineWindow, "standup", "r1")},
 			{Text: "homelab: backup failed", Health: "error", Action: onRun(RoutineWindow, "homelab:backup", "homelab:r2")},
 			{Text: "homelab: tell can't run", Action: review(HookWindow, "homelab:tell")},
 			{Text: "nas can't be reached (since 2 minutes ago)", Action: window(SettingsWindow, "")},
-		}, tail(MenuItem{Text: "No routines"})...)},
+		}, tail(MenuItem{Text: "No routines"})...), Remote{}},
 		{"gaps: a yellow reason, opening its routine's or hook's window on resolving them", lineGaps, fresh, append([]MenuItem{
 			version,
 			{Text: "timesheet: 3 runs to catch up, the oldest Mon 1 Dec 09:00", Health: "attention", Action: onGaps(RoutineWindow, "timesheet")},
 			{Text: "homelab: tell: 1 run to catch up", Health: "attention", Action: onGaps(HookWindow, "homelab:tell")},
 		}, tail(
 			MenuItem{Text: "timesheet — 3 runs to catch up", Health: "attention", Action: review(RoutineWindow, "timesheet")},
-		)...)},
-		{"no routines", lineNone, fresh, append([]MenuItem{version, {Text: "No routines enabled"}}, tail(MenuItem{Text: "No routines"})...)},
-		{"no status", "", fresh, append([]MenuItem{version, {Text: "Not responding"}}, tail(MenuItem{Text: "Not responding"})...)},
+		)...), Remote{}},
+		{"remote rows: after mine, below a separator, by name alone, opening theirs", lineHooks, fresh, append([]MenuItem{
+			version,
+			{Text: "open-meet can't run", Action: review(HookWindow, "open-meet")},
+			{Text: "brief failed", Health: "error", Action: onRun(HookWindow, "brief", "brief/r1")},
+			{Text: "cal is failing: no network (open-meet and brief listen to it)", Action: window(WatcherWindow, "cal")},
+			{Text: "standup can't be scheduled", Action: review(RoutineWindow, "standup")},
+			{Text: "Needs acknowledgement", Health: "attention", Action: window(NotificationsWindow, "")},
+		}, withHooks(waiting(2, tail(
+			MenuItem{Text: "standup — Next: tomorrow 09:20", Health: "ok", Action: review(RoutineWindow, "standup")},
+			separator(),
+			MenuItem{Text: "backup — Next: 02:00", Health: "ok", Action: review(RoutineWindow, "homelab:backup")},
+			MenuItem{Text: "sync", Health: "none", Action: review(RoutineWindow, "nas:sync")},
+		)),
+			MenuItem{Text: "brief — Paused", Health: "none", Action: review(HookWindow, "brief")},
+			MenuItem{Text: "open-meet — open-meet can't run", Health: "error", Action: review(HookWindow, "open-meet")},
+			separator(),
+			MenuItem{Text: "tell — tell can't run", Health: "error", Action: review(HookWindow, "homelab:tell")},
+		)...), theirs},
+		{"only remote rows: no separator, and no hooks of mine", lineRemotes, fresh, append([]MenuItem{
+			version,
+			{Text: "standup failed", Health: "error", Action: onRun(RoutineWindow, "standup", "r1")},
+			{Text: "homelab: backup failed", Health: "error", Action: onRun(RoutineWindow, "homelab:backup", "homelab:r2")},
+			{Text: "homelab: tell can't run", Action: review(HookWindow, "homelab:tell")},
+			{Text: "nas can't be reached (since 2 minutes ago)", Action: window(SettingsWindow, "")},
+		}, withHooks(tail(
+			MenuItem{Text: "backup — Next: 02:00", Health: "ok", Action: review(RoutineWindow, "homelab:backup")},
+			MenuItem{Text: "sync", Health: "none", Action: review(RoutineWindow, "nas:sync")},
+		),
+			MenuItem{Text: "tell — tell can't run", Health: "error", Action: review(HookWindow, "homelab:tell")},
+		)...), theirs},
+		{"no routines", lineNone, fresh, append([]MenuItem{version, {Text: "No routines enabled"}}, tail(MenuItem{Text: "No routines"})...), Remote{}},
+		{"no status", "", fresh, append([]MenuItem{version, {Text: "Not responding"}}, tail(MenuItem{Text: "Not responding"})...), Remote{}},
 	} {
 		var s *cli.RunStatus
 		if c.line != "" {
 			s = status(t, c.line)
 		}
-		got := Menu("Acme Autonomator", "2.1.0", s, c.now, updatesItem)
+		got := Menu("Acme Autonomator", "2.1.0", s, c.now, updatesItem, c.remote)
 		if !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s:\n got %+v\nwant %+v", c.name, got, c.want)
 		}
@@ -251,7 +289,7 @@ func TestLongTextIsShortened(t *testing.T) {
 	}
 	s := status(t, lineNone)
 	s.Summary = long
-	got := Menu("A", "1", s, fresh, updatesItem)[1].Text
+	got := Menu("A", "1", s, fresh, updatesItem, Remote{})[1].Text
 	if r := []rune(got); len(r) != MenuText || r[len(r)-1] != '…' {
 		t.Fatalf("%q", got)
 	}

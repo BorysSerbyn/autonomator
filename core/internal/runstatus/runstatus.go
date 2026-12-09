@@ -121,8 +121,9 @@ type Status struct {
 	// Waiting are the first WaitingShown of them (`notifications list
 	// --waiting` has them all), oldest first.
 	Waiting []Waiting `json:"waiting,omitempty"`
-	// Busy is true while a routine is running (not counting runs stuck past
-	// MaxRunDuration); frontends show activity from it.
+	// Busy is true while a routine or hook is running, here or on a
+	// connected remote (not counting runs stuck past MaxRunDuration);
+	// frontends show activity from it.
 	Busy bool `json:"busy"`
 	// Summary is the state in a few words ("All good", "No routines
 	// enabled"), for frontends to show when there are no reasons.
@@ -167,6 +168,8 @@ type Remote struct {
 	// Notifications and NotificationsWaiting count all of its notifications, and those waiting, as its last snapshot had them.
 	Notifications        int `json:"notifications,omitempty"`
 	NotificationsWaiting int `json:"notificationsWaiting,omitempty"`
+	// Busy is its own status's, while it's connected and its scheduler runs.
+	Busy bool `json:"busy,omitempty"`
 }
 
 // Reason is one thing making health error, or (Acknowledge) attention.
@@ -255,6 +258,9 @@ type Routine struct {
 	// Summary is its state in a few words ("Next: tomorrow 09:20", "standup
 	// failed", "Paused"), for frontends to show as is.
 	Summary string `json:"summary,omitempty"`
+	// Running is true while a run of it is going (not stuck): frontends
+	// pulse its dot.
+	Running bool `json:"running,omitempty"`
 }
 
 // Run is the most recent run of a routine.

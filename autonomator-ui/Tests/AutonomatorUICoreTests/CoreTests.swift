@@ -1167,6 +1167,37 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     #expect(RemoteSection.grouped(Array(rows.prefix(1))).map(\.rows.count) == [0, 1])
 }
 
+@Test func theMenuListsMineThenMyRemotesRowsByNameAlone() throws {
+    let rows = try CoreJSON.decoder().decode(
+        [Components.Schemas.RoutineInfo].self,
+        from: Data(
+            #"""
+            [{"name":"standup","path":"/p","servers":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true},
+             {"name":"homelab:backup","path":"","servers":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true,
+              "remote":"homelab","remoteState":"connected","health":"ok","summary":"Running since 09:30","running":true},
+             {"name":"nas:sync","path":"","servers":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true,
+              "remote":"nas","remoteState":"unreachable","health":"error"}]
+            """#.utf8))
+    let status = try RunStatus.decode(
+        Data(
+            #"""
+            {"schemaVersion":2,"updatedAt":"2026-12-05T09:30:00Z","health":"ok","busy":true,
+             "routines":[{"name":"standup","enabled":true,"health":"ok","summary":"Next: 09:20"}]}
+            """#.utf8))
+    let row = { (name: String, title: String, summary: String?, health: String?) in
+        MenuRow(name: name, title: title, summary: summary, health: health)
+    }
+    #expect(
+        MenuRow.list(mine: status.routines, theirs: rows) == [
+            row("standup", "standup", "Next: 09:20", "ok"), nil,
+            row("homelab:backup", "backup", "Running since 09:30", "ok"), row("nas:sync", "sync", nil, "error"),
+        ])
+    #expect(MenuRow.list(mine: [], theirs: rows).first == row("homelab:backup", "backup", "Running since 09:30", "ok"))
+    #expect(MenuRow.list(mine: status.routines, theirs: [Components.Schemas.RoutineInfo]()).count == 1)
+    #expect(rows[1].shownRunning(nil) && !rows[2].shownRunning(nil))
+    #expect(!rows[0].shownRunning(status.routines[0]))
+}
+
 @Test func remoteReasonsOpenWhatTheyreAboutThere() throws {
     let json = """
         {"schemaVersion":2,"updatedAt":"2026-12-05T09:30:00Z","health":"error","busy":false,"routines":[],

@@ -3,8 +3,10 @@ package tray
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -44,6 +46,9 @@ type Tray struct {
 
 	mu     sync.Mutex
 	status *cli.RunStatus
+	// remote are my remotes' rows, read again when rows says they changed.
+	remote Remote
+	rows   string
 	pulse  bool
 	// pulsing is closed to stop the pulse while one runs.
 	pulsing   chan struct{}
@@ -100,11 +105,49 @@ func (t *Tray) Show(s *cli.RunStatus) {
 	t.mu.Lock()
 	changed := !sameStatus(t.status, s)
 	t.status = s
+	rows := remoteRows(s)
+	reread := s != nil && rows != t.rows
+	if reread {
+		t.rows = rows
+	}
 	t.mu.Unlock()
+	if reread {
+		go t.readRemote(rows)
+	}
 	t.render()
 	if changed {
 		t.notifier.Deliver()
 	}
+}
+
+// remoteRows says which rows my remotes have: their states and revisions.
+func remoteRows(s *cli.RunStatus) string {
+	if s == nil {
+		return ""
+	}
+	var b strings.Builder
+	for _, r := range s.Remotes {
+		fmt.Fprintf(&b, "%s %s %d\n", r.Name, r.State, r.RowsRevision)
+	}
+	return b.String()
+}
+
+// readRemote reads my remotes' routines and hooks, and shows them unless
+// they changed again meanwhile.
+func (t *Tray) readRemote(rows string) {
+	var remote Remote
+	if rows != "" {
+		routines, _ := t.cli.Routines()
+		hooks, _ := t.cli.Hooks()
+		remote.Routines = slices.DeleteFunc(routines, func(r cli.RoutineInfo) bool { return r.Remote == "" })
+		remote.Hooks = slices.DeleteFunc(hooks, func(h cli.HookInfo) bool { return h.Remote == "" })
+	}
+	t.mu.Lock()
+	if t.rows == rows {
+		t.remote = remote
+	}
+	t.mu.Unlock()
+	t.render()
 }
 
 // sameStatus is whether a and b say the same, whatever their validUntil.
@@ -135,7 +178,7 @@ func (t *Tray) render() {
 		t.view.SetIcon(frame)
 		t.shownIcon = &frame
 	}
-	menu := Menu(t.info.Name, t.info.Version, t.status, now, update)
+	menu := Menu(t.info.Name, t.info.Version, t.status, now, update, t.remote)
 	if !reflect.DeepEqual(menu, t.shownMenu) {
 		t.view.SetMenu(menu)
 		t.shownMenu = menu

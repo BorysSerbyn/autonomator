@@ -514,10 +514,11 @@ func (r *Routine) render() fyne.CanvasObject {
 
 func (r *Routine) header() fyne.CanvasObject {
 	var health, summary string
+	var running bool
 	if d := r.detail; d != nil {
-		health, summary = d.Health, d.Summary
+		health, summary, running = d.Health, d.Summary, d.Running
 	}
-	health, summary = standing(r.entry(), health, summary)
+	health, summary, running = standing(r.entry(), health, summary, running)
 	title := lines(pageTitle(r.name))
 	if summary != "" {
 		title.Add(headerSummary(summary, health == "error"))
@@ -525,7 +526,7 @@ func (r *Routine) header() fyne.CanvasObject {
 	if d := r.detail; d != nil && d.Remote != "" {
 		title.Add(remoteNote(d.Remote))
 	}
-	return detailHeader(health, title, r.controls(), r.resolve.offered())
+	return detailHeader(health, running, title, r.controls(), r.resolve.offered())
 }
 
 func (r *Routine) controls() fyne.CanvasObject {

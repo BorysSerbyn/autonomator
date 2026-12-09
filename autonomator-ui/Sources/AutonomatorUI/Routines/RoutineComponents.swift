@@ -26,6 +26,7 @@ extension RunStatus {
 /// anything else (none: paused) grey.
 struct HealthDot: View {
     let health: String?
+    var running = false
     var size: CGFloat = 9
 
     var body: some View {
@@ -33,7 +34,8 @@ struct HealthDot: View {
             .fill(color)
             .frame(width: size, height: size)
             .overlay(Circle().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
-            .accessibilityLabel(health ?? "unknown")
+            .modifier(Pulsing(on: running))
+            .accessibilityLabel((health ?? "unknown") + (running ? ", running" : ""))
     }
 
     private var color: Color {

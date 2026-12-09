@@ -4,6 +4,7 @@ import SwiftUI
 struct DetailHeader<Controls: View>: View {
     let name: String
     let health: String?
+    let running: Bool
     let summary: String?
     let gaps: Int?
     @ViewBuilder let controls: Controls
@@ -34,7 +35,7 @@ struct DetailHeader<Controls: View>: View {
 
     private var title: some View {
         HStack(alignment: .center, spacing: 12) {
-            HealthDot(health: health, size: 12)
+            HealthDot(health: health, running: running, size: 12)
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).font(.title2.weight(.semibold))
                 if let summary {

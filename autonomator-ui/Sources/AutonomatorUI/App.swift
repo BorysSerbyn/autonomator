@@ -158,6 +158,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notifier.deliver()
     }
 
+    /// Reads my remotes' routines and hooks for the menu, unless they changed
+    /// again meanwhile.
+    private func readRemoteRows() {
+        guard let cli, status?.remotes?.isEmpty == false else {
+            indicator.remote = ([], [])
+            return
+        }
+        let revisions = status?.rowsRevisions
+        Task {
+            let (routines, hooks) = await cli.background {
+                ((try? $0.routines().get()) ?? [], (try? $0.hooks().get()) ?? [])
+            }
+            guard revisions == status?.rowsRevisions else { return }
+            indicator.remote = (routines.filter(\.isRemote), hooks.filter(\.isRemote))
+        }
+    }
+
     /// Follows run status through the CLI: each status it prints is shown at
     /// once, and the app's notifications asked for (a run's end changes it).
     /// A 15s timer shows a status past its validUntil as red (the core
@@ -181,7 +198,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self else { return }
+                    let rowsChanged = status?.rowsRevisions != self.status?.rowsRevisions
                     self.status = status
+                    if rowsChanged { self.readRemoteRows() }
                     self.reload()
                 }
             }

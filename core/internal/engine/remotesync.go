@@ -175,7 +175,7 @@ func (k *remoteKeeper) heard(r *keptRemote, m remote.Message) {
 }
 
 func setStatus(c *RemoteCache, s *runstatus.Status) {
-	c.Status, c.Health, c.Reasons = s, s.Health, s.Reasons
+	c.Status, c.Health, c.Reasons, c.Busy = s, s.Health, s.Reasons, s.Busy
 }
 
 func requestFetch(r *keptRemote) {

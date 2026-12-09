@@ -1246,6 +1246,13 @@ A core's run history can be large (every run, with its tool calls), and it's rar
 - **A cache of remotes' history on the desktop**: storage and syncing for what's read rarely; can come later if paging proves slow
 - **Paging by offset**: a run added between pages shifts every page by one
 
+## Decision: the menu lists remotes' rows in one list, by name alone
+The menu's Routines › and Hooks › list mine, then a separator, then every remote's rows together, without their remote's name or a heading per remote. The menu is for a glance and a click; which remote a row is on, its state and when it was last seen are the window's, where each remote has its own section.
+
+### Rejected
+- **A section per remote, under its name**: as the window has them; in a menu it's noise for a fact a click away
+- **Remote rows only in the window**: a remote's routine would then be the one thing the menu can't open
+
 ## Decision: a remote must be the same app
 Apps built on the engine differ in their plugins, templates and routine keys, so one's routines mean nothing to another. `hello` names the app by its bundle ID, and a client takes only its own.
 

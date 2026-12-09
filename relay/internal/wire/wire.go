@@ -98,6 +98,7 @@ type RowStatus struct {
 	NextRunAt *time.Time `json:"nextRunAt,omitempty"`
 	LastRun   *LastRun   `json:"lastRun,omitempty"`
 	Gaps      int        `json:"gaps,omitempty"`
+	Running   bool       `json:"running,omitempty"`
 }
 
 // LastRun is a row's latest run.

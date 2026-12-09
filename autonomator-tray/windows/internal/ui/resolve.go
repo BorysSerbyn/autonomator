@@ -232,8 +232,8 @@ func (r *resolve) status(gaps int, catchingUp *cli.CatchingUp) []fyne.CanvasObje
 	return objects
 }
 
-func detailHeader(health string, title, controls fyne.CanvasObject, stacked bool) fyne.CanvasObject {
-	dot := padded(0, 0, 0, 2, healthDot(health, 12))
+func detailHeader(health string, running bool, title, controls fyne.CanvasObject, stacked bool) fyne.CanvasObject {
+	dot := padded(0, 0, 0, 2, healthDot(health, running, 12))
 	if stacked {
 		return container.NewVBox(container.NewBorder(nil, nil, dot, nil, title), right(controls))
 	}

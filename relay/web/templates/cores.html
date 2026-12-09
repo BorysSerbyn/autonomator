@@ -1,7 +1,7 @@
 {{define "body"}}{{template "bar" .}}<main><h1>Cores</h1><p class="lede">{{len .Cores}} {{if eq (len .Cores) 1}}core{{else}}cores{{end}}</p>
 {{with .Update}}<p class="update">autono-relay {{.}} is available: <code>install.sh --relay</code> updates it.</p>{{end}}
 <section class="section"><div class="card">{{range .Cores}}
-<a class="row top" href="/cores/{{.Name}}">{{template "dot" .Health}}<div class="main">
+<a class="row top" href="/cores/{{.Name}}">{{template "dot" (dot .Health .Running)}}<div class="main">
 <div class="title"><span>{{.Name}}</span>{{if .Away}}<span class="tag">{{.Summary}}</span>{{end}}</div>
 <div class="sub">{{if .Away}}{{.Problem}}{{else}}{{.Summary}}{{end}}</div>
 {{if .Away}}{{with .LastSeen}}<div class="seen">Last seen {{ago .}}</div>{{end}}{{end}}</div></a>

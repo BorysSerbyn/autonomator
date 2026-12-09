@@ -41,12 +41,7 @@ const (
 // have, with a dark rim (rimAlpha) that keeps it legible on a light one.
 var glyphColour = color.NRGBA{R: 0xF2, G: 0xF2, B: 0xF2, A: 0xFF}
 
-const (
-	rimAlpha = 0x70
-	// dimAlpha is the dot's opacity in a pulse's dim half (autonomator-ui
-	// fades it to 0.25).
-	dimAlpha = 0.25
-)
+const rimAlpha = 0x70
 
 // lights are the dot's colours, as the routines' dots.
 var lights = map[tray.Light]string{tray.Green: "ok", tray.Yellow: "attention", tray.Red: "error", tray.Grey: "none"}
@@ -78,7 +73,7 @@ func run(logo, out string) error {
 		dotColour := desktop.Colours[lights[f.Light]]
 		alpha := 1.0
 		if f.Dim {
-			alpha = dimAlpha
+			alpha = tray.DimAlpha
 		}
 		if err := writePNG(filepath.Join(out, f.File()), frame(glyph, dot, dotColour, alpha)); err != nil {
 			return err

@@ -99,6 +99,10 @@ a.row::after { content: ""; flex: none; width: 7px; height: 7px; border: solid v
 .dot.offline { background: transparent; box-shadow: inset 0 0 0 1.5px var(--gray); }
 .dot.incompatible { position: relative; }
 .dot.incompatible::after { content: ""; position: absolute; inset: 4px 2px; background: var(--card); border-radius: 1px; }
+/* Running: fades as the menu bar's dot does (to .25 over .8s and back) */
+.dot.running { animation: pulse .8s ease-in-out infinite alternate; }
+@keyframes pulse { to { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .dot.running { animation: none; } }
 
 /* Capsule tag (Tag / OutcomeTag) */
 .tag { display: inline-block; font-size: var(--fs-cap); font-weight: 500; line-height: 1.5; padding: 0 7px; border-radius: 999px; color: var(--secondary); background: var(--fill); white-space: nowrap; }

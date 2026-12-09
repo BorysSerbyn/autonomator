@@ -280,6 +280,26 @@ func TestANewerRelayIsSaid(t *testing.T) {
 
 // An offline core's page says when it was last seen, and shows its rows as
 // last known: no live health, no next run, no ssh command.
+// A running routine's dot pulses, and so does its core's; offline, neither does.
+func TestARunningRowPulses(t *testing.T) {
+	c := newCores(t)
+	c.serve.Send(wire.Message{Type: "status", Status: &wire.Status{Health: "ok", Busy: true,
+		Routines: []wire.RowStatus{{Name: "timesheet", Enabled: true, Health: "ok", Running: true}}}})
+	c.until(t, func(l []Core) bool { return l[0].Running })
+	running := `<span class="dot ok running" role="img" aria-label="OK, running">`
+	for path, want := range map[string]int{"/": 1, "/cores/homelab": 2, "/cores/homelab/routines/timesheet": 2, "/cores/homelab/hooks/open-meet": 0} {
+		if got := strings.Count(body(c.do("GET", path, "", c.cookie)), running); got != want {
+			t.Errorf("%s: %d running dots, want %d", path, got, want)
+		}
+	}
+	c.serve.Set(func(s *fakeserve.Serve) { s.Unreachable = errors.New("gone") })
+	c.serve.Drop()
+	c.until(t, func(l []Core) bool { return l[0].Health == "offline" })
+	if b := body(c.do("GET", "/cores/homelab", "", c.cookie)); strings.Contains(b, " running") {
+		t.Fatalf("an offline core pulses: %s", b)
+	}
+}
+
 func TestAnOfflineCoreIsLastKnown(t *testing.T) {
 	c := newCores(t)
 	c.serve.Set(func(s *fakeserve.Serve) {

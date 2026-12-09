@@ -148,7 +148,7 @@ func (h *Hooks) render() fyne.CanvasObject {
 // and a right-click copies its summary and reason.
 func (h *Hooks) hookRow(hk cli.HookInfo) fyne.CanvasObject {
 	st := h.status.Hook(hk.Name)
-	health, summary := standing(st, hk.Health, hk.Summary)
+	health, summary, running := standing(st, hk.Health, hk.Summary, hk.Running)
 	last := hk.LastRun
 	if st != nil {
 		if st.LastRun != nil {
@@ -167,7 +167,7 @@ func (h *Hooks) hookRow(hk cli.HookInfo) fyne.CanvasObject {
 		reason = last.Reason
 	}
 	n := hk.Name
-	return listRow(health, padded(4, 4, 0, 0, body), summary, reason, turnOnFunc(hk.Can("turn-on"), func() { h.turnOn(n) }), func() { h.openHook(n) })
+	return listRow(health, running, padded(4, 4, 0, 0, body), summary, reason, turnOnFunc(hk.Can("turn-on"), func() { h.turnOn(n) }), func() { h.openHook(n) })
 }
 
 // watcherRow is one watcher: its name and state, how it runs, the hooks

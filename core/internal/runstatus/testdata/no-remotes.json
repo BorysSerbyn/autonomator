@@ -53,7 +53,8 @@
         "outcome": "running"
       },
       "health": "ok",
-      "summary": "Running since 09:30"
+      "summary": "Running since 09:30",
+      "running": true
     }
   ],
   "hooks": [

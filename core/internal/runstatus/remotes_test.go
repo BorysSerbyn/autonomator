@@ -74,6 +74,18 @@ func TestRemotesRollUp(t *testing.T) {
 	}
 }
 
+func TestRemoteBusyRollsUp(t *testing.T) {
+	busy := up("homelab", HealthOK)
+	busy.Busy = true
+	if s := setRemotes(t, withLocal(t, HealthOK), busy); !s.Busy || s.Own(t0).Busy {
+		t.Fatalf("a busy remote: busy %v, own %v", s.Busy, s.Own(t0).Busy)
+	}
+	busy.State = RemoteUnreachable
+	if s := setRemotes(t, withLocal(t, HealthOK), busy); s.Busy || s.Remotes[0].Busy {
+		t.Fatalf("an unreachable remote is busy: %+v", s.Remotes)
+	}
+}
+
 func TestRemoteReasons(t *testing.T) {
 	failed := Reason{Routine: "nightly", Text: "nightly failed", Failed: true, Run: "nightly-1"}
 	s := setRemotes(t, withLocal(t, HealthError),
