@@ -70,6 +70,8 @@ type RoutineStatus struct {
 	LastRun    *LastRun    `json:"lastRun,omitempty"`
 	Gaps       int         `json:"gaps,omitempty"`
 	CatchingUp *CatchingUp `json:"catchingUp,omitempty"`
+	// Running is true while a run of it is going: its dot pulses.
+	Running bool `json:"running,omitempty"`
 }
 
 // CatchingUp is a catch-up under way.

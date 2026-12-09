@@ -1,12 +1,12 @@
 {{define "body"}}{{template "bar" .}}<main>
-<h1 class="hero">{{template "dot" .Core.Health}}{{.Core.Name}}</h1>
+<h1 class="hero">{{template "dot" (dot .Core.Health .Core.Running)}}{{.Core.Name}}</h1>
 <p class="lede">{{if .Core.Away}}{{.Core.Problem}}{{else}}{{.Core.About}}{{end}}</p>
 {{template "lastknown" .Core}}
 {{with .Core.Reasons}}<section class="section"><h2>Needs attention</h2><div class="card">{{range .}}
-{{if .Href}}<a class="row" href="{{.Href}}">{{else}}<div class="row">{{end}}{{template "dot" .Health}}<div class="main"><div class="sub ink">{{.Text}}</div></div>{{if .Href}}</a>{{else}}</div>{{end}}{{end}}</div>
+{{if .Href}}<a class="row" href="{{.Href}}">{{else}}<div class="row">{{end}}{{template "dot" (dot .Health false)}}<div class="main"><div class="sub ink">{{.Text}}</div></div>{{if .Href}}</a>{{else}}</div>{{end}}{{end}}</div>
 {{with $.Core.Hint}}<p class="foot">{{.}}</p>{{end}}</section>{{end}}
 {{range .Sections}}{{if .Rows}}<section class="section"><h2>{{.Title}}</h2><div class="card">{{range .Rows}}
-<a class="row top" href="{{.Href}}">{{template "dot" .Health}}<div class="main">
+<a class="row top" href="{{.Href}}">{{template "dot" (dot .Health .Running)}}<div class="main">
 <div class="title"><span>{{.Name}}</span></div><div class="sub">{{.Kind}} · {{.When}}</div></div>
 {{with .LastRun}}<div class="meta">{{template "outcome" .Outcome}}<span>{{short .StartedAt}}</span></div>{{end}}</a>{{end}}
 </div></section>{{end}}{{end}}</main>{{end}}

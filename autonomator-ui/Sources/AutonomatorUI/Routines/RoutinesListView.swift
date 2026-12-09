@@ -126,7 +126,7 @@ struct RoutineListRow: View {
         let summary = routine.shownSummary(status)
         Button(action: open) {
             HStack(alignment: .center, spacing: 12) {
-                HealthDot(health: health, size: 10)
+                HealthDot(health: health, running: routine.shownRunning(status), size: 10)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
                         Text(routine.name).font(.title3.weight(.semibold))

@@ -17,7 +17,7 @@
 {{define "bar"}}<header class="bar"><div class="bar-in">
 {{with .Back}}<a class="back" href="{{.Href}}">{{.Text}}</a>{{end}}<span class="spacer"></span><span class="live">Live</span></div></header>{{end}}
 
-{{define "dot"}}<span class="dot {{.}}" role="img" aria-label="{{dotLabel .}}"></span>{{end}}
+{{define "dot"}}<span class="dot {{.Health}}{{if .Running}} running{{end}}" role="img" aria-label="{{dotLabel .Health}}{{if .Running}}, running{{end}}"></span>{{end}}
 
 {{define "lastknown"}}{{if .Away}}<p class="foot">{{with .LastSeen}}Last seen {{ago .}}. {{end}}What follows is as last known{{with .LastSeen}}, as of {{short .}}{{end}}.</p>{{end}}{{end}}
 

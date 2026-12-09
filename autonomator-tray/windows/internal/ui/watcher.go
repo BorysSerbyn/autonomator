@@ -339,10 +339,7 @@ func (w *Watcher) hooks() []fyne.CanvasObject {
 		rows = append(rows, divider(), padded(16, 16, 0, 0, container.NewCenter(quiet("No hook listens to it, so it doesn't run."))))
 	}
 	for _, name := range d.Hooks {
-		health, summary := "", ""
-		if e := w.status.Hook(name); e != nil {
-			health, summary = e.Health, e.Summary
-		}
+		health, summary, running := standing(w.status.Hook(name), "", "", false)
 		var trailing fyne.CanvasObject = container.NewHBox()
 		if summary != "" {
 			s := quiet(summary)
@@ -352,7 +349,7 @@ func (w *Watcher) hooks() []fyne.CanvasObject {
 			trailing = s
 		}
 		n := name
-		row := container.NewBorder(nil, nil, healthDot(health, 10), trailing, widget.NewLabel(name))
+		row := container.NewBorder(nil, nil, healthDot(health, running, 10), trailing, widget.NewLabel(name))
 		link := newLinkRow(func() { w.openHook(n) }, row)
 		link.copies = []copyItem{{"Copy Status", summary}}
 		rows = append(rows, divider(), link)

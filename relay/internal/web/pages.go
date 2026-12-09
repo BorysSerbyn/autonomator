@@ -33,6 +33,8 @@ type Core struct {
 	Reasons []Reason
 	// Hint says what the relay can't do about its reasons.
 	Hint string
+	// Running is whether one of its routines or hooks runs now.
+	Running bool
 }
 
 // Away is whether the relay can't read it: it's offline or incompatible.
@@ -54,6 +56,13 @@ type Row struct {
 	Summary   string
 	NextRunAt *time.Time
 	LastRun   *wire.LastRun
+	Running   bool
+}
+
+// dot is a health dot, pulsing while what it's for runs.
+type dot struct {
+	Health  string
+	Running bool
 }
 
 type link struct{ Href, Text string }
@@ -111,7 +120,7 @@ func view(c keeper.Core) Core {
 		v.About, alive = os+" · "+h.App+" "+h.Version, h.SchedulerAlive
 	}
 	if st := c.Status; st != nil {
-		v.Health, v.Summary = st.Health, oneLine(st.Summary)
+		v.Health, v.Summary, v.Running = st.Health, oneLine(st.Summary), st.Busy
 		for _, r := range st.Reasons {
 			v.Reasons = append(v.Reasons, reason(c.Name, r))
 			if r.Acknowledge || r.Gaps {
@@ -133,6 +142,7 @@ func view(c keeper.Core) Core {
 	case c.Status == nil:
 		v.Health, v.Summary = "none", "Connecting"
 	}
+	v.Running = v.Running && !v.Away() && alive
 	if v.Away() {
 		for i := range v.Reasons {
 			v.Reasons[i].Health = "stale" // as last known
@@ -182,7 +192,7 @@ func rows(c keeper.Core) (routines, hooks []Row) {
 		// As last known: no live health, and no next run as if it were current.
 		for _, list := range [][]Row{routines, hooks} {
 			for i := range list {
-				list[i].Health, list[i].Summary, list[i].NextRunAt = "stale", "Last known", nil
+				list[i].Health, list[i].Summary, list[i].NextRunAt, list[i].Running = "stale", "Last known", nil, false
 			}
 		}
 	}
@@ -196,7 +206,7 @@ func merge(core string, rows []Row, statuses []wire.RowStatus, hook bool) []Row 
 			i, rows = len(rows), append(rows, Row{Name: st.Name, Kind: kind("")})
 		}
 		row := &rows[i]
-		row.Health, row.Summary, row.NextRunAt, row.LastRun = st.Health, oneLine(st.Summary), st.NextRunAt, st.LastRun
+		row.Health, row.Summary, row.NextRunAt, row.LastRun, row.Running = st.Health, oneLine(st.Summary), st.NextRunAt, st.LastRun, st.Running
 		if !st.Enabled {
 			row.When = "Paused"
 		}
@@ -306,6 +316,7 @@ func outcomeTint(outcome string) string {
 
 var templates = func() map[string]*template.Template {
 	funcs := template.FuncMap{"short": short, "ago": ago, "took": took, "outcomeTint": outcomeTint, "dotLabel": dotLabel,
+		"dot":   func(health string, running bool) dot { return dot{health, running} },
 		"asset": func(path string) string { return "/static/" + path + "?v=" + pwa.Version }}
 	m := map[string]*template.Template{}
 	for _, name := range []string{"signin", "cores", "core", "runs", "run", "problem"} {

@@ -61,6 +61,7 @@ type HookInfo struct {
 	RemoteState string           `json:"remoteState,omitempty"`
 	Health      string           `json:"health,omitempty"`
 	Summary     string           `json:"summary,omitempty"`
+	Running     bool             `json:"running,omitempty"`
 	Actions     []string         `json:"actions,omitempty"`
 	Occurrences
 }

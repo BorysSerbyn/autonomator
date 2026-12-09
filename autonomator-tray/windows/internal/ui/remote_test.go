@@ -67,6 +67,28 @@ func TestRemoteRoutinesHaveTheirOwnSection(t *testing.T) {
 	}
 }
 
+// A row's dot pulses while it runs: mine as run status says, a remote's as
+// its row says.
+func TestARunningRowsDotPulses(t *testing.T) {
+	f := newFakeCLI(t, map[string]string{"routines list --json": `[{"name":"standup","path":"p","servers":[],"tools":[],"enabled":true,"builtinTools":[],"trusted":true},
+ {"name":"digest","path":"p","servers":[],"tools":[],"enabled":true,"builtinTools":[],"trusted":true},
+ {"name":"homelab:backup","path":"p","servers":[],"tools":[],"enabled":true,"builtinTools":[],"trusted":true,"running":true,"remote":"homelab","remoteState":"connected"}]`})
+	r := NewRoutines(f.CLI, now, func(string) {}, func(string) {})
+	r.now = noon
+	s := remoteStatus(1)
+	s.Routines = []cli.RoutineStatus{{Name: "standup", Health: "ok", Running: true}, {Name: "digest", Health: "ok"}}
+	r.Update(s)
+	if n := len(all[*pulsingDot](r.Content())); n != 2 {
+		t.Fatalf("%d pulsing dots, want standup's and homelab:backup's", n)
+	}
+	s = remoteStatus(1)
+	s.Routines = []cli.RoutineStatus{{Name: "standup", Health: "ok"}, {Name: "digest", Health: "ok"}}
+	r.Update(s)
+	if n := len(all[*pulsingDot](r.Content())); n != 1 {
+		t.Fatalf("%d pulsing dots after standup's run ended, want homelab:backup's", n)
+	}
+}
+
 func TestARemoteRoutineOffersWhatItsActionsSay(t *testing.T) {
 	r, f, _ := newRoutineFor(t, "homelab:backup", map[string]string{"routines show homelab:backup --json": `{"name":"homelab:backup",
 	 "path":"p","servers":[],"tools":[],"enabled":true,"builtinTools":[],"trusted":true,"source":"","remote":"homelab","remoteState":"connected",

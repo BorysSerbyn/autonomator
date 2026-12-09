@@ -109,6 +109,8 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
     var catchingUp: CatchingUp? { entry != nil ? entry?.catchingUp : detail?.catchingUp }
     var health: String? { detail?.shownHealth(entry) ?? entry?.health }
     var summary: String? { detail?.shownSummary(entry) ?? entry?.summary }
+    /// Whether its dot pulses: a run of it is going.
+    var pulsing: Bool { detail?.shownRunning(entry) ?? (entry?.running == true) }
 
     func load() {
         loadDetail(withSettings: true)

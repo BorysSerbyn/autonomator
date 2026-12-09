@@ -329,7 +329,7 @@ struct WatcherView: View {
             if index > 0 { Divider().padding(.leading, 38) }
             let entry = model.status?.hook(hook)
             ListRow(help: "Show \(hook)", open: { openHook(hook) }) {
-                HealthDot(health: entry?.health, size: 10)
+                HealthDot(health: entry?.health, running: entry?.running == true, size: 10)
                 Text(hook).font(.body.weight(.medium)).frame(maxWidth: .infinity, alignment: .leading)
                 if let summary = entry?.summary {
                     Text(summary)

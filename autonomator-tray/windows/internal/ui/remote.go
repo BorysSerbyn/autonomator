@@ -87,11 +87,11 @@ func editTabs(can func(string) bool) []string {
 	return []string{MemoriesTab, SettingsTab}
 }
 
-func standing(e *cli.RoutineStatus, health, summary string) (string, string) {
+func standing(e *cli.RoutineStatus, health, summary string, running bool) (string, string, bool) {
 	if e != nil {
-		return e.Health, e.Summary
+		return e.Health, e.Summary, e.Running
 	}
-	return health, summary
+	return health, summary, running
 }
 
 func buttonRow(buttons []*widget.Button, busy bool) fyne.CanvasObject {

@@ -232,6 +232,10 @@
     "summary": {
       "type": "string"
     },
+    "running": {
+      "type": "boolean",
+      "description": "Running is true while a run of it is going, as run status has it\n(never on a remote that isn't connected)."
+    },
     "actions": {
       "items": {
         "type": "string",

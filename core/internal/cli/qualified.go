@@ -302,16 +302,17 @@ func (o origin) needs(needs []engine.PermissionNeed) {
 	}
 }
 
-func (o origin) standing(name string, health *runstatus.Health, summary *string) {
+func (o origin) standing(name string, health *runstatus.Health, summary *string, running *bool) {
 	if e := o.Status.Entry(name); e.Name != "" {
-		*health, *summary = e.Health, e.Summary
+		*health, *summary, *running = e.Health, e.Summary, e.Running
 	}
+	*running = *running && o.State == runstatus.RemoteConnected
 }
 
 func qualify(o origin, v any) {
 	switch v := v.(type) {
 	case *RoutineInfo:
-		o.standing(v.Name, &v.Health, &v.Summary)
+		o.standing(v.Name, &v.Health, &v.Summary, &v.Running)
 		o.of(&v.Name)
 		o.run(v.LastRun)
 		o.needs(v.Permissions)
@@ -321,7 +322,7 @@ func qualify(o origin, v any) {
 		qualify(o, &v.RoutineInfo)
 		o.gaps(v.GapList)
 	case *HookInfo:
-		o.standing(v.Name, &v.Health, &v.Summary)
+		o.standing(v.Name, &v.Health, &v.Summary, &v.Running)
 		o.of(&v.Name)
 		o.of(&v.On.Watcher)
 		o.run(v.LastRun)

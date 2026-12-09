@@ -385,7 +385,7 @@ func normalized(r Remote) Remote {
 		r.LastSeen = nil
 	}
 	if down(r) {
-		r.Health, r.Reasons = HealthError, nil
+		r.Health, r.Reasons, r.Busy = HealthError, nil, false
 	}
 	return r
 }
@@ -563,14 +563,17 @@ func when(t, now time.Time) string {
 	}
 }
 
-// busy reports whether a routine (or a hook) is running right now.
-func busy(s *Status, now time.Time) bool {
-	for _, r := range append(slices.Clone(s.Routines), s.Hooks...) {
-		if run := r.LastRun; run != nil && run.Outcome == OutcomeRunning && !stuck(*run, now) {
-			return true
-		}
-	}
-	return false
+// running reports whether a routine (or a hook) has a run going that isn't stuck.
+func running(r Routine, now time.Time) bool {
+	run := r.LastRun
+	return run != nil && run.Outcome == OutcomeRunning && !stuck(*run, now)
+}
+
+// busy reports whether a routine or hook, here or on a remote, is running.
+func busy(s *Status) bool {
+	return slices.ContainsFunc(s.Routines, func(r Routine) bool { return r.Running }) ||
+		slices.ContainsFunc(s.Hooks, func(r Routine) bool { return r.Running }) ||
+		slices.ContainsFunc(s.Remotes, func(r Remote) bool { return r.Busy })
 }
 
 // stuck reports whether a running run is past its deadline plus StuckGrace
@@ -705,12 +708,14 @@ func recompute(s *Status, now time.Time) {
 	s.SchemaVersion, s.UpdatedAt = SchemaVersion, now
 	for i := range s.Routines {
 		s.Routines[i].Health, s.Routines[i].Summary = routineState(s.Routines[i], now)
+		s.Routines[i].Running = running(s.Routines[i], now)
 	}
 	sort.Slice(s.Hooks, func(i, j int) bool { return s.Hooks[i].Name < s.Hooks[j].Name })
 	for i := range s.Hooks {
 		s.Hooks[i].Health, s.Hooks[i].Summary = hookState(s.Hooks[i], now)
+		s.Hooks[i].Running = running(s.Hooks[i], now)
 	}
 	s.Health, s.Reasons = assess(s, now)
 	s.Summary = summary(s.Health)
-	s.Busy = busy(s, now)
+	s.Busy = busy(s)
 }

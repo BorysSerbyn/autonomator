@@ -59,7 +59,7 @@
     },
     "busy": {
       "type": "boolean",
-      "description": "Busy is true while a routine is running (not counting runs stuck past\nMaxRunDuration); frontends show activity from it."
+      "description": "Busy is true while a routine or hook is running, here or on a\nconnected remote (not counting runs stuck past MaxRunDuration);\nfrontends show activity from it."
     },
     "summary": {
       "type": "string",
@@ -256,6 +256,10 @@
           "summary": {
             "type": "string",
             "description": "Summary is its state in a few words (\"Next: tomorrow 09:20\", \"standup\nfailed\", \"Paused\"), for frontends to show as is."
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Running is true while a run of it is going (not stuck): frontends\npulse its dot."
           }
         },
         "additionalProperties": false,
@@ -455,6 +459,10 @@
           "summary": {
             "type": "string",
             "description": "Summary is its state in a few words (\"Next: tomorrow 09:20\", \"standup\nfailed\", \"Paused\"), for frontends to show as is."
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Running is true while a run of it is going (not stuck): frontends\npulse its dot."
           }
         },
         "additionalProperties": false,
@@ -628,6 +636,10 @@
           },
           "notificationsWaiting": {
             "type": "integer"
+          },
+          "busy": {
+            "type": "boolean",
+            "description": "Busy is its own status's, while it's connected and its scheduler runs."
           }
         },
         "additionalProperties": false,

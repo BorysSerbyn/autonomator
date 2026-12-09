@@ -10,6 +10,8 @@ import (
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/tray"
 )
 
 // The routine windows' building blocks, as autonomator-ui's have them: a
@@ -25,8 +27,9 @@ var healthColours = map[string]color.NRGBA{
 	"none":      {R: 0x8E, G: 0x8E, B: 0x93, A: 0xFF},
 }
 
-// healthDot is a routine's health, as the core gives it (none, or unknown: grey).
-func healthDot(health string, size float32) fyne.CanvasObject {
+// healthDot is a routine's health, as the core gives it (none, or unknown:
+// grey), pulsing while it runs.
+func healthDot(health string, running bool, size float32) fyne.CanvasObject {
 	c, ok := healthColours[health]
 	if !ok {
 		c = healthColours["none"]
@@ -34,8 +37,46 @@ func healthDot(health string, size float32) fyne.CanvasObject {
 	dot := canvas.NewCircle(c)
 	dot.StrokeColor = tint(theme.ColorNameForeground, 30)
 	dot.StrokeWidth = 0.5
-	return container.NewCenter(sized(size, dot))
+	var shown fyne.CanvasObject = dot
+	if running {
+		shown = newPulsingDot(dot)
+	}
+	return container.NewCenter(sized(size, shown))
 }
+
+// pulsingDot fades its dot as the tray's dot pulses (to tray.DimAlpha over
+// tray.PulseInterval, and back) while it's shown.
+type pulsingDot struct {
+	widget.BaseWidget
+	dot *canvas.Circle
+}
+
+func newPulsingDot(dot *canvas.Circle) *pulsingDot {
+	p := &pulsingDot{dot: dot}
+	p.ExtendBaseWidget(p)
+	return p
+}
+
+func (p *pulsingDot) CreateRenderer() fyne.WidgetRenderer {
+	bright := p.dot.FillColor.(color.NRGBA)
+	pulse := fyne.NewAnimation(tray.PulseInterval, func(f float32) {
+		c := bright
+		c.A = uint8(float32(bright.A) * (1 - f*(1-tray.DimAlpha)))
+		p.dot.FillColor = c
+		p.dot.Refresh()
+	})
+	pulse.AutoReverse, pulse.RepeatCount, pulse.Curve = true, fyne.AnimationRepeatForever, fyne.AnimationEaseInOut
+	pulse.Start()
+	return pulseRenderer{widget.NewSimpleRenderer(p.dot), pulse}
+}
+
+// pulseRenderer stops its pulse when its dot is gone.
+type pulseRenderer struct {
+	fyne.WidgetRenderer
+	pulse *fyne.Animation
+}
+
+func (r pulseRenderer) Destroy() { r.pulse.Stop() }
 
 // outcomeColour is the colour of a run's outcome tag.
 func outcomeColour(outcome string) fyne.ThemeColorName {
@@ -94,7 +135,7 @@ const listInset = rowInset + 10 + 10
 // it needs turning on (turnOn nil: not), then the chevron. Every state lines
 // up the same: the dot, the text and the chevron don't move. A right-click
 // copies its summary and its last run's reason.
-func listRow(health string, content fyne.CanvasObject, summary, reason string, turnOn, open func()) *linkRow {
+func listRow(health string, running bool, content fyne.CanvasObject, summary, reason string, turnOn, open func()) *linkRow {
 	var trailing []fyne.CanvasObject
 	if summary != "" {
 		trailing = append(trailing, fixedWidth(180, summaryText(summary, health == "error")))
@@ -104,7 +145,7 @@ func listRow(health string, content fyne.CanvasObject, summary, reason string, t
 		b.Importance = widget.HighImportance
 		trailing = append(trailing, b)
 	}
-	dot := padded(0, 0, theme.InnerPadding(), 10-theme.InnerPadding(), healthDot(health, 10))
+	dot := padded(0, 0, theme.InnerPadding(), 10-theme.InnerPadding(), healthDot(health, running, 10))
 	r := newLinkRow(open, container.NewBorder(nil, nil, dot, nil, content), trailing...)
 	r.copies = []copyItem{{"Copy Status", summary}, {"Copy Reason", reason}}
 	return r

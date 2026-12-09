@@ -143,11 +143,11 @@ func TestSchedulerProblemAndRunningRuns(t *testing.T) {
 		t.Fatal("busy with nothing running")
 	}
 	_ = Record(path, "standup", Run{StartedAt: t0, Outcome: OutcomeRunning}, t0)
-	if s := load(t, path); s.Health != HealthOK || !s.Busy {
+	if s := load(t, path); s.Health != HealthOK || !s.Busy || !s.Routines[0].Running {
 		t.Fatalf("a fresh run is healthy and busy: %+v", s)
 	}
 	_ = Heartbeat(path, t0.Add(MaxRunDuration+time.Minute), time.Minute)
-	if s := load(t, path); s.Health != HealthError || s.Busy {
+	if s := load(t, path); s.Health != HealthError || s.Busy || s.Routines[0].Running {
 		t.Fatalf("a run stuck past MaxRunDuration is unhealthy, not busy: %+v", s)
 	}
 
@@ -165,10 +165,10 @@ func TestRunDeadline(t *testing.T) {
 	deadline := t0.Add(90 * time.Minute)
 	r := Routine{Name: "sweep", Enabled: true, LastRun: &Run{StartedAt: t0, Outcome: OutcomeRunning, Deadline: &deadline}}
 	s := &Status{Routines: []Routine{r}}
-	if health(s, t0.Add(80*time.Minute)) != HealthOK || !busy(s, t0.Add(80*time.Minute)) {
+	if health(s, t0.Add(80*time.Minute)) != HealthOK || !running(r, t0.Add(80*time.Minute)) {
 		t.Fatal("a long run within its own timeout is healthy and busy (past the old fixed 25m limit)")
 	}
-	if health(s, deadline.Add(StuckGrace+time.Minute)) != HealthError || busy(s, deadline.Add(StuckGrace+time.Minute)) {
+	if health(s, deadline.Add(StuckGrace+time.Minute)) != HealthError || running(r, deadline.Add(StuckGrace+time.Minute)) {
 		t.Fatal("past its deadline plus grace it's stuck")
 	}
 }
@@ -177,7 +177,7 @@ func TestQueuedAndStopped(t *testing.T) {
 	queued := Routine{Name: "a", Enabled: true, LastRun: &Run{StartedAt: t0, QueuedAt: &t0, Outcome: OutcomeQueued}}
 	s := &Status{Routines: []Routine{queued}}
 	later := t0.Add(3 * time.Hour) // long behind a long run: still fine, and not busy
-	if health(s, later) != HealthOK || busy(s, later) {
+	if health(s, later) != HealthOK || running(queued, later) {
 		t.Fatal("a queued run is healthy and not busy")
 	}
 	stopped := Routine{Name: "a", Enabled: true, LastRun: &Run{StartedAt: t0, Outcome: OutcomeStopped}}

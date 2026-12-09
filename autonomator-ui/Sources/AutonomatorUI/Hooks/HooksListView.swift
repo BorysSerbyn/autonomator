@@ -154,7 +154,7 @@ struct HookListRow: View {
         let health = hook.shownHealth(status)
         let summary = hook.shownSummary(status)
         ListRow(help: "Show \(hook.name)", open: open) {
-            HealthDot(health: health, size: 10)
+            HealthDot(health: health, running: hook.shownRunning(status), size: 10)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(hook.name).font(.title3.weight(.semibold))

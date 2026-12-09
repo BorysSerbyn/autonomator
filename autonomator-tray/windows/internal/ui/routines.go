@@ -141,7 +141,7 @@ func (r *Routines) header() fyne.CanvasObject {
 // reason.
 func (r *Routines) row(rt cli.RoutineInfo) fyne.CanvasObject {
 	st := r.status.Routine(rt.Name)
-	health, summary := standing(st, rt.Health, rt.Summary)
+	health, summary, running := standing(st, rt.Health, rt.Summary, rt.Running)
 	last := rt.LastRun
 	if st != nil {
 		if st.LastRun != nil {
@@ -160,7 +160,7 @@ func (r *Routines) row(rt cli.RoutineInfo) fyne.CanvasObject {
 		reason = last.Reason
 	}
 	name2 := rt.Name
-	return listRow(health, padded(4, 4, 0, 0, body), summary, reason, turnOnFunc(rt.Can("turn-on"), func() { r.turnOn(name2) }), func() { r.openRoutine(name2) })
+	return listRow(health, running, padded(4, 4, 0, 0, body), summary, reason, turnOnFunc(rt.Can("turn-on"), func() { r.turnOn(name2) }), func() { r.openRoutine(name2) })
 }
 
 // turnOnFunc is Turn On… for a list's row while it needs turning on (it

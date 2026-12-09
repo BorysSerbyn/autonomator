@@ -7,6 +7,7 @@ package tray
 
 import (
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
@@ -82,6 +83,10 @@ func Frames() []Frame {
 // the dot over 0.8s and back).
 var PulseInterval = 800 * time.Millisecond
 
+// DimAlpha is a pulsing dot's opacity in its dim half (autonomator-ui fades
+// it to 0.25).
+const DimAlpha = 0.25
+
 // FrameFor is the icon to show: pulse is which half of a pulse it is in
 // (only used while pulsing).
 func FrameFor(s *cli.RunStatus, now time.Time, pulse bool) Frame {
@@ -131,12 +136,12 @@ const MenuText = 80
 // health and summary), Hooks › (each hook, while there are any),
 // Notifications (with how many wait to be acknowledged: "Notifications
 // (2)"), Settings, Quit.
-func Menu(name, version string, s *cli.RunStatus, now time.Time, update MenuItem) []MenuItem {
+func Menu(name, version string, s *cli.RunStatus, now time.Time, update MenuItem, remote Remote) []MenuItem {
 	items := []MenuItem{{Text: name + " " + version}}
 	items = append(items, statusItems(s, now)...)
-	items = append(items, separator(), update, separator(), routinesItem(s))
-	if s != nil && len(s.Hooks) > 0 {
-		items = append(items, hooksItem(s))
+	items = append(items, separator(), update, separator(), routinesItem(s, remote.Routines))
+	if s != nil && len(s.Hooks)+len(remote.Hooks) > 0 {
+		items = append(items, hooksItem(s, remote.Hooks))
 	}
 	notifications := "Notifications"
 	if s != nil && len(s.Waiting) > 0 {
@@ -199,9 +204,17 @@ func statusItems(s *cli.RunStatus, now time.Time) []MenuItem {
 	return items
 }
 
+// Remote is my remotes' routines and hooks (`routines list`, `hooks list`).
+type Remote struct {
+	Routines []cli.RoutineInfo
+	Hooks    []cli.HookInfo
+}
+
 // routinesItem is Routines ›: All Routines…, then every routine with its
-// health and summary as the core gives them; choosing one opens it.
-func routinesItem(s *cli.RunStatus) MenuItem {
+// health and summary as the core gives them, then, after a separator, my
+// remotes' (by name alone: the window says which remote each is on);
+// choosing one opens it.
+func routinesItem(s *cli.RunStatus, remote []cli.RoutineInfo) MenuItem {
 	sub := []MenuItem{
 		{Text: "All Routines…", Action: Action{Kind: ShowWindow, Window: Window{Kind: RoutinesWindow}}},
 		separator(),
@@ -209,44 +222,60 @@ func routinesItem(s *cli.RunStatus) MenuItem {
 	switch {
 	case s == nil:
 		sub = append(sub, MenuItem{Text: "Not responding"})
-	case len(s.Routines) == 0:
+	case len(s.Routines)+len(remote) == 0:
 		sub = append(sub, MenuItem{Text: "No routines"})
 	}
+	var mine, theirs []MenuItem
 	if s != nil {
 		for _, r := range s.Routines {
-			text := r.Name
-			if r.Summary != "" {
-				text += " — " + r.Summary
-			}
-			sub = append(sub, MenuItem{
-				Text: shorten(text), Health: healthOrNone(r.Health),
-				Action: Action{Kind: ShowWindow, Window: Window{Kind: RoutineWindow, Routine: r.Name, Review: true}},
-			})
+			mine = append(mine, rowItem(r.Name, r.Name, r.Summary, r.Health, RoutineWindow))
 		}
 	}
-	return MenuItem{Text: "Routines", Submenu: sub}
+	for _, r := range remote {
+		theirs = append(theirs, rowItem(r.Name, bare(r.Name, r.Remote), r.Summary, r.Health, RoutineWindow))
+	}
+	return MenuItem{Text: "Routines", Submenu: append(sub, divided(mine, theirs)...)}
 }
 
 // hooksItem is Hooks ›: All Hooks…, then every hook with its health and
-// summary as the core gives them; choosing one opens its window. Hooks
-// aren't routines: they never show under Routines ›.
-func hooksItem(s *cli.RunStatus) MenuItem {
+// summary as the core gives them, then my remotes' as Routines › has them;
+// choosing one opens its window. Hooks aren't routines: they never show
+// under Routines ›.
+func hooksItem(s *cli.RunStatus, remote []cli.HookInfo) MenuItem {
 	sub := []MenuItem{
 		{Text: "All Hooks…", Action: Action{Kind: ShowWindow, Window: Window{Kind: HooksWindow}}},
 		separator(),
 	}
+	var mine, theirs []MenuItem
 	for _, h := range s.Hooks {
-		text := h.Name
-		if h.Summary != "" {
-			text += " — " + h.Summary
-		}
-		sub = append(sub, MenuItem{
-			Text: shorten(text), Health: healthOrNone(h.Health),
-			Action: Action{Kind: ShowWindow, Window: Window{Kind: HookWindow, Routine: h.Name, Review: true}},
-		})
+		mine = append(mine, rowItem(h.Name, h.Name, h.Summary, h.Health, HookWindow))
 	}
-	return MenuItem{Text: "Hooks", Submenu: sub}
+	for _, h := range remote {
+		theirs = append(theirs, rowItem(h.Name, bare(h.Name, h.Remote), h.Summary, h.Health, HookWindow))
+	}
+	return MenuItem{Text: "Hooks", Submenu: append(sub, divided(mine, theirs)...)}
 }
+
+// rowItem is a routine or hook: its name and summary, with its health's
+// dot, opening its window.
+func rowItem(name, text, summary, health string, kind WindowKind) MenuItem {
+	if summary != "" {
+		text += " — " + summary
+	}
+	return MenuItem{Text: shorten(text), Health: healthOrNone(health),
+		Action: Action{Kind: ShowWindow, Window: Window{Kind: kind, Routine: name, Review: true}}}
+}
+
+// divided is mine, then theirs after a separator (when there are both).
+func divided(mine, theirs []MenuItem) []MenuItem {
+	if len(mine) > 0 && len(theirs) > 0 {
+		mine = append(mine, separator())
+	}
+	return append(mine, theirs...)
+}
+
+// bare is a remote row's name without its remote's.
+func bare(name, remote string) string { return strings.TrimPrefix(name, remote+":") }
 
 // healthOrNone is a routine's dot: ok green, error red, anything else grey.
 func healthOrNone(h string) string {

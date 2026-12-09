@@ -126,6 +126,43 @@ func TestBusyPulses(t *testing.T) {
 	}
 }
 
+// My remotes' rows are read when their revisions say they changed, and
+// listed after mine; a heartbeat reads nothing again.
+func TestRemoteRowsAreReadWhenTheyChange(t *testing.T) {
+	f := newFakeCLI(t)
+	f.answer("routines list --json", `[{"name":"mine"},{"name":"homelab:backup","remote":"homelab","health":"ok"}]`)
+	f.answer("hooks list --json", `[]`)
+	tr, v, _, _ := newTray(t, f)
+	tr.now = func() time.Time { return fresh }
+	reads := func() int { return strings.Count(strings.Join(f.ran(), "\n"), "routines list --json") }
+	routines := func() []MenuItem {
+		_, menu, _, _ := v.last()
+		for _, m := range menu {
+			if m.Text == "Routines" {
+				return m.Submenu
+			}
+		}
+		return nil
+	}
+	tr.Show(status(t, lineRemotes))
+	eventually(t, "the remote's routine", func() bool {
+		sub := routines()
+		return len(sub) == 3 && sub[2].Text == "backup" && sub[2].Action.Window.Routine == "homelab:backup"
+	})
+	beat := status(t, lineRemotes)
+	later := beat.ValidUntil.Add(time.Minute)
+	beat.ValidUntil = &later
+	tr.Show(beat)
+	time.Sleep(50 * time.Millisecond)
+	if reads() != 1 {
+		t.Fatalf("read again: %q", f.ran())
+	}
+	changed := status(t, lineRemotes)
+	changed.Remotes[0].RowsRevision++
+	tr.Show(changed)
+	eventually(t, "a second read", func() bool { return reads() == 2 })
+}
+
 // Menu items do what autonomator-ui's do: windows open through the seam (a
 // failed run's reason, its routine's on that run), Quit quits the tray.
 func TestChoosingMenuItems(t *testing.T) {

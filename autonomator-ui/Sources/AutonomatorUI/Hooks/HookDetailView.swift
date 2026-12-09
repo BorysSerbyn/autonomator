@@ -81,7 +81,7 @@ struct HookDetailView: View {
 
     private var header: some View {
         DetailHeader(
-            name: model.name, health: model.health, summary: model.summary,
+            name: model.name, health: model.health, running: model.pulsing, summary: model.summary,
             gaps: model.resolvable ? model.gaps : nil
         ) {
             controls.disabled(model.working || model.detail == nil)

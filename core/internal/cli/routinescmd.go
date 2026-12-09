@@ -87,6 +87,9 @@ type RoutineInfo struct {
 	// as run status has them (a remote's, as its last status had them).
 	Health  runstatus.Health `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none"`
 	Summary string           `json:"summary,omitempty"`
+	// Running is true while a run of it is going, as run status has it
+	// (never on a remote that isn't connected).
+	Running bool `json:"running,omitempty"`
 	// Actions are what this core takes on it now (sign-in: `auth login <name> --kind program`).
 	Actions []string `json:"actions,omitempty" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=catch-up,enum=dismiss,enum=edit,enum=delete"`
 	// Program is a program's own: what runs and with what.
@@ -251,7 +254,7 @@ func routineInfo(cmd *cobra.Command, a *engine.App, def engine.BackendDef, statu
 	}
 	row.TurnOn = a.NeedsTurnOn(x)
 	e := status.Entry(x.Name())
-	row.LastRun, row.Health, row.Summary = e.LastRun, e.Health, e.Summary
+	row.LastRun, row.Health, row.Summary, row.Running = e.LastRun, e.Health, e.Summary, e.Running
 	if c.StandsAlone {
 		row.Gaps, row.CatchingUp = e.Gaps, e.CatchingUp
 	}
