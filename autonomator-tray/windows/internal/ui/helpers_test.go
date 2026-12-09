@@ -19,40 +19,45 @@ import (
 // now runs work and what it returns at once: the tests' Async.
 func now(work func() func()) { work()() }
 
+type held struct{ applies []func() }
+
+func (h *held) async(work func() func()) { h.applies = append(h.applies, work()) }
+
+func (h *held) next() {
+	apply := h.applies[0]
+	h.applies = h.applies[1:]
+	apply()
+}
+
+func (h *held) drain() {
+	for len(h.applies) > 0 {
+		h.next()
+	}
+}
+
 // fakeCLI is a stand-in for the app's CLI: a script that logs each command
 // and answers it from replies (by its arguments, joined by spaces): a
 // testdata file's name ("@setup-ollama.json"), "!message" for the core's
 // error, or the text itself. Anything else answers {}.
 type fakeCLI struct {
 	cli.CLI
-	log string
+	log     string
+	replies map[string]string
 }
 
 func newFakeCLI(t *testing.T, replies map[string]string) *fakeCLI {
 	t.Helper()
 	dir := t.TempDir()
-	f := &fakeCLI{log: filepath.Join(dir, "log")}
+	f := &fakeCLI{log: filepath.Join(dir, "log"), replies: map[string]string{}}
 	var script strings.Builder
 	fmt.Fprintf(&script, "#!/bin/sh\necho \"$*\" >> '%s'\ncase \"$*\" in\n", f.log)
 	i := 0
 	for args, reply := range replies {
 		i++
 		out := filepath.Join(dir, fmt.Sprintf("reply%d", i))
-		code := 0
-		switch {
-		case strings.HasPrefix(reply, "@"):
-			b, err := os.ReadFile(filepath.Join("testdata", reply[1:]))
-			if err != nil {
-				t.Fatal(err)
-			}
-			reply = string(b)
-		case strings.HasPrefix(reply, "!"):
-			reply, code = fmt.Sprintf(`{"error": %q}`, reply[1:]), 1
-		}
-		if err := os.WriteFile(out, []byte(reply), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		fmt.Fprintf(&script, "  '%s') cat '%s'; exit %d ;;\n", args, out, code)
+		f.replies[args] = out
+		f.answer(t, args, reply)
+		fmt.Fprintf(&script, "  '%s') cat \"$(dirname \"$0\")/reply%d\"; exit $(cat \"$(dirname \"$0\")/reply%d.code\") ;;\n", args, i, i)
 	}
 	script.WriteString("  *) echo '{}' ;;\nesac\n")
 	path := filepath.Join(dir, "acme-auto")
@@ -61,6 +66,41 @@ func newFakeCLI(t *testing.T, replies map[string]string) *fakeCLI {
 	}
 	f.CLI = cli.CLI{Path: path, Command: "acme-auto"}
 	return f
+}
+
+func (f *fakeCLI) answer(t *testing.T, args, reply string) {
+	t.Helper()
+	out, ok := f.replies[args]
+	if !ok {
+		t.Fatalf("no reply for %q", args)
+	}
+	code := "0"
+	switch {
+	case strings.HasPrefix(reply, "@"):
+		b, err := os.ReadFile(filepath.Join("testdata", reply[1:]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		reply = string(b)
+	case strings.HasPrefix(reply, "!"):
+		reply, code = fmt.Sprintf(`{"error": %q}`, reply[1:]), "1"
+	}
+	if err := os.WriteFile(out, []byte(reply), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(out+".code", []byte(code), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func turnedOn(t *testing.T, file string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("testdata", file))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.NewReplacer(`"turn-on"`, `"pause"`, `"enabled": false`, `"enabled": true`, `"trusted": false`, `"trusted": true`,
+		`"turnOn": true`, `"turnOn": false`).Replace(string(b))
 }
 
 // ran is every command run so far.

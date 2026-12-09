@@ -38,6 +38,7 @@ final class RoutinesModel: ObservableObject {
                 loadError = failure.message
             }
             loaded = true
+            turning.loaded()
         }
     }
 
@@ -190,7 +191,7 @@ struct TurnOnButton: View {
     let review: () -> Void
 
     var body: some View {
-        Button(TurnOn.title(trusted: trusted)) {
+        Button(turning.working == name ? "Turning On…" : TurnOn.title(trusted: trusted)) {
             if trusted { Task { await turning.start(name) } } else { review() }
         }
         .buttonStyle(.borderedProminent)

@@ -3,6 +3,7 @@ package ui
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -112,12 +113,12 @@ func (s *Setup) Load() {
 			if mine != s.generation {
 				return
 			}
+			was := s.loadError
+			changed := !s.loaded || !reflect.DeepEqual(out, cli.SetupOutput{Steps: s.steps, Done: s.done, Remaining: s.remaining})
 			if err != nil {
 				s.loadError = err.Error()
 			} else {
 				s.steps, s.done, s.remaining, s.loadError = out.Steps, out.Done, out.Remaining, ""
-				// Reviews are read again: one taken before a sign-in is out of date.
-				s.reviews = map[string]cli.TrustOutput{}
 				for _, step := range out.Steps {
 					if s.isOpen(step) {
 						s.prepare(step)
@@ -131,13 +132,16 @@ func (s *Setup) Load() {
 				}
 			}
 			s.loaded = true
-			s.refresh()
+			if changed || err != nil || was != s.loadError {
+				s.refresh()
+			}
 		}
 	})
 }
 
 // prepare reads what an open step shows: the templates, the backend's
-// choices, a routine's trust review.
+// choices, a routine's trust review (again each time: one taken before a
+// sign-in is out of date; the last one shows meanwhile).
 func (s *Setup) prepare(step cli.SetupStep) {
 	switch step.Step {
 	case "templates":
@@ -147,7 +151,7 @@ func (s *Setup) prepare(step cli.SetupStep) {
 	case "backend":
 		s.loadBackend(step)
 	case "turn-on":
-		if _, ok := s.reviews[step.Subject]; step.Subject != "" && !ok {
+		if step.Subject != "" {
 			s.review(step)
 		}
 	}
@@ -177,6 +181,7 @@ func (s *Setup) run(step cli.SetupStep, work func() error, then func()) {
 			if then != nil {
 				then()
 			}
+			s.refresh()
 			s.Load()
 		}
 	})
@@ -277,22 +282,26 @@ func (s *Setup) loadBackend(step cli.SetupStep) {
 				s.refresh()
 				return
 			}
-			s.backend, s.backendSettings = nil, nil
+			var backend *cli.Setting
+			var settings []cli.Setting
 			for i := range list {
 				if list[i].Key == step.Setting {
-					s.backend = &list[i]
+					backend = &list[i]
 				}
 			}
 			for _, key := range step.Settings {
 				for _, setting := range list {
 					if setting.Key == key {
-						s.backendSettings = append(s.backendSettings, setting)
+						settings = append(settings, setting)
 					}
 				}
 			}
-			if s.backend == nil {
+			if backend == nil {
 				s.errors[stepID(step)] = "The core lists no setting for this step."
+			} else if reflect.DeepEqual(backend, s.backend) && reflect.DeepEqual(settings, s.backendSettings) {
+				return
 			}
+			s.backend, s.backendSettings = backend, settings
 			s.refresh()
 		}
 	})
@@ -303,14 +312,21 @@ func (s *Setup) setBackend(step cli.SetupStep, value string) {
 		return
 	}
 	key := s.backend.Key
+	s.backend.ValueText = value
 	s.run(step, func() error {
 		_, err := s.cli.SetSetting(key, value)
 		return err
-	}, func() { s.loadBackend(step) })
+	}, nil)
 }
 
-// setBackendSetting sets (or, with reset, resets) one of the backend's own settings.
+// setBackendSetting sets (or, with reset, resets) one of the backend's own
+// settings: a value set shows at once, and is read again with the steps.
 func (s *Setup) setBackendSetting(step cli.SetupStep, key, value string, reset bool) {
+	for i := range s.backendSettings {
+		if s.backendSettings[i].Key == key && !reset {
+			s.backendSettings[i].ValueText = value
+		}
+	}
 	s.run(step, func() error {
 		var err error
 		if reset {
@@ -319,7 +335,7 @@ func (s *Setup) setBackendSetting(step cli.SetupStep, key, value string, reset b
 			_, err = s.cli.SetSetting(key, value)
 		}
 		return err
-	}, func() { s.loadBackend(step) })
+	}, nil)
 }
 
 // Sign-in, Claude Code, turning routines on
@@ -340,8 +356,11 @@ func (s *Setup) review(step cli.SetupStep) {
 			if err != nil {
 				s.errors[stepID(step)] = err.Error()
 			} else {
-				s.reviews[step.Subject] = r
 				s.granter.saw(r.Permissions)
+				if was, ok := s.reviews[step.Subject]; ok && reflect.DeepEqual(was, r) {
+					return
+				}
+				s.reviews[step.Subject] = r
 			}
 			s.refresh()
 		}

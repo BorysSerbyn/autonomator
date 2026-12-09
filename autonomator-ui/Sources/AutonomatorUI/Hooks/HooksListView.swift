@@ -49,6 +49,7 @@ final class HooksModel: ObservableObject {
                 watchersError = failure.message
             }
             loaded = true
+            turning.loaded()
         }
     }
 

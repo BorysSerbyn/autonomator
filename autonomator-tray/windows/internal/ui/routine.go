@@ -3,6 +3,7 @@ package ui
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"sort"
 	"strings"
 	"time"
@@ -93,8 +94,8 @@ func NewRoutine(c cli.CLI, win fyne.Window, async Async, name string, deleted fu
 	r.history = newRunHistory(c, async, name, func() time.Time { return r.now() }, r.refresh,
 		func(msg string) { r.actionError = msg; r.refresh() })
 	r.memories = newMemoryList(c, async, name, r.refresh)
-	r.turnOn = newTurnOn(c, async, win, name, false, func() bool { return r.detail != nil && r.detail.Trusted }, r.summary, r.refresh, r.Load)
 	r.pending = newPendingAction(async, r.refresh)
+	r.turnOn = newTurnOn(c, async, win, name, false, r.pending, r.can, func() bool { return r.detail != nil && r.detail.Trusted }, r.summary, r.Load)
 	r.granter = newGranter(c, async, r.refresh, r.loadDetail)
 	r.bugs = newBugReporter(c, win, async, name, false, r.refresh, func(msg string) { r.actionError = msg; r.refresh() })
 	r.confirm = confirmDialog(win)
@@ -164,18 +165,11 @@ func (r *Routine) Update(s *cli.RunStatus) {
 	if shown || busy != r.pending.busy() {
 		r.refresh()
 	}
-	if !sameRun(before.LastRun, after.LastRun) || before.Problem != after.Problem || rows || occurrencesChanged(before, after) {
+	if !reflect.DeepEqual(before, after) || rows {
 		r.loadDetail()
 		r.history.load()
 		r.turnOn.statusChanged()
 	}
-}
-
-func sameRun(a, b *cli.LastRun) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	return a.ID == b.ID && a.Outcome == b.Outcome
 }
 
 // ShowTab shows one of the window's tabs.
@@ -544,7 +538,7 @@ func (r *Routine) controls() fyne.CanvasObject {
 		buttons = append(buttons, r.resolve.button())
 	}
 	if d := r.detail; d != nil {
-		buttons = append(buttons, offer(toggle(r.can, r.pending, r.turnOn.title(), r.turnOn.start, r.setPaused), !r.turnOn.working))
+		buttons = append(buttons, toggle(r.can, r.pending, r.turnOn.title(), r.turnOn.start, r.setPaused))
 	}
 	buttons = append(buttons, offer(widget.NewButtonWithIcon("Delete…", theme.DeleteIcon(), r.askDelete), r.can("delete")))
 	return buttonRow(buttons, r.pending.busy())

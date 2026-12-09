@@ -57,7 +57,7 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
     @Published var actionError: String?
     /// A control is waiting for the core.
     /// The control waiting for its command, or for its state to show.
-    let pending = PendingAction()
+    let pending: PendingAction
     private var pendingChanges: AnyCancellable?
     var working: Bool { pending.busy }
     /// Called once the routine is deleted (its window closes).
@@ -73,12 +73,14 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
         self.name = name
         self.cli = cli
         self.status = status
-        turnOn = TurnOn(name: name, kind: .routine, cli: cli)
+        pending = PendingAction()
+        turnOn = TurnOn(name: name, kind: .routine, cli: cli, pending: pending)
         resolve = Resolve(name: name, kind: .routine, cli: cli)
         granter = PermissionGranter(cli: cli, app: AppInfo.name)
         bugReport = BugReport(name: name, kind: .routine, cli: cli)
         pendingChanges = pending.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
         turnOn.turnedOn = { [weak self] in self?.load() }
+        turnOn.needed = { [weak self] in self?.can("turn-on") == true }
         turnOn.trusted = { [weak self] in self?.detail?.trusted == true }
         resolve.resolved = { [weak self] in self?.load() }
         turnOn.granter.openURL = { NSWorkspace.shared.open($0) }
@@ -115,16 +117,14 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
         loadRuns()
     }
 
-    /// A new run status: when this routine's last run changed, its runs and
-    /// detail are re-read.
+    /// A new run status: when this routine's entry in it changed (a run, it
+    /// turned on or off elsewhere), its runs and detail are re-read.
     func update(_ status: RunStatus?) {
         defer { pending.settle() }
         let before = entry
         let revisions = self.status?.rowsRevisions
         self.status = status
-        if entry?.lastRun != before?.lastRun || entry?.problem != before?.problem || status?.rowsRevisions != revisions
-            || entry?.gaps != before?.gaps || (entry?.catchingUp == nil) != (before?.catchingUp == nil)
-        {
+        if entry != before || status?.rowsRevisions != revisions {
             loadDetail()
             loadRuns()
             Task { await turnOn.statusChanged() }

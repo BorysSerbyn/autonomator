@@ -7,6 +7,7 @@
 package shell
 
 import (
+	"fmt"
 	"image/color"
 
 	"fyne.io/fyne/v2"
@@ -63,11 +64,12 @@ type Shell struct {
 	status  *cli.RunStatus
 	updates *cli.UpdateStatus
 
-	side    *fyne.Container
-	sidebar *fyne.Container
-	bar     *fyne.Container
-	body    *fyne.Container
-	root    *fyne.Container
+	side         *fyne.Container
+	sidebar      *fyne.Container
+	sidebarShown string
+	bar          *fyne.Container
+	body         *fyne.Container
+	root         *fyne.Container
 }
 
 // New is the window's content in win: it shows nothing until Show.
@@ -225,21 +227,22 @@ func (s *Shell) navigate(d nav.Destination, w tray.Window, change func(*nav.Stat
 	s.load(d, w)
 }
 
-// apply moves to next: the screens open there made (and read, but
-// except, which the caller reads), the others let go.
+// apply moves to next: the screens open there made, the others let go;
+// those made and the one shown are read (but except, which the caller
+// reads), so a screen gone back to shows what changed while it was hidden.
 func (s *Shell) apply(next nav.State, except nav.Destination) {
 	open := map[nav.Destination]bool{}
 	for _, d := range next.Open() {
 		open[d] = true
-		if _, ok := s.views[d]; ok {
-			continue
+		v, kept := s.views[d]
+		if !kept {
+			v = s.makeView(d)
+			s.views[d] = v
+			if f, ok := v.(statusFollower); ok && s.status != nil {
+				f.Update(s.status)
+			}
 		}
-		v := s.makeView(d)
-		s.views[d] = v
-		if f, ok := v.(statusFollower); ok && s.status != nil {
-			f.Update(s.status)
-		}
-		if d != except {
+		if d != except && (!kept || d == next.Shown()) {
 			v.Load()
 		}
 	}
@@ -368,8 +371,20 @@ func (s *Shell) drawBar() {
 	s.bar.Refresh()
 }
 
-// drawSidebar is each section with what waits in it, the one shown marked.
+// drawSidebar is each section with what waits in it, the one shown marked;
+// drawn again only when that changes, so a click on it isn't lost to its
+// buttons being made anew between press and release.
 func (s *Shell) drawSidebar() {
+	badges := map[tray.WindowKind]string{}
+	for _, section := range nav.Sections {
+		badges[section] = nav.Badge(section, s.status)
+	}
+	badges[tray.UpdatesWindow] = nav.UpdatesBadge(s.updates)
+	shown := fmt.Sprint(s.state.Section(), badges)
+	if shown == s.sidebarShown {
+		return
+	}
+	s.sidebarShown = shown
 	var objects []fyne.CanvasObject
 	for i, group := range nav.Groups {
 		if i > 0 {
@@ -382,10 +397,7 @@ func (s *Shell) drawSidebar() {
 			if section == s.state.Section() {
 				b.Importance = widget.HighImportance
 			}
-			badge := nav.Badge(section, s.status)
-			if section == tray.UpdatesWindow {
-				badge = nav.UpdatesBadge(s.updates)
-			}
+			badge := badges[section]
 			row := fyne.CanvasObject(b)
 			if badge != "" {
 				t := canvas.NewText(badge+"  ", theme.Color(theme.ColorNamePlaceHolder))

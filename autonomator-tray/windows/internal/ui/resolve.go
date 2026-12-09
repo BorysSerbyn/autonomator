@@ -257,7 +257,3 @@ func occurrences(e *cli.RoutineStatus, d *cli.Occurrences) (int, *cli.CatchingUp
 	}
 	return 0, nil
 }
-
-func occurrencesChanged(a, b cli.RoutineStatus) bool {
-	return a.Gaps != b.Gaps || (a.CatchingUp == nil) != (b.CatchingUp == nil)
-}

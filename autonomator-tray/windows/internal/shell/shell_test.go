@@ -252,6 +252,11 @@ func TestTheSidebarSaysWhatWaits(t *testing.T) {
 			t.Errorf("no %q in %q", want, got)
 		}
 	}
+	routines := buttons(s.sidebar)["Routines"]
+	s.Update(&cli.RunStatus{SetupLeft: []string{"backend"}, Waiting: []cli.Waiting{{ID: "a"}, {ID: "b"}}, Summary: "All good"})
+	if buttons(s.sidebar)["Routines"] != routines {
+		t.Error("the sidebar was drawn anew for a status that changes nothing in it")
+	}
 }
 
 // A notification's run opens its routine on that run; a review opens it
@@ -343,5 +348,69 @@ func TestNotificationClicksOpenTheirScreens(t *testing.T) {
 	s.Push(ClickWindow(cli.ClickOutput{Action: "show-run", Routine: "standup", Run: "standup/r1"}))
 	if _, ok := s.Shown().(*ui.Routine); !ok || s.State().Section() != tray.NotificationsWindow || s.State().BackTitle() != "Notifications" {
 		t.Fatalf("%T in %s, back to %q", s.Shown(), s.State().Section(), s.State().BackTitle())
+	}
+}
+
+func TestBackAfterTurningOnShowsTheListOn(t *testing.T) {
+	timeout := ui.PendingTimeout
+	ui.PendingTimeout = 0
+	t.Cleanup(func() { ui.PendingTimeout = timeout })
+	dir := t.TempDir()
+	row := func(on bool) string {
+		action := "turn-on"
+		if on {
+			action = "pause"
+		}
+		return fmt.Sprintf(`{"name": "digest", "actions": ["run", %q], "enabled": %t, "trusted": true, "scheduleText": "Daily"}`, action, on)
+	}
+	for name, body := range map[string]string{"off-list": "[" + row(false) + "]", "on-list": "[" + row(true) + "]",
+		"off-show": row(false), "on-show": row(true), "state": "off"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	script := fmt.Sprintf(`#!/bin/sh
+d='%s'
+case "$*" in
+  'routines trust digest --yes --resume --json') echo on > "$d/state"; echo '{}' ;;
+  'routines list --json') cat "$d/$(cat "$d/state")-list" ;;
+  'routines show digest --json') cat "$d/$(cat "$d/state")-show" ;;
+  *) echo '{}' ;;
+esac
+`, dir)
+	path := filepath.Join(dir, "acme-auto")
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	w := test.NewTempApp(t).NewWindow("Acme")
+	s := New(cli.CLI{Path: path, Command: "acme-auto"}, w, now, "Acme")
+	w.SetContent(s.Content())
+	shown := func(text string) *widget.Button {
+		for _, o := range test.LaidOutObjects(s.Shown().Content()) {
+			if b, ok := o.(*widget.Button); ok && b.Text == text {
+				return b
+			}
+		}
+		return nil
+	}
+	s.Show(tray.Window{Kind: tray.RoutinesWindow})
+	if shown("Turn On") == nil {
+		t.Fatal("the list has no Turn On for a routine that's off")
+	}
+	s.Push(tray.Window{Kind: tray.RoutineWindow, Routine: "digest"})
+	turnOn := shown("Turn On")
+	if turnOn == nil {
+		t.Fatal("no Turn On on its screen")
+	}
+	test.Tap(turnOn)
+	if shown("Pause") == nil {
+		t.Fatal("its screen doesn't show it on")
+	}
+	s.keys()[fyne.KeyLeft]()
+	if _, ok := s.Shown().(*ui.Routines); !ok {
+		t.Fatalf("showing %T", s.Shown())
+	}
+	if shown("Turn On") != nil {
+		t.Fatal("Back shows the list's Turn On from before it was turned on")
 	}
 }

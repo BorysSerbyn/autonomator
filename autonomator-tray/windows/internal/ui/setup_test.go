@@ -153,6 +153,52 @@ func TestBackendPickerAndItsSettings(t *testing.T) {
 	f.mustHaveRun(t, "settings reset llm.api.model --json")
 }
 
+func TestABackendChosenShowsAtOnce(t *testing.T) {
+	f := newFakeCLI(t, map[string]string{
+		"setup --json":                     "@setup-first.json",
+		"settings list --scope app --json": "@settings.json",
+		"templates list --json":            "@templates.json",
+	})
+	a := &held{}
+	s := NewSetup(f.CLI, window(t), a.async, func(string) {})
+	s.Load()
+	a.drain()
+	all[*widget.RadioGroup](s.Content())[0].SetSelected("claude-code")
+	if radio := all[*widget.RadioGroup](s.Content())[0]; radio.Selected != "claude-code" || !radio.Disabled() {
+		t.Fatalf("while it's set: %q", radio.Selected)
+	}
+	f.mustHaveRun(t, "settings set llm.backend claude-code --json")
+	a.drain()
+	if n := f.count("settings list --scope app --json"); n != 2 {
+		t.Errorf("the settings read %d times", n)
+	}
+}
+
+func TestSetupReadAgainKeepsWhatShows(t *testing.T) {
+	f := newFakeCLI(t, map[string]string{
+		"setup --json":                          "@setup-claude-code.json",
+		"settings list --scope app --json":      "@settings.json",
+		"routines trust standup --check --json": "@trust.json",
+		"routines trust digest --check --json":  "@trust.json",
+	})
+	a := &held{}
+	s := NewSetup(f.CLI, window(t), a.async, func(string) {})
+	s.Load()
+	a.drain()
+	turnOn := buttons(s.Content(), "Trust and Turn On")
+	again := button(t, s.Content(), "Check Again")
+	test.Tap(again)
+	a.next()
+	mustShow(t, s.Content(), "Servers")
+	a.drain()
+	if b := buttons(s.Content(), "Trust and Turn On"); len(b) != 2 || b[0] != turnOn[0] || button(t, s.Content(), "Check Again") != again {
+		t.Fatal("drawn anew with nothing changed")
+	}
+	if n := f.count("routines trust standup --check --json"); n < 2 {
+		t.Errorf("the review read %d times", n)
+	}
+}
+
 // The template picker: projects first (none picked), then the templates of
 // the picked projects and those for any project, each with its parameters
 // once chosen; Install Selected installs the chosen ones with the values

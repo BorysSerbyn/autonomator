@@ -647,12 +647,37 @@ private let hookReview = """
     locked.start()
     try await until { locked.review != nil }
     #expect(locked.showing && locked.error == "the config file is locked")
-    // A list's row turns on in place, and says why it couldn't.
+    // A list's row turns on in place, Turning On… until the list is read
+    // again, and says why it couldn't.
     let list = ListTurnOn(kind: .routine, cli: cli)
+    var reads = 0
+    list.done = { reads += 1 }
     await list.start("digest")
-    #expect(list.error == nil && list.working == nil)
+    #expect(list.error == nil && list.working == "digest" && reads == 1)
+    list.loaded()
+    #expect(list.working == nil)
     await list.start("locked")
-    #expect(list.error == "Couldn't turn on locked: the config file is locked")
+    #expect(list.error == "Couldn't turn on locked: the config file is locked" && list.working == nil)
+}
+
+/// Turned on, it stays Turning On… (the window's controls off) until the
+/// window reads it as on: its Turn On never shows again meanwhile.
+@MainActor
+@Test func turningOnWaitsUntilItReadsAsOn() async throws {
+    let on = #"{"routine":"digest","surface":{"servers":[],"tools":[]},"changes":[],"trusted":true}"#
+    let (cli, _) = try scriptedCLI(["routines trust digest --yes --resume --json": on])
+    let pending = PendingAction()
+    let turnOn = TurnOn(name: "digest", kind: .routine, cli: cli, pending: pending)
+    turnOn.trusted = { true }
+    var needed = true
+    var reloaded = 0
+    turnOn.needed = { needed }
+    turnOn.turnedOn = { reloaded += 1 }
+    await turnOn.confirm()
+    #expect(reloaded == 1 && turnOn.working && pending.busy && pending.pending?.label == "Turning On…")
+    needed = false
+    pending.settle()
+    #expect(!turnOn.working && !pending.busy && turnOn.error == nil)
 }
 
 /// Waits for what a control started in a Task.

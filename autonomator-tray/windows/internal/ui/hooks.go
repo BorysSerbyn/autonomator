@@ -80,6 +80,7 @@ func (h *Hooks) Load() {
 				h.watchers = watchers
 			}
 			h.loaded = true
+			h.turning.loaded()
 			h.refresh()
 		}
 	})

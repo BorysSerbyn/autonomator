@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"reflect"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -88,8 +89,8 @@ func NewHook(c cli.CLI, win fyne.Window, async Async, name string, deleted func(
 	h.history = newRunHistory(c, async, name, func() time.Time { return h.now() }, h.refresh,
 		func(msg string) { h.actionError = msg; h.refresh() })
 	h.memories = newMemoryList(c, async, name, h.refresh)
-	h.turnOn = newTurnOn(c, async, win, name, true, h.trusted, h.summary, h.refresh, h.Load)
 	h.pending = newPendingAction(async, h.refresh)
+	h.turnOn = newTurnOn(c, async, win, name, true, h.pending, h.can, h.trusted, h.summary, h.Load)
 	h.granter = newGranter(c, async, h.refresh, h.loadDetail)
 	h.bugs = newBugReporter(c, win, async, name, true, h.refresh, func(msg string) { h.actionError = msg; h.refresh() })
 	h.confirm = confirmDialog(win)
@@ -155,7 +156,7 @@ func (h *Hook) Update(s *cli.RunStatus) {
 	if shown || busy != h.pending.busy() {
 		h.refresh()
 	}
-	if !sameRun(before.LastRun, after.LastRun) || before.Problem != after.Problem || rows || occurrencesChanged(before, after) {
+	if !reflect.DeepEqual(before, after) || rows {
 		h.loadDetail()
 		h.history.load()
 		h.turnOn.statusChanged()
@@ -514,7 +515,7 @@ func (h *Hook) controls() fyne.CanvasObject {
 		buttons = append(buttons, h.resolve.button())
 	}
 	if d := h.detail; d != nil {
-		buttons = append(buttons, offer(toggle(h.can, h.pending, h.turnOn.title(), h.turnOn.start, h.setPaused), !h.turnOn.working))
+		buttons = append(buttons, toggle(h.can, h.pending, h.turnOn.title(), h.turnOn.start, h.setPaused))
 	}
 	buttons = append(buttons, offer(widget.NewButtonWithIcon("Delete…", theme.DeleteIcon(), h.askDelete), h.can("delete")))
 	return buttonRow(buttons, h.pending.busy())
