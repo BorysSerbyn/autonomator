@@ -285,16 +285,17 @@ func (a *App) group(g string) ([]Item, []Broken, error) {
 	}
 	kept := all[:0]
 	for _, x := range all {
-		kind := x.Store().kindAt(a.Layout, x.Name())
+		var err error
 		if count[x.Name()] > 1 {
-			broken = append(broken, Broken{Kind: kind, Name: x.Name(), Path: x.Path(), Err: bothKinds(x.Name())})
+			err = bothKinds(x.Name())
+		} else if why := a.takenElsewhere(x.Name(), g); why != "" {
+			err = errors.New(why + x.Store().clash)
+		}
+		if err == nil {
+			kept = append(kept, x)
 			continue
 		}
-		if why := a.takenElsewhere(x.Name(), g); why != "" { // files made by hand
-			broken = append(broken, Broken{Kind: kind, Name: x.Name(), Path: x.Path(), Err: errors.New(why + x.Store().clash)})
-			continue
-		}
-		kept = append(kept, x)
+		broken = append(broken, Broken{Kind: x.Store().kindAt(a.Layout, x.Name()), Name: x.Name(), Path: x.Path(), Err: err})
 	}
 	for i, b := range broken {
 		if count[b.Name] > 1 {
