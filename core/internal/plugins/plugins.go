@@ -171,19 +171,11 @@ func (s *Set) SignsIn(name string) bool {
 	return ok && config.SignsIn(srv)
 }
 
-// validName refuses a name that can't name what (a plugin, an account).
-func validName(name, what string) error {
-	if !config.ValidName(name) {
-		return fmt.Errorf("%q can't name %s: lowercase letters, digits and dashes", name, what)
-	}
-	return nil
-}
-
 // AddAccount adds name to the config as an account of the plugin (or added
 // server) of: of must sign in to something, and not be an account itself.
 func (s *Set) AddAccount(name, of string) error {
-	if err := validName(name, "an account"); err != nil {
-		return err
+	if !config.ValidName(name) {
+		return fmt.Errorf("%q can't name an account: lowercase letters, digits and dashes", name)
 	}
 	if base, ok := s.Accounts[name]; ok {
 		return fmt.Errorf("%s is already an account of %s", name, base)
@@ -211,8 +203,8 @@ func (s *Set) Add(ctx context.Context, name string, spec pluginapi.ServerSpec, p
 	if of, ok := s.Accounts[name]; ok {
 		return server, trial, fmt.Errorf("%q is an account of %s; choose another name", name, of)
 	}
-	if err := validName(name, "a plugin"); err != nil {
-		return server, trial, err
+	if !config.ValidName(name) {
+		return server, trial, fmt.Errorf("%q can't name a plugin: lowercase letters, digits and dashes", name)
 	}
 	if _, ok := s.InProcess(name); ok {
 		return server, trial, fmt.Errorf("%q is a built-in plugin; choose another name", name)

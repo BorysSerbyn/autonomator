@@ -61,9 +61,8 @@ func (a *App) Daemon(ctx context.Context) error {
 	defer unlock()
 
 	plugins := a.builtin
-	reload := func() (*App, error) {
-		b, err := Load(a.Layout.Config(), plugins, a.Plugins.Secrets)
-		if err == nil {
+	reload := func() (b *App, err error) {
+		if b, err = Load(a.Layout.Config(), plugins, a.Plugins.Secrets); err == nil {
 			b.Plugins.Apps = a.Plugins.Apps
 		}
 		return b, err
