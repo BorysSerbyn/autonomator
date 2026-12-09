@@ -9,21 +9,7 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// A run's outcome is decided from these, strongest first:
-//
-//  1. a sign-in that failed during the run → needs re-authentication;
-//  2. a write tool whose last attempt failed → failed, whatever the model says
-//     (the routine's side effect didn't happen);
-//  3. the routine's own report (report_outcome), held to its outcome
-//     contract (autonomator.outcome, see Contract): done only once the writes
-//     it declares each succeeded, nothing_to_do only citing one of the cases
-//     it declares, failed otherwise. Not reporting at all is a failure: the
-//     core can't tell it did its job.
-//
-// A backend error (the model or CLI failing, max turns, timeout) fails the run
-// before any of this.
-
-// Routine outcomes, as reported through report_outcome.
+// Routine outcomes, as reported through report_outcome (see verdict).
 const (
 	OutcomeDone        = "done"
 	OutcomeNothingToDo = "nothing_to_do"
@@ -37,20 +23,17 @@ const OutcomeTool = "report_outcome"
 // successful run is. The zero contract is a routine that declares none: it
 // can report done or failed, never nothing_to_do.
 type Contract struct {
-	// Done says what success means, in a sentence.
-	Done string `json:"done,omitempty"`
-	// NothingToDo are the only cases in which there's legitimately nothing
-	// to do; a nothing_to_do report must cite one, word for word.
+	// Done says what success means; NothingToDo are the only cases a
+	// nothing_to_do report may cite, word for word; Writes are tools done
+	// needs a successful call of each (a dry run's intercepted one counts).
+	Done        string   `json:"done,omitempty"`
 	NothingToDo []string `json:"nothingToDo,omitempty"`
-	// Writes are tools (allowlist names) done needs at least one successful
-	// call of each (a dry run's intercepted call counts).
-	Writes []string `json:"writes,omitempty"`
+	Writes      []string `json:"writes,omitempty"`
 }
 
 // Declared reports whether the routine declares a contract (its done).
 func (c Contract) Declared() bool { return c.Done != "" }
 
-// outcomes are the outcomes the contract lets a run report.
 func (c Contract) outcomes() []string {
 	if len(c.NothingToDo) == 0 {
 		return []string{OutcomeDone, OutcomeFailed}
@@ -89,9 +72,8 @@ type reported struct {
 	kase, evidence string
 }
 
-// outcomeTool is the gateway tool behind report_outcome, offered as the
-// contract allows. It's read-only, so dry-runs let it through. A report that
-// breaks the contract is refused (a tool error), so the model can correct it.
+// outcomeTool is report_outcome: read-only, so dry runs let it through; a
+// report that breaks the contract is refused, so the model can correct it.
 func outcomeTool(res *Result, c Contract) Tool {
 	props := map[string]any{
 		"outcome":  map[string]any{"type": "string", "enum": c.outcomes()},
@@ -152,8 +134,10 @@ type RoutineFailedError struct{ Reason string }
 
 func (e *RoutineFailedError) Error() string { return e.Reason }
 
-// verdict decides the run's outcome after the backend finished without
-// error, holding the report to the contract.
+// verdict decides the outcome of a run the backend finished without error,
+// strongest first: a sign-in that failed (needs re-authentication), a write
+// whose last attempt failed, then the routine's report held to its contract
+// (no report is a failure).
 func verdict(res *Result, c Contract) error {
 	if res.reauth != nil {
 		return res.reauth
@@ -197,8 +181,7 @@ func verdict(res *Result, c Contract) error {
 	return nil
 }
 
-// missingWrites are the tools of writes without a successful call in the run
-// so far (a dry run's intercepted call counts).
+// missingWrites are the writes without a successful call so far.
 func (r *Result) missingWrites(writes []string) []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()

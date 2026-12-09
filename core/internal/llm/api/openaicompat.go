@@ -23,34 +23,23 @@ import (
 )
 
 // OpenAICompat is an OpenAI-compatible server (its Chat Completions API):
-// Ollama, llama.cpp's llama-server, vLLM, LM Studio, or a hosted API such as
-// DeepSeek, Qwen (DashScope) or Kimi (Moonshot). Experimental, untested.
+// Ollama, llama-server, vLLM, LM Studio, or a hosted API. Experimental.
 type OpenAICompat struct {
-	// BaseURL is where its API is, e.g. http://localhost:11434/v1 (Ollama).
-	BaseURL string
-	// APIKey is sent as a bearer token; "" sends none (local servers need none).
-	APIKey string
-	// KeepAlive, when set (a duration like "1m"; "0s" unloads after each
-	// request), is sent with every chat request as keep_alive: Ollama's
-	// extension to the OpenAI API for how long it keeps the model loaded
-	// after the last request from anyone. Other clients' requests (a chat
-	// app) keep it loaded with their own. Servers that ignore unknown fields
-	// ignore it; one that refuses it gets the request again without it.
+	// BaseURL is where its API is, e.g. http://localhost:11434/v1 (Ollama);
+	// APIKey is sent as a bearer token ("" sends none).
+	BaseURL, APIKey string
+	// KeepAlive (a duration; "0s" unloads after each request) is sent with
+	// every chat request as Ollama's keep_alive; a server that refuses it
+	// gets the request again without it.
 	KeepAlive string
-	// ReasoningEffort, when set, is sent with every chat request as
-	// reasoning_effort: the routine's effort ("none" turns thinking off, or
-	// low … max). Ollama maps it to its think setting; llama-server and vLLM
-	// take it as OpenAI's field. It wins over a reasoning_effort in the
-	// routine file's config. Unlike keep_alive, a server that refuses it
-	// fails the run: the routine asked for it.
+	// ReasoningEffort is sent with every chat request as reasoning_effort,
+	// over the routine file's config; a server that refuses it fails the run.
 	ReasoningEffort string
 }
 
-// keepAliveRefused are the servers (by base URL) that refused keep_alive in
-// this process: it isn't sent to them again.
+// keepAliveRefused are the base URLs that refused keep_alive in this process.
 var keepAliveRefused sync.Map
 
-// requestOptions are the OpenAI client's options for this server.
 func (c OpenAICompat) requestOptions() []option.RequestOption {
 	if c.KeepAlive == "" && c.ReasoningEffort == "" {
 		return nil
@@ -59,8 +48,7 @@ func (c OpenAICompat) requestOptions() []option.RequestOption {
 }
 
 // addFields adds reasoning_effort and keep_alive to a chat request's JSON
-// body. A 400 that refuses keep_alive sends the request again without it
-// (reasoning_effort kept), and keep_alive isn't sent to that server again.
+// body; a 400 that refuses keep_alive sends it again without, for good.
 func (c OpenAICompat) addFields(req *http.Request, next option.MiddlewareNext) (*http.Response, error) {
 	if !strings.HasSuffix(req.URL.Path, "/chat/completions") || req.Body == nil {
 		return next(req)
@@ -82,8 +70,6 @@ func (c OpenAICompat) addFields(req *http.Request, next option.MiddlewareNext) (
 	if c.ReasoningEffort != "" {
 		fields["reasoning_effort"], _ = json.Marshal(c.ReasoningEffort)
 	}
-	// without is the request without keep_alive: sent as it is when there's
-	// none to send, or again when the server refuses it.
 	without, err := json.Marshal(fields)
 	if err != nil {
 		return next(withBody(req, body))
@@ -110,14 +96,10 @@ func (c OpenAICompat) addFields(req *http.Request, next option.MiddlewareNext) (
 	return next(withBody(req, without))
 }
 
-// refusesKeepAlive says a 400's body refuses the keep_alive field (by name,
-// or as an argument or field the server doesn't know).
+// refusesKeepAlive says a 400's body refuses the keep_alive field.
 func refusesKeepAlive(body []byte) bool {
 	s := strings.ToLower(string(body))
-	if strings.Contains(s, "keep_alive") {
-		return true
-	}
-	for _, phrase := range []string{"unrecognized request argument", "unknown field", "unknown parameter", "extra fields not permitted", "extra inputs are not permitted"} {
+	for _, phrase := range []string{"keep_alive", "unrecognized request argument", "unknown field", "unknown parameter", "extra fields not permitted", "extra inputs are not permitted"} {
 		if strings.Contains(s, phrase) {
 			return true
 		}
@@ -125,7 +107,6 @@ func refusesKeepAlive(body []byte) bool {
 	return false
 }
 
-// withBody is req with body as its body.
 func withBody(req *http.Request, body []byte) *http.Request {
 	r := req.Clone(req.Context())
 	r.Body = io.NopCloser(bytes.NewReader(body))
@@ -147,16 +128,14 @@ func (c OpenAICompat) CheckURL() error {
 	return nil
 }
 
-// ProbeTimeout bounds asking the server for its models (doctor, routines
-// check, setup).
+// ProbeTimeout bounds asking the server for its models.
 const ProbeTimeout = 3 * time.Second
 
 // NeedsKeyError is a server that refuses to list its models without an API
-// key, or with the one it got (HTTP 401 or 403).
+// key, or (Refused) with the one it got: HTTP 401 or 403.
 type NeedsKeyError struct {
 	BaseURL string
 	Status  int
-	// Refused is true when a key was sent.
 	Refused bool
 }
 
@@ -167,11 +146,9 @@ func (e *NeedsKeyError) Error() string {
 	return fmt.Sprintf("the server at %s needs an API key (HTTP %d): `%s auth login %s`", e.BaseURL, e.Status, product.Command, APIBackend)
 }
 
-// Models asks the server for its models (GET <base URL>/models, which every
-// OpenAI-compatible server here serves) and returns their IDs, or says in
-// plain words why it can't: the server isn't answering, wants a key
-// (*NeedsKeyError), or has no OpenAI-compatible API there. A server that
-// answers in a shape of its own returns no IDs and ok false.
+// Models are the server's model IDs (GET <base URL>/models), or why it
+// can't say (*NeedsKeyError for a key); ok is false for an answer in a
+// shape of its own.
 func (c OpenAICompat) Models(ctx context.Context) (ids []string, ok bool, err error) {
 	ctx, cancel := context.WithTimeout(ctx, ProbeTimeout)
 	defer cancel()
@@ -211,10 +188,8 @@ func (c OpenAICompat) Models(ctx context.Context) (ids []string, ok bool, err er
 	return ids, true, nil
 }
 
-// Probe asks the server for its models (Models) and says, in plain words,
-// why model (its ID on the server) can't run there: the server isn't
-// answering, refuses the key, or doesn't list the model. nil when it can, as
-// far as that tells.
+// Probe says, from Models, why model (its ID there) can't run on the
+// server; nil when it can, as far as that tells.
 func (c OpenAICompat) Probe(ctx context.Context, model string) error {
 	ids, ok, err := c.Models(ctx)
 	if err != nil || !ok {
@@ -231,8 +206,8 @@ func (c OpenAICompat) Probe(ctx context.Context, model string) error {
 	return fmt.Errorf("the server at %s doesn't have the model %s (%s; on Ollama, `ollama pull %s`)", c.BaseURL, model, has, model)
 }
 
-// plainError says what went wrong with the server in plain words: it isn't
-// answering, or it answered with an error. Other errors are returned as they are.
+// plainError says in plain words that the server isn't answering, or
+// answered with an error; other errors are returned as they are.
 func (c OpenAICompat) plainError(err error) error {
 	var apiErr *openai.Error
 	var netErr net.Error

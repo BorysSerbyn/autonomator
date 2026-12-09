@@ -17,12 +17,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 )
 
-// An agent CLI's protocol (Protocol, Protocol) has an
-// implementation per CLI version that changed something the backend relies
-// on, each tagged with the oldest version it's for (Since). The installed
-// CLI's version (InstalledVersion) picks the newest one at or below it
-// (ProtocolFor); one older than every implementation is refused (TooOldError).
-
 // Version is a dotted version, like 2.1.331.
 type Version []int
 
@@ -46,7 +40,7 @@ func ParseVersion(s string) (Version, error) {
 	return v, nil
 }
 
-// MustVersion is for the versions implementations are tagged with.
+// MustVersion is ParseVersion for the versions implementations are tagged with.
 func MustVersion(s string) Version {
 	v, err := ParseVersion(s)
 	if err != nil {
@@ -80,18 +74,42 @@ func (v Version) String() string {
 	return strings.Join(parts, ".")
 }
 
-// Versioned is an implementation of an agent CLI's protocol.
+// Versioned is an implementation of an agent CLI's protocol, for versions
+// from Since up to the next implementation's.
 type Versioned interface{ Since() Version }
 
-// ProtocolFor is the newest of impls (oldest first) whose Since is v or
-// older; ok is false when v is older than every one.
-func ProtocolFor[P Versioned](impls []P, v Version) (p P, ok bool) {
-	for i := len(impls) - 1; i >= 0; i-- {
-		if !v.Less(impls[i].Since()) {
-			return impls[i], true
+// Protocols are an agent CLI's protocol implementations, oldest first, one
+// per version that changed something the backend relies on; CLI is its name
+// in words, Update how to update it.
+type Protocols[P Versioned] struct {
+	CLI, Update string
+	Impls       []P
+}
+
+// Newest is the newest implementation.
+func (ps Protocols[P]) Newest() P { return ps.Impls[len(ps.Impls)-1] }
+
+// Oldest is the oldest implementation: older versions don't run.
+func (ps Protocols[P]) Oldest() P { return ps.Impls[0] }
+
+// For is the newest implementation whose Since is v or older (TooOldError
+// when none is).
+func (ps Protocols[P]) For(v Version) (p P, err error) {
+	for i := len(ps.Impls) - 1; i >= 0; i-- {
+		if !v.Less(ps.Impls[i].Since()) {
+			return ps.Impls[i], nil
 		}
 	}
-	return p, false
+	return p, &TooOldError{CLI: ps.CLI, Have: v, Need: ps.Oldest().Since(), Update: ps.Update}
+}
+
+// At is For the CLI at path's version (InstalledVersion).
+func (ps Protocols[P]) At(ctx context.Context, path, cacheFile string) (p P, err error) {
+	v, err := InstalledVersion(ctx, path, cacheFile)
+	if err != nil {
+		return p, err
+	}
+	return ps.For(v)
 }
 
 // TooOldError is an agent CLI older than every implementation of its protocol.
@@ -234,4 +252,25 @@ func writeVersionCache(file, path string, c cachedVersion) {
 		m[path] = c
 		return nil
 	})
+}
+
+// RunCLI runs the agent CLI (name, its command) at path with args, returning
+// what it printed; a failure says which command and what it printed.
+func RunCLI(ctx context.Context, name, path string, args ...string) ([]byte, error) {
+	out, err := exec.CommandContext(ctx, path, args...).CombinedOutput()
+	if err != nil {
+		return out, fmt.Errorf("%s %s: %v: %s", name, strings.Join(args[:min(2, len(args))], " "), err, strings.TrimSpace(string(out)))
+	}
+	return out, nil
+}
+
+// ModelID is a routine's model (<provider>/<id>) as an agent CLI on provider
+// takes it: the id, a name without a provider as is; ok is false for
+// another provider's.
+func ModelID(name, provider string) (id string, ok bool) {
+	p, id, qualified := strings.Cut(name, "/")
+	if !qualified {
+		return name, true
+	}
+	return id, p == provider
 }

@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
@@ -27,11 +26,8 @@ func (claudeCode2_1_331) RunArgs(r ClaudeRun) []string {
 		r.MCP.Name: map[string]any{
 			"type": "http", "url": r.MCP.URL,
 			"headers": map[string]string{"Authorization": "Bearer " + r.MCP.Token},
-			// Claude Code's own limit on one tool call over HTTP (about a
-			// minute by default) would cut off a slow plugin call (a first
-			// git fetch of the day in a script) long before the routine's
-			// timeout: the routine's timeout bounds a run, as codex's
-			// tool_timeout_sec does there.
+			// Claude Code's own per-call limit (about a minute) would cut
+			// off a slow plugin call: the routine's timeout bounds a run.
 			"timeout": r.ToolTimeout.Milliseconds(),
 		},
 	}})
@@ -147,8 +143,7 @@ var claudeBuiltins2_1_331 = llm.BuiltinSet{Open: true, Tools: []llm.BuiltinTool{
 }}
 
 func (claudeCode2_1_331) ProjectInstructions() string { return "CLAUDE.md" }
-
-func (claudeCode2_1_331) Builtins() *llm.BuiltinSet { return &claudeBuiltins2_1_331 }
+func (claudeCode2_1_331) Builtins() *llm.BuiltinSet   { return &claudeBuiltins2_1_331 }
 
 // MCPServer reads .claude.json, in $CLAUDE_CONFIG_DIR or my home folder:
 // its top-level mcpServers are the user-scope ones (what `claude mcp add

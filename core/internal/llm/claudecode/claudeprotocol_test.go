@@ -13,10 +13,10 @@ import (
 
 // The implementations are kept oldest first, each from a later version.
 func TestClaudeCodeProtocolsOrdered(t *testing.T) {
-	for i := 1; i < len(claudeCodeProtocols); i++ {
-		if !claudeCodeProtocols[i-1].Since().Less(claudeCodeProtocols[i].Since()) {
+	for i := 1; i < len(Protocols.Impls); i++ {
+		if !Protocols.Impls[i-1].Since().Less(Protocols.Impls[i].Since()) {
 			t.Fatalf("implementation %d (%s) isn't newer than the one before (%s)",
-				i, claudeCodeProtocols[i].Since(), claudeCodeProtocols[i-1].Since())
+				i, Protocols.Impls[i].Since(), Protocols.Impls[i-1].Since())
 		}
 	}
 }
@@ -24,21 +24,21 @@ func TestClaudeCodeProtocolsOrdered(t *testing.T) {
 // A Claude Code gets the newest implementation at or below its version, and
 // one older than every implementation is refused.
 func TestClaudeCodeFor(t *testing.T) {
-	saved := claudeCodeProtocols
-	t.Cleanup(func() { claudeCodeProtocols = saved })
+	saved := Protocols.Impls
+	t.Cleanup(func() { Protocols.Impls = saved })
 	older, newer := fakeProtocol{since: "2.0.0"}, fakeProtocol{since: "2.2.0"}
-	claudeCodeProtocols = []Protocol{older, newer}
+	Protocols.Impls = []Protocol{older, newer}
 	for v, want := range map[string]Protocol{"2.0.0": older, "2.1.999": older, "2.2.0": newer, "3.0": newer} {
-		if got, err := For(llm.MustVersion(v)); err != nil || got != want {
+		if got, err := Protocols.For(llm.MustVersion(v)); err != nil || got != want {
 			t.Errorf("%s: got %v, %v", v, got, err)
 		}
 	}
-	_, err := For(llm.MustVersion("1.9.9"))
+	_, err := Protocols.For(llm.MustVersion("1.9.9"))
 	var old *llm.TooOldError
 	if !errors.As(err, &old) || old.Need.String() != "2.0.0" || !strings.Contains(err.Error(), "claude update") {
 		t.Fatalf("an older Claude Code: %v", err)
 	}
-	if NewestClaudeCode() != newer || OldestClaudeCode() != older {
+	if Protocols.Newest() != newer || Protocols.Oldest() != older {
 		t.Fatal("newest and oldest")
 	}
 }
@@ -54,7 +54,7 @@ func (f fakeProtocol) Since() llm.Version { return llm.MustVersion(f.since) }
 func TestClaudeCodeMCPServer(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("CLAUDE_CONFIG_DIR", dir)
-	p, path := NewestClaudeCode(), filepath.Join(dir, ".claude.json")
+	p, path := Protocols.Newest(), filepath.Join(dir, ".claude.json")
 	if _, ok, err := p.MCPServer("app"); ok || err != nil {
 		t.Errorf("no config file: %v %v", ok, err)
 	}
@@ -87,9 +87,9 @@ func TestClaudeCodeMCPServer(t *testing.T) {
 // The status line picks the implementation by the version in its input, and
 // reads the plan's windows from it.
 func TestClaudeCodeStatusLine(t *testing.T) {
-	in := []byte(`{"version":"` + NewestClaudeCode().Since().String() + `","rate_limits":{"five_hour":{"used_percentage":42,"resets_at":1700000000},"seven_day":{"used_percentage":7}}}`)
+	in := []byte(`{"version":"` + Protocols.Newest().Since().String() + `","rate_limits":{"five_hour":{"used_percentage":42,"resets_at":1700000000},"seven_day":{"used_percentage":7}}}`)
 	p, err := ForStatusLine(in)
-	if err != nil || p != NewestClaudeCode() {
+	if err != nil || p != Protocols.Newest() {
 		t.Fatalf("%v, %v", p, err)
 	}
 	session, weekly, err := p.StatusLineUsage(in)
@@ -99,7 +99,7 @@ func TestClaudeCodeStatusLine(t *testing.T) {
 	if _, err := ForStatusLine([]byte(`{"version":"0.1.0"}`)); err == nil {
 		t.Fatal("a Claude Code older than every implementation got one")
 	}
-	if p, _ := ForStatusLine([]byte(`{}`)); p != NewestClaudeCode() {
+	if p, _ := ForStatusLine([]byte(`{}`)); p != Protocols.Newest() {
 		t.Fatal("no version: not the newest")
 	}
 	f, err := p.StatusLine()

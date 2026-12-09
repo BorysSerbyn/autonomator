@@ -96,7 +96,7 @@ func claudeConfig() string { return filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR")
 func connectClaude(t *testing.T) {
 	t.Helper()
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
-	if err := fakeClaude(context.Background(), "claude", claudecode.NewestClaudeCode().MCPAddArgs("autono", []string{os.Args[0], "mcp", "serve"})...); err != nil {
+	if err := fakeClaude(context.Background(), "claude", claudecode.Protocols.Newest().MCPAddArgs("autono", []string{os.Args[0], "mcp", "serve"})...); err != nil {
 		t.Fatal(err)
 	}
 }

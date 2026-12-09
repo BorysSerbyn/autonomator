@@ -57,8 +57,8 @@ func TestMain(m *testing.M) {
 // testClaudeVersion and testCodexVersion are the versions the stand-in
 // claude and codex report ("" fails).
 var (
-	testClaudeVersion = claudecode.NewestClaudeCode().Since().String()
-	testCodexVersion  = codex.NewestCodex().Since().String()
+	testClaudeVersion = claudecode.Protocols.Newest().Since().String()
+	testCodexVersion  = codex.Protocols.Newest().Since().String()
 )
 
 // testVersion answers `<name> --version` for the stand-ins.

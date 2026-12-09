@@ -2,6 +2,7 @@ package llm
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -27,12 +28,11 @@ const MaxTurns = 30
 // Agent runs prompts.
 type Agent struct {
 	Connector *mcp.Connector
-	// Backend runs the model loop (Genkit + API key, or an agent CLI).
-	Backend Runner
-	// DryRun intercepts every tool not declared read-only by its server.
+	Backend   Runner
+	// DryRun intercepts every tool not declared read-only by its server;
+	// Log receives progress lines (tool calls), when set.
 	DryRun bool
-	// Log receives progress lines (tool calls); nil discards them.
-	Log io.Writer
+	Log    io.Writer
 }
 
 // Request is one prompt run.
@@ -41,29 +41,21 @@ type Request struct {
 	Source string // Dotprompt source
 	Origin string // where the source came from (reported back)
 	Input  map[string]any
-	// Tools is the allowlist: only these tools reach the model.
-	Tools []string
-	// Servers are the MCP servers the tools come from.
-	Servers []string
-	// Run is the routine run in-process servers serve (see mcp.Run).
-	Run mcp.Run
-	// Partials are snippets available to the prompt as {{> name}}.
+	// Tools is the allowlist, from Servers; Run is the routine run
+	// in-process servers serve; Partials are the prompt's {{> name}}.
+	Tools    []string
+	Servers  []string
+	Run      mcp.Run
 	Partials map[string]string
-	// Effort is how hard the model thinks (low … max); "" or "default" leaves
-	// it to the backend.
-	Effort string
-	// Environment, for agent CLI backends (others reject them): Folder is
-	// where the run works ("" for a temporary folder); SaveSession keeps the
-	// session, under SessionID for a backend that takes one (see
-	// SessionPicker); BuiltinTools are the CLI's own tools allowed (in a dry
-	// run only those that can't change anything are given).
+	// Effort is low … max ("" or "default": the backend's). The rest is for
+	// agent CLIs: Folder is where it works ("" for a temporary one);
+	// SaveSession keeps the session, under SessionID unless the CLI picks it.
+	Effort       string
 	Folder       string
 	SaveSession  bool
 	SessionID    string
 	BuiltinTools []string
-	// Contract is the routine's outcome contract (autonomator.outcome): how
-	// it's told to report, and what its report is held to.
-	Contract Contract
+	Contract     Contract
 }
 
 // Write is a side-effecting tool call (intercepted in dry-run).
@@ -121,7 +113,6 @@ type Result struct {
 	mu sync.Mutex
 }
 
-// report records the routine's own outcome (report_outcome).
 func (r *Result) report(rep *reported) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -134,8 +125,7 @@ type Runner interface {
 	Run(ctx context.Context, j Job) (*Output, error)
 }
 
-// Job is what a backend gets: the prompt (to render with Genkit/Dotprompt) and
-// the gateway tools. Tools already enforce logging and dry-run.
+// Job is what a backend gets: the prompt to render and the gateway tools.
 type Job struct {
 	Name     string
 	Source   string
@@ -143,13 +133,10 @@ type Job struct {
 	Partials map[string]string
 	Tools    []Tool
 	MaxTurns int
-	// Instructions are added to the routine's system prompt by every backend
-	// (e.g. how to report the outcome).
+	// Instructions are added to the system prompt; the rest is as in Request
+	// (DryRun: built-ins that write are withheld).
 	Instructions string
-	// Effort is the routine's effort, "" when left to the backend.
-	Effort string
-	// Folder, SaveSession, SessionID and BuiltinTools are the run's
-	// environment (see Request); DryRun says built-ins that write must be withheld.
+	Effort       string
 	Folder       string
 	SaveSession  bool
 	SessionID    string
@@ -162,16 +149,13 @@ type Output struct {
 	Text                                    string
 	InputTokens, OutputTokens, CachedTokens int
 	CostUSD                                 float64
-	// Model is set by backends that price runs themselves (from their
-	// tokens); Priced says whether its price was known.
-	Model  string
-	Priced bool
-	// Schema is the routine's output schema (Dotprompt output:), when it
-	// declares one; Structured is the result in that shape (validated by the agent).
+	// Model is set by backends that price runs themselves, Priced when its
+	// price was known; Structured is the result in the output Schema.
+	Model      string
+	Priced     bool
 	Schema     map[string]any
 	Structured any
-	// SessionID is the session the run kept (Job.SaveSession), "" when none.
-	SessionID string
+	SessionID  string
 }
 
 // Tool is an allowed MCP tool behind the gateway.
@@ -180,8 +164,7 @@ type Tool struct {
 	Description string
 	InputSchema map[string]any
 	Annotations *sdk.ToolAnnotations
-	// Call runs the tool (or intercepts it in dry-run). A tool-level failure is a
-	// result with IsError set; err is for transport failures.
+	// Call runs the tool (a tool's failure is IsError; err is transport's).
 	Call func(ctx context.Context, args map[string]any) (*sdk.CallToolResult, error)
 }
 
@@ -227,20 +210,16 @@ type discovered struct {
 	server  string
 	session *sdk.ClientSession
 	tool    *sdk.Tool
-	// entry is the allowlist's name for it: the tool's, or server/tool.
-	entry string
+	entry   string // the allowlist's name for it
 }
 
-// ToolsError is a routine's tools not matching what its servers offer (one
-// none offers, or one offered by two): the servers answered, so the list is
-// wrong, unlike a server that can't be reached or isn't signed in.
+// ToolsError is a routine's tools not matching what its servers offer: the
+// list is wrong, unlike a server that can't be reached.
 type ToolsError struct{ msg string }
 
 func (e *ToolsError) Error() string { return e.msg }
 
-// SplitTool splits an allowlist entry: a tool's name, offered by exactly one
-// of the routine's servers, or server/tool, naming the server too (for a
-// tool two of them offer, such as two accounts of one plugin).
+// SplitTool splits an allowlist entry: a tool's name, or server/tool.
 func SplitTool(entry string) (server, tool string) {
 	if s, t, ok := strings.Cut(entry, "/"); ok {
 		return s, t
@@ -249,8 +228,7 @@ func SplitTool(entry string) (server, tool string) {
 }
 
 // ModelName is the name the model calls an allowlisted tool by: the tool's
-// own, or for server/tool, server__tool, which says the server (tool names
-// can't hold a slash).
+// own, or server__tool for server/tool.
 func ModelName(entry string) string {
 	if server, tool := SplitTool(entry); server != "" {
 		return server + "__" + tool
@@ -278,10 +256,8 @@ func CheckToolNames(servers, allowed []string) error {
 	return nil
 }
 
-// discover connects to the servers and finds each allowed tool, by its
-// model name (ModelName). An unqualified name must be offered by exactly one
-// server; server/tool by that server. Sessions are returned even on error,
-// for the caller to close.
+// discover connects to the servers and finds each allowed tool by its model
+// name; sessions are returned even on error, for the caller to close.
 func discover(ctx context.Context, conn *mcp.Connector, run mcp.Run, servers, allowed []string) (map[string]discovered, []*sdk.ClientSession, error) {
 	if err := CheckToolNames(servers, allowed); err != nil {
 		return nil, nil, &ToolsError{err.Error()}
@@ -357,9 +333,7 @@ type CheckedTool struct {
 	ReadOnly  bool   `json:"readOnly"`
 }
 
-// CheckTools connects to the servers and confirms each allowed tool is offered
-// by exactly one of them (or, named server/tool, by that server), as a run
-// would, without calling the model or any tool.
+// CheckTools finds the allowed tools as a run would, calling nothing.
 func CheckTools(ctx context.Context, conn *mcp.Connector, run mcp.Run, servers, allowed []string) ([]CheckedTool, error) {
 	found, sessions, err := discover(ctx, conn, run, servers, allowed)
 	closeSessions(sessions)
@@ -385,7 +359,6 @@ func (a *Agent) gateway(ctx context.Context, run mcp.Run, servers, allowed []str
 		return nil, sessions, err
 	}
 	runCtx := ctx
-
 	names := make([]string, 0, len(byName))
 	for n := range byName {
 		names = append(names, n)
@@ -407,9 +380,7 @@ func (a *Agent) gateway(ctx context.Context, run mcp.Run, servers, allowed []str
 		tools = append(tools, Tool{
 			Name: name, Description: desc, InputSchema: schema, Annotations: f.tool.Annotations,
 			Call: func(ctx context.Context, args map[string]any) (*sdk.CallToolResult, error) {
-				// A call ends with the run, wherever it was asked from: an
-				// agent CLI's calls come over a connection of their own, which
-				// a killed CLI doesn't end.
+				// A call ends with the run: a killed CLI doesn't end its connection.
 				ctx, cancel := context.WithCancel(ctx)
 				defer cancel()
 				defer context.AfterFunc(runCtx, cancel)()
@@ -430,7 +401,7 @@ func (a *Agent) gateway(ctx context.Context, run mcp.Run, servers, allowed []str
 					res.endCall(call, callEnd{err: err.Error(), reauth: reauth})
 					return nil, fmt.Errorf("%s: %w", entry, err)
 				case out.IsError:
-					res.endCall(call, callEnd{err: firstNonEmpty(resultText(out), "the tool reported an error")})
+					res.endCall(call, callEnd{err: cmp.Or(resultText(out), "the tool reported an error")})
 				default:
 					res.endCall(call, callEnd{result: resultText(out)})
 				}
@@ -441,13 +412,10 @@ func (a *Agent) gateway(ctx context.Context, run mcp.Run, servers, allowed []str
 	return tools, sessions, nil
 }
 
-// closeGrace bounds closing a run's sessions: closing one waits for the
-// calls its server is still serving, and one that ignores being cancelled
-// (a plugin waiting on something that never answers) mustn't keep the run
-// from ending.
+// closeGrace bounds closing a run's sessions: a server that ignores being
+// cancelled mustn't keep the run from ending.
 var closeGrace = 10 * time.Second
 
-// closeSessions closes the sessions, giving up on them after closeGrace.
 func closeSessions(sessions []*sdk.ClientSession) {
 	if len(sessions) == 0 {
 		return
@@ -465,9 +433,8 @@ func closeSessions(sessions []*sdk.ClientSession) {
 	}
 }
 
-// NewGenkit creates a Genkit instance with the job's partials. Every backend
-// renders prompts through Genkit's Dotprompt, so routine files mean the same thing
-// whichever backend runs them.
+// NewGenkit is Genkit with the job's partials: every backend renders prompts
+// through it, so routine files mean the same thing on each.
 func NewGenkit(ctx context.Context, j Job, opts ...genkit.GenkitOption) *genkit.Genkit {
 	g := genkit.Init(ctx, opts...)
 	for name, src := range j.Partials {
@@ -509,16 +476,6 @@ func compact(m map[string]any) string {
 	return string(b)
 }
 
-func firstNonEmpty(s ...string) string {
-	for _, v := range s {
-		if v != "" {
-			return v
-		}
-	}
-	return ""
-}
-
-// effort normalizes a routine's effort: "default" means none.
 func effort(e string) string {
 	if e == "default" {
 		return ""
@@ -543,7 +500,6 @@ func CheckOutput(schema map[string]any, v any) error {
 	if err != nil {
 		return fmt.Errorf("output schema: %w", err)
 	}
-	// Validate the JSON form (numbers as float64, objects as maps).
 	var instance any
 	if b, err = json.Marshal(v); err != nil {
 		return err

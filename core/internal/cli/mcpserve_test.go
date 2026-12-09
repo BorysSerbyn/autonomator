@@ -75,9 +75,9 @@ func TestMain(m *testing.M) {
 	llm.SetVersionForTests(func(name string) (string, error) {
 		switch name {
 		case "claude":
-			return claudecode.NewestClaudeCode().Since().String(), nil
+			return claudecode.Protocols.Newest().Since().String(), nil
 		case "codex":
-			return codex.NewestCodex().Since().String(), nil
+			return codex.Protocols.Newest().Since().String(), nil
 		}
 		return "", errors.New("tests never run " + name)
 	})

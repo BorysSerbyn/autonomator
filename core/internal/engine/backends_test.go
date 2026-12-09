@@ -91,9 +91,9 @@ func TestCodexReadinessByVersion(t *testing.T) {
 	for _, c := range []struct {
 		name, version, problem string
 	}{
-		{"supported", codex.NewestCodex().Since().String(), ""},
+		{"supported", codex.Protocols.Newest().Since().String(), ""},
 		{"newer", "codex-cli 999.0.0", ""},
-		{"too old", "codex-cli 0.0.1", "Codex 0.0.1 is too old: this app needs " + codex.OldestCodex().Since().String() + " or later (update it with `npm install -g @openai/codex@latest`"},
+		{"too old", "codex-cli 0.0.1", "Codex 0.0.1 is too old: this app needs " + codex.Protocols.Oldest().Since().String() + " or later (update it with `npm install -g @openai/codex@latest`"},
 		{"version fails", "", "Codex can't be used: codex --version: "},
 	} {
 		t.Run(c.name, func(t *testing.T) {

@@ -98,11 +98,7 @@ func (codex0_171_0) ExecEnv(base []string, mcpToken string) []string {
 	return append(env, codexTokenEnv+"="+mcpToken)
 }
 
-// codexEfforts are the routine efforts Codex takes as model_reasoning_effort,
-// under the same names.
-var codexEfforts = []string{"low", "medium", "high", "xhigh", "max"}
-
-func (codex0_171_0) Efforts() []string { return codexEfforts }
+func (codex0_171_0) Efforts() []string { return []string{"low", "medium", "high", "xhigh", "max"} }
 
 // Codex's built-in tool names in builtinTools. Each is named by what it
 // allows, since Codex's own switches (a sandbox mode, feature flags) aren't
@@ -115,7 +111,6 @@ const (
 	codexViewImage = "view_image"
 )
 
-// codexBuiltins0_171_0 are the names builtinTools takes on Codex.
 var codexBuiltins0_171_0 = llm.BuiltinSet{Tools: []llm.BuiltinTool{
 	{Name: codexShell, Allows: "running commands, in Codex's sandbox (read-only without write)", ReadOnly: true},
 	{Name: codexWrite, Allows: "commands and Codex's file edits changing files in the run's folder"},
@@ -127,13 +122,7 @@ var codexBuiltins0_171_0 = llm.BuiltinSet{Tools: []llm.BuiltinTool{
 func (codex0_171_0) Builtins() *llm.BuiltinSet { return &codexBuiltins0_171_0 }
 
 func (codex0_171_0) AllowBuiltins(names []string, dryRun bool) (map[string]bool, error) {
-	return codexBuiltins(&codexBuiltins0_171_0, names, dryRun)
-}
-
-// codexBuiltins validates builtinTools against set (an implementation's
-// Builtins: one that changes them overrides AllowBuiltins too, with its own)
-// and, in a dry run, keeps only those that can't change anything.
-func codexBuiltins(set *llm.BuiltinSet, names []string, dryRun bool) (map[string]bool, error) {
+	set := &codexBuiltins0_171_0
 	allowed := map[string]bool{}
 	for _, n := range names {
 		if !set.Known(n) {
@@ -154,9 +143,7 @@ func codexBuiltins(set *llm.BuiltinSet, names []string, dryRun bool) (map[string
 	return allowed, nil
 }
 
-func (codex0_171_0) ProjectInstructions() string { return "AGENTS.md" }
-
-// OutputSchema: OpenAI's strict structured outputs (strictSchema).
+func (codex0_171_0) ProjectInstructions() string                       { return "AGENTS.md" }
 func (codex0_171_0) OutputSchema(schema map[string]any) map[string]any { return strictSchema(schema) }
 
 func (codex0_171_0) Structured(schema map[string]any, final string) (any, error) {
@@ -202,11 +189,8 @@ func (codex0_171_0) Events(stdout []byte) Events {
 	return out
 }
 
-func (codex0_171_0) StderrError(stderr string) string { return stderrError(stderr) }
-
 func (codex0_171_0) RunError(msg string) error { return codexError(msg) }
-
-func (codex0_171_0) LoginCommand() string { return "codex login" }
+func (codex0_171_0) LoginCommand() string      { return "codex login" }
 
 // LoginStatusArgs: `codex login status` reads the sign-in Codex has stored
 // (no network). Runs read it from CODEX_HOME's auth.json (Codex's default
@@ -262,10 +246,10 @@ func codexError(msg string) error {
 	return fmt.Errorf("codex: %s", msg)
 }
 
-// stderrError is the error Codex printed last on stderr ("Error: …", which
+// StderrError is the error Codex printed last on stderr ("Error: …", which
 // can run to several kilobytes of nested causes), shortened from its end;
 // without one, stderr's last lines.
-func stderrError(stderr string) string {
+func (codex0_171_0) StderrError(stderr string) string {
 	s := strings.TrimSpace(stderr)
 	if i := strings.LastIndex(s, "Error: "); i >= 0 && (i == 0 || s[i-1] == '\n') {
 		s = s[i+len("Error: "):]
@@ -301,14 +285,17 @@ func strictSchema(s map[string]any) map[string]any {
 			out[k] = strictSchema(sub)
 		}
 	}
+	strictEach := func(e any) any {
+		if sub, ok := e.(map[string]any); ok {
+			return strictSchema(sub)
+		}
+		return e
+	}
 	for _, k := range []string{"anyOf", "oneOf", "allOf", "prefixItems"} {
 		if list, ok := s[k].([]any); ok {
 			subs := make([]any, len(list))
 			for i, e := range list {
-				subs[i] = e
-				if sub, ok := e.(map[string]any); ok {
-					subs[i] = strictSchema(sub)
-				}
+				subs[i] = strictEach(e)
 			}
 			out[k] = subs
 		}
@@ -317,10 +304,7 @@ func strictSchema(s map[string]any) map[string]any {
 		if defs, ok := s[k].(map[string]any); ok {
 			subs := make(map[string]any, len(defs))
 			for name, e := range defs {
-				subs[name] = e
-				if sub, ok := e.(map[string]any); ok {
-					subs[name] = strictSchema(sub)
-				}
+				subs[name] = strictEach(e)
 			}
 			out[k] = subs
 		}
@@ -329,10 +313,7 @@ func strictSchema(s map[string]any) map[string]any {
 	if !ok {
 		return out
 	}
-	required := map[string]bool{}
-	for _, r := range stringList(s["required"]) {
-		required[r] = true
-	}
+	required := stringList(s["required"])
 	strict := make(map[string]any, len(props))
 	names := make([]string, 0, len(props))
 	for name, p := range props {
@@ -341,7 +322,7 @@ func strictSchema(s map[string]any) map[string]any {
 		if pm, ok := p.(map[string]any); ok {
 			pm = strictSchema(pm)
 			strict[name] = pm
-			if !required[name] && !nullable(pm) {
+			if !slices.Contains(required, name) && !nullable(pm) {
 				strict[name] = map[string]any{"anyOf": []any{pm, map[string]any{"type": "null"}}}
 			}
 		}
@@ -370,7 +351,6 @@ func nullable(s map[string]any) bool {
 	})
 }
 
-// allTyped says whether every alternative is a schema with a type.
 func allTyped(alts []any) bool {
 	for _, a := range alts {
 		if m, ok := a.(map[string]any); !ok || m["type"] == nil {
@@ -402,13 +382,10 @@ func dropOptionalNulls(schema map[string]any, v any) any {
 	switch t := v.(type) {
 	case map[string]any:
 		props, _ := schema["properties"].(map[string]any)
-		required := map[string]bool{}
-		for _, r := range stringList(schema["required"]) {
-			required[r] = true
-		}
+		required := stringList(schema["required"])
 		for k, e := range t {
 			ps, _ := props[k].(map[string]any)
-			if e == nil && props != nil && !required[k] && (ps == nil || !nullable(ps)) {
+			if e == nil && props != nil && !slices.Contains(required, k) && (ps == nil || !nullable(ps)) {
 				delete(t, k)
 				continue
 			}
@@ -417,9 +394,8 @@ func dropOptionalNulls(schema map[string]any, v any) any {
 			}
 		}
 	case []any:
-		items, _ := schema["items"].(map[string]any)
-		for i, e := range t {
-			if items != nil {
+		if items, ok := schema["items"].(map[string]any); ok {
+			for i, e := range t {
 				t[i] = dropOptionalNulls(items, e)
 			}
 		}
@@ -445,8 +421,7 @@ func (codex0_171_0) MCPAddArgs(name string, command []string) []string {
 }
 
 func (codex0_171_0) MCPRemoveArgs(name string) []string { return []string{"mcp", "remove", name} }
-
-func (codex0_171_0) MCPListArgs() []string { return []string{"mcp", "list", "--json"} }
+func (codex0_171_0) MCPListArgs() []string              { return []string{"mcp", "list", "--json"} }
 
 // MCPServer reads `codex mcp list --json`: an array of servers, each with
 // its name and transport ({"type": "stdio", "command", "args"}).

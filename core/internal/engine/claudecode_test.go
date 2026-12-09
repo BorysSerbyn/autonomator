@@ -38,7 +38,7 @@ func TestClaudeCodeReadiness(t *testing.T) {
 	for _, c := range []struct {
 		name, version, problem string
 	}{
-		{"supported", claudecode.NewestClaudeCode().Since().String(), ""},
+		{"supported", claudecode.Protocols.Newest().Since().String(), ""},
 		{"newer", "999.0.0", ""},
 		{"too old", "0.0.1", "is too old"},
 		{"version fails", "", "can't be used"},
@@ -71,7 +71,7 @@ func TestClaudeCodeReadiness(t *testing.T) {
 // Uninstalling puts my status line back even when Claude Code is gone.
 func TestUninstallClaudeStatusLineWithoutClaude(t *testing.T) {
 	a := onClaudeCode(t)
-	f, err := claudecode.NewestClaudeCode().StatusLine()
+	f, err := claudecode.Protocols.Newest().StatusLine()
 	if err != nil {
 		t.Fatal(err)
 	}

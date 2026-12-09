@@ -122,7 +122,7 @@ func newStatusLineCmd() *cobra.Command {
 			// but my own status line still shows.
 			protocol, err := claudecode.ForStatusLine(in)
 			if err != nil {
-				protocol = claudecode.OldestClaudeCode()
+				protocol = claudecode.Protocols.Oldest()
 			} else if session, weekly, err := protocol.StatusLineUsage(in); err == nil {
 				_ = usage.RecordStatusLine(a.Layout.PlanUsage(), session, weekly, time.Now())
 			}

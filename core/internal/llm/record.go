@@ -11,17 +11,10 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// The tool-call record: every call a run makes to the routine's tools (and
-// to report_outcome), in order, with its arguments, what it returned or its
-// error, when it was made and whether a dry run intercepted it, so a run's
-// outcome can be traced to what the tools said. Results are clipped, per
-// call and per run, and anything that looks like a credential is redacted
-// before it's kept. Only the tools the app serves are recorded: an agent
-// CLI's built-in tools (Read, Bash…) run inside the CLI, whose output
-// doesn't carry them on every backend.
-
-// Caps on what the record keeps of tools' results: each call's (its error
-// too), and a run's in all; a result past them is clipped and says so.
+// The tool-call record keeps every call to the tools the app serves, in
+// order, its results clipped and credentials redacted (an agent CLI's
+// built-in tools run inside the CLI, unrecorded). Caps: each call's result
+// (its error too), and a run's in all; one past them is clipped and says so.
 const (
 	CallResultCap = 4 << 10
 	RunResultCap  = 64 << 10
@@ -57,7 +50,6 @@ type Call struct {
 	ended bool // the call returned (live runs only)
 }
 
-// callEnd is how a call ended.
 type callEnd struct {
 	result, err string
 	intercepted bool
@@ -89,14 +81,14 @@ func (r *Result) endCall(call int, e callEnd) {
 	c := &r.Calls[call]
 	c.ended, c.Intercepted = true, e.intercepted
 	if e.err != "" {
-		text := redact(e.err)
+		text := Redact(e.err)
 		if len(text) > CallResultCap {
 			c.Truncated, c.ResultSize = true, len(text)
 			text = clip(text, CallResultCap)
 		}
 		c.Error = text
 	} else if e.result != "" {
-		text := redact(e.result)
+		text := Redact(e.result)
 		limit := min(CallResultCap, max(RunResultCap-r.kept, 0))
 		if len(text) > limit {
 			c.Truncated, c.ResultSize = true, len(text)
@@ -162,9 +154,8 @@ func resultText(out *sdk.CallToolResult) string {
 	return strings.Join(parts, "\n")
 }
 
-// Redaction: the record never keeps what looks like a credential, should a
-// tool echo one: tokens of well-known shapes, and the values of keys named
-// like secrets.
+// Credentials the record never keeps: tokens of well-known shapes, and the
+// values of keys named like secrets.
 var (
 	secretKeyRE = regexp.MustCompile(`(?i)^(?:access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|token|api[_-]?key|apikey|` +
 		`client[_-]?secret|secret|password|passwd|authorization|cookie|private[_-]?key)$`)
@@ -185,12 +176,9 @@ var (
 // Redacted replaces a secret in the record.
 const Redacted = "[redacted]"
 
-// Redact replaces what looks like a credential in s, as the record does
-// (logs exported for a bug report go through it too).
-func Redact(s string) string { return redact(s) }
-
-// redact replaces what looks like a credential in s.
-func redact(s string) string {
+// Redact replaces what looks like a credential in s (the record's, and a
+// bug report's logs).
+func Redact(s string) string {
 	s = secretPairRE.ReplaceAllString(s, "${1}"+Redacted)
 	for _, re := range secretTokenREs {
 		s = re.ReplaceAllString(s, Redacted)
@@ -218,7 +206,7 @@ func redactArgs(args map[string]any) map[string]any {
 func redactValue(v any) any {
 	switch v := v.(type) {
 	case string:
-		return redact(v)
+		return Redact(v)
 	case map[string]any:
 		return redactArgs(v)
 	case []any:
@@ -229,4 +217,14 @@ func redactValue(v any) any {
 		return out
 	}
 	return v
+}
+
+// Summary is the run in one line: backend, tool calls, tokens, cost and prompt.
+func (r *Result) Summary() string {
+	cost := ""
+	if r.CostUSD > 0 {
+		cost = fmt.Sprintf(" · $%.4f at API prices", r.CostUSD)
+	}
+	return fmt.Sprintf("%s · %d tool calls · %d input tokens (%d cached) · %d output tokens%s · prompt: %s",
+		r.Backend, r.ToolCalls, r.InputTokens, r.CachedTokens, r.OutputTokens, cost, r.PromptSource)
 }

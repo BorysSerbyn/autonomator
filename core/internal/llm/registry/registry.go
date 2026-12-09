@@ -1,6 +1,5 @@
-// Package registry is the model backends by llm.backend value. Adding one
-// (another agent CLI, a package beside internal/llm/claudecode) is one entry
-// here plus its value in the setting's enum (a test keeps the two in sync).
+// Package registry is the model backends by llm.backend value: adding one
+// is an entry here plus its value in the setting's enum (a test checks).
 package registry
 
 import (
@@ -45,8 +44,7 @@ func Get(name string, e llm.Env) (llm.Backend, bool) {
 func All(e llm.Env) []llm.Backend {
 	out := []llm.Backend{}
 	for _, name := range Names() {
-		b, _ := Get(name, e)
-		out = append(out, b)
+		out = append(out, backends[name](e))
 	}
 	return out
 }
@@ -66,8 +64,7 @@ func Select(e llm.Env) (llm.Backend, error) {
 }
 
 // Connected is an agent CLI that has the app's MCP server, by its
-// backend's name, with what its MCPConfig says of it; Already is true when
-// it had it.
+// backend's name; Already is true when it had it.
 type Connected struct {
 	Name, CLI, Note string
 	Already         bool

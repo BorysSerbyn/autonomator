@@ -1,7 +1,8 @@
+// Package codex is the codex backend: headless OpenAI Codex CLI (`codex
+// exec`) on its own sign-in, through the protocol of its version.
 package codex
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,47 +12,32 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
-// Codex is OpenAI's Codex CLI (`codex exec`) as a CLI tool, so routines run
-// on the user's own Codex sign-in (`codex login`: a ChatGPT plan or an API key).
-//
-// It's isolated from the user's own setup as far as Codex allows: their
-// config.toml isn't loaded (--ignore-user-config: no MCP servers, profiles,
-// model or provider settings, hooks; the sign-in still comes from CODEX_HOME),
-// nor their execpolicy rules (--ignore-rules), and the folder's own Codex
-// config stays off (Codex loads a project's config only for a project trusted
-// in the user's config, which isn't read). Codex's own AGENTS.md loading is
-// off: the folder's AGENTS.md is added to the instructions by the core, as
-// Claude Code's CLAUDE.md is. Codex's global AGENTS.md (in CODEX_HOME) still
-// loads: nothing turns it off short of another CODEX_HOME, which would leave
-// the sign-in behind.
-//
-// The routine's MCP server is its only MCP server, with its tools approved up
-// front (the gateway decides what runs). Codex's apps, plugins, subagents,
-// image generation, browser and computer use are off; its own tools (shell,
-// file edits, web search, image viewing) are what builtinTools allows, in a
-// sandbox that's read-only unless the routine allows write. Nothing ever
-// asks for approval (approval_policy never: what would need one is
-// refused). Codex picks a saved session's ID and reports it; otherwise
-// nothing of the session is saved (--ephemeral). From the frontmatter only
-// `model` applies.
-//
-// What Codex's flags, config keys, environment and output are is its
-// version's Protocol (codexprotocol.go); this is what any version does
-// with them.
+// Codex is OpenAI's Codex CLI (`codex exec`) as a CLI tool, on the user's
+// own Codex sign-in (`codex login`). It's isolated from the user's setup as
+// far as Codex allows: neither their config.toml nor their execpolicy rules
+// load, so the folder's Codex config stays off too; the folder's AGENTS.md
+// is added to the instructions by the core (Codex's global one, in
+// CODEX_HOME with the sign-in, still loads). The routine's MCP server is
+// its only one, its tools approved up front; Codex's apps, plugins,
+// subagents and browsers are off, its own tools are what builtinTools
+// allows, in a sandbox read-only unless write is allowed, and nothing asks
+// for approval. Codex picks a saved session's ID; otherwise nothing is
+// saved (--ephemeral). From the frontmatter only `model` applies. The flags
+// and output are its version's Protocol's.
 type Codex struct {
-	// Path is the codex binary.
-	Path string
-	// Protocol is how this Codex's version is run (At); nil is the newest.
-	Protocol Protocol
+	Path     string   // the codex binary
+	Protocol Protocol // how its version is run; nil is the newest
 }
 
 func (b *Codex) protocol() Protocol {
 	if b.Protocol == nil {
-		return NewestCodex()
+		return Protocols.Newest()
 	}
 	return b.Protocol
 }
@@ -59,14 +45,13 @@ func (b *Codex) protocol() Protocol {
 // Name implements CLITool.
 func (*Codex) Name() string { return "codex" }
 
-// PicksSessionID implements SessionPicker: Codex names its sessions (threads).
+// PicksSessionID implements SessionPicker: Codex names its sessions.
 func (*Codex) PicksSessionID() bool { return true }
 
 // ErrNoCodex is FindCodex's error when there's no codex.
 var ErrNoCodex = errors.New("codex backend: the `codex` CLI isn't on PATH (https://developers.openai.com/codex/cli)")
 
-// FindCodex locates the codex binary on PATH (which includes the user's
-// login-shell PATH, whoever started the command: see sysenv).
+// FindCodex locates the codex binary on PATH (the login shell's too: see sysenv).
 func FindCodex() (string, error) {
 	p, err := exec.LookPath("codex")
 	if err != nil {
@@ -78,27 +63,19 @@ func FindCodex() (string, error) {
 // CheckCodexBuiltins says whether builtinTools are names the codex backend
 // takes (the newest implementation's).
 func CheckCodexBuiltins(names []string) error {
-	_, err := NewestCodex().AllowBuiltins(names, false)
+	_, err := Protocols.Newest().AllowBuiltins(names, false)
 	return err
 }
 
 // Model maps a Genkit model name ("openai/gpt-5.5") to a Codex model ID.
 // Empty means Codex's default.
 func Model(name string) (string, error) {
-	if name == "" {
-		return "", nil
+	if id, ok := llm.ModelID(name, llm.OpenAIProvider); ok {
+		return id, nil
 	}
-	provider, id, ok := strings.Cut(name, "/")
-	if !ok {
-		return name, nil
-	}
-	if provider != llm.OpenAIProvider {
-		return "", fmt.Errorf("the codex backend runs only OpenAI models (%s/<model>), not %q", llm.OpenAIProvider, name)
-	}
-	return id, nil
+	return "", fmt.Errorf("the codex backend runs only OpenAI models (%s/<model>), not %q", llm.OpenAIProvider, name)
 }
 
-// codexEffort checks a routine's effort is one p takes ("": the model's default).
 func codexEffort(p Protocol, e string) (string, error) {
 	if e == "" || slices.Contains(p.Efforts(), e) {
 		return e, nil
@@ -139,7 +116,6 @@ func (b *Codex) Command(ctx context.Context, r llm.CLIRun) (*exec.Cmd, error) {
 	return cmd, nil
 }
 
-// writeCodexSchema writes the output schema, in Codex's form, to a file in dir.
 func writeCodexSchema(dir string, schema map[string]any) (string, error) {
 	if dir == "" {
 		return "", errors.New("codex: no folder for the output schema")
@@ -193,16 +169,10 @@ func (b *Codex) Result(r llm.CLIRun, stdout, stderr []byte, runErr error) (*llm.
 // CodexLoginStatus runs p's login status check on the codex at path: "" when
 // it's signed in, else why not (tests replace it).
 var CodexLoginStatus = func(ctx context.Context, path string, p Protocol) (problem string, err error) {
-	cmd := exec.CommandContext(ctx, path, p.LoginStatusArgs()...)
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &out
-	err = cmd.Run()
+	out, err := exec.CommandContext(ctx, path, p.LoginStatusArgs()...).CombinedOutput()
 	var exit *exec.ExitError
-	switch {
-	case err == nil:
-		return p.LoginProblem(out.String(), true), nil
-	case errors.As(err, &exit):
-		return p.LoginProblem(out.String(), false), nil
+	if err == nil || errors.As(err, &exit) {
+		return p.LoginProblem(string(out), err == nil), nil
 	}
 	return "", err
 }
@@ -210,9 +180,97 @@ var CodexLoginStatus = func(ctx context.Context, path string, p Protocol) (probl
 // RunCodex runs the codex at path with args, returning what it printed
 // (tests replace it: they never run the real codex).
 var RunCodex = func(ctx context.Context, path string, args ...string) ([]byte, error) {
-	out, err := exec.CommandContext(ctx, path, args...).CombinedOutput()
+	return llm.RunCLI(ctx, "codex", path, args...)
+}
+
+// Name is the backend's llm.backend value.
+const Name = "codex"
+
+// backend is the codex backend: OpenAI's Codex CLI on its own sign-in.
+type backend struct {
+	llm.Unsupported
+	env llm.Env
+}
+
+// New is the codex backend on e.
+func New(e llm.Env) llm.Backend { return &backend{env: e} }
+
+// login and mcp keep whether Codex is signed in and has the app's MCP
+// server a minute: each check runs codex.
+var login, mcp llm.Cache
+
+func (b *backend) find() (string, Protocol, error) {
+	return llm.FindCLI(b.env, FindCodex, Protocols.At)
+}
+
+func (*backend) Name() string { return Name }
+
+func (b *backend) New() (llm.Runner, error) {
+	path, protocol, err := b.find()
 	if err != nil {
-		return out, fmt.Errorf("codex %s: %v: %s", strings.Join(args[:min(2, len(args))], " "), err, strings.TrimSpace(string(out)))
+		return nil, err
 	}
-	return out, nil
+	return &llm.CLI{Tool: &Codex{Path: path, Protocol: protocol}}, nil
+}
+
+// Info: experimental, tried only with a fake model provider.
+func (*backend) Info() llm.Info {
+	return llm.Info{Experimental: true, ModelProviders: []string{llm.OpenAIProvider}, DefaultModel: "Codex's default", Builtins: Protocols.Newest().Builtins()}
+}
+func (*backend) AgentModel(model string) (string, error) { return Model(model) }
+func (*backend) CheckBuiltins(names []string) error      { return CheckCodexBuiltins(names) }
+
+func (b *backend) Ready() (string, string) {
+	path, protocol, err := b.find()
+	if err != nil {
+		return llm.CLIProblem("Codex", err, ErrNoCodex, "Codex isn't installed (no codex command found): install it from "+
+			"https://developers.openai.com/codex/cli and sign in to it with `"+Protocols.Newest().LoginCommand()+"`"), ""
+	}
+	problem, _ := login.Get(path, func() (string, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		problem, err := CodexLoginStatus(ctx, path, protocol)
+		if err != nil {
+			return "", nil // can't tell: a run says so if it isn't
+		}
+		return problem, nil
+	})
+	if problem != "" {
+		return "Codex isn't signed in (" + problem + "): run `" + protocol.LoginCommand() + "` in a terminal", ""
+	}
+	return "", ""
+}
+
+// Keys: none the app keeps; Codex signs in on its own.
+func (*backend) Keys() []llm.Key {
+	return []llm.Key{{Name: Name, Unlisted: true,
+		Elsewhere: "the codex backend uses Codex's own sign-in: run `" + Protocols.Newest().LoginCommand() + "` in a terminal"}}
+}
+
+func (b *backend) MCP() (llm.MCPConfig, bool) {
+	path, protocol, err := b.find()
+	return mcpConfig(path, protocol), err == nil
+}
+
+// mcpConfig is Codex's MCP servers, in its own config.
+func mcpConfig(path string, p Protocol) llm.MCPConfig {
+	name := product.Command
+	run := func(ctx context.Context, args []string) error {
+		_, err := RunCodex(ctx, path, args...)
+		return err
+	}
+	return llm.MCPConfig{
+		Name: name, CLI: "Codex", Command: "codex", Missing: "its sessions don't list its tools",
+		Lists: "its sessions list its tools in every folder", Note: "a new session lists its tools",
+		Cache: &mcp, Path: path,
+		Server: func(ctx context.Context) (llm.MCPServer, bool, error) {
+			out, err := RunCodex(ctx, path, p.MCPListArgs()...)
+			if err != nil {
+				return llm.MCPServer{}, false, err
+			}
+			return p.MCPServer(out, name)
+		},
+		Remove: func(ctx context.Context) error { return run(ctx, p.MCPRemoveArgs(name)) },
+		Add:    func(ctx context.Context, command []string) error { return run(ctx, p.MCPAddArgs(name, command)) },
+	}
 }
