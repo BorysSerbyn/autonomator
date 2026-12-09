@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -116,7 +116,7 @@ type RunResult struct {
 	// Inputs are what an LLM routine's prompt was given (today, since, ...).
 	Inputs map[string]any
 	// Agent is an LLM routine's: what the model did.
-	Agent *agent.Result
+	Agent *llm.Result
 	// Program is a program's: its exit code, summary and output.
 	Program *programs.Execution
 	// Note is what a successful run's record says ("nothing to do: …", a

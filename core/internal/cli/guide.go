@@ -11,9 +11,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -234,10 +235,10 @@ func guideValues() map[string]string {
 	}
 	return map[string]string{
 		"command":        product.Command,
-		"outcomeTool":    agent.OutcomeTool,
-		"outcomes":       codeList([]string{agent.OutcomeDone, agent.OutcomeNothingToDo, agent.OutcomeFailed}, "or"),
-		"callCap":        fmt.Sprint(agent.CallResultCap >> 10),
-		"runCap":         fmt.Sprint(agent.RunResultCap >> 10),
+		"outcomeTool":    llm.OutcomeTool,
+		"outcomes":       codeList([]string{llm.OutcomeDone, llm.OutcomeNothingToDo, llm.OutcomeFailed}, "or"),
+		"callCap":        fmt.Sprint(llm.CallResultCap >> 10),
+		"runCap":         fmt.Sprint(llm.RunResultCap >> 10),
 		"paramTypes":     codeList(types, "or"),
 		"resultEnv":      programs.ResultEnv,
 		"triggerEnv":     programs.TriggerEnv,
@@ -420,22 +421,22 @@ func backendsTable() (GuideTable, error) {
 	}
 	t := GuideTable{ID: "backends", Columns: []string{"Backend", "Models", "Default model", "Built-in tools", "What it is"}}
 	for _, name := range def.Enum {
-		b, ok := engine.Backends[name]
+		b, ok := registry.Get(name, llm.Env{})
 		if !ok {
 			return t, fmt.Errorf("no backend %q", name)
 		}
-		models := make([]string, len(b.ModelProviders))
-		for i, p := range b.ModelProviders {
+		models := make([]string, len(b.ModelProviders()))
+		for i, p := range b.ModelProviders() {
 			models[i] = p + "/<model>"
 		}
 		builtins := "none"
-		if b.Builtins != nil {
+		if b.Builtins() != nil {
 			builtins = "the ones listed below"
-			if b.Builtins.Open {
+			if b.Builtins().Open {
 				builtins = "any of its tool names; common ones below"
 			}
 		}
-		t.Rows = append(t.Rows, []string{name, strings.Join(models, ", "), b.DefaultModel, builtins, def.EnumHelp[name]})
+		t.Rows = append(t.Rows, []string{name, strings.Join(models, ", "), b.DefaultModel(), builtins, def.EnumHelp[name]})
 	}
 	return t, nil
 }
@@ -448,11 +449,11 @@ func builtinsTable() (GuideTable, error) {
 	}
 	t := GuideTable{ID: "builtins", Columns: []string{"Tool", "Backend", "Dry runs", "Allows"}}
 	for _, name := range def.Enum {
-		b := engine.Backends[name]
-		if b.Builtins == nil {
+		b, ok := registry.Get(name, llm.Env{})
+		if !ok || b.Builtins() == nil {
 			continue
 		}
-		for _, tool := range b.Builtins.Tools {
+		for _, tool := range b.Builtins().Tools {
 			dry := "dropped"
 			if tool.ReadOnly {
 				dry = "kept"

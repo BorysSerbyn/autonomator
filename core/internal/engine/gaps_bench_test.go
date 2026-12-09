@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -35,7 +35,7 @@ func BenchmarkGapsEveryMinute(b *testing.B) {
 	for o := range on.Past(now.Add(-time.Nanosecond)) {
 		t := o.At
 		e := history.Entry{ID: history.RunID("often", t), Routine: "often", Trigger: "schedule", For: &t, Occurrence: occurrence.Key(t),
-			StartedAt: t, Outcome: runstatus.OutcomeSuccess, Result: &agent.Result{Text: text, Writes: []agent.Write{}}}
+			StartedAt: t, Outcome: runstatus.OutcomeSuccess, Result: &llm.Result{Text: text, Writes: []llm.Write{}}}
 		if runs%10 == 0 {
 			e.Outcome, e.Reason = runstatus.OutcomeFailed, "it failed"
 		}

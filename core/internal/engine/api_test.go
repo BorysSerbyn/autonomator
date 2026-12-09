@@ -14,8 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -71,15 +72,15 @@ func TestAPIOnAnthropic(t *testing.T) {
 	if p := problemsOf(a, claude); p != "no API key is stored for Anthropic's API [fix: autono auth login api]" {
 		t.Errorf("claude, no key: %s", p)
 	}
-	_ = a.Connector.Secrets.Set(LocalKey, "sk-local")
+	_ = a.Connector.Secrets.Set(api.LocalKey, "sk-local")
 	if b, _ := a.BackendReady(); b.Problem == "" {
 		t.Errorf("an OpenAI-compatible server's key used on Anthropic's API: %+v", b)
 	}
-	_ = a.Connector.Secrets.Set(AnthropicKey, "sk-ant")
+	_ = a.Connector.Secrets.Set(api.AnthropicKey, "sk-ant")
 	if b, _ := a.BackendReady(); b.Problem != "" || b.Status() != "Runs with api, ready" {
 		t.Errorf("the key: %+v", b)
 	}
-	if g, _ := a.API(); g.APIKey != "sk-ant" {
+	if g, _ := api.Load(a.LLMEnv()); g.APIKey != "sk-ant" {
 		t.Errorf("key %q", g.APIKey)
 	}
 	if p := problemsOf(a, claude); p != "" {
@@ -92,11 +93,11 @@ func TestAPIOnAnthropic(t *testing.T) {
 	if p := problemsOf(a, writeRoutine(t, a, "none", "")); p != "" {
 		t.Errorf("no model: %s", p)
 	}
-	setSetting(t, a, APIModelSetting, "claude-haiku-5-5")
-	if m, err := Backends["api"].AgentModel(a, other.Model); err != nil || m != "claude-haiku-5-5" || problemsOf(a, other) != "" {
+	setSetting(t, a, api.ModelSetting, "claude-haiku-5-5")
+	if m, err := api.New(a.LLMEnv()).AgentModel(other.Model); err != nil || m != "claude-haiku-5-5" || problemsOf(a, other) != "" {
 		t.Errorf("llm.api.model: %q %v %s", m, err, problemsOf(a, other))
 	}
-	if m, _ := Backends["api"].AgentModel(a, claude.Model); m != "claude-sonnet-5-5" {
+	if m, _ := api.New(a.LLMEnv()).AgentModel(claude.Model); m != "claude-sonnet-5-5" {
 		t.Errorf("its own: %q", m)
 	}
 	setSetting(t, a, "llm.backend", "claude-code")
@@ -110,14 +111,14 @@ func TestAPIOnAnthropic(t *testing.T) {
 func TestAPIOnAnOpenAIServer(t *testing.T) {
 	a := testApp(t)
 	srv, seen := fakeOllamaSeen(t, "qwen3:8b", "llama3.2:3b")
-	_ = a.Connector.Secrets.Set(AnthropicKey, "sk-ant")
+	_ = a.Connector.Secrets.Set(api.AnthropicKey, "sk-ant")
 	for url, want := range map[string]string{"": "no URL is set", "localhost:11434": "isn't an http(s) URL"} {
-		setSetting(t, a, APIURLSetting, url)
+		setSetting(t, a, api.URLSetting, url)
 		if b, _ := a.BackendReady(); !strings.Contains(b.Problem, want) || b.SignIn != "" {
 			t.Errorf("%q: %+v", url, b)
 		}
 	}
-	setSetting(t, a, APIURLSetting, srv.URL+"/v1")
+	setSetting(t, a, api.URLSetting, srv.URL+"/v1")
 	if b, _ := a.BackendReady(); b.Problem != "" {
 		t.Errorf("ready: %+v", b)
 	}
@@ -126,7 +127,7 @@ func TestAPIOnAnOpenAIServer(t *testing.T) {
 	if p := problemsOf(a, claude); !strings.Contains(p, "settings set llm.api.model") {
 		t.Errorf("a Claude routine, no llm.api.model: %s", p)
 	}
-	setSetting(t, a, APIModelSetting, "qwen3:8b")
+	setSetting(t, a, api.ModelSetting, "qwen3:8b")
 	run := func(r routines.Routine) {
 		t.Helper()
 		set, err := routines.Load(a.Layout.Routines())
@@ -147,7 +148,7 @@ func TestAPIOnAnOpenAIServer(t *testing.T) {
 	if len(got) != 4 || got[0].model != "qwen3:8b" || got[2].model != "llama3.2:3b" || got[0].auth != "" {
 		t.Errorf("requests: %+v", got)
 	}
-	for _, k := range []string{formerLocalKey, LocalKey} {
+	for _, k := range []string{api.FormerLocalKey, api.LocalKey} {
 		_ = a.Connector.Secrets.Set(k, "sk-"+k)
 		run(claude)
 		if got := seen(); got[len(got)-1].auth != "Bearer sk-"+k {
@@ -167,7 +168,7 @@ func TestAPIBudgets(t *testing.T) {
 	for i, b := range []string{"api", "claude-api", "claude-code"} {
 		if err := history.Save(a.Layout.History(), history.Entry{
 			Routine: "r" + b, StartedAt: earlier.Add(time.Duration(i) * time.Second), FinishedAt: &earlier, Outcome: "success",
-			Result: &agent.Result{Backend: b, CostUSD: 1},
+			Result: &llm.Result{Backend: b, CostUSD: 1},
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -181,7 +182,7 @@ func TestAPIBudgets(t *testing.T) {
 			t.Errorf("%s window spent %v, want 2", w.Name, w.SpentUSD)
 		}
 	}
-	setSetting(t, a, APIURLSetting, "https://api.deepseek.com/v1")
+	setSetting(t, a, api.URLSetting, "https://api.deepseek.com/v1")
 	if u, _ := a.Usage(context.Background(), time.Now()); u.Kind != usage.KindNone {
 		t.Errorf("an OpenAI-compatible API has a budget: %+v", u)
 	}
@@ -258,13 +259,13 @@ func TestAPIReachModel(t *testing.T) {
 		}
 		return strings.Join(out, "; ")
 	}
-	_ = a.Connector.Secrets.Set(AnthropicKey, "sk-ant")
+	_ = a.Connector.Secrets.Set(api.AnthropicKey, "sk-ant")
 	claude := writeRoutine(t, a, "claude", "anthropic/claude-sonnet-5-5")
 	if p := reach(claude); p != "" {
 		t.Errorf("Anthropic's API: %s", p)
 	}
-	setSetting(t, a, APIURLSetting, srv.URL+"/v1")
-	setSetting(t, a, APIModelSetting, "qwen3:8b")
+	setSetting(t, a, api.URLSetting, srv.URL+"/v1")
+	setSetting(t, a, api.ModelSetting, "qwen3:8b")
 	if p := reach(claude); p != "" {
 		t.Errorf("the server has it: %s", p)
 	}
@@ -279,7 +280,7 @@ func TestAPIReachModel(t *testing.T) {
 	l, _ := net.Listen("tcp", "127.0.0.1:0")
 	down := "http://" + l.Addr().String() + "/v1"
 	_ = l.Close()
-	setSetting(t, a, APIURLSetting, down)
+	setSetting(t, a, api.URLSetting, down)
 	if p := reach(missing); p != "it runs on qwen3:32b, but nothing answers at "+down {
 		t.Errorf("down: %s", p)
 	}
@@ -292,22 +293,22 @@ func TestAPIReachModel(t *testing.T) {
 // Ollama on this machine. One written for claude-api stays on Anthropic's API: its llm.local.* are dropped.
 func TestAPIFromLocalConfig(t *testing.T) {
 	a := testApp(t)
-	for file, want := range map[string]agent.Genkit{
+	for file, want := range map[string]api.Genkit{
 		"llm.backend: local\n  llm.local.model: qwen3:8b\n":                                                     {URL: settings.OllamaURL, Model: "qwen3:8b", KeepAlive: "1m0s"},
 		"llm.backend: local\n  llm.openai-compat.base-url: http://gpu:8080/v1\n  llm.local.keep-alive: \"0\"\n": {URL: "http://gpu:8080/v1", KeepAlive: "0s"},
-		"llm.backend: claude-api\n": {URL: agent.AnthropicURL, KeepAlive: "1m0s"},
-		"llm.backend: claude-api\n  llm.local.url: http://gpu:8080/v1\n  llm.local.model: qwen3:8b\n": {URL: agent.AnthropicURL, KeepAlive: "1m0s"},
+		"llm.backend: claude-api\n": {URL: api.AnthropicURL, KeepAlive: "1m0s"},
+		"llm.backend: claude-api\n  llm.local.url: http://gpu:8080/v1\n  llm.local.model: qwen3:8b\n": {URL: api.AnthropicURL, KeepAlive: "1m0s"},
 	} {
 		if err := os.WriteFile(a.Layout.Config(), []byte("settings:\n  "+file), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		def, _ := a.BackendDef()
-		g, err := a.API()
-		if err != nil || def.Name != "api" || g != want {
-			t.Errorf("%q: %s %+v %v", file, def.Name, g, err)
+		b, _ := a.Backend()
+		g, err := api.Load(a.LLMEnv())
+		if err != nil || b.Name() != "api" || g != want {
+			t.Errorf("%q: %s %+v %v", file, b.Name(), g, err)
 		}
 	}
-	setSetting(t, a, APIKeepAliveSetting, "soon")
+	setSetting(t, a, api.KeepAliveSetting, "soon")
 	if b, _ := a.BackendReady(); !strings.Contains(b.Problem, `llm.api.keep-alive "soon": want a duration like 1m`) {
 		t.Errorf("invalid keep-alive: %+v", b)
 	}
@@ -330,7 +331,7 @@ func TestUnreadableSecrets(t *testing.T) {
 	if p := problemsOf(a, claude); !strings.Contains(p, "can't read the model API's key: the keychain is locked") {
 		t.Errorf("claude's model: %s", p)
 	}
-	if _, err := Backends["api"].New(a); err == nil || !strings.Contains(err.Error(), "can't read the model API's key") {
+	if _, err := api.New(a.LLMEnv()).New(); err == nil || !strings.Contains(err.Error(), "can't read the model API's key") {
 		t.Errorf("run: %v", err)
 	}
 }

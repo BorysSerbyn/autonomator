@@ -94,7 +94,7 @@ func (l Layout) PlanUsage() string { return l.in("plan-usage.json") }
 // it (to run it, and to put it back).
 func (l Layout) StatusLine() string { return l.in("statusline.json") }
 
-// CLIVersions keeps the installed agent CLIs' versions, by binary (agent.InstalledVersion).
+// CLIVersions keeps the installed agent CLIs' versions, by binary (llm.InstalledVersion).
 func (l Layout) CLIVersions() string { return l.in("cli-versions.json") }
 
 // LoginPath caches the login shell's PATH.

@@ -13,6 +13,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
@@ -40,7 +41,7 @@ func backendStepOf(t *testing.T, cfg string) engine.SetupStep {
 func TestAPISetupJSON(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	enginetest.Set(t, cfg, "llm.backend", "local")
-	enginetest.Set(t, cfg, engine.APIURLSetting, "localhost:11434")
+	enginetest.Set(t, cfg, api.URLSetting, "localhost:11434")
 	s := backendStepOf(t, cfg)
 	if s.Done || s.SignIn != "" || !strings.Contains(s.Status, "Runs with api, but llm.api.url can't be used: its URL \"localhost:11434\" isn't an http(s) URL") ||
 		!strings.Contains(s.Ask, "- api: A model API with your key") || !strings.Contains(s.Ask, "On api: is the model API localhost:11434") {
@@ -59,7 +60,7 @@ func TestAPISetupJSON(t *testing.T) {
 			t.Errorf("no %q in %q", want, s.Commands)
 		}
 	}
-	enginetest.Set(t, cfg, engine.APIURLSetting, settings.OllamaURL)
+	enginetest.Set(t, cfg, api.URLSetting, settings.OllamaURL)
 	s = backendStepOf(t, cfg)
 	if !s.Done || s.Status != "Runs with api, ready" || strings.Contains(s.Ask, "On api") ||
 		!hasCommand(s, "autono settings set llm.api.url <url>   # api only: when the model API isn't http://localhost:11434/v1 (Ollama on this machine); any other URL") {
@@ -83,7 +84,7 @@ func TestAPISignIn(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	enginetest.Set(t, cfg, "llm.backend", "claude-api")
 	a := enginetest.Load(t, cfg)
-	keys := []string{engine.AnthropicKey, engine.LocalKey}
+	keys := []string{api.AnthropicKey, api.LocalKey}
 	for _, k := range keys {
 		_ = testSecrets.Delete(k)
 	}
@@ -108,7 +109,7 @@ func TestAPISignIn(t *testing.T) {
 			t.Fatalf("%v\n%s", err, buf.String())
 		}
 	}
-	for name, key := range map[string]string{"api": engine.AnthropicKey, "anthropic": engine.AnthropicKey, "local": engine.LocalKey, "openai-compat": engine.LocalKey} {
+	for name, key := range map[string]string{"api": api.AnthropicKey, "anthropic": api.AnthropicKey, "local": api.LocalKey, "openai-compat": api.LocalKey} {
 		login(name, "sk-"+name)
 		if got, _ := testSecrets.Get(key); got != "sk-"+name {
 			t.Errorf("auth login %s stored %q under %s", name, got, key)
@@ -123,17 +124,17 @@ func TestAPISignIn(t *testing.T) {
 	if _, err := cli(t, cfg, "auth", "logout", "local"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := testSecrets.Get(engine.LocalKey); err == nil {
+	if _, err := testSecrets.Get(api.LocalKey); err == nil {
 		t.Error("logout local kept its key")
 	}
-	if _, err := testSecrets.Get(engine.AnthropicKey); err != nil {
+	if _, err := testSecrets.Get(api.AnthropicKey); err != nil {
 		t.Error("logout local forgot Anthropic's key")
 	}
 
 	l, _ := net.Listen("tcp", "127.0.0.1:0")
 	down := "http://" + l.Addr().String() + "/v1"
 	_ = l.Close()
-	enginetest.Set(t, cfg, engine.APIURLSetting, down)
+	enginetest.Set(t, cfg, api.URLSetting, down)
 	_ = os.MkdirAll(a.Layout.Routines(), 0o700)
 	_ = os.WriteFile(filepath.Join(a.Layout.Routines(), "local.prompt"), []byte("---\nmodel: local/qwen3:8b\n---\nGo. {{> memories}}\n"), 0o600)
 	out, err := cli(t, cfg, "doctor")

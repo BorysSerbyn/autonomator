@@ -6,7 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/agent"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
 )
@@ -16,7 +17,7 @@ func withClaudeVersion(t *testing.T, v string) {
 	t.Helper()
 	saved := testClaudeVersion
 	testClaudeVersion = v
-	undo := agent.SetVersionForTests(testVersion)
+	undo := llm.SetVersionForTests(testVersion)
 	t.Cleanup(func() { undo(); testClaudeVersion = saved })
 }
 
@@ -37,7 +38,7 @@ func TestClaudeCodeReadiness(t *testing.T) {
 	for _, c := range []struct {
 		name, version, problem string
 	}{
-		{"supported", agent.NewestClaudeCode().Since().String(), ""},
+		{"supported", claudecode.NewestClaudeCode().Since().String(), ""},
 		{"newer", "999.0.0", ""},
 		{"too old", "0.0.1", "is too old"},
 		{"version fails", "", "can't be used"},
@@ -70,7 +71,7 @@ func TestClaudeCodeReadiness(t *testing.T) {
 // Uninstalling puts my status line back even when Claude Code is gone.
 func TestUninstallClaudeStatusLineWithoutClaude(t *testing.T) {
 	a := onClaudeCode(t)
-	f, err := agent.NewestClaudeCode().StatusLine()
+	f, err := claudecode.NewestClaudeCode().StatusLine()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +84,7 @@ func TestUninstallClaudeStatusLineWithoutClaude(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", t.TempDir()) // no claude
-	if err := UninstallClaudeStatusLine(a); err != nil {
+	if err := claudecode.UninstallStatusLine(a.LLMEnv()); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(f.SettingsPath)

@@ -13,10 +13,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -275,12 +277,12 @@ func dueFor(name string, evs ...watchers.Event) dispatch.Due {
 type fakeModel struct {
 	gate chan struct{}
 	mu   sync.Mutex
-	jobs []agent.Job
+	jobs []llm.Job
 }
 
 func (*fakeModel) Name() string { return "fake" }
 
-func (f *fakeModel) Run(ctx context.Context, j agent.Job) (*agent.Output, error) {
+func (f *fakeModel) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 	f.mu.Lock()
 	first := len(f.jobs) == 0
 	f.jobs = append(f.jobs, j)
@@ -293,22 +295,29 @@ func (f *fakeModel) Run(ctx context.Context, j agent.Job) (*agent.Output, error)
 		}
 	}
 	for _, tool := range j.Tools {
-		if tool.Name == agent.OutcomeTool {
+		if tool.Name == llm.OutcomeTool {
 			_, _ = tool.Call(ctx, map[string]any{"outcome": "done"})
 		}
 	}
-	return &agent.Output{Text: "ok"}, nil
+	return &llm.Output{Text: "ok"}, nil
 }
 
-func useModel(t *testing.T, a *App, m agent.Backend) {
-	orig := Backends["claude-code"]
-	Backends["claude-code"] = BackendDef{
-		New:        func(*App) (agent.Backend, error) { return m, nil },
-		AgentModel: orig.AgentModel,
-		Ready:      func(*App) (string, string) { return "", "" },
-		PlanUsage:  func(context.Context, *App) ([]usage.Limit, error) { return nil, usage.Unreadable("no plan in tests") },
-	}
-	t.Cleanup(func() { Backends["claude-code"] = orig })
+// modelBackend is claude-code, ready, running with m.
+type modelBackend struct {
+	llm.Backend
+	m llm.Runner
+}
+
+func (b *modelBackend) New() (llm.Runner, error) { return b.m, nil }
+func (*modelBackend) Ready() (string, string)    { return "", "" }
+func (*modelBackend) PlanUsage(context.Context) ([]usage.Limit, error) {
+	return nil, usage.Unreadable("no plan in tests")
+}
+
+func useModel(t *testing.T, a *App, m llm.Runner) {
+	t.Cleanup(registry.ReplaceForTests(claudecode.Name, func(e llm.Env) llm.Backend {
+		return &modelBackend{Backend: claudecode.New(e), m: m}
+	}))
 	if _, err := (settings.Store{Path: a.Layout.Config()}).Set("llm.backend", "claude-code"); err != nil {
 		t.Fatal(err)
 	}
@@ -340,7 +349,7 @@ func TestBatching(t *testing.T) {
 	waitUntil(t, "the batch's run", func() bool { m.mu.Lock(); defer m.mu.Unlock(); return len(m.jobs) == 2 })
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	ids := func(j agent.Job) []string {
+	ids := func(j llm.Job) []string {
 		var out []string
 		for _, e := range j.Input["events"].([]any) {
 			out = append(out, strings.TrimSuffix(strings.TrimPrefix(e.(map[string]any)["id"].(string), UntrustedOpen), UntrustedClose))

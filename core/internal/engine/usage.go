@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
@@ -22,15 +23,15 @@ func (a *App) Usage(ctx context.Context, now time.Time) (usage.Report, error) {
 	if err != nil {
 		return usage.Report{}, err
 	}
-	def, ok := Backends[vals.String("llm.backend")]
+	b, ok := registry.Get(vals.String("llm.backend"), a.LLMEnv())
 	switch {
-	case !ok || def.Priced != nil && def.Priced(a):
+	case !ok || b.Usage() == usage.KindBudget:
 		return apiBudget(a, vals, now)
-	case def.PlanUsage == nil:
+	case b.Usage() == usage.KindNone:
 		return usage.Report{Kind: usage.KindNone, Windows: []usage.Window{}}, nil
 	}
 	plan, err := usage.Refresh(a.Layout.PlanUsage(), PlanUsageMaxAge, now, func() ([]usage.Limit, error) {
-		return def.PlanUsage(ctx, a)
+		return b.PlanUsage(ctx)
 	})
 	if err != nil {
 		return usage.Report{}, err

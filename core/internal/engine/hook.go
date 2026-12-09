@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
@@ -433,9 +433,9 @@ func (a *App) takenElsewhere(name, what string) string {
 // WriteBuiltins are the built-in tools among names that can change
 // something, on the configured backend (any it doesn't know may).
 func (a *App) WriteBuiltins(names []string) []string {
-	var set *agent.BuiltinSet
-	if def, err := a.BackendDef(); err == nil {
-		set = def.Builtins
+	var set *llm.BuiltinSet
+	if b, err := a.Backend(); err == nil {
+		set = b.Builtins()
 	}
 	var out []string
 	for _, n := range names {

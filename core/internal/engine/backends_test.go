@@ -9,7 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/agent"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/codex"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
@@ -28,10 +31,19 @@ func codexOnPath(t *testing.T, problem string) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir)
-	orig := CodexLoginStatus
-	CodexLoginStatus = func(context.Context, string, agent.CodexProtocol) (string, error) { return problem, nil }
-	codexLogin = loginCache{}
-	t.Cleanup(func() { CodexLoginStatus, codexLogin = orig, loginCache{} })
+	orig := codex.CodexLoginStatus
+	codex.CodexLoginStatus = func(context.Context, string, codex.Protocol) (string, error) { return problem, nil }
+	codex.ForgetLogin()
+	t.Cleanup(func() { codex.CodexLoginStatus = orig; codex.ForgetLogin() })
+}
+
+// newBackend is what runs routines on the backend the settings choose.
+func newBackend(a *App) (llm.Runner, error) {
+	b, err := a.Backend()
+	if err != nil {
+		return nil, err
+	}
+	return b.New()
 }
 
 func useCodex(t *testing.T, a *App) {
@@ -59,7 +71,7 @@ func TestCodexReady(t *testing.T) {
 	if b, _ := a.BackendReady(); b.Problem != "" || b.Status() != "Runs with codex (experimental, untested), ready" {
 		t.Errorf("ready: %+v", b)
 	}
-	if _, err := a.NewBackend(); err != nil {
+	if _, err := newBackend(a); err != nil {
 		t.Errorf("new backend: %v", err)
 	}
 }
@@ -69,7 +81,7 @@ func withCodexVersion(t *testing.T, v string) {
 	t.Helper()
 	saved := testCodexVersion
 	testCodexVersion = v
-	undo := agent.SetVersionForTests(testVersion)
+	undo := llm.SetVersionForTests(testVersion)
 	t.Cleanup(func() { undo(); testCodexVersion = saved })
 }
 
@@ -80,9 +92,9 @@ func TestCodexReadinessByVersion(t *testing.T) {
 	for _, c := range []struct {
 		name, version, problem string
 	}{
-		{"supported", agent.NewestCodex().Since().String(), ""},
+		{"supported", codex.NewestCodex().Since().String(), ""},
 		{"newer", "codex-cli 999.0.0", ""},
-		{"too old", "codex-cli 0.0.1", "Codex 0.0.1 is too old: this app needs " + agent.OldestCodex().Since().String() + " or later (update it with `npm install -g @openai/codex@latest`"},
+		{"too old", "codex-cli 0.0.1", "Codex 0.0.1 is too old: this app needs " + codex.OldestCodex().Since().String() + " or later (update it with `npm install -g @openai/codex@latest`"},
 		{"version fails", "", "Codex can't be used: codex --version: "},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -90,7 +102,7 @@ func TestCodexReadinessByVersion(t *testing.T) {
 			useCodex(t, a)
 			codexOnPath(t, "")
 			asked := false
-			CodexLoginStatus = func(context.Context, string, agent.CodexProtocol) (string, error) { asked = true; return "", nil }
+			codex.CodexLoginStatus = func(context.Context, string, codex.Protocol) (string, error) { asked = true; return "", nil }
 			withCodexVersion(t, c.version)
 			st, err := a.BackendReady()
 			if err != nil {
@@ -102,7 +114,7 @@ func TestCodexReadinessByVersion(t *testing.T) {
 			if asked != (c.problem == "") {
 				t.Errorf("sign-in asked: %v", asked)
 			}
-			if _, err := a.NewBackend(); (err == nil) != (c.problem == "") {
+			if _, err := newBackend(a); (err == nil) != (c.problem == "") {
 				t.Errorf("new backend: %v", err)
 			}
 		})
@@ -174,27 +186,25 @@ func TestBuiltinToolsPerBackend(t *testing.T) {
 // its model providers, and its built-in tool names.
 func TestBackendVocabulary(t *testing.T) {
 	a := testApp(t)
-	setSetting(t, a, APIModelSetting, "some-model")
-	for name, def := range Backends {
+	setSetting(t, a, api.ModelSetting, "some-model")
+	for _, b := range registry.All(a.LLMEnv()) {
+		name := b.Name()
 		if name == routines.NoBackend {
 			continue
 		}
-		if len(def.ModelProviders) == 0 || def.DefaultModel == "" {
+		if len(b.ModelProviders()) == 0 || b.DefaultModel() == "" {
 			t.Errorf("%s: no model providers or default model", name)
 		}
-		for _, p := range def.ModelProviders {
-			if _, err := def.AgentModel(a, p+"/some-model"); err != nil {
+		for _, p := range b.ModelProviders() {
+			if _, err := b.AgentModel(p + "/some-model"); err != nil {
 				t.Errorf("%s refuses %s/<model>: %v", name, p, err)
 			}
 		}
-		if _, err := def.AgentModel(a, "nobody/some-model"); err == nil && name != "api" {
+		if _, err := b.AgentModel("nobody/some-model"); err == nil && name != "api" {
 			t.Errorf("%s takes a provider it doesn't list", name)
 		}
-		if (def.Builtins == nil) != (def.CheckBuiltinTools == nil) {
-			t.Errorf("%s: built-in tool names and their check disagree", name)
-		}
-		if def.Builtins != nil {
-			if err := def.CheckBuiltinTools(def.Builtins.Names()); err != nil {
+		if b.Builtins() != nil {
+			if err := b.CheckBuiltins(b.Builtins().Names()); err != nil {
 				t.Errorf("%s refuses its own built-in tools: %v", name, err)
 			}
 		}

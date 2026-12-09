@@ -10,9 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/codex"
 )
 
 // fakeClaudeMCP stands in for `claude mcp add|remove --scope user`: it edits
@@ -96,7 +97,7 @@ func claudeConfig() string { return filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR")
 func connectClaude(t *testing.T) {
 	t.Helper()
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
-	if err := fakeClaude(context.Background(), "claude", agent.NewestClaudeCode().MCPAddArgs("autono", []string{os.Args[0], "mcp", "serve"})...); err != nil {
+	if err := fakeClaude(context.Background(), "claude", claudecode.NewestClaudeCode().MCPAddArgs("autono", []string{os.Args[0], "mcp", "serve"})...); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -176,7 +177,7 @@ func TestMCPConnect(t *testing.T) {
 func TestMCPConnectCodex(t *testing.T) {
 	t.Setenv("CODEX_HOME", t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
-	engine.ForgetCodexMCP()
+	codex.ForgetMCP()
 	a, _ := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
 	if _, err := cli(t, cfg, "settings", "set", "llm.backend", "codex"); err != nil {
@@ -201,7 +202,7 @@ func TestMCPConnectCodex(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &got); err != nil || len(got.Clients) != 2 || got.Already {
 		t.Fatalf("connect: %s", out)
 	}
-	engine.ForgetCodexMCP()
+	codex.ForgetMCP()
 	if s := step(); !s.Done {
 		t.Fatalf("connected, yet: %+v", s)
 	}

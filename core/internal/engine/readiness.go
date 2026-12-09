@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/agent"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 )
 
@@ -31,7 +31,7 @@ type Readiness struct {
 	// that isn't granted (or hasn't been checked yet).
 	Problems []Problem
 	// Tools are an LLM routine's allowlisted tools as a run gets them (Check).
-	Tools []agent.CheckedTool
+	Tools []llm.CheckedTool
 	// Warnings don't keep it from running, but want fixing: an LLM routine
 	// without an outcome contract (written before they were required).
 	Warnings []string

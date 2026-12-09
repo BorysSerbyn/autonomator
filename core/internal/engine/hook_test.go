@@ -13,10 +13,10 @@ import (
 
 	"github.com/google/dotprompt/go/dotprompt"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
@@ -75,7 +75,7 @@ func TestHookProgramGetsTheEvent(t *testing.T) {
 // wrapped as untrusted, and the events added at its end in a block saying
 // they're data: nothing in them can close the wrapping or pass for a role.
 func TestHookPromptGetsDelimitedEvents(t *testing.T) {
-	jobs := make(chan agent.Job, 1)
+	jobs := make(chan llm.Job, 1)
 	a, _ := enginetest.Fixture(t, nil, nil)
 	enginetest.UseBackend(t, &enginetest.Backend{Jobs: jobs})
 	enginetest.AddWatcher(t, a, "cal", calWatcher, "true\n", true)

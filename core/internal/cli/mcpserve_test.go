@@ -16,9 +16,12 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/codex"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
@@ -47,13 +50,13 @@ func TestMain(m *testing.M) {
 	}
 	_ = os.Setenv("CLAUDE_CONFIG_DIR", claudeDir)
 	// Nor run the real claude or codex (mcp connect), nor touch Codex's config.
-	runClaude = fakeClaude
+	claudecode.Run = fakeClaude
 	codexDir, err := os.MkdirTemp("", "pt-codex-")
 	if err != nil {
 		panic(err)
 	}
 	_ = os.Setenv("CODEX_HOME", codexDir)
-	agent.RunCodex = fakeCodex
+	codex.RunCodex = fakeCodex
 	// Stand-ins for claude, codex and ssh, first on PATH, that only fail; their
 	// versions are the newest supported, answered without running them, and
 	// Codex's sign-in check says it's signed in.
@@ -69,16 +72,16 @@ func TestMain(m *testing.M) {
 		_ = os.WriteFile(filepath.Join(fakeCLIDir, file), []byte(script), 0o700)
 	}
 	_ = os.Setenv("PATH", fakeCLIDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	agent.SetVersionForTests(func(name string) (string, error) {
+	llm.SetVersionForTests(func(name string) (string, error) {
 		switch name {
 		case "claude":
-			return agent.NewestClaudeCode().Since().String(), nil
+			return claudecode.NewestClaudeCode().Since().String(), nil
 		case "codex":
-			return agent.NewestCodex().Since().String(), nil
+			return codex.NewestCodex().Since().String(), nil
 		}
 		return "", errors.New("tests never run " + name)
 	})
-	engine.CodexLoginStatus = func(context.Context, string, agent.CodexProtocol) (string, error) { return "", nil }
+	codex.CodexLoginStatus = func(context.Context, string, codex.Protocol) (string, error) { return "", nil }
 	// Tests never open apps, files or browsers on this machine.
 	openExternal = func(string) error { return errors.New("tests don't open things") }
 	revealFile = func(string) error { return errors.New("tests don't open things") }
@@ -323,7 +326,7 @@ func TestMCPLogin(t *testing.T) {
 	for _, version := range []string{"", "2025-11-25"} {
 		for _, decline := range []bool{false, true} {
 			name := fmt.Sprintf("protocol %q decline %v", version, decline)
-			_ = testSecrets.Delete(engine.AnthropicKey)
+			_ = testSecrets.Delete(api.AnthropicKey)
 			s := testServer(t, false)
 			srv, err := s.build()
 			if err != nil {
@@ -354,7 +357,7 @@ func TestMCPLogin(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s: %v", name, err)
 			}
-			got, _ := testSecrets.Get(engine.AnthropicKey)
+			got, _ := testSecrets.Get(api.AnthropicKey)
 			switch {
 			case shown != 1:
 				t.Errorf("%s: page shown %d times", name, shown)

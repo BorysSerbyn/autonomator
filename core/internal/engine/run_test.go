@@ -9,10 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -129,23 +130,13 @@ func TestInterruptedWhateverTheBackendSays(t *testing.T) {
 	}
 }
 
-// The llm.backend setting offers exactly the registered engine.Backends, and each
-// is complete.
+// The llm.backend setting offers exactly the registered backends.
 func TestBackendSettingMatchesRegistry(t *testing.T) {
-	for name, b := range engine.Backends {
-		if b.New == nil || b.AgentModel == nil || b.Ready == nil {
-			t.Errorf("backend %s is missing New, AgentModel or Ready", name)
-		}
-	}
 	def, ok := settings.Lookup("llm.backend")
 	if !ok {
 		t.Fatal("llm.backend not registered")
 	}
-	var names []string
-	for n := range engine.Backends {
-		names = append(names, n)
-	}
-	slices.Sort(names)
+	names := registry.Names()
 	enum := slices.Sorted(slices.Values(def.Enum))
 	if !slices.Equal(names, enum) || !slices.Contains(enum, def.Default.(string)) {
 		t.Fatalf("Backends %v vs setting enum %v (default %v)", names, enum, def.Default)
@@ -157,7 +148,7 @@ type failingBackend struct{}
 
 func (failingBackend) Name() string { return "fake" }
 
-func (failingBackend) Run(context.Context, agent.Job) (*agent.Output, error) {
+func (failingBackend) Run(context.Context, llm.Job) (*llm.Output, error) {
 	return nil, errors.New("the model fell over")
 }
 
@@ -165,7 +156,7 @@ func TestTurningRedNotifiesOnce(t *testing.T) {
 	a, set := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	r, _ := set.Find("r")
 	a.NotifyTurnedRed(time.Now())
-	run := func(b agent.Backend, opts engine.RunOptions) {
+	run := func(b llm.Runner, opts engine.RunOptions) {
 		enginetest.UseBackend(t, b)
 		_, _ = a.Execute(context.Background(), set, r, opts)
 	}
@@ -252,7 +243,7 @@ func TestSessionWithoutFolder(t *testing.T) {
 	r, _ := set.Find("sweep")
 	before, _ := a.RoutineConfig(r)
 	enginetest.Set(t, a.Layout.Config(), "routines.sweep.session", "save", r.Settings()...)
-	jobs := make(chan agent.Job, 1)
+	jobs := make(chan llm.Job, 1)
 	enginetest.UseBackend(t, &enginetest.Backend{Jobs: jobs})
 	a = enginetest.Load(t, a.Layout.Config())
 	if err := <-enginetest.Start(t, a, set, "sweep"); err != nil {
@@ -284,7 +275,7 @@ func TestBackendPicksSessionID(t *testing.T) {
 	a, set := enginetest.Fixture(t, map[string]string{"sweep": "queue"}, nil)
 	r, _ := set.Find("sweep")
 	enginetest.Set(t, a.Layout.Config(), "routines.sweep.session", "save", r.Settings()...)
-	jobs := make(chan agent.Job, 2)
+	jobs := make(chan llm.Job, 2)
 	enginetest.UseBackend(t, &enginetest.Backend{Jobs: jobs, SessionID: "019a7c3e-thread"})
 	a = enginetest.Load(t, a.Layout.Config())
 	if err := <-enginetest.Start(t, a, set, "sweep"); err != nil {
@@ -316,7 +307,7 @@ type failsOnce struct {
 	runs int
 }
 
-func (b *failsOnce) Run(ctx context.Context, j agent.Job) (*agent.Output, error) {
+func (b *failsOnce) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 	b.runs++
 	if b.runs == 1 {
 		return nil, errors.New("read tcp: connection reset by peer")

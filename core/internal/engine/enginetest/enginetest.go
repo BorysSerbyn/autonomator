@@ -9,9 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
@@ -50,23 +52,23 @@ func Set(t *testing.T, cfg, key, value string, extra ...settings.Setting) {
 type Backend struct {
 	Gates map[string]chan struct{}
 	// Jobs, if set, gets each job the backend runs.
-	Jobs chan<- agent.Job
+	Jobs chan<- llm.Job
 	// SessionID, if set, makes it a backend that picks a kept session's ID
-	// itself (agent.SessionPicker), and reports this one.
+	// itself (llm.SessionPicker), and reports this one.
 	SessionID string
 	// KilledErr, if set, is what a cancelled run returns instead of the
 	// context's error, as an agent CLI killed with it does ("signal: killed").
 	KilledErr error
 }
 
-// Name implements agent.Backend.
+// Name implements llm.Backend.
 func (*Backend) Name() string { return "fake" }
 
-// PicksSessionID implements agent.SessionPicker.
+// PicksSessionID implements llm.SessionPicker.
 func (b *Backend) PicksSessionID() bool { return b.SessionID != "" }
 
-// Run implements agent.Backend.
-func (b *Backend) Run(ctx context.Context, j agent.Job) (*agent.Output, error) {
+// Run implements llm.Backend.
+func (b *Backend) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 	if g := b.Gates[j.Name]; g != nil {
 		select {
 		case <-g:
@@ -87,7 +89,7 @@ func (b *Backend) Run(ctx context.Context, j agent.Job) (*agent.Output, error) {
 			}
 		}
 	}
-	out := &agent.Output{Text: "ok"}
+	out := &llm.Output{Text: "ok"}
 	if j.SaveSession {
 		out.SessionID = j.SessionID
 		if b.SessionID != "" {
@@ -97,27 +99,38 @@ func (b *Backend) Run(ctx context.Context, j agent.Job) (*agent.Output, error) {
 	return out, nil
 }
 
-// UseBackend makes the claude-code backend b for the test. Its plan usage
-// can't be read (runs go ahead) unless the test sets it with UsePlanUsage.
-func UseBackend(t *testing.T, b agent.Backend) {
-	orig := engine.Backends["claude-code"]
-	engine.Backends["claude-code"] = engine.BackendDef{
-		New:        func(*engine.App) (agent.Backend, error) { return b, nil },
-		AgentModel: orig.AgentModel,
-		Ready:      func(*engine.App) (string, string) { return "", "" },
-		PlanUsage: func(context.Context, *engine.App) ([]usage.Limit, error) {
-			return nil, usage.Unreadable("no Claude plan in tests")
-		},
-	}
-	t.Cleanup(func() { engine.Backends["claude-code"] = orig })
+// UseBackend makes the claude-code backend run with r for the test. Its
+// plan usage can't be read (runs go ahead) unless the test sets it with
+// UsePlanUsage.
+func UseBackend(t *testing.T, r llm.Runner) {
+	UnreadablePlanUsage()
+	t.Cleanup(registry.ReplaceForTests(claudecode.Name, func(e llm.Env) llm.Backend {
+		return &testBackend{Backend: claudecode.New(e), runner: r}
+	}))
 }
 
 // UsePlanUsage makes the claude-code backend's /usage report limits.
 func UsePlanUsage(limits ...usage.Limit) {
-	def := engine.Backends["claude-code"]
-	def.PlanUsage = func(context.Context, *engine.App) ([]usage.Limit, error) { return limits, nil }
-	engine.Backends["claude-code"] = def
+	planUsage = func() ([]usage.Limit, error) { return limits, nil }
 }
+
+// UnreadablePlanUsage makes the claude-code backend's /usage unreadable.
+func UnreadablePlanUsage() {
+	planUsage = func() ([]usage.Limit, error) { return nil, usage.Unreadable("no Claude plan in tests") }
+}
+
+// planUsage is what the test backend's /usage reports.
+var planUsage func() ([]usage.Limit, error)
+
+// testBackend is claude-code, ready, running with runner.
+type testBackend struct {
+	llm.Backend
+	runner llm.Runner
+}
+
+func (b *testBackend) New() (llm.Runner, error)                       { return b.runner, nil }
+func (*testBackend) Ready() (string, string)                          { return "", "" }
+func (*testBackend) PlanUsage(context.Context) ([]usage.Limit, error) { return planUsage() }
 
 // Fixture is a config with routines (name → concurrency) run by a Backend
 // with gates, on the claude-code backend.

@@ -8,8 +8,13 @@ package usage
 
 import "time"
 
-// KindNone is a Report for a backend with no usage limit in the app.
-const KindNone = "none"
+// The kinds of Report: the Claude plan's usage (KindPlan), API spend
+// against budgets (KindBudget), or none (a backend with no usage limit in the app).
+const (
+	KindPlan   = "plan"
+	KindBudget = "budget"
+	KindNone   = "none"
+)
 
 // Week is the length of the weekly window.
 const Week = 7 * 24 * time.Hour

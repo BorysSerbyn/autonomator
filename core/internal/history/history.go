@@ -19,8 +19,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -78,7 +78,7 @@ type Entry struct {
 	Inputs map[string]any `json:"inputs,omitempty"`
 	// Result is the agent's result, for an LLM routine's runs that got as
 	// far as the model.
-	Result *agent.Result `json:"result,omitempty"`
+	Result *llm.Result `json:"result,omitempty"`
 	// Program is how a program's run went, for runs that got as far as
 	// starting it.
 	Program *programs.Execution `json:"program,omitempty"`
@@ -293,7 +293,7 @@ func (e *Entry) Public() *Entry {
 		StartedAt: e.StartedAt, FinishedAt: e.FinishedAt, Outcome: e.Outcome, Reason: e.Reason, Hook: e.Hook,
 	}
 	if r := e.Result; r != nil {
-		p.Result = &agent.Result{Text: r.Text, Outcome: r.Outcome, Reason: r.Reason, DryRun: r.DryRun, Writes: []agent.Write{}}
+		p.Result = &llm.Result{Text: r.Text, Outcome: r.Outcome, Reason: r.Reason, DryRun: r.DryRun, Writes: []llm.Write{}}
 	}
 	if x := e.Program; x != nil {
 		p.Program = &programs.Execution{ExitCode: x.ExitCode, Summary: x.Summary, DryRun: x.DryRun}
@@ -348,7 +348,7 @@ func read(path string) (*Entry, error) {
 	}
 	e.ID, e.Occurrence, e.Outcome, e.Reason = r.ID, r.Occurrence, r.Outcome, r.Reason
 	if e.Result != nil && e.Result.Writes == nil { // written as null before runs started with an empty list
-		e.Result.Writes = []agent.Write{}
+		e.Result.Writes = []llm.Write{}
 	}
 	return &e, nil
 }

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/agent"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -99,20 +99,18 @@ func (l *llmRoutine) problems(a *App) []Problem {
 			})
 		}
 	}
-	if def, err := a.BackendDef(); err == nil {
+	if b, err := a.Backend(); err == nil {
 		// Each agent CLI names its own built-in tools.
-		if def.CheckBuiltinTools != nil && len(c.BuiltinTools) > 0 {
-			if err := def.CheckBuiltinTools(c.BuiltinTools); err != nil {
+		if len(c.BuiltinTools) > 0 {
+			if err := b.CheckBuiltins(c.BuiltinTools); err != nil {
 				out = append(out, Problem{
-					Text: fmt.Sprintf("on the %s backend, %v", def.Name, err),
+					Text: fmt.Sprintf("on the %s backend, %v", b.Name(), err),
 					Fix:  fmt.Sprintf("`"+product.Command+" settings set routines.%s.builtinTools <tools>`, or another llm.backend", r.Name),
 				})
 			}
 		}
-		if def.ModelProblem != nil {
-			if p := def.ModelProblem(a, r.Model); p != nil {
-				out = append(out, *p)
-			}
+		if p := problemOf(b.ModelProblem(r.Model)); p != nil {
+			out = append(out, *p)
 		}
 	}
 	for _, s := range a.Servers(r) {
@@ -159,7 +157,7 @@ func (rd *Readiness) CheckTools(ctx context.Context, a *App, r routines.Routine)
 	if rd.ConfigErr != nil || slices.ContainsFunc(a.Servers(r), func(s string) bool { return !a.KnownServer(s) }) {
 		return
 	}
-	tools, err := agent.CheckTools(ctx, a.Connector, RunOf(r, rd.Config.WorkFolder, ""), r.Servers, r.Tools)
+	tools, err := llm.CheckTools(ctx, a.Connector, RunOf(r, rd.Config.WorkFolder, ""), r.Servers, r.Tools)
 	rd.Tools = tools
 	for _, t := range tools {
 		if t.ReadOnly && slices.Contains(r.Outcome.Writes, t.Name) {
@@ -191,14 +189,11 @@ func (rd *Readiness) CheckTools(ctx context.Context, a *App, r routines.Routine)
 // backend that has one to reach (an OpenAI-compatible API), and adds why the model
 // can't run there. It's skipped when Assess found its provider isn't set up.
 func (rd *Readiness) CheckModel(ctx context.Context, a *App, r routines.Routine) {
-	def, err := a.BackendDef()
-	if rd.ConfigErr != nil || err != nil || def.ReachModel == nil {
+	b, err := a.Backend()
+	if rd.ConfigErr != nil || err != nil || b.ModelProblem(r.Model) != nil {
 		return
 	}
-	if def.ModelProblem != nil && def.ModelProblem(a, r.Model) != nil {
-		return
-	}
-	if p := def.ReachModel(ctx, a, r.Model); p != nil {
+	if p := problemOf(b.ReachModel(ctx, r.Model)); p != nil {
 		rd.Problems = append(rd.Problems, *p)
 	}
 }
@@ -221,16 +216,20 @@ func (l *llmRoutine) run(ctx context.Context, a *App, rc runContext) (*RunResult
 	if err != nil {
 		return res, fmt.Errorf("reading memories: %w", err)
 	}
-	backend, err := a.NewBackend()
+	b, err := a.Backend()
+	if err != nil {
+		return res, err
+	}
+	backend, err := b.New()
 	if err != nil {
 		return res, err
 	}
 	// Dry runs never keep a session: it would sit among my own agent CLI
 	// sessions. A kept session's ID is on record while the run runs when the
-	// app picks it (see agent.SessionPicker), from its end when the CLI does.
+	// app picks it (see llm.SessionPicker), from its end when the CLI does.
 	saveSession := cfg.SaveSession && !rc.dryRun
 	sessionID := ""
-	if saveSession && !agent.PicksSessionID(backend) {
+	if saveSession && !llm.PicksSessionID(backend) {
 		sessionID = newSessionID()
 	}
 	rc.note(func(run *runstatus.Run) { run.Backend, run.SessionID = backend.Name(), sessionID })
@@ -239,9 +238,9 @@ func (l *llmRoutine) run(ctx context.Context, a *App, rc runContext) (*RunResult
 			return res, err
 		}
 	}
-	ag := &agent.Agent{Connector: a.Connector, Backend: backend, DryRun: rc.dryRun, Log: rc.log}
-	attempt := func() (*agent.Result, error) {
-		return ag.Run(ctx, agent.Request{
+	ag := &llm.Agent{Connector: a.Connector, Backend: backend, DryRun: rc.dryRun, Log: rc.log}
+	attempt := func() (*llm.Result, error) {
+		return ag.Run(ctx, llm.Request{
 			Name: r.Name, Source: source, Origin: r.Path,
 			Input: withParams(input, cfg.Params), Tools: r.Tools, Servers: r.Servers,
 			Run:      RunOf(r, cfg.WorkFolder, rc.id),
@@ -257,13 +256,13 @@ func (l *llmRoutine) run(ctx context.Context, a *App, rc runContext) (*RunResult
 		// ending): its connections died with it. Nothing was changed yet,
 		// so it runs again from the start, once.
 		logTo(rc.log, "the computer slept during the run (%v); running it again", err)
-		if saveSession && !agent.PicksSessionID(backend) {
+		if saveSession && !llm.PicksSessionID(backend) {
 			sessionID = newSessionID() // the first attempt's may be taken
 			rc.note(func(run *runstatus.Run) { run.SessionID = sessionID })
 		}
 		out, err = attempt()
 	}
-	var limit *agent.PlanLimitError
+	var limit *llm.PlanLimitError
 	if errors.As(err, &limit) {
 		if rerr := usage.RecordLimitHit(a.Layout.PlanUsage(), limit.Window, limit.ResetsAt, time.Now()); rerr != nil {
 			logTo(rc.log, "warning: recording the Claude plan limit: %v", rerr)
@@ -275,7 +274,7 @@ func (l *llmRoutine) run(ctx context.Context, a *App, rc runContext) (*RunResult
 	res.Agent = out
 	if out != nil {
 		res.Line = out.Summary()
-		if out.Outcome == agent.OutcomeNothingToDo {
+		if out.Outcome == llm.OutcomeNothingToDo {
 			res.Note = "nothing to do: " + out.Reason
 		}
 	}
@@ -286,8 +285,8 @@ func (l *llmRoutine) run(ctx context.Context, a *App, rc runContext) (*RunResult
 // doing anything twice: it made no changes through its tools, can't have made
 // any through the agent CLI's own (it has none), and didn't fail on something
 // a retry can't fix (a sign-in, the plan's limit).
-func safeToRetry(res *agent.Result, builtinTools []string, err error) bool {
-	var limit *agent.PlanLimitError
+func safeToRetry(res *llm.Result, builtinTools []string, err error) bool {
+	var limit *llm.PlanLimitError
 	switch {
 	case len(builtinTools) > 0, errors.Is(err, mcp.ErrNeedsReauth), errors.As(err, &limit):
 		return false
@@ -299,7 +298,7 @@ func safeToRetry(res *agent.Result, builtinTools []string, err error) bool {
 }
 
 // Execute runs an LLM routine (see App.Run) and returns what the model did.
-func (a *App) Execute(ctx context.Context, set *routines.Set, r routines.Routine, o RunOptions) (*agent.Result, error) {
+func (a *App) Execute(ctx context.Context, set *routines.Set, r routines.Routine, o RunOptions) (*llm.Result, error) {
 	res, err := a.Run(ctx, a.LLM(r, set), o)
 	if res == nil {
 		return nil, err

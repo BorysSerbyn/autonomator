@@ -17,6 +17,8 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
@@ -91,13 +93,14 @@ func TestGuideRoutinesCoversTheCode(t *testing.T) {
 	for _, f := range settings.RoutineFields {
 		want = append(want, "`autonomator."+f.Name+"`")
 	}
-	for name, b := range engine.Backends {
+	for _, b := range registry.All(llm.Env{}) {
+		name := b.Name()
 		want = append(want, "`"+name+"`")
-		for _, p := range b.ModelProviders {
+		for _, p := range b.ModelProviders() {
 			want = append(want, p+"/<model>")
 		}
-		if b.Builtins != nil {
-			for _, tool := range b.Builtins.Tools {
+		if b.Builtins() != nil {
+			for _, tool := range b.Builtins().Tools {
 				want = append(want, "`"+tool.Name+"` (backend: "+name)
 			}
 		}

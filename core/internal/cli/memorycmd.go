@@ -10,8 +10,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/memory"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
@@ -258,12 +258,16 @@ func newMemoryCompactCmd() *cobra.Command {
 				out.After = out.Before
 				return emit(cmd, out, "Nothing to compact.")
 			}
-			backend, err := a.NewBackend()
+			b, err := a.Backend()
 			if err != nil {
 				return err
 			}
-			ag := &agent.Agent{Connector: a.Connector, Backend: backend}
-			res, err := ag.Run(cmd.Context(), agent.Request{
+			backend, err := b.New()
+			if err != nil {
+				return err
+			}
+			ag := &llm.Agent{Connector: a.Connector, Backend: backend}
+			res, err := ag.Run(cmd.Context(), llm.Request{
 				Name: "memory-compact", Source: compactPrompt, Origin: "memory compact",
 				Input: map[string]any{"memories": out.Before},
 			})

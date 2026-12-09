@@ -346,7 +346,7 @@ func (a *App) TemplateUpdates(all bool) ([]TemplateUpdate, error) {
 	for _, t := range list {
 		byID[t.ID] = t
 	}
-	backend, err := a.BackendDef()
+	backend, err := a.Backend()
 	if err != nil {
 		return nil, err
 	}
@@ -368,7 +368,7 @@ func (a *App) TemplateUpdates(all bool) ([]TemplateUpdate, error) {
 				u.Edited = EditedYes
 			}
 		}
-		u.Blocked = a.blocked(name, t, rec, backend.Name)
+		u.Blocked = a.blocked(name, t, rec, backend.Name())
 		if t.Kind == templates.KindHook {
 			if w, ok := f.Installs[t.Watcher]; ok {
 				if wt, ok := byID[w.Template]; ok && wt.Hash != w.Hash && a.installed(templates.KindWatcher, t.Watcher) {

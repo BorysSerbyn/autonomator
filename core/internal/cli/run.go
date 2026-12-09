@@ -9,8 +9,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -73,7 +73,7 @@ func newRunCmd() *cobra.Command {
 // program's has kind program and its program section instead, and none of
 // the agent's fields.
 type RunOutput struct {
-	*agent.Result
+	*llm.Result
 	// Kind is program for a program; absent for an LLM routine (llm).
 	Kind string `json:"kind,omitempty" jsonschema:"enum=llm,enum=program"`
 	// Program is a program's run: its exit code, summary and output.

@@ -29,8 +29,8 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
@@ -80,7 +80,7 @@ type Routine struct {
 	// Outcome is its outcome contract (autonomator.outcome): what done means,
 	// the only cases of nothing to do, and the writes done needs. Zero when
 	// it declares none.
-	Outcome agent.Contract
+	Outcome llm.Contract
 	Source  string
 	// Hook is set for a hook's prompt (ParseHook): its settings are
 	// hooks.<name>.<field>, it has no schedule, and HookKeys holds the keys
@@ -187,7 +187,7 @@ func (r Routine) RunsHere() bool {
 }
 
 // NoBackend is llm.backend's value for no model at all.
-const NoBackend = "none"
+const NoBackend = llm.NoBackend
 
 // Supports reports whether the routine works with backend (an llm.backend
 // value).
@@ -461,7 +461,7 @@ func parseSource(path, name string, raw []byte, hook bool) (Routine, error) {
 	if len(servers) == 0 && len(doc.Tools) > 0 {
 		return Routine{}, fmt.Errorf("lists tools but no %s.servers", Namespace)
 	}
-	if err := agent.CheckToolNames(servers, doc.Tools); err != nil {
+	if err := llm.CheckToolNames(servers, doc.Tools); err != nil {
 		return Routine{}, fmt.Errorf("tools: %w", err)
 	}
 	contract, err := parseOutcome(outcome, doc.Tools)
@@ -524,8 +524,8 @@ func parseSource(path, name string, raw []byte, hook bool) (Routine, error) {
 // nothingToDo the only cases of nothing to do (both needed once the section's
 // there; [] for none), and writes are tools of its own done needs a
 // successful call of (optional).
-func parseOutcome(m map[string]any, tools []string) (agent.Contract, error) {
-	var c agent.Contract
+func parseOutcome(m map[string]any, tools []string) (llm.Contract, error) {
+	var c llm.Contract
 	if m == nil {
 		return c, nil
 	}

@@ -11,10 +11,10 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -107,7 +107,7 @@ func TestServeAnswersMatchContracts(t *testing.T) {
 	started := time.Now().Add(-time.Minute)
 	finished := started.Add(time.Second)
 	if err := history.Save(a.Layout.History(), history.Entry{Routine: "timesheet", Trigger: occurrence.Manual, StartedAt: started, FinishedAt: &finished,
-		Outcome: runstatus.OutcomeSuccess, Result: &agent.Result{Backend: "claude-code", Outcome: agent.OutcomeDone, Text: "Filed.", Writes: []agent.Write{}}}); err != nil {
+		Outcome: runstatus.OutcomeSuccess, Result: &llm.Result{Backend: "claude-code", Outcome: llm.OutcomeDone, Text: "Filed.", Writes: []llm.Write{}}}); err != nil {
 		t.Fatal(err)
 	}
 	id := history.RunID("timesheet", started)

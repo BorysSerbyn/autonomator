@@ -11,9 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/agent"
 	"github.com/BorysSerbyn/autonomator/core/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -102,9 +103,9 @@ func TestRunOutcomeMapsEveryError(t *testing.T) {
 		want   runstatus.Outcome
 		reason string
 	}{
-		"done":            {res: &RunResult{Agent: &agent.Result{Outcome: agent.OutcomeDone}}, want: runstatus.OutcomeSuccess},
+		"done":            {res: &RunResult{Agent: &llm.Result{Outcome: llm.OutcomeDone}}, want: runstatus.OutcomeSuccess},
 		"nothing to do":   {res: &RunResult{Note: "nothing to do: already posted"}, want: runstatus.OutcomeSuccess, reason: "nothing to do: already posted"},
-		"routine failed":  {err: &agent.RoutineFailedError{Reason: "send_message failed: refused"}, want: runstatus.OutcomeFailed, reason: "send_message failed: refused"},
+		"routine failed":  {err: &llm.RoutineFailedError{Reason: "send_message failed: refused"}, want: runstatus.OutcomeFailed, reason: "send_message failed: refused"},
 		"backend error":   {err: errors.New("claude: max turns"), want: runstatus.OutcomeFailed, reason: "claude: max turns"},
 		"sign-in expired": {err: &mcp.NeedsReauthError{Server: "chat"}, want: runstatus.OutcomeNeedsReauth},
 	} {
@@ -142,24 +143,30 @@ func TestEffectiveConfig(t *testing.T) {
 	}
 }
 
+// backendNamed is the backend name on a's settings.
+func backendNamed(a *App, name string) llm.Backend {
+	b, _ := registry.Get(name, a.LLMEnv())
+	return b
+}
+
 func TestBackendModelMapping(t *testing.T) {
 	a := testApp(t)
 	for name, want := range map[string]string{"api": "claude-haiku-5-5", "claude-code": "claude-haiku-5-5", "codex": ""} {
 		if name == "codex" {
-			if _, err := Backends[name].AgentModel(a, "anthropic/claude-haiku-5-5"); err == nil {
+			if _, err := backendNamed(a, name).AgentModel("anthropic/claude-haiku-5-5"); err == nil {
 				t.Error("codex took a Claude model")
 			}
 			continue
 		}
-		got, err := Backends[name].AgentModel(a, "anthropic/claude-haiku-5-5")
+		got, err := backendNamed(a, name).AgentModel("anthropic/claude-haiku-5-5")
 		if err != nil || got != want {
 			t.Errorf("%s: %q %v", name, got, err)
 		}
 	}
-	if got, err := Backends["codex"].AgentModel(nil, "openai/gpt-5.5"); err != nil || got != "gpt-5.5" {
+	if got, err := backendNamed(a, "codex").AgentModel("openai/gpt-5.5"); err != nil || got != "gpt-5.5" {
 		t.Errorf("codex: %q %v", got, err)
 	}
-	if got, _ := Backends["claude-code"].AgentModel(nil, ""); got != "" {
+	if got, _ := backendNamed(a, "claude-code").AgentModel(""); got != "" {
 		t.Errorf("no model means the CLI's default, got %q", got)
 	}
 }
