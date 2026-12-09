@@ -66,10 +66,12 @@ type Hook struct {
 	// bugs is Export Logs… and Report a Bug….
 	bugs *bugReporter
 
-	// The sample event Fire runs it with: whether its editor shows, the
+	// Fire with a sample event: its dialog (nil: closed) and buttons, the
 	// event, the fire waiting for its run ("dry run" or "fire"), and how
 	// the last one went.
-	fireOpen   bool
+	fireDialog *modal
+	fireB      *widget.Button
+	dryB       *widget.Button
 	sample     string
 	firing     string
 	fireResult *cli.FireOutput
@@ -86,7 +88,7 @@ func NewHook(c cli.CLI, win fyne.Window, async Async, name string, deleted func(
 	h.history = newRunHistory(c, async, name, func() time.Time { return h.now() }, h.refresh,
 		func(msg string) { h.actionError = msg; h.refresh() })
 	h.memories = newMemoryList(c, async, name, h.refresh)
-	h.turnOn = newTurnOn(c, async, name, true, h.summary, h.refresh, h.Load)
+	h.turnOn = newTurnOn(c, async, win, name, true, h.trusted, h.summary, h.refresh, h.Load)
 	h.pending = newPendingAction(async, h.refresh)
 	h.granter = newGranter(c, async, h.refresh, h.loadDetail)
 	h.bugs = newBugReporter(c, win, async, name, true, h.refresh, func(msg string) { h.actionError = msg; h.refresh() })
@@ -143,12 +145,16 @@ func (h *Hook) Update(s *cli.RunStatus) {
 		before = *e
 	}
 	rows := rowsChanged(h.status, s)
+	shown := shownChanged(h.status, s, h.now())
 	h.status = s
 	if e := h.entry(); e != nil {
 		after = *e
 	}
+	busy := h.pending.busy()
 	h.pending.settle()
-	h.refresh()
+	if shown || busy != h.pending.busy() {
+		h.refresh()
+	}
 	if !sameRun(before.LastRun, after.LastRun) || before.Problem != after.Problem || rows || occurrencesChanged(before, after) {
 		h.loadDetail()
 		h.history.load()
@@ -189,7 +195,7 @@ func (h *Hook) read(local func()) {
 				if h.reviewWhenLoaded {
 					h.reviewWhenLoaded = false
 					if d.Can("turn-on") {
-						h.turnOn.start()
+						h.turnOn.startReview()
 					}
 				}
 				h.resolve.loaded()
@@ -261,9 +267,30 @@ func (h *Hook) askDelete() {
 		})
 }
 
-func (h *Hook) toggleFire() {
-	h.fireOpen = !h.fireOpen
-	h.refresh()
+// openFire is Fire…: the sample event in a dialog, with Dry Run and Fire.
+func (h *Hook) openFire() {
+	h.dryB = widget.NewButton("Dry Run", func() { h.fire(true) })
+	h.fireB = widget.NewButton("Fire", func() { h.fire(false) })
+	h.fireB.Importance = widget.HighImportance
+	h.fireDialog = showModal(h.win, "Fire "+h.name+" with a sample event",
+		[]fyne.CanvasObject{widget.NewButton("Close", func() { h.fireDialog.hide() }), h.dryB, h.fireB},
+		func() { h.fireDialog = nil })
+	h.drawFire()
+}
+
+// drawFire draws the open Fire dialog again.
+func (h *Hook) drawFire() {
+	if h.fireDialog == nil {
+		return
+	}
+	h.fireDialog.show(h.fireView())
+	for b, ok := range map[*widget.Button]bool{h.dryB: h.can("fire-dry-run"), h.fireB: h.can("fire")} {
+		if ok && h.firing == "" {
+			b.Enable()
+		} else {
+			b.Disable()
+		}
+	}
 }
 
 // fire runs it with the sample event, as a dry run or for real; a real
@@ -274,7 +301,7 @@ func (h *Hook) fire(dryRun bool) {
 		h.firing = "dry run"
 	}
 	event := h.sample
-	h.refresh()
+	h.drawFire()
 	h.async(func() func() {
 		out, err := h.cli.FireHook(h.name, event, dryRun)
 		return func() {
@@ -287,7 +314,7 @@ func (h *Hook) fire(dryRun bool) {
 			if !dryRun {
 				h.history.load()
 			}
-			h.refresh()
+			h.drawFire()
 		}
 	})
 }
@@ -376,6 +403,11 @@ func (h *Hook) occurrences() (int, *cli.CatchingUp) {
 	return occurrences(h.entry(), &h.detail.Occurrences)
 }
 
+// trusted is whether turning it on trusts nothing.
+func (h *Hook) trusted() bool {
+	return h.detail != nil && hookTrusted(h.detail.HookInfo, h.detail.Watcher)
+}
+
 // Review opens its Turn On review, once it's read, if it needs turning on
 // (the window opened, or raised, from the menu or a reason).
 func (h *Hook) Review() {
@@ -384,7 +416,7 @@ func (h *Hook) Review() {
 		return
 	}
 	if h.detail.Can("turn-on") {
-		h.turnOn.start()
+		h.turnOn.startReview()
 	}
 }
 
@@ -423,19 +455,13 @@ func (h *Hook) refresh() {
 func (h *Hook) render() fyne.CanvasObject {
 	box := container.NewVBox(h.header())
 	box.Objects = append(box.Objects, h.resolve.status(h.occurrences())...)
-	if h.fireOpen {
-		box.Add(h.fireView())
-	}
 	if h.actionError != "" {
 		box.Add(errorRow(h.actionError))
 	}
 	if h.loadError != "" && h.detail == nil {
 		box.Add(banner("Couldn't read "+h.name, h.loadError))
 	}
-	if h.turnOn.showing {
-		box.Add(h.turnOn.view())
-	}
-	if d := h.detail; d != nil && !h.turnOn.showing {
+	if d := h.detail; d != nil {
 		if b := h.granter.banner(h.name, d.Permissions); b != nil {
 			box.Add(b)
 		}
@@ -482,58 +508,47 @@ func (h *Hook) controls() fyne.CanvasObject {
 		stop.Importance = widget.DangerImportance
 		buttons = append(buttons, stop)
 	} else {
-		buttons = append(buttons, offer(widget.NewButtonWithIcon("Fire…", theme.MediaPlayIcon(), h.toggleFire), h.can("fire") || h.can("fire-dry-run")))
+		buttons = append(buttons, offer(widget.NewButtonWithIcon("Fire…", theme.MediaPlayIcon(), h.openFire), h.can("fire") || h.can("fire-dry-run")))
 	}
 	if h.resolve.offered() {
 		buttons = append(buttons, h.resolve.button())
 	}
 	if d := h.detail; d != nil {
-		buttons = append(buttons, toggle(h.can, h.pending, h.turnOn.start, h.setPaused))
+		buttons = append(buttons, offer(toggle(h.can, h.pending, h.turnOn.title(), h.turnOn.start, h.setPaused), !h.turnOn.working))
 	}
 	buttons = append(buttons, offer(widget.NewButtonWithIcon("Delete…", theme.DeleteIcon(), h.askDelete), h.can("delete")))
 	return buttonRow(buttons, h.pending.busy())
 }
 
-// fireView is Fire with a sample event: one event as JSON, as its watcher
-// would print it, run as a dry run or for real; then how the run went.
+// fireView is Fire's dialog: one event as JSON, as its watcher would
+// print it, what a dry run does, and how the last fire went.
 func (h *Hook) fireView() fyne.CanvasObject {
 	editor := widget.NewMultiLineEntry()
 	editor.TextStyle = fyne.TextStyle{Monospace: true}
 	editor.SetText(h.sample)
 	editor.SetMinRowsVisible(5)
 	editor.OnChanged = func(s string) { h.sample = s }
-	dry := offer(widget.NewButton("Dry Run", func() { h.fire(true) }), h.can("fire-dry-run"))
-	fire := offer(widget.NewButton("Fire", func() { h.fire(false) }), h.can("fire"))
-	fire.Importance = widget.HighImportance
-	closeButton := widget.NewButton("Close", h.toggleFire)
-	if h.firing != "" {
-		dry.Disable()
-		fire.Disable()
-	}
 	dryRun := "A dry run intercepts its writes, and needs no trust."
 	if h.isProgram() {
 		dryRun = "A program hook needs trusting even for a dry run."
 	}
-	objects := []fyne.CanvasObject{cardTitle("Fire with a sample event"), divider(),
-		padded(0, 0, rowInset-8, rowInset-8, secondary("One event as its watcher would print it: an id, a type, and optionally at and data. It runs whatever its staleness and rate.")),
-		padded(4, 4, rowInset-8, rowInset-8, editor),
-		padded(0, 0, rowInset-8, rowInset-8, secondary(dryRun))}
-	var status fyne.CanvasObject = container.NewHBox()
+	objects := []fyne.CanvasObject{
+		secondary("One event as its watcher would print it: an id, a type, and optionally at and data. It runs whatever its staleness and rate."),
+		editor, secondary(dryRun)}
 	if h.firing != "" {
 		what := "Running…"
 		if h.firing == "dry run" {
 			what = "Dry run going…"
 		}
-		status = container.NewHBox(spinner(), quiet(what))
+		objects = append(objects, container.NewHBox(spinner(), quiet(what)))
 	}
-	objects = append(objects, padded(4, 4, rowInset-8, rowInset-8, container.NewBorder(nil, nil, status, container.NewHBox(closeButton, dry, fire))))
 	switch {
 	case h.fireError != "":
-		objects = append(objects, padded(0, 8, rowInset, rowInset, errorRow(h.fireError)))
+		objects = append(objects, errorRow(h.fireError))
 	case h.fireResult != nil:
-		objects = append(objects, divider(), padded(4, 8, rowInset-8, rowInset-8, fireResult(*h.fireResult, h.now())))
+		objects = append(objects, divider(), fireResult(*h.fireResult, h.now()))
 	}
-	return card(false, objects...)
+	return container.NewVBox(objects...)
 }
 
 // fireResult is how a fire went: its report and text (an LLM hook's), or

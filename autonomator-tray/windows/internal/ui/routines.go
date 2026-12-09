@@ -24,6 +24,7 @@ type Routines struct {
 	// openRoutine opens a routine's screen.
 	openRoutine func(name string)
 	turnOn      func(name string)
+	turning     *listTurnOn
 	now         func() time.Time
 
 	routines   []cli.RoutineInfo
@@ -37,9 +38,11 @@ type Routines struct {
 
 // NewRoutines makes the Routines window's content; Load reads it, Update
 // gives it run status.
-// turnOn opens a routine's window on its Turn On review.
+// turnOn opens a routine's window on its Turn On review (one with
+// something to trust).
 func NewRoutines(c cli.CLI, async Async, openRoutine, turnOn func(string)) *Routines {
 	r := &Routines{cli: c, async: async, openRoutine: openRoutine, turnOn: turnOn, now: time.Now}
+	r.turning = &listTurnOn{async: async, redraw: r.refresh, turnedOn: r.Load}
 	r.scroll = container.NewVScroll(container.NewVBox())
 	r.refresh()
 	return r
@@ -73,8 +76,11 @@ func (r *Routines) Load() {
 // routines are changed (their names, last outcomes, whether they're on).
 func (r *Routines) Update(s *cli.RunStatus) {
 	changed := !reflect.DeepEqual(routinesShape(r.status), routinesShape(s)) || rowsChanged(r.status, s)
+	shown := shownChanged(r.status, s, r.now())
 	r.status = s
-	r.refresh()
+	if shown {
+		r.refresh()
+	}
 	if changed {
 		r.Load()
 	}
@@ -99,6 +105,19 @@ func routinesShape(s *cli.RunStatus) [][3]string {
 	return out
 }
 
+// shownChanged is whether a new run status changes what a screen shows:
+// anything but its heartbeat, or whether the core responds. A screen
+// isn't drawn again otherwise, so a click isn't lost to its buttons being
+// made anew between press and release.
+func shownChanged(was, is *cli.RunStatus, now time.Time) bool {
+	if was == nil || is == nil || responding(was, now) != responding(is, now) {
+		return was != is
+	}
+	a, b := *was, *is
+	a.ValidUntil, b.ValidUntil = nil, nil
+	return !reflect.DeepEqual(a, b)
+}
+
 // responding is whether the core's status is readable and not past its
 // validUntil: the frontends' one judgement.
 func responding(s *cli.RunStatus, now time.Time) bool {
@@ -111,6 +130,7 @@ func (r *Routines) refresh() {
 
 func (r *Routines) render() fyne.CanvasObject {
 	box := container.NewVBox(r.header())
+	box.Objects = append(box.Objects, r.turning.errors()...)
 	if !responding(r.status, r.now()) {
 		box.Add(banner("Not responding", "The scheduler isn't updating its status, so what's shown may be out of date."))
 	}
@@ -160,16 +180,62 @@ func (r *Routines) row(rt cli.RoutineInfo) fyne.CanvasObject {
 		reason = last.Reason
 	}
 	name2 := rt.Name
-	return listRow(health, running, padded(4, 4, 0, 0, body), summary, reason, turnOnFunc(rt.Can("turn-on"), func() { r.turnOn(name2) }), func() { r.openRoutine(name2) })
+	on := r.turning.button(name2, rt.Can("turn-on"), rt.Trusted, func() { r.turnOn(name2) }, func() error { return r.cli.TurnOn(name2) })
+	return listRow(health, running, padded(4, 4, 0, 0, body), summary, reason, on, func() { r.openRoutine(name2) })
 }
 
-// turnOnFunc is Turn On… for a list's row while it needs turning on (it
-// opens the window on its review), nil when it doesn't.
-func turnOnFunc(needed bool, turnOn func()) func() {
+// listTurnOn is a list's Turn On: a row with something to trust opens its
+// window on its review (Turn On…); a trusted one is only resumed, at once
+// (Turn On), and why it couldn't shows above the list.
+type listTurnOn struct {
+	async  Async
+	redraw func()
+	// turnedOn reads the list again once one is on.
+	turnedOn func()
+	working  string
+	err      string
+}
+
+// button is a row's Turn On while it needs turning on (nil when it doesn't):
+// review opens its review; work turns it on.
+func (l *listTurnOn) button(name string, needed, trusted bool, review func(), work func() error) *widget.Button {
 	if !needed {
 		return nil
 	}
-	return turnOn
+	b := widget.NewButton("Turn On…", review)
+	if trusted {
+		b = widget.NewButton("Turn On", func() { l.turnOn(name, work) })
+	}
+	if l.working == name {
+		b.SetText("Turning On…")
+		b.Disable()
+	}
+	b.Importance = widget.HighImportance
+	return b
+}
+
+func (l *listTurnOn) turnOn(name string, work func() error) {
+	l.working, l.err = name, ""
+	l.redraw()
+	l.async(func() func() {
+		err := work()
+		return func() {
+			l.working = ""
+			if err != nil {
+				l.err = "Couldn't turn on " + name + ": " + err.Error()
+			}
+			l.turnedOn()
+			l.redraw()
+		}
+	})
+}
+
+// errors are why the last turn-on failed, for above the list.
+func (l *listTurnOn) errors() []fyne.CanvasObject {
+	if l.err == "" {
+		return nil
+	}
+	return []fyne.CanvasObject{errorRow(l.err)}
 }
 
 // rowTitle is a list row's name: bold, a little bigger than the lines under it.

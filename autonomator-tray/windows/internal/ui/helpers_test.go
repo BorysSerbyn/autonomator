@@ -184,3 +184,12 @@ func rowOf(t *testing.T, content fyne.CanvasObject, text string) *disclosure {
 	t.Fatalf("no row showing %q", text)
 	return nil
 }
+
+// review is the Turn On review open over the window (failing when none is).
+func review(t *testing.T, to *turnOn) fyne.CanvasObject {
+	t.Helper()
+	if to.dialog == nil {
+		t.Fatal("no review open")
+	}
+	return shownDialog(to.win)
+}

@@ -131,19 +131,17 @@ func (r *linkRow) CreateRenderer() fyne.WidgetRenderer {
 const listInset = rowInset + 10 + 10
 
 // listRow is a routine's or a hook's row in its list: its health dot, its
-// lines, its summary at the right (red when it's in error), Turn On… while
-// it needs turning on (turnOn nil: not), then the chevron. Every state lines
+// lines, its summary at the right (red when it's in error), its Turn On
+// while it needs turning on (nil: not), then the chevron. Every state lines
 // up the same: the dot, the text and the chevron don't move. A right-click
 // copies its summary and its last run's reason.
-func listRow(health string, running bool, content fyne.CanvasObject, summary, reason string, turnOn, open func()) *linkRow {
+func listRow(health string, running bool, content fyne.CanvasObject, summary, reason string, turnOn *widget.Button, open func()) *linkRow {
 	var trailing []fyne.CanvasObject
 	if summary != "" {
 		trailing = append(trailing, fixedWidth(180, summaryText(summary, health == "error")))
 	}
 	if turnOn != nil {
-		b := widget.NewButton("Turn On…", turnOn)
-		b.Importance = widget.HighImportance
-		trailing = append(trailing, b)
+		trailing = append(trailing, turnOn)
 	}
 	dot := padded(0, 0, theme.InnerPadding(), 10-theme.InnerPadding(), healthDot(health, running, 10))
 	r := newLinkRow(open, container.NewBorder(nil, nil, dot, nil, content), trailing...)

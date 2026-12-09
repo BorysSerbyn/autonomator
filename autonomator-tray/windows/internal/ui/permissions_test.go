@@ -36,7 +36,7 @@ func TestTheReviewAsksForPermissions(t *testing.T) {
 	var opened []string
 	h.turnOn.granter.openURL = func(u string) error { opened = append(opened, u); return nil }
 	test.Tap(button(t, h.Content(), "Turn On…"))
-	c := h.Content()
+	c := review(t, h.turnOn)
 	mustShow(t, c, "Input Monitoring", "for its watcher home-key · Not allowed", "Notifications", "for the notify plugin · Not checked yet",
 		"It won't run until Input Monitoring and Notifications are allowed.")
 	mustNotShow(t, c, "Full Disk Access")
@@ -44,19 +44,16 @@ func TestTheReviewAsksForPermissions(t *testing.T) {
 	if b := button(t, c, "Trust and Turn On"); b.Disabled() {
 		t.Error("turning on isn't allowed while a permission is missing")
 	}
-	// The review's two, then the window's card behind it (its banner gives
-	// way to the open review).
-	if n := len(buttons(c, "Grant…")); n != 4 {
+	if n := len(buttons(c, "Grant…")); n != 2 {
 		t.Fatalf("%d Grant… buttons", n)
 	}
-	mustNotShow(t, c, "tell needs permissions")
 	test.Tap(buttons(c, "Grant…")[0])
 	f.mustHaveRun(t, "permissions request input-monitoring --json")
 	if len(opened) != 0 {
 		t.Fatalf("opened %q over the OS's prompt", opened)
 	}
-	mustShow(t, h.Content(), "Answer the prompt, or switch on Acme in System Settings > Privacy & Security > Input Monitoring.")
-	test.Tap(buttons(h.Content(), "Grant…")[1])
+	mustShow(t, review(t, h.turnOn), "Answer the prompt, or switch on Acme in System Settings > Privacy & Security > Input Monitoring.")
+	test.Tap(buttons(review(t, h.turnOn), "Grant…")[1])
 	f.mustHaveRun(t, "permissions request notifications --json")
 	if strings.Join(opened, ",") != "x-test:notifications" {
 		t.Fatalf("opened %q", opened)
@@ -71,7 +68,7 @@ func TestTheReviewAsksForPermissions(t *testing.T) {
 func TestAPermissionTurnsAllowedOnAStatusChange(t *testing.T) {
 	h, _, _ := newHookFor(t, "tell", tellReplies("@hook-tell-off.json"))
 	test.Tap(button(t, h.Content(), "Turn On…"))
-	mustShow(t, h.Content(), "Not allowed")
+	mustShow(t, review(t, h.turnOn), "Not allowed")
 	granted := newFakeCLI(t, map[string]string{
 		"hooks trust tell --check --json": "@trust-hook-tell-granted.json",
 		"hooks show tell --json":          "@hook-tell-off-granted.json",
@@ -80,7 +77,7 @@ func TestAPermissionTurnsAllowedOnAStatusChange(t *testing.T) {
 	s := statusFrom(t, "status-hooks.json")
 	s.Hooks = append(s.Hooks, cli.RoutineStatus{Name: "tell", Problem: "something changed"})
 	h.Update(s)
-	c := h.Content()
+	c := review(t, h.turnOn)
 	mustNotShow(t, c, "Not allowed")
 	mustNotShow(t, c, "It won't run until")
 	if len(buttons(c, "Grant…")) != 0 {

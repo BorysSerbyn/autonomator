@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
 )
@@ -152,23 +153,27 @@ func TestFiringAHook(t *testing.T) {
 	}
 	h, f, _ := newHookFor(t, "open-meet", replies)
 	test.Tap(button(t, h.Content(), "Fire…"))
-	c := h.Content()
-	mustShow(t, c, "Fire with a sample event", "A program hook needs trusting even for a dry run.")
+	mustNotShow(t, h.Content(), "Fire open-meet with a sample event")
+	fire := func() fyne.CanvasObject { return shownDialog(h.win) }
+	c := fire()
+	mustShow(t, c, "Fire open-meet with a sample event", "A program hook needs trusting even for a dry run.")
 	editors := all[*widget.Entry](c)
 	if len(editors) != 1 || !strings.Contains(editors[0].Text, `"type": "meeting.started"`) {
 		t.Fatalf("the sample: %v", editors)
 	}
 	editors[0].SetText(event)
-	test.Tap(button(t, h.Content(), "Dry Run"))
-	mustShow(t, h.Content(), "How it went", "exit 0", "dry run", "would open it")
+	test.Tap(button(t, fire(), "Dry Run"))
+	mustShow(t, fire(), "How it went", "exit 0", "dry run", "would open it")
 	runs := f.count("runs open-meet --limit 50 --json")
-	test.Tap(button(t, h.Content(), "Fire"))
-	mustShow(t, h.Content(), "open-meet isn't trusted to run for real")
+	test.Tap(button(t, fire(), "Fire"))
+	mustShow(t, fire(), "open-meet isn't trusted to run for real")
 	if f.count("runs open-meet --limit 50 --json") != runs+1 {
 		t.Error("its runs weren't read after a real fire")
 	}
-	test.Tap(button(t, h.Content(), "Close"))
-	mustNotShow(t, h.Content(), "Fire with a sample event")
+	test.Tap(button(t, fire(), "Close"))
+	if h.fireDialog != nil {
+		t.Fatal("Fire's dialog stayed open")
+	}
 }
 
 var briefReplies = map[string]string{
@@ -197,7 +202,7 @@ func TestTurningOnAHookAndItsWatcher(t *testing.T) {
 		t.Fatal("not one action, Turn On…, for a hook that's off")
 	}
 	test.Tap(button(t, c, "Turn On…"))
-	c = h.Content()
+	c = review(t, h.turnOn)
 	mustShow(t, c, "Turn on brief", "Briefs me. It runs when A meeting starts (from cal).", "Before you turn it on",
 		"it can write (Bash) and acts on outside event data", "cal needs signing in",
 		"It can be turned on now; it works once signed in.", "Its watcher, cal, is trusted with it")
@@ -206,19 +211,21 @@ func TestTurningOnAHookAndItsWatcher(t *testing.T) {
 	if f.count("hooks trust brief --check --json") != 2 {
 		t.Error("the review wasn't read again after signing in")
 	}
-	test.Tap(rowOf(t, h.Content(), "Details"))
-	mustShow(t, h.Content(), "Built-in tools", "Bash", "Its watcher, cal", "Watches", "My calendar",
+	test.Tap(rowOf(t, review(t, h.turnOn), "Details"))
+	mustShow(t, review(t, h.turnOn), "Built-in tools", "Bash", "Its watcher, cal", "Watches", "My calendar",
 		"/home/me/.config/acme/watchers/cal/watch", "cal-token")
-	test.Tap(button(t, h.Content(), "Trust and Turn On"))
+	test.Tap(button(t, review(t, h.turnOn), "Trust and Turn On"))
 	f.mustHaveRun(t, "hooks trust brief --yes --resume --json")
-	mustNotShow(t, h.Content(), "Turn on brief")
+	if h.turnOn.dialog != nil {
+		t.Fatal("the review stayed open once it was on")
+	}
 	if len(*events) != 0 {
 		t.Fatalf("it sent me elsewhere: %q", *events)
 	}
 	h.ShowTab(MemoriesTab)
 	mustShow(t, h.Content(), "The team channel is #team.")
 	test.Tap(button(t, h.Content(), "Fire…"))
-	mustShow(t, h.Content(), "A dry run intercepts its writes, and needs no trust.")
+	mustShow(t, shownDialog(h.win), "A dry run intercepts its writes, and needs no trust.")
 	h.ShowTab(OverviewTab)
 	test.Tap(rowOf(t, h.Content(), "When it runs"))
 	mustShow(t, h.Content(), "One run gets every event that waited for it.")
@@ -298,7 +305,7 @@ func TestAWatchersWindow(t *testing.T) {
 	mustNotShow(t, c, "Writes")
 	test.Tap(all[*linkRow](c)[0])
 	test.Tap(button(t, w.Content(), "Sign In…"))
-	test.Tap(button(t, w.Content(), "Turn On…"))
+	test.Tap(button(t, w.Content(), "Turn On"))
 	release(w.pending)
 	test.Tap(button(t, w.Content(), "Delete…"))
 	f.mustHaveRun(t, "auth login inbox --browser --kind watcher", "watchers trust inbox --yes --json",

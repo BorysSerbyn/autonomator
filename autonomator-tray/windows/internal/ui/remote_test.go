@@ -223,8 +223,8 @@ func TestAWatchersTurnOnWaitsForItsReview(t *testing.T) {
 		"watchers trust inbox --check --json": "!the executable can't be read"})
 	w := NewWatcher(f.CLI, window(t), now, "inbox", func() {}, func(string) {})
 	w.Load()
-	mustShow(t, w.Content(), "the executable can't be read", "Turn On… trusts it alone")
-	if !button(t, w.Content(), "Turn On…").Disabled() {
+	mustShow(t, w.Content(), "the executable can't be read", "Turn On trusts it alone")
+	if !button(t, w.Content(), "Turn On").Disabled() {
 		t.Fatal("Turn On… before its review")
 	}
 }

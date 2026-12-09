@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -182,12 +183,14 @@ func TestTurningOnARoutine(t *testing.T) {
 	r.ShowTab(RunsTab)
 	mustShow(t, r.Content(), "It hasn't run yet.")
 	test.Tap(button(t, r.Content(), "Turn On…"))
-	mustShow(t, r.Content(), "Turn on digest", "Details")
-	test.Tap(rowOf(t, r.Content(), "Details"))
-	mustShow(t, r.Content(), "notify_me", "Tinted tools write")
-	test.Tap(button(t, r.Content(), "Trust and Turn On"))
+	mustShow(t, review(t, r.turnOn), "Turn on digest", "Details")
+	test.Tap(rowOf(t, review(t, r.turnOn), "Details"))
+	mustShow(t, review(t, r.turnOn), "notify_me", "Tinted tools write")
+	test.Tap(button(t, review(t, r.turnOn), "Trust and Turn On"))
 	f.mustHaveRun(t, "routines trust digest --check --json", "routines trust digest --yes --resume --json")
-	mustNotShow(t, r.Content(), "Turn on digest")
+	if r.turnOn.dialog != nil {
+		t.Fatal("the review stayed open once it was on")
+	}
 	if f.count("routines show digest --json") < 2 {
 		t.Error("it wasn't read again once on")
 	}
@@ -205,19 +208,100 @@ func TestTurningOnSaysWhyItCouldnt(t *testing.T) {
 		"memory list --routine digest --json":         "[]",
 	})
 	test.Tap(button(t, r.Content(), "Turn On…"))
-	mustShow(t, r.Content(), "notify: it needs a sign-in")
-	if b := button(t, r.Content(), "Trust and Turn On"); !b.Disabled() {
+	mustShow(t, review(t, r.turnOn), "notify: it needs a sign-in")
+	if b := button(t, review(t, r.turnOn), "Trust and Turn On"); !b.Disabled() {
 		t.Error("confirm enabled with no review")
 	}
-	test.Tap(button(t, r.Content(), "Try Again"))
+	test.Tap(button(t, review(t, r.turnOn), "Try Again"))
 	if f.count("routines trust digest --check --json") != 2 {
 		t.Error("Try Again didn't read the review again")
 	}
 	// A review that reads, then a confirm the core refuses: why, in the review.
 	r.turnOn.review = &cli.TrustOutput{Routine: "digest", Trusted: true}
-	r.refresh()
+	r.turnOn.update()
+	test.Tap(button(t, review(t, r.turnOn), "Turn On"))
+	mustShow(t, review(t, r.turnOn), "the config file is locked", "Turn on digest")
+}
+
+// pausedStandup is standup paused on purpose: trusted, so turning it on is
+// only resuming.
+func pausedStandup(t *testing.T) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("testdata", "routine-standup.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var d map[string]any
+	if err := json.Unmarshal(b, &d); err != nil {
+		t.Fatal(err)
+	}
+	d["enabled"], d["turnOn"], d["actions"] = false, true, []string{"run", "dry-run", "turn-on", "logs", "report", "edit", "delete"}
+	b, _ = json.Marshal(d)
+	return string(b)
+}
+
+// A trusted routine that's paused turns on at once: Turn On, no review, and
+// no dialog over the window; one the core refuses opens the review, saying why.
+func TestTurningOnATrustedRoutineIsResuming(t *testing.T) {
+	r, f, _ := newRoutineFor(t, "standup", with(standupReplies, map[string]string{
+		"routines show standup --json":                 pausedStandup(t),
+		"routines trust standup --yes --resume --json": "{}",
+	}))
+	if len(buttons(r.Content(), "Turn On…")) != 0 {
+		t.Fatal("Turn On… for a routine that's trusted")
+	}
 	test.Tap(button(t, r.Content(), "Turn On"))
-	mustShow(t, r.Content(), "the config file is locked", "Turn on digest")
+	f.mustHaveRun(t, "routines trust standup --yes --resume --json")
+	if r.turnOn.dialog != nil || f.count("routines trust standup --check --json") != 0 {
+		t.Fatal("a review for turning on what's trusted")
+	}
+
+	r, _, _ = newRoutineFor(t, "standup", with(standupReplies, map[string]string{
+		"routines show standup --json":                 pausedStandup(t),
+		"routines trust standup --yes --resume --json": "!the config file is locked",
+	}))
+	test.Tap(button(t, r.Content(), "Turn On"))
+	mustShow(t, review(t, r.turnOn), "the config file is locked")
+}
+
+// In the list, a trusted routine's Turn On turns it on there; one with
+// something to trust opens its window on its review; a failure shows above.
+func TestTheListTurnsOnATrustedRoutineAtOnce(t *testing.T) {
+	row := func(name string, trusted bool) string {
+		return `{"name":"` + name + `","path":"p","servers":[],"tools":[],"enabled":false,"builtinTools":[],"turnOn":true,"actions":["turn-on"],"trusted":` + strconv.FormatBool(trusted) + `}`
+	}
+	f := newFakeCLI(t, map[string]string{"routines list --json": "[" + row("standup", true) + "," + row("digest", false) + "]",
+		"routines trust standup --yes --resume --json": "!the config file is locked"})
+	var opened []string
+	r := NewRoutines(f.CLI, now, func(string) {}, func(n string) { opened = append(opened, n) })
+	r.Load()
+	test.Tap(button(t, r.Content(), "Turn On"))
+	f.mustHaveRun(t, "routines trust standup --yes --resume --json")
+	mustShow(t, r.Content(), "Couldn't turn on standup: the config file is locked")
+	test.Tap(button(t, r.Content(), "Turn On…"))
+	if strings.Join(opened, ",") != "digest" {
+		t.Fatalf("opened %q", opened)
+	}
+}
+
+// A status that changes nothing shown (a heartbeat) doesn't make the
+// window's buttons anew: a click pressed before it and released after it
+// lands on the same button, and turns the routine on.
+func TestAClickOutlivesAHeartbeat(t *testing.T) {
+	r, f, _ := newRoutineFor(t, "standup", with(standupReplies, map[string]string{
+		"routines show standup --json":                 pausedStandup(t),
+		"routines trust standup --yes --resume --json": "{}",
+	}))
+	pressed := button(t, r.Content(), "Turn On")
+	beat := statusFrom(t, "status-routines.json")
+	later := beat.ValidUntil.Add(time.Minute)
+	beat.ValidUntil = &later
+	r.Update(beat)
+	if released := button(t, r.Content(), "Turn On"); released != pressed {
+		t.Fatal("a heartbeat made the window's buttons anew")
+	}
+	test.Tap(pressed)
+	f.mustHaveRun(t, "routines trust standup --yes --resume --json")
 }
 
 // Opened from the menu or a reason, a routine that needs turning on opens
@@ -230,10 +314,12 @@ func TestAWindowOpenedToTurnItOn(t *testing.T) {
 	r := NewRoutine(f.CLI, window(t), now, "digest", func() {})
 	r.Review()
 	r.Load()
-	mustShow(t, r.Content(), "Turn on digest", "Trust and Turn On")
+	mustShow(t, review(t, r.turnOn), "Turn on digest", "Trust and Turn On")
 	r2, _, _ := newRoutineFor(t, "standup", standupReplies)
 	r2.Review()
-	mustNotShow(t, r2.Content(), "Turn on standup")
+	if r2.turnOn.dialog != nil {
+		t.Fatal("a review for a routine that's on")
+	}
 }
 
 // Runs: newest first, the latest open with its report, final text and
