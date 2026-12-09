@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -91,7 +92,7 @@ func diagnose(cmd *cobra.Command, a *engine.App, now time.Time, local bool) []Fi
 	add := func(area, subject, problem, fix string) {
 		findings = append(findings, Finding{Area: area, Subject: subject, Problem: problem, Fix: fix})
 	}
-	addProblem := func(area, subject string, p engine.Problem) {
+	addProblem := func(area, subject string, p problem.Problem) {
 		findings = append(findings, Finding{Area: area, Subject: subject, Problem: p.Text, Fix: p.Fix, Permission: p.Permission, Open: p.Open})
 	}
 
@@ -182,7 +183,7 @@ func lastRunFinding(add func(area, subject, problem, fix string), status *runsta
 	}
 }
 
-func hookFindings(cmd *cobra.Command, a *engine.App, status *runstatus.Status, add func(area, subject, problem, fix string), addProblem func(area, subject string, p engine.Problem), warn func(Finding)) {
+func hookFindings(cmd *cobra.Command, a *engine.App, status *runstatus.Status, add func(area, subject, problem, fix string), addProblem func(area, subject string, p problem.Problem), warn func(Finding)) {
 	all, broken, err := a.Hooks()
 	if err != nil {
 		add("hook", "hooks folder", err.Error(), "")

@@ -11,7 +11,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
 var t0 = time.Date(2026, 11, 19, 9, 20, 22, 0, time.UTC)
@@ -114,7 +113,7 @@ func TestGaps(t *testing.T) {
 		t.Fatalf("gaps: %+v", gaps)
 	}
 	ev := Entry{Routine: "triage", Trigger: "event", Hook: true, For: &t0, StartedAt: t0, Outcome: runstatus.OutcomeFailed,
-		Events: []watchers.Event{{ID: "e1", Watcher: "mail", At: t0}}}
+		Events: []occurrence.Observed{{ID: "e1", Watcher: "mail", At: t0}}}
 	if err := Save(dir, ev); err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +246,7 @@ func TestGapsClosedForGoodAndZones(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	ev := []watchers.Event{{ID: "42", Watcher: "mail", At: at}}
+	ev := []occurrence.Observed{{ID: "42", Watcher: "mail", At: at}}
 	save(Entry{Routine: "triage", Trigger: "event", Hook: true, For: &at, StartedAt: at, Outcome: runstatus.OutcomeSuccess, Events: ev})
 	save(Entry{Routine: "triage", Trigger: "event", Hook: true, For: &at, StartedAt: t0, Outcome: runstatus.OutcomeMissed, Events: ev})
 	if gaps, err := Gaps(dir, "triage", t0.AddDate(0, 0, -14), nil); err != nil || len(gaps) != 0 {

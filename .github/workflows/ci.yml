@@ -55,6 +55,8 @@ jobs:
       - uses: golangci/golangci-lint-action@v8
         with:
           working-directory: relay
+      - name: Coupling between the engine's concepts (reports, never fails)
+        run: make coupling || true
 
   # swift test builds every target (the app's too) before testing. SwiftPM's
   # build folder is kept by Package.resolved: the dependencies

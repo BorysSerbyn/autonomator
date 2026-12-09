@@ -6,11 +6,11 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strings"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
-	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/memory"
@@ -51,26 +51,6 @@ func Load(path string, list []pluginapi.Plugin, secrets secrets.Store) (*App, er
 		return p.InProcess.Serve(a.host(p, run))
 	}
 	return a, nil
-}
-
-func LoadForEdit(path string, plugins []pluginapi.Plugin, secrets secrets.Store) (a *App, unlock func(), err error) {
-	files := LayoutOf(path)
-	if err := os.MkdirAll(files.Data(), 0o700); err != nil {
-		return nil, nil, err
-	}
-	unlock, err = filelock.Lock(files.EditLock(), true)
-	if err != nil {
-		return nil, nil, err
-	}
-	if a, err = Load(path, plugins, secrets); err != nil {
-		unlock()
-		return nil, nil, err
-	}
-	if err := a.InitTrust(); err != nil {
-		unlock()
-		return nil, nil, err
-	}
-	return a, unlock, nil
 }
 
 func (a *App) Servers(r routines.Routine) []string {
@@ -162,4 +142,11 @@ func (a *App) Settings() (settings.Values, error) {
 
 func (a *App) Memories() memory.Store {
 	return memory.Store{Dir: a.Layout.Memories()}
+}
+
+func Capitalize(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }

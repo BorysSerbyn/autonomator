@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 type State struct {
@@ -66,11 +67,11 @@ func (st *State) Of(name string) *WatcherState {
 	return w
 }
 
-func (w *WatcherState) New(events []Event, now time.Time) []Event {
+func (w *WatcherState) New(events []occurrence.Observed, now time.Time) []occurrence.Observed {
 	if w.Seen == nil {
 		w.Seen = map[string]time.Time{}
 	}
-	var fresh []Event
+	var fresh []occurrence.Observed
 	for _, e := range events {
 		if _, ok := w.Seen[e.ID]; ok {
 			continue

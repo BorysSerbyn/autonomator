@@ -28,7 +28,7 @@ type Info struct {
 }
 
 func Describe(expr string, now time.Time, n int) (Info, error) {
-	future, err := occurrence.Future(expr, now)
+	future, err := occurrence.Schedule(expr).Future(now)
 	if err != nil {
 		return Info{}, fmt.Errorf("not a valid schedule %q: %w", expr, err)
 	}
@@ -37,7 +37,7 @@ func Describe(expr string, now time.Time, n int) (Info, error) {
 		if len(info.Next) == n {
 			break
 		}
-		info.Next = append(info.Next, o.At)
+		info.Next = append(info.Next, o)
 	}
 	return info, nil
 }

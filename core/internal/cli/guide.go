@@ -344,7 +344,7 @@ var inputHelp = [][2]string{
 	{"today", "the day it runs for"},
 	{"since", "the start of the previous workday (on Monday, Friday)"},
 	{"now", "the time it runs for: the scheduled time, or when it was started"},
-	{"trigger.kind", "what started it: " + codeList([]string{occurrence.Schedule, occurrence.Manual, occurrence.CatchUp, occurrence.Backfill}, "or")},
+	{"trigger.kind", "what started it: " + codeList([]string{occurrence.Scheduled, occurrence.Manual, occurrence.CatchUp, occurrence.Backfill}, "or")},
 	{"trigger.id", "the occurrence's ID, unique per routine and trigger"},
 	{"trigger.at", "the time it runs for, as {{now}} gives it"},
 }
@@ -352,7 +352,7 @@ var inputHelp = [][2]string{
 func inputsTable() (GuideTable, error) {
 	t := GuideTable{ID: "inputs", Columns: []string{"Input", "Example", "Meaning"}}
 	at := time.Date(2026, time.November, 20, 9, 20, 0, 0, time.FixedZone("", 3600))
-	in := routines.Inputs(occurrence.New(occurrence.Schedule, at))
+	in := routines.Inputs(occurrence.At("", occurrence.Scheduled, at))
 	flat := map[string]string{}
 	for k, v := range in {
 		if m, ok := v.(map[string]any); ok {

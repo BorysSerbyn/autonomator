@@ -324,6 +324,9 @@ func componentName(t reflect.Type) string {
 	if strings.HasSuffix(t.PkgPath(), "/plugins") {
 		return "Plugin" + t.Name()
 	}
+	if strings.HasSuffix(t.PkgPath(), "/occurrence") && t.Name() == "Observed" {
+		return "Event"
+	}
 	return t.Name()
 }
 

@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"context"
 	"errors"
 	"path/filepath"
 	"testing"
@@ -10,7 +9,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/scheduler"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
@@ -45,8 +43,8 @@ func waitOutcome(t *testing.T, a *App, name string, want runstatus.Outcome) {
 	t.Fatalf("%s never became %s", name, want)
 }
 
-func record(a *App, name string, occ occurrence.Occurrence, run runstatus.Run) {
-	recordRun(a, nil, name, occ, run, nil)
+func record(a *App, occ occurrence.Actual, run runstatus.Run) {
+	recordRun(a, nil, occ, run, nil)
 }
 
 func daemonPass(t testing.TB, a *App) *pass {
@@ -58,13 +56,19 @@ func daemonPass(t testing.TB, a *App) *pass {
 	return p
 }
 
-func jobsOf(t testing.TB, a *App) []scheduler.Job { return daemonPass(t, a).jobs }
+type job struct {
+	Name                           string
+	Schedule                       string
+	Enabled, Parallel, StandsAlone bool
+}
 
-func syncWatchers(ctx context.Context, e *events, a *App) {
-	p, err := a.plan(nil, time.Now())
-	if err == nil {
-		e.sync(ctx, a, p.listening)
+func jobsOf(t testing.TB, a *App) []job {
+	p := daemonPass(t, a)
+	var out []job
+	for _, h := range p.clocked {
+		out = append(out, job{Name: h.Name, Schedule: string(h.Trigger.Schedule), Enabled: h.On, Parallel: !p.configs[h.Name].Queued})
 	}
+	return out
 }
 
 func statusFile(t testing.TB, a *App, now time.Time) *runstatus.Status {

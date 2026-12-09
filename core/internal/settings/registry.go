@@ -476,7 +476,7 @@ func checkCron(expr string) error {
 	if len(strings.Fields(expr)) != 5 {
 		return fmt.Errorf("want a 5-field cron expression (minute hour day month weekday), got %q", expr)
 	}
-	if err := occurrence.Valid(expr); err != nil {
+	if err := occurrence.Schedule(expr).Check(); err != nil {
 		return fmt.Errorf("invalid cron expression %q: %w", expr, err)
 	}
 	return nil

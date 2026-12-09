@@ -12,12 +12,20 @@ import (
 const MaxPending = 50
 
 type Due struct {
-	Target     string
-	Occurrence occurrence.Occurrence
+	Occurrence occurrence.Actual
 	Staleness  time.Duration
 	Parallel   bool
-	Merge      func(waiting, next occurrence.Occurrence) occurrence.Occurrence
+	Batch      bool
 	QueuedAt   *time.Time
+}
+
+func (d Due) Hook() string { return d.Occurrence.Hook }
+
+func first(a, b *Due) bool {
+	if a.Staleness != b.Staleness {
+		return a.Staleness < b.Staleness
+	}
+	return a.Hook() < b.Hook()
 }
 
 type Dispatcher struct {
@@ -62,16 +70,20 @@ func (d *Dispatcher) Submit(ctx context.Context, due Due) { d.SubmitAll(ctx, []D
 
 func (d *Dispatcher) SubmitAll(ctx context.Context, dues []Due) {
 	var missed, queued []*Due
-	d.mu.Lock()
+	order := make([]*Due, len(dues))
 	for i := range dues {
-		due := &dues[i]
-		t := d.target(due.Target)
+		order[i] = &dues[i]
+	}
+	sort.SliceStable(order, func(a, b int) bool { return first(order[a], order[b]) })
+	d.mu.Lock()
+	for _, due := range order {
+		t := d.target(due.Hook())
 		switch {
-		case due.Merge != nil && t.queued != nil:
-			t.queued.Occurrence = due.Merge(t.queued.Occurrence, due.Occurrence)
-		case due.Merge != nil && len(t.pending) > 0:
+		case due.Batch && t.queued != nil:
+			t.queued.Occurrence = t.queued.Occurrence.With(due.Occurrence)
+		case due.Batch && len(t.pending) > 0:
 			last := t.pending[len(t.pending)-1]
-			last.Occurrence = due.Merge(last.Occurrence, due.Occurrence)
+			last.Occurrence = last.Occurrence.With(due.Occurrence)
 		case t.busy && len(t.pending) >= MaxPending:
 			missed = append(missed, due)
 		case t.busy:
@@ -82,7 +94,7 @@ func (d *Dispatcher) SubmitAll(ctx context.Context, dues []Due) {
 	}
 	d.mu.Unlock()
 	for _, m := range missed {
-		d.Missed(*m, d.now().Sub(m.Occurrence.At))
+		d.Missed(*m, d.now().Sub(m.Occurrence.At()))
 	}
 	d.announce(queued)
 }
@@ -95,7 +107,7 @@ func (d *Dispatcher) start(ctx context.Context, t *target, due *Due, ownTurn boo
 		go func() {
 			defer d.runs.Done()
 			d.runOne(ctx, due, now)
-			d.finished(ctx, due.Target, false)
+			d.finished(ctx, due.Hook(), false)
 		}()
 		return nil
 	}
@@ -125,7 +137,7 @@ func (d *Dispatcher) announce(waiting []*Due) {
 }
 
 func (d *Dispatcher) runOne(ctx context.Context, due *Due, now time.Time) {
-	if late, stale := occurrence.Stale(due.Occurrence.At, now, due.Staleness); stale {
+	if late, stale := due.Occurrence.Stale(now, due.Staleness); stale {
 		d.Missed(*due, late)
 		return
 	}
@@ -141,19 +153,14 @@ func (d *Dispatcher) work(ctx context.Context) {
 			d.mu.Unlock()
 			return
 		}
-		sort.SliceStable(d.queue, func(a, b int) bool {
-			if d.queue[a].Staleness != d.queue[b].Staleness {
-				return d.queue[a].Staleness < d.queue[b].Staleness
-			}
-			return d.queue[a].Target < d.queue[b].Target
-		})
+		sort.SliceStable(d.queue, func(a, b int) bool { return first(d.queue[a], d.queue[b]) })
 		due := d.queue[0]
 		d.queue = d.queue[1:]
-		d.target(due.Target).queued = nil
+		d.target(due.Hook()).queued = nil
 		now := d.now()
 		d.mu.Unlock()
 		d.runOne(ctx, due, now)
-		d.finished(ctx, due.Target, true)
+		d.finished(ctx, due.Hook(), true)
 	}
 }
 

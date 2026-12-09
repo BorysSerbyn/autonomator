@@ -54,7 +54,7 @@ func newRunCmd() *cobra.Command {
 				return err
 			}
 			res, err := a.Run(cmd.Context(), x, engine.RunOptions{
-				DryRun: dryRun, Occurrence: occurrence.New(occurrence.Manual, time.Now()), Log: cmd.ErrOrStderr(),
+				DryRun: dryRun, Occurrence: occurrence.At(x.Name(), occurrence.Manual, time.Now()), Log: cmd.ErrOrStderr(),
 			})
 			if err != nil {
 				return err

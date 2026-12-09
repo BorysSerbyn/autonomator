@@ -1,6 +1,9 @@
 package sysenv
 
-import "time"
+import (
+	"context"
+	"time"
+)
 
 const SleepGap = time.Minute
 
@@ -10,3 +13,14 @@ func SleptSince(t time.Time) time.Duration {
 }
 
 func Slept(t time.Time) bool { return SleptSince(t) >= SleepGap }
+
+func Wait(ctx context.Context, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-t.C:
+		return true
+	}
+}

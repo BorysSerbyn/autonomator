@@ -2,11 +2,16 @@ package engine
 
 import (
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/routines"
+	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
+	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 func (a *App) TrustStore() trust.Store {
@@ -97,4 +102,44 @@ func (a *App) recordTrustedPermissions(f *trust.File) error {
 		return nil
 	}
 	return a.TrustStore().RecordPermissions(current)
+}
+
+func (a *App) InitTrust() error {
+	if f, ok, err := a.TrustStore().Load(); ok || err != nil {
+		if err != nil {
+			return err
+		}
+		return a.recordTrustedPermissions(f)
+	}
+	set, err := routines.Load(a.Layout.Routines())
+	if err != nil {
+		return err
+	}
+	current := map[string]trust.Approval{}
+	for _, r := range set.Routines {
+		if ap, err := a.LLM(r, set).approval(a); err == nil {
+			current[r.Name] = ap
+		}
+	}
+	return a.TrustStore().Init(current, time.Now())
+}
+
+func LoadForEdit(path string, plugins []pluginapi.Plugin, secrets secrets.Store) (a *App, unlock func(), err error) {
+	files := LayoutOf(path)
+	if err := os.MkdirAll(files.Data(), 0o700); err != nil {
+		return nil, nil, err
+	}
+	unlock, err = filelock.Lock(files.EditLock(), true)
+	if err != nil {
+		return nil, nil, err
+	}
+	if a, err = Load(path, plugins, secrets); err != nil {
+		unlock()
+		return nil, nil, err
+	}
+	if err := a.InitTrust(); err != nil {
+		unlock()
+		return nil, nil, err
+	}
+	return a, unlock, nil
 }

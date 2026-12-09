@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
+	"github.com/BorysSerbyn/autonomator/core/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -225,7 +226,7 @@ func (a *App) checkRemote(ctx context.Context, name string, r config.RemoteCore)
 
 type RemoteProblem struct {
 	Area, Subject string
-	Problem
+	problem.Problem
 	Warning bool
 }
 
@@ -244,7 +245,7 @@ func (a *App) RemoteProblems(ctx context.Context, remotes []runstatus.Remote) []
 		if !ok {
 			continue
 		}
-		p := RemoteProblem{Area: "remote", Subject: r.Name, Problem: Problem{Text: r.Problem}}
+		p := RemoteProblem{Area: "remote", Subject: r.Name, Problem: problem.Problem{Text: r.Problem}}
 		switch {
 		case r.State == runstatus.RemoteIncompatible:
 			p.Fix = "update " + product.Name + " here or on " + r.Name + ", so both speak the same protocol"
@@ -292,7 +293,7 @@ func remoteDoctor(ctx context.Context, r runstatus.Remote, cfg config.RemoteCore
 		if f.Fix != "" {
 			fix += ": " + remote.Printable(f.Fix)
 		}
-		out = append(out, RemoteProblem{Area: remote.Printable(f.Area), Subject: subject, Problem: Problem{Text: remote.Printable(f.Problem), Fix: fix}, Warning: f.Warning})
+		out = append(out, RemoteProblem{Area: remote.Printable(f.Area), Subject: subject, Problem: problem.Problem{Text: remote.Printable(f.Problem), Fix: fix}, Warning: f.Warning})
 	}
 	return out
 }

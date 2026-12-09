@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -20,7 +21,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/scheduler"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
@@ -133,7 +133,7 @@ func TestEffectiveConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	config := func(name string) (RunConfig, RoutineConfig) {
+	config := func(name string) (RunConfig, LLMConfig) {
 		t.Helper()
 		x, err := a.Find(name)
 		if err != nil {
@@ -143,7 +143,7 @@ func TestEffectiveConfig(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		rc, err := a.RoutineConfig(*x.Prompt())
+		rc, err := a.LLMConfig(*x.Prompt())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -190,25 +190,31 @@ func TestStopWaitingInDaemonQueue(t *testing.T) {
 	writeRoutine(t, a, "second", "")
 	release := make(chan struct{})
 	defer close(release)
-	job := func(name string, staleness time.Duration) scheduler.Job {
-		return scheduler.Job{Name: name, Schedule: "20 9 * * *", Staleness: staleness, Enabled: true}
+	hook := func(name string, staleness time.Duration) clock.Hook {
+		return clock.Hook{Name: name, Trigger: occurrence.Trigger{Schedule: "20 9 * * *", Staleness: staleness}, On: true}
 	}
+	hooks := []clock.Hook{hook("first", time.Minute), hook("second", time.Hour)}
 	now := time.Date(2026, 11, 18, 8, 0, 0, 0, time.Local)
 	d := &dispatch.Dispatcher{Run: func(context.Context, dispatch.Due) { <-release }, Missed: func(dispatch.Due, time.Duration) {},
 		Now: func() time.Time { return now }}
-	s := &scheduler.Scheduler{
-		StatePath: filepath.Join(t.TempDir(), "state.json"),
-		Jobs: func() ([]scheduler.Job, error) {
-			return []scheduler.Job{job("first", time.Minute), job("second", time.Hour)}, nil
-		},
-		Dispatcher: d,
-		Now:        func() time.Time { return now },
-	}
+	c := &clock.Clock{StatePath: filepath.Join(t.TempDir(), "state.json"), Busy: d.Busy}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	_ = s.Tick(ctx)
+	tick := func() {
+		due, _, _ := c.Tick(hooks, now)
+		var dues []dispatch.Due
+		for _, occ := range due {
+			for _, h := range hooks {
+				if h.Name == occ.Hook {
+					dues = append(dues, dueOf(RunConfig{Trigger: h.Trigger, Queued: true}, occ))
+				}
+			}
+		}
+		d.SubmitAll(ctx, dues)
+	}
+	tick()
 	now = now.Add(80 * time.Minute)
-	_ = s.Tick(ctx)
+	tick()
 	done := make(chan struct{})
 	go func() { stopWaiting(ctx, a, d); close(done) }()
 	defer func() { cancel(); <-done }()
@@ -248,7 +254,7 @@ func TestScheduledJobsHavePrograms(t *testing.T) {
 		t.Fatal(err)
 	}
 	jobs, problems := jobsOf(t, a), statusProblems(t, a)
-	jobs = slices.DeleteFunc(jobs, func(j scheduler.Job) bool { return !j.Enabled })
+	jobs = slices.DeleteFunc(jobs, func(j job) bool { return !j.Enabled })
 	if len(jobs) != 1 || jobs[0].Name != "trusted" || !jobs[0].Parallel || jobs[0].Schedule != "0 9 * * *" {
 		t.Fatalf("jobs = %+v", jobs)
 	}
@@ -263,11 +269,11 @@ func TestRecordRunKeepsItsID(t *testing.T) {
 	started := time.Date(2026, 11, 19, 9, 20, 22, 123, time.UTC)
 	old := runstatus.Run{ID: "r/2026-11-19T092022", StartedAt: started, Outcome: runstatus.OutcomeFailed, Reason: "interrupted"}
 	notifyTurnedRed(a, time.Now())
-	record(a, "r", occurrence.New(occurrence.Schedule, started), old)
+	record(a, occurrence.At("r", occurrence.Scheduled, started), old)
 	if _, err := history.Get(a.Layout.History(), old.ID); err != nil {
 		t.Fatalf("not saved under its ID: %v", err)
 	}
-	record(a, "r", occurrence.New(occurrence.Schedule, started), runstatus.Run{StartedAt: started, Outcome: runstatus.OutcomeFailed, Reason: "again"})
+	record(a, occurrence.At("r", occurrence.Scheduled, started), runstatus.Run{StartedAt: started, Outcome: runstatus.OutcomeFailed, Reason: "again"})
 	s, _ := runstatus.Load(a.Layout.RunStatus())
 	id := s.LastRun("r").ID
 	if e, err := history.Get(a.Layout.History(), id); err != nil || e.Reason != "again" || id == old.ID {

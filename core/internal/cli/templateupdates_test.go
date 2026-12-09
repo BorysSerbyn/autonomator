@@ -129,7 +129,7 @@ func TestTemplateUpdatesRoutine(t *testing.T) {
 	}
 	set, _ := routines.Load(a.Layout.Routines())
 	r, _ := set.Find("digest")
-	if c, err := a.RoutineConfig(r); err != nil || c.Params["channel"] != "C1" {
+	if c, err := a.LLMConfig(r); err != nil || c.Params["channel"] != "C1" {
 		t.Fatalf("settings: %+v %v", c, err)
 	}
 	if ups := l.outdated(false); len(ups) != 0 {

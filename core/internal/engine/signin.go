@@ -1,12 +1,15 @@
 package engine
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/signin"
 )
 
@@ -67,7 +70,7 @@ func (a *App) SignIns() *signin.Set {
 			if secs := x.secrets(); len(secs) > 0 {
 				s := signin.SignIn{Name: x.Name(), Kind: st.Noun}
 				for _, sec := range secs {
-					s.Secrets = append(s.Secrets, programSecret(st.Noun, x.Name(), sec))
+					s.Secrets = append(s.Secrets, itemSecret(st.Noun, x.Name(), sec))
 				}
 				out = append(out, s)
 			}
@@ -82,4 +85,11 @@ func (a *App) SignIns() *signin.Set {
 	slices.SortStableFunc(out, func(x, y signin.SignIn) int { return strings.Compare(x.Name, y.Name) })
 	set.List = out
 	return set
+}
+
+func (a *App) secretNameFree(name, noun string, secrets []programs.Secret) error {
+	if len(secrets) > 0 && a.SignIns().Taken(name, noun) {
+		return fmt.Errorf("%s is already a sign-in's name (`%s auth login %s`): give a %s with secrets another name", name, product.Command, name, noun)
+	}
+	return nil
 }

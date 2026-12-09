@@ -72,8 +72,8 @@ Look back {{lookback}} in {{channel}}.`), 0o600)
 		if err != nil {
 			t.Fatal(err)
 		}
-		c, err := a.RoutineConfig(r)
-		if err != nil || c.Params["channel"] != channel || c.Params["lookback"] != "72h" || c.Schedule != "0 8 * * 1-5" {
+		c, err := a.RunConfig(a.LLM(r, set))
+		if err != nil || c.LLM.Params["channel"] != channel || c.LLM.Params["lookback"] != "72h" || c.Schedule != "0 8 * * 1-5" {
 			t.Fatalf("%s: %+v %v", name, c, err)
 		}
 	}

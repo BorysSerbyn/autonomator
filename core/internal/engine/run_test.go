@@ -228,7 +228,7 @@ func TestTurningRedForAnyReason(t *testing.T) {
 func TestSessionWithoutFolder(t *testing.T) {
 	a, set := enginetest.Fixture(t, map[string]string{"sweep": "queue"}, nil)
 	r, _ := set.Find("sweep")
-	before, _ := a.RoutineConfig(r)
+	before, _ := a.LLMConfig(r)
 	enginetest.Set(t, a.Layout.Config(), "routines.sweep.session", "save", r.Settings()...)
 	jobs := make(chan llm.Job, 1)
 	enginetest.UseBackend(t, &enginetest.Backend{Jobs: jobs})
@@ -249,7 +249,7 @@ func TestSessionWithoutFolder(t *testing.T) {
 	if list, _ := history.List(a.Layout.History(), history.Filter{}); len(list) != 1 || list[0].Folder != want {
 		t.Errorf("history: %+v", list)
 	}
-	after, _ := a.RoutineConfig(r)
+	after, _ := a.LLMConfig(r)
 	if !engine.SurfaceOf(r, before).Equal(engine.SurfaceOf(r, after)) {
 		t.Error("saving its session changed what it's trusted with")
 	}

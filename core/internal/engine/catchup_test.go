@@ -16,17 +16,16 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
 func hourlyGaps(t *testing.T, a *App, name string, n int) []string {
 	t.Helper()
 	hour := time.Now().Truncate(time.Hour)
-	on := occurrence.Routine{Schedule: "0 * * * *", Since: hour.Add(-time.Duration(n)*time.Hour - time.Minute)}
-	turnOn(t, a, name, on.Schedule, on.Since)
+	on := occurrence.Listening{Schedule: "0 * * * *", Since: hour.Add(-time.Duration(n)*time.Hour - time.Minute)}
+	turnOn(t, a, name, string(on.Schedule), on.Since)
 	var occ []string
-	for o := range on.Past(hour.Add(-time.Nanosecond)) {
-		occ = append(occ, occurrence.Key(o.At))
+	for o := range on.Replay("x", hour.Add(-time.Nanosecond)) {
+		occ = append(occ, o.Key())
 	}
 	slices.Reverse(occ)
 	return occ
@@ -60,7 +59,7 @@ func TestCatchUpTakesThe20Oldest(t *testing.T) {
 		if o.Occurrence.Trigger != occurrence.CatchUp {
 			t.Errorf("not a catch-up as of its time: %+v", o)
 		}
-		ran = append(ran, occurrence.Key(o.Occurrence.At))
+		ran = append(ran, o.Occurrence.Key())
 		if len(ran)%3 == 0 {
 			return errors.New("failed")
 		}
@@ -105,7 +104,7 @@ func TestCatchUpStop(t *testing.T) {
 		if a.CatchingUp("timesheet") != true || entryOf(t, a, "timesheet").CatchingUp == nil {
 			t.Error("run status doesn't show the catch-up")
 		}
-		switch occurrence.Key(o.Occurrence.At) {
+		switch o.Occurrence.Key() {
 		case occ[0]:
 			return nil
 		case occ[1]:
@@ -151,8 +150,8 @@ func TestCatchUpRunLeavesTheRoutinesStop(t *testing.T) {
 	if err := os.Chtimes(a.Layout.StopRequest("notes"), later, later); err != nil {
 		t.Fatal(err)
 	}
-	ev := watchers.Event{ID: "m1", Watcher: "cal", At: time.Now()}
-	if _, err := a.Run(context.Background(), x, RunOptions{Occurrence: hooks.Occurrence(occurrence.CatchUp, ev)}); err != nil {
+	ev := occurrence.Observed{ID: "m1", Watcher: "cal", At: time.Now()}
+	if _, err := a.Run(context.Background(), x, RunOptions{Occurrence: occurrence.Of("notes", occurrence.CatchUp, ev)}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(a.Layout.StopRequest("notes")); err != nil {
@@ -170,12 +169,12 @@ func TestCatchUpHookReplaysAndStaysGreen(t *testing.T) {
 	}
 	turnOn(t, a, "notes", "", time.Now().Add(-2*time.Hour))
 	for _, id := range []string{"m1", "m2", "m3"} {
-		ev := watchers.Event{ID: id, Type: "meeting.started", Watcher: "cal", At: time.Now().Add(-time.Hour), Data: map[string]any{"title": id}}
+		ev := occurrence.Observed{ID: id, Type: "meeting.started", Watcher: "cal", At: time.Now().Add(-time.Hour), Data: map[string]any{"title": id}}
 		outcome := runstatus.OutcomeFailed
 		if id == "m3" {
 			outcome = runstatus.OutcomeSuccess
 		}
-		record(a, "notes", hooks.Occurrence(occurrence.Event, ev), runstatus.Run{StartedAt: time.Now(), Outcome: outcome})
+		record(a, occurrence.Of("notes", occurrence.OnEvent, ev), runstatus.Run{StartedAt: time.Now(), Outcome: outcome})
 	}
 	if e := entryOf(t, a, "notes"); e.Gaps != 2 || e.Health != runstatus.HealthAttention {
 		t.Fatalf("before: %+v", e)
@@ -237,8 +236,8 @@ func TestBackfill(t *testing.T) {
 	if err != nil || len(made) != 5 {
 		t.Fatalf("made %v %v", made, err)
 	}
-	record(a, "sheet", occurrence.New(occurrence.Backfill, day.Add(9*time.Hour)), runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeSuccess})
-	record(a, "sheet", occurrence.New(occurrence.Backfill, day.Add(17*time.Hour)), runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeFailed})
+	record(a, occurrence.At("sheet", occurrence.Backfill, day.Add(9*time.Hour)), runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeSuccess})
+	record(a, occurrence.At("sheet", occurrence.Backfill, day.Add(17*time.Hour)), runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeFailed})
 	take, left, err := a.CatchUpPlan(x, made, now)
 	if err != nil || left != 0 || len(take) != 4 || !take[0].At.Equal(day.Add(-3*time.Hour)) || take[1].Outcome != runstatus.OutcomeFailed || take[2].Run != "" || take[2].Outcome != "" || take[2].Trigger != occurrence.Backfill ||
 		!take[3].At.Equal(day.AddDate(0, 0, 1).Add(17*time.Hour)) {

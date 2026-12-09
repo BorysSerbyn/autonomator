@@ -11,6 +11,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/loginitems"
 	"github.com/BorysSerbyn/autonomator/core/internal/memory"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
@@ -21,7 +22,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
-	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
 var typeDescriptions = map[reflect.Type]string{
@@ -136,5 +136,5 @@ var typeDescriptions = map[reflect.Type]string{
 	reflect.TypeFor[usage.ModelUsage]():                 "ModelUsage is one model's weekly limit.",
 	reflect.TypeFor[usage.Report]():                     "Report is usage against the limit, for the backend in use.",
 	reflect.TypeFor[usage.Window]():                     "Window is usage in one window.",
-	reflect.TypeFor[watchers.Event]():                   "Event is one thing that happened, as a watcher prints it on a line of its own, and as a hook's action gets it.",
+	reflect.TypeFor[occurrence.Observed]():              "Event is one thing that happened, as a watcher prints it on a line of its own, and as a hook's action gets it.",
 }

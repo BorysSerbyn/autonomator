@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
@@ -47,7 +48,7 @@ func TestAHookPicksFromItsWatchersEvents(t *testing.T) {
 	}
 
 	x, _ := a.FindHook("on-end")
-	if _, err := a.Fire(context.Background(), x, watchers.Event{ID: "1", Type: "key.pgup", At: time.Now()}, RunOptions{DryRun: true}); err == nil ||
+	if _, err := a.Fire(context.Background(), x, occurrence.Observed{ID: "1", Type: "key.pgup", At: time.Now()}, RunOptions{DryRun: true}); err == nil ||
 		!strings.Contains(err.Error(), "doesn't print key.pgup events") {
 		t.Fatalf("fired an undeclared type: %v", err)
 	}
@@ -74,8 +75,7 @@ func TestAHookPicksFromItsWatchersEvents(t *testing.T) {
 
 func TestAWatcherDeclaringNoEvents(t *testing.T) {
 	a := testApp(t)
-	w := addWatcher(t, a, "cal", "executable: ./watch\nmode: poll\ninterval: 5s\n",
-		"echo '{\"id\":\"e1\",\"type\":\"meeting.started\"}'\necho '{\"cursor\":\"c\"}'\n")
+	w := addWatcher(t, a, "cal", "executable: ./watch\nmode: poll\ninterval: 5s\n", "true\n")
 	addHook(t, a, "open-meet", hooks.DescriptionFile, recordingHook, "cat >> got.jsonl\n")
 	if WatcherHint(w) == "" || a.CheckOn(hooks.On{Watcher: "cal", Type: "anything"}) != nil || len(WatcherEvents(w, nil)) != 0 {
 		t.Fatal("a watcher declaring no events")
@@ -87,7 +87,8 @@ func TestAWatcherDeclaringNoEvents(t *testing.T) {
 	if rd := a.Assess(x); len(rd.All()) != 0 {
 		t.Fatalf("problems %+v", rd.All())
 	}
-	_, stop := startEvents(t, a)
-	waitUntil(t, "its event", func() bool { return len(gotEvents(a, "open-meet")) == 1 })
-	stop()
+	hear(listen(t, a), "cal", event("e1", "meeting.started", time.Now()))
+	if got := gotEvents(a, "open-meet"); len(got) != 1 {
+		t.Fatalf("got %v", got)
+	}
 }

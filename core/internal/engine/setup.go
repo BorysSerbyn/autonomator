@@ -271,7 +271,7 @@ func (a *App) loadRoutines() ([]loadedRoutine, []SetupStep, error) {
 func (a *App) signInSteps(loaded []loadedRoutine) []SetupStep {
 	users := map[string][]string{}
 	for _, r := range loaded {
-		for _, s := range r.reaches(a) {
+		for _, s := range r.action.reaches(a) {
 			users[s] = append(users[s], r.Name())
 		}
 	}
@@ -309,15 +309,20 @@ func (a *App) turnOnSteps(loaded []loadedRoutine) ([]SetupStep, error) {
 	}
 	steps := make([]SetupStep, 0, len(loaded))
 	for _, r := range loaded {
-		st, ok, err := r.turnOnStep(a, r.cfg)
+		t, err := r.trigger.turnOn(a, r.Hook, r.cfg)
 		if err != nil {
 			return nil, err
 		}
-		if ok {
-			steps = append(steps, st)
+		if t.step != nil {
+			steps = append(steps, turnOnStepOf(r.Hook, *t.step))
 		}
 	}
 	return steps, nil
+}
+
+func turnOnStepOf(x *Hook, st turnOnStep) SetupStep {
+	return SetupStep{Step: StepTurnOn, Subject: x.Name(), Hook: x.IsHook(), Title: "Turn on " + x.Name(), Done: st.done,
+		Optional: st.optional, Status: st.status, Ask: st.ask, Commands: st.commands}
 }
 
 func ChoiceLines(def settings.Setting, prefix, sep string) []string {
@@ -338,11 +343,4 @@ func ChoiceLines(def settings.Setting, prefix, sep string) []string {
 		}
 	}
 	return lines
-}
-
-func Capitalize(s string) string {
-	if s == "" {
-		return s
-	}
-	return strings.ToUpper(s[:1]) + s[1:]
 }

@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 )
 
@@ -22,7 +23,7 @@ type Runner struct {
 	Slept                         func(since time.Time) bool
 	Settle, AwakePoll, MinBackoff time.Duration
 	Log                           func(format string, args ...any)
-	Heard                         func(ctx context.Context, watcher string, evs []Event, now time.Time)
+	Heard                         func(ctx context.Context, watcher string, evs []occurrence.Observed, now time.Time)
 
 	mu      sync.Mutex
 	state   *State
@@ -140,7 +141,7 @@ func (r *Runner) poll(ctx context.Context, run Run) {
 			return
 		}
 		inv, err := run.Invoke()
-		var evs []Event
+		var evs []occurrence.Observed
 		cursor := r.cursor(w.Name)
 		if err == nil {
 			evs, cursor, err = Poll(ctx, w, inv, cursor)
@@ -167,7 +168,7 @@ func (r *Runner) stream(ctx context.Context, run Run) {
 			r.state.Of(w.Name).StartedAt = &started
 			r.mu.Unlock()
 			err = Stream(ctx, w, inv, r.cursor(w.Name),
-				func(ev Event) { r.handle(ctx, w.Name, []Event{ev}, nil, nil) },
+				func(ev occurrence.Observed) { r.handle(ctx, w.Name, []occurrence.Observed{ev}, nil, nil) },
 				func(c string) { r.update(w.Name, func(ws *WatcherState) { ws.Cursor = c }) })
 			if err == nil {
 				err = errors.New("it ended")
@@ -226,7 +227,7 @@ func (r *Runner) save() {
 	}
 }
 
-func (r *Runner) handle(ctx context.Context, watcher string, evs []Event, cursor *string, err error) {
+func (r *Runner) handle(ctx context.Context, watcher string, evs []occurrence.Observed, cursor *string, err error) {
 	now := time.Now()
 	r.mu.Lock()
 	r.ready()

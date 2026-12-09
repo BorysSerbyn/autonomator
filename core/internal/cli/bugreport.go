@@ -62,30 +62,15 @@ func (o *logOptions) flags(cmd *cobra.Command) {
 
 type subject struct {
 	name string
-	hook bool
+	group
 }
 
-func (s subject) noun() string {
-	if s.hook {
-		return "hook"
-	}
-	return "routine"
-}
+func (s subject) target(a *engine.App) (*engine.Hook, error) { return s.find(a, s.name) }
 
-func (s subject) find(a *engine.App) (*engine.Hook, error) {
-	if s.hook {
-		return a.FindHook(s.name)
-	}
-	return a.Find(s.name)
-}
-
-func newLogsCmd(hook bool) *cobra.Command {
+func newLogsCmd(g group) *cobra.Command {
 	var o logOptions
 	var out string
-	what := "routine"
-	if hook {
-		what = "hook"
-	}
+	what := g.noun
 	cmd := &cobra.Command{
 		Use:         "logs <" + what + ">",
 		Annotations: readOnly(),
@@ -97,9 +82,9 @@ func newLogsCmd(hook bool) *cobra.Command {
 		Example: "  " + product.Command + " " + what + "s logs standup\n  " + product.Command + " " + what + "s logs standup --since 2d --out ~/Desktop/standup.zip",
 		Args:    cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			res, err := remoteLogs(cmd, a, args, subject{name: args[0], hook: hook}, out)
+			res, err := remoteLogs(cmd, a, args, subject{name: args[0], group: g}, out)
 			if res == nil && err == nil {
-				res, err = exportLogs(a, subject{name: args[0], hook: hook}, o, out, time.Now())
+				res, err = exportLogs(a, subject{name: args[0], group: g}, o, out, time.Now())
 			}
 			if err != nil {
 				return err
@@ -144,20 +129,17 @@ func logsPath(a *engine.App, s subject, out string, now time.Time) (string, erro
 	}
 	pruneReports(dir, now)
 	prefix := ""
-	if s.hook {
+	if s.hook() {
 		prefix = "hook-"
 	}
 	return filepath.Join(dir, prefix+strings.ReplaceAll(s.name, ":", "-")+"-logs-"+now.Format("2006-01-02T150405")+".zip"), nil
 }
 
-func newReportCmd(hook bool) *cobra.Command {
+func newReportCmd(g group) *cobra.Command {
 	var o logOptions
 	var title, description string
 	var includeLogs, dryRun bool
-	what := "routine"
-	if hook {
-		what = "hook"
-	}
+	what := g.noun
 	cmd := &cobra.Command{
 		Use:   "report <" + what + ">",
 		Short: "Report a bug in a " + what + ": opens a new issue on the app's GitHub repository, filled in, to file from your own account",
@@ -169,7 +151,7 @@ func newReportCmd(hook bool) *cobra.Command {
 		Annotations: map[string]string{annReadOnlyWith: "dry-run"},
 		Args:        cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			res, err := bugReport(a, subject{name: args[0], hook: hook}, o, title, description, includeLogs, time.Now())
+			res, err := bugReport(a, subject{name: args[0], group: g}, o, title, description, includeLogs, time.Now())
 			if err != nil {
 				return err
 			}
@@ -217,7 +199,7 @@ func bugReport(a *engine.App, s subject, o logOptions, title, description string
 	repo := product.BugReports
 	if repo == "" {
 		return nil, fmt.Errorf("%s takes no bug reports (its build names nowhere to send them): export the logs with `%s %ss logs %s` "+
-			"and send them to whoever maintains it", product.Name, product.Command, s.noun(), s.name)
+			"and send them to whoever maintains it", product.Name, product.Command, s.noun, s.name)
 	}
 	c, err := collect(a, s, o, now)
 	if err != nil {
@@ -260,7 +242,7 @@ func issueBody(c *collected, description string, runs int, logs *LogsOutput) str
 		description = "<!-- What happened, and what did you expect? -->"
 	}
 	fmt.Fprintf(&b, "%s\n\n### Where\n\n", description)
-	fmt.Fprintf(&b, "- **%s**: `%s`", c.subject.noun(), c.subject.name)
+	fmt.Fprintf(&b, "- **%s**: `%s`", c.subject.noun, c.subject.name)
 	if c.kind != "" {
 		fmt.Fprintf(&b, " (%s)", c.kind)
 	}
@@ -310,11 +292,11 @@ func collect(a *engine.App, s subject, o logOptions, now time.Time) (*collected,
 		return nil, err
 	}
 	for _, r := range all {
-		if r.Hook == s.hook && (o.runs <= 0 || len(c.runs) < o.runs) {
+		if r.Hook == s.hook() && (o.runs <= 0 || len(c.runs) < o.runs) {
 			c.runs = append(c.runs, r)
 		}
 	}
-	x, findErr := s.find(a)
+	x, findErr := s.target(a)
 	if findErr != nil && len(c.runs) == 0 {
 		return nil, findErr
 	}
@@ -322,10 +304,10 @@ func collect(a *engine.App, s subject, o logOptions, now time.Time) (*collected,
 		c.problem = findErr.Error()
 	} else {
 		c.source, c.sourceName = x.Source(), filepath.Base(x.Path())
-		c.kind = "LLM " + s.noun()
+		c.kind = "LLM " + s.noun
 		if x.Kind() == engine.KindProgram {
 			c.kind = "program"
-			if s.hook {
+			if s.hook() {
 				c.kind = "program hook"
 			}
 		}
@@ -364,7 +346,7 @@ func (c *collected) write(a *engine.App, out string) (*LogsOutput, error) {
 		return nil, err
 	}
 	zw := zip.NewWriter(f)
-	res := &LogsOutput{Path: out, Name: c.subject.name, Hook: c.subject.hook, Runs: []string{}}
+	res := &LogsOutput{Path: out, Name: c.subject.name, Hook: c.subject.hook(), Runs: []string{}}
 	for _, file := range files {
 		w, err := zw.CreateHeader(&zip.FileHeader{Name: file.name, Method: zip.Deflate, Modified: c.now})
 		if err == nil {
@@ -428,7 +410,7 @@ func (c *collected) files(a *engine.App) []namedText {
 	return files
 }
 
-func (c *collected) noun() string { return c.subject.noun() }
+func (c *collected) noun() string { return c.subject.noun }
 
 func (c *collected) about() string {
 	var b strings.Builder

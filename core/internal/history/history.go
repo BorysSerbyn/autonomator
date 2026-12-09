@@ -20,7 +20,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
 func stamp(started time.Time) string {
@@ -35,26 +34,26 @@ func RunID(routine string, started time.Time) string {
 }
 
 type Entry struct {
-	ID         string              `json:"id" desc:"ID is \"<routine>/<started>\", e.g. \"standup/2026-11-19T092022\"."`
-	Routine    string              `json:"routine"`
-	Kind       string              `json:"kind,omitempty" jsonschema:"enum=llm,enum=program" desc:"Kind is the routine's kind: program for a program; absent for an LLM\nroutine (llm)."`
-	Trigger    string              `json:"trigger" desc:"Trigger is what started the run: \"schedule\", \"manual\", \"backfill\" (a\nroutine's catch-up, as of its occurrence's time) or (a hook's) \"event\"."`
-	TriggerID  string              `json:"triggerId,omitempty" desc:"TriggerID identifies the occurrence, e.g. \"schedule:2026-11-19T09:20:00\"."`
-	For        *time.Time          `json:"for,omitempty" desc:"For is the time the run is for: the time on its schedule, the occurrence a\ncatch-up ran, or the start of a manual run. Its inputs (today, since) follow it."`
-	Occurrence string              `json:"occurrence,omitempty" desc:"Occurrence is the one time it was due that the record is about: a\nroutine's For (occurrence.Key), a hook's event (<watcher>:<event ID>,\nits batch's latest). Records written before occurrences get it from\nFor (or StartedAt) and their events when read."`
-	Dismissed  bool                `json:"dismissed,omitempty" desc:"Dismissed is true, when it's shown, for a run whose occurrence I\ndismissed; never kept."`
-	SessionID  string              `json:"sessionId,omitempty" desc:"SessionID is the run's saved agent CLI session, if it kept one."`
-	Folder     string              `json:"folder,omitempty" desc:"Folder is the folder the run worked in (where its session resumes\nfrom), unless it was an empty temporary one."`
-	StartedAt  time.Time           `json:"startedAt"`
-	FinishedAt *time.Time          `json:"finishedAt,omitempty"`
-	Outcome    runstatus.Outcome   `json:"outcome" desc:"Outcome and Reason are the run's result, as recorded in run status."`
-	Reason     string              `json:"reason,omitempty"`
-	Inputs     map[string]any      `json:"inputs,omitempty" desc:"Inputs the routine ran with (e.g. today, since): what the run covered."`
-	Result     *llm.Result         `json:"result,omitempty" desc:"Result is the agent's result, for an LLM routine's runs that got as\nfar as the model."`
-	Program    *programs.Execution `json:"program,omitempty" desc:"Program is how a program's run went, for runs that got as far as\nstarting it."`
-	Hook       bool                `json:"hook,omitempty" desc:"Hook is true for a hook's run."`
-	Events     []watchers.Event    `json:"events,omitempty" desc:"Events are what a hook's run was for: the event (a batch: the events)\nits watcher printed, or the sample it was fired with."`
-	Error      string              `json:"error,omitempty" desc:"Error is how records written before outcomes were recorded said a run failed."`
+	ID         string                `json:"id" desc:"ID is \"<routine>/<started>\", e.g. \"standup/2026-11-19T092022\"."`
+	Routine    string                `json:"routine"`
+	Kind       string                `json:"kind,omitempty" jsonschema:"enum=llm,enum=program" desc:"Kind is the routine's kind: program for a program; absent for an LLM\nroutine (llm)."`
+	Trigger    string                `json:"trigger" desc:"Trigger is what started the run: \"schedule\", \"manual\", \"backfill\" (a\nroutine's catch-up, as of its occurrence's time) or (a hook's) \"event\"."`
+	TriggerID  string                `json:"triggerId,omitempty" desc:"TriggerID identifies the occurrence, e.g. \"schedule:2026-11-19T09:20:00\"."`
+	For        *time.Time            `json:"for,omitempty" desc:"For is the time the run is for: the time on its schedule, the occurrence a\ncatch-up ran, or the start of a manual run. Its inputs (today, since) follow it."`
+	Occurrence string                `json:"occurrence,omitempty" desc:"Occurrence is the one time it was due that the record is about: a\nroutine's For (occurrence.Key), a hook's event (<watcher>:<event ID>,\nits batch's latest). Records written before occurrences get it from\nFor (or StartedAt) and their events when read."`
+	Dismissed  bool                  `json:"dismissed,omitempty" desc:"Dismissed is true, when it's shown, for a run whose occurrence I\ndismissed; never kept."`
+	SessionID  string                `json:"sessionId,omitempty" desc:"SessionID is the run's saved agent CLI session, if it kept one."`
+	Folder     string                `json:"folder,omitempty" desc:"Folder is the folder the run worked in (where its session resumes\nfrom), unless it was an empty temporary one."`
+	StartedAt  time.Time             `json:"startedAt"`
+	FinishedAt *time.Time            `json:"finishedAt,omitempty"`
+	Outcome    runstatus.Outcome     `json:"outcome" desc:"Outcome and Reason are the run's result, as recorded in run status."`
+	Reason     string                `json:"reason,omitempty"`
+	Inputs     map[string]any        `json:"inputs,omitempty" desc:"Inputs the routine ran with (e.g. today, since): what the run covered."`
+	Result     *llm.Result           `json:"result,omitempty" desc:"Result is the agent's result, for an LLM routine's runs that got as\nfar as the model."`
+	Program    *programs.Execution   `json:"program,omitempty" desc:"Program is how a program's run went, for runs that got as far as\nstarting it."`
+	Hook       bool                  `json:"hook,omitempty" desc:"Hook is true for a hook's run."`
+	Events     []occurrence.Observed `json:"events,omitempty" desc:"Events are what a hook's run was for: the event (a batch: the events)\nits watcher printed, or the sample it was fired with."`
+	Error      string                `json:"error,omitempty" desc:"Error is how records written before outcomes were recorded said a run failed."`
 }
 
 type Summary struct {
@@ -82,14 +81,6 @@ func sameOccurrence(occ string) string {
 		return occurrence.Key(t)
 	}
 	return occ
-}
-
-func EventOccurrence(evs []watchers.Event) string {
-	if len(evs) == 0 {
-		return ""
-	}
-	last := evs[len(evs)-1]
-	return occurrence.EventKey(last.Watcher, last.ID)
 }
 
 func Reserve(dir, routine string, started time.Time) (string, error) {
@@ -311,7 +302,7 @@ func readBrief(path string, b []byte) (Brief, error) {
 		For                                    *time.Time
 		StartedAt                              time.Time
 		Outcome                                runstatus.Outcome
-		Events                                 []watchers.Event
+		Events                                 []occurrence.Observed
 	}
 	if err := json.Unmarshal(b, &e); err != nil {
 		return Brief{}, fmt.Errorf("%s: %w", path, err)
@@ -326,7 +317,7 @@ func readBrief(path string, b []byte) (Brief, error) {
 	switch {
 	case r.Occurrence != "":
 	case len(e.Events) > 0:
-		r.Occurrence = EventOccurrence(e.Events)
+		r.Occurrence = occurrence.Of("", "", e.Events...).Key()
 	default:
 		r.Occurrence = occurrence.Key(r.At)
 	}
@@ -422,15 +413,15 @@ func ReadOutcomes(dir, routine string, since time.Time, dismissed map[string]tim
 	return o, err
 }
 
-func (o Outcomes) Gap(occ occurrence.Occurrence) (runstatus.Gap, bool) {
-	key := occurrence.Key(occ.At)
+func (o Outcomes) Gap(occ occurrence.Expected) (runstatus.Gap, bool) {
+	key := occ.Key()
 	if o.Closed[key] {
 		return runstatus.Gap{}, false
 	}
-	g := runstatus.Gap{Occurrence: key, At: occ.At, Trigger: occ.Trigger}
+	g := runstatus.Gap{Occurrence: key, At: occ.At(), Trigger: occ.Trigger}
 	if r, ok := o.Latest[key]; ok {
 		g.Outcome, g.Reason, g.Run = r.Outcome, r.Reason, r.ID
-	} else if occ.Trigger == occurrence.Schedule {
+	} else if occ.Trigger == occurrence.Scheduled {
 		g.Outcome, g.Reason = runstatus.OutcomeMissed, "not run"
 	} else {
 		g.Reason = "not run yet"
@@ -446,7 +437,7 @@ func Gaps(dir, hook string, since time.Time, dismissed map[string]time.Time) ([]
 	gaps := []runstatus.Gap{}
 	for occ, r := range o.Latest {
 		if !r.At.Before(since) {
-			gaps = append(gaps, runstatus.Gap{Occurrence: occ, At: r.At, Trigger: occurrence.Event, Outcome: r.Outcome, Reason: r.Reason, Run: r.ID})
+			gaps = append(gaps, runstatus.Gap{Occurrence: occ, At: r.At, Trigger: occurrence.OnEvent, Outcome: r.Outcome, Reason: r.Reason, Run: r.ID})
 		}
 	}
 	slices.SortFunc(gaps, func(x, y runstatus.Gap) int {

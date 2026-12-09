@@ -6,7 +6,6 @@ import (
 	"io"
 	"os"
 	"strings"
-	"text/tabwriter"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -81,7 +80,7 @@ func newHooksCmd() *cobra.Command {
 			product.Command + " guide hooks`.",
 	}
 	cmd.AddCommand(newHooksListCmd(), newHooksShowCmd(), newHooksAddCmd(false), newHooksAddCmd(true), newHooksDeleteCmd(),
-		newHooksTrustCmd(), newHooksPauseCmd(false), newHooksPauseCmd(true), newHooksFireCmd(), newLogsCmd(true), newReportCmd(true), newCatchUpCmd(true), newDismissCmd(true))
+		newHooksTrustCmd(), newPauseCmd(hookGroup, false), newPauseCmd(hookGroup, true), newHooksFireCmd(), newLogsCmd(hookGroup), newReportCmd(hookGroup), newCatchUpCmd(hookGroup), newDismissCmd(hookGroup))
 	return cmd
 }
 
@@ -117,20 +116,11 @@ func newHooksListCmd() *cobra.Command {
 				fmt.Fprintf(out, "No hooks. Add one with `%s hooks add <name> --from <file>` (`%s guide hooks`).\n", product.Command, product.Command)
 				return nil
 			}
-			tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-			fmt.Fprintln(tw, "NAME\tKIND\tENABLED\tRUNS\tLAST RUN")
+			table := [][]string{{"NAME", "KIND", "ENABLED", "RUNS", "LAST RUN"}}
 			for _, h := range rows {
-				last := "-"
-				if l := h.LastRun; l != nil {
-					last = fmt.Sprintf("%s %s", l.Outcome, l.StartedAt.Local().Format("Mon Jan 2 15:04"))
-				}
-				k := h.Kind
-				if k == "" {
-					k = string(engine.KindLLM)
-				}
-				fmt.Fprintf(tw, "%s\t%s\t%v\t%s\t%s\n", rowName(h.Name, h.RemoteState), k, h.Enabled, h.On.When(), last)
+				table = append(table, []string{rowName(h.Name, h.RemoteState), kindCell(h.Kind), fmt.Sprint(h.Enabled), h.On.When(), lastRunCell(h.LastRun)})
 			}
-			return tw.Flush()
+			return writeTable(out, table)
 		}),
 	}
 	jsonFlag(cmd.Flags(), []HookInfo{})
@@ -139,43 +129,35 @@ func newHooksListCmd() *cobra.Command {
 }
 
 func hookInfo(cmd *cobra.Command, a *engine.App, status *runstatus.Status, x *engine.Hook) HookInfo {
-	c, err := a.RunConfig(x)
-	row := HookInfo{Name: x.Name(), Kind: x.Kind().Written(), Path: x.Path(), Description: x.Description(), Permissions: a.Permissions(x)}
+	f := factsOf(cmd, a, status, x)
+	c := f.rd.Config
+	row := HookInfo{Name: x.Name(), Kind: x.Kind().Written(), Path: x.Path(), Description: x.Description(), Permissions: f.permissions,
+		Trusted: f.trusted, Untrusted: f.untrusted, TurnOn: f.turnOn, Program: f.program,
+		LastRun: f.entry.LastRun, Health: f.entry.Health, Summary: f.entry.Summary, Running: f.entry.Running}
 	if ap, _ := a.Approval(x); ap.Trigger != nil {
 		row.On, row.Batch = *onOf(a, ap.Trigger), ap.Trigger.Batch
 	}
-	if err != nil {
-		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s: %v\n", x.Name(), err)
-		row.Problem = err.Error()
+	if f.rd.ConfigErr != nil {
+		row.Problem = f.rd.ConfigErr.Error()
 	} else {
 		row.Enabled, row.Rate, row.Folder = c.Enabled, c.Rate, c.WorkFolder
 		row.Staleness, row.Timeout = settings.DurationText(c.Staleness), settings.DurationText(c.Timeout)
 		row.EachRun, row.CatchUpWindow = eachRunOf(c)
-		rd := a.Assess(x)
 		var why []string
-		for _, p := range rd.Problems {
+		for _, p := range f.rd.Problems {
 			why = append(why, p.Text)
 		}
 		row.Problem = strings.Join(why, "; ")
-		if rd.TrustErr == nil {
-			row.Trusted, row.Untrusted = rd.Untrusted == "", rd.Untrusted
-		}
 	}
 	if r := x.Prompt(); r != nil {
 		row.Servers, row.Tools, row.Model = r.Servers, r.Tools, r.Model
-		if rc, err := a.RoutineConfig(*r); err == nil {
+		if rc, err := a.LLMConfig(*r); err == nil {
 			row.BuiltinTools = rc.BuiltinTools
 		}
 	}
-	if p := x.Program(); p != nil {
-		row.Program = programInfo(a, *p)
-	}
-	row.TurnOn = a.NeedsTurnOn(x)
-	e := status.Entry(x.Name())
 	if row.EachRun == settings.EachRunStandsAlone {
-		row.Gaps, row.CatchingUp = e.Gaps, e.CatchingUp
+		row.Gaps, row.CatchingUp = f.entry.Gaps, f.entry.CatchingUp
 	}
-	row.LastRun, row.Health, row.Summary, row.Running = e.LastRun, e.Health, e.Summary, e.Running
 	row.Actions = origin{}.actions(row.rowState())
 	return row
 }
@@ -217,7 +199,7 @@ func newHooksShowCmd() *cobra.Command {
 				fmt.Fprintf(out, "  problem   %s\n", d.Problem)
 			}
 			if l := d.LastRun; l != nil {
-				fmt.Fprintf(out, "  last run  %s %s\n", l.Outcome, l.StartedAt.Local().Format("Mon Jan 2 15:04"))
+				fmt.Fprintf(out, "  last run  %s\n", lastRunCell(l))
 			}
 			printGaps(out, d.GapList)
 			fmt.Fprintf(out, "\n%s", d.Source)
@@ -331,47 +313,6 @@ func newHooksTrustCmd() *cobra.Command {
 	cmd.Annotations = map[string]string{annReadOnlyWith: "check"}
 	jsonFlag(cmd.Flags(), TrustOutput{})
 	return cmd
-}
-
-func newHooksPauseCmd(resume bool) *cobra.Command {
-	use, short, verb := "pause <hook>", "Turn a hook off: it no longer runs on its events", "Paused"
-	if resume {
-		use, short, verb = "resume <hook>", "Turn a paused hook on again", "Resumed"
-	}
-	var ifTrusted bool
-	cmd := &cobra.Command{
-		Use:   use,
-		Short: short,
-		Args:  cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			out, err := remoteOr(cmd, a, args, func() (HookChange, error) {
-				x, err := a.FindHook(args[0])
-				if err != nil {
-					return HookChange{}, err
-				}
-				if err := resumable(a, x, ifTrusted); err != nil {
-					return HookChange{}, err
-				}
-				st, err := settingsStore(cmd)
-				if err != nil {
-					return HookChange{}, err
-				}
-				if _, err := st.Set(x.Store().Key(x.Name(), "enabled"), fmt.Sprint(resume)); err != nil {
-					return HookChange{}, err
-				}
-				return HookChange{Hook: x.Name(), Kind: x.Kind().Written(), Path: x.Path(), Enabled: &resume}, nil
-			})
-			if err != nil {
-				return err
-			}
-			return emit(cmd, out, fmt.Sprintf("%s %s.", verb, out.Hook))
-		}),
-	}
-	jsonFlag(cmd.Flags(), HookChange{})
-	if resume {
-		ifTrustedFlag(cmd, &ifTrusted)
-	}
-	return forwarded(cmd)
 }
 
 func newHooksFireCmd() *cobra.Command {

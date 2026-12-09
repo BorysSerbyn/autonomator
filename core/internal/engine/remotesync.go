@@ -18,6 +18,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
 const fetchDelay = time.Second
@@ -191,7 +192,7 @@ func (k *remoteKeeper) fetchLoop(ctx context.Context, r *keptRemote) {
 			return
 		case <-r.fetch:
 		}
-		if !sleepCtx(ctx, k.fetchDelay) {
+		if !sysenv.Wait(ctx, k.fetchDelay) {
 			return
 		}
 		select {
