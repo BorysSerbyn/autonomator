@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -51,26 +52,14 @@ func ParseKind(s string) (Kind, error) {
 	return "", fmt.Errorf("unknown kind %q: llm or program", s)
 }
 
-// action is what a Hook runs: an LLM routine's prompt (llm.go) or a
-// program (program.go). Each kind implements it in its own file; nothing
-// else branches on a routine's kind.
 type action interface {
 	Item
 	Kind() Kind
-	// runConfig resolves the settings every kind has.
-	runConfig(a *App, vals settings.Values) (RunConfig, error)
-	// problems keep it from running whether trusted or not, as far as can be
-	// told without connecting to anything (its config resolved).
+	config(a *App, vals settings.Values, data string, c *RunConfig) error
 	problems(a *App) []Problem
-	// check adds what connecting finds (an LLM routine's servers, tools and
-	// model).
 	check(ctx context.Context, a *App, rd *Readiness)
-	// reaches are the sign-ins it needs (`auth login` names).
 	reaches(a *App) []string
-	// run runs it once it has its turn (App.Run does the rest).
 	run(ctx context.Context, a *App, rc runContext) (*RunResult, error)
-	// prompt is its prompt, with the set it's in (its partials); nil for a
-	// program. program is its program; nil for a prompt.
 	prompt() (*routines.Routine, *routines.Set)
 	program() *programs.Program
 	tools() []string
@@ -78,36 +67,24 @@ type action interface {
 	signIns() []SignInNeed
 }
 
-// file is the file something installed is kept as.
 type file interface {
 	Name() string
-	// Path is its file: a prompt, or a description file.
 	Path() string
 	Description() string
-	// Source is its file as written.
 	Source() string
-	// Settings are its own settings (<group>.<name>.<field>), with defaults
-	// from its file.
 	Settings() []settings.Setting
-	// Store is the folder it's kept in.
 	Store() *Store
 }
 
 // Hook is a routine, a program or a hook: an action run on a trigger, its
-// schedule or a watcher's events. Everything around a run is the same for
-// all: the dispatcher, the run queue and its own lock, catch-up and
-// staleness, waiting for a full wake, keeping the computer awake, pausing,
-// stopping, trust, run status, history and notifications.
+// schedule or a watcher's events.
 type Hook struct {
-	// file is what it's kept as: a routine's or a program's file, or a
-	// hook's folder.
 	file
-	action  action
-	Trigger Trigger
+	trigger
+	action action
 }
 
-// routineOf is x on its schedule.
-func routineOf(x action) *Hook { return &Hook{action: x, Trigger: clock{}, file: x} }
+func routineOf(x action) *Hook { return &Hook{action: x, trigger: clock{}, file: x} }
 
 // Kind is its action's kind.
 func (h *Hook) Kind() Kind { return h.action.Kind() }
@@ -120,61 +97,73 @@ func (h *Hook) Prompt() *routines.Routine { r, _ := h.action.prompt(); return r 
 // Program is the program it runs; nil for a prompt.
 func (h *Hook) Program() *programs.Program { return h.action.program() }
 
-// Watcher is the watcher it listens to; "" for one on a schedule.
-func (h *Hook) Watcher() string {
-	if on := h.Trigger.Listens(); on != nil {
-		return on.Watcher
+func (h *Hook) subject() subject { return h.Store().subject(h.Name(), h.Kind()) }
+
+func (h *Hook) key(field string) string { return h.Store().Key(h.Name(), field) }
+
+func (h *Hook) config(a *App, vals settings.Values) (RunConfig, error) {
+	c, err := baseConfig(vals, h.key)
+	if err == nil {
+		err = h.action.config(a, vals, h.Store().data(a.Layout, h.Name()), &c)
 	}
-	return ""
+	if err != nil {
+		return c, err
+	}
+	return c, h.trigger.config(vals, h.key, &c)
 }
 
-func (h *Hook) subject() subject {
-	return subject{name: h.Name(), kind: h.Kind(), hook: h.Trigger.InHooks()}
-}
-
-// problems: its action's, and what keeps its trigger from setting it off.
 func (h *Hook) problems(a *App) []Problem {
-	return append(h.action.problems(a), h.Trigger.problems(a, true)...)
+	return append(h.action.problems(a), h.trigger.problems(a, true)...)
 }
 
 func (h *Hook) check(ctx context.Context, a *App, rd *Readiness) { h.action.check(ctx, a, rd) }
 
 func (h *Hook) reaches(a *App) []string { return h.action.reaches(a) }
 
-// needs: its action's, and its trigger's (a watcher's).
-func (h *Hook) needs(a *App) []need { return append(h.action.needs(a), h.Trigger.needs(a)...) }
+func (h *Hook) needs(a *App) []need { return append(h.action.needs(a), h.trigger.needs(a)...) }
 
-// approval: its action's, and its trigger's: another watcher or event type,
-// or batching, needs another review.
 func (h *Hook) approval(a *App) (trust.Approval, error) {
 	ap, err := h.action.approval(a)
-	if err == nil {
-		ap.Trigger = h.Trigger.approval()
-	}
+	ap.Trigger = h.spec()
 	return ap, err
 }
 
+func (h *Hook) signIns() []SignInNeed {
+	return append(append([]SignInNeed{{h.Name(), h.Store().Noun}}, h.action.signIns()...), h.trigger.signIns()...)
+}
+
+func (h *Hook) turnOnStep(a *App, c RunConfig) (SetupStep, bool, error) {
+	return h.trigger.turnOnStep(a, h, c)
+}
+
+func (h *Hook) plan(p *pass, a *App) { h.trigger.plan(p, a, h, a.Assess(h)) }
+
+func (h *Hook) admit(e *events, a *App, c RunConfig, d dispatch.Due) (occurrence.Occurrence, bool) {
+	return h.trigger.admit(e, a, h, c, d)
+}
+
+func (h *Hook) overflowed(e *events, a *App, c RunConfig, occ occurrence.Occurrence) {
+	h.trigger.overflowed(e, a, h, c, occ)
+}
+
 func (h *Hook) run(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
-	if err := h.Trigger.check(rc.occ); err != nil {
+	if err := h.trigger.check(rc.occ); err != nil {
 		return &RunResult{Kind: h.Kind()}, err
 	}
-	rc.trigger = h.Trigger
+	rc.trigger, rc.subject = h.trigger, h.subject()
 	return h.action.run(ctx, a, rc)
 }
 
-// runContext is what a kind's run is told.
 type runContext struct {
 	occ     occurrence.Occurrence
 	started time.Time
 	dryRun  bool
 	log     io.Writer
 	cfg     RunConfig
-	trigger Trigger
-	// id is the run's history ID.
-	id string
-	// note changes what run status shows of the run while it runs (its
-	// session, backend); dry runs show nothing.
-	note func(func(*runstatus.Run))
+	trigger trigger
+	subject subject
+	id      string
+	note    func(func(*runstatus.Run))
 }
 
 // RunResult is how a run went: what every kind has, and its kind's own

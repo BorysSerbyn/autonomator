@@ -145,14 +145,11 @@ func trustRunnable(cmd *cobra.Command, a *engine.App, x *engine.Hook, yes, check
 	if err != nil {
 		return err
 	}
-	out := TrustOutput{Routine: name, Kind: x.Kind().Written(), Surface: trust.Surface{}.Normalized(), Changes: []string{}, Hook: x.Trigger.InHooks(), Trigger: approval.Trigger}
-	if on := x.Trigger.Listens(); on != nil {
-		out.Watcher = hookWatcher(a, on.Watcher)
-		labeled := a.LabeledOn(*on)
-		out.On = &labeled
+	out := TrustOutput{Routine: name, Kind: x.Kind().Written(), Surface: trust.Surface{}.Normalized(), Changes: []string{},
+		Hook: x.Store().Group == engine.GroupHooks, Trigger: approval.Trigger, On: onOf(a, approval.Trigger)}
+	if t := approval.Trigger; t != nil {
+		out.Watcher = hookWatcher(a, t.Watcher)
 	}
-	// A hook's watcher that isn't trusted is trusted with it: one review,
-	// one yes.
 	trustWatcher := out.Watcher != nil && !out.Watcher.Trusted && out.Watcher.review.Approval != nil
 	out.SignIns = a.SignInsNeeded(x)
 	out.Permissions = a.Permissions(x)
@@ -163,7 +160,7 @@ func trustRunnable(cmd *cobra.Command, a *engine.App, x *engine.Hook, yes, check
 		out.Changes = append(out.Changes, rec.ChangesTo(approval)...)
 		out.Trusted = rec.Approves(approval)
 	}
-	canResume, turnOn, resumed := x.Trigger.TurnOn(a, name, c)
+	canResume, turnOn, resumed := x.TurnOn(a, name, c)
 	resuming := resume && canResume
 	question := "Trust " + name + " to run for real with this"
 	if trustWatcher {
@@ -191,7 +188,7 @@ func trustRunnable(cmd *cobra.Command, a *engine.App, x *engine.Hook, yes, check
 			if toolsErr != nil {
 				out.ToolsError = toolsErr.Error()
 			}
-			if w := x.Trigger.WriteWarning(writesOf(a, *r, rc, out.Tools, toolsErr)); w != "" {
+			if w := x.WriteWarning(writesOf(a, *r, rc, out.Tools, toolsErr)); w != "" {
 				out.Warnings = append(out.Warnings, w)
 			}
 		}
@@ -232,7 +229,7 @@ func trustRunnable(cmd *cobra.Command, a *engine.App, x *engine.Hook, yes, check
 	if trustWatcher {
 		watcher = out.Watcher.review
 	}
-	if err := a.TrustWith(name, mine, x.Watcher(), watcher); err != nil {
+	if err := a.TrustWith(name, mine, watcher); err != nil {
 		return err
 	}
 	if !out.Trusted {
@@ -399,6 +396,14 @@ func hookWatcher(a *engine.App, name string) *WatcherTrust {
 		}
 	}
 	return wt
+}
+
+func onOf(a *engine.App, t *trust.Trigger) *hooks.On {
+	if t == nil {
+		return nil
+	}
+	on := a.LabeledOn(hooks.On{Watcher: t.Watcher, Type: t.Type})
+	return &on
 }
 
 // signInCommands are the commands that sign in to names.

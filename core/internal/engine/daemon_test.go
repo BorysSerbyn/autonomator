@@ -19,7 +19,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/scheduler"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -145,22 +144,30 @@ func TestEffectiveConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	set, _ := routines.Load(rd)
-	sweep, _ := set.Find("sweep")
-	c, err := a.RoutineConfig(sweep)
-	if err != nil {
-		t.Fatal(err)
+	config := func(name string) (RunConfig, RoutineConfig) {
+		t.Helper()
+		x, err := a.Find(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, err := a.RunConfig(x)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rc, err := a.RoutineConfig(*x.Prompt())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c, rc
 	}
-	if !c.Enabled || c.Schedule != "0 9 * * 1" || c.Staleness != time.Hour || c.Timeout != 90*time.Minute || c.Effort != "high" {
-		t.Fatalf("settings override the file, defaults fill the rest: %+v", c)
+	if c, rc := config("sweep"); !c.Enabled || c.Schedule != "0 9 * * 1" || c.Staleness != time.Hour || c.Timeout != 90*time.Minute || rc.Effort != "high" {
+		t.Fatalf("settings override the file, defaults fill the rest: %+v %+v", c, rc)
 	}
-	adhoc, _ := set.Find("adhoc")
-	if c, err := a.RoutineConfig(adhoc); err != nil || c.Schedule != "" || c.Timeout != 20*time.Minute || c.Effort != "low" {
-		t.Fatalf("manual-only routine: %+v %v", c, err)
+	if c, rc := config("adhoc"); c.Schedule != "" || c.Timeout != 20*time.Minute || rc.Effort != "low" {
+		t.Fatalf("manual-only routine: %+v %+v", c, rc)
 	}
 }
 
-// backendNamed is the backend name on a's settings.
 func backendNamed(a *App, name string) llm.Backend {
 	b, _ := registry.Get(name, a.LLMEnv())
 	return b
@@ -274,11 +281,11 @@ func TestRecordRunKeepsItsID(t *testing.T) {
 	started := time.Date(2026, 11, 19, 9, 20, 22, 123, time.UTC)
 	old := runstatus.Run{ID: "r/2026-11-19T092022", StartedAt: started, Outcome: runstatus.OutcomeFailed, Reason: "interrupted"}
 	notifyTurnedRed(a, time.Now())
-	recordRun(a, nil, "r", occurrence.New(occurrence.Schedule, started), old, nil)
+	record(a, "r", occurrence.New(occurrence.Schedule, started), old)
 	if _, err := history.Get(a.Layout.History(), old.ID); err != nil {
 		t.Fatalf("not saved under its ID: %v", err)
 	}
-	recordRun(a, nil, "r", occurrence.New(occurrence.Schedule, started), runstatus.Run{StartedAt: started, Outcome: runstatus.OutcomeFailed, Reason: "again"}, nil)
+	record(a, "r", occurrence.New(occurrence.Schedule, started), runstatus.Run{StartedAt: started, Outcome: runstatus.OutcomeFailed, Reason: "again"})
 	s, _ := runstatus.Load(a.Layout.RunStatus())
 	id := s.LastRun("r").ID
 	if e, err := history.Get(a.Layout.History(), id); err != nil || e.Reason != "again" || id == old.ID {

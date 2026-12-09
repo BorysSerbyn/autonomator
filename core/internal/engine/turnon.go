@@ -58,7 +58,7 @@ type SignInNeed struct {
 // servers', its own secrets' (a program's or a hook's), and its hook's
 // watcher's.
 func (a *App) SignInsNeeded(x *Hook) []SignInNeed {
-	wanted := append(append([]SignInNeed{{x.Name(), x.Store().Noun}}, x.action.signIns()...), x.Trigger.signIns()...)
+	wanted := x.signIns()
 	var out []SignInNeed
 	signIns := a.SignIns()
 	for _, w := range wanted {
@@ -77,19 +77,19 @@ func (a *App) NeedsTurnOn(x *Hook) bool {
 		return true
 	}
 	c, err := a.RunConfig(x)
-	return err != nil || x.Trigger.needsTurnOn(a, c)
+	return err != nil || x.needsTurnOn(a, c)
 }
 
 // TrustWith records what a review showed as trusted, in one write: x's
 // approval (nil: it's trusted already) and its hook's watcher's, while that
-// isn't trusted (watcher nil, or trusted: none).
-func (a *App) TrustWith(name string, approval *trust.Approval, watcherName string, watcher *WatcherReview) error {
+// isn't trusted.
+func (a *App) TrustWith(name string, approval *trust.Approval, watcher *WatcherReview) error {
 	approve := map[string]trust.Approval{}
 	if approval != nil {
 		approve[name] = *approval
 	}
 	if watcher != nil && watcher.Approval != nil {
-		approve[watcherName] = *watcher.Approval
+		approve[watcher.Watcher.Name] = *watcher.Approval
 	}
 	if len(approve) == 0 {
 		return nil

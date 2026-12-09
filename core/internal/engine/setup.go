@@ -373,7 +373,7 @@ func (a *App) turnOnSteps(loaded []loadedRoutine) ([]SetupStep, error) {
 	}
 	steps := make([]SetupStep, 0, len(loaded))
 	for _, r := range loaded {
-		st, ok, err := r.Trigger.turnOnStep(a, r.Hook, r.cfg)
+		st, ok, err := r.turnOnStep(a, r.cfg)
 		if err != nil {
 			return nil, err
 		}

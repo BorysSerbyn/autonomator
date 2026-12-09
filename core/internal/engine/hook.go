@@ -28,8 +28,8 @@ func (a *App) HooksOn() map[string][]hooks.Hook {
 	all, _, _ := a.Hooks()
 	out := map[string][]hooks.Hook{}
 	for _, x := range all {
-		if on := x.Trigger.Listens(); on != nil {
-			out[on.Watcher] = append(out[on.Watcher], hooks.Hook{Name: x.Name(), On: *on, Batch: x.Trigger.Batches()})
+		if t := x.spec(); t != nil {
+			out[t.Watcher] = append(out[t.Watcher], hooks.Hook{Name: x.Name(), On: hooks.On{Watcher: t.Watcher, Type: t.Type}, Batch: t.Batch})
 		}
 	}
 	return out
@@ -151,7 +151,7 @@ func (a *App) listening(h hooks.Hook, failing bool) []Problem {
 // Fire runs a hook for an event given by hand (a sample: `hooks fire`), as a
 // watcher's would, but now and whatever its staleness and rate.
 func (a *App) Fire(ctx context.Context, x *Hook, ev watchers.Event, o RunOptions) (*RunResult, error) {
-	ev, err := a.fired(x, ev)
+	ev, err := x.fire(a, x.Name(), ev)
 	if err != nil {
 		return nil, err
 	}
@@ -161,14 +161,10 @@ func (a *App) Fire(ctx context.Context, x *Hook, ev watchers.Event, o RunOptions
 
 // CheckFire is why x can't be fired with ev now, before it's started.
 func (a *App) CheckFire(x *Hook, ev watchers.Event, dryRun bool) error {
-	if _, err := a.fired(x, ev); err != nil {
+	if _, err := x.fire(a, x.Name(), ev); err != nil {
 		return err
 	}
 	return a.CheckRun(x, dryRun)
-}
-
-func (a *App) fired(x *Hook, ev watchers.Event) (watchers.Event, error) {
-	return x.Trigger.fire(a, x.Name(), ev)
 }
 
 // WriteBuiltins are the built-in tools among names that can change

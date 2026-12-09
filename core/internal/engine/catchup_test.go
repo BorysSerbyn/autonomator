@@ -189,7 +189,7 @@ func TestCatchUpHookReplaysAndStaysGreen(t *testing.T) {
 		if id == "m3" {
 			outcome = runstatus.OutcomeSuccess
 		}
-		recordRun(a, nil, "notes", hooks.Occurrence(occurrence.Event, ev), runstatus.Run{StartedAt: time.Now(), Outcome: outcome}, nil)
+		record(a, "notes", hooks.Occurrence(occurrence.Event, ev), runstatus.Run{StartedAt: time.Now(), Outcome: outcome})
 	}
 	if e := entryOf(t, a, "notes"); e.Gaps != 2 || e.Health != runstatus.HealthAttention {
 		t.Fatalf("before: %+v", e)
@@ -257,8 +257,8 @@ func TestBackfill(t *testing.T) {
 	if err != nil || len(made) != 5 {
 		t.Fatalf("made %v %v", made, err)
 	}
-	recordRun(a, nil, "sheet", occurrence.New(occurrence.Backfill, day.Add(9*time.Hour)), runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeSuccess}, nil)
-	recordRun(a, nil, "sheet", occurrence.New(occurrence.Backfill, day.Add(17*time.Hour)), runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeFailed}, nil)
+	record(a, "sheet", occurrence.New(occurrence.Backfill, day.Add(9*time.Hour)), runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeSuccess})
+	record(a, "sheet", occurrence.New(occurrence.Backfill, day.Add(17*time.Hour)), runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeFailed})
 	take, left, err := a.CatchUpPlan(x, made, now)
 	if err != nil || left != 0 || len(take) != 4 || !take[0].At.Equal(day.Add(-3*time.Hour)) || take[1].Outcome != runstatus.OutcomeFailed || take[2].Run != "" || take[2].Outcome != "" || take[2].Trigger != occurrence.Backfill ||
 		!take[3].At.Equal(day.AddDate(0, 0, 1).Add(17*time.Hour)) {

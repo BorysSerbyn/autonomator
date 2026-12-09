@@ -46,7 +46,7 @@ func (a *App) gapsOf(x *Hook, c RunConfig, backfill []time.Time, now time.Time) 
 	}
 	from := now.Add(-c.CatchUpWindow)
 	r.Since = maxTime(r.Since, from)
-	latest, replays := x.Trigger.Replay(r, now)
+	latest, replays := x.replay(r, now)
 	if !replays {
 		if !on {
 			return []runstatus.Gap{}, nil
@@ -73,7 +73,7 @@ func (a *App) gapsOf(x *Hook, c RunConfig, backfill []time.Time, now time.Time) 
 		return nil, err
 	}
 	gaps := []runstatus.Gap{}
-	past, _ := x.Trigger.Replay(r, to)
+	past, _ := x.replay(r, to)
 	for occ := range past {
 		if g, open := o.Gap(occ); open {
 			if gaps = append(gaps, g); len(gaps) == runstatus.MaxGaps {

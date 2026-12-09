@@ -20,19 +20,13 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
-// Trigger is what sets a Hook off: its schedule (a routine's or a
-// program's, from the clock: the scheduler) or a watcher's events (a
-// hook's: see events.go).
-type Trigger interface {
-	Listens() *hooks.On
-	Batches() bool
-	InHooks() bool
+type trigger interface {
 	TurnOn(a *App, name string, c RunConfig) (can bool, ask, done string)
-	Replay(on occurrence.Routine, to time.Time) (iter.Seq[occurrence.Occurrence], bool)
+	WriteWarning(writes []string) string
 
-	config(vals settings.Values, c *RunConfig) error
+	spec() *trust.Trigger
+	config(vals settings.Values, key func(string) string, c *RunConfig) error
 	plan(p *pass, a *App, x *Hook, rd Readiness)
-	approval() *trust.Trigger
 	problems(a *App, failing bool) []Problem
 	needs(a *App) []need
 	signIns() []SignInNeed
@@ -41,34 +35,39 @@ type Trigger interface {
 	stdin(occ occurrence.Occurrence) (string, error)
 	admit(e *events, a *App, x *Hook, c RunConfig, d dispatch.Due) (occurrence.Occurrence, bool)
 	overflowed(e *events, a *App, x *Hook, c RunConfig, occ occurrence.Occurrence)
-	missed(occ occurrence.Occurrence, late time.Duration) string
 	fire(a *App, name string, ev watchers.Event) (watchers.Event, error)
 	needsTurnOn(a *App, c RunConfig) bool
 	turnOnStep(a *App, x *Hook, c RunConfig) (SetupStep, bool, error)
-	WriteWarning(writes []string) string
+	replay(on occurrence.Routine, to time.Time) (iter.Seq[occurrence.Occurrence], bool)
 }
 
 type clock struct{}
 
-func (clock) Listens() *hooks.On                                                { return nil }
-func (clock) Batches() bool                                                     { return false }
-func (clock) InHooks() bool                                                     { return false }
-func (clock) config(settings.Values, *RunConfig) error                          { return nil }
-func (clock) approval() *trust.Trigger                                          { return nil }
+func (clock) WriteWarning([]string) string                                      { return "" }
+func (clock) spec() *trust.Trigger                                              { return nil }
 func (clock) problems(*App, bool) []Problem                                     { return nil }
 func (clock) needs(*App) []need                                                 { return nil }
 func (clock) signIns() []SignInNeed                                             { return nil }
 func (clock) check(occurrence.Occurrence) error                                 { return nil }
 func (clock) stdin(occurrence.Occurrence) (string, error)                       { return "", nil }
-func (clock) WriteWarning([]string) string                                      { return "" }
 func (clock) overflowed(*events, *App, *Hook, RunConfig, occurrence.Occurrence) {}
 
-func (clock) Replay(on occurrence.Routine, to time.Time) (iter.Seq[occurrence.Occurrence], bool) {
+func (clock) config(vals settings.Values, key func(string) string, c *RunConfig) error {
+	if _, err := vals.Get(key("schedule")); err != nil {
+		return nil
+	}
+	c.Schedule = vals.String(key("schedule"))
+	var err error
+	c.Staleness, err = vals.Duration(key("staleness"))
+	return err
+}
+
+func (clock) replay(on occurrence.Routine, to time.Time) (iter.Seq[occurrence.Occurrence], bool) {
 	return on.Past(to), true
 }
 
 func (clock) TurnOn(_ *App, name string, c RunConfig) (bool, string, string) {
-	return !c.Enabled && c.Schedule != "", "run it on its schedule (" + schedule.Text(c.Schedule) + ")",
+	return clock{}.needsTurnOn(nil, c), "run it on its schedule (" + schedule.Text(c.Schedule) + ")",
 		"Resumed " + name + ": it runs on its schedule"
 }
 
@@ -96,6 +95,25 @@ func (clock) plan(p *pass, _ *App, x *Hook, rd Readiness) {
 	p.jobs = append(p.jobs, job(x, c))
 }
 
+func scheduleProblem(rd Readiness) string {
+	c := rd.Config
+	switch {
+	case rd.ConfigErr != nil:
+		return rd.ConfigErr.Error()
+	case c.Schedule == "":
+		return ""
+	case occurrence.Valid(c.Schedule) != nil:
+		return occurrence.Valid(c.Schedule).Error()
+	case !c.Enabled:
+		return ""
+	}
+	var why []string
+	for _, p := range rd.All() {
+		why = append(why, p.Text)
+	}
+	return strings.Join(why, "; ")
+}
+
 func (clock) prompt(source string, occ occurrence.Occurrence) (string, map[string]any, map[string]any) {
 	in := routines.Inputs(occ)
 	return source, in, in
@@ -103,11 +121,6 @@ func (clock) prompt(source string, occ occurrence.Occurrence) (string, map[strin
 
 func (clock) admit(_ *events, _ *App, _ *Hook, _ RunConfig, d dispatch.Due) (occurrence.Occurrence, bool) {
 	return d.Occurrence, true
-}
-
-func (clock) missed(occ occurrence.Occurrence, late time.Duration) string {
-	return fmt.Sprintf("not run at %s (computer asleep or off?); %s late is past the staleness window",
-		occ.At.Format("Mon 15:04"), late.Round(time.Minute))
 }
 
 func (clock) fire(_ *App, name string, ev watchers.Event) (watchers.Event, error) {
@@ -156,19 +169,23 @@ func (t *on) Description() string          { return t.h.Description }
 func (t *on) Source() string               { return t.h.Source }
 func (t *on) Settings() []settings.Setting { return t.h.Settings() }
 func (t *on) Store() *Store                { return hookStore }
-func (t *on) Listens() *hooks.On           { return &t.h.On }
-func (t *on) Batches() bool                { return t.h.Batch }
-func (t *on) InHooks() bool                { return true }
 func (t *on) signIns() []SignInNeed        { return []SignInNeed{{t.h.On.Watcher, watcherStore.Noun}} }
+func (t *on) stdin(occ occurrence.Occurrence) (string, error) {
+	return eventFile(occ)
+}
 
-func (t *on) config(vals settings.Values, c *RunConfig) error {
-	c.Schedule, c.Rate = "", vals.Int(t.h.Key("rate"))
+func (t *on) spec() *trust.Trigger {
+	return &trust.Trigger{Watcher: t.h.On.Watcher, Type: t.h.On.Type, Batch: t.h.Batch}
+}
+
+func (t *on) config(vals settings.Values, key func(string) string, c *RunConfig) error {
+	c.Rate = vals.Int(key("rate"))
 	var err error
-	c.Staleness, err = vals.Duration(t.h.Key("staleness"))
+	c.Staleness, err = vals.Duration(key("staleness"))
 	return err
 }
 
-func (t *on) Replay(occurrence.Routine, time.Time) (iter.Seq[occurrence.Occurrence], bool) {
+func (t *on) replay(occurrence.Routine, time.Time) (iter.Seq[occurrence.Occurrence], bool) {
 	return nil, false
 }
 
@@ -183,10 +200,6 @@ func (t *on) needsTurnOn(a *App, c RunConfig) bool {
 	}
 	w := a.HookWatcherReview(t.h.On.Watcher)
 	return w.Watcher != nil && !w.Trusted
-}
-
-func (t *on) approval() *trust.Trigger {
-	return &trust.Trigger{Watcher: t.h.On.Watcher, Type: t.h.On.Type, Batch: t.h.Batch}
 }
 
 func (t *on) problems(a *App, failing bool) []Problem { return a.listening(t.h, failing) }
@@ -209,8 +222,6 @@ func (t *on) prompt(source string, occ occurrence.Occurrence) (string, map[strin
 	src, in := withEvents(source, occ)
 	return src, in, routines.Inputs(withoutData(occ))
 }
-
-func (t *on) stdin(occ occurrence.Occurrence) (string, error) { return eventFile(occ) }
 
 func (t *on) plan(p *pass, a *App, x *Hook, rd Readiness) {
 	setup := runstatus.Setup{Hook: true, Enabled: rd.Config.Enabled, Watcher: t.h.On.Watcher}
@@ -236,7 +247,7 @@ func (t *on) plan(p *pass, a *App, x *Hook, rd Readiness) {
 	p.jobs = append(p.jobs, job(x, rd.Config))
 	if t.hears(a, x, rd.Config) {
 		w := t.h.On.Watcher
-		p.listening[w] = append(p.listening[w], listener{t: t, staleness: rd.Config.Staleness, parallel: !rd.Config.Queued})
+		p.listening[w] = append(p.listening[w], listener{x: x, t: t, c: rd.Config})
 	}
 }
 
@@ -250,8 +261,8 @@ func (t *on) hears(a *App, x *Hook, c RunConfig) bool {
 	return len(x.action.problems(a)) == 0 && len(t.problems(a, false)) == 0 && !blocked(a.merged(x.action.needs(a)))
 }
 
-func (t *on) due(l listener, ev watchers.Event) dispatch.Due {
-	d := dispatch.Due{Target: t.h.Name, Occurrence: hooks.Occurrence(occurrence.Event, ev), Staleness: l.staleness, Parallel: l.parallel}
+func (t *on) due(c RunConfig, ev watchers.Event) dispatch.Due {
+	d := dispatch.Due{Target: t.h.Name, Occurrence: hooks.Occurrence(occurrence.Event, ev), Staleness: c.Staleness, Parallel: !c.Queued}
 	if t.h.Batch {
 		d.Merge = hooks.Merge
 	}
@@ -285,10 +296,6 @@ func (t *on) overflowed(e *events, a *App, x *Hook, c RunConfig, occ occurrence.
 	if adm, n := e.limit.Admit(x.Name(), c.Rate, time.Now()); adm == dispatch.Pause {
 		e.pause(a, x, occ, n, c.Rate, "")
 	}
-}
-
-func (t *on) missed(_ occurrence.Occurrence, late time.Duration) string {
-	return fmt.Sprintf("not run: it waited for its turn until %s late, past its staleness", late.Round(time.Second))
 }
 
 func (t *on) fire(a *App, _ string, ev watchers.Event) (watchers.Event, error) {
@@ -334,7 +341,7 @@ func (t *on) WriteWarning(writes []string) string {
 
 func hookOf(h hooks.Hook, set *routines.Set) *Hook {
 	t := &on{h: h}
-	x := &Hook{Trigger: t, file: t}
+	x := &Hook{trigger: t, file: t}
 	if h.Prompt != nil {
 		if set == nil {
 			set = &routines.Set{Partials: map[string]string{}}

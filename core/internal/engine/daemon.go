@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/dispatch"
@@ -288,7 +287,7 @@ func (a *App) plan(checked gapChecks, now time.Time) (*pass, error) {
 		return nil, err
 	}
 	p := &pass{listening: map[string][]listener{}, setups: map[string]runstatus.Setup{}, now: now}
-	for _, g := range []string{GroupRoutines, GroupHooks} {
+	for _, g := range runGroups {
 		items, broken, err := a.group(g)
 		if err != nil {
 			return nil, err
@@ -299,7 +298,7 @@ func (a *App) plan(checked gapChecks, now time.Time) (*pass, error) {
 		}
 		for _, x := range as[*Hook](items) {
 			p.all = append(p.all, x)
-			x.Trigger.plan(p, a, x, a.Assess(x))
+			x.plan(p, a)
 		}
 	}
 	withGaps(a, p, checked)
@@ -343,31 +342,6 @@ func withGaps(a *App, p *pass, checked gapChecks) {
 		s.CatchingUp = a.CatchingUp(x.Name())
 		setups[x.Name()] = s
 	}
-}
-
-// scheduleProblem is why a routine can't be scheduled ("" when it can): its
-// settings don't resolve or its schedule doesn't parse, or, when it's enabled
-// and scheduled, what keeps it from running (a missing folder or server, or
-// it isn't trusted).
-func scheduleProblem(rd Readiness) string {
-	c := rd.Config
-	if rd.ConfigErr != nil {
-		return rd.ConfigErr.Error()
-	}
-	if c.Schedule == "" {
-		return ""
-	}
-	if err := occurrence.Valid(c.Schedule); err != nil {
-		return err.Error()
-	}
-	if !c.Enabled {
-		return ""
-	}
-	var why []string
-	for _, p := range rd.All() {
-		why = append(why, p.Text)
-	}
-	return strings.Join(why, "; ")
 }
 
 // pruneHistory deletes history entries older than history.retention-days,

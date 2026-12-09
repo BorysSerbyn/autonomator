@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
@@ -100,19 +99,6 @@ func TrustCommand(x Item) string {
 // may); changed is true when it was trusted before.
 func (a *App) TrustProblem(x Item) (why string, changed bool, err error) {
 	return a.untrusted(x, "changed since you trusted it (%s)")
-}
-
-// RunConfig is the settings x has whatever its kind.
-func (a *App) RunConfig(x *Hook) (RunConfig, error) {
-	vals, err := (settings.Store{Path: a.Layout.Config(), Extra: x.Settings()}).Values()
-	if err != nil {
-		return RunConfig{}, err
-	}
-	c, err := x.action.runConfig(a, vals)
-	if err != nil {
-		return c, err
-	}
-	return c, x.Trigger.config(vals, &c)
 }
 
 // recordTrustedPermissions records the permissions that what was trusted

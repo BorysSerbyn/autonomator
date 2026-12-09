@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -46,4 +47,8 @@ func waitOutcome(t *testing.T, a *App, name string, want runstatus.Outcome) {
 		}
 	}
 	t.Fatalf("%s never became %s", name, want)
+}
+
+func record(a *App, name string, occ occurrence.Occurrence, run runstatus.Run) {
+	recordRun(a, nil, name, occ, run, nil)
 }

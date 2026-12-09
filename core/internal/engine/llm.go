@@ -71,9 +71,10 @@ func (l *llmRoutine) secrets() []programs.Secret   { return nil }
 func (l *llmRoutine) prompt() (*routines.Routine, *routines.Set) { return &l.r, l.set }
 func (l *llmRoutine) program() *programs.Program                 { return nil }
 
-func (l *llmRoutine) runConfig(a *App, vals settings.Values) (RunConfig, error) {
-	c, err := a.routineConfig(l.r, vals)
-	return c.RunConfig, err
+func (l *llmRoutine) config(a *App, vals settings.Values, _ string, c *RunConfig) error {
+	rc, err := a.llmConfig(l.r, vals, *c)
+	*c = rc.RunConfig
+	return err
 }
 
 func (l *llmRoutine) tools() []string { return l.r.Tools }

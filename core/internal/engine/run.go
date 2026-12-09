@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
@@ -286,12 +287,9 @@ func (a *App) subjectFor(x *Hook, name string) (subject, bool) {
 	if x != nil {
 		return x.subject(), true
 	}
-	if name != "" {
-		for _, s := range stores {
-			if s.record != nil && s.Exists(a.Layout, name) {
-				kind, hook := s.record(a.Layout, name)
-				return subject{name: name, kind: kind, hook: hook}, true
-			}
+	for _, s := range stores {
+		if name != "" && slices.Contains(runGroups, s.Group) && s.Exists(a.Layout, name) {
+			return s.subject(name, s.kindAt(a.Layout, name)), true
 		}
 	}
 	return subject{name: name, kind: KindLLM}, false

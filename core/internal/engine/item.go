@@ -75,7 +75,8 @@ type Store struct {
 	add func(a *App, name, from string, replace bool) (string, error)
 	// deleted says the one named name, whose file was path, is deleted.
 	deleted func(l Layout, name, path string) string
-	record  func(l Layout, name string) (Kind, bool)
+	kindOf  func(l Layout, name string) Kind
+	dataDir func(l Layout, name string) string
 	// required: settings can't be listed without its folder, and what of it
 	// doesn't load is warned about (a routine's or a program's).
 	required bool
@@ -86,6 +87,26 @@ func (s *Store) Exists(l Layout, name string) bool {
 	info, err := os.Stat(s.path(l, name))
 	return err == nil && (s.ext != "" || info.IsDir())
 }
+
+func (s *Store) kindAt(l Layout, name string) Kind {
+	if s.kindOf != nil {
+		return s.kindOf(l, name)
+	}
+	return s.Kind
+}
+
+func (s *Store) data(l Layout, name string) string {
+	if s.dataDir == nil {
+		return ""
+	}
+	return s.dataDir(l, name)
+}
+
+func (s *Store) subject(name string, kind Kind) subject {
+	return subject{name: name, kind: kind, hook: s.Group == GroupHooks}
+}
+
+var runGroups = []string{GroupRoutines, GroupHooks}
 
 // path is the file or folder of the one named name.
 func (s *Store) path(l Layout, name string) string { return filepath.Join(s.dir(l), name+s.ext) }
@@ -130,7 +151,7 @@ func folderLoad[T any](s *Store, f func(string) programs.Folder[T], item func(l 
 // The stores, in the order a name in more than one is reported, found and
 // deleted: a program before an LLM routine.
 var (
-	programStore = &Store{Noun: "program", Group: GroupRoutines, Kind: KindProgram, required: true, dir: Layout.Programs,
+	programStore = &Store{Noun: "program", Group: GroupRoutines, Kind: KindProgram, required: true, dir: Layout.Programs, dataDir: Layout.ProgramData,
 		remove: folderRemove(programs.In),
 		taken:  "a program named %q already exists", clash: ": delete one (neither runs until then)",
 		deleted: func(l Layout, name, _ string) string {
@@ -143,7 +164,7 @@ var (
 		deleted: func(_ Layout, name, path string) string {
 			return fmt.Sprintf("Deleted %s (%s) and its settings.", name, path)
 		}}
-	hookStore = &Store{Noun: "hook", Group: GroupHooks, Kind: KindLLM, dir: Layout.Hooks,
+	hookStore = &Store{Noun: "hook", Group: GroupHooks, Kind: KindLLM, dir: Layout.Hooks, dataDir: Layout.HookData,
 		remove: folderRemove(hooks.In), taken: "a hook named %q already exists",
 		deleted: func(_ Layout, name, _ string) string {
 			return fmt.Sprintf("Deleted the hook %s and its settings.", name)
@@ -157,13 +178,11 @@ var (
 )
 
 func init() {
-	programStore.record = func(Layout, string) (Kind, bool) { return KindProgram, false }
-	llmStore.record = func(Layout, string) (Kind, bool) { return KindLLM, false }
-	hookStore.record = func(l Layout, name string) (Kind, bool) {
+	hookStore.kindOf = func(l Layout, name string) Kind {
 		if _, err := os.Stat(filepath.Join(l.Hooks(), name, hooks.DescriptionFile)); err == nil {
-			return KindProgram, true
+			return KindProgram
 		}
-		return KindLLM, true
+		return KindLLM
 	}
 	llmStore.notFound, programStore.notFound = noRoutine, noRoutine
 	hookStore.notFound = func(a *App, name string, have []string) error {
@@ -357,7 +376,7 @@ func (a *App) FindAny(name string) (*Hook, error) {
 
 func (a *App) runnables() ([]*Hook, error) {
 	var out []*Hook
-	for _, g := range []string{GroupRoutines, GroupHooks} {
+	for _, g := range runGroups {
 		items, _, err := a.group(g)
 		if err != nil {
 			return nil, err

@@ -25,7 +25,7 @@ func planFixture(t *testing.T) (a *App, now time.Time) {
 	record := func(name string, occ occurrence.Occurrence, outcome runstatus.Outcome) {
 		t.Helper()
 		started := occ.At.Add(time.Minute)
-		recordRun(a, nil, name, occ, runstatus.Run{StartedAt: started, FinishedAt: &started, Outcome: outcome}, nil)
+		record(a, name, occ, runstatus.Run{StartedAt: started, FinishedAt: &started, Outcome: outcome})
 	}
 
 	// Hourly, standing alone: failures, a stop, successes, a pause, a run

@@ -188,10 +188,9 @@ func newHooksListCmd() *cobra.Command {
 // with its settings are warned about.
 func hookInfo(cmd *cobra.Command, a *engine.App, status *runstatus.Status, x *engine.Hook) HookInfo {
 	c, err := a.RunConfig(x)
-	row := HookInfo{Name: x.Name(), Kind: x.Kind().Written(), Path: x.Path(), Description: x.Description(), Batch: x.Trigger.Batches(),
-		Permissions: a.Permissions(x)}
-	if on := x.Trigger.Listens(); on != nil {
-		row.On = a.LabeledOn(*on)
+	row := HookInfo{Name: x.Name(), Kind: x.Kind().Written(), Path: x.Path(), Description: x.Description(), Permissions: a.Permissions(x)}
+	if ap, _ := a.Approval(x); ap.Trigger != nil {
+		row.On, row.Batch = *onOf(a, ap.Trigger), ap.Trigger.Batch
 	}
 	if err != nil {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s: %v\n", x.Name(), err)
