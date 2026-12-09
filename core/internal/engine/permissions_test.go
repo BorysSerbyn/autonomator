@@ -87,7 +87,7 @@ func permApp(t *testing.T, config string, plugins ...pluginapi.Plugin) *App {
 	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	a, err := Load(path, plugins, secrets.NewMemory())
+	a, err := load(path, plugins, secrets.NewMemory())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,11 +111,11 @@ func writePrompt(t *testing.T, a *App, name, front string) Runnable {
 
 func (a *App) reloaded(t *testing.T) *App {
 	t.Helper()
-	b, err := Load(a.Layout.Config(), a.Plugins.List, a.Plugins.Secrets)
+	b, err := load(a.Layout.Config(), a.Plugins.List, a.Plugins.Secrets)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.Plugins.Apps = a.Plugins.Apps
+	b.Plugins.Apps = a.Plugins.Apps // its fakes
 	return b
 }
 

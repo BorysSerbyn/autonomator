@@ -58,7 +58,7 @@ func loadWith(t *testing.T, yaml string, plugins ...pluginapi.Plugin) (*App, err
 	if err := os.WriteFile(path, []byte(yaml), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return Load(path, plugins, secrets.NewMemory())
+	return load(path, plugins, secrets.NewMemory())
 }
 
 func TestConfigCannotShadowInProcessPlugin(t *testing.T) {
@@ -103,7 +103,7 @@ func TestRunReach(t *testing.T) {
 			return s, nil
 		}}}
 	}
-	a, err := Load(filepath.Join(t.TempDir(), "config.yaml"), []pluginapi.Plugin{probe("outer", "inner"), probe("inner", "")}, secrets.NewMemory())
+	a, err := load(filepath.Join(t.TempDir(), "config.yaml"), []pluginapi.Plugin{probe("outer", "inner"), probe("inner", "")}, secrets.NewMemory())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func TestRunReach(t *testing.T) {
 
 func TestRoutineEnvironmentRules(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	a, err := Load(cfg, []pluginapi.Plugin{
+	a, err := load(cfg, []pluginapi.Plugin{
 		{Name: "noop", InProcess: &pluginapi.InProcess{Serve: func(pluginapi.Host) (*sdk.Server, error) { return nil, nil }}},
 		{Name: "remote", External: &pluginapi.ServerSpec{URL: "https://example.com/mcp"}},
 	}, secrets.NewMemory())

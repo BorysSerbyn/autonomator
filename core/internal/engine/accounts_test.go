@@ -32,7 +32,7 @@ func loadAccounts(t *testing.T, yaml string, store secrets.Store, plugins ...plu
 	if err := os.WriteFile(path, []byte(yaml), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	a, err := Load(path, plugins, store)
+	a, err := load(path, plugins, store)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestAccountsThatCantBe(t *testing.T) {
 	} {
 		path := filepath.Join(t.TempDir(), "config.yaml")
 		_ = os.WriteFile(path, []byte(cfg), 0o600)
-		if _, err := Load(path, []pluginapi.Plugin{chatPlugin()}, secrets.NewMemory()); err == nil {
+		if _, err := load(path, []pluginapi.Plugin{chatPlugin()}, secrets.NewMemory()); err == nil {
 			t.Errorf("%s loaded", what)
 		}
 	}

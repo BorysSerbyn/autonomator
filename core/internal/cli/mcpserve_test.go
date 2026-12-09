@@ -38,7 +38,11 @@ var testSecrets = enginetest.Secrets
 
 // loadTest loads the app as commands do, with plugins and the test secrets.
 func loadTest(cfg string, plugins []pluginapi.Plugin) (*engine.App, error) {
-	return engine.Load(cfg, plugins, testSecrets)
+	a, err := engine.Load(cfg, plugins, testSecrets)
+	if err == nil {
+		a.Plugins.Apps = enginetest.NoApps
+	}
+	return a, err
 }
 
 func TestMain(m *testing.M) {
