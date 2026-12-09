@@ -86,7 +86,7 @@ func TestParsePermissions(t *testing.T) {
 func TestAddCopies(t *testing.T) {
 	store := filepath.Join(t.TempDir(), "programs")
 	desc := source(t, "executable: ./prog\nwrites: false\n", "echo original\n")
-	p, err := Add(store, "hello", desc, false)
+	p, err := In(store).Add("hello", desc, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,23 +98,23 @@ func TestAddCopies(t *testing.T) {
 	if after, _ := Checksum(p.Executable); after != before {
 		t.Fatal("the copy changed with the original")
 	}
-	if _, err := Add(store, "hello", desc, false); err == nil {
+	if _, err := In(store).Add("hello", desc, false); err == nil {
 		t.Fatal("added over an existing program")
 	}
-	if _, err := Add(store, "other", desc, true); err == nil {
+	if _, err := In(store).Add("other", desc, true); err == nil {
 		t.Fatal("updated a program that doesn't exist")
 	}
-	if p, err = Add(store, "hello", desc, true); err != nil {
+	if p, err = In(store).Add("hello", desc, true); err != nil {
 		t.Fatal(err)
 	}
 	if after, _ := Checksum(p.Executable); after == before {
 		t.Fatal("an update didn't copy the new executable")
 	}
-	set, err := Load(store)
-	if err != nil || len(set.Programs) != 1 || len(set.Errors) != 0 {
+	set, err := In(store).Load()
+	if err != nil || len(set.Items) != 1 || len(set.Errors) != 0 {
 		t.Fatalf("%+v %v", set, err)
 	}
-	if _, err := Delete(store, "hello"); err != nil || Exists(store, "hello") {
+	if _, err := In(store).Delete("hello"); err != nil || In(store).Exists("hello") {
 		t.Fatalf("delete: %v", err)
 	}
 }
@@ -123,14 +123,14 @@ func TestAddRefusesWhatCantRun(t *testing.T) {
 	store := t.TempDir()
 	desc := source(t, "executable: ./prog\nwrites: false\n", "true\n")
 	_ = os.Chmod(filepath.Join(filepath.Dir(desc), "prog"), 0o644)
-	if _, err := Add(store, "x", desc, false); err == nil || !strings.Contains(err.Error(), "chmod") {
+	if _, err := In(store).Add("x", desc, false); err == nil || !strings.Contains(err.Error(), "chmod") {
 		t.Fatalf("added a file that can't run: %v", err)
 	}
 	missing := source(t, "executable: ./nothing\nwrites: false\n", "true\n")
-	if _, err := Add(store, "x", missing, false); err == nil {
+	if _, err := In(store).Add("x", missing, false); err == nil {
 		t.Fatal("added a missing executable")
 	}
-	if Exists(store, "x") {
+	if In(store).Exists("x") {
 		t.Fatal("a failed add left a program behind")
 	}
 }

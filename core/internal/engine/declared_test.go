@@ -42,8 +42,7 @@ func TestAHookPicksFromItsWatchersEvents(t *testing.T) {
 	if a.CheckOn(hooks.On{Watcher: "nav-keys", Type: "key.end"}) != nil || a.CheckOn(hooks.On{Watcher: "nowhere", Type: "x"}) != nil {
 		t.Fatal("a declared type, or a missing watcher, refused")
 	}
-	all, _, _ := a.Hooks()
-	evs := WatcherEvents(w, all)
+	evs := WatcherEvents(w, a.HooksOn()[w.Name])
 	if len(evs) != 2 || evs[0].Type != "key.home" || !slices.Equal(evs[0].Hooks, []string{"on-any"}) ||
 		evs[1].Label != "End key pressed" || !slices.Equal(evs[1].Hooks, []string{"on-any", "on-end"}) {
 		t.Fatalf("%+v", evs)
@@ -67,7 +66,7 @@ func TestAHookPicksFromItsWatchersEvents(t *testing.T) {
 	if err := os.WriteFile(desc, []byte("executable: ./watch\nmode: stream\nevents:\n  key.home: Home pressed\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := watchers.Add(a.Layout.Watchers(), "nav-keys", desc, true); err != nil {
+	if _, err := watchers.In(a.Layout.Watchers()).Add("nav-keys", desc, true); err != nil {
 		t.Fatal(err)
 	}
 	rd := a.Assess(x)

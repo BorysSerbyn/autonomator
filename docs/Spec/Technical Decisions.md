@@ -847,6 +847,13 @@ Watchers run in the scheduler's daemon, not a process of their own: one process 
 - **A hook daemon of its own**: a second process to start, keep alive and quit, a second writer of run status and history, and a second place to handle sleep
 - **Moving the scheduler first**: rewriting what was just fixed, before anything needs it
 
+## Decision: one Item and Store for everything installed
+Routines, programs, hooks and watchers each had their own load, exists, add, delete, enabled key, trust check and settings prefix, copied per kind and branched on by name in the engine and the CLI. Each is now an `engine.Item` kept by an `engine.Store` (its folder, its group, which is also its command and settings prefix, and what's said when a name is missing or taken), and the files of the three folder kinds are one `programs.Folder[T]`. Deleting, enabling, reviewing and trusting, settings, name clashes and sign-ins are written once over the stores. A watcher stays an Item only: it never runs as a routine or a hook, so it isn't a `Runnable`; supervising watchers and their state file is `watchers.Runner`'s, a hook's batches are `hooks`' and its rate `dispatch.Limiter`'s, so the daemon's event side only wires them together. `Layout.SettingsStore` is on the layout, not the app, so `settings` still works when the config doesn't load. A name in both the programs and routines folders (files made by hand) is the program's first, as before: the stores are ordered program, LLM routine, hook, watcher.
+
+### Rejected
+- **A watcher as a Runnable**: it has no run, history or turn; every Runnable method would be a stub
+- **An interface per operation** (Deletable, Enableable, …): every kind implements all of them, so it's one type with more names
+
 ## Decision: an event is acted on at most once
 A watcher may print an event again (a poll's window overlapping the last one, a stream restarted), and the daemon may restart between printing and acting. Each watcher's cursor and the IDs of the events it has printed (for 7 days, at most 5000) are saved before an event is handed to its hooks, as the scheduler marks an occurrence handled before running it: a crash can lose an event's run, never repeat one. A poll that fails keeps its events and cursor out, so the next poll gets them again.
 

@@ -5,12 +5,9 @@ import (
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
-	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/signin"
-	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
 // Forget forgets the credentials of the sign-in named name, if any
@@ -68,30 +65,16 @@ func (a *App) SignIns() *signin.Set {
 		}
 		out = append(out, s)
 	}
-	own := func(kind, name string, secs []programs.Secret) {
-		if len(secs) > 0 {
-			s := signin.SignIn{Name: name, Kind: kind}
-			for _, sec := range secs {
-				s.Secrets = append(s.Secrets, programSecret(kind, name, sec))
+	for _, st := range stores {
+		items, _, _ := st.load(a.Layout)
+		for _, x := range items {
+			if secs := x.secrets(); len(secs) > 0 {
+				s := signin.SignIn{Name: x.Name(), Kind: st.Noun}
+				for _, sec := range secs {
+					s.Secrets = append(s.Secrets, programSecret(st.Noun, x.Name(), sec))
+				}
+				out = append(out, s)
 			}
-			out = append(out, s)
-		}
-	}
-	if set, err := programs.Load(a.Layout.Programs()); err == nil {
-		for _, p := range set.Programs {
-			own("program", p.Name, p.Secrets)
-		}
-	}
-	if set, err := hooks.Load(a.Layout.Hooks()); err == nil {
-		for _, h := range set.Hooks {
-			if h.Program != nil {
-				own("hook", h.Name, h.Program.Secrets)
-			}
-		}
-	}
-	if set, err := watchers.Load(a.Layout.Watchers()); err == nil {
-		for _, w := range set.Watchers {
-			own("watcher", w.Name, w.Program.Secrets)
 		}
 	}
 	for i := range out {

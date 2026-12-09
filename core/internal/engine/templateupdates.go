@@ -11,14 +11,11 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
-	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
 // Template updates: what I installed from a template is recorded
@@ -97,36 +94,25 @@ func (a *App) RecordInstall(name string, t templates.Template, values map[string
 // ForgetInstall forgets name's install record: it was deleted.
 func (a *App) ForgetInstall(name string) error { return a.installStore().Forget(name) }
 
-// installed reports whether one of kind named name is there.
+// installed reports whether one of kind (a store's noun) named name is
+// there.
 func (a *App) installed(kind, name string) bool {
-	switch kind {
-	case templates.KindRoutine:
-		_, err := os.Stat(filepath.Join(a.Layout.Routines(), name+routines.Ext))
-		return err == nil
-	case templates.KindProgram:
-		return programs.Exists(a.Layout.Programs(), name)
-	case templates.KindHook:
-		return hooks.Exists(a.Layout.Hooks(), name)
-	case templates.KindWatcher:
-		return watchers.Exists(a.Layout.Watchers(), name)
-	}
-	return false
+	s := storeOf(kind)
+	return s != nil && s.Exists(a.Layout, name)
 }
 
 // installedHash is the hash of what's installed as name: a routine's file,
 // or every file in a program's, hook's or watcher's folder.
 func (a *App) installedHash(kind, name string) (string, error) {
-	switch kind {
-	case templates.KindRoutine:
-		return templates.FileHash(filepath.Join(a.Layout.Routines(), name+routines.Ext))
-	case templates.KindProgram:
-		return dirHash(filepath.Join(a.Layout.Programs(), name))
-	case templates.KindHook:
-		return dirHash(filepath.Join(a.Layout.Hooks(), name))
-	case templates.KindWatcher:
-		return dirHash(filepath.Join(a.Layout.Watchers(), name))
+	s := storeOf(kind)
+	if s == nil {
+		return "", fmt.Errorf("%q isn't a kind of template", kind)
 	}
-	return "", fmt.Errorf("%q isn't a kind of template", kind)
+	path := s.path(a.Layout, name)
+	if info, err := os.Stat(path); err == nil && info.IsDir() {
+		return dirHash(path)
+	}
+	return templates.FileHash(path)
 }
 
 // dirHash hashes the files in dir (hidden ones aside), each by its path in
@@ -511,7 +497,7 @@ func (a *App) OverrideFromTemplates(ctx context.Context, names []string, log io.
 
 // override replaces name with t, filled in with rec's values.
 func (a *App) override(ctx context.Context, name string, t templates.Template, rec installs.Record, log io.Writer) (Overridden, error) {
-	trusted, err := a.trustedNow(t.Kind, name)
+	trusted, err := a.trustedNow(name)
 	if err != nil {
 		return Overridden{}, err
 	}
@@ -534,20 +520,16 @@ func (a *App) override(ctx context.Context, name string, t templates.Template, r
 		if err != nil {
 			return Overridden{}, err
 		}
-		switch t.Kind {
-		case templates.KindProgram:
-			_, err = a.AddProgram(name, desc, true)
-		case templates.KindHook:
-			_, err = a.AddHook(name, desc, true)
-		case templates.KindWatcher:
-			_, err = a.AddWatcher(name, desc, true)
+		s := storeOf(t.Kind)
+		if s == nil || s.add == nil {
+			return Overridden{}, fmt.Errorf("%q isn't a kind of folder template", t.Kind)
 		}
-		if err != nil {
+		if _, err := s.add(a, name, desc, true); err != nil {
 			return Overridden{}, err
 		}
 	}
 	if trusted {
-		if err := a.trustNow(t.Kind, name); err != nil {
+		if err := a.trustNow(name); err != nil {
 			return Overridden{}, fmt.Errorf("it's replaced, but trusting it again failed: %w", err)
 		}
 	}
@@ -563,16 +545,8 @@ func (a *App) override(ctx context.Context, name string, t templates.Template, r
 }
 
 // trustedNow reports whether what's installed as name is trusted as it is.
-func (a *App) trustedNow(kind, name string) (bool, error) {
-	if kind == templates.KindWatcher {
-		w, err := a.FindWatcher(name)
-		if err != nil {
-			return false, err
-		}
-		why, err := a.WatcherUntrusted(w)
-		return why == "", err
-	}
-	x, err := a.FindAny(name)
+func (a *App) trustedNow(name string) (bool, error) {
+	x, err := a.FindItem(name)
 	if err != nil {
 		return false, err
 	}
@@ -581,15 +555,8 @@ func (a *App) trustedNow(kind, name string) (bool, error) {
 }
 
 // trustNow trusts what's installed as name, as it is now.
-func (a *App) trustNow(kind, name string) error {
-	if kind == templates.KindWatcher {
-		w, err := a.FindWatcher(name)
-		if err != nil {
-			return err
-		}
-		return a.TrustWatcher(w)
-	}
-	x, err := a.FindAny(name)
+func (a *App) trustNow(name string) error {
+	x, err := a.FindItem(name)
 	if err != nil {
 		return err
 	}

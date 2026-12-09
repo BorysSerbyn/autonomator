@@ -16,7 +16,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/schedule"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
@@ -251,8 +250,7 @@ func trustRunnable(cmd *cobra.Command, a *engine.App, x engine.Runnable, yes, ch
 		done = append(done, "Trusted its watcher "+out.Watcher.Name)
 	}
 	if resuming {
-		st := settings.Store{Path: a.Layout.Config(), Extra: x.Settings()}
-		if _, err := st.Set(enabledKey(x), "true"); err != nil {
+		if err := a.SetEnabled(x, true); err != nil {
 			return err
 		}
 		out.Resumed = true
@@ -310,17 +308,6 @@ func permissionStateText(s permissions.Status) string {
 	default:
 		return "not checked yet (the scheduler checks it)"
 	}
-}
-
-// enabledKey is the key of x's enabled setting: routines.<name>.enabled, or
-// a hook's hooks.<name>.enabled.
-func enabledKey(x engine.Runnable) string {
-	for _, s := range x.Settings() {
-		if strings.HasSuffix(s.Key, ".enabled") {
-			return s.Key
-		}
-	}
-	return "routines." + x.Name() + ".enabled"
 }
 
 // describeSurface prints what a routine can reach, writes first.
@@ -438,11 +425,11 @@ func hookReview(cmd *cobra.Command, a *engine.App, h hooks.Hook, out *TrustOutpu
 func hookWatcher(a *engine.App, name string) *WatcherTrust {
 	r := a.HookWatcherReview(name)
 	wt := &WatcherTrust{Name: name, Trusted: r.Trusted, Untrusted: r.Untrusted, Changes: r.Changes, review: &r}
-	if r.Watcher != nil {
-		info := watcherInfo(a, *r.Watcher, []engine.Runnable{})
-		wt.Description, wt.Mode = info.Description, info.Mode
-		wt.Program = &ProgramInfo{Executable: info.Executable, Checksum: info.Checksum, Args: info.Args, Secrets: info.Secrets}
-		wt.Events = info.Events
+	if w := r.Watcher; w != nil {
+		wt.Description, wt.Mode, wt.Program = w.Description, w.Mode, programInfo(a, w.Program)
+		if w.Declared() {
+			wt.Events = engine.WatcherEvents(*w, nil)
+		}
 	}
 	return wt
 }

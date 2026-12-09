@@ -9,7 +9,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 // Programs are routines that run an executable. Adding one, as trusting
@@ -43,27 +42,4 @@ func addProgram(cmd *cobra.Command, a *engine.App, name string, src sourceFlags,
 		}
 	}
 	return emit(cmd, out, text)
-}
-
-// deleteProgram deletes a program's copy, settings, trust and secrets; its
-// run history and data folder are kept.
-func deleteProgram(cmd *cobra.Command, a *engine.App, name string) error {
-	signIns := a.SignIns()
-	keys := signIns.Keys(name, "program")
-	path, err := programs.Delete(a.Layout.Programs(), name)
-	if err != nil {
-		return err
-	}
-	_ = a.ForgetInstall(name) // a record left behind only makes a later one of its name look installed from it
-	if err := (settings.Store{Path: a.Layout.Config()}).ResetPrefix("routines." + name + "."); err != nil {
-		return fmt.Errorf("deleted %s, but its settings remain: %w", path, err)
-	}
-	if err := a.TrustStore().Forget(name); err != nil {
-		return fmt.Errorf("deleted %s, but not its trust: %w", path, err)
-	}
-	if err := signIns.Delete(keys); err != nil {
-		return fmt.Errorf("deleted %s, but not its secrets: %w", path, err)
-	}
-	return emit(cmd, RoutineChange{Routine: name, Kind: engine.KindProgram.Written(), Path: path},
-		fmt.Sprintf("Deleted the program %s and its settings (its data folder %s is kept).", name, a.Layout.ProgramData(name)))
 }

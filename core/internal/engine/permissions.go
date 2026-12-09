@@ -16,9 +16,9 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
-	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
 // Permissions are what the OS must allow before something can work, known
@@ -43,12 +43,11 @@ var (
 	permissionPane       = sysenv.PermissionPane
 )
 
-// Kinds of what declares a permission (PermissionSource.Kind).
+// Kinds of what declares a permission (PermissionSource.Kind), besides a
+// program's kind (programs.Kind*).
 const (
 	SourcePlugin  = "plugin"
-	SourceProgram = "program"
-	SourceHook    = "hook"
-	SourceWatcher = "watcher"
+	SourceWatcher = programs.KindWatcher
 )
 
 // PermissionSource is what declares a permission something needs: a plugin
@@ -116,11 +115,6 @@ func (a *App) serverNeeds(servers []string) []need {
 	return out
 }
 
-// watcherNeeds are what a watcher declares.
-func watcherNeeds(w watchers.Watcher) []need {
-	return needsOf(w.Program.Permissions, PermissionSource{SourceWatcher, w.Name})
-}
-
 // permissionNames are the permissions among needs, sorted, each once.
 func permissionNames(ns []need) []string {
 	var out []string
@@ -171,14 +165,9 @@ func (a *App) permissionNeed(name string, state *permissions.State, by []Permiss
 }
 
 // Permissions are what x needs before it can work: what the plugins a
-// prompt uses declare, a program's own, and a hook's action's and its
-// watcher's.
-func (a *App) Permissions(x Runnable) []PermissionNeed { return a.merged(x.needs(a)) }
-
-// WatcherPermissions are what a watcher declares.
-func (a *App) WatcherPermissions(w watchers.Watcher) []PermissionNeed {
-	return a.merged(watcherNeeds(w))
-}
+// prompt uses declare, a program's or a watcher's own, and a hook's
+// action's and its watcher's.
+func (a *App) Permissions(x Item) []PermissionNeed { return a.merged(x.needs(a)) }
 
 // blocked reports whether any of needs keeps what needs it from running.
 func blocked(needs []PermissionNeed) bool { return slices.ContainsFunc(needs, PermissionNeed.Blocks) }
@@ -266,21 +255,9 @@ func (a *App) RecordPermissions(now time.Time) ([]string, error) {
 // needs, by name. One that doesn't load is left out.
 func (a *App) allNeeds() map[string][]string {
 	out := map[string][]string{}
-	add := func(name string, ns []need) { out[name] = permissionNames(ns) }
-	if all, _, err := a.All(); err == nil {
-		for _, x := range all {
-			add(x.Name(), x.needs(a))
-		}
-	}
-	if all, _, err := a.Hooks(); err == nil {
-		for _, x := range all {
-			add(x.Name(), x.needs(a))
-		}
-	}
-	if ws, _, err := a.Watchers(); err == nil {
-		for _, w := range ws {
-			add(w.Name, watcherNeeds(w))
-		}
+	all, _ := a.items()
+	for _, x := range all {
+		out[x.Name()] = permissionNames(x.needs(a))
 	}
 	return out
 }
@@ -302,7 +279,7 @@ func recordPermissions(a *App, ev *events, now time.Time) {
 	if err := runstatus.ResetHealth(a.Layout.RunStatus(), changed, now); err != nil {
 		logf("run status: %v", err)
 	}
-	ev.permissionsChanged(changed)
+	ev.runner.ClearErrors(changed)
 }
 
 // PermissionsProbeEnv makes the app's binary, when it's set in its environment, print
@@ -516,14 +493,6 @@ func servePermissionRequests(ctx context.Context, a *App, ev *events, reload fun
 	}
 }
 
-// Kinds of what needs a permission (PermissionUse.Kind).
-const (
-	UseRoutine = "routine"
-	UseProgram = "program"
-	UseHook    = "hook"
-	UseWatcher = "watcher"
-)
-
 // PermissionUse is something that needs a permission: a routine (LLM), a
 // program, a hook or a watcher.
 type PermissionUse struct {
@@ -555,39 +524,16 @@ type PermissionReport struct {
 // PermissionReport is every permission something installed needs (every
 // permission, with all), with what needs it and what the scheduler found.
 func (a *App) PermissionReport(all bool) (PermissionReport, error) {
+	items, err := a.items()
+	if err != nil {
+		return PermissionReport{}, err
+	}
 	uses := map[string][]PermissionUse{}
-	add := func(kind, name string, enabled bool, ns []need) {
-		for _, n := range a.merged(ns) {
-			uses[n.Permission] = append(uses[n.Permission], PermissionUse{Kind: kind, Name: name, Enabled: enabled, By: n.By})
+	for _, x := range items {
+		on, _ := a.Enabled(x)
+		for _, n := range a.merged(x.needs(a)) {
+			uses[n.Permission] = append(uses[n.Permission], PermissionUse{Kind: x.Store().Noun, Name: x.Name(), Enabled: on, By: n.By})
 		}
-	}
-	routines, _, err := a.All()
-	if err != nil {
-		return PermissionReport{}, err
-	}
-	for _, x := range routines {
-		c, _ := x.runConfig(a)
-		kind := UseRoutine
-		if x.Kind() == KindProgram {
-			kind = UseProgram
-		}
-		add(kind, x.Name(), c.Enabled, x.needs(a))
-	}
-	hooks, _, err := a.Hooks()
-	if err != nil {
-		return PermissionReport{}, err
-	}
-	for _, x := range hooks {
-		c, _ := x.runConfig(a)
-		add(UseHook, x.Name(), c.Enabled, x.needs(a))
-	}
-	ws, _, err := a.Watchers()
-	if err != nil {
-		return PermissionReport{}, err
-	}
-	for _, w := range ws {
-		on, _ := a.WatcherEnabled(w)
-		add(UseWatcher, w.Name, on, watcherNeeds(w))
 	}
 	state := a.PermissionState()
 	out := PermissionReport{Permissions: []PermissionStatus{}}

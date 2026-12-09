@@ -11,6 +11,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -261,7 +262,7 @@ func (a *App) gapOccurrence(g runstatus.Gap) (occurrence.Occurrence, error) {
 		if len(e.Events) == 0 {
 			return occurrence.Occurrence{}, fmt.Errorf("%s: its event wasn't kept", g.Occurrence)
 		}
-		return EventOccurrence(occurrence.CatchUp, e.Events...), nil
+		return hooks.Occurrence(occurrence.CatchUp, e.Events...), nil
 	}
 	return occurrence.New(occurrence.CatchUp, g.At.Local()), nil
 }

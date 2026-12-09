@@ -10,55 +10,23 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
-// settingsStore includes the per-routine settings of every routine on this
-// device, of either kind.
+// settingsStore includes every routine's, program's, hook's and watcher's
+// own settings; those that don't load are warned about.
 func settingsStore(cmd *cobra.Command) (settings.Store, error) {
 	path, err := configPath(cmd)
 	if err != nil {
 		return settings.Store{}, err
 	}
-	layout := engine.LayoutOf(path)
-	set, err := routines.Load(layout.Routines())
-	if err != nil {
-		return settings.Store{}, err
+	st, skipped, err := engine.LayoutOf(path).SettingsStore()
+	for _, b := range skipped {
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: skipping %v\n", b)
 	}
-	progs, err := programs.Load(layout.Programs())
-	if err != nil {
-		return settings.Store{}, err
-	}
-	for _, e := range set.Errors {
-		fmt.Fprintf(cmd.ErrOrStderr(), "warning: skipping %v\n", e)
-	}
-	for _, e := range progs.Errors {
-		fmt.Fprintf(cmd.ErrOrStderr(), "warning: skipping %v\n", e)
-	}
-	st := settings.Store{Path: path}
-	for _, r := range set.Routines {
-		st.Extra = append(st.Extra, r.Settings()...)
-	}
-	for _, p := range progs.Programs {
-		st.Extra = append(st.Extra, p.Settings()...)
-	}
-	// Hooks' and watchers' own: hooks.<hook>.<field>, watchers.<watcher>.enabled.
-	if hs, err := hooks.Load(layout.Hooks()); err == nil {
-		for _, h := range hs.Hooks {
-			st.Extra = append(st.Extra, h.Settings()...)
-		}
-	}
-	if ws, err := watchers.Load(layout.Watchers()); err == nil {
-		for _, w := range ws.Watchers {
-			st.Extra = append(st.Extra, settings.WatcherSettings(w.Name)...)
-		}
-	}
-	return st, nil
+	return st, err
 }
 
 // settingScope is the scope a setting's key is in: routines (a routine's),
@@ -84,7 +52,7 @@ func programKey(cmd *cobra.Command, key string) error {
 	name, field, _ := strings.Cut(rest, ".")
 	field, _, _ = strings.Cut(field, ".")
 	path, err := configPath(cmd)
-	if err != nil || !programs.Exists(engine.LayoutOf(path).Programs(), name) || slices.Contains(settings.ProgramFields, field) {
+	if err != nil || !programs.In(engine.LayoutOf(path).Programs()).Exists(name) || slices.Contains(settings.ProgramFields, field) {
 		return nil
 	}
 	return fmt.Errorf("%s is a program: %s is an LLM routine's setting (a program's are %s)", name, field, strings.Join(settings.ProgramFields, ", "))
@@ -126,7 +94,7 @@ func newSettingsCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				prefix := strings.TrimSuffix(enabledKey(x), "enabled")
+				prefix := x.Store().Key(x.Name(), "")
 				kept := all[:0]
 				for _, s := range all {
 					if strings.HasPrefix(s.Key, prefix) {

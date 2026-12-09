@@ -245,7 +245,7 @@ func TestProgramTrust(t *testing.T) {
 	src := filepath.Join(t.TempDir(), programs.DescriptionFile)
 	_ = os.WriteFile(filepath.Join(filepath.Dir(src), "prog"), []byte("#!/bin/sh\ntrue\n"), 0o755)
 	_ = os.WriteFile(src, []byte("executable: ./prog\nwrites: true\n"), 0o600)
-	if _, err := programs.Add(a.Layout.Programs(), "other", src, true); err != nil {
+	if _, err := programs.In(a.Layout.Programs()).Add("other", src, true); err != nil {
 		t.Fatal(err)
 	}
 	y, _ := a.Find("other")
@@ -262,7 +262,7 @@ func TestProgramRunsItsCopy(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(src, "prog"), []byte("#!/bin/sh\necho original\n"), 0o755)
 	_ = os.WriteFile(filepath.Join(src, programs.DescriptionFile), []byte("executable: ./prog\nwrites: false\n"), 0o600)
 	_ = a.InitTrust()
-	if _, err := programs.Add(a.Layout.Programs(), "hello", filepath.Join(src, programs.DescriptionFile), false); err != nil {
+	if _, err := programs.In(a.Layout.Programs()).Add("hello", filepath.Join(src, programs.DescriptionFile), false); err != nil {
 		t.Fatal(err)
 	}
 	x, _ := a.Find("hello")

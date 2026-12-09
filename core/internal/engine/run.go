@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -226,7 +227,7 @@ func saveRun(a *App, name string, occ occurrence.Occurrence, run runstatus.Run, 
 	e := history.Entry{
 		ID: run.ID, Routine: name, Kind: a.kindOf(name).Written(), Trigger: occ.Trigger, TriggerID: occ.ID, For: run.For,
 		SessionID: run.SessionID, Folder: run.Folder, StartedAt: run.StartedAt, FinishedAt: run.FinishedAt,
-		Outcome: run.Outcome, Reason: run.Reason, Hook: a.IsHook(name), Events: occurrenceEvents(occ),
+		Outcome: run.Outcome, Reason: run.Reason, Hook: a.IsHook(name), Events: hooks.EventsOf(occ),
 		Occurrence: occurrenceOf(occ),
 	}
 	if res != nil {
@@ -250,7 +251,7 @@ func afterRecord(a *App, name string, cfg *RunConfig) {
 // occurrenceOf is the occurrence a run is for, as history records it: a
 // hook's event, else its time.
 func occurrenceOf(occ occurrence.Occurrence) string {
-	if o := history.EventOccurrence(occurrenceEvents(occ)); o != "" {
+	if o := history.EventOccurrence(hooks.EventsOf(occ)); o != "" {
 		return o
 	}
 	return occurrence.Key(occ.At)

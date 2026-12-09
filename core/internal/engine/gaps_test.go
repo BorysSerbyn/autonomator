@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/scheduler"
@@ -164,9 +165,12 @@ func TestStaleEventIsAGap(t *testing.T) {
 	}
 	// Part of a batch gone stale waiting: only that part.
 	fresh := watchers.Event{ID: "m2", Watcher: "cal", At: time.Now()}
-	occ := EventOccurrence(occurrence.Event, ev, fresh)
-	kept, ok := keepFresh(occ, time.Minute, time.Now())
-	if stale, dropped := staleOf(occ, kept, ok); !dropped || len(occurrenceEvents(stale)) != 1 || occurrenceEvents(stale)[0].ID != "m1" {
+	occ := hooks.Occurrence(occurrence.Event, ev, fresh)
+	kept, stale := hooks.Split(occ, time.Minute, time.Now())
+	if len(kept) != 1 || kept[0].ID != "m2" {
+		t.Fatalf("fresh part: %+v", kept)
+	}
+	if len(stale) != 1 || stale[0].ID != "m1" {
 		t.Fatalf("stale part: %+v", stale)
 	}
 }
@@ -177,7 +181,7 @@ func TestReprintedEventDoesntReopen(t *testing.T) {
 	a := testApp(t)
 	addHook(t, a, "notes", "hook.yaml", recordingHook+"each-run: stands-alone\n", "cat >/dev/null")
 	ev := watchers.Event{ID: "m1", Type: "meeting.started", Watcher: "cal", At: time.Now().Add(-8 * 24 * time.Hour)}
-	occ := EventOccurrence(occurrence.Event, ev)
+	occ := hooks.Occurrence(occurrence.Event, ev)
 	recordRun(a, "notes", occ, runstatus.Run{StartedAt: ev.At, Outcome: runstatus.OutcomeSuccess}, nil)
 	e := &events{reload: func() (*App, error) { return a, nil }}
 	e.offer(context.Background(), listener{name: "notes", staleness: time.Minute}, ev, time.Now())
@@ -266,7 +270,7 @@ func TestHookGapsFromWhenItStandsAlone(t *testing.T) {
 	}
 	failed := func(id string, at time.Time) {
 		ev := watchers.Event{ID: id, Type: "meeting.started", Watcher: "cal", At: at}
-		recordRun(a, "notes", EventOccurrence(occurrence.Event, ev), runstatus.Run{StartedAt: at, Outcome: runstatus.OutcomeFailed}, nil)
+		recordRun(a, "notes", hooks.Occurrence(occurrence.Event, ev), runstatus.Run{StartedAt: at, Outcome: runstatus.OutcomeFailed}, nil)
 	}
 	now := time.Now()
 	tick(t, a, scheduler.Job{Name: "notes", Enabled: true}, now.Add(-4*time.Hour))

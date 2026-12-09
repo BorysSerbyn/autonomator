@@ -290,7 +290,7 @@ func newRoutinesUpdateCmd() *cobra.Command {
 			"a changed executable or description file takes its trust away. How to write one: `" + product.Command + " guide programs`.",
 		Args: cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			if programs.Exists(a.Layout.Programs(), args[0]) {
+			if programs.In(a.Layout.Programs()).Exists(args[0]) {
 				return addProgram(cmd, a, args[0], src, true)
 			}
 			source, err := src.read(cmd.InOrStdin())
@@ -332,25 +332,11 @@ func newRoutinesDeleteCmd() *cobra.Command {
 			"copy is deleted with its settings, trust and secrets; its run history and data folder are kept.",
 		Args: cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			if programs.Exists(a.Layout.Programs(), args[0]) {
-				return deleteProgram(cmd, a, args[0])
-			}
-			path, err := routines.Delete(a.Layout.Routines(), args[0])
+			d, err := a.Delete(engine.GroupRoutines, args[0])
 			if err != nil {
 				return err
 			}
-			_ = a.ForgetInstall(args[0]) // a record left behind only makes a later one of its name look installed from it
-			if err := (settings.Store{Path: a.Layout.Config()}).ResetPrefix("routines." + args[0] + "."); err != nil {
-				return fmt.Errorf("deleted %s, but its settings remain: %w", path, err)
-			}
-			if err := a.TrustStore().Forget(args[0]); err != nil {
-				return fmt.Errorf("deleted %s, but not its trust: %w", path, err)
-			}
-			if err := a.Memories().Forget(args[0]); err != nil {
-				return fmt.Errorf("deleted %s, but not its memories: %w", path, err)
-			}
-			return emit(cmd, RoutineChange{Routine: args[0], Path: path},
-				fmt.Sprintf("Deleted %s (%s) and its settings.", args[0], path))
+			return emit(cmd, RoutineChange{Routine: args[0], Kind: d.Store.Kind.Written(), Path: d.Path}, d.Text)
 		}),
 	}
 	jsonFlag(cmd.Flags(), RoutineChange{})

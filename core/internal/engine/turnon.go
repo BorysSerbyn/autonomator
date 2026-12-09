@@ -34,27 +34,16 @@ func (a *App) HookWatcherReview(name string) WatcherReview {
 		return r
 	}
 	r.Watcher = &w
-	ap, err := a.WatcherApproval(w)
-	if err != nil {
+	rv, err := a.Review(WatcherItem(w))
+	switch {
+	case err != nil:
 		r.Untrusted = err.Error()
-		return r
-	}
-	f, _, err := a.TrustStore().Load()
-	if err != nil {
-		r.Untrusted = err.Error()
-		return r
-	}
-	if rec, ok := f.Routines[name]; ok {
-		r.Changes = rec.ChangesTo(ap)
-		r.Trusted = rec.Approves(ap)
-		if !r.Trusted {
-			r.Untrusted = "changed since it was trusted"
-		}
-	} else {
-		r.Untrusted = "not trusted yet"
-	}
-	if !r.Trusted {
-		r.Approval = &ap
+	case !rv.Known:
+		r.Untrusted, r.Approval = "not trusted yet", &rv.Approval
+	case !rv.Trusted:
+		r.Untrusted, r.Changes, r.Approval = "changed since it was trusted", rv.Changes, &rv.Approval
+	default:
+		r.Changes, r.Trusted = rv.Changes, true
 	}
 	return r
 }
@@ -69,20 +58,19 @@ type SignInNeed struct {
 // servers', its own secrets' (a program's or a hook's), and its hook's
 // watcher's.
 func (a *App) SignInsNeeded(x Runnable) []SignInNeed {
-	wanted := []SignInNeed{{x.Name(), "program"}}
+	wanted := []SignInNeed{{x.Name(), x.Store().Noun}}
 	if r, _, err := AsRoutine(x, ""); err == nil {
 		for _, s := range r.Servers {
 			wanted = append(wanted, SignInNeed{s, ""})
 		}
 	}
 	if h, ok := AsHook(x); ok {
-		wanted[0].Kind = "hook"
 		if h.Prompt != nil {
 			for _, s := range h.Prompt.Servers {
 				wanted = append(wanted, SignInNeed{s, ""})
 			}
 		}
-		wanted = append(wanted, SignInNeed{h.On.Watcher, "watcher"})
+		wanted = append(wanted, SignInNeed{h.On.Watcher, watcherStore.Noun})
 	}
 	var out []SignInNeed
 	signIns := a.SignIns()

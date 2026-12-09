@@ -256,7 +256,7 @@ func guideValues() map[string]string {
 		"untrustedClose": engine.UntrustedClose,
 		"eventBlock":     engine.EventBlockTag,
 		"loopFactor":     fmt.Sprint(engine.LoopFactor),
-		"maxBackoff":     settings.DurationText(engine.MaxStreamBackoff),
+		"maxBackoff":     settings.DurationText(watchers.MaxStreamBackoff),
 	}
 }
 

@@ -3,8 +3,6 @@ package engine
 import (
 	"fmt"
 	"os"
-	"strings"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -20,104 +18,75 @@ import (
 // app's copy; it runs while it's trusted, not paused, and a hook that's on
 // listens to it.
 
-// Watchers are every watcher, and those that don't load. A name a routine or
-// a hook has too is broken for the watcher.
-func (a *App) Watchers() ([]watchers.Watcher, []Broken, error) {
-	set, err := watchers.Load(a.Layout.Watchers())
-	if err != nil {
-		return nil, nil, err
-	}
-	var out []watchers.Watcher
-	var broken []Broken
-	for _, e := range set.Errors {
-		broken = append(broken, Broken{Kind: KindProgram, Name: e.Name, Path: e.Path, Err: e.Err})
-	}
-	for _, w := range set.Watchers {
-		if why := a.takenElsewhere(w.Name, "watcher"); why != "" {
-			broken = append(broken, Broken{Kind: KindProgram, Name: w.Name, Path: w.Path, Err: fmt.Errorf("%s", why)})
-			continue
-		}
-		out = append(out, w)
-	}
-	return out, broken, nil
+// watcher is a watcher as an Item.
+type watcher struct{ w watchers.Watcher }
+
+func (w *watcher) Name() string                 { return w.w.Name }
+func (w *watcher) Path() string                 { return w.w.Path }
+func (w *watcher) Description() string          { return w.w.Description }
+func (w *watcher) Source() string               { return w.w.Source }
+func (w *watcher) Settings() []settings.Setting { return w.w.Program.Settings() }
+func (w *watcher) Store() *Store                { return watcherStore }
+func (w *watcher) secrets() []programs.Secret   { return w.w.Program.Secrets }
+func (w *watcher) needs(*App) []need {
+	return needsOf(w.w.Program.Permissions, PermissionSource{SourceWatcher, w.w.Name})
 }
 
-// FindWatcher is the watcher named name.
-func (a *App) FindWatcher(name string) (watchers.Watcher, error) {
-	all, broken, err := a.Watchers()
-	if err != nil {
-		return watchers.Watcher{}, err
-	}
-	for _, w := range all {
-		if w.Name == name {
-			return w, nil
-		}
-	}
-	for _, b := range broken {
-		if b.Name == name {
-			return watchers.Watcher{}, b
-		}
-	}
-	return watchers.Watcher{}, fmt.Errorf("no watcher %q", name)
-}
-
-// WatcherApproval is what trusting a watcher approves: its executable and
-// description file by checksum, its secrets, and the events it declares.
-func (a *App) WatcherApproval(w watchers.Watcher) (trust.Approval, error) {
-	sum, err := programs.Checksum(w.Program.Executable)
+// approval: its executable and description file by checksum, its secrets,
+// and the events it declares.
+func (w *watcher) approval(*App) (trust.Approval, error) {
+	sum, err := programs.Checksum(w.w.Program.Executable)
 	if err != nil {
 		return trust.Approval{}, fmt.Errorf("its executable can't be read: %w", err)
 	}
-	tp := &trust.Program{Executable: sum, Description: programs.ChecksumText(w.Source)}
-	for _, s := range w.Program.Secrets {
+	tp := &trust.Program{Executable: sum, Description: programs.ChecksumText(w.w.Source)}
+	for _, s := range w.w.Program.Secrets {
 		tp.Secrets = append(tp.Secrets, s.Name)
 	}
-	for _, e := range w.Events {
+	for _, e := range w.w.Events {
 		if tp.Events == nil {
 			tp.Events = map[string]string{}
 		}
 		tp.Events[e.Type] = e.Label
 	}
-	return trust.Approval{Watcher: tp, Permissions: w.Program.Permissions}, nil
+	return trust.Approval{Watcher: tp, Permissions: w.w.Program.Permissions}, nil
 }
 
-// TrustWatcher records a watcher as trusted with what it is now.
-func (a *App) TrustWatcher(w watchers.Watcher) error {
-	ap, err := a.WatcherApproval(w)
-	if err != nil {
-		return err
+// Watchers are every watcher, and those that don't load. A name a routine or
+// a hook has too is broken for the watcher.
+func (a *App) Watchers() ([]watchers.Watcher, []Broken, error) {
+	items, broken, err := a.group(GroupWatchers)
+	var out []watchers.Watcher
+	for _, x := range items {
+		out = append(out, x.(*watcher).w)
 	}
-	return a.TrustStore().Trust(map[string]trust.Approval{w.Name: ap}, time.Now())
+	return out, broken, err
+}
+
+// FindWatcher is the watcher named name.
+func (a *App) FindWatcher(name string) (watchers.Watcher, error) {
+	x, err := findAs[*watcher](a, GroupWatchers, name)
+	if err != nil {
+		return watchers.Watcher{}, err
+	}
+	return x.w, nil
 }
 
 // WatcherUntrusted says why a watcher may not run ("" when it may): it was
 // never trusted, or isn't what was.
 func (a *App) WatcherUntrusted(w watchers.Watcher) (string, error) {
-	f, _, err := a.TrustStore().Load()
-	if err != nil {
-		return "", err
-	}
-	rec, ok := f.Routines[w.Name]
-	if !ok {
-		return "not trusted yet", nil
-	}
-	cur, err := a.WatcherApproval(w)
-	if err != nil {
-		return "", err
-	}
-	if rec.Approves(cur) {
-		return "", nil
-	}
-	return "changed since you trusted it: " + strings.Join(rec.ChangesTo(cur), "; "), nil
+	why, _, err := a.untrusted(WatcherItem(w), "changed since you trusted it: %s")
+	return why, err
 }
 
-// WatcherEnabled is whether a watcher isn't paused (watchers.<name>.enabled).
-func (a *App) WatcherEnabled(w watchers.Watcher) (bool, error) {
-	vals, err := (settings.Store{Path: a.Layout.Config(), Extra: settings.WatcherSettings(w.Name)}).Values()
+// WatcherStates is what the daemon last recorded of each watcher, by its
+// name (none: nothing, or it can't be read).
+func (a *App) WatcherStates() map[string]*watchers.WatcherState {
+	st, err := watchers.LoadState(a.Layout.WatcherState())
 	if err != nil {
-		return false, err
+		return nil
 	}
-	return vals.Bool("watchers." + w.Name + ".enabled"), nil
+	return st.Watchers
 }
 
 // watcherInvocation is how a watcher runs: the app's copy, checked against
@@ -137,7 +106,7 @@ func (a *App) watcherInvocation(w watchers.Watcher) (programs.Invocation, error)
 	}
 	vars := map[string]string{}
 	for _, s := range w.Program.Secrets {
-		v, stored, err := signin.Stored(a.Plugins.Secrets, programSecret("watcher", w.Name, s))
+		v, stored, err := signin.Stored(a.Plugins.Secrets, programSecret(w.Program.Kind, w.Name, s))
 		switch {
 		case err != nil:
 			return programs.Invocation{}, fmt.Errorf("its secret %s can't be read: %w", s.Name, err)

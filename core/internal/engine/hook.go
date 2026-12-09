@@ -4,14 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
@@ -44,33 +43,12 @@ type HookConfig struct {
 // Hooks are every hook, sorted by name, and those that don't load. A name
 // a routine or a watcher has too is broken for the hook.
 func (a *App) Hooks() ([]Runnable, []Broken, error) {
-	set, err := hooks.Load(a.Layout.Hooks())
-	if err != nil {
-		return nil, nil, err
-	}
-	partials, err := routines.Load(a.Layout.Routines())
-	if err != nil {
-		return nil, nil, err
-	}
-	var out []Runnable
-	var broken []Broken
-	for _, e := range set.Errors {
-		broken = append(broken, Broken{Kind: KindLLM, Name: e.Name, Path: e.Path, Err: e.Err})
-	}
-	for _, h := range set.Hooks {
-		x := a.hookOf(h, partials)
-		if why := a.takenElsewhere(h.Name, "hook"); why != "" {
-			broken = append(broken, Broken{Kind: x.Kind(), Name: h.Name, Path: h.Path, Err: errors.New(why)})
-			continue
-		}
-		out = append(out, x)
-	}
-	sort.Slice(broken, func(i, j int) bool { return broken[i].Name < broken[j].Name })
-	return out, broken, nil
+	items, broken, err := a.group(GroupHooks)
+	return as[Runnable](items), broken, err
 }
 
 // hookOf is h as a Runnable; set is the routines folder (its partials).
-func (a *App) hookOf(h hooks.Hook, set *routines.Set) *hook {
+func hookOf(h hooks.Hook, set *routines.Set) *hook {
 	x := &hook{h: h}
 	if h.Prompt != nil {
 		if set == nil {
@@ -84,39 +62,17 @@ func (a *App) hookOf(h hooks.Hook, set *routines.Set) *hook {
 }
 
 // FindHook is the hook named name.
-func (a *App) FindHook(name string) (Runnable, error) {
-	all, broken, err := a.Hooks()
-	if err != nil {
-		return nil, err
-	}
-	names := make([]string, 0, len(all))
-	for _, x := range all {
-		if x.Name() == name {
-			return x, nil
-		}
-		names = append(names, x.Name())
-	}
-	for _, b := range broken {
-		if b.Name == name {
-			return nil, b
-		}
-	}
-	if why := a.takenElsewhere(name, "hook"); why != "" {
-		return nil, fmt.Errorf("no hook %q: %s", name, why)
-	}
-	if len(names) == 0 {
-		return nil, fmt.Errorf("no hook %q: there are no hooks", name)
-	}
-	return nil, fmt.Errorf("no hook %q (have: %s)", name, strings.Join(names, ", "))
-}
+func (a *App) FindHook(name string) (Runnable, error) { return findAs[Runnable](a, GroupHooks, name) }
 
-// FindAny is the routine, program or hook named name: what commands that
-// take any of them (pause, resume, trust, stop) find.
-func (a *App) FindAny(name string) (Runnable, error) {
-	if hooks.Exists(a.Layout.Hooks(), name) {
-		return a.FindHook(name)
+// HooksOn are the hooks that listen to each watcher, by its name.
+func (a *App) HooksOn() map[string][]hooks.Hook {
+	all, _, _ := a.Hooks()
+	out := map[string][]hooks.Hook{}
+	for _, x := range all {
+		h := x.(*hook).h
+		out[h.On.Watcher] = append(out[h.On.Watcher], h)
 	}
-	return a.Find(name)
+	return out
 }
 
 // AsHook is x as a hook, when it is one.
@@ -129,7 +85,7 @@ func AsHook(x Runnable) (hooks.Hook, bool) {
 }
 
 // IsHook reports whether a hook has name.
-func (a *App) IsHook(name string) bool { return hooks.Exists(a.Layout.Hooks(), name) }
+func (a *App) IsHook(name string) bool { return hookStore.Exists(a.Layout, name) }
 
 // HookConfig resolves a hook's effective settings.
 func (a *App) HookConfig(x Runnable) (HookConfig, error) {
@@ -156,6 +112,8 @@ func (h *hook) Path() string                 { return h.h.Path }
 func (h *hook) Description() string          { return h.h.Description }
 func (h *hook) Source() string               { return h.h.Source }
 func (h *hook) Settings() []settings.Setting { return h.h.Settings() }
+func (h *hook) Store() *Store                { return hookStore }
+func (h *hook) secrets() []programs.Secret   { return h.action.secrets() }
 
 // runConfig: its action's, with no schedule, and its staleness (how old an
 // event may be).
@@ -222,13 +180,13 @@ type WatcherEvent struct {
 }
 
 // WatcherEvents are the events w declares, in its order, each with the
-// hooks among all that act on it.
-func WatcherEvents(w watchers.Watcher, all []Runnable) []WatcherEvent {
+// hooks among on (those listening to it) that act on it.
+func WatcherEvents(w watchers.Watcher, on []hooks.Hook) []WatcherEvent {
 	out := make([]WatcherEvent, 0, len(w.Events))
 	for _, e := range w.Events {
 		ev := WatcherEvent{Type: e.Type, Label: e.Label, Hooks: []string{}}
-		for _, x := range all {
-			if h, ok := AsHook(x); ok && h.On.Watcher == w.Name && h.On.Matches(e.Type) {
+		for _, h := range on {
+			if h.On.Matches(e.Type) {
 				ev.Hooks = append(ev.Hooks, h.Name)
 			}
 		}
@@ -259,19 +217,17 @@ func (h *hook) problems(a *App) []Problem {
 // is paused, and (failing) one whose polls fail or whose stream keeps ending.
 func (a *App) listening(h hooks.Hook, failing bool) []Problem {
 	w := h.On.Watcher
-	set, err := watchers.Load(a.Layout.Watchers())
-	if err != nil {
-		return []Problem{{Text: err.Error()}}
-	}
-	found, ok := set.Find(w)
-	if !ok {
-		for _, e := range set.Errors {
-			if e.Name == w {
-				return []Problem{{Text: fmt.Sprintf("its watcher %s doesn't load: %v", w, e.Err)}}
-			}
-		}
+	found, err := a.FindWatcher(w)
+	var broken Broken
+	switch {
+	case err == nil:
+	case !watcherStore.Exists(a.Layout, w):
 		return []Problem{{Text: "it listens to " + w + ", which isn't a watcher",
 			Fix: product.Command + " watchers add " + w + " --from <folder>/" + watchers.DescriptionFile}}
+	case errors.As(err, &broken):
+		return []Problem{{Text: fmt.Sprintf("its watcher %s doesn't load: %v", w, broken.Err)}}
+	default:
+		return []Problem{{Text: err.Error()}}
 	}
 	if err := a.CheckOn(h.On); err != nil {
 		return []Problem{{Text: fmt.Sprintf("it listens for %s, which its watcher %s doesn't print (it declares %s)", h.On.Type, w, declaredText(found)),
@@ -285,15 +241,11 @@ func (a *App) listening(h hooks.Hook, failing bool) []Problem {
 		return []Problem{{Text: "its watcher " + w + " isn't trusted (" + why + ")", Watcher: w, Trust: true,
 			Fix: product.Command + " hooks trust " + h.Name + " (it trusts its watcher too)"}}
 	}
-	if on, err := a.WatcherEnabled(found); err == nil && !on {
+	if on, err := a.Enabled(WatcherItem(found)); err == nil && !on {
 		return []Problem{{Text: "its watcher " + w + " is paused", Watcher: w, Fix: product.Command + " watchers resume " + w}}
 	}
-	if failing {
-		if st, err := watchers.LoadState(a.Layout.WatcherState()); err == nil {
-			if ws := st.Watchers[w]; ws != nil && ws.Error != "" {
-				return []Problem{{Text: "its watcher " + w + " is failing: " + ws.Error, Watcher: w}}
-			}
-		}
+	if ws := a.WatcherStates()[w]; failing && ws != nil && ws.Error != "" {
+		return []Problem{{Text: "its watcher " + w + " is failing: " + ws.Error, Watcher: w}}
 	}
 	return nil
 }
@@ -307,7 +259,7 @@ func (h *hook) reaches(a *App) []string { return h.action.reaches(a) }
 func (h *hook) needs(a *App) []need {
 	out := h.action.needs(a)
 	if w, err := a.FindWatcher(h.h.On.Watcher); err == nil {
-		out = append(out, watcherNeeds(w)...)
+		out = append(out, WatcherItem(w).needs(a)...)
 	}
 	return out
 }
@@ -324,58 +276,10 @@ func (h *hook) approval(a *App) (trust.Approval, error) {
 }
 
 func (h *hook) run(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
-	if len(occurrenceEvents(rc.occ)) == 0 {
+	if len(hooks.EventsOf(rc.occ)) == 0 {
 		return &RunResult{Kind: h.Kind()}, errors.New("a hook runs for an event, and this run has none")
 	}
 	return h.action.run(ctx, a, rc)
-}
-
-// MaxBatch is the most events one batch run gets: the latest ones.
-const MaxBatch = 100
-
-// EventOccurrence is a hook's run for events, fired by trig (occurrence.Event,
-// or occurrence.Manual for a sample fired by hand): it's for the latest one's
-// time, and identified by it.
-func EventOccurrence(trig string, evs ...watchers.Event) occurrence.Occurrence {
-	if len(evs) > MaxBatch {
-		evs = evs[len(evs)-MaxBatch:]
-	}
-	last := evs[len(evs)-1]
-	at := last.At
-	for _, e := range evs {
-		if e.At.After(at) {
-			at = e.At
-		}
-	}
-	return occurrence.Occurrence{Trigger: trig, ID: trig + ":" + last.Watcher + ":" + last.ID, At: at,
-		Data: map[string]any{"events": evs}}
-}
-
-// mergeEvents folds a later occurrence's events into one waiting (a hook
-// that batches).
-func mergeEvents(waiting, next occurrence.Occurrence) occurrence.Occurrence {
-	return EventOccurrence(waiting.Trigger, append(occurrenceEvents(waiting), occurrenceEvents(next)...)...)
-}
-
-// occurrenceEvents are the events an occurrence carries (a hook's run's).
-func occurrenceEvents(occ occurrence.Occurrence) []watchers.Event {
-	evs, _ := occ.Data["events"].([]watchers.Event)
-	return evs
-}
-
-// keepFresh is the occurrence with only its events no older than staleness
-// at now (ok false when none is left).
-func keepFresh(occ occurrence.Occurrence, staleness time.Duration, now time.Time) (occurrence.Occurrence, bool) {
-	var fresh []watchers.Event
-	for _, e := range occurrenceEvents(occ) {
-		if _, stale := occurrence.Stale(e.At, now, staleness); !stale {
-			fresh = append(fresh, e)
-		}
-	}
-	if len(fresh) == 0 {
-		return occ, false
-	}
-	return EventOccurrence(occ.Trigger, fresh...), true
 }
 
 // Fire runs a hook for an event given by hand (a sample: `hooks fire`), as a
@@ -385,7 +289,7 @@ func (a *App) Fire(ctx context.Context, x Runnable, ev watchers.Event, o RunOpti
 	if err != nil {
 		return nil, err
 	}
-	o.Occurrence = EventOccurrence(occurrence.Manual, ev)
+	o.Occurrence = hooks.Occurrence(occurrence.Manual, ev)
 	return a.Run(ctx, x, o)
 }
 
@@ -398,11 +302,11 @@ func (a *App) CheckFire(x Runnable, ev watchers.Event, dryRun bool) error {
 }
 
 func (a *App) fired(x Runnable, ev watchers.Event) (watchers.Event, error) {
-	if _, ok := x.(*hook); !ok {
+	h, ok := AsHook(x)
+	if !ok {
 		return ev, fmt.Errorf("%s isn't a hook", x.Name())
 	}
 	if ev.Watcher == "" {
-		h, _ := AsHook(x)
 		ev.Watcher = h.On.Watcher
 	}
 	// As the watcher's would be: one of a type it doesn't print is dropped.
@@ -410,24 +314,6 @@ func (a *App) fired(x Runnable, ev watchers.Event) (watchers.Event, error) {
 		return ev, fmt.Errorf("the watcher %s doesn't print %s events: it declares %s", w.Name, ev.Type, declaredText(w))
 	}
 	return ev, nil
-}
-
-// takenElsewhere says what else has name ("" when nothing does) besides
-// what (routine, hook or watcher): names are unique across routines,
-// programs, hooks and watchers, so runs, trust and settings never mix them up.
-func (a *App) takenElsewhere(name, what string) string {
-	if what != "hook" && hooks.Exists(a.Layout.Hooks(), name) {
-		return fmt.Sprintf("a hook named %q already exists", name)
-	}
-	if what != "watcher" && watchers.Exists(a.Layout.Watchers(), name) {
-		return fmt.Sprintf("a watcher named %q already exists", name)
-	}
-	if what != "routine" {
-		if why := a.routineNameTaken(name); why != "" {
-			return why
-		}
-	}
-	return ""
 }
 
 // WriteBuiltins are the built-in tools among names that can change

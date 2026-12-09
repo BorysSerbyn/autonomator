@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 )
 
 const programHook = "description: Opens Meet\nexecutable: ./act\nwrites: false\non: {watcher: calendar, type: meeting.started}\nstaleness: 2m\nrate: 5\n"
@@ -18,7 +20,7 @@ func TestParse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h.Program == nil || h.Prompt != nil || h.On.Watcher != "calendar" || h.On.Type != "meeting.started" || !h.Program.Hook {
+	if h.Program == nil || h.Prompt != nil || h.On.Watcher != "calendar" || h.On.Type != "meeting.started" || h.Program.Kind != programs.KindHook {
 		t.Fatalf("%+v", h)
 	}
 	keys := map[string]any{}
@@ -100,26 +102,26 @@ func TestAddLoadDelete(t *testing.T) {
 	_ = os.WriteFile(desc, []byte(programHook), 0o600)
 	_ = os.WriteFile(prompt, []byte(promptHook), 0o600)
 	store := filepath.Join(t.TempDir(), "hooks")
-	if _, err := Add(store, "open-meet", desc, false); err != nil {
+	if _, err := In(store).Add("open-meet", desc, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Add(store, "triage", prompt, false); err != nil {
+	if _, err := In(store).Add("triage", prompt, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Add(store, "triage", prompt, false); err == nil {
+	if _, err := In(store).Add("triage", prompt, false); err == nil {
 		t.Fatal("added a hook twice")
 	}
-	set, err := Load(store)
-	if err != nil || len(set.Hooks) != 2 || len(set.Errors) != 0 {
+	set, err := In(store).Load()
+	if err != nil || len(set.Items) != 2 || len(set.Errors) != 0 {
 		t.Fatalf("%+v %v", set, err)
 	}
-	if p := set.Hooks[0].Program; p == nil || filepath.Dir(p.Executable) != filepath.Join(store, "open-meet") {
-		t.Fatalf("the program hook's copy: %+v", set.Hooks[0])
+	if p := set.Items[0].Program; p == nil || filepath.Dir(p.Executable) != filepath.Join(store, "open-meet") {
+		t.Fatalf("the program hook's copy: %+v", set.Items[0])
 	}
-	if set.Hooks[1].Path != filepath.Join(store, "triage", PromptFile) {
-		t.Fatalf("the prompt's copy: %s", set.Hooks[1].Path)
+	if set.Items[1].Path != filepath.Join(store, "triage", PromptFile) {
+		t.Fatalf("the prompt's copy: %s", set.Items[1].Path)
 	}
-	if path, err := Delete(store, "triage"); err != nil || !strings.HasSuffix(path, PromptFile) || Exists(store, "triage") {
+	if path, err := In(store).Delete("triage"); err != nil || !strings.HasSuffix(path, PromptFile) || In(store).Exists("triage") {
 		t.Fatalf("delete: %s %v", path, err)
 	}
 }
@@ -131,15 +133,15 @@ func TestAddRequiresAnOutcomeContract(t *testing.T) {
 	bare := filepath.Join(src, "bare.prompt")
 	_ = os.WriteFile(bare, []byte("---\nautonomator.on: {watcher: inbox}\n---\nGo.\n"), 0o600)
 	store := filepath.Join(t.TempDir(), "hooks")
-	if _, err := Add(store, "bare", bare, false); err == nil || !strings.Contains(err.Error(), "outcome") {
+	if _, err := In(store).Add("bare", bare, false); err == nil || !strings.Contains(err.Error(), "outcome") {
 		t.Fatalf("added an LLM hook without a contract: %v", err)
 	}
 	if err := os.MkdirAll(filepath.Join(store, "bare"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	_ = os.WriteFile(filepath.Join(store, "bare", PromptFile), []byte("---\nautonomator.on: {watcher: inbox}\n---\nGo.\n"), 0o600)
-	set, err := Load(store)
-	if err != nil || len(set.Hooks) != 1 || len(set.Errors) != 0 || set.Hooks[0].Prompt.Outcome.Declared() {
+	set, err := In(store).Load()
+	if err != nil || len(set.Items) != 1 || len(set.Errors) != 0 || set.Items[0].Prompt.Outcome.Declared() {
 		t.Fatalf("an older hook without a contract: %+v %v", set, err)
 	}
 }

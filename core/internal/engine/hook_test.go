@@ -174,7 +174,7 @@ func TestHookTrustCoversTriggerAndWatcher(t *testing.T) {
 		!strings.HasPrefix(rd.All()[0].Fix, "autono hooks trust ") {
 		t.Fatalf("readiness %+v", rd)
 	}
-	if err := a.TrustWatcher(w); err != nil {
+	if err := a.Trust(engine.WatcherItem(w)); err != nil {
 		t.Fatal(err)
 	}
 	if rd := a.Assess(x); len(rd.All()) != 0 {

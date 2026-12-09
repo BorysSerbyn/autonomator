@@ -10,10 +10,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -72,6 +74,8 @@ func (l *llmRoutine) Path() string                 { return l.r.Path }
 func (l *llmRoutine) Description() string          { return l.r.Description }
 func (l *llmRoutine) Source() string               { return l.r.Source }
 func (l *llmRoutine) Settings() []settings.Setting { return l.r.Settings() }
+func (l *llmRoutine) Store() *Store                { return llmStore }
+func (l *llmRoutine) secrets() []programs.Secret   { return nil }
 
 func (l *llmRoutine) runConfig(a *App) (RunConfig, error) {
 	c, err := a.RoutineConfig(l.r)
@@ -354,7 +358,7 @@ const eventBlockInput = "appEventBlock"
 // inputs: the routine's, with trigger's data left out and event and events
 // added.
 func withEvents(source string, occ occurrence.Occurrence) (string, map[string]any) {
-	evs := occurrenceEvents(occ)
+	evs := hooks.EventsOf(occ)
 	in := routines.Inputs(withoutData(occ))
 	list := make([]any, len(evs))
 	for i, e := range evs {
