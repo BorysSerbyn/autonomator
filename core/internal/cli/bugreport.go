@@ -16,6 +16,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/browser"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -199,12 +200,12 @@ func newReportCmd(hook bool) *cobra.Command {
 			var problems []string
 			if !dryRun {
 				res.Opened = true
-				if err := openExternal(res.URL); err != nil {
+				if err := browser.Open(res.URL); err != nil {
 					res.Opened = false
 					problems = append(problems, "can't open the browser: "+err.Error())
 				}
 				if res.Logs != nil {
-					if err := revealFile(res.Logs.Path); err != nil {
+					if err := browser.Reveal(res.Logs.Path); err != nil {
 						problems = append(problems, "can't show the logs: "+err.Error())
 					}
 				}

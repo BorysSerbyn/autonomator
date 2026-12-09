@@ -12,6 +12,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/browser"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -39,7 +40,7 @@ type loginStep struct {
 	err              error
 }
 
-// pendingLogin is a sign-in in progress. It is the loginUI the sign-in uses.
+// pendingLogin is a sign-in in progress. It is the signin.UI the sign-in uses.
 type pendingLogin struct {
 	id      string
 	session *sdk.ServerSession
@@ -170,7 +171,7 @@ func (s *autonomatorServer) startLogin(a *engine.App, name, kind string, ss *sdk
 	go func() {
 		defer cancel()
 		defer s.logins.remove(p.id)
-		err := login(ctx, a, name, kind, p)
+		err := a.SignIns().Login(ctx, name, kind, p)
 		p.steps <- loginStep{err: err} // buffered: delivered even if nobody calls again
 	}()
 	return p
@@ -196,7 +197,7 @@ func (p *pendingLogin) setNotify(f func(string)) {
 	p.notify = f
 }
 
-// Say implements loginUI: shown now as progress (instructions such as
+// Say implements signin.UI: shown now as progress (instructions such as
 // approving a pairing matter while they happen), with the next page, and in
 // the result.
 func (p *pendingLogin) Say(format string, args ...any) {
@@ -217,7 +218,7 @@ func (p *pendingLogin) allSaid() []string {
 	return append([]string(nil), p.said...)
 }
 
-// Prepare implements loginUI: the steps are shown as progress and on the
+// Prepare implements signin.UI: the steps are shown as progress and on the
 // secret page, which is where I confirm by going on.
 func (p *pendingLogin) Prepare(_ context.Context, server, steps string) error {
 	p.mu.Lock()
@@ -227,7 +228,7 @@ func (p *pendingLogin) Prepare(_ context.Context, server, steps string) error {
 	return nil
 }
 
-// Secret implements loginUI with the local secret page.
+// Secret implements signin.UI with the local secret page.
 func (p *pendingLogin) Secret(ctx context.Context, _, label string) (string, error) {
 	p.mu.Lock()
 	steps := p.prepare
@@ -237,7 +238,7 @@ func (p *pendingLogin) Secret(ctx context.Context, _, label string) (string, err
 	})
 }
 
-// SignIn implements loginUI with the server's OAuth page.
+// SignIn implements signin.UI with the server's OAuth page.
 func (p *pendingLogin) SignIn(ctx context.Context, server, url string) (string, error) {
 	return "", p.present(ctx, url, "Sign in to "+server+" for "+product.Command+".")
 }
@@ -252,7 +253,7 @@ func (p *pendingLogin) present(ctx context.Context, url, message string) error {
 	}
 	p.mu.Unlock()
 	if !p.urlOK {
-		if err := openExternal(url); err != nil {
+		if err := browser.Open(url); err != nil {
 			return fmt.Errorf("this client can't show the page and no browser opened (%v); run `"+product.Command+" auth login` in a terminal", err)
 		}
 		p.Say("Opened a page in your browser: %s", message)

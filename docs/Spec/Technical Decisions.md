@@ -1092,6 +1092,19 @@ Deliberate exceptions, where the engine or the CLI names a backend's package:
 - **A method per descriptive fact, or MCP problem and connect methods**: more methods every backend had to answer, most with the same zero
 - **Whether the app picks a saved session's ID on the interface**: only agent CLIs keep sessions, so it stays on the runner they share
 
+## Decision: the MCP client, plugins and sign-ins are packages of their own
+`internal/mcp` is only the MCP client: transports, connecting (with its timeout), listing and calling tools, and OAuth sign-ins, their tokens kept through a `TokenStore` it's given. It gets a server's `pluginapi.ServerSpec` already resolved, secrets filled in, and a pre-registered app's client credentials passed in; it imports nothing of the app but `pluginapi` (the spec is the public description of a server) and `product`. `internal/plugins` is the plugins and servers (`plugins.Set`): finding them, accounts, the apps they need, trying, checking and installing them, the in-process plugins' secrets, and connecting, which fills in secrets, opens needed apps and builds an in-process server for the run through `Set.Serve`, the engine's (the `Host` it hands a plugin needs the engine's notifications and folders). `internal/signin` is sign-ins (`signin.Set`): finding one, where it stands, forgetting it, and the login sequence behind a `signin.UI` the CLI's terminal and MCP prompts implement; the engine builds the list (`App.SignIns`), since only it knows the backends, programs, hooks and watchers that have one. `internal/browser` opens a link or shows a file, for the CLI. `llm` runs an agent with an `llm.Connect` function, so it knows neither plugins nor runs. The engine and the CLI keep what's theirs: readiness, runs, the host, and flags, output and the two login UIs.
+
+Deliberate choices:
+- `mcp` imports `pluginapi` for `ServerSpec` rather than a copy of it: a second type would be converted at every connect, field by field
+- The CLI keeps the JSON output types (`PluginTrial`, `PluginTool`, `PluginCheck`), whose names the contracts take, converting `plugins.Trial` into them
+- Copying a symlink on install is in `plugins` (`copylink`), with the install it's for
+- `plugins.SetAppsForTests` also shortens the wait for an app to start, so tests never wait 20 seconds and need no hook of their own
+
+### Rejected
+- **A `Connector` in `mcp` holding the servers and the secrets store**: the client then knew plugins, secrets references and runs, and every caller of `llm` built one
+- **Sign-ins listed in `signin`**: it would import the engine's programs, hooks, watchers and the backend registry, which is the engine's knowledge
+
 ## Decision: template updates are told by content, versions are for reading
 Whether a template changed since I installed from it is told by a hash of its content (a routine template's file; a folder template's files, its build's source folder included), recorded at install with a hash of what was written. A changed template hash is what's offered; a changed install hash is that I edited my copy. Versions are a template's own field, shown beside it, so I can tell where I am at a glance, but they decide nothing: a template edited without its version raised is still offered, and one whose version alone changed isn't. Ticking one in the window is the trust decision for what replaces it, so a trusted one stays trusted; an untrusted one stays as it was.
 

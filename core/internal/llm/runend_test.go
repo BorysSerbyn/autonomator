@@ -9,8 +9,6 @@ import (
 	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 )
 
 // callingCLI is an agent CLI that calls the "wait" tool and then runs until
@@ -33,15 +31,15 @@ func (*callingCLI) Command(ctx context.Context, r CLIRun) (*exec.Cmd, error) {
 // waitingAgent runs callingCLI with an in-process plugin whose "wait" tool
 // runs wait (as a plugin waiting on a server that never answers would).
 func waitingAgent(wait func(ctx context.Context)) *Agent {
-	conn := &mcp.Connector{Builtins: map[string]func(mcp.Run) (*sdk.Server, error){"plugin": func(mcp.Run) (*sdk.Server, error) {
+	connect := serving(map[string]func() (*sdk.Server, error){"plugin": func() (*sdk.Server, error) {
 		s := sdk.NewServer(&sdk.Implementation{Name: "plugin"}, nil)
 		sdk.AddTool(s, &sdk.Tool{Name: "wait"}, func(ctx context.Context, _ *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, struct{}, error) {
 			wait(ctx)
 			return nil, struct{}{}, ctx.Err()
 		})
 		return s, nil
-	}}}
-	return &Agent{Connector: conn, Backend: &CLI{Tool: &callingCLI{}}}
+	}})
+	return &Agent{Connect: connect, Backend: &CLI{Tool: &callingCLI{}}}
 }
 
 // runFor runs the agent until ctx ends and says how long the run took.

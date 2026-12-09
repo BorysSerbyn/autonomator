@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
+	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
@@ -124,7 +125,7 @@ func TestPluginNamesAndFolders(t *testing.T) {
 		a.Layout.Plugins() + "/../x":                  false,
 		a.Layout.Plugins():                            false,
 	} {
-		if got := managed(a, pluginapi.ServerSpec{Dir: dir}); got != want {
+		if got := plugins.Managed(a.Layout.Plugins(), pluginapi.ServerSpec{Dir: dir}); got != want {
 			t.Errorf("managed(%s) = %v", dir, got)
 		}
 	}

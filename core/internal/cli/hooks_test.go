@@ -360,10 +360,10 @@ func TestSameNamedSignIns(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if kinds := strings.Join(a.SignInKinds("dup"), ","); kinds != "program,watcher" {
+		if kinds := strings.Join(a.SignIns().Kinds("dup"), ","); kinds != "program,watcher" {
 			t.Fatalf("%s", kinds)
 		}
-		if s, ok := a.FindSignInOf("dup", "watcher"); !ok || s.Kind != "watcher" {
+		if s, ok := a.SignIns().FindOf("dup", "watcher"); !ok || s.Kind != "watcher" {
 			t.Fatalf("%+v", s)
 		}
 	}

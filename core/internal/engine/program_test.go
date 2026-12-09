@@ -105,10 +105,10 @@ echo "Copied 3 files" > "$PA_RESULT"
 
 func TestProgramRunSucceeds(t *testing.T) {
 	a, _ := enginetest.Fixture(t, nil, nil)
-	if err := enginetest.Secrets.Set(engine.ProgramSecretKey("backup", "api-token"), "s3cret"); err != nil {
+	if err := enginetest.Secrets.Set(engine.SecretKey("program", "backup", "api-token"), "s3cret"); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = enginetest.Secrets.Delete(engine.ProgramSecretKey("backup", "api-token")) })
+	t.Cleanup(func() { _ = enginetest.Secrets.Delete(engine.SecretKey("program", "backup", "api-token")) })
 	enginetest.AddProgram(t, a, "backup", "executable: ./prog\nargs: [--quiet]\nwrites: true\nsecrets:\n  - name: api-token\n", succeeds, true)
 	res, err := run(t, a, "backup", engine.RunOptions{})
 	if err != nil {

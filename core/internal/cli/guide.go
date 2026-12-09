@@ -17,6 +17,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
+	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
@@ -476,7 +477,7 @@ func permissionsTable() GuideTable {
 // manifestTable is every plugin.yaml field, from pluginManifest.
 func manifestTable() (GuideTable, error) {
 	t := GuideTable{ID: "manifest", Columns: []string{"Field", "Type", "Meaning"}}
-	typ := reflect.TypeOf(pluginManifest{})
+	typ := reflect.TypeOf(plugins.Manifest{})
 	for i := range typ.NumField() {
 		f := typ.Field(i)
 		name, help := f.Tag.Get("yaml"), f.Tag.Get("guide")

@@ -69,8 +69,14 @@ func testAgentReading(failPosts int, dryRun bool, s script, readResult string) *
 		return srv, nil
 	}
 	return &llm.Agent{
-		Connector: &mcp.Connector{Builtins: map[string]func(mcp.Run) (*sdk.Server, error){"chat": func(mcp.Run) (*sdk.Server, error) { return newServer() }}},
-		Backend:   s, DryRun: dryRun,
+		Connect: func(ctx context.Context, name string) (*mcp.Session, error) {
+			srv, err := newServer()
+			if err != nil {
+				return nil, err
+			}
+			return (&mcp.Client{}).Serve(ctx, name, srv)
+		},
+		Backend: s, DryRun: dryRun,
 	}
 }
 

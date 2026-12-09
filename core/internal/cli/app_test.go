@@ -12,7 +12,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
@@ -35,13 +35,13 @@ func TestLogoutForgetsInProcessPluginSecrets(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := secrets.NewMemory()
-	_ = store.Set(engine.PluginSecretKey("notes", "api-key"), "tok")
-	a.Connector.Secrets = store
+	_ = store.Set(plugins.SecretKey("notes", "api-key"), "tok")
+	a.Plugins.Secrets = store
 
 	if err := logout(a, "notes"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.Get(engine.PluginSecretKey("notes", "api-key")); !errors.Is(err, secrets.ErrNotFound) {
+	if _, err := store.Get(plugins.SecretKey("notes", "api-key")); !errors.Is(err, secrets.ErrNotFound) {
 		t.Fatalf("secret still stored: %v", err)
 	}
 }
@@ -58,7 +58,7 @@ func TestLogoutForgetsHeaderSecrets(t *testing.T) {
 	}
 	store := secrets.NewMemory()
 	_ = store.Set("notion-api-key", "sk")
-	a.Connector.Secrets = store
+	a.Plugins.Secrets = store
 	if err := logout(a, "notion"); err != nil {
 		t.Fatal(err)
 	}
@@ -77,12 +77,12 @@ func TestReloadWithAppPlugins(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := loadTest(cfg, a.Plugins)
+	b, err := loadTest(cfg, a.Plugins.List)
 	if err != nil {
 		t.Fatalf("reload: %v", err)
 	}
 	n := map[string]int{}
-	for _, p := range b.Plugins {
+	for _, p := range b.Plugins.List {
 		n[p.Name]++
 	}
 	if len(n) != 2 || n["notes"] != 1 || n["other"] != 1 {
@@ -130,7 +130,7 @@ func TestPluginConnectsToTheApp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := a.Connector.Connect(context.Background(), "probe")
+	s, err := a.Plugins.Connect(context.Background(), "probe")
 	if err != nil {
 		t.Fatal(err)
 	}

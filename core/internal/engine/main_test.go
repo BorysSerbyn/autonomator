@@ -13,6 +13,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/codex"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
+	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 )
 
 // TestMain keeps every test from asking the OS about permissions (and a
@@ -48,7 +49,7 @@ func TestMain(m *testing.M) {
 	canRequestPermission = func(string) (bool, string) { return false, "tests don't ask the OS" }
 	requestPermission = func(string) {}
 	// Nor looks for or opens an app plugins need.
-	SetAppsForTests(func(string) bool { return false }, func(string) error { return errors.New("tests don't open apps") })
+	plugins.SetAppsForTests(func(string) bool { return false }, func(string) error { return errors.New("tests don't open apps") })
 	code := m.Run()
 	undo()
 	os.Exit(code)

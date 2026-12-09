@@ -114,7 +114,7 @@ func (l *llmRoutine) problems(a *App) []Problem {
 		}
 	}
 	for _, s := range a.Servers(r) {
-		if !a.KnownServer(s) {
+		if !a.Plugins.Known(s) {
 			out = append(out, Problem{Text: "it uses " + s + ", which no installed plugin or server provides"})
 		}
 	}
@@ -154,10 +154,10 @@ func SurfaceOf(r routines.Routine, c RoutineConfig) trust.Surface {
 // servers it reaches through its plugins are signed in. It's skipped when a
 // server is missing.
 func (rd *Readiness) CheckTools(ctx context.Context, a *App, r routines.Routine) {
-	if rd.ConfigErr != nil || slices.ContainsFunc(a.Servers(r), func(s string) bool { return !a.KnownServer(s) }) {
+	if rd.ConfigErr != nil || slices.ContainsFunc(a.Servers(r), func(s string) bool { return !a.Plugins.Known(s) }) {
 		return
 	}
-	tools, err := llm.CheckTools(ctx, a.Connector, RunOf(r, rd.Config.WorkFolder, ""), r.Servers, r.Tools)
+	tools, err := llm.CheckTools(ctx, a.Connect(r, rd.Config.WorkFolder, ""), r.Servers, r.Tools)
 	rd.Tools = tools
 	for _, t := range tools {
 		if t.ReadOnly && slices.Contains(r.Outcome.Writes, t.Name) {
@@ -179,7 +179,7 @@ func (rd *Readiness) CheckTools(ctx context.Context, a *App, r routines.Routine)
 		if slices.Contains(r.Servers, s) {
 			continue
 		}
-		if in, signs := a.SignedIn(s); signs && !in {
+		if in, signs := a.SignIns().SignedIn(s); signs && !in {
 			rd.Problems = append(rd.Problems, Problem{Text: s + " (which it uses through a plugin) isn't signed in", Fix: product.Command + " auth login " + s})
 		}
 	}
@@ -238,12 +238,11 @@ func (l *llmRoutine) run(ctx context.Context, a *App, rc runContext) (*RunResult
 			return res, err
 		}
 	}
-	ag := &llm.Agent{Connector: a.Connector, Backend: backend, DryRun: rc.dryRun, Log: rc.log}
+	ag := &llm.Agent{Connect: a.Connect(r, cfg.WorkFolder, rc.id), Backend: backend, DryRun: rc.dryRun, Log: rc.log}
 	attempt := func() (*llm.Result, error) {
 		return ag.Run(ctx, llm.Request{
 			Name: r.Name, Source: source, Origin: r.Path,
 			Input: withParams(input, cfg.Params), Tools: r.Tools, Servers: r.Servers,
-			Run:      RunOf(r, cfg.WorkFolder, rc.id),
 			Partials: l.set.PromptPartials(mem),
 			Effort:   cfg.Effort,
 			Folder:   cfg.WorkFolder, SaveSession: saveSession, SessionID: sessionID, BuiltinTools: cfg.BuiltinTools,

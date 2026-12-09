@@ -16,12 +16,14 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/browser"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/codex"
+	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
@@ -83,9 +85,9 @@ func TestMain(m *testing.M) {
 	})
 	codex.CodexLoginStatus = func(context.Context, string, codex.Protocol) (string, error) { return "", nil }
 	// Tests never open apps, files or browsers on this machine.
-	openExternal = func(string) error { return errors.New("tests don't open things") }
-	revealFile = func(string) error { return errors.New("tests don't open things") }
-	engine.SetAppsForTests(func(string) bool { return false }, func(string) error { return errors.New("tests don't open apps") })
+	browser.Open = func(string) error { return errors.New("tests don't open things") }
+	browser.Reveal = func(string) error { return errors.New("tests don't open things") }
+	plugins.SetAppsForTests(func(string) bool { return false }, func(string) error { return errors.New("tests don't open apps") })
 	// Nor read the scheduler's real log: tests that export logs give their own.
 	schedulerLog = func(time.Time) (string, error) { return "", nil }
 	// Nor run the real gh: the release token is GH_TOKEN's, if a test sets it.

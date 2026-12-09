@@ -72,6 +72,14 @@ func (p Program) Key(field string) string {
 	return "routines." + p.Name + "." + field
 }
 
+// Kind is what it is: a program, or a hook's.
+func (p Program) Kind() string {
+	if p.Hook {
+		return "hook"
+	}
+	return "program"
+}
+
 // Secret is a secret a program declares: kept in the secret store under its
 // program's name, passed to it as the environment variable Env.
 type Secret struct {

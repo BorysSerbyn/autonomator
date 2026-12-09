@@ -14,6 +14,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
@@ -29,7 +30,7 @@ type fakeApps struct {
 
 func useFakeApps(t *testing.T) *fakeApps {
 	f := &fakeApps{running: map[string]bool{}}
-	undo := SetAppsForTests(func(p string) bool {
+	undo := plugins.SetAppsForTests(func(p string) bool {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		return f.running[p]
@@ -116,7 +117,7 @@ func TestAppsPluginsNeedAreASetupStep(t *testing.T) {
 func TestConnectingOpensTheAppFirst(t *testing.T) {
 	apps := useFakeApps(t)
 	a, app := bridgeApp(t)
-	s, err := a.Connector.Connect(context.Background(), "bridge")
+	s, err := a.Plugins.Connect(context.Background(), "bridge")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,24 +125,21 @@ func TestConnectingOpensTheAppFirst(t *testing.T) {
 	if !slices.Equal(apps.openedApps(), []string{app.Path}) {
 		t.Fatalf("opened %v", apps.openedApps())
 	}
-	if s, err := a.Connector.Connect(context.Background(), "bridge"); err != nil || len(apps.openedApps()) != 1 {
+	if s, err := a.Plugins.Connect(context.Background(), "bridge"); err != nil || len(apps.openedApps()) != 1 {
 		t.Fatalf("running already: opened %v, %v", apps.openedApps(), err)
 	} else {
 		_ = s.Close()
 	}
 
 	apps.running["Bridge"], apps.broken = false, true
-	orig := appStartWait
-	appStartWait = 300 * time.Millisecond
-	t.Cleanup(func() { appStartWait = orig })
-	if _, err := a.Connector.Connect(context.Background(), "bridge"); err == nil ||
+	if _, err := a.Plugins.Connect(context.Background(), "bridge"); err == nil ||
 		!strings.Contains(err.Error(), "connect bridge: Bridge isn't running: it didn't start within 300ms") {
 		t.Fatalf("didn't start: %v", err)
 	}
 	if err := os.RemoveAll(app.Path); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.Connector.Connect(context.Background(), "bridge"); err == nil || !strings.Contains(err.Error(), "isn't installed") {
+	if _, err := a.Plugins.Connect(context.Background(), "bridge"); err == nil || !strings.Contains(err.Error(), "isn't installed") {
 		t.Fatalf("not installed: %v", err)
 	}
 }
@@ -173,10 +171,6 @@ func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	apps.broken = true
-	// An app that doesn't start is waited for only briefly here.
-	orig := appStartWait
-	appStartWait = 300 * time.Millisecond
-	t.Cleanup(func() { appStartWait = orig })
 	k.keep(context.Background(), a, now)
 	if !slices.Equal(apps.openedApps(), []string{app.Path}) {
 		t.Fatalf("opened %v", apps.openedApps())
@@ -235,13 +229,13 @@ func TestAnAppForSomeToolsIsNeededOnlyByThem(t *testing.T) {
 	if !ok || st.Subject != "Mail" || st.Status != "Not running; used by scout" || !strings.HasSuffix(st.Commands[0], "plugins open-app Mail") {
 		t.Fatalf("with a mail tool: %+v", steps())
 	}
-	if got, plugin, ok := a.FindApp("Mail"); !ok || got.Process != "Mail" || plugin != "bridge" {
+	if got, plugin, ok := a.Plugins.FindApp("Mail"); !ok || got.Process != "Mail" || plugin != "bridge" {
 		t.Fatalf("FindApp(Mail) = %+v, %s, %v", got, plugin, ok)
 	}
-	if got, plugin, ok := a.FindApp("bridge"); !ok || got.Name != "Bridge" || plugin != "bridge" {
+	if got, plugin, ok := a.Plugins.FindApp("bridge"); !ok || got.Name != "Bridge" || plugin != "bridge" {
 		t.Fatalf("FindApp(bridge) = %+v, %s, %v", got, plugin, ok)
 	}
-	s, err := a.Connector.Connect(context.Background(), "bridge")
+	s, err := a.Plugins.Connect(context.Background(), "bridge")
 	if err != nil {
 		t.Fatal(err)
 	}

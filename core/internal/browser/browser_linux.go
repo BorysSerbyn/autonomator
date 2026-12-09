@@ -1,4 +1,4 @@
-package cli
+package browser
 
 import (
 	"fmt"
@@ -7,12 +7,12 @@ import (
 	"time"
 )
 
-// openWait is how long openExternal waits for xdg-open to fail.
+// openWait is how long Open waits for xdg-open to fail.
 var openWait = 5 * time.Second
 
-// openExternal opens a URL, file or folder with the desktop's default app
+// Open opens a URL, file or folder with the desktop's default app
 // (tests replace it).
-var openExternal = xdgOpen
+var Open = xdgOpen
 
 // xdgOpen opens target with xdg-open, which may wait for the app it starts
 // (outside GNOME, KDE and Xfce it runs the browser itself, until it's
@@ -36,5 +36,5 @@ func xdgOpen(target string) error {
 	}
 }
 
-// revealFile shows a file's folder in the file manager (tests replace it).
-var revealFile = func(path string) error { return xdgOpen(filepath.Dir(path)) }
+// Reveal shows a file's folder in the file manager (tests replace it).
+var Reveal = func(path string) error { return xdgOpen(filepath.Dir(path)) }

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/browser"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
@@ -20,9 +21,9 @@ import (
 // The core opens nothing.
 func TestNotificationClick(t *testing.T) {
 	var opened []string
-	orig := openExternal
-	openExternal = func(target string) error { opened = append(opened, target); return nil }
-	t.Cleanup(func() { openExternal = orig })
+	orig := browser.Open
+	browser.Open = func(target string) error { opened = append(opened, target); return nil }
+	t.Cleanup(func() { browser.Open = orig })
 
 	a, set := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	r, _ := set.Find("r")

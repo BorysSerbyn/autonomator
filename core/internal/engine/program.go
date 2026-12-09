@@ -15,6 +15,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
@@ -82,24 +83,17 @@ func (p *program) runConfig(a *App) (RunConfig, error) {
 	return c, nil
 }
 
-// ProgramSecretKey is the secret-store key of a program's secret: its own,
-// namespaced by program.
-func ProgramSecretKey(program, name string) string { return "program/" + program + "/" + name }
+// SecretKey is the secret-store key of a program's, a program hook's or a
+// watcher's (kind) secret: its own, namespaced by kind and name.
+func SecretKey(kind, name, secret string) string { return kind + "/" + name + "/" + secret }
 
-// HookSecretKey is the secret-store key of a program hook's secret.
-func HookSecretKey(hook, name string) string { return "hook/" + hook + "/" + name }
-
-// secret is one of its secrets as a sign-in asks for it.
-func (p *program) secret(s programs.Secret) Secret {
+// programSecret is a program's, hook's or watcher's secret, for its sign-in.
+func programSecret(kind, name string, s programs.Secret) signin.Secret {
 	label := s.Prompt
 	if label == "" {
 		label = s.Name
 	}
-	key := ProgramSecretKey(p.p.Name, s.Name)
-	if p.p.Hook {
-		key = HookSecretKey(p.p.Name, s.Name)
-	}
-	return Secret{Key: key, Label: label}
+	return signin.Secret{Key: SecretKey(kind, name, s.Name), Label: label}
 }
 
 // problems: none it can have that its file being loaded doesn't rule out (a
@@ -110,7 +104,7 @@ func (p *program) problems(*App) []Problem { return nil }
 // check: a secret it declares that isn't stored, or can't be read.
 func (p *program) check(_ context.Context, a *App, rd *Readiness) {
 	for _, s := range p.p.Secrets {
-		switch _, stored, err := a.Stored(p.secret(s)); {
+		switch _, stored, err := signin.Stored(a.Plugins.Secrets, programSecret(p.p.Kind(), p.p.Name, s)); {
 		case err != nil:
 			rd.Problems = append(rd.Problems, Problem{Text: fmt.Sprintf("its secret %s can't be read: %v", s.Name, err)})
 		case !stored:
@@ -172,7 +166,7 @@ func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, e
 		programs.RunIDEnv:   rc.id,
 	}
 	for _, s := range p.p.Secrets {
-		v, stored, err := a.Stored(p.secret(s))
+		v, stored, err := signin.Stored(a.Plugins.Secrets, programSecret(p.p.Kind(), p.p.Name, s))
 		switch {
 		case err != nil:
 			return res, fmt.Errorf("its secret %s can't be read: %w", s.Name, err)

@@ -19,10 +19,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 	"golang.org/x/oauth2"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
@@ -42,7 +40,8 @@ type storedAuth struct {
 	Rejected bool `json:"rejected,omitempty"`
 }
 
-func authKey(server string) string { return "oauth/" + server }
+// errNotSignedIn is a server with no sign-in kept.
+var errNotSignedIn = errors.New("not signed in")
 
 func (s *storedAuth) oauthConfig() *oauth2.Config {
 	return &oauth2.Config{
@@ -53,10 +52,13 @@ func (s *storedAuth) oauthConfig() *oauth2.Config {
 	}
 }
 
-func loadAuth(store secrets.Store, server string) (*storedAuth, error) {
-	raw, err := store.Get(authKey(server))
+func loadAuth(store TokenStore, server string) (*storedAuth, error) {
+	raw, ok, err := store.Load(server)
 	if err != nil {
 		return nil, err
+	}
+	if !ok {
+		return nil, errNotSignedIn
 	}
 	var a storedAuth
 	if err := json.Unmarshal([]byte(raw), &a); err != nil {
@@ -68,7 +70,7 @@ func loadAuth(store secrets.Store, server string) (*storedAuth, error) {
 // markRejected records that the server turned down the sign-in whose token
 // was used: only if that's still the stored one (a sign-in since replaced
 // it). Failing to record it changes nothing: the run still needs a sign-in.
-func markRejected(store secrets.Store, server string, used *oauth2.Token) {
+func markRejected(store TokenStore, server string, used *oauth2.Token) {
 	stored, err := loadAuth(store, server)
 	if err != nil || stored.Rejected {
 		return
@@ -81,7 +83,7 @@ func markRejected(store secrets.Store, server string, used *oauth2.Token) {
 }
 
 // clearRejected unmarks a stored sign-in the server has accepted again.
-func clearRejected(store secrets.Store, server string) {
+func clearRejected(store TokenStore, server string) {
 	stored, err := loadAuth(store, server)
 	if err != nil || !stored.Rejected {
 		return
@@ -90,12 +92,12 @@ func clearRejected(store secrets.Store, server string) {
 	_ = saveAuth(store, server, stored)
 }
 
-func saveAuth(store secrets.Store, server string, a *storedAuth) error {
+func saveAuth(store TokenStore, server string, a *storedAuth) error {
 	raw, err := json.Marshal(a)
 	if err != nil {
 		return err
 	}
-	return store.Set(authKey(server), string(raw))
+	return store.Save(server, string(raw))
 }
 
 // persistingTokenSource refreshes a server's token and saves it (refresh
@@ -106,7 +108,7 @@ func saveAuth(store secrets.Store, server string, a *storedAuth) error {
 // just rotated it) and refreshes only if that one is stale too.
 type persistingTokenSource struct {
 	mu      sync.Mutex
-	store   secrets.Store
+	store   TokenStore
 	server  string
 	auth    *storedAuth
 	lockDir string // where credential locks live; "" for none
@@ -139,7 +141,7 @@ func (p *persistingTokenSource) Token() (*oauth2.Token, error) {
 	// can't be read, refreshing with ours could present a used refresh token.
 	stored, err := loadAuth(p.store, p.server)
 	switch {
-	case errors.Is(err, secrets.ErrNotFound):
+	case errors.Is(err, errNotSignedIn):
 	case err != nil:
 		return nil, err
 	case stored.Token != nil:
@@ -169,22 +171,22 @@ func (p *persistingTokenSource) Token() (*oauth2.Token, error) {
 
 // unattendedAuth builds an OAuth handler from stored credentials. It never opens a
 // browser: if the server demands a new sign-in, connecting fails with NeedsReauthError.
-func (c *Connector) unattendedAuth(name string, srv pluginapi.ServerSpec) (auth.OAuthHandler, error) {
-	stored, err := loadAuth(c.Secrets, name)
-	if errors.Is(err, secrets.ErrNotFound) {
-		return nil, &NeedsReauthError{Server: name, Cause: errors.New("not signed in")}
+func (c *Client) unattendedAuth(name string, srv pluginapi.ServerSpec) (auth.OAuthHandler, error) {
+	stored, err := loadAuth(c.Tokens, name)
+	if errors.Is(err, errNotSignedIn) {
+		return nil, &NeedsReauthError{Server: name, Cause: err}
 	}
 	if err != nil {
 		return nil, err
 	}
-	ts := &persistingTokenSource{store: c.Secrets, server: name, auth: stored, lockDir: c.LockDir}
+	ts := &persistingTokenSource{store: c.Tokens, server: name, auth: stored, lockDir: c.LockDir}
 	return auth.NewAuthorizationCodeHandler(&auth.AuthorizationCodeHandlerConfig{
 		PreregisteredClient: &oauthex.ClientCredentials{ClientID: stored.ClientID},
 		RedirectURL:         "http://127.0.0.1/callback", // never used: the fetcher below refuses
 		ScopeFilter:         fixedScopes(srv.Scopes),
 		InitialTokenSource:  ts,
 		AuthorizationCodeFetcher: func(context.Context, *auth.AuthorizationArgs) (*auth.AuthorizationResult, error) {
-			markRejected(c.Secrets, name, ts.current())
+			markRejected(c.Tokens, name, ts.current())
 			return nil, &NeedsReauthError{Server: name, Cause: errors.New("server requested a new sign-in")}
 		},
 	})
@@ -194,13 +196,11 @@ func (c *Connector) unattendedAuth(name string, srv pluginapi.ServerSpec) (auth.
 // an abandoned one frees its callback port and whoever waits on it.
 const loginTimeout = 10 * time.Minute
 
-// Login signs in to a remote server interactively and stores the credentials.
-func (c *Connector) Login(ctx context.Context, name string, signIn func(string) (string, error)) error {
-	srv, ok := c.Servers[name]
-	if !ok {
-		return fmt.Errorf("unknown mcp server %q", name)
-	}
-	if !config.OAuth(srv) {
+// Login signs in to a remote server interactively and keeps its tokens; a
+// pre-registered app's credentials are creds (nil registers the app).
+func (c *Client) Login(ctx context.Context, name string, srv pluginapi.ServerSpec, creds *oauthex.ClientCredentials,
+	signIn func(string) (string, error)) error {
+	if !OAuth(srv) {
 		return fmt.Errorf("%s doesn't use OAuth sign-in", name)
 	}
 	port := 0
@@ -223,10 +223,6 @@ func (c *Connector) Login(ctx context.Context, name string, signIn func(string) 
 		// Pre-registered app (no dynamic registration). Its registration lists the
 		// localhost redirect, which some providers (Slack) treat as a desktop redirect.
 		redirect = fmt.Sprintf("http://localhost:%d/callback", oc.RedirectPort)
-		creds, err := c.preregistered(oc)
-		if err != nil {
-			return err
-		}
 		cfg.PreregisteredClient = creds
 	} else {
 		cfg.DynamicClientRegistrationConfig = &auth.DynamicClientRegistrationConfig{
@@ -248,21 +244,17 @@ func (c *Connector) Login(ctx context.Context, name string, signIn func(string) 
 			TokenURL: oc.Endpoint.TokenURL, AuthStyle: oc.Endpoint.AuthStyle,
 			Scopes: oc.Scopes, Token: tok,
 		}
-		if err := saveAuth(c.Secrets, name, stored); err != nil {
+		if err := saveAuth(c.Tokens, name, stored); err != nil {
 			return nil, err
 		}
 		saved = true
-		return &persistingTokenSource{store: c.Secrets, server: name, auth: stored, lockDir: c.LockDir}, nil
+		return &persistingTokenSource{store: c.Tokens, server: name, auth: stored, lockDir: c.LockDir}, nil
 	}
 	handler, err := auth.NewAuthorizationCodeHandler(cfg)
 	if err != nil {
 		return err
 	}
-	transport, err := c.remoteTransport(name, srv, handler)
-	if err != nil {
-		return err
-	}
-	session, err := c.connect(ctx, name, transport)
+	session, err := c.connect(ctx, name, remoteTransport(srv, handler))
 	if err != nil {
 		return err
 	}
@@ -273,30 +265,10 @@ func (c *Connector) Login(ctx context.Context, name string, signIn func(string) 
 	return nil
 }
 
-// preregistered loads a pre-registered client's credentials from the secrets store.
-func (c *Connector) preregistered(oc *pluginapi.OAuthClient) (*oauthex.ClientCredentials, error) {
-	id, err := c.Secrets.Get(oc.ClientIDKey)
-	if err != nil {
-		return nil, fmt.Errorf("client id (%s): %w", oc.ClientIDKey, err)
-	}
-	creds := &oauthex.ClientCredentials{ClientID: id}
-	if oc.ClientSecretKey != "" {
-		secret, err := c.Secrets.Get(oc.ClientSecretKey)
-		if err != nil {
-			return nil, fmt.Errorf("client secret (%s): %w", oc.ClientSecretKey, err)
-		}
-		creds.ClientSecretAuth = &oauthex.ClientSecretAuth{ClientSecret: secret}
-	}
-	return creds, nil
-}
-
-// Logout forgets a remote server's stored credentials.
-func (c *Connector) Logout(name string) error { return c.Secrets.Delete(authKey(name)) }
-
 // SignedIn reports whether credentials are stored for a remote server.
-func (c *Connector) SignedIn(name string) (bool, error) {
-	a, err := loadAuth(c.Secrets, name)
-	if errors.Is(err, secrets.ErrNotFound) {
+func (c *Client) SignedIn(name string) (bool, error) {
+	a, err := loadAuth(c.Tokens, name)
+	if errors.Is(err, errNotSignedIn) {
 		return false, nil
 	}
 	if err != nil {

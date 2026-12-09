@@ -15,8 +15,8 @@ import (
 // "chat-work": both offer search (read-only) and post; only chat offers
 // react. Each tool answers with the account it's from.
 func twoAccounts(dryRun bool, s script) *Agent {
-	server := func(account string, extra ...string) func(mcp.Run) (*sdk.Server, error) {
-		return func(mcp.Run) (*sdk.Server, error) {
+	server := func(account string, extra ...string) func() (*sdk.Server, error) {
+		return func() (*sdk.Server, error) {
 			srv := sdk.NewServer(&sdk.Implementation{Name: account}, nil)
 			for _, name := range append([]string{"search", "post"}, extra...) {
 				var ann *sdk.ToolAnnotations
@@ -31,10 +31,19 @@ func twoAccounts(dryRun bool, s script) *Agent {
 		}
 	}
 	return &Agent{
-		Connector: &mcp.Connector{Builtins: map[string]func(mcp.Run) (*sdk.Server, error){
-			"chat": server("chat", "react"), "chat-work": server("chat-work"),
-		}},
+		Connect: serving(map[string]func() (*sdk.Server, error){"chat": server("chat", "react"), "chat-work": server("chat-work")}),
 		Backend: s, DryRun: dryRun,
+	}
+}
+
+// serving connects to in-process servers, by name.
+func serving(servers map[string]func() (*sdk.Server, error)) Connect {
+	return func(ctx context.Context, name string) (*mcp.Session, error) {
+		srv, err := servers[name]()
+		if err != nil {
+			return nil, err
+		}
+		return (&mcp.Client{}).Serve(ctx, name, srv)
 	}
 }
 
@@ -42,12 +51,12 @@ var bothAccounts = []string{"chat", "chat-work"}
 
 func TestAToolTwoServersOfferMustNameItsServer(t *testing.T) {
 	ag := twoAccounts(false, nil)
-	_, err := CheckTools(context.Background(), ag.Connector, mcp.Run{}, bothAccounts, []string{"search", "react"})
+	_, err := CheckTools(context.Background(), ag.Connect, bothAccounts, []string{"search", "react"})
 	var wrong *ToolsError
 	if !errors.As(err, &wrong) || !strings.Contains(err.Error(), "chat/search or chat-work/search") {
 		t.Fatalf("an ambiguous tool: %v", err)
 	}
-	got, err := CheckTools(context.Background(), ag.Connector, mcp.Run{}, bothAccounts, []string{"chat/search", "chat-work/search", "react"})
+	got, err := CheckTools(context.Background(), ag.Connect, bothAccounts, []string{"chat/search", "chat-work/search", "react"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +74,7 @@ func TestAToolTwoServersOfferMustNameItsServer(t *testing.T) {
 		}
 	}
 	// server/tool names that server's tool, even when no other offers it.
-	if _, err := CheckTools(context.Background(), ag.Connector, mcp.Run{}, bothAccounts, []string{"chat-work/react"}); err == nil || !strings.Contains(err.Error(), "chat-work/react") {
+	if _, err := CheckTools(context.Background(), ag.Connect, bothAccounts, []string{"chat-work/react"}); err == nil || !strings.Contains(err.Error(), "chat-work/react") {
 		t.Fatalf("a tool its server doesn't offer: %v", err)
 	}
 }

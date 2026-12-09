@@ -111,7 +111,7 @@ func writePrompt(t *testing.T, a *App, name, front string) Runnable {
 
 func (a *App) reloaded(t *testing.T) *App {
 	t.Helper()
-	b, err := Load(a.Layout.Config(), a.Plugins, a.Connector.Secrets)
+	b, err := Load(a.Layout.Config(), a.Plugins.List, a.Plugins.Secrets)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -61,7 +61,7 @@ func (a *App) Daemon(ctx context.Context) error {
 	defer unlock()
 
 	plugins := a.builtin
-	reload := func() (*App, error) { return Load(a.Layout.Config(), plugins, a.Connector.Secrets) }
+	reload := func() (*App, error) { return Load(a.Layout.Config(), plugins, a.Plugins.Secrets) }
 	logf("daemon started (config %s)", a.Layout.Config())
 	statusPath := a.Layout.RunStatus()
 	// Runs still marked running were cut off when the last daemon stopped.

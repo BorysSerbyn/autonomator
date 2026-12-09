@@ -14,7 +14,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
@@ -114,9 +113,8 @@ func TestSigningInWithAPastedRedirectChecksItsState(t *testing.T) {
 		{"its own state", func(authURL string) string { u, _ := url.Parse(authURL); return u.Query().Get("state") }, true},
 		{"another state", func(string) string { return "forged" }, false},
 	} {
-		store := secrets.NewMemory()
-		c := &Connector{Name: "test", Servers: map[string]pluginapi.ServerSpec{"t": {URL: oauthProvider(t)}}, Secrets: store}
-		err := c.Login(context.Background(), "t", func(authURL string) (string, error) {
+		c := &Client{Name: "test", Tokens: newTokens()}
+		err := c.Login(context.Background(), "t", pluginapi.ServerSpec{URL: oauthProvider(t)}, nil, func(authURL string) (string, error) {
 			return "http://127.0.0.1:1/callback?code=c&state=" + url.QueryEscape(tc.state(authURL)), nil
 		})
 		signedIn, _ := c.SignedIn("t")

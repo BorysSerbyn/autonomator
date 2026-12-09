@@ -17,6 +17,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/schedule"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/signin"
 )
 
 // RoutineInfo is one row of `routines list --json`: a routine of either kind
@@ -307,11 +308,7 @@ func programInfo(a *engine.App, p programs.Program) *ProgramInfo {
 	}
 	info.Checksum, _ = programs.Checksum(p.Executable)
 	for _, s := range p.Secrets {
-		key := engine.ProgramSecretKey(p.Name, s.Name)
-		if p.Hook {
-			key = engine.HookSecretKey(p.Name, s.Name)
-		}
-		_, stored, _ := a.Stored(engine.Secret{Key: key})
+		_, stored, _ := signin.Stored(a.Plugins.Secrets, signin.Secret{Key: engine.SecretKey(p.Kind(), p.Name, s.Name)})
 		info.Secrets = append(info.Secrets, ProgramSecret{Name: s.Name, Env: s.Env, Stored: stored})
 	}
 	return info
