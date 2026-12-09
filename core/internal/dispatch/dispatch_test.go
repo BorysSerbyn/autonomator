@@ -3,6 +3,7 @@ package dispatch
 import (
 	"context"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -24,19 +25,19 @@ func newRecorder() *recorder {
 	r.d = &Dispatcher{
 		Run: func(_ context.Context, d Due) {
 			r.mu.Lock()
-			g := r.gates[d.Occurrence.ID]
-			r.started = append(r.started, d.Occurrence.ID)
+			g := r.gates[label(d)]
+			r.started = append(r.started, label(d))
 			r.mu.Unlock()
 			if g != nil {
 				<-g
 			}
 			r.mu.Lock()
-			r.ran = append(r.ran, d.Occurrence.ID)
+			r.ran = append(r.ran, label(d))
 			r.mu.Unlock()
 		},
 		Missed: func(d Due, _ time.Duration) {
 			r.mu.Lock()
-			r.missed = append(r.missed, d.Occurrence.ID)
+			r.missed = append(r.missed, label(d))
 			r.mu.Unlock()
 		},
 	}
@@ -57,12 +58,17 @@ func (r *recorder) got() ([]string, []string) {
 	return slices.Clone(r.ran), slices.Clone(r.missed)
 }
 
-func occ(id string) occurrence.Occurrence {
-	return occurrence.Occurrence{Trigger: occurrence.Event, ID: id, At: time.Now()}
+func label(d Due) string {
+	var ids []string
+	for _, e := range d.Occurrence.Observed() {
+		ids = append(ids, e.ID)
+	}
+	return strings.Join(ids, "+")
 }
 
-func due(target, id string, parallel bool) Due {
-	return Due{Target: target, Occurrence: occ(id), Staleness: time.Hour, Parallel: parallel}
+func due(hook, id string, parallel bool) Due {
+	ev := occurrence.Observed{ID: id, Type: "t", Watcher: "w", At: time.Now()}
+	return Due{Occurrence: occurrence.Of(hook, occurrence.OnEvent, ev), Staleness: time.Hour, Parallel: parallel}
 }
 
 func waitFor(t *testing.T, cond func() bool) {
@@ -104,7 +110,7 @@ func TestQueueAndParallel(t *testing.T) {
 	ctx := context.Background()
 	var queued []string
 	var qmu sync.Mutex
-	r.d.Queued = func(d Due) { qmu.Lock(); queued = append(queued, d.Target); qmu.Unlock() }
+	r.d.Queued = func(d Due) { qmu.Lock(); queued = append(queued, d.Hook()); qmu.Unlock() }
 	g := r.gate("first")
 	r.d.Submit(ctx, due("first", "first", false))
 	waitFor(t, func() bool { r.mu.Lock(); defer r.mu.Unlock(); return slices.Contains(r.started, "first") })
@@ -156,14 +162,10 @@ func TestStaleIsMissed(t *testing.T) {
 func TestBatching(t *testing.T) {
 	r := newRecorder()
 	ctx := context.Background()
-	merge := func(waiting, next occurrence.Occurrence) occurrence.Occurrence {
-		waiting.ID += "+" + next.ID
-		return waiting
-	}
 	g := r.gate("a1")
 	for _, id := range []string{"a1", "a2", "a3", "a4"} {
 		d := due("a", id, true)
-		d.Merge = merge
+		d.Batch = true
 		r.d.Submit(ctx, d)
 	}
 	close(g)
@@ -200,7 +202,7 @@ func TestPendingCapAndDrop(t *testing.T) {
 	waitFor(t, func() bool { r2.mu.Lock(); defer r2.mu.Unlock(); return slices.Contains(r2.started, "x") })
 	r2.d.Submit(ctx, due("y", "y", false))
 	d, ok := r2.d.Drop("y")
-	if !ok || d.Occurrence.ID != "y" || d.QueuedAt == nil {
+	if !ok || label(d) != "y" || d.QueuedAt == nil {
 		t.Fatalf("dropped %+v %v", d, ok)
 	}
 	close(g2)
@@ -214,7 +216,7 @@ func TestSubmitAll(t *testing.T) {
 	r := newRecorder()
 	var queued []string
 	var qmu sync.Mutex
-	r.d.Queued = func(d Due) { qmu.Lock(); queued = append(queued, d.Target); qmu.Unlock() }
+	r.d.Queued = func(d Due) { qmu.Lock(); queued = append(queued, d.Hook()); qmu.Unlock() }
 	g := r.gate("tight")
 	loose := due("loose", "loose", false)
 	loose.Staleness = 2 * time.Hour

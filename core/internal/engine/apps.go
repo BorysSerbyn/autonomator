@@ -25,7 +25,11 @@ func usesApp(x *Hook, app pluginapi.App) bool {
 	if len(app.Tools) == 0 {
 		return true
 	}
-	return slices.ContainsFunc(x.action.tools(), func(t string) bool { return slices.Contains(app.Tools, t) })
+	var tools []string
+	if r := x.Prompt(); r != nil {
+		tools = r.Tools
+	}
+	return slices.ContainsFunc(tools, func(t string) bool { return slices.Contains(app.Tools, t) })
 }
 
 func (a *App) NeededApps() ([]NeededApp, error) {
@@ -36,7 +40,7 @@ func (a *App) NeededApps() ([]NeededApp, error) {
 	byName := map[string]*NeededApp{}
 	for _, x := range all {
 		on := a.isOn(x)
-		for _, s := range x.reaches(a) {
+		for _, s := range x.action.reaches(a) {
 			for _, app := range a.Plugins.AppsOf(s) {
 				if !usesApp(x, app) {
 					continue

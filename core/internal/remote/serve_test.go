@@ -16,9 +16,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
 type client struct {
@@ -173,7 +173,7 @@ func TestStatusAnswerIsItsOwn(t *testing.T) {
 func TestReadOnlyAnswers(t *testing.T) {
 	e := history.Entry{ID: "r/1", Routine: "r", Folder: "/home/me/work", Outcome: runstatus.OutcomeSuccess,
 		Inputs: map[string]any{"since": "secret input"},
-		Events: []watchers.Event{{ID: "1", Type: "mail", Data: map[string]any{"from": "secret event"}}},
+		Events: []occurrence.Observed{{ID: "1", Type: "mail", Data: map[string]any{"from": "secret event"}}},
 		Result: &llm.Result{Text: "Posted the report", Evidence: "secret evidence", Output: "secret output",
 			Calls: []llm.Call{{Tool: "secret_call"}}, Writes: []llm.Write{{Tool: "secret_write"}}},
 		Program: &programs.Execution{Summary: "Copied", Output: "secret log"}}

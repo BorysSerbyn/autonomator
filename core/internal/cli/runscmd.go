@@ -60,7 +60,7 @@ func newRunsCmd() *cobra.Command {
 			fmt.Fprintln(tw, "ID\tSTARTED\tTRIGGER\tOUTCOME\tREASON")
 			for _, r := range runs {
 				trig := r.Trigger
-				if (occurrence.Occurrence{Trigger: r.Trigger}).CatchesUp() && r.For != nil {
+				if occurrence.CatchesUp(r.Trigger) && r.For != nil {
 					trig += " " + r.For.Local().Format("Jan 2")
 				}
 				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", r.ID, r.StartedAt.Local().Format("Mon Jan 2 15:04"),

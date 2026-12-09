@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
@@ -16,7 +17,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/scheduler"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
@@ -29,10 +29,7 @@ const (
 	awakePoll         = 15 * time.Second
 )
 
-var (
-	saveLoginPath = sysenv.SaveLoginShellPath
-	refreshUsage  = func(ctx context.Context, a *App) error { _, err := a.Usage(ctx, time.Now()); return err }
-)
+var refreshUsage = func(ctx context.Context, a *App) error { _, err := a.Usage(ctx, time.Now()); return err }
 
 func (a *App) Daemon(ctx context.Context) error {
 	unlock, err := filelock.Lock(a.Layout.DaemonLock(), false)
@@ -51,26 +48,26 @@ func (a *App) Daemon(ctx context.Context) error {
 		}
 		return b, err
 	}
-	ev := newEvents(a, reload)
+	pl := newPipeline(a, reload)
 	wake := newWaker()
-	ev.wake = wake.poke
+	pl.wake = wake.poke
 	_ = os.Remove(a.Layout.WakeRequest())
 	go watchWake(ctx, a.Layout.WakeRequest(), wake)
 	recordAgentProblem(a.Layout)
 	remotes := newRemoteKeeper(a.Layout)
-	s := &scheduler.Scheduler{StatePath: a.Layout.SchedulerState(), Jobs: passer(ctx, reload, ev, remotes), Dispatcher: ev.disp}
-	go stopWaiting(ctx, a, ev.disp)
-	go servePermissionRequests(ctx, a, ev, reload, newFollower(wake))
+	pass := passer(ctx, reload, pl, remotes)
+	go stopWaiting(ctx, a, pl.disp)
+	go servePermissionRequests(ctx, a, pl, reload, newFollower(wake))
 
 	lastPrune, lastTick := time.Time{}, time.Now()
 	updates := newAutoUpdater()
 	for {
 		if slept := sysenv.SleptSince(lastTick); slept >= sysenv.SleepGap {
 			logf("the computer woke up (asleep %s)", slept.Round(time.Minute))
-			sleepCtx(ctx, WakeSettle)
+			sysenv.Wait(ctx, WakeSettle)
 		}
 		lastTick = time.Now()
-		a.tick(ctx, s)
+		a.tick(ctx, pl, pass)
 		if time.Since(lastPrune) > time.Hour {
 			if cur, err := reload(); err == nil {
 				pruneHistory(cur)
@@ -82,7 +79,7 @@ func (a *App) Daemon(ctx context.Context) error {
 		}
 		select {
 		case <-ctx.Done():
-			shutdown(ev, remotes)
+			shutdown(pl, remotes)
 			return nil
 		case <-time.After(TickInterval):
 		case <-wake.c:
@@ -97,12 +94,13 @@ func (a *App) recordInterrupted() {
 	}
 	for name, run := range marked {
 		logf("%s: %s", name, run.Reason)
-		occ := occurrence.Occurrence{Trigger: cmp.Or(run.Trigger, occurrence.Schedule)}
+		run.Trigger = cmp.Or(run.Trigger, occurrence.Scheduled)
+		f := ranFor{trigger: run.Trigger, key: occurrence.Key(time.Time{})}
 		if run.For != nil {
-			occ.At = *run.For
+			f.key = occurrence.Key(*run.For)
 		}
 		s, _ := a.subjectFor(nil, name)
-		saveRun(a, s, occ, run, nil, true)
+		writeRun(a, s, f, run, nil, true)
 		afterRecord(a, name, nil, nil)
 	}
 }
@@ -127,14 +125,14 @@ func (a *App) prepare(ctx context.Context) {
 	}()
 }
 
-func passer(ctx context.Context, reload func() (*App, error), ev *events, remotes *remoteKeeper) func() ([]scheduler.Job, error) {
+func passer(ctx context.Context, reload func() (*App, error), pl *pipeline, remotes *remoteKeeper) func() (*pass, error) {
 	setup, apps, checked := &setupNotifier{}, &appKeeper{}, gapChecks{}
-	return func() ([]scheduler.Job, error) {
+	return func() (*pass, error) {
 		cur, err := reload()
 		if err != nil {
 			return nil, err
 		}
-		recordPermissions(cur, ev, time.Now())
+		recordPermissions(cur, pl, time.Now())
 		now := time.Now()
 		p, err := cur.plan(checked, now)
 		if err != nil {
@@ -145,15 +143,20 @@ func passer(ctx context.Context, reload func() (*App, error), ev *events, remote
 		}
 		apps.keep(ctx, cur, time.Now())
 		recordSetup(cur, setup)
-		ev.sync(ctx, cur, p.listening)
+		pl.sync(ctx, cur, p.listening)
 		remotes.sync(ctx, cur.Config.Remotes)
-		return p.jobs, nil
+		p.now = time.Now()
+		return p, nil
 	}
 }
 
-func (a *App) tick(ctx context.Context, s *scheduler.Scheduler) {
+func (a *App) tick(ctx context.Context, pl *pipeline, plan func() (*pass, error)) {
 	problem := ""
-	if err := s.Tick(ctx); err != nil && ctx.Err() == nil {
+	p, err := plan()
+	if err == nil {
+		err = pl.tick(ctx, p)
+	}
+	if err != nil && ctx.Err() == nil {
 		logf("scheduler: %v", err)
 		problem = err.Error()
 	}
@@ -166,9 +169,9 @@ func (a *App) tick(ctx context.Context, s *scheduler.Scheduler) {
 	notifyTurnedRed(a, time.Now())
 }
 
-func shutdown(ev *events, remotes *remoteKeeper) {
+func shutdown(pl *pipeline, remotes *remoteKeeper) {
 	done := make(chan struct{})
-	go func() { ev.stop(); remotes.stop(); close(done) }()
+	go func() { pl.stop(); remotes.stop(); close(done) }()
 	select {
 	case <-done:
 	case <-time.After(30 * time.Second):
@@ -183,22 +186,11 @@ func untilFullyAwake(ctx context.Context, name string) bool {
 	}
 	logf("%s: waiting for the computer to wake fully (it's in a maintenance wake)", name)
 	for !sysenv.FullyAwake() {
-		if !sleepCtx(ctx, awakePoll) {
+		if !sysenv.Wait(ctx, awakePoll) {
 			return false
 		}
 	}
-	return sleepCtx(ctx, WakeSettle)
-}
-
-func sleepCtx(ctx context.Context, d time.Duration) bool {
-	t := time.NewTimer(d)
-	defer t.Stop()
-	select {
-	case <-ctx.Done():
-		return false
-	case <-t.C:
-		return true
-	}
+	return sysenv.Wait(ctx, WakeSettle)
 }
 
 func heartbeat(ctx context.Context, path string) {
@@ -229,7 +221,7 @@ func (a *App) SyncStatus(now time.Time) error {
 }
 
 type pass struct {
-	jobs      []scheduler.Job
+	clocked   []clock.Hook
 	listening map[string][]listener
 	setups    map[string]runstatus.Setup
 	now       time.Time
@@ -246,17 +238,28 @@ func (a *App) plan(checked gapChecks, now time.Time) (*pass, error) {
 			return nil, err
 		}
 		for _, b := range broken {
-			p.setups[b.Name] = runstatus.Setup{Hook: g == GroupHooks, Enabled: true, Problem: b.Err.Error()}
+			p.setups[b.Name] = runstatus.Setup{Hook: hookGroup(g), Enabled: true, Problem: b.Err.Error()}
 		}
 		for _, x := range as[*Hook](items) {
 			rd := a.Assess(x)
-			x.plan(p, a, rd)
-			if s, ok := p.setups[x.Name()]; ok {
-				p.setups[x.Name()] = a.withGaps(x, rd, s, checked, now)
-			}
+			p.add(a, x, rd)
+			p.setups[x.Name()] = a.withGaps(x, rd, p.setups[x.Name()], checked, now)
 		}
 	}
 	return p, nil
+}
+
+func (p *pass) add(a *App, x *Hook, rd Readiness) {
+	st := x.trigger.standing(a, x, rd, p.now)
+	name, c := x.Name(), rd.Config
+	p.setups[name] = st.setup
+	if !st.onClock {
+		return
+	}
+	p.clocked = append(p.clocked, clock.Hook{Name: name, Trigger: c.Trigger, On: st.on, Keep: c.kept(), Parallel: !c.Queued})
+	if st.hears != nil {
+		p.listening[st.hears.Watcher] = append(p.listening[st.hears.Watcher], listener{x: x, on: *st.hears, c: c})
+	}
 }
 
 type gapChecks map[string]gapCheck
@@ -273,9 +276,11 @@ func (a *App) withGaps(x *Hook, rd Readiness, s runstatus.Setup, checked gapChec
 	if rd.ConfigErr != nil || checked == nil {
 		return s
 	}
-	on, _, _ := scheduler.LoadOn(a.Layout.SchedulerState(), name)
+	on, _, _ := clock.Listening(a.Layout.SchedulerState(), name)
 	was, seen := checked[name]
-	cur := gapCheck{c: rd.Config, on: fmt.Sprint(on), at: now}
+	c := rd.Config
+	c.LLM = nil
+	cur := gapCheck{c: c, on: fmt.Sprint(on), at: now}
 	if seen && was.c == cur.c && was.on == cur.on && now.Sub(was.at) < GapsRefresh {
 		return s
 	}
@@ -302,24 +307,6 @@ func pruneHistory(a *App) {
 	}
 }
 
-func logf(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "%s %s\n", time.Now().Format("2006-01-02 15:04:05"), fmt.Sprintf(format, args...))
-}
-
-type logWriter struct{ routine string }
-
-func (w logWriter) Write(p []byte) (int, error) {
-	logf("%s: %s", w.routine, string(trimNL(p)))
-	return len(p), nil
-}
-
-func trimNL(p []byte) []byte {
-	for len(p) > 0 && p[len(p)-1] == '\n' {
-		p = p[:len(p)-1]
-	}
-	return p
-}
-
 func stopWaiting(ctx context.Context, a *App, d *dispatch.Dispatcher) {
 	t := time.NewTicker(stopPoll)
 	defer t.Stop()
@@ -344,7 +331,7 @@ func stopWaiting(ctx context.Context, a *App, d *dispatch.Dispatcher) {
 			_ = os.Remove(filepath.Join(dir, name))
 			logf("%s: stopped while waiting for its turn", name)
 			now := time.Now()
-			recordRun(a, nil, name, occ, runstatus.Run{
+			recordRun(a, nil, occ, runstatus.Run{
 				StartedAt: now, FinishedAt: &now, QueuedAt: queuedAt,
 				Outcome: runstatus.OutcomeStopped, Reason: "stopped on request (" + product.Command + " stop) while waiting for its turn",
 			}, nil)

@@ -7,92 +7,97 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/schedule"
-	"github.com/BorysSerbyn/autonomator/core/internal/scheduler"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
-	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
 type trigger interface {
-	TurnOn(a *App, name string, c RunConfig) (can bool, ask, done string)
-	WriteWarning(writes []string) string
-
-	spec() *trust.Trigger
-	config(vals settings.Values, key func(string) string, c *RunConfig) error
-	plan(p *pass, a *App, x *Hook, rd Readiness)
-	problems(a *App, failing bool) []Problem
+	config(vals settings.Values, key func(string) string) (occurrence.Trigger, error)
+	approval() *trust.Trigger
+	problems(a *App, failing bool) []problem.Problem
 	needs(a *App) []need
 	signIns() []SignInNeed
-	check(occ occurrence.Occurrence) error
-	prompt(source string, occ occurrence.Occurrence) (string, map[string]any, map[string]any)
-	stdin(occ occurrence.Occurrence) (string, error)
-	admit(e *events, a *App, x *Hook, c RunConfig, d dispatch.Due) (occurrence.Occurrence, bool)
-	overflowed(e *events, a *App, x *Hook, c RunConfig, occ occurrence.Occurrence)
-	fire(a *App, name string, ev watchers.Event) (watchers.Event, error)
-	needsTurnOn(a *App, c RunConfig) bool
-	turnOnStep(a *App, x *Hook, c RunConfig) (SetupStep, bool, error)
-	replay(on occurrence.Routine, to time.Time) (iter.Seq[occurrence.Occurrence], bool)
+	events(occ occurrence.Actual) ([]occurrence.Observed, error)
+	replay(l occurrence.Listening, hook string, to time.Time) (iter.Seq[occurrence.Expected], bool)
+	recall(a *App, hook string, g runstatus.Gap) (occurrence.Actual, error)
+	standing(a *App, x *Hook, rd Readiness, now time.Time) standing
+	turnOn(a *App, x *Hook, c RunConfig) (turnOnPlan, error)
+	fire(a *App, name string, ev occurrence.Observed) (occurrence.Observed, error)
+	writeWarning(writes []string) string
+	rateLimited() bool
 }
 
-type clock struct{}
+type standing struct {
+	setup   runstatus.Setup
+	onClock bool
+	on      bool
+	hears   *hooks.On
+}
 
-func (clock) WriteWarning([]string) string                                      { return "" }
-func (clock) spec() *trust.Trigger                                              { return nil }
-func (clock) problems(*App, bool) []Problem                                     { return nil }
-func (clock) needs(*App) []need                                                 { return nil }
-func (clock) signIns() []SignInNeed                                             { return nil }
-func (clock) check(occurrence.Occurrence) error                                 { return nil }
-func (clock) stdin(occurrence.Occurrence) (string, error)                       { return "", nil }
-func (clock) overflowed(*events, *App, *Hook, RunConfig, occurrence.Occurrence) {}
+type turnOnPlan struct {
+	resumes   bool
+	ask, done string
+	needed    bool
+	step      *turnOnStep
+}
 
-func (clock) config(vals settings.Values, key func(string) string, c *RunConfig) error {
+type turnOnStep struct {
+	done, optional bool
+	status, ask    string
+	commands       []string
+}
+
+type onSchedule struct{}
+
+func (onSchedule) approval() *trust.Trigger              { return nil }
+func (onSchedule) problems(*App, bool) []problem.Problem { return nil }
+func (onSchedule) needs(*App) []need                     { return nil }
+func (onSchedule) signIns() []SignInNeed                 { return nil }
+func (onSchedule) writeWarning([]string) string          { return "" }
+func (onSchedule) rateLimited() bool                     { return false }
+
+func (onSchedule) config(vals settings.Values, key func(string) string) (occurrence.Trigger, error) {
 	if _, err := vals.Get(key("schedule")); err != nil {
-		return nil
+		return occurrence.Trigger{}, nil
 	}
-	c.Schedule = vals.String(key("schedule"))
+	t := occurrence.Trigger{Schedule: occurrence.Schedule(vals.String(key("schedule")))}
 	var err error
-	c.Staleness, err = vals.Duration(key("staleness"))
-	return err
+	t.Staleness, err = vals.Duration(key("staleness"))
+	return t, err
 }
 
-func (clock) replay(on occurrence.Routine, to time.Time) (iter.Seq[occurrence.Occurrence], bool) {
-	return on.Past(to), true
+func (onSchedule) events(occurrence.Actual) ([]occurrence.Observed, error) { return nil, nil }
+
+func (onSchedule) replay(l occurrence.Listening, hook string, to time.Time) (iter.Seq[occurrence.Expected], bool) {
+	return l.Replay(hook, to), true
 }
 
-func (clock) TurnOn(_ *App, name string, c RunConfig) (bool, string, string) {
-	return clock{}.needsTurnOn(nil, c), "run it on its schedule (" + schedule.Text(c.Schedule) + ")",
-		"Resumed " + name + ": it runs on its schedule"
+func (onSchedule) recall(_ *App, hook string, g runstatus.Gap) (occurrence.Actual, error) {
+	trigger := occurrence.CatchUp
+	if g.Trigger == occurrence.Backfill {
+		trigger = occurrence.Backfill
+	}
+	return occurrence.At(hook, trigger, g.At.Local()), nil
 }
 
-func (clock) needsTurnOn(_ *App, c RunConfig) bool { return !c.Enabled && c.Schedule != "" }
+func (onSchedule) fire(_ *App, name string, ev occurrence.Observed) (occurrence.Observed, error) {
+	return ev, fmt.Errorf("%s isn't a hook", name)
+}
 
-func (clock) plan(p *pass, _ *App, x *Hook, rd Readiness) {
+func (onSchedule) standing(_ *App, x *Hook, rd Readiness, now time.Time) standing {
 	c := rd.Config
-	if problem := scheduleProblem(rd); problem != "" {
-		waiting := OnlyTrust(rd.All())
-		p.setups[x.Name()] = runstatus.Setup{Enabled: true, Problem: problem, TurnOn: waiting}
-		if !waiting {
-			return
-		}
-		c.Enabled = false
-		p.jobs = append(p.jobs, job(x, c))
-		return
+	if why := scheduleProblem(rd); why != "" {
+		waiting := problem.OnlyTrust(rd.All())
+		return standing{setup: runstatus.Setup{Enabled: true, Problem: why, TurnOn: waiting}, onClock: waiting}
 	}
-	setup := runstatus.Setup{Enabled: c.Enabled}
-	if c.Enabled {
-		if next, err := occurrence.Next(c.Schedule, p.now); err == nil {
-			setup.NextRunAt = &next.At
-		}
-	}
-	p.setups[x.Name()] = setup
-	p.jobs = append(p.jobs, job(x, c))
+	return standing{setup: runstatus.Setup{Enabled: c.Enabled, NextRunAt: c.Next(x.Name(), now)}, onClock: true, on: c.Enabled}
 }
 
 func scheduleProblem(rd Readiness) string {
@@ -102,8 +107,8 @@ func scheduleProblem(rd Readiness) string {
 		return rd.ConfigErr.Error()
 	case c.Schedule == "":
 		return ""
-	case occurrence.Valid(c.Schedule) != nil:
-		return occurrence.Valid(c.Schedule).Error()
+	case c.Schedule.Check() != nil:
+		return c.Schedule.Check().Error()
 	case !c.Enabled:
 		return ""
 	}
@@ -114,120 +119,101 @@ func scheduleProblem(rd Readiness) string {
 	return strings.Join(why, "; ")
 }
 
-func (clock) prompt(source string, occ occurrence.Occurrence) (string, map[string]any, map[string]any) {
-	in := routines.Inputs(occ)
-	return source, in, in
-}
-
-func (clock) admit(_ *events, _ *App, _ *Hook, _ RunConfig, d dispatch.Due) (occurrence.Occurrence, bool) {
-	return d.Occurrence, true
-}
-
-func (clock) fire(_ *App, name string, ev watchers.Event) (watchers.Event, error) {
-	return ev, fmt.Errorf("%s isn't a hook", name)
-}
-
-func (clock) turnOnStep(a *App, x *Hook, c RunConfig) (SetupStep, bool, error) {
+func (onSchedule) turnOn(a *App, x *Hook, c RunConfig) (turnOnPlan, error) {
+	name, words := x.Name(), schedule.Text(string(c.Schedule))
+	paused := c.Schedule != "" && !c.Enabled
+	t := turnOnPlan{resumes: paused, needed: paused, ask: "run it on its schedule (" + words + ")", done: "Resumed " + name + ": it runs on its schedule"}
 	why, _, err := a.TrustProblem(x)
 	if err != nil {
-		return SetupStep{}, false, err
+		return t, err
 	}
-	name, words := x.Name(), schedule.Text(c.Schedule)
-	paused := c.Schedule != "" && !c.Enabled
-	st := SetupStep{Step: StepTurnOn, Subject: name, Title: "Turn on " + name, Done: why == "" && !paused,
-		Commands: []string{product.Command + " routines trust " + name + " --yes --resume"}}
+	st := &turnOnStep{done: why == "" && !paused, commands: []string{product.Command + " routines trust " + name + " --yes --resume"}}
 	switch {
 	case why != "":
-		st.Status = Capitalize(why)
-		st.Ask = "Trust " + name + " to run for real with what it can reach"
+		st.status = problem.Capitalize(why)
+		st.ask = "Trust " + name + " to run for real with what it can reach"
 		switch {
 		case paused:
-			st.Status += "; paused (" + words + ")"
-			st.Ask += ", and run it on its schedule (" + words + ")"
+			st.status += "; paused (" + words + ")"
+			st.ask += ", and run it on its schedule (" + words + ")"
 		case c.Schedule != "":
-			st.Status += ", so it can't run on its schedule (" + words + ")"
+			st.status += ", so it can't run on its schedule (" + words + ")"
 		}
-		st.Ask += "?"
-		st.Commands = append([]string{product.Command + " routines trust " + name + " --check --json   # show me what it can reach before asking"}, st.Commands...)
+		st.ask += "?"
+		st.commands = append([]string{product.Command + " routines trust " + name + " --check --json   # show me what it can reach before asking"}, st.commands...)
 	case paused:
-		st.Optional = true
-		st.Status = "Trusted, but paused: it doesn't run on its schedule (" + words + ")"
-		st.Ask = "Run " + name + " on its schedule (" + words + ")?"
+		st.optional = true
+		st.status = "Trusted, but paused: it doesn't run on its schedule (" + words + ")"
+		st.ask = "Run " + name + " on its schedule (" + words + ")?"
 	case c.Schedule != "":
-		st.Status = "Trusted; runs on its schedule: " + words
+		st.status = "Trusted; runs on its schedule: " + words
 	default:
-		st.Status = "Trusted; it has no schedule, so it runs when started"
+		st.status = "Trusted; it has no schedule, so it runs when started"
 	}
-	return st, true, nil
+	t.step = st
+	return t, nil
 }
 
-type on struct{ h hooks.Hook }
+type onEvents struct{ h hooks.Hook }
 
-func (t *on) Name() string                 { return t.h.Name }
-func (t *on) Path() string                 { return t.h.Path }
-func (t *on) Description() string          { return t.h.Description }
-func (t *on) Source() string               { return t.h.Source }
-func (t *on) Settings() []settings.Setting { return t.h.Settings() }
-func (t *on) Store() *Store                { return hookStore }
-func (t *on) signIns() []SignInNeed        { return []SignInNeed{{t.h.On.Watcher, watcherStore.Noun}} }
-func (t *on) stdin(occ occurrence.Occurrence) (string, error) {
-	return eventFile(occ)
-}
+func (t *onEvents) Name() string                 { return t.h.Name }
+func (t *onEvents) Path() string                 { return t.h.Path }
+func (t *onEvents) Description() string          { return t.h.Description }
+func (t *onEvents) Source() string               { return t.h.Source }
+func (t *onEvents) Settings() []settings.Setting { return t.h.Settings() }
+func (t *onEvents) Store() *Store                { return hookStore }
+func (t *onEvents) signIns() []SignInNeed        { return []SignInNeed{{t.h.On.Watcher, watcherStore.Noun}} }
+func (t *onEvents) rateLimited() bool            { return true }
 
-func (t *on) spec() *trust.Trigger {
+func (t *onEvents) approval() *trust.Trigger {
 	return &trust.Trigger{Watcher: t.h.On.Watcher, Type: t.h.On.Type, Batch: t.h.Batch}
 }
 
-func (t *on) config(vals settings.Values, key func(string) string, c *RunConfig) error {
-	c.Rate = vals.Int(key("rate"))
+func (t *onEvents) config(vals settings.Values, key func(string) string) (occurrence.Trigger, error) {
+	tr := occurrence.Trigger{Rate: vals.Int(key("rate")), Batch: t.h.Batch}
 	var err error
-	c.Staleness, err = vals.Duration(key("staleness"))
-	return err
+	tr.Staleness, err = vals.Duration(key("staleness"))
+	return tr, err
 }
 
-func (t *on) replay(occurrence.Routine, time.Time) (iter.Seq[occurrence.Occurrence], bool) {
+func (t *onEvents) events(occ occurrence.Actual) ([]occurrence.Observed, error) {
+	evs := occ.Observed()
+	if len(evs) == 0 {
+		return nil, errors.New("a hook runs for an event, and this run has none")
+	}
+	return evs, nil
+}
+
+func (t *onEvents) replay(occurrence.Listening, string, time.Time) (iter.Seq[occurrence.Expected], bool) {
 	return nil, false
 }
 
-func (t *on) TurnOn(a *App, name string, c RunConfig) (bool, string, string) {
-	when := a.LabeledOn(t.h.On).String()
-	return !c.Enabled, "turn it on (it runs when " + when + ")", "Turned " + name + " on: it runs when " + when
-}
-
-func (t *on) needsTurnOn(a *App, c RunConfig) bool {
-	if !c.Enabled {
-		return true
+func (t *onEvents) recall(a *App, hook string, g runstatus.Gap) (occurrence.Actual, error) {
+	e, err := history.Get(a.Layout.History(), g.Run)
+	if err != nil {
+		return occurrence.Actual{}, err
 	}
-	w := a.HookWatcherReview(t.h.On.Watcher)
-	return w.Watcher != nil && !w.Trusted
+	if len(e.Events) == 0 {
+		return occurrence.Actual{}, fmt.Errorf("%s: its event wasn't kept", g.Occurrence)
+	}
+	return occurrence.Of(hook, occurrence.CatchUp, e.Events...), nil
 }
 
-func (t *on) problems(a *App, failing bool) []Problem { return a.listening(t.h, failing) }
+func (t *onEvents) problems(a *App, failing bool) []problem.Problem { return a.listening(t.h, failing) }
 
-func (t *on) needs(a *App) []need {
+func (t *onEvents) needs(a *App) []need {
 	if w, err := a.FindWatcher(t.h.On.Watcher); err == nil {
 		return WatcherItem(w).needs(a)
 	}
 	return nil
 }
 
-func (t *on) check(occ occurrence.Occurrence) error {
-	if len(hooks.EventsOf(occ)) == 0 {
-		return errors.New("a hook runs for an event, and this run has none")
-	}
-	return nil
-}
-
-func (t *on) prompt(source string, occ occurrence.Occurrence) (string, map[string]any, map[string]any) {
-	src, in := withEvents(source, occ)
-	return src, in, routines.Inputs(withoutData(occ))
-}
-
-func (t *on) plan(p *pass, a *App, x *Hook, rd Readiness) {
-	setup := runstatus.Setup{Hook: true, Enabled: rd.Config.Enabled, Watcher: t.h.On.Watcher}
+func (t *onEvents) standing(a *App, x *Hook, rd Readiness, _ time.Time) standing {
+	s := standing{setup: runstatus.Setup{Hook: true, Enabled: rd.Config.Enabled, Watcher: t.h.On.Watcher}}
 	switch {
 	case rd.ConfigErr != nil:
-		setup.Enabled, setup.Problem = true, rd.ConfigErr.Error()
+		s.setup.Enabled, s.setup.Problem = true, rd.ConfigErr.Error()
+		return s
 	case rd.Config.Enabled:
 		var own, watcher []string
 		for _, pr := range rd.All() {
@@ -237,21 +223,17 @@ func (t *on) plan(p *pass, a *App, x *Hook, rd Readiness) {
 				own = append(own, pr.Text)
 			}
 		}
-		setup.Problem, setup.WatcherProblem = strings.Join(own, "; "), strings.Join(watcher, "; ")
-		setup.TurnOn = OnlyTrust(rd.All())
+		s.setup.Problem, s.setup.WatcherProblem = strings.Join(own, "; "), strings.Join(watcher, "; ")
+		s.setup.TurnOn = problem.OnlyTrust(rd.All())
 	}
-	p.setups[x.Name()] = setup
-	if rd.ConfigErr != nil {
-		return
-	}
-	p.jobs = append(p.jobs, job(x, rd.Config))
+	s.onClock, s.on = true, rd.Config.Enabled
 	if t.hears(a, x, rd.Config) {
-		w := t.h.On.Watcher
-		p.listening[w] = append(p.listening[w], listener{x: x, t: t, c: rd.Config})
+		s.hears = &t.h.On
 	}
+	return s
 }
 
-func (t *on) hears(a *App, x *Hook, c RunConfig) bool {
+func (t *onEvents) hears(a *App, x *Hook, c RunConfig) bool {
 	if !c.Enabled {
 		return false
 	}
@@ -261,44 +243,7 @@ func (t *on) hears(a *App, x *Hook, c RunConfig) bool {
 	return len(x.action.problems(a)) == 0 && len(t.problems(a, false)) == 0 && !blocked(a.merged(x.action.needs(a)))
 }
 
-func (t *on) due(c RunConfig, ev watchers.Event) dispatch.Due {
-	d := dispatch.Due{Target: t.h.Name, Occurrence: hooks.Occurrence(occurrence.Event, ev), Staleness: c.Staleness, Parallel: !c.Queued}
-	if t.h.Batch {
-		d.Merge = hooks.Merge
-	}
-	return d
-}
-
-func (t *on) admit(e *events, a *App, x *Hook, c RunConfig, d dispatch.Due) (occurrence.Occurrence, bool) {
-	name, occ := d.Target, d.Occurrence
-	fresh, stale := hooks.Split(occ, c.Staleness, time.Now())
-	if len(stale) > 0 {
-		recordMissed(a, x, name, hooks.Occurrence(occ.Trigger, stale...), droppedRun("not run: it went stale waiting for its turn"))
-	}
-	if len(fresh) == 0 {
-		logf("%s: dropped %s: it went stale waiting for its turn", name, occ.ID)
-		return occ, false
-	}
-	occ = hooks.Occurrence(occ.Trigger, fresh...)
-	switch adm, n := e.limit.Admit(name, c.Rate, time.Now()); adm {
-	case dispatch.OverRate:
-		logf("%s: dropped %s: it already ran %d times in the last hour (its rate)", name, occ.ID, c.Rate)
-		recordMissed(a, x, name, occ, droppedRun(fmt.Sprintf("not run: it already ran %d times in the last hour (its rate)", c.Rate)))
-		return occ, false
-	case dispatch.Pause:
-		e.pause(a, x, occ, n, c.Rate, "; its action may be setting it off again (a loop)")
-		return occ, false
-	}
-	return occ, true
-}
-
-func (t *on) overflowed(e *events, a *App, x *Hook, c RunConfig, occ occurrence.Occurrence) {
-	if adm, n := e.limit.Admit(x.Name(), c.Rate, time.Now()); adm == dispatch.Pause {
-		e.pause(a, x, occ, n, c.Rate, "")
-	}
-}
-
-func (t *on) fire(a *App, _ string, ev watchers.Event) (watchers.Event, error) {
+func (t *onEvents) fire(a *App, _ string, ev occurrence.Observed) (occurrence.Observed, error) {
 	if ev.Watcher == "" {
 		ev.Watcher = t.h.On.Watcher
 	}
@@ -308,52 +253,35 @@ func (t *on) fire(a *App, _ string, ev watchers.Event) (watchers.Event, error) {
 	return ev, nil
 }
 
-func (t *on) turnOnStep(a *App, x *Hook, _ RunConfig) (SetupStep, bool, error) {
+func (t *onEvents) turnOn(a *App, x *Hook, c RunConfig) (turnOnPlan, error) {
+	name, w := x.Name(), t.h.On.Watcher
+	when := a.LabeledOn(t.h.On).String()
+	review := a.HookWatcherReview(w)
+	out := turnOnPlan{resumes: !c.Enabled, ask: "turn it on (it runs when " + when + ")", done: "Turned " + name + " on: it runs when " + when,
+		needed: !c.Enabled || review.Watcher != nil && !review.Trusted}
 	var why []string
 	if u, err := a.Untrusted(x); err == nil && u != "" {
 		why = append(why, u)
 	}
-	w := t.h.On.Watcher
-	if r := a.HookWatcherReview(w); r.Watcher != nil && !r.Trusted {
-		why = append(why, "its watcher "+w+" isn't trusted ("+r.Untrusted+")")
+	if review.Watcher != nil && !review.Trusted {
+		why = append(why, "its watcher "+w+" isn't trusted ("+review.Untrusted+")")
 	}
-	if len(why) == 0 {
-		return SetupStep{}, false, nil
+	if len(why) > 0 {
+		out.step = &turnOnStep{status: problem.Capitalize(strings.Join(why, "; ")),
+			ask: "Trust " + name + " (and its watcher, if it isn't trusted) to run when its events come?",
+			commands: []string{
+				product.Command + " hooks trust " + name + " --check --json   # show me what it acts on and can reach before asking",
+				product.Command + " hooks trust " + name + " --yes --resume",
+			}}
 	}
-	name := x.Name()
-	return SetupStep{Step: StepTurnOn, Subject: name, Hook: true, Title: "Turn on " + name,
-		Status: Capitalize(strings.Join(why, "; ")),
-		Ask:    "Trust " + name + " (and its watcher, if it isn't trusted) to run when its events come?",
-		Commands: []string{
-			product.Command + " hooks trust " + name + " --check --json   # show me what it acts on and can reach before asking",
-			product.Command + " hooks trust " + name + " --yes --resume",
-		}}, true, nil
+	return out, nil
 }
 
-func (t *on) WriteWarning(writes []string) string {
+func (t *onEvents) writeWarning(writes []string) string {
 	if len(writes) == 0 {
 		return ""
 	}
 	return fmt.Sprintf("it can write (%s) and acts on outside event data: an event "+
 		"from %s could try to steer what it writes. Its prompt gets the data marked untrusted, but if it needn't "+
 		"write, read-only tools are safer; or let a program act on it", strings.Join(writes, ", "), t.h.On.Watcher)
-}
-
-func hookOf(h hooks.Hook, set *routines.Set) *Hook {
-	t := &on{h: h}
-	x := &Hook{trigger: t, file: t}
-	if h.Prompt != nil {
-		if set == nil {
-			set = &routines.Set{Partials: map[string]string{}}
-		}
-		x.action = &llmRoutine{r: *h.Prompt, set: set}
-	} else {
-		x.action = &program{p: *h.Program}
-	}
-	return x
-}
-
-func job(x *Hook, c RunConfig) scheduler.Job {
-	return scheduler.Job{Name: x.Name(), Enabled: c.Enabled, Schedule: c.Schedule, Staleness: c.Staleness, Parallel: !c.Queued,
-		Window: c.CatchUpWindow, StandsAlone: c.StandsAlone}
 }

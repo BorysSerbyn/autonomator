@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
@@ -97,4 +98,24 @@ func (a *App) recordTrustedPermissions(f *trust.File) error {
 		return nil
 	}
 	return a.TrustStore().RecordPermissions(current)
+}
+
+func (a *App) InitTrust() error {
+	if f, ok, err := a.TrustStore().Load(); ok || err != nil {
+		if err != nil {
+			return err
+		}
+		return a.recordTrustedPermissions(f)
+	}
+	set, err := routines.Load(a.Layout.Routines())
+	if err != nil {
+		return err
+	}
+	current := map[string]trust.Approval{}
+	for _, r := range set.Routines {
+		if ap, err := a.LLM(r, set).approval(a); err == nil {
+			current[r.Name] = ap
+		}
+	}
+	return a.TrustStore().Init(current, time.Now())
 }

@@ -11,8 +11,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/scheduler"
-	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
 func planFixture(t *testing.T) (a *App, now time.Time) {
@@ -20,22 +18,22 @@ func planFixture(t *testing.T) (a *App, now time.Time) {
 	a = testApp(t)
 	now = time.Date(2026, 11, 18, 12, 30, 0, 0, time.Local)
 	at := func(day, hour int) time.Time { return time.Date(2026, 11, day, hour, 0, 0, 0, time.Local) }
-	record := func(name string, occ occurrence.Occurrence, outcome runstatus.Outcome) {
+	record := func(occ occurrence.Actual, outcome runstatus.Outcome) {
 		t.Helper()
-		started := occ.At.Add(time.Minute)
-		record(a, name, occ, runstatus.Run{StartedAt: started, FinishedAt: &started, Outcome: outcome})
+		started := occ.At().Add(time.Minute)
+		record(a, occ, runstatus.Run{StartedAt: started, FinishedAt: &started, Outcome: outcome})
 	}
 
 	writeGapsRoutine(t, a, "sheet", "autonomator.schedule: \"0 * * * *\"\nautonomator.staleness: 2h\nautonomator.each-run: stands-alone\n")
 	turnOn(t, a, "sheet", "0 * * * *", at(17, 6).Add(-time.Minute))
-	tick(t, a, scheduler.Job{Name: "sheet", Schedule: "0 * * * *", StandsAlone: true}, at(17, 14).Add(time.Minute))
-	tick(t, a, scheduler.Job{Name: "sheet", Schedule: "0 * * * *", Enabled: true, StandsAlone: true}, at(17, 18).Add(time.Minute))
-	record("sheet", occurrence.New(occurrence.Schedule, at(17, 7)), runstatus.OutcomeFailed)
-	record("sheet", occurrence.New(occurrence.Schedule, at(17, 8)), runstatus.OutcomeSuccess)
-	record("sheet", occurrence.New(occurrence.Schedule, at(17, 9)), runstatus.OutcomeStopped)
-	record("sheet", occurrence.New(occurrence.Schedule, at(18, 10)), runstatus.OutcomeSuccess)
-	record("sheet", occurrence.New(occurrence.CatchUp, at(17, 20)), runstatus.OutcomeSuccess)
-	record("sheet", occurrence.New(occurrence.Schedule, at(18, 11)), runstatus.OutcomeFailed)
+	tick(t, a, job{Name: "sheet", Schedule: "0 * * * *", StandsAlone: true}, at(17, 14).Add(time.Minute))
+	tick(t, a, job{Name: "sheet", Schedule: "0 * * * *", Enabled: true, StandsAlone: true}, at(17, 18).Add(time.Minute))
+	record(occurrence.At("sheet", occurrence.Scheduled, at(17, 7)), runstatus.OutcomeFailed)
+	record(occurrence.At("sheet", occurrence.Scheduled, at(17, 8)), runstatus.OutcomeSuccess)
+	record(occurrence.At("sheet", occurrence.Scheduled, at(17, 9)), runstatus.OutcomeStopped)
+	record(occurrence.At("sheet", occurrence.Scheduled, at(18, 10)), runstatus.OutcomeSuccess)
+	record(occurrence.At("sheet", occurrence.CatchUp, at(17, 20)), runstatus.OutcomeSuccess)
+	record(occurrence.At("sheet", occurrence.Scheduled, at(18, 11)), runstatus.OutcomeFailed)
 	sheet, err := a.Find("sheet")
 	if err != nil {
 		t.Fatal(err)
@@ -46,14 +44,14 @@ func planFixture(t *testing.T) (a *App, now time.Time) {
 
 	writeGapsRoutine(t, a, "daily", "autonomator.schedule: \"0 9 * * 1-5\"\nautonomator.staleness: 1h\nautonomator.each-run: stands-alone\n")
 	turnOn(t, a, "daily", "0 9 * * 1-5", at(1, 0))
-	record("daily", occurrence.New(occurrence.Schedule, at(16, 9)), runstatus.OutcomeSuccess)
+	record(occurrence.At("daily", occurrence.Scheduled, at(16, 9)), runstatus.OutcomeSuccess)
 
 	addWatcher(t, a, "cal", "executable: ./watch\nmode: poll\ninterval: 5m\n", "true\n")
 	addHook(t, a, "on-cal", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: cal}\neach-run: stands-alone\n", "true\n")
 	turnOn(t, a, "on-cal", "", at(17, 0))
 	for i, o := range []runstatus.Outcome{runstatus.OutcomeMissed, runstatus.OutcomeFailed, runstatus.OutcomeSuccess, runstatus.OutcomeMissed} {
-		ev := watchers.Event{ID: fmt.Sprintf("e%d", i), Type: "meeting", Watcher: "cal", At: at(17, 10+i)}
-		record("on-cal", hooks.Occurrence(occurrence.Event, ev), o)
+		ev := occurrence.Observed{ID: fmt.Sprintf("e%d", i), Type: "meeting", Watcher: "cal", At: at(17, 10+i)}
+		record(occurrence.Of("on-cal", occurrence.OnEvent, ev), o)
 	}
 	return a, now
 }

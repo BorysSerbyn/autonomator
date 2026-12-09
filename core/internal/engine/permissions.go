@@ -11,10 +11,10 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
+	"github.com/BorysSerbyn/autonomator/core/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -128,14 +128,14 @@ func (a *App) Permissions(x Item) []PermissionNeed { return a.merged(x.needs(a))
 
 func blocked(needs []PermissionNeed) bool { return slices.ContainsFunc(needs, PermissionNeed.Blocks) }
 
-func PermissionProblems(self string, needs []PermissionNeed) []Problem {
-	var out []Problem
+func PermissionProblems(self string, needs []PermissionNeed) []problem.Problem {
+	var out []problem.Problem
 	for _, n := range needs {
 		if !n.Blocks() {
 			continue
 		}
 		who := whoNeeds(self, n.By)
-		p := Problem{Permission: n.Permission, Open: n.SettingsURL, Fix: PermissionFix(n),
+		p := problem.Problem{Permission: n.Permission, Open: n.SettingsURL, Fix: PermissionFix(n),
 			Text: fmt.Sprintf("%s needs the %s permission, which isn't allowed for %s", who, n.Label, product.Name)}
 		if len(n.By) == 1 && n.By[0].Kind == SourceWatcher && n.By[0].Name != self {
 			p.Watcher = n.By[0].Name
@@ -202,21 +202,6 @@ func (a *App) allNeeds() map[string][]string {
 	return out
 }
 
-func recordPermissions(a *App, ev *events, now time.Time) {
-	changed, err := a.RecordPermissions(now)
-	if err != nil {
-		logf("permissions: %v", err)
-	}
-	if len(changed) == 0 {
-		return
-	}
-	logf("permissions: changed for %s; their health starts afresh", strings.Join(changed, ", "))
-	if err := runstatus.ResetHealth(a.Layout.RunStatus(), changed, now); err != nil {
-		logf("run status: %v", err)
-	}
-	ev.runner.ClearErrors(changed)
-}
-
 const PermissionsProbeEnv = "PA_PERMISSIONS_PROBE"
 
 const probeTimeout = 20 * time.Second
@@ -262,7 +247,6 @@ type PermissionRequest struct {
 }
 
 const (
-	requestPoll   = 500 * time.Millisecond
 	requestTake   = 10 * time.Second
 	requestSettle = 3 * time.Second
 )
@@ -320,72 +304,8 @@ func waitFor(ctx context.Context, d time.Duration, done func() bool) bool {
 		if done() {
 			return true
 		}
-		if time.Now().After(deadline) || !sleepCtx(ctx, 100*time.Millisecond) {
+		if time.Now().After(deadline) || !sysenv.Wait(ctx, 100*time.Millisecond) {
 			return done()
-		}
-	}
-}
-
-func servePermissionRequests(ctx context.Context, a *App, ev *events, reload func() (*App, error), f *follower) {
-	t := time.NewTicker(requestPoll)
-	defer t.Stop()
-	dir := a.Layout.PermissionRequests()
-	var mu sync.Mutex
-	asking := map[string]bool{}
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			continue
-		}
-		for _, e := range entries {
-			name := e.Name()
-			if err := os.Remove(filepath.Join(dir, name)); err != nil || !permissions.Known(name) {
-				continue
-			}
-			ok, why := canRequestPermission(name)
-			mu.Lock()
-			already := asking[name]
-			asking[name] = asking[name] || ok
-			mu.Unlock()
-			if err := permissions.Update(a.Layout.Permissions(), func(s *permissions.State) {
-				if s.Requests == nil {
-					s.Requests = map[string]permissions.Request{}
-				}
-				s.Requests[name] = permissions.Request{At: time.Now(), Asked: ok, Why: why}
-			}); err != nil {
-				logf("permissions: %v", err)
-			}
-			go f.follow(ctx, a, name)
-			if !ok {
-				logf("permissions: can't ask the OS for %s: %s", name, why)
-				continue
-			}
-			if already {
-				continue
-			}
-			logf("permissions: asking the OS for %s", name)
-			go func() {
-				requestPermission(name)
-				mu.Lock()
-				delete(asking, name)
-				mu.Unlock()
-				cur, err := reload()
-				if err != nil {
-					logf("permissions: %v", err)
-					return
-				}
-				recordPermissions(cur, ev, time.Now())
-				logf("permissions: %s is %s", name, cur.PermissionState().Of(name))
-				if err := cur.SyncStatus(time.Now()); err != nil {
-					logf("run status: %v", err)
-				}
-				f.wake.poke()
-			}()
 		}
 	}
 }

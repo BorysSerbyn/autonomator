@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
+	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
 const WakePoll = 250 * time.Millisecond
@@ -77,7 +78,7 @@ func (f *follower) follow(ctx context.Context, a *App, name string) {
 		f.mu.Unlock()
 	}()
 	for deadline := time.Now().Add(f.span); time.Now().Before(deadline); {
-		if !sleepCtx(ctx, f.poll) {
+		if !sysenv.Wait(ctx, f.poll) {
 			return
 		}
 		was := a.PermissionState().Of(name)

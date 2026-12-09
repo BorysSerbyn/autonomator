@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/scheduler"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
@@ -32,13 +32,13 @@ func (a *App) gapsOf(x *Hook, c RunConfig, backfill []time.Time, now time.Time) 
 	if err != nil {
 		return nil, err
 	}
-	r, on, err := scheduler.LoadOn(a.Layout.SchedulerState(), name)
+	r, on, err := clock.Listening(a.Layout.SchedulerState(), name)
 	if err != nil {
 		return nil, err
 	}
 	from := now.Add(-c.CatchUpWindow)
 	r.Since = maxTime(r.Since, from)
-	latest, replays := x.replay(r, now)
+	latest, replays := x.trigger.replay(r, name, now)
 	if !replays {
 		if !on {
 			return []runstatus.Gap{}, nil
@@ -47,8 +47,8 @@ func (a *App) gapsOf(x *Hook, c RunConfig, backfill []time.Time, now time.Time) 
 	}
 	to := now
 	for o := range latest {
-		if _, stale := occurrence.Stale(o.At, now, c.Staleness); !stale || a.runningFor(name, o.At) {
-			to = o.At.Add(-time.Nanosecond)
+		if _, stale := o.Stale(now, c.Staleness); !stale || a.runningFor(name, o.At()) {
+			to = o.At().Add(-time.Nanosecond)
 		}
 		break
 	}
@@ -65,7 +65,7 @@ func (a *App) gapsOf(x *Hook, c RunConfig, backfill []time.Time, now time.Time) 
 		return nil, err
 	}
 	gaps := []runstatus.Gap{}
-	past, _ := x.replay(r, to)
+	past, _ := x.trigger.replay(r, name, to)
 	for occ := range past {
 		if g, open := o.Gap(occ); open {
 			if gaps = append(gaps, g); len(gaps) == runstatus.MaxGaps {

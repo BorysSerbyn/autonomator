@@ -88,7 +88,7 @@ export MACOS_INSTALL_ENV LINUX_INSTALL_ENV WINDOWS_INSTALL_ENV
 
 TIMED = TIMINGS="$(TIMINGS)" "$(CURDIR)/scripts/timed.sh"
 
-.PHONY: contracts help deps build build-core build-ui bundle package package-linux package-relay package-windows test test-core test-tray test-windows test-relay test-ui lint fmt install uninstall release publish ci version clean check-identity
+.PHONY: contracts coupling help deps build build-core build-ui bundle package package-linux package-relay package-windows test test-core test-tray test-windows test-relay test-ui lint fmt install uninstall release publish ci version clean check-identity
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -166,6 +166,9 @@ package-windows: ## Release artifact for Windows amd64 (build/dist; experimental
 contracts: ## Regenerate contracts/ (CLI reference, output schemas, settings schema) from code
 	cd core && go run ./cmd/gencontracts ../contracts
 
+coupling: ## Check the engine's concepts (core/internal/engine/concepts.txt): no cycles between them, every file in exactly one
+	cd tools/coupling && go run . ../../core ./internal/engine ../../core/internal/engine/concepts.txt
+
 test: test-core test-tray test-windows test-relay test-ui ## Run all tests (RACE= for the Go ones without the race detector)
 
 test-core:
@@ -209,7 +212,7 @@ publish: ## Build, sign, test and publish the release tagged at HEAD (SIGN_IDENT
 	scripts/publish.sh
 
 CI_JOBS ?= $(shell sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)
-CI_STEPS := ci-test-core ci-test-tray ci-test-windows ci-test-relay ci-test-ui ci-lint ci-cross-core ci-cross-tray ci-relay-package \
+CI_STEPS := ci-test-core ci-test-tray ci-test-windows ci-test-relay ci-test-ui ci-lint ci-coupling ci-cross-core ci-cross-tray ci-relay-package \
   ci-shellcheck ci-test-install-app ci-test-build-linux-windows ci-package-linux \
   ci-windows-arm64 ci-package-macos ci-install-macos
 .PHONY: $(CI_STEPS)
@@ -232,6 +235,8 @@ ci-test-ui:
 	@$(TIMED) "test: autonomator-ui (swift)" '$(MAKE) test-ui'
 ci-lint:
 	@$(TIMED) "lint" '$(MAKE) lint'
+ci-coupling:
+	@$(TIMED) "coupling (reports, never fails)" '$(MAKE) --no-print-directory coupling || echo "coupling: cycles between concepts (guidance, never a failure)"'
 ci-cross-core:
 	@$(TIMED) "cross-compile: core (linux, windows)" 'cd core && GOOS=linux go build ./... && GOOS=windows go build ./...'
 ci-cross-tray:

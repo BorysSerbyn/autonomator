@@ -60,7 +60,11 @@ func (a *App) NeedsTurnOn(x *Hook) bool {
 		return true
 	}
 	c, err := a.RunConfig(x)
-	return err != nil || x.needsTurnOn(a, c)
+	if err != nil {
+		return true
+	}
+	t, _ := x.trigger.turnOn(a, x, c)
+	return t.needed
 }
 
 func (a *App) TrustWith(name string, approval *trust.Approval, watcher *WatcherReview) error {

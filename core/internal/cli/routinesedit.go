@@ -28,14 +28,6 @@ type RoutineDetail struct {
 	GapList []runstatus.Gap `json:"gapList,omitempty" desc:"GapList are its gaps, oldest first (each-run stands-alone): each\noccurrence, why it's a gap, and its run."`
 }
 
-type RoutineChange struct {
-	Routine string `json:"routine"`
-	Kind    string `json:"kind,omitempty" jsonschema:"enum=llm,enum=program" desc:"Kind is program for a program; absent for an LLM routine (llm)."`
-	Path    string `json:"path"`
-	Enabled *bool  `json:"enabled,omitempty" desc:"Enabled is whether the routine runs on its schedule after the change\n(created routines start disabled; absent for deletes)."`
-	Hook    bool   `json:"hook,omitempty" desc:"Hook is true when the change is to a hook (paused or resumed by name)."`
-}
-
 type RoutineCheck struct {
 	Routine  string            `json:"routine"`
 	Kind     string            `json:"kind,omitempty" jsonschema:"enum=llm,enum=program" desc:"Kind is program for a program; absent for an LLM routine (llm)."`
@@ -86,7 +78,7 @@ func newRoutinesShowCmd() *cobra.Command {
 				fmt.Fprintf(out, "  program   %s (writes: %v)\n", p.Executable, p.Writes)
 			}
 			if l := d.LastRun; l != nil {
-				fmt.Fprintf(out, "  last run  %s %s\n", l.Outcome, l.StartedAt.Local().Format("Mon Jan 2 15:04"))
+				fmt.Fprintf(out, "  last run  %s\n", lastRunCell(l))
 			}
 			printGaps(out, d.GapList)
 			fmt.Fprintf(out, "\n%s", d.Source)
@@ -220,7 +212,7 @@ func checkRoutineTools(cmd *cobra.Command, a *engine.App, r routines.Routine) er
 		return nil
 	}
 	folder := ""
-	if c, err := a.RoutineConfig(r); err == nil {
+	if c, err := a.LLMConfig(r); err == nil {
 		folder = c.WorkFolder
 	}
 	ctx, cancel := context.WithTimeout(cmd.Context(), toolsCheckTimeout)
@@ -272,7 +264,7 @@ func newRoutinesUpdateCmd() *cobra.Command {
 			}
 			out := RoutineChange{Routine: r.Name, Path: r.Path}
 			text := fmt.Sprintf("Updated %s (%s).", r.Name, r.Path)
-			if c, err := a.RoutineConfig(r); err != nil {
+			if c, err := a.RunConfig(a.LLM(r, nil)); err != nil {
 				fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s: %v\n", r.Name, err)
 			} else {
 				out.Enabled = &c.Enabled

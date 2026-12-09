@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -44,11 +45,66 @@ func (w *watcher) approval(*App) (trust.Approval, error) {
 	return trust.Approval{Watcher: tp, Permissions: w.w.Program.Permissions}, nil
 }
 
+func init() {
+	watcherStore.load = folderLoad(watcherStore, watchers.In, func(Layout) func(watchers.Watcher) Item {
+		return func(w watchers.Watcher) Item { return &watcher{w: w} }
+	})
+	watcherStore.add = func(a *App, name, from string, replace bool) (string, error) {
+		w, err := a.AddWatcher(name, from, replace)
+		return w.Path, err
+	}
+}
+
+func WatcherItem(w watchers.Watcher) Item { return &watcher{w: w} }
+
+func (a *App) AddWatcher(name, from string, replace bool) (watchers.Watcher, error) {
+	raw, err := os.ReadFile(from)
+	if err != nil {
+		return watchers.Watcher{}, err
+	}
+	parsed, err := watchers.Parse(name, string(raw))
+	if err != nil {
+		return watchers.Watcher{}, err
+	}
+	if err := a.secretNameFree(name, watcherStore.Noun, parsed.Program.Secrets); err != nil {
+		return watchers.Watcher{}, err
+	}
+	return add(a, watcherStore, watchers.In(a.Layout.Watchers()), name, from, replace, nil)
+}
+
+type WatcherEvent struct {
+	Type  string   `json:"type"`
+	Label string   `json:"label" desc:"Label is what it means, in words (\"End key pressed\")."`
+	Hooks []string `json:"hooks" desc:"Hooks are the hooks that act on it: those listening for its type, and\nthose listening for every type."`
+}
+
+func WatcherEvents(w watchers.Watcher, on []hooks.Hook) []WatcherEvent {
+	out := make([]WatcherEvent, 0, len(w.Events))
+	for _, e := range w.Events {
+		ev := WatcherEvent{Type: e.Type, Label: e.Label, Hooks: []string{}}
+		for _, h := range on {
+			if h.On.Matches(e.Type) {
+				ev.Hooks = append(ev.Hooks, h.Name)
+			}
+		}
+		out = append(out, ev)
+	}
+	return out
+}
+
+func WatcherHint(w watchers.Watcher) string {
+	if w.Declared() {
+		return ""
+	}
+	return "it doesn't declare the events it prints: list them under events in its " + watchers.DescriptionFile +
+		" (like key.end: End key pressed), so hooks pick from them and say what each means"
+}
+
 func (a *App) Watchers() ([]watchers.Watcher, []Broken, error) {
 	items, broken, err := a.group(GroupWatchers)
 	var out []watchers.Watcher
-	for _, x := range items {
-		out = append(out, x.(*watcher).w)
+	for _, x := range as[*watcher](items) {
+		out = append(out, x.w)
 	}
 	return out, broken, err
 }
@@ -88,7 +144,7 @@ func (a *App) watcherInvocation(w watchers.Watcher) (programs.Invocation, error)
 	}
 	vars := map[string]string{}
 	for _, s := range w.Program.Secrets {
-		v, stored, err := signin.Stored(a.Plugins.Secrets, programSecret(w.Program.Kind, w.Name, s))
+		v, stored, err := signin.Stored(a.Plugins.Secrets, itemSecret(w.Program.Kind, w.Name, s))
 		switch {
 		case err != nil:
 			return programs.Invocation{}, fmt.Errorf("its secret %s can't be read: %w", s.Name, err)

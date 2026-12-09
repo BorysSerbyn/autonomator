@@ -1,23 +1,20 @@
 package cli
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
-	"text/tabwriter"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/schedule"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/signin"
 )
 
 type RoutineInfo struct {
@@ -56,20 +53,6 @@ type RoutineInfo struct {
 	Actions       []string                "json:\"actions,omitempty\" jsonschema:\"enum=run,enum=dry-run,enum=stop,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=catch-up,enum=dismiss,enum=edit,enum=delete\" desc:\"Actions are what this core takes on it now (sign-in: `auth login <name> --kind program`).\""
 	Program       *ProgramInfo            `json:"program,omitempty" desc:"Program is a program's own: what runs and with what."`
 	Permissions   []engine.PermissionNeed `json:"permissions,omitempty" desc:"Permissions are what the OS must allow it before it can work: its plugins' for an\nLLM routine, its own for a program (what declares each, and what the scheduler last found); absent when none."`
-}
-
-type ProgramInfo struct {
-	Executable string          `json:"executable" desc:"Executable is the app's copy, the one that runs."`
-	Checksum   string          `json:"checksum,omitempty" desc:"Checksum is the executable's SHA-256 (trust is keyed to it)."`
-	Args       []string        `json:"args"`
-	Writes     bool            `json:"writes" desc:"Writes is whether it can change anything: a dry run passes it\n--dry-run; one that doesn't write runs as it is."`
-	Secrets    []ProgramSecret `json:"secrets"`
-}
-
-type ProgramSecret struct {
-	Name   string `json:"name"`
-	Env    string `json:"env" desc:"Env is the environment variable it's passed as."`
-	Stored bool   `json:"stored"`
 }
 
 func (r RoutineInfo) rowState() rowState {
@@ -126,26 +109,15 @@ func newRoutinesCmd() *cobra.Command {
 				fmt.Fprintf(out, "No routines. Add one: %s routines create <name> --from <file> (an LLM prompt, <name>.prompt, or a program's program.yaml)\n", product.Command)
 				return nil
 			}
-			tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-			fmt.Fprintln(tw, "NAME\tKIND\tENABLED\tSCHEDULE\tNEXT\tLAST RUN")
+			table := [][]string{{"NAME", "KIND", "ENABLED", "SCHEDULE", "NEXT", "LAST RUN"}}
 			for _, r := range rows {
-				sched, next, last := r.Schedule, "-", "-"
-				if sched == "" {
-					sched = "(manual)"
-				}
+				sched, next := cmp.Or(r.Schedule, "(manual)"), "-"
 				if r.Next != nil {
 					next = r.Next.Format("Mon Jan 2 15:04")
 				}
-				if l := r.LastRun; l != nil {
-					last = fmt.Sprintf("%s %s", l.Outcome, l.StartedAt.Local().Format("Mon Jan 2 15:04"))
-				}
-				k := r.Kind
-				if k == "" {
-					k = string(engine.KindLLM)
-				}
-				fmt.Fprintf(tw, "%s\t%s\t%v\t%s\t%s\t%s\n", rowName(r.Name, r.RemoteState), k, r.Enabled, sched, next, last)
+				table = append(table, []string{rowName(r.Name, r.RemoteState), kindCell(r.Kind), fmt.Sprint(r.Enabled), sched, next, lastRunCell(r.LastRun)})
 			}
-			_ = tw.Flush()
+			_ = writeTable(out, table)
 			fmt.Fprintf(out, "\nFolder: %s\n", dir)
 			return nil
 		}),
@@ -153,8 +125,8 @@ func newRoutinesCmd() *cobra.Command {
 	list.Flags().StringVar(&kind, "kind", "", "only this kind: llm or program (default: both)")
 	jsonFlag(list.Flags(), []RoutineInfo{})
 	scope.flags(list)
-	cmd.AddCommand(list, newRoutinesShowCmd(), newRoutinesCreateCmd(), newRoutinesUpdateCmd(), newRoutinesDeleteCmd(), newRoutinesCheckCmd(), newRoutinesTrustCmd(), newRoutinesPauseCmd(false), newRoutinesPauseCmd(true),
-		newLogsCmd(false), newReportCmd(false), newCatchUpCmd(false), newBackfillCmd(), newDismissCmd(false))
+	cmd.AddCommand(list, newRoutinesShowCmd(), newRoutinesCreateCmd(), newRoutinesUpdateCmd(), newRoutinesDeleteCmd(), newRoutinesCheckCmd(), newRoutinesTrustCmd(), newPauseCmd(routineGroup, false), newPauseCmd(routineGroup, true),
+		newLogsCmd(routineGroup), newReportCmd(routineGroup), newCatchUpCmd(routineGroup), newBackfillCmd(), newDismissCmd(routineGroup))
 	return cmd
 }
 
@@ -170,45 +142,29 @@ func listedKinds(kind string) ([]engine.Kind, error) {
 }
 
 func routineInfo(cmd *cobra.Command, a *engine.App, b llm.Backend, status *runstatus.Status, x *engine.Hook, now time.Time) RoutineInfo {
-	rd := a.Assess(x)
-	c := rd.Config
-	if rd.ConfigErr != nil {
-		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s: %v\n", x.Name(), rd.ConfigErr)
+	f := factsOf(cmd, a, status, x)
+	c := f.rd.Config
+	if f.rd.ConfigErr == nil && f.rd.TrustErr != nil {
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s: %v\n", x.Name(), f.rd.TrustErr)
 	}
 	row := RoutineInfo{
 		Name: x.Name(), Kind: x.Kind().Written(), Path: x.Path(), Description: x.Description(),
 		Servers: []string{}, Tools: []string{}, BuiltinTools: []string{},
-		Enabled: c.Enabled, Schedule: c.Schedule, Timeout: settings.DurationText(c.Timeout), Folder: c.WorkFolder,
-		Permissions: a.Permissions(x),
+		Enabled: c.Enabled, Schedule: string(c.Schedule), Timeout: settings.DurationText(c.Timeout), Folder: c.WorkFolder,
+		Permissions: f.permissions, Trusted: f.trusted, Untrusted: f.untrusted, TurnOn: f.turnOn, Program: f.program,
+		LastRun: f.entry.LastRun, Health: f.entry.Health, Summary: f.entry.Summary, Running: f.entry.Running,
 	}
 	row.EachRun, row.CatchUpWindow = eachRunOf(c)
-	if rd.ConfigErr == nil {
-		if rd.TrustErr != nil {
-			fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s: %v\n", x.Name(), rd.TrustErr)
-		} else {
-			row.Trusted, row.Untrusted = rd.Untrusted == "", rd.Untrusted
-		}
-	}
 	if c.Schedule != "" {
 		row.Staleness = settings.DurationText(c.Staleness)
-		row.ScheduleText = schedule.Text(c.Schedule)
+		row.ScheduleText = schedule.Text(string(c.Schedule))
 	}
-	if c.Enabled {
-		if n, err := occurrence.Next(c.Schedule, now); err == nil {
-			row.Next = &n.At
-		}
-	}
-	row.TurnOn = a.NeedsTurnOn(x)
-	e := status.Entry(x.Name())
-	row.LastRun, row.Health, row.Summary, row.Running = e.LastRun, e.Health, e.Summary, e.Running
+	row.Next = c.Next(x.Name(), now)
 	if c.StandsAlone {
-		row.Gaps, row.CatchingUp = e.Gaps, e.CatchingUp
+		row.Gaps, row.CatchingUp = f.entry.Gaps, f.entry.CatchingUp
 	}
 	if r := x.Prompt(); r != nil {
 		llmInfo(cmd, a, b, *r, &row)
-	}
-	if p := x.Program(); p != nil {
-		row.Program = programInfo(a, *p)
 	}
 	row.Actions = origin{}.actions(row.rowState())
 	return row
@@ -223,7 +179,7 @@ func llmInfo(cmd *cobra.Command, a *engine.App, b llm.Backend, r routines.Routin
 	if row.Tools == nil {
 		row.Tools = []string{}
 	}
-	c, err := a.RoutineConfig(r)
+	c, err := a.LLMConfig(r)
 	if err == nil {
 		row.Effort, row.Folder = c.Effort, c.Folder
 		if c.SaveSession {
@@ -241,35 +197,8 @@ func llmInfo(cmd *cobra.Command, a *engine.App, b llm.Backend, r routines.Routin
 	}
 }
 
-func programInfo(a *engine.App, p programs.Program) *ProgramInfo {
-	info := &ProgramInfo{Executable: p.Executable, Args: p.Args, Writes: p.Writes, Secrets: []ProgramSecret{}}
-	if info.Args == nil {
-		info.Args = []string{}
-	}
-	info.Checksum, _ = programs.Checksum(p.Executable)
-	for _, s := range p.Secrets {
-		_, stored, _ := signin.Stored(a.Plugins.Secrets, signin.Secret{Key: engine.SecretKey(p.Kind, p.Name, s.Name)})
-		info.Secrets = append(info.Secrets, ProgramSecret{Name: s.Name, Env: s.Env, Stored: stored})
-	}
-	return info
-}
-
 func warnBroken(cmd *cobra.Command, broken []engine.Broken) {
 	for _, b := range broken {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: skipping %v\n", b)
 	}
-}
-
-func eachRunOf(c engine.RunConfig) (eachRun, window string) {
-	if !c.StandsAlone {
-		return settings.EachRunSupersedes, ""
-	}
-	return settings.EachRunStandsAlone, settings.DurationText(c.CatchUpWindow)
-}
-
-func eachRunText(eachRun, window string) string {
-	if eachRun == settings.EachRunStandsAlone {
-		return "stands on its own (gaps within " + window + ")"
-	}
-	return "replaces the last"
 }

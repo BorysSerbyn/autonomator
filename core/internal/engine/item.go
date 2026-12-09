@@ -12,10 +12,21 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
+	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
+
+type file interface {
+	Name() string
+	Path() string
+	Description() string
+	Source() string
+	Settings() []settings.Setting
+	Store() *Store
+}
 
 type Item interface {
 	file
@@ -29,6 +40,36 @@ const (
 	GroupHooks    = "hooks"
 	GroupWatchers = "watchers"
 )
+
+func hookGroup(g string) bool { return g == GroupHooks }
+
+type Kind string
+
+const (
+	KindLLM     Kind = "llm"
+	KindProgram Kind = "program"
+)
+
+var Kinds = []Kind{KindLLM, KindProgram}
+
+func (k Kind) Written() string {
+	if k == KindLLM {
+		return ""
+	}
+	return string(k)
+}
+
+func ParseKind(s string) (Kind, error) {
+	if s == "" {
+		return KindLLM, nil
+	}
+	for _, k := range Kinds {
+		if Kind(s) == k {
+			return k, nil
+		}
+	}
+	return "", fmt.Errorf("unknown kind %q: llm or program", s)
+}
 
 type Store struct {
 	Noun         string
@@ -67,12 +108,6 @@ func (s *Store) data(l Layout, name string) string {
 	}
 	return s.dataDir(l, name)
 }
-
-func (s *Store) subject(name string, kind Kind) subject {
-	return subject{name: name, kind: kind, hook: s.Group == GroupHooks}
-}
-
-var runGroups = []string{GroupRoutines, GroupHooks}
 
 func (s *Store) path(l Layout, name string) string { return filepath.Join(s.dir(l), name+s.ext) }
 
@@ -154,46 +189,6 @@ func init() {
 		return fmt.Errorf("no hook %q (have: %s)", name, strings.Join(have, ", "))
 	}
 	watcherStore.notFound = func(_ *App, name string, _ []string) error { return fmt.Errorf("no watcher %q", name) }
-	programStore.add = func(a *App, name, from string, replace bool) (string, error) {
-		p, err := a.AddProgram(name, from, replace)
-		return p.Path, err
-	}
-	hookStore.add = func(a *App, name, from string, replace bool) (string, error) {
-		h, err := a.AddHook(name, from, replace)
-		return h.Path, err
-	}
-	watcherStore.add = func(a *App, name, from string, replace bool) (string, error) {
-		w, err := a.AddWatcher(name, from, replace)
-		return w.Path, err
-	}
-	programStore.load = folderLoad(programStore, programs.In, func(Layout) func(programs.Program) Item {
-		return func(p programs.Program) Item { return routineOf(&program{p: p}) }
-	})
-	llmStore.load = func(l Layout) ([]Item, []Broken, error) {
-		set, err := routines.Load(l.Routines())
-		if err != nil {
-			return nil, nil, err
-		}
-		var out []Item
-		for _, r := range set.Routines {
-			out = append(out, routineOf(&llmRoutine{r: r, set: set}))
-		}
-		var broken []Broken
-		for _, e := range set.Errors {
-			broken = append(broken, Broken{Kind: KindLLM, Name: strings.TrimSuffix(filepath.Base(e.Path), routines.Ext), Path: e.Path, Err: e.Err})
-		}
-		return out, broken, nil
-	}
-	hookStore.load = folderLoad(hookStore, hooks.In, func(l Layout) func(hooks.Hook) Item {
-		partials, err := routines.Load(l.Routines())
-		if err != nil {
-			partials = nil
-		}
-		return func(h hooks.Hook) Item { return hookOf(h, partials) }
-	})
-	watcherStore.load = folderLoad(watcherStore, watchers.In, func(Layout) func(watchers.Watcher) Item {
-		return func(w watchers.Watcher) Item { return &watcher{w: w} }
-	})
 }
 
 func noRoutine(a *App, name string, have []string) error {
@@ -312,26 +307,6 @@ func (a *App) FindItem(name string) (Item, error) {
 	return a.find(GroupRoutines, name)
 }
 
-func (a *App) FindAny(name string) (*Hook, error) {
-	g := GroupRoutines
-	if hookStore.Exists(a.Layout, name) {
-		g = GroupHooks
-	}
-	return findAs[*Hook](a, g, name)
-}
-
-func (a *App) runnables() ([]*Hook, error) {
-	var out []*Hook
-	for _, g := range runGroups {
-		items, _, err := a.group(g)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, as[*Hook](items)...)
-	}
-	return out, nil
-}
-
 func findAs[T any](a *App, g, name string) (T, error) {
 	x, err := a.find(g, name)
 	t, _ := x.(T)
@@ -341,7 +316,9 @@ func findAs[T any](a *App, g, name string) (T, error) {
 func as[T any](items []Item) []T {
 	out := make([]T, 0, len(items))
 	for _, x := range items {
-		out = append(out, x.(T))
+		if t, ok := x.(T); ok {
+			out = append(out, t)
+		}
 	}
 	return out
 }
@@ -369,8 +346,7 @@ func (a *App) Delete(g, name string) (Deleted, error) {
 			s = st
 		}
 	}
-	signIns := a.SignIns()
-	keys := signIns.Keys(name, s.Noun)
+	keys := s.secretKeys(a.Layout, name)
 	path, err := s.remove(s.dir(a.Layout), name)
 	if err != nil {
 		return Deleted{Store: s}, err
@@ -383,7 +359,7 @@ func (a *App) Delete(g, name string) (Deleted, error) {
 	if err := a.TrustStore().Forget(name); err != nil {
 		return d, fmt.Errorf("deleted %s, but not its trust: %w", path, err)
 	}
-	if err := signIns.Delete(keys); err != nil {
+	if err := a.deleteSecrets(keys); err != nil {
 		return d, fmt.Errorf("deleted %s, but not its secrets: %w", path, err)
 	}
 	if s.forget != nil {
@@ -428,4 +404,34 @@ func (l Layout) SettingsStore() (st settings.Store, skipped []Broken, err error)
 	return st, skipped, nil
 }
 
-func WatcherItem(w watchers.Watcher) Item { return &watcher{w: w} }
+func SecretKey(kind, name, secret string) string { return kind + "/" + name + "/" + secret }
+
+func itemSecret(kind, name string, s programs.Secret) signin.Secret {
+	label := s.Prompt
+	if label == "" {
+		label = s.Name
+	}
+	return signin.Secret{Key: SecretKey(kind, name, s.Name), Label: label}
+}
+
+func (s *Store) secretKeys(l Layout, name string) []string {
+	items, _, _ := s.load(l)
+	var keys []string
+	for _, x := range items {
+		if x.Name() == name {
+			for _, sec := range x.secrets() {
+				keys = append(keys, SecretKey(s.Noun, name, sec.Name))
+			}
+		}
+	}
+	return keys
+}
+
+func (a *App) deleteSecrets(keys []string) error {
+	for _, k := range keys {
+		if err := a.Plugins.Secrets.Delete(k); err != nil && !errors.Is(err, secrets.ErrNotFound) {
+			return err
+		}
+	}
+	return nil
+}

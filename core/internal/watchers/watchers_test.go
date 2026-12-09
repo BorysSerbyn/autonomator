@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 )
 
@@ -112,7 +113,7 @@ echo '{"cursor":"c"}'
 	log.Reset()
 	inv = invocation(t, s)
 	inv.Log = &log
-	_ = Stream(context.Background(), s, inv, "", func(e Event) { got = append(got, e.ID) }, func(string) {})
+	_ = Stream(context.Background(), s, inv, "", func(e occurrence.Observed) { got = append(got, e.ID) }, func(string) {})
 	if strings.Join(got, ",") != "2" || !strings.Contains(log.String(), "dropped its key.pgup events") {
 		t.Fatalf("a stream's: %v %q", got, log.String())
 	}
@@ -191,7 +192,7 @@ printf '{"id":"s2","type":"email.received"}'
 	var log strings.Builder
 	inv := invocation(t, w)
 	inv.Log = &log
-	err := Stream(context.Background(), w, inv, "", func(e Event) {
+	err := Stream(context.Background(), w, inv, "", func(e occurrence.Observed) {
 		mu.Lock()
 		got = append(got, e.ID+"@"+e.Watcher)
 		mu.Unlock()
@@ -208,7 +209,7 @@ printf '{"id":"s2","type":"email.received"}'
 	first := make(chan struct{})
 	done := make(chan error, 1)
 	go func() {
-		done <- Stream(ctx, long, invocation(t, long), "", func(Event) { close(first) }, func(string) {})
+		done <- Stream(ctx, long, invocation(t, long), "", func(occurrence.Observed) { close(first) }, func(string) {})
 	}()
 	select {
 	case <-first:
@@ -235,7 +236,7 @@ func TestStateAcrossRestarts(t *testing.T) {
 	}
 	ws := st.Of("cal")
 	ws.Cursor = "c9"
-	if fresh := ws.New([]Event{{ID: "1"}, {ID: "2"}, {ID: "1"}}, now); len(fresh) != 2 {
+	if fresh := ws.New([]occurrence.Observed{{ID: "1"}, {ID: "2"}, {ID: "1"}}, now); len(fresh) != 2 {
 		t.Fatalf("fresh %+v", fresh)
 	}
 	if err := st.Save(path); err != nil {
@@ -249,7 +250,7 @@ func TestStateAcrossRestarts(t *testing.T) {
 	if ws.Cursor != "c9" {
 		t.Fatalf("cursor %q", ws.Cursor)
 	}
-	if fresh := ws.New([]Event{{ID: "2"}, {ID: "3"}}, now); len(fresh) != 1 || fresh[0].ID != "3" {
+	if fresh := ws.New([]occurrence.Observed{{ID: "2"}, {ID: "3"}}, now); len(fresh) != 1 || fresh[0].ID != "3" {
 		t.Fatalf("after a restart: %+v", fresh)
 	}
 	if fresh := ws.New(nil, now.Add(SeenFor+time.Hour)); len(fresh) != 0 || len(ws.Seen) != 0 {

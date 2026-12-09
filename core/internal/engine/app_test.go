@@ -137,7 +137,7 @@ func TestRoutineEnvironmentRules(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if _, err := a.RoutineConfig(r); err == nil {
+		if _, err := a.LLMConfig(r); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}

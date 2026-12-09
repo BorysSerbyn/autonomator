@@ -19,13 +19,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
 const calWatcher = "executable: ./watch\nmode: poll\n"
 
-func meeting(id string) watchers.Event {
-	return watchers.Event{ID: id, Type: "meeting.started", At: time.Now(),
+func meeting(id string) occurrence.Observed {
+	return occurrence.Observed{ID: id, Type: "meeting.started", At: time.Now(),
 		Data: map[string]any{"title": "Standup", "link": "https://meet.google.com/abc"}}
 }
 
@@ -52,7 +51,7 @@ func TestHookProgramGetsTheEvent(t *testing.T) {
 		t.Fatalf("no event in its output: %q", out)
 	}
 	line = "{" + line
-	var got watchers.Event
+	var got occurrence.Observed
 	if err := json.Unmarshal([]byte(line), &got); err != nil || got.ID != "m1" || got.Watcher != "cal" || got.Data["link"] != "https://meet.google.com/abc" {
 		t.Fatalf("stdin %q: %+v %v", line, got, err)
 	}

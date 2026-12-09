@@ -21,20 +21,13 @@ type Dismissed struct {
 	Gaps      int             `json:"gaps" desc:"Gaps is how many gaps it has left."`
 }
 
-func gapsTarget(hook bool) (what, group string, find func(*engine.App, string) (*engine.Hook, error)) {
-	if hook {
-		return "hook", "hooks", func(a *engine.App, name string) (*engine.Hook, error) { return a.FindHook(name) }
-	}
-	return "routine", "routines", func(a *engine.App, name string) (*engine.Hook, error) { return a.Find(name) }
-}
-
-func newDismissCmd(hook bool) *cobra.Command {
-	what, _, find := gapsTarget(hook)
+func newDismissCmd(g group) *cobra.Command {
+	what := g.noun
 	var all bool
 	cmd := &cobra.Command{
 		Use:   "dismiss <" + what + "> [<occurrence>]",
 		Short: "Count a gap of a " + what + " whose runs stand alone as done, as a success would, without running it (one, by its occurrence, or --all)",
-		Long: "A gap is an occurrence (a time it was due" + map[bool]string{false: "", true: ": an event"}[hook] +
+		Long: "A gap is an occurrence (a time it was due" + map[bool]string{false: "", true: ": an event"}[g.hook()] +
 			") within its catch-up window that no run succeeded at, whatever the reason. Dismissing it " +
 			"closes it for good, as a success would. The occurrence is as `show` lists it.",
 		Args: cobra.RangeArgs(1, 2),
@@ -43,7 +36,7 @@ func newDismissCmd(hook bool) *cobra.Command {
 				if len(args) == 2 == all {
 					return Dismissed{}, fmt.Errorf("give one gap's occurrence or --all")
 				}
-				x, err := find(a, args[0])
+				x, err := g.find(a, args[0])
 				if err != nil {
 					return Dismissed{}, err
 				}
@@ -57,7 +50,7 @@ func newDismissCmd(hook bool) *cobra.Command {
 					return Dismissed{}, err
 				}
 				left, _ := a.Gaps(x, now)
-				return Dismissed{Routine: x.Name(), Hook: hook, Dismissed: gaps, Gaps: len(left)}, nil
+				return Dismissed{Routine: x.Name(), Hook: g.hook(), Dismissed: gaps, Gaps: len(left)}, nil
 			})
 			if err != nil {
 				return err
@@ -84,13 +77,13 @@ type CatchUpOutput struct {
 	Log     string          `json:"log,omitempty" desc:"Log is where its runs' output goes; how it went is in run status\n(catchingUp while it runs), the run history and its notification."`
 }
 
-func newCatchUpCmd(hook bool) *cobra.Command {
-	what, _, _ := gapsTarget(hook)
-	return catchUpCmd(hook, false, &cobra.Command{
+func newCatchUpCmd(g group) *cobra.Command {
+	what := g.noun
+	return catchUpCmd(g, false, &cobra.Command{
 		Use:   "catch-up <" + what + ">",
 		Short: "Run the oldest 20 gaps of a " + what + " whose runs stand alone, in the background, one at a time",
 		Long: "Runs each gap as it would have run at its occurrence" + map[bool]string{false: " (as of its time)",
-			true: " (with the event it missed, as it was)"}[hook] + ", oldest first, one after another, detached " +
+			true: " (with the event it missed, as it was)"}[g.hook()] + ", oldest first, one after another, detached " +
 			"so it keeps going whatever started it. Every gap taken is tried: one that fails stays a gap. " +
 			"Its runs never count as its last run, so a failed one doesn't turn it red. Run status shows it " +
 			"(catchingUp), `stop` ends it (the gaps not yet run stay gaps), and one notification says how it went. " +
@@ -100,7 +93,7 @@ func newCatchUpCmd(hook bool) *cobra.Command {
 }
 
 func newBackfillCmd() *cobra.Command {
-	return catchUpCmd(false, true, &cobra.Command{
+	return catchUpCmd(routineGroup, true, &cobra.Command{
 		Use:   "backfill <routine>",
 		Short: "Make occurrences of a routine whose runs stand alone at past times (before it existed, or outside its schedule) and catch them up",
 		Long: "Makes occurrences: its schedule's from --from to --to (one day without --to), and each --at " +
@@ -113,8 +106,7 @@ func newBackfillCmd() *cobra.Command {
 	})
 }
 
-func catchUpCmd(hook, backfill bool, cmd *cobra.Command) *cobra.Command {
-	_, group, find := gapsTarget(hook)
+func catchUpCmd(g group, backfill bool, cmd *cobra.Command) *cobra.Command {
 	verb := strings.Fields(cmd.Use)[0]
 	var dryRun, here bool
 	var from, to string
@@ -123,7 +115,7 @@ func catchUpCmd(hook, backfill bool, cmd *cobra.Command) *cobra.Command {
 	cmd.Args = cobra.ExactArgs(1)
 	cmd.RunE = withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 		if here {
-			x, err := find(a, args[0])
+			x, err := g.find(a, args[0])
 			if err != nil {
 				return err
 			}
@@ -135,7 +127,7 @@ func catchUpCmd(hook, backfill bool, cmd *cobra.Command) *cobra.Command {
 			return nil
 		}
 		out, err := remoteOr(cmd, a, args, func() (CatchUpOutput, error) {
-			x, err := find(a, args[0])
+			x, err := g.find(a, args[0])
 			if err != nil {
 				return CatchUpOutput{}, err
 			}
@@ -156,7 +148,7 @@ func catchUpCmd(hook, backfill bool, cmd *cobra.Command) *cobra.Command {
 				}
 			}
 			gaps, left, err := a.CatchUpPlan(x, made, now)
-			out := CatchUpOutput{Routine: x.Name(), Hook: hook, DryRun: dryRun, Gaps: gaps, Left: left}
+			out := CatchUpOutput{Routine: x.Name(), Hook: g.hook(), DryRun: dryRun, Gaps: gaps, Left: left}
 			if err != nil || dryRun {
 				return out, err
 			}
@@ -167,7 +159,7 @@ func catchUpCmd(hook, backfill bool, cmd *cobra.Command) *cobra.Command {
 				return out, err
 			}
 			out.Warning, out.Log = a.UsageWarning(cmd.Context(), x, now), a.Layout.StartLog()
-			return out, startDetached(a, []string{group, "catch-up", x.Name(), "--here"})
+			return out, startDetached(a, []string{g.name, "catch-up", x.Name(), "--here"})
 		})
 		if err != nil {
 			return err

@@ -11,7 +11,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -77,12 +76,12 @@ func (a *App) BackfillOccurrences(x *Hook, b Backfill, now time.Time) ([]time.Ti
 		if err != nil {
 			return nil, err
 		}
-		if c.Schedule == "" || occurrence.Valid(c.Schedule) != nil {
+		if c.Schedule == "" || c.Schedule.Check() != nil {
 			return nil, fmt.Errorf("%s has no schedule to take days of: give times with --at", x.Name())
 		}
-		days := occurrence.Routine{Schedule: c.Schedule, Since: b.From.Add(-time.Nanosecond)}
-		for o := range days.Past(minTime(b.To.AddDate(0, 0, 1).Add(-time.Nanosecond), now)) {
-			at = append(at, o.At)
+		days := occurrence.Listening{Schedule: c.Schedule, Since: b.From.Add(-time.Nanosecond)}
+		for o := range days.Replay(x.Name(), minTime(b.To.AddDate(0, 0, 1).Add(-time.Nanosecond), now)) {
+			at = append(at, o.At())
 		}
 	}
 	if len(at) > runstatus.MaxGaps {
@@ -190,7 +189,7 @@ func (a *App) CatchUp(ctx context.Context, x *Hook, log io.Writer) (CaughtUp, er
 		if ctx.Err() != nil {
 			break
 		}
-		occ, err := a.gapOccurrence(g)
+		occ, err := x.trigger.recall(a, name, g)
 		if err == nil {
 			err = catchUpRun(ctx, a, x, RunOptions{Occurrence: occ, Log: log})
 		}
@@ -212,23 +211,6 @@ func (a *App) CatchUp(ctx context.Context, x *Hook, log io.Writer) (CaughtUp, er
 	}
 	a.notifyCaughtUp(x, res, time.Now())
 	return res, nil
-}
-
-func (a *App) gapOccurrence(g runstatus.Gap) (occurrence.Occurrence, error) {
-	switch g.Trigger {
-	case occurrence.Backfill:
-		return occurrence.New(occurrence.Backfill, g.At.Local()), nil
-	case occurrence.Event:
-		e, err := history.Get(a.Layout.History(), g.Run)
-		if err != nil {
-			return occurrence.Occurrence{}, err
-		}
-		if len(e.Events) == 0 {
-			return occurrence.Occurrence{}, fmt.Errorf("%s: its event wasn't kept", g.Occurrence)
-		}
-		return hooks.Occurrence(occurrence.CatchUp, e.Events...), nil
-	}
-	return occurrence.New(occurrence.CatchUp, g.At.Local()), nil
 }
 
 func (a *App) notifyCaughtUp(x *Hook, res CaughtUp, now time.Time) {

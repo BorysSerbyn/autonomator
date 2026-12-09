@@ -7,10 +7,13 @@ import (
 	"errors"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 )
 
@@ -21,7 +24,7 @@ func testRunner(t *testing.T) (*Runner, func() []string) {
 	r := &Runner{StatePath: filepath.Join(t.TempDir(), "watcher-state.json"), Awake: func() bool { return true },
 		Slept: func(time.Time) bool { return false }, AwakePoll: time.Millisecond, MinBackoff: time.Millisecond,
 		Log: func(string, ...any) {},
-		Heard: func(_ context.Context, w string, evs []Event, _ time.Time) {
+		Heard: func(_ context.Context, w string, evs []occurrence.Observed, _ time.Time) {
 			mu.Lock()
 			defer mu.Unlock()
 			for _, ev := range evs {
@@ -34,10 +37,10 @@ func testRunner(t *testing.T) (*Runner, func() []string) {
 func TestRunnerHandle(t *testing.T) {
 	r, heard := testRunner(t)
 	ctx := context.Background()
-	ev := func(id string) Event { return Event{ID: id, Type: "x", At: time.Now()} }
+	ev := func(id string) occurrence.Observed { return occurrence.Observed{ID: id, Type: "x", At: time.Now()} }
 	cursor := "c1"
-	r.handle(ctx, "cal", []Event{ev("1"), ev("2")}, &cursor, nil)
-	r.handle(ctx, "cal", []Event{ev("2"), ev("3")}, nil, nil)
+	r.handle(ctx, "cal", []occurrence.Observed{ev("1"), ev("2")}, &cursor, nil)
+	r.handle(ctx, "cal", []occurrence.Observed{ev("2"), ev("3")}, nil, nil)
 	if got := heard(); !slices.Equal(got, []string{"cal/1", "cal/2", "cal/3"}) {
 		t.Fatalf("heard %v", got)
 	}
@@ -50,7 +53,7 @@ func TestRunnerHandle(t *testing.T) {
 	again, heardAgain := testRunner(t)
 	again.StatePath = r.StatePath
 	again.Load()
-	again.handle(ctx, "cal", []Event{ev("1"), ev("4")}, nil, nil)
+	again.handle(ctx, "cal", []occurrence.Observed{ev("1"), ev("4")}, nil, nil)
 	if got := heardAgain(); !slices.Equal(got, []string{"cal/4"}) {
 		t.Fatalf("after a restart: %v", got)
 	}
@@ -86,5 +89,60 @@ func TestRunnerSync(t *testing.T) {
 		"watcher %s: stopping a", "watcher %s: stopping b"}
 	if !slices.Equal(log, want) {
 		t.Fatalf("log %q", log)
+	}
+}
+
+func TestRunnerWaitsUntilFullyAwake(t *testing.T) {
+	r, _ := testRunner(t)
+	var awake atomic.Bool
+	checked := make(chan struct{}, 1)
+	r.Awake = func() bool {
+		select {
+		case checked <- struct{}{}:
+		default:
+		}
+		return awake.Load()
+	}
+	invoked := make(chan struct{}, 1)
+	r.Sync(context.Background(), []Run{{Watcher: Watcher{Name: "cal", Mode: ModePoll, Interval: time.Hour}, Key: "1",
+		Invoke: func() (programs.Invocation, error) {
+			select {
+			case invoked <- struct{}{}:
+			default:
+			}
+			return programs.Invocation{}, errors.New("not run")
+		}}})
+	defer r.Stop()
+	<-checked
+	<-checked
+	select {
+	case <-invoked:
+		t.Fatal("polled in a maintenance wake")
+	default:
+	}
+	awake.Store(true)
+	<-invoked
+}
+
+func TestRunnerHearsAStreamAndRecordsItsEnd(t *testing.T) {
+	r, heard := testRunner(t)
+	w := script(t, "executable: ./watch\nmode: stream\n", "echo '{\"id\":\"s1\",\"type\":\"meeting.started\"}'\nexit 1\n")
+	invoked := make(chan struct{}, 2)
+	r.Sync(context.Background(), []Run{{Watcher: w, Key: "1", Invoke: func() (programs.Invocation, error) {
+		select {
+		case invoked <- struct{}{}:
+		default:
+		}
+		return invocation(t, w), nil
+	}}})
+	<-invoked
+	<-invoked
+	r.Stop()
+	st, err := LoadState(r.StatePath)
+	if err != nil || !strings.Contains(st.Watchers[w.Name].Error, "its stream ended") {
+		t.Fatalf("state %+v %v", st.Watchers[w.Name], err)
+	}
+	if got := heard(); !slices.Equal(got, []string{"cal/s1"}) {
+		t.Fatalf("heard %v", got)
 	}
 }

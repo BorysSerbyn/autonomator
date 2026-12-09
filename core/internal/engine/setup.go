@@ -7,6 +7,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
+	"github.com/BorysSerbyn/autonomator/core/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -215,15 +216,15 @@ func (a *App) MCPStep() (SetupStep, bool, error) {
 	if !ok {
 		return SetupStep{}, false, nil
 	}
-	problem, err := c.Check(context.Background())
+	why, err := c.Check(context.Background())
 	if err != nil {
 		return SetupStep{}, false, err
 	}
-	st := SetupStep{Step: StepMCP, Title: c.CLI + " connection", Done: problem == "", Auto: true,
+	st := SetupStep{Step: StepMCP, Title: c.CLI + " connection", Done: why == "", Auto: true,
 		Status:   c.CLI + " has " + product.Command + "'s MCP server: " + c.Lists,
 		Commands: []string{product.Command + " mcp connect"}}
-	if problem != "" {
-		st.Status = Capitalize(problem)
+	if why != "" {
+		st.Status = problem.Capitalize(why)
 	}
 	return st, true, nil
 }
@@ -240,12 +241,12 @@ func (a *App) loadRoutines() ([]loadedRoutine, []SetupStep, error) {
 	}
 	var loaded []loadedRoutine
 	var problems []SetupStep
-	fix := func(name, problem string, commands ...string) {
+	fix := func(name, why string, commands ...string) {
 		if len(commands) == 0 {
 			commands = []string{product.Command + " doctor   # says what's wrong and how to fix it"}
 		}
 		problems = append(problems, SetupStep{Step: StepRoutine, Subject: name, Title: "Fix " + name,
-			Status: Capitalize(problem), Commands: commands})
+			Status: problem.Capitalize(why), Commands: commands})
 	}
 	for _, b := range broken {
 		fix(b.Name, b.Err.Error())
@@ -271,7 +272,7 @@ func (a *App) loadRoutines() ([]loadedRoutine, []SetupStep, error) {
 func (a *App) signInSteps(loaded []loadedRoutine) []SetupStep {
 	users := map[string][]string{}
 	for _, r := range loaded {
-		for _, s := range r.reaches(a) {
+		for _, s := range r.action.reaches(a) {
 			users[s] = append(users[s], r.Name())
 		}
 	}
@@ -309,15 +310,20 @@ func (a *App) turnOnSteps(loaded []loadedRoutine) ([]SetupStep, error) {
 	}
 	steps := make([]SetupStep, 0, len(loaded))
 	for _, r := range loaded {
-		st, ok, err := r.turnOnStep(a, r.cfg)
+		t, err := r.trigger.turnOn(a, r.Hook, r.cfg)
 		if err != nil {
 			return nil, err
 		}
-		if ok {
-			steps = append(steps, st)
+		if t.step != nil {
+			steps = append(steps, turnOnStepOf(r.Hook, *t.step))
 		}
 	}
 	return steps, nil
+}
+
+func turnOnStepOf(x *Hook, st turnOnStep) SetupStep {
+	return SetupStep{Step: StepTurnOn, Subject: x.Name(), Hook: x.IsHook(), Title: "Turn on " + x.Name(), Done: st.done,
+		Optional: st.optional, Status: st.status, Ask: st.ask, Commands: st.commands}
 }
 
 func ChoiceLines(def settings.Setting, prefix, sep string) []string {
@@ -338,11 +344,4 @@ func ChoiceLines(def settings.Setting, prefix, sep string) []string {
 		}
 	}
 	return lines
-}
-
-func Capitalize(s string) string {
-	if s == "" {
-		return s
-	}
-	return strings.ToUpper(s[:1]) + s[1:]
 }

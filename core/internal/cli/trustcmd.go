@@ -14,6 +14,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
+	"github.com/BorysSerbyn/autonomator/core/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
@@ -115,7 +116,7 @@ func trustRunnable(cmd *cobra.Command, a *engine.App, x *engine.Hook, yes, check
 		if !wantsJSON(cmd) {
 			fmt.Fprintln(cmd.OutOrStdout(), name+" is already trusted with what it can reach now.")
 		}
-		question = strings.Replace(engine.Capitalize(r.turnOn), " it ", " "+name+" ", 1)
+		question = strings.Replace(problem.Capitalize(r.turnOn), " it ", " "+name+" ", 1)
 	default:
 		r.show(cmd, a, x)
 		if check {
@@ -127,19 +128,26 @@ func trustRunnable(cmd *cobra.Command, a *engine.App, x *engine.Hook, yes, check
 		}
 		question = "\n" + question
 	}
-	if !yes {
-		if !isTerminal(os.Stdin) {
-			return errors.New("trusting is your decision: run it in a terminal, or add --yes after reviewing the above")
-		}
-		if !newPrompt(cmd).Confirm(question+"?", false) {
-			return errors.New("nothing changed")
-		}
+	if err := confirmTrust(cmd, yes, question+"?"); err != nil {
+		return err
 	}
 	done, err := r.apply(a, x, resuming)
 	if err != nil {
 		return err
 	}
 	return emit(cmd, *out, done)
+}
+
+func confirmTrust(cmd *cobra.Command, yes bool, question string) error {
+	switch {
+	case yes:
+		return nil
+	case !isTerminal(os.Stdin):
+		return errors.New("trusting is your decision: run it in a terminal, or add --yes after reviewing the above")
+	case !newPrompt(cmd).Confirm(question, false):
+		return errors.New("nothing changed")
+	}
+	return nil
 }
 
 func reviewTrust(a *engine.App, x *engine.Hook) (*trustReview, error) {
@@ -156,7 +164,7 @@ func reviewTrust(a *engine.App, x *engine.Hook) (*trustReview, error) {
 		return nil, err
 	}
 	r := &trustReview{approval: approval, out: TrustOutput{Routine: x.Name(), Kind: x.Kind().Written(), Surface: trust.Surface{}.Normalized(),
-		Changes: []string{}, Hook: isHook(x), Trigger: approval.Trigger, On: onOf(a, approval.Trigger),
+		Changes: []string{}, Hook: x.IsHook(), Trigger: approval.Trigger, On: onOf(a, approval.Trigger),
 		SignIns: a.SignInsNeeded(x), Permissions: a.Permissions(x)}}
 	out := &r.out
 	if t := approval.Trigger; t != nil {
@@ -170,7 +178,8 @@ func reviewTrust(a *engine.App, x *engine.Hook) (*trustReview, error) {
 		out.Changes = append(out.Changes, rec.ChangesTo(approval)...)
 		out.Trusted = rec.Approves(approval)
 	}
-	r.canResume, r.turnOn, r.done = x.TurnOn(a, x.Name(), c)
+	t := a.TurnOn(x, c)
+	r.canResume, r.turnOn, r.done = t.Resumes, t.Ask, t.Done
 	return r, nil
 }
 
@@ -178,7 +187,7 @@ func (r *trustReview) show(cmd *cobra.Command, a *engine.App, x *engine.Hook) {
 	out := &r.out
 	var toolsErr error
 	if p := x.Prompt(); p != nil {
-		rc, _ := a.RoutineConfig(*p)
+		rc, _ := a.LLMConfig(*p)
 		out.Tools, toolsErr = llm.CheckTools(cmd.Context(), a.Connect(*p, rc.WorkFolder, ""), p.Servers, p.Tools)
 		if toolsErr != nil {
 			out.ToolsError = toolsErr.Error()
@@ -348,7 +357,7 @@ func describeProgram(w io.Writer, out TrustOutput) {
 	}
 }
 
-func writesOf(a *engine.App, r routines.Routine, rc engine.RoutineConfig, tools []llm.CheckedTool, toolsErr error) []string {
+func writesOf(a *engine.App, r routines.Routine, rc engine.LLMConfig, tools []llm.CheckedTool, toolsErr error) []string {
 	var writes []string
 	for _, t := range tools {
 		if !t.ReadOnly {
@@ -372,8 +381,6 @@ func hookWatcher(a *engine.App, name string) *WatcherTrust {
 	}
 	return wt
 }
-
-func isHook(x *engine.Hook) bool { return x.Store().Group == engine.GroupHooks }
 
 func onOf(a *engine.App, t *trust.Trigger) *hooks.On {
 	if t == nil {

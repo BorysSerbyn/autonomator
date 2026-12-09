@@ -3,6 +3,8 @@ package engine
 import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
+	"github.com/BorysSerbyn/autonomator/core/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
 func (a *App) LLMEnv() llm.Env {
@@ -23,16 +25,18 @@ func (a *App) BackendReady() (llm.State, error) {
 	return llm.StateOf(b), nil
 }
 
-func (a *App) NoModel() *Problem {
+func (a *App) NoModel() *problem.Problem {
 	if b, err := a.Backend(); err == nil && b.Name() == llm.NoBackend {
 		return problemOf(&llm.NoModel)
 	}
 	return nil
 }
 
-func problemOf(p *llm.Problem) *Problem {
+func problemOf(p *llm.Problem) *problem.Problem {
 	if p == nil {
 		return nil
 	}
-	return &Problem{Text: p.Text, Fix: p.Fix}
+	return &problem.Problem{Text: p.Text, Fix: p.Fix}
 }
+
+var saveLoginPath = sysenv.SaveLoginShellPath

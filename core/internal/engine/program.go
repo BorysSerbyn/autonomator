@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
@@ -33,38 +33,53 @@ func (p *program) Description() string          { return p.p.Description }
 func (p *program) Source() string               { return p.p.Source }
 func (p *program) Settings() []settings.Setting { return p.p.Settings() }
 func (p *program) Store() *Store                { return programStore }
-func (p *program) secrets() []programs.Secret   { return p.p.Secrets }
+
+func init() {
+	programStore.load = folderLoad(programStore, programs.In, func(Layout) func(programs.Program) Item {
+		return func(p programs.Program) Item { return routineOf(&program{p: p}) }
+	})
+	programStore.add = func(a *App, name, from string, replace bool) (string, error) {
+		p, err := a.AddProgram(name, from, replace)
+		return p.Path, err
+	}
+}
+
+func (a *App) AddProgram(name, from string, replace bool) (programs.Program, error) {
+	raw, err := os.ReadFile(from)
+	if err != nil {
+		return programs.Program{}, err
+	}
+	parsed, err := programs.Parse(name, string(raw))
+	if err != nil {
+		return programs.Program{}, err
+	}
+	if err := a.secretNameFree(name, programStore.Noun, parsed.Secrets); err != nil {
+		return programs.Program{}, err
+	}
+	return add(a, programStore, programs.In(a.Layout.Programs()), name, from, replace, parsed.Settings())
+}
+func (p *program) secrets() []programs.Secret { return p.p.Secrets }
 
 func (p *program) prompt() (*routines.Routine, *routines.Set) { return nil, nil }
 func (p *program) program() *programs.Program                 { return &p.p }
-func (p *program) tools() []string                            { return nil }
-func (p *program) undeclaredOutcome() bool                    { return false }
-func (p *program) signIns() []SignInNeed                      { return nil }
+
+func (p *program) undeclaredOutcome() bool { return false }
+func (p *program) signIns() []SignInNeed   { return nil }
 
 func (p *program) config(_ *App, _ settings.Values, data string, c *RunConfig) error {
 	c.WorkFolder, c.DryRunsNeedTrust = data, true
 	return nil
 }
 
-func SecretKey(kind, name, secret string) string { return kind + "/" + name + "/" + secret }
-
-func programSecret(kind, name string, s programs.Secret) signin.Secret {
-	label := s.Prompt
-	if label == "" {
-		label = s.Name
-	}
-	return signin.Secret{Key: SecretKey(kind, name, s.Name), Label: label}
-}
-
-func (p *program) problems(*App) []Problem { return nil }
+func (p *program) problems(*App) []problem.Problem { return nil }
 
 func (p *program) check(_ context.Context, a *App, rd *Readiness) {
 	for _, s := range p.p.Secrets {
-		switch _, stored, err := signin.Stored(a.Plugins.Secrets, programSecret(p.p.Kind, p.p.Name, s)); {
+		switch _, stored, err := signin.Stored(a.Plugins.Secrets, itemSecret(p.p.Kind, p.p.Name, s)); {
 		case err != nil:
-			rd.Problems = append(rd.Problems, Problem{Text: fmt.Sprintf("its secret %s can't be read: %v", s.Name, err)})
+			rd.Problems = append(rd.Problems, problem.Problem{Text: fmt.Sprintf("its secret %s can't be read: %v", s.Name, err)})
 		case !stored:
-			rd.Problems = append(rd.Problems, Problem{Text: fmt.Sprintf("its secret %s isn't stored", s.Name), Fix: product.Command + " auth login " + p.p.Name})
+			rd.Problems = append(rd.Problems, problem.Problem{Text: fmt.Sprintf("its secret %s isn't stored", s.Name), Fix: product.Command + " auth login " + p.p.Name})
 		}
 	}
 }
@@ -106,12 +121,12 @@ func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, e
 		return res, errors.New("its executable isn't the one you trusted: review it with `" + product.Command + " routines trust " + p.p.Name + "`")
 	}
 	vars := map[string]string{
-		programs.TriggerEnv: rc.occ.Trigger,
-		programs.ForEnv:     rc.occ.At.Format(time.RFC3339),
+		programs.TriggerEnv: rc.occ.Trigger(),
+		programs.ForEnv:     rc.occ.At().Format(time.RFC3339),
 		programs.RunIDEnv:   rc.id,
 	}
 	for _, s := range p.p.Secrets {
-		v, stored, err := signin.Stored(a.Plugins.Secrets, programSecret(p.p.Kind, p.p.Name, s))
+		v, stored, err := signin.Stored(a.Plugins.Secrets, itemSecret(p.p.Kind, p.p.Name, s))
 		switch {
 		case err != nil:
 			return res, fmt.Errorf("its secret %s can't be read: %w", s.Name, err)
@@ -135,13 +150,13 @@ func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, e
 		Executable: p.p.Executable, Args: args, Dir: rc.cfg.WorkFolder,
 		Env: programs.Environment(home, vars), Log: rc.log,
 	}
-	in, err := rc.trigger.stdin(rc.occ)
-	if err != nil {
-		return res, err
-	}
-	if in != "" {
-		defer func() { _ = os.Remove(in) }()
-		inv.Stdin = in
+	if len(rc.events) > 0 {
+		f, err := eventFile(rc.events[len(rc.events)-1])
+		if err != nil {
+			return res, err
+		}
+		defer func() { _ = os.Remove(f) }()
+		inv.Stdin = f
 	}
 	out, err := programs.Exec(ctx, inv)
 	if err != nil && ctx.Err() == nil && !p.p.Writes && slept(rc.started) {
@@ -206,12 +221,8 @@ func (p *program) notify(a *App, rc runContext, lines []string) (notified, probl
 	return notified, problems
 }
 
-func eventFile(occ occurrence.Occurrence) (string, error) {
-	evs := hooks.EventsOf(occ)
-	if len(evs) == 0 {
-		return "", errors.New("no event to run for")
-	}
-	b, err := json.Marshal(evs[len(evs)-1].Map())
+func eventFile(ev occurrence.Observed) (string, error) {
+	b, err := json.Marshal(ev.Map())
 	if err != nil {
 		return "", err
 	}

@@ -14,6 +14,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
+	"github.com/BorysSerbyn/autonomator/core/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
@@ -160,7 +161,7 @@ func setupBackend(cmd *cobra.Command, a *engine.App, p *prompt, self func(...str
 			return err
 		}
 	}
-	if b.SignIn != "" && p.Confirm("  "+engine.Capitalize(b.Problem)+". Sign in to "+b.SignIn+" now?", true) {
+	if b.SignIn != "" && p.Confirm("  "+problem.Capitalize(b.Problem)+". Sign in to "+b.SignIn+" now?", true) {
 		self("auth", "login", b.SignIn)
 	} else if b.Problem != "" {
 		fmt.Fprintln(w, "  Still needed: "+b.Problem)
@@ -230,7 +231,7 @@ func setupAPI(ctx context.Context, a *engine.App, p *prompt, self func(...string
 	var model string
 	switch {
 	case err != nil:
-		fmt.Fprintln(w, "  "+engine.Capitalize(err.Error())+".")
+		fmt.Fprintln(w, "  "+problem.Capitalize(err.Error())+".")
 		model = p.Ask(byName)
 	case listed && len(ids) > 0:
 		fmt.Fprintln(w, "  Which model should routines run on? The server has:")

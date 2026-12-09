@@ -547,11 +547,12 @@ func decodeStrict(m map[string]any, v any) error {
 	return dec.Decode(v)
 }
 
-func Inputs(o occurrence.Occurrence) map[string]any {
+func Inputs(o occurrence.Actual) map[string]any {
+	at := o.At()
 	return map[string]any{
-		"today":   o.At.Format("Monday 2006-01-02"),
-		"since":   PreviousWorkday(o.At).Format("Monday 2006-01-02"),
-		"now":     o.At.Format(time.RFC3339),
+		"today":   at.Format("Monday 2006-01-02"),
+		"since":   PreviousWorkday(at).Format("Monday 2006-01-02"),
+		"now":     at.Format(time.RFC3339),
 		"trigger": o.Input(),
 	}
 }

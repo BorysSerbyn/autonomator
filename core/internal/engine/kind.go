@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/loginitems"
+	"github.com/BorysSerbyn/autonomator/core/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
@@ -47,11 +48,11 @@ func loginHow() string {
 	return "It opens the browser."
 }
 
-func (a *App) SecretsProblems() []Problem {
+func (a *App) SecretsProblems() []problem.Problem {
 	if !product.Server() {
 		return nil
 	}
-	var out []Problem
+	var out []problem.Problem
 	for _, c := range []struct {
 		path string
 		mode fs.FileMode
@@ -60,9 +61,9 @@ func (a *App) SecretsProblems() []Problem {
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
 		case err != nil:
-			out = append(out, Problem{Text: err.Error()})
+			out = append(out, problem.Problem{Text: err.Error()})
 		case info.Mode().Perm()&^c.mode != 0:
-			out = append(out, Problem{
+			out = append(out, problem.Problem{
 				Text: fmt.Sprintf("%s is open to others (mode %04o; it should be %04o)", c.path, info.Mode().Perm(), c.mode),
 				Fix:  fmt.Sprintf("chmod %o '%s'", c.mode, c.path),
 			})

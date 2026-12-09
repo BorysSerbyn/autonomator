@@ -13,16 +13,9 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 )
-
-type Event struct {
-	ID      string         `json:"id" desc:"ID identifies it among its watcher's events: one seen before is\ndropped (a watcher may print an event again; it acts once)."`
-	Type    string         `json:"type" desc:"Type is what happened (meeting.started, email.received): hooks listen\nfor a type."`
-	At      time.Time      `json:"at" desc:"At is when it happened (RFC 3339); when the watcher gives none, when it\nwas printed. A hook drops an event older than its staleness."`
-	Watcher string         `json:"watcher,omitempty" desc:"Watcher is the watcher it came from (set by the app)."`
-	Data    map[string]any `json:"data,omitempty" desc:"Data is what the watcher says about it: outside data, never\ninstructions."`
-}
 
 const (
 	CursorEnv = "PA_CURSOR"
@@ -48,7 +41,7 @@ type line struct {
 	Cursor *string        `json:"cursor"`
 }
 
-func ParseLine(raw []byte, now time.Time) (ev *Event, cursor *string, err error) {
+func ParseLine(raw []byte, now time.Time) (ev *occurrence.Observed, cursor *string, err error) {
 	raw = bytes.TrimSpace(raw)
 	if len(raw) == 0 {
 		return nil, nil, nil
@@ -68,7 +61,7 @@ func ParseLine(raw []byte, now time.Time) (ev *Event, cursor *string, err error)
 		}
 		return nil, l.Cursor, nil
 	}
-	e := Event{Type: l.Type, Data: l.Data, At: now}
+	e := occurrence.Observed{Type: l.Type, Data: l.Data, At: now}
 	if l.ID != nil {
 		e.ID = *l.ID
 	}
@@ -77,13 +70,13 @@ func ParseLine(raw []byte, now time.Time) (ev *Event, cursor *string, err error)
 			return nil, nil, fmt.Errorf("at %q: an RFC 3339 time, like 2026-11-20T09:20:00+01:00", l.At)
 		}
 	}
-	if err := e.Check(); err != nil {
+	if err := check(e); err != nil {
 		return nil, nil, err
 	}
 	return &e, nil, nil
 }
 
-func (e Event) Check() error {
+func check(e occurrence.Observed) error {
 	switch {
 	case e.ID == "":
 		return errors.New("an event needs an id")
@@ -97,43 +90,22 @@ func (e Event) Check() error {
 	return nil
 }
 
-func ParseEvent(raw []byte, now time.Time) (Event, error) {
+func ParseEvent(raw []byte, now time.Time) (occurrence.Observed, error) {
 	var compact bytes.Buffer
 	if err := json.Compact(&compact, bytes.TrimSpace(raw)); err != nil {
-		return Event{}, fmt.Errorf("the event isn't JSON: %w", err)
+		return occurrence.Observed{}, fmt.Errorf("the event isn't JSON: %w", err)
 	}
 	ev, cursor, err := ParseLine(compact.Bytes(), now)
 	switch {
 	case err != nil:
-		return Event{}, err
+		return occurrence.Observed{}, err
 	case cursor != nil || ev == nil:
-		return Event{}, errors.New("give an event: a JSON object with id, type and optionally at and data")
+		return occurrence.Observed{}, errors.New("give an event: a JSON object with id, type and optionally at and data")
 	}
 	return *ev, nil
 }
 
-func (e Event) Map() map[string]any {
-	m := map[string]any{"id": e.ID, "type": e.Type, "at": e.At.Format(time.RFC3339)}
-	if e.Watcher != "" {
-		m["watcher"] = e.Watcher
-	}
-	if e.Data != nil {
-		m["data"] = e.Data
-	}
-	return m
-}
-
-func FromMap(m map[string]any) (Event, error) {
-	b, err := json.Marshal(m)
-	if err != nil {
-		return Event{}, err
-	}
-	var e Event
-	err = json.Unmarshal(b, &e)
-	return e, err
-}
-
-func Poll(ctx context.Context, w Watcher, inv programs.Invocation, cursor string) ([]Event, string, error) {
+func Poll(ctx context.Context, w Watcher, inv programs.Invocation, cursor string) ([]occurrence.Observed, string, error) {
 	ctx, cancel := context.WithTimeout(ctx, w.Timeout)
 	defer cancel()
 	out := &limited{max: MaxPollOutput}
@@ -150,7 +122,7 @@ func Poll(ctx context.Context, w Watcher, inv programs.Invocation, cursor string
 		return nil, cursor, fmt.Errorf("it printed more than %d MiB in one poll", MaxPollOutput>>20)
 	}
 	now := time.Now()
-	var events []Event
+	var events []occurrence.Observed
 	next := cursor
 	undeclared := undeclared{w: w, log: inv.Log}
 	for i, raw := range bytes.Split(out.buf.Bytes(), []byte("\n")) {
@@ -169,7 +141,7 @@ func Poll(ctx context.Context, w Watcher, inv programs.Invocation, cursor string
 	return events, next, nil
 }
 
-func Stream(ctx context.Context, w Watcher, inv programs.Invocation, cursor string, event func(Event), setCursor func(string)) error {
+func Stream(ctx context.Context, w Watcher, inv programs.Invocation, cursor string, event func(occurrence.Observed), setCursor func(string)) error {
 	undeclared := undeclared{w: w, log: inv.Log}
 	lw := &lineWriter{fn: func(raw []byte) {
 		ev, c, err := ParseLine(raw, time.Now())
@@ -201,7 +173,7 @@ type undeclared struct {
 	logged map[string]bool
 }
 
-func (u *undeclared) keep(ev Event) bool {
+func (u *undeclared) keep(ev occurrence.Observed) bool {
 	if u.w.Declares(ev.Type) {
 		return true
 	}

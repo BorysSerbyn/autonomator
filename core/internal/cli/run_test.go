@@ -23,14 +23,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
-	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
@@ -184,7 +182,7 @@ func TestUsageLimitPlan(t *testing.T) {
 	a, set := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
 	r, _ := set.Find("r")
-	scheduled := engine.RunOptions{Occurrence: occurrence.New(occurrence.Schedule, time.Now())}
+	scheduled := engine.RunOptions{Occurrence: occurrence.At("r", occurrence.Scheduled, time.Now())}
 	if _, err := a.Execute(context.Background(), set, r, scheduled); err != nil {
 		t.Fatalf("nothing known of the plan, yet the run was stopped: %v", err)
 	}
@@ -214,12 +212,12 @@ func TestUsageLimitHoldsBackEvents(t *testing.T) {
 	a, set := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	enginetest.UsePlanUsage(usage.Limit{Kind: "session", Percent: 95, ResetsAt: time.Now().Add(time.Hour)})
 	r, _ := set.Find("r")
-	ev := watchers.Event{ID: "e1", Type: "meeting", Watcher: "cal", At: time.Now()}
-	_, err := a.Execute(context.Background(), set, r, engine.RunOptions{Occurrence: hooks.Occurrence(occurrence.Event, ev)})
+	ev := occurrence.Observed{ID: "e1", Type: "meeting", Watcher: "cal", At: time.Now()}
+	_, err := a.Execute(context.Background(), set, r, engine.RunOptions{Occurrence: occurrence.Of("r", occurrence.OnEvent, ev)})
 	if err == nil || !strings.Contains(err.Error(), "skipped: the Claude plan's 5-hour usage is at 95%") {
 		t.Fatalf("an event's run past the limit: %v", err)
 	}
-	if _, err := a.Execute(context.Background(), set, r, engine.RunOptions{Occurrence: occurrence.New(occurrence.CatchUp, time.Now())}); err != nil {
+	if _, err := a.Execute(context.Background(), set, r, engine.RunOptions{Occurrence: occurrence.At("r", occurrence.CatchUp, time.Now())}); err != nil {
 		t.Fatalf("a catch-up was held back: %v", err)
 	}
 }
@@ -266,7 +264,7 @@ func TestUsageLimitBudget(t *testing.T) {
 		t.Fatalf("usage:\n%s", out)
 	}
 	r, _ := set.Find("r")
-	_, err := a.Execute(context.Background(), set, r, engine.RunOptions{Occurrence: occurrence.New(occurrence.Schedule, time.Now())})
+	_, err := a.Execute(context.Background(), set, r, engine.RunOptions{Occurrence: occurrence.At("r", occurrence.Scheduled, time.Now())})
 	if err == nil || !strings.Contains(err.Error(), "skipped: LLM spend in the last 5h is $1.50") {
 		t.Fatalf("scheduled run over the budget: %v", err)
 	}

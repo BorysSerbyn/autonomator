@@ -19,16 +19,16 @@ func BenchmarkGapsEveryMinute(b *testing.B) {
 	x := writeGapsRoutine(b, a, "often", "autonomator.schedule: \"* * * * *\"\nautonomator.each-run: stands-alone\n")
 	now := time.Now().Truncate(time.Minute)
 	from := now.Add(-14 * 24 * time.Hour)
-	on := occurrence.Routine{Schedule: "* * * * *", Since: from}
-	turnOn(b, a, "often", on.Schedule, on.Since)
+	on := occurrence.Listening{Schedule: "* * * * *", Since: from}
+	turnOn(b, a, "often", string(on.Schedule), on.Since)
 	dir := filepath.Join(a.Layout.History(), "often")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		b.Fatal(err)
 	}
 	text := strings.Repeat("did the thing. ", 70)
 	runs := 0
-	for o := range on.Past(now.Add(-time.Nanosecond)) {
-		t := o.At
+	for o := range on.Replay("x", now.Add(-time.Nanosecond)) {
+		t := o.At()
 		e := history.Entry{ID: history.RunID("often", t), Routine: "often", Trigger: "schedule", For: &t, Occurrence: occurrence.Key(t),
 			StartedAt: t, Outcome: runstatus.OutcomeSuccess, Result: &llm.Result{Text: text, Writes: []llm.Write{}}}
 		if runs%10 == 0 {

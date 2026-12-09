@@ -19,6 +19,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
+	"github.com/BorysSerbyn/autonomator/core/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -127,8 +128,8 @@ func needNames(ns []PermissionNeed) string {
 	return strings.Join(out, " ")
 }
 
-func problemsAbout(rd Readiness) map[string]Problem {
-	out := map[string]Problem{}
+func problemsAbout(rd Readiness) map[string]problem.Problem {
+	out := map[string]problem.Problem{}
 	for _, p := range rd.Problems {
 		if p.Permission != "" {
 			out[p.Permission] = p
@@ -300,24 +301,16 @@ func TestTrustFromBeforePermissions(t *testing.T) {
 func TestWatcherWaitsForItsPermissions(t *testing.T) {
 	fake := fakePermissions(t, map[string]permissions.Status{"input-monitoring": permissions.Missing})
 	a := testApp(t)
-	addWatcher(t, a, "keys", "executable: ./watch\nmode: poll\ninterval: 5s\npermissions: [input-monitoring]\n",
-		`echo '{"id":"k1","type":"key.pressed"}'`+"\n")
+	addWatcher(t, a, "keys", "executable: ./watch\nmode: poll\ninterval: 5s\npermissions: [input-monitoring]\n", "true\n")
 	addHook(t, a, "on-key", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: keys}\n", "cat >> got.jsonl\n")
 	_, _ = a.RecordPermissions(time.Now())
-	var mu sync.Mutex
-	started := false
-	e := testEvents(a)
-	e.runner.Log = func(format string, args ...any) {
-		mu.Lock()
-		defer mu.Unlock()
-		started = started || format == "watcher %s: starting (%s)" && args[0] == "keys"
-	}
-	syncWatchers(context.Background(), e, a)
-	defer e.stop()
 	running := func() bool {
-		mu.Lock()
-		defer mu.Unlock()
-		return started
+		t.Helper()
+		runs, err := watcherRuns(a, daemonPass(t, a).listening)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.ContainsFunc(runs, func(r watchers.Run) bool { return r.Watcher.Name == "keys" })
 	}
 	if running() {
 		t.Fatal("started without its permission")
@@ -334,11 +327,9 @@ func TestWatcherWaitsForItsPermissions(t *testing.T) {
 
 	fake.set("input-monitoring", permissions.Granted)
 	_, _ = a.RecordPermissions(time.Now())
-	syncWatchers(context.Background(), e, a)
 	if !running() {
 		t.Fatal("not started once granted")
 	}
-	waitUntil(t, "its event", func() bool { return slices.Equal(gotEvents(a, "on-key"), []string{"k1"}) })
 }
 
 func TestPermissionReport(t *testing.T) {
@@ -393,7 +384,7 @@ func TestRequestPermission(t *testing.T) {
 	if err := runstatus.Heartbeat(a.Layout.RunStatus(), time.Now(), time.Minute); err != nil {
 		t.Fatal(err)
 	}
-	go servePermissionRequests(ctx, a, newEvents(a, nil), func() (*App, error) { return a, nil }, newFollower(newWaker()))
+	go servePermissionRequests(ctx, a, newPipeline(a, nil), func() (*App, error) { return a, nil }, newFollower(newWaker()))
 	out, err = a.RequestPermission(ctx, "input-monitoring", time.Now())
 	if err != nil || !out.Asked || out.State != permissions.Granted {
 		t.Fatalf("asked: %+v %v", out, err)
@@ -429,13 +420,13 @@ func TestAPermissionChangeResetsHealth(t *testing.T) {
 	addWatcher(t, a, "home-key", "executable: ./watch\nmode: stream\npermissions: [input-monitoring]\n", "sleep 60\n")
 	addHook(t, a, "home-joke", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: home-key}\n", "true\n")
 	addHook(t, a, "say-hi", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: home-key}\n", "true\n")
-	e := newEvents(a, func() (*App, error) { return a, nil })
+	e := newPipeline(a, func() (*App, error) { return a, nil })
 	recordPermissions(a, e, time.Now())
 	if _, reasons := reasonTexts(t, a); len(reasons) != 0 {
 		t.Fatalf("at first: %v", reasons)
 	}
 	before := time.Now().Add(-time.Second)
-	record(a, "home-joke", occurrence.Occurrence{Trigger: occurrence.Event, At: before}, runstatus.Run{
+	record(a, occurrence.At("home-joke", occurrence.OnEvent, before), runstatus.Run{
 		StartedAt: before, FinishedAt: &before, Outcome: runstatus.OutcomeFailed, Reason: "not allowed to listen"})
 	keyboard := errors.New("its stream ended: can't listen to the keyboard")
 	failWatcher(t, e, a, "home-key", keyboard)
@@ -494,7 +485,7 @@ func TestAPermissionChangeResetsHealth(t *testing.T) {
 	failWatcher(t, e, a, "home-key", keyboard)
 	time.Sleep(time.Millisecond)
 	now := time.Now()
-	record(a, "say-hi", occurrence.Occurrence{Trigger: occurrence.Event, At: now}, runstatus.Run{
+	record(a, occurrence.At("say-hi", occurrence.OnEvent, now), runstatus.Run{
 		StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeFailed, Reason: "it broke"})
 	if _, reasons = reasonTexts(t, a); !slices.Equal(reasons, []string{"say-hi failed", failing + " (home-joke and say-hi listen to it)"}) {
 		t.Fatalf("failing again: %q", reasons)
@@ -521,10 +512,10 @@ func TestDeclaringAnotherPermissionResetsHealth(t *testing.T) {
 		}
 	}
 	add("executable: ./prog\nwrites: false\n", false)
-	e := newEvents(a, func() (*App, error) { return a, nil })
+	e := newPipeline(a, func() (*App, error) { return a, nil })
 	recordPermissions(a, e, time.Now())
 	then := time.Now().Add(-time.Second)
-	record(a, "snap", occurrence.Occurrence{Trigger: occurrence.Manual, At: then}, runstatus.Run{
+	record(a, occurrence.At("snap", occurrence.Manual, then), runstatus.Run{
 		StartedAt: then, FinishedAt: &then, Outcome: runstatus.OutcomeFailed, Reason: "the screen was black"})
 	if _, reasons := reasonTexts(t, a); !slices.Equal(reasons, []string{"snap failed"}) {
 		t.Fatalf("before: %q", reasons)

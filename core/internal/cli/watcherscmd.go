@@ -3,7 +3,6 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -319,13 +318,8 @@ func newWatchersTrustCmd() *cobra.Command {
 			if check {
 				return emit(cmd, out, "\nNothing trusted (--check only reviews).")
 			}
-			if !yes {
-				if !isTerminal(os.Stdin) {
-					return errors.New("trusting is your decision: run it in a terminal, or add --yes after reviewing the above")
-				}
-				if !newPrompt(cmd).Confirm("\nTrust "+w.Name+" to run?", false) {
-					return errors.New("nothing changed")
-				}
+			if err := confirmTrust(cmd, yes, "\nTrust "+w.Name+" to run?"); err != nil {
+				return err
 			}
 			if err := a.TrustWith(w.Name, &review.Approval, nil); err != nil {
 				return err
