@@ -4,145 +4,20 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"iter"
 	"strings"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
-
-// Trigger is what sets a Hook off: its schedule (a routine's or a
-// program's, from the clock: the scheduler) or a watcher's events (a
-// hook's: see events.go).
-type Trigger interface {
-	// watcher is the watcher it listens to ("" for a schedule).
-	watcher() string
-	// config changes c, its action's settings, as it has them, and adds
-	// what only it has (what it listens for even when they don't resolve).
-	config(a *App, c *HookConfig) error
-	// Replay is its occurrences while it was on (on, as the scheduler
-	// recorded it), newest first, up to to; false when they can't be worked
-	// out again (a watcher's events are known only from their records).
-	Replay(on occurrence.Routine, to time.Time) (iter.Seq[occurrence.Occurrence], bool)
-	// approval is what trusting it approves (nil: nothing of its own).
-	approval() *trust.Trigger
-	// problems keep it from setting its hook off (failing: a watcher's
-	// failure counts too).
-	problems(a *App, failing bool) []Problem
-	needs(a *App) []need
-	// check is why a run for occ can't be (nil when it can).
-	check(occ occurrence.Occurrence) error
-}
-
-// HookConfig is a hook's effective settings: its action's, and what only
-// its trigger has.
-type HookConfig struct {
-	RunConfig
-	// Rate is how many runs it may start in any hour (0: no limit, a
-	// schedule's).
-	Rate  int
-	Batch bool
-	On    hooks.On
-}
-
-// HookConfig resolves x's effective settings, its trigger's too.
-func (a *App) HookConfig(x *Hook) (c HookConfig, err error) {
-	c.RunConfig, err = x.action.runConfig(a)
-	if terr := x.trigger.config(a, &c); err == nil {
-		err = terr
-	}
-	return c, err
-}
-
-// clock is a routine's or a program's trigger: its schedule (in its own
-// settings; none: run by hand only), whose occurrences the clock makes.
-type clock struct{}
-
-func (clock) watcher() string                   { return "" }
-func (clock) config(*App, *HookConfig) error    { return nil }
-func (clock) approval() *trust.Trigger          { return nil }
-func (clock) problems(*App, bool) []Problem     { return nil }
-func (clock) needs(*App) []need                 { return nil }
-func (clock) check(occurrence.Occurrence) error { return nil }
-func (clock) Replay(on occurrence.Routine, to time.Time) (iter.Seq[occurrence.Occurrence], bool) {
-	return on.Past(to), true
-}
-
-// on is a hook's trigger: its watcher's events of a type, and its folder.
-type on struct{ h hooks.Hook }
-
-func (t *on) Name() string                 { return t.h.Name }
-func (t *on) Path() string                 { return t.h.Path }
-func (t *on) Description() string          { return t.h.Description }
-func (t *on) Source() string               { return t.h.Source }
-func (t *on) Settings() []settings.Setting { return t.h.Settings() }
-func (t *on) Store() *Store                { return hookStore }
-func (t *on) watcher() string              { return t.h.On.Watcher }
-
-// config: no schedule, its staleness (how old an event may be) and rate.
-func (t *on) config(a *App, c *HookConfig) error {
-	c.Batch, c.On = t.h.Batch, t.h.On
-	vals, err := (settings.Store{Path: a.Layout.Config(), Extra: t.h.Settings()}).Values()
-	if err != nil {
-		return err
-	}
-	c.Schedule, c.Rate = "", vals.Int(t.h.Key("rate"))
-	c.Staleness, err = vals.Duration(t.h.Key("staleness"))
-	return err
-}
-
-func (t *on) Replay(occurrence.Routine, time.Time) (iter.Seq[occurrence.Occurrence], bool) {
-	return nil, false
-}
-
-func (t *on) approval() *trust.Trigger {
-	return &trust.Trigger{Watcher: t.h.On.Watcher, Type: t.h.On.Type, Batch: t.h.Batch}
-}
-
-func (t *on) problems(a *App, failing bool) []Problem { return a.listening(t.h, failing) }
-
-// needs: its watcher's.
-func (t *on) needs(a *App) []need {
-	if w, err := a.FindWatcher(t.h.On.Watcher); err == nil {
-		return WatcherItem(w).needs(a)
-	}
-	return nil
-}
-
-func (t *on) check(occ occurrence.Occurrence) error {
-	if len(hooks.EventsOf(occ)) == 0 {
-		return errors.New("a hook runs for an event, and this run has none")
-	}
-	return nil
-}
 
 // Hooks are every hook, sorted by name, and those that don't load. A name
 // a routine or a watcher has too is broken for the hook.
 func (a *App) Hooks() ([]*Hook, []Broken, error) {
 	items, broken, err := a.group(GroupHooks)
 	return as[*Hook](items), broken, err
-}
-
-// hookOf is h as a Hook; set is the routines folder (its partials).
-func hookOf(h hooks.Hook, set *routines.Set) *Hook {
-	t := &on{h: h}
-	x := &Hook{trigger: t, file: t}
-	if h.Prompt != nil {
-		if set == nil {
-			set = &routines.Set{Partials: map[string]string{}}
-		}
-		x.action = &llmRoutine{r: *h.Prompt, set: set, event: true}
-	} else {
-		x.action = &program{p: *h.Program, event: true}
-	}
-	return x
 }
 
 // FindHook is the hook named name.
@@ -153,8 +28,9 @@ func (a *App) HooksOn() map[string][]hooks.Hook {
 	all, _, _ := a.Hooks()
 	out := map[string][]hooks.Hook{}
 	for _, x := range all {
-		h := x.trigger.(*on).h
-		out[h.On.Watcher] = append(out[h.On.Watcher], h)
+		if on := x.Trigger.Listens(); on != nil {
+			out[on.Watcher] = append(out[on.Watcher], hooks.Hook{Name: x.Name(), On: *on, Batch: x.Trigger.Batches()})
+		}
 	}
 	return out
 }
@@ -292,17 +168,7 @@ func (a *App) CheckFire(x *Hook, ev watchers.Event, dryRun bool) error {
 }
 
 func (a *App) fired(x *Hook, ev watchers.Event) (watchers.Event, error) {
-	if x.Watcher() == "" {
-		return ev, fmt.Errorf("%s isn't a hook", x.Name())
-	}
-	if ev.Watcher == "" {
-		ev.Watcher = x.Watcher()
-	}
-	// As the watcher's would be: one of a type it doesn't print is dropped.
-	if w, err := a.FindWatcher(ev.Watcher); err == nil && !w.Declares(ev.Type) {
-		return ev, fmt.Errorf("the watcher %s doesn't print %s events: it declares %s", w.Name, ev.Type, declaredText(w))
-	}
-	return ev, nil
+	return x.Trigger.fire(a, x.Name(), ev)
 }
 
 // WriteBuiltins are the built-in tools among names that can change

@@ -75,6 +75,7 @@ type Store struct {
 	add func(a *App, name, from string, replace bool) (string, error)
 	// deleted says the one named name, whose file was path, is deleted.
 	deleted func(l Layout, name, path string) string
+	record  func(l Layout, name string) (Kind, bool)
 	// required: settings can't be listed without its folder, and what of it
 	// doesn't load is warned about (a routine's or a program's).
 	required bool
@@ -156,6 +157,14 @@ var (
 )
 
 func init() {
+	programStore.record = func(Layout, string) (Kind, bool) { return KindProgram, false }
+	llmStore.record = func(Layout, string) (Kind, bool) { return KindLLM, false }
+	hookStore.record = func(l Layout, name string) (Kind, bool) {
+		if _, err := os.Stat(filepath.Join(l.Hooks(), name, hooks.DescriptionFile)); err == nil {
+			return KindProgram, true
+		}
+		return KindLLM, true
+	}
 	llmStore.notFound, programStore.notFound = noRoutine, noRoutine
 	hookStore.notFound = func(a *App, name string, have []string) error {
 		if why := a.takenElsewhere(name, GroupHooks); why != "" {
@@ -344,6 +353,18 @@ func (a *App) FindAny(name string) (*Hook, error) {
 		g = GroupHooks
 	}
 	return findAs[*Hook](a, g, name)
+}
+
+func (a *App) runnables() ([]*Hook, error) {
+	var out []*Hook
+	for _, g := range []string{GroupRoutines, GroupHooks} {
+		items, _, err := a.group(g)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, as[*Hook](items)...)
+	}
+	return out, nil
 }
 
 // findAs is find's item as a T.

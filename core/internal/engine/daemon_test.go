@@ -26,12 +26,29 @@ import (
 )
 
 func TestStatusSetups(t *testing.T) {
+	a := testApp(t)
 	now := time.Date(2026, 11, 18, 9, 0, 0, 0, time.Local)
-	setups := statusSetups([]scheduler.Job{
-		{Name: "standup", Schedule: "20 9 * * 1-5", Enabled: true},
-		{Name: "off", Schedule: "20 9 * * 1-5", Enabled: false},
-		{Name: "manual", Enabled: true},
-	}, map[string]string{"typo": "bad cron"}, now)
+	for name, front := range map[string]string{
+		"standup": "autonomator.schedule: \"20 9 * * 1-5\"\n",
+		"off":     "autonomator.schedule: \"20 9 * * 1-5\"\n",
+		"manual":  "description: by hand\n",
+	} {
+		x := writeGapsRoutine(t, a, name, front)
+		if err := a.Trust(x); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.SetEnabled(x, name != "off"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(a.Layout.Routines(), "typo.prompt"), []byte("---\nautonomator.schedul: \"20 9 * * *\"\n---\nhi"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p, err := a.plan(nil, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	setups := p.setups
 
 	if s := setups["standup"]; !s.Enabled || s.NextRunAt == nil || s.NextRunAt.Format("15:04") != "09:20" {
 		t.Errorf("standup: %+v", s)
@@ -42,7 +59,7 @@ func TestStatusSetups(t *testing.T) {
 	if s := setups["manual"]; !s.Enabled || s.NextRunAt != nil {
 		t.Errorf("manual-only routines have no next run: %+v", s)
 	}
-	if s := setups["typo"]; !s.Enabled || s.Problem != "bad cron" {
+	if s := setups["typo"]; !s.Enabled || s.Problem == "" {
 		t.Errorf("broken routines are enabled with their problem: %+v", s)
 	}
 }
@@ -89,7 +106,7 @@ func TestScheduledJobsReportsProblems(t *testing.T) {
 	}
 	// The one that only isn't trusted is setup's to turn on, no reason of
 	// its own; the one missing its folder stays one.
-	setups := allSetups(a, jobs, problems, nil, time.Now())
+	setups := planSetups(t, a)
 	if !setups["fresh"].TurnOn || setups["nofolder"].TurnOn || setups["typo"].TurnOn {
 		t.Fatalf("turn on: fresh %v, nofolder %v, typo %v", setups["fresh"].TurnOn, setups["nofolder"].TurnOn, setups["typo"].TurnOn)
 	}
@@ -257,11 +274,11 @@ func TestRecordRunKeepsItsID(t *testing.T) {
 	started := time.Date(2026, 11, 19, 9, 20, 22, 123, time.UTC)
 	old := runstatus.Run{ID: "r/2026-11-19T092022", StartedAt: started, Outcome: runstatus.OutcomeFailed, Reason: "interrupted"}
 	notifyTurnedRed(a, time.Now())
-	recordRun(a, "r", occurrence.New(occurrence.Schedule, started), old, nil)
+	recordRun(a, nil, "r", occurrence.New(occurrence.Schedule, started), old, nil)
 	if _, err := history.Get(a.Layout.History(), old.ID); err != nil {
 		t.Fatalf("not saved under its ID: %v", err)
 	}
-	recordRun(a, "r", occurrence.New(occurrence.Schedule, started), runstatus.Run{StartedAt: started, Outcome: runstatus.OutcomeFailed, Reason: "again"}, nil)
+	recordRun(a, nil, "r", occurrence.New(occurrence.Schedule, started), runstatus.Run{StartedAt: started, Outcome: runstatus.OutcomeFailed, Reason: "again"}, nil)
 	s, _ := runstatus.Load(a.Layout.RunStatus())
 	id := s.LastRun("r").ID
 	if e, err := history.Get(a.Layout.History(), id); err != nil || e.Reason != "again" || id == old.ID {
@@ -271,4 +288,27 @@ func TestRecordRunKeepsItsID(t *testing.T) {
 	if len(f.Notifications) != 1 || f.Notifications[0].Run != old.ID {
 		t.Fatalf("%+v", f.Notifications)
 	}
+}
+
+func scheduledJobs(a *App) ([]scheduler.Job, map[string]string, error) {
+	p, err := a.plan(nil, time.Now())
+	if err != nil {
+		return nil, nil, err
+	}
+	problems := map[string]string{}
+	for name, s := range p.setups {
+		if s.Problem != "" && !s.Hook {
+			problems[name] = s.Problem
+		}
+	}
+	return p.jobs, problems, nil
+}
+
+func planSetups(t *testing.T, a *App) map[string]runstatus.Setup {
+	t.Helper()
+	p, err := a.plan(nil, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p.setups
 }

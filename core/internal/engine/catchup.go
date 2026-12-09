@@ -68,7 +68,7 @@ func ParseBackfill(from, to string, at []string, now time.Time) (Backfill, error
 // most CatchUpMax, and how many are left beyond them: its gaps, with the
 // occurrences backfill besides (a backfill not made yet).
 func (a *App) CatchUpPlan(x *Hook, backfill []time.Time, now time.Time) (take []runstatus.Gap, left int, err error) {
-	c, err := x.runConfig(a)
+	c, err := a.RunConfig(x)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -84,11 +84,11 @@ func (a *App) CatchUpPlan(x *Hook, backfill []time.Time, now time.Time) (take []
 func (a *App) BackfillOccurrences(x *Hook, b Backfill, now time.Time) ([]time.Time, error) {
 	at := slices.Clone(b.At)
 	if !b.From.IsZero() {
-		c, err := x.runConfig(a)
+		c, err := a.RunConfig(x)
 		if err != nil {
 			return nil, err
 		}
-		if _, replays := x.trigger.Replay(occurrence.Routine{}, now); !replays || c.Schedule == "" || occurrence.Valid(c.Schedule) != nil {
+		if c.Schedule == "" || occurrence.Valid(c.Schedule) != nil {
 			return nil, fmt.Errorf("%s has no schedule to take days of: give times with --at", x.Name())
 		}
 		days := occurrence.Routine{Schedule: c.Schedule, Since: b.From.Add(-time.Nanosecond)}
@@ -116,7 +116,7 @@ func (a *App) AddBackfilled(x *Hook, at []time.Time) error {
 	if err := history.SetBackfilled(path, append(had, at...)); err != nil {
 		return err
 	}
-	syncGaps(a, x.Name(), nil)
+	syncGaps(a, x, nil)
 	return nil
 }
 
@@ -140,7 +140,7 @@ func (a *App) CatchingUp(name string) bool {
 // it couldn't run (untrusted, not ready; its watcher's problems don't
 // matter: the events are kept).
 func (a *App) CheckCatchUp(x *Hook) error {
-	c, err := x.runConfig(a)
+	c, err := a.RunConfig(x)
 	if err != nil {
 		return err
 	}
@@ -164,7 +164,7 @@ func (a *App) CheckCatchUp(x *Hook) error {
 // UsageWarning is why x's runs are over the usage limit now ("" when they
 // aren't, or it uses no model): a catch-up isn't held back, but says so.
 func (a *App) UsageWarning(ctx context.Context, x *Hook, now time.Time) string {
-	if c, err := x.runConfig(a); err != nil || !c.UsesModel {
+	if c, err := a.RunConfig(x); err != nil || !c.UsesModel {
 		return ""
 	}
 	if r, err := a.Usage(ctx, now); err == nil && r.Over {
@@ -282,7 +282,7 @@ func (a *App) notifyCaughtUp(x *Hook, res CaughtUp, now time.Time) {
 	}
 	_, err := addNotification(a.Layout, notifications.Notification{
 		Kind: notifications.KindApp, Title: x.Name() + ": " + title, Body: body,
-		Routine: x.Name(), Hook: x.Watcher() != "", Gaps: true,
+		Routine: x.Name(), Hook: x.Trigger.InHooks(), Gaps: true,
 	}, now)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record a notification:", err)

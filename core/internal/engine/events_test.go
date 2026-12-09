@@ -128,7 +128,7 @@ func startEvents(t *testing.T, a *App) (*events, context.CancelFunc) {
 // start starts e's watchers.
 func start(e *events, a *App) (*events, context.CancelFunc) {
 	ctx, cancel := context.WithCancel(context.Background())
-	e.sync(ctx, a)
+	e.sync(ctx, a, listeningOf(a))
 	return e, func() { cancel(); e.stop() }
 }
 
@@ -278,7 +278,7 @@ func TestRateLimitAndLoopPause(t *testing.T) {
 	}
 	fire("4") // a fourth in the hour: past three times its rate
 	x, _ := a.FindHook("open-meet")
-	c, _ := a.HookConfig(x)
+	c, _ := a.RunConfig(x)
 	if c.Enabled {
 		t.Fatal("not paused")
 	}
@@ -419,5 +419,38 @@ func TestMissedRecordedOnce(t *testing.T) {
 	runs, _ := history.List(a.Layout.History(), history.Filter{Routine: "open-meet"})
 	if len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeMissed || !strings.Contains(runs[0].Reason, "past its staleness") {
 		t.Fatalf("runs %+v", runs)
+	}
+}
+
+func listeningOf(a *App) map[string][]listener {
+	p, err := a.plan(nil, time.Now())
+	if err != nil {
+		return nil
+	}
+	return p.listening
+}
+
+func TestDroppedRecordedWhenRunsSupersede(t *testing.T) {
+	a := testApp(t)
+	addWatcher(t, a, "cal", "executable: ./watch\nmode: stream\n", "exec sleep 30\n")
+	addHook(t, a, "open-meet", hooks.DescriptionFile, recordingHook+"rate: 1\n", "cat >> got.jsonl\n")
+	e := newEvents(a, func() (*App, error) { return a, nil })
+	for _, id := range []string{"1", "2"} {
+		e.run(context.Background(), dueFor("open-meet", watchers.Event{ID: id, Type: "meeting.started", At: time.Now(), Watcher: "cal"}))
+	}
+	runs, _ := history.List(a.Layout.History(), history.Filter{Routine: "open-meet"})
+	if len(runs) != 2 || runs[0].Occurrence != "cal:2" || runs[0].Outcome != runstatus.OutcomeMissed || !strings.Contains(runs[0].Reason, "its rate") {
+		t.Fatalf("runs %+v", runs)
+	}
+}
+
+func TestDeletedHookRecordsNothing(t *testing.T) {
+	a := testApp(t)
+	e := newEvents(a, func() (*App, error) { return a, nil })
+	e.run(context.Background(), dueFor("gone", watchers.Event{ID: "1", Type: "meeting.started", At: time.Now(), Watcher: "cal"}))
+	runs, _ := history.List(a.Layout.History(), history.Filter{Routine: "gone"})
+	s, _ := runstatus.Load(a.Layout.RunStatus())
+	if len(runs) != 0 || s.LastRun("gone") != nil {
+		t.Fatalf("recorded a run of what no folder has: %+v", runs)
 	}
 }

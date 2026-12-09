@@ -27,11 +27,9 @@ import (
 // intercept: trust by checksum is its guard, and what runs is the app's own
 // copy of what was trusted.
 
-// program is a program as the engine runs it: a program, or a hook's action
-// (event: it's given the event it runs for on stdin).
+// program is a program as the engine runs it: a program, or a hook's action.
 type program struct {
-	p     programs.Program
-	event bool
+	p programs.Program
 }
 
 func (p *program) Name() string                 { return p.p.Name }
@@ -45,20 +43,20 @@ func (p *program) secrets() []programs.Secret   { return p.p.Secrets }
 
 func (p *program) prompt() (*routines.Routine, *routines.Set) { return nil, nil }
 func (p *program) program() *programs.Program                 { return &p.p }
+func (p *program) tools() []string                            { return nil }
+func (p *program) undeclaredOutcome() bool                    { return false }
+func (p *program) signIns() []SignInNeed                      { return nil }
 
 // runConfig: its schedule and timeout; it works in its data folder, skips the
 // run queue (the queue is for the model's plan and usage limits), isn't held
 // back by the LLM usage limit, and needs trust even for a dry run (one that
 // doesn't write runs for real).
-func (p *program) runConfig(a *App) (RunConfig, error) {
+func (p *program) runConfig(a *App, vals settings.Values) (RunConfig, error) {
 	c := RunConfig{WorkFolder: a.Layout.ProgramData(p.p.Name), DryRunsNeedTrust: true}
 	if p.p.Kind == programs.KindHook {
 		c.WorkFolder = a.Layout.HookData(p.p.Name)
 	}
-	vals, err := (settings.Store{Path: a.Layout.Config(), Extra: p.p.Settings()}).Values()
-	if err != nil {
-		return c, err
-	}
+	var err error
 	key := p.p.Key // a hook's are hooks.<name>.<field>
 	c.Enabled = vals.Bool(key("enabled"))
 	if c.Timeout, err = vals.Duration(key("timeout")); err != nil {
@@ -180,12 +178,11 @@ func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, e
 		Executable: p.p.Executable, Args: args, Dir: rc.cfg.WorkFolder,
 		Env: programs.Environment(home, vars), Log: rc.log,
 	}
-	if p.event {
-		// A hook's program gets its event as JSON on stdin.
-		in, err := eventFile(rc.occ)
-		if err != nil {
-			return res, err
-		}
+	in, err := rc.trigger.stdin(rc.occ)
+	if err != nil {
+		return res, err
+	}
+	if in != "" {
 		defer func() { _ = os.Remove(in) }()
 		inv.Stdin = in
 	}

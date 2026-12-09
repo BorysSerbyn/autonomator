@@ -36,6 +36,7 @@ type RunConfig struct {
 	// DryRunsNeedTrust is whether a dry run needs trust too: a program's do,
 	// since it runs for real unless it writes.
 	DryRunsNeedTrust bool
+	Rate             int
 }
 
 // RoutineConfig is an LLM routine's effective settings: its file's autonomator.*
@@ -60,11 +61,16 @@ type RoutineConfig struct {
 
 // RoutineConfig resolves an LLM routine's effective settings.
 func (a *App) RoutineConfig(r routines.Routine) (RoutineConfig, error) {
-	c := RoutineConfig{RunConfig: RunConfig{UsesModel: true}}
 	vals, err := (settings.Store{Path: a.Layout.Config(), Extra: r.Settings()}).Values()
 	if err != nil {
-		return c, err
+		return RoutineConfig{RunConfig: RunConfig{UsesModel: true}}, err
 	}
+	return a.routineConfig(r, vals)
+}
+
+func (a *App) routineConfig(r routines.Routine, vals settings.Values) (RoutineConfig, error) {
+	c := RoutineConfig{RunConfig: RunConfig{UsesModel: true}}
+	var err error
 	key := r.Key // a hook's prompt's are hooks.<name>.<field>
 
 	c.Enabled = vals.Bool(key("enabled"))

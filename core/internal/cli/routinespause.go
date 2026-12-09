@@ -75,5 +75,5 @@ func setEnabled(cmd *cobra.Command, x *engine.Hook, on bool) (RoutineChange, err
 	if _, err := st.Set(x.Store().Key(x.Name(), "enabled"), fmt.Sprint(on)); err != nil {
 		return RoutineChange{}, err
 	}
-	return RoutineChange{Routine: x.Name(), Kind: x.Kind().Written(), Path: x.Path(), Enabled: &on, Hook: x.Watcher() != ""}, nil
+	return RoutineChange{Routine: x.Name(), Kind: x.Kind().Written(), Path: x.Path(), Enabled: &on, Hook: x.Trigger.InHooks()}, nil
 }

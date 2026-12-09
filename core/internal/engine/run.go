@@ -40,7 +40,7 @@ func (a *App) CheckRun(x *Hook, dryRun bool) error {
 	if p := a.NoModel(); p != nil && x.Kind() == KindLLM {
 		return p.Err()
 	}
-	cfg, err := x.runConfig(a)
+	cfg, err := a.RunConfig(x)
 	if err != nil || (dryRun && !cfg.DryRunsNeedTrust) {
 		return nil
 	}
@@ -75,7 +75,7 @@ func (a *App) Run(ctx context.Context, x *Hook, o RunOptions) (*RunResult, error
 	// can't turn it red, and its catch-up's stop request, not the
 	// routine's, stops it.
 	catchUp := occ.CatchesUp()
-	cfg, cfgErr := x.runConfig(a)
+	cfg, cfgErr := a.RunConfig(x)
 	if err := a.CheckRun(x, o.DryRun); err != nil {
 		return nil, err
 	}
@@ -92,18 +92,18 @@ func (a *App) Run(ctx context.Context, x *Hook, o RunOptions) (*RunResult, error
 	// finish records how it ended. Dry runs record nothing.
 	record := func(run runstatus.Run) {
 		if !o.DryRun && !catchUp {
-			writeStatus(a, name, forOccurrence(withLive(run), occ))
+			writeStatus(a, x.subject(), forOccurrence(withLive(run), occ))
 		}
 	}
 	finish := func(run runstatus.Run, res *RunResult) {
 		if o.DryRun {
 			return
 		}
-		saveRun(a, name, occ, withLive(run), res, !catchUp)
+		saveRun(a, x.subject(), occ, withLive(run), res, !catchUp)
 		if cfgErr == nil {
-			afterRecord(a, name, &cfg)
+			afterRecord(a, name, x, &cfg)
 		} else {
-			afterRecord(a, name, nil)
+			afterRecord(a, name, x, nil)
 		}
 	}
 
@@ -208,27 +208,27 @@ func forOccurrence(run runstatus.Run, o occurrence.Occurrence) runstatus.Run {
 // recordRun records how a run ended, or why it never ran: in run status, in
 // history, notifying what turned red.
 // res is nil for a run that didn't get as far as its kind's run.
-func recordRun(a *App, name string, occ occurrence.Occurrence, run runstatus.Run, res *RunResult) {
-	saveRun(a, name, occ, run, res, true)
-	afterRecord(a, name, nil)
+func recordRun(a *App, x *Hook, name string, occ occurrence.Occurrence, run runstatus.Run, res *RunResult) {
+	s, _ := a.subjectFor(x, name)
+	saveRun(a, s, occ, run, res, true)
+	afterRecord(a, name, x, nil)
 }
 
 // saveRun records a run in history and (status) run status, without what
 // follows (afterRecord): several recorded together follow once.
-func saveRun(a *App, name string, occ occurrence.Occurrence, run runstatus.Run, res *RunResult, status bool) {
+func saveRun(a *App, s subject, occ occurrence.Occurrence, run runstatus.Run, res *RunResult, status bool) {
 	run = forOccurrence(run, occ)
 	var err error
 	if run.ID == "" {
-		run.ID, err = history.Reserve(a.Layout.History(), name, run.StartedAt)
+		run.ID, err = history.Reserve(a.Layout.History(), s.name, run.StartedAt)
 	}
 	if status {
-		writeStatus(a, name, run)
+		writeStatus(a, s, run)
 	}
-	kind, hook := a.recordOf(name)
 	e := history.Entry{
-		ID: run.ID, Routine: name, Kind: kind.Written(), Trigger: occ.Trigger, TriggerID: occ.ID, For: run.For,
+		ID: run.ID, Routine: s.name, Kind: s.kind.Written(), Trigger: occ.Trigger, TriggerID: occ.ID, For: run.For,
 		SessionID: run.SessionID, Folder: run.Folder, StartedAt: run.StartedAt, FinishedAt: run.FinishedAt,
-		Outcome: run.Outcome, Reason: run.Reason, Hook: hook, Events: hooks.EventsOf(occ),
+		Outcome: run.Outcome, Reason: run.Reason, Hook: s.hook, Events: hooks.EventsOf(occ),
 		Occurrence: occurrenceOf(occ),
 	}
 	if res != nil {
@@ -244,8 +244,13 @@ func saveRun(a *App, name string, occ occurrence.Occurrence, run runstatus.Run, 
 
 // afterRecord follows what was recorded of name's runs: its gaps (cfg is
 // its config, nil to look it up), and what turned red.
-func afterRecord(a *App, name string, cfg *RunConfig) {
-	syncGaps(a, name, cfg)
+func afterRecord(a *App, name string, x *Hook, cfg *RunConfig) {
+	if x == nil {
+		x, _ = a.FindAny(name)
+	}
+	if x != nil {
+		syncGaps(a, x, cfg)
+	}
 	notifyTurnedRed(a, time.Now())
 }
 
@@ -271,28 +276,34 @@ func runOutcome(started, finished time.Time, res *RunResult, runErr error) runst
 	return run
 }
 
-// recordOf is how name's runs are recorded: its kind, and whether it's a
-// hook (it runs on a watcher's events), as installed; one that doesn't
-// load, as the folder it's in says.
-func (a *App) recordOf(name string) (Kind, bool) {
-	if x, err := a.FindAny(name); err == nil {
-		return x.Kind(), x.Watcher() != ""
+type subject struct {
+	name string
+	kind Kind
+	hook bool
+}
+
+func (a *App) subjectFor(x *Hook, name string) (subject, bool) {
+	if x != nil {
+		return x.subject(), true
 	}
-	for _, s := range stores {
-		if s.Exists(a.Layout, name) {
-			return s.Kind, s == hookStore
+	if name != "" {
+		for _, s := range stores {
+			if s.record != nil && s.Exists(a.Layout, name) {
+				kind, hook := s.record(a.Layout, name)
+				return subject{name: name, kind: kind, hook: hook}, true
+			}
 		}
 	}
-	return KindLLM, false
+	return subject{name: name, kind: KindLLM}, false
 }
 
 // writeStatus records a routine's (or a hook's) run in run status.
-func writeStatus(a *App, name string, run runstatus.Run) {
+func writeStatus(a *App, s subject, run runstatus.Run) {
 	record := runstatus.Record
-	if _, hook := a.recordOf(name); hook {
+	if s.hook {
 		record = runstatus.RecordHook
 	}
-	if err := record(a.Layout.RunStatus(), name, run, time.Now()); err != nil {
+	if err := record(a.Layout.RunStatus(), s.name, run, time.Now()); err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record run status:", err)
 	}
 }

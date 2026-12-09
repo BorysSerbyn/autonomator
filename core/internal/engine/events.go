@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -65,11 +64,9 @@ type events struct {
 
 // listener is a hook that's on, listening to a watcher.
 type listener struct {
-	name      string
-	on        hooks.On
+	t         *on
 	staleness time.Duration
 	parallel  bool
-	batch     bool
 }
 
 func newEvents(a *App, reload func() (*App, error)) *events {
@@ -85,18 +82,7 @@ func newEvents(a *App, reload func() (*App, error)) *events {
 // paused, every permission they declare granted) and stops the others, on
 // every pass of the daemon (one comes at once after a change: see wake.go),
 // so changes apply without a restart.
-func (e *events) sync(ctx context.Context, a *App) {
-	all, _, err := a.Hooks()
-	if err != nil {
-		logf("hooks: %v", err)
-		return
-	}
-	listening := map[string][]listener{}
-	for _, x := range all {
-		if l, ok := listenerOf(a, x); ok {
-			listening[l.on.Watcher] = append(listening[l.on.Watcher], l)
-		}
-	}
+func (e *events) sync(ctx context.Context, a *App, listening map[string][]listener) {
 	ws, _, err := a.Watchers()
 	if err != nil {
 		logf("watchers: %v", err)
@@ -126,23 +112,6 @@ func (e *events) sync(ctx context.Context, a *App) {
 	e.runner.Sync(ctx, want)
 }
 
-// listenerOf is x as a listener, when it's a hook that's on: enabled, trusted, and
-// with nothing keeping it from running but (maybe) its watcher failing (a
-// permission its action needs that isn't granted keeps it too).
-func listenerOf(a *App, x *Hook) (listener, bool) {
-	c, err := a.HookConfig(x)
-	if err != nil || !c.Enabled {
-		return listener{}, false
-	}
-	if why, err := a.Untrusted(x); err != nil || why != "" {
-		return listener{}, false
-	}
-	if len(x.action.problems(a)) > 0 || len(x.trigger.problems(a, false)) > 0 || blocked(a.merged(x.action.needs(a))) {
-		return listener{}, false
-	}
-	return listener{name: x.Name(), on: c.On, staleness: c.Staleness, parallel: !c.Queued, batch: c.Batch}, true
-}
-
 // heard offers the new events a watcher printed to the hooks listening for
 // them.
 func (e *events) heard(ctx context.Context, watcher string, evs []watchers.Event, now time.Time) {
@@ -150,9 +119,9 @@ func (e *events) heard(ctx context.Context, watcher string, evs []watchers.Event
 	targets := e.listening[watcher]
 	e.mu.Unlock()
 	for _, ev := range evs {
-		for _, t := range targets {
-			if t.on.Matches(ev.Type) {
-				e.offer(ctx, t, ev, now)
+		for _, l := range targets {
+			if l.t.h.On.Matches(ev.Type) {
+				e.offer(ctx, l, ev, now)
 			}
 		}
 	}
@@ -162,34 +131,31 @@ func (e *events) heard(ctx context.Context, watcher string, evs []watchers.Event
 // then it isn't taken on, and is recorded only when the hook's runs stand
 // alone (a gap to catch up).
 func (e *events) offer(ctx context.Context, l listener, ev watchers.Event, now time.Time) {
+	name := l.t.h.Name
 	if late, stale := occurrence.Stale(ev.At, now, l.staleness); stale {
-		logf("%s: dropped %s event %s: it happened %s ago, past its staleness (%s)", l.name, ev.Type, ev.ID,
+		logf("%s: dropped %s event %s: it happened %s ago, past its staleness (%s)", name, ev.Type, ev.ID,
 			late.Round(time.Second), settings.DurationText(l.staleness))
-		if a, _, c, err := e.hook(l.name); err == nil && c.StandsAlone {
-			recordDropped(a, &c.RunConfig, l.name, hooks.Occurrence(occurrence.Event, ev), fmt.Sprintf("not run: it happened %s ago, past its staleness (%s)",
-				late.Round(time.Second), settings.DurationText(l.staleness)))
+		if a, x, c, err := e.hook(name); err == nil && c.StandsAlone {
+			recordMissed(a, x, name, hooks.Occurrence(occurrence.Event, ev), droppedRun(fmt.Sprintf("not run: it happened %s ago, past its staleness (%s)",
+				late.Round(time.Second), settings.DurationText(l.staleness))))
 		}
 		return
 	}
-	due := dispatch.Due{Target: l.name, Occurrence: hooks.Occurrence(occurrence.Event, ev), Staleness: l.staleness, Parallel: l.parallel}
-	if l.batch {
-		due.Merge = hooks.Merge
-	}
-	e.disp.Submit(ctx, due)
+	e.disp.Submit(ctx, l.t.due(l, ev))
 }
 
 // hook is the routine, program or hook named name as it is now (the app
 // reloaded), with its config.
-func (e *events) hook(name string) (*App, *Hook, HookConfig, error) {
+func (e *events) hook(name string) (*App, *Hook, RunConfig, error) {
 	a, err := e.reload()
 	if err != nil {
-		return e.a, nil, HookConfig{}, err
+		return e.a, nil, RunConfig{}, err
 	}
 	x, err := a.FindAny(name)
 	if err != nil {
-		return a, nil, HookConfig{}, err
+		return a, nil, RunConfig{}, err
 	}
-	c, err := a.HookConfig(x)
+	c, err := a.RunConfig(x)
 	return a, x, c, err
 }
 
@@ -201,15 +167,18 @@ func (e *events) run(ctx context.Context, d dispatch.Due) {
 	a, x, c, err := e.hook(name)
 	fail := func(err error) {
 		logf("%s: %v", name, err)
+		if _, ok := a.subjectFor(x, name); !ok {
+			return
+		}
 		run := runOutcome(d.Occurrence.At, time.Now(), nil, err)
 		run.QueuedAt = d.QueuedAt
-		recordRun(a, name, d.Occurrence, run, nil)
+		recordRun(a, x, name, d.Occurrence, run, nil)
 	}
 	if err != nil {
 		fail(err)
 		return
 	}
-	occ, ok := e.admit(a, x, c, d)
+	occ, ok := x.Trigger.admit(e, a, x, c, d)
 	if !ok {
 		return
 	}
@@ -217,11 +186,11 @@ func (e *events) run(ctx context.Context, d dispatch.Due) {
 		fail(errors.New("interrupted before it started (the scheduler stopped while waiting for the computer to wake fully)"))
 		return
 	}
-	logf("%s: running (%s)", name, forText(occ))
+	logf("%s: running for %s", name, occ.ID)
 	res, err := a.Run(ctx, x, RunOptions{Occurrence: occ, QueuedAt: d.QueuedAt, StaleAfter: occ.At.Add(c.Staleness), Log: logWriter{name}})
 	switch {
 	case errors.Is(err, ErrStopped):
-		e.disp.Drop(name) // stopping a hook's run drops what waited behind it
+		e.disp.Drop(name)
 		logf("%s: stopped", name)
 	case err != nil:
 		logf("%s: failed: %v", name, err)
@@ -230,40 +199,12 @@ func (e *events) run(ctx context.Context, d dispatch.Due) {
 	}
 }
 
-// admit is what of d runs now (false: none): the events still fresh (those
-// gone stale waiting are dropped), and only while its rate allows.
-func (e *events) admit(a *App, x *Hook, c HookConfig, d dispatch.Due) (occurrence.Occurrence, bool) {
-	name, occ := d.Target, d.Occurrence
-	if len(hooks.EventsOf(occ)) > 0 {
-		fresh, stale := hooks.Split(occ, c.Staleness, time.Now())
-		if len(stale) > 0 {
-			recordDropped(a, &c.RunConfig, name, hooks.Occurrence(occ.Trigger, stale...), "not run: it went stale waiting for its turn")
-		}
-		if len(fresh) == 0 {
-			logf("%s: dropped %s: it went stale waiting for its turn", name, occ.ID)
-			return occ, false
-		}
-		occ = hooks.Occurrence(occ.Trigger, fresh...)
-	}
-	if c.Rate == 0 {
-		return occ, true
-	}
-	switch adm, n := e.limit.Admit(name, c.Rate, time.Now()); adm {
-	case dispatch.OverRate:
-		logf("%s: dropped %s: it already ran %d times in the last hour (its rate)", name, occ.ID, c.Rate)
-		recordDropped(a, &c.RunConfig, name, occ, fmt.Sprintf("not run: it already ran %d times in the last hour (its rate)", c.Rate))
-		return occ, false
-	case dispatch.Pause:
-		e.loopPause(a, x, occ, n, c.Rate, "; its action may be setting it off again (a loop)")
-		return occ, false
-	}
-	return occ, true
-}
-
 // pause pauses a hook that ran far past its rate, recording why as a
 // skipped run (so its health says so, and a notification tells me).
-func (e *events) pause(a *App, x *Hook, occ occurrence.Occurrence, why string) {
+func (e *events) pause(a *App, x *Hook, occ occurrence.Occurrence, n, rate int, why string) {
 	name := x.Name()
+	why = fmt.Sprintf("paused: it was due to run %d times in the last hour, more than %d times its rate "+
+		"(%d an hour)%s. Resume it with `%s hooks resume %s`", n, LoopFactor, rate, why, product.Command, name)
 	logf("%s: %s", name, why)
 	if err := a.SetEnabled(x, false); err != nil {
 		logf("%s: couldn't pause it: %v", name, err)
@@ -271,14 +212,14 @@ func (e *events) pause(a *App, x *Hook, occ occurrence.Occurrence, why string) {
 	e.disp.Drop(name)
 	e.mu.Lock()
 	for w, ls := range e.listening {
-		e.listening[w] = slices.DeleteFunc(ls, func(l listener) bool { return l.name == name })
+		e.listening[w] = slices.DeleteFunc(ls, func(l listener) bool { return l.t.h.Name == name })
 	}
 	e.mu.Unlock()
 	if e.wake != nil {
 		e.wake()
 	}
 	now := time.Now()
-	recordRun(a, name, occ, runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeSkipped, Reason: why}, nil)
+	recordRun(a, x, name, occ, runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeSkipped, Reason: why}, nil)
 }
 
 // missed records an occurrence that went stale before it could run (too
@@ -286,63 +227,39 @@ func (e *events) pause(a *App, x *Hook, occ occurrence.Occurrence, why string) {
 // many runs of it waiting already.
 func (e *events) missed(d dispatch.Due, late time.Duration) {
 	name, occ := d.Target, d.Occurrence
+	a, x, c, err := e.hook(name)
 	if late <= d.Staleness {
 		logf("%s: dropped %s: %d runs of it are waiting already", name, occ.ID, dispatch.MaxPending)
-		if a, x, c, err := e.hook(name); err == nil {
-			recordDropped(a, &c.RunConfig, name, occ, fmt.Sprintf("not run: %d runs of it were waiting already", dispatch.MaxPending))
-			if adm, n := e.limit.Admit(name, c.Rate, time.Now()); c.Rate > 0 && adm == dispatch.Pause {
-				e.loopPause(a, x, occ, n, c.Rate, "")
-			}
+		if err == nil {
+			recordMissed(a, x, name, occ, droppedRun(fmt.Sprintf("not run: %d runs of it were waiting already", dispatch.MaxPending)))
+			x.Trigger.overflowed(e, a, x, c, occ)
 		}
 		return
 	}
-	a, err := e.reload()
-	if err != nil {
-		a = e.a
+	logf("%s: missed %s (%s late)", name, occ.ID, late.Round(time.Second))
+	var t Trigger = clock{}
+	switch {
+	case x != nil:
+		t = x.Trigger
+	case len(hooks.EventsOf(occ)) > 0:
+		t = &on{}
 	}
-	reason := fmt.Sprintf("not run: it waited for its turn until %s late, past its staleness", late.Round(time.Second))
-	if occ.Trigger == occurrence.Schedule {
-		reason = fmt.Sprintf("not run at %s (computer asleep or off?); %s late is past the staleness window", occ.At.Format("Mon 15:04"), late.Round(time.Minute))
-		logf("%s: missed its %s occurrence (%s late)", name, occ.At.Format("Mon 15:04"), late.Round(time.Minute))
-	} else {
-		logf("%s: missed %s (%s late)", name, occ.ID, late.Round(time.Second))
-	}
-	recordMissed(a, nil, name, occ, runstatus.Run{StartedAt: occ.At, Outcome: runstatus.OutcomeMissed, Reason: reason})
+	recordMissed(a, x, name, occ, runstatus.Run{StartedAt: occ.At, Outcome: runstatus.OutcomeMissed, Reason: t.missed(occ, late)})
 }
 
-// loopPause pauses x, due to run n times in the last hour: more than
-// LoopFactor times its rate (why: what may be setting it off).
-func (e *events) loopPause(a *App, x *Hook, occ occurrence.Occurrence, n, rate int, why string) {
-	e.pause(a, x, occ, fmt.Sprintf("paused: it was due to run %d times in the last hour, more than %d times its rate "+
-		"(%d an hour)%s. Resume it with `%s hooks resume %s`", n, LoopFactor, rate, why, product.Command, x.Name()))
-}
-
-// recordDropped records events dropped unrun (reason says why) as a missed
-// run, with them.
-func recordDropped(a *App, c *RunConfig, name string, occ occurrence.Occurrence, reason string) {
+func droppedRun(reason string) runstatus.Run {
 	now := time.Now()
-	recordMissed(a, c, name, occ, runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeMissed, Reason: reason})
+	return runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeMissed, Reason: reason}
 }
 
 // recordMissed records an occurrence taken on that wasn't run, whatever
 // its trigger and however its runs follow each other, once: an event
-// printed again after its watcher forgot it isn't missed twice. c is its
-// config (nil: looked up).
-func recordMissed(a *App, c *RunConfig, name string, occ occurrence.Occurrence, run runstatus.Run) {
+// printed again after its watcher forgot it isn't missed twice.
+func recordMissed(a *App, x *Hook, name string, occ occurrence.Occurrence, run runstatus.Run) {
 	if done, err := history.Recorded(a.Layout.History(), name, occurrenceOf(occ), occ.At.Add(-history.Day)); err != nil || done {
 		return
 	}
-	saveRun(a, name, occ, run, nil, true)
-	afterRecord(a, name, c)
-}
-
-// forText is what a run is for, in the daemon's log: when a schedule's
-// occurrence was due, or an event's ID.
-func forText(occ occurrence.Occurrence) string {
-	if occ.Trigger == occurrence.Schedule {
-		return "due " + occ.At.Format("Mon 15:04")
-	}
-	return "for " + occ.ID
+	recordRun(a, x, name, occ, run, nil)
 }
 
 // queued records a run waiting in the queue behind another run.
@@ -350,50 +267,13 @@ func (e *events) queued(d dispatch.Due) {
 	if d.QueuedAt == nil {
 		return
 	}
-	logf("%s: queued behind another run (%s)", d.Target, forText(d.Occurrence))
-	writeStatus(e.a, d.Target, forOccurrence(runstatus.Run{StartedAt: *d.QueuedAt, QueuedAt: d.QueuedAt, Outcome: runstatus.OutcomeQueued}, d.Occurrence))
+	s, _ := e.a.subjectFor(nil, d.Target)
+	logf("%s: queued behind another run (for %s)", d.Target, d.Occurrence.ID)
+	writeStatus(e.a, s, forOccurrence(runstatus.Run{StartedAt: *d.QueuedAt, QueuedAt: d.QueuedAt, Outcome: runstatus.OutcomeQueued}, d.Occurrence))
 }
 
 // stop stops the watchers and waits for them and the hooks' runs.
 func (e *events) stop() {
 	e.runner.Stop()
 	e.disp.Wait()
-}
-
-// hookSetups is how each hook is set up, for run status: enabled, the
-// watcher it listens to, and why it can't run when it's on (its settings,
-// its action's problems, its watcher missing, or it isn't trusted), with
-// what's wrong with its watcher apart (failing, untrusted, paused, a
-// permission it needs), said about the watcher: every hook on it says the
-// same, and run status makes it one reason.
-func hookSetups(a *App) map[string]runstatus.Setup {
-	out := map[string]runstatus.Setup{}
-	all, broken, err := a.Hooks()
-	if err != nil {
-		return out
-	}
-	for _, b := range broken {
-		out[b.Name] = runstatus.Setup{Hook: true, Enabled: true, Problem: b.Err.Error()}
-	}
-	for _, x := range all {
-		rd := a.Assess(x)
-		setup := runstatus.Setup{Hook: true, Enabled: rd.Config.Enabled, Watcher: x.Watcher()}
-		switch {
-		case rd.ConfigErr != nil:
-			setup.Enabled, setup.Problem = true, rd.ConfigErr.Error()
-		case rd.Config.Enabled:
-			var own, watcher []string
-			for _, p := range rd.All() {
-				if about := p.AboutWatcher(); about != "" {
-					watcher = append(watcher, about)
-				} else {
-					own = append(own, p.Text)
-				}
-			}
-			setup.Problem, setup.WatcherProblem = strings.Join(own, "; "), strings.Join(watcher, "; ")
-			setup.TurnOn = OnlyTrust(rd.All())
-		}
-		out[x.Name()] = setup
-	}
-	return out
 }

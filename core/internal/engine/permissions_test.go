@@ -338,7 +338,7 @@ func TestWatcherWaitsForItsPermissions(t *testing.T) {
 		defer mu.Unlock()
 		started = started || format == "watcher %s: starting (%s)" && args[0] == "keys"
 	}
-	e.sync(context.Background(), a)
+	e.sync(context.Background(), a, listeningOf(a))
 	defer e.stop()
 	running := func() bool {
 		mu.Lock()
@@ -352,7 +352,7 @@ func TestWatcherWaitsForItsPermissions(t *testing.T) {
 	if probs := problemsAbout(a.Assess(x)); !strings.Contains(probs["input-monitoring"].Text, "its watcher keys needs the Input Monitoring permission") {
 		t.Fatalf("the hook's problem: %+v", probs)
 	}
-	setups := hookSetups(a)
+	setups := planSetups(t, a)
 	if setups["on-key"].Watcher != "keys" || !strings.HasPrefix(setups["on-key"].WatcherProblem, "keys needs the Input Monitoring permission") ||
 		setups["on-key"].Problem != "" {
 		t.Fatalf("run status: %+v", setups["on-key"])
@@ -360,7 +360,7 @@ func TestWatcherWaitsForItsPermissions(t *testing.T) {
 
 	fake.set("input-monitoring", permissions.Granted)
 	_, _ = a.RecordPermissions(time.Now())
-	e.sync(context.Background(), a)
+	e.sync(context.Background(), a, listeningOf(a))
 	if !running() {
 		t.Fatal("not started once granted")
 	}
@@ -472,7 +472,7 @@ func TestAPermissionChangeResetsHealth(t *testing.T) {
 		t.Fatalf("at first: %v", reasons)
 	}
 	before := time.Now().Add(-time.Second)
-	recordRun(a, "home-joke", occurrence.Occurrence{Trigger: occurrence.Event, At: before}, runstatus.Run{
+	recordRun(a, nil, "home-joke", occurrence.Occurrence{Trigger: occurrence.Event, At: before}, runstatus.Run{
 		StartedAt: before, FinishedAt: &before, Outcome: runstatus.OutcomeFailed, Reason: "not allowed to listen"}, nil)
 	keyboard := errors.New("its stream ended: can't listen to the keyboard")
 	failWatcher(t, e, a, "home-key", keyboard)
@@ -538,7 +538,7 @@ func TestAPermissionChangeResetsHealth(t *testing.T) {
 	failWatcher(t, e, a, "home-key", keyboard)
 	time.Sleep(time.Millisecond)
 	now := time.Now()
-	recordRun(a, "say-hi", occurrence.Occurrence{Trigger: occurrence.Event, At: now}, runstatus.Run{
+	recordRun(a, nil, "say-hi", occurrence.Occurrence{Trigger: occurrence.Event, At: now}, runstatus.Run{
 		StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeFailed, Reason: "it broke"}, nil)
 	if _, reasons = reasonTexts(t, a); !slices.Equal(reasons, []string{"say-hi failed", failing + " (home-joke and say-hi listen to it)"}) {
 		t.Fatalf("failing again: %q", reasons)
@@ -570,7 +570,7 @@ func TestDeclaringAnotherPermissionResetsHealth(t *testing.T) {
 	e := newEvents(a, func() (*App, error) { return a, nil })
 	recordPermissions(a, e, time.Now())
 	then := time.Now().Add(-time.Second)
-	recordRun(a, "snap", occurrence.Occurrence{Trigger: occurrence.Manual, At: then}, runstatus.Run{
+	recordRun(a, nil, "snap", occurrence.Occurrence{Trigger: occurrence.Manual, At: then}, runstatus.Run{
 		StartedAt: then, FinishedAt: &then, Outcome: runstatus.OutcomeFailed, Reason: "the screen was black"}, nil)
 	if _, reasons := reasonTexts(t, a); !slices.Equal(reasons, []string{"snap failed"}) {
 		t.Fatalf("before: %q", reasons)

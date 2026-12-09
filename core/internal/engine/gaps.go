@@ -17,7 +17,7 @@ import (
 
 // Gaps are x's gaps now, oldest first: none when its runs supersede.
 func (a *App) Gaps(x *Hook, now time.Time) ([]runstatus.Gap, error) {
-	c, err := x.runConfig(a)
+	c, err := a.RunConfig(x)
 	if err != nil {
 		return nil, err
 	}
@@ -46,7 +46,7 @@ func (a *App) gapsOf(x *Hook, c RunConfig, backfill []time.Time, now time.Time) 
 	}
 	from := now.Add(-c.CatchUpWindow)
 	r.Since = maxTime(r.Since, from)
-	latest, replays := x.trigger.Replay(r, now)
+	latest, replays := x.Trigger.Replay(r, now)
 	if !replays {
 		if !on {
 			return []runstatus.Gap{}, nil
@@ -73,7 +73,7 @@ func (a *App) gapsOf(x *Hook, c RunConfig, backfill []time.Time, now time.Time) 
 		return nil, err
 	}
 	gaps := []runstatus.Gap{}
-	past, _ := x.trigger.Replay(r, to)
+	past, _ := x.Trigger.Replay(r, to)
 	for occ := range past {
 		if g, open := o.Gap(occ); open {
 			if gaps = append(gaps, g); len(gaps) == runstatus.MaxGaps {
@@ -117,13 +117,10 @@ func errSupersedes(name string) error {
 
 // syncGaps records a routine's or a hook's gaps in run status, as its
 // history now has them. cfg is its config (nil: it's looked up).
-func syncGaps(a *App, name string, cfg *RunConfig) {
-	x, err := a.FindAny(name)
-	if err != nil {
-		return
-	}
+func syncGaps(a *App, x *Hook, cfg *RunConfig) {
+	name := x.Name()
 	if cfg == nil {
-		c, err := x.runConfig(a)
+		c, err := a.RunConfig(x)
 		if err != nil {
 			return
 		}
@@ -143,7 +140,7 @@ func syncGaps(a *App, name string, cfg *RunConfig) {
 // one at occurrence, or (all) every one. They're kept apart from its runs
 // (Layout.Dismissed). It returns the gaps dismissed.
 func (a *App) Dismiss(x *Hook, occurrence string, all bool, now time.Time) ([]runstatus.Gap, error) {
-	c, err := x.runConfig(a)
+	c, err := a.RunConfig(x)
 	if err != nil {
 		return nil, err
 	}
@@ -177,7 +174,7 @@ func (a *App) Dismiss(x *Hook, occurrence string, all bool, now time.Time) ([]ru
 	if err := a.settleBackfilled(x.Name()); err != nil {
 		return nil, err
 	}
-	syncGaps(a, x.Name(), &c)
+	syncGaps(a, x, &c)
 	if chosen == nil {
 		chosen = []runstatus.Gap{}
 	}

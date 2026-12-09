@@ -29,11 +29,10 @@ import (
 // action).
 
 // llmRoutine is an LLM routine, with the set it's in (its partials); or an
-// LLM hook's prompt (event: its prompt gets the events it runs for).
+// LLM hook's prompt.
 type llmRoutine struct {
-	r     routines.Routine
-	set   *routines.Set
-	event bool
+	r   routines.Routine
+	set *routines.Set
 }
 
 // LLM is r as a routine; set is the routines folder it's in (its partials;
@@ -72,9 +71,21 @@ func (l *llmRoutine) secrets() []programs.Secret   { return nil }
 func (l *llmRoutine) prompt() (*routines.Routine, *routines.Set) { return &l.r, l.set }
 func (l *llmRoutine) program() *programs.Program                 { return nil }
 
-func (l *llmRoutine) runConfig(a *App) (RunConfig, error) {
-	c, err := a.RoutineConfig(l.r)
+func (l *llmRoutine) runConfig(a *App, vals settings.Values) (RunConfig, error) {
+	c, err := a.routineConfig(l.r, vals)
 	return c.RunConfig, err
+}
+
+func (l *llmRoutine) tools() []string { return l.r.Tools }
+
+func (l *llmRoutine) undeclaredOutcome() bool { return !l.r.Outcome.Declared() }
+
+func (l *llmRoutine) signIns() []SignInNeed {
+	out := make([]SignInNeed, 0, len(l.r.Servers))
+	for _, s := range l.r.Servers {
+		out = append(out, SignInNeed{s, ""})
+	}
+	return out
 }
 
 // problems: its folder exists, its built-in tools are the backend's, its
@@ -201,12 +212,9 @@ func (rd *Readiness) CheckModel(ctx context.Context, a *App, r routines.Routine)
 // tools.
 func (l *llmRoutine) run(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
 	r := l.r
-	res := &RunResult{Kind: KindLLM, Inputs: routines.Inputs(rc.occ)}
-	source, input := r.Source, res.Inputs
-	if l.event {
-		source, input = withEvents(r.Source, rc.occ)
-		res.Inputs = routines.Inputs(withoutData(rc.occ))
-	}
+	res := &RunResult{Kind: KindLLM}
+	source, input, recorded := rc.trigger.prompt(r.Source, rc.occ)
+	res.Inputs = recorded
 	cfg, err := a.RoutineConfig(r)
 	if err != nil {
 		return res, err

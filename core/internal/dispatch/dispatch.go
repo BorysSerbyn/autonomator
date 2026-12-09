@@ -131,16 +131,11 @@ func (d *Dispatcher) SubmitAll(ctx context.Context, dues []Due) {
 func (d *Dispatcher) start(ctx context.Context, t *target, due *Due, ownTurn bool) []*Due {
 	t.busy = true
 	if due.Parallel {
-		// It starts at once: its staleness is checked as it's handed over.
-		late, stale := occurrence.Stale(due.Occurrence.At, d.now(), due.Staleness)
+		now := d.now()
 		d.runs.Add(1)
 		go func() {
 			defer d.runs.Done()
-			if stale {
-				d.Missed(*due, late)
-			} else {
-				d.Run(ctx, *due)
-			}
+			d.runOne(ctx, due, now)
 			d.finished(ctx, due.Target, false)
 		}()
 		return nil
@@ -171,8 +166,8 @@ func (d *Dispatcher) announce(waiting []*Due) {
 }
 
 // runOne runs due, or records it as missed when it's gone stale.
-func (d *Dispatcher) runOne(ctx context.Context, due *Due) {
-	if late, stale := occurrence.Stale(due.Occurrence.At, d.now(), due.Staleness); stale {
+func (d *Dispatcher) runOne(ctx context.Context, due *Due, now time.Time) {
+	if late, stale := occurrence.Stale(due.Occurrence.At, now, due.Staleness); stale {
 		d.Missed(*due, late)
 		return
 	}
@@ -200,8 +195,9 @@ func (d *Dispatcher) work(ctx context.Context) {
 		due := d.queue[0]
 		d.queue = d.queue[1:]
 		d.target(due.Target).queued = nil
+		now := d.now()
 		d.mu.Unlock()
-		d.runOne(ctx, due)
+		d.runOne(ctx, due, now)
 		d.finished(ctx, due.Target, true)
 	}
 }

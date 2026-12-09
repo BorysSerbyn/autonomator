@@ -58,15 +58,7 @@ type SignInNeed struct {
 // servers', its own secrets' (a program's or a hook's), and its hook's
 // watcher's.
 func (a *App) SignInsNeeded(x *Hook) []SignInNeed {
-	wanted := []SignInNeed{{x.Name(), x.Store().Noun}}
-	if r := x.Prompt(); r != nil {
-		for _, s := range r.Servers {
-			wanted = append(wanted, SignInNeed{s, ""})
-		}
-	}
-	if w := x.Watcher(); w != "" {
-		wanted = append(wanted, SignInNeed{w, watcherStore.Noun})
-	}
+	wanted := append(append([]SignInNeed{{x.Name(), x.Store().Noun}}, x.action.signIns()...), x.Trigger.signIns()...)
 	var out []SignInNeed
 	signIns := a.SignIns()
 	for _, w := range wanted {
@@ -85,17 +77,7 @@ func (a *App) NeedsTurnOn(x *Hook) bool {
 		return true
 	}
 	c, err := a.RunConfig(x)
-	if err != nil {
-		return true
-	}
-	if x.Watcher() == "" {
-		return !c.Enabled && c.Schedule != ""
-	}
-	if !c.Enabled {
-		return true
-	}
-	w := a.HookWatcherReview(x.Watcher())
-	return w.Watcher != nil && !w.Trusted
+	return err != nil || x.Trigger.needsTurnOn(a, c)
 }
 
 // TrustWith records what a review showed as trusted, in one write: x's
