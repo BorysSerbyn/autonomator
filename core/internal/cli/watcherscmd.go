@@ -12,11 +12,8 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/signin"
-	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
@@ -127,45 +124,32 @@ func newWatchersCmd() *cobra.Command {
 }
 
 // watcherInfo is a watcher with its trust, its state and the hooks that
-// listen to it (all, when they're loaded already).
-func watcherInfo(a *engine.App, w watchers.Watcher, all []engine.Runnable) WatcherInfo {
+// listen to it.
+func watcherInfo(a *engine.App, w watchers.Watcher) WatcherInfo {
+	x, p := engine.WatcherItem(w), programInfo(a, w.Program)
 	info := WatcherInfo{
-		Name: w.Name, Path: w.Path, Description: w.Description, Mode: w.Mode, Executable: w.Program.Executable,
-		Args: w.Program.Args, Secrets: []ProgramSecret{}, Hooks: []string{}, Permissions: a.WatcherPermissions(w),
-	}
-	if info.Args == nil {
-		info.Args = []string{}
+		Name: w.Name, Path: w.Path, Description: w.Description, Mode: w.Mode, Executable: p.Executable, Checksum: p.Checksum,
+		Args: p.Args, Secrets: p.Secrets, Hooks: []string{}, Permissions: a.Permissions(x),
 	}
 	if w.Mode == watchers.ModePoll {
 		info.Interval, info.Timeout = settings.DurationText(w.Interval), settings.DurationText(w.Timeout)
 	}
-	info.Checksum, _ = programs.Checksum(w.Program.Executable)
-	for _, s := range w.Program.Secrets {
-		_, stored, _ := signin.Stored(a.Plugins.Secrets, signin.Secret{Key: engine.SecretKey("watcher", w.Name, s.Name)})
-		info.Secrets = append(info.Secrets, ProgramSecret{Name: s.Name, Env: s.Env, Stored: stored})
-	}
-	info.Enabled, _ = a.WatcherEnabled(w)
+	info.Enabled, _ = a.Enabled(x)
 	if why, err := a.WatcherUntrusted(w); err == nil {
 		info.Trusted, info.Untrusted = why == "", why
 	}
-	if all == nil {
-		all, _, _ = a.Hooks()
-	}
-	for _, x := range all {
-		if h, ok := engine.AsHook(x); ok && h.On.Watcher == w.Name {
-			info.Hooks = append(info.Hooks, h.Name)
-		}
+	on := a.HooksOn(w.Name)
+	for _, h := range on {
+		info.Hooks = append(info.Hooks, h.Name)
 	}
 	if w.Declared() {
-		info.Events = engine.WatcherEvents(w, all)
+		info.Events = engine.WatcherEvents(w, on)
 	}
 	info.Hint = engine.WatcherHint(w)
 	info.Actions = origin{}.actions(info.rowState())
-	if st, err := watchers.LoadState(a.Layout.WatcherState()); err == nil {
-		if ws := st.Watchers[w.Name]; ws != nil {
-			info.LastPollAt, info.StartedAt, info.LastEventAt = ws.LastPollAt, ws.StartedAt, ws.LastEventAt
-			info.Error, info.ErrorAt = ws.Error, ws.ErrorAt
-		}
+	if ws := a.WatcherState(w.Name); ws != nil {
+		info.LastPollAt, info.StartedAt, info.LastEventAt = ws.LastPollAt, ws.StartedAt, ws.LastEventAt
+		info.Error, info.ErrorAt = ws.Error, ws.ErrorAt
 	}
 	return info
 }
@@ -184,10 +168,9 @@ func newWatchersListCmd() *cobra.Command {
 					return nil, err
 				}
 				warnBroken(cmd, broken)
-				all, _, _ := a.Hooks()
 				rows := make([]WatcherInfo, 0, len(ws))
 				for _, w := range ws {
-					rows = append(rows, watcherInfo(a, w, all))
+					rows = append(rows, watcherInfo(a, w))
 				}
 				return rows, nil
 			})
@@ -232,7 +215,7 @@ func newWatchersShowCmd() *cobra.Command {
 				if err != nil {
 					return WatcherDetail{}, err
 				}
-				return WatcherDetail{WatcherInfo: watcherInfo(a, w, nil), Source: w.Source}, nil
+				return WatcherDetail{WatcherInfo: watcherInfo(a, w), Source: w.Source}, nil
 			})
 			if err != nil {
 				return err
@@ -291,7 +274,7 @@ func newWatchersAddCmd(update bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			enabled, _ := a.WatcherEnabled(w)
+			enabled, _ := a.Enabled(engine.WatcherItem(w))
 			out := WatcherChange{Watcher: name, Path: w.Path, Enabled: &enabled}
 			hint := ""
 			if h := engine.WatcherHint(w); h != "" {
@@ -307,13 +290,9 @@ func newWatchersAddCmd(update bool) *cobra.Command {
 				text += " It isn't trusted: " + why
 			}
 			// A hook listening for a type it no longer declares hears nothing.
-			if all, _, err := a.Hooks(); err == nil {
-				for _, x := range all {
-					if h, ok := engine.AsHook(x); ok && h.On.Watcher == name {
-						if err := a.CheckOn(h.On); err != nil {
-							text += fmt.Sprintf("\nThe hook %s hears nothing: %v.", h.Name, err)
-						}
-					}
+			for _, h := range a.HooksOn(name) {
+				if err := a.CheckOn(h.On); err != nil {
+					text += fmt.Sprintf("\nThe hook %s hears nothing: %v.", h.Name, err)
 				}
 			}
 			return emit(cmd, out, text+hint)
@@ -332,21 +311,9 @@ func newWatchersDeleteCmd() *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			name := args[0]
-			signIns := a.SignIns()
-			keys := signIns.Keys(name, "watcher")
-			path, err := watchers.Delete(a.Layout.Watchers(), name)
+			_, path, err := a.Delete(engine.GroupWatchers, name)
 			if err != nil {
 				return err
-			}
-			_ = a.ForgetInstall(name) // a record left behind only makes a later one of its name look installed from it
-			if err := (settings.Store{Path: a.Layout.Config()}).ResetPrefix("watchers." + name + "."); err != nil {
-				return fmt.Errorf("deleted %s, but its settings remain: %w", path, err)
-			}
-			if err := a.TrustStore().Forget(name); err != nil {
-				return fmt.Errorf("deleted %s, but not its trust: %w", path, err)
-			}
-			if err := signIns.Delete(keys); err != nil {
-				return fmt.Errorf("deleted %s, but not its secrets: %w", path, err)
 			}
 			return emit(cmd, WatcherChange{Watcher: name, Path: path}, fmt.Sprintf("Deleted the watcher %s.", name))
 		}),
@@ -369,22 +336,13 @@ func newWatchersTrustCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			approval, err := a.WatcherApproval(w)
+			review, err := a.Review(engine.WatcherItem(w))
 			if err != nil {
 				return err
 			}
-			info := watcherInfo(a, w, nil)
-			out := WatcherTrustOutput{Watcher: w.Name, Mode: w.Mode, Changes: []string{}, Events: info.Events,
-				Program:     ProgramInfo{Executable: info.Executable, Checksum: info.Checksum, Args: info.Args, Secrets: info.Secrets},
-				Permissions: info.Permissions}
-			f, _, err := a.TrustStore().Load()
-			if err != nil {
-				return err
-			}
-			if rec, ok := f.Routines[w.Name]; ok {
-				out.Changes = append(out.Changes, rec.ChangesTo(approval)...)
-				out.Trusted = rec.Approves(approval)
-			}
+			info := watcherInfo(a, w)
+			out := WatcherTrustOutput{Watcher: w.Name, Mode: w.Mode, Changes: append([]string{}, review.Changes...), Events: info.Events,
+				Program: *programInfo(a, w.Program), Permissions: info.Permissions, Trusted: review.Trusted}
 			if out.Trusted && !check {
 				return emit(cmd, out, w.Name+" is already trusted as it is now.")
 			}
@@ -403,7 +361,7 @@ func newWatchersTrustCmd() *cobra.Command {
 					return errors.New("nothing changed")
 				}
 			}
-			if err := a.TrustStore().Trust(map[string]trust.Approval{w.Name: approval}, time.Now()); err != nil {
+			if err := a.TrustWith(w.Name, &review.Approval, "", nil); err != nil {
 				return err
 			}
 			out.Trusted = true
@@ -458,8 +416,7 @@ func newWatchersPauseCmd(resume bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			st := settings.Store{Path: a.Layout.Config(), Extra: settings.WatcherSettings(w.Name)}
-			if _, err := st.Set("watchers."+w.Name+".enabled", fmt.Sprint(resume)); err != nil {
+			if err := a.SetEnabled(engine.WatcherItem(w), resume); err != nil {
 				return err
 			}
 			return emit(cmd, WatcherChange{Watcher: w.Name, Path: w.Path, Enabled: &resume}, fmt.Sprintf("%s %s.", verb, w.Name))

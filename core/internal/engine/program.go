@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -51,6 +52,8 @@ func (p *program) Path() string                 { return p.p.Path }
 func (p *program) Description() string          { return p.p.Description }
 func (p *program) Source() string               { return p.p.Source }
 func (p *program) Settings() []settings.Setting { return p.p.Settings() }
+func (p *program) Store() *Store                { return programStore }
+func (p *program) secrets() []programs.Secret   { return p.p.Secrets }
 
 // runConfig: its schedule and timeout; it works in its data folder, skips the
 // run queue (the queue is for the model's plan and usage limits), isn't held
@@ -58,7 +61,7 @@ func (p *program) Settings() []settings.Setting { return p.p.Settings() }
 // doesn't write runs for real).
 func (p *program) runConfig(a *App) (RunConfig, error) {
 	c := RunConfig{WorkFolder: a.Layout.ProgramData(p.p.Name), DryRunsNeedTrust: true}
-	if p.p.Hook {
+	if p.p.Kind == programs.KindHook {
 		c.WorkFolder = a.Layout.HookData(p.p.Name)
 	}
 	vals, err := (settings.Store{Path: a.Layout.Config(), Extra: p.p.Settings()}).Values()
@@ -104,7 +107,7 @@ func (p *program) problems(*App) []Problem { return nil }
 // check: a secret it declares that isn't stored, or can't be read.
 func (p *program) check(_ context.Context, a *App, rd *Readiness) {
 	for _, s := range p.p.Secrets {
-		switch _, stored, err := signin.Stored(a.Plugins.Secrets, programSecret(p.p.Kind(), p.p.Name, s)); {
+		switch _, stored, err := signin.Stored(a.Plugins.Secrets, programSecret(p.p.Kind, p.p.Name, s)); {
 		case err != nil:
 			rd.Problems = append(rd.Problems, Problem{Text: fmt.Sprintf("its secret %s can't be read: %v", s.Name, err)})
 		case !stored:
@@ -115,11 +118,7 @@ func (p *program) check(_ context.Context, a *App, rd *Readiness) {
 
 // needs: what its file declares.
 func (p *program) needs(*App) []need {
-	kind := SourceProgram
-	if p.p.Hook {
-		kind = SourceHook
-	}
-	return needsOf(p.p.Permissions, PermissionSource{kind, p.p.Name})
+	return needsOf(p.p.Permissions, PermissionSource{p.p.Kind, p.p.Name})
 }
 
 func (p *program) reaches(*App) []string {
@@ -166,7 +165,7 @@ func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, e
 		programs.RunIDEnv:   rc.id,
 	}
 	for _, s := range p.p.Secrets {
-		v, stored, err := signin.Stored(a.Plugins.Secrets, programSecret(p.p.Kind(), p.p.Name, s))
+		v, stored, err := signin.Stored(a.Plugins.Secrets, programSecret(p.p.Kind, p.p.Name, s))
 		switch {
 		case err != nil:
 			return res, fmt.Errorf("its secret %s can't be read: %w", s.Name, err)
@@ -251,7 +250,7 @@ func (p *program) notify(a *App, rc runContext, lines []string) (notified, probl
 		case rc.dryRun:
 			notified = append(notified, "would notify: "+n.Title)
 		default:
-			_, err := addRunNotification(a.Layout, p.p.Name, p.p.Hook, rc.id,
+			_, err := addRunNotification(a.Layout, p.p.Name, p.p.Kind == programs.KindHook, rc.id,
 				pluginapi.Notice{Title: n.Title, Body: n.Body, URL: n.URL, Urgent: n.Urgent, Acknowledge: n.Acknowledge}, time.Now())
 			if err != nil {
 				problems = append(problems, fmt.Sprintf("$%s line %d: %v", programs.NotifyEnv, i+1, err))
@@ -272,7 +271,7 @@ func (p *program) notify(a *App, rc runContext, lines []string) (notified, probl
 // eventFile writes the event a hook's program runs for (one: a program hook
 // doesn't batch) to a private temporary file, for its stdin.
 func eventFile(occ occurrence.Occurrence) (string, error) {
-	evs := occurrenceEvents(occ)
+	evs := hooks.EventsOf(occ)
 	if len(evs) == 0 {
 		return "", errors.New("no event to run for")
 	}

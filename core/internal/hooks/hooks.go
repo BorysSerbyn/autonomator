@@ -21,7 +21,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -91,7 +90,7 @@ type Hook struct {
 	Batch bool
 	// Prompt is an LLM hook's prompt, as a routine (Prompt.Hook is set).
 	Prompt *routines.Routine
-	// Program is a program hook's program (Program.Hook is set).
+	// Program is a program hook's program (its Kind is a hook).
 	Program *programs.Program
 	Source  string
 }
@@ -189,7 +188,7 @@ func Parse(name, path, source string) (Hook, error) {
 	}
 	p, err := programs.Build(name, DescriptionFile, programs.Spec{
 		Description: f.Description, Executable: f.Executable, Args: f.Args, Writes: f.Writes,
-		Secrets: f.Secrets, Permissions: f.Permissions, File: vals, Source: source, Hook: true,
+		Secrets: f.Secrets, Permissions: f.Permissions, File: vals, Source: source, Kind: programs.KindHook,
 	})
 	if err != nil {
 		return Hook{}, err
@@ -237,6 +236,28 @@ func parsePrompt(name, path, source string) (Hook, error) {
 	return h, nil
 }
 
+// In is the hooks folder store.
+func In(store string) programs.Folder[Hook] {
+	return programs.Folder[Hook]{Dir: store, Noun: "hook", Create: "add", Read: load,
+		File: func(dir string) string {
+			if _, err := os.Stat(filepath.Join(dir, PromptFile)); err == nil {
+				return filepath.Join(dir, PromptFile)
+			}
+			return filepath.Join(dir, DescriptionFile)
+		},
+		Broken: func(dir string) string { return dir },
+		Check: func(name, from string, raw []byte) (string, string, error) {
+			h, err := Parse(name, from, string(raw))
+			if err == nil {
+				err = RequireOutcome(h)
+			}
+			if err != nil || h.Program == nil {
+				return PromptFile, "", err
+			}
+			return DescriptionFile, programs.ExecutableBeside(from, h.Source), nil
+		}}
+}
+
 // load reads the hook in its folder dir.
 func load(dir string) (Hook, error) {
 	name := filepath.Base(dir)
@@ -266,56 +287,8 @@ func load(dir string) (Hook, error) {
 	return Hook{}, fmt.Errorf("it has neither %s nor %s", PromptFile, DescriptionFile)
 }
 
-// FileError is a hook that couldn't be loaded. Others still load.
-type FileError struct {
-	Name, Path string
-	Err        error
-}
-
-func (e *FileError) Error() string { return fmt.Sprintf("%s: %v", e.Path, e.Err) }
-func (e *FileError) Unwrap() error { return e.Err }
-
-// Set is the content of the hooks folder.
-type Set struct {
-	Hooks  []Hook
-	Errors []*FileError
-}
-
 // Dir is the hooks folder inside the app's data folder.
 func Dir(dataDir string) string { return filepath.Join(dataDir, "hooks") }
-
-// Load reads the hooks folder: each hook loads independently, and a missing
-// folder has none.
-func Load(store string) (*Set, error) {
-	set := &Set{}
-	entries, err := os.ReadDir(store)
-	if errors.Is(err, fs.ErrNotExist) {
-		return set, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	for _, e := range entries {
-		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
-			continue
-		}
-		dir := filepath.Join(store, e.Name())
-		h, err := load(dir)
-		if err != nil {
-			set.Errors = append(set.Errors, &FileError{Name: e.Name(), Path: dir, Err: err})
-			continue
-		}
-		set.Hooks = append(set.Hooks, h)
-	}
-	sort.Slice(set.Hooks, func(i, j int) bool { return set.Hooks[i].Name < set.Hooks[j].Name })
-	return set, nil
-}
-
-// Exists reports whether store has a hook, loadable or not, named name.
-func Exists(store, name string) bool {
-	info, err := os.Stat(filepath.Join(store, name))
-	return err == nil && info.IsDir()
-}
 
 // RequireOutcome is routines.ErrNoOutcome for an LLM hook without an
 // outcome contract; a program hook reports through its exit code.
@@ -324,50 +297,4 @@ func RequireOutcome(h Hook) error {
 		return nil
 	}
 	return routines.RequireOutcome(*h.Prompt)
-}
-
-// Add copies the hook whose file is at from (a .prompt file, or a hook's
-// description file with the executable it names beside it) into store as
-// name: a new hook, or (replace) in place of the one there. Nothing changes
-// if it fails.
-func Add(store, name, from string, replace bool) (Hook, error) {
-	raw, err := os.ReadFile(from)
-	if err != nil {
-		return Hook{}, err
-	}
-	h, err := Parse(name, from, string(raw))
-	if err != nil {
-		return Hook{}, err
-	}
-	if err := RequireOutcome(h); err != nil {
-		return Hook{}, err
-	}
-	switch exists := Exists(store, name); {
-	case exists && !replace:
-		return Hook{}, fmt.Errorf("hook %q already exists (%s); update it instead", name, filepath.Join(store, name))
-	case !exists && replace:
-		return Hook{}, fmt.Errorf("no hook %q to update; add it instead", name)
-	}
-	file, exe := PromptFile, ""
-	if h.Program != nil {
-		file, exe = DescriptionFile, programs.ExecutableBeside(from, h.Source)
-	}
-	if err := programs.Install(store, name, file, raw, exe, replace); err != nil {
-		return Hook{}, err
-	}
-	return load(filepath.Join(store, name))
-}
-
-// Delete removes a hook's folder (a broken one too) and returns its file's
-// path.
-func Delete(store, name string) (string, error) {
-	if !programs.ValidName(name) || !Exists(store, name) {
-		return "", fmt.Errorf("no hook %q", name)
-	}
-	dir := filepath.Join(store, name)
-	path := filepath.Join(dir, DescriptionFile)
-	if _, err := os.Stat(filepath.Join(dir, PromptFile)); err == nil {
-		path = filepath.Join(dir, PromptFile)
-	}
-	return path, os.RemoveAll(dir)
 }

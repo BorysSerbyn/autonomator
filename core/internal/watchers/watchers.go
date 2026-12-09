@@ -13,12 +13,9 @@
 package watchers
 
 import (
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 
@@ -215,11 +212,21 @@ func Parse(name, source string) (Watcher, error) {
 	}
 	no := false
 	if w.Program, err = programs.Build(name, DescriptionFile, programs.Spec{
-		Description: f.Description, Executable: f.Executable, Args: f.Args, Writes: &no, Secrets: f.Secrets, Permissions: f.Permissions, Source: source,
+		Description: f.Description, Executable: f.Executable, Args: f.Args, Writes: &no, Secrets: f.Secrets, Permissions: f.Permissions, Source: source, Kind: programs.KindWatcher,
 	}); err != nil {
 		return Watcher{}, err
 	}
 	return w, nil
+}
+
+// In is the watchers folder store.
+func In(store string) programs.Folder[Watcher] {
+	return programs.Folder[Watcher]{Dir: store, Noun: "watcher", Create: "add", Read: load,
+		File: func(dir string) string { return filepath.Join(dir, DescriptionFile) },
+		Check: func(name, from string, raw []byte) (string, string, error) {
+			w, err := Parse(name, string(raw))
+			return DescriptionFile, programs.ExecutableBeside(from, w.Source), err
+		}}
 }
 
 // load reads the watcher in its folder dir.
@@ -240,97 +247,5 @@ func load(dir string) (Watcher, error) {
 	return w, nil
 }
 
-// FileError is a watcher that couldn't be loaded. Others still load.
-type FileError struct {
-	Name, Path string
-	Err        error
-}
-
-func (e *FileError) Error() string { return fmt.Sprintf("%s: %v", e.Path, e.Err) }
-func (e *FileError) Unwrap() error { return e.Err }
-
-// Set is the content of the watchers folder.
-type Set struct {
-	Watchers []Watcher
-	Errors   []*FileError
-}
-
-// Find is the watcher named name, if it loaded.
-func (s *Set) Find(name string) (Watcher, bool) {
-	for _, w := range s.Watchers {
-		if w.Name == name {
-			return w, true
-		}
-	}
-	return Watcher{}, false
-}
-
 // Dir is the watchers folder inside the app's data folder.
 func Dir(dataDir string) string { return filepath.Join(dataDir, "watchers") }
-
-// Load reads the watchers folder: each watcher loads independently, and a
-// missing folder has none.
-func Load(store string) (*Set, error) {
-	set := &Set{}
-	entries, err := os.ReadDir(store)
-	if errors.Is(err, fs.ErrNotExist) {
-		return set, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	for _, e := range entries {
-		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
-			continue
-		}
-		dir := filepath.Join(store, e.Name())
-		w, err := load(dir)
-		if err != nil {
-			set.Errors = append(set.Errors, &FileError{Name: e.Name(), Path: filepath.Join(dir, DescriptionFile), Err: err})
-			continue
-		}
-		set.Watchers = append(set.Watchers, w)
-	}
-	sort.Slice(set.Watchers, func(i, j int) bool { return set.Watchers[i].Name < set.Watchers[j].Name })
-	return set, nil
-}
-
-// Exists reports whether store has a watcher, loadable or not, named name.
-func Exists(store, name string) bool {
-	info, err := os.Stat(filepath.Join(store, name))
-	return err == nil && info.IsDir()
-}
-
-// Add copies the watcher described by the file at descPath, and the
-// executable it names, into store as name: a new one, or (replace) in place
-// of the one there. Nothing changes if it fails.
-func Add(store, name, descPath string, replace bool) (Watcher, error) {
-	raw, err := os.ReadFile(descPath)
-	if err != nil {
-		return Watcher{}, err
-	}
-	w, err := Parse(name, string(raw))
-	if err != nil {
-		return Watcher{}, err
-	}
-	switch exists := Exists(store, name); {
-	case exists && !replace:
-		return Watcher{}, fmt.Errorf("watcher %q already exists (%s); update it instead", name, filepath.Join(store, name))
-	case !exists && replace:
-		return Watcher{}, fmt.Errorf("no watcher %q to update; add it instead", name)
-	}
-	if err := programs.Install(store, name, DescriptionFile, raw, programs.ExecutableBeside(descPath, w.Source), replace); err != nil {
-		return Watcher{}, err
-	}
-	return load(filepath.Join(store, name))
-}
-
-// Delete removes a watcher's folder (a broken one too) and returns its
-// description file's path.
-func Delete(store, name string) (string, error) {
-	if !ValidName(name) || !Exists(store, name) {
-		return "", fmt.Errorf("no watcher %q", name)
-	}
-	dir := filepath.Join(store, name)
-	return filepath.Join(dir, DescriptionFile), os.RemoveAll(dir)
-}

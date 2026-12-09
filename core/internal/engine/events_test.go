@@ -47,11 +47,11 @@ func addWatcher(t *testing.T, a *App, name, desc, body string) watchers.Watcher 
 	if err := os.WriteFile(path, []byte(desc), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	w, err := watchers.Add(a.Layout.Watchers(), name, path, false)
+	w, err := watchers.In(a.Layout.Watchers()).Add(name, path, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.TrustWatcher(w); err != nil {
+	if err := a.Trust(WatcherItem(w)); err != nil {
 		t.Fatal(err)
 	}
 	return w
@@ -72,7 +72,7 @@ func addHook(t *testing.T, a *App, name, file, source, body string) {
 	if err := a.InitTrust(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := hooks.Add(a.Layout.Hooks(), name, path, false); err != nil {
+	if _, err := hooks.In(a.Layout.Hooks()).Add(name, path, false); err != nil {
 		t.Fatal(err)
 	}
 	x, err := a.FindHook(name)
@@ -114,8 +114,8 @@ func waitUntil(t *testing.T, what string, cond func() bool) {
 func startEvents(t *testing.T, a *App) (*events, context.CancelFunc) {
 	t.Helper()
 	e := newEvents(a, func() (*App, error) { return a, nil })
-	e.awakePoll = 20 * time.Millisecond
-	e.minBackoff = 20 * time.Millisecond
+	e.runner.AwakePoll = 20 * time.Millisecond
+	e.runner.MinBackoff = 20 * time.Millisecond
 	ctx, cancel := context.WithCancel(context.Background())
 	e.sync(ctx, a)
 	return e, func() { cancel(); e.stop() }
@@ -269,7 +269,7 @@ func TestRateLimitAndLoopPause(t *testing.T) {
 }
 
 func dueFor(name string, evs ...watchers.Event) dispatch.Due {
-	return dispatch.Due{Target: name, Occurrence: EventOccurrence(occurrence.Event, evs...), Staleness: time.Hour}
+	return dispatch.Due{Target: name, Occurrence: hooks.Occurrence(occurrence.Event, evs...), Staleness: time.Hour}
 }
 
 // fakeModel is a model backend for an LLM hook: its first run waits for
@@ -340,11 +340,11 @@ func TestBatching(t *testing.T) {
 		return watchers.Event{ID: id, Type: "email.received", At: time.Now(), Watcher: "inbox"}
 	}
 	ctx := context.Background()
-	e.handle(ctx, "inbox", []watchers.Event{ev("1")}, nil, nil)
+	e.runner.Handle(ctx, "inbox", []watchers.Event{ev("1")}, nil, nil)
 	waitUntil(t, "the first run", func() bool { m.mu.Lock(); defer m.mu.Unlock(); return len(m.jobs) == 1 })
-	e.handle(ctx, "inbox", []watchers.Event{ev("2")}, nil, nil)
-	e.handle(ctx, "inbox", []watchers.Event{ev("3"), ev("4")}, nil, nil)
-	e.handle(ctx, "inbox", []watchers.Event{ev("2")}, nil, nil) // seen: dropped
+	e.runner.Handle(ctx, "inbox", []watchers.Event{ev("2")}, nil, nil)
+	e.runner.Handle(ctx, "inbox", []watchers.Event{ev("3"), ev("4")}, nil, nil)
+	e.runner.Handle(ctx, "inbox", []watchers.Event{ev("2")}, nil, nil) // seen: dropped
 	close(m.gate)
 	waitUntil(t, "the batch's run", func() bool { m.mu.Lock(); defer m.mu.Unlock(); return len(m.jobs) == 2 })
 	m.mu.Lock()

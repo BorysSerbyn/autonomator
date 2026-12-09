@@ -164,7 +164,7 @@ func TestCatchUpRunLeavesTheRoutinesStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	ev := watchers.Event{ID: "m1", Watcher: "cal", At: time.Now()}
-	if _, err := a.Run(context.Background(), x, RunOptions{Occurrence: EventOccurrence(occurrence.CatchUp, ev)}); err != nil {
+	if _, err := a.Run(context.Background(), x, RunOptions{Occurrence: hooks.Occurrence(occurrence.CatchUp, ev)}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(a.Layout.StopRequest("notes")); err != nil {
@@ -189,7 +189,7 @@ func TestCatchUpHookReplaysAndStaysGreen(t *testing.T) {
 		if id == "m3" {
 			outcome = runstatus.OutcomeSuccess
 		}
-		recordRun(a, "notes", EventOccurrence(occurrence.Event, ev), runstatus.Run{StartedAt: time.Now(), Outcome: outcome}, nil)
+		recordRun(a, "notes", hooks.Occurrence(occurrence.Event, ev), runstatus.Run{StartedAt: time.Now(), Outcome: outcome}, nil)
 	}
 	if e := entryOf(t, a, "notes"); e.Gaps != 2 || e.Health != runstatus.HealthAttention {
 		t.Fatalf("before: %+v", e)

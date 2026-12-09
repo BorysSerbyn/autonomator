@@ -26,7 +26,7 @@ func script(t *testing.T, desc, body string) Watcher {
 	if err := os.WriteFile(path, []byte(desc), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	w, err := Add(filepath.Join(t.TempDir(), "watchers"), "cal", path, false)
+	w, err := In(filepath.Join(t.TempDir(), "watchers")).Add("cal", path, false)
 	if err != nil {
 		t.Fatal(err)
 	}

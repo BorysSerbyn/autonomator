@@ -239,7 +239,7 @@ func TestHookNeedsItsActionsAndWatchersPermissions(t *testing.T) {
 	if ap, _ := a.Approval(click); !slices.Equal(ap.Permissions, []string{"accessibility"}) {
 		t.Fatalf("the hook's approval: %v", ap.Permissions)
 	}
-	if ap, _ := a.WatcherApproval(w); !slices.Equal(ap.Permissions, []string{"input-monitoring"}) {
+	if ap, _ := a.Approval(WatcherItem(w)); !slices.Equal(ap.Permissions, []string{"input-monitoring"}) {
 		t.Fatalf("the watcher's approval: %v", ap.Permissions)
 	}
 }
@@ -276,13 +276,13 @@ func TestTrustCoversPermissions(t *testing.T) {
 	writeExe(t, src, "prog", "true\n")
 	desc := filepath.Join(src, programs.DescriptionFile)
 	_ = os.WriteFile(desc, []byte("executable: ./prog\nwrites: false\n"), 0o600)
-	if _, err := programs.Add(b.Layout.Programs(), "snap", desc, false); err != nil {
+	if _, err := programs.In(b.Layout.Programs()).Add("snap", desc, false); err != nil {
 		t.Fatal(err)
 	}
 	p, _ := b.Find("snap")
 	_ = b.Trust(p)
 	_ = os.WriteFile(desc, []byte("executable: ./prog\nwrites: false\npermissions: [screen-recording]\n"), 0o600)
-	if _, err := programs.Add(b.Layout.Programs(), "snap", desc, true); err != nil {
+	if _, err := programs.In(b.Layout.Programs()).Add("snap", desc, true); err != nil {
 		t.Fatal(err)
 	}
 	p, _ = b.Find("snap")
@@ -330,13 +330,20 @@ func TestWatcherWaitsForItsPermissions(t *testing.T) {
 		`echo '{"id":"k1","type":"key.pressed"}'`+"\n")
 	addHook(t, a, "on-key", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: keys}\n", "cat >> got.jsonl\n")
 	_, _ = a.RecordPermissions(time.Now())
-	e, stop := startEvents(t, a)
-	defer stop()
+	var mu sync.Mutex
+	started := false
+	e := newEvents(a, func() (*App, error) { return a, nil })
+	e.runner.Log = func(format string, args ...any) {
+		mu.Lock()
+		defer mu.Unlock()
+		started = started || format == "watcher %s: starting (%s)" && args[0] == "keys"
+	}
+	e.sync(context.Background(), a)
+	defer e.stop()
 	running := func() bool {
-		e.mu.Lock()
-		defer e.mu.Unlock()
-		_, ok := e.running["keys"]
-		return ok
+		mu.Lock()
+		defer mu.Unlock()
+		return started
 	}
 	if running() {
 		t.Fatal("started without its permission")
@@ -380,7 +387,7 @@ func TestPermissionReport(t *testing.T) {
 		}
 	}
 	n := r.Permissions[1]
-	if n.Permission != "notifications" || len(n.NeededBy) != 1 || n.NeededBy[0].Kind != UseRoutine || n.NeededBy[0].Name != "digest" ||
+	if n.Permission != "notifications" || len(n.NeededBy) != 1 || n.NeededBy[0].Kind != "routine" || n.NeededBy[0].Name != "digest" ||
 		n.NeededBy[0].By[0] != (PermissionSource{SourcePlugin, "notify"}) {
 		t.Fatalf("%+v", n)
 	}
@@ -469,7 +476,7 @@ func TestAPermissionChangeResetsHealth(t *testing.T) {
 	recordRun(a, "home-joke", occurrence.Occurrence{Trigger: occurrence.Event, At: before}, runstatus.Run{
 		StartedAt: before, FinishedAt: &before, Outcome: runstatus.OutcomeFailed, Reason: "not allowed to listen"}, nil)
 	keyboard := errors.New("its stream ended: can't listen to the keyboard")
-	e.handle(ctx, "home-key", nil, nil, keyboard)
+	e.runner.Handle(ctx, "home-key", nil, nil, keyboard)
 	failing := "home-key is failing: " + keyboard.Error()
 	s, reasons := reasonTexts(t, a)
 	if !slices.Equal(reasons, []string{"home-joke failed", failing + " (home-joke and say-hi listen to it)"}) {
@@ -529,7 +536,7 @@ func TestAPermissionChangeResetsHealth(t *testing.T) {
 	}
 
 	// A failure after the reset counts: the watcher's, and a run's.
-	e.handle(ctx, "home-key", nil, nil, keyboard)
+	e.runner.Handle(ctx, "home-key", nil, nil, keyboard)
 	time.Sleep(time.Millisecond)
 	now := time.Now()
 	recordRun(a, "say-hi", occurrence.Occurrence{Trigger: occurrence.Event, At: now}, runstatus.Run{
@@ -552,7 +559,7 @@ func TestDeclaringAnotherPermissionResetsHealth(t *testing.T) {
 	desc := filepath.Join(src, programs.DescriptionFile)
 	add := func(file string, update bool) {
 		_ = os.WriteFile(desc, []byte(file), 0o600)
-		if _, err := programs.Add(a.Layout.Programs(), "snap", desc, update); err != nil {
+		if _, err := programs.In(a.Layout.Programs()).Add("snap", desc, update); err != nil {
 			t.Fatal(err)
 		}
 		p, _ := a.Find("snap")

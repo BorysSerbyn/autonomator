@@ -219,7 +219,7 @@ func AddProgram(t *testing.T, a *engine.App, name, desc, body string, trusted bo
 	if err := a.InitTrust(); err != nil {
 		t.Fatal(err)
 	}
-	p, err := programs.Add(a.Layout.Programs(), name, path, false)
+	p, err := programs.In(a.Layout.Programs()).Add(name, path, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -264,12 +264,12 @@ func AddWatcher(t *testing.T, a *engine.App, name, desc, body string, trusted bo
 	if err := os.WriteFile(path, []byte(desc), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	w, err := watchers.Add(a.Layout.Watchers(), name, path, false)
+	w, err := watchers.In(a.Layout.Watchers()).Add(name, path, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if trusted {
-		if err := a.TrustWatcher(w); err != nil {
+		if err := a.Trust(engine.WatcherItem(w)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -295,7 +295,7 @@ func AddHook(t *testing.T, a *engine.App, name, file, source, body string, trust
 	if err := a.InitTrust(); err != nil {
 		t.Fatal(err)
 	}
-	h, err := hooks.Add(a.Layout.Hooks(), name, path, false)
+	h, err := hooks.In(a.Layout.Hooks()).Add(name, path, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -325,7 +325,7 @@ func UpdateHook(t *testing.T, a *engine.App, name, file, source, body string) {
 	if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := hooks.Add(a.Layout.Hooks(), name, path, true); err != nil {
+	if _, err := hooks.In(a.Layout.Hooks()).Add(name, path, true); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -342,7 +342,7 @@ func UpdateWatcher(t *testing.T, a *engine.App, name, desc, body string) {
 	if err := os.WriteFile(path, []byte(desc), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := watchers.Add(a.Layout.Watchers(), name, path, true); err != nil {
+	if _, err := watchers.In(a.Layout.Watchers()).Add(name, path, true); err != nil {
 		t.Fatal(err)
 	}
 }

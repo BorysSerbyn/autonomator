@@ -11,7 +11,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
 func notifyTurnedRed(a *App, now time.Time) {
@@ -81,13 +80,13 @@ func held(s *runstatus.Status) map[string]bool {
 
 func pausedWatchers(a *App) map[string]bool {
 	out := map[string]bool{}
-	set, err := watchers.Load(a.Layout.Watchers())
+	items, _, err := watcherStore.load(a.Layout)
 	if err != nil {
 		return out
 	}
-	for _, w := range set.Watchers {
-		if on, err := a.WatcherEnabled(w); err == nil && !on {
-			out[w.Name] = true
+	for _, x := range items {
+		if on, err := a.Enabled(x); err == nil && !on {
+			out[x.Name()] = true
 		}
 	}
 	return out

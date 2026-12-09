@@ -8,10 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
@@ -100,7 +98,7 @@ func (a *App) Templates(all bool) ([]TemplateInfo, error) {
 			row.InstalledVersion = rec.Version
 		}
 		if w, ok := withWatcher[t.ID]; ok {
-			installed := watchers.Exists(a.Layout.Watchers(), w.Name)
+			installed := watcherStore.Exists(a.Layout, w.Name)
 			row.WithWatcher = &TemplateWatcher{ID: w.ID, Name: w.Name, Description: w.Description, Params: w.Params, Installed: installed}
 			row.RunsHere = row.RunsHere && (installed || w.RunsHere())
 			if !installed {
@@ -127,18 +125,14 @@ func hookAndWatcherParams(hook, watcher []routines.Param) []routines.Param {
 	return out
 }
 
-// templateInstalled reports whether one of t's kind and name is installed.
+// templateInstalled reports whether one of t's kind and name is installed
+// (a routine that loads).
 func (a *App) templateInstalled(set *routines.Set, t templates.Template) bool {
-	switch t.Kind {
-	case templates.KindProgram:
-		return programs.Exists(a.Layout.Programs(), t.Name)
-	case templates.KindHook:
-		return hooks.Exists(a.Layout.Hooks(), t.Name)
-	case templates.KindWatcher:
-		return watchers.Exists(a.Layout.Watchers(), t.Name)
+	if t.Kind == templates.KindRoutine {
+		_, err := set.Find(t.Name)
+		return err == nil
 	}
-	_, err := set.Find(t.Name)
-	return err == nil
+	return a.installed(t.Kind, t.Name)
 }
 
 // TemplatePlan is what installing a template adds: it, and for a hook the
@@ -178,7 +172,7 @@ func (a *App) PlanTemplate(id string) (TemplatePlan, error) {
 			t.ID, strings.Join(t.Backends, " or "), backend.Name(), product.Command, t.Backends[0])
 	}
 	plan := TemplatePlan{Template: t, Params: slices.Clone(t.Params)}
-	if t.Kind != templates.KindHook || watchers.Exists(a.Layout.Watchers(), t.Watcher) {
+	if t.Kind != templates.KindHook || watcherStore.Exists(a.Layout, t.Watcher) {
 		return plan, nil
 	}
 	all, err := templates.List(dir)
@@ -225,7 +219,7 @@ func (a *App) InstallFolderTemplate(ctx context.Context, plan TemplatePlan, name
 	one, err := a.installFolder(ctx, plan.Template, name, values, log)
 	if err != nil {
 		if plan.Watcher != nil {
-			_, _ = watchers.Delete(a.Layout.Watchers(), plan.Watcher.Name)
+			_, _ = watchers.In(a.Layout.Watchers()).Delete(plan.Watcher.Name)
 		}
 		return nil, err
 	}

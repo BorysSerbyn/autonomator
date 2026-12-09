@@ -15,11 +15,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -59,25 +57,27 @@ type Program struct {
 	File map[string]any
 	// Source is the description file as written.
 	Source string
-	// Hook is set for a hook's program: its settings are hooks.<name>.<field>.
-	Hook bool
+	// Kind is what runs it: a program (a routine), a hook or a watcher. It
+	// names its secrets, its settings' prefix and what declares its
+	// permissions.
+	Kind string
 }
 
-// Key is the setting key of one of its fields: routines.<name>.<field>, or
-// a hook's hooks.<name>.<field>.
+// Kinds of program: what runs it.
+const (
+	KindProgram = "program"
+	KindHook    = "hook"
+	KindWatcher = "watcher"
+)
+
+// Key is the setting key of one of its fields: routines.<name>.<field>, a
+// hook's hooks.<name>.<field>, a watcher's watchers.<name>.<field>.
 func (p Program) Key(field string) string {
-	if p.Hook {
-		return "hooks." + p.Name + "." + field
+	prefix := "routines."
+	if p.Kind != KindProgram {
+		prefix = p.Kind + "s."
 	}
-	return "routines." + p.Name + "." + field
-}
-
-// Kind is what it is: a program, or a hook's.
-func (p Program) Kind() string {
-	if p.Hook {
-		return "hook"
-	}
-	return "program"
+	return prefix + p.Name + "." + field
 }
 
 // Secret is a secret a program declares: kept in the secret store under its
@@ -140,11 +140,13 @@ var (
 var PermissionsField = Field{"permissions", "list", "What the OS must allow it before it can work (" + strings.Join(permissions.Names(), ", ") + "). " +
 	"Trusting it covers them; while one isn't granted it doesn't run, and says so."}
 
-// Settings are the program's per-routine settings (routines.<name>.<field>),
-// with defaults from its file.
+// Settings are its settings (Key's), with defaults from its file.
 func (p Program) Settings() []settings.Setting {
-	if p.Hook {
+	switch p.Kind {
+	case KindHook:
 		return settings.HookSettings(p.Name, p.File, false)
+	case KindWatcher:
+		return settings.WatcherSettings(p.Name)
 	}
 	return settings.RoutineSettingsOf(p.Name, p.File, settings.ProgramFields)
 }
@@ -158,7 +160,7 @@ func ValidName(name string) bool { return nameRE.MatchString(name) }
 // Parse validates a description file's text as program name's, without
 // anything on disk: the executable it names isn't looked at.
 func Parse(name, source string) (Program, error) {
-	if err := checkName("a program", name, source); err != nil {
+	if err := CheckName("a program", name, source); err != nil {
 		return Program{}, err
 	}
 	var f file
@@ -180,13 +182,13 @@ func Parse(name, source string) (Program, error) {
 	}
 	return Build(name, DescriptionFile, Spec{
 		Description: f.Description, Executable: f.Executable, Args: f.Args, Writes: f.Writes,
-		Secrets: f.Secrets, Permissions: f.Permissions, File: settingsOf, Source: source,
+		Secrets: f.Secrets, Permissions: f.Permissions, File: settingsOf, Source: source, Kind: KindProgram,
 	})
 }
 
-// checkName refuses a name that can't name what (a program, a hook, a
+// CheckName refuses a name that can't name what (a program, a hook, a
 // watcher), and an empty description file.
-func checkName(what, name, source string) error {
+func CheckName(what, name, source string) error {
 	if !nameRE.MatchString(name) {
 		return fmt.Errorf("%q can't name %s: lowercase letters, digits and dashes", name, what)
 	}
@@ -195,10 +197,6 @@ func checkName(what, name, source string) error {
 	}
 	return nil
 }
-
-// CheckName refuses a name that can't name what (a hook, a watcher), and an
-// empty description file.
-func CheckName(what, name, source string) error { return checkName(what, name, source) }
 
 // Spec is what a description file says about the executable it runs: a
 // program's, a hook's or a watcher's (each file has more keys of its own).
@@ -215,8 +213,8 @@ type Spec struct {
 	// File are the settings the file sets, as written.
 	File   map[string]any
 	Source string
-	// Hook makes it a hook's program (its settings are a hook's).
-	Hook bool
+	// Kind is what runs it (Program.Kind).
+	Kind string
 }
 
 // Build validates a spec as name's, from the description file named file
@@ -230,7 +228,7 @@ func Build(name, file string, s Spec) (Program, error) {
 	case s.Writes == nil:
 		return Program{}, fmt.Errorf("%s: writes is required: true when it can change anything, else false", file)
 	}
-	p := Program{Name: name, Description: s.Description, Args: s.Args, Writes: *s.Writes, Source: s.Source, File: s.File, Hook: s.Hook}
+	p := Program{Name: name, Description: s.Description, Args: s.Args, Writes: *s.Writes, Source: s.Source, File: s.File, Kind: s.Kind}
 	if p.File == nil {
 		p.File = map[string]any{}
 	}
@@ -287,11 +285,20 @@ func executableOf(source string) string {
 	return f.Executable
 }
 
+// In is the programs folder store.
+func In(store string) Folder[Program] {
+	return Folder[Program]{Dir: store, Noun: "program", Create: "create", Read: load,
+		File: func(dir string) string { return filepath.Join(dir, DescriptionFile) },
+		Check: func(name, from string, raw []byte) (string, string, error) {
+			p, err := Parse(name, string(raw))
+			return DescriptionFile, ExecutableBeside(from, p.Source), err
+		}}
+}
+
 // load reads the program in its folder dir.
 func load(dir string) (Program, error) {
 	name := filepath.Base(dir)
-	path := filepath.Join(dir, DescriptionFile)
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(filepath.Join(dir, DescriptionFile))
 	if err != nil {
 		return Program{}, err
 	}
@@ -313,81 +320,8 @@ func Locate(p Program, dir, file string) (Program, error) {
 	return p, nil
 }
 
-// FileError is a program that couldn't be loaded. Others still load.
-type FileError struct {
-	Name, Path string
-	Err        error
-}
-
-func (e *FileError) Error() string { return fmt.Sprintf("%s: %v", e.Path, e.Err) }
-func (e *FileError) Unwrap() error { return e.Err }
-
-// Set is the content of the programs folder.
-type Set struct {
-	Programs []Program
-	// Errors lists programs that couldn't be loaded; they're skipped.
-	Errors []*FileError
-}
-
 // Dir is the programs folder inside the app's data folder.
 func Dir(dataDir string) string { return filepath.Join(dataDir, "programs") }
-
-// Load reads the programs folder: each program loads independently, and a
-// missing folder has none.
-func Load(store string) (*Set, error) {
-	set := &Set{}
-	entries, err := os.ReadDir(store)
-	if errors.Is(err, fs.ErrNotExist) {
-		return set, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	for _, e := range entries {
-		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
-			continue // staging folders are hidden
-		}
-		dir := filepath.Join(store, e.Name())
-		p, err := load(dir)
-		if err != nil {
-			set.Errors = append(set.Errors, &FileError{Name: e.Name(), Path: filepath.Join(dir, DescriptionFile), Err: err})
-			continue
-		}
-		set.Programs = append(set.Programs, p)
-	}
-	sort.Slice(set.Programs, func(i, j int) bool { return set.Programs[i].Name < set.Programs[j].Name })
-	return set, nil
-}
-
-// Exists reports whether store has a program, loadable or not, named name.
-func Exists(store, name string) bool {
-	info, err := os.Stat(filepath.Join(store, name))
-	return err == nil && info.IsDir()
-}
-
-// Add copies the program described by the file at descPath, and the
-// executable it names, into store as name: a new program, or (replace) in
-// place of the one there. Nothing changes if it fails.
-func Add(store, name, descPath string, replace bool) (Program, error) {
-	raw, err := os.ReadFile(descPath)
-	if err != nil {
-		return Program{}, err
-	}
-	p, err := Parse(name, string(raw))
-	if err != nil {
-		return Program{}, err
-	}
-	switch exists := Exists(store, name); {
-	case exists && !replace:
-		return Program{}, fmt.Errorf("program %q already exists (%s); update it instead", name, filepath.Join(store, name))
-	case !exists && replace:
-		return Program{}, fmt.Errorf("no program %q to update; create it instead", name)
-	}
-	if err := Install(store, name, DescriptionFile, raw, ExecutableBeside(descPath, p.Source), replace); err != nil {
-		return Program{}, err
-	}
-	return load(filepath.Join(store, name))
-}
 
 // ExecutableBeside is the executable a description file at descPath names:
 // relative to its folder, or absolute.
@@ -397,69 +331,6 @@ func ExecutableBeside(descPath, source string) string {
 		exe = filepath.Join(filepath.Dir(descPath), exe)
 	}
 	return exe
-}
-
-// Install puts a folder store/name in place holding the description file
-// (file, with raw as its content) and a copy of the executable exe (none
-// when exe is empty: a hook's prompt has none): a new folder, or (replace)
-// in place of the one there. It's staged in a hidden folder and moved into
-// place, so nothing changes if it fails.
-func Install(store, name, file string, raw []byte, exe string, replace bool) error {
-	if exe != "" {
-		info, err := os.Stat(exe)
-		switch {
-		case err != nil:
-			return fmt.Errorf("its executable: %w", err)
-		case !info.Mode().IsRegular():
-			return fmt.Errorf("its executable %s isn't a file", exe)
-		case !IsExecutable(exe, info):
-			return errors.New(notExecutable(exe))
-		}
-	}
-	dir := filepath.Join(store, name)
-	if err := os.MkdirAll(store, 0o700); err != nil {
-		return err
-	}
-	staging, err := os.MkdirTemp(store, "."+name+"-")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.RemoveAll(staging) }()
-	if err := os.WriteFile(filepath.Join(staging, file), raw, 0o600); err != nil {
-		return err
-	}
-	if exe != "" {
-		copied := filepath.Join(staging, filepath.Base(exe))
-		if err := copyFile(exe, copied, 0o700); err != nil {
-			return err
-		}
-		if err := unquarantine(copied); err != nil {
-			return fmt.Errorf("its copy: %w", err)
-		}
-	}
-	if replace {
-		old := staging + ".old"
-		if err := os.Rename(dir, old); err != nil {
-			return err
-		}
-		if err := os.Rename(staging, dir); err != nil {
-			_ = os.Rename(old, dir)
-			return err
-		}
-		_ = os.RemoveAll(old)
-		return nil
-	}
-	return os.Rename(staging, dir)
-}
-
-// Delete removes a program's folder (a broken one too) and returns its
-// description file's path.
-func Delete(store, name string) (string, error) {
-	if !nameRE.MatchString(name) || !Exists(store, name) {
-		return "", fmt.Errorf("no program %q", name)
-	}
-	dir := filepath.Join(store, name)
-	return filepath.Join(dir, DescriptionFile), os.RemoveAll(dir)
 }
 
 // Checksum is a file's SHA-256, in hex.

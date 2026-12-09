@@ -22,15 +22,50 @@ import (
 // run on its schedule until it's enabled on purpose. It refuses a name
 // already taken; undo removes the setting again.
 func (a *App) DisableNew(name string, defs []settings.Setting) (undo func(), err error) {
+	return a.disableNew(llmStore, name, defs)
+}
+
+// disableNew stores <group>.<name>.enabled = false for one of s's about to
+// be added (defs are its settings): off before it exists, so the daemon
+// never sees it on.
+func (a *App) disableNew(s *Store, name string, defs []settings.Setting) (undo func(), err error) {
 	if why := a.NameTaken(name); why != "" {
 		return nil, errors.New(why)
 	}
-	st := settings.Store{Path: a.Layout.Config(), Extra: defs}
-	key := "routines." + name + ".enabled"
-	if _, err := st.Set(key, "false"); err != nil {
+	if err := a.setEnabled(s, name, defs, false); err != nil {
 		return nil, err
 	}
-	return func() { _, _ = st.Reset(key) }, nil
+	return func() { _, _ = (settings.Store{Path: a.Layout.Config(), Extra: defs}).Reset(s.Key(name, "enabled")) }, nil
+}
+
+// add adds what the file at from describes to folder f as name, or
+// (replace) updates the one there; a new one is off first (s is its store,
+// defs its settings), but with nil defs (a watcher: it runs once trusted).
+// secrets are what it declares: a name a sign-in has already can't take
+// them.
+func add[T any](a *App, s *Store, f programs.Folder[T], name, from string, replace bool, defs []settings.Setting, secrets []programs.Secret) (T, error) {
+	var none T
+	if len(secrets) > 0 && a.SignIns().Taken(name, s.Noun) {
+		return none, fmt.Errorf("%s is already a sign-in's name (`%s auth login %s`): give a %s with secrets another name", name, product.Command, name, s.Noun)
+	}
+	undo := func() {}
+	switch {
+	case replace:
+	case defs == nil:
+		if why := a.NameTaken(name); why != "" {
+			return none, errors.New(why)
+		}
+	default:
+		var err error
+		if undo, err = a.disableNew(s, name, defs); err != nil {
+			return none, err
+		}
+	}
+	x, err := f.Add(name, from, replace)
+	if err != nil {
+		undo()
+	}
+	return x, err
 }
 
 // AddProgram adds the program described by the file at from as name (a
@@ -44,21 +79,7 @@ func (a *App) AddProgram(name, from string, replace bool) (programs.Program, err
 	if err != nil {
 		return programs.Program{}, err
 	}
-	if a.SignIns().Taken(name, "program") && len(parsed.Secrets) > 0 {
-		return programs.Program{}, fmt.Errorf("%s is already a sign-in's name (`%s auth login %s`): give a program with secrets another name", name, product.Command, name)
-	}
-	undo := func() {}
-	if !replace {
-		if undo, err = a.DisableNew(name, parsed.Settings()); err != nil {
-			return programs.Program{}, err
-		}
-	}
-	p, err := programs.Add(a.Layout.Programs(), name, from, replace)
-	if err != nil {
-		undo()
-		return programs.Program{}, err
-	}
-	return p, nil
+	return add(a, programStore, programs.In(a.Layout.Programs()), name, from, replace, parsed.Settings(), parsed.Secrets)
 }
 
 // AddHook adds the hook whose file is at from as name (a new one off), or
@@ -79,29 +100,11 @@ func (a *App) AddHook(name, from string, replace bool) (hooks.Hook, error) {
 	if err := a.CheckOn(parsed.On); err != nil {
 		return hooks.Hook{}, err
 	}
-	if parsed.Program != nil && len(parsed.Program.Secrets) > 0 {
-		if a.SignIns().Taken(name, "hook") {
-			return hooks.Hook{}, fmt.Errorf("%s is already a sign-in's name (`%s auth login %s`): give a hook with secrets another name", name, product.Command, name)
-		}
+	var secrets []programs.Secret
+	if parsed.Program != nil {
+		secrets = parsed.Program.Secrets
 	}
-	undo := func() {}
-	if !replace {
-		if why := a.NameTaken(name); why != "" {
-			return hooks.Hook{}, errors.New(why)
-		}
-		// Off before it exists, so the daemon never sees it on.
-		st := settings.Store{Path: a.Layout.Config(), Extra: parsed.Settings()}
-		if _, err := st.Set("hooks."+name+".enabled", "false"); err != nil {
-			return hooks.Hook{}, err
-		}
-		undo = func() { _, _ = st.Reset("hooks." + name + ".enabled") }
-	}
-	h, err := hooks.Add(a.Layout.Hooks(), name, from, replace)
-	if err != nil {
-		undo()
-		return hooks.Hook{}, err
-	}
-	return h, nil
+	return add(a, hookStore, hooks.In(a.Layout.Hooks()), name, from, replace, parsed.Settings(), secrets)
 }
 
 // AddWatcher adds the watcher whose description file is at from as name,
@@ -115,15 +118,5 @@ func (a *App) AddWatcher(name, from string, replace bool) (watchers.Watcher, err
 	if err != nil {
 		return watchers.Watcher{}, err
 	}
-	if len(parsed.Program.Secrets) > 0 {
-		if a.SignIns().Taken(name, "watcher") {
-			return watchers.Watcher{}, fmt.Errorf("%s is already a sign-in's name (`%s auth login %s`): give a watcher with secrets another name", name, product.Command, name)
-		}
-	}
-	if !replace {
-		if why := a.NameTaken(name); why != "" {
-			return watchers.Watcher{}, errors.New(why)
-		}
-	}
-	return watchers.Add(a.Layout.Watchers(), name, from, replace)
+	return add(a, watcherStore, watchers.In(a.Layout.Watchers()), name, from, replace, nil, parsed.Program.Secrets)
 }

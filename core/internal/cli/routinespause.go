@@ -72,7 +72,7 @@ func setEnabled(cmd *cobra.Command, x engine.Runnable, on bool) (RoutineChange, 
 	if err != nil {
 		return RoutineChange{}, err
 	}
-	if _, err := st.Set(enabledKey(x), fmt.Sprint(on)); err != nil {
+	if _, err := st.Set(x.Store().Key(x.Name(), "enabled"), fmt.Sprint(on)); err != nil {
 		return RoutineChange{}, err
 	}
 	_, hook := engine.AsHook(x)

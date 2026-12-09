@@ -242,7 +242,7 @@ func newHooksShowCmd() *cobra.Command {
 				status, _ := runstatus.Load(a.Layout.RunStatus())
 				d := HookDetail{HookInfo: hookInfo(cmd, a, status, x), Source: x.Source(), GapList: gapList(cmd, a, x)}
 				if w, err := a.FindWatcher(d.On.Watcher); err == nil {
-					info := watcherInfo(a, w, nil)
+					info := watcherInfo(a, w)
 					d.Watcher = &info
 				}
 				return d, nil
@@ -338,21 +338,9 @@ func newHooksDeleteCmd() *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			name := args[0]
-			signIns := a.SignIns()
-			keys := signIns.Keys(name, "hook")
-			path, err := hooks.Delete(a.Layout.Hooks(), name)
+			_, path, err := a.Delete(engine.GroupHooks, name)
 			if err != nil {
 				return err
-			}
-			_ = a.ForgetInstall(name) // a record left behind only makes a later one of its name look installed from it
-			if err := (settings.Store{Path: a.Layout.Config()}).ResetPrefix("hooks." + name + "."); err != nil {
-				return fmt.Errorf("deleted %s, but its settings remain: %w", path, err)
-			}
-			if err := a.TrustStore().Forget(name); err != nil {
-				return fmt.Errorf("deleted %s, but not its trust: %w", path, err)
-			}
-			if err := signIns.Delete(keys); err != nil {
-				return fmt.Errorf("deleted %s, but not its secrets: %w", path, err)
 			}
 			return emit(cmd, HookChange{Hook: name, Path: path}, fmt.Sprintf("Deleted the hook %s and its settings.", name))
 		}),
@@ -416,7 +404,7 @@ func newHooksPauseCmd(resume bool) *cobra.Command {
 				if err != nil {
 					return HookChange{}, err
 				}
-				if _, err := st.Set(enabledKey(x), fmt.Sprint(resume)); err != nil {
+				if _, err := st.Set(x.Store().Key(x.Name(), "enabled"), fmt.Sprint(resume)); err != nil {
 					return HookChange{}, err
 				}
 				return HookChange{Hook: x.Name(), Kind: x.Kind().Written(), Path: x.Path(), Enabled: &resume}, nil

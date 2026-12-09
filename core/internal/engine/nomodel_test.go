@@ -30,7 +30,7 @@ func TestNoModelBackend(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(src, prog), []byte("#!/bin/sh\ntrue\n"), 0o755)
 	desc := filepath.Join(src, programs.DescriptionFile)
 	_ = os.WriteFile(desc, []byte("executable: ./"+prog+"\nwrites: false\nschedule: \"0 9 * * *\"\n"), 0o600)
-	if _, err := programs.Add(a.Layout.Programs(), "backup", desc, false); err != nil {
+	if _, err := programs.In(a.Layout.Programs()).Add("backup", desc, false); err != nil {
 		t.Fatal(err)
 	}
 	backup, err := a.Find("backup")
