@@ -25,6 +25,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
@@ -49,11 +50,15 @@ type Set struct {
 	Client   *mcp.Client
 	// Serve builds an in-process plugin's server for a session's run.
 	Serve func(p pluginapi.Plugin, run Run) (*sdk.Server, error)
+	Apps  Apps
+	// Config is the config file's path; Dir the folder plugin folders are
+	// installed in.
+	Config, Dir string
 }
 
-// New is the set of plugins and cfg's servers and accounts; lockDir holds
-// the OAuth refresh locks.
-func New(cfg *config.Config, plugins []pluginapi.Plugin, store secrets.Store, name, version, lockDir string) (*Set, error) {
+// New is the set of plugins and cfg's servers and accounts, cfg at path;
+// lockDir holds the OAuth refresh locks.
+func New(cfg *config.Config, plugins []pluginapi.Plugin, store secrets.Store, path, dir, lockDir string) (*Set, error) {
 	for _, p := range plugins {
 		if _, clash := cfg.MCPServers[p.Name]; clash && p.InProcess != nil {
 			return nil, fmt.Errorf("config mcpServers.%s clashes with the in-process %s plugin; use another name", p.Name, p.Name)
@@ -63,8 +68,9 @@ func New(cfg *config.Config, plugins []pluginapi.Plugin, store secrets.Store, na
 	if err != nil {
 		return nil, err
 	}
-	return &Set{Servers: cfg.MCPServers, List: list, Accounts: cfg.Accounts, Secrets: store,
-		Client: &mcp.Client{Name: name, Version: version, Tokens: tokens{store}, LockDir: lockDir}}, nil
+	return &Set{Servers: cfg.MCPServers, List: list, Accounts: cfg.Accounts, Secrets: store, Config: path, Dir: dir,
+		Client: &mcp.Client{Name: product.Command, Version: product.Version, Tokens: tokens{store}, LockDir: lockDir},
+		Apps:   Apps{Running: appRunning, Open: openApp, StartWait: 20 * time.Second}}, nil
 }
 
 // resolveAccounts makes each account in cfg a plugin or server of its own:
@@ -144,12 +150,6 @@ func (s *Set) Known(name string) bool {
 	return inProcess || server
 }
 
-// AccountOf is what an account is an account of; ok is false for others.
-func (s *Set) AccountOf(name string) (of string, ok bool) {
-	of, ok = s.Accounts[name]
-	return of, ok
-}
-
 // AccountsOf are the accounts of a plugin or added server, sorted.
 func (s *Set) AccountsOf(name string) []string {
 	var out []string
@@ -171,20 +171,27 @@ func (s *Set) SignsIn(name string) bool {
 	return ok && config.SignsIn(srv)
 }
 
-// AddAccount adds name as an account of the plugin (or added server) of,
-// in the config at path: of must sign in to something, and not be an
-// account itself.
-func (s *Set) AddAccount(path, name, of string) error {
+// validName refuses a name that can't name what (a plugin, an account).
+func validName(name, what string) error {
 	if !config.ValidName(name) {
-		return fmt.Errorf("%q can't name an account: lowercase letters, digits and dashes", name)
+		return fmt.Errorf("%q can't name %s: lowercase letters, digits and dashes", name, what)
 	}
-	if base, ok := s.AccountOf(name); ok {
+	return nil
+}
+
+// AddAccount adds name to the config as an account of the plugin (or added
+// server) of: of must sign in to something, and not be an account itself.
+func (s *Set) AddAccount(name, of string) error {
+	if err := validName(name, "an account"); err != nil {
+		return err
+	}
+	if base, ok := s.Accounts[name]; ok {
 		return fmt.Errorf("%s is already an account of %s", name, base)
 	}
 	if _, ok := s.Find(name); ok || s.Known(name) {
 		return fmt.Errorf("%q is already a plugin; choose another name", name)
 	}
-	if base, ok := s.AccountOf(of); ok {
+	if base, ok := s.Accounts[of]; ok {
 		return fmt.Errorf("%s is itself an account of %s: add an account of %s", of, base, base)
 	}
 	if !s.SignsIn(of) {
@@ -193,7 +200,107 @@ func (s *Set) AddAccount(path, name, of string) error {
 		}
 		return fmt.Errorf("%s has no credentials of its own: an account of it would be the same server again", of)
 	}
-	return config.SetAccount(path, name, of)
+	return config.SetAccount(s.Config, name, of)
+}
+
+// Add adds the server name to the config, as spec says or (dir) installed
+// from a plugin folder, once a trial of it works; perms are what the OS
+// must allow it. It replaces one of that name only with replace. trying is
+// called once the name is free, before the trial.
+func (s *Set) Add(ctx context.Context, name string, spec pluginapi.ServerSpec, perms []string, dir string, replace bool, trying func()) (server config.Server, trial Trial, err error) {
+	if of, ok := s.Accounts[name]; ok {
+		return server, trial, fmt.Errorf("%q is an account of %s; choose another name", name, of)
+	}
+	if err := validName(name, "a plugin"); err != nil {
+		return server, trial, err
+	}
+	if _, ok := s.InProcess(name); ok {
+		return server, trial, fmt.Errorf("%q is a built-in plugin; choose another name", name)
+	}
+	prev, exists := s.Servers[name]
+	if exists && !replace {
+		return server, trial, fmt.Errorf("%q already exists; use --replace to replace it", name)
+	}
+	if c := spec.Command; c != "" && strings.ContainsAny(c, PathSeparators) && !filepath.IsAbs(c) {
+		return server, trial, fmt.Errorf("--command %q: use an absolute path (it runs from the scheduler, not from here)", c)
+	}
+	trying()
+	if server.Permissions, err = permissions.Check("--permission", perms); err != nil {
+		return server, trial, err
+	}
+	finish := func(bool) {}
+	if dir != "" {
+		if spec.URL != "" || spec.Command != "" || len(spec.Args)+len(spec.Env)+len(spec.Headers)+len(perms) > 0 {
+			return server, trial, errors.New("--dir takes everything from the folder's plugin.yaml; don't combine it with --url, --command, --arg, --env, --header or --permission")
+		}
+		if server, trial, finish, err = s.install(ctx, name, dir); err != nil {
+			return server, trial, err
+		}
+	} else {
+		if err := config.ValidateServer(name, spec); err != nil {
+			return server, trial, err
+		}
+		if trial, err = s.Try(ctx, name, &spec, false); err != nil {
+			return server, trial, fmt.Errorf("trial failed, nothing added: %w", err)
+		}
+		server.ServerSpec = spec
+	}
+	if err := config.SetServer(s.Config, name, server); err != nil {
+		finish(false)
+		return server, trial, err
+	}
+	finish(true)
+	// A replaced plugin folder the new definition no longer uses.
+	if exists && s.Managed(prev) && filepath.Clean(prev.Dir) != filepath.Clean(server.Dir) {
+		_ = os.RemoveAll(prev.Dir)
+	}
+	return server, trial, nil
+}
+
+// Remove removes an account (of what) or an added server from the config,
+// then forgets its credentials (forget; all: an account's app credentials
+// too) and deletes its plugin folder. A removed override of a built-in
+// preset returns the preset, which applies again, its credentials kept.
+func (s *Set) Remove(name string, forget func(name string, all bool) error) (accountOf string, preset *pluginapi.ServerSpec, err error) {
+	if of, ok := s.Accounts[name]; ok {
+		if _, err := config.RemoveAccount(s.Config, name); err != nil {
+			return "", nil, err
+		}
+		if err := forget(name, true); err != nil {
+			return "", nil, errors.Join(fmt.Errorf("removed %s, but couldn't forget its credentials", name), err)
+		}
+		return of, nil, nil
+	}
+	p, bundled := s.Find(name)
+	if bundled && p.InProcess != nil {
+		return "", nil, fmt.Errorf("%q is a built-in plugin; it can't be removed", name)
+	}
+	if accts := s.AccountsOf(name); len(accts) > 0 && !bundled {
+		return "", nil, fmt.Errorf("%s has accounts (%s): remove them first", name, strings.Join(accts, ", "))
+	}
+	spec := s.Servers[name]
+	removed, err := config.RemoveServer(s.Config, name)
+	if err != nil {
+		return "", nil, err
+	}
+	// Only once it's out of config: credentials and its folder.
+	if removed && !bundled {
+		if err := forget(name, false); err != nil {
+			return "", nil, fmt.Errorf("removed %s, but couldn't forget its credentials: %w", name, err)
+		}
+	}
+	if removed && s.Managed(spec) {
+		if err := os.RemoveAll(spec.Dir); err != nil {
+			return "", nil, fmt.Errorf("removed %s, but not its folder: %w", name, err)
+		}
+	}
+	switch {
+	case !removed && bundled:
+		return "", nil, fmt.Errorf("%q is a built-in preset, not added in config; it can't be removed", name)
+	case !removed:
+		return "", nil, fmt.Errorf("no plugin %q in config", name)
+	}
+	return "", p.External, nil
 }
 
 // SecretKey is the secrets-store key of an in-process plugin's secret:
@@ -249,6 +356,9 @@ func (s *Set) resolved(name string) (pluginapi.ServerSpec, error) {
 	if !ok {
 		return spec, fmt.Errorf("unknown plugin %q", name)
 	}
+	if config.OAuth(spec) {
+		spec.Auth = pluginapi.AuthOAuth // what mcp takes for OAuth
+	}
 	fill := func(m map[string]string) (map[string]string, error) {
 		out := make(map[string]string, len(m))
 		for k, v := range m {
@@ -301,7 +411,7 @@ func (s *Set) Login(ctx context.Context, name string, signIn func(url string) (s
 		return err
 	}
 	var creds *oauthex.ClientCredentials
-	if oc := spec.OAuthClient; oc != nil && mcp.OAuth(spec) {
+	if oc := spec.OAuthClient; oc != nil && config.OAuth(spec) {
 		id, err := s.Secrets.Get(oc.ClientIDKey)
 		if err != nil {
 			return fmt.Errorf("client id (%s): %w", oc.ClientIDKey, err)
@@ -329,8 +439,13 @@ func (t tokens) Load(server string) (string, bool, error) {
 func (t tokens) Save(server, v string) error { return t.store.Set(key(server), v) }
 func (t tokens) Forget(server string) error  { return t.store.Delete(key(server)) }
 
-// appStartWait is how long opening an app waits for its process to show.
-var appStartWait = 20 * time.Second
+// Apps looks for and opens the apps plugins need.
+type Apps struct {
+	Running func(process string) bool
+	Open    func(path string) error
+	// StartWait is how long opening one waits for its process to show.
+	StartWait time.Duration
+}
 
 // AppsOf are the apps the plugin named server needs: App, then Apps.
 func (s *Set) AppsOf(server string) []pluginapi.App {
@@ -362,24 +477,24 @@ func (s *Set) FindApp(name string) (app pluginapi.App, plugin string, ok bool) {
 }
 
 // AppRunning reports whether app is running.
-func AppRunning(app pluginapi.App) bool { return appRunning(app.Process) }
+func (a Apps) AppRunning(app pluginapi.App) bool { return a.Running(app.Process) }
 
 // OpenApp opens app unless it's running, and waits for its process; the
 // error says why it isn't running (not installed, didn't start).
-func OpenApp(ctx context.Context, app pluginapi.App) error {
-	if appRunning(app.Process) {
+func (a Apps) OpenApp(ctx context.Context, app pluginapi.App) error {
+	if a.Running(app.Process) {
 		return nil
 	}
 	if _, err := os.Stat(app.Path); errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("%s isn't running, and isn't installed (no %s)", app.Name, app.Path)
 	}
-	if err := openApp(app.Path); err != nil {
+	if err := a.Open(app.Path); err != nil {
 		return fmt.Errorf("%s isn't running, and opening it failed: %w", app.Name, err)
 	}
-	deadline := time.Now().Add(appStartWait)
-	for !appRunning(app.Process) {
+	deadline := time.Now().Add(a.StartWait)
+	for !a.Running(app.Process) {
 		if time.Now().After(deadline) {
-			return fmt.Errorf("%s isn't running: it didn't start within %s of opening it", app.Name, appStartWait)
+			return fmt.Errorf("%s isn't running: it didn't start within %s of opening it", app.Name, a.StartWait)
 		}
 		select {
 		case <-ctx.Done():
@@ -397,37 +512,33 @@ func (s *Set) openAppsOf(ctx context.Context, server string) error {
 		if len(app.Tools) > 0 {
 			continue // the plugin answers without it
 		}
-		if err := OpenApp(ctx, app); err != nil {
+		if err := s.Apps.OpenApp(ctx, app); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// SetAppsForTests replaces looking for an app's process and opening one,
-// and waits 300ms for one to start, for other packages' tests (none ever
-// opens a real app); undo puts them back.
-func SetAppsForTests(running func(process string) bool, open func(path string) error) (undo func()) {
-	r, o, w := appRunning, openApp, appStartWait
-	appRunning, openApp, appStartWait = running, open, 300*time.Millisecond
-	return func() { appRunning, openApp, appStartWait = r, o, w }
-}
-
 // trialTimeout bounds a trial: starting the server (a first `npx`/`uvx` run
 // downloads packages), the handshake and listing tools.
 const trialTimeout = 90 * time.Second
 
-// Tool is one of a plugin's tools (cli's PluginTool).
+// Tool is one of a plugin's tools, as a routine would see it.
 type Tool struct {
-	Name                string
-	ReadOnly, Annotated bool
+	Name string `json:"name"`
+	// ReadOnly tools run in dry runs; the others are writes (intercepted).
+	ReadOnly bool `json:"readOnly"`
+	// Annotated is whether the tool declares annotations (readOnlyHint) at all.
+	Annotated bool `json:"annotated"`
 }
 
-// Trial is what trying a plugin found (cli's PluginTrial).
+// Trial is what trying a plugin found.
 type Trial struct {
-	Tools       []Tool
-	NeedsSignIn bool
-	Warnings    []string
+	Tools []Tool `json:"tools,omitempty"`
+	// NeedsSignIn means it couldn't be tried further without credentials
+	// (`auth login <name>`, then `plugins check <name>`).
+	NeedsSignIn bool     `json:"needsSignIn,omitempty"`
+	Warnings    []string `json:"warnings,omitempty"`
 }
 
 // Try connects to a server (spec, or the configured one when nil) and
@@ -594,21 +705,21 @@ func (m Manifest) spec(dir string) pluginapi.ServerSpec {
 }
 
 // Managed reports whether a server runs from a plugin folder the app
-// installed: exactly one level inside the plugins folder dir, under a valid
-// name.
-func Managed(dir string, s pluginapi.ServerSpec) bool {
-	if s.Dir == "" {
+// installed: exactly one level inside Dir, under a valid name.
+func (s *Set) Managed(spec pluginapi.ServerSpec) bool {
+	if spec.Dir == "" {
 		return false
 	}
-	d := filepath.Clean(s.Dir)
-	return filepath.Dir(d) == dir && config.ValidName(filepath.Base(d))
+	d := filepath.Clean(spec.Dir)
+	return filepath.Dir(d) == s.Dir && config.ValidName(filepath.Base(d))
 }
 
-// Install copies a plugin folder to a staging copy in the plugins folder
-// dir, tries it, and only then moves it into place as name, an older copy
-// kept aside: finish(true) drops it once the config points at the new one,
+// install copies a plugin folder to a staging copy in Dir, tries it, and
+// only then moves it into place as name, an older copy kept aside:
+// finish(true) drops it once the config points at the new one,
 // finish(false) puts it back. On any failure nothing changes.
-func (s *Set) Install(ctx context.Context, dir, name, src string) (spec config.Server, trial Trial, finish func(ok bool), err error) {
+func (s *Set) install(ctx context.Context, name, src string) (spec config.Server, trial Trial, finish func(ok bool), err error) {
+	dir := s.Dir
 	if src, err = filepath.Abs(src); err != nil {
 		return spec, trial, nil, err
 	}

@@ -114,7 +114,7 @@ func TestSigningInWithAPastedRedirectChecksItsState(t *testing.T) {
 		{"another state", func(string) string { return "forged" }, false},
 	} {
 		c := &Client{Name: "test", Tokens: newTokens()}
-		err := c.Login(context.Background(), "t", pluginapi.ServerSpec{URL: oauthProvider(t)}, nil, func(authURL string) (string, error) {
+		err := c.Login(context.Background(), "t", pluginapi.ServerSpec{URL: oauthProvider(t), Auth: pluginapi.AuthOAuth}, nil, func(authURL string) (string, error) {
 			return "http://127.0.0.1:1/callback?code=c&state=" + url.QueryEscape(tc.state(authURL)), nil
 		})
 		signedIn, _ := c.SignedIn("t")

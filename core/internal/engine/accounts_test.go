@@ -45,7 +45,7 @@ func TestAnAccountOfAnExternalPluginHasItsOwnCredentials(t *testing.T) {
 	if !ok || p.External == nil || p.Description != "Chat" || p.Prepare == "" || !slices.Equal(a.ServerPermissions("chat-work"), []string{"notifications"}) {
 		t.Fatalf("the account isn't the plugin under its own name: %+v", p)
 	}
-	if of, ok := a.Plugins.AccountOf("chat-work"); !ok || of != "chat" {
+	if of, ok := a.Plugins.Accounts["chat-work"]; !ok || of != "chat" {
 		t.Fatalf("AccountOf = %q %v", of, ok)
 	}
 	acct, base := a.Config.MCPServers["chat-work"], a.Config.MCPServers["chat"]
@@ -150,18 +150,18 @@ func TestAddAndRemoveAnAccount(t *testing.T) {
 		"one of a plugin without sign-in": {"files-two", "files"},
 		"a bad name":                      {"Chat", "chat"},
 	} {
-		if err := a.Plugins.AddAccount(a.Layout.Config(), add[0], add[1]); err == nil {
+		if err := a.Plugins.AddAccount(add[0], add[1]); err == nil {
 			t.Errorf("%s added", what)
 		}
 	}
-	if err := a.Plugins.AddAccount(a.Layout.Config(), "chat-work", "chat"); err != nil {
+	if err := a.Plugins.AddAccount("chat-work", "chat"); err != nil {
 		t.Fatal(err)
 	}
 	a = loadAccounts(t, mustRead(t, a.Layout.Config()), store, chatPlugin(), notesPlugin(), plain)
-	if err := a.Plugins.AddAccount(a.Layout.Config(), "chat-more", "chat-work"); err == nil || !strings.Contains(err.Error(), "account of chat") {
+	if err := a.Plugins.AddAccount("chat-more", "chat-work"); err == nil || !strings.Contains(err.Error(), "account of chat") {
 		t.Fatalf("an account of an account: %v", err)
 	}
-	if err := a.Plugins.AddAccount(a.Layout.Config(), "chat-work", "chat"); err == nil {
+	if err := a.Plugins.AddAccount("chat-work", "chat"); err == nil {
 		t.Fatal("added twice")
 	}
 	// Both signed in, each with its own app and tokens.
@@ -173,7 +173,7 @@ func TestAddAndRemoveAnAccount(t *testing.T) {
 	_ = store.Set("oauth/chat", "{}")
 	_ = store.Set("oauth/chat-work", "{}")
 
-	if err := a.RemoveAccount("chat-work"); err != nil {
+	if _, _, err := a.Plugins.Remove("chat-work", a.Forget); err != nil {
 		t.Fatal(err)
 	}
 	for _, s := range acct.Secrets {
@@ -190,7 +190,7 @@ func TestAddAndRemoveAnAccount(t *testing.T) {
 		}
 	}
 	a = loadAccounts(t, mustRead(t, a.Layout.Config()), store, chatPlugin(), notesPlugin(), plain)
-	if _, ok := a.Plugins.AccountOf("chat-work"); ok {
+	if _, ok := a.Plugins.Accounts["chat-work"]; ok {
 		t.Fatal("still an account")
 	}
 }

@@ -63,19 +63,14 @@ type Client struct {
 }
 
 // Connect opens a session to the server name, without user interaction
-// (sign in to a remote one with Login first).
+// (sign in to a remote one with Login first); spec's Auth is oauth for an
+// OAuth sign-in, never left to its default.
 func (c *Client) Connect(ctx context.Context, name string, spec pluginapi.ServerSpec) (*Session, error) {
 	if spec.URL == "" {
-		cmd := exec.Command(spec.Command, spec.Args...)
-		cmd.Dir = spec.Dir
-		cmd.Env = os.Environ()
-		for k, v := range spec.Env {
-			cmd.Env = append(cmd.Env, k+"="+v)
-		}
-		return c.connect(ctx, name, &sdk.CommandTransport{Command: cmd})
+		return c.connect(ctx, name, &sdk.CommandTransport{Command: command(spec)})
 	}
 	var handler auth.OAuthHandler
-	if OAuth(spec) {
+	if spec.Auth == pluginapi.AuthOAuth {
 		h, err := c.unattendedAuth(name, spec)
 		if err != nil {
 			return nil, err
@@ -98,10 +93,15 @@ func (c *Client) Serve(ctx context.Context, name string, srv *sdk.Server) (*Sess
 	return c.connect(ctx, name, clientT)
 }
 
-// OAuth is whether a server signs in with OAuth: a remote one, unless it
-// says otherwise.
-func OAuth(s pluginapi.ServerSpec) bool {
-	return s.URL != "" && (s.Auth == "" || s.Auth == pluginapi.AuthOAuth)
+// command is a local server's command: spec's environment added to ours.
+func command(spec pluginapi.ServerSpec) *exec.Cmd {
+	cmd := exec.Command(spec.Command, spec.Args...)
+	cmd.Dir = spec.Dir
+	cmd.Env = os.Environ()
+	for k, v := range spec.Env {
+		cmd.Env = append(cmd.Env, k+"="+v)
+	}
+	return cmd
 }
 
 // remoteTransport builds the transport for a remote server: streamable HTTP or

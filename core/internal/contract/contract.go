@@ -357,9 +357,10 @@ func openAPISchema(v any) any {
 	return m
 }
 
-// componentName prefixes run-status types so their names read on their own
-// (runstatus.Status → RunStatus, runstatus.Run → RunStatusRun), and keep
-// those of types that moved package (loginitems.Status → LoginItemsOutput).
+// componentName prefixes run-status and plugins types so their names read
+// on their own (runstatus.Status → RunStatus, runstatus.Run → RunStatusRun,
+// plugins.Trial → PluginTrial), and keep those of types that moved package
+// (loginitems.Status → LoginItemsOutput).
 func componentName(t reflect.Type) string {
 	if strings.HasSuffix(t.PkgPath(), "/runstatus") {
 		return "RunStatus" + strings.TrimPrefix(t.Name(), "Status")
@@ -369,6 +370,9 @@ func componentName(t reflect.Type) string {
 	}
 	if strings.HasSuffix(t.PkgPath(), "/loginitems") && t.Name() == "Status" {
 		return "LoginItemsOutput"
+	}
+	if strings.HasSuffix(t.PkgPath(), "/plugins") {
+		return "Plugin" + t.Name()
 	}
 	return t.Name()
 }
@@ -401,7 +405,12 @@ func goComments() (map[string]string, error) {
 	// unresolved.
 	comments := make(map[string]string, len(r.CommentMap))
 	for k, v := range r.CommentMap {
-		comments[gopath.Clean(strings.ReplaceAll(k, `\`, "/"))] = v
+		k = gopath.Clean(strings.ReplaceAll(k, `\`, "/"))
+		// plugins' types are Plugin<Name> (componentName), in their descriptions too.
+		if t, ok := strings.CutPrefix(k, module+"/internal/plugins."); ok && !strings.Contains(t, ".") && strings.HasPrefix(v, t+" ") {
+			v = "Plugin" + v
+		}
+		comments[k] = v
 	}
 	return comments, nil
 }

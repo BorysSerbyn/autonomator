@@ -53,7 +53,7 @@ func Load(path string, list []pluginapi.Plugin, secrets secrets.Store) (*App, er
 	if err != nil {
 		return nil, err
 	}
-	set, err := plugins.New(&cfg, list, secrets, product.Command, product.Version, files.Locks())
+	set, err := plugins.New(&cfg, list, secrets, path, files.Plugins(), files.Locks())
 	if err != nil {
 		return nil, err
 	}

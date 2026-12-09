@@ -200,7 +200,7 @@ const loginTimeout = 10 * time.Minute
 // pre-registered app's credentials are creds (nil registers the app).
 func (c *Client) Login(ctx context.Context, name string, srv pluginapi.ServerSpec, creds *oauthex.ClientCredentials,
 	signIn func(string) (string, error)) error {
-	if !OAuth(srv) {
+	if srv.Auth != pluginapi.AuthOAuth {
 		return fmt.Errorf("%s doesn't use OAuth sign-in", name)
 	}
 	port := 0

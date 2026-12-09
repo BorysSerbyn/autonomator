@@ -28,13 +28,13 @@ type fakeApps struct {
 	broken  bool
 }
 
-func useFakeApps(t *testing.T) *fakeApps {
+func useFakeApps(a *App) *fakeApps {
 	f := &fakeApps{running: map[string]bool{}}
-	undo := plugins.SetAppsForTests(func(p string) bool {
+	a.Plugins.Apps = plugins.Apps{StartWait: 300 * time.Millisecond, Running: func(p string) bool {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		return f.running[p]
-	}, func(path string) error {
+	}, Open: func(path string) error {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		f.opened = append(f.opened, path)
@@ -42,8 +42,7 @@ func useFakeApps(t *testing.T) *fakeApps {
 			f.running[strings.TrimSuffix(filepath.Base(path), ".app")] = true
 		}
 		return nil
-	})
-	t.Cleanup(undo)
+	}}
 	return f
 }
 
@@ -92,8 +91,8 @@ func appStep(t *testing.T, a *App) *SetupStep {
 // An app a plugin needs is a setup step while routines use the plugin
 // (through another plugin too): done while it runs.
 func TestAppsPluginsNeedAreASetupStep(t *testing.T) {
-	apps := useFakeApps(t)
 	a, _ := bridgeApp(t)
+	apps := useFakeApps(a)
 	if st := appStep(t, a); st != nil {
 		t.Fatalf("a step with nothing using it: %+v", st)
 	}
@@ -115,8 +114,8 @@ func TestAppsPluginsNeedAreASetupStep(t *testing.T) {
 // Connecting to a plugin that needs an app opens it first; one that isn't
 // installed, or doesn't start, fails the connect at once, saying so.
 func TestConnectingOpensTheAppFirst(t *testing.T) {
-	apps := useFakeApps(t)
 	a, app := bridgeApp(t)
+	apps := useFakeApps(a)
 	s, err := a.Plugins.Connect(context.Background(), "bridge")
 	if err != nil {
 		t.Fatal(err)
@@ -148,8 +147,8 @@ func TestConnectingOpensTheAppFirst(t *testing.T) {
 // for one that's off, tries again only after a while, and not at all with
 // plugins.open-apps off.
 func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
-	apps := useFakeApps(t)
 	a, app := bridgeApp(t)
+	apps := useFakeApps(a)
 	x := writePrompt(t, a, "standup", "autonomator.servers: [calendar]\n")
 	set := func(key, value string) {
 		t.Helper()
@@ -194,7 +193,6 @@ func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
 // routines that allow one of them; `plugins open-app` takes its name, and
 // connecting to the plugin doesn't open it.
 func TestAnAppForSomeToolsIsNeededOnlyByThem(t *testing.T) {
-	apps := useFakeApps(t)
 	bridge := pluginapi.App{Name: "Bridge", Path: filepath.Join(t.TempDir(), "Bridge.app"), Process: "Bridge"}
 	mail := pluginapi.App{Name: "Mail", Path: filepath.Join(t.TempDir(), "Mail.app"), Process: "Mail", Tools: []string{"mail_search"}}
 	for _, p := range []string{bridge.Path, mail.Path} {
@@ -207,6 +205,7 @@ func TestAnAppForSomeToolsIsNeededOnlyByThem(t *testing.T) {
 			return sdk.NewServer(&sdk.Implementation{Name: "bridge"}, nil), nil
 		},
 	}})
+	apps := useFakeApps(a)
 	steps := func() map[string]SetupStep {
 		out, err := a.Setup()
 		if err != nil {

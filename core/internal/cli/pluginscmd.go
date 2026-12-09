@@ -3,8 +3,6 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"text/tabwriter"
@@ -13,7 +11,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
-	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
@@ -70,10 +67,10 @@ func newPluginsCmd() *cobra.Command {
 					row.Kind, row.Endpoint = endpoint(a.Config.MCPServers[p.Name])
 				}
 				if p.App != nil {
-					row.App = &PluginApp{Name: p.App.Name, Running: plugins.AppRunning(*p.App), Tools: p.App.Tools}
+					row.App = &PluginApp{Name: p.App.Name, Running: a.Plugins.Apps.AppRunning(*p.App), Tools: p.App.Tools}
 				}
 				for _, app := range p.Apps {
-					row.Apps = append(row.Apps, PluginApp{Name: app.Name, Running: plugins.AppRunning(app), Tools: app.Tools})
+					row.Apps = append(row.Apps, PluginApp{Name: app.Name, Running: a.Plugins.Apps.AppRunning(app), Tools: app.Tools})
 				}
 				rows = append(rows, row)
 			}
@@ -120,7 +117,7 @@ type PluginChange struct {
 	// account of.
 	AccountOf string `json:"accountOf,omitempty"`
 	// Trial is what trying it found (adds only).
-	Trial *PluginTrial `json:"trial,omitempty"`
+	Trial *plugins.Trial `json:"trial,omitempty"`
 }
 
 func newPluginsAddCmd() *cobra.Command {
@@ -154,70 +151,25 @@ func newPluginsAddCmd() *cobra.Command {
 				if countSet(cmd, "url", "command", "arg", "env", "auth", "transport", "header", "scope", "dir", "description", "permission", "replace") > 0 {
 					return errors.New("--account-of takes everything from the plugin it's an account of; don't combine it with other flags")
 				}
-				if err := a.Plugins.AddAccount(a.Layout.Config(), name, accountOf); err != nil {
+				if err := a.Plugins.AddAccount(name, accountOf); err != nil {
 					return err
 				}
 				out := PluginChange{Plugin: name, AccountOf: accountOf, SignIn: product.Command + " auth login " + name}
 				return emit(cmd, out, fmt.Sprintf("Added %s, an account of %s.\nSign in with its own credentials: %s\nThen: "+product.Command+" plugins check %s", name, accountOf, out.SignIn, name))
 			}
-			if of, ok := a.Plugins.AccountOf(name); ok {
-				return fmt.Errorf("%q is an account of %s; choose another name", name, of)
-			}
-			if !config.ValidName(name) {
-				return fmt.Errorf("%q can't name a plugin: lowercase letters, digits and dashes", name)
-			}
-			if _, ok := a.Plugins.InProcess(name); ok {
-				return fmt.Errorf("%q is a built-in plugin; choose another name", name)
-			}
-			prev, exists := a.Config.MCPServers[name]
-			if exists && !replace {
-				return fmt.Errorf("%q already exists; use --replace to replace it", name)
-			}
-			if c := spec.Command; c != "" && strings.ContainsAny(c, plugins.PathSeparators) && !filepath.IsAbs(c) {
-				return fmt.Errorf("--command %q: use an absolute path (it runs from the scheduler, not from here)", c)
-			}
-			fmt.Fprintf(cmd.ErrOrStderr(), "Trying %s: starting it, MCP handshake, listing its tools…\n", name)
-			var trial PluginTrial
-			finish := func(bool) {}
-			server := config.Server{Permissions: perms}
-			if server.Permissions, err = permissions.Check("--permission", perms); err != nil {
+			if spec.Env, err = keyValues("--env", env); err != nil {
 				return err
 			}
-			if dir != "" {
-				if spec.URL != "" || spec.Command != "" || len(spec.Args)+len(env)+len(headers)+len(perms) > 0 {
-					return errors.New("--dir takes everything from the folder's plugin.yaml; don't combine it with --url, --command, --arg, --env, --header or --permission")
-				}
-				var t plugins.Trial
-				if server, t, finish, err = a.Plugins.Install(cmd.Context(), a.Layout.Plugins(), name, dir); err != nil {
-					return err
-				}
-				trial, _ = trialOf(t, nil)
-				spec = server.ServerSpec
-			} else {
-				if spec.Env, err = keyValues("--env", env); err != nil {
-					return err
-				}
-				if spec.Headers, err = keyValues("--header", headers); err != nil {
-					return err
-				}
-				if err := config.ValidateServer(name, spec); err != nil {
-					return err
-				}
-				if trial, err = trialOf(a.Plugins.Try(cmd.Context(), name, &spec, false)); err != nil {
-					return fmt.Errorf("trial failed, nothing added: %w", err)
-				}
-			}
-			server.ServerSpec = spec
-			if err := config.SetServer(a.Layout.Config(), name, server); err != nil {
-				finish(false)
+			if spec.Headers, err = keyValues("--header", headers); err != nil {
 				return err
 			}
-			finish(true)
-			// A replaced plugin folder the new definition no longer uses.
-			if exists && plugins.Managed(a.Layout.Plugins(), prev) && filepath.Clean(prev.Dir) != filepath.Clean(spec.Dir) {
-				_ = os.RemoveAll(prev.Dir)
+			server, trial, err := a.Plugins.Add(cmd.Context(), name, spec, perms, dir, replace, func() {
+				fmt.Fprintf(cmd.ErrOrStderr(), "Trying %s: starting it, MCP handshake, listing its tools…\n", name)
+			})
+			if err != nil {
+				return err
 			}
-			kind, ep := endpoint(spec)
+			kind, ep := endpoint(server.ServerSpec)
 			out := PluginChange{Plugin: name, Kind: kind, Endpoint: ep, Trial: &trial}
 			if trial.NeedsSignIn {
 				out.SignIn = product.Command + " auth login " + name
@@ -291,45 +243,17 @@ func newPluginsRemoveCmd() *cobra.Command {
 		Args: cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			name := args[0]
-			if of, ok := a.Plugins.AccountOf(name); ok {
-				if err := a.RemoveAccount(name); err != nil {
-					return err
-				}
-				return emit(cmd, PluginChange{Plugin: name, AccountOf: of}, fmt.Sprintf("Removed %s, an account of %s, and its credentials.", name, of))
-			}
-			p, bundled := a.Plugins.Find(name)
-			if bundled && p.InProcess != nil {
-				return fmt.Errorf("%q is a built-in plugin; it can't be removed", name)
-			}
-			if accts := a.Plugins.AccountsOf(name); len(accts) > 0 && !bundled {
-				return fmt.Errorf("%s has accounts (%s): remove them first", name, strings.Join(accts, ", "))
-			}
-			spec := a.Config.MCPServers[name]
-			removed, err := config.RemoveServer(a.Layout.Config(), name)
+			of, preset, err := a.Plugins.Remove(name, a.Forget)
 			if err != nil {
 				return err
 			}
-			// Only once it's out of config: credentials and its folder.
-			if removed && !bundled {
-				if err := logout(a, name); err != nil {
-					return fmt.Errorf("removed %s, but couldn't forget its credentials: %w", name, err)
-				}
-			}
-			if removed && plugins.Managed(a.Layout.Plugins(), spec) {
-				if err := os.RemoveAll(spec.Dir); err != nil {
-					return fmt.Errorf("removed %s, but not its folder: %w", name, err)
-				}
-			}
-			if !removed {
-				if bundled {
-					return fmt.Errorf("%q is a built-in preset, not added in config; it can't be removed", name)
-				}
-				return fmt.Errorf("no plugin %q in config", name)
+			if of != "" {
+				return emit(cmd, PluginChange{Plugin: name, AccountOf: of}, fmt.Sprintf("Removed %s, an account of %s, and its credentials.", name, of))
 			}
 			out := PluginChange{Plugin: name}
 			msg := fmt.Sprintf("Removed %s.", name)
-			if bundled && p.External != nil {
-				out.Kind, out.Endpoint = endpoint(*p.External)
+			if preset != nil {
+				out.Kind, out.Endpoint = endpoint(*preset)
 				msg = fmt.Sprintf("Removed the config override of %s; the built-in preset applies again.", name)
 			}
 			return emit(cmd, out, msg)
@@ -373,7 +297,7 @@ func newPluginsOpenAppCmd() *cobra.Command {
 			if !ok {
 				return fmt.Errorf("%s needs no app running (or isn't a plugin: `%s plugins list`)", args[0], product.Command)
 			}
-			if err := plugins.OpenApp(cmd.Context(), app); err != nil {
+			if err := a.Plugins.Apps.OpenApp(cmd.Context(), app); err != nil {
 				return err
 			}
 			return emit(cmd, OpenAppOutput{Plugin: plugin, App: app.Name, Running: true}, app.Name+" is running.")
@@ -383,40 +307,13 @@ func newPluginsOpenAppCmd() *cobra.Command {
 	return cmd
 }
 
-// PluginTool is one of a plugin's tools, as a routine would see it.
-type PluginTool struct {
-	Name string `json:"name"`
-	// ReadOnly tools run in dry runs; the others are writes (intercepted).
-	ReadOnly bool `json:"readOnly"`
-	// Annotated is whether the tool declares annotations (readOnlyHint) at all.
-	Annotated bool `json:"annotated"`
-}
-
-// PluginTrial is what trying a plugin found.
-type PluginTrial struct {
-	Tools []PluginTool `json:"tools,omitempty"`
-	// NeedsSignIn means it couldn't be tried further without credentials
-	// (`auth login <name>`, then `plugins check <name>`).
-	NeedsSignIn bool     `json:"needsSignIn,omitempty"`
-	Warnings    []string `json:"warnings,omitempty"`
-}
-
-// trialOf is a plugin's trial (plugins.Set.Try) as the commands' output says it.
-func trialOf(t plugins.Trial, err error) (PluginTrial, error) {
-	out := PluginTrial{NeedsSignIn: t.NeedsSignIn, Warnings: t.Warnings}
-	for _, x := range t.Tools {
-		out.Tools = append(out.Tools, PluginTool(x))
-	}
-	return out, err
-}
-
 // PluginCheck is one row of `plugins check --json`.
 type PluginCheck struct {
 	Plugin string `json:"plugin"`
 	OK     bool   `json:"ok"`
 	// Problem is why routines couldn't use it (doesn't start, not signed in, bad tools).
 	Problem string `json:"problem,omitempty"`
-	PluginTrial
+	plugins.Trial
 }
 
 func newPluginsCheckCmd() *cobra.Command {
@@ -454,7 +351,7 @@ func newPluginsCheckCmd() *cobra.Command {
 				case !configured && !inProcess:
 					row.Problem = "no such plugin"
 				default:
-					row.PluginTrial, err = trialOf(a.Plugins.Try(cmd.Context(), name, nil, configured && plugins.Managed(a.Layout.Plugins(), spec)))
+					row.Trial, err = a.Plugins.Try(cmd.Context(), name, nil, configured && a.Plugins.Managed(spec))
 					switch {
 					case err != nil:
 						row.Problem = err.Error()
@@ -482,7 +379,7 @@ func newPluginsCheckCmd() *cobra.Command {
 }
 
 // toolSummary is "3 tools: 2 read-only, 1 write".
-func toolSummary(tools []PluginTool) string {
+func toolSummary(tools []plugins.Tool) string {
 	ro := 0
 	for _, t := range tools {
 		if t.ReadOnly {

@@ -175,7 +175,7 @@ func TestConcurrentRefreshesShareOneRotation(t *testing.T) {
 }
 
 func TestConnectWithoutStoredAuthNeedsReauth(t *testing.T) {
-	_, err := (&Client{Tokens: newTokens()}).Connect(context.Background(), "remote", pluginapi.ServerSpec{URL: "https://example.com/mcp"})
+	_, err := (&Client{Tokens: newTokens()}).Connect(context.Background(), "remote", pluginapi.ServerSpec{URL: "https://example.com/mcp", Auth: pluginapi.AuthOAuth})
 	var nr *NeedsReauthError
 	if !errors.As(err, &nr) || nr.Server != "remote" {
 		t.Fatalf("err = %v, want NeedsReauthError for remote", err)

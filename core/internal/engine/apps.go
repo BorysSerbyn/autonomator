@@ -8,7 +8,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
@@ -132,11 +131,11 @@ func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) {
 		k.tried = map[string]time.Time{}
 	}
 	for _, n := range apps {
-		if !n.on || plugins.AppRunning(n.App) || now.Sub(k.tried[n.Name]) < appRetry {
+		if !n.on || a.Plugins.Apps.AppRunning(n.App) || now.Sub(k.tried[n.Name]) < appRetry {
 			continue
 		}
 		k.tried[n.Name] = now
-		if err := plugins.OpenApp(ctx, n.App); err != nil {
+		if err := a.Plugins.Apps.OpenApp(ctx, n.App); err != nil {
 			logf("apps: %v", err)
 			continue
 		}
@@ -153,7 +152,7 @@ func (a *App) appSteps() ([]SetupStep, error) {
 	}
 	steps := make([]SetupStep, 0, len(apps))
 	for _, n := range apps {
-		running := plugins.AppRunning(n.App)
+		running := a.Plugins.Apps.AppRunning(n.App)
 		who := strings.Join(n.Users, ", ")
 		// What `plugins open-app` takes: the plugin, for its first app;
 		// another app by its name.
