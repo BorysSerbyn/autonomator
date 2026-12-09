@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,6 +17,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
+
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 func hookFiles(t *testing.T, file, source, exe, body string) string {
@@ -211,9 +214,6 @@ func TestHooksOverMCP(t *testing.T) {
 			t.Errorf("missing tool %s", name)
 		}
 	}
-	if argv, _, _ := tools["watchers_show"].argv("/c.yaml", map[string]any{"stream": "cal"}); !strings.Contains(strings.Join(argv, " "), "streams show --json -- cal") {
-		t.Errorf("watchers_show runs %v", argv)
-	}
 	for _, name := range []string{"hooks_add", "hooks_update", "hooks_trust", "streams_add", "streams_update", "streams_trust", "watchers_add", "watchers_update", "watchers_trust"} {
 		if _, ok := tools[name]; ok {
 			t.Errorf("%s is served over MCP", name)
@@ -226,6 +226,34 @@ func TestHooksOverMCP(t *testing.T) {
 	argv, stdin, _ := tools["hooks_fire"].argv("/c.yaml", map[string]any{"hook": "x", "event_json": `{"id":"1","type":"t"}`})
 	if !strings.Contains(strings.Join(argv, " "), "--event=-") || !strings.Contains(stdin, `"id":"1"`) {
 		t.Fatalf("hooks_fire's event isn't sent on stdin: %v %q", argv, stdin)
+	}
+}
+
+func TestStreamsAnswerOverMCPByTheirFormerNames(t *testing.T) {
+	s := testServer(t, true)
+	srv, err := s.build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	ct, st := sdk.NewInMemoryTransports()
+	if _, err := srv.Connect(ctx, st, nil); err != nil {
+		t.Fatal(err)
+	}
+	cs, err := sdk.NewClient(&sdk.Implementation{Name: "test"}, nil).Connect(ctx, ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cs.Close()
+	for name, args := range map[string]map[string]any{"watchers_list": nil, "watchers_show": {"watcher": "cal"}} {
+		res, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: name, Arguments: args})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if text := resultText(res); name == "watchers_list" && (res.IsError || strings.TrimSpace(text) != "[]") ||
+			name == "watchers_show" && (!res.IsError || !strings.Contains(text, `"cal"`)) {
+			t.Errorf("%s: %v %s", name, res.IsError, text)
+		}
 	}
 }
 

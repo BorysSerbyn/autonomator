@@ -1,7 +1,6 @@
 package notifications
 
 import (
-	"cmp"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -13,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/former"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 )
@@ -74,16 +75,7 @@ func (n Notification) Source() string {
 
 func (n *Notification) UnmarshalJSON(b []byte) error {
 	type plain Notification
-	var v struct {
-		plain
-		Watcher string `json:"watcher"`
-	}
-	if err := json.Unmarshal(b, &v); err != nil {
-		return err
-	}
-	*n = Notification(v.plain)
-	n.Stream = cmp.Or(n.Stream, v.Watcher)
-	return nil
+	return former.Unmarshal(b, (*plain)(n))
 }
 
 func (l *ListedNotification) UnmarshalJSON(b []byte) error {

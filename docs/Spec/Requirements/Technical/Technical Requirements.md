@@ -58,7 +58,7 @@ Back to [[Home]]. See also [[Spec/Requirements/Functional/Functional Requirement
 | `reports/` | Readable run reports |
 | `locks/`, `run.lock`, `edit.lock`, `daemon.lock`, `stop/` | Cross-process locks and stop requests |
 
-- **Former streams' paths**: an install from before streams has `watchers/`, `watcher-data/` and `watcher-state.json`; loading the app moves each to its stream name (`engine.Layout.MoveFormerPaths`; a folder that's in both keeps the new one's entries), and the daemon does it at start, logging what it couldn't. The state file's `watchers` key is read as `streams`
+- **Former streams' paths**: an install from before streams has `watchers/`, `watcher-data/` and `watcher-state.json`; loading the app or its settings moves each to its stream name (`engine.Layout.MoveFormerPaths`; a folder that's in both keeps the new one's entries, the state file the one saved last), and the daemon does it at start, logging what it couldn't; `doctor` warns of what's left (area `data`). The state file's `watchers` key is read as `streams`. Former keys and values in JSON (`watcher`, `watcherProblem`, `withWatcher`, `watchers`; kind `watcher`, action `show-watcher`, mode `stream`) are read as current ones wherever the app decodes its own records or a remote's output (`former.Unmarshal`). `trust.json` writes each stream's approval under `watcher` too, so a version from before streams still finds it trusted
 - **Files are written atomically**, and shared state written during runs has one writer per file
 
 ## Frontends and the contract

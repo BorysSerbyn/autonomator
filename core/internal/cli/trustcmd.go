@@ -8,6 +8,8 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/former"
+
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
@@ -44,7 +46,7 @@ type StreamTrust struct {
 	Trusted     bool                 `json:"trusted"`
 	Untrusted   string               `json:"untrusted,omitempty" desc:"Untrusted says why not (no such stream, not trusted yet, changed)."`
 	Description string               `json:"description,omitempty" desc:"Description, Mode and Program are what it is and runs (absent when\nthere's no such stream): its executable by checksum, its arguments\nand secrets, each stored or not."`
-	Mode        string               `json:"mode,omitempty" jsonschema:"enum=poll,enum=live"`
+	Mode        former.StreamMode    `json:"mode,omitempty" jsonschema:"enum=poll,enum=live"`
 	Program     *ProgramInfo         `json:"program,omitempty"`
 	Events      []engine.StreamEvent `json:"events,omitempty" desc:"Events are the events it declares it prints, which trusting it\ncovers (absent: it declares none, and may print any type)."`
 	Changes     []string             `json:"changes,omitempty" desc:"Changes since it was last trusted (empty for a first trust)."`
@@ -374,7 +376,7 @@ func hookStream(a *engine.App, name string) *StreamTrust {
 	r := a.HookStreamReview(name)
 	wt := &StreamTrust{Name: name, Trusted: r.Trusted, Untrusted: r.Untrusted, Changes: r.Changes, review: &r}
 	if w := r.Stream; w != nil {
-		wt.Description, wt.Mode, wt.Program = w.Description, w.Mode, programInfo(a, w.Program)
+		wt.Description, wt.Mode, wt.Program = w.Description, former.StreamMode(w.Mode), programInfo(a, w.Program)
 		if w.Declared() {
 			wt.Events = engine.StreamEvents(*w, nil)
 		}

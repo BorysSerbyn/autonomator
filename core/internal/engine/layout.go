@@ -40,16 +40,38 @@ func (l Layout) StreamData(stream string) string { return l.in("stream-data", st
 
 func (l Layout) StreamState() string { return l.in("stream-state.json") }
 
+func (l Layout) formerPaths() [][2]string {
+	return [][2]string{
+		{streams.FormerDir(l.Data()), l.Streams()},
+		{l.in("watcher-data"), l.in("stream-data")},
+		{l.in("watcher-state.json"), l.StreamState()},
+	}
+}
+
 func (l Layout) MoveFormerPaths() error {
 	var errs []error
-	for former, now := range map[string]string{
-		streams.FormerDir(l.Data()): l.Streams(),
-		l.in("watcher-data"):        l.in("stream-data"),
-		l.in("watcher-state.json"):  l.StreamState(),
-	} {
-		errs = append(errs, move(former, now))
+	for _, p := range l.formerPaths() {
+		errs = append(errs, move(p[0], p[1]))
 	}
 	return errors.Join(errs...)
+}
+
+type LeftOver struct{ Former, Kept string }
+
+func (l Layout) FormerPathsLeft() []LeftOver {
+	var left []LeftOver
+	for _, p := range l.formerPaths() {
+		entries, err := os.ReadDir(p[0])
+		switch {
+		case err == nil:
+			for _, e := range entries {
+				left = append(left, LeftOver{filepath.Join(p[0], e.Name()), filepath.Join(p[1], e.Name())})
+			}
+		case exists(p[0]):
+			left = append(left, LeftOver{p[0], p[1]})
+		}
+	}
+	return left
 }
 
 func move(from, to string) error {
@@ -60,10 +82,16 @@ func move(from, to string) error {
 	if err != nil {
 		return err
 	}
-	if !exists(to) {
+	kept, err := os.Lstat(to)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
 		return os.Rename(from, to)
-	}
-	if !info.IsDir() {
+	case err != nil:
+		return err
+	case !info.IsDir():
+		if info.ModTime().After(kept.ModTime()) {
+			return os.Rename(from, to)
+		}
 		return nil
 	}
 	entries, err := os.ReadDir(from)

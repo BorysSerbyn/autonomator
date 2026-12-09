@@ -223,9 +223,6 @@ func (p *program) notify(a *App, rc runContext, lines []string) (notified, probl
 
 func eventFile(ev occurrence.Observed) (string, error) {
 	m := ev.Map()
-	if ev.Stream != "" {
-		m["watcher"] = ev.Stream
-	}
 	b, err := json.Marshal(m)
 	if err != nil {
 		return "", err

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/former"
+
 	"go.yaml.in/yaml/v3"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -19,9 +21,8 @@ const (
 )
 
 const (
-	ModePoll       = "poll"
-	ModeLive       = "live"
-	formerModeLive = "stream"
+	ModePoll = "poll"
+	ModeLive = "live"
 )
 
 const (
@@ -130,13 +131,6 @@ var Fields = []programs.Field{
 	programs.PermissionsField,
 }
 
-func CurrentMode(mode string) string {
-	if mode == formerModeLive {
-		return ModeLive
-	}
-	return mode
-}
-
 func ValidName(name string) bool { return programs.ValidName(name) }
 
 func Parse(name, source string) (Stream, error) {
@@ -153,7 +147,7 @@ func Parse(name, source string) (Stream, error) {
 	if f.Events.set && len(f.Events.events) == 0 {
 		return Stream{}, fmt.Errorf("%s: events: list each event type it prints with its label, or leave events out", DescriptionFile)
 	}
-	w := Stream{Name: name, Description: f.Description, Mode: CurrentMode(f.Mode), Interval: DefaultInterval, Timeout: DefaultTimeout,
+	w := Stream{Name: name, Description: f.Description, Mode: former.Mode(f.Mode), Interval: DefaultInterval, Timeout: DefaultTimeout,
 		Events: f.Events.events, Source: source}
 	switch w.Mode {
 	case ModePoll:

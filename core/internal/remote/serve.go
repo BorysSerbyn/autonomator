@@ -2,7 +2,6 @@ package remote
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -142,11 +141,9 @@ func (s *Server) respond(res Response) error {
 	return err
 }
 
-var formerCommands = map[string]string{"watchers list": "streams list", "watchers show": "streams show"}
-
 func (s *Server) answer(ctx context.Context, req Request) Response {
 	res := Response{ID: req.ID, ExitCode: 1}
-	req.Command = cmp.Or(formerCommands[req.Command], req.Command)
+	req = current(req)
 	if req.Command == WindowCommand && !s.ReadOnly {
 		out, err := s.window()
 		if err != nil {

@@ -18,7 +18,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 const annRemote = "remote"
@@ -336,7 +335,6 @@ func qualify(o origin, v any) {
 		}
 	case *StreamInfo:
 		o.of(&v.Name)
-		v.Mode = streams.CurrentMode(v.Mode)
 		v.Path = ""
 		o.names(v.Hooks)
 		for i := range v.Events {

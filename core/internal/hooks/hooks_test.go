@@ -54,6 +54,9 @@ func TestParse(t *testing.T) {
 	if h, err := Parse("triage", "x.prompt", "---\nautonomator.on.stream: inbox\n---\nGo."); err != nil || h.On.Stream != "inbox" || h.On.Type != "" {
 		t.Fatalf("dotted on: %+v %v", h, err)
 	}
+	if h, err := Parse("triage", "x.prompt", "---\nautonomator.on: {watcher: inbox}\n---\nGo."); err != nil || h.On.Stream != "inbox" || h.On.Watcher != "" {
+		t.Fatalf("on by its former name: %+v %v", h.On, err)
+	}
 	if !(On{Stream: "w"}).Matches("anything") || (On{Stream: "w", Type: "a"}).Matches("b") {
 		t.Fatal("matching")
 	}
@@ -81,6 +84,7 @@ func TestParseRefuses(t *testing.T) {
 		"prompt bad batch":   {"x.prompt", "---\nautonomator.on: {stream: w}\nautonomator.batch: often\n---\nGo.", "batch"},
 		"a bad permission":   {DescriptionFile, "executable: ./act\nwrites: false\non: {stream: w}\npermissions: [keys]\n", `unknown permission "keys"`},
 		"neither kind":       {"hook.txt", "Go.", "can't tell"},
+		"two streams":        {DescriptionFile, "executable: ./act\nwrites: false\non: {stream: a, watcher: b}\n", "name two streams"},
 		"prompt permissions": {"x.prompt", "---\nautonomator.on: {stream: w}\nautonomator.permissions: [notifications]\n---\nGo.", "has no autonomator.permissions"},
 	} {
 		if _, err := Parse("h", c.path, c.src); err == nil || !strings.Contains(err.Error(), c.want) {

@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/former"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -37,11 +39,7 @@ func (o On) MarshalJSON() ([]byte, error) {
 
 func (o *On) UnmarshalJSON(b []byte) error {
 	type plain On
-	if err := json.Unmarshal(b, (*plain)(o)); err != nil {
-		return err
-	}
-	o.current()
-	return nil
+	return former.Unmarshal(b, (*plain)(o))
 }
 
 func (o *On) current() {
@@ -63,13 +61,15 @@ func (o On) String() string {
 func (o On) When() string { return "When " + o.String() }
 
 func (o On) check(file string) error {
-	switch {
-	case o.Stream != "" && o.Watcher != "" && o.Stream != o.Watcher:
+	if o.Stream != "" && o.Watcher != "" && o.Stream != o.Watcher {
 		return fmt.Errorf("%s: on.stream and on.watcher (its former name) name two streams: give on.stream alone", file)
-	case cmp.Or(o.Stream, o.Watcher) == "":
+	}
+	o.current()
+	switch {
+	case o.Stream == "":
 		return fmt.Errorf("%s: on.stream is required: the stream whose events it acts on", file)
-	case !streams.ValidName(cmp.Or(o.Stream, o.Watcher)):
-		return fmt.Errorf("%s: on.stream %q isn't a stream's name", file, cmp.Or(o.Stream, o.Watcher))
+	case !streams.ValidName(o.Stream):
+		return fmt.Errorf("%s: on.stream %q isn't a stream's name", file, o.Stream)
 	case o.Type != "" && !streams.ValidType(o.Type):
 		return fmt.Errorf("%s: on.type %q: letters, digits and . _ : / -, like meeting.started", file, o.Type)
 	}
@@ -200,7 +200,7 @@ func parsePrompt(name, path, source string) (Hook, error) {
 			return Hook{}, fmt.Errorf("%s.on.%s: want text", routines.Namespace, k)
 		case k == "stream":
 			h.On.Stream = s
-		case k == "watcher":
+		case k == former.Stream:
 			h.On.Watcher = s
 		case k == "type":
 			h.On.Type = s

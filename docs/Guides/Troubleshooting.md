@@ -72,4 +72,12 @@ To send the logs another way, **Export Logs…** (or `autono routines logs <name
 - **Windows: no tray icon**: it's in the taskbar's overflow (`^`) until you drag it out (or Settings › Personalization › Taskbar › Other system tray icons). Not running at all: start **Autonomator** from the Start menu, and check Task Manager › Startup apps has it on
 - **Windows: screens open as text in a terminal**: the window couldn't open, usually for want of OpenGL (a graphics driver; on Windows on Arm, the GPU driver's, or Microsoft's OpenCL and OpenGL Compatibility Pack). `frontend.log` says why
 - **Windows: no notifications**: check Settings › System › Notifications allows **Autonomator** and that Do not disturb is off; `frontend.log` names a toast that couldn't be shown
+- **Going back to a version from before streams** (which called them watchers): it finds none, and says nothing about it. Quit the app, then in the data folder:
+  ```sh
+  mv streams watchers
+  mv stream-data watcher-data
+  mv stream-state.json watcher-state.json
+  sed -i.bak 's/^  streams\./  watchers./' config.yaml
+  ```
+  Streams and hooks from before the update work as they did, still trusted (trust is kept under both names). One added since has a `stream.yaml` with `mode: live`, or a hook with `on: {stream: …}`, which the older version doesn't read: rename the file `watcher.yaml`, write `mode: stream` and `on: {watcher: …}`, and trust them again. Updating again moves everything back by itself
 - **Windows: a sign-in can't be kept** ("A specified logon session does not exist"): Credential Manager isn't reachable from an SSH session; sign in from your desktop

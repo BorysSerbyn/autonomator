@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/former"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -36,6 +38,11 @@ const (
 type PermissionSource struct {
 	Kind string `json:"kind" jsonschema:"enum=plugin,enum=program,enum=hook,enum=stream"`
 	Name string `json:"name"`
+}
+
+func (s *PermissionSource) UnmarshalJSON(b []byte) error {
+	type plain PermissionSource
+	return former.Unmarshal(b, (*plain)(s))
 }
 
 type PermissionNeed struct {
@@ -315,6 +322,11 @@ type PermissionUse struct {
 	Name    string             `json:"name"`
 	Enabled bool               `json:"enabled" desc:"Enabled is whether it's on: a routine or a hook enabled, a stream not\npaused."`
 	By      []PermissionSource `json:"by" desc:"By is what declares the permission for it."`
+}
+
+func (u *PermissionUse) UnmarshalJSON(b []byte) error {
+	type plain PermissionUse
+	return former.Unmarshal(b, (*plain)(u))
 }
 
 type PermissionStatus struct {

@@ -1,9 +1,9 @@
 package occurrence
 
 import (
-	"cmp"
-	"encoding/json"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/former"
 )
 
 type Event interface {
@@ -22,16 +22,7 @@ type Observed struct {
 
 func (e *Observed) UnmarshalJSON(b []byte) error {
 	type plain Observed
-	var v struct {
-		plain
-		Watcher string `json:"watcher"`
-	}
-	if err := json.Unmarshal(b, &v); err != nil {
-		return err
-	}
-	*e = Observed(v.plain)
-	e.Stream = cmp.Or(e.Stream, v.Watcher)
-	return nil
+	return former.Unmarshal(b, (*plain)(e))
 }
 
 func (e Observed) at() time.Time { return e.At }
@@ -41,7 +32,7 @@ func (e Observed) key() string   { return e.id() }
 func (e Observed) Map() map[string]any {
 	m := map[string]any{"id": e.ID, "type": e.Type, "at": e.At.Format(time.RFC3339)}
 	if e.Stream != "" {
-		m["stream"] = e.Stream
+		m["stream"], m[former.Stream] = e.Stream, e.Stream
 	}
 	if e.Data != nil {
 		m["data"] = e.Data

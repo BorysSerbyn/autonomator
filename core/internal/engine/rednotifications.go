@@ -6,8 +6,9 @@ import (
 	"maps"
 	"os"
 	"slices"
-	"strings"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/former"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
@@ -26,9 +27,7 @@ func notifyTurnedRed(a *App, now time.Time) {
 		raw, err := os.ReadFile(a.Layout.Red())
 		fresh := err != nil || json.Unmarshal(raw, &was) != nil
 		for i, key := range was {
-			if name, ok := strings.CutPrefix(key, "watcher:"); ok {
-				was[i] = "stream:" + name
-			}
+			was[i] = former.Key(key)
 		}
 		if fresh {
 			was = slices.Collect(maps.Keys(red))

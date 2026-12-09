@@ -1,7 +1,6 @@
 package trust
 
 import (
-	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +11,8 @@ import (
 	"slices"
 	"sort"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/former"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 )
@@ -113,11 +114,7 @@ func (t Trigger) MarshalJSON() ([]byte, error) {
 
 func (t *Trigger) UnmarshalJSON(b []byte) error {
 	type plain Trigger
-	if err := json.Unmarshal(b, (*plain)(t)); err != nil {
-		return err
-	}
-	t.Stream, t.Watcher = cmp.Or(t.Stream, t.Watcher), ""
-	return nil
+	return former.Unmarshal(b, (*plain)(t))
 }
 
 func (t Trigger) changes(old Trigger) []string {
@@ -154,7 +151,7 @@ type Approval struct {
 	Program     *Program `json:"program,omitempty"`
 	Trigger     *Trigger `json:"trigger,omitempty"`
 	Stream      *Program `json:"stream,omitempty"`
-	Watcher     *Program `json:"watcher,omitempty" desc:"Watcher is Stream as trust records from before streams name it."`
+	Watcher     *Program `json:"watcher,omitempty" desc:"Watcher is Stream under its former name: written with it, so a\nversion from before streams still finds it trusted."`
 	Permissions []string `json:"permissions"`
 }
 
@@ -405,6 +402,12 @@ func (st Store) update(fn func(*File)) error {
 }
 
 func (st Store) write(f *File) error {
-	f.SchemaVersion = 1
-	return atomicfile.WriteJSON(st.Path, f)
+	out := *f
+	out.SchemaVersion = 1
+	out.Routines = make(map[string]Record, len(f.Routines))
+	for name, r := range f.Routines {
+		r.Watcher = r.Stream
+		out.Routines[name] = r
+	}
+	return atomicfile.WriteJSON(st.Path, out)
 }

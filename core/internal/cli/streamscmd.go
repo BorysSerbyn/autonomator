@@ -8,6 +8,8 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/former"
+
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
@@ -24,7 +26,7 @@ type StreamInfo struct {
 	RemoteState runstatus.RemoteState   `json:"remoteState,omitempty" jsonschema:"enum=connected,enum=unreachable,enum=incompatible"`
 	Path        string                  `json:"path"`
 	Description string                  `json:"description,omitempty"`
-	Mode        string                  `json:"mode" jsonschema:"enum=poll,enum=live" desc:"Mode is poll (run every interval: a discrete stream) or live (one\nlong-lived process that prints events as they happen)."`
+	Mode        former.StreamMode       `json:"mode" jsonschema:"enum=poll,enum=live" desc:"Mode is poll (run every interval: a discrete stream) or live (one\nlong-lived process that prints events as they happen)."`
 	Interval    string                  `json:"interval,omitempty" desc:"Interval and Timeout are a poll stream's: how often it runs, and how\nlong one poll may take."`
 	Timeout     string                  `json:"timeout,omitempty"`
 	Executable  string                  `json:"executable" desc:"Executable is the app's copy, the one that runs; Checksum its SHA-256\n(trust is keyed to it)."`
@@ -72,7 +74,7 @@ type StreamTrustOutput struct {
 	Stream      string                  `json:"stream"`
 	Watcher     string                  `json:"watcher" desc:"Watcher is Stream under its former name, for apps from before streams."`
 	Program     ProgramInfo             `json:"program" desc:"Program is what trusting it approves: the executable that runs (by\nchecksum, with its description file), its arguments and secrets."`
-	Mode        string                  `json:"mode" jsonschema:"enum=poll,enum=live"`
+	Mode        former.StreamMode       `json:"mode" jsonschema:"enum=poll,enum=live"`
 	Events      []engine.StreamEvent    `json:"events,omitempty" desc:"Events are the events it declares it prints, which trusting it\ncovers (absent: it declares none)."`
 	Changes     []string                `json:"changes" desc:"Changes since it was last trusted (empty for a first trust)."`
 	Trusted     bool                    `json:"trusted"`
@@ -121,7 +123,7 @@ func streamInfos(a *engine.App, ws []streams.Stream) []StreamInfo {
 func streamInfoOf(a *engine.App, w streams.Stream, on []hooks.Hook, ws *streams.StreamState) StreamInfo {
 	x, p := engine.StreamItem(w), programInfo(a, w.Program)
 	info := StreamInfo{
-		Name: w.Name, Path: w.Path, Description: w.Description, Mode: w.Mode, Executable: p.Executable, Checksum: p.Checksum,
+		Name: w.Name, Path: w.Path, Description: w.Description, Mode: former.StreamMode(w.Mode), Executable: p.Executable, Checksum: p.Checksum,
 		Args: p.Args, Secrets: p.Secrets, Hooks: []string{}, Permissions: a.Permissions(x),
 	}
 	if w.Mode == streams.ModePoll {
@@ -328,7 +330,7 @@ func newStreamsTrustCmd() *cobra.Command {
 				return err
 			}
 			info := streamInfo(a, w)
-			out := StreamTrustOutput{Stream: w.Name, Mode: w.Mode, Changes: append([]string{}, review.Changes...), Events: info.Events,
+			out := StreamTrustOutput{Stream: w.Name, Mode: former.StreamMode(w.Mode), Changes: append([]string{}, review.Changes...), Events: info.Events,
 				Program: *programInfo(a, w.Program), Permissions: info.Permissions, Trusted: review.Trusted}
 			if out.Trusted && !check {
 				return emit(cmd, out, w.Name+" is already trusted as it is now.")

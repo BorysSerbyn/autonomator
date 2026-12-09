@@ -15,7 +15,7 @@ import (
 )
 
 type Finding struct {
-	Area       string `json:"area" jsonschema:"enum=scheduler,enum=remote,enum=secrets,enum=usage,enum=notifications,enum=routine,enum=hook,enum=run" desc:"Area is what it's about: scheduler, remote, secrets, usage, notifications, routine, hook or run."`
+	Area       string `json:"area" jsonschema:"enum=scheduler,enum=remote,enum=secrets,enum=usage,enum=notifications,enum=routine,enum=hook,enum=run,enum=data" desc:"Area is what it's about: scheduler, remote, secrets, usage, notifications, routine, hook, run or data (the data folder)."`
 	Subject    string `json:"subject"`
 	Problem    string `json:"problem"`
 	Fix        string `json:"fix,omitempty"`
@@ -119,6 +119,12 @@ func diagnose(cmd *cobra.Command, a *engine.App, now time.Time, local bool) []Fi
 				Fix:     "acknowledge it from its notification or Notifications in the app, or `" + product.Command + " notifications ack " + w.ID + "`",
 				Warning: true})
 		}
+	}
+
+	for _, left := range a.Layout.FormerPathsLeft() {
+		findings = append(findings, Finding{Area: "data", Subject: left.Former,
+			Problem: "is left from before streams: " + left.Kept + " was kept instead (it was there already, or saved more recently)",
+			Fix:     "check that " + left.Kept + " is what you want, then delete " + left.Former, Warning: true})
 	}
 
 	for _, p := range a.SecretsProblems() {

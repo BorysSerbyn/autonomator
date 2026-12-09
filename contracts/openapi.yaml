@@ -474,7 +474,7 @@ components:
       description: Finding is one problem doctor found, with what fixes it.
       properties:
         area:
-          description: 'Area is what it''s about: scheduler, remote, secrets, usage, notifications, routine, hook or run.'
+          description: 'Area is what it''s about: scheduler, remote, secrets, usage, notifications, routine, hook, run or data (the data folder).'
           enum:
             - scheduler
             - remote
@@ -484,6 +484,7 @@ components:
             - routine
             - hook
             - run
+            - data
           type: string
         fix:
           type: string

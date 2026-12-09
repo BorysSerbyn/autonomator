@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/former"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -72,7 +74,11 @@ func (a *App) Remotes() []RemoteInfo {
 func (a *App) remoteCache(name string) (RemoteCache, bool) {
 	var c RemoteCache
 	b, err := os.ReadFile(a.Layout.RemoteCache(name))
-	return c, err == nil && json.Unmarshal(b, &c) == nil && c.State != ""
+	if err != nil || json.Unmarshal(b, &c) != nil {
+		return c, false
+	}
+	former.Rename(c.Rows)
+	return c, c.State != ""
 }
 
 type RemoteView struct {

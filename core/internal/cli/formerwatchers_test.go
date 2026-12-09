@@ -55,18 +55,27 @@ func TestTemplatesFromBeforeStreamsInstallAndRun(t *testing.T) {
 	if stream.Mode != "poll" || stream.Interval != "4m" || len(stream.Events) != 2 || len(stream.Hooks) != 2 {
 		t.Fatalf("github-reviews: %+v", stream.StreamInfo)
 	}
-	if out, err := cli(t, cfg, "hooks", "trust", "pr-review-requested", "--yes", "--resume"); err != nil {
-		t.Fatalf("turning pr-review-requested on: %v %s", err, out)
+	for name, event := range map[string]string{"pr-review-requested": "review.requested", "pr-reviewed": "review.posted"} {
+		if out, err := cli(t, cfg, "hooks", "trust", name, "--yes", "--resume"); err != nil {
+			t.Fatalf("turning %s on: %v %s", name, err, out)
+		}
+		hook := cliJSON[HookDetail](t, cfg, "hooks", "show", name)
+		if hook.On.Stream != "github-reviews" || hook.On.Type != event || !hook.Enabled || !hook.Trusted ||
+			hook.Stream == nil || !hook.Stream.Trusted {
+			t.Fatalf("%s: %+v", name, hook.HookInfo)
+		}
+		ran := cliJSON[RunOutput](t, cfg, "hooks", "fire", name, "--event-json", `{"id": "r1", "type": "`+event+`"}`)
+		if ran.Program == nil || !strings.Contains(ran.Program.Output, "args: notify") ||
+			!strings.Contains(ran.Program.Output, `"stream":"github-reviews"`) || !strings.Contains(ran.Program.Output, `"watcher":"github-reviews"`) {
+			t.Fatalf("%s's run: %+v", name, ran.Program)
+		}
 	}
-	hook := cliJSON[HookDetail](t, cfg, "hooks", "show", "pr-review-requested")
-	if hook.On.Stream != "github-reviews" || hook.On.Type != "review.requested" || !hook.Enabled || !hook.Trusted ||
-		hook.Stream == nil || !hook.Stream.Trusted {
-		t.Fatalf("pr-review-requested: %+v", hook.HookInfo)
+	var trusted struct {
+		Routines map[string]map[string]json.RawMessage `json:"routines"`
 	}
-	ran := cliJSON[RunOutput](t, cfg, "hooks", "fire", "pr-review-requested", "--event-json", `{"id": "r1", "type": "review.requested"}`)
-	if ran.Program == nil || !strings.Contains(ran.Program.Output, "args: notify") ||
-		!strings.Contains(ran.Program.Output, `"stream":"github-reviews"`) || !strings.Contains(ran.Program.Output, `"watcher":"github-reviews"`) {
-		t.Fatalf("pr-review-requested's run: %+v", ran.Program)
+	if b, err := os.ReadFile(a.Layout.Trust()); err != nil || json.Unmarshal(b, &trusted) != nil ||
+		len(trusted.Routines["github-reviews"]["stream"]) < 10 || string(trusted.Routines["github-reviews"]["stream"]) != string(trusted.Routines["github-reviews"]["watcher"]) {
+		t.Fatalf("a version from before streams wouldn't find github-reviews trusted: %v %v", err, trusted.Routines["github-reviews"])
 	}
 
 	if runtime.GOOS != "darwin" {
@@ -128,6 +137,9 @@ func TestAnInstallFromBeforeStreamsKeepsWorking(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = enginetest.Secrets.Delete(engine.SecretKey("watcher", "cal", "token")) })
 
+	if got := cliJSON[settingOut](t, cfg, "settings", "get", "streams.cal.enabled"); got.Value != false {
+		t.Fatalf("streams.cal.enabled, before anything else ran: %+v", got)
+	}
 	listed := cliJSON[[]StreamInfo](t, cfg, "watchers", "list")
 	if len(listed) != 1 || listed[0].Name != "cal" || listed[0].Mode != "live" || listed[0].Enabled || !listed[0].Trusted ||
 		listed[0].LastEventAt == nil || len(listed[0].Secrets) != 1 || !listed[0].Secrets[0].Stored || listed[0].Path != filepath.Join(data, "streams", "cal", "watcher.yaml") {
@@ -171,4 +183,95 @@ func TestAnInstallFromBeforeStreamsKeepsWorking(t *testing.T) {
 type settingOut struct {
 	Key   string `json:"key"`
 	Value any    `json:"value"`
+}
+
+func TestFormerAndCurrentCopiesBothThere(t *testing.T) {
+	a, _ := enginetest.Fixture(t, nil, nil)
+	cfg, data := a.Layout.Config(), a.Layout.Data()
+	put := func(path, body string, at time.Time) {
+		t.Helper()
+		p := filepath.Join(data, path)
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(p, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := time.Now()
+	put("stream-data/cal/seen", "new", now)
+	put("watcher-data/cal/seen", "former", now)
+	put("watcher-data/mail/seen", "former", now)
+	put("stream-state.json", `{"version": 1, "streams": {"cal": {"cursor": "c-1"}}}`, now.Add(-time.Hour))
+	put("watcher-state.json", `{"version": 1, "watchers": {"cal": {"cursor": "c-2"}}}`, now)
+
+	out, _ := cli(t, cfg, "doctor", "--local", "--json")
+	var doc DoctorOutput
+	if err := json.NewDecoder(strings.NewReader(out)).Decode(&doc); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	var left []string
+	for _, f := range doc.Findings {
+		if f.Area == "data" && f.Warning {
+			left = append(left, strings.TrimPrefix(f.Subject, data+string(filepath.Separator)))
+		}
+	}
+	if strings.Join(left, ",") != filepath.Join("watcher-data", "cal") {
+		t.Fatalf("left behind: %v", left)
+	}
+	for path, want := range map[string]string{"stream-data/cal/seen": "new", "stream-data/mail/seen": "former", "watcher-data/cal/seen": "former"} {
+		if b, _ := os.ReadFile(filepath.Join(data, path)); string(b) != want {
+			t.Errorf("%s: %q, want %q", path, b, want)
+		}
+	}
+	if b, _ := os.ReadFile(filepath.Join(data, "stream-state.json")); !strings.Contains(string(b), "c-2") {
+		t.Errorf("the state saved last wasn't kept: %s", b)
+	}
+	if _, err := os.Stat(filepath.Join(data, "watcher-state.json")); err == nil {
+		t.Error("watcher-state.json is still there")
+	}
+}
+
+func TestOutputFromBeforeStreamsReadsAsStreams(t *testing.T) {
+	read := func(name string, v any) {
+		t.Helper()
+		b, err := os.ReadFile(filepath.Join("testdata", "before-streams", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(b, v); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	var hook HookDetail
+	read("hooks-show.json", &hook)
+	if hook.On.Stream != "home-key" || hook.Stream == nil || hook.Stream.Name != "home-key" || hook.Stream.Mode != "live" ||
+		len(hook.Permissions) == 0 || hook.Permissions[0].By[0].Kind != "stream" || hook.Stream.Permissions[0].By[0].Kind != "stream" {
+		t.Fatalf("hooks show: %+v %+v", hook.HookInfo, hook.Stream)
+	}
+	var listed []StreamInfo
+	read("watchers-list.json", &listed)
+	if len(listed) != 2 || listed[1].Mode != "live" {
+		t.Fatalf("watchers list: %+v", listed)
+	}
+	var click ClickOutput
+	var use engine.PermissionUse
+	for raw, v := range map[string]any{
+		`{"notification": "n2", "action": "show-watcher", "watcher": "keys"}`:                               &click,
+		`{"kind": "watcher", "name": "keys", "enabled": true, "by": [{"kind": "watcher", "name": "keys"}]}`: &use,
+	} {
+		if err := json.Unmarshal([]byte(raw), v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if click.Action != "show-stream" || click.Stream != "keys" || use.Kind != "stream" || use.By[0].Kind != "stream" {
+		t.Fatalf("%+v %+v", click, use)
+	}
+	out, _ := json.Marshal(hook)
+	if strings.Contains(string(out), `"kind":"watcher"`) || strings.Contains(string(out), `"mode":"stream"`) {
+		t.Fatalf("passed on as it came: %s", out)
+	}
 }

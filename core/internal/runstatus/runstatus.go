@@ -1,10 +1,10 @@
 package runstatus
 
 import (
-	"cmp"
-	"encoding/json"
 	"fmt"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/former"
 )
 
 const SchemaVersion = 2
@@ -120,31 +120,12 @@ type Reason struct {
 
 func (r *Reason) UnmarshalJSON(b []byte) error {
 	type plain Reason
-	var v struct {
-		plain
-		Watcher string `json:"watcher"`
-	}
-	if err := json.Unmarshal(b, &v); err != nil {
-		return err
-	}
-	*r = Reason(v.plain)
-	r.Stream = cmp.Or(r.Stream, v.Watcher)
-	return nil
+	return former.Unmarshal(b, (*plain)(r))
 }
 
 func (r *Routine) UnmarshalJSON(b []byte) error {
 	type plain Routine
-	var v struct {
-		plain
-		Watcher        string `json:"watcher"`
-		WatcherProblem string `json:"watcherProblem"`
-	}
-	if err := json.Unmarshal(b, &v); err != nil {
-		return err
-	}
-	*r = Routine(v.plain)
-	r.Stream, r.StreamProblem = cmp.Or(r.Stream, v.Watcher), cmp.Or(r.StreamProblem, v.WatcherProblem)
-	return nil
+	return former.Unmarshal(b, (*plain)(r))
 }
 
 type Waiting struct {

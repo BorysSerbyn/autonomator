@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/former"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
@@ -22,7 +24,7 @@ func (a *App) Forget(name string, all bool) error {
 }
 
 func (a *App) SignIns() *signin.Set {
-	set := &signin.Set{Aliases: map[string]signin.SignIn{}, Elsewhere: map[string]string{}, FormerKinds: formerKinds, Plugins: a.Plugins}
+	set := &signin.Set{Aliases: map[string]signin.SignIn{}, Elsewhere: map[string]string{}, FormerKinds: former.Kinds(), Plugins: a.Plugins}
 	var out []signin.SignIn
 	for _, b := range registry.All(a.LLMEnv()) {
 		for _, k := range b.Keys() {

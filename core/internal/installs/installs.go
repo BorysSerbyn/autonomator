@@ -7,6 +7,8 @@ import (
 	"io/fs"
 	"os"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/former"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 )
 
@@ -22,8 +24,6 @@ type Record struct {
 	Skipped   string            `json:"skipped,omitempty"`
 	Matched   bool              `json:"matched,omitempty"`
 }
-
-var formerKinds = map[string]string{"watcher": "stream"}
 
 type File struct {
 	SchemaVersion int               `json:"schemaVersion"`
@@ -53,10 +53,8 @@ func load(path string) (*File, error) {
 		f.Installs = map[string]Record{}
 	}
 	for name, r := range f.Installs {
-		if kind, ok := formerKinds[r.Kind]; ok {
-			r.Kind = kind
-			f.Installs[name] = r
-		}
+		r.Kind = former.Kind(r.Kind)
+		f.Installs[name] = r
 	}
 	f.SchemaVersion = SchemaVersion
 	return f, nil

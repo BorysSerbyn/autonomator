@@ -147,7 +147,7 @@ func TestParseLine(t *testing.T) {
 
 func TestPoll(t *testing.T) {
 	w := script(t, "executable: ./watch\nmode: poll\n", `
-echo "cursor was [$PA_CURSOR] for $PA_STREAM" >&2
+echo "cursor was [$PA_CURSOR] for $PA_STREAM ($PA_WATCHER)" >&2
 if [ "$PA_CURSOR" = "bad" ]; then echo '{"id":"x","type":"t"}'; exit 3; fi
 echo '{"id":"e1","type":"meeting.started","data":{"title":"Standup"}}'
 echo
@@ -164,7 +164,7 @@ echo '{"cursor":"after-e2"}'
 	if len(evs) != 2 || evs[0].ID != "e1" || evs[0].Stream != "cal" || evs[0].Data["title"] != "Standup" || cursor != "after-e2" {
 		t.Fatalf("%+v %q", evs, cursor)
 	}
-	if !strings.Contains(log.String(), "cursor was [start] for cal") {
+	if !strings.Contains(log.String(), "cursor was [start] for cal (cal)") {
 		t.Fatalf("its stderr: %q", log.String())
 	}
 	evs, cursor, err = Poll(context.Background(), w, invocation(t, w), "bad")

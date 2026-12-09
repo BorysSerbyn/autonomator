@@ -11,12 +11,19 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/former"
+
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 )
+
+func (c *ClickOutput) UnmarshalJSON(b []byte) error {
+	type plain ClickOutput
+	return former.Unmarshal(b, (*plain)(c))
+}
 
 type ClickOutput struct {
 	Notification string `json:"notification"`

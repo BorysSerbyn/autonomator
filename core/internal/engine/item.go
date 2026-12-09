@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/former"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -388,6 +390,7 @@ func (a *App) setEnabled(s *Store, name string, defs []settings.Setting, on bool
 }
 
 func (l Layout) SettingsStore() (st settings.Store, skipped []Broken, err error) {
+	_ = l.MoveFormerPaths()
 	st = settings.Store{Path: l.Config()}
 	for _, s := range settingsOrder {
 		items, broken, err := s.load(l)
@@ -412,15 +415,13 @@ func ItemSecret(kind, name string, s programs.Secret) signin.Secret {
 		label = s.Name
 	}
 	sec := signin.Secret{Key: SecretKey(kind, name, s.Name), Label: label}
-	for former, now := range formerKinds {
+	for was, now := range former.Kinds() {
 		if now == kind {
-			sec.Former = append(sec.Former, SecretKey(former, name, s.Name))
+			sec.Former = append(sec.Former, SecretKey(was, name, s.Name))
 		}
 	}
 	return sec
 }
-
-var formerKinds = map[string]string{"watcher": programs.KindStream}
 
 func (s *Store) secretKeys(l Layout, name string) []string {
 	items, _, _ := s.load(l)
