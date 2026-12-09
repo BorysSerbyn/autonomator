@@ -70,5 +70,5 @@ func setEnabled(a *engine.App, x *engine.Hook, on bool) (RoutineChange, error) {
 	if err := a.SetEnabled(x, on); err != nil {
 		return RoutineChange{}, err
 	}
-	return RoutineChange{Routine: x.Name(), Kind: x.Kind().Written(), Path: x.Path(), Enabled: &on, Hook: x.Store().Group == engine.GroupHooks}, nil
+	return RoutineChange{Routine: x.Name(), Kind: x.Kind().Written(), Path: x.Path(), Enabled: &on, Hook: isHook(x)}, nil
 }

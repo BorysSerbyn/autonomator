@@ -199,7 +199,7 @@ func reviewTrust(a *engine.App, x *engine.Hook) (*trustReview, error) {
 		return nil, err
 	}
 	r := &trustReview{approval: approval, out: TrustOutput{Routine: x.Name(), Kind: x.Kind().Written(), Surface: trust.Surface{}.Normalized(),
-		Changes: []string{}, Hook: x.Store().Group == engine.GroupHooks, Trigger: approval.Trigger, On: onOf(a, approval.Trigger),
+		Changes: []string{}, Hook: isHook(x), Trigger: approval.Trigger, On: onOf(a, approval.Trigger),
 		SignIns: a.SignInsNeeded(x), Permissions: a.Permissions(x)}}
 	out := &r.out
 	if t := approval.Trigger; t != nil {
@@ -422,6 +422,8 @@ func hookWatcher(a *engine.App, name string) *WatcherTrust {
 	}
 	return wt
 }
+
+func isHook(x *engine.Hook) bool { return x.Store().Group == engine.GroupHooks }
 
 func onOf(a *engine.App, t *trust.Trigger) *hooks.On {
 	if t == nil {

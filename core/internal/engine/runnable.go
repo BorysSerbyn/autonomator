@@ -53,8 +53,10 @@ func ParseKind(s string) (Kind, error) {
 }
 
 type action interface {
-	Item
 	Kind() Kind
+	approval(a *App) (trust.Approval, error)
+	needs(a *App) []need
+	secrets() []programs.Secret
 	config(a *App, vals settings.Values, data string, c *RunConfig) error
 	problems(a *App) []Problem
 	check(ctx context.Context, a *App, rd *Readiness)
@@ -84,7 +86,12 @@ type Hook struct {
 	action action
 }
 
-func routineOf(x action) *Hook { return &Hook{action: x, trigger: clock{}, file: x} }
+func routineOf(x interface {
+	file
+	action
+}) *Hook {
+	return &Hook{action: x, trigger: clock{}, file: x}
+}
 
 // Kind is its action's kind.
 func (h *Hook) Kind() Kind { return h.action.Kind() }
