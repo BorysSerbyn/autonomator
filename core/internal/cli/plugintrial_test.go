@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 )
 
 // pluginEnv makes the test binary a stdio MCP server: "good" (annotated
@@ -41,7 +43,7 @@ func pluginFolder(t *testing.T, mode string) string {
 	}
 	dir := t.TempDir()
 	manifest := fmt.Sprintf("description: a %s fixture\ncommand: %s\nenv:\n  %s: %s\n", mode, exe, pluginEnv, mode)
-	if err := os.WriteFile(filepath.Join(dir, manifestFile), []byte(manifest), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, plugins.ManifestFile), []byte(manifest), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	_ = os.WriteFile(filepath.Join(dir, "README.md"), []byte("fixture"), 0o600)
@@ -117,7 +119,7 @@ func TestPluginPathsStayInside(t *testing.T) {
 		t.Errorf("relative command accepted: %v", err)
 	}
 	escape := pluginFolder(t, "good")
-	_ = os.WriteFile(filepath.Join(escape, manifestFile), []byte("command: ../outside\n"), 0o600)
+	_ = os.WriteFile(filepath.Join(escape, plugins.ManifestFile), []byte("command: ../outside\n"), 0o600)
 	if _, err := cli(t, cfg, "plugins", "add", "esc", "--dir", escape); err == nil || !strings.Contains(err.Error(), "outside the folder") {
 		t.Errorf("command outside the folder accepted: %v", err)
 	}

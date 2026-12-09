@@ -378,7 +378,7 @@ func TestSignInPrepares(t *testing.T) {
 	t.Cleanup(func() { _ = logout(a, "pt-app") })
 	var out bytes.Buffer
 	ui := &terminalUI{prompt: &prompt{in: bufio.NewReader(strings.NewReader("n\n")), out: &out}}
-	if err := login(context.Background(), a, "pt-app", "", ui); err == nil || strings.Contains(out.String(), "Paste the token") {
+	if err := a.SignIns().Login(context.Background(), "pt-app", "", ui); err == nil || strings.Contains(out.String(), "Paste the token") {
 		t.Fatalf("went on without the preparation done: %v\n%s", err, out.String())
 	}
 	if !strings.Contains(out.String(), "1. Create the app.") {
@@ -386,13 +386,13 @@ func TestSignInPrepares(t *testing.T) {
 	}
 	out.Reset()
 	ui = &terminalUI{prompt: &prompt{in: bufio.NewReader(strings.NewReader("y\nsecret\n")), out: &out}}
-	if err := login(context.Background(), a, "pt-app", "", ui); err != nil {
+	if err := a.SignIns().Login(context.Background(), "pt-app", "", ui); err != nil {
 		t.Fatal(err)
 	}
 	// Signed in, it isn't shown again.
 	out.Reset()
 	ui = &terminalUI{prompt: &prompt{in: bufio.NewReader(strings.NewReader("other\n")), out: &out}}
-	_ = login(context.Background(), a, "pt-app", "", ui)
+	_ = a.SignIns().Login(context.Background(), "pt-app", "", ui)
 	if strings.Contains(out.String(), "Create the app") {
 		t.Errorf("preparation shown once signed in:\n%s", out.String())
 	}

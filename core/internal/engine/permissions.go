@@ -101,7 +101,7 @@ func (a *App) ServerPermissions(server string) []string {
 	if perms, ok := a.Config.Permissions[server]; ok {
 		return perms
 	}
-	if p, ok := a.FindPlugin(server); ok {
+	if p, ok := a.Plugins.Find(server); ok {
 		return permissions.Sorted(p.Permissions)
 	}
 	return nil

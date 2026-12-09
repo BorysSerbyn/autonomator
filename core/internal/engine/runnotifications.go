@@ -22,7 +22,7 @@ import (
 // serves.
 func (h *host) Notify(n pluginapi.Notice) (string, error) {
 	run := h.run.Run
-	note, err := addRunNotification(h.files, run.Routine, run.Routine != "" && hooks.Exists(h.files.Hooks(), run.Routine), run.ID, n, time.Now())
+	note, err := addRunNotification(h.a.Layout, run.Routine, run.Routine != "" && hooks.Exists(h.a.Layout.Hooks(), run.Routine), run.ID, n, time.Now())
 	return note.ID, err
 }
 

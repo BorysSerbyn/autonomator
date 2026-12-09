@@ -194,7 +194,7 @@ func trustRunnable(cmd *cobra.Command, a *engine.App, x engine.Runnable, yes, ch
 		var toolsErr error
 		if r, _, err := engine.AsRoutine(x, ""); err == nil {
 			rc, _ := a.RoutineConfig(r)
-			out.Tools, toolsErr = llm.CheckTools(cmd.Context(), a.Connector, engine.RunOf(r, rc.WorkFolder, ""), r.Servers, r.Tools)
+			out.Tools, toolsErr = llm.CheckTools(cmd.Context(), a.Connect(r, rc.WorkFolder, ""), r.Servers, r.Tools)
 			if toolsErr != nil {
 				out.ToolsError = toolsErr.Error()
 			}
@@ -410,7 +410,7 @@ func hookReview(cmd *cobra.Command, a *engine.App, h hooks.Hook, out *TrustOutpu
 	}
 	r := *h.Prompt
 	rc, _ := a.RoutineConfig(r)
-	tools, err := llm.CheckTools(cmd.Context(), a.Connector, engine.RunOf(r, rc.WorkFolder, ""), r.Servers, r.Tools)
+	tools, err := llm.CheckTools(cmd.Context(), a.Connect(r, rc.WorkFolder, ""), r.Servers, r.Tools)
 	out.Tools = tools
 	if err != nil {
 		out.ToolsError = err.Error()
@@ -452,7 +452,7 @@ func signInCommands(a *engine.App, needs []engine.SignInNeed) string {
 	var cmds []string
 	for _, n := range needs {
 		cmd := product.Command + " auth login " + n.Name
-		if len(a.SignInKinds(n.Name)) > 1 {
+		if len(a.SignIns().Kinds(n.Name)) > 1 {
 			cmd += " --kind " + n.Kind
 		}
 		cmds = append(cmds, "`"+cmd+"`")

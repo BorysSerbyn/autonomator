@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/browser"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
@@ -206,10 +207,10 @@ func TestRoutineReport(t *testing.T) {
 
 	// For real: the page opens in the browser and the logs in the file manager.
 	var opened, shown []string
-	origOpen, origReveal := openExternal, revealFile
-	openExternal = func(s string) error { opened = append(opened, s); return nil }
-	revealFile = func(s string) error { shown = append(shown, s); return nil }
-	t.Cleanup(func() { openExternal, revealFile = origOpen, origReveal })
+	origOpen, origReveal := browser.Open, browser.Reveal
+	browser.Open = func(s string) error { opened = append(opened, s); return nil }
+	browser.Reveal = func(s string) error { shown = append(shown, s); return nil }
+	t.Cleanup(func() { browser.Open, browser.Reveal = origOpen, origReveal })
 	r = cliJSON[ReportOutput](t, cfg, "routines", "report", "standup", "--include-logs")
 	if !r.Opened || !slices.Equal(opened, []string{r.URL}) || !slices.Equal(shown, []string{r.Logs.Path}) || r.Title != "standup: " {
 		t.Errorf("opened %v, shown %v: %+v", opened, shown, r)

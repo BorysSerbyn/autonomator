@@ -4,12 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/spf13/cobra"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/browser"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
@@ -39,7 +38,7 @@ func newAuthLoginCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return login(cmd.Context(), a, args[0], kind, ui)
+			return a.SignIns().Login(cmd.Context(), args[0], kind, ui)
 		}),
 	}
 	cmd.Flags().BoolVar(&browser, "browser", false, "enter keys and tokens on a local page in the browser instead of the terminal")
@@ -47,83 +46,6 @@ func newAuthLoginCmd() *cobra.Command {
 	cmd.Flags().StringVar(&kind, "kind", "", "the kind of sign-in the name names (program, hook or watcher for their own secrets), when several have it")
 	cmd.MarkFlagsMutuallyExclusive("browser", "no-browser")
 	return cmd
-}
-
-// loginUI is how a sign-in reaches me: a terminal, or an MCP client. Secrets
-// go from me to the keychain, never through anything else (e.g. a model).
-type loginUI interface {
-	// Prepare shows what I do outside the app before signing in, and waits
-	// for me to say it's done.
-	Prepare(ctx context.Context, server, steps string) error
-	// Secret asks me for one secret value.
-	Secret(ctx context.Context, key, label string) (string, error)
-	// SignIn sends me to an OAuth sign-in page, returning what I paste back, if anything.
-	SignIn(ctx context.Context, server, url string) (string, error)
-	// Say reports progress.
-	Say(format string, args ...any)
-}
-
-// login signs in to a server, a plugin, or a model backend's key: what's
-// still to do outside the app first, a local server's pairing, each secret
-// it asks for, then a remote server's OAuth sign-in.
-func login(ctx context.Context, a *engine.App, name, kind string, ui loginUI) error {
-	if b, ok := registry.Get(name, a.LLMEnv()); ok {
-		for _, k := range b.Keys() {
-			if k.Elsewhere != "" {
-				return errors.New(k.Elsewhere)
-			}
-		}
-	}
-	if kinds := a.SignInKinds(name); kind == "" && len(kinds) > 1 {
-		return fmt.Errorf("%s names more than one sign-in: say which with --kind (%s)", name, strings.Join(kinds, ", "))
-	}
-	s, ok := a.FindSignInOf(name, kind)
-	if !ok {
-		if _, plugin := a.FindPlugin(name); plugin {
-			return fmt.Errorf("%s needs no sign-in", name)
-		}
-		return fmt.Errorf("unknown plugin %q (sign-in names: %s)", name, strings.Join(signInNames(a), ", "))
-	}
-	if len(s.Secrets) == 0 && !s.OAuth {
-		return fmt.Errorf("%s needs no sign-in", s.Name)
-	}
-	// What I do outside the app first, before any credential is asked for
-	// (only while something's still missing).
-	if s.Prepare != "" && a.Missing(s) {
-		if err := ui.Prepare(ctx, s.Name, s.Prepare); err != nil {
-			return err
-		}
-	}
-	if s.Pairing != "" {
-		ui.Say("Connecting to %s so it can ask you to approve "+product.Command+"…\n%s", s.Name, s.Pairing)
-		if err := a.Connector.Pair(ctx, s.Name); err != nil {
-			ui.Say("(connection ended: %v)\nIf you already copied the credential, enter it next.", err)
-		}
-	}
-	for _, sec := range s.Secrets {
-		if _, stored, err := a.Stored(sec); sec.Kept && (stored || err != nil) {
-			continue // a pre-registered app's client credentials, asked for once
-		}
-		v, err := ui.Secret(ctx, sec.Key, sec.Label)
-		if err != nil {
-			return err
-		}
-		if v = strings.TrimSpace(v); v == "" {
-			return fmt.Errorf("%s is required", sec.Key)
-		}
-		if err := a.Connector.Secrets.Set(sec.Key, v); err != nil {
-			return err
-		}
-	}
-	if s.OAuth {
-		if err := a.Connector.Login(ctx, s.Name, func(url string) (string, error) { return ui.SignIn(ctx, s.Name, url) }); err != nil {
-			return err
-		}
-		ui.Say("Signed in to %s.", s.Name)
-		return nil
-	}
-	ui.Say("Saved credentials for %s.", s.Name)
-	return nil
 }
 
 // terminalUI signs in from a terminal: secrets are pasted (or piped) in, or
@@ -158,7 +80,7 @@ func (t *terminalUI) Secret(ctx context.Context, _, label string) (string, error
 	if t.browser {
 		return secretPage(ctx, label, t.steps, func(url string) (func(), error) {
 			t.Say("Enter %s in your browser:\n  %s", label, url)
-			if err := openExternal(url); err != nil {
+			if err := browser.Open(url); err != nil {
 				t.Say("(open that link yourself)")
 			}
 			return func() {}, nil
@@ -183,7 +105,7 @@ func (t *terminalUI) SignIn(_ context.Context, server, url string) (string, erro
 		return t.readLine()
 	}
 	t.Say("Sign in to %s in your browser:\n  %s", server, url)
-	if err := openExternal(url); err != nil {
+	if err := browser.Open(url); err != nil {
 		t.Say("(open that link yourself)")
 	}
 	return "", nil
@@ -204,11 +126,12 @@ func newAuthLogoutCmd() *cobra.Command {
 
 // logout forgets a server's, plugin's or backend's stored credentials.
 func logout(a *engine.App, name string) error {
-	s, ok := a.FindSignIn(name)
+	signIns := a.SignIns()
+	s, ok := signIns.Find(name)
 	if !ok {
 		return fmt.Errorf("unknown server %q", name)
 	}
-	return a.Logout(s)
+	return signIns.Forget(s, false)
 }
 
 // AuthStatus is one row of `auth status --json`.
@@ -254,20 +177,12 @@ func newAuthStatusCmd() *cobra.Command {
 // what it needs stored, sorted by name.
 func authStatuses(a *engine.App) []AuthStatus {
 	var rows []AuthStatus
-	for _, s := range a.SignIns() {
-		if a.Listed(s) {
-			st := a.State(s)
+	signIns := a.SignIns()
+	for _, s := range signIns.List {
+		if signIns.Listed(s) {
+			st := signIns.State(s)
 			rows = append(rows, AuthStatus{Server: s.Name, Kind: s.Kind, SignedIn: st.SignedIn, Problem: st.Problem, AccountOf: s.AccountOf})
 		}
 	}
 	return rows
-}
-
-// signInNames is everything `auth login` takes.
-func signInNames(a *engine.App) []string {
-	var names []string
-	for _, s := range a.SignIns() {
-		names = append(names, s.Name)
-	}
-	return names
 }

@@ -245,7 +245,7 @@ const toolsCheckTimeout = 30 * time.Second
 // written before signing in.
 func checkRoutineTools(cmd *cobra.Command, a *engine.App, r routines.Routine) error {
 	for _, s := range a.Servers(r) {
-		if !a.KnownServer(s) {
+		if !a.Plugins.Known(s) {
 			return fmt.Errorf("%s uses %s, which no installed plugin or server provides (`%s plugins list`)", r.Name, s, product.Command)
 		}
 	}
@@ -258,7 +258,7 @@ func checkRoutineTools(cmd *cobra.Command, a *engine.App, r routines.Routine) er
 	}
 	ctx, cancel := context.WithTimeout(cmd.Context(), toolsCheckTimeout)
 	defer cancel()
-	_, err := llm.CheckTools(ctx, a.Connector, engine.RunOf(r, folder, ""), r.Servers, r.Tools)
+	_, err := llm.CheckTools(ctx, a.Connect(r, folder, ""), r.Servers, r.Tools)
 	var wrong *llm.ToolsError
 	switch {
 	case errors.As(err, &wrong):

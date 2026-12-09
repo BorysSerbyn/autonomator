@@ -20,6 +20,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
+	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -117,7 +118,7 @@ func TestGuideRoutinesCoversTheCode(t *testing.T) {
 
 func TestGuidePluginsCoversTheCode(t *testing.T) {
 	out := guideOut(t, "plugins")
-	typ := reflect.TypeOf(pluginManifest{})
+	typ := reflect.TypeOf(plugins.Manifest{})
 	for i := range typ.NumField() {
 		if name := typ.Field(i).Tag.Get("yaml"); !strings.Contains(out, "- `"+name+"` (") {
 			t.Errorf("guide plugins lacks plugin.yaml's %s", name)
@@ -174,7 +175,7 @@ func TestGuideExamplesWork(t *testing.T) {
 		t.Fatalf("the example server doesn't build: %v\n%s", err, out)
 	}
 	manifest, _ := guideFiles.ReadFile("guide/testdata/notes-server/plugin.yaml")
-	if err := os.WriteFile(filepath.Join(folder, manifestFile), manifest, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(folder, plugins.ManifestFile), manifest, 0o600); err != nil {
 		t.Fatal(err)
 	}
 

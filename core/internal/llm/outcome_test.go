@@ -100,8 +100,8 @@ func testAgentReading(failPosts int, dryRun bool, s script, readResult string) *
 		return srv, nil
 	}
 	return &Agent{
-		Connector: &mcp.Connector{Builtins: map[string]func(mcp.Run) (*sdk.Server, error){"chat": func(mcp.Run) (*sdk.Server, error) { return newServer() }}},
-		Backend:   s, DryRun: dryRun,
+		Connect: serving(map[string]func() (*sdk.Server, error){"chat": newServer}),
+		Backend: s, DryRun: dryRun,
 	}
 }
 

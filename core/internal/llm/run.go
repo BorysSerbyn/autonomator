@@ -27,13 +27,17 @@ const MaxTurns = 30
 
 // Agent runs prompts.
 type Agent struct {
-	Connector *mcp.Connector
-	Backend   Runner
+	// Connect opens a session to one of the routine's servers, for its run.
+	Connect Connect
+	Backend Runner
 	// DryRun intercepts every tool not declared read-only by its server;
 	// Log receives progress lines (tool calls), when set.
 	DryRun bool
 	Log    io.Writer
 }
+
+// Connect opens a session to a server, by name.
+type Connect func(ctx context.Context, server string) (*mcp.Session, error)
 
 // Request is one prompt run.
 type Request struct {
@@ -41,11 +45,9 @@ type Request struct {
 	Source string // Dotprompt source
 	Origin string // where the source came from (reported back)
 	Input  map[string]any
-	// Tools is the allowlist, from Servers; Run is the routine run
-	// in-process servers serve; Partials are the prompt's {{> name}}.
+	// Tools is the allowlist, from Servers; Partials are the prompt's {{> name}}.
 	Tools    []string
 	Servers  []string
-	Run      mcp.Run
 	Partials map[string]string
 	// Effort is low … max ("" or "default": the backend's). The rest is for
 	// agent CLIs: Folder is where it works ("" for a temporary one);
@@ -174,7 +176,7 @@ func (a *Agent) Run(ctx context.Context, req Request) (*Result, error) {
 		return nil, errors.New("no model backend configured")
 	}
 	res := &Result{DryRun: a.DryRun, PromptSource: req.Origin, Backend: a.Backend.Name(), Writes: []Write{}, Calls: []Call{}}
-	tools, sessions, err := a.gateway(ctx, req.Run, req.Servers, req.Tools, res)
+	tools, sessions, err := a.gateway(ctx, req.Servers, req.Tools, res)
 	defer closeSessions(sessions)
 	if err != nil {
 		return nil, err
@@ -258,7 +260,7 @@ func CheckToolNames(servers, allowed []string) error {
 
 // discover connects to the servers and finds each allowed tool by its model
 // name; sessions are returned even on error, for the caller to close.
-func discover(ctx context.Context, conn *mcp.Connector, run mcp.Run, servers, allowed []string) (map[string]discovered, []*sdk.ClientSession, error) {
+func discover(ctx context.Context, connect Connect, servers, allowed []string) (map[string]discovered, []*sdk.ClientSession, error) {
 	if err := CheckToolNames(servers, allowed); err != nil {
 		return nil, nil, &ToolsError{err.Error()}
 	}
@@ -279,7 +281,7 @@ func discover(ctx context.Context, conn *mcp.Connector, run mcp.Run, servers, al
 	offeredBy := map[string][]string{} // unqualified tool -> servers offering it
 	var sessions []*sdk.ClientSession
 	for _, name := range servers {
-		s, err := conn.ConnectFor(ctx, name, run)
+		s, err := connect(ctx, name)
 		if err != nil {
 			return nil, sessions, err
 		}
@@ -334,8 +336,8 @@ type CheckedTool struct {
 }
 
 // CheckTools finds the allowed tools as a run would, calling nothing.
-func CheckTools(ctx context.Context, conn *mcp.Connector, run mcp.Run, servers, allowed []string) ([]CheckedTool, error) {
-	found, sessions, err := discover(ctx, conn, run, servers, allowed)
+func CheckTools(ctx context.Context, connect Connect, servers, allowed []string) ([]CheckedTool, error) {
+	found, sessions, err := discover(ctx, connect, servers, allowed)
 	closeSessions(sessions)
 	if err != nil {
 		return nil, err
@@ -353,8 +355,8 @@ func CheckTools(ctx context.Context, conn *mcp.Connector, run mcp.Run, servers, 
 }
 
 // gateway connects to the servers and wraps each allowed tool (see discover).
-func (a *Agent) gateway(ctx context.Context, run mcp.Run, servers, allowed []string, res *Result) ([]Tool, []*sdk.ClientSession, error) {
-	byName, sessions, err := discover(ctx, a.Connector, run, servers, allowed)
+func (a *Agent) gateway(ctx context.Context, servers, allowed []string, res *Result) ([]Tool, []*sdk.ClientSession, error) {
+	byName, sessions, err := discover(ctx, a.Connect, servers, allowed)
 	if err != nil {
 		return nil, sessions, err
 	}

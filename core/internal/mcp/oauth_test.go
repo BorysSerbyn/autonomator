@@ -12,13 +12,36 @@ import (
 
 	"golang.org/x/oauth2"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-var testServers = map[string]pluginapi.ServerSpec{
-	"remote": {URL: "https://example.com/mcp"},
-	"paired": {Command: "/bin/true", Env: map[string]string{"CRED": "{paired-client-credential}"}},
+// tokens is a TokenStore in memory.
+type tokens struct {
+	mu sync.Mutex
+	m  map[string]string
+}
+
+func newTokens() *tokens { return &tokens{m: map[string]string{}} }
+
+func (t *tokens) Load(server string) (string, bool, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	v, ok := t.m[server]
+	return v, ok, nil
+}
+
+func (t *tokens) Save(server, v string) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.m[server] = v
+	return nil
+}
+
+func (t *tokens) Forget(server string) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	delete(t.m, server)
+	return nil
 }
 
 // tokenServer is an OAuth token endpoint that rotates refresh tokens and
@@ -54,7 +77,7 @@ func TestPersistingTokenSourceSavesRotatedTokens(t *testing.T) {
 	ts := &tokenServer{current: "r1"}
 	srv := httptest.NewServer(ts)
 	defer srv.Close()
-	store := secrets.NewMemory()
+	store := newTokens()
 	p := &persistingTokenSource{store: store, server: "remote", auth: expiredAuth(srv.URL, "r1")}
 	tok, err := p.Token()
 	if err != nil || tok.AccessToken != "a2" {
@@ -75,9 +98,9 @@ func TestPersistingTokenSourceRefreshRejectedNeedsReauth(t *testing.T) {
 	ts := &tokenServer{current: "other"}
 	srv := httptest.NewServer(ts)
 	defer srv.Close()
-	store := secrets.NewMemory()
+	store := newTokens()
 	_ = saveAuth(store, "remote", expiredAuth(srv.URL, "r1"))
-	c := &Connector{Secrets: store}
+	c := &Client{Tokens: store}
 	if in, err := c.SignedIn("remote"); !in || err != nil {
 		t.Fatalf("before: signed in %v, %v", in, err)
 	}
@@ -103,11 +126,11 @@ func TestPersistingTokenSourceRefreshRejectedNeedsReauth(t *testing.T) {
 
 // A refusal of a token a sign-in has since replaced leaves the new one be.
 func TestRejectingAReplacedTokenKeepsTheNewSignIn(t *testing.T) {
-	store := secrets.NewMemory()
+	store := newTokens()
 	old := expiredAuth("http://unused", "r1")
 	_ = saveAuth(store, "remote", expiredAuth("http://unused", "r2"))
 	markRejected(store, "remote", old.Token)
-	if in, _ := (&Connector{Secrets: store}).SignedIn("remote"); !in {
+	if in, _ := (&Client{Tokens: store}).SignedIn("remote"); !in {
 		t.Fatal("a newer sign-in was marked rejected")
 	}
 }
@@ -120,7 +143,7 @@ func concurrentRefreshes(t *testing.T, n int, lockDir string) (int, []error) {
 	ts := &tokenServer{current: "r1"}
 	srv := httptest.NewServer(ts)
 	defer srv.Close()
-	store := secrets.NewMemory()
+	store := newTokens()
 	_ = saveAuth(store, "remote", expiredAuth(srv.URL, "r1"))
 	var wg sync.WaitGroup
 	var mu sync.Mutex
@@ -152,17 +175,9 @@ func TestConcurrentRefreshesShareOneRotation(t *testing.T) {
 }
 
 func TestConnectWithoutStoredAuthNeedsReauth(t *testing.T) {
-	c := &Connector{Servers: testServers, Secrets: secrets.NewMemory()}
-	_, err := c.Connect(context.Background(), "remote")
+	_, err := (&Client{Tokens: newTokens()}).Connect(context.Background(), "remote", pluginapi.ServerSpec{URL: "https://example.com/mcp", Auth: pluginapi.AuthOAuth})
 	var nr *NeedsReauthError
 	if !errors.As(err, &nr) || nr.Server != "remote" {
 		t.Fatalf("err = %v, want NeedsReauthError for remote", err)
-	}
-}
-
-func TestConnectStdioMissingSecretNeedsReauth(t *testing.T) {
-	c := &Connector{Servers: testServers, Secrets: secrets.NewMemory()}
-	if _, err := c.Connect(context.Background(), "paired"); !errors.Is(err, ErrNeedsReauth) {
-		t.Fatalf("err = %v, want ErrNeedsReauth", err)
 	}
 }

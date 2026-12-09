@@ -4,6 +4,7 @@ package enginetest
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -15,6 +16,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -29,15 +31,20 @@ import (
 // Secrets is the secret store tests use instead of the system's.
 var Secrets = secrets.NewMemory()
 
-// Load loads the app for the config at cfg with Secrets.
+// Load loads the app for the config at cfg with Secrets and NoApps.
 func Load(t *testing.T, cfg string, plugins ...pluginapi.Plugin) *engine.App {
 	t.Helper()
 	a, err := engine.Load(cfg, plugins, Secrets)
 	if err != nil {
 		t.Fatal(err)
 	}
+	a.Plugins.Apps = NoApps
 	return a
 }
+
+// NoApps never finds nor opens an app: tests never look for or open a real
+// one.
+var NoApps = plugins.Apps{Running: func(string) bool { return false }, Open: func(string) error { return errors.New("tests don't open apps") }}
 
 // Set sets a setting in the config at cfg.
 func Set(t *testing.T, cfg, key, value string, extra ...settings.Setting) {

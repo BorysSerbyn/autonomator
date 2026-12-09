@@ -14,6 +14,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/browser"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -300,5 +301,5 @@ func openRunReport(a *engine.App, e *history.Entry) (string, error) {
 	if err := f.Close(); err != nil {
 		return "", err
 	}
-	return path, openExternal(path)
+	return path, browser.Open(path)
 }

@@ -13,6 +13,7 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
+	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
@@ -35,9 +36,9 @@ func notesPlugin() pluginapi.Plugin {
 
 func TestHostSecretsAreScopedToDeclaredNames(t *testing.T) {
 	store := secrets.NewMemory()
-	_ = store.Set(PluginSecretKey("notes", "api-key"), "tok")
-	_ = store.Set(PluginSecretKey("other", "api-key"), "not-yours")
-	h := &host{plugin: notesPlugin(), conn: &mcp.Connector{Secrets: store}}
+	_ = store.Set(plugins.SecretKey("notes", "api-key"), "tok")
+	_ = store.Set(plugins.SecretKey("other", "api-key"), "not-yours")
+	h := &host{plugin: notesPlugin(), a: &App{Plugins: &plugins.Set{Secrets: store}}}
 
 	if v, err := h.Secret("api-key"); err != nil || v != "tok" {
 		t.Fatalf("declared secret: %q %v", v, err)
@@ -45,7 +46,7 @@ func TestHostSecretsAreScopedToDeclaredNames(t *testing.T) {
 	if _, err := h.Secret("password"); err == nil {
 		t.Fatal("undeclared secret readable")
 	}
-	_ = store.Delete(PluginSecretKey("notes", "api-key"))
+	_ = store.Delete(plugins.SecretKey("notes", "api-key"))
 	if _, err := h.Secret("api-key"); !errors.Is(err, mcp.ErrNeedsReauth) {
 		t.Fatalf("missing secret should need re-auth, got %v", err)
 	}
@@ -57,7 +58,7 @@ func loadWith(t *testing.T, yaml string, plugins ...pluginapi.Plugin) (*App, err
 	if err := os.WriteFile(path, []byte(yaml), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return Load(path, plugins, secrets.NewMemory())
+	return load(path, plugins, secrets.NewMemory())
 }
 
 func TestConfigCannotShadowInProcessPlugin(t *testing.T) {
@@ -72,7 +73,7 @@ func TestPluginConfigIsStrict(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.Connector.Connect(context.Background(), "notes"); err == nil || !strings.Contains(err.Error(), "spcae") {
+	if _, err := a.Plugins.Connect(context.Background(), "notes"); err == nil || !strings.Contains(err.Error(), "spcae") {
 		t.Fatalf("typo in plugin config should fail, got %v", err)
 	}
 }
@@ -102,12 +103,12 @@ func TestRunReach(t *testing.T) {
 			return s, nil
 		}}}
 	}
-	a, err := Load(filepath.Join(t.TempDir(), "config.yaml"), []pluginapi.Plugin{probe("outer", "inner"), probe("inner", "")}, secrets.NewMemory())
+	a, err := load(filepath.Join(t.TempDir(), "config.yaml"), []pluginapi.Plugin{probe("outer", "inner"), probe("inner", "")}, secrets.NewMemory())
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	cs, err := a.Connector.ConnectFor(ctx, "outer", RunOf(routines.Routine{Name: "r"}, "/the/folder", ""))
+	cs, err := a.Connect(routines.Routine{Name: "r"}, "/the/folder", "")(ctx, "outer")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +123,7 @@ func TestRunReach(t *testing.T) {
 
 func TestRoutineEnvironmentRules(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	a, err := Load(cfg, []pluginapi.Plugin{
+	a, err := load(cfg, []pluginapi.Plugin{
 		{Name: "noop", InProcess: &pluginapi.InProcess{Serve: func(pluginapi.Host) (*sdk.Server, error) { return nil, nil }}},
 		{Name: "remote", External: &pluginapi.ServerSpec{URL: "https://example.com/mcp"}},
 	}, secrets.NewMemory())
@@ -146,10 +147,10 @@ func TestRoutineEnvironmentRules(t *testing.T) {
 
 // A routine's servers include those its plugins connect to.
 func TestServersFollowPlugins(t *testing.T) {
-	a := &App{Plugins: []pluginapi.Plugin{
+	a := &App{Plugins: &plugins.Set{List: []pluginapi.Plugin{
 		{Name: "reader", InProcess: &pluginapi.InProcess{Uses: func(pluginapi.Host) []string { return []string{"source"} }}},
 		{Name: "source", InProcess: &pluginapi.InProcess{Uses: func(pluginapi.Host) []string { return []string{"reader"} }}}, // cycles end
-	}}
+	}}}
 	got := a.Servers(routines.Routine{Servers: []string{"remote", "reader"}})
 	if want := []string{"remote", "reader", "source"}; !slices.Equal(got, want) {
 		t.Errorf("servers %v, want %v", got, want)

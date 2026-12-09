@@ -1,6 +1,6 @@
 //go:build !darwin && !linux && !windows
 
-package engine
+package plugins
 
 import (
 	"errors"

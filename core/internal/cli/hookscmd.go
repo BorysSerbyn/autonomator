@@ -15,7 +15,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
@@ -339,12 +338,8 @@ func newHooksDeleteCmd() *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			name := args[0]
-			var keys []string
-			if s, ok := a.FindSignInOf(name, "hook"); ok {
-				for _, sec := range s.Secrets {
-					keys = append(keys, sec.Key)
-				}
-			}
+			signIns := a.SignIns()
+			keys := signIns.Keys(name, "hook")
 			path, err := hooks.Delete(a.Layout.Hooks(), name)
 			if err != nil {
 				return err
@@ -356,10 +351,8 @@ func newHooksDeleteCmd() *cobra.Command {
 			if err := a.TrustStore().Forget(name); err != nil {
 				return fmt.Errorf("deleted %s, but not its trust: %w", path, err)
 			}
-			for _, k := range keys {
-				if err := a.Connector.Secrets.Delete(k); err != nil && !errors.Is(err, secrets.ErrNotFound) {
-					return fmt.Errorf("deleted %s, but not its secrets: %w", path, err)
-				}
+			if err := signIns.Delete(keys); err != nil {
+				return fmt.Errorf("deleted %s, but not its secrets: %w", path, err)
 			}
 			return emit(cmd, HookChange{Hook: name, Path: path}, fmt.Sprintf("Deleted the hook %s and its settings.", name))
 		}),

@@ -30,7 +30,7 @@ func newMCPCmd() *cobra.Command {
 		Short:       "List the tools a server exposes",
 		Args:        cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			session, err := a.Connector.Connect(cmd.Context(), args[0])
+			session, err := a.Plugins.Connect(cmd.Context(), args[0])
 			if err != nil {
 				return err
 			}
@@ -79,7 +79,7 @@ func newMCPCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			session, err := a.Connector.Connect(cmd.Context(), args[0])
+			session, err := a.Plugins.Connect(cmd.Context(), args[0])
 			if err != nil {
 				return err
 			}

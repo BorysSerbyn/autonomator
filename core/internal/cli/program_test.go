@@ -138,7 +138,7 @@ func TestProgramCommands(t *testing.T) {
 	if _, err := cli(t, cfg, "run", "backup"); err == nil {
 		t.Fatal("ran without its secret")
 	}
-	if err := enginetest.Secrets.Set(engine.ProgramSecretKey("backup", "api-token"), "tok"); err != nil {
+	if err := enginetest.Secrets.Set(engine.SecretKey("program", "backup", "api-token"), "tok"); err != nil {
 		t.Fatal(err)
 	}
 	ran := cliJSON[RunOutput](t, cfg, "run", "backup", "--dry-run")
@@ -161,7 +161,7 @@ func TestProgramCommands(t *testing.T) {
 	if out, err := cli(t, cfg, "routines", "delete", "backup"); err != nil {
 		t.Fatalf("delete: %v %s", err, out)
 	}
-	if _, err := enginetest.Secrets.Get(engine.ProgramSecretKey("backup", "api-token")); err == nil {
+	if _, err := enginetest.Secrets.Get(engine.SecretKey("program", "backup", "api-token")); err == nil {
 		t.Fatal("its secret outlived it")
 	}
 	if got := names(); got != "standup:" {

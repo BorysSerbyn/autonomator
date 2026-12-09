@@ -72,11 +72,11 @@ func TestAPIOnAnthropic(t *testing.T) {
 	if p := problemsOf(a, claude); p != "no API key is stored for Anthropic's API [fix: autono auth login api]" {
 		t.Errorf("claude, no key: %s", p)
 	}
-	_ = a.Connector.Secrets.Set(api.LocalKey, "sk-local")
+	_ = a.Plugins.Secrets.Set(api.LocalKey, "sk-local")
 	if b, _ := a.BackendReady(); b.Problem == "" {
 		t.Errorf("an OpenAI-compatible server's key used on Anthropic's API: %+v", b)
 	}
-	_ = a.Connector.Secrets.Set(api.AnthropicKey, "sk-ant")
+	_ = a.Plugins.Secrets.Set(api.AnthropicKey, "sk-ant")
 	if b, _ := a.BackendReady(); b.Problem != "" || b.Status() != "Runs with api, ready" {
 		t.Errorf("the key: %+v", b)
 	}
@@ -111,7 +111,7 @@ func TestAPIOnAnthropic(t *testing.T) {
 func TestAPIOnAnOpenAIServer(t *testing.T) {
 	a := testApp(t)
 	srv, seen := fakeOllamaSeen(t, "qwen3:8b", "llama3.2:3b")
-	_ = a.Connector.Secrets.Set(api.AnthropicKey, "sk-ant")
+	_ = a.Plugins.Secrets.Set(api.AnthropicKey, "sk-ant")
 	for url, want := range map[string]string{"": "no URL is set", "localhost:11434": "isn't an http(s) URL"} {
 		setSetting(t, a, api.URLSetting, url)
 		if b, _ := a.BackendReady(); !strings.Contains(b.Problem, want) || b.SignIn != "" {
@@ -149,7 +149,7 @@ func TestAPIOnAnOpenAIServer(t *testing.T) {
 		t.Errorf("requests: %+v", got)
 	}
 	for _, k := range []string{api.FormerLocalKey, api.LocalKey} {
-		_ = a.Connector.Secrets.Set(k, "sk-"+k)
+		_ = a.Plugins.Secrets.Set(k, "sk-"+k)
 		run(claude)
 		if got := seen(); got[len(got)-1].auth != "Bearer sk-"+k {
 			t.Errorf("%s wasn't sent: %+v", k, got[len(got)-1])
@@ -259,7 +259,7 @@ func TestAPIReachModel(t *testing.T) {
 		}
 		return strings.Join(out, "; ")
 	}
-	_ = a.Connector.Secrets.Set(api.AnthropicKey, "sk-ant")
+	_ = a.Plugins.Secrets.Set(api.AnthropicKey, "sk-ant")
 	claude := writeRoutine(t, a, "claude", "anthropic/claude-sonnet-5-5")
 	if p := reach(claude); p != "" {
 		t.Errorf("Anthropic's API: %s", p)
@@ -324,7 +324,7 @@ func (lockedStore) Get(string) (string, error) { return "", errors.New("the keyc
 func TestUnreadableSecrets(t *testing.T) {
 	a := testApp(t)
 	claude := writeRoutine(t, a, "claude", "anthropic/claude-sonnet-5-5")
-	a.Connector.Secrets = lockedStore{secrets.NewMemory()}
+	a.Plugins.Secrets = lockedStore{secrets.NewMemory()}
 	if b, _ := a.BackendReady(); !strings.HasPrefix(b.Problem, "can't read the model API's key: the keychain is locked") || b.SignIn != "" {
 		t.Errorf("readiness: %+v", b)
 	}

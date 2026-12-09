@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
@@ -18,7 +18,7 @@ import (
 func TestRunNotification(t *testing.T) {
 	files := LayoutOf(filepath.Join(t.TempDir(), "config.yaml"))
 	a := &App{Layout: files}
-	h := &host{files: files, run: mcp.Run{Run: pluginapi.Run{Routine: "scout", ID: "scout/2026-11-23T090000"}}}
+	h := &host{a: &App{Layout: files}, run: plugins.Run{Run: pluginapi.Run{Routine: "scout", ID: "scout/2026-11-23T090000"}}}
 	for _, bad := range []pluginapi.Notice{{Title: " "}, {Title: "x", Acknowledge: true}, {Title: "x", URL: "file:///etc/passwd"}, {Title: "x", URL: "https://"}} {
 		if _, err := h.Notify(bad); err == nil {
 			t.Fatalf("accepted %+v", bad)
@@ -64,7 +64,7 @@ func TestRunNotification(t *testing.T) {
 func TestOpenAcknowledges(t *testing.T) {
 	files := LayoutOf(filepath.Join(t.TempDir(), "config.yaml"))
 	a := &App{Layout: files}
-	h := &host{files: files, run: mcp.Run{Run: pluginapi.Run{Routine: "scout", ID: "scout/2026-11-23T090000"}}}
+	h := &host{a: &App{Layout: files}, run: plugins.Run{Run: pluginapi.Run{Routine: "scout", ID: "scout/2026-11-23T090000"}}}
 	plain, err := h.Notify(pluginapi.Notice{Title: "FYI"})
 	if err != nil {
 		t.Fatal(err)

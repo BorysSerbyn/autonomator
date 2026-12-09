@@ -85,8 +85,9 @@ func (a *App) SignInsNeeded(x Runnable) []SignInNeed {
 		wanted = append(wanted, SignInNeed{h.On.Watcher, "watcher"})
 	}
 	var out []SignInNeed
+	signIns := a.SignIns()
 	for _, w := range wanted {
-		if s, ok := a.FindSignInOf(w.Name, w.Kind); ok && a.Missing(s) && !slices.Contains(out, SignInNeed{s.Name, s.Kind}) {
+		if s, ok := signIns.FindOf(w.Name, w.Kind); ok && signIns.Missing(s) && !slices.Contains(out, SignInNeed{s.Name, s.Kind}) {
 			out = append(out, SignInNeed{s.Name, s.Kind})
 		}
 	}

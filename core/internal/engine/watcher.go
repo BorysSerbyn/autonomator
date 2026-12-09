@@ -10,6 +10,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
@@ -58,18 +59,6 @@ func (a *App) FindWatcher(name string) (watchers.Watcher, error) {
 		}
 	}
 	return watchers.Watcher{}, fmt.Errorf("no watcher %q", name)
-}
-
-// WatcherSecretKey is the secret-store key of a watcher's secret.
-func WatcherSecretKey(watcher, name string) string { return "watcher/" + watcher + "/" + name }
-
-// watcherSecret is one of a watcher's secrets as a sign-in asks for it.
-func watcherSecret(w watchers.Watcher, s programs.Secret) Secret {
-	label := s.Prompt
-	if label == "" {
-		label = s.Name
-	}
-	return Secret{Key: WatcherSecretKey(w.Name, s.Name), Label: label}
 }
 
 // WatcherApproval is what trusting a watcher approves: its executable and
@@ -148,7 +137,7 @@ func (a *App) watcherInvocation(w watchers.Watcher) (programs.Invocation, error)
 	}
 	vars := map[string]string{}
 	for _, s := range w.Program.Secrets {
-		v, stored, err := a.Stored(watcherSecret(w, s))
+		v, stored, err := signin.Stored(a.Plugins.Secrets, programSecret("watcher", w.Name, s))
 		switch {
 		case err != nil:
 			return programs.Invocation{}, fmt.Errorf("its secret %s can't be read: %w", s.Name, err)

@@ -1,4 +1,4 @@
-package engine
+package plugins
 
 import (
 	"golang.org/x/sys/windows"

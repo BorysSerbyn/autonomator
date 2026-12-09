@@ -124,7 +124,7 @@ func TestPluginNamesAndFolders(t *testing.T) {
 		a.Layout.Plugins() + "/../x":                  false,
 		a.Layout.Plugins():                            false,
 	} {
-		if got := managed(a, pluginapi.ServerSpec{Dir: dir}); got != want {
+		if got := a.Plugins.Managed(pluginapi.ServerSpec{Dir: dir}); got != want {
 			t.Errorf("managed(%s) = %v", dir, got)
 		}
 	}

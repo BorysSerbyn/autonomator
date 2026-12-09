@@ -14,8 +14,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
@@ -141,7 +141,7 @@ func watcherInfo(a *engine.App, w watchers.Watcher, all []engine.Runnable) Watch
 	}
 	info.Checksum, _ = programs.Checksum(w.Program.Executable)
 	for _, s := range w.Program.Secrets {
-		_, stored, _ := a.Stored(engine.Secret{Key: engine.WatcherSecretKey(w.Name, s.Name)})
+		_, stored, _ := signin.Stored(a.Plugins.Secrets, signin.Secret{Key: engine.SecretKey("watcher", w.Name, s.Name)})
 		info.Secrets = append(info.Secrets, ProgramSecret{Name: s.Name, Env: s.Env, Stored: stored})
 	}
 	info.Enabled, _ = a.WatcherEnabled(w)
@@ -332,12 +332,8 @@ func newWatchersDeleteCmd() *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			name := args[0]
-			var keys []string
-			if s, ok := a.FindSignInOf(name, "watcher"); ok {
-				for _, sec := range s.Secrets {
-					keys = append(keys, sec.Key)
-				}
-			}
+			signIns := a.SignIns()
+			keys := signIns.Keys(name, "watcher")
 			path, err := watchers.Delete(a.Layout.Watchers(), name)
 			if err != nil {
 				return err
@@ -349,10 +345,8 @@ func newWatchersDeleteCmd() *cobra.Command {
 			if err := a.TrustStore().Forget(name); err != nil {
 				return fmt.Errorf("deleted %s, but not its trust: %w", path, err)
 			}
-			for _, k := range keys {
-				if err := a.Connector.Secrets.Delete(k); err != nil && !errors.Is(err, secrets.ErrNotFound) {
-					return fmt.Errorf("deleted %s, but not its secrets: %w", path, err)
-				}
+			if err := signIns.Delete(keys); err != nil {
+				return fmt.Errorf("deleted %s, but not its secrets: %w", path, err)
 			}
 			return emit(cmd, WatcherChange{Watcher: name, Path: path}, fmt.Sprintf("Deleted the watcher %s.", name))
 		}),

@@ -6,14 +6,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/browser"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
 func TestSigningInWithoutABrowserPrintsTheAddressAndReadsWhereItEnded(t *testing.T) {
-	orig := openExternal
+	orig := browser.Open
 	opened := false
-	openExternal = func(string) error { opened = true; return nil }
-	t.Cleanup(func() { openExternal = orig })
+	browser.Open = func(string) error { opened = true; return nil }
+	t.Cleanup(func() { browser.Open = orig })
 	var out strings.Builder
 	old := product.Server
 	product.Server = func() bool { return true }

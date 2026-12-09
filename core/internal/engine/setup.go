@@ -337,12 +337,13 @@ func (a *App) signInSteps(loaded []loadedRoutine) []SetupStep {
 		}
 	}
 	var steps []SetupStep
-	for _, s := range a.SignIns() { // sorted by name
+	signIns := a.SignIns()
+	for _, s := range signIns.List { // sorted by name
 		who := users[s.Name]
 		if len(who) == 0 {
 			continue
 		}
-		in := a.State(s).SignedIn
+		in := signIns.State(s).SignedIn
 		title := "Sign in to " + s.Name
 		if s.AccountOf != "" {
 			title += " (an account of " + s.AccountOf + ")"

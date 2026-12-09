@@ -266,7 +266,7 @@ func newMemoryCompactCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			ag := &llm.Agent{Connector: a.Connector, Backend: backend}
+			ag := &llm.Agent{Connect: a.Plugins.Connect, Backend: backend}
 			res, err := ag.Run(cmd.Context(), llm.Request{
 				Name: "memory-compact", Source: compactPrompt, Origin: "memory compact",
 				Input: map[string]any{"memories": out.Before},

@@ -67,7 +67,7 @@ func TestScheduledJobsReportsProblems(t *testing.T) {
 	// Enabled and scheduled, but its folder is gone: every run would fail.
 	write(filepath.Join(rd, "nofolder.prompt"), "---\nautonomator.schedule: \"20 9 * * 1-5\"\nautonomator.folder: "+filepath.Join(dir, "gone")+"\n---\nhi")
 
-	a, err := Load(cfg, nil, secrets.NewMemory())
+	a, err := load(cfg, nil, secrets.NewMemory())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +124,7 @@ func TestEffectiveConfig(t *testing.T) {
 	_ = os.MkdirAll(rd, 0o700)
 	_ = os.WriteFile(filepath.Join(rd, "sweep.prompt"), []byte("---\nautonomator.schedule: \"0 9 * * 1\"\nautonomator.timeout: 30m\n---\nhi"), 0o600)
 	_ = os.WriteFile(filepath.Join(rd, "adhoc.prompt"), []byte("---\nautonomator.effort: low\n---\nhi"), 0o600)
-	a, err := Load(cfg, nil, secrets.NewMemory())
+	a, err := load(cfg, nil, secrets.NewMemory())
 	if err != nil {
 		t.Fatal(err)
 	}
