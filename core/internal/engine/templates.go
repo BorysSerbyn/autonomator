@@ -245,20 +245,10 @@ func (a *App) installFolder(ctx context.Context, t templates.Template, name stri
 	if err != nil {
 		return Added{}, err
 	}
-	out := Added{Kind: t.Kind, Name: name}
-	switch t.Kind {
-	case templates.KindProgram:
-		p, err := a.AddProgram(name, desc, false)
-		out.Path = p.Path
-		return out, err
-	case templates.KindHook:
-		h, err := a.AddHook(name, desc, false)
-		out.Path = h.Path
-		return out, err
-	case templates.KindWatcher:
-		w, err := a.AddWatcher(name, desc, false)
-		out.Path = w.Path
-		return out, err
+	s := storeOf(t.Kind)
+	if s == nil || s.add == nil {
+		return Added{}, fmt.Errorf("%s is a routine template, not a folder", t.ID)
 	}
-	return Added{}, fmt.Errorf("%s is a routine template, not a folder", t.ID)
+	path, err := s.add(a, name, desc, false)
+	return Added{Kind: t.Kind, Name: name, Path: path}, err
 }

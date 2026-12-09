@@ -79,14 +79,14 @@ func (a *App) WatcherUntrusted(w watchers.Watcher) (string, error) {
 	return why, err
 }
 
-// WatcherState is what the daemon last recorded of the watcher named name
-// (nil: nothing, or it can't be read).
-func (a *App) WatcherState(name string) *watchers.WatcherState {
+// WatcherStates is what the daemon last recorded of each watcher, by its
+// name (none: nothing, or it can't be read).
+func (a *App) WatcherStates() map[string]*watchers.WatcherState {
 	st, err := watchers.LoadState(a.Layout.WatcherState())
 	if err != nil {
 		return nil
 	}
-	return st.Watchers[name]
+	return st.Watchers
 }
 
 // watcherInvocation is how a watcher runs: the app's copy, checked against

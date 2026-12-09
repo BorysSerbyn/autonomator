@@ -332,15 +332,11 @@ func newRoutinesDeleteCmd() *cobra.Command {
 			"copy is deleted with its settings, trust and secrets; its run history and data folder are kept.",
 		Args: cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			s, path, err := a.Delete(engine.GroupRoutines, args[0])
+			d, err := a.Delete(engine.GroupRoutines, args[0])
 			if err != nil {
 				return err
 			}
-			out := RoutineChange{Routine: args[0], Kind: s.Kind.Written(), Path: path}
-			if s.Kind == engine.KindProgram {
-				return emit(cmd, out, fmt.Sprintf("Deleted the program %s and its settings (its data folder %s is kept).", args[0], a.Layout.ProgramData(args[0])))
-			}
-			return emit(cmd, out, fmt.Sprintf("Deleted %s (%s) and its settings.", args[0], path))
+			return emit(cmd, RoutineChange{Routine: args[0], Kind: d.Store.Kind.Written(), Path: d.Path}, d.Text)
 		}),
 	}
 	jsonFlag(cmd.Flags(), RoutineChange{})

@@ -115,6 +115,7 @@ func (a *App) installedHash(kind, name string) (string, error) {
 	return templates.FileHash(path)
 }
 
+// dirHash hashes the files in dir (hidden ones aside), each by its path in
 // it and content.
 func dirHash(dir string) (string, error) {
 	var lines []string
@@ -519,15 +520,11 @@ func (a *App) override(ctx context.Context, name string, t templates.Template, r
 		if err != nil {
 			return Overridden{}, err
 		}
-		switch t.Kind {
-		case templates.KindProgram:
-			_, err = a.AddProgram(name, desc, true)
-		case templates.KindHook:
-			_, err = a.AddHook(name, desc, true)
-		case templates.KindWatcher:
-			_, err = a.AddWatcher(name, desc, true)
+		s := storeOf(t.Kind)
+		if s == nil || s.add == nil {
+			return Overridden{}, fmt.Errorf("%q isn't a kind of folder template", t.Kind)
 		}
-		if err != nil {
+		if _, err := s.add(a, name, desc, true); err != nil {
 			return Overridden{}, err
 		}
 	}

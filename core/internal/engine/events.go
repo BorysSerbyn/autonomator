@@ -43,9 +43,6 @@ const (
 	rateWindow = time.Hour
 )
 
-// fullyAwake is sysenv.FullyAwake (a variable for tests).
-var fullyAwake = sysenv.FullyAwake
-
 // events is the daemon's event side.
 type events struct {
 	reload func() (*App, error)
@@ -71,7 +68,7 @@ type listener struct {
 
 func newEvents(a *App, reload func() (*App, error)) *events {
 	e := &events{reload: reload, listening: map[string][]listener{}, limit: &dispatch.Limiter{Window: rateWindow, Factor: LoopFactor}}
-	e.runner = &watchers.Runner{StatePath: a.Layout.WatcherState(), Awake: fullyAwake, Slept: sysenv.Slept,
+	e.runner = &watchers.Runner{StatePath: a.Layout.WatcherState(), Awake: sysenv.FullyAwake, Slept: sysenv.Slept,
 		Settle: WakeSettle, AwakePoll: awakePoll, MinBackoff: time.Second, Log: logf, Heard: e.heard}
 	e.runner.Load()
 	e.disp = &dispatch.Dispatcher{Run: e.run, Missed: e.missed, Queued: e.queued}

@@ -166,7 +166,11 @@ func TestStaleEventIsAGap(t *testing.T) {
 	// Part of a batch gone stale waiting: only that part.
 	fresh := watchers.Event{ID: "m2", Watcher: "cal", At: time.Now()}
 	occ := hooks.Occurrence(occurrence.Event, ev, fresh)
-	if _, stale := hooks.Split(occ, time.Minute, time.Now()); len(stale) != 1 || stale[0].ID != "m1" {
+	kept, stale := hooks.Split(occ, time.Minute, time.Now())
+	if len(kept) != 1 || kept[0].ID != "m2" {
+		t.Fatalf("fresh part: %+v", kept)
+	}
+	if len(stale) != 1 || stale[0].ID != "m1" {
 		t.Fatalf("stale part: %+v", stale)
 	}
 }

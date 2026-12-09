@@ -338,11 +338,11 @@ func newHooksDeleteCmd() *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			name := args[0]
-			_, path, err := a.Delete(engine.GroupHooks, name)
+			d, err := a.Delete(engine.GroupHooks, name)
 			if err != nil {
 				return err
 			}
-			return emit(cmd, HookChange{Hook: name, Path: path}, fmt.Sprintf("Deleted the hook %s and its settings.", name))
+			return emit(cmd, HookChange{Hook: name, Path: d.Path}, d.Text)
 		}),
 	}
 	jsonFlag(cmd.Flags(), HookChange{})

@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -126,6 +127,21 @@ func newWatchersCmd() *cobra.Command {
 // watcherInfo is a watcher with its trust, its state and the hooks that
 // listen to it.
 func watcherInfo(a *engine.App, w watchers.Watcher) WatcherInfo {
+	return watcherInfos(a, []watchers.Watcher{w})[0]
+}
+
+// watcherInfos is each of ws as watcherInfo has it, the hooks and the
+// daemon's state read once.
+func watcherInfos(a *engine.App, ws []watchers.Watcher) []WatcherInfo {
+	hooksOn, states := a.HooksOn(), a.WatcherStates()
+	out := make([]WatcherInfo, 0, len(ws))
+	for _, w := range ws {
+		out = append(out, watcherInfoOf(a, w, hooksOn[w.Name], states[w.Name]))
+	}
+	return out
+}
+
+func watcherInfoOf(a *engine.App, w watchers.Watcher, on []hooks.Hook, ws *watchers.WatcherState) WatcherInfo {
 	x, p := engine.WatcherItem(w), programInfo(a, w.Program)
 	info := WatcherInfo{
 		Name: w.Name, Path: w.Path, Description: w.Description, Mode: w.Mode, Executable: p.Executable, Checksum: p.Checksum,
@@ -138,7 +154,6 @@ func watcherInfo(a *engine.App, w watchers.Watcher) WatcherInfo {
 	if why, err := a.WatcherUntrusted(w); err == nil {
 		info.Trusted, info.Untrusted = why == "", why
 	}
-	on := a.HooksOn(w.Name)
 	for _, h := range on {
 		info.Hooks = append(info.Hooks, h.Name)
 	}
@@ -147,7 +162,7 @@ func watcherInfo(a *engine.App, w watchers.Watcher) WatcherInfo {
 	}
 	info.Hint = engine.WatcherHint(w)
 	info.Actions = origin{}.actions(info.rowState())
-	if ws := a.WatcherState(w.Name); ws != nil {
+	if ws != nil {
 		info.LastPollAt, info.StartedAt, info.LastEventAt = ws.LastPollAt, ws.StartedAt, ws.LastEventAt
 		info.Error, info.ErrorAt = ws.Error, ws.ErrorAt
 	}
@@ -168,11 +183,7 @@ func newWatchersListCmd() *cobra.Command {
 					return nil, err
 				}
 				warnBroken(cmd, broken)
-				rows := make([]WatcherInfo, 0, len(ws))
-				for _, w := range ws {
-					rows = append(rows, watcherInfo(a, w))
-				}
-				return rows, nil
+				return watcherInfos(a, ws), nil
 			})
 			if err != nil {
 				return err
@@ -290,7 +301,7 @@ func newWatchersAddCmd(update bool) *cobra.Command {
 				text += " It isn't trusted: " + why
 			}
 			// A hook listening for a type it no longer declares hears nothing.
-			for _, h := range a.HooksOn(name) {
+			for _, h := range a.HooksOn()[name] {
 				if err := a.CheckOn(h.On); err != nil {
 					text += fmt.Sprintf("\nThe hook %s hears nothing: %v.", h.Name, err)
 				}
@@ -311,11 +322,11 @@ func newWatchersDeleteCmd() *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			name := args[0]
-			_, path, err := a.Delete(engine.GroupWatchers, name)
+			d, err := a.Delete(engine.GroupWatchers, name)
 			if err != nil {
 				return err
 			}
-			return emit(cmd, WatcherChange{Watcher: name, Path: path}, fmt.Sprintf("Deleted the watcher %s.", name))
+			return emit(cmd, WatcherChange{Watcher: name, Path: d.Path}, d.Text)
 		}),
 	}
 	jsonFlag(cmd.Flags(), WatcherChange{})

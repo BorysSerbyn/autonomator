@@ -58,20 +58,19 @@ type SignInNeed struct {
 // servers', its own secrets' (a program's or a hook's), and its hook's
 // watcher's.
 func (a *App) SignInsNeeded(x Runnable) []SignInNeed {
-	wanted := []SignInNeed{{x.Name(), "program"}}
+	wanted := []SignInNeed{{x.Name(), x.Store().Noun}}
 	if r, _, err := AsRoutine(x, ""); err == nil {
 		for _, s := range r.Servers {
 			wanted = append(wanted, SignInNeed{s, ""})
 		}
 	}
 	if h, ok := AsHook(x); ok {
-		wanted[0].Kind = "hook"
 		if h.Prompt != nil {
 			for _, s := range h.Prompt.Servers {
 				wanted = append(wanted, SignInNeed{s, ""})
 			}
 		}
-		wanted = append(wanted, SignInNeed{h.On.Watcher, "watcher"})
+		wanted = append(wanted, SignInNeed{h.On.Watcher, watcherStore.Noun})
 	}
 	var out []SignInNeed
 	signIns := a.SignIns()

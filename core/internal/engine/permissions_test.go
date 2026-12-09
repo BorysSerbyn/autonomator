@@ -332,7 +332,7 @@ func TestWatcherWaitsForItsPermissions(t *testing.T) {
 	_, _ = a.RecordPermissions(time.Now())
 	var mu sync.Mutex
 	started := false
-	e := newEvents(a, func() (*App, error) { return a, nil })
+	e := testEvents(a)
 	e.runner.Log = func(format string, args ...any) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -467,8 +467,7 @@ func TestAPermissionChangeResetsHealth(t *testing.T) {
 	addHook(t, a, "home-joke", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: home-key}\n", "true\n")
 	addHook(t, a, "say-hi", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: home-key}\n", "true\n")
 	e := newEvents(a, func() (*App, error) { return a, nil }) // its watchers aren't started: failures are given
-	ctx := context.Background()
-	recordPermissions(a, e, time.Now()) // the first check: nothing to compare with
+	recordPermissions(a, e, time.Now())                       // the first check: nothing to compare with
 	if _, reasons := reasonTexts(t, a); len(reasons) != 0 {
 		t.Fatalf("at first: %v", reasons)
 	}
@@ -476,7 +475,7 @@ func TestAPermissionChangeResetsHealth(t *testing.T) {
 	recordRun(a, "home-joke", occurrence.Occurrence{Trigger: occurrence.Event, At: before}, runstatus.Run{
 		StartedAt: before, FinishedAt: &before, Outcome: runstatus.OutcomeFailed, Reason: "not allowed to listen"}, nil)
 	keyboard := errors.New("its stream ended: can't listen to the keyboard")
-	e.runner.Handle(ctx, "home-key", nil, nil, keyboard)
+	failWatcher(t, e, a, "home-key", keyboard)
 	failing := "home-key is failing: " + keyboard.Error()
 	s, reasons := reasonTexts(t, a)
 	if !slices.Equal(reasons, []string{"home-joke failed", failing + " (home-joke and say-hi listen to it)"}) {
@@ -536,7 +535,7 @@ func TestAPermissionChangeResetsHealth(t *testing.T) {
 	}
 
 	// A failure after the reset counts: the watcher's, and a run's.
-	e.runner.Handle(ctx, "home-key", nil, nil, keyboard)
+	failWatcher(t, e, a, "home-key", keyboard)
 	time.Sleep(time.Millisecond)
 	now := time.Now()
 	recordRun(a, "say-hi", occurrence.Occurrence{Trigger: occurrence.Event, At: now}, runstatus.Run{

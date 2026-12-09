@@ -77,13 +77,27 @@ func (r *Runner) Load() {
 		r.Log("watcher state: %v (starting afresh: events may be acted on again)", err)
 		st, _ = LoadState("")
 	}
-	r.state, r.running = st, map[string]*running{}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.state = st
+}
+
+// ready makes sure it has a state and a map of what runs (locked): one
+// used before Load starts afresh.
+func (r *Runner) ready() {
+	if r.state == nil {
+		r.state, _ = LoadState("")
+	}
+	if r.running == nil {
+		r.running = map[string]*running{}
+	}
 }
 
 // Sync runs the watchers in want and stops the others.
 func (r *Runner) Sync(ctx context.Context, want []Run) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.ready()
 	keep := map[string]bool{}
 	for _, w := range want {
 		keep[w.Watcher.Name+"\x00"+w.Key] = true
@@ -173,7 +187,7 @@ func (r *Runner) poll(ctx context.Context, run Run) {
 		if ctx.Err() != nil {
 			return
 		}
-		r.Handle(ctx, w.Name, evs, &cursor, err)
+		r.handle(ctx, w.Name, evs, &cursor, err)
 	}
 }
 
@@ -192,7 +206,7 @@ func (r *Runner) stream(ctx context.Context, run Run) {
 			r.state.Of(w.Name).StartedAt = &started
 			r.mu.Unlock()
 			err = Stream(ctx, w, inv, r.cursor(w.Name),
-				func(ev Event) { r.Handle(ctx, w.Name, []Event{ev}, nil, nil) },
+				func(ev Event) { r.handle(ctx, w.Name, []Event{ev}, nil, nil) },
 				func(c string) { r.update(w.Name, func(ws *WatcherState) { ws.Cursor = c }) })
 			if err == nil {
 				err = errors.New("it ended")
@@ -207,7 +221,7 @@ func (r *Runner) stream(ctx context.Context, run Run) {
 			r.Log("watcher %s: %v; starting it again", w.Name, err)
 			r.update(w.Name, (*WatcherState).Worked)
 		} else {
-			r.Handle(ctx, w.Name, nil, nil, err)
+			r.handle(ctx, w.Name, nil, nil, err)
 		}
 		if !sleepCtx(ctx, backoff) {
 			return
@@ -256,13 +270,14 @@ func (r *Runner) save() {
 	}
 }
 
-// Handle takes what a watcher printed: a poll's events and cursor, or one
+// handle takes what a watcher printed: a poll's events and cursor, or one
 // event from a stream (cursor nil), or (err) why it failed. The events it
 // hasn't printed before are saved as seen, with its cursor, then handed to
 // Heard.
-func (r *Runner) Handle(ctx context.Context, watcher string, evs []Event, cursor *string, err error) {
+func (r *Runner) handle(ctx context.Context, watcher string, evs []Event, cursor *string, err error) {
 	now := time.Now()
 	r.mu.Lock()
+	r.ready()
 	ws := r.state.Of(watcher)
 	if err != nil {
 		if ws.Error != err.Error() {
@@ -296,6 +311,7 @@ func (r *Runner) Handle(ctx context.Context, watcher string, evs []Event, cursor
 func (r *Runner) ClearErrors(names []string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.ready()
 	cleared := false
 	for _, name := range names {
 		if ws := r.state.Watchers[name]; ws != nil && ws.Error != "" {

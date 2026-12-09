@@ -64,14 +64,13 @@ func hookOf(h hooks.Hook, set *routines.Set) *hook {
 // FindHook is the hook named name.
 func (a *App) FindHook(name string) (Runnable, error) { return findAs[Runnable](a, GroupHooks, name) }
 
-// HooksOn are the hooks that listen to the watcher named w.
-func (a *App) HooksOn(w string) []hooks.Hook {
+// HooksOn are the hooks that listen to each watcher, by its name.
+func (a *App) HooksOn() map[string][]hooks.Hook {
 	all, _, _ := a.Hooks()
-	var out []hooks.Hook
+	out := map[string][]hooks.Hook{}
 	for _, x := range all {
-		if h := x.(*hook).h; h.On.Watcher == w {
-			out = append(out, h)
-		}
+		h := x.(*hook).h
+		out[h.On.Watcher] = append(out[h.On.Watcher], h)
 	}
 	return out
 }
@@ -245,7 +244,7 @@ func (a *App) listening(h hooks.Hook, failing bool) []Problem {
 	if on, err := a.Enabled(WatcherItem(found)); err == nil && !on {
 		return []Problem{{Text: "its watcher " + w + " is paused", Watcher: w, Fix: product.Command + " watchers resume " + w}}
 	}
-	if ws := a.WatcherState(w); failing && ws != nil && ws.Error != "" {
+	if ws := a.WatcherStates()[w]; failing && ws != nil && ws.Error != "" {
 		return []Problem{{Text: "its watcher " + w + " is failing: " + ws.Error, Watcher: w}}
 	}
 	return nil

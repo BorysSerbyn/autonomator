@@ -79,6 +79,15 @@ type Store struct {
 	// notFound is why there's no item of its group named name (have are
 	// the names it has).
 	notFound func(a *App, name string, have []string) error
+	// add adds the one described by the file at from as name, or (replace)
+	// updates it, returning its file's path (nil: it's never added from a
+	// folder template).
+	add func(a *App, name, from string, replace bool) (string, error)
+	// deleted says the one named name, whose file was path, is deleted.
+	deleted func(l Layout, name, path string) string
+	// required: settings can't be listed without its folder, and what of it
+	// doesn't load is warned about (a routine's or a program's).
+	required bool
 }
 
 // Exists reports whether it has one, loadable or not, named name.
@@ -127,20 +136,33 @@ func folderLoad[T any](s *Store, f func(string) programs.Folder[T], item func(l 
 	}
 }
 
-// The stores, in the order a name taken twice is reported.
+// The stores, in the order a name in more than one is reported, found and
+// deleted: a program before an LLM routine.
 var (
-	programStore = &Store{Noun: "program", Group: GroupRoutines, Kind: KindProgram, dir: Layout.Programs,
+	programStore = &Store{Noun: "program", Group: GroupRoutines, Kind: KindProgram, required: true, dir: Layout.Programs,
 		remove: folderRemove(programs.In),
-		taken:  "a program named %q already exists", clash: ": delete one (neither runs until then)"}
-	llmStore = &Store{Noun: "routine", Group: GroupRoutines, Kind: KindLLM, firstUse: true, dir: Layout.Routines,
+		taken:  "a program named %q already exists", clash: ": delete one (neither runs until then)",
+		deleted: func(l Layout, name, _ string) string {
+			return fmt.Sprintf("Deleted the program %s and its settings (its data folder %s is kept).", name, l.ProgramData(name))
+		}}
+	llmStore = &Store{Noun: "routine", Group: GroupRoutines, Kind: KindLLM, firstUse: true, required: true, dir: Layout.Routines,
 		ext: routines.Ext, remove: routines.Delete,
 		forget: func(a *App, name string) error { return a.Memories().Forget(name) },
-		taken:  "routine %q already exists", clash: ": delete one (neither runs until then)"}
+		taken:  "routine %q already exists", clash: ": delete one (neither runs until then)",
+		deleted: func(_ Layout, name, path string) string {
+			return fmt.Sprintf("Deleted %s (%s) and its settings.", name, path)
+		}}
 	hookStore = &Store{Noun: "hook", Group: GroupHooks, Kind: KindLLM, dir: Layout.Hooks,
-		remove: folderRemove(hooks.In), taken: "a hook named %q already exists"}
+		remove: folderRemove(hooks.In), taken: "a hook named %q already exists",
+		deleted: func(_ Layout, name, _ string) string {
+			return fmt.Sprintf("Deleted the hook %s and its settings.", name)
+		}}
 	watcherStore = &Store{Noun: "watcher", Group: GroupWatchers, Kind: KindProgram, dir: Layout.Watchers,
-		remove: folderRemove(watchers.In), taken: "a watcher named %q already exists"}
-	stores = []*Store{llmStore, programStore, hookStore, watcherStore}
+		remove: folderRemove(watchers.In), taken: "a watcher named %q already exists",
+		deleted: func(_ Layout, name, _ string) string { return fmt.Sprintf("Deleted the watcher %s.", name) }}
+	stores = []*Store{programStore, llmStore, hookStore, watcherStore}
+	// settingsOrder is the order settings lists their items' settings in.
+	settingsOrder = []*Store{llmStore, programStore, hookStore, watcherStore}
 )
 
 func init() {
@@ -155,6 +177,18 @@ func init() {
 		return fmt.Errorf("no hook %q (have: %s)", name, strings.Join(have, ", "))
 	}
 	watcherStore.notFound = func(_ *App, name string, _ []string) error { return fmt.Errorf("no watcher %q", name) }
+	programStore.add = func(a *App, name, from string, replace bool) (string, error) {
+		p, err := a.AddProgram(name, from, replace)
+		return p.Path, err
+	}
+	hookStore.add = func(a *App, name, from string, replace bool) (string, error) {
+		h, err := a.AddHook(name, from, replace)
+		return h.Path, err
+	}
+	watcherStore.add = func(a *App, name, from string, replace bool) (string, error) {
+		w, err := a.AddWatcher(name, from, replace)
+		return w.Path, err
+	}
 	programStore.load = folderLoad(programStore, programs.In, func(Layout) func(programs.Program) Item {
 		return func(p programs.Program) Item { return &program{p: p} }
 	})
@@ -233,13 +267,16 @@ func (a *App) group(g string) ([]Item, []Broken, error) {
 	}
 	kept := all[:0]
 	for _, x := range all {
-		s := x.Store()
+		kind := x.Store().Kind
+		if r, ok := x.(Runnable); ok {
+			kind = r.Kind()
+		}
 		if count[x.Name()] > 1 {
-			broken = append(broken, Broken{Kind: s.Kind, Name: x.Name(), Path: x.Path(), Err: bothKinds(x.Name())})
+			broken = append(broken, Broken{Kind: kind, Name: x.Name(), Path: x.Path(), Err: bothKinds(x.Name())})
 			continue
 		}
 		if why := a.takenElsewhere(x.Name(), g); why != "" { // files made by hand
-			broken = append(broken, Broken{Kind: s.Kind, Name: x.Name(), Path: x.Path(), Err: errors.New(why + s.clash)})
+			broken = append(broken, Broken{Kind: kind, Name: x.Name(), Path: x.Path(), Err: errors.New(why + x.Store().clash)})
 			continue
 		}
 		kept = append(kept, x)
@@ -351,11 +388,18 @@ func (a *App) takenElsewhere(name, g string) string {
 // already has name (a new one may not take it), or "" when none does.
 func (a *App) NameTaken(name string) string { return a.takenElsewhere(name, "") }
 
+// Deleted is what Delete deleted: the store it was in, its file's path,
+// and the text saying so.
+type Deleted struct {
+	Store      *Store
+	Path, Text string
+}
+
 // Delete deletes the item of group g named name (a broken one too): its
 // file or folder, settings, trust and secrets, and an LLM routine's
-// memories; its run history and data folder are kept. It returns the store
-// it was in and its file's path.
-func (a *App) Delete(g, name string) (*Store, string, error) {
+// memories; its run history and data folder are kept. A name in more than
+// one of g's stores is deleted from the first that has it.
+func (a *App) Delete(g, name string) (Deleted, error) {
 	var s *Store
 	for _, st := range stores {
 		if st.Group == g && (s == nil || !s.Exists(a.Layout, name) && st.Exists(a.Layout, name)) {
@@ -366,24 +410,25 @@ func (a *App) Delete(g, name string) (*Store, string, error) {
 	keys := signIns.Keys(name, s.Noun)
 	path, err := s.remove(s.dir(a.Layout), name)
 	if err != nil {
-		return s, "", err
+		return Deleted{Store: s}, err
 	}
+	d := Deleted{Store: s, Path: path, Text: s.deleted(a.Layout, name, path)}
 	_ = a.ForgetInstall(name) // a record left behind only makes a later one of its name look installed from it
 	if err := (settings.Store{Path: a.Layout.Config()}).ResetPrefix(s.Key(name, "")); err != nil {
-		return s, path, fmt.Errorf("deleted %s, but its settings remain: %w", path, err)
+		return d, fmt.Errorf("deleted %s, but its settings remain: %w", path, err)
 	}
 	if err := a.TrustStore().Forget(name); err != nil {
-		return s, path, fmt.Errorf("deleted %s, but not its trust: %w", path, err)
+		return d, fmt.Errorf("deleted %s, but not its trust: %w", path, err)
 	}
 	if err := signIns.Delete(keys); err != nil {
-		return s, path, fmt.Errorf("deleted %s, but not its secrets: %w", path, err)
+		return d, fmt.Errorf("deleted %s, but not its secrets: %w", path, err)
 	}
 	if s.forget != nil {
 		if err := s.forget(a, name); err != nil {
-			return s, path, fmt.Errorf("deleted %s, but not its memories: %w", path, err)
+			return d, fmt.Errorf("deleted %s, but not its memories: %w", path, err)
 		}
 	}
-	return s, path, nil
+	return d, nil
 }
 
 // Enabled is whether x is on: a routine or a hook enabled, a watcher not
@@ -407,19 +452,23 @@ func (a *App) setEnabled(s *Store, name string, defs []settings.Setting, on bool
 }
 
 // SettingsStore is the settings with every item's own (routines.<name>.*,
-// hooks.<name>.*, watchers.<name>.*); skipped are those that don't load.
-// It reads only the folders, so it works with a config the app won't load.
+// hooks.<name>.*, watchers.<name>.*); skipped are those of a required
+// store that don't load, and a folder that isn't required is left out when
+// it can't be read. It reads only the folders, so it works with a config
+// the app won't load.
 func (l Layout) SettingsStore() (st settings.Store, skipped []Broken, err error) {
 	st = settings.Store{Path: l.Config()}
-	for _, s := range stores {
+	for _, s := range settingsOrder {
 		items, broken, err := s.load(l)
-		if err != nil {
+		if err != nil && s.required {
 			return st, nil, err
 		}
 		for _, x := range items {
 			st.Extra = append(st.Extra, x.Settings()...)
 		}
-		skipped = append(skipped, broken...)
+		if s.required {
+			skipped = append(skipped, broken...)
+		}
 	}
 	return st, skipped, nil
 }
