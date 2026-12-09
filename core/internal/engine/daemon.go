@@ -120,7 +120,9 @@ func (a *App) recordInterrupted() {
 		if run.For != nil {
 			occ.At = *run.For
 		}
-		recordRun(a, nil, name, occ, run, nil)
+		s, _ := a.subjectFor(nil, name)
+		saveRun(a, s, occ, run, nil, true)
+		afterRecord(a, name, nil, nil)
 	}
 }
 

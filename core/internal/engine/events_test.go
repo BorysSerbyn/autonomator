@@ -424,6 +424,7 @@ func TestDeletedHookRecordsNothing(t *testing.T) {
 	a := testApp(t)
 	e := newEvents(a, func() (*App, error) { return a, nil })
 	submit(e, "gone", watchers.Event{ID: "1", Type: "meeting.started", At: time.Now(), Watcher: "cal"})
+	submit(e, "gone", watchers.Event{ID: "2", Type: "meeting.started", At: time.Now().Add(-2 * time.Hour), Watcher: "cal"})
 	runs, _ := history.List(a.Layout.History(), history.Filter{Routine: "gone"})
 	s, _ := runstatus.Load(a.Layout.RunStatus())
 	if len(runs) != 0 || s.LastRun("gone") != nil {

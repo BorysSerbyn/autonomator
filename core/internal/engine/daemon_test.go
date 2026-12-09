@@ -191,6 +191,8 @@ func TestBackendModelMapping(t *testing.T) {
 // A run still waiting in the daemon's queue is stopped by a stop request.
 func TestStopWaitingInDaemonQueue(t *testing.T) {
 	a := testApp(t)
+	writeRoutine(t, a, "first", "")
+	writeRoutine(t, a, "second", "")
 	release := make(chan struct{})
 	defer close(release)
 	job := func(name string, staleness time.Duration) scheduler.Job {
@@ -268,6 +270,7 @@ func TestScheduledJobsHavePrograms(t *testing.T) {
 // (interrupted at startup) is saved, and notified, under that ID.
 func TestRecordRunKeepsItsID(t *testing.T) {
 	a := testApp(t)
+	writeRoutine(t, a, "r", "")
 	started := time.Date(2026, 11, 19, 9, 20, 22, 123, time.UTC)
 	old := runstatus.Run{ID: "r/2026-11-19T092022", StartedAt: started, Outcome: runstatus.OutcomeFailed, Reason: "interrupted"}
 	notifyTurnedRed(a, time.Now())

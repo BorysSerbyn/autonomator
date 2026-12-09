@@ -126,9 +126,6 @@ func (e *events) run(ctx context.Context, d dispatch.Due) {
 	a, x, c, err := e.hook(name)
 	fail := func(err error) {
 		logf("%s: %v", name, err)
-		if _, ok := a.subjectFor(x, name); !ok {
-			return
-		}
 		run := runOutcome(d.Occurrence.At, time.Now(), nil, err)
 		run.QueuedAt = d.QueuedAt
 		recordRun(a, x, name, d.Occurrence, run, nil)

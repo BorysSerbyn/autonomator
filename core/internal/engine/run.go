@@ -200,7 +200,10 @@ func forOccurrence(run runstatus.Run, o occurrence.Occurrence) runstatus.Run {
 // history, notifying what turned red.
 // res is nil for a run that didn't get as far as its kind's run.
 func recordRun(a *App, x *Hook, name string, occ occurrence.Occurrence, run runstatus.Run, res *RunResult) {
-	s, _ := a.subjectFor(x, name)
+	s, ok := a.subjectFor(x, name)
+	if !ok {
+		return
+	}
 	saveRun(a, s, occ, run, res, true)
 	afterRecord(a, name, x, nil)
 }
@@ -296,8 +299,6 @@ func writeStatus(a *App, s subject, run runstatus.Run) {
 	}
 }
 
-// saveHistory records a run in the run history; a failure to write it is only
-// warned about (the run's outcome is already in run status).
 // withParams adds a routine's parameter values to its inputs.
 func withParams(inputs, params map[string]any) map[string]any {
 	out := make(map[string]any, len(inputs)+len(params))
