@@ -67,8 +67,6 @@ func TestRemoteRoutinesHaveTheirOwnSection(t *testing.T) {
 	}
 }
 
-// A row's dot pulses while it runs: mine as run status says, a remote's as
-// its row says.
 func TestARunningRowsDotPulses(t *testing.T) {
 	f := newFakeCLI(t, map[string]string{"routines list --json": `[{"name":"standup","path":"p","servers":[],"tools":[],"enabled":true,"builtinTools":[],"trusted":true},
  {"name":"digest","path":"p","servers":[],"tools":[],"enabled":true,"builtinTools":[],"trusted":true},

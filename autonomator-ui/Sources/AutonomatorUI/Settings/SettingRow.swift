@@ -2,11 +2,8 @@ import AppKit
 import AutonomatorUICore
 import SwiftUI
 
-/// One setting: its label and description on the left, its control (by
-/// type) on the right, its error under the description.
 struct SettingRow: View {
     let setting: SettingState
-    /// The key without its groups' names (the full key shows on hover).
     let label: String
     let error: String?
     let set: (String) -> Void
@@ -15,8 +12,6 @@ struct SettingRow: View {
     @FocusState private var editing: Bool
 
     private var notImplemented: Bool { setting.notImplemented == true }
-    /// Why it doesn't apply to the backend in use, as the core says ("only
-    /// used with llm.backend api"); nil when it does.
     private var inactive: String? { setting.inactive.flatMap { $0.isEmpty ? nil : $0 } }
 
     var body: some View {
@@ -33,7 +28,6 @@ struct SettingRow: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                // A choice's own line (e.g. the backend's), for the one selected.
                 if let help = setting.enumHelp?.additionalProperties[setting.valueText], !help.isEmpty {
                     Text(help)
                         .font(.subheadline)
@@ -43,7 +37,6 @@ struct SettingRow: View {
                 if let error { RowError(message: error) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            // Not applying to the backend in use: dimmed, its tag says why.
             .opacity(inactive == nil ? 1 : 0.55)
             HStack(spacing: 8) {
                 if !setting.isDefault {
@@ -64,7 +57,6 @@ struct SettingRow: View {
         .padding(.vertical, 10)
         .onAppear { draft = setting.valueText }
         .onChange(of: setting.valueText) { _, new in draft = new }
-        // Leaving a field saves it, as Return does: an edit never just sits there.
         .onChange(of: editing) { _, now in
             if !now, draft != setting.valueText { set(draft) }
         }
@@ -104,8 +96,6 @@ struct SettingRow: View {
 
     private var numeric: Bool { [.int, .number, .percent].contains(setting._type) }
 
-    /// Numbers and durations share one narrow width so they line up; free
-    /// text gets room.
     private var fieldWidth: CGFloat {
         switch setting._type {
         case .int, .number, .percent, .duration: 72
@@ -115,7 +105,6 @@ struct SettingRow: View {
     }
 }
 
-/// Marks a setting that can be set but has no effect yet.
 struct NotImplementedTag: View {
     var body: some View {
         Text("Not implemented")
@@ -128,8 +117,6 @@ struct NotImplementedTag: View {
     }
 }
 
-/// The core's message when it refused a change or why something can't run:
-/// selectable, with a copy button.
 struct RowError: View {
     let message: String
 

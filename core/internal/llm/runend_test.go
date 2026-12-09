@@ -11,8 +11,6 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// callingCLI is an agent CLI that calls the "wait" tool and then runs until
-// it's killed.
 type callingCLI struct{ fakeCLI }
 
 func (*callingCLI) Command(ctx context.Context, r CLIRun) (*exec.Cmd, error) {
@@ -28,8 +26,6 @@ func (*callingCLI) Command(ctx context.Context, r CLIRun) (*exec.Cmd, error) {
 	return exec.CommandContext(ctx, "/bin/sh", "-c", "sleep 60"), nil
 }
 
-// waitingAgent runs callingCLI with an in-process plugin whose "wait" tool
-// runs wait (as a plugin waiting on a server that never answers would).
 func waitingAgent(wait func(ctx context.Context)) *Agent {
 	connect := serving(map[string]func() (*sdk.Server, error){"plugin": func() (*sdk.Server, error) {
 		s := sdk.NewServer(&sdk.Implementation{Name: "plugin"}, nil)
@@ -42,7 +38,6 @@ func waitingAgent(wait func(ctx context.Context)) *Agent {
 	return &Agent{Connect: connect, Backend: &CLI{Tool: &callingCLI{}}}
 }
 
-// runFor runs the agent until ctx ends and says how long the run took.
 func runFor(ctx context.Context, t *testing.T, a *Agent) time.Duration {
 	t.Helper()
 	start := time.Now()
@@ -60,8 +55,6 @@ func runFor(ctx context.Context, t *testing.T, a *Agent) time.Duration {
 	}
 }
 
-// A run's deadline ends the tool calls its agent CLI made, so a plugin
-// waiting on something that never answers doesn't keep the run going.
 func TestARunsEndEndsItsToolCalls(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("its stand-in agent CLI is a shell script")
@@ -89,8 +82,6 @@ func TestARunsEndEndsItsToolCalls(t *testing.T) {
 	}
 }
 
-// A plugin that ignores being cancelled still doesn't keep the run going:
-// closing its session is given up on.
 func TestARunEndsDespiteAPluginIgnoringItsEnd(t *testing.T) {
 	orig := closeGrace
 	closeGrace = 200 * time.Millisecond

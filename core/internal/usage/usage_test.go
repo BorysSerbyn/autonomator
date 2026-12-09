@@ -14,8 +14,8 @@ func TestAssessBudget(t *testing.T) {
 	b := Budgets{Window: 5 * time.Hour, WindowUSD: 1, WeeklyUSD: 20}
 	runs := []Run{
 		{now.Add(-time.Hour), 0.6},
-		{now.Add(-4 * time.Hour), 0.5}, // in both windows: $1.10 > $1
-		{now.Add(-6 * time.Hour), 3},   // week only
+		{now.Add(-4 * time.Hour), 0.5},
+		{now.Add(-6 * time.Hour), 3},
 		{now.Add(-8 * 24 * time.Hour), 50},
 	}
 	r := AssessBudget(runs, b, now)
@@ -54,7 +54,6 @@ func TestPlan(t *testing.T) {
 	if r := AssessPlan(p, 80, now); r.Over {
 		t.Errorf("a single model's weekly limit applied: %+v", r)
 	}
-	// A fresh reading isn't read again; an old one is.
 	_, _ = Refresh(path, 10*time.Minute, now.Add(5*time.Minute), fetch)
 	if reads != 1 {
 		t.Errorf("read %d times within 10 minutes", reads)
@@ -63,18 +62,14 @@ func TestPlan(t *testing.T) {
 	if reads != 2 {
 		t.Errorf("an old reading wasn't read again (%d reads)", reads)
 	}
-	// Past its reset, a window is back at 0%.
 	if r := AssessPlan(p, 50, now.Add(3*time.Hour)); r.Over || *r.Windows[0].UsedPercent != 0 {
 		t.Errorf("after the reset: %+v", r)
 	}
-	// A failing read keeps the last reading and says why.
 	failing := func() ([]Limit, error) { return nil, errors.New("rate limited") }
 	p, _ = Refresh(path, 10*time.Minute, now.Add(30*time.Minute), failing)
 	if r := AssessPlan(p, 50, now.Add(30*time.Minute)); !r.Over || r.ReadError != "rate limited" {
 		t.Errorf("after a failed read: %+v", r)
 	}
-	// One failed try, or two, isn't /usage that can't be read; three in a
-	// row are, and a reading clears it. An answer without a report is at once.
 	if p.CantRead() {
 		t.Errorf("can't be read after one failed try: %+v", p)
 	}
@@ -91,12 +86,10 @@ func TestPlan(t *testing.T) {
 	if p, _ = Refresh(path, 10*time.Minute, now.Add(74*time.Minute), noReport); !p.CantRead() {
 		t.Errorf("readable after an answer without a report: %+v", p)
 	}
-	// Nothing known: never over.
 	empty, _ := Refresh(filepath.Join(t.TempDir(), "p.json"), time.Minute, now, failing)
 	if r := AssessPlan(empty, 50, now); r.Over {
 		t.Errorf("unknown plan: %+v", r)
 	}
-	// A run hit the weekly limit: over until it resets, whatever the limit.
 	if err := RecordLimitHit(path, "weekly", now.Add(24*time.Hour), now); err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +97,6 @@ func TestPlan(t *testing.T) {
 	if r := AssessPlan(p, 100, now); !r.Over || !strings.Contains(r.Reason, "weekly limit is reached") {
 		t.Errorf("limit hit: %+v", r)
 	}
-	// Without a reset time, it's tried again in an hour.
 	_ = RecordLimitHit(path, "session", time.Time{}, now)
 	p, _ = LoadPlan(path)
 	if !p.Session.ResetsAt.Equal(now.Add(time.Hour)) {

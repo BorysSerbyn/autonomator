@@ -79,8 +79,6 @@ func TestShortDuration(t *testing.T) {
 	}
 }
 
-// With no published release for this machine, update falls back to the
-// source checkout's tags.
 func TestUpdateFallsBackToSource(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -115,9 +113,6 @@ func TestUpdateFallsBackToSource(t *testing.T) {
 	}
 }
 
-// When the releases can't be read (no access, no network), update says why
-// and stops: the source checkout is only for when they were read and none
-// has a download for this machine.
 func TestUpdateStopsWhenReleasesCantBeRead(t *testing.T) {
 	releases := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) }))
 	defer releases.Close()
@@ -125,7 +120,6 @@ func TestUpdateStopsWhenReleasesCantBeRead(t *testing.T) {
 	t.Setenv("GH_TOKEN", "pt-token")
 
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	// A checkout that isn't one: reaching it would fail differently.
 	if _, err := cli(t, cfg, "settings", "set", "update.source-dir", t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +128,6 @@ func TestUpdateStopsWhenReleasesCantBeRead(t *testing.T) {
 		!strings.Contains(out, "does your GitHub account have access to pt/private") {
 		t.Fatalf("update --check: %s (%v)", out, err)
 	}
-	// Installing records the failure as the update's progress.
 	if _, err := cli(t, cfg, "update"); err == nil {
 		t.Fatal("update succeeded")
 	}
@@ -145,8 +138,6 @@ func TestUpdateStopsWhenReleasesCantBeRead(t *testing.T) {
 	}
 }
 
-// releasesAt points the build's releases at a test server, restored after
-// the test.
 func releasesAt(t *testing.T, public bool, url, repo string) {
 	t.Helper()
 	origPublic, origWeb, origAPI, origRepo := product.PublicReleases, product.ReleaseWeb, product.ReleaseAPI, product.ReleaseRepo
@@ -161,13 +152,8 @@ func releasesAt(t *testing.T, public bool, url, repo string) {
 	}
 }
 
-// privateReleases: a private repository's, read through the API (url) with
-// a sign-in.
 func privateReleases(t *testing.T, url, repo string) { t.Helper(); releasesAt(t, false, url, repo) }
 
-// An app with public releases reads them from GitHub's web pages: no token
-// is looked for or sent (GH_TOKEN neither), gh never runs, and no message
-// mentions signing in.
 func TestUpdatePublicReleases(t *testing.T) {
 	name, err := update.AssetName("99.0.0")
 	if err != nil {
@@ -224,7 +210,6 @@ func TestUpdatePublicReleases(t *testing.T) {
 		t.Errorf("update --check: %s (%v)", out, err)
 	}
 
-	// No download for this machine: the source checkout, as for private releases.
 	setSums(strings.Repeat("0", 64) + "  other.zip\n")
 	if _, err := cli(t, cfg, "settings", "set", "update.source-dir", t.TempDir()); err != nil {
 		t.Fatal(err)
@@ -234,7 +219,6 @@ func TestUpdatePublicReleases(t *testing.T) {
 		t.Errorf("no download for this machine: %s (%v)", out, err)
 	}
 
-	// Not there (or not public): says so, and nothing about signing in.
 	mu.Lock()
 	gone = true
 	mu.Unlock()
@@ -250,8 +234,6 @@ func TestUpdatePublicReleases(t *testing.T) {
 	}
 }
 
-// update progress: none before any update; installing while one holds the
-// lock, or just started one; failed when one stopped without finishing.
 func TestUpdateProgress(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	a, err := loadTest(cfg, nil)
@@ -293,8 +275,6 @@ func TestUpdateProgress(t *testing.T) {
 	}
 }
 
-// update --ask says what's available and installs nothing unless the answer
-// is yes; without a terminal it refuses, and up to date it says so.
 func TestUpdateAsksFirst(t *testing.T) {
 	name, err := update.AssetName("99.0.0")
 	if err != nil {
@@ -341,15 +321,11 @@ func TestUpdateAsksFirst(t *testing.T) {
 	if p, err := updateProgress(a, time.Now()); err != nil || p.State != "none" {
 		t.Errorf("answering no started an update: %+v (%v)", p, err)
 	}
-	// Yes goes on to install (which, this not being an installed app, fails
-	// finding it).
 	if out, err := run(true, "y\n"); err == nil || !strings.Contains(out, "Update to v99.0.0 failed") && !strings.Contains(out, "templates") {
 		t.Errorf("answered yes: %s (%v)", out, err)
 	}
 }
 
-// update status says where updates stand from what the app knows (asking
-// GitHub nothing), and notes reads a release's notes.
 func TestUpdateStatusNotes(t *testing.T) {
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/repos/pt/public/releases/tags/v2.0.0" {
@@ -387,7 +363,6 @@ func TestUpdateStatusNotes(t *testing.T) {
 	if err != nil || json.Unmarshal([]byte(out), &n) != nil || n.Tag != "v2.0.0" || n.Notes != "- new things" || n.URL == "" {
 		t.Fatalf("update notes: %s (%v)", out, err)
 	}
-	// A development build has none.
 	if out, err := cli(t, cfg, "update", "notes"); err == nil || !strings.Contains(out, "development build") {
 		t.Fatalf("update notes, dev: %s (%v)", out, err)
 	}

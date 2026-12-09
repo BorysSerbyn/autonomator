@@ -15,8 +15,6 @@ type hub struct {
 	subs map[chan string]struct{}
 }
 
-// Changed tells every open change stream that a core changed; a stream too
-// far behind is ended, for its browser to open another.
 func (s *Server) Changed(c keeper.Core) {
 	s.events.mu.Lock()
 	defer s.events.mu.Unlock()
@@ -50,8 +48,6 @@ func (h *hub) unsubscribe(ch chan string) {
 	}
 }
 
-// stream says changed (with the core's name) as a core's state or status
-// changes, for the page to reload, and pings every Ping, while its session lasts.
 func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	ch := s.events.subscribe()
 	defer s.events.unsubscribe(ch)

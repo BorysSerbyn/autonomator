@@ -15,8 +15,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
-// Every command with --json declares its output type (jsonFlag), so it lands
-// in the contract.
 func TestEveryJSONCommandDeclaresItsOutput(t *testing.T) {
 	root := NewRoot(nil)
 	outputs := JSONOutputs(root)
@@ -38,7 +36,6 @@ func TestEveryJSONCommandDeclaresItsOutput(t *testing.T) {
 }
 
 func TestNotImplementedSettingsAreLabelled(t *testing.T) {
-	// A setting declared ahead of its feature (none are, right now).
 	orig := settings.Registry
 	settings.Registry = append(slices.Clone(orig), settings.Setting{
 		Key: "pt.ahead", Type: settings.TypeBool, Default: false, NotImplemented: true, Description: "test only",
@@ -89,7 +86,6 @@ func TestJSONErrors(t *testing.T) {
 	if out, _ := run("settings", "list", "--scope", "bogus"); out != "" {
 		t.Errorf("without --json, the error is only on stderr; stdout got %q", out)
 	}
-	// A failure the output already reports prints no second object.
 	check := &cobra.Command{Use: "check", SilenceErrors: true, SilenceUsage: true, RunE: func(cmd *cobra.Command, _ []string) error {
 		_ = writeJSON(cmd.OutOrStdout(), []string{"x"})
 		return reported(errors.New("1 problem"))

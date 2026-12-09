@@ -73,8 +73,6 @@ func TestClaudeCodeEnvironment(t *testing.T) {
 	if sys, _ := clitest.ArgValue(cmd.Args, "--system-prompt"); !strings.Contains(sys, "Use the staging API.") || !strings.HasPrefix(sys, "sys") {
 		t.Errorf("CLAUDE.md not added: %q", sys)
 	}
-	// One call to the app's tools may take as long as the routine allows,
-	// not Claude Code's own minute.
 	var mcpConfig struct {
 		MCPServers map[string]struct {
 			Timeout int64 `json:"timeout"`
@@ -88,7 +86,6 @@ func TestClaudeCodeEnvironment(t *testing.T) {
 		t.Errorf("isolation flags: %v", cmd.Args)
 	}
 
-	// Dry run: only read-only built-ins; no session kept unless asked.
 	r = base
 	r.BuiltinTools, r.DryRun = []string{"Read", "Bash", "Edit", "Grep"}, true
 	cmd, _ = cc.Command(context.Background(), r)

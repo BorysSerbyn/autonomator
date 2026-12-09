@@ -16,8 +16,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-// chatPlugin is an external preset with a pre-registered OAuth app, like a
-// chat service without dynamic client registration.
 func chatPlugin() pluginapi.Plugin {
 	return pluginapi.Plugin{
 		Name: "chat", Description: "Chat", Prepare: "1. Make an app", Permissions: []string{"notifications"},
@@ -114,7 +112,6 @@ func TestAnAccountOfAnInProcessPluginReadsItsOwnSecretAndConfig(t *testing.T) {
 		}
 		_ = s.Close()
 	}
-	// Its own config section, or its plugin's while it has none.
 	if !slices.Equal(seen, []string{"home=first", "home=second", "work="}) {
 		t.Fatalf("sessions saw %v", seen)
 	}
@@ -164,7 +161,6 @@ func TestAddAndRemoveAnAccount(t *testing.T) {
 	if err := a.Plugins.AddAccount("chat-work", "chat"); err == nil {
 		t.Fatal("added twice")
 	}
-	// Both signed in, each with its own app and tokens.
 	acct, _ := a.SignIns().Find("chat-work")
 	base, _ := a.SignIns().Find("chat")
 	for _, s := range append(acct.Secrets, base.Secrets...) {

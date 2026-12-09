@@ -24,10 +24,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
-// logTime is how the scheduler writes a log line's time.
 func logTime(t time.Time) string { return t.Local().Format("2006-01-02 15:04:05") }
 
-// withSchedulerLog makes the scheduler's log text for one test.
 func withSchedulerLog(t *testing.T, text string) {
 	t.Helper()
 	orig := schedulerLog
@@ -35,7 +33,6 @@ func withSchedulerLog(t *testing.T, text string) {
 	t.Cleanup(func() { schedulerLog = orig })
 }
 
-// readZip is a zip's files, by name.
 func readZip(t *testing.T, path string) map[string]string {
 	t.Helper()
 	r, err := zip.OpenReader(path)
@@ -56,7 +53,6 @@ func readZip(t *testing.T, path string) map[string]string {
 	return out
 }
 
-// saveRun saves a finished run of name, started at started.
 func saveRun(t *testing.T, a *engine.App, name string, hook bool, started time.Time, outcome runstatus.Outcome, reason string) string {
 	t.Helper()
 	done := started.Add(30 * time.Second)
@@ -67,9 +63,6 @@ func saveRun(t *testing.T, a *engine.App, name string, hook bool, started time.T
 	return history.RunID(name, started)
 }
 
-// A routine's logs: its latest runs (a hook's of the same name aren't
-// among them), its file, and the log lines from its runs or naming it;
-// credentials redacted and the home folder written ~.
 func TestRoutineLogs(t *testing.T) {
 	a, _ := enginetest.Fixture(t, map[string]string{"standup": "queue", "other": "queue"}, nil)
 	cfg := a.Layout.Config()
@@ -79,16 +72,16 @@ func TestRoutineLogs(t *testing.T) {
 	failed := saveRun(t, a, "standup", false, now.Add(-2*time.Hour), runstatus.OutcomeFailed,
 		"slack said invalid_auth for token=xoxb-1234567890-abcdefghij in "+home+"/notes")
 	latest := saveRun(t, a, "standup", false, now.Add(-time.Hour), runstatus.OutcomeSuccess, "")
-	saveRun(t, a, "standup", true, now.Add(-30*time.Minute), runstatus.OutcomeSuccess, "") // a hook's run
+	saveRun(t, a, "standup", true, now.Add(-30*time.Minute), runstatus.OutcomeSuccess, "")
 
 	during := now.Add(-2*time.Hour + 10*time.Second)
 	withSchedulerLog(t, strings.Join([]string{
-		logTime(now.Add(-4*time.Hour)) + " standup: before the runs asked for", // before the oldest run kept
+		logTime(now.Add(-4*time.Hour)) + " standup: before the runs asked for",
 		logTime(during) + " standup: calling slack_send_message",
-		logTime(during.Add(time.Second)) + " other: running alongside it", // during its run: kept
-		"  a message's next line",                                        // goes with the line before
-		logTime(now.Add(-90*time.Minute)) + " other: on its own",         // neither: dropped
-		logTime(now.Add(-80*time.Minute)) + " scheduler: standup is due", // names it: kept
+		logTime(during.Add(time.Second)) + " other: running alongside it",
+		"  a message's next line",
+		logTime(now.Add(-90*time.Minute)) + " other: on its own",
+		logTime(now.Add(-80*time.Minute)) + " scheduler: standup is due",
 	}, "\n")+"\n")
 	if err := os.WriteFile(a.Layout.FrontendLog(), []byte(during.Local().Format("2006/01/02 15:04:05")+" can't open standup's window\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -146,7 +139,6 @@ func TestRoutineLogs(t *testing.T) {
 		t.Errorf("about.txt:\n%s", files["about.txt"])
 	}
 
-	// --out writes it there; --since keeps the runs since then.
 	out := filepath.Join(t.TempDir(), "standup.zip")
 	res = cliJSON[LogsOutput](t, cfg, "routines", "logs", "standup", "--runs", "0", "--since", "150m", "--out", out)
 	if res.Path != out || !slices.Equal(res.Runs, []string{latest, failed}) {
@@ -156,7 +148,6 @@ func TestRoutineLogs(t *testing.T) {
 		t.Errorf("--runs 0 isn't all of them: %v", res.Runs)
 	}
 
-	// A routine deleted since its runs still has them; one with neither is unknown.
 	if err := os.Remove(filepath.Join(a.Layout.Routines(), "standup.prompt")); err != nil {
 		t.Fatal(err)
 	}
@@ -169,8 +160,6 @@ func TestRoutineLogs(t *testing.T) {
 	}
 }
 
-// A bug report opens the app's repository's new-issue page, filled in, and
-// shows the logs to drag onto it; an app with no repository takes none.
 func TestRoutineReport(t *testing.T) {
 	a, _ := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	cfg := a.Layout.Config()
@@ -205,7 +194,6 @@ func TestRoutineReport(t *testing.T) {
 		t.Errorf("the logs: %v", err)
 	}
 
-	// For real: the page opens in the browser and the logs in the file manager.
 	var opened, shown []string
 	origOpen, origReveal := browser.Open, browser.Reveal
 	browser.Open = func(s string) error { opened = append(opened, s); return nil }
@@ -220,14 +208,12 @@ func TestRoutineReport(t *testing.T) {
 		t.Errorf("without logs: %+v", r)
 	}
 
-	// Too long for a page's address: the description is cut to fit.
 	r = cliJSON[ReportOutput](t, cfg, "routines", "report", "standup", "--dry-run", "--description", strings.Repeat("It broke. ", 2000))
 	if len(r.URL) > issueURLMax || !strings.Contains(r.Body, "It broke.") {
 		t.Errorf("%d bytes: %s", len(r.URL), r.Body)
 	}
 }
 
-// A hook's logs and report are its own runs, not a routine's of its name.
 func TestHookLogs(t *testing.T) {
 	a, _ := enginetest.Fixture(t, map[string]string{"brief": "queue"}, nil)
 	cfg := a.Layout.Config()
@@ -241,7 +227,7 @@ func TestHookLogs(t *testing.T) {
 	}
 	now := time.Now().Truncate(time.Second)
 	run := saveRun(t, a, "meet", true, now.Add(-time.Hour), runstatus.OutcomeFailed, "exit 1")
-	saveRun(t, a, "meet", false, now.Add(-2*time.Hour), runstatus.OutcomeSuccess, "") // not the hook's
+	saveRun(t, a, "meet", false, now.Add(-2*time.Hour), runstatus.OutcomeSuccess, "")
 
 	res := cliJSON[LogsOutput](t, cfg, "hooks", "logs", "meet")
 	if !res.Hook || !slices.Equal(res.Runs, []string{run}) || !strings.HasPrefix(filepath.Base(res.Path), "hook-meet-logs-") {

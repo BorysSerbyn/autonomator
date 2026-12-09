@@ -1,12 +1,8 @@
 import AutonomatorUICore
 import SwiftUI
 
-/// The Template Updates screen: the installs whose template changed in this
-/// version, a checkbox each (none ticked), and Select All, Not Now and
-/// Override under them; once chosen, what was overridden.
 struct TemplateUpdatesView: View {
     @ObservedObject var model: TemplateUpdates
-    /// Closes the screen (back to Updates).
     let close: () -> Void
 
     var body: some View {
@@ -97,8 +93,6 @@ struct TemplateUpdatesView: View {
     }
 }
 
-/// One install whose template changed: its checkbox, name, kind and
-/// versions, what changed, and what overriding it means.
 struct TemplateUpdateRow: View {
     let update: TemplateUpdate
     @Binding var ticked: Bool
@@ -157,8 +151,6 @@ struct TemplateUpdateRow: View {
     }
 }
 
-/// Chosen: what was overridden, and whether each is still trusted (one
-/// that isn't needs turning on again in its screen); or that none was.
 struct TemplateUpdatesDone: View {
     let overridden: [Components.Schemas.Overridden]
     let close: () -> Void

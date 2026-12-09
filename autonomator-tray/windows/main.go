@@ -1,15 +1,3 @@
-// autonomator-windows is the window of an app built on autonomator on
-// Linux, autonomator-ui's window's counterpart: the tray starts it for one of
-// its screens (`autonomator-windows setup`, `autonomator-windows routine standup`,
-// `autonomator-windows hook open-meet run r-42`), which it shows in the app's
-// one window; started again while that window is open, it replaces it: the
-// open one quits, and a new window opens on the screen, in front (one that
-// was minimized, on another desktop or off-screen, would take the screen
-// where I can't see it). It exits when the window closes.
-// Like the tray, it acts only through the app's CLI, and its names come
-// from the package's install.env. It's a program of its own so that the
-// tray, always running, stays small and needs no cgo: Fyne (OpenGL, X11 and
-// Wayland) is here, loaded only while a window shows.
 package main
 
 import (
@@ -55,14 +43,10 @@ func main() {
 	}
 }
 
-// StatusEvery is how often the window reads where updates stand, for its
-// sidebar.
 const StatusEvery = time.Minute
 
-// Size is the window's size when it opens: always the same, centred.
 var Size = fyne.NewSize(960, 760)
 
-// window is the screen the arguments name.
 func window(args []string) (tray.Window, error) {
 	if len(args) == 0 {
 		return tray.Window{}, errors.New("which window?")
@@ -94,16 +78,10 @@ func window(args []string) (tray.Window, error) {
 	return w, fmt.Errorf("the %s window takes no arguments", w.Kind)
 }
 
-// lockName is the window's lock: the app has one window.
 const lockName = "window"
 
-// ReplaceWait is how long the window that's open is given to quit, before
-// it's ended, and then to be gone.
 var ReplaceWait = 3 * time.Second
 
-// asked is the screen a later start asked for, if it names one: the
-// screen's arguments as one line of JSON, as a windows app from before
-// replacing asks it.
 func asked(line string) (tray.Window, bool) {
 	var args []string
 	if json.Unmarshal([]byte(line), &args) != nil {
@@ -141,19 +119,15 @@ func run(dir string, which tray.Window) error {
 	a.Settings().SetTheme(ui.Theme())
 	w := a.NewWindow(info.Name)
 	sh := shell.New(c, w, ui.Background, info.Name)
-	// Run status, as it changes, for the screens that follow it and the
-	// sidebar's counts.
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	var last *cli.RunStatus // the UI's thread's
+	var last *cli.RunStatus
 	go c.Follow(ctx, func(s *cli.RunStatus) {
 		fyne.Do(func() {
 			last = s
 			sh.Update(s)
 		})
 	})
-	// Shown again now and then, so one past its validUntil shows as not
-	// responding; the plan's usage read again while Settings shows.
 	go func() {
 		for range time.Tick(15 * time.Second) {
 			fyne.Do(func() { sh.Update(last) })
@@ -164,8 +138,7 @@ func run(dir string, which tray.Window) error {
 			fyne.Do(sh.LoadUsage)
 		}
 	}()
-	w.SetMaster() // closing it ends the process
-	// Closed, the screens open hear it first (Template Updates' Not now).
+	w.SetMaster()
 	w.SetCloseIntercept(func() {
 		sh.Close()
 		w.Close()
@@ -174,12 +147,6 @@ func run(dir string, which tray.Window) error {
 	w.SetContent(sh.Content())
 	w.Resize(Size)
 	w.CenterOnScreen()
-	// Replaced by a later start: it quits, letting go of the window, without
-	// the screens hearing it closed (Template Updates' Not now is mine to
-	// choose). From a start before replacing: the screen asked for, in
-	// front. Once the window has closed, the app's loop is gone: the window
-	// is let go, so the next start holds it at once, and an ask that came in
-	// meanwhile is dropped.
 	var stopped atomic.Bool
 	a.Lifecycle().SetOnStopped(func() {
 		stopped.Store(true)
@@ -203,7 +170,6 @@ func run(dir string, which tray.Window) error {
 			})
 		}
 	}()
-	// Where updates stand shows in the sidebar.
 	go func() {
 		for ; !stopped.Load(); time.Sleep(StatusEvery) {
 			if u, err := c.UpdateStatus(); err == nil {
@@ -211,7 +177,6 @@ func run(dir string, which tray.Window) error {
 			}
 		}
 	}()
-	// What the CLI answers waits for the app's loop, which starts here.
 	sh.Show(which)
 	w.ShowAndRun()
 	return nil

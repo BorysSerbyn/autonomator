@@ -10,11 +10,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 )
 
-// Async runs work off the UI's thread, then what it returns on it. Every
-// CLI call goes through it: they block until the command exits.
 type Async func(work func() (apply func()))
 
-// Background is Async for a running app: a goroutine, then fyne.Do.
 func Background(work func() func()) {
 	go func() {
 		apply := work()
@@ -22,28 +19,20 @@ func Background(work func() func()) {
 	}()
 }
 
-// settingRow is one setting: its label, its description and the core's
-// message under it, on the left; its control (by type) on the right
-// (autonomator-ui's SettingRow). win is for the path control's folder dialog;
-// busy disables it while the core works on a change.
 func settingRow(win fyne.Window, s cli.Setting, label, problem string, busy bool, set func(string), reset func()) fyne.CanvasObject {
 	name := widget.NewLabel(label)
 	tags := container.NewHBox(name)
 	if s.NotImplemented {
 		tags.Add(tag("Not implemented", theme.ColorNameWarning))
 	}
-	// Not applying to the backend in use: dimmed, its tag says why.
 	if s.Inactive != "" {
 		name.Importance = widget.LowImportance
 		tags.Add(tag(s.Inactive, ""))
 	}
-	// Its words under its label; the control at the right, beside them all
-	// (autonomator-ui's row).
 	words := lines(tags)
 	if s.Description != "" {
 		words.Add(secondary(s.Description))
 	}
-	// A choice's own line (e.g. the backend's), for the one selected.
 	if help := s.EnumHelp[s.ValueText]; help != "" {
 		words.Add(secondary(help))
 	}
@@ -71,8 +60,6 @@ func settingRow(win fyne.Window, s cli.Setting, label, problem string, busy bool
 	return padded(4, 4, rowInset-8, rowInset-8, container.NewBorder(nil, nil, nil, container.NewCenter(controls), words))
 }
 
-// control is a setting's control by its type: a toggle, a picker, a field
-// (a path's with Choose…).
 func control(win fyne.Window, s cli.Setting, label string, disabled bool, set func(string)) []fyne.CanvasObject {
 	off := func(d fyne.Disableable) {
 		if disabled {

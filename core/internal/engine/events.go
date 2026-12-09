@@ -21,7 +21,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
-// LoopFactor times a hook's rate in an hour pauses it.
 const LoopFactor = 3
 
 const rateWindow = time.Hour

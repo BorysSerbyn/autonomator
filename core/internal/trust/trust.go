@@ -1,10 +1,3 @@
-// Package trust records which routines I trusted, and with what: an LLM
-// routine's surface (servers, allowlisted tools, built-in tools, plugin
-// sections, folder), or a program's executable and description file. A
-// routine runs for real only while that is what I trusted; any change that
-// widens or alters what it can reach or run takes the trust away until I
-// review it again. An LLM routine's prompt text, its schedule, model and the
-// like don't.
 package trust
 
 import (
@@ -22,7 +15,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 )
 
-// Surface is what a routine can reach.
 type Surface struct {
 	Servers      []string       `json:"servers"`
 	Tools        []string       `json:"tools"`
@@ -31,7 +23,6 @@ type Surface struct {
 	Plugins      map[string]any `json:"plugins,omitempty"`
 }
 
-// Normalized sorts the lists, so equal surfaces compare equal.
 func (s Surface) Normalized() Surface {
 	sorted := func(l []string) []string {
 		out := slices.Clone(l)
@@ -51,14 +42,12 @@ func (s Surface) Normalized() Surface {
 	return s
 }
 
-// Equal reports whether two surfaces are the same.
 func (s Surface) Equal(o Surface) bool {
 	a, _ := json.Marshal(s.Normalized())
 	b, _ := json.Marshal(o.Normalized())
 	return string(a) == string(b)
 }
 
-// Changes describes how s differs from the trusted surface old.
 func (s Surface) Changes(old Surface) []string {
 	s, old = s.Normalized(), old.Normalized()
 	var out []string
@@ -100,24 +89,14 @@ func (s Surface) Changes(old Surface) []string {
 	return out
 }
 
-// Program is what a program was trusted with: its executable and its
-// description file (its arguments, writes and secrets with it), by checksum,
-// and what the file declares, to say what changed.
 type Program struct {
-	// Executable and Description are the SHA-256 of its executable and of
-	// its description file.
-	Executable  string `json:"executable"`
-	Description string `json:"description"`
-	Writes      bool   `json:"writes"`
-	// Secrets are the secrets it's given.
-	Secrets []string `json:"secrets,omitempty"`
-	// Events are a watcher's declared events, each type's label by type
-	// (absent: it declares none).
-	Events map[string]string `json:"events,omitempty"`
+	Executable  string            `json:"executable"`
+	Description string            `json:"description"`
+	Writes      bool              `json:"writes"`
+	Secrets     []string          `json:"secrets,omitempty"`
+	Events      map[string]string `json:"events,omitempty"`
 }
 
-// Trigger is what a hook was trusted to act on: a watcher's events, of one
-// type (empty: every type), one at a time or in batches.
 type Trigger struct {
 	Watcher string `json:"watcher"`
 	Type    string `json:"type,omitempty"`
@@ -153,23 +132,14 @@ func orEvery(t string) string {
 	return t + " ones"
 }
 
-// Approval is what a routine, a hook or a watcher is trusted with: an LLM
-// routine's surface or a program's section (a hook's action is one or the
-// other) and a hook's trigger; or a watcher's executable. Permissions are
-// what the OS must allow it: an LLM routine's, its plugins'; a program's
-// or a watcher's, what its file declares; a hook's, its action's (its
-// watcher's are the watcher's own).
 type Approval struct {
-	Surface *Surface `json:"surface,omitempty"`
-	Program *Program `json:"program,omitempty"`
-	Trigger *Trigger `json:"trigger,omitempty"`
-	Watcher *Program `json:"watcher,omitempty"`
-	// Permissions are always written ([] for none): a record without them
-	// was trusted before permissions were declared (see Record).
+	Surface     *Surface `json:"surface,omitempty"`
+	Program     *Program `json:"program,omitempty"`
+	Trigger     *Trigger `json:"trigger,omitempty"`
+	Watcher     *Program `json:"watcher,omitempty"`
 	Permissions []string `json:"permissions"`
 }
 
-// Normalized sorts what's listed, so equal approvals compare equal.
 func (a Approval) Normalized() Approval {
 	if a.Surface != nil {
 		s := a.Surface.Normalized()
@@ -200,14 +170,12 @@ func (a Approval) Normalized() Approval {
 	return a
 }
 
-// Equal reports whether two approvals are the same.
 func (a Approval) Equal(o Approval) bool {
 	x, _ := json.Marshal(a.Normalized())
 	y, _ := json.Marshal(o.Normalized())
 	return string(x) == string(y)
 }
 
-// Changes describes how a differs from the trusted approval old.
 func (a Approval) Changes(old Approval) []string {
 	a, old = a.Normalized(), old.Normalized()
 	var trig []string
@@ -223,12 +191,11 @@ func (a Approval) Changes(old Approval) []string {
 	perms := permissionChanges(a.Permissions, old.Permissions)
 	action := a.actionChanges(old)
 	if len(perms) > 0 && slices.Equal(action, []string{describedAnew}) {
-		action = nil // the permissions are what changed in it
+		action = nil
 	}
 	return append(append(perms, action...), trig...)
 }
 
-// permissionChanges says which permissions it needs now, or no longer.
 func permissionChanges(now, was []string) []string {
 	var out []string
 	for _, p := range now {
@@ -244,11 +211,8 @@ func permissionChanges(now, was []string) []string {
 	return out
 }
 
-// describedAnew is the change said of a description file that changed in
-// nothing else said.
 const describedAnew = "changes its description file"
 
-// actionChanges describes how what it runs differs.
 func (a Approval) actionChanges(old Approval) []string {
 	switch {
 	case a.Watcher != nil && old.Watcher != nil:
@@ -298,7 +262,6 @@ func (p Program) changes(old Program) []string {
 	return out
 }
 
-// eventChanges says how a watcher's declared events changed.
 func eventChanges(now, was map[string]string) []string {
 	var out []string
 	for _, t := range slices.Sorted(maps.Keys(now)) {
@@ -317,19 +280,13 @@ func eventChanges(now, was map[string]string) []string {
 	return out
 }
 
-// Record is one trusted routine: what it was trusted with, and when.
 type Record struct {
 	Approval
 	TrustedAt time.Time `json:"trustedAt"`
 }
 
-// Unrecorded reports whether r was trusted before permissions were
-// declared: until they're recorded (Store.RecordPermissions), it covers
-// whatever it needs now.
 func (r Record) Unrecorded() bool { return r.Permissions == nil }
 
-// Approves reports whether r covers cur: what it was trusted with is what
-// it is now.
 func (r Record) Approves(cur Approval) bool {
 	if r.Unrecorded() {
 		cur.Permissions = nil
@@ -337,7 +294,6 @@ func (r Record) Approves(cur Approval) bool {
 	return cur.Equal(r.Approval)
 }
 
-// ChangesTo describes how cur differs from what r was trusted with.
 func (r Record) ChangesTo(cur Approval) []string {
 	if r.Unrecorded() {
 		cur.Permissions = nil
@@ -345,16 +301,13 @@ func (r Record) ChangesTo(cur Approval) []string {
 	return cur.Changes(r.Approval)
 }
 
-// File is the trust file.
 type File struct {
 	SchemaVersion int               `json:"schemaVersion"`
 	Routines      map[string]Record `json:"routines"`
 }
 
-// Store reads and writes the trust file.
 type Store struct{ Path string }
 
-// Load reads the file; ok is false when it doesn't exist yet.
 func (st Store) Load() (f *File, ok bool, err error) {
 	b, err := os.ReadFile(st.Path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -373,7 +326,6 @@ func (st Store) Load() (f *File, ok bool, err error) {
 	return f, true, nil
 }
 
-// Trust records routines as trusted with what they're approved for.
 func (st Store) Trust(approvals map[string]Approval, now time.Time) error {
 	return st.update(func(f *File) {
 		for name, a := range approvals {
@@ -382,9 +334,6 @@ func (st Store) Trust(approvals map[string]Approval, now time.Time) error {
 	})
 }
 
-// RecordPermissions records, for records trusted before permissions were
-// declared, the permissions they need now (by name): what they were
-// trusted as already needed them. Records that have them are left alone.
 func (st Store) RecordPermissions(current map[string][]string) error {
 	return st.update(func(f *File) {
 		for name, perms := range current {
@@ -396,13 +345,10 @@ func (st Store) RecordPermissions(current map[string][]string) error {
 	})
 }
 
-// Forget drops a routine's trust (it was deleted).
 func (st Store) Forget(name string) error {
 	return st.update(func(f *File) { delete(f.Routines, name) })
 }
 
-// Init trusts the given routines if there's no trust file yet: what was
-// installed before trust existed keeps running.
 func (st Store) Init(current map[string]Approval, now time.Time) error {
 	return atomicfile.Locked(st.Path, func() error {
 		f, ok, err := st.Load()

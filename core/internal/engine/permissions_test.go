@@ -27,8 +27,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-// fakeOS is what the OS says of each permission, for a test; an
-// unlisted one isn't checked on this OS. Asking for one grants it.
 type fakeOS struct {
 	mu     sync.Mutex
 	states map[string]permissions.Status
@@ -71,7 +69,6 @@ func (f *fakeOS) set(name string, s permissions.Status) {
 	f.states[name] = s
 }
 
-// stubPlugin is an in-process plugin declaring perms.
 func stubPlugin(name string, perms ...string) pluginapi.Plugin {
 	return pluginapi.Plugin{Name: name, Permissions: perms, InProcess: &pluginapi.InProcess{
 		Serve: func(pluginapi.Host) (*sdk.Server, error) {
@@ -80,7 +77,6 @@ func stubPlugin(name string, perms ...string) pluginapi.Plugin {
 	}}
 }
 
-// permApp is an app whose config is config, with plugins.
 func permApp(t *testing.T, config string, plugins ...pluginapi.Plugin) *App {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "config.yaml")
@@ -115,7 +111,7 @@ func (a *App) reloaded(t *testing.T) *App {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.Plugins.Apps = a.Plugins.Apps // its fakes
+	b.Plugins.Apps = a.Plugins.Apps
 	return b
 }
 
@@ -141,12 +137,6 @@ func problemsAbout(rd Readiness) map[string]Problem {
 	return out
 }
 
-// A prompt declares no permissions: it needs what the plugins it uses
-// declare (a compiled-in plugin's, a config server's), shown with each
-// plugin. Until the scheduler has checked them they're "not checked",
-// never granted, and not a problem either (a CLI can't check them, and the
-// scheduler checks before it decides anything); once checked, one that
-// isn't allowed is a problem, naming the permission and where it's turned on.
 func TestPromptNeedsItsPluginsPermissions(t *testing.T) {
 	fake := fakePermissions(t, map[string]permissions.Status{"input-monitoring": permissions.Missing, "calendars": permissions.Granted})
 	a := permApp(t, "mcpServers:\n  cal:\n    command: /bin/true\n    permissions: [calendars]\n", stubPlugin("keys", "input-monitoring"), stubPlugin("plain"))
@@ -171,12 +161,10 @@ func TestPromptNeedsItsPluginsPermissions(t *testing.T) {
 		!strings.Contains(p.Fix, "permissions request input-monitoring") || !strings.Contains(p.Fix, "in Settings > input-monitoring") {
 		t.Fatalf("a missing permission: %+v", probs)
 	}
-	// Setup's step for it asks the OS.
 	_, steps, err := a.loadRoutines()
 	if err != nil || len(steps) != 1 || steps[0].Commands[0] != "autono permissions request input-monitoring" {
 		t.Fatalf("setup: %+v %v", steps, err)
 	}
-	// One that can't be checked is never taken for missing.
 	fake.set("input-monitoring", permissions.Unknown)
 	_, _ = a.RecordPermissions(time.Now())
 	if probs := problemsAbout(a.Assess(x)); len(probs) != 0 {
@@ -188,8 +176,6 @@ func TestPromptNeedsItsPluginsPermissions(t *testing.T) {
 	}
 }
 
-// A missing permission keeps a scheduled routine from being scheduled:
-// health isn't green before its first run.
 func TestMissingPermissionIsAScheduleProblem(t *testing.T) {
 	fakePermissions(t, map[string]permissions.Status{"notifications": permissions.Missing})
 	a := permApp(t, "", stubPlugin("notify", "notifications"))
@@ -206,9 +192,6 @@ func TestMissingPermissionIsAScheduleProblem(t *testing.T) {
 	}
 }
 
-// A hook needs its action's permissions (a program's own, or a prompt's
-// plugins') and its watcher's; trusting it covers its action's, and its
-// watcher's trust covers the watcher's.
 func TestHookNeedsItsActionsAndWatchersPermissions(t *testing.T) {
 	fakePermissions(t, map[string]permissions.Status{"input-monitoring": permissions.Missing, "accessibility": permissions.Missing})
 	a := permApp(t, "", stubPlugin("notify", "notifications"))
@@ -243,8 +226,6 @@ func TestHookNeedsItsActionsAndWatchersPermissions(t *testing.T) {
 	}
 }
 
-// Trust covers permissions: one added to a program, or to a plugin a
-// routine uses, takes its trust away until it's reviewed again.
 func TestTrustCoversPermissions(t *testing.T) {
 	fakePermissions(t, map[string]permissions.Status{})
 	a := permApp(t, "mcpServers:\n  cal:\n    command: /bin/true\n")
@@ -270,7 +251,6 @@ func TestTrustCoversPermissions(t *testing.T) {
 		t.Fatalf("reviewed again: %s", why)
 	}
 
-	// A program: its file's permissions.
 	src := t.TempDir()
 	writeExe(t, src, "prog", "true\n")
 	desc := filepath.Join(src, programs.DescriptionFile)
@@ -291,9 +271,6 @@ func TestTrustCoversPermissions(t *testing.T) {
 	}
 }
 
-// What was trusted before permissions were declared covers the ones it
-// needs then: they're recorded once (by InitTrust, which edits, runs and
-// the scheduler call), and one added after takes the trust away.
 func TestTrustFromBeforePermissions(t *testing.T) {
 	fakePermissions(t, map[string]permissions.Status{})
 	a := permApp(t, "mcpServers:\n  cal:\n    command: /bin/true\n    permissions: [calendars]\n")
@@ -320,8 +297,6 @@ func TestTrustFromBeforePermissions(t *testing.T) {
 	}
 }
 
-// A watcher isn't started while a permission it declares isn't granted
-// (its hooks say why); once the scheduler finds it granted, it starts.
 func TestWatcherWaitsForItsPermissions(t *testing.T) {
 	fake := fakePermissions(t, map[string]permissions.Status{"input-monitoring": permissions.Missing})
 	a := testApp(t)
@@ -366,8 +341,6 @@ func TestWatcherWaitsForItsPermissions(t *testing.T) {
 	waitUntil(t, "its event", func() bool { return slices.Equal(gotEvents(a, "on-key"), []string{"k1"}) })
 }
 
-// The report lists what's needed, by what, with what the scheduler
-// recorded: nothing recorded is "not checked", never granted.
 func TestPermissionReport(t *testing.T) {
 	fakePermissions(t, map[string]permissions.Status{"notifications": permissions.Granted})
 	a := permApp(t, "", stubPlugin("notify", "notifications"))
@@ -405,9 +378,6 @@ func TestPermissionReport(t *testing.T) {
 	}
 }
 
-// A request goes through the scheduler, which asks the OS (macOS
-// attributes it to the app) and records the answer; without a running
-// scheduler nothing is asked. An unknown permission is refused.
 func TestRequestPermission(t *testing.T) {
 	fake := fakePermissions(t, map[string]permissions.Status{"input-monitoring": permissions.Missing, "full-disk-access": permissions.Unknown})
 	a := testApp(t)
@@ -437,7 +407,6 @@ func TestRequestPermission(t *testing.T) {
 	}
 }
 
-// reasonTexts are run status's reasons, after bringing it up to date.
 func reasonTexts(t *testing.T, a *App) (*runstatus.Status, []string) {
 	t.Helper()
 	if err := a.SyncStatus(time.Now()); err != nil {
@@ -454,19 +423,14 @@ func reasonTexts(t *testing.T, a *App) (*runstatus.Status, []string) {
 	return s, out
 }
 
-// Input Monitoring taken away, then given back: each change resets the
-// health of the watcher that needs it and the hooks listening (its error
-// cleared, their last runs no longer counted), so once it's granted again
-// they're neutral, not red from before; while it's missing, that's the one
-// problem. Their runs stay in history. A failure after turns them red again.
 func TestAPermissionChangeResetsHealth(t *testing.T) {
 	fake := fakePermissions(t, map[string]permissions.Status{"input-monitoring": permissions.Granted})
 	a := testApp(t)
 	addWatcher(t, a, "home-key", "executable: ./watch\nmode: stream\npermissions: [input-monitoring]\n", "sleep 60\n")
 	addHook(t, a, "home-joke", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: home-key}\n", "true\n")
 	addHook(t, a, "say-hi", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: home-key}\n", "true\n")
-	e := newEvents(a, func() (*App, error) { return a, nil }) // its watchers aren't started: failures are given
-	recordPermissions(a, e, time.Now())                       // the first check: nothing to compare with
+	e := newEvents(a, func() (*App, error) { return a, nil })
+	recordPermissions(a, e, time.Now())
 	if _, reasons := reasonTexts(t, a); len(reasons) != 0 {
 		t.Fatalf("at first: %v", reasons)
 	}
@@ -483,7 +447,6 @@ func TestAPermissionChangeResetsHealth(t *testing.T) {
 	if r := s.Reasons[1]; r.Watcher != "home-key" || r.Routine != "" {
 		t.Fatalf("the watcher's reason: %+v", r)
 	}
-	// Each hook still says it waits on its watcher, and why.
 	for _, name := range []string{"home-joke", "say-hi"} {
 		x, _ := a.FindHook(name)
 		if probs := a.Assess(x).All(); len(probs) != 1 || probs[0].Text != "its watcher "+failing || probs[0].Watcher != "home-key" {
@@ -496,8 +459,6 @@ func TestAPermissionChangeResetsHealth(t *testing.T) {
 		}
 	}
 
-	// Taken away: the watcher's error and the hook's failed run are from
-	// before; what's missing now is the one problem.
 	fake.set("input-monitoring", permissions.Missing)
 	recordPermissions(a, e, time.Now())
 	s, reasons = reasonTexts(t, a)
@@ -509,7 +470,6 @@ func TestAPermissionChangeResetsHealth(t *testing.T) {
 		t.Fatalf("the watcher's error stayed: %q", st.Watchers["home-key"].Error)
 	}
 
-	// Given back: neutral, until something happens.
 	fake.set("input-monitoring", permissions.Granted)
 	recordPermissions(a, e, time.Now())
 	s, reasons = reasonTexts(t, a)
@@ -521,19 +481,16 @@ func TestAPermissionChangeResetsHealth(t *testing.T) {
 			t.Errorf("%s: %s %q, want neutral", h.Name, h.Health, h.Summary)
 		}
 	}
-	// The run stays, in run status and history.
 	if last := s.LastRun("home-joke"); last == nil || last.Outcome != runstatus.OutcomeFailed || last.Reason != "not allowed to listen" {
 		t.Fatalf("its last run: %+v", last)
 	}
 	if runs, err := history.List(a.Layout.History(), history.Filter{Routine: "home-joke"}); err != nil || len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeFailed {
 		t.Fatalf("history: %+v %v", runs, err)
 	}
-	// Nothing changed since: the next check resets nothing.
 	if changed, _ := a.RecordPermissions(time.Now()); len(changed) != 0 {
 		t.Fatalf("no change, but %v", changed)
 	}
 
-	// A failure after the reset counts: the watcher's, and a run's.
 	failWatcher(t, e, a, "home-key", keyboard)
 	time.Sleep(time.Millisecond)
 	now := time.Now()
@@ -544,8 +501,6 @@ func TestAPermissionChangeResetsHealth(t *testing.T) {
 	}
 }
 
-// Another set of permissions (a program's file now declares one) resets
-// its health as a change of state does.
 func TestDeclaringAnotherPermissionResetsHealth(t *testing.T) {
 	fakePermissions(t, map[string]permissions.Status{"screen-recording": permissions.Granted})
 	a := testApp(t)

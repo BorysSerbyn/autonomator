@@ -6,7 +6,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
-// VersionOutput is `version --json`.
 type VersionOutput struct {
 	Version string `json:"version"`
 }

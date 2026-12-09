@@ -10,8 +10,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 )
 
-// partialsBackend records the memories partial each run got, and returns a
-// compacted list when asked to compact.
 type partialsBackend struct{ memories *[]string }
 
 func (partialsBackend) Name() string { return "fake" }
@@ -55,12 +53,10 @@ func TestMemories(t *testing.T) {
 	if len(got) != 1 || !strings.Contains(got[0], "Monday") || !strings.Contains(got[0], "#eng-updates") || strings.Contains(got[0], "not for standup") {
 		t.Fatalf("standup's prompt got: %q", got)
 	}
-	// The cap.
 	_, _ = cli(t, cfg, "settings", "set", "memories.max-chars", "200")
 	if _, err := cli(t, cfg, "memory", "add", strings.Repeat("long ", 40)); err == nil || !strings.Contains(err.Error(), "compact") {
 		t.Fatalf("past the cap: %v", err)
 	}
-	// Compacting shows the result and saves only when confirmed.
 	_, _ = cli(t, cfg, "settings", "set", "memories.max-chars", "4000")
 	_, _ = cli(t, cfg, "memory", "add", "Weeks begin on Mondays")
 	_, _ = cli(t, cfg, "memory", "add", "Use the staging API")
@@ -71,7 +67,6 @@ func TestMemories(t *testing.T) {
 	if err != nil || !strings.Contains(out, "- Weeks begin on Mondays") || !strings.Contains(out, "Saved: 2 memories, from 3") {
 		t.Fatalf("compact: %s %v", out, err)
 	}
-	// Deleting a routine forgets its memories.
 	_, _ = cli(t, cfg, "routines", "delete", "other")
 	if out, _ := cli(t, cfg, "memory", "list"); strings.Contains(out, "not for standup") {
 		t.Fatalf("deleted routine's memories kept:\n%s", out)

@@ -21,24 +21,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
 )
 
-// A template folder is a program, a hook or a watcher: its description file
-// (program.yaml, hook.yaml or hook.prompt, watcher.yaml), its executable or
-// the source to build it from, and ManifestFile, which says how it's
-// installed. Installing one stages its files (parameters filled in, the
-// executable built when it declares a build) and adds them as the commands
-// that add one do.
-
-// ManifestFile marks a folder as a template, and says how it's installed.
 const ManifestFile = "template.yaml"
 
-// OutputPlaceholder is, in a build's command, the path the build writes the
-// executable to.
 const OutputPlaceholder = "{{output}}"
 
-// BuildTimeout is how long a template's build may take.
 var BuildTimeout = 10 * time.Minute
 
-// Kinds of template.
 const (
 	KindRoutine = "routine"
 	KindProgram = "program"
@@ -46,19 +34,11 @@ const (
 	KindWatcher = "watcher"
 )
 
-// Build is how a template's executable is built from its source when it's
-// installed.
 type Build struct {
-	// Command is run with its first word looked up on my PATH; one argument
-	// holds OutputPlaceholder, where the executable must be written.
-	Command []string `yaml:"command" json:"command"`
-	// Dir is the folder it runs in, relative to the template's (its source,
-	// within the templates folder, e.g. one several templates share): it's
-	// copied to a temporary folder first. Default: the template's own.
-	Dir string `yaml:"dir,omitempty" json:"dir,omitempty"`
+	Command []string `yaml:"command" json:"command" desc:"Command is run with its first word looked up on my PATH; one argument\nholds OutputPlaceholder, where the executable must be written."`
+	Dir     string   `yaml:"dir,omitempty" json:"dir,omitempty" desc:"Dir is the folder it runs in, relative to the template's (its source,\nwithin the templates folder, e.g. one several templates share): it's\ncopied to a temporary folder first. Default: the template's own."`
 }
 
-// manifest is ManifestFile.
 type manifest struct {
 	Version     string       `yaml:"version"`
 	Changes     string       `yaml:"changes"`
@@ -68,7 +48,6 @@ type manifest struct {
 	Build       *Build       `yaml:"build"`
 }
 
-// paramInput is a parameter as ManifestFile declares it.
 type paramInput struct {
 	Name        string   `yaml:"name"`
 	Type        string   `yaml:"type"`
@@ -77,7 +56,6 @@ type paramInput struct {
 	Enum        []string `yaml:"enum"`
 }
 
-// descriptionFiles are the files a template folder's kind comes from.
 var descriptionFiles = map[string]string{
 	programs.DescriptionFile: KindProgram,
 	hooks.DescriptionFile:    KindHook,
@@ -85,15 +63,11 @@ var descriptionFiles = map[string]string{
 	watchers.DescriptionFile: KindWatcher,
 }
 
-// isTemplateFolder reports whether dir holds ManifestFile.
 func isTemplateFolder(dir string) bool {
 	_, err := os.Stat(filepath.Join(dir, ManifestFile))
 	return err == nil
 }
 
-// loadFolder reads the template folder dir, under the templates folder
-// root, and checks its description file parses with its parameters filled
-// in (their defaults, or a sample of their type).
 func loadFolder(root, dir string) (Template, error) {
 	raw, err := os.ReadFile(filepath.Join(dir, ManifestFile))
 	if err != nil {
@@ -154,8 +128,6 @@ func loadFolder(root, dir string) (Template, error) {
 	return t, nil
 }
 
-// parse parses the description file's text as its kind's, and notes what
-// it says that installing needs.
 func (t *Template) parse(text string) error {
 	path := filepath.Join(t.Dir, t.DescFile)
 	switch t.Kind {
@@ -194,7 +166,6 @@ func (t *Template) describe(d string) {
 	}
 }
 
-// samples are values for params: their defaults, else one of their type.
 func samples(params []routines.Param) map[string]string {
 	out := map[string]string{}
 	for _, p := range params {
@@ -220,8 +191,6 @@ func samples(params []routines.Param) map[string]string {
 	return out
 }
 
-// Fill is the description file's text with its parameters' values
-// ({{name}}) filled in; values missing one use its default.
 func (t Template) Fill(values map[string]string) string {
 	text := t.Source
 	for _, p := range t.Params {
@@ -234,8 +203,6 @@ func (t Template) Fill(values map[string]string) string {
 	return text
 }
 
-// Executable is the executable's path the description file names,
-// relative to the template's folder ("" for an LLM hook, which has none).
 func (t Template) Executable() string {
 	if t.Kind == KindRoutine || t.DescFile == hooks.PromptFile {
 		return ""
@@ -248,10 +215,6 @@ func (t Template) Executable() string {
 	return rel
 }
 
-// Stage writes what installing a folder template adds into a new folder
-// under tmp: its description file with values filled in, and its
-// executable (built, when it declares a build; the build's output goes to
-// log). It returns the description file's path there.
 func (t Template) Stage(ctx context.Context, values map[string]string, tmp string, log io.Writer) (string, error) {
 	stage := filepath.Join(tmp, "stage")
 	if err := os.MkdirAll(stage, 0o700); err != nil {
@@ -278,8 +241,6 @@ func (t Template) Stage(ctx context.Context, values map[string]string, tmp strin
 	return desc, nil
 }
 
-// build runs the template's build in a copy of its folder at src, writing
-// the executable to out.
 func (t Template) build(ctx context.Context, src, out string, log io.Writer) error {
 	b := t.Build
 	if _, err := exec.LookPath(b.Command[0]); err != nil {
@@ -308,7 +269,6 @@ func (t Template) build(ctx context.Context, src, out string, log io.Writer) err
 	return nil
 }
 
-// tail keeps the last 2 KiB written to it: what a failed build said.
 type tail struct{ b []byte }
 
 func (t *tail) Write(p []byte) (int, error) {
@@ -321,12 +281,8 @@ func (t *tail) Write(p []byte) (int, error) {
 
 func (t *tail) String() string { return strings.TrimSpace(string(t.b)) }
 
-// placeholderRE finds {{name}} in a description file.
 var placeholderRE = regexp.MustCompile(`\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}`)
 
-// checkFolder is what a template folder must pass beyond loading: its
-// executable there (or a well-formed build), its placeholders declared, and
-// a hook's watcher a template of the same templates.
 func checkFolder(t Template, all []Template) error {
 	var errs []error
 	if t.DescFile != hooks.PromptFile {
@@ -371,8 +327,6 @@ func checkFolder(t Template, all []Template) error {
 	return errors.Join(errs...)
 }
 
-// WatcherOf is the watcher template a hook template listens to: the one
-// watcher template named as its watcher, declaring its event type.
 func WatcherOf(all []Template, hook Template) (Template, error) {
 	var found []Template
 	for _, w := range all {
@@ -393,7 +347,6 @@ func WatcherOf(all []Template, hook Template) (Template, error) {
 	return w, nil
 }
 
-// copyFile copies src to dst, keeping its mode.
 func copyFile(src, dst string) error {
 	info, err := os.Stat(src)
 	if err != nil {
@@ -406,7 +359,6 @@ func copyFile(src, dst string) error {
 	return os.WriteFile(dst, b, info.Mode().Perm())
 }
 
-// copyTree copies the folder src to dst (made), files and folders only.
 func copyTree(src, dst string) error {
 	return filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {

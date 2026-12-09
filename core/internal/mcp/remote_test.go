@@ -12,7 +12,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-// testServer is an MCP server that only answers requests carrying wantHeader.
 func testServer(t *testing.T, sse bool, wantKey, wantValue string) string {
 	t.Helper()
 	srv := sdk.NewServer(&sdk.Implementation{Name: "t"}, nil)
@@ -36,8 +35,6 @@ func testServer(t *testing.T, sse bool, wantKey, wantValue string) string {
 	return ts.URL
 }
 
-// A sign-in marked rejected that the server accepts again counts as signed
-// in once more.
 func TestAcceptedConnectionClearsRejected(t *testing.T) {
 	url := testServer(t, false, "Authorization", "Bearer a1")
 	store := newTokens()

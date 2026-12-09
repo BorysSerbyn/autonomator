@@ -1,4 +1,3 @@
-// Package fakeserve is a core's serve for tests, over pipes: never ssh.
 package fakeserve
 
 import (
@@ -13,25 +12,18 @@ import (
 	"github.com/BorysSerbyn/autonomator/relay/internal/wire"
 )
 
-// Serve answers the relay as a core's serve --read-only would.
 type Serve struct {
-	Hello wire.Hello
-	// Answers are each command's output, by command; Failures are its error.
-	Answers  map[string]json.RawMessage
-	Failures map[string]string
-	// Unreachable fails each dial with it.
+	Hello       wire.Hello
+	Answers     map[string]json.RawMessage
+	Failures    map[string]string
 	Unreachable error
-	// Plain is a core whose key for the relay isn't restricted: ssh runs
-	// what the relay asks for, which serves nothing.
-	Plain bool
-	mu    sync.Mutex
-	conns map[*wire.Conn]io.Closer
-	asked []wire.Request
-	dials int
+	Plain       bool
+	mu          sync.Mutex
+	conns       map[*wire.Conn]io.Closer
+	asked       []wire.Request
+	dials       int
 }
 
-// New is a read-only core on the relay's protocol, answering with the
-// contracts' examples (contracts/examples/serve).
 func New() *Serve {
 	var hello, status wire.Message
 	must(json.Unmarshal(Example("hello.message.json"), &hello))
@@ -57,7 +49,6 @@ func must(err error) {
 	}
 }
 
-// Example is a file of contracts/examples/serve.
 func Example(name string) json.RawMessage {
 	_, here, _, _ := runtime.Caller(0)
 	b, err := os.ReadFile(filepath.Join(filepath.Dir(here), "..", "..", "..", "contracts", "examples", "serve", name))
@@ -65,7 +56,6 @@ func Example(name string) json.RawMessage {
 	return b
 }
 
-// Dial opens a session with it.
 func (s *Serve) Dial() (io.ReadWriteCloser, error) {
 	s.mu.Lock()
 	s.dials++
@@ -118,7 +108,6 @@ func (s *Serve) Dial() (io.ReadWriteCloser, error) {
 	return pipes{Reader: fromServe, WriteCloser: fromRelay, closers: []io.Closer{fromServe, toServe}}, nil
 }
 
-// Send sends a message unasked on every open session.
 func (s *Serve) Send(m wire.Message) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -127,7 +116,6 @@ func (s *Serve) Send(m wire.Message) {
 	}
 }
 
-// Drop ends every open session from its end.
 func (s *Serve) Drop() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -136,21 +124,18 @@ func (s *Serve) Drop() {
 	}
 }
 
-// Asked are the requests it was sent.
 func (s *Serve) Asked() []wire.Request {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]wire.Request(nil), s.asked...)
 }
 
-// Dials is how many sessions were opened.
 func (s *Serve) Dials() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.dials
 }
 
-// Set changes it under its lock.
 func (s *Serve) Set(change func(*Serve)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

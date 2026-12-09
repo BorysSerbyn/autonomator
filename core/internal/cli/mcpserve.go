@@ -24,46 +24,23 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-// The app's own MCP server makes the CLI available to MCP clients (Claude).
-// It's the app's interface, like the CLI, not a plugin: routines don't get
-// it. Every CLI command is a tool by
-// default, derived from the command tree: arguments and flags become the
-// input schema, and a call runs the command (with --json when it has it). The
-// MCP server is never edited when the CLI grows; mcpOverrides is the one place
-// where a tool differs from its command.
-
-// mcpOverride changes how one command (by path, e.g. "auth login") is served.
 type mcpOverride struct {
-	// exclude is why the command (and its subcommands) isn't a tool.
 	exclude string
-	// handle replaces running the command, e.g. to ask me for input through
-	// the client instead of a terminal. Its tool takes the positional
-	// arguments only (the command's flags are for terminals).
-	handle func(ctx context.Context, s *autonomatorServer, req *sdk.CallToolRequest, t cliTool, args map[string]any) (*sdk.CallToolResult, error)
-	// after is added to a successful result.
-	after string
-	// plain serves the command's text output instead of its --json: prose a
-	// model reads as it is, which the JSON would only escape and repeat.
-	plain bool
+	handle  func(ctx context.Context, s *autonomatorServer, req *sdk.CallToolRequest, t cliTool, args map[string]any) (*sdk.CallToolResult, error)
+	after   string
+	plain   bool
 }
 
-// mcpOverrides is the one place a tool differs from its command, by command path.
 func mcpOverrides() map[string]mcpOverride {
 	return map[string]mcpOverride{
-		"daemon":      {exclude: "runs forever; it's started at login, not called"},
-		"mcp serve":   {exclude: "this server itself"},
-		"serve":       {exclude: "another core's session, over SSH"},
-		"mcp connect": {exclude: "connecting Claude Code to this server is setup's; a client calling it is connected already"},
-		"help":        {exclude: "tool descriptions carry the help"},
-		"completion":  {exclude: "shell completion scripts"},
-		// Secrets and sign-ins go to me through the client (elicitation), never
-		// through tool arguments or the model.
-		"auth login": {handle: mcpLogin},
-		// The approval prompt shows a tool call's arguments, not what the routine
-		// can reach: trusting is reviewed in a terminal (or autonomator-ui).
-		"routines trust": {exclude: "trusting a routine is my decision, after reviewing what it can reach"},
-		// Hooks and watchers, like programs: Claude may list, show, fire (dry
-		// runs too), pause and stop them, never add or trust one.
+		"daemon":          {exclude: "runs forever; it's started at login, not called"},
+		"mcp serve":       {exclude: "this server itself"},
+		"serve":           {exclude: "another core's session, over SSH"},
+		"mcp connect":     {exclude: "connecting Claude Code to this server is setup's; a client calling it is connected already"},
+		"help":            {exclude: "tool descriptions carry the help"},
+		"completion":      {exclude: "shell completion scripts"},
+		"auth login":      {handle: mcpLogin},
+		"routines trust":  {exclude: "trusting a routine is my decision, after reviewing what it can reach"},
 		"hooks add":       {exclude: "adding a hook is mine: it's added from its file's path, in a terminal"},
 		"hooks update":    {exclude: "changing a hook's file is mine, from a terminal"},
 		"hooks trust":     {exclude: "trusting a hook is my decision, after reviewing what it acts on and can reach"},
@@ -108,7 +85,7 @@ func newMCPServeCmd() *cobra.Command {
 			err = srv.Run(cmd.Context(), &sdk.StdioTransport{})
 			s.drain(20 * time.Second)
 			if cmd.Context().Err() != nil {
-				return nil // stopped by a signal: a normal end
+				return nil
 			}
 			return err
 		}),
@@ -117,24 +94,18 @@ func newMCPServeCmd() *cobra.Command {
 	return cmd
 }
 
-// autonomatorServer serves a command tree as MCP tools.
 type autonomatorServer struct {
 	root       *cobra.Command
-	exe        string   // the binary commands run as
-	env        []string // extra environment for commands (tests)
+	exe        string
+	env        []string
 	configPath string
 	plugins    []pluginapi.Plugin
-	// readOnly serves only read-only tools, minus those marked annNotReadOnly.
-	readOnly bool
-	logins   loginRegistry
-	// base ends with the server (interrupt, terminate): in-flight calls are
-	// cancelled with it, and drain waits for them to wind down.
-	base     context.Context
-	inflight sync.WaitGroup
+	readOnly   bool
+	logins     loginRegistry
+	base       context.Context
+	inflight   sync.WaitGroup
 }
 
-// drain waits (up to limit) for in-flight calls, so their commands record how
-// they ended before the server exits.
 func (s *autonomatorServer) drain(limit time.Duration) {
 	done := make(chan struct{})
 	go func() { s.inflight.Wait(); close(done) }()
@@ -144,16 +115,12 @@ func (s *autonomatorServer) drain(limit time.Duration) {
 	}
 }
 
-// cliTool is one command (or read-only variant of one) as a tool.
 type cliTool struct {
-	tool *sdk.Tool
-	cmd  *cobra.Command
-	key  string // command path below the root, e.g. "routines list"
-	// forced are flags always passed (a read-only variant's flag).
-	forced []string
-	// args are the positional arguments by property name, in order.
-	args []cliArg
-	// flags maps property names to flag names.
+	tool    *sdk.Tool
+	cmd     *cobra.Command
+	key     string
+	forced  []string
+	args    []cliArg
 	flags   map[string]*pflag.Flag
 	jsonOut bool
 	ro      bool
@@ -164,7 +131,6 @@ type cliArg struct {
 	required bool
 }
 
-// tools derives the tools from the command tree.
 func (s *autonomatorServer) tools() []cliTool {
 	s.root.InitDefaultHelpCmd()
 	s.root.InitDefaultCompletionCmd()
@@ -197,8 +163,6 @@ func toolName(parts ...string) string {
 	return strings.ReplaceAll(strings.Join(parts, "_"), "-", "_")
 }
 
-// toolsFor is a command's tool, plus a read-only variant when a flag makes it
-// read-only (run_dry_run, update_check).
 func (s *autonomatorServer) toolsFor(c *cobra.Command, key string, ov mcpOverride) []cliTool {
 	if s.readOnly && c.Annotations[annNotReadOnly] != "" {
 		return nil
@@ -219,7 +183,6 @@ func (s *autonomatorServer) toolsFor(c *cobra.Command, key string, ov mcpOverrid
 }
 
 func newTool(c *cobra.Command, key, name string, ro bool, roFlag, forced string, noFlags bool) cliTool {
-	// --json may be inherited from a parent command (settings).
 	t := cliTool{cmd: c, key: key, flags: map[string]*pflag.Flag{}, ro: ro, jsonOut: c.Flag("json") != nil}
 	props := map[string]any{}
 	var required []string
@@ -228,7 +191,7 @@ func newTool(c *cobra.Command, key, name string, ro bool, roFlag, forced string,
 		raw := strings.Trim(tok, "[]<>.")
 		prop := toolName(strings.Split(raw, "|")[0])
 		schema := map[string]any{"type": "string", "description": "argument " + tok}
-		if len(t.args) == 0 && len(c.ValidArgs) > 0 { // the values the first argument takes
+		if len(t.args) == 0 && len(c.ValidArgs) > 0 {
 			schema["enum"] = c.ValidArgs
 		}
 		props[prop] = schema
@@ -242,7 +205,7 @@ func newTool(c *cobra.Command, key, name string, ro bool, roFlag, forced string,
 		case noFlags, f.Hidden, f.Name == "help", f.Name == "json", hiddenFromMCP(f):
 			return
 		case f.Name == roFlag:
-			return // the base tool is the real thing; the variant forces the flag
+			return
 		}
 		prop := toolName(f.Name)
 		t.flags[prop] = f
@@ -294,7 +257,6 @@ func flagSchema(f *pflag.Flag) map[string]any {
 	return m
 }
 
-// checkArgs enforces the tool's input schema: known properties, right types.
 func (t cliTool) checkArgs(args map[string]any) error {
 	positional := map[string]bool{}
 	for _, a := range t.args {
@@ -338,9 +300,6 @@ func (t cliTool) checkArgs(args map[string]any) error {
 	return nil
 }
 
-// argv is the command line for a call: path, flags, then positional args, and
-// what the command reads on stdin (a flag sent that way, e.g. a routine's
-// source, which can be too big for a command line).
 func (t cliTool) argv(configPath string, args map[string]any, extra ...string) (argv []string, stdin string, err error) {
 	out := append([]string{"--config", configPath}, strings.Fields(t.key)...)
 	out = append(out, t.forced...)
@@ -390,7 +349,6 @@ func (t cliTool) argv(configPath string, args map[string]any, extra ...string) (
 	return out, stdin, nil
 }
 
-// mcpInstructions tell a client what the server is and how to use it.
 var mcpInstructions = product.Command + " runs routines on a schedule, and hooks on events, each an LLM prompt (a Dotprompt file) or a program (an executable), with tools from MCP servers " +
 	"(plugins). These tools are its CLI. Before writing a routine, read guide with topic routines; before adding " +
 	"an MCP server, guide with topic plugins. Routines start paused and untrusted: dry-run one (run_dry_run), then " +
@@ -405,7 +363,6 @@ var mcpInstructions = product.Command + " runs routines on a schedule, and hooks
 	"permissions_list shows what's needed and what the scheduler found; permissions_request asks the OS, which shows the user " +
 	"its prompt, so say so first; only the user grants one."
 
-// build makes the MCP server.
 func (s *autonomatorServer) build() (*sdk.Server, error) {
 	srv := sdk.NewServer(&sdk.Implementation{Name: product.Command, Version: product.Version}, &sdk.ServerOptions{
 		Instructions: mcpInstructions,
@@ -441,10 +398,10 @@ func (s *autonomatorServer) build() (*sdk.Server, error) {
 			} else {
 				res = s.run(ctx, req, t, args)
 			}
-			if !res.IsError && ov.after != "" && len(t.forced) == 0 { // not on read-only variants
+			if !res.IsError && ov.after != "" && len(t.forced) == 0 {
 				res.Content = append(res.Content, &sdk.TextContent{Text: ov.after})
 			}
-			if !t.ro && res.InputRequests == nil { // an input request isn't the call's outcome
+			if !t.ro && res.InputRequests == nil {
 				s.logChange(t, args, res)
 			}
 			return res, nil
@@ -453,8 +410,6 @@ func (s *autonomatorServer) build() (*sdk.Server, error) {
 	return srv, nil
 }
 
-// run runs the command as a subprocess (so its output can never mix with the
-// protocol on stdout), streaming its log lines as progress.
 func (s *autonomatorServer) run(ctx context.Context, req *sdk.CallToolRequest, t cliTool, args map[string]any) *sdk.CallToolResult {
 	cmd, err := s.command(ctx, t, args)
 	if err != nil {
@@ -483,7 +438,6 @@ func (s *autonomatorServer) run(ctx context.Context, req *sdk.CallToolRequest, t
 		}
 	}
 	if err := sc.Err(); err != nil {
-		// Keep reading, or a command blocked writing to a full pipe never exits.
 		_, _ = io.Copy(io.Discard, stderr)
 		log.WriteString("(log cut: " + err.Error() + ")\n")
 	}
@@ -514,8 +468,6 @@ func (s *autonomatorServer) command(ctx context.Context, t cliTool, args map[str
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)
 	}
-	// A cancelled call interrupts the command rather than killing it, so it can
-	// record its outcome (a run marks itself failed) and stop what it started.
 	procgroup.Interruptible(cmd)
 	cmd.WaitDelay = 15 * time.Second
 	return cmd, nil
@@ -525,7 +477,6 @@ func toolText(text string, isError bool) *sdk.CallToolResult {
 	return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: text}}, IsError: isError}
 }
 
-// mcpChange is one line of the MCP change log.
 type mcpChange struct {
 	At    time.Time      `json:"at"`
 	Tool  string         `json:"tool"`
@@ -536,17 +487,11 @@ type mcpChange struct {
 
 var changeLogMu sync.Mutex
 
-// Change log limits: long values are shortened, and the file is rotated
-// (one older file kept) past changeLogMax.
 const (
 	changeLogValueMax = 1000
 	changeLogMax      = 5 << 20
 )
 
-// logChange records a side-effecting call, so I can see what a client did.
-// Secrets go through elicitation, never arguments; values of flags marked
-// redacted (a plugin's env and headers, which may hold literal values) are
-// left out.
 func (s *autonomatorServer) logChange(t cliTool, args map[string]any, res *sdk.CallToolResult) {
 	logged := map[string]any{}
 	for k, v := range args {
@@ -584,7 +529,6 @@ func (s *autonomatorServer) logChange(t cliTool, args map[string]any, res *sdk.C
 	_ = f.Close()
 }
 
-// redactPairs keeps the names of name=value pairs and drops the values.
 func redactPairs(v any) any {
 	items, ok := v.([]any)
 	if !ok {

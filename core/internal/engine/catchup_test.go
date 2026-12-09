@@ -19,9 +19,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
-// hourlyGaps turns name (an hourly routine) on just before its occurrence n
-// hours ago, so the occurrences since, before this hour's, are its gaps, and
-// returns their occurrences, the oldest first.
 func hourlyGaps(t *testing.T, a *App, name string, n int) []string {
 	t.Helper()
 	hour := time.Now().Truncate(time.Hour)
@@ -35,7 +32,6 @@ func hourlyGaps(t *testing.T, a *App, name string, n int) []string {
 	return occ
 }
 
-// fakeCatchUpRun replaces a catch-up's runs for a test.
 func fakeCatchUpRun(t *testing.T, run func(ctx context.Context, o RunOptions) error) {
 	t.Helper()
 	was := catchUpRun
@@ -52,9 +48,6 @@ func notificationsOf(t *testing.T, a *App) []notifications.Notification {
 	return f.Notifications
 }
 
-// One catch-up takes the 20 oldest gaps, one at a time, oldest first, as
-// of their times; a failure doesn't stop the rest, and one notification
-// ends it.
 func TestCatchUpTakesThe20Oldest(t *testing.T) {
 	a := testApp(t)
 	x := writeGapsRoutine(t, a, "timesheet", "autonomator.schedule: \"0 * * * *\"\nautonomator.each-run: stands-alone\n")
@@ -93,9 +86,6 @@ func TestCatchUpTakesThe20Oldest(t *testing.T) {
 	}
 }
 
-// Its own stop request ends a catch-up's runs and runs no more; what it
-// didn't run, and the run it stopped, stay gaps. A stop request for the
-// routine's other runs is left to them.
 func TestCatchUpStop(t *testing.T) {
 	was := stopPoll
 	stopPoll = time.Millisecond
@@ -147,8 +137,6 @@ func TestCatchUpStop(t *testing.T) {
 	}
 }
 
-// A catch-up's run leaves the routine's stop request alone, even one made
-// while it ran: it's for the routine's other runs.
 func TestCatchUpRunLeavesTheRoutinesStop(t *testing.T) {
 	a := testApp(t)
 	addHook(t, a, "notes", "hook.yaml", recordingHook+"each-run: stands-alone\n", "cat >/dev/null")
@@ -172,8 +160,6 @@ func TestCatchUpRunLeavesTheRoutinesStop(t *testing.T) {
 	}
 }
 
-// A hook's gaps run again with their events as kept; one that fails again
-// stays a gap, and doesn't turn it red: its catch-up runs aren't its last.
 func TestCatchUpHookReplaysAndStaysGreen(t *testing.T) {
 	a := testApp(t)
 	addHook(t, a, "notes", hooks.DescriptionFile, recordingHook+"each-run: stands-alone\n",
@@ -195,7 +181,7 @@ func TestCatchUpHookReplaysAndStaysGreen(t *testing.T) {
 		t.Fatalf("before: %+v", e)
 	}
 	was := turnPoll
-	turnPoll = time.Millisecond // its runs take turns
+	turnPoll = time.Millisecond
 	t.Cleanup(func() { turnPoll = was })
 	res, err := a.CatchUp(context.Background(), x, nil)
 	if err != nil || res.Done != 1 || res.Failed != 1 {
@@ -223,8 +209,6 @@ func TestCatchUpHookReplaysAndStaysGreen(t *testing.T) {
 	}
 }
 
-// A catch-up starting while its lock is held for an instant (CatchingUp
-// looking) waits for it instead of giving up.
 func TestCatchUpWaitsForItsLock(t *testing.T) {
 	a := testApp(t)
 	x := writeGapsRoutine(t, a, "timesheet", "autonomator.each-run: stands-alone\n")
@@ -238,10 +222,6 @@ func TestCatchUpWaitsForItsLock(t *testing.T) {
 	}
 }
 
-// A backfill makes its schedule's occurrences on the days given and the times
-// given, off its schedule too, occurrences: those no success closed and
-// not dismissed are gaps, oldest first, kept until they're closed. It's
-// refused when runs supersede, and for the future or past 1000.
 func TestBackfill(t *testing.T) {
 	a := testApp(t)
 	x := writeGapsRoutine(t, a, "sheet", "autonomator.schedule: \"0 9,17 * * *\"\nautonomator.each-run: stands-alone\n")

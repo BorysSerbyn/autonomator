@@ -12,44 +12,24 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 )
 
-// TemplateUpdates is the Template Updates screen: what I installed from a
-// template that changed since (`templates outdated`), offered when the tray
-// starts after an update. A row each, unticked: its name and kind, its
-// installed and new versions, what changed, whether I edited my copy (which
-// overriding replaces), the watcher overridden with a hook, and why one
-// can't be overridden (its box disabled). Select all ticks every one that
-// can be; Override replaces the ticked ones (`templates override`, minutes
-// when one builds from source), then leaves the others as they are
-// (`templates skip`), and says what it replaced and whether each stayed
-// trusted; Not now leaves them all as they are and closes the screen, as
-// closing the window without choosing does (Closed). It mirrors
-// autonomator-ui's Template Updates.
 type TemplateUpdates struct {
 	cli   cli.CLI
 	async Async
-	// done closes the screen.
-	done func()
+	done  func()
 
-	updates   []cli.TemplateUpdate
-	loaded    bool
-	loadError string
-	ticked    map[string]bool
-	// working is what's running: "override" or "skip" ("": nothing).
-	working string
-	// err is why Override or Not now failed, errTitle which.
+	updates       []cli.TemplateUpdate
+	loaded        bool
+	loadError     string
+	ticked        map[string]bool
+	working       string
 	err, errTitle string
-	// result is what Override replaced, once it has; skipError why leaving
-	// the others as they are failed then.
-	result    *cli.OverrideOutput
-	skipError string
-	// chosen: Override or Not now was chosen and done, so closing the window
-	// leaves nothing to skip.
-	chosen bool
+	result        *cli.OverrideOutput
+	skipError     string
+	chosen        bool
 
 	scroll *container.Scroll
 }
 
-// NewTemplateUpdates makes the screen; Load reads it, done closes it.
 func NewTemplateUpdates(c cli.CLI, async Async, done func()) *TemplateUpdates {
 	u := &TemplateUpdates{cli: c, async: async, done: done, ticked: map[string]bool{}}
 	u.scroll = container.NewVScroll(container.NewVBox())
@@ -57,10 +37,8 @@ func NewTemplateUpdates(c cli.CLI, async Async, done func()) *TemplateUpdates {
 	return u
 }
 
-// Content is what the screen shows.
 func (u *TemplateUpdates) Content() fyne.CanvasObject { return u.scroll }
 
-// Load reads what changed; ticks stay on the rows still listed.
 func (u *TemplateUpdates) Load() {
 	u.async(func() func() {
 		list, err := u.cli.TemplateUpdates()
@@ -90,7 +68,6 @@ func (u *TemplateUpdates) find(name string) *cli.TemplateUpdate {
 	return nil
 }
 
-// Ticked are the rows ticked, in the list's order.
 func (u *TemplateUpdates) Ticked() []string {
 	var out []string
 	for _, up := range u.updates {
@@ -101,8 +78,6 @@ func (u *TemplateUpdates) Ticked() []string {
 	return out
 }
 
-// unticked are the rows Override leaves as they are: not ticked, not
-// blocked, and not a watcher overridden with a hook ticked.
 func (u *TemplateUpdates) unticked() []string {
 	with := map[string]bool{}
 	for _, up := range u.updates {
@@ -121,7 +96,6 @@ func (u *TemplateUpdates) unticked() []string {
 	return out
 }
 
-// names are every row listed.
 func (u *TemplateUpdates) names() []string {
 	out := make([]string, 0, len(u.updates))
 	for _, up := range u.updates {
@@ -130,7 +104,6 @@ func (u *TemplateUpdates) names() []string {
 	return out
 }
 
-// SelectAll ticks every row that can be overridden.
 func (u *TemplateUpdates) SelectAll() {
 	for _, up := range u.updates {
 		if up.Blocked == "" {
@@ -140,8 +113,6 @@ func (u *TemplateUpdates) SelectAll() {
 	u.refresh()
 }
 
-// Override replaces the ticked ones, then leaves the others as they are.
-// On an error, it says so and reads what's left.
 func (u *TemplateUpdates) Override() {
 	names, others := u.Ticked(), u.unticked()
 	if len(names) == 0 || u.working != "" {
@@ -171,7 +142,6 @@ func (u *TemplateUpdates) Override() {
 	})
 }
 
-// NotNow leaves every one listed as it is, then closes the screen.
 func (u *TemplateUpdates) NotNow() {
 	names := u.names()
 	if u.working != "" {
@@ -199,9 +169,6 @@ func (u *TemplateUpdates) NotNow() {
 	})
 }
 
-// Closed is the window closing: without a choice made, it's Not now (the
-// ones listed are left as they are), at once, as the process ends after.
-// While Override runs, it's left to finish.
 func (u *TemplateUpdates) Closed() {
 	if u.chosen || u.working != "" || len(u.updates) == 0 {
 		return
@@ -253,8 +220,6 @@ func (u *TemplateUpdates) render() fyne.CanvasObject {
 	return box
 }
 
-// row is one update: its box, name and kind; versions; what changed; and
-// what to know before overriding it.
 func (u *TemplateUpdates) row(up cli.TemplateUpdate) fyne.CanvasObject {
 	name := up.Name
 	check := widget.NewCheck("", func(on bool) {
@@ -298,14 +263,12 @@ func (u *TemplateUpdates) row(up cli.TemplateUpdate) fyne.CanvasObject {
 	return padded(6, 6, rowInset-4, rowInset, container.NewBorder(nil, nil, container.NewVBox(check), nil, about))
 }
 
-// nameAndKind is a row's title: its name, bold, and its kind as a tag.
 func nameAndKind(name, kind string) fyne.CanvasObject {
 	l := heading(name, false)
 	l.Wrapping = fyne.TextWrapOff
 	return container.NewHBox(l, tag(kind, ""))
 }
 
-// versions is "installed → new" ("" when neither has one).
 func versions(up cli.TemplateUpdate) string {
 	if up.InstalledVersion == "" && up.Version == "" {
 		return ""
@@ -319,8 +282,6 @@ func versions(up cli.TemplateUpdate) string {
 	return or(up.InstalledVersion) + " → " + or(up.Version)
 }
 
-// buttons are Select all at the left; Not now and Override at the right,
-// or what's running.
 func (u *TemplateUpdates) buttons() fyne.CanvasObject {
 	all := widget.NewButton("Select all", u.SelectAll)
 	notNow := widget.NewButton("Not now", u.NotNow)
@@ -353,14 +314,12 @@ func (u *TemplateUpdates) buttons() fyne.CanvasObject {
 	return bar
 }
 
-// spinnerInline is a spinner beside a line of text.
 func spinnerInline() fyne.CanvasObject {
 	a := widget.NewActivity()
 	a.Start()
 	return a
 }
 
-// overridden is what Override replaced, each saying whether it stayed trusted.
 func (u *TemplateUpdates) overridden() fyne.CanvasObject {
 	rows := []fyne.CanvasObject{}
 	for i, o := range u.result.Overridden {

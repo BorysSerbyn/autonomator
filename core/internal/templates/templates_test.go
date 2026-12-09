@@ -105,7 +105,6 @@ func TestNoTemplates(t *testing.T) {
 			t.Fatalf("%s templates folder: find must say there are none: %v", name, err)
 		}
 	}
-	// A folder with only a README (as the repo's templates/ has) lists none too.
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "README.md"), "# Templates")
 	if list, err := List(dir); err != nil || len(list) != 0 {
@@ -128,15 +127,12 @@ func TestProjects(t *testing.T) {
 	}
 }
 
-// Every template the repo ships passes Check (it may ship none).
 func TestShippedTemplates(t *testing.T) {
 	if err := Check("../../../templates"); err != nil {
 		t.Fatal(err)
 	}
 }
 
-// Check passes a template that's right and names what's wrong with one that
-// isn't.
 func TestCheck(t *testing.T) {
 	if err := Check("testdata/templates"); err != nil {
 		t.Fatalf("the fixture: %v", err)

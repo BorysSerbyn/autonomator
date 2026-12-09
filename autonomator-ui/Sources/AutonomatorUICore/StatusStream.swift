@@ -1,21 +1,13 @@
 import Foundation
 
-/// Follows the core's run status through its CLI (`status --watch`), which
-/// prints it as one JSON line at once and again each time it changes. If the
-/// command ends (an update replaced the core, it crashed), it's started again
-/// after a pause; meanwhile the last status stands, and goes red once past its
-/// `validUntil`, which the caller checks on a timer.
 public final class StatusStream: @unchecked Sendable {
     private let cli: CLI
     private let onStatus: @Sendable (RunStatus?) -> Void
-    /// Everything below is only touched on `queue`.
     private let queue = DispatchQueue(label: "status-stream")
     private var process: Process?
     private var buffer = Data()
     private var stopped = false
 
-    /// onStatus gets each status (nil: one the app can't read), on a
-    /// background queue.
     public init(cli: CLI, onStatus: @escaping @Sendable (RunStatus?) -> Void) {
         self.cli = cli
         self.onStatus = onStatus
@@ -60,14 +52,13 @@ public final class StatusStream: @unchecked Sendable {
     }
 
     private func consume(_ data: Data) {
-        guard !data.isEmpty else { return }  // end of output: termination restarts it
+        guard !data.isEmpty else { return }
         buffer.append(data)
         for line in Self.lines(from: &buffer) {
             onStatus(Self.status(from: line))
         }
     }
 
-    /// Takes the complete lines out of buffer, leaving a partial last one.
     public static func lines(from buffer: inout Data) -> [Data] {
         var out: [Data] = []
         while let newline = buffer.firstIndex(of: 0x0A) {
@@ -78,7 +69,6 @@ public final class StatusStream: @unchecked Sendable {
         return out
     }
 
-    /// One line's status; unreadable or of an unsupported version → nil.
     public static func status(from line: Data) -> RunStatus? {
         guard let status = try? RunStatus.decode(line), status.schemaVersion == RunStatus.supportedSchemaVersion
         else { return nil }

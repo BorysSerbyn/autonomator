@@ -18,12 +18,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
-// pidWatcher is a stream watcher that writes its process ID to pid in its
-// folder and keeps running.
 const pidWatcher = "echo $$ > pid.tmp && mv pid.tmp pid\nexec sleep 60\n"
 
-// watcherPID is the running watcher's process ID (0: none has started
-// since the file was last removed, or it has stopped).
 func watcherPID(a *App, name string) int {
 	b, err := os.ReadFile(filepath.Join(a.Layout.WatcherData(name), "pid"))
 	if err != nil {
@@ -36,7 +32,6 @@ func watcherPID(a *App, name string) int {
 	return pid
 }
 
-// statusHook is hook as run status has it (nil: not there).
 func statusHook(a *App, hook string) *runstatus.Routine {
 	s, err := runstatus.Load(a.Layout.RunStatus())
 	if err != nil || s == nil {
@@ -50,8 +45,6 @@ func statusHook(a *App, hook string) *runstatus.Routine {
 	return nil
 }
 
-// startDaemon runs the daemon until the test ends, and waits for its first
-// pass to finish (run status lists hook).
 func startDaemon(t *testing.T, a *App, hook string) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -66,11 +59,9 @@ func startDaemon(t *testing.T, a *App, hook string) {
 	waitUntil(t, "the daemon's first pass", func() bool {
 		return statusHook(a, hook) != nil
 	})
-	time.Sleep(300 * time.Millisecond) // the rest of the pass: the watchers it starts
+	time.Sleep(300 * time.Millisecond)
 }
 
-// setEnabled turns a hook on or off as `hooks resume` and `hooks pause` do,
-// with what follows a command that changes something.
 func setEnabled(t *testing.T, a *App, hook string, on bool) time.Time {
 	t.Helper()
 	x, err := a.FindHook(hook)
@@ -86,9 +77,6 @@ func setEnabled(t *testing.T, a *App, hook string, on bool) time.Time {
 	return time.Now()
 }
 
-// within waits up to a second and a half for cond, failing past it: what a
-// change woke the daemon for happens about at once, not on its next pass
-// (TickInterval).
 func within(t *testing.T, what string, since time.Time, cond func() bool) {
 	t.Helper()
 	for time.Since(since) < 1500*time.Millisecond {
@@ -101,9 +89,6 @@ func within(t *testing.T, what string, since time.Time, cond func() bool) {
 	t.Fatalf("%s: not within 1.5s of the change (the next pass is %s away)", what, TickInterval)
 }
 
-// Turning a hook on starts its watcher within about a second of the
-// command, and pausing it stops the watcher as fast: the command wakes the
-// daemon, which makes a pass at once. Run status says so straight away.
 func TestTurningAHookOnTakesEffectAtOnce(t *testing.T) {
 	a := testApp(t)
 	addWatcher(t, a, "keys", "executable: ./watch\nmode: stream\n", pidWatcher)
@@ -131,9 +116,6 @@ func TestTurningAHookOnTakesEffectAtOnce(t *testing.T) {
 	}
 }
 
-// A permission turned on in the OS's settings after a request (one the OS
-// can't be asked for, say) is acted on at once: the daemon follows it, and
-// the watcher that needs it starts.
 func TestAGrantedPermissionTakesEffectAtOnce(t *testing.T) {
 	fake := fakePermissions(t, map[string]permissions.Status{"full-disk-access": permissions.Missing})
 	poll := followPoll

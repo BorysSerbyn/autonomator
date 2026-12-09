@@ -19,8 +19,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-// fakeApps is which apps' processes run, for a test: opening one starts it
-// unless it's broken.
 type fakeApps struct {
 	mu      sync.Mutex
 	running map[string]bool
@@ -52,8 +50,6 @@ func (f *fakeApps) openedApps() []string {
 	return slices.Clone(f.opened)
 }
 
-// bridgeApp is a plugin bridging to Bridge.app (installed in a temp folder),
-// and calendar, an in-process plugin that uses it.
 func bridgeApp(t *testing.T) (*App, pluginapi.App) {
 	t.Helper()
 	app := pluginapi.App{Name: "Bridge", Path: filepath.Join(t.TempDir(), "Bridge.app"), Process: "Bridge"}
@@ -88,8 +84,6 @@ func appStep(t *testing.T, a *App) *SetupStep {
 	return nil
 }
 
-// An app a plugin needs is a setup step while routines use the plugin
-// (through another plugin too): done while it runs.
 func TestAppsPluginsNeedAreASetupStep(t *testing.T) {
 	a, _ := bridgeApp(t)
 	apps := useFakeApps(a)
@@ -111,8 +105,6 @@ func TestAppsPluginsNeedAreASetupStep(t *testing.T) {
 	}
 }
 
-// Connecting to a plugin that needs an app opens it first; one that isn't
-// installed, or doesn't start, fails the connect at once, saying so.
 func TestConnectingOpensTheAppFirst(t *testing.T) {
 	a, app := bridgeApp(t)
 	apps := useFakeApps(a)
@@ -143,9 +135,6 @@ func TestConnectingOpensTheAppFirst(t *testing.T) {
 	}
 }
 
-// The scheduler keeps the app open while a routine that's on uses it, not
-// for one that's off, tries again only after a while, and not at all with
-// plugins.open-apps off.
 func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
 	a, app := bridgeApp(t)
 	apps := useFakeApps(a)
@@ -189,9 +178,6 @@ func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
 	}
 }
 
-// An app only some of a plugin's tools need is a step of its own, only for
-// routines that allow one of them; `plugins open-app` takes its name, and
-// connecting to the plugin doesn't open it.
 func TestAnAppForSomeToolsIsNeededOnlyByThem(t *testing.T) {
 	bridge := pluginapi.App{Name: "Bridge", Path: filepath.Join(t.TempDir(), "Bridge.app"), Process: "Bridge"}
 	mail := pluginapi.App{Name: "Mail", Path: filepath.Join(t.TempDir(), "Mail.app"), Process: "Mail", Tools: []string{"mail_search"}}

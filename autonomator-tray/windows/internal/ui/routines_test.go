@@ -17,10 +17,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 )
 
-// noon is the tests' now: the testdata's runs are this morning's.
 func noon() time.Time { return time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC) }
 
-// statusFrom is a run status from testdata.
 func statusFrom(t *testing.T, file string) *cli.RunStatus {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("testdata", file))
@@ -34,8 +32,6 @@ func statusFrom(t *testing.T, file string) *cli.RunStatus {
 	return &s
 }
 
-// Every routine with its health, schedule in words, last run and summary;
-// a row opens its routine; Setup and Settings are the sidebar's, not here.
 func TestRoutinesListsEachRoutine(t *testing.T) {
 	f := newFakeCLI(t, map[string]string{"routines list --json": "@routines.json"})
 	var opened []string
@@ -52,7 +48,6 @@ func TestRoutinesListsEachRoutine(t *testing.T) {
 		t.Fatalf("%d rows", len(rows))
 	}
 	test.Tap(rows[1])
-	// One that needs turning on has Turn On…: its window, on its review.
 	if len(buttons(c, "Turn On…")) != 1 {
 		t.Fatal("no Turn On… for the routine that needs it, or one for a routine that's on")
 	}
@@ -65,8 +60,6 @@ func TestRoutinesListsEachRoutine(t *testing.T) {
 	}
 }
 
-// The list is read again when what the routines are changes in run status
-// (a run ended), not on every status; no status is not responding.
 func TestRoutinesFollowRunStatus(t *testing.T) {
 	f := newFakeCLI(t, map[string]string{"routines list --json": "@routines.json"})
 	r := NewRoutines(f.CLI, now, func(string) {}, func(string) {})
@@ -75,7 +68,7 @@ func TestRoutinesFollowRunStatus(t *testing.T) {
 	mustShow(t, r.Content(), "Not responding")
 	s := statusFrom(t, "status-routines.json")
 	r.Update(s)
-	r.Update(statusFrom(t, "status-routines.json")) // a heartbeat
+	r.Update(statusFrom(t, "status-routines.json"))
 	if n := f.count("routines list --json"); n != 2 {
 		t.Fatalf("read %d times", n)
 	}
@@ -120,16 +113,12 @@ func newRoutineFor(t *testing.T, name string, replies map[string]string) (*Routi
 	return r, f, &deleted
 }
 
-// A trusted, enabled routine: its status, schedule and what it can reach;
-// Run Now, Dry Run, Pause and Delete… run their commands.
 func TestARoutinesOverviewAndControls(t *testing.T) {
 	r, f, deleted := newRoutineFor(t, "standup", standupReplies)
 	c := r.Content()
 	mustShow(t, c, "standup", "Next: Monday 09:20", "Status", "Last run", "Today at", "success", "schedule",
 		"Next run", "Monday", "What it can reach", "Trusted")
 	mustNotShow(t, c, "Not trusted")
-	// Each waits for its state, which these replies never show: let each
-	// go before the next, as its timeout would.
 	test.Tap(button(t, c, "Run Now"))
 	release(r.pending)
 	test.Tap(button(t, r.Content(), "Dry Run"))
@@ -141,13 +130,10 @@ func TestARoutinesOverviewAndControls(t *testing.T) {
 	if !*deleted {
 		t.Error("the window didn't close once deleted")
 	}
-	// What it can reach opens to its servers and tools.
 	test.Tap(rowOf(t, r.Content(), "What it can reach"))
 	mustShow(t, r.Content(), "Servers", "slack", "post_message", "Built-in tools", "Read", "/home/me/work")
 }
 
-// While it runs (or waits), Stop replaces Run Now; a control that fails
-// says why in the core's words.
 func TestStoppingARunAndErrors(t *testing.T) {
 	replies := map[string]string{"stop standup --json": "!standup isn't running"}
 	for k, v := range standupReplies {
@@ -165,8 +151,6 @@ func TestStoppingARunAndErrors(t *testing.T) {
 	mustShow(t, r.Content(), "standup isn't running")
 }
 
-// Not on: the banner and the header say so, each with Turn On…, which
-// opens the one review; its one confirm trusts it and turns it on.
 func TestTurningOnARoutine(t *testing.T) {
 	r, f, _ := newRoutineFor(t, "digest", map[string]string{
 		"routines show digest --json":           "@routine-digest.json",
@@ -197,8 +181,6 @@ func TestTurningOnARoutine(t *testing.T) {
 	}
 }
 
-// Every button says why it failed, where it is: a review that can't be
-// read (with Try Again), and a confirm the core refused.
 func TestTurningOnSaysWhyItCouldnt(t *testing.T) {
 	r, f, _ := newRoutineFor(t, "digest", map[string]string{
 		"routines show digest --json":                 "@routine-digest.json",
@@ -217,15 +199,12 @@ func TestTurningOnSaysWhyItCouldnt(t *testing.T) {
 	if f.count("routines trust digest --check --json") != 2 {
 		t.Error("Try Again didn't read the review again")
 	}
-	// A review that reads, then a confirm the core refuses: why, in the review.
 	r.turnOn.review = &cli.TrustOutput{Routine: "digest", Trusted: true}
 	r.turnOn.update()
 	test.Tap(button(t, review(t, r.turnOn), "Turn On"))
 	mustShow(t, review(t, r.turnOn), "the config file is locked", "Turn on digest")
 }
 
-// pausedStandup is standup paused on purpose: trusted, so turning it on is
-// only resuming.
 func pausedStandup(t *testing.T) string {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("testdata", "routine-standup.json"))
@@ -241,8 +220,6 @@ func pausedStandup(t *testing.T) string {
 	return string(b)
 }
 
-// A trusted routine that's paused turns on at once: Turn On, no review, and
-// no dialog over the window; one the core refuses opens the review, saying why.
 func TestTurningOnATrustedRoutineIsResuming(t *testing.T) {
 	r, f, _ := newRoutineFor(t, "standup", with(standupReplies, map[string]string{
 		"routines show standup --json":                 pausedStandup(t),
@@ -265,8 +242,6 @@ func TestTurningOnATrustedRoutineIsResuming(t *testing.T) {
 	mustShow(t, review(t, r.turnOn), "the config file is locked")
 }
 
-// In the list, a trusted routine's Turn On turns it on there; one with
-// something to trust opens its window on its review; a failure shows above.
 func TestTheListTurnsOnATrustedRoutineAtOnce(t *testing.T) {
 	row := func(name string, trusted bool) string {
 		return `{"name":"` + name + `","path":"p","servers":[],"tools":[],"enabled":false,"builtinTools":[],"turnOn":true,"actions":["turn-on"],"trusted":` + strconv.FormatBool(trusted) + `}`
@@ -337,9 +312,6 @@ func TestTurningOnWaitsUntilItReadsAsOn(t *testing.T) {
 	}
 }
 
-// A status that changes nothing shown (a heartbeat) doesn't make the
-// window's buttons anew: a click pressed before it and released after it
-// lands on the same button, and turns the routine on.
 func TestAClickOutlivesAHeartbeat(t *testing.T) {
 	r, f, _ := newRoutineFor(t, "standup", with(standupReplies, map[string]string{
 		"routines show standup --json":                 pausedStandup(t),
@@ -357,8 +329,6 @@ func TestAClickOutlivesAHeartbeat(t *testing.T) {
 	f.mustHaveRun(t, "routines trust standup --yes --resume --json")
 }
 
-// Opened from the menu or a reason, a routine that needs turning on opens
-// on its review; one that's on doesn't.
 func TestAWindowOpenedToTurnItOn(t *testing.T) {
 	f := newFakeCLI(t, map[string]string{
 		"routines show digest --json":          "@routine-digest.json",
@@ -375,16 +345,12 @@ func TestAWindowOpenedToTurnItOn(t *testing.T) {
 	}
 }
 
-// Runs: newest first, the latest open with its report, final text and
-// every tool call; Open Report opens the core's report.
 func TestARoutinesRuns(t *testing.T) {
 	r, f, _ := newRoutineFor(t, "standup", standupReplies)
 	r.ShowTab(RunsTab)
 	c := r.Content()
 	mustShow(t, c, "2 runs", "2 tool calls", "$0.04", "Slack said: not_in_channel", "Posted the standup to #team.",
 		"done", "Posted in #team at 09:21", "3 tool calls, 1 write", "1200 in · 340 out · 800 cached · api")
-	// The tool calls are folded until opened: then each with its arguments
-	// and what it returned, clipped ones saying so.
 	mustNotShow(t, c, "channel: #team")
 	test.Tap(rowOf(t, c, "3 tool calls, 1 write"))
 	c = r.Content()
@@ -392,16 +358,13 @@ func TestARoutinesRuns(t *testing.T) {
 		"→ posted ts=1732", "report_outcome")
 	test.Tap(button(t, c, "Open Report"))
 	f.mustHaveRun(t, "runs show standup/2026-11-21T092001 --open")
-	// Closing it hides what it did.
 	test.Tap(rowOf(t, r.Content(), "Today at"))
 	mustNotShow(t, r.Content(), "Posted the standup")
-	// The overview's Show Run opens it again, in Runs.
 	r.ShowTab(OverviewTab)
 	test.Tap(button(t, r.Content(), "Show Run"))
 	mustShow(t, r.Content(), "Posted the standup")
 }
 
-// Memories: listed, added and removed through the core.
 func TestARoutinesMemories(t *testing.T) {
 	r, f, _ := newRoutineFor(t, "standup", standupReplies)
 	r.ShowTab(MemoriesTab)
@@ -415,15 +378,13 @@ func TestARoutinesMemories(t *testing.T) {
 	f.mustHaveRun(t, "memory add --routine standup --json -- -Fridays are quiet")
 	for _, b := range all[*widget.Button](r.Content()) {
 		if b.Text == "" {
-			test.Tap(b) // the memory's remove button
+			test.Tap(b)
 			break
 		}
 	}
 	f.mustHaveRun(t, "memory rm m1")
 }
 
-// Settings: its own settings as the Settings window's rows, labelled
-// without routines.<name>., and its file.
 func TestARoutinesSettings(t *testing.T) {
 	r, f, _ := newRoutineFor(t, "standup", standupReplies)
 	r.ShowTab(SettingsTab)
@@ -448,13 +409,8 @@ var backupReplies = map[string]string{
 	"runs show backup/2026-11-21T090000 --json": "@run-backup.json",
 }
 
-// A program's window: no Memories tab or model; what Dry Run does with it,
-// by the controls; what it runs, in place of what it can reach, with its
-// checksum shortened and copied whole, and Sign In… for a secret that isn't
-// stored; its delete says what's kept.
 func TestAProgramsWindow(t *testing.T) {
 	r, f, _ := newRoutineFor(t, "backup", backupReplies)
-	// What it runs opens to its details (read only: Turn On… trusts it).
 	test.Tap(rowOf(t, r.Content(), "What it runs"))
 	c := r.Content()
 	mustShow(t, c, "What it runs", "Executable", "/home/me/.config/acme/programs/backup/backup", "SHA-256 9f86d081884c…",
@@ -482,8 +438,6 @@ func TestAProgramsWindow(t *testing.T) {
 	}
 }
 
-// A program that doesn't write: Dry Run runs it as it is; its secrets are
-// stored, so there's nothing to sign in to.
 func TestAProgramThatDoesntWrite(t *testing.T) {
 	reads := strings.NewReplacer(`"writes": true`, `"writes": false`, `"stored": false`, `"stored": true`)
 	replies := map[string]string{}
@@ -506,8 +460,6 @@ func TestAProgramThatDoesntWrite(t *testing.T) {
 	}
 }
 
-// A program's runs: its summary, exit code, whether it was a dry run, when
-// it finished, and its output, saying when it was cut down.
 func TestAProgramsRuns(t *testing.T) {
 	r, _, _ := newRoutineFor(t, "backup", backupReplies)
 	r.ShowTab(RunsTab)
@@ -517,8 +469,6 @@ func TestAProgramsRuns(t *testing.T) {
 	mustNotShow(t, c, "tool call")
 }
 
-// A program's settings: its description file, read-only, with what it
-// says it does and its data folder; no model.
 func TestAProgramsFile(t *testing.T) {
 	r, _, _ := newRoutineFor(t, "backup", backupReplies)
 	r.ShowTab(SettingsTab)
@@ -532,9 +482,8 @@ func TestAProgramsFile(t *testing.T) {
 	}
 }
 
-// Long output scrolls in a box of its own; short output doesn't.
 func TestAProgramsLongOutputScrolls(t *testing.T) {
-	window(t) // a test app, for the theme
+	window(t)
 	scrolls := func(output string) bool {
 		return len(all[*container.Scroll](programRun(cli.ProgramRun{Output: output}, nil, noon()))) > 0
 	}
@@ -546,9 +495,6 @@ func TestAProgramsLongOutputScrolls(t *testing.T) {
 	}
 }
 
-// Run Now says "Starting…", disabled with every other control, from the tap
-// until run status says it runs; then it's Stop, which says "Stopping…"
-// until it no longer runs. A command that fails lets go at once.
 func TestRunNowWaitsForTheRunToShow(t *testing.T) {
 	r, f, _ := newRoutineFor(t, "standup", standupReplies)
 	test.Tap(button(t, r.Content(), "Run Now"))
@@ -557,7 +503,6 @@ func TestRunNowWaitsForTheRunToShow(t *testing.T) {
 	if b := button(t, c, "Starting…"); !b.Disabled() || !button(t, c, "Dry Run").Disabled() || !button(t, c, "Pause").Disabled() {
 		t.Fatal("Run Now isn't Starting…, or a control can be tapped meanwhile")
 	}
-	// A status that doesn't show it yet (a heartbeat) changes nothing.
 	r.Update(statusFrom(t, "status-routines.json"))
 	if len(buttons(r.Content(), "Starting…")) != 1 {
 		t.Fatal("it let go before the run showed")
@@ -578,7 +523,6 @@ func TestRunNowWaitsForTheRunToShow(t *testing.T) {
 		t.Fatal("stopped, but Run Now can't be tapped")
 	}
 
-	// The command fails: its error shows, and the controls are back at once.
 	replies := map[string]string{"start standup --json": "!standup isn't trusted to run for real"}
 	for k, v := range standupReplies {
 		replies[k] = v

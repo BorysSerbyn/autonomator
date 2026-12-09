@@ -1,10 +1,6 @@
 import AutonomatorUICore
 import SwiftUI
 
-/// The one review before turning something on: what it does in a line,
-/// what to weigh, what it still needs before it works (sign-ins), and the
-/// details (what it can reach or runs, its watcher's) folded underneath.
-/// Setup shows it in its turn-on steps; a window, in its Turn On sheet.
 struct TurnOnReview: View {
     let summary: String?
     let review: TrustReview?
@@ -13,7 +9,6 @@ struct TurnOnReview: View {
     var signingIn: String?
     var signInError: String?
     let signIn: (_ name: String, _ kind: String) -> Void
-    /// Grant… for the permissions it needs that aren't allowed yet.
     var granter: PermissionGranter?
     @State private var detailsOpen = false
 
@@ -40,8 +35,6 @@ struct TurnOnReview: View {
         ForEach(review.warnings ?? [], id: \.self) { warning in
             Banner(title: "Before you turn it on", message: warning, systemImage: "exclamationmark.triangle.fill")
         }
-        // What it needs before it works: the permissions the OS hasn't
-        // allowed yet, and the sign-ins.
         if let granter, !(review.permissions ?? []).blocking.isEmpty {
             PermissionRows(permissions: (review.permissions ?? []).blocking, granter: granter)
         }
@@ -112,9 +105,6 @@ struct TurnOnReview: View {
     }
 }
 
-/// The Turn On sheet: the one review, then one confirm (Trust and Turn On,
-/// or Turn On when nothing's left to trust). It closes once it's on; why it
-/// couldn't stays in it.
 struct TurnOnSheet: View {
     @ObservedObject var turnOn: TurnOn
     let summary: String?
@@ -135,7 +125,6 @@ struct TurnOnSheet: View {
             }
             if let error = turnOn.error { RowError(message: error) }
             if let wontRun = (turnOn.review?.permissions ?? []).wontRunText {
-                // It can be turned on now; it says plainly it won't run yet.
                 Label(wontRun, systemImage: "hand.raised.fill")
                     .font(.subheadline)
                     .foregroundStyle(.orange)
@@ -156,7 +145,6 @@ struct TurnOnSheet: View {
     }
 }
 
-/// Shows a window's Turn On sheet while its review is showing.
 struct TurnOnPresenter: ViewModifier {
     @ObservedObject var turnOn: TurnOn
     let summary: String?
@@ -166,10 +154,6 @@ struct TurnOnPresenter: ViewModifier {
     }
 }
 
-/// The OS permissions something needs, one row each: its plain name, why
-/// it's needed ("for its watcher home-key"), its state, and Grant… while
-/// it isn't allowed; after asking, what to switch on and where. Allowed
-/// ones show quietly; unknown and unsupported ones aren't passed in.
 struct PermissionRows: View {
     let permissions: [PermissionNeed]
     @ObservedObject var granter: PermissionGranter
@@ -208,9 +192,6 @@ struct PermissionRows: View {
     }
 }
 
-/// A window's permissions banner while one it needs isn't allowed: it
-/// won't run until it is, with Grant… for each (a reason about it opens
-/// the window here).
 struct PermissionsBanner: View {
     let name: String
     let permissions: [PermissionNeed]
@@ -243,8 +224,6 @@ struct PermissionsBanner: View {
     }
 }
 
-/// A window's permissions card: each one it needs with its state (allowed
-/// ones too), and Grant… for one that isn't allowed.
 struct PermissionsCard: View {
     let permissions: [PermissionNeed]
     let granter: PermissionGranter

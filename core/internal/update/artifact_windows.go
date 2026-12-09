@@ -13,17 +13,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
-// AssetName is the release artifact for this platform: the app's files,
-// zipped, for amd64 only (Windows on Arm runs it under emulation).
 func AssetName(version string) (string, error) {
 	return product.Folder + "-" + version + "-windows-amd64.zip", nil
 }
 
-// InstallerName is the installer script inside an artifact, next to its
-// templates (share/<Folder>).
 const InstallerName = "install-app.ps1"
 
-// InstallerCommand runs an installer script with args, through PowerShell.
 func InstallerCommand(ctx context.Context, script string, args ...string) *exec.Cmd {
 	return exec.CommandContext(ctx, "powershell.exe",
 		append([]string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script}, args...)...)
@@ -31,11 +26,8 @@ func InstallerCommand(ctx context.Context, script string, args ...string) *exec.
 
 func unpack(archive, dir string) error { return unzip(archive, dir) }
 
-// verifyApp has nothing beyond the checksum to check on Windows: releases
-// aren't signed.
 func verifyApp(context.Context, string, string) error { return nil }
 
-// unzip unpacks a .zip into dir: files and folders only, all inside dir.
 func unzip(archive, dir string) error {
 	r, err := zip.OpenReader(archive)
 	if err != nil {

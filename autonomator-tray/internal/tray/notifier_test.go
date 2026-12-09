@@ -12,8 +12,6 @@ const pending = `[
  {"id":"n2","at":"2026-11-17T08:01:00Z","kind":"app","title":"Updated to v2.2.0"}
 ]`
 
-// Pending notifications are posted, each with the app's own title and body
-// and a click (default action), and marked delivered.
 func TestPendingNotificationsAreDeliveredOnce(t *testing.T) {
 	f := newFakeCLI(t)
 	f.answer("notifications list --pending --json", pending)
@@ -30,15 +28,12 @@ func TestPendingNotificationsAreDeliveredOnce(t *testing.T) {
 	if !f.hasRun("notifications delivered n1 n2") {
 		t.Fatalf("not marked delivered: %q", f.ran())
 	}
-	// Still pending (the core didn't take the mark): not posted again.
 	tr.notifier.deliver()
 	if n.count() != 2 {
 		t.Fatalf("posted again: %+v", n.notes)
 	}
 }
 
-// What was shown is forgotten once the core no longer lists it as pending:
-// a long-running tray doesn't keep every notification it ever showed.
 func TestShownNotificationsAreForgottenOnceDelivered(t *testing.T) {
 	f := newFakeCLI(t)
 	f.answer("notifications list --pending --json", pending)
@@ -53,7 +48,6 @@ func TestShownNotificationsAreForgottenOnceDelivered(t *testing.T) {
 	}
 }
 
-// A note the desktop doesn't take stays pending, and is posted next time.
 func TestUnshownNotificationsStayPending(t *testing.T) {
 	f := newFakeCLI(t)
 	f.answer("notifications list --pending --json", pending)
@@ -70,7 +64,6 @@ func TestUnshownNotificationsStayPending(t *testing.T) {
 	}
 }
 
-// When the core can't be asked, nothing is posted or marked.
 func TestNoDeliveryWhenTheCoreFails(t *testing.T) {
 	f := newFakeCLI(t)
 	f.fail("notifications list --pending --json", "config doesn't load")
@@ -81,9 +74,6 @@ func TestNoDeliveryWhenTheCoreFails(t *testing.T) {
 	}
 }
 
-// A click asks the core what to show: a run opens in its routine's screen
-// on that run (the window seam), an update's Updates, setup's Setup. Other
-// actions do nothing.
 func TestAClickShowsWhatTheCoreSays(t *testing.T) {
 	f := newFakeCLI(t)
 	f.answer("notifications list --pending --json", strings.TrimSuffix(pending, "\n]")+`,
@@ -109,15 +99,14 @@ func TestAClickShowsWhatTheCoreSays(t *testing.T) {
 
 	before := len(f.ran())
 	tr.Desk().Invoked(n.find("standup failed"), "dismissed")
-	tr.Desk().Invoked(999, "default") // not one of the tray's
+	tr.Desk().Invoked(999, "default")
 	tr.Desk().Closed(n.find("standup failed"))
-	tr.Desk().Invoked(n.find("standup failed"), "default") // gone
+	tr.Desk().Invoked(n.find("standup failed"), "default")
 	if len(f.ran()) != before {
 		t.Fatalf("ran %q", f.ran()[before:])
 	}
 }
 
-// A click the core can't follow says why, in its words.
 func TestAClickThatFailsSaysWhy(t *testing.T) {
 	f := newFakeCLI(t)
 	f.answer("notifications list --pending --json", pending)
@@ -131,9 +120,6 @@ func TestAClickThatFailsSaysWhy(t *testing.T) {
 	}
 }
 
-// One a routine asked me to acknowledge is posted with Acknowledge, stays,
-// and breaks through when urgent; Acknowledge runs `notifications ack`,
-// while a click on it still opens it, acknowledging nothing.
 func TestAcknowledgeOnANotification(t *testing.T) {
 	f := newFakeCLI(t)
 	f.answer("notifications list --pending --json", `[{"id":"n7","at":"2026-11-23T09:00:00Z","kind":"run",`+
@@ -172,7 +158,6 @@ func TestARemoteNotificationIsLabelledAndActsOnItsRemote(t *testing.T) {
 	eventually(t, "it to be acknowledged", func() bool { return f.hasRun("notifications ack homelab:n3 --json") })
 }
 
-// A click on one about a link opens the link (open-url), and nothing else.
 func TestAClickOpensItsLink(t *testing.T) {
 	f := newFakeCLI(t)
 	f.answer("notifications list --pending --json", `[{"id":"n9","at":"2026-11-23T09:00:00Z","kind":"run",`+
@@ -196,8 +181,6 @@ func TestAClickOpensItsLink(t *testing.T) {
 	}
 }
 
-// A click on a hook's run opens the hook's screen on it; one on a run that
-// names no routine or hook, its report (`runs show --open`).
 func TestAClickOnAHooksRunOrAnUnnamedOne(t *testing.T) {
 	f := newFakeCLI(t)
 	f.answer("notifications list --pending --json", pending)
@@ -213,8 +196,6 @@ func TestAClickOnAHooksRunOrAnUnnamedOne(t *testing.T) {
 	eventually(t, "the run's report", func() bool { return f.hasRun("runs show r-10 --open") })
 }
 
-// A click on one about a routine with no run opens its screen; one about a
-// watcher, the watcher's.
 func TestAClickOnARoutineOrAWatcher(t *testing.T) {
 	f := newFakeCLI(t)
 	f.answer("notifications list --pending --json", pending)

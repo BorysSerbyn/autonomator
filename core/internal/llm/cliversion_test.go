@@ -31,9 +31,6 @@ func TestVersions(t *testing.T) {
 	}
 }
 
-// `<cli> --version` runs once per binary, shared through the cache file by
-// other processes, and again when the binary changes or an hour has passed.
-// A failure is kept for a minute.
 func TestInstalledVersionCached(t *testing.T) {
 	calls, version, fail := 0, "2.1.331", error(nil)
 	t.Cleanup(SetVersionForTests(func(string) (string, error) { calls++; return version, fail }))
@@ -53,7 +50,7 @@ func TestInstalledVersionCached(t *testing.T) {
 		cliVersions.m = map[string]cachedVersion{}
 		cliVersions.Unlock()
 	}
-	forget() // another process: only the file
+	forget()
 	if v, _ := InstalledVersion(ctx, path, cache); v.String() != "2.1.331" || calls != 1 {
 		t.Fatalf("ran claude --version %d times", calls)
 	}
@@ -64,7 +61,6 @@ func TestInstalledVersionCached(t *testing.T) {
 	if v, _ := InstalledVersion(ctx, path, cache); v.String() != "2.2.0" || calls != 2 {
 		t.Fatalf("after an update: %v (%d runs)", v, calls)
 	}
-	// An hour later (a shim whose file never changes), it's asked again.
 	age := func(d time.Duration) {
 		cliVersions.Lock()
 		c := cliVersions.m[path]
@@ -77,7 +73,6 @@ func TestInstalledVersionCached(t *testing.T) {
 	if v, _ := InstalledVersion(ctx, path, cache); v.String() != "2.3.0" || calls != 3 {
 		t.Fatalf("after an hour: %v (%d runs)", v, calls)
 	}
-	// A failure is kept for a minute, then asked again.
 	fail = errors.New("hung")
 	age(versionTTL)
 	for range 2 {
@@ -95,8 +90,6 @@ func TestInstalledVersionCached(t *testing.T) {
 	}
 }
 
-// Two CLIs share the cache file, each under its own binary; a version
-// that can't be read is said with the binary's name.
 func TestInstalledVersionByBinary(t *testing.T) {
 	t.Cleanup(SetVersionForTests(func(name string) (string, error) {
 		switch name {

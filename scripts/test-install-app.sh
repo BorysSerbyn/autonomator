@@ -1,17 +1,4 @@
 #!/usr/bin/env bash
-# Tests install-app.sh's functions under its own `set -euo pipefail`, against
-# fake OS tools that behave like the real ones, so it runs anywhere and never
-# touches launchd, the Keychain or a keyring:
-#   - LaunchAgents (stop_agent, load_agent, disabled): `launchctl print` of an
-#     agent that isn't loaded exits 113. An update stops the agents, then
-#     (re)loads each one: stopping one that isn't loaded mustn't end the script.
-#   - purge_secrets on both OSes: a locked store is reported, not "removed".
-#   - The Linux app menu entry: written with the tray's path quoted (a home
-#     with a space, & and $), and removed.
-#   - A server (--server, Linux): its kind in the installed install.env, no
-#     tray, windows app, autostart or menu entry; kept by an update given
-#     --server; a desktop installed over it brings them back; refused on macOS.
-#   - An update over automator-* frontends stops them and leaves none.
 set -euo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 tmp=$(mktemp -d)
@@ -19,8 +6,6 @@ trap 'rm -rf "$tmp"' EXIT
 fail() { echo "test-launch-agents: $*" >&2; exit 1; }
 
 mkdir -p "$tmp/bin" "$tmp/state"
-# The fake keeps one file per loaded agent; bootstrap takes the label from the
-# plist's file name, as ours are named <label>.plist.
 cat > "$tmp/bin/launchctl" <<'EOF'
 #!/usr/bin/env bash
 state=$FAKE_LAUNCHD
@@ -50,33 +35,26 @@ EOF
 chmod +x "$tmp/bin/launchctl"
 export PATH="$tmp/bin:$PATH" FAKE_LAUNCHD="$tmp/state"
 
-# Each case in its own bash, with install-app.sh's functions and shell options.
 run() {
   bash -c '. "$1"; shift; "$@"' _ "$repo/scripts/install-app.sh" "$@"
 }
 loaded() { [ -f "$tmp/state/$1" ]; }
 
-# Stopping an agent that isn't loaded: fine, twice in a row.
 run stop_agent dev.test.ui || fail "stop_agent of an agent that isn't loaded failed"
 run stop_agent dev.test.ui || fail "stop_agent failed the second time"
 
-# An update: the agents are stopped, then loaded (each stopped again first).
 : > "$tmp/state/dev.test.scheduler"
 run stop_agent dev.test.scheduler || fail "stop_agent of a loaded agent failed"
 loaded dev.test.scheduler && fail "stop_agent left the agent loaded"
 run load_agent "$tmp/dev.test.scheduler.plist" dev.test.scheduler || fail "load_agent after a stop failed"
 loaded dev.test.scheduler || fail "load_agent didn't load the agent"
 
-# Reloading an agent that's loaded: stopped, then loaded again.
 run load_agent "$tmp/dev.test.scheduler.plist" dev.test.scheduler || fail "load_agent of a loaded agent failed"
 loaded dev.test.scheduler || fail "the reloaded agent isn't loaded"
 
-# disabled reads the list whatever grep does.
 run disabled off.agent || fail "disabled missed a disabled agent"
 if run disabled dev.test.scheduler; then fail "disabled reported an enabled agent"; fi
 
-# purge_secrets: fake security and secret-tool keep a count of the service's
-# items, and refuse to change anything while "locked".
 cat > "$tmp/bin/security" <<'EOF2'
 #!/usr/bin/env bash
 n=$(cat "$FAKE_STORE/items")
@@ -101,7 +79,7 @@ EOF2
 chmod +x "$tmp/bin/security" "$tmp/bin/secret-tool"
 export FAKE_STORE="$tmp/store"
 mkdir -p "$FAKE_STORE"
-purge() { # purge <os> <items> <locked:yes|no>: purge_secrets' output, items left after
+purge() {
   echo "$2" > "$FAKE_STORE/items"
   rm -f "$FAKE_STORE/locked"
   [ "$3" = no ] || : > "$FAKE_STORE/locked"
@@ -117,13 +95,12 @@ for os in macos linux; do
   case $out in *"couldn't be removed"*"locked"*left=2) ;; *) fail "$os: a locked store wasn't reported: $out" ;; esac
 done
 
-# The app menu entry, files only, for an app under a home with a space, & and $.
 menu_home="$tmp/home & \$dir"
 mkdir -p "$menu_home/app/bin" "$menu_home/app/share/acme/tray"
 printf '#!/bin/sh\n' > "$menu_home/app/bin/autonomator-tray"
 chmod +x "$menu_home/app/bin/autonomator-tray"
 cp "$repo/scripts/app.desktop.in" "$tmp/"
-menu() { # menu <function> [args]: with the installer's names, in that home
+menu() {
   HOME="$menu_home" XDG_DATA_HOME="" OS=linux NAME="Acme Auto" COMMAND=acme FOLDER=acme here="$tmp" \
     AUTONO_INSTALL_FILES_ONLY=1 files_only=1 bash -c '. "$1"; shift; "$@"' _ "$repo/scripts/install-app.sh" "$@"
 }
@@ -138,10 +115,8 @@ menu remove_menu_entry || fail "remove_menu_entry failed"
 [ ! -e "$entry" ] || fail "remove_menu_entry left the entry"
 menu remove_menu_entry || fail "remove_menu_entry of no entry failed"
 
-# A fake user manager, and fake apps, for the server cases.
 cat > "$tmp/bin/systemctl" <<'EOF2'
 #!/usr/bin/env bash
-# A user manager whose units are files in $FAKE_SYSTEMD: <unit>.enabled, <unit>.running.
 [ "$1" = --user ] && shift
 echo "$*" >> "$FAKE_SYSTEMD/calls"
 case $1 in
@@ -156,7 +131,6 @@ case $1 in
 esac
 EOF2
 chmod +x "$tmp/bin/systemctl"
-# app <os> <dir>: a fake Acme app tree.
 app() {
   local os=$1 dir=$2 res bin ui sched exes
   if [ "$os" = macos ]; then

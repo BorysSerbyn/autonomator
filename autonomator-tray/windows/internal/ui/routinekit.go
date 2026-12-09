@@ -14,12 +14,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/tray"
 )
 
-// The routine windows' building blocks, as autonomator-ui's have them: a
-// routine's health as a dot, a run's outcome as a tag, a row that opens
-// something, the tabs of a routine's window.
-
-// healthColours are the lights' (autonomator-ui's system green, yellow, red
-// and grey).
 var healthColours = map[string]color.NRGBA{
 	"ok":        {R: 0x34, G: 0xC7, B: 0x59, A: 0xFF},
 	"attention": {R: 0xFF, G: 0xCC, B: 0x00, A: 0xFF},
@@ -27,8 +21,6 @@ var healthColours = map[string]color.NRGBA{
 	"none":      {R: 0x8E, G: 0x8E, B: 0x93, A: 0xFF},
 }
 
-// healthDot is a routine's health, as the core gives it (none, or unknown:
-// grey), pulsing while it runs.
 func healthDot(health string, running bool, size float32) fyne.CanvasObject {
 	c, ok := healthColours[health]
 	if !ok {
@@ -44,8 +36,6 @@ func healthDot(health string, running bool, size float32) fyne.CanvasObject {
 	return container.NewCenter(sized(size, shown))
 }
 
-// pulsingDot fades its dot as the tray's dot pulses (to tray.DimAlpha over
-// tray.PulseInterval, and back) while it's shown.
 type pulsingDot struct {
 	widget.BaseWidget
 	dot *canvas.Circle
@@ -70,7 +60,6 @@ func (p *pulsingDot) CreateRenderer() fyne.WidgetRenderer {
 	return pulseRenderer{widget.NewSimpleRenderer(p.dot), pulse}
 }
 
-// pulseRenderer stops its pulse when its dot is gone.
 type pulseRenderer struct {
 	fyne.WidgetRenderer
 	pulse *fyne.Animation
@@ -78,7 +67,6 @@ type pulseRenderer struct {
 
 func (r pulseRenderer) Destroy() { r.pulse.Stop() }
 
-// outcomeColour is the colour of a run's outcome tag.
 func outcomeColour(outcome string) fyne.ThemeColorName {
 	switch outcome {
 	case "success":
@@ -93,14 +81,8 @@ func outcomeColour(outcome string) fyne.ThemeColorName {
 	return ""
 }
 
-// outcomeTag is a run's outcome, as the core names it.
 func outcomeTag(outcome string) fyne.CanvasObject { return tag(outcome, outcomeColour(outcome)) }
 
-// linkRow is a row that opens something: its content, what goes at its
-// right (a summary, a button), then a chevron; the whole row is the button,
-// and it highlights on hover. Its content's text starts where a list's
-// divider does, whatever goes at its right. A right-click copies its copies
-// (its status, its reason: copyMenu).
 type linkRow struct {
 	widget.BaseWidget
 	content  fyne.CanvasObject
@@ -126,15 +108,8 @@ func (r *linkRow) CreateRenderer() fyne.WidgetRenderer {
 	return widget.NewSimpleRenderer(container.NewStack(r.hover, padded(4, 4, rowInset-theme.InnerPadding(), rowInset, row)))
 }
 
-// listInset is where a list's text starts in its row (and its dividers):
-// after its health dot.
 const listInset = rowInset + 10 + 10
 
-// listRow is a routine's or a hook's row in its list: its health dot, its
-// lines, its summary at the right (red when it's in error), its Turn On
-// while it needs turning on (nil: not), then the chevron. Every state lines
-// up the same: the dot, the text and the chevron don't move. A right-click
-// copies its summary and its last run's reason.
 func listRow(health string, running bool, content fyne.CanvasObject, summary, reason string, turnOn *widget.Button, open func()) *linkRow {
 	var trailing []fyne.CanvasObject
 	if summary != "" {
@@ -149,37 +124,28 @@ func listRow(health string, running bool, content fyne.CanvasObject, summary, re
 	return r
 }
 
-// listDivider is the hairline between a list's rows, from where their text starts.
 func listDivider() fyne.CanvasObject {
 	return padded(0, 0, listInset, 0, widget.NewSeparator())
 }
 
-// Tapped opens it.
 func (r *linkRow) Tapped(*fyne.PointEvent) { r.open() }
 
-// TappedSecondary shows its copy menu.
 func (r *linkRow) TappedSecondary(ev *fyne.PointEvent) { showCopyMenu(r, ev, r.copies) }
 
-// MouseIn highlights it.
 func (r *linkRow) MouseIn(*desktop.MouseEvent) {
 	r.hover.FillColor = theme.Color(theme.ColorNameHover)
 	r.hover.Refresh()
 }
 
-// MouseMoved does nothing: the highlight stays while the pointer is in.
 func (r *linkRow) MouseMoved(*desktop.MouseEvent) {}
 
-// MouseOut takes the highlight away.
 func (r *linkRow) MouseOut() {
 	r.hover.FillColor = color.Transparent
 	r.hover.Refresh()
 }
 
-// Cursor is the pointing hand: it's a button.
 func (r *linkRow) Cursor() desktop.Cursor { return desktop.PointerCursor }
 
-// segmented is a row of buttons, one per choice, the chosen one prominent:
-// a routine window's tabs.
 func segmented(choices []string, chosen string, choose func(string), disabled ...string) fyne.CanvasObject {
 	row := container.NewHBox()
 	for _, c := range choices {
@@ -192,7 +158,6 @@ func segmented(choices []string, chosen string, choose func(string), disabled ..
 	return container.NewCenter(row)
 }
 
-// cardTitle is a card's title row, with what goes at its right.
 func cardTitle(title string, trailing ...fyne.CanvasObject) fyne.CanvasObject {
 	right := container.NewHBox()
 	for _, t := range trailing {
@@ -201,14 +166,12 @@ func cardTitle(title string, trailing ...fyne.CanvasObject) fyne.CanvasObject {
 	return padded(4, 0, rowInset-8, rowInset-8, container.NewBorder(nil, nil, nil, right, heading(title, false)))
 }
 
-// quiet is a small grey label.
 func quiet(s string) *widget.Label {
 	l := widget.NewLabel(s)
 	l.Importance = widget.LowImportance
 	return l
 }
 
-// plural is n things in words: "1 run", "3 runs".
 func plural(n int, one, many string) string {
 	if n == 1 {
 		return "1 " + one

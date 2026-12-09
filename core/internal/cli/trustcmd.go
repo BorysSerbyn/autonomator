@@ -19,78 +19,36 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
-// A routine runs for real only while what it can reach is what I trusted
-// (see package trust). Dry runs never need trust.
-
-// TrustOutput is `routines trust --json`. For a program, its surface is
-// empty (it reaches no servers or tools through the app) and its program
-// section says what trusting it approves.
 type TrustOutput struct {
-	Routine string `json:"routine"`
-	// Kind is program for a program; absent for an LLM routine (llm).
-	Kind    string        `json:"kind,omitempty" jsonschema:"enum=llm,enum=program"`
-	Surface trust.Surface `json:"surface"`
-	// Program is what trusting a program approves: the executable that
-	// runs (by checksum, with its description file), what it declares.
-	Program *ProgramInfo `json:"program,omitempty"`
-	// Tools are its allowlisted tools with the server offering each and
-	// whether it's read-only (absent when its servers couldn't be reached).
-	Tools []llm.CheckedTool `json:"tools,omitempty"`
-	// ToolsError says why its tools couldn't be checked (e.g. a server needs
-	// a sign-in).
-	ToolsError string `json:"toolsError,omitempty"`
-	// Changes since it was last trusted (empty for a first trust).
-	Changes []string `json:"changes"`
-	Trusted bool     `json:"trusted"`
-	// Resumed is true when --resume turned its schedule on (it was paused),
-	// or turned a hook on.
-	Resumed bool `json:"resumed,omitempty"`
-	// Hook is true for a hook: Kind is its action's, and Trigger is what it
-	// acts on, which trusting it covers too.
-	Hook    bool           `json:"hook,omitempty"`
-	Trigger *trust.Trigger `json:"trigger,omitempty"`
-	// On is a hook's trigger as `hooks list` gives it: with its type's
-	// label, as its watcher declares it.
-	On *hooks.On `json:"on,omitempty"`
-	// Watcher is the hook's watcher: trusting the hook (--yes) trusts it
-	// too when it isn't trusted, so its review is part of the hook's.
-	Watcher *WatcherTrust `json:"watcher,omitempty"`
-	// Warnings are what to weigh before trusting it: an LLM hook with
-	// write tools acts on outside event data.
-	Warnings []string `json:"warnings,omitempty"`
-	// SignIns are the sign-ins it still needs before it works (`auth login
-	// <name> --kind <kind>`): its servers', its own secrets' (a program's, a
-	// hook's), and its watcher's. Trusting doesn't wait for them.
-	SignIns []engine.SignInNeed `json:"signIns,omitempty"`
-	// Permissions are what the OS must allow it before it works: an LLM
-	// routine's plugins', a program's own, a hook's action's and its
-	// watcher's, each with what declares it and what the scheduler last
-	// found (`permissions request <permission>` asks for one). Trusting
-	// covers them (one added later needs a new review) and doesn't wait for
-	// them; while one isn't granted it doesn't run.
-	Permissions []engine.PermissionNeed `json:"permissions,omitempty"`
+	Routine     string                  `json:"routine"`
+	Kind        string                  `json:"kind,omitempty" jsonschema:"enum=llm,enum=program" desc:"Kind is program for a program; absent for an LLM routine (llm)."`
+	Surface     trust.Surface           `json:"surface"`
+	Program     *ProgramInfo            `json:"program,omitempty" desc:"Program is what trusting a program approves: the executable that\nruns (by checksum, with its description file), what it declares."`
+	Tools       []llm.CheckedTool       `json:"tools,omitempty" desc:"Tools are its allowlisted tools with the server offering each and\nwhether it's read-only (absent when its servers couldn't be reached)."`
+	ToolsError  string                  `json:"toolsError,omitempty" desc:"ToolsError says why its tools couldn't be checked (e.g. a server needs\na sign-in)."`
+	Changes     []string                `json:"changes" desc:"Changes since it was last trusted (empty for a first trust)."`
+	Trusted     bool                    `json:"trusted"`
+	Resumed     bool                    `json:"resumed,omitempty" desc:"Resumed is true when --resume turned its schedule on (it was paused),\nor turned a hook on."`
+	Hook        bool                    `json:"hook,omitempty" desc:"Hook is true for a hook: Kind is its action's, and Trigger is what it\nacts on, which trusting it covers too."`
+	Trigger     *trust.Trigger          `json:"trigger,omitempty"`
+	On          *hooks.On               "json:\"on,omitempty\" desc:\"On is a hook's trigger as `hooks list` gives it: with its type's\\nlabel, as its watcher declares it.\""
+	Watcher     *WatcherTrust           `json:"watcher,omitempty" desc:"Watcher is the hook's watcher: trusting the hook (--yes) trusts it\ntoo when it isn't trusted, so its review is part of the hook's."`
+	Warnings    []string                `json:"warnings,omitempty" desc:"Warnings are what to weigh before trusting it: an LLM hook with\nwrite tools acts on outside event data."`
+	SignIns     []engine.SignInNeed     "json:\"signIns,omitempty\" desc:\"SignIns are the sign-ins it still needs before it works (`auth login\\n<name> --kind <kind>`): its servers', its own secrets' (a program's, a\\nhook's), and its watcher's. Trusting doesn't wait for them.\""
+	Permissions []engine.PermissionNeed "json:\"permissions,omitempty\" desc:\"Permissions are what the OS must allow it before it works: an LLM\\nroutine's plugins', a program's own, a hook's action's and its\\nwatcher's, each with what declares it and what the scheduler last\\nfound (`permissions request <permission>` asks for one). Trusting\\ncovers them (one added later needs a new review) and doesn't wait for\\nthem; while one isn't granted it doesn't run.\""
 }
 
-// WatcherTrust is a hook's watcher in the hook's review: whether it's
-// trusted, and what trusting it approves.
 type WatcherTrust struct {
-	Name    string `json:"name"`
-	Trusted bool   `json:"trusted"`
-	// Untrusted says why not (no such watcher, not trusted yet, changed).
-	Untrusted string `json:"untrusted,omitempty"`
-	// Description, Mode and Program are what it is and runs (absent when
-	// there's no such watcher): its executable by checksum, its arguments
-	// and secrets, each stored or not.
-	Description string       `json:"description,omitempty"`
-	Mode        string       `json:"mode,omitempty" jsonschema:"enum=poll,enum=stream"`
-	Program     *ProgramInfo `json:"program,omitempty"`
-	// Events are the events it declares it prints, which trusting it
-	// covers (absent: it declares none, and may print any type).
-	Events []engine.WatcherEvent `json:"events,omitempty"`
-	// Changes since it was last trusted (empty for a first trust).
-	Changes []string `json:"changes,omitempty"`
+	Name        string                `json:"name"`
+	Trusted     bool                  `json:"trusted"`
+	Untrusted   string                `json:"untrusted,omitempty" desc:"Untrusted says why not (no such watcher, not trusted yet, changed)."`
+	Description string                `json:"description,omitempty" desc:"Description, Mode and Program are what it is and runs (absent when\nthere's no such watcher): its executable by checksum, its arguments\nand secrets, each stored or not."`
+	Mode        string                `json:"mode,omitempty" jsonschema:"enum=poll,enum=stream"`
+	Program     *ProgramInfo          `json:"program,omitempty"`
+	Events      []engine.WatcherEvent `json:"events,omitempty" desc:"Events are the events it declares it prints, which trusting it\ncovers (absent: it declares none, and may print any type)."`
+	Changes     []string              `json:"changes,omitempty" desc:"Changes since it was last trusted (empty for a first trust)."`
 
-	review *engine.WatcherReview // the engine's, which trusting it records
+	review *engine.WatcherReview
 }
 
 func newRoutinesTrustCmd() *cobra.Command {
@@ -123,7 +81,6 @@ func newRoutinesTrustCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&resume, "resume", false, "also let it run on its schedule, if it's paused (turns it on in one step)")
 	cmd.MarkFlagsMutuallyExclusive("check", "yes")
 	cmd.MarkFlagsMutuallyExclusive("check", "resume")
-	// --check only reviews: it changes nothing, so it doesn't wake the scheduler.
 	cmd.Annotations = map[string]string{annReadOnlyWith: "check"}
 	jsonFlag(cmd.Flags(), TrustOutput{})
 	return cmd
@@ -284,8 +241,6 @@ func (r *trustReview) apply(a *engine.App, x *engine.Hook, resuming bool) (strin
 	return strings.Join(done, ". ") + ".", nil
 }
 
-// describePermissions prints the permissions something needs, with what
-// declares each and what the scheduler last found.
 func describePermissions(w io.Writer, needs []engine.PermissionNeed) {
 	if len(needs) == 0 {
 		return
@@ -306,7 +261,6 @@ func describePermissions(w io.Writer, needs []engine.PermissionNeed) {
 	_ = tw.Flush()
 }
 
-// permissionStateText is a permission's state in words.
 func permissionStateText(s permissions.Status) string {
 	switch s {
 	case permissions.Granted:
@@ -322,7 +276,6 @@ func permissionStateText(s permissions.Status) string {
 	}
 }
 
-// describeSurface prints what a routine can reach, writes first.
 func describeSurface(cmd *cobra.Command, out TrustOutput, toolsErr error) {
 	w := cmd.OutOrStdout()
 	if out.Hook {
@@ -372,7 +325,6 @@ func describeSurface(cmd *cobra.Command, out TrustOutput, toolsErr error) {
 	}
 }
 
-// describeProgram prints what trusting a program approves.
 func describeProgram(w io.Writer, out TrustOutput) {
 	p := out.Program
 	if out.Hook {
@@ -409,8 +361,6 @@ func writesOf(a *engine.App, r routines.Routine, rc engine.RoutineConfig, tools 
 	return append(writes, a.WriteBuiltins(rc.BuiltinTools)...)
 }
 
-// hookWatcher is a hook's watcher as the hook's review shows it (the
-// engine's review, with what it runs as `watchers show` puts it).
 func hookWatcher(a *engine.App, name string) *WatcherTrust {
 	r := a.HookWatcherReview(name)
 	wt := &WatcherTrust{Name: name, Trusted: r.Trusted, Untrusted: r.Untrusted, Changes: r.Changes, review: &r}
@@ -433,7 +383,6 @@ func onOf(a *engine.App, t *trust.Trigger) *hooks.On {
 	return &on
 }
 
-// signInCommands are the commands that sign in to names.
 func signInCommands(a *engine.App, needs []engine.SignInNeed) string {
 	var cmds []string
 	for _, n := range needs {
@@ -446,8 +395,6 @@ func signInCommands(a *engine.App, needs []engine.SignInNeed) string {
 	return strings.Join(cmds, ", ")
 }
 
-// describeHook prints what a hook acts on, and what to weigh, before its
-// action.
 func describeHook(w io.Writer, out TrustOutput) {
 	t := out.Trigger
 	on := hooks.On{Watcher: t.Watcher, Type: t.Type}

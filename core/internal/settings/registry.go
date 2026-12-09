@@ -1,7 +1,3 @@
-// Package settings is the single source of truth for user settings: every setting
-// is declared once in Registry (key, type, default, constraints, description).
-// The settings CLI, validation, the generated contract (contracts/settings.schema.json)
-// and future settings UIs are all derived from it. Adding a setting = adding an entry.
 package settings
 
 import (
@@ -15,64 +11,50 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
-// Type is a setting's value type.
 type Type string
 
-// Setting types.
 const (
 	TypeBool     Type = "bool"
 	TypeInt      Type = "int"
 	TypeNumber   Type = "number"
-	TypePercent  Type = "percent"  // 0–100; accepts "50" or "50%"
-	TypeDuration Type = "duration" // Go duration, or whole days first, e.g. "15m", "72h", "14d"
-	TypeCron     Type = "cron"     // 5-field cron expression, local time
+	TypePercent  Type = "percent"
+	TypeDuration Type = "duration"
+	TypeCron     Type = "cron"
 	TypeEnum     Type = "enum"
 	TypeString   Type = "string"
-	TypePath     Type = "path" // a file or folder; "~/" is the home folder
-	TypeList     Type = "list" // a list of strings; on the CLI comma-separated ("a,b"); Enum, if set, limits the items
+	TypePath     Type = "path"
+	TypeList     Type = "list"
 )
 
-// Types are every setting type.
 var Types = []Type{TypeBool, TypeInt, TypeNumber, TypePercent, TypeDuration, TypeCron, TypeEnum, TypeString, TypePath, TypeList}
 
-// Valid reports whether t is a known type.
 func (t Type) Valid() bool { return slices.Contains(Types, t) }
 
-// Setting declares one setting.
 type Setting struct {
-	Key         string   `json:"key"`
-	Type        Type     `json:"type"`
-	Default     any      `json:"default"`
-	Description string   `json:"description"`
-	Unit        string   `json:"unit,omitempty"`
-	Enum        []string `json:"enum,omitempty"`
-	// EnumHelp says in a line what each enum value means, for choosing one:
-	// setup lists them, the Settings window shows the selected one's.
-	EnumHelp map[string]string `json:"enumHelp,omitempty"`
-	// FormerValues are former enum values still taken, each read as the value it became.
-	FormerValues map[string]Former `json:"-"`
-	Min          *float64          `json:"min,omitempty"`
-	Max          *float64          `json:"max,omitempty"`
-	// NotImplemented marks a setting declared ahead of the feature that uses it:
-	// it can be set, but has no effect yet.
-	NotImplemented bool `json:"notImplemented,omitempty"`
-	// Backend is the llm.backend it applies to; empty: every backend.
-	Backend string `json:"backend,omitempty"`
+	Key            string            `json:"key"`
+	Type           Type              `json:"type"`
+	Default        any               `json:"default"`
+	Description    string            `json:"description"`
+	Unit           string            `json:"unit,omitempty"`
+	Enum           []string          `json:"enum,omitempty"`
+	EnumHelp       map[string]string `json:"enumHelp,omitempty" desc:"EnumHelp says in a line what each enum value means, for choosing one:\nsetup lists them, the Settings window shows the selected one's."`
+	FormerValues   map[string]Former `json:"-"`
+	Min            *float64          `json:"min,omitempty"`
+	Max            *float64          `json:"max,omitempty"`
+	NotImplemented bool              `json:"notImplemented,omitempty" desc:"NotImplemented marks a setting declared ahead of the feature that uses it:\nit can be set, but has no effect yet."`
+	Backend        string            `json:"backend,omitempty" desc:"Backend is the llm.backend it applies to; empty: every backend."`
 }
 
-// Former is a former enum value: the value it became, the settings it retires, and those it meant while unset.
 type Former struct {
 	To      string
 	Retired map[string]string
 	Implies map[string]string
 }
 
-// OllamaURL is Ollama's API on this machine.
 const OllamaURL = "http://localhost:11434/v1"
 
 func ptr(f float64) *float64 { return &f }
 
-// Registry lists every setting. Keys are dotted, lowercase, kebab-case segments.
 var Registry = []Setting{
 	{
 		Key: "llm.backend", Type: TypeEnum, Default: "api", Enum: []string{"claude-code", "api", "codex", "none"},
@@ -173,27 +155,20 @@ var Registry = []Setting{
 	},
 }
 
-// Retired are settings that are no more: renamed (to their new key) or
-// removed (""). A config file an older version wrote reads as if it used the
-// new keys, and the next change to the settings rewrites them so.
 var Retired = map[string]string{
-	"notifications.failures": "runs.failure-notifications",
-	// Clicking a notification always shows its run.
-	"notifications.on-click": "",
-	// The local backend's, moved to llm.api.* only under llm.backend local.
+	"notifications.failures":     "runs.failure-notifications",
+	"notifications.on-click":     "",
 	"llm.openai-compat.base-url": "",
 	"llm.local.url":              "",
 	"llm.local.model":            "",
 	"llm.local.keep-alive":       "",
 }
 
-// each-run's values.
 const (
 	EachRunSupersedes  = "supersedes-previous"
 	EachRunStandsAlone = "stands-alone"
 )
 
-// eachRunField and catchUpWindowField are the same for routines and hooks.
 var (
 	eachRunField = RoutineField{
 		Name: "each-run", Type: TypeEnum, Default: EachRunSupersedes, Enum: []string{EachRunSupersedes, EachRunStandsAlone},
@@ -207,24 +182,17 @@ var (
 	}
 )
 
-// RoutineField is a per-routine setting. A routine file sets it in its
-// frontmatter as autonomator.<Name>; settings override it per routine as
-// routines.<routine>.<Name>. Declaring a field here is all it takes: routine
-// parsing, validation, `settings`, the settings schema and future settings UIs
-// all derive from this list.
 type RoutineField struct {
-	Name        string
-	Type        Type
-	Default     any // when the routine file doesn't set it; nil = the file must
-	Description string
-	Unit        string
-	Enum        []string
-	Min, Max    *float64
-	// ScheduledOnly fields exist only for routines with a schedule.
+	Name          string
+	Type          Type
+	Default       any
+	Description   string
+	Unit          string
+	Enum          []string
+	Min, Max      *float64
 	ScheduledOnly bool
 }
 
-// RoutineFields are every per-routine setting.
 var RoutineFields = []RoutineField{
 	{
 		Name: "enabled", Type: TypeBool, Default: true,
@@ -276,7 +244,6 @@ var RoutineFields = []RoutineField{
 	},
 }
 
-// RoutineFieldNames are the autonomator.* names routine files may use for settings.
 func RoutineFieldNames() []string {
 	names := make([]string, len(RoutineFields))
 	for i, f := range RoutineFields {
@@ -285,13 +252,8 @@ func RoutineFieldNames() []string {
 	return names
 }
 
-// ProgramFields are the per-routine settings a program has: when it runs, and
-// for how long. The others are an LLM routine's.
 var ProgramFields = []string{"enabled", "schedule", "staleness", "timeout", "each-run", "catch-up-window"}
 
-// HookFields are a hook's own settings, besides what its action takes
-// (HookActionFields): hooks.<hook>.<Name>, set in its file as autonomator.<Name>
-// (a prompt's) or <Name> (a hook.yaml's).
 var HookFields = []RoutineField{
 	{
 		Name: "enabled", Type: TypeBool, Default: true,
@@ -315,12 +277,8 @@ var HookFields = []RoutineField{
 	},
 }
 
-// HookActionFields are the LLM routine settings an LLM hook's prompt takes
-// too (a program hook takes none).
 var HookActionFields = []string{"effort", "folder", "session", "concurrency", "builtinTools"}
 
-// HookFieldNames are the setting names a hook's file may use: an LLM hook's
-// (llm) or a program hook's.
 func HookFieldNames(llm bool) []string {
 	var names []string
 	for _, f := range HookFields {
@@ -332,8 +290,6 @@ func HookFieldNames(llm bool) []string {
 	return names
 }
 
-// HookSettings are a hook's settings (hooks.<hook>.<field>), with defaults
-// from its file: its own, then (llm) its action's.
 func HookSettings(hook string, fileValues map[string]any, llm bool) []Setting {
 	out := scopedSettings("hooks", hook, fileValues, HookFields, nil)
 	if llm {
@@ -342,21 +298,15 @@ func HookSettings(hook string, fileValues map[string]any, llm bool) []Setting {
 	return out
 }
 
-// WatcherSettings are a watcher's settings: watchers.<watcher>.enabled.
 func WatcherSettings(watcher string) []Setting {
 	return []Setting{{Key: "watchers." + watcher + ".enabled", Type: TypeBool, Default: true,
 		Description: "Whether the watcher runs (while a hook that's on listens to it)."}}
 }
 
-// RoutineSettings are the settings of one routine, with defaults taken from the
-// autonomator.* values in its file (fileValues; missing ones fall back to the
-// field's default). A routine without a schedule gets no scheduled-only fields.
 func RoutineSettings(routine string, fileValues map[string]any) []Setting {
 	return RoutineSettingsOf(routine, fileValues, nil)
 }
 
-// RoutineSettingsOf is RoutineSettings with only the fields named (every
-// field when names is nil): a program's are ProgramFields.
 func RoutineSettingsOf(routine string, fileValues map[string]any, names []string) []Setting {
 	_, scheduled := fileValues["schedule"]
 	var fields []RoutineField
@@ -368,8 +318,6 @@ func RoutineSettingsOf(routine string, fileValues map[string]any, names []string
 	return scopedSettings("routines", routine, fileValues, fields, names)
 }
 
-// scopedSettings are fields (only those named, when names isn't nil) as
-// <scope>.<name>.<field> settings, with defaults from fileValues.
 func scopedSettings(scope, name string, fileValues map[string]any, fields []RoutineField, names []string) []Setting {
 	var out []Setting
 	for _, f := range fields {
@@ -380,8 +328,6 @@ func scopedSettings(scope, name string, fileValues map[string]any, fields []Rout
 			Key: scope + "." + name + "." + f.Name, Type: f.Type, Default: f.Default,
 			Description: f.Description, Unit: f.Unit, Enum: f.Enum, Min: f.Min, Max: f.Max,
 		}
-		// The file's value is the routine's default, in canonical form (a YAML
-		// list arrives as []any). Routine parsing has already validated it.
 		if v, ok := fileValues[f.Name]; ok {
 			st.Default = v
 			if n, err := st.Normalize(v); err == nil {
@@ -393,7 +339,6 @@ func scopedSettings(scope, name string, fileValues map[string]any, fields []Rout
 	return out
 }
 
-// Lookup finds a setting by key in the static registry.
 func Lookup(key string) (Setting, bool) { return lookupIn(Registry, key) }
 
 func lookupIn(list []Setting, key string) (Setting, bool) {
@@ -405,8 +350,6 @@ func lookupIn(list []Setting, key string) (Setting, bool) {
 	return Setting{}, false
 }
 
-// Parse converts user input (as typed on the CLI) to the setting's canonical value,
-// validating it. Canonical values: bool, int, float64 (number/percent), string otherwise.
 func (s Setting) Parse(input string) (any, error) {
 	in := strings.TrimSpace(input)
 	switch s.Type {
@@ -469,8 +412,6 @@ func (s Setting) Parse(input string) (any, error) {
 	return nil, fmt.Errorf("%s: unsupported type %s", s.Key, s.Type)
 }
 
-// Canonical is an enum value as the setting takes it now: a former value is the one it became; any other is
-// returned as it is.
 func (s Setting) Canonical(v string) string {
 	if f, ok := s.FormerValues[v]; ok {
 		return f.To
@@ -478,7 +419,6 @@ func (s Setting) Canonical(v string) string {
 	return v
 }
 
-// checkItems validates a list's items against Enum (when set).
 func (s Setting) checkItems(items []string) ([]string, error) {
 	out := make([]string, 0, len(items))
 	for _, item := range items {
@@ -491,14 +431,12 @@ func (s Setting) checkItems(items []string) ([]string, error) {
 	return out, nil
 }
 
-// Normalize converts a value read from the config file (YAML-decoded) to canonical
-// form, validating it, by round-tripping through Parse.
 func (s Setting) Normalize(v any) (any, error) {
 	if s.Type == TypeList {
 		switch list := v.(type) {
 		case []string:
 			return s.checkItems(list)
-		case []any: // as decoded from YAML or JSON
+		case []any:
 			items := make([]string, 0, len(list))
 			for _, item := range list {
 				str, ok := item.(string)
@@ -513,7 +451,6 @@ func (s Setting) Normalize(v any) (any, error) {
 	return s.Parse(fmt.Sprint(v))
 }
 
-// ExpandPath resolves a path setting's value: "~/" is the home folder.
 func ExpandPath(p string) (string, error) {
 	if p == "~" || strings.HasPrefix(p, "~/") {
 		home, err := os.UserHomeDir()
@@ -535,8 +472,6 @@ func (s Setting) checkRange(v float64) error {
 	return nil
 }
 
-// checkCron does a structural check of a 5-field cron expression. The scheduler
-// performs full parsing; this catches typos at `settings set` time.
 func checkCron(expr string) error {
 	if len(strings.Fields(expr)) != 5 {
 		return fmt.Errorf("want a 5-field cron expression (minute hour day month weekday), got %q", expr)
@@ -547,8 +482,6 @@ func checkCron(expr string) error {
 	return nil
 }
 
-// Text writes a value the way Parse takes it: lists comma-separated, nothing
-// for an unset value.
 func (s Setting) Text(v any) string {
 	switch v := v.(type) {
 	case nil:

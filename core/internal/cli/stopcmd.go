@@ -11,14 +11,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-// StopOutput is `stop --json`: how the stopped run ended.
 type StopOutput struct {
 	Routine string            `json:"routine"`
 	Outcome runstatus.Outcome `json:"outcome"`
 	Reason  string            `json:"reason,omitempty"`
 }
 
-// stopWait is how long `stop` waits for the run to end.
 const stopWait = time.Minute
 
 func newStopCmd() *cobra.Command {

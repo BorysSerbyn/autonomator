@@ -13,18 +13,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 )
 
-// The parts a routine's window and a hook's share: the run history (each
-// run opening to what it did; a hook's, to the events it ran for) and the
-// memories (an LLM routine's or LLM hook's).
-
-// runHistory is a window's Runs tab: its latest runs, newest first, each
-// opening to what it did, read from `runs show`.
 type runHistory struct {
-	cli   cli.CLI
-	async Async
-	name  string
-	// now, redraw and failed are the window's: its clock, drawing it
-	// again, and saying why something failed.
+	cli    cli.CLI
+	async  Async
+	name   string
 	now    func() time.Time
 	redraw func()
 	failed func(string)
@@ -36,8 +28,7 @@ type runHistory struct {
 	runErrors    map[string]string
 	openRuns     map[string]bool
 	openedLatest bool
-	// openCalls are the runs whose tool calls are shown (folded at first).
-	openCalls map[string]bool
+	openCalls    map[string]bool
 }
 
 func newRunHistory(c cli.CLI, async Async, name string, now func() time.Time, redraw func(), failed func(string)) *runHistory {
@@ -45,7 +36,6 @@ func newRunHistory(c cli.CLI, async Async, name string, now func() time.Time, re
 		entries: map[string]cli.RunEntry{}, runErrors: map[string]string{}, openRuns: map[string]bool{}, openCalls: map[string]bool{}}
 }
 
-// load reads the runs again; the latest starts open the first time.
 func (h *runHistory) load() {
 	h.async(func() func() {
 		list, err := h.cli.Runs(h.name, RunsShown)
@@ -54,7 +44,6 @@ func (h *runHistory) load() {
 				h.err = err.Error()
 			} else {
 				h.runs, h.err = list, ""
-				// The latest run starts open: its output is what's usually wanted.
 				if !h.openedLatest && len(list) > 0 {
 					h.openedLatest = true
 					h.open(list[0].ID)
@@ -76,7 +65,6 @@ func (h *runHistory) toggle(id string) {
 	h.redraw()
 }
 
-// open opens a run, reading it in full the first time.
 func (h *runHistory) open(id string) {
 	h.openRuns[id] = true
 	if _, ok := h.entries[id]; ok {
@@ -96,7 +84,6 @@ func (h *runHistory) open(id string) {
 	})
 }
 
-// openReport opens a readable report of a run (the core writes and opens it).
 func (h *runHistory) openReport(id string) {
 	h.async(func() func() {
 		err := h.cli.OpenRun(id)
@@ -108,7 +95,6 @@ func (h *runHistory) openReport(id string) {
 	})
 }
 
-// view is the Runs tab: newest first, each opening to what it did.
 func (h *runHistory) view() fyne.CanvasObject {
 	count := fyne.CanvasObject(container.NewHBox())
 	if len(h.runs) > 0 {
@@ -132,8 +118,6 @@ func (h *runHistory) view() fyne.CanvasObject {
 	return card(false, objects...)
 }
 
-// row is one run: when, how it ended, what started it, why; how many tool
-// calls it made and what it cost. A right-click copies why.
 func (h *runHistory) row(run cli.RunSummary) fyne.CanvasObject {
 	line := container.NewHBox(widget.NewLabelWithStyle(when(run.StartedAt, h.now()), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 		outcomeTag(run.Outcome))
@@ -166,9 +150,6 @@ func (h *runHistory) row(run cli.RunSummary) fyne.CanvasObject {
 	return row
 }
 
-// detail is what a run did: a hook's events, its report (done, nothing to
-// do), its final text, every tool call (writes tinted) and its tokens; a
-// program's summary, exit code and output; Open Report.
 func (h *runHistory) detail(id string) fyne.CanvasObject {
 	if msg, ok := h.runErrors[id]; ok {
 		return errorRow(msg)
@@ -227,9 +208,6 @@ func (h *runHistory) detail(id string) fyne.CanvasObject {
 	return box
 }
 
-// events are the events a hook's run was for: each one's type, when it
-// happened, its watcher, and its data. Events are outside data: their text
-// shows as is, in monospace, never read as markup.
 func events(list []cli.Event, now time.Time) fyne.CanvasObject {
 	title := "For this event"
 	if len(list) > 1 {
@@ -258,8 +236,6 @@ func events(list []cli.Event, now time.Time) fyne.CanvasObject {
 	return container.NewVBox(quiet(title), card(true, rows...))
 }
 
-// memoryList is a window's Memories tab: what an LLM routine's (or LLM
-// hook's) runs are given to remember, added and removed here.
 type memoryList struct {
 	cli    cli.CLI
 	async  Async
@@ -321,7 +297,6 @@ func (m *memoryList) remove(id string) {
 	})
 }
 
-// view is the Memories tab.
 func (m *memoryList) view() fyne.CanvasObject {
 	count := fyne.CanvasObject(container.NewHBox())
 	if len(m.memories) > 0 {

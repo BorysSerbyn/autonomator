@@ -15,7 +15,6 @@ func TestAutostart(t *testing.T) {
 	if on := setAutostart(off, true); on != entry || !autostartEnabled(on) {
 		t.Fatalf("on: %q", on)
 	}
-	// GNOME's own switch counts, and turning it on clears it.
 	gnome := entry + "X-GNOME-Autostart-enabled=false\n"
 	if autostartEnabled(gnome) || setAutostart(gnome, true) != entry {
 		t.Fatalf("%q", setAutostart(gnome, true))

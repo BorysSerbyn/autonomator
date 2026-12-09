@@ -103,10 +103,6 @@ func notify(t *testing.T, there *App, title string, waits bool, at time.Time) no
 
 func q(n notifications.Notification) string { return "homelab:" + n.ID }
 
-// The snapshot is the remote's window, replaced whole on connecting, on a
-// notification event and when its waiting count changes, and nothing else;
-// it's deleted when the session drops or a fetch fails, and back, with the
-// mark at the session's start, after the next fetch.
 func TestRemoteNotificationsMirror(t *testing.T) {
 	here, there := testApp(t), testApp(t)
 	p := useRemote(t, there)
@@ -217,9 +213,6 @@ func TestRemoteNotificationsMirror(t *testing.T) {
 	})
 }
 
-// Each client keeps what it delivered of a remote's; a remote removed and
-// added again between two passes keeps its snapshot; a pass without it drops
-// it, and its stray files.
 func TestRemoteNotificationsDelivered(t *testing.T) {
 	here, other, there := testApp(t), testApp(t), testApp(t)
 	useRemote(t, there)
@@ -318,9 +311,6 @@ func TestRemoteNotificationsDelivered(t *testing.T) {
 	}
 }
 
-// More than the window on the remote: the snapshot has the newest 50 and the
-// oldest 50 waiting, the counts say how many there are, and with a gap it's
-// listed up to the gap.
 func TestRemoteNotificationsWindow(t *testing.T) {
 	here, there := testApp(t), testApp(t)
 	useRemote(t, there)
@@ -350,7 +340,6 @@ func TestRemoteNotificationsWindow(t *testing.T) {
 	}
 }
 
-// A read-only session has no notifications to mirror: none is asked for.
 func TestRemoteNotificationsReadOnly(t *testing.T) {
 	here, there := testApp(t), testApp(t)
 	p := useRemote(t, there)

@@ -19,12 +19,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-// RemoteTransport is how a remote is reached: the system's ssh.
 var RemoteTransport = func(r config.RemoteCore) remote.Transport {
 	return remote.SSH("ssh", r.Destination, r.Command, false)
 }
 
-// RemoteCache is what the scheduler keeps of a remote: its entry in run status, its last hello, own status and rows.
 type RemoteCache struct {
 	runstatus.Remote
 	Hello  *remote.Hello              `json:"hello,omitempty"`
@@ -32,7 +30,6 @@ type RemoteCache struct {
 	Rows   map[string]json.RawMessage `json:"rows,omitempty"`
 }
 
-// RemoteInfo is a remote as `remotes list` shows it.
 type RemoteInfo struct {
 	Name        string                `json:"name"`
 	Destination string                `json:"destination"`
@@ -44,19 +41,16 @@ type RemoteInfo struct {
 	Problem     string                `json:"problem,omitempty"`
 }
 
-// RemoteAdded is a remote just added, and the options that limit a key to its sessions.
 type RemoteAdded struct {
 	RemoteInfo
 	AuthorizedKeys string `json:"authorizedKeys"`
 }
 
-// RemotesCheck is each remote as it answered now, and what keeps the scheduler's ssh from the SSH agent.
 type RemotesCheck struct {
 	Remotes      []RemoteInfo `json:"remotes"`
 	AgentProblem string       `json:"agentProblem,omitempty"`
 }
 
-// Remotes lists the remotes, with what the scheduler last knew of each.
 func (a *App) Remotes() []RemoteInfo {
 	out := []RemoteInfo{}
 	for name, r := range a.Config.Remotes {
@@ -80,7 +74,6 @@ func (a *App) remoteCache(name string) (RemoteCache, bool) {
 	return c, err == nil && json.Unmarshal(b, &c) == nil && c.State != ""
 }
 
-// RemoteView is what the scheduler last knew of a remote's session: its state, whether serve runs read-only there, and its own status.
 type RemoteView struct {
 	Remote   string
 	State    runstatus.RemoteState
@@ -88,7 +81,6 @@ type RemoteView struct {
 	Status   *runstatus.Status
 }
 
-// RemoteView is a remote's view, unknown until the scheduler has kept one.
 func (a *App) RemoteView(name string) RemoteView {
 	c, ok := a.remoteCache(name)
 	if !ok {
@@ -101,13 +93,11 @@ func (c RemoteCache) view(name string) RemoteView {
 	return RemoteView{Remote: name, State: c.State, ReadOnly: c.Hello != nil && c.Hello.ReadOnly, Status: c.Status}
 }
 
-// RemoteRows are a remote's last rows of a list (routines, hooks or watchers), as the scheduler kept them.
 type RemoteRows struct {
 	RemoteView
 	Rows json.RawMessage
 }
 
-// RemoteRows are each remote's last rows of a list, by remote name.
 func (a *App) RemoteRows(list string) []RemoteRows {
 	out := []RemoteRows{}
 	for _, name := range slices.Sorted(maps.Keys(a.Config.Remotes)) {
@@ -118,7 +108,6 @@ func (a *App) RemoteRows(list string) []RemoteRows {
 	return out
 }
 
-// OnRemote runs a command on a remote, in a session of its own.
 func (a *App) OnRemote(ctx context.Context, name, command string, args map[string]any) (remote.Response, error) {
 	r, ok := a.Config.Remotes[name]
 	if !ok {
@@ -131,7 +120,6 @@ func (a *App) OnRemote(ctx context.Context, name, command string, args map[strin
 	return res, nil
 }
 
-// OnRemoteEach runs a command on a remote once for each set of args, in one session (see remote.Each).
 func (a *App) OnRemoteEach(ctx context.Context, name, command string, args []map[string]any) ([]remote.Response, error) {
 	r, ok := a.Config.Remotes[name]
 	if !ok {
@@ -144,7 +132,6 @@ func (a *App) OnRemoteEach(ctx context.Context, name, command string, args []map
 	return res, nil
 }
 
-// AddRemote checks a remote answers as this app, then saves it; an entry of that name is replaced only if replace.
 func (a *App) AddRemote(ctx context.Context, name, destination, command string, replace bool) (RemoteAdded, error) {
 	if _, ok := a.Config.Remotes[name]; ok && !replace {
 		return RemoteAdded{}, fmt.Errorf("%s is already a remote: --replace replaces it, or remove it first", name)
@@ -177,7 +164,6 @@ func authorizedKeys(executable, command string) string {
 	return `restrict,command="` + strings.ReplaceAll(remote.ShellWord(executable)+" serve", `"`, `\"`) + `"`
 }
 
-// RemoveRemote removes a remote; the scheduler then drops what it kept of it.
 func (a *App) RemoveRemote(name string) error {
 	removed, err := config.RemoveRemote(a.Layout.Config(), name)
 	if err != nil {
@@ -194,7 +180,6 @@ type checkedRemote struct {
 	executable string
 }
 
-// CheckRemotes connects to each remote (or the one named) now.
 func (a *App) CheckRemotes(ctx context.Context, name string) (RemotesCheck, error) {
 	out := RemotesCheck{Remotes: []RemoteInfo{}, AgentProblem: a.AgentProblem()}
 	names := []string{name}
@@ -238,7 +223,6 @@ func (a *App) checkRemote(ctx context.Context, name string, r config.RemoteCore)
 	return checkedRemote{RemoteInfo: info, executable: c.Hello.Executable}
 }
 
-// RemoteProblem is a remote's problem: its own, or one its doctor found (Subject then <remote>:<subject>).
 type RemoteProblem struct {
 	Area, Subject string
 	Problem
@@ -253,7 +237,6 @@ type remoteFinding struct {
 	Warning bool   `json:"warning"`
 }
 
-// RemoteProblems are the remotes' problems: those down as the scheduler last found them, and what each connected one's doctor finds.
 func (a *App) RemoteProblems(ctx context.Context, remotes []runstatus.Remote) []RemoteProblem {
 	out := []RemoteProblem{}
 	for _, r := range remotes {

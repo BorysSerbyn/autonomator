@@ -29,14 +29,12 @@ func TestParseUsageReport(t *testing.T) {
 	if _, err := parseUsageReport([]byte(`{"type":"result","result":"Usage: ..."}`)); err == nil {
 		t.Error("no report read as one")
 	}
-	// Renamed fields: a report with nothing readable is a failed read, not "nothing known".
 	renamed := []byte(`{"type":"assistant","usage_report":{"rate_limits":{"limits":[{"kind":"session","pct":5,"resets_at":"2026-11-20T23:49:59Z"}]}}}`)
 	if _, err := parseUsageReport(renamed); err == nil || !strings.Contains(err.Error(), "format may have changed") {
 		t.Errorf("renamed fields: %v", err)
 	}
 }
 
-// The real /usage output, when the research run saved it.
 func TestParseUsageReportSample(t *testing.T) {
 	b, err := os.ReadFile("testdata/usage-stream.jsonl")
 	if err != nil {

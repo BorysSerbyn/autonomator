@@ -9,31 +9,18 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 )
 
-// turnOn is turning something on (an LLM routine, a program, a hook):
-// `trust --yes --resume` (a hook's also trusts its watcher). Trusted, that's
-// only resuming, done at once; otherwise it's confirmed in one review, read
-// from `trust --check`, in a dialog over the window, with the sign-ins the
-// review says are still needed done from it. Every failure shows in the
-// review: nothing fails silently. It mirrors autonomator-ui's TurnOn and
-// TurnOnSheet.
 type turnOn struct {
-	cli   cli.CLI
-	async Async
-	win   fyne.Window
-	name  string
-	hook  bool
-	// pending is the window's: turning on is one of its actions, until the
-	// window reads it as on (can no longer offers turn-on). trusted is
-	// whether there's nothing to trust (the window's detail says); summary
-	// is what it does, in a line; turnedOn reads it again once it's on.
+	cli      cli.CLI
+	async    Async
+	win      fyne.Window
+	name     string
+	hook     bool
 	pending  *pendingAction
 	can      func(string) bool
 	trusted  func() bool
 	summary  func() string
 	turnedOn func()
 
-	// showing is whether the review shows, in dialog, with its one confirm
-	// (kept across redraws, so a click on it is never lost).
 	showing     bool
 	dialog      *modal
 	confirmB    *widget.Button
@@ -43,10 +30,8 @@ type turnOn struct {
 	signingIn   string
 	signInError string
 	detailsOpen bool
-	// granter is Grant… for the permissions it needs that aren't allowed;
-	// polling, whether the review is read again while it waits for one.
-	granter *granter
-	polling bool
+	granter     *granter
+	polling     bool
 }
 
 func newTurnOn(c cli.CLI, async Async, win fyne.Window, name string, hook bool, pending *pendingAction, can func(string) bool,
@@ -56,7 +41,6 @@ func newTurnOn(c cli.CLI, async Async, win fyne.Window, name string, hook bool, 
 	return t
 }
 
-// title is its button's: Turn On, or Turn On… when a review follows.
 func (t *turnOn) title() string {
 	switch {
 	case t.working() && !t.showing:
@@ -69,7 +53,6 @@ func (t *turnOn) title() string {
 
 func (t *turnOn) working() bool { return t.pending.action == "turn-on" }
 
-// update draws the window and an open review again.
 func (t *turnOn) update() {
 	t.pending.redraw()
 	if t.dialog == nil {
@@ -88,7 +71,6 @@ func (t *turnOn) update() {
 	}
 }
 
-// open shows the review, read afresh.
 func (t *turnOn) open() {
 	if t.dialog == nil {
 		t.showing = true
@@ -101,22 +83,16 @@ func (t *turnOn) open() {
 	t.update()
 }
 
-// waitingForPermission is whether the review shows a permission that isn't
-// allowed yet.
 func (t *turnOn) waitingForPermission() bool {
 	return t.review != nil && len(cli.BlockingPermissions(t.review.Permissions)) > 0
 }
 
-// statusChanged reads an open review again (the scheduler recorded a
-// permission, say).
 func (t *turnOn) statusChanged() {
 	if t.showing {
 		t.load()
 	}
 }
 
-// poll reads the review again now and then while it's open and waits for
-// a permission, so its row turns allowed by itself.
 func (t *turnOn) poll() {
 	if t.polling {
 		return
@@ -131,7 +107,6 @@ func (t *turnOn) poll() {
 	}, t.load)
 }
 
-// start is Turn On: at once when there's nothing to trust, else its review.
 func (t *turnOn) start() {
 	t.err = ""
 	if t.trusted() {
@@ -141,8 +116,6 @@ func (t *turnOn) start() {
 	t.open()
 }
 
-// review opens the review when there's something to trust (a window opened
-// to turn it on): resuming waits for a click.
 func (t *turnOn) startReview() {
 	if !t.trusted() {
 		t.start()
@@ -181,9 +154,6 @@ func (t *turnOn) load() {
 	})
 }
 
-// confirm trusts what the review showed and turns it on: Turning On… until
-// the window reads it as on. The review closes once it's on, and why it
-// couldn't shows in it (opened, if it wasn't).
 func (t *turnOn) confirm() {
 	t.err = ""
 	t.pending.run("turn-on", "Turning On…", func() bool { return !t.can("turn-on") }, func() error {
@@ -206,8 +176,6 @@ func (t *turnOn) confirm() {
 	t.update()
 }
 
-// signIn signs in where the review says one is still needed (`auth login
-// <name> --browser`, waiting while I do), then reads the review again.
 func (t *turnOn) signIn(name, kind string) {
 	t.signingIn = name
 	t.update()
@@ -224,8 +192,6 @@ func (t *turnOn) signIn(name, kind string) {
 	})
 }
 
-// view is the review: what it does in a line, what to weigh, what it still
-// needs before it works, and its details folded underneath.
 func (t *turnOn) view() fyne.CanvasObject {
 	var objects []fyne.CanvasObject
 	inset := func(o fyne.CanvasObject) fyne.CanvasObject { return padded(2, 2, rowInset-8, rowInset-8, o) }
@@ -242,8 +208,6 @@ func (t *turnOn) view() fyne.CanvasObject {
 		for _, w := range r.Warnings {
 			objects = append(objects, padded(4, 2, rowInset-8, rowInset-8, warning("Before you turn it on", w)))
 		}
-		// What it needs before it works: the permissions the OS hasn't
-		// allowed yet, and the sign-ins.
 		objects = append(objects, t.granter.rows(cli.BlockingPermissions(r.Permissions))...)
 		for _, need := range r.SignIns {
 			n, kind := need.Name, need.Kind
@@ -302,7 +266,6 @@ func (t *turnOn) view() fyne.CanvasObject {
 	}
 	if r != nil {
 		if wontRun := cli.WontRunText(r.Permissions); wontRun != "" {
-			// It can be turned on now; it says plainly it won't run yet.
 			l := text(wontRun)
 			l.Importance = widget.WarningImportance
 			objects = append(objects, padded(4, 0, rowInset-8, rowInset-8, l))

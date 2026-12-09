@@ -1,10 +1,6 @@
 import AutonomatorUICore
 import SwiftUI
 
-/// One hook's window, modelled on a routine's: its state and controls on
-/// top (Fire with a sample event… in place of Run Now; no schedule), then
-/// Overview (status, what it acts on, what it can reach or runs), Runs (with
-/// the events each was for), Memories (an LLM hook's) and Settings.
 struct HookDetailView: View {
     @ObservedObject var model: HookModel
     let openWatcher: (String) -> Void
@@ -65,7 +61,6 @@ struct HookDetailView: View {
             .padding(20)
             .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
-            // Not on the window's other sheets' views: two sheets on one view clash.
             .modifier(BugReportPresenter(report: model.bugReport))
         }
         .background(Color(nsColor: .windowBackgroundColor))
@@ -86,11 +81,9 @@ struct HookDetailView: View {
         ) {
             controls.disabled(model.working || model.detail == nil)
         }
-        // On the header, not beside Fire…'s: two sheets on one view clash.
         .modifier(TurnOnPresenter(turnOn: model.turnOn, summary: turnOnSummary))
     }
 
-    /// What it does, in a line, for its Turn On review.
     private var turnOnSummary: String? {
         guard let detail = model.detail else { return nil }
         return [detail.description, "It runs when \(detail.on.phrase)."].compactMap { $0 }.joined(separator: " ")
@@ -149,8 +142,6 @@ struct HookDetailView: View {
     }
 }
 
-/// Fire with a sample event: one event as JSON, as its watcher would print
-/// it, run as a dry run or for real; then how the run went.
 struct FireSheet: View {
     @ObservedObject var model: HookModel
     @Environment(\.dismiss) private var dismiss
@@ -226,7 +217,6 @@ struct FireSheet: View {
     }
 }
 
-/// Status, what the hook acts on, and what it can reach or runs.
 struct HookOverview: View {
     @ObservedObject var model: HookModel
     let openWatcher: (String) -> Void
@@ -278,9 +268,6 @@ struct HookOverview: View {
     }
 }
 
-/// When a hook runs, in a line ("When End key pressed (from nav-keys)"), with
-/// its watcher's state when it needs me (paused, failing) and a link to it;
-/// the rest (event type, batches, staleness, rate) folded underneath.
 struct HookTrigger: View {
     let detail: HookDetail
     let openWatcher: (String) -> Void
@@ -344,7 +331,6 @@ struct HookTrigger: View {
     }
 }
 
-/// A watcher's state as tags: trusted, paused, failing.
 struct WatcherTags: View {
     let trusted: Bool
     let enabled: Bool
@@ -361,8 +347,6 @@ struct WatcherTags: View {
     }
 }
 
-/// What a hook can reach (an LLM hook's servers and tools) or runs (a
-/// program hook's executable), read only: Turn On… is where it's trusted.
 struct HookAccess: View {
     @ObservedObject var model: HookModel
     let detail: HookDetail
@@ -402,8 +386,6 @@ struct HookAccess: View {
     }
 }
 
-/// The hook's own settings, as rows like the app's settings, and its file
-/// (read-only).
 struct HookSettingsView: View {
     @ObservedObject var model: HookModel
 
@@ -424,7 +406,6 @@ struct HookSettingsView: View {
         }
     }
 
-    /// The settings labelled without "hooks.<name>.".
     private var entries: [KeyTree.Entry<SettingState>] {
         KeyTree.build(model.settings) { $0.key }
             .flatMap { group in group.entries + group.groups.flatMap(\.entries) }

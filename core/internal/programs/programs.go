@@ -1,12 +1,3 @@
-// Package programs keeps programs on the user's device: routines that run an
-// executable instead of a model. Each is a folder of its own in the programs
-// folder, the app's copy of what I added:
-//
-//	<name>/program.yaml   its description file, as I wrote it
-//	<name>/<executable>   the executable it names, copied
-//
-// The app runs that copy, never the file it was added from, so a file
-// changed or swapped where I built it can't run in its place.
 package programs
 
 import (
@@ -27,51 +18,32 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
 )
 
-// DescriptionFile is a program's description file's name, in its folder.
 const DescriptionFile = "program.yaml"
 
 var nameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
-// envRE: an environment variable's name.
 var envRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
-// Program is one program, as the app keeps it.
 type Program struct {
-	Name string
-	// Dir is its folder in the programs folder; Path its description file there.
-	Dir, Path string
-	// Executable is the copy that runs, in Dir.
+	Name        string
+	Dir, Path   string
 	Executable  string
 	Description string
-	// Args are passed to it on every run (before --dry-run, on a dry run).
-	Args []string
-	// Writes is whether it can change anything: a dry run passes it
-	// --dry-run, and a run cut off by sleep isn't run again.
-	Writes bool
-	// Secrets are the secrets it's given, as environment variables.
-	Secrets []Secret
-	// Permissions are what the OS must allow it (permissions.All), sorted.
+	Args        []string
+	Writes      bool
+	Secrets     []Secret
 	Permissions []string
-	// File holds the per-routine settings its file sets (schedule,
-	// staleness, timeout), as written. Effective values come from settings.
-	File map[string]any
-	// Source is the description file as written.
-	Source string
-	// Kind is what runs it: a program (a routine), a hook or a watcher. It
-	// names its secrets, its settings' prefix and what declares its
-	// permissions.
-	Kind string
+	File        map[string]any
+	Source      string
+	Kind        string
 }
 
-// Kinds of program: what runs it.
 const (
 	KindProgram = "program"
 	KindHook    = "hook"
 	KindWatcher = "watcher"
 )
 
-// Key is the setting key of one of its fields: routines.<name>.<field>, a
-// hook's hooks.<name>.<field>, a watcher's watchers.<name>.<field>.
 func (p Program) Key(field string) string {
 	prefix := "routines."
 	if p.Kind != KindProgram {
@@ -80,18 +52,12 @@ func (p Program) Key(field string) string {
 	return prefix + p.Name + "." + field
 }
 
-// Secret is a secret a program declares: kept in the secret store under its
-// program's name, passed to it as the environment variable Env.
 type Secret struct {
-	Name string `yaml:"name" json:"name"`
-	// Env is the environment variable it's passed as (default: its name in
-	// capitals, dashes as underscores).
-	Env string `yaml:"env,omitempty" json:"env"`
-	// Prompt is what signing in asks for (default: its name).
+	Name   string `yaml:"name" json:"name"`
+	Env    string `yaml:"env,omitempty" json:"env"`
 	Prompt string `yaml:"prompt,omitempty" json:"prompt,omitempty"`
 }
 
-// file is the description file as written.
 type file struct {
 	Name        string   `yaml:"name"`
 	Description string   `yaml:"description"`
@@ -107,12 +73,10 @@ type file struct {
 	Permissions []string `yaml:"permissions"`
 }
 
-// Field is one of the description file's fields.
 type Field struct {
 	Name, Type, Description string
 }
 
-// Fields are the description file's fields, for the guide and the docs.
 var Fields = []Field{
 	{"executable", "path", "Required. The executable, relative to this file's folder (or absolute). It's copied when the program is added."},
 	{"writes", "bool", "Required. Whether it can change anything. A dry run passes --dry-run to one that writes, and runs one that doesn't as it is."},
@@ -127,20 +91,15 @@ var Fields = []Field{
 	PermissionsField,
 }
 
-// EachRunField and CatchUpWindowField are the each-run keys, the same in a
-// program's and a program hook's file.
 var (
 	EachRunField = Field{"each-run", "enum", "supersedes-previous (the default: a run that works makes earlier failures irrelevant) " +
 		"or stands-alone (each run's result is its own: one that didn't succeed is a gap until caught up or dismissed)."}
 	CatchUpWindowField = Field{"catch-up-window", "duration", "How far back an occurrence without a successful run is a gap (stands-alone; default 14d)."}
 )
 
-// PermissionsField is the permissions key, the same in a program's, a
-// program hook's and a watcher's file.
 var PermissionsField = Field{"permissions", "list", "What the OS must allow it before it can work (" + strings.Join(permissions.Names(), ", ") + "). " +
 	"Trusting it covers them; while one isn't granted it doesn't run, and says so."}
 
-// Settings are its settings (Key's), with defaults from its file.
 func (p Program) Settings() []settings.Setting {
 	switch p.Kind {
 	case KindHook:
@@ -151,14 +110,10 @@ func (p Program) Settings() []settings.Setting {
 	return settings.RoutineSettingsOf(p.Name, p.File, settings.ProgramFields)
 }
 
-// Scheduled reports whether its file gives it a schedule.
 func (p Program) Scheduled() bool { _, ok := p.File["schedule"]; return ok }
 
-// ValidName reports whether name can name a program (its folder's name).
 func ValidName(name string) bool { return nameRE.MatchString(name) }
 
-// Parse validates a description file's text as program name's, without
-// anything on disk: the executable it names isn't looked at.
 func Parse(name, source string) (Program, error) {
 	if err := CheckName("a program", name, source); err != nil {
 		return Program{}, err
@@ -186,8 +141,6 @@ func Parse(name, source string) (Program, error) {
 	})
 }
 
-// CheckName refuses a name that can't name what (a program, a hook, a
-// watcher), and an empty description file.
 func CheckName(what, name, source string) error {
 	if !nameRE.MatchString(name) {
 		return fmt.Errorf("%q can't name %s: lowercase letters, digits and dashes", name, what)
@@ -198,27 +151,18 @@ func CheckName(what, name, source string) error {
 	return nil
 }
 
-// Spec is what a description file says about the executable it runs: a
-// program's, a hook's or a watcher's (each file has more keys of its own).
 type Spec struct {
 	Description string
 	Executable  string
 	Args        []string
-	// Writes is required in a program's and a hook's file; a watcher never
-	// writes (nil there means false).
-	Writes  *bool
-	Secrets []Secret
-	// Permissions are what the OS must allow it (permissions.All).
+	Writes      *bool
+	Secrets     []Secret
 	Permissions []string
-	// File are the settings the file sets, as written.
-	File   map[string]any
-	Source string
-	// Kind is what runs it (Program.Kind).
-	Kind string
+	File        map[string]any
+	Source      string
+	Kind        string
 }
 
-// Build validates a spec as name's, from the description file named file
-// (for messages), without anything on disk.
 func Build(name, file string, s Spec) (Program, error) {
 	switch {
 	case strings.TrimSpace(s.Executable) == "":
@@ -240,7 +184,6 @@ func Build(name, file string, s Spec) (Program, error) {
 	if p.Permissions, err = permissions.Check(file, s.Permissions); err != nil {
 		return Program{}, err
 	}
-	// Validate the settings it sets with the same rules `settings set` uses.
 	for _, def := range p.Settings() {
 		if def.Default == nil {
 			continue
@@ -252,8 +195,6 @@ func Build(name, file string, s Spec) (Program, error) {
 	return p, nil
 }
 
-// CheckSecrets validates secrets as a description file (file) declares
-// them, filling in each one's env.
 func CheckSecrets(file string, in []Secret) ([]Secret, error) {
 	var out []Secret
 	seen := map[string]bool{}
@@ -276,7 +217,6 @@ func CheckSecrets(file string, in []Secret) ([]Secret, error) {
 	return out, nil
 }
 
-// executableOf is the executable a description file names.
 func executableOf(source string) string {
 	var f struct {
 		Executable string `yaml:"executable"`
@@ -285,7 +225,6 @@ func executableOf(source string) string {
 	return f.Executable
 }
 
-// In is the programs folder store.
 func In(store string) Folder[Program] {
 	return Folder[Program]{Dir: store, Noun: "program", Create: "create", Read: load,
 		File: func(dir string) string { return filepath.Join(dir, DescriptionFile) },
@@ -295,7 +234,6 @@ func In(store string) Folder[Program] {
 		}}
 }
 
-// load reads the program in its folder dir.
 func load(dir string) (Program, error) {
 	name := filepath.Base(dir)
 	raw, err := os.ReadFile(filepath.Join(dir, DescriptionFile))
@@ -309,8 +247,6 @@ func load(dir string) (Program, error) {
 	return Locate(p, dir, DescriptionFile)
 }
 
-// Locate is p as kept in its folder dir, with its description file named
-// file there: its copy of the executable must be there.
 func Locate(p Program, dir, file string) (Program, error) {
 	p.Dir, p.Path = dir, filepath.Join(dir, file)
 	p.Executable = filepath.Join(dir, filepath.Base(executableOf(p.Source)))
@@ -320,11 +256,8 @@ func Locate(p Program, dir, file string) (Program, error) {
 	return p, nil
 }
 
-// Dir is the programs folder inside the app's data folder.
 func Dir(dataDir string) string { return filepath.Join(dataDir, "programs") }
 
-// ExecutableBeside is the executable a description file at descPath names:
-// relative to its folder, or absolute.
 func ExecutableBeside(descPath, source string) string {
 	exe := executableOf(source)
 	if !filepath.IsAbs(exe) {
@@ -333,7 +266,6 @@ func ExecutableBeside(descPath, source string) string {
 	return exe
 }
 
-// Checksum is a file's SHA-256, in hex.
 func Checksum(path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -347,7 +279,6 @@ func Checksum(path string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// ChecksumText is a text's SHA-256, in hex.
 func ChecksumText(s string) string {
 	sum := sha256.Sum256([]byte(s))
 	return hex.EncodeToString(sum[:])

@@ -12,8 +12,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 )
 
-// Deleting takes an item's file, settings and trust; a routine's memories
-// go with it.
 func TestDelete(t *testing.T) {
 	a, _ := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	if _, err := a.Memories().Add("standup", "a note"); err != nil {
@@ -44,9 +42,6 @@ func TestDelete(t *testing.T) {
 	}
 }
 
-// A name in both the programs and the routines folder (files made by
-// hand) is the program's: taking the name says so, and deleting it deletes
-// the program, leaving the LLM routine and its memories.
 func TestAProgramComesBeforeARoutine(t *testing.T) {
 	a, _ := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	enginetest.AddProgram(t, a, "backup", "executable: ./prog\nwrites: false\n", "true\n", true)

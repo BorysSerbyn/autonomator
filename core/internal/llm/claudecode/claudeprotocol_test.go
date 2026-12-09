@@ -11,7 +11,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 )
 
-// The implementations are kept oldest first, each from a later version.
 func TestClaudeCodeProtocolsOrdered(t *testing.T) {
 	for i := 1; i < len(Protocols.Impls); i++ {
 		if !Protocols.Impls[i-1].Since().Less(Protocols.Impls[i].Since()) {
@@ -21,8 +20,6 @@ func TestClaudeCodeProtocolsOrdered(t *testing.T) {
 	}
 }
 
-// A Claude Code gets the newest implementation at or below its version, and
-// one older than every implementation is refused.
 func TestClaudeCodeFor(t *testing.T) {
 	saved := Protocols.Impls
 	t.Cleanup(func() { Protocols.Impls = saved })
@@ -50,7 +47,6 @@ type fakeProtocol struct {
 
 func (f fakeProtocol) Since() llm.Version { return llm.MustVersion(f.since) }
 
-// The user-scope MCP servers are read from Claude Code's config file.
 func TestClaudeCodeMCPServer(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("CLAUDE_CONFIG_DIR", dir)
@@ -84,8 +80,6 @@ func TestClaudeCodeMCPServer(t *testing.T) {
 	}
 }
 
-// The status line picks the implementation by the version in its input, and
-// reads the plan's windows from it.
 func TestClaudeCodeStatusLine(t *testing.T) {
 	in := []byte(`{"version":"` + Protocols.Newest().Since().String() + `","rate_limits":{"five_hour":{"used_percentage":42,"resets_at":1700000000},"seven_day":{"used_percentage":7}}}`)
 	p, err := ForStatusLine(in)

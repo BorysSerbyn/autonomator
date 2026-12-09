@@ -15,7 +15,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
-// Gaps are x's gaps now, oldest first: none when its runs supersede.
 func (a *App) Gaps(x *Hook, now time.Time) ([]runstatus.Gap, error) {
 	c, err := a.RunConfig(x)
 	if err != nil {
@@ -24,13 +23,6 @@ func (a *App) Gaps(x *Hook, now time.Time) ([]runstatus.Gap, error) {
 	return a.gapsOf(x, c, nil, now)
 }
 
-// gapsOf are x's gaps now (c is its config), oldest first, the latest
-// runstatus.MaxGaps (working them out stops there), with the occurrences
-// backfill besides its own backfilled ones (a backfill not made yet). When
-// its trigger's occurrences can be replayed (a schedule's), they're its
-// occurrences within its window, but its latest while it may still run,
-// and its backfilled ones, whenever; when they can't (a watcher's events),
-// its missed runs recorded since it was on and stood alone.
 func (a *App) gapsOf(x *Hook, c RunConfig, backfill []time.Time, now time.Time) ([]runstatus.Gap, error) {
 	name := x.Name()
 	if !c.StandsAlone {
@@ -99,8 +91,6 @@ func minTime(a, b time.Time) time.Time {
 	return b
 }
 
-// runningFor says whether name's run for the occurrence at t is waiting or
-// running, as run status has it.
 func (a *App) runningFor(name string, t time.Time) bool {
 	st, err := runstatus.Load(a.Layout.RunStatus())
 	if err != nil {
@@ -110,13 +100,10 @@ func (a *App) runningFor(name string, t time.Time) bool {
 	return r != nil && r.For != nil && r.For.Equal(t) && (r.Outcome == runstatus.OutcomeRunning || r.Outcome == runstatus.OutcomeQueued)
 }
 
-// errSupersedes is why one whose runs supersede has no gaps to act on.
 func errSupersedes(name string) error {
 	return fmt.Errorf("%s has no gaps: each of its runs replaces the last (each-run %s)", name, settings.EachRunSupersedes)
 }
 
-// syncGaps records a routine's or a hook's gaps in run status, as its
-// history now has them. cfg is its config (nil: it's looked up).
 func syncGaps(a *App, x *Hook, cfg *RunConfig) {
 	name := x.Name()
 	if cfg == nil {
@@ -136,9 +123,6 @@ func syncGaps(a *App, x *Hook, cfg *RunConfig) {
 	}
 }
 
-// Dismiss closes gaps of x without running them, as a success would: the
-// one at occurrence, or (all) every one. They're kept apart from its runs
-// (Layout.Dismissed). It returns the gaps dismissed.
 func (a *App) Dismiss(x *Hook, occurrence string, all bool, now time.Time) ([]runstatus.Gap, error) {
 	c, err := a.RunConfig(x)
 	if err != nil {
@@ -181,9 +165,6 @@ func (a *App) Dismiss(x *Hook, occurrence string, all bool, now time.Time) ([]ru
 	return chosen, nil
 }
 
-// settleBackfilled drops name's backfilled occurrences that are closed (a
-// success, or dismissed), so they stay closed once their records are
-// pruned.
 func (a *App) settleBackfilled(name string) error {
 	path := a.Layout.Backfilled(name)
 	at, err := history.Backfilled(path)
@@ -201,7 +182,6 @@ func (a *App) settleBackfilled(name string) error {
 	return history.SetBackfilled(path, slices.DeleteFunc(at, func(t time.Time) bool { return o.Closed[occurrence.Key(t)] }))
 }
 
-// findGap is the gap at occurrence, as `show` lists it.
 func findGap(gaps []runstatus.Gap, occurrence string) (runstatus.Gap, bool) {
 	i := slices.IndexFunc(gaps, func(g runstatus.Gap) bool { return g.Occurrence == occurrence })
 	if i < 0 {
@@ -210,8 +190,6 @@ func findGap(gaps []runstatus.Gap, occurrence string) (runstatus.Gap, bool) {
 	return gaps[i], true
 }
 
-// parseLocal is s as a time, in local time unless it says its zone, to the
-// minute or second.
 func parseLocal(s string) (time.Time, bool) {
 	for _, layout := range []string{time.RFC3339, "2006-01-02T15:04:05", "2006-01-02T15:04", "2006-01-02 15:04:05", "2006-01-02 15:04"} {
 		if t, err := time.ParseInLocation(layout, s, time.Local); err == nil {
@@ -221,7 +199,6 @@ func parseLocal(s string) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-// gapList is gaps' occurrences, for an error.
 func gapList(gaps []runstatus.Gap) string {
 	if len(gaps) == 0 {
 		return "it has none"
@@ -233,8 +210,6 @@ func gapList(gaps []runstatus.Gap) string {
 	return "its gaps: " + strings.Join(occ, ", ")
 }
 
-// RunsPage is history.ListPage's page, each run marked Dismissed when its
-// occurrence is.
 func (a *App) RunsPage(f history.Filter, before string) (history.RunsPage, error) {
 	page, err := history.ListPage(a.Layout.History(), f, before)
 	dismissed := map[string]map[string]time.Time{}
@@ -247,7 +222,6 @@ func (a *App) RunsPage(f history.Filter, before string) (history.RunsPage, error
 	return page, err
 }
 
-// RunEntry is history.Get's run, marked Dismissed when its occurrence is.
 func (a *App) RunEntry(id string) (*history.Entry, error) {
 	e, err := history.Get(a.Layout.History(), id)
 	if err != nil {

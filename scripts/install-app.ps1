@@ -1,39 +1,6 @@
-# Installs or uninstalls the Windows app this script is part of (it sits in
-# share\<FOLDER> of the app's tree, bin\<COMMAND>.exe beside share). Its
-# install.env names the app (NAME, COMMAND, FOLDER) and its build. It's the
-# Windows counterpart of install-app.sh: install.ps1, `<COMMAND> update` and
-# `<COMMAND> uninstall` run it. Experimental (docs/Spec/Requirements/Technical/Distribution.md).
-#
-# Usage (options as install-app.sh takes them, so the CLI passes the same):
-#   install-app.ps1 install [--to <path>]
-#       Copies this app into place, adds its bin folder to my user PATH and
-#       sets up and (re)starts the login items. --to replaces the app at
-#       <path> instead (`update`), leaving PATH as it is.
-#   install-app.ps1 uninstall [--purge] [--config <file>]
-#       Stops and removes the login items, the PATH entry and this app;
-#       --purge also the config, data (routines, history, logs) and secrets.
-# Options:
-#   --files-only (or AUTONO_INSTALL_FILES_ONLY=1): only files; never touches
-#       the registry (PATH, Run), Credential Manager or running processes
-#       (tests, packaging).
-# Environment: INSTALL_DIR (default: %LOCALAPPDATA%\Programs).
-#
-# The login items are values under HKCU\...\CurrentVersion\Run: the scheduler
-# (`<COMMAND> login-items start` through bin\autonomator-start.exe, so no
-# console window opens; it starts the daemon detached, with none either) and,
-# when the app has one, the tray. Starting at login is kept as I
-# chose it: Windows keeps that apart, in StartupApproved, which only
-# `<COMMAND> login-items enable|disable` (and Task Manager) change.
-#
-# A running .exe can't be replaced or deleted on Windows, but can be renamed:
-# each one in place is renamed aside (<name>.exe.old-<n>) before the new one
-# goes in, and what's left aside is removed by the next install.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2
 
-# Native <script block>: runs a program, its stderr not an error to stop on
-# (Windows PowerShell makes each line of a native command's redirected stderr
-# one); what it prints to stdout, as text.
 function Native([scriptblock]$run) {
     $ErrorActionPreference = 'Continue'
     return (& $run 2>$null | Out-String)
@@ -76,15 +43,12 @@ $approvedKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Startup
 
 function System { -not $filesOnly }
 
-# Clear-Aside <dir>: removes what earlier installs renamed aside, where it's
-# no longer running.
 function Clear-Aside([string]$dir) {
     if (-not (Test-Path -LiteralPath $dir)) { return }
     Get-ChildItem -LiteralPath $dir -Recurse -File -Filter '*.old-*' -ErrorAction SilentlyContinue |
         ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue }
 }
 
-# Put-Aside <file>: the file renamed out of the way (it may be running).
 function Put-Aside([string]$file) {
     if (-not (Test-Path -LiteralPath $file)) { return }
     try {
@@ -96,7 +60,6 @@ function Put-Aside([string]$file) {
     }
 }
 
-# Stop-Items <app>: the scheduler and the frontends running from <app> stopped.
 function Stop-Items([string]$app) {
     if (-not (System)) { return }
     $core = Join-Path $app $coreRel
@@ -105,10 +68,6 @@ function Stop-Items([string]$app) {
     }
 }
 
-# Copy-App <from> <dest>: the app at <from> copied over the one at <dest>.
-# It's copied beside it first (<dest>.new), so a copy that fails (a full
-# disk) changes nothing; then share\ is swapped whole and bin\'s files one by
-# one, those in place renamed aside.
 function Copy-App([string]$from, [string]$dest) {
     $new = "$dest.new"
     if (Test-Path -LiteralPath $new) { Remove-Item -LiteralPath $new -Recurse -Force }
@@ -141,17 +100,13 @@ function Copy-App([string]$from, [string]$dest) {
     Remove-Item -LiteralPath $new -Recurse -Force -ErrorAction SilentlyContinue
 }
 
-# User-Path: my user PATH as the registry holds it (unexpanded).
 function User-Path {
     $key = Get-Item -LiteralPath 'HKCU:\Environment'
     return [string]$key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
 }
 
-# Set-User-Path <value>: my user PATH set, and running programs told.
 function Set-User-Path([string]$value) {
     Set-ItemProperty -LiteralPath 'HKCU:\Environment' -Name Path -Value $value -Type ExpandString
-    # Setting a variable through .NET broadcasts WM_SETTINGCHANGE, so new
-    # terminals see the change; this one is set and removed at once.
     [Environment]::SetEnvironmentVariable('AUTONO_PATH_CHANGED', '1', 'User')
     [Environment]::SetEnvironmentVariable('AUTONO_PATH_CHANGED', $null, 'User')
 }
@@ -168,14 +123,10 @@ function Remove-From-Path([string]$bin) {
     if ($kept.Count -ne $parts.Count) { Set-User-Path ($kept -join ';') }
 }
 
-# Login-Items <app>: the Run values for the app at <app>, and the scheduler
-# (re)started.
 function Login-Items([string]$app) {
     $core = Join-Path $app $coreRel
     if (System) {
         New-Item -Path $runKey -Force | Out-Null
-        # Through autonomator-start (a GUI program), so logging on opens no
-        # console window: the CLI is a console program.
         Set-ItemProperty -LiteralPath $runKey -Name $SCHED_LABEL -Value "`"$(Join-Path $app $startRel)`" `"$core`" login-items start"
         $tray = Join-Path $app $trayRel
         if ($UI_LABEL -and (Test-Path -LiteralPath $tray)) {
@@ -185,8 +136,6 @@ function Login-Items([string]$app) {
         if ($LASTEXITCODE -ne 0) {
             [Console]::Error.WriteLine("The scheduler didn't start: ``$COMMAND login-items start`` says why.")
         }
-        # The scheduler first: opening the app starts it if it isn't running,
-        # which mustn't race the start above.
         if (Test-Path -LiteralPath $tray) {
             Set-Shortcut $app $tray
             Start-Process -FilePath $tray
@@ -196,11 +145,8 @@ function Login-Items([string]$app) {
     Write-Output "Login item: $SCHED_LABEL (scheduler log: $COMMAND paths shows the data folder; scheduler.log there)"
 }
 
-# Shortcut-Path: the app's Start menu shortcut.
 function Shortcut-Path { Join-Path ([Environment]::GetFolderPath('Programs')) "$NAME.lnk" }
 
-# Set-Shortcut <app> <tray>: the Start menu shortcut, which opens the app
-# (the tray with --open: the running one opens a window, or it starts).
 function Set-Shortcut([string]$app, [string]$tray) {
     $link = (New-Object -ComObject WScript.Shell).CreateShortcut((Shortcut-Path))
     $link.TargetPath = $tray
@@ -225,8 +171,6 @@ function Install-App {
     if ($link) { Write-Output ("CLI: " + (Join-Path $dest $coreRel)) }
 }
 
-# Remove-Secrets: the app's credentials (targets "<service>:…") removed from
-# Credential Manager; says when some are left.
 function Remove-Secrets {
     Add-Type -Namespace Autono -Name Cred -MemberDefinition @'
 [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -268,8 +212,6 @@ function Uninstall-App {
             Remove-ItemProperty -LiteralPath $approvedKey -Name $label -ErrorAction SilentlyContinue
         }
         Remove-From-Path (Join-Path $root 'bin')
-        # The Start menu shortcut, and what the tray registers for its toasts
-        # (its AppUserModelID and URL scheme: autonomator-tray's winshell.Register).
         Remove-Item -LiteralPath (Shortcut-Path) -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath "HKCU:\Software\Classes\AppUserModelId\$BUNDLE_ID" -Recurse -ErrorAction SilentlyContinue
         if ($URL_SCHEME) { Remove-Item -LiteralPath "HKCU:\Software\Classes\$URL_SCHEME" -Recurse -ErrorAction SilentlyContinue }
@@ -284,8 +226,6 @@ function Uninstall-App {
         }
         if (System) { Remove-Secrets }
     }
-    # The CLI running this (`uninstall`) can't be deleted, but can be moved
-    # out of the folder: to the temp folder, which Windows cleans.
     foreach ($exe in Get-ChildItem -LiteralPath (Join-Path $root 'bin') -File -ErrorAction SilentlyContinue) {
         try {
             Remove-Item -LiteralPath $exe.FullName -Force

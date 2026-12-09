@@ -16,7 +16,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
-// claudeCode2_1_331 is Claude Code from 2.1.331.
 type claudeCode2_1_331 struct{}
 
 func (claudeCode2_1_331) Since() llm.Version { return llm.MustVersion("2.1.331") }
@@ -26,20 +25,18 @@ func (claudeCode2_1_331) RunArgs(r ClaudeRun) []string {
 		r.MCP.Name: map[string]any{
 			"type": "http", "url": r.MCP.URL,
 			"headers": map[string]string{"Authorization": "Bearer " + r.MCP.Token},
-			// Claude Code's own per-call limit (about a minute) would cut
-			// off a slow plugin call: the routine's timeout bounds a run.
 			"timeout": r.ToolTimeout.Milliseconds(),
 		},
 	}})
 	args := []string{
 		"-p", "--output-format", "json",
 		"--system-prompt", r.System,
-		"--tools", strings.Join(r.Builtins, ","), // "" is none
+		"--tools", strings.Join(r.Builtins, ","),
 		"--strict-mcp-config", "--mcp-config", string(mcpConfig),
 		"--allowedTools", strings.Join(append([]string{"mcp__" + r.MCP.Name}, r.Builtins...), ","),
-		"--permission-mode", "dontAsk", // anything not allowed is denied, never prompted
-		"--setting-sources", "", // ignore settings, hooks and plugins (user's and the folder's)
-		"--restricted", // file tools stay in the working folder
+		"--permission-mode", "dontAsk",
+		"--setting-sources", "",
+		"--restricted",
 		"--disable-slash-commands",
 		"--no-chrome",
 		"--max-turns", fmt.Sprint(r.MaxTurns),
@@ -72,8 +69,6 @@ func (claudeCode2_1_331) RunEnv(base []string, oauthToken string) []string {
 		}
 		env = append(env, kv)
 	}
-	// Memories are user-driven only (`autono memory`): Claude Code must not
-	// write its own, nor read org-level ones into the routine.
 	env = append(env, "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1", "CLAUDE_CODE_DISABLE_ORG_MEMORY=1")
 	if oauthToken != "" {
 		env = append(env, "CLAUDE_CODE_OAUTH_TOKEN="+oauthToken)
@@ -81,16 +76,13 @@ func (claudeCode2_1_331) RunEnv(base []string, oauthToken string) []string {
 	return env
 }
 
-// Result reads `--output-format json`'s result.
 func (claudeCode2_1_331) Result(stdout []byte) (ClaudeResult, error) {
 	var res struct {
 		Result     string `json:"result"`
 		Structured any    `json:"structured_output"`
 		IsError    bool   `json:"is_error"`
 		Subtype    string `json:"subtype"`
-		// total_cost_usd is left out on purpose: on a Claude plan it's an
-		// estimate at API prices, not a charge, so nothing records it.
-		Usage struct {
+		Usage      struct {
 			InputTokens              int `json:"input_tokens"`
 			OutputTokens             int `json:"output_tokens"`
 			CacheReadInputTokens     int `json:"cache_read_input_tokens"`
@@ -108,10 +100,6 @@ func (claudeCode2_1_331) Result(stdout []byte) (ClaudeResult, error) {
 	}, nil
 }
 
-// UsageArgs: `claude -p /usage` with stream-json output carries the plan's
-// usage as a usage_report (documented in the Agent SDK as experimental).
-// /usage is a local command: no model call, no tokens. It needs the
-// claude.ai login (a setup token gets no report).
 func (claudeCode2_1_331) UsageArgs() []string {
 	return []string{"-p", "/usage", "--output-format", "stream-json", "--verbose", "--no-session-persistence",
 		"--setting-sources", "", "--strict-mcp-config", "--tools", "", "--restricted"}
@@ -129,8 +117,6 @@ func (claudeCode2_1_331) MCPRemoveArgs(name string) []string {
 	return []string{"mcp", "remove", "--scope", "user", name}
 }
 
-// claudeBuiltins2_1_331: any of Claude Code's tool names goes; these are the
-// common ones, and the read-only ones are all a dry run gets.
 var claudeBuiltins2_1_331 = llm.BuiltinSet{Open: true, Tools: []llm.BuiltinTool{
 	{Name: "Read", Allows: "reading files", ReadOnly: true},
 	{Name: "Glob", Allows: "finding files by name pattern", ReadOnly: true},
@@ -145,9 +131,6 @@ var claudeBuiltins2_1_331 = llm.BuiltinSet{Open: true, Tools: []llm.BuiltinTool{
 func (claudeCode2_1_331) ProjectInstructions() string { return "CLAUDE.md" }
 func (claudeCode2_1_331) Builtins() *llm.BuiltinSet   { return &claudeBuiltins2_1_331 }
 
-// MCPServer reads .claude.json, in $CLAUDE_CONFIG_DIR or my home folder:
-// its top-level mcpServers are the user-scope ones (what `claude mcp add
-// --scope user` registers).
 func (claudeCode2_1_331) MCPServer(name string) (llm.MCPServer, bool, error) {
 	dir := os.Getenv("CLAUDE_CONFIG_DIR")
 	if dir == "" {
@@ -189,8 +172,6 @@ func (claudeCode2_1_331) SignInHint(msg string) string {
 	return " (sign in by running `claude` once, or store a `claude setup-token` token with `" + product.Command + " auth login claude-code`)"
 }
 
-// StatusLine: settings.json in $CLAUDE_CONFIG_DIR or ~/.claude, its
-// statusLine entry ({"type": "command", "command": …}).
 func (claudeCode2_1_331) StatusLine() (statusline.Format, error) {
 	path := ""
 	if dir := os.Getenv("CLAUDE_CONFIG_DIR"); dir != "" {
@@ -205,8 +186,6 @@ func (claudeCode2_1_331) StatusLine() (statusline.Format, error) {
 	return statusline.Format{SettingsPath: path, Key: "statusLine", Type: "command", TypeField: "type", CommandField: "command"}, nil
 }
 
-// StatusLineUsage: rate_limits' five_hour and seven_day, each with
-// used_percentage and resets_at (Unix seconds).
 func (claudeCode2_1_331) StatusLineUsage(input []byte) (session, weekly *usage.PlanWindow, err error) {
 	var in struct {
 		RateLimits struct {

@@ -14,13 +14,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 )
 
-// list is the command the screen reads a page with.
 const list = "notifications list --limit 51 --json"
 
-// notificationRows are the screen's rows, in order.
 func notificationRows(n *Notifications) []*linkRow { return all[*linkRow](n.Content()) }
 
-// pillNamed is the pill named name.
 func pillNamed(t *testing.T, n *Notifications, name string) *pill {
 	t.Helper()
 	for _, p := range all[*pill](n.Content()) {
@@ -32,11 +29,6 @@ func pillNamed(t *testing.T, n *Notifications, name string) *pill {
 	return nil
 }
 
-// Every notification, in the core's order, as a row: its source's icon,
-// its title, when, its text cut to two lines; one waiting taller, its text
-// cut to four lines and Acknowledge under it;
-// what waits is counted from run status, with Acknowledge All for more
-// than one.
 func TestTheNotificationsScreen(t *testing.T) {
 	f := newFakeCLI(t, map[string]string{list: "@notifications.json", "notifications ack --all --json": "!the notifications file is locked"})
 	n := NewNotifications(f.CLI, now, nil)
@@ -58,7 +50,6 @@ func TestTheNotificationsScreen(t *testing.T) {
 	if len(buttons(c, "Acknowledge")) != 2 || len(buttons(c, "Acknowledge All")) != 1 {
 		t.Fatal("not Acknowledge on each waiting, and Acknowledge All")
 	}
-	// The text is one line of words, cut to two lines with an ellipsis.
 	var cut *widget.RichText
 	for _, r := range all[*widget.RichText](rows[0]) {
 		if strings.Contains(r.String(), "line 1 of the scout's report") {
@@ -72,8 +63,6 @@ func TestTheNotificationsScreen(t *testing.T) {
 	if h := clipped("x", 2).MinSize().Height; h < 2*line || h > 3*line+2*theme.InnerPadding() {
 		t.Fatalf("two lines are %v tall (a line: %v)", h, line)
 	}
-	// One waiting is taller: four lines of text, and Acknowledge on a line
-	// of its own under it, not beside the text.
 	if h := clipped("x", waitingLines).MinSize().Height; h < 4*line {
 		t.Fatalf("four lines are %v tall (a line: %v)", h, line)
 	}
@@ -84,8 +73,6 @@ func TestTheNotificationsScreen(t *testing.T) {
 	if len(buttons(waitingRow, "Acknowledge")) != 1 || len(waitingRow.trailing) != 0 {
 		t.Error("Acknowledge isn't under the text, on a line of its own")
 	}
-	// The icon says where it came from: a hook's bolt, a routine's clock,
-	// the app's gear.
 	for i, want := range []fyne.Resource{BoltIcon, ClockIcon, theme.SettingsIcon(), ClockIcon, theme.SettingsIcon()} {
 		if got := notificationIcon(n.list[i]); got != want {
 			t.Errorf("row %d: icon %s, want %s", i, got.Name(), want.Name())
@@ -97,7 +84,6 @@ func TestTheNotificationsScreen(t *testing.T) {
 	f.mustHaveRun(t, "notifications ack n8 --json", "notifications ack --all --json")
 	mustShow(t, n.Content(), "Couldn't acknowledge", "the notifications file is locked")
 
-	// Run status the same: read again, but drawn again only when it changed.
 	before := n.scroll.Content
 	n.Update(&cli.RunStatus{Waiting: []cli.Waiting{{ID: "n8"}, {ID: "n7"}}})
 	if n.scroll.Content != before {
@@ -110,8 +96,6 @@ func TestTheNotificationsScreen(t *testing.T) {
 	}
 }
 
-// A pill shows only those of its filter; tapping it again shows them all.
-// Each filter says when there are none.
 func TestTheNotificationsFilters(t *testing.T) {
 	f := newFakeCLI(t, map[string]string{
 		list: "@notifications.json",
@@ -151,9 +135,6 @@ func TestTheNotificationsFilters(t *testing.T) {
 	mustShow(t, failing.Content(), "Couldn't read notifications", "the notifications file is locked")
 }
 
-// A click on a row does what a click on the notification does: its link
-// opens, anything else shows in the app's window. A right-click copies its
-// title or text.
 func TestClickingANotification(t *testing.T) {
 	f := newFakeCLI(t, map[string]string{
 		list:                           "@notifications.json",
@@ -197,8 +178,6 @@ func TestClickingANotification(t *testing.T) {
 	}
 }
 
-// A page at a time: Show More asks for the next; a filter starts again on
-// the first.
 func TestNotificationPages(t *testing.T) {
 	page := func(from, count int) string {
 		var items []string

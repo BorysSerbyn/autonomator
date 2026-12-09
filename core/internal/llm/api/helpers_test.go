@@ -12,11 +12,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 )
 
-// script, testAgent and testAgentReading are the llm
-// package's test fixture (a fake model, and a chat plugin), for this
-// package's tests.
-
-// script is a fake model: it calls the job's tools in order, then stops.
 type script []struct {
 	tool string
 	args map[string]any
@@ -37,20 +32,17 @@ func (s script) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 		if !ok {
 			return nil, errors.New("tool not offered: " + step.tool)
 		}
-		_, _ = t.Call(ctx, step.args) // like a model, carry on after tool errors
+		_, _ = t.Call(ctx, step.args)
 	}
 	return &llm.Output{Text: "finished"}, nil
 }
 
-// testAgent serves a "chat" plugin: read (read-only), post (fails while
-// failPosts > 0), and expired (a sign-in that fails mid-run).
 func testAgent(failPosts int, dryRun bool, s script) *llm.Agent {
 	return testAgentReading(failPosts, dryRun, s, "hello")
 }
 
-// testAgentReading is testAgent whose read returns readResult.
 func testAgentReading(failPosts int, dryRun bool, s script, readResult string) *llm.Agent {
-	var mu sync.Mutex // calls can come in parallel
+	var mu sync.Mutex
 	newServer := func() (*sdk.Server, error) {
 		srv := sdk.NewServer(&sdk.Implementation{Name: "chat"}, nil)
 		ro := &sdk.ToolAnnotations{ReadOnlyHint: true}

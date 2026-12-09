@@ -12,20 +12,11 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 )
 
-// A template's hash is its content's: a routine template's file, a folder
-// template's files and its build's folder (whose source may be shared with
-// other templates). Installing records it, so a template whose hash differs
-// from the one installed is offered as an update; its version only says
-// where it's at.
-
-// TextHash is the hash of a file's text, as hashes are written
-// ("sha256:<hex>").
 func TextHash(s string) string {
 	sum := sha256.Sum256([]byte(s))
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
-// FileHash is the hash of the file at path.
 func FileHash(path string) (string, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -34,9 +25,6 @@ func FileHash(path string) (string, error) {
 	return TextHash(string(b)), nil
 }
 
-// folderHash hashes the template's folder and its build's, each file by its
-// path relative to the templates folder, its mode's executable bit and its
-// content, in path order.
 func (t Template) folderHash() (string, error) {
 	dirs := []string{t.Dir}
 	if t.Build != nil && t.Build.Dir != "" {

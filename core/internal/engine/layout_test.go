@@ -5,7 +5,6 @@ import (
 	"testing"
 )
 
-// The data folder's file names are what existing installs have on disk.
 func TestLayoutNames(t *testing.T) {
 	l := LayoutOf(filepath.Join("/d", "config.yaml"))
 	for got, want := range map[string]string{

@@ -1,9 +1,6 @@
 import AutonomatorUICore
 import SwiftUI
 
-/// Report a Bug…: a title, what happened, and whether to attach the logs;
-/// Open on GitHub has the core open the issue, filled in, to submit from my
-/// own account. With logs, it then says to drag the zip onto the issue.
 struct BugReportSheet: View {
     @ObservedObject var report: BugReport
     @Environment(\.dismiss) private var dismiss
@@ -78,7 +75,6 @@ struct BugReportSheet: View {
     }
 }
 
-/// Shows a window's Report a Bug… sheet while it's showing.
 struct BugReportPresenter: ViewModifier {
     @ObservedObject var report: BugReport
 
@@ -87,7 +83,6 @@ struct BugReportPresenter: ViewModifier {
     }
 }
 
-/// Export Logs going, or why it failed, under a window's header.
 struct ExportLogsStatus: View {
     @ObservedObject var report: BugReport
 

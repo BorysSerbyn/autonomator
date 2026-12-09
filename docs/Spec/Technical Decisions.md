@@ -317,10 +317,17 @@ The CLI is the API: a frontend runs commands with `--json` to read state and mak
 - **Polling `status --json` from the UI**: a process every few seconds, and a slower dot
 
 ## Decision: frontend types are generated from the Go types
-The Go types are the source of truth: `make contracts` emits JSON Schemas and `contracts/openapi.yaml` (Go doc comments as descriptions), and autonomator-ui generates its Swift types from it at build time (Apple's swift-openapi-generator), as Goose generates its UI's client from its Rust types. The core and the UI ship together, so decoding the full types is safe.
+The Go types are the source of truth: `make contracts` emits JSON Schemas and `contracts/openapi.yaml` (descriptions from fields' `desc` struct tags and the contract package's table of type descriptions), and autonomator-ui generates its Swift types from it at build time (Apple's swift-openapi-generator), as Goose generates its UI's client from its Rust types. The core and the UI ship together, so decoding the full types is safe.
 
 ### Rejected
 - **Hand-written Swift types**: they'd drift from the core unnoticed
+
+## Decision: no comments in code; contract descriptions are `desc` struct tags
+Code carries no comments, doc comments included: names and structure say what code does, and reasons live here. Only compiler and tool directives stay (`//go:build`, `//go:embed`, `//nolint`, `# shellcheck`, the cgo preamble, shebangs, `swift-tools-version`), and text that is data (YAML, Dotprompt templates, docs, generated contracts, the installer's header that `install.sh --help` prints). The linters' rules that ask for doc comments (revive's `exported` and `package-comments`) are off. Schema descriptions in `contracts/` come from a field's `desc:"…"` tag and, for a type, from `typeDescriptions` in `core/internal/contract` (keyed by `reflect.Type`, so a renamed or moved type fails to compile there).
+
+### Rejected
+- **Go doc comments as schema descriptions** (read from source with `go/parser`): the contract depended on comments, so they couldn't go
+- **A `desc` tag on a blank `_ struct{}` field for a type's description**: it changes every described type's layout and its reflection (the guide reads `plugins.Manifest`'s fields one by one), for text only the generator reads
 
 ## Decision: autonomator-ui is a separate Swift app, macOS only
 The UI is a native SwiftUI/AppKit app, separate from the Go core, which stays pure Go (but for one cgo file, see the notify plugin). Every cross-platform option loses on macOS what the Swift app does well (dependable notification clicks, time-sensitive notifications, native menu bar behaviour, about 11 MB idle), so Linux has a frontend of its own (the tray, below). The app is named for being a UI app (autonomator-ui); the indicator is its menu bar part.

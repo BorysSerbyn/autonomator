@@ -1,20 +1,9 @@
 import AppKit
 
-/// A line of text in the menu at the menu's fixed width: it wraps to at most
-/// `lines` lines, then ends in an ellipsis, so no text ever widens the menu.
-/// The full text (and detail) shows on hover; one with a `dot` has it before
-/// its text, as a routine's health dot (a failed run's, red); one with `onClick` is a
-/// normal menu item: it highlights under the pointer and a click (or Return)
-/// does it, the first time. Its NSMenuItem needs a target and action, or the
-/// menu treats it as disabled: neither highlighting it nor handing it the
-/// first click (`menuItem`).
 @MainActor
 final class MenuTextView: NSView {
-    /// The menu's width: every text line is laid out to it, and the menu
-    /// keeps it as its minimum, so it neither grows nor shrinks with its text.
     static let menuWidth: CGFloat = 240
     private static let inset = NSSize(width: 14, height: 3)
-    /// A dot's size: a routine's health dot's (RoutineMenuView).
     private static let dotSize: CGFloat = 8
 
     private let onClick: (() -> Void)?
@@ -44,8 +33,6 @@ final class MenuTextView: NSView {
         super.init(frame: NSRect(x: 0, y: 0, width: Self.menuWidth, height: height + 2 * Self.inset.height))
         autoresizingMask = [.width]
         if let dot {
-            // Lined up with the first line of text, which is at the top (the
-            // view isn't flipped: its top is its height).
             let view = NSView()
             view.wantsLayer = true
             view.layer?.cornerRadius = Self.dotSize / 2
@@ -63,8 +50,6 @@ final class MenuTextView: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    /// Its menu item: enabled, with an action that does `onClick` (chosen
-    /// from the keyboard, too), when it has one.
     func menuItem() -> NSMenuItem {
         let item = NSMenuItem()
         item.view = self
@@ -72,15 +57,13 @@ final class MenuTextView: NSView {
             let action = MenuAction(onClick)
             item.target = action
             item.action = #selector(MenuAction.invoke)
-            item.representedObject = action  // the target is weak: held here
+            item.representedObject = action
         }
         return item
     }
 
     private var highlighted: Bool { onClick != nil && enclosingMenuItem?.isHighlighted == true }
 
-    // The label is only drawing: every click is the row's, so none lands on
-    // a text field that ignores it.
     override func hitTest(_ point: NSPoint) -> NSView? {
         onClick != nil && frame.contains(point) ? self : super.hitTest(point)
     }
@@ -104,7 +87,6 @@ final class MenuTextView: NSView {
     }
 }
 
-/// A menu item's action that runs a closure.
 @MainActor
 final class MenuAction: NSObject {
     private let run: () -> Void

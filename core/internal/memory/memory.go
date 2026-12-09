@@ -1,7 +1,3 @@
-// Package memory keeps what I want routines to remember: plain Markdown files
-// in the app's data folder, one per scope (_global.md for every routine,
-// <routine>.md for one), one memory per "- " line. I write them (the CLI, or
-// by hand); routines only read them, through the {{> memories}} partial.
 package memory
 
 import (
@@ -20,21 +16,16 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
-// Global is the scope every routine gets.
 const Global = ""
 
 const globalFile = "_global.md"
 
-// Memory is one thing to remember. Its ID is derived from its text (stable
-// while the text is), and short enough to type.
 type Memory struct {
-	ID   string `json:"id"`
-	Text string `json:"text"`
-	// Routine is the routine it's for; empty for every routine.
-	Routine string `json:"routine,omitempty"`
+	ID      string `json:"id"`
+	Text    string `json:"text"`
+	Routine string `json:"routine,omitempty" desc:"Routine is the routine it's for; empty for every routine."`
 }
 
-// Store reads and writes the memory files in Dir.
 type Store struct{ Dir string }
 
 func (s Store) path(scope string) string {
@@ -44,16 +35,13 @@ func (s Store) path(scope string) string {
 	return filepath.Join(s.Dir, scope+".md")
 }
 
-// ID is a memory's ID: the start of its text's hash.
 func ID(text string) string {
 	sum := sha256.Sum256([]byte(text))
 	return hex.EncodeToString(sum[:])[:6]
 }
 
-// clean makes text one line.
 func clean(text string) string { return strings.Join(strings.Fields(text), " ") }
 
-// List returns a scope's memories, in file order.
 func (s Store) List(scope string) ([]Memory, error) {
 	f, err := os.Open(s.path(scope))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -75,7 +63,6 @@ func (s Store) List(scope string) ([]Memory, error) {
 	return out, sc.Err()
 }
 
-// Scopes lists the scopes that have a file (the global one as "").
 func (s Store) Scopes() ([]string, error) {
 	entries, err := os.ReadDir(s.Dir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -98,7 +85,6 @@ func (s Store) Scopes() ([]string, error) {
 	return out, nil
 }
 
-// Size is how many characters a scope's memories take (what the cap counts).
 func Size(ms []Memory) int {
 	n := 0
 	for _, m := range ms {
@@ -107,7 +93,6 @@ func Size(ms []Memory) int {
 	return n
 }
 
-// Add appends a memory to a scope, refusing an exact duplicate.
 func (s Store) Add(scope, text string) (Memory, error) {
 	text = clean(text)
 	if text == "" {
@@ -125,12 +110,10 @@ func (s Store) Add(scope, text string) (Memory, error) {
 	return m, err
 }
 
-// Remove deletes a memory by ID, from whichever scope has it.
 func (s Store) Remove(id string) (Memory, error) {
 	return s.change(id, func(ms []Memory, i int) []Memory { return append(ms[:i], ms[i+1:]...) })
 }
 
-// Edit replaces a memory's text (it gets a new ID).
 func (s Store) Edit(id, text string) (Memory, error) {
 	text = clean(text)
 	if text == "" {
@@ -144,7 +127,6 @@ func (s Store) Edit(id, text string) (Memory, error) {
 	return m, err
 }
 
-// Replace sets a scope's memories (compacting).
 func (s Store) Replace(scope string, texts []string) error {
 	return s.edit(scope, func([]Memory) ([]Memory, error) {
 		out := []Memory{}
@@ -159,7 +141,6 @@ func (s Store) Replace(scope string, texts []string) error {
 	})
 }
 
-// Forget deletes a scope's file (its routine was deleted).
 func (s Store) Forget(scope string) error {
 	err := os.Remove(s.path(scope))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -168,7 +149,6 @@ func (s Store) Forget(scope string) error {
 	return err
 }
 
-// change finds id in any scope and applies fn to that scope's memories.
 func (s Store) change(id string, fn func(ms []Memory, i int) []Memory) (Memory, error) {
 	scopes, err := s.Scopes()
 	if err != nil {
@@ -195,8 +175,6 @@ func (s Store) change(id string, fn func(ms []Memory, i int) []Memory) (Memory, 
 	return Memory{}, fmt.Errorf("no memory %q (see `"+product.Command+" memory list`)", id)
 }
 
-// edit rewrites a scope's file under a lock. Lines that aren't memories
-// (headings, notes) are kept at the top.
 func (s Store) edit(scope string, fn func([]Memory) ([]Memory, error)) error {
 	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
 		return err
@@ -226,7 +204,6 @@ func (s Store) rewrite(scope, path string, fn func([]Memory) ([]Memory, error)) 
 	return atomicfile.Write(path, []byte(b.String()))
 }
 
-// header is a file's non-memory lines, or a default heading for a new file.
 func header(path, scope string) (string, error) {
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -248,8 +225,6 @@ func header(path, scope string) (string, error) {
 	return b.String(), nil
 }
 
-// Render is what a routine's prompt gets as {{> memories}}: the global
-// memories and its own, or nothing when there are none.
 func (s Store) Render(routine string) (string, error) {
 	global, err := s.List(Global)
 	if err != nil {

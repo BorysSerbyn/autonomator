@@ -10,14 +10,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
-// PlanUsageMaxAge is how old a reading of the Claude plan's usage may be
-// before it's read again (Claude Code's usage source is itself rate limited).
 const PlanUsageMaxAge = 10 * time.Minute
 
-// Usage is the LLM usage limit now, as the backend in use means it: the
-// Claude plan's usage against llm.usage-limit (claude-code, read from Claude
-// Code when the last reading is older than PlanUsageMaxAge), API spend
-// against the llm.budget.* budgets (api on Anthropic's API), or none (a backend with neither).
 func (a *App) Usage(ctx context.Context, now time.Time) (usage.Report, error) {
 	vals, err := a.Settings()
 	if err != nil {
@@ -39,7 +33,6 @@ func (a *App) Usage(ctx context.Context, now time.Time) (usage.Report, error) {
 	return usage.AssessPlan(plan, vals.Float("llm.usage-limit"), now), nil
 }
 
-// apiBudget is what runs on Anthropic's API spent, from the run history, against the budgets.
 func apiBudget(a *App, vals settings.Values, now time.Time) (usage.Report, error) {
 	b := usage.Budgets{WindowUSD: vals.Float("llm.budget.window-usd"), WeeklyUSD: vals.Float("llm.budget.weekly-usd")}
 	var err error

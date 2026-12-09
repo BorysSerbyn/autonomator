@@ -7,11 +7,8 @@ import (
 	"time"
 )
 
-// Day is a duration setting's d: 24 hours.
 const Day = 24 * time.Hour
 
-// DurationText writes a duration the way duration settings are written: 20m,
-// 12h, 1h30m, and whole days of a day or more as days (14d).
 func DurationText(d time.Duration) string {
 	if d >= Day && d%Day == 0 {
 		return strconv.FormatInt(int64(d/Day), 10) + "d"
@@ -26,8 +23,6 @@ func DurationText(d time.Duration) string {
 	return s
 }
 
-// ParseDuration reads a duration setting: a Go duration (15m, 72h), or one
-// starting with whole days (14d, 1d12h).
 func ParseDuration(s string) (time.Duration, error) {
 	days, rest := int64(0), s
 	if i := strings.IndexByte(s, 'd'); i > 0 {

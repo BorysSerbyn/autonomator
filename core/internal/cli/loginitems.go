@@ -12,8 +12,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
-// anyUI names the frontend in help, which is the same on every OS (the
-// contracts are made from it); loginitems.UIName is this OS's, for messages.
 const anyUI = "menu bar app or tray"
 
 func newLoginItemsCmd() *cobra.Command {

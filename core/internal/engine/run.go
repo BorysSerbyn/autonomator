@@ -21,22 +21,14 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
-// RunOptions say what a run is for and how it runs.
 type RunOptions struct {
-	DryRun bool
-	// Occurrence is what the run is for; zero means a manual run starting now.
+	DryRun     bool
 	Occurrence occurrence.Occurrence
-	// QueuedAt is when the run started waiting, if it already waited (in the
-	// scheduler's queue) before this call.
-	QueuedAt *time.Time
-	// StaleAfter, for scheduled runs, is when the occurrence goes stale: a run that
-	// only gets its turn after that is recorded as missed instead of running
-	// late. Zero for runs started by hand.
+	QueuedAt   *time.Time
 	StaleAfter time.Time
 	Log        io.Writer
 }
 
-// CheckRun is why x can't run now (its trust), before it's started.
 func (a *App) CheckRun(x *Hook, dryRun bool) error {
 	if p := a.NoModel(); p != nil && x.Kind() == KindLLM {
 		return p.Err()
@@ -60,9 +52,6 @@ func (a *App) CheckRun(x *Hook, dryRun bool) error {
 	return fmt.Errorf("%s isn't trusted to run for real: %s (a dry run needs no trust)", x.Name(), why)
 }
 
-// Run runs a routine of either kind once it has its turn (see takeTurn),
-// then records the outcome in run status and history. Dry runs record
-// nothing.
 func (a *App) Run(ctx context.Context, x *Hook, o RunOptions) (*RunResult, error) {
 	called := time.Now()
 	occ := o.Occurrence
@@ -183,10 +172,8 @@ func (r *runRecord) ended(ctx context.Context, started time.Time, res *RunResult
 	return err
 }
 
-// slept is whether the computer slept since a time (a variable for tests).
 var slept = sysenv.Slept
 
-// forOccurrence adds what the run is for to its run-status record.
 func forOccurrence(run runstatus.Run, o occurrence.Occurrence) runstatus.Run {
 	run.Trigger = o.Trigger
 	if !o.At.IsZero() {
@@ -196,9 +183,6 @@ func forOccurrence(run runstatus.Run, o occurrence.Occurrence) runstatus.Run {
 	return run
 }
 
-// recordRun records how a run ended, or why it never ran: in run status, in
-// history, notifying what turned red.
-// res is nil for a run that didn't get as far as its kind's run.
 func recordRun(a *App, x *Hook, name string, occ occurrence.Occurrence, run runstatus.Run, res *RunResult) {
 	s, ok := a.subjectFor(x, name)
 	if !ok {
@@ -208,8 +192,6 @@ func recordRun(a *App, x *Hook, name string, occ occurrence.Occurrence, run runs
 	afterRecord(a, name, x, nil)
 }
 
-// saveRun records a run in history and (status) run status, without what
-// follows (afterRecord): several recorded together follow once.
 func saveRun(a *App, s subject, occ occurrence.Occurrence, run runstatus.Run, res *RunResult, status bool) {
 	run = forOccurrence(run, occ)
 	var err error
@@ -236,8 +218,6 @@ func saveRun(a *App, s subject, occ occurrence.Occurrence, run runstatus.Run, re
 	}
 }
 
-// afterRecord follows what was recorded of name's runs: its gaps (cfg is
-// its config, nil to look it up), and what turned red.
 func afterRecord(a *App, name string, x *Hook, cfg *RunConfig) {
 	if x == nil {
 		x, _ = a.FindAny(name)
@@ -248,8 +228,6 @@ func afterRecord(a *App, name string, x *Hook, cfg *RunConfig) {
 	notifyTurnedRed(a, time.Now())
 }
 
-// occurrenceOf is the occurrence a run is for, as history records it: a
-// hook's event, else its time.
 func occurrenceOf(occ occurrence.Occurrence) string {
 	if o := history.EventOccurrence(hooks.EventsOf(occ)); o != "" {
 		return o
@@ -288,7 +266,6 @@ func (a *App) subjectFor(x *Hook, name string) (subject, bool) {
 	return subject{name: name, kind: KindLLM}, false
 }
 
-// writeStatus records a routine's (or a hook's) run in run status.
 func writeStatus(a *App, s subject, run runstatus.Run) {
 	record := runstatus.Record
 	if s.hook {
@@ -299,7 +276,6 @@ func writeStatus(a *App, s subject, run runstatus.Run) {
 	}
 }
 
-// withParams adds a routine's parameter values to its inputs.
 func withParams(inputs, params map[string]any) map[string]any {
 	out := make(map[string]any, len(inputs)+len(params))
 	for k, v := range inputs {
@@ -311,7 +287,6 @@ func withParams(inputs, params map[string]any) map[string]any {
 	return out
 }
 
-// newSessionID is a random UUID (version 4), as agent CLIs take session IDs.
 func newSessionID() string {
 	var b [16]byte
 	_, _ = rand.Read(b[:])
@@ -320,9 +295,6 @@ func newSessionID() string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
 }
 
-// overBudget is why a run its trigger started (a schedule's or an event's)
-// doesn't start: LLM usage is past the usage limit ("" when it isn't). Runs
-// started by hand, and catch-ups, go ahead, with a warning.
 func overBudget(ctx context.Context, a *App, occ occurrence.Occurrence, log io.Writer, now time.Time) (string, error) {
 	r, err := a.Usage(ctx, now)
 	if err != nil || !r.Over {
@@ -337,7 +309,6 @@ func overBudget(ctx context.Context, a *App, occ occurrence.Occurrence, log io.W
 	return "", nil
 }
 
-// logTo writes a line to a run's log, when it has one.
 func logTo(w io.Writer, format string, args ...any) {
 	if w != nil {
 		fmt.Fprintf(w, format+"\n", args...)

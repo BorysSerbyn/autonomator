@@ -15,15 +15,13 @@ import (
 )
 
 type harness struct {
-	s *Scheduler
-	d *dispatch.Dispatcher
-	// run and queued are the dispatcher's Run and Queued, as a job's.
-	run    func(ctx context.Context, j Job, o occurrence.Occurrence, queuedAt *time.Time)
-	queued func(name string, o occurrence.Occurrence, at time.Time)
-	now    time.Time
-	jobs   []Job
-	events []string
-	// runTakes advances the clock during each run.
+	s        *Scheduler
+	d        *dispatch.Dispatcher
+	run      func(ctx context.Context, j Job, o occurrence.Occurrence, queuedAt *time.Time)
+	queued   func(name string, o occurrence.Occurrence, at time.Time)
+	now      time.Time
+	jobs     []Job
+	events   []string
 	runTakes time.Duration
 }
 
@@ -98,7 +96,6 @@ func TestCatchUpWithinStalenessElseMissed(t *testing.T) {
 	h := newHarness(t, "2026-11-18 08:00")
 	h.jobs = []Job{standup, digest}
 	h.tick(t, "2026-11-18 08:00")
-	// Asleep from 8:00 to 9:45: standup is stale (10m), digest catches up.
 	if got := h.tick(t, "2026-11-18 09:45"); got != "missed standup Wed 09:20; run digest Wed 09:20" {
 		t.Fatalf("got %q", got)
 	}
@@ -112,7 +109,6 @@ func TestTightestStalenessFirstAndRecheck(t *testing.T) {
 		t.Fatalf("order: %q", got)
 	}
 
-	// A slow first run makes the next one stale before it starts.
 	h2 := newHarness(t, "2026-11-18 08:00")
 	slow := Job{Name: "a-slow", Schedule: "20 9 * * 1-5", Staleness: 5 * time.Minute, Enabled: true}
 	h2.jobs = []Job{slow, standup}
@@ -124,19 +120,16 @@ func TestTightestStalenessFirstAndRecheck(t *testing.T) {
 }
 
 func TestFirstStartAndLongOutage(t *testing.T) {
-	// First ever start, 2 minutes after the occurrence: runs.
 	h := newHarness(t, "2026-11-18 09:22")
 	h.jobs = []Job{standup}
 	if got := h.tick(t, "2026-11-18 09:22"); got != "run standup Wed 09:20" {
 		t.Fatalf("first start in window: %q", got)
 	}
-	// First ever start long after: nothing (no history to call it missed).
 	h = newHarness(t, "2026-11-18 11:00")
 	h.jobs = []Job{standup}
 	if got := h.tick(t, "2026-11-18 11:00"); got != "" {
 		t.Fatalf("first start late: %q", got)
 	}
-	// Off over a weekend: only the latest occurrence counts, once.
 	if got := h.tick(t, "2026-11-23 09:25"); got != "run standup Mon 09:20" {
 		t.Fatalf("after outage: %q", got)
 	}
@@ -167,8 +160,6 @@ func TestRunsGetScheduleOccurrences(t *testing.T) {
 	}
 }
 
-// The state file is versioned: one it doesn't know is an error, not a fresh
-// start that would re-run handled occurrences.
 func TestStateVersion(t *testing.T) {
 	h := newHarness(t, "2026-11-18 09:21")
 	h.jobs = []Job{standup}
@@ -187,7 +178,6 @@ func TestStateVersion(t *testing.T) {
 	}
 }
 
-// Parallel routines run at the same time, alongside the queue.
 func TestParallelRunsOverlap(t *testing.T) {
 	h := newHarness(t, "2026-11-18 08:00")
 	a := Job{Name: "pa", Schedule: "20 9 * * *", Staleness: time.Hour, Enabled: true, Parallel: true}
@@ -215,8 +205,6 @@ func TestParallelRunsOverlap(t *testing.T) {
 	h.d.Wait()
 }
 
-// A routine never overlaps itself: its next occurrence waits for its run, and is
-// missed once it's past its staleness.
 func TestBusyRoutinesOccurrenceWaits(t *testing.T) {
 	h := newHarness(t, "2026-11-18 08:00")
 	every := Job{Name: "p", Schedule: "*/10 * * * *", Staleness: 15 * time.Minute, Enabled: true, Parallel: true}
@@ -232,9 +220,9 @@ func TestBusyRoutinesOccurrenceWaits(t *testing.T) {
 		<-release
 	}
 	h.now = at(t, "2026-11-18 08:10")
-	_ = h.s.Tick(context.Background()) // starts the 08:10 run, which keeps going
+	_ = h.s.Tick(context.Background())
 	h.now = at(t, "2026-11-18 08:20")
-	_ = h.s.Tick(context.Background()) // 08:20 is due, but p is still running
+	_ = h.s.Tick(context.Background())
 	time.Sleep(50 * time.Millisecond)
 	mu.Lock()
 	if len(runs) != 1 {
@@ -243,7 +231,6 @@ func TestBusyRoutinesOccurrenceWaits(t *testing.T) {
 	mu.Unlock()
 	close(release)
 	h.d.Wait()
-	// Done at 08:22: the waiting 08:20 occurrence is still fresh, so it runs now.
 	if got := h.tick(t, "2026-11-18 08:22"); got != "" || len(runs) != 2 || runs[1] != "08:20" {
 		t.Fatalf("waiting occurrence: %q %v", got, runs)
 	}
@@ -261,7 +248,6 @@ func TestQueuedCallback(t *testing.T) {
 	}
 }
 
-// A routine still waiting in the queue can be dropped (stopped) before it runs.
 func TestDropWaiting(t *testing.T) {
 	h := newHarness(t, "2026-11-18 08:00")
 	h.jobs = []Job{standup, digest}
@@ -292,10 +278,6 @@ func TestDropWaiting(t *testing.T) {
 	}
 }
 
-// A routine's occurrences are its schedule's while it was on: from when it was
-// first turned on (not one before, within its staleness or not), less the
-// time it was paused, afresh when its schedule changes or its runs come to
-// stand alone; one never turned on, or whose runs supersede, has none.
 func TestOccurrencesWhileOn(t *testing.T) {
 	daily := Job{Name: "sheet", Schedule: "0 9 * * *", Staleness: time.Hour, Enabled: false, Window: 14 * 24 * time.Hour, StandsAlone: true}
 	h := newHarness(t, "2026-11-16 08:00")
@@ -318,11 +300,11 @@ func TestOccurrencesWhileOn(t *testing.T) {
 	}
 	daily.Enabled = true
 	h.jobs = []Job{daily}
-	h.tick(t, "2026-11-16 09:30") // Mon: on after its occurrence
+	h.tick(t, "2026-11-16 09:30")
 	paused := daily
 	paused.Enabled = false
 	h.jobs = []Job{paused}
-	h.tick(t, "2026-11-17 08:00") // Tue's and Wed's occurrences paused
+	h.tick(t, "2026-11-17 08:00")
 	h.jobs = []Job{daily}
 	h.tick(t, "2026-11-19 08:00")
 	if got := occurrences("2026-11-20 10:00"); got != "Thu Fri" {

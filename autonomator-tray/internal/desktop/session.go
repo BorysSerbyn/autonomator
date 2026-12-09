@@ -9,15 +9,10 @@ import (
 	"github.com/godbus/dbus/v5"
 )
 
-// Session is the tray's own connection to the session bus. It's apart from
-// fyne.io/systray's (the shared one): systray's handler for the
-// StatusNotifierWatcher's signals stops at a signal with fewer than three
-// arguments, and the notifications service's have two.
 type Session struct {
 	Conn *dbus.Conn
 }
 
-// Connect connects to the session bus; err: there's no desktop session.
 func Connect() (*Session, error) {
 	conn, err := dbus.ConnectSessionBus()
 	if err != nil {
@@ -28,8 +23,6 @@ func Connect() (*Session, error) {
 
 var busNamePart = regexp.MustCompile(`^[A-Za-z_-][A-Za-z0-9_-]*$`)
 
-// BusName is the tray's name on the session bus, from the app's bundle ID
-// ("" when the bundle ID makes no bus name).
 func BusName(bundleID string) string {
 	name := bundleID + ".Tray"
 	for _, part := range strings.Split(name, ".") {
@@ -40,9 +33,6 @@ func BusName(bundleID string) string {
 	return name
 }
 
-// Claim makes this the app's one tray: it takes the app's bus name from a
-// tray already running, which then quits (Listen's onLost), so the newest
-// one started is the one left.
 func (s *Session) Claim(name string) error {
 	if name == "" {
 		return nil
@@ -57,20 +47,13 @@ func (s *Session) Claim(name string) error {
 	return nil
 }
 
-// Events are what the desktop tells the tray.
 type Events struct {
-	// Invoked: a notification's action, "default" for a click on it.
 	Invoked func(id uint32, action string)
-	// Closed: a notification is gone.
-	Closed func(id uint32)
-	// Lost: the tray's bus name went to another tray.
-	Lost func()
-	// Gone: the session bus went away (the desktop session ended).
-	Gone func()
+	Closed  func(id uint32)
+	Lost    func()
+	Gone    func()
 }
 
-// Listen hands the notifications service's signals, and losing the bus
-// name, to ev until the connection closes, which is Gone.
 func (s *Session) Listen(ev Events) error {
 	for _, member := range []string{"ActionInvoked", "NotificationClosed"} {
 		if err := s.Conn.AddMatchSignal(
@@ -87,8 +70,6 @@ func (s *Session) Listen(ev Events) error {
 	return nil
 }
 
-// Dispatch hands each signal from ch to ev, until ch closes (the
-// connection did: Gone).
 func Dispatch(ch <-chan *dbus.Signal, ev Events) {
 	defer func() {
 		if ev.Gone != nil {
@@ -119,27 +100,17 @@ func Dispatch(ch <-chan *dbus.Signal, ev Events) {
 	}
 }
 
-// The tray's object on the bus, under its name: its one method, Open, opens
-// the app (the app menu's entry runs a second tray with --open, which asks
-// the running one and exits).
-
-// objectPath is the tray's object's path: its bus name as a path.
 func objectPath(name string) dbus.ObjectPath {
 	return dbus.ObjectPath("/" + strings.ReplaceAll(name, ".", "/"))
 }
 
-// opener is the tray's object: Open hands the request to open, off the
-// bus's loop.
 type opener struct{ open func() }
 
-// Open opens the app (D-Bus method <name>.Open).
 func (o opener) Open() *dbus.Error {
 	go o.open()
 	return nil
 }
 
-// Serve puts the tray's object on the bus, at its name's path, with open as
-// its Open (before Claim, so the name never comes without it).
 func (s *Session) Serve(name string, open func()) error {
 	if name == "" {
 		return nil
@@ -147,8 +118,6 @@ func (s *Session) Serve(name string, open func()) error {
 	return s.Conn.Export(opener{open: open}, objectPath(name), name)
 }
 
-// AskOpen asks the tray that has the app's bus name to open the app; err:
-// none has it, or it didn't answer.
 func (s *Session) AskOpen(name string) error {
 	if name == "" {
 		return fmt.Errorf("no bus name to ask a running tray at")

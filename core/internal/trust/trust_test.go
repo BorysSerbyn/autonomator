@@ -9,7 +9,6 @@ import (
 	"time"
 )
 
-// A trust file written before programs (a surface per routine) reads as it was.
 func TestReadsSurfacesAsBefore(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "trust.json")
 	body := `{"schemaVersion":1,"routines":{"standup":{"surface":{"servers":["chat"],"tools":["send"]},"trustedAt":"2026-11-01T09:00:00Z"}}}`
@@ -27,8 +26,6 @@ func TestReadsSurfacesAsBefore(t *testing.T) {
 	}
 }
 
-// A program's trust is its checksums: another executable or description
-// file is a change, said in words.
 func TestProgramChanges(t *testing.T) {
 	old := Approval{Program: &Program{Executable: "aaa", Description: "d1", Secrets: []string{"key"}}}
 	same := Approval{Program: &Program{Executable: "aaa", Description: "d1", Secrets: []string{"key"}}}
@@ -57,8 +54,6 @@ func TestProgramChanges(t *testing.T) {
 	}
 }
 
-// Trust covers permissions: one needed now, or no longer, is a change, said
-// in words; a program's changed description file isn't said twice.
 func TestPermissionChanges(t *testing.T) {
 	old := Approval{Program: &Program{Executable: "aaa", Description: "d1"}, Permissions: []string{"notifications"}}
 	cur := Approval{Program: &Program{Executable: "aaa", Description: "d2"}, Permissions: []string{"input-monitoring", "notifications"}}
@@ -77,8 +72,6 @@ func TestPermissionChanges(t *testing.T) {
 	}
 }
 
-// A record from before permissions were declared covers whatever they are
-// now, until they're recorded; from then on, one added is a change.
 func TestRecordsFromBeforePermissions(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "trust.json")
 	body := `{"schemaVersion":1,"routines":{"digest":{"surface":{"servers":["notify"],"tools":["notify_me"]},"trustedAt":"2026-11-01T09:00:00Z"}}}`
@@ -92,7 +85,6 @@ func TestRecordsFromBeforePermissions(t *testing.T) {
 	if rec := f.Routines["digest"]; !rec.Unrecorded() || !rec.Approves(cur) || len(rec.ChangesTo(cur)) != 0 {
 		t.Fatalf("an old record: %+v", rec)
 	}
-	// Another record written meanwhile leaves it as it was.
 	if err := st.Trust(map[string]Approval{"other": {Surface: &Surface{}}}, time.Now()); err != nil {
 		t.Fatal(err)
 	}

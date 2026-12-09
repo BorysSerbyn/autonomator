@@ -5,21 +5,14 @@ import (
 	"time"
 )
 
-// Admission is what happens to a target's run that's due to start.
 type Admission int
 
 const (
-	// Admit is admission: it starts.
 	Admit Admission = iota
-	// OverRate is refusal: it already started its rate of runs in the window.
 	OverRate
-	// Pause is a pause: it was due more than Factor times its rate in the window (a
-	// loop): it's to be paused.
 	Pause
 )
 
-// Limiter counts each target's runs due to start in a sliding window
-// against its rate. The zero value is ready but for Window and Factor.
 type Limiter struct {
 	Window time.Duration
 	Factor int
@@ -29,8 +22,6 @@ type Limiter struct {
 	started  map[string][]time.Time
 }
 
-// Admit counts a run of name due to start at now against rate; n is how
-// many were due in the window, this one included.
 func (l *Limiter) Admit(name string, rate int, now time.Time) (adm Admission, n int) {
 	l.mu.Lock()
 	defer l.mu.Unlock()

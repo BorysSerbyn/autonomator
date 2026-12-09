@@ -1,32 +1,4 @@
 #!/usr/bin/env bash
-# Publishes the release tagged at HEAD from this Mac, as the release workflow
-# would: builds every platform's artifact with the repository's own make
-# (Linux amd64 and arm64, and the signed macOS app), runs the install test on
-# the macOS one, writes SHA256SUMS, pushes the tag and creates its GitHub
-# release with the artifacts and the app's install.sh (so a public app installs
-# with curl -fsSL https://github.com/<repo>/releases/latest/download/install.sh
-# | bash). Nothing is pushed or published unless every step before passed.
-# Usage: run from the app's repository (autonomator's, or an app's built
-# on it: its Makefile has package and package-linux taking SOURCE_DIR,
-# SIGN_IDENTITY, LINUX_ARCH and DIST), at a commit tagged by make release.
-#   SIGN_IDENTITY   an identity in your keychains, by name or hash, or
-#   SIGN_P12        a .p12 (SIGN_P12_PASSWORD), imported into a throwaway
-#                   keychain for the build only
-#   INSTALL_SH      the app's installer: the install test uses it and the
-#                   release carries it (default: the one next to these
-#                   scripts)
-#   GH_TOKEN        else the first account gh is signed in to that can push to
-#                   the repository
-#   RELEASE_NOTES   a file with the release's notes; else the version's line in
-#                   docs/Progress.md ("- X.Y.Z, …: a; b"), as bullets; else
-#                   the commit subjects since the previous release. GitHub's
-#                   generated changelog link follows them.
-#   ALLOW_NEW_SIGNER=1
-#                   publishes a macOS app signed by another certificate than
-#                   the previous release's (otherwise refused: macOS drops
-#                   every permission granted to the app when its signer
-#                   changes)
-#   DRY_RUN=1       builds and tests everything, then stops before pushing
 set -euo pipefail
 scripts="$(cd "$(dirname "$0")" && pwd)"
 die() { echo "publish: $*" >&2; exit 1; }
@@ -43,7 +15,6 @@ lower() { tr '[:upper:]' '[:lower:]'; }
 [[ $(sed -n 's/^REPO=//p' "$installer" | tr -d '"' | lower) == "$(lower <<<"$repo")" ]] ||
   die "$installer installs another repository's releases (its REPO isn't $repo): set INSTALL_SH to this app's"
 
-# A GitHub token that can push to the repository.
 if [[ -z ${GH_TOKEN:-} ]]; then
   for account in $(gh auth status --hostname github.com --json hosts --jq '.hosts["github.com"][].login'); do
     token=$(gh auth token --hostname github.com --user "$account" 2>/dev/null) || continue
@@ -57,14 +28,12 @@ if [[ -z ${GH_TOKEN:-} ]]; then
 fi
 ! gh release view "$tag" -R "$repo" >/dev/null 2>&1 || die "$repo already has a $tag release"
 
-# The signing identity; a .p12 goes into a throwaway keychain, taken out of
-# the search list again however this ends.
 identity=${SIGN_IDENTITY:-}
 if [[ -n ${SIGN_P12:-} ]]; then
   tmp=$(mktemp -d)
   keychain="$tmp/release.keychain-db" pw=$(uuidgen)
   original=$(security list-keychains -d user | tr -d '"' | xargs)
-  # shellcheck disable=SC2086 # the search list is several paths
+  # shellcheck disable=SC2086
   trap 'security list-keychains -d user -s $original; security delete-keychain "$keychain" 2>/dev/null; rm -rf "$tmp"' EXIT
   security create-keychain -p "$pw" "$keychain"
   security set-keychain-settings -lut 3600 "$keychain"
@@ -80,22 +49,18 @@ fi
 
 out="$PWD/build/release/$tag"
 rm -rf "$out"
-# Each step timed (scripts/timed.sh), with a summary at the end.
 export TIMINGS="$PWD/build/release/$tag.timings.tsv"
 mkdir -p "$(dirname "$TIMINGS")" && : > "$TIMINGS"
 timed() { "$scripts/timed.sh" "$@"; }
 for arch in amd64 arm64; do
   timed "package: linux $arch" "make package-linux LINUX_ARCH=$arch SOURCE_DIR= DIST='$out'"
 done
-# The relay (autonomator's own: an app built on it has no relay/).
 if [[ -d relay ]]; then
   for arch in amd64 arm64; do
     timed "package: relay linux $arch" "make package-relay LINUX_ARCH=$arch DIST='$out'"
   done
 fi
 timed "package: macos" "make package SOURCE_DIR= SIGN_IDENTITY='$identity' DIST='$out'"
-# Windows (experimental), for an app with a Windows installer beside its
-# install.sh; its install test is the release workflow's (it needs Windows).
 installer_ps1="$(dirname "$installer")/install.ps1"
 if [[ -f $installer_ps1 ]]; then
   timed "package: windows amd64" "make package-windows SOURCE_DIR= INSTALL_PS1='$installer_ps1' DIST='$out'"
@@ -103,9 +68,6 @@ fi
 
 zip=$(find "$out" -name "*-$version-macos.zip")
 [[ -n $zip ]] || die "no $version macOS artifact in $out (is the build's version $version?)"
-# The same signer as the previous release: macOS keeps the permissions granted
-# to the app (Calendars, Input Monitoring…) across an update only when its
-# designated requirement (its identifier and signing certificate) is the same.
 designated() { codesign -dr - "$1" 2>&1 | sed -n 's/^designated => //p'; }
 previous=$(gh release view -R "$repo" --json tagName --jq .tagName 2>/dev/null || true)
 if [[ -n $previous ]]; then

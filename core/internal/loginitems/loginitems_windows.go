@@ -22,15 +22,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/winproc"
 )
 
-// On Windows, login items are values under the user's Run key, which the
-// installer (install-app.ps1) writes: the tray, and the scheduler (`login-items
-// start`, which starts the daemon detached, with no window). Starting at login
-// is whether Windows' StartupApproved list (Task Manager's Startup apps)
-// has the value turned off. The scheduler is the daemon holding the daemon
-// lock; it runs while its named stop event exists, and is stopped through
-// it, else by its PID file.
-
-// Labels are the tray's and the scheduler's Run values.
 func Labels() map[string]string {
 	return map[string]string{"ui": product.Command + "-tray", "scheduler": product.Command + "-scheduler"}
 }
@@ -40,14 +31,10 @@ const (
 	approvedKeyPath = `Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run`
 )
 
-// runEntries are the user's Run values and whether each starts (tests
-// replace it: they never touch the registry).
 var runEntries runKey = registryRun{}
 
 type runKey interface {
-	// installed is whether the Run value name exists.
 	installed(name string) bool
-	// approved is whether Windows starts it at login (not turned off).
 	approved(name string) bool
 	setApproved(name string, on bool) error
 }
@@ -64,8 +51,6 @@ func (registryRun) installed(name string) bool {
 	return err == nil
 }
 
-// approved: StartupApproved holds a value only for items toggled in Task
-// Manager or Settings; its first byte is even when on (2, 6), odd when off.
 func (registryRun) approved(name string) bool {
 	k, err := registry.OpenKey(registry.CURRENT_USER, approvedKeyPath, registry.QUERY_VALUE)
 	if err != nil {
@@ -85,7 +70,7 @@ func (registryRun) setApproved(name string, on bool) error {
 		return err
 	}
 	defer func() { _ = k.Close() }()
-	b := make([]byte, 12) // a flag, then when it was turned off (a FILETIME)
+	b := make([]byte, 12)
 	b[0] = 2
 	if !on {
 		b[0] = 3
@@ -98,7 +83,6 @@ func (registryRun) setApproved(name string, on bool) error {
 	return k.SetBinaryValue(name, b)
 }
 
-// List is whether each item is installed, and starts at login.
 func List(labels map[string]string) ([]LoginItem, error) {
 	var items []LoginItem
 	for name, label := range labels {
@@ -110,12 +94,11 @@ func List(labels map[string]string) ([]LoginItem, error) {
 	return items, nil
 }
 
-// Set turns starting at login on or off for every installed item.
 func Set(labels map[string]string, on bool) error {
 	var errs []error
 	for _, label := range labels {
 		if !runEntries.installed(label) {
-			continue // not installed (install the app first): nothing starts it
+			continue
 		}
 		if err := runEntries.setApproved(label, on); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", label, err))
@@ -124,14 +107,10 @@ func Set(labels map[string]string, on bool) error {
 	return errors.Join(errs...)
 }
 
-// UIName is what the frontend is called here.
 const UIName = "tray app"
 
-// frontendExecutables are the tray and its windows app, beside the core.
 var frontendExecutables = []string{"autonomator-tray.exe", "autonomator-windows.exe"}
 
-// schedulerData is the default config's data folder, where the scheduler
-// started at login keeps its lock, PID file and log.
 func schedulerData() (string, error) {
 	cfg, err := config.DefaultPath()
 	if err != nil {
@@ -140,32 +119,21 @@ func schedulerData() (string, error) {
 	return filepath.Dir(cfg), nil
 }
 
-// SchedulerLog is the log the scheduler started by `login-items start`
-// writes, in dataDir.
 func SchedulerLog(dataDir string) string { return filepath.Join(dataDir, "scheduler.log") }
 
-// SchedulerPIDFile is where the daemon using dataDir writes its PID.
 func SchedulerPIDFile(dataDir string) string { return filepath.Join(dataDir, "scheduler.pid") }
 
-// StopEventName is the named event that stops the daemon holding the lock
-// at lockPath (one per data folder).
 func StopEventName(lockPath string) string {
 	sum := sha256.Sum256([]byte(strings.ToLower(filepath.Clean(lockPath))))
 	return `Local\` + product.BundleID() + ".Scheduler.Stop." + hex.EncodeToString(sum[:8])
 }
 
-// daemonLock is the daemon's lock in dataDir (engine.Layout.DaemonLock).
 func daemonLock(dataDir string) string { return filepath.Join(dataDir, "daemon.lock") }
 
-// startLock is held while the scheduler is being started, so two starts at
-// once (the scheduler's and the tray's Run values, at login) start one.
 func startLock(dataDir string) string { return filepath.Join(dataDir, "scheduler-start.lock") }
 
-// WritePID writes this process's PID to the PID file at path.
 func WritePID(path string) error { return os.WriteFile(path, []byte(strconv.Itoa(os.Getpid())), 0o600) }
 
-// RemovePID removes the PID file at path if it's this process's, never
-// another daemon's.
 func RemovePID(path string) {
 	if pid, err := readPID(path); err == nil && pid == uint32(os.Getpid()) {
 		_ = os.Remove(path)
@@ -181,23 +149,12 @@ func readPID(path string) (uint32, error) {
 	return uint32(pid), err
 }
 
-// scheduler is what starting and stopping the daemon does outside the
-// app's files (tests replace it: they never start a daemon or end a
-// process).
 var scheduler schedulerOS = winScheduler{}
 
 type schedulerOS interface {
-	// up is whether a daemon runs for the lock at lock: its stop event exists
-	// (the daemon holds it open from before it takes the lock until after
-	// it lets go). Asking never takes the lock, which would stop a daemon
-	// taking it at that moment.
 	up(lock string) bool
-	// spawn starts `daemon` detached, with no window, its output appended to
-	// the scheduler's log in dataDir.
 	spawn(dataDir string) error
-	// ask sets the stop event of the daemon for lock (false: there's none).
 	ask(lock string) bool
-	// end ends the daemon pid, and what it started (its runs).
 	end(pid uint32) error
 }
 
@@ -209,11 +166,8 @@ func isSchedulerRunning(string) (bool, error) {
 	return scheduler.up(daemonLock(data)), nil
 }
 
-// schedulerWait is how long starting and stopping wait for the daemon.
 var schedulerWait = 15 * time.Second
 
-// waitUp waits until the daemon for lock runs (or doesn't), up to
-// schedulerWait.
 func waitUp(lock string, up bool) bool {
 	for deadline := time.Now().Add(schedulerWait); ; {
 		if scheduler.up(lock) == up {
@@ -226,8 +180,6 @@ func waitUp(lock string, up bool) bool {
 	}
 }
 
-// startScheduler starts the daemon, one start at a time: one started
-// meanwhile is left running.
 func startScheduler(string) error {
 	data, err := schedulerData()
 	if err != nil {
@@ -254,9 +206,6 @@ func startScheduler(string) error {
 	return nil
 }
 
-// stopScheduler asks the daemon to stop (its stop event), so its runs
-// record how they ended; one still running after schedulerWait is ended by
-// the PID it wrote, with what it started.
 func stopScheduler(string) error {
 	data, err := schedulerData()
 	if err != nil {
@@ -308,9 +257,6 @@ func (winScheduler) ask(lock string) bool {
 	return windows.SetEvent(ev) == nil
 }
 
-// end ends the daemon pid, once it's known to be this app's (its executable
-// is this one, or this one put aside by an update: <name>.exe.old-<n>), and
-// every process it started since it started.
 func (winScheduler) end(pid uint32) error {
 	exe, err := os.Executable()
 	if err != nil {
@@ -328,8 +274,6 @@ func (winScheduler) end(pid uint32) error {
 	return nil
 }
 
-// stopFrontends ends the tray and the windows it opened, running from dir,
-// except the processes spared.
 func stopFrontends(_, dir string, spare []int) (bool, error) {
 	stopped := false
 	for i, name := range frontendExecutables {

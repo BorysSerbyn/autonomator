@@ -7,14 +7,8 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
-// loginShellPath: Windows has no login shell; the PATH a new terminal would
-// get is the registry's (RegistryPath), which a process started at login
-// may not have yet (a tool installed since).
 func loginShellPath() (string, error) { return RegistryPath(), nil }
 
-// RegistryPath is the PATH a new process gets on Windows: the system's PATH
-// then the user's, as the registry has them, with their %variables%
-// expanded. Where neither can be read, it's this process's.
 func RegistryPath() string {
 	var parts []string
 	for _, k := range []struct {
@@ -34,7 +28,6 @@ func RegistryPath() string {
 	return strings.Join(parts, string(os.PathListSeparator))
 }
 
-// registryValue is a string value, expanded, or "" when it can't be read.
 func registryValue(root registry.Key, path, name string) string {
 	k, err := registry.OpenKey(root, path, registry.QUERY_VALUE)
 	if err != nil {

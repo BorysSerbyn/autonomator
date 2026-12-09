@@ -1,7 +1,5 @@
 //go:build !linux && !windows
 
-// autonomator-tray is the Linux tray of an app built on autonomator
-// (macOS has autonomator-ui).
 package main
 
 import (

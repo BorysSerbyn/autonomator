@@ -2,10 +2,6 @@ import AutonomatorUICore
 import Combine
 import SwiftUI
 
-/// One routine as its window shows it: `routines show`, its entry in run
-/// status, its settings, schedule, runs, memories and trust review, all as the
-/// core gives them. Every change goes through the CLI, then what changed is
-/// re-read.
 @MainActor
 final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
     enum Tab: String, CaseIterable, Identifiable {
@@ -23,47 +19,30 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
     @Published var loadError: String?
     @Published var status: RunStatus?
     @Published var settings: [SettingState] = []
-    /// The core's message for each setting it refused a value for.
     @Published var errors: [String: String] = [:]
-    /// The current schedule described (`schedule describe`).
     @Published var schedule: ScheduleInfo?
     @Published var runs: [RunSummary]?
     @Published var runsError: String?
-    /// Runs in full, read when first opened.
     @Published var runEntries: [String: RunEntry] = [:]
     @Published var runErrors: [String: String] = [:]
     @Published var openRuns: Set<String> = []
-    /// A run to bring into view in the Runs tab (from a notification), until it is.
     @Published var shownRun: String?
     @Published var memories: [Memory]?
     @Published var memoryError: String?
     @Published var trustReview: TrustReview?
     @Published var trustError: String?
     @Published var accessOpen = false
-    /// Turning it on: its one review and confirm.
     let turnOn: TurnOn
-    /// Grant… for the permissions it needs that aren't allowed.
     let granter: PermissionGranter
-    /// Export Logs… and Report a Bug….
     let bugReport: BugReport
-    /// Its detail is read again now and then while a permission it needs
-    /// isn't allowed, so it turns allowed by itself.
     private var watchingPermissions = false
-    /// The sign-in waiting for me in the browser (`auth login <name>
-    /// --browser`): its name.
     @Published var signingIn: String?
     @Published var signInError: String?
-    /// Why the last control (run, stop, pause, delete) failed.
     @Published var actionError: String?
-    /// A control is waiting for the core.
-    /// The control waiting for its command, or for its state to show.
     let pending: PendingAction
     private var pendingChanges: AnyCancellable?
     var working: Bool { pending.busy }
-    /// Called once the routine is deleted (its window closes).
     var onDeleted: () -> Void = {}
-    /// Opened to turn it on (from the menu, a reason, a list's Turn On…):
-    /// the review shows once it's read, if it needs turning on.
     var reviewWhenLoaded = false
     let resolve: Resolve
     var resolveWhenLoaded = false
@@ -89,18 +68,13 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
         granter.asked = { [weak self] in self?.loadDetail() }
     }
 
-    /// Its entry in run status (health, summary, last and next run, problem).
     var entry: RoutineStatus? { status?.routine(name) }
-    /// The schedule setting (type cron), shown with the picker, not as a row.
     var scheduleSetting: SettingState? { settings.first { $0._type == .cron } }
     var otherSettings: [SettingState] { settings.filter { $0._type != .cron } }
-    /// A run in progress or waiting for its turn: Stop replaces Run Now.
     var running: Bool {
         catchingUp != nil || [.running, .queued].contains((entry?.lastRun ?? detail?.lastRun)?.outcome)
     }
-    /// A program: only LLM routines have memories.
     var isProgram: Bool { detail?.isProgram ?? false }
-    /// The tabs it has.
     var tabs: [Tab] { Tab.allCases.filter { $0 != .memories || !isProgram } }
 
     func can(_ action: String) -> Bool { detail?.can(action) ?? false }
@@ -109,7 +83,6 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
     var catchingUp: CatchingUp? { entry != nil ? entry?.catchingUp : detail?.catchingUp }
     var health: String? { detail?.shownHealth(entry) ?? entry?.health }
     var summary: String? { detail?.shownSummary(entry) ?? entry?.summary }
-    /// Whether its dot pulses: a run of it is going.
     var pulsing: Bool { detail?.shownRunning(entry) ?? (entry?.running == true) }
 
     func load() {
@@ -117,8 +90,6 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
         loadRuns()
     }
 
-    /// A new run status: when this routine's entry in it changed (a run, it
-    /// turned on or off elsewhere), its runs and detail are re-read.
     func update(_ status: RunStatus?) {
         defer { pending.settle() }
         let before = entry
@@ -131,15 +102,12 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
         }
     }
 
-    /// Reads its detail again every few seconds while a permission it needs
-    /// isn't allowed (the scheduler records it within a pass).
     private func watchPermissions() {
         guard !watchingPermissions else { return }
         watchingPermissions = true
         Task { [weak self] in
             while true {
                 try? await Task.sleep(for: .seconds(3))
-                // A window closed meanwhile is let go: it's held only weakly.
                 guard let self else { return }
                 guard !(self.detail?.permissions ?? []).blocking.isEmpty else {
                     self.watchingPermissions = false
@@ -203,7 +171,6 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
             case .success(let list):
                 runs = list
                 runsError = nil
-                // The latest run starts open: its output is what's usually wanted.
                 if !openedLatestRun, let latest = list.first {
                     openedLatestRun = true
                     openRun(latest.id)
@@ -220,7 +187,6 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
         }
     }
 
-    /// Shows one run: the Runs tab, with that run open and in view.
     func showRun(_ id: String) {
         tab = .runs
         openRun(id)
@@ -247,11 +213,6 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
         }
     }
 
-    // MARK: Controls
-
-    /// Run Now: "Starting…" until run status says it runs (or a run that
-    /// started has ended already); a dry run, which run status doesn't
-    /// follow, until it's started.
     func runNow(dryRun: Bool) {
         let before = entry?.lastRun?.startedAt
         let started: (@MainActor () -> Bool)? =
@@ -263,7 +224,6 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
         }
     }
 
-    /// Stop: "Stopping…" until it no longer runs.
     func stop() {
         let stopped: @MainActor () -> Bool = { [weak self] in !(self?.running ?? false) }
         control("stop", "Stopping…", until: stopped) { [name] in $0.stop(name).map { _ in () } }
@@ -280,10 +240,6 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
         control("delete", "Deleting…", { [name] in $0.deleteRoutine(name).map { _ in () } }, then: { self.onDeleted() })
     }
 
-    /// Runs a control's command (`action`, its button saying `label`
-    /// meanwhile), then `then`; it stays pending until `until` shows in its
-    /// state (nil: until the command returns), at most PendingAction's
-    /// timeout. Its failure shows as `actionError`.
     private func control(
         _ action: String, _ label: String, until: (@MainActor () -> Bool)? = nil,
         _ work: @escaping @Sendable (CLI) -> Result<Void, CLI.Failure>, then: @escaping () -> Void = {}
@@ -297,8 +253,6 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
             if failure == nil { then() }
         }
     }
-
-    // MARK: Settings
 
     func set(_ key: String, _ text: String) {
         apply(key) { $0.setSetting(key, text) }
@@ -321,8 +275,6 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
         }
     }
 
-    // MARK: Memories
-
     func loadMemories() {
         Task {
             switch await cli.background({ [name] in $0.memories(name) }) {
@@ -332,7 +284,6 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
         }
     }
 
-    /// Adds a memory; true when the core took it (the field then clears).
     func addMemory(_ text: String) async -> Bool {
         let result = await cli.background { [name] in $0.addMemory(text, routine: name) }
         switch result {
@@ -357,8 +308,6 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
         }
     }
 
-    // MARK: Trust
-
     func toggleAccess() {
         withAnimation(.easeInOut(duration: 0.18)) { accessOpen.toggle() }
         if accessOpen, trustReview == nil, can("turn-on") { loadTrust() }
@@ -376,9 +325,6 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
         }
     }
 
-    /// Signs in where the review (or a program's secrets) says: the core
-    /// opens a page in the browser to enter them, as setup's sign-in step
-    /// does. Then what's stored, and the review, are read again.
     func signIn(_ signInName: String) {
         signingIn = signInName
         Task {
@@ -390,7 +336,5 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
         }
     }
 
-    /// Turn On: at once when there's nothing to trust, else its review, in a
-    /// sheet, read afresh.
     func startTurnOn() { turnOn.start() }
 }

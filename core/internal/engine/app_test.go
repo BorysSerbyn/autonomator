@@ -78,8 +78,6 @@ func TestPluginConfigIsStrict(t *testing.T) {
 	}
 }
 
-// Plugin sessions opened for a run know it; sessions a plugin opens to
-// another plugin don't (they're not part of the run).
 func TestRunReach(t *testing.T) {
 	seen := map[string]string{}
 	var mu sync.Mutex
@@ -145,11 +143,10 @@ func TestRoutineEnvironmentRules(t *testing.T) {
 	}
 }
 
-// A routine's servers include those its plugins connect to.
 func TestServersFollowPlugins(t *testing.T) {
 	a := &App{Plugins: &plugins.Set{List: []pluginapi.Plugin{
 		{Name: "reader", InProcess: &pluginapi.InProcess{Uses: func(pluginapi.Host) []string { return []string{"source"} }}},
-		{Name: "source", InProcess: &pluginapi.InProcess{Uses: func(pluginapi.Host) []string { return []string{"reader"} }}}, // cycles end
+		{Name: "source", InProcess: &pluginapi.InProcess{Uses: func(pluginapi.Host) []string { return []string{"reader"} }}},
 	}}}
 	got := a.Servers(routines.Routine{Servers: []string{"remote", "reader"}})
 	if want := []string{"remote", "reader", "source"}; !slices.Equal(got, want) {

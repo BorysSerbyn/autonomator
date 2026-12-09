@@ -8,10 +8,6 @@ import (
 	"time"
 )
 
-// Decide installs the newer release as soon as nothing is running, and says
-// why not otherwise; nothing else (a run due soon, a release just out, the
-// app in use, a computer just woken) holds it back. It checks every
-// CheckEvery whether or not updates are on.
 func TestDecide(t *testing.T) {
 	now := time.Date(2026, 11, 23, 12, 0, 0, 0, time.Local)
 	ago := func(d time.Duration) *time.Time { t := now.Add(-d); return &t }
@@ -69,7 +65,6 @@ func TestDecide(t *testing.T) {
 	}
 }
 
-// A check records what it found; a failed check keeps the last answer.
 func TestRecordCheck(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "update-auto.json")
 	t0 := time.Date(2026, 11, 23, 12, 0, 0, 0, time.UTC)

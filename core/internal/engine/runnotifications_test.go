@@ -11,10 +11,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-// A plugin's notice is the app's notification about the run: refused
-// without a title, a body to acknowledge, or with a link that isn't http(s);
-// one to acknowledge is in run status (so health is attention) until it's
-// acknowledged.
 func TestRunNotification(t *testing.T) {
 	files := LayoutOf(filepath.Join(t.TempDir(), "config.yaml"))
 	a := &App{Layout: files}
@@ -58,9 +54,6 @@ func TestRunNotification(t *testing.T) {
 	}
 }
 
-// Open (a click) acknowledges one that waits, so health drops from
-// attention; one that doesn't wait, or was acknowledged already, is left
-// as it is.
 func TestOpenAcknowledges(t *testing.T) {
 	files := LayoutOf(filepath.Join(t.TempDir(), "config.yaml"))
 	a := &App{Layout: files}

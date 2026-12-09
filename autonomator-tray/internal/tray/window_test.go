@@ -9,9 +9,6 @@ import (
 	"time"
 )
 
-// The terminal is $TERMINAL, else the first installed of
-// xdg-terminal-exec, x-terminal-emulator, ptyxis, kgx, gnome-terminal,
-// konsole, xfce4-terminal and xterm, each with its way of running a command.
 func TestTheTerminalFallbackOrder(t *testing.T) {
 	command := []string{"/opt/acme/bin/acme-auto", "setup"}
 	shell := []string{"sh", "-c", keepOpen, "/opt/acme/bin/acme-auto", "setup"}
@@ -61,7 +58,6 @@ func TestTheTerminalFallbackOrder(t *testing.T) {
 	}
 }
 
-// Each window is its CLI command in the terminal for now.
 func TestWindowsAreTheirCommands(t *testing.T) {
 	for w, want := range map[Window][]string{
 		{Kind: SetupWindow}:                                       {"setup"},
@@ -85,8 +81,6 @@ func TestWindowsAreTheirCommands(t *testing.T) {
 	}
 }
 
-// windowsApp writes a stand-in windows app beside a CLI, running body, and
-// returns the CLI's path.
 func windowsApp(t *testing.T, body string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -105,8 +99,6 @@ func display(k string) string {
 	return ""
 }
 
-// Every window opens in the windows app beside the CLI, given a display;
-// no display or no windows app: the terminal.
 func TestWindowsOpenInTheWindowsAppWhereItHasThem(t *testing.T) {
 	cliPath := windowsApp(t, "exit 0\n")
 	app := filepath.Join(filepath.Dir(cliPath), WindowsApp)
@@ -146,9 +138,6 @@ func TestWindowsOpenInTheWindowsAppWhereItHasThem(t *testing.T) {
 	}
 }
 
-// A windows app that fails as it starts (no OpenGL, a display that won't
-// open) has its window opened in the terminal; one that runs, or that
-// handed the window to one already open (exit 0), doesn't.
 func TestAWindowsAppThatFailsFallsBackToTheTerminal(t *testing.T) {
 	for _, c := range []struct {
 		name     string
@@ -179,7 +168,6 @@ func TestAWindowsAppThatFailsFallsBackToTheTerminal(t *testing.T) {
 			}
 		}
 	}
-	// Without the windows app, the terminal at once.
 	called := false
 	if err := openWindow(display, windowsApp(t, ""), Window{Kind: SettingsWindow}, func() error { called = true; return ErrNoTerminal }); !errors.Is(err, ErrNoTerminal) || !called {
 		t.Errorf("no windows app: %v %v", err, called)

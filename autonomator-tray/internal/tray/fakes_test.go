@@ -13,9 +13,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 )
 
-// fakeCLI is a stand-in for the app's CLI: a shell script that logs each
-// command it's given and answers from files in its folder (answers/<the
-// command, spaces as _>), as the core would.
 type fakeCLI struct {
 	t   *testing.T
 	dir string
@@ -43,7 +40,6 @@ exit 0
 	return &fakeCLI{t: t, dir: dir, cli: cli.CLI{Path: path, Command: "acme-auto"}}
 }
 
-// answer sets what a command prints.
 func (f *fakeCLI) answer(command, output string) {
 	f.t.Helper()
 	if err := os.WriteFile(filepath.Join(f.dir, "answers", strings.ReplaceAll(command, " ", "_")), []byte(output), 0o644); err != nil {
@@ -51,12 +47,10 @@ func (f *fakeCLI) answer(command, output string) {
 	}
 }
 
-// fail makes a command fail, printing the core's error object.
 func (f *fakeCLI) fail(command, message string) {
 	f.answer(command+".fail", `{"error": "`+message+`"}`)
 }
 
-// ran are the commands run so far.
 func (f *fakeCLI) ran() []string {
 	b, _ := os.ReadFile(filepath.Join(f.dir, "log"))
 	return strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
@@ -71,12 +65,11 @@ func (f *fakeCLI) hasRun(command string) bool {
 	return false
 }
 
-// fakeNotifications is the desktop's notifications service, recording notes.
 type fakeNotifications struct {
 	mu     sync.Mutex
 	notes  map[uint32]Note
 	next   uint32
-	refuse map[string]bool // summaries it fails to show
+	refuse map[string]bool
 	canAsk bool
 }
 
@@ -97,7 +90,6 @@ func (f *fakeNotifications) Notify(n Note) (uint32, error) {
 
 func (f *fakeNotifications) CanAsk() bool { return f.canAsk }
 
-// find is the ID of the note with this summary (0: none).
 func (f *fakeNotifications) find(summary string) uint32 {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -121,7 +113,6 @@ func (f *fakeNotifications) note(id uint32) Note {
 	return f.notes[id]
 }
 
-// windows records the windows opened.
 type windows struct {
 	mu     sync.Mutex
 	opened []Window
@@ -146,7 +137,6 @@ func (w *windows) has(win Window) bool {
 	return false
 }
 
-// fakeView records what the tray shows.
 type fakeView struct {
 	mu    sync.Mutex
 	icons []Frame
@@ -179,7 +169,6 @@ func (v *fakeView) last() (Frame, []MenuItem, int, int) {
 	return f, m, len(v.icons), len(v.menus)
 }
 
-// eventually waits for cond, failing after a few seconds.
 func eventually(t *testing.T, what string, cond func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
@@ -191,7 +180,6 @@ func eventually(t *testing.T, what string, cond func() bool) {
 	}
 }
 
-// newTray is a tray for the fake CLI, with fake desktop services.
 func newTray(t *testing.T, f *fakeCLI) (*Tray, *fakeView, *fakeNotifications, *windows) {
 	t.Helper()
 	v, n, w := &fakeView{}, newFakeNotifications(), &windows{}

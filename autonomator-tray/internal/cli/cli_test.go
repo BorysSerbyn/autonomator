@@ -12,7 +12,6 @@ import (
 	"time"
 )
 
-// fake writes a stand-in for the app's CLI: a shell script running body.
 func fake(t *testing.T, body string) CLI {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "acme-auto")
@@ -22,8 +21,6 @@ func fake(t *testing.T, body string) CLI {
 	return CLI{Path: path, Command: "acme-auto"}
 }
 
-// A failure is the core's error object (after what it printed first), else
-// its stderr without "Error: ".
 func TestFailuresAreTheCoresWords(t *testing.T) {
 	c := fake(t, `case $1 in
   json) echo '{"error": "no such run"}'; echo "Error: no such run" >&2; exit 1 ;;
@@ -43,8 +40,6 @@ esac`)
 	}
 }
 
-// A command that hangs is given up on, saying so, so whatever waits for it
-// (the next notifications, the next update check) isn't held up for good.
 func TestAHungCommandTimesOut(t *testing.T) {
 	orig := Timeout
 	Timeout = 200 * time.Millisecond
@@ -97,8 +92,6 @@ esac`)
 	}
 }
 
-// The windows' calls run the commands autonomator-ui's Setup and Settings
-// windows run.
 func TestWindowCallsRunTheCommandsAutonomatorUIRuns(t *testing.T) {
 	log := filepath.Join(t.TempDir(), "log")
 	c := fake(t, `echo "$*" >> '`+log+`'
@@ -150,8 +143,6 @@ esac`)
 	}
 }
 
-// The hook and watcher windows' calls run the commands autonomator-ui's run;
-// firing a hook waits for its run, past Timeout.
 func TestHookCallsRunTheCommandsAutonomatorUIRuns(t *testing.T) {
 	orig := Timeout
 	Timeout = 2 * time.Second
@@ -197,9 +188,6 @@ esac`)
 	}
 }
 
-// Export Logs… and Report a Bug… run `logs` and `report` under routines or
-// hooks; the title and description are each one argument, even one
-// starting with "-"; what the core answers is decoded.
 func TestLogsAndReportCalls(t *testing.T) {
 	log := filepath.Join(t.TempDir(), "log")
 	c := fake(t, `for a in "$@"; do printf '[%s]' "$a" >> '`+log+`'; done; echo >> '`+log+`'
@@ -229,8 +217,6 @@ esac`)
 	}
 }
 
-// Run status keeps hooks apart from routines; a reason or a click about a
-// hook says so; a hook's run has its events, whose data is plain text.
 func TestHooksInWhatTheCoreSays(t *testing.T) {
 	s := ParseStatus([]byte(`{"schemaVersion":2,"updatedAt":"2026-11-22T14:55:10Z","health":"error","busy":false,
 		"routines":[{"name":"standup","enabled":true}],
@@ -251,8 +237,6 @@ func TestHooksInWhatTheCoreSays(t *testing.T) {
 	}
 }
 
-// Signing in waits for the browser as long as it takes: Timeout doesn't
-// stop it.
 func TestSigningInHasNoTimeLimit(t *testing.T) {
 	orig := Timeout
 	Timeout = 100 * time.Millisecond
@@ -280,7 +264,6 @@ func TestParseStatus(t *testing.T) {
 	}
 }
 
-// Follow passes on each line, and starts the watch again when it ends.
 func TestFollowRestartsTheWatch(t *testing.T) {
 	saved := RestartDelay
 	RestartDelay = 10 * time.Millisecond
@@ -316,8 +299,6 @@ echo 'garbage'
 	}
 }
 
-// The tray's types read the core's JSON by the names contracts/ gives it:
-// each field is a property of the command's output schema.
 func TestTypesMatchTheContracts(t *testing.T) {
 	for schema, v := range map[string]any{
 		"status.schema.json":              RunStatus{},
@@ -392,7 +373,7 @@ func checkFields(t *testing.T, where string, typ reflect.Type, node map[string]a
 	for i := range typ.NumField() {
 		f := typ.Field(i)
 		if f.Anonymous {
-			checkFields(t, where, f.Type, node) // its fields are the struct's own
+			checkFields(t, where, f.Type, node)
 			continue
 		}
 		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
@@ -405,8 +386,6 @@ func checkFields(t *testing.T, where string, typ reflect.Type, node map[string]a
 	}
 }
 
-// Grant… asks through `permissions request`; a permission's words come
-// from what the core says, and unknown or unsupported ones never block.
 func TestPermissions(t *testing.T) {
 	log := filepath.Join(t.TempDir(), "log")
 	c := fake(t, `echo "$*" >> '`+log+`'

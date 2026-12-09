@@ -8,7 +8,6 @@ import (
 	"runtime"
 )
 
-// AssetName: there are no releases for this OS.
 func AssetName(string) (string, error) {
 	return "", errors.New("there are no prebuilt releases for " + runtime.GOOS)
 }

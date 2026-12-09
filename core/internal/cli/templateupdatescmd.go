@@ -12,12 +12,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
-// SkipOutput is `templates skip --json`.
 type SkipOutput struct {
 	Skipped []string `json:"skipped"`
 }
 
-// OverrideOutput is `templates override --json`.
 type OverrideOutput struct {
 	Overridden []engine.Overridden `json:"overridden"`
 }
@@ -78,7 +76,6 @@ func newTemplatesOutdatedCmd() *cobra.Command {
 	return cmd
 }
 
-// pickUpdates is names, or with all every update offered that can be taken.
 func pickUpdates(a *engine.App, names []string, all bool) ([]string, error) {
 	switch {
 	case all && len(names) > 0:

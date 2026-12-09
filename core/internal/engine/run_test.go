@@ -19,8 +19,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
-// Queued routines take turns, shown as queued while they wait; a parallel
-// routine runs meanwhile.
 func TestQueueAndParallel(t *testing.T) {
 	gate := make(chan struct{})
 	a, set := enginetest.Fixture(t, map[string]string{"first": "queue", "second": "queue", "side": "parallel"},
@@ -56,8 +54,6 @@ func TestQueueAndParallel(t *testing.T) {
 	}
 }
 
-// A scheduled run that only gets its turn after its occurrence went stale (waiting
-// behind a run elsewhere) is recorded as missed, not run late.
 func TestStaleAfterWaiting(t *testing.T) {
 	gate := make(chan struct{})
 	a, set := enginetest.Fixture(t, map[string]string{"manual": "queue", "sched": "queue"}, map[string]chan struct{}{"manual": gate})
@@ -83,7 +79,6 @@ func TestStaleAfterWaiting(t *testing.T) {
 	}
 }
 
-// A cancelled run (the scheduler stopping) says so in plain words.
 func TestInterruptedReason(t *testing.T) {
 	gate := make(chan struct{})
 	defer close(gate)
@@ -105,9 +100,6 @@ func TestInterruptedReason(t *testing.T) {
 	}
 }
 
-// A cancelled run whose backend ends with an error of its own (an agent CLI
-// killed with it: "signal: killed") is interrupted too, not a failure in the
-// backend's words.
 func TestInterruptedWhateverTheBackendSays(t *testing.T) {
 	gate := make(chan struct{})
 	defer close(gate)
@@ -130,7 +122,6 @@ func TestInterruptedWhateverTheBackendSays(t *testing.T) {
 	}
 }
 
-// The llm.backend setting offers exactly the registered backends.
 func TestBackendSettingMatchesRegistry(t *testing.T) {
 	def, ok := settings.Lookup("llm.backend")
 	if !ok {
@@ -143,7 +134,6 @@ func TestBackendSettingMatchesRegistry(t *testing.T) {
 	}
 }
 
-// failingBackend fails every run.
 type failingBackend struct{}
 
 func (failingBackend) Name() string { return "fake" }
@@ -235,9 +225,6 @@ func TestTurningRedForAnyReason(t *testing.T) {
 	}
 }
 
-// A routine that saves its sessions without a folder works in a folder of its
-// own that's kept, recorded with the run: its session resumes from there.
-// Turning saving off again doesn't change what it was trusted with.
 func TestSessionWithoutFolder(t *testing.T) {
 	a, set := enginetest.Fixture(t, map[string]string{"sweep": "queue"}, nil)
 	r, _ := set.Find("sweep")
@@ -268,9 +255,6 @@ func TestSessionWithoutFolder(t *testing.T) {
 	}
 }
 
-// A backend whose CLI picks the session ID (as codex does) gets none from the
-// app; the ID it reports is recorded with the run, and so is the backend
-// that resumes it.
 func TestBackendPicksSessionID(t *testing.T) {
 	a, set := enginetest.Fixture(t, map[string]string{"sweep": "queue"}, nil)
 	r, _ := set.Find("sweep")
@@ -292,7 +276,6 @@ func TestBackendPicksSessionID(t *testing.T) {
 		t.Errorf("history: %+v", list)
 	}
 
-	// A dry run keeps no session, whoever would pick its ID.
 	if _, err := a.Execute(context.Background(), set, r, engine.RunOptions{DryRun: true}); err != nil {
 		t.Fatal(err)
 	}
@@ -301,7 +284,6 @@ func TestBackendPicksSessionID(t *testing.T) {
 	}
 }
 
-// failsOnce is a backend whose first run fails as a dropped connection does.
 type failsOnce struct {
 	enginetest.Backend
 	runs int
@@ -315,8 +297,6 @@ func (b *failsOnce) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 	return b.Backend.Run(ctx, j)
 }
 
-// A run the computer's sleep cut off runs again, once, and is recorded as how
-// the second attempt ended; without the sleep, the failure stands.
 func TestRunCutOffBySleepRunsAgain(t *testing.T) {
 	for _, sleep := range []bool{true, false} {
 		t.Run(map[bool]string{true: "slept", false: "awake"}[sleep], func(t *testing.T) {

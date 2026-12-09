@@ -7,9 +7,6 @@ import (
 	"testing"
 )
 
-// tree lays out a packaged Linux tree for an app: bin/<command>,
-// bin/autonomator-tray and share/<folder>/{install.env,tray/}. It returns the
-// tray's path.
 func tree(t *testing.T, root, folder, command, env string) string {
 	t.Helper()
 	share := filepath.Join(root, "share", folder)
@@ -32,8 +29,6 @@ func write(t *testing.T, path, body string, mode os.FileMode) {
 	}
 }
 
-// Any app built on the engine: its names come from its package, never the
-// tray's.
 func TestDiscoverNamesTheAppFromItsPackage(t *testing.T) {
 	root := t.TempDir()
 	exe := tree(t, root, "acme-autonomator", "acme-auto",
@@ -73,7 +68,6 @@ func TestDiscoverRefusesWhatIsntAnApp(t *testing.T) {
 	})
 }
 
-// A share folder given outright (development) is used as is.
 func TestDiscoverInAGivenFolder(t *testing.T) {
 	root := t.TempDir()
 	exe := tree(t, root, "f", "cmd", "NAME=N\nCOMMAND=cmd\n")

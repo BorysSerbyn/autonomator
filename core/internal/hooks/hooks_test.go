@@ -51,7 +51,6 @@ func TestParse(t *testing.T) {
 	if _, ok := keys["hooks.triage.schedule"]; ok {
 		t.Fatal("a hook has a schedule setting")
 	}
-	// Written dotted.
 	if h, err := Parse("triage", "x.prompt", "---\nautonomator.on.watcher: inbox\n---\nGo."); err != nil || h.On.Watcher != "inbox" || h.On.Type != "" {
 		t.Fatalf("dotted on: %+v %v", h, err)
 	}
@@ -60,7 +59,6 @@ func TestParse(t *testing.T) {
 	}
 }
 
-// A program hook declares the permissions its program needs.
 func TestParsePermissions(t *testing.T) {
 	h, err := Parse("h", DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: w}\npermissions: [accessibility]\n")
 	if err != nil || strings.Join(h.Program.Permissions, ",") != "accessibility" {
@@ -83,7 +81,6 @@ func TestParseRefuses(t *testing.T) {
 		"prompt bad batch":   {"x.prompt", "---\nautonomator.on: {watcher: w}\nautonomator.batch: often\n---\nGo.", "batch"},
 		"a bad permission":   {DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: w}\npermissions: [keys]\n", `unknown permission "keys"`},
 		"neither kind":       {"hook.txt", "Go.", "can't tell"},
-		// A prompt needs its plugins' permissions; it declares none.
 		"prompt permissions": {"x.prompt", "---\nautonomator.on: {watcher: w}\nautonomator.permissions: [notifications]\n---\nGo.", "has no autonomator.permissions"},
 	} {
 		if _, err := Parse("h", c.path, c.src); err == nil || !strings.Contains(err.Error(), c.want) {
@@ -126,8 +123,6 @@ func TestAddLoadDelete(t *testing.T) {
 	}
 }
 
-// An LLM hook must declare its outcome contract to be added; one already on
-// disk without one still loads (it's offered only done or failed).
 func TestAddRequiresAnOutcomeContract(t *testing.T) {
 	src := t.TempDir()
 	bare := filepath.Join(src, "bare.prompt")

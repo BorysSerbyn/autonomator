@@ -10,8 +10,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/signin"
 )
 
-// Forget forgets the credentials of the sign-in named name, if any
-// (signin.Set.Forget).
 func (a *App) Forget(name string, all bool) error {
 	signIns := a.SignIns()
 	if x, ok := signIns.Find(name); ok {
@@ -20,8 +18,6 @@ func (a *App) Forget(name string, all bool) error {
 	return nil
 }
 
-// SignIns is every name `auth login` takes: backends' keys, servers, and the
-// plugins, programs, hooks and watchers that declare secrets.
 func (a *App) SignIns() *signin.Set {
 	set := &signin.Set{Aliases: map[string]signin.SignIn{}, Elsewhere: map[string]string{}, Plugins: a.Plugins}
 	var out []signin.SignIn

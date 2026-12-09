@@ -9,9 +9,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
-// The Run values' names are said twice: here (Labels), and in the
-// Makefile's Windows install.env, which install-app.ps1 writes them by.
-// They must agree.
 func TestLabelsAreInstallEnvs(t *testing.T) {
 	b, err := os.ReadFile("../../../Makefile")
 	if err != nil {

@@ -19,47 +19,36 @@ import (
 	pwa "github.com/BorysSerbyn/autonomator/relay/web"
 )
 
-// Core is a core as its pages show it: its own health, never rolled up with another's.
 type Core struct {
-	Name  string
-	State string
-	// Health is ok, attention, error or none (the core's own), offline or incompatible.
+	Name     string
+	State    string
 	Health   string
 	Summary  string
 	Problem  string
 	LastSeen *time.Time
-	// About is its OS and app.
-	About   string
-	Reasons []Reason
-	// Hint says what the relay can't do about its reasons.
-	Hint string
-	// Running is whether one of its routines or hooks runs now.
-	Running bool
+	About    string
+	Reasons  []Reason
+	Hint     string
+	Running  bool
 }
 
-// Away is whether the relay can't read it: it's offline or incompatible.
 func (c Core) Away() bool { return c.State != session.Connected }
 
-// Reason is why a core's health is error or attention, linking to what it's about.
 type Reason struct {
 	Text, Health, Href string
 }
 
-// Row is a routine or a hook.
 type Row struct {
 	Name, Href string
-	// Kind is Prompt or Program.
-	Kind string
-	// When is its schedule, the event it runs on, or Paused.
-	When      string
-	Health    string
-	Summary   string
-	NextRunAt *time.Time
-	LastRun   *wire.LastRun
-	Running   bool
+	Kind       string
+	When       string
+	Health     string
+	Summary    string
+	NextRunAt  *time.Time
+	LastRun    *wire.LastRun
+	Running    bool
 }
 
-// dot is a health dot, pulsing while what it's for runs.
 type dot struct {
 	Health  string
 	Running bool
@@ -88,13 +77,11 @@ type page struct {
 	Runs     []wire.Run
 	Run      wire.RunDetail
 	Output   string
-	// Update is a newer relay's version, when one is released.
-	Update string
+	Update   string
 }
 
 var healthWords = map[string]string{"ok": "OK", "attention": "Attention", "error": "Error", "none": "Not running"}
 
-// dotLabels are what a health dot says to a screen reader.
 var dotLabels = map[string]string{"ok": "OK", "attention": "Needs attention", "error": "Error", "none": "Not running",
 	"offline": "Offline", "incompatible": "Incompatible", "stale": "Last known"}
 
@@ -145,7 +132,7 @@ func view(c keeper.Core) Core {
 	v.Running = v.Running && !v.Away() && alive
 	if v.Away() {
 		for i := range v.Reasons {
-			v.Reasons[i].Health = "stale" // as last known
+			v.Reasons[i].Health = "stale"
 		}
 	}
 	return v
@@ -175,7 +162,6 @@ func kind(k string) string {
 	return "Prompt"
 }
 
-// rows are a core's kept routines and hooks, each merged with its status.
 func rows(c keeper.Core) (routines, hooks []Row) {
 	for _, r := range c.Routines {
 		routines = append(routines, Row{Name: r.Name, Kind: kind(r.Kind), When: cmp.Or(r.ScheduleText, "By hand")})
@@ -189,7 +175,6 @@ func rows(c keeper.Core) (routines, hooks []Row) {
 	}
 	routines, hooks = merge(c.Name, routines, st.Routines, false), merge(c.Name, hooks, st.Hooks, true)
 	if c.State != session.Connected {
-		// As last known: no live health, and no next run as if it were current.
 		for _, list := range [][]Row{routines, hooks} {
 			for i := range list {
 				list[i].Health, list[i].Summary, list[i].NextRunAt, list[i].Running = "stale", "Last known", nil, false
@@ -241,7 +226,6 @@ func timeOf(v any) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-// short is a time in a list: the time today, the day this week, the date before.
 func short(v any) string {
 	t, ok := timeOf(v)
 	if !ok {
@@ -363,7 +347,6 @@ func (s *Server) core(w http.ResponseWriter, r *http.Request) {
 
 const askTimeout = 20 * time.Second
 
-// ask asks a core, answering the status to show when it fails.
 func (s *Server) ask(r *http.Request, command string, args map[string]any, out any) (int, error) {
 	ctx, cancel := context.WithTimeout(r.Context(), askTimeout)
 	defer cancel()
@@ -383,7 +366,6 @@ func (s *Server) ask(r *http.Request, command string, args map[string]any, out a
 	return http.StatusBadGateway, err
 }
 
-// runs shows a routine's or a hook's latest runs, asked of the core now.
 func (s *Server) runs(hook bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		c, ok := s.Cores.Core(r.PathValue("name"))

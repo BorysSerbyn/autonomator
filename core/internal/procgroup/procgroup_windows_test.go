@@ -15,8 +15,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/winproc"
 )
 
-// treeEnv makes this test binary a process that starts one more of itself
-// (printing its PID) and waits: a command with something it started.
 const treeEnv = "PROCGROUP_TEST_TREE"
 
 func TestMain(m *testing.M) {
@@ -47,8 +45,6 @@ func running(pid int) bool {
 	return r == uint32(windows.WAIT_TIMEOUT)
 }
 
-// startTree starts this test binary as a command (a group: New) that starts
-// one more of itself; the command and its child's PID.
 func startTree(t *testing.T) (*exec.Cmd, int) {
 	t.Helper()
 	cmd := exec.Command(os.Args[0], "-test.run=^$")
@@ -75,7 +71,6 @@ func startTree(t *testing.T) (*exec.Cmd, int) {
 	return cmd, child
 }
 
-// gone waits up to 5 seconds for process pid to end.
 func gone(pid int) bool {
 	for deadline := time.Now().Add(5 * time.Second); running(pid) && time.Now().Before(deadline); {
 		time.Sleep(50 * time.Millisecond)
@@ -83,7 +78,6 @@ func gone(pid int) bool {
 	return !running(pid)
 }
 
-// Killing a command ends what it started too.
 func TestSignalKillsTheTree(t *testing.T) {
 	cmd, child := startTree(t)
 	Signal(cmd, true)
@@ -93,8 +87,6 @@ func TestSignalKillsTheTree(t *testing.T) {
 	}
 }
 
-// Killing a command already waited for doesn't go by its ID, which may be
-// another process's by then; what it started still ends.
 func TestSignalAfterWait(t *testing.T) {
 	cmd, child := startTree(t)
 	_ = cmd.Process.Kill()
@@ -108,8 +100,6 @@ func TestSignalAfterWait(t *testing.T) {
 	}
 }
 
-// A process whose parent ID is the command's but that started after the
-// bound (until: the ID is another process's now) isn't taken for its child.
 func TestEndDescendantsBound(t *testing.T) {
 	before := time.Now().Add(-time.Second)
 	cmd, child := startTree(t)

@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-// fakeCredentials stands in for Credential Manager: tests never touch it.
 type fakeCredentials map[string][]byte
 
 func (f fakeCredentials) read(target string) ([]byte, error) {
@@ -47,7 +46,7 @@ func TestCredentialManagerRoundTrip(t *testing.T) {
 	if _, err := c.Get("k"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("missing: %v", err)
 	}
-	long := strings.Repeat("token-", 2000) // past one credential
+	long := strings.Repeat("token-", 2000)
 	for _, v := range []string{"short", long, "short again", ""} {
 		if err := c.Set("k", v); err != nil {
 			t.Fatal(err)

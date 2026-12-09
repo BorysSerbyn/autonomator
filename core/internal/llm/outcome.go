@@ -9,29 +9,20 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// Routine outcomes, as reported through report_outcome (see verdict).
 const (
 	OutcomeDone        = "done"
 	OutcomeNothingToDo = "nothing_to_do"
 	OutcomeFailed      = "failed"
 )
 
-// OutcomeTool is the built-in tool every routine gets for reporting how it went.
 const OutcomeTool = "report_outcome"
 
-// Contract is a routine's outcome contract (autonomator.outcome): what a
-// successful run is. The zero contract is a routine that declares none: it
-// can report done or failed, never nothing_to_do.
 type Contract struct {
-	// Done says what success means; NothingToDo are the only cases a
-	// nothing_to_do report may cite, word for word; Writes are tools done
-	// needs a successful call of each (a dry run's intercepted one counts).
 	Done        string   `json:"done,omitempty"`
 	NothingToDo []string `json:"nothingToDo,omitempty"`
 	Writes      []string `json:"writes,omitempty"`
 }
 
-// Declared reports whether the routine declares a contract (its done).
 func (c Contract) Declared() bool { return c.Done != "" }
 
 func (c Contract) outcomes() []string {
@@ -41,8 +32,6 @@ func (c Contract) outcomes() []string {
 	return []string{OutcomeDone, OutcomeNothingToDo, OutcomeFailed}
 }
 
-// Instructions are added to the routine's system prompt (every backend):
-// how to report, in a few lines built from its contract.
 func (c Contract) Instructions() string {
 	if !c.Declared() {
 		return "When you're finished, call " + OutcomeTool + ` once: "done" if you did what the routine asks, ` +
@@ -68,12 +57,9 @@ func (c Contract) Instructions() string {
 
 type reported struct {
 	outcome, reason string
-	// kase is the nothing-to-do case cited; evidence what the model gave as showing it (optional).
-	kase, evidence string
+	kase, evidence  string
 }
 
-// outcomeTool is report_outcome: read-only, so dry runs let it through; a
-// report that breaks the contract is refused, so the model can correct it.
 func outcomeTool(res *Result, c Contract) Tool {
 	props := map[string]any{
 		"outcome":  map[string]any{"type": "string", "enum": c.outcomes()},
@@ -107,7 +93,6 @@ func outcomeTool(res *Result, c Contract) Tool {
 	}
 }
 
-// refusal is why a report breaks the contract ("" when it doesn't).
 func refusal(res *Result, c Contract, r *reported) string {
 	switch r.outcome {
 	case OutcomeDone:
@@ -129,15 +114,10 @@ func refusal(res *Result, c Contract, r *reported) string {
 	return ""
 }
 
-// RoutineFailedError is a run that completed but didn't do its job.
 type RoutineFailedError struct{ Reason string }
 
 func (e *RoutineFailedError) Error() string { return e.Reason }
 
-// verdict decides the outcome of a run the backend finished without error,
-// strongest first: a sign-in that failed (needs re-authentication), a write
-// whose last attempt failed, then the routine's report held to its contract
-// (no report is a failure).
 func verdict(res *Result, c Contract) error {
 	if res.reauth != nil {
 		return res.reauth
@@ -157,8 +137,6 @@ func verdict(res *Result, c Contract) error {
 	}
 	r := res.reported
 	if r == nil && res.Output != nil {
-		// A valid result in the routine's declared shape is its report: agent
-		// CLIs asked for structured output end with it rather than a tool call.
 		r = &reported{outcome: OutcomeDone}
 		res.reported = r
 	}
@@ -181,7 +159,6 @@ func verdict(res *Result, c Contract) error {
 	return nil
 }
 
-// missingWrites are the writes without a successful call so far.
 func (r *Result) missingWrites(writes []string) []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()

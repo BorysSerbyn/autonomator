@@ -22,44 +22,27 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
-// RoutineDetail is `routines show --json`: a routine of either kind with its
-// file's source.
 type RoutineDetail struct {
 	RoutineInfo
-	// Source is its file as written: an LLM routine's frontmatter and
-	// prompt, a program's description file.
-	Source string `json:"source"`
-	// GapList are its gaps, oldest first (each-run stands-alone): each
-	// occurrence, why it's a gap, and its run.
-	GapList []runstatus.Gap `json:"gapList,omitempty"`
+	Source  string          `json:"source" desc:"Source is its file as written: an LLM routine's frontmatter and\nprompt, a program's description file."`
+	GapList []runstatus.Gap `json:"gapList,omitempty" desc:"GapList are its gaps, oldest first (each-run stands-alone): each\noccurrence, why it's a gap, and its run."`
 }
 
-// RoutineChange is the output of `routines create/update/delete --json`.
 type RoutineChange struct {
 	Routine string `json:"routine"`
-	// Kind is program for a program; absent for an LLM routine (llm).
-	Kind string `json:"kind,omitempty" jsonschema:"enum=llm,enum=program"`
-	Path string `json:"path"`
-	// Enabled is whether the routine runs on its schedule after the change
-	// (created routines start disabled; absent for deletes).
-	Enabled *bool `json:"enabled,omitempty"`
-	// Hook is true when the change is to a hook (paused or resumed by name).
-	Hook bool `json:"hook,omitempty"`
+	Kind    string `json:"kind,omitempty" jsonschema:"enum=llm,enum=program" desc:"Kind is program for a program; absent for an LLM routine (llm)."`
+	Path    string `json:"path"`
+	Enabled *bool  `json:"enabled,omitempty" desc:"Enabled is whether the routine runs on its schedule after the change\n(created routines start disabled; absent for deletes)."`
+	Hook    bool   `json:"hook,omitempty" desc:"Hook is true when the change is to a hook (paused or resumed by name)."`
 }
 
-// RoutineCheck is one row of `routines check --json`.
 type RoutineCheck struct {
-	Routine string `json:"routine"`
-	// Kind is program for a program; absent for an LLM routine (llm).
-	Kind string `json:"kind,omitempty" jsonschema:"enum=llm,enum=program"`
-	OK   bool   `json:"ok"`
-	// Problem is why the routine wouldn't run (file, settings, servers or tools).
-	Problem string `json:"problem,omitempty"`
-	// Tools are an LLM routine's allowlisted tools and the server offering each.
-	Tools []llm.CheckedTool `json:"tools,omitempty"`
-	// Warnings don't keep it from running, but want fixing (an LLM routine
-	// without an outcome contract).
-	Warnings []string `json:"warnings,omitempty"`
+	Routine  string            `json:"routine"`
+	Kind     string            `json:"kind,omitempty" jsonschema:"enum=llm,enum=program" desc:"Kind is program for a program; absent for an LLM routine (llm)."`
+	OK       bool              `json:"ok"`
+	Problem  string            `json:"problem,omitempty" desc:"Problem is why the routine wouldn't run (file, settings, servers or tools)."`
+	Tools    []llm.CheckedTool `json:"tools,omitempty" desc:"Tools are an LLM routine's allowlisted tools and the server offering each."`
+	Warnings []string          `json:"warnings,omitempty" desc:"Warnings don't keep it from running, but want fixing (an LLM routine\nwithout an outcome contract)."`
 }
 
 func newRoutinesShowCmd() *cobra.Command {
@@ -114,14 +97,11 @@ func newRoutinesShowCmd() *cobra.Command {
 	return forwarded(cmd)
 }
 
-// sourceFlags are how create and update take a routine file's content.
 type sourceFlags struct{ from, source string }
 
 func (f *sourceFlags) add(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&f.from, "from", "", "read the routine file from this path (- for stdin); a program's description file, from its path")
 	cmd.Flags().StringVar(&f.source, "source", "", "the routine file's content (frontmatter and prompt)")
-	// Over MCP the content comes as --source; reading paths would let a client
-	// copy any file it names into a routine and read it back.
 	hideFromMCP(cmd, "from")
 	_ = cmd.Flags().SetAnnotation("source", annViaStdin, []string{"from"})
 }
@@ -181,7 +161,6 @@ func newRoutinesCreateCmd() *cobra.Command {
 			if err := checkRoutineTools(cmd, a, parsed); err != nil {
 				return err
 			}
-			// Disabled before the file exists, so the scheduler never sees it enabled.
 			undo, err := disableNew(a, parsed.Name, parsed.Settings())
 			if err != nil {
 				return err
@@ -200,15 +179,11 @@ func newRoutinesCreateCmd() *cobra.Command {
 	}
 	src.add(cmd)
 	cmd.Flags().StringVar(&kind, "kind", "", "llm or program: checked against the file's (needed only for a file that's neither a .prompt nor a .yaml)")
-	// Adding a program is mine: over MCP, only LLM routines are created.
 	hideFromMCP(cmd, "kind")
 	jsonFlag(cmd.Flags(), RoutineChange{})
 	return cmd
 }
 
-// createdKind is the kind of routine src is: a .prompt file, or a source
-// given as text, is an LLM prompt; a .yaml file (program.yaml) a program;
-// any other file the kind --kind names. A --kind that says otherwise fails.
 func createdKind(src sourceFlags, kind string) (engine.Kind, error) {
 	var is engine.Kind
 	switch ext := strings.ToLower(filepath.Ext(src.from)); {
@@ -233,16 +208,8 @@ func createdKind(src sourceFlags, kind string) (engine.Kind, error) {
 	return k, nil
 }
 
-// toolsCheckTimeout bounds asking a routine's servers for their tools when
-// it's written.
 const toolsCheckTimeout = 30 * time.Second
 
-// checkRoutineTools refuses a routine whose servers or tools don't exist, as
-// a run would find them: a server no installed plugin or server provides, or
-// a tool none of its servers offers (or two do). Its servers are asked, as
-// `routines check` does; one that can't be asked now (not signed in yet,
-// unreachable) leaves its tools unchecked, with a warning, so a routine can be
-// written before signing in.
 func checkRoutineTools(cmd *cobra.Command, a *engine.App, r routines.Routine) error {
 	for _, s := range a.Servers(r) {
 		if !a.Plugins.Known(s) {
@@ -270,11 +237,6 @@ func checkRoutineTools(cmd *cobra.Command, a *engine.App, r routines.Routine) er
 	return nil
 }
 
-// disableNew stores routines.<name>.enabled = false for a routine of either
-// kind about to be written (defs are its settings), so it doesn't run on its
-// schedule until it's enabled on purpose. It refuses a name already taken by
-// either kind (whose setting isn't ours to change); undo removes the setting
-// again if writing the routine fails.
 func disableNew(a *engine.App, name string, defs []settings.Setting) (undo func(), err error) {
 	return a.DisableNew(name, defs)
 }

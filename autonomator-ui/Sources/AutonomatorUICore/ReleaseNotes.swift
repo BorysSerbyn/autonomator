@@ -1,8 +1,5 @@
 import Foundation
 
-/// A release's notes (Markdown, as its GitHub release has them), in blocks
-/// a window lays out: headings, bullets and paragraphs, each line's inline
-/// Markdown (bold, code, links) kept for the window to render.
 public enum ReleaseNotes {
     public enum Block: Equatable, Sendable {
         case heading(String)
@@ -10,9 +7,6 @@ public enum ReleaseNotes {
         case paragraph(String)
     }
 
-    /// The notes' blocks: a `#` line is a heading, a `-`, `*` or `+` line a
-    /// bullet (indented two spaces a level), consecutive other lines one
-    /// paragraph; blank lines and rules end a paragraph.
     public static func blocks(_ markdown: String) -> [Block] {
         var blocks: [Block] = []
         var paragraph: [String] = []
@@ -43,9 +37,6 @@ public enum ReleaseNotes {
         return blocks
     }
 
-    /// A line's inline Markdown (bold, italics, code, links), or the text as
-    /// is when it doesn't parse; bare web addresses (GitHub's "Full
-    /// Changelog: https://…") are links too.
     public static func inline(_ text: String) -> AttributedString {
         var out =
             (try? AttributedString(

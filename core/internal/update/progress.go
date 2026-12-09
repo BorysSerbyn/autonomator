@@ -13,24 +13,16 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 )
 
-// Progress is how the latest update went, or is going: kept in a file by
-// the process installing it, so others (`update progress`) can say what
-// it's doing.
 type Progress struct {
-	// Tag is the release being installed, once known.
-	Tag string `json:"tag,omitempty"`
-	// Step is what it's doing, in words.
-	Step string `json:"step,omitempty"`
-	// Detail is the latest line the step printed (a build's output).
-	Detail    string    `json:"detail,omitempty"`
-	StartedAt time.Time `json:"startedAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
-	// FinishedAt is set when it's over, and Error when it failed.
+	Tag        string     `json:"tag,omitempty"`
+	Step       string     `json:"step,omitempty"`
+	Detail     string     `json:"detail,omitempty"`
+	StartedAt  time.Time  `json:"startedAt"`
+	UpdatedAt  time.Time  `json:"updatedAt"`
 	FinishedAt *time.Time `json:"finishedAt,omitempty"`
 	Error      string     `json:"error,omitempty"`
 }
 
-// ReadProgress reads the progress file; ok is false when there's none.
 func ReadProgress(path string) (p Progress, ok bool, err error) {
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -45,7 +37,6 @@ func ReadProgress(path string) (p Progress, ok bool, err error) {
 	return p, true, nil
 }
 
-// Where the latest update stands (Latest).
 const (
 	StateNone       = "none"
 	StateInstalling = "installing"
@@ -53,12 +44,8 @@ const (
 	StateFailed     = "failed"
 )
 
-// startGrace is how long an update that hasn't finished counts as
-// installing without holding the lock: a detached one between `update
-// --detach` and the update it starts taking the lock.
 const startGrace = 30 * time.Second
 
-// Installing reports whether an update is installing: its lock is held.
 func Installing(lockPath string) bool {
 	unlock, err := filelock.Lock(lockPath, false)
 	if err != nil {
@@ -68,10 +55,6 @@ func Installing(lockPath string) bool {
 	return false
 }
 
-// Latest is where the latest update stands, from its progress file and its
-// lock, and its progress: while it's installing, FinishedAt and Error are
-// unset; one that stopped before it finished failed, its log (logPath) says
-// why.
 func Latest(progressPath, lockPath, logPath string, now time.Time) (state string, p Progress, err error) {
 	p, ok, err := ReadProgress(progressPath)
 	if err != nil {
@@ -95,15 +78,10 @@ func Latest(progressPath, lockPath, logPath string, now time.Time) (state string
 	return StateDone, p, nil
 }
 
-// detailEvery is how often at most a step's output updates the file.
 const detailEvery = time.Second
 
-// maxDetail caps Detail, in runes.
 const maxDetail = 200
 
-// Reporter records an update's progress in its file as it goes. It's an
-// io.Writer too: what a step prints becomes its Detail (its latest line).
-// Recording is best effort: an update never fails for it.
 type Reporter struct {
 	path    string
 	mu      sync.Mutex
@@ -113,7 +91,6 @@ type Reporter struct {
 	now     func() time.Time
 }
 
-// NewReporter starts recording a new update's progress at path.
 func NewReporter(path, step string) *Reporter {
 	r := &Reporter{path: path, now: time.Now}
 	now := r.now()
@@ -122,7 +99,6 @@ func NewReporter(path, step string) *Reporter {
 	return r
 }
 
-// Tag records the release being installed.
 func (r *Reporter) Tag(tag string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -130,7 +106,6 @@ func (r *Reporter) Tag(tag string) {
 	r.save()
 }
 
-// Step records what the update does now.
 func (r *Reporter) Step(step string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -138,7 +113,6 @@ func (r *Reporter) Step(step string) {
 	r.save()
 }
 
-// Finish records the update's end: its error, or its last step.
 func (r *Reporter) Finish(step string, err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -152,7 +126,6 @@ func (r *Reporter) Finish(step string, err error) {
 	r.save()
 }
 
-// Write takes a step's output; its latest non-empty line is the Detail.
 func (r *Reporter) Write(b []byte) (int, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -175,7 +148,6 @@ func (r *Reporter) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 
-// save writes the file; r.mu is held.
 func (r *Reporter) save() {
 	if r.path == "" {
 		return

@@ -10,8 +10,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/relay/internal/contracttest"
 )
 
-// The relay's types read a core's JSON by the names contracts/ gives it:
-// each field is a property of its schema.
 func TestTypesMatchTheContracts(t *testing.T) {
 	for schema, v := range map[string]any{
 		"serve-message.schema.json":     Message{},
@@ -38,7 +36,6 @@ func example(t *testing.T, name string, v any) {
 	}
 }
 
-// The contracts' examples of what serve sends read as the relay's types.
 func TestTheExamplesRead(t *testing.T) {
 	var hello, status Message
 	var routines []Routine

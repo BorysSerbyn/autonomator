@@ -15,7 +15,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 )
 
-// Load reads the status file; a missing file is an empty status.
 func Load(path string) (*Status, error) {
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -31,13 +30,10 @@ func Load(path string) (*Status, error) {
 	return &s, nil
 }
 
-// Record stores a routine's latest run. A routine Sync hasn't listed yet is
-// added as enabled; the next Sync corrects that.
 func Record(path, routine string, run Run, now time.Time) error {
 	return record(path, routine, false, run, now)
 }
 
-// RecordHook stores a hook's latest run, as Record does a routine's.
 func RecordHook(path, hook string, run Run, now time.Time) error {
 	return record(path, hook, true, run, now)
 }
@@ -61,36 +57,19 @@ func record(path, name string, hook bool, run Run, now time.Time) error {
 	})
 }
 
-// Setup is how a routine (or a hook) is set up on the device, as Sync
-// records it.
 type Setup struct {
-	Enabled   bool
-	NextRunAt *time.Time
-	// Problem is what keeps it from running; a hook's, besides its
-	// watcher's (WatcherProblem).
-	Problem string
-	// Hook lists it among the hooks; Watcher is the watcher it listens to,
-	// and WatcherProblem what's wrong with that watcher, said about it.
+	Enabled                 bool
+	NextRunAt               *time.Time
+	Problem                 string
 	Hook                    bool
 	Watcher, WatcherProblem string
-	// TurnOn is true when every problem is one turning it on fixes (it,
-	// or its watcher, isn't trusted): setup lists it, so it's no reason of
-	// its own.
-	TurnOn bool
-	// Gaps is how many gaps it has (none when its runs supersede), and
-	// OldestGap the oldest (GapsOf); KeepGaps keeps those recorded instead.
-	Gaps      int
-	OldestGap *Gap
-	KeepGaps  bool
-	// CatchingUp is true while a catch-up of it runs: its progress is kept.
-	// One that started after now is kept too: it began after this was
-	// looked at.
-	CatchingUp bool
+	TurnOn                  bool
+	Gaps                    int
+	OldestGap               *Gap
+	KeepGaps                bool
+	CatchingUp              bool
 }
 
-// Sync makes the file list exactly the routines and hooks set up on the
-// device, keeping their last runs (and when their health was reset).
-// Removed ones (and their old failures) drop out.
 func Sync(path string, setups map[string]Setup, now time.Time) error {
 	return update(path, now, func(s *Status) {
 		prev := map[string]Routine{}
@@ -123,19 +102,14 @@ func Sync(path string, setups map[string]Setup, now time.Time) error {
 	})
 }
 
-// SetGaps records a routine's (or a hook's) gaps, oldest first; one not
-// listed yet is left to the next Sync.
 func SetGaps(path, name string, gaps []Gap, now time.Time) error {
 	return updateEntry(path, name, now, func(r *Routine) { r.Gaps, r.OldestGap = GapsOf(gaps) })
 }
 
-// SetCatchingUp records a routine's (or a hook's) catch-up under way; nil:
-// none is.
 func SetCatchingUp(path, name string, c *CatchingUp, now time.Time) error {
 	return updateEntry(path, name, now, func(r *Routine) { r.CatchingUp = c })
 }
 
-// updateEntry changes the routine's or the hook's entry called name.
 func updateEntry(path, name string, now time.Time, change func(*Routine)) error {
 	return update(path, now, func(s *Status) {
 		for _, list := range [][]Routine{s.Routines, s.Hooks} {
@@ -148,7 +122,6 @@ func updateEntry(path, name string, now time.Time, change func(*Routine)) error 
 	})
 }
 
-// GapsOf is how many gaps there are, and the oldest (gaps oldest first).
 func GapsOf(gaps []Gap) (int, *Gap) {
 	if len(gaps) == 0 {
 		return 0, nil
@@ -157,10 +130,8 @@ func GapsOf(gaps []Gap) (int, *Gap) {
 	return len(gaps), &oldest
 }
 
-// watcherPart is a hook's problem about its watcher, as its Problem ends.
 func watcherPart(watcherProblem string) string { return "its watcher " + watcherProblem }
 
-// joinProblems is problems in one line, leaving out empty ones.
 func joinProblems(problems ...string) string {
 	var out []string
 	for _, p := range problems {
@@ -171,8 +142,6 @@ func joinProblems(problems ...string) string {
 	return strings.Join(out, "; ")
 }
 
-// ownProblem is what keeps a hook from running besides its watcher (all
-// of a routine's Problem).
 func ownProblem(r Routine) string {
 	if r.WatcherProblem == "" {
 		return r.Problem
@@ -180,10 +149,6 @@ func ownProblem(r Routine) string {
 	return strings.TrimSuffix(strings.TrimSuffix(r.Problem, watcherPart(r.WatcherProblem)), "; ")
 }
 
-// ResetHealth resets the health of the routines and hooks named (others
-// are left alone): what ran before now no longer counts toward it, until
-// they run again. Their runs stay recorded as they were. The scheduler
-// calls it when a permission one needs changes.
 func ResetHealth(path string, names []string, now time.Time) error {
 	return update(path, now, func(s *Status) {
 		for _, list := range [][]Routine{s.Routines, s.Hooks} {
@@ -197,9 +162,6 @@ func ResetHealth(path string, names []string, now time.Time) error {
 	})
 }
 
-// reset reports whether a routine's health was reset since its last run
-// started (or it has none since): that run no longer counts toward its
-// health. A run still going, or waiting for its turn, is current.
 func reset(r Routine) bool {
 	if r.HealthResetAt == nil {
 		return false
@@ -214,8 +176,6 @@ func reset(r Routine) bool {
 	return run.StartedAt.Before(*r.HealthResetAt)
 }
 
-// Heartbeat says the scheduler is alive: the status holds until now+ttl.
-// Only the scheduler beats; other writers (manual runs) leave it alone.
 func Heartbeat(path string, now time.Time, ttl time.Duration) error {
 	return update(path, now, func(s *Status) {
 		until := now.Add(ttl)
@@ -223,21 +183,11 @@ func Heartbeat(path string, now time.Time, ttl time.Duration) error {
 	})
 }
 
-// health is the core's verdict at a given time: an error when the scheduler
-// can't work, or when an enabled routine can't be scheduled, its last run
-// didn't succeed (or is stuck running), or the scheduler didn't pick up its
-// occurrence in time; attention when nothing is wrong but a notification waits to
-// be acknowledged.
 func health(s *Status, now time.Time) Health {
 	h, _ := assess(s, now)
 	return h
 }
 
-// overall is the app's health from what's true now, by precedence: error
-// while anything is wrong, whatever else is true and whenever it came;
-// attention while nothing is but something waits for me to acknowledge it;
-// else what the routines and hooks make it (ok when any is on, none when
-// none is). The one rule for the app's health (assess applies it).
 func overall(wrong, attention bool, enabled Health) Health {
 	switch {
 	case wrong:
@@ -249,12 +199,8 @@ func overall(wrong, attention bool, enabled Health) Health {
 	}
 }
 
-// assess is health and the reasons for it, from one set of rules, all of
-// them on the whole status as it is now (never on what changed last).
 func assess(s *Status, now time.Time) (Health, []Reason) {
 	reasons := []Reason{}
-	// wrong counts the reasons that make it error; the rest (Acknowledge,
-	// Gaps) need attention.
 	wrong := 0
 	if s.Problem != "" {
 		reasons = append(reasons, Reason{Text: "The scheduler can't work", Detail: s.Problem})
@@ -267,8 +213,6 @@ func assess(s *Status, now time.Time) (Health, []Reason) {
 	}
 	attention := len(s.Waiting) > 0
 	if attention {
-		// No count: the menu's Notifications item gives it, and a short
-		// line keeps the menu narrow.
 		text, titles := "Needs acknowledgement", []string{}
 		for _, w := range s.Waiting {
 			titles = append(titles, w.Title)
@@ -289,8 +233,6 @@ func assess(s *Status, now time.Time) (Health, []Reason) {
 		}
 		verdict = HealthOK
 	}
-	// A watcher's problem is one reason, naming the hooks that listen to it;
-	// theirs say only what else is wrong.
 	listeners, watcherProblems := map[string][]string{}, map[string]string{}
 	var failing []string
 	for _, h := range s.Hooks {
@@ -390,7 +332,6 @@ func normalized(r Remote) Remote {
 	return r
 }
 
-// SetRemotes records the remotes' states; unchanged, it writes nothing.
 func SetRemotes(path string, remotes []Remote, now time.Time) error {
 	list := make([]Remote, 0, len(remotes))
 	for _, r := range remotes {
@@ -412,12 +353,10 @@ func SetRemotes(path string, remotes []Remote, now time.Time) error {
 	})
 }
 
-// SchedulerAlive is whether the scheduler's heartbeat still holds at now.
 func (s *Status) SchedulerAlive(now time.Time) bool {
 	return s.ValidUntil != nil && !now.After(*s.ValidUntil)
 }
 
-// Own is the status of this core alone, without its remotes.
 func (s *Status) Own(now time.Time) *Status {
 	own := *s
 	own.Routines, own.Hooks, own.Remotes = slices.Clone(s.Routines), slices.Clone(s.Hooks), nil
@@ -425,8 +364,6 @@ func (s *Status) Own(now time.Time) *Status {
 	return &own
 }
 
-// Red is what's red on this core, by what it's about: each routine, hook and
-// watcher that makes health error, with the reason it gives.
 func (s *Status) Red(now time.Time) map[string]Reason {
 	red := map[string]Reason{}
 	for _, why := range s.Own(now).Reasons {
@@ -443,11 +380,8 @@ func (s *Status) Red(now time.Time) map[string]Reason {
 	return red
 }
 
-// turnOnOnly is whether all that's wrong with an entry is that it, or its
-// watcher, isn't trusted: setup's steps list it (its reason is setup's).
 func turnOnOnly(r Routine) bool { return r.TurnOn && r.Problem != "" }
 
-// andList is names as said: "a", "a and b", "a, b and c".
 func andList(names []string) string {
 	if len(names) < 2 {
 		return strings.Join(names, "")
@@ -455,7 +389,6 @@ func andList(names []string) string {
 	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
-// summary is the state in a few words when there are no reasons.
 func summary(h Health) string {
 	switch h {
 	case HealthOK:
@@ -467,13 +400,10 @@ func summary(h Health) string {
 	}
 }
 
-// routineState is a routine's own health and summary.
 func routineState(r Routine, now time.Time) (Health, string) {
 	return entryState(r, now, "Runs by hand")
 }
 
-// entryState is a routine's or a hook's own health and summary; idle is
-// its summary with nothing scheduled.
 func entryState(r Routine, now time.Time, idle string) (Health, string) {
 	if !r.Enabled {
 		return HealthNone, "Paused"
@@ -500,14 +430,11 @@ func entryState(r Routine, now time.Time, idle string) (Health, string) {
 		summary = "Next: " + when(*r.NextRunAt, now)
 	}
 	if reset(r) {
-		// Neither red nor green from before: it hasn't run since.
 		return HealthNone, "Permissions changed; " + strings.ToLower(summary[:1]) + summary[1:]
 	}
 	return HealthOK, summary
 }
 
-// hookState is a hook's own health and summary: as a routine's, but it
-// runs when its events come.
 func hookState(h Routine, now time.Time) (Health, string) {
 	health, summary := entryState(h, now, "Waiting for events")
 	if health == HealthError && h.Problem != "" && !turnOnOnly(h) {
@@ -516,8 +443,6 @@ func hookState(h Routine, now time.Time) (Health, string) {
 	return health, summary
 }
 
-// gapsText is what its gaps need, in words ("" with none): "3 runs to
-// catch up, the oldest Mon 1 Dec 09:00".
 func gapsText(r Routine) string {
 	if r.Gaps == 0 || r.OldestGap == nil {
 		return ""
@@ -529,7 +454,6 @@ func gapsText(r Routine) string {
 	return fmt.Sprintf("%s runs to catch up, the oldest %s", GapCount(r.Gaps), oldest)
 }
 
-// gapsReason is the attention its gaps need (Text empty with none).
 func gapsReason(r Routine) Reason {
 	text := gapsText(r)
 	if text == "" {
@@ -538,15 +462,10 @@ func gapsReason(r Routine) Reason {
 	return Reason{Routine: r.Name, Gaps: true, Text: r.Name + ": " + text, Run: r.OldestGap.Run}
 }
 
-// When is a time soon, as people say it (when).
 func When(t, now time.Time) string { return when(t, now) }
 
-// Stuck reports whether a run that's running is past its deadline plus
-// StuckGrace (stuck).
 func Stuck(run Run, now time.Time) bool { return run.Outcome == OutcomeRunning && stuck(run, now) }
 
-// when is a time soon, as people say it: "today 09:20", "tomorrow 09:20",
-// "Mon 09:20", or "Nov 30 09:20" further off.
 func when(t, now time.Time) string {
 	t, now = t.Local(), now.Local()
 	day := func(x time.Time) time.Time { return time.Date(x.Year(), x.Month(), x.Day(), 0, 0, 0, 0, time.Local) }
@@ -563,21 +482,17 @@ func when(t, now time.Time) string {
 	}
 }
 
-// running reports whether a routine (or a hook) has a run going that isn't stuck.
 func running(r Routine, now time.Time) bool {
 	run := r.LastRun
 	return run != nil && run.Outcome == OutcomeRunning && !stuck(*run, now)
 }
 
-// busy reports whether a routine or hook, here or on a remote, is running.
 func busy(s *Status) bool {
 	return slices.ContainsFunc(s.Routines, func(r Routine) bool { return r.Running }) ||
 		slices.ContainsFunc(s.Hooks, func(r Routine) bool { return r.Running }) ||
 		slices.ContainsFunc(s.Remotes, func(r Remote) bool { return r.Busy })
 }
 
-// stuck reports whether a running run is past its deadline plus StuckGrace
-// (or MaxRunDuration, for runs recorded without one).
 func stuck(run Run, now time.Time) bool {
 	if run.Deadline != nil {
 		return now.Sub(*run.Deadline) > StuckGrace
@@ -585,8 +500,6 @@ func stuck(run Run, now time.Time) bool {
 	return now.Sub(run.StartedAt) > MaxRunDuration
 }
 
-// whyUnhealthy says why an enabled routine makes health error (Text empty
-// when it doesn't).
 func whyUnhealthy(r Routine, now time.Time) Reason {
 	why := Reason{Routine: r.Name}
 	if r.Problem != "" {
@@ -603,7 +516,7 @@ func whyUnhealthy(r Routine, now time.Time) Reason {
 		return why
 	}
 	if run.Outcome != OutcomeRunning {
-		why.Run = run.ID // a run still going has no history record yet
+		why.Run = run.ID
 	}
 	switch run.Outcome {
 	case OutcomeSuccess, OutcomeStopped, OutcomeQueued:
@@ -623,8 +536,6 @@ func whyUnhealthy(r Routine, now time.Time) Reason {
 	return why
 }
 
-// SetSetup records the setup steps still to do (none: setup is done).
-// Unchanged, it writes nothing (frontends following run status see no change).
 func SetSetup(path string, left []string, now time.Time) error {
 	if cur, err := Load(path); err == nil && slices.Equal(cur.SetupLeft, left) {
 		return nil
@@ -632,13 +543,8 @@ func SetSetup(path string, left []string, now time.Time) error {
 	return update(path, now, func(s *Status) { s.SetupLeft = left })
 }
 
-// WaitingShown is how many of the notifications waiting the status lists.
 const WaitingShown = 50
 
-// SetWaiting records how many notifications wait to be acknowledged, and the
-// first WaitingShown of them, as waiting gives them (oldest first): called
-// under the run-status lock, so the last of several writers records what the
-// notifications file says last. Unchanged, it writes nothing.
 func SetWaiting(path string, waiting func() ([]Waiting, error), now time.Time) error {
 	return atomicfile.Locked(path, func() error {
 		all, err := waiting()
@@ -659,14 +565,10 @@ func SetWaiting(path string, waiting func() ([]Waiting, error), now time.Time) e
 	})
 }
 
-// SetProblem records why the scheduler can't work; "" clears it.
 func SetProblem(path, problem string, now time.Time) error {
 	return update(path, now, func(s *Status) { s.Problem = problem })
 }
 
-// MarkInterrupted fails every run still marked running or queued: called
-// when the scheduler starts, so a run cut off by a crash or restart isn't
-// lost. It returns the runs it failed, by routine.
 func MarkInterrupted(path string, now time.Time) (map[string]Run, error) {
 	marked := map[string]Run{}
 	err := update(path, now, func(s *Status) {
@@ -687,9 +589,6 @@ func MarkInterrupted(path string, now time.Time) (map[string]Run, error) {
 	return marked, err
 }
 
-// update applies fn under a cross-process lock (the daemon and manual runs
-// both write), recomputes health and writes the file atomically, so readers
-// never see a partial write.
 func update(path string, now time.Time, fn func(*Status)) error {
 	return atomicfile.UpdateJSON(path, Load, func(s *Status) error {
 		fn(s)
@@ -698,8 +597,6 @@ func update(path string, now time.Time, fn func(*Status)) error {
 	})
 }
 
-// recompute sorts the lists and works out each entry's and the app's
-// health, as of now.
 func recompute(s *Status, now time.Time) {
 	sort.Slice(s.Routines, func(i, j int) bool { return s.Routines[i].Name < s.Routines[j].Name })
 	if s.Routines == nil {

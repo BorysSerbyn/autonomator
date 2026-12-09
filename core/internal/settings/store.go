@@ -14,28 +14,19 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
 )
 
-// sectionKey is the top-level key in the config file that holds settings.
 const sectionKey = "settings"
 
-// State is a setting with its effective value.
 type State struct {
 	Setting
-	Value     any  `json:"value"`
-	IsDefault bool `json:"isDefault"`
-	// ValueText and DefaultText are the values written the way `settings set`
-	// takes them ("" when unset), for frontends to show and send back as is.
-	ValueText   string `json:"valueText"`
+	Value       any    `json:"value"`
+	IsDefault   bool   `json:"isDefault"`
+	ValueText   string "json:\"valueText\" desc:\"ValueText and DefaultText are the values written the way `settings set`\\ntakes them (\\\"\\\" when unset), for frontends to show and send back as is.\""
 	DefaultText string `json:"defaultText"`
-	// Inactive says why the setting has no effect now: it's for another
-	// llm.backend than the one in use.
-	Inactive string `json:"inactive,omitempty"`
+	Inactive    string `json:"inactive,omitempty" desc:"Inactive says why the setting has no effect now: it's for another\nllm.backend than the one in use."`
 }
 
-// Store reads and writes settings in the "settings:" section of the config file,
-// editing the YAML in place so the rest of the file (and its comments) is preserved.
 type Store struct {
-	Path string
-	// Extra are settings declared at runtime (per-routine settings from routine files).
+	Path  string
 	Extra []Setting
 }
 
@@ -43,7 +34,6 @@ func (s Store) all() []Setting { return append(append([]Setting{}, Registry...),
 
 func (s Store) lookup(key string) (Setting, bool) { return lookupIn(s.all(), key) }
 
-// List returns every setting with its effective value, in registry order.
 func (s Store) List() ([]State, error) {
 	values, err := s.read()
 	if err != nil {
@@ -67,7 +57,6 @@ func (s Store) List() ([]State, error) {
 	return out, nil
 }
 
-// markInactive marks settings for another llm.backend than the one in use.
 func markInactive(states []State) {
 	backend := ""
 	for _, st := range states {
@@ -82,7 +71,6 @@ func markInactive(states []State) {
 	}
 }
 
-// RawKeys are the keys the config file sets, declared or not, sorted.
 func (s Store) RawKeys() ([]string, error) {
 	values, err := s.read()
 	if err != nil {
@@ -96,7 +84,6 @@ func (s Store) RawKeys() ([]string, error) {
 	return keys, nil
 }
 
-// Get returns one setting's state.
 func (s Store) Get(key string) (State, error) {
 	if _, ok := s.lookup(key); !ok {
 		return State{}, unknownKey(key)
@@ -108,7 +95,6 @@ func (s Store) Get(key string) (State, error) {
 	return v.Get(key)
 }
 
-// Set validates input and writes it.
 func (s Store) Set(key, input string) (State, error) {
 	def, ok := s.lookup(key)
 	if !ok {
@@ -131,7 +117,6 @@ func (s Store) Set(key, input string) (State, error) {
 	return State{Setting: def, Value: v, ValueText: def.Text(v), DefaultText: def.Text(def.Default)}, nil
 }
 
-// Reset removes an override so the default applies.
 func (s Store) Reset(key string) (State, error) {
 	def, ok := s.lookup(key)
 	if !ok {
@@ -148,7 +133,6 @@ func unknownKey(key string) error {
 	return fmt.Errorf("unknown setting %q (see `"+product.Command+" settings list`)", key)
 }
 
-// read returns the raw values in the settings section.
 func (s Store) read() (map[string]any, error) {
 	raw, err := os.ReadFile(s.Path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -170,8 +154,6 @@ func (s Store) read() (map[string]any, error) {
 	return file.Settings, nil
 }
 
-// edit applies fn to the settings section of the config file, in place, rewriting retired settings and former
-// values first (see Retired and Former).
 func (s Store) edit(fn func(section *yaml.Node) error) error {
 	return yamlfile.EditSection(s.Path, sectionKey, func(section *yaml.Node) error {
 		migrate(nodeSection{section}, true)
@@ -260,8 +242,6 @@ func (n nodeSection) replace(key, value string) {
 	yamlfile.Set(n.Node, key, &yaml.Node{Kind: yaml.ScalarNode, Value: value})
 }
 
-// ResetPrefix removes every override whose key starts with prefix (e.g. a
-// deleted routine's "routines.<name>."), declared or not.
 func (s Store) ResetPrefix(prefix string) error {
 	return s.edit(func(section *yaml.Node) error {
 		for i := 0; i+1 < len(section.Content); {

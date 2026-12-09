@@ -9,12 +9,8 @@ import (
 	"time"
 )
 
-// sleeperEnv makes the test binary a process that just waits (TestMain):
-// a frontend for login-items stop to stop.
 const sleeperEnv = "AUTONO_TEST_SLEEPER"
 
-// startSleeper runs this test binary as a stand-in frontend, and reports
-// whether it has exited.
 func startSleeper(t *testing.T) (*exec.Cmd, func() bool) {
 	t.Helper()
 	exe, err := os.Executable()
@@ -43,8 +39,6 @@ func startSleeper(t *testing.T) (*exec.Cmd, func() bool) {
 	return cmd, exited
 }
 
-// fakeTool puts a shell script named name first on PATH: it logs each call
-// ("name args") to the returned log and runs body.
 func fakeTool(t *testing.T, name, body string) (dir string, calls func() []string) {
 	t.Helper()
 	dir = t.TempDir()

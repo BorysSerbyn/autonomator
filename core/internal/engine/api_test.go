@@ -23,7 +23,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
-// writeRoutine writes a routine running model and returns it, loaded.
 func writeRoutine(t *testing.T, a *App, name, model string) routines.Routine {
 	t.Helper()
 	dir := a.Layout.Routines()
@@ -61,8 +60,6 @@ func problemsOf(a *App, r routines.Routine) string {
 	return strings.Join(out, "; ")
 }
 
-// On Anthropic's API (llm.api.url's default) its own key is needed; a routine runs its own anthropic/<model>, and
-// llm.api.model replaces any other.
 func TestAPIOnAnthropic(t *testing.T) {
 	a := testApp(t)
 	if b, err := a.BackendReady(); err != nil || b.Problem != "no API key is stored for Anthropic's API" || b.SignIn != "api" {
@@ -106,8 +103,6 @@ func TestAPIOnAnthropic(t *testing.T) {
 	}
 }
 
-// Any other URL speaks the OpenAI-compatible protocol: no key needed, llm.api.model replaces a model named for
-// Anthropic, its own key is sent, never Anthropic's. Its runs have no cost, and no budget.
 func TestAPIOnAnOpenAIServer(t *testing.T) {
 	a := testApp(t)
 	srv, seen := fakeOllamaSeen(t, "qwen3:8b", "llama3.2:3b")
@@ -161,7 +156,6 @@ func TestAPIOnAnOpenAIServer(t *testing.T) {
 	}
 }
 
-// Only runs on Anthropic's API count toward the budgets (claude-api's, its former name, too).
 func TestAPIBudgets(t *testing.T) {
 	a := testApp(t)
 	earlier := time.Now().Add(-time.Hour)
@@ -188,18 +182,13 @@ func TestAPIBudgets(t *testing.T) {
 	}
 }
 
-// fakeOllama serves an OpenAI-compatible API: its models, and a model that
-// reports done, then answers.
 func fakeOllama(t *testing.T, models ...string) *httptest.Server {
 	srv, _ := fakeOllamaSeen(t, models...)
 	return srv
 }
 
-// seenRequest is a chat completion request the fake server got: the model it
-// asked for, and its Authorization header.
 type seenRequest struct{ model, auth string }
 
-// fakeOllamaSeen is fakeOllama, and the chat completion requests it got.
 func fakeOllamaSeen(t *testing.T, models ...string) (*httptest.Server, func() []seenRequest) {
 	t.Helper()
 	var mu sync.Mutex
@@ -245,8 +234,6 @@ func fakeOllamaSeen(t *testing.T, models ...string) (*httptest.Server, func() []
 	}
 }
 
-// Doctor and routines check ask an OpenAI-compatible server whether it answers and has the model; Assess (the
-// scheduler's check) never connects, and Anthropic's API isn't asked.
 func TestAPIReachModel(t *testing.T) {
 	a := testApp(t)
 	srv := fakeOllama(t, "qwen3:8b")
@@ -289,8 +276,6 @@ func TestAPIReachModel(t *testing.T) {
 	}
 }
 
-// A config written for local reads as api on its server: llm.local.* are llm.api.*, and with no URL of its own,
-// Ollama on this machine. One written for claude-api stays on Anthropic's API: its llm.local.* are dropped.
 func TestAPIFromLocalConfig(t *testing.T) {
 	a := testApp(t)
 	for file, want := range map[string]api.Genkit{
@@ -314,13 +299,10 @@ func TestAPIFromLocalConfig(t *testing.T) {
 	}
 }
 
-// lockedStore can't be read, like a locked Keychain or keyring.
 type lockedStore struct{ *secrets.Memory }
 
 func (lockedStore) Get(string) (string, error) { return "", errors.New("the keychain is locked") }
 
-// A secret that can't be read (a locked Keychain or keyring) is never taken for one that isn't stored: readiness,
-// a routine's model, and runs say so.
 func TestUnreadableSecrets(t *testing.T) {
 	a := testApp(t)
 	claude := writeRoutine(t, a, "claude", "anthropic/claude-sonnet-5-5")

@@ -14,11 +14,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
-// The CLI asks the OS nothing: it shows what the scheduler recorded. A
-// hook's review lists the permissions it needs, its action's and its
-// watcher's, with their state ("not checked" before the scheduler has
-// checked, never granted); one that isn't allowed is a doctor finding
-// naming it, and the list says what needs what.
 func TestPermissionsInTheCLI(t *testing.T) {
 	a, _ := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
@@ -41,7 +36,6 @@ func TestPermissionsInTheCLI(t *testing.T) {
 		t.Fatalf("a watcher's review: %+v", w.Permissions)
 	}
 
-	// What the scheduler found: input monitoring isn't allowed.
 	if err := permissions.Update(a.Layout.Permissions(), func(s *permissions.State) {
 		s.CheckedAt = time.Now()
 		s.Permissions = map[string]permissions.Status{"input-monitoring": permissions.Missing, "accessibility": permissions.Granted}
@@ -52,7 +46,6 @@ func TestPermissionsInTheCLI(t *testing.T) {
 	if !on.Trusted || on.Permissions[0].State != permissions.Missing || on.Permissions[1].State != permissions.Granted {
 		t.Fatalf("turned on: %+v", on.Permissions)
 	}
-	// doctor fails with its findings: one names the permission.
 	if out, err := cli(t, cfg, "doctor", "--json"); err == nil || !strings.Contains(out, `"permission": "input-monitoring"`) ||
 		!strings.Contains(out, "its watcher perm-keys needs the Input Monitoring permission") {
 		t.Fatalf("doctor: %v %s", err, out)
@@ -73,7 +66,6 @@ func TestPermissionsInTheCLI(t *testing.T) {
 		t.Fatalf("--all: %d", len(all.Permissions))
 	}
 
-	// No scheduler running: nothing is asked, and it says why.
 	req := cliJSON[engine.PermissionRequest](t, cfg, "permissions", "request", "input-monitoring")
 	if req.Asked || !strings.Contains(req.Why, "scheduler isn't running") || req.State != permissions.Missing {
 		t.Fatalf("a request without the scheduler: %+v", req)
@@ -83,8 +75,6 @@ func TestPermissionsInTheCLI(t *testing.T) {
 	}
 }
 
-// A server added by URL or command declares its permissions with
-// --permission; an unknown one is refused before anything is tried.
 func TestPluginsAddRefusesUnknownPermissions(t *testing.T) {
 	a, _ := enginetest.Fixture(t, nil, nil)
 	if _, err := cli(t, a.Layout.Config(), "plugins", "add", "keys", "--command", "/bin/true", "--permission", "keyboard"); err == nil ||

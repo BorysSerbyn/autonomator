@@ -12,18 +12,13 @@ typealias TrustReview = Components.Schemas.TrustOutput
 typealias ProgramInfo = Components.Schemas.ProgramInfo
 
 extension RoutineDetail {
-    /// A program (an executable), not an LLM routine: it has no servers,
-    /// tools, model or memories.
     var isProgram: Bool { kind == .program }
 }
 
 extension RunStatus {
-    /// A routine's entry, by name.
     func routine(_ name: String) -> RoutineStatus? { routines.first { $0.name == name } }
 }
 
-/// A health as the core judged it: ok green, attention yellow, error red,
-/// anything else (none: paused) grey.
 struct HealthDot: View {
     let health: String?
     var running = false
@@ -48,7 +43,6 @@ struct HealthDot: View {
     }
 }
 
-/// A small capsule label: an outcome, a trigger, "Not trusted".
 struct Tag: View {
     let text: String
     var tint: Color = .secondary
@@ -63,8 +57,6 @@ struct Tag: View {
     }
 }
 
-/// A run's outcome in the core's word, tinted: success green, failed red,
-/// running or queued blue, others plain.
 struct OutcomeTag: View {
     let outcome: String
 
@@ -82,7 +74,6 @@ struct OutcomeTag: View {
     }
 }
 
-/// A card's title row (not collapsible), with an optional accessory on the right.
 struct CardTitle<Accessory: View>: View {
     let title: String
     var systemImage: String?
@@ -108,7 +99,6 @@ extension CardTitle where Accessory == EmptyView {
     }
 }
 
-/// A label on the left, its value on the right: one fact in a card.
 struct InfoRow<Content: View>: View {
     let label: String
     @ViewBuilder var content: Content
@@ -126,8 +116,6 @@ struct InfoRow<Content: View>: View {
     }
 }
 
-/// Names (servers, tools) as a wrapping row of small chips; `marked` ones
-/// (tools that write) are tinted.
 struct Chips: View {
     let names: [String]
     var marked: Set<String> = []
@@ -148,7 +136,6 @@ struct Chips: View {
     }
 }
 
-/// Lays its views out left to right, wrapping onto new lines.
 struct FlowLayout: Layout {
     var spacing: CGFloat = 4
 
@@ -195,9 +182,7 @@ struct FlowLayout: Layout {
     }
 }
 
-/// Dates and money as the windows show them.
 enum Formats {
-    /// "Today at 09:20", "Yesterday at 17:02", "19 Nov 2026 at 09:20".
     static func when(_ date: Date) -> String {
         let formatter = DateFormatter()
         formatter.dateStyle = .medium
@@ -206,7 +191,6 @@ enum Formats {
         return formatter.string(from: date)
     }
 
-    /// "Fri 20 Nov, 09:20": a scheduled time.
     static func occurrence(_ date: Date) -> String {
         date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute())
     }
@@ -216,7 +200,6 @@ enum Formats {
     }
 }
 
-/// A rounded window-wide note above the content: not trusted, not responding.
 struct Banner<Actions: View>: View {
     let title: String
     let message: String?
@@ -259,9 +242,6 @@ extension Banner where Actions == EmptyView {
     }
 }
 
-/// A scroll view as tall as what it holds, up to maxHeight, scrolling only
-/// past that. A plain ScrollView has no height of its own, so in a sheet it
-/// shrinks to a sliver; this one measures its content.
 struct FittingScrollView<Content: View>: View {
     let maxHeight: CGFloat
     @ViewBuilder let content: Content
@@ -284,9 +264,6 @@ private struct ContentHeight: PreferenceKey {
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
-/// A control's label: its title and icon, or, while one of `actions` is
-/// pending (PendingAction), a small spinner and what it's doing
-/// ("Starting…"); the control is disabled meanwhile by its window.
 struct PendingLabel: View {
     @ObservedObject var pending: PendingAction
     let actions: [String]
@@ -307,7 +284,6 @@ struct PendingLabel: View {
     }
 }
 
-/// The clipboard, as the windows copy to it.
 enum Clipboard {
     static func copy(_ text: String) {
         NSPasteboard.general.clearContents()
@@ -315,7 +291,6 @@ enum Clipboard {
     }
 }
 
-/// A small button that copies text, showing a tick for a moment after.
 struct CopyButton: View {
     let text: String
     @State private var copied = false
@@ -337,20 +312,16 @@ struct CopyButton: View {
     }
 }
 
-/// A context menu's Copy item: what it says ("Copy Reason") and the text it
-/// copies (none or empty: no item).
 struct CopyItem {
     let title: String
     let text: String?
 }
 
 extension View {
-    /// The view with a copy button for text at its top right.
     func copyable(_ text: String) -> some View {
         overlay(alignment: .topTrailing) { CopyButton(text: text).padding(6) }
     }
 
-    /// The view (a line of text) with a copy button for text at its right.
     func withCopyButton(_ text: String) -> some View {
         HStack(alignment: .top) {
             self
@@ -359,8 +330,6 @@ extension View {
         }
     }
 
-    /// The view with a context menu copying each item's text: a dense row's
-    /// status and reason, where a copy button per row would clutter it.
     @ViewBuilder func copyMenu(_ items: CopyItem...) -> some View {
         let items = items.compactMap { item in item.text.flatMap { $0.isEmpty ? nil : (item.title, $0) } }
         if items.isEmpty {

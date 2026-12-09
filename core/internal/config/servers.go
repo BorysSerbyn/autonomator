@@ -12,10 +12,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-// Remote reports whether the server is reached over HTTP.
 func Remote(s pluginapi.ServerSpec) bool { return s.URL != "" }
 
-// AuthMode is the remote server's effective auth mode ("" for local servers).
 func AuthMode(s pluginapi.ServerSpec) string {
 	switch {
 	case !Remote(s):
@@ -27,14 +25,10 @@ func AuthMode(s pluginapi.ServerSpec) string {
 	}
 }
 
-// OAuth reports whether the server signs in with OAuth.
 func OAuth(s pluginapi.ServerSpec) bool { return AuthMode(s) == pluginapi.AuthOAuth }
 
 var secretRef = regexp.MustCompile(`\{([a-z0-9][a-z0-9/-]*)\}`)
 
-// SecretKeys lists the stored secrets the server needs, in a stable order:
-// those referenced in Env or Headers (OAuth tokens and client credentials are
-// handled by the OAuth sign-in).
 func SecretKeys(s pluginapi.ServerSpec) []string {
 	seen := map[string]bool{}
 	var keys []string
@@ -56,7 +50,6 @@ func SecretKeys(s pluginapi.ServerSpec) []string {
 	return keys
 }
 
-// ExpandSecrets replaces {secret-key} references in v with values from get.
 func ExpandSecrets(v string, get func(key string) (string, error)) (string, error) {
 	var firstErr error
 	out := secretRef.ReplaceAllStringFunc(v, func(ref string) string {
@@ -69,21 +62,12 @@ func ExpandSecrets(v string, get func(key string) (string, error)) (string, erro
 	return out, firstErr
 }
 
-// AccountSecretKey is the secrets-store key an account's server reads in
-// place of key, the one its plugin's server references: every secret of an
-// account is its own, so it never reads or overwrites its plugin's.
 func AccountSecretKey(account, key string) string { return "account/" + account + "/" + key }
 
-// AccountKeyLabel is the key an account's secret key stands in for (key
-// itself when it isn't one of the account's).
 func AccountKeyLabel(account, key string) string {
 	return strings.TrimPrefix(key, "account/"+account+"/")
 }
 
-// AccountSpec is the server an account of s is: s, with each secret it
-// references (in Env and Headers, and a pre-registered OAuth app's client
-// credentials) under the account's own key (AccountSecretKey). Its OAuth
-// tokens are its own already: they're kept by server name.
 func AccountSpec(account string, s pluginapi.ServerSpec) pluginapi.ServerSpec {
 	own := func(m map[string]string) map[string]string {
 		if m == nil {
@@ -110,12 +94,8 @@ func AccountSpec(account string, s pluginapi.ServerSpec) pluginapi.ServerSpec {
 	return s
 }
 
-// SignsIn reports whether a server has credentials of its own: an OAuth
-// sign-in or a secret it references. An account of one that hasn't would
-// be the same server again.
 func SignsIn(s pluginapi.ServerSpec) bool { return OAuth(s) || len(SecretKeys(s)) > 0 }
 
-// ValidateServer checks a server spec.
 func ValidateServer(name string, s pluginapi.ServerSpec) error {
 	bad := func(format string, args ...any) error {
 		return fmt.Errorf("server %q: "+format, append([]any{name}, args...)...)
@@ -169,13 +149,8 @@ func ValidateServer(name string, s pluginapi.ServerSpec) error {
 
 var nameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
-// ValidName reports whether name can name a plugin or a secret within one:
-// lowercase letters, digits and dashes. Names become config keys, keychain
-// keys and folder names.
 func ValidName(name string) bool { return nameRE.MatchString(name) }
 
-// ValidatePlugins checks the plugins an app compiles in: each well-formed,
-// names unique.
 func ValidatePlugins(ps []pluginapi.Plugin) error {
 	seen := map[string]bool{}
 	var errs []error

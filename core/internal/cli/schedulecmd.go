@@ -11,7 +11,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/schedule"
 )
 
-// scheduleNext is how many upcoming times `schedule` lists.
 const scheduleNext = 3
 
 func newScheduleCmd() *cobra.Command {

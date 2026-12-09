@@ -15,7 +15,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
-// secretPageTimeout is how long a secret page waits to be filled in.
 const secretPageTimeout = 10 * time.Minute
 
 var secretPageHTML = template.Must(template.New("secret").Parse(`<!doctype html>
@@ -39,9 +38,6 @@ button { padding: .5rem 1rem; font: inherit; }
 <p><small>It goes straight to {{.Store}}.</small></p>{{end}}
 </body></html>`))
 
-// secretPage asks for one secret on a local page: a loopback server at an
-// unguessable path, so the value goes from the browser to this process only.
-// present shows me the page's URL and returns a func to call once it's done.
 func secretPage(ctx context.Context, label, steps string, present func(url string) (done func(), err error)) (string, error) {
 	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
@@ -71,7 +67,7 @@ func secretPage(ctx context.Context, label, steps string, present func(url strin
 			} else {
 				select {
 				case got <- v:
-				default: // a repeat submission; the first one counts
+				default:
 				}
 				data.Done = true
 			}
@@ -80,7 +76,6 @@ func secretPage(ctx context.Context, label, steps string, present func(url strin
 	})}
 	go func() { _ = srv.Serve(ln) }()
 	defer func() {
-		// Let the "Received" page finish before closing.
 		sctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		_ = srv.Shutdown(sctx)

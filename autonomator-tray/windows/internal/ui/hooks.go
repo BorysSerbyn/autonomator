@@ -12,11 +12,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 )
 
-// Hooks is the Hooks window's content: every hook (`hooks list`) with its
-// health, kind, what it acts on in words, whether it's on, its last run and
-// summary from run status; and every watcher (`watchers list`) with how it
-// runs, its trust, the hooks listening and why it's failing. A row opens
-// its window. It mirrors autonomator-ui's HooksModel and HooksListView.
 type Hooks struct {
 	cli         cli.CLI
 	async       Async
@@ -37,15 +32,10 @@ type Hooks struct {
 	scroll *container.Scroll
 }
 
-// hookTrusted is whether turning a hook on trusts nothing: it and its
-// watcher are trusted.
 func hookTrusted(hk cli.HookInfo, watcher *cli.WatcherInfo) bool {
 	return hk.Trusted && watcher != nil && watcher.Trusted
 }
 
-// NewHooks makes the Hooks window's content; Load reads it, Update gives it
-// run status.
-// turnOn opens a hook's window on its Turn On review.
 func NewHooks(c cli.CLI, async Async, openHook, turnOn, openWatcher func(string)) *Hooks {
 	h := &Hooks{cli: c, async: async, openHook: openHook, turnOn: turnOn, openWatcher: openWatcher, now: time.Now}
 	h.turning = &listTurnOn{async: async, redraw: h.refresh, turnedOn: h.Load}
@@ -54,10 +44,8 @@ func NewHooks(c cli.CLI, async Async, openHook, turnOn, openWatcher func(string)
 	return h
 }
 
-// Content is what the window shows.
 func (h *Hooks) Content() fyne.CanvasObject { return h.scroll }
 
-// Load reads the hooks and watchers; only the latest answer counts.
 func (h *Hooks) Load() {
 	h.generation++
 	mine := h.generation
@@ -86,9 +74,6 @@ func (h *Hooks) Load() {
 	})
 }
 
-// Update shows a new run status, and reads the lists again when what the
-// hooks are changed (their names, last outcomes, whether they're on, their
-// problems: a watcher's state).
 func (h *Hooks) Update(s *cli.RunStatus) {
 	changed := !reflect.DeepEqual(hooksShape(h.status), hooksShape(s)) || rowsChanged(h.status, s)
 	shown := shownChanged(h.status, s, h.now())
@@ -156,9 +141,6 @@ func (h *Hooks) render() fyne.CanvasObject {
 	return box
 }
 
-// hookRow is one hook: its health and name, kind, whether it's on and
-// trusted, what it acts on, its last run, its summary; the row opens it,
-// and a right-click copies its summary and reason.
 func (h *Hooks) hookRow(hk cli.HookInfo) fyne.CanvasObject {
 	st := h.status.Hook(hk.Name)
 	health, summary, running := standing(st, hk.Health, hk.Summary, hk.Running)
@@ -190,9 +172,6 @@ func (h *Hooks) hookRow(hk cli.HookInfo) fyne.CanvasObject {
 	return listRow(health, running, padded(4, 4, 0, 0, body), summary, reason, on, func() { h.openHook(n) })
 }
 
-// watcherRow is one watcher: its name and state, how it runs, the hooks
-// listening, and why it's failing; the row opens it, and a right-click
-// copies why it's failing.
 func (h *Hooks) watcherRow(w cli.WatcherInfo) fyne.CanvasObject {
 	name := container.NewHBox(rowTitle(w.Name))
 	for _, t := range watcherTags(w) {

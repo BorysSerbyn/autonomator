@@ -8,9 +8,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// The lock is on one byte far past the end of the file, so it never stops
-// another process reading or writing the file itself (Windows' locks are
-// mandatory for the bytes they cover).
 const lockOffset = math.MaxUint32
 
 func lock(f *os.File, wait bool) error {

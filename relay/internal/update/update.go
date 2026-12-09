@@ -1,5 +1,3 @@
-// Package update checks the release for a newer relay. It never installs
-// one: `install.sh --relay` does.
 package update
 
 import (
@@ -12,13 +10,9 @@ import (
 	"time"
 )
 
-// Every is how often the release is checked.
 const Every = 24 * time.Hour
 
-// Checker finds the latest release as a browser would: the tag GitHub's
-// /releases/latest page redirects to (…/releases/tag/<tag>).
 type Checker struct {
-	// Releases is the repository's page, as https://github.com/<owner>/<repo>.
 	Releases string
 	Current  string
 	Client   *http.Client
@@ -26,8 +20,6 @@ type Checker struct {
 	newer    string
 }
 
-// Run checks now and every day until ctx ends; a development build (no
-// release version) isn't checked.
 func (c *Checker) Run(ctx context.Context) {
 	if _, ok := parse(c.Current); !ok || c.Releases == "" {
 		return
@@ -44,7 +36,6 @@ func (c *Checker) Run(ctx context.Context) {
 	}
 }
 
-// Check asks for the latest release once.
 func (c *Checker) Check(ctx context.Context) error {
 	client := *httpClient(c.Client)
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
@@ -78,7 +69,6 @@ func httpClient(c *http.Client) *http.Client {
 	return c
 }
 
-// Available is the newer release's version, or "".
 func (c *Checker) Available() string {
 	if c == nil {
 		return ""
@@ -88,8 +78,6 @@ func (c *Checker) Available() string {
 	return c.newer
 }
 
-// Newer is whether tag (vX.Y.Z) is a release after current (X.Y.Z, or a
-// development build X.Y.Z-dev+… made before X.Y.Z).
 func Newer(current, tag string) bool {
 	cur, ok := parse(current)
 	rel, relOK := parse(strings.TrimPrefix(tag, "v"))

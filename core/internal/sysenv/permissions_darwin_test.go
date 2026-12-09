@@ -7,7 +7,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 )
 
-// Every permission has a System Settings pane that opens it.
 func TestDarwinPermissionPanes(t *testing.T) {
 	for _, p := range permissions.All {
 		where, url := PermissionPane(p.Name)

@@ -16,14 +16,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/update"
 )
 
-// The scheduler's pass starts an automatic install of the newer release as
-// soon as nothing is running, once (it records the try), and not while a run is going,
-// with automatic updates off, or on a build that can't be updated. Starting
-// it failing is a notification; the reason it waits is recorded for
-// `update status`.
 func TestAutoUpdatePass(t *testing.T) {
 	a := testApp(t)
-	t.Setenv("INVOCATION_ID", "") // never a systemd unit, even under one
+	t.Setenv("INVOCATION_ID", "")
 	origAuto, origBlocked, origCmd, origVersion := autoUpdates, autoBlocked, updateCommand, product.Version
 	t.Cleanup(func() {
 		autoUpdates, autoBlocked, updateCommand, product.Version = origAuto, origBlocked, origCmd, origVersion
@@ -38,10 +33,9 @@ func TestAutoUpdatePass(t *testing.T) {
 		if startErr != nil {
 			return nil, startErr
 		}
-		return exec.Command(os.Args[0], "-test.run=^$"), nil // this test binary, running nothing
+		return exec.Command(os.Args[0], "-test.run=^$"), nil
 	}
 	now := time.Now()
-	// Checked a minute ago: no check now (tests never reach GitHub).
 	if err := update.RecordCheck(a.Layout.UpdateAuto(), "v2.0.0", true, nil, now.Add(-time.Minute)); err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +49,6 @@ func TestAutoUpdatePass(t *testing.T) {
 		return st
 	}
 
-	// A routine running: it waits, and says why.
 	running := runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeRunning}
 	if err := runstatus.Record(a.Layout.RunStatus(), "standup", running, now); err != nil {
 		t.Fatal(err)
@@ -74,7 +67,6 @@ func TestAutoUpdatePass(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Off, or a build that can't be updated: nothing.
 	store := settings.Store{Path: a.Layout.Config()}
 	if _, err := store.Set(AutoUpdateSetting, "false"); err != nil {
 		t.Fatal(err)
@@ -93,8 +85,6 @@ func TestAutoUpdatePass(t *testing.T) {
 	}
 	blocked = ""
 
-	// Nothing running: it starts at once (the release was found a minute
-	// ago), once, marked automatic.
 	u.pass(context.Background(), a, now)
 	u.pass(context.Background(), a, now.Add(time.Minute))
 	if len(started) != 1 || !strings.Contains(strings.Join(started[0], " "), AutoUpdateEnv+"=1") || state().Tried != "v2.0.0" {
@@ -104,7 +94,6 @@ func TestAutoUpdatePass(t *testing.T) {
 		t.Fatalf("after a try: %+v", st)
 	}
 
-	// A day later it's tried again; when it can't start, a notification says so.
 	startErr = errors.New("no executable")
 	u.pass(context.Background(), a, now.Add(25*time.Hour))
 	f, err := notifications.Load(a.Layout.Notifications())
@@ -118,8 +107,6 @@ func TestAutoUpdatePass(t *testing.T) {
 	}
 }
 
-// What's running, from run status: a run stuck past its deadline isn't, and
-// one waiting its turn hasn't started.
 func TestRunning(t *testing.T) {
 	now := time.Now()
 	old := now.Add(-time.Hour)

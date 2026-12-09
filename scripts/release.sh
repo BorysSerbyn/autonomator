@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Usage: scripts/release.sh major|minor|patch — bumps the latest vX.Y.Z tag and creates the new tag.
-# The first release (no tag yet) is v0.1.0, whatever the part.
 set -euo pipefail
 part=${1:?usage: release.sh major|minor|patch}
 [[ -z $(git status --porcelain) ]] || { echo "release: working tree not clean" >&2; exit 1; }

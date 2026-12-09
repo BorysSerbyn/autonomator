@@ -1,4 +1,3 @@
-// Package contracttest checks Go types against the JSON Schemas in contracts/.
 package contracttest
 
 import (
@@ -10,7 +9,6 @@ import (
 	"time"
 )
 
-// Load reads a schema file.
 func Load(t *testing.T, path string) map[string]any {
 	t.Helper()
 	b, err := os.ReadFile(path)
@@ -24,8 +22,6 @@ func Load(t *testing.T, path string) map[string]any {
 	return node
 }
 
-// Fields checks that each of typ's JSON fields is a property of node, all
-// the way down; $refs are resolved in root.
 func Fields(t *testing.T, where string, typ reflect.Type, root, node map[string]any) {
 	t.Helper()
 	node = resolve(root, node)

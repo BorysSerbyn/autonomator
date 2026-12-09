@@ -12,13 +12,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/tray"
 )
 
-// fakeObject is the notifications service's object: it records calls and
-// answers them.
 type fakeObject struct {
 	calls []fakeCall
 	caps  []string
-	// down: the service isn't there (yet)
-	down bool
+	down  bool
 }
 
 type fakeCall struct {
@@ -29,7 +26,7 @@ type fakeCall struct {
 func (o *fakeObject) CallWithContext(ctx context.Context, method string, _ dbus.Flags, args ...any) *dbus.Call {
 	o.calls = append(o.calls, fakeCall{method, args})
 	if _, ok := ctx.Deadline(); !ok {
-		return &dbus.Call{Err: dbus.ErrMsgInvalidArg} // every call is bounded
+		return &dbus.Call{Err: dbus.ErrMsgInvalidArg}
 	}
 	if o.down {
 		return &dbus.Call{Err: dbus.Error{Name: "org.freedesktop.DBus.Error.ServiceUnknown"}}
@@ -39,14 +36,12 @@ func (o *fakeObject) CallWithContext(ctx context.Context, method string, _ dbus.
 		return &dbus.Call{Body: []any{uint32(len(o.calls))}}
 	case notificationsIface + ".GetCapabilities":
 		return &dbus.Call{Body: []any{o.caps}}
-	case "dev.acme.Tray.Open": // a running tray
+	case "dev.acme.Tray.Open":
 		return &dbus.Call{}
 	}
 	return &dbus.Call{Err: dbus.ErrMsgUnknownMethod}
 }
 
-// A note goes out as the app: its name and icon, the note's summary, body
-// and actions, normal urgency; persistent ones never expire.
 func TestNotifyPostsAsTheApp(t *testing.T) {
 	o := &fakeObject{}
 	n := &Notifications{obj: o, appName: "Acme Autonomator", appIcon: "file:///opt/acme/share/acme/tray/app.png"}
@@ -77,8 +72,6 @@ func TestCanAskIsTheActionsCapability(t *testing.T) {
 	}
 }
 
-// A server that didn't answer (not up yet) is asked again, not taken to have
-// no actions for the tray's whole life.
 func TestCanAskAsksAgainUntilTheServerAnswers(t *testing.T) {
 	o := &fakeObject{caps: []string{"actions"}, down: true}
 	n := &Notifications{obj: o}
@@ -86,7 +79,7 @@ func TestCanAskAsksAgainUntilTheServerAnswers(t *testing.T) {
 		t.Fatal("no server, yet it can ask")
 	}
 	o.down = false
-	first, second := n.CanAsk(), n.CanAsk() // the second from what it remembers
+	first, second := n.CanAsk(), n.CanAsk()
 	if !first || !second || len(o.calls) != 2 {
 		t.Fatalf("asked %d times", len(o.calls))
 	}
@@ -100,8 +93,6 @@ func splitComma(s string) []string {
 	return out
 }
 
-// The service's signals reach the tray; losing the bus name, or the bus,
-// quits it.
 func TestDispatch(t *testing.T) {
 	ch := make(chan *dbus.Signal, 8)
 	var got []string
@@ -137,7 +128,6 @@ func TestBusName(t *testing.T) {
 	}
 }
 
-// Underscores in a row's text show as underscores, not mnemonics.
 func TestLabel(t *testing.T) {
 	if got := Label("weekly_report — Next: _9"); got != "weekly__report — Next: __9" {
 		t.Fatal(got)
@@ -159,8 +149,6 @@ func TestDotsArePNGs(t *testing.T) {
 	}
 }
 
-// A second tray asks the running one to open the app: its bus name's Open,
-// at its name's path; the running one's Open opens it.
 func TestOpenAsksTheRunningTray(t *testing.T) {
 	o := &fakeObject{}
 	if err := askOpen(o, "dev.acme.Tray"); err != nil {
@@ -169,7 +157,7 @@ func TestOpenAsksTheRunningTray(t *testing.T) {
 	if len(o.calls) != 1 || o.calls[0].method != "dev.acme.Tray.Open" || len(o.calls[0].args) != 0 {
 		t.Fatalf("%+v", o.calls)
 	}
-	o.down = true // no tray has the name
+	o.down = true
 	if err := askOpen(o, "dev.acme.Tray"); err == nil {
 		t.Fatal("asked no one, and it worked")
 	}

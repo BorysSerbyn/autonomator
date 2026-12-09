@@ -11,9 +11,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 )
 
-// twoAccounts serves two accounts of one chat plugin, "chat" and
-// "chat-work": both offer search (read-only) and post; only chat offers
-// react. Each tool answers with the account it's from.
 func twoAccounts(dryRun bool, s script) *Agent {
 	server := func(account string, extra ...string) func() (*sdk.Server, error) {
 		return func() (*sdk.Server, error) {
@@ -36,7 +33,6 @@ func twoAccounts(dryRun bool, s script) *Agent {
 	}
 }
 
-// serving connects to in-process servers, by name.
 func serving(servers map[string]func() (*sdk.Server, error)) Connect {
 	return func(ctx context.Context, name string) (*mcp.Session, error) {
 		srv, err := servers[name]()
@@ -73,7 +69,6 @@ func TestAToolTwoServersOfferMustNameItsServer(t *testing.T) {
 			t.Errorf("tool %d: got %+v, want %+v", i, got[i], want[i])
 		}
 	}
-	// server/tool names that server's tool, even when no other offers it.
 	if _, err := CheckTools(context.Background(), ag.Connect, bothAccounts, []string{"chat-work/react"}); err == nil || !strings.Contains(err.Error(), "chat-work/react") {
 		t.Fatalf("a tool its server doesn't offer: %v", err)
 	}
@@ -92,8 +87,6 @@ func TestToolNames(t *testing.T) {
 	}
 }
 
-// The model sees each account's tool under a name that says the server, and
-// each reaches its own server; calls and dry-run writes are recorded with it.
 func TestEachAccountsToolReachesItsServer(t *testing.T) {
 	var seen []string
 	tools := []string{"chat/search", "chat-work/search", "chat/post", "chat-work/post"}
@@ -156,8 +149,6 @@ func textOf(r *sdk.CallToolResult) string {
 	return ""
 }
 
-// An agent CLI (claude-code, codex) gets them from the gateway's one server,
-// under the same names.
 func TestAgentCLIsSeeEachAccountsTool(t *testing.T) {
 	fake := &fakeCLI{t: t}
 	ag := twoAccounts(false, nil)

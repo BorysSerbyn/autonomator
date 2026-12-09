@@ -98,8 +98,6 @@ func TestLoadRejectsUnknownServerFields(t *testing.T) {
 	}
 }
 
-// A server in the file declares what the OS must allow it; an unknown
-// permission is refused, and writing a server keeps its permissions.
 func TestServerPermissions(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	body := "mcpServers:\n  keys:\n    command: /x\n    permissions: [input-monitoring, accessibility]\n  plain:\n    command: /y\n"

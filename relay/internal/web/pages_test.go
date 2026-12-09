@@ -30,8 +30,6 @@ type cores struct {
 	cookie *http.Cookie
 }
 
-// newCores is a relay reading homelab (a fake serve), nas (never reached)
-// and old (on another protocol).
 func newCores(t *testing.T) *cores {
 	serve := fakeserve.New()
 	serve.Hello.SchedulerAlive = true
@@ -83,7 +81,6 @@ func (c *cores) until(t *testing.T, ok func([]Core) bool) {
 
 var tags = regexp.MustCompile(`<[^>]*>`)
 
-// get is a page's status and its text, without its markup.
 func (c *cores) get(t *testing.T, path string) (int, string) {
 	t.Helper()
 	res := c.do("GET", path, "", c.cookie)
@@ -106,8 +103,6 @@ func (c *cores) has(t *testing.T, path string, status int, texts ...string) {
 	}
 }
 
-// Each core shows its own health, offline rather than error when it can't be
-// reached; its routines and hooks show theirs; runs are asked of it.
 func TestPages(t *testing.T) {
 	c := newCores(t)
 	c.has(t, "/", 200, "homelab timesheet: 1 run to catch up", "nas Offline can't be reached: connection refused", "old Incompatible it runs Autonomator 6.1.0, on serve protocol 2")
@@ -139,7 +134,6 @@ func TestPages(t *testing.T) {
 	c.until(t, func(l []Core) bool { return l[0].Summary == "Its scheduler isn't running" })
 }
 
-// The change stream says which core changed, and pings; only while signed in.
 func TestChanges(t *testing.T) {
 	c := newCores(t)
 	srv := httptest.NewServer(c.handler)
@@ -206,8 +200,6 @@ func TestChanges(t *testing.T) {
 
 var shellList = regexp.MustCompile(`const shell = (\[[^\]]*\])`)
 
-// The sign-in page and the static files need no session, and hold no data;
-// the service worker caches only static files.
 func TestTheShellIsPublic(t *testing.T) {
 	r := newRelay(t, &Server{})
 	get := func(path string) string {
@@ -249,8 +241,6 @@ func TestTheShellIsPublic(t *testing.T) {
 	}
 }
 
-// Signed-in pages ask for the static files by version, prefetch the pages they
-// link to, and listen for changes.
 func TestPagesLoadQuickly(t *testing.T) {
 	c := newCores(t)
 	b := body(c.do("GET", "/cores/homelab", "", c.cookie))
@@ -262,7 +252,6 @@ func TestPagesLoadQuickly(t *testing.T) {
 	}
 }
 
-// A newer relay, when one is released, is said on the cores page; nothing else changes.
 func TestANewerRelayIsSaid(t *testing.T) {
 	c := newCores(t)
 	c.has(t, "/", 200, "3 cores")
@@ -278,9 +267,6 @@ func TestANewerRelayIsSaid(t *testing.T) {
 	c.has(t, "/", 200, "autono-relay 9.0.0 is available: install.sh --relay updates it.")
 }
 
-// An offline core's page says when it was last seen, and shows its rows as
-// last known: no live health, no next run, no ssh command.
-// A running routine's dot pulses, and so does its core's; offline, neither does.
 func TestARunningRowPulses(t *testing.T) {
 	c := newCores(t)
 	c.serve.Send(wire.Message{Type: "status", Status: &wire.Status{Health: "ok", Busy: true,
@@ -322,7 +308,6 @@ func TestAnOfflineCoreIsLastKnown(t *testing.T) {
 	}
 }
 
-// A run's output isn't repeated when it's its reason; /static/ lists nothing.
 func TestSmallThings(t *testing.T) {
 	c := newCores(t)
 	c.serve.Set(func(s *fakeserve.Serve) {

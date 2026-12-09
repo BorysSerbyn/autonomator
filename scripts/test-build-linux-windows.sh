@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Tests build-linux-windows.sh's caches against a fake docker, so it runs
-# anywhere and never starts a container: the binary is built once for the
-# same inputs and copied after that; changed sources build again; another
-# Go's volumes and image are removed, this one's kept.
 set -euo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 tmp=$(mktemp -d)
@@ -26,8 +22,6 @@ case $1 in
       ls) printf '%s\n' autonomator-windows-build:go1.0.0 autonomator-windows-build:go1.99.1 ;;
     esac ;;
   run)
-    # The output folder is the one mounted at /out; the binary is the last
-    # word of the command, after /out/.
     for a in "$@"; do case $a in *:/out) dir=${a%:/out} ;; esac; done
     name=$(sed -E "s#.* -o '/out/([^']+)'.*#\1#" <<<"${*: -1}")
     echo "built $(date +%s%N)" > "$dir/$name" ;;

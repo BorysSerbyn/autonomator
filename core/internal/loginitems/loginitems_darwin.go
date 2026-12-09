@@ -16,21 +16,14 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
-// On macOS, login items are LaunchAgents installed by scripts/install-app.sh;
-// starting at login is launchd's enable/disable override for them.
-
-// Labels are the app's LaunchAgents: autonomator-ui and the scheduler,
-// named after the bundle ID (as the Makefile's UI_LABEL and SCHED_LABEL).
 func Labels() map[string]string {
 	return map[string]string{"ui": product.BundleID() + ".ui", "scheduler": product.BundleID() + ".scheduler"}
 }
 
 func launchdDomain() string { return fmt.Sprintf("gui/%d", os.Getuid()) }
 
-// scripts/install-app.sh reads the same output with grep; keep the two in step.
 var disabledLine = regexp.MustCompile(`"([^"]+)"\s*=>\s*(disabled|true|enabled|false)`)
 
-// List is whether each item is installed, and starts at login.
 func List(labels map[string]string) ([]LoginItem, error) {
 	out, err := exec.Command("launchctl", "print-disabled", launchdDomain()).Output()
 	if err != nil {
@@ -53,7 +46,6 @@ func List(labels map[string]string) ([]LoginItem, error) {
 	return items, nil
 }
 
-// Set turns starting at login on or off for every item.
 func Set(labels map[string]string, on bool) error {
 	verb := "disable"
 	if on {
@@ -68,15 +60,10 @@ func Set(labels map[string]string, on bool) error {
 	return errors.Join(errs...)
 }
 
-// UIName is what the frontend is called here.
 const UIName = "menu bar app"
 
-// uiExecutable is the menu bar app's binary, beside the core in the .app.
 var uiExecutable = "AutonomatorUI"
 
-// The waits around launchd (tests shorten them): an agent stopping (the
-// scheduler waits up to 30s for its runs), and launchd letting go of one
-// just stopped before it loads it again.
 var (
 	agentExitWait  = time.Minute
 	bootstrapRetry = 2 * time.Second
@@ -84,12 +71,10 @@ var (
 
 var pidLine = regexp.MustCompile(`(?m)^\s*pid = (\d+)\s*$`)
 
-// launchAgent is whether launchd has the agent loaded in this session, and its
-// process, if it runs (0: none).
 func launchAgent(label string) (loaded bool, pid int) {
 	out, err := exec.Command("launchctl", "print", launchdDomain()+"/"+label).Output()
 	if err != nil {
-		return false, 0 // not loaded (launchctl print fails for those)
+		return false, 0
 	}
 	if m := pidLine.FindSubmatch(out); m != nil {
 		pid, _ = strconv.Atoi(string(m[1]))
@@ -97,17 +82,11 @@ func launchAgent(label string) (loaded bool, pid int) {
 	return true, pid
 }
 
-// isSchedulerRunning: the scheduler's agent is loaded (KeepAlive keeps it
-// running while it is).
 func isSchedulerRunning(label string) (bool, error) {
 	loaded, _ := launchAgent(label)
 	return loaded, nil
 }
 
-// bootout unloads the agent for this session (until it's loaded again, or
-// the next login: KeepAlive doesn't bring it back) and waits for its process
-// to exit, as install-app.sh's stop_agent does: loading it again before then
-// fails.
 func bootout(label string) error {
 	loaded, pid := launchAgent(label)
 	if !loaded {
@@ -126,12 +105,6 @@ func bootout(label string) error {
 
 func stopScheduler(label string) error { return bootout(label) }
 
-// startScheduler loads the scheduler's agent, which runs it. launchd
-// refuses to load an agent turned off at login, so it's turned on for the
-// load and off again (install-app.sh's load_agent does the same). A load
-// that fails while launchd is still letting go of the agent stopped just
-// before is tried again for a few seconds; one that fails because the agent
-// got loaded meanwhile (at login) is fine.
 func startScheduler(label string) error {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -169,11 +142,6 @@ func startScheduler(label string) error {
 	return last
 }
 
-// stopFrontends stops the menu bar app: its agent's (booted out, as
-// SIGTERM alone would have launchd start it again) and any other one running
-// from dir (opened from Finder), except the processes spared. A spared one
-// launchd started is left loaded: it exits on its own, successfully, which
-// its agent doesn't restart.
 func stopFrontends(uiLabel, dir string, spare []int) (bool, error) {
 	stopped := false
 	var errs []error
@@ -199,9 +167,6 @@ func stopFrontends(uiLabel, dir string, spare []int) (bool, error) {
 	return stopped, errors.Join(errs...)
 }
 
-// processesRunning are the processes in ps's "pid comm" lines whose
-// executable is exe (macOS's comm is the executable's full path, as it was
-// started).
 func processesRunning(ps, exe string) []int {
 	var pids []int
 	for _, line := range strings.Split(ps, "\n") {
@@ -216,7 +181,6 @@ func processesRunning(ps, exe string) []int {
 	return pids
 }
 
-// waitExit waits (up to limit) for process pid to exit.
 func waitExit(pid int, limit time.Duration) {
 	deadline := time.Now().Add(limit)
 	for syscall.Kill(pid, 0) == nil && time.Now().Before(deadline) {

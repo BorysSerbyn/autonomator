@@ -1,19 +1,3 @@
-// Package dispatch runs occurrences of triggers: sources (the scheduler's
-// clock, watchers' events) submit what's due, and the dispatcher runs each
-// target for it, taking turns as runs must. It's pure policy: it knows
-// staleness, turns and batching, and calls back to run a target or record
-// one that went stale.
-//
-// Semantics:
-//   - A target never overlaps itself: an occurrence for a target that's
-//     running (or waiting) waits behind it, in order, up to MaxPending;
-//     one past that is dropped as stale.
-//   - Queued targets run one at a time, tightest staleness first; parallel
-//     ones start right away. Submitting never waits for runs.
-//   - Staleness is checked just before each run: an occurrence that waited
-//     past it is dropped (Missed), not run late.
-//   - A target that batches folds an occurrence into the one already
-//     waiting for it (Due.Merge), so one run gets them all.
 package dispatch
 
 import (
@@ -25,50 +9,34 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
-// MaxPending is how many occurrences may wait behind a target's run.
 const MaxPending = 50
 
-// Due is an occurrence a target is due to run for.
 type Due struct {
 	Target     string
 	Occurrence occurrence.Occurrence
-	// Staleness is how long after Occurrence.At it may still start.
-	Staleness time.Duration
-	// Parallel runs it alongside other runs instead of in the queue.
-	Parallel bool
-	// Merge, if set, folds a later occurrence for the same target into this
-	// one while it waits (batching).
-	Merge func(waiting, next occurrence.Occurrence) occurrence.Occurrence
-	// QueuedAt is when it started waiting in the queue behind another run.
-	QueuedAt *time.Time
+	Staleness  time.Duration
+	Parallel   bool
+	Merge      func(waiting, next occurrence.Occurrence) occurrence.Occurrence
+	QueuedAt   *time.Time
 }
 
-// Dispatcher runs dues. Run and Missed are required.
 type Dispatcher struct {
-	// Run runs a target for an occurrence and records its outcome.
-	Run func(ctx context.Context, d Due)
-	// Missed records an occurrence that went stale before it could start
-	// (late is how late it was), or that found too many waiting already.
+	Run    func(ctx context.Context, d Due)
 	Missed func(d Due, late time.Duration)
-	// Queued, if set, records an occurrence waiting in the queue behind
-	// another run. Called outside the dispatcher's lock.
 	Queued func(d Due)
-	// Now is the clock (tests); nil means time.Now.
-	Now func() time.Time
+	Now    func() time.Time
 
 	mu      sync.Mutex
 	targets map[string]*target
-	queue   []*Due // queued targets' next runs, waiting for the worker
+	queue   []*Due
 	working bool
 	runs    sync.WaitGroup
 }
 
-// target is one target's runs: whether one is going (running, or waiting in
-// the queue), and what waits behind it.
 type target struct {
 	busy    bool
-	queued  *Due   // its run waiting in the queue, not yet handed to Run
-	pending []*Due // waiting behind its run
+	queued  *Due
+	pending []*Due
 }
 
 func (d *Dispatcher) now() time.Time {
@@ -90,13 +58,8 @@ func (d *Dispatcher) target(name string) *target {
 	return t
 }
 
-// Submit hands over a due: it runs now (or takes its turn in the queue), or
-// waits behind the target's run going on. ctx is what runs get.
 func (d *Dispatcher) Submit(ctx context.Context, due Due) { d.SubmitAll(ctx, []Due{due}) }
 
-// SubmitAll hands over dues at once, under one lock, in their order: what
-// a source found due together takes its turns together (those after the
-// first queued one wait behind it).
 func (d *Dispatcher) SubmitAll(ctx context.Context, dues []Due) {
 	var missed, queued []*Due
 	d.mu.Lock()
@@ -124,10 +87,6 @@ func (d *Dispatcher) SubmitAll(ctx context.Context, dues []Due) {
 	d.announce(queued)
 }
 
-// start runs due for t (locked): at once when it's parallel, else through the
-// queue. It returns what now waits in the queue behind another run. ownTurn
-// is set when the worker starts what waited behind t's own run: it's next,
-// not waiting behind another.
 func (d *Dispatcher) start(ctx context.Context, t *target, due *Due, ownTurn bool) []*Due {
 	t.busy = true
 	if due.Parallel {
@@ -165,7 +124,6 @@ func (d *Dispatcher) announce(waiting []*Due) {
 	}
 }
 
-// runOne runs due, or records it as missed when it's gone stale.
 func (d *Dispatcher) runOne(ctx context.Context, due *Due, now time.Time) {
 	if late, stale := occurrence.Stale(due.Occurrence.At, now, due.Staleness); stale {
 		d.Missed(*due, late)
@@ -174,9 +132,6 @@ func (d *Dispatcher) runOne(ctx context.Context, due *Due, now time.Time) {
 	d.Run(ctx, *due)
 }
 
-// work runs queued targets one at a time, tightest staleness first, until
-// the queue is empty. After shutdown (ctx done) it still hands each one to
-// Run, which records that it didn't run.
 func (d *Dispatcher) work(ctx context.Context) {
 	defer d.runs.Done()
 	for {
@@ -202,8 +157,6 @@ func (d *Dispatcher) work(ctx context.Context) {
 	}
 }
 
-// finished starts what waited behind a target's run, if anything (byWorker:
-// the queue's worker ran it).
 func (d *Dispatcher) finished(ctx context.Context, name string, byWorker bool) {
 	d.mu.Lock()
 	t := d.target(name)
@@ -218,8 +171,6 @@ func (d *Dispatcher) finished(ctx context.Context, name string, byWorker bool) {
 	d.announce(queued)
 }
 
-// Busy reports whether a target has a run going (running, or waiting in the
-// queue).
 func (d *Dispatcher) Busy(name string) bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -227,9 +178,6 @@ func (d *Dispatcher) Busy(name string) bool {
 	return t != nil && t.busy
 }
 
-// Drop takes a target's runs that haven't started out of the dispatcher: its
-// run waiting in the queue (returned, when there was one) and whatever waits
-// behind its run. It's how a waiting run is stopped.
 func (d *Dispatcher) Drop(name string) (Due, bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -252,6 +200,4 @@ func (d *Dispatcher) Drop(name string) (Due, bool) {
 	return due, true
 }
 
-// Wait waits for the runs the dispatcher started. Call it after the last
-// Submit (on shutdown).
 func (d *Dispatcher) Wait() { d.runs.Wait() }

@@ -3,8 +3,6 @@ import Testing
 
 @testable import AutonomatorUICore
 
-/// `templates outdated --json`: standup edited, digest maybe, a hook with
-/// its watcher, and one that can't be overridden.
 private let outdated = """
     [{"name":"standup","kind":"routine","template":"standup","installedVersion":"1.0","version":"1.2","changes":"Posts to the thread","edited":"yes"},
      {"name":"digest","kind":"routine","template":"digest","version":"2","edited":"unknown"},
@@ -14,9 +12,6 @@ private let outdated = """
 
 private let calRow = #"{"name":"cal","kind":"watcher","template":"cal","edited":"no"}"#
 
-/// A stand-in for the core's CLI answering the templates commands: it logs
-/// each command; `outdated` answers what's left (overriding fails with the
-/// core's error object when told to, after which only digest is left).
 private func fakeCLI(failOverride: Bool = false, withWatcher: Bool = false) throws -> (CLI, URL) {
     let dir = FileManager.default.temporaryDirectory.appending(path: "autonomator-ui-test-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -59,7 +54,6 @@ private func loaded(failOverride: Bool = false, withWatcher: Bool = false) async
     return (model, log)
 }
 
-// None is ticked at first: nothing to override until one is.
 @MainActor
 @Test func templateUpdatesStartUnticked() async throws {
     let (model, _) = try await loaded()
@@ -69,7 +63,6 @@ private func loaded(failOverride: Bool = false, withWatcher: Bool = false) async
     #expect(model.updates[3].blockedReason == "its template has no program now")
 }
 
-// Select All ticks every row but a blocked one, which can't be ticked.
 @MainActor
 @Test func selectAllSkipsBlockedRows() async throws {
     let (model, _) = try await loaded()
@@ -81,8 +74,6 @@ private func loaded(failOverride: Bool = false, withWatcher: Bool = false) async
     #expect(model.toOverride == ["standup", "open-meet"] && model.toSkip == ["digest"] && model.canOverride)
 }
 
-// Override replaces the ticked ones, then skips the others that could have
-// been: never the blocked one.
 @MainActor
 @Test func overrideReplacesTheTickedAndSkipsTheRest() async throws {
     let (model, log) = try await loaded()
@@ -99,7 +90,6 @@ private func loaded(failOverride: Bool = false, withWatcher: Bool = false) async
     #expect(model.overridden.map(\.trusted) == [true, false])
 }
 
-// Overriding fails: the error, the rows left, nothing skipped.
 @MainActor
 @Test func failedOverrideShowsWhatsLeft() async throws {
     let (model, log) = try await loaded(failOverride: true)
@@ -111,8 +101,6 @@ private func loaded(failOverride: Bool = false, withWatcher: Bool = false) async
     #expect(!ran(log).contains { $0.hasPrefix("templates skip") })
 }
 
-// Not now skips every row listed, blocked ones too; once chosen, leaving
-// skips nothing more.
 @MainActor
 @Test func notNowSkipsThemAll() async throws {
     let (model, log) = try await loaded()
@@ -137,7 +125,6 @@ private func loaded(failOverride: Bool = false, withWatcher: Bool = false) async
     #expect(nav.shown == .updates)
 }
 
-// A ticked hook's watcher is overridden with it, so it isn't skipped.
 @MainActor
 @Test func tickedHookKeepsItsWatcher() async throws {
     let (model, _) = try await loaded(withWatcher: true)

@@ -13,8 +13,6 @@ func routine(n string) Destination { return Destination{Kind: tray.RoutineWindow
 func hook(n string) Destination    { return Destination{Kind: tray.HookWindow, Name: n} }
 func watcher(n string) Destination { return Destination{Kind: tray.WatcherWindow, Name: n} }
 
-// Opened from outside the window (the menu, a notification, opening the
-// app): the section it belongs to, with only it opened there.
 func TestOpeningFromOutsideShowsItInItsSection(t *testing.T) {
 	s := New(tray.SettingsWindow)
 	s.Show(routine("standup"))
@@ -37,7 +35,6 @@ func TestOpeningFromOutsideShowsItInItsSection(t *testing.T) {
 	}
 }
 
-// Back from what was opened from a list is the list.
 func TestBackGoesToWhatItWasOpenedFrom(t *testing.T) {
 	s := New(tray.RoutinesWindow)
 	s.Show(routine("standup"))
@@ -50,7 +47,7 @@ func TestBackGoesToWhatItWasOpenedFrom(t *testing.T) {
 	}
 	s.Back()
 	s.Back()
-	s.Back() // nothing to go back to
+	s.Back()
 	if s.BackTitle() != "" {
 		t.Fatal(s.BackTitle())
 	}
@@ -59,9 +56,6 @@ func TestBackGoesToWhatItWasOpenedFrom(t *testing.T) {
 	}
 }
 
-// Opened from inside the window: on top of what shows, in the same
-// section; one already open is gone back to, so a hook and its watcher
-// opening each other don't pile up.
 func TestOpeningFromInsideStaysInTheSection(t *testing.T) {
 	s := New(tray.SetupWindow)
 	s.Push(routine("standup"))
@@ -78,7 +72,6 @@ func TestOpeningFromInsideStaysInTheSection(t *testing.T) {
 	if !slices.Equal(s.Path(), []Destination{hook("open-meet"), watcher("cal")}) {
 		t.Fatalf("%+v", s.Path())
 	}
-	// A section's own screen (Settings, say) switches to it.
 	s.Push(Destination{Kind: tray.SettingsWindow})
 	if s.Section() != tray.SettingsWindow || len(s.Path()) > 0 {
 		t.Fatalf("%+v", s)
@@ -94,7 +87,6 @@ func TestChoosingASectionShowsItsOwnScreen(t *testing.T) {
 	}
 }
 
-// Deleted: it closes, and what was opened from it.
 func TestWhatsDeletedCloses(t *testing.T) {
 	s := New(tray.HooksWindow)
 	s.Show(hook("open-meet"))
@@ -109,8 +101,6 @@ func TestWhatsDeletedCloses(t *testing.T) {
 	}
 }
 
-// Deleted, it's gone from where the window has been too: Back doesn't
-// return to it, and a place it leaves the same as the one before is one.
 func TestWhatsDeletedLeavesTheHistory(t *testing.T) {
 	s := New(tray.RoutinesWindow)
 	s.Push(routine("standup"))
@@ -132,9 +122,6 @@ func TestWhatsDeletedLeavesTheHistory(t *testing.T) {
 	}
 }
 
-// A window opened on something (the menu, a notification) has Back to its
-// section's own screen, and nothing before it; opened on a section's own
-// screen, nothing to go back to.
 func TestAWindowOpenedOnSomethingGoesBackToItsSection(t *testing.T) {
 	s := Showing(watcher("cal"))
 	if s.Section() != tray.HooksWindow || s.Shown() != watcher("cal") || s.BackTitle() != "Hooks" {
@@ -149,8 +136,6 @@ func TestAWindowOpenedOnSomethingGoesBackToItsSection(t *testing.T) {
 	}
 }
 
-// Back goes through everywhere the window has been, across sections, and
-// Forward returns; a move after going back drops what was ahead.
 func TestBackAndForwardGoThroughWhereItsBeen(t *testing.T) {
 	s := New(tray.RoutinesWindow)
 	s.Push(routine("standup"))
@@ -177,14 +162,12 @@ func TestBackAndForwardGoThroughWhereItsBeen(t *testing.T) {
 	if s.CanGoForward() || s.BackTitle() != "Hooks" {
 		t.Fatalf("%+v", s)
 	}
-	s.Forward() // nothing ahead
+	s.Forward()
 	if s.Shown() != (Destination{Kind: tray.SettingsWindow}) {
 		t.Fatalf("%+v", s)
 	}
 }
 
-// Showing what already shows, or choosing the section shown, adds nothing
-// to go back through.
 func TestGoingWhereItIsAddsNothing(t *testing.T) {
 	s := New(tray.RoutinesWindow)
 	s.Show(routine("standup"))
@@ -200,7 +183,6 @@ func TestGoingWhereItIsAddsNothing(t *testing.T) {
 	}
 }
 
-// It keeps the last places it's been, not all of them.
 func TestTheHistoryIsLimited(t *testing.T) {
 	s := New(tray.RoutinesWindow)
 	for i := range 100 {
@@ -211,7 +193,6 @@ func TestTheHistoryIsLimited(t *testing.T) {
 	}
 }
 
-// A State is a value: moving a copy leaves the original where it was.
 func TestACopyMovesOnItsOwn(t *testing.T) {
 	s := New(tray.HooksWindow)
 	s.Push(hook("open-meet"))
@@ -224,7 +205,6 @@ func TestACopyMovesOnItsOwn(t *testing.T) {
 	}
 }
 
-// The sections and their names are autonomator-ui's.
 func TestTheSectionsAreNamedAsOnTheMac(t *testing.T) {
 	var names []string
 	for _, s := range Sections {
@@ -239,7 +219,6 @@ func TestTheSectionsAreNamedAsOnTheMac(t *testing.T) {
 	}
 }
 
-// The sidebar says how many notifications wait and how many setup steps are left.
 func TestTheSidebarCountsWhatWaits(t *testing.T) {
 	s := &cli.RunStatus{SetupLeft: []string{"backend", "turn-on"}, Waiting: []cli.Waiting{{ID: "a"}}}
 	if Badge(tray.NotificationsWindow, s) != "1" || Badge(tray.SetupWindow, s) != "2 to do" ||
@@ -248,7 +227,6 @@ func TestTheSidebarCountsWhatWaits(t *testing.T) {
 	}
 }
 
-// Updates shows a newer release, or one installing.
 func TestTheSidebarSaysWhenAnUpdateIsThere(t *testing.T) {
 	if UpdatesBadge(nil) != "" || UpdatesBadge(&cli.UpdateStatus{}) != "" ||
 		UpdatesBadge(&cli.UpdateStatus{UpdateAvailable: true}) != "New" ||

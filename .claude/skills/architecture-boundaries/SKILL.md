@@ -29,4 +29,8 @@ description: Keeps autonomator's layer boundaries intact (the UI depends only on
 
 **7. Only `core/autonomator`, `core/pluginapi` and `core/plugins/` are public.** Other apps import them (and build with this repo's Makefile and scripts), so keep them small and their changes deliberate; anything else goes in `internal/`. Nothing app-specific belongs in this repo: names come from the `autonomator.App` (`internal/product` in the core, `AppInfo` in autonomator-ui, the package's `install.env` in autonomator-tray), never literals.
 
+**8. No comments in code: names and structure say what code does; reasons go in docs/Spec/Technical Decisions.md. Only compiler and tool directives stay. Contract descriptions are `desc` struct tags.**
+
+**9. Tests check behaviour, never structure: what a command prints, what lands on disk, what runs and when, through a package's public surface. Less is more. A test that blocks a refactor without guarding behaviour gets rewritten or deleted.**
+
 When a `--json` shape changes, run `make contracts`: the Swift types are generated from `contracts/openapi.yaml` at build time, never hand-written.

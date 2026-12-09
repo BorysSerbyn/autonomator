@@ -13,8 +13,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 )
 
-// pluginEnv makes the test binary a stdio MCP server: "good" (annotated
-// tools), "unannotated" (a tool without annotations) or "empty" (no tools).
 const pluginEnv = "AUTONO_TEST_AS_PLUGIN"
 
 func servePluginFixture(mode string) {
@@ -34,7 +32,6 @@ func servePluginFixture(mode string) {
 	_ = srv.Run(context.Background(), &sdk.StdioTransport{})
 }
 
-// pluginFolder writes a plugin folder whose server is the test binary in mode.
 func pluginFolder(t *testing.T, mode string) string {
 	t.Helper()
 	exe, err := os.Executable()
@@ -81,7 +78,6 @@ func TestPluginFolderTrial(t *testing.T) {
 		t.Fatalf("check: %s %v", out, err)
 	}
 
-	// A broken new version is rejected and the working one stays.
 	if _, err := cli(t, cfg, "plugins", "add", "fx", "--replace", "--dir", pluginFolder(t, "empty")); err == nil {
 		t.Fatal("broken replacement accepted")
 	}
@@ -105,7 +101,6 @@ func TestPluginCommandTrial(t *testing.T) {
 	if b, _ := os.ReadFile(cfg); strings.Contains(string(b), "nope") {
 		t.Fatal("rejected server written to config")
 	}
-	// Servers I don't control: missing annotations are a warning, not a rejection.
 	exe, _ := os.Executable()
 	out, err := cli(t, cfg, "plugins", "add", "ext", "--command", exe, "--env", pluginEnv+"=unannotated")
 	if err != nil || !strings.Contains(out, "warning: tools without annotations: write_thing") {
@@ -128,7 +123,6 @@ func TestPluginPathsStayInside(t *testing.T) {
 	if _, err := cli(t, cfg, "plugins", "add", "lnk", "--dir", linked); err == nil || !strings.Contains(err.Error(), "points outside") {
 		t.Errorf("symlink outside the folder accepted: %v", err)
 	}
-	// A folder reached through a symlink installs fine.
 	via := filepath.Join(t.TempDir(), "via")
 	_ = os.Symlink(pluginFolder(t, "good"), via)
 	if out, err := cli(t, cfg, "plugins", "add", "via", "--dir", via); err != nil {
@@ -136,8 +130,6 @@ func TestPluginPathsStayInside(t *testing.T) {
 	}
 }
 
-// A routine whose tools or servers don't exist isn't written: its servers are
-// asked, as a run would; one that can't be asked leaves a warning instead.
 func TestRoutineToolsChecked(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	if out, err := cli(t, cfg, "plugins", "add", "fx", "--dir", pluginFolder(t, "good")); err != nil {
@@ -167,7 +159,6 @@ func TestRoutineToolsChecked(t *testing.T) {
 	if after, _ := os.ReadFile(file); string(after) != string(before) {
 		t.Error("a refused update changed the routine")
 	}
-	// A server that can't be asked now: written, with a warning.
 	other := filepath.Join(t.TempDir(), "config.yaml")
 	withNotesServer(t, other)
 	if out, err := cli(t, other, "routines", "create", "n", "--source", src("notes", "list_notes")); err != nil || !strings.Contains(out, "warning: n's tools weren't checked") {

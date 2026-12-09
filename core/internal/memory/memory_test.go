@@ -25,7 +25,6 @@ func TestStore(t *testing.T) {
 	if r, _ := s.Render("nobody"); !strings.Contains(r, "Monday") {
 		t.Fatalf("a routine without its own memories gets the global ones: %q", r)
 	}
-	// A note I wrote by hand survives edits.
 	path := filepath.Join(s.Dir, "standup.md")
 	b, _ := os.ReadFile(path)
 	_ = os.WriteFile(path, append([]byte("My own note.\n"), b...), 0o600)

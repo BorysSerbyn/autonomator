@@ -1,9 +1,6 @@
 import AutonomatorUICore
 import SwiftUI
 
-/// One routine's window: its state and controls on top, then Overview
-/// (status, schedule, what it can reach), Runs, Memories and Settings. A
-/// program's has what it runs in place of what it can reach, and no Memories.
 struct RoutineDetailView: View {
     @ObservedObject var model: RoutineModel
     @State private var confirmingDelete = false
@@ -16,7 +13,6 @@ struct RoutineDetailView: View {
         }
     }
 
-    /// Brings the run shown from a notification into view, once it's listed.
     private func scrollToShownRun(_ scroller: ScrollViewProxy) {
         guard let id = model.shownRun, model.tab == .runs, model.runs?.contains(where: { $0.id == id }) == true
         else { return }
@@ -63,7 +59,6 @@ struct RoutineDetailView: View {
             .padding(20)
             .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
-            // Not on the window's other sheets' views: two sheets on one view clash.
             .modifier(BugReportPresenter(report: model.bugReport))
         }
         .background(Color(nsColor: .windowBackgroundColor))
@@ -106,7 +101,6 @@ struct RoutineDetailView: View {
                         help: model.detail?.program?.dryRunText
                             ?? "Run it with every write intercepted: nothing is posted or changed")
                 if let program = model.detail?.program {
-                    // What a program's dry run is, under it: it depends on whether it writes.
                     Divider()
                     Text(program.dryRunText)
                     Text(ProgramInfo.dryRunTrust)
@@ -152,7 +146,6 @@ struct RoutineDetailView: View {
         .help("More")
     }
 
-    /// What it does, in a line, for its Turn On review.
     private var turnOnSummary: String? {
         guard let detail = model.detail else { return nil }
         let when = detail.scheduleText.map { "Runs: \($0)." }
@@ -167,7 +160,6 @@ struct RoutineDetailView: View {
     }
 }
 
-/// Status, schedule and what the routine can reach.
 struct RoutineOverview: View {
     @ObservedObject var model: RoutineModel
 
@@ -234,8 +226,6 @@ struct RoutineOverview: View {
     }
 }
 
-/// What a routine can reach (its trust surface), and the Trust button when
-/// it isn't trusted.
 struct RoutineAccess: View {
     @ObservedObject var model: RoutineModel
     let detail: RoutineDetail
@@ -260,9 +250,6 @@ struct RoutineAccess: View {
         }
     }
 
-    /// The review's surface once it's read, else the routine's own; read
-    /// only: Turn On… is where it's trusted. A program's secrets that aren't
-    /// stored can be signed in to here.
     private var review: TrustReviewView {
         let surface = model.trustReview?.surface
         var view = TrustReviewView(
@@ -278,28 +265,19 @@ struct RoutineAccess: View {
     }
 }
 
-/// What a routine can reach (its trust surface): servers, tools (writes
-/// tinted), built-in tools, folder, and what changed since it was trusted;
-/// with a Trust button when `trust` is given.
 struct TrustReviewView: View {
     let servers: [String]
     let tools: [String]
     let builtinTools: [String]
     let folder: String?
-    /// A program's: what runs, in place of servers and tools.
     let program: ProgramInfo?
     let review: TrustReview?
     let error: String?
     let trust: (() -> Void)?
     var working = false
-    /// The button that does it, and the words beside it (none: the question
-    /// is asked elsewhere, as setup does).
     var actionTitle = "Trust"
     var note: String? = "Trusting it lets it run for real with what's listed above. Dry runs never need it."
-    /// The words beside a program's button.
     var programNote = "Trusting it lets this executable run, dry runs included."
-    /// A program's sign-in to its secrets that aren't stored (none: setup has
-    /// its own sign-in step).
     var signIn: SignInAction?
 
     init(
@@ -317,7 +295,6 @@ struct TrustReviewView: View {
         self.working = working
     }
 
-    /// The review's surface, for a routine known only by name (setup).
     init(
         review: TrustReview, error: String?, trust: (() -> Void)?, working: Bool = false, actionTitle: String,
         note: String?
@@ -385,7 +362,6 @@ struct TrustReviewView: View {
         }
     }
 
-    /// Tools that write, as the trust review marks them (not read-only).
     private var writes: Set<String> {
         Set((review?.tools ?? []).filter { !$0.readOnly }.map(\.name))
     }
@@ -399,8 +375,6 @@ struct TrustReviewView: View {
     }
 }
 
-/// The routine's own settings (all but its schedule, which Overview edits),
-/// as rows like the app's settings, and where its file is.
 struct RoutineSettingsView: View {
     @ObservedObject var model: RoutineModel
 
@@ -429,15 +403,12 @@ struct RoutineSettingsView: View {
         }
     }
 
-    /// The settings with their labels: the key without "routines.<name>."
-    /// (KeyTree puts them two groups deep).
     private var entries: [KeyTree.Entry<SettingState>] {
         KeyTree.build(model.otherSettings) { $0.key }
             .flatMap { group in group.entries + group.groups.flatMap(\.entries) }
     }
 }
 
-/// A path, in monospace, selectable and wrapping.
 struct PathText: View {
     let path: String
 
@@ -449,16 +420,12 @@ struct PathText: View {
     }
 }
 
-/// A description file (a program's, a hook's, a watcher's), as the app keeps
-/// it: what it says it does, where it is, its data folder, and its text
-/// (read-only: it's updated from a terminal, with `update`).
 struct ProgramFile: View {
     var title = "Program file"
     let description: String?
     let path: String
     var folder: String?
     let source: String
-    /// The command that updates it (`<command> routines update`).
     var update = "\(AppInfo.command) routines update"
 
     init(detail: RoutineDetail) {
@@ -514,22 +481,15 @@ struct ProgramFile: View {
     }
 }
 
-/// Signing in to a program's secrets (`auth login <program> --browser`):
-/// what starts it, whether it's waiting for me, and why it failed.
 struct SignInAction {
     var working: Bool
     var error: String?
     var start: () -> Void
 }
 
-/// What a program runs, as trust approves it: its executable (the app's
-/// copy, by checksum: shortened, copied whole), whether it writes, its
-/// arguments, and its secrets (each with the variable it's passed as and
-/// whether it's stored; Sign In… when one isn't).
 struct ProgramRows: View {
     let program: ProgramInfo
     var signIn: SignInAction?
-    /// Whether it says if it writes (a watcher only reads: it doesn't).
     var showsWrites = true
 
     var body: some View {

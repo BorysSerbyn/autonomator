@@ -10,32 +10,21 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
-// PathsOutput is `paths --json`: where the app keeps its files. Frontends
-// read none of them: they ask the CLI (`status`, `notifications list`).
 type PathsOutput struct {
-	Config   string `json:"config"`
-	Data     string `json:"data"`
-	Routines string `json:"routines"`
-	// Programs is the programs folder: the app's copies of the programs added.
-	Programs string `json:"programs,omitempty"`
-	// Hooks and Watchers are the hooks' and watchers' folders: the app's
-	// copies of those added.
-	Hooks     string `json:"hooks,omitempty"`
-	Watchers  string `json:"watchers,omitempty"`
-	RunStatus string `json:"runStatus"`
-	History   string `json:"history"`
-	// Notifications is the app's own notifications file.
-	Notifications string `json:"notifications"`
-	// MCPChanges logs every side-effecting call made through `mcp serve`.
-	MCPChanges string `json:"mcpChanges"`
-	// FrontendLog is the log a frontend keeps there, if it keeps one: the
-	// Linux tray writes its own, and its windows', to it.
-	FrontendLog string `json:"frontendLog"`
-	// Templates is where the app's templates are (empty if unknown).
-	Templates string `json:"templates,omitempty"`
+	Config        string `json:"config"`
+	Data          string `json:"data"`
+	Routines      string `json:"routines"`
+	Programs      string `json:"programs,omitempty" desc:"Programs is the programs folder: the app's copies of the programs added."`
+	Hooks         string `json:"hooks,omitempty" desc:"Hooks and Watchers are the hooks' and watchers' folders: the app's\ncopies of those added."`
+	Watchers      string `json:"watchers,omitempty"`
+	RunStatus     string `json:"runStatus"`
+	History       string `json:"history"`
+	Notifications string `json:"notifications" desc:"Notifications is the app's own notifications file."`
+	MCPChanges    string "json:\"mcpChanges\" desc:\"MCPChanges logs every side-effecting call made through `mcp serve`.\""
+	FrontendLog   string `json:"frontendLog" desc:"FrontendLog is the log a frontend keeps there, if it keeps one: the\nLinux tray writes its own, and its windows', to it."`
+	Templates     string `json:"templates,omitempty" desc:"Templates is where the app's templates are (empty if unknown)."`
 }
 
-// paths are the files frontends use.
 func pathsOf(l engine.Layout) PathsOutput {
 	p := PathsOutput{
 		Config: l.Config(), Data: l.Data(), Routines: l.Routines(), Programs: l.Programs(), Hooks: l.Hooks(), Watchers: l.Watchers(), RunStatus: l.RunStatus(),

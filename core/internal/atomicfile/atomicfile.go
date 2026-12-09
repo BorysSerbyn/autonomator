@@ -1,7 +1,3 @@
-// Package atomicfile writes the app's files whole or not at all, and changes
-// shared files under a cross-process lock, so readers never see half a file
-// and concurrent writers (the scheduler, commands, frontends, tool calls)
-// never lose each other's changes.
 package atomicfile
 
 import (
@@ -13,8 +9,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 )
 
-// Write replaces path's contents (owner-only, 0600) through a hidden temp file
-// in the same folder, creating the folder if needed.
 func Write(path string, data []byte) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -37,7 +31,6 @@ func Write(path string, data []byte) error {
 	return nil
 }
 
-// WriteJSON writes v as indented JSON with Write.
 func WriteJSON(path string, v any) error {
 	b, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
@@ -46,7 +39,6 @@ func WriteJSON(path string, v any) error {
 	return Write(path, b)
 }
 
-// Locked runs fn holding path's cross-process lock (a lock file next to it).
 func Locked(path string, fn func() error) error {
 	unlock, err := filelock.Lock(path+".lock", true)
 	if err != nil {
@@ -56,9 +48,6 @@ func Locked(path string, fn func() error) error {
 	return fn()
 }
 
-// UpdateJSON changes the JSON file at path under its lock: load reads it (a
-// pointer, so change can change it), and the result is written with WriteJSON.
-// An error from change leaves the file as it was.
 func UpdateJSON[T any](path string, load func(path string) (T, error), change func(T) error) error {
 	return Locked(path, func() error {
 		v, err := load(path)

@@ -4,7 +4,6 @@ import Testing
 @testable import AutonomatorUICore
 
 @Test func decodesSharedContractExample() throws {
-    // Same example file the Go tests use, read straight from the repo.
     let url = URL(filePath: #filePath)
         .deletingLastPathComponent()
         .appending(path: "../../../contracts/examples/run-status.json")
@@ -15,7 +14,6 @@ import Testing
 }
 
 @Test func decodesWhatTheCoreWrites() throws {
-    // Shaped like the core's file: fractional seconds, routines with runs and next occurrences.
     let json = """
         {"schemaVersion":2,"updatedAt":"2026-11-18T11:28:03.713458-05:00",
          "validUntil":"2026-11-18T11:29:03.713458-05:00","health":"ok","busy":false,
@@ -29,7 +27,6 @@ import Testing
 }
 
 @Test func decodesAttention() throws {
-    // Nothing wrong, but a notification waits to be acknowledged.
     let json = """
         {"schemaVersion":2,"updatedAt":"2026-11-18T09:30:00Z","health":"attention","busy":false,"routines":[],
          "pendingAcknowledgements":1,"waiting":[{"id":"1","title":"Ana asked for the report"}],
@@ -54,7 +51,6 @@ import Testing
     #expect(RunStatus.light(for: try status("ok"), now: now) == .green)
     #expect(RunStatus.light(for: try status("error"), now: now) == .red)
     #expect(RunStatus.light(for: try status("none"), now: now) == .grey)
-    // The core isn't responding: no status, an expired one, or none at all.
     #expect(RunStatus.light(for: nil, now: now) == .red)
     #expect(RunStatus.light(for: try status("ok", validUntil: "2026-11-18T09:30:00Z"), now: now) == .red)
     #expect(RunStatus.light(for: try status("ok", validUntil: nil), now: now) == .red)
@@ -71,7 +67,6 @@ import Testing
     #expect(echo.ok && String(decoding: echo.stdout, as: UTF8.self) == "hi\n")
     #expect(!CLI(executable: URL(filePath: "/usr/bin/false")).exec([]).ok)
     #expect(!CLI(executable: URL(filePath: "/nonexistent")).exec([]).ok)
-    // stderr is captured alongside stdout.
     let sh = CLI(executable: URL(filePath: "/bin/sh")).exec([
         "-c", "echo out; echo 'Error: no such routine' >&2; exit 1",
     ])
@@ -85,7 +80,6 @@ import Testing
     let hung = cli.exec(["30"])
     #expect(!hung.ok && hung.failure.message.hasSuffix(" 30 didn't answer in 1 second"))
     #expect(Date().timeIntervalSince(started) < 10)
-    // .infinity waits for it; a quick one is unaffected by the limit.
     #expect(cli.exec(["0.1"], timeout: .infinity).ok)
     #expect(CLI.duration(120) == "2 minutes" && CLI.duration(30) == "30 seconds")
 }
@@ -94,11 +88,9 @@ import Testing
     func output(_ stdout: String, _ stderr: String) -> CLI.Output {
         CLI.Output(stdout: Data(stdout.utf8), stderr: stderr, ok: false)
     }
-    // --json: the error object, whole, however many lines it has.
     let multiline = "ui: launchctl failed\nscheduler: launchctl failed"
     let json = output(#"{"error":"ui: launchctl failed\nscheduler: launchctl failed"}"#, "Error: ui: …")
     #expect(json.failure.message == multiline)
-    // Otherwise what it wrote to stderr, all of it.
     #expect(output("", "Error: \(multiline)\n").failure.message == multiline)
     #expect(output("", "panic: boom").failure.message == "panic: boom")
     #expect(output("", "").failure.message == "autono failed")
@@ -121,9 +113,6 @@ import Testing
 }
 
 @Test func eachReasonOpensWhatItsAbout() throws {
-    // Two hooks on one failing watcher: one reason, about the watcher, which
-    // opens the watcher's window; the others open their hook or routine, on
-    // the run when there's one (a failed run's, marked failed).
     let json = """
         {"schemaVersion":2,"updatedAt":"2026-11-22T14:55:10Z","health":"error","busy":false,"routines":[],
          "hooks":[{"name":"home-joke","enabled":true,"watcher":"home-key",
@@ -164,7 +153,6 @@ import Testing
 }
 
 @Test func decodesPendingNotifications() throws {
-    // `notifications list --pending --json`.
     let json = """
         [{"id":"a","at":"2026-11-19T09:21:03.5-05:00","kind":"failure","title":"standup failed","body":"timed out",
           "routine":"standup","run":"standup/2026-11-19T092001","source":"system","waiting":false},
@@ -176,7 +164,6 @@ import Testing
 }
 
 @Test func statusStreamSplitsLines() {
-    // `status --watch` prints a line per status; reads can split them anywhere.
     let one = #"{"schemaVersion":2,"updatedAt":"2026-11-18T09:30:00Z","health":"ok","busy":false,"routines":[]}"#
     var buffer = Data((one + "\n" + one.prefix(20)).utf8)
     let lines = StatusStream.lines(from: &buffer)
@@ -199,8 +186,6 @@ import Testing
     #expect(tree[1].entries.map(\.item) == ["history.retention-days"])
 }
 
-/// A stand-in for the core's CLI: a script that logs each command it's
-/// given, and fails `login-items stop` when told to, with the core's error object.
 private func fakeCLI(failStop: Bool = false) throws -> (CLI, URL) {
     let dir = FileManager.default.temporaryDirectory.appending(path: "autonomator-ui-test-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -251,7 +236,6 @@ private func ran(_ log: URL) -> [String] {
         cli, failed: { events.append("failed: \($0.message)") }, terminate: { events.append("terminate") })
     #expect(ran(log) == ["login-items stop --json"])
     #expect(events == ["terminate"])
-    // Stopping fails: why, then it terminates anyway.
     events = []
     let (failing, _) = try fakeCLI(failStop: true)
     await Lifecycle.quit(
@@ -260,7 +244,6 @@ private func ran(_ log: URL) -> [String] {
 }
 
 @Test func decodesRoutinesOfBothKinds() throws {
-    // `routines list`: an LLM routine has no kind; a program has kind program and its section.
     let json = """
         [{"name":"standup","path":"/r/standup.prompt","servers":["chat"],"tools":["post"],"enabled":true,
           "timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true},
@@ -278,7 +261,6 @@ private func ran(_ log: URL) -> [String] {
 }
 
 @Test func decodesAProgramsDetailAndRun() throws {
-    // `routines show <program>`: its description file's text, description and data folder.
     let detail = """
         {"name":"backup","kind":"program","path":"/p/backup/program.yaml","description":"Backs up my notes",
          "servers":[],"tools":[],"enabled":true,"timeout":"20m","effort":"","session":"","builtinTools":[],
@@ -291,7 +273,6 @@ private func ran(_ log: URL) -> [String] {
     #expect(d.description == "Backs up my notes")
     #expect(d.folder == "/d/backup")
     #expect(d.source.hasPrefix("executable: ./backup"))
-    // `runs show <id>`: its exit code, output (cut down, and saying so) and when it finished.
     let run = """
         {"id":"backup/2026-11-21T090000","routine":"backup","kind":"program","trigger":"manual",
          "startedAt":"2026-11-21T09:00:00Z","finishedAt":"2026-11-21T09:00:04Z","outcome":"failed","reason":"exit 2",
@@ -323,16 +304,12 @@ private func ran(_ log: URL) -> [String] {
 }
 
 @Test func signingInToAProgramRunsAuthLogin() throws {
-    // A program's window signs in to its secrets as setup's sign-in step does.
     let (cli, log) = try fakeCLI()
     #expect(cli.signIn("backup", kind: "program") == nil)
     #expect(ran(log) == ["auth login backup --browser --kind program"])
 }
 
-// MARK: Hooks and watchers
-
 @Test func runStatusKeepsHooksApartFromRoutines() throws {
-    // `status --watch` with hooks: their own array, and reasons about one say so.
     let json = """
         {"schemaVersion":2,"updatedAt":"2026-11-22T14:55:10Z","health":"error","busy":false,
          "routines":[{"name":"standup","enabled":true,"health":"ok","summary":"Runs by hand"}],
@@ -347,11 +324,9 @@ private func ran(_ log: URL) -> [String] {
     #expect(status.hook("open-meet")?.health == "error")
     #expect(status.hook("standup") == nil)
     #expect(status.reasons?.first?.hook == true)
-    // No hooks: the array is absent.
     let none = try RunStatus.decode(
         Data(#"{"schemaVersion":2,"updatedAt":"2026-11-22T14:55:10Z","health":"ok","busy":false,"routines":[]}"#.utf8))
     #expect(none.hooks == nil && none.hook("brief") == nil)
-    // A notification about a hook's run.
     let click = try CoreJSON.decoder().decode(
         Components.Schemas.ClickOutput.self,
         from: Data(
@@ -360,7 +335,6 @@ private func ran(_ log: URL) -> [String] {
 }
 
 @Test func decodesHooksAndTheirWatcher() throws {
-    // `hooks list`: an LLM hook has no kind; a program hook has kind program.
     let list = """
         [{"name":"brief","path":"/h/brief/hook.prompt","description":"Briefs me",
           "on":{"watcher":"cal","type":"meeting.started"},"batch":true,"enabled":false,"staleness":"10m",
@@ -374,7 +348,6 @@ private func ran(_ log: URL) -> [String] {
     #expect(hooks[1].isProgram && hooks[1].program?.writes == true)
     #expect(hooks[0].on.text == "When a meeting.started event (from cal)")
     #expect(hooks[1].on.text == "When any event (from cal)")
-    // `hooks show`: its file and its watcher.
     let show = """
         {"name":"open-meet","kind":"program","path":"/h/open-meet/hook.yaml","on":{"watcher":"cal","type":"meeting.started"},
          "enabled":true,"staleness":"2m","timeout":"20m","rate":20,"trusted":true,
@@ -387,7 +360,6 @@ private func ran(_ log: URL) -> [String] {
     #expect(detail.isProgram && detail.watcher?.enabled == false && detail.watcher?.hooks.count == 2)
     #expect(detail.watcher?.modeText == "Polled every 30s")
     #expect(detail.watcher?.errorAt == CoreJSON.parseDate("2026-11-22T09:00:00Z"))
-    // `hooks trust --check`: what it acts on, its watcher's trust, and warnings.
     let review = """
         {"routine":"brief","surface":{"servers":[],"tools":[],"builtinTools":["Bash"]},"changes":[],"trusted":false,
          "hook":true,"trigger":{"watcher":"cal","type":"meeting.started","batch":true},
@@ -399,9 +371,6 @@ private func ran(_ log: URL) -> [String] {
     #expect(trust.warnings?.count == 1)
 }
 
-/// What a hook acts on says the label its watcher declares ("When End key
-/// pressed (from nav-keys)"); a watcher's window lists its events with the
-/// hooks acting on each, or the core's hint when it declares none.
 @Test func saysWhatHooksActOnWithTheirWatchersLabels() throws {
     let on = try CoreJSON.decoder().decode(
         Components.Schemas.On.self,
@@ -438,7 +407,6 @@ private func ran(_ log: URL) -> [String] {
     #expect(w.modeText == "Streams events")
     #expect(w.needsSignIn)
     #expect(w.program.executable == "/w/inbox/watch" && w.program.args == ["--all"] && !w.program.writes)
-    // It declares no events: the core's hint, as a sentence; no events.
     #expect(w.hintText == nil && w.events == nil)
     let review = """
         {"watcher":"inbox","program":{"executable":"/w/inbox/watch","checksum":"9ab8","args":[],"writes":false,"secrets":[]},
@@ -449,8 +417,6 @@ private func ran(_ log: URL) -> [String] {
 }
 
 @Test func aHooksRunKeepsItsEventsAsPlainText() throws {
-    // `runs show` of a hook's run: the events it ran for. Their data is
-    // outside data: kept as text, markup and all.
     let run = """
         {"id":"open-meet/2026-11-22T093000","routine":"open-meet","hook":true,"kind":"program","trigger":"event",
          "startedAt":"2026-11-22T09:30:00Z","outcome":"success",
@@ -473,14 +439,12 @@ private func ran(_ log: URL) -> [String] {
     #expect(HookWords.kind(program: true) == "Program" && HookWords.kind(program: false) == "Prompt")
     #expect(HookWords.dryRun(program: true).contains("needs trusting even for a dry run"))
     #expect(HookWords.dryRun(program: false).contains("needs no trust"))
-    // The sample event is JSON, of the type it acts on.
     let sample = HookWords.sampleEvent(.init(_type: "meeting.started", watcher: "cal"))
     let object = try #require(try JSONSerialization.jsonObject(with: Data(sample.utf8)) as? [String: Any])
     #expect(object["type"] as? String == "meeting.started")
     #expect(object["id"] as? String != nil)
 }
 
-/// A stand-in CLI that logs what it's given and prints `reply`.
 private func loggingCLI(reply: String) throws -> (CLI, URL) {
     let dir = FileManager.default.temporaryDirectory.appending(path: "autonomator-ui-test-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -534,10 +498,6 @@ private func loggingCLI(reply: String) throws -> (CLI, URL) {
     #expect(fired.kind == .program && fired.program?.dryRun == true)
 }
 
-// MARK: Turning on
-
-/// A stand-in CLI answering each command (by its arguments) from `replies`
-/// ("!message": the core's error), logging what it's given; others get {}.
 func scriptedCLI(_ replies: [String: String]) throws -> (CLI, URL) {
     let dir = FileManager.default.temporaryDirectory.appending(path: "autonomator-ui-test-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -586,7 +546,6 @@ private let hookReview = """
     turnOn.showing = true
     await turnOn.load()
     let review = try #require(turnOn.review)
-    // The review covers its watcher, and the sign-in still needed.
     #expect(review.needsTrust && review.confirmTitle == "Trust and Turn On")
     #expect(review.watcherToTrust?.program?.executable == "/w/watch")
     #expect(review.missingWatcher == nil)
@@ -607,13 +566,10 @@ private let hookReview = """
     let turnOn = TurnOn(name: "digest", kind: .routine, cli: cli)
     turnOn.showing = true
     await turnOn.load()
-    // Trusted already (paused): nothing to trust, only to turn on.
     #expect(turnOn.review?.confirmTitle == "Turn On")
     await turnOn.confirm()
-    // The confirm failed: why stays in the review, which stays open.
     #expect(turnOn.showing && turnOn.error == "the config file is locked" && !turnOn.working)
     #expect(ran(log).last == "routines trust digest --yes --resume --json")
-    // A review that can't be read says why.
     let gone = TurnOn(name: "gone", kind: .routine, cli: cli)
     await gone.load()
     #expect(gone.review == nil && gone.loadError == "no routine named gone")
@@ -633,22 +589,17 @@ private let hookReview = """
     var reloaded = 0
     turnOn.turnedOn = { reloaded += 1 }
     #expect(TurnOn.title(trusted: true) == "Turn On" && TurnOn.title(trusted: false) == "Turn On…")
-    // Opened on its review (from the menu, a reason): nothing to review, nothing done.
     turnOn.startReview()
     #expect(!turnOn.showing && ran(log).isEmpty)
-    // Turn On: on at once, no review.
     turnOn.start()
     try await until { reloaded == 1 }
     #expect(!turnOn.showing && turnOn.error == nil)
     #expect(ran(log) == ["routines trust digest --yes --resume --json"])
-    // Refused: the review shows, saying why.
     let locked = TurnOn(name: "locked", kind: .routine, cli: cli)
     locked.trusted = { true }
     locked.start()
     try await until { locked.review != nil }
     #expect(locked.showing && locked.error == "the config file is locked")
-    // A list's row turns on in place, Turning On… until the list is read
-    // again, and says why it couldn't.
     let list = ListTurnOn(kind: .routine, cli: cli)
     var reads = 0
     list.done = { reads += 1 }
@@ -660,8 +611,6 @@ private let hookReview = """
     #expect(list.error == "Couldn't turn on locked: the config file is locked" && list.working == nil)
 }
 
-/// Turned on, it stays Turning On… (the window's controls off) until the
-/// window reads it as on: its Turn On never shows again meanwhile.
 @MainActor
 @Test func turningOnWaitsUntilItReadsAsOn() async throws {
     let on = #"{"routine":"digest","surface":{"servers":[],"tools":[]},"changes":[],"trusted":true}"#
@@ -680,7 +629,6 @@ private let hookReview = """
     #expect(!turnOn.working && !pending.busy && turnOn.error == nil)
 }
 
-/// Waits for what a control started in a Task.
 @MainActor
 private func until(_ done: () -> Bool) async throws {
     for _ in 0..<300 where !done() { try await Task.sleep(for: .milliseconds(10)) }
@@ -696,12 +644,9 @@ private func until(_ done: () -> Bool) async throws {
     #expect(ran(log) == ["auth login cal --browser --kind watcher", "hooks trust open-meet --check --json"])
 }
 
-// MARK: Logs and bug reports
-
 @Test func logsAndReportsBuildTheirCommands() {
     #expect(CLI.logsArguments("standup", kind: .routine) == ["routines", "logs", "standup"])
     #expect(CLI.logsArguments("open-meet", kind: .hook) == ["hooks", "logs", "open-meet"])
-    // Text is given as --flag=value: one starting with "-" isn't a flag.
     #expect(
         CLI.reportArguments(
             "standup", kind: .routine, title: "Posts twice", description: "-- twice at 9:20", includeLogs: true,
@@ -764,13 +709,10 @@ private func reportReply(opened: Bool, logs: Bool) -> String {
     await report.load()
     #expect(report.repo == "acme/autonomator" && report.loadError == nil)
     #expect(report.whereText?.contains("on acme/autonomator") == true)
-    // Without logs: opened, it closes, emptied.
     report.title = "Posts twice"
     report.description = "It posted twice."
     await report.open()
     #expect(!report.showing && report.error == nil && report.title.isEmpty && report.logsToDrag == nil)
-    // With logs: it stays, to say which zip to drag onto the issue (the core
-    // showed it in Finder: the app doesn't again).
     report.showing = true
     report.title = "Posts twice"
     report.description = "It posted twice."
@@ -801,12 +743,10 @@ private func reportReply(opened: Bool, logs: Bool) -> String {
     let report = BugReport(name: "open-meet", kind: .hook, cli: cli)
     report.showing = true
     await report.load()
-    // The app takes no reports: the core's words, as they are.
     #expect(report.repo == nil && report.whereText == nil && report.loadError == refusal)
     report.title = "x"
     await report.open()
     #expect(report.showing && report.error == "no hook named open-meet" && !report.working)
-    // The browser didn't open: the issue's address stays, to open from the sheet.
     let flaky = BugReport(name: "flaky", kind: .hook, cli: cli)
     flaky.showing = true
     flaky.title = "x"
@@ -822,7 +762,6 @@ private func reportReply(opened: Bool, logs: Bool) -> String {
     let review = try CoreJSON.decoder().decode(Components.Schemas.TrustOutput.self, from: Data(json.utf8))
     #expect(review.watcherToTrust == nil && review.missingWatcher?.name == "nowhere")
     #expect(review.confirmTitle == "Trust and Turn On")
-    // Lists say what needs turning on.
     let rows = try CoreJSON.decoder().decode(
         [Components.Schemas.HookInfo].self,
         from: Data(
@@ -830,8 +769,6 @@ private func reportReply(opened: Bool, logs: Bool) -> String {
                 .utf8))
     #expect(rows.first?.turnOn == true)
 }
-
-// MARK: Permissions
 
 private func permission(_ json: String) throws -> PermissionNeed {
     try CoreJSON.decoder().decode(PermissionNeed.self, from: Data(json.utf8))
@@ -855,7 +792,6 @@ private let inputMonitoring = """
         #"{"permission":"accessibility","label":"Accessibility","state":"granted","by":[{"kind":"program","name":"x"}]}"#
     )
     #expect(!granted.blocking && granted.shown && granted.reason == "for its program")
-    // Unknown and unsupported never block, and aren't shown.
     for state in ["unknown", "unsupported"] {
         let quiet = try permission(
             #"{"permission":"full-disk-access","label":"Full Disk Access","state":"\#(state)","by":[]}"#)
@@ -885,30 +821,21 @@ private let inputMonitoring = """
     granter.openURL = { opened.append($0) }
     granter.asked = { asked += 1 }
     await granter.grant("input-monitoring")
-    // macOS asked, and its prompt may still be up: nothing opens over it (it
-    // and this window would go behind), and it says what to do.
     #expect(opened.isEmpty)
     #expect(
         granter.notes["input-monitoring"]
             == "Answer the prompt, or switch on Acme in System Settings > Privacy & Security > Input Monitoring.")
-    // macOS didn't ask and it's still not allowed: its page opens.
     await granter.grant("camera")
     #expect(
         opened.map(\.absoluteString) == ["x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"])
-    // Allowed at once: nothing to open.
     await granter.grant("notifications")
     #expect(opened.count == 1 && granter.notes["notifications"] == nil)
-    // Asking failed: why, by its button.
     await granter.grant("accessibility")
     #expect(granter.errors["accessibility"] == "the scheduler isn't running" && granter.granting == nil)
     #expect(asked == 4)
     #expect(ran(log).allSatisfy { $0.hasPrefix("permissions request ") })
 }
 
-/// Once a permission Grant… asked for is allowed (at once, or later when
-/// what needs it reads its permissions again), `granted` says so, once: the
-/// app brings its window back in front of the prompt's app or System
-/// Settings. One it didn't ask for, or still missing, says nothing.
 @MainActor
 @Test func grantSaysWhenItsAllowed() async throws {
     let prompted = inputMonitoring.replacingOccurrences(of: #""by""#, with: #""asked":true,"by""#)
@@ -929,7 +856,7 @@ private let inputMonitoring = """
             inputMonitoring.replacingOccurrences(of: "input-monitoring", with: "camera")
                 .replacingOccurrences(of: "missing", with: "granted").utf8))
 
-    granter.saw([allowed])  // not asked for: nothing
+    granter.saw([allowed])
     await granter.grant("input-monitoring")
     #expect(granted.isEmpty && granter.notes["input-monitoring"] != nil)
     granter.saw([missing, camera])
@@ -938,13 +865,10 @@ private let inputMonitoring = """
     #expect(granted == ["input-monitoring"] && granter.notes["input-monitoring"] == nil)
     granter.saw([allowed])
     #expect(granted == ["input-monitoring"])
-    // Allowed before asking returned (answered in the prompt at once).
     await granter.grant("notifications")
     #expect(granted == ["input-monitoring", "notifications"])
 }
 
-/// A stand-in CLI whose `trust --check` says the permission is missing the
-/// first time and granted after (the scheduler recorded it meanwhile).
 private func permissionFlippingCLI() throws -> CLI {
     let dir = FileManager.default.temporaryDirectory.appending(path: "autonomator-ui-test-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -972,23 +896,18 @@ private func permissionFlippingCLI() throws -> CLI {
     await turnOn.load()
     #expect(turnOn.waitingForPermission)
     #expect(turnOn.review?.permissions?.blocking.map(\.label) == ["Input Monitoring"])
-    // Run status changed: the open review is read again, and the row is allowed.
     await turnOn.statusChanged()
     #expect(!turnOn.waitingForPermission)
     #expect(turnOn.review?.permissions?.first?.state == .granted)
-    // A closed review isn't read on a status change.
     turnOn.showing = false
     await turnOn.statusChanged()
 }
-
-// MARK: Notifications
 
 private let waitingNote = """
     [{"id":"n7","at":"2026-11-23T09:00:00Z","kind":"run","title":"Scout found a match","body":"3 new listings",
       "routine":"marco-scout","run":"marco-scout/2026-11-23T090000","acknowledge":true,"source":"run","waiting":true}]
     """
 
-/// A page of notifications as the core lists them: n1 the newest.
 private func notesJSON(_ count: Int, source: String = "system") -> String {
     let notes = (1...max(count, 1)).prefix(count).map {
         #"{"id":"n\#($0)","at":"2026-11-23T09:00:00Z","kind":"app","title":"Note \#($0)","source":"\#(source)","waiting":false}"#
@@ -1006,7 +925,6 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
 }
 
 @Test func decodesWhatWaitsForAcknowledging() throws {
-    // The reason that's the menu's status line opens Notifications.
     let status = try RunStatus.decode(
         Data(
             """
@@ -1017,20 +935,16 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
             """.utf8))
     #expect(status.reasons?.map(\.target) == [.notifications, .routine("digest", run: nil)])
     #expect(status.waiting?.map(\.id) == ["n7", "n8"])
-    // Whether one waits, and its source, are the core's.
     let notes = try CoreJSON.decoder().decode([CoreNotification].self, from: Data(waitingNote.utf8))
     #expect(notes[0].waiting && notes[0].source == .run)
 }
 
-// Waiting rows are taller: more of their text shows.
 @Test func aWaitingRowShowsMoreOfItsText() throws {
     let waiting = try CoreJSON.decoder().decode([CoreNotification].self, from: Data(waitingNote.utf8))[0]
     let other = try CoreJSON.decoder().decode([CoreNotification].self, from: Data(notesJSON(1).utf8))[0]
     #expect(waiting.textLines == 4 && other.textLines == 2)
 }
 
-// Attention (only that a notification needs acknowledgement) is yellow;
-// the menu's reason for it has a yellow dot, a failed run's a red one.
 @Test func attentionIsYellow() throws {
     let status = try RunStatus.decode(
         Data(
@@ -1044,7 +958,6 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     let now = try #require(CoreJSON.parseDate("2026-11-23T09:00:30Z"))
     #expect(RunStatus.light(for: status, now: now) == .yellow)
     #expect(status.reasons?.map(\.dot) == [.yellow, .red, nil])
-    // Past validUntil, red like any status that isn't responding.
     let later = try #require(CoreJSON.parseDate("2026-11-23T09:02:00Z"))
     #expect(RunStatus.light(for: status, now: later) == .red)
 }
@@ -1066,7 +979,6 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     let model = NotificationsModel(cli: cli)
     await model.update(try waitingStatus(["n7", "n8"]))
     #expect(model.waitingCount == 2)
-    // A page, and more to show.
     #expect(model.notes.count == 50 && model.more && model.notes.first?.id == "n1")
     await model.showMore()
     #expect(model.notes.count == 60 && !model.more)
@@ -1134,7 +1046,6 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
 }
 
 @Test func setupsReasonOpensSetup() throws {
-    // What only needs turning on is setup's: its one reason opens setup.
     let status = try RunStatus.decode(
         Data(
             """
@@ -1148,14 +1059,10 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     #expect(status.hooks?.first?.turnOn == true)
 }
 
-// MARK: Pending actions
-
 @MainActor
 @Test func aPendingActionWaitsForItsState() async throws {
     let pending = PendingAction()
     var running = false
-    // Run: the command returns, and it stays "Starting…" until run status
-    // says it runs.
     let isRunning: @MainActor () -> Bool = { running }
     let failure = await pending.run("run", label: "Starting…", until: isRunning) { nil }
     #expect(failure == nil && pending.isPending("run") && pending.busy)
@@ -1165,14 +1072,11 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     running = true
     pending.settle()
     #expect(!pending.busy)
-    // A failure ends it at once, and says why.
     let never: @MainActor () -> Bool = { false }
     let refused = await pending.run("stop", label: "Stopping…", until: never) { "standup isn't running" }
     #expect(refused == "standup isn't running" && !pending.busy)
-    // With nothing to wait for, it ends when the command returns.
     await pending.run("dry-run", label: "Starting dry run…") { nil }
     #expect(!pending.busy)
-    // Its state never shows: after the timeout, it ends as things are.
     pending.timeout = .milliseconds(50)
     await pending.run("pause", label: "Pausing…", until: never) { nil }
     #expect(pending.isPending("pause"))
@@ -1198,8 +1102,6 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     #expect(calls[1].failed && calls[1].output == "not_in_channel" && calls[1].truncatedText == nil)
     #expect(calls[2].intercepted == true)
 }
-
-// MARK: Apps plugins need
 
 @Test func openingAPluginsAppRunsItsCommand() {
     #expect(CLI.openAppArguments("imcp") == ["plugins", "open-app", "imcp"])

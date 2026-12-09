@@ -38,7 +38,6 @@ func TestAddDeliverPrune(t *testing.T) {
 	}
 }
 
-// Routines' notifications that older versions kept here are dropped.
 func TestRetiredKindsDropped(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "notifications.json")
 	old := `{"schemaVersion":1,"notifications":[{"id":"1","at":"2026-11-19T09:00:00Z","kind":"routine","title":"r"},` +
@@ -51,8 +50,6 @@ func TestRetiredKindsDropped(t *testing.T) {
 	}
 }
 
-// One waiting to be acknowledged waits until acknowledged, and is never
-// pruned meanwhile; acknowledging an unknown one changes nothing.
 func TestAcknowledge(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "notifications.json")
 	now := time.Date(2026, 11, 19, 9, 0, 0, 0, time.UTC)
@@ -91,8 +88,6 @@ func TestAcknowledge(t *testing.T) {
 	}
 }
 
-// What made each: the app's own (failure, app) is system; a routine's or
-// hook's own (run) is run.
 func TestSource(t *testing.T) {
 	for kind, want := range map[string]string{KindFailure: SourceSystem, KindApp: SourceSystem, KindRun: SourceRun} {
 		if got := (Notification{Kind: kind}).Source(); got != want {
@@ -101,9 +96,6 @@ func TestSource(t *testing.T) {
 	}
 }
 
-// ListedNotification in one order: those waiting first, then the rest, each newest
-// first; filtered by what waits, what's acknowledged, the source and what's
-// pending (oldest first), and cut to a limit.
 func TestList(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "notifications.json")
 	now := time.Date(2026, 11, 19, 9, 0, 0, 0, time.UTC)
@@ -155,9 +147,6 @@ func TestList(t *testing.T) {
 	check("before the last", f.List(Filter{Before: failed.ID}, 0))
 }
 
-// What's kept follows Keep: the newest Count, none older than For, and
-// every one waiting besides; Prune applies a lower Keep at once, and writes
-// nothing when it drops nothing.
 func TestKeep(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "notifications.json")
 	now := time.Date(2026, 11, 19, 9, 0, 0, 0, time.UTC)
@@ -191,8 +180,6 @@ func TestKeep(t *testing.T) {
 	}
 }
 
-// A Window is the newest WindowSize, the oldest WindowSize waiting, and the
-// counts of all and of those waiting, oldest first.
 func TestWindow(t *testing.T) {
 	now := time.Date(2026, 11, 19, 9, 0, 0, 0, time.UTC)
 	f := &File{}

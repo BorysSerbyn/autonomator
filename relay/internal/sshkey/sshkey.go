@@ -1,5 +1,3 @@
-// Package sshkey is the relay's own SSH key, and the authorized_keys line a
-// core gives it.
 package sshkey
 
 import (
@@ -19,7 +17,6 @@ import (
 
 const comment = "autono-relay"
 
-// Ensure makes the relay's ed25519 key at path if there's none, and returns its public key.
 func Ensure(path string) (string, error) {
 	if pub, err := Public(path); !errors.Is(err, os.ErrNotExist) {
 		return pub, err
@@ -46,7 +43,6 @@ func Ensure(path string) (string, error) {
 	return line, nil
 }
 
-// Public is the relay's public key, as authorized_keys has it.
 func Public(path string) (string, error) {
 	b, err := os.ReadFile(path + ".pub")
 	if err != nil {
@@ -58,8 +54,6 @@ func Public(path string) (string, error) {
 	return strings.TrimSpace(string(b)), nil
 }
 
-// AuthorizedKeysLine is the line a core's authorized_keys needs for the
-// relay's key: it can run only `<command> serve --read-only`.
 func AuthorizedKeysLine(command, public string) string {
 	forced := session.ShellWord(command) + " serve --read-only"
 	return `restrict,command="` + strings.ReplaceAll(forced, `"`, `\"`) + `" ` + public

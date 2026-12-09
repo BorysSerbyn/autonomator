@@ -6,18 +6,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 )
 
-// entry is a setting in its group, labelled without its groups' names.
 type entry struct {
 	label   string
 	setting cli.Setting
 }
 
-// group is settings grouped by their dotted keys, two levels deep:
-// llm.budget.window sits in llm › budget as "window", llm.backend in llm as
-// "backend". Groups and entries keep the order the core lists them in; in a
-// group, its own entries come before its subgroups (autonomator-ui's KeyTree).
 type group struct {
-	// id is the group's path ("llm", "llm.budget").
 	id, name string
 	entries  []entry
 	groups   []*group
@@ -57,7 +51,6 @@ func keyTree(settings []cli.Setting) []*group {
 	return tree
 }
 
-// count is how many settings a group holds, subgroups included.
 func (g *group) count() int {
 	n := len(g.entries)
 	for _, sub := range g.groups {

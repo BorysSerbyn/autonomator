@@ -8,16 +8,13 @@ import (
 	"testing"
 )
 
-// fakeSecretTool keeps items like secret-tool does, keyed by the attributes.
-// Keys in locked are in a locked keyring: lookup finds nothing, as
-// secret-tool's does when no prompt can unlock it; search still finds them.
 func fakeSecretTool(t *testing.T) (items map[string]string, locked map[string]bool) {
 	t.Helper()
 	items, locked = map[string]string{}, map[string]bool{}
 	orig := secretTool
 	t.Cleanup(func() { secretTool = orig })
 	secretTool = func(stdin string, args ...string) ([]byte, error) {
-		notFound := exec.Command("false").Run() // a bare non-zero exit
+		notFound := exec.Command("false").Run()
 		switch args[0] {
 		case "store":
 			i := slices.Index(args, "service")
@@ -76,8 +73,6 @@ func TestSecretServiceRoundTrip(t *testing.T) {
 	}
 }
 
-// A secret in a locked keyring isn't "not found" (which would read as never
-// signed in): it says the keyring is locked.
 func TestSecretServiceLockedKeyring(t *testing.T) {
 	_, locked := fakeSecretTool(t)
 	s := SecretService{Service: "test.autono"}

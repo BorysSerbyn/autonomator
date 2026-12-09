@@ -43,7 +43,6 @@ func TestLoadMissingIsEmpty(t *testing.T) {
 	}
 }
 
-// Sync owns a routine's setup and Record its last run; neither clobbers the other.
 func TestSyncAndRecordOwnTheirFields(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
 	if err := Sync(path, map[string]Setup{"standup": {Enabled: false}}, t0); err != nil {
@@ -67,7 +66,6 @@ func TestSyncAndRecordOwnTheirFields(t *testing.T) {
 	}
 }
 
-// A routine Sync hasn't seen yet (manual run before the daemon's first tick).
 func TestRecordAddsUnknownRoutine(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
 	if err := Record(path, "new", Run{StartedAt: t0, Outcome: OutcomeSuccess}, t0); err != nil {
@@ -78,7 +76,6 @@ func TestRecordAddsUnknownRoutine(t *testing.T) {
 	}
 }
 
-// Fixing or removing a routine clears its red at the next sync, not at its next run.
 func TestSyncClearsFixedAndRemovedRoutines(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
 	_ = Sync(path, map[string]Setup{"typo": {Enabled: true, Problem: "bad cron"}, "old": {Enabled: true}}, t0)
@@ -95,8 +92,6 @@ func TestSyncClearsFixedAndRemovedRoutines(t *testing.T) {
 	}
 }
 
-// The heartbeat sets validity and re-evaluates health over time; other writers
-// never extend validity.
 func TestHeartbeat(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
 	_ = Sync(path, map[string]Setup{"standup": {Enabled: true, NextRunAt: at(0)}}, t0)
@@ -110,7 +105,6 @@ func TestHeartbeat(t *testing.T) {
 	if s := load(t, path); !s.ValidUntil.Equal(t0.Add(time.Minute)) {
 		t.Fatalf("a run extended validity: %v", s.ValidUntil)
 	}
-	// Nobody moved standup's occurrence forward: the next beats see it as not picked up.
 	_ = Heartbeat(path, t0.Add(5*time.Minute), time.Minute)
 	if s := load(t, path); s.Health != HealthError {
 		t.Fatalf("stale occurrence not caught: %s", s.Health)
@@ -176,7 +170,7 @@ func TestRunDeadline(t *testing.T) {
 func TestQueuedAndStopped(t *testing.T) {
 	queued := Routine{Name: "a", Enabled: true, LastRun: &Run{StartedAt: t0, QueuedAt: &t0, Outcome: OutcomeQueued}}
 	s := &Status{Routines: []Routine{queued}}
-	later := t0.Add(3 * time.Hour) // long behind a long run: still fine, and not busy
+	later := t0.Add(3 * time.Hour)
 	if health(s, later) != HealthOK || running(queued, later) {
 		t.Fatal("a queued run is healthy and not busy")
 	}
@@ -192,8 +186,6 @@ func TestQueuedAndStopped(t *testing.T) {
 	}
 }
 
-// Reasons come from the same rules as health: error ⇔ reasons, with words a
-// frontend shows as they are, and the run they're about.
 func TestReasons(t *testing.T) {
 	failed := &Run{ID: "standup/2026-11-18T093000", StartedAt: t0, Outcome: OutcomeFailed, Reason: "timed out"}
 	for name, tc := range map[string]struct {
@@ -271,7 +263,6 @@ func TestRoutineState(t *testing.T) {
 	}
 }
 
-// Unfinished setup makes health error, with what's left.
 func TestSetupLeft(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
 	if err := SetSetup(path, []string{"Model backend", "Trust standup"}, t0); err != nil {
@@ -282,7 +273,6 @@ func TestSetupLeft(t *testing.T) {
 		!strings.Contains(s.Reasons[0].Detail, "Model backend, Trust standup") {
 		t.Errorf("unfinished setup: %s %+v", s.Health, s.Reasons)
 	}
-	// The same again writes nothing: frontends following run status see no change.
 	if err := SetSetup(path, []string{"Model backend", "Trust standup"}, t0.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
@@ -297,10 +287,6 @@ func TestSetupLeft(t *testing.T) {
 	}
 }
 
-// A health reset (a permission it needs changed): the last run no longer
-// counts, red or green, until it runs again; the run itself stays recorded,
-// and Sync keeps when the reset was. A run since counts again; one still
-// going is current.
 func TestResetHealth(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
 	next := at(time.Hour)
@@ -327,7 +313,6 @@ func TestResetHealth(t *testing.T) {
 	if r := s.Routines[1]; r.Name != "standup" || r.LastRun == nil || r.LastRun.ID != "standup/1" || r.LastRun.Outcome != OutcomeFailed {
 		t.Fatalf("the run itself changed: %+v", r.LastRun)
 	}
-	// It runs again: that run counts, failed or not.
 	_ = Record(path, "standup", Run{StartedAt: t0.Add(time.Minute), Outcome: OutcomeFailed}, t0.Add(time.Minute))
 	_ = Record(path, "digest", Run{StartedAt: t0.Add(time.Minute), Outcome: OutcomeSuccess}, t0.Add(time.Minute))
 	s = load(t, path)
@@ -337,13 +322,11 @@ func TestResetHealth(t *testing.T) {
 	if d := s.Routines[0]; d.Health != HealthOK || d.Summary != "Runs by hand" {
 		t.Fatalf("a success since the reset: %s %q", d.Health, d.Summary)
 	}
-	// A still-missing permission is a problem of its own, reset or not.
 	_ = ResetHealth(path, []string{"standup"}, t0.Add(2*time.Minute))
 	_ = Sync(path, map[string]Setup{"standup": {Enabled: true, Problem: "it needs the Input Monitoring permission"}, "digest": {Enabled: true}}, t0)
 	if s = load(t, path); s.Health != HealthError || len(s.Reasons) != 1 || s.Reasons[0].Text != "standup can't be scheduled" {
 		t.Fatalf("a missing permission after a reset: %s %+v", s.Health, s.Reasons)
 	}
-	// A run still going started before the reset is current.
 	r := Routine{Name: "a", Enabled: true, HealthResetAt: at(0), LastRun: &Run{StartedAt: t0.Add(-time.Minute), Outcome: OutcomeRunning}}
 	if h, sum := routineState(r, t0); h != HealthOK || !strings.HasPrefix(sum, "Running since") {
 		t.Fatalf("running: %s %q", h, sum)
@@ -353,9 +336,6 @@ func TestResetHealth(t *testing.T) {
 	}
 }
 
-// Hooks sharing a watcher that's wrong: one reason, about the watcher,
-// naming them; each hook's own problem still says it waits on its watcher,
-// and a hook with something else wrong has its own reason for that alone.
 func TestOneReasonPerWatcher(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
 	failing := "home-key is failing: can't listen to the keyboard"
@@ -394,15 +374,12 @@ func TestOneReasonPerWatcher(t *testing.T) {
 			}
 		}
 	}
-	// One hook: it listens.
 	_ = Sync(path, map[string]Setup{"home-joke": {Hook: true, Enabled: true, Watcher: "home-key", WatcherProblem: "home-key is paused"}}, t0)
 	if s = load(t, path); len(s.Reasons) != 1 || s.Reasons[0].Text != "home-key is paused (home-joke listens to it)" {
 		t.Fatalf("one hook: %+v", s.Reasons)
 	}
 }
 
-// A notification waiting to be acknowledged makes health attention, with a
-// reason to choose; none waiting, health is what it otherwise is.
 func TestWaitingNotifications(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
 	if err := Sync(path, map[string]Setup{"a": {Enabled: true, NextRunAt: at(time.Hour)}}, t0); err != nil {
@@ -445,9 +422,6 @@ func TestWaitingNotifications(t *testing.T) {
 	}
 }
 
-// What only needs turning on (it, or its watcher, isn't trusted) is no
-// reason of its own: setup lists it, and setup's one reason opens setup.
-// What's otherwise wrong stays its own reason.
 func TestWhatNeedsTurningOnIsSetups(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
 	if err := Sync(path, map[string]Setup{
@@ -477,9 +451,6 @@ func TestWhatNeedsTurningOnIsSetups(t *testing.T) {
 	}
 }
 
-// A reason about a run that failed, needs a sign-in, or was skipped or
-// missed is marked failed; others (one that can't be scheduled, one stuck)
-// aren't.
 func TestReasonFailed(t *testing.T) {
 	now := time.Date(2026, 11, 19, 20, 0, 0, 0, time.Local)
 	for outcome, want := range map[Outcome]bool{
@@ -495,7 +466,6 @@ func TestReasonFailed(t *testing.T) {
 	}
 }
 
-// The app's health by precedence: error over attention over ok over none.
 func TestOverall(t *testing.T) {
 	for _, tc := range []struct {
 		wrong, attention bool
@@ -515,9 +485,6 @@ func TestOverall(t *testing.T) {
 	}
 }
 
-// Whatever makes health error wins over notifications waiting to be
-// acknowledged, and each is still a reason; attention alone is attention,
-// with routines on, none on or none at all.
 func TestAttentionPrecedence(t *testing.T) {
 	waiting := []Waiting{{ID: "1", Title: "Ana asked for the report"}}
 	failed := &Run{StartedAt: t0, Outcome: OutcomeFailed, Reason: "boom"}
@@ -555,9 +522,6 @@ func TestAttentionPrecedence(t *testing.T) {
 	}
 }
 
-// Health is worked out from all that's true at each write, never from what
-// changed last: a failure stays red whether a notification to acknowledge
-// comes after it or before it, and only once it's cleared is it attention.
 func TestAttentionNeverOverridesError(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
 	if err := Sync(path, map[string]Setup{"a": {Enabled: true}}, t0); err != nil {
@@ -581,7 +545,6 @@ func TestAttentionNeverOverridesError(t *testing.T) {
 			t.Fatalf("%s: %s, want %s (%+v)", step, s.Health, want, s.Reasons)
 		}
 	}
-	// A failed run, then one to acknowledge, then another, then a heartbeat.
 	run(OutcomeFailed)
 	expect("failed", HealthError)
 	wait(Waiting{ID: "1", Title: "x"})
@@ -592,10 +555,8 @@ func TestAttentionNeverOverridesError(t *testing.T) {
 		t.Fatal(err)
 	}
 	expect("after a heartbeat", HealthError)
-	// The failure cleared while one still waits: attention.
 	run(OutcomeSuccess)
 	expect("cleared, one waiting", HealthAttention)
-	// One to acknowledge, then a failed run.
 	run(OutcomeFailed)
 	expect("waiting, then failed", HealthError)
 	wait()
@@ -636,9 +597,6 @@ func TestRed(t *testing.T) {
 	}
 }
 
-// Gaps make a routine or a hook attention (yellow) once its last run is
-// fine, with a reason of their own that isn't red; a failing last run is
-// still red; a health reset doesn't clear them; Sync and SetGaps set them.
 func TestGapsAreAttention(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
 	gaps := []Gap{{Occurrence: "a", At: t0.Add(-48 * time.Hour), Outcome: OutcomeMissed, Run: "timesheet/1"}, {Occurrence: "b", At: t0.Add(-24 * time.Hour), Outcome: OutcomeFailed}}
@@ -687,8 +645,6 @@ func TestGapCount(t *testing.T) {
 	}
 }
 
-// Sync keeps a catch-up that started after it looked (its process took the
-// lock since), and drops one that ended before.
 func TestSyncKeepsANewerCatchUp(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
 	setups := map[string]Setup{"timesheet": {Enabled: true}}

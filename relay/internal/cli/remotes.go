@@ -42,7 +42,6 @@ func (a *App) addRemote(ctx context.Context, p config.Paths, args []string, comm
 	return nil
 }
 
-// check connects to a core, saying what's needed when its session isn't read-only.
 func (a *App) check(ctx context.Context, p config.Paths, r config.Remote, public string) (string, error) {
 	c, err := session.Dial(ctx, a.Transport(p, r), nil)
 	var notReadOnly *session.NotReadOnlyError

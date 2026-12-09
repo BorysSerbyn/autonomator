@@ -14,28 +14,19 @@ package sysenv
 #import <Contacts/Contacts.h>
 #import <AVFoundation/AVFoundation.h>
 
-// Which permission (pa_check, pa_request).
 enum { PA_INPUT, PA_AX, PA_SCREEN, PA_NOTIFY, PA_CALENDARS, PA_REMINDERS, PA_CONTACTS, PA_MIC, PA_CAMERA };
-// pa_check: granted, missing, or it can't be told.
 enum { PA_GRANTED = 0, PA_MISSING = 1, PA_UNKNOWN = 2 };
-// pa_request: asked; or why not: no way to ask, not inside the app's
-// bundle, no usage description in its Info.plist.
 enum { PA_ASKED = 1, PA_NO_API = 0, PA_NO_BUNDLE = -1, PA_NO_USAGE = -2 };
 
 static BOOL pa_wait(dispatch_semaphore_t s, int secs) {
 	return dispatch_semaphore_wait(s, dispatch_time(DISPATCH_TIME_NOW, (int64_t)secs * NSEC_PER_SEC)) == 0;
 }
 
-// pa_in_bundle: this executable is inside an app bundle. Notifications
-// belong to a bundle: outside one, UserNotifications raises rather than
-// failing, so it isn't called.
 static BOOL pa_in_bundle(void) {
 	NSBundle *app = [NSBundle mainBundle];
 	return app.bundleIdentifier != nil && [app.bundleURL.pathExtension isEqualToString:@"app"];
 }
 
-// pa_usage: the app's Info.plist says why it asks for something (macOS ends
-// a process that asks without saying).
 static BOOL pa_usage(NSString *key) {
 	return [[NSBundle mainBundle] objectForInfoDictionaryKey:key] != nil;
 }
@@ -44,7 +35,6 @@ static int pa_check(int which) {
 	@autoreleasepool {
 		switch (which) {
 		case PA_INPUT:
-			// Unknown: never asked, so not allowed yet.
 			return IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted ? PA_GRANTED : PA_MISSING;
 		case PA_AX:
 			return AXIsProcessTrusted() ? PA_GRANTED : PA_MISSING;
@@ -76,8 +66,6 @@ static int pa_check(int which) {
 	}
 }
 
-// pa_can_request: whether macOS can be asked for a permission from this
-// process (PA_ASKED), or why not.
 static int pa_can_request(int which) {
 	switch (which) {
 	case PA_INPUT: case PA_AX: case PA_SCREEN:
@@ -98,10 +86,6 @@ static int pa_can_request(int which) {
 	return PA_NO_API;
 }
 
-// pa_request asks macOS for a permission (pa_can_request said it can): the
-// first time, it shows its prompt, naming the app this process is
-// attributed to. Those answered in a completion handler are waited for, up
-// to two minutes.
 static int pa_request(int which) {
 	@autoreleasepool {
 		dispatch_semaphore_t s = dispatch_semaphore_create(0);
@@ -159,9 +143,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 )
 
-// checkable are the permissions macOS has a public way to check, and ask
-// for. Full Disk Access and Automation have none: they can't be checked
-// (Automation is asked for per app it sends events to).
 var checkable = map[string]C.int{
 	"input-monitoring": C.PA_INPUT,
 	"accessibility":    C.PA_AX,
@@ -174,10 +155,6 @@ var checkable = map[string]C.int{
 	"camera":           C.PA_CAMERA,
 }
 
-// CheckPermission asks macOS whether this process may do what a permission
-// allows. macOS answers for the process it's attributed to: the app for the
-// scheduler (launched from the app's bundle, signed as the app) and what it
-// runs; the terminal for a command typed in one. It never shows a prompt.
 func CheckPermission(name string) permissions.Status {
 	which, ok := checkable[name]
 	switch {
@@ -197,11 +174,8 @@ func CheckPermission(name string) permissions.Status {
 	}
 }
 
-// noAPI is why macOS can't be asked for a permission it has no request for.
 const noAPI = "macOS has no way for an app to ask for it: it's turned on in System Settings"
 
-// CanRequestPermission says whether macOS can be asked for a permission
-// from this process, and why not.
 func CanRequestPermission(name string) (ok bool, why string) {
 	which, known := checkable[name]
 	if !known {
@@ -219,10 +193,6 @@ func CanRequestPermission(name string) (ok bool, why string) {
 	}
 }
 
-// RequestPermission asks macOS to grant a permission (CanRequestPermission
-// said it can) to the app this process is attributed to: the first time,
-// macOS shows its prompt; after that only System Settings changes it. It may
-// wait for the answer, up to two minutes.
 func RequestPermission(name string) {
 	if which, ok := checkable[name]; ok {
 		C.pa_request(which)

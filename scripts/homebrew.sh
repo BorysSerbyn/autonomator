@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# Renders the Homebrew cask (macOS) and formula (Linux) for a published release
-# into a checkout of the tap: Casks/autonomator.rb, Formula/autonomator.rb.
-# Usage: homebrew.sh <tag> <dist-dir> <tap-dir>
-#   <dist-dir> holds the release's artifacts and SHA256SUMS.
-# The files' API URLs come from the published release (gh, signed in); set
-# RELEASE_ASSETS to a file of "<name> <url>" lines instead to render offline.
 set -euo pipefail
 tag=${1:?usage: homebrew.sh <tag> <dist-dir> <tap-dir>} dist=$2 tap=$3
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -28,7 +22,6 @@ sha_of() {
   [ -n "$s" ] || { echo "homebrew.sh: SHA256SUMS doesn't list $1" >&2; exit 1; }
   echo "$s"
 }
-# The labels the build gave the login items, from the artifacts' install.env.
 macos_zip="autonomator-$v-macos.zip"
 macos_env=$(unzip -p "$dist/$macos_zip" "Autonomator.app/Contents/Resources/install.env")
 amd64_tar="autonomator-$v-linux-amd64.tar.gz" arm64_tar="autonomator-$v-linux-arm64.tar.gz"

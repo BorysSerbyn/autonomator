@@ -36,7 +36,6 @@ func TestLoadFixtureFolder(t *testing.T) {
 		t.Fatalf("partials = %v", set.Partials)
 	}
 
-	// Broken files are reported individually and skipped; they don't break the rest.
 	var broken []string
 	for _, e := range set.Errors {
 		broken = append(broken, filepath.Base(e.Path))
@@ -94,7 +93,6 @@ func TestRoutineFields(t *testing.T) {
 	write("full", "autonomator.schedule: \"20 9 * * 1-5\"\nautonomator.timeout: 90m\nautonomator.effort: high\nautonomator.enabled: false\n")
 	write("badeffort", "autonomator.effort: extreme\n")
 	write("badtimeout", "autonomator.timeout: soon\n")
-	// A prompt needs its plugins' permissions; it declares none.
 	write("permissions", "autonomator.permissions: [notifications]\n")
 	set, err := Load(dir)
 	if err != nil {
@@ -135,7 +133,7 @@ func TestParameters(t *testing.T) {
 	write("badplatform", "autonomator.platforms: [freebsd]\n")
 	write("badbackend", "autonomator.backends: [gpt]\n")
 	write("clionly", "autonomator.backends: [claude-code]\n")
-	write("oldname", "autonomator.backends: [claude-api, local]\n") // api's former names
+	write("oldname", "autonomator.backends: [claude-api, local]\n")
 	set, err := Load(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -225,7 +223,6 @@ func TestPluginSections(t *testing.T) {
 	if sec, _ := r.Plugins["scripts"].(map[string]any); sec["sweep"] != "./sweep.sh" {
 		t.Fatalf("plugins: %#v", r.Plugins)
 	}
-	// The dotted form, like every other routine field.
 	dotted, err := Parse("d", "---\nautonomator.servers: [scripts]\nautonomator.plugins.scripts: {sweep: ./sweep.sh}\n---\nGo.")
 	if err != nil {
 		t.Fatal(err)
@@ -246,7 +243,6 @@ func TestPluginSections(t *testing.T) {
 	}
 }
 
-// A parameter's required and defaultText are worked out, never written.
 func TestParamsComputedFields(t *testing.T) {
 	src := "---\nautonomator.parameters:\n  - name: channel\n    type: string\n  - name: title\n    type: string\n    default: Daily\n---\nHi.\n"
 	r, err := Parse("p", src)
@@ -261,7 +257,6 @@ func TestParamsComputedFields(t *testing.T) {
 	}
 }
 
-// A tool named with its server (server/tool) names one of the routine's servers.
 func TestToolsNamedWithTheirServer(t *testing.T) {
 	dir := t.TempDir()
 	_ = os.WriteFile(filepath.Join(dir, "both.prompt"), []byte("---\nautonomator.servers: [chat, chat-work]\ntools: [chat/search, chat-work/search, react]\n---\nhi"), 0o600)
@@ -278,8 +273,6 @@ func TestToolsNamedWithTheirServer(t *testing.T) {
 	}
 }
 
-// autonomator.outcome is the routine's outcome contract: nested or dotted,
-// done needed once it's there, writes among its tools.
 func TestOutcomeContract(t *testing.T) {
 	const head = "---\nautonomator.servers: [slack]\ntools: [slack_read_channel, slack_send_message]\n"
 	r, err := Parse("scrum", head+`autonomator.outcome:
@@ -299,9 +292,6 @@ Go.`)
 	if err != nil || dotted.Outcome.Done != "Posted." || len(dotted.Outcome.NothingToDo) != 0 {
 		t.Fatalf("dotted: %+v, %v", dotted.Outcome, err)
 	}
-	// None declared: the zero contract. Such a file still loads and runs
-	// (one written before contracts were required), but isn't created or
-	// updated.
 	none, err := Parse("n", head+"---\nGo.")
 	if err != nil || none.Outcome.Declared() || !errors.Is(RequireOutcome(none), ErrNoOutcome) {
 		t.Fatalf("no contract: %+v, %v", none.Outcome, err)

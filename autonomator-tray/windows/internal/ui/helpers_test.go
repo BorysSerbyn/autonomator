@@ -16,7 +16,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 )
 
-// now runs work and what it returns at once: the tests' Async.
 func now(work func() func()) { work()() }
 
 type held struct{ applies []func() }
@@ -35,10 +34,6 @@ func (h *held) drain() {
 	}
 }
 
-// fakeCLI is a stand-in for the app's CLI: a script that logs each command
-// and answers it from replies (by its arguments, joined by spaces): a
-// testdata file's name ("@setup-ollama.json"), "!message" for the core's
-// error, or the text itself. Anything else answers {}.
 type fakeCLI struct {
 	cli.CLI
 	log     string
@@ -103,13 +98,11 @@ func turnedOn(t *testing.T, file string) string {
 		`"turnOn": true`, `"turnOn": false`).Replace(string(b))
 }
 
-// ran is every command run so far.
 func (f *fakeCLI) ran() []string {
 	b, _ := os.ReadFile(f.log)
 	return strings.Split(strings.TrimSpace(string(b)), "\n")
 }
 
-// count is how many times a command ran.
 func (f *fakeCLI) count(args string) int {
 	n := 0
 	for _, r := range f.ran() {
@@ -129,7 +122,6 @@ func (f *fakeCLI) mustHaveRun(t *testing.T, args ...string) {
 	}
 }
 
-// window is a test window showing content.
 func window(t *testing.T) fyne.Window {
 	t.Helper()
 	a := test.NewTempApp(t)
@@ -138,10 +130,8 @@ func window(t *testing.T) fyne.Window {
 	return w
 }
 
-// objects are everything content shows, renderers included.
 func objects(content fyne.CanvasObject) []fyne.CanvasObject { return test.LaidOutObjects(content) }
 
-// texts is all the text content shows, one string per label or rich text.
 func texts(content fyne.CanvasObject) []string {
 	var out []string
 	for _, o := range objects(content) {
@@ -182,7 +172,6 @@ func mustNotShow(t *testing.T, content fyne.CanvasObject, s string) {
 	}
 }
 
-// all are content's objects of type T.
 func all[T fyne.CanvasObject](content fyne.CanvasObject) []T {
 	var out []T
 	for _, o := range objects(content) {
@@ -193,7 +182,6 @@ func all[T fyne.CanvasObject](content fyne.CanvasObject) []T {
 	return out
 }
 
-// buttons are content's buttons labelled text.
 func buttons(content fyne.CanvasObject, text string) []*widget.Button {
 	var out []*widget.Button
 	for _, b := range all[*widget.Button](content) {
@@ -213,7 +201,6 @@ func button(t *testing.T, content fyne.CanvasObject, text string) *widget.Button
 	return b[0]
 }
 
-// rowOf is the disclosure row whose content shows text.
 func rowOf(t *testing.T, content fyne.CanvasObject, text string) *disclosure {
 	t.Helper()
 	for _, d := range all[*disclosure](content) {
@@ -225,7 +212,6 @@ func rowOf(t *testing.T, content fyne.CanvasObject, text string) *disclosure {
 	return nil
 }
 
-// review is the Turn On review open over the window (failing when none is).
 func review(t *testing.T, to *turnOn) fyne.CanvasObject {
 	t.Helper()
 	if to.dialog == nil {

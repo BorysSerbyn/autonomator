@@ -47,8 +47,6 @@ func TestSecretPage(t *testing.T) {
 	}
 }
 
-// Prepare's links: Markdown ones show as their text (in the terminal, with the
-// address), bare addresses as themselves, without the sentence's full stop.
 func TestPrepareStepLinks(t *testing.T) {
 	steps := "1. [Create the app](https://example.com/new?m=%7B%22a%22%3A1%7D) in your workspace.\n" +
 		"2. Then open https://example.com/apps."
@@ -79,7 +77,6 @@ func TestPrepareStepLinks(t *testing.T) {
 	}
 }
 
-// secretPageWith returns the secret page's form as shown with these steps.
 func secretPageWith(t *testing.T, steps string) (string, error) {
 	t.Helper()
 	page := make(chan string, 1)

@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-// Touches the real login Keychain; opt in with AUTONO_KEYCHAIN_TEST=1.
 func TestKeychainRoundTrip(t *testing.T) {
 	if os.Getenv("AUTONO_KEYCHAIN_TEST") == "" {
 		t.Skip("set AUTONO_KEYCHAIN_TEST=1 to run")

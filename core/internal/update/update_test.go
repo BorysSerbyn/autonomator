@@ -28,10 +28,10 @@ func TestNewer(t *testing.T) {
 		{"1.0.0", "v1.0.1", true},
 		{"1.0.0", "v1.0.0", false},
 		{"1.0.1", "v1.0.0", false},
-		{"1.0.1-dev+abc", "v1.0.0", false}, // dev build made after v1.0.0: left alone
-		{"1.0.1-dev+abc", "v1.0.1", true},  // its release came out
+		{"1.0.1-dev+abc", "v1.0.0", false},
+		{"1.0.1-dev+abc", "v1.0.1", true},
 		{"0.0.1-dev+abc.dirty", "v1.0.0", true},
-		{"1.0.0", "", false}, // no releases yet
+		{"1.0.0", "", false},
 	} {
 		if got := Newer(tc.current, tc.tag); got != tc.want {
 			t.Errorf("Newer(%q, %q) = %v, want %v", tc.current, tc.tag, got, tc.want)
@@ -39,15 +39,12 @@ func TestNewer(t *testing.T) {
 	}
 }
 
-// fakeGitHub serves releases and their files like the GitHub API: listing
-// under /repos/<repo>/releases, files at their API URL, and only with the
-// token when one is required.
 func fakeGitHub(t *testing.T, token string, releases []Release, files map[string][]byte) *httptest.Server {
 	t.Helper()
 	var srv *httptest.Server
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if token != "" && r.Header.Get("Authorization") != "Bearer "+token {
-			http.NotFound(w, r) // what GitHub answers for a private repository
+			http.NotFound(w, r)
 			return
 		}
 		if r.URL.Path == "/repos/o/r/releases" {
@@ -215,8 +212,6 @@ func TestUntarGzAndFindInstaller(t *testing.T) {
 	}
 }
 
-// Without a published release for this machine, the source checkout's
-// highest release tag is the latest.
 func TestSourceLatest(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -241,9 +236,6 @@ func TestSourceLatest(t *testing.T) {
 	}
 }
 
-// fakeGH replaces the GitHub CLI: accounts signed in for github.com (the
-// first active) and their tokens. ok is false to act like a gh too old for
-// `auth status --json`.
 func fakeGH(t *testing.T, accounts [][2]string, statusJSON bool) {
 	t.Helper()
 	orig := gh
@@ -276,8 +268,6 @@ func fakeGH(t *testing.T, accounts [][2]string, statusJSON bool) {
 	}
 }
 
-// Without GH_TOKEN, the token is that of the first account gh is signed in
-// to that can read the release repository: the active one first.
 func TestTokenFindsAnAccountThatCanRead(t *testing.T) {
 	t.Setenv("GH_TOKEN", "")
 	t.Setenv("GITHUB_TOKEN", "")
@@ -293,7 +283,6 @@ func TestTokenFindsAnAccountThatCanRead(t *testing.T) {
 	if got, _ := Token(ctx, srv.URL, "o/r"); got != "work-token" {
 		t.Fatalf("Token = %q, want the active account's when it can read", got)
 	}
-	// None can: the active account's, and the accounts tried, which the error names.
 	fakeGH(t, [][2]string{{"me", "me-token"}, {"other", "other-token"}}, true)
 	got, tried := Token(ctx, srv.URL, "o/r")
 	if got != "me-token" || !slices.Equal(tried, []string{"me", "other"}) {
@@ -303,12 +292,10 @@ func TestTokenFindsAnAccountThatCanRead(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "me, other") || strings.Contains(err.Error(), "me-token") {
 		t.Fatalf("error %v: want the accounts named, no token", err)
 	}
-	// A gh too old to list its accounts: the active one's.
 	fakeGH(t, [][2]string{{"me", "me-token"}, {"work", "work-token"}}, false)
 	if got, _ := Token(ctx, srv.URL, "o/r"); got != "me-token" {
 		t.Fatalf("Token = %q, want the active account's", got)
 	}
-	// GH_TOKEN wins, unchecked; gh isn't asked.
 	t.Setenv("GH_TOKEN", "env-token")
 	fakeGH(t, nil, true)
 	gh = func(context.Context, ...string) ([]byte, error) { t.Fatal("gh asked"); return nil, nil }
@@ -317,8 +304,6 @@ func TestTokenFindsAnAccountThatCanRead(t *testing.T) {
 	}
 }
 
-// withRepo also serves /repos/o/r (the repository itself) to whoever the
-// releases list is served to.
 func withRepo(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/repos/o/r" {
@@ -337,14 +322,13 @@ func withRepo(h http.Handler) http.Handler {
 	})
 }
 
-// An update's progress: its steps, the latest line a step printed, and how it ended.
 func TestReporter(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "update-progress.json")
 	r := NewReporter(path, "Checking for the latest release")
 	r.Tag("v1.2.0")
 	r.Step("Building v1.2.0")
 	clock := time.Now()
-	r.now = func() time.Time { clock = clock.Add(time.Minute); return clock } // past the throttle each write
+	r.now = func() time.Time { clock = clock.Add(time.Minute); return clock }
 	_, _ = r.Write([]byte("go build ./...\n\ncompiling Swift"))
 	p, ok, err := ReadProgress(path)
 	if err != nil || !ok || p.Tag != "v1.2.0" || p.Step != "Building v1.2.0" || p.Detail != "go build ./..." || p.FinishedAt != nil {
@@ -358,7 +342,6 @@ func TestReporter(t *testing.T) {
 	if p, _, _ = ReadProgress(path); p.FinishedAt == nil || p.Error == "" || p.Step != "Building v1.2.0" {
 		t.Fatalf("finished: %+v", p)
 	}
-	// No file: none yet. No path: nothing written.
 	if _, ok, err := ReadProgress(filepath.Join(t.TempDir(), "none.json")); ok || err != nil {
 		t.Fatal(ok, err)
 	}

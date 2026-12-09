@@ -34,14 +34,11 @@ func writeGapsRoutine(t testing.TB, a *App, name, front string) *Hook {
 	return x
 }
 
-// turnOn records name as turned on at since with schedule, as the
-// scheduler does.
 func turnOn(t testing.TB, a *App, name, schedule string, since time.Time) {
 	t.Helper()
 	tick(t, a, scheduler.Job{Name: name, Schedule: schedule, Enabled: true, StandsAlone: true}, since)
 }
 
-// tick is the scheduler seeing j at now.
 func tick(t testing.TB, a *App, j scheduler.Job, now time.Time) {
 	t.Helper()
 	j.Window = 14 * 24 * time.Hour
@@ -68,11 +65,6 @@ func entryOf(t *testing.T, a *App, name string) runstatus.Routine {
 	return s.Entry(name)
 }
 
-// A routine's occurrences while it was on that no run succeeded at are
-// gaps when its runs stand alone, whatever happened (no run, a failure, a
-// stop), and none when they supersede; a later success leaves them
-// (yellow). A run as of an occurrence closes it, and so does dismissing
-// it, one or all.
 func TestGapsByEachRun(t *testing.T) {
 	a := testApp(t)
 	const sched = "autonomator.schedule: \"0 * * * *\"\nautonomator.staleness: 2h\n"
@@ -126,7 +118,6 @@ func TestGapsByEachRun(t *testing.T) {
 		t.Fatal("dismissed gaps of one whose runs supersede")
 	}
 
-	// Overridden in its settings: login's runs stand alone too.
 	if _, err := (settings.Store{Path: a.Layout.Config(), Extra: login.Settings()}).Set("routines.login.each-run", "stands-alone"); err != nil {
 		t.Fatal(err)
 	}
@@ -176,8 +167,6 @@ echo '{"id":"m0","type":"meeting.started","at":"`+at(30*time.Hour)+`"}'
 	}
 }
 
-// The daemon works out gaps the first time, when the config or the time on
-// changes and GapsRefresh after; otherwise it keeps those recorded.
 func TestGapsWorkedOutWhenChanged(t *testing.T) {
 	a := testApp(t)
 	writeGapsRoutine(t, a, "hourly", "autonomator.schedule: \"0 * * * *\"\nautonomator.each-run: stands-alone\n")
@@ -211,8 +200,6 @@ func TestGapsWorkedOutWhenChanged(t *testing.T) {
 	}
 }
 
-// Pausing a yellow routine and resuming it keeps its gaps: the paused
-// stretch has no occurrences, and nothing starts afresh.
 func TestPauseKeepsGaps(t *testing.T) {
 	a := testApp(t)
 	const hourly = "0 * * * *"
@@ -243,8 +230,6 @@ func TestPauseKeepsGaps(t *testing.T) {
 	}
 }
 
-// A hook's gaps are its events from when its runs came to stand alone:
-// those that failed before aren't.
 func TestHookGapsFromWhenItStandsAlone(t *testing.T) {
 	a := testApp(t)
 	addHook(t, a, "notes", "hook.yaml", recordingHook+"each-run: stands-alone\n", "cat >/dev/null")

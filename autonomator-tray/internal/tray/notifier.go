@@ -6,35 +6,22 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 )
 
-// Notifier delivers the app's own notifications (runs that failed,
-// updates), as autonomator-ui's Notifier does: it asks the core for the ones
-// no frontend delivered yet, shows them, and tells the core which were
-// delivered. A click asks the core what to show (`notifications open`).
 type Notifier struct {
-	cli  cli.CLI
-	desk *Desk
-	// show shows what a click on one should: its run, or the app.
-	show func(cli.ClickOutput)
-	// alert says a click couldn't be followed.
+	cli   cli.CLI
+	desk  *Desk
+	show  func(cli.ClickOutput)
 	alert func(title, text string)
 
-	mu sync.Mutex
-	// posted are the notifications already shown, until the core no longer
-	// lists them as pending (they were marked delivered).
+	mu     sync.Mutex
 	posted map[string]bool
-	// asking is whether the core is being asked for pending ones (one ask
-	// at a time).
 	asking bool
 	asked  sync.WaitGroup
 }
 
-// NewNotifier delivers c's notifications on desk.
 func NewNotifier(c cli.CLI, desk *Desk, show func(cli.ClickOutput), alert func(title, text string)) *Notifier {
 	return &Notifier{cli: c, desk: desk, show: show, alert: alert, posted: map[string]bool{}}
 }
 
-// Deliver shows the notifications the core says are pending, in the
-// background; while it's asking, another Deliver does nothing.
 func (n *Notifier) Deliver() {
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -49,19 +36,14 @@ func (n *Notifier) Deliver() {
 	}()
 }
 
-// Wait waits for an ask under way to end.
 func (n *Notifier) Wait() { n.asked.Wait() }
 
-// deliver asks for the pending notifications, shows the ones not shown yet
-// and marks those shown delivered. Those the desktop didn't take stay pending.
 func (n *Notifier) deliver() {
 	pending, err := n.cli.PendingNotifications()
 	n.mu.Lock()
 	n.asking = false
 	var fresh []cli.Notification
 	if err == nil {
-		// Those no longer pending were marked delivered: forget them, so
-		// posted holds only what's still pending.
 		still := map[string]bool{}
 		for _, note := range pending {
 			still[note.ID] = true
@@ -74,7 +56,7 @@ func (n *Notifier) deliver() {
 	}
 	for _, note := range pending {
 		if err == nil && !n.posted[note.ID] {
-			n.posted[note.ID] = true // claimed: the next delivery won't post it again
+			n.posted[note.ID] = true
 			fresh = append(fresh, note)
 		}
 	}
@@ -84,8 +66,6 @@ func (n *Notifier) deliver() {
 		id := note.ID
 		posted := Note{Summary: note.DisplayTitle(), Body: note.Body, Actions: []string{"default", "Open"}, Urgent: note.Urgent}
 		if note.Waiting {
-			// One waiting for me has Acknowledge (where the desktop shows
-			// buttons; elsewhere the menu's acknowledgement line), and stays.
 			posted.Actions = append(posted.Actions, "acknowledge", "Acknowledge")
 			posted.Persistent = true
 		}
@@ -112,7 +92,6 @@ func (n *Notifier) deliver() {
 	}
 }
 
-// open follows a click on a notification: the core says what to show.
 func (n *Notifier) open(id string) {
 	click, err := n.cli.OpenNotification(id)
 	if err != nil {

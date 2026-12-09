@@ -17,92 +17,46 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/procgroup"
 )
 
-// What a program is told when it runs, as environment variables.
 const (
-	// ResultEnv is the file a program may write a one-line summary of its
-	// run to (what it did, or why it failed).
-	ResultEnv = "PA_RESULT"
-	// TriggerEnv is what started the run: schedule, manual or backfill.
+	ResultEnv  = "PA_RESULT"
 	TriggerEnv = "PA_TRIGGER"
-	// ForEnv is the time the run is for (RFC 3339): its time on its schedule, the
-	// backfilled day, or now.
-	ForEnv = "PA_FOR"
-	// RunIDEnv is the run's ID in the run history.
-	RunIDEnv = "PA_RUN_ID"
-	// NotifyEnv is the file a program may write notifications to, a JSON
-	// object a line, for the app to show (see Execution.Notified).
-	NotifyEnv = "PA_NOTIFY"
+	ForEnv     = "PA_FOR"
+	RunIDEnv   = "PA_RUN_ID"
+	NotifyEnv  = "PA_NOTIFY"
 )
 
-// notifyCap is how much of $PA_NOTIFY is read.
 const notifyCap = 256 << 10
 
-// DryRunFlag is passed to a program that writes, on a dry run.
 const DryRunFlag = "--dry-run"
 
-// OutputCap is how much of a run's output (stdout and stderr) is logged and
-// kept with the run: its first half and its last half.
 const OutputCap = 64 << 10
 
-// stopGrace is how long a program has to end after it's asked to (stop,
-// timeout, shutdown) before its process group is killed.
 const stopGrace = 5 * time.Second
 
-// Invocation is one run of a program.
 type Invocation struct {
 	Executable string
 	Args       []string
-	// Dir is the folder it runs in.
-	Dir string
-	// Env is its whole environment (Environment's), but ResultEnv and
-	// NotifyEnv.
-	Env []string
-	// Log gets its output's first half as it comes, and its last half when it
-	// ends (OutputCap).
-	Log io.Writer
-	// Stdin, if set, is a file whose content it reads on stdin (a hook's
-	// event); otherwise stdin is empty.
-	Stdin string
-	// Stdout, if set, gets its stdout as it comes (a watcher's events), and
-	// only its stderr is its output; otherwise both are.
-	Stdout io.Writer
+	Dir        string
+	Env        []string
+	Log        io.Writer
+	Stdin      string
+	Stdout     io.Writer
 }
 
-// Execution is how a program's run went: the program's section of its run's
-// record.
 type Execution struct {
-	// ExitCode is the code it exited with (-1 when it was killed).
-	ExitCode int `json:"exitCode"`
-	// Summary is the line it wrote to $PA_RESULT, if it wrote one.
-	Summary string `json:"summary,omitempty"`
-	// Output is what it printed (stdout and stderr): all of it, or its first
-	// and last 32 KiB with what was left out marked between them.
-	Output string `json:"output,omitempty"`
-	// OutputTruncated is true when it printed more than Output holds.
-	OutputTruncated bool `json:"outputTruncated,omitempty"`
-	DryRun          bool `json:"dryRun"`
-	// Checksum is the SHA-256 of the executable that ran.
-	Checksum string `json:"checksum,omitempty"`
-	// NotifyLines are the lines it wrote to $PA_NOTIFY, for the engine to
-	// make notifications of.
-	NotifyLines []string `json:"-"`
-	// Notified are the titles of the notifications it asked for and the app
-	// recorded ("would notify: <title>" on a dry run, which records none).
-	Notified []string `json:"notified,omitempty"`
-	// NotifyProblems are what was wrong with what it wrote to $PA_NOTIFY
-	// (a line that isn't a valid notification, those past the limit): none
-	// of them fails the run.
-	NotifyProblems []string `json:"notifyProblems,omitempty"`
+	ExitCode        int      `json:"exitCode" desc:"ExitCode is the code it exited with (-1 when it was killed)."`
+	Summary         string   `json:"summary,omitempty" desc:"Summary is the line it wrote to $PA_RESULT, if it wrote one."`
+	Output          string   `json:"output,omitempty" desc:"Output is what it printed (stdout and stderr): all of it, or its first\nand last 32 KiB with what was left out marked between them."`
+	OutputTruncated bool     `json:"outputTruncated,omitempty" desc:"OutputTruncated is true when it printed more than Output holds."`
+	DryRun          bool     `json:"dryRun"`
+	Checksum        string   `json:"checksum,omitempty" desc:"Checksum is the SHA-256 of the executable that ran."`
+	NotifyLines     []string `json:"-"`
+	Notified        []string `json:"notified,omitempty" desc:"Notified are the titles of the notifications it asked for and the app\nrecorded (\"would notify: <title>\" on a dry run, which records none)."`
+	NotifyProblems  []string `json:"notifyProblems,omitempty" desc:"NotifyProblems are what was wrong with what it wrote to $PA_NOTIFY\n(a line that isn't a valid notification, those past the limit): none\nof them fails the run."`
 }
 
-// DisplayEnv are the desktop session's variables a program is given when the
-// app has them, so it can open an app or a window (on Linux, the display and
-// the session bus; macOS needs none).
 var DisplayEnv = []string{"DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "XDG_SESSION_TYPE", "XDG_CURRENT_DESKTOP"}
 
-// Environment is what a program runs with, and nothing else from the app's
-// own: a fixed PATH, HOME, TMPDIR, the desktop session's DisplayEnv and the
-// OS's own variables that are set, and vars (secrets, what the run is for).
 func Environment(home string, vars map[string]string) []string {
 	env := []string{"PATH=" + DefaultPath, "HOME=" + home, "TMPDIR=" + os.TempDir()}
 	for _, k := range append(slices.Clone(DisplayEnv), systemEnv...) {
@@ -116,10 +70,6 @@ func Environment(home string, vars map[string]string) []string {
 	return env
 }
 
-// Exec runs a program in a process group of its own and waits for it: exit
-// code 0 is success. When ctx ends (stop, timeout, shutdown) the group is
-// asked to end, then killed; whatever it leaves running when it exits is
-// killed too.
 func Exec(ctx context.Context, inv Invocation) (*Execution, error) {
 	tmp, err := os.MkdirTemp("", "program-run-")
 	if err != nil {
@@ -128,8 +78,6 @@ func Exec(ctx context.Context, inv Invocation) (*Execution, error) {
 	defer func() { _ = os.RemoveAll(tmp) }()
 	resultPath, notifyPath := filepath.Join(tmp, "result"), filepath.Join(tmp, "notify")
 
-	// The output goes through a pipe of our own, so the run ends when the
-	// program exits, not when the last process holding its output does.
 	r, w, err := os.Pipe()
 	if err != nil {
 		return nil, err
@@ -145,7 +93,6 @@ func Exec(ctx context.Context, inv Invocation) (*Execution, error) {
 	cmd.Dir = inv.Dir
 	cmd.Env = append(slices.Clone(inv.Env), ResultEnv+"="+resultPath, NotifyEnv+"="+notifyPath)
 	cmd.Stdout, cmd.Stderr = w, w
-	// Its stdout, when it's read apart: through a pipe of our own too.
 	var outR, outW *os.File
 	stdoutDone := make(chan struct{})
 	close(stdoutDone)
@@ -205,10 +152,10 @@ func Exec(ctx context.Context, inv Invocation) (*Execution, error) {
 			waitErr = <-exited
 		}
 	}
-	procgroup.Signal(cmd, true) // anything it left behind
+	procgroup.Signal(cmd, true)
 	select {
 	case <-copied:
-	case <-time.After(time.Second): // a process that left its group holds the output
+	case <-time.After(time.Second):
 	}
 	_ = r.Close()
 	if outR != nil {
@@ -244,10 +191,8 @@ func Exec(ctx context.Context, inv Invocation) (*Execution, error) {
 	}
 }
 
-// summaryCap is how much of $PA_RESULT is read: a line is enough.
 const summaryCap = 500
 
-// summary is the first line written to the result file, if any.
 func summary(path string) string {
 	f, err := os.Open(path)
 	if err != nil {
@@ -266,8 +211,6 @@ func summary(path string) string {
 	return ""
 }
 
-// lines are the lines written to a file (its first notifyCap bytes), but
-// blank ones.
 func lines(path string) []string {
 	f, err := os.Open(path)
 	if err != nil {
@@ -293,9 +236,6 @@ func lastLine(s string) string {
 	return line
 }
 
-// capped keeps a run's output within limit: the first half as it comes
-// (logged live), and the last half, logged when the run ends. A failing
-// program's error is at the end, so the end is never lost.
 type capped struct {
 	mu      sync.Mutex
 	log     io.Writer
@@ -333,7 +273,6 @@ func (c *capped) Write(p []byte) (int, error) {
 	return n, nil
 }
 
-// gap marks the output left out between the head and the tail, if any.
 func (c *capped) gap() string {
 	if c.skipped == 0 {
 		return ""
@@ -341,7 +280,6 @@ func (c *capped) gap() string {
 	return fmt.Sprintf("\n[… %d KiB of output left out …]\n", (c.skipped+1023)>>10)
 }
 
-// finish logs the tail, once the program's output has ended.
 func (c *capped) finish() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -351,8 +289,6 @@ func (c *capped) finish() {
 	}
 }
 
-// text is the output kept: all of it, or its head and tail with the gap
-// marked; and whether anything was left out.
 func (c *capped) text() (string, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

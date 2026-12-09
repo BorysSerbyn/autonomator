@@ -2,7 +2,6 @@ import AutonomatorUICore
 import OpenAPIRuntime
 import SwiftUI
 
-/// What a window with a run history has: a routine's and a hook's.
 @MainActor
 protocol RunHistoryModel: ObservableObject {
     var runs: [RunSummary]? { get }
@@ -14,9 +13,6 @@ protocol RunHistoryModel: ObservableObject {
     func openReport(_ id: String)
 }
 
-/// The run history, newest first: each run opens to what it did (its final
-/// text, writes, tokens and cost; a program's exit code and output; a hook's
-/// events), read from `runs show`.
 struct RoutineRunsView<Model: RunHistoryModel>: View {
     @ObservedObject var model: Model
 
@@ -57,8 +53,6 @@ struct RoutineRunsView<Model: RunHistoryModel>: View {
     }
 }
 
-/// One run: when, how it ended, how many tool calls and what it cost; open,
-/// what it did. Its context menu copies why it ended so.
 struct RunRow: View {
     let run: RunSummary
     let open: Bool
@@ -106,8 +100,6 @@ struct RunRow: View {
     }
 }
 
-/// What a run did: the agent's final text, its writes, and its tokens; a
-/// program's summary, exit code and output; a hook's events.
 struct RunDetail: View {
     let entry: RunEntry?
     let error: String?
@@ -179,7 +171,6 @@ struct RunDetail: View {
         if let calls = result.calls, !calls.isEmpty {
             ToolCallsView(calls: calls)
         } else if !result.writes.isEmpty {
-            // Records from before every call was kept: only the writes.
             VStack(alignment: .leading, spacing: 8) {
                 Text(result.writes.count == 1 ? "1 write" : "\(result.writes.count) writes")
                     .font(.subheadline.weight(.semibold))
@@ -197,7 +188,6 @@ struct RunDetail: View {
             + " · \(result.backend)"
     }
 
-    /// The agent's text keeps its line breaks; **bold**, `code` and links show.
     private func markdown(_ text: String) -> AttributedString {
         (try? AttributedString(
             markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
@@ -205,14 +195,10 @@ struct RunDetail: View {
     }
 }
 
-/// What a program did in a run: its exit code, whether it was a dry run,
-/// when it finished, and what it printed (monospace; long output scrolls),
-/// saying so when the core kept only its start and end.
 struct ProgramRunView: View {
     let run: Components.Schemas.Execution
     let finishedAt: Date?
 
-    /// Output longer than this many lines scrolls in a box of its own.
     private static let scrollingLines = 24
 
     var body: some View {
@@ -261,9 +247,6 @@ struct ProgramRunView: View {
     }
 }
 
-/// Every tool call a run made, in order, folded under its heading: one row
-/// each, opening to its arguments and what it returned or its error; writes
-/// are tinted and start open.
 struct ToolCallsView: View {
     let calls: [Components.Schemas.Call]
     @State private var open = false
@@ -307,8 +290,6 @@ struct ToolCallsView: View {
     }
 }
 
-/// One tool call: its number, tool, whether it writes, and whether it
-/// failed; open, its arguments, and what it returned or its error.
 struct CallRow: View {
     let number: Int
     let call: Components.Schemas.Call
@@ -358,8 +339,6 @@ struct CallRow: View {
     }
 }
 
-/// What a tool returned, as it came (monospace, never read as markup); a
-/// long one scrolls in a box of its own.
 struct CallResultView: View {
     let text: String
 
@@ -383,8 +362,6 @@ struct CallResultView: View {
     }
 }
 
-/// A side-effecting tool call: the tool, its arguments, and its error if it
-/// failed (for runs recorded before every call was kept).
 struct WriteView: View {
     let write: Components.Schemas.Write
 
@@ -404,7 +381,6 @@ struct WriteView: View {
     }
 }
 
-/// A tool call's arguments by name: text as is, anything else as JSON.
 struct ArgumentsView: View {
     let args: OpenAPIObjectContainer
 
@@ -443,9 +419,6 @@ struct ArgumentsView: View {
     }
 }
 
-/// The events a hook's run was for: each one's type, when it happened, its
-/// watcher and its data. Events are outside data: their text is shown as
-/// is, in monospace, never read as markup.
 struct EventsView: View {
     let events: [Components.Schemas.Event]
 
@@ -461,7 +434,6 @@ struct EventsView: View {
     }
 }
 
-/// One event: its type, time and watcher, then its data as plain text.
 struct EventView: View {
     let event: Components.Schemas.Event
 

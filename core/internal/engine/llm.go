@@ -24,19 +24,11 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
-// An LLM routine (a routine, unless a kind is named): a prompt file a model
-// runs with tools from its servers. This file is its side of a Hook (its
-// action).
-
-// llmRoutine is an LLM routine, with the set it's in (its partials); or an
-// LLM hook's prompt.
 type llmRoutine struct {
 	r   routines.Routine
 	set *routines.Set
 }
 
-// LLM is r as a routine; set is the routines folder it's in (its partials;
-// nil when it won't run).
 func (a *App) LLM(r routines.Routine, set *routines.Set) *Hook {
 	if set == nil {
 		set = &routines.Set{Partials: map[string]string{}}
@@ -44,9 +36,6 @@ func (a *App) LLM(r routines.Routine, set *routines.Set) *Hook {
 	return routineOf(&llmRoutine{r: r, set: set})
 }
 
-// Routine is the installed LLM routine named name, with the set it's in (its
-// partials); for a program's name, an error saying only LLM routines have
-// what.
 func (a *App) Routine(name, what string) (routines.Routine, *routines.Set, error) {
 	x, err := a.Find(name)
 	if err != nil {
@@ -89,9 +78,6 @@ func (l *llmRoutine) signIns() []SignInNeed {
 	return out
 }
 
-// problems: its folder exists, its built-in tools are the backend's, its
-// model's provider is set up, and every server it uses (directly or through
-// its plugins) is provided.
 func (l *llmRoutine) problems(a *App) []Problem {
 	if p := a.NoModel(); p != nil {
 		return []Problem{*p}
@@ -111,7 +97,6 @@ func (l *llmRoutine) problems(a *App) []Problem {
 		}
 	}
 	if b, err := a.Backend(); err == nil {
-		// Each agent CLI names its own built-in tools.
 		if len(c.BuiltinTools) > 0 {
 			if err := b.CheckBuiltins(c.BuiltinTools); err != nil {
 				out = append(out, Problem{
@@ -142,8 +127,6 @@ func (l *llmRoutine) check(ctx context.Context, a *App, rd *Readiness) {
 
 func (l *llmRoutine) reaches(a *App) []string { return a.Servers(l.r) }
 
-// needs: a prompt declares none of its own; it needs what the plugins it
-// reaches declare.
 func (l *llmRoutine) needs(a *App) []need { return a.serverNeeds(a.Servers(l.r)) }
 
 func (l *llmRoutine) approval(a *App) (trust.Approval, error) {
@@ -155,15 +138,10 @@ func (l *llmRoutine) approval(a *App) (trust.Approval, error) {
 	return trust.Approval{Surface: &s, Permissions: permissionNames(l.needs(a))}, nil
 }
 
-// SurfaceOf is what an LLM routine can reach, with its effective settings.
 func SurfaceOf(r routines.Routine, c RoutineConfig) trust.Surface {
 	return trust.Surface{Servers: r.Servers, Tools: r.Tools, BuiltinTools: c.BuiltinTools, Folder: c.Folder, Plugins: r.Plugins}
 }
 
-// CheckTools connects to the routine's servers and confirms each allowlisted
-// tool is offered by exactly one of them, as a run would, and that the
-// servers it reaches through its plugins are signed in. It's skipped when a
-// server is missing.
 func (rd *Readiness) CheckTools(ctx context.Context, a *App, r routines.Routine) {
 	if rd.ConfigErr != nil || slices.ContainsFunc(a.Servers(r), func(s string) bool { return !a.Plugins.Known(s) }) {
 		return
@@ -184,8 +162,6 @@ func (rd *Readiness) CheckTools(ctx context.Context, a *App, r routines.Routine)
 		}
 		rd.Problems = append(rd.Problems, Problem{Text: err.Error(), Fix: fix})
 	}
-	// Servers it reaches through its plugins aren't connected until a tool
-	// needs them: check they're signed in.
 	for _, s := range a.Servers(r) {
 		if slices.Contains(r.Servers, s) {
 			continue
@@ -196,9 +172,6 @@ func (rd *Readiness) CheckTools(ctx context.Context, a *App, r routines.Routine)
 	}
 }
 
-// CheckModel connects to the server that runs the routine's model, on a
-// backend that has one to reach (an OpenAI-compatible API), and adds why the model
-// can't run there. It's skipped when Assess found its provider isn't set up.
 func (rd *Readiness) CheckModel(ctx context.Context, a *App, r routines.Routine) {
 	b, err := a.Backend()
 	if rd.ConfigErr != nil || err != nil || b.ModelProblem(r.Model) != nil {
@@ -209,8 +182,6 @@ func (rd *Readiness) CheckModel(ctx context.Context, a *App, r routines.Routine)
 	}
 }
 
-// run runs the routine on the model backend, with its memories, inputs and
-// tools.
 func (l *llmRoutine) run(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
 	r := l.r
 	res := &RunResult{Kind: KindLLM}
@@ -232,16 +203,13 @@ func (l *llmRoutine) run(ctx context.Context, a *App, rc runContext) (*RunResult
 	if err != nil {
 		return res, err
 	}
-	// Dry runs never keep a session: it would sit among my own agent CLI
-	// sessions. A kept session's ID is on record while the run runs when the
-	// app picks it (see llm.SessionPicker), from its end when the CLI does.
 	saveSession := cfg.SaveSession && !rc.dryRun
 	sessionID := ""
 	if saveSession && !llm.PicksSessionID(backend) {
 		sessionID = newSessionID()
 	}
 	rc.note(func(run *runstatus.Run) { run.Backend, run.SessionID = backend.Name(), sessionID })
-	if cfg.WorkFolder != cfg.Folder { // the routine's own: made on its first run
+	if cfg.WorkFolder != cfg.Folder {
 		if err := os.MkdirAll(cfg.WorkFolder, 0o700); err != nil {
 			return res, err
 		}
@@ -259,12 +227,9 @@ func (l *llmRoutine) run(ctx context.Context, a *App, rc runContext) (*RunResult
 	}
 	out, err := attempt()
 	if err != nil && ctx.Err() == nil && slept(rc.started) && safeToRetry(out, cfg.BuiltinTools, err) {
-		// The computer slept mid-run (a closed lid, a maintenance wake
-		// ending): its connections died with it. Nothing was changed yet,
-		// so it runs again from the start, once.
 		logTo(rc.log, "the computer slept during the run (%v); running it again", err)
 		if saveSession && !llm.PicksSessionID(backend) {
-			sessionID = newSessionID() // the first attempt's may be taken
+			sessionID = newSessionID()
 			rc.note(func(run *runstatus.Run) { run.SessionID = sessionID })
 		}
 		out, err = attempt()
@@ -276,7 +241,7 @@ func (l *llmRoutine) run(ctx context.Context, a *App, rc runContext) (*RunResult
 		}
 	}
 	if out != nil && out.SessionID != "" {
-		rc.note(func(run *runstatus.Run) { run.SessionID = out.SessionID }) // the one the CLI kept
+		rc.note(func(run *runstatus.Run) { run.SessionID = out.SessionID })
 	}
 	res.Agent = out
 	if out != nil {
@@ -288,10 +253,6 @@ func (l *llmRoutine) run(ctx context.Context, a *App, rc runContext) (*RunResult
 	return res, err
 }
 
-// safeToRetry is whether a failed run can run again from the start without
-// doing anything twice: it made no changes through its tools, can't have made
-// any through the agent CLI's own (it has none), and didn't fail on something
-// a retry can't fix (a sign-in, the plan's limit).
 func safeToRetry(res *llm.Result, builtinTools []string, err error) bool {
 	var limit *llm.PlanLimitError
 	switch {
@@ -304,7 +265,6 @@ func safeToRetry(res *llm.Result, builtinTools []string, err error) bool {
 	}
 }
 
-// Execute runs an LLM routine (see App.Run) and returns what the model did.
 func (a *App) Execute(ctx context.Context, set *routines.Set, r routines.Routine, o RunOptions) (*llm.Result, error) {
 	res, err := a.Run(ctx, a.LLM(r, set), o)
 	if res == nil {
@@ -313,11 +273,6 @@ func (a *App) Execute(ctx context.Context, set *routines.Set, r routines.Routine
 	return res.Agent, err
 }
 
-// InitTrust trusts, the first time trust is used, every LLM routine installed
-// then: routines from before trust existed keep running (programs came
-// after it, so none is trusted this way). Edits, real runs and the scheduler
-// call it first, so a routine made afterwards is never trusted this way;
-// read-only commands don't (TrustProblem reads as if it had run).
 func (a *App) InitTrust() error {
 	if f, ok, err := a.TrustStore().Load(); ok || err != nil {
 		if err != nil {
@@ -338,29 +293,14 @@ func (a *App) InitTrust() error {
 	return a.TrustStore().Init(current, time.Now())
 }
 
-// An LLM hook's prompt gets the events it runs for as inputs: {{event}} (the
-// latest) and {{events}} (all of them, oldest first; one unless it batches),
-// each with id, type, at, watcher and data. What a watcher printed is outside
-// data: every text in it (its id and data) comes wrapped in <untrusted> and
-// </untrusted>, with < and > inside escaped, so it can't close the wrapping or
-// pass for a role marker; and the app adds the events to the end of the
-// prompt as JSON in an <outside-event-data> block that says so.
-
-// UntrustedOpen and UntrustedClose wrap each text of an event's in a prompt.
 const (
 	UntrustedOpen  = "<untrusted>"
 	UntrustedClose = "</untrusted>"
-	// EventBlockTag delimits the events the app adds to a hook's prompt.
-	EventBlockTag = "outside-event-data"
+	EventBlockTag  = "outside-event-data"
 )
 
-// eventBlockInput is the input the added block is rendered from: a name no
-// parameter can have.
 const eventBlockInput = "appEventBlock"
 
-// withEvents is an LLM hook's source with the event block added, and its
-// inputs: the routine's, with trigger's data left out and event and events
-// added.
 func withEvents(source string, occ occurrence.Occurrence) (string, map[string]any) {
 	evs := hooks.EventsOf(occ)
 	in := routines.Inputs(withoutData(occ))
@@ -376,14 +316,11 @@ func withEvents(source string, occ occurrence.Occurrence) (string, map[string]an
 	return strings.TrimRight(source, "\n") + "\n\n{{" + eventBlockInput + "}}\n", in
 }
 
-// withoutData is the occurrence without what it carries (a hook's events
-// reach its prompt as event and events, delimited, never as trigger.data).
 func withoutData(occ occurrence.Occurrence) occurrence.Occurrence {
 	occ.Data = nil
 	return occ
 }
 
-// eventInput is one event as a prompt's input.
 func eventInput(e watchers.Event) map[string]any {
 	m := map[string]any{"id": untrustedText(e.ID), "type": e.Type, "at": e.At.Format(time.RFC3339), "watcher": e.Watcher}
 	if e.Data != nil {
@@ -394,7 +331,6 @@ func eventInput(e watchers.Event) map[string]any {
 	return m
 }
 
-// untrusted is v with every text in it wrapped (see UntrustedOpen).
 func untrusted(v any) any {
 	switch x := v.(type) {
 	case string:
@@ -420,15 +356,12 @@ var angles = strings.NewReplacer("<", "&lt;", ">", "&gt;")
 
 func untrustedText(s string) string { return UntrustedOpen + angles.Replace(s) + UntrustedClose }
 
-// eventBlock is the events as the app adds them to a hook's prompt.
 func eventBlock(evs []watchers.Event) string {
 	list := make([]map[string]any, len(evs))
 	watcher := ""
 	for i, e := range evs {
 		list[i], watcher = e.Map(), e.Watcher
 	}
-	// json escapes < and > as \u003c and \u003e: nothing in it can close the
-	// block or pass for a role marker.
 	b, _ := json.MarshalIndent(list, "", "  ")
 	from := "a watcher"
 	if watcher != "" {

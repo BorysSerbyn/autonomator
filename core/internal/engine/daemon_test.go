@@ -76,14 +76,12 @@ func TestScheduledJobsReportsProblems(t *testing.T) {
 	write(filepath.Join(rd, "good.prompt"), "---\nautonomator.schedule: \"20 9 * * 1-5\"\n---\nhi")
 	write(filepath.Join(rd, "badcron.prompt"), "---\nautonomator.schedule: \"20 9 * * 1-5\"\n---\nhi")
 	write(filepath.Join(rd, "typo.prompt"), "---\nautonomator.schedul: \"20 9 * * *\"\n---\nhi")
-	// Enabled and scheduled, but its folder is gone: every run would fail.
 	write(filepath.Join(rd, "nofolder.prompt"), "---\nautonomator.schedule: \"20 9 * * 1-5\"\nautonomator.folder: "+filepath.Join(dir, "gone")+"\n---\nhi")
 
 	a, err := load(cfg, nil, secrets.NewMemory())
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Made after trust was first used: enabled, but not trusted yet.
 	if err := a.InitTrust(); err != nil {
 		t.Fatal(err)
 	}
@@ -96,8 +94,6 @@ func TestScheduledJobsReportsProblems(t *testing.T) {
 		!strings.Contains(problems["fresh"], "routines trust fresh") || len(problems) != 4 {
 		t.Fatalf("problems = %v", problems)
 	}
-	// The one that only isn't trusted is setup's to turn on, no reason of
-	// its own; the one missing its folder stays one.
 	setups := statusOf(t, a, time.Now())
 	if !setups["fresh"].TurnOn || setups["nofolder"].TurnOn || setups["typo"].TurnOn {
 		t.Fatalf("turn on: fresh %v, nofolder %v, typo %v", setups["fresh"].TurnOn, setups["nofolder"].TurnOn, setups["typo"].TurnOn)
@@ -188,7 +184,6 @@ func TestBackendModelMapping(t *testing.T) {
 	}
 }
 
-// A run still waiting in the daemon's queue is stopped by a stop request.
 func TestStopWaitingInDaemonQueue(t *testing.T) {
 	a := testApp(t)
 	writeRoutine(t, a, "first", "")
@@ -212,12 +207,10 @@ func TestStopWaitingInDaemonQueue(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	_ = s.Tick(ctx)
-	now = now.Add(80 * time.Minute) // 09:20: first runs, second waits in the queue
+	now = now.Add(80 * time.Minute)
 	_ = s.Tick(ctx)
 	done := make(chan struct{})
 	go func() { stopWaiting(ctx, a, d); close(done) }()
-	// It records the run (status, then history) after the status shows:
-	// wait for it before the test's folders go.
 	defer func() { cancel(); <-done }()
 	_ = a.RequestStop("second", false)
 	waitOutcome(t, a, "second", runstatus.OutcomeStopped)
@@ -226,8 +219,6 @@ func TestStopWaitingInDaemonQueue(t *testing.T) {
 	}
 }
 
-// The scheduler runs programs too, outside the run queue; an untrusted one
-// isn't scheduled, saying why.
 func TestScheduledJobsHavePrograms(t *testing.T) {
 	a := testApp(t)
 	if err := a.InitTrust(); err != nil {
@@ -266,8 +257,6 @@ func TestScheduledJobsHavePrograms(t *testing.T) {
 	}
 }
 
-// A run keeps the ID it was given: one recorded before IDs had nanoseconds
-// (interrupted at startup) is saved, and notified, under that ID.
 func TestRecordRunKeepsItsID(t *testing.T) {
 	a := testApp(t)
 	writeRoutine(t, a, "r", "")

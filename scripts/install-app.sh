@@ -1,54 +1,9 @@
 #!/usr/bin/env bash
-# Installs or uninstalls the app this script is part of: the macOS app (it
-# sits in Contents/Resources) or the Linux tree (share/<FOLDER>). Its
-# install.env names the app (NAME, COMMAND, FOLDER) and its build.
-# It's the one install path: `make install`, install.sh, `<COMMAND> update`,
-# `<COMMAND> uninstall` and the Homebrew cask and formula all run it.
-#
-# Usage:
-#   install-app.sh install [--to <path>] [--server]
-#       Copies this app into place, links the CLI into $BIN_DIR and sets up and
-#       (re)starts the login items. --to replaces the app at <path> instead
-#       (`update`), leaving the CLI link as it is.
-#   install-app.sh login-items
-#       Sets up and (re)starts the login items for this app where it is (Homebrew).
-#   install-app.sh uninstall [--purge] [--config <file>]
-#       Stops and removes the login items, the CLI link and this app; --purge
-#       also the config, data (routines, history), logs and secrets.
-# Options:
-#   --files-only (or AUTONO_INSTALL_FILES_ONLY=1): only files; never touches
-#       launchd, systemd or the keychain (tests, packaging).
-# Environment: INSTALL_DIR (macOS: ~/Applications; Linux: ~/.local/lib) and
-#   BIN_DIR (~/.local/bin).
-#
-# Starting at login keeps what I chose (`<COMMAND> login-items disable`):
-# an item turned off is (re)started now and stays off at login. launchd refuses
-# to load a disabled agent, so it's enabled for the load and disabled again,
-# even when the load fails. It reads `launchctl print-disabled` as
-# core/internal/cli/loginitems_darwin.go does; keep the two in step.
-#
-# On Linux the tray (bin/autonomator-tray) starts at login from an XDG autostart
-# entry, in graphical sessions only; it's turned off at login by hiding the
-# entry (Hidden=true), as core/internal/cli/autostart.go reads and writes it.
-# A running tray is stopped (and waited for) before its files are replaced,
-# and started again in the session it ran in; with none running, it's started
-# only when this runs in a graphical session. A headless machine never starts it.
-# The windows app (bin/autonomator-windows) beside it is the tray's, started for
-# a window; windows open from the app being replaced are closed with it.
-# The app's entry in the desktop's app menu (applications/<COMMAND>.desktop
-# in XDG_DATA_HOME) runs the tray with --open: the running tray opens a
-# window, or it starts. Written on headless machines too: it's harmless.
-#
-# The scheduler is (re)started before the frontend: opening the app starts
-# the scheduler if it isn't running, which mustn't race the installer's own
-# (re)start of it.
 set -euo pipefail
 
 main() {
   here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
   root=$(cd "$here/../.." && pwd)
-  # OS (macos|linux), NAME, COMMAND, FOLDER, VERSION, BUNDLE_ID, UI_LABEL,
-  # SCHED_LABEL, KEYCHAIN_SERVICE
   unset INSTALL_KIND
   # shellcheck source=/dev/null
   . "$here/install.env"
@@ -99,8 +54,6 @@ install_app() {
   mkdir -p "$(dirname "$dest")"
   if [ "$root" != "$dest" ]; then
     stop_items "$dest"
-    # Copy beside it, then swap, so a failed copy leaves the installed app
-    # whole; and running again, since it was just stopped.
     rm -rf "$dest.new" "$dest.old"
     if ! copy_app "$root" "$dest.new" || ! swap_in "$dest"; then
       rm -rf "$dest.new"
@@ -133,13 +86,10 @@ record_kind() {
   rm -f "$1/bin/autonomator-tray" "$1/bin/autonomator-windows"
 }
 
-# copy_app <from> <to>: a copy of the app, as each OS's tools make one.
 copy_app() {
   if [ "$OS" = macos ]; then ditto "$1" "$2"; else cp -R "$1" "$2"; fi
 }
 
-# swap_in <dest>: <dest>.new in place of <dest> (kept as <dest>.old), or,
-# when that fails, <dest> as it was.
 swap_in() {
   local dest=$1
   if [ -e "$dest" ]; then mv "$dest" "$dest.old" || return 1; fi
@@ -148,8 +98,6 @@ swap_in() {
   return 1
 }
 
-# The scheduler's PATH: launchd's and systemd's defaults lack ~/.local/bin and
-# Homebrew (claude, MCP server commands). Commands also add the login shell's.
 sched_path() {
   echo "$BIN_DIR:$HOME/.local/bin:/opt/homebrew/bin:/home/linuxbrew/.linuxbrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 }
@@ -159,8 +107,6 @@ login_items() {
   if [ "$OS" = macos ]; then
     local agents="$HOME/Library/LaunchAgents" logs="$HOME/Library/Logs/$FOLDER"
     mkdir -p "$agents" "$logs"
-    # Each value escaped for the plist's XML, then for sed, as the Linux unit
-    # and autostart entry are for theirs: a home with & or | stays whole.
     sed -e "s|__LABEL__|$(plist_value "$UI_LABEL")|" \
       -e "s|__PROGRAM__|$(plist_value "$app/Contents/MacOS/AutonomatorUI")|" \
       "$here/launchagent.plist.in" > "$agents/$UI_LABEL.plist"
@@ -184,20 +130,14 @@ login_items() {
   fi
 }
 
-# sed_value <text>: text as a sed replacement (delimiter |).
 sed_value() { printf '%s' "$1" | sed -e 's/[\\|&]/\\&/g'; }
 
-# plist_value <text>: text as a plist <string>'s content (XML-escaped), then
-# as a sed replacement.
 plist_value() {
   local v=${1//&/&amp;}
   v=${v//</&lt;} v=${v//>/&gt;}
   sed_value "$v"
 }
 
-# unit_quoted <text> [exec]: text as one double-quoted word of a systemd unit
-# setting (spaces and quotes kept, % not a specifier; in ExecStart, $ not a
-# variable either).
 unit_quoted() {
   local v=${1//\\/\\\\}
   v=${v//\"/\\\"} v=${v//%/%%}
@@ -205,11 +145,8 @@ unit_quoted() {
   printf '"%s"' "$v"
 }
 
-# user_session: systemd's user manager is reachable (a login session, or lingering).
 user_session() { systemctl --user show-environment >/dev/null 2>&1; }
 
-# manager_config: the XDG_CONFIG_HOME systemd's user manager has (empty when
-# it has none, or none it says plainly), which may not be this shell's.
 manager_config() {
   local v
   v=$(systemctl --user show-environment 2>/dev/null | sed -n 's/^XDG_CONFIG_HOME=//p')
@@ -217,8 +154,6 @@ manager_config() {
   printf '%s' "$v"
 }
 
-# units_dir: where systemd's user manager reads this user's units: its
-# XDG_CONFIG_HOME, not necessarily this shell's (files only: this shell's).
 units_dir() {
   local conf=${XDG_CONFIG_HOME:-}
   if system && user_session; then conf=$(manager_config); fi
@@ -240,7 +175,6 @@ install_scheduler() {
       return 0
     fi
     systemctl --user daemon-reload
-    # A first install starts at login; a reinstall keeps the choice.
     [ -z "$existed" ] && systemctl --user enable "$SCHED_LABEL"
     systemctl --user restart "$SCHED_LABEL"
     scheduler_notes
@@ -248,8 +182,6 @@ install_scheduler() {
   echo "Login item: $SCHED_LABEL (log: journalctl --user -u $SCHED_LABEL)"
 }
 
-# scheduler_notes: what keeps the scheduler from doing what this shell's
-# commands expect: a config folder of its own, or stopping at logout.
 scheduler_notes() {
   local conf
   conf=$(manager_config)
@@ -265,23 +197,17 @@ scheduler_notes() {
   fi
 }
 
-# --- The Linux tray ---------------------------------------------------------
-
-# autostart_entry: the tray's XDG autostart entry.
 autostart_entry() { echo "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/$UI_LABEL"; }
 
-# entry_hidden <entry>: the autostart entry is turned off (`login-items disable`).
 entry_hidden() {
   grep -Eq '^[[:space:]]*(Hidden[[:space:]]*=[[:space:]]*true|X-GNOME-Autostart-enabled[[:space:]]*=[[:space:]]*false)' "$1"
 }
 
-# install_tray <app>: the tray's autostart entry, and the tray (re)started.
 install_tray() {
   local app=$1 exe entry hidden=""
   exe="$app/bin/autonomator-tray" entry=$(autostart_entry)
   [ -n "$UI_LABEL" ] && [ -x "$exe" ] || return 0
   mkdir -p "$(dirname "$entry")"
-  # A reinstall keeps the choice (`login-items disable` hides the entry).
   if [ -f "$entry" ] && entry_hidden "$entry"; then hidden=1; fi
   sed -e "s|__NAME__|$(sed_value "$NAME")|g" -e "s|__PROGRAM__|$(sed_value "$(desktop_quoted "$exe")")|" \
     -e "s|__ICON__|$(sed_value "$app/share/$FOLDER/tray/app.png")|" \
@@ -297,8 +223,6 @@ install_tray() {
 
 menu_entry() { echo "${XDG_DATA_HOME:-$HOME/.local/share}/applications/$COMMAND.desktop"; }
 
-# install_menu_entry <app>: the app's entry in the desktop's app menu, which
-# opens it (the tray with --open).
 install_menu_entry() {
   local app=$1 exe entry
   exe="$app/bin/autonomator-tray" entry=$(menu_entry)
@@ -311,7 +235,6 @@ install_menu_entry() {
   echo "App menu: $entry"
 }
 
-# remove_menu_entry: the app's entry gone from the app menu.
 remove_menu_entry() {
   local entry
   entry=$(menu_entry)
@@ -320,25 +243,18 @@ remove_menu_entry() {
   refresh_menu "$(dirname "$entry")"
 }
 
-# refresh_menu <dir>: the desktop's cache of app entries brought up to date,
-# where it keeps one (best effort: desktops also watch the folder).
 refresh_menu() {
   if system && command -v update-desktop-database >/dev/null; then
     update-desktop-database "$1" >/dev/null 2>&1 || true
   fi
 }
 
-# desktop_quoted <path>: path as a desktop entry's Exec argument: quoted,
-# with \ " ` $ escaped inside the quotes and % doubled (the Exec key's rules,
-# then the string type's: each backslash written twice).
 desktop_quoted() {
   local v=${1//\\/\\\\\\\\}
   v=${v//\"/\\\\\"} v=${v//\`/\\\\\`} v=${v//\$/\\\\\$} v=${v//%/%%}
   printf '"%s"' "$v"
 }
 
-# exe_pids <exe>: this user's processes running <exe> (others'
-# /proc/<pid>/exe can't be read).
 exe_pids() {
   local exe p target
   exe="$(cd "$(dirname "$1")" 2>/dev/null && pwd -P)/$(basename "$1")"
@@ -349,11 +265,8 @@ exe_pids() {
   return 0
 }
 
-# The environment the tray last stopped ran in (its session's display and bus).
 tray_env=()
 
-# stop_tray <exe>: stops the tray running at <exe> and waits (up to 10s, then
-# kills it) until it has exited, so the next one doesn't start beside it.
 stop_tray() {
   local exe=$1 pid pids
   pids=$(exe_pids "$exe")
@@ -371,25 +284,16 @@ stop_tray() {
   for pid in $(exe_pids "$exe"); do kill -9 "$pid" 2>/dev/null || true; done
 }
 
-# close_windows <exe>: closes the windows the windows app at <exe> has open
-# (their CLI is about to go); they aren't reopened.
 close_windows() {
   local pid
   for pid in $(exe_pids "$1"); do kill "$pid" 2>/dev/null || true; done
 }
 
-# graphical_session: this runs in a desktop session (a display and a session bus).
 graphical_session() {
   [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ] &&
     { [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] || [ -S "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus" ]; }
 }
 
-# start_tray <exe>: starts the tray in the session the one stopped ran in,
-# else in this one if it's graphical; fails when there's none. Inside a
-# systemd service (an update runs as one, and so does a tray KDE or GNOME
-# started from its autostart entry), a new session isn't enough: when the
-# service ends, systemd stops everything left in it, the tray started here
-# included. There the tray starts as a unit of its own (start_tray_unit).
 start_tray() {
   local exe=$1
   if [ -n "${INVOCATION_ID:-}" ] && start_tray_unit "$exe"; then
@@ -404,12 +308,6 @@ start_tray() {
   fi
 }
 
-# start_tray_unit <exe>: starts the tray as a systemd user unit, so it
-# outlives the service this runs in: the tray's autostart unit when the
-# desktop starts autostart entries through systemd and it runs <exe> (login
-# then sees the tray as its own: KDE's Autostart settings show it running),
-# else a transient unit in the session the one stopped ran in. Fails without
-# a systemd user manager, so the caller starts it the usual way.
 start_tray_unit() {
   local exe=$1 unit
   command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1 || return 1
@@ -428,23 +326,15 @@ start_tray_unit() {
 }
 
 launchd_domain() { echo "gui/$(id -u)"; }
-# disabled <label>: whether the agent is turned off at login. The list is read
-# first: grep -q stopping early would fail launchctl's write (pipefail).
 disabled() {
   local list
   list=$(launchctl print-disabled "$(launchd_domain)" 2>/dev/null) || list=""
   grep -Eq "\"$1\" => (disabled|true)" <<<"$list"
 }
 
-# stop_agent <label>: boots the agent out and waits (up to a minute) for its
-# process to exit. bootout returns while it's still stopping (the scheduler
-# waits up to 30s for its runs), and loading the agent again before it has
-# exited fails ("Bootstrap failed: 5: Input/output error").
 stop_agent() {
   local job pid out
   job="$(launchd_domain)/$1"
-  # An agent that isn't loaded makes launchctl print fail (113): no process to
-  # wait for. Not in a pipeline, so set -e and pipefail can't end the script.
   out=$(launchctl print "$job" 2>/dev/null) || out=""
   pid=$(sed -n 's/^[[:space:]]*pid = \([0-9][0-9]*\)$/\1/p' <<<"$out")
   pid=${pid%%$'\n'*}
@@ -456,9 +346,6 @@ stop_agent() {
   done
 }
 
-# bootstrap <domain> <plist>: loads the agent, trying again for a few seconds
-# while launchd is still letting go of the one before; the last try's error
-# is shown.
 bootstrap() {
   for _ in 1 2 3 4 5; do
     launchctl bootstrap "$1" "$2" 2>/dev/null && return 0
@@ -467,8 +354,6 @@ bootstrap() {
   launchctl bootstrap "$1" "$2"
 }
 
-# load_agent <plist> <label>: (re)loads the agent, keeping it disabled at
-# login when it was.
 load_agent() {
   local plist=$1 label=$2 domain
   domain=$(launchd_domain)
@@ -483,15 +368,10 @@ load_agent() {
   bootstrap "$domain" "$plist"
 }
 
-# mac_pids <exe>: the processes running the executable at <exe> (macOS).
 mac_pids() {
   ps -axo pid=,comm= | awk -v exe="$1" '{ pid = $1; sub(/^ *[0-9]+ /, ""); if ($0 == exe) print pid }'
 }
 
-# stop_copies <exe>: stops every process running <exe> (macOS), not only the
-# login item's: macOS reopens the app by itself (after a permission is
-# granted, "Quit & Reopen"), outside launchd, and that copy would keep
-# running beside the new one. Waits up to 10s, then kills.
 stop_copies() {
   local pid
   for pid in $(mac_pids "$1"); do kill "$pid" 2>/dev/null || true; done
@@ -502,7 +382,6 @@ stop_copies() {
   for pid in $(mac_pids "$1"); do kill -9 "$pid" 2>/dev/null || true; done
 }
 
-# stop_items <app>: stops the login items running the app at <app>.
 stop_items() {
   system || return 0
   if [ "$OS" = macos ]; then
@@ -535,14 +414,12 @@ uninstall_app() {
   fi
   if [ -n "$purge" ]; then
     local data
-    # JSON's escapes undone: Go's encoder writes & < > as \u0026 \u003c \u003e.
     data=$("$core" ${config:+--config "$config"} paths --json | sed -n 's/^  "data": "\(.*\)",*$/\1/p' |
       sed -e 's/\\u0026/\&/g; s/\\u003c/</g; s/\\u003e/>/g; s/\\"/"/g; s/\\\\/\\/g')
     if [ -n "$data" ] && [ -d "$data" ]; then echo "Removing $data"; rm -rf "$data"; fi
     if [ "$OS" = macos ]; then rm -rf "$HOME/Library/Logs/$FOLDER"; fi
     if system && [ "$INSTALL_KIND" != server ]; then purge_secrets; fi
   fi
-  # The CLI link, only if it's ours (compared resolved: /var is /private/var on macOS).
   local link="$BIN_DIR/$COMMAND" target
   if [ -L "$link" ]; then
     target=$(readlink "$link")
@@ -559,10 +436,6 @@ uninstall_app() {
   echo "Uninstalled $NAME $VERSION."
 }
 
-# purge_secrets: removes the app's secrets from the OS's store (the login
-# Keychain, or the Secret Service keyring through secret-tool), and says when
-# some are left: the store can refuse (locked), and its tools then fail the
-# same way as when nothing matched. Both OSes say the same.
 purge_secrets() {
   local left="" n=0
   if [ "$OS" = macos ]; then
@@ -585,5 +458,4 @@ purge_secrets() {
   fi
 }
 
-# Run, unless sourced (scripts/test-install-app.sh loads the functions).
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then main "$@"; fi

@@ -23,8 +23,6 @@ func eventually(t *testing.T, what string, ok func() bool) {
 	}
 }
 
-// Each core's status and rows are kept in the state folder, and shown from
-// there once it's offline, even after the relay restarts.
 func TestCoresAreKept(t *testing.T) {
 	paths := config.Paths{State: t.TempDir()}
 	serve := fakeserve.New()

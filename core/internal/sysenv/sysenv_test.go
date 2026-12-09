@@ -23,7 +23,6 @@ func TestLoginShellPathFindsWhatTheProfileAdds(t *testing.T) {
 		t.Skip("unix only")
 	}
 	home := t.TempDir()
-	// A noisy profile that extends PATH, as a user's shell profile would.
 	profile := "echo welcome!\nexport PATH=\"/from/profile:$PATH\"\n"
 	if err := os.WriteFile(filepath.Join(home, ".profile"), []byte(profile), 0o600); err != nil {
 		t.Fatal(err)
@@ -49,18 +48,16 @@ func TestKeepAwakeHoldsUntilReleased(t *testing.T) {
 		}
 	}
 	release()
-	release() // idempotent enough not to panic
+	release()
 }
 
 func TestSavedLoginShellPath(t *testing.T) {
 	sep := string(os.PathListSeparator)
 	cache := filepath.Join(t.TempDir(), "login-path")
 	t.Setenv("PATH", "/usr/bin"+sep+"/bin")
-	// No cache and not resolving: nothing changes.
 	if err := UseSavedLoginShellPath(cache, false); err != nil || os.Getenv("PATH") != "/usr/bin"+sep+"/bin" {
 		t.Fatalf("no cache: %v %q", err, os.Getenv("PATH"))
 	}
-	// A saved PATH is added after what's there.
 	if err := os.WriteFile(cache, []byte("/opt/tools"+sep+"/usr/bin\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}

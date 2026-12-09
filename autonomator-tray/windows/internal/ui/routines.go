@@ -13,15 +13,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 )
 
-// Routines is the Routines window's content: every routine (`routines
-// list`) with its health, schedule in words, last run and summary from run
-// status; a routine opens its window. The list is read again when what
-// the routines are changes in run status (a run ending, a routine paused or
-// deleted). It mirrors autonomator-ui's RoutinesModel and RoutinesListView.
 type Routines struct {
-	cli   cli.CLI
-	async Async
-	// openRoutine opens a routine's screen.
+	cli         cli.CLI
+	async       Async
 	openRoutine func(name string)
 	turnOn      func(name string)
 	turning     *listTurnOn
@@ -36,10 +30,6 @@ type Routines struct {
 	scroll *container.Scroll
 }
 
-// NewRoutines makes the Routines window's content; Load reads it, Update
-// gives it run status.
-// turnOn opens a routine's window on its Turn On review (one with
-// something to trust).
 func NewRoutines(c cli.CLI, async Async, openRoutine, turnOn func(string)) *Routines {
 	r := &Routines{cli: c, async: async, openRoutine: openRoutine, turnOn: turnOn, now: time.Now}
 	r.turning = &listTurnOn{async: async, redraw: r.refresh, turnedOn: r.Load}
@@ -48,10 +38,8 @@ func NewRoutines(c cli.CLI, async Async, openRoutine, turnOn func(string)) *Rout
 	return r
 }
 
-// Content is what the window shows.
 func (r *Routines) Content() fyne.CanvasObject { return r.scroll }
 
-// Load reads the routines; only the latest answer counts.
 func (r *Routines) Load() {
 	r.generation++
 	mine := r.generation
@@ -73,8 +61,6 @@ func (r *Routines) Load() {
 	})
 }
 
-// Update shows a new run status, and reads the list again when what the
-// routines are changed (their names, last outcomes, whether they're on).
 func (r *Routines) Update(s *cli.RunStatus) {
 	changed := !reflect.DeepEqual(routinesShape(r.status), routinesShape(s)) || rowsChanged(r.status, s)
 	shown := shownChanged(r.status, s, r.now())
@@ -106,10 +92,6 @@ func routinesShape(s *cli.RunStatus) [][3]string {
 	return out
 }
 
-// shownChanged is whether a new run status changes what a screen shows:
-// anything but its heartbeat, or whether the core responds. A screen
-// isn't drawn again otherwise, so a click isn't lost to its buttons being
-// made anew between press and release.
 func shownChanged(was, is *cli.RunStatus, now time.Time) bool {
 	if was == nil || is == nil || responding(was, now) != responding(is, now) {
 		return was != is
@@ -119,8 +101,6 @@ func shownChanged(was, is *cli.RunStatus, now time.Time) bool {
 	return !reflect.DeepEqual(a, b)
 }
 
-// responding is whether the core's status is readable and not past its
-// validUntil: the frontends' one judgement.
 func responding(s *cli.RunStatus, now time.Time) bool {
 	return s != nil && s.ValidUntil != nil && !now.After(*s.ValidUntil)
 }
@@ -157,9 +137,6 @@ func (r *Routines) header() fyne.CanvasObject {
 	return title
 }
 
-// row is one routine: its health and name, its schedule, its last run, its
-// summary; the whole row opens it, and a right-click copies its summary and
-// reason.
 func (r *Routines) row(rt cli.RoutineInfo) fyne.CanvasObject {
 	st := r.status.Routine(rt.Name)
 	health, summary, running := standing(st, rt.Health, rt.Summary, rt.Running)
@@ -185,23 +162,15 @@ func (r *Routines) row(rt cli.RoutineInfo) fyne.CanvasObject {
 	return listRow(health, running, padded(4, 4, 0, 0, body), summary, reason, on, func() { r.openRoutine(name2) })
 }
 
-// listTurnOn is a list's Turn On: a row with something to trust opens its
-// window on its review (Turn On…); a trusted one is only resumed, at once
-// (Turn On), Turning On… until the list is read again, and why it couldn't
-// shows above the list.
 type listTurnOn struct {
-	async  Async
-	redraw func()
-	// turnedOn reads the list again once one is on; working is the one
-	// being turned on, and turned whether the command is done.
+	async    Async
+	redraw   func()
 	turnedOn func()
 	working  string
 	turned   bool
 	err      string
 }
 
-// button is a row's Turn On while it needs turning on (nil when it doesn't):
-// review opens its review; work turns it on.
 func (l *listTurnOn) button(name string, needed, trusted bool, review func(), work func() error) *widget.Button {
 	if !needed {
 		return nil
@@ -241,7 +210,6 @@ func (l *listTurnOn) loaded() {
 	}
 }
 
-// errors are why the last turn-on failed, for above the list.
 func (l *listTurnOn) errors() []fyne.CanvasObject {
 	if l.err == "" {
 		return nil
@@ -249,14 +217,12 @@ func (l *listTurnOn) errors() []fyne.CanvasObject {
 	return []fyne.CanvasObject{errorRow(l.err)}
 }
 
-// rowTitle is a list row's name: bold, a little bigger than the lines under it.
 func rowTitle(s string) *widget.Label {
 	l := widget.NewLabelWithStyle(s, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	l.SizeName = theme.SizeNameSubHeadingText
 	return l
 }
 
-// lastRunLine is a last run in a line: when, how it ended, why.
 func lastRunLine(last *cli.LastRun, now time.Time) fyne.CanvasObject {
 	at := "Waiting for its turn"
 	if last.StartedAt != nil {

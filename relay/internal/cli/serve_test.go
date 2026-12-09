@@ -14,7 +14,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/relay/internal/sshkey"
 )
 
-// serve needs setup done; beyond this machine, it warns once; it stops with its context.
 func TestServe(t *testing.T) {
 	r := newRun(t)
 	if code, out := r.do("serve"); code != 1 || !strings.Contains(out, "no "+r.app.Paths.Users()+", so no admin yet: run `autono-relay setup`") {

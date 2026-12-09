@@ -1,7 +1,3 @@
-// Package yamlfile reads and edits the app's YAML files: strict decoding,
-// and editing a file in place (loaded as a node tree, changed, and written
-// back atomically, so everything else in it, other sections, comments and
-// order, is preserved).
 package yamlfile
 
 import (
@@ -15,10 +11,6 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// EditSection applies fn to the top-level mapping under key (created if
-// missing; created empty for a missing file) and writes the file back. Edits
-// are serialized across processes (a lock file next to it), so concurrent
-// writers (CLI, MCP tool calls, frontends) never lose each other's changes.
 func EditSection(path, key string, fn func(section *yaml.Node) error) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
@@ -60,7 +52,6 @@ func editSection(path, key string, fn func(section *yaml.Node) error) error {
 	return atomicfile.Write(path, out)
 }
 
-// Get is a mapping's value for key, or nil.
 func Get(m *yaml.Node, key string) *yaml.Node {
 	for i := 0; i+1 < len(m.Content); i += 2 {
 		if m.Content[i].Value == key {
@@ -70,7 +61,6 @@ func Get(m *yaml.Node, key string) *yaml.Node {
 	return nil
 }
 
-// Set sets a mapping's value for key, appending the key if it's new.
 func Set(m *yaml.Node, key string, val *yaml.Node) {
 	for i := 0; i+1 < len(m.Content); i += 2 {
 		if m.Content[i].Value == key {
@@ -81,7 +71,6 @@ func Set(m *yaml.Node, key string, val *yaml.Node) {
 	m.Content = append(m.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}, val)
 }
 
-// Delete removes key from a mapping; it reports whether it was there.
 func Delete(m *yaml.Node, key string) bool {
 	for i := 0; i+1 < len(m.Content); i += 2 {
 		if m.Content[i].Value == key {

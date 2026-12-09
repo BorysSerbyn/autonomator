@@ -16,42 +16,27 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/update"
 )
 
-// UpdateOutput is `update --json`.
 type UpdateOutput struct {
-	Current string `json:"current"`
-	// Latest is the newest release tag, empty when there are none.
-	Latest          string `json:"latest"`
+	Current         string `json:"current"`
+	Latest          string `json:"latest" desc:"Latest is the newest release tag, empty when there are none."`
 	UpdateAvailable bool   `json:"updateAvailable"`
 	Updated         bool   `json:"updated"`
-	// Started is true when --detach started the update in the background.
-	Started bool `json:"started,omitempty"`
-	// InProgress is true while an update is installing (this one, or one
-	// started before).
-	InProgress bool `json:"inProgress"`
-	// Note says what installing involves, for frontends to show before they
-	// start one (set when an update is available).
-	Note string `json:"note,omitempty"`
+	Started         bool   `json:"started,omitempty" desc:"Started is true when --detach started the update in the background."`
+	InProgress      bool   `json:"inProgress" desc:"InProgress is true while an update is installing (this one, or one\nstarted before)."`
+	Note            string `json:"note,omitempty" desc:"Note says what installing involves, for frontends to show before they\nstart one (set when an update is available)."`
 }
 
-// UpdateProgress is `update progress --json`: the latest update, as it goes.
 type UpdateProgress struct {
-	// State is none (no update has run), installing, done or failed.
-	State string `json:"state" jsonschema:"enum=none,enum=installing,enum=done,enum=failed"`
-	// Tag is the release being installed, once known.
-	Tag string `json:"tag,omitempty"`
-	// Step is what it's doing (or last did), in words.
-	Step string `json:"step,omitempty"`
-	// Detail is the latest line of the step's output (a build's), if any.
-	Detail     string     `json:"detail,omitempty"`
+	State      string     `json:"state" jsonschema:"enum=none,enum=installing,enum=done,enum=failed" desc:"State is none (no update has run), installing, done or failed."`
+	Tag        string     `json:"tag,omitempty" desc:"Tag is the release being installed, once known."`
+	Step       string     `json:"step,omitempty" desc:"Step is what it's doing (or last did), in words."`
+	Detail     string     `json:"detail,omitempty" desc:"Detail is the latest line of the step's output (a build's), if any."`
 	StartedAt  *time.Time `json:"startedAt,omitempty"`
 	FinishedAt *time.Time `json:"finishedAt,omitempty"`
-	// Error is why it failed.
-	Error string `json:"error,omitempty"`
-	// Log is the file a detached update writes its whole output to.
-	Log string `json:"log"`
+	Error      string     `json:"error,omitempty" desc:"Error is why it failed."`
+	Log        string     `json:"log" desc:"Log is the file a detached update writes its whole output to."`
 }
 
-// updateProgress is where the latest update stands.
 func updateProgress(a *engine.App, now time.Time) (UpdateProgress, error) {
 	state, p, err := update.Latest(a.Layout.UpdateProgress(), a.Layout.UpdateLock(), a.Layout.UpdateLog(), now)
 	out := UpdateProgress{State: state, Tag: p.Tag, Step: p.Step, Detail: p.Detail, FinishedAt: p.FinishedAt, Error: p.Error,
@@ -102,12 +87,8 @@ func describeProgress(p UpdateProgress) string {
 	return text
 }
 
-// askable is whether `update --ask` has a terminal to ask in (tests fake one).
 var askable = func() bool { return isTerminal(os.Stdin) }
 
-// askFirst asks in the terminal before installing (`update --ask`): it says
-// what's available and what installing involves. install is false when
-// there's nothing to install or the answer was no, which it has said.
 func askFirst(cmd *cobra.Command, a *engine.App) (install bool, err error) {
 	if !askable() {
 		return false, errors.New("--ask needs a terminal to ask in")
@@ -154,12 +135,8 @@ func newUpdateCmd() *cobra.Command {
 			}
 			detached := os.Getenv(engine.DetachedUpdateEnv) == "1"
 			automatic := detached && os.Getenv(engine.AutoUpdateEnv) == "1"
-			// progress records what an update installing does, for `update
-			// progress`; checking records nothing.
 			progress := update.NewReporter("", "")
 			if !check {
-				// Installing holds the lock from the start (a detached update
-				// too, as soon as it runs), so "in progress" has no gap.
 				unlock, err := filelock.Lock(a.Layout.UpdateLock(), false)
 				if errors.Is(err, filelock.ErrHeld) {
 					return errors.New("an update is already installing (log: " + a.Layout.UpdateLog() + ")")
@@ -168,16 +145,13 @@ func newUpdateCmd() *cobra.Command {
 					return err
 				}
 				if background {
-					unlock() // the detached update takes it
+					unlock()
 				} else {
 					defer unlock()
 					progress = update.NewReporter(a.Layout.UpdateProgress(), "Checking for the latest release")
 				}
 			}
 			latest := ""
-			// failed records an update's failure: in its progress, and as a
-			// notification when it runs detached (an automatic one says the
-			// version I have keeps working).
 			failed := func(err error) error {
 				progress.Finish("", err)
 				if detached {
@@ -268,7 +242,6 @@ func describeUpdate(r UpdateOutput) string {
 	}
 }
 
-// releasesHelp says how update reads the releases, for its help.
 func releasesHelp() string {
 	if product.PublicReleases {
 		return "The releases are public: they're read from GitHub with no sign-in."
@@ -332,14 +305,10 @@ func describeStatus(st engine.UpdateStatus) string {
 	return strings.Join(lines, "\n")
 }
 
-// NotesOutput is `update notes --json`: a release's notes.
 type NotesOutput struct {
-	Tag string `json:"tag"`
-	// Notes are the release's notes as written on GitHub, in Markdown;
-	// empty when it has none.
-	Notes string `json:"notes"`
-	// URL is the release's page on GitHub.
-	URL         string     `json:"url,omitempty"`
+	Tag         string     `json:"tag"`
+	Notes       string     `json:"notes" desc:"Notes are the release's notes as written on GitHub, in Markdown;\nempty when it has none."`
+	URL         string     `json:"url,omitempty" desc:"URL is the release's page on GitHub."`
 	PublishedAt *time.Time `json:"publishedAt,omitempty"`
 }
 

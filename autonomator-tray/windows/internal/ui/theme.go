@@ -7,10 +7,6 @@ import (
 	"fyne.io/fyne/v2/theme"
 )
 
-// Theme is the window's look: Fyne's theme with autonomator-ui's palette
-// (macOS's system colours, near-black text, quiet greys) and its smaller,
-// rounder controls. Unchecked boxes and radio buttons get a border that
-// shows on a card.
 func Theme() fyne.Theme { return appTheme{theme.DefaultTheme()} }
 
 type appTheme struct{ fyne.Theme }
@@ -25,7 +21,6 @@ func rgba(hex uint32, a uint8) color.NRGBA {
 	return c
 }
 
-// palettes are the colours changed, by variant.
 var palettes = map[fyne.ThemeVariant]map[fyne.ThemeColorName]color.Color{
 	theme.VariantLight: {
 		theme.ColorNameBackground:          rgb(0xF5F5F7),

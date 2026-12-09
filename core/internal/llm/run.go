@@ -22,36 +22,25 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
-// MaxTurns bounds the model/tool loop of one run.
 const MaxTurns = 30
 
-// Agent runs prompts.
 type Agent struct {
-	// Connect opens a session to one of the routine's servers, for its run.
 	Connect Connect
 	Backend Runner
-	// DryRun intercepts every tool not declared read-only by its server;
-	// Log receives progress lines (tool calls), when set.
-	DryRun bool
-	Log    io.Writer
+	DryRun  bool
+	Log     io.Writer
 }
 
-// Connect opens a session to a server, by name.
 type Connect func(ctx context.Context, server string) (*mcp.Session, error)
 
-// Request is one prompt run.
 type Request struct {
-	Name   string // prompt name, e.g. "standup"
-	Source string // Dotprompt source
-	Origin string // where the source came from (reported back)
-	Input  map[string]any
-	// Tools is the allowlist, from Servers; Partials are the prompt's {{> name}}.
-	Tools    []string
-	Servers  []string
-	Partials map[string]string
-	// Effort is low … max ("" or "default": the backend's). The rest is for
-	// agent CLIs: Folder is where it works ("" for a temporary one);
-	// SaveSession keeps the session, under SessionID unless the CLI picks it.
+	Name         string
+	Source       string
+	Origin       string
+	Input        map[string]any
+	Tools        []string
+	Servers      []string
+	Partials     map[string]string
 	Effort       string
 	Folder       string
 	SaveSession  bool
@@ -60,58 +49,37 @@ type Request struct {
 	Contract     Contract
 }
 
-// Write is a side-effecting tool call (intercepted in dry-run).
 type Write struct {
-	// Tool is the routine's name for it (server/tool when it names the server).
-	Tool string `json:"tool"`
-	// Server is the server offering it (absent in records from before
-	// they said).
-	Server string         `json:"server,omitempty"`
+	Tool   string         `json:"tool" desc:"Tool is the routine's name for it (server/tool when it names the server)."`
+	Server string         `json:"server,omitempty" desc:"Server is the server offering it (absent in records from before\nthey said)."`
 	Args   map[string]any `json:"args"`
-	// Error is the tool's error, when the call failed.
-	Error string `json:"error,omitempty"`
+	Error  string         `json:"error,omitempty" desc:"Error is the tool's error, when the call failed."`
 }
 
-// Result of a run.
 type Result struct {
-	Text   string  `json:"text"`
-	Writes []Write `json:"writes"`
-	// Calls are every tool call, in order (absent in records from before
-	// they were kept).
-	Calls   []Call `json:"calls,omitempty"`
-	DryRun  bool   `json:"dryRun"`
-	Backend string `json:"backend"`
-	// SessionID is the session the run kept (session save), as the backend
-	// reports it; the caller records it with the run.
-	SessionID    string `json:"-"`
-	ToolCalls    int    `json:"toolCalls"`
-	InputTokens  int    `json:"inputTokens"`
-	OutputTokens int    `json:"outputTokens"`
-	CachedTokens int    `json:"cachedTokens"`
-	// CostUSD is the run's cost at API list prices: api runs on Anthropic's API only (agent CLI
-	// runs are on the CLI's own plan, and the app never works out a cost for them).
-	CostUSD      float64 `json:"costUsd,omitempty"`
-	PromptSource string  `json:"promptSource"` // the routine file
-	// Output is the result in the shape the routine declared (Dotprompt
-	// output: schema), validated; absent for routines without one.
-	Output any `json:"output,omitempty"`
-	// Outcome is the routine's own report when the run succeeded: done or
-	// nothing_to_do (a failed report fails the run). Reason says why.
-	Outcome string `json:"outcome,omitempty"`
-	Reason  string `json:"reason,omitempty"`
-	// Case is the nothing-to-do case a nothing_to_do report cited (one of
-	// the routine's autonomator.outcome.nothingToDo); Evidence is what the
-	// report gave as showing its outcome.
-	Case     string `json:"case,omitempty"`
-	Evidence string `json:"evidence,omitempty"`
+	Text         string  `json:"text"`
+	Writes       []Write `json:"writes"`
+	Calls        []Call  `json:"calls,omitempty" desc:"Calls are every tool call, in order (absent in records from before\nthey were kept)."`
+	DryRun       bool    `json:"dryRun"`
+	Backend      string  `json:"backend"`
+	SessionID    string  `json:"-"`
+	ToolCalls    int     `json:"toolCalls"`
+	InputTokens  int     `json:"inputTokens"`
+	OutputTokens int     `json:"outputTokens"`
+	CachedTokens int     `json:"cachedTokens"`
+	CostUSD      float64 `json:"costUsd,omitempty" desc:"CostUSD is the run's cost at API list prices: api runs on Anthropic's API only (agent CLI\nruns are on the CLI's own plan, and the app never works out a cost for them)."`
+	PromptSource string  `json:"promptSource" desc:"the routine file"`
+	Output       any     `json:"output,omitempty" desc:"Output is the result in the shape the routine declared (Dotprompt\noutput: schema), validated; absent for routines without one."`
+	Outcome      string  `json:"outcome,omitempty" desc:"Outcome is the routine's own report when the run succeeded: done or\nnothing_to_do (a failed report fails the run). Reason says why."`
+	Reason       string  `json:"reason,omitempty"`
+	Case         string  `json:"case,omitempty" desc:"Case is the nothing-to-do case a nothing_to_do report cited (one of\nthe routine's autonomator.outcome.nothingToDo); Evidence is what the\nreport gave as showing its outcome."`
+	Evidence     string  `json:"evidence,omitempty"`
 
-	reported *reported // set by the report_outcome tool
-	reauth   error     // a sign-in that failed during the run
-	writeOf  []int     // the call each of Writes is
-	kept     int       // bytes of results the record keeps so far
+	reported *reported
+	reauth   error
+	writeOf  []int
+	kept     int
 
-	// mu guards what tool calls record: a backend may run them concurrently
-	// (agent CLI backends serve them over HTTP, each in its own goroutine).
 	mu sync.Mutex
 }
 
@@ -121,22 +89,18 @@ func (r *Result) report(rep *reported) {
 	r.reported = rep
 }
 
-// Runner runs the model/tool loop for one job: what a Backend gives a run.
 type Runner interface {
 	Name() string
 	Run(ctx context.Context, j Job) (*Output, error)
 }
 
-// Job is what a backend gets: the prompt to render and the gateway tools.
 type Job struct {
-	Name     string
-	Source   string
-	Input    map[string]any
-	Partials map[string]string
-	Tools    []Tool
-	MaxTurns int
-	// Instructions are added to the system prompt; the rest is as in Request
-	// (DryRun: built-ins that write are withheld).
+	Name         string
+	Source       string
+	Input        map[string]any
+	Partials     map[string]string
+	Tools        []Tool
+	MaxTurns     int
 	Instructions string
 	Effort       string
 	Folder       string
@@ -146,31 +110,25 @@ type Job struct {
 	DryRun       bool
 }
 
-// Output is what a backend returns.
 type Output struct {
 	Text                                    string
 	InputTokens, OutputTokens, CachedTokens int
 	CostUSD                                 float64
-	// Model is set by backends that price runs themselves, Priced when its
-	// price was known; Structured is the result in the output Schema.
-	Model      string
-	Priced     bool
-	Schema     map[string]any
-	Structured any
-	SessionID  string
+	Model                                   string
+	Priced                                  bool
+	Schema                                  map[string]any
+	Structured                              any
+	SessionID                               string
 }
 
-// Tool is an allowed MCP tool behind the gateway.
 type Tool struct {
 	Name        string
 	Description string
 	InputSchema map[string]any
 	Annotations *sdk.ToolAnnotations
-	// Call runs the tool (a tool's failure is IsError; err is transport's).
-	Call func(ctx context.Context, args map[string]any) (*sdk.CallToolResult, error)
+	Call        func(ctx context.Context, args map[string]any) (*sdk.CallToolResult, error)
 }
 
-// Run executes the request.
 func (a *Agent) Run(ctx context.Context, req Request) (*Result, error) {
 	if a.Backend == nil {
 		return nil, errors.New("no model backend configured")
@@ -207,21 +165,17 @@ func (a *Agent) Run(ctx context.Context, req Request) (*Result, error) {
 	return res, verdict(res, req.Contract)
 }
 
-// discovered is an allowlisted tool and the server session offering it.
 type discovered struct {
 	server  string
 	session *sdk.ClientSession
 	tool    *sdk.Tool
-	entry   string // the allowlist's name for it
+	entry   string
 }
 
-// ToolsError is a routine's tools not matching what its servers offer: the
-// list is wrong, unlike a server that can't be reached.
 type ToolsError struct{ msg string }
 
 func (e *ToolsError) Error() string { return e.msg }
 
-// SplitTool splits an allowlist entry: a tool's name, or server/tool.
 func SplitTool(entry string) (server, tool string) {
 	if s, t, ok := strings.Cut(entry, "/"); ok {
 		return s, t
@@ -229,8 +183,6 @@ func SplitTool(entry string) (server, tool string) {
 	return "", entry
 }
 
-// ModelName is the name the model calls an allowlisted tool by: the tool's
-// own, or server__tool for server/tool.
 func ModelName(entry string) string {
 	if server, tool := SplitTool(entry); server != "" {
 		return server + "__" + tool
@@ -238,9 +190,6 @@ func ModelName(entry string) string {
 	return entry
 }
 
-// CheckToolNames checks a routine's allowlist against its servers without
-// connecting to them: each server/tool names one of the servers, and no
-// tool is listed twice.
 func CheckToolNames(servers, allowed []string) error {
 	seen := map[string]bool{}
 	for _, e := range allowed {
@@ -258,14 +207,12 @@ func CheckToolNames(servers, allowed []string) error {
 	return nil
 }
 
-// discover connects to the servers and finds each allowed tool by its model
-// name; sessions are returned even on error, for the caller to close.
 func discover(ctx context.Context, connect Connect, servers, allowed []string) (map[string]discovered, []*sdk.ClientSession, error) {
 	if err := CheckToolNames(servers, allowed); err != nil {
 		return nil, nil, &ToolsError{err.Error()}
 	}
-	bare := map[string]bool{}                 // unqualified entries
-	qualified := map[string]map[string]bool{} // server -> tools named server/tool
+	bare := map[string]bool{}
+	qualified := map[string]map[string]bool{}
 	for _, e := range allowed {
 		server, tool := SplitTool(e)
 		if server == "" {
@@ -278,7 +225,7 @@ func discover(ctx context.Context, connect Connect, servers, allowed []string) (
 		qualified[server][tool] = true
 	}
 	byName := map[string]discovered{}
-	offeredBy := map[string][]string{} // unqualified tool -> servers offering it
+	offeredBy := map[string][]string{}
 	var sessions []*sdk.ClientSession
 	for _, name := range servers {
 		s, err := connect(ctx, name)
@@ -324,18 +271,13 @@ func discover(ctx context.Context, connect Connect, servers, allowed []string) (
 	return byName, sessions, nil
 }
 
-// CheckedTool is an allowlisted tool as a routine would get it.
 type CheckedTool struct {
-	// Name is the allowlist's: the tool's, or server/tool.
-	Name   string `json:"name"`
-	Server string `json:"server"`
-	// ModelName is the name the model calls it by, when it isn't Name
-	// (server__tool for server/tool).
-	ModelName string `json:"modelName,omitempty"`
+	Name      string `json:"name" desc:"Name is the allowlist's: the tool's, or server/tool."`
+	Server    string `json:"server"`
+	ModelName string `json:"modelName,omitempty" desc:"ModelName is the name the model calls it by, when it isn't Name\n(server__tool for server/tool)."`
 	ReadOnly  bool   `json:"readOnly"`
 }
 
-// CheckTools finds the allowed tools as a run would, calling nothing.
 func CheckTools(ctx context.Context, connect Connect, servers, allowed []string) ([]CheckedTool, error) {
 	found, sessions, err := discover(ctx, connect, servers, allowed)
 	closeSessions(sessions)
@@ -354,7 +296,6 @@ func CheckTools(ctx context.Context, connect Connect, servers, allowed []string)
 	return out, nil
 }
 
-// gateway connects to the servers and wraps each allowed tool (see discover).
 func (a *Agent) gateway(ctx context.Context, servers, allowed []string, res *Result) ([]Tool, []*sdk.ClientSession, error) {
 	byName, sessions, err := discover(ctx, a.Connect, servers, allowed)
 	if err != nil {
@@ -376,13 +317,12 @@ func (a *Agent) gateway(ctx context.Context, servers, allowed []string, res *Res
 		readOnly := f.tool.Annotations != nil && f.tool.Annotations.ReadOnlyHint
 		session, toolName, entry, server := f.session, f.tool.Name, f.entry, f.server
 		desc := f.tool.Description
-		if entry != toolName { // named with its server: say which it is
+		if entry != toolName {
 			desc = strings.TrimSpace(fmt.Sprintf("[%s] %s", server, desc))
 		}
 		tools = append(tools, Tool{
 			Name: name, Description: desc, InputSchema: schema, Annotations: f.tool.Annotations,
 			Call: func(ctx context.Context, args map[string]any) (*sdk.CallToolResult, error) {
-				// A call ends with the run: a killed CLI doesn't end its connection.
 				ctx, cancel := context.WithCancel(ctx)
 				defer cancel()
 				defer context.AfterFunc(runCtx, cancel)()
@@ -414,8 +354,6 @@ func (a *Agent) gateway(ctx context.Context, servers, allowed []string, res *Res
 	return tools, sessions, nil
 }
 
-// closeGrace bounds closing a run's sessions: a server that ignores being
-// cancelled mustn't keep the run from ending.
 var closeGrace = 10 * time.Second
 
 func closeSessions(sessions []*sdk.ClientSession) {
@@ -435,8 +373,6 @@ func closeSessions(sessions []*sdk.ClientSession) {
 	}
 }
 
-// NewGenkit is Genkit with the job's partials: every backend renders prompts
-// through it, so routine files mean the same thing on each.
 func NewGenkit(ctx context.Context, j Job, opts ...genkit.GenkitOption) *genkit.Genkit {
 	g := genkit.Init(ctx, opts...)
 	for name, src := range j.Partials {
@@ -455,7 +391,6 @@ func (a *Agent) logf(format string, args ...any) {
 	}
 }
 
-// ToMap is v (a tool's input schema) as a JSON object; nil is any object.
 func ToMap(v any) (map[string]any, error) {
 	if v == nil {
 		return map[string]any{"type": "object"}, nil
@@ -485,7 +420,6 @@ func effort(e string) string {
 	return e
 }
 
-// CheckOutput validates a structured result against the routine's schema.
 func CheckOutput(schema map[string]any, v any) error {
 	if v == nil {
 		return errors.New("the routine declares an output schema, but the result came back without one")

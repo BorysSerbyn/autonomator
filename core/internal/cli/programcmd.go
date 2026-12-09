@@ -11,13 +11,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 )
 
-// Programs are routines that run an executable. Adding one, as trusting
-// one, is mine: it's done from its description file's path, which a client
-// of the MCP server can't give (--from isn't a tool argument, and what comes
-// on stdin has no folder to find the executable in).
-
-// addProgram adds the program described by --from as name, or (replace)
-// updates the one there; a new one starts paused and untrusted.
 func addProgram(cmd *cobra.Command, a *engine.App, name string, src sourceFlags, replace bool) error {
 	if src.source != "" || src.from == "" || src.from == "-" {
 		return errors.New("a program is added from its description file's path (--from <path>/" + programs.DescriptionFile +

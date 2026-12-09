@@ -129,7 +129,7 @@ func TestRoutineSettings(t *testing.T) {
 	}
 	for _, def := range s {
 		if def.Default == nil {
-			continue // no default: unset until a file or setting gives one
+			continue
 		}
 		if _, err := def.Normalize(def.Default); err != nil {
 			t.Errorf("%s default invalid: %v", def.Key, err)
@@ -171,7 +171,6 @@ func TestListAndPathTypes(t *testing.T) {
 		t.Fatalf("empty list: %v", v)
 	}
 
-	// Round trip through the config file: written as a YAML list, read back as one.
 	st := Store{Path: filepath.Join(t.TempDir(), "c.yaml"), Extra: []Setting{list, {Key: "x.folder", Type: TypePath}}}
 	if _, err := st.Set("x.tools", "Bash,Edit"); err != nil {
 		t.Fatal(err)
@@ -191,7 +190,6 @@ func TestListAndPathTypes(t *testing.T) {
 	}
 }
 
-// A routine file's values become canonical defaults (a YAML list is []any).
 func TestRoutineSettingsNormalizeFileValues(t *testing.T) {
 	for _, s := range RoutineSettings("r", map[string]any{"builtinTools": []any{"Read", "Grep"}, "timeout": "5m"}) {
 		if s.Key == "routines.r.builtinTools" {
@@ -202,8 +200,6 @@ func TestRoutineSettingsNormalizeFileValues(t *testing.T) {
 	}
 }
 
-// A config an older version wrote reads with the new keys, and the next
-// change rewrites it so; a retired setting doesn't come back through a reset.
 func TestRetiredSettings(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	old := "settings:\n  notifications.failures: false\n  notifications.on-click: none\n  history.retention-days: 30\n"
@@ -227,7 +223,6 @@ func TestRetiredSettings(t *testing.T) {
 	if v, _ := s.Values(); !v.Bool("runs.failure-notifications") {
 		t.Fatal("reset didn't restore the default")
 	}
-	// A new key already set wins over the old one.
 	_ = os.WriteFile(path, []byte("settings:\n  notifications.failures: false\n  runs.failure-notifications: true\n"), 0o600)
 	if v, _ := s.Values(); !v.Bool("runs.failure-notifications") {
 		t.Fatal("old key overrode the new one")
@@ -264,7 +259,6 @@ func TestValues(t *testing.T) {
 	}
 }
 
-// A setting that explains its choices explains each of them, and nothing else.
 func TestEnumHelpCoversTheChoices(t *testing.T) {
 	for _, s := range Registry {
 		if s.EnumHelp == nil {
@@ -281,9 +275,6 @@ func TestEnumHelpCoversTheChoices(t *testing.T) {
 	}
 }
 
-// Former enum values (llm.backend's claude-api and local) are read as the one they became, shown so, and taken by
-// `settings set`. local moves llm.local.* to llm.api.*, and meant Ollama on this machine unless it named another
-// server; claude-api drops them. The next change writes the file so.
 func TestEnumAliases(t *testing.T) {
 	for _, tc := range []struct{ file, url string }{
 		{"llm.backend: claude-api\n", "https://api.anthropic.com"},

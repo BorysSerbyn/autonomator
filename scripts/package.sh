@@ -1,25 +1,4 @@
 #!/usr/bin/env bash
-# Makes a release artifact, named as `update` and install.sh look for it (the
-# app's FOLDER, COMMAND and VERSION come from its install.env).
-# Usage:
-#   package.sh macos <app> <out-dir>
-#       → <out-dir>/<FOLDER>-<version>-macos.zip (the signed .app, zipped with ditto)
-#   package.sh linux <core-binary> <out-dir> <arch> <install.env> <tray-binary> <tray-icons> [<windows-binary>]
-#       → <out-dir>/<FOLDER>-<version>-linux-<arch>.tar.gz, holding bin/<COMMAND>,
-#         bin/autonomator-tray (the tray, beside the core), bin/autonomator-windows
-#         (the windows app, when given) and share/<FOLDER>/
-#         (templates, installer, systemd unit, autostart and app menu entry templates,
-#         the tray's icons in tray/)
-#   package.sh windows <core-binary> <out-dir> <install.env> <start-binary> <tray-binary> <tray-icons> [<windows-binary>]
-#       → <out-dir>/<FOLDER>-<version>-windows-amd64.zip, holding bin/<COMMAND>.exe,
-#         bin/autonomator-start.exe (runs the scheduler at login with no window),
-#         bin/autonomator-tray.exe, bin/autonomator-windows.exe (the windows app, when
-#         given) and share/<FOLDER>/ (templates, install-app.ps1, install.env, the
-#         tray's icons in tray/)
-#   package.sh relay <relay-binary> <out-dir> <version> <arch>
-#       → <out-dir>/autono-relay-<version>-linux-<arch>.tar.gz, holding
-#         bin/autono-relay and share/autono-relay/ (examples/, LICENSE.md)
-# TEMPLATES is the templates folder the Linux tree ships (default: the repo's templates/).
 set -euo pipefail
 scripts="$(cd "$(dirname "$0")" && pwd)"
 kind=${1:?usage: package.sh macos|linux ...}
@@ -61,7 +40,6 @@ case $kind in
     cp "$scripts/../LICENSE.md" "$tree/share/$folder/LICENSE.md"
     mkdir -p "$out"
     out=$(cd "$out" && pwd)
-    # No macOS extended attributes (AppleDouble ._ files) when packaged on a Mac.
     (cd "$stage" && COPYFILE_DISABLE=1 tar --no-xattrs -czf "$out/$name.tar.gz" "$name")
     echo "$out/$name.tar.gz"
     ;;

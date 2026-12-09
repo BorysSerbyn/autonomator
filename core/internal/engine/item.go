@@ -17,72 +17,38 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
-// Item is anything kept in one of the app's folders: an LLM routine, a
-// program, a hook or a watcher. What they share goes through it: names
-// unique across them, finding, trusting, pausing and deleting them, their
-// settings, permissions and secrets. Routines and hooks run (Hook); a
-// watcher is how hooks hear events, and is only an Item.
 type Item interface {
 	file
-	// approval is what trusting it approves, as it is now.
 	approval(a *App) (trust.Approval, error)
-	// needs are the permissions it needs, with what declares each.
 	needs(a *App) []need
-	// secrets are the secrets it's given of its own (a program's, a program
-	// hook's or a watcher's).
 	secrets() []programs.Secret
 }
 
-// Groups of items: each has its commands, and its items' settings are
-// <group>.<name>.<field>.
 const (
 	GroupRoutines = "routines"
 	GroupHooks    = "hooks"
 	GroupWatchers = "watchers"
 )
 
-// Store is one of the app's folders: LLM routines, programs, hooks or
-// watchers.
 type Store struct {
-	// Noun is what it keeps (routine, program, hook, watcher): the kind of
-	// its items' sign-ins and of what needs a permission.
-	Noun string
-	// Group is the group its items are in: names are unique across groups,
-	// and commands find items in their own.
-	Group string
-	// Kind is the kind a broken one's record has.
-	Kind Kind
-	// firstUse: what it has is trusted as it is when trust is first used
-	// (InitTrust): it existed before trust did.
-	firstUse bool
-	dir      func(Layout) string
-	// ext is its items' files' extension (none: each is a folder).
-	ext string
-	// load is what it has, and what doesn't load.
-	load func(l Layout) ([]Item, []Broken, error)
-	// remove deletes the file or folder of the one named name, returning its
-	// file's path; forget, what else it keeps of it.
-	remove func(dir, name string) (string, error)
-	forget func(a *App, name string) error
-	// taken says a name it has is taken; clash what a clash adds.
+	Noun         string
+	Group        string
+	Kind         Kind
+	firstUse     bool
+	dir          func(Layout) string
+	ext          string
+	load         func(l Layout) ([]Item, []Broken, error)
+	remove       func(dir, name string) (string, error)
+	forget       func(a *App, name string) error
 	taken, clash string
-	// notFound is why there's no item of its group named name (have are
-	// the names it has).
-	notFound func(a *App, name string, have []string) error
-	// add adds the one described by the file at from as name, or (replace)
-	// updates it, returning its file's path (nil: it's never added from a
-	// folder template).
-	add func(a *App, name, from string, replace bool) (string, error)
-	// deleted says the one named name, whose file was path, is deleted.
-	deleted func(l Layout, name, path string) string
-	kindOf  func(l Layout, name string) Kind
-	dataDir func(l Layout, name string) string
-	// required: settings can't be listed without its folder, and what of it
-	// doesn't load is warned about (a routine's or a program's).
-	required bool
+	notFound     func(a *App, name string, have []string) error
+	add          func(a *App, name, from string, replace bool) (string, error)
+	deleted      func(l Layout, name, path string) string
+	kindOf       func(l Layout, name string) Kind
+	dataDir      func(l Layout, name string) string
+	required     bool
 }
 
-// Exists reports whether it has one, loadable or not, named name.
 func (s *Store) Exists(l Layout, name string) bool {
 	info, err := os.Stat(s.path(l, name))
 	return err == nil && (s.ext != "" || info.IsDir())
@@ -108,10 +74,8 @@ func (s *Store) subject(name string, kind Kind) subject {
 
 var runGroups = []string{GroupRoutines, GroupHooks}
 
-// path is the file or folder of the one named name.
 func (s *Store) path(l Layout, name string) string { return filepath.Join(s.dir(l), name+s.ext) }
 
-// storeOf is the store whose noun is noun (a template's kind).
 func storeOf(noun string) *Store {
 	for _, s := range stores {
 		if s.Noun == noun {
@@ -121,14 +85,12 @@ func storeOf(noun string) *Store {
 	return nil
 }
 
-// Key is the key of an item's setting: <group>.<name>.<field>.
 func (s *Store) Key(name, field string) string { return s.Group + "." + name + "." + field }
 
 func folderRemove[T any](f func(string) programs.Folder[T]) func(dir, name string) (string, error) {
 	return func(dir, name string) (string, error) { return f(dir).Delete(name) }
 }
 
-// folderLoad loads a folder's items, each made an Item by item.
 func folderLoad[T any](s *Store, f func(string) programs.Folder[T], item func(l Layout) func(T) Item) func(Layout) ([]Item, []Broken, error) {
 	return func(l Layout) ([]Item, []Broken, error) {
 		set, err := f(s.dir(l)).Load()
@@ -148,8 +110,6 @@ func folderLoad[T any](s *Store, f func(string) programs.Folder[T], item func(l 
 	}
 }
 
-// The stores, in the order a name in more than one is reported, found and
-// deleted: a program before an LLM routine.
 var (
 	programStore = &Store{Noun: "program", Group: GroupRoutines, Kind: KindProgram, required: true, dir: Layout.Programs, dataDir: Layout.ProgramData,
 		remove: folderRemove(programs.In),
@@ -172,8 +132,7 @@ var (
 	watcherStore = &Store{Noun: "watcher", Group: GroupWatchers, Kind: KindProgram, dir: Layout.Watchers,
 		remove: folderRemove(watchers.In), taken: "a watcher named %q already exists",
 		deleted: func(_ Layout, name, _ string) string { return fmt.Sprintf("Deleted the watcher %s.", name) }}
-	stores = []*Store{programStore, llmStore, hookStore, watcherStore}
-	// settingsOrder is the order settings lists their items' settings in.
+	stores        = []*Store{programStore, llmStore, hookStore, watcherStore}
 	settingsOrder = []*Store{llmStore, programStore, hookStore, watcherStore}
 )
 
@@ -237,7 +196,6 @@ func init() {
 	})
 }
 
-// noRoutine is why there's no routine named name.
 func noRoutine(a *App, name string, have []string) error {
 	switch {
 	case hookStore.Exists(a.Layout, name):
@@ -251,8 +209,6 @@ func noRoutine(a *App, name string, have []string) error {
 	return fmt.Errorf("no routine %q (have: %s)", name, strings.Join(have, ", "))
 }
 
-// Broken is something that doesn't load, so it can't run: its file is
-// broken, or its name is taken twice.
 type Broken struct {
 	Kind Kind
 	Name string
@@ -262,8 +218,6 @@ type Broken struct {
 
 func (b Broken) Error() string { return fmt.Sprintf("%s: %v", b.Path, b.Err) }
 
-// group is every item in group g, sorted by name, and those that don't
-// load. A name taken twice is broken: neither runs until one is deleted.
 func (a *App) group(g string) ([]Item, []Broken, error) {
 	var all []Item
 	var broken []Broken
@@ -311,7 +265,6 @@ func bothKinds(name string) error {
 	return fmt.Errorf("%s is both an LLM routine and a program: delete one (neither runs until then)", name)
 }
 
-// find is the item of group g named name.
 func (a *App) find(g, name string) (Item, error) {
 	all, broken, err := a.group(g)
 	if err != nil {
@@ -337,8 +290,6 @@ func (a *App) find(g, name string) (Item, error) {
 	return nil, fmt.Errorf("no group %q", g)
 }
 
-// items is every item that loads, of every group, and the first error
-// reading a group (the others are read).
 func (a *App) items() ([]Item, error) {
 	var out []Item
 	var first error
@@ -352,7 +303,6 @@ func (a *App) items() ([]Item, error) {
 	return out, first
 }
 
-// FindItem is the routine, program, hook or watcher named name.
 func (a *App) FindItem(name string) (Item, error) {
 	for _, s := range stores {
 		if s.Exists(a.Layout, name) {
@@ -362,8 +312,6 @@ func (a *App) FindItem(name string) (Item, error) {
 	return a.find(GroupRoutines, name)
 }
 
-// FindAny is the routine, program or hook named name: what commands that
-// take any of them (pause, resume, trust, stop) find.
 func (a *App) FindAny(name string) (*Hook, error) {
 	g := GroupRoutines
 	if hookStore.Exists(a.Layout, name) {
@@ -384,14 +332,12 @@ func (a *App) runnables() ([]*Hook, error) {
 	return out, nil
 }
 
-// findAs is find's item as a T.
 func findAs[T any](a *App, g, name string) (T, error) {
 	x, err := a.find(g, name)
 	t, _ := x.(T)
 	return t, err
 }
 
-// as is each of items as a T.
 func as[T any](items []Item) []T {
 	out := make([]T, 0, len(items))
 	for _, x := range items {
@@ -400,9 +346,6 @@ func as[T any](items []Item) []T {
 	return out
 }
 
-// takenElsewhere says what outside group g has name ("" when nothing does):
-// names are unique across routines, programs, hooks and watchers, so runs,
-// trust and settings never mix them up.
 func (a *App) takenElsewhere(name, g string) string {
 	for _, s := range stores {
 		if s.Group != g && s.Exists(a.Layout, name) {
@@ -412,21 +355,13 @@ func (a *App) takenElsewhere(name, g string) string {
 	return ""
 }
 
-// NameTaken says whether a routine of either kind, a hook or a watcher
-// already has name (a new one may not take it), or "" when none does.
 func (a *App) NameTaken(name string) string { return a.takenElsewhere(name, "") }
 
-// Deleted is what Delete deleted: the store it was in, its file's path,
-// and the text saying so.
 type Deleted struct {
 	Store      *Store
 	Path, Text string
 }
 
-// Delete deletes the item of group g named name (a broken one too): its
-// file or folder, settings, trust and secrets, and an LLM routine's
-// memories; its run history and data folder are kept. A name in more than
-// one of g's stores is deleted from the first that has it.
 func (a *App) Delete(g, name string) (Deleted, error) {
 	var s *Store
 	for _, st := range stores {
@@ -441,7 +376,7 @@ func (a *App) Delete(g, name string) (Deleted, error) {
 		return Deleted{Store: s}, err
 	}
 	d := Deleted{Store: s, Path: path, Text: s.deleted(a.Layout, name, path)}
-	_ = a.ForgetInstall(name) // a record left behind only makes a later one of its name look installed from it
+	_ = a.ForgetInstall(name)
 	if err := (settings.Store{Path: a.Layout.Config()}).ResetPrefix(s.Key(name, "")); err != nil {
 		return d, fmt.Errorf("deleted %s, but its settings remain: %w", path, err)
 	}
@@ -459,8 +394,6 @@ func (a *App) Delete(g, name string) (Deleted, error) {
 	return d, nil
 }
 
-// Enabled is whether x is on: a routine or a hook enabled, a watcher not
-// paused (<group>.<name>.enabled).
 func (a *App) Enabled(x Item) (bool, error) {
 	vals, err := (settings.Store{Path: a.Layout.Config(), Extra: x.Settings()}).Values()
 	if err != nil {
@@ -469,7 +402,6 @@ func (a *App) Enabled(x Item) (bool, error) {
 	return vals.Bool(x.Store().Key(x.Name(), "enabled")), nil
 }
 
-// SetEnabled turns x on or off (pauses or resumes it).
 func (a *App) SetEnabled(x Item, on bool) error {
 	return a.setEnabled(x.Store(), x.Name(), x.Settings(), on)
 }
@@ -479,11 +411,6 @@ func (a *App) setEnabled(s *Store, name string, defs []settings.Setting, on bool
 	return err
 }
 
-// SettingsStore is the settings with every item's own (routines.<name>.*,
-// hooks.<name>.*, watchers.<name>.*); skipped are those of a required
-// store that don't load, and a folder that isn't required is left out when
-// it can't be read. It reads only the folders, so it works with a config
-// the app won't load.
 func (l Layout) SettingsStore() (st settings.Store, skipped []Broken, err error) {
 	st = settings.Store{Path: l.Config()}
 	for _, s := range settingsOrder {
@@ -501,5 +428,4 @@ func (l Layout) SettingsStore() (st settings.Store, skipped []Broken, err error)
 	return st, skipped, nil
 }
 
-// WatcherItem is w as an Item.
 func WatcherItem(w watchers.Watcher) Item { return &watcher{w: w} }

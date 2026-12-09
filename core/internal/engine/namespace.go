@@ -11,9 +11,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 )
 
-// migrateNamespace rewrites the routine and hook files still keyed in the
-// former namespace (routines.Renamespaced), once: a file left unedited
-// since its template's install stays so.
 func (a *App) migrateNamespace() error {
 	rewrites := map[string]string{}
 	for _, dir := range []string{a.Layout.Routines(), a.Layout.Hooks()} {

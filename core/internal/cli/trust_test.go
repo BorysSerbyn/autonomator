@@ -13,7 +13,6 @@ import (
 )
 
 func TestTrust(t *testing.T) {
-	// "old" exists before trust is first used: it keeps running.
 	a, _ := enginetest.Fixture(t, map[string]string{"old": "queue"}, nil)
 	cfg := a.Layout.Config()
 	withNotesServer(t, cfg)
@@ -46,21 +45,18 @@ func TestTrust(t *testing.T) {
 	if err := run("fresh", true); err != nil && strings.Contains(err.Error(), "trusted") {
 		t.Fatalf("a dry run needed trust: %v", err)
 	}
-	// Untrusted and enabled: not scheduled, with the reason in run status.
 	_, _ = cli(t, cfg, "settings", "set", "routines.fresh.enabled", "true")
 	a, set := reload()
 	fresh, _ := set.Find("fresh")
 	if rd := a.Assess(a.LLM(fresh, set)); !rd.Config.Enabled || !strings.Contains(rd.Untrusted, "routines trust fresh") {
 		t.Fatalf("readiness: %+v", rd)
 	}
-	// Trusting it (a review in a terminal, or --yes).
 	if out, err := cli(t, cfg, "routines", "trust", "fresh", "--yes"); err != nil || !strings.Contains(out, "Trusted fresh") {
 		t.Fatalf("trust: %s %v", out, err)
 	}
 	if err := run("fresh", false); err != nil && strings.Contains(err.Error(), "trusted") {
 		t.Fatalf("trusted routine refused: %v", err)
 	}
-	// Its prompt can change; what it can reach can't.
 	if _, err := cli(t, cfg, "routines", "update", "fresh", "--source", strings.Replace(src("list_notes"), "Go.", "Go now.", 1)); err != nil {
 		t.Fatal(err)
 	}
@@ -77,14 +73,12 @@ func TestTrust(t *testing.T) {
 	if !strings.Contains(out, `"untrusted": "changed since you trusted it (adds tool notify_me)`) {
 		t.Fatalf("routines list: %s", out)
 	}
-	// Deleting forgets it: the same name made again isn't trusted.
 	_, _ = cli(t, cfg, "routines", "trust", "fresh", "--yes")
 	_, _ = cli(t, cfg, "routines", "delete", "fresh")
 	_, _ = cli(t, cfg, "routines", "create", "fresh", "--source", src("list_notes"))
 	if err := run("fresh", false); err == nil || !strings.Contains(err.Error(), "not trusted yet") {
 		t.Fatalf("a re-created routine inherited trust: %v", err)
 	}
-	// Without a terminal, trusting needs --yes (and isn't an MCP tool at all).
 	if _, err := cli(t, cfg, "routines", "trust", "fresh"); err == nil {
 		t.Fatal("trusted without asking")
 	}
@@ -116,7 +110,6 @@ func TestDoctor(t *testing.T) {
 func TestTrustCheckAndPause(t *testing.T) {
 	a, _ := enginetest.Fixture(t, map[string]string{"old": "queue"}, nil)
 	cfg := a.Layout.Config()
-	// --check reviews a trusted routine too (frontends show what it reaches), trusting nothing new.
 	out, err := cli(t, cfg, "routines", "trust", "old", "--check")
 	if err != nil || strings.Contains(out, "already trusted") || !strings.Contains(out, "old can reach") {
 		t.Fatalf("check of a trusted routine: %s %v", out, err)
@@ -124,7 +117,6 @@ func TestTrustCheckAndPause(t *testing.T) {
 	if _, err := cli(t, cfg, "routines", "trust", "old", "--check", "--yes"); err == nil {
 		t.Error("--check with --yes was accepted")
 	}
-	// pause and resume set its enabled setting.
 	for _, tc := range []struct{ cmd, want string }{{"pause", "false"}, {"resume", "true"}} {
 		if _, err := cli(t, cfg, "routines", tc.cmd, "old"); err != nil {
 			t.Fatal(err)
@@ -138,8 +130,6 @@ func TestTrustCheckAndPause(t *testing.T) {
 	}
 }
 
-// A routine written before outcome contracts were required still runs:
-// doctor and routines check warn about it, without failing on it.
 func TestNoOutcomeContractIsAWarning(t *testing.T) {
 	a, _ := enginetest.Fixture(t, map[string]string{"ok": "queue"}, nil)
 	cfg := a.Layout.Config()
@@ -156,7 +146,6 @@ func TestNoOutcomeContractIsAWarning(t *testing.T) {
 	}
 }
 
-// A tool its server marks read-only can't be one of the writes done needs.
 func TestOutcomeWritesAreWriteTools(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	if out, err := cli(t, cfg, "plugins", "add", "fx", "--dir", pluginFolder(t, "good")); err != nil {

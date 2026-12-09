@@ -13,8 +13,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-// status --watch prints the status at once, then a line each time the file
-// changes (a missing file is an empty status), and stops with its context.
 func TestWatchStatus(t *testing.T) {
 	orig := watchPoll
 	watchPoll = 10 * time.Millisecond
@@ -52,7 +50,6 @@ func TestWatchStatus(t *testing.T) {
 	}
 }
 
-// The MCP server never offers a tool that doesn't end.
 func TestStatusWatchNotOverMCP(t *testing.T) {
 	tools := toolMap(testServer(t, false))
 	props := tools["status"].tool.InputSchema.(map[string]any)["properties"].(map[string]any)
@@ -61,8 +58,6 @@ func TestStatusWatchNotOverMCP(t *testing.T) {
 	}
 }
 
-// status in words: health, its summary when it has one, then the reasons;
-// attention says what needs acknowledging, and with error it's among them.
 func TestPrintStatus(t *testing.T) {
 	until := time.Now().Add(time.Minute)
 	acks := runstatus.Reason{Acknowledge: true, Text: "Needs acknowledgement"}

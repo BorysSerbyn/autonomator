@@ -12,7 +12,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
 )
 
-// withClaudeVersion makes the stand-in claude report v ("" fails) for one test.
 func withClaudeVersion(t *testing.T, v string) {
 	t.Helper()
 	saved := testClaudeVersion
@@ -31,9 +30,6 @@ func onClaudeCode(t *testing.T) *App {
 	return a
 }
 
-// The installed Claude Code's version picks its implementation; one too old,
-// one whose --version fails, or none is the backend's problem (said once:
-// the MCP step leaves it to the backend).
 func TestClaudeCodeReadiness(t *testing.T) {
 	for _, c := range []struct {
 		name, version, problem string
@@ -68,7 +64,6 @@ func TestClaudeCodeReadiness(t *testing.T) {
 	})
 }
 
-// Uninstalling puts my status line back even when Claude Code is gone.
 func TestUninstallClaudeStatusLineWithoutClaude(t *testing.T) {
 	a := onClaudeCode(t)
 	f, err := claudecode.Protocols.Newest().StatusLine()
@@ -83,7 +78,7 @@ func TestUninstallClaudeStatusLineWithoutClaude(t *testing.T) {
 	if err := statusline.Install(f, a.Layout.StatusLine(), "/gone/app "+statusline.Marker); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("PATH", t.TempDir()) // no claude
+	t.Setenv("PATH", t.TempDir())
 	if err := claudecode.UninstallStatusLine(a.LLMEnv()); err != nil {
 		t.Fatal(err)
 	}

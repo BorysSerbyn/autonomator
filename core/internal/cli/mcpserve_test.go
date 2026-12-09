@@ -28,15 +28,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-// The test binary doubles as the autono CLI, so the MCP server's tools
-// (which run the CLI as a subprocess) can be tested end to end.
 const cliEnv = "AUTONO_TEST_AS_CLI"
 
-// testSecrets replaces the keychain in every test (and in the test binary
-// run as the CLI), so tests never touch real credentials.
 var testSecrets = enginetest.Secrets
 
-// loadTest loads the app as commands do, with plugins and the test secrets.
 func loadTest(cfg string, plugins []pluginapi.Plugin) (*engine.App, error) {
 	a, err := engine.Load(cfg, plugins, testSecrets)
 	if err == nil {
@@ -47,14 +42,12 @@ func loadTest(cfg string, plugins []pluginapi.Plugin) (*engine.App, error) {
 
 func TestMain(m *testing.M) {
 	secretStore = func(string) secrets.Store { return testSecrets }
-	useLoginPath = false // tests never run the login shell
-	// Tests never touch Claude Code's real settings (the status line, its MCP servers).
+	useLoginPath = false
 	claudeDir, err := os.MkdirTemp("", "pt-claude-")
 	if err != nil {
 		panic(err)
 	}
 	_ = os.Setenv("CLAUDE_CONFIG_DIR", claudeDir)
-	// Nor run the real claude or codex (mcp connect), nor touch Codex's config.
 	claudecode.Run = fakeClaude
 	codexDir, err := os.MkdirTemp("", "pt-codex-")
 	if err != nil {
@@ -62,9 +55,6 @@ func TestMain(m *testing.M) {
 	}
 	_ = os.Setenv("CODEX_HOME", codexDir)
 	codex.RunCodex = fakeCodex
-	// Stand-ins for claude, codex and ssh, first on PATH, that only fail; their
-	// versions are the newest supported, answered without running them, and
-	// Codex's sign-in check says it's signed in.
 	fakeCLIDir, err := os.MkdirTemp("", "fake-clis-")
 	if err != nil {
 		panic(err)
@@ -87,16 +77,11 @@ func TestMain(m *testing.M) {
 		return "", errors.New("tests never run " + name)
 	})
 	codex.CodexLoginStatus = func(context.Context, string, codex.Protocol) (string, error) { return "", nil }
-	// Tests never open apps, files or browsers on this machine.
 	browser.Open = func(string) error { return errors.New("tests don't open things") }
 	browser.Reveal = func(string) error { return errors.New("tests don't open things") }
-	// Nor read the scheduler's real log: tests that export logs give their own.
 	schedulerLog = func(time.Time) (string, error) { return "", nil }
-	// Nor run the real gh: the release token is GH_TOKEN's, if a test sets it.
 	engine.FindReleaseToken = func(context.Context, string, string) (string, []string) { return os.Getenv("GH_TOKEN"), nil }
-	// serve says it's on Linux, so a core served on this machine is a remote on any OS; a Windows one is refused (TestRemotes).
 	servedOS = func() string { return "linux" }
-	// Nor reach GitHub: tests that read releases serve their own.
 	product.ReleaseWeb, product.ReleaseAPI = "http://127.0.0.1:1", "http://127.0.0.1:1"
 	if mode := os.Getenv(pluginEnv); mode != "" {
 		servePluginFixture(mode)
@@ -152,8 +137,6 @@ func TestOverridesNameCommands(t *testing.T) {
 	}
 }
 
-// Every command is a tool unless an override excludes it; safety comes from
-// the command's own annotation, defaulting to destructive.
 func TestToolsDerivedFromCommands(t *testing.T) {
 	tools := toolMap(testServer(t, false))
 	for _, name := range []string{"routines_list", "routines_create", "settings_set", "plugins_add", "auth_login", "run", "run_dry_run", "update", "update_check", "mcp_call"} {
@@ -184,7 +167,6 @@ func TestToolsDerivedFromCommands(t *testing.T) {
 	}
 }
 
-// --read-only serves only read-only tools, minus those that run anything.
 func TestReadOnlyServer(t *testing.T) {
 	tools := toolMap(testServer(t, true))
 	if _, ok := tools["routines_list"]; !ok {
@@ -219,8 +201,6 @@ func TestArgv(t *testing.T) {
 	}
 }
 
-// End to end through an MCP client: create a routine, see it listed disabled,
-// and find the change logged.
 func TestServeEndToEnd(t *testing.T) {
 	s := testServer(t, false)
 	withNotesServer(t, s.configPath)
@@ -322,10 +302,6 @@ func TestToolSchemaDetails(t *testing.T) {
 	}
 }
 
-// Sign-in through a client that shows URLs: the client opens the page and
-// the key reaches the secret store, never the conversation. Both protocol
-// generations: input requests and retries (current), and server-initiated
-// elicitation (older, done by the SDK's middleware).
 func TestMCPLogin(t *testing.T) {
 	for _, version := range []string{"", "2025-11-25"} {
 		for _, decline := range []bool{false, true} {
@@ -408,8 +384,6 @@ func TestMCPLoginOnAServerSendsMeToItsTerminal(t *testing.T) {
 	}
 }
 
-// The MCP server serves the guide as one read-only tool taking a topic, as
-// text, and its instructions send clients to it.
 func TestGuideOverMCP(t *testing.T) {
 	s := testServer(t, true)
 	g, ok := toolMap(s)["guide"]

@@ -15,9 +15,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 )
 
-// fakeClaudeMCP stands in for `claude mcp add|remove --scope user`: it edits
-// .claude.json in $CLAUDE_CONFIG_DIR (a temporary folder in tests) the way
-// Claude Code does, keeping what else is there.
 func fakeClaude(_ context.Context, _ string, args ...string) error {
 	if len(args) == 0 || args[0] != "mcp" {
 		return errors.New("not a claude mcp call")
@@ -50,8 +47,6 @@ func fakeClaude(_ context.Context, _ string, args ...string) error {
 	return os.WriteFile(path, b, 0o600)
 }
 
-// fakeCodex stands in for `codex mcp add|remove|list --json`: the servers
-// are kept as JSON in $CODEX_HOME (a temporary folder in tests).
 func fakeCodex(_ context.Context, _ string, args ...string) ([]byte, error) {
 	path := filepath.Join(os.Getenv("CODEX_HOME"), "servers.json")
 	type server struct {
@@ -88,11 +83,8 @@ func fakeCodex(_ context.Context, _ string, args ...string) ([]byte, error) {
 	return nil, errors.New("unexpected codex call: " + strings.Join(args, " "))
 }
 
-// claudeConfig is Claude Code's config file in the test's CLAUDE_CONFIG_DIR.
 func claudeConfig() string { return filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR"), ".claude.json") }
 
-// connectClaude gives a test its own Claude Code config, with the app's MCP
-// server registered.
 func connectClaude(t *testing.T) {
 	t.Helper()
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
@@ -101,8 +93,6 @@ func connectClaude(t *testing.T) {
 	}
 }
 
-// On claude-code, setup requires Claude Code to have the app's MCP server,
-// and does it without asking; mcp connect registers it once.
 func TestMCPConnect(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("CLAUDE_CONFIG_DIR", dir)
@@ -125,7 +115,6 @@ func TestMCPConnect(t *testing.T) {
 	if s.Done || s.Optional || !s.Auto || done || !slices.Contains(s.Commands, "autono mcp connect") {
 		t.Fatalf("not connected: %+v (setup done %v)", s, done)
 	}
-	// Something else in Claude Code's config is kept.
 	_ = os.WriteFile(filepath.Join(dir, ".claude.json"), []byte(`{"mcpServers":{"other":{"command":"x"}},"theme":"dark"}`), 0o600)
 	if _, err := cli(t, cfg, "mcp", "connect"); err != nil {
 		t.Fatal(err)
@@ -146,11 +135,9 @@ func TestMCPConnect(t *testing.T) {
 	if got.Theme != "dark" || len(got.MCPServers) != 2 || !slices.Equal(srv.Args, []string{"mcp", "serve"}) || !filepath.IsAbs(srv.Command) {
 		t.Errorf("Claude Code's config: %s", b)
 	}
-	// Again: nothing changes.
 	if out, err := cli(t, cfg, "mcp", "connect", "--json"); err != nil || !json.Valid([]byte(out)) || !strings.Contains(out, `"already": true`) {
 		t.Errorf("second connect: %s %v", out, err)
 	}
-	// One whose command is gone isn't connected; connect replaces it.
 	gone := filepath.ToSlash(filepath.Join(t.TempDir(), "gone", "autono"))
 	_ = os.WriteFile(filepath.Join(dir, ".claude.json"), []byte(`{"mcpServers":{"autono":{"command":"`+gone+`","args":["mcp","serve"]}}}`), 0o600)
 	if s, _ = step(); s.Done {
@@ -162,7 +149,6 @@ func TestMCPConnect(t *testing.T) {
 	if s, _ = step(); !s.Done {
 		t.Errorf("not replaced: %+v", s)
 	}
-	// On the api backend there's no such step.
 	if _, err := cli(t, cfg, "settings", "set", "llm.backend", "api"); err != nil {
 		t.Fatal(err)
 	}
@@ -171,8 +157,6 @@ func TestMCPConnect(t *testing.T) {
 	}
 }
 
-// On codex, setup requires Codex to have the app's MCP server, and mcp
-// connect registers it there (and with Claude Code, installed too).
 func TestMCPConnectCodex(t *testing.T) {
 	t.Setenv("CODEX_HOME", t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())

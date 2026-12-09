@@ -19,99 +19,53 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
-// Hooks are prompts or programs run when a watcher prints an event, not on
-// a schedule: they have their own commands, and never show among routines.
-// Adding or trusting one is mine, as for a program: neither is an MCP tool.
-
-// HookInfo is one row of `hooks list --json`: a hook with its effective
-// settings and last run.
 type HookInfo struct {
-	Name        string                `json:"name"`
-	Remote      string                `json:"remote,omitempty"`
-	RemoteState runstatus.RemoteState `json:"remoteState,omitempty" jsonschema:"enum=connected,enum=unreachable,enum=incompatible"`
-	// Kind is program for a program hook; absent for an LLM hook (llm).
-	Kind string `json:"kind,omitempty" jsonschema:"enum=llm,enum=program"`
-	// Path is its file: its prompt, or its program's description file (in
-	// the app's copy).
-	Path        string `json:"path"`
-	Description string `json:"description,omitempty"`
-	// On is what it acts on: a watcher's events, of one type (or every
-	// type), with the type's label as its watcher declares it.
-	On hooks.On `json:"on"`
-	// Batch (an LLM hook's) gives one run every event that waited for it.
-	Batch     bool   `json:"batch,omitempty"`
-	Enabled   bool   `json:"enabled"`
-	Staleness string `json:"staleness"`
-	Timeout   string `json:"timeout"`
-	// Rate is how many runs it may start in any hour.
-	Rate int `json:"rate"`
-	// EachRun, CatchUpWindow and Gaps are as a routine's row has them.
-	EachRun       string `json:"eachRun,omitempty" jsonschema:"enum=supersedes-previous,enum=stands-alone"`
-	CatchUpWindow string `json:"catchUpWindow,omitempty"`
-	Gaps          int    `json:"gaps,omitempty"`
-	// CatchingUp is its catch-up while one runs, as run status has it.
-	CatchingUp *runstatus.CatchingUp `json:"catchingUp,omitempty"`
-	// Folder is where its runs work (absent: a temporary folder).
-	Folder string `json:"folder,omitempty"`
-	// Trusted is whether it may run for real (what it reaches and acts on
-	// is what I trusted); Untrusted says why not.
-	Trusted   bool   `json:"trusted"`
-	Untrusted string `json:"untrusted,omitempty"`
-	// TurnOn is true while turning it on (`hooks trust <hook> --yes
-	// --resume`) has something to do: it's off, or it or its watcher isn't
-	// trusted. Frontends offer Turn On… while it is.
-	TurnOn bool `json:"turnOn,omitempty"`
-	// Problem is why it can't run while it's on (its watcher missing,
-	// untrusted or failing, ...); empty when it can.
-	Problem string `json:"problem,omitempty"`
-	// Servers, Tools, BuiltinTools and Model are an LLM hook's, as an LLM
-	// routine's: BuiltinTools are the agent CLI built-in tools its runs may use.
-	Servers      []string `json:"servers,omitempty"`
-	Tools        []string `json:"tools,omitempty"`
-	BuiltinTools []string `json:"builtinTools,omitempty"`
-	Model        string   `json:"model,omitempty"`
-	// Program is a program hook's own: what runs and with what.
-	Program *ProgramInfo `json:"program,omitempty"`
-	// LastRun is its latest outcome from run status.
-	LastRun *runstatus.Run `json:"lastRun,omitempty"`
-	// Health and Summary are its own verdict and its state in a few words,
-	// as run status has them (a remote's, as its last status had them).
-	Health  runstatus.Health `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none"`
-	Summary string           `json:"summary,omitempty"`
-	// Running is true while a run of it is going, as run status has it
-	// (never on a remote that isn't connected).
-	Running bool `json:"running,omitempty"`
-	// Actions are what this core takes on it now (sign-in: `auth login <name> --kind hook`).
-	Actions []string `json:"actions,omitempty" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=catch-up,enum=dismiss,enum=edit,enum=delete"`
-	// Permissions are what the OS must allow it before it can work: its
-	// action's (an LLM hook's plugins', a program hook's own) and its
-	// watcher's, with what declares each and what the scheduler last found;
-	// absent when none.
-	Permissions []engine.PermissionNeed `json:"permissions,omitempty"`
+	Name          string                  `json:"name"`
+	Remote        string                  `json:"remote,omitempty"`
+	RemoteState   runstatus.RemoteState   `json:"remoteState,omitempty" jsonschema:"enum=connected,enum=unreachable,enum=incompatible"`
+	Kind          string                  `json:"kind,omitempty" jsonschema:"enum=llm,enum=program" desc:"Kind is program for a program hook; absent for an LLM hook (llm)."`
+	Path          string                  `json:"path" desc:"Path is its file: its prompt, or its program's description file (in\nthe app's copy)."`
+	Description   string                  `json:"description,omitempty"`
+	On            hooks.On                `json:"on" desc:"On is what it acts on: a watcher's events, of one type (or every\ntype), with the type's label as its watcher declares it."`
+	Batch         bool                    `json:"batch,omitempty" desc:"Batch (an LLM hook's) gives one run every event that waited for it."`
+	Enabled       bool                    `json:"enabled"`
+	Staleness     string                  `json:"staleness"`
+	Timeout       string                  `json:"timeout"`
+	Rate          int                     `json:"rate" desc:"Rate is how many runs it may start in any hour."`
+	EachRun       string                  `json:"eachRun,omitempty" jsonschema:"enum=supersedes-previous,enum=stands-alone" desc:"EachRun, CatchUpWindow and Gaps are as a routine's row has them."`
+	CatchUpWindow string                  `json:"catchUpWindow,omitempty"`
+	Gaps          int                     `json:"gaps,omitempty"`
+	CatchingUp    *runstatus.CatchingUp   `json:"catchingUp,omitempty" desc:"CatchingUp is its catch-up while one runs, as run status has it."`
+	Folder        string                  `json:"folder,omitempty" desc:"Folder is where its runs work (absent: a temporary folder)."`
+	Trusted       bool                    `json:"trusted" desc:"Trusted is whether it may run for real (what it reaches and acts on\nis what I trusted); Untrusted says why not."`
+	Untrusted     string                  `json:"untrusted,omitempty"`
+	TurnOn        bool                    "json:\"turnOn,omitempty\" desc:\"TurnOn is true while turning it on (`hooks trust <hook> --yes\\n--resume`) has something to do: it's off, or it or its watcher isn't\\ntrusted. Frontends offer Turn On… while it is.\""
+	Problem       string                  `json:"problem,omitempty" desc:"Problem is why it can't run while it's on (its watcher missing,\nuntrusted or failing, ...); empty when it can."`
+	Servers       []string                `json:"servers,omitempty" desc:"Servers, Tools, BuiltinTools and Model are an LLM hook's, as an LLM\nroutine's: BuiltinTools are the agent CLI built-in tools its runs may use."`
+	Tools         []string                `json:"tools,omitempty"`
+	BuiltinTools  []string                `json:"builtinTools,omitempty"`
+	Model         string                  `json:"model,omitempty"`
+	Program       *ProgramInfo            `json:"program,omitempty" desc:"Program is a program hook's own: what runs and with what."`
+	LastRun       *runstatus.Run          `json:"lastRun,omitempty" desc:"LastRun is its latest outcome from run status."`
+	Health        runstatus.Health        `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health and Summary are its own verdict and its state in a few words,\nas run status has them (a remote's, as its last status had them)."`
+	Summary       string                  `json:"summary,omitempty"`
+	Running       bool                    `json:"running,omitempty" desc:"Running is true while a run of it is going, as run status has it\n(never on a remote that isn't connected)."`
+	Actions       []string                "json:\"actions,omitempty\" jsonschema:\"enum=run,enum=dry-run,enum=stop,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=catch-up,enum=dismiss,enum=edit,enum=delete\" desc:\"Actions are what this core takes on it now (sign-in: `auth login <name> --kind hook`).\""
+	Permissions   []engine.PermissionNeed `json:"permissions,omitempty" desc:"Permissions are what the OS must allow it before it can work: its\naction's (an LLM hook's plugins', a program hook's own) and its\nwatcher's, with what declares each and what the scheduler last found;\nabsent when none."`
 }
 
-// HookDetail is `hooks show --json`: a hook with its file's source and its
-// watcher.
 type HookDetail struct {
 	HookInfo
-	// Source is its file as written.
-	Source string `json:"source"`
-	// Watcher is the watcher it listens to (absent when there's none by
-	// that name).
-	Watcher *WatcherInfo `json:"watcher,omitempty"`
-	// GapList are its gaps, as a routine's detail has them.
-	GapList []runstatus.Gap `json:"gapList,omitempty"`
+	Source  string          `json:"source" desc:"Source is its file as written."`
+	Watcher *WatcherInfo    `json:"watcher,omitempty" desc:"Watcher is the watcher it listens to (absent when there's none by\nthat name)."`
+	GapList []runstatus.Gap `json:"gapList,omitempty" desc:"GapList are its gaps, as a routine's detail has them."`
 }
 
-// HookChange is the output of `hooks add/update/delete/pause/resume --json`.
 type HookChange struct {
-	Hook string `json:"hook"`
-	// Kind is program for a program hook; absent for an LLM hook (llm).
-	Kind string `json:"kind,omitempty" jsonschema:"enum=llm,enum=program"`
-	Path string `json:"path"`
-	// Enabled is whether it runs on its events after the change (added
-	// hooks start off; absent for deletes).
-	Enabled *bool `json:"enabled,omitempty"`
+	Hook    string `json:"hook"`
+	Kind    string `json:"kind,omitempty" jsonschema:"enum=llm,enum=program" desc:"Kind is program for a program hook; absent for an LLM hook (llm)."`
+	Path    string `json:"path"`
+	Enabled *bool  `json:"enabled,omitempty" desc:"Enabled is whether it runs on its events after the change (added\nhooks start off; absent for deletes)."`
 }
 
 func (r HookInfo) rowState() rowState {
@@ -184,8 +138,6 @@ func newHooksListCmd() *cobra.Command {
 	return cmd
 }
 
-// hookInfo is a hook with its effective settings and last run; problems
-// with its settings are warned about.
 func hookInfo(cmd *cobra.Command, a *engine.App, status *runstatus.Status, x *engine.Hook) HookInfo {
 	c, err := a.RunConfig(x)
 	row := HookInfo{Name: x.Name(), Kind: x.Kind().Written(), Path: x.Path(), Description: x.Description(), Permissions: a.Permissions(x)}
@@ -376,7 +328,6 @@ func newHooksTrustCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&resume, "resume", false, "also turn it on, if it's off")
 	cmd.MarkFlagsMutuallyExclusive("check", "yes")
 	cmd.MarkFlagsMutuallyExclusive("check", "resume")
-	// --check only reviews: it changes nothing, so it doesn't wake the scheduler.
 	cmd.Annotations = map[string]string{annReadOnlyWith: "check"}
 	jsonFlag(cmd.Flags(), TrustOutput{})
 	return cmd
@@ -496,15 +447,12 @@ func newHooksFireCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "intercept an LLM hook's side-effecting tool calls; a program hook that writes gets --dry-run")
 	cmd.Flags().BoolVar(&detach, "detach", false, "fire it in the background and return once it has started, as `start` runs a routine")
 	hideFromMCP(cmd, "detach")
-	// Over MCP the event comes as its JSON (on stdin), never as a path to read.
 	hideFromMCP(cmd, "event")
 	_ = cmd.Flags().SetAnnotation("event-json", annViaStdin, []string{"event"})
 	jsonFlag(cmd.Flags(), RunOutput{})
 	return forwarded(cmd)
 }
 
-// checkHookTools checks an LLM hook's servers and tools, as routines create
-// does (no servers or tools that don't exist); a program hook has none.
 func checkHookTools(cmd *cobra.Command, a *engine.App, name, from string) error {
 	raw, err := os.ReadFile(from)
 	if err != nil {

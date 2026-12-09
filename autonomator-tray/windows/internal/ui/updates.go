@@ -13,37 +13,24 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 )
 
-// ProgressEvery is how often the Manage Updates window reads the update's
-// progress while it's installing.
 const ProgressEvery = 2 * time.Second
 
-// Updates is the Manage Updates window's content, as the core says it:
-// Install updates automatically at the top (`update status`'s setting, set
-// with `settings set`), with why a newer release is waiting; the installed
-// version with its release notes (`update notes`); then Check for Updates
-// (`update --check`), which shows a newer release with its notes and
-// Install Now (`update --detach`), or says it's up to date; and the update
-// installing (`update progress`, read every ProgressEvery), or how one this
-// window saw failed. It mirrors autonomator-ui's ManageUpdatesView.
 type Updates struct {
 	cli   cli.CLI
 	async Async
 	now   func() time.Time
-	// after schedules the next read (tests read at once, or never).
 	after func(time.Duration, func())
 
-	status       *cli.UpdateStatus
-	statusError  string
-	notes        *cli.Notes
-	notesError   string
-	checking     bool
-	checked      *cli.UpdateOutput
-	checkError   string
-	available    *cli.Notes
-	availableErr string
-	progress     *cli.UpdateProgress
-	// sawInstalling: an update installed while the window showed, so how
-	// it ended is news.
+	status        *cli.UpdateStatus
+	statusError   string
+	notes         *cli.Notes
+	notesError    string
+	checking      bool
+	checked       *cli.UpdateOutput
+	checkError    string
+	available     *cli.Notes
+	availableErr  string
+	progress      *cli.UpdateProgress
 	sawInstalling bool
 	following     bool
 	starting      bool
@@ -54,7 +41,6 @@ type Updates struct {
 	scroll *container.Scroll
 }
 
-// NewUpdates makes the window's content; Load reads it.
 func NewUpdates(c cli.CLI, async Async) *Updates {
 	u := &Updates{cli: c, async: async, now: time.Now,
 		after: func(d time.Duration, f func()) { time.AfterFunc(d, func() { fyne.Do(f) }) }}
@@ -63,11 +49,8 @@ func NewUpdates(c cli.CLI, async Async) *Updates {
 	return u
 }
 
-// Content is what the window shows.
 func (u *Updates) Content() fyne.CanvasObject { return u.scroll }
 
-// Load reads where updates stand, this version's notes, and the update
-// installing.
 func (u *Updates) Load() {
 	u.loadStatus()
 	if u.notes == nil {
@@ -103,8 +86,6 @@ func (u *Updates) loadStatus() {
 	})
 }
 
-// readProgress reads what the update is doing, again every ProgressEvery
-// while it installs.
 func (u *Updates) readProgress() {
 	u.following = true
 	u.async(func() func() {
@@ -132,7 +113,6 @@ func (u *Updates) installing() bool {
 	return u.status != nil && u.status.Installing
 }
 
-// check asks GitHub now; a newer release comes with its notes.
 func (u *Updates) check() {
 	u.checking, u.checked, u.checkError, u.available, u.availableErr, u.startError = true, nil, "", nil, "", ""
 	u.refresh()
@@ -164,7 +144,6 @@ func (u *Updates) check() {
 	})
 }
 
-// install starts the newer release installing (`update --detach`).
 func (u *Updates) install() {
 	u.starting, u.startError = true, ""
 	u.refresh()
@@ -186,7 +165,6 @@ func (u *Updates) install() {
 	})
 }
 
-// setAutomatic turns automatic updates on or off: the setting the core names.
 func (u *Updates) setAutomatic(on bool) {
 	if u.status == nil || u.saving {
 		return
@@ -385,7 +363,6 @@ func (u *Updates) installingView() []fyne.CanvasObject {
 	return append(objects, secondary("You can close this window: the update carries on, and the app restarts when it's done."))
 }
 
-// releaseLink is View on GitHub, for a release's page.
 func releaseLink(page string) fyne.CanvasObject {
 	if page == "" {
 		return nil
@@ -397,11 +374,8 @@ func releaseLink(page string) fyne.CanvasObject {
 	return container.NewCenter(link)
 }
 
-// bareLink is a web address on its own (not already a Markdown link).
 var bareLink = regexp.MustCompile(`(^|[\s])(https?://[^\s<>()]+[^\s<>().,;:!?])`)
 
-// notesView is a release's notes, scrollable when they're long: Markdown,
-// with bare web addresses as links; reading them, or why they couldn't be.
 func notesView(n *cli.Notes, err string) fyne.CanvasObject {
 	var body fyne.CanvasObject
 	switch {
@@ -424,7 +398,6 @@ func notesView(n *cli.Notes, err string) fyne.CanvasObject {
 	return card(true, padded(4, 4, 8, 8, body))
 }
 
-// lowerDay is when's "Today at 09:20" in the middle of a sentence.
 func lowerDay(s string) string {
 	for _, day := range []string{"Today", "Yesterday", "Tomorrow"} {
 		if strings.HasPrefix(s, day) {

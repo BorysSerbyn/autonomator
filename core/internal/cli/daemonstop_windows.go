@@ -10,13 +10,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/loginitems"
 )
 
-// daemonContext ends ctx when the daemon is asked to stop: on Windows,
-// which can't signal a process that shares no console, by its named stop
-// event (`login-items stop` sets it), which it holds open while it runs
-// (`login-items` tells it runs by that). Its PID is written, for ending one
-// that doesn't stop. With the event already there, another daemon runs: this
-// one won't get its lock, and leaves the event and the PID file alone. done
-// cleans up, the event last (the daemon's lock is let go by then).
 func daemonContext(ctx context.Context, a *engine.App) (_ context.Context, done func()) {
 	name, err := windows.UTF16PtrFromString(loginitems.StopEventName(a.Layout.DaemonLock()))
 	if err != nil {
@@ -40,9 +33,6 @@ func daemonContext(ctx context.Context, a *engine.App) (_ context.Context, done 
 	}
 }
 
-// onEvent is ctx ended when ev is set. stop ends it too, and returns once
-// nothing waits on ev any more, so ev can then be closed (closing a handle
-// while a wait on it is pending is undefined).
 func onEvent(ctx context.Context, ev windows.Handle) (_ context.Context, stop func()) {
 	ctx, cancel := context.WithCancel(ctx)
 	waited := make(chan struct{})

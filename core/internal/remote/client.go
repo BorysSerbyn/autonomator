@@ -17,10 +17,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
-// ErrUnreachable is a session that couldn't be had, or ended.
 var ErrUnreachable = errors.New("can't be reached")
 
-// IncompatibleError is a remote running another app or protocol, or on an OS that can't be a remote.
 type IncompatibleError struct {
 	Theirs, Ours Hello
 	Reason       string
@@ -34,12 +32,10 @@ func (e *IncompatibleError) Error() string {
 		e.Theirs.App, e.Theirs.Version, e.Theirs.Protocol, e.Ours.App, e.Ours.Version, e.Ours.Protocol)
 }
 
-// Transport opens a byte stream to a remote's serve.
 type Transport interface {
 	Dial() (io.ReadWriteCloser, error)
 }
 
-// Command is a transport that runs a command whose stdio is serve's.
 type Command struct {
 	Path string
 	Args []string
@@ -47,8 +43,6 @@ type Command struct {
 	Hint string
 }
 
-// SSH is the transport through the system's ssh to a destination, whose
-// command (autono, or its path) runs serve.
 func SSH(ssh, destination, command string, readOnly bool) Command {
 	args := []string{"-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ServerAliveInterval=15",
 		"-o", "ConnectTimeout=10", "--", destination, ShellWord(command), "serve"}
@@ -58,7 +52,6 @@ func SSH(ssh, destination, command string, readOnly bool) Command {
 	return Command{Path: ssh, Args: args, Hint: "run `ssh " + destination + "` yourself to see why"}
 }
 
-// ShellWord is s as one word for a POSIX shell.
 func ShellWord(s string) string {
 	if rest, ok := strings.CutPrefix(s, "~/"); ok {
 		return "~/" + ShellWord(rest)
@@ -69,7 +62,6 @@ func ShellWord(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
-// Dial starts the command.
 func (c Command) Dial() (io.ReadWriteCloser, error) {
 	cmd := exec.Command(c.Path, c.Args...)
 	cmd.Env = append(os.Environ(), c.Env...)
@@ -152,7 +144,6 @@ func (t *tail) lastLine() string {
 	return Printable(strings.TrimSpace(lines[len(lines)-1]))
 }
 
-// Printable is s without control characters, for text a remote sent.
 func Printable(s string) string {
 	return strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
@@ -169,7 +160,6 @@ func printableHello(h Hello) Hello {
 
 var helloTimeout = 20 * time.Second
 
-// Client is a session with a remote's serve.
 type Client struct {
 	Hello   Hello
 	conn    *Conn
@@ -187,7 +177,6 @@ type Client struct {
 	once    sync.Once
 }
 
-// Dial opens a session: its hello must be this app's, on this protocol.
 func Dial(ctx context.Context, t Transport) (*Client, error) {
 	stream, err := t.Dial()
 	if err != nil {
@@ -293,7 +282,6 @@ func (c *Client) pump() {
 	}
 }
 
-// Do runs a command on the remote and returns its answer.
 func (c *Client) Do(ctx context.Context, command string, args map[string]any) (Response, error) {
 	answer := make(chan Response, 1)
 	c.mu.Lock()
@@ -321,26 +309,21 @@ func (c *Client) Do(ctx context.Context, command string, args map[string]any) (R
 	}
 }
 
-// Events are what the remote sends unasked, none dropped; closed once the session has ended and they're all read.
 func (c *Client) Events() <-chan Message { return c.events }
 
-// Done is closed when the session ends.
 func (c *Client) Done() <-chan struct{} { return c.done }
 
-// Err is why the session ended.
 func (c *Client) Err() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.err
 }
 
-// Close ends the session; events not read yet are dropped.
 func (c *Client) Close() error {
 	c.once.Do(func() { close(c.closing) })
 	return c.stream.Close()
 }
 
-// Once opens a session, runs one command and closes it.
 func Once(ctx context.Context, t Transport, command string, args map[string]any) (Response, error) {
 	res, err := Each(ctx, t, command, []map[string]any{args})
 	if len(res) == 0 {
@@ -349,8 +332,6 @@ func Once(ctx context.Context, t Transport, command string, args map[string]any)
 	return res[0], err
 }
 
-// Each opens a session, runs a command once for each set of args, in order, and closes it; it stops at the
-// first answer that failed, returning the answers so far.
 func Each(ctx context.Context, t Transport, command string, args []map[string]any) ([]Response, error) {
 	c, err := Dial(ctx, t)
 	if err != nil {

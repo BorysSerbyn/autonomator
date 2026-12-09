@@ -1,5 +1,3 @@
-// Package plugintest runs in-process plugins over in-memory MCP, for their
-// tests: a fake Host, and a session to the server a plugin builds with it.
 package plugintest
 
 import (
@@ -14,31 +12,20 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-// Host is a test pluginapi.Host. Each method answers from its field: Connect
-// starts Servers[name] in memory, ConnectApp calls App (none: an error),
-// AppName is Name ("Test App" when empty), Config decodes YAML strictly (as
-// the engine does), Secret reads Secrets, DataDir is Data (made on first
-// use; none: an error), RoutineConfig decodes Routine (the plugin's routine
-// section, as a routine file would give it) strictly, Run is a run in
-// Folder, and Notify appends to Notified.
 type Host struct {
-	Servers map[string]*sdk.Server
-	// App opens a session to the app's MCP server: InMemory for a fake, or
-	// one to the real server.
-	App     func(ctx context.Context) (*sdk.ClientSession, error)
-	Name    string
-	YAML    string
-	Secrets map[string]string
-	Data    string
-	Routine any
-	Folder  string
-	// Notified are the notices Notify was given, in order.
+	Servers  map[string]*sdk.Server
+	App      func(ctx context.Context) (*sdk.ClientSession, error)
+	Name     string
+	YAML     string
+	Secrets  map[string]string
+	Data     string
+	Routine  any
+	Folder   string
 	Notified []pluginapi.Notice
 }
 
 var _ pluginapi.Host = (*Host)(nil)
 
-// Connect implements pluginapi.Host.
 func (h *Host) Connect(ctx context.Context, name string) (*sdk.ClientSession, error) {
 	srv, ok := h.Servers[name]
 	if !ok {
@@ -47,7 +34,6 @@ func (h *Host) Connect(ctx context.Context, name string) (*sdk.ClientSession, er
 	return Connect(ctx, srv)
 }
 
-// ConnectApp implements pluginapi.Host.
 func (h *Host) ConnectApp(ctx context.Context) (*sdk.ClientSession, error) {
 	if h.App == nil {
 		return nil, fmt.Errorf("no app MCP server in this test")
@@ -55,7 +41,6 @@ func (h *Host) ConnectApp(ctx context.Context) (*sdk.ClientSession, error) {
 	return h.App(ctx)
 }
 
-// AppName implements pluginapi.Host.
 func (h *Host) AppName() string {
 	if h.Name == "" {
 		return "Test App"
@@ -63,10 +48,8 @@ func (h *Host) AppName() string {
 	return h.Name
 }
 
-// Config implements pluginapi.Host.
 func (h *Host) Config(v any) error { return yamlfile.DecodeStrict([]byte(h.YAML), v) }
 
-// Secret implements pluginapi.Host.
 func (h *Host) Secret(name string) (string, error) {
 	v, ok := h.Secrets[name]
 	if !ok {
@@ -75,7 +58,6 @@ func (h *Host) Secret(name string) (string, error) {
 	return v, nil
 }
 
-// DataDir implements pluginapi.Host.
 func (h *Host) DataDir() (string, error) {
 	if h.Data == "" {
 		return "", fmt.Errorf("no data dir in this test")
@@ -83,7 +65,6 @@ func (h *Host) DataDir() (string, error) {
 	return h.Data, os.MkdirAll(h.Data, 0o700)
 }
 
-// RoutineConfig implements pluginapi.Host.
 func (h *Host) RoutineConfig(v any) error {
 	if h.Routine == nil {
 		return nil
@@ -91,22 +72,17 @@ func (h *Host) RoutineConfig(v any) error {
 	return yamlfile.DecodeStrict(h.Routine, v)
 }
 
-// Run implements pluginapi.Host.
 func (h *Host) Run() pluginapi.Run { return pluginapi.Run{Folder: h.Folder} }
 
-// Notify implements pluginapi.Host: the notice is kept in Notified, its ID
-// its place there ("1" for the first).
 func (h *Host) Notify(n pluginapi.Notice) (string, error) {
 	h.Notified = append(h.Notified, n)
 	return fmt.Sprint(len(h.Notified)), nil
 }
 
-// InMemory is a Host.App serving s in memory.
 func InMemory(s *sdk.Server) func(context.Context) (*sdk.ClientSession, error) {
 	return func(ctx context.Context) (*sdk.ClientSession, error) { return Connect(ctx, s) }
 }
 
-// Connect opens a client session to a server in memory.
 func Connect(ctx context.Context, s *sdk.Server) (*sdk.ClientSession, error) {
 	ct, st := sdk.NewInMemoryTransports()
 	if _, err := s.Connect(ctx, st, nil); err != nil {
@@ -115,9 +91,6 @@ func Connect(ctx context.Context, s *sdk.Server) (*sdk.ClientSession, error) {
 	return sdk.NewClient(&sdk.Implementation{Name: "test"}, nil).Connect(ctx, ct, nil)
 }
 
-// Serve builds p's server with h and returns a session to it, closed when
-// the test ends. Every tool must declare annotations (readOnlyHint), as dry
-// runs depend on them.
 func Serve(t testing.TB, p pluginapi.Plugin, h pluginapi.Host) *sdk.ClientSession {
 	t.Helper()
 	if p.InProcess == nil {

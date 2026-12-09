@@ -10,25 +10,16 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
-// MCPConnectOutput is `mcp connect --json`: the agent CLIs installed
-// (Claude Code at user scope, Codex in its own config) have the app's MCP
-// server, in every folder.
 type MCPConnectOutput struct {
-	// Server is its name in them (the app's command).
-	Server string `json:"server"`
-	// Command is what they run to start it.
-	Command []string `json:"command"`
-	// Already is true when every one had it already, and nothing changed.
-	Already bool `json:"already,omitempty"`
-	// Clients are the CLIs it's in: claude-code, codex.
-	Clients []MCPClient `json:"clients"`
+	Server  string      `json:"server" desc:"Server is its name in them (the app's command)."`
+	Command []string    `json:"command" desc:"Command is what they run to start it."`
+	Already bool        `json:"already,omitempty" desc:"Already is true when every one had it already, and nothing changed."`
+	Clients []MCPClient `json:"clients" desc:"Clients are the CLIs it's in: claude-code, codex."`
 }
 
-// MCPClient is one agent CLI that has the app's MCP server.
 type MCPClient struct {
-	Name string `json:"name" jsonschema:"enum=claude-code,enum=codex"`
-	// Already is true when it had it already.
-	Already bool `json:"already,omitempty"`
+	Name    string `json:"name" jsonschema:"enum=claude-code,enum=codex"`
+	Already bool   `json:"already,omitempty" desc:"Already is true when it had it already."`
 }
 
 func newMCPConnectCmd() *cobra.Command {
@@ -69,7 +60,6 @@ func newMCPConnectCmd() *cobra.Command {
 	return cmd
 }
 
-// connectedText says an agent CLI has the app's MCP server.
 func connectedText(c registry.Connected, command []string) string {
 	if c.Already {
 		return c.CLI + " already has " + product.Command + "'s MCP server."

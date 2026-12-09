@@ -16,7 +16,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 )
 
-// The tabs of a routine's window.
 const (
 	OverviewTab = "Overview"
 	RunsTab     = "Runs"
@@ -26,24 +25,15 @@ const (
 
 var routineTabs = []string{OverviewTab, RunsTab, MemoriesTab, SettingsTab}
 
-// RunsShown is how many of a routine's latest runs its window lists.
 const RunsShown = 50
 
-// Routine is a routine's window's content: the routine (`routines show`),
-// its entry in run status, its controls (run now or a dry run, stop, pause
-// or resume, delete), its trust review, runs, memories and settings, all
-// as the core gives them. Every change goes through the CLI, then what
-// changed is read again. It mirrors autonomator-ui's RoutineModel and
-// RoutineDetailView.
 type Routine struct {
-	cli   cli.CLI
-	win   fyne.Window
-	async Async
-	name  string
-	now   func() time.Time
-	// confirm asks before something that can't be undone (a dialog).
+	cli     cli.CLI
+	win     fyne.Window
+	async   Async
+	name    string
+	now     func() time.Time
 	confirm func(title, message, action string, yes func())
-	// deleted is called once the routine is deleted (its window closes).
 	deleted func()
 
 	tab       string
@@ -61,33 +51,23 @@ type Routine struct {
 	trustError string
 	accessOpen bool
 
-	// turnOn is its one review and confirm; reviewWhenLoaded opens it once
-	// the routine is read, if it needs turning on (from the menu, a reason).
-	turnOn           *turnOn
-	reviewWhenLoaded bool
-	resolve          *resolve
-	// granter is Grant… for the permissions it needs; watchingPermissions,
-	// whether it's read again while one isn't allowed.
+	turnOn              *turnOn
+	reviewWhenLoaded    bool
+	resolve             *resolve
 	granter             *granter
 	watchingPermissions bool
 
-	// signingIn is a program's sign-in to its secrets, waiting for me.
 	signingIn   bool
 	signInError string
 
-	// actionError is why the last control failed; pending, the control
-	// waiting for the core, or for its state to show.
 	actionError string
 	pending     *pendingAction
 
-	// bugs is Export Logs… and Report a Bug….
 	bugs *bugReporter
 
 	scroll *container.Scroll
 }
 
-// NewRoutine makes a routine's window's content; Load reads it, Update gives
-// it run status.
 func NewRoutine(c cli.CLI, win fyne.Window, async Async, name string, deleted func()) *Routine {
 	r := &Routine{cli: c, win: win, async: async, name: name, now: time.Now, deleted: deleted, tab: OverviewTab,
 		errors: map[string]string{}}
@@ -105,10 +85,8 @@ func NewRoutine(c cli.CLI, win fyne.Window, async Async, name string, deleted fu
 	return r
 }
 
-// Content is what the window shows.
 func (r *Routine) Content() fyne.CanvasObject { return r.scroll }
 
-// entry is the routine's entry in run status.
 func (r *Routine) entry() *cli.RoutineStatus { return r.status.Routine(r.name) }
 
 func (r *Routine) lastRun() *cli.LastRun {
@@ -121,7 +99,6 @@ func (r *Routine) lastRun() *cli.LastRun {
 	return nil
 }
 
-// running is whether a run is going or waiting its turn: Stop replaces Run Now.
 func (r *Routine) running() bool {
 	_, catchingUp := r.occurrences()
 	return catchingUp != nil || r.lastRun().InProgress()
@@ -129,17 +106,13 @@ func (r *Routine) running() bool {
 
 func (r *Routine) can(action string) bool { return r.detail != nil && r.detail.Can(action) }
 
-// Load reads everything again (its memories once it's known to be an LLM
-// routine: a program has none).
 func (r *Routine) Load() {
 	r.read(r.loadSettings)
 	r.history.load()
 }
 
-// isProgram is whether it's a program, not an LLM routine.
 func (r *Routine) isProgram() bool { return r.detail != nil && r.detail.IsProgram() }
 
-// tabs are the tabs it has: a program has no memories.
 func (r *Routine) tabs() []string {
 	if !r.isProgram() {
 		return routineTabs
@@ -147,8 +120,6 @@ func (r *Routine) tabs() []string {
 	return []string{OverviewTab, RunsTab, SettingsTab}
 }
 
-// Update shows a new run status; when the routine's last run changed, its
-// runs and detail are read again.
 func (r *Routine) Update(s *cli.RunStatus) {
 	var before, after cli.RoutineStatus
 	if e := r.entry(); e != nil {
@@ -172,7 +143,6 @@ func (r *Routine) Update(s *cli.RunStatus) {
 	}
 }
 
-// ShowTab shows one of the window's tabs.
 func (r *Routine) ShowTab(tab string) {
 	r.tab = tab
 	r.refresh()
@@ -226,23 +196,14 @@ func (r *Routine) loadSettings() {
 	})
 }
 
-// The runs
-
-// ShowRun shows one of its runs (a notification's): the Runs tab, with it open.
 func (r *Routine) ShowRun(id string) { r.showRun(id) }
 
-// showRun shows one run: the Runs tab, with it open.
 func (r *Routine) showRun(id string) {
 	r.tab = RunsTab
 	r.history.open(id)
 	r.refresh()
 }
 
-// The controls
-
-// control runs a control's command (`action`, its button saying `label`
-// meanwhile), then `then`; it stays pending until `until` shows in its
-// state (nil: until the command returns). Its failure shows as before.
 func (r *Routine) control(action, label string, until func() bool, work func() error, then func()) {
 	r.pending.run(action, label, until, work, func(err error) {
 		if err != nil {
@@ -256,9 +217,6 @@ func (r *Routine) control(action, label string, until func() bool, work func() e
 	})
 }
 
-// runNow is Run Now ("Starting…" until run status says it runs, or a run
-// that started has ended already), or Dry Run (until it's started: run
-// status doesn't follow a dry run).
 func (r *Routine) runNow(dryRun bool) {
 	var before *time.Time
 	if e := r.entry(); e != nil && e.LastRun != nil {
@@ -282,7 +240,6 @@ func sameTime(a, b *time.Time) bool {
 	return a.Equal(*b)
 }
 
-// stop is Stop: "Stopping…" until it no longer runs.
 func (r *Routine) stop() {
 	r.control("stop", "Stopping…", func() bool { return !r.running() }, func() error { return r.cli.StopRun(r.name) }, nil)
 }
@@ -305,8 +262,6 @@ func (r *Routine) askDelete() {
 		r.control("delete", "Deleting…", nil, func() error { return r.cli.DeleteRoutine(r.name) }, r.deleted)
 	})
 }
-
-// Settings
 
 func (r *Routine) set(key, value string) {
 	r.apply(key, func() error {
@@ -337,10 +292,6 @@ func (r *Routine) apply(key string, change func() error) {
 	})
 }
 
-// Memories
-
-// Trust
-
 func (r *Routine) toggleAccess() {
 	r.accessOpen = !r.accessOpen
 	if r.accessOpen && r.review == nil && r.can("turn-on") {
@@ -363,9 +314,6 @@ func (r *Routine) loadTrust() {
 	})
 }
 
-// signIn signs in to a program's secrets (`auth login <program>
-// --browser`): the core opens a page in the browser to enter them, as
-// setup's sign-in step does. Then what's stored is read again.
 func (r *Routine) signIn() {
 	r.signingIn = true
 	r.refresh()
@@ -385,15 +333,10 @@ func (r *Routine) signIn() {
 	})
 }
 
-// signInRow is Sign In… under a program's secrets while one isn't stored
-// (or the wait for it, and why it failed); nil when none is missing.
 func (r *Routine) signInRow(p *cli.ProgramInfo) fyne.CanvasObject {
 	return signInRow(p, r.signingIn, r.signInError, r.signIn)
 }
 
-// signInRow is Sign In… under an executable's secrets (a program's, a
-// hook's, a watcher's) while one isn't stored, or the wait for it
-// (signingIn), and why it failed; nil when none is missing.
 func signInRow(p *cli.ProgramInfo, signingIn bool, problem string, start func()) fyne.CanvasObject {
 	if !needsSignIn(p) && problem == "" {
 		return nil
@@ -411,7 +354,6 @@ func signInRow(p *cli.ProgramInfo, signingIn bool, problem string, start func())
 	return box
 }
 
-// Resolve opens Resolve Missed Occurrences… once it's read.
 func (r *Routine) Resolve() { r.resolve.request(r.detail != nil) }
 
 func (r *Routine) occurrences() (int, *cli.CatchingUp) {
@@ -421,8 +363,6 @@ func (r *Routine) occurrences() (int, *cli.CatchingUp) {
 	return occurrences(r.entry(), &r.detail.Occurrences)
 }
 
-// Review opens its Turn On review, once it's read, if it needs turning on
-// (the window opened, or raised, from the menu or a reason).
 func (r *Routine) Review() {
 	if r.detail == nil {
 		r.reviewWhenLoaded = true
@@ -433,8 +373,6 @@ func (r *Routine) Review() {
 	}
 }
 
-// watchPermissions reads it again now and then while a permission it needs
-// isn't allowed (the scheduler records it within a pass).
 func (r *Routine) watchPermissions() {
 	if r.watchingPermissions || len(cli.BlockingPermissions(r.detail.Permissions)) == 0 {
 		return
@@ -446,7 +384,6 @@ func (r *Routine) watchPermissions() {
 	}, r.loadDetail)
 }
 
-// summary is what it does, in a line, for its review.
 func (r *Routine) summary() string {
 	d := r.detail
 	if d == nil {
@@ -462,8 +399,6 @@ func (r *Routine) summary() string {
 	return strings.Join(parts, " ")
 }
 
-// The view
-
 func (r *Routine) refresh() {
 	setContent(r.scroll, padded(16, 16, 16, 16, r.render()))
 }
@@ -472,7 +407,6 @@ func (r *Routine) render() fyne.CanvasObject {
 	box := container.NewVBox(r.header())
 	box.Objects = append(box.Objects, r.resolve.status(r.occurrences())...)
 	if d := r.detail; d != nil && d.Program != nil && !r.running() {
-		// What Dry Run does with a program depends on whether it writes.
 		note := widget.NewRichText(&widget.TextSegment{Text: dryRunNote(*d.Program), Style: widget.RichTextStyle{
 			ColorName: theme.ColorNamePlaceHolder, SizeName: theme.SizeNameCaptionText, Alignment: fyne.TextAlignTrailing}})
 		note.Wrapping = fyne.TextWrapWord
@@ -544,8 +478,6 @@ func (r *Routine) controls() fyne.CanvasObject {
 	return buttonRow(buttons, r.pending.busy())
 }
 
-// Overview: the status, what it can reach, and Export Logs… and Report a Bug….
-
 func (r *Routine) overview() fyne.CanvasObject {
 	box := container.NewVBox(card(false, r.statusRows()...))
 	if r.detail != nil {
@@ -606,8 +538,6 @@ func (r *Routine) statusRows() []fyne.CanvasObject {
 	return append(rows, padded(0, 6, 0, 0, container.NewHBox()))
 }
 
-// access is what the routine can reach (a program's: what it runs), read
-// only, opening to its review.
 func (r *Routine) access() []fyne.CanvasObject {
 	d := r.detail
 	state := tag("Trusted", successColour)
@@ -633,15 +563,12 @@ func (r *Routine) access() []fyne.CanvasObject {
 	if review.Program != nil && r.can("sign-in") {
 		signIn = r.signInRow(review.Program)
 	}
-	// Read only: Turn On… is where it's trusted.
 	objects = append(objects, trustReview(review, "", "", nil, r.pending.busy(), signIn)...)
 	if r.trustError != "" {
 		objects = append(objects, padded(0, 8, rowInset, rowInset, errorRow(r.trustError)))
 	}
 	return objects
 }
-
-// Runs: newest first, each opening to what it did.
 
 func firstNonEmpty(s ...string) string {
 	for _, v := range s {
@@ -652,9 +579,6 @@ func firstNonEmpty(s ...string) string {
 	return ""
 }
 
-// toolCalls are every call the run made, in order (older records: only its
-// writes), folded under their heading until open: each with its arguments
-// and what it returned or its error; writes are tinted.
 func toolCalls(res *cli.RunResult, open bool, toggle func()) fyne.CanvasObject {
 	calls := res.Calls
 	if len(calls) == 0 {
@@ -714,7 +638,6 @@ func toolCalls(res *cli.RunResult, open bool, toggle func()) fyne.CanvasObject {
 		case c.Error != "":
 			row.Add(padded(0, 0, 24, 0, errorRow(c.Error)))
 		case c.Result != "":
-			// What the tool returned is outside data: shown as it came.
 			out := widget.NewLabelWithStyle("→ "+c.Result, fyne.TextAlignLeading, fyne.TextStyle{Monospace: true})
 			out.Wrapping = fyne.TextWrapBreak
 			out.SizeName = captionSize
@@ -729,8 +652,6 @@ func toolCalls(res *cli.RunResult, open bool, toggle func()) fyne.CanvasObject {
 	return container.NewVBox(head, card(true, rows...))
 }
 
-// clippedText says what of a call's result the record kept, when it was
-// clipped (autonomator-ui's words).
 func clippedText(c cli.ToolCall) string {
 	if !c.Truncated {
 		return ""
@@ -752,7 +673,6 @@ func byteSize(n int) string {
 	return itoa((n+512)/1024) + " KiB"
 }
 
-// arguments are a call's arguments by name: text as is, anything else as JSON.
 func arguments(args map[string]any) []string {
 	keys := make([]string, 0, len(args))
 	for k := range args {
@@ -770,11 +690,6 @@ func arguments(args map[string]any) []string {
 	}
 	return out
 }
-
-// Memories: what its runs are given to remember; added and removed here.
-
-// Settings: its own settings, as the Settings window's rows, and its file
-// (a program's: its description file, read-only).
 
 func (r *Routine) settingsView() fyne.CanvasObject {
 	objects := []fyne.CanvasObject{cardTitle("Settings")}
@@ -800,8 +715,6 @@ func (r *Routine) settingsView() fyne.CanvasObject {
 	return box
 }
 
-// routineEntries are a routine's settings with their labels: the key
-// without "routines.<name>." (keyTree puts them two groups deep).
 func routineEntries(settings []cli.Setting) []entry {
 	var out []entry
 	for _, g := range keyTree(settings) {

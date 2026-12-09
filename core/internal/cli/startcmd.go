@@ -10,13 +10,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 )
 
-// StartOutput is `start --json`: a run started in the background.
 type StartOutput struct {
 	Routine string `json:"routine"`
 	DryRun  bool   `json:"dryRun"`
-	// Log is where the run's output goes; its outcome is in run status and
-	// the run history, as for any run.
-	Log string `json:"log"`
+	Log     string `json:"log" desc:"Log is where the run's output goes; its outcome is in run status and\nthe run history, as for any run."`
 }
 
 func newStartCmd() *cobra.Command {

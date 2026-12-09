@@ -9,7 +9,6 @@ import (
 	"testing"
 )
 
-// The shared example must round-trip unchanged; autonomator-ui decodes the same file.
 func TestContractExampleRoundTrip(t *testing.T) {
 	raw, err := os.ReadFile("../../../contracts/examples/run-status.json")
 	if err != nil {
@@ -38,7 +37,6 @@ func TestContractExampleRoundTrip(t *testing.T) {
 	}
 }
 
-// The schema enums (struct tags) must list exactly the Go constants.
 func TestSchemaEnumsMatchConstants(t *testing.T) {
 	enum := func(field reflect.StructField) []string {
 		var out []string

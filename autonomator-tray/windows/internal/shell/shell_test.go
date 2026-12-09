@@ -20,11 +20,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/windows/internal/ui"
 )
 
-// now runs work and what it returns at once: the tests' Async.
 func now(work func() func()) { work()() }
 
-// fakeCLI is a stand-in for the app's CLI that logs each command and
-// answers {}; ran is what it ran.
 func fakeCLI(t *testing.T) (cli.CLI, func() []string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -50,7 +47,6 @@ func newShell(t *testing.T) (*Shell, fyne.Window, func() []string) {
 	return s, w, ran
 }
 
-// buttons are the buttons under o, by text.
 func buttons(o fyne.CanvasObject) map[string]*widget.Button {
 	found := map[string]*widget.Button{}
 	var walk func(fyne.CanvasObject)
@@ -70,7 +66,6 @@ func buttons(o fyne.CanvasObject) map[string]*widget.Button {
 	return found
 }
 
-// texts are the canvas texts under o.
 func texts(o fyne.CanvasObject) []string {
 	var found []string
 	var walk func(fyne.CanvasObject)
@@ -90,8 +85,6 @@ func texts(o fyne.CanvasObject) []string {
 	return found
 }
 
-// Every screen the tray opens shows in the one window, in its section,
-// with the screen its window had.
 func TestEachScreenShowsInItsSection(t *testing.T) {
 	s, w, _ := newShell(t)
 	for _, c := range []struct {
@@ -115,14 +108,12 @@ func TestEachScreenShowsInItsSection(t *testing.T) {
 		if fmt.Sprintf("%T", s.Shown()) != fmt.Sprintf("%T", c.view) || s.State().Section() != c.section || w.Title() != c.title {
 			t.Errorf("%+v: %T in %s titled %q", c.w, s.Shown(), s.State().Section(), w.Title())
 		}
-		// Only what's open is kept: the screen and what it was opened from.
 		if len(s.views) != len(s.State().Open()) {
 			t.Errorf("%+v: %d screens kept", c.w, len(s.views))
 		}
 	}
 }
 
-// arrows are the bar's Back and Forward.
 func arrows(t *testing.T, s *Shell) (back, forward *widget.Button) {
 	t.Helper()
 	if len(s.bar.Objects) != 2 {
@@ -131,8 +122,6 @@ func arrows(t *testing.T, s *Shell) (back, forward *widget.Button) {
 	return s.bar.Objects[0].(*widget.Button), s.bar.Objects[1].(*widget.Button)
 }
 
-// A routine opened from the menu shows under Routines with Back to the
-// list; Back shows the list again, read already, and Forward the routine.
 func TestBackGoesToTheList(t *testing.T) {
 	s, w, ran := newShell(t)
 	s.Show(tray.Window{Kind: tray.RoutineWindow, Routine: "standup"})
@@ -155,13 +144,10 @@ func TestBackGoesToTheList(t *testing.T) {
 	}
 }
 
-// Back goes through every screen shown, across sections, and Forward
-// returns; Alt+Left and Alt+Right do the same. With nowhere to go, they
-// do nothing.
 func TestBackAndForwardGoThroughWhereTheWindowHasBeen(t *testing.T) {
 	s, w, _ := newShell(t)
 	s.Show(tray.Window{Kind: tray.SettingsWindow})
-	s.Back() // nowhere to go
+	s.Back()
 	if _, ok := s.Shown().(*ui.Settings); !ok {
 		t.Fatalf("showing %T", s.Shown())
 	}
@@ -184,14 +170,11 @@ func TestBackAndForwardGoThroughWhereTheWindowHasBeen(t *testing.T) {
 	if _, ok := s.Shown().(*ui.Hook); !ok || s.State().Section() != tray.HooksWindow {
 		t.Fatalf("showing %T in %s", s.Shown(), s.State().Section())
 	}
-	// Only the place shown is kept, not every one in the history.
 	if len(s.views) != len(s.State().Open()) {
 		t.Errorf("%d screens kept", len(s.views))
 	}
 }
 
-// Links inside the window stay in its section: Setup's routine to fix
-// opens on top of Setup; Back returns there.
 func TestLinksStayInTheSection(t *testing.T) {
 	s, _, _ := newShell(t)
 	s.Show(tray.Window{Kind: tray.SetupWindow})
@@ -199,14 +182,12 @@ func TestLinksStayInTheSection(t *testing.T) {
 	if s.State().Section() != tray.SetupWindow || s.State().BackTitle() != "Setup" {
 		t.Fatalf("%+v", s.State())
 	}
-	// Pushing a section's own screen (Settings) switches to it.
 	s.Push(tray.Window{Kind: tray.SettingsWindow})
 	if _, ok := s.Shown().(*ui.Settings); !ok || len(s.State().Path()) > 0 || s.State().BackTitle() != "standup" {
 		t.Fatalf("%T %+v", s.Shown(), s.State())
 	}
 }
 
-// A section chosen in the sidebar shows its own screen, marked there.
 func TestTheSidebarChoosesASection(t *testing.T) {
 	s, _, _ := newShell(t)
 	s.Show(tray.Window{Kind: tray.RoutineWindow, Routine: "standup"})
@@ -229,7 +210,6 @@ func TestTheSidebarChoosesASection(t *testing.T) {
 	}
 }
 
-// The sidebar is always shown: the bar holds only Back and Forward.
 func TestTheSidebarIsAlwaysShown(t *testing.T) {
 	s, _, _ := newShell(t)
 	s.Show(tray.Window{Kind: tray.RoutinesWindow})
@@ -239,8 +219,6 @@ func TestTheSidebarIsAlwaysShown(t *testing.T) {
 	}
 }
 
-// The sidebar says how many notifications wait, how many setup steps are
-// left, and when an update is there.
 func TestTheSidebarSaysWhatWaits(t *testing.T) {
 	s, _, _ := newShell(t)
 	s.Show(tray.Window{Kind: tray.SettingsWindow})
@@ -259,8 +237,6 @@ func TestTheSidebarSaysWhatWaits(t *testing.T) {
 	}
 }
 
-// A notification's run opens its routine on that run; a review opens it
-// on its Turn On review.
 func TestARunOrAReviewIsShown(t *testing.T) {
 	s, _, ran := newShell(t)
 	s.Show(tray.Window{Kind: tray.RoutineWindow, Routine: "standup", Run: "r-42"})
@@ -273,7 +249,6 @@ func TestARunOrAReviewIsShown(t *testing.T) {
 	}
 }
 
-// Shown again from outside, a screen is read again.
 func TestShowingAgainReadsAgain(t *testing.T) {
 	s, _, ran := newShell(t)
 	count := func() int {
@@ -292,9 +267,6 @@ func TestShowingAgainReadsAgain(t *testing.T) {
 	}
 }
 
-// Template Updates isn't a section: opened over a screen, closing it goes
-// back there; opened in a window of its own, closing it closes the window.
-// The window closing tells the screens open (Template Updates' Not now).
 func TestTemplateUpdatesClosesBackToWhereTheWindowWas(t *testing.T) {
 	s, w, _ := newShell(t)
 	s.Show(tray.Window{Kind: tray.HookWindow, Routine: "open-meet"})
@@ -309,7 +281,7 @@ func TestTemplateUpdatesClosesBackToWhereTheWindowWas(t *testing.T) {
 	if !ok {
 		t.Fatalf("showing %T", s.Shown())
 	}
-	u.NotNow() // nothing listed (the fake answers {}): it just closes
+	u.NotNow()
 	if s.State().Shown() != (nav.Destination{Kind: tray.HookWindow, Name: "open-meet"}) || w.Title() != "open-meet — Acme" {
 		t.Fatalf("back on %+v", s.State().Shown())
 	}
@@ -324,10 +296,6 @@ func TestTemplateUpdatesClosesBackToWhereTheWindowWas(t *testing.T) {
 	}
 }
 
-// A click on a notification in Notifications shows what it's about, as the
-// tray's click does: the routine or hook in its screen (on its run, if
-// any), a watcher's screen, opened on top of Notifications (Back goes to
-// it); Updates, Setup or Routines.
 func TestNotificationClicksOpenTheirScreens(t *testing.T) {
 	for click, want := range map[cli.ClickOutput]tray.Window{
 		{Action: "show-run", Routine: "standup", Run: "standup/r1"}:            {Kind: tray.RoutineWindow, Routine: "standup", Run: "standup/r1"},

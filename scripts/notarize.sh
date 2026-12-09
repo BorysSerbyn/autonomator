@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Notarizes a Developer ID-signed app with Apple and staples the ticket to it,
-# so it opens without Gatekeeper warnings, even offline.
-# Usage: notarize.sh <app>
-# Needs an App Store Connect API key: APPLE_API_KEY_PATH (the .p8 file),
-# APPLE_API_KEY_ID and APPLE_API_ISSUER_ID.
 set -euo pipefail
 app=${1:?usage: notarize.sh <app>}
 : "${APPLE_API_KEY_PATH:?}" "${APPLE_API_KEY_ID:?}" "${APPLE_API_ISSUER_ID:?}"

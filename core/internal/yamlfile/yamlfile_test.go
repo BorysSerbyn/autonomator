@@ -11,7 +11,6 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// Concurrent edits (parallel MCP tool calls, CLI and frontends) all land.
 func TestConcurrentEditsAllLand(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	_ = os.WriteFile(path, []byte("# keep me\nother: 1\n"), 0o600)

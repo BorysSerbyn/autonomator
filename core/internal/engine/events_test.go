@@ -28,9 +28,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
-// The package's own tests can't use enginetest: these add watchers and hooks
-// themselves.
-
 func writeExe(t *testing.T, dir, name, body string) {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
@@ -38,8 +35,6 @@ func writeExe(t *testing.T, dir, name, body string) {
 	}
 }
 
-// addWatcher adds and trusts a watcher whose executable ./watch is a shell
-// script.
 func addWatcher(t *testing.T, a *App, name, desc, body string) watchers.Watcher {
 	t.Helper()
 	src := t.TempDir()
@@ -58,8 +53,6 @@ func addWatcher(t *testing.T, a *App, name, desc, body string) watchers.Watcher 
 	return w
 }
 
-// addHook adds and trusts a hook from file (a hook.yaml whose ./act is a
-// shell script with body, or a .prompt file).
 func addHook(t *testing.T, a *App, name, file, source, body string) {
 	t.Helper()
 	src := t.TempDir()
@@ -85,11 +78,8 @@ func addHook(t *testing.T, a *App, name, file, source, body string) {
 	}
 }
 
-// recordingHook is a program hook that appends the event it gets on stdin
-// to got.jsonl in its folder.
 const recordingHook = "executable: ./act\nwrites: false\non: {watcher: cal, type: meeting.started}\n"
 
-// gotEvents are the IDs of the events the recording hook name got.
 func gotEvents(a *App, name string) []string {
 	b, _ := os.ReadFile(filepath.Join(a.Layout.HookData(name), "got.jsonl"))
 	var ids []string
@@ -112,7 +102,6 @@ func waitUntil(t *testing.T, what string, cond func() bool) {
 	t.Fatalf("timed out waiting for %s", what)
 }
 
-// testEvents is a's event side, its waits short.
 func testEvents(a *App) *events {
 	e := newEvents(a, func() (*App, error) { return a, nil })
 	e.runner.AwakePoll = 20 * time.Millisecond
@@ -125,15 +114,12 @@ func startEvents(t *testing.T, a *App) (*events, context.CancelFunc) {
 	return start(testEvents(a), a)
 }
 
-// start starts e's watchers.
 func start(e *events, a *App) (*events, context.CancelFunc) {
 	ctx, cancel := context.WithCancel(context.Background())
 	syncWatchers(ctx, e, a)
 	return e, func() { cancel(); e.stop() }
 }
 
-// failWatcher records that the watcher named name failed with err, as its
-// runner does.
 func failWatcher(t *testing.T, e *events, a *App, name string, err error) {
 	t.Helper()
 	st, lerr := watchers.LoadState(a.Layout.WatcherState())
@@ -147,12 +133,8 @@ func failWatcher(t *testing.T, e *events, a *App, name string, err error) {
 	e.runner.Load()
 }
 
-// A poll watcher's events reach the hooks listening for their type, each
-// once: its cursor and the IDs it has seen are kept across a restart.
 func TestPollWatcherFiresHooks(t *testing.T) {
 	a := testApp(t)
-	// It prints the same two events every time, and one naming the cursor
-	// it was given.
 	addWatcher(t, a, "cal", "executable: ./watch\nmode: poll\ninterval: 5s\n", `
 echo '{"id":"e1","type":"meeting.started","data":{"title":"Standup"}}'
 echo '{"id":"e2","type":"meeting.started"}'
@@ -176,7 +158,6 @@ echo '{"cursor":"c1"}'
 		t.Fatalf("the run's events: %+v", e.Events)
 	}
 
-	// After a restart (due to poll at once), only the event that's new runs.
 	st, err := watchers.LoadState(a.Layout.WatcherState())
 	if err != nil || st.Watchers["cal"].Cursor != "c1" {
 		t.Fatalf("state %+v %v", st, err)
@@ -192,7 +173,6 @@ echo '{"cursor":"c1"}'
 	if got := gotEvents(a, "open-meet"); !slices.Equal(got, []string{"e1", "e2", "given-", "given-c1"}) {
 		t.Fatalf("after a restart: %v", got)
 	}
-	// A watcher's run status: the hook is listed among hooks, not routines.
 	if err := a.SyncStatus(time.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -202,12 +182,8 @@ echo '{"cursor":"c1"}'
 	}
 }
 
-// A stream watcher's events reach hooks as it prints them; one that ends is
-// started again, and one that keeps failing makes its hooks' problem.
 func TestStreamWatcherFiresHooks(t *testing.T) {
 	a := testApp(t)
-	// It prints an event on its first two starts only, so once both are
-	// heard its error is never cleared again.
 	addWatcher(t, a, "cal", "executable: ./watch\nmode: stream\n", `
 n=$(($(cat starts 2>/dev/null || echo 0) + 1))
 echo $n > starts
@@ -229,8 +205,6 @@ exit 1
 	}
 }
 
-// An event older than the hook's staleness is dropped; a watcher isn't
-// polled in a maintenance wake.
 func TestStaleEventsAndDarkWake(t *testing.T) {
 	a := testApp(t)
 	addWatcher(t, a, "cal", "executable: ./watch\nmode: poll\ninterval: 5s\n", `
@@ -267,13 +241,13 @@ func TestRateLimitAndLoopPause(t *testing.T) {
 		ev := watchers.Event{ID: id, Type: "meeting.started", At: time.Now(), Watcher: "cal"}
 		submit(e, "open-meet", ev)
 	}
-	fire("1") // runs
-	fire("2") // past its rate: dropped
-	fire("3") // dropped
+	fire("1")
+	fire("2")
+	fire("3")
 	if got := gotEvents(a, "open-meet"); !slices.Equal(got, []string{"1"}) {
 		t.Fatalf("got %v", got)
 	}
-	fire("4") // a fourth in the hour: past three times its rate
+	fire("4")
 	x, _ := a.FindHook("open-meet")
 	c, _ := a.RunConfig(x)
 	if c.Enabled {
@@ -287,7 +261,6 @@ func TestRateLimitAndLoopPause(t *testing.T) {
 	if got := gotEvents(a, "open-meet"); len(got) != 1 {
 		t.Fatalf("it ran again: %v", got)
 	}
-	// I'm told, on the hook's page.
 	f, err := notifications.Load(a.Layout.Notifications())
 	if err != nil || len(f.Notifications) != 1 || !f.Notifications[0].Hook || f.Notifications[0].Routine != "open-meet" {
 		t.Fatalf("notifications %+v %v", f, err)
@@ -299,8 +272,6 @@ func submit(e *events, name string, evs ...watchers.Event) {
 	e.disp.Wait()
 }
 
-// fakeModel is a model backend for an LLM hook: its first run waits for
-// gate; it records each job.
 type fakeModel struct {
 	gate chan struct{}
 	mu   sync.Mutex
@@ -329,7 +300,6 @@ func (f *fakeModel) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 	return &llm.Output{Text: "ok"}, nil
 }
 
-// modelBackend is claude-code, ready, running with m.
 type modelBackend struct {
 	llm.Backend
 	m llm.Runner
@@ -350,8 +320,6 @@ func useModel(t *testing.T, a *App, m llm.Runner) {
 	}
 }
 
-// An LLM hook that batches gets, in one run, every event that came while
-// its previous run went on.
 func TestBatching(t *testing.T) {
 	a := testApp(t)
 	m := &fakeModel{gate: make(chan struct{})}
@@ -390,8 +358,6 @@ func TestBatching(t *testing.T) {
 	}
 }
 
-// A hook whose run can't start (it doesn't load when its turn comes)
-// records a failed run: its event is already handled.
 func TestHookThatCantStartRecordsFailure(t *testing.T) {
 	a := testApp(t)
 	addWatcher(t, a, "cal", "executable: ./watch\nmode: stream\n", "exec sleep 30\n")
@@ -404,8 +370,6 @@ func TestHookThatCantStartRecordsFailure(t *testing.T) {
 	}
 }
 
-// Every occurrence that isn't run is recorded as missed, once, whether runs
-// stand alone or supersede.
 func TestMissedRecordedOnce(t *testing.T) {
 	a := testApp(t)
 	addWatcher(t, a, "cal", "executable: ./watch\nmode: stream\n", "exec sleep 30\n")

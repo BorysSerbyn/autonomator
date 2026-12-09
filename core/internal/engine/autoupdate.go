@@ -10,27 +10,16 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/update"
 )
 
-// autoUpdater is the scheduler's part in updates: on each pass it checks
-// for a newer release when it's time (every update.CheckEvery), and, while
-// automatic updates are on, starts installing it as soon as no routine or
-// hook is running (update.Decide). The install runs detached, as one started from the menu
-// does, and restarts the scheduler when it's done.
 type autoUpdater struct {
-	// checking is true while a check runs (in the background: it reaches
-	// the network).
 	checking atomic.Bool
 }
 
-// autoUpdates is whether the scheduler updates the app (tests turn it off:
-// they never reach GitHub or install).
 var autoUpdates = true
 
-// checkTimeout bounds a check the scheduler starts.
 const checkTimeout = 2 * time.Minute
 
 func newAutoUpdater() *autoUpdater { return &autoUpdater{} }
 
-// pass does what automatic updates call for now.
 func (u *autoUpdater) pass(ctx context.Context, a *App, now time.Time) {
 	if !autoUpdates {
 		return
@@ -73,9 +62,6 @@ func (u *autoUpdater) pass(ctx context.Context, a *App, now time.Time) {
 	}
 }
 
-// decideAuto is update.Decide with what the app knows now: the setting,
-// whether this install can be updated, whether one is installing, and
-// what's running, from run status.
 func (a *App) decideAuto(st update.AutoState, now time.Time) update.AutoPlan {
 	f := update.Facts{
 		Now: now, Current: product.Version, Blocked: autoBlocked(),
@@ -92,10 +78,6 @@ func (a *App) decideAuto(st update.AutoState, now time.Time) update.AutoPlan {
 	return update.Decide(st, f)
 }
 
-// running is what's running, in words ("" when nothing is): a routine's or
-// hook's run in progress. A run stuck past its deadline isn't running any
-// more; one waiting its turn hasn't started (it runs once the scheduler is
-// back).
 func running(s *runstatus.Status, now time.Time) string {
 	for _, list := range [][]runstatus.Routine{s.Routines, s.Hooks} {
 		for _, r := range list {

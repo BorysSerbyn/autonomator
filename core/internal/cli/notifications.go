@@ -18,35 +18,16 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 )
 
-// The core records the app's own notifications; frontends deliver them (see package notifications).
-
-// ClickOutput is `notifications open --json`: what clicking a notification
-// shows. The frontend shows it; the core opens nothing.
 type ClickOutput struct {
 	Notification string `json:"notification"`
-	// Action is what to show: open-url (the notification has a link: open
-	// URL with the system's default handler), show-run (it's about a routine
-	// or hook: its window, on its run if there's one), show-watcher (about a
-	// watcher: its window), show-updates (about an update: the
-	// app's updates, its window's Updates), show-setup (about setup having
-	// steps left: its window's Setup) or show-app (about the app itself: the
-	// app).
-	Action string `json:"action" jsonschema:"enum=open-url,enum=show-run,enum=show-watcher,enum=show-updates,enum=show-setup,enum=show-app"`
-	// URL, for open-url: an http or https link.
-	URL string `json:"url,omitempty"`
-	// Routine and Run, for show-run.
-	Routine string `json:"routine,omitempty"`
-	Run     string `json:"run,omitempty"`
-	// Hook is true when Routine names a hook: show the hook's window.
-	Hook bool `json:"hook,omitempty"`
-	// Gaps is true, with show-run, when it's about its gaps (a catch-up's
-	// end): show its window on its gaps.
-	Gaps bool `json:"gaps,omitempty"`
-	// Watcher, for show-watcher.
-	Watcher string `json:"watcher,omitempty"`
-	// Acknowledged is true when the click acknowledged it: it was waiting
-	// for me to acknowledge it, and no longer is.
-	Acknowledged bool `json:"acknowledged,omitempty"`
+	Action       string `json:"action" jsonschema:"enum=open-url,enum=show-run,enum=show-watcher,enum=show-updates,enum=show-setup,enum=show-app" desc:"Action is what to show: open-url (the notification has a link: open\nURL with the system's default handler), show-run (it's about a routine\nor hook: its window, on its run if there's one), show-watcher (about a\nwatcher: its window), show-updates (about an update: the\napp's updates, its window's Updates), show-setup (about setup having\nsteps left: its window's Setup) or show-app (about the app itself: the\napp)."`
+	URL          string `json:"url,omitempty" desc:"URL, for open-url: an http or https link."`
+	Routine      string `json:"routine,omitempty" desc:"Routine and Run, for show-run."`
+	Run          string `json:"run,omitempty"`
+	Hook         bool   `json:"hook,omitempty" desc:"Hook is true when Routine names a hook: show the hook's window."`
+	Gaps         bool   `json:"gaps,omitempty" desc:"Gaps is true, with show-run, when it's about its gaps (a catch-up's\nend): show its window on its gaps."`
+	Watcher      string `json:"watcher,omitempty" desc:"Watcher, for show-watcher."`
+	Acknowledged bool   `json:"acknowledged,omitempty" desc:"Acknowledged is true when the click acknowledged it: it was waiting\nfor me to acknowledge it, and no longer is."`
 }
 
 func newNotificationsCmd() *cobra.Command {
@@ -200,8 +181,6 @@ func click(n notifications.Notification, acked bool) ClickOutput {
 	return out
 }
 
-// AckOutput is `notifications ack --json`: the notifications acknowledged
-// (none for ones acknowledged already).
 type AckOutput struct {
 	Acknowledged []notifications.Notification `json:"acknowledged"`
 }

@@ -14,7 +14,6 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// fakeCLI is an agent CLI that echoes its stdin; Command checks the tool server.
 type fakeCLI struct {
 	t       *testing.T
 	run     CLIRun
@@ -26,7 +25,6 @@ func (*fakeCLI) Name() string { return "fake" }
 
 func (f *fakeCLI) Command(ctx context.Context, r CLIRun) (*exec.Cmd, error) {
 	f.run = r
-	// The tools are reachable with the token, and only with it.
 	client := sdk.NewClient(&sdk.Implementation{Name: "fake"}, nil)
 	authed := &http.Client{Transport: bearer{r.MCP.Token}}
 	s, err := client.Connect(ctx, &sdk.StreamableClientTransport{Endpoint: r.MCP.URL, HTTPClient: authed}, nil)
@@ -91,15 +89,12 @@ func TestCLIGivesToolsWhatTheyNeed(t *testing.T) {
 	}
 }
 
-// hangingCLI is an agent CLI that leaves a process holding its output.
 type hangingCLI struct{ fakeCLI }
 
 func (*hangingCLI) Command(ctx context.Context, _ CLIRun) (*exec.Cmd, error) {
 	return exec.CommandContext(ctx, "/bin/sh", "-c", "sleep 60 & wait"), nil
 }
 
-// A run that's stopped ends once its CLI is killed, even with something it
-// started still holding its output (an MCP server, a tool's command).
 func TestAStoppedCLIRunEndsDespiteWhatItStarted(t *testing.T) {
 	orig := cliWaitDelay
 	cliWaitDelay = 200 * time.Millisecond

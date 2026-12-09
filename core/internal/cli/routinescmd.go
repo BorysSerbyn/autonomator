@@ -20,107 +20,55 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/signin"
 )
 
-// RoutineInfo is one row of `routines list --json`: a routine of either kind
-// with its effective settings (file values overridden by settings). A
-// program's row has kind program and its program section; what only an LLM
-// routine has is empty for it (no servers, tools or built-in tools).
 type RoutineInfo struct {
-	Name        string                `json:"name"`
-	Remote      string                `json:"remote,omitempty"`
-	RemoteState runstatus.RemoteState `json:"remoteState,omitempty" jsonschema:"enum=connected,enum=unreachable,enum=incompatible"`
-	// Kind is program for a program; absent for an LLM routine (llm).
-	Kind string `json:"kind,omitempty" jsonschema:"enum=llm,enum=program"`
-	// Path is its file: an LLM routine's .prompt file, a program's
-	// description file (in the app's copy).
-	Path string `json:"path"`
-	// Description is what its file says it does.
-	Description string   `json:"description,omitempty"`
-	Servers     []string `json:"servers"`
-	Tools       []string `json:"tools"`
-	// Model is the routine's model as written in its file (empty: the backend's default).
-	Model   string `json:"model,omitempty"`
-	Enabled bool   `json:"enabled"`
-	// Schedule is the cron schedule; absent for routines run only by hand.
-	Schedule string `json:"schedule,omitempty"`
-	// ScheduleText is the schedule in plain words ("At 09:20, Monday through Friday").
-	ScheduleText string `json:"scheduleText,omitempty"`
-	Staleness    string `json:"staleness,omitempty"`
-	Timeout      string `json:"timeout"`
-	// EachRun is how its runs relate: supersedes-previous (a run that works
-	// makes earlier failures irrelevant) or stands-alone (each run's result
-	// is its own: one that didn't succeed is a gap); absent from an older core.
-	EachRun string `json:"eachRun,omitempty" jsonschema:"enum=supersedes-previous,enum=stands-alone"`
-	// CatchUpWindow is how far back an occurrence can be a gap (stands-alone only).
-	CatchUpWindow string `json:"catchUpWindow,omitempty"`
-	// Gaps is how many gaps it has (stands-alone only), as run status has them.
-	Gaps int `json:"gaps,omitempty"`
-	// CatchingUp is its catch-up while one runs, as run status has it.
-	CatchingUp *runstatus.CatchingUp `json:"catchingUp,omitempty"`
-	// Effort is the routine's effort setting ("default" leaves it to the
-	// backend); empty for a program.
-	Effort string `json:"effort"`
-	// Folder is where its runs work (absent: a temporary folder; a
-	// program's data folder); frontends can filter routines by it.
-	Folder string `json:"folder,omitempty"`
-	// Session is "save" when runs keep their agent CLI session, else
-	// "discard"; empty for a program.
-	Session string `json:"session"`
-	// BuiltinTools are the agent CLI built-in tools its runs may use.
-	BuiltinTools []string `json:"builtinTools"`
-	// Trusted is whether it may run for real (what it can reach is what I
-	// trusted); Untrusted says why not.
-	Trusted   bool   `json:"trusted"`
-	Untrusted string `json:"untrusted,omitempty"`
-	// TurnOn is true while turning it on (`routines trust <name> --yes
-	// --resume`) has something to do: it isn't trusted, or it's paused with
-	// a schedule. Frontends offer Turn On… while it is.
-	TurnOn bool `json:"turnOn,omitempty"`
-	// AgentModel and AgentEffort are the model and effort as the configured
-	// backend's agent CLI takes them (claude --model/--effort; codex --model and
-	// model_reasoning_effort), worked out by the core so frontends never
-	// translate; empty means the CLI's default.
-	AgentModel  string `json:"agentModel,omitempty"`
-	AgentEffort string `json:"agentEffort,omitempty"`
-	// Next is the next scheduled run (absent when disabled or manual-only).
-	Next *time.Time `json:"next,omitempty"`
-	// LastRun is the latest outcome from run status.
-	LastRun *runstatus.Run `json:"lastRun,omitempty"`
-	// Health and Summary are its own verdict and its state in a few words,
-	// as run status has them (a remote's, as its last status had them).
-	Health  runstatus.Health `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none"`
-	Summary string           `json:"summary,omitempty"`
-	// Running is true while a run of it is going, as run status has it
-	// (never on a remote that isn't connected).
-	Running bool `json:"running,omitempty"`
-	// Actions are what this core takes on it now (sign-in: `auth login <name> --kind program`).
-	Actions []string `json:"actions,omitempty" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=catch-up,enum=dismiss,enum=edit,enum=delete"`
-	// Program is a program's own: what runs and with what.
-	Program *ProgramInfo `json:"program,omitempty"`
-	// Permissions are what the OS must allow it before it can work: its plugins' for an
-	// LLM routine, its own for a program (what declares each, and what the scheduler last found); absent when none.
-	Permissions []engine.PermissionNeed `json:"permissions,omitempty"`
+	Name          string                  `json:"name"`
+	Remote        string                  `json:"remote,omitempty"`
+	RemoteState   runstatus.RemoteState   `json:"remoteState,omitempty" jsonschema:"enum=connected,enum=unreachable,enum=incompatible"`
+	Kind          string                  `json:"kind,omitempty" jsonschema:"enum=llm,enum=program" desc:"Kind is program for a program; absent for an LLM routine (llm)."`
+	Path          string                  `json:"path" desc:"Path is its file: an LLM routine's .prompt file, a program's\ndescription file (in the app's copy)."`
+	Description   string                  `json:"description,omitempty" desc:"Description is what its file says it does."`
+	Servers       []string                `json:"servers"`
+	Tools         []string                `json:"tools"`
+	Model         string                  `json:"model,omitempty" desc:"Model is the routine's model as written in its file (empty: the backend's default)."`
+	Enabled       bool                    `json:"enabled"`
+	Schedule      string                  `json:"schedule,omitempty" desc:"Schedule is the cron schedule; absent for routines run only by hand."`
+	ScheduleText  string                  `json:"scheduleText,omitempty" desc:"ScheduleText is the schedule in plain words (\"At 09:20, Monday through Friday\")."`
+	Staleness     string                  `json:"staleness,omitempty"`
+	Timeout       string                  `json:"timeout"`
+	EachRun       string                  `json:"eachRun,omitempty" jsonschema:"enum=supersedes-previous,enum=stands-alone" desc:"EachRun is how its runs relate: supersedes-previous (a run that works\nmakes earlier failures irrelevant) or stands-alone (each run's result\nis its own: one that didn't succeed is a gap); absent from an older core."`
+	CatchUpWindow string                  `json:"catchUpWindow,omitempty" desc:"CatchUpWindow is how far back an occurrence can be a gap (stands-alone only)."`
+	Gaps          int                     `json:"gaps,omitempty" desc:"Gaps is how many gaps it has (stands-alone only), as run status has them."`
+	CatchingUp    *runstatus.CatchingUp   `json:"catchingUp,omitempty" desc:"CatchingUp is its catch-up while one runs, as run status has it."`
+	Effort        string                  `json:"effort" desc:"Effort is the routine's effort setting (\"default\" leaves it to the\nbackend); empty for a program."`
+	Folder        string                  `json:"folder,omitempty" desc:"Folder is where its runs work (absent: a temporary folder; a\nprogram's data folder); frontends can filter routines by it."`
+	Session       string                  `json:"session" desc:"Session is \"save\" when runs keep their agent CLI session, else\n\"discard\"; empty for a program."`
+	BuiltinTools  []string                `json:"builtinTools" desc:"BuiltinTools are the agent CLI built-in tools its runs may use."`
+	Trusted       bool                    `json:"trusted" desc:"Trusted is whether it may run for real (what it can reach is what I\ntrusted); Untrusted says why not."`
+	Untrusted     string                  `json:"untrusted,omitempty"`
+	TurnOn        bool                    "json:\"turnOn,omitempty\" desc:\"TurnOn is true while turning it on (`routines trust <name> --yes\\n--resume`) has something to do: it isn't trusted, or it's paused with\\na schedule. Frontends offer Turn On… while it is.\""
+	AgentModel    string                  `json:"agentModel,omitempty" desc:"AgentModel and AgentEffort are the model and effort as the configured\nbackend's agent CLI takes them (claude --model/--effort; codex --model and\nmodel_reasoning_effort), worked out by the core so frontends never\ntranslate; empty means the CLI's default."`
+	AgentEffort   string                  `json:"agentEffort,omitempty"`
+	Next          *time.Time              `json:"next,omitempty" desc:"Next is the next scheduled run (absent when disabled or manual-only)."`
+	LastRun       *runstatus.Run          `json:"lastRun,omitempty" desc:"LastRun is the latest outcome from run status."`
+	Health        runstatus.Health        `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health and Summary are its own verdict and its state in a few words,\nas run status has them (a remote's, as its last status had them)."`
+	Summary       string                  `json:"summary,omitempty"`
+	Running       bool                    `json:"running,omitempty" desc:"Running is true while a run of it is going, as run status has it\n(never on a remote that isn't connected)."`
+	Actions       []string                "json:\"actions,omitempty\" jsonschema:\"enum=run,enum=dry-run,enum=stop,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=catch-up,enum=dismiss,enum=edit,enum=delete\" desc:\"Actions are what this core takes on it now (sign-in: `auth login <name> --kind program`).\""
+	Program       *ProgramInfo            `json:"program,omitempty" desc:"Program is a program's own: what runs and with what."`
+	Permissions   []engine.PermissionNeed `json:"permissions,omitempty" desc:"Permissions are what the OS must allow it before it can work: its plugins' for an\nLLM routine, its own for a program (what declares each, and what the scheduler last found); absent when none."`
 }
 
-// ProgramInfo is a program's section of its routine row: the copy of its
-// executable the app runs, and what its description file declares.
 type ProgramInfo struct {
-	// Executable is the app's copy, the one that runs.
-	Executable string `json:"executable"`
-	// Checksum is the executable's SHA-256 (trust is keyed to it).
-	Checksum string   `json:"checksum,omitempty"`
-	Args     []string `json:"args"`
-	// Writes is whether it can change anything: a dry run passes it
-	// --dry-run; one that doesn't write runs as it is.
-	Writes  bool            `json:"writes"`
-	Secrets []ProgramSecret `json:"secrets"`
+	Executable string          `json:"executable" desc:"Executable is the app's copy, the one that runs."`
+	Checksum   string          `json:"checksum,omitempty" desc:"Checksum is the executable's SHA-256 (trust is keyed to it)."`
+	Args       []string        `json:"args"`
+	Writes     bool            `json:"writes" desc:"Writes is whether it can change anything: a dry run passes it\n--dry-run; one that doesn't write runs as it is."`
+	Secrets    []ProgramSecret `json:"secrets"`
 }
 
-// ProgramSecret is a secret a program declares, and whether it's stored
-// (`auth login <program>` stores it).
 type ProgramSecret struct {
-	Name string `json:"name"`
-	// Env is the environment variable it's passed as.
-	Env    string `json:"env"`
+	Name   string `json:"name"`
+	Env    string `json:"env" desc:"Env is the environment variable it's passed as."`
 	Stored bool   `json:"stored"`
 }
 
@@ -210,8 +158,6 @@ func newRoutinesCmd() *cobra.Command {
 	return cmd
 }
 
-// listedKinds are the kinds --kind names: llm or program, and every kind
-// when none is given (or all, as cores before both were listed ask).
 func listedKinds(kind string) ([]engine.Kind, error) {
 	if kind == "" || kind == "all" {
 		return engine.Kinds, nil
@@ -223,8 +169,6 @@ func listedKinds(kind string) ([]engine.Kind, error) {
 	return []engine.Kind{k}, nil
 }
 
-// routineInfo is a routine of either kind with its effective settings and
-// last run; problems with its settings are warned about, not fatal.
 func routineInfo(cmd *cobra.Command, a *engine.App, b llm.Backend, status *runstatus.Status, x *engine.Hook, now time.Time) RoutineInfo {
 	rd := a.Assess(x)
 	c := rd.Config
@@ -260,7 +204,6 @@ func routineInfo(cmd *cobra.Command, a *engine.App, b llm.Backend, status *runst
 	if c.StandsAlone {
 		row.Gaps, row.CatchingUp = e.Gaps, e.CatchingUp
 	}
-	// What only one kind has.
 	if r := x.Prompt(); r != nil {
 		llmInfo(cmd, a, b, *r, &row)
 	}
@@ -271,8 +214,6 @@ func routineInfo(cmd *cobra.Command, a *engine.App, b llm.Backend, status *runst
 	return row
 }
 
-// llmInfo adds what an LLM routine has: its servers, tools and model, and
-// the settings the model backend takes.
 func llmInfo(cmd *cobra.Command, a *engine.App, b llm.Backend, r routines.Routine, row *RoutineInfo) {
 	row.Servers, row.Tools, row.Model = r.Servers, r.Tools, r.Model
 	row.Session = "discard"
@@ -300,7 +241,6 @@ func llmInfo(cmd *cobra.Command, a *engine.App, b llm.Backend, r routines.Routin
 	}
 }
 
-// programInfo is a program's own section.
 func programInfo(a *engine.App, p programs.Program) *ProgramInfo {
 	info := &ProgramInfo{Executable: p.Executable, Args: p.Args, Writes: p.Writes, Secrets: []ProgramSecret{}}
 	if info.Args == nil {
@@ -314,15 +254,12 @@ func programInfo(a *engine.App, p programs.Program) *ProgramInfo {
 	return info
 }
 
-// warnBroken reports routines that couldn't be loaded (they're skipped).
 func warnBroken(cmd *cobra.Command, broken []engine.Broken) {
 	for _, b := range broken {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: skipping %v\n", b)
 	}
 }
 
-// eachRunOf is each-run and, for runs that stand alone, the catch-up
-// window, as rows have them.
 func eachRunOf(c engine.RunConfig) (eachRun, window string) {
 	if !c.StandsAlone {
 		return settings.EachRunSupersedes, ""
@@ -330,7 +267,6 @@ func eachRunOf(c engine.RunConfig) (eachRun, window string) {
 	return settings.EachRunStandsAlone, settings.DurationText(c.CatchUpWindow)
 }
 
-// eachRunText is each-run in words, for show.
 func eachRunText(eachRun, window string) string {
 	if eachRun == settings.EachRunStandsAlone {
 		return "stands on its own (gaps within " + window + ")"
