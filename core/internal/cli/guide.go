@@ -425,18 +425,18 @@ func backendsTable() (GuideTable, error) {
 		if !ok {
 			return t, fmt.Errorf("no backend %q", name)
 		}
-		models := make([]string, len(b.ModelProviders()))
-		for i, p := range b.ModelProviders() {
+		models := make([]string, len(b.Info().ModelProviders))
+		for i, p := range b.Info().ModelProviders {
 			models[i] = p + "/<model>"
 		}
 		builtins := "none"
-		if b.Builtins() != nil {
+		if b.Info().Builtins != nil {
 			builtins = "the ones listed below"
-			if b.Builtins().Open {
+			if b.Info().Builtins.Open {
 				builtins = "any of its tool names; common ones below"
 			}
 		}
-		t.Rows = append(t.Rows, []string{name, strings.Join(models, ", "), b.DefaultModel(), builtins, def.EnumHelp[name]})
+		t.Rows = append(t.Rows, []string{name, strings.Join(models, ", "), b.Info().DefaultModel, builtins, def.EnumHelp[name]})
 	}
 	return t, nil
 }
@@ -450,10 +450,10 @@ func builtinsTable() (GuideTable, error) {
 	t := GuideTable{ID: "builtins", Columns: []string{"Tool", "Backend", "Dry runs", "Allows"}}
 	for _, name := range def.Enum {
 		b, ok := registry.Get(name, llm.Env{})
-		if !ok || b.Builtins() == nil {
+		if !ok || b.Info().Builtins == nil {
 			continue
 		}
-		for _, tool := range b.Builtins().Tools {
+		for _, tool := range b.Info().Builtins.Tools {
 			dry := "dropped"
 			if tool.ReadOnly {
 				dry = "kept"

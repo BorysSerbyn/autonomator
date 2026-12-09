@@ -6,7 +6,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm/codex"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
@@ -61,7 +60,7 @@ func newMCPConnectCmd() *cobra.Command {
 			for _, c := range connected {
 				out.Clients = append(out.Clients, MCPClient{Name: c.Name, Already: c.Already})
 				out.Already = out.Already && c.Already
-				texts = append(texts, connectedText(c.Name, c.Already, command))
+				texts = append(texts, connectedText(c, command))
 			}
 			return emit(cmd, out, strings.Join(texts, "\n"))
 		},
@@ -70,14 +69,10 @@ func newMCPConnectCmd() *cobra.Command {
 	return cmd
 }
 
-// connectedText says an agent CLI (by its backend's name) has the app's MCP server.
-func connectedText(backend string, already bool, command []string) string {
-	cli, note := "Claude Code", "/mcp lists it; a running session needs a restart"
-	if backend == codex.Name {
-		cli, note = "Codex", "a new session lists its tools"
+// connectedText says an agent CLI has the app's MCP server.
+func connectedText(c registry.Connected, command []string) string {
+	if c.Already {
+		return c.CLI + " already has " + product.Command + "'s MCP server."
 	}
-	if already {
-		return cli + " already has " + product.Command + "'s MCP server."
-	}
-	return "Connected: " + cli + " runs `" + strings.Join(command, " ") + "` for its " + product.Command + " MCP server (" + note + ")."
+	return "Connected: " + c.CLI + " runs `" + strings.Join(command, " ") + "` for its " + product.Command + " MCP server (" + c.Note + ")."
 }

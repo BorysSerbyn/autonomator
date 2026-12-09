@@ -10,7 +10,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
@@ -33,7 +32,10 @@ var Run = func(ctx context.Context, path string, args ...string) error {
 }
 
 // backend is the claude-code backend: Claude Code on the Claude plan.
-type backend struct{ env llm.Env }
+type backend struct {
+	llm.Unsupported
+	env llm.Env
+}
 
 // New is the claude-code backend on e.
 func New(e llm.Env) llm.Backend { return &backend{env: e} }
@@ -50,7 +52,7 @@ func (b *backend) claudeCode() (*ClaudeCode, error) {
 	if err != nil {
 		return nil, err
 	}
-	token, _, err := secrets.Lookup(b.env.Secrets, TokenKey)
+	token, err := b.Keys()[0].Stored(b.env.Secrets)
 	if err != nil {
 		return nil, fmt.Errorf("can't read the Claude Code token: %w", err)
 	}
@@ -67,16 +69,12 @@ func (b *backend) New() (llm.Runner, error) {
 	return &llm.CLI{Tool: cc}, nil
 }
 
-func (*backend) Experimental() bool                              { return false }
-func (*backend) Settings() []string                              { return nil }
-func (*backend) ModelProviders() []string                        { return []string{llm.AnthropicProvider} }
-func (*backend) DefaultModel() string                            { return "Claude Code's default" }
-func (*backend) AgentModel(model string) (string, error)         { return ClaudeModel(model) }
-func (*backend) Builtins() *llm.BuiltinSet                       { return NewestClaudeCode().Builtins() }
-func (*backend) CheckBuiltins(names []string) error              { return CheckClaudeBuiltins(names) }
-func (*backend) ModelProblem(string) *llm.Problem                { return nil }
-func (*backend) ReachModel(context.Context, string) *llm.Problem { return nil }
-func (*backend) Usage() string                                   { return usage.KindPlan }
+func (*backend) Info() llm.Info {
+	return llm.Info{ModelProviders: []string{llm.AnthropicProvider}, DefaultModel: "Claude Code's default", Builtins: NewestClaudeCode().Builtins()}
+}
+func (*backend) AgentModel(model string) (string, error) { return ClaudeModel(model) }
+func (*backend) CheckBuiltins(names []string) error      { return CheckClaudeBuiltins(names) }
+func (*backend) Usage() string                           { return usage.KindPlan }
 
 func (b *backend) Ready() (string, string) {
 	if _, _, err := b.find(); err != nil {
@@ -98,41 +96,22 @@ func (*backend) Keys() []llm.Key {
 	return []llm.Key{{Name: Name, Kind: "token", Key: TokenKey, Label: "the token printed by `claude setup-token`", Optional: true}}
 }
 
-func (b *backend) MCPProblem(ctx context.Context) (string, bool, error) {
+func (b *backend) MCP() (llm.MCPConfig, bool) {
 	path, protocol, err := b.find()
-	if err != nil {
-		return "", false, nil
-	}
-	problem, err := mcpConfig(path, protocol, product.Command).Problem(ctx)
-	return problem, true, err
-}
-
-func (b *backend) ConnectMCP(ctx context.Context, command []string) (bool, bool, error) {
-	path, protocol, err := b.find()
-	if err != nil {
-		return false, false, nil
-	}
-	already, err := mcpConfig(path, protocol, product.Command).Connect(ctx, command)
-	return already, true, err
+	return mcpConfig(path, protocol, product.Command), err == nil
 }
 
 // mcpConfig is Claude Code's user-scope MCP servers, and the one named name.
 func mcpConfig(path string, p Protocol, name string) llm.MCPConfig {
 	return llm.MCPConfig{
 		Name: name, CLI: "Claude Code", Command: "claude", Missing: "/mcp doesn't list it",
+		Lists: "/mcp lists it in every folder", Note: "/mcp lists it; a running session needs a restart",
 		Server: func(context.Context) (llm.MCPServer, bool, error) { return p.MCPServer(name) },
 		Remove: func(ctx context.Context) error { return Run(ctx, path, p.MCPRemoveArgs(name)...) },
 		Add: func(ctx context.Context, command []string) error {
 			return Run(ctx, path, p.MCPAddArgs(name, command)...)
 		},
 	}
-}
-
-// ClaudeMCPProblem says why Claude Code (through p) doesn't have the app's
-// MCP server, registered as name, "" when it has: none is registered, or one
-// whose command is gone.
-func ClaudeMCPProblem(p Protocol, name string) (string, error) {
-	return mcpConfig("", p, name).Problem(context.Background())
 }
 
 // StatusLine is where the installed Claude Code keeps its status line; the

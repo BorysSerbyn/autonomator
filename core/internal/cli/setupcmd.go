@@ -174,7 +174,10 @@ func setupBackend(cmd *cobra.Command, a *engine.App, p *prompt, self func(...str
 	if st, ok, err := a.MCPStep(); err != nil {
 		return err
 	} else if ok && !st.Done {
-		fmt.Fprintln(w, "  Connecting Claude Code to "+product.Command+"'s MCP server:")
+		if backend, err := a.Backend(); err == nil {
+			c, _ := backend.MCP()
+			fmt.Fprintln(w, "  Connecting "+c.CLI+" to "+product.Command+"'s MCP server:")
+		}
 		self("mcp", "connect")
 	}
 	return nil

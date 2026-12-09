@@ -65,15 +65,12 @@ func Select(e llm.Env) (llm.Backend, error) {
 	return b, nil
 }
 
-// Key is the key a sign-in name names that no backend's Keys has (the api
-// backend's former names).
-func Key(name string) (llm.Key, bool) { return api.KeyNamed(name) }
-
-// Connected is an agent CLI that has the app's MCP server, by its backend's
-// name; Already is true when it had it.
+// Connected is an agent CLI that has the app's MCP server, by its
+// backend's name, with what its MCPConfig says of it; Already is true when
+// it had it.
 type Connected struct {
-	Name    string
-	Already bool
+	Name, CLI, Note string
+	Already         bool
 }
 
 // ConnectMCP gives every agent CLI installed the app's MCP server, run by
@@ -82,13 +79,16 @@ func ConnectMCP(ctx context.Context, e llm.Env, command []string) ([]Connected, 
 	out := []Connected{}
 	var errs []error
 	for _, b := range All(e) {
-		already, ok, err := b.ConnectMCP(ctx, command)
-		switch {
-		case err != nil:
-			errs = append(errs, err)
-		case ok:
-			out = append(out, Connected{Name: b.Name(), Already: already})
+		c, ok := b.MCP()
+		if !ok {
+			continue
 		}
+		already, err := c.Connect(ctx, command)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		out = append(out, Connected{Name: b.Name(), CLI: c.CLI, Note: c.Note, Already: already})
 	}
 	if len(errs) > 0 {
 		return out, errors.Join(errs...)

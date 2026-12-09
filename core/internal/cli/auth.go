@@ -9,7 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm/codex"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
@@ -67,8 +67,8 @@ type loginUI interface {
 // still to do outside the app first, a local server's pairing, each secret
 // it asks for, then a remote server's OAuth sign-in.
 func login(ctx context.Context, a *engine.App, name, kind string, ui loginUI) error {
-	if name == codex.Name {
-		return errors.New("the codex backend uses Codex's own sign-in: run `" + codex.NewestCodex().LoginCommand() + "` in a terminal")
+	if b, ok := registry.Get(name, a.LLMEnv()); ok && len(b.Keys()) > 0 && b.Keys()[0].Elsewhere != "" {
+		return errors.New(b.Keys()[0].Elsewhere)
 	}
 	if kinds := a.SignInKinds(name); kind == "" && len(kinds) > 1 {
 		return fmt.Errorf("%s names more than one sign-in: say which with --kind (%s)", name, strings.Join(kinds, ", "))

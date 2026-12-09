@@ -45,14 +45,20 @@ func MCPServeCommand() ([]string, error) {
 // server in it, registered as Name (the app's command).
 type MCPConfig struct {
 	Name string
-	// CLI is the agent CLI in words ("Claude Code"), Command its command;
-	// Missing says what not having the app's server means.
-	CLI, Command, Missing string
+	// CLI is the agent CLI in words ("Claude Code"), Command its command.
+	CLI, Command string
+	// Missing says what not having the app's server means; Lists what
+	// having it does, in every folder; Note what connecting it does.
+	Missing, Lists, Note string
 	// Server reads the app's server; ok is false when there's none.
 	Server func(ctx context.Context) (s MCPServer, ok bool, err error)
 	// Remove and Add take the app's server out, and put it in, run by command.
 	Remove func(ctx context.Context) error
 	Add    func(ctx context.Context, command []string) error
+	// Cache, for a CLI whose servers are read by running it, keeps Check's
+	// answer a minute for the CLI at Path (run status asks every pass).
+	Cache *Cache
+	Path  string
 }
 
 // Problem says why the CLI doesn't have the app's MCP server, "" when it
@@ -63,6 +69,19 @@ func (c MCPConfig) Problem(ctx context.Context) (string, error) {
 		return "", err
 	}
 	return c.problem(s, ok), nil
+}
+
+// Check is Problem as setup asks it: kept a minute in Cache, when there's
+// one, and then servers that can't be read are the problem, said.
+func (c MCPConfig) Check(ctx context.Context) (string, error) {
+	if c.Cache == nil {
+		return c.Problem(ctx)
+	}
+	problem, err := c.Cache.Get(c.Path, func() (string, error) { return c.Problem(ctx) })
+	if err != nil {
+		problem = "can't tell whether " + c.CLI + " has " + c.Name + "'s MCP server: " + err.Error()
+	}
+	return problem, nil
 }
 
 func (c MCPConfig) problem(s MCPServer, ok bool) string {
@@ -76,8 +95,12 @@ func (c MCPConfig) problem(s MCPServer, ok bool) string {
 }
 
 // Connect gives the CLI the app's MCP server, run by command: one whose
-// command is gone is replaced; already is true when it had it.
+// command is gone is replaced; already is true when it had it. What Cache
+// kept is forgotten.
 func (c MCPConfig) Connect(ctx context.Context, command []string) (already bool, err error) {
+	if c.Cache != nil {
+		defer c.Cache.Forget()
+	}
 	s, there, err := c.Server(ctx)
 	if err != nil || c.problem(s, there) == "" {
 		return err == nil, err

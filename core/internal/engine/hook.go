@@ -435,7 +435,7 @@ func (a *App) takenElsewhere(name, what string) string {
 func (a *App) WriteBuiltins(names []string) []string {
 	var set *llm.BuiltinSet
 	if b, err := a.Backend(); err == nil {
-		set = b.Builtins()
+		set = b.Info().Builtins
 	}
 	var out []string
 	for _, n := range names {

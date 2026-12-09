@@ -8,14 +8,16 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
 // Name is the backend's llm.backend value.
 const Name = "codex"
 
 // backend is the codex backend: OpenAI's Codex CLI on its own sign-in.
-type backend struct{ env llm.Env }
+type backend struct {
+	llm.Unsupported
+	env llm.Env
+}
 
 // New is the codex backend on e.
 func New(e llm.Env) llm.Backend { return &backend{env: e} }
@@ -23,12 +25,6 @@ func New(e llm.Env) llm.Backend { return &backend{env: e} }
 // login and mcp keep, for a minute, whether Codex is signed in and has the
 // app's MCP server: the scheduler asks every pass, and each check runs codex.
 var login, mcp llm.Cache
-
-// ForgetMCP drops what's kept of Codex's MCP server (it changed).
-func ForgetMCP() { mcp.Forget() }
-
-// ForgetLogin drops what's kept of Codex's sign-in.
-func ForgetLogin() { login.Forget() }
 
 // find is the installed Codex: its binary, and the protocol for its version.
 func (b *backend) find() (string, Protocol, error) {
@@ -45,19 +41,12 @@ func (b *backend) New() (llm.Runner, error) {
 	return &llm.CLI{Tool: &Codex{Path: path, Protocol: protocol}}, nil
 }
 
-// Experimental: tried only with a fake model provider.
-func (*backend) Experimental() bool                               { return true }
-func (*backend) Settings() []string                               { return nil }
-func (*backend) ModelProviders() []string                         { return []string{llm.OpenAIProvider} }
-func (*backend) DefaultModel() string                             { return "Codex's default" }
-func (*backend) AgentModel(model string) (string, error)          { return Model(model) }
-func (*backend) Builtins() *llm.BuiltinSet                        { return NewestCodex().Builtins() }
-func (*backend) CheckBuiltins(names []string) error               { return CheckCodexBuiltins(names) }
-func (*backend) ModelProblem(string) *llm.Problem                 { return nil }
-func (*backend) ReachModel(context.Context, string) *llm.Problem  { return nil }
-func (*backend) Usage() string                                    { return usage.KindNone }
-func (*backend) PlanUsage(context.Context) ([]usage.Limit, error) { return nil, nil }
-func (*backend) Keys() []llm.Key                                  { return nil }
+// Info: experimental, tried only with a fake model provider.
+func (*backend) Info() llm.Info {
+	return llm.Info{Experimental: true, ModelProviders: []string{llm.OpenAIProvider}, DefaultModel: "Codex's default", Builtins: NewestCodex().Builtins()}
+}
+func (*backend) AgentModel(model string) (string, error) { return Model(model) }
+func (*backend) CheckBuiltins(names []string) error      { return CheckCodexBuiltins(names) }
 
 func (b *backend) Ready() (string, string) {
 	path, protocol, err := b.find()
@@ -80,28 +69,15 @@ func (b *backend) Ready() (string, string) {
 	return "", ""
 }
 
-// MCPProblem is kept a minute (run status asks every pass); one it can't
-// tell is the problem.
-func (b *backend) MCPProblem(ctx context.Context) (string, bool, error) {
-	path, protocol, err := b.find()
-	if err != nil {
-		return "", false, nil
-	}
-	problem, err := mcp.Get(path, func() (string, error) { return mcpConfig(path, protocol).Problem(ctx) })
-	if err != nil {
-		problem = "can't tell whether Codex has " + product.Command + "'s MCP server: " + err.Error()
-	}
-	return problem, true, nil
+// Keys: none the app keeps; Codex signs in on its own.
+func (*backend) Keys() []llm.Key {
+	return []llm.Key{{Name: Name, Unlisted: true,
+		Elsewhere: "the codex backend uses Codex's own sign-in: run `" + NewestCodex().LoginCommand() + "` in a terminal"}}
 }
 
-func (b *backend) ConnectMCP(ctx context.Context, command []string) (bool, bool, error) {
+func (b *backend) MCP() (llm.MCPConfig, bool) {
 	path, protocol, err := b.find()
-	if err != nil {
-		return false, false, nil
-	}
-	already, err := mcpConfig(path, protocol).Connect(ctx, command)
-	ForgetMCP()
-	return already, true, err
+	return mcpConfig(path, protocol), err == nil
 }
 
 // mcpConfig is Codex's MCP servers, in its own config.
@@ -109,6 +85,8 @@ func mcpConfig(path string, p Protocol) llm.MCPConfig {
 	name := product.Command
 	return llm.MCPConfig{
 		Name: name, CLI: "Codex", Command: "codex", Missing: "its sessions don't list its tools",
+		Lists: "its sessions list its tools in every folder", Note: "a new session lists its tools",
+		Cache: &mcp, Path: path,
 		Server: func(ctx context.Context) (llm.MCPServer, bool, error) {
 			out, err := RunCodex(ctx, path, p.MCPListArgs()...)
 			if err != nil {

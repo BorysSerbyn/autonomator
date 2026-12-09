@@ -13,7 +13,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm/codex"
 )
 
 // fakeClaudeMCP stands in for `claude mcp add|remove --scope user`: it edits
@@ -177,7 +176,6 @@ func TestMCPConnect(t *testing.T) {
 func TestMCPConnectCodex(t *testing.T) {
 	t.Setenv("CODEX_HOME", t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
-	codex.ForgetMCP()
 	a, _ := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
 	if _, err := cli(t, cfg, "settings", "set", "llm.backend", "codex"); err != nil {
@@ -202,7 +200,6 @@ func TestMCPConnectCodex(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &got); err != nil || len(got.Clients) != 2 || got.Already {
 		t.Fatalf("connect: %s", out)
 	}
-	codex.ForgetMCP()
 	if s := step(); !s.Done {
 		t.Fatalf("connected, yet: %+v", s)
 	}

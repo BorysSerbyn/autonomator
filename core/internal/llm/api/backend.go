@@ -27,24 +27,27 @@ const (
 	FormerLocalKey = "openai-compat-api-key"
 )
 
-// KeyOf is the key the api backend reads on protocol.
-func KeyOf(protocol string) llm.Key {
-	if protocol == AnthropicProtocol {
-		return llm.Key{Name: APIBackend, Kind: "api-key", Key: AnthropicKey, Label: "your Anthropic API key"}
-	}
-	return llm.Key{Name: APIBackend, Kind: "api-key", Key: LocalKey, Former: []string{FormerLocalKey}, Label: "the model API's key", Optional: true}
+// SetupHints are what setup says of the api backend, run by command, its
+// URL now: a question for when it isn't ready, its settings' commands, and
+// a note for the command that signs in to it.
+func SetupHints(command, now string) (ask string, commands []string, keyNote string) {
+	ask = fmt.Sprintf("\nOn api: is the model API %s%s, or which (another URL speaks the OpenAI-compatible protocol: "+
+		"OpenAI's, or a server such as Ollama)? And on a server other than Anthropic's, which model should routines run on?", now, Note(now))
+	return ask, []string{
+		fmt.Sprintf("%s settings set %s <url>   # api only: when the model API isn't %s%s; any other URL speaks the OpenAI-compatible protocol",
+			command, URLSetting, now, Note(now)),
+		fmt.Sprintf("%s settings set %s <model>   # api only: the model routines run on, its name there (e.g. qwen3:8b)", command, ModelSetting),
+	}, "   # api only: its key (Anthropic's and hosted APIs need one; Ollama doesn't)"
 }
 
-// KeyNamed is the key a former name of the api backend's names: anthropic
-// is Anthropic's API's, local and openai-compat the OpenAI-compatible one's.
-func KeyNamed(name string) (llm.Key, bool) {
-	switch name {
-	case "anthropic":
-		return KeyOf(AnthropicProtocol), true
-	case LocalProvider, FormerLocalProvider:
-		return KeyOf(OpenAIProtocol), true
+// KeyOf is the key the api backend reads on protocol; its former names
+// (anthropic; local and openai-compat) still name it.
+func KeyOf(protocol string) llm.Key {
+	if protocol == AnthropicProtocol {
+		return llm.Key{Name: APIBackend, Kind: "api-key", Key: AnthropicKey, Label: "your Anthropic API key", Aliases: []string{"anthropic"}}
 	}
-	return llm.Key{}, false
+	return llm.Key{Name: APIBackend, Kind: "api-key", Key: LocalKey, Former: []string{FormerLocalKey}, Label: "the model API's key", Optional: true,
+		Aliases: []string{LocalProvider, FormerLocalProvider}}
 }
 
 // Note says in words what a model API's URL is, when it's a well-known one.
@@ -59,7 +62,10 @@ func Note(url string) string {
 }
 
 // backend is the api backend: a model API at llm.api.url, with its key.
-type backend struct{ env llm.Env }
+type backend struct {
+	llm.Unsupported
+	env llm.Env
+}
 
 // New is the api backend on e.
 func New(e llm.Env) llm.Backend { return &backend{env: e} }
@@ -113,20 +119,9 @@ func (b *backend) New() (llm.Runner, error) {
 	return &g, nil
 }
 
-func (*backend) Experimental() bool { return false }
-func (*backend) Settings() []string { return []string{URLSetting, ModelSetting} }
-func (*backend) ModelProviders() []string {
-	return []string{llm.AnthropicProvider, llm.OpenAIProvider, LocalProvider}
-}
-func (*backend) DefaultModel() string {
-	return "llm.api.model, which also runs every model not named for llm.api.url's protocol; else the routine's own"
-}
-func (*backend) Builtins() *llm.BuiltinSet                        { return nil }
-func (*backend) CheckBuiltins([]string) error                     { return nil }
-func (*backend) PlanUsage(context.Context) ([]usage.Limit, error) { return nil, nil }
-func (*backend) MCPProblem(context.Context) (string, bool, error) { return "", false, nil }
-func (*backend) ConnectMCP(context.Context, []string) (bool, bool, error) {
-	return false, false, nil
+func (*backend) Info() llm.Info {
+	return llm.Info{Settings: []string{URLSetting, ModelSetting}, ModelProviders: []string{llm.AnthropicProvider, llm.OpenAIProvider, LocalProvider},
+		DefaultModel: "llm.api.model, which also runs every model not named for llm.api.url's protocol; else the routine's own"}
 }
 
 func (b *backend) AgentModel(model string) (string, error) {
@@ -182,11 +177,13 @@ func (b *backend) Usage() string {
 }
 
 // Keys: the key of the protocol llm.api.url speaks (Anthropic's when the
-// settings can't be read).
+// settings can't be read), then the other's, unlisted.
 func (b *backend) Keys() []llm.Key {
-	protocol := AnthropicProtocol
-	if vals, err := b.env.Settings(); err == nil {
-		protocol = Protocol(vals.String(URLSetting))
+	protocol, other := AnthropicProtocol, OpenAIProtocol
+	if vals, err := b.env.Settings(); err == nil && Protocol(vals.String(URLSetting)) != AnthropicProtocol {
+		protocol, other = other, protocol
 	}
-	return []llm.Key{KeyOf(protocol)}
+	unlisted := KeyOf(other)
+	unlisted.Unlisted = true
+	return []llm.Key{KeyOf(protocol), unlisted}
 }

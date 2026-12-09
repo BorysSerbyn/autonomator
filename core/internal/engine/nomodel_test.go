@@ -7,13 +7,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 )
 
 func TestNoModelBackend(t *testing.T) {
 	a := testApp(t)
-	setSetting(t, a, "llm.backend", routines.NoBackend)
+	setSetting(t, a, "llm.backend", llm.NoBackend)
 	if err := a.InitTrust(); err != nil {
 		t.Fatal(err)
 	}

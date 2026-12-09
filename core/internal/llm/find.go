@@ -16,7 +16,7 @@ func FindCLI[P any](e Env, look func() (string, error), at func(ctx context.Cont
 	var none P
 	path, err := look()
 	if err != nil {
-		if info, err := os.Stat(e.LoginPath); err != nil || time.Since(info.ModTime()) > time.Minute {
+		if info, err := os.Stat(e.LoginPath); e.SaveLoginPath != nil && (err != nil || time.Since(info.ModTime()) > time.Minute) {
 			_ = e.SaveLoginPath(e.LoginPath)
 		}
 		if path, err = look(); err != nil {

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
@@ -90,7 +91,7 @@ func (a *App) Templates(all bool) ([]TemplateInfo, error) {
 	}
 	rows := []TemplateInfo{}
 	for _, t := range list {
-		if comesWithHook[t.ID] || backend.Name() == routines.NoBackend && !t.Supports(backend.Name()) {
+		if comesWithHook[t.ID] || backend.Name() == llm.NoBackend && !t.Supports(backend.Name()) {
 			continue
 		}
 		row := TemplateInfo{Template: t, RunsHere: t.RunsHere(), SupportsBackend: t.Supports(backend.Name()),

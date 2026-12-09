@@ -1,6 +1,7 @@
 package claudecode
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -57,7 +58,7 @@ func TestClaudeCodeMCPServer(t *testing.T) {
 	if _, ok, err := p.MCPServer("app"); ok || err != nil {
 		t.Errorf("no config file: %v %v", ok, err)
 	}
-	if problem, _ := ClaudeMCPProblem(p, "app"); problem == "" {
+	if problem, _ := mcpConfig("", p, "app").Problem(context.Background()); problem == "" {
 		t.Error("no server, no problem")
 	}
 	_ = os.WriteFile(path, []byte(`{"projects":{"/x":{"mcpServers":{"app":{"command":"/p"}}}},`+
@@ -66,7 +67,7 @@ func TestClaudeCodeMCPServer(t *testing.T) {
 	if err != nil || !ok || s.Command != "/bin/sh" || len(s.Args) != 2 {
 		t.Errorf("registered: %+v %v %v", s, ok, err)
 	}
-	if problem, err := ClaudeMCPProblem(p, "app"); problem != "" || err != nil {
+	if problem, err := mcpConfig("", p, "app").Problem(context.Background()); problem != "" || err != nil {
 		t.Errorf("registered, yet: %q %v", problem, err)
 	}
 	if _, ok, _ := p.MCPServer("other"); ok {
@@ -74,7 +75,7 @@ func TestClaudeCodeMCPServer(t *testing.T) {
 	}
 	gone := filepath.ToSlash(filepath.Join(t.TempDir(), "gone", "app"))
 	_ = os.WriteFile(path, []byte(`{"mcpServers":{"app":{"command":"`+gone+`"}}}`), 0o600)
-	if problem, _ := ClaudeMCPProblem(p, "app"); problem == "" {
+	if problem, _ := mcpConfig("", p, "app").Problem(context.Background()); problem == "" {
 		t.Error("a server whose command is gone, no problem")
 	}
 	_ = os.WriteFile(path, []byte(`{`), 0o600)

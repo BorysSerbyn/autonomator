@@ -56,8 +56,8 @@ type Secret struct {
 // and the programs that do.
 func (a *App) SignIns() []SignIn {
 	var out []SignIn
-	for _, b := range registry.All(a.LLMEnv()) {
-		for _, k := range b.Keys() {
+	for _, k := range a.backendKeys() {
+		if !k.Unlisted {
 			out = append(out, keySignIn(k))
 		}
 	}
@@ -142,8 +142,10 @@ func (a *App) FindSignIn(name string) (SignIn, bool) {
 
 // FindSignInOf is the sign-in of a kind a name names; any kind when kind is empty.
 func (a *App) FindSignInOf(name, kind string) (SignIn, bool) {
-	if k, ok := registry.Key(name); ok && kind == "" {
-		return keySignIn(k), true
+	for _, k := range a.backendKeys() {
+		if kind == "" && slices.Contains(k.Aliases, name) {
+			return keySignIn(k), true
+		}
 	}
 	for _, s := range a.SignIns() {
 		if s.Name == name && (kind == "" || s.Kind == kind) {
@@ -151,6 +153,15 @@ func (a *App) FindSignInOf(name, kind string) (SignIn, bool) {
 		}
 	}
 	return SignIn{}, false
+}
+
+// backendKeys are the model backends' keys.
+func (a *App) backendKeys() []llm.Key {
+	var out []llm.Key
+	for _, b := range registry.All(a.LLMEnv()) {
+		out = append(out, b.Keys()...)
+	}
+	return out
 }
 
 // keySignIn is a model backend's key as its sign-in.

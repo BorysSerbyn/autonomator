@@ -33,8 +33,7 @@ func codexOnPath(t *testing.T, problem string) {
 	t.Setenv("PATH", dir)
 	orig := codex.CodexLoginStatus
 	codex.CodexLoginStatus = func(context.Context, string, codex.Protocol) (string, error) { return problem, nil }
-	codex.ForgetLogin()
-	t.Cleanup(func() { codex.CodexLoginStatus = orig; codex.ForgetLogin() })
+	t.Cleanup(func() { codex.CodexLoginStatus = orig })
 }
 
 // newBackend is what runs routines on the backend the settings choose.
@@ -189,13 +188,13 @@ func TestBackendVocabulary(t *testing.T) {
 	setSetting(t, a, api.ModelSetting, "some-model")
 	for _, b := range registry.All(a.LLMEnv()) {
 		name := b.Name()
-		if name == routines.NoBackend {
+		if name == llm.NoBackend {
 			continue
 		}
-		if len(b.ModelProviders()) == 0 || b.DefaultModel() == "" {
+		if len(b.Info().ModelProviders) == 0 || b.Info().DefaultModel == "" {
 			t.Errorf("%s: no model providers or default model", name)
 		}
-		for _, p := range b.ModelProviders() {
+		for _, p := range b.Info().ModelProviders {
 			if _, err := b.AgentModel(p + "/some-model"); err != nil {
 				t.Errorf("%s refuses %s/<model>: %v", name, p, err)
 			}
@@ -203,8 +202,8 @@ func TestBackendVocabulary(t *testing.T) {
 		if _, err := b.AgentModel("nobody/some-model"); err == nil && name != "api" {
 			t.Errorf("%s takes a provider it doesn't list", name)
 		}
-		if b.Builtins() != nil {
-			if err := b.CheckBuiltins(b.Builtins().Names()); err != nil {
+		if b.Info().Builtins != nil {
+			if err := b.CheckBuiltins(b.Info().Builtins.Names()); err != nil {
 				t.Errorf("%s refuses its own built-in tools: %v", name, err)
 			}
 		}

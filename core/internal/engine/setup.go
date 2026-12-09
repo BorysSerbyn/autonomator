@@ -7,7 +7,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm/codex"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/schedule"
@@ -202,7 +201,7 @@ func (a *App) backendStep() (SetupStep, error) {
 		return SetupStep{}, err
 	}
 	st := SetupStep{Step: StepBackend, Title: "Model backend", Done: b.Problem == "", Status: b.Status(), SignIn: b.SignIn,
-		Setting: def.Key, Settings: backend.Settings(),
+		Setting: def.Key, Settings: backend.Info().Settings,
 		Ask:      "Which backend should run your routines?\n" + strings.Join(ChoiceLines(def, "- ", ": "), "\n"),
 		Commands: []string{product.Command + " settings set " + def.Key + " <" + strings.Join(def.Enum, "|") + ">"}}
 	if b.SignIn != "" {
@@ -212,18 +211,12 @@ func (a *App) backendStep() (SetupStep, error) {
 	if err != nil {
 		return SetupStep{}, err
 	}
-	now := vals.String(api.URLSetting)
+	ask, commands, keyNote := api.SetupHints(product.Command, vals.String(api.URLSetting))
 	if b.Name == api.APIBackend && b.Problem != "" {
-		st.Ask += fmt.Sprintf("\nOn api: is the model API %s%s, or which (another URL speaks the OpenAI-compatible protocol: "+
-			"OpenAI's, or a server such as Ollama)? And on a server other than Anthropic's, which model should routines run on?", now, api.Note(now))
+		st.Ask += ask
 	}
-	st.Commands = append(st.Commands,
-		fmt.Sprintf("%s settings set %s <url>   # api only: when the model API isn't %s%s; any other URL speaks the OpenAI-compatible protocol",
-			product.Command, api.URLSetting, now, api.Note(now)),
-		fmt.Sprintf("%s settings set %s <model>   # api only: the model routines run on, its name there (e.g. qwen3:8b)",
-			product.Command, api.ModelSetting))
-	if b.SignIn == "" {
-		st.Commands = append(st.Commands, loginCommand(api.APIBackend)+"   # api only: its key (Anthropic's and hosted APIs need one; Ollama doesn't)")
+	if st.Commands = append(st.Commands, commands...); b.SignIn == "" {
+		st.Commands = append(st.Commands, loginCommand(api.APIBackend)+keyNote)
 	}
 	return st, nil
 }
@@ -271,16 +264,17 @@ func (a *App) MCPStep() (SetupStep, bool, error) {
 		return SetupStep{}, false, err
 	}
 	// The CLI missing or too old is the backend step's problem.
-	problem, ok, err := b.MCPProblem(context.Background())
-	if !ok || err != nil {
+	c, ok := b.MCP()
+	if !ok {
+		return SetupStep{}, false, nil
+	}
+	problem, err := c.Check(context.Background())
+	if err != nil {
 		return SetupStep{}, false, err
 	}
-	st := SetupStep{Step: StepMCP, Title: "Claude Code connection", Done: problem == "", Auto: true,
-		Status:   "Claude Code has " + product.Command + "'s MCP server: /mcp lists it in every folder",
+	st := SetupStep{Step: StepMCP, Title: c.CLI + " connection", Done: problem == "", Auto: true,
+		Status:   c.CLI + " has " + product.Command + "'s MCP server: " + c.Lists,
 		Commands: []string{product.Command + " mcp connect"}}
-	if b.Name() == codex.Name {
-		st.Title, st.Status = "Codex connection", "Codex has "+product.Command+"'s MCP server: its sessions list its tools in every folder"
-	}
 	if problem != "" {
 		st.Status = Capitalize(problem)
 	}

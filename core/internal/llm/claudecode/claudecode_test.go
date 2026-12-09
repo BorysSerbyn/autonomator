@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/internal/clitest"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 )
@@ -20,6 +23,15 @@ func TestClaudeModel(t *testing.T) {
 	}
 	if _, err := ClaudeModel("googleai/gemini-flash"); err == nil {
 		t.Error("non-Claude model should be rejected")
+	}
+}
+
+func TestClaudeBuiltinsAndSessionIDs(t *testing.T) {
+	if err := CheckClaudeBuiltins([]string{"shell"}); err == nil {
+		t.Error("claude-code took a Codex name")
+	}
+	if llm.PicksSessionID(&llm.CLI{Tool: &ClaudeCode{}}) {
+		t.Error("claude-code takes the caller's session IDs")
 	}
 }
 
@@ -49,16 +61,16 @@ func TestClaudeCodeEnvironment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v, _ := argValue(cmd.Args, "--tools"); v != "Read,Bash" {
+	if v, _ := clitest.ArgValue(cmd.Args, "--tools"); v != "Read,Bash" {
 		t.Errorf("--tools %q", v)
 	}
-	if v, _ := argValue(cmd.Args, "--allowedTools"); v != "mcp__autono,Read,Bash" {
+	if v, _ := clitest.ArgValue(cmd.Args, "--allowedTools"); v != "mcp__autono,Read,Bash" {
 		t.Errorf("--allowedTools %q", v)
 	}
-	if v, _ := argValue(cmd.Args, "--session-id"); v != r.SessionID || hasArg(cmd.Args, "--no-session-persistence") {
+	if v, _ := clitest.ArgValue(cmd.Args, "--session-id"); v != r.SessionID || slices.Contains(cmd.Args, "--no-session-persistence") {
 		t.Errorf("saved session: %v", cmd.Args)
 	}
-	if sys, _ := argValue(cmd.Args, "--system-prompt"); !strings.Contains(sys, "Use the staging API.") || !strings.HasPrefix(sys, "sys") {
+	if sys, _ := clitest.ArgValue(cmd.Args, "--system-prompt"); !strings.Contains(sys, "Use the staging API.") || !strings.HasPrefix(sys, "sys") {
 		t.Errorf("CLAUDE.md not added: %q", sys)
 	}
 	// One call to the app's tools may take as long as the routine allows,
@@ -68,11 +80,11 @@ func TestClaudeCodeEnvironment(t *testing.T) {
 			Timeout int64 `json:"timeout"`
 		} `json:"mcpServers"`
 	}
-	if v, _ := argValue(cmd.Args, "--mcp-config"); json.Unmarshal([]byte(v), &mcpConfig) != nil ||
+	if v, _ := clitest.ArgValue(cmd.Args, "--mcp-config"); json.Unmarshal([]byte(v), &mcpConfig) != nil ||
 		mcpConfig.MCPServers["autono"].Timeout != time.Hour.Milliseconds() {
 		t.Errorf("--mcp-config timeout: %q", v)
 	}
-	if v, _ := argValue(cmd.Args, "--setting-sources"); v != "" || !hasArg(cmd.Args, "--restricted") {
+	if v, _ := clitest.ArgValue(cmd.Args, "--setting-sources"); v != "" || !slices.Contains(cmd.Args, "--restricted") {
 		t.Errorf("isolation flags: %v", cmd.Args)
 	}
 
@@ -80,13 +92,13 @@ func TestClaudeCodeEnvironment(t *testing.T) {
 	r = base
 	r.BuiltinTools, r.DryRun = []string{"Read", "Bash", "Edit", "Grep"}, true
 	cmd, _ = cc.Command(context.Background(), r)
-	if v, _ := argValue(cmd.Args, "--tools"); v != "Read,Grep" {
+	if v, _ := clitest.ArgValue(cmd.Args, "--tools"); v != "Read,Grep" {
 		t.Errorf("dry-run --tools %q", v)
 	}
-	if !hasArg(cmd.Args, "--no-session-persistence") || hasArg(cmd.Args, "--session-id") {
+	if !slices.Contains(cmd.Args, "--no-session-persistence") || slices.Contains(cmd.Args, "--session-id") {
 		t.Errorf("unsaved session: %v", cmd.Args)
 	}
-	if v, ok := argValue(cmd.Args, "--tools"); ok && v != "Read,Grep" {
+	if v, ok := clitest.ArgValue(cmd.Args, "--tools"); ok && v != "Read,Grep" {
 		t.Errorf("tools %q", v)
 	}
 
@@ -115,11 +127,11 @@ func TestEffortReachesClaudeCode(t *testing.T) {
 
 func TestClaudeCodeStructuredOutput(t *testing.T) {
 	cc := &ClaudeCode{Path: "claude"}
-	cmd, err := cc.Command(context.Background(), llm.CLIRun{System: "s", MCP: llm.MCPEndpoint{Name: "autono", URL: "u", Token: "t"}, OutputSchema: fruitSchema})
+	cmd, err := cc.Command(context.Background(), llm.CLIRun{System: "s", MCP: llm.MCPEndpoint{Name: "autono", URL: "u", Token: "t"}, OutputSchema: clitest.FruitSchema})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v, ok := argValue(cmd.Args, "--json-schema"); !ok || !strings.Contains(v, `"letters"`) {
+	if v, ok := clitest.ArgValue(cmd.Args, "--json-schema"); !ok || !strings.Contains(v, `"letters"`) {
 		t.Fatalf("--json-schema missing: %v", cmd.Args)
 	}
 	out, err := cc.Result(llm.CLIRun{}, []byte(`{"result":"{}","structured_output":{"fruit":"fig","letters":3},"usage":{}}`), nil, nil)

@@ -12,8 +12,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/internal/clitest"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 
 	"github.com/firebase/genkit/go/genkit"
 )
@@ -94,7 +95,7 @@ func TestCodexEnvironment(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := codexConfig(cmd.Args)
-	if v, _ := argValue(cmd.Args, "--sandbox"); v != "workspace-write" || cfg["sandbox_workspace_write.network_access"] != "true" ||
+	if v, _ := clitest.ArgValue(cmd.Args, "--sandbox"); v != "workspace-write" || cfg["sandbox_workspace_write.network_access"] != "true" ||
 		cfg["features.shell_tool"] != "true" || cfg["features.view_image"] != "true" || cfg["web_search"] != `"live"` {
 		t.Errorf("every built-in allowed: %q", cmd.Args)
 	}
@@ -102,7 +103,7 @@ func TestCodexEnvironment(t *testing.T) {
 	r.DryRun = true
 	cmd, _ = c.Command(context.Background(), r)
 	cfg = codexConfig(cmd.Args)
-	if v, _ := argValue(cmd.Args, "--sandbox"); v != "read-only" {
+	if v, _ := clitest.ArgValue(cmd.Args, "--sandbox"); v != "read-only" {
 		t.Errorf("dry run sandbox %q", v)
 	}
 	if _, ok := cfg["sandbox_workspace_write.network_access"]; ok {
@@ -117,7 +118,7 @@ func TestCodexEnvironment(t *testing.T) {
 	r = codexBase
 	r.Folder, r.SaveSession = folder, true
 	cmd, _ = c.Command(context.Background(), r)
-	if hasArg(cmd.Args, "--ephemeral") {
+	if slices.Contains(cmd.Args, "--ephemeral") {
 		t.Error("a saved session is ephemeral")
 	}
 	var instructions string
@@ -129,12 +130,12 @@ func TestCodexEnvironment(t *testing.T) {
 
 func TestCodexOutputSchema(t *testing.T) {
 	r := codexBase
-	r.TempDir, r.OutputSchema = t.TempDir(), fruitSchema
+	r.TempDir, r.OutputSchema = t.TempDir(), clitest.FruitSchema
 	cmd, err := (&Codex{Path: "codex"}).Command(context.Background(), r)
 	if err != nil {
 		t.Fatal(err)
 	}
-	path, ok := argValue(cmd.Args, "--output-schema")
+	path, ok := clitest.ArgValue(cmd.Args, "--output-schema")
 	if !ok || filepath.Dir(path) != r.TempDir {
 		t.Fatalf("--output-schema %q, want a file in the run's temp folder", path)
 	}
@@ -189,7 +190,7 @@ func TestStrictSchema(t *testing.T) {
 	if m := v.(map[string]any); len(m) != 2 || len(m["box"].(map[string]any)) != 0 {
 		t.Errorf("nulls kept: %v", v)
 	}
-	if err := llm.CheckOutput(fruitSchema, dropOptionalNulls(fruitSchema, map[string]any{"fruit": "fig", "letters": 3})); err != nil {
+	if err := llm.CheckOutput(clitest.FruitSchema, dropOptionalNulls(clitest.FruitSchema, map[string]any{"fruit": "fig", "letters": 3})); err != nil {
 		t.Errorf("a matching result fails: %v", err)
 	}
 }
@@ -291,7 +292,7 @@ func TestCodexModelAndEffort(t *testing.T) {
 	}
 	r := codexBase
 	cmd, _ := (&Codex{Path: "codex"}).Command(context.Background(), r)
-	if hasArg(cmd.Args, "--model") {
+	if slices.Contains(cmd.Args, "--model") {
 		t.Error("no model should leave it to Codex")
 	}
 	if _, ok := codexConfig(cmd.Args)["model_reasoning_effort"]; ok {
@@ -315,9 +316,6 @@ func TestCodexBuiltins(t *testing.T) {
 	got, _ := NewestCodex().AllowBuiltins([]string{"shell", "write", "network", "view_image"}, true)
 	if len(got) != 2 || !got["shell"] || !got["view_image"] {
 		t.Errorf("dry run: %v", got)
-	}
-	if err := claudecode.CheckClaudeBuiltins([]string{"shell"}); err == nil {
-		t.Error("claude-code took a Codex name")
 	}
 }
 
@@ -351,8 +349,8 @@ func TestCodexThroughCLI(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := &llm.CLI{Tool: &Codex{Path: script}}
-	if !llm.PicksSessionID(b) || llm.PicksSessionID(&llm.CLI{Tool: &claudecode.ClaudeCode{}}) {
-		t.Fatal("codex picks its session IDs; claude-code takes the caller's")
+	if !llm.PicksSessionID(b) {
+		t.Fatal("codex picks its session IDs")
 	}
 	src := "---\nmodel: openai/gpt-5.5\n---\nSay hi."
 	out, err := b.Run(context.Background(), llm.Job{Name: "t", Source: src, SaveSession: true})

@@ -8,7 +8,7 @@ import (
 // LLMEnv is what the model backends read from the app.
 func (a *App) LLMEnv() llm.Env {
 	return llm.Env{
-		Settings: a.Settings, Secrets: a.Connector.Secrets,
+		ReadSettings: a.Settings, Secrets: a.Connector.Secrets,
 		CLIVersions: a.Layout.CLIVersions(), LoginPath: a.Layout.LoginPath(), StatusLine: a.Layout.StatusLine(),
 		SaveLoginPath: func(path string) error { return saveLoginPath(path) },
 	}

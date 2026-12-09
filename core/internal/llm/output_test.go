@@ -5,23 +5,19 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/internal/clitest"
+
 	"github.com/firebase/genkit/go/genkit"
 )
 
-var fruitSchema = map[string]any{
-	"type":       "object",
-	"properties": map[string]any{"fruit": map[string]any{"type": "string"}, "letters": map[string]any{"type": "integer"}},
-	"required":   []any{"fruit", "letters"},
-}
-
 func TestCheckOutput(t *testing.T) {
-	if err := CheckOutput(fruitSchema, map[string]any{"fruit": "fig", "letters": 3}); err != nil {
+	if err := CheckOutput(clitest.FruitSchema, map[string]any{"fruit": "fig", "letters": 3}); err != nil {
 		t.Fatalf("valid: %v", err)
 	}
-	if err := CheckOutput(fruitSchema, map[string]any{"fruit": "fig"}); err == nil || !strings.Contains(err.Error(), "output schema") {
+	if err := CheckOutput(clitest.FruitSchema, map[string]any{"fruit": "fig"}); err == nil || !strings.Contains(err.Error(), "output schema") {
 		t.Fatalf("missing field: %v", err)
 	}
-	if err := CheckOutput(fruitSchema, nil); err == nil {
+	if err := CheckOutput(clitest.FruitSchema, nil); err == nil {
 		t.Fatal("no result accepted")
 	}
 }

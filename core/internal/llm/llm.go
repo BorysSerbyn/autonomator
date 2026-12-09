@@ -28,30 +28,19 @@ const (
 )
 
 // Backend is one model backend (an llm.backend value), on the app's Env. A
-// backend without a capability answers with zero values: no plan usage, no
-// model to reach, no built-in tools, no agent CLI to give the MCP server.
+// backend without a capability answers with zero values (Unsupported's): no
+// plan usage, no model to reach, no built-in tools, no agent CLI.
 type Backend interface {
 	// Name is its llm.backend value.
 	Name() string
 	// New is what runs routines on it, or why nothing can.
 	New() (Runner, error)
-	// Experimental is a backend not yet tried against the real service:
-	// its status says so wherever it's chosen (setup).
-	Experimental() bool
-	// Settings are the settings it needs set (api: its URL and model), for
-	// setup to show with the backend.
-	Settings() []string
-	// ModelProviders are the providers a routine's model may name on it
-	// (<provider>/<model>); DefaultModel says in words what runs when a
-	// routine names none.
-	ModelProviders() []string
-	DefaultModel() string
+	// Info is what it says of itself, on any Env.
+	Info() Info
 	// AgentModel maps a routine's model (as written in its file) to what its
 	// agent CLI takes, or the API runs; "" means the CLI's default.
 	AgentModel(model string) (string, error)
-	// Builtins are the names a routine's builtinTools take on it (nil:
-	// none); CheckBuiltins says whether names are among them.
-	Builtins() *BuiltinSet
+	// CheckBuiltins says whether names are among Info's Builtins.
 	CheckBuiltins(names []string) error
 	// Ready says what keeps it from running routines, in plain words (""
 	// when nothing does), and the sign-in that fixes it, when one does.
@@ -70,25 +59,48 @@ type Backend interface {
 	PlanUsage(ctx context.Context) ([]usage.Limit, error)
 	// Keys are the secrets `auth login` stores for it.
 	Keys() []Key
-	// MCPProblem says why its agent CLI doesn't have the app's MCP server
-	// ("" when it has); ok is false on a backend with no agent CLI, or whose
-	// CLI is missing or too old (Ready's problem).
-	MCPProblem(ctx context.Context) (problem string, ok bool, err error)
-	// ConnectMCP gives its agent CLI the app's MCP server, run by command;
-	// already is true when it had it, ok false as for MCPProblem.
-	ConnectMCP(ctx context.Context, command []string) (already, ok bool, err error)
+	// MCP is where its agent CLI keeps its MCP servers; ok is false on a
+	// backend with no agent CLI, or whose CLI is missing or too old
+	// (Ready's problem).
+	MCP() (c MCPConfig, ok bool)
 }
 
-// Env is what a backend reads from the app.
+// Info is what a backend says of itself.
+type Info struct {
+	// Experimental is a backend not yet tried against the real service:
+	// its status says so wherever it's chosen (setup).
+	Experimental bool
+	// Settings are the settings it needs set (api: its URL and model), for
+	// setup to show with the backend.
+	Settings []string
+	// ModelProviders are the providers a routine's model may name on it
+	// (<provider>/<model>); DefaultModel says in words what runs when a
+	// routine names none.
+	ModelProviders []string
+	DefaultModel   string
+	// Builtins are the names a routine's builtinTools take on it (nil: none).
+	Builtins *BuiltinSet
+}
+
+// Env is what a backend reads from the app. The zero Env reads nothing: on
+// it, a backend still describes itself (its models and built-in tools).
 type Env struct {
-	// Settings are the app-wide settings' values, read now.
-	Settings func() (settings.Values, error)
-	Secrets  secrets.Store
+	// ReadSettings reads the app-wide settings' values.
+	ReadSettings func() (settings.Values, error)
+	Secrets      secrets.Store
 	// CLIVersions caches the agent CLIs' versions; LoginPath is the login
 	// shell's PATH, saved again by SaveLoginPath when a CLI isn't found;
 	// StatusLine is the Claude Code status line the app wrapped.
 	CLIVersions, LoginPath, StatusLine string
 	SaveLoginPath                      func(path string) error
+}
+
+// Settings are the app-wide settings' values, read now.
+func (e Env) Settings() (settings.Values, error) {
+	if e.ReadSettings == nil {
+		return settings.Values{}, errors.New("no settings to read")
+	}
+	return e.ReadSettings()
 }
 
 // Problem is what keeps a backend or a routine's model from running, and
@@ -113,11 +125,21 @@ type Key struct {
 	Former []string
 	// Optional is a key the backend works without.
 	Optional bool
+	// Aliases are other names `auth login` takes for it; an Unlisted key is
+	// named only by them (`auth status` doesn't list it).
+	Aliases  []string
+	Unlisted bool
+	// Elsewhere, on a backend whose agent CLI keeps its own sign-in, says
+	// how to sign in there: the app keeps no key for it.
+	Elsewhere string
 }
 
 // Stored is the key's value, under Key or a former one; err is one that
 // can't be read (a locked keychain), never taken for one that isn't stored.
 func (k Key) Stored(s secrets.Store) (string, error) {
+	if s == nil {
+		return "", errors.New("no secrets to read")
+	}
 	v, _, err := secrets.LookupAny(s, append([]string{k.Key}, k.Former...)...)
 	return v, err
 }
@@ -131,7 +153,7 @@ type State struct {
 
 // StateOf says whether b can run routines now.
 func StateOf(b Backend) State {
-	s := State{Name: b.Name(), Experimental: b.Experimental()}
+	s := State{Name: b.Name(), Experimental: b.Info().Experimental}
 	s.Problem, s.SignIn = b.Ready()
 	return s
 }

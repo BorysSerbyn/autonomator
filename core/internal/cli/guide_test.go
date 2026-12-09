@@ -96,11 +96,11 @@ func TestGuideRoutinesCoversTheCode(t *testing.T) {
 	for _, b := range registry.All(llm.Env{}) {
 		name := b.Name()
 		want = append(want, "`"+name+"`")
-		for _, p := range b.ModelProviders() {
+		for _, p := range b.Info().ModelProviders {
 			want = append(want, p+"/<model>")
 		}
-		if b.Builtins() != nil {
-			for _, tool := range b.Builtins().Tools {
+		if b.Info().Builtins != nil {
+			for _, tool := range b.Info().Builtins.Tools {
 				want = append(want, "`"+tool.Name+"` (backend: "+name)
 			}
 		}
