@@ -109,8 +109,8 @@ final class Indicator: NSObject, NSMenuDelegate {
 
     /// Routines ›: All Routines… (a menu item with a submenu can't be chosen
     /// itself), then every routine with its health and summary as the core
-    /// gives them, then, after a separator, my remotes' by name alone (the
-    /// window says which remote each is on); choosing one opens its window.
+    /// gives them, then, after a separator, my remotes' (named
+    /// `<remote>:<name>`); choosing one opens its window.
     private func routinesItem() -> NSMenuItem {
         let submenu = rowsMenu("Routines", all: #selector(routinesChosen))
         let rows = MenuRow.list(mine: status?.routines ?? [], theirs: remote.routines)
@@ -165,10 +165,10 @@ final class Indicator: NSObject, NSMenuDelegate {
                 menu.addItem(.separator())
                 continue
             }
-            let item = NSMenuItem(title: row.title, action: action, keyEquivalent: "")
+            let item = NSMenuItem(title: row.name, action: action, keyEquivalent: "")
             item.target = self
             item.representedObject = row.name
-            item.view = RoutineMenuView(name: row.title, summary: row.summary, health: row.health) { open(row.name) }
+            item.view = RoutineMenuView(name: row.name, summary: row.summary, health: row.health) { open(row.name) }
             menu.addItem(item)
         }
     }

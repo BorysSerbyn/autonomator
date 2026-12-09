@@ -2,8 +2,10 @@ package tray
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 )
@@ -150,7 +152,7 @@ func tail(routines ...MenuItem) []MenuItem {
 }
 
 func TestTheMenu(t *testing.T) {
-	version := MenuItem{Text: "Acme Autonomator 2.1.0"}
+	version := MenuItem{Text: "Acme Autonomator 2.1.0" + strings.Repeat("\u2007", 12)}
 	theirs := Remote{
 		Routines: []cli.RoutineInfo{
 			{Name: "homelab:backup", Remote: "homelab", Health: "ok", Summary: "Next: 02:00"},
@@ -210,7 +212,7 @@ func TestTheMenu(t *testing.T) {
 		}, tail(
 			MenuItem{Text: "timesheet — 3 runs to catch up", Health: "attention", Action: review(RoutineWindow, "timesheet")},
 		)...), Remote{}},
-		{"remote rows: after mine, below a separator, by name alone, opening theirs", lineHooks, fresh, append([]MenuItem{
+		{"remote rows: after mine, below a separator, named with their remote, opening theirs", lineHooks, fresh, append([]MenuItem{
 			version,
 			{Text: "open-meet can't run", Action: review(HookWindow, "open-meet")},
 			{Text: "brief failed", Health: "error", Action: onRun(HookWindow, "brief", "brief/r1")},
@@ -220,13 +222,13 @@ func TestTheMenu(t *testing.T) {
 		}, withHooks(waiting(2, tail(
 			MenuItem{Text: "standup — Next: tomorrow 09:20", Health: "ok", Action: review(RoutineWindow, "standup")},
 			separator(),
-			MenuItem{Text: "backup — Next: 02:00", Health: "ok", Action: review(RoutineWindow, "homelab:backup")},
-			MenuItem{Text: "sync", Health: "none", Action: review(RoutineWindow, "nas:sync")},
+			MenuItem{Text: "homelab:backup — Next: 02:00", Health: "ok", Action: review(RoutineWindow, "homelab:backup")},
+			MenuItem{Text: "nas:sync", Health: "none", Action: review(RoutineWindow, "nas:sync")},
 		)),
 			MenuItem{Text: "brief — Paused", Health: "none", Action: review(HookWindow, "brief")},
 			MenuItem{Text: "open-meet — open-meet can't run", Health: "error", Action: review(HookWindow, "open-meet")},
 			separator(),
-			MenuItem{Text: "tell — tell can't run", Health: "error", Action: review(HookWindow, "homelab:tell")},
+			MenuItem{Text: "homelab:tell — tell can't run", Health: "error", Action: review(HookWindow, "homelab:tell")},
 		)...), theirs},
 		{"only remote rows: no separator, and no hooks of mine", lineRemotes, fresh, append([]MenuItem{
 			version,
@@ -235,10 +237,10 @@ func TestTheMenu(t *testing.T) {
 			{Text: "homelab: tell can't run", Action: review(HookWindow, "homelab:tell")},
 			{Text: "nas can't be reached (since 2 minutes ago)", Action: window(SettingsWindow, "")},
 		}, withHooks(tail(
-			MenuItem{Text: "backup — Next: 02:00", Health: "ok", Action: review(RoutineWindow, "homelab:backup")},
-			MenuItem{Text: "sync", Health: "none", Action: review(RoutineWindow, "nas:sync")},
+			MenuItem{Text: "homelab:backup — Next: 02:00", Health: "ok", Action: review(RoutineWindow, "homelab:backup")},
+			MenuItem{Text: "nas:sync", Health: "none", Action: review(RoutineWindow, "nas:sync")},
 		),
-			MenuItem{Text: "tell — tell can't run", Health: "error", Action: review(HookWindow, "homelab:tell")},
+			MenuItem{Text: "homelab:tell — tell can't run", Health: "error", Action: review(HookWindow, "homelab:tell")},
 		)...), theirs},
 		{"no routines", lineNone, fresh, append([]MenuItem{version, {Text: "No routines enabled"}}, tail(MenuItem{Text: "No routines"})...), Remote{}},
 		{"no status", "", fresh, append([]MenuItem{version, {Text: "Not responding"}}, tail(MenuItem{Text: "Not responding"})...), Remote{}},
@@ -279,6 +281,17 @@ func withHooks(tail []MenuItem, hooks ...MenuItem) []MenuItem {
 	out := append([]MenuItem{}, tail[:4]...)
 	out = append(out, MenuItem{Text: "Hooks", Submenu: sub})
 	return append(out, tail[4:]...)
+}
+
+// The version line is padded to the menu's width, never cut.
+func TestTheVersionLineWidensTheMenu(t *testing.T) {
+	if got := widened("A 1"); utf8.RuneCountInString(got) != MenuWidth || !strings.HasPrefix(got, "A 1\u2007") {
+		t.Fatalf("%q", got)
+	}
+	long := strings.Repeat("x", MenuWidth+1)
+	if widened(long) != long {
+		t.Fatal("a long line was changed")
+	}
 }
 
 // A long text ends in an ellipsis rather than widening the menu.

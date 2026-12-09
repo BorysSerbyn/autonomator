@@ -37,27 +37,21 @@ extension ActionRow {
     public func shownRunning(_ entry: Components.Schemas.RunStatusRoutine?) -> Bool {
         (entry?.running ?? running) == true
     }
-    /// Its name without its remote's.
-    public var bareName: String {
-        guard isRemote, let remote else { return name }
-        return String(name.dropFirst(remote.count + 1))
-    }
 }
 
-/// A routine or hook in the menu: its name as the CLI takes it, what it shows
-/// (a remote's by name alone), its summary and health.
+/// A routine or hook in the menu: its name as the CLI takes it (a remote's
+/// `<remote>:<name>`), its summary and health.
 public struct MenuRow: Equatable, Sendable {
     public let name: String
-    public let title: String
     public let summary: String?
     public let health: String?
 
     /// Mine (from run status), then my remotes' rows; nil is the separator
     /// between them, when there are both.
     public static func list(mine: [Components.Schemas.RunStatusRoutine], theirs: [some ActionRow]) -> [MenuRow?] {
-        let local = mine.map { MenuRow(name: $0.name, title: $0.name, summary: $0.summary, health: $0.health) }
+        let local = mine.map { MenuRow(name: $0.name, summary: $0.summary, health: $0.health) }
         let remote = theirs.filter(\.isRemote).map {
-            MenuRow(name: $0.name, title: $0.bareName, summary: $0.summaryText, health: $0.healthName)
+            MenuRow(name: $0.name, summary: $0.summaryText, health: $0.healthName)
         }
         return local + (local.isEmpty || remote.isEmpty ? [] : [nil]) + remote
     }
