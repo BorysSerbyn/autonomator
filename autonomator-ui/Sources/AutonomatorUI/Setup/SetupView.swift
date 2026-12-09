@@ -431,8 +431,8 @@ struct TemplateRow: View {
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    if let watcher = template.withWatcher, !watcher.installed {
-                        Text("Comes with the watcher \(watcher.name) (\(watcher.id)), installed with it")
+                    if let stream = template.withStream, !stream.installed {
+                        Text("Comes with the stream \(stream.name) (\(stream.id)), installed with it")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }

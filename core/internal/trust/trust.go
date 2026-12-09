@@ -1,6 +1,7 @@
 package trust
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -98,15 +99,31 @@ type Program struct {
 }
 
 type Trigger struct {
-	Watcher string `json:"watcher"`
+	Stream  string `json:"stream"`
+	Watcher string `json:"watcher" desc:"Watcher is Stream under its former name, for apps from before streams."`
 	Type    string `json:"type,omitempty"`
 	Batch   bool   `json:"batch,omitempty"`
 }
 
+func (t Trigger) MarshalJSON() ([]byte, error) {
+	type plain Trigger
+	t.Watcher = t.Stream
+	return json.Marshal(plain(t))
+}
+
+func (t *Trigger) UnmarshalJSON(b []byte) error {
+	type plain Trigger
+	if err := json.Unmarshal(b, (*plain)(t)); err != nil {
+		return err
+	}
+	t.Stream, t.Watcher = cmp.Or(t.Stream, t.Watcher), ""
+	return nil
+}
+
 func (t Trigger) changes(old Trigger) []string {
 	var out []string
-	if t.Watcher != old.Watcher {
-		out = append(out, fmt.Sprintf("listens to the watcher %s, not %s", t.Watcher, old.Watcher))
+	if t.Stream != old.Stream {
+		out = append(out, fmt.Sprintf("listens to the stream %s, not %s", t.Stream, old.Stream))
 	}
 	if t.Type != old.Type {
 		if t.Type == "" {
@@ -136,11 +153,13 @@ type Approval struct {
 	Surface     *Surface `json:"surface,omitempty"`
 	Program     *Program `json:"program,omitempty"`
 	Trigger     *Trigger `json:"trigger,omitempty"`
-	Watcher     *Program `json:"watcher,omitempty"`
+	Stream      *Program `json:"stream,omitempty"`
+	Watcher     *Program `json:"watcher,omitempty" desc:"Watcher is Stream as trust records from before streams name it."`
 	Permissions []string `json:"permissions"`
 }
 
 func (a Approval) Normalized() Approval {
+	a = a.current()
 	if a.Surface != nil {
 		s := a.Surface.Normalized()
 		a.Surface = &s
@@ -154,19 +173,27 @@ func (a Approval) Normalized() Approval {
 		}
 		a.Program = &p
 	}
-	if a.Watcher != nil {
-		w := *a.Watcher
+	if a.Stream != nil {
+		w := *a.Stream
 		w.Secrets = slices.Clone(w.Secrets)
 		sort.Strings(w.Secrets)
 		if len(w.Secrets) == 0 {
 			w.Secrets = nil
 		}
-		a.Watcher = &w
+		a.Stream = &w
 	}
 	a.Permissions = slices.Compact(slices.Sorted(slices.Values(a.Permissions)))
 	if a.Permissions == nil {
 		a.Permissions = []string{}
 	}
+	return a
+}
+
+func (a Approval) current() Approval {
+	if a.Stream == nil {
+		a.Stream = a.Watcher
+	}
+	a.Watcher = nil
 	return a
 }
 
@@ -215,9 +242,9 @@ const describedAnew = "changes its description file"
 
 func (a Approval) actionChanges(old Approval) []string {
 	switch {
-	case a.Watcher != nil && old.Watcher != nil:
-		return a.Watcher.changes(*old.Watcher)
-	case a.Watcher != nil || old.Watcher != nil:
+	case a.Stream != nil && old.Stream != nil:
+		return a.Stream.changes(*old.Stream)
+	case a.Stream != nil || old.Stream != nil:
 		return []string{"is something else now"}
 	case a.Program != nil && old.Program == nil:
 		return []string{"is a program now, not an LLM routine"}
@@ -322,6 +349,10 @@ func (st Store) Load() (f *File, ok bool, err error) {
 	}
 	if f.Routines == nil {
 		f.Routines = map[string]Record{}
+	}
+	for name, r := range f.Routines {
+		r.Approval = r.current()
+		f.Routines[name] = r
 	}
 	return f, true, nil
 }

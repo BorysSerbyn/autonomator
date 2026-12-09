@@ -50,9 +50,19 @@ func TestTheExamplesRead(t *testing.T) {
 	example(t, "runs-show.json", &run)
 	if hello.Hello == nil || !hello.Hello.ReadOnly || hello.Hello.Protocol != Protocol || status.Status == nil ||
 		status.Status.Health != "attention" || status.Status.Routines[0].Gaps != 1 || !status.Status.Reasons[0].Gaps ||
-		routines[0].ScheduleText != "Every hour" || hooks[0].On.Watcher != "cal" || runs.Runs[0].Outcome != "success" ||
+		routines[0].ScheduleText != "Every hour" || hooks[0].On.Stream != "cal" || runs.Runs[0].Outcome != "success" ||
 		run.Result == nil || run.Result.Text == "" {
 		t.Fatalf("%+v %+v %+v %+v %+v %+v", hello, status, routines, hooks, runs, run)
+	}
+}
+
+func TestAHookFromACoreBeforeStreamsNamesItsStream(t *testing.T) {
+	var h Hook
+	if err := json.Unmarshal([]byte(`{"name": "open", "enabled": true, "on": {"watcher": "cal", "type": "meeting.started"}}`), &h); err != nil {
+		t.Fatal(err)
+	}
+	if h.On.Stream != "cal" || h.On.Type != "meeting.started" {
+		t.Fatalf("%+v", h.On)
 	}
 }
 

@@ -156,6 +156,23 @@ func TestHelloAndRefusals(t *testing.T) {
 	}
 }
 
+func TestStreamsAnswerTheirFormerNames(t *testing.T) {
+	var ran []string
+	c := serve(t, &Server{ReadOnly: true, Run: func(_ context.Context, command string, _ map[string]any, _ []string) (Ran, error) {
+		ran = append(ran, command)
+		return Ran{Stdout: []byte(`[]`)}, nil
+	}})
+	c.next(t, "hello")
+	for _, cmd := range []string{"watchers list", "watchers show", "streams list"} {
+		if res := c.ask(t, cmd, nil); res.ExitCode != 0 {
+			t.Errorf("%s: %+v", cmd, res)
+		}
+	}
+	if strings.Join(ran, ", ") != "streams list, streams show, streams list" {
+		t.Fatalf("ran %v", ran)
+	}
+}
+
 func TestStatusAnswerIsItsOwn(t *testing.T) {
 	st := runstatus.Status{SchemaVersion: runstatus.SchemaVersion, Health: runstatus.HealthError,
 		Remotes: []runstatus.Remote{{Name: "homelab", State: runstatus.RemoteUnreachable}}}

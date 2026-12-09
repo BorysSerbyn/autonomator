@@ -46,11 +46,11 @@ func planFixture(t *testing.T) (a *App, now time.Time) {
 	turnOn(t, a, "daily", "0 9 * * 1-5", at(1, 0))
 	record(occurrence.At("daily", occurrence.Scheduled, at(16, 9)), runstatus.OutcomeSuccess)
 
-	addWatcher(t, a, "cal", "executable: ./watch\nmode: poll\ninterval: 5m\n", "true\n")
-	addHook(t, a, "on-cal", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: cal}\neach-run: stands-alone\n", "true\n")
+	addStream(t, a, "cal", "executable: ./watch\nmode: poll\ninterval: 5m\n", "true\n")
+	addHook(t, a, "on-cal", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: cal}\neach-run: stands-alone\n", "true\n")
 	turnOn(t, a, "on-cal", "", at(17, 0))
 	for i, o := range []runstatus.Outcome{runstatus.OutcomeMissed, runstatus.OutcomeFailed, runstatus.OutcomeSuccess, runstatus.OutcomeMissed} {
-		ev := occurrence.Observed{ID: fmt.Sprintf("e%d", i), Type: "meeting", Watcher: "cal", At: at(17, 10+i)}
+		ev := occurrence.Observed{ID: fmt.Sprintf("e%d", i), Type: "meeting", Stream: "cal", At: at(17, 10+i)}
 		record(occurrence.Of("on-cal", occurrence.OnEvent, ev), o)
 	}
 	return a, now

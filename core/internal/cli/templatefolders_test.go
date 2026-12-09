@@ -25,14 +25,14 @@ func TestTemplatesInstallFolders(t *testing.T) {
 	}
 	put("github/src/gh.sh", "#!/bin/sh\necho built\n", 0o755)
 	put("github/gh-reviews/template.yaml", "params: [{name: login, type: string}]\nbuild: {command: [cp, gh.sh, \"{{output}}\"], dir: ../src}\n", 0o600)
-	put("github/gh-reviews/watcher.yaml", "description: PRs\nexecutable: ./gh\nmode: poll\ninterval: 5m\nargs: [author, \"{{login}}\"]\nevents: {review.requested: A review is requested}\n", 0o600)
+	put("github/gh-reviews/stream.yaml", "description: PRs\nexecutable: ./gh\nmode: poll\ninterval: 5m\nargs: [author, \"{{login}}\"]\nevents: {review.requested: A review is requested}\n", 0o600)
 	put("github/pr-review-requested/template.yaml", "build: {command: [cp, gh.sh, \"{{output}}\"], dir: ../src}\n", 0o600)
-	put("github/pr-review-requested/hook.yaml", "description: Review requests\nexecutable: ./gh\nwrites: false\nargs: [notify]\non: {watcher: gh-reviews, type: review.requested}\n", 0o600)
+	put("github/pr-review-requested/hook.yaml", "description: Review requests\nexecutable: ./gh\nwrites: false\nargs: [notify]\non: {stream: gh-reviews, type: review.requested}\n", 0o600)
 	put("personal/cleaner/template.yaml", "description: Cleans up\n", 0o600)
 	put("personal/cleaner/program.yaml", "executable: ./clean\nwrites: true\n", 0o600)
 	put("personal/cleaner/clean", "#!/bin/sh\ntrue\n", 0o755)
-	put("personal/lonely/template.yaml", "description: A watcher no hook uses\n", 0o600)
-	put("personal/lonely/watcher.yaml", "executable: ./w\nmode: poll\ninterval: 5m\nevents: {x.y: An x}\n", 0o600)
+	put("personal/lonely/template.yaml", "description: A stream no hook uses\n", 0o600)
+	put("personal/lonely/stream.yaml", "executable: ./w\nmode: poll\ninterval: 5m\nevents: {x.y: An x}\n", 0o600)
 	put("personal/lonely/w", "#!/bin/sh\ntrue\n", 0o755)
 	old := product.TemplatesDir
 	product.TemplatesDir = tdir
@@ -64,20 +64,20 @@ func TestTemplatesInstallFolders(t *testing.T) {
 	}
 	rows := list()
 	hook, listed := rows["github/pr-review-requested"]
-	if _, watcher := rows["github/gh-reviews"]; watcher || !listed || len(rows) != 3 {
+	if _, stream := rows["github/gh-reviews"]; stream || !listed || len(rows) != 3 {
 		t.Fatalf("listed %v", rows)
 	}
-	if w := hook.WithWatcher; w == nil || w.ID != "github/gh-reviews" || w.Installed || len(hook.Params) != 1 || hook.Params[0].Name != "login" {
-		t.Fatalf("hook: %+v %+v", hook, hook.WithWatcher)
+	if w := hook.WithStream; w == nil || w.ID != "github/gh-reviews" || w.Installed || len(hook.Params) != 1 || hook.Params[0].Name != "login" {
+		t.Fatalf("hook: %+v %+v", hook, hook.WithStream)
 	}
 	if _, ok := rows["personal/lonely"]; !ok {
-		t.Fatal("a watcher no hook uses isn't listed")
+		t.Fatal("a stream no hook uses isn't listed")
 	}
-	if out, _ := run("templates", "list"); !strings.Contains(out, "comes with the watcher gh-reviews") {
+	if out, _ := run("templates", "list"); !strings.Contains(out, "comes with the stream gh-reviews") {
 		t.Fatalf("list: %s", out)
 	}
 	if _, err := run("templates", "install", "github/pr-review-requested"); err == nil || !strings.Contains(err.Error(), "login") {
-		t.Fatalf("its watcher's required parameter: %v", err)
+		t.Fatalf("its stream's required parameter: %v", err)
 	}
 	out, err := run("templates", "install", "github/pr-review-requested", "--set", "login=rick", "--json")
 	if err != nil {
@@ -85,14 +85,14 @@ func TestTemplatesInstallFolders(t *testing.T) {
 	}
 	var got InstallOutput
 	if i := strings.Index(out, "{"); i < 0 || json.Unmarshal([]byte(out[i:]), &got) != nil || got.Kind != "hook" ||
-		got.Routine != "pr-review-requested" || len(got.Also) != 1 || got.Also[0].Name != "gh-reviews" || got.Also[0].Kind != "watcher" {
+		got.Routine != "pr-review-requested" || len(got.Also) != 1 || got.Also[0].Name != "gh-reviews" || got.Also[0].Kind != "stream" {
 		t.Fatalf("%s", out)
 	}
 	data := filepath.Dir(cfg)
-	desc, _ := os.ReadFile(filepath.Join(data, "watchers", "gh-reviews", "watcher.yaml"))
-	exe, _ := os.ReadFile(filepath.Join(data, "watchers", "gh-reviews", "gh"))
+	desc, _ := os.ReadFile(filepath.Join(data, "streams", "gh-reviews", "stream.yaml"))
+	exe, _ := os.ReadFile(filepath.Join(data, "streams", "gh-reviews", "gh"))
 	if !strings.Contains(string(desc), `args: [author, "rick"]`) || string(exe) != "#!/bin/sh\necho built\n" {
-		t.Fatalf("watcher: %s / %s", desc, exe)
+		t.Fatalf("stream: %s / %s", desc, exe)
 	}
 	if out, _ := run("hooks", "list"); !strings.Contains(out, "pr-review-requested") {
 		t.Fatalf("hooks: %s", out)
@@ -101,19 +101,19 @@ func TestTemplatesInstallFolders(t *testing.T) {
 		t.Fatalf("hook on or trusted: %s", out)
 	}
 	if _, err := run("templates", "install", "github/pr-review-requested", "--as", "again"); err != nil {
-		t.Fatalf("a second hook on the installed watcher: %v", err)
+		t.Fatalf("a second hook on the installed stream: %v", err)
 	}
 	if out, err := run("templates", "install", "personal/cleaner"); err != nil || !strings.Contains(out, "routines trust cleaner --resume") {
 		t.Fatalf("program: %v %s", err, out)
 	}
 	rows = list()
-	if h := rows["github/pr-review-requested"]; !h.Installed || h.WithWatcher == nil || !h.WithWatcher.Installed || len(h.Params) != 0 {
-		t.Fatalf("installed hook: %+v %+v", h, h.WithWatcher)
+	if h := rows["github/pr-review-requested"]; !h.Installed || h.WithStream == nil || !h.WithStream.Installed || len(h.Params) != 0 {
+		t.Fatalf("installed hook: %+v %+v", h, h.WithStream)
 	}
 	if !rows["personal/cleaner"].Installed {
 		t.Error("the program isn't installed")
 	}
 	if _, err := run("templates", "install", "github/gh-reviews", "--as", "gh-other", "--set", "login=morty"); err != nil {
-		t.Fatalf("a watcher by its ID: %v", err)
+		t.Fatalf("a stream by its ID: %v", err)
 	}
 }

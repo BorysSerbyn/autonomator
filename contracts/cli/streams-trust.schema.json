@@ -1,9 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "watchers-trust.schema.json",
+  "$id": "streams-trust.schema.json",
   "properties": {
-    "watcher": {
+    "stream": {
       "type": "string"
+    },
+    "watcher": {
+      "type": "string",
+      "description": "Watcher is Stream under its former name, for apps from before streams."
     },
     "program": {
       "properties": {
@@ -65,7 +69,7 @@
       "type": "string",
       "enum": [
         "poll",
-        "stream"
+        "live"
       ]
     },
     "events": {
@@ -93,7 +97,7 @@
           "label",
           "hooks"
         ],
-        "description": "WatcherEvent is an event a watcher declares, with the hooks that act on it."
+        "description": "StreamEvent is an event a stream declares, with the hooks that act on it."
       },
       "type": "array",
       "description": "Events are the events it declares it prints, which trusting it\ncovers (absent: it declares none)."
@@ -138,7 +142,7 @@
                     "plugin",
                     "program",
                     "hook",
-                    "watcher"
+                    "stream"
                   ]
                 },
                 "name": {
@@ -151,7 +155,7 @@
                 "kind",
                 "name"
               ],
-              "description": "PermissionSource is what declares a permission something needs: a plugin it uses, its own program (a program's, a program hook's) or its watcher."
+              "description": "PermissionSource is what declares a permission something needs: a plugin it uses, its own program (a program's, a program hook's) or its stream."
             },
             "type": "array"
           },
@@ -180,12 +184,13 @@
   "additionalProperties": false,
   "type": "object",
   "required": [
+    "stream",
     "watcher",
     "program",
     "mode",
     "changes",
     "trusted"
   ],
-  "title": "autono watchers trust --json",
-  "description": "WatcherTrustOutput is `watchers trust --json`."
+  "title": "autono streams trust --json",
+  "description": "StreamTrustOutput is `streams trust --json`."
 }

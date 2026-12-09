@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -14,17 +15,17 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-type WatcherInfo struct {
+type StreamInfo struct {
 	Name        string                  `json:"name"`
 	Remote      string                  `json:"remote,omitempty"`
 	RemoteState runstatus.RemoteState   `json:"remoteState,omitempty" jsonschema:"enum=connected,enum=unreachable,enum=incompatible"`
 	Path        string                  `json:"path"`
 	Description string                  `json:"description,omitempty"`
-	Mode        string                  `json:"mode" jsonschema:"enum=poll,enum=stream" desc:"Mode is poll (run every interval) or stream (one long-lived process)."`
-	Interval    string                  `json:"interval,omitempty" desc:"Interval and Timeout are a poll watcher's: how often it runs, and how\nlong one poll may take."`
+	Mode        string                  `json:"mode" jsonschema:"enum=poll,enum=live" desc:"Mode is poll (run every interval: a discrete stream) or live (one\nlong-lived process that prints events as they happen)."`
+	Interval    string                  `json:"interval,omitempty" desc:"Interval and Timeout are a poll stream's: how often it runs, and how\nlong one poll may take."`
 	Timeout     string                  `json:"timeout,omitempty"`
 	Executable  string                  `json:"executable" desc:"Executable is the app's copy, the one that runs; Checksum its SHA-256\n(trust is keyed to it)."`
 	Checksum    string                  `json:"checksum,omitempty"`
@@ -34,88 +35,109 @@ type WatcherInfo struct {
 	Trusted     bool                    `json:"trusted"`
 	Untrusted   string                  `json:"untrusted,omitempty"`
 	Hooks       []string                `json:"hooks" desc:"Hooks are the hooks that listen to it; it runs while one of them is\non (and it's trusted and not paused)."`
-	LastPollAt  *time.Time              `json:"lastPollAt,omitempty" desc:"LastPollAt is when a poll last worked; StartedAt when its stream last\nstarted; LastEventAt when it last printed a new event."`
+	LastPollAt  *time.Time              `json:"lastPollAt,omitempty" desc:"LastPollAt is when a poll last worked; StartedAt when a live stream\nlast started; LastEventAt when it last printed a new event."`
 	StartedAt   *time.Time              `json:"startedAt,omitempty"`
 	LastEventAt *time.Time              `json:"lastEventAt,omitempty"`
-	Error       string                  `json:"error,omitempty" desc:"Error is why its last poll failed or its stream last ended early\n(cleared once it works again, or a permission it needs changes), and\nErrorAt when."`
+	Error       string                  `json:"error,omitempty" desc:"Error is why its last poll failed or a live stream last ended early\n(cleared once it works again, or a permission it needs changes), and\nErrorAt when."`
 	ErrorAt     *time.Time              `json:"errorAt,omitempty"`
 	Permissions []engine.PermissionNeed `json:"permissions,omitempty" desc:"Permissions are what the OS must allow it, as its file declares, with\nwhat the scheduler last found: it isn't started while one isn't\ngranted. Absent when none."`
-	Actions     []string                "json:\"actions,omitempty\" jsonschema:\"enum=turn-on,enum=pause,enum=resume,enum=sign-in,enum=delete\" desc:\"Actions are what this core takes on it now (sign-in: `auth login <name> --kind watcher`).\""
-	Events      []engine.WatcherEvent   `json:"events,omitempty" desc:"Events are the events it declares it prints, in its file's order,\neach with its label and the hooks that act on it. Absent when it\ndeclares none: it may print any type (Hint says so)."`
+	Actions     []string                "json:\"actions,omitempty\" jsonschema:\"enum=turn-on,enum=pause,enum=resume,enum=sign-in,enum=delete\" desc:\"Actions are what this core takes on it now (sign-in: `auth login <name> --kind stream`).\""
+	Events      []engine.StreamEvent    `json:"events,omitempty" desc:"Events are the events it declares it prints, in its file's order,\neach with its label and the hooks that act on it. Absent when it\ndeclares none: it may print any type (Hint says so)."`
 	Hint        string                  `json:"hint,omitempty" desc:"Hint is a nudge about how it's written that doesn't keep it from\nrunning (it doesn't declare its events): never a problem."`
 }
 
-func (w WatcherInfo) rowState() rowState {
-	return rowState{watcherRow, w.Enabled, w.Trusted, !w.Trusted, len(w.Secrets) > 0, false, false}
+func (w StreamInfo) rowState() rowState {
+	return rowState{streamRow, w.Enabled, w.Trusted, !w.Trusted, len(w.Secrets) > 0, false, false}
 }
 
-type WatcherDetail struct {
-	WatcherInfo
+type StreamDetail struct {
+	StreamInfo
 	Source string `json:"source"`
 }
 
-type WatcherChange struct {
-	Watcher string `json:"watcher"`
+type StreamChange struct {
+	Stream  string `json:"stream"`
+	Watcher string `json:"watcher" desc:"Watcher is Stream under its former name, for apps from before streams."`
 	Path    string `json:"path"`
 	Enabled *bool  `json:"enabled,omitempty" desc:"Enabled is whether it may run after the change (absent for deletes)."`
 }
 
-type WatcherTrustOutput struct {
-	Watcher     string                  `json:"watcher"`
+func (c StreamChange) MarshalJSON() ([]byte, error) {
+	type plain StreamChange
+	c.Watcher = c.Stream
+	return json.Marshal(plain(c))
+}
+
+type StreamTrustOutput struct {
+	Stream      string                  `json:"stream"`
+	Watcher     string                  `json:"watcher" desc:"Watcher is Stream under its former name, for apps from before streams."`
 	Program     ProgramInfo             `json:"program" desc:"Program is what trusting it approves: the executable that runs (by\nchecksum, with its description file), its arguments and secrets."`
-	Mode        string                  `json:"mode" jsonschema:"enum=poll,enum=stream"`
-	Events      []engine.WatcherEvent   `json:"events,omitempty" desc:"Events are the events it declares it prints, which trusting it\ncovers (absent: it declares none)."`
+	Mode        string                  `json:"mode" jsonschema:"enum=poll,enum=live"`
+	Events      []engine.StreamEvent    `json:"events,omitempty" desc:"Events are the events it declares it prints, which trusting it\ncovers (absent: it declares none)."`
 	Changes     []string                `json:"changes" desc:"Changes since it was last trusted (empty for a first trust)."`
 	Trusted     bool                    `json:"trusted"`
 	Permissions []engine.PermissionNeed `json:"permissions,omitempty" desc:"Permissions are what the OS must allow it, which trusting it covers,\nwith what the scheduler last found (absent when none)."`
 }
 
-func newWatchersCmd() *cobra.Command {
+func (o StreamTrustOutput) MarshalJSON() ([]byte, error) {
+	type plain StreamTrustOutput
+	o.Watcher = o.Stream
+	return json.Marshal(plain(o))
+}
+
+func newStreamsCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "watchers",
-		Short: "Watchers: programs the daemon runs to hear about events, for hooks to act on",
-		Long: "A watcher is polled (run every interval, printing what's new since its cursor) or streams (one long-lived " +
-			"process printing events as they happen); either way it prints JSON lines. It runs while a hook that's on " +
-			"listens to it. How to write one: `" + product.Command + " guide hooks`.",
+		Use:   "streams",
+		Short: "Streams: programs the daemon runs to hear about events, for hooks to act on",
+		Long: "A stream is a program that prints events as JSON lines, for hooks' triggers to pick from. It's polled " +
+			"(mode poll: run every interval, printing what's new since its cursor) or live (one long-lived process " +
+			"printing events as they happen). It runs while a hook that's on listens to it. How to write one: `" +
+			product.Command + " guide hooks`.",
 	}
-	cmd.AddCommand(newWatchersListCmd(), newWatchersShowCmd(), newWatchersAddCmd(false), newWatchersAddCmd(true),
-		newWatchersDeleteCmd(), newWatchersTrustCmd(), newWatchersPauseCmd(false), newWatchersPauseCmd(true))
+	cmd.AddCommand(newStreamsListCmd(), newStreamsShowCmd(), newStreamsAddCmd(false), newStreamsAddCmd(true),
+		newStreamsDeleteCmd(), newStreamsTrustCmd(), newStreamsPauseCmd(false), newStreamsPauseCmd(true))
 	return cmd
 }
 
-func watcherInfo(a *engine.App, w watchers.Watcher) WatcherInfo {
-	return watcherInfos(a, []watchers.Watcher{w})[0]
+func formerStreamsCmd() *cobra.Command {
+	cmd := newStreamsCmd()
+	cmd.Use, cmd.Hidden = "watchers", true
+	return cmd
 }
 
-func watcherInfos(a *engine.App, ws []watchers.Watcher) []WatcherInfo {
-	hooksOn, states := a.HooksOn(), a.WatcherStates()
-	out := make([]WatcherInfo, 0, len(ws))
+func streamInfo(a *engine.App, w streams.Stream) StreamInfo {
+	return streamInfos(a, []streams.Stream{w})[0]
+}
+
+func streamInfos(a *engine.App, ws []streams.Stream) []StreamInfo {
+	hooksOn, states := a.HooksOn(), a.StreamStates()
+	out := make([]StreamInfo, 0, len(ws))
 	for _, w := range ws {
-		out = append(out, watcherInfoOf(a, w, hooksOn[w.Name], states[w.Name]))
+		out = append(out, streamInfoOf(a, w, hooksOn[w.Name], states[w.Name]))
 	}
 	return out
 }
 
-func watcherInfoOf(a *engine.App, w watchers.Watcher, on []hooks.Hook, ws *watchers.WatcherState) WatcherInfo {
-	x, p := engine.WatcherItem(w), programInfo(a, w.Program)
-	info := WatcherInfo{
+func streamInfoOf(a *engine.App, w streams.Stream, on []hooks.Hook, ws *streams.StreamState) StreamInfo {
+	x, p := engine.StreamItem(w), programInfo(a, w.Program)
+	info := StreamInfo{
 		Name: w.Name, Path: w.Path, Description: w.Description, Mode: w.Mode, Executable: p.Executable, Checksum: p.Checksum,
 		Args: p.Args, Secrets: p.Secrets, Hooks: []string{}, Permissions: a.Permissions(x),
 	}
-	if w.Mode == watchers.ModePoll {
+	if w.Mode == streams.ModePoll {
 		info.Interval, info.Timeout = settings.DurationText(w.Interval), settings.DurationText(w.Timeout)
 	}
 	info.Enabled, _ = a.Enabled(x)
-	if why, err := a.WatcherUntrusted(w); err == nil {
+	if why, err := a.StreamUntrusted(w); err == nil {
 		info.Trusted, info.Untrusted = why == "", why
 	}
 	for _, h := range on {
 		info.Hooks = append(info.Hooks, h.Name)
 	}
 	if w.Declared() {
-		info.Events = engine.WatcherEvents(w, on)
+		info.Events = engine.StreamEvents(w, on)
 	}
-	info.Hint = engine.WatcherHint(w)
+	info.Hint = engine.StreamHint(w)
 	info.Actions = origin{}.actions(info.rowState())
 	if ws != nil {
 		info.LastPollAt, info.StartedAt, info.LastEventAt = ws.LastPollAt, ws.StartedAt, ws.LastEventAt
@@ -124,21 +146,21 @@ func watcherInfoOf(a *engine.App, w watchers.Watcher, on []hooks.Hook, ws *watch
 	return info
 }
 
-func newWatchersListCmd() *cobra.Command {
+func newStreamsListCmd() *cobra.Command {
 	var scope listScope
 	cmd := &cobra.Command{
 		Use:         "list",
-		Short:       "List watchers: their mode, trust, the hooks listening and how they last went",
+		Short:       "List streams: their mode, trust, the hooks listening and how they last went",
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			rows, err := scoped(cmd, a, scope, "watchers", func() ([]WatcherInfo, error) {
-				ws, broken, err := a.Watchers()
+			rows, err := scoped(cmd, a, scope, "streams", func() ([]StreamInfo, error) {
+				ws, broken, err := a.Streams()
 				if err != nil {
 					return nil, err
 				}
 				warnBroken(cmd, broken)
-				return watcherInfos(a, ws), nil
+				return streamInfos(a, ws), nil
 			})
 			if err != nil {
 				return err
@@ -148,8 +170,8 @@ func newWatchersListCmd() *cobra.Command {
 			}
 			out := cmd.OutOrStdout()
 			if len(rows) == 0 {
-				fmt.Fprintf(out, "No watchers. Add one with `%s watchers add <name> --from <folder>/%s` (`%s guide hooks`).\n",
-					product.Command, watchers.DescriptionFile, product.Command)
+				fmt.Fprintf(out, "No streams. Add one with `%s streams add <name> --from <folder>/%s` (`%s guide hooks`).\n",
+					product.Command, streams.DescriptionFile, product.Command)
 				return nil
 			}
 			tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
@@ -164,24 +186,24 @@ func newWatchersListCmd() *cobra.Command {
 			return tw.Flush()
 		}),
 	}
-	jsonFlag(cmd.Flags(), []WatcherInfo{})
+	jsonFlag(cmd.Flags(), []StreamInfo{})
 	scope.flags(cmd)
 	return cmd
 }
 
-func newWatchersShowCmd() *cobra.Command {
+func newStreamsShowCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:         "show <watcher>",
-		Short:       "Show a watcher: its description file, trust, the hooks listening and how it last went",
+		Use:         "show <stream>",
+		Short:       "Show a stream: its description file, trust, the hooks listening and how it last went",
 		Annotations: readOnly(),
 		Args:        cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			d, err := remoteOr(cmd, a, args, func() (WatcherDetail, error) {
-				w, err := a.FindWatcher(args[0])
+			d, err := remoteOr(cmd, a, args, func() (StreamDetail, error) {
+				w, err := a.FindStream(args[0])
 				if err != nil {
-					return WatcherDetail{}, err
+					return StreamDetail{}, err
 				}
-				return WatcherDetail{WatcherInfo: watcherInfo(a, w), Source: w.Source}, nil
+				return StreamDetail{StreamInfo: streamInfo(a, w), Source: w.Source}, nil
 			})
 			if err != nil {
 				return err
@@ -213,46 +235,46 @@ func newWatchersShowCmd() *cobra.Command {
 			return nil
 		}),
 	}
-	jsonFlag(cmd.Flags(), WatcherDetail{})
+	jsonFlag(cmd.Flags(), StreamDetail{})
 	return forwarded(cmd)
 }
 
-func newWatchersAddCmd(update bool) *cobra.Command {
+func newStreamsAddCmd(update bool) *cobra.Command {
 	var from string
-	use, short := "add <watcher>", "Add a watcher from its watcher.yaml (its executable beside it); it runs once trusted"
+	use, short := "add <stream>", "Add a stream from its stream.yaml (its executable beside it); it runs once trusted"
 	if update {
-		use, short = "update <watcher>", "Replace a watcher's copy from its watcher.yaml; a changed one needs trusting again"
+		use, short = "update <stream>", "Replace a stream's copy from its stream.yaml; a changed one needs trusting again"
 	}
 	cmd := &cobra.Command{
 		Use:   use,
 		Short: short,
-		Long: "--from is the watcher's description file, watcher.yaml: it and the executable it names are copied into the " +
-			"app's watchers folder, and that copy is what runs. It runs only once trusted (`" + product.Command +
-			" watchers trust <watcher>`), and only while a hook that's on listens to it. Only you add a watcher, from a terminal.",
-		Example: "  " + product.Command + " watchers add calendar --from ./calendar/watcher.yaml",
+		Long: "--from is the stream's description file, stream.yaml: it and the executable it names are copied into the " +
+			"app's streams folder, and that copy is what runs. It runs only once trusted (`" + product.Command +
+			" streams trust <stream>`), and only while a hook that's on listens to it. Only you add a stream, from a terminal.",
+		Example: "  " + product.Command + " streams add calendar --from ./calendar/stream.yaml",
 		Args:    cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			name := args[0]
 			if from == "" || from == "-" {
-				return errors.New("a watcher is added from its description file's path (--from <path>/" + watchers.DescriptionFile + "), in a terminal")
+				return errors.New("a stream is added from its description file's path (--from <path>/" + streams.DescriptionFile + "), in a terminal")
 			}
-			w, err := a.AddWatcher(name, from, update)
+			w, err := a.AddStream(name, from, update)
 			if err != nil {
 				return err
 			}
-			enabled, _ := a.Enabled(engine.WatcherItem(w))
-			out := WatcherChange{Watcher: name, Path: w.Path, Enabled: &enabled}
+			enabled, _ := a.Enabled(engine.StreamItem(w))
+			out := StreamChange{Stream: name, Path: w.Path, Enabled: &enabled}
 			hint := ""
-			if h := engine.WatcherHint(w); h != "" {
+			if h := engine.StreamHint(w); h != "" {
 				hint = "\nHint: " + h + "."
 			}
 			if !update {
-				return emit(cmd, out, fmt.Sprintf("Added the watcher %s (%s), not trusted: it runs only once you trust it.\n"+
-					"Trusting a hook that listens to it trusts it too (%s hooks trust <hook> --resume), or: %s watchers trust %s%s",
+				return emit(cmd, out, fmt.Sprintf("Added the stream %s (%s), not trusted: it runs only once you trust it.\n"+
+					"Trusting a hook that listens to it trusts it too (%s hooks trust <hook> --resume), or: %s streams trust %s%s",
 					name, w.Path, product.Command, product.Command, name, hint))
 			}
-			text := fmt.Sprintf("Updated the watcher %s (%s).", name, w.Path)
-			if why, err := a.WatcherUntrusted(w); err == nil && why != "" {
+			text := fmt.Sprintf("Updated the stream %s (%s).", name, w.Path)
+			if why, err := a.StreamUntrusted(w); err == nil && why != "" {
 				text += " It isn't trusted: " + why
 			}
 			for _, h := range a.HooksOn()[name] {
@@ -263,56 +285,56 @@ func newWatchersAddCmd(update bool) *cobra.Command {
 			return emit(cmd, out, text+hint)
 		}),
 	}
-	cmd.Flags().StringVar(&from, "from", "", "the watcher's description file, with its executable beside it")
+	cmd.Flags().StringVar(&from, "from", "", "the stream's description file, with its executable beside it")
 	hideFromMCP(cmd, "from")
-	jsonFlag(cmd.Flags(), WatcherChange{})
+	jsonFlag(cmd.Flags(), StreamChange{})
 	return cmd
 }
 
-func newWatchersDeleteCmd() *cobra.Command {
+func newStreamsDeleteCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "delete <watcher>",
-		Short: "Delete a watcher: its copy, settings, trust, secrets and state (the hooks listening to it stay)",
+		Use:   "delete <stream>",
+		Short: "Delete a stream: its copy, settings, trust, secrets and state (the hooks listening to it stay)",
 		Args:  cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			name := args[0]
-			d, err := a.Delete(engine.GroupWatchers, name)
+			d, err := a.Delete(engine.GroupStreams, name)
 			if err != nil {
 				return err
 			}
-			return emit(cmd, WatcherChange{Watcher: name, Path: d.Path}, d.Text)
+			return emit(cmd, StreamChange{Stream: name, Path: d.Path}, d.Text)
 		}),
 	}
-	jsonFlag(cmd.Flags(), WatcherChange{})
+	jsonFlag(cmd.Flags(), StreamChange{})
 	return cmd
 }
 
-func newWatchersTrustCmd() *cobra.Command {
+func newStreamsTrustCmd() *cobra.Command {
 	var yes, check bool
 	cmd := &cobra.Command{
-		Use:   "trust <watcher>",
-		Short: "Review a watcher's executable and secrets, and trust it to run",
+		Use:   "trust <stream>",
+		Short: "Review a stream's executable and secrets, and trust it to run",
 		Long: "Shows the executable that runs (its checksum), its arguments and secrets, and what changed since you last " +
 			"trusted it, then asks. Another executable or a changed description file takes the trust away. The hooks that " +
 			"listen to it need trusting of their own.",
 		Args: cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			w, err := a.FindWatcher(args[0])
+			w, err := a.FindStream(args[0])
 			if err != nil {
 				return err
 			}
-			review, err := a.Review(engine.WatcherItem(w))
+			review, err := a.Review(engine.StreamItem(w))
 			if err != nil {
 				return err
 			}
-			info := watcherInfo(a, w)
-			out := WatcherTrustOutput{Watcher: w.Name, Mode: w.Mode, Changes: append([]string{}, review.Changes...), Events: info.Events,
+			info := streamInfo(a, w)
+			out := StreamTrustOutput{Stream: w.Name, Mode: w.Mode, Changes: append([]string{}, review.Changes...), Events: info.Events,
 				Program: *programInfo(a, w.Program), Permissions: info.Permissions, Trusted: review.Trusted}
 			if out.Trusted && !check {
 				return emit(cmd, out, w.Name+" is already trusted as it is now.")
 			}
 			if !wantsJSON(cmd) {
-				describeWatcher(cmd, out)
+				describeStream(cmd, out)
 				describePermissions(cmd.OutOrStdout(), out.Permissions)
 			}
 			if check {
@@ -332,14 +354,14 @@ func newWatchersTrustCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&check, "check", false, "only show what it runs and what changed; trust nothing")
 	cmd.MarkFlagsMutuallyExclusive("check", "yes")
 	cmd.Annotations = map[string]string{annReadOnlyWith: "check"}
-	jsonFlag(cmd.Flags(), WatcherTrustOutput{})
+	jsonFlag(cmd.Flags(), StreamTrustOutput{})
 	return cmd
 }
 
-func describeWatcher(cmd *cobra.Command, out WatcherTrustOutput) {
+func describeStream(cmd *cobra.Command, out StreamTrustOutput) {
 	w := cmd.OutOrStdout()
 	p := out.Program
-	fmt.Fprintf(w, "%s is a %s watcher; trusting it lets it run:\n", out.Watcher, out.Mode)
+	fmt.Fprintf(w, "%s is a %s stream; trusting it lets it run:\n", out.Stream, out.Mode)
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprintf(tw, "  executable\t%s\n", p.Executable)
 	fmt.Fprintf(tw, "  sha-256\t%s\n", p.Checksum)
@@ -358,28 +380,28 @@ func describeWatcher(cmd *cobra.Command, out WatcherTrustOutput) {
 	}
 }
 
-func newWatchersPauseCmd(resume bool) *cobra.Command {
-	use, short, verb := "pause <watcher>", "Stop a watcher: its process ends, and it isn't run until resumed", "Paused"
+func newStreamsPauseCmd(resume bool) *cobra.Command {
+	use, short, verb := "pause <stream>", "Stop a stream: its process ends, and it isn't run until resumed", "Paused"
 	if resume {
-		use, short, verb = "resume <watcher>", "Let a paused watcher run again", "Resumed"
+		use, short, verb = "resume <stream>", "Let a paused stream run again", "Resumed"
 	}
 	cmd := &cobra.Command{
 		Use:   use,
 		Short: short,
-		Long: "Pausing a watcher stops it (the daemon ends its process within about a second) and keeps it " +
+		Long: "Pausing a stream stops it (the daemon ends its process within about a second) and keeps it " +
 			"stopped: the hooks listening to it hear nothing until it's resumed. Its cursor and the events it has seen are kept.",
 		Args: cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			w, err := a.FindWatcher(args[0])
+			w, err := a.FindStream(args[0])
 			if err != nil {
 				return err
 			}
-			if err := a.SetEnabled(engine.WatcherItem(w), resume); err != nil {
+			if err := a.SetEnabled(engine.StreamItem(w), resume); err != nil {
 				return err
 			}
-			return emit(cmd, WatcherChange{Watcher: w.Name, Path: w.Path, Enabled: &resume}, fmt.Sprintf("%s %s.", verb, w.Name))
+			return emit(cmd, StreamChange{Stream: w.Name, Path: w.Path, Enabled: &resume}, fmt.Sprintf("%s %s.", verb, w.Name))
 		}),
 	}
-	jsonFlag(cmd.Flags(), WatcherChange{})
+	jsonFlag(cmd.Flags(), StreamChange{})
 	return cmd
 }

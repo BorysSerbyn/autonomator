@@ -162,11 +162,11 @@ func (t *onEvents) Description() string          { return t.h.Description }
 func (t *onEvents) Source() string               { return t.h.Source }
 func (t *onEvents) Settings() []settings.Setting { return t.h.Settings() }
 func (t *onEvents) Store() *Store                { return hookStore }
-func (t *onEvents) signIns() []SignInNeed        { return []SignInNeed{{t.h.On.Watcher, watcherStore.Noun}} }
+func (t *onEvents) signIns() []SignInNeed        { return []SignInNeed{{t.h.On.Stream, streamStore.Noun}} }
 func (t *onEvents) rateLimited() bool            { return true }
 
 func (t *onEvents) approval() *trust.Trigger {
-	return &trust.Trigger{Watcher: t.h.On.Watcher, Type: t.h.On.Type, Batch: t.h.Batch}
+	return &trust.Trigger{Stream: t.h.On.Stream, Type: t.h.On.Type, Batch: t.h.Batch}
 }
 
 func (t *onEvents) config(vals settings.Values, key func(string) string) (occurrence.Trigger, error) {
@@ -202,28 +202,28 @@ func (t *onEvents) recall(a *App, hook string, g runstatus.Gap) (occurrence.Actu
 func (t *onEvents) problems(a *App, failing bool) []problem.Problem { return a.listening(t.h, failing) }
 
 func (t *onEvents) needs(a *App) []need {
-	if w, err := a.FindWatcher(t.h.On.Watcher); err == nil {
-		return WatcherItem(w).needs(a)
+	if w, err := a.FindStream(t.h.On.Stream); err == nil {
+		return StreamItem(w).needs(a)
 	}
 	return nil
 }
 
 func (t *onEvents) standing(a *App, x *Hook, rd Readiness, _ time.Time) standing {
-	s := standing{setup: runstatus.Setup{Hook: true, Enabled: rd.Config.Enabled, Watcher: t.h.On.Watcher}}
+	s := standing{setup: runstatus.Setup{Hook: true, Enabled: rd.Config.Enabled, Stream: t.h.On.Stream}}
 	switch {
 	case rd.ConfigErr != nil:
 		s.setup.Enabled, s.setup.Problem = true, rd.ConfigErr.Error()
 		return s
 	case rd.Config.Enabled:
-		var own, watcher []string
+		var own, stream []string
 		for _, pr := range rd.All() {
-			if about := pr.AboutWatcher(); about != "" {
-				watcher = append(watcher, about)
+			if about := pr.AboutStream(); about != "" {
+				stream = append(stream, about)
 			} else {
 				own = append(own, pr.Text)
 			}
 		}
-		s.setup.Problem, s.setup.WatcherProblem = strings.Join(own, "; "), strings.Join(watcher, "; ")
+		s.setup.Problem, s.setup.StreamProblem = strings.Join(own, "; "), strings.Join(stream, "; ")
 		s.setup.TurnOn = problem.OnlyTrust(rd.All())
 	}
 	s.onClock, s.on = true, rd.Config.Enabled
@@ -244,31 +244,31 @@ func (t *onEvents) hears(a *App, x *Hook, c RunConfig) bool {
 }
 
 func (t *onEvents) fire(a *App, _ string, ev occurrence.Observed) (occurrence.Observed, error) {
-	if ev.Watcher == "" {
-		ev.Watcher = t.h.On.Watcher
+	if ev.Stream == "" {
+		ev.Stream = t.h.On.Stream
 	}
-	if w, err := a.FindWatcher(ev.Watcher); err == nil && !w.Declares(ev.Type) {
-		return ev, fmt.Errorf("the watcher %s doesn't print %s events: it declares %s", w.Name, ev.Type, declaredText(w))
+	if w, err := a.FindStream(ev.Stream); err == nil && !w.Declares(ev.Type) {
+		return ev, fmt.Errorf("the stream %s doesn't print %s events: it declares %s", w.Name, ev.Type, declaredText(w))
 	}
 	return ev, nil
 }
 
 func (t *onEvents) turnOn(a *App, x *Hook, c RunConfig) (turnOnPlan, error) {
-	name, w := x.Name(), t.h.On.Watcher
+	name, w := x.Name(), t.h.On.Stream
 	when := a.LabeledOn(t.h.On).String()
-	review := a.HookWatcherReview(w)
+	review := a.HookStreamReview(w)
 	out := turnOnPlan{resumes: !c.Enabled, ask: "turn it on (it runs when " + when + ")", done: "Turned " + name + " on: it runs when " + when,
-		needed: !c.Enabled || review.Watcher != nil && !review.Trusted}
+		needed: !c.Enabled || review.Stream != nil && !review.Trusted}
 	var why []string
 	if u, err := a.Untrusted(x); err == nil && u != "" {
 		why = append(why, u)
 	}
-	if review.Watcher != nil && !review.Trusted {
-		why = append(why, "its watcher "+w+" isn't trusted ("+review.Untrusted+")")
+	if review.Stream != nil && !review.Trusted {
+		why = append(why, "its stream "+w+" isn't trusted ("+review.Untrusted+")")
 	}
 	if len(why) > 0 {
 		out.step = &turnOnStep{status: problem.Capitalize(strings.Join(why, "; ")),
-			ask: "Trust " + name + " (and its watcher, if it isn't trusted) to run when its events come?",
+			ask: "Trust " + name + " (and its stream, if it isn't trusted) to run when its events come?",
 			commands: []string{
 				product.Command + " hooks trust " + name + " --check --json   # show me what it acts on and can reach before asking",
 				product.Command + " hooks trust " + name + " --yes --resume",
@@ -283,5 +283,5 @@ func (t *onEvents) writeWarning(writes []string) string {
 	}
 	return fmt.Sprintf("it can write (%s) and acts on outside event data: an event "+
 		"from %s could try to steer what it writes. Its prompt gets the data marked untrusted, but if it needn't "+
-		"write, read-only tools are safer; or let a program act on it", strings.Join(writes, ", "), t.h.On.Watcher)
+		"write, read-only tools are safer; or let a program act on it", strings.Join(writes, ", "), t.h.On.Stream)
 }

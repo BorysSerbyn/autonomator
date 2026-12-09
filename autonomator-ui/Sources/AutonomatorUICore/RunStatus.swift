@@ -38,7 +38,7 @@ extension RunStatusReason {
     public enum Target: Equatable, Sendable {
         case notifications
         case setup
-        case watcher(String)
+        case stream(String)
         case hook(String, run: String?)
         case routine(String, run: String?)
         case gaps(String, hook: Bool)
@@ -48,7 +48,7 @@ extension RunStatusReason {
     public var target: Target? {
         if acknowledge == true { return .notifications }
         if setup == true { return .setup }
-        if let watcher, !watcher.isEmpty { return .watcher(watcher) }
+        if let stream, !stream.isEmpty { return .stream(stream) }
         guard let routine, !routine.isEmpty else { return remote?.isEmpty == false ? .remotes : nil }
         if gaps == true { return .gaps(routine, hook: hook == true) }
         let run = run?.isEmpty == false ? run : nil

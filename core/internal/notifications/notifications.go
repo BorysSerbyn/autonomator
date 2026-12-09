@@ -1,6 +1,7 @@
 package notifications
 
 import (
+	"cmp"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -45,13 +46,13 @@ type File struct {
 type Notification struct {
 	ID             string     `json:"id"`
 	At             time.Time  `json:"at"`
-	Kind           string     `json:"kind" jsonschema:"enum=failure,enum=app,enum=run" desc:"Kind is \"failure\" (a routine, hook or watcher that turned red), \"app\"\n(about the app, e.g. an update) or \"run\" (a routine's or hook's own,\nasked for in its run: a plugin's, such as notify_me's, or a program's\nthrough $PA_NOTIFY)."`
+	Kind           string     `json:"kind" jsonschema:"enum=failure,enum=app,enum=run" desc:"Kind is \"failure\" (a routine, hook or stream that turned red), \"app\"\n(about the app, e.g. an update) or \"run\" (a routine's or hook's own,\nasked for in its run: a plugin's, such as notify_me's, or a program's\nthrough $PA_NOTIFY)."`
 	Title          string     `json:"title"`
 	Body           string     `json:"body,omitempty"`
 	Routine        string     "json:\"routine,omitempty\" desc:\"Routine and Run (a run ID, as in `runs show`) are what it's about, if any.\""
 	Run            string     `json:"run,omitempty"`
 	Hook           bool       `json:"hook,omitempty" desc:"Hook is true when Routine names a hook, not a routine."`
-	Watcher        string     `json:"watcher,omitempty" desc:"Watcher is the watcher it's about, if any."`
+	Stream         string     `json:"stream,omitempty" desc:"Stream is the stream it's about, if any."`
 	Update         bool       `json:"update,omitempty" desc:"Update is true when it's about an update (one installed, or failed):\na click shows the app's updates."`
 	Setup          bool       `json:"setup,omitempty" desc:"Setup is true when it's about setup having steps left: a click shows\nthe app's setup."`
 	Gaps           bool       `json:"gaps,omitempty" desc:"Gaps is true when it's about a routine's or a hook's gaps (a\ncatch-up's end): a click shows its screen on its gaps."`
@@ -71,9 +72,39 @@ func (n Notification) Source() string {
 	return SourceSystem
 }
 
+func (n *Notification) UnmarshalJSON(b []byte) error {
+	type plain Notification
+	var v struct {
+		plain
+		Watcher string `json:"watcher"`
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		return err
+	}
+	*n = Notification(v.plain)
+	n.Stream = cmp.Or(n.Stream, v.Watcher)
+	return nil
+}
+
+func (l *ListedNotification) UnmarshalJSON(b []byte) error {
+	var listed struct {
+		Source  string `json:"source"`
+		Waiting bool   `json:"waiting"`
+		Remote  string `json:"remote"`
+	}
+	if err := json.Unmarshal(b, &listed); err != nil {
+		return err
+	}
+	if err := json.Unmarshal(b, &l.Notification); err != nil {
+		return err
+	}
+	l.Source, l.Waiting, l.Remote = listed.Source, listed.Waiting, listed.Remote
+	return nil
+}
+
 type ListedNotification struct {
 	Notification
-	Source  string `json:"source" jsonschema:"enum=system,enum=run" desc:"Source is \"system\" (the app's own: a routine, hook or watcher that\nturned red; an update; setup) or \"run\" (what a routine or hook asked\nfor in its run)."`
+	Source  string `json:"source" jsonschema:"enum=system,enum=run" desc:"Source is \"system\" (the app's own: a routine, hook or stream that\nturned red; an update; setup) or \"run\" (what a routine or hook asked\nfor in its run)."`
 	Waiting bool   `json:"waiting" desc:"Waiting is true while it waits for me to acknowledge it."`
 	Remote  string `json:"remote,omitempty" desc:"Remote is the remote that made it (\"\": this core's own)."`
 }

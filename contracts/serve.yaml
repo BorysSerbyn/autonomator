@@ -379,22 +379,22 @@ commands:
         - routine
       type: object
     output: cli/stop.schema.json
-  - command: watchers list
+  - command: streams list
     readOnly: true
     args:
       additionalProperties: false
       properties: {}
       type: object
-    output: cli/watchers-list.schema.json
-  - command: watchers show
+    output: cli/streams-list.schema.json
+  - command: streams show
     readOnly: true
     args:
       additionalProperties: false
       properties:
-        watcher:
-          description: argument <watcher>
+        stream:
+          description: argument <stream>
           type: string
       required:
-        - watcher
+        - stream
       type: object
-    output: cli/watchers-show.schema.json
+    output: cli/streams-show.schema.json

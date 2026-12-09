@@ -30,8 +30,8 @@ func TestASyntheticOccurrenceIsItsTime(t *testing.T) {
 
 func TestAnObservedBatch(t *testing.T) {
 	now := at(t, "2026-11-19 09:20")
-	older := Observed{ID: "1", Type: "k", Watcher: "w", At: now.Add(-time.Hour)}
-	newer := Observed{ID: "2", Type: "k", Watcher: "w", At: now}
+	older := Observed{ID: "1", Type: "k", Stream: "w", At: now.Add(-time.Hour)}
+	newer := Observed{ID: "2", Type: "k", Stream: "w", At: now}
 	o := Of("h", OnEvent, newer).With(Of("h", OnEvent, older))
 	if o.ID() != "event:w:1" || o.Key() != "w:1" || !o.At().Equal(now) || len(o.Observed()) != 2 {
 		t.Fatalf("got %s %s %s %v", o.ID(), o.Key(), o.At(), o.Observed())
@@ -42,7 +42,7 @@ func TestAnObservedBatch(t *testing.T) {
 	}
 	var many []Observed
 	for i := range MaxBatch + 5 {
-		many = append(many, Observed{ID: string(rune('a' + i%26)), Watcher: "w", At: now})
+		many = append(many, Observed{ID: string(rune('a' + i%26)), Stream: "w", At: now})
 	}
 	if n := Of("h", OnEvent, many...).Len(); n != MaxBatch {
 		t.Fatalf("a batch holds %d", n)
@@ -51,7 +51,7 @@ func TestAnObservedBatch(t *testing.T) {
 
 func TestOnlyObservedEventsBatch(t *testing.T) {
 	now := at(t, "2026-11-19 09:20")
-	ev := Of("h", OnEvent, Observed{ID: "1", Watcher: "w", At: now})
+	ev := Of("h", OnEvent, Observed{ID: "1", Stream: "w", At: now})
 	due := At("h", Scheduled, now.Add(time.Minute))
 	if o := ev.With(due); o.Len() != 1 || !o.Clocked() || o.Observed() != nil {
 		t.Fatalf("an event then a due time: %s %v", o.ID(), o.Observed())

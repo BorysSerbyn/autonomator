@@ -294,7 +294,7 @@ func (c *Client) Do(ctx context.Context, command string, args map[string]any) (R
 		delete(c.pending, id)
 		c.mu.Unlock()
 	}
-	if err := c.conn.Send(Request{ID: id, Command: command, Args: args}); err != nil {
+	if err := c.conn.Send(Request{ID: id, Command: understood(command), Args: args}); err != nil {
 		forget()
 		return Response{}, fmt.Errorf("%w: %w", ErrUnreachable, err)
 	}
@@ -350,4 +350,13 @@ func Each(ctx context.Context, t Transport, command string, args []map[string]an
 		}
 	}
 	return out, nil
+}
+
+func understood(command string) string {
+	for former, now := range formerCommands {
+		if now == command {
+			return former
+		}
+	}
+	return command
 }

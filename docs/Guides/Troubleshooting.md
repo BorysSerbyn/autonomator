@@ -23,13 +23,13 @@ The menu lists each reason; click one to open the run it's about.
 | Finish Setup (N to do)… | Click it, or run `autono setup` ([[Guides/Getting started#Set it up\|Set it up]]) |
 | *routine* can't be scheduled | Usually not trusted (after a change to what it can reach), a missing folder, a server that isn't added, or a required parameter without a value. The detail says which; `routines trust <name>` for trust |
 | *routine* needs a sign-in | `autono auth login <server>` |
-| *routine* or *hook* needs a permission | A plugin, program or watcher it uses needs something macOS hasn't allowed the app (Input Monitoring, Notifications, …). `autono permissions request <permission>` asks macOS; if it asked before, turn it on at the System Settings address the command prints. `autono permissions list` shows what needs what. "Not checked yet" means the scheduler hasn't run yet |
+| *routine* or *hook* needs a permission | A plugin, program or stream it uses needs something macOS hasn't allowed the app (Input Monitoring, Notifications, …). `autono permissions request <permission>` asks macOS; if it asked before, turn it on at the System Settings address the command prints. `autono permissions list` shows what needs what. "Not checked yet" means the scheduler hasn't run yet |
 | *routine* failed | Read the run (`runs show <id>`, or click the reason). Fix it, then run it again |
 | *routine* was skipped | Over the usage limit ([[Guides/Settings#Usage limit\|Usage limit]]) |
 | *routine* missed its run | The computer was asleep or off past the routine's `staleness`, or other runs took too long. Run it by hand if it still matters (`run <name>`); one whose runs stand alone has it as a gap to catch up (`routines catch-up <name>`) |
 | *routine* didn't start at *time* | Its time passed without a run: the scheduler may be stuck. Check the scheduler log |
 | *routine* is stuck | Its run is going past its timeout. `autono stop <name>` |
-| *hook* can't run | A hook that's on, whose watcher is missing, not trusted or failing (its polls fail, or its stream keeps ending), or which isn't trusted. `autono hooks show <name>` and `autono watchers show <watcher>` say which; a watcher that isn't trusted is trusted with the hook (`autono hooks trust <name>`, or **Turn On…** on its screen) ([[Guides/Writing a hook\|Writing a hook]]) |
+| *hook* can't run | A hook that's on, whose stream is missing, not trusted or failing (its polls fail, or, live, it keeps ending), or which isn't trusted. `autono hooks show <name>` and `autono streams show <stream>` say which; a stream that isn't trusted is trusted with the hook (`autono hooks trust <name>`, or **Turn On…** on its screen) ([[Guides/Writing a hook\|Writing a hook]]) |
 | *hook* was skipped | It was paused for running far past its rate: its action may set it off again. Fix that, then `autono hooks resume <name>` |
 
 A routine stays red until its next run goes well (or you pause it).

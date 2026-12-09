@@ -22,7 +22,7 @@ func (a *App) Forget(name string, all bool) error {
 }
 
 func (a *App) SignIns() *signin.Set {
-	set := &signin.Set{Aliases: map[string]signin.SignIn{}, Elsewhere: map[string]string{}, Plugins: a.Plugins}
+	set := &signin.Set{Aliases: map[string]signin.SignIn{}, Elsewhere: map[string]string{}, FormerKinds: formerKinds, Plugins: a.Plugins}
 	var out []signin.SignIn
 	for _, b := range registry.All(a.LLMEnv()) {
 		for _, k := range b.Keys() {
@@ -70,7 +70,7 @@ func (a *App) SignIns() *signin.Set {
 			if secs := x.secrets(); len(secs) > 0 {
 				s := signin.SignIn{Name: x.Name(), Kind: st.Noun}
 				for _, sec := range secs {
-					s.Secrets = append(s.Secrets, itemSecret(st.Noun, x.Name(), sec))
+					s.Secrets = append(s.Secrets, ItemSecret(st.Noun, x.Name(), sec))
 				}
 				out = append(out, s)
 			}

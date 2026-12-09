@@ -13,31 +13,31 @@ import (
 )
 
 type Hooks struct {
-	cli         cli.CLI
-	async       Async
-	openHook    func(name string)
-	turnOn      func(name string)
-	turning     *listTurnOn
-	openWatcher func(name string)
-	now         func() time.Time
+	cli        cli.CLI
+	async      Async
+	openHook   func(name string)
+	turnOn     func(name string)
+	turning    *listTurnOn
+	openStream func(name string)
+	now        func() time.Time
 
-	hooks         []cli.HookInfo
-	watchers      []cli.WatcherInfo
-	status        *cli.RunStatus
-	loadError     string
-	watchersError string
-	loaded        bool
-	generation    int
+	hooks        []cli.HookInfo
+	streams      []cli.StreamInfo
+	status       *cli.RunStatus
+	loadError    string
+	streamsError string
+	loaded       bool
+	generation   int
 
 	scroll *container.Scroll
 }
 
-func hookTrusted(hk cli.HookInfo, watcher *cli.WatcherInfo) bool {
-	return hk.Trusted && watcher != nil && watcher.Trusted
+func hookTrusted(hk cli.HookInfo, stream *cli.StreamInfo) bool {
+	return hk.Trusted && stream != nil && stream.Trusted
 }
 
-func NewHooks(c cli.CLI, async Async, openHook, turnOn, openWatcher func(string)) *Hooks {
-	h := &Hooks{cli: c, async: async, openHook: openHook, turnOn: turnOn, openWatcher: openWatcher, now: time.Now}
+func NewHooks(c cli.CLI, async Async, openHook, turnOn, openStream func(string)) *Hooks {
+	h := &Hooks{cli: c, async: async, openHook: openHook, turnOn: turnOn, openStream: openStream, now: time.Now}
 	h.turning = &listTurnOn{async: async, redraw: h.refresh, turnedOn: h.Load}
 	h.scroll = container.NewVScroll(container.NewVBox())
 	h.refresh()
@@ -51,21 +51,21 @@ func (h *Hooks) Load() {
 	mine := h.generation
 	h.async(func() func() {
 		hooks, err := h.cli.Hooks()
-		watchers, werr := h.cli.Watchers()
+		streams, werr := h.cli.Streams()
 		return func() {
 			if mine != h.generation {
 				return
 			}
-			h.loadError, h.watchersError = "", ""
+			h.loadError, h.streamsError = "", ""
 			if err != nil {
 				h.loadError = err.Error()
 			} else {
 				h.hooks = hooks
 			}
 			if werr != nil {
-				h.watchersError = werr.Error()
+				h.streamsError = werr.Error()
 			} else {
-				h.watchers = watchers
+				h.streams = streams
 			}
 			h.loaded = true
 			h.turning.loaded()
@@ -127,17 +127,17 @@ func (h *Hooks) render() fyne.CanvasObject {
 			box.Add(o)
 		}
 	}
-	box.Add(padded(8, 0, 0, 0, heading("Watchers", false)))
+	box.Add(padded(8, 0, 0, 0, heading("Streams", false)))
 	switch {
-	case h.watchersError != "":
-		box.Add(banner("Couldn't read the watchers", h.watchersError))
+	case h.streamsError != "":
+		box.Add(banner("Couldn't read the streams", h.streamsError))
 	case h.loaded:
-		origin := func(w cli.WatcherInfo) (string, string) { return w.Remote, w.RemoteState }
-		for _, o := range grouped(h.watchers, origin, h.status, h.now(), "No watchers.", h.watcherRow, divider) {
+		origin := func(w cli.StreamInfo) (string, string) { return w.Remote, w.RemoteState }
+		for _, o := range grouped(h.streams, origin, h.status, h.now(), "No streams.", h.streamRow, divider) {
 			box.Add(o)
 		}
 	}
-	box.Add(rich("Add a hook or a watcher from a terminal: `" + h.cli.Command + " guide hooks` says how."))
+	box.Add(rich("Add a hook or a stream from a terminal: `" + h.cli.Command + " guide hooks` says how."))
 	return box
 }
 
@@ -162,19 +162,19 @@ func (h *Hooks) hookRow(hk cli.HookInfo) fyne.CanvasObject {
 		reason = last.Reason
 	}
 	n := hk.Name
-	var watcher *cli.WatcherInfo
-	for i := range h.watchers {
-		if h.watchers[i].Name == hk.On.Watcher {
-			watcher = &h.watchers[i]
+	var stream *cli.StreamInfo
+	for i := range h.streams {
+		if h.streams[i].Name == hk.On.Stream {
+			stream = &h.streams[i]
 		}
 	}
-	on := h.turning.button(n, hk.Can("turn-on"), hookTrusted(hk, watcher), func() { h.turnOn(n) }, func() error { return h.cli.TrustHook(n, true) })
+	on := h.turning.button(n, hk.Can("turn-on"), hookTrusted(hk, stream), func() { h.turnOn(n) }, func() error { return h.cli.TrustHook(n, true) })
 	return listRow(health, running, padded(4, 4, 0, 0, body), summary, reason, on, func() { h.openHook(n) })
 }
 
-func (h *Hooks) watcherRow(w cli.WatcherInfo) fyne.CanvasObject {
+func (h *Hooks) streamRow(w cli.StreamInfo) fyne.CanvasObject {
 	name := container.NewHBox(rowTitle(w.Name))
-	for _, t := range watcherTags(w) {
+	for _, t := range streamTags(w) {
 		name.Add(t)
 	}
 	heard := "No hook listens"
@@ -192,7 +192,7 @@ func (h *Hooks) watcherRow(w cli.WatcherInfo) fyne.CanvasObject {
 		body.Add(l)
 	}
 	n := w.Name
-	row := newLinkRow(func() { h.openWatcher(n) }, padded(4, 4, 0, 0, body))
+	row := newLinkRow(func() { h.openStream(n) }, padded(4, 4, 0, 0, body))
 	row.copies = []copyItem{{"Copy Error", w.Error}}
 	return row
 }

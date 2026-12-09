@@ -4,6 +4,7 @@
     "kind": "program",
     "path": "/home/me/.config/autono/hooks/open-meet/hook.yaml",
     "on": {
+      "stream": "cal",
       "watcher": "cal",
       "type": "meeting.started"
     },

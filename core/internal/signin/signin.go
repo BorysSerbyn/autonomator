@@ -1,6 +1,7 @@
 package signin
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -30,15 +31,17 @@ type Secret struct {
 }
 
 type Set struct {
-	List      []SignIn
-	Aliases   map[string]SignIn
-	Elsewhere map[string]string
-	Plugins   *plugins.Set
+	List        []SignIn
+	Aliases     map[string]SignIn
+	Elsewhere   map[string]string
+	FormerKinds map[string]string
+	Plugins     *plugins.Set
 }
 
 func (s *Set) Find(name string) (SignIn, bool) { return s.FindOf(name, "") }
 
 func (s *Set) FindOf(name, kind string) (SignIn, bool) {
+	kind = cmp.Or(s.FormerKinds[kind], kind)
 	if a, ok := s.Aliases[name]; ok && kind == "" {
 		return a, true
 	}

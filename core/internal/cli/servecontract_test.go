@@ -98,8 +98,8 @@ func TestServeAnswersMatchContracts(t *testing.T) {
 		t.Fatal(err)
 	}
 	lastHoursGap(t, a, "timesheet")
-	enginetest.AddWatcher(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n", true)
-	enginetest.AddHook(t, a, "open-meet", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: cal, type: meeting.started}\n", "cat\n", true)
+	enginetest.AddStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n", true)
+	enginetest.AddHook(t, a, "open-meet", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: cal, type: meeting.started}\n", "cat\n", true)
 	started := time.Now().Add(-time.Minute)
 	finished := started.Add(time.Second)
 	if err := history.Save(a.Layout.History(), history.Entry{Routine: "timesheet", Trigger: occurrence.Manual, StartedAt: started, FinishedAt: &finished,
@@ -138,7 +138,7 @@ func TestServeAnswersMatchContracts(t *testing.T) {
 	}{
 		{"status", nil}, {"routines list", nil}, {"routines show", map[string]any{"routine": "timesheet"}},
 		{"hooks list", nil}, {"hooks show", map[string]any{"hook": "open-meet"}},
-		{"watchers list", nil}, {"watchers show", map[string]any{"watcher": "cal"}},
+		{"streams list", nil}, {"streams show", map[string]any{"stream": "cal"}},
 		{"runs", map[string]any{"routine": "timesheet"}}, {"runs show", map[string]any{"id": id}},
 	} {
 		validates(t, request, q.command+" request", remote.Request{ID: 1, Command: q.command, Args: q.args})

@@ -4,9 +4,9 @@ import SwiftUI
 
 typealias HookInfo = Components.Schemas.HookInfo
 typealias HookDetail = Components.Schemas.HookDetail
-typealias WatcherInfo = Components.Schemas.WatcherInfo
-typealias WatcherDetail = Components.Schemas.WatcherDetail
-typealias WatcherReview = Components.Schemas.WatcherTrustOutput
+typealias StreamInfo = Components.Schemas.StreamInfo
+typealias StreamDetail = Components.Schemas.StreamDetail
+typealias StreamReview = Components.Schemas.StreamTrustOutput
 typealias FireOutput = Components.Schemas.RunOutput
 
 @MainActor
@@ -70,7 +70,7 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
         pendingChanges = pending.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
         turnOn.turnedOn = { [weak self] in self?.load() }
         turnOn.needed = { [weak self] in self?.can("turn-on") == true }
-        turnOn.trusted = { [weak self] in self?.detail?.trustedWithWatcher == true }
+        turnOn.trusted = { [weak self] in self?.detail?.trustedWithStream == true }
         resolve.resolved = { [weak self] in self?.load() }
         turnOn.granter.openURL = { NSWorkspace.shared.open($0) }
         granter.openURL = { NSWorkspace.shared.open($0) }

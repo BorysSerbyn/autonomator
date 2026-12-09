@@ -63,7 +63,7 @@ var Registry = []Setting{
 			"claude-code": "Claude Code on your Claude subscription (recommended)",
 			"api":         "A model API with your key: Anthropic's, paid per token, or any OpenAI-compatible server, hosted or your own (llm.api.url)",
 			"codex":       "OpenAI's Codex CLI (experimental, untested)",
-			"none":        "No model: only programs, program hooks and watchers run",
+			"none":        "No model: only programs, program hooks and streams run",
 		},
 		FormerValues: map[string]Former{
 			"claude-api": {To: "api"},
@@ -128,7 +128,7 @@ var Registry = []Setting{
 	},
 	{
 		Key: "runs.failure-notifications", Type: TypeBool, Default: true,
-		Description: "Notify me when a routine, hook or watcher turns red, once until it's well again (clicking one opens " +
+		Description: "Notify me when a routine, hook or stream turns red, once until it's well again (clicking one opens " +
 			"what it's about: the run, if it's about one).",
 	},
 	{
@@ -154,6 +154,8 @@ var Registry = []Setting{
 			"what a run's prompt gets, kept small. Past it, `memory add` asks to compact first.",
 	},
 }
+
+var RetiredPrefixes = map[string]string{"watchers.": "streams."}
 
 var Retired = map[string]string{
 	"notifications.failures":     "runs.failure-notifications",
@@ -298,9 +300,9 @@ func HookSettings(hook string, fileValues map[string]any, llm bool) []Setting {
 	return out
 }
 
-func WatcherSettings(watcher string) []Setting {
-	return []Setting{{Key: "watchers." + watcher + ".enabled", Type: TypeBool, Default: true,
-		Description: "Whether the watcher runs (while a hook that's on listens to it)."}}
+func StreamSettings(stream string) []Setting {
+	return []Setting{{Key: "streams." + stream + ".enabled", Type: TypeBool, Default: true,
+		Description: "Whether the stream runs (while a hook that's on listens to it)."}}
 }
 
 func RoutineSettings(routine string, fileValues map[string]any) []Setting {

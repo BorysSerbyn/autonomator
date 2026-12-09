@@ -18,11 +18,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 const annRemote = "remote"
 
-var namingArgs = []string{"<routine>", "[<routine>]", "<hook>", "<watcher>"}
+var namingArgs = []string{"<routine>", "[<routine>]", "<hook>", "<stream>"}
 
 var localFlags = []string{"json", "remote", "local"}
 
@@ -103,7 +104,7 @@ type rowKind int
 const (
 	routineRow rowKind = iota
 	hookRow
-	watcherRow
+	streamRow
 )
 
 type rowState struct {
@@ -122,9 +123,9 @@ var rowActions = []rowAction{
 	{"run", [3]string{"start", "", ""}, false},
 	{"dry-run", [3]string{"run", "", ""}, false},
 	{"stop", [3]string{"stop", "stop", ""}, false},
-	{"turn-on", [3]string{"routines trust", "hooks trust", "watchers trust"}, true},
-	{"pause", [3]string{"routines pause", "hooks pause", "watchers pause"}, true},
-	{"resume", [3]string{"routines resume", "hooks resume", "watchers resume"}, true},
+	{"turn-on", [3]string{"routines trust", "hooks trust", "streams trust"}, true},
+	{"pause", [3]string{"routines pause", "hooks pause", "streams pause"}, true},
+	{"resume", [3]string{"routines resume", "hooks resume", "streams resume"}, true},
 	{"logs", [3]string{"routines logs", "hooks logs", ""}, false},
 	{"report", [3]string{"routines report", "hooks report", ""}, false},
 	{"fire", [3]string{"", "hooks fire", ""}, false},
@@ -133,7 +134,7 @@ var rowActions = []rowAction{
 	{"catch-up", [3]string{"routines catch-up", "hooks catch-up", ""}, false},
 	{"dismiss", [3]string{"routines dismiss", "hooks dismiss", ""}, false},
 	{"edit", [3]string{"routines update", "hooks update", ""}, false},
-	{"delete", [3]string{"routines delete", "hooks delete", "watchers delete"}, false},
+	{"delete", [3]string{"routines delete", "hooks delete", "streams delete"}, false},
 }
 
 func (o origin) toggle(r rowState) string {
@@ -322,7 +323,7 @@ func qualify(o origin, v any) {
 	case *HookInfo:
 		o.standing(v.Name, &v.Health, &v.Summary, &v.Running)
 		o.of(&v.Name)
-		o.of(&v.On.Watcher)
+		o.of(&v.On.Stream)
 		o.run(v.LastRun)
 		o.needs(v.Permissions)
 		v.Path, v.Folder = "", ""
@@ -330,11 +331,12 @@ func qualify(o origin, v any) {
 	case *HookDetail:
 		qualify(o, &v.HookInfo)
 		o.gaps(v.GapList)
-		if v.Watcher != nil {
-			qualify(o, v.Watcher)
+		if v.Stream != nil {
+			qualify(o, v.Stream)
 		}
-	case *WatcherInfo:
+	case *StreamInfo:
 		o.of(&v.Name)
+		v.Mode = streams.CurrentMode(v.Mode)
 		v.Path = ""
 		o.names(v.Hooks)
 		for i := range v.Events {
@@ -342,8 +344,8 @@ func qualify(o origin, v any) {
 		}
 		o.needs(v.Permissions)
 		v.Remote, v.RemoteState, v.Actions = o.Remote, o.State, o.actions(v.rowState())
-	case *WatcherDetail:
-		qualify(o, &v.WatcherInfo)
+	case *StreamDetail:
+		qualify(o, &v.StreamInfo)
 	case *CatchUpOutput:
 		o.of(&v.Routine)
 		o.gaps(v.Gaps)
@@ -381,7 +383,7 @@ func qualify(o origin, v any) {
 		o.of(&v.Notification)
 		o.of(&v.Routine)
 		o.of(&v.Run)
-		o.of(&v.Watcher)
+		o.of(&v.Stream)
 	case *AckOutput:
 		for i := range v.Acknowledged {
 			qualify(o, &v.Acknowledged[i])

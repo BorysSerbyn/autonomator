@@ -34,23 +34,28 @@
       },
       "on": {
         "properties": {
-          "watcher": {
+          "stream": {
             "type": "string"
+          },
+          "watcher": {
+            "type": "string",
+            "description": "Watcher is Stream under its former name, for apps from before streams;\na hook's file may still give it instead of stream."
           },
           "type": {
             "type": "string"
           },
           "label": {
             "type": "string",
-            "description": "Label is what its type means, as its watcher declares it (\"End key\npressed\"): set by the app from the watcher, never written in a hook's\nfile. Absent when it has no type, or its watcher declares none."
+            "description": "Label is what its type means, as its stream declares it (\"End key\npressed\"): set by the app from the stream, never written in a hook's\nfile. Absent when it has no type, or its stream declares none."
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
+          "stream",
           "watcher"
         ],
-        "description": "On is what it acts on: a watcher's events, of one type (or every\ntype), with the type's label as its watcher declares it."
+        "description": "On is what it acts on: a stream's events, of one type (or every\ntype), with the type's label as its stream declares it."
       },
       "batch": {
         "type": "boolean",
@@ -122,11 +127,11 @@
       },
       "turnOn": {
         "type": "boolean",
-        "description": "TurnOn is true while turning it on (`hooks trust \u003chook\u003e --yes\n--resume`) has something to do: it's off, or it or its watcher isn't\ntrusted. Frontends offer Turn On… while it is."
+        "description": "TurnOn is true while turning it on (`hooks trust \u003chook\u003e --yes\n--resume`) has something to do: it's off, or it or its stream isn't\ntrusted. Frontends offer Turn On… while it is."
       },
       "problem": {
         "type": "string",
-        "description": "Problem is why it can't run while it's on (its watcher missing,\nuntrusted or failing, ...); empty when it can."
+        "description": "Problem is why it can't run while it's on (its stream missing,\nuntrusted or failing, ...); empty when it can."
       },
       "servers": {
         "items": {
@@ -347,7 +352,7 @@
                       "plugin",
                       "program",
                       "hook",
-                      "watcher"
+                      "stream"
                     ]
                   },
                   "name": {
@@ -360,7 +365,7 @@
                   "kind",
                   "name"
                 ],
-                "description": "PermissionSource is what declares a permission something needs: a plugin it uses, its own program (a program's, a program hook's) or its watcher."
+                "description": "PermissionSource is what declares a permission something needs: a plugin it uses, its own program (a program's, a program hook's) or its stream."
               },
               "type": "array"
             },
@@ -383,7 +388,7 @@
           "description": "PermissionNeed is a permission something needs, what declares it, and what the scheduler last found."
         },
         "type": "array",
-        "description": "Permissions are what the OS must allow it before it can work: its\naction's (an LLM hook's plugins', a program hook's own) and its\nwatcher's, with what declares each and what the scheduler last found;\nabsent when none."
+        "description": "Permissions are what the OS must allow it before it can work: its\naction's (an LLM hook's plugins', a program hook's own) and its\nstream's, with what declares each and what the scheduler last found;\nabsent when none."
       }
     },
     "additionalProperties": false,

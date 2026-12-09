@@ -99,7 +99,7 @@ func TestEachScreenShowsInItsSection(t *testing.T) {
 		{tray.Window{Kind: tray.RoutineWindow, Routine: "standup"}, tray.RoutinesWindow, &ui.Routine{}, "standup — Acme"},
 		{tray.Window{Kind: tray.HooksWindow}, tray.HooksWindow, &ui.Hooks{}, "Acme"},
 		{tray.Window{Kind: tray.HookWindow, Routine: "open-meet"}, tray.HooksWindow, &ui.Hook{}, "open-meet — Acme"},
-		{tray.Window{Kind: tray.WatcherWindow, Routine: "cal"}, tray.HooksWindow, &ui.Watcher{}, "cal — Acme"},
+		{tray.Window{Kind: tray.StreamWindow, Routine: "cal"}, tray.HooksWindow, &ui.Stream{}, "cal — Acme"},
 		{tray.Window{Kind: tray.NotificationsWindow}, tray.NotificationsWindow, &ui.Notifications{}, "Acme"},
 		{tray.Window{Kind: tray.UpdatesWindow}, tray.UpdatesWindow, &ui.Updates{}, "Acme"},
 		{tray.Window{Kind: tray.TemplateUpdatesWindow}, tray.TemplateUpdatesWindow, &ui.TemplateUpdates{}, "Acme"},
@@ -153,7 +153,7 @@ func TestBackAndForwardGoThroughWhereTheWindowHasBeen(t *testing.T) {
 	}
 	s.Push(tray.Window{Kind: tray.HooksWindow})
 	s.Push(tray.Window{Kind: tray.HookWindow, Routine: "open-meet"})
-	s.Push(tray.Window{Kind: tray.WatcherWindow, Routine: "cal"})
+	s.Push(tray.Window{Kind: tray.StreamWindow, Routine: "cal"})
 
 	back, _ := arrows(t, s)
 	test.Tap(back)
@@ -302,7 +302,7 @@ func TestNotificationClicksOpenTheirScreens(t *testing.T) {
 		{Action: "show-run", Routine: "open-meet", Hook: true, Run: "open/r2"}: {Kind: tray.HookWindow, Routine: "open-meet", Run: "open/r2"},
 		{Action: "show-run", Run: "r3"}:                                        {Kind: tray.RoutinesWindow},
 		{Action: "show-run", Routine: "standup"}:                               {Kind: tray.RoutineWindow, Routine: "standup"},
-		{Action: "show-watcher", Watcher: "keys"}:                              {Kind: tray.WatcherWindow, Routine: "keys"},
+		{Action: "show-stream", Stream: "keys"}:                                {Kind: tray.StreamWindow, Routine: "keys"},
 		{Action: "show-updates"}:                                               {Kind: tray.UpdatesWindow},
 		{Action: "show-setup"}:                                                 {Kind: tray.SetupWindow},
 		{Action: "show-app"}:                                                   {Kind: tray.RoutinesWindow},

@@ -1,0 +1,10 @@
+version: "1.1.0"
+changes: Leaves out the accounts you exclude, spaces out its requests, lists your open PRs without search, and leaves an account GitHub rate-limits alone for a while instead of polling it
+description: Review requests and reviews on my PRs, for every GitHub account gh is signed in to (needs gh, and Go to build it)
+platforms: [macos, linux]
+build: {command: [go, build, -o, "{{output}}", .], dir: ../github-src}
+params:
+  - name: exclude
+    type: string
+    default: ""
+    description: Signed-in GitHub accounts to leave out, by login, comma-separated (empty for none)

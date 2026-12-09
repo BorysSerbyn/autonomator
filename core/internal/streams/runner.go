@@ -1,4 +1,4 @@
-package watchers
+package streams
 
 import (
 	"context"
@@ -12,9 +12,9 @@ import (
 )
 
 const (
-	pollCheck        = 5 * time.Second
-	streamUp         = time.Minute
-	MaxStreamBackoff = 5 * time.Minute
+	pollCheck      = 5 * time.Second
+	liveUp         = time.Minute
+	MaxLiveBackoff = 5 * time.Minute
 )
 
 type Runner struct {
@@ -23,7 +23,7 @@ type Runner struct {
 	Slept                         func(since time.Time) bool
 	Settle, AwakePoll, MinBackoff time.Duration
 	Log                           func(format string, args ...any)
-	Heard                         func(ctx context.Context, watcher string, evs []occurrence.Observed, now time.Time)
+	Heard                         func(ctx context.Context, stream string, evs []occurrence.Observed, now time.Time)
 
 	mu      sync.Mutex
 	state   *State
@@ -32,9 +32,9 @@ type Runner struct {
 }
 
 type Run struct {
-	Watcher Watcher
-	Key     string
-	Invoke  func() (programs.Invocation, error)
+	Stream Stream
+	Key    string
+	Invoke func() (programs.Invocation, error)
 }
 
 type running struct {
@@ -45,7 +45,7 @@ type running struct {
 func (r *Runner) Load() {
 	st, err := LoadState(r.StatePath)
 	if err != nil {
-		r.Log("watcher state: %v (starting afresh: events may be acted on again)", err)
+		r.Log("stream state: %v (starting afresh: events may be acted on again)", err)
 		st, _ = LoadState("")
 	}
 	r.mu.Lock()
@@ -68,27 +68,27 @@ func (r *Runner) Sync(ctx context.Context, want []Run) {
 	r.ready()
 	keep := map[string]bool{}
 	for _, w := range want {
-		keep[w.Watcher.Name+"\x00"+w.Key] = true
+		keep[w.Stream.Name+"\x00"+w.Key] = true
 	}
 	for name, run := range r.running {
 		if !keep[name+"\x00"+run.key] {
-			r.Log("watcher %s: stopping", name)
+			r.Log("stream %s: stopping", name)
 			run.cancel()
 			delete(r.running, name)
 		}
 	}
 	for _, w := range want {
-		if _, ok := r.running[w.Watcher.Name]; ok {
+		if _, ok := r.running[w.Stream.Name]; ok {
 			continue
 		}
 		wctx, cancel := context.WithCancel(ctx)
-		r.running[w.Watcher.Name] = &running{cancel: cancel, key: w.Key}
-		r.Log("watcher %s: starting (%s)", w.Watcher.Name, w.Watcher.Mode)
+		r.running[w.Stream.Name] = &running{cancel: cancel, key: w.Key}
+		r.Log("stream %s: starting (%s)", w.Stream.Name, w.Stream.Mode)
 		r.runs.Add(1)
 		go func() {
 			defer r.runs.Done()
-			if w.Watcher.Mode == ModeStream {
-				r.stream(wctx, w)
+			if w.Stream.Mode == ModeLive {
+				r.live(wctx, w)
 			} else {
 				r.poll(wctx, w)
 			}
@@ -116,10 +116,10 @@ func (r *Runner) awake(ctx context.Context) bool {
 }
 
 func (r *Runner) poll(ctx context.Context, run Run) {
-	w := run.Watcher
+	w := run.Stream
 	r.mu.Lock()
 	var last time.Time
-	if ws := r.state.Watchers[w.Name]; ws != nil && ws.LastPollAt != nil {
+	if ws := r.state.Streams[w.Name]; ws != nil && ws.LastPollAt != nil {
 		last = *ws.LastPollAt
 	}
 	r.mu.Unlock()
@@ -130,7 +130,7 @@ func (r *Runner) poll(ctx context.Context, run Run) {
 				return
 			}
 			if r.Slept(checked) {
-				r.Log("watcher %s: the computer woke up; polling once the network is back", w.Name)
+				r.Log("stream %s: the computer woke up; polling once the network is back", w.Name)
 				if !sleepCtx(ctx, r.Settle) {
 					return
 				}
@@ -154,8 +154,8 @@ func (r *Runner) poll(ctx context.Context, run Run) {
 	}
 }
 
-func (r *Runner) stream(ctx context.Context, run Run) {
-	w := run.Watcher
+func (r *Runner) live(ctx context.Context, run Run) {
+	w := run.Stream
 	backoff := r.MinBackoff
 	for {
 		if !r.awake(ctx) {
@@ -167,28 +167,28 @@ func (r *Runner) stream(ctx context.Context, run Run) {
 			r.mu.Lock()
 			r.state.Of(w.Name).StartedAt = &started
 			r.mu.Unlock()
-			err = Stream(ctx, w, inv, r.cursor(w.Name),
+			err = Live(ctx, w, inv, r.cursor(w.Name),
 				func(ev occurrence.Observed) { r.handle(ctx, w.Name, []occurrence.Observed{ev}, nil, nil) },
-				func(c string) { r.update(w.Name, func(ws *WatcherState) { ws.Cursor = c }) })
+				func(c string) { r.update(w.Name, func(ws *StreamState) { ws.Cursor = c }) })
 			if err == nil {
 				err = errors.New("it ended")
 			}
-			err = fmt.Errorf("its stream ended: %w", err)
+			err = fmt.Errorf("it stopped: %w", err)
 		}
 		if ctx.Err() != nil {
 			return
 		}
-		if time.Since(started) >= streamUp {
+		if time.Since(started) >= liveUp {
 			backoff = r.MinBackoff
-			r.Log("watcher %s: %v; starting it again", w.Name, err)
-			r.update(w.Name, (*WatcherState).Worked)
+			r.Log("stream %s: %v; starting it again", w.Name, err)
+			r.update(w.Name, (*StreamState).Worked)
 		} else {
 			r.handle(ctx, w.Name, nil, nil, err)
 		}
 		if !sleepCtx(ctx, backoff) {
 			return
 		}
-		backoff = min(backoff*2, MaxStreamBackoff)
+		backoff = min(backoff*2, MaxLiveBackoff)
 	}
 }
 
@@ -205,36 +205,36 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 	}
 }
 
-func (r *Runner) cursor(watcher string) string {
+func (r *Runner) cursor(stream string) string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if ws := r.state.Watchers[watcher]; ws != nil {
+	if ws := r.state.Streams[stream]; ws != nil {
 		return ws.Cursor
 	}
 	return ""
 }
 
-func (r *Runner) update(watcher string, change func(*WatcherState)) {
+func (r *Runner) update(stream string, change func(*StreamState)) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	change(r.state.Of(watcher))
+	change(r.state.Of(stream))
 	r.save()
 }
 
 func (r *Runner) save() {
 	if err := r.state.Save(r.StatePath); err != nil {
-		r.Log("watcher state: %v", err)
+		r.Log("stream state: %v", err)
 	}
 }
 
-func (r *Runner) handle(ctx context.Context, watcher string, evs []occurrence.Observed, cursor *string, err error) {
+func (r *Runner) handle(ctx context.Context, stream string, evs []occurrence.Observed, cursor *string, err error) {
 	now := time.Now()
 	r.mu.Lock()
 	r.ready()
-	ws := r.state.Of(watcher)
+	ws := r.state.Of(stream)
 	if err != nil {
 		if ws.Error != err.Error() {
-			r.Log("watcher %s: %v", watcher, err)
+			r.Log("stream %s: %v", stream, err)
 		}
 		ws.Failed(err, now)
 		r.save()
@@ -253,7 +253,7 @@ func (r *Runner) handle(ctx context.Context, watcher string, evs []occurrence.Ob
 	r.save()
 	r.mu.Unlock()
 	if len(fresh) > 0 {
-		r.Heard(ctx, watcher, fresh, now)
+		r.Heard(ctx, stream, fresh, now)
 	}
 }
 
@@ -263,7 +263,7 @@ func (r *Runner) ClearErrors(names []string) {
 	r.ready()
 	cleared := false
 	for _, name := range names {
-		if ws := r.state.Watchers[name]; ws != nil && ws.Error != "" {
+		if ws := r.state.Streams[name]; ws != nil && ws.Error != "" {
 			ws.Worked()
 			cleared = true
 		}

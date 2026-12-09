@@ -80,18 +80,18 @@
           },
           "problem": {
             "type": "string",
-            "description": "Problem says why the routine can't be scheduled (e.g. its file doesn't\nparse). It's current state, cleared as soon as the routine is fixed. A\nhook's ends with what's wrong with its watcher, when something is:\n\"its watcher \" and WatcherProblem."
+            "description": "Problem says why the routine can't be scheduled (e.g. its file doesn't\nparse). It's current state, cleared as soon as the routine is fixed. A\nhook's ends with what's wrong with its stream, when something is:\n\"its stream \" and StreamProblem."
           },
-          "watcher": {
+          "stream": {
             "type": "string",
-            "description": "Watcher is the watcher a hook listens to, and WatcherProblem what's\nwrong with it that keeps the hook from hearing its events (failing,\nuntrusted, paused, a permission it needs), said about the watcher\n(\"keys is failing: …\"): the same for every hook on it, so it's one\nreason, about the watcher, not one per hook."
+            "description": "Stream is the stream a hook listens to, and StreamProblem what's\nwrong with it that keeps the hook from hearing its events (failing,\nuntrusted, paused, a permission it needs), said about the stream\n(\"keys is failing: …\"): the same for every hook on it, so it's one\nreason, about the stream, not one per hook."
           },
-          "watcherProblem": {
+          "streamProblem": {
             "type": "string"
           },
           "turnOn": {
             "type": "boolean",
-            "description": "TurnOn is true when all that keeps it from running is that it, or its\nwatcher, isn't trusted: turning it on fixes it, setup lists it, and\nit's no reason of its own (setup's reason covers it)."
+            "description": "TurnOn is true when all that keeps it from running is that it, or its\nstream, isn't trusted: turning it on fixes it, setup lists it, and\nit's no reason of its own (setup's reason covers it)."
           },
           "healthResetAt": {
             "type": "string",
@@ -180,7 +180,7 @@
             "properties": {
               "occurrence": {
                 "type": "string",
-                "description": "Occurrence identifies it: a routine's time (RFC 3339), a hook's event\n(\u003cwatcher\u003e:\u003cevent ID\u003e)."
+                "description": "Occurrence identifies it: a routine's time (RFC 3339), a hook's event\n(\u003cstream\u003e:\u003cevent ID\u003e)."
               },
               "at": {
                 "type": "string",
@@ -283,18 +283,18 @@
           },
           "problem": {
             "type": "string",
-            "description": "Problem says why the routine can't be scheduled (e.g. its file doesn't\nparse). It's current state, cleared as soon as the routine is fixed. A\nhook's ends with what's wrong with its watcher, when something is:\n\"its watcher \" and WatcherProblem."
+            "description": "Problem says why the routine can't be scheduled (e.g. its file doesn't\nparse). It's current state, cleared as soon as the routine is fixed. A\nhook's ends with what's wrong with its stream, when something is:\n\"its stream \" and StreamProblem."
           },
-          "watcher": {
+          "stream": {
             "type": "string",
-            "description": "Watcher is the watcher a hook listens to, and WatcherProblem what's\nwrong with it that keeps the hook from hearing its events (failing,\nuntrusted, paused, a permission it needs), said about the watcher\n(\"keys is failing: …\"): the same for every hook on it, so it's one\nreason, about the watcher, not one per hook."
+            "description": "Stream is the stream a hook listens to, and StreamProblem what's\nwrong with it that keeps the hook from hearing its events (failing,\nuntrusted, paused, a permission it needs), said about the stream\n(\"keys is failing: …\"): the same for every hook on it, so it's one\nreason, about the stream, not one per hook."
           },
-          "watcherProblem": {
+          "streamProblem": {
             "type": "string"
           },
           "turnOn": {
             "type": "boolean",
-            "description": "TurnOn is true when all that keeps it from running is that it, or its\nwatcher, isn't trusted: turning it on fixes it, setup lists it, and\nit's no reason of its own (setup's reason covers it)."
+            "description": "TurnOn is true when all that keeps it from running is that it, or its\nstream, isn't trusted: turning it on fixes it, setup lists it, and\nit's no reason of its own (setup's reason covers it)."
           },
           "healthResetAt": {
             "type": "string",
@@ -383,7 +383,7 @@
             "properties": {
               "occurrence": {
                 "type": "string",
-                "description": "Occurrence identifies it: a routine's time (RFC 3339), a hook's event\n(\u003cwatcher\u003e:\u003cevent ID\u003e)."
+                "description": "Occurrence identifies it: a routine's time (RFC 3339), a hook's event\n(\u003cstream\u003e:\u003cevent ID\u003e)."
               },
               "at": {
                 "type": "string",
@@ -487,9 +487,9 @@
             "type": "boolean",
             "description": "Hook is true when Routine names a hook, not a routine."
           },
-          "watcher": {
+          "stream": {
             "type": "string",
-            "description": "Watcher is the watcher it's about, when what's wrong is a watcher's\n(failing, untrusted, paused, a permission it needs): one reason for\nit, naming the hooks that listen to it, and Routine is empty."
+            "description": "Stream is the stream it's about, when what's wrong is a stream's\n(failing, untrusted, paused, a permission it needs): one reason for\nit, naming the hooks that listen to it, and Routine is empty."
           },
           "text": {
             "type": "string",
@@ -580,9 +580,9 @@
                   "type": "boolean",
                   "description": "Hook is true when Routine names a hook, not a routine."
                 },
-                "watcher": {
+                "stream": {
                   "type": "string",
-                  "description": "Watcher is the watcher it's about, when what's wrong is a watcher's\n(failing, untrusted, paused, a permission it needs): one reason for\nit, naming the hooks that listen to it, and Routine is empty."
+                  "description": "Stream is the stream it's about, when what's wrong is a stream's\n(failing, untrusted, paused, a permission it needs): one reason for\nit, naming the hooks that listen to it, and Routine is empty."
                 },
                 "text": {
                   "type": "string",

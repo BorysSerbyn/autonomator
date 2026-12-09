@@ -68,7 +68,7 @@ func programInfo(a *engine.App, p programs.Program) *ProgramInfo {
 	}
 	info.Checksum, _ = programs.Checksum(p.Executable)
 	for _, s := range p.Secrets {
-		_, stored, _ := signin.Stored(a.Plugins.Secrets, signin.Secret{Key: engine.SecretKey(p.Kind, p.Name, s.Name)})
+		_, stored, _ := signin.Stored(a.Plugins.Secrets, engine.ItemSecret(p.Kind, p.Name, s))
 		info.Secrets = append(info.Secrets, ProgramSecret{Name: s.Name, Env: s.Env, Stored: stored})
 	}
 	return info

@@ -1,12 +1,15 @@
 package engine
 
 import (
+	"errors"
+	"io/fs"
+	"os"
 	"path/filepath"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
-	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 type Layout struct{ config string }
@@ -31,11 +34,57 @@ func (l Layout) Hooks() string { return hooks.Dir(l.Data()) }
 
 func (l Layout) HookData(hook string) string { return l.in("hook-data", hook) }
 
-func (l Layout) Watchers() string { return watchers.Dir(l.Data()) }
+func (l Layout) Streams() string { return streams.Dir(l.Data()) }
 
-func (l Layout) WatcherData(watcher string) string { return l.in("watcher-data", watcher) }
+func (l Layout) StreamData(stream string) string { return l.in("stream-data", stream) }
 
-func (l Layout) WatcherState() string { return l.in("watcher-state.json") }
+func (l Layout) StreamState() string { return l.in("stream-state.json") }
+
+func (l Layout) MoveFormerPaths() error {
+	var errs []error
+	for former, now := range map[string]string{
+		streams.FormerDir(l.Data()): l.Streams(),
+		l.in("watcher-data"):        l.in("stream-data"),
+		l.in("watcher-state.json"):  l.StreamState(),
+	} {
+		errs = append(errs, move(former, now))
+	}
+	return errors.Join(errs...)
+}
+
+func move(from, to string) error {
+	info, err := os.Lstat(from)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !exists(to) {
+		return os.Rename(from, to)
+	}
+	if !info.IsDir() {
+		return nil
+	}
+	entries, err := os.ReadDir(from)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if src, dst := filepath.Join(from, e.Name()), filepath.Join(to, e.Name()); !exists(dst) {
+			if err := os.Rename(src, dst); err != nil {
+				return err
+			}
+		}
+	}
+	_ = os.Remove(from)
+	return nil
+}
+
+func exists(path string) bool {
+	_, err := os.Lstat(path)
+	return err == nil
+}
 
 func (l Layout) RunStatus() string { return l.in("run-status.json") }
 

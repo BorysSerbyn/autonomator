@@ -61,9 +61,9 @@
     {
       "name": "onkey",
       "enabled": true,
-      "problem": "its watcher keys is failing: boom",
-      "watcher": "keys",
-      "watcherProblem": "keys is failing: boom",
+      "problem": "its stream keys is failing: boom",
+      "stream": "keys",
+      "streamProblem": "keys is failing: boom",
       "health": "error",
       "summary": "onkey can't run"
     }
@@ -92,7 +92,7 @@
       "failed": true
     },
     {
-      "watcher": "keys",
+      "stream": "keys",
       "text": "keys is failing: boom (onkey listens to it)"
     }
   ]

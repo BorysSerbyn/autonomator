@@ -14,7 +14,7 @@ final class Indicator: NSObject, NSMenuDelegate {
     private let openHooks: () -> Void
     private let openNotifications: () -> Void
     private let openHook: (String, String?) -> Void
-    private let openWatcher: (String) -> Void
+    private let openStream: (String) -> Void
     private let openGaps: (String, Bool) -> Void
     private let openSetup: () -> Void
     private var status: RunStatus?
@@ -29,12 +29,12 @@ final class Indicator: NSObject, NSMenuDelegate {
         openRoutine: @escaping (String, String?) -> Void,
         openHooks: @escaping () -> Void, openHook: @escaping (String, String?) -> Void,
         openNotifications: @escaping () -> Void,
-        openWatcher: @escaping (String) -> Void, openGaps: @escaping (String, Bool) -> Void,
+        openStream: @escaping (String) -> Void, openGaps: @escaping (String, Bool) -> Void,
         openSetup: @escaping () -> Void
     ) {
         self.openGaps = openGaps
         self.openSetup = openSetup
-        self.openWatcher = openWatcher
+        self.openStream = openStream
         self.openHooks = openHooks
         self.openNotifications = openNotifications
         self.openHook = openHook
@@ -169,7 +169,7 @@ final class Indicator: NSObject, NSMenuDelegate {
         switch reason.target {
         case .notifications: click = { [weak self] in self?.openNotifications() }
         case .setup: click = { [weak self] in self?.openSetup() }
-        case .watcher(let watcher): click = { [weak self] in self?.openWatcher(watcher) }
+        case .stream(let stream): click = { [weak self] in self?.openStream(stream) }
         case .hook(let hook, let run): click = { [weak self] in self?.openHook(hook, run) }
         case .routine(let routine, let run): click = { [weak self] in self?.openRoutine(routine, run) }
         case .gaps(let name, let hook): click = { [weak self] in self?.openGaps(name, hook) }

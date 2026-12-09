@@ -1,9 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "watchers-update.schema.json",
+  "$id": "streams-pause.schema.json",
   "properties": {
-    "watcher": {
+    "stream": {
       "type": "string"
+    },
+    "watcher": {
+      "type": "string",
+      "description": "Watcher is Stream under its former name, for apps from before streams."
     },
     "path": {
       "type": "string"
@@ -16,9 +20,10 @@
   "additionalProperties": false,
   "type": "object",
   "required": [
+    "stream",
     "watcher",
     "path"
   ],
-  "title": "autono watchers update --json",
-  "description": "WatcherChange is the output of `watchers add/update/delete/pause/resume --json`."
+  "title": "autono streams pause --json",
+  "description": "StreamChange is the output of `streams add/update/delete/pause/resume --json`."
 }

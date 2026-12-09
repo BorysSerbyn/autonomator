@@ -1,9 +1,9 @@
 {
  "name": "inbox", "actions": ["turn-on", "sign-in", "delete"],
- "path": "/home/me/.config/acme/watchers/inbox/watcher.yaml",
+ "path": "/home/me/.config/acme/streams/inbox/stream.yaml",
  "description": "New mail",
- "mode": "stream",
- "executable": "/home/me/.config/acme/watchers/inbox/watch",
+ "mode": "live",
+ "executable": "/home/me/.config/acme/streams/inbox/watch",
  "checksum": "1234567890abcdef1234",
  "args": [
   "--all"
@@ -28,7 +28,7 @@
  "startedAt": "2026-11-21T07:00:00Z",
  "error": "exit 1: no token",
  "errorAt": "2026-11-21T08:00:00Z",
- "source": "description: New mail\nexecutable: ./watch\nmode: stream\n",
+ "source": "description: New mail\nexecutable: ./watch\nmode: live\n",
  "permissions": [
   {
    "permission": "input-monitoring",
@@ -36,7 +36,7 @@
    "state": "missing",
    "by": [
     {
-     "kind": "watcher",
+     "kind": "stream",
      "name": "inbox"
     }
    ],

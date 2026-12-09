@@ -17,6 +17,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
@@ -108,6 +109,12 @@ func (a *App) recordInterrupted() {
 func (a *App) prepare(ctx context.Context) {
 	if err := a.migrateNamespace(); err != nil {
 		logf("routine and hook files: %v", err)
+	}
+	if err := a.Layout.MoveFormerPaths(); err != nil {
+		logf("streams' folders: %v", err)
+	}
+	if err := (settings.Store{Path: a.Layout.Config()}).MigrateFile(); err != nil {
+		logf("settings: %v", err)
 	}
 	if err := a.RecordMatchedInstalls(); err != nil {
 		logf("templates: matching installs to their templates: %v", err)
@@ -258,7 +265,7 @@ func (p *pass) add(a *App, x *Hook, rd Readiness) {
 	}
 	p.clocked = append(p.clocked, clock.Hook{Name: name, Trigger: c.Trigger, On: st.on, Keep: c.kept(), Parallel: !c.Queued})
 	if st.hears != nil {
-		p.listening[st.hears.Watcher] = append(p.listening[st.hears.Watcher], listener{x: x, on: *st.hears, c: c})
+		p.listening[st.hears.Stream] = append(p.listening[st.hears.Stream], listener{x: x, on: *st.hears, c: c})
 	}
 }
 

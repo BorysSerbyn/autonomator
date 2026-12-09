@@ -13,7 +13,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 )
 
-type Watcher struct {
+type Stream struct {
 	cli      cli.CLI
 	async    Async
 	name     string
@@ -22,10 +22,10 @@ type Watcher struct {
 	deleted  func()
 	openHook func(string)
 
-	detail              *cli.WatcherDetail
+	detail              *cli.StreamDetail
 	loadError           string
 	status              *cli.RunStatus
-	review              *cli.WatcherTrustOutput
+	review              *cli.StreamTrustOutput
 	trustError          string
 	signingIn           bool
 	signInError         string
@@ -37,8 +37,8 @@ type Watcher struct {
 	scroll *container.Scroll
 }
 
-func NewWatcher(c cli.CLI, win fyne.Window, async Async, name string, deleted func(), openHook func(string)) *Watcher {
-	w := &Watcher{cli: c, async: async, name: name, now: time.Now, deleted: deleted, openHook: openHook}
+func NewStream(c cli.CLI, win fyne.Window, async Async, name string, deleted func(), openHook func(string)) *Stream {
+	w := &Stream{cli: c, async: async, name: name, now: time.Now, deleted: deleted, openHook: openHook}
 	w.granter = newGranter(c, async, w.refresh, w.Load)
 	w.pending = newPendingAction(async, w.refresh)
 	w.confirm = confirmDialog(win)
@@ -47,13 +47,13 @@ func NewWatcher(c cli.CLI, win fyne.Window, async Async, name string, deleted fu
 	return w
 }
 
-func (w *Watcher) can(action string) bool { return w.detail != nil && w.detail.Can(action) }
+func (w *Stream) can(action string) bool { return w.detail != nil && w.detail.Can(action) }
 
-func (w *Watcher) Content() fyne.CanvasObject { return w.scroll }
+func (w *Stream) Content() fyne.CanvasObject { return w.scroll }
 
-func (w *Watcher) Load() {
+func (w *Stream) Load() {
 	w.async(func() func() {
-		d, err := w.cli.Watcher(w.name)
+		d, err := w.cli.Stream(w.name)
 		return func() {
 			if err != nil {
 				w.loadError = err.Error()
@@ -71,7 +71,7 @@ func (w *Watcher) Load() {
 	})
 }
 
-func (w *Watcher) Update(s *cli.RunStatus) {
+func (w *Stream) Update(s *cli.RunStatus) {
 	changed := !sameHooks(w.status, s)
 	shown := shownChanged(w.status, s, w.now())
 	w.status = s
@@ -83,7 +83,7 @@ func (w *Watcher) Update(s *cli.RunStatus) {
 	}
 }
 
-func (w *Watcher) watchPermissions() {
+func (w *Stream) watchPermissions() {
 	if w.watchingPermissions || len(cli.BlockingPermissions(w.detail.Permissions)) == 0 {
 		return
 	}
@@ -112,9 +112,9 @@ func sameHooks(a, b *cli.RunStatus) bool {
 	return shape(a) == shape(b)
 }
 
-func (w *Watcher) loadTrust() {
+func (w *Stream) loadTrust() {
 	w.async(func() func() {
-		review, err := w.cli.WatcherTrustCheck(w.name)
+		review, err := w.cli.StreamTrustCheck(w.name)
 		return func() {
 			if err != nil {
 				w.trustError = err.Error()
@@ -126,9 +126,9 @@ func (w *Watcher) loadTrust() {
 	})
 }
 
-func (w *Watcher) trust() {
+func (w *Stream) trust() {
 	w.pending.run("trust", "Trusting…", func() bool { return w.detail != nil && w.detail.Trusted },
-		func() error { return w.cli.TrustWatcher(w.name) }, func(err error) {
+		func() error { return w.cli.TrustStream(w.name) }, func(err error) {
 			if err != nil {
 				w.trustError = err.Error()
 				return
@@ -138,11 +138,11 @@ func (w *Watcher) trust() {
 		})
 }
 
-func (w *Watcher) signIn() {
+func (w *Stream) signIn() {
 	w.signingIn = true
 	w.refresh()
 	w.async(func() func() {
-		err := w.cli.SignIn(w.name, "watcher")
+		err := w.cli.SignIn(w.name, "stream")
 		return func() {
 			w.signingIn, w.signInError = false, ""
 			if err != nil {
@@ -157,7 +157,7 @@ func (w *Watcher) signIn() {
 	})
 }
 
-func (w *Watcher) control(action, label string, until func() bool, work func() error, then func()) {
+func (w *Stream) control(action, label string, until func() bool, work func() error, then func()) {
 	w.pending.run(action, label, until, work, func(err error) {
 		if err != nil {
 			w.actionError = err.Error()
@@ -168,28 +168,28 @@ func (w *Watcher) control(action, label string, until func() bool, work func() e
 	})
 }
 
-func (w *Watcher) setPaused(paused bool) {
+func (w *Stream) setPaused(paused bool) {
 	action, label := "resume", "Resuming…"
 	if paused {
 		action, label = "pause", "Pausing…"
 	}
 	w.control(action, label, func() bool { return w.detail != nil && w.detail.Enabled != paused },
-		func() error { return w.cli.SetWatcherPaused(w.name, paused) }, w.Load)
+		func() error { return w.cli.SetStreamPaused(w.name, paused) }, w.Load)
 }
 
-func (w *Watcher) askDelete() {
+func (w *Stream) askDelete() {
 	w.confirm("Delete "+w.name+"?",
 		"Its copy, settings, trust, secrets and state are deleted. The hooks listening to it stay, and hear nothing.", "Delete",
 		func() {
-			w.control("delete", "Deleting…", nil, func() error { return w.cli.DeleteWatcher(w.name) }, w.deleted)
+			w.control("delete", "Deleting…", nil, func() error { return w.cli.DeleteStream(w.name) }, w.deleted)
 		})
 }
 
-func (w *Watcher) refresh() {
+func (w *Stream) refresh() {
 	setContent(w.scroll, padded(16, 16, 16, 16, w.render()))
 }
 
-func (w *Watcher) render() fyne.CanvasObject {
+func (w *Stream) render() fyne.CanvasObject {
 	box := container.NewVBox(w.header())
 	if w.actionError != "" {
 		box.Add(errorRow(w.actionError))
@@ -219,19 +219,19 @@ func (w *Watcher) render() fyne.CanvasObject {
 		objects = append(objects, c)
 	}
 	objects = append(objects, card(false, w.events()...), card(false, w.hooks()...), card(false, w.access()...),
-		descriptionFile(sourceFile{title: "Watcher file", description: d.Description, path: d.Path, source: d.Source,
-			update: w.cli.Command + " watchers update " + d.Name + " --from <folder>/watcher.yaml"}))
+		descriptionFile(sourceFile{title: "Stream file", description: d.Description, path: d.Path, source: d.Source,
+			update: w.cli.Command + " streams update " + d.Name + " --from <folder>/stream.yaml"}))
 	for _, o := range objects {
 		box.Add(o)
 	}
 	return box
 }
 
-func (w *Watcher) header() fyne.CanvasObject {
+func (w *Stream) header() fyne.CanvasObject {
 	title := lines(pageTitle(w.name))
 	if d := w.detail; d != nil {
-		line := container.NewHBox(quiet(modeText(d.WatcherInfo)))
-		for _, t := range watcherTags(d.WatcherInfo) {
+		line := container.NewHBox(quiet(modeText(d.StreamInfo)))
+		for _, t := range streamTags(d.StreamInfo) {
 			line.Add(t)
 		}
 		title.Add(line)
@@ -247,7 +247,7 @@ func (w *Watcher) header() fyne.CanvasObject {
 	return container.NewBorder(nil, nil, nil, container.NewCenter(buttonRow(buttons, w.pending.busy() || w.detail == nil)), title)
 }
 
-func (w *Watcher) state() []fyne.CanvasObject {
+func (w *Stream) state() []fyne.CanvasObject {
 	d := w.detail
 	at := func(t *time.Time) fyne.CanvasObject {
 		if t == nil {
@@ -255,7 +255,7 @@ func (w *Watcher) state() []fyne.CanvasObject {
 		}
 		return widget.NewLabel(when(*t, w.now()))
 	}
-	mode := []fyne.CanvasObject{text(modeText(d.WatcherInfo))}
+	mode := []fyne.CanvasObject{text(modeText(d.StreamInfo))}
 	if d.Mode == "poll" && d.Timeout != "" {
 		mode = append(mode, secondary("A poll may take "+d.Timeout+" before it's stopped."))
 	}
@@ -276,7 +276,7 @@ func (w *Watcher) state() []fyne.CanvasObject {
 	return append(rows, padded(0, 6, 0, 0, container.NewHBox()))
 }
 
-func (w *Watcher) events() []fyne.CanvasObject {
+func (w *Stream) events() []fyne.CanvasObject {
 	d := w.detail
 	rows := []fyne.CanvasObject{cardTitle("Events it prints")}
 	if d.Hint != "" {
@@ -305,7 +305,7 @@ func hintText(hint string) string {
 	return s
 }
 
-func (w *Watcher) hooks() []fyne.CanvasObject {
+func (w *Stream) hooks() []fyne.CanvasObject {
 	d := w.detail
 	rows := []fyne.CanvasObject{cardTitle("Hooks listening", quiet(plural(len(d.Hooks), "hook", "hooks")))}
 	if len(d.Hooks) == 0 {
@@ -330,7 +330,7 @@ func (w *Watcher) hooks() []fyne.CanvasObject {
 	return rows
 }
 
-func (w *Watcher) access() []fyne.CanvasObject {
+func (w *Stream) access() []fyne.CanvasObject {
 	d := w.detail
 	state := tag("Trusted", successColour)
 	if !d.Trusted {
@@ -363,9 +363,9 @@ func (w *Watcher) access() []fyne.CanvasObject {
 	return objects
 }
 
-func modeText(w cli.WatcherInfo) string {
+func modeText(w cli.StreamInfo) string {
 	if w.Mode != "poll" {
-		return "Streams events"
+		return "Live"
 	}
 	if w.Interval == "" {
 		return "Polled"
@@ -373,7 +373,7 @@ func modeText(w cli.WatcherInfo) string {
 	return "Polled every " + w.Interval
 }
 
-func watcherTags(w cli.WatcherInfo) []fyne.CanvasObject {
+func streamTags(w cli.StreamInfo) []fyne.CanvasObject {
 	tags := []fyne.CanvasObject{tag("Trusted", successColour)}
 	if !w.Trusted {
 		tags[0] = tag("Not trusted", theme.ColorNameWarning)

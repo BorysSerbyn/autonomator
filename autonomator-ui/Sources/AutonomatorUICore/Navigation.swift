@@ -52,12 +52,12 @@ public enum Destination: Hashable, Sendable {
     case templateUpdates
     case routine(String)
     case hook(String)
-    case watcher(String)
+    case stream(String)
 
     public var home: SidebarSection {
         switch self {
         case .routines, .routine: .routines
-        case .hooks, .hook, .watcher: .hooks
+        case .hooks, .hook, .stream: .hooks
         case .notifications: .notifications
         case .setup: .setup
         case .settings: .settings
@@ -69,7 +69,7 @@ public enum Destination: Hashable, Sendable {
 
     public var title: String {
         switch self {
-        case .routine(let name), .hook(let name), .watcher(let name): name
+        case .routine(let name), .hook(let name), .stream(let name): name
         case .templateUpdates: "Template Updates"
         default: home.title
         }

@@ -267,11 +267,11 @@ func (s *Shell) makeView(d nav.Destination) View {
 	case tray.NotificationsWindow:
 		return ui.NewNotifications(c, async, func(click cli.ClickOutput) { s.Push(ClickWindow(click)) })
 	case tray.HooksWindow:
-		return ui.NewHooks(c, async, push(tray.HookWindow), review(tray.HookWindow), push(tray.WatcherWindow))
+		return ui.NewHooks(c, async, push(tray.HookWindow), review(tray.HookWindow), push(tray.StreamWindow))
 	case tray.HookWindow:
-		return ui.NewHook(c, win, async, d.Name, deleted, push(tray.WatcherWindow))
-	case tray.WatcherWindow:
-		return ui.NewWatcher(c, win, async, d.Name, deleted, push(tray.HookWindow))
+		return ui.NewHook(c, win, async, d.Name, deleted, push(tray.StreamWindow))
+	case tray.StreamWindow:
+		return ui.NewStream(c, win, async, d.Name, deleted, push(tray.HookWindow))
 	case tray.TemplateUpdatesWindow:
 		return ui.NewTemplateUpdates(c, async, s.closeTemplateUpdates)
 	}
@@ -288,9 +288,9 @@ func ClickWindow(click cli.ClickOutput) tray.Window {
 			return tray.Window{Kind: tray.HookWindow, Routine: click.Routine, Run: click.Run, Gaps: click.Gaps}
 		}
 		return tray.Window{Kind: tray.RoutineWindow, Routine: click.Routine, Run: click.Run, Gaps: click.Gaps}
-	case "show-watcher":
-		if click.Watcher != "" {
-			return tray.Window{Kind: tray.WatcherWindow, Routine: click.Watcher}
+	case "show-stream":
+		if click.Stream != "" {
+			return tray.Window{Kind: tray.StreamWindow, Routine: click.Stream}
 		}
 	case "show-updates":
 		return tray.Window{Kind: tray.UpdatesWindow}

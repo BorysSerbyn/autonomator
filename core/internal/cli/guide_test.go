@@ -24,7 +24,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
@@ -215,9 +215,9 @@ func TestGuideExamplesWork(t *testing.T) {
 
 func TestGuideHooksCoversTheCode(t *testing.T) {
 	out := guideOut(t, "hooks")
-	want := []string{"$" + watchers.CursorEnv, "$" + watchers.NameEnv, "$" + programs.TriggerEnv, "$" + programs.ForEnv,
+	want := []string{"$" + streams.CursorEnv, "$" + streams.NameEnv, "$" + programs.TriggerEnv, "$" + programs.ForEnv,
 		"$" + programs.ResultEnv, engine.UntrustedOpen, engine.UntrustedClose, "<" + engine.EventBlockTag + ">",
-		"watchers add <name> --from", "hooks add <name> --from", "hooks fire <name> --event",
+		"streams add <name> --from", "hooks add <name> --from", "hooks fire <name> --event",
 		"--dry-run", "hooks trust <name> --resume", "hooks pause <name>", "stop <name>", "auth login <name>",
 		"{{event}}", "{{events}}", "autonomator.batch", "on stdin", `{"cursor": "..."}`, "permissions request <permission>"}
 	for _, f := range hooks.Fields {
@@ -226,7 +226,7 @@ func TestGuideHooksCoversTheCode(t *testing.T) {
 	for _, f := range hooks.PromptKeys {
 		want = append(want, "`"+f.Name+"` (")
 	}
-	for _, f := range watchers.Fields {
+	for _, f := range streams.Fields {
 		want = append(want, "`"+f.Name+"` (")
 	}
 	for _, f := range settings.HookFields {
@@ -249,16 +249,16 @@ func TestGuideHooksCoversTheCode(t *testing.T) {
 	if len(yamls) != 2 || len(prompts) != 1 {
 		t.Fatalf("the examples: %d yaml, %d prompts", len(yamls), len(prompts))
 	}
-	w, err := watchers.Parse("calendar", yamls[0])
+	w, err := streams.Parse("calendar", yamls[0])
 	if err != nil || len(w.Program.Permissions) == 0 || !w.Declared() {
-		t.Fatalf("the example watcher.yaml doesn't parse, or declares no permission or events: %+v %v", w, err)
+		t.Fatalf("the example stream.yaml doesn't parse, or declares no permission or events: %+v %v", w, err)
 	}
 	h, err := hooks.Parse("open-meet", hooks.DescriptionFile, yamls[1])
-	if _, declared := w.Label(h.On.Type); err != nil || h.On.Watcher != w.Name || !declared {
-		t.Fatalf("the example hook.yaml doesn't parse, or listens to another watcher or an undeclared type: %+v %v", h.On, err)
+	if _, declared := w.Label(h.On.Type); err != nil || h.On.Stream != w.Name || !declared {
+		t.Fatalf("the example hook.yaml doesn't parse, or listens to another stream or an undeclared type: %+v %v", h.On, err)
 	}
 	p, err := hooks.Parse("triage", "triage.prompt", prompts[0])
-	if err != nil || !p.Batch || p.On.Watcher != "inbox" {
+	if err != nil || !p.Batch || p.On.Stream != "inbox" {
 		t.Fatalf("the example LLM hook doesn't parse: %+v %v", p, err)
 	}
 }

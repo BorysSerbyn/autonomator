@@ -23,6 +23,8 @@ type Record struct {
 	Matched   bool              `json:"matched,omitempty"`
 }
 
+var formerKinds = map[string]string{"watcher": "stream"}
+
 type File struct {
 	SchemaVersion int               `json:"schemaVersion"`
 	Installs      map[string]Record `json:"installs"`
@@ -49,6 +51,12 @@ func load(path string) (*File, error) {
 	}
 	if f.Installs == nil {
 		f.Installs = map[string]Record{}
+	}
+	for name, r := range f.Installs {
+		if kind, ok := formerKinds[r.Kind]; ok {
+			r.Kind = kind
+			f.Installs[name] = r
+		}
 	}
 	f.SchemaVersion = SchemaVersion
 	return f, nil

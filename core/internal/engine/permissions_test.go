@@ -24,7 +24,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
@@ -193,20 +193,20 @@ func TestMissingPermissionIsAScheduleProblem(t *testing.T) {
 	}
 }
 
-func TestHookNeedsItsActionsAndWatchersPermissions(t *testing.T) {
+func TestHookNeedsItsActionsAndStreamsPermissions(t *testing.T) {
 	fakePermissions(t, map[string]permissions.Status{"input-monitoring": permissions.Missing, "accessibility": permissions.Missing})
 	a := permApp(t, "", stubPlugin("notify", "notifications"))
-	w := addWatcher(t, a, "keys", "executable: ./watch\nmode: stream\npermissions: [input-monitoring]\n", "sleep 60\n")
+	w := addStream(t, a, "keys", "executable: ./watch\nmode: live\npermissions: [input-monitoring]\n", "sleep 60\n")
 	addHook(t, a, "click", hooks.DescriptionFile,
-		"executable: ./act\nwrites: false\non: {watcher: keys}\npermissions: [accessibility]\n", "true\n")
+		"executable: ./act\nwrites: false\non: {stream: keys}\npermissions: [accessibility]\n", "true\n")
 	addHook(t, a, "tell", "tell.prompt",
-		"---\nautonomator.on: {watcher: keys}\nautonomator.servers: [notify]\ntools: [notify_me]\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nTell me.", "")
+		"---\nautonomator.on: {stream: keys}\nautonomator.servers: [notify]\ntools: [notify_me]\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nTell me.", "")
 	click, _ := a.FindHook("click")
 	tell, _ := a.FindHook("tell")
-	if got := needNames(a.Permissions(click)); got != "input-monitoring=not-checked(watcher:keys) accessibility=not-checked(hook:click)" {
+	if got := needNames(a.Permissions(click)); got != "input-monitoring=not-checked(stream:keys) accessibility=not-checked(hook:click)" {
 		t.Fatalf("a program hook: %s", got)
 	}
-	if got := needNames(a.Permissions(tell)); got != "input-monitoring=not-checked(watcher:keys) notifications=not-checked(plugin:notify)" {
+	if got := needNames(a.Permissions(tell)); got != "input-monitoring=not-checked(stream:keys) notifications=not-checked(plugin:notify)" {
 		t.Fatalf("an LLM hook: %s", got)
 	}
 	if probs := problemsAbout(a.Assess(click)); len(probs) != 0 {
@@ -216,14 +216,14 @@ func TestHookNeedsItsActionsAndWatchersPermissions(t *testing.T) {
 		t.Fatal(err)
 	}
 	probs := problemsAbout(a.Assess(click))
-	if !strings.HasPrefix(probs["input-monitoring"].Text, "its watcher keys needs") || !strings.HasPrefix(probs["accessibility"].Text, "it needs") {
+	if !strings.HasPrefix(probs["input-monitoring"].Text, "its stream keys needs") || !strings.HasPrefix(probs["accessibility"].Text, "it needs") {
 		t.Fatalf("%+v", probs)
 	}
 	if ap, _ := a.Approval(click); !slices.Equal(ap.Permissions, []string{"accessibility"}) {
 		t.Fatalf("the hook's approval: %v", ap.Permissions)
 	}
-	if ap, _ := a.Approval(WatcherItem(w)); !slices.Equal(ap.Permissions, []string{"input-monitoring"}) {
-		t.Fatalf("the watcher's approval: %v", ap.Permissions)
+	if ap, _ := a.Approval(StreamItem(w)); !slices.Equal(ap.Permissions, []string{"input-monitoring"}) {
+		t.Fatalf("the stream's approval: %v", ap.Permissions)
 	}
 }
 
@@ -298,30 +298,30 @@ func TestTrustFromBeforePermissions(t *testing.T) {
 	}
 }
 
-func TestWatcherWaitsForItsPermissions(t *testing.T) {
+func TestStreamWaitsForItsPermissions(t *testing.T) {
 	fake := fakePermissions(t, map[string]permissions.Status{"input-monitoring": permissions.Missing})
 	a := testApp(t)
-	addWatcher(t, a, "keys", "executable: ./watch\nmode: poll\ninterval: 5s\npermissions: [input-monitoring]\n", "true\n")
-	addHook(t, a, "on-key", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: keys}\n", "cat >> got.jsonl\n")
+	addStream(t, a, "keys", "executable: ./watch\nmode: poll\ninterval: 5s\npermissions: [input-monitoring]\n", "true\n")
+	addHook(t, a, "on-key", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: keys}\n", "cat >> got.jsonl\n")
 	_, _ = a.RecordPermissions(time.Now())
 	running := func() bool {
 		t.Helper()
-		runs, err := watcherRuns(a, daemonPass(t, a).listening)
+		runs, err := streamRuns(a, daemonPass(t, a).listening)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return slices.ContainsFunc(runs, func(r watchers.Run) bool { return r.Watcher.Name == "keys" })
+		return slices.ContainsFunc(runs, func(r streams.Run) bool { return r.Stream.Name == "keys" })
 	}
 	if running() {
 		t.Fatal("started without its permission")
 	}
 	x, _ := a.FindHook("on-key")
-	if probs := problemsAbout(a.Assess(x)); !strings.Contains(probs["input-monitoring"].Text, "its watcher keys needs the Input Monitoring permission") {
+	if probs := problemsAbout(a.Assess(x)); !strings.Contains(probs["input-monitoring"].Text, "its stream keys needs the Input Monitoring permission") {
 		t.Fatalf("the hook's problem: %+v", probs)
 	}
 	setups := statusOf(t, a, time.Now())
-	if setups["on-key"].Watcher != "keys" || !strings.HasPrefix(setups["on-key"].WatcherProblem, "keys needs the Input Monitoring permission") ||
-		setups["on-key"].Problem != "its watcher "+setups["on-key"].WatcherProblem {
+	if setups["on-key"].Stream != "keys" || !strings.HasPrefix(setups["on-key"].StreamProblem, "keys needs the Input Monitoring permission") ||
+		setups["on-key"].Problem != "its stream "+setups["on-key"].StreamProblem {
 		t.Fatalf("run status: %+v", setups["on-key"])
 	}
 
@@ -336,7 +336,7 @@ func TestPermissionReport(t *testing.T) {
 	fakePermissions(t, map[string]permissions.Status{"notifications": permissions.Granted})
 	a := permApp(t, "", stubPlugin("notify", "notifications"))
 	writePrompt(t, a, "digest", "autonomator.servers: [notify]\n")
-	addWatcher(t, a, "keys", "executable: ./watch\nmode: stream\npermissions: [input-monitoring]\n", "sleep 60\n")
+	addStream(t, a, "keys", "executable: ./watch\nmode: live\npermissions: [input-monitoring]\n", "sleep 60\n")
 	r, err := a.PermissionReport(false)
 	if err != nil {
 		t.Fatal(err)
@@ -417,9 +417,9 @@ func reasonTexts(t *testing.T, a *App) (*runstatus.Status, []string) {
 func TestAPermissionChangeResetsHealth(t *testing.T) {
 	fake := fakePermissions(t, map[string]permissions.Status{"input-monitoring": permissions.Granted})
 	a := testApp(t)
-	addWatcher(t, a, "home-key", "executable: ./watch\nmode: stream\npermissions: [input-monitoring]\n", "sleep 60\n")
-	addHook(t, a, "home-joke", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: home-key}\n", "true\n")
-	addHook(t, a, "say-hi", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: home-key}\n", "true\n")
+	addStream(t, a, "home-key", "executable: ./watch\nmode: live\npermissions: [input-monitoring]\n", "sleep 60\n")
+	addHook(t, a, "home-joke", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: home-key}\n", "true\n")
+	addHook(t, a, "say-hi", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: home-key}\n", "true\n")
 	e := newPipeline(a, func() (*App, error) { return a, nil })
 	recordPermissions(a, e, time.Now())
 	if _, reasons := reasonTexts(t, a); len(reasons) != 0 {
@@ -429,22 +429,22 @@ func TestAPermissionChangeResetsHealth(t *testing.T) {
 	record(a, occurrence.At("home-joke", occurrence.OnEvent, before), runstatus.Run{
 		StartedAt: before, FinishedAt: &before, Outcome: runstatus.OutcomeFailed, Reason: "not allowed to listen"})
 	keyboard := errors.New("its stream ended: can't listen to the keyboard")
-	failWatcher(t, e, a, "home-key", keyboard)
+	failStream(t, e, a, "home-key", keyboard)
 	failing := "home-key is failing: " + keyboard.Error()
 	s, reasons := reasonTexts(t, a)
 	if !slices.Equal(reasons, []string{"home-joke failed", failing + " (home-joke and say-hi listen to it)"}) {
 		t.Fatalf("failing: %q", reasons)
 	}
-	if r := s.Reasons[1]; r.Watcher != "home-key" || r.Routine != "" {
-		t.Fatalf("the watcher's reason: %+v", r)
+	if r := s.Reasons[1]; r.Stream != "home-key" || r.Routine != "" {
+		t.Fatalf("the stream's reason: %+v", r)
 	}
 	for _, name := range []string{"home-joke", "say-hi"} {
 		x, _ := a.FindHook(name)
-		if probs := a.Assess(x).All(); len(probs) != 1 || probs[0].Text != "its watcher "+failing || probs[0].Watcher != "home-key" {
+		if probs := a.Assess(x).All(); len(probs) != 1 || probs[0].Text != "its stream "+failing || probs[0].Stream != "home-key" {
 			t.Fatalf("%s's problems: %+v", name, probs)
 		}
 		for _, h := range s.Hooks {
-			if h.Name == name && h.Problem != "its watcher "+failing {
+			if h.Name == name && h.Problem != "its stream "+failing {
 				t.Fatalf("%s in run status: %q", name, h.Problem)
 			}
 		}
@@ -457,8 +457,8 @@ func TestAPermissionChangeResetsHealth(t *testing.T) {
 		!strings.HasSuffix(reasons[0], "(home-joke and say-hi listen to it)") || s.Health != runstatus.HealthError {
 		t.Fatalf("taken away: %s %q", s.Health, reasons)
 	}
-	if st, _ := watchers.LoadState(a.Layout.WatcherState()); st.Watchers["home-key"].Error != "" {
-		t.Fatalf("the watcher's error stayed: %q", st.Watchers["home-key"].Error)
+	if st, _ := streams.LoadState(a.Layout.StreamState()); st.Streams["home-key"].Error != "" {
+		t.Fatalf("the stream's error stayed: %q", st.Streams["home-key"].Error)
 	}
 
 	fake.set("input-monitoring", permissions.Granted)
@@ -482,7 +482,7 @@ func TestAPermissionChangeResetsHealth(t *testing.T) {
 		t.Fatalf("no change, but %v", changed)
 	}
 
-	failWatcher(t, e, a, "home-key", keyboard)
+	failStream(t, e, a, "home-key", keyboard)
 	time.Sleep(time.Millisecond)
 	now := time.Now()
 	record(a, occurrence.At("say-hi", occurrence.OnEvent, now), runstatus.Run{

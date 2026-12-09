@@ -18,10 +18,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
-const pidWatcher = "echo $$ > pid.tmp && mv pid.tmp pid\nexec sleep 60\n"
+const pidStream = "echo $$ > pid.tmp && mv pid.tmp pid\nexec sleep 60\n"
 
-func watcherPID(a *App, name string) int {
-	b, err := os.ReadFile(filepath.Join(a.Layout.WatcherData(name), "pid"))
+func streamPID(a *App, name string) int {
+	b, err := os.ReadFile(filepath.Join(a.Layout.StreamData(name), "pid"))
 	if err != nil {
 		return 0
 	}
@@ -91,26 +91,26 @@ func within(t *testing.T, what string, since time.Time, cond func() bool) {
 
 func TestTurningAHookOnTakesEffectAtOnce(t *testing.T) {
 	a := testApp(t)
-	addWatcher(t, a, "keys", "executable: ./watch\nmode: stream\n", pidWatcher)
-	addHook(t, a, "on-key", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: keys}\n", "true\n")
+	addStream(t, a, "keys", "executable: ./watch\nmode: live\n", pidStream)
+	addHook(t, a, "on-key", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: keys}\n", "true\n")
 	setEnabled(t, a, "on-key", false)
 	startDaemon(t, a, "on-key")
-	if watcherPID(a, "keys") != 0 {
-		t.Fatal("the watcher of a hook that's off runs")
+	if streamPID(a, "keys") != 0 {
+		t.Fatal("the stream of a hook that's off runs")
 	}
 
 	at := setEnabled(t, a, "on-key", true)
 	if h := statusHook(a, "on-key"); h == nil || !h.Enabled {
 		t.Fatal("run status doesn't say it's on")
 	}
-	within(t, "the watcher started", at, func() bool { return watcherPID(a, "keys") != 0 })
-	pid := watcherPID(a, "keys")
+	within(t, "the stream started", at, func() bool { return streamPID(a, "keys") != 0 })
+	pid := streamPID(a, "keys")
 
 	at = setEnabled(t, a, "on-key", false)
 	if h := statusHook(a, "on-key"); h == nil || h.Enabled {
 		t.Fatal("run status doesn't say it's off")
 	}
-	within(t, "the watcher stopped", at, func() bool { return syscall.Kill(pid, 0) != nil })
+	within(t, "the stream stopped", at, func() bool { return syscall.Kill(pid, 0) != nil })
 	if _, err := os.Stat(a.Layout.WakeRequest()); !os.IsNotExist(err) {
 		t.Fatalf("the wake file is left: %v", err)
 	}
@@ -122,18 +122,18 @@ func TestAGrantedPermissionTakesEffectAtOnce(t *testing.T) {
 	followPoll = 50 * time.Millisecond
 	t.Cleanup(func() { followPoll = poll })
 	a := testApp(t)
-	addWatcher(t, a, "mail", "executable: ./watch\nmode: stream\npermissions: [full-disk-access]\n", pidWatcher)
-	addHook(t, a, "on-mail", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: mail}\n", "true\n")
+	addStream(t, a, "mail", "executable: ./watch\nmode: live\npermissions: [full-disk-access]\n", pidStream)
+	addHook(t, a, "on-mail", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: mail}\n", "true\n")
 	startDaemon(t, a, "on-mail")
-	if watcherPID(a, "mail") != 0 {
-		t.Fatal("a watcher runs without the permission it needs")
+	if streamPID(a, "mail") != 0 {
+		t.Fatal("a stream runs without the permission it needs")
 	}
 	out, err := a.RequestPermission(context.Background(), "full-disk-access", time.Now())
 	if err != nil || out.Asked {
 		t.Fatalf("%+v %v", out, err)
 	}
 	fake.set("full-disk-access", permissions.Granted)
-	within(t, "the watcher started", time.Now(), func() bool { return watcherPID(a, "mail") != 0 })
+	within(t, "the stream started", time.Now(), func() bool { return streamPID(a, "mail") != 0 })
 	if got := a.PermissionState().Of("full-disk-access"); got != permissions.Granted {
 		t.Fatalf("recorded %s", got)
 	}

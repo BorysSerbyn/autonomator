@@ -336,45 +336,45 @@ func TestResetHealth(t *testing.T) {
 	}
 }
 
-func TestOneReasonPerWatcher(t *testing.T) {
+func TestOneReasonPerStream(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
 	failing := "home-key is failing: can't listen to the keyboard"
 	_ = Sync(path, map[string]Setup{
-		"home-joke": {Hook: true, Enabled: true, Watcher: "home-key", WatcherProblem: failing},
-		"say-hi":    {Hook: true, Enabled: true, Watcher: "home-key", WatcherProblem: failing},
-		"wave":      {Hook: true, Enabled: true, Watcher: "home-key", WatcherProblem: failing, Problem: "it isn't trusted"},
-		"off":       {Hook: true, Watcher: "home-key", WatcherProblem: failing},
-		"cal-brief": {Hook: true, Enabled: true, Watcher: "cal"},
+		"home-joke": {Hook: true, Enabled: true, Stream: "home-key", StreamProblem: failing},
+		"say-hi":    {Hook: true, Enabled: true, Stream: "home-key", StreamProblem: failing},
+		"wave":      {Hook: true, Enabled: true, Stream: "home-key", StreamProblem: failing, Problem: "it isn't trusted"},
+		"off":       {Hook: true, Stream: "home-key", StreamProblem: failing},
+		"cal-brief": {Hook: true, Enabled: true, Stream: "cal"},
 	}, t0)
 	s := load(t, path)
 	if s.Health != HealthError || len(s.Reasons) != 2 {
 		t.Fatalf("reasons: %s %+v", s.Health, s.Reasons)
 	}
-	own, watcher := s.Reasons[0], s.Reasons[1]
+	own, stream := s.Reasons[0], s.Reasons[1]
 	if !own.Hook || own.Routine != "wave" || own.Text != "wave can't run" || own.Detail != "it isn't trusted" {
 		t.Errorf("the hook's own reason: %+v", own)
 	}
-	if watcher.Watcher != "home-key" || watcher.Routine != "" || watcher.Hook ||
-		watcher.Text != failing+" (home-joke, say-hi and wave listen to it)" {
-		t.Errorf("the watcher's reason: %+v", watcher)
+	if stream.Stream != "home-key" || stream.Routine != "" || stream.Hook ||
+		stream.Text != failing+" (home-joke, say-hi and wave listen to it)" {
+		t.Errorf("the stream's reason: %+v", stream)
 	}
 	for _, h := range s.Hooks {
 		switch h.Name {
 		case "home-joke", "say-hi":
-			if h.Problem != "its watcher "+failing || h.Health != HealthError || h.Summary != h.Name+" can't run" {
+			if h.Problem != "its stream "+failing || h.Health != HealthError || h.Summary != h.Name+" can't run" {
 				t.Errorf("%s: %+v", h.Name, h)
 			}
 		case "wave":
-			if h.Problem != "it isn't trusted; its watcher "+failing {
+			if h.Problem != "it isn't trusted; its stream "+failing {
 				t.Errorf("%s: %q", h.Name, h.Problem)
 			}
 		case "cal-brief":
-			if h.Health != HealthOK || h.Problem != "" || h.Watcher != "cal" {
+			if h.Health != HealthOK || h.Problem != "" || h.Stream != "cal" {
 				t.Errorf("%s: %+v", h.Name, h)
 			}
 		}
 	}
-	_ = Sync(path, map[string]Setup{"home-joke": {Hook: true, Enabled: true, Watcher: "home-key", WatcherProblem: "home-key is paused"}}, t0)
+	_ = Sync(path, map[string]Setup{"home-joke": {Hook: true, Enabled: true, Stream: "home-key", StreamProblem: "home-key is paused"}}, t0)
 	if s = load(t, path); len(s.Reasons) != 1 || s.Reasons[0].Text != "home-key is paused (home-joke listens to it)" {
 		t.Fatalf("one hook: %+v", s.Reasons)
 	}
@@ -426,7 +426,7 @@ func TestWhatNeedsTurningOnIsSetups(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
 	if err := Sync(path, map[string]Setup{
 		"pr-reviewed":   {Hook: true, Enabled: true, Problem: "it isn't trusted: its executable changed", TurnOn: true},
-		"rick-gh-scout": {Hook: true, Enabled: true, Watcher: "gh", WatcherProblem: "gh isn't trusted (not trusted yet)", TurnOn: true},
+		"rick-gh-scout": {Hook: true, Enabled: true, Stream: "gh", StreamProblem: "gh isn't trusted (not trusted yet)", TurnOn: true},
 		"digest":        {Enabled: true, Problem: "not trusted yet", TurnOn: true},
 		"broken":        {Enabled: true, Problem: "its folder is missing"},
 	}, t0); err != nil {
@@ -502,7 +502,7 @@ func TestAttentionPrecedence(t *testing.T) {
 		"waiting, scheduler":         {Status{Waiting: waiting, Problem: "config doesn't load"}, HealthError},
 		"waiting, setup left":        {Status{Waiting: waiting, SetupLeft: []string{"Sign in"}}, HealthError},
 		"waiting, a hook failed":     {Status{Waiting: waiting, Hooks: []Routine{{Name: "h", Enabled: true, LastRun: failed}}}, HealthError},
-		"waiting, a watcher":         {Status{Waiting: waiting, Hooks: []Routine{{Name: "h", Enabled: true, Watcher: "w", WatcherProblem: "w is paused"}}}, HealthError},
+		"waiting, a stream":          {Status{Waiting: waiting, Hooks: []Routine{{Name: "h", Enabled: true, Stream: "w", StreamProblem: "w is paused"}}}, HealthError},
 		"nothing waiting, fine":      {Status{Routines: []Routine{{Name: "a", Enabled: true, NextRunAt: at(time.Hour)}}}, HealthOK},
 		"nothing waiting, none on":   {Status{Routines: []Routine{{Name: "a"}}}, HealthNone},
 	} {
@@ -577,8 +577,8 @@ func TestRed(t *testing.T) {
 		},
 		Hooks: []Routine{
 			{Name: "h", Enabled: true, LastRun: &Run{ID: "r1", StartedAt: t0, Outcome: OutcomeFailed, Reason: "boom"}},
-			{Name: "k1", Enabled: true, Watcher: "keys", WatcherProblem: "keys is failing: gone", Problem: watcherPart("keys is failing: gone")},
-			{Name: "k2", Enabled: true, Watcher: "keys", WatcherProblem: "keys is failing: gone", Problem: watcherPart("keys is failing: gone")},
+			{Name: "k1", Enabled: true, Stream: "keys", StreamProblem: "keys is failing: gone", Problem: streamPart("keys is failing: gone")},
+			{Name: "k2", Enabled: true, Stream: "keys", StreamProblem: "keys is failing: gone", Problem: streamPart("keys is failing: gone")},
 		},
 		Remotes: []Remote{{Name: "box", State: RemoteUnreachable}},
 	}
@@ -592,8 +592,8 @@ func TestRed(t *testing.T) {
 	if why := red["hook:h"]; !why.Hook || why.Run != "r1" || why.Detail != "boom" {
 		t.Errorf("hook: %+v", why)
 	}
-	if why := red["watcher:keys"]; why.Watcher != "keys" || !strings.Contains(why.Text, "keys is failing") {
-		t.Errorf("watcher: %+v", why)
+	if why := red["stream:keys"]; why.Stream != "keys" || !strings.Contains(why.Text, "keys is failing") {
+		t.Errorf("stream: %+v", why)
 	}
 }
 

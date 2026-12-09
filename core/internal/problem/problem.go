@@ -9,7 +9,7 @@ import (
 type Problem struct {
 	Text, Fix        string
 	Permission, Open string
-	Watcher          string
+	Stream           string
 	Trust            bool
 }
 
@@ -20,11 +20,11 @@ func (p Problem) Err() error {
 	return fmt.Errorf("%s: `%s`", p.Text, p.Fix)
 }
 
-func (p Problem) AboutWatcher() string {
-	if p.Watcher == "" {
+func (p Problem) AboutStream() string {
+	if p.Stream == "" {
 		return ""
 	}
-	return strings.TrimPrefix(p.Text, "its watcher ")
+	return strings.TrimPrefix(p.Text, "its stream ")
 }
 
 func OnlyTrust(problems []Problem) bool {

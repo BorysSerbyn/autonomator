@@ -11,7 +11,7 @@ import (
 
 func routine(n string) Destination { return Destination{Kind: tray.RoutineWindow, Name: n} }
 func hook(n string) Destination    { return Destination{Kind: tray.HookWindow, Name: n} }
-func watcher(n string) Destination { return Destination{Kind: tray.WatcherWindow, Name: n} }
+func stream(n string) Destination  { return Destination{Kind: tray.StreamWindow, Name: n} }
 
 func TestOpeningFromOutsideShowsItInItsSection(t *testing.T) {
 	s := New(tray.SettingsWindow)
@@ -19,8 +19,8 @@ func TestOpeningFromOutsideShowsItInItsSection(t *testing.T) {
 	if s.Section() != tray.RoutinesWindow || !slices.Equal(s.Path(), []Destination{routine("standup")}) || !s.CanGoBack() {
 		t.Fatalf("%+v", s)
 	}
-	s.Show(Of(tray.Window{Kind: tray.WatcherWindow, Routine: "cal"}))
-	if s.Section() != tray.HooksWindow || s.Shown() != watcher("cal") {
+	s.Show(Of(tray.Window{Kind: tray.StreamWindow, Routine: "cal"}))
+	if s.Section() != tray.HooksWindow || s.Shown() != stream("cal") {
 		t.Fatalf("%+v", s)
 	}
 	s.Show(hook("open-meet"))
@@ -63,13 +63,13 @@ func TestOpeningFromInsideStaysInTheSection(t *testing.T) {
 		t.Fatalf("%+v", s)
 	}
 	s.Show(hook("open-meet"))
-	s.Push(watcher("cal"))
+	s.Push(stream("cal"))
 	s.Push(hook("other"))
-	if !slices.Equal(s.Path(), []Destination{hook("open-meet"), watcher("cal"), hook("other")}) {
+	if !slices.Equal(s.Path(), []Destination{hook("open-meet"), stream("cal"), hook("other")}) {
 		t.Fatalf("%+v", s.Path())
 	}
-	s.Push(watcher("cal"))
-	if !slices.Equal(s.Path(), []Destination{hook("open-meet"), watcher("cal")}) {
+	s.Push(stream("cal"))
+	if !slices.Equal(s.Path(), []Destination{hook("open-meet"), stream("cal")}) {
 		t.Fatalf("%+v", s.Path())
 	}
 	s.Push(Destination{Kind: tray.SettingsWindow})
@@ -90,7 +90,7 @@ func TestChoosingASectionShowsItsOwnScreen(t *testing.T) {
 func TestWhatsDeletedCloses(t *testing.T) {
 	s := New(tray.HooksWindow)
 	s.Show(hook("open-meet"))
-	s.Push(watcher("cal"))
+	s.Push(stream("cal"))
 	s.Removed(hook("open-meet"))
 	if s.Section() != tray.HooksWindow || len(s.Path()) > 0 {
 		t.Fatalf("%+v", s)
@@ -123,8 +123,8 @@ func TestWhatsDeletedLeavesTheHistory(t *testing.T) {
 }
 
 func TestAWindowOpenedOnSomethingGoesBackToItsSection(t *testing.T) {
-	s := Showing(watcher("cal"))
-	if s.Section() != tray.HooksWindow || s.Shown() != watcher("cal") || s.BackTitle() != "Hooks" {
+	s := Showing(stream("cal"))
+	if s.Section() != tray.HooksWindow || s.Shown() != stream("cal") || s.BackTitle() != "Hooks" {
 		t.Fatalf("%+v", s)
 	}
 	s.Back()
@@ -141,7 +141,7 @@ func TestBackAndForwardGoThroughWhereItsBeen(t *testing.T) {
 	s.Push(routine("standup"))
 	s.Select(tray.HooksWindow)
 	s.Push(hook("open-meet"))
-	s.Push(watcher("cal"))
+	s.Push(stream("cal"))
 	if s.BackTitle() != "open-meet" || s.ForwardTitle() != "" {
 		t.Fatalf("%+v", s)
 	}
@@ -198,7 +198,7 @@ func TestACopyMovesOnItsOwn(t *testing.T) {
 	s.Push(hook("open-meet"))
 	s.Back()
 	c := s
-	c.Push(watcher("cal"))
+	c.Push(stream("cal"))
 	c.Removed(hook("open-meet"))
 	if s.Shown() != (Destination{Kind: tray.HooksWindow}) || s.ForwardTitle() != "open-meet" {
 		t.Fatalf("%+v", s)

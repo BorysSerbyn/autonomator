@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "watchers-show.schema.json",
+  "$id": "streams-show.schema.json",
   "properties": {
     "name": {
       "type": "string"
@@ -26,13 +26,13 @@
       "type": "string",
       "enum": [
         "poll",
-        "stream"
+        "live"
       ],
-      "description": "Mode is poll (run every interval) or stream (one long-lived process)."
+      "description": "Mode is poll (run every interval: a discrete stream) or live (one\nlong-lived process that prints events as they happen)."
     },
     "interval": {
       "type": "string",
-      "description": "Interval and Timeout are a poll watcher's: how often it runs, and how\nlong one poll may take."
+      "description": "Interval and Timeout are a poll stream's: how often it runs, and how\nlong one poll may take."
     },
     "timeout": {
       "type": "string"
@@ -95,7 +95,7 @@
     "lastPollAt": {
       "type": "string",
       "format": "date-time",
-      "description": "LastPollAt is when a poll last worked; StartedAt when its stream last\nstarted; LastEventAt when it last printed a new event."
+      "description": "LastPollAt is when a poll last worked; StartedAt when a live stream\nlast started; LastEventAt when it last printed a new event."
     },
     "startedAt": {
       "type": "string",
@@ -107,7 +107,7 @@
     },
     "error": {
       "type": "string",
-      "description": "Error is why its last poll failed or its stream last ended early\n(cleared once it works again, or a permission it needs changes), and\nErrorAt when."
+      "description": "Error is why its last poll failed or a live stream last ended early\n(cleared once it works again, or a permission it needs changes), and\nErrorAt when."
     },
     "errorAt": {
       "type": "string",
@@ -143,7 +143,7 @@
                     "plugin",
                     "program",
                     "hook",
-                    "watcher"
+                    "stream"
                   ]
                 },
                 "name": {
@@ -156,7 +156,7 @@
                 "kind",
                 "name"
               ],
-              "description": "PermissionSource is what declares a permission something needs: a plugin it uses, its own program (a program's, a program hook's) or its watcher."
+              "description": "PermissionSource is what declares a permission something needs: a plugin it uses, its own program (a program's, a program hook's) or its stream."
             },
             "type": "array"
           },
@@ -193,7 +193,7 @@
         ]
       },
       "type": "array",
-      "description": "Actions are what this core takes on it now (sign-in: `auth login \u003cname\u003e --kind watcher`)."
+      "description": "Actions are what this core takes on it now (sign-in: `auth login \u003cname\u003e --kind stream`)."
     },
     "events": {
       "items": {
@@ -220,7 +220,7 @@
           "label",
           "hooks"
         ],
-        "description": "WatcherEvent is an event a watcher declares, with the hooks that act on it."
+        "description": "StreamEvent is an event a stream declares, with the hooks that act on it."
       },
       "type": "array",
       "description": "Events are the events it declares it prints, in its file's order,\neach with its label and the hooks that act on it. Absent when it\ndeclares none: it may print any type (Hint says so)."
@@ -247,6 +247,6 @@
     "hooks",
     "source"
   ],
-  "title": "autono watchers show --json",
-  "description": "WatcherDetail is `watchers show --json`: a watcher with its description file's source."
+  "title": "autono streams show --json",
+  "description": "StreamDetail is `streams show --json`: a stream with its description file's source."
 }

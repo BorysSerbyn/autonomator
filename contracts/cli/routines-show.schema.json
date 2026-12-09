@@ -346,7 +346,7 @@
                     "plugin",
                     "program",
                     "hook",
-                    "watcher"
+                    "stream"
                   ]
                 },
                 "name": {
@@ -359,7 +359,7 @@
                 "kind",
                 "name"
               ],
-              "description": "PermissionSource is what declares a permission something needs: a plugin it uses, its own program (a program's, a program hook's) or its watcher."
+              "description": "PermissionSource is what declares a permission something needs: a plugin it uses, its own program (a program's, a program hook's) or its stream."
             },
             "type": "array"
           },
@@ -393,7 +393,7 @@
         "properties": {
           "occurrence": {
             "type": "string",
-            "description": "Occurrence identifies it: a routine's time (RFC 3339), a hook's event\n(\u003cwatcher\u003e:\u003cevent ID\u003e)."
+            "description": "Occurrence identifies it: a routine's time (RFC 3339), a hook's event\n(\u003cstream\u003e:\u003cevent ID\u003e)."
           },
           "at": {
             "type": "string",

@@ -13,38 +13,38 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-const navKeys = "executable: ./watch\nmode: stream\nevents:\n  key.home: Home key pressed\n  key.end: End key pressed\n"
+const navKeys = "executable: ./watch\nmode: live\nevents:\n  key.home: Home key pressed\n  key.end: End key pressed\n"
 
-func TestAHookPicksFromItsWatchersEvents(t *testing.T) {
+func TestAHookPicksFromItsStreamsEvents(t *testing.T) {
 	a := testApp(t)
-	w := addWatcher(t, a, "nav-keys", navKeys, "sleep 60\n")
-	addHook(t, a, "on-end", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: nav-keys, type: key.end}\n", "true\n")
-	addHook(t, a, "on-any", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: nav-keys}\n", "true\n")
+	w := addStream(t, a, "nav-keys", navKeys, "sleep 60\n")
+	addHook(t, a, "on-end", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: nav-keys, type: key.end}\n", "true\n")
+	addHook(t, a, "on-any", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: nav-keys}\n", "true\n")
 
-	on := a.LabeledOn(hooks.On{Watcher: "nav-keys", Type: "key.end"})
+	on := a.LabeledOn(hooks.On{Stream: "nav-keys", Type: "key.end"})
 	if on.Label != "End key pressed" || on.When() != "When End key pressed (from nav-keys)" {
 		t.Fatalf("%+v %q", on, on.When())
 	}
-	if got := a.LabeledOn(hooks.On{Watcher: "nav-keys"}).When(); got != "When any event (from nav-keys)" {
+	if got := a.LabeledOn(hooks.On{Stream: "nav-keys"}).When(); got != "When any event (from nav-keys)" {
 		t.Fatalf("every type: %q", got)
 	}
-	err := a.CheckOn(hooks.On{Watcher: "nav-keys", Type: "key.pgup"})
+	err := a.CheckOn(hooks.On{Stream: "nav-keys", Type: "key.pgup"})
 	if err == nil || !strings.Contains(err.Error(), "key.home (Home key pressed), key.end (End key pressed)") {
 		t.Fatalf("an undeclared type: %v", err)
 	}
-	if a.CheckOn(hooks.On{Watcher: "nav-keys", Type: "key.end"}) != nil || a.CheckOn(hooks.On{Watcher: "nowhere", Type: "x"}) != nil {
-		t.Fatal("a declared type, or a missing watcher, refused")
+	if a.CheckOn(hooks.On{Stream: "nav-keys", Type: "key.end"}) != nil || a.CheckOn(hooks.On{Stream: "nowhere", Type: "x"}) != nil {
+		t.Fatal("a declared type, or a missing stream, refused")
 	}
-	evs := WatcherEvents(w, a.HooksOn()[w.Name])
+	evs := StreamEvents(w, a.HooksOn()[w.Name])
 	if len(evs) != 2 || evs[0].Type != "key.home" || !slices.Equal(evs[0].Hooks, []string{"on-any"}) ||
 		evs[1].Label != "End key pressed" || !slices.Equal(evs[1].Hooks, []string{"on-any", "on-end"}) {
 		t.Fatalf("%+v", evs)
 	}
-	if WatcherHint(w) != "" {
-		t.Fatal("a hint for a watcher that declares its events")
+	if StreamHint(w) != "" {
+		t.Fatal("a hint for a stream that declares its events")
 	}
 
 	x, _ := a.FindHook("on-end")
@@ -55,32 +55,32 @@ func TestAHookPicksFromItsWatchersEvents(t *testing.T) {
 
 	src := t.TempDir()
 	writeExe(t, src, "watch", "sleep 60\n")
-	desc := filepath.Join(src, watchers.DescriptionFile)
-	if err := os.WriteFile(desc, []byte("executable: ./watch\nmode: stream\nevents:\n  key.home: Home pressed\n"), 0o600); err != nil {
+	desc := filepath.Join(src, streams.DescriptionFile)
+	if err := os.WriteFile(desc, []byte("executable: ./watch\nmode: live\nevents:\n  key.home: Home pressed\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := watchers.In(a.Layout.Watchers()).Add("nav-keys", desc, true); err != nil {
+	if _, err := streams.In(a.Layout.Streams()).Add("nav-keys", desc, true); err != nil {
 		t.Fatal(err)
 	}
 	rd := a.Assess(x)
-	if len(rd.Problems) == 0 || !strings.Contains(rd.Problems[0].Text, "it listens for key.end, which its watcher nav-keys doesn't print") {
+	if len(rd.Problems) == 0 || !strings.Contains(rd.Problems[0].Text, "it listens for key.end, which its stream nav-keys doesn't print") {
 		t.Fatalf("problems %+v", rd.Problems)
 	}
-	review := a.HookWatcherReview("nav-keys")
+	review := a.HookStreamReview("nav-keys")
 	if review.Trusted || !slices.Contains(review.Changes, "no longer declares key.end events (End key pressed)") ||
 		!slices.Contains(review.Changes, `calls key.home "Home pressed", not "Home key pressed"`) {
 		t.Fatalf("changes %v", review.Changes)
 	}
 }
 
-func TestAWatcherDeclaringNoEvents(t *testing.T) {
+func TestAStreamDeclaringNoEvents(t *testing.T) {
 	a := testApp(t)
-	w := addWatcher(t, a, "cal", "executable: ./watch\nmode: poll\ninterval: 5s\n", "true\n")
+	w := addStream(t, a, "cal", "executable: ./watch\nmode: poll\ninterval: 5s\n", "true\n")
 	addHook(t, a, "open-meet", hooks.DescriptionFile, recordingHook, "cat >> got.jsonl\n")
-	if WatcherHint(w) == "" || a.CheckOn(hooks.On{Watcher: "cal", Type: "anything"}) != nil || len(WatcherEvents(w, nil)) != 0 {
-		t.Fatal("a watcher declaring no events")
+	if StreamHint(w) == "" || a.CheckOn(hooks.On{Stream: "cal", Type: "anything"}) != nil || len(StreamEvents(w, nil)) != 0 {
+		t.Fatal("a stream declaring no events")
 	}
-	if on := a.LabeledOn(hooks.On{Watcher: "cal", Type: "meeting.started"}); on.Label != "" || on.When() != "When a meeting.started event (from cal)" {
+	if on := a.LabeledOn(hooks.On{Stream: "cal", Type: "meeting.started"}); on.Label != "" || on.When() != "When a meeting.started event (from cal)" {
 		t.Fatalf("%+v", on)
 	}
 	x, _ := a.FindHook("open-meet")

@@ -1,6 +1,6 @@
 //go:build unix
 
-package watchers
+package streams
 
 import (
 	"context"
@@ -21,7 +21,7 @@ func testRunner(t *testing.T) (*Runner, func() []string) {
 	t.Helper()
 	var mu sync.Mutex
 	var heard []string
-	r := &Runner{StatePath: filepath.Join(t.TempDir(), "watcher-state.json"), Awake: func() bool { return true },
+	r := &Runner{StatePath: filepath.Join(t.TempDir(), "stream-state.json"), Awake: func() bool { return true },
 		Slept: func(time.Time) bool { return false }, AwakePoll: time.Millisecond, MinBackoff: time.Millisecond,
 		Log: func(string, ...any) {},
 		Heard: func(_ context.Context, w string, evs []occurrence.Observed, _ time.Time) {
@@ -46,8 +46,8 @@ func TestRunnerHandle(t *testing.T) {
 	}
 	r.handle(ctx, "cal", nil, nil, errors.New("it broke"))
 	st, err := LoadState(r.StatePath)
-	if err != nil || st.Watchers["cal"].Cursor != "c1" || st.Watchers["cal"].Error != "it broke" || len(st.Watchers["cal"].Seen) != 3 {
-		t.Fatalf("saved %+v %v", st.Watchers["cal"], err)
+	if err != nil || st.Streams["cal"].Cursor != "c1" || st.Streams["cal"].Error != "it broke" || len(st.Streams["cal"].Seen) != 3 {
+		t.Fatalf("saved %+v %v", st.Streams["cal"], err)
 	}
 
 	again, heardAgain := testRunner(t)
@@ -59,8 +59,8 @@ func TestRunnerHandle(t *testing.T) {
 	}
 	again.handle(ctx, "cal", nil, nil, errors.New("it broke"))
 	again.ClearErrors([]string{"cal"})
-	if st, _ := LoadState(r.StatePath); st.Watchers["cal"].Error != "" {
-		t.Fatalf("not cleared: %q", st.Watchers["cal"].Error)
+	if st, _ := LoadState(r.StatePath); st.Streams["cal"].Error != "" {
+		t.Fatalf("not cleared: %q", st.Streams["cal"].Error)
 	}
 }
 
@@ -75,7 +75,7 @@ func TestRunnerSync(t *testing.T) {
 		log = append(log, format+" "+args[0].(string))
 	}
 	run := func(name, key string) Run {
-		return Run{Watcher: Watcher{Name: name, Mode: ModeStream}, Key: key,
+		return Run{Stream: Stream{Name: name, Mode: ModeLive}, Key: key,
 			Invoke: func() (programs.Invocation, error) { return programs.Invocation{}, errors.New("not run") }}
 	}
 	ctx := context.Background()
@@ -85,8 +85,8 @@ func TestRunnerSync(t *testing.T) {
 	mu.Lock()
 	defer mu.Unlock()
 	slices.Sort(log)
-	want := []string{"watcher %s: starting (%s) a", "watcher %s: starting (%s) a", "watcher %s: starting (%s) b",
-		"watcher %s: stopping a", "watcher %s: stopping b"}
+	want := []string{"stream %s: starting (%s) a", "stream %s: starting (%s) a", "stream %s: starting (%s) b",
+		"stream %s: stopping a", "stream %s: stopping b"}
 	if !slices.Equal(log, want) {
 		t.Fatalf("log %q", log)
 	}
@@ -104,7 +104,7 @@ func TestRunnerWaitsUntilFullyAwake(t *testing.T) {
 		return awake.Load()
 	}
 	invoked := make(chan struct{}, 1)
-	r.Sync(context.Background(), []Run{{Watcher: Watcher{Name: "cal", Mode: ModePoll, Interval: time.Hour}, Key: "1",
+	r.Sync(context.Background(), []Run{{Stream: Stream{Name: "cal", Mode: ModePoll, Interval: time.Hour}, Key: "1",
 		Invoke: func() (programs.Invocation, error) {
 			select {
 			case invoked <- struct{}{}:
@@ -124,11 +124,11 @@ func TestRunnerWaitsUntilFullyAwake(t *testing.T) {
 	<-invoked
 }
 
-func TestRunnerHearsAStreamAndRecordsItsEnd(t *testing.T) {
+func TestRunnerHearsALiveStreamAndRecordsItsEnd(t *testing.T) {
 	r, heard := testRunner(t)
-	w := script(t, "executable: ./watch\nmode: stream\n", "echo '{\"id\":\"s1\",\"type\":\"meeting.started\"}'\nexit 1\n")
+	w := script(t, "executable: ./watch\nmode: live\n", "echo '{\"id\":\"s1\",\"type\":\"meeting.started\"}'\nexit 1\n")
 	invoked := make(chan struct{}, 2)
-	r.Sync(context.Background(), []Run{{Watcher: w, Key: "1", Invoke: func() (programs.Invocation, error) {
+	r.Sync(context.Background(), []Run{{Stream: w, Key: "1", Invoke: func() (programs.Invocation, error) {
 		select {
 		case invoked <- struct{}{}:
 		default:
@@ -139,8 +139,8 @@ func TestRunnerHearsAStreamAndRecordsItsEnd(t *testing.T) {
 	<-invoked
 	r.Stop()
 	st, err := LoadState(r.StatePath)
-	if err != nil || !strings.Contains(st.Watchers[w.Name].Error, "its stream ended") {
-		t.Fatalf("state %+v %v", st.Watchers[w.Name], err)
+	if err != nil || !strings.Contains(st.Streams[w.Name].Error, "it stopped") {
+		t.Fatalf("state %+v %v", st.Streams[w.Name], err)
 	}
 	if got := heard(); !slices.Equal(got, []string{"cal/s1"}) {
 		t.Fatalf("heard %v", got)

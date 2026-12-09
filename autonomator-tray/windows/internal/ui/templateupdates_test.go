@@ -17,7 +17,7 @@ func TestTemplateUpdatesStartUnticked(t *testing.T) {
 	w.SetContent(u.Content())
 	mustShow(t, u.Content(), "Template Updates", "standup", "routine", "1.2 → 1.3", "Posts the summary in a thread",
 		"overriding it replaces your edits", "Installed before versions were recorded", "no version → 1.1",
-		"Also updates its watcher calendar.", "Can't be overridden: the new version needs the parameter dest")
+		"Also updates its stream calendar.", "Can't be overridden: the new version needs the parameter dest")
 	boxes := checks(u)
 	if len(boxes) != 5 {
 		t.Fatalf("%d boxes", len(boxes))
@@ -60,7 +60,7 @@ func TestTemplateUpdatesSelectAllSkipsBlocked(t *testing.T) {
 func TestTemplateUpdatesOverrideTheTickedSkipTheRest(t *testing.T) {
 	f := newFakeCLI(t, map[string]string{
 		"templates outdated --json":                   "@template-updates.json",
-		"templates override standup open-meet --json": `{"overridden": [{"name": "calendar", "kind": "watcher", "version": "1.1", "trusted": true}, {"name": "standup", "kind": "routine", "version": "1.3", "trusted": true}, {"name": "open-meet", "kind": "hook", "version": "1.1", "trusted": false}]}`,
+		"templates override standup open-meet --json": `{"overridden": [{"name": "calendar", "kind": "stream", "version": "1.1", "trusted": true}, {"name": "standup", "kind": "routine", "version": "1.3", "trusted": true}, {"name": "open-meet", "kind": "hook", "version": "1.1", "trusted": false}]}`,
 		"templates skip digest --json":                `{"skipped": ["digest"]}`,
 	})
 	closed := 0

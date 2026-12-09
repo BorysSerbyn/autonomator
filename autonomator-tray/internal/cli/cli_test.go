@@ -150,7 +150,7 @@ func TestHookCallsRunTheCommandsAutonomatorUIRuns(t *testing.T) {
 	log := filepath.Join(t.TempDir(), "log")
 	c := fake(t, `echo "$*" >> '`+log+`'
 case "$1 $2" in
-  "hooks list"|"watchers list") echo '[]' ;;
+  "hooks list"|"streams list") echo '[]' ;;
   "hooks fire") sleep 3; echo '{"kind":"program","program":{"exitCode":0,"output":"ok","dryRun":true}}' ;;
   *) echo '{}' ;;
 esac`)
@@ -166,22 +166,22 @@ esac`)
 	if err != nil || fired.Program == nil || !fired.Program.DryRun {
 		t.Fatalf("fire: %+v %v", fired, err)
 	}
-	_, _ = c.Watchers()
-	_, _ = c.Watcher("cal")
-	_, _ = c.WatcherTrustCheck("cal")
-	_ = c.TrustWatcher("cal")
-	_ = c.SetWatcherPaused("cal", true)
-	_ = c.SetWatcherPaused("cal", false)
-	_ = c.DeleteWatcher("cal")
+	_, _ = c.Streams()
+	_, _ = c.Stream("cal")
+	_, _ = c.StreamTrustCheck("cal")
+	_ = c.TrustStream("cal")
+	_ = c.SetStreamPaused("cal", true)
+	_ = c.SetStreamPaused("cal", false)
+	_ = c.DeleteStream("cal")
 	b, _ := os.ReadFile(log)
 	want := strings.Join([]string{
 		"hooks list --json", "hooks show open-meet --json", "hooks trust open-meet --check --json",
 		"hooks trust open-meet --yes --json", "hooks trust open-meet --yes --resume --json",
 		"hooks pause open-meet --json", "hooks resume open-meet --json", "hooks delete open-meet --json",
 		`hooks fire open-meet --event-json {"id":"1","type":"meeting.started"} --dry-run --json`,
-		"watchers list --json", "watchers show cal --json", "watchers trust cal --check --json",
-		"watchers trust cal --yes --json", "watchers pause cal --json", "watchers resume cal --json",
-		"watchers delete cal --json",
+		"streams list --json", "streams show cal --json", "streams trust cal --check --json",
+		"streams trust cal --yes --json", "streams pause cal --json", "streams resume cal --json",
+		"streams delete cal --json",
 	}, "\n") + "\n"
 	if string(b) != want {
 		t.Fatalf("ran:\n%s\nwant:\n%s", b, want)
@@ -228,7 +228,7 @@ func TestHooksInWhatTheCoreSays(t *testing.T) {
 	}
 	var e RunEntry
 	if err := json.Unmarshal([]byte(`{"id":"open-meet/x","hook":true,"outcome":"success","events":[
-		{"id":"m1","type":"meeting.started","at":"2026-11-22T09:30:00Z","watcher":"cal","data":{"title":"<b>Standup</b>"}},
+		{"id":"m1","type":"meeting.started","at":"2026-11-22T09:30:00Z","stream":"cal","data":{"title":"<b>Standup</b>"}},
 		{"id":"m2","type":"meeting.started","at":"2026-11-22T09:31:00Z"}]}`), &e); err != nil {
 		t.Fatal(err)
 	}
@@ -327,9 +327,9 @@ func TestTypesMatchTheContracts(t *testing.T) {
 		"hooks-show.schema.json":          HookDetail{},
 		"hooks-trust.schema.json":         TrustOutput{},
 		"hooks-fire.schema.json":          FireOutput{},
-		"watchers-list.schema.json":       []WatcherInfo{},
-		"watchers-show.schema.json":       WatcherDetail{},
-		"watchers-trust.schema.json":      WatcherTrustOutput{},
+		"streams-list.schema.json":        []StreamInfo{},
+		"streams-show.schema.json":        StreamDetail{},
+		"streams-trust.schema.json":       StreamTrustOutput{},
 		"permissions-request.schema.json": PermissionRequest{},
 		"templates-outdated.schema.json":  []TemplateUpdate{},
 		"templates-override.schema.json":  OverrideOutput{},
@@ -401,7 +401,7 @@ echo '{"permission":"input-monitoring","label":"Input Monitoring","state":"missi
 		t.Error("instructions for a granted permission")
 	}
 	list := []PermissionNeed{
-		{Label: "Input Monitoring", State: "missing", By: []PermissionSource{{Kind: "watcher", Name: "home-key"}}},
+		{Label: "Input Monitoring", State: "missing", By: []PermissionSource{{Kind: "stream", Name: "home-key"}}},
 		{Label: "Notifications", State: "not-checked", By: []PermissionSource{{Kind: "plugin", Name: "notify"}}},
 		{Label: "Full Disk Access", State: "unknown"},
 		{Label: "Camera", State: "unsupported"},
@@ -410,7 +410,7 @@ echo '{"permission":"input-monitoring","label":"Input Monitoring","state":"missi
 	if got := WontRunText(list); got != "It won't run until Input Monitoring and Notifications are allowed." {
 		t.Errorf("%q", got)
 	}
-	if list[0].Reason() != "for its watcher home-key" || list[1].Reason() != "for the notify plugin" || list[4].Reason() != "for its program" {
+	if list[0].Reason() != "for its stream home-key" || list[1].Reason() != "for the notify plugin" || list[4].Reason() != "for its program" {
 		t.Error("reasons")
 	}
 	if list[2].Blocking() || list[3].Blocking() || list[2].Shown() || list[3].Shown() || !list[4].Shown() {

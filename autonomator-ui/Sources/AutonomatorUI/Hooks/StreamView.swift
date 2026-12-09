@@ -3,13 +3,13 @@ import Combine
 import SwiftUI
 
 @MainActor
-final class WatcherModel: ObservableObject {
+final class StreamModel: ObservableObject {
     let name: String
     let cli: CLI
-    @Published var detail: WatcherDetail?
+    @Published var detail: StreamDetail?
     @Published var loadError: String?
     @Published var status: RunStatus?
-    @Published var review: WatcherReview?
+    @Published var review: StreamReview?
     @Published var trustError: String?
     @Published var signingIn = false
     @Published var signInError: String?
@@ -49,7 +49,7 @@ final class WatcherModel: ObservableObject {
 
     func load() {
         Task {
-            switch await cli.background({ [name] in $0.watcher(name) }) {
+            switch await cli.background({ [name] in $0.stream(name) }) {
             case .success(let detail):
                 defer { pending.settle() }
                 granter.saw(detail.permissions ?? [])
@@ -72,7 +72,7 @@ final class WatcherModel: ObservableObject {
 
     func loadTrust() {
         Task {
-            switch await cli.background({ [name] in $0.watcherTrustCheck(name) }) {
+            switch await cli.background({ [name] in $0.streamTrustCheck(name) }) {
             case .success(let review):
                 self.review = review
                 trustError = nil
@@ -90,7 +90,7 @@ final class WatcherModel: ObservableObject {
                 until: { [weak self] in
                     self?.detail?.trusted ?? true
                 }
-            ) { [name] in await cli.background { $0.trustWatcher(name) }.failureMessage }
+            ) { [name] in await cli.background { $0.trustStream(name) }.failureMessage }
             trustError = failure
             if failure == nil {
                 review = nil
@@ -102,7 +102,7 @@ final class WatcherModel: ObservableObject {
     func signIn() {
         signingIn = true
         Task {
-            let failure = await cli.background { [name] in $0.signIn(name, kind: "watcher") }
+            let failure = await cli.background { [name] in $0.signIn(name, kind: "stream") }
             signingIn = false
             signInError = failure?.message
             load()
@@ -114,11 +114,11 @@ final class WatcherModel: ObservableObject {
         control(
             paused ? "pause" : "resume", paused ? "Pausing…" : "Resuming…",
             until: { [weak self] in self?.detail?.enabled != paused },
-            { [name] in $0.setWatcherPaused(name, paused).map { _ in () } }, then: load)
+            { [name] in $0.setStreamPaused(name, paused).map { _ in () } }, then: load)
     }
 
     func delete() {
-        control("delete", "Deleting…", { [name] in $0.deleteWatcher(name).map { _ in () } }, then: { self.onDeleted() })
+        control("delete", "Deleting…", { [name] in $0.deleteStream(name).map { _ in () } }, then: { self.onDeleted() })
     }
 
     private func control(
@@ -136,8 +136,8 @@ final class WatcherModel: ObservableObject {
     }
 }
 
-struct WatcherView: View {
-    @ObservedObject var model: WatcherModel
+struct StreamView: View {
+    @ObservedObject var model: StreamModel
     let openHook: (String) -> Void
     @State private var confirmingDelete = false
 
@@ -170,9 +170,9 @@ struct WatcherView: View {
                     SettingsCard { access(detail) }
                     SettingsCard {
                         ProgramFile(
-                            title: "Watcher file", description: detail.description, path: detail.path,
+                            title: "Stream file", description: detail.description, path: detail.path,
                             source: detail.source,
-                            update: "\(AppInfo.command) watchers update \(detail.name) --from <folder>/watcher.yaml")
+                            update: "\(AppInfo.command) streams update \(detail.name) --from <folder>/stream.yaml")
                     }
                 }
             }
@@ -186,7 +186,7 @@ struct WatcherView: View {
             Button("Delete", role: .destructive) { model.delete() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text(HookWords.deleteWatcher)
+            Text(HookWords.deleteStream)
         }
     }
 
@@ -200,7 +200,7 @@ struct WatcherView: View {
                 if let detail = model.detail {
                     HStack(spacing: 6) {
                         Text(detail.modeText).font(.subheadline).foregroundStyle(.secondary)
-                        WatcherTags(trusted: detail.trusted, enabled: detail.enabled, error: detail.error)
+                        StreamTags(trusted: detail.trusted, enabled: detail.enabled, error: detail.error)
                     }
                 }
             }
@@ -231,7 +231,7 @@ struct WatcherView: View {
         }
     }
 
-    @ViewBuilder private func state(_ detail: WatcherDetail) -> some View {
+    @ViewBuilder private func state(_ detail: StreamDetail) -> some View {
         CardTitle("How it runs", systemImage: "waveform.path.ecg")
         Divider().padding(.leading, SettingsMetrics.rowInset)
         InfoRow(label: "Mode") {
@@ -265,7 +265,7 @@ struct WatcherView: View {
         }
     }
 
-    @ViewBuilder private func events(_ detail: WatcherDetail) -> some View {
+    @ViewBuilder private func events(_ detail: StreamDetail) -> some View {
         CardTitle("Events it prints", systemImage: "bolt.horizontal")
         Divider().padding(.leading, SettingsMetrics.rowInset)
         if let hint = detail.hintText {
@@ -291,7 +291,7 @@ struct WatcherView: View {
         }
     }
 
-    @ViewBuilder private func hooks(_ detail: WatcherDetail) -> some View {
+    @ViewBuilder private func hooks(_ detail: StreamDetail) -> some View {
         CardTitle(title: "Hooks listening", systemImage: "bolt") {
             Text(detail.hooks.count == 1 ? "1 hook" : "\(detail.hooks.count) hooks")
                 .font(.subheadline)
@@ -321,7 +321,7 @@ struct WatcherView: View {
         }
     }
 
-    @ViewBuilder private func access(_ detail: WatcherDetail) -> some View {
+    @ViewBuilder private func access(_ detail: StreamDetail) -> some View {
         CardTitle(title: "What it runs", systemImage: "lock.shield") {
             if detail.trusted {
                 Tag(text: "Trusted", tint: .green)

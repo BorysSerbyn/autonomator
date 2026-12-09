@@ -25,7 +25,7 @@
           },
           "hook": {
             "type": "boolean",
-            "description": "Hook is true when Subject is a hook (a turn-on step): turning it on\ntrusts it, and its watcher when that isn't trusted (`hooks trust`)."
+            "description": "Hook is true when Subject is a hook (a turn-on step): turning it on\ntrusts it, and its stream when that isn't trusted (`hooks trust`)."
           },
           "title": {
             "type": "string",

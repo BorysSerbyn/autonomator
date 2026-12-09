@@ -18,8 +18,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
-	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
 const LoopFactor = 3
@@ -31,7 +31,7 @@ type pipeline struct {
 	reload    func() (*App, error)
 	disp      *dispatch.Dispatcher
 	clock     *clock.Clock
-	runner    *watchers.Runner
+	runner    *streams.Runner
 	limit     *dispatch.Limiter
 	wake      func()
 	mu        sync.Mutex
@@ -46,7 +46,7 @@ type listener struct {
 
 func newPipeline(a *App, reload func() (*App, error)) *pipeline {
 	p := &pipeline{a: a, reload: reload, listening: map[string][]listener{}, limit: &dispatch.Limiter{Window: rateWindow, Factor: LoopFactor}}
-	p.runner = &watchers.Runner{StatePath: a.Layout.WatcherState(), Awake: sysenv.FullyAwake, Slept: sysenv.Slept,
+	p.runner = &streams.Runner{StatePath: a.Layout.StreamState(), Awake: sysenv.FullyAwake, Slept: sysenv.Slept,
 		Settle: WakeSettle, AwakePoll: awakePoll, MinBackoff: time.Second, Log: logf, Heard: p.heard}
 	p.runner.Load()
 	p.disp = &dispatch.Dispatcher{Run: p.run, Missed: p.missed, Queued: p.queued}
@@ -63,9 +63,9 @@ func (p *pipeline) tick(ctx context.Context, ps *pass) error {
 }
 
 func (p *pipeline) sync(ctx context.Context, a *App, listening map[string][]listener) {
-	want, err := watcherRuns(a, listening)
+	want, err := streamRuns(a, listening)
 	if err != nil {
-		logf("watchers: %v", err)
+		logf("streams: %v", err)
 		return
 	}
 	p.mu.Lock()
@@ -74,14 +74,14 @@ func (p *pipeline) sync(ctx context.Context, a *App, listening map[string][]list
 	p.runner.Sync(ctx, want)
 }
 
-func watcherRuns(a *App, listening map[string][]listener) ([]watchers.Run, error) {
-	ws, _, err := a.Watchers()
+func streamRuns(a *App, listening map[string][]listener) ([]streams.Run, error) {
+	ws, _, err := a.Streams()
 	if err != nil {
 		return nil, err
 	}
-	var want []watchers.Run
+	var want []streams.Run
 	for _, w := range ws {
-		x := WatcherItem(w)
+		x := StreamItem(w)
 		if len(listening[w.Name]) == 0 {
 			continue
 		}
@@ -90,9 +90,9 @@ func watcherRuns(a *App, listening map[string][]listener) ([]watchers.Run, error
 		}
 		if r, err := a.Review(x); err == nil && r.Trusted && !blocked(a.Permissions(x)) {
 			b, _ := json.Marshal(r.Approval)
-			want = append(want, watchers.Run{Watcher: w, Key: string(b) + w.Mode, Invoke: func() (programs.Invocation, error) {
-				inv, err := a.watcherInvocation(w)
-				inv.Log = logWriter{"watcher " + w.Name}
+			want = append(want, streams.Run{Stream: w, Key: string(b) + w.Mode, Invoke: func() (programs.Invocation, error) {
+				inv, err := a.streamInvocation(w)
+				inv.Log = logWriter{"stream " + w.Name}
 				return inv, err
 			}})
 		}
@@ -100,9 +100,9 @@ func watcherRuns(a *App, listening map[string][]listener) ([]watchers.Run, error
 	return want, nil
 }
 
-func (p *pipeline) heard(ctx context.Context, watcher string, evs []occurrence.Observed, now time.Time) {
+func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Observed, now time.Time) {
 	p.mu.Lock()
-	targets := p.listening[watcher]
+	targets := p.listening[stream]
 	p.mu.Unlock()
 	for _, ev := range evs {
 		for _, l := range targets {

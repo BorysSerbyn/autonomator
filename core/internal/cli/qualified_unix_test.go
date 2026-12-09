@@ -19,7 +19,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 func remoteCore(t *testing.T) (here, there *engine.App, slow string) {
@@ -30,9 +30,9 @@ func remoteCore(t *testing.T) (here, there *engine.App, slow string) {
 	enginetest.AddProgram(t, there, "backup", "executable: ./prog\nwrites: false\n", "while [ -f '"+slow+"' ]; do sleep 0.1; done\necho 'Copied' > \"$PA_RESULT\"\n", true)
 	enginetest.AddProgram(t, here, "mine", "executable: ./prog\nwrites: false\n", "true\n", true)
 	thereCfg := there.Layout.Config()
-	watcher := hookFiles(t, watchers.DescriptionFile, "description: My calendar\nexecutable: ./watch\nmode: poll\ninterval: 30s\n", "watch", "true\n")
-	program := hookFiles(t, hooks.DescriptionFile, "description: Opens Meet\nexecutable: ./act\nwrites: true\non: {watcher: cal, type: meeting.started}\n", "act", "true\n")
-	for _, args := range [][]string{{"watchers", "add", "cal", "--from", watcher}, {"hooks", "add", "open-meet", "--from", program}} {
+	stream := hookFiles(t, streams.DescriptionFile, "description: My calendar\nexecutable: ./watch\nmode: poll\ninterval: 30s\n", "watch", "true\n")
+	program := hookFiles(t, hooks.DescriptionFile, "description: Opens Meet\nexecutable: ./act\nwrites: true\non: {stream: cal, type: meeting.started}\n", "act", "true\n")
+	for _, args := range [][]string{{"streams", "add", "cal", "--from", stream}, {"hooks", "add", "open-meet", "--from", program}} {
 		if out, err := cli(t, thereCfg, args...); err != nil {
 			t.Fatalf("%v %s", err, out)
 		}
@@ -50,7 +50,7 @@ func keepRows(t *testing.T, here, there *engine.App, state runstatus.RemoteState
 	rows := map[string]json.RawMessage{
 		"routines": cliJSON[json.RawMessage](t, thereCfg, "routines", "list"),
 		"hooks":    cliJSON[json.RawMessage](t, thereCfg, "hooks", "list"),
-		"watchers": cliJSON[json.RawMessage](t, thereCfg, "watchers", "list"),
+		"streams":  cliJSON[json.RawMessage](t, thereCfg, "streams", "list"),
 	}
 	c := engine.RemoteCache{Remote: runstatus.Remote{Name: "homelab", State: state}, Rows: rows}
 	for _, e := range edit {
@@ -105,10 +105,10 @@ func TestRemoteLists(t *testing.T) {
 		t.Fatalf("serve listed a remote: %+v", res)
 	}
 	hs := cliJSON[[]HookInfo](t, cfg, "hooks", "list")
-	if len(hs) != 1 || hs[0].Name != "homelab:open-meet" || hs[0].On.Watcher != "homelab:cal" {
+	if len(hs) != 1 || hs[0].Name != "homelab:open-meet" || hs[0].On.Stream != "homelab:cal" {
 		t.Fatalf("%+v", hs)
 	}
-	ws := cliJSON[[]WatcherInfo](t, cfg, "watchers", "list", "--remote", "homelab")
+	ws := cliJSON[[]StreamInfo](t, cfg, "streams", "list", "--remote", "homelab")
 	if len(ws) != 1 || ws[0].Name != "homelab:cal" || strings.Join(ws[0].Hooks, ",") != "homelab:open-meet" {
 		t.Fatalf("%+v", ws)
 	}
@@ -136,9 +136,9 @@ func TestRowActions(t *testing.T) {
 	enginetest.AddProgram(t, here, "raw", "executable: ./prog\nwrites: false\nsecrets:\n  - name: raw-token\n", "true\n", false)
 	enginetest.AddProgram(t, here, "daily", "executable: ./prog\nwrites: false\nschedule: \"0 9 * * *\"\n", "true\n", true)
 	enginetest.AddProgram(t, there, "raw", "executable: ./prog\nwrites: false\n", "true\n", false)
-	watcher := hookFiles(t, watchers.DescriptionFile, "executable: ./watch\nmode: poll\ninterval: 30s\nsecrets:\n  - name: keys-token\n", "watch", "true\n")
-	program := hookFiles(t, hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: keys}\n", "act", "true\n")
-	cliJSON[WatcherChange](t, cfg, "watchers", "add", "keys", "--from", watcher)
+	stream := hookFiles(t, streams.DescriptionFile, "executable: ./watch\nmode: poll\ninterval: 30s\nsecrets:\n  - name: keys-token\n", "watch", "true\n")
+	program := hookFiles(t, hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: keys}\n", "act", "true\n")
+	cliJSON[StreamChange](t, cfg, "streams", "add", "keys", "--from", stream)
 	cliJSON[HookChange](t, cfg, "hooks", "add", "press", "--from", program)
 	a, err := loadTest(cfg, nil)
 	if err != nil {
@@ -166,8 +166,8 @@ func TestRowActions(t *testing.T) {
 		for _, h := range cliJSON[[]HookInfo](t, cfg, "hooks", "list") {
 			out[h.Name] = strings.Join(h.Actions, ",")
 		}
-		for _, w := range cliJSON[[]WatcherInfo](t, cfg, "watchers", "list") {
-			out["watcher "+w.Name] = strings.Join(w.Actions, ",")
+		for _, w := range cliJSON[[]StreamInfo](t, cfg, "streams", "list") {
+			out["stream "+w.Name] = strings.Join(w.Actions, ",")
 		}
 		return out
 	}
@@ -189,23 +189,23 @@ func TestRowActions(t *testing.T) {
 
 	keepRows(t, here, there, runstatus.RemoteConnected, status(false))
 	expect(map[string]string{
-		"mine":                "run,dry-run,stop,pause,logs,report,edit,delete",
-		"raw":                 "run,dry-run,stop,turn-on,logs,report,sign-in,edit,delete",
-		"daily":               "run,dry-run,stop,turn-on,logs,report,edit,delete",
-		"press":               "stop,turn-on,logs,report,fire,fire-dry-run,edit,delete",
-		"homelab:backup":      "run,dry-run,stop,pause,logs",
-		"homelab:raw":         "run,dry-run,stop,pause,logs",
-		"homelab:open-meet":   "stop,logs,fire,fire-dry-run",
-		"watcher keys":        "turn-on,sign-in,delete",
-		"watcher homelab:cal": "",
+		"mine":               "run,dry-run,stop,pause,logs,report,edit,delete",
+		"raw":                "run,dry-run,stop,turn-on,logs,report,sign-in,edit,delete",
+		"daily":              "run,dry-run,stop,turn-on,logs,report,edit,delete",
+		"press":              "stop,turn-on,logs,report,fire,fire-dry-run,edit,delete",
+		"homelab:backup":     "run,dry-run,stop,pause,logs",
+		"homelab:raw":        "run,dry-run,stop,pause,logs",
+		"homelab:open-meet":  "stop,logs,fire,fire-dry-run",
+		"stream keys":        "turn-on,sign-in,delete",
+		"stream homelab:cal": "",
 	})
-	if h := cliJSON[HookDetail](t, cfg, "hooks", "show", "press"); !h.Trusted || h.Enabled || h.Watcher == nil || h.Watcher.Trusted {
-		t.Fatalf("not a trusted, paused hook on an untrusted watcher: %+v", h)
+	if h := cliJSON[HookDetail](t, cfg, "hooks", "show", "press"); !h.Trusted || h.Enabled || h.Stream == nil || h.Stream.Trusted {
+		t.Fatalf("not a trusted, paused hook on an untrusted stream: %+v", h)
 	}
-	run(cfg, "watchers", "trust", "keys", "--yes")
-	expect(map[string]string{"watcher keys": "pause,sign-in,delete"})
-	run(cfg, "watchers", "pause", "keys")
-	expect(map[string]string{"watcher keys": "resume,sign-in,delete"})
+	run(cfg, "streams", "trust", "keys", "--yes")
+	expect(map[string]string{"stream keys": "pause,sign-in,delete"})
+	run(cfg, "streams", "pause", "keys")
+	expect(map[string]string{"stream keys": "resume,sign-in,delete"})
 	theirs := cliJSON[[]RoutineInfo](t, cfg, "routines", "list", "--remote", "homelab")[0]
 	hook := cliJSON[[]HookInfo](t, cfg, "hooks", "list", "--remote", "homelab")[0]
 	if theirs.Health != runstatus.HealthError || theirs.Summary != "backup failed" || hook.Summary != "Paused" {
@@ -227,7 +227,7 @@ func TestRowActions(t *testing.T) {
 	keepRows(t, here, there, runstatus.RemoteUnreachable, status(false))
 	expect(map[string]string{"homelab:backup": "", "homelab:open-meet": ""})
 
-	d := HookDetail{HookInfo: HookInfo{Name: "open-meet", Permissions: []engine.PermissionNeed{{By: []engine.PermissionSource{{Kind: "watcher", Name: "cal"}, {Kind: "plugin", Name: "imcp"}}}}}}
+	d := HookDetail{HookInfo: HookInfo{Name: "open-meet", Permissions: []engine.PermissionNeed{{By: []engine.PermissionSource{{Kind: "stream", Name: "cal"}, {Kind: "plugin", Name: "imcp"}}}}}}
 	qualify(origin{engine.RemoteView{Remote: "homelab", State: runstatus.RemoteConnected}}, &d)
 	if by := d.Permissions[0].By; by[0].Name != "homelab:cal" || by[1].Name != "imcp" {
 		t.Fatalf("%+v", by)
@@ -327,10 +327,10 @@ func TestRemoteActions(t *testing.T) {
 		_ = z.Close()
 	}
 
-	if w := cliJSON[WatcherDetail](t, cfg, "watchers", "show", "homelab:cal"); w.Name != "homelab:cal" || len(w.Hooks) != 1 || w.Hooks[0] != "homelab:open-meet" {
+	if w := cliJSON[StreamDetail](t, cfg, "streams", "show", "homelab:cal"); w.Name != "homelab:cal" || len(w.Hooks) != 1 || w.Hooks[0] != "homelab:open-meet" {
 		t.Fatalf("%+v", w)
 	}
-	if h := cliJSON[HookDetail](t, cfg, "hooks", "show", "homelab:open-meet"); h.Name != "homelab:open-meet" || h.Watcher == nil || h.Watcher.Name != "homelab:cal" {
+	if h := cliJSON[HookDetail](t, cfg, "hooks", "show", "homelab:open-meet"); h.Name != "homelab:open-meet" || h.Stream == nil || h.Stream.Name != "homelab:cal" {
 		t.Fatalf("%+v", h)
 	}
 	if out, err := cli(t, cfg, "hooks", "resume", "homelab:open-meet"); err == nil || !strings.Contains(out, "homelab:open-meet isn't trusted, so it can't be resumed from another core") {
@@ -351,7 +351,7 @@ func TestRemoteActions(t *testing.T) {
 	if out, err := cli(t, cfg, "routines", "trust", "homelab:backup", "--yes"); err == nil || !strings.Contains(out, want) {
 		t.Fatalf("%v %s", err, out)
 	}
-	if out, err := cli(t, cfg, "watchers", "trust", "homelab:cal", "--yes"); err == nil || !strings.Contains(out, "done on the remote") {
+	if out, err := cli(t, cfg, "streams", "trust", "homelab:cal", "--yes"); err == nil || !strings.Contains(out, "done on the remote") {
 		t.Fatalf("%v %s", err, out)
 	}
 	if out, err := cli(t, cfg, "routines", "show", "nas:backup"); err == nil || !strings.Contains(out, `no remote "nas"`) {

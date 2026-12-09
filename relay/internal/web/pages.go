@@ -167,7 +167,7 @@ func rows(c keeper.Core) (routines, hooks []Row) {
 		routines = append(routines, Row{Name: r.Name, Kind: kind(r.Kind), When: cmp.Or(r.ScheduleText, "By hand")})
 	}
 	for _, h := range c.Hooks {
-		hooks = append(hooks, Row{Name: h.Name, Kind: kind(h.Kind), When: "On " + cmp.Or(h.On.Label, h.On.Type, h.On.Watcher+" events")})
+		hooks = append(hooks, Row{Name: h.Name, Kind: kind(h.Kind), When: "On " + cmp.Or(h.On.Label, h.On.Type, h.On.Stream+" events")})
 	}
 	var st wire.Status
 	if c.Status != nil {

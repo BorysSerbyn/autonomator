@@ -61,18 +61,18 @@ struct TurnOnReview: View {
                     .foregroundStyle(.secondary)
             }
         }
-        if let watcher = review.watcherToTrust {
+        if let stream = review.streamToTrust {
             Label(
-                "Its watcher, \(watcher.name), is trusted with it: it's what tells \(review.routine) something happened.",
+                "Its stream, \(stream.name), is trusted with it: it's what tells \(review.routine) something happened.",
                 systemImage: "antenna.radiowaves.left.and.right"
             )
             .font(.subheadline)
             .fixedSize(horizontal: false, vertical: true)
         }
-        if let watcher = review.missingWatcher {
+        if let stream = review.missingStream {
             RowError(
                 message:
-                    "It listens to \(watcher.name): \(watcher.untrusted ?? "no such watcher"). It hears nothing until there is one."
+                    "It listens to \(stream.name): \(stream.untrusted ?? "no such stream"). It hears nothing until there is one."
             )
         }
         if let error = review.toolsError, !error.isEmpty {
@@ -81,19 +81,19 @@ struct TurnOnReview: View {
         DisclosureGroup("Details", isExpanded: $detailsOpen) {
             SettingsCard(nested: true) {
                 TrustReviewView(review: review, error: nil, trust: nil, actionTitle: "", note: nil)
-                if let watcher = review.watcherToTrust, let program = watcher.program {
+                if let stream = review.streamToTrust, let program = stream.program {
                     Divider().padding(.leading, SettingsMetrics.rowInset)
-                    CardTitle("Its watcher, \(watcher.name)", systemImage: "antenna.radiowaves.left.and.right")
-                    if let description = watcher.description, !description.isEmpty {
+                    CardTitle("Its stream, \(stream.name)", systemImage: "antenna.radiowaves.left.and.right")
+                    if let description = stream.description, !description.isEmpty {
                         InfoRow(label: "Watches") { Text(description) }
                     }
                     ProgramRows(program: program, showsWrites: false)
-                    if let events = watcher.events, !events.isEmpty {
+                    if let events = stream.events, !events.isEmpty {
                         InfoRow(label: "Prints") {
                             ForEach(events, id: \._type) { Text($0.label).font(.subheadline) }
                         }
                     }
-                    if let changes = watcher.changes, !changes.isEmpty {
+                    if let changes = stream.changes, !changes.isEmpty {
                         InfoRow(label: "Changed") {
                             ForEach(changes, id: \.self) { Text($0).font(.subheadline) }
                         }

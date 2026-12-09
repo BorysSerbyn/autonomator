@@ -28,7 +28,7 @@ const (
 		`{"name":"open-meet","enabled":true,"health":"error","summary":"open-meet can't run"}],` +
 		`"reasons":[{"routine":"open-meet","hook":true,"text":"open-meet can't run","detail":"it isn't trusted"},` +
 		`{"routine":"brief","hook":true,"text":"brief failed","run":"brief/r1","failed":true},` +
-		`{"watcher":"cal","text":"cal is failing: no network (open-meet and brief listen to it)"},` +
+		`{"stream":"cal","text":"cal is failing: no network (open-meet and brief listen to it)"},` +
 		`{"routine":"standup","text":"standup can't be scheduled","detail":"it isn't trusted"},` +
 		`{"text":"Needs acknowledgement","detail":"a\nb","acknowledge":true}],` +
 		`"waiting":[{"id":"n1","title":"a"},{"id":"n2","title":"b"}]}`
@@ -171,11 +171,11 @@ func TestTheMenu(t *testing.T) {
 		}, tail(
 			MenuItem{Text: "standup — standup failed", Health: "error", Action: review(RoutineWindow, "standup")},
 		)...), Remote{}},
-		{"hooks: their own submenu after Routines ›; a reason about one opens its window, or its window on its run; one about a watcher, the watcher's window; Notifications (2)", lineHooks, fresh, append([]MenuItem{
+		{"hooks: their own submenu after Routines ›; a reason about one opens its window, or its window on its run; one about a stream, the stream's window; Notifications (2)", lineHooks, fresh, append([]MenuItem{
 			version,
 			{Text: "open-meet can't run", Action: review(HookWindow, "open-meet")},
 			{Text: "brief failed", Health: "error", Action: onRun(HookWindow, "brief", "brief/r1")},
-			{Text: "cal is failing: no network (open-meet and brief listen to it)", Action: window(WatcherWindow, "cal")},
+			{Text: "cal is failing: no network (open-meet and brief listen to it)", Action: window(StreamWindow, "cal")},
 			{Text: "standup can't be scheduled", Action: review(RoutineWindow, "standup")},
 			{Text: "Needs acknowledgement", Health: "attention", Action: window(NotificationsWindow, "")},
 		}, withHooks(waiting(2, tail(
@@ -202,7 +202,7 @@ func TestTheMenu(t *testing.T) {
 			version,
 			{Text: "open-meet can't run", Action: review(HookWindow, "open-meet")},
 			{Text: "brief failed", Health: "error", Action: onRun(HookWindow, "brief", "brief/r1")},
-			{Text: "cal is failing: no network (open-meet and brief listen to it)", Action: window(WatcherWindow, "cal")},
+			{Text: "cal is failing: no network (open-meet and brief listen to it)", Action: window(StreamWindow, "cal")},
 			{Text: "standup can't be scheduled", Action: review(RoutineWindow, "standup")},
 			{Text: "Needs acknowledgement", Health: "attention", Action: window(NotificationsWindow, "")},
 		}, withHooks(waiting(2, tail(

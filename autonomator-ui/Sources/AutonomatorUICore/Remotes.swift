@@ -76,11 +76,11 @@ extension Components.Schemas.HookDetail: ActionRow {
     public var summaryText: String? { summary }
 }
 
-extension Components.Schemas.WatcherInfo: Actionable {
+extension Components.Schemas.StreamInfo: Actionable {
     public var actionNames: [String] { actions?.map(\.rawValue) ?? [] }
 }
 
-extension Components.Schemas.WatcherDetail: Actionable {
+extension Components.Schemas.StreamDetail: Actionable {
     public var actionNames: [String] { actions?.map(\.rawValue) ?? [] }
 }
 
@@ -100,11 +100,11 @@ extension Components.Schemas.HookDetail: RemoteRow {
     public var remoteStateName: String? { remoteState?.rawValue }
 }
 
-extension Components.Schemas.WatcherInfo: RemoteRow {
+extension Components.Schemas.StreamInfo: RemoteRow {
     public var remoteStateName: String? { remoteState?.rawValue }
 }
 
-extension Components.Schemas.WatcherDetail: RemoteRow {
+extension Components.Schemas.StreamDetail: RemoteRow {
     public var remoteStateName: String? { remoteState?.rawValue }
 }
 

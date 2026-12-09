@@ -132,9 +132,9 @@ func TestARemoteRowsHealthAndSummaryAreItsOwn(t *testing.T) {
 	mustShow(t, r.Content(), "homelab:backup", "backup failed")
 }
 
-func TestARemoteWatcherOpensWithItsControlsDoneThere(t *testing.T) {
+func TestARemoteStreamOpensWithItsControlsDoneThere(t *testing.T) {
 	var opened []string
-	f := newFakeCLI(t, map[string]string{"hooks list --json": "[]", "watchers list --json": `[{"name":"homelab:inbox","path":"p",
+	f := newFakeCLI(t, map[string]string{"hooks list --json": "[]", "streams list --json": `[{"name":"homelab:inbox","path":"p",
 	 "mode":"poll","executable":"e","args":[],"secrets":[],"enabled":true,"trusted":true,"hooks":[],"remote":"homelab","remoteState":"connected"}]`})
 	h := NewHooks(f.CLI, now, func(string) {}, func(string) {}, func(n string) { opened = append(opened, n) })
 	h.Load()
@@ -143,12 +143,12 @@ func TestARemoteWatcherOpensWithItsControlsDoneThere(t *testing.T) {
 	if len(opened) != 1 || opened[0] != "homelab:inbox" {
 		t.Fatalf("opened %q", opened)
 	}
-	w := NewWatcher(f.CLI, window(t), now, "homelab:inbox", func() {}, func(string) {})
-	w.detail = &cli.WatcherDetail{WatcherInfo: cli.WatcherInfo{Name: "homelab:inbox", Enabled: true, Trusted: true, Remote: "homelab"}}
+	w := NewStream(f.CLI, window(t), now, "homelab:inbox", func() {}, func(string) {})
+	w.detail = &cli.StreamDetail{StreamInfo: cli.StreamInfo{Name: "homelab:inbox", Enabled: true, Trusted: true, Remote: "homelab"}}
 	w.refresh()
 	mustShow(t, w.Content(), "Done on homelab")
 	if !button(t, w.Content(), "Pause").Disabled() || !button(t, w.Content(), "Delete…").Disabled() {
-		t.Fatal("a remote watcher's controls are offered")
+		t.Fatal("a remote stream's controls are offered")
 	}
 }
 
@@ -216,10 +216,10 @@ func TestARemoteHeaderWithoutAStateSaysOnlyItsName(t *testing.T) {
 	}
 }
 
-func TestAWatchersTurnOnWaitsForItsReview(t *testing.T) {
-	f := newFakeCLI(t, map[string]string{"watchers show inbox --json": "@watcher-inbox.json",
-		"watchers trust inbox --check --json": "!the executable can't be read"})
-	w := NewWatcher(f.CLI, window(t), now, "inbox", func() {}, func(string) {})
+func TestAStreamsTurnOnWaitsForItsReview(t *testing.T) {
+	f := newFakeCLI(t, map[string]string{"streams show inbox --json": "@stream-inbox.json",
+		"streams trust inbox --check --json": "!the executable can't be read"})
+	w := NewStream(f.CLI, window(t), now, "inbox", func() {}, func(string) {})
 	w.Load()
 	mustShow(t, w.Content(), "the executable can't be read", "Turn On trusts it alone")
 	if !button(t, w.Content(), "Turn On").Disabled() {

@@ -22,7 +22,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
     private var settingsOpenGroups: Set<String>?
     private var routineModels: [String: RoutineModel] = [:]
     private var hookModels: [String: HookModel] = [:]
-    private var watcherModels: [String: WatcherModel] = [:]
+    private var streamModels: [String: StreamModel] = [:]
 
     init(cli: CLI, updates: Updates, changed: @escaping () -> Void) {
         self.cli = cli
@@ -103,7 +103,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         }
         routineModels = routineModels.filter { open.contains(.routine($0.key)) }
         hookModels = hookModels.filter { open.contains(.hook($0.key)) }
-        watcherModels = watcherModels.filter { open.contains(.watcher($0.key)) }
+        streamModels = streamModels.filter { open.contains(.stream($0.key)) }
         nav = next
         window?.subtitle = nav.shown.isRoot ? "" : nav.shown.title
     }
@@ -145,12 +145,12 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
             model.onDeleted = { [weak self] in self?.deleted(.hook(name)) }
             frontOnGrant(model.granter, model.turnOn.granter)
             hookModels[name] = model
-        case .watcher(let name):
-            guard watcherModels[name] == nil else { return false }
-            let model = WatcherModel(name: name, cli: cli, status: status)
-            model.onDeleted = { [weak self] in self?.deleted(.watcher(name)) }
+        case .stream(let name):
+            guard streamModels[name] == nil else { return false }
+            let model = StreamModel(name: name, cli: cli, status: status)
+            model.onDeleted = { [weak self] in self?.deleted(.stream(name)) }
             frontOnGrant(model.granter)
-            watcherModels[name] = model
+            streamModels[name] = model
         }
         return true
     }
@@ -178,7 +178,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
             if gaps { model.resolveWhenLoaded = true }
             model.load()
             if let run { model.showRun(run) }
-        case .watcher(let name): watcherModels[name]?.load()
+        case .stream(let name): streamModels[name]?.load()
         }
     }
 
@@ -203,9 +203,9 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         case .show_hyphen_run:
             guard let routine = click.routine else { return }
             push(click.hook == true ? .hook(routine) : .routine(routine), run: click.run)
-        case .show_hyphen_watcher:
-            guard let watcher = click.watcher else { return }
-            push(.watcher(watcher))
+        case .show_hyphen_stream:
+            guard let stream = click.stream else { return }
+            push(.stream(stream))
         case .show_hyphen_updates: push(.updates)
         case .show_hyphen_setup: push(.setup)
         case .show_hyphen_app: push(.routines)
@@ -218,7 +218,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         hooksModel?.update(status)
         for model in routineModels.values { model.update(status) }
         for model in hookModels.values { model.update(status) }
-        for model in watcherModels.values { model.update(status) }
+        for model in streamModels.values { model.update(status) }
         if let model = notificationsModel { Task { await model.update(status) } }
     }
 
@@ -267,7 +267,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
             self.templateUpdatesModel = nil
             self.routineModels = [:]
             self.hookModels = [:]
-            self.watcherModels = [:]
+            self.streamModels = [:]
             self.nav = NavigationState()
         }
     }
@@ -293,7 +293,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
                 HooksListView(
                     model: model, openHook: { [weak self] in self?.push(.hook($0)) },
                     turnOn: { [weak self] in self?.push(.hook($0), review: true) },
-                    openWatcher: { [weak self] in self?.push(.watcher($0)) })
+                    openStream: { [weak self] in self?.push(.stream($0)) })
             }
         case .notifications:
             if let model = notificationsModel {
@@ -313,11 +313,11 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
             if let model = routineModels[name] { RoutineDetailView(model: model) }
         case .hook(let name):
             if let model = hookModels[name] {
-                HookDetailView(model: model, openWatcher: { [weak self] in self?.push(.watcher($0)) })
+                HookDetailView(model: model, openStream: { [weak self] in self?.push(.stream($0)) })
             }
-        case .watcher(let name):
-            if let model = watcherModels[name] {
-                WatcherView(model: model, openHook: { [weak self] in self?.push(.hook($0)) })
+        case .stream(let name):
+            if let model = streamModels[name] {
+                StreamView(model: model, openHook: { [weak self] in self?.push(.hook($0)) })
             }
         }
     }

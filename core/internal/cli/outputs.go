@@ -37,6 +37,9 @@ func JSONOutputs(root *cobra.Command) map[string]any {
 	out := map[string]any{}
 	var walk func(c *cobra.Command)
 	walk = func(c *cobra.Command) {
+		if c.Hidden {
+			return
+		}
 		if f := c.Flag("json"); c.Runnable() && f != nil {
 			if v, ok := f.Value.(jsonValue); ok {
 				out[strings.TrimPrefix(c.CommandPath(), root.Name()+" ")] = v.out

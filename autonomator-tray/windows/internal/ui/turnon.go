@@ -230,14 +230,14 @@ func (t *turnOn) view() fyne.CanvasObject {
 			}
 			objects = append(objects, inset(secondary("It can be turned on now; it works once signed in.")))
 		}
-		if w := r.WatcherToTrust(); w != nil {
-			objects = append(objects, inset(secondary("Its watcher, "+w.Name+", is trusted with it: it's what tells "+
+		if w := r.StreamToTrust(); w != nil {
+			objects = append(objects, inset(secondary("Its stream, "+w.Name+", is trusted with it: it's what tells "+
 				r.Routine+" something happened.")))
 		}
-		if w := r.MissingWatcher(); w != nil {
+		if w := r.MissingStream(); w != nil {
 			why := w.Untrusted
 			if why == "" {
-				why = "no such watcher"
+				why = "no such stream"
 			}
 			objects = append(objects, inset(errorRow("It listens to "+w.Name+": "+why+". It hears nothing until there is one.")))
 		}
@@ -250,8 +250,8 @@ func (t *turnOn) view() fyne.CanvasObject {
 		}, widget.NewLabel("Details")))
 		if t.detailsOpen {
 			details := trustReview(*r, "", "", nil, false, nil)
-			if w := r.WatcherToTrust(); w != nil {
-				details = append(details, divider(), cardTitle("Its watcher, "+w.Name))
+			if w := r.StreamToTrust(); w != nil {
+				details = append(details, divider(), cardTitle("Its stream, "+w.Name))
 				if w.Description != "" {
 					details = append(details, infoRow("Watches", text(w.Description)))
 				}

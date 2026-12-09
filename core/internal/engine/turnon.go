@@ -4,27 +4,27 @@ import (
 	"slices"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
-	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
-type WatcherReview struct {
-	Watcher   *watchers.Watcher
+type StreamReview struct {
+	Stream    *streams.Stream
 	Trusted   bool
 	Untrusted string
 	Changes   []string
 	Approval  *trust.Approval
 }
 
-func (a *App) HookWatcherReview(name string) WatcherReview {
-	var r WatcherReview
-	w, err := a.FindWatcher(name)
+func (a *App) HookStreamReview(name string) StreamReview {
+	var r StreamReview
+	w, err := a.FindStream(name)
 	if err != nil {
 		r.Untrusted = err.Error()
 		return r
 	}
-	r.Watcher = &w
-	rv, err := a.Review(WatcherItem(w))
+	r.Stream = &w
+	rv, err := a.Review(StreamItem(w))
 	switch {
 	case err != nil:
 		r.Untrusted = err.Error()
@@ -40,7 +40,7 @@ func (a *App) HookWatcherReview(name string) WatcherReview {
 
 type SignInNeed struct {
 	Name string `json:"name"`
-	Kind string `json:"kind" jsonschema:"enum=remote,enum=local,enum=in-process,enum=api-key,enum=token,enum=program,enum=hook,enum=watcher"`
+	Kind string `json:"kind" jsonschema:"enum=remote,enum=local,enum=in-process,enum=api-key,enum=token,enum=program,enum=hook,enum=stream"`
 }
 
 func (a *App) SignInsNeeded(x *Hook) []SignInNeed {
@@ -67,13 +67,13 @@ func (a *App) NeedsTurnOn(x *Hook) bool {
 	return t.needed
 }
 
-func (a *App) TrustWith(name string, approval *trust.Approval, watcher *WatcherReview) error {
+func (a *App) TrustWith(name string, approval *trust.Approval, stream *StreamReview) error {
 	approve := map[string]trust.Approval{}
 	if approval != nil {
 		approve[name] = *approval
 	}
-	if watcher != nil && watcher.Approval != nil {
-		approve[watcher.Watcher.Name] = *watcher.Approval
+	if stream != nil && stream.Approval != nil {
+		approve[stream.Stream.Name] = *stream.Approval
 	}
 	if len(approve) == 0 {
 		return nil

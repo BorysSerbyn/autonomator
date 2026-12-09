@@ -2,6 +2,7 @@ package remote
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -21,7 +22,7 @@ var fullCommands = []string{
 	"status",
 	"routines list", "routines show", "routines pause", "routines resume", "routines logs", "routines catch-up", "routines backfill", "routines dismiss",
 	"hooks list", "hooks show", "hooks pause", "hooks resume", "hooks fire", "hooks logs", "hooks catch-up", "hooks dismiss",
-	"watchers list", "watchers show",
+	"streams list", "streams show",
 	"runs", "runs show",
 	"notifications list", "notifications ack", "notifications open",
 	"run", "start", "stop", "doctor",
@@ -31,7 +32,7 @@ var readOnlyCommands = []string{
 	"status",
 	"routines list", "routines show",
 	"hooks list", "hooks show",
-	"watchers list", "watchers show",
+	"streams list", "streams show",
 	"runs", "runs show",
 }
 
@@ -141,8 +142,11 @@ func (s *Server) respond(res Response) error {
 	return err
 }
 
+var formerCommands = map[string]string{"watchers list": "streams list", "watchers show": "streams show"}
+
 func (s *Server) answer(ctx context.Context, req Request) Response {
 	res := Response{ID: req.ID, ExitCode: 1}
+	req.Command = cmp.Or(formerCommands[req.Command], req.Command)
 	if req.Command == WindowCommand && !s.ReadOnly {
 		out, err := s.window()
 		if err != nil {

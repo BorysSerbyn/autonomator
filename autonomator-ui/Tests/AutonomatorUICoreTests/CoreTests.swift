@@ -115,10 +115,10 @@ import Testing
 @Test func eachReasonOpensWhatItsAbout() throws {
     let json = """
         {"schemaVersion":2,"updatedAt":"2026-11-22T14:55:10Z","health":"error","busy":false,"routines":[],
-         "hooks":[{"name":"home-joke","enabled":true,"watcher":"home-key",
-                   "watcherProblem":"home-key is failing: can't listen to the keyboard",
-                   "problem":"its watcher home-key is failing: can't listen to the keyboard","health":"error"}],
-         "reasons":[{"watcher":"home-key",
+         "hooks":[{"name":"home-joke","enabled":true,"stream":"home-key",
+                   "streamProblem":"home-key is failing: can't listen to the keyboard",
+                   "problem":"its stream home-key is failing: can't listen to the keyboard","health":"error"}],
+         "reasons":[{"stream":"home-key",
                      "text":"home-key is failing: can't listen to the keyboard (home-joke and say-hi listen to it)"},
                     {"routine":"say-hi","hook":true,"text":"say-hi failed","run":"say-hi/r1","failed":true},
                     {"routine":"wave","hook":true,"text":"wave can't run","detail":"it isn't trusted"},
@@ -129,11 +129,11 @@ import Testing
     let status = try RunStatus.decode(Data(json.utf8))
     #expect(
         status.reasons?.map(\.target) == [
-            .watcher("home-key"), .hook("say-hi", run: "say-hi/r1"), .hook("wave", run: nil),
+            .stream("home-key"), .hook("say-hi", run: "say-hi/r1"), .hook("wave", run: nil),
             .routine("standup", run: "standup/r2"), .routine("digest", run: nil), nil,
         ])
     #expect(status.reasons?.map(\.isFailed) == [false, true, false, true, false, false])
-    #expect(status.hook("home-joke")?.watcher == "home-key")
+    #expect(status.hook("home-joke")?.stream == "home-key")
 }
 
 @Test func pulsesOnlyWhileTheCoreSaysBusyAndResponds() throws {
@@ -314,10 +314,10 @@ private func ran(_ log: URL) -> [String] {
         {"schemaVersion":2,"updatedAt":"2026-11-22T14:55:10Z","health":"error","busy":false,
          "routines":[{"name":"standup","enabled":true,"health":"ok","summary":"Runs by hand"}],
          "hooks":[{"name":"brief","enabled":false,"health":"none","summary":"Paused"},
-                  {"name":"open-meet","enabled":true,"problem":"its watcher cal is paused, so it hears nothing",
+                  {"name":"open-meet","enabled":true,"problem":"its stream cal is paused, so it hears nothing",
                    "health":"error","summary":"open-meet can't run"}],
          "reasons":[{"routine":"open-meet","hook":true,"text":"open-meet can't run",
-                     "detail":"its watcher cal is paused, so it hears nothing"}]}
+                     "detail":"its stream cal is paused, so it hears nothing"}]}
         """
     let status = try RunStatus.decode(Data(json.utf8))
     #expect(status.routines.map(\.name) == ["standup"])
@@ -334,12 +334,12 @@ private func ran(_ log: URL) -> [String] {
     #expect(click.hook == true && click.routine == "open-meet")
 }
 
-@Test func decodesHooksAndTheirWatcher() throws {
+@Test func decodesHooksAndTheirStream() throws {
     let list = """
         [{"name":"brief","path":"/h/brief/hook.prompt","description":"Briefs me",
-          "on":{"watcher":"cal","type":"meeting.started"},"batch":true,"enabled":false,"staleness":"10m",
+          "on":{"stream":"cal","watcher":"cal","type":"meeting.started"},"batch":true,"enabled":false,"staleness":"10m",
           "timeout":"20m","rate":60,"trusted":false,"untrusted":"not trusted yet","builtinTools":["Bash"]},
-         {"name":"open-meet","kind":"program","path":"/h/open-meet/hook.yaml","on":{"watcher":"cal"},
+         {"name":"open-meet","kind":"program","path":"/h/open-meet/hook.yaml","on":{"stream":"cal","watcher":"cal"},
           "enabled":true,"staleness":"2m","timeout":"20m","rate":20,"trusted":true,
           "program":{"executable":"/h/open-meet/act","checksum":"6666","args":[],"writes":true,"secrets":[]}}]
         """
@@ -349,78 +349,78 @@ private func ran(_ log: URL) -> [String] {
     #expect(hooks[0].on.text == "When a meeting.started event (from cal)")
     #expect(hooks[1].on.text == "When any event (from cal)")
     let show = """
-        {"name":"open-meet","kind":"program","path":"/h/open-meet/hook.yaml","on":{"watcher":"cal","type":"meeting.started"},
+        {"name":"open-meet","kind":"program","path":"/h/open-meet/hook.yaml","on":{"stream":"cal","watcher":"cal","type":"meeting.started"},
          "enabled":true,"staleness":"2m","timeout":"20m","rate":20,"trusted":true,
-         "problem":"its watcher cal is paused, so it hears nothing","source":"executable: ./act\\n",
-         "watcher":{"name":"cal","path":"/w/cal/watcher.yaml","mode":"poll","interval":"30s","timeout":"30s",
+         "problem":"its stream cal is paused, so it hears nothing","source":"executable: ./act\\n",
+         "stream":{"name":"cal","path":"/w/cal/stream.yaml","mode":"poll","interval":"30s","timeout":"30s",
            "executable":"/w/cal/watch","checksum":"9ab8","args":[],"secrets":[{"name":"cal-token","env":"CAL_TOKEN","stored":false}],
            "enabled":false,"trusted":true,"hooks":["brief","open-meet"],"error":"exit 1","errorAt":"2026-11-22T09:00:00Z"}}
         """
     let detail = try CoreJSON.decoder().decode(Components.Schemas.HookDetail.self, from: Data(show.utf8))
-    #expect(detail.isProgram && detail.watcher?.enabled == false && detail.watcher?.hooks.count == 2)
-    #expect(detail.watcher?.modeText == "Polled every 30s")
-    #expect(detail.watcher?.errorAt == CoreJSON.parseDate("2026-11-22T09:00:00Z"))
+    #expect(detail.isProgram && detail.stream?.enabled == false && detail.stream?.hooks.count == 2)
+    #expect(detail.stream?.modeText == "Polled every 30s")
+    #expect(detail.stream?.errorAt == CoreJSON.parseDate("2026-11-22T09:00:00Z"))
     let review = """
         {"routine":"brief","surface":{"servers":[],"tools":[],"builtinTools":["Bash"]},"changes":[],"trusted":false,
-         "hook":true,"trigger":{"watcher":"cal","type":"meeting.started","batch":true},
-         "watcher":{"name":"cal","trusted":false,"untrusted":"not trusted yet"},
+         "hook":true,"trigger":{"stream":"cal","watcher":"cal","type":"meeting.started","batch":true},
+         "stream":{"name":"cal","trusted":false,"untrusted":"not trusted yet"},
          "warnings":["it can write (Bash) and acts on outside event data"]}
         """
     let trust = try CoreJSON.decoder().decode(Components.Schemas.TrustOutput.self, from: Data(review.utf8))
-    #expect(trust.hook == true && trust.trigger?.batch == true && trust.watcher?.trusted == false)
+    #expect(trust.hook == true && trust.trigger?.batch == true && trust.stream?.trusted == false)
     #expect(trust.warnings?.count == 1)
 }
 
-@Test func saysWhatHooksActOnWithTheirWatchersLabels() throws {
+@Test func saysWhatHooksActOnWithTheirStreamsLabels() throws {
     let on = try CoreJSON.decoder().decode(
         Components.Schemas.On.self,
-        from: Data(#"{"watcher":"nav-keys","type":"key.end","label":"End key pressed"}"#.utf8))
+        from: Data(#"{"stream":"nav-keys","watcher":"nav-keys","type":"key.end","label":"End key pressed"}"#.utf8))
     #expect(on.text == "When End key pressed (from nav-keys)")
     #expect(on.phrase == "End key pressed (from nav-keys)")
     let show = """
-        {"name":"nav-keys","path":"/w/nav-keys/watcher.yaml","mode":"stream","executable":"/w/nav-keys/watch",
+        {"name":"nav-keys","path":"/w/nav-keys/stream.yaml","mode":"live","executable":"/w/nav-keys/watch",
          "args":[],"secrets":[],"enabled":true,"trusted":true,"hooks":["on-end"],
          "events":[{"type":"key.home","label":"Home key pressed","hooks":[]},
                    {"type":"key.end","label":"End key pressed","hooks":["on-end","on-any"]}],
-         "source":"mode: stream\\n"}
+         "source":"mode: live\\n"}
         """
-    let w = try CoreJSON.decoder().decode(Components.Schemas.WatcherDetail.self, from: Data(show.utf8))
+    let w = try CoreJSON.decoder().decode(Components.Schemas.StreamDetail.self, from: Data(show.utf8))
     #expect(w.events?.map(\.label) == ["Home key pressed", "End key pressed"])
     #expect(w.events?.map(\.hooksText) == ["No hook acts on it", "Heard by on-end, on-any"])
     #expect(w.hintText == nil)
     let old = """
-        {"name":"cal","path":"/w/cal/watcher.yaml","mode":"poll","executable":"/w/cal/watch","args":[],"secrets":[],
+        {"name":"cal","path":"/w/cal/stream.yaml","mode":"poll","executable":"/w/cal/watch","args":[],"secrets":[],
          "enabled":true,"trusted":true,"hooks":[],"hint":"it doesn't declare the events it prints","source":""}
         """
-    let hinted = try CoreJSON.decoder().decode(Components.Schemas.WatcherDetail.self, from: Data(old.utf8))
+    let hinted = try CoreJSON.decoder().decode(Components.Schemas.StreamDetail.self, from: Data(old.utf8))
     #expect(hinted.hintText == "It doesn't declare the events it prints.")
 }
 
-@Test func decodesWatchers() throws {
+@Test func decodesStreams() throws {
     let show = """
-        {"name":"inbox","path":"/w/inbox/watcher.yaml","description":"New mail","mode":"stream","executable":"/w/inbox/watch",
+        {"name":"inbox","path":"/w/inbox/stream.yaml","description":"New mail","mode":"live","executable":"/w/inbox/watch",
          "checksum":"9ab8fabc8c72bfa0","args":["--all"],"secrets":[{"name":"mail","env":"MAIL","stored":false}],
          "enabled":true,"trusted":false,"untrusted":"not trusted yet","hooks":[],"startedAt":"2026-11-22T08:00:00Z",
-         "source":"mode: stream\\n"}
+         "source":"mode: live\\n"}
         """
-    let w = try CoreJSON.decoder().decode(Components.Schemas.WatcherDetail.self, from: Data(show.utf8))
-    #expect(w.modeText == "Streams events")
+    let w = try CoreJSON.decoder().decode(Components.Schemas.StreamDetail.self, from: Data(show.utf8))
+    #expect(w.modeText == "Live")
     #expect(w.needsSignIn)
     #expect(w.program.executable == "/w/inbox/watch" && w.program.args == ["--all"] && !w.program.writes)
     #expect(w.hintText == nil && w.events == nil)
     let review = """
-        {"watcher":"inbox","program":{"executable":"/w/inbox/watch","checksum":"9ab8","args":[],"writes":false,"secrets":[]},
-         "mode":"stream","changes":["its executable changed"],"trusted":false}
+        {"stream":"inbox","watcher":"inbox","program":{"executable":"/w/inbox/watch","checksum":"9ab8","args":[],"writes":false,"secrets":[]},
+         "mode":"live","changes":["its executable changed"],"trusted":false}
         """
-    let trust = try CoreJSON.decoder().decode(Components.Schemas.WatcherTrustOutput.self, from: Data(review.utf8))
-    #expect(trust.changes == ["its executable changed"] && trust.mode == .stream)
+    let trust = try CoreJSON.decoder().decode(Components.Schemas.StreamTrustOutput.self, from: Data(review.utf8))
+    #expect(trust.changes == ["its executable changed"] && trust.mode == .live)
 }
 
 @Test func aHooksRunKeepsItsEventsAsPlainText() throws {
     let run = """
         {"id":"open-meet/2026-11-22T093000","routine":"open-meet","hook":true,"kind":"program","trigger":"event",
          "startedAt":"2026-11-22T09:30:00Z","outcome":"success",
-         "events":[{"id":"m1","type":"meeting.started","at":"2026-11-22T09:30:00Z","watcher":"cal",
+         "events":[{"id":"m1","type":"meeting.started","at":"2026-11-22T09:30:00Z","stream":"cal",
                     "data":{"title":"**Standup** <b>now</b>","link":"https://meet.google.com/abc"}},
                    {"id":"m2","type":"meeting.started","at":"2026-11-22T09:31:00Z"}]}
         """
@@ -439,7 +439,7 @@ private func ran(_ log: URL) -> [String] {
     #expect(HookWords.kind(program: true) == "Program" && HookWords.kind(program: false) == "Prompt")
     #expect(HookWords.dryRun(program: true).contains("needs trusting even for a dry run"))
     #expect(HookWords.dryRun(program: false).contains("needs no trust"))
-    let sample = HookWords.sampleEvent(.init(_type: "meeting.started", watcher: "cal"))
+    let sample = HookWords.sampleEvent(.init(stream: "cal", _type: "meeting.started", watcher: "cal"))
     let object = try #require(try JSONSerialization.jsonObject(with: Data(sample.utf8)) as? [String: Any])
     #expect(object["type"] as? String == "meeting.started")
     #expect(object["id"] as? String != nil)
@@ -459,7 +459,7 @@ private func loggingCLI(reply: String) throws -> (CLI, URL) {
     return (CLI(executable: script), log)
 }
 
-@Test func hooksAndWatchersRunTheirOwnCommands() throws {
+@Test func hooksAndStreamsRunTheirOwnCommands() throws {
     let (cli, log) = try loggingCLI(reply: "{}")
     _ = cli.hooks()
     _ = cli.hook("open-meet")
@@ -471,14 +471,14 @@ private func loggingCLI(reply: String) throws -> (CLI, URL) {
     _ = cli.deleteHook("open-meet")
     _ = cli.fireHook("open-meet", event: #"{"id":"1","type":"meeting.started"}"#, dryRun: true)
     _ = cli.fireHook("open-meet", event: #"{"id":"1","type":"meeting.started"}"#, dryRun: false)
-    _ = cli.watchers()
-    _ = cli.watcher("cal")
-    _ = cli.watcherTrustCheck("cal")
-    _ = cli.trustWatcher("cal")
-    _ = cli.setWatcherPaused("cal", true)
-    _ = cli.setWatcherPaused("cal", false)
-    _ = cli.deleteWatcher("cal")
-    #expect(cli.signIn("cal", kind: "watcher") == nil)
+    _ = cli.streams()
+    _ = cli.stream("cal")
+    _ = cli.streamTrustCheck("cal")
+    _ = cli.trustStream("cal")
+    _ = cli.setStreamPaused("cal", true)
+    _ = cli.setStreamPaused("cal", false)
+    _ = cli.deleteStream("cal")
+    #expect(cli.signIn("cal", kind: "stream") == nil)
     #expect(
         ran(log) == [
             "hooks list --json", "hooks show open-meet --json", "hooks trust open-meet --check --json",
@@ -486,9 +486,9 @@ private func loggingCLI(reply: String) throws -> (CLI, URL) {
             "hooks pause open-meet --json", "hooks resume open-meet --json", "hooks delete open-meet --json",
             #"hooks fire open-meet --event-json {"id":"1","type":"meeting.started"} --dry-run --json"#,
             #"hooks fire open-meet --event-json {"id":"1","type":"meeting.started"} --json"#,
-            "watchers list --json", "watchers show cal --json", "watchers trust cal --check --json",
-            "watchers trust cal --yes --json", "watchers pause cal --json", "watchers resume cal --json",
-            "watchers delete cal --json", "auth login cal --browser --kind watcher",
+            "streams list --json", "streams show cal --json", "streams trust cal --check --json",
+            "streams trust cal --yes --json", "streams pause cal --json", "streams resume cal --json",
+            "streams delete cal --json", "auth login cal --browser --kind stream",
         ])
 }
 
@@ -525,11 +525,11 @@ func scriptedCLI(_ replies: [String: String]) throws -> (CLI, URL) {
 private let hookReview = """
     {"routine":"open-meet","kind":"program","surface":{"servers":[],"tools":[]},"changes":[],"trusted":false,"hook":true,
      "program":{"executable":"/h/act","checksum":"be2b","args":[],"writes":false,"secrets":[]},
-     "trigger":{"watcher":"cal","type":"meeting.started"},
-     "watcher":{"name":"cal","trusted":false,"untrusted":"not trusted yet","mode":"poll","description":"My calendar",
+     "trigger":{"stream":"cal","watcher":"cal","type":"meeting.started"},
+     "stream":{"name":"cal","trusted":false,"untrusted":"not trusted yet","mode":"poll","description":"My calendar",
        "program":{"executable":"/w/watch","checksum":"4ef3","args":[],"writes":false,
          "secrets":[{"name":"cal-token","env":"CAL_TOKEN","stored":false}]}},
-     "signIns":[{"name":"cal","kind":"watcher"}]}
+     "signIns":[{"name":"cal","kind":"stream"}]}
     """
 
 @MainActor
@@ -547,9 +547,9 @@ private let hookReview = """
     await turnOn.load()
     let review = try #require(turnOn.review)
     #expect(review.needsTrust && review.confirmTitle == "Trust and Turn On")
-    #expect(review.watcherToTrust?.program?.executable == "/w/watch")
-    #expect(review.missingWatcher == nil)
-    #expect(review.signIns?.map(\.name) == ["cal"] && review.signIns?.first?.kind == .watcher)
+    #expect(review.streamToTrust?.program?.executable == "/w/watch")
+    #expect(review.missingStream == nil)
+    #expect(review.signIns?.map(\.name) == ["cal"] && review.signIns?.first?.kind == .stream)
     await turnOn.confirm()
     #expect(!turnOn.showing && turnOn.error == nil && reloaded == 1)
     #expect(ran(log) == ["hooks trust open-meet --check --json", "hooks trust open-meet --yes --resume --json"])
@@ -639,9 +639,9 @@ private func until(_ done: () -> Bool) async throws {
 @Test func signingInFromTheReviewReadsItAgain() async throws {
     let (cli, log) = try scriptedCLI(["hooks trust open-meet --check --json": hookReview])
     let turnOn = TurnOn(name: "open-meet", kind: .hook, cli: cli)
-    await turnOn.signIn("cal", kind: "watcher")
+    await turnOn.signIn("cal", kind: "stream")
     #expect(turnOn.signingIn == nil && turnOn.signInError == nil && turnOn.review != nil)
-    #expect(ran(log) == ["auth login cal --browser --kind watcher", "hooks trust open-meet --check --json"])
+    #expect(ran(log) == ["auth login cal --browser --kind stream", "hooks trust open-meet --check --json"])
 }
 
 @Test func logsAndReportsBuildTheirCommands() {
@@ -754,18 +754,18 @@ private func reportReply(opened: Bool, logs: Bool) -> String {
     #expect(flaky.showing && flaky.unopened?.host() == "github.com" && flaky.logsToDrag == nil)
 }
 
-@Test func aHookWithNoWatcherSaysSo() throws {
+@Test func aHookWithNoStreamSaysSo() throws {
     let json = """
         {"routine":"lonely","surface":{"servers":[],"tools":[]},"changes":[],"trusted":false,"hook":true,
-         "watcher":{"name":"nowhere","trusted":false,"untrusted":"no watcher named nowhere"}}
+         "stream":{"name":"nowhere","trusted":false,"untrusted":"no stream named nowhere"}}
         """
     let review = try CoreJSON.decoder().decode(Components.Schemas.TrustOutput.self, from: Data(json.utf8))
-    #expect(review.watcherToTrust == nil && review.missingWatcher?.name == "nowhere")
+    #expect(review.streamToTrust == nil && review.missingStream?.name == "nowhere")
     #expect(review.confirmTitle == "Trust and Turn On")
     let rows = try CoreJSON.decoder().decode(
         [Components.Schemas.HookInfo].self,
         from: Data(
-            #"[{"name":"lonely","path":"/h","on":{"watcher":"nowhere"},"enabled":false,"staleness":"10m","timeout":"20m","rate":60,"trusted":false,"turnOn":true}]"#
+            #"[{"name":"lonely","path":"/h","on":{"stream":"nowhere","watcher":"nowhere"},"enabled":false,"staleness":"10m","timeout":"20m","rate":60,"trusted":false,"turnOn":true}]"#
                 .utf8))
     #expect(rows.first?.turnOn == true)
 }
@@ -775,7 +775,7 @@ private func permission(_ json: String) throws -> PermissionNeed {
 }
 
 private let inputMonitoring = """
-    {"permission":"input-monitoring","label":"Input Monitoring","state":"missing","by":[{"kind":"watcher","name":"home-key"}],
+    {"permission":"input-monitoring","label":"Input Monitoring","state":"missing","by":[{"kind":"stream","name":"home-key"}],
      "where":"in System Settings > Privacy & Security > Input Monitoring",
      "settingsUrl":"x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"}
     """
@@ -783,7 +783,7 @@ private let inputMonitoring = """
 @Test func putsPermissionsInWords() throws {
     let missing = try permission(inputMonitoring)
     #expect(missing.blocking && missing.shown)
-    #expect(missing.reason == "for its watcher home-key" && missing.stateText == "Not allowed")
+    #expect(missing.reason == "for its stream home-key" && missing.stateText == "Not allowed")
     let notify = try permission(
         #"{"permission":"notifications","label":"Notifications","state":"not-checked","by":[{"kind":"plugin","name":"notify"}]}"#
     )
@@ -1232,7 +1232,7 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
 
 @Test func aRowOffersExactlyItsActions() throws {
     let hook = { (name: String, extra: String) in
-        #"{"name":"\#(name)","path":"/p","on":{"watcher":"cal"},"enabled":false,"staleness":"10m","timeout":"5m","rate":10,"trusted":false,"turnOn":true,"source":"","watcher":{"name":"cal","path":"/w","mode":"poll","executable":"/x","args":[],"secrets":[],"enabled":true,"trusted":true,"hooks":[]}\#(extra)}"#
+        #"{"name":"\#(name)","path":"/p","on":{"stream":"cal","watcher":"cal"},"enabled":false,"staleness":"10m","timeout":"5m","rate":10,"trusted":false,"turnOn":true,"source":"","stream":{"name":"cal","path":"/w","mode":"poll","executable":"/x","args":[],"secrets":[],"enabled":true,"trusted":true,"hooks":[]}\#(extra)}"#
     }
     let decode = { (json: String) in
         try CoreJSON.decoder().decode(Components.Schemas.HookDetail.self, from: Data(json.utf8))
@@ -1252,14 +1252,14 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     #expect(mine.shownHealth(nil) == nil)
 }
 
-@Test func aWatcherOffersWhatItsActionsSay() throws {
-    let watcher = { (origin: String) in
-        #"{"name":"inbox","path":"/w","mode":"stream","executable":"/x","args":[],"secrets":[],"enabled":false,"trusted":false,"hooks":[]\#(origin)}"#
+@Test func aStreamOffersWhatItsActionsSay() throws {
+    let stream = { (origin: String) in
+        #"{"name":"inbox","path":"/w","mode":"live","executable":"/x","args":[],"secrets":[],"enabled":false,"trusted":false,"hooks":[]\#(origin)}"#
     }
     let mine = try CoreJSON.decoder().decode(
-        Components.Schemas.WatcherInfo.self, from: Data(watcher(#","actions":["turn-on","sign-in","delete"]"#).utf8))
+        Components.Schemas.StreamInfo.self, from: Data(stream(#","actions":["turn-on","sign-in","delete"]"#).utf8))
     let remote = try CoreJSON.decoder().decode(
-        Components.Schemas.WatcherInfo.self, from: Data(watcher(#","remote":"homelab","remoteState":"connected""#).utf8)
+        Components.Schemas.StreamInfo.self, from: Data(stream(#","remote":"homelab","remoteState":"connected""#).utf8)
     )
     #expect(mine.can("turn-on") && mine.can("sign-in") && mine.can("delete") && !mine.can("pause"))
     #expect(!remote.can("turn-on") && !remote.can("delete") && remote.doneOnRemote == "Done on homelab")

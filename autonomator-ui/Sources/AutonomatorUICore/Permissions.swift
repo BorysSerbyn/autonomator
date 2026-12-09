@@ -11,7 +11,7 @@ extension PermissionNeed {
     public var reason: String {
         let parts = by.map { source -> String in
             switch source.kind {
-            case .watcher: "its watcher \(source.name)"
+            case .stream: "its stream \(source.name)"
             case .plugin: "the \(source.name) plugin"
             case .program, .hook: "its program"
             }

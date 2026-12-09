@@ -22,15 +22,15 @@ import (
 type Template struct {
 	ID                          string           `json:"id" desc:"ID is its tag path and name, e.g. \"projects/acme/standup\"."`
 	Name                        string           `json:"name"`
-	Kind                        string           `json:"kind" jsonschema:"enum=routine,enum=program,enum=hook,enum=watcher" desc:"Kind is what installing it adds: a routine (an LLM routine), a\nprogram, a hook or a watcher."`
+	Kind                        string           `json:"kind" jsonschema:"enum=routine,enum=program,enum=hook,enum=stream" desc:"Kind is what installing it adds: a routine (an LLM routine), a\nprogram, a hook or a stream."`
 	Tags                        []string         `json:"tags"`
 	Project                     string           `json:"project,omitempty" desc:"Project is the project it's for (its folder under projects/, e.g.\n\"acme\"); empty for every project or none."`
 	Description                 string           `json:"description,omitempty"`
 	Platforms                   []string         `json:"platforms,omitempty"`
 	Backends                    []string         `json:"backends,omitempty" desc:"Backends it works with (llm.backend values); none: any."`
 	Params                      []routines.Param `json:"params,omitempty"`
-	Build                       *Build           `json:"build,omitempty" desc:"Build is how its executable is built when it's installed (a program's,\na hook's or a watcher's that ships as source)."`
-	Watcher                     string           `json:"watcher,omitempty" desc:"Watcher is a hook's: the watcher it listens to, installed with it (from\nits template) when it isn't there."`
+	Build                       *Build           `json:"build,omitempty" desc:"Build is how its executable is built when it's installed (a program's,\na hook's or a stream's that ships as source)."`
+	Stream                      string           `json:"stream,omitempty" desc:"Stream is a hook's: the stream it listens to, installed with it (from\nits template) when it isn't there."`
 	Version                     string           `json:"version,omitempty" desc:"Version is its version (autonomator.version, or template.yaml's\nversion), for me to read, and Changes what changed in it. Hash is its\ncontent's (Hash): what tells whether it changed since it was installed."`
 	Changes                     string           `json:"changes,omitempty"`
 	Hash                        string           `json:"hash"`

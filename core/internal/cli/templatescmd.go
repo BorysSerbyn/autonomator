@@ -20,16 +20,16 @@ import (
 
 type InstallOutput struct {
 	Template string         `json:"template"`
-	Kind     string         `json:"kind" jsonschema:"enum=routine,enum=program,enum=hook,enum=watcher" desc:"Kind is what it installed: a routine, a program, a hook or a watcher."`
-	Routine  string         `json:"routine" desc:"Routine is the name it's installed as (a routine's, program's, hook's\nor watcher's), and Path its file."`
+	Kind     string         `json:"kind" jsonschema:"enum=routine,enum=program,enum=hook,enum=stream" desc:"Kind is what it installed: a routine, a program, a hook or a stream."`
+	Routine  string         `json:"routine" desc:"Routine is the name it's installed as (a routine's, program's, hook's\nor stream's), and Path its file."`
 	Path     string         `json:"path"`
-	Also     []engine.Added `json:"also,omitempty" desc:"Also is what was installed with it: a hook's watcher, from its\ntemplate, when it wasn't there."`
+	Also     []engine.Added `json:"also,omitempty" desc:"Also is what was installed with it: a hook's stream, from its\ntemplate, when it wasn't there."`
 }
 
 func newTemplatesCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "templates",
-		Short: "Templates shipped with the app (routines, programs, hooks, watchers), to install as your own (as is, or to adapt)",
+		Short: "Templates shipped with the app (routines, programs, hooks, streams), to install as your own (as is, or to adapt)",
 	}
 	cmd.AddCommand(newTemplatesListCmd(), newTemplatesInstallCmd(), newTemplatesOutdatedCmd(), newTemplatesOverrideCmd(), newTemplatesSkipCmd())
 	return cmd
@@ -40,10 +40,10 @@ func newTemplatesListCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "list",
 		Annotations: readOnly(),
-		Short:       "List templates for this OS (--all for every OS); a hook comes with its watcher, as one",
-		Long: "Lists the templates to install. A hook template and the watcher template it listens to are one " +
-			"entry, the hook's: withWatcher is the watcher installed with it (while it isn't installed, its parameters " +
-			"are among the hook's), and that watcher template isn't listed on its own; `templates install <watcher>` " +
+		Short:       "List templates for this OS (--all for every OS); a hook comes with its stream, as one",
+		Long: "Lists the templates to install. A hook template and the stream template it listens to are one " +
+			"entry, the hook's: withStream is the stream installed with it (while it isn't installed, its parameters " +
+			"are among the hook's), and that stream template isn't listed on its own; `templates install <stream>` " +
 			"still installs it alone.",
 		Args: cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
@@ -82,8 +82,8 @@ func newTemplatesListCmd() *cobra.Command {
 					backends = "-"
 				}
 				description := oneLine(r.Description, 60)
-				if w := r.WithWatcher; w != nil && !w.Installed {
-					description += " (comes with the watcher " + w.Name + ")"
+				if w := r.WithStream; w != nil && !w.Installed {
+					description += " (comes with the stream " + w.Name + ")"
 				}
 				installed := "no"
 				switch {
@@ -109,12 +109,12 @@ func newTemplatesInstallCmd() *cobra.Command {
 	var sets []string
 	cmd := &cobra.Command{
 		Use:   "install <template>",
-		Short: "Install a template: a routine, a program, a hook or a watcher; it starts off and untrusted",
+		Short: "Install a template: a routine, a program, a hook or a stream; it starts off and untrusted",
 		Long: "A routine template is copied into the routines folder (never over an existing routine), its " +
-			"parameter values stored as routines.<name>.params.<param> settings. A program, hook or watcher template is " +
-			"added as `routines create`, `hooks add` or `watchers add` would add it, its parameter values " +
+			"parameter values stored as routines.<name>.params.<param> settings. A program, hook or stream template is " +
+			"added as `routines create`, `hooks add` or `streams add` would add it, its parameter values " +
 			"filled into its description file, and its executable built first when it ships as source (the build's " +
-			"toolchain must be installed). A hook's watcher is installed with it from its template when it isn't there. " +
+			"toolchain must be installed). A hook's stream is installed with it from its template when it isn't there. " +
 			"Each starts off and untrusted (turn it on with `routines trust <name> --resume`, `hooks trust <name> --resume`). " +
 			"Values come from --set, then the template's defaults; required ones without a value are asked for (or an " +
 			"error, without a terminal).",
@@ -280,10 +280,10 @@ func installFolderTemplate(cmd *cobra.Command, a *engine.App, plan engine.Templa
 		fmt.Fprintf(w, "Installed %s as the program %q (%s), paused and not trusted.\nTurn it on (trust it and run it on its schedule): "+
 			product.Command+" routines trust %s --resume\n", t.ID, name, last.Path, name)
 	case templates.KindHook:
-		fmt.Fprintf(w, "Installed %s as the hook %q (%s), off and not trusted.\nTurn it on (trust it and its watcher, and listen): "+
+		fmt.Fprintf(w, "Installed %s as the hook %q (%s), off and not trusted.\nTurn it on (trust it and its stream, and listen): "+
 			product.Command+" hooks trust %s --resume\n", t.ID, name, last.Path, name)
-	case templates.KindWatcher:
-		fmt.Fprintf(w, "Installed %s as the watcher %q (%s), not trusted: it runs once trusted, while a hook that's on listens to it.\n"+
+	case templates.KindStream:
+		fmt.Fprintf(w, "Installed %s as the stream %q (%s), not trusted: it runs once trusted, while a hook that's on listens to it.\n"+
 			"Trusting a hook that listens to it trusts it too ("+product.Command+" hooks trust <hook> --resume)\n", t.ID, name, last.Path)
 	}
 	return nil

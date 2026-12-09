@@ -25,7 +25,7 @@ const (
 	HooksWindow           WindowKind = "hooks"
 	NotificationsWindow   WindowKind = "notifications"
 	HookWindow            WindowKind = "hook"
-	WatcherWindow         WindowKind = "watcher"
+	StreamWindow          WindowKind = "stream"
 	UpdatesWindow         WindowKind = "updates"
 	TemplateUpdatesWindow WindowKind = "template-updates"
 )
@@ -39,7 +39,7 @@ type Window struct {
 }
 
 func (w Window) Named() bool {
-	return w.Kind == RoutineWindow || w.Kind == HookWindow || w.Kind == WatcherWindow
+	return w.Kind == RoutineWindow || w.Kind == HookWindow || w.Kind == StreamWindow
 }
 
 func (w Window) Command() []string {
@@ -68,8 +68,8 @@ func (w Window) Command() []string {
 			return []string{"hooks", "trust", w.Routine, "--resume"}
 		}
 		return []string{"hooks", "show", w.Routine}
-	case WatcherWindow:
-		return []string{"watchers", "show", w.Routine}
+	case StreamWindow:
+		return []string{"streams", "show", w.Routine}
 	case UpdatesWindow:
 		return []string{"update", "--ask"}
 	case TemplateUpdatesWindow:
@@ -134,9 +134,9 @@ func WindowsCommand(getenv func(string) string, cliPath string, w Window) []stri
 	}
 	if w.Named() {
 		switch {
-		case w.Gaps && w.Kind != WatcherWindow:
+		case w.Gaps && w.Kind != StreamWindow:
 			return []string{exe, string(w.Kind), w.Routine, "gaps"}
-		case w.Run != "" && w.Kind != WatcherWindow:
+		case w.Run != "" && w.Kind != StreamWindow:
 			return []string{exe, string(w.Kind), w.Routine, "run", w.Run}
 		case w.Review:
 			return []string{exe, string(w.Kind), w.Routine, "review"}

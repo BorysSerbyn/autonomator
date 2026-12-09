@@ -20,6 +20,9 @@ func TestEveryJSONCommandDeclaresItsOutput(t *testing.T) {
 	outputs := JSONOutputs(root)
 	var walk func(c *cobra.Command)
 	walk = func(c *cobra.Command) {
+		if c.Hidden {
+			return
+		}
 		if c.Runnable() && c.Flag("json") != nil {
 			if path := strings.TrimPrefix(c.CommandPath(), "autono "); outputs[path] == nil {
 				t.Errorf("%q has a --json flag that doesn't declare its output (use jsonFlag)", path)

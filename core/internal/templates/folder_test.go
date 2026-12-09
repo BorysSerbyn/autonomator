@@ -29,7 +29,7 @@ build:
   command: [cp, gh.sh, "{{output}}"]
   dir: ../src
 `)
-	write(t, filepath.Join(dir, "github", "gh-reviews", "watcher.yaml"), `executable: ./gh
+	write(t, filepath.Join(dir, "github", "gh-reviews", "stream.yaml"), `executable: ./gh
 mode: poll
 interval: 5m
 args: [author, "{{login}}"]
@@ -40,7 +40,7 @@ events:
 	write(t, filepath.Join(dir, "github", "pr-review-requested", "hook.yaml"), `executable: ./gh
 writes: false
 args: [notify]
-on: {watcher: gh-reviews, type: review.requested}
+on: {stream: gh-reviews, type: review.requested}
 `)
 	writeExe(t, filepath.Join(dir, "github", "pr-review-requested", "gh"), "#!/bin/sh\ntrue\n")
 	write(t, filepath.Join(dir, "personal", "cleaner", ManifestFile), "platforms: [macos, linux]\n")
@@ -60,15 +60,15 @@ func TestFolderTemplates(t *testing.T) {
 	for _, x := range list {
 		got = append(got, x.ID+":"+x.Kind)
 	}
-	if s := strings.Join(got, " "); s != "github/gh-reviews:watcher github/pr-review-requested:hook personal/cleaner:program personal/digest:routine" {
+	if s := strings.Join(got, " "); s != "github/gh-reviews:stream github/pr-review-requested:hook personal/cleaner:program personal/digest:routine" {
 		t.Fatalf("listed %s", s)
 	}
 	w, hook, prog := list[0], list[1], list[2]
 	if w.Description != "Pull requests waiting for me" || len(w.Params) != 1 || !w.Params[0].Required || w.Build == nil ||
-		hook.Watcher != "gh-reviews" || prog.Description != "Cleans" {
+		hook.Stream != "gh-reviews" || prog.Description != "Cleans" {
 		t.Fatalf("%+v\n%+v\n%+v", w, hook, prog)
 	}
-	if got, err := WatcherOf(list, hook); err != nil || got.ID != w.ID {
+	if got, err := StreamOf(list, hook); err != nil || got.ID != w.ID {
 		t.Fatal(got.ID, err)
 	}
 	if err := Check(dir); err != nil {
@@ -104,11 +104,11 @@ func TestCheckFolders(t *testing.T) {
 		edit func(dir string)
 		want string
 	}{
-		"hook on a watcher no template is": {func(dir string) {
-			write(t, filepath.Join(dir, "github", "pr-review-requested", "hook.yaml"), "executable: ./gh\nwrites: false\non: {watcher: nope, type: x}\n")
-		}, "no template is that watcher"},
-		"hook on a type its watcher lacks": {func(dir string) {
-			write(t, filepath.Join(dir, "github", "pr-review-requested", "hook.yaml"), "executable: ./gh\nwrites: false\non: {watcher: gh-reviews, type: pr.opened}\n")
+		"hook on a stream no template is": {func(dir string) {
+			write(t, filepath.Join(dir, "github", "pr-review-requested", "hook.yaml"), "executable: ./gh\nwrites: false\non: {stream: nope, type: x}\n")
+		}, "no template is that stream"},
+		"hook on a type its stream lacks": {func(dir string) {
+			write(t, filepath.Join(dir, "github", "pr-review-requested", "hook.yaml"), "executable: ./gh\nwrites: false\non: {stream: gh-reviews, type: pr.opened}\n")
 		}, "doesn't declare"},
 		"undeclared placeholder": {func(dir string) {
 			write(t, filepath.Join(dir, "personal", "cleaner", "program.yaml"), "executable: ./clean\nwrites: true\nargs: [\"{{who}}\"]\n")
@@ -123,7 +123,7 @@ func TestCheckFolders(t *testing.T) {
 			_ = os.Remove(filepath.Join(dir, "personal", "cleaner", "clean"))
 		}, "isn't there"},
 		"two description files": {func(dir string) {
-			write(t, filepath.Join(dir, "personal", "cleaner", "watcher.yaml"), "executable: ./clean\nmode: poll\n")
+			write(t, filepath.Join(dir, "personal", "cleaner", "stream.yaml"), "executable: ./clean\nmode: poll\n")
 		}, "a template is one"},
 		"unknown manifest key": {func(dir string) {
 			write(t, filepath.Join(dir, "personal", "cleaner", ManifestFile), "platform: [macos]\n")

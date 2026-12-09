@@ -67,7 +67,7 @@ func label(d Due) string {
 }
 
 func due(hook, id string, parallel bool) Due {
-	ev := occurrence.Observed{ID: id, Type: "t", Watcher: "w", At: time.Now()}
+	ev := occurrence.Observed{ID: id, Type: "t", Stream: "w", At: time.Now()}
 	return Due{Occurrence: occurrence.Of(hook, occurrence.OnEvent, ev), Staleness: time.Hour, Parallel: parallel}
 }
 

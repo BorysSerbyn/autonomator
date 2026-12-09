@@ -29,7 +29,7 @@
               "plugin",
               "program",
               "hook",
-              "watcher"
+              "stream"
             ]
           },
           "name": {
@@ -42,7 +42,7 @@
           "kind",
           "name"
         ],
-        "description": "PermissionSource is what declares a permission something needs: a plugin it uses, its own program (a program's, a program hook's) or its watcher."
+        "description": "PermissionSource is what declares a permission something needs: a plugin it uses, its own program (a program's, a program hook's) or its stream."
       },
       "type": "array"
     },

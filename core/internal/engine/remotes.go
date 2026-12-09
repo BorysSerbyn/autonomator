@@ -280,7 +280,7 @@ func remoteDoctor(ctx context.Context, r runstatus.Remote, cfg config.RemoteCore
 		found = doctor.Findings
 	} else {
 		for _, why := range r.Reasons {
-			found = append(found, remoteFinding{Area: "remote", Subject: cmp.Or(why.Routine, why.Watcher), Problem: why.Text, Warning: why.Acknowledge})
+			found = append(found, remoteFinding{Area: "remote", Subject: cmp.Or(why.Routine, why.Stream), Problem: why.Text, Warning: why.Acknowledge})
 		}
 	}
 	out := make([]RemoteProblem, 0, len(found))

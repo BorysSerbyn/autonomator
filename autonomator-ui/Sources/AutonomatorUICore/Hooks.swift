@@ -3,15 +3,15 @@ import OpenAPIRuntime
 
 extension Components.Schemas.On {
     public var phrase: String {
-        guard let type = _type, !type.isEmpty else { return "any event (from \(watcher))" }
-        guard let label, !label.isEmpty else { return "a \(type) event (from \(watcher))" }
-        return "\(label) (from \(watcher))"
+        guard let type = _type, !type.isEmpty else { return "any event (from \(stream))" }
+        guard let label, !label.isEmpty else { return "a \(type) event (from \(stream))" }
+        return "\(label) (from \(stream))"
     }
 
     public var text: String { "When \(phrase)" }
 }
 
-extension Components.Schemas.WatcherEvent {
+extension Components.Schemas.StreamEvent {
     public var hooksText: String {
         hooks.isEmpty ? "No hook acts on it" : "Heard by \(hooks.joined(separator: ", "))"
     }
@@ -23,7 +23,7 @@ extension Components.Schemas.HookInfo {
 
 extension Components.Schemas.HookDetail {
     public var isProgram: Bool { kind == .program }
-    public var trustedWithWatcher: Bool { trusted && watcher?.trusted == true }
+    public var trustedWithStream: Bool { trusted && stream?.trusted == true }
 }
 
 public enum HookWords {
@@ -58,18 +58,18 @@ public enum HookWords {
             """
     }
 
-    public static let deleteWatcher =
+    public static let deleteStream =
         "Its copy, settings, trust, secrets and state are deleted. The hooks listening to it stay, and hear nothing."
 
     public static let deleteHook = "Its copy, settings, trust and secrets are deleted. Its run history is kept."
 }
 
-extension Components.Schemas.WatcherInfo {
-    public var modeText: String { WatcherWords.mode(mode.rawValue, interval: interval) }
+extension Components.Schemas.StreamInfo {
+    public var modeText: String { StreamWords.mode(mode.rawValue, interval: interval) }
 }
 
-extension Components.Schemas.WatcherDetail {
-    public var modeText: String { WatcherWords.mode(mode.rawValue, interval: interval) }
+extension Components.Schemas.StreamDetail {
+    public var modeText: String { StreamWords.mode(mode.rawValue, interval: interval) }
 
     public var program: Components.Schemas.ProgramInfo {
         .init(args: args, checksum: checksum, executable: executable, secrets: secrets, writes: false)
@@ -83,9 +83,9 @@ extension Components.Schemas.WatcherDetail {
     public var needsSignIn: Bool { secrets.contains { !$0.stored } }
 }
 
-public enum WatcherWords {
+public enum StreamWords {
     static func mode(_ mode: String, interval: String?) -> String {
-        guard mode == "poll" else { return "Streams events" }
+        guard mode == "poll" else { return "Live" }
         return interval.map { "Polled every \($0)" } ?? "Polled"
     }
 }
@@ -147,42 +147,42 @@ extension CLI {
         }
     }
 
-    public func watchers() -> Result<[Components.Schemas.WatcherInfo], Failure> {
-        call([Components.Schemas.WatcherInfo].self, ["watchers", "list"])
+    public func streams() -> Result<[Components.Schemas.StreamInfo], Failure> {
+        call([Components.Schemas.StreamInfo].self, ["streams", "list"])
     }
 
-    public func watcher(_ name: String) -> Result<Components.Schemas.WatcherDetail, Failure> {
-        call(Components.Schemas.WatcherDetail.self, ["watchers", "show", name])
+    public func stream(_ name: String) -> Result<Components.Schemas.StreamDetail, Failure> {
+        call(Components.Schemas.StreamDetail.self, ["streams", "show", name])
     }
 
-    public func watcherTrustCheck(_ name: String) -> Result<Components.Schemas.WatcherTrustOutput, Failure> {
-        call(Components.Schemas.WatcherTrustOutput.self, ["watchers", "trust", name, "--check"])
+    public func streamTrustCheck(_ name: String) -> Result<Components.Schemas.StreamTrustOutput, Failure> {
+        call(Components.Schemas.StreamTrustOutput.self, ["streams", "trust", name, "--check"])
     }
 
-    public func trustWatcher(_ name: String) -> Result<Components.Schemas.WatcherTrustOutput, Failure> {
-        call(Components.Schemas.WatcherTrustOutput.self, ["watchers", "trust", name, "--yes"])
+    public func trustStream(_ name: String) -> Result<Components.Schemas.StreamTrustOutput, Failure> {
+        call(Components.Schemas.StreamTrustOutput.self, ["streams", "trust", name, "--yes"])
     }
 
-    public func setWatcherPaused(_ name: String, _ paused: Bool) -> Result<Components.Schemas.WatcherChange, Failure> {
-        call(Components.Schemas.WatcherChange.self, ["watchers", paused ? "pause" : "resume", name])
+    public func setStreamPaused(_ name: String, _ paused: Bool) -> Result<Components.Schemas.StreamChange, Failure> {
+        call(Components.Schemas.StreamChange.self, ["streams", paused ? "pause" : "resume", name])
     }
 
-    public func deleteWatcher(_ name: String) -> Result<Components.Schemas.WatcherChange, Failure> {
-        call(Components.Schemas.WatcherChange.self, ["watchers", "delete", name])
+    public func deleteStream(_ name: String) -> Result<Components.Schemas.StreamChange, Failure> {
+        call(Components.Schemas.StreamChange.self, ["streams", "delete", name])
     }
 }
 
 extension Components.Schemas.TrustOutput {
-    public var needsTrust: Bool { !trusted || watcherToTrust != nil }
+    public var needsTrust: Bool { !trusted || streamToTrust != nil }
 
-    public var watcherToTrust: Components.Schemas.WatcherTrust? {
-        guard let watcher, !watcher.trusted, watcher.program != nil else { return nil }
-        return watcher
+    public var streamToTrust: Components.Schemas.StreamTrust? {
+        guard let stream, !stream.trusted, stream.program != nil else { return nil }
+        return stream
     }
 
-    public var missingWatcher: Components.Schemas.WatcherTrust? {
-        guard let watcher, !watcher.trusted, watcher.program == nil else { return nil }
-        return watcher
+    public var missingStream: Components.Schemas.StreamTrust? {
+        guard let stream, !stream.trusted, stream.program == nil else { return nil }
+        return stream
     }
 
     public var confirmTitle: String { needsTrust ? "Trust and Turn On" : "Turn On" }

@@ -24,7 +24,7 @@ type Reason struct {
 	Failed      bool   `json:"failed,omitempty"`
 	Routine     string `json:"routine,omitempty"`
 	Hook        bool   `json:"hook,omitempty"`
-	Watcher     string `json:"watcher,omitempty"`
+	Stream      string `json:"stream,omitempty"`
 	Acknowledge bool   `json:"acknowledge,omitempty"`
 	Setup       bool   `json:"setup,omitempty"`
 	Gaps        bool   `json:"gaps,omitempty"`
@@ -113,7 +113,7 @@ type ClickOutput struct {
 	Run          string `json:"run,omitempty"`
 	Hook         bool   `json:"hook,omitempty"`
 	Gaps         bool   `json:"gaps,omitempty"`
-	Watcher      string `json:"watcher,omitempty"`
+	Stream       string `json:"stream,omitempty"`
 	URL          string `json:"url,omitempty"`
 }
 

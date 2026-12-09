@@ -13,7 +13,7 @@ Autonomator runs **routines**: prompt files that a model (Claude) runs on a sche
 
 ## Requirements
 - macOS 14 or later on a Mac with Apple silicon (Intel Macs aren't supported), Linux (x86-64 or ARM64), or, experimental, Windows 10 (1809 or later) or 11 (x64; on Windows on Arm it runs emulated)
-- What your model backend needs: once installed, the installer asks which one routines run on (`claude-code`, `api`, `codex`, or `none` for a machine that only runs programs, program hooks and watchers), as setup does, and says what it still needs, such as [Claude Code](https://claude.com/claude-code) or the Codex CLI at a version the app works with. With `--yes` or no terminal, or on an update, it asks nothing: setup chooses later
+- What your model backend needs: once installed, the installer asks which one routines run on (`claude-code`, `api`, `codex`, or `none` for a machine that only runs programs, program hooks and streams), as setup does, and says what it still needs, such as [Claude Code](https://claude.com/claude-code) or the Codex CLI at a version the app works with. With `--yes` or no terminal, or on an update, it asks nothing: setup chooses later
 - Linux only: `secret-tool` (package `libsecret-tools`) to keep sign-ins, and a systemd user session to start the scheduler at login. The tray needs a desktop with a system tray (StatusNotifierItem): on GNOME, the AppIndicator extension, which Ubuntu enables by default
 
 ## Install

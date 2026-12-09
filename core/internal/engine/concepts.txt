@@ -1,7 +1,7 @@
 app: app.go layout.go kind.go backend.go usage.go logf.go
 items: item.go add.go
 hooks: hook.go runconfig.go trigger.go llm.go program.go
-watchers: watcher.go
+streams: stream.go
 daemon: daemon.go wake.go pipeline.go daemonpermissions.go
 runs: run.go turn.go
 gaps: gaps.go catchup.go

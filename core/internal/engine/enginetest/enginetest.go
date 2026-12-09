@@ -22,8 +22,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
-	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
@@ -217,22 +217,22 @@ func RunNamed(t *testing.T, a *engine.App, name string, o engine.RunOptions) cha
 	return done
 }
 
-func AddWatcher(t *testing.T, a *engine.App, name, desc, body string, trusted bool) watchers.Watcher {
+func AddStream(t *testing.T, a *engine.App, name, desc, body string, trusted bool) streams.Stream {
 	t.Helper()
 	src := t.TempDir()
 	if err := os.WriteFile(filepath.Join(src, "watch"), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(src, watchers.DescriptionFile)
+	path := filepath.Join(src, streams.DescriptionFile)
 	if err := os.WriteFile(path, []byte(desc), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	w, err := watchers.In(a.Layout.Watchers()).Add(name, path, false)
+	w, err := streams.In(a.Layout.Streams()).Add(name, path, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if trusted {
-		if err := a.Trust(engine.WatcherItem(w)); err != nil {
+		if err := a.Trust(engine.StreamItem(w)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -287,17 +287,17 @@ func UpdateHook(t *testing.T, a *engine.App, name, file, source, body string) {
 	}
 }
 
-func UpdateWatcher(t *testing.T, a *engine.App, name, desc, body string) {
+func UpdateStream(t *testing.T, a *engine.App, name, desc, body string) {
 	t.Helper()
 	src := t.TempDir()
 	if err := os.WriteFile(filepath.Join(src, "watch"), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(src, watchers.DescriptionFile)
+	path := filepath.Join(src, streams.DescriptionFile)
 	if err := os.WriteFile(path, []byte(desc), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := watchers.In(a.Layout.Watchers()).Add(name, path, true); err != nil {
+	if _, err := streams.In(a.Layout.Streams()).Add(name, path, true); err != nil {
 		t.Fatal(err)
 	}
 }

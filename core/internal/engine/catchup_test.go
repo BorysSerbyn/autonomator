@@ -150,7 +150,7 @@ func TestCatchUpRunLeavesTheRoutinesStop(t *testing.T) {
 	if err := os.Chtimes(a.Layout.StopRequest("notes"), later, later); err != nil {
 		t.Fatal(err)
 	}
-	ev := occurrence.Observed{ID: "m1", Watcher: "cal", At: time.Now()}
+	ev := occurrence.Observed{ID: "m1", Stream: "cal", At: time.Now()}
 	if _, err := a.Run(context.Background(), x, RunOptions{Occurrence: occurrence.Of("notes", occurrence.CatchUp, ev)}); err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +169,7 @@ func TestCatchUpHookReplaysAndStaysGreen(t *testing.T) {
 	}
 	turnOn(t, a, "notes", "", time.Now().Add(-2*time.Hour))
 	for _, id := range []string{"m1", "m2", "m3"} {
-		ev := occurrence.Observed{ID: id, Type: "meeting.started", Watcher: "cal", At: time.Now().Add(-time.Hour), Data: map[string]any{"title": id}}
+		ev := occurrence.Observed{ID: id, Type: "meeting.started", Stream: "cal", At: time.Now().Add(-time.Hour), Data: map[string]any{"title": id}}
 		outcome := runstatus.OutcomeFailed
 		if id == "m3" {
 			outcome = runstatus.OutcomeSuccess

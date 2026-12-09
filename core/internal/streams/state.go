@@ -1,4 +1,4 @@
-package watchers
+package streams
 
 import (
 	"encoding/json"
@@ -14,11 +14,11 @@ import (
 )
 
 type State struct {
-	Version  int                      `json:"version"`
-	Watchers map[string]*WatcherState `json:"watchers"`
+	Version int                     `json:"version"`
+	Streams map[string]*StreamState `json:"streams"`
 }
 
-type WatcherState struct {
+type StreamState struct {
 	Cursor      string               `json:"cursor,omitempty"`
 	Seen        map[string]time.Time `json:"seen,omitempty"`
 	LastPollAt  *time.Time           `json:"lastPollAt,omitempty"`
@@ -36,7 +36,7 @@ const (
 const stateVersion = 1
 
 func LoadState(path string) (*State, error) {
-	st := &State{Version: stateVersion, Watchers: map[string]*WatcherState{}}
+	st := &State{Version: stateVersion, Streams: map[string]*StreamState{}}
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return st, nil
@@ -44,30 +44,36 @@ func LoadState(path string) (*State, error) {
 	if err != nil {
 		return nil, err
 	}
+	var former struct {
+		Streams map[string]*StreamState `json:"watchers"`
+	}
 	if err := json.Unmarshal(b, st); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	if len(st.Streams) == 0 && json.Unmarshal(b, &former) == nil && former.Streams != nil {
+		st.Streams = former.Streams
 	}
 	if st.Version != stateVersion {
 		return nil, fmt.Errorf("%s: unknown state version %d", path, st.Version)
 	}
-	if st.Watchers == nil {
-		st.Watchers = map[string]*WatcherState{}
+	if st.Streams == nil {
+		st.Streams = map[string]*StreamState{}
 	}
 	return st, nil
 }
 
 func (st *State) Save(path string) error { return atomicfile.WriteJSON(path, st) }
 
-func (st *State) Of(name string) *WatcherState {
-	w := st.Watchers[name]
+func (st *State) Of(name string) *StreamState {
+	w := st.Streams[name]
 	if w == nil {
-		w = &WatcherState{}
-		st.Watchers[name] = w
+		w = &StreamState{}
+		st.Streams[name] = w
 	}
 	return w
 }
 
-func (w *WatcherState) New(events []occurrence.Observed, now time.Time) []occurrence.Observed {
+func (w *StreamState) New(events []occurrence.Observed, now time.Time) []occurrence.Observed {
 	if w.Seen == nil {
 		w.Seen = map[string]time.Time{}
 	}
@@ -101,9 +107,9 @@ func (w *WatcherState) New(events []occurrence.Observed, now time.Time) []occurr
 	return fresh
 }
 
-func (w *WatcherState) Failed(err error, now time.Time) {
+func (w *StreamState) Failed(err error, now time.Time) {
 	at := now
 	w.Error, w.ErrorAt = err.Error(), &at
 }
 
-func (w *WatcherState) Worked() { w.Error, w.ErrorAt = "", nil }
+func (w *StreamState) Worked() { w.Error, w.ErrorAt = "", nil }

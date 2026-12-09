@@ -10,17 +10,17 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
-	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-func TestTurningAHookOnTrustsItsWatcher(t *testing.T) {
+func TestTurningAHookOnTrustsItsStream(t *testing.T) {
 	a, _ := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	cfg := a.Layout.Config()
-	watcher := hookFiles(t, watchers.DescriptionFile, "description: Calendar\nexecutable: ./watch\nmode: poll\ninterval: 30s\n"+
+	stream := hookFiles(t, streams.DescriptionFile, "description: Calendar\nexecutable: ./watch\nmode: poll\ninterval: 30s\n"+
 		"args: [--soon]\nsecrets:\n  - name: turnon-cal-token\n", "watch", "true\n")
-	program := hookFiles(t, hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: turnon-cal, type: meeting.started}\n",
+	program := hookFiles(t, hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: turnon-cal, type: meeting.started}\n",
 		"act", "cat\n")
-	cliJSON[WatcherChange](t, cfg, "watchers", "add", "turnon-cal", "--from", watcher)
+	cliJSON[StreamChange](t, cfg, "streams", "add", "turnon-cal", "--from", stream)
 	cliJSON[HookChange](t, cfg, "hooks", "add", "turnon-meet", "--from", program)
 
 	list := cliJSON[[]HookInfo](t, cfg, "hooks", "list")
@@ -28,13 +28,13 @@ func TestTurningAHookOnTrustsItsWatcher(t *testing.T) {
 		t.Fatalf("an off, untrusted hook doesn't need turning on: %+v", list)
 	}
 	review := cliJSON[TrustOutput](t, cfg, "hooks", "trust", "turnon-meet", "--check")
-	w := review.Watcher
+	w := review.Stream
 	if w == nil || w.Trusted || w.Untrusted != "not trusted yet" || w.Mode != "poll" || w.Description != "Calendar" ||
 		w.Program == nil || w.Program.Checksum == "" || strings.Join(w.Program.Args, " ") != "--soon" ||
 		len(w.Program.Secrets) != 1 || w.Program.Secrets[0].Stored {
-		t.Fatalf("the review lacks what its watcher runs: %+v %+v", w, w.Program)
+		t.Fatalf("the review lacks what its stream runs: %+v %+v", w, w.Program)
 	}
-	if !slices.Equal(review.SignIns, []engine.SignInNeed{{Name: "turnon-cal", Kind: "watcher"}}) {
+	if !slices.Equal(review.SignIns, []engine.SignInNeed{{Name: "turnon-cal", Kind: "stream"}}) {
 		t.Fatalf("sign-ins: %v", review.SignIns)
 	}
 	if out, _ := cli(t, cfg, "hooks", "trust", "turnon-meet", "--check"); !strings.Contains(out, "trusting the hook trusts it too") ||
@@ -43,26 +43,26 @@ func TestTurningAHookOnTrustsItsWatcher(t *testing.T) {
 	}
 
 	on := cliJSON[TrustOutput](t, cfg, "hooks", "trust", "turnon-meet", "--yes", "--resume")
-	if !on.Trusted || !on.Resumed || on.Watcher == nil || !on.Watcher.Trusted {
-		t.Fatalf("turning it on: %+v %+v", on, on.Watcher)
+	if !on.Trusted || !on.Resumed || on.Stream == nil || !on.Stream.Trusted {
+		t.Fatalf("turning it on: %+v %+v", on, on.Stream)
 	}
-	if got := cliJSON[WatcherDetail](t, cfg, "watchers", "show", "turnon-cal"); !got.Trusted {
-		t.Fatal("its watcher wasn't trusted with it")
+	if got := cliJSON[StreamDetail](t, cfg, "streams", "show", "turnon-cal"); !got.Trusted {
+		t.Fatal("its stream wasn't trusted with it")
 	}
 	if got := cliJSON[[]HookInfo](t, cfg, "hooks", "list"); got[0].TurnOn || strings.Contains(got[0].Problem, "trusted") {
 		t.Fatalf("still needs turning on: %+v", got[0])
 	}
 
-	if _, err := cli(t, cfg, "watchers", "update", "turnon-cal", "--from", hookFiles(t, watchers.DescriptionFile,
+	if _, err := cli(t, cfg, "streams", "update", "turnon-cal", "--from", hookFiles(t, streams.DescriptionFile,
 		"executable: ./watch\nmode: poll\n", "watch", "echo changed\n")); err != nil {
 		t.Fatal(err)
 	}
 	if got := cliJSON[[]HookInfo](t, cfg, "hooks", "list"); !got[0].TurnOn {
-		t.Fatal("a hook whose watcher changed doesn't need turning on")
+		t.Fatal("a hook whose stream changed doesn't need turning on")
 	}
 	changed := cliJSON[TrustOutput](t, cfg, "hooks", "trust", "turnon-meet", "--check")
-	if changed.Watcher.Trusted || len(changed.Watcher.Changes) == 0 || changed.Watcher.Untrusted != "changed since it was trusted" {
-		t.Fatalf("a changed watcher: %+v", changed.Watcher)
+	if changed.Stream.Trusted || len(changed.Stream.Changes) == 0 || changed.Stream.Untrusted != "changed since it was trusted" {
+		t.Fatalf("a changed stream: %+v", changed.Stream)
 	}
 	turnOnStep := func() *engine.SetupStep {
 		for _, st := range cliJSON[engine.SetupOutput](t, cfg, "setup").Steps {
@@ -74,20 +74,20 @@ func TestTurningAHookOnTrustsItsWatcher(t *testing.T) {
 	}
 	if st := turnOnStep(); st == nil || !st.Hook || st.Done || !strings.Contains(st.Status, "isn't trusted") ||
 		!strings.Contains(strings.Join(st.Commands, "\n"), "hooks trust turnon-meet --yes --resume") {
-		t.Fatalf("setup's step for a hook whose watcher changed: %+v", st)
+		t.Fatalf("setup's step for a hook whose stream changed: %+v", st)
 	}
-	if again := cliJSON[TrustOutput](t, cfg, "hooks", "trust", "turnon-meet", "--yes"); !again.Watcher.Trusted {
-		t.Fatalf("trusting a trusted hook left its watcher untrusted: %+v", again.Watcher)
+	if again := cliJSON[TrustOutput](t, cfg, "hooks", "trust", "turnon-meet", "--yes"); !again.Stream.Trusted {
+		t.Fatalf("trusting a trusted hook left its stream untrusted: %+v", again.Stream)
 	}
 	if st := turnOnStep(); st != nil {
 		t.Fatalf("a hook turned on is still a setup step: %+v", st)
 	}
 
-	missing := hookFiles(t, "lonely.prompt", "---\nautonomator.on: {watcher: nowhere}\nautonomator.outcome: {done: I have my brief, nothingToDo: []}\n---\nHi\n", "", "")
+	missing := hookFiles(t, "lonely.prompt", "---\nautonomator.on: {stream: nowhere}\nautonomator.outcome: {done: I have my brief, nothingToDo: []}\n---\nHi\n", "", "")
 	cliJSON[HookChange](t, cfg, "hooks", "add", "turnon-lonely", "--from", missing)
 	lonely := cliJSON[TrustOutput](t, cfg, "hooks", "trust", "turnon-lonely", "--yes", "--resume")
-	if !lonely.Trusted || lonely.Watcher == nil || lonely.Watcher.Trusted || lonely.Watcher.Program != nil {
-		t.Fatalf("a hook with no watcher: %+v %+v", lonely, lonely.Watcher)
+	if !lonely.Trusted || lonely.Stream == nil || lonely.Stream.Trusted || lonely.Stream.Program != nil {
+		t.Fatalf("a hook with no stream: %+v %+v", lonely, lonely.Stream)
 	}
 }
 
@@ -109,7 +109,7 @@ func TestTurningRoutinesOn(t *testing.T) {
 		t.Fatal("a paused, untrusted program doesn't need turning on")
 	}
 	review := cliJSON[TrustOutput](t, cfg, "routines", "trust", "turnon-backup", "--check")
-	if !slices.Equal(review.SignIns, []engine.SignInNeed{{Name: "turnon-backup", Kind: "program"}}) || review.Watcher != nil {
+	if !slices.Equal(review.SignIns, []engine.SignInNeed{{Name: "turnon-backup", Kind: "program"}}) || review.Stream != nil {
 		t.Fatalf("%+v", review)
 	}
 	cliJSON[TrustOutput](t, cfg, "routines", "trust", "turnon-backup", "--yes")
@@ -137,11 +137,11 @@ func TestSetupListsWhatIsntTrustedOnOrOff(t *testing.T) {
 	}
 	waits := func(name string) bool { st := step(name); return st != nil && !st.Done && !st.Optional }
 
-	watcher := hookFiles(t, watchers.DescriptionFile, "executable: ./watch\nmode: poll\n", "watch", "true\n")
-	cliJSON[WatcherChange](t, cfg, "watchers", "add", "setup-replies", "--from", watcher)
-	hook := hookFiles(t, hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: setup-replies}\n", "act", "cat\n")
+	stream := hookFiles(t, streams.DescriptionFile, "executable: ./watch\nmode: poll\n", "watch", "true\n")
+	cliJSON[StreamChange](t, cfg, "streams", "add", "setup-replies", "--from", stream)
+	hook := hookFiles(t, hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: setup-replies}\n", "act", "cat\n")
 	cliJSON[HookChange](t, cfg, "hooks", "add", "setup-notify", "--from", hook)
-	if st := step("setup-notify"); !waits("setup-notify") || !st.Hook || !strings.Contains(st.Status, "its watcher setup-replies isn't trusted") {
+	if st := step("setup-notify"); !waits("setup-notify") || !st.Hook || !strings.Contains(st.Status, "its stream setup-replies isn't trusted") {
 		t.Fatalf("a hook added off and untrusted: %+v", st)
 	}
 	cliJSON[TrustOutput](t, cfg, "hooks", "trust", "setup-notify", "--yes", "--resume")
@@ -149,12 +149,12 @@ func TestSetupListsWhatIsntTrustedOnOrOff(t *testing.T) {
 	if st := step("setup-notify"); st != nil {
 		t.Fatalf("a trusted, paused hook is a setup step: %+v", st)
 	}
-	if _, err := cli(t, cfg, "watchers", "update", "setup-replies", "--from", hookFiles(t, watchers.DescriptionFile,
+	if _, err := cli(t, cfg, "streams", "update", "setup-replies", "--from", hookFiles(t, streams.DescriptionFile,
 		"executable: ./watch\nmode: poll\n", "watch", "echo changed\n")); err != nil {
 		t.Fatal(err)
 	}
 	if st := step("setup-notify"); !waits("setup-notify") || strings.Contains(st.Status, "it isn't trusted") {
-		t.Fatalf("a paused hook whose watcher changed: %+v", st)
+		t.Fatalf("a paused hook whose stream changed: %+v", st)
 	}
 
 	desc := programSource(t, "executable: ./prog\nwrites: false\nschedule: \"0 9 * * *\"\n", "true\n")

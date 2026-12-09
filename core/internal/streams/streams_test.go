@@ -1,6 +1,6 @@
 //go:build unix
 
-package watchers
+package streams
 
 import (
 	"context"
@@ -15,7 +15,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 )
 
-func script(t *testing.T, desc, body string) Watcher {
+func script(t *testing.T, desc, body string) Stream {
 	t.Helper()
 	src := t.TempDir()
 	if err := os.WriteFile(filepath.Join(src, "watch"), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
@@ -25,14 +25,14 @@ func script(t *testing.T, desc, body string) Watcher {
 	if err := os.WriteFile(path, []byte(desc), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	w, err := In(filepath.Join(t.TempDir(), "watchers")).Add("cal", path, false)
+	w, err := In(filepath.Join(t.TempDir(), "streams")).Add("cal", path, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return w
 }
 
-func invocation(t *testing.T, w Watcher) programs.Invocation {
+func invocation(t *testing.T, w Stream) programs.Invocation {
 	return programs.Invocation{Executable: w.Program.Executable, Dir: t.TempDir(), Env: programs.Environment(t.TempDir(), nil)}
 }
 
@@ -41,7 +41,7 @@ func TestParse(t *testing.T) {
 		"executable: ./w\n",
 		"executable: ./w\nmode: often\n",
 		"executable: ./w\nmode: poll\ninterval: 1s\n",
-		"executable: ./w\nmode: stream\ninterval: 1m\n",
+		"executable: ./w\nmode: live\ninterval: 1m\n",
 		"executable: ./w\nmode: poll\nwrites: true\n",
 		"mode: poll\n",
 		"executable: ./w\nmode: poll\nname: other\n",
@@ -56,9 +56,12 @@ func TestParse(t *testing.T) {
 	if err != nil || w.Interval != 10*time.Second || w.Timeout != DefaultTimeout || w.Program.Secrets[0].Env != "CAL_TOKEN" || w.Program.Writes {
 		t.Fatalf("%+v %v", w, err)
 	}
-	w, err = Parse("keys", "executable: ./w\nmode: stream\npermissions: [input-monitoring]\n")
+	w, err = Parse("keys", "executable: ./w\nmode: live\npermissions: [input-monitoring]\n")
 	if err != nil || len(w.Program.Permissions) != 1 || w.Program.Permissions[0] != "input-monitoring" {
 		t.Fatalf("its permissions: %+v %v", w.Program.Permissions, err)
+	}
+	if w, err = Parse("keys", "executable: ./w\nmode: stream\n"); err != nil || w.Mode != ModeLive {
+		t.Fatalf("stream, live's former name: %+v %v", w, err)
 	}
 }
 
@@ -72,20 +75,20 @@ func TestParseEvents(t *testing.T) {
 		"events:\n  key.end: End\n  key.end: Again\n",
 		"events: {key.end: \"" + strings.Repeat("x", MaxLabel+1) + "\"}\n",
 	} {
-		if _, err := Parse("keys", "executable: ./w\nmode: stream\n"+bad); err == nil {
+		if _, err := Parse("keys", "executable: ./w\nmode: live\n"+bad); err == nil {
 			t.Errorf("parsed %q", bad)
 		}
 	}
-	w, err := Parse("keys", "executable: ./w\nmode: stream\nevents:\n  key.home: Home key pressed\n  key.end: End key pressed\n")
+	w, err := Parse("keys", "executable: ./w\nmode: live\nevents:\n  key.home: Home key pressed\n  key.end: End key pressed\n")
 	if err != nil || !w.Declared() || strings.Join(w.Types(), ",") != "key.home,key.end" {
 		t.Fatalf("%+v %v", w.Events, err)
 	}
 	if l, ok := w.Label("key.end"); !ok || l != "End key pressed" || w.Declares("key.pgup") || !w.Declares("key.home") {
 		t.Fatalf("label %q %v", l, ok)
 	}
-	old, err := Parse("keys", "executable: ./w\nmode: stream\n")
+	old, err := Parse("keys", "executable: ./w\nmode: live\n")
 	if err != nil || old.Declared() || !old.Declares("anything") {
-		t.Fatalf("a watcher declaring nothing: %+v %v", old.Events, err)
+		t.Fatalf("a stream declaring nothing: %+v %v", old.Events, err)
 	}
 }
 
@@ -107,13 +110,13 @@ echo '{"cursor":"c"}'
 		t.Fatalf("its log: %q", log.String())
 	}
 
-	s := script(t, "executable: ./watch\nmode: stream\nevents: {key.end: End key pressed}\n",
+	s := script(t, "executable: ./watch\nmode: live\nevents: {key.end: End key pressed}\n",
 		"echo '{\"id\":\"1\",\"type\":\"key.pgup\"}'\necho '{\"id\":\"2\",\"type\":\"key.end\"}'\n")
 	var got []string
 	log.Reset()
 	inv = invocation(t, s)
 	inv.Log = &log
-	_ = Stream(context.Background(), s, inv, "", func(e occurrence.Observed) { got = append(got, e.ID) }, func(string) {})
+	_ = Live(context.Background(), s, inv, "", func(e occurrence.Observed) { got = append(got, e.ID) }, func(string) {})
 	if strings.Join(got, ",") != "2" || !strings.Contains(log.String(), "dropped its key.pgup events") {
 		t.Fatalf("a stream's: %v %q", got, log.String())
 	}
@@ -144,7 +147,7 @@ func TestParseLine(t *testing.T) {
 
 func TestPoll(t *testing.T) {
 	w := script(t, "executable: ./watch\nmode: poll\n", `
-echo "cursor was [$PA_CURSOR] for $PA_WATCHER" >&2
+echo "cursor was [$PA_CURSOR] for $PA_STREAM" >&2
 if [ "$PA_CURSOR" = "bad" ]; then echo '{"id":"x","type":"t"}'; exit 3; fi
 echo '{"id":"e1","type":"meeting.started","data":{"title":"Standup"}}'
 echo
@@ -158,7 +161,7 @@ echo '{"cursor":"after-e2"}'
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(evs) != 2 || evs[0].ID != "e1" || evs[0].Watcher != "cal" || evs[0].Data["title"] != "Standup" || cursor != "after-e2" {
+	if len(evs) != 2 || evs[0].ID != "e1" || evs[0].Stream != "cal" || evs[0].Data["title"] != "Standup" || cursor != "after-e2" {
 		t.Fatalf("%+v %q", evs, cursor)
 	}
 	if !strings.Contains(log.String(), "cursor was [start] for cal") {
@@ -180,7 +183,7 @@ echo '{"cursor":"after-e2"}'
 }
 
 func TestStream(t *testing.T) {
-	w := script(t, "executable: ./watch\nmode: stream\n", `
+	w := script(t, "executable: ./watch\nmode: live\n", `
 echo '{"id":"s1","type":"email.received"}'
 echo 'junk'
 echo '{"cursor":"c1"}'
@@ -192,9 +195,9 @@ printf '{"id":"s2","type":"email.received"}'
 	var log strings.Builder
 	inv := invocation(t, w)
 	inv.Log = &log
-	err := Stream(context.Background(), w, inv, "", func(e occurrence.Observed) {
+	err := Live(context.Background(), w, inv, "", func(e occurrence.Observed) {
 		mu.Lock()
-		got = append(got, e.ID+"@"+e.Watcher)
+		got = append(got, e.ID+"@"+e.Stream)
 		mu.Unlock()
 	}, func(c string) { cursor = c })
 	if err != nil {
@@ -204,12 +207,12 @@ printf '{"id":"s2","type":"email.received"}'
 		t.Fatalf("%v %q %q", got, cursor, log.String())
 	}
 
-	long := script(t, "executable: ./watch\nmode: stream\n", "echo '{\"id\":\"a\",\"type\":\"t\"}'\nexec sleep 30\n")
+	long := script(t, "executable: ./watch\nmode: live\n", "echo '{\"id\":\"a\",\"type\":\"t\"}'\nexec sleep 30\n")
 	ctx, cancel := context.WithCancel(context.Background())
 	first := make(chan struct{})
 	done := make(chan error, 1)
 	go func() {
-		done <- Stream(ctx, long, invocation(t, long), "", func(occurrence.Observed) { close(first) }, func(string) {})
+		done <- Live(ctx, long, invocation(t, long), "", func(occurrence.Observed) { close(first) }, func(string) {})
 	}()
 	select {
 	case <-first:
@@ -228,7 +231,7 @@ printf '{"id":"s2","type":"email.received"}'
 }
 
 func TestStateAcrossRestarts(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "watcher-state.json")
+	path := filepath.Join(t.TempDir(), "stream-state.json")
 	now := time.Now()
 	st, err := LoadState(path)
 	if err != nil {

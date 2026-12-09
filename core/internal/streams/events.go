@@ -1,4 +1,4 @@
-package watchers
+package streams
 
 import (
 	"bytes"
@@ -18,8 +18,9 @@ import (
 )
 
 const (
-	CursorEnv = "PA_CURSOR"
-	NameEnv   = "PA_WATCHER"
+	CursorEnv     = "PA_CURSOR"
+	NameEnv       = "PA_STREAM"
+	FormerNameEnv = "PA_WATCHER"
 )
 
 const (
@@ -105,11 +106,11 @@ func ParseEvent(raw []byte, now time.Time) (occurrence.Observed, error) {
 	return *ev, nil
 }
 
-func Poll(ctx context.Context, w Watcher, inv programs.Invocation, cursor string) ([]occurrence.Observed, string, error) {
+func Poll(ctx context.Context, w Stream, inv programs.Invocation, cursor string) ([]occurrence.Observed, string, error) {
 	ctx, cancel := context.WithTimeout(ctx, w.Timeout)
 	defer cancel()
 	out := &limited{max: MaxPollOutput}
-	inv.Env = append(inv.Env, CursorEnv+"="+cursor, NameEnv+"="+w.Name)
+	inv.Env = append(inv.Env, CursorEnv+"="+cursor, NameEnv+"="+w.Name, FormerNameEnv+"="+w.Name)
 	inv.Stdout = out
 	_, err := programs.Exec(ctx, inv)
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
@@ -134,14 +135,14 @@ func Poll(ctx context.Context, w Watcher, inv programs.Invocation, cursor string
 			next = *c
 		}
 		if ev != nil && undeclared.keep(*ev) {
-			ev.Watcher = w.Name
+			ev.Stream = w.Name
 			events = append(events, *ev)
 		}
 	}
 	return events, next, nil
 }
 
-func Stream(ctx context.Context, w Watcher, inv programs.Invocation, cursor string, event func(occurrence.Observed), setCursor func(string)) error {
+func Live(ctx context.Context, w Stream, inv programs.Invocation, cursor string, event func(occurrence.Observed), setCursor func(string)) error {
 	undeclared := undeclared{w: w, log: inv.Log}
 	lw := &lineWriter{fn: func(raw []byte) {
 		ev, c, err := ParseLine(raw, time.Now())
@@ -153,11 +154,11 @@ func Stream(ctx context.Context, w Watcher, inv programs.Invocation, cursor stri
 		case c != nil:
 			setCursor(*c)
 		case ev != nil && undeclared.keep(*ev):
-			ev.Watcher = w.Name
+			ev.Stream = w.Name
 			event(*ev)
 		}
 	}, log: inv.Log}
-	inv.Env = append(inv.Env, CursorEnv+"="+cursor, NameEnv+"="+w.Name)
+	inv.Env = append(inv.Env, CursorEnv+"="+cursor, NameEnv+"="+w.Name, FormerNameEnv+"="+w.Name)
 	inv.Stdout = lw
 	_, err := programs.Exec(ctx, inv)
 	lw.flush()
@@ -168,7 +169,7 @@ func Stream(ctx context.Context, w Watcher, inv programs.Invocation, cursor stri
 }
 
 type undeclared struct {
-	w      Watcher
+	w      Stream
 	log    io.Writer
 	logged map[string]bool
 }

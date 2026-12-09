@@ -9,12 +9,12 @@ import (
 )
 
 type On struct {
-	Watcher string `json:"watcher"`
-	Type    string `json:"type,omitempty"`
-	Label   string `json:"label,omitempty"`
+	Stream string `json:"stream"`
+	Type   string `json:"type,omitempty"`
+	Label  string `json:"label,omitempty"`
 }
 
-type WatcherEvent struct {
+type StreamEvent struct {
 	Type  string   `json:"type"`
 	Label string   `json:"label"`
 	Hooks []string `json:"hooks"`
@@ -58,12 +58,12 @@ func (h HookInfo) Can(action string) bool { return slices.Contains(h.Actions, ac
 
 type HookDetail struct {
 	HookInfo
-	Source  string       `json:"source"`
-	Watcher *WatcherInfo `json:"watcher,omitempty"`
-	GapList []Gap        `json:"gapList,omitempty"`
+	Source  string      `json:"source"`
+	Stream  *StreamInfo `json:"stream,omitempty"`
+	GapList []Gap       `json:"gapList,omitempty"`
 }
 
-type WatcherInfo struct {
+type StreamInfo struct {
 	Name        string           `json:"name"`
 	Path        string           `json:"path"`
 	Description string           `json:"description,omitempty"`
@@ -84,40 +84,40 @@ type WatcherInfo struct {
 	Error       string           `json:"error,omitempty"`
 	ErrorAt     *time.Time       `json:"errorAt,omitempty"`
 	Permissions []PermissionNeed `json:"permissions,omitempty"`
-	Events      []WatcherEvent   `json:"events,omitempty"`
+	Events      []StreamEvent    `json:"events,omitempty"`
 	Hint        string           `json:"hint,omitempty"`
 	Remote      string           `json:"remote,omitempty"`
 	RemoteState string           `json:"remoteState,omitempty"`
 	Actions     []string         `json:"actions,omitempty"`
 }
 
-func (w WatcherInfo) Can(action string) bool { return slices.Contains(w.Actions, action) }
+func (w StreamInfo) Can(action string) bool { return slices.Contains(w.Actions, action) }
 
-type WatcherDetail struct {
-	WatcherInfo
+type StreamDetail struct {
+	StreamInfo
 	Source string `json:"source"`
 }
 
-func (w WatcherInfo) Program() ProgramInfo {
+func (w StreamInfo) Program() ProgramInfo {
 	return ProgramInfo{Executable: w.Executable, Checksum: w.Checksum, Args: w.Args, Secrets: w.Secrets}
 }
 
-type WatcherTrustOutput struct {
-	Watcher     string           `json:"watcher"`
+type StreamTrustOutput struct {
+	Stream      string           `json:"stream"`
 	Mode        string           `json:"mode"`
 	Program     ProgramInfo      `json:"program"`
-	Events      []WatcherEvent   `json:"events,omitempty"`
+	Events      []StreamEvent    `json:"events,omitempty"`
 	Changes     []string         `json:"changes"`
 	Trusted     bool             `json:"trusted"`
 	Permissions []PermissionNeed `json:"permissions,omitempty"`
 }
 
 type Event struct {
-	ID      string         `json:"id"`
-	Type    string         `json:"type"`
-	At      time.Time      `json:"at"`
-	Watcher string         `json:"watcher,omitempty"`
-	Data    map[string]any `json:"data,omitempty"`
+	ID     string         `json:"id"`
+	Type   string         `json:"type"`
+	At     time.Time      `json:"at"`
+	Stream string         `json:"stream,omitempty"`
+	Data   map[string]any `json:"data,omitempty"`
 }
 
 func (e Event) DataText() string {
@@ -197,36 +197,36 @@ func (c CLI) FireHook(name, event string, dryRun bool) (FireOutput, error) {
 	return out, nil
 }
 
-func (c CLI) Watchers() ([]WatcherInfo, error) {
-	var out []WatcherInfo
-	return out, c.call(&out, "watchers", "list")
+func (c CLI) Streams() ([]StreamInfo, error) {
+	var out []StreamInfo
+	return out, c.call(&out, "streams", "list")
 }
 
-func (c CLI) Watcher(name string) (WatcherDetail, error) {
-	var out WatcherDetail
-	return out, c.call(&out, "watchers", "show", name)
+func (c CLI) Stream(name string) (StreamDetail, error) {
+	var out StreamDetail
+	return out, c.call(&out, "streams", "show", name)
 }
 
-func (c CLI) WatcherTrustCheck(name string) (WatcherTrustOutput, error) {
-	var out WatcherTrustOutput
-	return out, c.call(&out, "watchers", "trust", name, "--check")
+func (c CLI) StreamTrustCheck(name string) (StreamTrustOutput, error) {
+	var out StreamTrustOutput
+	return out, c.call(&out, "streams", "trust", name, "--check")
 }
 
-func (c CLI) TrustWatcher(name string) error {
-	var out WatcherTrustOutput
-	return c.call(&out, "watchers", "trust", name, "--yes")
+func (c CLI) TrustStream(name string) error {
+	var out StreamTrustOutput
+	return c.call(&out, "streams", "trust", name, "--yes")
 }
 
-func (c CLI) SetWatcherPaused(name string, paused bool) error {
+func (c CLI) SetStreamPaused(name string, paused bool) error {
 	verb := "resume"
 	if paused {
 		verb = "pause"
 	}
 	var out map[string]any
-	return c.call(&out, "watchers", verb, name)
+	return c.call(&out, "streams", verb, name)
 }
 
-func (c CLI) DeleteWatcher(name string) error {
+func (c CLI) DeleteStream(name string) error {
 	var out map[string]any
-	return c.call(&out, "watchers", "delete", name)
+	return c.call(&out, "streams", "delete", name)
 }
