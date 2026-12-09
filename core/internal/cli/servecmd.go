@@ -109,8 +109,6 @@ func (s *autonomatorServer) serveTools(commands []string) (map[string]cliTool, e
 	return tools, nil
 }
 
-// ServedArgs are the args a request gives each command serve runs, as JSON
-// Schemas: its MCP tool's input, less the flags serve sets or refuses.
 func ServedArgs(root *cobra.Command) (map[string]any, error) {
 	tools, err := (&autonomatorServer{root: root}).serveTools(remote.Commands(false))
 	if err != nil {

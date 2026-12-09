@@ -1,8 +1,5 @@
 import AppKit
 
-/// A routine in the Routines submenu: its health dot and name, and its
-/// summary in the core's words under it, at the menu's fixed width (both
-/// truncate). It highlights like a menu item; a click does `onClick`.
 @MainActor
 final class RoutineMenuView: NSView {
     private static let inset: CGFloat = 14
@@ -14,7 +11,6 @@ final class RoutineMenuView: NSView {
     private let dot = NSView()
     private let onClick: () -> Void
 
-    /// health: the core's verdict (ok, attention, error, none).
     init(name: String, summary: String?, health: String?, onClick: @escaping () -> Void) {
         self.onClick = onClick
         super.init(frame: NSRect(x: 0, y: 0, width: MenuTextView.menuWidth, height: Self.height))

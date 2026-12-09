@@ -8,24 +8,14 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
-// Turning something on (a routine, a program, a hook) is one review and
-// one yes: what it can reach or runs, a hook's watcher with it, and the
-// sign-ins it still needs.
-
-// WatcherReview is a hook's watcher as the hook's review shows it.
 type WatcherReview struct {
-	// Watcher is nil when there's no watcher by that name (Untrusted says so).
 	Watcher   *watchers.Watcher
 	Trusted   bool
 	Untrusted string
-	// Changes since it was last trusted (empty for a first trust).
-	Changes []string
-	// Approval is what trusting it records, while it isn't trusted.
-	Approval *trust.Approval
+	Changes   []string
+	Approval  *trust.Approval
 }
 
-// HookWatcherReview is a hook's watcher in the hook's review: trusting the
-// hook trusts it too while it isn't trusted.
 func (a *App) HookWatcherReview(name string) WatcherReview {
 	var r WatcherReview
 	w, err := a.FindWatcher(name)
@@ -48,15 +38,11 @@ func (a *App) HookWatcherReview(name string) WatcherReview {
 	return r
 }
 
-// SignInNeed is a sign-in still needed: `auth login <name> --kind <kind>`.
 type SignInNeed struct {
 	Name string `json:"name"`
 	Kind string `json:"kind" jsonschema:"enum=remote,enum=local,enum=in-process,enum=api-key,enum=token,enum=program,enum=hook,enum=watcher"`
 }
 
-// SignInsNeeded are the sign-ins x still needs before it works: its
-// servers', its own secrets' (a program's or a hook's), and its hook's
-// watcher's.
 func (a *App) SignInsNeeded(x *Hook) []SignInNeed {
 	wanted := x.signIns()
 	var out []SignInNeed
@@ -69,9 +55,6 @@ func (a *App) SignInsNeeded(x *Hook) []SignInNeed {
 	return out
 }
 
-// NeedsTurnOn is whether turning x on (trusting it, with a hook's watcher,
-// and resuming it) has something to do: it isn't trusted; it's paused with
-// a schedule; or (a hook) it's off, or its watcher isn't trusted.
 func (a *App) NeedsTurnOn(x *Hook) bool {
 	if why, err := a.Untrusted(x); err != nil || why != "" {
 		return true
@@ -80,9 +63,6 @@ func (a *App) NeedsTurnOn(x *Hook) bool {
 	return err != nil || x.needsTurnOn(a, c)
 }
 
-// TrustWith records what a review showed as trusted, in one write: x's
-// approval (nil: it's trusted already) and its hook's watcher's, while that
-// isn't trusted.
 func (a *App) TrustWith(name string, approval *trust.Approval, watcher *WatcherReview) error {
 	approve := map[string]trust.Approval{}
 	if approval != nil {

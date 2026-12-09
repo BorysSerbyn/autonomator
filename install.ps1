@@ -1,38 +1,11 @@
-# Installs the app (NAME below) on Windows from its latest release, then
-# offers first-run setup (templates, model backend, sign-ins). Experimental:
-# Windows 10 1809 or later and 11, amd64 (arm64 Windows runs it emulated);
-# unsigned, so Smart App Control, where it's on, blocks it.
-#
-#   irm https://github.com/<REPO>/releases/latest/download/install.ps1 | iex
-#   & ([scriptblock]::Create((irm <that URL>))) --yes        with options
-#   .\install.ps1 [options]                                  from a checkout
-#
-# Options (as install.sh's):
-#   --version <vX.Y.Z>   install that release instead of the latest
-#   --from <archive>     install a local artifact (verified against a
-#                        SHA256SUMS next to it when there is one)
-#   --yes                ask nothing; the model backend and the rest of
-#                        setup are left to `<COMMAND> setup`
-#   --files-only         only files: no login items, PATH or Credential
-#                        Manager (tests)
-# Environment: INSTALL_DIR (see scripts/install-app.ps1).
-#
-# It downloads the artifact itself (so no browser marks it as downloaded),
-# checks it against the release's SHA256SUMS, unpacks it, clears any mark of
-# the web (Unblock-File), and runs the artifact's own installer
-# (install-app.ps1), the one `<COMMAND> update` runs.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2
 
-# Native <script block>: runs a program, its stderr not an error to stop on
-# (Windows PowerShell makes each line of a native command's redirected stderr
-# one); what it prints to stdout, as text.
 function Native([scriptblock]$run) {
     $ErrorActionPreference = 'Continue'
     return (& $run 2>$null | Out-String)
 }
 
-# The app, as install.sh names it (a test keeps the two, and the binary, in step).
 $REPO = 'BorysSerbyn/autonomator'
 $NAME = 'Autonomator'
 $COMMAND = 'autono'
@@ -41,8 +14,6 @@ $PUBLIC = '1'
 $WEB = 'https://github.com'
 
 function Say([string]$msg) { [Console]::Error.WriteLine($msg) }
-# Die: stops with an error (thrown, not exit: under iex, exit would close my
-# PowerShell).
 function Die([string]$msg) { throw "install.ps1: $msg" }
 function Have([string]$cmd) { [bool](Get-Command $cmd -ErrorAction SilentlyContinue) }
 
@@ -50,14 +21,11 @@ function Backend-Chosen([string]$cli) {
     return (Native { & $cli settings get llm.backend --json }) -match '"isDefault":\s*false'
 }
 
-# Latest-Tag: the tag GitHub's latest-release page redirects to.
 function Latest-Tag {
     if (-not $PUBLIC) {
         if (-not (Have gh)) { Die "$REPO's releases are private: install the GitHub CLI (gh) and sign in" }
         return (Native { & gh release view --repo $REPO --json tagName --jq .tagName }).Trim()
     }
-    # A renamed repository first redirects to its new name's latest-release
-    # page: that's followed (a few times at most).
     $url = "$WEB/$REPO/releases/latest"
     for ($hops = 0; ; $hops++) {
         $req = [System.Net.HttpWebRequest]::Create($url)
@@ -79,7 +47,6 @@ function Latest-Tag {
     Die "can't read $NAME's latest release from GitHub (HTTP $code)"
 }
 
-# Download <tag> <file> <dir>: a release file into dir.
 function Download([string]$tag, [string]$file, [string]$dir) {
     if (-not $PUBLIC) {
         & gh release download $tag --repo $REPO --pattern $file --dir $dir
@@ -157,7 +124,6 @@ function Main([string[]]$argv) {
     $installDir = if ($env:INSTALL_DIR) { $env:INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs' }
     $bin = Join-Path (Join-Path $installDir $FOLDER) 'bin'
     $cli = Join-Path $bin "$COMMAND.exe"
-    # This session's PATH too, so the CLI works here at once.
     if (-not (($env:Path -split ';') -contains $bin)) { $env:Path = "$env:Path;$bin" }
     $interactive = -not $yes -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected
     $steps = 'templates, model backend, sign-ins'
@@ -176,7 +142,5 @@ try {
     Main $args
 } catch {
     [Console]::Error.WriteLine($_.Exception.Message)
-    # Run as a file, it fails with a status; under iex, exit would close my
-    # PowerShell, so the message is all.
     if ($MyInvocation.MyCommand.Path) { exit 1 }
 }

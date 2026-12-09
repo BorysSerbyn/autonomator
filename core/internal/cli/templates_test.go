@@ -35,14 +35,13 @@ Look back {{lookback}} in {{channel}}.`), 0o600)
 		var out bytes.Buffer
 		root.SetOut(&out)
 		root.SetErr(&out)
-		root.SetIn(strings.NewReader("")) // not a terminal
+		root.SetIn(strings.NewReader(""))
 		root.SetArgs(append(args, "--config", cfg))
 		err := root.Execute()
 		return out.String(), err
 	}
 	installed := filepath.Join(filepath.Dir(cfg), "routines", "digest.prompt")
 
-	// A required parameter without a value, and no terminal to ask on: nothing is written.
 	if _, err := run("templates", "install", "personal/digest"); err == nil || !strings.Contains(err.Error(), "channel") {
 		t.Fatalf("missing required parameter: %v", err)
 	}
@@ -63,7 +62,6 @@ Look back {{lookback}} in {{channel}}.`), 0o600)
 		t.Fatalf("install under another name: %v\n%s", err, out)
 	}
 
-	// Values are per-routine settings; defaults fill the rest.
 	a, err := loadTest(cfg, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -85,9 +83,6 @@ Look back {{lookback}} in {{channel}}.`), 0o600)
 	}
 }
 
-// A template for some backends only is listed, marked, and not offered by
-// setup on another backend; installing it there is refused, with how to
-// switch; on its backend it installs.
 func TestTemplateBackends(t *testing.T) {
 	tdir := t.TempDir()
 	_ = os.MkdirAll(filepath.Join(tdir, "personal"), 0o700)
@@ -129,9 +124,6 @@ func TestTemplateBackends(t *testing.T) {
 	}
 }
 
-// With no templates (an empty or missing folder), listing shows none,
-// installing says there are none, and setup's optional templates step offers
-// writing a routine instead.
 func TestNoTemplates(t *testing.T) {
 	for name, tdir := range map[string]string{"empty": t.TempDir(), "missing": filepath.Join(t.TempDir(), "missing")} {
 		t.Run(name, func(t *testing.T) {

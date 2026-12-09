@@ -24,54 +24,32 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 )
 
-// LogsOutput is `routines logs --json` and `hooks logs --json`: the zip of a
-// routine's or hook's recent logs, and what's in it, to show before it's
-// shared.
 type LogsOutput struct {
-	// Path is the zip.
-	Path string `json:"path"`
-	// Name is the routine's or hook's.
-	Name string `json:"name"`
-	// Hook is true for a hook's logs.
-	Hook bool `json:"hook,omitempty"`
-	// Runs are the runs in it (history IDs, as `runs show` takes), newest first.
-	Runs []string `json:"runs"`
-	// Files are the zip's files.
-	Files []LogFile `json:"files"`
+	Path  string    `json:"path" desc:"Path is the zip."`
+	Name  string    `json:"name" desc:"Name is the routine's or hook's."`
+	Hook  bool      `json:"hook,omitempty" desc:"Hook is true for a hook's logs."`
+	Runs  []string  "json:\"runs\" desc:\"Runs are the runs in it (history IDs, as `runs show` takes), newest first.\""
+	Files []LogFile `json:"files" desc:"Files are the zip's files."`
 }
 
-// LogFile is one file in a logs zip.
 type LogFile struct {
 	Name  string `json:"name"`
 	Bytes int    `json:"bytes"`
 }
 
-// ReportOutput is `routines report --json` and `hooks report --json`: the
-// bug report's new-issue page, filled in, and the logs to attach to it.
 type ReportOutput struct {
-	// Repo is the GitHub repository (owner/name) the report goes to.
-	Repo string `json:"repo"`
-	// URL is its new-issue page with the title and body filled in: the
-	// reporter files it from their own GitHub account.
-	URL   string `json:"url"`
-	Title string `json:"title"`
-	Body  string `json:"body"`
-	// Logs is the zip to drag onto the issue (--include-logs): GitHub's
-	// new-issue page can't be given a file.
-	Logs *LogsOutput `json:"logs,omitempty"`
-	// Opened is true when the page was opened in the browser (and the logs
-	// shown in the file manager); false with --dry-run or when that failed.
-	Opened bool `json:"opened"`
+	Repo   string      `json:"repo" desc:"Repo is the GitHub repository (owner/name) the report goes to."`
+	URL    string      `json:"url" desc:"URL is its new-issue page with the title and body filled in: the\nreporter files it from their own GitHub account."`
+	Title  string      `json:"title"`
+	Body   string      `json:"body"`
+	Logs   *LogsOutput `json:"logs,omitempty" desc:"Logs is the zip to drag onto the issue (--include-logs): GitHub's\nnew-issue page can't be given a file."`
+	Opened bool        `json:"opened" desc:"Opened is true when the page was opened in the browser (and the logs\nshown in the file manager); false with --dry-run or when that failed."`
 }
 
-// logsDefault is how many runs a logs zip holds unless told otherwise.
 const logsDefault = 5
 
-// issueURLMax keeps a new-issue page's address under what browsers and
-// GitHub take (about 8 KB): the body loses runs, then text, to fit.
 const issueURLMax = 7500
 
-// logOptions are the flags logs and report share: which runs.
 type logOptions struct {
 	runs  int
 	since string
@@ -82,8 +60,6 @@ func (o *logOptions) flags(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&o.since, "since", "", "only runs started after this: a duration back (7d, 12h) or a date (2026-11-17)")
 }
 
-// subject is what logs and report are about: a routine (of either kind) or
-// a hook, by name.
 type subject struct {
 	name string
 	hook bool
@@ -141,7 +117,7 @@ func newLogsCmd(hook bool) *cobra.Command {
 	}
 	o.flags(cmd)
 	cmd.Flags().StringVar(&out, "out", "", "write the zip here (default: the app's reports folder, kept a week)")
-	hideFromMCP(cmd, "out") // a path on my disk isn't a client's business
+	hideFromMCP(cmd, "out")
 	jsonFlag(cmd.Flags(), LogsOutput{})
 	return forwarded(cmd)
 }
@@ -237,8 +213,6 @@ func newReportCmd(hook bool) *cobra.Command {
 	return cmd
 }
 
-// bugReport is a report's issue, its page's address and, with includeLogs,
-// its logs.
 func bugReport(a *engine.App, s subject, o logOptions, title, description string, includeLogs bool, now time.Time) (*ReportOutput, error) {
 	repo := product.BugReports
 	if repo == "" {
@@ -266,7 +240,7 @@ func bugReport(a *engine.App, s subject, o logOptions, title, description string
 			break
 		}
 	}
-	for len(res.URL) > issueURLMax && description != "" { // a description too long to fit: its start
+	for len(res.URL) > issueURLMax && description != "" {
 		r := []rune(description)
 		description = string(r[:len(r)*3/4]) + "…"
 		res.Body = issueBody(c, description, 0, res.Logs)
@@ -280,8 +254,6 @@ func issueURL(repo, title, body string) string {
 	return strings.TrimSuffix(product.ReleaseWeb, "/") + "/" + repo + "/issues/new?" + q.Encode()
 }
 
-// issueBody is the issue's text: what happened, where, and the latest runs
-// (up to runs of them).
 func issueBody(c *collected, description string, runs int, logs *LogsOutput) string {
 	var b strings.Builder
 	if description == "" {
@@ -315,21 +287,15 @@ func issueBody(c *collected, description string, runs int, logs *LogsOutput) str
 	return b.String()
 }
 
-// collected is what a logs zip and a report are made from.
 type collected struct {
-	subject subject
-	now     time.Time
-	// kind is the routine's or hook's kind, in words; empty when it doesn't
-	// load (problem says why).
+	subject                subject
+	now                    time.Time
 	kind, backend, problem string
 	source, sourceName     string
 	runs                   []history.Summary
 	entries                []*history.Entry
 }
 
-// collect finds the subject's latest runs and file. One that doesn't load
-// (broken, or deleted since its runs) is still collected: its runs are why
-// it's reported.
 func collect(a *engine.App, s subject, o logOptions, now time.Time) (*collected, error) {
 	c := &collected{subject: s, now: now}
 	f := history.Filter{Routine: s.name}
@@ -379,7 +345,6 @@ func collect(a *engine.App, s subject, o logOptions, now time.Time) (*collected,
 	return c, nil
 }
 
-// exportLogs writes a subject's logs zip.
 func exportLogs(a *engine.App, s subject, o logOptions, out string, now time.Time) (*LogsOutput, error) {
 	c, err := collect(a, s, o, now)
 	if err != nil {
@@ -388,7 +353,6 @@ func exportLogs(a *engine.App, s subject, o logOptions, out string, now time.Tim
 	return c.write(a, out)
 }
 
-// write writes the zip to out, or the reports folder.
 func (c *collected) write(a *engine.App, out string) (*LogsOutput, error) {
 	out, err := logsPath(a, c.subject, out, c.now)
 	if err != nil {
@@ -424,9 +388,6 @@ func (c *collected) write(a *engine.App, out string) (*LogsOutput, error) {
 
 type namedText struct{ name, text string }
 
-// files are the zip's files, every one scrubbed: about.txt, the subject's
-// file, each run (as `runs show` prints it, and its record), and the logs'
-// lines about it.
 func (c *collected) files(a *engine.App) []namedText {
 	var files []namedText
 	add := func(name, text string) {
@@ -493,13 +454,10 @@ func (c *collected) about() string {
 	return b.String()
 }
 
-// logContext is how far around a run its log lines are kept.
 const logContext = time.Minute
 
-// logLinesMax caps a log's lines in the zip (the latest are kept).
 const logLinesMax = 5000
 
-// since is how far back the logs go: the oldest run's start, else a week.
 func (c *collected) since() time.Time {
 	if n := len(c.runs); n > 0 {
 		return c.runs[n-1].StartedAt.Add(-logContext)
@@ -507,9 +465,6 @@ func (c *collected) since() time.Time {
 	return c.now.AddDate(0, 0, -7)
 }
 
-// logLines keeps a log's lines from during the runs (and a minute around
-// them), and those since naming the subject. A line without a time of its
-// own (a message's next lines) goes with the one before it.
 func (c *collected) logLines(log string, since time.Time) string {
 	var kept []string
 	keep := false
@@ -546,8 +501,6 @@ func (c *collected) duringRun(t time.Time) bool {
 	return false
 }
 
-// lineTime is a log line's time: the scheduler's ("2006-01-02 15:04:05")
-// or Go's log package's ("2006/01/02 15:04:05"), local.
 func lineTime(line string) (time.Time, bool) {
 	if len(line) < 19 {
 		return time.Time{}, false
@@ -560,7 +513,6 @@ func lineTime(line string) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-// scrub is text fit for a report: credentials redacted, the home folder ~.
 func scrub(s string) string {
 	s = llm.Redact(s)
 	if home, err := os.UserHomeDir(); err == nil && len(home) > 1 {

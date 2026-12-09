@@ -1,10 +1,6 @@
 import AutonomatorUICore
 import SwiftUI
 
-/// The Setup window: setup's steps grouped by kind, in the core's order
-/// (templates, model backend, plan usage, Claude Code, routines to fix,
-/// sign-ins, routines to turn on), like the settings' groups. A group is open while any of its steps isn't
-/// done; each step shows where it stands and what does it.
 struct SetupView: View {
     @ObservedObject var model: SetupViewModel
 
@@ -34,7 +30,6 @@ struct SetupView: View {
         .frame(minWidth: 560, idealWidth: 640, minHeight: 420, idealHeight: 680)
     }
 
-    /// The steps by kind, in the order the core lists them.
     private var groups: [SetupGroup] {
         var groups: [SetupGroup] = []
         for step in model.steps {
@@ -73,7 +68,6 @@ struct SetupView: View {
     }
 }
 
-/// The steps of one kind.
 struct SetupGroup {
     typealias Kind = Components.Schemas.SetupStep.stepPayload
     let kind: Kind
@@ -82,11 +76,8 @@ struct SetupGroup {
     var id: String { "group:" + kind.rawValue }
     var allDone: Bool { steps.allSatisfy(\.done) }
 
-    /// Templates, the model backend, plan usage and Claude Code are one step
-    /// each: a row of their own, not a group of one.
     var single: Bool { steps.count == 1 && [.templates, .backend, .usage, .mcp].contains(kind) }
 
-    /// The UI's names for the core's kinds of step.
     var title: String {
         switch kind {
         case .templates: "Templates"
@@ -100,7 +91,6 @@ struct SetupGroup {
         }
     }
 
-    /// How far along it is: "4 of 5 signed in".
     var progress: String {
         let done = steps.filter(\.done).count
         let of = "\(done) of \(steps.count)"
@@ -116,8 +106,6 @@ struct SetupGroup {
     }
 }
 
-/// A group of steps of one kind: a header showing how far along it is (the
-/// whole row opens and closes it), then a row per step.
 struct SetupGroupView: View {
     @ObservedObject var model: SetupViewModel
     let group: SetupGroup
@@ -150,12 +138,9 @@ struct SetupGroupView: View {
     }
 }
 
-/// A step that opens to what it needs: the templates to pick, the backend's
-/// choice, a routine's review before turning it on. Steps not done start open.
 struct SetupStepView: View {
     @ObservedObject var model: SetupViewModel
     let step: SetupStep
-    /// A step of its own (templates, backend), or a row in a group.
     let prominent: Bool
 
     private var id: String { SetupViewModel.id(step) }
@@ -171,7 +156,6 @@ struct SetupStepView: View {
         }
         if open {
             VStack(alignment: .leading, spacing: 12) {
-                // The question is for doing the step; a done one shows its controls only.
                 if let ask = step.ask, !ask.isEmpty, !step.done {
                     Text(ask).fixedSize(horizontal: false, vertical: true)
                 }
@@ -192,9 +176,6 @@ struct SetupStepView: View {
         case .backend:
             BackendPicker(model: model, step: step)
         case .turn_hyphen_on:
-            // What it can reach, then one button: trusting it and running it
-            // on its schedule (the question above says which it needs).
-            // The same review as a window's Turn On…, then its one confirm.
             if let routine = step.subject {
                 TurnOnReview(
                     summary: nil, review: model.reviews[routine], loadError: model.reviewErrors[routine],
@@ -211,7 +192,6 @@ struct SetupStepView: View {
                 }
             }
         case .usage:
-            // The core wraps the user's Claude Code status line to record usage.
             if !step.done {
                 HStack(spacing: 8) {
                     Button("Set Up") { model.setUpUsage(step) }.disabled(model.working.contains(id))
@@ -219,8 +199,6 @@ struct SetupStepView: View {
                 }
             }
         case .mcp:
-            // Done without asking when the window shows it; the button is for
-            // trying again after a failure.
             if !step.done {
                 HStack(spacing: 8) {
                     Button("Connect") { model.connectClaudeCode(step) }.disabled(model.working.contains(id))
@@ -228,20 +206,17 @@ struct SetupStepView: View {
                 }
             }
         case .routine, .sign_hyphen_in, .app:
-            EmptyView()  // rows of their own (SetupStepRow)
+            EmptyView()
         }
     }
 }
 
-/// A step done with one button, right on its row: a sign-in, a routine to
-/// fix (its window shows what's wrong).
 struct SetupStepRow: View {
     @ObservedObject var model: SetupViewModel
     let step: SetupStep
 
     private var id: String { SetupViewModel.id(step) }
 
-    /// What to do outside the app first (a sign-in needing, e.g., a Slack app).
     private var prepare: String? {
         guard !step.done, let text = step.prepare, !text.isEmpty else { return nil }
         return text
@@ -287,7 +262,6 @@ struct SetupStepRow: View {
     }
 }
 
-/// A step's title and the core's status under it; its context menu copies the status.
 struct StepText: View {
     let step: SetupStep
     let prominent: Bool
@@ -307,7 +281,6 @@ struct StepText: View {
     }
 }
 
-/// Done, Optional, or a spinner while the core works on it.
 struct StepTags: View {
     @ObservedObject var model: SetupViewModel
     let step: SetupStep
@@ -323,8 +296,6 @@ struct StepTags: View {
     }
 }
 
-/// Sign In… (or Enter API Key… for the backend), where the step's signIn
-/// says; it waits for the browser.
 struct SignInButton: View {
     @ObservedObject var model: SetupViewModel
     let step: SetupStep
@@ -341,8 +312,6 @@ struct SignInButton: View {
     }
 }
 
-/// A step's mark: a green check when done, else a ring (dashed and grey
-/// when the step is optional).
 struct StepMark: View {
     let done: Bool
     var optional = false
@@ -365,8 +334,6 @@ struct StepMark: View {
     }
 }
 
-/// The templates to install as routines: none chosen at first; a chosen one
-/// shows its parameters (blank ones take the template's default).
 struct TemplatePicker: View {
     @ObservedObject var model: SetupViewModel
     let step: SetupStep
@@ -407,13 +374,10 @@ struct TemplatePicker: View {
     }
 }
 
-/// Which projects the user works on, as chips (none picked at first):
-/// the templates offered follow.
 struct ProjectPicker: View {
     @ObservedObject var model: SetupViewModel
 
     var body: some View {
-        // The step's question asks which projects; the chips answer it.
         VStack(alignment: .leading, spacing: 8) {
             FlowLayout(spacing: 6) {
                 ForEach(model.allProjects, id: \.self) { project in
@@ -490,8 +454,6 @@ struct TemplateRow: View {
     }
 }
 
-/// A template parameter: its name (marked when required), a field showing
-/// its default, its description.
 struct ParamField: View {
     let param: Components.Schemas.Param
     @Binding var text: String
@@ -533,9 +495,6 @@ struct ParamField: View {
     }
 }
 
-/// The model backend: the setting's choices as the core gives them (the
-/// step's question says what each is; the API key, when one is missing, is
-/// the step's sign-in).
 struct BackendPicker: View {
     @ObservedObject var model: SetupViewModel
     let step: SetupStep
@@ -554,8 +513,6 @@ struct BackendPicker: View {
                 .labelsHidden()
                 .fixedSize()
                 .disabled(busy)
-                // What the chosen backend needs set (local: its server and
-                // model), each with the Settings window's control.
                 ForEach(model.backendSettings, id: \.key) { setting in
                     SettingRow(
                         setting: setting, label: setting.key, error: nil,
@@ -566,14 +523,11 @@ struct BackendPicker: View {
                 }
             }
         } else if model.errors[SetupViewModel.id(step)] == nil {
-            ProgressView().controlSize(.small)  // the error shows under the step otherwise
+            ProgressView().controlSize(.small)
         }
     }
 }
 
-/// What to do outside the app before signing in (e.g. creating a Slack app),
-/// as the core words it: its intro, then numbered steps (links open in the
-/// browser). Sign In waits for "I've done this".
 struct PreparationView: View {
     @ObservedObject var model: SetupViewModel
     let step: SetupStep
@@ -622,7 +576,6 @@ struct PreparationView: View {
             RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.accentColor.opacity(0.2)))
     }
 
-    /// The text's lines; "1. …" ones keep their number apart.
     private var lines: [(number: String?, text: String)] {
         text.split(separator: "\n", omittingEmptySubsequences: true).map { raw in
             let line = String(raw)
@@ -633,7 +586,6 @@ struct PreparationView: View {
         }
     }
 
-    /// `code` shows as code, and web addresses (http, https) become links.
     private static func rich(_ text: String) -> AttributedString {
         var result =
             (try? AttributedString(

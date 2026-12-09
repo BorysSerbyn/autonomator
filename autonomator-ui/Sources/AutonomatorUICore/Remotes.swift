@@ -33,21 +33,16 @@ public protocol ActionRow: Actionable {
 extension ActionRow {
     public func shownHealth(_ entry: Components.Schemas.RunStatusRoutine?) -> String? { entry?.health ?? healthName }
     public func shownSummary(_ entry: Components.Schemas.RunStatusRoutine?) -> String? { entry?.summary ?? summaryText }
-    /// Whether its dot pulses: run status's word for mine, its row's for a remote's.
     public func shownRunning(_ entry: Components.Schemas.RunStatusRoutine?) -> Bool {
         (entry?.running ?? running) == true
     }
 }
 
-/// A routine or hook in the menu: its name as the CLI takes it (a remote's
-/// `<remote>:<name>`), its summary and health.
 public struct MenuRow: Equatable, Sendable {
     public let name: String
     public let summary: String?
     public let health: String?
 
-    /// Mine (from run status), then my remotes' rows; nil is the separator
-    /// between them, when there are both.
     public static func list(mine: [Components.Schemas.RunStatusRoutine], theirs: [some ActionRow]) -> [MenuRow?] {
         let local = mine.map { MenuRow(name: $0.name, summary: $0.summary, health: $0.health) }
         let remote = theirs.filter(\.isRemote).map {

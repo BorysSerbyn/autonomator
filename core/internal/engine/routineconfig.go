@@ -10,8 +10,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
-// RunConfig is the settings every routine has, whatever its kind: when it
-// runs, for how long, and how the shared machinery treats its runs.
 type RunConfig struct {
 	Enabled          bool
 	Schedule         string
@@ -26,8 +24,6 @@ type RunConfig struct {
 	Rate             int
 }
 
-// RoutineConfig is an LLM routine's effective settings: its file's autonomator.*
-// values, overridden by settings (routines.<name>.<field>).
 type RoutineConfig struct {
 	RunConfig
 	Effort       string
@@ -37,7 +33,6 @@ type RoutineConfig struct {
 	Params       map[string]any
 }
 
-// RunConfig is the settings x has whatever its kind.
 func (a *App) RunConfig(x *Hook) (RunConfig, error) {
 	vals, err := (settings.Store{Path: a.Layout.Config(), Extra: x.Settings()}).Values()
 	if err != nil {
@@ -46,7 +41,6 @@ func (a *App) RunConfig(x *Hook) (RunConfig, error) {
 	return x.config(a, vals)
 }
 
-// RoutineConfig resolves an LLM routine's effective settings.
 func (a *App) RoutineConfig(r routines.Routine) (RoutineConfig, error) {
 	vals, err := (settings.Store{Path: a.Layout.Config(), Extra: r.Settings()}).Values()
 	if err != nil {

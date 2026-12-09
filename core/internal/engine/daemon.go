@@ -20,39 +20,20 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
-// Daemon timings.
 const (
-	// TickInterval is how often the daemon checks for due routines; a
-	// change to what it runs makes a pass at once (see wake.go).
-	TickInterval = 30 * time.Second
-	// HeartbeatInterval is how often the daemon confirms it's alive in run status.
+	TickInterval      = 30 * time.Second
 	HeartbeatInterval = 10 * time.Second
-	// HeartbeatTTL is how long one heartbeat holds. If the daemon stops (crash,
-	// not running) the status expires, which frontends report as not responding.
-	HeartbeatTTL = time.Minute
-	// GapsRefresh is how often the daemon works out gaps nothing recorded
-	// has changed: occurrences that passed without a run. A run, a dropped
-	// event, a dismissal or a backfill records them at once; a change to a
-	// routine's config or to when it's on, at the next pass.
-	GapsRefresh = 5 * time.Minute
-	// WakeSettle is how long the daemon gives the network to come back after
-	// the computer wakes, before starting runs.
-	WakeSettle = 15 * time.Second
-	// awakePoll is how often a run waiting for the computer to wake fully
-	// (not a maintenance wake) checks again.
-	awakePoll = 15 * time.Second
+	HeartbeatTTL      = time.Minute
+	GapsRefresh       = 5 * time.Minute
+	WakeSettle        = 15 * time.Second
+	awakePoll         = 15 * time.Second
 )
 
-// The daemon's work outside the app's files when it starts (variables for
-// tests, which never run the login shell or read the plan's usage).
 var (
 	saveLoginPath = sysenv.SaveLoginShellPath
 	refreshUsage  = func(ctx context.Context, a *App) error { _, err := a.Usage(ctx, time.Now()); return err }
 )
 
-// Daemon runs routines on their schedules until ctx ends, re-reading config,
-// settings and routine files on every pass: every TickInterval, and at once
-// when woken (Wake). Only one runs at a time (a lock).
 func (a *App) Daemon(ctx context.Context) error {
 	unlock, err := filelock.Lock(a.Layout.DaemonLock(), false)
 	if err != nil {
@@ -196,11 +177,6 @@ func shutdown(ev *events, remotes *remoteKeeper) {
 	logf("daemon stopped")
 }
 
-// untilFullyAwake waits until the computer is awake for work before a
-// scheduled run starts: a Mac in a maintenance wake ("dark wake") sleeps again
-// within seconds, cutting the run off. Once it has waited, it gives the network
-// WakeSettle to come back. The run's staleness is checked after this, so a
-// long wait makes it missed. False when ctx ended first.
 func untilFullyAwake(ctx context.Context, name string) bool {
 	if sysenv.FullyAwake() {
 		return true
@@ -214,7 +190,6 @@ func untilFullyAwake(ctx context.Context, name string) bool {
 	return sleepCtx(ctx, WakeSettle)
 }
 
-// sleepCtx waits for d, or until ctx ends (false).
 func sleepCtx(ctx context.Context, d time.Duration) bool {
 	t := time.NewTimer(d)
 	defer t.Stop()
@@ -226,8 +201,6 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 	}
 }
 
-// heartbeat keeps the run status valid while the daemon is alive. It also
-// re-evaluates health over time (e.g. an occurrence that isn't picked up makes it "error").
 func heartbeat(ctx context.Context, path string) {
 	t := time.NewTicker(HeartbeatInterval)
 	defer t.Stop()
@@ -243,12 +216,6 @@ func heartbeat(ctx context.Context, path string) {
 	}
 }
 
-// SyncStatus records each routine's state in run status (paused or not, its
-// next run, why it can't be scheduled), as the scheduler does on each pass:
-// after a command changes a routine, frontends see it at once, not up to a
-// pass later. Until the scheduler has first recorded what's trusted, it's
-// left to the scheduler. The notifications waiting to be acknowledged are
-// recorded either way.
 func (a *App) SyncStatus(now time.Time) error {
 	waitErr := syncWaiting(a.Layout, now)
 	if _, initialized, err := a.TrustStore().Load(); err != nil || !initialized {
@@ -320,8 +287,6 @@ func (a *App) withGaps(x *Hook, rd Readiness, s runstatus.Setup, checked gapChec
 	return s
 }
 
-// pruneHistory deletes history entries older than history.retention-days,
-// and the notifications the notifications.* settings don't keep.
 func pruneHistory(a *App) {
 	if err := notifications.Prune(a.Layout.Notifications(), notificationKeep(a.Layout), time.Now()); err != nil {
 		logf("notifications: %v", err)
@@ -341,7 +306,6 @@ func logf(format string, args ...any) {
 	fmt.Fprintf(os.Stderr, "%s %s\n", time.Now().Format("2006-01-02 15:04:05"), fmt.Sprintf(format, args...))
 }
 
-// logWriter prefixes a routine's progress lines (tool calls) in the daemon log.
 type logWriter struct{ routine string }
 
 func (w logWriter) Write(p []byte) (int, error) {
@@ -356,9 +320,6 @@ func trimNL(p []byte) []byte {
 	return p
 }
 
-// stopWaiting stops runs still waiting in the dispatcher's queue when a
-// stop request for them comes in (runs already handed over watch for it
-// themselves): they're taken out of the queue and recorded as stopped.
 func stopWaiting(ctx context.Context, a *App, d *dispatch.Dispatcher) {
 	t := time.NewTicker(stopPoll)
 	defer t.Stop()
@@ -371,7 +332,7 @@ func stopWaiting(ctx context.Context, a *App, d *dispatch.Dispatcher) {
 		}
 		entries, err := os.ReadDir(dir)
 		if err != nil {
-			continue // no requests yet
+			continue
 		}
 		for _, e := range entries {
 			name := e.Name()
@@ -391,9 +352,6 @@ func stopWaiting(ctx context.Context, a *App, d *dispatch.Dispatcher) {
 	}
 }
 
-// recordSetup puts the setup steps still to do in run status, so unfinished
-// setup shows (red, with what's left) without frontends asking, and tells me
-// with a notification when there's a step it hasn't told me about.
 func recordSetup(a *App, n *setupNotifier) {
 	left, err := a.SetupLeft()
 	if err != nil {

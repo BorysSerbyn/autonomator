@@ -1,5 +1,3 @@
-// Package api is the api backend: Genkit runs the model loop against a model
-// API at llm.api.url, Anthropic's or any OpenAI-compatible one, with its key.
 package api
 
 import (
@@ -25,9 +23,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-// The api backend's llm.backend value; the protocols it speaks (Anthropic's
-// on its API, AnthropicURL, llm.api.url's default; the OpenAI-compatible one
-// elsewhere); former names of OpenAIProvider it still takes.
 const (
 	APIBackend          = "api"
 	AnthropicProtocol   = "anthropic"
@@ -37,7 +32,6 @@ const (
 	FormerLocalProvider = "openai-compat"
 )
 
-// Protocol is the protocol the api backend speaks to a URL.
 func Protocol(raw string) string {
 	if u, err := url.Parse(raw); err == nil && u.Hostname() == "api.anthropic.com" {
 		return AnthropicProtocol
@@ -45,7 +39,6 @@ func Protocol(raw string) string {
 	return OpenAIProtocol
 }
 
-// Providers are the providers whose models a protocol serves.
 func Providers(protocol string) []string {
 	if protocol == AnthropicProtocol {
 		return []string{llm.AnthropicProvider}
@@ -53,7 +46,6 @@ func Providers(protocol string) []string {
 	return []string{llm.OpenAIProvider, LocalProvider, FormerLocalProvider}
 }
 
-// Model is the model ID a routine's model runs as at serverURL (def: llm.api.model).
 func Model(serverURL, model, def string) (string, error) {
 	provider, id, prefixed := strings.Cut(model, "/")
 	switch {
@@ -70,23 +62,18 @@ func Model(serverURL, model, def string) (string, error) {
 		"(the model it runs there)", model, serverURL, product.Command)
 }
 
-// OpenAIEfforts are the efforts the OpenAI-compatible protocol takes, sent as reasoning_effort (Ollama's values).
 var OpenAIEfforts = []string{"none", "low", "medium", "high"}
 
-// Genkit runs the model loop in-process, on the model API at URL.
 type Genkit struct {
 	URL, APIKey, Model, KeepAlive string
 }
 
-// Name implements Backend.
 func (b *Genkit) Name() string { return APIBackend }
 
-// Server is the model API as an OpenAI-compatible server.
 func (b *Genkit) Server() OpenAICompat {
 	return OpenAICompat{BaseURL: b.URL, APIKey: b.APIKey, KeepAlive: b.KeepAlive}
 }
 
-// Run implements Backend.
 func (b *Genkit) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 	if j.Folder != "" || j.SaveSession || j.SessionID != "" || len(j.BuiltinTools) > 0 {
 		return nil, errors.New("folder, session and builtinTools need an agent CLI backend (llm.backend claude-code or codex)")
@@ -151,7 +138,7 @@ func (b *Genkit) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 	for _, t := range j.Tools {
 		req.Tools = append(req.Tools, t.Name)
 	}
-	if protocol == OpenAIProtocol { // tool errors, bad input included, go back to the model
+	if protocol == OpenAIProtocol {
 		req.Use = append(req.Use, &ai.MiddlewareRef{Name: middleware.SoftToolErrors{}.Name()})
 	}
 	resp, err := genkit.GenerateWithRequest(ctx, g, req, nil, nil)
@@ -175,7 +162,7 @@ func (b *Genkit) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 	}
 	if u != nil {
 		out.InputTokens, out.OutputTokens, out.CachedTokens = u.InputTokens, u.OutputTokens, u.CachedContentTokens
-		if protocol == AnthropicProtocol { // only Anthropic's models have a list price
+		if protocol == AnthropicProtocol {
 			out.Model = req.Model
 			out.CostUSD, out.Priced = apiCost(req.Model, u.InputTokens, u.OutputTokens, u.CachedContentTokens, u.CacheWriteTokens)
 		}
@@ -183,7 +170,6 @@ func (b *Genkit) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 	return out, nil
 }
 
-// withSystemText adds text to the prompt's system message, creating one if needed.
 func withSystemText(msgs []*ai.Message, text string) []*ai.Message {
 	for _, m := range msgs {
 		if m.Role == ai.RoleSystem {
@@ -194,7 +180,6 @@ func withSystemText(msgs []*ai.Message, text string) []*ai.Message {
 	return append([]*ai.Message{ai.NewSystemTextMessage(text)}, msgs...)
 }
 
-// The api backend's settings, and its keys, one per protocol.
 const (
 	URLSetting       = "llm.api.url"
 	ModelSetting     = "llm.api.model"
@@ -204,8 +189,6 @@ const (
 	FormerLocalKey   = "openai-compat-api-key"
 )
 
-// SetupHints are setup's question about the api backend (its URL now), its
-// settings' commands, and the note on its sign-in command.
 func SetupHints(command, now string) (ask string, commands []string, keyNote string) {
 	ask = fmt.Sprintf("\nOn api: is the model API %s%s, or which (another URL speaks the OpenAI-compatible protocol: "+
 		"OpenAI's, or a server such as Ollama)? And on a server other than Anthropic's, which model should routines run on?", now, Note(now))
@@ -216,7 +199,6 @@ func SetupHints(command, now string) (ask string, commands []string, keyNote str
 	}, "   # api only: its key (Anthropic's and hosted APIs need one; Ollama doesn't)"
 }
 
-// KeyOf is the key the api backend reads on protocol.
 func KeyOf(protocol string) llm.Key {
 	if protocol == AnthropicProtocol {
 		return llm.Key{Name: APIBackend, Kind: "api-key", Key: AnthropicKey, Label: "your Anthropic API key", Aliases: []string{"anthropic"}}
@@ -225,7 +207,6 @@ func KeyOf(protocol string) llm.Key {
 		Aliases: []string{LocalProvider, FormerLocalProvider}}
 }
 
-// Note says in words what a model API's URL is, when it's a well-known one.
 func Note(url string) string {
 	switch {
 	case url == settings.OllamaURL:
@@ -241,10 +222,8 @@ type backend struct {
 	env llm.Env
 }
 
-// New is the api backend on e.
 func New(e llm.Env) llm.Backend { return &backend{env: e} }
 
-// Load is the api backend as the settings and the stored key make it.
 func Load(e llm.Env) (Genkit, error) {
 	vals, err := e.Settings()
 	if err != nil {
@@ -265,7 +244,6 @@ func Load(e llm.Env) (Genkit, error) {
 	return g, nil
 }
 
-// server is the API as set up, what keeps it from running, and the fix.
 func (b *backend) server() (g Genkit, p *llm.Problem, signIn string) {
 	g, err := Load(b.env)
 	switch {
@@ -341,7 +319,6 @@ func (b *backend) ReachModel(ctx context.Context, model string) *llm.Problem {
 	return nil
 }
 
-// Usage: runs on Anthropic's API are priced, against the llm.budget.* budgets.
 func (b *backend) Usage() string {
 	if g, err := Load(b.env); err == nil && Protocol(g.URL) == AnthropicProtocol {
 		return usage.KindBudget
@@ -349,8 +326,6 @@ func (b *backend) Usage() string {
 	return usage.KindNone
 }
 
-// Keys: llm.api.url's protocol's key (Anthropic's when unreadable), then
-// the other's, unlisted.
 func (b *backend) Keys() []llm.Key {
 	protocol, other := AnthropicProtocol, OpenAIProtocol
 	if vals, err := b.env.Settings(); err == nil && Protocol(vals.String(URLSetting)) != AnthropicProtocol {
@@ -361,26 +336,18 @@ func (b *backend) Keys() []llm.Key {
 	return []llm.Key{KeyOf(protocol), unlisted}
 }
 
-// price is a model's API list price, in USD per million tokens; cacheRead 0
-// prices cache reads as input (the safe side for budgets).
 type price struct{ in, out, cacheRead float64 }
 
-// cacheWriteFactor is what a 5-minute prompt-cache write costs relative to input.
 const cacheWriteFactor = 1.25
 
-// prices are Anthropic's list prices: a model missing here has no cost, so
-// its runs don't count toward the LLM budgets (the run's log says so).
 var prices = map[string]price{
 	"claude-fable-5-2":  {in: 8, out: 40, cacheRead: 0.20},
 	"claude-fable-5-1":  {in: 10, out: 50, cacheRead: 0.25},
 	"claude-opus-5-5":   {in: 4, out: 20, cacheRead: 0.20},
 	"claude-sonnet-5-5": {in: 2, out: 10, cacheRead: 0.10},
-	// Haiku 5.5's dearer tier over 100K tokens isn't told from run totals.
-	"claude-haiku-5-5": {in: 0.10, out: 0.50},
+	"claude-haiku-5-5":  {in: 0.10, out: 0.50},
 }
 
-// apiCost is a run's cost at list prices (input counts cacheRead and
-// cacheWrite too); ok is false when the model's price isn't known.
 func apiCost(model string, input, output, cacheRead, cacheWrite int) (cost float64, ok bool) {
 	p, ok := prices[strings.TrimPrefix(model, "anthropic/")]
 	if !ok {

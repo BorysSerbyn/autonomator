@@ -5,8 +5,6 @@ import (
 	"testing"
 )
 
-// Each call keeps its result, when it was made, and whether a dry run
-// intercepted it; a failed one its error.
 func TestRecordKeepsResults(t *testing.T) {
 	res, err := run(t, testAgent(1, false, script{call("read", nil), call("post", nil), call("post", nil), report(OutcomeDone)}))
 	if err != nil {
@@ -23,11 +21,9 @@ func TestRecordKeepsResults(t *testing.T) {
 	}
 }
 
-// A result past the per-call cap is clipped and says so; once the run's cap
-// is spent, results are clipped to what's left of it.
 func TestRecordTruncates(t *testing.T) {
 	res := &Result{}
-	big := strings.Repeat("é", CallResultCap) // 2 bytes each: twice the cap
+	big := strings.Repeat("é", CallResultCap)
 	i := res.startCall("read", "chat", nil, false)
 	res.endCall(i, callEnd{result: big})
 	c := res.Calls[i]
@@ -45,13 +41,11 @@ func TestRecordTruncates(t *testing.T) {
 	if !last.Truncated || last.Result != "" || last.ResultSize != CallResultCap {
 		t.Fatalf("past the run's cap: %+v", last)
 	}
-	// Short results still fit nothing once it's spent, and say so.
 	i = res.startCall("read", "chat", nil, false)
 	res.endCall(i, callEnd{result: "ok"})
 	if c := res.Calls[i]; !c.Truncated || c.Result != "" {
 		t.Fatalf("after the cap: %+v", c)
 	}
-	// An error is kept up to the per-call cap, whatever the run's.
 	i = res.startCall("post", "chat", nil, true)
 	res.endCall(i, callEnd{err: "refused: " + strings.Repeat("x", 2*CallResultCap)})
 	if c := res.Calls[i]; !c.Truncated || len(c.Error) != CallResultCap || res.Writes[len(res.Writes)-1].Error != c.Error {
@@ -59,8 +53,6 @@ func TestRecordTruncates(t *testing.T) {
 	}
 }
 
-// What looks like a credential isn't kept: secret-named arguments, token
-// shapes, and key=value pairs, in arguments, results and errors.
 func TestRecordRedacts(t *testing.T) {
 	res := &Result{}
 	args := map[string]any{"text": "use Bearer abcdefghijklmnopqrstuvwxyz", "api_key": "k-123",
@@ -77,7 +69,6 @@ func TestRecordRedacts(t *testing.T) {
 	if strings.Contains(c.Result, "ya29") || strings.Contains(c.Result, "sk-ant") || !strings.Contains(c.Result, `"ok": true`) {
 		t.Fatalf("result: %s", c.Result)
 	}
-	// The tool itself got the arguments as they were.
 	if args["api_key"] != "k-123" || args["nested"].(map[string]any)["password"] != "hunter22" {
 		t.Fatalf("the call's own arguments were changed: %+v", args)
 	}

@@ -14,8 +14,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 )
 
-// programSource writes a program's description file and script; it returns
-// the description file's path.
 func programSource(t *testing.T, desc, body string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -29,16 +27,12 @@ func programSource(t *testing.T, desc, body string) string {
 	return path
 }
 
-// A program, from adding it to deleting it, through the commands every
-// routine has: neither kind is the default (a list has both, create takes
-// the kind its file is), and a name finds either kind.
 func TestProgramCommands(t *testing.T) {
 	a, _ := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	cfg := a.Layout.Config()
 	desc := programSource(t, "description: Backs up my notes\nexecutable: ./prog\nwrites: true\nschedule: \"0 9 * * *\"\n"+
 		"secrets:\n  - name: api-token\n", "echo \"args: $*\"\necho 'Copied 3 files' > \"$PA_RESULT\"\n")
 
-	// Adding: from the description file's path only.
 	if out, err := cli(t, cfg, "routines", "create", "backup", "--kind", "program", "--source", "executable: ./prog"); err == nil {
 		t.Fatalf("added a program from --source: %s", out)
 	}
@@ -55,7 +49,6 @@ func TestProgramCommands(t *testing.T) {
 	if added.Kind != "program" || added.Enabled == nil || *added.Enabled {
 		t.Fatalf("%+v", added)
 	}
-	// Names are unique across kinds.
 	if out, err := cli(t, cfg, "routines", "create", "backup", "--source", "Go."); err == nil || !strings.Contains(out, "already exists") {
 		t.Fatalf("an LLM routine took a program's name: %v %s", err, out)
 	}
@@ -63,7 +56,6 @@ func TestProgramCommands(t *testing.T) {
 		t.Fatalf("a program took a routine's name: %v %s", err, out)
 	}
 
-	// Listing: both kinds unless one is named.
 	names := func(args ...string) string {
 		t.Helper()
 		rows := cliJSON[[]RoutineInfo](t, cfg, append([]string{"routines", "list"}, args...)...)
@@ -82,7 +74,7 @@ func TestProgramCommands(t *testing.T) {
 	if got := names("--kind", "program"); got != "backup:program" {
 		t.Fatalf("programs: %s", got)
 	}
-	if got := names("--kind", "all"); got != "backup:program standup:" { // as older cores ask
+	if got := names("--kind", "all"); got != "backup:program standup:" {
 		t.Fatalf("all: %s", got)
 	}
 	if _, err := cli(t, cfg, "routines", "list", "--kind", "robot"); err == nil {
@@ -99,7 +91,6 @@ func TestProgramCommands(t *testing.T) {
 		t.Fatalf("%+v %+v", show, show.Program)
 	}
 
-	// LLM-only commands say what it is.
 	if out, err := cli(t, cfg, "memory", "list", "--routine", "backup"); err == nil || !strings.Contains(out, "backup is a program") {
 		t.Fatalf("memories of a program: %v %s", err, out)
 	}
@@ -110,7 +101,6 @@ func TestProgramCommands(t *testing.T) {
 		t.Fatalf("a program's own setting: %v", err)
 	}
 
-	// Setup asks to turn it on, and to sign in to it (its secret).
 	steps := map[string]engine.SetupStep{}
 	for _, st := range cliJSON[engine.SetupOutput](t, cfg, "setup").Steps {
 		steps[st.Step+" "+st.Subject] = st
@@ -122,7 +112,6 @@ func TestProgramCommands(t *testing.T) {
 		t.Fatalf("sign-in step: %+v", st)
 	}
 
-	// Trust: reviewed, then given; it runs only once trusted, dry runs too.
 	if out, err := cli(t, cfg, "run", "backup", "--dry-run"); err == nil || !strings.Contains(out, "not trusted") {
 		t.Fatalf("an untrusted program's dry run: %v %s", err, out)
 	}
@@ -134,7 +123,6 @@ func TestProgramCommands(t *testing.T) {
 		t.Fatalf("trust: %v %s", err, out)
 	}
 
-	// Running: a secret it needs is a sign-in.
 	if _, err := cli(t, cfg, "run", "backup"); err == nil {
 		t.Fatal("ran without its secret")
 	}
@@ -157,7 +145,6 @@ func TestProgramCommands(t *testing.T) {
 		t.Fatalf("pause: %v %s", err, out)
 	}
 
-	// Deleting forgets its secrets, settings and trust.
 	if out, err := cli(t, cfg, "routines", "delete", "backup"); err != nil {
 		t.Fatalf("delete: %v %s", err, out)
 	}
@@ -169,8 +156,6 @@ func TestProgramCommands(t *testing.T) {
 	}
 }
 
-// Through the MCP server Claude may list, run and stop programs, but not add
-// or trust one.
 func TestProgramsOverMCP(t *testing.T) {
 	tools := toolMap(testServer(t, false))
 	create := tools["routines_create"].tool.InputSchema.(map[string]any)["properties"].(map[string]any)
@@ -189,7 +174,6 @@ func TestProgramsOverMCP(t *testing.T) {
 	if _, ok := tools["routines_trust"]; ok {
 		t.Error("trusting is served over MCP")
 	}
-	// What a client's source comes as (stdin) can't add or update a program.
 	argv, _, _ := tools["routines_update"].argv("/c.yaml", map[string]any{"routine": "backup", "source": "executable: ./x"})
 	if !strings.Contains(strings.Join(argv, " "), "--from=-") {
 		t.Fatalf("update's source isn't stdin: %v", argv)

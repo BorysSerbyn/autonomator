@@ -6,7 +6,7 @@ import (
 )
 
 func TestPlanLimitError(t *testing.T) {
-	now := time.Date(2026, 11, 20, 14, 0, 0, 0, time.Local) // a Friday
+	now := time.Date(2026, 11, 20, 14, 0, 0, 0, time.Local)
 	for msg, want := range map[string]time.Time{
 		"You've hit your session limit · resets 3:45pm":     time.Date(2026, 11, 20, 15, 45, 0, 0, time.Local),
 		"You've hit your session limit · resets 9am":        time.Date(2026, 11, 21, 9, 0, 0, 0, time.Local),

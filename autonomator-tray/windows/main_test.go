@@ -15,8 +15,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/windows/internal/ui"
 )
 
-// The arguments name one window: a kind, and a routine's name for a
-// routine's window; anything else is refused.
 func TestTheArgumentsNameAWindow(t *testing.T) {
 	for _, c := range []struct {
 		args []string
@@ -53,8 +51,6 @@ func TestTheArgumentsNameAWindow(t *testing.T) {
 	}
 }
 
-// A windows app from before replacing hands the open window its screen's
-// arguments as one line of JSON: the window still shows that screen.
 func TestAnOlderStartHandsItsScreenToTheWindow(t *testing.T) {
 	for _, args := range [][]string{
 		{"setup"}, {"routine", "my report"}, {"hook", "open-meet", "review"}, {"routine", "standup", "run", "r-42"}, {"routine", "standup", "gaps"},
@@ -72,9 +68,6 @@ func TestAnOlderStartHandsItsScreenToTheWindow(t *testing.T) {
 	}
 }
 
-// A reason about a watcher (one wrong for every hook on it), chosen in the
-// tray's menu, starts this app for the watcher's screen, which the window
-// opens on that watcher, under Hooks.
 func TestAReasonAboutAWatcherOpensItsWindow(t *testing.T) {
 	line := `{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"error",` +
 		`"busy":false,"routines":[],"hooks":[{"name":"home-joke","enabled":true,"health":"error"},{"name":"say-hi","enabled":true,"health":"error"}],` +

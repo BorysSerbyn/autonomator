@@ -29,8 +29,6 @@ func meeting(id string) watchers.Event {
 		Data: map[string]any{"title": "Standup", "link": "https://meet.google.com/abc"}}
 }
 
-// A program hook gets its event as JSON on stdin, and what the run is for in
-// its environment; the run is recorded with the event.
 func TestHookProgramGetsTheEvent(t *testing.T) {
 	a, _ := enginetest.Fixture(t, nil, nil)
 	enginetest.AddWatcher(t, a, "cal", calWatcher, "true\n", true)
@@ -62,7 +60,6 @@ func TestHookProgramGetsTheEvent(t *testing.T) {
 	if !e.Hook || e.Trigger != occurrence.Manual || len(e.Events) != 1 || e.Events[0].ID != "m1" || e.Kind != "program" {
 		t.Fatalf("its record: %+v", e)
 	}
-	// A dry run of a program hook needs trust, as a program's does.
 	enginetest.AddHook(t, a, "untrusted", hooks.DescriptionFile,
 		"executable: ./act\nwrites: true\non: {watcher: cal}\n", "cat\n", false)
 	y, _ := a.FindHook("untrusted")
@@ -71,9 +68,6 @@ func TestHookProgramGetsTheEvent(t *testing.T) {
 	}
 }
 
-// An LLM hook's prompt gets the event as inputs, every text from the watcher
-// wrapped as untrusted, and the events added at its end in a block saying
-// they're data: nothing in them can close the wrapping or pass for a role.
 func TestHookPromptGetsDelimitedEvents(t *testing.T) {
 	jobs := make(chan llm.Job, 1)
 	a, _ := enginetest.Fixture(t, nil, nil)
@@ -119,8 +113,6 @@ func TestHookPromptGetsDelimitedEvents(t *testing.T) {
 	}
 }
 
-// Names are unique across routines, programs, hooks and watchers; a hook is
-// never a routine, and a name finds it only where hooks are meant.
 func TestNamesAcrossRoutinesHooksAndWatchers(t *testing.T) {
 	a, _ := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	enginetest.AddProgram(t, a, "backup", "executable: ./prog\nwrites: false\n", "true\n", true)
@@ -154,15 +146,12 @@ func TestNamesAcrossRoutinesHooksAndWatchers(t *testing.T) {
 	}
 }
 
-// Trusting a hook covers its trigger as well as its action; its watcher
-// needs trusting of its own, or the hook can't hear anything.
 func TestHookTrustCoversTriggerAndWatcher(t *testing.T) {
 	a, _ := enginetest.Fixture(t, nil, nil)
 	w := enginetest.AddWatcher(t, a, "cal", calWatcher, "true\n", false)
 	enginetest.AddHook(t, a, "open-meet", hooks.DescriptionFile,
 		"executable: ./act\nwrites: false\non: {watcher: cal, type: meeting.started}\n", "true\n", false)
 	x, _ := a.FindHook("open-meet")
-	// Before trust is first used too, a hook isn't trusted.
 	if why, _, _ := a.TrustProblem(x); why != "not trusted yet" {
 		t.Fatalf("an untrusted hook: %q", why)
 	}
@@ -180,7 +169,6 @@ func TestHookTrustCoversTriggerAndWatcher(t *testing.T) {
 	if rd := a.Assess(x); len(rd.All()) != 0 {
 		t.Fatalf("still a problem: %+v", rd.All())
 	}
-	// A paused watcher is a problem for the hooks listening to it.
 	st := settings.Store{Path: a.Layout.Config(), Extra: settings.WatcherSettings("cal")}
 	if _, err := st.Set("watchers.cal.enabled", "false"); err != nil {
 		t.Fatal(err)
@@ -193,7 +181,6 @@ func TestHookTrustCoversTriggerAndWatcher(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Another event type takes the hook's trust away, saying so.
 	enginetest.UpdateHook(t, a, "open-meet", hooks.DescriptionFile,
 		"executable: ./act\nwrites: false\non: {watcher: cal, type: meeting.ended}\n", "true\n")
 	x, _ = a.FindHook("open-meet")
@@ -207,7 +194,6 @@ func TestHookTrustCoversTriggerAndWatcher(t *testing.T) {
 	if err := a.Trust(x); err != nil {
 		t.Fatal(err)
 	}
-	// Another executable for the watcher takes its trust away.
 	enginetest.UpdateWatcher(t, a, "cal", calWatcher, "echo changed\n")
 	w, _ = a.FindWatcher("cal")
 	if why, _ := a.WatcherUntrusted(w); !strings.Contains(why, "has another executable") {
@@ -215,8 +201,6 @@ func TestHookTrustCoversTriggerAndWatcher(t *testing.T) {
 	}
 }
 
-// An LLM hook added before contracts were required still runs, and its
-// readiness warns it declares none; a program hook needs none.
 func TestOlderHookWithoutContractIsWarnedAbout(t *testing.T) {
 	a, _ := enginetest.Fixture(t, nil, nil)
 	enginetest.AddWatcher(t, a, "cal", calWatcher, "true\n", true)

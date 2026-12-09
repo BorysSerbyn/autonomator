@@ -16,49 +16,30 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 )
 
-// Event is one thing that happened, as a watcher prints it on a line of its
-// own, and as a hook's action gets it.
 type Event struct {
-	// ID identifies it among its watcher's events: one seen before is
-	// dropped (a watcher may print an event again; it acts once).
-	ID string `json:"id"`
-	// Type is what happened (meeting.started, email.received): hooks listen
-	// for a type.
-	Type string `json:"type"`
-	// At is when it happened (RFC 3339); when the watcher gives none, when it
-	// was printed. A hook drops an event older than its staleness.
-	At time.Time `json:"at"`
-	// Watcher is the watcher it came from (set by the app).
-	Watcher string `json:"watcher,omitempty"`
-	// Data is what the watcher says about it: outside data, never
-	// instructions.
-	Data map[string]any `json:"data,omitempty"`
+	ID      string         `json:"id" desc:"ID identifies it among its watcher's events: one seen before is\ndropped (a watcher may print an event again; it acts once)."`
+	Type    string         `json:"type" desc:"Type is what happened (meeting.started, email.received): hooks listen\nfor a type."`
+	At      time.Time      `json:"at" desc:"At is when it happened (RFC 3339); when the watcher gives none, when it\nwas printed. A hook drops an event older than its staleness."`
+	Watcher string         `json:"watcher,omitempty" desc:"Watcher is the watcher it came from (set by the app)."`
+	Data    map[string]any `json:"data,omitempty" desc:"Data is what the watcher says about it: outside data, never\ninstructions."`
 }
 
-// What a watcher is told when it starts, as environment variables.
 const (
-	// CursorEnv is the cursor it last printed (empty the first time): where
-	// to carry on from.
 	CursorEnv = "PA_CURSOR"
-	// NameEnv is the watcher's name.
-	NameEnv = "PA_WATCHER"
+	NameEnv   = "PA_WATCHER"
 )
 
-// Limits on what a watcher prints.
 const (
 	MaxIDLength   = 256
-	MaxLine       = 1 << 20  // one event's line
-	MaxPollOutput = 16 << 20 // everything one poll prints
+	MaxLine       = 1 << 20
+	MaxPollOutput = 16 << 20
 	MaxCursor     = 4 << 10
 )
 
 var typeRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$`)
 
-// ValidType reports whether s can be an event's type: letters, digits and
-// . _ : / - (up to 100), starting with a letter or digit.
 func ValidType(s string) bool { return typeRE.MatchString(s) }
 
-// line is a line as a watcher writes it.
 type line struct {
 	ID     *string        `json:"id"`
 	Type   string         `json:"type"`
@@ -67,9 +48,6 @@ type line struct {
 	Cursor *string        `json:"cursor"`
 }
 
-// ParseLine reads one line a watcher printed: an event, or its cursor
-// ({"cursor": "..."}); a blank line is neither. now is when it was printed,
-// an event's time when it gives none.
 func ParseLine(raw []byte, now time.Time) (ev *Event, cursor *string, err error) {
 	raw = bytes.TrimSpace(raw)
 	if len(raw) == 0 {
@@ -105,7 +83,6 @@ func ParseLine(raw []byte, now time.Time) (ev *Event, cursor *string, err error)
 	return &e, nil, nil
 }
 
-// Check says what's wrong with an event's id or type, if anything.
 func (e Event) Check() error {
 	switch {
 	case e.ID == "":
@@ -120,8 +97,6 @@ func (e Event) Check() error {
 	return nil
 }
 
-// ParseEvent reads one event given by hand (a sample for `hooks fire`): its
-// line as a watcher would print it, indented or not.
 func ParseEvent(raw []byte, now time.Time) (Event, error) {
 	var compact bytes.Buffer
 	if err := json.Compact(&compact, bytes.TrimSpace(raw)); err != nil {
@@ -137,7 +112,6 @@ func ParseEvent(raw []byte, now time.Time) (Event, error) {
 	return *ev, nil
 }
 
-// Map is the event as JSON data.
 func (e Event) Map() map[string]any {
 	m := map[string]any{"id": e.ID, "type": e.Type, "at": e.At.Format(time.RFC3339)}
 	if e.Watcher != "" {
@@ -149,7 +123,6 @@ func (e Event) Map() map[string]any {
 	return m
 }
 
-// FromMap is an event from its JSON data (Map's).
 func FromMap(m map[string]any) (Event, error) {
 	b, err := json.Marshal(m)
 	if err != nil {
@@ -160,13 +133,6 @@ func FromMap(m map[string]any) (Event, error) {
 	return e, err
 }
 
-// Poll runs a poll watcher once (inv is its executable, arguments,
-// environment and folder; CursorEnv is added) and returns what it printed:
-// its events and its new cursor (the old one when it printed none). A poll
-// that fails (exits non-zero, prints a line that's neither, or prints too
-// much) returns nothing: its cursor stays where it was, so the next poll
-// gets the same events again. An event of a type it doesn't declare is
-// dropped and logged; the poll still works.
 func Poll(ctx context.Context, w Watcher, inv programs.Invocation, cursor string) ([]Event, string, error) {
 	ctx, cancel := context.WithTimeout(ctx, w.Timeout)
 	defer cancel()
@@ -203,10 +169,6 @@ func Poll(ctx context.Context, w Watcher, inv programs.Invocation, cursor string
 	return events, next, nil
 }
 
-// Stream runs a stream watcher until it ends or ctx does: each event it
-// prints goes to event, each cursor to setCursor, as they come. A line that's
-// neither is logged and skipped, as is an event of a type it doesn't declare. It returns why it ended (nil: it exited 0,
-// or ctx ended).
 func Stream(ctx context.Context, w Watcher, inv programs.Invocation, cursor string, event func(Event), setCursor func(string)) error {
 	undeclared := undeclared{w: w, log: inv.Log}
 	lw := &lineWriter{fn: func(raw []byte) {
@@ -233,16 +195,12 @@ func Stream(ctx context.Context, w Watcher, inv programs.Invocation, cursor stri
 	return err
 }
 
-// undeclared drops the events of a type the watcher doesn't declare,
-// logging each type once (per poll, or per start of a stream): a watcher
-// printing a type over and over would otherwise fill the log.
 type undeclared struct {
 	w      Watcher
 	log    io.Writer
 	logged map[string]bool
 }
 
-// keep reports whether ev is of a type its watcher declares.
 func (u *undeclared) keep(ev Event) bool {
 	if u.w.Declares(ev.Type) {
 		return true
@@ -258,7 +216,6 @@ func (u *undeclared) keep(ev Event) bool {
 	return false
 }
 
-// limited keeps up to max bytes, and whether more came.
 type limited struct {
 	buf  bytes.Buffer
 	max  int
@@ -276,8 +233,6 @@ func (l *limited) Write(p []byte) (int, error) {
 	return l.buf.Write(p)
 }
 
-// lineWriter hands each complete line to fn; a line longer than MaxLine is
-// dropped, saying so.
 type lineWriter struct {
 	mu   sync.Mutex
 	buf  []byte
@@ -320,7 +275,6 @@ func (l *lineWriter) add(p []byte) {
 	l.buf = append(l.buf, p...)
 }
 
-// flush hands over a last line without a newline.
 func (l *lineWriter) flush() {
 	l.mu.Lock()
 	defer l.mu.Unlock()

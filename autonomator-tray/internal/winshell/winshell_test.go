@@ -45,8 +45,6 @@ func TestToastXML(t *testing.T) {
 	}
 }
 
-// A note's text never becomes part of the script that shows it: PowerShell
-// takes ’ (as LLM text often has) for a quote, so it could end a string there.
 func TestToastContentIsntScript(t *testing.T) {
 	hostile := "It’s done’); Start-Process calc; (‘"
 	xml := Toast{Title: hostile, Body: "it's"}.XML("pa", 1)

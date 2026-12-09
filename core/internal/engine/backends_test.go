@@ -18,9 +18,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
-// codexOnPath puts a stand-in codex alone on PATH (it's never run: its
-// version is answered and the sign-in check is replaced), and makes the
-// sign-in check report problem.
 func codexOnPath(t *testing.T, problem string) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -36,7 +33,6 @@ func codexOnPath(t *testing.T, problem string) {
 	t.Cleanup(func() { codex.CodexLoginStatus = orig })
 }
 
-// newBackend is what runs routines on the backend the settings choose.
 func newBackend(a *App) (llm.Runner, error) {
 	b, err := a.Backend()
 	if err != nil {
@@ -55,7 +51,7 @@ func useCodex(t *testing.T, a *App) {
 func TestCodexReady(t *testing.T) {
 	a := testApp(t)
 	useCodex(t, a)
-	_ = os.WriteFile(a.Layout.LoginPath(), []byte(t.TempDir()), 0o600) // a saved login PATH: not looked up again
+	_ = os.WriteFile(a.Layout.LoginPath(), []byte(t.TempDir()), 0o600)
 
 	t.Setenv("PATH", t.TempDir())
 	if b, err := a.BackendReady(); err != nil || !strings.Contains(b.Problem, "Codex isn't installed") || b.SignIn != "" {
@@ -75,7 +71,6 @@ func TestCodexReady(t *testing.T) {
 	}
 }
 
-// withCodexVersion makes the stand-in codex report v ("" fails) for one test.
 func withCodexVersion(t *testing.T, v string) {
 	t.Helper()
 	saved := testCodexVersion
@@ -84,9 +79,6 @@ func withCodexVersion(t *testing.T, v string) {
 	t.Cleanup(func() { undo(); testCodexVersion = saved })
 }
 
-// The installed Codex's version picks its implementation; one too old or
-// one whose --version fails is the backend's problem, before its sign-in is
-// asked, and a run doesn't start on it.
 func TestCodexReadinessByVersion(t *testing.T) {
 	for _, c := range []struct {
 		name, version, problem string
@@ -120,8 +112,6 @@ func TestCodexReadinessByVersion(t *testing.T) {
 	}
 }
 
-// Codex has no usage limit in the app: neither the Claude plan's nor the API
-// budgets apply.
 func TestCodexUsage(t *testing.T) {
 	a := testApp(t)
 	useCodex(t, a)
@@ -136,8 +126,6 @@ func TestCodexUsage(t *testing.T) {
 	}
 }
 
-// Each backend checks builtinTools in its own names: a routine's Claude Code
-// tools are a problem on codex, and Codex's fine.
 func TestBuiltinToolsPerBackend(t *testing.T) {
 	a := testApp(t)
 	dir := a.Layout.Routines()
@@ -181,8 +169,6 @@ func TestBuiltinToolsPerBackend(t *testing.T) {
 	}
 }
 
-// What each backend says it takes (the guide lists it) is what it takes:
-// its model providers, and its built-in tool names.
 func TestBackendVocabulary(t *testing.T) {
 	a := testApp(t)
 	setSetting(t, a, api.ModelSetting, "some-model")

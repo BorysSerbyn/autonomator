@@ -13,11 +13,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
-// Permissions are what the OS must allow before something can work: what
-// plugins, programs, program hooks and watchers declare. The scheduler
-// checks them (macOS answers it as the app) and asks for one on request;
-// these commands show what it recorded, and make the request.
-
 func newPermissionsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "permissions",

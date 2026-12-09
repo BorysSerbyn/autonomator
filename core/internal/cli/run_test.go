@@ -34,7 +34,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-// setup --json lists every step and the commands for each, changing nothing.
 func TestSetupSteps(t *testing.T) {
 	connectClaude(t)
 	a, _ := enginetest.Fixture(t, map[string]string{"old": "queue"}, nil)
@@ -67,7 +66,6 @@ func TestSetupSteps(t *testing.T) {
 		t.Errorf("templates with routines installed: %+v", s)
 	}
 
-	// Untrusted and paused: one step trusts it and turns its schedule on.
 	src := "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.schedule: \"20 9 * * 1-5\"\n---\nGo.\n"
 	if _, err := cli(t, cfg, "routines", "create", "fresh", "--source", src); err != nil {
 		t.Fatal(err)
@@ -89,8 +87,6 @@ func TestSetupSteps(t *testing.T) {
 		t.Errorf("setup --json changed a setting: %s", out)
 	}
 
-	// Trusted but paused, even with no routine on its schedule: paused is my
-	// choice, so resuming it is only offered, and setup is done.
 	if _, err := cli(t, cfg, "routines", "trust", "fresh", "--yes"); err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +98,6 @@ func TestSetupSteps(t *testing.T) {
 	if !got.Done {
 		t.Error("not done with only a paused routine")
 	}
-	// The same command finishes it: trusted already, it only resumes.
 	if out, err := cli(t, cfg, "routines", "trust", "fresh", "--yes", "--resume"); err != nil || !strings.Contains(out, "Resumed fresh") {
 		t.Fatalf("trust --resume: %s %v", out, err)
 	}
@@ -110,7 +105,6 @@ func TestSetupSteps(t *testing.T) {
 		t.Errorf("after turning it on: %+v", m["turn-on fresh"])
 	}
 
-	// Pausing it again doesn't make setup unfinished: run status stays without setup left.
 	if _, err := cli(t, cfg, "routines", "pause", "fresh"); err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +115,6 @@ func TestSetupSteps(t *testing.T) {
 		t.Errorf("run status after pausing: %s %v", s.Health, s.SetupLeft)
 	}
 
-	// A routine whose settings don't resolve is a step to fix; setup still answers.
 	if _, err := cli(t, cfg, "settings", "set", "routines.old.timeout", "1h"); err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +137,6 @@ func TestDevNullIsNoTerminal(t *testing.T) {
 	}
 }
 
-// With no routines installed, setup is done once the backend is ready.
 func TestSetupDoneWithoutRoutines(t *testing.T) {
 	connectClaude(t)
 	a, _ := enginetest.Fixture(t, nil, nil)
@@ -158,7 +150,6 @@ func TestSetupDoneWithoutRoutines(t *testing.T) {
 	}
 }
 
-// stop ends a run, running or still waiting, as stopped (not failed).
 func TestStop(t *testing.T) {
 	gate := make(chan struct{})
 	defer close(gate)
@@ -189,10 +180,6 @@ func TestStop(t *testing.T) {
 	}
 }
 
-// Past the usage limit, a scheduled run is skipped with the reason; a run
-// On a Claude plan, the usage limit is the plan's own usage: past it (from
-// Claude Code's /usage, or a limit a run hit), a scheduled run is skipped; a
-// run started by hand still runs. A single model's weekly limit isn't applied.
 func TestUsageLimitPlan(t *testing.T) {
 	a, set := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
@@ -204,7 +191,7 @@ func TestUsageLimitPlan(t *testing.T) {
 	enginetest.UsePlanUsage(usage.Limit{Kind: "session", Percent: 95, ResetsAt: time.Now().Add(time.Hour)},
 		usage.Limit{Kind: "weekly_all", Percent: 20, ResetsAt: time.Now().Add(72 * time.Hour)},
 		usage.Limit{Kind: "weekly_scoped", Model: "Fable", Percent: 99, ResetsAt: time.Now().Add(72 * time.Hour)})
-	_ = os.Remove(a.Layout.PlanUsage()) // the reading from the first run said nothing; read again
+	_ = os.Remove(a.Layout.PlanUsage())
 	if out, _ := cli(t, cfg, "usage"); !strings.Contains(out, "95%") || !strings.Contains(out, "Scheduled runs don't start") {
 		t.Fatalf("usage:\n%s", out)
 	}
@@ -223,8 +210,6 @@ func TestUsageLimitPlan(t *testing.T) {
 	}
 }
 
-// Past the usage limit, a run an event started (a hook's) is held back
-// like a scheduled one; a catch-up still runs.
 func TestUsageLimitHoldsBackEvents(t *testing.T) {
 	a, set := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	enginetest.UsePlanUsage(usage.Limit{Kind: "session", Percent: 95, ResetsAt: time.Now().Add(time.Hour)})
@@ -239,7 +224,6 @@ func TestUsageLimitHoldsBackEvents(t *testing.T) {
 	}
 }
 
-// A run that hits the plan's limit records it until the limit resets.
 func TestPlanLimitHit(t *testing.T) {
 	a, set := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	resets := time.Now().Add(2 * time.Hour).Truncate(time.Minute)
@@ -260,7 +244,6 @@ func (limitBackend) Name() string { return "limit" }
 
 func (b limitBackend) Run(context.Context, llm.Job) (*llm.Output, error) { return nil, b.err }
 
-// With an API key, the limit is spend against the budgets (api runs only).
 func TestUsageLimitBudget(t *testing.T) {
 	a, set := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
@@ -270,7 +253,6 @@ func TestUsageLimitBudget(t *testing.T) {
 		}
 	}
 	at := time.Now().Add(-time.Hour)
-	// claude-api is api's former name, in older runs; a plan's run never counts.
 	for i, run := range []struct {
 		backend string
 		cost    float64
@@ -294,12 +276,9 @@ func TestUsageLimitBudget(t *testing.T) {
 	}
 }
 
-// While /usage can't be read, setup asks to read the plan's usage from Claude
-// Code's status line; installed, the status line records it and still shows
-// mine. Not a health problem: doctor says nothing about it.
 func TestPlanUsageFallback(t *testing.T) {
 	connectClaude(t)
-	a, _ := enginetest.Fixture(t, nil, nil) // its /usage can't be read
+	a, _ := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
 	if _, err := a.Usage(context.Background(), time.Now()); err != nil {
 		t.Fatal(err)
@@ -318,14 +297,12 @@ func TestPlanUsageFallback(t *testing.T) {
 	if s, done := step(); s.Step == "" || s.Done || done {
 		t.Fatalf("no unfinished plan usage step: %+v (setup done %v)", s, done)
 	}
-	// Run status (the menu) agrees with setup (the setup window) at once: after
-	// `setup --json`, and after `usage` reads the plan's usage again.
 	left := func() []string { s, _ := runstatus.Load(a.Layout.RunStatus()); return s.SetupLeft }
 	if !slices.Contains(left(), "Plan usage") {
 		t.Errorf("run status after setup --json: %v", left())
 	}
 	enginetest.UsePlanUsage(usage.Limit{Kind: "session", Percent: 10, ResetsAt: time.Now().Add(time.Hour)})
-	_ = os.Remove(a.Layout.PlanUsage()) // due for a reading
+	_ = os.Remove(a.Layout.PlanUsage())
 	if _, err := cli(t, cfg, "usage"); err != nil {
 		t.Fatal(err)
 	}
@@ -349,7 +326,6 @@ func TestPlanUsageFallback(t *testing.T) {
 	if s, done := step(); !s.Done || !done {
 		t.Errorf("installed, yet: %+v (setup done %v)", s, done)
 	}
-	// Claude Code runs it: it records the usage and shows my status line.
 	root := NewRoot(nil)
 	var out bytes.Buffer
 	root.SetOut(&out)
@@ -363,8 +339,6 @@ func TestPlanUsageFallback(t *testing.T) {
 	if w := rep.Windows[0]; w.UsedPercent == nil || *w.UsedPercent != 33 || rep.RecordedAt == nil {
 		t.Errorf("not recorded: %+v", rep)
 	}
-	// A Claude Code older than every implementation records nothing, but my
-	// status line still shows.
 	root = NewRoot(nil)
 	out.Reset()
 	root.SetOut(&out)
@@ -384,8 +358,6 @@ func TestPlanUsageFallback(t *testing.T) {
 	}
 }
 
-// A plugin's preparation is shown, and has to be done, before any credential
-// is asked for.
 func TestSignInPrepares(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	p := pluginapi.Plugin{Name: "pt-app", Prepare: "1. Create the app.", InProcess: &pluginapi.InProcess{
@@ -407,7 +379,6 @@ func TestSignInPrepares(t *testing.T) {
 	if err := a.SignIns().Login(context.Background(), "pt-app", "", ui); err != nil {
 		t.Fatal(err)
 	}
-	// Signed in, it isn't shown again.
 	out.Reset()
 	ui = &terminalUI{prompt: &prompt{in: bufio.NewReader(strings.NewReader("other\n")), out: &out}}
 	_ = a.SignIns().Login(context.Background(), "pt-app", "", ui)
@@ -416,7 +387,6 @@ func TestSignInPrepares(t *testing.T) {
 	}
 }
 
-// A command that changes setup updates run status at once.
 func TestSetupStatusRefreshes(t *testing.T) {
 	a, _ := enginetest.Fixture(t, map[string]string{"old": "queue"}, nil)
 	cfg := a.Layout.Config()
@@ -441,8 +411,6 @@ func TestSetupStatusRefreshes(t *testing.T) {
 	}
 }
 
-// A routine turned on (or paused) shows so in run status at once, without
-// waiting for the scheduler's next pass; a read-only command writes nothing.
 func TestRoutineStateAtOnce(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	enginetest.Load(t, cfg)
@@ -481,8 +449,6 @@ func TestRoutineStateAtOnce(t *testing.T) {
 	}
 }
 
-// Recording what setup has left never makes the data folder again: after
-// `uninstall --purge` it's gone, and stays gone.
 func TestSetupStatusNotWithoutData(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "purged", "config.yaml")
 	cmd, _, err := NewRoot(nil).Find([]string{"uninstall"})
@@ -499,9 +465,6 @@ func TestSetupStatusNotWithoutData(t *testing.T) {
 	}
 }
 
-// Interactive setup lists the backends one per line with what each means,
-// takes a number or a name, and asks again for anything else.
-// setupWith runs the interactive setup on cfg, answering with input.
 func setupWith(t *testing.T, cfg, input string, backendOnly bool) string {
 	t.Helper()
 	a := enginetest.Load(t, cfg)
@@ -564,7 +527,6 @@ func TestSetupBackendStep(t *testing.T) {
 	}
 }
 
-// A config that still names claude-api or local runs on api, and says so; the file keeps what it says.
 func TestFormerBackendNames(t *testing.T) {
 	for _, former := range []string{"claude-api", "local"} {
 		cfg := filepath.Join(t.TempDir(), "config.yaml")
@@ -587,9 +549,6 @@ func TestFormerBackendNames(t *testing.T) {
 	}
 }
 
-// Choosing api, setup asks for its URL (Enter keeps it: Anthropic's API, whose key is asked for next); on an
-// OpenAI-compatible server, then a model: picked by number from those the server lists, or typed when it doesn't
-// answer.
 func TestSetupInteractiveAPI(t *testing.T) {
 	get := func(cfg, key string) settings.State {
 		t.Helper()
@@ -602,7 +561,6 @@ func TestSetupInteractiveAPI(t *testing.T) {
 		return st
 	}
 
-	// The default URL, kept; no model asked for, the key is.
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	out := setupWith(t, cfg, "2\n\nn\n", false)
 	if !strings.Contains(out, "[Enter keeps https://api.anthropic.com (Anthropic's API)]:") || strings.Contains(out, "Which model") ||
@@ -613,7 +571,6 @@ func TestSetupInteractiveAPI(t *testing.T) {
 		t.Errorf("Enter changed the URL: %+v", st)
 	}
 
-	// A server that answers: its models, one picked by number.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/models" {
 			http.NotFound(w, r)
@@ -636,7 +593,6 @@ func TestSetupInteractiveAPI(t *testing.T) {
 		t.Errorf("model by number: %+v", st)
 	}
 
-	// A server that doesn't answer: it says so, and takes the model's name.
 	l, _ := net.Listen("tcp", "127.0.0.1:0")
 	down := "http://" + l.Addr().String() + "/v1"
 	_ = l.Close()
@@ -655,7 +611,6 @@ func TestSetupInteractiveAPI(t *testing.T) {
 	}
 }
 
-// The backend step names the settings its backend needs (api: its URL and model), so a frontend shows them with the backend, and none otherwise.
 func TestBackendStepSettings(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	enginetest.Load(t, cfg)
@@ -684,8 +639,6 @@ func TestBackendStepSettings(t *testing.T) {
 	}
 }
 
-// runs show prints the run's tool-call record, its report's case and
-// evidence; --json has them as stored.
 func TestRunsShowToolCalls(t *testing.T) {
 	a, _ := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()

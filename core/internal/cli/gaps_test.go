@@ -15,8 +15,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-// A routine whose runs stand alone shows them and its gaps, offers Dismiss
-// while it has some, and dismissing closes them.
 func TestShowAndDismissGaps(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	a := enginetest.Load(t, cfg)
@@ -53,8 +51,6 @@ func TestShowAndDismissGaps(t *testing.T) {
 	}
 }
 
-// lastHoursGap turns name (an hourly routine) on just before last hour's
-// occurrence, its one gap (this hour's may still run), and returns it.
 func lastHoursGap(t *testing.T, a *engine.App, name string) string {
 	t.Helper()
 	due := time.Now().Truncate(time.Hour).Add(-time.Hour)
@@ -62,7 +58,6 @@ func lastHoursGap(t *testing.T, a *engine.App, name string) string {
 	return occurrence.Key(due)
 }
 
-// recordGaps records name's gaps in run status, as the scheduler does.
 func recordGaps(t *testing.T, a *engine.App, name string) {
 	t.Helper()
 	x, err := a.Find(name)
@@ -78,7 +73,6 @@ func recordGaps(t *testing.T, a *engine.App, name string) {
 	}
 }
 
-// A remote's dismiss answer and gap lists name its runs as the remote's.
 func TestRemoteGapsAreQualified(t *testing.T) {
 	o := origin{engine.RemoteView{Remote: "homelab", State: runstatus.RemoteConnected}}
 	d := Dismissed{Routine: "timesheet", Dismissed: []runstatus.Gap{{Run: "timesheet/1"}}}
@@ -90,14 +84,11 @@ func TestRemoteGapsAreQualified(t *testing.T) {
 	}
 }
 
-// catch-up: --dry-run lists what it would take; it's refused while one
-// runs, while it isn't trusted, and for one whose runs supersede; its row
-// offers it while it has gaps and none runs.
 func TestCatchUpCommand(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	a := enginetest.Load(t, cfg)
 	_ = os.MkdirAll(a.Layout.Routines(), 0o700)
-	if err := a.InitTrust(); err != nil { // before the routines: they aren't trusted
+	if err := a.InitTrust(); err != nil {
 		t.Fatal(err)
 	}
 	for name, each := range map[string]string{"timesheet": "stands-alone", "login": "supersedes-previous"} {

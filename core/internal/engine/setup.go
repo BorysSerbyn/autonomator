@@ -14,62 +14,29 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
-// SetupStep is one thing first-run setup covers.
 type SetupStep struct {
-	// Step is what it sets up.
-	Step string `json:"step" jsonschema:"enum=templates,enum=backend,enum=routine,enum=sign-in,enum=turn-on,enum=usage,enum=mcp,enum=app"`
-	// Subject is the server or routine it's about (routine, sign-in, turn-on).
-	Subject string `json:"subject,omitempty"`
-	// Hook is true when Subject is a hook (a turn-on step): turning it on
-	// trusts it, and its watcher when that isn't trusted (`hooks trust`).
-	Hook bool `json:"hook,omitempty"`
-	// Title names the step ("Model backend", "Sign in to tracker").
-	Title string `json:"title"`
-	Done  bool   `json:"done"`
-	// Optional steps don't keep setup from being done: installing templates,
-	// and resuming a trusted routine once another routine already runs on its
-	// schedule (a paused one may be paused on purpose).
-	Optional bool `json:"optional,omitempty"`
-	// Auto steps are done without asking: the interactive setup and
-	// frontends run its commands as soon as they come to it (connecting
-	// Claude Code to the app's MCP server). Ask is empty.
-	Auto bool `json:"auto,omitempty"`
-	// Status says where it stands, and Ask what to ask me before doing it, in
-	// words for me.
-	Status string `json:"status"`
-	Ask    string `json:"ask,omitempty"`
-	// Prepare is what to do outside the app before signing in (a sign-in
-	// step whose plugin needs it, e.g. creating a Slack app): numbered steps
-	// to show, and have done, first. `auth login` shows them too.
-	Prepare string `json:"prepare,omitempty"`
-	// SignIn is what the step still needs signed in (`auth login <signIn>`,
-	// with --browser on a desktop): a server, or the api backend's key.
-	SignIn string `json:"signIn,omitempty"`
-	// Setting is the setting the step chooses, for frontends to show and set
-	// (backend: llm.backend).
-	Setting string `json:"setting,omitempty"`
-	// Settings are further settings the step needs set, for frontends to show
-	// and set with each setting's own control (backend: the api backend's
-	// URL and model).
-	Settings []string `json:"settings,omitempty"`
-	// Commands do the step once I've answered: placeholders in <angle
-	// brackets> are my answers, and a trailing # comment says when a command
-	// applies or what to do with its output.
-	Commands []string `json:"commands,omitempty"`
+	Step     string   `json:"step" jsonschema:"enum=templates,enum=backend,enum=routine,enum=sign-in,enum=turn-on,enum=usage,enum=mcp,enum=app" desc:"Step is what it sets up."`
+	Subject  string   `json:"subject,omitempty" desc:"Subject is the server or routine it's about (routine, sign-in, turn-on)."`
+	Hook     bool     "json:\"hook,omitempty\" desc:\"Hook is true when Subject is a hook (a turn-on step): turning it on\\ntrusts it, and its watcher when that isn't trusted (`hooks trust`).\""
+	Title    string   `json:"title" desc:"Title names the step (\"Model backend\", \"Sign in to tracker\")."`
+	Done     bool     `json:"done"`
+	Optional bool     `json:"optional,omitempty" desc:"Optional steps don't keep setup from being done: installing templates,\nand resuming a trusted routine once another routine already runs on its\nschedule (a paused one may be paused on purpose)."`
+	Auto     bool     `json:"auto,omitempty" desc:"Auto steps are done without asking: the interactive setup and\nfrontends run its commands as soon as they come to it (connecting\nClaude Code to the app's MCP server). Ask is empty."`
+	Status   string   `json:"status" desc:"Status says where it stands, and Ask what to ask me before doing it, in\nwords for me."`
+	Ask      string   `json:"ask,omitempty"`
+	Prepare  string   "json:\"prepare,omitempty\" desc:\"Prepare is what to do outside the app before signing in (a sign-in\\nstep whose plugin needs it, e.g. creating a Slack app): numbered steps\\nto show, and have done, first. `auth login` shows them too.\""
+	SignIn   string   "json:\"signIn,omitempty\" desc:\"SignIn is what the step still needs signed in (`auth login <signIn>`,\\nwith --browser on a desktop): a server, or the api backend's key.\""
+	Setting  string   `json:"setting,omitempty" desc:"Setting is the setting the step chooses, for frontends to show and set\n(backend: llm.backend)."`
+	Settings []string `json:"settings,omitempty" desc:"Settings are further settings the step needs set, for frontends to show\nand set with each setting's own control (backend: the api backend's\nURL and model)."`
+	Commands []string `json:"commands,omitempty" desc:"Commands do the step once I've answered: placeholders in <angle\nbrackets> are my answers, and a trailing # comment says when a command\napplies or what to do with its output."`
 }
 
-// SetupOutput is `setup --json`: every step, in order of kind (templates,
-// backend, plan usage, Claude Code's MCP connection, routines to fix,
-// sign-ins, routines to turn on).
 type SetupOutput struct {
-	Steps []SetupStep `json:"steps"`
-	// Done is true when every step that isn't optional is; Remaining counts
-	// those that aren't.
-	Done      bool `json:"done"`
-	Remaining int  `json:"remaining"`
+	Steps     []SetupStep `json:"steps"`
+	Done      bool        `json:"done" desc:"Done is true when every step that isn't optional is; Remaining counts\nthose that aren't."`
+	Remaining int         `json:"remaining"`
 }
 
-// Setup step kinds.
 const (
 	StepTemplates = "templates"
 	StepBackend   = "backend"
@@ -78,12 +45,9 @@ const (
 	StepTurnOn    = "turn-on"
 	StepUsage     = "usage"
 	StepMCP       = "mcp"
-	// StepApp is an app plugins need running (Subject: the first plugin
-	// needing it, which `plugins open-app` takes).
-	StepApp = "app"
+	StepApp       = "app"
 )
 
-// SetupLeft is the setup steps still to do (not optional), for run status.
 func (a *App) SetupLeft() ([]string, error) {
 	out, err := a.Setup()
 	if err != nil {
@@ -98,7 +62,6 @@ func (a *App) SetupLeft() ([]string, error) {
 	return left, nil
 }
 
-// Setup is where setup stands: `setup --json`. It only reads.
 func (a *App) Setup() (SetupOutput, error) {
 	set, err := routines.Load(a.Layout.Routines())
 	if err != nil {
@@ -147,7 +110,6 @@ func (a *App) Setup() (SetupOutput, error) {
 }
 
 func templatesStep(set *routines.Set, offered int) SetupStep {
-	// Optional: the app is set up without any routines.
 	st := SetupStep{Step: StepTemplates, Title: "Templates", Done: len(set.Routines) > 0, Optional: true, Status: "No routines installed yet",
 		Ask: "First, on its own: which of the templates' projects do you work on (name each one, even if there's " +
 			"only one)? Then, each template as its own choice: which should be installed as routines, of those of " +
@@ -171,9 +133,6 @@ func templatesStep(set *routines.Set, offered int) SetupStep {
 	return st
 }
 
-// templatesOffered counts the templates that can be installed (for this OS
-// and the selected backend, not installed yet); a build that doesn't know
-// where its templates are has none.
 func (a *App) templatesOffered() int {
 	rows, err := a.Templates(false)
 	if err != nil {
@@ -219,10 +178,6 @@ func (a *App) backendStep() (SetupStep, error) {
 	return st, nil
 }
 
-// usageStep is there while the app can't read the Claude plan's usage from
-// Claude Code's /usage (claude-code only; usage.Plan.CantRead: not for one
-// failed try): it reads it from Claude Code's status line instead, once that
-// runs the app's command.
 func (a *App) usageStep() (SetupStep, bool, error) {
 	b, err := a.Backend()
 	if err != nil || b.Usage() != usage.KindPlan {
@@ -234,7 +189,7 @@ func (a *App) usageStep() (SetupStep, bool, error) {
 	}
 	format, err := claudecode.StatusLine(a.LLMEnv())
 	if err != nil {
-		return SetupStep{}, false, nil // Claude Code's own problem is the backend's
+		return SetupStep{}, false, nil
 	}
 	installed, err := statusline.Installed(format)
 	if err != nil {
@@ -251,17 +206,11 @@ func (a *App) usageStep() (SetupStep, bool, error) {
 	return st, true, nil
 }
 
-// MCPStep is there on the claude-code and codex backends: the backend's
-// CLI gets the app's MCP server for every folder, so I can manage the app
-// from any of its sessions. Required, and done without asking (it only adds
-// a server to the CLI, which asks before each tool call that changes
-// anything).
 func (a *App) MCPStep() (SetupStep, bool, error) {
 	b, err := a.Backend()
 	if err != nil {
 		return SetupStep{}, false, err
 	}
-	// The CLI missing or too old is the backend step's problem.
 	c, ok := b.MCP()
 	if !ok {
 		return SetupStep{}, false, nil
@@ -279,16 +228,11 @@ func (a *App) MCPStep() (SetupStep, bool, error) {
 	return st, true, nil
 }
 
-// loadedRoutine is a routine of either kind whose settings resolve.
 type loadedRoutine struct {
 	*Hook
 	cfg RunConfig
 }
 
-// loadRoutines resolves each routine's settings, of either kind; a routine
-// that doesn't load, settings that don't resolve, or what keeps it from
-// running whether trusted or not (a missing folder or server, a permission
-// that isn't granted) is a step to fix (it would fail every run).
 func (a *App) loadRoutines() ([]loadedRoutine, []SetupStep, error) {
 	all, broken, err := a.All()
 	if err != nil {
@@ -314,7 +258,6 @@ func (a *App) loadRoutines() ([]loadedRoutine, []SetupStep, error) {
 		}
 		for _, p := range rd.Problems {
 			if p.Permission != "" && p.Open != "" {
-				// The OS asks me, as the app; or I turn it on where it says.
 				fix(x.Name(), p.Text, product.Command+" permissions request "+p.Permission)
 				continue
 			}
@@ -325,10 +268,8 @@ func (a *App) loadRoutines() ([]loadedRoutine, []SetupStep, error) {
 	return loaded, problems, nil
 }
 
-// signInSteps is one step per sign-in the routines need (the servers they
-// reach, through plugins too; a program's own secrets), done or not.
 func (a *App) signInSteps(loaded []loadedRoutine) []SetupStep {
-	users := map[string][]string{} // sign-in -> routines needing it
+	users := map[string][]string{}
 	for _, r := range loaded {
 		for _, s := range r.reaches(a) {
 			users[s] = append(users[s], r.Name())
@@ -336,7 +277,7 @@ func (a *App) signInSteps(loaded []loadedRoutine) []SetupStep {
 	}
 	var steps []SetupStep
 	signIns := a.SignIns()
-	for _, s := range signIns.List { // sorted by name
+	for _, s := range signIns.List {
 		who := users[s.Name]
 		if len(who) == 0 {
 			continue
@@ -358,11 +299,6 @@ func (a *App) signInSteps(loaded []loadedRoutine) []SetupStep {
 	return steps
 }
 
-// turnOnSteps is a step per routine: trusting what it can reach and, when
-// it has a schedule, running on it, in one yes (`routines trust --resume`).
-// It's done once the routine is trusted and isn't paused. Trusting is
-// required; resuming a trusted routine is optional once another routine runs
-// on its schedule (a paused one may be paused on purpose).
 func (a *App) turnOnSteps(loaded []loadedRoutine) ([]SetupStep, error) {
 	if hooks, _, err := a.Hooks(); err == nil {
 		for _, x := range hooks {
@@ -384,8 +320,6 @@ func (a *App) turnOnSteps(loaded []loadedRoutine) ([]SetupStep, error) {
 	return steps, nil
 }
 
-// ChoiceLines are an enum setting's values, each with its help, aligned:
-// "<prefix><value><sep><help>" ("- claude-code: …", or "claude-code  …").
 func ChoiceLines(def settings.Setting, prefix, sep string) []string {
 	width := 0
 	for _, v := range def.Enum {
@@ -406,7 +340,6 @@ func ChoiceLines(def settings.Setting, prefix, sep string) []string {
 	return lines
 }
 
-// Capitalize starts a status with a capital, as every status does.
 func Capitalize(s string) string {
 	if s == "" {
 		return s

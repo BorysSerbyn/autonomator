@@ -23,12 +23,6 @@ func tellReplies(show string) map[string]string {
 	}
 }
 
-// The turn-on review lists each permission that's missing or not checked
-// yet, with why and Grant…; unknown and unsupported ones aren't shown.
-// Grant… asks through the scheduler and says what to do: answer the OS's
-// prompt (nothing opens over it), or, when the OS didn't ask, switch it on
-// in the settings page it opens. Turning on stays possible, saying it won't
-// run until they're allowed.
 func TestTheReviewAsksForPermissions(t *testing.T) {
 	AppName = "Acme"
 	t.Cleanup(func() { AppName = "" })
@@ -63,8 +57,6 @@ func TestTheReviewAsksForPermissions(t *testing.T) {
 	}
 }
 
-// A row turns allowed by itself: run status changes (the scheduler
-// recorded it), and the open review is read again.
 func TestAPermissionTurnsAllowedOnAStatusChange(t *testing.T) {
 	h, _, _ := newHookFor(t, "tell", tellReplies("@hook-tell-off.json"))
 	test.Tap(button(t, h.Content(), "Turn On…"))
@@ -85,9 +77,6 @@ func TestAPermissionTurnsAllowedOnAStatusChange(t *testing.T) {
 	}
 }
 
-// A window shows what it needs: a banner while a permission isn't allowed
-// (where a reason about it lands), with Grant…, and every permission's
-// state in Overview; unknown and unsupported ones aren't shown.
 func TestAWindowShowsItsPermissions(t *testing.T) {
 	h, f, _ := newHookFor(t, "tell", tellReplies("@hook-tell.json"))
 	c := h.Content()
@@ -99,14 +88,11 @@ func TestAWindowShowsItsPermissions(t *testing.T) {
 	test.Tap(buttons(c, "Grant…")[0])
 	f.mustHaveRun(t, "permissions request input-monitoring --json")
 
-	// A watcher's window too.
 	w := NewWatcher(newFakeCLI(t, inboxReplies).CLI, window(t), now, "inbox", func() {}, func(string) {})
 	w.Load()
 	mustShow(t, w.Content(), "inbox needs a permission", "for its watcher inbox · Not allowed")
 }
 
-// Nothing's shown for permissions that can't be checked or aren't on this
-// OS (Linux's usual answer).
 func TestNoRowsForUnknownOrUnsupported(t *testing.T) {
 	g := newGranter(cli.CLI{}, now, func() {}, func() {})
 	quiet := []cli.PermissionNeed{{Permission: "full-disk-access", Label: "Full Disk Access", State: "unknown"},
@@ -116,10 +102,6 @@ func TestNoRowsForUnknownOrUnsupported(t *testing.T) {
 	}
 }
 
-// Once a permission Grant… asked for is allowed (at once, or when what
-// needs it reads its permissions again), the window comes to the front,
-// once: the OS's prompt or settings page may have left it behind another
-// app. One it didn't ask for, or still missing, doesn't.
 func TestAnAllowedPermissionBringsTheWindowBack(t *testing.T) {
 	focused := 0
 	focus := Focus
@@ -133,7 +115,7 @@ func TestAnAllowedPermissionBringsTheWindowBack(t *testing.T) {
 	missing := []cli.PermissionNeed{{Permission: "input-monitoring", Label: "Input Monitoring", State: "missing"}}
 	allowed := []cli.PermissionNeed{{Permission: "input-monitoring", Label: "Input Monitoring", State: "granted"}}
 
-	g.saw(allowed) // not asked for
+	g.saw(allowed)
 	g.grant("input-monitoring")
 	g.saw(missing)
 	if focused != 0 {
@@ -144,7 +126,7 @@ func TestAnAllowedPermissionBringsTheWindowBack(t *testing.T) {
 	if focused != 1 || g.notes["input-monitoring"] != "" {
 		t.Fatalf("focused %d times; note %q", focused, g.notes["input-monitoring"])
 	}
-	g.grant("camera") // allowed in the prompt before asking returned
+	g.grant("camera")
 	if focused != 2 {
 		t.Fatalf("focused %d times", focused)
 	}

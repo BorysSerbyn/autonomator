@@ -34,11 +34,6 @@
 # (install-app.sh), the one `make install` and `<COMMAND> update` run.
 set -euo pipefail
 
-# The app: where its releases come from, the Apple team that signs the macOS
-# app, its name, its CLI's name, its folder name (its artifacts are
-# <FOLDER>-<version>-…) and whether its releases are public (1) or private
-# (empty). The binary says the same (autonomator.App) and the build reads the
-# names from here (Makefile).
 REPO=BorysSerbyn/autonomator
 TEAM_ID=
 NAME="Autonomator"
@@ -46,9 +41,6 @@ COMMAND=autono
 FOLDER=autonomator
 PUBLIC=1
 
-# Public releases are read from GitHub's web pages (WEB) with curl, ignoring
-# any .curlrc (-q) so nothing is sent but the request; private ones
-# through its API.
 WEB=https://github.com
 API=https://api.github.com
 
@@ -65,7 +57,6 @@ main() {
       --server) server=1; shift ;;
       --relay) relay=1; shift ;;
       -h|--help)
-        # Piped (curl ... | bash), there's no file to read the help from.
         if [ -f "$0" ]; then sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'
         else echo "Options: --version <vX.Y.Z>, --from <archive>, --yes, --files-only, --server, --relay (the script's header says more)"; fi
         exit 0 ;;
@@ -155,17 +146,11 @@ main() {
 say() { echo "$*" >&2; }
 die() { echo "install.sh: $*" >&2; exit 1; }
 
-# no_release: there's no published download for this machine (releases aren't
-# published yet, or not for this platform): building from a checkout is the way.
 no_release() {
   die "$1. Build it from a checkout of the repository instead: \`make install\` (docs/Guides/Getting started.md, 'Building it from the checkout', says what it needs)"
 }
 have() { command -v "$1" >/dev/null 2>&1; }
 
-# have_tty: there's a terminal to ask in. /dev/tty can be readable and
-# writable (its permissions) yet not open, with no controlling terminal
-# (piped from curl over ssh without -t, an agent's shell, cron): only
-# opening it says.
 have_tty() { { : < /dev/tty > /dev/tty; } 2>/dev/null; }
 
 prerequisites() {
@@ -185,9 +170,6 @@ prerequisites() {
   if [ ${#missing[@]} -gt 0 ]; then die "missing: ${missing[*]}"; fi
 }
 
-# install_relay <archive> <unpacked>: autono-relay into the CLI's bin folder
-# (replacing it whole, so a running one keeps its own until restarted) and its
-# examples into the data folder; nothing else.
 install_relay() {
   local archive=$1 tree bin=${BIN_DIR:-$HOME/.local/bin} share=${XDG_DATA_HOME:-$HOME/.local/share}/autono-relay was=""
   tree=$(find "$2" -path '*/bin/autono-relay' -type f | head -n 1)
@@ -217,10 +199,6 @@ backend_chosen() { "$1" settings get llm.backend --json 2>/dev/null | grep -q '"
 
 token() { echo "${GH_TOKEN:-${GITHUB_TOKEN:-}}"; }
 
-# pick_token: without GH_TOKEN or GITHUB_TOKEN, uses (exports as GH_TOKEN)
-# the token of the first account the GitHub CLI is signed in to for
-# github.com that can read $REPO: the active one first, then the others.
-# None that can: stops, naming the accounts tried. Tokens are never printed.
 pick_token() {
   [ -z "$(token)" ] && have gh || return 0
   local t login tried=()
@@ -241,10 +219,8 @@ pick_token() {
   fi
 }
 
-# can_read <token>: the token can read $REPO (it's passed in the environment, never on a command line).
 can_read() { GH_TOKEN=$1 gh api "repos/$REPO" --silent >/dev/null 2>&1; }
 
-# gh signed in (or given GH_TOKEN) is preferred: it reads private repositories.
 use_gh() { have gh && gh auth status --hostname github.com >/dev/null 2>&1; }
 
 api() {
@@ -254,10 +230,6 @@ api() {
     die "can't read $REPO's releases: a private repository needs a GitHub sign-in (\`gh auth login\`, or GH_TOKEN)"
 }
 
-# public_latest_tag: the tag GitHub's latest-release page redirects to
-# (…/releases/tag/<tag>; with no releases, it sends the releases page). A
-# renamed repository first redirects to its new name's latest-release page:
-# that's followed (a few times at most).
 public_latest_tag() {
   local location url="$WEB/$REPO/releases/latest" hops=0
   while :; do
@@ -288,11 +260,9 @@ latest_tag() {
   fi
 }
 
-# download <tag> <file>: a release file into $tmp.
 download() {
   local tag=$1 name=$2
   if [ -n "$PUBLIC" ]; then
-    # The download URL redirects to where GitHub stores the file.
     local code
     code=$(curl -q -sSL -o "$tmp/$name" -w '%{http_code}' "$WEB/$REPO/releases/download/$tag/$name") ||
       die "can't reach GitHub to download $name"
@@ -308,7 +278,6 @@ download() {
       no_release "release $tag has no $name"
     return
   fi
-  # The API URL serves a private repository's file to a signed-in request.
   local url t
   url=$(api "releases/tags/$tag" | tr ',{' '\n' | awk -v name="$name" '
     /"url": *"[^"]*\/releases\/assets\/[0-9]+"/ { match($0, /https:[^"]*/); url = substr($0, RSTART, RLENGTH) }
@@ -327,9 +296,6 @@ verify_sum() {
   say "Checksum OK."
 }
 
-# verify_app <app>: its signature seals every file; a release must be TEAM_ID's
-# Developer ID signature, notarized. AUTONO_INSTALL_UNSIGNED=1 accepts any valid
-# signature (testing local builds).
 verify_app() {
   local app=$1 team
   codesign --verify --deep --strict "$app" || die "the app's signature doesn't verify: not installing it"

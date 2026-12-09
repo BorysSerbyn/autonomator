@@ -14,8 +14,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 )
 
-// script adds a watcher whose executable is a shell script with body; it
-// returns it, as the app keeps it.
 func script(t *testing.T, desc, body string) Watcher {
 	t.Helper()
 	src := t.TempDir()
@@ -39,15 +37,15 @@ func invocation(t *testing.T, w Watcher) programs.Invocation {
 
 func TestParse(t *testing.T) {
 	for _, bad := range []string{
-		"executable: ./w\n",                             // no mode
-		"executable: ./w\nmode: often\n",                // unknown mode
-		"executable: ./w\nmode: poll\ninterval: 1s\n",   // too often
-		"executable: ./w\nmode: stream\ninterval: 1m\n", // interval is a poll's
-		"executable: ./w\nmode: poll\nwrites: true\n",   // a watcher never writes
-		"mode: poll\n", // no executable
-		"executable: ./w\nmode: poll\nname: other\n",          // another name
-		"executable: ./w\nmode: poll\nsecrets: [{name: A}]\n", // a bad secret name
-		"executable: ./w\nmode: poll\npermissions: [keys]\n",  // an unknown permission
+		"executable: ./w\n",
+		"executable: ./w\nmode: often\n",
+		"executable: ./w\nmode: poll\ninterval: 1s\n",
+		"executable: ./w\nmode: stream\ninterval: 1m\n",
+		"executable: ./w\nmode: poll\nwrites: true\n",
+		"mode: poll\n",
+		"executable: ./w\nmode: poll\nname: other\n",
+		"executable: ./w\nmode: poll\nsecrets: [{name: A}]\n",
+		"executable: ./w\nmode: poll\npermissions: [keys]\n",
 	} {
 		if _, err := Parse("cal", bad); err == nil {
 			t.Errorf("parsed %q", bad)
@@ -63,16 +61,14 @@ func TestParse(t *testing.T) {
 	}
 }
 
-// A watcher declares the events it prints, each type with its label, in
-// its file's order; one written before declares none and prints any type.
 func TestParseEvents(t *testing.T) {
 	for _, bad := range []string{
-		"events: {}\n",                                // declared, but none
-		"events: [key.end]\n",                         // no labels
-		"events: {key.end: }\n",                       // an empty label
-		"events: {\"key end\": End}\n",                // not a type
-		"events: {key.end: {label: End}}\n",           // a label is text
-		"events:\n  key.end: End\n  key.end: Again\n", // twice
+		"events: {}\n",
+		"events: [key.end]\n",
+		"events: {key.end: }\n",
+		"events: {\"key end\": End}\n",
+		"events: {key.end: {label: End}}\n",
+		"events:\n  key.end: End\n  key.end: Again\n",
 		"events: {key.end: \"" + strings.Repeat("x", MaxLabel+1) + "\"}\n",
 	} {
 		if _, err := Parse("keys", "executable: ./w\nmode: stream\n"+bad); err == nil {
@@ -92,8 +88,6 @@ func TestParseEvents(t *testing.T) {
 	}
 }
 
-// What a watcher prints of a type it doesn't declare is dropped and logged
-// once per type; the poll works, its other events and cursor kept.
 func TestUndeclaredEventsAreDropped(t *testing.T) {
 	w := script(t, "executable: ./watch\nmode: poll\nevents: {key.end: End key pressed}\n", `
 echo '{"id":"1","type":"key.end"}'
@@ -147,8 +141,6 @@ func TestParseLine(t *testing.T) {
 	}
 }
 
-// A poll gets its cursor, and returns its events and its new cursor; one
-// that fails returns nothing and leaves the cursor where it was.
 func TestPoll(t *testing.T) {
 	w := script(t, "executable: ./watch\nmode: poll\n", `
 echo "cursor was [$PA_CURSOR] for $PA_WATCHER" >&2
@@ -186,8 +178,6 @@ echo '{"cursor":"after-e2"}'
 	}
 }
 
-// A stream's events and cursors come as it prints them; a bad line is
-// skipped; it returns when it ends, or when ctx does.
 func TestStream(t *testing.T) {
 	w := script(t, "executable: ./watch\nmode: stream\n", `
 echo '{"id":"s1","type":"email.received"}'
@@ -236,8 +226,6 @@ printf '{"id":"s2","type":"email.received"}'
 	}
 }
 
-// What's seen and the cursor survive a restart (the state file); an event
-// seen before isn't new.
 func TestStateAcrossRestarts(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "watcher-state.json")
 	now := time.Now()
@@ -264,7 +252,6 @@ func TestStateAcrossRestarts(t *testing.T) {
 	if fresh := ws.New([]Event{{ID: "2"}, {ID: "3"}}, now); len(fresh) != 1 || fresh[0].ID != "3" {
 		t.Fatalf("after a restart: %+v", fresh)
 	}
-	// Seen IDs are kept for SeenFor.
 	if fresh := ws.New(nil, now.Add(SeenFor+time.Hour)); len(fresh) != 0 || len(ws.Seen) != 0 {
 		t.Fatalf("old seen IDs kept: %v", ws.Seen)
 	}

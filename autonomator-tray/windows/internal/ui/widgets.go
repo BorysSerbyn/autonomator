@@ -1,6 +1,3 @@
-// Package ui is the windows app's windows, autonomator-ui's counterparts in
-// Fyne: the Setup window and the Settings window. They act only through the
-// app's CLI, and show what it prints in the core's words.
 package ui
 
 import (
@@ -21,22 +18,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 )
 
-// The windows' building blocks, as autonomator-ui's settings and setup
-// windows have them: cards, rows that open and close, tags, the core's
-// messages.
-
-// rowInset is the horizontal padding inside a card, for headers and rows alike.
 const rowInset = 14
 
-// padded puts space around o.
 func padded(top, bottom, left, right float32, o fyne.CanvasObject) fyne.CanvasObject {
 	return container.New(layout.NewCustomPaddedLayout(top, bottom, left, right), o)
 }
 
-// setContent shows o in a window's scroll, keeping where it's scrolled to,
-// and has the window drawn again: the new content isn't on the canvas yet,
-// so refreshing it alone would wait for something else to redraw the window
-// (the pointer moving over it).
 func setContent(s *container.Scroll, o fyne.CanvasObject) {
 	offset := s.Offset
 	s.Content = o
@@ -49,14 +36,11 @@ func setContent(s *container.Scroll, o fyne.CanvasObject) {
 	}
 }
 
-// tint is the theme's colour c at alpha a (0-255).
 func tint(c fyne.ThemeColorName, a uint8) color.Color {
 	r, g, b, _ := theme.Color(c).RGBA()
 	return color.NRGBA{R: uint8(r >> 8), G: uint8(g >> 8), B: uint8(b >> 8), A: a}
 }
 
-// card is a rounded group box, like a grouped form's section; nested ones
-// sit inside another card.
 func card(nested bool, objects ...fyne.CanvasObject) fyne.CanvasObject {
 	bg := canvas.NewRectangle(tint(theme.ColorNameForeground, 11))
 	bg.StrokeColor = tint(theme.ColorNameForeground, 24)
@@ -70,7 +54,6 @@ func card(nested bool, objects ...fyne.CanvasObject) fyne.CanvasObject {
 	return container.NewStack(bg, container.New(&stackLayout{}, objects...))
 }
 
-// stackLayout is a VBox without spacing: rows bring their own padding.
 type stackLayout struct{}
 
 func (*stackLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
@@ -99,16 +82,12 @@ func (*stackLayout) MinSize(objects []fyne.CanvasObject) fyne.Size {
 	return s
 }
 
-// lines stacks text close together, as a VStack's spacing of 2 or 3
-// does: each label keeps its padding at the top of the first and the bottom
-// of the last, but the ones between overlap, leaving gap between texts.
 func lines(objects ...fyne.CanvasObject) *fyne.Container {
 	return container.New(&linesLayout{gap: 2}, objects...)
 }
 
 type linesLayout struct{ gap float32 }
 
-// spacing is how far each object goes under the one above it.
 func (l *linesLayout) spacing() float32 { return l.gap - 2*theme.InnerPadding() }
 
 func (l *linesLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
@@ -124,7 +103,6 @@ func (l *linesLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
 	}
 }
 
-// shown is whether a line takes room: visible, and not empty.
 func shown(o fyne.CanvasObject) bool { return o.Visible() && o.MinSize().Height > 0 }
 
 func (l *linesLayout) MinSize(objects []fyne.CanvasObject) fyne.Size {
@@ -145,26 +123,22 @@ func (l *linesLayout) MinSize(objects []fyne.CanvasObject) fyne.Size {
 	return s
 }
 
-// divider is a hairline between rows, inset from the card's edge.
 func divider() fyne.CanvasObject {
 	return padded(0, 0, rowInset, 0, widget.NewSeparator())
 }
 
-// text is a label that wraps.
 func text(s string) *widget.Label {
 	l := widget.NewLabel(s)
 	l.Wrapping = fyne.TextWrapWord
 	return l
 }
 
-// selectable is wrapping text that can be selected and copied.
 func selectable(s string) *widget.Label {
 	l := text(s)
 	l.Selectable = true
 	return l
 }
 
-// pageTitle is a screen's title: big and bold.
 func pageTitle(s string) *widget.Label {
 	l := widget.NewLabel(s)
 	l.TextStyle = fyne.TextStyle{Bold: true}
@@ -173,7 +147,6 @@ func pageTitle(s string) *widget.Label {
 	return l
 }
 
-// heading is a bold label: a card's or a step's title (prominent: bigger).
 func heading(s string, prominent bool) *widget.Label {
 	l := widget.NewLabel(s)
 	l.TextStyle = fyne.TextStyle{Bold: true}
@@ -184,7 +157,6 @@ func heading(s string, prominent bool) *widget.Label {
 	return l
 }
 
-// secondary is quieter text that wraps: a description, the core's status.
 func secondary(s string) *widget.RichText {
 	t := widget.NewRichText(&widget.TextSegment{Text: s, Style: widget.RichTextStyle{
 		ColorName: theme.ColorNamePlaceHolder, SizeName: theme.SizeNameText, Inline: true,
@@ -193,8 +165,6 @@ func secondary(s string) *widget.RichText {
 	return t
 }
 
-// headerSummary is a routine's or a hook's summary under its title: quiet,
-// or red when it's in error; selectable.
 func headerSummary(s string, danger bool) *widget.Label {
 	l := text(s)
 	l.Selectable = true
@@ -205,8 +175,6 @@ func headerSummary(s string, danger bool) *widget.Label {
 	return l
 }
 
-// summaryText is a row's summary, at its right: quiet, or red when it's an
-// error; one line, cut short with an ellipsis.
 func summaryText(s string, danger bool) *widget.RichText {
 	colour := theme.ColorNamePlaceHolder
 	if danger {
@@ -219,21 +187,17 @@ func summaryText(s string, danger bool) *widget.RichText {
 	return t
 }
 
-// leadingIcon is an icon beside the first line of a label's text.
 func leadingIcon(icon fyne.CanvasObject) fyne.CanvasObject {
 	top := theme.InnerPadding() + (theme.TextSize()*1.3-theme.IconInlineSize())/2
 	return container.NewVBox(padded(top, 0, 0, 0, icon))
 }
 
-// secondaryLine is quieter text on one line, beside something else.
 func secondaryLine(s string) *widget.RichText {
 	t := secondary(s)
 	t.Wrapping = fyne.TextWrapOff
 	return t
 }
 
-// errorRow is the core's message when it refused something or why
-// something can't run: selectable, with a copy button.
 func errorRow(message string) fyne.CanvasObject {
 	l := selectable(message)
 	l.Importance = widget.DangerImportance
@@ -241,8 +205,6 @@ func errorRow(message string) fyne.CanvasObject {
 	return withCopy(container.NewBorder(nil, nil, leadingIcon(icon), nil, l), message)
 }
 
-// banner is a window-wide note above the content; its message is
-// selectable, with a copy button.
 func banner(title, message string) fyne.CanvasObject {
 	icon := widget.NewIcon(theme.NewErrorThemedResource(theme.ErrorIcon()))
 	bg := canvas.NewRectangle(tint(theme.ColorNameError, 26))
@@ -256,7 +218,6 @@ func banner(title, message string) fyne.CanvasObject {
 	return container.NewStack(bg, padded(4, 4, 12, 6, container.NewBorder(nil, nil, leadingIcon(icon), nil, body)))
 }
 
-// tag is a small capsule: Done, Optional, Installed, why a setting is inactive.
 func tag(s string, colour fyne.ThemeColorName) fyne.CanvasObject {
 	if colour == "" {
 		colour = theme.ColorNameForeground
@@ -272,14 +233,12 @@ func tag(s string, colour fyne.ThemeColorName) fyne.CanvasObject {
 	return container.NewCenter(container.NewStack(bg, padded(2, 2, 7, 7, t)))
 }
 
-// spinner shows the core is working on something.
 func spinner() fyne.CanvasObject {
 	a := widget.NewActivity()
 	a.Start()
 	return container.NewCenter(a)
 }
 
-// fixedWidth gives o a width of its own (labels in a column line up).
 func fixedWidth(w float32, o fyne.CanvasObject) fyne.CanvasObject {
 	return container.New(&widthLayout{width: w}, o)
 }
@@ -301,14 +260,10 @@ func (l *widthLayout) MinSize(objects []fyne.CanvasObject) fyne.Size {
 	return fyne.NewSize(l.width, h)
 }
 
-// right puts o at the right of the row.
 func right(o ...fyne.CanvasObject) fyne.CanvasObject {
 	return container.NewHBox(append([]fyne.CanvasObject{layout.NewSpacer()}, o...)...)
 }
 
-// disclosure is a row that opens and closes what's under it: a chevron,
-// then its content; the whole row is the button, and it highlights on hover.
-// A right-click copies its copies (a setup step's status: copyMenu).
 type disclosure struct {
 	widget.BaseWidget
 	open     bool
@@ -333,33 +288,24 @@ func (d *disclosure) CreateRenderer() fyne.WidgetRenderer {
 	return widget.NewSimpleRenderer(container.NewStack(d.hover, padded(d.vertical-6, d.vertical-6, rowInset-2, rowInset, row)))
 }
 
-// Tapped opens or closes it.
 func (d *disclosure) Tapped(*fyne.PointEvent) { d.toggle() }
 
-// TappedSecondary shows its copy menu.
 func (d *disclosure) TappedSecondary(ev *fyne.PointEvent) { showCopyMenu(d, ev, d.copies) }
 
-// MouseIn highlights it.
 func (d *disclosure) MouseIn(*desktop.MouseEvent) {
 	d.hover.FillColor = theme.Color(theme.ColorNameHover)
 	d.hover.Refresh()
 }
 
-// MouseMoved does nothing: the highlight stays while the pointer is in.
 func (d *disclosure) MouseMoved(*desktop.MouseEvent) {}
 
-// MouseOut takes the highlight away.
 func (d *disclosure) MouseOut() {
 	d.hover.FillColor = color.Transparent
 	d.hover.Refresh()
 }
 
-// Cursor is the pointing hand: it's a button.
 func (d *disclosure) Cursor() desktop.Cursor { return desktop.PointerCursor }
 
-// flow lays objects out left to right, wrapping onto new lines: chips.
-// Its height is worked out for the width it was last laid out at (at first,
-// a typical card's).
 type flow struct {
 	gap   float32
 	width float32
@@ -382,7 +328,6 @@ func (f *flow) MinSize(objects []fyne.CanvasObject) fyne.Size {
 	return fyne.NewSize(widest, f.place(objects, max(f.width, widest), false))
 }
 
-// place lays objects out at width (or only measures them), returning the height.
 func (f *flow) place(objects []fyne.CanvasObject, width float32, move bool) float32 {
 	x, y, line := float32(0), float32(0), float32(0)
 	for _, o := range objects {
@@ -400,7 +345,6 @@ func (f *flow) place(objects []fyne.CanvasObject, width float32, move bool) floa
 	return y + line
 }
 
-// chips are names as tags (marked ones tinted: tools that write).
 func chips(names []string, marked map[string]bool) fyne.CanvasObject {
 	if len(names) == 0 {
 		return secondary("None")
@@ -413,11 +357,9 @@ func chips(names []string, marked map[string]bool) fyne.CanvasObject {
 		}
 		objects = append(objects, tag(n, c))
 	}
-	// Level with the label beside it (a label's text sits inside its padding).
 	return padded(theme.InnerPadding()-2, 0, theme.InnerPadding(), 0, newFlow(objects...))
 }
 
-// infoRow is a label in a column of its own, and what it's about.
 func infoRow(label string, content ...fyne.CanvasObject) fyne.CanvasObject {
 	l := secondary(label)
 	return padded(0, 0, rowInset-8, rowInset, container.NewBorder(nil, nil,
@@ -429,8 +371,6 @@ var (
 	webLink  = regexp.MustCompile(`https?://[^\s<>()"']+[^\s<>()"'.,;:!?]`)
 )
 
-// rich is a line of the core's text: `code` shows as code, and web
-// addresses become links.
 func rich(line string) *widget.RichText {
 	var segments []widget.RichTextSegment
 	plain := func(s string) {
@@ -464,7 +404,6 @@ func rich(line string) *widget.RichText {
 	return t
 }
 
-// numbered splits the core's text into lines, keeping a "1." apart.
 func numbered(s string) (lines []struct{ number, text string }) {
 	for _, raw := range strings.Split(s, "\n") {
 		if strings.TrimSpace(raw) == "" {
@@ -479,8 +418,6 @@ func numbered(s string) (lines []struct{ number, text string }) {
 	return lines
 }
 
-// commitEntry is a text field that saves when Return is pressed or it
-// loses focus, as autonomator-ui's do: an edit never just sits there.
 type commitEntry struct {
 	widget.Entry
 	committed string
@@ -503,19 +440,16 @@ func (e *commitEntry) save() {
 	e.commit(e.Text)
 }
 
-// FocusLost saves what was typed.
 func (e *commitEntry) FocusLost() {
 	e.Entry.FocusLost()
 	e.save()
 }
 
-// The theme's names the windows use.
 const (
 	successColour = theme.ColorNameSuccess
 	captionSize   = theme.SizeNameCaptionText
 )
 
-// Icons, tinted as autonomator-ui's are.
 func primaryIcon(name string) fyne.Resource { return theme.NewPrimaryThemedResource(icon(name)) }
 func successIcon(name string) fyne.Resource { return theme.NewSuccessThemedResource(icon(name)) }
 func refreshIcon() fyne.Resource            { return theme.ViewRefreshIcon() }
@@ -534,13 +468,10 @@ func icon(name string) fyne.Resource {
 	return theme.QuestionIcon()
 }
 
-// sized shows o at a square size of its own (a big icon).
 func sized(side float32, o fyne.CanvasObject) fyne.CanvasObject {
 	return container.NewGridWrap(fyne.NewSquareSize(side), o)
 }
 
-// mark is a step's mark: a check in a green disc when done, else a ring
-// (grey when the step is optional).
 func mark(step cli.SetupStep) fyne.CanvasObject {
 	if step.Done {
 		return sized(20, doneMark())
@@ -554,14 +485,12 @@ func mark(step cli.SetupStep) fyne.CanvasObject {
 	return sized(20, ring)
 }
 
-// doneMark is a check in a green disc: done.
 func doneMark() fyne.CanvasObject {
 	disc := canvas.NewCircle(theme.Color(theme.ColorNameSuccess))
 	check := widget.NewIcon(theme.NewColoredResource(theme.ConfirmIcon(), theme.ColorNameForegroundOnSuccess))
 	return container.NewStack(disc, padded(3, 3, 3, 3, check))
 }
 
-// tinted is a box tinted with the theme's primary colour: what to do first.
 func tinted(o fyne.CanvasObject) fyne.CanvasObject {
 	bg := canvas.NewRectangle(tint(theme.ColorNamePrimary, 18))
 	bg.StrokeColor = tint(theme.ColorNamePrimary, 51)
@@ -570,8 +499,6 @@ func tinted(o fyne.CanvasObject) fyne.CanvasObject {
 	return container.NewStack(bg, padded(4, 4, 6, 6, o))
 }
 
-// picker is a drop-down of options wide enough for the longest (Fyne's
-// shrinks to its placeholder).
 func picker(options []string, selected string, changed func(string)) (*widget.Select, fyne.CanvasObject) {
 	sel := widget.NewSelect(options, nil)
 	sel.Selected = selected

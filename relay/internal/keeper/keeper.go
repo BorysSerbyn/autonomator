@@ -1,5 +1,3 @@
-// Package keeper keeps a read-only session with each core, and each core's
-// latest state in the relay's state folder, shown while it's offline.
 package keeper
 
 import (
@@ -18,7 +16,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/relay/internal/wire"
 )
 
-// Core is what the relay keeps of a core.
 type Core struct {
 	Name     string         `json:"name"`
 	State    string         `json:"state"`
@@ -40,7 +37,6 @@ type kept struct {
 	link       *session.Link
 }
 
-// Keeper keeps the cores.
 type Keeper struct {
 	paths      config.Paths
 	FetchDelay time.Duration
@@ -49,8 +45,6 @@ type Keeper struct {
 	changed    func(Core)
 }
 
-// New is a keeper of remotes, each reached through transport; changed hears
-// every change to a core.
 func New(paths config.Paths, remotes map[string]config.Remote, transport func(config.Remote) session.Transport, changed func(Core)) *Keeper {
 	k := &Keeper{paths: paths, FetchDelay: time.Second, cores: map[string]*kept{}, changed: changed}
 	for name, r := range remotes {
@@ -65,7 +59,6 @@ func New(paths config.Paths, remotes map[string]config.Remote, transport func(co
 	return k
 }
 
-// Load is a core's kept state (its name alone if there's none).
 func Load(paths config.Paths, name string) Core {
 	c := Core{Name: name}
 	if b, err := os.ReadFile(paths.Kept(name)); err == nil {
@@ -75,7 +68,6 @@ func Load(paths config.Paths, name string) Core {
 	return c
 }
 
-// Forget removes a core's kept state.
 func Forget(paths config.Paths, name string) error {
 	if err := os.Remove(paths.Kept(name)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -83,7 +75,6 @@ func Forget(paths config.Paths, name string) error {
 	return nil
 }
 
-// Run keeps every core until ctx ends.
 func (k *Keeper) Run(ctx context.Context) {
 	var wg sync.WaitGroup
 	for _, kc := range k.cores {
@@ -93,7 +84,6 @@ func (k *Keeper) Run(ctx context.Context) {
 	wg.Wait()
 }
 
-// Cores are the cores, by name.
 func (k *Keeper) Cores() []Core {
 	k.mu.Lock()
 	defer k.mu.Unlock()
@@ -105,7 +95,6 @@ func (k *Keeper) Cores() []Core {
 	return out
 }
 
-// Core is one core; false when the relay has none by that name.
 func (k *Keeper) Core(name string) (Core, bool) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
@@ -116,10 +105,8 @@ func (k *Keeper) Core(name string) (Core, bool) {
 	return kc.core, true
 }
 
-// ErrNoCore is a name the relay has no core by.
 var ErrNoCore = errors.New("no such core")
 
-// Ask runs a read-only command on a core now, and decodes its output into out.
 func (k *Keeper) Ask(ctx context.Context, name, command string, args map[string]any, out any) error {
 	k.mu.Lock()
 	kc, ok := k.cores[name]

@@ -14,12 +14,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 )
 
-// usageView is LLM usage against its limit, as `usage` reports it for the
-// backend in use: on a Claude plan (plan), the plan's usage in each window
-// against llm.usage-limit, with when it resets; with an API key (budget),
-// spend against each budget; on a backend with no limit in the app (none),
-// that. The core decides what's over; the bars only draw its numbers
-// (autonomator-ui's UsageView).
 func usageView(r *cli.Report, problem string, now time.Time) []fyne.CanvasObject {
 	limit := fyne.CanvasObject(container.NewHBox())
 	if r != nil && r.Kind == "plan" && r.LimitPercent != nil {
@@ -57,8 +51,6 @@ func usageView(r *cli.Report, problem string, now time.Time) []fyne.CanvasObject
 	return objects
 }
 
-// planUsage is the plan's windows (or, before any reading, "Not read yet"),
-// single models' weekly usage, when it was read, and why the last read failed.
 func planUsage(r *cli.Report, now time.Time, inset func(fyne.CanvasObject) fyne.CanvasObject) []fyne.CanvasObject {
 	known := r.FetchedAt != nil || r.RecordedAt != nil
 	for _, w := range r.Windows {
@@ -79,7 +71,6 @@ func planUsage(r *cli.Report, now time.Time, inset func(fyne.CanvasObject) fyne.
 	if len(r.Models) > 0 {
 		notes = append(notes, secondary("Single-model limits are shown only; runs don't stop on them."))
 	}
-	// As of the newer of the last read and the last status line recording.
 	var latest *time.Time
 	for _, t := range []*time.Time{r.FetchedAt, r.RecordedAt} {
 		if t != nil && (latest == nil || t.After(*latest)) {
@@ -94,16 +85,13 @@ func planUsage(r *cli.Report, now time.Time, inset func(fyne.CanvasObject) fyne.
 	}
 	switch {
 	case len(notes) > 0 && known:
-		// Under the windows' bars.
 		objects = append(objects, padded(0, 8, rowInset+114, rowInset, lines(notes...)))
 	case len(notes) > 0:
-		// Under "Not read yet.", where it starts.
 		objects = append(objects, padded(-12, 6, rowInset-8, rowInset-8, lines(notes...)))
 	}
 	return objects
 }
 
-// windowLabel is a window's name as the core gives it, with its length: "Session (5h)".
 func windowLabel(w cli.UsageWindow) string {
 	name := w.Name
 	if name != "" {
@@ -112,8 +100,6 @@ func windowLabel(w cli.UsageWindow) string {
 	return name + " (" + w.Length + ")"
 }
 
-// planRow is one plan window: how much of the plan is used, against the
-// usage limit (the tick), and when it resets; or "Not known".
 func planRow(w cli.UsageWindow, limit *float64, now time.Time) fyne.CanvasObject {
 	amount := widget.NewLabel("Not known")
 	amount.Importance = widget.LowImportance
@@ -139,7 +125,6 @@ func planRow(w cli.UsageWindow, limit *float64, now time.Time) fyne.CanvasObject
 	return usageRow(windowLabel(w), newUsageBar(share, tick, w.Over), amount, caption)
 }
 
-// budgetRow is one budget window: what runs spent against its budget.
 func budgetRow(w cli.UsageWindow) fyne.CanvasObject {
 	spent, budget := 0.0, 0.0
 	if w.SpentUSD != nil {
@@ -162,7 +147,6 @@ func budgetRow(w cli.UsageWindow) fyne.CanvasObject {
 	return usageRow(windowLabel(w), newUsageBar(share, nil, w.Over), amount, caption)
 }
 
-// usageRow is a label, a bar and an amount on a line, a caption under them.
 func usageRow(label string, bar fyne.CanvasObject, amount *widget.Label, caption string) fyne.CanvasObject {
 	amount.Alignment = fyne.TextAlignTrailing
 	amount.TextStyle = fyne.TextStyle{Monospace: true}
@@ -174,8 +158,6 @@ func usageRow(label string, bar fyne.CanvasObject, amount *widget.Label, caption
 	return padded(2, 2, rowInset-8, rowInset-8, box)
 }
 
-// usageBar is a share of a limit as a bar (empty when not known), with an
-// optional tick at the limit.
 type usageBar struct {
 	widget.BaseWidget
 	share, tick *float64

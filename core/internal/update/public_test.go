@@ -14,20 +14,12 @@ import (
 	"testing"
 )
 
-// fakeReleasePages serves a public repository's releases the way GitHub's
-// web pages do: /o/r/releases/latest redirects to the latest release's tag
-// page (or, with none, to the releases page), and a release's files are
-// downloaded from /o/r/releases/download/<tag>/<name>, which redirects to
-// where the file is stored. Any request carrying a token fails the test.
 type fakeReleasePages struct {
 	*httptest.Server
-	mu     sync.Mutex
-	tag    string            // the latest release; "" for none
-	files  map[string][]byte // its files
-	status map[string]int    // paths answered with this status instead
-	// renamed are repositories that were renamed: every page of one
-	// redirects (301) to the same page of the repository it's now (o/r, or
-	// another renamed one), as GitHub's do.
+	mu       sync.Mutex
+	tag      string
+	files    map[string][]byte
+	status   map[string]int
 	renamed  map[string]string
 	requests []string
 }
@@ -83,17 +75,12 @@ func newFakeReleasePages(t *testing.T, tag string, files map[string][]byte) *fak
 	return f
 }
 
-// locked changes what the server serves, between requests.
 func (f *fakeReleasePages) locked(change func()) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	change()
 }
 
-// noSignIn makes running the GitHub CLI, or reading a token, fail the test:
-// gh (the variable Token runs it through) fails it, a gh first on PATH
-// records being run, and GH_TOKEN and GITHUB_TOKEN are set to a token the
-// fake servers refuse to see.
 func noSignIn(t *testing.T) {
 	t.Helper()
 	orig := gh
@@ -121,7 +108,6 @@ func noSignIn(t *testing.T) {
 	})
 }
 
-// signInWords are what public mode's messages never mention.
 var signInWords = regexp.MustCompile(`(?i)\bgh\b|token|sign[- ]?in|signed in|auth`)
 
 func checkNoSignIn(t *testing.T, err error) {
@@ -131,9 +117,6 @@ func checkNoSignIn(t *testing.T, err error) {
 	}
 }
 
-// Public releases: the latest from where /releases/latest redirects, its
-// files from its SHA256SUMS, downloaded and verified as strictly as private
-// ones, and never with a token, gh or a sign-in.
 func TestPublicReleases(t *testing.T) {
 	noSignIn(t)
 	ctx := context.Background()
@@ -144,7 +127,6 @@ func TestPublicReleases(t *testing.T) {
 		SumsName:            []byte(sha(good) + "  a-1.2.0-macos.zip\n" + sha([]byte("#!/bin/sh")) + " *install.sh\n"),
 	}
 	srv := newFakeReleasePages(t, "v1.2.0", files)
-	// The token a private source would send is never sent to the web pages.
 	s := Source{Web: srv.URL + "/", Repo: "o/r", Token: "leaked-field-token", API: "http://127.0.0.1:1"}
 
 	rel, err := s.Latest(ctx)
@@ -173,14 +155,12 @@ func TestPublicReleases(t *testing.T) {
 		}
 	})
 
-	// No file for this machine: it isn't in SHA256SUMS.
 	_, err = s.Fetch(ctx, rel, "a-1.2.0-linux-arm64.tar.gz", t.TempDir())
 	if err == nil || !strings.Contains(err.Error(), "has no a-1.2.0-linux-arm64.tar.gz") {
 		t.Fatalf("missing file: %v", err)
 	}
 	checkNoSignIn(t, err)
 
-	// Tampered: the checksum stays as strict.
 	srv.locked(func() { files["a-1.2.0-macos.zip"] = []byte("swapped") })
 	_, err = s.Fetch(ctx, rel, "a-1.2.0-macos.zip", t.TempDir())
 	if err == nil || !strings.Contains(err.Error(), "checksum mismatch") {
@@ -188,7 +168,6 @@ func TestPublicReleases(t *testing.T) {
 	}
 	srv.locked(func() { files["a-1.2.0-macos.zip"] = good })
 
-	// Listed in SHA256SUMS but not there to download.
 	srv.locked(func() { delete(files, "install.sh") })
 	_, err = s.Fetch(ctx, rel, "install.sh", t.TempDir())
 	if err == nil || !strings.Contains(err.Error(), "404") {
@@ -197,9 +176,6 @@ func TestPublicReleases(t *testing.T) {
 	checkNoSignIn(t, err)
 }
 
-// A renamed repository's /releases/latest first redirects to the new name's
-// (GitHub's 301 for a rename), then to the tag: both are followed, and the
-// files read from the new name. A redirect loop ends.
 func TestPublicReleasesRenamedRepository(t *testing.T) {
 	noSignIn(t)
 	ctx := context.Background()
@@ -234,7 +210,7 @@ func TestPublicReleasesErrors(t *testing.T) {
 		name, tag string
 		files     map[string][]byte
 		status    map[string]int
-		want      string // in the error; "" for none
+		want      string
 	}{
 		{"no releases", "", nil, nil, ""},
 		{"not a public repository", "v1.0.0", sums, map[string]int{"/o/r/releases/latest": 404}, "no public repository o/r"},
@@ -261,7 +237,6 @@ func TestPublicReleasesErrors(t *testing.T) {
 		})
 	}
 
-	// GitHub can't be reached.
 	srv := newFakeReleasePages(t, "v1.0.0", sums)
 	srv.Close()
 	_, err := Source{Web: srv.URL, Repo: "o/r"}.Latest(ctx)

@@ -10,8 +10,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
-// recorder is a dispatcher whose runs block until their gate opens, and
-// that records what ran and what was missed.
 type recorder struct {
 	d       *Dispatcher
 	mu      sync.Mutex
@@ -77,7 +75,6 @@ func waitFor(t *testing.T, cond func() bool) {
 	t.Fatal("timed out")
 }
 
-// A target never overlaps itself: what comes while it runs waits, in order.
 func TestOneRunPerTargetInOrder(t *testing.T) {
 	r := newRecorder()
 	ctx := context.Background()
@@ -102,8 +99,6 @@ func TestOneRunPerTargetInOrder(t *testing.T) {
 	}
 }
 
-// Queued targets run one at a time, tightest staleness first; parallel ones
-// run alongside them.
 func TestQueueAndParallel(t *testing.T) {
 	r := newRecorder()
 	ctx := context.Background()
@@ -119,7 +114,7 @@ func TestQueueAndParallel(t *testing.T) {
 	tight.Staleness = time.Minute
 	r.d.Submit(ctx, loose)
 	r.d.Submit(ctx, tight)
-	r.d.Submit(ctx, due("side", "side", true)) // doesn't wait for the queue
+	r.d.Submit(ctx, due("side", "side", true))
 	waitFor(t, func() bool { ran, _ := r.got(); return slices.Contains(ran, "side") })
 	if ran, _ := r.got(); slices.Contains(ran, "tight") || slices.Contains(ran, "loose") {
 		t.Fatalf("queued runs didn't wait their turn: %v", ran)
@@ -136,7 +131,6 @@ func TestQueueAndParallel(t *testing.T) {
 	}
 }
 
-// An occurrence that waited past its staleness is missed, not run late.
 func TestStaleIsMissed(t *testing.T) {
 	r := newRecorder()
 	var clock sync.Mutex
@@ -149,7 +143,7 @@ func TestStaleIsMissed(t *testing.T) {
 	late.Staleness = time.Minute
 	r.d.Submit(ctx, late)
 	clock.Lock()
-	now = now.Add(2 * time.Minute) // a1 took long
+	now = now.Add(2 * time.Minute)
 	clock.Unlock()
 	close(g)
 	r.d.Wait()
@@ -159,7 +153,6 @@ func TestStaleIsMissed(t *testing.T) {
 	}
 }
 
-// A target that batches folds what comes while it waits into one run.
 func TestBatching(t *testing.T) {
 	r := newRecorder()
 	ctx := context.Background()
@@ -181,8 +174,6 @@ func TestBatching(t *testing.T) {
 	}
 }
 
-// Past MaxPending, an occurrence is dropped as missed; Drop takes what
-// waits out.
 func TestPendingCapAndDrop(t *testing.T) {
 	r := newRecorder()
 	ctx := context.Background()
@@ -203,7 +194,6 @@ func TestPendingCapAndDrop(t *testing.T) {
 		t.Fatalf("what waited still ran after Drop: %v", ran)
 	}
 
-	// A queued run waiting for the worker is taken out.
 	r2 := newRecorder()
 	g2 := r2.gate("x")
 	r2.d.Submit(ctx, due("x", "x", false))
@@ -220,8 +210,6 @@ func TestPendingCapAndDrop(t *testing.T) {
 	}
 }
 
-// A batch (in staleness order, as the scheduler hands it) is queued at
-// once: the first starts, the rest wait their turn behind it.
 func TestSubmitAll(t *testing.T) {
 	r := newRecorder()
 	var queued []string

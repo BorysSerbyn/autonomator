@@ -10,8 +10,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 )
 
-// Routine and hook files keyed automator.* are rewritten to autonomator.*,
-// their bodies kept, and an install unedited before stays unedited.
 func TestMigrateNamespace(t *testing.T) {
 	a := testApp(t)
 	old := "---\nautomator.schedule: \"0 9 * * *\"\nautomator.outcome: {done: Done., nothingToDo: []}\n---\nautomator.servers is in the body.\n"

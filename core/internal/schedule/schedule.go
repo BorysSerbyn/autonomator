@@ -1,6 +1,3 @@
-// Package schedule is what frontends need to show and edit routine schedules
-// without knowing cron: a description in plain words, the next times, and a
-// simple picker (days of the week and a time) that converts to cron and back.
 package schedule
 
 import (
@@ -16,30 +13,20 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
-// Days are the picker's day names, in cron's order (0 = Sunday).
 var Days = []string{"sun", "mon", "tue", "wed", "thu", "fri", "sat"}
 
-// Picker is a schedule as days of the week and a time of day.
 type Picker struct {
-	// Days the routine runs, from Days (all seven: every day).
-	Days []string `json:"days" jsonschema:"enum=sun,enum=mon,enum=tue,enum=wed,enum=thu,enum=fri,enum=sat"`
-	// At is the time, HH:MM (24-hour).
-	At string `json:"at"`
+	Days []string `json:"days" jsonschema:"enum=sun,enum=mon,enum=tue,enum=wed,enum=thu,enum=fri,enum=sat" desc:"Days the routine runs, from Days (all seven: every day)."`
+	At   string   `json:"at" desc:"At is the time, HH:MM (24-hour)."`
 }
 
-// Info is a schedule as frontends show it.
 type Info struct {
-	Cron string `json:"cron"`
-	// Text is the schedule in plain words ("At 09:20, Monday through Friday").
-	Text string `json:"text"`
-	// Picker is the schedule as days and a time, when it is one (nil: only
-	// cron can express it).
-	Picker *Picker `json:"picker,omitempty"`
-	// Next are the next few times it runs.
-	Next []time.Time `json:"next"`
+	Cron   string      `json:"cron"`
+	Text   string      `json:"text" desc:"Text is the schedule in plain words (\"At 09:20, Monday through Friday\")."`
+	Picker *Picker     `json:"picker,omitempty" desc:"Picker is the schedule as days and a time, when it is one (nil: only\ncron can express it)."`
+	Next   []time.Time `json:"next" desc:"Next are the next few times it runs."`
 }
 
-// Describe says what a cron expression means, with its next n times after now.
 func Describe(expr string, now time.Time, n int) (Info, error) {
 	future, err := occurrence.Future(expr, now)
 	if err != nil {
@@ -55,8 +42,6 @@ func Describe(expr string, now time.Time, n int) (Info, error) {
 	return info, nil
 }
 
-// Text is a cron expression in plain words, or the expression itself when it
-// can't be described.
 func Text(expr string) string {
 	d, err := desc.NewDescriptor(desc.Use24HourTimeFormat(true))
 	if err != nil {
@@ -69,7 +54,6 @@ func Text(expr string) string {
 	return s
 }
 
-// Build is the cron expression for a picker's days and time.
 func Build(p Picker) (string, error) {
 	t, err := time.Parse("15:04", p.At)
 	if err != nil {
@@ -92,7 +76,6 @@ func Build(p Picker) (string, error) {
 	return fmt.Sprintf("%d %d * * %s", t.Minute(), t.Hour(), dayField(nums)), nil
 }
 
-// dayField writes days as cron does by hand: * for all, ranges where they run on.
 func dayField(nums []int) string {
 	if len(nums) == 7 {
 		return "*"
@@ -115,9 +98,6 @@ func dayField(nums []int) string {
 	return strings.Join(parts, ",")
 }
 
-// FromCron reads a cron expression as a picker, when it's one: a single
-// minute and hour, any day of the month and month, and days of the week as
-// *, numbers or ranges. Otherwise nil.
 func FromCron(expr string) *Picker {
 	f := strings.Fields(expr)
 	if len(f) != 5 || f[2] != "*" || f[3] != "*" {
@@ -156,7 +136,7 @@ func parseDays(field string) ([]string, bool) {
 			return nil, false
 		}
 		for d := a; d <= b; d++ {
-			seen[d%7] = true // 7 is Sunday too
+			seen[d%7] = true
 		}
 	}
 	var days []string

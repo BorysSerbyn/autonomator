@@ -1,6 +1,3 @@
-// Package app is the app this tray serves, as the package it was installed
-// from names it: one autonomator-tray serves every app built on the engine, as
-// autonomator-ui reads its Info.plist (both come from the build's install.env).
 package app
 
 import (
@@ -12,33 +9,18 @@ import (
 	"strings"
 )
 
-// Info is the app: its names, its version, and where its CLI and the
-// tray's icons are.
 type Info struct {
-	// Name is what people see: the menu, the notifications ("Autonomator").
-	Name string
-	// Command is the CLI's name, and CLI the binary itself, beside the tray.
-	Command string
-	CLI     string
-	// Version is the build's version.
-	Version string
-	// BundleID names the app's identifiers (the tray's D-Bus name derives from it).
-	BundleID string
-	// Icons is the folder of the tray's icons (made from the app's logo
-	// when it was packaged).
-	Icons string
-	// URLScheme is the URL scheme the tray's notifications open on Windows
-	// (URL_SCHEME, which install-app.ps1 reads too); empty elsewhere.
+	Name      string
+	Command   string
+	CLI       string
+	Version   string
+	BundleID  string
+	Icons     string
 	URLScheme string
 }
 
-// IconsFolder is the tray's icons folder, beside install.env.
 const IconsFolder = "tray"
 
-// Discover finds the app of the tray at exe, from the Linux tree it was
-// packaged in: exe is <root>/bin/autonomator-tray, the CLI <root>/bin/<COMMAND> (.exe on Windows),
-// and <root>/share/<FOLDER>/ holds install.env and the tray's icons. dir,
-// when set, is that share folder (development and tests).
 func Discover(exe, dir string) (Info, error) {
 	if dir == "" {
 		root := filepath.Dir(filepath.Dir(exe))
@@ -80,8 +62,6 @@ func Discover(exe, dir string) (Info, error) {
 	return info, nil
 }
 
-// readEnv reads install.env: KEY=value lines, values optionally in double
-// quotes (it's sourced by the installer's shell).
 func readEnv(path string) (map[string]string, error) {
 	f, err := os.Open(path)
 	if err != nil {

@@ -12,9 +12,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/pwsh"
 )
 
-// On Windows itself: a toast whose text has PowerShell's quotes (’ above
-// all) loads as it is, and none of it runs. The toast isn't shown: only its
-// XML is loaded, as ToastScript does first.
 func TestToastScriptOnWindows(t *testing.T) {
 	dir := t.TempDir()
 	marker, loaded := dir+`\ran`, dir+`\loaded.xml`

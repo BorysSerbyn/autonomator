@@ -1,13 +1,6 @@
 import AutonomatorUICore
 import SwiftUI
 
-/// LLM usage against its limit, as `usage` reports it for the backend in use:
-/// on a Claude plan (`plan`), the plan's usage in each window against
-/// llm.usage-limit, with when it resets, as the core last read it from
-/// Claude Code; with an API key (`budget`), spend
-/// against each budget; on a backend with no limit in the app (`none`), that.
-/// The core decides what's over; the bars only draw its numbers, and the app
-/// never works out a cost itself.
 struct UsageView: View {
     let report: Components.Schemas.Report?
     let error: String?
@@ -53,8 +46,6 @@ struct UsageView: View {
         }
     }
 
-    /// The plan's windows (or, before any reading, "Not read yet"), single
-    /// models' weekly usage, when it was read, and why the last read failed.
     @ViewBuilder private func plan(_ report: Components.Schemas.Report) -> some View {
         let known =
             report.fetchedAt != nil || report.recordedAt != nil || report.windows.contains { $0.usedPercent != nil }
@@ -78,7 +69,6 @@ struct UsageView: View {
                 Text("Single-model limits are shown only; runs don't stop on them.")
                     .foregroundStyle(.tertiary)
             }
-            // As of the newer of the last read and the last status line recording.
             if let latest = [report.fetchedAt, report.recordedAt].compactMap({ $0 }).max() {
                 Text("As of \(Formats.when(latest)).")
             }
@@ -95,13 +85,10 @@ struct UsageView: View {
     }
 }
 
-/// A window's name as the core gives it, with its length: "Session (5h)".
 private func windowLabel(_ window: Components.Schemas.Window) -> String {
     "\(window.name.prefix(1).uppercased())\(window.name.dropFirst()) (\(window.length))"
 }
 
-/// One plan window: how much of the plan is used, against the usage limit
-/// (the tick), and when it resets; or "Not known".
 struct PlanUsageRow: View {
     let window: Components.Schemas.Window
     let limit: Double?
@@ -122,8 +109,6 @@ struct PlanUsageRow: View {
     }
 }
 
-/// One budget window: what runs spent against its budget (the budget is the
-/// limit).
 struct BudgetUsageRow: View {
     let window: Components.Schemas.Window
 
@@ -142,7 +127,6 @@ struct BudgetUsageRow: View {
     }
 }
 
-/// A usage row: label, bar and amount on a line, a caption under them.
 struct UsageRowLayout<Bar: View, Amount: View, Caption: View>: View {
     let label: String
     @ViewBuilder var bar: Bar
@@ -168,9 +152,7 @@ struct UsageRowLayout<Bar: View, Amount: View, Caption: View>: View {
     }
 }
 
-/// A share of a limit as a bar (empty when not known), with an optional tick.
 struct UsageBar: View {
-    /// 0…1, or nil when not known.
     let share: Double?
     let tick: Double?
     let over: Bool

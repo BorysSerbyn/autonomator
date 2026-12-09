@@ -133,7 +133,7 @@ func newRunsShowCmd() *cobra.Command {
 	}
 	jsonFlag(cmd.Flags(), history.Entry{})
 	cmd.Flags().BoolVar(&open, "open", false, "open a readable report of the run in the default app (frontends showing a run)")
-	hideFromMCP(cmd, "open") // opening on my desktop isn't a client's business
+	hideFromMCP(cmd, "open")
 	cmd.MarkFlagsMutuallyExclusive("open", "json")
 	return forwarded(cmd)
 }
@@ -197,7 +197,6 @@ func printRun(w io.Writer, e *history.Entry) {
 	if len(r.Calls) > 0 {
 		printCalls(w, r.Calls)
 	} else {
-		// Records from before every call was kept: only the writes.
 		for _, wr := range r.Writes {
 			status := "done"
 			switch {
@@ -214,8 +213,6 @@ func printRun(w io.Writer, e *history.Entry) {
 	}
 }
 
-// printCalls is the run's tool-call record: each call, its arguments, and
-// what it returned or its error (as kept: clipped past the record's caps).
 func printCalls(w io.Writer, calls []llm.Call) {
 	fmt.Fprintf(w, "\ntool calls (%d):\n", len(calls))
 	for i, c := range calls {
@@ -245,7 +242,6 @@ func printCalls(w io.Writer, calls []llm.Call) {
 	}
 }
 
-// parseSince reads "7d", "12h" (back from now) or a date "2026-11-17" (local).
 func parseSince(s string, now time.Time) (time.Time, error) {
 	if n, ok := strings.CutSuffix(s, "d"); ok {
 		var days int
@@ -270,11 +266,8 @@ func oneLine(s string, width int) string {
 	return s
 }
 
-// reportsKept is how long a run report written for opening is kept.
 const reportsKept = 7 * 24 * time.Hour
 
-// pruneReports removes reports written more than reportsKept ago: they're
-// only for opening, and the run history holds the runs.
 func pruneReports(dir string, now time.Time) {
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
@@ -284,8 +277,6 @@ func pruneReports(dir string, now time.Time) {
 	}
 }
 
-// openRunReport writes a readable report of a run (as `runs show` prints it)
-// and opens it (`runs show --open`).
 func openRunReport(a *engine.App, e *history.Entry) (string, error) {
 	dir := a.Layout.Reports()
 	if err := os.MkdirAll(dir, 0o700); err != nil {

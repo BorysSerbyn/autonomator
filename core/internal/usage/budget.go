@@ -5,21 +5,16 @@ import (
 	"time"
 )
 
-// Budgets are the llm.budget.* settings (the api backend on Anthropic's API).
 type Budgets struct {
-	// Window is the short window's length.
-	Window time.Duration
-	// WindowUSD and WeeklyUSD are the budgets; 0 means no budget for that window.
+	Window               time.Duration
 	WindowUSD, WeeklyUSD float64
 }
 
-// Run is a run's start and cost.
 type Run struct {
 	StartedAt time.Time
 	CostUSD   float64
 }
 
-// AssessBudget sums each window's spend at now.
 func AssessBudget(runs []Run, b Budgets, now time.Time) Report {
 	r := Report{Kind: KindBudget}
 	for _, w := range []struct {
@@ -45,7 +40,6 @@ func AssessBudget(runs []Run, b Budgets, now time.Time) Report {
 	return r
 }
 
-// Length is a window's length as people write it: "5h", "90m", "7d".
 func Length(d time.Duration) string {
 	switch {
 	case d%(24*time.Hour) == 0:

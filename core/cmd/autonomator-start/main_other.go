@@ -1,7 +1,5 @@
 //go:build !windows
 
-// autonomator-start is Windows-only: it runs a console program with no window
-// (see main_windows.go). Elsewhere it says so.
 package main
 
 import (

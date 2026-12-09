@@ -10,9 +10,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi/plugintest"
 )
 
-// notify_me hands every notification to the app (which shows it as one of
-// its own about the run), and refuses an empty title, or an acknowledgeable
-// one without a body.
 func TestNotifyMe(t *testing.T) {
 	h := &plugintest.Host{}
 	cs := plugintest.Serve(t, Plugin(), h)

@@ -7,7 +7,6 @@ import (
 	"testing"
 )
 
-// The committed contracts must match what the code generates.
 func TestContractsUpToDate(t *testing.T) {
 	files, err := Generate()
 	if err != nil {
@@ -20,7 +19,6 @@ func TestContractsUpToDate(t *testing.T) {
 			t.Errorf("contracts/%s is out of date; run `make contracts`", name)
 		}
 	}
-	// Generated files that no longer correspond to a command.
 	stale, _ := filepath.Glob(filepath.Join(dir, "cli", "*.schema.json"))
 	for _, p := range stale {
 		if _, ok := files["cli/"+filepath.Base(p)]; !ok {

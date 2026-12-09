@@ -12,7 +12,6 @@ import (
 
 type file struct{ path string }
 
-// InFile is a store kept in a JSON file only its owner can read.
 func InFile(path string) Store { return file{path} }
 
 func readFile(path string) (map[string]string, error) {

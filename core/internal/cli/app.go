@@ -12,12 +12,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-// secretStore is where the app keeps secrets (tests swap in a memory store).
 var secretStore = engine.SecretStore
 
 type pluginsKey struct{}
 
-// withPlugins puts the installed plugins in the command context (set by NewRoot).
 func withPlugins(ctx context.Context, ps []pluginapi.Plugin) context.Context {
 	return context.WithValue(ctx, pluginsKey{}, ps)
 }
@@ -27,7 +25,6 @@ func pluginsFrom(ctx context.Context) []pluginapi.Plugin {
 	return ps
 }
 
-// configPath is the --config flag, or the default config file.
 func configPath(cmd *cobra.Command) (string, error) {
 	if path, _ := cmd.Flags().GetString("config"); path != "" {
 		return path, nil
@@ -35,7 +32,6 @@ func configPath(cmd *cobra.Command) (string, error) {
 	return config.DefaultPath()
 }
 
-// loadApp loads the app for the command's config, with the installed plugins.
 func loadApp(cmd *cobra.Command) (*engine.App, error) {
 	path, err := configPath(cmd)
 	if err != nil {
@@ -44,7 +40,6 @@ func loadApp(cmd *cobra.Command) (*engine.App, error) {
 	return engine.Load(path, pluginsFrom(cmd.Context()), secretStore(path))
 }
 
-// loadAppForEdit is loadApp under the edit lock (see engine.LoadForEdit).
 func loadAppForEdit(cmd *cobra.Command) (a *engine.App, unlock func(), err error) {
 	path, err := configPath(cmd)
 	if err != nil {
@@ -53,7 +48,6 @@ func loadAppForEdit(cmd *cobra.Command) (a *engine.App, unlock func(), err error
 	return engine.LoadForEdit(path, pluginsFrom(cmd.Context()), secretStore(path))
 }
 
-// withApp is a command's RunE that loads the app first.
 func withApp(run func(cmd *cobra.Command, a *engine.App, args []string) error) func(*cobra.Command, []string) error {
 	return func(cmd *cobra.Command, args []string) error {
 		a, err := loadApp(cmd)
@@ -64,7 +58,6 @@ func withApp(run func(cmd *cobra.Command, a *engine.App, args []string) error) f
 	}
 }
 
-// withAppForEdit is withApp under the edit lock, for the whole command.
 func withAppForEdit(run func(cmd *cobra.Command, a *engine.App, args []string) error) func(*cobra.Command, []string) error {
 	return func(cmd *cobra.Command, args []string) error {
 		a, unlock, err := loadAppForEdit(cmd)

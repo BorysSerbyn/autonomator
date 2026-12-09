@@ -2,8 +2,6 @@ import AutonomatorUICore
 import Combine
 import SwiftUI
 
-/// Every hook (`hooks list`) with its state from run status, and every
-/// watcher (`watchers list`): what the Hooks window shows.
 @MainActor
 final class HooksModel: ObservableObject {
     @Published var hooks: [HookInfo] = []
@@ -13,7 +11,6 @@ final class HooksModel: ObservableObject {
     @Published var watchersError: String?
     @Published var loaded = false
     let cli: CLI
-    /// Turn On on a row with nothing to trust.
     let turning: ListTurnOn
     private var turningChanges: AnyCancellable?
     private var generation = 0
@@ -53,8 +50,6 @@ final class HooksModel: ObservableObject {
         }
     }
 
-    /// A new run status: the lists are read again when what the hooks are
-    /// changed (a run ending, one turned off, a watcher's state).
     func update(_ status: RunStatus?) {
         let shape = { (s: RunStatus?) in
             s?.hooks?.map { [$0.name, $0.lastRun?.outcome.rawValue, String($0.enabled), $0.problem] }
@@ -68,7 +63,6 @@ final class HooksModel: ObservableObject {
 struct HooksListView: View {
     @ObservedObject var model: HooksModel
     let openHook: (String) -> Void
-    /// Opens a hook's window on its Turn On… review.
     let turnOn: (String) -> Void
     let openWatcher: (String) -> Void
 
@@ -157,9 +151,6 @@ struct HooksListView: View {
     }
 }
 
-/// One hook in the list: its health and name, kind, what it acts on in
-/// words, whether it's on, its last run; the whole row opens it, and its
-/// context menu copies its status and reason.
 struct HookListRow: View {
     let hook: HookInfo
     let status: RoutineStatus?
@@ -202,9 +193,6 @@ struct HookListRow: View {
     }
 }
 
-/// One watcher in the list: its name, how it runs, trusted and paused, the
-/// hooks listening, and why it's failing; the whole row opens it, and its
-/// context menu copies why it's failing.
 struct WatcherListRow: View {
     let watcher: WatcherInfo
     let open: () -> Void

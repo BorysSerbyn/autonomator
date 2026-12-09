@@ -7,7 +7,6 @@ import (
 	"time"
 )
 
-// fakeXdgOpen puts an xdg-open running script first on PATH.
 func fakeXdgOpen(t *testing.T, script string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -17,8 +16,6 @@ func fakeXdgOpen(t *testing.T, script string) {
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
-// xdg-open running the browser itself until it's closed doesn't hold up
-// what opened it; one that fails says so.
 func TestOpenExternalDoesntWaitForTheBrowser(t *testing.T) {
 	orig := openWait
 	openWait = 200 * time.Millisecond

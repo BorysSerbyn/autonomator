@@ -12,8 +12,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 )
 
-// TestClaudeCodeLive runs a real headless Claude Code session (uses the
-// subscription). Opt in with AUTONO_LIVE_CLAUDE=1.
 func TestClaudeCodeLive(t *testing.T) {
 	if os.Getenv("AUTONO_LIVE_CLAUDE") == "" {
 		t.Skip("set AUTONO_LIVE_CLAUDE=1")

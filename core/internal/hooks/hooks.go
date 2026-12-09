@@ -1,18 +1,3 @@
-// Package hooks keeps hooks on the user's device: a prompt or a program run
-// when something happens, instead of on a schedule. What happens comes from a
-// watcher (package watchers); a hook says which watcher it listens to and for
-// which type of event (on), and what it does: its action. Each hook is a
-// folder of its own in the hooks folder:
-//
-//	<name>/hook.prompt    an LLM hook: a Dotprompt file, as a routine's
-//
-// or
-//
-//	<name>/hook.yaml      a program hook: its description file
-//	<name>/<executable>   the executable it names, copied
-//
-// A hook has no schedule, and a routine has no trigger but its schedule:
-// they're kept apart.
 package hooks
 
 import (
@@ -30,29 +15,19 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
 )
 
-// A hook's file, in its folder: its prompt, or its program's description.
 const (
 	PromptFile      = "hook.prompt"
 	DescriptionFile = "hook.yaml"
 )
 
-// On is what a hook listens for: a watcher's events, of one type or (no
-// type) every type.
 type On struct {
 	Watcher string `yaml:"watcher" json:"watcher"`
 	Type    string `yaml:"type,omitempty" json:"type,omitempty"`
-	// Label is what its type means, as its watcher declares it ("End key
-	// pressed"): set by the app from the watcher, never written in a hook's
-	// file. Absent when it has no type, or its watcher declares none.
-	Label string `yaml:"-" json:"label,omitempty"`
+	Label   string `yaml:"-" json:"label,omitempty" desc:"Label is what its type means, as its watcher declares it (\"End key\npressed\"): set by the app from the watcher, never written in a hook's\nfile. Absent when it has no type, or its watcher declares none."`
 }
 
-// Matches reports whether an event of type t is one the hook listens for.
 func (o On) Matches(t string) bool { return o.Type == "" || o.Type == t }
 
-// String is it in words: "End key pressed (from nav-keys)", or without a
-// label "a key.end event (from nav-keys)", or without a type "any event
-// (from nav-keys)".
 func (o On) String() string {
 	switch {
 	case o.Type == "":
@@ -63,7 +38,6 @@ func (o On) String() string {
 	return o.Label + " (from " + o.Watcher + ")"
 }
 
-// When is when the hook runs: "When End key pressed (from nav-keys)".
 func (o On) When() string { return "When " + o.String() }
 
 func (o On) check(file string) error {
@@ -78,25 +52,17 @@ func (o On) check(file string) error {
 	return nil
 }
 
-// Hook is one hook, as the app keeps it. Exactly one of Prompt and Program
-// is set: its action.
 type Hook struct {
 	Name        string
 	Dir, Path   string
 	Description string
 	On          On
-	// Batch (an LLM hook's) gives a run every event that came while it
-	// waited for its turn, instead of one run per event.
-	Batch bool
-	// Prompt is an LLM hook's prompt, as a routine (Prompt.Hook is set).
-	Prompt *routines.Routine
-	// Program is a program hook's program (its Kind is a hook).
-	Program *programs.Program
-	Source  string
+	Batch       bool
+	Prompt      *routines.Routine
+	Program     *programs.Program
+	Source      string
 }
 
-// Settings are its settings (hooks.<name>.<field>), with defaults from its
-// file.
 func (h Hook) Settings() []settings.Setting {
 	if h.Prompt != nil {
 		return h.Prompt.Settings()
@@ -104,10 +70,8 @@ func (h Hook) Settings() []settings.Setting {
 	return h.Program.Settings()
 }
 
-// Key is the setting key of one of its fields.
 func (h Hook) Key(field string) string { return "hooks." + h.Name + "." + field }
 
-// Fields are a program hook's hook.yaml keys, for the guide and the docs.
 var Fields = []programs.Field{
 	{Name: "executable", Type: "path", Description: "Required. The executable, relative to this file's folder (or absolute). It's copied when the hook is added."},
 	{Name: "writes", Type: "bool", Description: "Required. Whether it can change anything. A dry run passes --dry-run to one that writes, and runs one that doesn't as it is."},
@@ -123,14 +87,11 @@ var Fields = []programs.Field{
 	programs.PermissionsField,
 }
 
-// PromptKeys are an LLM hook's own autonomator.* keys, besides a routine's, for
-// the guide and the docs.
 var PromptKeys = []programs.Field{
 	{Name: "autonomator.on", Type: "watcher, type", Description: "Required. What it listens for: watcher, a watcher's name, and type, one of the event types that watcher declares (left out, every type)."},
 	{Name: "autonomator.batch", Type: "bool", Description: "true: one run gets every event that came while it waited for its turn ({{events}}), instead of one run per event."},
 }
 
-// file is a program hook's description file as written.
 type file struct {
 	Name        string            `yaml:"name"`
 	Description string            `yaml:"description"`
@@ -148,9 +109,6 @@ type file struct {
 	Permissions []string          `yaml:"permissions"`
 }
 
-// Parse validates source as hook name's file, which is a prompt (PromptFile,
-// or any .prompt file) or a program's description (hook.yaml, or any .yaml
-// file), without anything on disk: a program's executable isn't looked at.
 func Parse(name, path, source string) (Hook, error) {
 	switch ext := strings.ToLower(filepath.Ext(path)); ext {
 	case routines.Ext:
@@ -236,7 +194,6 @@ func parsePrompt(name, path, source string) (Hook, error) {
 	return h, nil
 }
 
-// In is the hooks folder store.
 func In(store string) programs.Folder[Hook] {
 	return programs.Folder[Hook]{Dir: store, Noun: "hook", Create: "add", Read: load,
 		File: func(dir string) string {
@@ -258,7 +215,6 @@ func In(store string) programs.Folder[Hook] {
 		}}
 }
 
-// load reads the hook in its folder dir.
 func load(dir string) (Hook, error) {
 	name := filepath.Base(dir)
 	for _, f := range []string{PromptFile, DescriptionFile} {
@@ -287,11 +243,8 @@ func load(dir string) (Hook, error) {
 	return Hook{}, fmt.Errorf("it has neither %s nor %s", PromptFile, DescriptionFile)
 }
 
-// Dir is the hooks folder inside the app's data folder.
 func Dir(dataDir string) string { return filepath.Join(dataDir, "hooks") }
 
-// RequireOutcome is routines.ErrNoOutcome for an LLM hook without an
-// outcome contract; a program hook reports through its exit code.
 func RequireOutcome(h Hook) error {
 	if h.Prompt == nil {
 		return nil

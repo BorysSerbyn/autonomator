@@ -15,8 +15,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
-// settingsStore includes every routine's, program's, hook's and watcher's
-// own settings; those that don't load are warned about.
 func settingsStore(cmd *cobra.Command) (settings.Store, error) {
 	path, err := configPath(cmd)
 	if err != nil {
@@ -29,8 +27,6 @@ func settingsStore(cmd *cobra.Command) (settings.Store, error) {
 	return st, err
 }
 
-// settingScope is the scope a setting's key is in: routines (a routine's),
-// hooks (a hook's or a watcher's) or app.
 func settingScope(key string) string {
 	switch {
 	case strings.HasPrefix(key, "routines."):
@@ -42,8 +38,6 @@ func settingScope(key string) string {
 	}
 }
 
-// programKey refuses an LLM routine's setting (routines.<program>.effort)
-// for a program, saying so, rather than calling the key unknown.
 func programKey(cmd *cobra.Command, key string) error {
 	rest, ok := strings.CutPrefix(key, "routines.")
 	if !ok {
@@ -90,7 +84,7 @@ func newSettingsCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				x, err := a.FindAny(routine) // a hook's too
+				x, err := a.FindAny(routine)
 				if err != nil {
 					return err
 				}
@@ -194,14 +188,12 @@ func newSettingsCmd() *cobra.Command {
 			return printState(cmd, s)
 		},
 	}
-	// get, set and reset print one setting; list (its own --json) prints them all.
 	jsonFlag(cmd.PersistentFlags(), settings.State{})
 	jsonFlag(list.Flags(), []settings.State{})
 	cmd.AddCommand(list, get, set, reset)
 	return cmd
 }
 
-// notImplemented labels settings declared ahead of their feature.
 const notImplemented = "[not implemented]"
 
 func printState(cmd *cobra.Command, s settings.State) error {

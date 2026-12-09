@@ -10,9 +10,6 @@ import (
 	"time"
 )
 
-// A release's notes come from the GitHub API: a public repository's with no
-// token, a private one's with its token. They're kept a day; when GitHub
-// can't be read, the copy kept stands in.
 func TestNotes(t *testing.T) {
 	var asked atomic.Int32
 	var down atomic.Bool

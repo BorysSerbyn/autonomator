@@ -17,7 +17,6 @@ type shown struct {
 	Delivered map[string]time.Time `json:"delivered"`
 }
 
-// ListNotifications lists this core's notifications ("" in sources) and remotes' snapshots together (see ShownHere).
 func (a *App) ListNotifications(sources []string, filter notifications.Filter, limit int) ([]notifications.ListedNotification, error) {
 	all := &notifications.File{}
 	from := map[string]string{}
@@ -66,8 +65,6 @@ func (a *App) notificationsOf(r string, toTheGap bool) ([]notifications.Notifica
 	return list, nil
 }
 
-// upToGap is a window's notifications up to its gap, in the order they're
-// listed: when more wait than it has, the waiting ones among its newest.
 func upToGap(w notifications.Window) []notifications.Notification {
 	f := notifications.File{Notifications: w.Notifications}
 	if len(f.Waiting()) >= w.Waiting {
@@ -78,8 +75,6 @@ func upToGap(w notifications.Window) []notifications.Notification {
 	return slices.DeleteFunc(newest, func(n notifications.Notification) bool { return !n.Waiting() })
 }
 
-// ShownHere is a remote's notification as this core shows it: qualified, and
-// delivered when it was delivered here or made before the session.
 func (a *App) ShownHere(r string) func(notifications.Notification) notifications.Notification {
 	c, _ := a.remoteCache(r)
 	var session time.Time
@@ -99,13 +94,11 @@ func (a *App) ShownHere(r string) func(notifications.Notification) notifications
 	}
 }
 
-// Qualified is a remote's notification as this core shows it: its ID, routine, run and watcher qualified by the remote.
 func Qualified(r string, n notifications.Notification) notifications.Notification {
 	n.ID, n.Routine, n.Run, n.Watcher = remote.Join(r, n.ID), remote.Join(r, n.Routine), remote.Join(r, n.Run), remote.Join(r, n.Watcher)
 	return n
 }
 
-// MarkDelivered records that a frontend showed these notifications; a remote's must be in its snapshot.
 func (a *App) MarkDelivered(ids []string, now time.Time) error {
 	var mine []string
 	theirs := map[string][]string{}

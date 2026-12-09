@@ -8,8 +8,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 )
 
-// On Linux, input-monitoring is read access to the input devices; the rest
-// isn't checked, never taken for missing.
 func TestLinuxPermissions(t *testing.T) {
 	if os.Getuid() == 0 {
 		t.Skip("root reads everything")

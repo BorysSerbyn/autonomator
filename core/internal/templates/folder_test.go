@@ -19,8 +19,6 @@ func writeExe(t *testing.T, path, body string) {
 	}
 }
 
-// folders: a watcher built from a shared source folder, with a parameter
-// in its args; a program hook on it; a script program.
 func folders(t *testing.T) string {
 	dir := t.TempDir()
 	writeExe(t, filepath.Join(dir, "github", "src", "gh.sh"), "#!/bin/sh\necho built\n")
@@ -77,7 +75,6 @@ func TestFolderTemplates(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Staging fills in parameters and builds (or copies) the executable.
 	tmp := t.TempDir()
 	desc, err := w.Stage(context.Background(), map[string]string{"login": "rick"}, tmp, io.Discard)
 	if err != nil {
@@ -92,19 +89,16 @@ func TestFolderTemplates(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// A missing toolchain is named.
 	w.Build = &Build{Command: []string{"no-such-compiler", "-o", OutputPlaceholder}}
 	if _, err := w.Stage(context.Background(), nil, t.TempDir(), io.Discard); err == nil || !strings.Contains(err.Error(), "no-such-compiler, which isn't installed") {
 		t.Fatalf("missing toolchain: %v", err)
 	}
-	// A build that fails says what it said.
 	w.Build = &Build{Command: []string{"sh", "-c", "echo broken >&2; exit 1", OutputPlaceholder}}
 	if _, err := w.Stage(context.Background(), nil, t.TempDir(), io.Discard); err == nil || !strings.Contains(err.Error(), "broken") {
 		t.Fatalf("failed build: %v", err)
 	}
 }
 
-// Check finds what's wrong with a template folder.
 func TestCheckFolders(t *testing.T) {
 	for name, tc := range map[string]struct {
 		edit func(dir string)

@@ -8,8 +8,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// A downloaded program's copy carries no quarantine mark, so Gatekeeper
-// never blocks a scheduled run.
 func TestCopyIsNotQuarantined(t *testing.T) {
 	dir := t.TempDir()
 	exe := filepath.Join(dir, "prog")

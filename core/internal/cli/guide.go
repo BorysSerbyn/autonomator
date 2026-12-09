@@ -26,21 +26,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-// The guide is in the binary, so an installed app and its MCP clients have
-// it. Its text is written once, in guide/<topic>.md; whatever the code
-// defines (the routine keys, backends, built-in tools, plugin.yaml's
-// fields) is generated into it, so it can't drift. The
-// examples are files a test runs: the routine is created against the
-// example server, which is built and installed as a plugin folder.
-//
-// In a topic's text, a line `%{table:<id>}` is a generated table,
-// `%{file:<path>}` an embedded file as a code block, and `%{<name>}` inline
-// is a generated value (guideValues).
-
 //go:embed guide/routines.md guide/plugins.md guide/programs.md guide/hooks.md guide/new-notes.prompt guide/testdata/notes-server/main.go guide/testdata/notes-server/plugin.yaml
 var guideFiles embed.FS
 
-// guideTopic is one topic of `guide`.
 type guideTopic struct {
 	Name, Summary, file string
 }
@@ -52,32 +40,24 @@ var guideTopics = []guideTopic{
 	{Name: "hooks", Summary: "Writing a hook (a prompt or program run on events) and a watcher (what prints the events), and the event format", file: "hooks.md"},
 }
 
-// GuideOutput is `guide --json`: the topics (no topic given), or one topic.
 type GuideOutput struct {
-	// Topics are the guide's topics, when no topic is given.
-	Topics []GuideTopic `json:"topics,omitempty"`
-	// Topic is the topic shown, with its title and sections.
-	Topic    string         `json:"topic,omitempty"`
+	Topics   []GuideTopic   `json:"topics,omitempty" desc:"Topics are the guide's topics, when no topic is given."`
+	Topic    string         `json:"topic,omitempty" desc:"Topic is the topic shown, with its title and sections."`
 	Title    string         `json:"title,omitempty"`
 	Sections []GuideSection `json:"sections,omitempty"`
 }
 
-// GuideTopic is one of the guide's topics.
 type GuideTopic struct {
 	Name    string `json:"name"`
 	Summary string `json:"summary"`
 }
 
-// GuideSection is one section of a topic.
 type GuideSection struct {
-	Title string `json:"title"`
-	// Text is the section as plain text (Markdown), its tables included.
-	Text string `json:"text"`
-	// Tables are the section's generated tables, as data.
-	Tables []GuideTable `json:"tables,omitempty"`
+	Title  string       `json:"title"`
+	Text   string       `json:"text" desc:"Text is the section as plain text (Markdown), its tables included."`
+	Tables []GuideTable `json:"tables,omitempty" desc:"Tables are the section's generated tables, as data."`
 }
 
-// GuideTable is a table the guide generates from code.
 type GuideTable struct {
 	ID      string     `json:"id"`
 	Columns []string   `json:"columns"`
@@ -129,13 +109,10 @@ func newGuideCmd() *cobra.Command {
 	return cmd
 }
 
-// guideSources are what generated parts are made from, besides packages:
-// the app's plugins.
 type guideSources struct {
 	plugins []pluginapi.Plugin
 }
 
-// renderGuide is a topic with its generated parts filled in.
 func renderGuide(t guideTopic, src guideSources) (GuideOutput, error) {
 	raw, err := guideFiles.ReadFile("guide/" + t.file)
 	if err != nil {
@@ -196,7 +173,6 @@ func renderGuide(t guideTopic, src guideSources) (GuideOutput, error) {
 	return out, nil
 }
 
-// placeholder reads a line that is only `%{kind:arg}`.
 func placeholder(line, kind string) (string, bool) {
 	arg, ok := strings.CutPrefix(strings.TrimSpace(line), "%{"+kind+":")
 	if !ok || !strings.HasSuffix(arg, "}") {
@@ -205,7 +181,6 @@ func placeholder(line, kind string) (string, bool) {
 	return strings.TrimSuffix(arg, "}"), true
 }
 
-// fillValues replaces each %{name} in line with its value.
 func fillValues(line string, values map[string]string) (string, error) {
 	var b strings.Builder
 	for {
@@ -228,7 +203,6 @@ func fillValues(line string, values map[string]string) (string, error) {
 	}
 }
 
-// guideValues are the values a topic's text can use inline.
 func guideValues() map[string]string {
 	types := make([]string, len(settings.Types))
 	for i, t := range settings.Types {
@@ -260,7 +234,6 @@ func guideValues() map[string]string {
 	}
 }
 
-// codeList is items in backticks, as a list in words: `a`, `b` or `c`.
 func codeList(items []string, last string) string {
 	quoted := make([]string, len(items))
 	for i, s := range items {
@@ -272,7 +245,6 @@ func codeList(items []string, last string) string {
 	return strings.Join(quoted[:len(quoted)-1], ", ") + " " + last + " " + quoted[len(quoted)-1]
 }
 
-// table generates the table id.
 func (s guideSources) table(id string) (GuideTable, error) {
 	switch id {
 	case "fields":
@@ -303,7 +275,6 @@ func (s guideSources) table(id string) (GuideTable, error) {
 	return GuideTable{}, fmt.Errorf("no table %q", id)
 }
 
-// routineFieldsTable is every autonomator.* key a routine file takes.
 func routineFieldsTable() GuideTable {
 	t := GuideTable{ID: "fields", Columns: []string{"Key", "Type", "Default", "Setting", "Meaning"}}
 	for _, f := range routines.Fields {
@@ -335,7 +306,6 @@ func routineFieldsTable() GuideTable {
 	return t
 }
 
-// programFieldsTable is every key a program's description file takes.
 func programFieldsTable() GuideTable {
 	t := GuideTable{ID: "programFields", Columns: []string{"Key", "Type", "Meaning"}}
 	for _, f := range programs.Fields {
@@ -344,7 +314,6 @@ func programFieldsTable() GuideTable {
 	return t
 }
 
-// fieldsTable is a description file's keys.
 func fieldsTable(id string, fields []programs.Field) GuideTable {
 	t := GuideTable{ID: id, Columns: []string{"Key", "Type", "Meaning"}}
 	for _, f := range fields {
@@ -353,7 +322,6 @@ func fieldsTable(id string, fields []programs.Field) GuideTable {
 	return t
 }
 
-// hookSettingsTable is a hook's own settings.
 func hookSettingsTable() GuideTable {
 	t := GuideTable{ID: "hookSettings", Columns: []string{"Key", "Type", "Default", "Meaning"}}
 	for _, f := range settings.HookFields {
@@ -364,7 +332,6 @@ func hookSettingsTable() GuideTable {
 	return t
 }
 
-// pluginsTable is the plugins the app has built in.
 func (s guideSources) pluginsTable() GuideTable {
 	t := GuideTable{ID: "plugins", Columns: []string{"Server", "What it is"}}
 	for _, p := range s.plugins {
@@ -373,8 +340,6 @@ func (s guideSources) pluginsTable() GuideTable {
 	return t
 }
 
-// inputHelp says what each input is, in the order the guide lists them.
-// Every input needs one (a test runs the guide).
 var inputHelp = [][2]string{
 	{"today", "the day it runs for"},
 	{"since", "the start of the previous workday (on Monday, Friday)"},
@@ -384,8 +349,6 @@ var inputHelp = [][2]string{
 	{"trigger.at", "the time it runs for, as {{now}} gives it"},
 }
 
-// inputsTable is the inputs every routine gets, with examples worked out by
-// the code that makes them.
 func inputsTable() (GuideTable, error) {
 	t := GuideTable{ID: "inputs", Columns: []string{"Input", "Example", "Meaning"}}
 	at := time.Date(2026, time.November, 20, 9, 20, 0, 0, time.FixedZone("", 3600))
@@ -414,7 +377,6 @@ func inputsTable() (GuideTable, error) {
 	return t, nil
 }
 
-// backendsTable is each model backend and the models it runs.
 func backendsTable() (GuideTable, error) {
 	def, ok := settings.Lookup("llm.backend")
 	if !ok {
@@ -442,7 +404,6 @@ func backendsTable() (GuideTable, error) {
 	return t, nil
 }
 
-// builtinsTable is each agent CLI backend's built-in tools.
 func builtinsTable() (GuideTable, error) {
 	def, ok := settings.Lookup("llm.backend")
 	if !ok {
@@ -465,7 +426,6 @@ func builtinsTable() (GuideTable, error) {
 	return t, nil
 }
 
-// permissionsTable is every permission something can declare.
 func permissionsTable() GuideTable {
 	t := GuideTable{ID: "permissions", Columns: []string{"Permission", "In System Settings", "Allows"}}
 	for _, p := range permissions.All {
@@ -474,7 +434,6 @@ func permissionsTable() GuideTable {
 	return t
 }
 
-// manifestTable is every plugin.yaml field, from pluginManifest.
 func manifestTable() (GuideTable, error) {
 	t := GuideTable{ID: "manifest", Columns: []string{"Field", "Type", "Meaning"}}
 	typ := reflect.TypeOf(plugins.Manifest{})
@@ -496,7 +455,6 @@ func manifestTable() (GuideTable, error) {
 	return t, nil
 }
 
-// guideText is a topic as plain text, for a terminal.
 func guideText(g GuideOutput) string {
 	var b strings.Builder
 	b.WriteString("# " + g.Title + "\n")
@@ -509,9 +467,6 @@ func guideText(g GuideOutput) string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
-// tableText is a table as a list that reads well raw: one line per row,
-// its first column in backticks, the middle ones labelled, the last one
-// after a colon.
 func tableText(t GuideTable) string {
 	if len(t.Rows) == 0 {
 		return "- (none)"

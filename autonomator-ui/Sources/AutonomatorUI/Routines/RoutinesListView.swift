@@ -2,8 +2,6 @@ import AutonomatorUICore
 import Combine
 import SwiftUI
 
-/// Every routine (`routines list`) with its state from run status: what the
-/// Routines window shows.
 @MainActor
 final class RoutinesModel: ObservableObject {
     @Published var routines: [RoutineInfo] = []
@@ -11,7 +9,6 @@ final class RoutinesModel: ObservableObject {
     @Published var loadError: String?
     @Published var loaded = false
     let cli: CLI
-    /// Turn On on a row with nothing to trust.
     let turning: ListTurnOn
     private var turningChanges: AnyCancellable?
     private var generation = 0
@@ -42,8 +39,6 @@ final class RoutinesModel: ObservableObject {
         }
     }
 
-    /// A new run status. The list itself changes only with what the routines
-    /// are (a run finishing, a routine paused or deleted), so it's re-read then.
     func update(_ status: RunStatus?) {
         let shape = { (s: RunStatus?) in
             s?.routines.map { [$0.name, $0.lastRun?.outcome.rawValue, String($0.enabled)] }
@@ -57,7 +52,6 @@ final class RoutinesModel: ObservableObject {
 struct RoutinesListView: View {
     @ObservedObject var model: RoutinesModel
     let openRoutine: (String) -> Void
-    /// Opens a routine's window on its Turn On… review.
     let turnOn: (String) -> Void
 
     var body: some View {
@@ -124,8 +118,6 @@ struct RoutinesListView: View {
     }
 }
 
-/// One routine in the list: its health and name, its schedule, its last run;
-/// the whole row opens it, and its context menu copies its status and reason.
 struct RoutineListRow: View {
     let routine: RoutineInfo
     let status: RoutineStatus?
@@ -182,8 +174,6 @@ struct RoutineListRow: View {
     }
 }
 
-/// Turn On on a list's row: one with nothing to trust turns on in place;
-/// Turn On… opens the window on its review.
 struct TurnOnButton: View {
     let trusted: Bool
     let turning: ListTurnOn
@@ -202,7 +192,6 @@ struct TurnOnButton: View {
     }
 }
 
-/// Why a list's Turn On couldn't.
 struct TurnOnError: View {
     let turning: ListTurnOn
 

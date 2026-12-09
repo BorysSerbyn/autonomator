@@ -14,11 +14,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-// An every-minute routine whose runs stand alone, on for its 14-day window
-// with a run (a tenth failed, each with a result) at every occurrence: what
-// working out its gaps costs once its runs have been read in this process,
-// as in the daemon (go test -bench Gaps -benchmem -run ^$); cold-ms is the
-// first time, reading them all.
 func BenchmarkGapsEveryMinute(b *testing.B) {
 	a := testApp(b)
 	x := writeGapsRoutine(b, a, "often", "autonomator.schedule: \"* * * * *\"\nautonomator.each-run: stands-alone\n")

@@ -67,7 +67,6 @@ func TestEmptyAndOldRecords(t *testing.T) {
 	if got, err := List(filepath.Join(t.TempDir(), "none"), Filter{}); err != nil || len(got) != 0 {
 		t.Fatalf("missing history: %v %v", got, err)
 	}
-	// Written before outcomes were recorded: outcome comes from the error.
 	dir := t.TempDir()
 	_ = os.MkdirAll(filepath.Join(dir, "standup"), 0o700)
 	old := map[string]string{
@@ -84,15 +83,11 @@ func TestEmptyAndOldRecords(t *testing.T) {
 	if got[0].Outcome != runstatus.OutcomeSuccess || got[0].ID != "standup/2026-11-18T092000" || got[1].Outcome != runstatus.OutcomeFailed || got[1].Reason != "boom" {
 		t.Fatalf("old records: %+v", got)
 	}
-	// Written before occurrences: when it started is its occurrence.
 	if want := occurrence.Key(time.Date(2026, 11, 18, 9, 20, 0, 0, time.UTC)); got[0].Occurrence != want {
 		t.Fatalf("old record's occurrence %q, want %q", got[0].Occurrence, want)
 	}
 }
 
-// Per occurrence, success or dismissing it closes it, any other latest record
-// is a gap, and only occurrences within the window count. A hook's
-// occurrence is its event.
 func TestGaps(t *testing.T) {
 	dir := t.TempDir()
 	day := func(d int) time.Time { return t0.AddDate(0, 0, d) }
@@ -102,10 +97,10 @@ func TestGaps(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	rec(day(-20), day(-20), runstatus.OutcomeMissed) // past the window
+	rec(day(-20), day(-20), runstatus.OutcomeMissed)
 	rec(day(-5), day(-5), runstatus.OutcomeMissed)
 	rec(day(-4), day(-4), runstatus.OutcomeFailed)
-	rec(day(-4), day(-1), runstatus.OutcomeSuccess) // run by hand as of it
+	rec(day(-4), day(-1), runstatus.OutcomeSuccess)
 	rec(day(-3), day(-3), runstatus.OutcomeNeedsReauth)
 	rec(day(-2), day(-2), runstatus.OutcomeFailed)
 	rec(day(-1), day(-1), runstatus.OutcomeStopped)
@@ -243,8 +238,6 @@ func TestRunsStartedTogetherKeepTheirRecords(t *testing.T) {
 	}
 }
 
-// A success closes its occurrence for good, whatever comes after;
-// occurrence keys are UTC, and one written with an offset still matches.
 func TestGapsClosedForGoodAndZones(t *testing.T) {
 	dir := t.TempDir()
 	at := t0.Add(-time.Hour)
@@ -278,7 +271,6 @@ func TestGapsClosedForGoodAndZones(t *testing.T) {
 	}
 }
 
-// Dismissing keeps what was dismissed since the cut-off, and adds to it.
 func TestDismiss(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "sheet.json")
 	if r, err := Dismissed(path); err != nil || len(r) != 0 {
@@ -295,7 +287,6 @@ func TestDismiss(t *testing.T) {
 	}
 }
 
-// A record is read again until it has ended, and once it has, not again.
 func TestEndedRecordsReadOnce(t *testing.T) {
 	dir := t.TempDir()
 	at := t0.Add(-time.Hour)

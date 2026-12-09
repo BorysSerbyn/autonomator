@@ -8,8 +8,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// The daemon's stop event ends its context; stopping the watch waits until
-// nothing waits on the event, so the daemon can close it safely.
 func TestOnEvent(t *testing.T) {
 	ev, err := windows.CreateEvent(nil, 1, 0, nil)
 	if err != nil {

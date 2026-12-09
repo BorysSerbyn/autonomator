@@ -32,7 +32,6 @@ func cliJSON[T any](t *testing.T, cfg string, args ...string) T {
 	return v
 }
 
-// cli runs the command line against a fresh root with config at cfg.
 func cli(t *testing.T, cfg string, args ...string) (string, error) {
 	t.Helper()
 	root := NewRoot(nil)
@@ -44,7 +43,6 @@ func cli(t *testing.T, cfg string, args ...string) (string, error) {
 	return out.String(), err
 }
 
-// signInServer is a stand-in remote MCP server that wants sign-in (401).
 func signInServer(t *testing.T) string {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -130,7 +128,6 @@ func TestPluginNamesAndFolders(t *testing.T) {
 	}
 }
 
-// Removing a server forgets only the secrets no other server references.
 func TestRemoveKeepsSharedSecrets(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	remote := signInServer(t)
@@ -165,8 +162,6 @@ func TestRemoveKeepsSharedSecrets(t *testing.T) {
 	}
 }
 
-// Parallel creates of one routine: one wins, and it stays disabled (the
-// losers' cleanup used to reset the winner's setting, leaving it enabled).
 func TestParallelCreateStaysDisabled(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	withNotesServer(t, cfg)
@@ -209,9 +204,6 @@ func TestSettingsScope(t *testing.T) {
 	}
 }
 
-// withNotesServer declares a "notes" MCP server in cfg (a command that
-// doesn't exist: known, but it can't be asked for its tools), for tests whose
-// routines use one.
 func withNotesServer(t *testing.T, cfg string) {
 	t.Helper()
 	b, _ := os.ReadFile(cfg)

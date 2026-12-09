@@ -8,12 +8,8 @@ import (
 	"strings"
 )
 
-// Label is a menu row's text as dbusmenu shows it as is: an underscore
-// marks a mnemonic there, and two make one.
 func Label(text string) string { return strings.ReplaceAll(text, "_", "__") }
 
-// Colours are the lights' (autonomator-ui's system green, yellow, red and
-// grey), as the routines' dots and the reasons' show them.
 var Colours = map[string]color.NRGBA{
 	"ok":        {R: 0x34, G: 0xC7, B: 0x59, A: 0xFF},
 	"attention": {R: 0xFF, G: 0xCC, B: 0x00, A: 0xFF},
@@ -21,7 +17,6 @@ var Colours = map[string]color.NRGBA{
 	"none":      {R: 0x8E, G: 0x8E, B: 0x93, A: 0xFF},
 }
 
-// Dot is a routine's health dot for its menu row, as a PNG.
 func Dot(health string) []byte {
 	const size, r = 16, 4.5
 	c, ok := Colours[health]
@@ -31,7 +26,6 @@ func Dot(health string) []byte {
 	img := image.NewNRGBA(image.Rect(0, 0, size, size))
 	for y := range size {
 		for x := range size {
-			// Coverage of the pixel by the circle, sampled 4×4, for smooth edges.
 			n := 0
 			for sy := range 4 {
 				for sx := range 4 {

@@ -2,8 +2,6 @@ package sysenv
 
 import "github.com/BorysSerbyn/autonomator/core/internal/permissions"
 
-// Where each permission is turned on: System Settings' privacy panes, opened
-// by x-apple.systempreferences: addresses.
 const privacyPane = "x-apple.systempreferences:com.apple.preference.security?Privacy_"
 
 var privacyPanes = map[string]string{
@@ -19,9 +17,6 @@ var privacyPanes = map[string]string{
 	"automation":       "Automation",
 }
 
-// PermissionPane is where a permission is turned on for the app, in words
-// that follow "turn it on", and the address that opens it ("" when there's
-// none).
 func PermissionPane(name string) (where, url string) {
 	if name == "notifications" {
 		return "in System Settings > Notifications", "x-apple.systempreferences:com.apple.Notifications-Settings.extension"

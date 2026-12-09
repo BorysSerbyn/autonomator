@@ -8,10 +8,6 @@ import (
 	"fyne.io/fyne/v2/widget"
 )
 
-// The window: automatic updates on, with why the newer release waits; the
-// installed version with its notes (links clickable); Check for Updates
-// shows the newer release with its notes and Install Now, which starts it
-// and follows it until it's over.
 func TestManageUpdates(t *testing.T) {
 	AppName = "Acme"
 	t.Cleanup(func() { AppName = "" })
@@ -51,7 +47,6 @@ func TestManageUpdates(t *testing.T) {
 	f.mustHaveRun(t, "update --check --json", "update notes v3.0.0 --json")
 	mustShow(t, u.Content(), "An update is available", "Version 3.0.0", "automatic updates", "It downloads about 30 MB.")
 
-	// From here the core says it's installing.
 	f2 := newFakeCLI(t, map[string]string{
 		"update --detach --json": `{"current": "2.9.0", "latest": "v3.0.0", "updateAvailable": true, "inProgress": true, "started": true}`,
 		"update progress --json": "@update-installing.json",
@@ -72,8 +67,6 @@ func TestManageUpdates(t *testing.T) {
 	mustShow(t, u.Content(), "The update to v3.0.0 failed", "the checksum doesn't match", "Log: /home/me/.config/acme/update.log")
 }
 
-// Up to date, and checking failing, each said plainly; a development build
-// says it has no notes.
 func TestManageUpdatesUpToDate(t *testing.T) {
 	f := newFakeCLI(t, map[string]string{
 		"update status --json":   `{"current": "3.0.0", "development": false, "automatic": false, "setting": "update.auto", "updateAvailable": false, "installing": false}`,

@@ -10,7 +10,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 )
 
-// Lines as `status --watch` prints them.
 const (
 	lineOK = `{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"ok","busy":false,` +
 		`"summary":"All good","routines":[{"name":"weekly_report","enabled":true,"health":"ok","summary":"Next: tomorrow 09:20"},` +
@@ -23,8 +22,6 @@ const (
 		`{"text":"Finish Setup (1 to do)…","setup":true}]}`
 	lineNone = `{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"none","busy":false,` +
 		`"summary":"No routines enabled","routines":[]}`
-	// lineHooks has hooks beside the routines, reasons about them, and one
-	// about the watcher they listen to.
 	lineHooks = `{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"error","busy":false,` +
 		`"routines":[{"name":"standup","enabled":true,"health":"ok","summary":"Next: tomorrow 09:20"}],` +
 		`"hooks":[{"name":"brief","enabled":false,"health":"none","summary":"Paused"},` +
@@ -35,8 +32,6 @@ const (
 		`{"routine":"standup","text":"standup can't be scheduled","detail":"it isn't trusted"},` +
 		`{"text":"Needs acknowledgement","detail":"a\nb","acknowledge":true}],` +
 		`"waiting":[{"id":"n1","title":"a"},{"id":"n2","title":"b"}]}`
-	// lineAttention: all that's wrong is a notification needing
-	// acknowledgement: yellow.
 	lineAttention = `{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"attention","busy":false,` +
 		`"routines":[],"reasons":[{"text":"Needs acknowledgement","detail":"a","acknowledge":true}],"waiting":[{"id":"n1","title":"a"}]}`
 	lineGaps = `{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"attention","busy":false,` +
@@ -50,13 +45,11 @@ const (
 		`{"remote":"nas","text":"nas can't be reached (since 2 minutes ago)"}],` +
 		`"remotes":[{"name":"homelab","state":"connected","since":"2026-11-17T08:00:00Z","schedulerAlive":true,"health":"error","rowsRevision":3,"notificationsRevision":1},` +
 		`{"name":"nas","state":"unreachable","since":"2026-11-17T08:03:00Z","schedulerAlive":false,"health":"error","rowsRevision":0,"notificationsRevision":0}]}`
-	// lineNoHeartbeat has no validUntil: the scheduler never said it's up.
 	lineNoHeartbeat = `{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":true,"routines":[]}`
 )
 
 var (
 	fresh = time.Date(2026, 11, 17, 8, 5, 30, 0, time.UTC)
-	// stale is past every line's validUntil.
 	stale = time.Date(2026, 11, 17, 8, 6, 1, 0, time.UTC)
 )
 
@@ -69,8 +62,6 @@ func status(t *testing.T, line string) *cli.RunStatus {
 	return s
 }
 
-// The light is the core's health as is; no status, or one past its
-// validUntil, is red. Busy pulses, only while the status holds.
 func TestTheLight(t *testing.T) {
 	for _, c := range []struct {
 		name    string
@@ -101,7 +92,6 @@ func TestTheLight(t *testing.T) {
 		if got := Pulsing(s, c.now); got != c.pulsing {
 			t.Errorf("%s: pulsing %v, want %v", c.name, got, c.pulsing)
 		}
-		// The pulse dims the dot only while pulsing.
 		if got := FrameFor(s, c.now, true); got != (Frame{Light: c.light, Dim: c.pulsing}) {
 			t.Errorf("%s: frame %+v", c.name, got)
 		}
@@ -129,14 +119,10 @@ func window(k WindowKind, routine string) Action {
 	return Action{Kind: ShowWindow, Window: Window{Kind: k, Routine: routine}}
 }
 
-// review is a routine's or hook's window, on its Turn On review when it
-// needs one.
 func review(k WindowKind, name string) Action {
 	return Action{Kind: ShowWindow, Window: Window{Kind: k, Routine: name, Review: true}}
 }
 
-// The rest of the menu after the status: Manage Updates… between
-// separators, Routines ›, Notifications, Settings, Quit.
 func tail(routines ...MenuItem) []MenuItem {
 	sub := append([]MenuItem{{Text: "All Routines…", Action: window(RoutinesWindow, "")}, {Separator: true}}, routines...)
 	return []MenuItem{
@@ -256,7 +242,6 @@ func TestTheMenu(t *testing.T) {
 	}
 }
 
-// onRun is a routine's or hook's window on one of its runs.
 func onRun(k WindowKind, name, run string) Action {
 	return Action{Kind: ShowWindow, Window: Window{Kind: k, Routine: name, Run: run}}
 }
@@ -265,7 +250,6 @@ func onGaps(k WindowKind, name string) Action {
 	return Action{Kind: ShowWindow, Window: Window{Kind: k, Routine: name, Gaps: true}}
 }
 
-// waiting is a menu's tail with Notifications saying how many wait.
 func waiting(n int, tail []MenuItem) []MenuItem {
 	for i := range tail {
 		if tail[i].Text == "Notifications" {
@@ -275,7 +259,6 @@ func waiting(n int, tail []MenuItem) []MenuItem {
 	return tail
 }
 
-// withHooks puts Hooks › after Routines › in a menu's tail.
 func withHooks(tail []MenuItem, hooks ...MenuItem) []MenuItem {
 	sub := append([]MenuItem{{Text: "All Hooks…", Action: window(HooksWindow, "")}, {Separator: true}}, hooks...)
 	out := append([]MenuItem{}, tail[:4]...)
@@ -283,7 +266,6 @@ func withHooks(tail []MenuItem, hooks ...MenuItem) []MenuItem {
 	return append(out, tail[4:]...)
 }
 
-// The version line is padded to the menu's width, never cut.
 func TestTheVersionLineWidensTheMenu(t *testing.T) {
 	if got := widened("A 1"); utf8.RuneCountInString(got) != MenuWidth || !strings.HasPrefix(got, "A 1\u2007") {
 		t.Fatalf("%q", got)
@@ -294,7 +276,6 @@ func TestTheVersionLineWidensTheMenu(t *testing.T) {
 	}
 }
 
-// A long text ends in an ellipsis rather than widening the menu.
 func TestLongTextIsShortened(t *testing.T) {
 	long := ""
 	for range 30 {
@@ -320,9 +301,6 @@ func TestReopenWindowFollowsSetupLeft(t *testing.T) {
 	}
 }
 
-// A menu whose rows only say something else, or show another colour or
-// action, is changed in place; one with a row more, a dot gained or a row
-// turned enabled is rebuilt.
 func TestSameShape(t *testing.T) {
 	base := []MenuItem{{Text: "v1"}, separator(), {Text: "Routines", Submenu: []MenuItem{
 		{Text: "a — Paused", Health: "none", Action: Action{Kind: ShowWindow}},

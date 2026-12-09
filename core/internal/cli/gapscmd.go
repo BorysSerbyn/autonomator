@@ -14,18 +14,13 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-// Dismissed is the output of `routines dismiss` and `hooks dismiss --json`.
 type Dismissed struct {
-	Routine string `json:"routine"`
-	// Hook is true when Routine names a hook.
-	Hook bool `json:"hook,omitempty"`
-	// Dismissed are the gaps it dismissed, oldest first.
-	Dismissed []runstatus.Gap `json:"dismissed"`
-	// Gaps is how many gaps it has left.
-	Gaps int `json:"gaps"`
+	Routine   string          `json:"routine"`
+	Hook      bool            `json:"hook,omitempty" desc:"Hook is true when Routine names a hook."`
+	Dismissed []runstatus.Gap `json:"dismissed" desc:"Dismissed are the gaps it dismissed, oldest first."`
+	Gaps      int             `json:"gaps" desc:"Gaps is how many gaps it has left."`
 }
 
-// gapsTarget is what the gaps commands act on: a routine, or (hook) a hook.
 func gapsTarget(hook bool) (what, group string, find func(*engine.App, string) (*engine.Hook, error)) {
 	if hook {
 		return "hook", "hooks", func(a *engine.App, name string) (*engine.Hook, error) { return a.FindHook(name) }
@@ -33,8 +28,6 @@ func gapsTarget(hook bool) (what, group string, find func(*engine.App, string) (
 	return "routine", "routines", func(a *engine.App, name string) (*engine.Hook, error) { return a.Find(name) }
 }
 
-// newDismissCmd is `routines dismiss` (hook: `hooks dismiss`): closes a gap,
-// or every one, without running it.
 func newDismissCmd(hook bool) *cobra.Command {
 	what, _, find := gapsTarget(hook)
 	var all bool
@@ -81,28 +74,16 @@ func newDismissCmd(hook bool) *cobra.Command {
 	return forwarded(cmd)
 }
 
-// CatchUpOutput is the output of `routines catch-up`, `routines backfill`
-// and `hooks catch-up --json`.
 type CatchUpOutput struct {
-	Routine string `json:"routine"`
-	// Hook is true when Routine names a hook.
-	Hook bool `json:"hook,omitempty"`
-	// DryRun is true when it only lists the gaps it would take.
-	DryRun bool `json:"dryRun,omitempty"`
-	// Gaps are the gaps it takes (would take), oldest first: at most 20. A
-	// backfill's occurrence that never ran is one with no run.
-	Gaps []runstatus.Gap `json:"gaps"`
-	// Left is how many are left beyond them, for another catch-up.
-	Left int `json:"left"`
-	// Warning is why it may be held back but isn't: usage over the limit.
-	Warning string `json:"warning,omitempty"`
-	// Log is where its runs' output goes; how it went is in run status
-	// (catchingUp while it runs), the run history and its notification.
-	Log string `json:"log,omitempty"`
+	Routine string          `json:"routine"`
+	Hook    bool            `json:"hook,omitempty" desc:"Hook is true when Routine names a hook."`
+	DryRun  bool            `json:"dryRun,omitempty" desc:"DryRun is true when it only lists the gaps it would take."`
+	Gaps    []runstatus.Gap `json:"gaps" desc:"Gaps are the gaps it takes (would take), oldest first: at most 20. A\nbackfill's occurrence that never ran is one with no run."`
+	Left    int             `json:"left" desc:"Left is how many are left beyond them, for another catch-up."`
+	Warning string          `json:"warning,omitempty" desc:"Warning is why it may be held back but isn't: usage over the limit."`
+	Log     string          `json:"log,omitempty" desc:"Log is where its runs' output goes; how it went is in run status\n(catchingUp while it runs), the run history and its notification."`
 }
 
-// newCatchUpCmd is `routines catch-up` (hook: `hooks catch-up`): runs its
-// oldest gaps in the background.
 func newCatchUpCmd(hook bool) *cobra.Command {
 	what, _, _ := gapsTarget(hook)
 	return catchUpCmd(hook, false, &cobra.Command{
@@ -118,8 +99,6 @@ func newCatchUpCmd(hook bool) *cobra.Command {
 	})
 }
 
-// newBackfillCmd is `routines backfill`: makes occurrences, on the days or
-// at the times given, then catches up.
 func newBackfillCmd() *cobra.Command {
 	return catchUpCmd(false, true, &cobra.Command{
 		Use:   "backfill <routine>",
@@ -134,8 +113,6 @@ func newBackfillCmd() *cobra.Command {
 	})
 }
 
-// catchUpCmd is cmd running a catch-up of its gaps, (backfill) once
-// --from, --to and --at have made occurrences.
 func catchUpCmd(hook, backfill bool, cmd *cobra.Command) *cobra.Command {
 	_, group, find := gapsTarget(hook)
 	verb := strings.Fields(cmd.Use)[0]
@@ -234,7 +211,6 @@ func catchUpText(out CatchUpOutput) string {
 	return strings.TrimSuffix(b.String(), "\n")
 }
 
-// gapList is x's gaps for its detail, none when its runs supersede.
 func gapList(cmd *cobra.Command, a *engine.App, x *engine.Hook) []runstatus.Gap {
 	gaps, err := a.Gaps(x, time.Now())
 	if err != nil {
@@ -243,7 +219,6 @@ func gapList(cmd *cobra.Command, a *engine.App, x *engine.Hook) []runstatus.Gap 
 	return gaps
 }
 
-// printGaps lists gaps for show: the oldest CatchUpMax.
 func printGaps(out io.Writer, gaps []runstatus.Gap) {
 	if len(gaps) == 0 {
 		return
@@ -261,8 +236,6 @@ func printGaps(out io.Writer, gaps []runstatus.Gap) {
 	}
 }
 
-// gapLine is a gap in words: when it was due, its occurrence (as dismiss
-// takes it), what happened and its run.
 func gapLine(g runstatus.Gap) string {
 	line := g.At.Local().Format("Mon 2 Jan 15:04") + "  " + g.Occurrence
 	line += "  " + cmp.Or(string(g.Outcome), "not run yet")

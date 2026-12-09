@@ -9,9 +9,6 @@ import (
 	"github.com/spf13/pflag"
 )
 
-// jsonValue is the --json flag: a bool that also carries the type the
-// command prints with it, so the contract generator (contracts/cli/*.schema.json)
-// finds every command's output on the command itself.
 type jsonValue struct {
 	on  *bool
 	out any
@@ -30,17 +27,12 @@ func (v jsonValue) Set(s string) error {
 	return nil
 }
 
-// jsonFlag adds --json to fs: the command then prints out's type as JSON
-// (see wantsJSON and emit) instead of text. On a parent's persistent flags
-// it's every subcommand's output.
 func jsonFlag(fs *pflag.FlagSet, out any) *pflag.Flag {
 	f := fs.VarPF(jsonValue{on: new(bool), out: out}, "json", "", "machine-readable output")
 	f.NoOptDefVal = "true"
 	return f
 }
 
-// JSONOutputs maps each command that has --json (by path, e.g. "routines
-// list") to the Go type it prints with it.
 func JSONOutputs(root *cobra.Command) map[string]any {
 	out := map[string]any{}
 	var walk func(c *cobra.Command)
@@ -58,7 +50,6 @@ func JSONOutputs(root *cobra.Command) map[string]any {
 	return out
 }
 
-// emit prints v as JSON when the command was given --json, else text.
 func emit(cmd *cobra.Command, v any, text string) error {
 	if wantsJSON(cmd) {
 		return writeJSON(cmd.OutOrStdout(), v)
@@ -67,8 +58,6 @@ func emit(cmd *cobra.Command, v any, text string) error {
 	return nil
 }
 
-// reportChecks prints a check's rows (as JSON with --json, else a line
-// each) and fails when any row did, naming how many of what.
 func reportChecks[T any](cmd *cobra.Command, rows []T, what string, line func(T) (ok bool, text string)) error {
 	failed := 0
 	var text []string

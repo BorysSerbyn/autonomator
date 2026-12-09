@@ -19,7 +19,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
-// backendStepOf is setup --json's backend step.
 func backendStepOf(t *testing.T, cfg string) engine.SetupStep {
 	t.Helper()
 	out, err := cli(t, cfg, "setup", "--json")
@@ -36,8 +35,6 @@ func backendStepOf(t *testing.T, cfg string) engine.SetupStep {
 	return engine.SetupStep{}
 }
 
-// A config written for local is api on Ollama: setup --json's backend step isn't done while the server's URL is
-// unusable, its ask and commands say how to set it and the model, and there's no budget.
 func TestAPISetupJSON(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	enginetest.Set(t, cfg, "llm.backend", "local")
@@ -77,9 +74,6 @@ func TestAPISetupJSON(t *testing.T) {
 	}
 }
 
-// The api sign-in stores the key of the URL's protocol, under the names claude-api and local stored theirs; its former
-// names (anthropic, local, openai-compat) name their protocol's key, for login and logout alike; doctor says when the
-// server isn't answering.
 func TestAPISignIn(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	enginetest.Set(t, cfg, "llm.backend", "claude-api")
@@ -143,8 +137,6 @@ func TestAPISignIn(t *testing.T) {
 	}
 }
 
-// auth status tells a secret that can't be read (a locked Keychain or
-// keyring) from one that isn't stored.
 func TestAuthStatusUnreadable(t *testing.T) {
 	a, err := engine.Load(filepath.Join(t.TempDir(), "config.yaml"), nil, lockedSecrets{secrets.NewMemory()})
 	if err != nil {
@@ -162,7 +154,6 @@ func TestAuthStatusUnreadable(t *testing.T) {
 	}
 }
 
-// lockedSecrets can't be read, like a locked Keychain or keyring.
 type lockedSecrets struct{ *secrets.Memory }
 
 func (lockedSecrets) Get(string) (string, error) { return "", errors.New("the keychain is locked") }

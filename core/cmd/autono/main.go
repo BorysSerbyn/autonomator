@@ -1,6 +1,3 @@
-// Command autono is the Autonomator CLI and backend: the engine
-// (autonomator) with the notify plugin. Routines use it and the MCP servers
-// added with `autono plugins add`.
 package main
 
 import (
@@ -11,8 +8,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/plugins/notify"
 )
 
-// app is Autonomator. The Makefile and install.sh say the same; a test
-// keeps them in step.
 var app = autonomator.App{
 	Name:           "Autonomator",
 	Command:        "autono",

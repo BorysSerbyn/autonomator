@@ -11,43 +11,24 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// The tool-call record keeps every call to the tools the app serves, in
-// order, its results clipped and credentials redacted (an agent CLI's
-// built-in tools run inside the CLI, unrecorded). Caps: each call's result
-// (its error too), and a run's in all; one past them is clipped and says so.
 const (
 	CallResultCap = 4 << 10
 	RunResultCap  = 64 << 10
 )
 
-// Call is one tool call a run made.
 type Call struct {
-	// Tool is the routine's name for it (server/tool when it names the
-	// server); report_outcome for the routine's report.
-	Tool string `json:"tool"`
-	// Server is the server offering it (absent in records from before
-	// they said, and for report_outcome).
-	Server string         `json:"server,omitempty"`
-	Args   map[string]any `json:"args"`
-	// Write is whether the tool can change things (not read-only): such
-	// calls are intercepted in dry runs, and are also listed in Writes.
-	Write bool `json:"write"`
-	// At is when it was made (absent in records from before it was kept).
-	At *time.Time `json:"at,omitempty"`
-	// Result is what the tool returned (its text; other content as a
-	// placeholder), clipped (Truncated) past CallResultCap, or past what's
-	// left of RunResultCap; absent when it failed or returned nothing.
-	Result string `json:"result,omitempty"`
-	// Error is the tool's error, when the call failed.
-	Error string `json:"error,omitempty"`
-	// Truncated says Result (or Error) was clipped; ResultSize is then its
-	// size in bytes before it was.
-	Truncated  bool `json:"truncated,omitempty"`
-	ResultSize int  `json:"resultSize,omitempty"`
-	// Intercepted is a write a dry run didn't make (it counts as done).
-	Intercepted bool `json:"intercepted,omitempty"`
+	Tool        string         `json:"tool" desc:"Tool is the routine's name for it (server/tool when it names the\nserver); report_outcome for the routine's report."`
+	Server      string         `json:"server,omitempty" desc:"Server is the server offering it (absent in records from before\nthey said, and for report_outcome)."`
+	Args        map[string]any `json:"args"`
+	Write       bool           `json:"write" desc:"Write is whether the tool can change things (not read-only): such\ncalls are intercepted in dry runs, and are also listed in Writes."`
+	At          *time.Time     `json:"at,omitempty" desc:"At is when it was made (absent in records from before it was kept)."`
+	Result      string         `json:"result,omitempty" desc:"Result is what the tool returned (its text; other content as a\nplaceholder), clipped (Truncated) past CallResultCap, or past what's\nleft of RunResultCap; absent when it failed or returned nothing."`
+	Error       string         `json:"error,omitempty" desc:"Error is the tool's error, when the call failed."`
+	Truncated   bool           `json:"truncated,omitempty" desc:"Truncated says Result (or Error) was clipped; ResultSize is then its\nsize in bytes before it was."`
+	ResultSize  int            `json:"resultSize,omitempty"`
+	Intercepted bool           `json:"intercepted,omitempty" desc:"Intercepted is a write a dry run didn't make (it counts as done)."`
 
-	ended bool // the call returned (live runs only)
+	ended bool
 }
 
 type callEnd struct {
@@ -56,8 +37,6 @@ type callEnd struct {
 	reauth      error
 }
 
-// startCall records a tool call as it starts, and returns where it's
-// recorded for endCall.
 func (r *Result) startCall(tool, server string, args map[string]any, isWrite bool) int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -73,8 +52,6 @@ func (r *Result) startCall(tool, server string, args map[string]any, isWrite boo
 	return call
 }
 
-// endCall records how a call ended, and the first sign-in that failed
-// during the run.
 func (r *Result) endCall(call int, e callEnd) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -107,7 +84,6 @@ func (r *Result) endCall(call int, e callEnd) {
 	}
 }
 
-// clip cuts s to at most n bytes, on a character boundary.
 func clip(s string, n int) string {
 	if len(s) <= n {
 		return s
@@ -118,9 +94,6 @@ func clip(s string, n int) string {
 	return s[:n]
 }
 
-// resultText is everything a tool returned, as text: its text content, a
-// placeholder for anything else, or its structured content when it has
-// nothing else.
 func resultText(out *sdk.CallToolResult) string {
 	if out == nil {
 		return ""
@@ -154,8 +127,6 @@ func resultText(out *sdk.CallToolResult) string {
 	return strings.Join(parts, "\n")
 }
 
-// Credentials the record never keeps: tokens of well-known shapes, and the
-// values of keys named like secrets.
 var (
 	secretKeyRE = regexp.MustCompile(`(?i)^(?:access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|token|api[_-]?key|apikey|` +
 		`client[_-]?secret|secret|password|passwd|authorization|cookie|private[_-]?key)$`)
@@ -173,11 +144,8 @@ var (
 	}
 )
 
-// Redacted replaces a secret in the record.
 const Redacted = "[redacted]"
 
-// Redact replaces what looks like a credential in s (the record's, and a
-// bug report's logs).
 func Redact(s string) string {
 	s = secretPairRE.ReplaceAllString(s, "${1}"+Redacted)
 	for _, re := range secretTokenREs {
@@ -186,8 +154,6 @@ func Redact(s string) string {
 	return s
 }
 
-// redactArgs is a copy of a call's arguments to keep: a value under a key
-// named like a secret replaced, and strings redacted.
 func redactArgs(args map[string]any) map[string]any {
 	if args == nil {
 		return nil
@@ -219,7 +185,6 @@ func redactValue(v any) any {
 	return v
 }
 
-// Summary is the run in one line: backend, tool calls, tokens, cost and prompt.
 func (r *Result) Summary() string {
 	cost := ""
 	if r.CostUSD > 0 {

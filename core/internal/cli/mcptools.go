@@ -13,13 +13,11 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-// ToolInfo is one row of `mcp tools --json`.
 type ToolInfo struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	InputSchema any    `json:"inputSchema,omitempty"`
-	// ReadOnly is the server's readOnlyHint annotation (nil when not declared).
-	ReadOnly *bool `json:"readOnly,omitempty"`
+	ReadOnly    *bool  `json:"readOnly,omitempty" desc:"ReadOnly is the server's readOnlyHint annotation (nil when not declared)."`
 }
 
 func newMCPCmd() *cobra.Command {

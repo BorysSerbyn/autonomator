@@ -8,8 +8,6 @@ import (
 	"time"
 )
 
-// launchctl print-disabled says "=> disabled/enabled" (current macOS) or
-// "=> true/false" (older).
 func TestDisabledLine(t *testing.T) {
 	out := `disabled services = {
 	"dev.x.autono.ui" => disabled
@@ -26,9 +24,6 @@ func TestDisabledLine(t *testing.T) {
 	}
 }
 
-// fakeLaunchctl stands in for launchctl: an agent is loaded while
-// loaded.<label> exists (holding its pid, if it runs); bootstrap fails
-// while fail.<label> counts down; print-disabled prints the file disabled.
 func fakeLaunchctl(t *testing.T) (string, func() []string) {
 	t.Helper()
 	agentExitWait, bootstrapRetry = 2*time.Second, 10*time.Millisecond
@@ -57,8 +52,6 @@ func writeFile(t *testing.T, path, text string) {
 	}
 }
 
-// start loads the scheduler's agent when it isn't loaded, and leaves it be
-// when it is.
 func TestStartLoadsTheSchedulerOnce(t *testing.T) {
 	dir, calls := fakeLaunchctl(t)
 	labels := Labels()
@@ -82,8 +75,6 @@ func TestStartLoadsTheSchedulerOnce(t *testing.T) {
 	}
 }
 
-// An agent turned off at login is turned on for the load and off again; a
-// load refused while launchd lets go of the agent is tried again.
 func TestStartLoadsAnAgentTurnedOffAndRetries(t *testing.T) {
 	dir, calls := fakeLaunchctl(t)
 	labels := Labels()
@@ -105,7 +96,6 @@ func TestStartLoadsAnAgentTurnedOffAndRetries(t *testing.T) {
 	if strings.Join(verbs, " ") != "enable bootstrap bootstrap bootstrap disable" {
 		t.Fatalf("%q", calls())
 	}
-	// Refused every time: the last error.
 	_ = os.Remove(filepath.Join(dir, "loaded."+labels["scheduler"]))
 	writeFile(t, filepath.Join(dir, "fail."+labels["scheduler"]), "9")
 	if _, err := Start(labels); err == nil || !strings.Contains(err.Error(), "Input/output error") {
@@ -113,9 +103,6 @@ func TestStartLoadsAnAgentTurnedOffAndRetries(t *testing.T) {
 	}
 }
 
-// stop boots the scheduler out, and the menu bar app's agent unless it's
-// the process that asked (it quits on its own); then any other menu bar app
-// running from the app's folder.
 func TestStopBootsOutTheSchedulerAndTheMenuBarApp(t *testing.T) {
 	dir, calls := fakeLaunchctl(t)
 	labels := Labels()
@@ -129,13 +116,10 @@ func TestStopBootsOutTheSchedulerAndTheMenuBarApp(t *testing.T) {
 		hasCall(calls(), "launchctl bootout "+launchdDomain()+"/"+labels["ui"]) {
 		t.Fatalf("%q", calls())
 	}
-	// Stopped already: nothing to do. A menu bar app launchd runs that
-	// didn't ask is booted out.
 	out, err = Stop(labels, t.TempDir(), []int{os.Getpid()})
 	if err != nil || out.Changed || !out.UIStopped || !hasCall(calls(), "launchctl bootout "+launchdDomain()+"/"+labels["ui"]) {
 		t.Fatal(out, err, calls())
 	}
-	// One opened from Finder (no agent) is sent SIGTERM.
 	sleeper, exited := startSleeper(t)
 	uiExecutable = filepath.Base(sleeper.Path)
 	t.Cleanup(func() { uiExecutable = "AutonomatorUI" })

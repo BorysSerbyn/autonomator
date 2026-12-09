@@ -2,9 +2,6 @@ import AutonomatorUICore
 import Combine
 import SwiftUI
 
-/// One watcher as its window shows it (`watchers show`): how it runs, what
-/// it runs, its trust, the hooks listening and how it last went. Every
-/// change goes through the CLI, then it's re-read.
 @MainActor
 final class WatcherModel: ObservableObject {
     let name: String
@@ -17,12 +14,10 @@ final class WatcherModel: ObservableObject {
     @Published var signingIn = false
     @Published var signInError: String?
     @Published var actionError: String?
-    /// The control waiting for its command, or for its state to show.
     let pending = PendingAction()
     private var pendingChanges: AnyCancellable?
     var working: Bool { pending.busy }
     var onDeleted: () -> Void = {}
-    /// Grant… for the permissions it declares that aren't allowed.
     let granter: PermissionGranter
     private var watchingPermissions = false
 
@@ -36,15 +31,12 @@ final class WatcherModel: ObservableObject {
         pendingChanges = pending.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
     }
 
-    /// Reads it again every few seconds while a permission it declares isn't
-    /// allowed (the scheduler records it within a pass).
     private func watchPermissions() {
         guard !watchingPermissions else { return }
         watchingPermissions = true
         Task { [weak self] in
             while true {
                 try? await Task.sleep(for: .seconds(3))
-                // A window closed meanwhile is let go: it's held only weakly.
                 guard let self else { return }
                 guard !(self.detail?.permissions ?? []).blocking.isEmpty else {
                     self.watchingPermissions = false
@@ -71,8 +63,6 @@ final class WatcherModel: ObservableObject {
         }
     }
 
-    /// A new run status: the hooks listening may have changed (a hook's
-    /// problem is its watcher's state), so it's read again when they did.
     func update(_ status: RunStatus?) {
         let shape = { (s: RunStatus?) in s?.hooks?.map { [$0.name, $0.problem ?? "", $0.lastRun?.id ?? ""] } }
         let changed = shape(self.status) != shape(status)
@@ -92,8 +82,6 @@ final class WatcherModel: ObservableObject {
         }
     }
 
-    /// Trust: "Trusting…" until it reads as trusted; why it couldn't shows
-    /// by the review.
     func trust() {
         let cli = cli
         Task {
@@ -133,10 +121,6 @@ final class WatcherModel: ObservableObject {
         control("delete", "Deleting…", { [name] in $0.deleteWatcher(name).map { _ in () } }, then: { self.onDeleted() })
     }
 
-    /// Runs a control's command (`action`, its button saying `label`
-    /// meanwhile), then `then`; it stays pending until `until` shows in its
-    /// state (nil: until the command returns), at most PendingAction's
-    /// timeout. Its failure shows as `actionError`.
     private func control(
         _ action: String, _ label: String, until: (@MainActor () -> Bool)? = nil,
         _ work: @escaping @Sendable (CLI) -> Result<Void, CLI.Failure>, then: @escaping () -> Void = {}
@@ -152,9 +136,6 @@ final class WatcherModel: ObservableObject {
     }
 }
 
-/// A watcher's window: its state and Pause/Resume and Delete… on top, then
-/// how it runs and last went, the hooks listening, what it runs (with Trust
-/// while it isn't trusted, and Sign In… for its secrets) and its file.
 struct WatcherView: View {
     @ObservedObject var model: WatcherModel
     let openHook: (String) -> Void
@@ -284,8 +265,6 @@ struct WatcherView: View {
         }
     }
 
-    /// The events it declares, each with its label and the hooks acting on
-    /// it; or, when it declares none, the hint to (never a problem).
     @ViewBuilder private func events(_ detail: WatcherDetail) -> some View {
         CardTitle("Events it prints", systemImage: "bolt.horizontal")
         Divider().padding(.leading, SettingsMetrics.rowInset)
@@ -382,8 +361,6 @@ struct WatcherView: View {
     }
 }
 
-/// A row in a list that opens something: its content, then a chevron; the
-/// whole row is the button, and it highlights on hover.
 struct ListRow<Content: View>: View {
     let help: String
     let open: () -> Void

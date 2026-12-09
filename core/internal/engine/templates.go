@@ -15,45 +15,25 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
-// TemplateInfo is one row of `templates list --json`.
 type TemplateInfo struct {
 	templates.Template
-	// RunsHere is false for templates for another OS (listed with --all).
-	RunsHere bool `json:"runsHere"`
-	// SupportsBackend is false for a template that doesn't work with the
-	// selected backend (llm.backend): installing it is refused.
-	SupportsBackend bool `json:"supportsBackend"`
-	// Installed is true when one of its kind with the template's name exists
-	// (a routine of either kind, a hook, a watcher).
-	Installed bool `json:"installed"`
-	// InstalledVersion is the version the one installed under its name came
-	// from, when it was installed from it and the template says one.
-	InstalledVersion string `json:"installedVersion,omitempty"`
-	// WithWatcher is a hook template's watcher template: installing the hook
-	// installs it too while it isn't installed, so the two are one choice.
-	// Its parameters are among the hook's (params) while it isn't
-	// installed. A watcher template a hook comes with isn't listed on its
-	// own.
-	WithWatcher *TemplateWatcher `json:"withWatcher,omitempty"`
+	RunsHere         bool             `json:"runsHere" desc:"RunsHere is false for templates for another OS (listed with --all)."`
+	SupportsBackend  bool             `json:"supportsBackend" desc:"SupportsBackend is false for a template that doesn't work with the\nselected backend (llm.backend): installing it is refused."`
+	Installed        bool             `json:"installed" desc:"Installed is true when one of its kind with the template's name exists\n(a routine of either kind, a hook, a watcher)."`
+	InstalledVersion string           `json:"installedVersion,omitempty" desc:"InstalledVersion is the version the one installed under its name came\nfrom, when it was installed from it and the template says one."`
+	WithWatcher      *TemplateWatcher `json:"withWatcher,omitempty" desc:"WithWatcher is a hook template's watcher template: installing the hook\ninstalls it too while it isn't installed, so the two are one choice.\nIts parameters are among the hook's (params) while it isn't\ninstalled. A watcher template a hook comes with isn't listed on its\nown."`
 }
 
-// TemplateWatcher is the watcher template a hook template comes with.
 type TemplateWatcher struct {
 	ID          string           `json:"id"`
 	Name        string           `json:"name"`
 	Description string           `json:"description,omitempty"`
 	Params      []routines.Param `json:"params,omitempty"`
-	// Installed is true when the watcher is there already: installing the
-	// hook then uses it.
-	Installed bool `json:"installed"`
+	Installed   bool             `json:"installed" desc:"Installed is true when the watcher is there already: installing the\nhook then uses it."`
 }
 
-// Installable says the template can be installed now: for this OS and the
-// selected backend, and not installed yet.
 func (t TemplateInfo) Installable() bool { return t.RunsHere && t.SupportsBackend && !t.Installed }
 
-// Templates is the templates for this OS (all: every OS), each saying
-// whether one of its kind and name is installed.
 func (a *App) Templates(all bool) ([]TemplateInfo, error) {
 	dir, err := product.Templates()
 	if err != nil {
@@ -71,8 +51,6 @@ func (a *App) Templates(all bool) ([]TemplateInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	// A hook and the watcher it listens to are one choice: the watcher
-	// templates hooks come with aren't listed on their own.
 	withWatcher := map[string]templates.Template{}
 	comesWithHook := map[string]bool{}
 	for _, t := range list {
@@ -113,8 +91,6 @@ func (a *App) Templates(all bool) ([]TemplateInfo, error) {
 	return rows, nil
 }
 
-// hookAndWatcherParams are a hook's parameters and those of the watcher installed
-// with it, one for a name both declare (it takes one value).
 func hookAndWatcherParams(hook, watcher []routines.Param) []routines.Param {
 	out := slices.Clone(hook)
 	for _, p := range watcher {
@@ -125,8 +101,6 @@ func hookAndWatcherParams(hook, watcher []routines.Param) []routines.Param {
 	return out
 }
 
-// templateInstalled reports whether one of t's kind and name is installed
-// (a routine that loads).
 func (a *App) templateInstalled(set *routines.Set, t templates.Template) bool {
 	if t.Kind == templates.KindRoutine {
 		_, err := set.Find(t.Name)
@@ -135,19 +109,12 @@ func (a *App) templateInstalled(set *routines.Set, t templates.Template) bool {
 	return a.installed(t.Kind, t.Name)
 }
 
-// TemplatePlan is what installing a template adds: it, and for a hook the
-// watcher it listens to when that isn't installed (from its template), with
-// the parameters of both.
 type TemplatePlan struct {
 	Template templates.Template
-	// Watcher is the watcher template installed first; nil when there's none
-	// to install.
-	Watcher *templates.Template
-	Params  []routines.Param
+	Watcher  *templates.Template
+	Params   []routines.Param
 }
 
-// PlanTemplate finds the template id and works out what installing it
-// adds. It refuses one for another OS, or the selected backend's.
 func (a *App) PlanTemplate(id string) (TemplatePlan, error) {
 	dir, err := product.Templates()
 	if err != nil {
@@ -191,22 +158,12 @@ func (a *App) PlanTemplate(id string) (TemplatePlan, error) {
 	return plan, nil
 }
 
-// Added is one thing installing a template added.
 type Added struct {
-	// Kind is program, hook or watcher.
-	Kind string `json:"kind" jsonschema:"enum=program,enum=hook,enum=watcher"`
+	Kind string `json:"kind" jsonschema:"enum=program,enum=hook,enum=watcher" desc:"Kind is program, hook or watcher."`
 	Name string `json:"name"`
-	// Path is its file in the app's folders.
-	Path string `json:"path"`
+	Path string `json:"path" desc:"Path is its file in the app's folders."`
 }
 
-// InstallFolderTemplate installs a program, hook or watcher template as
-// name, as adding one from its files does (off and untrusted): first the
-// watcher the plan installs with a hook, then it. values are the
-// parameters' (missing ones take their defaults), filled into each's
-// description file; an executable with a build is built first (its output
-// goes to log). A hook that fails to be added takes the watcher added with
-// it away again.
 func (a *App) InstallFolderTemplate(ctx context.Context, plan TemplatePlan, name string, values map[string]string, log io.Writer) ([]Added, error) {
 	var added []Added
 	if w := plan.Watcher; w != nil {
@@ -234,7 +191,6 @@ func (a *App) InstallFolderTemplate(ctx context.Context, plan TemplatePlan, name
 	return append(added, one), nil
 }
 
-// installFolder stages t and adds it as name.
 func (a *App) installFolder(ctx context.Context, t templates.Template, name string, values map[string]string, log io.Writer) (Added, error) {
 	tmp, err := os.MkdirTemp("", "template-")
 	if err != nil {

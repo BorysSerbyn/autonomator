@@ -8,8 +8,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-// Setup with steps left is told once when the daemon starts, and again only
-// when a step is added (or comes back), not on every pass.
 func TestSetupNotification(t *testing.T) {
 	a := testApp(t)
 	n := &setupNotifier{}
@@ -24,15 +22,15 @@ func TestSetupNotification(t *testing.T) {
 	}
 	passes := []struct {
 		left []string
-		want int // notifications so far
+		want int
 	}{
-		{nil, 0},                                    // set up: nothing to tell
-		{[]string{"Model backend"}, 1},              // started with a step left
-		{[]string{"Model backend"}, 1},              // the same step: told already
-		{[]string{"Model backend", "Turn on r"}, 1}, // a new routine to turn on
-		{[]string{"Turn on r"}, 1},                  // one done
-		{nil, 0},                                    // all done
-		{[]string{"Turn on r"}, 1},                  // back again
+		{nil, 0},
+		{[]string{"Model backend"}, 1},
+		{[]string{"Model backend"}, 1},
+		{[]string{"Model backend", "Turn on r"}, 1},
+		{[]string{"Turn on r"}, 1},
+		{nil, 0},
+		{[]string{"Turn on r"}, 1},
 	}
 	for i, p := range passes {
 		n.record(a, p.left, now)

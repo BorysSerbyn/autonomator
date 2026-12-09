@@ -18,18 +18,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 )
 
-// InstallOutput is `templates install --json`.
 type InstallOutput struct {
-	Template string `json:"template"`
-	// Kind is what it installed: a routine, a program, a hook or a watcher.
-	Kind string `json:"kind" jsonschema:"enum=routine,enum=program,enum=hook,enum=watcher"`
-	// Routine is the name it's installed as (a routine's, program's, hook's
-	// or watcher's), and Path its file.
-	Routine string `json:"routine"`
-	Path    string `json:"path"`
-	// Also is what was installed with it: a hook's watcher, from its
-	// template, when it wasn't there.
-	Also []engine.Added `json:"also,omitempty"`
+	Template string         `json:"template"`
+	Kind     string         `json:"kind" jsonschema:"enum=routine,enum=program,enum=hook,enum=watcher" desc:"Kind is what it installed: a routine, a program, a hook or a watcher."`
+	Routine  string         `json:"routine" desc:"Routine is the name it's installed as (a routine's, program's, hook's\nor watcher's), and Path its file."`
+	Path     string         `json:"path"`
+	Also     []engine.Added `json:"also,omitempty" desc:"Also is what was installed with it: a hook's watcher, from its\ntemplate, when it wasn't there."`
 }
 
 func newTemplatesCmd() *cobra.Command {
@@ -147,8 +141,6 @@ func newTemplatesInstallCmd() *cobra.Command {
 			if t.Kind != templates.KindRoutine {
 				return installFolderTemplate(cmd, a, plan, name, values)
 			}
-			// Settings first (disabled, parameter values), the file last: the
-			// scheduler never sees a half-installed or enabled routine.
 			if err := routines.RequireOutcome(t.Routine); err != nil {
 				return fmt.Errorf("template %s: %w", t.ID, err)
 			}
@@ -196,8 +188,6 @@ func newTemplatesInstallCmd() *cobra.Command {
 	return cmd
 }
 
-// paramValues validates --set values and asks for required parameters that
-// have none, before anything is written.
 func paramValues(params []routines.Param, routine string, sets []string, in io.Reader, prompt io.Writer) (map[string]string, error) {
 	byName := map[string]routines.Param{}
 	for _, p := range params {
@@ -255,8 +245,6 @@ func paramValues(params []routines.Param, routine string, sets []string, in io.R
 	return values, nil
 }
 
-// isTerminal reports whether f is an interactive terminal: not a file, pipe
-// or /dev/null (what commands an app starts get as stdin).
 func isTerminal(f *os.File) bool { return term.IsTerminal(int(f.Fd())) }
 
 func orDash(s string) string {
@@ -266,9 +254,6 @@ func orDash(s string) string {
 	return s
 }
 
-// installFolderTemplate installs a program, hook or watcher template (and a
-// hook's watcher with it), saying what it added and how to turn it on. A
-// build's output goes to stderr.
 func installFolderTemplate(cmd *cobra.Command, a *engine.App, plan engine.TemplatePlan, name string, values map[string]string) error {
 	t := plan.Template
 	if t.Build != nil && !wantsJSON(cmd) {

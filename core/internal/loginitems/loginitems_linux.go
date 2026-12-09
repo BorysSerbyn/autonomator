@@ -14,13 +14,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
-// On Linux, login items are installed by install-app.sh: the tray, an XDG
-// autostart entry (it starts in graphical sessions only; starting at login
-// is whether it's hidden), and the scheduler, a systemd user unit (starting
-// at login is whether it's enabled).
-
-// Labels are the tray's autostart entry and the scheduler's unit,
-// as the Makefile's UI_LABEL and LINUX_SCHED_LABEL name them.
 func Labels() map[string]string {
 	return map[string]string{"ui": product.Command + "-tray.desktop", "scheduler": product.Command + "-scheduler.service"}
 }
@@ -36,17 +29,12 @@ func configDir() (string, error) {
 	return filepath.Join(home, ".config"), nil
 }
 
-// unitConfigDir is the config folder systemd's user manager reads this
-// user's units from: its own XDG_CONFIG_HOME, which needn't be this
-// process's, else ~/.config; this process's when there's no manager to ask
-// (install-app.sh's units_dir puts the unit there).
 func unitConfigDir() (string, error) {
 	out, err := exec.Command("systemctl", "--user", "show-environment").Output()
 	if err != nil {
 		return configDir()
 	}
 	for _, line := range strings.Split(string(out), "\n") {
-		// A value with special characters comes $'quoted': not one to read.
 		if v, ok := strings.CutPrefix(line, "XDG_CONFIG_HOME="); ok && v != "" && !strings.HasPrefix(v, "$'") {
 			return v, nil
 		}
@@ -58,8 +46,6 @@ func unitConfigDir() (string, error) {
 	return filepath.Join(home, ".config"), nil
 }
 
-// itemFile is where a login item is: autostart entries in this session's
-// autostart/, units in systemd/user/ where systemd reads them.
 func itemFile(label string) (string, error) {
 	if strings.HasSuffix(label, ".desktop") {
 		config, err := configDir()
@@ -69,7 +55,6 @@ func itemFile(label string) (string, error) {
 	return filepath.Join(config, "systemd", "user", label), err
 }
 
-// List is whether each item is installed, and starts at login.
 func List(labels map[string]string) ([]LoginItem, error) {
 	var items []LoginItem
 	for name, label := range labels {
@@ -84,7 +69,6 @@ func List(labels map[string]string) ([]LoginItem, error) {
 		case strings.HasSuffix(label, ".desktop"):
 			it.Enabled = autostartEnabled(string(b))
 		default:
-			// is-enabled exits non-zero for anything but enabled; its output says which.
 			out, _ := exec.Command("systemctl", "--user", "is-enabled", label).Output()
 			it.Enabled = strings.TrimSpace(string(out)) == "enabled"
 		}
@@ -94,7 +78,6 @@ func List(labels map[string]string) ([]LoginItem, error) {
 	return items, nil
 }
 
-// Set turns starting at login on or off for every item.
 func Set(labels map[string]string, on bool) error {
 	verb := "disable"
 	if on {
@@ -110,7 +93,7 @@ func Set(labels map[string]string, on bool) error {
 			}
 			b, err := os.ReadFile(path)
 			if errors.Is(err, os.ErrNotExist) {
-				continue // not installed (install the app first): nothing starts it
+				continue
 			}
 			if err == nil {
 				err = os.WriteFile(path, []byte(setAutostart(string(b), on)), 0o644)
@@ -127,27 +110,20 @@ func Set(labels map[string]string, on bool) error {
 	return errors.Join(errs...)
 }
 
-// UIName is what the frontend is called here.
 const UIName = "tray"
 
-// frontendExecutables are the tray and its windows app, beside the core in
-// the Linux tree (install-app.sh stops them the same way).
 var frontendExecutables = []string{"autonomator-tray", "autonomator-windows"}
 
-// userSession is whether systemd's user manager is reachable (a login
-// session, or lingering).
 func userSession() bool {
 	return exec.Command("systemctl", "--user", "show-environment").Run() == nil
 }
 
-// noUserSession says what to do without one.
 func noUserSession(verb string) error {
 	return fmt.Errorf("no systemd user session here, so the scheduler can't be %s by its unit: run `%s daemon` "+
 		"yourself (it runs until stopped), or log in to a session that has one", verb, product.Command)
 }
 
 func isSchedulerRunning(label string) (bool, error) {
-	// is-active exits non-zero for anything but active; its output says which.
 	out, _ := exec.Command("systemctl", "--user", "is-active", label).Output()
 	switch strings.TrimSpace(string(out)) {
 	case "active", "activating", "reloading":
@@ -183,8 +159,6 @@ func stopScheduler(label string) error {
 	return nil
 }
 
-// stopFrontends stops the tray and the windows it opened, running from dir,
-// except the processes spared.
 func stopFrontends(_, dir string, spare []int) (bool, error) {
 	stopped := false
 	for _, name := range frontendExecutables {
@@ -200,9 +174,6 @@ func stopFrontends(_, dir string, spare []int) (bool, error) {
 	return stopped, nil
 }
 
-// processesRunning are this user's processes whose executable is exe, from
-// proc (others' /proc/<pid>/exe can't be read); one whose file was replaced
-// since (an update) still counts.
 func processesRunning(proc, exe string) []int {
 	entries, err := os.ReadDir(proc)
 	if err != nil {

@@ -22,7 +22,6 @@ func TestNewer(t *testing.T) {
 	}
 }
 
-// The latest release is the tag /releases/latest redirects to; nothing more is fetched.
 func TestCheck(t *testing.T) {
 	tag, asked := "v6.3.0", 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

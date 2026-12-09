@@ -1,17 +1,4 @@
 #!/usr/bin/env bash
-# Times the build's steps, so it's known where make ci's and make publish's
-# time goes.
-#   timed.sh <label> <command>   runs the shell command, says how long it
-#                                took, and adds a line (seconds, outcome,
-#                                label) to the file $TIMINGS names, if set;
-#                                exits as the command did
-#   timed.sh --summary <file>    prints the steps recorded there, longest
-#                                first, with their sum
-# TIMED_HOLD=1 holds the command's output and prints it whole as it ends,
-# so steps run in parallel don't interleave theirs.
-# A label starting with "· " is part of another step, or the time of several
-# (make ci's wall time, its steps running in parallel): it's listed, and left
-# out of the sum.
 set -uo pipefail
 
 now() { perl -MTime::HiRes=time -e 'printf "%.1f\n", time'; }
@@ -29,8 +16,6 @@ label=${1:?usage: timed.sh <label> <command>}
 cmd=${2:?usage: timed.sh <label> <command>}
 start=$(now)
 if [[ -n ${TIMED_HOLD:-} ]]; then
-  # Steps running in parallel (make ci): each one's output is held, and
-  # printed whole as it ends.
   held=$(mktemp)
   bash -c "$cmd" > "$held" 2>&1
   status=$?

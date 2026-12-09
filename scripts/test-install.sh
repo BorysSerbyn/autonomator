@@ -1,18 +1,4 @@
 #!/usr/bin/env bash
-# Installs a release artifact into a throwaway home with install.sh, uses it,
-# and uninstalls it with --purge, checking each step. Files only: it never
-# starts login items or touches the keychain, so it's safe on a machine with a
-# real install (use a BUNDLE_PREFIX of its own when packaging, too).
-# Usage: scripts/test-install.sh <artifact>
-#        scripts/test-install.sh --relay <relay-artifact>
-#   installs the relay with install.sh --relay, updates it, and checks it
-#   touched nothing of the app (off Linux, a stand-in uname says Linux, and
-#   the Linux binary isn't run).
-# INSTALL_SH is the app's installer (default: this repo's install.sh); the
-# app's names (NAME, COMMAND, FOLDER) are read from it. When its releases are
-# public (PUBLIC=1), it then installs the artifact again as a release served
-# by a local stand-in for GitHub's web pages (python3), checking install.sh
-# finds and downloads it with curl alone: gh never runs and no token is sent.
 set -euo pipefail
 relay=""
 if [ "${1:-}" = --relay ]; then relay=1; shift; fi
@@ -22,22 +8,16 @@ installer="$(cd "$(dirname "${INSTALL_SH:-$repo/install.sh}")" && pwd)/$(basenam
 install_var() { sed -n "s/^$1=//p" "$installer" | tr -d '"'; }
 name=$(install_var NAME) command=$(install_var COMMAND) folder=$(install_var FOLDER)
 [ -n "$name" ] && [ -n "$command" ] && [ -n "$folder" ] || { echo "test-install: $installer doesn't name the app" >&2; exit 1; }
-# Resolved (pwd -P), so it matches the paths the app reports: TMPDIR may end
-# in a slash, and macOS's /var is /private/var.
 sandbox=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/$command-install-test.XXXXXX")" && pwd -P)
 server=""
 trap '[ -z "$server" ] || kill "$server" 2>/dev/null; rm -rf "$sandbox"' EXIT
-# A home with a space and an & in its path, as paths in login items must
-# survive (quoting for systemd and desktop entries, XML for plists, and sed).
 export HOME="$sandbox/home & dir" XDG_CONFIG_HOME="$sandbox/home & dir/.config" AUTONO_INSTALL_FILES_ONLY=1
-# Local builds carry an ad-hoc signature, not the release's Developer ID.
 export AUTONO_INSTALL_UNSIGNED=${AUTONO_INSTALL_UNSIGNED-1}
 unset INSTALL_DIR BIN_DIR
 mkdir -p "$HOME"
 fail() { echo "test-install: $*" >&2; exit 1; }
 sum() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
 
-# A SHA256SUMS beside the artifact, as a release has.
 cp "$artifact" "$sandbox/"
 (cd "$sandbox" && sum "$(basename "$artifact")" > SHA256SUMS)
 system=/usr/bin:/bin:/usr/sbin:/sbin
@@ -67,8 +47,6 @@ sys.stdout.write(out.decode(errors="replace"))
 sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))' "$@"
 }
 
-# start_releases: a local stand-in for GitHub's web pages serving
-# $sandbox/releases (python3), and install-public.sh, the installer reading it.
 start_releases() {
   cat > "$sandbox/server.py" <<'EOF'
 import http.server, os, re, sys, urllib.parse
@@ -81,7 +59,6 @@ class Pages(http.server.BaseHTTPRequestHandler):
             f.write(("AUTH " if self.headers.get("Authorization") else "") + path + "\n")
         if self.headers.get("Authorization"):
             return self.send_error(403)
-        # A renamed repository: each of its pages moved to the new name's (301).
         if path.startswith(f"/{old}/"):
             return self.redirect(f"/{new}/" + path[len(old) + 2:], 301)
         m = re.fullmatch(r"/(.+)/releases/latest", path)
@@ -129,7 +106,7 @@ if [ -n "$relay" ]; then
     out=$(bash "$installer" --relay --from "$sandbox/$base" 2>&1 </dev/null) && fail "installed the relay on $(uname -s)"
     case $out in *"the relay runs on Linux"*) ;; *) fail "off Linux: $out" ;; esac
     machine=x86_64; [ "$arch" = amd64 ] || machine=aarch64
-    # shellcheck disable=SC2016 # $1 is the stand-in's
+    # shellcheck disable=SC2016
     printf '#!/bin/sh\ncase "$1" in -m) echo %s ;; *) echo Linux ;; esac\n' "$machine" > "$sandbox/fakebin/uname"
     chmod +x "$sandbox/fakebin/uname"
   fi
@@ -146,7 +123,6 @@ if [ -n "$relay" ]; then
   installed
   for f in Dockerfile compose.yaml autono-relay.service; do [ -f "$examples/$f" ] || fail "no $examples/$f"; done
   case $out in *"Examples to run it (a container, a systemd unit): $examples"*"Next: \`autono-relay setup\`"*) ;; *) fail "it didn't say where the examples are and what's next" ;; esac
-  # Nothing of the app: only the relay's files, in a home with nothing else.
   files=$(cd "$HOME" && find . -type f | LC_ALL=C sort | tr '\n' ' ')
   [ "$files" = "./.local/bin/autono-relay ./.local/share/autono-relay/LICENSE.md ./.local/share/autono-relay/examples/Dockerfile ./.local/share/autono-relay/examples/autono-relay.service ./.local/share/autono-relay/examples/compose.yaml " ] ||
     fail "it wrote more than the relay: $files"
@@ -248,20 +224,16 @@ fi
 echo "--- use"
 "$cli" version
 "$cli" paths
-# path <name>: one of `paths`' (its text, not JSON, which escapes & as \u0026).
 path() { "$cli" paths | sed -n "s/^$1  *//p"; }
 case $(path data) in "$HOME"/*) ;; *) fail "paths outside the sandbox home" ;; esac
-expect() { # expect <what> <text> <command>...: the command's output contains text
+expect() {
   local what=$1 text=$2 out
   shift 2
   out=$("$@" 2>&1 </dev/null || true)
   case $out in *"$text"*) ;; *) fail "$what: $out" ;; esac
 }
-# The templates the artifact ships list (or, when it ships none, it says so).
 tmpl=$(path templates)
 [ -d "$tmpl" ] || fail "no templates folder at $tmpl"
-# A routine template is a .prompt file outside a template folder; a folder
-# with a template.yaml (a program, hook or watcher) is one template.
 shipped=0
 while IFS= read -r f; do
   [ -f "$(dirname "$f")/template.yaml" ] || shipped=$((shipped + 1))
@@ -270,26 +242,18 @@ shipped=$((shipped + $(find "$tmpl" -name template.yaml | wc -l | tr -d ' ')))
 if [ "$shipped" -eq 0 ]; then
   expect "templates list doesn't say none ship" "No templates" "$cli" templates list --all
 else
-  # Each template once, by ID: a hook's watcher is listed under the hook.
   listed=$("$cli" templates list --all --json | grep -o '"id": *"[^"]*"' | sort -u | wc -l | tr -d ' ')
   [ "$listed" -eq "$shipped" ] || fail "templates list lists $listed of the $shipped templates shipped"
 fi
 expect "setup --json lists no backend step" '"step": "backend"' "$cli" setup --json
 expect "login-items doesn't see the installed login items" '"installed": true' "$cli" login-items status --json
 if [ "$(uname -s)" = Linux ]; then
-  # The tray turned off at login (its entry hidden, as `login-items disable`
-  # does; not run here, as it would turn off the real scheduler) stays off
-  # through a reinstall.
   "$cli" login-items status | grep -q "^ui .* starts at login" || fail "login-items doesn't see the tray start at login"
   echo "Hidden=true" >> "$entry"
   "$cli" login-items status | grep -q "^ui .*doesn't start at login" || fail "login-items doesn't see the tray turned off"
   "$installer" --from "$sandbox/$(basename "$artifact")" --yes --files-only >/dev/null
   grep -qx "Hidden=true" "$entry" || fail "reinstalling turned the tray back on at login"
 fi
-# Without --yes and with no terminal at all (no controlling one: piped from
-# curl over ssh, an agent's shell), it installs, asks nothing, and succeeds.
-# no_tty runs a command in a new session, so /dev/tty can't be opened (macOS
-# has no setsid command).
 no_tty() {
   python3 -c 'import os, sys
 pid = os.fork()
@@ -301,8 +265,6 @@ sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))' "$@"
 out=$(no_tty "$installer" --from "$sandbox/$(basename "$artifact")" --files-only 2>&1 </dev/null) ||
   fail "installing without a terminal failed: $out"
 case $out in *"$command setup"*) ;; *) fail "installing without a terminal didn't point to setup: $out" ;; esac
-# A copy that fails halfway (a full disk) leaves the installed app as it
-# was, and says so.
 mkdir -p "$sandbox/failbin"
 for tool in cp ditto; do
   real=$(command -v "$tool" || true)
@@ -334,24 +296,17 @@ if [ "$(install_var PUBLIC)" = 1 ]; then
     echo "--- public releases: skipped (no python3)"
   else
     echo "--- install from public releases"
-    # A release as GitHub's web pages serve it: /<repo>/releases/latest
-    # redirects to the latest tag's page, /<repo>/releases/download/<tag>/<file>
-    # to where the file is stored. Requests carrying a token are refused and
-    # logged.
     base=$(basename "$artifact") v=${base#"$folder"-}
     v=${v%-macos.zip} v=${v%-linux-*.tar.gz}
     mkdir -p "$sandbox/releases/v$v" "$sandbox/fakebin"
     cp "$sandbox/$base" "$sandbox/SHA256SUMS" "$sandbox/releases/v$v/"
     echo "v$v" > "$sandbox/releases/latest"
     start_releases
-    # No gh (one first on PATH records being run): with no token set, a private
-    # installer would ask it for one; with one set, the token must not be sent.
     printf '#!/bin/sh\necho "$@" >> "%s"\nexit 1\n' "$sandbox/gh-ran" > "$sandbox/fakebin/gh"
     chmod +x "$sandbox/fakebin/gh"
     public() { PATH="$sandbox/fakebin:$PATH" bash "$sandbox/install-public.sh" "$@"; }
     with_token() { GH_TOKEN=test-install-token GITHUB_TOKEN=test-install-token "$@"; }
     unset GH_TOKEN GITHUB_TOKEN
-    # refused <what> <text> <install.sh args>...: install.sh fails, saying text and nothing about signing in.
     refused() {
       local what=$1 text=$2 out
       shift 2
@@ -366,7 +321,6 @@ if [ "$(install_var PUBLIC)" = 1 ]; then
     public --version "v$v" --yes --files-only </dev/null
     "$cli" uninstall --purge --yes
     grep -qx "/[^ ]*/releases/latest" "$sandbox/requests.log" || fail "install.sh didn't ask for the latest release"
-    # From a renamed repository (GitHub redirects its pages).
     sed "s|^REPO=.*|REPO=renamed/before|" "$sandbox/install-public.sh" > "$sandbox/install-renamed.sh"
     PATH="$sandbox/fakebin:$PATH" bash "$sandbox/install-renamed.sh" --yes --files-only </dev/null ||
       fail "install.sh didn't install the latest release from a renamed repository"

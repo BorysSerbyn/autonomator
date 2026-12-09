@@ -1,4 +1,3 @@
-// autono-relay shows cores' status read-only, from their serve over SSH, to a browser.
 package main
 
 import (
@@ -6,13 +5,12 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
-	_ "time/tzdata" // times in TZ's zone where the system has no zoneinfo (a minimal container)
+	_ "time/tzdata"
 
 	"github.com/BorysSerbyn/autonomator/relay/internal/cli"
 	"github.com/BorysSerbyn/autonomator/relay/internal/config"
 )
 
-// version and releases are set by the build.
 var (
 	version  = "dev"
 	releases = "https://github.com/BorysSerbyn/autonomator"

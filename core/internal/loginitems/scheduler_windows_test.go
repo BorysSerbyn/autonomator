@@ -9,11 +9,9 @@ import (
 	"time"
 )
 
-// fakeScheduler stands in for the daemon: tests never start one or end a
-// process. spawn brings it up after a moment, as a daemon takes a while.
 type fakeScheduler struct {
 	mu             sync.Mutex
-	running, stops bool // stops: asking stops it
+	running, stops bool
 	spawned, ended int
 	endedPID       uint32
 }
@@ -81,8 +79,6 @@ func fakeSchedulerFor(t *testing.T) (*fakeScheduler, string) {
 	return f, data
 }
 
-// At login the scheduler's and the tray's Run values both start the
-// scheduler: one daemon starts.
 func TestSchedulerStartsOnce(t *testing.T) {
 	f, _ := fakeSchedulerFor(t)
 	labels := Labels()
@@ -111,8 +107,6 @@ func TestSchedulerStartsOnce(t *testing.T) {
 	}
 }
 
-// A daemon that stops when asked is never ended; one that doesn't is ended
-// by its PID.
 func TestSchedulerStop(t *testing.T) {
 	f, data := fakeSchedulerFor(t)
 	f.set(true, true)
@@ -133,8 +127,6 @@ func TestSchedulerStop(t *testing.T) {
 	}
 }
 
-// A daemon removes the PID file only when it's its own, never the one of
-// the daemon that runs.
 func TestRemovePID(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "scheduler.pid")
 	_ = os.WriteFile(path, []byte(strconv.Itoa(os.Getpid()+4)), 0o600)

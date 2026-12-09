@@ -1,5 +1,3 @@
-// Package enginetest has what tests of the engine and its commands share: a
-// config with routines run by a fake model backend, and a memory secret store.
 package enginetest
 
 import (
@@ -28,10 +26,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-// Secrets is the secret store tests use instead of the system's.
 var Secrets = secrets.NewMemory()
 
-// Load loads the app for the config at cfg with Secrets and NoApps.
 func Load(t *testing.T, cfg string, plugins ...pluginapi.Plugin) *engine.App {
 	t.Helper()
 	a, err := engine.Load(cfg, plugins, Secrets)
@@ -42,11 +38,8 @@ func Load(t *testing.T, cfg string, plugins ...pluginapi.Plugin) *engine.App {
 	return a
 }
 
-// NoApps never finds nor opens an app: tests never look for or open a real
-// one.
 var NoApps = plugins.Apps{Running: func(string) bool { return false }, Open: func(string) error { return errors.New("tests don't open apps") }}
 
-// Set sets a setting in the config at cfg.
 func Set(t *testing.T, cfg, key, value string, extra ...settings.Setting) {
 	t.Helper()
 	if _, err := (settings.Store{Path: cfg, Extra: extra}).Set(key, value); err != nil {
@@ -54,27 +47,17 @@ func Set(t *testing.T, cfg, key, value string, extra ...settings.Setting) {
 	}
 }
 
-// Backend stands in for the model: each routine's run blocks until its gate
-// opens (or the run is cancelled), then reports done.
 type Backend struct {
-	Gates map[string]chan struct{}
-	// Jobs, if set, gets each job the backend runs.
-	Jobs chan<- llm.Job
-	// SessionID, if set, makes it a backend that picks a kept session's ID
-	// itself (llm.SessionPicker), and reports this one.
+	Gates     map[string]chan struct{}
+	Jobs      chan<- llm.Job
 	SessionID string
-	// KilledErr, if set, is what a cancelled run returns instead of the
-	// context's error, as an agent CLI killed with it does ("signal: killed").
 	KilledErr error
 }
 
-// Name implements llm.Backend.
 func (*Backend) Name() string { return "fake" }
 
-// PicksSessionID implements llm.SessionPicker.
 func (b *Backend) PicksSessionID() bool { return b.SessionID != "" }
 
-// Run implements llm.Backend.
 func (b *Backend) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 	if g := b.Gates[j.Name]; g != nil {
 		select {
@@ -89,7 +72,7 @@ func (b *Backend) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 	if b.Jobs != nil {
 		b.Jobs <- j
 	}
-	for _, tool := range j.Tools { // report done, as a routine would
+	for _, tool := range j.Tools {
 		if tool.Name == "report_outcome" {
 			if _, err := tool.Call(ctx, map[string]any{"outcome": "done"}); err != nil {
 				return nil, err
@@ -106,9 +89,6 @@ func (b *Backend) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 	return out, nil
 }
 
-// UseBackend makes the claude-code backend run with r for the test. Its
-// plan usage can't be read (runs go ahead) unless the test sets it with
-// UsePlanUsage.
 func UseBackend(t *testing.T, r llm.Runner) {
 	UnreadablePlanUsage()
 	t.Cleanup(registry.ReplaceForTests(claudecode.Name, func(e llm.Env) llm.Backend {
@@ -116,20 +96,16 @@ func UseBackend(t *testing.T, r llm.Runner) {
 	}))
 }
 
-// UsePlanUsage makes the claude-code backend's /usage report limits.
 func UsePlanUsage(limits ...usage.Limit) {
 	planUsage = func() ([]usage.Limit, error) { return limits, nil }
 }
 
-// UnreadablePlanUsage makes the claude-code backend's /usage unreadable.
 func UnreadablePlanUsage() {
 	planUsage = func() ([]usage.Limit, error) { return nil, usage.Unreadable("no Claude plan in tests") }
 }
 
-// planUsage is what the test backend's /usage reports.
 var planUsage func() ([]usage.Limit, error)
 
-// testBackend is claude-code, ready, running with runner.
 type testBackend struct {
 	llm.Backend
 	runner llm.Runner
@@ -139,8 +115,6 @@ func (b *testBackend) New() (llm.Runner, error)                       { return b
 func (*testBackend) Ready() (string, string)                          { return "", "" }
 func (*testBackend) PlanUsage(context.Context) ([]usage.Limit, error) { return planUsage() }
 
-// Fixture is a config with routines (name → concurrency) run by a Backend
-// with gates, on the claude-code backend.
 func Fixture(t *testing.T, routinesByConcurrency map[string]string, gates map[string]chan struct{}) (*engine.App, *routines.Set) {
 	t.Helper()
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
@@ -160,7 +134,6 @@ func Fixture(t *testing.T, routinesByConcurrency map[string]string, gates map[st
 	return a, set
 }
 
-// LastRun is a routine's last run in run status (nil when it has none).
 func LastRun(a *engine.App, name string) *runstatus.Run {
 	s, err := runstatus.Load(a.Layout.RunStatus())
 	if err != nil {
@@ -174,7 +147,6 @@ func LastRun(a *engine.App, name string) *runstatus.Run {
 	return nil
 }
 
-// WaitOutcome waits until a routine's last run has the outcome.
 func WaitOutcome(t *testing.T, a *engine.App, name string, want runstatus.Outcome) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
@@ -187,7 +159,6 @@ func WaitOutcome(t *testing.T, a *engine.App, name string, want runstatus.Outcom
 	t.Fatalf("%s never became %s (last: %+v)", name, want, LastRun(a, name))
 }
 
-// Start runs a routine in the background; its error comes on the channel.
 func Start(t *testing.T, a *engine.App, set *routines.Set, name string) chan error {
 	t.Helper()
 	r, err := set.Find(name)
@@ -202,10 +173,6 @@ func Start(t *testing.T, a *engine.App, set *routines.Set, name string) chan err
 	return done
 }
 
-// AddProgram adds a program whose executable is a shell script with body
-// (the description file is desc, naming ./prog), and trusts it unless the
-// test says not to. Trust is first used before, so the LLM routines already
-// there stay trusted.
 func AddProgram(t *testing.T, a *engine.App, name, desc, body string, trusted bool) programs.Program {
 	t.Helper()
 	src := t.TempDir()
@@ -235,8 +202,6 @@ func AddProgram(t *testing.T, a *engine.App, name, desc, body string, trusted bo
 	return p
 }
 
-// RunNamed runs a routine of either kind in the background; its error comes
-// on the channel.
 func RunNamed(t *testing.T, a *engine.App, name string, o engine.RunOptions) chan error {
 	t.Helper()
 	x, err := a.Find(name)
@@ -251,9 +216,6 @@ func RunNamed(t *testing.T, a *engine.App, name string, o engine.RunOptions) cha
 	return done
 }
 
-// AddWatcher adds a watcher whose executable is a shell script with body
-// (desc is its watcher.yaml, naming ./watch), and trusts it unless the test
-// says not to.
 func AddWatcher(t *testing.T, a *engine.App, name, desc, body string, trusted bool) watchers.Watcher {
 	t.Helper()
 	src := t.TempDir()
@@ -276,10 +238,6 @@ func AddWatcher(t *testing.T, a *engine.App, name, desc, body string, trusted bo
 	return w
 }
 
-// AddHook adds a hook from file (hook.prompt, a .prompt file, or
-// hook.yaml, whose executable ./act is a shell script with body), and
-// trusts it unless the test says not to. Trust is first used before, so the
-// LLM routines already there stay trusted.
 func AddHook(t *testing.T, a *engine.App, name, file, source, body string, trusted bool) hooks.Hook {
 	t.Helper()
 	src := t.TempDir()
@@ -311,8 +269,6 @@ func AddHook(t *testing.T, a *engine.App, name, file, source, body string, trust
 	return h
 }
 
-// UpdateHook replaces a hook's file (and its executable ./act, with body)
-// as `hooks update` does.
 func UpdateHook(t *testing.T, a *engine.App, name, file, source, body string) {
 	t.Helper()
 	src := t.TempDir()
@@ -330,8 +286,6 @@ func UpdateHook(t *testing.T, a *engine.App, name, file, source, body string) {
 	}
 }
 
-// UpdateWatcher replaces a watcher's copy (its ./watch with body) as
-// `watchers update` does.
 func UpdateWatcher(t *testing.T, a *engine.App, name, desc, body string) {
 	t.Helper()
 	src := t.TempDir()
@@ -347,8 +301,6 @@ func UpdateWatcher(t *testing.T, a *engine.App, name, desc, body string) {
 	}
 }
 
-// TurnOn records name as turned on at since with schedule, as the
-// scheduler does: its schedule's occurrences since are its own.
 func TurnOn(t *testing.T, a *engine.App, name, schedule string, since time.Time) {
 	t.Helper()
 	d := &dispatch.Dispatcher{Run: func(context.Context, dispatch.Due) {}, Missed: func(dispatch.Due, time.Duration) {},

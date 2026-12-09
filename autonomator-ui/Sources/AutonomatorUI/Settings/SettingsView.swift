@@ -5,10 +5,6 @@ import SwiftUI
 typealias SettingState = Components.Schemas.State
 typealias LoginItems = Components.Schemas.LoginItemsOutput
 
-/// The app-wide settings, as the core lists them (`settings list --scope
-/// app`), and whether the app starts at login (`login-items`). Each setting
-/// is shown by its type and sent back as text (`settings set`); the core
-/// validates, and its message shows when it refuses a value.
 @MainActor
 final class SettingsModel: ObservableObject {
     @Published var settings: [SettingState] = []
@@ -16,20 +12,13 @@ final class SettingsModel: ObservableObject {
     @Published var loadError: String?
     @Published var loginItems: LoginItems?
     @Published var loginError: String?
-    /// LLM spend against each budget (`usage`).
     @Published var usage: Components.Schemas.Report?
     @Published var usageError: String?
-    /// The settings groups open in the window (their KeyTree ids). Top-level
-    /// groups start open, subgroups closed; what's open stays open while the
-    /// app runs.
     @Published var expanded: Set<String> = []
     let cli: CLI
-    /// Loads overlap when changes come quickly; only the latest one counts.
     private var generation = 0
     private var openedDefaults = false
 
-    /// openGroups: the groups open when the window was last closed (nil the
-    /// first time: the top-level ones open).
     init(cli: CLI, openGroups: Set<String>? = nil) {
         self.cli = cli
         if let openGroups {
@@ -61,9 +50,6 @@ final class SettingsModel: ObservableObject {
 
     private var usageGeneration = 0
 
-    /// Reads LLM usage on its own: on a Claude plan the core may read it
-    /// from Claude Code first (a few seconds), which mustn't hold up the
-    /// settings. Only the latest answer counts.
     func loadUsage() {
         usageGeneration += 1
         let mine = usageGeneration
@@ -80,8 +66,6 @@ final class SettingsModel: ObservableObject {
         }
     }
 
-    /// Opens the top-level groups the first time there are settings, unless
-    /// something was opened already.
     private func openDefaults() {
         guard !openedDefaults, !settings.isEmpty else { return }
         openedDefaults = true
@@ -129,8 +113,6 @@ final class SettingsModel: ObservableObject {
     }
 }
 
-/// The settings window: Start at login, then one card per top-level group,
-/// each a collapsible section with its subgroups nested inside.
 struct SettingsView: View {
     @ObservedObject var model: SettingsModel
 
@@ -147,8 +129,6 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 14) {
                         SettingsCard { startAtLogin }
                         SettingsCard { UsageView(report: model.usage, error: model.usageError) }
-                            // While it shows, read usage again every 15 minutes (the core
-                            // reads Claude Code's again once its reading is 10 minutes old).
                             .task {
                                 while !Task.isCancelled {
                                     try? await Task.sleep(for: .seconds(15 * 60))

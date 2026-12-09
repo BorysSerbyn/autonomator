@@ -22,7 +22,6 @@ import (
 
 var contractsDir = filepath.Join("..", "..", "..", "contracts")
 
-// contractSchema is a schema from contracts/, read as JSON or YAML.
 func contractSchema(t *testing.T, v any) *jsonschema.Resolved {
 	t.Helper()
 	b, err := json.Marshal(v)
@@ -68,7 +67,6 @@ func validates(t *testing.T, s *jsonschema.Resolved, what string, v any) {
 	}
 }
 
-// serveContract is contracts/serve.yaml's args and output schema by command.
 func serveContract(t *testing.T) (args, outputs map[string]*jsonschema.Resolved) {
 	t.Helper()
 	var doc struct {
@@ -93,8 +91,6 @@ func serveContract(t *testing.T) (args, outputs map[string]*jsonschema.Resolved)
 	return args, outputs
 }
 
-// What serve --read-only answers, and the examples in contracts/examples/serve,
-// match the contracts a client builds on.
 func TestServeAnswersMatchContracts(t *testing.T) {
 	a, _ := enginetest.Fixture(t, nil, nil)
 	src := "---\nautonomator.schedule: \"0 * * * *\"\nautonomator.each-run: stands-alone\n---\nhi"

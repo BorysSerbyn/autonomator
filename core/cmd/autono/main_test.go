@@ -7,9 +7,6 @@ import (
 	"testing"
 )
 
-// The app's identity is said four times: here (the binary), in install.sh
-// and install.ps1 (installing a release) and in the Makefile (packaging).
-// They must agree.
 func TestIdentityInStep(t *testing.T) {
 	install := assignments(t, "../../../install.sh", `^([A-Z_]+)=(.*)$`)
 	ps := assignments(t, "../../../install.ps1", psAssignment)
@@ -34,7 +31,6 @@ func TestIdentityInStep(t *testing.T) {
 	}
 }
 
-// assignments are a file's top-level VAR=value lines, unquoted.
 func assignments(t *testing.T, path, pattern string) map[string]string {
 	t.Helper()
 	b, err := os.ReadFile(path)
@@ -53,5 +49,4 @@ func assignments(t *testing.T, path, pattern string) map[string]string {
 	return out
 }
 
-// psAssignment is install.ps1's top-level $VAR = 'value' lines.
 const psAssignment = `^\$([A-Z_]+)\s*=\s*'(.*)'\s*$`

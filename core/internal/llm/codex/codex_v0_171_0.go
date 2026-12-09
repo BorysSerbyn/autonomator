@@ -12,14 +12,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 )
 
-// codex0_171_0 is Codex from 0.171.0, the version the backend was built and
-// recorded against (testdata/codex/recorded-0.171.0.jsonl).
 type codex0_171_0 struct{}
 
 func (codex0_171_0) Since() llm.Version { return llm.MustVersion("0.171.0") }
 
-// codexTokenEnv is the environment variable the run's MCP bearer token
-// reaches Codex in (bearer_token_env_var), so it's never on the command line.
 const codexTokenEnv = "AUTONOMATOR_MCP_TOKEN"
 
 func (codex0_171_0) ExecArgs(r Run) []string {
@@ -29,8 +25,8 @@ func (codex0_171_0) ExecArgs(r Run) []string {
 	}
 	args := []string{
 		"exec", "--json",
-		"--ignore-user-config", "--ignore-rules", // none of my Codex config, profiles or rules
-		"--skip-git-repo-check", // routine folders needn't be git repositories
+		"--ignore-user-config", "--ignore-rules",
+		"--skip-git-repo-check",
 		"--sandbox", sandbox,
 	}
 	if !r.SaveSession {
@@ -48,28 +44,27 @@ func (codex0_171_0) ExecArgs(r Run) []string {
 	}
 	mcp := "mcp_servers." + r.MCP.Name + "."
 	config := []string{
-		`approval_policy="never"`, // unattended: what would need an approval is refused
+		`approval_policy="never"`,
 		"developer_instructions=" + tomlString(r.Instructions),
-		"project_doc_max_bytes=0", // the folder's AGENTS.md comes with the instructions instead
+		"project_doc_max_bytes=0",
 		`history.persistence="none"`,
 		"check_for_update_on_startup=false",
-		"analytics.enabled=false", // my own choice is in the config that isn't read
+		"analytics.enabled=false",
 		"web_search=" + tomlString(webSearch),
 		"features.shell_tool=" + fmt.Sprint(r.Builtins[codexShell]),
 		"features.view_image=" + fmt.Sprint(r.Builtins[codexViewImage]),
-		// No tools but the routine's MCP server and the built-ins it allows.
 		"features.apps=false", "features.plugins=false", "features.tool_suggest=false",
 		"features.multi_agent=false", "features.image_generation=false", "features.browser_use=false",
 		"features.computer_use=false", "features.in_app_browser=false", "features.memories=false",
 		"features.goals=false", "features.hooks=false",
 		"skills.include_instructions=false", "skills.bundled.enabled=false",
-		"tools.experimental_request_user_input.enabled=false", // nobody answers
+		"tools.experimental_request_user_input.enabled=false",
 		mcp + "url=" + tomlString(r.MCP.URL),
 		mcp + "bearer_token_env_var=" + tomlString(codexTokenEnv),
-		mcp + "required=true",                                               // a run that can't reach its tools fails
-		mcp + `default_tools_approval_mode="approve"`,                       // the gateway decides what runs
-		mcp + `omit_tools_from=["deferred"]`,                                // in the model's tool list, not behind tool_search
-		mcp + fmt.Sprintf("tool_timeout_sec=%.1f", r.ToolTimeout.Seconds()), // the routine's timeout bounds a run
+		mcp + "required=true",
+		mcp + `default_tools_approval_mode="approve"`,
+		mcp + `omit_tools_from=["deferred"]`,
+		mcp + fmt.Sprintf("tool_timeout_sec=%.1f", r.ToolTimeout.Seconds()),
 	}
 	if r.Builtins[codexNetwork] {
 		config = append(config, "sandbox_workspace_write.network_access=true")
@@ -80,11 +75,9 @@ func (codex0_171_0) ExecArgs(r Run) []string {
 	for _, kv := range config {
 		args = append(args, "--config", kv)
 	}
-	return append(args, "-") // the prompt comes on stdin
+	return append(args, "-")
 }
 
-// ExecEnv strips the API keys that would make Codex bill them instead of its
-// own sign-in.
 func (codex0_171_0) ExecEnv(base []string, mcpToken string) []string {
 	var env []string
 	for _, kv := range base {
@@ -100,9 +93,6 @@ func (codex0_171_0) ExecEnv(base []string, mcpToken string) []string {
 
 func (codex0_171_0) Efforts() []string { return []string{"low", "medium", "high", "xhigh", "max"} }
 
-// Codex's built-in tool names in builtinTools. Each is named by what it
-// allows, since Codex's own switches (a sandbox mode, feature flags) aren't
-// tools.
 const (
 	codexShell     = "shell"
 	codexWrite     = "write"
@@ -154,7 +144,6 @@ func (codex0_171_0) Structured(schema map[string]any, final string) (any, error)
 	return dropOptionalNulls(schema, v), nil
 }
 
-// Events reads `codex exec --json`'s events (codexEvent).
 func (codex0_171_0) Events(stdout []byte) Events {
 	var out Events
 	sc := bufio.NewScanner(bytes.NewReader(stdout))
@@ -162,7 +151,7 @@ func (codex0_171_0) Events(stdout []byte) Events {
 	for sc.Scan() {
 		var e codexEvent
 		if json.Unmarshal(sc.Bytes(), &e) != nil {
-			continue // not an event
+			continue
 		}
 		switch e.Type {
 		case "thread.started":
@@ -183,7 +172,7 @@ func (codex0_171_0) Events(stdout []byte) Events {
 				out.Failed = e.Error.Message
 			}
 		case "error":
-			out.LastError = e.Message // may have been retried: fatal only if the turn didn't complete
+			out.LastError = e.Message
 		}
 	}
 	return out
@@ -192,15 +181,10 @@ func (codex0_171_0) Events(stdout []byte) Events {
 func (codex0_171_0) RunError(msg string) error { return codexError(msg) }
 func (codex0_171_0) LoginCommand() string      { return "codex login" }
 
-// LoginStatusArgs: `codex login status` reads the sign-in Codex has stored
-// (no network). Runs read it from CODEX_HOME's auth.json (Codex's default
-// store; they don't load the user's config, where another store would be
-// chosen), so it's checked there too.
 func (codex0_171_0) LoginStatusArgs() []string {
 	return []string{"--config", `cli_auth_credentials_store="file"`, "login", "status"}
 }
 
-// LoginProblem: signed in exits 0; otherwise what it printed says why.
 func (codex0_171_0) LoginProblem(output string, exitedZero bool) string {
 	if exitedZero {
 		return ""
@@ -211,32 +195,28 @@ func (codex0_171_0) LoginProblem(output string, exitedZero bool) string {
 	return "not signed in"
 }
 
-// codexEvent is one line of `codex exec --json` (its ThreadEvent).
 type codexEvent struct {
 	Type     string `json:"type"`
-	ThreadID string `json:"thread_id"` // thread.started
-	Message  string `json:"message"`   // error
+	ThreadID string `json:"thread_id"`
+	Message  string `json:"message"`
 	Item     *struct {
 		Type string `json:"type"`
 		Text string `json:"text"`
-	} `json:"item"` // item.*
+	} `json:"item"`
 	Error *struct {
 		Message string `json:"message"`
-	} `json:"error"` // turn.failed
+	} `json:"error"`
 	Usage *struct {
 		InputTokens       int `json:"input_tokens"`
 		CachedInputTokens int `json:"cached_input_tokens"`
 		OutputTokens      int `json:"output_tokens"`
-	} `json:"usage"` // turn.completed
+	} `json:"usage"`
 }
 
-// codexError words a failed run's message: a usage limit or a missing
-// sign-in says so plainly.
 func codexError(msg string) error {
 	low := strings.ToLower(msg)
 	switch {
 	case strings.Contains(low, "required mcp servers failed to initialize"):
-		// Before "401": the app's own MCP server refusing isn't a Codex sign-in.
 		return fmt.Errorf("codex: the routine's tools couldn't be reached: %s", msg)
 	case strings.Contains(low, "usage limit") || strings.Contains(low, "quota exceeded"):
 		return fmt.Errorf("codex: Codex's usage limit is reached: %s", msg)
@@ -246,9 +226,6 @@ func codexError(msg string) error {
 	return fmt.Errorf("codex: %s", msg)
 }
 
-// StderrError is the error Codex printed last on stderr ("Error: …", which
-// can run to several kilobytes of nested causes), shortened from its end;
-// without one, stderr's last lines.
 func (codex0_171_0) StderrError(stderr string) string {
 	s := strings.TrimSpace(stderr)
 	if i := strings.LastIndex(s, "Error: "); i >= 0 && (i == 0 || s[i-1] == '\n') {
@@ -262,15 +239,8 @@ func (codex0_171_0) StderrError(stderr string) string {
 	return s
 }
 
-// strictSchema is a copy of a JSON schema in the form OpenAI's strict
-// structured outputs take (Codex asks for one): every object lists all its
-// properties as required and allows no others, and a property that wasn't
-// required may be null instead (see dropOptionalNulls).
 func strictSchema(s map[string]any) map[string]any {
 	if alts, ok := s["anyOf"].([]any); ok && allTyped(alts) {
-		// Typed alternatives are the whole schema; Picoschema's optional
-		// fields repeat the first one's keywords beside them, which strict
-		// mode doesn't take.
 		s = map[string]any{"anyOf": alts, "description": s["description"]}
 		if s["description"] == nil {
 			delete(s, "description")
@@ -335,8 +305,6 @@ func strictSchema(s map[string]any) map[string]any {
 	return out
 }
 
-// nullable says whether a schema already takes null at its top level (its
-// type, or one of its anyOf alternatives).
 func nullable(s map[string]any) bool {
 	switch t := s["type"].(type) {
 	case string:
@@ -375,9 +343,6 @@ func stringList(v any) []string {
 	return out
 }
 
-// dropOptionalNulls removes the nulls strictSchema let the model put in
-// properties that weren't required, so the result matches the routine's own
-// schema (where they're simply absent).
 func dropOptionalNulls(schema map[string]any, v any) any {
 	switch t := v.(type) {
 	case map[string]any:
@@ -403,9 +368,6 @@ func dropOptionalNulls(schema map[string]any, v any) any {
 	return v
 }
 
-// tomlString is s as a TOML basic string, for `--config key=value` (Codex
-// parses the value as TOML). A JSON string is one, but for DEL, which TOML
-// wants escaped too.
 func tomlString(s string) string {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
@@ -414,8 +376,6 @@ func tomlString(s string) string {
 	return strings.ReplaceAll(strings.TrimSuffix(buf.String(), "\n"), "\x7f", `\u007f`)
 }
 
-// MCPAddArgs: `codex mcp add <name> -- <command>` writes [mcp_servers.<name>]
-// to CODEX_HOME's config.toml, for every folder.
 func (codex0_171_0) MCPAddArgs(name string, command []string) []string {
 	return append([]string{"mcp", "add", name, "--"}, command...)
 }
@@ -423,8 +383,6 @@ func (codex0_171_0) MCPAddArgs(name string, command []string) []string {
 func (codex0_171_0) MCPRemoveArgs(name string) []string { return []string{"mcp", "remove", name} }
 func (codex0_171_0) MCPListArgs() []string              { return []string{"mcp", "list", "--json"} }
 
-// MCPServer reads `codex mcp list --json`: an array of servers, each with
-// its name and transport ({"type": "stdio", "command", "args"}).
 func (codex0_171_0) MCPServer(out []byte, name string) (llm.MCPServer, bool, error) {
 	var list []struct {
 		Name      string `json:"name"`

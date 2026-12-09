@@ -6,8 +6,6 @@ import (
 	"time"
 )
 
-// Backoff slows failed sign-ins from an address: after 5 in a row, each wait
-// doubles from 1 second up to 5 minutes.
 type Backoff struct {
 	now  func() time.Time
 	mu   sync.Mutex
@@ -25,17 +23,14 @@ const (
 	longestWait  = 5 * time.Minute
 )
 
-// NewBackoff is a backoff with no failures.
 func NewBackoff() *Backoff { return &Backoff{now: time.Now, byIP: map[string]failures{}} }
 
-// Wait is how long addr must wait before trying again (0: it may now).
 func (b *Backoff) Wait(addr string) time.Duration {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return max(b.byIP[addr].until.Sub(b.now()), 0)
 }
 
-// Failed counts a failure from addr.
 func (b *Backoff) Failed(addr string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -49,7 +44,6 @@ func (b *Backoff) Failed(addr string) {
 	b.byIP[addr] = f
 }
 
-// Succeeded clears addr's failures.
 func (b *Backoff) Succeeded(addr string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()

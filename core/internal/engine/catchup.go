@@ -18,19 +18,13 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-// CatchUpMax is the most gaps one catch-up takes, the oldest.
 const CatchUpMax = 20
 
-// Backfill is the occurrences a backfill makes: its schedule's on the
-// days From to To (local midnights), and the times At, whether its schedule
-// has them or not.
 type Backfill struct {
 	From, To time.Time
 	At       []time.Time
 }
 
-// ParseBackfill is the backfill of the days from to to (YYYY-MM-DD; to
-// empty: from alone; both empty: none) and the times at, none after now.
 func ParseBackfill(from, to string, at []string, now time.Time) (Backfill, error) {
 	var b Backfill
 	for _, s := range at {
@@ -64,9 +58,6 @@ func ParseBackfill(from, to string, at []string, now time.Time) (Backfill, error
 	return b, nil
 }
 
-// CatchUpPlan is what catching x up would take now, the oldest first, at
-// most CatchUpMax, and how many are left beyond them: its gaps, with the
-// occurrences backfill besides (a backfill not made yet).
 func (a *App) CatchUpPlan(x *Hook, backfill []time.Time, now time.Time) (take []runstatus.Gap, left int, err error) {
 	c, err := a.RunConfig(x)
 	if err != nil {
@@ -79,8 +70,6 @@ func (a *App) CatchUpPlan(x *Hook, backfill []time.Time, now time.Time) (take []
 	return gaps[:CatchUpMax], len(gaps) - CatchUpMax, nil
 }
 
-// BackfillOccurrences are the occurrences b makes of x: its schedule's on
-// its days and b's times, at most runstatus.MaxGaps.
 func (a *App) BackfillOccurrences(x *Hook, b Backfill, now time.Time) ([]time.Time, error) {
 	at := slices.Clone(b.At)
 	if !b.From.IsZero() {
@@ -102,8 +91,6 @@ func (a *App) BackfillOccurrences(x *Hook, b Backfill, now time.Time) ([]time.Ti
 	return at, nil
 }
 
-// AddBackfilled makes the occurrences at of x's, until each succeeds or is
-// dismissed: gaps, for a catch-up to take.
 func (a *App) AddBackfilled(x *Hook, at []time.Time) error {
 	if len(at) == 0 {
 		return nil
@@ -120,9 +107,6 @@ func (a *App) AddBackfilled(x *Hook, at []time.Time) error {
 	return nil
 }
 
-// CatchingUp says whether a catch-up of name is running (its process
-// holds its lock). It takes the lock for an instant, which a catch-up
-// starting then waits for.
 func (a *App) CatchingUp(name string) bool {
 	if _, err := os.Stat(a.Layout.CatchUpLock(name)); err != nil {
 		return false
@@ -135,10 +119,6 @@ func (a *App) CatchingUp(name string) bool {
 	return false
 }
 
-// CheckCatchUp is why x can't be caught up (or backfilled) now, before it
-// starts: its runs supersede, it's catching up already, or
-// it couldn't run (untrusted, not ready; its watcher's problems don't
-// matter: the events are kept).
 func (a *App) CheckCatchUp(x *Hook) error {
 	c, err := a.RunConfig(x)
 	if err != nil {
@@ -161,8 +141,6 @@ func (a *App) CheckCatchUp(x *Hook) error {
 	return nil
 }
 
-// UsageWarning is why x's runs are over the usage limit now ("" when they
-// aren't, or it uses no model): a catch-up isn't held back, but says so.
 func (a *App) UsageWarning(ctx context.Context, x *Hook, now time.Time) string {
 	if c, err := a.RunConfig(x); err != nil || !c.UsesModel {
 		return ""
@@ -173,28 +151,16 @@ func (a *App) UsageWarning(ctx context.Context, x *Hook, now time.Time) string {
 	return ""
 }
 
-// CaughtUp is how a catch-up went: of the gaps it took, how many were
-// caught up (Done), failed (Failed) and weren't run (Left: it was stopped;
-// they stay gaps).
 type CaughtUp struct {
 	Taken, Done, Failed, Left int
 	Stopped                   bool
 }
 
-// catchUpRun runs one gap of a catch-up (a variable for tests).
 var catchUpRun = func(ctx context.Context, a *App, x *Hook, o RunOptions) error {
 	_, err := a.Run(ctx, x, o)
 	return err
 }
 
-// CatchUp runs what CatchUpPlan takes as they would have run, oldest
-// first, one after another: each through the usual path (its turn, trust,
-// the usage limit warned about), a routine as of its occurrence's time, a
-// hook with the events kept. Every one is tried: one that fails stays a
-// gap. Its runs are never its last run. Run status shows it while it runs
-// (catchingUp); `stop` ends it, and the gaps not yet run stay gaps. It
-// ends with one notification. One started while another runs waits for
-// it, then takes what's left.
 func (a *App) CatchUp(ctx context.Context, x *Hook, log io.Writer) (CaughtUp, error) {
 	name := x.Name()
 	unlock, err := filelock.Lock(a.Layout.CatchUpLock(name), true)
@@ -248,8 +214,6 @@ func (a *App) CatchUp(ctx context.Context, x *Hook, log io.Writer) (CaughtUp, er
 	return res, nil
 }
 
-// gapOccurrence is what a gap's run is for: a routine's at its time (a
-// backfilled one's as a backfill), a hook's the events its record kept.
 func (a *App) gapOccurrence(g runstatus.Gap) (occurrence.Occurrence, error) {
 	switch g.Trigger {
 	case occurrence.Backfill:
@@ -267,7 +231,6 @@ func (a *App) gapOccurrence(g runstatus.Gap) (occurrence.Occurrence, error) {
 	return occurrence.New(occurrence.CatchUp, g.At.Local()), nil
 }
 
-// notifyCaughtUp is a catch-up's one notification, opening its gaps.
 func (a *App) notifyCaughtUp(x *Hook, res CaughtUp, now time.Time) {
 	title := fmt.Sprintf("Caught up %d of %d", res.Done, res.Taken)
 	if res.Stopped {

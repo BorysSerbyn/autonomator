@@ -24,8 +24,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-// storedAuth is what's persisted per remote server: the dynamically registered
-// client and the current token (refresh tokens rotate, so it's rewritten on refresh).
 type storedAuth struct {
 	ClientID     string           `json:"clientId"`
 	ClientSecret string           `json:"clientSecret,omitempty"`
@@ -33,14 +31,9 @@ type storedAuth struct {
 	AuthStyle    oauth2.AuthStyle `json:"authStyle"`
 	Scopes       []string         `json:"scopes,omitempty"`
 	Token        *oauth2.Token    `json:"token"`
-	// Rejected is set when the server turned this sign-in down (its refresh
-	// was refused, or it asked for a new sign-in): it no longer counts as
-	// signed in, so setup asks for one, until a sign-in, a refresh that works
-	// or a connection the server accepts clears it.
-	Rejected bool `json:"rejected,omitempty"`
+	Rejected     bool             `json:"rejected,omitempty"`
 }
 
-// errNotSignedIn is a server with no sign-in kept.
 var errNotSignedIn = errors.New("not signed in")
 
 func (s *storedAuth) oauthConfig() *oauth2.Config {
@@ -67,9 +60,6 @@ func loadAuth(store TokenStore, server string) (*storedAuth, error) {
 	return &a, nil
 }
 
-// markRejected records that the server turned down the sign-in whose token
-// was used: only if that's still the stored one (a sign-in since replaced
-// it). Failing to record it changes nothing: the run still needs a sign-in.
 func markRejected(store TokenStore, server string, used *oauth2.Token) {
 	stored, err := loadAuth(store, server)
 	if err != nil || stored.Rejected {
@@ -82,7 +72,6 @@ func markRejected(store TokenStore, server string, used *oauth2.Token) {
 	_ = saveAuth(store, server, stored)
 }
 
-// clearRejected unmarks a stored sign-in the server has accepted again.
 func clearRejected(store TokenStore, server string) {
 	stored, err := loadAuth(store, server)
 	if err != nil || !stored.Rejected {
@@ -100,21 +89,14 @@ func saveAuth(store TokenStore, server string, a *storedAuth) error {
 	return store.Save(server, string(raw))
 }
 
-// persistingTokenSource refreshes a server's token and saves it (refresh
-// tokens rotate). Refreshes are serialized across processes per credential:
-// two runs refreshing the same token at once would leave one holding a
-// revoked refresh token (a false needs-reauth). So a refresh takes the
-// credential's lock, re-reads the stored token (another process may have
-// just rotated it) and refreshes only if that one is stale too.
 type persistingTokenSource struct {
 	mu      sync.Mutex
 	store   TokenStore
 	server  string
 	auth    *storedAuth
-	lockDir string // where credential locks live; "" for none
+	lockDir string
 }
 
-// current is the token it holds now.
 func (p *persistingTokenSource) current() *oauth2.Token {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -137,8 +119,6 @@ func (p *persistingTokenSource) Token() (*oauth2.Token, error) {
 		}
 		defer unlock()
 	}
-	// The stored token, which another run may have just refreshed. If it
-	// can't be read, refreshing with ours could present a used refresh token.
 	stored, err := loadAuth(p.store, p.server)
 	switch {
 	case errors.Is(err, errNotSignedIn):
@@ -147,14 +127,13 @@ func (p *persistingTokenSource) Token() (*oauth2.Token, error) {
 	case stored.Token != nil:
 		p.auth.Token = stored.Token
 		if stored.Token.Valid() {
-			return stored.Token, nil // refreshed by another run meanwhile
+			return stored.Token, nil
 		}
 	}
 	t, err := p.auth.oauthConfig().TokenSource(context.Background(), p.auth.Token).Token()
 	if err != nil {
 		var re *oauth2.RetrieveError
 		if errors.As(err, &re) {
-			// Refresh rejected (expired/revoked): the user has to sign in again.
 			markRejected(p.store, p.server, p.auth.Token)
 			return nil, &NeedsReauthError{Server: p.server, Cause: err}
 		}
@@ -169,8 +148,6 @@ func (p *persistingTokenSource) Token() (*oauth2.Token, error) {
 	return t, nil
 }
 
-// unattendedAuth builds an OAuth handler from stored credentials. It never opens a
-// browser: if the server demands a new sign-in, connecting fails with NeedsReauthError.
 func (c *Client) unattendedAuth(name string, srv pluginapi.ServerSpec) (auth.OAuthHandler, error) {
 	stored, err := loadAuth(c.Tokens, name)
 	if errors.Is(err, errNotSignedIn) {
@@ -182,7 +159,7 @@ func (c *Client) unattendedAuth(name string, srv pluginapi.ServerSpec) (auth.OAu
 	ts := &persistingTokenSource{store: c.Tokens, server: name, auth: stored, lockDir: c.LockDir}
 	return auth.NewAuthorizationCodeHandler(&auth.AuthorizationCodeHandlerConfig{
 		PreregisteredClient: &oauthex.ClientCredentials{ClientID: stored.ClientID},
-		RedirectURL:         "http://127.0.0.1/callback", // never used: the fetcher below refuses
+		RedirectURL:         "http://127.0.0.1/callback",
 		ScopeFilter:         fixedScopes(srv.Scopes),
 		InitialTokenSource:  ts,
 		AuthorizationCodeFetcher: func(context.Context, *auth.AuthorizationArgs) (*auth.AuthorizationResult, error) {
@@ -192,12 +169,8 @@ func (c *Client) unattendedAuth(name string, srv pluginapi.ServerSpec) (auth.OAu
 	})
 }
 
-// loginTimeout is how long a sign-in waits for the browser to come back, so
-// an abandoned one frees its callback port and whoever waits on it.
 const loginTimeout = 10 * time.Minute
 
-// Login signs in to a remote server interactively and keeps its tokens; a
-// pre-registered app's credentials are creds (nil registers the app).
 func (c *Client) Login(ctx context.Context, name string, srv pluginapi.ServerSpec, creds *oauthex.ClientCredentials,
 	signIn func(string) (string, error)) error {
 	if srv.Auth != pluginapi.AuthOAuth {
@@ -220,8 +193,6 @@ func (c *Client) Login(ctx context.Context, name string, srv pluginapi.ServerSpe
 		AuthorizationCodeFetcher: loopbackFetcher(ln, signIn),
 	}
 	if oc := srv.OAuthClient; oc != nil {
-		// Pre-registered app (no dynamic registration). Its registration lists the
-		// localhost redirect, which some providers (Slack) treat as a desktop redirect.
 		redirect = fmt.Sprintf("http://localhost:%d/callback", oc.RedirectPort)
 		cfg.PreregisteredClient = creds
 	} else {
@@ -265,7 +236,6 @@ func (c *Client) Login(ctx context.Context, name string, srv pluginapi.ServerSpe
 	return nil
 }
 
-// SignedIn reports whether credentials are stored for a remote server.
 func (c *Client) SignedIn(name string) (bool, error) {
 	a, err := loadAuth(c.Tokens, name)
 	if errors.Is(err, errNotSignedIn) {

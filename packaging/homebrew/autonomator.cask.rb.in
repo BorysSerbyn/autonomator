@@ -3,8 +3,6 @@ cask "autonomator" do
   version "__VERSION__"
   sha256 "__MACOS_SHA256__"
 
-  # The API URL serves a private repository's file to a signed-in request
-  # (HOMEBREW_GITHUB_API_TOKEN, a token that can read the repository).
   url "__MACOS_URL__",
       header: [
         "Accept: application/octet-stream",
@@ -14,14 +12,12 @@ cask "autonomator" do
   desc "Scheduled LLM routines, with a menu bar status indicator"
   homepage "https://github.com/__REPO__"
 
-  # The app updates itself (`autono update`, or Update in its menu).
   auto_updates true
   depends_on macos: ">= :sonoma"
 
   app "Autonomator.app"
   binary "#{appdir}/Autonomator.app/Contents/MacOS/autono"
 
-  # Starts the app and its scheduler now and at login (LaunchAgents).
   postflight do
     system_command "#{appdir}/Autonomator.app/Contents/Resources/install-app.sh",
                    args: ["login-items"]
@@ -33,7 +29,6 @@ cask "autonomator" do
               "~/Library/LaunchAgents/__SCHED_LABEL__.plist",
             ]
 
-  # Secrets stay in the Keychain (service __KEYCHAIN_SERVICE__); `autono uninstall --purge` removes them.
   zap trash: [
     "~/Library/Application Support/autonomator",
     "~/Library/Logs/autonomator",

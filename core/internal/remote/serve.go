@@ -35,13 +35,10 @@ var readOnlyCommands = []string{
 	"runs", "runs show",
 }
 
-// FileCommands answer with a file (a zip of the logs) besides their output.
 var FileCommands = []string{"routines logs", "hooks logs"}
 
-// WindowCommand answers with the core's notifications.Window; serve answers it itself, and not read-only.
 const WindowCommand = "notifications window"
 
-// Commands are the CLI commands serve runs, by path.
 func Commands(readOnly bool) []string {
 	if readOnly {
 		return readOnlyCommands
@@ -49,14 +46,12 @@ func Commands(readOnly bool) []string {
 	return fullCommands
 }
 
-// Ran is how a command run for a request went.
 type Ran struct {
 	Stdout   []byte
 	Stderr   string
 	ExitCode int
 }
 
-// Server is serve's side of a session.
 type Server struct {
 	In            io.Reader
 	Out           io.Writer
@@ -76,7 +71,6 @@ type watched struct {
 	window []byte
 }
 
-// Serve says hello, then answers requests and sends events until the client goes away.
 func (s *Server) Serve(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()

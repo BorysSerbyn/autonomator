@@ -10,7 +10,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// prompt asks me questions where I ran a command (a terminal).
 type prompt struct {
 	in  *bufio.Reader
 	out io.Writer
@@ -20,14 +19,12 @@ func newPrompt(cmd *cobra.Command) *prompt {
 	return &prompt{in: bufio.NewReader(cmd.InOrStdin()), out: cmd.OutOrStdout()}
 }
 
-// Ask asks q and returns the answer, trimmed.
 func (p *prompt) Ask(q string) string {
 	fmt.Fprint(p.out, q+" ")
 	line, _ := p.in.ReadString('\n')
 	return strings.TrimSpace(line)
 }
 
-// Confirm asks a yes-or-no question; anything else answers def.
 func (p *prompt) Confirm(q string, def bool) bool {
 	hint := " [y/N]"
 	if def {
@@ -42,9 +39,6 @@ func (p *prompt) Confirm(q string, def bool) bool {
 	return def
 }
 
-// Pick asks for one of choices, by number or name: a number picks that
-// choice (a number that isn't one is asked again); anything else is the
-// answer as typed ("" for Enter).
 func (p *prompt) Pick(q string, choices []string) string {
 	for {
 		answer := p.Ask(q)

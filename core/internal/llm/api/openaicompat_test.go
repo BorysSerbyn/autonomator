@@ -15,30 +15,23 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 )
 
-// toolCall is a tool call a fake model turn makes.
 type toolCall struct {
 	name string
 	args map[string]any
 }
 
-// fakeOpenAI is an OpenAI-compatible server (Chat Completions and the models
-// list) whose model calls tools turn by turn, then answers.
 type fakeOpenAI struct {
-	t     *testing.T
-	turns [][]toolCall // each turn's tool calls; past the last, it answers
-	// fail, if set, is the status every chat completion answers with.
-	fail   int
-	models []string
-	// refuseKeepAlive answers a request carrying keep_alive with a 400, as
-	// OpenAI's API does an argument it doesn't know.
+	t               *testing.T
+	turns           [][]toolCall
+	fail            int
+	models          []string
 	refuseKeepAlive bool
-	refused         int // requests refused for keep_alive (not turns)
-	// badRequest answers every request with a 400 of this message.
-	badRequest string
+	refused         int
+	badRequest      string
 
 	mu       sync.Mutex
 	requests []chatRequest
-	auth     []string // each request's Authorization header
+	auth     []string
 }
 
 type chatRequest struct {
@@ -102,7 +95,7 @@ func (f *fakeOpenAI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if f.fail != 0 {
-		w.Header().Set("X-Should-Retry", "false") // the SDK would retry it
+		w.Header().Set("X-Should-Retry", "false")
 		w.WriteHeader(f.fail)
 		_, _ = io.WriteString(w, `{"error":{"message":"model runner has crashed","type":"server_error"}}`)
 		return
@@ -131,7 +124,6 @@ func (f *fakeOpenAI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 const compatRoutine = "---\nmodel: local/qwen3:1.7b\n---\n{{role \"system\"}}You post updates.\n{{role \"user\"}}Post today's update."
 
-// runCompat runs compatRoutine with the chat plugin's tools on the fake.
 func runCompat(t *testing.T, f *fakeOpenAI, key string, dryRun bool) (*llm.Result, error) {
 	t.Helper()
 	srv := httptest.NewServer(f)
@@ -157,7 +149,6 @@ func TestOpenAICompatRunCallsToolsThroughTheGateway(t *testing.T) {
 	if res.Text != "All posted." || res.Outcome != llm.OutcomeDone || res.Backend != "api" {
 		t.Errorf("result: %+v", res)
 	}
-	// The second turn's two calls run together: either may be recorded first.
 	byTool := map[string]llm.Call{}
 	for _, c := range res.Calls {
 		byTool[c.Tool] = c
@@ -165,7 +156,6 @@ func TestOpenAICompatRunCallsToolsThroughTheGateway(t *testing.T) {
 	if len(res.Calls) != 3 || res.Calls[0].Tool != "read" || byTool[llm.OutcomeTool].Tool == "" || !byTool["post"].Write || len(res.Writes) != 1 {
 		t.Errorf("calls: %+v, writes: %+v", res.Calls, res.Writes)
 	}
-	// Tokens add up over the three model calls; the cost is unknown (no list price).
 	if res.InputTokens != 300 || res.OutputTokens != 60 || res.CostUSD != 0 {
 		t.Errorf("usage: %d in, %d out, $%v", res.InputTokens, res.OutputTokens, res.CostUSD)
 	}
@@ -190,7 +180,6 @@ func TestOpenAICompatRunCallsToolsThroughTheGateway(t *testing.T) {
 	if sys := first.Messages[0]; sys.Role != "system" || !strings.Contains(sys.Content.(string), llm.OutcomeTool) {
 		t.Errorf("system message: %+v", sys)
 	}
-	// The second call carries the model's tool call and the tool's result, matched by ID.
 	second := f.requests[1].Messages
 	var call, result bool
 	for _, m := range second {
@@ -250,7 +239,7 @@ func TestOpenAICompatAPIKey(t *testing.T) {
 		}
 	}
 
-	t.Setenv("OPENAI_API_KEY", "sk-from-the-environment") // never sent elsewhere
+	t.Setenv("OPENAI_API_KEY", "sk-from-the-environment")
 	f = &fakeOpenAI{t: t, turns: [][]toolCall{{reportCall(llm.OutcomeDone)}}}
 	if _, err := runCompat(t, f, "", false); err != nil {
 		t.Fatal(err)
@@ -281,7 +270,6 @@ func TestOpenAICompatUnreachable(t *testing.T) {
 	}
 }
 
-// closedURL is the URL of a port nothing listens on.
 func closedURL(t *testing.T) string {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
@@ -337,8 +325,6 @@ func TestAnthropicProtocol(t *testing.T) {
 	}
 }
 
-// On any other URL, a model named for the server runs as named, and llm.api.model replaces the others; the key
-// is sent only when one is stored.
 func TestOpenAIProtocol(t *testing.T) {
 	f := &fakeOpenAI{t: t}
 	srv := httptest.NewServer(f)
@@ -431,8 +417,6 @@ func TestOpenAICompatProbe(t *testing.T) {
 }
 
 func TestOpenAICompatToolErrorsGoBackToTheModel(t *testing.T) {
-	// Input the tool's schema refuses, and a tool that doesn't exist: the
-	// model is told, and carries on.
 	f := &fakeOpenAI{t: t, turns: [][]toolCall{
 		{{"post", map[string]any{"text": "hi"}}, {"delete_everything", map[string]any{}}},
 		{{"post", map[string]any{}}, reportCall(llm.OutcomeDone)},
@@ -464,8 +448,6 @@ func runKeepAlive(t *testing.T, f *fakeOpenAI, keepAlive string) (*llm.Result, e
 	return ag.Run(context.Background(), llm.Request{Name: "r", Source: compatRoutine, Servers: []string{"chat"}, Tools: []string{"read", "post"}})
 }
 
-// Every chat request of a run carries keep_alive (Ollama's extension), so the
-// server frees the model soon after the run's last request.
 func TestLocalKeepAliveOnEveryRequest(t *testing.T) {
 	f := &fakeOpenAI{t: t, turns: [][]toolCall{{{"read", map[string]any{}}}, {reportCall("done")}}}
 	if _, err := runKeepAlive(t, f, "1m0s"); err != nil {
@@ -481,7 +463,6 @@ func TestLocalKeepAliveOnEveryRequest(t *testing.T) {
 	}
 }
 
-// Without a keep-alive set, nothing is added: the server keeps its own.
 func TestLocalKeepAliveEmpty(t *testing.T) {
 	f := &fakeOpenAI{t: t, turns: [][]toolCall{{reportCall("done")}}}
 	if _, err := runKeepAlive(t, f, ""); err != nil {
@@ -494,8 +475,6 @@ func TestLocalKeepAliveEmpty(t *testing.T) {
 	}
 }
 
-// A server that refuses keep_alive gets the request again without it, and
-// never again: the run goes on as if it hadn't been asked.
 func TestLocalKeepAliveRefused(t *testing.T) {
 	f := &fakeOpenAI{t: t, refuseKeepAlive: true, turns: [][]toolCall{{{"read", map[string]any{}}}, {reportCall("done")}}}
 	if _, err := runKeepAlive(t, f, "1m0s"); err != nil {
@@ -511,7 +490,6 @@ func TestLocalKeepAliveRefused(t *testing.T) {
 	}
 }
 
-// Any other 400 isn't taken for a refusal: it fails the run, unretried.
 func TestLocalKeepAliveOtherBadRequest(t *testing.T) {
 	f := &fakeOpenAI{t: t, badRequest: "context length exceeded"}
 	_, err := runKeepAlive(t, f, "1m0s")
@@ -532,8 +510,6 @@ func runEffort(t *testing.T, f *fakeOpenAI, effort, keepAlive string) (*llm.Resu
 	return ag.Run(context.Background(), llm.Request{Name: "r", Source: compatRoutine, Servers: []string{"chat"}, Tools: []string{"read", "post"}, Effort: effort})
 }
 
-// A routine's effort reaches every chat request of its run as
-// reasoning_effort, "none" (no thinking) included.
 func TestLocalEffortOnEveryRequest(t *testing.T) {
 	for _, effort := range []string{"none", "high"} {
 		f := &fakeOpenAI{t: t, turns: [][]toolCall{{{"read", map[string]any{}}}, {reportCall("done")}}}
@@ -551,7 +527,6 @@ func TestLocalEffortOnEveryRequest(t *testing.T) {
 	}
 }
 
-// An effort Ollama doesn't recognise (xhigh, max) fails before any request.
 func TestLocalEffortOnlyOllamas(t *testing.T) {
 	for _, effort := range []string{"xhigh", "max"} {
 		f := &fakeOpenAI{t: t, turns: [][]toolCall{{reportCall("done")}}}
@@ -565,7 +540,6 @@ func TestLocalEffortOnlyOllamas(t *testing.T) {
 	}
 }
 
-// Effort left at default sends no reasoning_effort: the model decides.
 func TestLocalEffortDefault(t *testing.T) {
 	f := &fakeOpenAI{t: t, turns: [][]toolCall{{reportCall("done")}}}
 	if _, err := runEffort(t, f, "default", ""); err != nil {
@@ -578,7 +552,6 @@ func TestLocalEffortDefault(t *testing.T) {
 	}
 }
 
-// A server that refuses keep_alive still gets the routine's effort.
 func TestLocalEffortKeptWhenKeepAliveRefused(t *testing.T) {
 	f := &fakeOpenAI{t: t, refuseKeepAlive: true, turns: [][]toolCall{{{"read", map[string]any{}}}, {reportCall("done")}}}
 	if _, err := runEffort(t, f, "low", "1m0s"); err != nil {

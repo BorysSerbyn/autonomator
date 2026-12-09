@@ -48,14 +48,9 @@ func newSetupCmd() *cobra.Command {
 	return cmd
 }
 
-// setupInteractive walks through the steps in a terminal, asking before each:
-// it installs templates, signs in and turns routines on through the same
-// commands setup --json lists (run attached to the terminal, so their own
-// questions work), and sets the backend directly.
 func setupInteractive(cmd *cobra.Command, a *engine.App, backendOnly bool) error {
 	w := cmd.OutOrStdout()
 	p := newPrompt(cmd)
-	// A command that fails says why itself, on the terminal.
 	self := func(args ...string) { runSelf(a, cmd.InOrStdin(), w, cmd.ErrOrStderr(), args...) }
 	if backendOnly {
 		fmt.Fprintln(w, "Model backend")
@@ -96,7 +91,7 @@ func setupInteractive(cmd *cobra.Command, a *engine.App, backendOnly bool) error
 			}
 		case engine.StepTurnOn:
 			fmt.Fprintf(w, "  %s: %s\n", s.Title, s.Status)
-			self("routines", "trust", s.Subject, "--resume") // shows what it can reach, then asks
+			self("routines", "trust", s.Subject, "--resume")
 		}
 	}
 
@@ -117,7 +112,6 @@ func setupInteractive(cmd *cobra.Command, a *engine.App, backendOnly bool) error
 	return nil
 }
 
-// setupBackend asks which backend runs routines, unless one was chosen and is ready, then what it needs.
 func setupBackend(cmd *cobra.Command, a *engine.App, p *prompt, self func(...string)) error {
 	w := cmd.OutOrStdout()
 	b, err := a.BackendReady()
@@ -185,9 +179,6 @@ func backendChosen(a *engine.App) (bool, error) {
 	return err == nil && !st.IsDefault, err
 }
 
-// setupAPI asks for the api backend's URL (Enter keeps it); on an OpenAI-compatible server, then one of the
-// models it lists, by number or name, or a model's name when it doesn't answer, asking for its key only when the
-// server wants one (HTTP 401 or 403). Anthropic's API's key is the sign-in asked for after.
 func setupAPI(ctx context.Context, a *engine.App, p *prompt, self func(...string)) error {
 	w := p.out
 	store := settings.Store{Path: a.Layout.Config()}
@@ -250,7 +241,7 @@ func setupAPI(ctx context.Context, a *engine.App, p *prompt, self func(...string
 	case listed:
 		fmt.Fprintln(w, "  The server has no models yet (on Ollama, pull one in a terminal: `ollama pull qwen3:8b`).")
 		model = p.Ask(byName)
-	default: // it answers in a shape of its own
+	default:
 		model = p.Ask(byName)
 	}
 	if model != "" {
@@ -261,8 +252,6 @@ func setupAPI(ctx context.Context, a *engine.App, p *prompt, self func(...string
 	return nil
 }
 
-// setupTemplates offers the templates for this OS not installed yet; none
-// are picked by default.
 func setupTemplates(a *engine.App, p *prompt, self func(...string)) error {
 	w := p.out
 	rows, err := a.Templates(false)
@@ -307,8 +296,6 @@ func setupTemplates(a *engine.App, p *prompt, self func(...string)) error {
 	return nil
 }
 
-// pickNumbers reads "1, 3" as indexes into a list of n (0-based), skipping
-// what isn't one of its numbers.
 func pickNumbers(w io.Writer, answer string, n int) []int {
 	var out []int
 	for _, f := range strings.FieldsFunc(answer, func(r rune) bool { return r == ',' || r == ' ' }) {
@@ -322,9 +309,6 @@ func pickNumbers(w io.Writer, answer string, n int) []int {
 	return out
 }
 
-// runSelf runs a autono command (this binary, this config) attached to
-// the terminal, so its own questions and sign-in flows work as usual. It
-// reports its own errors there; a failure to start it is written here.
 func runSelf(a *engine.App, in io.Reader, out, errOut io.Writer, args ...string) {
 	exe, err := os.Executable()
 	if err == nil {

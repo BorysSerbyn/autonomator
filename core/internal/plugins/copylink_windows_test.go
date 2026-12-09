@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-// On Windows a symlink in a plugin's folder is copied as what it points to;
-// one pointing at a folder holding it is refused, not copied without end.
 func TestCopyLinkCopiesWhatItPointsTo(t *testing.T) {
 	src := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(src, "lib", "sub"), 0o700); err != nil {

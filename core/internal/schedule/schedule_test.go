@@ -52,7 +52,7 @@ func TestPickerRoundTrip(t *testing.T) {
 }
 
 func TestDescribe(t *testing.T) {
-	now := time.Date(2026, 11, 20, 8, 0, 0, 0, time.Local) // a Friday
+	now := time.Date(2026, 11, 20, 8, 0, 0, 0, time.Local)
 	info, err := Describe("20 9 * * 1-5", now, 2)
 	if err != nil {
 		t.Fatal(err)

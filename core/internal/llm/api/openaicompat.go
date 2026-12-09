@@ -22,22 +22,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
-// OpenAICompat is an OpenAI-compatible server (its Chat Completions API):
-// Ollama, llama-server, vLLM, LM Studio, or a hosted API. Experimental.
 type OpenAICompat struct {
-	// BaseURL is where its API is, e.g. http://localhost:11434/v1 (Ollama);
-	// APIKey is sent as a bearer token ("" sends none).
 	BaseURL, APIKey string
-	// KeepAlive (a duration; "0s" unloads after each request) is sent with
-	// every chat request as Ollama's keep_alive; a server that refuses it
-	// gets the request again without it.
-	KeepAlive string
-	// ReasoningEffort is sent with every chat request as reasoning_effort,
-	// over the routine file's config; a server that refuses it fails the run.
+	KeepAlive       string
 	ReasoningEffort string
 }
 
-// keepAliveRefused are the base URLs that refused keep_alive in this process.
 var keepAliveRefused sync.Map
 
 func (c OpenAICompat) requestOptions() []option.RequestOption {
@@ -47,8 +37,6 @@ func (c OpenAICompat) requestOptions() []option.RequestOption {
 	return []option.RequestOption{option.WithMiddleware(c.addFields)}
 }
 
-// addFields adds reasoning_effort and keep_alive to a chat request's JSON
-// body; a 400 that refuses keep_alive sends it again without, for good.
 func (c OpenAICompat) addFields(req *http.Request, next option.MiddlewareNext) (*http.Response, error) {
 	if !strings.HasSuffix(req.URL.Path, "/chat/completions") || req.Body == nil {
 		return next(req)
@@ -96,7 +84,6 @@ func (c OpenAICompat) addFields(req *http.Request, next option.MiddlewareNext) (
 	return next(withBody(req, without))
 }
 
-// refusesKeepAlive says a 400's body refuses the keep_alive field.
 func refusesKeepAlive(body []byte) bool {
 	s := strings.ToLower(string(body))
 	for _, phrase := range []string{"keep_alive", "unrecognized request argument", "unknown field", "unknown parameter", "extra fields not permitted", "extra inputs are not permitted"} {
@@ -116,7 +103,6 @@ func withBody(req *http.Request, body []byte) *http.Request {
 	return r
 }
 
-// CheckURL says what's wrong with the server's URL, without connecting.
 func (c OpenAICompat) CheckURL() error {
 	if c.BaseURL == "" {
 		return errors.New("no URL is set")
@@ -128,11 +114,8 @@ func (c OpenAICompat) CheckURL() error {
 	return nil
 }
 
-// ProbeTimeout bounds asking the server for its models.
 const ProbeTimeout = 3 * time.Second
 
-// NeedsKeyError is a server that refuses to list its models without an API
-// key, or (Refused) with the one it got: HTTP 401 or 403.
 type NeedsKeyError struct {
 	BaseURL string
 	Status  int
@@ -146,9 +129,6 @@ func (e *NeedsKeyError) Error() string {
 	return fmt.Sprintf("the server at %s needs an API key (HTTP %d): `%s auth login %s`", e.BaseURL, e.Status, product.Command, APIBackend)
 }
 
-// Models are the server's model IDs (GET <base URL>/models), or why it
-// can't say (*NeedsKeyError for a key); ok is false for an answer in a
-// shape of its own.
 func (c OpenAICompat) Models(ctx context.Context) (ids []string, ok bool, err error) {
 	ctx, cancel := context.WithTimeout(ctx, ProbeTimeout)
 	defer cancel()
@@ -179,7 +159,7 @@ func (c OpenAICompat) Models(ctx context.Context) (ids []string, ok bool, err er
 		} `json:"data"`
 	}
 	if json.Unmarshal(body, &list) != nil || list.Data == nil {
-		return nil, false, nil // answers, in a shape of its own: a run tells
+		return nil, false, nil
 	}
 	ids = []string{}
 	for _, m := range list.Data {
@@ -188,14 +168,11 @@ func (c OpenAICompat) Models(ctx context.Context) (ids []string, ok bool, err er
 	return ids, true, nil
 }
 
-// Probe says, from Models, why model (its ID there) can't run on the
-// server; nil when it can, as far as that tells.
 func (c OpenAICompat) Probe(ctx context.Context, model string) error {
 	ids, ok, err := c.Models(ctx)
 	if err != nil || !ok {
 		return err
 	}
-	// Ollama takes a model without a tag as its :latest.
 	if slices.Contains(ids, model) || (!strings.Contains(model, ":") && slices.Contains(ids, model+":latest")) {
 		return nil
 	}
@@ -206,8 +183,6 @@ func (c OpenAICompat) Probe(ctx context.Context, model string) error {
 	return fmt.Errorf("the server at %s doesn't have the model %s (%s; on Ollama, `ollama pull %s`)", c.BaseURL, model, has, model)
 }
 
-// plainError says in plain words that the server isn't answering, or
-// answered with an error; other errors are returned as they are.
 func (c OpenAICompat) plainError(err error) error {
 	var apiErr *openai.Error
 	var netErr net.Error
@@ -226,10 +201,9 @@ func (c OpenAICompat) plainError(err error) error {
 	case errors.As(err, &netErr):
 		return fmt.Errorf("the server at %s isn't answering%s: %w", c.BaseURL, c.hint(), err)
 	}
-	return err // not the server's (max turns, a tool)
+	return err
 }
 
-// hint names Ollama when the URL is its default one.
 func (c OpenAICompat) hint() string {
 	if strings.HasPrefix(c.BaseURL, "http://localhost:11434") || strings.HasPrefix(c.BaseURL, "http://127.0.0.1:11434") {
 		return " (is Ollama running?)"

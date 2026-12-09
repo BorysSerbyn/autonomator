@@ -29,8 +29,6 @@ func TestRelayYAMLRoundTrips(t *testing.T) {
 	}
 }
 
-// Written by hand, a remote without a command runs autono; anything else
-// is refused.
 func TestRelayYAMLByHand(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "relay.yaml")
 	_ = os.WriteFile(path, []byte("# the relay\nlisten: 127.0.0.1:9000\nremotes:\n  homelab:\n    destination: me@homelab\n"), 0o600)

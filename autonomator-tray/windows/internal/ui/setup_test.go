@@ -17,8 +17,6 @@ func newSetupFor(t *testing.T, replies map[string]string) (*Setup, *fakeCLI, *[]
 	return s, f, &opened
 }
 
-// The steps render from setup --json, grouped by kind in the core's order,
-// each with its title, status and question in the core's words.
 func TestSetupStepsRenderFromSetupJSON(t *testing.T) {
 	s, f, _ := newSetupFor(t, map[string]string{
 		"setup --json":                          "@setup-claude-code.json",
@@ -28,12 +26,9 @@ func TestSetupStepsRenderFromSetupJSON(t *testing.T) {
 	})
 	c := s.Content()
 	mustShow(t, c, "Setup", "4 steps to go.",
-		// Templates: done, so closed, its status still showing.
 		"Templates", "Routines installed: digest, standup",
-		// The backend: open, its question asked.
 		"Model backend", "Runs with claude-code, but Claude Code isn't installed", "Which backend should run your routines?",
 		"Claude Code connection",
-		// The routines to turn on: a group, how far along, each step's review.
 		"Turn on routines", "0 of 2 on", "Turn on digest", "Turn on standup",
 		"Trust standup to run for real with what it can reach", "Servers", "Tools",
 		"Tinted tools write (they're intercepted in dry runs).")
@@ -44,14 +39,11 @@ func TestSetupStepsRenderFromSetupJSON(t *testing.T) {
 	if !slices.Contains(texts(c), "Done") {
 		t.Error("no Done tag")
 	}
-	// The choice is the setting's value (`settings list`).
 	radios := all[*widget.RadioGroup](c)
 	if len(radios) != 1 || radios[0].Selected != "api" ||
 		!slices.Equal(radios[0].Options, []string{"claude-code", "api", "codex"}) {
 		t.Fatalf("backend picker: %d %q %q", len(radios), radios[0].Selected, radios[0].Options)
 	}
-	// The connection to Claude Code is done without asking, once: reading
-	// setup again doesn't start it again.
 	f.mustHaveRun(t, "mcp connect --json")
 	test.Tap(button(t, c, "Check Again"))
 	if n := f.count("mcp connect --json"); n != 1 {
@@ -60,14 +52,12 @@ func TestSetupStepsRenderFromSetupJSON(t *testing.T) {
 	if n := f.count("setup --json"); n < 3 {
 		t.Errorf("setup read %d times", n)
 	}
-	// Its button tries again.
 	test.Tap(button(t, s.Content(), "Connect"))
 	if n := f.count("mcp connect --json"); n != 2 {
 		t.Errorf("Connect: mcp connect ran %d times", n)
 	}
 }
 
-// A step's row opens and closes it; a closed group hides its steps.
 func TestStepsAndGroupsOpenAndClose(t *testing.T) {
 	s, _, _ := newSetupFor(t, map[string]string{
 		"setup --json":                          "@setup-claude-code.json",
@@ -75,7 +65,6 @@ func TestStepsAndGroupsOpenAndClose(t *testing.T) {
 		"routines trust standup --check --json": "@trust.json",
 		"routines trust digest --check --json":  "@trust.json",
 	})
-	// Done: open, it shows its controls, not its question.
 	test.Tap(rowOf(t, s.Content(), "Routines installed"))
 	mustShow(t, s.Content(), "Templates for any project are below")
 	mustNotShow(t, s.Content(), "First, on its own: which of the templates' projects")
@@ -88,8 +77,6 @@ func TestStepsAndGroupsOpenAndClose(t *testing.T) {
 	}
 }
 
-// Turn On trusts the routine and runs it on its schedule; the review is
-// routines trust --check.
 func TestTurnOnTrustsAndResumes(t *testing.T) {
 	s, f, _ := newSetupFor(t, map[string]string{
 		"setup --json":                          "@setup-claude-code.json",
@@ -102,8 +89,6 @@ func TestTurnOnTrustsAndResumes(t *testing.T) {
 	f.mustHaveRun(t, "routines trust standup --yes --resume --json")
 }
 
-// A turn-on step's review names the sign-ins it still needs, each signed
-// in from it; a routine already trusted (paused) turns on with Turn On.
 func TestTurnOnSignsInFromTheReview(t *testing.T) {
 	s, f, _ := newSetupFor(t, map[string]string{
 		"setup --json":                          "@setup-claude-code.json",
@@ -118,9 +103,6 @@ func TestTurnOnSignsInFromTheReview(t *testing.T) {
 	}
 }
 
-// The backend picker sets the step's setting; the chosen backend's own
-// settings (the step's settings) show with the Settings window's controls,
-// and set and reset values.
 func TestBackendPickerAndItsSettings(t *testing.T) {
 	s, f, _ := newSetupFor(t, map[string]string{
 		"setup --json":                     "@setup-first.json",
@@ -148,7 +130,6 @@ func TestBackendPickerAndItsSettings(t *testing.T) {
 	model.SetText("llama3.3")
 	model.OnSubmitted(model.Text)
 	f.mustHaveRun(t, "settings set llm.api.model llama3.3 --json")
-	// llm.api.model isn't at its default: Reset puts it back.
 	test.Tap(buttons(s.Content(), "Reset")[len(buttons(s.Content(), "Reset"))-1])
 	f.mustHaveRun(t, "settings reset llm.api.model --json")
 }
@@ -199,17 +180,12 @@ func TestSetupReadAgainKeepsWhatShows(t *testing.T) {
 	}
 }
 
-// The template picker: projects first (none picked), then the templates of
-// the picked projects and those for any project, each with its parameters
-// once chosen; Install Selected installs the chosen ones with the values
-// typed.
 func TestTemplatePicker(t *testing.T) {
 	s, f, _ := newSetupFor(t, map[string]string{
 		"setup --json":                     "@setup-first.json",
 		"settings list --scope app --json": "@settings.json",
 		"templates list --json":            "@templates.json",
 	})
-	// Optional, it starts closed.
 	mustNotShow(t, s.Content(), "Templates for any project are below")
 	test.Tap(rowOf(t, s.Content(), "No routines installed yet"))
 	f.mustHaveRun(t, "templates list --json")
@@ -226,7 +202,6 @@ func TestTemplatePicker(t *testing.T) {
 	mustShow(t, s.Content(), "Tells me what changed in the acme project", "Showing templates for any project and for the projects picked.")
 	mustNotShow(t, s.Content(), "Reminds me on Fridays")
 
-	// Choose both: standup's parameters show.
 	for _, check := range all[*widget.Check](s.Content()) {
 		if check.Text == "" {
 			test.Tap(check)
@@ -253,9 +228,6 @@ func TestTemplatePicker(t *testing.T) {
 		"templates install standup --set team=core --set tone=detailed --json")
 }
 
-// Sign-ins: Sign In… runs auth login with --browser; one whose plugin needs
-// preparing first shows its steps, and Sign In waits for "I've done this".
-// The backend's API key is Enter API Key…; a routine to fix opens its window.
 func TestSignInsAndRoutinesToFix(t *testing.T) {
 	s, f, opened := newSetupFor(t, map[string]string{
 		"setup --json":                     "@setup-signin.json",
@@ -299,7 +271,6 @@ func TestSignInsAndRoutinesToFix(t *testing.T) {
 	}
 }
 
-// Errors show in the core's words: a step's action refused, setup unreadable.
 func TestErrorsInTheCoresWords(t *testing.T) {
 	s, _, _ := newSetupFor(t, map[string]string{
 		"setup --json":                                 "@setup-claude-code.json",

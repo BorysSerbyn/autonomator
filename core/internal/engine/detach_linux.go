@@ -11,12 +11,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
-// startDetached starts cmd so it outlives this process and whatever stops
-// it. Inside a systemd service (the scheduler's unit) a new session isn't
-// enough: restarting the unit kills everything in its cgroup, the update
-// that restarts it included, so the command runs as a transient unit of
-// its own (systemd-run), its output appended to logPath. Elsewhere (a
-// terminal, the tray) it starts in a session of its own.
 func startDetached(cmd *exec.Cmd, logPath string) error {
 	if os.Getenv("INVOCATION_ID") != "" {
 		if run, err := exec.LookPath("systemd-run"); err == nil {

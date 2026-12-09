@@ -15,8 +15,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
-// planFixture is a history of a schedule's runs and a hook's, at fixed
-// times: what gaps and catch-up plans are worked out from.
 func planFixture(t *testing.T) (a *App, now time.Time) {
 	t.Helper()
 	a = testApp(t)
@@ -28,8 +26,6 @@ func planFixture(t *testing.T) (a *App, now time.Time) {
 		record(a, name, occ, runstatus.Run{StartedAt: started, FinishedAt: &started, Outcome: outcome})
 	}
 
-	// Hourly, standing alone: failures, a stop, successes, a pause, a run
-	// as of an occurrence and one dismissed.
 	writeGapsRoutine(t, a, "sheet", "autonomator.schedule: \"0 * * * *\"\nautonomator.staleness: 2h\nautonomator.each-run: stands-alone\n")
 	turnOn(t, a, "sheet", "0 * * * *", at(17, 6).Add(-time.Minute))
 	tick(t, a, scheduler.Job{Name: "sheet", Schedule: "0 * * * *", StandsAlone: true}, at(17, 14).Add(time.Minute))
@@ -48,12 +44,10 @@ func planFixture(t *testing.T) (a *App, now time.Time) {
 		t.Fatal(err)
 	}
 
-	// Weekdays at 9, on for weeks: more gaps than one catch-up takes.
 	writeGapsRoutine(t, a, "daily", "autonomator.schedule: \"0 9 * * 1-5\"\nautonomator.staleness: 1h\nautonomator.each-run: stands-alone\n")
 	turnOn(t, a, "daily", "0 9 * * 1-5", at(1, 0))
 	record("daily", occurrence.New(occurrence.Schedule, at(16, 9)), runstatus.OutcomeSuccess)
 
-	// A hook standing alone: events missed, failed and run.
 	addWatcher(t, a, "cal", "executable: ./watch\nmode: poll\ninterval: 5m\n", "true\n")
 	addHook(t, a, "on-cal", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: cal}\neach-run: stands-alone\n", "true\n")
 	turnOn(t, a, "on-cal", "", at(17, 0))
@@ -64,7 +58,6 @@ func planFixture(t *testing.T) (a *App, now time.Time) {
 	return a, now
 }
 
-// planText is name's gaps and what a catch-up of it would take.
 func planText(t *testing.T, a *App, name string, hook bool, now time.Time) string {
 	t.Helper()
 	find := a.Find
@@ -93,9 +86,6 @@ func planText(t *testing.T, a *App, name string, hook bool, now time.Time) strin
 	return fmt.Sprintf("gaps: %s\ntake: %s\nleft: %d\n", line(gaps), line(take), left)
 }
 
-// Gaps and catch-up plans worked out from fixed histories are those the
-// scheduler and the hooks' dispatcher worked out apart (before they shared
-// one dispatcher and a trigger).
 func TestGapAndCatchUpPlans(t *testing.T) {
 	a, now := planFixture(t)
 	var got strings.Builder
@@ -110,7 +100,6 @@ func TestGapAndCatchUpPlans(t *testing.T) {
 	}
 }
 
-// wantPlans are the plans before.
 const wantPlans = `sheet
 gaps: 11-17T06/schedule/missed 11-17T07/schedule/failed 11-17T09/schedule/stopped 11-17T10/schedule/missed 11-17T11/schedule/missed 11-17T12/schedule/missed 11-17T13/schedule/missed 11-17T14/schedule/missed 11-17T19/schedule/missed 11-17T22/schedule/missed 11-17T23/schedule/missed 11-18T00/schedule/missed 11-18T01/schedule/missed 11-18T02/schedule/missed 11-18T03/schedule/missed 11-18T04/schedule/missed 11-18T05/schedule/missed 11-18T06/schedule/missed 11-18T07/schedule/missed 11-18T08/schedule/missed 11-18T09/schedule/missed 11-18T11/schedule/failed
 take: 11-17T06/schedule/missed 11-17T07/schedule/failed 11-17T09/schedule/stopped 11-17T10/schedule/missed 11-17T11/schedule/missed 11-17T12/schedule/missed 11-17T13/schedule/missed 11-17T14/schedule/missed 11-17T19/schedule/missed 11-17T22/schedule/missed 11-17T23/schedule/missed 11-18T00/schedule/missed 11-18T01/schedule/missed 11-18T02/schedule/missed 11-18T03/schedule/missed 11-18T04/schedule/missed 11-18T05/schedule/missed 11-18T06/schedule/missed 11-18T07/schedule/missed 11-18T08/schedule/missed

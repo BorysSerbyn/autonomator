@@ -1,15 +1,8 @@
 import AutonomatorUICore
 import SwiftUI
 
-/// The Notifications screen: every one of the app's notifications, in the
-/// core's order (those waiting to be acknowledged first, then the rest, each
-/// newest first). Pills at the top filter it (Needs acknowledgement, System,
-/// Routines & hooks: one at a time, the chosen one again shows every one);
-/// the list is one card of rows, a page at a time, Show More at its foot.
-/// Acknowledge All in the header while more than one waits.
 struct NotificationsView: View {
     @ObservedObject var model: NotificationsModel
-    /// Does what clicking one opens (`notifications open`).
     let open: (Components.Schemas.ClickOutput) -> Void
 
     var body: some View {
@@ -66,7 +59,6 @@ struct NotificationsView: View {
         }
     }
 
-    /// The header's line: how many wait, or what the screen holds.
     static func subtitle(waiting: Int) -> String {
         switch waiting {
         case 0: "Everything the app, your routines and your hooks told you, newest first."
@@ -114,8 +106,6 @@ struct NotificationsView: View {
     }
 }
 
-/// A filter's pill: rounded all round, filled with the accent colour while
-/// chosen, quiet otherwise.
 struct Pill: View {
     let title: String
     let selected: Bool
@@ -142,8 +132,6 @@ struct Pill: View {
     }
 }
 
-/// Nothing to show: said plainly, in a card like the list's, for the pill
-/// chosen.
 struct NotificationsEmpty: View {
     let filter: NotificationFilter?
 
@@ -185,12 +173,6 @@ struct NotificationsEmpty: View {
     }
 }
 
-/// One notification in the list: an icon for what made it (the app, a
-/// routine, a hook), its title and when, its text clipped to two lines. One
-/// waiting is taller: its icon in the accent colour, its text clipped to
-/// four lines, and Acknowledge on a line of its own under it, where the text
-/// starts, so nothing beside the text squeezes it. The row opens what it's
-/// about, and its context menu copies its title and text.
 struct NotificationRow: View {
     let note: CoreNotification
     let working: Bool
@@ -198,9 +180,6 @@ struct NotificationRow: View {
     let acknowledge: () -> Void
     @State private var hovering = false
 
-    /// Its source's symbol: the app's own (a gear), a routine's (the
-    /// Routines clock) or a hook's (the Hooks bolt), as the sidebar has them;
-    /// in the accent colour while it waits.
     static func symbol(_ note: CoreNotification) -> String {
         if note.source == .system { return SidebarSection.settings.systemImage }
         return note.hook == true ? SidebarSection.hooks.systemImage : SidebarSection.routines.systemImage

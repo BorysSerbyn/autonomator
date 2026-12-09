@@ -1,14 +1,8 @@
 import AutonomatorUICore
 import SwiftUI
 
-/// A routine's schedule: in plain words with its next times, edited as days
-/// of the week and a time, or as cron when that can't say it. The core does
-/// all the reading and writing of cron (`schedule describe` / `build`); a
-/// change shows its words first and is set on Save.
 struct ScheduleEditor: View {
-    /// The schedule setting (type cron).
     let setting: SettingState
-    /// The current schedule, described by the core (nil when there's none).
     let current: ScheduleInfo?
     let cli: CLI
     let error: String?
@@ -25,13 +19,10 @@ struct ScheduleEditor: View {
     @State private var days: Set<Day> = []
     @State private var at = ScheduleEditor.time("09:00")
     @State private var custom = ""
-    /// The edited schedule as the core reads it; nil until something changes.
     @State private var draft: ScheduleInfo?
     @State private var draftError: String?
     @State private var asked = 0
 
-    /// A day of the week as the core names it; `allCases` is cron's order
-    /// (Sunday first), which the calendar's weekday symbols line up with.
     typealias Day = Components.Schemas.Picker.daysPayloadPayload
 
     private var shown: ScheduleInfo? { draft ?? current }
@@ -58,7 +49,6 @@ struct ScheduleEditor: View {
         .onChange(of: current?.cron) { _, _ in startFromCurrent() }
     }
 
-    /// The schedule in words, and when it next runs.
     private var summary: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
@@ -90,8 +80,6 @@ struct ScheduleEditor: View {
             .labelsHidden()
             .fixedSize()
             .onChange(of: mode) { _, new in
-                // Custom starts from the schedule as it stands; days and time from
-                // what the core reads in it.
                 if new == .custom, custom.isEmpty { custom = shown?.cron ?? "" }
                 if new == .days, let picker = shown?.picker { fill(picker) }
             }
@@ -149,7 +137,6 @@ struct ScheduleEditor: View {
         }
     }
 
-    /// Indices into the day names, starting on the calendar's first weekday.
     private static var orderedDays: [Int] {
         let first = Calendar.current.firstWeekday - 1
         return (0..<7).map { (first + $0) % 7 }
@@ -173,7 +160,6 @@ struct ScheduleEditor: View {
         at = Self.time(picker.at)
     }
 
-    /// Asks the core for the schedule of the chosen days and time.
     private func build() {
         let chosen = Day.allCases.filter(days.contains)
         let time = Self.text(at)
@@ -202,7 +188,6 @@ struct ScheduleEditor: View {
         }
     }
 
-    /// The picker's "HH:MM" as a time for the time field, and back.
     private static func time(_ text: String) -> Date {
         formatter.date(from: text) ?? Date()
     }
@@ -217,7 +202,6 @@ struct ScheduleEditor: View {
     }()
 }
 
-/// One day of the week in the picker: a round button, filled when chosen.
 struct DayToggle: View {
     let label: String
     let help: String

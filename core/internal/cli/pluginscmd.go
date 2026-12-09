@@ -16,38 +16,27 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-// PluginInfo is one row of `plugins list --json`.
 type PluginInfo struct {
-	Name        string `json:"name"`
-	Kind        string `json:"kind"` // in-process, remote, local
-	Description string `json:"description,omitempty"`
-	Endpoint    string `json:"endpoint,omitempty"` // URL or command, for external plugins
-	// Permissions are what the OS must allow it before its tools can work,
-	// as it declares them (routines that use it need them too).
-	Permissions []string `json:"permissions,omitempty"`
-	// AccountOf is, for an account (a second sign-in of a plugin under a
-	// name of its own), the plugin it's an account of.
-	AccountOf string `json:"accountOf,omitempty"`
-	// App is the desktop app it needs running, if any.
-	App *PluginApp `json:"app,omitempty"`
-	// Apps are the further apps it needs (pluginapi.Plugin.Apps).
-	Apps []PluginApp `json:"apps,omitempty"`
+	Name        string      `json:"name"`
+	Kind        string      `json:"kind" desc:"in-process, remote, local"`
+	Description string      `json:"description,omitempty"`
+	Endpoint    string      `json:"endpoint,omitempty" desc:"URL or command, for external plugins"`
+	Permissions []string    `json:"permissions,omitempty" desc:"Permissions are what the OS must allow it before its tools can work,\nas it declares them (routines that use it need them too)."`
+	AccountOf   string      `json:"accountOf,omitempty" desc:"AccountOf is, for an account (a second sign-in of a plugin under a\nname of its own), the plugin it's an account of."`
+	App         *PluginApp  `json:"app,omitempty" desc:"App is the desktop app it needs running, if any."`
+	Apps        []PluginApp `json:"apps,omitempty" desc:"Apps are the further apps it needs (pluginapi.Plugin.Apps)."`
 }
 
-// PluginApp is a desktop app a plugin needs running, and whether it is.
 type PluginApp struct {
-	Name    string `json:"name"`
-	Running bool   `json:"running"`
-	// Tools, when set, are the only tools that need it.
-	Tools []string `json:"tools,omitempty"`
+	Name    string   `json:"name"`
+	Running bool     `json:"running"`
+	Tools   []string `json:"tools,omitempty" desc:"Tools, when set, are the only tools that need it."`
 }
 
-// OpenAppOutput is `plugins open-app --json`.
 type OpenAppOutput struct {
-	Plugin string `json:"plugin"`
-	App    string `json:"app"`
-	// Running is true: it was running, or opened (else the command fails).
-	Running bool `json:"running"`
+	Plugin  string `json:"plugin"`
+	App     string `json:"app"`
+	Running bool   `json:"running" desc:"Running is true: it was running, or opened (else the command fails)."`
 }
 
 func newPluginsCmd() *cobra.Command {
@@ -105,19 +94,13 @@ func newPluginsCmd() *cobra.Command {
 	return cmd
 }
 
-// PluginChange is the output of `plugins add/remove --json`.
 type PluginChange struct {
-	Plugin string `json:"plugin"`
-	// Kind and Endpoint describe the server after the change (absent when removed).
-	Kind     string `json:"kind,omitempty"`
-	Endpoint string `json:"endpoint,omitempty"`
-	// SignIn is the command that signs in to it, when it needs credentials.
-	SignIn string `json:"signIn,omitempty"`
-	// AccountOf is, for an account added or removed, the plugin it's an
-	// account of.
-	AccountOf string `json:"accountOf,omitempty"`
-	// Trial is what trying it found (adds only).
-	Trial *plugins.Trial `json:"trial,omitempty"`
+	Plugin    string         `json:"plugin"`
+	Kind      string         `json:"kind,omitempty" desc:"Kind and Endpoint describe the server after the change (absent when removed)."`
+	Endpoint  string         `json:"endpoint,omitempty"`
+	SignIn    string         `json:"signIn,omitempty" desc:"SignIn is the command that signs in to it, when it needs credentials."`
+	AccountOf string         `json:"accountOf,omitempty" desc:"AccountOf is, for an account added or removed, the plugin it's an\naccount of."`
+	Trial     *plugins.Trial `json:"trial,omitempty" desc:"Trial is what trying it found (adds only)."`
 }
 
 func newPluginsAddCmd() *cobra.Command {
@@ -263,8 +246,6 @@ func newPluginsRemoveCmd() *cobra.Command {
 	return cmd
 }
 
-// endpoint is a server's kind (remote or local) and where it is (its URL
-// or command).
 func endpoint(s pluginapi.ServerSpec) (kind, where string) {
 	if config.Remote(s) {
 		return "remote", s.URL
@@ -272,7 +253,6 @@ func endpoint(s pluginapi.ServerSpec) (kind, where string) {
 	return "local", s.Command
 }
 
-// countSet is how many of the named flags are set.
 func countSet(cmd *cobra.Command, names ...string) int {
 	n := 0
 	for _, name := range names {
@@ -307,12 +287,10 @@ func newPluginsOpenAppCmd() *cobra.Command {
 	return cmd
 }
 
-// PluginCheck is one row of `plugins check --json`.
 type PluginCheck struct {
-	Plugin string `json:"plugin"`
-	OK     bool   `json:"ok"`
-	// Problem is why routines couldn't use it (doesn't start, not signed in, bad tools).
-	Problem string `json:"problem,omitempty"`
+	Plugin  string `json:"plugin"`
+	OK      bool   `json:"ok"`
+	Problem string `json:"problem,omitempty" desc:"Problem is why routines couldn't use it (doesn't start, not signed in, bad tools)."`
 	plugins.Trial
 }
 
@@ -378,7 +356,6 @@ func newPluginsCheckCmd() *cobra.Command {
 	return cmd
 }
 
-// toolSummary is "3 tools: 2 read-only, 1 write".
 func toolSummary(tools []plugins.Tool) string {
 	ro := 0
 	for _, t := range tools {

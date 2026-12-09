@@ -12,28 +12,15 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-// Apps plugins need running (pluginapi.Plugin.App): setup's step while one
-// isn't, opening one before connecting to its plugin, and the scheduler
-// keeping them open (plugins.open-apps).
-
-// appRetry is how soon the scheduler tries again to open an app that it
-// opened and that still isn't running (one that quits at once, say).
 const appRetry = 5 * time.Minute
 
-// NeededApp is an app plugins need running, and who uses it.
 type NeededApp struct {
 	pluginapi.App
-	// Plugins are the plugins that need it, sorted.
 	Plugins []string
-	// Users are the routines and hooks that use those plugins, sorted.
-	Users []string
-	// on are the users that are on (enabled and trusted): the scheduler
-	// keeps the app open for them.
-	on bool
+	Users   []string
+	on      bool
 }
 
-// usesApp is whether x needs app: always, unless the app is only for some
-// tools and x allows none of them.
 func usesApp(x *Hook, app pluginapi.App) bool {
 	if len(app.Tools) == 0 {
 		return true
@@ -41,8 +28,6 @@ func usesApp(x *Hook, app pluginapi.App) bool {
 	return slices.ContainsFunc(x.action.tools(), func(t string) bool { return slices.Contains(app.Tools, t) })
 }
 
-// NeededApps are the apps the routines and hooks use (through their plugins,
-// and those plugins' plugins), by name.
 func (a *App) NeededApps() ([]NeededApp, error) {
 	all, err := a.runnables()
 	if err != nil {
@@ -81,7 +66,6 @@ func (a *App) NeededApps() ([]NeededApp, error) {
 	return out, nil
 }
 
-// isOn reports whether x runs by itself: enabled and trusted.
 func (a *App) isOn(x *Hook) bool {
 	cfg, err := a.RunConfig(x)
 	if err != nil || !cfg.Enabled {
@@ -91,9 +75,6 @@ func (a *App) isOn(x *Hook) bool {
 	return err == nil && why == ""
 }
 
-// appKeeper is the scheduler's: it opens the apps that routines and hooks
-// that are on need, trying an app it opened that still isn't running again
-// only after appRetry.
 type appKeeper struct {
 	mu    sync.Mutex
 	tried map[string]time.Time
@@ -127,8 +108,6 @@ func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) {
 	}
 }
 
-// appSteps is a step per app the routines and hooks need: done while it's
-// running.
 func (a *App) appSteps() ([]SetupStep, error) {
 	apps, err := a.NeededApps()
 	if err != nil {
@@ -138,8 +117,6 @@ func (a *App) appSteps() ([]SetupStep, error) {
 	for _, n := range apps {
 		running := a.Plugins.Apps.AppRunning(n.App)
 		who := strings.Join(n.Users, ", ")
-		// What `plugins open-app` takes: the plugin, for its first app;
-		// another app by its name.
 		subject := n.Plugins[0]
 		if first, _, ok := a.Plugins.FindApp(subject); !ok || first.Name != n.Name {
 			subject = n.Name
@@ -156,7 +133,6 @@ func (a *App) appSteps() ([]SetupStep, error) {
 	return steps, nil
 }
 
-// shellQuote is s as one shell word (an app's name may have spaces).
 func shellQuote(s string) string {
 	if s != "" && !strings.ContainsAny(s, " \t\n'\"\\$`!*?[]{}()<>|&;#~") {
 		return s

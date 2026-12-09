@@ -1,9 +1,3 @@
-// autonomator-start runs a console program with no window: built as a Windows
-// GUI program (-H windowsgui), it opens no console itself, and starts the
-// command it's given with a console of its own that's never shown. The
-// scheduler's Run value starts it at login (`autonomator-start <command>.exe
-// login-items start`), so logging on shows no console window. It exits with
-// the command's status.
 package main
 
 import (

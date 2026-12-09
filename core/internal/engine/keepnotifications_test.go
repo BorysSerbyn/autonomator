@@ -9,7 +9,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
-// The settings' defaults are what's kept when they can't be read.
 func TestNotificationKeepDefaults(t *testing.T) {
 	for _, s := range settings.Registry {
 		switch s.Key {
@@ -25,8 +24,6 @@ func TestNotificationKeepDefaults(t *testing.T) {
 	}
 }
 
-// The app keeps as many notifications as notifications.max-kept says: an
-// update's notification past it drops the oldest.
 func TestNotificationKeepSetting(t *testing.T) {
 	a, _ := enginetest.Fixture(t, nil, nil)
 	store := settings.Store{Path: a.Layout.Config()}

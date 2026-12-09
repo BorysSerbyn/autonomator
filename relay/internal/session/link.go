@@ -9,14 +9,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/relay/internal/wire"
 )
 
-// A link's states.
 const (
 	Connected    = "connected"
 	Unreachable  = "unreachable"
 	Incompatible = "incompatible"
 )
 
-// State is a link's state as it changes; Client is the session while connected.
 type State struct {
 	State   string
 	Problem string
@@ -24,7 +22,6 @@ type State struct {
 	Client  *Client
 }
 
-// Link keeps a session with a core open, reconnecting as it drops.
 type Link struct {
 	Transport  Transport
 	OnState    func(State)
@@ -35,15 +32,11 @@ type Link struct {
 	MaxBackoff time.Duration
 }
 
-// NewLink is a link through t with a core's timings: unreachable after 45
-// seconds without a word, retrying after 2 to 30 seconds.
 func NewLink(t Transport, onState func(State), onMessage func(wire.Message)) *Link {
 	return &Link{Transport: t, OnState: onState, OnMessage: onMessage,
 		Silence: 45 * time.Second, Check: 5 * time.Second, MinBackoff: 2 * time.Second, MaxBackoff: 30 * time.Second}
 }
 
-// Run keeps the link until ctx ends: unreachable only when a fresh attempt
-// fails, or it's silent too long.
 func (l *Link) Run(ctx context.Context) {
 	backoff := l.MinBackoff
 	var last State

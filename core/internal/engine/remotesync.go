@@ -26,7 +26,6 @@ var rowQueries = []struct {
 	key, command string
 	args         map[string]any
 }{
-	// kind all: a core older than listing both kinds by default lists only LLM routines without it.
 	{"routines", "routines list", map[string]any{"kind": "all"}},
 	{"hooks", "hooks list", nil},
 	{"watchers", "watchers list", nil},
@@ -345,7 +344,6 @@ func recordAgentProblem(l Layout) {
 	}
 }
 
-// AgentProblem is what keeps the scheduler's ssh from the SSH agent, as it found when it started.
 func (a *App) AgentProblem() string {
 	b, _ := os.ReadFile(a.Layout.SSHAgentProblem())
 	return string(b)

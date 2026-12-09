@@ -11,7 +11,6 @@ import (
 
 func shortDir(t *testing.T) string {
 	t.Helper()
-	// Unix sockets' paths are short: t.TempDir's can be too long on macOS.
 	d, err := os.MkdirTemp("/tmp", "inst")
 	if err != nil {
 		t.Fatal(err)
@@ -20,8 +19,6 @@ func shortDir(t *testing.T) string {
 	return d
 }
 
-// The first claim holds the window; a second asks it to come to the front
-// and is told it's held; once let go of, the window can be held again.
 func TestOneWindowOfAKind(t *testing.T) {
 	dir := shortDir(t)
 	h, err := Claim(dir, "windows-setup")
@@ -44,7 +41,6 @@ func TestOneWindowOfAKind(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the holder wasn't asked to come to the front")
 	}
-	// Asked for something as it comes to the front: its review, say.
 	if _, err := Ask(dir, "windows-setup", "review"); !errors.Is(err, ErrHeld) {
 		t.Fatalf("asking: %v", err)
 	}
@@ -64,8 +60,6 @@ func TestOneWindowOfAKind(t *testing.T) {
 	h2.Release()
 }
 
-// A holder that died leaves its socket behind: the lock went with it, so
-// the next claim holds the window.
 func TestAHolderThatDiedLetsGo(t *testing.T) {
 	if os.Getenv("INSTANCE_CHILD") != "" {
 		if _, err := Claim(os.Getenv("INSTANCE_DIR"), "w"); err != nil {
@@ -108,8 +102,6 @@ func TestDir(t *testing.T) {
 	}
 }
 
-// A later start replaces the window: the holder is asked to quit, and
-// once it lets go, the later start holds the window.
 func TestReplaceAsksTheHolderToQuit(t *testing.T) {
 	dir := shortDir(t)
 	h, err := Claim(dir, "window")
@@ -132,22 +124,17 @@ func TestReplaceAsksTheHolderToQuit(t *testing.T) {
 	if pid := holderPID(dir, "window"); pid != os.Getpid() {
 		t.Fatalf("the lock names %d", pid)
 	}
-	// It's held now: an older start hands it its screen.
 	if _, err := Ask(dir, "window", `["settings"]`); !errors.Is(err, ErrHeld) {
 		t.Fatalf("held: %v", err)
 	}
 }
 
-// A holder that doesn't quit (its window gone, say) is ended, and the later
-// start holds the window; one that can't be ended is an error.
 func TestReplaceEndsAHolderThatDoesntQuit(t *testing.T) {
 	dir := shortDir(t)
 	h, err := Claim(dir, "window")
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The holder is this test's process: it says another PID, which
-	// Terminate "ends" by letting go of the window.
 	if err := os.WriteFile(filepath.Join(dir, "window.lock"), []byte("4242\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}

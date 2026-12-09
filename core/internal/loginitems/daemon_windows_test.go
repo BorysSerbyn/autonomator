@@ -10,11 +10,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// daemonEnv makes this test binary, started as `<it> daemon` (as the real
-// scheduler's spawn starts the CLI), a stand-in daemon: it holds the stop
-// event as the real one does (cli's daemonContext) and writes its PID;
-// "stops" ends when the event is set, "stubborn" never does (and starts a
-// child, a run, for ending it to end too). childEnv is that child.
 const (
 	daemonEnv = "LOGINITEMS_TEST_DAEMON"
 	childEnv  = "LOGINITEMS_TEST_CHILD"
@@ -38,7 +33,7 @@ func standInDaemon() {
 	name, _ := windows.UTF16PtrFromString(StopEventName(daemonLock(data)))
 	ev, err := windows.CreateEvent(nil, 1, 0, name)
 	if ev == 0 || err != nil {
-		os.Exit(3) // ERROR_ALREADY_EXISTS too: a second daemon
+		os.Exit(3)
 	}
 	pidFile := SchedulerPIDFile(data)
 	_ = WritePID(pidFile)
@@ -67,8 +62,6 @@ func processRunning(pid int) bool {
 	return r == uint32(windows.WAIT_TIMEOUT)
 }
 
-// With the real processes and stop event (the daemon a stand-in): starting
-// twice starts one, stopping twice stops it, and it starts again after.
 func TestSchedulerStartStopOnWindows(t *testing.T) {
 	t.Setenv("APPDATA", t.TempDir())
 	t.Setenv(daemonEnv, "stops")
@@ -93,7 +86,6 @@ func TestSchedulerStartStopOnWindows(t *testing.T) {
 	}
 }
 
-// A daemon that doesn't stop when asked is ended, with what it started.
 func TestSchedulerEndedOnWindows(t *testing.T) {
 	t.Setenv("APPDATA", t.TempDir())
 	t.Setenv(daemonEnv, "stubborn")

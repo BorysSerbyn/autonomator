@@ -15,7 +15,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 )
 
-// templateLab is a templates folder and an app to install from it.
 type templateLab struct {
 	t    *testing.T
 	tdir string
@@ -92,9 +91,6 @@ func digest(version, body string) string {
 		"autonomator.parameters:\n  - {name: channel, type: string}\n---\n" + body + " {{channel}}.\n"
 }
 
-// A routine installed from a template is offered when its template's
-// content changes (its version is only shown); overriding it keeps its
-// settings and trust; a change I skip isn't offered again, a later one is.
 func TestTemplateUpdatesRoutine(t *testing.T) {
 	l := newTemplateLab(t)
 	l.put("personal/digest.prompt", digest("1.0", "Post"), 0o600)
@@ -108,7 +104,6 @@ func TestTemplateUpdatesRoutine(t *testing.T) {
 	}
 	l.must("routines", "trust", "digest", "--yes")
 
-	// Its version alone doesn't decide: the same version with other content is offered.
 	l.put("personal/digest.prompt", digest("1.0", "Post it"), 0o600)
 	u, ok := l.outdated(false)["digest"]
 	if !ok || u.Edited != engine.EditedNo || u.InstalledVersion != "1.0" || u.Version != "1.0" || u.Template != "personal/digest" {
@@ -118,7 +113,6 @@ func TestTemplateUpdatesRoutine(t *testing.T) {
 	if u := l.outdated(false)["digest"]; u.Version != "2.0" || u.Changes != "Now 2.0" {
 		t.Fatalf("offered: %+v", u)
 	}
-	// Overriding is mine, not an MCP tool's.
 	if out := l.must("templates", "override", "digest"); !strings.Contains(out, "still trusted") {
 		t.Fatalf("override: %s", out)
 	}
@@ -142,7 +136,6 @@ func TestTemplateUpdatesRoutine(t *testing.T) {
 		t.Fatalf("overridden, still offered: %+v", ups)
 	}
 
-	// My edit is reported; skipping hides the change, a later one is offered.
 	if err := os.WriteFile(routine, []byte(digest("2.0", "My own")), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +155,6 @@ func TestTemplateUpdatesRoutine(t *testing.T) {
 		t.Fatal("a later change isn't offered")
 	}
 
-	// A new required parameter blocks it.
 	l.put("personal/digest.prompt", strings.Replace(digest("5.0", "Post {{team}}"), "  - {name: channel, type: string}\n",
 		"  - {name: channel, type: string}\n  - {name: team, type: string}\n", 1), 0o600)
 	if u := l.outdated(false)["digest"]; !strings.Contains(u.Blocked, "team") {
@@ -172,16 +164,12 @@ func TestTemplateUpdatesRoutine(t *testing.T) {
 		t.Fatal("a blocked one was overridden")
 	}
 
-	// Deleting it forgets where it came from.
 	l.must("routines", "delete", "digest")
 	if ups := l.outdated(true); len(ups) != 0 {
 		t.Fatalf("deleted, still offered: %+v", ups)
 	}
 }
 
-// A routine installed before installs were recorded is matched to its
-// template: as the template's content, it's recorded as current; otherwise
-// offered, possibly edited.
 func TestTemplateUpdatesMatched(t *testing.T) {
 	l := newTemplateLab(t)
 	l.put("personal/digest.prompt", digest("1.0", "Post"), 0o600)
@@ -206,9 +194,6 @@ func TestTemplateUpdatesMatched(t *testing.T) {
 	}
 }
 
-// A template that has since gained its version line still matches the
-// copy installed before it, and a project's template is preferred over a
-// general one of the same name.
 func TestTemplateUpdatesMatchedBeforeVersions(t *testing.T) {
 	l := newTemplateLab(t)
 	plain := "---\nautonomator.outcome: {done: Posted., nothingToDo: []}\n---\nPost.\n"
@@ -230,8 +215,6 @@ func TestTemplateUpdatesMatchedBeforeVersions(t *testing.T) {
 	}
 }
 
-// A hook and its watcher are overridden from their templates, the watcher
-// first when both changed; built again from source, their values kept.
 func TestTemplateUpdatesFolders(t *testing.T) {
 	l := newTemplateLab(t)
 	l.put("github/src/gh.sh", "#!/bin/sh\necho v1\n", 0o755)
@@ -243,7 +226,6 @@ func TestTemplateUpdatesFolders(t *testing.T) {
 	if ups := l.outdated(false); len(ups) != 0 {
 		t.Fatalf("just installed, offered: %+v", ups)
 	}
-	// The shared source changed: both are offered, the hook with its watcher.
 	l.put("github/src/gh.sh", "#!/bin/sh\necho v2\n", 0o755)
 	ups := l.outdated(false)
 	if h, w := ups["pr-review-requested"], ups["gh-reviews"]; len(h.With) != 1 || h.With[0] != "gh-reviews" || w.Kind != "watcher" {
@@ -262,7 +244,6 @@ func TestTemplateUpdatesFolders(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(data, "watchers/gh-reviews/watcher.yaml")); !strings.Contains(string(b), "[author, \"me\"]") {
 		t.Fatalf("the watcher's value is lost:\n%s", b)
 	}
-	// Untrusted before, untrusted after.
 	a := l.app()
 	w, err := a.FindWatcher("gh-reviews")
 	if err != nil {

@@ -16,18 +16,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
-// Memories are mine: I add them (the CLI, a frontend, or Claude with my
-// approval); routines only read them (see package memory).
-
-// scopeFlag is --routine <name> (a routine's own memories; none: every routine's).
 type scopeFlag struct{ routine string }
 
 func (f *scopeFlag) add(cmd *cobra.Command, verb string) {
 	cmd.Flags().StringVar(&f.routine, "routine", "", verb+" a routine's own memories (default: those every routine gets)")
 }
 
-// scope checks the routine exists (memories for a routine that doesn't would
-// never be used).
 func (f *scopeFlag) scope(a *engine.App) (string, error) {
 	if f.routine == "" {
 		return memory.Global, nil
@@ -38,8 +32,6 @@ func (f *scopeFlag) scope(a *engine.App) (string, error) {
 	return f.routine, nil
 }
 
-// memoryOwner checks name has memories: an LLM routine, or an LLM hook
-// (whose {{> memories}} reads its own too).
 func memoryOwner(a *engine.App, name string) error {
 	if h, err := a.FindHook(name); err == nil {
 		if h.Kind() == engine.KindLLM {
@@ -83,8 +75,6 @@ func newMemoryListCmd() *cobra.Command {
 				return err
 			}
 			if sf.routine != "" {
-				// One that doesn't exist (any more) lists nothing; one without
-				// memories is refused.
 				_, routineErr := a.Find(sf.routine)
 				_, hookErr := a.FindHook(sf.routine)
 				if routineErr == nil || hookErr == nil {
@@ -207,7 +197,6 @@ func newMemoryEditCmd() *cobra.Command {
 	return cmd
 }
 
-// CompactOutput is `memory compact --json`.
 type CompactOutput struct {
 	Routine string   `json:"routine,omitempty"`
 	Before  []string `json:"before"`
@@ -215,7 +204,6 @@ type CompactOutput struct {
 	Applied bool     `json:"applied"`
 }
 
-// compactPrompt asks the model to merge a scope's memories.
 const compactPrompt = `---
 output:
   schema:
@@ -304,7 +292,6 @@ func newMemoryCompactCmd() *cobra.Command {
 	return cmd
 }
 
-// compacted reads the model's {memories: [...]} result.
 func compacted(output any) ([]string, error) {
 	m, _ := output.(map[string]any)
 	list, ok := m["memories"].([]any)

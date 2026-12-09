@@ -18,97 +18,57 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
-// Watchers are programs the daemon runs to hear about events, for hooks. As
-// a program is, a watcher is added and trusted only by me (neither is an MCP
-// tool), and what runs is the app's copy.
-
-// WatcherInfo is one row of `watchers list --json`.
 type WatcherInfo struct {
-	Name        string                `json:"name"`
-	Remote      string                `json:"remote,omitempty"`
-	RemoteState runstatus.RemoteState `json:"remoteState,omitempty" jsonschema:"enum=connected,enum=unreachable,enum=incompatible"`
-	Path        string                `json:"path"`
-	Description string                `json:"description,omitempty"`
-	// Mode is poll (run every interval) or stream (one long-lived process).
-	Mode string `json:"mode" jsonschema:"enum=poll,enum=stream"`
-	// Interval and Timeout are a poll watcher's: how often it runs, and how
-	// long one poll may take.
-	Interval string `json:"interval,omitempty"`
-	Timeout  string `json:"timeout,omitempty"`
-	// Executable is the app's copy, the one that runs; Checksum its SHA-256
-	// (trust is keyed to it).
-	Executable string          `json:"executable"`
-	Checksum   string          `json:"checksum,omitempty"`
-	Args       []string        `json:"args"`
-	Secrets    []ProgramSecret `json:"secrets"`
-	// Enabled is false while it's paused.
-	Enabled   bool   `json:"enabled"`
-	Trusted   bool   `json:"trusted"`
-	Untrusted string `json:"untrusted,omitempty"`
-	// Hooks are the hooks that listen to it; it runs while one of them is
-	// on (and it's trusted and not paused).
-	Hooks []string `json:"hooks"`
-	// LastPollAt is when a poll last worked; StartedAt when its stream last
-	// started; LastEventAt when it last printed a new event.
-	LastPollAt  *time.Time `json:"lastPollAt,omitempty"`
-	StartedAt   *time.Time `json:"startedAt,omitempty"`
-	LastEventAt *time.Time `json:"lastEventAt,omitempty"`
-	// Error is why its last poll failed or its stream last ended early
-	// (cleared once it works again, or a permission it needs changes), and
-	// ErrorAt when.
-	Error   string     `json:"error,omitempty"`
-	ErrorAt *time.Time `json:"errorAt,omitempty"`
-	// Permissions are what the OS must allow it, as its file declares, with
-	// what the scheduler last found: it isn't started while one isn't
-	// granted. Absent when none.
-	Permissions []engine.PermissionNeed `json:"permissions,omitempty"`
-	// Actions are what this core takes on it now (sign-in: `auth login <name> --kind watcher`).
-	Actions []string `json:"actions,omitempty" jsonschema:"enum=turn-on,enum=pause,enum=resume,enum=sign-in,enum=delete"`
-	// Events are the events it declares it prints, in its file's order,
-	// each with its label and the hooks that act on it. Absent when it
-	// declares none: it may print any type (Hint says so).
-	Events []engine.WatcherEvent `json:"events,omitempty"`
-	// Hint is a nudge about how it's written that doesn't keep it from
-	// running (it doesn't declare its events): never a problem.
-	Hint string `json:"hint,omitempty"`
+	Name        string                  `json:"name"`
+	Remote      string                  `json:"remote,omitempty"`
+	RemoteState runstatus.RemoteState   `json:"remoteState,omitempty" jsonschema:"enum=connected,enum=unreachable,enum=incompatible"`
+	Path        string                  `json:"path"`
+	Description string                  `json:"description,omitempty"`
+	Mode        string                  `json:"mode" jsonschema:"enum=poll,enum=stream" desc:"Mode is poll (run every interval) or stream (one long-lived process)."`
+	Interval    string                  `json:"interval,omitempty" desc:"Interval and Timeout are a poll watcher's: how often it runs, and how\nlong one poll may take."`
+	Timeout     string                  `json:"timeout,omitempty"`
+	Executable  string                  `json:"executable" desc:"Executable is the app's copy, the one that runs; Checksum its SHA-256\n(trust is keyed to it)."`
+	Checksum    string                  `json:"checksum,omitempty"`
+	Args        []string                `json:"args"`
+	Secrets     []ProgramSecret         `json:"secrets"`
+	Enabled     bool                    `json:"enabled" desc:"Enabled is false while it's paused."`
+	Trusted     bool                    `json:"trusted"`
+	Untrusted   string                  `json:"untrusted,omitempty"`
+	Hooks       []string                `json:"hooks" desc:"Hooks are the hooks that listen to it; it runs while one of them is\non (and it's trusted and not paused)."`
+	LastPollAt  *time.Time              `json:"lastPollAt,omitempty" desc:"LastPollAt is when a poll last worked; StartedAt when its stream last\nstarted; LastEventAt when it last printed a new event."`
+	StartedAt   *time.Time              `json:"startedAt,omitempty"`
+	LastEventAt *time.Time              `json:"lastEventAt,omitempty"`
+	Error       string                  `json:"error,omitempty" desc:"Error is why its last poll failed or its stream last ended early\n(cleared once it works again, or a permission it needs changes), and\nErrorAt when."`
+	ErrorAt     *time.Time              `json:"errorAt,omitempty"`
+	Permissions []engine.PermissionNeed `json:"permissions,omitempty" desc:"Permissions are what the OS must allow it, as its file declares, with\nwhat the scheduler last found: it isn't started while one isn't\ngranted. Absent when none."`
+	Actions     []string                "json:\"actions,omitempty\" jsonschema:\"enum=turn-on,enum=pause,enum=resume,enum=sign-in,enum=delete\" desc:\"Actions are what this core takes on it now (sign-in: `auth login <name> --kind watcher`).\""
+	Events      []engine.WatcherEvent   `json:"events,omitempty" desc:"Events are the events it declares it prints, in its file's order,\neach with its label and the hooks that act on it. Absent when it\ndeclares none: it may print any type (Hint says so)."`
+	Hint        string                  `json:"hint,omitempty" desc:"Hint is a nudge about how it's written that doesn't keep it from\nrunning (it doesn't declare its events): never a problem."`
 }
 
 func (w WatcherInfo) rowState() rowState {
 	return rowState{watcherRow, w.Enabled, w.Trusted, !w.Trusted, len(w.Secrets) > 0, false, false}
 }
 
-// WatcherDetail is `watchers show --json`: a watcher with its description
-// file's source.
 type WatcherDetail struct {
 	WatcherInfo
 	Source string `json:"source"`
 }
 
-// WatcherChange is the output of `watchers add/update/delete/pause/resume
-// --json`.
 type WatcherChange struct {
 	Watcher string `json:"watcher"`
 	Path    string `json:"path"`
-	// Enabled is whether it may run after the change (absent for deletes).
-	Enabled *bool `json:"enabled,omitempty"`
+	Enabled *bool  `json:"enabled,omitempty" desc:"Enabled is whether it may run after the change (absent for deletes)."`
 }
 
-// WatcherTrustOutput is `watchers trust --json`.
 type WatcherTrustOutput struct {
-	Watcher string `json:"watcher"`
-	// Program is what trusting it approves: the executable that runs (by
-	// checksum, with its description file), its arguments and secrets.
-	Program ProgramInfo `json:"program"`
-	Mode    string      `json:"mode" jsonschema:"enum=poll,enum=stream"`
-	// Events are the events it declares it prints, which trusting it
-	// covers (absent: it declares none).
-	Events []engine.WatcherEvent `json:"events,omitempty"`
-	// Changes since it was last trusted (empty for a first trust).
-	Changes []string `json:"changes"`
-	Trusted bool     `json:"trusted"`
-	// Permissions are what the OS must allow it, which trusting it covers,
-	// with what the scheduler last found (absent when none).
-	Permissions []engine.PermissionNeed `json:"permissions,omitempty"`
+	Watcher     string                  `json:"watcher"`
+	Program     ProgramInfo             `json:"program" desc:"Program is what trusting it approves: the executable that runs (by\nchecksum, with its description file), its arguments and secrets."`
+	Mode        string                  `json:"mode" jsonschema:"enum=poll,enum=stream"`
+	Events      []engine.WatcherEvent   `json:"events,omitempty" desc:"Events are the events it declares it prints, which trusting it\ncovers (absent: it declares none)."`
+	Changes     []string                `json:"changes" desc:"Changes since it was last trusted (empty for a first trust)."`
+	Trusted     bool                    `json:"trusted"`
+	Permissions []engine.PermissionNeed `json:"permissions,omitempty" desc:"Permissions are what the OS must allow it, which trusting it covers,\nwith what the scheduler last found (absent when none)."`
 }
 
 func newWatchersCmd() *cobra.Command {
@@ -124,14 +84,10 @@ func newWatchersCmd() *cobra.Command {
 	return cmd
 }
 
-// watcherInfo is a watcher with its trust, its state and the hooks that
-// listen to it.
 func watcherInfo(a *engine.App, w watchers.Watcher) WatcherInfo {
 	return watcherInfos(a, []watchers.Watcher{w})[0]
 }
 
-// watcherInfos is each of ws as watcherInfo has it, the hooks and the
-// daemon's state read once.
 func watcherInfos(a *engine.App, ws []watchers.Watcher) []WatcherInfo {
 	hooksOn, states := a.HooksOn(), a.WatcherStates()
 	out := make([]WatcherInfo, 0, len(ws))
@@ -300,7 +256,6 @@ func newWatchersAddCmd(update bool) *cobra.Command {
 			if why, err := a.WatcherUntrusted(w); err == nil && why != "" {
 				text += " It isn't trusted: " + why
 			}
-			// A hook listening for a type it no longer declares hears nothing.
 			for _, h := range a.HooksOn()[name] {
 				if err := a.CheckOn(h.On); err != nil {
 					text += fmt.Sprintf("\nThe hook %s hears nothing: %v.", h.Name, err)
@@ -382,13 +337,11 @@ func newWatchersTrustCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&yes, "yes", false, "don't ask (after reviewing it)")
 	cmd.Flags().BoolVar(&check, "check", false, "only show what it runs and what changed; trust nothing")
 	cmd.MarkFlagsMutuallyExclusive("check", "yes")
-	// --check only reviews: it changes nothing, so it doesn't wake the scheduler.
 	cmd.Annotations = map[string]string{annReadOnlyWith: "check"}
 	jsonFlag(cmd.Flags(), WatcherTrustOutput{})
 	return cmd
 }
 
-// describeWatcher prints what trusting a watcher approves.
 func describeWatcher(cmd *cobra.Command, out WatcherTrustOutput) {
 	w := cmd.OutOrStdout()
 	p := out.Program

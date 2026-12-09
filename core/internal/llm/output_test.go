@@ -22,7 +22,6 @@ func TestCheckOutput(t *testing.T) {
 	}
 }
 
-// A routine's output: schema (picoschema) renders to the JSON schema backends get.
 func TestOutputSchemaFromPrompt(t *testing.T) {
 	g := genkit.Init(context.Background())
 	p, err := genkit.LoadPromptFromSource(g, "---\noutput:\n  schema:\n    fruit: string\n    letters: integer\n---\nName a fruit.", "f", "")

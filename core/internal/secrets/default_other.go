@@ -7,10 +7,8 @@ import (
 	"runtime"
 )
 
-// Default is the platform's secrets store. None is implemented on this OS yet.
 func Default(string) Store { return unsupported{} }
 
-// StoreName is what Default is called, for messages.
 const StoreName = "this computer's secret store"
 
 var errUnsupported = errors.New("no secrets store is implemented on " + runtime.GOOS)

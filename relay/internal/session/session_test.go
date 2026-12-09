@@ -47,9 +47,6 @@ func TestASessionAsksAndHears(t *testing.T) {
 	}
 }
 
-// A session that could do more than read is refused, as is another protocol
-// or a Windows core; read-only comes from the core's hello, never from what
-// the relay asks.
 func TestOnlyReadOnlySessionsOnTheProtocol(t *testing.T) {
 	var notReadOnly *session.NotReadOnlyError
 	var incompatible *session.IncompatibleError
@@ -106,8 +103,6 @@ func quick(t *testing.T, tr session.Transport, l *link) context.CancelFunc {
 	return cancel
 }
 
-// The link reconnects as a session drops, says unreachable only when an
-// attempt fails or the core is silent too long, and backs off.
 func TestTheLinkKeepsTheSession(t *testing.T) {
 	serve := fakeserve.New()
 	l := &link{}
@@ -147,7 +142,6 @@ func TestTheLinkSaysWhyACoreIsIncompatible(t *testing.T) {
 	}
 }
 
-// Every connection checks again: a key no longer restricted is refused.
 func TestTheLinkRefusesAPlainKey(t *testing.T) {
 	serve := fakeserve.New()
 	serve.Plain = true
@@ -158,8 +152,6 @@ func TestTheLinkRefusesAPlainKey(t *testing.T) {
 	}
 }
 
-// ssh runs with the relay's own key and known_hosts, never asking, and asks
-// only for `true`; an unknown host key fails with the command that accepts it.
 func TestSSH(t *testing.T) {
 	s := session.SSH{Key: "/state/id_ed25519", KnownHosts: "/state/known_hosts", Destination: "me@homelab"}
 	want := "-i /state/id_ed25519 -o UserKnownHostsFile=/state/known_hosts -o IdentitiesOnly=yes -o BatchMode=yes " +
@@ -180,13 +172,11 @@ func TestSSH(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 
-	// A plain key runs what the relay asks for, which serves nothing: refused.
 	var notReadOnly *session.NotReadOnlyError
 	stub("while [ \"$1\" != -- ]; do shift; done; shift 2; exec \"$@\"\n")
 	if _, err := session.Dial(context.Background(), s, nil); !errors.As(err, &notReadOnly) || notReadOnly.Hello != nil {
 		t.Fatalf("a plain key: %v", err)
 	}
-	// A forced command serves, whatever was asked for: accepted.
 	var hello bytes.Buffer
 	_ = json.Compact(&hello, fakeserve.Example("hello.message.json"))
 	stub("printf '%s\\n' '" + hello.String() + "'\nexec cat >/dev/null\n")

@@ -14,11 +14,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-// Clicking one of the app's notifications opens the app: one about a run
-// shows that run in its routine's window, one about an update the app's
-// updates, one about setup the app's setup, any other about the app shows
-// the app.
-// The core opens nothing.
 func TestNotificationClick(t *testing.T) {
 	var opened []string
 	orig := browser.Open
@@ -80,7 +75,6 @@ func TestNotificationClick(t *testing.T) {
 	if len(opened) != 0 {
 		t.Fatalf("a click opened %v", opened)
 	}
-	// Delivered marking.
 	if _, err := cli(t, cfg, "notifications", "delivered", id); err != nil {
 		t.Fatal(err)
 	}
@@ -89,9 +83,6 @@ func TestNotificationClick(t *testing.T) {
 	}
 }
 
-// Clicking one waiting to be acknowledged acknowledges it, as ack would, and
-// it's out of run status; clicking one that doesn't wait changes
-// nothing, and one acknowledged already keeps its time.
 func TestNotificationClickAcknowledges(t *testing.T) {
 	a, _ := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
@@ -120,8 +111,6 @@ func TestNotificationClickAcknowledges(t *testing.T) {
 		}
 		return n
 	}
-	// waiting is run status's count (the CLI's setup check may add a
-	// reason of its own here, so not its health; the engine's test has it).
 	waiting := func() int {
 		t.Helper()
 		s, err := runstatus.Load(a.Layout.RunStatus())
@@ -139,7 +128,6 @@ func TestNotificationClickAcknowledges(t *testing.T) {
 	if s, _ := runstatus.Load(a.Layout.RunStatus()); s.Health != runstatus.HealthAttention || s.PendingAcknowledgements != 1 {
 		t.Fatalf("before: %+v", s)
 	}
-	// One that doesn't wait: nothing changes.
 	if got := click(plain); got.Acknowledged || got.Action != "open-url" {
 		t.Fatalf("plain click: %+v", got)
 	}
@@ -149,7 +137,6 @@ func TestNotificationClickAcknowledges(t *testing.T) {
 	if w := waiting(); w != 1 {
 		t.Fatalf("after a plain click: %d waiting", w)
 	}
-	// One that waits: acknowledged, and opened as before.
 	if got := click(asked); got != (ClickOutput{Notification: asked, Action: "open-url", URL: "https://github.com/o/r/pull/2", Acknowledged: true}) {
 		t.Fatalf("waiting click: %+v", got)
 	}
@@ -160,7 +147,6 @@ func TestNotificationClickAcknowledges(t *testing.T) {
 	if w := waiting(); w != 0 {
 		t.Fatalf("after the click: %d waiting", w)
 	}
-	// Clicked again: acknowledged already, its time left alone.
 	if got := click(asked); got.Acknowledged {
 		t.Fatalf("second click: %+v", got)
 	}
@@ -184,9 +170,6 @@ func lastRunID(t *testing.T, a *engine.App, routine string) string {
 	return routine + "/" + run.StartedAt.Format("2006-01-02T150405")
 }
 
-// Notifications waiting to be acknowledged: listed as waiting, in run
-// status (attention) until `notifications ack`, one by one or all; doctor
-// lists them as warnings, so it passes.
 func TestNotificationsAck(t *testing.T) {
 	a, _ := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
@@ -258,9 +241,6 @@ func TestNotificationsAck(t *testing.T) {
 	}
 }
 
-// `notifications list --json` gives each one's source and whether it
-// waits, those waiting first, then the rest newest first; --source filters
-// by source and --limit cuts it.
 func TestNotificationsListSources(t *testing.T) {
 	a, _ := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()

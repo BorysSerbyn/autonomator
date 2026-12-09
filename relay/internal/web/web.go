@@ -1,4 +1,3 @@
-// Package web is the relay's HTTP server: its sign-in, and the rest behind it.
 package web
 
 import (
@@ -18,28 +17,19 @@ import (
 	pwa "github.com/BorysSerbyn/autonomator/relay/web"
 )
 
-// CookieName is the session cookie's name.
 const CookieName = "relay_session"
 
-// Server serves the relay.
 type Server struct {
-	// Users is users.json, read on each sign-in.
 	Users    string
 	Sessions *auth.Sessions
 	Backoff  *auth.Backoff
 	Cores    *keeper.Keeper
-	// Proxies are trusted to say a request's address and scheme (loopback when nil).
-	Proxies []netip.Prefix
-	// Updates says when a newer relay is released (none when nil).
-	Updates *update.Checker
-	// Ping is how often events say the relay is there (15 seconds unless set).
-	Ping   time.Duration
-	events hub
+	Proxies  []netip.Prefix
+	Updates  *update.Checker
+	Ping     time.Duration
+	events   hub
 }
 
-// Handler is the server's routes: the sign-in and the static files for
-// anyone, the pages and the change stream only for a session. A POST from
-// another site is refused.
 func (s *Server) Handler() http.Handler {
 	toSignIn := func(w http.ResponseWriter, _ *http.Request) { signInPage(w, http.StatusUnauthorized, "", "") }
 	pages := http.NewServeMux()
@@ -53,7 +43,7 @@ func (s *Server) Handler() http.Handler {
 	files := http.FileServerFS(pwa.Static)
 	static := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/") {
-			http.NotFound(w, r) // no folder listings
+			http.NotFound(w, r)
 			return
 		}
 		files.ServeHTTP(w, r)
@@ -71,8 +61,6 @@ func (s *Server) Handler() http.Handler {
 	return http.NewCrossOriginProtection().Handler(mux)
 }
 
-// cached keeps a static file for good when it's asked for with the files'
-// version, and checks it each time otherwise.
 func cached(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-cache")
@@ -83,9 +71,6 @@ func cached(next http.Handler) http.Handler {
 	})
 }
 
-// client is the address a request came from, and whether it came over
-// HTTPS: a trusted proxy (Proxies) says both. The address is the nearest one
-// in X-Forwarded-For that isn't a trusted proxy.
 func (s *Server) client(r *http.Request) (addr string, https bool) {
 	addr, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {

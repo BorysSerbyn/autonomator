@@ -39,7 +39,6 @@ func TestInstallKeepsMineAndRestoresIt(t *testing.T) {
 	if orig, _ := Original(format(settings), savedPath); orig != "bash ~/.claude/statusline-codeburn.sh" {
 		t.Errorf("original %q", orig)
 	}
-	// Installing again (the app moved) keeps the original.
 	_ = Install(format(settings), savedPath, "'/y/autono' usage statusline")
 	if orig, _ := Original(format(settings), savedPath); orig != "bash ~/.claude/statusline-codeburn.sh" {
 		t.Errorf("original after reinstall %q", orig)
@@ -72,7 +71,6 @@ func TestInstallWithoutAStatusLine(t *testing.T) {
 	}
 }
 
-// format is Claude Code's status line format (as its protocol gives it) at settings.
 func format(settings string) Format {
 	return Format{SettingsPath: settings, Key: "statusLine", Type: "command", TypeField: "type", CommandField: "command"}
 }

@@ -12,22 +12,13 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 )
 
-// Hook is a hook's window's content, modelled on a routine's: the hook
-// (`hooks show`), its entry in run status, its controls (fire with a sample
-// event, stop, pause or resume, delete), what it acts on, its trust review,
-// runs (with the events each was for), memories (an LLM hook's) and
-// settings, all as the core gives them. No schedule and no Run Now: a hook
-// runs on its events. It mirrors autonomator-ui's HookModel and HookDetailView.
 type Hook struct {
-	cli   cli.CLI
-	win   fyne.Window
-	async Async
-	name  string
-	now   func() time.Time
-	// confirm asks before something that can't be undone (a dialog).
-	confirm func(title, message, action string, yes func())
-	// deleted is called once the hook is deleted (its window closes);
-	// openWatcher opens a watcher's window.
+	cli         cli.CLI
+	win         fyne.Window
+	async       Async
+	name        string
+	now         func() time.Time
+	confirm     func(title, message, action string, yes func())
 	deleted     func()
 	openWatcher func(string)
 
@@ -42,19 +33,14 @@ type Hook struct {
 	history  *runHistory
 	memories *memoryList
 
-	review     *cli.TrustOutput
-	trustError string
-	accessOpen bool
-	// triggerOpen shows the details of when it runs.
+	review      *cli.TrustOutput
+	trustError  string
+	accessOpen  bool
 	triggerOpen bool
 
-	// turnOn is its one review and confirm; reviewWhenLoaded opens it once
-	// the hook is read, if it needs turning on (from the menu, a reason).
-	turnOn           *turnOn
-	reviewWhenLoaded bool
-	resolve          *resolve
-	// granter is Grant… for the permissions it needs; watchingPermissions,
-	// whether it's read again while one isn't allowed.
+	turnOn              *turnOn
+	reviewWhenLoaded    bool
+	resolve             *resolve
 	granter             *granter
 	watchingPermissions bool
 
@@ -64,12 +50,8 @@ type Hook struct {
 	actionError string
 	pending     *pendingAction
 
-	// bugs is Export Logs… and Report a Bug….
 	bugs *bugReporter
 
-	// Fire with a sample event: its dialog (nil: closed) and buttons, the
-	// event, the fire waiting for its run ("dry run" or "fire"), and how
-	// the last one went.
 	fireDialog *modal
 	fireB      *widget.Button
 	dryB       *widget.Button
@@ -81,8 +63,6 @@ type Hook struct {
 	scroll *container.Scroll
 }
 
-// NewHook makes a hook's window's content; Load reads it, Update gives it
-// run status.
 func NewHook(c cli.CLI, win fyne.Window, async Async, name string, deleted func(), openWatcher func(string)) *Hook {
 	h := &Hook{cli: c, win: win, async: async, name: name, now: time.Now, deleted: deleted, openWatcher: openWatcher,
 		tab: OverviewTab, errors: map[string]string{}}
@@ -100,7 +80,6 @@ func NewHook(c cli.CLI, win fyne.Window, async Async, name string, deleted func(
 	return h
 }
 
-// Content is what the window shows.
 func (h *Hook) Content() fyne.CanvasObject { return h.scroll }
 
 func (h *Hook) entry() *cli.RoutineStatus { return h.status.Hook(h.name) }
@@ -124,7 +103,6 @@ func (h *Hook) can(action string) bool { return h.detail != nil && h.detail.Can(
 
 func (h *Hook) isProgram() bool { return h.detail != nil && h.detail.IsProgram() }
 
-// tabs are the tabs it has: a program hook has no memories.
 func (h *Hook) tabs() []string {
 	if !h.isProgram() {
 		return routineTabs
@@ -132,14 +110,11 @@ func (h *Hook) tabs() []string {
 	return []string{OverviewTab, RunsTab, SettingsTab}
 }
 
-// Load reads everything again.
 func (h *Hook) Load() {
 	h.read(h.loadSettings)
 	h.history.load()
 }
 
-// Update shows a new run status; when the hook's last run or problem
-// changed, its runs and detail are read again.
 func (h *Hook) Update(s *cli.RunStatus) {
 	var before, after cli.RoutineStatus
 	if e := h.entry(); e != nil {
@@ -163,7 +138,6 @@ func (h *Hook) Update(s *cli.RunStatus) {
 	}
 }
 
-// ShowTab shows one of the window's tabs.
 func (h *Hook) ShowTab(tab string) {
 	h.tab = tab
 	h.refresh()
@@ -220,7 +194,6 @@ func (h *Hook) loadSettings() {
 	})
 }
 
-// ShowRun shows one of its runs (a notification's): the Runs tab, with it open.
 func (h *Hook) ShowRun(id string) { h.showRun(id) }
 
 func (h *Hook) showRun(id string) {
@@ -229,11 +202,6 @@ func (h *Hook) showRun(id string) {
 	h.refresh()
 }
 
-// The controls
-
-// control runs a control's command (`action`, its button saying `label`
-// meanwhile), then `then`; it stays pending until `until` shows in its
-// state (nil: until the command returns). Its failure shows as before.
 func (h *Hook) control(action, label string, until func() bool, work func() error, then func()) {
 	h.pending.run(action, label, until, work, func(err error) {
 		if err != nil {
@@ -247,7 +215,6 @@ func (h *Hook) control(action, label string, until func() bool, work func() erro
 	})
 }
 
-// stop is Stop: "Stopping…" until it no longer runs.
 func (h *Hook) stop() {
 	h.control("stop", "Stopping…", func() bool { return !h.running() }, func() error { return h.cli.StopRun(h.name) }, nil)
 }
@@ -268,7 +235,6 @@ func (h *Hook) askDelete() {
 		})
 }
 
-// openFire is Fire…: the sample event in a dialog, with Dry Run and Fire.
 func (h *Hook) openFire() {
 	h.dryB = widget.NewButton("Dry Run", func() { h.fire(true) })
 	h.fireB = widget.NewButton("Fire", func() { h.fire(false) })
@@ -279,7 +245,6 @@ func (h *Hook) openFire() {
 	h.drawFire()
 }
 
-// drawFire draws the open Fire dialog again.
 func (h *Hook) drawFire() {
 	if h.fireDialog == nil {
 		return
@@ -294,8 +259,6 @@ func (h *Hook) drawFire() {
 	}
 }
 
-// fire runs it with the sample event, as a dry run or for real; a real
-// one is in its runs after.
 func (h *Hook) fire(dryRun bool) {
 	h.firing, h.fireResult, h.fireError = "fire", nil, ""
 	if dryRun {
@@ -319,8 +282,6 @@ func (h *Hook) fire(dryRun bool) {
 		}
 	})
 }
-
-// Settings
 
 func (h *Hook) set(key, value string) {
 	h.apply(key, func() error {
@@ -350,8 +311,6 @@ func (h *Hook) apply(key string, change func() error) {
 		}
 	})
 }
-
-// Trust
 
 func (h *Hook) toggleAccess() {
 	h.accessOpen = !h.accessOpen
@@ -394,7 +353,6 @@ func (h *Hook) signIn() {
 	})
 }
 
-// Resolve opens Resolve Missed Occurrences… once it's read.
 func (h *Hook) Resolve() { h.resolve.request(h.detail != nil) }
 
 func (h *Hook) occurrences() (int, *cli.CatchingUp) {
@@ -404,13 +362,10 @@ func (h *Hook) occurrences() (int, *cli.CatchingUp) {
 	return occurrences(h.entry(), &h.detail.Occurrences)
 }
 
-// trusted is whether turning it on trusts nothing.
 func (h *Hook) trusted() bool {
 	return h.detail != nil && hookTrusted(h.detail.HookInfo, h.detail.Watcher)
 }
 
-// Review opens its Turn On review, once it's read, if it needs turning on
-// (the window opened, or raised, from the menu or a reason).
 func (h *Hook) Review() {
 	if h.detail == nil {
 		h.reviewWhenLoaded = true
@@ -421,8 +376,6 @@ func (h *Hook) Review() {
 	}
 }
 
-// watchPermissions reads it again now and then while a permission it needs
-// isn't allowed (the scheduler records it within a pass).
 func (h *Hook) watchPermissions() {
 	if h.watchingPermissions || len(cli.BlockingPermissions(h.detail.Permissions)) == 0 {
 		return
@@ -434,7 +387,6 @@ func (h *Hook) watchPermissions() {
 	}, h.loadDetail)
 }
 
-// summary is what it does, in a line, for its review.
 func (h *Hook) summary() string {
 	d := h.detail
 	if d == nil {
@@ -446,8 +398,6 @@ func (h *Hook) summary() string {
 	}
 	return s
 }
-
-// The view
 
 func (h *Hook) refresh() {
 	setContent(h.scroll, padded(16, 16, 16, 16, h.render()))
@@ -521,8 +471,6 @@ func (h *Hook) controls() fyne.CanvasObject {
 	return buttonRow(buttons, h.pending.busy())
 }
 
-// fireView is Fire's dialog: one event as JSON, as its watcher would
-// print it, what a dry run does, and how the last fire went.
 func (h *Hook) fireView() fyne.CanvasObject {
 	editor := widget.NewMultiLineEntry()
 	editor.TextStyle = fyne.TextStyle{Monospace: true}
@@ -552,8 +500,6 @@ func (h *Hook) fireView() fyne.CanvasObject {
 	return container.NewVBox(objects...)
 }
 
-// fireResult is how a fire went: its report and text (an LLM hook's), or
-// what the program did.
 func fireResult(out cli.FireOutput, now time.Time) fyne.CanvasObject {
 	tags := container.NewHBox(quiet("How it went"))
 	if out.Outcome != "" {
@@ -574,8 +520,6 @@ func fireResult(out cli.FireOutput, now time.Time) fyne.CanvasObject {
 	return box
 }
 
-// sampleEvent is the event Fire starts from: one line as its watcher would
-// print it, of the type the hook acts on.
 func sampleEvent(on cli.On) string {
 	t := on.Type
 	if t == "" {
@@ -583,9 +527,6 @@ func sampleEvent(on cli.On) string {
 	}
 	return "{\n  \"id\": \"sample-1\",\n  \"type\": \"" + t + "\",\n  \"data\": {}\n}"
 }
-
-// Overview: the status, what it acts on, what it can reach or runs, and
-// Export Logs… and Report a Bug….
 
 func (h *Hook) overview() fyne.CanvasObject {
 	box := container.NewVBox(card(false, h.statusRows()...))
@@ -644,9 +585,6 @@ func (h *Hook) statusRows() []fyne.CanvasObject {
 	return append(rows, padded(0, 6, 0, 0, container.NewHBox()))
 }
 
-// trigger is when it runs, in a line ("When End key pressed (from nav-keys)"),
-// with its watcher's state when it needs me (paused, failing); the rest
-// (its watcher, the event type, batches, staleness, rate) opens under it.
 func (h *Hook) trigger() []fyne.CanvasObject {
 	d := h.detail
 	line := lines(heading("When it runs", false), secondary(onText(d.On)))
@@ -712,10 +650,6 @@ func (h *Hook) trigger() []fyne.CanvasObject {
 		padded(0, 6, 0, 0, container.NewHBox()))
 }
 
-// onPhrase is what a hook acts on, in words, with the label its watcher
-// declares for the type: "End key pressed (from nav-keys)"; "a key.end
-// event (from nav-keys)" when it declares none; "any event (from
-// nav-keys)" with no type.
 func onPhrase(on cli.On) string {
 	switch {
 	case on.Type == "":
@@ -726,11 +660,8 @@ func onPhrase(on cli.On) string {
 	return on.Label + " (from " + on.Watcher + ")"
 }
 
-// onText is when a hook runs: "When End key pressed (from nav-keys)".
 func onText(on cli.On) string { return "When " + onPhrase(on) }
 
-// access is what the hook can reach (an LLM hook's) or runs (a program
-// hook's), read only, opening to its review.
 func (h *Hook) access() []fyne.CanvasObject {
 	d := h.detail
 	state := tag("Trusted", successColour)
@@ -759,7 +690,6 @@ func (h *Hook) access() []fyne.CanvasObject {
 	if review.Program != nil && h.can("sign-in") {
 		signIn = h.signInRow(review.Program)
 	}
-	// Read only: Turn On… is where it's trusted.
 	objects = append(objects, trustReview(review, "", "", nil, h.pending.busy(), signIn)...)
 	if h.trustError != "" {
 		objects = append(objects, padded(0, 8, rowInset, rowInset, errorRow(h.trustError)))
@@ -767,14 +697,9 @@ func (h *Hook) access() []fyne.CanvasObject {
 	return objects
 }
 
-// signInRow is Sign In… under a program hook's secrets while one isn't
-// stored (or the wait for it, and why it failed); nil when none is missing.
 func (h *Hook) signInRow(p *cli.ProgramInfo) fyne.CanvasObject {
 	return signInRow(p, h.signingIn, h.signInError, h.signIn)
 }
-
-// Settings: its own settings, as the Settings window's rows, and its file
-// (read-only).
 
 func (h *Hook) settingsView() fyne.CanvasObject {
 	objects := []fyne.CanvasObject{cardTitle("Settings")}

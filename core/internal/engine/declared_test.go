@@ -15,13 +15,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
-// navKeys declares two events.
 const navKeys = "executable: ./watch\nmode: stream\nevents:\n  key.home: Home key pressed\n  key.end: End key pressed\n"
 
-// A hook picks its type from the events its watcher declares: what it
-// listens for comes with its label, another type is refused (and, after
-// the watcher changes, a problem), and the watcher's events say which
-// hooks act on each. A watcher declaring none takes any type, with a hint.
 func TestAHookPicksFromItsWatchersEvents(t *testing.T) {
 	a := testApp(t)
 	w := addWatcher(t, a, "nav-keys", navKeys, "sleep 60\n")
@@ -51,15 +46,12 @@ func TestAHookPicksFromItsWatchersEvents(t *testing.T) {
 		t.Fatal("a hint for a watcher that declares its events")
 	}
 
-	// A sample fired by hand is one the watcher could print.
 	x, _ := a.FindHook("on-end")
 	if _, err := a.Fire(context.Background(), x, watchers.Event{ID: "1", Type: "key.pgup", At: time.Now()}, RunOptions{DryRun: true}); err == nil ||
 		!strings.Contains(err.Error(), "doesn't print key.pgup events") {
 		t.Fatalf("fired an undeclared type: %v", err)
 	}
 
-	// The watcher drops key.end: the hook listening for it has a problem,
-	// and the change takes the watcher's trust away, saying what changed.
 	src := t.TempDir()
 	writeExe(t, src, "watch", "sleep 60\n")
 	desc := filepath.Join(src, watchers.DescriptionFile)
@@ -80,9 +72,6 @@ func TestAHookPicksFromItsWatchersEvents(t *testing.T) {
 	}
 }
 
-// A watcher written before watchers declared their events works as before:
-// any type reaches its hooks, nothing's a problem, and a hint says to
-// declare them.
 func TestAWatcherDeclaringNoEvents(t *testing.T) {
 	a := testApp(t)
 	w := addWatcher(t, a, "cal", "executable: ./watch\nmode: poll\ninterval: 5s\n",

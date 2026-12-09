@@ -1,10 +1,3 @@
-# Installs a Windows release artifact into a throwaway profile with
-# install.ps1, uses it, installs it again over a running copy (as an update
-# does), and uninstalls it with --purge, checking each step. Files only: it
-# never touches the registry (PATH, Run), Credential Manager or the
-# scheduler, so it's safe on a machine with a real install.
-# Usage: powershell -File scripts/test-install.ps1 <artifact.zip>
-# INSTALL_PS1 is the app's installer (default: this repo's install.ps1).
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2
 
@@ -20,8 +13,6 @@ if (-not $command -or -not $folder) { throw "test-install: $installer doesn't na
 
 function Fail([string]$msg) { throw "test-install: $msg" }
 
-# A profile with a space and an & in its path, as paths in login items and
-# the status line must survive.
 $sandbox = Join-Path ([IO.Path]::GetTempPath()) ("$command-install-test-" + [guid]::NewGuid())
 $home_ = Join-Path $sandbox 'home & dir'
 New-Item -ItemType Directory -Force -Path (Join-Path $home_ 'AppData\Roaming'), (Join-Path $home_ 'AppData\Local') | Out-Null
@@ -31,14 +22,8 @@ $env:LOCALAPPDATA = Join-Path $home_ 'AppData\Local'
 $env:AUTONO_INSTALL_FILES_ONLY = '1'
 Remove-Item Env:\INSTALL_DIR -ErrorAction SilentlyContinue
 
-# Run-Installer <args>: install.ps1 in a PowerShell of its own; its output
-# and whether it succeeded.
 function Run-Installer([string[]]$installArgs) {
-    # Its stderr is output here, not an error to stop on (Windows PowerShell
-    # makes each line of a native command's stderr an error record).
     $ErrorActionPreference = 'Continue'
-    # Each line as written (an error record as its text, not wrapped to the
-    # console's width).
     $out = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer @installArgs 2>&1 |
         ForEach-Object { "$_" }) -join "`n"
     return @{ ok = ($LASTEXITCODE -eq 0); out = $out }

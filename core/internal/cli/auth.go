@@ -48,13 +48,11 @@ func newAuthLoginCmd() *cobra.Command {
 	return cmd
 }
 
-// terminalUI signs in from a terminal: secrets are pasted (or piped) in, or
-// entered on a local browser page with --browser.
 type terminalUI struct {
 	*prompt
 	browser   bool
 	noBrowser bool
-	steps     string // what to do first, also shown on the secret page
+	steps     string
 }
 
 func newTerminalUI(p *prompt, browser, noBrowser bool) (*terminalUI, error) {
@@ -68,7 +66,7 @@ func (t *terminalUI) Prepare(_ context.Context, server, steps string) error {
 	t.steps = steps
 	t.Say("Before signing in to %s:\n%s", server, plainSteps(steps))
 	if t.browser {
-		return nil // the secret page shows them too
+		return nil
 	}
 	if !t.Confirm("\nDone?", false) {
 		return fmt.Errorf("sign in to %s once that's done", server)
@@ -124,7 +122,6 @@ func newAuthLogoutCmd() *cobra.Command {
 	}
 }
 
-// logout forgets a server's, plugin's or backend's stored credentials.
 func logout(a *engine.App, name string) error {
 	signIns := a.SignIns()
 	s, ok := signIns.Find(name)
@@ -134,16 +131,12 @@ func logout(a *engine.App, name string) error {
 	return signIns.Forget(s, false)
 }
 
-// AuthStatus is one row of `auth status --json`.
 type AuthStatus struct {
-	Server   string `json:"server"`
-	Kind     string `json:"kind"`
-	SignedIn bool   `json:"signedIn"`
-	// Problem says why it can't be told: a secret that can't be read (a
-	// locked Keychain or keyring), which isn't the same as not signed in.
-	Problem string `json:"problem,omitempty"`
-	// AccountOf is, for an account, the plugin it's an account of.
-	AccountOf string `json:"accountOf,omitempty"`
+	Server    string `json:"server"`
+	Kind      string `json:"kind"`
+	SignedIn  bool   `json:"signedIn"`
+	Problem   string `json:"problem,omitempty" desc:"Problem says why it can't be told: a secret that can't be read (a\nlocked Keychain or keyring), which isn't the same as not signed in."`
+	AccountOf string `json:"accountOf,omitempty" desc:"AccountOf is, for an account, the plugin it's an account of."`
 }
 
 func newAuthStatusCmd() *cobra.Command {
@@ -173,8 +166,6 @@ func newAuthStatusCmd() *cobra.Command {
 	return cmd
 }
 
-// authStatuses is whether each server, plugin and backend that can sign in has
-// what it needs stored, sorted by name.
 func authStatuses(a *engine.App) []AuthStatus {
 	var rows []AuthStatus
 	signIns := a.SignIns()

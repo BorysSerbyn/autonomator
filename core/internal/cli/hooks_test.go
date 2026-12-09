@@ -18,8 +18,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
-// hookFiles writes a file and, when body isn't empty, an executable named
-// exe beside it; it returns the file's path.
 func hookFiles(t *testing.T, file, source, exe, body string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -35,8 +33,6 @@ func hookFiles(t *testing.T, file, source, exe, body string) string {
 	return path
 }
 
-// A hook and its watcher, from adding them to deleting them: hooks are named
-// explicitly, never among routines, and fire with a sample event.
 func TestHookCommands(t *testing.T) {
 	a, _ := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	cfg := a.Layout.Config()
@@ -46,7 +42,6 @@ func TestHookCommands(t *testing.T) {
 	prompt := hookFiles(t, "brief.prompt", "---\ndescription: Briefs me\nautonomator.on: {watcher: cal, type: meeting.started}\nautonomator.outcome: {done: I have my brief, nothingToDo: []}\n"+
 		"autonomator.builtinTools: [Bash]\n---\nBrief me on {{event.data.title}}.\n", "", "")
 
-	// Watchers: added from a path only; it runs once trusted.
 	if out, err := cli(t, cfg, "watchers", "add", "cal", "--from", "-"); err == nil {
 		t.Fatalf("added a watcher from stdin: %s", out)
 	}
@@ -62,12 +57,10 @@ func TestHookCommands(t *testing.T) {
 		t.Fatalf("watchers trust: %v %s", err, out)
 	}
 
-	// Hooks: added off and untrusted, from a path only.
 	added := cliJSON[HookChange](t, cfg, "hooks", "add", "open-meet", "--from", program)
 	if added.Kind != "program" || added.Enabled == nil || *added.Enabled {
 		t.Fatalf("%+v", added)
 	}
-	// Like routines create, it refuses servers and tools that don't exist.
 	bogus := filepath.Join(t.TempDir(), "bogus.prompt")
 	if err := os.WriteFile(bogus, []byte("---\nautonomator.on: {watcher: cal}\nautonomator.servers: [nowhere]\nautonomator.outcome: {done: I have my brief, nothingToDo: []}\n---\nHi\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -78,8 +71,6 @@ func TestHookCommands(t *testing.T) {
 	if out, err := cli(t, cfg, "hooks", "add", "brief", "--from", prompt); err != nil || !strings.Contains(out, "off and not trusted") {
 		t.Fatalf("hooks add: %v %s", err, out)
 	}
-	// An LLM hook has memories of its own ({{> memories}} reads them); a
-	// program hook doesn't.
 	if out, err := cli(t, cfg, "memory", "add", "--routine", "brief", "Standups are in room 4"); err != nil {
 		t.Fatalf("memory add for an LLM hook: %v %s", err, out)
 	}
@@ -89,7 +80,6 @@ func TestHookCommands(t *testing.T) {
 	if out, err := cli(t, cfg, "memory", "add", "--routine", "open-meet", "x"); err == nil || !strings.Contains(out, "program hook") {
 		t.Fatalf("memory add for a program hook: %v %s", err, out)
 	}
-	// Names are unique across routines, programs, hooks and watchers.
 	for _, args := range [][]string{
 		{"hooks", "add", "standup", "--from", prompt},
 		{"hooks", "add", "cal", "--from", prompt},
@@ -101,7 +91,6 @@ func TestHookCommands(t *testing.T) {
 		}
 	}
 
-	// Never among routines, even with --kind all.
 	for _, kind := range []string{"llm", "all", "program"} {
 		for _, r := range cliJSON[[]RoutineInfo](t, cfg, "routines", "list", "--kind", kind) {
 			if r.Name == "open-meet" || r.Name == "brief" {
@@ -122,7 +111,6 @@ func TestHookCommands(t *testing.T) {
 		t.Fatalf("hooks show: %+v %+v", show, show.Watcher)
 	}
 
-	// A routine's commands say what it is.
 	if out, err := cli(t, cfg, "run", "open-meet"); err == nil || !strings.Contains(out, "open-meet is a hook") {
 		t.Fatalf("run on a hook: %v %s", err, out)
 	}
@@ -130,7 +118,6 @@ func TestHookCommands(t *testing.T) {
 		t.Fatalf("routines show on a hook: %v %s", err, out)
 	}
 
-	// Trying it out: a sample event; a program hook needs trust even for a dry run.
 	sample := hookFiles(t, "sample.json", `{"id": "m1", "type": "meeting.started", "data": {"title": "Standup"}}`, "", "")
 	if out, err := cli(t, cfg, "hooks", "fire", "open-meet", "--event", sample, "--dry-run"); err == nil || !strings.Contains(out, "not trusted") {
 		t.Fatalf("an untrusted program hook fired: %v %s", err, out)
@@ -149,13 +136,11 @@ func TestHookCommands(t *testing.T) {
 		t.Fatalf("a sample without an id: %v %s", err, out)
 	}
 
-	// Trust: what it acts on, its watcher, and a warning for an LLM hook that writes.
 	trustOut := cliJSON[TrustOutput](t, cfg, "hooks", "trust", "brief", "--check")
 	if !trustOut.Hook || trustOut.Trigger == nil || trustOut.Trigger.Watcher != "cal" || trustOut.Watcher == nil || !trustOut.Watcher.Trusted ||
 		len(trustOut.Warnings) != 1 || !strings.Contains(trustOut.Warnings[0], "Bash") {
 		t.Fatalf("hooks trust --check: %+v", trustOut)
 	}
-	// A program hook's review is what it runs, not an LLM routine's surface.
 	progReview := cliJSON[TrustOutput](t, cfg, "hooks", "trust", "open-meet", "--check")
 	if progReview.Program == nil || progReview.Program.Checksum == "" {
 		t.Fatalf("a program hook's review lacks what it runs: %+v", progReview)
@@ -185,7 +170,6 @@ func TestHookCommands(t *testing.T) {
 		}
 	}
 
-	// Pausing, by its own command or a routine's: it's found by name.
 	if p := cliJSON[HookChange](t, cfg, "hooks", "pause", "open-meet"); p.Enabled == nil || *p.Enabled {
 		t.Fatalf("hooks pause: %+v", p)
 	}
@@ -208,7 +192,6 @@ func TestHookCommands(t *testing.T) {
 		t.Fatalf("watchers pause: %+v", p)
 	}
 
-	// Deleting.
 	if out, err := cli(t, cfg, "hooks", "delete", "open-meet"); err != nil {
 		t.Fatalf("hooks delete: %v %s", err, out)
 	}
@@ -220,8 +203,6 @@ func TestHookCommands(t *testing.T) {
 	}
 }
 
-// Through the MCP server Claude may list, show, fire (dry runs too), pause
-// and stop hooks and watchers, but never add or trust one.
 func TestHooksOverMCP(t *testing.T) {
 	tools := toolMap(testServer(t, false))
 	for _, name := range []string{"hooks_list", "hooks_show", "hooks_fire", "hooks_fire_dry_run", "hooks_pause", "hooks_resume", "stop",
@@ -245,8 +226,6 @@ func TestHooksOverMCP(t *testing.T) {
 	}
 }
 
-// A command that changes what the scheduler runs wakes it (it makes a pass
-// within about a second); one that only reads doesn't.
 func TestChangesWakeTheScheduler(t *testing.T) {
 	a, _ := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	cfg := a.Layout.Config()
@@ -283,9 +262,6 @@ func TestChangesWakeTheScheduler(t *testing.T) {
 	}
 }
 
-// A watcher declares the events it prints; a hook picks its type from them
-// and every command says the label: "When End key pressed (from nav-keys)".
-// A watcher declaring none gets a hint, never a problem.
 func TestHooksSayTheirWatchersLabels(t *testing.T) {
 	a, _ := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
@@ -328,13 +304,11 @@ func TestHooksSayTheirWatchersLabels(t *testing.T) {
 		t.Fatalf("watchers show: %s", out)
 	}
 
-	// It drops key.end: updating it says the hook hears nothing.
 	fewer := hookFiles(t, watchers.DescriptionFile, "executable: ./watch\nmode: stream\nevents: {key.home: Home key pressed}\n", "watch", "true\n")
 	if out, err := cli(t, cfg, "watchers", "update", "nav-keys", "--from", fewer); err != nil || !strings.Contains(out, "The hook on-end hears nothing") {
 		t.Fatalf("watchers update: %v %s", err, out)
 	}
 
-	// One written before watchers declared their events: a hint.
 	old := hookFiles(t, watchers.DescriptionFile, "executable: ./watch\nmode: poll\n", "watch", "true\n")
 	if out, err := cli(t, cfg, "watchers", "add", "cal", "--from", old); err != nil || !strings.Contains(out, "Hint: it doesn't declare the events it prints") {
 		t.Fatalf("watchers add: %v %s", err, out)

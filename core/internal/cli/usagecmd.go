@@ -93,12 +93,9 @@ func printBudget(w io.Writer, r usage.Report) {
 	_ = tw.Flush()
 }
 
-// StatusLineOutput is `usage statusline install|uninstall --json`.
 type StatusLineOutput struct {
-	// Installed is whether Claude Code's status line runs the app's command.
-	Installed bool `json:"installed"`
-	// Wraps is the status line command of mine the app runs (empty: none).
-	Wraps string `json:"wraps,omitempty"`
+	Installed bool   `json:"installed" desc:"Installed is whether Claude Code's status line runs the app's command."`
+	Wraps     string `json:"wraps,omitempty" desc:"Wraps is the status line command of mine the app runs (empty: none)."`
 }
 
 func newStatusLineCmd() *cobra.Command {
@@ -116,10 +113,8 @@ func newStatusLineCmd() *cobra.Command {
 			in, _ := io.ReadAll(io.LimitReader(cmd.InOrStdin(), 1<<20))
 			a, err := loadApp(cmd)
 			if err != nil {
-				return nil // a status line mustn't fail over this
+				return nil
 			}
-			// A Claude Code older than every implementation records nothing,
-			// but my own status line still shows.
 			protocol, err := claudecode.ForStatusLine(in)
 			if err != nil {
 				protocol = claudecode.Protocols.Oldest()
@@ -185,8 +180,6 @@ func newStatusLineCmd() *cobra.Command {
 	return cmd
 }
 
-// statusLineCommand is the command Claude Code runs as its status line: this
-// binary, with this config when it isn't the default one.
 func statusLineCommand(a *engine.App) (string, error) {
 	exe, err := os.Executable()
 	if err != nil {
@@ -199,5 +192,4 @@ func statusLineCommand(a *engine.App) (string, error) {
 	return command + " " + statusline.Marker, nil
 }
 
-// shQuote quotes a word for sh (and Git Bash).
 func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }

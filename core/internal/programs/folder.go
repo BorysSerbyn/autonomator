@@ -9,25 +9,13 @@ import (
 	"strings"
 )
 
-// Folder is a folder of things each kept in a folder of its own, the app's
-// copy of what I added: programs, hooks and watchers. What loading, adding
-// and deleting them shares; each package says how one is read.
 type Folder[T any] struct {
-	// Dir is the folder; Noun what it keeps (program, hook, watcher), and
-	// Create the verb that adds one, for messages.
 	Dir, Noun, Create string
-	// Read reads the one in its folder dir.
-	Read func(dir string) (T, error)
-	// Check validates the file at from (raw is its content) as name's, and
-	// says which file it's kept as and the executable copied beside it (none:
-	// "").
-	Check func(name, from string, raw []byte) (file, exe string, err error)
-	// File is the file of the one in dir, which Delete returns; Broken the
-	// path an error loading it names (nil: File).
-	File, Broken func(dir string) string
+	Read              func(dir string) (T, error)
+	Check             func(name, from string, raw []byte) (file, exe string, err error)
+	File, Broken      func(dir string) string
 }
 
-// FileError is one that couldn't be loaded. Others still load.
 type FileError struct {
 	Name, Path string
 	Err        error
@@ -36,15 +24,11 @@ type FileError struct {
 func (e *FileError) Error() string { return fmt.Sprintf("%s: %v", e.Path, e.Err) }
 func (e *FileError) Unwrap() error { return e.Err }
 
-// Set is the content of a folder: what loads, sorted by name, and what
-// doesn't (skipped).
 type Set[T any] struct {
 	Items  []T
 	Errors []*FileError
 }
 
-// Load reads the folder: each one loads independently, and a missing folder
-// has none.
 func (f Folder[T]) Load() (*Set[T], error) {
 	set := &Set[T]{}
 	entries, err := os.ReadDir(f.Dir)
@@ -60,7 +44,7 @@ func (f Folder[T]) Load() (*Set[T], error) {
 	}
 	for _, e := range entries {
 		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
-			continue // staging folders are hidden
+			continue
 		}
 		dir := filepath.Join(f.Dir, e.Name())
 		x, err := f.Read(dir)
@@ -73,15 +57,11 @@ func (f Folder[T]) Load() (*Set[T], error) {
 	return set, nil
 }
 
-// Exists reports whether the folder has one, loadable or not, named name.
 func (f Folder[T]) Exists(name string) bool {
 	info, err := os.Stat(filepath.Join(f.Dir, name))
 	return err == nil && info.IsDir()
 }
 
-// Add copies what the file at from describes, and the executable it names,
-// into the folder as name: a new one, or (replace) in place of the one
-// there. Nothing changes if it fails.
 func (f Folder[T]) Add(name, from string, replace bool) (T, error) {
 	var none T
 	raw, err := os.ReadFile(from)
@@ -104,8 +84,6 @@ func (f Folder[T]) Add(name, from string, replace bool) (T, error) {
 	return f.Read(filepath.Join(f.Dir, name))
 }
 
-// Delete removes one's folder (a broken one too) and returns its file's
-// path.
 func (f Folder[T]) Delete(name string) (string, error) {
 	if !nameRE.MatchString(name) || !f.Exists(name) {
 		return "", fmt.Errorf("no %s %q", f.Noun, name)
@@ -114,11 +92,6 @@ func (f Folder[T]) Delete(name string) (string, error) {
 	return f.File(dir), os.RemoveAll(dir)
 }
 
-// install puts a folder store/name in place holding the description file
-// (file, with raw as its content) and a copy of the executable exe (none
-// when exe is empty: a hook's prompt has none): a new folder, or (replace)
-// in place of the one there. It's staged in a hidden folder and moved into
-// place, so nothing changes if it fails.
 func install(store, name, file string, raw []byte, exe string, replace bool) error {
 	if exe != "" {
 		info, err := os.Stat(exe)

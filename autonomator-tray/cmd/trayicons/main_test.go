@@ -25,14 +25,11 @@ func decode(t *testing.T, path string) image.Image {
 	return img
 }
 
-// From the logo the macOS app is bundled from: every frame the tray shows,
-// its dot in its light (dimmed in a pulse's dim half), and the app's icon.
 func TestIconsFromTheLogo(t *testing.T) {
 	out := t.TempDir()
 	if err := run(filepath.Join("..", "..", "..", "autonomator-ui", "Resources", "Logo"), out); err != nil {
 		t.Fatal(err)
 	}
-	// The dot's middle, in frame pixels (dot.svg: r=2.7 at (10.928, 3.25) of 18).
 	cx, cy, size := 10.928, 3.25, float64(frameSize)
 	x, y := int(cx/18*size), int(cy/18*size)
 	for _, f := range tray.Frames() {

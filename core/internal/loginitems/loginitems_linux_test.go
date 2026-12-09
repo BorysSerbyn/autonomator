@@ -7,9 +7,6 @@ import (
 	"testing"
 )
 
-// The scheduler's unit is looked for where systemd's user manager reads
-// units (its XDG_CONFIG_HOME), not where this process's XDG_CONFIG_HOME
-// points; the tray's autostart entry in this session's.
 func TestLoginItemsFindTheUnitWhereSystemdReadsIt(t *testing.T) {
 	session, manager, bin := t.TempDir(), t.TempDir(), t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", session)
@@ -42,8 +39,6 @@ func TestLoginItemsFindTheUnitWhereSystemdReadsIt(t *testing.T) {
 	}
 }
 
-// fakeSystemctl stands in for systemctl --user: the user manager is there
-// unless nosession exists, the unit is active while active exists.
 func fakeSystemctl(t *testing.T) (string, func() []string) {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
@@ -56,8 +51,6 @@ stop) rm -f "$d/active" ;;
 esac`)
 }
 
-// start starts the unit when it isn't active, and says what to do without
-// a user session or a unit.
 func TestStartStartsTheUnitOnce(t *testing.T) {
 	dir, calls := fakeSystemctl(t)
 	labels := Labels()
@@ -89,8 +82,6 @@ func TestStartStartsTheUnitOnce(t *testing.T) {
 	}
 }
 
-// stop stops the unit, then the tray and its windows running from the
-// app's folder, but not the process that asked.
 func TestStopStopsTheUnitAndTheTray(t *testing.T) {
 	dir, calls := fakeSystemctl(t)
 	labels := Labels()
@@ -100,7 +91,6 @@ func TestStopStopsTheUnitAndTheTray(t *testing.T) {
 	tray, exited := startSleeper(t)
 	frontendExecutables = []string{filepath.Base(tray.Path), "autonomator-windows"}
 	t.Cleanup(func() { frontendExecutables = []string{"autonomator-tray", "autonomator-windows"} })
-	// The tray that asked is spared.
 	out, err := Stop(labels, filepath.Dir(tray.Path), []int{os.Getpid(), tray.Process.Pid})
 	if err != nil || !out.Changed || out.Scheduler != "stopped" || out.UIStopped || !hasCall(calls(), "systemctl --user stop "+labels["scheduler"]) {
 		t.Fatal(out, err, calls())

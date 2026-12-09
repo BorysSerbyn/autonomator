@@ -15,7 +15,6 @@ import (
 	"time"
 )
 
-// script writes an executable shell script into dir.
 func script(t *testing.T, dir, name, body string) string {
 	t.Helper()
 	path := filepath.Join(dir, name)
@@ -25,8 +24,6 @@ func script(t *testing.T, dir, name, body string) string {
 	return path
 }
 
-// source writes a program's folder (its description file and script) and
-// returns the description file's path.
 func source(t *testing.T, desc, body string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -55,14 +52,14 @@ func TestParse(t *testing.T) {
 		t.Fatalf("settings: %s", got)
 	}
 	for _, bad := range []string{
-		"executable: ./prog\n",                       // writes must be said
-		"writes: false\n",                            // no executable
-		"executable: ./prog\nwrites: no\nmodel: x\n", // an unknown field
+		"executable: ./prog\n",
+		"writes: false\n",
+		"executable: ./prog\nwrites: no\nmodel: x\n",
 		"executable: ./prog\nwrites: false\nstaleness: 1h\n",
 		"executable: ./prog\nwrites: false\nschedule: every day\n",
 		"name: other\nexecutable: ./prog\nwrites: false\n",
 		"executable: ./prog\nwrites: false\nsecrets:\n  - name: Bad Name\n",
-		"executable: ./prog\nwrites: false\npermissions: [keyboard]\n", // an unknown permission
+		"executable: ./prog\nwrites: false\npermissions: [keyboard]\n",
 	} {
 		if _, err := Parse("backup", bad); err == nil {
 			t.Errorf("accepted %q", bad)
@@ -70,7 +67,6 @@ func TestParse(t *testing.T) {
 	}
 }
 
-// A program declares the permissions it needs; they're kept sorted, each once.
 func TestParsePermissions(t *testing.T) {
 	p, err := Parse("snap", "executable: ./prog\nwrites: false\npermissions: [screen-recording, accessibility, screen-recording]\n")
 	if err != nil || strings.Join(p.Permissions, ",") != "accessibility,screen-recording" {
@@ -81,8 +77,6 @@ func TestParsePermissions(t *testing.T) {
 	}
 }
 
-// Adding copies the description and the executable into the app's folder:
-// changing the original afterwards changes nothing that runs.
 func TestAddCopies(t *testing.T) {
 	store := filepath.Join(t.TempDir(), "programs")
 	desc := source(t, "executable: ./prog\nwrites: false\n", "echo original\n")
@@ -181,22 +175,18 @@ func TestExecCapsOutput(t *testing.T) {
 			t.Errorf("%s output should keep its start and its end, with the gap marked", name)
 		}
 	}
-	// Short output is kept whole.
 	res, _, err = run(context.Background(), t, "echo short\n")
 	if err != nil || res.Output != "short\n" || res.OutputTruncated {
 		t.Fatalf("%+v %v", res, err)
 	}
 }
 
-// Stopping, or a timeout, ends the program and everything it started: its
-// whole process group.
 func TestExecKillsTheGroup(t *testing.T) {
 	dir := t.TempDir()
 	pidFile := filepath.Join(dir, "child.pid")
 	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
 	defer cancel()
 	start := time.Now()
-	// The child ignores SIGTERM: only the group's kill ends it.
 	res, _, err := run(ctx, t, "sh -c 'trap \"\" TERM; while :; do sleep 1; done' &\necho $! > "+pidFile+"\nwait\n")
 	if err == nil || !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("%+v %v", res, err)
@@ -223,8 +213,6 @@ func TestExecKillsTheGroup(t *testing.T) {
 	}
 }
 
-// What a program leaves running when it exits is ended with it, and doesn't
-// hold the run up.
 func TestExecEndsWhatItLeaves(t *testing.T) {
 	start := time.Now()
 	res, _, err := run(context.Background(), t, "sleep 30 &\necho started\n")
@@ -236,8 +224,6 @@ func TestExecEndsWhatItLeaves(t *testing.T) {
 	}
 }
 
-// A program gets the desktop session's display variables the app has (to
-// open an app), and nothing else from the app's environment.
 func TestEnvironmentPassesTheDisplay(t *testing.T) {
 	t.Setenv("DISPLAY", ":7")
 	t.Setenv("WAYLAND_DISPLAY", "")

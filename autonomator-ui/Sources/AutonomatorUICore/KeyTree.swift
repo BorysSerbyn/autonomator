@@ -1,16 +1,10 @@
-/// Settings grouped by their dotted keys, two levels deep:
-/// `llm.budget.window` sits in llm › budget as "window", `llm.backend` in llm
-/// as "backend". Groups and entries keep the order the core lists them in;
-/// in a group, its own entries come before its subgroups.
 public enum KeyTree {
     public struct Entry<Item> {
-        /// The key without its groups' names.
         public let label: String
         public let item: Item
     }
 
     public struct Group<Item>: Identifiable {
-        /// The group's path ("llm", "llm.budget").
         public let id: String
         public let name: String
         public var entries: [Entry<Item>] = []

@@ -18,7 +18,6 @@ func installerArgs() []string {
 	return nil
 }
 
-// SecretStore is where the app keeps its secrets: a file on a server, else the OS's store.
 func SecretStore(configPath string) secrets.Store {
 	if product.Server() {
 		return secrets.InFile(LayoutOf(configPath).secretsFile())
@@ -26,7 +25,6 @@ func SecretStore(configPath string) secrets.Store {
 	return secrets.Default(product.KeychainService())
 }
 
-// LoginItemLabels are the login items this install has: a server's scheduler only.
 func LoginItemLabels() map[string]string {
 	labels := loginitems.Labels()
 	if product.Server() {
@@ -49,7 +47,6 @@ func loginHow() string {
 	return "It opens the browser."
 }
 
-// SecretsProblems are a server's secrets file and data folder open to others.
 func (a *App) SecretsProblems() []Problem {
 	if !product.Server() {
 		return nil

@@ -1,10 +1,3 @@
-// Package notify is the notify plugin: routines that list it in
-// autonomator.servers can notify me (notify_me). It's a plugin like any other,
-// built only on pluginapi, for apps that list it in their plugins. Every
-// notification is handed to the app (pluginapi.Host.Notify), which shows it
-// as one of its own about the run: a click opens its link (url) or else the
-// run, and one to acknowledge has an Acknowledge button and keeps the app's
-// status asking for my attention until I acknowledge it.
 package notify
 
 import (
@@ -17,16 +10,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-// Name is the plugin's name, as routines list it in autonomator.servers.
 const Name = "notify"
 
-// Plugin is the notify plugin.
 func Plugin() pluginapi.Plugin {
 	return pluginapi.Plugin{
 		Name:        Name,
 		Description: "Lets routines notify me (notify_me) with a desktop notification",
-		// macOS shows them only while the app may notify; routines using it
-		// can't work, and say so, until it may.
 		Permissions: []string{"notifications"},
 		InProcess:   &pluginapi.InProcess{Serve: serve},
 	}

@@ -79,7 +79,6 @@ func body(res *http.Response) string {
 	return string(b)
 }
 
-// asksToSignIn is whether res is the sign-in page, in place of the page asked for.
 func asksToSignIn(res *http.Response) bool {
 	return res.StatusCode == http.StatusUnauthorized && strings.Contains(body(res), `action="/login"`)
 }
@@ -88,8 +87,6 @@ func redirectsTo(res *http.Response, path string) bool {
 	return res.StatusCode == http.StatusSeeOther && res.Header.Get("Location") == path
 }
 
-// Without a session every page sends to the sign-in, and the change stream
-// refuses; a session lasts until signing out or the password changes.
 func TestSigningIn(t *testing.T) {
 	r := newRelay(t, &Server{})
 	for _, path := range []string{"/", "/cores/homelab", "/cores/homelab/runs/a/b", "/nothing"} {
@@ -131,8 +128,6 @@ func TestSigningIn(t *testing.T) {
 	}
 }
 
-// A POST from another site is refused; from the relay's own pages, or from
-// no browser, it isn't.
 func TestCrossSitePostsAreRefused(t *testing.T) {
 	r := newRelay(t, &Server{})
 	for _, headers := range [][]string{{"Sec-Fetch-Site", "cross-site"}, {"Origin", "https://evil.example"}} {
@@ -150,8 +145,6 @@ func TestCrossSitePostsAreRefused(t *testing.T) {
 	}
 }
 
-// The cookie is Secure over HTTPS: a proxy on a loopback address says so,
-// and which address the sign-in came from; no one else can.
 func TestBehindAProxy(t *testing.T) {
 	r := newRelay(t, &Server{})
 	_, cookie := r.signIn("correct horse battery", "RemoteAddr", "127.0.0.1:4000", "X-Forwarded-Proto", "https", "X-Forwarded-For", "10.0.0.1, 198.51.100.9")
@@ -164,8 +157,6 @@ func TestBehindAProxy(t *testing.T) {
 	}
 }
 
-// Behind Docker, the proxy is the bridge's gateway: trusted once in proxies,
-// each client then has its own address, so its failures slow only it.
 func TestAProxyOnDockersNetwork(t *testing.T) {
 	r := newRelay(t, &Server{Proxies: []netip.Prefix{netip.MustParsePrefix("172.16.0.0/12")}})
 	via := func(client string) []string {
@@ -184,14 +175,11 @@ func TestAProxyOnDockersNetwork(t *testing.T) {
 	if res, _ := r.signIn("correct horse battery", via("198.51.100.66")...); res.StatusCode != http.StatusTooManyRequests {
 		t.Fatalf("the failing client: %d", res.StatusCode)
 	}
-	// Loopback isn't trusted once proxies say otherwise.
 	if _, cookie := r.signIn("correct horse battery", "RemoteAddr", "127.0.0.1:4000", "X-Forwarded-Proto", "https"); cookie == nil || cookie.Secure {
 		t.Fatalf("%+v", cookie)
 	}
 }
 
-// After 5 failed sign-ins in a row from an address, it waits, even for the
-// right password; each failure is logged with its address.
 func TestFailedSignInsAreSlowed(t *testing.T) {
 	r := newRelay(t, &Server{})
 	for i := range 5 {

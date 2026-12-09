@@ -22,7 +22,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-// run runs a routine of either kind and waits for it.
 func run(t *testing.T, a *engine.App, name string, o engine.RunOptions) (*engine.RunResult, error) {
 	t.Helper()
 	x, err := a.Find(name)
@@ -32,7 +31,6 @@ func run(t *testing.T, a *engine.App, name string, o engine.RunOptions) (*engine
 	return a.Run(context.Background(), x, o)
 }
 
-// latest is a routine's latest run in history.
 func latest(t *testing.T, a *engine.App, name string) *history.Entry {
 	t.Helper()
 	runs, err := history.List(a.Layout.History(), history.Filter{Routine: name, Limit: 1})
@@ -46,8 +44,6 @@ func latest(t *testing.T, a *engine.App, name string) *history.Entry {
 	return e
 }
 
-// One lookup finds both kinds; listing takes the kinds asked for; a name both
-// kinds have is broken for both.
 func TestFindAcrossKinds(t *testing.T) {
 	a, _ := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	enginetest.AddProgram(t, a, "backup", "executable: ./prog\nwrites: false\n", "true\n", true)
@@ -87,7 +83,6 @@ func TestFindAcrossKinds(t *testing.T) {
 		t.Fatal("a routine's name is free")
 	}
 
-	// A routine file made by hand with a program's name: neither runs.
 	_ = os.WriteFile(filepath.Join(a.Layout.Routines(), "backup.prompt"), []byte("Go.\n"), 0o600)
 	if _, err := a.Find("backup"); err == nil || !strings.Contains(err.Error(), "both") {
 		t.Fatalf("a name both kinds have: %v", err)
@@ -144,7 +139,6 @@ func TestProgramRunFails(t *testing.T) {
 	if e := latest(t, a, "backup"); e.Program == nil || e.Program.ExitCode != 2 {
 		t.Fatalf("%+v", e.Program)
 	}
-	// A secret it declares that isn't stored is a sign-in it needs.
 	enginetest.AddProgram(t, a, "needs", "executable: ./prog\nwrites: false\nsecrets:\n  - name: key\n", "true\n", true)
 	if _, err := run(t, a, "needs", engine.RunOptions{}); err == nil {
 		t.Fatal("ran without its secret")
@@ -170,8 +164,6 @@ func TestProgramTimeout(t *testing.T) {
 	}
 }
 
-// Stopping a program's run kills its whole process group: what it started
-// ends with it, and the run is recorded as stopped.
 func TestProgramStopKillsTheGroup(t *testing.T) {
 	a, _ := enginetest.Fixture(t, nil, nil)
 	pidFile := filepath.Join(t.TempDir(), "child.pid")
@@ -212,8 +204,6 @@ func TestProgramStopKillsTheGroup(t *testing.T) {
 	}
 }
 
-// Trust is keyed to the executable's checksum: a program runs only while
-// it's trusted, dry runs too, and another executable takes the trust away.
 func TestProgramTrust(t *testing.T) {
 	a, _ := enginetest.Fixture(t, nil, nil)
 	p := enginetest.AddProgram(t, a, "backup", "executable: ./prog\nwrites: false\n", "echo hi\n", false)
@@ -229,7 +219,6 @@ func TestProgramTrust(t *testing.T) {
 	if _, err := run(t, a, "backup", engine.RunOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	// Its copy changed (in place of the one trusted): untrusted, and why.
 	if err := os.WriteFile(p.Executable, []byte("#!/bin/sh\necho swapped\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +229,6 @@ func TestProgramTrust(t *testing.T) {
 	if _, err := run(t, a, "backup", engine.RunOptions{}); err == nil {
 		t.Fatal("a changed executable ran")
 	}
-	// Its description file is trusted too: declaring writes takes it away.
 	enginetest.AddProgram(t, a, "other", "executable: ./prog\nwrites: false\n", "true\n", true)
 	src := filepath.Join(t.TempDir(), programs.DescriptionFile)
 	_ = os.WriteFile(filepath.Join(filepath.Dir(src), "prog"), []byte("#!/bin/sh\ntrue\n"), 0o755)
@@ -254,8 +242,6 @@ func TestProgramTrust(t *testing.T) {
 	}
 }
 
-// What runs is the app's copy: changing the file it was added from changes
-// nothing.
 func TestProgramRunsItsCopy(t *testing.T) {
 	a, _ := enginetest.Fixture(t, nil, nil)
 	src := t.TempDir()
@@ -274,8 +260,6 @@ func TestProgramRunsItsCopy(t *testing.T) {
 	}
 }
 
-// A program doesn't wait in the run queue: it runs while a queued LLM
-// routine holds it.
 func TestProgramSkipsTheQueue(t *testing.T) {
 	gate := make(chan struct{})
 	a, set := enginetest.Fixture(t, map[string]string{"first": "queue"}, map[string]chan struct{}{"first": gate})
@@ -299,8 +283,6 @@ func TestProgramSkipsTheQueue(t *testing.T) {
 	}
 }
 
-// A dry run passes --dry-run to a program that writes, and runs one that
-// doesn't as it is; neither leaves a record.
 func TestProgramDryRun(t *testing.T) {
 	a, _ := enginetest.Fixture(t, nil, nil)
 	enginetest.AddProgram(t, a, "writer", "executable: ./prog\nargs: [--all]\nwrites: true\n", "echo \"args: $*\"\n", true)
@@ -319,8 +301,6 @@ func TestProgramDryRun(t *testing.T) {
 	}
 }
 
-// Kind absent means llm: an LLM routine's record is written as before, with
-// no kind.
 func TestLLMRecordsHaveNoKind(t *testing.T) {
 	a, set := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	if err := <-enginetest.Start(t, a, set, "standup"); err != nil {
@@ -342,9 +322,6 @@ func TestLLMRecordsHaveNoKind(t *testing.T) {
 	}
 }
 
-// What a program writes to $PA_NOTIFY becomes the app's notifications about
-// its run: up to 20, a bad line reported (not failing the run); a dry run
-// records none.
 func TestProgramNotifies(t *testing.T) {
 	a, _ := enginetest.Fixture(t, nil, nil)
 	script := `echo '{"title":"Review requested","body":"acme/app#7","url":"https://github.com/acme/app/pull/7"}' >> "$PA_NOTIFY"

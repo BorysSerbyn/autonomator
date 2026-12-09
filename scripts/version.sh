@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Prints the build version from git tags (vMAJOR.MINOR.PATCH).
-# Exactly on a tag with a clean tree: "1.2.3". Otherwise: "<next-patch>-dev+<sha>[.dirty]".
-# Before the first tag: "0.1.0-dev+<sha>[.dirty]" (the first release is v0.1.0).
 set -euo pipefail
 first=0.1.0
 sha=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)

@@ -1,58 +1,27 @@
 .DEFAULT_GOAL := help
 SHELL := /bin/bash
 
-# ---- Config (override on the command line or in the environment) -----------
-# Another app built on autonomator runs the build targets here from its
-# own Makefile (make -C <this checkout> bundle ...), passing its own INSTALL_SH,
-# GO_DIR, MAIN, TEMPLATES, LOGO, BUNDLE_PREFIX, SOURCE_DIR, BUILD and VERSION.
-#
-# The app's installer. Its NAME, COMMAND and FOLDER name the app here as they
-# do in the binary (autonomator.App) and when installing, so they agree.
 INSTALL_SH    ?= $(CURDIR)/install.sh
-# The app's Windows installer, when it has a Windows version (experimental:
-# docs/Spec/Requirements/Technical/Distribution.md); an app without one makes no Windows package
 INSTALL_PS1   ?= $(dir $(INSTALL_SH))install.ps1
-# The Go module and the main package of the app's CLI
 GO_DIR        ?= $(CURDIR)/core
 MAIN          ?= ./cmd/autono
-# The routine templates the app ships, and its logo (AppIcon.icns, glyph.svg, dot.svg)
 TEMPLATES     ?= $(CURDIR)/templates
 LOGO          ?= $(CURDIR)/autonomator-ui/Resources/Logo
-# The Linux tray's Go module (any app's: its names and icons come from the package)
 TRAY_DIR      ?= $(CURDIR)/autonomator-tray
-# Reverse-DNS prefix of the app's identifiers: the bundle ID is $(BUNDLE_PREFIX).$(CLI),
-# the login items $(BUNDLE_PREFIX).$(CLI).ui and .scheduler, the Keychain service $(BUNDLE_PREFIX).$(CLI)
 BUNDLE_PREFIX ?= dev
 INSTALL_DIR   ?= $(HOME)/Applications
 BIN_DIR       ?= $(HOME)/.local/bin
-# The checkout development builds read templates from (releases use the bundled ones)
 SOURCE_DIR    ?= $(CURDIR)
-# Extra codesign flags (releases: --options runtime --timestamp, for notarization)
 SIGN_FLAGS    ?=
-# CPU architecture of the Linux package (amd64, arm64)
 LINUX_ARCH    ?= amd64
-# The Linux windows app (Fyne, so cgo): built in Docker (docker), or left out
-# of the package (none: the tray opens every window in a terminal)
 LINUX_WINDOWS ?= docker
-# The Windows windows app (Fyne, so cgo): built in Docker with MinGW-w64
-# (docker), taken from a build made elsewhere (a path to its .exe: releases
-# build it on a Windows runner), or left out (none)
 WINDOWS_APP   ?= docker
-# The GitHub API private releases are read from (empty: api.github.com), and
-# the GitHub web address public ones are (empty: github.com)
 RELEASE_API   ?=
 RELEASE_WEB   ?=
 BUILD         ?= $(CURDIR)/build
-# Where each step's time is recorded (scripts/timed.sh): make ci sets it, and
-# scripts/publish.sh; empty: steps say their time, unrecorded
 TIMINGS       ?=
-# The Go tests' race detector (-race; empty: without it)
 RACE          ?= -race
-# Without the race detector's 1 s pause as each instrumented program exits:
-# the tests start their own binary as the CLI many times (remotes over
-# `serve`), each one paused (a minute and more on the core's tests)
 export GORACE ?= atexit_sleep_ms=0
-# The build's version, from git tags (scripts/version.sh)
 ifeq ($(origin VERSION),undefined)
 VERSION       := $(shell scripts/version.sh)
 endif
@@ -67,19 +36,13 @@ BUNDLE_ID := $(BUNDLE_PREFIX).$(CLI)
 APP       := $(INSTALL_DIR)/$(APP_NAME).app
 UI_LABEL  := $(BUNDLE_ID).ui
 SCHED_LABEL := $(BUNDLE_ID).scheduler
-# The Linux login items: the tray's XDG autostart entry and the scheduler's systemd user unit
 LINUX_UI_LABEL := $(CLI)-tray.desktop
 LINUX_SCHED_LABEL := $(CLI)-scheduler.service
 CORE_BIN  := $(BUILD)/$(CLI)
 APP_BUILD := $(BUILD)/$(APP_NAME).app
 DIST      := $(BUILD)/dist
-# autonomator-ui's release build has a build folder of its own: sharing .build
-# with swift test's debug build made every release build after the tests
-# compile from scratch
 UI_SCRATCH := .build-release
-# Where swift build puts autonomator-ui (asked when bundling: it depends on the toolchain)
 UI_BIN     = $(shell cd autonomator-ui && swift build -c release --scratch-path $(UI_SCRATCH) --show-bin-path)/AutonomatorUI
-# The build's values, set in the autonomator package (the binary's names are its autonomator.App)
 AUTONOMATOR := github.com/BorysSerbyn/autonomator/core/autonomator
 COMMON_LDFLAGS := -s -w -X "$(AUTONOMATOR).version=$(VERSION)" -X "$(AUTONOMATOR).sourceDir=$(SOURCE_DIR)" \
              -X "$(AUTONOMATOR).bundlePrefix=$(BUNDLE_PREFIX)" -X "$(AUTONOMATOR).releaseAPI=$(RELEASE_API)" \
@@ -87,7 +50,6 @@ COMMON_LDFLAGS := -s -w -X "$(AUTONOMATOR).version=$(VERSION)" -X "$(AUTONOMATOR
 LDFLAGS   := $(COMMON_LDFLAGS) -X "$(AUTONOMATOR).templatesDir=../Resources/templates"
 LINUX_LDFLAGS := $(COMMON_LDFLAGS) -X "$(AUTONOMATOR).templatesDir=../share/$(FOLDER)/templates"
 
-# What the installer (scripts/install-app.sh) needs to know about the build
 define MACOS_INSTALL_ENV
 OS=macos
 NAME="$(APP_NAME)"
@@ -139,7 +101,6 @@ version: ## Print the build version
 
 build: build-core build-ui ## Build the core and autonomator-ui
 
-# macOS 14 like autonomator-ui, cgo included (the notify plugin's UserNotifications part)
 build-core:
 	@mkdir -p "$(BUILD)"
 	cd "$(GO_DIR)" && MACOSX_DEPLOYMENT_TARGET=14.0 CGO_CFLAGS="-O2 -g -mmacosx-version-min=14.0" go build -trimpath -ldflags '$(LDFLAGS)' -o "$(CORE_BIN)" $(MAIN)
@@ -247,9 +208,6 @@ release: ## Tag a release: make release PART=major|minor|patch
 publish: ## Build, sign, test and publish the release tagged at HEAD (SIGN_IDENTITY or SIGN_P12): see scripts/publish.sh
 	scripts/publish.sh
 
-# make ci's steps, run in parallel (CI_JOBS at a time; each one's output
-# printed whole as it ends: TIMED_HOLD); those using Docker one after
-# another, and the macOS install test after its package
 CI_JOBS ?= $(shell sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)
 CI_STEPS := ci-test-core ci-test-tray ci-test-windows ci-test-relay ci-test-ui ci-lint ci-cross-core ci-cross-tray ci-relay-package \
   ci-shellcheck ci-test-install-app ci-test-build-linux-windows ci-package-linux \

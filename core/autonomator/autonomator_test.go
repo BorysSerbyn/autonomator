@@ -32,8 +32,6 @@ func TestValidate(t *testing.T) {
 	}
 }
 
-// The app's values become the build's, and what the build set at link time
-// goes over them.
 func TestApply(t *testing.T) {
 	saved := []*string{&product.Name, &product.Command, &product.Folder, &product.BundlePrefix, &product.ReleaseRepo, &product.BugReports,
 		&product.TeamID, &product.Version, &product.SourceDir, &product.TemplatesDir, &product.ReleaseAPI, &product.ReleaseWeb,
@@ -58,7 +56,6 @@ func TestApply(t *testing.T) {
 	if got != want {
 		t.Fatalf("got %s, want %s", got, want)
 	}
-	// Releases are private unless the app says they're public.
 	if product.PublicReleases {
 		t.Fatal("an app's releases are public by default")
 	}
@@ -68,7 +65,6 @@ func TestApply(t *testing.T) {
 	if !product.PublicReleases || product.ReleaseWeb != "http://releases.test" {
 		t.Fatalf("public app: %v %s", product.PublicReleases, product.ReleaseWeb)
 	}
-	// Bug reports go where the app says, and nowhere when it says nothing.
 	if product.BugReports != "" {
 		t.Fatalf("an app takes bug reports by default: %s", product.BugReports)
 	}
@@ -83,7 +79,6 @@ func TestApply(t *testing.T) {
 	}
 }
 
-// An app checks its templates with CheckTemplates: a missing folder has none.
 func TestCheckTemplates(t *testing.T) {
 	if err := CheckTemplates(t.TempDir()); err != nil {
 		t.Fatal(err)

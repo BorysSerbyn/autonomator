@@ -8,8 +8,6 @@ import (
 	"time"
 )
 
-// Declared permissions are known ones, sorted, each once; anything else is
-// refused, naming the ones there are.
 func TestCheck(t *testing.T) {
 	got, err := Check("program.yaml", []string{"notifications", "input-monitoring", "notifications"})
 	if err != nil || !slices.Equal(got, []string{"input-monitoring", "notifications"}) {
@@ -27,8 +25,6 @@ func TestCheck(t *testing.T) {
 	}
 }
 
-// Nothing recorded reads as not checked, never as granted; what's recorded
-// reads back, and recording keeps the requests taken.
 func TestState(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "permissions.json")
 	s, err := Load(path)

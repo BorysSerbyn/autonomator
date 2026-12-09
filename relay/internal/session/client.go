@@ -1,5 +1,3 @@
-// Package session is the relay's read-only session with a core's serve, and
-// the link that keeps one open.
 package session
 
 import (
@@ -14,10 +12,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/relay/internal/wire"
 )
 
-// ErrUnreachable is a session that couldn't be had, or ended.
 var ErrUnreachable = errors.New("can't be reached")
 
-// IncompatibleError is a core on another protocol, or on an OS that can't be a remote.
 type IncompatibleError struct {
 	Hello  wire.Hello
 	Reason string
@@ -25,8 +21,6 @@ type IncompatibleError struct {
 
 func (e *IncompatibleError) Error() string { return e.Reason }
 
-// NotReadOnlyError is a core whose key for the relay isn't restricted to
-// serve --read-only: no serve answered (Hello is nil), or one that could do more.
 type NotReadOnlyError struct {
 	Hello *wire.Hello
 }
@@ -37,7 +31,6 @@ func (e *NotReadOnlyError) Error() string {
 
 var helloTimeout = 20 * time.Second
 
-// Client is a session with a core's serve.
 type Client struct {
 	Hello   wire.Hello
 	conn    *wire.Conn
@@ -49,8 +42,6 @@ type Client struct {
 	err     error
 }
 
-// Dial opens a session, refusing one that isn't read-only or speaks another
-// protocol; onMessage gets what the core sends unasked.
 func Dial(ctx context.Context, t Transport, onMessage func(wire.Message)) (*Client, error) {
 	stream, err := t.Dial()
 	if err != nil {
@@ -70,7 +61,6 @@ func Dial(ctx context.Context, t Transport, onMessage func(wire.Message)) (*Clie
 		closed := stream.Close()
 		switch {
 		case errors.Is(err, io.EOF) && closed == nil && ctx.Err() == nil:
-			// The command the relay asks for does nothing: only a forced command serves.
 			return nil, &NotReadOnlyError{}
 		case ctx.Err() != nil:
 			return nil, ctx.Err()
@@ -134,7 +124,6 @@ func (c *Client) read(onMessage func(wire.Message)) {
 	close(c.done)
 }
 
-// Do runs a read-only command on the core and decodes its output into out.
 func (c *Client) Do(ctx context.Context, command string, args map[string]any, out any) error {
 	answer := make(chan wire.Response, 1)
 	c.mu.Lock()
@@ -165,15 +154,12 @@ func (c *Client) Do(ctx context.Context, command string, args map[string]any, ou
 	}
 }
 
-// Done is closed when the session ends.
 func (c *Client) Done() <-chan struct{} { return c.done }
 
-// Err is why the session ended.
 func (c *Client) Err() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.err
 }
 
-// Close ends the session.
 func (c *Client) Close() error { return c.stream.Close() }

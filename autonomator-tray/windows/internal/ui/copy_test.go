@@ -10,11 +10,8 @@ import (
 	"fyne.io/fyne/v2/widget"
 )
 
-// No test's copy button resets on a timer of its own: one firing during a
-// later test would race with it.
 func init() { afterCopied = func(func()) {} }
 
-// A copy button copies its text, and shows a tick for a moment after.
 func TestCopyButtonCopies(t *testing.T) {
 	test.NewTempApp(t)
 	var got []string
@@ -38,7 +35,6 @@ func TestCopyButtonCopies(t *testing.T) {
 	}
 }
 
-// clipboard records what's copied for the rest of the test.
 func clipboard(t *testing.T) *[]string {
 	t.Helper()
 	var got []string
@@ -48,7 +44,6 @@ func clipboard(t *testing.T) *[]string {
 	return &got
 }
 
-// copyButtons are content's copy buttons (showing their tick or not).
 func copyButtons(content fyne.CanvasObject) []*widget.Button {
 	var out []*widget.Button
 	for _, b := range all[*widget.Button](content) {
@@ -59,7 +54,6 @@ func copyButtons(content fyne.CanvasObject) []*widget.Button {
 	return out
 }
 
-// canSelect is whether content shows s in a label that can be selected.
 func canSelect(content fyne.CanvasObject, s string) bool {
 	for _, l := range all[*widget.Label](content) {
 		if l.Text == s && l.Selectable {
@@ -69,7 +63,6 @@ func canSelect(content fyne.CanvasObject, s string) bool {
 	return false
 }
 
-// mustCopy taps each copy button until one copies s.
 func mustCopy(t *testing.T, content fyne.CanvasObject, s string) {
 	t.Helper()
 	got := clipboard(t)
@@ -82,8 +75,6 @@ func mustCopy(t *testing.T, content fyne.CanvasObject, s string) {
 	t.Errorf("no copy button copies %q (copied %q)", s, *got)
 }
 
-// A menu's items copy their texts; an empty one has no item, and nothing
-// to copy, no menu.
 func TestCopyMenuCopiesEachText(t *testing.T) {
 	got := clipboard(t)
 	m := copyMenu([]copyItem{{"Copy Status", "Failing"}, {"Copy Reason", ""}, {"Copy Error", "exit 1"}})
@@ -99,8 +90,6 @@ func TestCopyMenuCopiesEachText(t *testing.T) {
 	}
 }
 
-// A hook's and a watcher's rows: a right-click copies the hook's summary and
-// last run's reason, and why the watcher is failing.
 func TestListRowsCopyTheirStatus(t *testing.T) {
 	w := window(t)
 	got := clipboard(t)
@@ -129,8 +118,6 @@ func TestListRowsCopyTheirStatus(t *testing.T) {
 	}
 }
 
-// A hook's status: why its watcher is failing and its last run's reason
-// can be selected, and copied with a button.
 func TestAHooksStatusIsCopyable(t *testing.T) {
 	h, _, _ := newHookFor(t, "open-meet", openMeetReplies)
 	c := h.Content()
@@ -143,8 +130,6 @@ func TestAHooksStatusIsCopyable(t *testing.T) {
 	mustCopy(t, c, "Opened Meet")
 }
 
-// A watcher's error, a routine's problem and a banner's message can be
-// selected, and copied with a button.
 func TestErrorsAndBannersAreCopyable(t *testing.T) {
 	test.NewTempApp(t)
 	for _, o := range []fyne.CanvasObject{errorRow("it isn't trusted"), banner("Couldn't read setup", "it isn't trusted")} {
@@ -155,8 +140,6 @@ func TestErrorsAndBannersAreCopyable(t *testing.T) {
 	}
 }
 
-// A setup step's status: a right-click on its row copies it, whether the
-// row opens (a disclosure) or holds its button.
 func TestSetupStepsCopyTheirStatus(t *testing.T) {
 	s, _, _ := newSetupFor(t, map[string]string{
 		"setup --json":                     "@setup-signin.json",

@@ -11,8 +11,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// argsEnv makes this test binary write its arguments (JSON) to the file it
-// names, and exit: a command to run through cmd and PowerShell.
 const argsEnv = "PWSH_TEST_ARGS_TO"
 
 func TestMain(m *testing.M) {
@@ -24,10 +22,6 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// On Windows itself: a command whose path has what cmd reads as its own
-// (& ( ) ^ and spaces, as a profile may), run as the tray opens a screen in
-// a terminal (cmd's start, then PowerShell with the command encoded), gets
-// its arguments as they were.
 func TestCallThroughCmd(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "Tom & Jerry (x) ^1")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -44,8 +38,6 @@ func TestCallThroughCmd(t *testing.T) {
 	out := filepath.Join(dir, "args.json")
 	args := []string{"routines", "show", "a&b", "it’s"}
 	cmd := exec.Command("cmd.exe")
-	// As the tray's terminal, but waiting here (/b /wait) and leaving
-	// PowerShell when the command ends (no -NoExit).
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		CmdLine:       `cmd.exe /d /c start "" /b /wait powershell.exe -NoProfile -NonInteractive -EncodedCommand ` + Encode(Call(append([]string{exe}, args...))),
 		CreationFlags: windows.CREATE_NO_WINDOW,

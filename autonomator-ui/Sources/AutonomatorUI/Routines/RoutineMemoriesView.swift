@@ -1,7 +1,6 @@
 import AutonomatorUICore
 import SwiftUI
 
-/// What a window with memories has: an LLM routine's and an LLM hook's.
 @MainActor
 protocol MemoriesModel: ObservableObject {
     var name: String { get }
@@ -11,8 +10,6 @@ protocol MemoriesModel: ObservableObject {
     func removeMemory(_ id: String)
 }
 
-/// The routine's (or LLM hook's) own memories: what its runs are given to
-/// remember. Only the user adds and removes them here; runs only read them.
 struct RoutineMemoriesView<Model: MemoriesModel>: View {
     @ObservedObject var model: Model
     @State private var text = ""
@@ -81,7 +78,6 @@ struct RoutineMemoriesView<Model: MemoriesModel>: View {
     }
 }
 
-/// One memory, with a button to forget it.
 struct MemoryRow: View {
     let memory: Memory
     let remove: () -> Void

@@ -12,35 +12,24 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 )
 
-// bugReporter is Export Logs… and Report a Bug… for a routine or a hook,
-// at the foot of its Overview. Export Logs… has the core write the logs zip
-// (`logs`), then opens its folder and says what's in it; Report a Bug… asks
-// what happened and has the core open the issue, filled in, on GitHub
-// (`report`): the reporter submits it from their own account. Both the
-// browser and the file manager are opened by the core for a report.
 type bugReporter struct {
-	cli   cli.CLI
-	win   fyne.Window
-	async Async
-	name  string
-	hook  bool
-	// redraw draws the window again; fail shows why export failed, as the
-	// window's other controls do ("": clears it).
-	redraw func()
-	fail   func(string)
-	// openURL opens the logs' folder in the file manager.
+	cli     cli.CLI
+	win     fyne.Window
+	async   Async
+	name    string
+	hook    bool
+	redraw  func()
+	fail    func(string)
 	openURL func(string) error
 
 	exporting bool
-	// report is Report a Bug…'s dialog while it's open.
-	report *reportDialog
+	report    *reportDialog
 }
 
 func newBugReporter(c cli.CLI, win fyne.Window, async Async, name string, hook bool, redraw func(), fail func(string)) *bugReporter {
 	return &bugReporter{cli: c, win: win, async: async, name: name, hook: hook, redraw: redraw, fail: fail, openURL: openURL}
 }
 
-// noun is what it reports on.
 func (b *bugReporter) noun() string {
 	if b.hook {
 		return "hook"
@@ -48,7 +37,6 @@ func (b *bugReporter) noun() string {
 	return "routine"
 }
 
-// view is its two buttons.
 func (b *bugReporter) view(can func(string) bool) fyne.CanvasObject {
 	export := offer(widget.NewButton("Export Logs…", b.exportLogs), can("logs"))
 	if b.exporting {
@@ -60,8 +48,6 @@ func (b *bugReporter) view(can func(string) bool) fyne.CanvasObject {
 	return right(export, report)
 }
 
-// exportLogs is Export Logs…: the zip is written, its folder opened, and
-// what's in it shown.
 func (b *bugReporter) exportLogs() {
 	b.exporting = true
 	b.redraw()
@@ -80,13 +66,10 @@ func (b *bugReporter) exportLogs() {
 	})
 }
 
-// folderURL is the address of the folder a file is in.
 func folderURL(path string) string {
 	return (&url.URL{Scheme: "file", Path: filepath.Dir(path)}).String()
 }
 
-// exportedView is what an export wrote, and that it's to be read before
-// it's shared; openErr is why its folder didn't open.
 func (b *bugReporter) exportedView(out cli.LogsOutput, openErr error) fyne.CanvasObject {
 	where := secondary("Saved in its folder, now open in your file manager:")
 	box := container.NewVBox()
@@ -109,16 +92,11 @@ func (b *bugReporter) showExported(out cli.LogsOutput, openErr error) {
 	dialog.NewCustom("Logs Exported", "Done", b.exportedView(out, openErr), b.win).Show()
 }
 
-// startReport is Report a Bug…: its dialog.
 func (b *bugReporter) startReport() {
 	b.report = newReportDialog(b)
 	b.report.d.Show()
 }
 
-// reportDialog is Report a Bug…'s dialog: a title, what happened, whether
-// to attach the logs, and Open on GitHub; why it failed shows in it. Once
-// the core has opened the issue it closes, unless there's something left
-// to do: drag the logs onto the issue, or open it (the browser didn't).
 type reportDialog struct {
 	b      *bugReporter
 	title  *widget.Entry
@@ -127,8 +105,7 @@ type reportDialog struct {
 
 	sending bool
 	err     string
-	// result is the issue the core filled in, while what's left to do shows.
-	result *cli.ReportOutput
+	result  *cli.ReportOutput
 
 	body *fyne.Container
 	d    *dialog.CustomDialog
@@ -151,7 +128,6 @@ func newReportDialog(b *bugReporter) *reportDialog {
 	return r
 }
 
-// render shows the dialog's state: its form, or what's left to do.
 func (r *reportDialog) render() {
 	if r.result != nil {
 		r.body.Objects = r.doneView()
@@ -192,8 +168,6 @@ func (r *reportDialog) render() {
 	r.d.SetButtons([]fyne.CanvasObject{cancel, open})
 }
 
-// doneView is what's left once the core opened the issue: open it, if the
-// browser didn't; drag the logs onto it.
 func (r *reportDialog) doneView() []fyne.CanvasObject {
 	res := r.result
 	var objects []fyne.CanvasObject
@@ -213,7 +187,6 @@ func (r *reportDialog) doneView() []fyne.CanvasObject {
 	return objects
 }
 
-// send is Open on GitHub: the core fills in the issue and opens it.
 func (r *reportDialog) send() {
 	r.sending, r.err = true, ""
 	r.render()

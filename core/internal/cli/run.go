@@ -68,16 +68,10 @@ func newRunCmd() *cobra.Command {
 	return cmd
 }
 
-// RunOutput is `run --json`: how the run went. An LLM routine's is the
-// agent's result, its fields at the top level as they've always been; a
-// program's has kind program and its program section instead, and none of
-// the agent's fields.
 type RunOutput struct {
 	*llm.Result
-	// Kind is program for a program; absent for an LLM routine (llm).
-	Kind string `json:"kind,omitempty" jsonschema:"enum=llm,enum=program"`
-	// Program is a program's run: its exit code, summary and output.
-	Program *programs.Execution `json:"program,omitempty"`
+	Kind    string              `json:"kind,omitempty" jsonschema:"enum=llm,enum=program" desc:"Kind is program for a program; absent for an LLM routine (llm)."`
+	Program *programs.Execution `json:"program,omitempty" desc:"Program is a program's run: its exit code, summary and output."`
 	Started *StartOutput        `json:"started,omitempty"`
 }
 
@@ -122,6 +116,4 @@ func printResult(cmd *cobra.Command, o RunOutput) {
 	fmt.Fprintln(cmd.ErrOrStderr(), "\n["+res.Summary()+"]")
 }
 
-// JSONSchemaExtend makes none of the agent's fields required: they're there
-// only for an LLM routine's run.
 func (RunOutput) JSONSchemaExtend(s *jsonschema.Schema) { s.Required = nil }

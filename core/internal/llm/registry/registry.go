@@ -1,5 +1,3 @@
-// Package registry is the model backends by llm.backend value: adding one
-// is an entry here plus its value in the setting's enum (a test checks).
 package registry
 
 import (
@@ -21,7 +19,6 @@ var backends = map[string]func(llm.Env) llm.Backend{
 	llm.NoBackend:   llm.NewNone,
 }
 
-// Names are the backends' llm.backend values, sorted.
 func Names() []string {
 	out := make([]string, 0, len(backends))
 	for name := range backends {
@@ -31,7 +28,6 @@ func Names() []string {
 	return out
 }
 
-// Get is the backend named name, on e.
 func Get(name string, e llm.Env) (llm.Backend, bool) {
 	newBackend, ok := backends[name]
 	if !ok {
@@ -40,7 +36,6 @@ func Get(name string, e llm.Env) (llm.Backend, bool) {
 	return newBackend(e), true
 }
 
-// All are the backends, on e, in Names' order.
 func All(e llm.Env) []llm.Backend {
 	out := []llm.Backend{}
 	for _, name := range Names() {
@@ -49,7 +44,6 @@ func All(e llm.Env) []llm.Backend {
 	return out
 }
 
-// Select is the backend the llm.backend setting chooses, on e.
 func Select(e llm.Env) (llm.Backend, error) {
 	vals, err := e.Settings()
 	if err != nil {
@@ -63,15 +57,11 @@ func Select(e llm.Env) (llm.Backend, error) {
 	return b, nil
 }
 
-// Connected is an agent CLI that has the app's MCP server, by its
-// backend's name; Already is true when it had it.
 type Connected struct {
 	Name, CLI, Note string
 	Already         bool
 }
 
-// ConnectMCP gives every agent CLI installed the app's MCP server, run by
-// command.
 func ConnectMCP(ctx context.Context, e llm.Env, command []string) ([]Connected, error) {
 	out := []Connected{}
 	var errs []error
@@ -96,7 +86,6 @@ func ConnectMCP(ctx context.Context, e llm.Env, command []string) ([]Connected, 
 	return out, nil
 }
 
-// ReplaceForTests makes name's backend newBackend's until undo.
 func ReplaceForTests(name string, newBackend func(llm.Env) llm.Backend) (undo func()) {
 	orig, had := backends[name]
 	backends[name] = newBackend

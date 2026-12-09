@@ -1,12 +1,3 @@
-// trayicons makes the tray's icons from an app's logo when the app is
-// packaged, so the tray only loads PNGs: each frame of the status icon (the
-// glyph with its dot in each light, and dimmed for pulsing) and the app's
-// icon for its notifications.
-//
-// Usage: trayicons <logo-dir> <out-dir>
-//
-// The logo folder is the one the macOS app is bundled from: glyph.svg and
-// dot.svg (one-colour shapes, drawn over each other), and AppIcon.icns.
 package main
 
 import (
@@ -30,20 +21,15 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/winshell"
 )
 
-// The icons' sizes: the tray's frames (the desktop scales them to its
-// panel), and the app's icon in notifications.
 const (
 	frameSize = 48
 	appSize   = 256
 )
 
-// glyphColour is the glyph's: light, for the dark panels most desktops
-// have, with a dark rim (rimAlpha) that keeps it legible on a light one.
 var glyphColour = color.NRGBA{R: 0xF2, G: 0xF2, B: 0xF2, A: 0xFF}
 
 const rimAlpha = 0x70
 
-// lights are the dot's colours, as the routines' dots.
 var lights = map[tray.Light]string{tray.Green: "ok", tray.Yellow: "attention", tray.Red: "error", tray.Grey: "none"}
 
 func main() {
@@ -86,7 +72,6 @@ func run(logo, out string) error {
 	if err := writePNG(filepath.Join(out, "app.png"), icon); err != nil {
 		return err
 	}
-	// And as an .ico, for Windows' Start menu shortcut.
 	b, err := os.ReadFile(filepath.Join(out, "app.png"))
 	if err != nil {
 		return err
@@ -98,7 +83,6 @@ func run(logo, out string) error {
 	return os.WriteFile(filepath.Join(out, "app.ico"), ico, 0o644)
 }
 
-// mask renders a one-colour SVG at size×size: its alpha is the shape.
 func mask(path string, size int) (*image.Alpha, error) {
 	icon, err := oksvg.ReadIcon(path, oksvg.StrictErrorMode)
 	if err != nil {
@@ -114,8 +98,6 @@ func mask(path string, size int) (*image.Alpha, error) {
 	return a, nil
 }
 
-// frame is one status icon: a rim around both shapes, the glyph over it,
-// and the dot in its light (at dotAlpha) on top.
 func frame(glyph, dot *image.Alpha, dotColour color.NRGBA, dotAlpha float64) *image.NRGBA {
 	b := glyph.Bounds()
 	img := image.NewNRGBA(b)
@@ -129,8 +111,6 @@ func frame(glyph, dot *image.Alpha, dotColour color.NRGBA, dotAlpha float64) *im
 	for i := range dim.Pix {
 		dim.Pix[i] = uint8(float64(dot.Pix[i]) * dotAlpha)
 	}
-	// The dot fades to the panel (its rim stays), as autonomator-ui's does:
-	// clear what's under it first.
 	for i, m := range dot.Pix {
 		keep := 255 - uint32(m)
 		img.Pix[i*4+3] = uint8(uint32(img.Pix[i*4+3]) * keep / 255)
@@ -139,7 +119,6 @@ func frame(glyph, dot *image.Alpha, dotColour color.NRGBA, dotAlpha float64) *im
 	return img
 }
 
-// dilate grows a shape by a pixel each way: its rim.
 func dilate(a *image.Alpha) *image.Alpha {
 	b := a.Bounds()
 	out := image.NewAlpha(b)
@@ -159,8 +138,6 @@ func dilate(a *image.Alpha) *image.Alpha {
 	return out
 }
 
-// appIcon is the app's icon at appSize, from the PNGs in its .icns: the
-// smallest at least appSize, scaled down.
 func appIcon(path string) (image.Image, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {

@@ -1,5 +1,3 @@
-// Package examples holds the ways to run the relay; its test checks the
-// confinement each one promises.
 package examples
 
 import (

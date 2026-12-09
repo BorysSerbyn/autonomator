@@ -10,14 +10,12 @@ import (
 	"fyne.io/fyne/v2/widget"
 )
 
-// with is replies and more.
 func with(replies map[string]string, more map[string]string) map[string]string {
 	out := maps.Clone(replies)
 	maps.Copy(out, more)
 	return out
 }
 
-// shownDialog is the dialog a window shows (nil: none).
 func shownDialog(w fyne.Window) fyne.CanvasObject {
 	return w.Canvas().Overlays().Top()
 }
@@ -25,8 +23,6 @@ func shownDialog(w fyne.Window) fyne.CanvasObject {
 const standupLogs = `{"path":"/home/me/.acme/reports/standup-logs-2026-11-21T120000.zip","name":"standup",
 	"runs":["standup/2026-11-21T092001","standup/2026-11-20T092001"],"files":[{"name":"about.txt","bytes":300}]}`
 
-// Export Logs… has the core write the zip, opens its folder (never in a
-// test: openURL is a stand-in) and says what's in it.
 func TestExportLogs(t *testing.T) {
 	r, f, _ := newRoutineFor(t, "standup", with(standupReplies, map[string]string{"routines logs standup --json": standupLogs}))
 	var opened []string
@@ -47,14 +43,11 @@ func TestExportLogs(t *testing.T) {
 		t.Fatal("the dialog stayed")
 	}
 
-	// Its folder not opening is said in it; the path is still shown.
 	r.bugs.openURL = func(string) error { return errors.New("no file manager") }
 	test.Tap(button(t, r.Content(), "Export Logs…"))
 	mustShow(t, shownDialog(r.win), "Couldn't open its folder: no file manager", "Saved here:", "standup-logs-")
 }
 
-// Why export failed shows where the window's other controls' errors do,
-// with no dialog.
 func TestExportLogsFailing(t *testing.T) {
 	h, f, _ := newHookFor(t, "open-meet", with(openMeetReplies, map[string]string{"hooks logs open-meet --json": "!no runs of open-meet, and no hook by that name"}))
 	h.bugs.openURL = func(string) error { t.Fatal("opened a folder"); return nil }
@@ -66,7 +59,6 @@ func TestExportLogsFailing(t *testing.T) {
 	}
 }
 
-// reportForm opens Report a Bug… and is its dialog, its entries and check.
 func reportForm(t *testing.T, content fyne.CanvasObject, win fyne.Window) (fyne.CanvasObject, []*widget.Entry, *widget.Check) {
 	t.Helper()
 	test.Tap(button(t, content, "Report a Bug…"))
@@ -82,9 +74,6 @@ func reportForm(t *testing.T, content fyne.CanvasObject, win fyne.Window) (fyne.
 	return d, entries, checks[0]
 }
 
-// Report a Bug…: a title, what happened, Attach logs (off, and saying what
-// the logs hold when on); Open on GitHub has the core open the issue; then
-// what's left: drag the logs onto it.
 func TestReportABug(t *testing.T) {
 	report := `{"repo":"acme/auto","url":"https://github.com/acme/auto/issues/new?title=x","title":"Posts twice","body":"b",
 		"logs":{"path":"/home/me/.acme/reports/standup-logs-2026-11-21T120000.zip","name":"standup","runs":[],"files":[]},"opened":true}`
@@ -110,8 +99,6 @@ func TestReportABug(t *testing.T) {
 	}
 }
 
-// Without logs, once the issue is open the dialog closes; when the browser
-// didn't open, it's a link.
 func TestReportABugWithoutLogs(t *testing.T) {
 	h, f, _ := newHookFor(t, "open-meet", with(openMeetReplies, map[string]string{
 		"hooks report open-meet --title= --description= --json": `{"repo":"acme/auto","url":"https://github.com/acme/auto/issues/new","title":"open-meet: ","body":"b","opened":true}`}))
@@ -136,8 +123,6 @@ func TestReportABugWithoutLogs(t *testing.T) {
 	}
 }
 
-// Why a report failed shows in its dialog, as the core says it, and the
-// form stays to try again.
 func TestReportABugFailing(t *testing.T) {
 	refused := "Acme takes no bug reports (its build names nowhere to send them): export the logs with `acme-auto routines logs standup` and send them to whoever maintains it"
 	r, _, _ := newRoutineFor(t, "standup", with(standupReplies, map[string]string{

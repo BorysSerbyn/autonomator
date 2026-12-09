@@ -1,4 +1,3 @@
-// Package cli is autono-relay's commands.
 package cli
 
 import (
@@ -15,20 +14,16 @@ import (
 	"github.com/BorysSerbyn/autonomator/relay/internal/session"
 )
 
-// App is autono-relay, run with its arguments.
 type App struct {
 	Stdin          io.Reader
 	Stdout, Stderr io.Writer
 	Version        string
 	Paths          config.Paths
-	// Transport reaches a core: the system's ssh, but for tests.
-	Transport func(config.Paths, config.Remote) session.Transport
-	// Releases is the repository's page whose releases serve checks for a newer relay (none when empty).
-	Releases string
-	in       *bufio.Reader
+	Transport      func(config.Paths, config.Remote) session.Transport
+	Releases       string
+	in             *bufio.Reader
 }
 
-// SSH is the transport through the system's ssh, with the relay's own key and known_hosts.
 func SSH(p config.Paths, r config.Remote) session.Transport {
 	return session.SSH{Key: p.Key(), KnownHosts: p.KnownHosts(), Destination: r.Destination}
 }
@@ -68,7 +63,6 @@ func (a *App) commands() []command {
 	}
 }
 
-// Run runs a command, returning its exit code.
 func (a *App) Run(ctx context.Context, args []string) int {
 	err := a.run(ctx, args)
 	switch {

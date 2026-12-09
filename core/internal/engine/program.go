@@ -22,12 +22,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-// A program: a routine that runs an executable instead of a model. This file
-// is its side of a Hook (its action). It has no tools to allowlist and no writes to
-// intercept: trust by checksum is its guard, and what runs is the app's own
-// copy of what was trusted.
-
-// program is a program as the engine runs it: a program, or a hook's action.
 type program struct {
 	p programs.Program
 }
@@ -52,11 +46,8 @@ func (p *program) config(_ *App, _ settings.Values, data string, c *RunConfig) e
 	return nil
 }
 
-// SecretKey is the secret-store key of a program's, a program hook's or a
-// watcher's (kind) secret: its own, namespaced by kind and name.
 func SecretKey(kind, name, secret string) string { return kind + "/" + name + "/" + secret }
 
-// programSecret is a program's, hook's or watcher's secret, for its sign-in.
 func programSecret(kind, name string, s programs.Secret) signin.Secret {
 	label := s.Prompt
 	if label == "" {
@@ -65,12 +56,8 @@ func programSecret(kind, name string, s programs.Secret) signin.Secret {
 	return signin.Secret{Key: SecretKey(kind, name, s.Name), Label: label}
 }
 
-// problems: none it can have that its file being loaded doesn't rule out (a
-// secret that isn't stored is a sign-in, as an LLM routine's server's is:
-// see check).
 func (p *program) problems(*App) []Problem { return nil }
 
-// check: a secret it declares that isn't stored, or can't be read.
 func (p *program) check(_ context.Context, a *App, rd *Readiness) {
 	for _, s := range p.p.Secrets {
 		switch _, stored, err := signin.Stored(a.Plugins.Secrets, programSecret(p.p.Kind, p.p.Name, s)); {
@@ -82,7 +69,6 @@ func (p *program) check(_ context.Context, a *App, rd *Readiness) {
 	}
 }
 
-// needs: what its file declares.
 func (p *program) needs(*App) []need {
 	return needsOf(p.p.Permissions, PermissionSource{p.p.Kind, p.p.Name})
 }
@@ -94,8 +80,6 @@ func (p *program) reaches(*App) []string {
 	return []string{p.p.Name}
 }
 
-// approval: its executable and description file by checksum, and what the
-// file declares.
 func (p *program) approval(*App) (trust.Approval, error) {
 	sum, err := programs.Checksum(p.p.Executable)
 	if err != nil {
@@ -108,10 +92,6 @@ func (p *program) approval(*App) (trust.Approval, error) {
 	return trust.Approval{Program: tp, Permissions: p.p.Permissions}, nil
 }
 
-// run runs the app's copy of the executable, checked against what was
-// trusted right before it starts, with its own environment: a fixed PATH,
-// HOME, its secrets and what the run is for, in its data folder. On a dry
-// run, one that writes gets --dry-run.
 func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
 	res := &RunResult{Kind: KindProgram}
 	trusted, _, err := a.TrustStore().Load()
@@ -165,7 +145,6 @@ func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, e
 	}
 	out, err := programs.Exec(ctx, inv)
 	if err != nil && ctx.Err() == nil && !p.p.Writes && slept(rc.started) {
-		// The computer slept mid-run; one that changes nothing can run again.
 		logTo(rc.log, "the computer slept during the run (%v); running it again", err)
 		out, err = programs.Exec(ctx, inv)
 	}
@@ -181,10 +160,8 @@ func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, e
 	return res, err
 }
 
-// NotifyLimit is how many notifications one run of a program may ask for.
 const NotifyLimit = 20
 
-// programNotice is a line of $PA_NOTIFY.
 type programNotice struct {
 	Title       string `json:"title"`
 	Body        string `json:"body"`
@@ -193,10 +170,6 @@ type programNotice struct {
 	Acknowledge bool   `json:"acknowledge"`
 }
 
-// notify makes the app's notifications of the lines the run wrote to
-// $PA_NOTIFY, about the run, up to NotifyLimit (none on a dry run). It
-// returns the titles notified and what was wrong; nothing here fails the
-// run, and what was wrong is in its log too.
 func (p *program) notify(a *App, rc runContext, lines []string) (notified, problems []string) {
 	dropped := 0
 	for i, line := range lines {
@@ -233,8 +206,6 @@ func (p *program) notify(a *App, rc runContext, lines []string) (notified, probl
 	return notified, problems
 }
 
-// eventFile writes the event a hook's program runs for (one: a program hook
-// doesn't batch) to a private temporary file, for its stdin.
 func eventFile(occ occurrence.Occurrence) (string, error) {
 	evs := hooks.EventsOf(occ)
 	if len(evs) == 0 {

@@ -7,43 +7,27 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 )
 
-// How often Updates asks: where updates stand (no network: the scheduler
-// checks every hour), and what an update installing is doing.
-// ProgressFailures is how many asks for the progress may fail in a row
-// before it's no longer followed (the CLI can't say: a broken config).
 var (
 	StatusEvery      = time.Minute
 	ProgressEvery    = 2 * time.Second
 	ProgressFailures = 30
 )
 
-// Updates are updates as the core reports them, as autonomator-ui's: where
-// they stand (`update status`) on launch, every StatusEvery and when the
-// menu opens; while one installs, what it's doing (`update progress`,
-// every ProgressEvery). The menu's Manage Updates… line says when one is
-// available or installing, and opens the Manage Updates window, which
-// checks, installs and turns automatic updates on and off. Whether one is
-// available or installing is the core's answer, never guessed here.
 type Updates struct {
-	cli cli.CLI
-	// changed says the menu item changed.
+	cli     cli.CLI
 	changed func()
 
-	mu sync.Mutex
-	// status is what the core last said (`update status`).
-	status *cli.UpdateStatus
-	// progress is the update installing (or the one that last ended), while it's followed.
+	mu        sync.Mutex
+	status    *cli.UpdateStatus
 	progress  *cli.UpdateProgress
 	following bool
 	asking    bool
 }
 
-// NewUpdates asks c about updates.
 func NewUpdates(c cli.CLI, changed func()) *Updates {
 	return &Updates{cli: c, changed: changed}
 }
 
-// Start asks now and every StatusEvery, until stop is closed.
 func (u *Updates) Start(stop <-chan struct{}) {
 	go func() {
 		t := time.NewTicker(StatusEvery)
@@ -66,8 +50,6 @@ func (u *Updates) installing() bool {
 	return u.status != nil && u.status.Installing
 }
 
-// MenuItem is the menu's Manage Updates… line: it says when an update is
-// installing or available, and opens the Manage Updates window.
 func (u *Updates) MenuItem() MenuItem {
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -92,11 +74,8 @@ func (u *Updates) MenuItem() MenuItem {
 	return MenuItem{Text: text, Action: Action{Kind: ShowWindow, Window: Window{Kind: UpdatesWindow}}}
 }
 
-// MenuOpened asks again.
 func (u *Updates) MenuOpened() { go u.Refresh() }
 
-// Refresh asks the core where updates stand; while one installs, it's
-// followed.
 func (u *Updates) Refresh() {
 	u.mu.Lock()
 	if u.asking {
@@ -123,9 +102,6 @@ func (u *Updates) Refresh() {
 	u.changed()
 }
 
-// follow asks the core what the update is doing every ProgressEvery, until
-// it says it's over, or it can't say for ProgressFailures asks in a row;
-// then asks where updates stand again.
 func (u *Updates) follow() {
 	for failures := 0; failures < ProgressFailures; {
 		p, err := u.cli.UpdateProgress()

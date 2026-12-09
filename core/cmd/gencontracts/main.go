@@ -1,5 +1,3 @@
-// Command gencontracts writes the generated CLI contract into a directory
-// (normally ../contracts). See internal/contract.
 package main
 
 import (

@@ -9,7 +9,6 @@ import (
 	"time"
 )
 
-// clock is a settable now.
 type clock struct {
 	mu sync.Mutex
 	t  time.Time
@@ -27,9 +26,6 @@ func (c *clock) set(t time.Time) {
 	c.mu.Unlock()
 }
 
-// Each status shows at once and asks for notifications (a run's end
-// changes it); what didn't change isn't set again; a status past its
-// validUntil goes red on the next refresh.
 func TestAStatusShowsAndDelivers(t *testing.T) {
 	f := newFakeCLI(t)
 	f.answer("notifications list --pending --json", pending)
@@ -44,7 +40,7 @@ func TestAStatusShowsAndDelivers(t *testing.T) {
 	}
 	eventually(t, "the notifications", func() bool { return n.count() == 2 })
 
-	tr.render() // nothing changed
+	tr.render()
 	if _, _, icons, menus := v.last(); icons != 1 || menus != 1 {
 		t.Fatalf("set again: %d icons, %d menus", icons, menus)
 	}
@@ -54,14 +50,12 @@ func TestAStatusShowsAndDelivers(t *testing.T) {
 	if frame != (Frame{Light: Red}) || menu[1].Text != "Not responding" {
 		t.Fatalf("stale: %+v %+v", frame, menu[1])
 	}
-	tr.Show(nil) // unreadable
+	tr.Show(nil)
 	if frame, _, _, _ := v.last(); frame != (Frame{Light: Red}) {
 		t.Fatalf("unreadable: %+v", frame)
 	}
 }
 
-// A heartbeat (the same status, valid for longer) doesn't ask for
-// notifications; a change does.
 func TestAHeartbeatDoesntAskForNotifications(t *testing.T) {
 	f := newFakeCLI(t)
 	f.answer("notifications list --pending --json", "[]")
@@ -77,7 +71,6 @@ func TestAHeartbeatDoesntAskForNotifications(t *testing.T) {
 	}
 	tr.Show(status(t, lineOK))
 	eventually(t, "the first ask", func() bool { return asks() == 1 })
-	// Done asking: a change while it asks isn't asked about again.
 	eventually(t, "the first ask's end", func() bool {
 		tr.notifier.mu.Lock()
 		defer tr.notifier.mu.Unlock()
@@ -95,8 +88,6 @@ func TestAHeartbeatDoesntAskForNotifications(t *testing.T) {
 	eventually(t, "an ask on a change", func() bool { return asks() == 2 })
 }
 
-// While busy the dot pulses: dimmed and bright in turn; it stops when the
-// core says it's done.
 func TestBusyPulses(t *testing.T) {
 	saved := PulseInterval
 	PulseInterval = 5 * time.Millisecond
@@ -126,8 +117,6 @@ func TestBusyPulses(t *testing.T) {
 	}
 }
 
-// My remotes' rows are read when their revisions say they changed, and
-// listed after mine; a heartbeat reads nothing again.
 func TestRemoteRowsAreReadWhenTheyChange(t *testing.T) {
 	f := newFakeCLI(t)
 	f.answer("routines list --json", `[{"name":"mine"},{"name":"homelab:backup","remote":"homelab","health":"ok"}]`)
@@ -163,8 +152,6 @@ func TestRemoteRowsAreReadWhenTheyChange(t *testing.T) {
 	eventually(t, "a second read", func() bool { return reads() == 2 })
 }
 
-// Menu items do what autonomator-ui's do: windows open through the seam (a
-// failed run's reason, its routine's on that run), Quit quits the tray.
 func TestChoosingMenuItems(t *testing.T) {
 	f := newFakeCLI(t)
 	tr, _, n, w := newTray(t, f)
@@ -184,7 +171,6 @@ func TestChoosingMenuItems(t *testing.T) {
 		t.Fatalf("Quit didn't stop the scheduler: %q", f.ran())
 	}
 
-	// No terminal: it says what to run instead.
 	w.err = ErrNoTerminal
 	tr.Choose(Action{Kind: ShowWindow, Window: Window{Kind: SetupWindow}})
 	id := n.find("No terminal to open it in")
@@ -193,9 +179,6 @@ func TestChoosingMenuItems(t *testing.T) {
 	}
 }
 
-// Manage Updates… says what the core says: an update available, or one
-// installing (followed with `update progress` until it's over); it opens
-// the Manage Updates window. Opening the menu asks again.
 func TestTheUpdatesItem(t *testing.T) {
 	savedEvery := ProgressEvery
 	ProgressEvery = 5 * time.Millisecond
@@ -225,14 +208,11 @@ func TestTheUpdatesItem(t *testing.T) {
 	eventually(t, "updating to v2.2.0", func() bool {
 		return reflect.DeepEqual(u.MenuItem(), item("Manage Updates… (updating to v2.2.0…)")) && f.hasRun("update progress --json")
 	})
-	// It ended (here, failed: the app didn't restart): the menu says what the core does again.
 	f.answer("update status --json", `{"current":"2.1.0","development":false,"automatic":true,"setting":"update.auto","latest":"v2.2.0","updateAvailable":true,"installing":false}`)
 	f.answer("update progress --json", `{"state":"failed","tag":"v2.2.0","error":"checksum mismatch","log":"/x/update.log"}`)
 	eventually(t, "available again", func() bool { return reflect.DeepEqual(u.MenuItem(), item("Manage Updates… (v2.2.0 available)")) })
 }
 
-// When the core can't say how the update is going (it keeps failing), the
-// tray stops asking after a while, and asks where updates stand again.
 func TestFollowingAnUpdateStopsWhenTheCoreCantSay(t *testing.T) {
 	savedEvery, savedFailures := ProgressEvery, ProgressFailures
 	ProgressEvery, ProgressFailures = time.Millisecond, 3
@@ -241,7 +221,7 @@ func TestFollowingAnUpdateStopsWhenTheCoreCantSay(t *testing.T) {
 	f.fail("update progress --json", "config doesn't load")
 	tr, _, _, _ := newTray(t, f)
 	tr.updates.following = true
-	tr.updates.follow() // returns
+	tr.updates.follow()
 	asked := 0
 	for _, c := range f.ran() {
 		if c == "update progress --json" {
@@ -253,8 +233,6 @@ func TestFollowingAnUpdateStopsWhenTheCoreCantSay(t *testing.T) {
 	}
 }
 
-// Quit stops the scheduler, then quits; when stopping fails, it says why
-// and quits anyway.
 func TestQuitStopsTheSchedulerThenQuits(t *testing.T) {
 	f := newFakeCLI(t)
 	tr, _, n, _ := newTray(t, f)
@@ -274,7 +252,6 @@ func TestQuitStopsTheSchedulerThenQuits(t *testing.T) {
 	}
 }
 
-// Starting, the tray starts the scheduler (opening the app does).
 func TestRunStartsTheScheduler(t *testing.T) {
 	f := newFakeCLI(t)
 	tr, _, _, _ := newTray(t, f)
@@ -284,9 +261,6 @@ func TestRunStartsTheScheduler(t *testing.T) {
 	eventually(t, "login-items start", func() bool { return f.hasRun("login-items start --json") })
 }
 
-// Starting, the tray asks what changed in the templates I installed from,
-// and opens Template Updates when anything did; nothing changed, it opens
-// nothing.
 func TestRunOffersTemplateUpdates(t *testing.T) {
 	for _, c := range []struct {
 		answer string
@@ -313,8 +287,6 @@ func TestRunOffersTemplateUpdates(t *testing.T) {
 	}
 }
 
-// Opening the app while the tray runs starts the scheduler and opens Setup
-// while the core's status lists setup steps left, else Settings.
 func TestOpeningTheAppOpensSetupOrSettings(t *testing.T) {
 	f := newFakeCLI(t)
 	tr, _, _, w := newTray(t, f)
@@ -328,8 +300,6 @@ func TestOpeningTheAppOpensSetupOrSettings(t *testing.T) {
 	if !w.has(Window{Kind: SettingsWindow}) {
 		t.Fatalf("%+v", w.opened)
 	}
-	// The status unreadable: Settings, and the scheduler failing to start
-	// doesn't stop it.
 	w.opened = nil
 	f.fail("status --json", "no status")
 	f.fail("login-items start --json", "no systemd user session")

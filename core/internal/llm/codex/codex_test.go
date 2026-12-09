@@ -19,7 +19,6 @@ import (
 	"github.com/firebase/genkit/go/genkit"
 )
 
-// codexConfig is the --config values of a codex command line, by key.
 func codexConfig(args []string) map[string]string {
 	out := map[string]string{}
 	for i, a := range args {
@@ -33,7 +32,6 @@ func codexConfig(args []string) map[string]string {
 
 var codexBase = llm.CLIRun{System: "sys", MCP: llm.MCPEndpoint{Name: "autono", URL: "http://127.0.0.1:5555/mcp", Token: "secret-token"}, MaxTurns: 30}
 
-// A normal run: exactly this command line, the token only in the environment.
 func TestCodexCommandLine(t *testing.T) {
 	t.Setenv("CODEX_API_KEY", "sk-x")
 	t.Setenv("OPENAI_API_KEY", "sk-y")
@@ -81,9 +79,6 @@ func TestCodexCommandLine(t *testing.T) {
 	}
 }
 
-// A dry run never gets what can change something: a read-only sandbox, no
-// network; a saved session isn't ephemeral and the folder's AGENTS.md is in
-// the instructions.
 func TestCodexEnvironment(t *testing.T) {
 	c := &Codex{Path: "codex"}
 	all := []string{"shell", "write", "network", "web_search", "view_image"}
@@ -150,8 +145,6 @@ func TestCodexOutputSchema(t *testing.T) {
 	}
 }
 
-// strictSchema makes every property required and closes every object; a
-// property that wasn't required may be null, and that null is dropped again.
 func TestStrictSchema(t *testing.T) {
 	in := map[string]any{
 		"type": "object", "required": []any{"fruit"},
@@ -233,7 +226,6 @@ func TestCodexResult(t *testing.T) {
 		t.Errorf("non-JSON result with a schema: %v", err)
 	}
 
-	// Errors that were retried don't fail a turn that completed.
 	if out, err := c.Result(llm.CLIRun{}, readFixture(t, "retried.jsonl"), nil, nil); err != nil || out.Text != "Done: nothing new today." {
 		t.Errorf("retried: %+v %v", out, err)
 	}
@@ -251,7 +243,6 @@ func TestCodexResult(t *testing.T) {
 		t.Errorf("no final message: %v", err)
 	}
 
-	// As Codex 0.171.0 printed it when the app's MCP server refused the token.
 	stderr := readFixture(t, "mcp-unauthorized.stderr")
 	err = func() error { _, err := c.Result(llm.CLIRun{}, nil, stderr, exit); return err }()
 	if err == nil || !strings.HasPrefix(err.Error(), "codex: the routine's tools couldn't be reached: thread/start: thread/start failed") ||
@@ -332,8 +323,6 @@ func TestTOMLString(t *testing.T) {
 	}
 }
 
-// The whole CLI path with a stand-in codex: the prompt on stdin, the token in
-// the environment, Codex's session ID reported only when it's kept.
 func TestCodexThroughCLI(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("uses a shell script as codex")
@@ -366,10 +355,6 @@ func TestCodexThroughCLI(t *testing.T) {
 	}
 }
 
-// Picoschema's optional fields (a type beside anyOf [that type, null], seen
-// sent to Codex as is) become just the alternatives in the strict form; a
-// null the model gives for one is dropped, and the result checks against the
-// routine's own schema.
 func TestStrictSchemaFromPicoschema(t *testing.T) {
 	g := genkit.Init(context.Background())
 	src := "---\noutput:\n  schema:\n    fruit: string\n    note?: string\n    box?(object):\n      size: integer\n---\nName a fruit."
@@ -398,8 +383,6 @@ func TestStrictSchemaFromPicoschema(t *testing.T) {
 	}
 }
 
-// Events as Codex 0.171.0 printed them for a saved-session run (with a fake
-// model provider): the thread ID, tool calls, final message and usage.
 func TestCodexResultRecorded(t *testing.T) {
 	out, err := (&Codex{}).Result(llm.CLIRun{SaveSession: true}, readFixture(t, "recorded-0.171.0.jsonl"), nil, nil)
 	if err != nil || out.Text != "pineapple" || out.SessionID != "01a1ff87-7bc8-7563-ac62-d49ae02c5096" ||

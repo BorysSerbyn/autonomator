@@ -14,9 +14,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
-// A hook template installs its watcher's template with it (built, its
-// parameter filled in), both off and untrusted, as hooks add and watchers
-// add would; a program template as routines create --kind program would.
 func TestTemplatesInstallFolders(t *testing.T) {
 	tdir := t.TempDir()
 	put := func(path, body string, mode os.FileMode) {
@@ -52,8 +49,6 @@ func TestTemplatesInstallFolders(t *testing.T) {
 		err := root.Execute()
 		return out.String(), err
 	}
-	// The hook and its watcher are one entry, the hook's, with both's
-	// parameters; a watcher no hook uses is its own.
 	list := func() map[string]engine.TemplateInfo {
 		t.Helper()
 		var rows []engine.TemplateInfo
@@ -118,7 +113,6 @@ func TestTemplatesInstallFolders(t *testing.T) {
 	if !rows["personal/cleaner"].Installed {
 		t.Error("the program isn't installed")
 	}
-	// A watcher template is still installed by its ID, alone.
 	if _, err := run("templates", "install", "github/gh-reviews", "--as", "gh-other", "--set", "login=morty"); err != nil {
 		t.Fatalf("a watcher by its ID: %v", err)
 	}

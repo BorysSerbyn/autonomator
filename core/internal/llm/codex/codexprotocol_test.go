@@ -11,7 +11,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 )
 
-// The implementations are kept oldest first, each from a later version.
 func TestCodexProtocolsOrdered(t *testing.T) {
 	for i := 1; i < len(Protocols.Impls); i++ {
 		if !Protocols.Impls[i-1].Since().Less(Protocols.Impls[i].Since()) {
@@ -28,8 +27,6 @@ type fakeCodexProtocol struct {
 
 func (f fakeCodexProtocol) Since() llm.Version { return llm.MustVersion(f.since) }
 
-// A Codex gets the newest implementation at or below its version, and one
-// older than every implementation is refused, saying how to update it.
 func TestCodexFor(t *testing.T) {
 	saved := Protocols.Impls
 	t.Cleanup(func() { Protocols.Impls = saved })
@@ -51,7 +48,6 @@ func TestCodexFor(t *testing.T) {
 	}
 }
 
-// The Codex at a path is picked by its --version (never run in tests).
 func TestCodexAt(t *testing.T) {
 	version := "codex-cli 0.171.0"
 	t.Cleanup(llm.SetVersionForTests(func(string) (string, error) { return version, nil }))
@@ -69,7 +65,6 @@ func TestCodexAt(t *testing.T) {
 	}
 }
 
-// `codex login status`: signed in exits 0; otherwise its output says why.
 func TestCodexLoginProblem(t *testing.T) {
 	p := Protocols.Newest()
 	if args := strings.Join(p.LoginStatusArgs(), " "); !strings.HasSuffix(args, "login status") {

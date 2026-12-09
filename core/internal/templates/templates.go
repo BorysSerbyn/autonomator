@@ -1,12 +1,3 @@
-// Package templates reads the templates shipped with the app: routine files
-// and folders tracked in the repo so anyone can install them as is or adapt
-// them (project-specific ones included), grouped in tag folders, general to
-// specific (e.g. projects/acme/standup.prompt). A routine template is a
-// .prompt file: installing one copies it into the routines folder, and its
-// parameters' values become per-routine settings. A program, a hook or a
-// watcher is a folder (see ManifestFile): installing one stages it, its
-// parameters' values filled into its description file, and adds it. The
-// app may ship none: an empty or missing folder lists none.
 package templates
 
 import (
@@ -28,49 +19,30 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 )
 
-// Template is one template: a routine file, or a folder.
 type Template struct {
-	// ID is its tag path and name, e.g. "projects/acme/standup".
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	// Kind is what installing it adds: a routine (an LLM routine), a
-	// program, a hook or a watcher.
-	Kind string   `json:"kind" jsonschema:"enum=routine,enum=program,enum=hook,enum=watcher"`
-	Tags []string `json:"tags"`
-	// Project is the project it's for (its folder under projects/, e.g.
-	// "acme"); empty for every project or none.
-	Project     string   `json:"project,omitempty"`
-	Description string   `json:"description,omitempty"`
-	Platforms   []string `json:"platforms,omitempty"`
-	// Backends it works with (llm.backend values); none: any.
-	Backends []string         `json:"backends,omitempty"`
-	Params   []routines.Param `json:"params,omitempty"`
-	// Build is how its executable is built when it's installed (a program's,
-	// a hook's or a watcher's that ships as source).
-	Build *Build `json:"build,omitempty"`
-	// Watcher is a hook's: the watcher it listens to, installed with it (from
-	// its template) when it isn't there.
-	Watcher string `json:"watcher,omitempty"`
-	// Version is its version (autonomator.version, or template.yaml's
-	// version), for me to read, and Changes what changed in it. Hash is its
-	// content's (Hash): what tells whether it changed since it was installed.
-	Version string           `json:"version,omitempty"`
-	Changes string           `json:"changes,omitempty"`
-	Hash    string           `json:"hash"`
-	Path    string           `json:"-"`
-	Routine routines.Routine `json:"-"`
-	// A folder template's folder, the templates folder it's in, its
-	// description file's name and text (parameters unfilled), a hook's event
-	// type and a watcher's.
-	Dir, Root, DescFile, Source string   `json:"-"`
-	On                          string   `json:"-"`
-	Events                      []string `json:"-"`
+	ID                          string           `json:"id" desc:"ID is its tag path and name, e.g. \"projects/acme/standup\"."`
+	Name                        string           `json:"name"`
+	Kind                        string           `json:"kind" jsonschema:"enum=routine,enum=program,enum=hook,enum=watcher" desc:"Kind is what installing it adds: a routine (an LLM routine), a\nprogram, a hook or a watcher."`
+	Tags                        []string         `json:"tags"`
+	Project                     string           `json:"project,omitempty" desc:"Project is the project it's for (its folder under projects/, e.g.\n\"acme\"); empty for every project or none."`
+	Description                 string           `json:"description,omitempty"`
+	Platforms                   []string         `json:"platforms,omitempty"`
+	Backends                    []string         `json:"backends,omitempty" desc:"Backends it works with (llm.backend values); none: any."`
+	Params                      []routines.Param `json:"params,omitempty"`
+	Build                       *Build           `json:"build,omitempty" desc:"Build is how its executable is built when it's installed (a program's,\na hook's or a watcher's that ships as source)."`
+	Watcher                     string           `json:"watcher,omitempty" desc:"Watcher is a hook's: the watcher it listens to, installed with it (from\nits template) when it isn't there."`
+	Version                     string           `json:"version,omitempty" desc:"Version is its version (autonomator.version, or template.yaml's\nversion), for me to read, and Changes what changed in it. Hash is its\ncontent's (Hash): what tells whether it changed since it was installed."`
+	Changes                     string           `json:"changes,omitempty"`
+	Hash                        string           `json:"hash"`
+	Path                        string           `json:"-"`
+	Routine                     routines.Routine `json:"-"`
+	Dir, Root, DescFile, Source string           `json:"-"`
+	On                          string           `json:"-"`
+	Events                      []string         `json:"-"`
 }
 
-// ProjectsTag is the folder whose subfolders are projects.
 const ProjectsTag = "projects"
 
-// projectOf is the project a template's tags put it in.
 func projectOf(tags []string) string {
 	if len(tags) >= 2 && tags[0] == ProjectsTag {
 		return tags[1]
@@ -78,7 +50,6 @@ func projectOf(tags []string) string {
 	return ""
 }
 
-// Projects are the projects templates are made for, sorted.
 func Projects(list []Template) []string {
 	var out []string
 	for _, t := range list {
@@ -90,26 +61,18 @@ func Projects(list []Template) []string {
 	return out
 }
 
-// RunsHere reports whether the template supports this OS.
 func (t Template) RunsHere() bool {
 	return len(t.Platforms) == 0 || slices.Contains(t.Platforms, routines.Platform())
 }
 
-// NeedsModel reports whether what it adds runs on a model: an LLM routine or a prompt hook.
 func (t Template) NeedsModel() bool {
 	return t.Kind == KindRoutine || t.DescFile == hooks.PromptFile
 }
 
-// Supports reports whether the template works with backend (an llm.backend
-// value): only what runs on a model depends on one.
 func (t Template) Supports(backend string) bool {
 	return !t.NeedsModel() || t.Routine.Supports(backend)
 }
 
-// List returns every template under dir, by ID; none when dir is empty or
-// missing. Each tag folder is read as a routines folder, so templates follow
-// exactly the rules routines do; a template that doesn't load is an error
-// (templates ship with the app and are tested, so that's a packaging bug).
 func List(dir string) ([]Template, error) {
 	folders, tfolders, err := scan(dir)
 	if err != nil {
@@ -148,9 +111,6 @@ func List(dir string) ([]Template, error) {
 	return out, nil
 }
 
-// scan finds the folders under dir holding routine templates and the
-// template folders (holding ManifestFile, whose files aren't routine
-// templates), each sorted; none when dir is missing.
 func scan(dir string) (routineFolders, templateFolders []string, err error) {
 	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -173,16 +133,6 @@ func scan(dir string) (routineFolders, templateFolders []string, err error) {
 	return routineFolders, templateFolders, err
 }
 
-// Check is what every template shipped must pass. A routine's, beyond
-// loading as a routine: it includes the memories partial, and it renders
-// through Genkit with the inputs every run gets, anchored in the run's time
-// (today or since) and with no template syntax left. A folder's: its
-// ManifestFile and description file load (parameters filled with samples),
-// its placeholders are its parameters, its executable is there or its build
-// is well-formed (a command writing to OutputPlaceholder, in a folder within
-// the templates folder), and a hook's watcher is one template's, declaring
-// its event type. Builds aren't run. The builds' tests run it on their
-// templates folder.
 func Check(dir string) error {
 	folders, tfolders, err := scan(dir)
 	if err != nil {
@@ -203,7 +153,7 @@ func Check(dir string) error {
 			errs = append(errs, fmt.Errorf("%s: %w", t.Dir, err))
 		}
 	}
-	now := time.Date(2026, 11, 17, 9, 15, 0, 0, time.Local) // a Tuesday: since is Monday
+	now := time.Date(2026, 11, 17, 9, 15, 0, 0, time.Local)
 	for _, folder := range folders {
 		set, err := routines.Load(folder)
 		if err != nil {
@@ -259,7 +209,6 @@ func checkOne(set *routines.Set, r routines.Routine, now time.Time) error {
 	return nil
 }
 
-// Find returns the template with the given ID.
 func Find(dir, id string) (Template, error) {
 	all, err := List(dir)
 	if err != nil {
@@ -280,8 +229,6 @@ func Find(dir, id string) (Template, error) {
 	return Template{}, fmt.Errorf("no template %q (have: %s)", id, strings.Join(ids, ", "))
 }
 
-// Copy writes the template's file into the routines folder as <name>.prompt,
-// refusing to overwrite an existing routine.
 func Copy(t Template, routinesDir, name string) (string, error) {
 	src, err := os.ReadFile(t.Path)
 	if err != nil {

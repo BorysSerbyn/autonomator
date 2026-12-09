@@ -9,8 +9,6 @@ import (
 	"testing"
 )
 
-// The log starts again past its limit, keeping the one before as .old; one
-// already past it when opened starts again at once.
 func TestTheLogStaysSmall(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "data", "frontend.log")
 	l, err := OpenLog(path, 64)
@@ -38,8 +36,6 @@ func TestTheLogStaysSmall(t *testing.T) {
 	}
 }
 
-// The tray's messages go to its log, and so does what a windows app that
-// fails says, before the window opens in the terminal.
 func TestTheLogHasTheWindowsAppsErrors(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "frontend.log")
 	l, err := OpenLog(path, LogLimit)
@@ -65,7 +61,6 @@ func TestTheLogHasTheWindowsAppsErrors(t *testing.T) {
 		!strings.Contains(string(b), "the settings window didn't open (exit status 1: what it said is above); opening it in a terminal") {
 		t.Fatalf("%s", b)
 	}
-	// No windows app: why, too.
 	_ = openWindow(display, windowsApp(t, ""), Window{Kind: SetupWindow}, func() error { return nil })
 	if b, _ := os.ReadFile(path); !strings.Contains(string(b), "the setup window: no windows app at ") {
 		t.Fatalf("%s", b)

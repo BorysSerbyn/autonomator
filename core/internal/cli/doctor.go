@@ -13,28 +13,18 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-// Finding is one problem doctor found, with what fixes it.
 type Finding struct {
-	// Area is what it's about: scheduler, remote, secrets, usage, notifications, routine, hook or run.
-	Area    string `json:"area" jsonschema:"enum=scheduler,enum=remote,enum=secrets,enum=usage,enum=notifications,enum=routine,enum=hook,enum=run"`
-	Subject string `json:"subject"`
-	Problem string `json:"problem"`
-	Fix     string `json:"fix,omitempty"`
-	// Permission is the permission it's about when one isn't granted
-	// (`permissions request <permission>` asks the OS for it), and Open the
-	// address of the OS's page that turns it on (absent when there's none).
-	Permission string `json:"permission,omitempty"`
+	Area       string `json:"area" jsonschema:"enum=scheduler,enum=remote,enum=secrets,enum=usage,enum=notifications,enum=routine,enum=hook,enum=run" desc:"Area is what it's about: scheduler, remote, secrets, usage, notifications, routine, hook or run."`
+	Subject    string `json:"subject"`
+	Problem    string `json:"problem"`
+	Fix        string `json:"fix,omitempty"`
+	Permission string "json:\"permission,omitempty\" desc:\"Permission is the permission it's about when one isn't granted\\n(`permissions request <permission>` asks the OS for it), and Open the\\naddress of the OS's page that turns it on (absent when there's none).\""
 	Open       string `json:"open,omitempty"`
-	// Warning is a finding that doesn't make the status red, nor doctor
-	// fail, but wants doing: an LLM routine without an outcome contract, or
-	// a notification waiting for me to acknowledge it (health attention).
-	Warning bool `json:"warning,omitempty"`
+	Warning    bool   `json:"warning,omitempty" desc:"Warning is a finding that doesn't make the status red, nor doctor\nfail, but wants doing: an LLM routine without an outcome contract, or\na notification waiting for me to acknowledge it (health attention)."`
 }
 
-// DoctorOutput is `doctor --json`.
 type DoctorOutput struct {
-	// OK is that there are no findings but warnings.
-	OK       bool      `json:"ok"`
+	OK       bool      `json:"ok" desc:"OK is that there are no findings but warnings."`
 	Findings []Finding `json:"findings"`
 }
 
@@ -96,7 +86,6 @@ func newDoctorCmd() *cobra.Command {
 	return cmd
 }
 
-// diagnose finds what can turn the status red.
 func diagnose(cmd *cobra.Command, a *engine.App, now time.Time, local bool) []Finding {
 	findings := []Finding{}
 	add := func(area, subject, problem, fix string) {
@@ -124,7 +113,6 @@ func diagnose(cmd *cobra.Command, a *engine.App, now time.Time, local bool) []Fi
 				findings = append(findings, Finding{Area: r.Area, Subject: r.Subject, Problem: r.Text, Fix: r.Fix, Warning: r.Warning})
 			}
 		}
-		// Waiting isn't wrong: it needs attention, not fixing (a warning).
 		for _, w := range status.Waiting {
 			findings = append(findings, Finding{Area: "notifications", Subject: w.Title, Problem: "waits for me to acknowledge it",
 				Fix:     "acknowledge it from its notification or Notifications in the app, or `" + product.Command + " notifications ack " + w.ID + "`",
@@ -157,7 +145,7 @@ func diagnose(cmd *cobra.Command, a *engine.App, now time.Time, local bool) []Fi
 	for _, x := range all {
 		rd := a.Assess(x)
 		if rd.ConfigErr == nil && !rd.Config.Enabled {
-			continue // can't make anything red
+			continue
 		}
 		rd.Check(cmd.Context(), a, x)
 		name := x.Name()
@@ -177,9 +165,6 @@ func diagnose(cmd *cobra.Command, a *engine.App, now time.Time, local bool) []Fi
 	return findings
 }
 
-// lastRunFinding adds a routine's or hook's last run, when it makes the
-// status red (skipped: a hook's, paused past its rate; a routine's is the
-// usage limit's finding).
 func lastRunFinding(add func(area, subject, problem, fix string), status *runstatus.Status, name string, skipped bool) {
 	run := status.LastRun(name)
 	if run == nil {
@@ -197,7 +182,6 @@ func lastRunFinding(add func(area, subject, problem, fix string), status *runsta
 	}
 }
 
-// hookFindings adds what keeps each hook that's on from running.
 func hookFindings(cmd *cobra.Command, a *engine.App, status *runstatus.Status, add func(area, subject, problem, fix string), addProblem func(area, subject string, p engine.Problem), warn func(Finding)) {
 	all, broken, err := a.Hooks()
 	if err != nil {

@@ -12,13 +12,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
-// On codex, setup has the backend step and none of Claude Code's (plan
-// usage, MCP connection); there's no usage limit; Codex signs in on its own.
 func TestCodexBackend(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	enginetest.Set(t, cfg, "llm.backend", "codex")
 	a := enginetest.Load(t, cfg)
-	// Codex isn't installed, and the saved login PATH is fresh (no login shell is run).
 	t.Setenv("PATH", t.TempDir())
 	_ = os.WriteFile(a.Layout.LoginPath(), []byte(t.TempDir()), 0o600)
 

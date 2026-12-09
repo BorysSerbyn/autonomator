@@ -14,8 +14,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 )
 
-// testRunner is a Runner whose state is in a temporary folder, recording
-// the events it hears.
 func testRunner(t *testing.T) (*Runner, func() []string) {
 	t.Helper()
 	var mu sync.Mutex
@@ -33,8 +31,6 @@ func testRunner(t *testing.T) (*Runner, func() []string) {
 	return r, func() []string { mu.Lock(); defer mu.Unlock(); return slices.Clone(heard) }
 }
 
-// What a watcher prints is heard once, saved as seen first, across a
-// restart; a failure is its error until it works again or it's cleared.
 func TestRunnerHandle(t *testing.T) {
 	r, heard := testRunner(t)
 	ctx := context.Background()
@@ -65,11 +61,9 @@ func TestRunnerHandle(t *testing.T) {
 	}
 }
 
-// Sync, even before Load, starts what it's given and stops what it's no
-// longer given, or what runs something else now.
 func TestRunnerSync(t *testing.T) {
 	r, _ := testRunner(t)
-	r.Awake = func() bool { return false } // nothing is invoked
+	r.Awake = func() bool { return false }
 	var mu sync.Mutex
 	var log []string
 	r.Log = func(format string, args ...any) {

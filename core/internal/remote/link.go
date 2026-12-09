@@ -11,7 +11,6 @@ import (
 
 const silenceLimit = 45 * time.Second
 
-// LinkState is a link's state, as it changes; Client is the session while connected.
 type LinkState struct {
 	State   runstatus.RemoteState
 	Problem string
@@ -19,7 +18,6 @@ type LinkState struct {
 	Client  *Client
 }
 
-// Link keeps a session with a remote open, reconnecting as it drops.
 type Link struct {
 	transport  Transport
 	onState    func(LinkState)
@@ -31,13 +29,11 @@ type Link struct {
 	maxBackoff time.Duration
 }
 
-// NewLink is a link through t, reporting state changes and the remote's events.
 func NewLink(t Transport, onState func(LinkState), onMessage func(Message)) *Link {
 	return &Link{transport: t, onState: onState, onMessage: onMessage, now: time.Now, slept: sysenv.Slept,
 		check: 5 * time.Second, minBackoff: 2 * time.Second, maxBackoff: 30 * time.Second}
 }
 
-// Run keeps the link until ctx ends: unreachable only when a fresh attempt fails, or it's silent too long.
 func (l *Link) Run(ctx context.Context) {
 	backoff := l.minBackoff
 	var last LinkState

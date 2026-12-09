@@ -9,11 +9,6 @@ typealias WatcherDetail = Components.Schemas.WatcherDetail
 typealias WatcherReview = Components.Schemas.WatcherTrustOutput
 typealias FireOutput = Components.Schemas.RunOutput
 
-/// One hook as its window shows it: `hooks show`, its entry in run status,
-/// its settings, runs, memories (an LLM hook's) and trust review, all as the
-/// core gives them. It's a routine's window without a schedule or Run Now:
-/// it fires with a sample event instead. Every change goes through the CLI,
-/// then what changed is re-read.
 @MainActor
 final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
     enum Tab: String, CaseIterable, Identifiable {
@@ -37,41 +32,27 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
     @Published var runEntries: [String: RunEntry] = [:]
     @Published var runErrors: [String: String] = [:]
     @Published var openRuns: Set<String> = []
-    /// A run to bring into view in the Runs tab (from a notification), until it is.
     @Published var shownRun: String?
     @Published var memories: [Memory]?
     @Published var memoryError: String?
     @Published var trustReview: TrustReview?
     @Published var trustError: String?
     @Published var accessOpen = false
-    /// Turning it on: its one review and confirm.
     let turnOn: TurnOn
-    /// Grant… for the permissions it needs that aren't allowed.
     let granter: PermissionGranter
-    /// Export Logs… and Report a Bug….
     let bugReport: BugReport
-    /// Its detail is read again now and then while a permission it needs
-    /// isn't allowed, so it turns allowed by itself.
     private var watchingPermissions = false
-    /// The sign-in waiting for me in the browser: its name.
     @Published var signingIn: String?
     @Published var signInError: String?
     @Published var actionError: String?
-    /// The control waiting for its command, or for its state to show.
     let pending: PendingAction
     private var pendingChanges: AnyCancellable?
     var working: Bool { pending.busy }
-    /// The sample event being written, for Fire.
     @Published var sampleEvent = ""
-    /// A fire waiting for its run (a dry run, or for real).
     @Published var firing: Bool?
-    /// How the last fire went: the run's result, or why it failed.
     @Published var fireResult: FireOutput?
     @Published var fireError: String?
-    /// Called once the hook is deleted (its window closes).
     var onDeleted: () -> Void = {}
-    /// Opened to turn it on (from the menu, a reason, the list's Turn On…):
-    /// the review shows once it's read, if it needs turning on.
     var reviewWhenLoaded = false
     let resolve: Resolve
     var resolveWhenLoaded = false
@@ -97,13 +78,11 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
         granter.asked = { [weak self] in self?.loadDetail() }
     }
 
-    /// Its entry in run status (health, summary, last run, problem).
     var entry: RoutineStatus? { status?.hook(name) }
     var running: Bool {
         catchingUp != nil || [.running, .queued].contains((entry?.lastRun ?? detail?.lastRun)?.outcome)
     }
     var isProgram: Bool { detail?.isProgram ?? false }
-    /// The tabs it has: a program hook has no memories.
     var tabs: [Tab] { Tab.allCases.filter { $0 != .memories || !isProgram } }
 
     func can(_ action: String) -> Bool { detail?.can(action) ?? false }
@@ -112,7 +91,6 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
     var catchingUp: CatchingUp? { entry != nil ? entry?.catchingUp : detail?.catchingUp }
     var health: String? { detail?.shownHealth(entry) ?? entry?.health }
     var summary: String? { detail?.shownSummary(entry) ?? entry?.summary }
-    /// Whether its dot pulses: a run of it is going.
     var pulsing: Bool { detail?.shownRunning(entry) ?? (entry?.running == true) }
 
     func load() {
@@ -120,8 +98,6 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
         loadRuns()
     }
 
-    /// A new run status: when this hook's entry in it changed (a run, it
-    /// turned on or off elsewhere), its runs and detail are re-read.
     func update(_ status: RunStatus?) {
         defer { pending.settle() }
         let before = entry
@@ -134,15 +110,12 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
         }
     }
 
-    /// Reads its detail again every few seconds while a permission it needs
-    /// isn't allowed (the scheduler records it within a pass).
     private func watchPermissions() {
         guard !watchingPermissions else { return }
         watchingPermissions = true
         Task { [weak self] in
             while true {
                 try? await Task.sleep(for: .seconds(3))
-                // A window closed meanwhile is let go: it's held only weakly.
                 guard let self else { return }
                 guard !(self.detail?.permissions ?? []).blocking.isEmpty else {
                     self.watchingPermissions = false
@@ -210,7 +183,6 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
         }
     }
 
-    /// Shows one run: the Runs tab, with that run open and in view.
     func showRun(_ id: String) {
         tab = .runs
         openRun(id)
@@ -237,9 +209,6 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
         }
     }
 
-    // MARK: Controls
-
-    /// Stop: "Stopping…" until it no longer runs.
     func stop() {
         let stopped: @MainActor () -> Bool = { [weak self] in !(self?.running ?? false) }
         control("stop", "Stopping…", until: stopped) { [name] in $0.stop(name).map { _ in () } }
@@ -256,10 +225,6 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
         control("delete", "Deleting…", { [name] in $0.deleteHook(name).map { _ in () } }, then: { self.onDeleted() })
     }
 
-    /// Runs a control's command (`action`, its button saying `label`
-    /// meanwhile), then `then`; it stays pending until `until` shows in its
-    /// state (nil: until the command returns), at most PendingAction's
-    /// timeout. Its failure shows as `actionError`.
     private func control(
         _ action: String, _ label: String, until: (@MainActor () -> Bool)? = nil,
         _ work: @escaping @Sendable (CLI) -> Result<Void, CLI.Failure>, then: @escaping () -> Void = {}
@@ -274,8 +239,6 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
         }
     }
 
-    /// Fires it with the sample event: the core runs it as its watcher's
-    /// event would, and says how it went. A real one is in its runs after.
     func fire(dryRun: Bool) {
         firing = dryRun
         fireResult = nil
@@ -291,8 +254,6 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
             if !dryRun { loadRuns() }
         }
     }
-
-    // MARK: Settings
 
     func set(_ key: String, _ text: String) {
         apply(key) { $0.setSetting(key, text) }
@@ -313,8 +274,6 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
             loadDetail()
         }
     }
-
-    // MARK: Memories
 
     func loadMemories() {
         Task {
@@ -344,8 +303,6 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
         }
     }
 
-    // MARK: Trust
-
     func toggleAccess() {
         withAnimation(.easeInOut(duration: 0.18)) { accessOpen.toggle() }
         if accessOpen, trustReview == nil, can("turn-on") { loadTrust() }
@@ -363,8 +320,6 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
         }
     }
 
-    /// Signs in where the review (or a program hook's secrets) says, in
-    /// the browser, then reads what's stored, and the review, again.
     func signIn(_ signInName: String) {
         signingIn = signInName
         Task {
@@ -376,7 +331,5 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
         }
     }
 
-    /// Turn On: at once when there's nothing to trust, else its review, in a
-    /// sheet, read afresh.
     func startTurnOn() { turnOn.start() }
 }

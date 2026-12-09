@@ -12,15 +12,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/winproc"
 )
 
-// detach makes cmd outlive this process, the console it runs in and its
-// job, where that allows it: a process group of its own, with a console of
-// its own that's never shown (so it opens no window, and what it starts
-// shares that console).
 func detach(cmd *exec.Cmd) { winproc.Detach(cmd) }
 
-// runShell runs a status line command as Claude Code does on Windows:
-// through Git Bash when it's installed, else PowerShell; with the given
-// stdin, stdout and stderr, and waits for it.
 func runShell(command string, stdin io.Reader, stdout, stderr io.Writer) error {
 	var cmd *exec.Cmd
 	if bash := gitBash(); bash != "" {
@@ -32,8 +25,6 @@ func runShell(command string, stdin io.Reader, stdout, stderr io.Writer) error {
 	return cmd.Run()
 }
 
-// gitBash is Git for Windows' bash, as Claude Code finds it
-// (CLAUDE_CODE_GIT_BASH_PATH, else beside git on PATH), or "".
 func gitBash() string {
 	if p := os.Getenv("CLAUDE_CODE_GIT_BASH_PATH"); p != "" {
 		return p
@@ -42,7 +33,6 @@ func gitBash() string {
 	if err != nil {
 		return ""
 	}
-	// git.exe is in <Git>\cmd (or <Git>\bin, or <Git>\mingw64\bin); bash in <Git>\bin.
 	for _, up := range []string{"..", filepath.Join("..", "..")} {
 		bash := filepath.Join(filepath.Dir(git), up, "bin", "bash.exe")
 		if _, err := os.Stat(bash); err == nil {
@@ -52,14 +42,8 @@ func gitBash() string {
 	return ""
 }
 
-// plainWord is a word both Git Bash and PowerShell read as it is.
 var plainWord = regexp.MustCompile(`^[A-Za-z0-9_./:~-]+$`)
 
-// shellQuote writes a path for a status line command, which Claude Code
-// runs through Git Bash or PowerShell, whose quoting differs: with forward
-// slashes (Git Bash drops backslashes), and with nothing to quote, as
-// both read it the same, else as its short (8.3) name, which has no
-// spaces; quoted for Git Bash when there's none.
 func shellQuote(s string) string {
 	if w := filepath.ToSlash(s); plainWord.MatchString(w) {
 		return w
@@ -72,7 +56,6 @@ func shellQuote(s string) string {
 	return shQuote(filepath.ToSlash(s))
 }
 
-// shortPath is path's short (8.3) name, or "" when it has none.
 func shortPath(path string) string {
 	p, err := windows.UTF16PtrFromString(path)
 	if err != nil {

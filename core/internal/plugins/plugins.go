@@ -1,6 +1,3 @@
-// Package plugins is the app's plugins, the servers the config adds and
-// the accounts of either: finding, trying and installing them, the apps
-// they need, and connecting to them through internal/mcp, secrets filled in.
 package plugins
 
 import (
@@ -31,33 +28,22 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-// Run is the routine run an in-process server's session serves (zero
-// outside one), with the routine's autonomator.plugins sections by plugin.
 type Run struct {
 	pluginapi.Run
 	Plugins map[string]any
 }
 
-// Set is the app's plugins and servers.
 type Set struct {
-	// Servers are the external servers by name, accounts' included.
-	Servers map[string]pluginapi.ServerSpec
-	// List is the plugins, each account of one a plugin of its own.
-	List []pluginapi.Plugin
-	// Accounts are, by account, what each is an account of.
-	Accounts map[string]string
-	Secrets  secrets.Store
-	Client   *mcp.Client
-	// Serve builds an in-process plugin's server for a session's run.
-	Serve func(p pluginapi.Plugin, run Run) (*sdk.Server, error)
-	Apps  Apps
-	// Config is the config file's path; Dir the folder plugin folders are
-	// installed in.
+	Servers     map[string]pluginapi.ServerSpec
+	List        []pluginapi.Plugin
+	Accounts    map[string]string
+	Secrets     secrets.Store
+	Client      *mcp.Client
+	Serve       func(p pluginapi.Plugin, run Run) (*sdk.Server, error)
+	Apps        Apps
 	Config, Dir string
 }
 
-// New is the set of plugins and cfg's servers and accounts, cfg at path;
-// lockDir holds the OAuth refresh locks.
 func New(cfg *config.Config, plugins []pluginapi.Plugin, store secrets.Store, path, dir, lockDir string) (*Set, error) {
 	for _, p := range plugins {
 		if _, clash := cfg.MCPServers[p.Name]; clash && p.InProcess != nil {
@@ -73,9 +59,6 @@ func New(cfg *config.Config, plugins []pluginapi.Plugin, store secrets.Store, pa
 		Apps:   Apps{Running: appRunning, Open: openApp, StartWait: 20 * time.Second}}, nil
 }
 
-// resolveAccounts makes each account in cfg a plugin or server of its own:
-// its plugin or server under its name, reading its own secrets
-// (config.AccountSpec), and its own config section or else its plugin's.
 func resolveAccounts(cfg *config.Config, plugins []pluginapi.Plugin) ([]pluginapi.Plugin, error) {
 	out := slices.Clone(plugins)
 	names := make([]string, 0, len(cfg.Accounts))
@@ -128,7 +111,6 @@ func resolveAccounts(cfg *config.Config, plugins []pluginapi.Plugin) ([]pluginap
 	return out, errors.Join(errs...)
 }
 
-// Find is an installed plugin by name.
 func (s *Set) Find(name string) (pluginapi.Plugin, bool) {
 	i := slices.IndexFunc(s.List, func(p pluginapi.Plugin) bool { return p.Name == name })
 	if i < 0 {
@@ -137,20 +119,17 @@ func (s *Set) Find(name string) (pluginapi.Plugin, bool) {
 	return s.List[i], true
 }
 
-// InProcess is an in-process plugin by name.
 func (s *Set) InProcess(name string) (pluginapi.Plugin, bool) {
 	p, ok := s.Find(name)
 	return p, ok && p.InProcess != nil
 }
 
-// Known is whether a name is an in-process plugin or a server.
 func (s *Set) Known(name string) bool {
 	_, inProcess := s.InProcess(name)
 	_, server := s.Servers[name]
 	return inProcess || server
 }
 
-// AccountsOf are the accounts of a plugin or added server, sorted.
 func (s *Set) AccountsOf(name string) []string {
 	var out []string
 	for acct, of := range s.Accounts {
@@ -162,7 +141,6 @@ func (s *Set) AccountsOf(name string) []string {
 	return out
 }
 
-// SignsIn is whether a plugin or server has secrets or an OAuth sign-in.
 func (s *Set) SignsIn(name string) bool {
 	if p, ok := s.InProcess(name); ok {
 		return len(p.InProcess.Secrets) > 0
@@ -171,8 +149,6 @@ func (s *Set) SignsIn(name string) bool {
 	return ok && config.SignsIn(srv)
 }
 
-// AddAccount adds name to the config as an account of the plugin (or added
-// server) of: of must sign in to something, and not be an account itself.
 func (s *Set) AddAccount(name, of string) error {
 	if !config.ValidName(name) {
 		return fmt.Errorf("%q can't name an account: lowercase letters, digits and dashes", name)
@@ -195,10 +171,6 @@ func (s *Set) AddAccount(name, of string) error {
 	return config.SetAccount(s.Config, name, of)
 }
 
-// Add adds the server name to the config, as spec says or (dir) installed
-// from a plugin folder, once a trial of it works; perms are what the OS
-// must allow it. It replaces one of that name only with replace. trying is
-// called once the name is free, before the trial.
 func (s *Set) Add(ctx context.Context, name string, spec pluginapi.ServerSpec, perms []string, dir string, replace bool, trying func()) (server config.Server, trial Trial, err error) {
 	if of, ok := s.Accounts[name]; ok {
 		return server, trial, fmt.Errorf("%q is an account of %s; choose another name", name, of)
@@ -242,17 +214,12 @@ func (s *Set) Add(ctx context.Context, name string, spec pluginapi.ServerSpec, p
 		return server, trial, err
 	}
 	finish(true)
-	// A replaced plugin folder the new definition no longer uses.
 	if exists && s.Managed(prev) && filepath.Clean(prev.Dir) != filepath.Clean(server.Dir) {
 		_ = os.RemoveAll(prev.Dir)
 	}
 	return server, trial, nil
 }
 
-// Remove removes an account (of what) or an added server from the config,
-// then forgets its credentials (forget; all: an account's app credentials
-// too) and deletes its plugin folder. A removed override of a built-in
-// preset returns the preset, which applies again, its credentials kept.
 func (s *Set) Remove(name string, forget func(name string, all bool) error) (accountOf string, preset *pluginapi.ServerSpec, err error) {
 	if of, ok := s.Accounts[name]; ok {
 		if _, err := config.RemoveAccount(s.Config, name); err != nil {
@@ -275,7 +242,6 @@ func (s *Set) Remove(name string, forget func(name string, all bool) error) (acc
 	if err != nil {
 		return "", nil, err
 	}
-	// Only once it's out of config: credentials and its folder.
 	if removed && !bundled {
 		if err := forget(name, false); err != nil {
 			return "", nil, fmt.Errorf("removed %s, but couldn't forget its credentials: %w", name, err)
@@ -295,12 +261,8 @@ func (s *Set) Remove(name string, forget func(name string, all bool) error) (acc
 	return "", p.External, nil
 }
 
-// SecretKey is the secrets-store key of an in-process plugin's secret:
-// namespaced by plugin, unlike the keys external servers reference.
 func SecretKey(plugin, name string) string { return "plugin/" + plugin + "/" + name }
 
-// Secret is an in-process plugin's secret; one it didn't declare is refused,
-// so a plugin can only read its own.
 func (s *Set) Secret(p pluginapi.Plugin, name string) (string, error) {
 	if !slices.ContainsFunc(p.InProcess.Secrets, func(sec pluginapi.SecretSpec) bool { return sec.Name == name }) {
 		return "", fmt.Errorf("plugin %s didn't declare secret %q", p.Name, name)
@@ -308,7 +270,6 @@ func (s *Set) Secret(p pluginapi.Plugin, name string) (string, error) {
 	return s.secret(p.Name, SecretKey(p.Name, name), name)
 }
 
-// secret is the secret under key; a missing one (name) needs a sign-in.
 func (s *Set) secret(server, key, name string) (string, error) {
 	v, err := s.Secrets.Get(key)
 	if errors.Is(err, secrets.ErrNotFound) {
@@ -317,13 +278,10 @@ func (s *Set) secret(server, key, name string) (string, error) {
 	return v, err
 }
 
-// Connect opens a session to a plugin or server, for no routine run.
 func (s *Set) Connect(ctx context.Context, name string) (*mcp.Session, error) {
 	return s.ConnectFor(ctx, name, Run{})
 }
 
-// ConnectFor opens a session to a plugin or server for a routine's run,
-// opening the apps its plugin needs first.
 func (s *Set) ConnectFor(ctx context.Context, name string, run Run) (*mcp.Session, error) {
 	if err := s.openAppsOf(ctx, name); err != nil {
 		return nil, fmt.Errorf("connect %s: %w", name, err)
@@ -342,14 +300,13 @@ func (s *Set) ConnectFor(ctx context.Context, name string, run Run) (*mcp.Sessio
 	return s.Client.Connect(ctx, name, spec)
 }
 
-// resolved is the server name's spec with its secrets filled in.
 func (s *Set) resolved(name string) (pluginapi.ServerSpec, error) {
 	spec, ok := s.Servers[name]
 	if !ok {
 		return spec, fmt.Errorf("unknown plugin %q", name)
 	}
 	if config.OAuth(spec) {
-		spec.Auth = pluginapi.AuthOAuth // what mcp takes for OAuth
+		spec.Auth = pluginapi.AuthOAuth
 	}
 	fill := func(m map[string]string) (map[string]string, error) {
 		out := make(map[string]string, len(m))
@@ -370,8 +327,6 @@ func (s *Set) resolved(name string) (pluginapi.ServerSpec, error) {
 	return spec, err
 }
 
-// Pair connects to a local server without its secrets and lists its tools,
-// so one that issues its own credential (ServerSpec.Pairing) asks for approval.
 func (s *Set) Pair(ctx context.Context, name string) error {
 	spec, ok := s.Servers[name]
 	if !ok || spec.URL != "" {
@@ -379,7 +334,7 @@ func (s *Set) Pair(ctx context.Context, name string) error {
 	}
 	env := map[string]string{}
 	for k, v := range spec.Env {
-		if !strings.Contains(v, "{") { // leave out the ones that need secrets
+		if !strings.Contains(v, "{") {
 			env[k] = v
 		}
 	}
@@ -393,7 +348,6 @@ func (s *Set) Pair(ctx context.Context, name string) error {
 	return err
 }
 
-// Login signs in to a remote server, signIn showing me its sign-in page.
 func (s *Set) Login(ctx context.Context, name string, signIn func(url string) (string, error)) error {
 	if _, ok := s.Servers[name]; !ok {
 		return fmt.Errorf("unknown mcp server %q", name)
@@ -420,7 +374,6 @@ func (s *Set) Login(ctx context.Context, name string, signIn func(url string) (s
 	return s.Client.Login(ctx, name, spec, creds, signIn)
 }
 
-// tokens keeps servers' OAuth sign-ins in the secrets store.
 type tokens struct{ store secrets.Store }
 
 func key(server string) string { return "oauth/" + server }
@@ -431,15 +384,12 @@ func (t tokens) Load(server string) (string, bool, error) {
 func (t tokens) Save(server, v string) error { return t.store.Set(key(server), v) }
 func (t tokens) Forget(server string) error  { return t.store.Delete(key(server)) }
 
-// Apps looks for and opens the apps plugins need.
 type Apps struct {
-	Running func(process string) bool
-	Open    func(path string) error
-	// StartWait is how long opening one waits for its process to show.
+	Running   func(process string) bool
+	Open      func(path string) error
 	StartWait time.Duration
 }
 
-// AppsOf are the apps the plugin named server needs: App, then Apps.
 func (s *Set) AppsOf(server string) []pluginapi.App {
 	p, ok := s.Find(server)
 	if !ok {
@@ -452,8 +402,6 @@ func (s *Set) AppsOf(server string) []pluginapi.App {
 	return append(out, p.Apps...)
 }
 
-// FindApp is the app `plugins open-app` names (a plugin's first, or one by
-// its name), and the plugin that needs it.
 func (s *Set) FindApp(name string) (app pluginapi.App, plugin string, ok bool) {
 	if apps := s.AppsOf(name); len(apps) > 0 {
 		return apps[0], name, true
@@ -468,11 +416,8 @@ func (s *Set) FindApp(name string) (app pluginapi.App, plugin string, ok bool) {
 	return pluginapi.App{}, "", false
 }
 
-// AppRunning reports whether app is running.
 func (a Apps) AppRunning(app pluginapi.App) bool { return a.Running(app.Process) }
 
-// OpenApp opens app unless it's running, and waits for its process; the
-// error says why it isn't running (not installed, didn't start).
 func (a Apps) OpenApp(ctx context.Context, app pluginapi.App) error {
 	if a.Running(app.Process) {
 		return nil
@@ -497,12 +442,10 @@ func (a Apps) OpenApp(ctx context.Context, app pluginapi.App) error {
 	return nil
 }
 
-// openAppsOf opens the apps the server's plugin needs: one bridging to an
-// app that's quit would never answer.
 func (s *Set) openAppsOf(ctx context.Context, server string) error {
 	for _, app := range s.AppsOf(server) {
 		if len(app.Tools) > 0 {
-			continue // the plugin answers without it
+			continue
 		}
 		if err := s.Apps.OpenApp(ctx, app); err != nil {
 			return err
@@ -511,31 +454,20 @@ func (s *Set) openAppsOf(ctx context.Context, server string) error {
 	return nil
 }
 
-// trialTimeout bounds a trial: starting the server (a first `npx`/`uvx` run
-// downloads packages), the handshake and listing tools.
 const trialTimeout = 90 * time.Second
 
-// Tool is one of a plugin's tools, as a routine would see it.
 type Tool struct {
-	Name string `json:"name"`
-	// ReadOnly tools run in dry runs; the others are writes (intercepted).
-	ReadOnly bool `json:"readOnly"`
-	// Annotated is whether the tool declares annotations (readOnlyHint) at all.
-	Annotated bool `json:"annotated"`
+	Name      string `json:"name"`
+	ReadOnly  bool   `json:"readOnly" desc:"ReadOnly tools run in dry runs; the others are writes (intercepted)."`
+	Annotated bool   `json:"annotated" desc:"Annotated is whether the tool declares annotations (readOnlyHint) at all."`
 }
 
-// Trial is what trying a plugin found.
 type Trial struct {
-	Tools []Tool `json:"tools,omitempty"`
-	// NeedsSignIn means it couldn't be tried further without credentials
-	// (`auth login <name>`, then `plugins check <name>`).
-	NeedsSignIn bool     `json:"needsSignIn,omitempty"`
+	Tools       []Tool   `json:"tools,omitempty"`
+	NeedsSignIn bool     "json:\"needsSignIn,omitempty\" desc:\"NeedsSignIn means it couldn't be tried further without credentials\\n(`auth login <name>`, then `plugins check <name>`).\""
 	Warnings    []string `json:"warnings,omitempty"`
 }
 
-// Try connects to a server (spec, or the configured one when nil) and
-// checks its tools; strict (plugin folders) requires annotations on each,
-// which otherwise only warns (they're treated as writes).
 func (s *Set) Try(ctx context.Context, name string, spec *pluginapi.ServerSpec, strict bool) (Trial, error) {
 	var t Trial
 	conn := s
@@ -550,7 +482,6 @@ func (s *Set) Try(ctx context.Context, name string, spec *pluginapi.ServerSpec, 
 	session, err := conn.Connect(ctx, name)
 	if errors.Is(err, mcp.ErrNeedsReauth) {
 		t.NeedsSignIn = true
-		// Not signed in yet, so the server can't be tried; at least its URL must answer.
 		if spec != nil && spec.URL != "" {
 			if err := probeURL(ctx, spec.URL); err != nil {
 				return t, fmt.Errorf("can't reach %s: %w", spec.URL, err)
@@ -602,8 +533,6 @@ func (s *Set) Try(ctx context.Context, name string, spec *pluginapi.ServerSpec, 
 	return t, nil
 }
 
-// probeURL checks a URL answers HTTP at all (any status: an MCP server
-// wanting sign-in answers 401).
 func probeURL(ctx context.Context, url string) error {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
@@ -618,7 +547,6 @@ func probeURL(ctx context.Context, url string) error {
 	return res.Body.Close()
 }
 
-// checkInputSchema requires an object schema, as MCP does.
 func checkInputSchema(schema any) error {
 	b, err := json.Marshal(schema)
 	if err != nil {
@@ -634,11 +562,8 @@ func checkInputSchema(schema any) error {
 	return nil
 }
 
-// ManifestFile describes how to start a plugin folder's server.
 const ManifestFile = "plugin.yaml"
 
-// Manifest is a plugin folder's plugin.yaml. Each field's guide tag is
-// what it means, for `guide plugins`.
 type Manifest struct {
 	Description string            `yaml:"description" guide:"What the server is for, shown by plugins list."`
 	Command     string            `yaml:"command" guide:"Required. The command that starts the server (stdio). A relative path (./server) resolves inside the folder; otherwise an absolute path, or a command on PATH such as python3 or npx."`
@@ -648,7 +573,6 @@ type Manifest struct {
 	Permissions []string          `yaml:"permissions" guide:"What the OS must allow the server before its tools can work (see Permissions below). Routines that use it need them too: trusting one covers them, and while one isn't granted it doesn't run."`
 }
 
-// ReadManifest reads the plugin folder dir's manifest.
 func ReadManifest(dir string) (Manifest, error) {
 	var m Manifest
 	raw, err := os.ReadFile(filepath.Join(dir, ManifestFile))
@@ -670,24 +594,17 @@ func ReadManifest(dir string) (Manifest, error) {
 	return m, nil
 }
 
-// PathSeparators are what separates a path's parts: / everywhere, and the
-// OS's own (\ on Windows), so a command with either is a path, not a name.
 const PathSeparators = "/" + string(filepath.Separator)
 
-// rooted is whether path doesn't depend on the folder it's in: absolute, or
-// on Windows starting at a drive's root (/etc/hosts) or naming a drive.
 func rooted(path string) bool {
 	return filepath.IsAbs(path) || filepath.VolumeName(path) != "" || path != "" && strings.ContainsRune(PathSeparators, rune(path[0]))
 }
 
-// insideDir reports whether rel, relative to base, stays inside base.
 func insideDir(base, rel string) bool {
 	r, err := filepath.Rel(base, filepath.Join(base, rel))
 	return err == nil && r != ".." && !strings.HasPrefix(r, ".."+string(filepath.Separator))
 }
 
-// spec is the server for the manifest's folder installed at dir. A relative
-// command path (./server) is resolved inside the folder.
 func (m Manifest) spec(dir string) pluginapi.ServerSpec {
 	cmd := m.Command
 	if !filepath.IsAbs(cmd) && strings.ContainsAny(cmd, PathSeparators) {
@@ -696,8 +613,6 @@ func (m Manifest) spec(dir string) pluginapi.ServerSpec {
 	return pluginapi.ServerSpec{Description: m.Description, Command: cmd, Args: m.Args, Env: m.Env, Pairing: m.Pairing, Dir: dir}
 }
 
-// Managed reports whether a server runs from a plugin folder the app
-// installed: exactly one level inside Dir, under a valid name.
 func (s *Set) Managed(spec pluginapi.ServerSpec) bool {
 	if spec.Dir == "" {
 		return false
@@ -706,16 +621,12 @@ func (s *Set) Managed(spec pluginapi.ServerSpec) bool {
 	return filepath.Dir(d) == s.Dir && config.ValidName(filepath.Base(d))
 }
 
-// install copies a plugin folder to a staging copy in Dir, tries it, and
-// only then moves it into place as name, an older copy kept aside:
-// finish(true) drops it once the config points at the new one,
-// finish(false) puts it back. On any failure nothing changes.
 func (s *Set) install(ctx context.Context, name, src string) (spec config.Server, trial Trial, finish func(ok bool), err error) {
 	dir := s.Dir
 	if src, err = filepath.Abs(src); err != nil {
 		return spec, trial, nil, err
 	}
-	if src, err = filepath.EvalSymlinks(src); err != nil { // the folder itself may be a link
+	if src, err = filepath.EvalSymlinks(src); err != nil {
 		return spec, trial, nil, err
 	}
 	m, err := ReadManifest(src)
@@ -729,7 +640,7 @@ func (s *Set) install(ctx context.Context, name, src string) (spec config.Server
 	if err != nil {
 		return spec, trial, nil, err
 	}
-	defer func() { _ = os.RemoveAll(staging) }() // gone once moved into place
+	defer func() { _ = os.RemoveAll(staging) }()
 	if err := copyTree(src, staging); err != nil {
 		return spec, trial, nil, fmt.Errorf("copy %s: %w", src, err)
 	}
@@ -769,9 +680,6 @@ func (s *Set) install(ctx context.Context, name, src string) (spec config.Server
 	return config.Server{ServerSpec: m.spec(final), Permissions: m.Permissions}, trial, finish, nil
 }
 
-// copyTree copies a folder (files, folders and symlinks, keeping modes),
-// leaving out .git. Symlinks must stay inside the folder, so the copy never
-// depends on where it came from.
 func copyTree(src, dst string) error {
 	return filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -808,6 +716,6 @@ func copyTree(src, dst string) error {
 			}
 			return os.WriteFile(target, b, info.Mode().Perm())
 		}
-		return nil // sockets, devices: not part of a plugin
+		return nil
 	})
 }

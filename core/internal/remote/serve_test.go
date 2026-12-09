@@ -361,7 +361,6 @@ func TestEvents(t *testing.T) {
 	}
 }
 
-// The window is serve's own answer, from the notifications file, without setup's, and not read-only.
 func TestWindowAnswer(t *testing.T) {
 	notes := filepath.Join(t.TempDir(), "notifications.json")
 	t0 := time.Now()

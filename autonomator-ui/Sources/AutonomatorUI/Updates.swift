@@ -2,23 +2,13 @@ import AppKit
 import AutonomatorUICore
 import SwiftUI
 
-/// Updates, as the core reports them: where they stand (`update status`, no
-/// network: the scheduler checks every hour and installs by itself while
-/// automatic updates are on), asked on launch, every minute and when the
-/// menu opens; while one installs, what it's doing (`update progress`,
-/// every 2 seconds). The menu's Manage Updates… line says when one is
-/// available or installing, and opens Updates in the app's window. Whether
-/// one is available, installing or waiting, and why, is the core's answer:
-/// an automatic one installs as soon as no routine or hook is running.
 @MainActor
 final class Updates: NSObject {
     private let cli: CLI?
     let model: ManageUpdatesModel
     private var timer: Timer?
     private var following: Timer?
-    /// The menu's line while the menu is open, so a fresh answer shows at once.
     private weak var menuItem: NSMenuItem?
-    /// Opens Updates in the app's window (the app sets it).
     var open: () -> Void = {}
 
     init(cli: CLI?) {
@@ -37,7 +27,6 @@ final class Updates: NSObject {
         }
     }
 
-    /// Manage Updates…, saying when an update is installing or available.
     func makeMenuItem() -> NSMenuItem {
         let item = NSMenuItem(title: "Manage Updates…", action: #selector(show), keyEquivalent: "")
         item.target = self
@@ -58,14 +47,11 @@ final class Updates: NSObject {
         item.toolTip = model.installing ? "The app restarts when it's done." : nil
     }
 
-    /// What the model learned: the menu line, and following an update while
-    /// one installs.
     private func changed() {
         if let menuItem { configure(menuItem) }
         if model.installing { follow() }
     }
 
-    /// Asks what the update is doing every 2 seconds, until it's over.
     private func follow() {
         guard following == nil else { return }
         following = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
@@ -82,18 +68,13 @@ final class Updates: NSObject {
         model.readProgress()
     }
 
-    /// Manage Updates…: Updates in the app's window.
     @objc func show() { open() }
 
-    /// Updates shown in the app's window: read again.
     func opened() {
         model.load()
     }
 }
 
-/// What the Manage Updates window shows, as the core says it: where updates
-/// stand, this version's notes, a check and what it found (with the newer
-/// release's notes), and the update installing.
 @MainActor
 final class ManageUpdatesModel: ObservableObject {
     enum Notes: Equatable {
@@ -111,7 +92,6 @@ final class ManageUpdatesModel: ObservableObject {
     }
 
     private let cli: CLI?
-    /// Called when what the menu shows may have changed.
     var changed: () -> Void = {}
 
     @Published var status: Components.Schemas.UpdateStatus?
@@ -122,8 +102,6 @@ final class ManageUpdatesModel: ObservableObject {
     @Published var progress: Components.Schemas.UpdateProgress?
     @Published var starting = false
     @Published var startError: String?
-    /// Whether an update was seen installing while the app ran: only then
-    /// is how it ended shown (one that failed long ago isn't news).
     @Published var sawInstalling = false
     @Published var savingAutomatic = false
     @Published var automaticError: String?
@@ -132,10 +110,8 @@ final class ManageUpdatesModel: ObservableObject {
 
     init(cli: CLI?) { self.cli = cli }
 
-    /// An update is installing (the core's status, or its progress).
     var installing: Bool { progress?.state == .installing || (progress == nil && status?.installing == true) }
 
-    /// The menu's note: installing, or a newer release available.
     var menuNote: String? {
         if installing {
             let tag = progress?.tag ?? status?.installingTag ?? ""
@@ -145,7 +121,6 @@ final class ManageUpdatesModel: ObservableObject {
         return nil
     }
 
-    /// Reads where updates stand again.
     func refresh() {
         guard let cli, !refreshing else { return }
         refreshing = true
@@ -163,8 +138,6 @@ final class ManageUpdatesModel: ObservableObject {
         }
     }
 
-    /// The window opening: where updates stand, this version's notes, and
-    /// the update installing or the last one, if it failed.
     func load() {
         refresh()
         loadInstalledNotes()
@@ -183,7 +156,6 @@ final class ManageUpdatesModel: ObservableObject {
         }
     }
 
-    /// What the update installing is doing, or how the last one ended.
     func readProgress() {
         guard let cli, !reading else { return }
         reading = true
@@ -198,7 +170,6 @@ final class ManageUpdatesModel: ObservableObject {
         }
     }
 
-    /// Check for Updates: asks GitHub now; a newer release comes with its notes.
     func checkNow() {
         guard let cli, check != .checking else { return }
         check = .checking
@@ -226,8 +197,6 @@ final class ManageUpdatesModel: ObservableObject {
         }
     }
 
-    /// Install Now: starts the newer release installing (`update --detach`);
-    /// the app restarts when it's done.
     func installNow() {
         guard let cli, !starting, !installing else { return }
         starting = true
@@ -249,7 +218,6 @@ final class ManageUpdatesModel: ObservableObject {
         }
     }
 
-    /// The toggle: the setting the core names, on or off.
     func setAutomatic(_ on: Bool) {
         guard let cli, let setting = status?.setting, !savingAutomatic else { return }
         savingAutomatic = true
@@ -263,10 +231,6 @@ final class ManageUpdatesModel: ObservableObject {
     }
 }
 
-/// The Manage Updates window: Install updates automatically at the top;
-/// the installed version with its release notes; then Check for Updates and
-/// what it found (a newer release with its notes and Install Now, or up to
-/// date), or the update installing.
 struct ManageUpdatesView: View {
     @ObservedObject var model: ManageUpdatesModel
 
@@ -305,8 +269,6 @@ struct ManageUpdatesView: View {
         }
     }
 
-    // MARK: Automatic
-
     private var automaticCard: some View {
         SettingsCard {
             VStack(alignment: .leading, spacing: 8) {
@@ -332,7 +294,6 @@ struct ManageUpdatesView: View {
                     note("xmark.octagon.fill", .red, error)
                 }
             }
-            // As wide as the cards below: its own content doesn't push it out.
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
         }
@@ -349,8 +310,6 @@ struct ManageUpdatesView: View {
         }
         .font(.callout)
     }
-
-    // MARK: Installed
 
     private var installedCard: some View {
         SettingsCard {
@@ -376,8 +335,6 @@ struct ManageUpdatesView: View {
             }
         }
     }
-
-    // MARK: Checking and installing
 
     private var updatesCard: some View {
         SettingsCard {
@@ -527,9 +484,6 @@ struct ManageUpdatesView: View {
     }
 }
 
-/// A release's notes, readable and scrollable: headings, bullets and
-/// paragraphs, links clickable, text selectable; loading, or why they
-/// couldn't be read.
 struct NotesBox: View {
     let notes: ManageUpdatesModel.Notes
     let maxHeight: CGFloat
@@ -597,8 +551,6 @@ struct NotesBox: View {
 }
 
 extension String {
-    /// "Today at 09:20" → "today at 09:20", for the middle of a sentence
-    /// (a date, "19 Nov 2026 at 09:20", stays as it is).
     fileprivate var lowercasedFirst: String {
         ["Today", "Yesterday", "Tomorrow"].contains(where: hasPrefix) ? prefix(1).lowercased() + dropFirst() : self
     }

@@ -6,8 +6,6 @@ class Autonomator < Formula
 
   depends_on :linux
 
-  # The API URLs serve a private repository's files to a signed-in request
-  # (HOMEBREW_GITHUB_API_TOKEN, a token that can read the repository).
   HEADERS = [
     "Accept: application/octet-stream",
     *(ENV["HOMEBREW_GITHUB_API_TOKEN"] ? ["Authorization: Bearer #{ENV["HOMEBREW_GITHUB_API_TOKEN"]}"] : []),
@@ -23,7 +21,6 @@ class Autonomator < Formula
   end
 
   def install
-    # The release's layout as is: bin/autono finds share/autonomator/ next to it.
     libexec.install Dir["*"]
     bin.install_symlink libexec/"bin/autono"
   end

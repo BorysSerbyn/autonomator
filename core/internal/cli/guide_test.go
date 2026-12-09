@@ -56,7 +56,6 @@ func TestGuideListsTopics(t *testing.T) {
 	}
 }
 
-// Every topic renders, and its JSON is the same content as its text.
 func TestGuideJSON(t *testing.T) {
 	for _, topic := range guideTopics {
 		var g GuideOutput
@@ -158,9 +157,6 @@ func TestGuideProgramsCoversTheCode(t *testing.T) {
 	}
 }
 
-// The examples work: the notes server builds and installs as a plugin folder
-// (plugins add checks it), and the example routine parses and is created
-// against it and a stand-in notify plugin, its tools checked.
 func TestGuideExamplesWork(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the example's plugin.yaml runs ./server")
@@ -217,8 +213,6 @@ func TestGuideExamplesWork(t *testing.T) {
 	}
 }
 
-// The hooks topic names what the code defines, and its examples parse: the
-// watcher, the program hook and the LLM hook.
 func TestGuideHooksCoversTheCode(t *testing.T) {
 	out := guideOut(t, "hooks")
 	want := []string{"$" + watchers.CursorEnv, "$" + watchers.NameEnv, "$" + programs.TriggerEnv, "$" + programs.ForEnv,

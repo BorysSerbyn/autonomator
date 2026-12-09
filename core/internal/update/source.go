@@ -15,13 +15,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
-// Building from the source checkout: what update does when no published
-// release has an artifact for this machine (before releases are signed and
-// published, or for a platform without one). Releases are then the
-// checkout's git tags vMAJOR.MINOR.PATCH.
-
-// SourceLatest fetches tags from the checkout's remote and returns the highest
-// release tag (e.g. "v1.2.0"), or "" when there are none.
 func SourceLatest(ctx context.Context, dir string) (string, error) {
 	if _, err := git(ctx, dir, "fetch", "--tags", "--quiet"); err != nil {
 		return "", fmt.Errorf("fetch tags: %w", err)
@@ -39,9 +32,6 @@ func SourceLatest(ctx context.Context, dir string) (string, error) {
 	return latest, nil
 }
 
-// BuildInstall builds and installs tag (buildSteps, per OS) in a temporary
-// git worktree, so the checkout itself (and any work in progress there) is
-// never touched. SOURCE_DIR tells the build which checkout future updates use.
 func BuildInstall(ctx context.Context, dir, tag string, out io.Writer, installerArgs ...string) error {
 	steps, err := buildSteps(dir, installerArgs)
 	if err != nil {
@@ -51,7 +41,7 @@ func BuildInstall(ctx context.Context, dir, tag string, out io.Writer, installer
 	if err != nil {
 		return err
 	}
-	_ = os.Remove(tmp) // git worktree add wants to create it
+	_ = os.Remove(tmp)
 	if _, err := git(ctx, dir, "worktree", "add", "--detach", tmp, tag); err != nil {
 		return fmt.Errorf("check out %s: %w", tag, err)
 	}

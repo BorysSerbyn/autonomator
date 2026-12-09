@@ -16,9 +16,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-// watchPoll is how often `status --watch` looks for a new status: a stat of
-// the file, so it costs next to nothing, and a click (Run Now turning into
-// Stop) shows at once.
 var watchPoll = 250 * time.Millisecond
 
 func newStatusCmd() *cobra.Command {
@@ -49,13 +46,11 @@ func newStatusCmd() *cobra.Command {
 		}),
 	}
 	cmd.Flags().BoolVar(&watch, "watch", false, "print it again, as one JSON line, each time it changes (until stopped)")
-	hideFromMCP(cmd, "watch") // it never ends
+	hideFromMCP(cmd, "watch")
 	jsonFlag(cmd.Flags(), runstatus.Status{})
 	return cmd
 }
 
-// watchStatus writes the status as a JSON line now and whenever the file
-// changes, until ctx ends or the reader goes away.
 func watchStatus(ctx context.Context, path string, w io.Writer) error {
 	var last os.FileInfo
 	first := true
@@ -64,19 +59,19 @@ func watchStatus(ctx context.Context, path string, w io.Writer) error {
 	for {
 		info, err := os.Stat(path)
 		if err != nil {
-			info = nil // missing for now: an empty status
+			info = nil
 		}
 		changed := first || (info == nil) != (last == nil) ||
 			info != nil && (!info.ModTime().Equal(last.ModTime()) || info.Size() != last.Size())
 		if changed {
 			s, err := runstatus.Load(path)
-			if err == nil { // a torn read is retried on the next tick
+			if err == nil {
 				b, err := json.Marshal(s)
 				if err != nil {
 					return err
 				}
 				if _, err := w.Write(append(b, '\n')); err != nil {
-					return nil // nobody's reading any more
+					return nil
 				}
 				first, last = false, info
 			}
@@ -89,8 +84,6 @@ func watchStatus(ctx context.Context, path string, w io.Writer) error {
 	}
 }
 
-// printStatus is the status in words: health, with its summary when it has
-// one (the reasons follow when it's error or attention).
 func printStatus(w io.Writer, s *runstatus.Status) {
 	if s.Summary != "" {
 		fmt.Fprintf(w, "%s: %s\n", s.Health, s.Summary)

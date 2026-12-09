@@ -18,45 +18,28 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
-// Sign-in through an MCP client (`auth login` as a tool). Pages, the OAuth
-// sign-in and the local secret page, are shown to me with URL elicitation,
-// so secrets never pass through the client or the model.
-//
-// A sign-in can need several pages, and on current protocol versions a tool
-// can't ask the client anything mid-call: it returns the page as an input
-// request, and the client calls again once it's shown (for older clients the
-// SDK does those round trips itself). So the sign-in runs in the background
-// across calls, found again through the call's request state. A client that
-// can't show URLs gets the page opened in the browser here, since this server
-// runs on my computer.
-
-// loginTimeout bounds a sign-in left waiting (a page never shown or filled in).
 const loginTimeout = secretPageTimeout + 5*time.Minute
 
-// loginStep is what a background sign-in needs next: a page to show, or
-// (url empty) that it finished.
 type loginStep struct {
 	url, message, id string
 	err              error
 }
 
-// pendingLogin is a sign-in in progress. It is the signin.UI the sign-in uses.
 type pendingLogin struct {
 	id      string
 	session *sdk.ServerSession
-	urlOK   bool               // the client can show URLs
-	steps   chan loginStep     // from the sign-in
-	shown   chan bool          // to it: whether I went on to the page
-	cancel  context.CancelFunc // stops the sign-in
+	urlOK   bool
+	steps   chan loginStep
+	shown   chan bool
+	cancel  context.CancelFunc
 	mu      sync.Mutex
-	said    []string // everything said, for the final result
-	prepare string   // what to do first (Plugin.Prepare), also on the secret page
-	unsent  []string // said since the last page, shown with the next one
+	said    []string
+	prepare string
+	unsent  []string
 	notify  func(string)
-	opened  []string // elicitation IDs shown, completed at the end
+	opened  []string
 }
 
-// loginRegistry holds the sign-ins waiting for their next call.
 type loginRegistry struct {
 	mu sync.Mutex
 	m  map[string]*pendingLogin
@@ -89,7 +72,6 @@ func randomID() string {
 	return hex.EncodeToString(b)
 }
 
-// clientShowsURLs reports whether the client declared URL elicitation.
 func clientShowsURLs(ss *sdk.ServerSession) bool {
 	ip := ss.InitializeParams()
 	if ip == nil || ip.Capabilities == nil || ip.Capabilities.Elicitation == nil {
@@ -98,8 +80,6 @@ func clientShowsURLs(ss *sdk.ServerSession) bool {
 	return ip.Capabilities.Elicitation.URL != nil
 }
 
-// mcpLogin is the auth_login tool: it starts a sign-in, or continues one after
-// the client showed a page, and returns the next page or the outcome.
 func mcpLogin(ctx context.Context, s *autonomatorServer, req *sdk.CallToolRequest, t cliTool, args map[string]any) (*sdk.CallToolResult, error) {
 	var p *pendingLogin
 	if state := req.Params.RequestState; state != "" {
@@ -153,14 +133,12 @@ func mcpLogin(ctx context.Context, s *autonomatorServer, req *sdk.CallToolReques
 		}
 		return toolText(text, false), nil
 	case <-ctx.Done():
-		// The call was cancelled: so is the sign-in.
 		p.cancel()
 		s.logins.remove(p.id)
 		return nil, ctx.Err()
 	}
 }
 
-// startLogin runs a sign-in in the background.
 func (s *autonomatorServer) startLogin(a *engine.App, name, kind string, ss *sdk.ServerSession) *pendingLogin {
 	ctx, cancel := context.WithTimeout(context.Background(), loginTimeout)
 	p := &pendingLogin{
@@ -172,13 +150,11 @@ func (s *autonomatorServer) startLogin(a *engine.App, name, kind string, ss *sdk
 		defer cancel()
 		defer s.logins.remove(p.id)
 		err := a.SignIns().Login(ctx, name, kind, p)
-		p.steps <- loginStep{err: err} // buffered: delivered even if nobody calls again
+		p.steps <- loginStep{err: err}
 	}()
 	return p
 }
 
-// progressNotifier sends a line as a progress notification on this call, if
-// the client asked for progress.
 func progressNotifier(ctx context.Context, req *sdk.CallToolRequest) func(string) {
 	token := req.Params.GetProgressToken()
 	if token == nil {
@@ -197,9 +173,6 @@ func (p *pendingLogin) setNotify(f func(string)) {
 	p.notify = f
 }
 
-// Say implements signin.UI: shown now as progress (instructions such as
-// approving a pairing matter while they happen), with the next page, and in
-// the result.
 func (p *pendingLogin) Say(format string, args ...any) {
 	msg := fmt.Sprintf(format, args...)
 	p.mu.Lock()
@@ -218,8 +191,6 @@ func (p *pendingLogin) allSaid() []string {
 	return append([]string(nil), p.said...)
 }
 
-// Prepare implements signin.UI: the steps are shown as progress and on the
-// secret page, which is where I confirm by going on.
 func (p *pendingLogin) Prepare(_ context.Context, server, steps string) error {
 	p.mu.Lock()
 	p.prepare = steps
@@ -228,7 +199,6 @@ func (p *pendingLogin) Prepare(_ context.Context, server, steps string) error {
 	return nil
 }
 
-// Secret implements signin.UI with the local secret page.
 func (p *pendingLogin) Secret(ctx context.Context, _, label string) (string, error) {
 	p.mu.Lock()
 	steps := p.prepare
@@ -238,13 +208,10 @@ func (p *pendingLogin) Secret(ctx context.Context, _, label string) (string, err
 	})
 }
 
-// SignIn implements signin.UI with the server's OAuth page.
 func (p *pendingLogin) SignIn(ctx context.Context, server, url string) (string, error) {
 	return "", p.present(ctx, url, "Sign in to "+server+" for "+product.Command+".")
 }
 
-// present shows me a page: through the client, which then calls again, or
-// opened here when the client can't show URLs.
 func (p *pendingLogin) present(ctx context.Context, url, message string) error {
 	p.mu.Lock()
 	if len(p.unsent) > 0 {
@@ -279,7 +246,6 @@ func (p *pendingLogin) present(ctx context.Context, url, message string) error {
 	}
 }
 
-// complete tells the client the pages it showed are done with.
 func (p *pendingLogin) complete() {
 	p.mu.Lock()
 	ids := p.opened

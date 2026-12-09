@@ -15,59 +15,31 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 )
 
-// Notifications is the Notifications screen: every one of the app's
-// notifications (`notifications list`), those waiting for me to
-// acknowledge them first, then the rest, each newest first, as the core
-// orders them. Pills at the top filter them, one at a time: Needs
-// acknowledgement (`--waiting`), System (`--source system`: the app's own)
-// and Routines & hooks (`--source run`); tapping the one chosen again
-// shows them all. Each is a row: an icon for its source, its title, when,
-// its text cut to two lines; one waiting is taller, its text cut to four
-// lines and Acknowledge under it (Acknowledge All in the header while more
-// than one waits). A click on a row does what
-// a click on the notification does (`notifications open <id>`); a
-// right-click copies its title or text. A page at a time, Show More for
-// the next. Read again when run status changes, redrawn only when what it
-// lists changed.
-// It mirrors autonomator-ui's Notifications and NotificationsView.
 type Notifications struct {
-	cli   cli.CLI
-	async Async
-	now   func() time.Time
-	// show shows what a click on one says to (show-run, show-watcher, show-updates,
-	// show-setup, show-app) in the app's window; openURL opens an open-url's
-	// link.
+	cli     cli.CLI
+	async   Async
+	now     func() time.Time
 	show    func(cli.ClickOutput)
 	openURL func(string) error
 
-	// filter is the pill chosen ("": none): waiting, system or run.
-	filter string
-	// shown is how many rows show; list what was read (one more than
-	// shown when there are more).
-	shown     int
-	list      []cli.Notification
-	loaded    bool
-	loadError string
-	// errTitle and err are why the last Acknowledge or click failed.
+	filter        string
+	shown         int
+	list          []cli.Notification
+	loaded        bool
+	loadError     string
 	errTitle, err string
-	// waiting is how many wait to be acknowledged, from run status.
 	waiting       []string
 	acknowledging map[string]bool
 
 	scroll *container.Scroll
 }
 
-// notificationsPage is how many rows show at first, and how many more each
-// Show More adds.
 const notificationsPage = 50
 
-// The pills: their names and filters, in order.
 var notificationFilters = []struct{ name, filter string }{
 	{"Needs acknowledgement", "waiting"}, {"System", "system"}, {"Routines & hooks", "run"},
 }
 
-// NewNotifications makes the screen; show shows what a click on a row
-// says to in the app's window. Load reads it, Update gives it run status.
 func NewNotifications(c cli.CLI, async Async, show func(cli.ClickOutput)) *Notifications {
 	n := &Notifications{cli: c, async: async, now: time.Now, show: show, openURL: openURL,
 		shown: notificationsPage, acknowledging: map[string]bool{}}
@@ -76,17 +48,15 @@ func NewNotifications(c cli.CLI, async Async, show func(cli.ClickOutput)) *Notif
 	return n
 }
 
-// Content is what the screen shows.
 func (n *Notifications) Content() fyne.CanvasObject { return n.scroll }
 
-// Load reads the page shown, and one more to know whether there are more.
 func (n *Notifications) Load() {
 	filter, limit := n.filter, n.shown+1
 	n.async(func() func() {
 		list, err := n.cli.Notifications(filter, limit)
 		return func() {
 			if filter != n.filter || limit != n.shown+1 {
-				return // a filter or page chosen since: its own read shows it
+				return
 			}
 			changed := !n.loaded
 			switch {
@@ -105,8 +75,6 @@ func (n *Notifications) Load() {
 	})
 }
 
-// Update reads the list again (a run's end or an update may have added
-// one) and counts what waits.
 func (n *Notifications) Update(s *cli.RunStatus) {
 	ids := []string{}
 	if s != nil {
@@ -121,7 +89,6 @@ func (n *Notifications) Update(s *cli.RunStatus) {
 	n.Load()
 }
 
-// choose is a pill tapped: its filter, or none when it's the one chosen.
 func (n *Notifications) choose(filter string) {
 	if n.filter == filter {
 		filter = ""
@@ -131,13 +98,11 @@ func (n *Notifications) choose(filter string) {
 	n.Load()
 }
 
-// more shows the next page.
 func (n *Notifications) more() {
 	n.shown += notificationsPage
 	n.Load()
 }
 
-// acknowledge acknowledges one ("": every one waiting).
 func (n *Notifications) acknowledge(id string) {
 	key := id
 	if key == "" {
@@ -164,8 +129,6 @@ func (n *Notifications) acknowledge(id string) {
 	})
 }
 
-// open does what a click on the notification does: opens its link, or
-// shows what it's about in the app's window.
 func (n *Notifications) open(id string) {
 	n.async(func() func() {
 		click, err := n.cli.OpenNotification(id)
@@ -238,7 +201,6 @@ func (n *Notifications) render() fyne.CanvasObject {
 	return box
 }
 
-// pills are the filters, the one chosen filled.
 func (n *Notifications) pills() fyne.CanvasObject {
 	row := container.NewHBox()
 	for _, f := range notificationFilters {
@@ -248,7 +210,6 @@ func (n *Notifications) pills() fyne.CanvasObject {
 	return padded(4, 4, 0, 0, row)
 }
 
-// empty says there's nothing to list, for the filter chosen.
 func (n *Notifications) empty() fyne.CanvasObject {
 	title, hint := "No notifications", "What the app, your routines and your hooks tell you shows here."
 	switch n.filter {
@@ -266,8 +227,6 @@ func (n *Notifications) empty() fyne.CanvasObject {
 	return card(false, padded(28, 28, 16, 16, container.NewVBox(container.NewCenter(sized(36, check)), heading, sub)))
 }
 
-// notificationIcon is a notification's source: the app (gear) for the
-// system's, a routine's clock or a hook's bolt for a run's.
 func notificationIcon(note cli.Notification) fyne.Resource {
 	switch {
 	case note.Source != "run":
@@ -278,11 +237,6 @@ func notificationIcon(note cli.Notification) fyne.Resource {
 	return ClockIcon
 }
 
-// row is one notification: its source's icon, its title and when, and its
-// text cut to two lines; the whole row opens it, a right-click copies its
-// title or text. One waiting is taller: its icon in the accent colour, its
-// text cut to four lines, and Acknowledge on a line of its own under it,
-// where the text starts, so nothing beside the text squeezes it.
 func (n *Notifications) row(note cli.Notification) fyne.CanvasObject {
 	icon := widget.NewIcon(theme.NewPrimaryThemedResource(notificationIcon(note)))
 	if !note.Waiting {
@@ -318,27 +272,18 @@ func (n *Notifications) row(note cli.Notification) fyne.CanvasObject {
 	return r
 }
 
-// notificationDivider is the hairline between notifications, from where
-// their text starts (after the icon).
 func notificationDivider() fyne.CanvasObject {
 	return padded(0, 0, rowInset+20+6, 0, widget.NewSeparator())
 }
 
-// waitingLines is how many lines of its text a notification waiting to be
-// acknowledged shows (others: two).
 const waitingLines = 4
 
-// clipped is quiet text wrapped to the width it's given and cut to a number
-// of lines, ending in an ellipsis when there's more: a notification's text
-// in its row.
 func clipped(s string, lines int) fyne.CanvasObject {
 	t := secondary(s)
 	t.Truncation = fyne.TextTruncateEllipsis
 	return container.New(&linesTallLayout{lines: lines}, t)
 }
 
-// linesTallLayout is as tall as a number of lines of text, whatever its
-// content wants.
 type linesTallLayout struct{ lines int }
 
 func (l *linesTallLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
@@ -353,8 +298,6 @@ func (l *linesTallLayout) MinSize([]fyne.CanvasObject) fyne.Size {
 	return fyne.NewSize(0, float32(l.lines)*line+float32(l.lines-1)*theme.LineSpacing()+2*theme.InnerPadding())
 }
 
-// pill is a filter's capsule: filled with the accent colour while chosen,
-// quiet otherwise; a tap chooses it (or, chosen, clears it).
 type pill struct {
 	widget.BaseWidget
 	label  string
@@ -383,10 +326,8 @@ func (p *pill) CreateRenderer() fyne.WidgetRenderer {
 	return widget.NewSimpleRenderer(container.NewStack(p.bg, padded(5, 5, 12, 12, t)))
 }
 
-// Tapped chooses it.
 func (p *pill) Tapped(*fyne.PointEvent) { p.tap() }
 
-// MouseIn shades it.
 func (p *pill) MouseIn(*desktop.MouseEvent) {
 	if !p.chosen {
 		p.bg.FillColor = tint(theme.ColorNameForeground, 30)
@@ -394,10 +335,8 @@ func (p *pill) MouseIn(*desktop.MouseEvent) {
 	}
 }
 
-// MouseMoved does nothing: the shade stays while the pointer is in.
 func (p *pill) MouseMoved(*desktop.MouseEvent) {}
 
-// MouseOut takes the shade away.
 func (p *pill) MouseOut() {
 	if !p.chosen {
 		p.bg.FillColor = tint(theme.ColorNameForeground, 15)
@@ -405,5 +344,4 @@ func (p *pill) MouseOut() {
 	}
 }
 
-// Cursor is the pointing hand: it's a button.
 func (p *pill) Cursor() desktop.Cursor { return desktop.PointerCursor }

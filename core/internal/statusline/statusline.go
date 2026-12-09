@@ -1,11 +1,3 @@
-// Package statusline puts the app in Claude Code's status line, so the
-// Claude plan's usage (which Claude Code gives a status line command) is
-// recorded when the app can't read it from /usage. It wraps whatever status
-// line I have: Claude Code runs the app's command, which records the usage
-// and runs mine with the same input, so my status line looks the same.
-// Only the status line entry of Claude Code's settings is changed; the rest
-// of the file keeps its keys and their order. Where that entry is and its
-// shape are the Claude Code version's (Format, from its protocol).
 package statusline
 
 import (
@@ -20,20 +12,16 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 )
 
-// Marker ends the app's status line command ("<autono> usage statusline").
 const Marker = "usage statusline"
 
-// Format is how a Claude Code version keeps its status line: its settings
-// file, the entry's key in it, and the entry's type and command fields.
 type Format struct {
 	SettingsPath string
 	Key          string
-	Type         string // the entry's type for a command
+	Type         string
 	TypeField    string
 	CommandField string
 }
 
-// command is the entry's command.
 func (f Format) command(entry json.RawMessage) string {
 	var v map[string]any
 	_ = json.Unmarshal(entry, &v)
@@ -41,13 +29,10 @@ func (f Format) command(entry json.RawMessage) string {
 	return c
 }
 
-// saved is my status line as it was before the app wrapped it.
 type saved struct {
-	// StatusLine is the status line entry, absent when there was none.
 	StatusLine json.RawMessage `json:"statusLine,omitempty"`
 }
 
-// Installed reports whether Claude Code's status line runs the app's command.
 func Installed(f Format) (bool, error) {
 	sl, err := statusLineOf(f)
 	if err != nil || sl == nil {
@@ -56,9 +41,6 @@ func Installed(f Format) (bool, error) {
 	return strings.HasSuffix(strings.TrimSpace(f.command(sl)), Marker), nil
 }
 
-// Install makes Claude Code's status line run command (the app's), saving the
-// one I had in savedPath to run and to restore. Already installed, it only
-// updates the command (e.g. the app moved), keeping what was saved.
 func Install(f Format, savedPath, command string) error {
 	settingsPath := f.SettingsPath
 	return atomicfile.Locked(settingsPath, func() error {
@@ -90,7 +72,6 @@ func Install(f Format, savedPath, command string) error {
 	})
 }
 
-// Uninstall puts back the status line I had (none, if I had none).
 func Uninstall(f Format, savedPath string) error {
 	settingsPath := f.SettingsPath
 	if ok, err := Installed(f); err != nil || !ok {
@@ -109,7 +90,7 @@ func Uninstall(f Format, savedPath string) error {
 		if err != nil {
 			return fmt.Errorf("%s: %w", settingsPath, err)
 		}
-		obj.set(f.Key, s.StatusLine) // nil removes it
+		obj.set(f.Key, s.StatusLine)
 		return atomicfile.Write(settingsPath, obj.encode())
 	})
 	if err != nil {
@@ -118,7 +99,6 @@ func Uninstall(f Format, savedPath string) error {
 	return os.Remove(savedPath)
 }
 
-// Original is the status line command the app wraps ("" when I had none).
 func Original(f Format, savedPath string) (string, error) {
 	s, err := loadSaved(savedPath)
 	if err != nil || s.StatusLine == nil {
@@ -151,7 +131,6 @@ func statusLineOf(f Format) (json.RawMessage, error) {
 	return obj.get(f.Key), nil
 }
 
-// readSettings reads the settings file; none is an empty object.
 func readSettings(path string) ([]byte, error) {
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -160,7 +139,6 @@ func readSettings(path string) ([]byte, error) {
 	return b, err
 }
 
-// object is a JSON object's members in their order.
 type object struct {
 	keys   []string
 	values map[string]json.RawMessage
@@ -195,7 +173,6 @@ func parseObject(b []byte) (*object, error) {
 
 func (o *object) get(key string) json.RawMessage { return o.values[key] }
 
-// set replaces a member (added at the end when new); nil removes it.
 func (o *object) set(key string, v json.RawMessage) {
 	if v == nil {
 		delete(o.values, key)
@@ -213,7 +190,6 @@ func (o *object) set(key string, v json.RawMessage) {
 	o.values[key] = v
 }
 
-// encode writes the object indented by two spaces, as Claude Code does.
 func (o *object) encode() []byte {
 	var buf bytes.Buffer
 	buf.WriteString("{")

@@ -109,9 +109,7 @@ const (
 type rowState struct {
 	kind                            rowKind
 	enabled, trusted, turnOn, login bool
-	// gaps: it has gaps to catch up or dismiss; catchingUp: a catch-up
-	// of it runs.
-	gaps, catchingUp bool
+	gaps, catchingUp                bool
 }
 
 type rowAction struct {

@@ -6,12 +6,10 @@ import (
 	"time"
 )
 
-// slowNotes shows each note slowly (as a toast's PowerShell does), letting
-// the test act while it's being shown.
 type slowNotes struct {
 	mu      sync.Mutex
 	next    uint32
-	showing chan uint32 // each note's ID, as it starts showing
+	showing chan uint32
 	shown   chan struct{}
 }
 
@@ -27,8 +25,6 @@ func (s *slowNotes) Notify(Note) (uint32, error) {
 
 func (s *slowNotes) CanAsk() bool { return true }
 
-// Showing a note doesn't hold up actions on others, and an action on a note
-// still being shown reaches its handler once it's posted.
 func TestDeskDoesntWaitOnNotify(t *testing.T) {
 	n := &slowNotes{showing: make(chan uint32), shown: make(chan struct{})}
 	d := NewDesk(n)
@@ -42,8 +38,6 @@ func TestDeskDoesntWaitOnNotify(t *testing.T) {
 	n.shown <- struct{}{}
 	post()
 	second := <-n.showing
-	// The first is posted; the second still showing: acting on the first
-	// isn't held up, and an action on the second waits for its handler.
 	done := make(chan struct{})
 	go func() {
 		d.Invoked(id, "first")

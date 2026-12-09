@@ -9,8 +9,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 )
 
-// A run the computer's sleep cut off runs again only when that can't do
-// anything twice.
 func TestSafeToRetryOnlyWhenNothingWasChanged(t *testing.T) {
 	dropped := errors.New("connection reset by peer")
 	for _, c := range []struct {

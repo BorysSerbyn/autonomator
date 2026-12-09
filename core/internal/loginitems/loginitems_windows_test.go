@@ -5,7 +5,6 @@ import (
 	"testing"
 )
 
-// fakeRun stands in for the Run key: tests never touch the registry.
 type fakeRun struct{ installedNames, off map[string]bool }
 
 func (f *fakeRun) installed(name string) bool { return f.installedNames[name] }

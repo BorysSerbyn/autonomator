@@ -11,44 +11,30 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 )
 
-// UsageEvery is how often the Settings window reads usage again while it
-// shows (the core reads Claude Code's again once its reading is 10
-// minutes old).
 const UsageEvery = 15 * time.Minute
 
-// Settings is the Settings window's content: whether the app starts at
-// login (`login-items`), LLM usage (`usage`), and the app-wide settings as
-// the core lists them (`settings list --scope app`). Each setting is shown
-// by its type and sent back as text (`settings set`); the core validates,
-// and its message shows when it refuses a value. It mirrors autonomator-ui's
-// SettingsModel and SettingsView.
 type Settings struct {
-	cli   cli.CLI
-	win   fyne.Window
-	async Async
-	// appName is the app's name, as its package names it.
+	cli     cli.CLI
+	win     fyne.Window
+	async   Async
 	appName string
 	now     func() time.Time
 
-	settings   []cli.Setting
-	errors     map[string]string
-	loadError  string
-	loginItems *cli.LoginItems
-	loginError string
-	usage      *cli.Report
-	usageError string
-	remotes    *remotes
-	// expanded are the groups open (their key tree ids): top-level groups
-	// start open, subgroups closed.
-	expanded       map[string]bool
-	openedDefaults bool
-	// Loads overlap when changes come quickly; only the latest one counts.
+	settings                    []cli.Setting
+	errors                      map[string]string
+	loadError                   string
+	loginItems                  *cli.LoginItems
+	loginError                  string
+	usage                       *cli.Report
+	usageError                  string
+	remotes                     *remotes
+	expanded                    map[string]bool
+	openedDefaults              bool
 	generation, usageGeneration int
 
 	scroll *container.Scroll
 }
 
-// NewSettings makes the Settings window's content; Load reads it.
 func NewSettings(c cli.CLI, win fyne.Window, async Async, appName string) *Settings {
 	s := &Settings{cli: c, win: win, async: async, appName: appName, now: time.Now,
 		errors: map[string]string{}, expanded: map[string]bool{}}
@@ -58,12 +44,8 @@ func NewSettings(c cli.CLI, win fyne.Window, async Async, appName string) *Setti
 	return s
 }
 
-// Content is what the window shows.
 func (s *Settings) Content() fyne.CanvasObject { return s.scroll }
 
-// Load reads the settings and whether the app starts at login, then usage
-// on its own: on a Claude plan the core may read it from Claude Code first
-// (a few seconds), which mustn't hold up the settings.
 func (s *Settings) Load() {
 	s.generation++
 	mine := s.generation
@@ -103,7 +85,6 @@ func (s *Settings) Load() {
 	s.remotes.load()
 }
 
-// LoadUsage reads LLM usage; only the latest answer counts.
 func (s *Settings) LoadUsage() {
 	s.usageGeneration++
 	mine := s.usageGeneration
@@ -123,8 +104,6 @@ func (s *Settings) LoadUsage() {
 	})
 }
 
-// openDefaults opens the top-level groups the first time there are
-// settings, unless something was opened already.
 func (s *Settings) openDefaults() {
 	if s.openedDefaults || len(s.settings) == 0 {
 		return
@@ -184,15 +163,10 @@ func (s *Settings) setStartAtLogin(on bool) {
 	})
 }
 
-// The view
-
-// refresh draws the window again, keeping its scroll position.
 func (s *Settings) refresh() {
 	setContent(s.scroll, padded(16, 16, 16, 16, s.render()))
 }
 
-// render: Start at login, LLM usage, then one card per top-level group,
-// each a section that opens and closes, with its subgroups nested inside.
 func (s *Settings) render() fyne.CanvasObject {
 	if s.loadError != "" {
 		return container.NewVBox(banner("No settings", s.loadError))
@@ -224,9 +198,6 @@ func (s *Settings) startAtLogin() fyne.CanvasObject {
 	return padded(6, 6, rowInset-8, rowInset-8, container.NewBorder(nil, nil, nil, container.NewCenter(toggle), left))
 }
 
-// groupView is a top-level group (llm, update, …) as a card: its header,
-// then, when open, its settings and its subgroups (llm › budget) as nested
-// boxes.
 func (s *Settings) groupView(g *group) fyne.CanvasObject {
 	objects := []fyne.CanvasObject{s.groupHeader(g, true)}
 	if s.expanded[g.id] {
@@ -242,8 +213,6 @@ func (s *Settings) groupView(g *group) fyne.CanvasObject {
 	return card(false, objects...)
 }
 
-// groupHeader is a group's name, with how many settings it holds; the
-// whole row opens and closes it.
 func (s *Settings) groupHeader(g *group, prominent bool) fyne.CanvasObject {
 	n := g.count()
 	count := widget.NewLabel(fmt.Sprintf("%d settings", n))
@@ -255,7 +224,6 @@ func (s *Settings) groupHeader(g *group, prominent bool) fyne.CanvasObject {
 		container.NewBorder(nil, nil, nil, count, heading(g.name, prominent)))
 }
 
-// rows are a group's settings, one row each, with a hairline above every row.
 func (s *Settings) rows(entries []entry) []fyne.CanvasObject {
 	var objects []fyne.CanvasObject
 	for _, e := range entries {

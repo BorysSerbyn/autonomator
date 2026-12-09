@@ -18,62 +18,36 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 )
 
-// Template updates: what I installed from a template is recorded
-// (installs), so when the app's templates change (an update ships new
-// ones) each install whose template's hash changed is offered, and
-// overriding it replaces my copy with the new template, filled in with my
-// parameter values, keeping its name, settings, memories and trust.
-
-// Whether an install's copy was edited since it was installed.
 const (
 	EditedNo      = "no"
 	EditedYes     = "yes"
 	EditedUnknown = "unknown"
 )
 
-// TemplateUpdate is one install whose template changed: one row of
-// `templates outdated --json`.
 type TemplateUpdate struct {
-	// Name is what it's installed as, Kind what it is.
-	Name string `json:"name"`
-	Kind string `json:"kind" jsonschema:"enum=routine,enum=program,enum=hook,enum=watcher"`
-	// Template is the template's ID; InstalledVersion the version it was
-	// installed at and Version the template's now ("" for none), Changes
-	// what the template says changed.
-	Template         string `json:"template"`
-	InstalledVersion string `json:"installedVersion,omitempty"`
-	Version          string `json:"version,omitempty"`
-	Changes          string `json:"changes,omitempty"`
-	// Edited is whether my copy changed since it was installed: no, yes, or
-	// unknown (installed before installs were recorded, and not the
-	// template's content then); overriding it replaces my edits.
-	Edited string `json:"edited" jsonschema:"enum=no,enum=yes,enum=unknown"`
-	// Skipped is that I chose not to take this change (listed with --all).
-	Skipped bool `json:"skipped,omitempty"`
-	// Blocked says why it can't be overridden ("" when it can): installing
-	// the template again is the way then.
-	Blocked string `json:"blocked,omitempty"`
-	// With are installs overridden with it: a hook's watcher whose
-	// template changed too.
-	With []string `json:"with,omitempty"`
+	Name             string   `json:"name" desc:"Name is what it's installed as, Kind what it is."`
+	Kind             string   `json:"kind" jsonschema:"enum=routine,enum=program,enum=hook,enum=watcher"`
+	Template         string   `json:"template" desc:"Template is the template's ID; InstalledVersion the version it was\ninstalled at and Version the template's now (\"\" for none), Changes\nwhat the template says changed."`
+	InstalledVersion string   `json:"installedVersion,omitempty"`
+	Version          string   `json:"version,omitempty"`
+	Changes          string   `json:"changes,omitempty"`
+	Edited           string   `json:"edited" jsonschema:"enum=no,enum=yes,enum=unknown" desc:"Edited is whether my copy changed since it was installed: no, yes, or\nunknown (installed before installs were recorded, and not the\ntemplate's content then); overriding it replaces my edits."`
+	Skipped          bool     `json:"skipped,omitempty" desc:"Skipped is that I chose not to take this change (listed with --all)."`
+	Blocked          string   `json:"blocked,omitempty" desc:"Blocked says why it can't be overridden (\"\" when it can): installing\nthe template again is the way then."`
+	With             []string `json:"with,omitempty" desc:"With are installs overridden with it: a hook's watcher whose\ntemplate changed too."`
 }
 
-// Overridden is one install a template update replaced.
 type Overridden struct {
 	Name    string `json:"name"`
 	Kind    string `json:"kind" jsonschema:"enum=routine,enum=program,enum=hook,enum=watcher"`
 	Version string `json:"version,omitempty"`
-	// Trusted is whether it's trusted now: kept when it was before.
-	Trusted bool `json:"trusted"`
+	Trusted bool   `json:"trusted" desc:"Trusted is whether it's trusted now: kept when it was before."`
 }
 
-// installStore is the record of installs.
 func (a *App) installStore() installs.Store {
 	return installs.Store{Path: a.Layout.TemplateInstalls()}
 }
 
-// RecordInstall records name as installed from t, with the parameter
-// values filled into it (a folder template's).
 func (a *App) RecordInstall(name string, t templates.Template, values map[string]string) error {
 	h, err := a.installedHash(t.Kind, name)
 	if err != nil {
@@ -91,18 +65,13 @@ func (a *App) RecordInstall(name string, t templates.Template, values map[string
 	return a.installStore().Set(name, rec)
 }
 
-// ForgetInstall forgets name's install record: it was deleted.
 func (a *App) ForgetInstall(name string) error { return a.installStore().Forget(name) }
 
-// installed reports whether one of kind (a store's noun) named name is
-// there.
 func (a *App) installed(kind, name string) bool {
 	s := storeOf(kind)
 	return s != nil && s.Exists(a.Layout, name)
 }
 
-// installedHash is the hash of what's installed as name: a routine's file,
-// or every file in a program's, hook's or watcher's folder.
 func (a *App) installedHash(kind, name string) (string, error) {
 	s := storeOf(kind)
 	if s == nil {
@@ -115,8 +84,6 @@ func (a *App) installedHash(kind, name string) (string, error) {
 	return templates.FileHash(path)
 }
 
-// dirHash hashes the files in dir (hidden ones aside), each by its path in
-// it and content.
 func dirHash(dir string) (string, error) {
 	var lines []string
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
@@ -147,7 +114,6 @@ func dirHash(dir string) (string, error) {
 	return templates.TextHash(strings.Join(lines, "\n")), nil
 }
 
-// shipped is the templates this app ships, for this OS.
 func shipped() ([]templates.Template, error) {
 	dir, err := product.Templates()
 	if err != nil {
@@ -160,9 +126,6 @@ func shipped() ([]templates.Template, error) {
 	return slices.DeleteFunc(list, func(t templates.Template) bool { return !t.RunsHere() }), nil
 }
 
-// installRecords is the record of installs, with those installed before
-// installs were recorded matched to their templates (matched: their names,
-// not yet written down).
 func (a *App) installRecords(list []templates.Template) (f *installs.File, matched []string, err error) {
 	if f, err = a.installStore().Load(); err != nil {
 		return nil, nil, err
@@ -188,11 +151,6 @@ func (a *App) installRecords(list []templates.Template) (f *installs.File, match
 	return f, matched, nil
 }
 
-// match matches what's installed as name, before installs were recorded,
-// to one of the templates of that name: the one of its kind whose content
-// it is (recorded as installed from it as it is now), else the only one of
-// its kind (or, for a routine, the only one whose parameters are the ones
-// it has values for), recorded as possibly edited.
 func (a *App) match(name string, cands []templates.Template) (installs.Record, bool) {
 	var kind []templates.Template
 	for _, t := range cands {
@@ -215,7 +173,7 @@ func (a *App) match(name string, cands []templates.Template) (installs.Record, b
 	if len(kind) > 1 && kind[0].Kind == templates.KindRoutine {
 		kind = slices.DeleteFunc(slices.Clone(kind), func(t templates.Template) bool { return !a.paramsSet(name, t) })
 	}
-	if len(kind) > 1 { // a project's own is the more specific
+	if len(kind) > 1 {
 		if mine := slices.DeleteFunc(slices.Clone(kind), func(t templates.Template) bool { return t.Project == "" }); len(mine) == 1 {
 			kind = mine
 		}
@@ -227,10 +185,6 @@ func (a *App) match(name string, cands []templates.Template) (installs.Record, b
 	return installs.Record{Template: t.ID, Kind: t.Kind, Matched: true}, true
 }
 
-// sameAsTemplate reports whether what's installed as name (its hash cur)
-// is what installing t with its defaults writes (a routine's version and
-// changes lines aside). A template that's built
-// can't be told: its executable isn't built to compare.
 func (a *App) sameAsTemplate(t templates.Template, name, cur string) (bool, error) {
 	if t.Kind == templates.KindRoutine {
 		return cur == t.Hash || a.sameButVersion(t, name), nil
@@ -251,9 +205,6 @@ func (a *App) sameAsTemplate(t templates.Template, name, cur string) (bool, erro
 	return err == nil && staged == cur, err
 }
 
-// sameButVersion reports whether the routine name is t's file but for its
-// version and changes lines: the template as it was before it said them,
-// which don't change how it runs.
 func (a *App) sameButVersion(t templates.Template, name string) bool {
 	mine, err := os.ReadFile(filepath.Join(a.Layout.Routines(), name+routines.Ext))
 	if err != nil {
@@ -262,8 +213,6 @@ func (a *App) sameButVersion(t templates.Template, name string) bool {
 	return withoutVersion(string(mine)) == withoutVersion(t.Routine.Source)
 }
 
-// withoutVersion is a routine file without its autonomator.version and
-// autonomator.changes lines.
 func withoutVersion(src string) string {
 	lines := strings.Split(src, "\n")
 	return strings.Join(slices.DeleteFunc(lines, func(l string) bool {
@@ -271,8 +220,6 @@ func withoutVersion(src string) string {
 	}), "\n")
 }
 
-// paramsSet reports whether the routine name has a value for each of t's
-// parameters and for no other.
 func (a *App) paramsSet(name string, t templates.Template) bool {
 	set := 0
 	for _, p := range t.Params {
@@ -295,9 +242,6 @@ func (a *App) paramsSet(name string, t templates.Template) bool {
 	return set == len(t.Params) && have == set
 }
 
-// RecordMatchedInstalls writes down the installs made before installs were
-// recorded, matched to their templates, so a later template is compared
-// with the one they were matched to. The scheduler does it as it starts.
 func (a *App) RecordMatchedInstalls() error {
 	list, err := shipped()
 	if err != nil {
@@ -317,8 +261,6 @@ func (a *App) RecordMatchedInstalls() error {
 	})
 }
 
-// TemplateUpdates lists the installs whose template changed since they
-// were installed, by name; all: those I chose not to take too.
 func (a *App) TemplateUpdates(all bool) ([]TemplateUpdate, error) {
 	list, err := shipped()
 	if err != nil {
@@ -368,7 +310,6 @@ func (a *App) TemplateUpdates(all bool) ([]TemplateUpdate, error) {
 	return out, nil
 }
 
-// blocked says why name can't be overridden by t ("" when it can).
 func (a *App) blocked(name string, t templates.Template, rec installs.Record, backend string) string {
 	if !t.Supports(backend) {
 		return fmt.Sprintf("the new version works only with the %s backend", strings.Join(t.Backends, " or "))
@@ -394,8 +335,6 @@ func (a *App) blocked(name string, t templates.Template, rec installs.Record, ba
 	return ""
 }
 
-// SkipTemplateUpdates records that I'm not taking the template changes
-// offered for names: they aren't offered again, a later change is.
 func (a *App) SkipTemplateUpdates(names []string) error {
 	ups, err := a.TemplateUpdates(true)
 	if err != nil {
@@ -443,11 +382,6 @@ func findShipped(list []templates.Template, id string) (templates.Template, erro
 	return templates.Template{}, fmt.Errorf("no template %s", id)
 }
 
-// OverrideFromTemplates replaces each of names with its template's new
-// version (and a hook's watcher whose template changed too, first),
-// keeping its name, settings and memories, and its trust when it was
-// trusted. A build's output goes to log. It stops at the first that fails,
-// returning those done.
 func (a *App) OverrideFromTemplates(ctx context.Context, names []string, log io.Writer) ([]Overridden, error) {
 	ups, err := a.TemplateUpdates(true)
 	if err != nil {
@@ -495,7 +429,6 @@ func (a *App) OverrideFromTemplates(ctx context.Context, names []string, log io.
 	return done, nil
 }
 
-// override replaces name with t, filled in with rec's values.
 func (a *App) override(ctx context.Context, name string, t templates.Template, rec installs.Record, log io.Writer) (Overridden, error) {
 	trusted, err := a.trustedNow(name)
 	if err != nil {
@@ -544,7 +477,6 @@ func (a *App) override(ctx context.Context, name string, t templates.Template, r
 	return Overridden{Name: name, Kind: t.Kind, Version: t.Version, Trusted: trusted}, nil
 }
 
-// trustedNow reports whether what's installed as name is trusted as it is.
 func (a *App) trustedNow(name string) (bool, error) {
 	x, err := a.FindItem(name)
 	if err != nil {
@@ -554,7 +486,6 @@ func (a *App) trustedNow(name string) (bool, error) {
 	return why == "", err
 }
 
-// trustNow trusts what's installed as name, as it is now.
 func (a *App) trustNow(name string) error {
 	x, err := a.FindItem(name)
 	if err != nil {

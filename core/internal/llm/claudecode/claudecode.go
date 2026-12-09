@@ -1,5 +1,3 @@
-// Package claudecode is the claude-code backend: headless Claude Code
-// (`claude -p`) on the Claude plan, through the protocol of its version.
 package claudecode
 
 import (
@@ -21,21 +19,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
-// ClaudeCode is the Claude Code CLI (`claude -p`) as a CLI tool, on the
-// user's Claude subscription. It's isolated from the user's own setup: no
-// settings, hooks, plugins, skills or memory, a replaced system prompt, and
-// restricted mode. Its tools are the routine's MCP server and the built-ins
-// the routine allows. The session is saved only under the ID the core
-// picks. The folder's CLAUDE.md is added to the system prompt by the core
-// (Claude Code's own loading would bring the folder's settings and hooks).
-// From the frontmatter only `model` applies.
 type ClaudeCode struct {
-	Path string // the claude binary
-	// OAuthToken, if set, is passed as CLAUDE_CODE_OAUTH_TOKEN (from
-	// `claude setup-token`); otherwise Claude Code uses its own login.
+	Path       string
 	OAuthToken string
-	// Protocol is how this Claude Code's version is run; nil is the newest.
-	Protocol Protocol
+	Protocol   Protocol
 }
 
 func (b *ClaudeCode) protocol() Protocol {
@@ -45,14 +32,10 @@ func (b *ClaudeCode) protocol() Protocol {
 	return b.Protocol
 }
 
-// Name implements CLITool.
 func (*ClaudeCode) Name() string { return "claude-code" }
 
-// ErrNoClaude is FindClaude's error when there's no claude.
 var ErrNoClaude = errors.New("claude-code backend: the `claude` CLI isn't on PATH (https://claude.com/claude-code)")
 
-// FindClaude locates the claude binary on PATH (the login shell's too: see
-// sysenv), else where its installer puts it on this OS.
 func FindClaude() (string, error) {
 	for _, p := range append([]string{"claude"}, claudeInstalls()...) {
 		if p, err := exec.LookPath(p); err == nil {
@@ -62,7 +45,6 @@ func FindClaude() (string, error) {
 	return "", ErrNoClaude
 }
 
-// Command implements CLITool.
 func (b *ClaudeCode) Command(ctx context.Context, r llm.CLIRun) (*exec.Cmd, error) {
 	model, err := ClaudeModel(r.Model)
 	if err != nil {
@@ -101,9 +83,6 @@ func (b *ClaudeCode) Command(ctx context.Context, r llm.CLIRun) (*exec.Cmd, erro
 
 var builtinNameRE = regexp.MustCompile(`^[A-Z][A-Za-z0-9]*$`)
 
-// claudeBuiltins validates the routine's built-in tool names and, in a dry
-// run, keeps only the read-only ones: built-ins run inside Claude Code, where
-// the gateway can't intercept them.
 func claudeBuiltins(set *llm.BuiltinSet, names []string, dryRun bool) ([]string, error) {
 	var out []string
 	for _, n := range names {
@@ -118,14 +97,11 @@ func claudeBuiltins(set *llm.BuiltinSet, names []string, dryRun bool) ([]string,
 	return out, nil
 }
 
-// CheckClaudeBuiltins says whether builtinTools are names the claude-code
-// backend takes (Claude Code's tool names: the form is all any version checks).
 func CheckClaudeBuiltins(names []string) error {
 	_, err := claudeBuiltins(Protocols.Newest().Builtins(), names, false)
 	return err
 }
 
-// Result implements CLITool: Claude Code's `--output-format json` result.
 func (b *ClaudeCode) Result(_ llm.CLIRun, stdout, stderr []byte, runErr error) (*llm.Output, error) {
 	res, err := b.protocol().Result(stdout)
 	if err != nil {
@@ -158,8 +134,6 @@ func (b *ClaudeCode) Result(_ llm.CLIRun, stdout, stderr []byte, runErr error) (
 
 func (b *ClaudeCode) env() []string { return b.protocol().RunEnv(os.Environ(), b.OAuthToken) }
 
-// ClaudeModel maps a Genkit model name ("anthropic/claude-sonnet-5-5") to a
-// Claude Code model ID. Empty means Claude Code's default.
 func ClaudeModel(name string) (string, error) {
 	if id, ok := llm.ModelID(name, llm.AnthropicProvider); ok {
 		return id, nil
@@ -167,27 +141,20 @@ func ClaudeModel(name string) (string, error) {
 	return "", fmt.Errorf("the claude-code backend runs only Claude models, not %q", name)
 }
 
-// Name is the backend's llm.backend value.
 const Name = "claude-code"
 
-// TokenKey holds an optional `claude setup-token` token (otherwise Claude
-// Code's own login is used).
 const TokenKey = "claude-code-oauth-token"
 
-// Run runs the claude at path with args. Tests replace it: they never run
-// the real claude.
 var Run = func(ctx context.Context, path string, args ...string) error {
 	_, err := llm.RunCLI(ctx, "claude", path, args...)
 	return err
 }
 
-// backend is the claude-code backend: Claude Code on the Claude plan.
 type backend struct {
 	llm.Unsupported
 	env llm.Env
 }
 
-// New is the claude-code backend on e.
 func New(e llm.Env) llm.Backend { return &backend{env: e} }
 
 func (b *backend) find() (string, Protocol, error) {
@@ -248,7 +215,6 @@ func (b *backend) MCP() (llm.MCPConfig, bool) {
 	return mcpConfig(path, protocol, product.Command), err == nil
 }
 
-// mcpConfig is Claude Code's user-scope MCP servers, and the one named name.
 func mcpConfig(path string, p Protocol, name string) llm.MCPConfig {
 	return llm.MCPConfig{
 		Name: name, CLI: "Claude Code", Command: "claude", Missing: "/mcp doesn't list it",
@@ -261,9 +227,6 @@ func mcpConfig(path string, p Protocol, name string) llm.MCPConfig {
 	}
 }
 
-// StatusLine is where the installed Claude Code keeps its status line; the
-// newest implementation's place when Claude Code can't say (it's gone, or
-// too old): where it is doesn't depend on running claude.
 func StatusLine(e llm.Env) (statusline.Format, error) {
 	if _, protocol, err := (&backend{env: e}).find(); err == nil {
 		return protocol.StatusLine()
@@ -271,9 +234,6 @@ func StatusLine(e llm.Env) (statusline.Format, error) {
 	return Protocols.Newest().StatusLine()
 }
 
-// UninstallStatusLine puts back the status line I had before the app
-// wrapped it, wherever a Claude Code version keeps it: the installed one's
-// first, then every other implementation's.
 func UninstallStatusLine(e llm.Env) error {
 	formats := ClaudeStatusLineFormats()
 	if f, err := StatusLine(e); err == nil {
@@ -290,8 +250,6 @@ func UninstallStatusLine(e llm.Env) error {
 
 var planLimit = regexp.MustCompile(`(?i)you've hit your (session|weekly) limit(?:\s*·\s*resets\s+(.+))?`)
 
-// planLimitError reads a plan-limit message, or returns nil for any other
-// (Claude Code 2.1.331's wording: claudeCode2_1_331.PlanLimit).
 func planLimitError(msg string, now time.Time) *llm.PlanLimitError {
 	m := planLimit.FindStringSubmatch(msg)
 	if m == nil {
@@ -300,12 +258,9 @@ func planLimitError(msg string, now time.Time) *llm.PlanLimitError {
 	return &llm.PlanLimitError{Window: strings.ToLower(m[1]), ResetsAt: resetTime(strings.TrimSpace(m[2]), now), Message: strings.TrimSpace(msg)}
 }
 
-// resetTime reads Claude Code's reset time ("3:45pm", "3pm", "Mon 12:00am",
-// "Nov 23 4pm") as the next such moment after now, local time; zero when it
-// can't.
 func resetTime(text string, now time.Time) time.Time {
 	text = strings.TrimSpace(strings.TrimRight(text, ".)"))
-	if i := strings.Index(text, " ("); i >= 0 { // e.g. "3pm (Europe/London)"
+	if i := strings.Index(text, " ("); i >= 0 {
 		text = text[:i]
 	}
 	now = now.Local()
@@ -351,7 +306,6 @@ func resetTime(text string, now time.Time) time.Time {
 	return time.Time{}
 }
 
-// PlanUsage asks Claude Code for the plan's usage (the protocol's UsageArgs).
 func (b *ClaudeCode) PlanUsage(ctx context.Context) ([]usage.Limit, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -375,8 +329,6 @@ func (b *ClaudeCode) PlanUsage(ctx context.Context) ([]usage.Limit, error) {
 	return b.protocol().UsageReport(out)
 }
 
-// parseUsageReport reads the usage report's limit rows out of stream-json
-// output (Claude Code 2.1.331's: claudeCode2_1_331.UsageReport), by kind; unknown fields and kinds are left alone.
 func parseUsageReport(stream []byte) ([]usage.Limit, error) {
 	sc := bufio.NewScanner(bytes.NewReader(stream))
 	sc.Buffer(make([]byte, 64*1024), 4*1024*1024)

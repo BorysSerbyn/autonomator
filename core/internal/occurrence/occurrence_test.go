@@ -32,7 +32,7 @@ func at(t *testing.T, s string) time.Time {
 }
 
 func TestNext(t *testing.T) {
-	if o, err := Next("20 9 * * 1-5", at(t, "2026-11-20 10:00")); err != nil || o.At.Format("Mon 15:04") != "Mon 09:20" || o.Trigger != Schedule { // Friday
+	if o, err := Next("20 9 * * 1-5", at(t, "2026-11-20 10:00")); err != nil || o.At.Format("Mon 15:04") != "Mon 09:20" || o.Trigger != Schedule {
 		t.Fatalf("Next = %+v %v", o, err)
 	}
 	if _, err := Next("nope", time.Now()); err == nil || errors.Is(err, ErrNoFuture) {
@@ -43,8 +43,6 @@ func TestNext(t *testing.T) {
 	}
 }
 
-// A hook has no schedule: its occurrences are events that happened, so
-// asking for its future is an error.
 func TestHookHasNoFuture(t *testing.T) {
 	if _, err := Future("", time.Now()); !errors.Is(err, ErrNoFuture) {
 		t.Fatalf("Future: %v", err)
@@ -54,12 +52,10 @@ func TestHookHasNoFuture(t *testing.T) {
 	}
 }
 
-// A routine's past, newest first: its schedule's after Since, but not
-// while it was off, and its backfilled times wherever they are, once each.
 func TestPast(t *testing.T) {
 	r := Routine{
 		Schedule:   "0 9 * * *",
-		Since:      at(t, "2026-11-16 08:00"), // Mon
+		Since:      at(t, "2026-11-16 08:00"),
 		Off:        []Span{{From: at(t, "2026-11-17 08:00"), To: at(t, "2026-11-19 08:00")}},
 		Backfilled: []time.Time{at(t, "2026-11-01 12:00"), at(t, "2026-11-20 09:00"), at(t, "2026-11-21 12:00"), at(t, "2026-11-01 12:00")},
 	}
@@ -73,8 +69,6 @@ func TestPast(t *testing.T) {
 	}
 }
 
-// An every-minute schedule over two weeks is walked back without listing
-// it, as far as the caller takes it.
 func TestPastIsLazy(t *testing.T) {
 	now := at(t, "2026-11-18 09:00")
 	r := Routine{Schedule: "* * * * *", Since: now.Add(-14 * 24 * time.Hour)}

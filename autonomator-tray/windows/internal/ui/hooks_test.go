@@ -14,9 +14,6 @@ var hooksReplies = map[string]string{
 	"watchers list --json": "@watchers.json",
 }
 
-// Every hook with its health, kind, what it acts on in words, whether it's
-// on and its summary; every watcher with how it runs, its state, the hooks
-// listening and why it's failing. A row opens its window.
 func TestHooksListsHooksAndWatchers(t *testing.T) {
 	f := newFakeCLI(t, hooksReplies)
 	var opened []string
@@ -46,8 +43,6 @@ func TestHooksListsHooksAndWatchers(t *testing.T) {
 	}
 }
 
-// The lists are read again when what the hooks are changes in run status,
-// not on every status.
 func TestHooksFollowRunStatus(t *testing.T) {
 	f := newFakeCLI(t, hooksReplies)
 	h := NewHooks(f.CLI, now, func(string) {}, func(string) {}, func(string) {})
@@ -94,9 +89,6 @@ func newHookFor(t *testing.T, name string, replies map[string]string) (*Hook, *f
 	return h, f, &events
 }
 
-// A program hook's window: no Run Now, schedule or Memories; what it acts
-// on, with its watcher's state, linking to it; what it runs, with Sign
-// In…; Pause and Delete… run their commands.
 func TestAProgramHooksWindow(t *testing.T) {
 	h, f, events := newHookFor(t, "open-meet", openMeetReplies)
 	c := h.Content()
@@ -105,7 +97,6 @@ func TestAProgramHooksWindow(t *testing.T) {
 	for _, gone := range []string{"Run Now", "Next run", "Memories", "Batches", "Not trusted", "Turn On…", "Staleness"} {
 		mustNotShow(t, c, gone)
 	}
-	// When it runs opens to the rest: its watcher (opening it), type, staleness, rate.
 	test.Tap(rowOf(t, c, "When it runs"))
 	mustShow(t, h.Content(), "Polled every 30s", "meeting.started", "Events older than 2m are dropped.",
 		"At most 20 runs an hour; far past it, it's paused.")
@@ -114,7 +105,6 @@ func TestAProgramHooksWindow(t *testing.T) {
 	mustShow(t, h.Content(), "/home/me/.config/acme/hooks/open-meet/act", "meet-token", "Not stored")
 	test.Tap(button(t, h.Content(), "Sign In…"))
 	test.Tap(button(t, h.Content(), "Pause"))
-	// "Pausing…" until it reads as paused, which these replies never say.
 	if len(buttons(h.Content(), "Pausing…")) != 1 || !button(t, h.Content(), "Delete…").Disabled() {
 		t.Error("Pause doesn't say it's pausing, or another control can be tapped meanwhile")
 	}
@@ -128,7 +118,6 @@ func TestAProgramHooksWindow(t *testing.T) {
 	if got := strings.Join(*events, ","); got != want {
 		t.Fatalf("got %q", got)
 	}
-	// While it runs, Stop replaces Fire….
 	s := statusFrom(t, "status-hooks.json")
 	s.Hooks[1].LastRun.Outcome = "running"
 	h.Update(s)
@@ -139,9 +128,6 @@ func TestAProgramHooksWindow(t *testing.T) {
 	f.mustHaveRun(t, "stop open-meet --json")
 }
 
-// Fire with a sample event: an editor for one event, starting from the
-// type it acts on; Dry Run and Fire run hooks fire with it, and say how
-// it went; a real one is read into its runs.
 func TestFiringAHook(t *testing.T) {
 	event := `{"id":"1","type":"meeting.started"}`
 	replies := map[string]string{
@@ -184,10 +170,6 @@ var briefReplies = map[string]string{
 	"hooks trust brief --check --json":     "@trust-hook-brief.json",
 }
 
-// An LLM hook that's off and untrusted, as is its watcher: one Turn On…
-// opens one review covering the watcher, the warning, and the sign-in its
-// watcher needs (done from the review); its one confirm trusts both and
-// turns it on. It has Memories and batches.
 func TestTurningOnAHookAndItsWatcher(t *testing.T) {
 	replies := map[string]string{"hooks trust brief --yes --resume --json": "{}"}
 	for k, v := range briefReplies {
@@ -235,8 +217,6 @@ func TestTurningOnAHookAndItsWatcher(t *testing.T) {
 	mustShow(t, h.Content(), "One run gets every event that waited for it.")
 }
 
-// A hook's runs: each with what started it, and the events it ran for,
-// their data plain monospace text, never markup.
 func TestAHooksRunsShowTheirEvents(t *testing.T) {
 	h, _, _ := newHookFor(t, "open-meet", openMeetReplies)
 	h.ShowTab(RunsTab)
@@ -252,8 +232,6 @@ func TestAHooksRunsShowTheirEvents(t *testing.T) {
 	if !found {
 		t.Error("its event's data isn't shown as plain monospace text")
 	}
-	// Nothing reads it as markup: wherever it shows, the asterisks and tags
-	// are still there.
 	for _, r := range all[*widget.RichText](c) {
 		if strings.Contains(r.String(), "Standup") && !strings.Contains(r.String(), "**Standup** <b>now</b>") {
 			t.Errorf("its event's data is read as markup: %q", r.String())
@@ -261,8 +239,6 @@ func TestAHooksRunsShowTheirEvents(t *testing.T) {
 	}
 }
 
-// A hook's settings: its own, labelled without hooks.<name>., and its file,
-// read-only.
 func TestAHooksSettings(t *testing.T) {
 	h, f, _ := newHookFor(t, "open-meet", openMeetReplies)
 	h.ShowTab(SettingsTab)
@@ -284,9 +260,6 @@ var inboxReplies = map[string]string{
 	"watchers trust inbox --check --json": "@trust-watcher-inbox.json",
 }
 
-// A watcher's window: how it runs and last went, why it's failing, the
-// hooks listening (each opening), what it runs (no writes), with Sign In…
-// and Trust, its file; Resume and Delete… run their commands.
 func TestAWatchersWindow(t *testing.T) {
 	f := newFakeCLI(t, inboxReplies)
 	var events []string
@@ -320,8 +293,6 @@ func TestAWatchersWindow(t *testing.T) {
 	}
 }
 
-// A watcher written before watchers declared their events: the core's hint
-// as a sentence, never a problem.
 func TestAWatchersHint(t *testing.T) {
 	f := newFakeCLI(t, map[string]string{"watchers show cal --json": `{"name":"cal","path":"/w/cal/watcher.yaml","mode":"poll",` +
 		`"interval":"30s","executable":"/w/cal/watch","args":[],"secrets":[],"enabled":true,"trusted":true,"hooks":[],` +

@@ -17,21 +17,15 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
-// Kind is what a routine runs: a prompt, on a model (an LLM routine), or an
-// executable (a program); neither is what "routine" means by default.
 type Kind string
 
-// Kinds of routine.
 const (
 	KindLLM     Kind = "llm"
 	KindProgram Kind = "program"
 )
 
-// Kinds are every kind.
 var Kinds = []Kind{KindLLM, KindProgram}
 
-// Written is the kind as files and outputs write it: absent for an LLM
-// routine, so what was written before programs existed reads the same.
 func (k Kind) Written() string {
 	if k == KindLLM {
 		return ""
@@ -39,7 +33,6 @@ func (k Kind) Written() string {
 	return string(k)
 }
 
-// ParseKind reads a kind as written: empty is llm.
 func ParseKind(s string) (Kind, error) {
 	if s == "" {
 		return KindLLM, nil
@@ -78,8 +71,6 @@ type file interface {
 	Store() *Store
 }
 
-// Hook is a routine, a program or a hook: an action run on a trigger, its
-// schedule or a watcher's events.
 type Hook struct {
 	file
 	trigger
@@ -93,15 +84,12 @@ func routineOf(x interface {
 	return &Hook{action: x, trigger: clock{}, file: x}
 }
 
-// Kind is its action's kind.
 func (h *Hook) Kind() Kind { return h.action.Kind() }
 
 func (h *Hook) secrets() []programs.Secret { return h.action.secrets() }
 
-// Prompt is the prompt it runs; nil for a program.
 func (h *Hook) Prompt() *routines.Routine { r, _ := h.action.prompt(); return r }
 
-// Program is the program it runs; nil for a prompt.
 func (h *Hook) Program() *programs.Program { return h.action.program() }
 
 func (h *Hook) subject() subject { return h.Store().subject(h.Name(), h.Kind()) }
@@ -173,26 +161,15 @@ type runContext struct {
 	note    func(func(*runstatus.Run))
 }
 
-// RunResult is how a run went: what every kind has, and its kind's own
-// section.
 type RunResult struct {
-	Kind Kind
-	// Inputs are what an LLM routine's prompt was given (today, since, ...).
-	Inputs map[string]any
-	// Agent is an LLM routine's: what the model did.
-	Agent *llm.Result
-	// Program is a program's: its exit code, summary and output.
+	Kind    Kind
+	Inputs  map[string]any
+	Agent   *llm.Result
 	Program *programs.Execution
-	// Note is what a successful run's record says ("nothing to do: …", a
-	// program's summary); empty when there's nothing to say.
-	Note string
-	// Line is the run in one line, for logs.
-	Line string
+	Note    string
+	Line    string
 }
 
-// All is every routine of the kinds asked for (every kind when none are),
-// sorted by name, and those that don't load. A name both kinds have is
-// broken for both: neither runs until one is deleted.
 func (a *App) All(kinds ...Kind) ([]*Hook, []Broken, error) {
 	items, broken, err := a.group(GroupRoutines)
 	all := as[*Hook](items)
@@ -203,6 +180,4 @@ func (a *App) All(kinds ...Kind) ([]*Hook, []Broken, error) {
 		slices.DeleteFunc(broken, func(b Broken) bool { return !slices.Contains(kinds, b.Kind) }), nil
 }
 
-// Find is the routine of either kind named name: commands that take a name
-// find it whatever its kind.
 func (a *App) Find(name string) (*Hook, error) { return findAs[*Hook](a, GroupRoutines, name) }

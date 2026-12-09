@@ -1,13 +1,3 @@
-// autonomator-tray is the Linux tray of an app built on autonomator:
-// the counterpart of autonomator-ui's menu bar indicator. It shows the core's
-// run status in its icon and menu, delivers the app's notifications and
-// offers updates, through the app's CLI only. Windows open through the
-// window seam (tray.OpenWindow). It logs to the app's frontend log (`paths`).
-//
-// Started, it takes over from a tray already running (an update restarts
-// it so). With --open (the app menu's entry), it asks the running tray to
-// open the app and exits; with none running, it becomes the tray and opens
-// the app itself.
 package main
 
 import (
@@ -28,7 +18,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/tray"
 )
 
-// AppIcon is the app's icon in the tray's icons folder (notifications).
 const AppIcon = "app.png"
 
 func main() {
@@ -66,7 +55,7 @@ func run(dir string, open bool) error {
 	}
 	name := desktop.BusName(info.BundleID)
 	if open && session.AskOpen(name) == nil {
-		return nil // the running tray opens it
+		return nil
 	}
 	openLog(info)
 	log.Printf("%s %s: started (pid %d)", info.Name, info.Version, os.Getpid())
@@ -87,8 +76,6 @@ func run(dir string, open bool) error {
 	if err := session.Serve(name, t.OpenApp); err != nil {
 		return err
 	}
-	// Claimed once listening, so losing the name to a tray started right
-	// after this one isn't missed.
 	if err := session.Claim(name); err != nil {
 		return err
 	}
@@ -96,8 +83,6 @@ func run(dir string, open bool) error {
 		<-ctx.Done()
 		systray.Quit()
 	}()
-	// Set before Run: the title is the item's Id, which the desktop keeps
-	// its place and settings under.
 	systray.SetTitle(info.Name)
 	systray.SetTooltip(info.Name)
 	systray.SetIcon(icons[tray.Frame{Light: tray.Red}])

@@ -12,12 +12,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 )
 
-// A program's own parts of its window, as autonomator-ui's have them: what it
-// runs, what a dry run does with it, a run's exit code and output, and its
-// description file. Words for what the core says; nothing worked out.
-
-// dryRunNote is what Dry Run does with a program, from whether it writes,
-// and that it needs trust as a real run does.
 func dryRunNote(p cli.ProgramInfo) string {
 	if p.Writes {
 		return "Dry Run passes it --dry-run: it's told to change nothing. Like a real run, a dry run needs it trusted."
@@ -25,8 +19,6 @@ func dryRunNote(p cli.ProgramInfo) string {
 	return "It doesn't write: Dry Run runs it as it is. Like a real run, a dry run needs it trusted."
 }
 
-// shortChecksum is the start of a SHA-256, enough to tell copies apart (Copy
-// copies all of it).
 func shortChecksum(sum string) string {
 	if len(sum) > 12 {
 		return sum[:12] + "…"
@@ -34,8 +26,6 @@ func shortChecksum(sum string) string {
 	return sum
 }
 
-// mono is a selectable monospace label that breaks anywhere: a path, a
-// file's text, what a program printed.
 func mono(s string) *widget.Label {
 	l := widget.NewLabelWithStyle(s, fyne.TextAlignLeading, fyne.TextStyle{Monospace: true})
 	l.Wrapping = fyne.TextWrapBreak
@@ -43,16 +33,10 @@ func mono(s string) *widget.Label {
 	return l
 }
 
-// programRows are what a program runs, as trust approves it: its
-// executable (the app's copy, by checksum: shortened, copied whole), whether
-// it writes, its arguments, and its secrets (each with the variable it's
-// passed as and whether it's stored), with signIn under them when given.
 func programRows(p cli.ProgramInfo, signIn fyne.CanvasObject) []fyne.CanvasObject {
 	return executableRows(p, signIn, true)
 }
 
-// executableRows are programRows, saying whether it writes only when
-// writes is true (a watcher only reads: it doesn't).
 func executableRows(p cli.ProgramInfo, signIn fyne.CanvasObject, writes bool) []fyne.CanvasObject {
 	exeRows := []fyne.CanvasObject{mono(p.Executable)}
 	if p.Checksum != "" {
@@ -92,7 +76,6 @@ func executableRows(p cli.ProgramInfo, signIn fyne.CanvasObject, writes bool) []
 	return objects
 }
 
-// needsSignIn is whether a secret the program declares isn't stored.
 func needsSignIn(p *cli.ProgramInfo) bool {
 	if p == nil {
 		return false
@@ -105,13 +88,8 @@ func needsSignIn(p *cli.ProgramInfo) bool {
 	return false
 }
 
-// outputLines is how many lines of output show before it scrolls in a box
-// of its own.
 const outputLines = 24
 
-// programRun is what a program did in a run: its exit code, whether it was
-// a dry run, when it finished, and what it printed (monospace; long output
-// scrolls), saying so when the core kept only its start and end.
 func programRun(p cli.ProgramRun, finished *time.Time, now time.Time) fyne.CanvasObject {
 	tags := container.NewHBox(tag("exit "+itoa(p.ExitCode), ""))
 	if p.DryRun {
@@ -138,23 +116,15 @@ func programRun(p cli.ProgramRun, finished *time.Time, now time.Time) fyne.Canva
 	return box
 }
 
-// programFile is a program's description file, as the app keeps it: what it
-// says it does, where it is, its data folder, and its text (read-only: a
-// program is updated from a terminal, with command).
 func programFile(d cli.RoutineDetail, command string) fyne.CanvasObject {
 	return descriptionFile(sourceFile{title: "Program file", description: d.Description, path: d.Path, folder: d.Folder,
 		source: d.Source, update: command + " routines update"})
 }
 
-// sourceFile is a file the app keeps a copy of (a program's, a hook's, a
-// watcher's), and the command that updates it.
 type sourceFile struct {
 	title, description, path, folder, source, update string
 }
 
-// descriptionFile is a file as the app keeps it: what it says it does,
-// where it is, its data folder, and its text (read-only: it's updated from
-// a terminal).
 func descriptionFile(f sourceFile) fyne.CanvasObject {
 	objects := []fyne.CanvasObject{cardTitle(f.title), divider()}
 	if f.description != "" {

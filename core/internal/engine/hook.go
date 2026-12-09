@@ -13,17 +13,13 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
-// Hooks are every hook, sorted by name, and those that don't load. A name
-// a routine or a watcher has too is broken for the hook.
 func (a *App) Hooks() ([]*Hook, []Broken, error) {
 	items, broken, err := a.group(GroupHooks)
 	return as[*Hook](items), broken, err
 }
 
-// FindHook is the hook named name.
 func (a *App) FindHook(name string) (*Hook, error) { return findAs[*Hook](a, GroupHooks, name) }
 
-// HooksOn are the hooks that listen to each watcher, by its name.
 func (a *App) HooksOn() map[string][]hooks.Hook {
 	all, _, _ := a.Hooks()
 	out := map[string][]hooks.Hook{}
@@ -35,9 +31,6 @@ func (a *App) HooksOn() map[string][]hooks.Hook {
 	return out
 }
 
-// LabeledOn is on with its type's label, as its watcher declares it (none
-// when it has no type, its watcher declares none, or there's no such
-// watcher).
 func (a *App) LabeledOn(on hooks.On) hooks.On {
 	on.Label = ""
 	if on.Type == "" {
@@ -49,11 +42,6 @@ func (a *App) LabeledOn(on hooks.On) hooks.On {
 	return on
 }
 
-// CheckOn says why a hook can't listen for on (nil when it can): its type
-// isn't one of the events its watcher declares. Adding or updating a hook
-// refuses it; a watcher changed later makes it the hook's problem. A
-// watcher that's missing or doesn't load, or declares no events, takes any
-// type (what's wrong with it is the hook's problem, when it's on).
 func (a *App) CheckOn(on hooks.On) error {
 	w, err := a.FindWatcher(on.Watcher)
 	if err != nil || on.Type == "" || w.Declares(on.Type) {
@@ -62,8 +50,6 @@ func (a *App) CheckOn(on hooks.On) error {
 	return fmt.Errorf("on.type %s isn't one of the events the watcher %s prints: it declares %s", on.Type, on.Watcher, declaredText(w))
 }
 
-// declaredText is the events a watcher declares, in words: "key.home (Home
-// key pressed), key.end (End key pressed)".
 func declaredText(w watchers.Watcher) string {
 	parts := make([]string, len(w.Events))
 	for i, e := range w.Events {
@@ -72,19 +58,12 @@ func declaredText(w watchers.Watcher) string {
 	return strings.Join(parts, ", ")
 }
 
-// WatcherEvent is an event a watcher declares, with the hooks that act on
-// it.
 type WatcherEvent struct {
-	Type string `json:"type"`
-	// Label is what it means, in words ("End key pressed").
-	Label string `json:"label"`
-	// Hooks are the hooks that act on it: those listening for its type, and
-	// those listening for every type.
-	Hooks []string `json:"hooks"`
+	Type  string   `json:"type"`
+	Label string   `json:"label" desc:"Label is what it means, in words (\"End key pressed\")."`
+	Hooks []string `json:"hooks" desc:"Hooks are the hooks that act on it: those listening for its type, and\nthose listening for every type."`
 }
 
-// WatcherEvents are the events w declares, in its order, each with the
-// hooks among on (those listening to it) that act on it.
 func WatcherEvents(w watchers.Watcher, on []hooks.Hook) []WatcherEvent {
 	out := make([]WatcherEvent, 0, len(w.Events))
 	for _, e := range w.Events {
@@ -99,9 +78,6 @@ func WatcherEvents(w watchers.Watcher, on []hooks.Hook) []WatcherEvent {
 	return out
 }
 
-// WatcherHint is a nudge about how a watcher is written that doesn't keep
-// it from running ("" when there's none): one written before watchers
-// declared their events works as it did, printing any type.
 func WatcherHint(w watchers.Watcher) string {
 	if w.Declared() {
 		return ""
@@ -110,9 +86,6 @@ func WatcherHint(w watchers.Watcher) string {
 		" (like key.end: End key pressed), so hooks pick from them and say what each means"
 }
 
-// listening is what keeps a hook from hearing its watcher's events: no such
-// watcher, one that doesn't load or doesn't print its type, isn't trusted or
-// is paused, and (failing) one whose polls fail or whose stream keeps ending.
 func (a *App) listening(h hooks.Hook, failing bool) []Problem {
 	w := h.On.Watcher
 	found, err := a.FindWatcher(w)
@@ -148,8 +121,6 @@ func (a *App) listening(h hooks.Hook, failing bool) []Problem {
 	return nil
 }
 
-// Fire runs a hook for an event given by hand (a sample: `hooks fire`), as a
-// watcher's would, but now and whatever its staleness and rate.
 func (a *App) Fire(ctx context.Context, x *Hook, ev watchers.Event, o RunOptions) (*RunResult, error) {
 	ev, err := x.fire(a, x.Name(), ev)
 	if err != nil {
@@ -159,7 +130,6 @@ func (a *App) Fire(ctx context.Context, x *Hook, ev watchers.Event, o RunOptions
 	return a.Run(ctx, x, o)
 }
 
-// CheckFire is why x can't be fired with ev now, before it's started.
 func (a *App) CheckFire(x *Hook, ev watchers.Event, dryRun bool) error {
 	if _, err := x.fire(a, x.Name(), ev); err != nil {
 		return err
@@ -167,8 +137,6 @@ func (a *App) CheckFire(x *Hook, ev watchers.Event, dryRun bool) error {
 	return a.CheckRun(x, dryRun)
 }
 
-// WriteBuiltins are the built-in tools among names that can change
-// something, on the configured backend (any it doesn't know may).
 func (a *App) WriteBuiltins(names []string) []string {
 	var set *llm.BuiltinSet
 	if b, err := a.Backend(); err == nil {

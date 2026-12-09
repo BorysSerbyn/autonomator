@@ -1,5 +1,3 @@
-// Package auth is the relay's sign-in: its users, their sessions, and the
-// backoff on failed sign-ins.
 package auth
 
 import (
@@ -19,28 +17,22 @@ import (
 	"github.com/BorysSerbyn/autonomator/relay/internal/config"
 )
 
-// MinPassword is the shortest password accepted.
 const MinPassword = 12
 
-// Admin is the role that sees every core.
 const Admin = "admin"
 
-// User is one who can sign in.
 type User struct {
 	Name string `json:"name"`
 	Role string `json:"role"`
 	Hash string `json:"hash"`
 }
 
-// Users is users.json.
 type Users struct {
 	Users []User `json:"users"`
 }
 
-// ErrNoUsers is a relay without users.json yet.
 var ErrNoUsers = errors.New("no admin yet: run `autono-relay setup`")
 
-// LoadUsers reads users.json.
 func LoadUsers(path string) (Users, error) {
 	var u Users
 	b, err := os.ReadFile(path)
@@ -56,7 +48,6 @@ func LoadUsers(path string) (Users, error) {
 	return u, nil
 }
 
-// Save writes users.json (mode 0640).
 func (u Users) Save(path string) error {
 	b, err := json.MarshalIndent(u, "", "  ")
 	if err != nil {
@@ -65,7 +56,6 @@ func (u Users) Save(path string) error {
 	return config.WriteFile(path, append(b, '\n'), 0o640)
 }
 
-// SetPassword sets a user's password, adding the user with role if there's none by that name.
 func (u *Users) SetPassword(name, role, password string) error {
 	if len(password) < MinPassword {
 		return fmt.Errorf("the password must have at least %d characters", MinPassword)
@@ -84,7 +74,6 @@ func (u *Users) SetPassword(name, role, password string) error {
 	return nil
 }
 
-// Admin is the admin, if there's one.
 func (u Users) Admin() (User, bool) {
 	for _, user := range u.Users {
 		if user.Role == Admin {
@@ -94,18 +83,15 @@ func (u Users) Admin() (User, bool) {
 	return User{}, false
 }
 
-// Argon2 is Argon2id's cost.
 type Argon2 struct {
 	Time, Memory uint32
 	Threads      uint8
 }
 
-// Cost is new hashes' cost (RFC 9106's second recommendation); a hash keeps its own.
 var Cost = Argon2{Time: 3, Memory: 64 * 1024, Threads: 4}
 
 var b64 = base64.RawStdEncoding
 
-// hash is password's Argon2id hash with a random salt, as a PHC string.
 func hash(password string) (string, error) {
 	salt := make([]byte, 16)
 	if _, err := rand.Read(salt); err != nil {
@@ -116,7 +102,6 @@ func hash(password string) (string, error) {
 	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s", argon2.Version, c.Memory, c.Time, c.Threads, b64.EncodeToString(salt), b64.EncodeToString(key)), nil
 }
 
-// matches is whether password has hash.
 func matches(hash, password string) bool {
 	parts := strings.Split(hash, "$")
 	if len(parts) != 6 || parts[1] != "argon2id" || parts[2] != fmt.Sprintf("v=%d", argon2.Version) {
@@ -139,7 +124,6 @@ func matches(hash, password string) bool {
 	return subtle.ConstantTimeCompare(got, want) == 1
 }
 
-// User is a user by name.
 func (u Users) User(name string) (User, bool) {
 	for _, user := range u.Users {
 		if user.Name == name {
@@ -151,8 +135,6 @@ func (u Users) User(name string) (User, bool) {
 
 var dummy = sync.OnceValue(func() string { h, _ := hash("not a password of anyone's"); return h })
 
-// SignIn is the user whose name and password these are; it takes as long for
-// a name that isn't a user's.
 func (u Users) SignIn(name, password string) (User, bool) {
 	user, ok := u.User(name)
 	if !ok {
@@ -162,7 +144,6 @@ func (u Users) SignIn(name, password string) (User, bool) {
 	return user, matches(user.Hash, password)
 }
 
-// stamp identifies a user's current password: a session made under another has ended.
 func stamp(u User) string {
 	sum := sha256.Sum256([]byte(u.Hash))
 	return base64.RawURLEncoding.EncodeToString(sum[:12])

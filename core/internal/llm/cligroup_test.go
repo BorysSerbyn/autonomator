@@ -15,8 +15,6 @@ import (
 	"time"
 )
 
-// spawningCLI is an agent CLI (a shell script) that starts a long-lived child,
-// as Claude Code's Bash tool may, and writes the child's PID to a file.
 type spawningCLI struct {
 	fakeCLI
 	script, pidFile string
@@ -28,7 +26,6 @@ func (c *spawningCLI) Command(ctx context.Context, _ CLIRun) (*exec.Cmd, error) 
 	return cmd, nil
 }
 
-// childPID waits for the CLI's child to have written its PID.
 func childPID(t *testing.T, path string) int {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
@@ -38,7 +35,7 @@ func childPID(t *testing.T, path string) int {
 			if err != nil {
 				t.Fatal(err)
 			}
-			t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) }) // whatever the test found
+			t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
 			return pid
 		}
 		time.Sleep(10 * time.Millisecond)
@@ -47,7 +44,6 @@ func childPID(t *testing.T, path string) int {
 	return 0
 }
 
-// waitGone fails unless the process ends before a deadline.
 func waitGone(t *testing.T, pid int) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
@@ -60,8 +56,6 @@ func waitGone(t *testing.T, pid int) {
 	t.Fatalf("process %d the CLI started is still running", pid)
 }
 
-// runSpawning runs script as the CLI, cancelling the run once its child is
-// up when cancel is set, and returns the child's PID and the run's error.
 func runSpawning(t *testing.T, script string, cancel bool) (int, error) {
 	t.Helper()
 	orig := cliWaitDelay
@@ -88,7 +82,6 @@ func runSpawning(t *testing.T, script string, cancel bool) (int, error) {
 	}
 }
 
-// A stopped run ends the CLI and what it started, which ends when asked.
 func TestAStoppedCLIRunEndsWhatItStarted(t *testing.T) {
 	pid, err := runSpawning(t, `sleep 300 & echo $! > "$PIDFILE"; wait`, true)
 	if err == nil {
@@ -97,7 +90,6 @@ func TestAStoppedCLIRunEndsWhatItStarted(t *testing.T) {
 	waitGone(t, pid)
 }
 
-// A CLI (and its child) that ignores being asked to end is killed, child too.
 func TestAStoppedCLIRunKillsWhatIgnoresTERM(t *testing.T) {
 	pid, err := runSpawning(t, `trap '' TERM; sleep 300 & echo $! > "$PIDFILE"; wait`, true)
 	if err == nil {
@@ -106,7 +98,6 @@ func TestAStoppedCLIRunKillsWhatIgnoresTERM(t *testing.T) {
 	waitGone(t, pid)
 }
 
-// A CLI that exits normally leaves nothing it started running.
 func TestAFinishedCLIRunLeavesNothingBehind(t *testing.T) {
 	pid, err := runSpawning(t, `sleep 300 >/dev/null 2>&1 & echo $! > "$PIDFILE"; echo done`, false)
 	if err != nil {

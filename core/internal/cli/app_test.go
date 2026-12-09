@@ -67,8 +67,6 @@ func TestLogoutForgetsHeaderSecrets(t *testing.T) {
 	}
 }
 
-// The daemon reloads with the previous app's plugins, which include the
-// core's own autonomator and notify servers: they must not register twice.
 func TestReloadWithAppPlugins(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	other := notesPlugin()
@@ -90,11 +88,8 @@ func TestReloadWithAppPlugins(t *testing.T) {
 	}
 }
 
-// A plugin reaches the app's own MCP server, read-only, through
-// Host.ConnectApp: the real server (this test binary as the CLI), so the
-// tools plugins use are checked by name and shape.
 func TestPluginConnectsToTheApp(t *testing.T) {
-	t.Setenv(cliEnv, "1") // the server, and the commands it runs, are this binary
+	t.Setenv(cliEnv, "1")
 	type seen struct {
 		tools []string
 		runs  string

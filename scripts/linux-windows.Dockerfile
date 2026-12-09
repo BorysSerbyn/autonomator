@@ -1,9 +1,3 @@
-# The image the windows app (autonomator-tray/windows) is built in: Go, for
-# both Linux architectures the C libraries Fyne links against (OpenGL, X11,
-# Wayland) with a C compiler for the one this machine isn't, and MinGW-w64
-# for Windows (amd64).
-# Debian 12's glibc (2.36) keeps the binary running on any distribution
-# since (it needs glibc 2.34).
 ARG GO_IMAGE
 FROM ${GO_IMAGE}
 RUN set -eux; \

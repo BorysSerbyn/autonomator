@@ -2,12 +2,10 @@ import AutonomatorUICore
 import SwiftUI
 
 enum SettingsMetrics {
-    /// The horizontal padding inside a card, for headers and rows alike.
     static let rowInset: CGFloat = 14
     static let cornerRadius: CGFloat = 10
 }
 
-/// A rounded group box, like a grouped Form's section.
 struct SettingsCard<Content: View>: View {
     var nested = false
     @ViewBuilder let content: Content
@@ -21,8 +19,6 @@ struct SettingsCard<Content: View>: View {
     }
 }
 
-/// A top-level group (llm, update, …) as a card: its header, then, when open,
-/// its settings and its subgroups (llm › budget) as nested boxes.
 struct SettingsGroupView: View {
     let group: KeyTree.Group<SettingState>
     @ObservedObject var model: SettingsModel
@@ -57,11 +53,8 @@ struct SettingsGroupView: View {
     }
 }
 
-/// A group's settings, one row each, with a hairline above every row (but
-/// the first, when `dividerFirst` is false). App and routine settings alike.
 struct SettingRows: View {
     let entries: [KeyTree.Entry<SettingState>]
-    /// The core's message for each key it refused a value for.
     let errors: [String: String]
     let set: (_ key: String, _ text: String) -> Void
     let reset: (_ key: String) -> Void
@@ -78,13 +71,10 @@ struct SettingRows: View {
     }
 }
 
-/// A group's name with its disclosure chevron; the whole row toggles it.
 struct GroupHeader: View {
     let name: String
-    /// How many settings the group holds, subgroups included.
     let count: Int
     let open: Bool
-    /// A top-level group (a section) rather than a subgroup inside one.
     let prominent: Bool
     let toggle: () -> Void
 
@@ -100,12 +90,9 @@ struct GroupHeader: View {
     }
 }
 
-/// A row that opens and closes what's under it: a disclosure chevron, then
-/// its content; the whole row is the button, and it highlights on hover.
 struct DisclosureRow<Content: View>: View {
     let open: Bool
     var prominent = true
-    /// What it shows or hides, for the tooltip ("Show …" / "Hide …").
     let help: String
     let toggle: () -> Void
     @ViewBuilder var content: Content

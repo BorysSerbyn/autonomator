@@ -1,13 +1,3 @@
-// autonomator-tray on Windows: the app's notification-area icon and its menu,
-// its toasts and its updates, through the app's CLI only, as on Linux.
-// Built as a GUI program (-H windowsgui), so it opens no console.
-//
-// One runs at a time (a lock in %LOCALAPPDATA%\<bundle ID>): one started
-// while another runs asks it to quit and takes over (an update restarts it
-// so). With --open (the Start menu's shortcut), it asks the running tray to
-// open the app and exits; with none running, it becomes the tray and opens
-// it. With --activate <url> (a toast clicked: the URL scheme it registers),
-// it hands the click to the running tray.
 package main
 
 import (
@@ -31,10 +21,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/winshell"
 )
 
-// AppIcon is the app's icon in the tray's icons folder (toasts).
 const AppIcon = "app.png"
 
-// takeoverWait is how long a tray started waits for the one it replaces.
 const takeoverWait = 10 * time.Second
 
 func main() {
@@ -71,7 +59,7 @@ func run(dir string, open bool, activate string) error {
 		return winshell.Send(folder, "activate "+activate)
 	case errors.Is(err, winshell.ErrHeld) && open:
 		if winshell.Send(folder, "open") == nil {
-			return nil // the running tray opens it
+			return nil
 		}
 		lock, err = winshell.WaitLock(folder, takeoverWait)
 	case errors.Is(err, winshell.ErrHeld):
@@ -79,7 +67,7 @@ func run(dir string, open bool, activate string) error {
 		lock, err = winshell.WaitLock(folder, takeoverWait)
 	case err == nil && activate != "":
 		_ = lock.Close()
-		return nil // no tray to hand it to: the toast outlived it
+		return nil
 	}
 	if err != nil {
 		return fmt.Errorf("taking over from the running tray: %w", err)
@@ -127,7 +115,6 @@ func run(dir string, open bool, activate string) error {
 			systray.Quit()
 		case "activate":
 			if id, action, ok := winshell.ParseActivation(info.URLScheme, arg); ok {
-				// A toast acted on is gone: Windows sends nothing more of it.
 				t.Desk().Invoked(id, action)
 				t.Desk().Closed(id)
 			}
@@ -142,7 +129,6 @@ func run(dir string, open bool, activate string) error {
 		systray.Quit()
 	}()
 	systray.Run(func() {
-		// Once it's ready: Windows' tray has no icon to change before.
 		systray.SetTooltip(info.Name)
 		systray.SetIcon(icons[tray.Frame{Light: tray.Red}])
 		go t.Run(ctx)

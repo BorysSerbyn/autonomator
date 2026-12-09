@@ -13,37 +13,26 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
-// CredentialManager stores secrets as generic credentials in Windows
-// Credential Manager, one per key, its target "<service>:<key>". A
-// credential holds at most credBlobMax bytes, less than some OAuth tokens:
-// a longer value is kept in parts, the key's own credential saying how many
-// ("<service>:<key>#1", "#2", …). Values are base64-encoded like the
-// Keychain's; values stored by hand are returned as-is.
 type CredentialManager struct {
 	Service string
 }
 
-// credBlobMax is CRED_MAX_CREDENTIAL_BLOB_SIZE.
 const credBlobMax = 5 * 512
 
-// partsPrefix marks a credential whose value is in parts.
 const partsPrefix = "parts:"
 
-// credStore is the Credential Manager calls (tests replace it).
 var credStore credentials = winCredentials{}
 
-// credentials reads, writes and deletes generic credentials by target.
 type credentials interface {
-	read(target string) ([]byte, error) // ErrNotFound when there's none
+	read(target string) ([]byte, error)
 	write(target, user string, blob []byte) error
-	delete(target string) error // ErrNotFound when there's none
+	delete(target string) error
 }
 
 func (c CredentialManager) target(key string) string { return c.Service + ":" + key }
 
 func partTarget(target string, i int) string { return target + "#" + strconv.Itoa(i) }
 
-// Get implements Store.
 func (c CredentialManager) Get(key string) (string, error) {
 	target := c.target(key)
 	b, err := credStore.read(target)
@@ -79,7 +68,6 @@ func (c CredentialManager) Get(key string) (string, error) {
 	return v, nil
 }
 
-// Set implements Store. A shorter value than before leaves no parts behind.
 func (c CredentialManager) Set(key, value string) error {
 	target := c.target(key)
 	enc := []byte(encodedPrefix + base64.StdEncoding.EncodeToString([]byte(value)))
@@ -108,7 +96,6 @@ func (c CredentialManager) Set(key, value string) error {
 	return nil
 }
 
-// Delete implements Store. Deleting a missing key is not an error.
 func (c CredentialManager) Delete(key string) error {
 	target := c.target(key)
 	old := c.parts(target)
@@ -119,7 +106,6 @@ func (c CredentialManager) Delete(key string) error {
 	return nil
 }
 
-// parts is how many parts the value at target is kept in (0: none).
 func (c CredentialManager) parts(target string) int {
 	b, err := credStore.read(target)
 	if err != nil {
@@ -133,14 +119,12 @@ func (c CredentialManager) parts(target string) int {
 	return count
 }
 
-// deleteParts deletes target's parts from..to.
 func (c CredentialManager) deleteParts(target string, from, to int) {
 	for i := from; i <= to; i++ {
 		_ = credStore.delete(partTarget(target, i))
 	}
 }
 
-// winCredentials is the real Credential Manager (advapi32).
 type winCredentials struct{}
 
 var (
@@ -156,7 +140,6 @@ const (
 	credPersistLocalMachine = 2
 )
 
-// credential is CREDENTIALW.
 type credential struct {
 	Flags              uint32
 	Type               uint32
@@ -185,7 +168,7 @@ func (winCredentials) read(target string) ([]byte, error) {
 		}
 		return nil, err
 	}
-	defer procCredFree.Call(uintptr(unsafe.Pointer(cred))) //nolint:errcheck // CredFree returns nothing
+	defer procCredFree.Call(uintptr(unsafe.Pointer(cred))) //nolint:errcheck
 	if cred.CredentialBlobSize == 0 {
 		return []byte{}, nil
 	}

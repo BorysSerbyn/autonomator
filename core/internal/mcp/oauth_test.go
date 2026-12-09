@@ -15,7 +15,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-// tokens is a TokenStore in memory.
 type tokens struct {
 	mu sync.Mutex
 	m  map[string]string
@@ -44,12 +43,10 @@ func (t *tokens) Forget(server string) error {
 	return nil
 }
 
-// tokenServer is an OAuth token endpoint that rotates refresh tokens and
-// rejects a used one, as real providers do.
 type tokenServer struct {
 	mu      sync.Mutex
-	current string // the refresh token it accepts
-	n       int    // refreshes served
+	current string
+	n       int
 }
 
 func (ts *tokenServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -92,8 +89,6 @@ func TestPersistingTokenSourceSavesRotatedTokens(t *testing.T) {
 	}
 }
 
-// A refused refresh needs a new sign-in, and the stored one stops counting
-// as signed in (setup asks for it) until a refresh that works replaces it.
 func TestPersistingTokenSourceRefreshRejectedNeedsReauth(t *testing.T) {
 	ts := &tokenServer{current: "other"}
 	srv := httptest.NewServer(ts)
@@ -112,7 +107,7 @@ func TestPersistingTokenSourceRefreshRejectedNeedsReauth(t *testing.T) {
 		t.Fatalf("after the refusal: signed in %v, %v; want false", in, err)
 	}
 	ts.mu.Lock()
-	ts.current = "r1" // the server takes it again
+	ts.current = "r1"
 	ts.mu.Unlock()
 	a, _ := loadAuth(store, "remote")
 	p = &persistingTokenSource{store: store, server: "remote", auth: a}
@@ -124,7 +119,6 @@ func TestPersistingTokenSourceRefreshRejectedNeedsReauth(t *testing.T) {
 	}
 }
 
-// A refusal of a token a sign-in has since replaced leaves the new one be.
 func TestRejectingAReplacedTokenKeepsTheNewSignIn(t *testing.T) {
 	store := newTokens()
 	old := expiredAuth("http://unused", "r1")
@@ -135,9 +129,6 @@ func TestRejectingAReplacedTokenKeepsTheNewSignIn(t *testing.T) {
 	}
 }
 
-// concurrentRefreshes has n "processes" (each its own token source and copy
-// of the stored auth) refresh the same expired token at once, and returns
-// how many refreshes the provider served and any errors.
 func concurrentRefreshes(t *testing.T, n int, lockDir string) (int, []error) {
 	t.Helper()
 	ts := &tokenServer{current: "r1"}
@@ -165,9 +156,6 @@ func concurrentRefreshes(t *testing.T, n int, lockDir string) (int, []error) {
 	return ts.n, errs
 }
 
-// Runs in several processes holding the same expired token refresh it once:
-// the others pick up the rotated token instead of presenting a used refresh
-// token (which the provider rejects: a false needs-reauth).
 func TestConcurrentRefreshesShareOneRotation(t *testing.T) {
 	if n, errs := concurrentRefreshes(t, 6, t.TempDir()); n != 1 || len(errs) > 0 {
 		t.Fatalf("%d refreshes, errors %v; want 1 refresh, no errors", n, errs)

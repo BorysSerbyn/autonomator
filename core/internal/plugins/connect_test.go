@@ -15,7 +15,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-// testServer is an MCP server that only answers requests carrying wantHeader.
 func testServer(t *testing.T, sse bool, wantKey, wantValue string) string {
 	t.Helper()
 	srv := sdk.NewServer(&sdk.Implementation{Name: "t"}, nil)
