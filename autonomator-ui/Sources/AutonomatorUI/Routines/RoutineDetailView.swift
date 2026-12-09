@@ -125,8 +125,10 @@ struct RoutineDetailView: View {
         }
         if let detail = model.detail {
             StateToggle(
-                row: detail, pending: model.pending,
-                turnOnHelp: "Review what it can reach, then turn it on", pauseHelp: "Stop running it on its schedule",
+                row: detail, pending: model.pending, turnOnTitle: TurnOn.title(trusted: detail.trusted),
+                turnOnHelp: detail.trusted
+                    ? "Run it on its schedule again" : "Review what it can reach, then turn it on",
+                pauseHelp: "Stop running it on its schedule",
                 resumeHelp: "Run it on its schedule again", turnOn: model.startTurnOn, setPaused: model.setPaused)
         }
         Menu {

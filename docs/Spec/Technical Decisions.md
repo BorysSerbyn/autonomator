@@ -940,7 +940,7 @@ A hook does nothing until its watcher runs, so turning one on meant two reviews 
 - **Trusting the watcher silently with the hook**: it runs an executable of its own; what it runs has to be in the review that's said yes to
 
 ## Decision: turning anything on is one review and one confirm
-A routine, a program or a hook that's off or untrusted shows one action, **Turn On…**, wherever it appears (its window, a list, the menu, a reason): one review, then one confirm, `trust --yes --resume`. The core says when that has something to do (`turnOn`), and the frontends show the review's details folded, warnings and missing sign-ins first. Review, Trust and Resume buttons in several places, each doing part of it, read as buttons that did nothing: a Review that only unfolded something off screen, a Trust that left it paused or deaf.
+A routine, a program or a hook that's off or untrusted shows one action, **Turn On…**, wherever it appears (its window, a list, the menu, a reason): one review, then one confirm, `trust --yes --resume`. One already trusted (paused on purpose) has nothing to review, so its **Turn On** (no ellipsis) is the confirm alone: a review of nothing to trust read as a useless box. The core says when that has something to do (`turnOn`), and the frontends show the review's details folded, warnings and missing sign-ins first. Review, Trust and Resume buttons in several places, each doing part of it, read as buttons that did nothing: a Review that only unfolded something off screen, a Trust that left it paused or deaf.
 
 ### Rejected
 - **Trust and resume as separate controls**: each left it not working, and the frontends had to know which was missing

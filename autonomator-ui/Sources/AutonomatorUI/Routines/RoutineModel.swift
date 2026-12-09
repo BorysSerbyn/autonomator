@@ -79,6 +79,7 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
         bugReport = BugReport(name: name, kind: .routine, cli: cli)
         pendingChanges = pending.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
         turnOn.turnedOn = { [weak self] in self?.load() }
+        turnOn.trusted = { [weak self] in self?.detail?.trusted == true }
         resolve.resolved = { [weak self] in self?.load() }
         turnOn.granter.openURL = { NSWorkspace.shared.open($0) }
         granter.openURL = { NSWorkspace.shared.open($0) }
@@ -162,7 +163,7 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
                 if !detail.isProgram, detail.can("edit"), memories == nil, memoryError == nil { loadMemories() }
                 if reviewWhenLoaded {
                     reviewWhenLoaded = false
-                    if detail.can("turn-on") { turnOn.start() }
+                    if detail.can("turn-on") { turnOn.startReview() }
                 }
                 if resolveWhenLoaded {
                     resolveWhenLoaded = false
@@ -389,6 +390,7 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
         }
     }
 
-    /// Turn On…: its review, in a sheet, read afresh.
+    /// Turn On: at once when there's nothing to trust, else its review, in a
+    /// sheet, read afresh.
     func startTurnOn() { turnOn.start() }
 }

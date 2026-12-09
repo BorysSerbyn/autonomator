@@ -1,4 +1,5 @@
 import AutonomatorUICore
+import Combine
 import SwiftUI
 
 /// Every hook (`hooks list`) with its state from run status, and every
@@ -12,11 +13,17 @@ final class HooksModel: ObservableObject {
     @Published var watchersError: String?
     @Published var loaded = false
     let cli: CLI
+    /// Turn On on a row with nothing to trust.
+    let turning: ListTurnOn
+    private var turningChanges: AnyCancellable?
     private var generation = 0
 
     init(cli: CLI, status: RunStatus?) {
         self.cli = cli
         self.status = status
+        turning = ListTurnOn(kind: .hook, cli: cli)
+        turning.done = { [weak self] in self?.load() }
+        turningChanges = turning.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
     }
 
     func load() {
@@ -60,7 +67,7 @@ final class HooksModel: ObservableObject {
 struct HooksListView: View {
     @ObservedObject var model: HooksModel
     let openHook: (String) -> Void
-    /// Opens a hook's window on its Turn On review.
+    /// Opens a hook's window on its Turn On… review.
     let turnOn: (String) -> Void
     let openWatcher: (String) -> Void
 
@@ -79,6 +86,7 @@ struct HooksListView: View {
                         message: "The scheduler isn't updating its status, so what's shown may be out of date.",
                         systemImage: "exclamationmark.triangle.fill", tint: .red)
                 }
+                TurnOnError(turning: model.turning)
                 hooks
                 Text("Watchers").font(.headline).padding(.top, 6)
                 watchers
@@ -115,7 +123,13 @@ struct HooksListView: View {
     private func hookRow(_ hook: HookInfo) -> some View {
         HStack(spacing: 0) {
             HookListRow(hook: hook, status: model.status?.hook(hook.name)) { openHook(hook.name) }
-            if hook.can("turn-on") { TurnOnButton { turnOn(hook.name) } }
+            if hook.can("turn-on") {
+                let watcher = model.watchers.first { $0.name == hook.on.watcher }
+                TurnOnButton(trusted: hook.trusted && watcher?.trusted == true, turning: model.turning, name: hook.name)
+                {
+                    turnOn(hook.name)
+                }
+            }
         }
     }
 

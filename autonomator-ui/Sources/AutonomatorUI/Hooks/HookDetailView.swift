@@ -119,8 +119,10 @@ struct HookDetailView: View {
         }
         if let detail = model.detail {
             StateToggle(
-                row: detail, pending: model.pending,
-                turnOnHelp: "Review what it does and what tells it, then turn it on",
+                row: detail, pending: model.pending, turnOnTitle: TurnOn.title(trusted: detail.trustedWithWatcher),
+                turnOnHelp: detail.trustedWithWatcher
+                    ? "Turn it on again: it runs on its events"
+                    : "Review what it does and what tells it, then turn it on",
                 pauseHelp: "Turn it off: it no longer runs on its events",
                 resumeHelp: "Turn it on again: it runs on its events", turnOn: model.startTurnOn,
                 setPaused: model.setPaused)

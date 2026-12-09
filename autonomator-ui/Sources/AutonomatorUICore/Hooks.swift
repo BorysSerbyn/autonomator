@@ -34,6 +34,8 @@ extension Components.Schemas.HookInfo {
 
 extension Components.Schemas.HookDetail {
     public var isProgram: Bool { kind == .program }
+    /// It and its watcher are trusted: turning it on has nothing to review.
+    public var trustedWithWatcher: Bool { trusted && watcher?.trusted == true }
 }
 
 /// What a hook's settings mean, in words.

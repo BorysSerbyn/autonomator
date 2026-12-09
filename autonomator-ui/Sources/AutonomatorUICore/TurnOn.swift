@@ -42,10 +42,36 @@ public final class TurnOn: ObservableObject {
         granter.asked = { [weak self] in Task { await self?.load() } }
     }
 
-    /// Turn On…: the review shows, read afresh, and read again while it
-    /// waits for a permission.
+    /// Whether it has nothing to trust (paused on purpose): Turn On turns
+    /// it on at once.
+    public var trusted: () -> Bool = { false }
+
+    /// Turn On for one with nothing to trust, Turn On… for one to review.
+    public static func title(trusted: Bool) -> String { trusted ? "Turn On" : "Turn On…" }
+
+    /// Turn On: one with nothing to trust turns on at once (the review
+    /// shows only to say why it couldn't); any other, the review.
     public func start() {
+        guard trusted() else { return startReview() }
+        guard !working else { return }
+        Task {
+            await confirm()
+            if error != nil { show() }
+        }
+    }
+
+    /// The review, read afresh, when there's something to trust: opened on
+    /// it (from the menu, a reason), one with nothing to trust isn't turned
+    /// on by itself.
+    public func startReview() {
+        guard !trusted() else { return }
         error = nil
+        show()
+    }
+
+    /// The review shows, read afresh, and read again while it waits for a
+    /// permission.
+    private func show() {
         showing = true
         Task {
             await load()
@@ -112,5 +138,35 @@ public final class TurnOn: ObservableObject {
         signingIn = nil
         signInError = failure?.message
         await load()
+    }
+}
+
+/// Turn On on a list's row with nothing to trust: on at once, in place
+/// (`trust --yes --resume`), and why it couldn't, for the list to say.
+@MainActor
+public final class ListTurnOn: ObservableObject {
+    /// The one turning on, waiting for the core.
+    @Published public private(set) var working: String?
+    @Published public private(set) var error: String?
+    let kind: TurnOn.Kind
+    let cli: CLI
+    /// Called once it's done (the list reads everything again).
+    public var done: () -> Void = {}
+
+    public init(kind: TurnOn.Kind, cli: CLI) {
+        self.kind = kind
+        self.cli = cli
+    }
+
+    public func start(_ name: String) async {
+        guard working == nil else { return }
+        working = name
+        error = nil
+        let result = await cli.background { [kind] cli in
+            kind == .hook ? cli.trustHook(name, turnOn: true) : cli.turnOn(name)
+        }
+        working = nil
+        if case .failure(let failure) = result { error = "Couldn't turn on \(name): \(failure.message)" }
+        done()
     }
 }
