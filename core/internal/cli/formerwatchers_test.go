@@ -4,17 +4,22 @@ package cli
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
-	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/routines"
+
+	"go.yaml.in/yaml/v3"
 )
 
 func TestTemplatesFromBeforeStreamsInstallAndRun(t *testing.T) {
@@ -43,8 +48,8 @@ func TestTemplatesFromBeforeStreamsInstallAndRun(t *testing.T) {
 			with[r.ID] = r.WithStream.ID
 		}
 	}
-	if with["personal/pr-review-requested"] != "personal/github-reviews" || with["personal/open-meet"] != "personal/meetings" {
-		t.Fatalf("hooks and the streams they come with: %v", with)
+	if want := declaredHere(t, root); !maps.Equal(with, want) || len(want) < 2 {
+		t.Fatalf("hooks and the streams they come with: %v, want %v", with, want)
 	}
 	for _, id := range []string{"personal/pr-review-requested", "personal/pr-reviewed"} {
 		if out, err := cli(t, cfg, "templates", "install", id); err != nil {
@@ -78,7 +83,7 @@ func TestTemplatesFromBeforeStreamsInstallAndRun(t *testing.T) {
 		t.Fatalf("a version from before streams wouldn't find github-reviews trusted: %v %v", err, trusted.Routines["github-reviews"])
 	}
 
-	if runtime.GOOS != "darwin" {
+	if _, ok := with["personal/open-meet"]; !ok {
 		return
 	}
 	if out, err := cli(t, cfg, "templates", "install", "personal/open-meet"); err != nil {
@@ -274,4 +279,33 @@ func TestOutputFromBeforeStreamsReadsAsStreams(t *testing.T) {
 	if strings.Contains(string(out), `"kind":"watcher"`) || strings.Contains(string(out), `"mode":"stream"`) {
 		t.Fatalf("passed on as it came: %s", out)
 	}
+}
+
+func declaredHere(t *testing.T, root string) map[string]string {
+	t.Helper()
+	hooksYAML, _ := filepath.Glob(filepath.Join(root, "*", "*", hooks.DescriptionFile))
+	want := map[string]string{}
+	for _, path := range hooksYAML {
+		dir := filepath.Dir(path)
+		var tmpl struct {
+			Platforms []string `yaml:"platforms"`
+		}
+		var hook struct {
+			On map[string]string `yaml:"on"`
+		}
+		for file, v := range map[string]any{filepath.Join(dir, "template.yaml"): &tmpl, path: &hook} {
+			b, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := yaml.Unmarshal(b, v); err != nil {
+				t.Fatalf("%s: %v", file, err)
+			}
+		}
+		if len(tmpl.Platforms) == 0 || slices.Contains(tmpl.Platforms, routines.Platform()) {
+			project := filepath.Base(filepath.Dir(dir))
+			want[project+"/"+filepath.Base(dir)] = project + "/" + hook.On["watcher"]
+		}
+	}
+	return want
 }
