@@ -372,7 +372,7 @@ func newWatchersTrustCmd() *cobra.Command {
 					return errors.New("nothing changed")
 				}
 			}
-			if err := a.TrustWith(w.Name, &review.Approval, "", nil); err != nil {
+			if err := a.TrustWith(w.Name, &review.Approval, nil); err != nil {
 				return err
 			}
 			out.Trusted = true

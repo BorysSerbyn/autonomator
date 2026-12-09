@@ -10,125 +10,29 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/programs"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
-// A hook: a prompt or a program run when a watcher prints an event, not on a
-// schedule. Its action is a Runnable of either kind (an LLM routine's or a
-// program's side, told it runs for events), so everything around a run is
-// shared: trust, its turn, keeping awake, stopping, the timeout, run status,
-// history and notifications. This file is what a hook adds: what it listens
-// for, and what trusting it covers (its trigger too).
-
-// hook is a hook as the engine runs it.
-type hook struct {
-	h      hooks.Hook
-	action Runnable
-}
-
-// HookConfig is a hook's effective settings: its action's, and what only a
-// hook has.
-type HookConfig struct {
-	RunConfig
-	// Rate is how many runs it may start in any hour.
-	Rate  int
-	Batch bool
-	On    hooks.On
-}
-
 // Hooks are every hook, sorted by name, and those that don't load. A name
 // a routine or a watcher has too is broken for the hook.
-func (a *App) Hooks() ([]Runnable, []Broken, error) {
+func (a *App) Hooks() ([]*Hook, []Broken, error) {
 	items, broken, err := a.group(GroupHooks)
-	return as[Runnable](items), broken, err
-}
-
-// hookOf is h as a Runnable; set is the routines folder (its partials).
-func hookOf(h hooks.Hook, set *routines.Set) *hook {
-	x := &hook{h: h}
-	if h.Prompt != nil {
-		if set == nil {
-			set = &routines.Set{Partials: map[string]string{}}
-		}
-		x.action = &llmRoutine{r: *h.Prompt, set: set, event: true}
-	} else {
-		x.action = &program{p: *h.Program, event: true}
-	}
-	return x
+	return as[*Hook](items), broken, err
 }
 
 // FindHook is the hook named name.
-func (a *App) FindHook(name string) (Runnable, error) { return findAs[Runnable](a, GroupHooks, name) }
+func (a *App) FindHook(name string) (*Hook, error) { return findAs[*Hook](a, GroupHooks, name) }
 
 // HooksOn are the hooks that listen to each watcher, by its name.
 func (a *App) HooksOn() map[string][]hooks.Hook {
 	all, _, _ := a.Hooks()
 	out := map[string][]hooks.Hook{}
 	for _, x := range all {
-		h := x.(*hook).h
-		out[h.On.Watcher] = append(out[h.On.Watcher], h)
+		if t := x.spec(); t != nil {
+			out[t.Watcher] = append(out[t.Watcher], hooks.Hook{Name: x.Name(), On: hooks.On{Watcher: t.Watcher, Type: t.Type}, Batch: t.Batch})
+		}
 	}
 	return out
-}
-
-// AsHook is x as a hook, when it is one.
-func AsHook(x Runnable) (hooks.Hook, bool) {
-	h, ok := x.(*hook)
-	if !ok {
-		return hooks.Hook{}, false
-	}
-	return h.h, true
-}
-
-// IsHook reports whether a hook has name.
-func (a *App) IsHook(name string) bool { return hookStore.Exists(a.Layout, name) }
-
-// HookConfig resolves a hook's effective settings.
-func (a *App) HookConfig(x Runnable) (HookConfig, error) {
-	h, ok := x.(*hook)
-	if !ok {
-		return HookConfig{}, fmt.Errorf("%s isn't a hook", x.Name())
-	}
-	c := HookConfig{Batch: h.h.Batch, On: h.h.On}
-	var err error
-	if c.RunConfig, err = h.runConfig(a); err != nil {
-		return c, err
-	}
-	vals, err := (settings.Store{Path: a.Layout.Config(), Extra: h.h.Settings()}).Values()
-	if err != nil {
-		return c, err
-	}
-	c.Rate = vals.Int(h.h.Key("rate"))
-	return c, nil
-}
-
-func (h *hook) Name() string                 { return h.h.Name }
-func (h *hook) Kind() Kind                   { return h.action.Kind() }
-func (h *hook) Path() string                 { return h.h.Path }
-func (h *hook) Description() string          { return h.h.Description }
-func (h *hook) Source() string               { return h.h.Source }
-func (h *hook) Settings() []settings.Setting { return h.h.Settings() }
-func (h *hook) Store() *Store                { return hookStore }
-func (h *hook) secrets() []programs.Secret   { return h.action.secrets() }
-
-// runConfig: its action's, with no schedule, and its staleness (how old an
-// event may be).
-func (h *hook) runConfig(a *App) (RunConfig, error) {
-	c, err := h.action.runConfig(a)
-	if err != nil {
-		return c, err
-	}
-	vals, err := (settings.Store{Path: a.Layout.Config(), Extra: h.h.Settings()}).Values()
-	if err != nil {
-		return c, err
-	}
-	c.Schedule = ""
-	c.Staleness, err = vals.Duration(h.h.Key("staleness"))
-	return c, err
 }
 
 // LabeledOn is on with its type's label, as its watcher declares it (none
@@ -206,12 +110,6 @@ func WatcherHint(w watchers.Watcher) string {
 		" (like key.end: End key pressed), so hooks pick from them and say what each means"
 }
 
-// problems: its action's, and what keeps it from hearing its events (see
-// listening).
-func (h *hook) problems(a *App) []Problem {
-	return append(h.action.problems(a), a.listening(h.h, true)...)
-}
-
 // listening is what keeps a hook from hearing its watcher's events: no such
 // watcher, one that doesn't load or doesn't print its type, isn't trusted or
 // is paused, and (failing) one whose polls fail or whose stream keeps ending.
@@ -250,42 +148,10 @@ func (a *App) listening(h hooks.Hook, failing bool) []Problem {
 	return nil
 }
 
-func (h *hook) check(ctx context.Context, a *App, rd *Readiness) { h.action.check(ctx, a, rd) }
-
-func (h *hook) reaches(a *App) []string { return h.action.reaches(a) }
-
-// needs: its action's (a prompt's plugins', or its program's) and its
-// watcher's.
-func (h *hook) needs(a *App) []need {
-	out := h.action.needs(a)
-	if w, err := a.FindWatcher(h.h.On.Watcher); err == nil {
-		out = append(out, WatcherItem(w).needs(a)...)
-	}
-	return out
-}
-
-// approval: its action's, and its trigger: another watcher or event type,
-// or batching, needs another review.
-func (h *hook) approval(a *App) (trust.Approval, error) {
-	ap, err := h.action.approval(a)
-	if err != nil {
-		return ap, err
-	}
-	ap.Trigger = &trust.Trigger{Watcher: h.h.On.Watcher, Type: h.h.On.Type, Batch: h.h.Batch}
-	return ap, nil
-}
-
-func (h *hook) run(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
-	if len(hooks.EventsOf(rc.occ)) == 0 {
-		return &RunResult{Kind: h.Kind()}, errors.New("a hook runs for an event, and this run has none")
-	}
-	return h.action.run(ctx, a, rc)
-}
-
 // Fire runs a hook for an event given by hand (a sample: `hooks fire`), as a
 // watcher's would, but now and whatever its staleness and rate.
-func (a *App) Fire(ctx context.Context, x Runnable, ev watchers.Event, o RunOptions) (*RunResult, error) {
-	ev, err := a.fired(x, ev)
+func (a *App) Fire(ctx context.Context, x *Hook, ev watchers.Event, o RunOptions) (*RunResult, error) {
+	ev, err := x.fire(a, x.Name(), ev)
 	if err != nil {
 		return nil, err
 	}
@@ -294,26 +160,11 @@ func (a *App) Fire(ctx context.Context, x Runnable, ev watchers.Event, o RunOpti
 }
 
 // CheckFire is why x can't be fired with ev now, before it's started.
-func (a *App) CheckFire(x Runnable, ev watchers.Event, dryRun bool) error {
-	if _, err := a.fired(x, ev); err != nil {
+func (a *App) CheckFire(x *Hook, ev watchers.Event, dryRun bool) error {
+	if _, err := x.fire(a, x.Name(), ev); err != nil {
 		return err
 	}
 	return a.CheckRun(x, dryRun)
-}
-
-func (a *App) fired(x Runnable, ev watchers.Event) (watchers.Event, error) {
-	h, ok := AsHook(x)
-	if !ok {
-		return ev, fmt.Errorf("%s isn't a hook", x.Name())
-	}
-	if ev.Watcher == "" {
-		ev.Watcher = h.On.Watcher
-	}
-	// As the watcher's would be: one of a type it doesn't print is dropped.
-	if w, err := a.FindWatcher(ev.Watcher); err == nil && !w.Declares(ev.Type) {
-		return ev, fmt.Errorf("the watcher %s doesn't print %s events: it declares %s", w.Name, ev.Type, declaredText(w))
-	}
-	return ev, nil
 }
 
 // WriteBuiltins are the built-in tools among names that can change

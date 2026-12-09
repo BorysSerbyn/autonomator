@@ -1,12 +1,12 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/dispatch"
@@ -59,199 +59,141 @@ func (a *App) Daemon(ctx context.Context) error {
 		return errors.New("another " + product.Command + " daemon is already running")
 	}
 	defer unlock()
+	logf("daemon started (config %s)", a.Layout.Config())
+	a.recordInterrupted()
+	go heartbeat(ctx, a.Layout.RunStatus())
+	a.prepare(ctx)
 
-	plugins := a.builtin
 	reload := func() (b *App, err error) {
-		if b, err = Load(a.Layout.Config(), plugins, a.Plugins.Secrets); err == nil {
+		if b, err = Load(a.Layout.Config(), a.builtin, a.Plugins.Secrets); err == nil {
 			b.Plugins.Apps = a.Plugins.Apps
 		}
 		return b, err
 	}
-	logf("daemon started (config %s)", a.Layout.Config())
-	statusPath := a.Layout.RunStatus()
-	// Runs still marked running were cut off when the last daemon stopped.
-	marked, err := runstatus.MarkInterrupted(statusPath, time.Now())
-	if err != nil {
-		logf("run status: %v", err)
-	}
-	for name, run := range marked {
-		logf("%s: %s", name, run.Reason)
-		occ := occurrence.Occurrence{Trigger: run.Trigger}
-		if occ.Trigger == "" { // recorded before runs carried their trigger
-			occ.Trigger = occurrence.Schedule
-		}
-		if run.For != nil {
-			occ.At = *run.For
-		}
-		recordRun(a, name, occ, run, nil)
-	}
-	go heartbeat(ctx, statusPath)
-	if err := a.migrateNamespace(); err != nil {
-		logf("routine and hook files: %v", err)
-	}
-	// What was installed from templates before installs were recorded is
-	// matched to its template once, so later templates compare with it.
-	if err := a.RecordMatchedInstalls(); err != nil {
-		logf("templates: matching installs to their templates: %v", err)
-	}
-	// Started by the OS with a minimal PATH: add the login shell's, so the
-	// tools routines start (claude, MCP servers) are found as in a terminal.
-	// After the heartbeat starts, so a slow shell profile can't delay status.
-	pathStart := time.Now()
-	if err := saveLoginPath(a.Layout.LoginPath()); err != nil {
-		logf("login shell PATH: %v (keeping %s)", err, os.Getenv("PATH"))
-	} else {
-		logf("login shell PATH added (%s)", time.Since(pathStart).Round(100*time.Millisecond))
-	}
-	// Know the plan's usage before the first run (and for frontends to show).
-	go func() {
-		if err := refreshUsage(ctx, a); err != nil {
-			logf("usage: %v", err)
-		}
-	}()
-
-	// Hooks run in this daemon too: their watchers, and their runs through
-	// the dispatcher (see events.go).
 	ev := newEvents(a, reload)
-	// A change to what it runs makes a pass at once. Its first pass covers
-	// a wake left from before it started.
 	wake := newWaker()
 	ev.wake = wake.poke
 	_ = os.Remove(a.Layout.WakeRequest())
 	go watchWake(ctx, a.Layout.WakeRequest(), wake)
 	recordAgentProblem(a.Layout)
 	remotes := newRemoteKeeper(a.Layout)
-	setup := &setupNotifier{}
-	apps := &appKeeper{}
-	checked := gapChecks{}
-	s := &scheduler.Scheduler{
-		StatePath: a.Layout.SchedulerState(),
-		Jobs: func() ([]scheduler.Job, error) {
-			cur, err := reload()
-			if err != nil {
-				return nil, err
-			}
-			// What the OS allows the app, before anything is judged by it
-			// (what a change affects starts afresh).
-			recordPermissions(cur, ev, time.Now())
-			jobs, problems, err := scheduledJobs(cur)
-			if err != nil {
-				return nil, err
-			}
-			// Before due occurrences are handled, so each one's nextRunAt has already
-			// moved on: a nextRunAt left in the past means the scheduler stalled.
-			now := time.Now()
-			if err := runstatus.Sync(cur.Layout.RunStatus(), allSetups(cur, jobs, problems, checked, now), now); err != nil {
-				logf("run status: %v", err)
-			}
-			apps.keep(ctx, cur, time.Now()) // before setup: an app it opens isn't a step left
-			recordSetup(cur, setup)
-			ev.sync(ctx, cur)
-			remotes.sync(ctx, cur.Config.Remotes)
-			return jobs, nil
-		},
-		Run: func(ctx context.Context, j scheduler.Job, occ occurrence.Occurrence, queuedAt *time.Time) {
-			name := j.Name
-			// Anything that stops the routine from running is recorded as a
-			// failed run, not just logged: the occurrence is already handled.
-			fail := func(err error) {
-				logf("%s: %v", name, err)
-				run := runOutcome(occ.At, time.Now(), nil, err)
-				run.QueuedAt = queuedAt
-				recordRun(a, name, occ, run, nil)
-			}
-			cur, err := reload()
-			if err != nil {
-				fail(err)
-				return
-			}
-			x, err := cur.Find(name)
-			if err != nil {
-				fail(err)
-				return
-			}
-			if !untilFullyAwake(ctx, name) {
-				fail(errors.New("interrupted before it started (the scheduler stopped while waiting for the computer to wake fully)"))
-				return
-			}
-			logf("%s: running (due %s)", name, occ.At.Format("Mon 15:04"))
-			res, err := cur.Run(ctx, x, RunOptions{
-				Occurrence: occ, QueuedAt: queuedAt, StaleAfter: occ.At.Add(j.Staleness), Log: logWriter{name},
-			})
-			if err != nil {
-				logf("%s: failed: %v", name, err)
-				return
-			}
-			logf("%s: done [%s]", name, res.Line)
-		},
-		Queued: func(name string, occ occurrence.Occurrence, at time.Time) {
-			logf("%s: queued behind another run (due %s)", name, occ.At.Format("Mon 15:04"))
-			writeStatus(a, name, forOccurrence(runstatus.Run{StartedAt: at, QueuedAt: &at, Outcome: runstatus.OutcomeQueued}, occ))
-		},
-		Missed: func(name string, occ occurrence.Occurrence, late time.Duration) {
-			logf("%s: missed its %s occurrence (%s late)", name, occ.At.Format("Mon 15:04"), late.Round(time.Minute))
-			recordRun(a, name, occ, runstatus.Run{
-				StartedAt: occ.At, Outcome: runstatus.OutcomeMissed,
-				Reason: fmt.Sprintf("not run at %s (computer asleep or off?); %s late is past the staleness window",
-					occ.At.Format("Mon 15:04"), late.Round(time.Minute)),
-			}, nil)
-		},
-	}
-
-	go stopWaiting(ctx, a, s, ev.disp)
+	s := &scheduler.Scheduler{StatePath: a.Layout.SchedulerState(), Jobs: passer(ctx, reload, ev, remotes), Dispatcher: ev.disp}
+	go stopWaiting(ctx, a, ev.disp)
 	go servePermissionRequests(ctx, a, ev, reload, newFollower(wake))
 
-	lastPrune := time.Time{}
-	lastTick := time.Now()
+	lastPrune, lastTick := time.Time{}, time.Now()
 	updates := newAutoUpdater()
 	for {
-		// Just woken: the network can take a few seconds to come back, and
-		// a run that starts without it fails.
 		if slept := sysenv.SleptSince(lastTick); slept >= sysenv.SleepGap {
 			logf("the computer woke up (asleep %s)", slept.Round(time.Minute))
-			sleepCtx(ctx, WakeSettle) // if ctx ends meanwhile, the select below stops the daemon
+			sleepCtx(ctx, WakeSettle)
 		}
 		lastTick = time.Now()
-		// A scheduler that can't work (e.g. the config doesn't load) is a
-		// problem in run status, so health turns red; cleared once it works.
-		problem := ""
-		if err := s.Tick(ctx); err != nil && ctx.Err() == nil {
-			logf("scheduler: %v", err)
-			problem = err.Error()
-		}
-		if err := runstatus.SetProblem(statusPath, problem, time.Now()); err != nil {
-			logf("run status: %v", err)
-		}
-		if err := syncWaiting(a.Layout, time.Now()); err != nil {
-			logf("run status: notifications waiting: %v", err)
-		}
-		notifyTurnedRed(a, time.Now())
+		a.tick(ctx, s)
 		if time.Since(lastPrune) > time.Hour {
 			if cur, err := reload(); err == nil {
 				pruneHistory(cur)
 			}
 			lastPrune = time.Now()
 		}
-		// After the pass, so run status says what's running and due.
 		if ctx.Err() == nil {
 			updates.pass(ctx, a, time.Now())
 		}
 		select {
 		case <-ctx.Done():
-			// Runs in progress were cancelled with ctx: let them record how they ended.
-			done := make(chan struct{})
-			go func() { s.Wait(); ev.stop(); remotes.stop(); close(done) }()
-			select {
-			case <-done:
-			case <-time.After(30 * time.Second):
-				logf("runs still going after 30s; they'll be marked interrupted on the next start")
-			}
-			logf("daemon stopped")
+			shutdown(ev, remotes)
 			return nil
 		case <-time.After(TickInterval):
 		case <-wake.c:
 		}
 	}
+}
+
+func (a *App) recordInterrupted() {
+	marked, err := runstatus.MarkInterrupted(a.Layout.RunStatus(), time.Now())
+	if err != nil {
+		logf("run status: %v", err)
+	}
+	for name, run := range marked {
+		logf("%s: %s", name, run.Reason)
+		occ := occurrence.Occurrence{Trigger: cmp.Or(run.Trigger, occurrence.Schedule)}
+		if run.For != nil {
+			occ.At = *run.For
+		}
+		s, _ := a.subjectFor(nil, name)
+		saveRun(a, s, occ, run, nil, true)
+		afterRecord(a, name, nil, nil)
+	}
+}
+
+func (a *App) prepare(ctx context.Context) {
+	if err := a.migrateNamespace(); err != nil {
+		logf("routine and hook files: %v", err)
+	}
+	if err := a.RecordMatchedInstalls(); err != nil {
+		logf("templates: matching installs to their templates: %v", err)
+	}
+	pathStart := time.Now()
+	if err := saveLoginPath(a.Layout.LoginPath()); err != nil {
+		logf("login shell PATH: %v (keeping %s)", err, os.Getenv("PATH"))
+	} else {
+		logf("login shell PATH added (%s)", time.Since(pathStart).Round(100*time.Millisecond))
+	}
+	go func() {
+		if err := refreshUsage(ctx, a); err != nil {
+			logf("usage: %v", err)
+		}
+	}()
+}
+
+func passer(ctx context.Context, reload func() (*App, error), ev *events, remotes *remoteKeeper) func() ([]scheduler.Job, error) {
+	setup, apps, checked := &setupNotifier{}, &appKeeper{}, gapChecks{}
+	return func() ([]scheduler.Job, error) {
+		cur, err := reload()
+		if err != nil {
+			return nil, err
+		}
+		recordPermissions(cur, ev, time.Now())
+		now := time.Now()
+		p, err := cur.plan(checked, now)
+		if err != nil {
+			return nil, err
+		}
+		if err := runstatus.Sync(cur.Layout.RunStatus(), p.setups, now); err != nil {
+			logf("run status: %v", err)
+		}
+		apps.keep(ctx, cur, time.Now())
+		recordSetup(cur, setup)
+		ev.sync(ctx, cur, p.listening)
+		remotes.sync(ctx, cur.Config.Remotes)
+		return p.jobs, nil
+	}
+}
+
+func (a *App) tick(ctx context.Context, s *scheduler.Scheduler) {
+	problem := ""
+	if err := s.Tick(ctx); err != nil && ctx.Err() == nil {
+		logf("scheduler: %v", err)
+		problem = err.Error()
+	}
+	if err := runstatus.SetProblem(a.Layout.RunStatus(), problem, time.Now()); err != nil {
+		logf("run status: %v", err)
+	}
+	if err := syncWaiting(a.Layout, time.Now()); err != nil {
+		logf("run status: notifications waiting: %v", err)
+	}
+	notifyTurnedRed(a, time.Now())
+}
+
+func shutdown(ev *events, remotes *remoteKeeper) {
+	done := make(chan struct{})
+	go func() { ev.stop(); remotes.stop(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(30 * time.Second):
+		logf("runs still going after 30s; they'll be marked interrupted on the next start")
+	}
+	logf("daemon stopped")
 }
 
 // untilFullyAwake waits until the computer is awake for work before a
@@ -312,36 +254,44 @@ func (a *App) SyncStatus(now time.Time) error {
 	if _, initialized, err := a.TrustStore().Load(); err != nil || !initialized {
 		return errors.Join(waitErr, err)
 	}
-	jobs, problems, err := scheduledJobs(a)
+	p, err := a.plan(nil, now)
 	if err != nil {
 		return err
 	}
-	return errors.Join(waitErr, runstatus.Sync(a.Layout.RunStatus(), allSetups(a, jobs, problems, nil, now), now))
+	return errors.Join(waitErr, runstatus.Sync(a.Layout.RunStatus(), p.setups, now))
 }
 
-// allSetups are the routines' setups (statusSetups) and the hooks', with
-// the gaps checked works out (none: those recorded are kept).
-func allSetups(a *App, jobs []scheduler.Job, problems map[string]string, checked gapChecks, now time.Time) map[string]runstatus.Setup {
-	setups := statusSetups(jobs, problems, now)
-	// A routine whose only problem is that it isn't trusted is setup's to
-	// turn on, not a reason of its own.
-	if all, _, err := a.All(); err == nil {
-		for _, x := range all {
-			if s, ok := setups[x.Name()]; ok && s.Problem != "" && OnlyTrust(a.Assess(x).All()) {
-				s.TurnOn = true
-				setups[x.Name()] = s
+type pass struct {
+	jobs      []scheduler.Job
+	listening map[string][]listener
+	setups    map[string]runstatus.Setup
+	now       time.Time
+}
+
+func (a *App) plan(checked gapChecks, now time.Time) (*pass, error) {
+	if err := a.InitTrust(); err != nil {
+		return nil, err
+	}
+	p := &pass{listening: map[string][]listener{}, setups: map[string]runstatus.Setup{}, now: now}
+	for _, g := range runGroups {
+		items, broken, err := a.group(g)
+		if err != nil {
+			return nil, err
+		}
+		for _, b := range broken {
+			p.setups[b.Name] = runstatus.Setup{Hook: g == GroupHooks, Enabled: true, Problem: b.Err.Error()}
+		}
+		for _, x := range as[*Hook](items) {
+			rd := a.Assess(x)
+			x.plan(p, a, rd)
+			if s, ok := p.setups[x.Name()]; ok {
+				p.setups[x.Name()] = a.withGaps(x, rd, s, checked, now)
 			}
 		}
 	}
-	for name, setup := range hookSetups(a) {
-		setups[name] = setup
-	}
-	withGaps(a, setups, checked, now)
-	return setups
+	return p, nil
 }
 
-// gapChecks are when the daemon last worked out each one's gaps, and from
-// what config and time on.
 type gapChecks map[string]gapCheck
 
 type gapCheck struct {
@@ -350,124 +300,24 @@ type gapCheck struct {
 	at time.Time
 }
 
-// withGaps adds to the setups of routines and hooks the gaps checked has
-// to work out: those whose config or time on changed since, or that it
-// last worked out GapsRefresh ago (with no checked, none). The others keep
-// the gaps recorded.
-func withGaps(a *App, setups map[string]runstatus.Setup, checked gapChecks, now time.Time) {
-	all, _, _ := a.All()
-	hooks, _, _ := a.Hooks()
-	for _, x := range append(all, hooks...) {
-		s, ok := setups[x.Name()]
-		if !ok {
-			continue
-		}
-		s.KeepGaps = true
-		if c, err := x.runConfig(a); err == nil && checked != nil {
-			on, _, _ := scheduler.LoadOn(a.Layout.SchedulerState(), x.Name())
-			was, seen := checked[x.Name()]
-			cur := gapCheck{c: c, on: fmt.Sprint(on), at: now}
-			if !seen || was.c != cur.c || was.on != cur.on || now.Sub(was.at) >= GapsRefresh {
-				if gaps, err := a.gapsOf(x.Name(), c, nil, now); err == nil {
-					s.Gaps, s.OldestGap = runstatus.GapsOf(gaps)
-					s.KeepGaps = false
-					checked[x.Name()] = cur
-				}
-			}
-		}
-		s.CatchingUp = a.CatchingUp(x.Name())
-		setups[x.Name()] = s
+func (a *App) withGaps(x *Hook, rd Readiness, s runstatus.Setup, checked gapChecks, now time.Time) runstatus.Setup {
+	name := x.Name()
+	s.KeepGaps, s.CatchingUp = true, a.CatchingUp(name)
+	if rd.ConfigErr != nil || checked == nil {
+		return s
 	}
-}
-
-// statusSetups is how each routine is set up, for runstatus.Sync: enabled,
-// next occurrence, and why it can't be scheduled (broken file or settings).
-func statusSetups(jobs []scheduler.Job, problems map[string]string, now time.Time) map[string]runstatus.Setup {
-	setups := map[string]runstatus.Setup{}
-	for _, j := range jobs {
-		setup := runstatus.Setup{Enabled: j.Enabled}
-		if j.Enabled {
-			if next, err := occurrence.Next(j.Schedule, now); err == nil {
-				setup.NextRunAt = &next.At
-			}
-		}
-		setups[j.Name] = setup
+	on, _, _ := scheduler.LoadOn(a.Layout.SchedulerState(), name)
+	was, seen := checked[name]
+	cur := gapCheck{c: rd.Config, on: fmt.Sprint(on), at: now}
+	if seen && was.c == cur.c && was.on == cur.on && now.Sub(was.at) < GapsRefresh {
+		return s
 	}
-	for name, problem := range problems {
-		setups[name] = runstatus.Setup{Enabled: true, Problem: problem}
+	if gaps, err := a.gapsOf(x, rd.Config, nil, now); err == nil {
+		s.Gaps, s.OldestGap = runstatus.GapsOf(gaps)
+		s.KeepGaps = false
+		checked[name] = cur
 	}
-	return setups
-}
-
-// scheduledJobs is every routine of either kind with its effective
-// settings, plus why the others can't be scheduled (by routine name). Jobs
-// always have valid schedules; one waiting to be turned on (its only
-// problem is trust) is a job that's off, so it has no occurrences.
-func scheduledJobs(a *App) ([]scheduler.Job, map[string]string, error) {
-	if err := a.InitTrust(); err != nil {
-		return nil, nil, err
-	}
-	all, broken, err := a.All()
-	if err != nil {
-		return nil, nil, err
-	}
-	problems := map[string]string{}
-	for _, b := range broken {
-		problems[b.Name] = b.Err.Error()
-	}
-	jobs := make([]scheduler.Job, 0, len(all))
-	for _, x := range all {
-		rd := a.Assess(x)
-		c := rd.Config
-		if problem := scheduleProblem(rd); problem != "" {
-			problems[x.Name()] = problem
-			if !OnlyTrust(rd.All()) {
-				continue
-			}
-			c.Enabled = false // waiting to be turned on: off, as if paused
-		}
-		jobs = append(jobs, job(x, c))
-	}
-	hooks, _, err := a.Hooks()
-	if err != nil {
-		return nil, nil, err
-	}
-	for _, x := range hooks {
-		if rd := a.Assess(x); rd.ConfigErr == nil {
-			jobs = append(jobs, job(x, rd.Config))
-		}
-	}
-	return jobs, problems, nil
-}
-
-func job(x Runnable, c RunConfig) scheduler.Job {
-	return scheduler.Job{Name: x.Name(), Enabled: c.Enabled, Schedule: c.Schedule, Staleness: c.Staleness, Parallel: !c.Queued,
-		Window: c.CatchUpWindow, StandsAlone: c.StandsAlone}
-}
-
-// scheduleProblem is why a routine can't be scheduled ("" when it can): its
-// settings don't resolve or its schedule doesn't parse, or, when it's enabled
-// and scheduled, what keeps it from running (a missing folder or server, or
-// it isn't trusted).
-func scheduleProblem(rd Readiness) string {
-	c := rd.Config
-	if rd.ConfigErr != nil {
-		return rd.ConfigErr.Error()
-	}
-	if c.Schedule == "" {
-		return ""
-	}
-	if err := occurrence.Valid(c.Schedule); err != nil {
-		return err.Error()
-	}
-	if !c.Enabled {
-		return ""
-	}
-	var why []string
-	for _, p := range rd.All() {
-		why = append(why, p.Text)
-	}
-	return strings.Join(why, "; ")
+	return s
 }
 
 // pruneHistory deletes history entries older than history.retention-days,
@@ -506,11 +356,10 @@ func trimNL(p []byte) []byte {
 	return p
 }
 
-// stopWaiting stops runs still waiting in the scheduler's queue, or a hook's
-// in the dispatcher's, when a stop request for them comes in (runs already
-// handed over watch for it themselves): they're taken out of the queue and
-// recorded as stopped.
-func stopWaiting(ctx context.Context, a *App, s *scheduler.Scheduler, d *dispatch.Dispatcher) {
+// stopWaiting stops runs still waiting in the dispatcher's queue when a
+// stop request for them comes in (runs already handed over watch for it
+// themselves): they're taken out of the queue and recorded as stopped.
+func stopWaiting(ctx context.Context, a *App, d *dispatch.Dispatcher) {
 	t := time.NewTicker(stopPoll)
 	defer t.Stop()
 	dir := a.Layout.StopRequests()
@@ -526,18 +375,15 @@ func stopWaiting(ctx context.Context, a *App, s *scheduler.Scheduler, d *dispatc
 		}
 		for _, e := range entries {
 			name := e.Name()
-			occ, queuedAt, ok := s.Drop(name)
+			due, ok := d.Drop(name)
 			if !ok {
-				due, dropped := d.Drop(name)
-				if !dropped {
-					continue
-				}
-				occ, queuedAt = due.Occurrence, due.QueuedAt
+				continue
 			}
+			occ, queuedAt := due.Occurrence, due.QueuedAt
 			_ = os.Remove(filepath.Join(dir, name))
 			logf("%s: stopped while waiting for its turn", name)
 			now := time.Now()
-			recordRun(a, name, occ, runstatus.Run{
+			recordRun(a, nil, name, occ, runstatus.Run{
 				StartedAt: now, FinishedAt: &now, QueuedAt: queuedAt,
 				Outcome: runstatus.OutcomeStopped, Reason: "stopped on request (" + product.Command + " stop) while waiting for its turn",
 			}, nil)

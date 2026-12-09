@@ -94,7 +94,7 @@ func permApp(t *testing.T, config string, plugins ...pluginapi.Plugin) *App {
 	return a
 }
 
-func writePrompt(t *testing.T, a *App, name, front string) Runnable {
+func writePrompt(t *testing.T, a *App, name, front string) *Hook {
 	t.Helper()
 	if err := os.MkdirAll(a.Layout.Routines(), 0o700); err != nil {
 		t.Fatal(err)
@@ -201,9 +201,8 @@ func TestMissingPermissionIsAScheduleProblem(t *testing.T) {
 	if _, err := (settings.Store{Path: a.Layout.Config(), Extra: x.Settings()}).Set("routines.digest.enabled", "true"); err != nil {
 		t.Fatal(err)
 	}
-	_, problems, err := scheduledJobs(a)
-	if err != nil || !strings.Contains(problems["digest"], "Notifications permission") {
-		t.Fatalf("%v %v", problems, err)
+	if problems := statusProblems(t, a); !strings.Contains(problems["digest"], "Notifications permission") {
+		t.Fatalf("%v", problems)
 	}
 }
 
@@ -338,7 +337,7 @@ func TestWatcherWaitsForItsPermissions(t *testing.T) {
 		defer mu.Unlock()
 		started = started || format == "watcher %s: starting (%s)" && args[0] == "keys"
 	}
-	e.sync(context.Background(), a)
+	syncWatchers(context.Background(), e, a)
 	defer e.stop()
 	running := func() bool {
 		mu.Lock()
@@ -352,15 +351,15 @@ func TestWatcherWaitsForItsPermissions(t *testing.T) {
 	if probs := problemsAbout(a.Assess(x)); !strings.Contains(probs["input-monitoring"].Text, "its watcher keys needs the Input Monitoring permission") {
 		t.Fatalf("the hook's problem: %+v", probs)
 	}
-	setups := hookSetups(a)
+	setups := statusOf(t, a, time.Now())
 	if setups["on-key"].Watcher != "keys" || !strings.HasPrefix(setups["on-key"].WatcherProblem, "keys needs the Input Monitoring permission") ||
-		setups["on-key"].Problem != "" {
+		setups["on-key"].Problem != "its watcher "+setups["on-key"].WatcherProblem {
 		t.Fatalf("run status: %+v", setups["on-key"])
 	}
 
 	fake.set("input-monitoring", permissions.Granted)
 	_, _ = a.RecordPermissions(time.Now())
-	e.sync(context.Background(), a)
+	syncWatchers(context.Background(), e, a)
 	if !running() {
 		t.Fatal("not started once granted")
 	}
@@ -472,8 +471,8 @@ func TestAPermissionChangeResetsHealth(t *testing.T) {
 		t.Fatalf("at first: %v", reasons)
 	}
 	before := time.Now().Add(-time.Second)
-	recordRun(a, "home-joke", occurrence.Occurrence{Trigger: occurrence.Event, At: before}, runstatus.Run{
-		StartedAt: before, FinishedAt: &before, Outcome: runstatus.OutcomeFailed, Reason: "not allowed to listen"}, nil)
+	record(a, "home-joke", occurrence.Occurrence{Trigger: occurrence.Event, At: before}, runstatus.Run{
+		StartedAt: before, FinishedAt: &before, Outcome: runstatus.OutcomeFailed, Reason: "not allowed to listen"})
 	keyboard := errors.New("its stream ended: can't listen to the keyboard")
 	failWatcher(t, e, a, "home-key", keyboard)
 	failing := "home-key is failing: " + keyboard.Error()
@@ -538,8 +537,8 @@ func TestAPermissionChangeResetsHealth(t *testing.T) {
 	failWatcher(t, e, a, "home-key", keyboard)
 	time.Sleep(time.Millisecond)
 	now := time.Now()
-	recordRun(a, "say-hi", occurrence.Occurrence{Trigger: occurrence.Event, At: now}, runstatus.Run{
-		StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeFailed, Reason: "it broke"}, nil)
+	record(a, "say-hi", occurrence.Occurrence{Trigger: occurrence.Event, At: now}, runstatus.Run{
+		StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeFailed, Reason: "it broke"})
 	if _, reasons = reasonTexts(t, a); !slices.Equal(reasons, []string{"say-hi failed", failing + " (home-joke and say-hi listen to it)"}) {
 		t.Fatalf("failing again: %q", reasons)
 	}
@@ -570,8 +569,8 @@ func TestDeclaringAnotherPermissionResetsHealth(t *testing.T) {
 	e := newEvents(a, func() (*App, error) { return a, nil })
 	recordPermissions(a, e, time.Now())
 	then := time.Now().Add(-time.Second)
-	recordRun(a, "snap", occurrence.Occurrence{Trigger: occurrence.Manual, At: then}, runstatus.Run{
-		StartedAt: then, FinishedAt: &then, Outcome: runstatus.OutcomeFailed, Reason: "the screen was black"}, nil)
+	record(a, "snap", occurrence.Occurrence{Trigger: occurrence.Manual, At: then}, runstatus.Run{
+		StartedAt: then, FinishedAt: &then, Outcome: runstatus.OutcomeFailed, Reason: "the screen was black"})
 	if _, reasons := reasonTexts(t, a); !slices.Equal(reasons, []string{"snap failed"}) {
 		t.Fatalf("before: %q", reasons)
 	}

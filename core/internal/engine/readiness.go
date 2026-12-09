@@ -106,14 +106,14 @@ func (p Problem) AboutWatcher() string {
 // Assess checks what can be checked without connecting to anything: its
 // settings resolve, what its kind checks (an LLM routine's folder, built-in
 // tools, model and servers), and whether it's trusted.
-func (a *App) Assess(x Runnable) Readiness {
+func (a *App) Assess(x *Hook) Readiness {
 	rd := Readiness{trustFix: TrustCommand(x)}
-	if rd.Config, rd.ConfigErr = x.runConfig(a); rd.ConfigErr != nil {
+	if rd.Config, rd.ConfigErr = a.RunConfig(x); rd.ConfigErr != nil {
 		return rd
 	}
 	rd.Problems = append(x.problems(a), PermissionProblems(x.Name(), a.Permissions(x))...)
 	rd.Untrusted, rd.TrustErr = a.Untrusted(x)
-	if outcomeUndeclared(x) {
+	if x.action.undeclaredOutcome() {
 		rd.Warnings = append(rd.Warnings, routines.ErrNoOutcome.Error()+
 			"; until it does, it can report only done or failed, told nothing of what done means")
 	}
@@ -123,19 +123,8 @@ func (a *App) Assess(x Runnable) Readiness {
 // Check adds what connecting or the secret store finds: an LLM routine's
 // servers and their tools, sign-ins and its model's server (see CheckTools,
 // CheckModel); a program's secrets.
-func (rd *Readiness) Check(ctx context.Context, a *App, x Runnable) {
+func (rd *Readiness) Check(ctx context.Context, a *App, x *Hook) {
 	if rd.ConfigErr == nil {
 		x.check(ctx, a, rd)
 	}
-}
-
-// outcomeUndeclared is an LLM routine or hook without an outcome contract.
-func outcomeUndeclared(x Runnable) bool {
-	switch v := x.(type) {
-	case *llmRoutine:
-		return !v.r.Outcome.Declared()
-	case *hook:
-		return v.h.Prompt != nil && !v.h.Prompt.Outcome.Declared()
-	}
-	return false
 }

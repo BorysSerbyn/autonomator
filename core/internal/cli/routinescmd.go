@@ -225,7 +225,7 @@ func listedKinds(kind string) ([]engine.Kind, error) {
 
 // routineInfo is a routine of either kind with its effective settings and
 // last run; problems with its settings are warned about, not fatal.
-func routineInfo(cmd *cobra.Command, a *engine.App, b llm.Backend, status *runstatus.Status, x engine.Runnable, now time.Time) RoutineInfo {
+func routineInfo(cmd *cobra.Command, a *engine.App, b llm.Backend, status *runstatus.Status, x *engine.Hook, now time.Time) RoutineInfo {
 	rd := a.Assess(x)
 	c := rd.Config
 	if rd.ConfigErr != nil {
@@ -261,11 +261,11 @@ func routineInfo(cmd *cobra.Command, a *engine.App, b llm.Backend, status *runst
 		row.Gaps, row.CatchingUp = e.Gaps, e.CatchingUp
 	}
 	// What only one kind has.
-	if r, _, err := engine.AsRoutine(x, ""); err == nil {
-		llmInfo(cmd, a, b, r, &row)
+	if r := x.Prompt(); r != nil {
+		llmInfo(cmd, a, b, *r, &row)
 	}
-	if p, err := engine.AsProgram(x); err == nil {
-		row.Program = programInfo(a, p)
+	if p := x.Program(); p != nil {
+		row.Program = programInfo(a, *p)
 	}
 	row.Actions = origin{}.actions(row.rowState())
 	return row

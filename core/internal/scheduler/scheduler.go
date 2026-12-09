@@ -1,19 +1,21 @@
-// Package scheduler decides when routines run. It is pure policy: it knows
-// staleness, what already ran and when each routine was on, takes their
-// occurrences from the occurrence package, and calls back to run a routine
-// or record a missed one. The daemon drives it with a periodic Tick.
+// Package scheduler is the clock's side of the dispatcher: it decides when
+// routines are due. It knows staleness, what already ran and when each
+// routine was on, takes their occurrences from the occurrence package, and
+// hands what's due to a dispatch.Dispatcher, which runs them (or records
+// them missed). The daemon drives it with a periodic Tick.
 //
 // Semantics:
 //   - Each routine's most recent occurrence that hasn't been handled is due.
 //   - One older than the routine's staleness is recorded as missed, not run
 //     (e.g. the Mac was asleep through the standup); the earlier ones aren't
 //     recorded: they're known from when it was on (On).
-//   - Occurrences are marked handled before running: a crash never re-runs
-//     a routine that may already have posted (at most once).
-//   - Queued routines (the default) run one at a time, tightest staleness
-//     first, so a standup isn't held up behind a digest; staleness is
-//     re-checked just before each run. Parallel routines start right away,
-//     alongside the queue and each other. Ticks never wait for runs.
+//   - Occurrences are marked handled before they're handed on: a crash never
+//     re-runs a routine that may already have posted (at most once).
+//   - What's due in one tick is handed over together, tightest staleness
+//     first, so a standup isn't held up behind a digest (the dispatcher
+//     takes it from there: queued routines one at a time, staleness checked
+//     again just before each run, parallel ones at once). Ticks never wait
+//     for runs.
 //   - A routine never overlaps itself: while its run (queued or running) is
 //     going, its next occurrence isn't handled, so it waits, and is missed
 //     once it's past its staleness.
@@ -34,10 +36,10 @@ import (
 	"os"
 	"slices"
 	"sort"
-	"sync"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
@@ -57,31 +59,20 @@ type Job struct {
 	StandsAlone bool
 }
 
-// Scheduler runs due jobs. All callbacks are required.
+// Scheduler hands due jobs to Dispatcher. All fields but Now are
+// required.
 type Scheduler struct {
 	// StatePath stores what was handled, per routine and trigger.
 	StatePath string
 	// Jobs is called on every tick, so config and routine files reload live.
 	// Jobs must only return valid schedules; invalid ones are skipped.
 	Jobs func() ([]Job, error)
-	// Run runs one routine for an occurrence (and records its outcome). The
-	// job carries its staleness: a run that has to wait (for runs elsewhere)
-	// re-checks it before it starts. queuedAt is when it started waiting in
-	// the queue, nil when it didn't.
-	Run func(ctx context.Context, j Job, o occurrence.Occurrence, queuedAt *time.Time)
-	// Missed records an occurrence that was too late to run.
-	Missed func(name string, o occurrence.Occurrence, late time.Duration)
-	// Queued, if set, records an occurrence waiting in the queue behind
-	// another run since at. Called outside the scheduler's lock.
-	Queued func(name string, o occurrence.Occurrence, at time.Time)
+	// Dispatcher runs what's due (each job's Due: its name, occurrence,
+	// staleness and whether it's parallel), and records what's missed
+	// (Missed: one too late to run at all).
+	Dispatcher *dispatch.Dispatcher
 	// Now is the clock (tests); nil means time.Now.
 	Now func() time.Time
-
-	mu      sync.Mutex
-	busy    map[string]bool // routines with a run from this scheduler, waiting or running
-	queue   []due           // queued routines waiting for the worker
-	working bool            // the queue worker is running
-	runs    sync.WaitGroup  // runs (and the worker) in progress
 }
 
 func (s *Scheduler) now() time.Time {
@@ -89,12 +80,6 @@ func (s *Scheduler) now() time.Time {
 		return s.Now()
 	}
 	return time.Now()
-}
-
-type due struct {
-	job    Job
-	occ    occurrence.Occurrence
-	queued *time.Time // when it started waiting in the queue
 }
 
 // Tick handles everything due now.
@@ -109,7 +94,7 @@ func (s *Scheduler) Tick(ctx context.Context) error {
 		return err
 	}
 	now := s.now()
-	var run []due
+	var run []dispatch.Due
 	for _, j := range jobs {
 		state.on(j, now)
 		if j.Schedule == "" {
@@ -119,7 +104,7 @@ func (s *Scheduler) Tick(ctx context.Context) error {
 			state.setTime(j.Name, occurrence.Schedule, now)
 			continue
 		}
-		if s.isBusy(j.Name) {
+		if s.Dispatcher.Busy(j.Name) {
 			continue // its occurrence waits for the run going on (or goes stale)
 		}
 		if occurrence.Valid(j.Schedule) != nil {
@@ -132,10 +117,11 @@ func (s *Scheduler) Tick(ctx context.Context) error {
 		}
 		for occ := range (occurrence.Routine{Schedule: j.Schedule, Since: last}).Past(now) {
 			state.setTime(j.Name, occurrence.Schedule, occ.At)
+			due := dispatch.Due{Target: j.Name, Occurrence: occ, Staleness: j.Staleness, Parallel: j.Parallel}
 			if late, stale := occurrence.Stale(occ.At, now, j.Staleness); stale {
-				s.Missed(j.Name, occ, late)
+				s.Dispatcher.Missed(due, late)
 			} else {
-				run = append(run, due{job: j, occ: occ})
+				run = append(run, due)
 			}
 			break
 		}
@@ -143,111 +129,17 @@ func (s *Scheduler) Tick(ctx context.Context) error {
 	if err := s.save(state); err != nil {
 		return err // don't run what we couldn't mark handled
 	}
-
-	sortByStaleness(run) // so Queued names the ones that wait
-	var waiting []due
-	s.mu.Lock()
-	if s.busy == nil {
-		s.busy = map[string]bool{}
-	}
-	for _, d := range run {
-		s.busy[d.job.Name] = true
-		if d.job.Parallel {
-			s.runs.Add(1)
-			go func() {
-				defer s.runs.Done()
-				defer s.done(d.job.Name)
-				s.Run(ctx, d.job, d.occ, nil)
-			}()
-			continue
+	// Tightest staleness first (then by name), so the ones that wait are
+	// the looser ones.
+	sort.SliceStable(run, func(a, b int) bool {
+		if run[a].Staleness != run[b].Staleness {
+			return run[a].Staleness < run[b].Staleness
 		}
-		if s.working || len(s.queue) > 0 {
-			at := now
-			d.queued = &at
-			waiting = append(waiting, d)
-		}
-		s.queue = append(s.queue, d)
-	}
-	if len(s.queue) > 0 && !s.working {
-		s.working = true
-		s.runs.Add(1)
-		go s.work(ctx)
-	}
-	s.mu.Unlock()
-	if s.Queued != nil {
-		for _, d := range waiting {
-			s.Queued(d.job.Name, d.occ, *d.queued)
-		}
-	}
+		return run[a].Target < run[b].Target
+	})
+	s.Dispatcher.SubmitAll(ctx, run)
 	return nil
 }
-
-// sortByStaleness orders runs tightest staleness first (then by name).
-func sortByStaleness(ds []due) {
-	sort.SliceStable(ds, func(a, b int) bool {
-		if ds[a].job.Staleness != ds[b].job.Staleness {
-			return ds[a].job.Staleness < ds[b].job.Staleness
-		}
-		return ds[a].job.Name < ds[b].job.Name
-	})
-}
-
-// work runs queued routines one at a time, tightest staleness first, until
-// the queue is empty. After shutdown (ctx done) it still hands each one to
-// Run, which records that it didn't run.
-func (s *Scheduler) work(ctx context.Context) {
-	defer s.runs.Done()
-	for {
-		s.mu.Lock()
-		if len(s.queue) == 0 {
-			s.working = false
-			s.mu.Unlock()
-			return
-		}
-		sortByStaleness(s.queue)
-		d := s.queue[0]
-		s.queue = s.queue[1:]
-		s.mu.Unlock()
-		if late, stale := occurrence.Stale(d.occ.At, s.now(), d.job.Staleness); stale {
-			s.Missed(d.job.Name, d.occ, late)
-		} else {
-			s.Run(ctx, d.job, d.occ, d.queued)
-		}
-		s.done(d.job.Name)
-	}
-}
-
-// Drop takes a routine out of the queue if it's still waiting there (not
-// yet handed to Run), returning its occurrence and when it started waiting.
-// It's how a waiting run is stopped.
-func (s *Scheduler) Drop(name string) (occurrence.Occurrence, *time.Time, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for i, d := range s.queue {
-		if d.job.Name == name {
-			s.queue = append(s.queue[:i], s.queue[i+1:]...)
-			delete(s.busy, name)
-			return d.occ, d.queued, true
-		}
-	}
-	return occurrence.Occurrence{}, nil, false
-}
-
-func (s *Scheduler) isBusy(name string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.busy[name]
-}
-
-func (s *Scheduler) done(name string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	delete(s.busy, name)
-}
-
-// Wait waits for the runs this scheduler started. Call it after the last
-// Tick (on shutdown).
-func (s *Scheduler) Wait() { s.runs.Wait() }
 
 // state is what each routine has handled, per trigger: for its schedule, the
 // last occurrence handled (RFC 3339); other triggers keep their own marker (e.g. an ID).

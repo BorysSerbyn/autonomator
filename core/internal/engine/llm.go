@@ -25,36 +25,23 @@ import (
 )
 
 // An LLM routine (a routine, unless a kind is named): a prompt file a model
-// runs with tools from its servers. This file is its side of Runnable.
+// runs with tools from its servers. This file is its side of a Hook (its
+// action).
 
 // llmRoutine is an LLM routine, with the set it's in (its partials); or an
-// LLM hook's prompt (event: its prompt gets the events it runs for).
+// LLM hook's prompt.
 type llmRoutine struct {
-	r     routines.Routine
-	set   *routines.Set
-	event bool
+	r   routines.Routine
+	set *routines.Set
 }
 
-// LLM is r as a Runnable; set is the routines folder it's in (its partials;
+// LLM is r as a routine; set is the routines folder it's in (its partials;
 // nil when it won't run).
-func (a *App) LLM(r routines.Routine, set *routines.Set) Runnable {
+func (a *App) LLM(r routines.Routine, set *routines.Set) *Hook {
 	if set == nil {
 		set = &routines.Set{Partials: map[string]string{}}
 	}
-	return &llmRoutine{r: r, set: set}
-}
-
-// AsRoutine is x as an LLM routine, with its set; for a program, an error
-// saying only LLM routines have what (memories, a model).
-func AsRoutine(x Runnable, what string) (routines.Routine, *routines.Set, error) {
-	if _, ok := x.(*hook); ok {
-		return routines.Routine{}, nil, fmt.Errorf("%s is a hook: only LLM routines have %s", x.Name(), what)
-	}
-	l, ok := x.(*llmRoutine)
-	if !ok {
-		return routines.Routine{}, nil, fmt.Errorf("%s is a program: only LLM routines have %s", x.Name(), what)
-	}
-	return l.r, l.set, nil
+	return routineOf(&llmRoutine{r: r, set: set})
 }
 
 // Routine is the installed LLM routine named name, with the set it's in (its
@@ -65,7 +52,11 @@ func (a *App) Routine(name, what string) (routines.Routine, *routines.Set, error
 	if err != nil {
 		return routines.Routine{}, nil, err
 	}
-	return AsRoutine(x, what)
+	r, set := x.action.prompt()
+	if r == nil {
+		return routines.Routine{}, nil, fmt.Errorf("%s is a program: only LLM routines have %s", name, what)
+	}
+	return *r, set, nil
 }
 
 func (l *llmRoutine) Name() string                 { return l.r.Name }
@@ -77,9 +68,25 @@ func (l *llmRoutine) Settings() []settings.Setting { return l.r.Settings() }
 func (l *llmRoutine) Store() *Store                { return llmStore }
 func (l *llmRoutine) secrets() []programs.Secret   { return nil }
 
-func (l *llmRoutine) runConfig(a *App) (RunConfig, error) {
-	c, err := a.RoutineConfig(l.r)
-	return c.RunConfig, err
+func (l *llmRoutine) prompt() (*routines.Routine, *routines.Set) { return &l.r, l.set }
+func (l *llmRoutine) program() *programs.Program                 { return nil }
+
+func (l *llmRoutine) config(a *App, vals settings.Values, _ string, c *RunConfig) error {
+	rc, err := a.llmConfig(l.r, vals, *c)
+	*c = rc.RunConfig
+	return err
+}
+
+func (l *llmRoutine) tools() []string { return l.r.Tools }
+
+func (l *llmRoutine) undeclaredOutcome() bool { return !l.r.Outcome.Declared() }
+
+func (l *llmRoutine) signIns() []SignInNeed {
+	out := make([]SignInNeed, 0, len(l.r.Servers))
+	for _, s := range l.r.Servers {
+		out = append(out, SignInNeed{s, ""})
+	}
+	return out
 }
 
 // problems: its folder exists, its built-in tools are the backend's, its
@@ -206,12 +213,9 @@ func (rd *Readiness) CheckModel(ctx context.Context, a *App, r routines.Routine)
 // tools.
 func (l *llmRoutine) run(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
 	r := l.r
-	res := &RunResult{Kind: KindLLM, Inputs: routines.Inputs(rc.occ)}
-	source, input := r.Source, res.Inputs
-	if l.event {
-		source, input = withEvents(r.Source, rc.occ)
-		res.Inputs = routines.Inputs(withoutData(rc.occ))
-	}
+	res := &RunResult{Kind: KindLLM}
+	source, input, recorded := rc.trigger.prompt(r.Source, rc.occ)
+	res.Inputs = recorded
 	cfg, err := a.RoutineConfig(r)
 	if err != nil {
 		return res, err

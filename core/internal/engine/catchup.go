@@ -67,12 +67,12 @@ func ParseBackfill(from, to string, at []string, now time.Time) (Backfill, error
 // CatchUpPlan is what catching x up would take now, the oldest first, at
 // most CatchUpMax, and how many are left beyond them: its gaps, with the
 // occurrences backfill besides (a backfill not made yet).
-func (a *App) CatchUpPlan(x Runnable, backfill []time.Time, now time.Time) (take []runstatus.Gap, left int, err error) {
-	c, err := x.runConfig(a)
+func (a *App) CatchUpPlan(x *Hook, backfill []time.Time, now time.Time) (take []runstatus.Gap, left int, err error) {
+	c, err := a.RunConfig(x)
 	if err != nil {
 		return nil, 0, err
 	}
-	gaps, err := a.gapsOf(x.Name(), c, backfill, now)
+	gaps, err := a.gapsOf(x, c, backfill, now)
 	if err != nil || len(gaps) <= CatchUpMax {
 		return gaps, 0, err
 	}
@@ -81,10 +81,10 @@ func (a *App) CatchUpPlan(x Runnable, backfill []time.Time, now time.Time) (take
 
 // BackfillOccurrences are the occurrences b makes of x: its schedule's on
 // its days and b's times, at most runstatus.MaxGaps.
-func (a *App) BackfillOccurrences(x Runnable, b Backfill, now time.Time) ([]time.Time, error) {
+func (a *App) BackfillOccurrences(x *Hook, b Backfill, now time.Time) ([]time.Time, error) {
 	at := slices.Clone(b.At)
 	if !b.From.IsZero() {
-		c, err := x.runConfig(a)
+		c, err := a.RunConfig(x)
 		if err != nil {
 			return nil, err
 		}
@@ -104,7 +104,7 @@ func (a *App) BackfillOccurrences(x Runnable, b Backfill, now time.Time) ([]time
 
 // AddBackfilled makes the occurrences at of x's, until each succeeds or is
 // dismissed: gaps, for a catch-up to take.
-func (a *App) AddBackfilled(x Runnable, at []time.Time) error {
+func (a *App) AddBackfilled(x *Hook, at []time.Time) error {
 	if len(at) == 0 {
 		return nil
 	}
@@ -116,7 +116,7 @@ func (a *App) AddBackfilled(x Runnable, at []time.Time) error {
 	if err := history.SetBackfilled(path, append(had, at...)); err != nil {
 		return err
 	}
-	syncGaps(a, x.Name(), nil)
+	syncGaps(a, x, nil)
 	return nil
 }
 
@@ -139,8 +139,8 @@ func (a *App) CatchingUp(name string) bool {
 // starts: its runs supersede, it's catching up already, or
 // it couldn't run (untrusted, not ready; its watcher's problems don't
 // matter: the events are kept).
-func (a *App) CheckCatchUp(x Runnable) error {
-	c, err := x.runConfig(a)
+func (a *App) CheckCatchUp(x *Hook) error {
+	c, err := a.RunConfig(x)
 	if err != nil {
 		return err
 	}
@@ -163,8 +163,8 @@ func (a *App) CheckCatchUp(x Runnable) error {
 
 // UsageWarning is why x's runs are over the usage limit now ("" when they
 // aren't, or it uses no model): a catch-up isn't held back, but says so.
-func (a *App) UsageWarning(ctx context.Context, x Runnable, now time.Time) string {
-	if c, err := x.runConfig(a); err != nil || !c.UsesModel {
+func (a *App) UsageWarning(ctx context.Context, x *Hook, now time.Time) string {
+	if c, err := a.RunConfig(x); err != nil || !c.UsesModel {
 		return ""
 	}
 	if r, err := a.Usage(ctx, now); err == nil && r.Over {
@@ -182,7 +182,7 @@ type CaughtUp struct {
 }
 
 // catchUpRun runs one gap of a catch-up (a variable for tests).
-var catchUpRun = func(ctx context.Context, a *App, x Runnable, o RunOptions) error {
+var catchUpRun = func(ctx context.Context, a *App, x *Hook, o RunOptions) error {
 	_, err := a.Run(ctx, x, o)
 	return err
 }
@@ -195,7 +195,7 @@ var catchUpRun = func(ctx context.Context, a *App, x Runnable, o RunOptions) err
 // (catchingUp); `stop` ends it, and the gaps not yet run stay gaps. It
 // ends with one notification. One started while another runs waits for
 // it, then takes what's left.
-func (a *App) CatchUp(ctx context.Context, x Runnable, log io.Writer) (CaughtUp, error) {
+func (a *App) CatchUp(ctx context.Context, x *Hook, log io.Writer) (CaughtUp, error) {
 	name := x.Name()
 	unlock, err := filelock.Lock(a.Layout.CatchUpLock(name), true)
 	if err != nil {
@@ -268,7 +268,7 @@ func (a *App) gapOccurrence(g runstatus.Gap) (occurrence.Occurrence, error) {
 }
 
 // notifyCaughtUp is a catch-up's one notification, opening its gaps.
-func (a *App) notifyCaughtUp(x Runnable, res CaughtUp, now time.Time) {
+func (a *App) notifyCaughtUp(x *Hook, res CaughtUp, now time.Time) {
 	title := fmt.Sprintf("Caught up %d of %d", res.Done, res.Taken)
 	if res.Stopped {
 		title = fmt.Sprintf("Stopped: caught up %d of %d, %d not run", res.Done, res.Taken, res.Left)
@@ -280,10 +280,9 @@ func (a *App) notifyCaughtUp(x Runnable, res CaughtUp, now time.Time) {
 	if gaps, err := a.Gaps(x, now); err == nil {
 		body = fmt.Sprintf("%s gaps left.", runstatus.GapCount(len(gaps)))
 	}
-	_, hook := AsHook(x)
 	_, err := addNotification(a.Layout, notifications.Notification{
 		Kind: notifications.KindApp, Title: x.Name() + ": " + title, Body: body,
-		Routine: x.Name(), Hook: hook, Gaps: true,
+		Routine: x.Name(), Hook: x.subject().hook, Gaps: true,
 	}, now)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record a notification:", err)

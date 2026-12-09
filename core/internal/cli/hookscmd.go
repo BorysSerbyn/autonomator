@@ -186,18 +186,19 @@ func newHooksListCmd() *cobra.Command {
 
 // hookInfo is a hook with its effective settings and last run; problems
 // with its settings are warned about.
-func hookInfo(cmd *cobra.Command, a *engine.App, status *runstatus.Status, x engine.Runnable) HookInfo {
-	h, _ := engine.AsHook(x)
-	row := HookInfo{Name: x.Name(), Kind: x.Kind().Written(), Path: x.Path(), Description: x.Description(), On: a.LabeledOn(h.On), Batch: h.Batch,
-		Permissions: a.Permissions(x)}
-	c, err := a.HookConfig(x)
+func hookInfo(cmd *cobra.Command, a *engine.App, status *runstatus.Status, x *engine.Hook) HookInfo {
+	c, err := a.RunConfig(x)
+	row := HookInfo{Name: x.Name(), Kind: x.Kind().Written(), Path: x.Path(), Description: x.Description(), Permissions: a.Permissions(x)}
+	if ap, _ := a.Approval(x); ap.Trigger != nil {
+		row.On, row.Batch = *onOf(a, ap.Trigger), ap.Trigger.Batch
+	}
 	if err != nil {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s: %v\n", x.Name(), err)
 		row.Problem = err.Error()
 	} else {
 		row.Enabled, row.Rate, row.Folder = c.Enabled, c.Rate, c.WorkFolder
 		row.Staleness, row.Timeout = settings.DurationText(c.Staleness), settings.DurationText(c.Timeout)
-		row.EachRun, row.CatchUpWindow = eachRunOf(c.RunConfig)
+		row.EachRun, row.CatchUpWindow = eachRunOf(c)
 		rd := a.Assess(x)
 		var why []string
 		for _, p := range rd.Problems {
@@ -208,13 +209,13 @@ func hookInfo(cmd *cobra.Command, a *engine.App, status *runstatus.Status, x eng
 			row.Trusted, row.Untrusted = rd.Untrusted == "", rd.Untrusted
 		}
 	}
-	if r := h.Prompt; r != nil {
+	if r := x.Prompt(); r != nil {
 		row.Servers, row.Tools, row.Model = r.Servers, r.Tools, r.Model
 		if rc, err := a.RoutineConfig(*r); err == nil {
 			row.BuiltinTools = rc.BuiltinTools
 		}
 	}
-	if p := h.Program; p != nil {
+	if p := x.Program(); p != nil {
 		row.Program = programInfo(a, *p)
 	}
 	row.TurnOn = a.NeedsTurnOn(x)

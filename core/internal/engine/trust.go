@@ -101,9 +101,6 @@ func (a *App) TrustProblem(x Item) (why string, changed bool, err error) {
 	return a.untrusted(x, "changed since you trusted it (%s)")
 }
 
-// RunConfig is the settings x has whatever its kind.
-func (a *App) RunConfig(x Runnable) (RunConfig, error) { return x.runConfig(a) }
-
 // recordTrustedPermissions records the permissions that what was trusted
 // before permissions were declared needs now: it already needed them when
 // it was trusted, so turning them into a change to review would only ask

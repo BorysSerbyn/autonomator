@@ -23,12 +23,14 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
+	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
@@ -218,6 +220,22 @@ func TestUsageLimitPlan(t *testing.T) {
 	}
 	if out, _ := cli(t, cfg, "settings", "list"); !strings.Contains(out, "[only used with llm.backend api]") {
 		t.Errorf("budgets aren't marked as the api backend's:\n%s", out)
+	}
+}
+
+// Past the usage limit, a run an event started (a hook's) is held back
+// like a scheduled one; a catch-up still runs.
+func TestUsageLimitHoldsBackEvents(t *testing.T) {
+	a, set := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
+	enginetest.UsePlanUsage(usage.Limit{Kind: "session", Percent: 95, ResetsAt: time.Now().Add(time.Hour)})
+	r, _ := set.Find("r")
+	ev := watchers.Event{ID: "e1", Type: "meeting", Watcher: "cal", At: time.Now()}
+	_, err := a.Execute(context.Background(), set, r, engine.RunOptions{Occurrence: hooks.Occurrence(occurrence.Event, ev)})
+	if err == nil || !strings.Contains(err.Error(), "skipped: the Claude plan's 5-hour usage is at 95%") {
+		t.Fatalf("an event's run past the limit: %v", err)
+	}
+	if _, err := a.Execute(context.Background(), set, r, engine.RunOptions{Occurrence: occurrence.New(occurrence.CatchUp, time.Now())}); err != nil {
+		t.Fatalf("a catch-up was held back: %v", err)
 	}
 }
 

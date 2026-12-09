@@ -96,7 +96,7 @@ func (s subject) noun() string {
 	return "routine"
 }
 
-func (s subject) find(a *engine.App) (engine.Runnable, error) {
+func (s subject) find(a *engine.App) (*engine.Hook, error) {
 	if s.hook {
 		return a.FindHook(s.name)
 	}

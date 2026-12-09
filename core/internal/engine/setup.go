@@ -9,7 +9,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
-	"github.com/BorysSerbyn/autonomator/core/internal/schedule"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
@@ -136,7 +135,6 @@ func (a *App) Setup() (SetupOutput, error) {
 		return SetupOutput{}, err
 	}
 	steps = append(steps, turnOns...)
-	steps = append(steps, a.hookTurnOnSteps()...)
 
 	out := SetupOutput{Steps: steps}
 	for _, st := range steps {
@@ -283,7 +281,7 @@ func (a *App) MCPStep() (SetupStep, bool, error) {
 
 // loadedRoutine is a routine of either kind whose settings resolve.
 type loadedRoutine struct {
-	Runnable
+	*Hook
 	cfg RunConfig
 }
 
@@ -366,90 +364,24 @@ func (a *App) signInSteps(loaded []loadedRoutine) []SetupStep {
 // required; resuming a trusted routine is optional once another routine runs
 // on its schedule (a paused one may be paused on purpose).
 func (a *App) turnOnSteps(loaded []loadedRoutine) ([]SetupStep, error) {
-	untrusted := map[string]string{}
-	for _, r := range loaded {
-		why, _, err := a.TrustProblem(r)
-		if err != nil {
-			return nil, err
-		}
-		if why != "" {
-			untrusted[r.Name()] = why
+	if hooks, _, err := a.Hooks(); err == nil {
+		for _, x := range hooks {
+			if c, err := a.RunConfig(x); err == nil {
+				loaded = append(loaded, loadedRoutine{x, c})
+			}
 		}
 	}
 	steps := make([]SetupStep, 0, len(loaded))
 	for _, r := range loaded {
-		name := r.Name()
-		why, words := untrusted[name], schedule.Text(r.cfg.Schedule)
-		paused := r.cfg.Schedule != "" && !r.cfg.Enabled
-		st := SetupStep{Step: StepTurnOn, Subject: name, Title: "Turn on " + name, Done: why == "" && !paused,
-			Commands: []string{product.Command + " routines trust " + name + " --yes --resume"}}
-		switch {
-		case why != "":
-			st.Status = Capitalize(why)
-			st.Ask = "Trust " + name + " to run for real with what it can reach"
-			switch {
-			case paused:
-				st.Status += "; paused (" + words + ")"
-				st.Ask += ", and run it on its schedule (" + words + ")"
-			case r.cfg.Schedule != "":
-				st.Status += ", so it can't run on its schedule (" + words + ")"
-			}
-			st.Ask += "?"
-			st.Commands = append([]string{product.Command + " routines trust " + name + " --check --json   # show me what it can reach before asking"}, st.Commands...)
-		case paused:
-			// Trusted, it was turned on once: paused is my choice, never
-			// unfinished setup (nor red), so resuming it is only offered.
-			st.Optional = true
-			st.Status = "Trusted, but paused: it doesn't run on its schedule (" + words + ")"
-			st.Ask = "Run " + name + " on its schedule (" + words + ")?"
-		case r.cfg.Schedule != "":
-			st.Status = "Trusted; runs on its schedule: " + words
-		default:
-			st.Status = "Trusted; it has no schedule, so it runs when started"
+		st, ok, err := r.turnOnStep(a, r.cfg)
+		if err != nil {
+			return nil, err
 		}
-		steps = append(steps, st)
+		if ok {
+			steps = append(steps, st)
+		}
 	}
 	return steps, nil
-}
-
-// hookTurnOnSteps is a step per hook that isn't trusted, or whose watcher
-// isn't (never, or not since it changed), whether it's on or off, as for a
-// routine: one added off was never turned on, so it isn't paused on
-// purpose. Turning it on trusts both and turns it on, in one yes (`hooks
-// trust --resume`). A trusted hook that's off was paused on purpose: no
-// step.
-func (a *App) hookTurnOnSteps() []SetupStep {
-	all, _, err := a.Hooks()
-	if err != nil {
-		return nil
-	}
-	var steps []SetupStep
-	for _, x := range all {
-		rd := a.Assess(x)
-		if rd.ConfigErr != nil {
-			continue
-		}
-		h, _ := AsHook(x)
-		var why []string
-		if rd.Untrusted != "" {
-			why = append(why, rd.Untrusted)
-		}
-		if w := a.HookWatcherReview(h.On.Watcher); w.Watcher != nil && !w.Trusted {
-			why = append(why, "its watcher "+h.On.Watcher+" isn't trusted ("+w.Untrusted+")")
-		}
-		if len(why) == 0 {
-			continue
-		}
-		name := x.Name()
-		steps = append(steps, SetupStep{Step: StepTurnOn, Subject: name, Hook: true, Title: "Turn on " + name,
-			Status: Capitalize(strings.Join(why, "; ")),
-			Ask:    "Trust " + name + " (and its watcher, if it isn't trusted) to run when its events come?",
-			Commands: []string{
-				product.Command + " hooks trust " + name + " --check --json   # show me what it acts on and can reach before asking",
-				product.Command + " hooks trust " + name + " --yes --resume",
-			}})
-	}
-	return steps
 }
 
 // ChoiceLines are an enum setting's values, each with its help, aligned:

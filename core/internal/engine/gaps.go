@@ -16,20 +16,23 @@ import (
 )
 
 // Gaps are x's gaps now, oldest first: none when its runs supersede.
-func (a *App) Gaps(x Runnable, now time.Time) ([]runstatus.Gap, error) {
-	c, err := x.runConfig(a)
+func (a *App) Gaps(x *Hook, now time.Time) ([]runstatus.Gap, error) {
+	c, err := a.RunConfig(x)
 	if err != nil {
 		return nil, err
 	}
-	return a.gapsOf(x.Name(), c, nil, now)
+	return a.gapsOf(x, c, nil, now)
 }
 
-// gapsOf are name's gaps now, oldest first, the latest runstatus.MaxGaps
-// (working them out stops there), with the occurrences backfill besides
-// its own backfilled ones (a backfill not made yet). A hook's are its
-// events recorded since it was on and stood alone; a routine's are its occurrences within its window, but
-// its latest while it may still run, and its backfilled ones, whenever.
-func (a *App) gapsOf(name string, c RunConfig, backfill []time.Time, now time.Time) ([]runstatus.Gap, error) {
+// gapsOf are x's gaps now (c is its config), oldest first, the latest
+// runstatus.MaxGaps (working them out stops there), with the occurrences
+// backfill besides its own backfilled ones (a backfill not made yet). When
+// its trigger's occurrences can be replayed (a schedule's), they're its
+// occurrences within its window, but its latest while it may still run,
+// and its backfilled ones, whenever; when they can't (a watcher's events),
+// its missed runs recorded since it was on and stood alone.
+func (a *App) gapsOf(x *Hook, c RunConfig, backfill []time.Time, now time.Time) ([]runstatus.Gap, error) {
+	name := x.Name()
 	if !c.StandsAlone {
 		return nil, nil
 	}
@@ -43,14 +46,15 @@ func (a *App) gapsOf(name string, c RunConfig, backfill []time.Time, now time.Ti
 	}
 	from := now.Add(-c.CatchUpWindow)
 	r.Since = maxTime(r.Since, from)
-	if a.IsHook(name) {
+	latest, replays := x.replay(r, now)
+	if !replays {
 		if !on {
 			return []runstatus.Gap{}, nil
 		}
 		return history.Gaps(a.Layout.History(), name, r.Since, dismissed)
 	}
 	to := now
-	for o := range r.Past(now) {
+	for o := range latest {
 		if _, stale := occurrence.Stale(o.At, now, c.Staleness); !stale || a.runningFor(name, o.At) {
 			to = o.At.Add(-time.Nanosecond)
 		}
@@ -69,7 +73,8 @@ func (a *App) gapsOf(name string, c RunConfig, backfill []time.Time, now time.Ti
 		return nil, err
 	}
 	gaps := []runstatus.Gap{}
-	for occ := range r.Past(to) {
+	past, _ := x.replay(r, to)
+	for occ := range past {
 		if g, open := o.Gap(occ); open {
 			if gaps = append(gaps, g); len(gaps) == runstatus.MaxGaps {
 				break
@@ -111,22 +116,18 @@ func errSupersedes(name string) error {
 }
 
 // syncGaps records a routine's or a hook's gaps in run status, as its
-// history now has them. cfg is its config (nil: it's looked up, which
-// loads its kind's files).
-func syncGaps(a *App, name string, cfg *RunConfig) {
+// history now has them. cfg is its config (nil: it's looked up).
+func syncGaps(a *App, x *Hook, cfg *RunConfig) {
+	name := x.Name()
 	if cfg == nil {
-		x, err := a.FindAny(name)
-		if err != nil {
-			return
-		}
-		c, err := x.runConfig(a)
+		c, err := a.RunConfig(x)
 		if err != nil {
 			return
 		}
 		cfg = &c
 	}
 	now := time.Now()
-	gaps, err := a.gapsOf(name, *cfg, nil, now)
+	gaps, err := a.gapsOf(x, *cfg, nil, now)
 	if err == nil {
 		err = runstatus.SetGaps(a.Layout.RunStatus(), name, gaps, now)
 	}
@@ -138,15 +139,15 @@ func syncGaps(a *App, name string, cfg *RunConfig) {
 // Dismiss closes gaps of x without running them, as a success would: the
 // one at occurrence, or (all) every one. They're kept apart from its runs
 // (Layout.Dismissed). It returns the gaps dismissed.
-func (a *App) Dismiss(x Runnable, occurrence string, all bool, now time.Time) ([]runstatus.Gap, error) {
-	c, err := x.runConfig(a)
+func (a *App) Dismiss(x *Hook, occurrence string, all bool, now time.Time) ([]runstatus.Gap, error) {
+	c, err := a.RunConfig(x)
 	if err != nil {
 		return nil, err
 	}
 	if !c.StandsAlone {
 		return nil, errSupersedes(x.Name())
 	}
-	gaps, err := a.gapsOf(x.Name(), c, nil, now)
+	gaps, err := a.gapsOf(x, c, nil, now)
 	if err != nil {
 		return nil, err
 	}
@@ -173,7 +174,7 @@ func (a *App) Dismiss(x Runnable, occurrence string, all bool, now time.Time) ([
 	if err := a.settleBackfilled(x.Name()); err != nil {
 		return nil, err
 	}
-	syncGaps(a, x.Name(), &c)
+	syncGaps(a, x, &c)
 	if chosen == nil {
 		chosen = []runstatus.Gap{}
 	}

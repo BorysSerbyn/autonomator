@@ -21,7 +21,7 @@ import (
 // serves.
 func (h *host) Notify(n pluginapi.Notice) (string, error) {
 	run := h.run.Run
-	note, err := addRunNotification(h.a.Layout, run.Routine, run.Routine != "" && h.a.IsHook(run.Routine), run.ID, n, time.Now())
+	note, err := addRunNotification(h.a.Layout, run.Routine, h.a.isHookRun(run.Routine), run.ID, n, time.Now())
 	return note.ID, err
 }
 
@@ -84,4 +84,9 @@ func syncWaiting(files Layout, now time.Time) error {
 		}
 		return out, nil
 	}, now)
+}
+
+func (a *App) isHookRun(name string) bool {
+	s, ok := a.subjectFor(nil, name)
+	return ok && s.hook
 }

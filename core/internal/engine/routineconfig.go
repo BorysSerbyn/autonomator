@@ -13,69 +13,73 @@ import (
 // RunConfig is the settings every routine has, whatever its kind: when it
 // runs, for how long, and how the shared machinery treats its runs.
 type RunConfig struct {
-	Enabled   bool
-	Schedule  string        // empty: runs only by hand
-	Staleness time.Duration // scheduled routines only
-	Timeout   time.Duration
-	// StandsAlone is each-run stands-alone: each run's result is its own,
-	// so a later success doesn't make up for an earlier failure (gaps).
-	// False: each run supersedes the previous ones.
-	StandsAlone bool
-	// CatchUpWindow is how far back an occurrence can be a gap.
-	CatchUpWindow time.Duration
-	// WorkFolder is where its runs work (an LLM routine's: see
-	// RoutineConfig.Folder; a program's: its data folder); empty: an empty
-	// temporary folder, deleted after.
-	WorkFolder string
-	// Queued is whether its runs wait their turn in the device's run queue
-	// (one at a time): an LLM routine's concurrency setting. A program's
-	// never do.
-	Queued bool
-	// UsesModel is whether its runs are held back by the LLM usage limit.
-	UsesModel bool
-	// DryRunsNeedTrust is whether a dry run needs trust too: a program's do,
-	// since it runs for real unless it writes.
+	Enabled          bool
+	Schedule         string
+	Staleness        time.Duration
+	Timeout          time.Duration
+	StandsAlone      bool
+	CatchUpWindow    time.Duration
+	WorkFolder       string
+	Queued           bool
+	UsesModel        bool
 	DryRunsNeedTrust bool
+	Rate             int
 }
 
 // RoutineConfig is an LLM routine's effective settings: its file's autonomator.*
-// values, overridden by settings (routines.<name>.<field>). Everything that
-// needs a routine setting reads it from here.
+// values, overridden by settings (routines.<name>.<field>).
 type RoutineConfig struct {
 	RunConfig
-	Effort string // "default" leaves it to the backend
-	// Folder is the routine's folder setting (home-expanded); empty: none.
-	// WorkFolder is Folder; without one, a routine that saves its sessions
-	// works in its own folder (Layout.SessionFolder, made when a run needs
-	// it), else in an empty temporary one.
-	Folder string
-	// SaveSession keeps the agent CLI session (in WorkFolder: an agent CLI
-	// resumes a session from the folder it ran in).
-	SaveSession bool
-	// BuiltinTools are the agent CLI built-in tools allowed.
+	Effort       string
+	Folder       string
+	SaveSession  bool
 	BuiltinTools []string
-	// Params are the routine's parameter values, by name (its prompt inputs).
-	Params map[string]any
+	Params       map[string]any
+}
+
+// RunConfig is the settings x has whatever its kind.
+func (a *App) RunConfig(x *Hook) (RunConfig, error) {
+	vals, err := (settings.Store{Path: a.Layout.Config(), Extra: x.Settings()}).Values()
+	if err != nil {
+		return RunConfig{}, err
+	}
+	return x.config(a, vals)
 }
 
 // RoutineConfig resolves an LLM routine's effective settings.
 func (a *App) RoutineConfig(r routines.Routine) (RoutineConfig, error) {
-	c := RoutineConfig{RunConfig: RunConfig{UsesModel: true}}
 	vals, err := (settings.Store{Path: a.Layout.Config(), Extra: r.Settings()}).Values()
 	if err != nil {
-		return c, err
+		return RoutineConfig{RunConfig: RunConfig{UsesModel: true}}, err
 	}
-	key := r.Key // a hook's prompt's are hooks.<name>.<field>
+	c, err := baseConfig(vals, r.Key)
+	if err != nil {
+		return RoutineConfig{RunConfig: c}, err
+	}
+	rc, err := a.llmConfig(r, vals, c)
+	if err != nil {
+		return rc, err
+	}
+	return rc, clock{}.config(vals, r.Key, &rc.RunConfig)
+}
 
-	c.Enabled = vals.Bool(key("enabled"))
+func baseConfig(vals settings.Values, key func(string) string) (RunConfig, error) {
+	c := RunConfig{Enabled: vals.Bool(key("enabled")), StandsAlone: vals.String(key("each-run")) == settings.EachRunStandsAlone}
+	var err error
 	if c.Timeout, err = vals.Duration(key("timeout")); err != nil {
 		return c, err
 	}
-	if err := eachRun(&c.RunConfig, vals, key); err != nil {
-		return c, err
-	}
+	c.CatchUpWindow, err = vals.Duration(key("catch-up-window"))
+	return c, err
+}
+
+func (a *App) llmConfig(r routines.Routine, vals settings.Values, base RunConfig) (RoutineConfig, error) {
+	c := RoutineConfig{RunConfig: base}
+	c.UsesModel = true
+	key := r.Key
 	c.Effort = vals.String(key("effort"))
 	if folder := vals.String(key("folder")); folder != "" {
+		var err error
 		if c.Folder, err = settings.ExpandPath(folder); err != nil {
 			return c, err
 		}
@@ -103,20 +107,5 @@ func (a *App) RoutineConfig(r routines.Routine) (RoutineConfig, error) {
 		}
 		c.Params[p.Name] = v
 	}
-	if !r.Scheduled() {
-		return c, nil
-	}
-	c.Schedule = vals.String(key("schedule"))
-	if c.Staleness, err = vals.Duration(key("staleness")); err != nil {
-		return c, err
-	}
 	return c, nil
-}
-
-// eachRun reads each-run and catch-up-window, which every kind has.
-func eachRun(c *RunConfig, vals settings.Values, key func(string) string) error {
-	c.StandsAlone = vals.String(key("each-run")) == settings.EachRunStandsAlone
-	var err error
-	c.CatchUpWindow, err = vals.Duration(key("catch-up-window"))
-	return err
 }

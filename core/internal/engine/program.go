@@ -15,6 +15,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
@@ -22,28 +23,13 @@ import (
 )
 
 // A program: a routine that runs an executable instead of a model. This file
-// is its side of Runnable. It has no tools to allowlist and no writes to
+// is its side of a Hook (its action). It has no tools to allowlist and no writes to
 // intercept: trust by checksum is its guard, and what runs is the app's own
 // copy of what was trusted.
 
-// program is a program as the engine runs it: a program, or a hook's action
-// (event: it's given the event it runs for on stdin).
+// program is a program as the engine runs it: a program, or a hook's action.
 type program struct {
-	p     programs.Program
-	event bool
-}
-
-// AsProgram is x as a program; an error for an LLM routine, for what only
-// programs have.
-func AsProgram(x Runnable) (programs.Program, error) {
-	if _, ok := x.(*hook); ok {
-		return programs.Program{}, fmt.Errorf("%s is a hook, not a program", x.Name())
-	}
-	p, ok := x.(*program)
-	if !ok {
-		return programs.Program{}, fmt.Errorf("%s is an LLM routine, not a program", x.Name())
-	}
-	return p.p, nil
+	p programs.Program
 }
 
 func (p *program) Name() string                 { return p.p.Name }
@@ -55,35 +41,15 @@ func (p *program) Settings() []settings.Setting { return p.p.Settings() }
 func (p *program) Store() *Store                { return programStore }
 func (p *program) secrets() []programs.Secret   { return p.p.Secrets }
 
-// runConfig: its schedule and timeout; it works in its data folder, skips the
-// run queue (the queue is for the model's plan and usage limits), isn't held
-// back by the LLM usage limit, and needs trust even for a dry run (one that
-// doesn't write runs for real).
-func (p *program) runConfig(a *App) (RunConfig, error) {
-	c := RunConfig{WorkFolder: a.Layout.ProgramData(p.p.Name), DryRunsNeedTrust: true}
-	if p.p.Kind == programs.KindHook {
-		c.WorkFolder = a.Layout.HookData(p.p.Name)
-	}
-	vals, err := (settings.Store{Path: a.Layout.Config(), Extra: p.p.Settings()}).Values()
-	if err != nil {
-		return c, err
-	}
-	key := p.p.Key // a hook's are hooks.<name>.<field>
-	c.Enabled = vals.Bool(key("enabled"))
-	if c.Timeout, err = vals.Duration(key("timeout")); err != nil {
-		return c, err
-	}
-	if err := eachRun(&c, vals, key); err != nil {
-		return c, err
-	}
-	if !p.p.Scheduled() {
-		return c, nil
-	}
-	c.Schedule = vals.String(key("schedule"))
-	if c.Staleness, err = vals.Duration(key("staleness")); err != nil {
-		return c, err
-	}
-	return c, nil
+func (p *program) prompt() (*routines.Routine, *routines.Set) { return nil, nil }
+func (p *program) program() *programs.Program                 { return &p.p }
+func (p *program) tools() []string                            { return nil }
+func (p *program) undeclaredOutcome() bool                    { return false }
+func (p *program) signIns() []SignInNeed                      { return nil }
+
+func (p *program) config(_ *App, _ settings.Values, data string, c *RunConfig) error {
+	c.WorkFolder, c.DryRunsNeedTrust = data, true
+	return nil
 }
 
 // SecretKey is the secret-store key of a program's, a program hook's or a
@@ -189,12 +155,11 @@ func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, e
 		Executable: p.p.Executable, Args: args, Dir: rc.cfg.WorkFolder,
 		Env: programs.Environment(home, vars), Log: rc.log,
 	}
-	if p.event {
-		// A hook's program gets its event as JSON on stdin.
-		in, err := eventFile(rc.occ)
-		if err != nil {
-			return res, err
-		}
+	in, err := rc.trigger.stdin(rc.occ)
+	if err != nil {
+		return res, err
+	}
+	if in != "" {
 		defer func() { _ = os.Remove(in) }()
 		inv.Stdin = in
 	}
@@ -250,7 +215,7 @@ func (p *program) notify(a *App, rc runContext, lines []string) (notified, probl
 		case rc.dryRun:
 			notified = append(notified, "would notify: "+n.Title)
 		default:
-			_, err := addRunNotification(a.Layout, p.p.Name, p.p.Kind == programs.KindHook, rc.id,
+			_, err := addRunNotification(a.Layout, rc.subject.name, rc.subject.hook, rc.id,
 				pluginapi.Notice{Title: n.Title, Body: n.Body, URL: n.URL, Urgent: n.Urgent, Acknowledge: n.Acknowledge}, time.Now())
 			if err != nil {
 				problems = append(problems, fmt.Sprintf("$%s line %d: %v", programs.NotifyEnv, i+1, err))

@@ -20,20 +20,10 @@ import (
 // Item is anything kept in one of the app's folders: an LLM routine, a
 // program, a hook or a watcher. What they share goes through it: names
 // unique across them, finding, trusting, pausing and deleting them, their
-// settings, permissions and secrets. Routines and hooks run (Runnable); a
+// settings, permissions and secrets. Routines and hooks run (Hook); a
 // watcher is how hooks hear events, and is only an Item.
 type Item interface {
-	Name() string
-	// Path is its file: a prompt, or a description file.
-	Path() string
-	Description() string
-	// Source is its file as written.
-	Source() string
-	// Settings are its own settings (<group>.<name>.<field>), with defaults
-	// from its file.
-	Settings() []settings.Setting
-	// Store is the folder it's kept in.
-	Store() *Store
+	file
 	// approval is what trusting it approves, as it is now.
 	approval(a *App) (trust.Approval, error)
 	// needs are the permissions it needs, with what declares each.
@@ -85,6 +75,8 @@ type Store struct {
 	add func(a *App, name, from string, replace bool) (string, error)
 	// deleted says the one named name, whose file was path, is deleted.
 	deleted func(l Layout, name, path string) string
+	kindOf  func(l Layout, name string) Kind
+	dataDir func(l Layout, name string) string
 	// required: settings can't be listed without its folder, and what of it
 	// doesn't load is warned about (a routine's or a program's).
 	required bool
@@ -95,6 +87,26 @@ func (s *Store) Exists(l Layout, name string) bool {
 	info, err := os.Stat(s.path(l, name))
 	return err == nil && (s.ext != "" || info.IsDir())
 }
+
+func (s *Store) kindAt(l Layout, name string) Kind {
+	if s.kindOf != nil {
+		return s.kindOf(l, name)
+	}
+	return s.Kind
+}
+
+func (s *Store) data(l Layout, name string) string {
+	if s.dataDir == nil {
+		return ""
+	}
+	return s.dataDir(l, name)
+}
+
+func (s *Store) subject(name string, kind Kind) subject {
+	return subject{name: name, kind: kind, hook: s.Group == GroupHooks}
+}
+
+var runGroups = []string{GroupRoutines, GroupHooks}
 
 // path is the file or folder of the one named name.
 func (s *Store) path(l Layout, name string) string { return filepath.Join(s.dir(l), name+s.ext) }
@@ -139,7 +151,7 @@ func folderLoad[T any](s *Store, f func(string) programs.Folder[T], item func(l 
 // The stores, in the order a name in more than one is reported, found and
 // deleted: a program before an LLM routine.
 var (
-	programStore = &Store{Noun: "program", Group: GroupRoutines, Kind: KindProgram, required: true, dir: Layout.Programs,
+	programStore = &Store{Noun: "program", Group: GroupRoutines, Kind: KindProgram, required: true, dir: Layout.Programs, dataDir: Layout.ProgramData,
 		remove: folderRemove(programs.In),
 		taken:  "a program named %q already exists", clash: ": delete one (neither runs until then)",
 		deleted: func(l Layout, name, _ string) string {
@@ -152,7 +164,7 @@ var (
 		deleted: func(_ Layout, name, path string) string {
 			return fmt.Sprintf("Deleted %s (%s) and its settings.", name, path)
 		}}
-	hookStore = &Store{Noun: "hook", Group: GroupHooks, Kind: KindLLM, dir: Layout.Hooks,
+	hookStore = &Store{Noun: "hook", Group: GroupHooks, Kind: KindLLM, dir: Layout.Hooks, dataDir: Layout.HookData,
 		remove: folderRemove(hooks.In), taken: "a hook named %q already exists",
 		deleted: func(_ Layout, name, _ string) string {
 			return fmt.Sprintf("Deleted the hook %s and its settings.", name)
@@ -166,6 +178,12 @@ var (
 )
 
 func init() {
+	hookStore.kindOf = func(l Layout, name string) Kind {
+		if _, err := os.Stat(filepath.Join(l.Hooks(), name, hooks.DescriptionFile)); err == nil {
+			return KindProgram
+		}
+		return KindLLM
+	}
 	llmStore.notFound, programStore.notFound = noRoutine, noRoutine
 	hookStore.notFound = func(a *App, name string, have []string) error {
 		if why := a.takenElsewhere(name, GroupHooks); why != "" {
@@ -190,7 +208,7 @@ func init() {
 		return w.Path, err
 	}
 	programStore.load = folderLoad(programStore, programs.In, func(Layout) func(programs.Program) Item {
-		return func(p programs.Program) Item { return &program{p: p} }
+		return func(p programs.Program) Item { return routineOf(&program{p: p}) }
 	})
 	llmStore.load = func(l Layout) ([]Item, []Broken, error) {
 		set, err := routines.Load(l.Routines())
@@ -199,7 +217,7 @@ func init() {
 		}
 		var out []Item
 		for _, r := range set.Routines {
-			out = append(out, &llmRoutine{r: r, set: set})
+			out = append(out, routineOf(&llmRoutine{r: r, set: set}))
 		}
 		var broken []Broken
 		for _, e := range set.Errors {
@@ -267,19 +285,17 @@ func (a *App) group(g string) ([]Item, []Broken, error) {
 	}
 	kept := all[:0]
 	for _, x := range all {
-		kind := x.Store().Kind
-		if r, ok := x.(Runnable); ok {
-			kind = r.Kind()
-		}
+		var err error
 		if count[x.Name()] > 1 {
-			broken = append(broken, Broken{Kind: kind, Name: x.Name(), Path: x.Path(), Err: bothKinds(x.Name())})
+			err = bothKinds(x.Name())
+		} else if why := a.takenElsewhere(x.Name(), g); why != "" {
+			err = errors.New(why + x.Store().clash)
+		}
+		if err == nil {
+			kept = append(kept, x)
 			continue
 		}
-		if why := a.takenElsewhere(x.Name(), g); why != "" { // files made by hand
-			broken = append(broken, Broken{Kind: kind, Name: x.Name(), Path: x.Path(), Err: errors.New(why + x.Store().clash)})
-			continue
-		}
-		kept = append(kept, x)
+		broken = append(broken, Broken{Kind: x.Store().kindAt(a.Layout, x.Name()), Name: x.Name(), Path: x.Path(), Err: err})
 	}
 	for i, b := range broken {
 		if count[b.Name] > 1 {
@@ -348,12 +364,24 @@ func (a *App) FindItem(name string) (Item, error) {
 
 // FindAny is the routine, program or hook named name: what commands that
 // take any of them (pause, resume, trust, stop) find.
-func (a *App) FindAny(name string) (Runnable, error) {
+func (a *App) FindAny(name string) (*Hook, error) {
 	g := GroupRoutines
 	if hookStore.Exists(a.Layout, name) {
 		g = GroupHooks
 	}
-	return findAs[Runnable](a, g, name)
+	return findAs[*Hook](a, g, name)
+}
+
+func (a *App) runnables() ([]*Hook, error) {
+	var out []*Hook
+	for _, g := range runGroups {
+		items, _, err := a.group(g)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, as[*Hook](items)...)
+	}
+	return out, nil
 }
 
 // findAs is find's item as a T.
@@ -475,8 +503,3 @@ func (l Layout) SettingsStore() (st settings.Store, skipped []Broken, err error)
 
 // WatcherItem is w as an Item.
 func WatcherItem(w watchers.Watcher) Item { return &watcher{w: w} }
-
-func fileExists(dir, name string) bool {
-	_, err := os.Stat(filepath.Join(dir, name))
-	return err == nil
-}

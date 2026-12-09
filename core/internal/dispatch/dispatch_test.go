@@ -219,3 +219,29 @@ func TestPendingCapAndDrop(t *testing.T) {
 		t.Fatalf("ran %v", ran)
 	}
 }
+
+// A batch (in staleness order, as the scheduler hands it) is queued at
+// once: the first starts, the rest wait their turn behind it.
+func TestSubmitAll(t *testing.T) {
+	r := newRecorder()
+	var queued []string
+	var qmu sync.Mutex
+	r.d.Queued = func(d Due) { qmu.Lock(); queued = append(queued, d.Target); qmu.Unlock() }
+	g := r.gate("tight")
+	loose := due("loose", "loose", false)
+	loose.Staleness = 2 * time.Hour
+	tight := due("tight", "tight", false)
+	tight.Staleness = time.Minute
+	r.d.SubmitAll(context.Background(), []Due{tight, due("mid", "mid", false), loose})
+	qmu.Lock()
+	got := slices.Clone(queued)
+	qmu.Unlock()
+	if !slices.Equal(got, []string{"mid", "loose"}) {
+		t.Fatalf("queued %v", got)
+	}
+	close(g)
+	r.d.Wait()
+	if ran, _ := r.got(); !slices.Equal(ran, []string{"tight", "mid", "loose"}) {
+		t.Fatalf("ran %v", ran)
+	}
+}
