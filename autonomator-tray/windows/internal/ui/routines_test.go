@@ -186,12 +186,13 @@ func TestTurningOnARoutine(t *testing.T) {
 	mustShow(t, review(t, r.turnOn), "Turn on digest", "Details")
 	test.Tap(rowOf(t, review(t, r.turnOn), "Details"))
 	mustShow(t, review(t, r.turnOn), "notify_me", "Tinted tools write")
+	f.answer(t, "routines show digest --json", turnedOn(t, "routine-digest.json"))
 	test.Tap(button(t, review(t, r.turnOn), "Trust and Turn On"))
 	f.mustHaveRun(t, "routines trust digest --check --json", "routines trust digest --yes --resume --json")
 	if r.turnOn.dialog != nil {
 		t.Fatal("the review stayed open once it was on")
 	}
-	if f.count("routines show digest --json") < 2 {
+	if len(buttons(r.Content(), "Pause")) != 1 || r.pending.busy() {
 		t.Error("it wasn't read again once on")
 	}
 }
@@ -281,6 +282,58 @@ func TestTheListTurnsOnATrustedRoutineAtOnce(t *testing.T) {
 	test.Tap(button(t, r.Content(), "Turn On…"))
 	if strings.Join(opened, ",") != "digest" {
 		t.Fatalf("opened %q", opened)
+	}
+}
+
+func TestTurnedOnElsewhereShowsOnItsScreen(t *testing.T) {
+	r, f, _ := newRoutineFor(t, "standup", with(standupReplies, map[string]string{"routines show standup --json": pausedStandup(t)}))
+	paused := statusFrom(t, "status-routines.json")
+	paused.Routines[0].Enabled = false
+	r.Update(paused)
+	if len(buttons(r.Content(), "Turn On")) != 1 {
+		t.Fatal("no Turn On while it's paused")
+	}
+	f.answer(t, "routines show standup --json", "@routine-standup.json")
+	r.Update(statusFrom(t, "status-routines.json"))
+	if len(buttons(r.Content(), "Turn On")) != 0 || len(buttons(r.Content(), "Pause")) != 1 {
+		t.Fatal("its screen still offers Turn On once run status says it's on")
+	}
+}
+
+func TestTurningOnWaitsUntilItReadsAsOn(t *testing.T) {
+	f := newFakeCLI(t, with(standupReplies, map[string]string{
+		"routines show standup --json":                 pausedStandup(t),
+		"routines trust standup --yes --resume --json": "{}",
+		"routines list --json":                         "[" + pausedStandup(t) + "]",
+	}))
+	a := &held{}
+	r := NewRoutine(f.CLI, window(t), a.async, "standup", func() {})
+	r.Load()
+	a.drain()
+	test.Tap(button(t, r.Content(), "Turn On"))
+	f.answer(t, "routines show standup --json", "@routine-standup.json")
+	a.next()
+	if len(buttons(r.Content(), "Turn On")) != 0 || !button(t, r.Content(), "Turning On…").Disabled() {
+		t.Fatal("its screen shows Turn On again before it reads as on")
+	}
+	a.drain()
+	if len(buttons(r.Content(), "Pause")) != 1 || r.pending.busy() {
+		t.Fatal("its screen doesn't show it on once read")
+	}
+
+	f.answer(t, "routines show standup --json", pausedStandup(t))
+	l := NewRoutines(f.CLI, a.async, func(string) {}, func(string) {})
+	l.Load()
+	a.drain()
+	test.Tap(button(t, l.Content(), "Turn On"))
+	f.answer(t, "routines list --json", "["+turnedOn(t, "routine-standup.json")+"]")
+	a.next()
+	if len(buttons(l.Content(), "Turn On")) != 0 || !button(t, l.Content(), "Turning On…").Disabled() {
+		t.Fatal("the list shows Turn On again before it reads as on")
+	}
+	a.drain()
+	if len(buttons(l.Content(), "Turning On…")) != 0 || len(buttons(l.Content(), "Turn On")) != 0 {
+		t.Fatal("the list doesn't show it on once read")
 	}
 }
 

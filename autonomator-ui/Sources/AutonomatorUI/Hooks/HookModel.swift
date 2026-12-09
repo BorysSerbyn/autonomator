@@ -58,7 +58,7 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
     @Published var signInError: String?
     @Published var actionError: String?
     /// The control waiting for its command, or for its state to show.
-    let pending = PendingAction()
+    let pending: PendingAction
     private var pendingChanges: AnyCancellable?
     var working: Bool { pending.busy }
     /// The sample event being written, for Fire.
@@ -81,12 +81,14 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
         self.name = name
         self.cli = cli
         self.status = status
-        turnOn = TurnOn(name: name, kind: .hook, cli: cli)
+        pending = PendingAction()
+        turnOn = TurnOn(name: name, kind: .hook, cli: cli, pending: pending)
         resolve = Resolve(name: name, kind: .hook, cli: cli)
         granter = PermissionGranter(cli: cli, app: AppInfo.name)
         bugReport = BugReport(name: name, kind: .hook, cli: cli)
         pendingChanges = pending.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
         turnOn.turnedOn = { [weak self] in self?.load() }
+        turnOn.needed = { [weak self] in self?.can("turn-on") == true }
         turnOn.trusted = { [weak self] in self?.detail?.trustedWithWatcher == true }
         resolve.resolved = { [weak self] in self?.load() }
         turnOn.granter.openURL = { NSWorkspace.shared.open($0) }
@@ -118,16 +120,14 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
         loadRuns()
     }
 
-    /// A new run status: when this hook's last run changed, its runs and
-    /// detail are re-read.
+    /// A new run status: when this hook's entry in it changed (a run, it
+    /// turned on or off elsewhere), its runs and detail are re-read.
     func update(_ status: RunStatus?) {
         defer { pending.settle() }
         let before = entry
         let revisions = self.status?.rowsRevisions
         self.status = status
-        if entry?.lastRun != before?.lastRun || entry?.problem != before?.problem || status?.rowsRevisions != revisions
-            || entry?.gaps != before?.gaps || (entry?.catchingUp == nil) != (before?.catchingUp == nil)
-        {
+        if entry != before || status?.rowsRevisions != revisions {
             loadDetail()
             loadRuns()
             Task { await turnOn.statusChanged() }

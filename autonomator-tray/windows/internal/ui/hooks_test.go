@@ -214,10 +214,14 @@ func TestTurningOnAHookAndItsWatcher(t *testing.T) {
 	test.Tap(rowOf(t, review(t, h.turnOn), "Details"))
 	mustShow(t, review(t, h.turnOn), "Built-in tools", "Bash", "Its watcher, cal", "Watches", "My calendar",
 		"/home/me/.config/acme/watchers/cal/watch", "cal-token")
+	f.answer(t, "hooks show brief --json", turnedOn(t, "hook-brief.json"))
 	test.Tap(button(t, review(t, h.turnOn), "Trust and Turn On"))
 	f.mustHaveRun(t, "hooks trust brief --yes --resume --json")
 	if h.turnOn.dialog != nil {
 		t.Fatal("the review stayed open once it was on")
+	}
+	if len(buttons(h.Content(), "Pause")) != 1 || len(buttons(h.Content(), "Turn On…")) != 0 {
+		t.Fatal("it doesn't show as on")
 	}
 	if len(*events) != 0 {
 		t.Fatalf("it sent me elsewhere: %q", *events)

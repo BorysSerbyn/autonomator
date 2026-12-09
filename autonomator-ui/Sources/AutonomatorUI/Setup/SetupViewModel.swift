@@ -100,8 +100,6 @@ final class SetupViewModel: ObservableObject {
                 done = output.done
                 remaining = output.remaining
                 loadError = nil
-                // Reviews are read again: one taken before a sign-in is out of date.
-                reviews = [:]
                 for step in output.steps where isOpen(step) { prepare(step) }
                 for step in output.steps where step.auto == true && !step.done && !autoStarted.contains(Self.id(step)) {
                     autoStarted.insert(Self.id(step))
@@ -115,12 +113,13 @@ final class SetupViewModel: ObservableObject {
     }
 
     /// Reads what an open step shows: the templates, the backend's choices, a
-    /// routine's trust review.
+    /// routine's trust review (again each time: one taken before a sign-in is
+    /// out of date; the last one shows meanwhile).
     private func prepare(_ step: SetupStep) {
         switch step.step {
         case .templates: if templates == nil { loadTemplates(step) }
         case .backend: loadBackend(step)
-        case .turn_hyphen_on: if let routine = step.subject, reviews[routine] == nil { review(routine, step) }
+        case .turn_hyphen_on: if let routine = step.subject { review(routine, step) }
         case .routine, .sign_hyphen_in, .usage, .mcp, .app: break
         }
     }
@@ -209,24 +208,27 @@ final class SetupViewModel: ObservableObject {
         }
     }
 
+    /// Sets the backend: the choice shows at once, and is read again with the
+    /// steps.
     func setBackend(_ step: SetupStep, _ value: String) {
         guard let key = backend?.key else { return }
+        backend?.valueText = value
         run(step) { cli in
             if case .failure(let failure) = cli.setSetting(key, value) { return failure }
             return nil
-        } then: {
-            self.loadBackend(step)
         }
     }
 
-    /// Sets (or, with nil, resets) one of the backend's own settings.
+    /// Sets (or, with nil, resets) one of the backend's own settings: a value
+    /// set shows at once, and is read again with the steps.
     func setBackendSetting(_ step: SetupStep, _ key: String, _ value: String?) {
+        if let value, let index = backendSettings.firstIndex(where: { $0.key == key }) {
+            backendSettings[index].valueText = value
+        }
         run(step) { cli in
             let result = value.map { cli.setSetting(key, $0) } ?? cli.resetSetting(key)
             if case .failure(let failure) = result { return failure }
             return nil
-        } then: {
-            self.loadBackend(step)
         }
     }
 

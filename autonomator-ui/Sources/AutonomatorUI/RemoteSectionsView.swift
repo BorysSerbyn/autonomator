@@ -20,9 +20,11 @@ struct StateToggle: View {
 
     var body: some View {
         if row.can("turn-on") {
-            Button(action: turnOn) { Label(turnOnTitle, systemImage: "power") }
-                .buttonStyle(.borderedProminent)
-                .help(turnOnHelp)
+            Button(action: turnOn) {
+                PendingLabel(pending: pending, actions: ["turn-on"], title: turnOnTitle, systemImage: "power")
+            }
+            .buttonStyle(.borderedProminent)
+            .help(turnOnHelp)
         } else if row.can("resume") {
             Button {
                 setPaused(false)

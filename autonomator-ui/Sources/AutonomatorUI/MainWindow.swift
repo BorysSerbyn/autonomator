@@ -111,11 +111,16 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         load(destination, run: run, review: review, gaps: gaps)
     }
 
-    /// Moves to next: the models of what's open there made and read (but
-    /// except's: the caller reads it), the others let go.
+    /// Moves to next: the models of what's open there made, the others let
+    /// go; those made and the one shown are read (but except's: the caller
+    /// reads it), so a screen gone back to shows what changed while it was
+    /// hidden.
     private func apply(_ next: NavigationState, except: Destination? = nil) {
-        for destination in next.open where makeModel(destination) && destination != except {
-            load(destination, run: nil, review: false)
+        for destination in next.open {
+            let made = makeModel(destination)
+            if destination != except && (made || destination == next.shown) {
+                load(destination, run: nil, review: false)
+            }
         }
         let open = Set(next.open)
         if !open.contains(.routines) { routinesModel = nil }

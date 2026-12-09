@@ -67,6 +67,7 @@ func (r *Routines) Load() {
 				r.routines, r.loadError = list, ""
 			}
 			r.loaded = true
+			r.turning.loaded()
 			r.refresh()
 		}
 	})
@@ -186,13 +187,16 @@ func (r *Routines) row(rt cli.RoutineInfo) fyne.CanvasObject {
 
 // listTurnOn is a list's Turn On: a row with something to trust opens its
 // window on its review (Turn On…); a trusted one is only resumed, at once
-// (Turn On), and why it couldn't shows above the list.
+// (Turn On), Turning On… until the list is read again, and why it couldn't
+// shows above the list.
 type listTurnOn struct {
 	async  Async
 	redraw func()
-	// turnedOn reads the list again once one is on.
+	// turnedOn reads the list again once one is on; working is the one
+	// being turned on, and turned whether the command is done.
 	turnedOn func()
 	working  string
+	turned   bool
 	err      string
 }
 
@@ -215,19 +219,26 @@ func (l *listTurnOn) button(name string, needed, trusted bool, review func(), wo
 }
 
 func (l *listTurnOn) turnOn(name string, work func() error) {
-	l.working, l.err = name, ""
+	l.working, l.turned, l.err = name, false, ""
 	l.redraw()
 	l.async(func() func() {
 		err := work()
 		return func() {
-			l.working = ""
+			l.turned = true
 			if err != nil {
 				l.err = "Couldn't turn on " + name + ": " + err.Error()
+				l.loaded()
 			}
 			l.turnedOn()
 			l.redraw()
 		}
 	})
+}
+
+func (l *listTurnOn) loaded() {
+	if l.turned {
+		l.working, l.turned = "", false
+	}
 }
 
 // errors are why the last turn-on failed, for above the list.

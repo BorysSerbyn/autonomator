@@ -18,8 +18,10 @@ public final class TurnOn: ObservableObject {
     @Published public private(set) var review: Components.Schemas.TrustOutput?
     /// Why the review couldn't be read.
     @Published public private(set) var loadError: String?
-    /// The confirm is waiting for the core, and why it failed.
-    @Published public private(set) var working = false
+    /// The confirm is a pending action ("turn-on") of the window's, until
+    /// the window reads it as on (`needed` no longer holds); why it failed.
+    public let pending: PendingAction
+    public var working: Bool { pending.isPending("turn-on") }
     @Published public private(set) var error: String?
     /// The sign-in waiting for me in the browser (its name), and why the
     /// last one failed.
@@ -27,6 +29,9 @@ public final class TurnOn: ObservableObject {
     @Published public private(set) var signInError: String?
     /// Called once it's on (the window reads everything again).
     public var turnedOn: () -> Void = {}
+    /// Whether it still needs turning on, as the window last read it.
+    public var needed: () -> Bool = { false }
+    private var pendingChanges: AnyCancellable?
     /// Grant… for the permissions the review says are missing.
     public let granter: PermissionGranter
     /// How often the review is read again while it shows a permission
@@ -34,12 +39,16 @@ public final class TurnOn: ObservableObject {
     /// never; then only a status change reads it again).
     public var pollEvery: Duration? = .seconds(2)
 
-    public init(name: String, kind: Kind, cli: CLI, app: String = AppInfo.name) {
+    public init(
+        name: String, kind: Kind, cli: CLI, pending: PendingAction = PendingAction(), app: String = AppInfo.name
+    ) {
         self.name = name
         self.kind = kind
         self.cli = cli
+        self.pending = pending
         granter = PermissionGranter(cli: cli, app: app)
         granter.asked = { [weak self] in Task { await self?.load() } }
+        pendingChanges = pending.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
     }
 
     /// Whether it has nothing to trust (paused on purpose): Turn On turns
@@ -111,22 +120,21 @@ public final class TurnOn: ObservableObject {
         }
     }
 
-    /// The one confirm: trusts what the review showed and turns it on. The
-    /// review closes once it's on; why it couldn't stays in it.
+    /// The one confirm: trusts what the review showed and turns it on,
+    /// "Turning On…" until the window reads it as on. The review closes once
+    /// it's on; why it couldn't stays in it.
     public func confirm() async {
-        working = true
         error = nil
-        let result = await cli.background { [name, kind] cli in
-            kind == .hook ? cli.trustHook(name, turnOn: true) : cli.turnOn(name)
+        let (cli, name, kind) = (cli, name, kind)
+        let on: @MainActor () -> Bool = { [weak self] in !(self?.needed() ?? false) }
+        error = await pending.run("turn-on", label: "Turning On…", until: on) {
+            await cli.background { cli in
+                (kind == .hook ? cli.trustHook(name, turnOn: true) : cli.turnOn(name)).map { _ in () }
+            }.failureMessage
         }
-        working = false
-        switch result {
-        case .success(let review):
-            self.review = review
+        if error == nil {
             showing = false
             turnedOn()
-        case .failure(let failure):
-            error = failure.message
         }
     }
 
@@ -145,8 +153,10 @@ public final class TurnOn: ObservableObject {
 /// (`trust --yes --resume`), and why it couldn't, for the list to say.
 @MainActor
 public final class ListTurnOn: ObservableObject {
-    /// The one turning on, waiting for the core.
+    /// The one turning on, until the list is read again after the core
+    /// answered (turned).
     @Published public private(set) var working: String?
+    private var turned = false
     @Published public private(set) var error: String?
     let kind: TurnOn.Kind
     let cli: CLI
@@ -161,12 +171,23 @@ public final class ListTurnOn: ObservableObject {
     public func start(_ name: String) async {
         guard working == nil else { return }
         working = name
+        turned = false
         error = nil
         let result = await cli.background { [kind] cli in
             kind == .hook ? cli.trustHook(name, turnOn: true) : cli.turnOn(name)
         }
-        working = nil
-        if case .failure(let failure) = result { error = "Couldn't turn on \(name): \(failure.message)" }
+        turned = true
+        if case .failure(let failure) = result {
+            error = "Couldn't turn on \(name): \(failure.message)"
+            loaded()
+        }
         done()
+    }
+
+    /// The list was read: one turned on shows as it is now.
+    public func loaded() {
+        guard turned else { return }
+        working = nil
+        turned = false
     }
 }

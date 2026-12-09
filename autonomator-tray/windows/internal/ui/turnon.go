@@ -22,12 +22,14 @@ type turnOn struct {
 	win   fyne.Window
 	name  string
 	hook  bool
-	// trusted is whether there's nothing to trust (the window's detail
-	// says); summary is what it does, in a line; redraw draws the window
-	// again; turnedOn reads it again once it's on.
+	// pending is the window's: turning on is one of its actions, until the
+	// window reads it as on (can no longer offers turn-on). trusted is
+	// whether there's nothing to trust (the window's detail says); summary
+	// is what it does, in a line; turnedOn reads it again once it's on.
+	pending  *pendingAction
+	can      func(string) bool
 	trusted  func() bool
 	summary  func() string
-	redraw   func()
 	turnedOn func()
 
 	// showing is whether the review shows, in dialog, with its one confirm
@@ -37,7 +39,6 @@ type turnOn struct {
 	confirmB    *widget.Button
 	review      *cli.TrustOutput
 	loadError   string
-	working     bool
 	err         string
 	signingIn   string
 	signInError string
@@ -48,8 +49,9 @@ type turnOn struct {
 	polling bool
 }
 
-func newTurnOn(c cli.CLI, async Async, win fyne.Window, name string, hook bool, trusted func() bool, summary func() string, redraw, turnedOn func()) *turnOn {
-	t := &turnOn{cli: c, async: async, win: win, name: name, hook: hook, trusted: trusted, summary: summary, redraw: redraw, turnedOn: turnedOn}
+func newTurnOn(c cli.CLI, async Async, win fyne.Window, name string, hook bool, pending *pendingAction, can func(string) bool,
+	trusted func() bool, summary func() string, turnedOn func()) *turnOn {
+	t := &turnOn{cli: c, async: async, win: win, name: name, hook: hook, pending: pending, can: can, trusted: trusted, summary: summary, turnedOn: turnedOn}
 	t.granter = newGranter(c, async, t.update, t.load)
 	return t
 }
@@ -57,7 +59,7 @@ func newTurnOn(c cli.CLI, async Async, win fyne.Window, name string, hook bool, 
 // title is its button's: Turn On, or Turn On… when a review follows.
 func (t *turnOn) title() string {
 	switch {
-	case t.working && !t.showing:
+	case t.working() && !t.showing:
 		return "Turning On…"
 	case t.trusted():
 		return "Turn On"
@@ -65,9 +67,11 @@ func (t *turnOn) title() string {
 	return "Turn On…"
 }
 
+func (t *turnOn) working() bool { return t.pending.action == "turn-on" }
+
 // update draws the window and an open review again.
 func (t *turnOn) update() {
-	t.redraw()
+	t.pending.redraw()
 	if t.dialog == nil {
 		return
 	}
@@ -77,7 +81,7 @@ func (t *turnOn) update() {
 		title = t.review.ConfirmTitle()
 	}
 	t.confirmB.SetText(title)
-	if t.review == nil || t.working {
+	if t.review == nil || t.working() {
 		t.confirmB.Disable()
 	} else {
 		t.confirmB.Enable()
@@ -149,7 +153,7 @@ func (t *turnOn) cancel() {
 	if t.dialog != nil {
 		t.dialog.hide()
 	}
-	t.redraw()
+	t.pending.redraw()
 }
 
 func (t *turnOn) load() {
@@ -177,33 +181,29 @@ func (t *turnOn) load() {
 	})
 }
 
-// confirm trusts what the review showed and turns it on; the review closes
-// once it's on, and why it couldn't shows in it (opened, if it wasn't).
+// confirm trusts what the review showed and turns it on: Turning On… until
+// the window reads it as on. The review closes once it's on, and why it
+// couldn't shows in it (opened, if it wasn't).
 func (t *turnOn) confirm() {
-	t.working, t.err = true, ""
-	t.update()
-	t.async(func() func() {
-		var err error
+	t.err = ""
+	t.pending.run("turn-on", "Turning On…", func() bool { return !t.can("turn-on") }, func() error {
 		if t.hook {
-			err = t.cli.TrustHook(t.name, true)
-		} else {
-			err = t.cli.TurnOn(t.name)
+			return t.cli.TrustHook(t.name, true)
 		}
-		return func() {
-			t.working = false
-			if err != nil {
-				t.err = err.Error()
-				t.open()
-				return
-			}
-			t.review = nil
-			if t.dialog != nil {
-				t.dialog.hide()
-			}
-			t.turnedOn()
-			t.redraw()
+		return t.cli.TurnOn(t.name)
+	}, func(err error) {
+		if err != nil {
+			t.err = err.Error()
+			t.open()
+			return
 		}
+		t.review = nil
+		if t.dialog != nil {
+			t.dialog.hide()
+		}
+		t.turnedOn()
 	})
+	t.update()
 }
 
 // signIn signs in where the review says one is still needed (`auth login
@@ -308,7 +308,7 @@ func (t *turnOn) view() fyne.CanvasObject {
 			objects = append(objects, padded(4, 0, rowInset-8, rowInset-8, l))
 		}
 	}
-	if t.working {
+	if t.working() {
 		objects = append(objects, container.NewHBox(spinner(), quiet("Turning it on…")))
 	}
 	return container.NewVBox(objects...)
