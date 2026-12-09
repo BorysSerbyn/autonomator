@@ -50,7 +50,7 @@ func newPipeline(a *App, reload func() (*App, error)) *pipeline {
 		Settle: WakeSettle, AwakePoll: awakePoll, MinBackoff: time.Second, Log: logf, Heard: p.heard}
 	p.runner.Load()
 	p.disp = &dispatch.Dispatcher{Run: p.run, Missed: p.missed, Queued: p.queued}
-	p.clock = &clock.Clock{StatePath: a.Layout.SchedulerState(), Busy: p.disp.Busy}
+	p.clock = &clock.Clock{StatePath: a.Layout.SchedulerState(), Disp: p.disp}
 	return p
 }
 
@@ -59,20 +59,7 @@ func dueOf(c RunConfig, occ occurrence.Actual) dispatch.Due {
 }
 
 func (p *pipeline) tick(ctx context.Context, ps *pass) error {
-	due, missed, err := p.clock.Tick(ps.clocked, ps.now)
-	if err != nil {
-		return err
-	}
-	for _, occ := range missed {
-		late, _ := occ.Stale(ps.now, ps.configs[occ.Hook].Staleness)
-		p.missed(dueOf(ps.configs[occ.Hook], occ), late)
-	}
-	dues := make([]dispatch.Due, len(due))
-	for i, occ := range due {
-		dues[i] = dueOf(ps.configs[occ.Hook], occ)
-	}
-	p.disp.SubmitAll(ctx, dues)
-	return nil
+	return p.clock.Tick(ctx, ps.clocked, ps.now)
 }
 
 func (p *pipeline) sync(ctx context.Context, a *App, listening map[string][]listener) {
@@ -188,15 +175,15 @@ func (p *pipeline) run(ctx context.Context, d dispatch.Due) {
 }
 
 func (p *pipeline) admit(a *App, x *Hook, c RunConfig, occ occurrence.Actual) (occurrence.Actual, bool) {
-	if c.Rate == 0 {
+	if !x.trigger.rateLimited() {
 		return occ, true
 	}
 	name := x.Name()
 	fresh, stale := occ.Split(time.Now(), c.Staleness)
-	if len(stale.Events) > 0 {
+	if !stale.Empty() {
 		recordMissed(a, x, stale, droppedRun("not run: it went stale waiting for its turn"))
 	}
-	if len(fresh.Events) == 0 {
+	if fresh.Empty() {
 		logf("%s: dropped %s: it went stale waiting for its turn", name, occ.ID())
 		return occ, false
 	}
@@ -213,7 +200,7 @@ func (p *pipeline) admit(a *App, x *Hook, c RunConfig, occ occurrence.Actual) (o
 }
 
 func (p *pipeline) overflowed(a *App, x *Hook, c RunConfig, occ occurrence.Actual) {
-	if c.Rate == 0 {
+	if !x.trigger.rateLimited() {
 		return
 	}
 	if adm, n := p.limit.Admit(x.Name(), c.Rate, time.Now()); adm == dispatch.Pause {
@@ -222,7 +209,7 @@ func (p *pipeline) overflowed(a *App, x *Hook, c RunConfig, occ occurrence.Actua
 }
 
 func forText(occ occurrence.Actual) string {
-	if occ.Trigger == occurrence.Scheduled {
+	if occ.Clocked() {
 		return "(due " + occ.At().Format("Mon 15:04") + ")"
 	}
 	return "for " + occ.ID()
@@ -266,7 +253,7 @@ func (p *pipeline) missed(d dispatch.Due, late time.Duration) {
 }
 
 func missedText(occ occurrence.Actual, late time.Duration) (log, reason string) {
-	if occ.Trigger == occurrence.Scheduled {
+	if occ.Clocked() {
 		due := occ.At().Format("Mon 15:04")
 		return fmt.Sprintf("missed its %s occurrence (%s late)", due, late.Round(time.Minute)),
 			fmt.Sprintf("not run at %s (computer asleep or off?); %s late is past the staleness window", due, late.Round(time.Minute))
@@ -281,7 +268,7 @@ func droppedRun(reason string) runstatus.Run {
 }
 
 func recordMissed(a *App, x *Hook, occ occurrence.Actual, run runstatus.Run) {
-	if done, err := history.Recorded(a.Layout.History(), occ.Hook, occ.Key(), occ.At().Add(-history.Day)); err != nil || done {
+	if done, err := history.Recorded(a.Layout.History(), occ.Hook(), occ.Key(), occ.At().Add(-history.Day)); err != nil || done {
 		return
 	}
 	recordRun(a, x, occ, run, nil)

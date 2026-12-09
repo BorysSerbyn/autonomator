@@ -54,7 +54,7 @@ func (s Schedule) Latest(hook string, since, to time.Time) (Expected, bool) {
 }
 
 func expected(hook, trigger string, t time.Time) Expected {
-	return Expected{At(hook, trigger, t).Occurrence}
+	return Expected{At(hook, trigger, t).facts}
 }
 
 type Listening struct {

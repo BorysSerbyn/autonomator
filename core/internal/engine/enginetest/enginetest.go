@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/clock"
+	"github.com/BorysSerbyn/autonomator/core/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -303,9 +304,9 @@ func UpdateWatcher(t *testing.T, a *engine.App, name, desc, body string) {
 
 func TurnOn(t *testing.T, a *engine.App, name, schedule string, since time.Time) {
 	t.Helper()
-	c := &clock.Clock{StatePath: a.Layout.SchedulerState(), Busy: func(string) bool { return false }}
+	c := &clock.Clock{StatePath: a.Layout.SchedulerState(), Disp: &dispatch.Dispatcher{Run: func(context.Context, dispatch.Due) {}, Missed: func(dispatch.Due, time.Duration) {}}}
 	h := clock.Hook{Name: name, Trigger: occurrence.Trigger{Schedule: occurrence.Schedule(schedule)}, On: true, Keep: 14 * 24 * time.Hour}
-	if _, _, err := c.Tick([]clock.Hook{h}, since); err != nil {
+	if err := c.Tick(context.Background(), []clock.Hook{h}, since); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -157,6 +157,49 @@ func TestHeardEventsFireHooks(t *testing.T) {
 	}
 }
 
+func TestPolledEventsFireHooks(t *testing.T) {
+	a := testApp(t)
+	addWatcher(t, a, "cal", "executable: ./watch\nmode: poll\ninterval: 5s\n", `
+echo '{"id":"e1","type":"meeting.started","data":{"title":"Standup"}}'
+echo "{\"id\":\"given-$PA_CURSOR\",\"type\":\"meeting.started\"}"
+echo '{"cursor":"c1"}'
+`)
+	addHook(t, a, "open-meet", hooks.DescriptionFile, recordingHook, "cat >> got.jsonl\n")
+	poll := func(want int) {
+		t.Helper()
+		ctx, cancel := context.WithCancel(context.Background())
+		p := newPipeline(a, func() (*App, error) { return a, nil })
+		p.sync(ctx, a, daemonPass(t, a).listening)
+		waitUntil(t, "the poll's events", func() bool { return len(gotEvents(a, "open-meet")) == want })
+		cancel()
+		p.stop()
+	}
+	poll(2)
+	if got := gotEvents(a, "open-meet"); !slices.Equal(got, []string{"e1", "given-"}) {
+		t.Fatalf("got %v", got)
+	}
+	runs, _ := history.List(a.Layout.History(), history.Filter{Routine: "open-meet"})
+	if len(runs) != 2 || runs[0].Trigger != occurrence.OnEvent || !runs[0].Hook {
+		t.Fatalf("runs %+v", runs)
+	}
+	e, _ := history.Get(a.Layout.History(), runs[0].ID)
+	if len(e.Events) != 1 || e.Events[0].Watcher != "cal" {
+		t.Fatalf("the run's events: %+v", e.Events)
+	}
+	st, err := watchers.LoadState(a.Layout.WatcherState())
+	if err != nil || st.Watchers["cal"].Cursor != "c1" {
+		t.Fatalf("state %+v %v", st, err)
+	}
+	st.Watchers["cal"].LastPollAt = nil
+	if err := st.Save(a.Layout.WatcherState()); err != nil {
+		t.Fatal(err)
+	}
+	poll(3)
+	if got := gotEvents(a, "open-meet"); !slices.Equal(got, []string{"e1", "given-", "given-c1"}) {
+		t.Fatalf("the next poll: %v", got)
+	}
+}
+
 func TestAFailingWatcherIsTheHooksProblem(t *testing.T) {
 	a := testApp(t)
 	addWatcher(t, a, "cal", "executable: ./watch\nmode: stream\n", "true\n")
@@ -332,6 +375,40 @@ func TestMissedRecordedOnce(t *testing.T) {
 	submit(e, "open-meet", old)
 	runs, _ := history.List(a.Layout.History(), history.Filter{Routine: "open-meet"})
 	if len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeMissed || !strings.Contains(runs[0].Reason, "past its staleness") {
+		t.Fatalf("runs %+v", runs)
+	}
+}
+
+func TestMissedScheduledRunRecordedOnce(t *testing.T) {
+	a := testApp(t)
+	writeGapsRoutine(t, a, "standup", "autonomator.schedule: \"20 9 * * *\"\n")
+	if err := a.InitTrust(); err != nil {
+		t.Fatal(err)
+	}
+	p := newPipeline(a, func() (*App, error) { return a, nil })
+	tick := func(now time.Time) {
+		t.Helper()
+		ps, err := a.plan(nil, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := p.tick(context.Background(), ps); err != nil {
+			t.Fatal(err)
+		}
+	}
+	morning := time.Date(2026, 11, 18, 9, 0, 0, 0, time.Local)
+	tick(morning)
+	before, err := os.ReadFile(a.Layout.SchedulerState())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tick(morning.Add(3 * time.Hour))
+	if err := os.WriteFile(a.Layout.SchedulerState(), before, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tick(morning.Add(3*time.Hour + time.Minute))
+	runs, _ := history.List(a.Layout.History(), history.Filter{Routine: "standup"})
+	if len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeMissed || !runs[0].StartedAt.Equal(morning.Add(20*time.Minute)) {
 		t.Fatalf("runs %+v", runs)
 	}
 }

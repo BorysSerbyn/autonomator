@@ -2,16 +2,12 @@ package engine
 
 import (
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
-	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 func (a *App) TrustStore() trust.Store {
@@ -122,24 +118,4 @@ func (a *App) InitTrust() error {
 		}
 	}
 	return a.TrustStore().Init(current, time.Now())
-}
-
-func LoadForEdit(path string, plugins []pluginapi.Plugin, secrets secrets.Store) (a *App, unlock func(), err error) {
-	files := LayoutOf(path)
-	if err := os.MkdirAll(files.Data(), 0o700); err != nil {
-		return nil, nil, err
-	}
-	unlock, err = filelock.Lock(files.EditLock(), true)
-	if err != nil {
-		return nil, nil, err
-	}
-	if a, err = Load(path, plugins, secrets); err != nil {
-		unlock()
-		return nil, nil, err
-	}
-	if err := a.InitTrust(); err != nil {
-		unlock()
-		return nil, nil, err
-	}
-	return a, unlock, nil
 }

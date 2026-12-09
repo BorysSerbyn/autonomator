@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/clock"
+	"github.com/BorysSerbyn/autonomator/core/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -42,8 +44,8 @@ func tick(t testing.TB, a *App, j job, now time.Time) {
 	if j.StandsAlone {
 		h.Keep = 14 * 24 * time.Hour
 	}
-	c := &clock.Clock{StatePath: a.Layout.SchedulerState(), Busy: func(string) bool { return false }}
-	if _, _, err := c.Tick([]clock.Hook{h}, now); err != nil {
+	c := &clock.Clock{StatePath: a.Layout.SchedulerState(), Disp: &dispatch.Dispatcher{Run: func(context.Context, dispatch.Due) {}, Missed: func(dispatch.Due, time.Duration) {}}}
+	if err := c.Tick(context.Background(), []clock.Hook{h}, now); err != nil {
 		t.Fatal(err)
 	}
 }

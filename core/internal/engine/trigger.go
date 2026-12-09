@@ -31,11 +31,12 @@ type trigger interface {
 	turnOn(a *App, x *Hook, c RunConfig) (turnOnPlan, error)
 	fire(a *App, name string, ev occurrence.Observed) (occurrence.Observed, error)
 	writeWarning(writes []string) string
+	rateLimited() bool
 }
 
 type standing struct {
 	setup   runstatus.Setup
-	clocked bool
+	onClock bool
 	on      bool
 	hears   *hooks.On
 }
@@ -60,6 +61,7 @@ func (onSchedule) problems(*App, bool) []problem.Problem { return nil }
 func (onSchedule) needs(*App) []need                     { return nil }
 func (onSchedule) signIns() []SignInNeed                 { return nil }
 func (onSchedule) writeWarning([]string) string          { return "" }
+func (onSchedule) rateLimited() bool                     { return false }
 
 func (onSchedule) config(vals settings.Values, key func(string) string) (occurrence.Trigger, error) {
 	if _, err := vals.Get(key("schedule")); err != nil {
@@ -93,9 +95,9 @@ func (onSchedule) standing(_ *App, x *Hook, rd Readiness, now time.Time) standin
 	c := rd.Config
 	if why := scheduleProblem(rd); why != "" {
 		waiting := problem.OnlyTrust(rd.All())
-		return standing{setup: runstatus.Setup{Enabled: true, Problem: why, TurnOn: waiting}, clocked: waiting}
+		return standing{setup: runstatus.Setup{Enabled: true, Problem: why, TurnOn: waiting}, onClock: waiting}
 	}
-	return standing{setup: runstatus.Setup{Enabled: c.Enabled, NextRunAt: c.Next(x.Name(), now)}, clocked: true, on: c.Enabled}
+	return standing{setup: runstatus.Setup{Enabled: c.Enabled, NextRunAt: c.Next(x.Name(), now)}, onClock: true, on: c.Enabled}
 }
 
 func scheduleProblem(rd Readiness) string {
@@ -128,7 +130,7 @@ func (onSchedule) turnOn(a *App, x *Hook, c RunConfig) (turnOnPlan, error) {
 	st := &turnOnStep{done: why == "" && !paused, commands: []string{product.Command + " routines trust " + name + " --yes --resume"}}
 	switch {
 	case why != "":
-		st.status = Capitalize(why)
+		st.status = problem.Capitalize(why)
 		st.ask = "Trust " + name + " to run for real with what it can reach"
 		switch {
 		case paused:
@@ -161,6 +163,7 @@ func (t *onEvents) Source() string               { return t.h.Source }
 func (t *onEvents) Settings() []settings.Setting { return t.h.Settings() }
 func (t *onEvents) Store() *Store                { return hookStore }
 func (t *onEvents) signIns() []SignInNeed        { return []SignInNeed{{t.h.On.Watcher, watcherStore.Noun}} }
+func (t *onEvents) rateLimited() bool            { return true }
 
 func (t *onEvents) approval() *trust.Trigger {
 	return &trust.Trigger{Watcher: t.h.On.Watcher, Type: t.h.On.Type, Batch: t.h.Batch}
@@ -223,7 +226,7 @@ func (t *onEvents) standing(a *App, x *Hook, rd Readiness, _ time.Time) standing
 		s.setup.Problem, s.setup.WatcherProblem = strings.Join(own, "; "), strings.Join(watcher, "; ")
 		s.setup.TurnOn = problem.OnlyTrust(rd.All())
 	}
-	s.clocked, s.on = true, rd.Config.Enabled
+	s.onClock, s.on = true, rd.Config.Enabled
 	if t.hears(a, x, rd.Config) {
 		s.hears = &t.h.On
 	}
@@ -264,7 +267,7 @@ func (t *onEvents) turnOn(a *App, x *Hook, c RunConfig) (turnOnPlan, error) {
 		why = append(why, "its watcher "+w+" isn't trusted ("+review.Untrusted+")")
 	}
 	if len(why) > 0 {
-		out.step = &turnOnStep{status: Capitalize(strings.Join(why, "; ")),
+		out.step = &turnOnStep{status: problem.Capitalize(strings.Join(why, "; ")),
 			ask: "Trust " + name + " (and its watcher, if it isn't trusted) to run when its events come?",
 			commands: []string{
 				product.Command + " hooks trust " + name + " --check --json   # show me what it acts on and can reach before asking",

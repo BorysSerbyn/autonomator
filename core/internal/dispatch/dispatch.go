@@ -19,7 +19,7 @@ type Due struct {
 	QueuedAt   *time.Time
 }
 
-func (d Due) Hook() string { return d.Occurrence.Hook }
+func (d Due) Hook() string { return d.Occurrence.Hook() }
 
 func first(a, b *Due) bool {
 	if a.Staleness != b.Staleness {

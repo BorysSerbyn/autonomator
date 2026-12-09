@@ -418,10 +418,10 @@ func (o Outcomes) Gap(occ occurrence.Expected) (runstatus.Gap, bool) {
 	if o.Closed[key] {
 		return runstatus.Gap{}, false
 	}
-	g := runstatus.Gap{Occurrence: key, At: occ.At(), Trigger: occ.Trigger}
+	g := runstatus.Gap{Occurrence: key, At: occ.At(), Trigger: occ.Trigger()}
 	if r, ok := o.Latest[key]; ok {
 		g.Outcome, g.Reason, g.Run = r.Outcome, r.Reason, r.ID
-	} else if occ.Trigger == occurrence.Scheduled {
+	} else if occ.Trigger() == occurrence.Scheduled {
 		g.Outcome, g.Reason = runstatus.OutcomeMissed, "not run"
 	} else {
 		g.Reason = "not run yet"

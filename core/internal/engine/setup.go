@@ -7,6 +7,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
+	"github.com/BorysSerbyn/autonomator/core/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -215,15 +216,15 @@ func (a *App) MCPStep() (SetupStep, bool, error) {
 	if !ok {
 		return SetupStep{}, false, nil
 	}
-	problem, err := c.Check(context.Background())
+	why, err := c.Check(context.Background())
 	if err != nil {
 		return SetupStep{}, false, err
 	}
-	st := SetupStep{Step: StepMCP, Title: c.CLI + " connection", Done: problem == "", Auto: true,
+	st := SetupStep{Step: StepMCP, Title: c.CLI + " connection", Done: why == "", Auto: true,
 		Status:   c.CLI + " has " + product.Command + "'s MCP server: " + c.Lists,
 		Commands: []string{product.Command + " mcp connect"}}
-	if problem != "" {
-		st.Status = Capitalize(problem)
+	if why != "" {
+		st.Status = problem.Capitalize(why)
 	}
 	return st, true, nil
 }
@@ -240,12 +241,12 @@ func (a *App) loadRoutines() ([]loadedRoutine, []SetupStep, error) {
 	}
 	var loaded []loadedRoutine
 	var problems []SetupStep
-	fix := func(name, problem string, commands ...string) {
+	fix := func(name, why string, commands ...string) {
 		if len(commands) == 0 {
 			commands = []string{product.Command + " doctor   # says what's wrong and how to fix it"}
 		}
 		problems = append(problems, SetupStep{Step: StepRoutine, Subject: name, Title: "Fix " + name,
-			Status: Capitalize(problem), Commands: commands})
+			Status: problem.Capitalize(why), Commands: commands})
 	}
 	for _, b := range broken {
 		fix(b.Name, b.Err.Error())

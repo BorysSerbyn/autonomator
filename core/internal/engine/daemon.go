@@ -94,9 +94,13 @@ func (a *App) recordInterrupted() {
 	}
 	for name, run := range marked {
 		logf("%s: %s", name, run.Reason)
-		occ := occurrence.Actual{Occurrence: occurrence.Occurrence{Hook: name, Trigger: cmp.Or(run.Trigger, occurrence.Scheduled)}}
+		run.Trigger = cmp.Or(run.Trigger, occurrence.Scheduled)
+		f := ranFor{trigger: run.Trigger, key: occurrence.Key(time.Time{})}
+		if run.For != nil {
+			f.key = occurrence.Key(*run.For)
+		}
 		s, _ := a.subjectFor(nil, name)
-		saveRun(a, s, occ, run, nil, true)
+		writeRun(a, s, f, run, nil, true)
 		afterRecord(a, name, nil, nil)
 	}
 }
@@ -218,7 +222,6 @@ func (a *App) SyncStatus(now time.Time) error {
 
 type pass struct {
 	clocked   []clock.Hook
-	configs   map[string]RunConfig
 	listening map[string][]listener
 	setups    map[string]runstatus.Setup
 	now       time.Time
@@ -228,7 +231,7 @@ func (a *App) plan(checked gapChecks, now time.Time) (*pass, error) {
 	if err := a.InitTrust(); err != nil {
 		return nil, err
 	}
-	p := &pass{configs: map[string]RunConfig{}, listening: map[string][]listener{}, setups: map[string]runstatus.Setup{}, now: now}
+	p := &pass{listening: map[string][]listener{}, setups: map[string]runstatus.Setup{}, now: now}
 	for _, g := range runGroups {
 		items, broken, err := a.group(g)
 		if err != nil {
@@ -250,11 +253,10 @@ func (p *pass) add(a *App, x *Hook, rd Readiness) {
 	st := x.trigger.standing(a, x, rd, p.now)
 	name, c := x.Name(), rd.Config
 	p.setups[name] = st.setup
-	if !st.clocked {
+	if !st.onClock {
 		return
 	}
-	p.configs[name] = c
-	p.clocked = append(p.clocked, clock.Hook{Name: name, Trigger: c.Trigger, On: st.on, Keep: c.kept()})
+	p.clocked = append(p.clocked, clock.Hook{Name: name, Trigger: c.Trigger, On: st.on, Keep: c.kept(), Parallel: !c.Queued})
 	if st.hears != nil {
 		p.listening[st.hears.Watcher] = append(p.listening[st.hears.Watcher], listener{x: x, on: *st.hears, c: c})
 	}

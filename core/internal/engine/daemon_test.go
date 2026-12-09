@@ -197,20 +197,13 @@ func TestStopWaitingInDaemonQueue(t *testing.T) {
 	now := time.Date(2026, 11, 18, 8, 0, 0, 0, time.Local)
 	d := &dispatch.Dispatcher{Run: func(context.Context, dispatch.Due) { <-release }, Missed: func(dispatch.Due, time.Duration) {},
 		Now: func() time.Time { return now }}
-	c := &clock.Clock{StatePath: filepath.Join(t.TempDir(), "state.json"), Busy: d.Busy}
+	c := &clock.Clock{StatePath: filepath.Join(t.TempDir(), "state.json"), Disp: d}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	tick := func() {
-		due, _, _ := c.Tick(hooks, now)
-		var dues []dispatch.Due
-		for _, occ := range due {
-			for _, h := range hooks {
-				if h.Name == occ.Hook {
-					dues = append(dues, dueOf(RunConfig{Trigger: h.Trigger, Queued: true}, occ))
-				}
-			}
+		if err := c.Tick(ctx, hooks, now); err != nil {
+			t.Fatal(err)
 		}
-		d.SubmitAll(ctx, dues)
 	}
 	tick()
 	now = now.Add(80 * time.Minute)

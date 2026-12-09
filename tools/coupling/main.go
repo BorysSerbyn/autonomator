@@ -225,6 +225,7 @@ func cycles(names []string, uses map[link]map[string]int) [][]string {
 			}
 		}
 	}
+	slices.SortStableFunc(out, func(a, b []string) int { return len(a) - len(b) })
 	return out
 }
 

@@ -103,8 +103,8 @@ func WatcherHint(w watchers.Watcher) string {
 func (a *App) Watchers() ([]watchers.Watcher, []Broken, error) {
 	items, broken, err := a.group(GroupWatchers)
 	var out []watchers.Watcher
-	for _, x := range items {
-		out = append(out, x.(*watcher).w)
+	for _, x := range as[*watcher](items) {
+		out = append(out, x.w)
 	}
 	return out, broken, err
 }

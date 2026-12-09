@@ -39,15 +39,6 @@ type action interface {
 	signIns() []SignInNeed
 }
 
-type file interface {
-	Name() string
-	Path() string
-	Description() string
-	Source() string
-	Settings() []settings.Setting
-	Store() *Store
-}
-
 type Hook struct {
 	file
 	trigger trigger

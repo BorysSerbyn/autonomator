@@ -121,7 +121,7 @@ func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, e
 		return res, errors.New("its executable isn't the one you trusted: review it with `" + product.Command + " routines trust " + p.p.Name + "`")
 	}
 	vars := map[string]string{
-		programs.TriggerEnv: rc.occ.Trigger,
+		programs.TriggerEnv: rc.occ.Trigger(),
 		programs.ForEnv:     rc.occ.At().Format(time.RFC3339),
 		programs.RunIDEnv:   rc.id,
 	}

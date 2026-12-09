@@ -19,6 +19,15 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
+type file interface {
+	Name() string
+	Path() string
+	Description() string
+	Source() string
+	Settings() []settings.Setting
+	Store() *Store
+}
+
 type Item interface {
 	file
 	approval(a *App) (trust.Approval, error)
@@ -307,7 +316,9 @@ func findAs[T any](a *App, g, name string) (T, error) {
 func as[T any](items []Item) []T {
 	out := make([]T, 0, len(items))
 	for _, x := range items {
-		out = append(out, x.(T))
+		if t, ok := x.(T); ok {
+			out = append(out, t)
+		}
 	}
 	return out
 }

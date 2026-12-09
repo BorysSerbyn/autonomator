@@ -14,7 +14,7 @@ import (
 
 const requestPoll = 500 * time.Millisecond
 
-func recordPermissions(a *App, ev *pipeline, now time.Time) {
+func recordPermissions(a *App, pl *pipeline, now time.Time) {
 	changed, err := a.RecordPermissions(now)
 	if err != nil {
 		logf("permissions: %v", err)
@@ -26,10 +26,10 @@ func recordPermissions(a *App, ev *pipeline, now time.Time) {
 	if err := runstatus.ResetHealth(a.Layout.RunStatus(), changed, now); err != nil {
 		logf("run status: %v", err)
 	}
-	ev.runner.ClearErrors(changed)
+	pl.runner.ClearErrors(changed)
 }
 
-func servePermissionRequests(ctx context.Context, a *App, ev *pipeline, reload func() (*App, error), f *follower) {
+func servePermissionRequests(ctx context.Context, a *App, pl *pipeline, reload func() (*App, error), f *follower) {
 	t := time.NewTicker(requestPoll)
 	defer t.Stop()
 	dir := a.Layout.PermissionRequests()
@@ -82,7 +82,7 @@ func servePermissionRequests(ctx context.Context, a *App, ev *pipeline, reload f
 					logf("permissions: %v", err)
 					return
 				}
-				recordPermissions(cur, ev, time.Now())
+				recordPermissions(cur, pl, time.Now())
 				logf("permissions: %s is %s", name, cur.PermissionState().Of(name))
 				if err := cur.SyncStatus(time.Now()); err != nil {
 					logf("run status: %v", err)

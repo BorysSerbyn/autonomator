@@ -124,9 +124,9 @@ func TestRunnerWaitsUntilFullyAwake(t *testing.T) {
 	<-invoked
 }
 
-func TestRunnerRecordsAStreamsEnd(t *testing.T) {
-	r, _ := testRunner(t)
-	w := script(t, "executable: ./watch\nmode: stream\n", "exit 1\n")
+func TestRunnerHearsAStreamAndRecordsItsEnd(t *testing.T) {
+	r, heard := testRunner(t)
+	w := script(t, "executable: ./watch\nmode: stream\n", "echo '{\"id\":\"s1\",\"type\":\"meeting.started\"}'\nexit 1\n")
 	invoked := make(chan struct{}, 2)
 	r.Sync(context.Background(), []Run{{Watcher: w, Key: "1", Invoke: func() (programs.Invocation, error) {
 		select {
@@ -141,5 +141,8 @@ func TestRunnerRecordsAStreamsEnd(t *testing.T) {
 	st, err := LoadState(r.StatePath)
 	if err != nil || !strings.Contains(st.Watchers[w.Name].Error, "its stream ended") {
 		t.Fatalf("state %+v %v", st.Watchers[w.Name], err)
+	}
+	if got := heard(); !slices.Equal(got, []string{"cal/s1"}) {
+		t.Fatalf("heard %v", got)
 	}
 }

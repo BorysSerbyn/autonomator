@@ -14,6 +14,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
+	"github.com/BorysSerbyn/autonomator/core/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
@@ -115,7 +116,7 @@ func trustRunnable(cmd *cobra.Command, a *engine.App, x *engine.Hook, yes, check
 		if !wantsJSON(cmd) {
 			fmt.Fprintln(cmd.OutOrStdout(), name+" is already trusted with what it can reach now.")
 		}
-		question = strings.Replace(engine.Capitalize(r.turnOn), " it ", " "+name+" ", 1)
+		question = strings.Replace(problem.Capitalize(r.turnOn), " it ", " "+name+" ", 1)
 	default:
 		r.show(cmd, a, x)
 		if check {

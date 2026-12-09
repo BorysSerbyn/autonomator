@@ -54,7 +54,7 @@ func (a *App) CheckRun(x *Hook, dryRun bool) error {
 func (a *App) Run(ctx context.Context, x *Hook, o RunOptions) (*RunResult, error) {
 	called := time.Now()
 	occ := o.Occurrence
-	if occ.Trigger == "" {
+	if occ.Trigger() == "" {
 		occ = occurrence.At(x.Name(), occurrence.Manual, called)
 	}
 	cfg, cfgErr := a.RunConfig(x)
@@ -174,7 +174,7 @@ func (r *runRecord) ended(ctx context.Context, started time.Time, res *RunResult
 var slept = sysenv.Slept
 
 func forOccurrence(run runstatus.Run, o occurrence.Actual) runstatus.Run {
-	run.Trigger = o.Trigger
+	run.Trigger = o.Trigger()
 	if at := o.At(); !at.IsZero() {
 		run.For = &at
 	}
@@ -182,23 +182,24 @@ func forOccurrence(run runstatus.Run, o occurrence.Actual) runstatus.Run {
 }
 
 func recordRun(a *App, x *Hook, occ occurrence.Actual, run runstatus.Run, res *RunResult) {
-	s, ok := a.subjectFor(x, occ.Hook)
+	s, ok := a.subjectFor(x, occ.Hook())
 	if !ok {
 		return
 	}
 	saveRun(a, s, occ, run, res, true)
-	afterRecord(a, occ.Hook, x, nil)
+	afterRecord(a, occ.Hook(), x, nil)
+}
+
+type ranFor struct {
+	trigger, id, key string
+	events           []occurrence.Observed
 }
 
 func saveRun(a *App, s subject, occ occurrence.Actual, run runstatus.Run, res *RunResult, status bool) {
-	run = forOccurrence(run, occ)
-	triggerID, key := "", occurrence.Key(time.Time{})
-	switch {
-	case len(occ.Events) > 0:
-		triggerID, key = occ.ID(), occ.Key()
-	case run.For != nil:
-		key = occurrence.Key(*run.For)
-	}
+	writeRun(a, s, ranFor{occ.Trigger(), occ.ID(), occ.Key(), occ.Observed()}, forOccurrence(run, occ), res, status)
+}
+
+func writeRun(a *App, s subject, f ranFor, run runstatus.Run, res *RunResult, status bool) {
 	var err error
 	if run.ID == "" {
 		run.ID, err = history.Reserve(a.Layout.History(), s.name, run.StartedAt)
@@ -207,10 +208,10 @@ func saveRun(a *App, s subject, occ occurrence.Actual, run runstatus.Run, res *R
 		writeStatus(a, s, run)
 	}
 	e := history.Entry{
-		ID: run.ID, Routine: s.name, Kind: s.kind.Written(), Trigger: occ.Trigger, TriggerID: triggerID, For: run.For,
+		ID: run.ID, Routine: s.name, Kind: s.kind.Written(), Trigger: f.trigger, TriggerID: f.id, For: run.For,
 		SessionID: run.SessionID, Folder: run.Folder, StartedAt: run.StartedAt, FinishedAt: run.FinishedAt,
-		Outcome: run.Outcome, Reason: run.Reason, Hook: s.hook, Events: occ.Observed(),
-		Occurrence: key,
+		Outcome: run.Outcome, Reason: run.Reason, Hook: s.hook, Events: f.events,
+		Occurrence: f.key,
 	}
 	if res != nil {
 		e.Kind, e.Inputs, e.Result, e.Program = res.Kind.Written(), res.Inputs, res.Agent, res.Program
@@ -302,7 +303,7 @@ func overBudget(ctx context.Context, a *App, occ occurrence.Actual, log io.Write
 	if err != nil || !r.Over {
 		return "", err
 	}
-	if occ.Trigger == occurrence.Scheduled || occ.Trigger == occurrence.OnEvent {
+	if occ.Trigger() == occurrence.Scheduled || occ.Trigger() == occurrence.OnEvent {
 		return r.Reason, nil
 	}
 	if log != nil {

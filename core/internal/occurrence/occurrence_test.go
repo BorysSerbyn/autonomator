@@ -37,20 +37,35 @@ func TestAnObservedBatch(t *testing.T) {
 		t.Fatalf("got %s %s %s %v", o.ID(), o.Key(), o.At(), o.Observed())
 	}
 	fresh, stale := o.Split(now, 10*time.Minute)
-	if len(fresh.Events) != 1 || fresh.Key() != "w:2" || len(stale.Events) != 1 || stale.Key() != "w:1" || stale.Hook != "h" {
+	if fresh.Len() != 1 || fresh.Key() != "w:2" || stale.Len() != 1 || stale.Key() != "w:1" || stale.Hook() != "h" {
 		t.Fatalf("split %+v %+v", fresh, stale)
 	}
 	var many []Observed
 	for i := range MaxBatch + 5 {
 		many = append(many, Observed{ID: string(rune('a' + i%26)), Watcher: "w", At: now})
 	}
-	if n := len(Of("h", OnEvent, many...).Events); n != MaxBatch {
+	if n := Of("h", OnEvent, many...).Len(); n != MaxBatch {
 		t.Fatalf("a batch holds %d", n)
 	}
 }
 
+func TestOnlyObservedEventsBatch(t *testing.T) {
+	now := at(t, "2026-11-19 09:20")
+	ev := Of("h", OnEvent, Observed{ID: "1", Watcher: "w", At: now})
+	due := At("h", Scheduled, now.Add(time.Minute))
+	if o := ev.With(due); o.Len() != 1 || !o.Clocked() || o.Observed() != nil {
+		t.Fatalf("an event then a due time: %s %v", o.ID(), o.Observed())
+	}
+	if o := due.With(ev); o.Len() != 1 || o.Clocked() || o.Key() != "w:1" {
+		t.Fatalf("a due time then an event: %s", o.ID())
+	}
+	if (Actual{}).Clocked() || !(Actual{}).Empty() {
+		t.Fatal("an empty occurrence")
+	}
+}
+
 func TestNext(t *testing.T) {
-	if o, err := Schedule("20 9 * * 1-5").Next("s", at(t, "2026-11-20 10:00")); err != nil || o.At().Format("Mon 15:04") != "Mon 09:20" || o.Trigger != Scheduled {
+	if o, err := Schedule("20 9 * * 1-5").Next("s", at(t, "2026-11-20 10:00")); err != nil || o.At().Format("Mon 15:04") != "Mon 09:20" || o.Trigger() != Scheduled {
 		t.Fatalf("Next = %+v %v", o, err)
 	}
 	if _, err := Schedule("nope").Next("s", time.Now()); err == nil || errors.Is(err, ErrNoFuture) {
@@ -73,7 +88,7 @@ func TestReplay(t *testing.T) {
 	}
 	var got []string
 	for o := range l.Replay("sheet", at(t, "2026-11-21 10:00")) {
-		got = append(got, o.Trigger+" "+o.At().Format("Jan 2 15:04"))
+		got = append(got, o.Trigger()+" "+o.At().Format("Jan 2 15:04"))
 	}
 	want := []string{"schedule Nov 21 09:00", "schedule Nov 20 09:00", "schedule Nov 19 09:00", "schedule Nov 16 09:00", "backfill Nov 1 12:00"}
 	if !slices.Equal(got, want) {

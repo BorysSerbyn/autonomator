@@ -35,3 +35,10 @@ func OnlyTrust(problems []Problem) bool {
 	}
 	return len(problems) > 0
 }
+
+func Capitalize(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}

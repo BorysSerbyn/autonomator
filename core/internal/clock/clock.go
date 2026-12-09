@@ -1,6 +1,7 @@
 package clock
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,26 +10,33 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 type Hook struct {
-	Name    string
-	Trigger occurrence.Trigger
-	On      bool
-	Keep    time.Duration
+	Name     string
+	Trigger  occurrence.Trigger
+	On       bool
+	Keep     time.Duration
+	Parallel bool
+}
+
+func (h Hook) due(occ occurrence.Actual) dispatch.Due {
+	return dispatch.Due{Occurrence: occ, Staleness: h.Trigger.Staleness, Parallel: h.Parallel, Batch: h.Trigger.Batch}
 }
 
 type Clock struct {
 	StatePath string
-	Busy      func(hook string) bool
+	Disp      *dispatch.Dispatcher
 }
 
-func (c *Clock) Tick(hooks []Hook, now time.Time) (due, missed []occurrence.Actual, err error) {
+func (c *Clock) Tick(ctx context.Context, hooks []Hook, now time.Time) error {
 	st, err := load(c.StatePath)
 	if err != nil {
-		return nil, nil, err
+		return err
 	}
+	var due []dispatch.Due
 	for _, h := range hooks {
 		st.listen(h, now)
 		sched := h.Trigger.Schedule
@@ -38,7 +46,7 @@ func (c *Clock) Tick(hooks []Hook, now time.Time) (due, missed []occurrence.Actu
 		case !h.On:
 			st.handled(h.Name, now)
 			continue
-		case c.Busy(h.Name), sched.Check() != nil:
+		case c.Disp.Busy(h.Name), sched.Check() != nil:
 			continue
 		}
 		last, seen := st.lastHandled(h.Name)
@@ -52,16 +60,17 @@ func (c *Clock) Tick(hooks []Hook, now time.Time) (due, missed []occurrence.Actu
 		}
 		st.handled(h.Name, exp.At())
 		occ := exp.Act(occurrence.Scheduled)
-		if _, stale := occ.Stale(now, h.Trigger.Staleness); stale {
-			missed = append(missed, occ)
+		if late, stale := occ.Stale(now, h.Trigger.Staleness); stale {
+			c.Disp.Missed(h.due(occ), late)
 		} else {
-			due = append(due, occ)
+			due = append(due, h.due(occ))
 		}
 	}
 	if err := atomicfile.WriteJSON(c.StatePath, st); err != nil {
-		return nil, nil, err
+		return err
 	}
-	return due, missed, nil
+	c.Disp.SubmitAll(ctx, due)
+	return nil
 }
 
 func Listening(statePath, hook string) (occurrence.Listening, bool, error) {

@@ -25,7 +25,7 @@ type job struct {
 }
 
 func (j job) hook() Hook {
-	h := Hook{Name: j.Name, Trigger: occurrence.Trigger{Schedule: j.Schedule, Staleness: j.Staleness}, On: j.Enabled}
+	h := Hook{Name: j.Name, Trigger: occurrence.Trigger{Schedule: j.Schedule, Staleness: j.Staleness}, On: j.Enabled, Parallel: j.Parallel}
 	if j.StandsAlone {
 		h.Keep = j.Window
 	}
@@ -61,31 +61,16 @@ func newHarness(t *testing.T, now string) *harness {
 		},
 		Now: func() time.Time { return h.now },
 	}
-	h.c = &Clock{StatePath: filepath.Join(t.TempDir(), "state.json"), Busy: h.d.Busy}
+	h.c = &Clock{StatePath: filepath.Join(t.TempDir(), "state.json"), Disp: h.d}
 	return h
 }
 
 func (h *harness) Tick() error {
 	var hooks []Hook
-	parallel := map[string]bool{}
-	staleness := map[string]time.Duration{}
 	for _, j := range h.jobs {
 		hooks = append(hooks, j.hook())
-		parallel[j.Name], staleness[j.Name] = j.Parallel, j.Staleness
 	}
-	due, missed, err := h.c.Tick(hooks, h.now)
-	if err != nil {
-		return err
-	}
-	dues := make([]dispatch.Due, 0, len(due))
-	for _, o := range due {
-		dues = append(dues, dispatch.Due{Occurrence: o, Staleness: staleness[o.Hook], Parallel: parallel[o.Hook]})
-	}
-	for _, o := range missed {
-		h.d.Missed(dispatch.Due{Occurrence: o}, h.now.Sub(o.At()))
-	}
-	h.d.SubmitAll(context.Background(), dues)
-	return nil
+	return h.c.Tick(context.Background(), hooks, h.now)
 }
 
 func at(t *testing.T, s string) time.Time {
@@ -189,7 +174,7 @@ func TestRunsGetScheduleOccurrences(t *testing.T) {
 	var got occurrence.Actual
 	h.run = func(_ context.Context, _ string, o occurrence.Actual, _ *time.Time) { got = o }
 	h.tick(t, "2026-11-18 09:20")
-	if got.Trigger != occurrence.Scheduled || got.ID() != "schedule:2026-11-18T09:20:00" || !got.At().Equal(at(t, "2026-11-18 09:20")) {
+	if got.Trigger() != occurrence.Scheduled || got.ID() != "schedule:2026-11-18T09:20:00" || !got.At().Equal(at(t, "2026-11-18 09:20")) {
 		t.Fatalf("occurrence %+v", got)
 	}
 }
@@ -257,6 +242,8 @@ func TestBusyRoutinesOccurrenceWaits(t *testing.T) {
 	_ = h.Tick()
 	h.now = at(t, "2026-11-18 08:20")
 	_ = h.Tick()
+	h.now = at(t, "2026-11-18 08:30")
+	_ = h.Tick()
 	time.Sleep(50 * time.Millisecond)
 	mu.Lock()
 	if len(runs) != 1 {
@@ -265,7 +252,7 @@ func TestBusyRoutinesOccurrenceWaits(t *testing.T) {
 	mu.Unlock()
 	close(release)
 	h.d.Wait()
-	if got := h.tick(t, "2026-11-18 08:22"); got != "" || len(runs) != 2 || runs[1] != "08:20" {
+	if got := h.tick(t, "2026-11-18 08:32"); got != "" || len(runs) != 2 || runs[1] != "08:30" {
 		t.Fatalf("waiting occurrence: %q %v", got, runs)
 	}
 }

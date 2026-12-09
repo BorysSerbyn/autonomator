@@ -56,7 +56,7 @@ func TestCatchUpTakesThe20Oldest(t *testing.T) {
 	}
 	var ran []string
 	fakeCatchUpRun(t, func(_ context.Context, o RunOptions) error {
-		if o.Occurrence.Trigger != occurrence.CatchUp {
+		if o.Occurrence.Trigger() != occurrence.CatchUp {
 			t.Errorf("not a catch-up as of its time: %+v", o)
 		}
 		ran = append(ran, o.Occurrence.Key())
