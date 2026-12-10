@@ -50,7 +50,7 @@ func TestUpdateFallsBackToSource(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	mustCLI(t, cfg, "settings", "set", "update.source-dir", clone)
 	out, err := cli(t, cfg, "update", "--check", "--json")
-	var res UpdateOutput
+	var res engine.UpdateOutput
 	if err != nil || json.Unmarshal([]byte(out), &res) != nil || res.Latest != "v99.0.0" || !res.UpdateAvailable {
 		t.Errorf("update --check: %s (%v)", out, err)
 	}
@@ -71,7 +71,7 @@ func TestUpdateStopsWhenReleasesCantBeRead(t *testing.T) {
 	}
 	cliFails(t, cfg, "", "update")
 	out, _ = cli(t, cfg, "update", "progress", "--json")
-	var p UpdateProgress
+	var p engine.UpdateProgress
 	if json.Unmarshal([]byte(out), &p) != nil || p.State != "failed" || !strings.Contains(p.Error, "can't read the releases") {
 		t.Fatalf("update progress: %s", out)
 	}
@@ -106,7 +106,7 @@ func TestUpdatePublicReleases(t *testing.T) {
 		return "", nil
 	})
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	if res := cliJSON[UpdateOutput](t, cfg, "update", "--check"); res.Latest != "v99.0.0" || !res.UpdateAvailable || res.Note != engine.InstallNote {
+	if res := cliJSON[engine.UpdateOutput](t, cfg, "update", "--check"); res.Latest != "v99.0.0" || !res.UpdateAvailable || res.Note != engine.InstallNote {
 		t.Errorf("update --check: %+v", res)
 	}
 	gone.Store(true)
@@ -132,7 +132,7 @@ func TestUpdateAsksFirst(t *testing.T) {
 	if out, err := run(true, "n\n"); err != nil || !strings.Contains(out, "v99.0.0 is available") || !strings.Contains(out, "Not updated.") {
 		t.Errorf("answered no: %s (%v)", out, err)
 	}
-	if p := cliJSON[UpdateProgress](t, cfg, "update", "progress"); p.State != "none" {
+	if p := cliJSON[engine.UpdateProgress](t, cfg, "update", "progress"); p.State != "none" {
 		t.Errorf("answering no started an update: %+v", p)
 	}
 	if out, err := run(true, "y\n"); err == nil || !strings.Contains(out, "Update to v99.0.0 failed") && !strings.Contains(out, "templates") {

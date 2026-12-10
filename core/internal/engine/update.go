@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/update"
@@ -228,9 +229,189 @@ func (a *App) StartDetachedUpdate(automatic bool) error {
 	return startDetached(cmd, a.Layout.UpdateLog())
 }
 
-func (a *App) RecordUpdate(title, body string) {
+func (a *App) recordUpdate(title, body string) {
 	n := notifications.Notification{Kind: notifications.KindApp, Update: true, Title: title, Body: body}
 	if _, err := addNotification(a.Layout, n, time.Now()); err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record a notification:", err)
 	}
+}
+
+type UpdateOutput struct {
+	Current         string `json:"current"`
+	Latest          string `json:"latest" desc:"Latest is the newest release tag, empty when there are none."`
+	UpdateAvailable bool   `json:"updateAvailable"`
+	Updated         bool   `json:"updated"`
+	Started         bool   `json:"started,omitempty" desc:"Started is true when --detach started the update in the background."`
+	InProgress      bool   `json:"inProgress" desc:"InProgress is true while an update is installing (this one, or one\nstarted before)."`
+	Note            string `json:"note,omitempty" desc:"Note says what installing involves, for frontends to show before they\nstart one (set when an update is available)."`
+}
+
+type UpdateProgress struct {
+	State      string     `json:"state" jsonschema:"enum=none,enum=installing,enum=done,enum=failed" desc:"State is none (no update has run), installing, done or failed."`
+	Tag        string     `json:"tag,omitempty" desc:"Tag is the release being installed, once known."`
+	Step       string     `json:"step,omitempty" desc:"Step is what it's doing (or last did), in words."`
+	Detail     string     `json:"detail,omitempty" desc:"Detail is the latest line of the step's output (a build's), if any."`
+	StartedAt  *time.Time `json:"startedAt,omitempty"`
+	FinishedAt *time.Time `json:"finishedAt,omitempty"`
+	Error      string     `json:"error,omitempty" desc:"Error is why it failed."`
+	Log        string     `json:"log" desc:"Log is the file a detached update writes its whole output to."`
+}
+
+func (a *App) UpdateProgress(now time.Time) (UpdateProgress, error) {
+	state, p, err := update.Latest(a.Layout.UpdateProgress(), a.Layout.UpdateLock(), a.Layout.UpdateLog(), now)
+	out := UpdateProgress{State: state, Tag: p.Tag, Step: p.Step, Detail: p.Detail, FinishedAt: p.FinishedAt, Error: p.Error,
+		Log: a.Layout.UpdateLog()}
+	if !p.StartedAt.IsZero() {
+		out.StartedAt = &p.StartedAt
+	}
+	return out, err
+}
+
+func DescribeProgress(p UpdateProgress) string {
+	switch p.State {
+	case update.StateNone:
+		return "No update has run."
+	case update.StateFailed:
+		return "The update failed: " + p.Error
+	case update.StateDone:
+		return p.Step + "."
+	}
+	text := "Updating"
+	if p.Tag != "" {
+		text += " to " + p.Tag
+	}
+	if p.Step != "" {
+		text += ": " + p.Step
+	}
+	if p.Detail != "" {
+		text += "\n  " + p.Detail
+	}
+	return text
+}
+
+func DescribeUpdate(r UpdateOutput) string {
+	switch {
+	case r.Latest == "":
+		return fmt.Sprintf("No releases yet (this is %s).", r.Current)
+	case r.Updated:
+		return fmt.Sprintf("Updated %s → %s.", r.Current, strings.TrimPrefix(r.Latest, "v"))
+	case r.UpdateAvailable:
+		return fmt.Sprintf("%s is available (this is %s). Run `"+product.Command+" update` to install it.", r.Latest, r.Current)
+	default:
+		return fmt.Sprintf("Up to date (this is %s; latest release %s).", r.Current, r.Latest)
+	}
+}
+
+func (a *App) CheckUpdate(ctx context.Context) (UpdateOutput, error) {
+	plan, err := a.PlanUpdate(ctx)
+	if err != nil {
+		return UpdateOutput{}, err
+	}
+	return planned(plan), nil
+}
+
+func planned(plan UpdatePlan) UpdateOutput {
+	res := UpdateOutput{Current: product.Version, Latest: plan.Tag, UpdateAvailable: update.Newer(product.Version, plan.Tag)}
+	if res.UpdateAvailable {
+		res.Note = plan.Note()
+	}
+	return res
+}
+
+type UpdateRequest struct {
+	Check, Detach bool
+	Log           io.Writer
+}
+
+func (a *App) Update(ctx context.Context, r UpdateRequest) (UpdateOutput, error) {
+	detached := os.Getenv(DetachedUpdateEnv) == "1"
+	automatic := detached && os.Getenv(AutoUpdateEnv) == "1"
+	progress := update.NewReporter("", "")
+	if !r.Check {
+		unlock, err := filelock.Lock(a.Layout.UpdateLock(), false)
+		if errors.Is(err, filelock.ErrHeld) {
+			return UpdateOutput{}, errors.New("an update is already installing (log: " + a.Layout.UpdateLog() + ")")
+		}
+		if err != nil {
+			return UpdateOutput{}, err
+		}
+		if r.Detach {
+			unlock()
+		} else {
+			defer unlock()
+			progress = update.NewReporter(a.Layout.UpdateProgress(), "Checking for the latest release")
+		}
+	}
+	latest := ""
+	failed := func(err error) (UpdateOutput, error) {
+		progress.Finish("", err)
+		if detached {
+			title, body := "Couldn't update", err.Error()
+			if latest != "" {
+				title = "Couldn't update to " + latest
+			}
+			if automatic {
+				title += " automatically"
+				body += "\n" + product.Name + " " + product.Version + " keeps working."
+			}
+			a.recordUpdate(title, body)
+		}
+		return UpdateOutput{}, err
+	}
+	plan, err := a.PlanUpdate(ctx)
+	if err != nil {
+		return failed(err)
+	}
+	latest = plan.Tag
+	progress.Tag(latest)
+	res := planned(plan)
+	if r.Check {
+		res.InProgress = update.Installing(a.Layout.UpdateLock())
+	}
+	if res.UpdateAvailable && automatic && !plan.Downloads() {
+		return failed(errors.New(latest + " has no download for this computer, and automatic updates install only downloads (`" +
+			product.Command + " update` builds it from the source checkout)"))
+	}
+	var appRoot string
+	if res.UpdateAvailable && !r.Check && plan.Downloads() {
+		if appRoot, _, err = InstalledApp(); err != nil {
+			return failed(err)
+		}
+	}
+	if res.UpdateAvailable && !r.Check && r.Detach {
+		started := update.NewReporter(a.Layout.UpdateProgress(), "Starting the update")
+		started.Tag(latest)
+		if err := a.StartDetachedUpdate(false); err != nil {
+			started.Finish("", err)
+			return UpdateOutput{}, err
+		}
+		res.Started, res.InProgress = true, true
+		return res, nil
+	}
+	if res.UpdateAvailable && !r.Check {
+		if err := plan.Install(ctx, appRoot, progress.Step, io.MultiWriter(r.Log, progress)); err != nil {
+			return failed(err)
+		}
+		res.Updated = true
+		if detached {
+			title := product.Name + " updated to " + strings.TrimPrefix(latest, "v")
+			body := "Click to see what's new."
+			if automatic {
+				body = "Installed automatically. " + body
+			}
+			a.recordUpdate(title, body)
+		}
+	}
+	if !r.Check {
+		progress.Finish(strings.TrimSuffix(DescribeUpdate(res), "."), nil)
+	}
+	return res, nil
+}
+
+func (a *App) UninstallCommand(ctx context.Context, installer string, purge bool) *exec.Cmd {
+	args := []string{"uninstall", "--config", a.Layout.Config()}
+	if purge {
+		args = append(args, "--purge")
+	}
+	return update.InstallerCommand(ctx, installer, args...)
 }
