@@ -15,7 +15,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
@@ -109,9 +108,5 @@ func refreshStatus(cmd *cobra.Command) {
 	if !ranReadOnly(cmd) {
 		_ = a.Changed(time.Now())
 	}
-	left, err := a.SetupLeft()
-	if err != nil {
-		return
-	}
-	_ = runstatus.SetSetup(a.Layout.RunStatus(), left, time.Now())
+	_ = a.RecordSetup(time.Now())
 }
