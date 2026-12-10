@@ -18,4 +18,5 @@ review: review.go
 views: views.go
 reports: reports.go schedulerlog_*.go
 doctor: doctor.go
+memories: memories.go
 wiring: wiring.go
