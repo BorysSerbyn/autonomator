@@ -14,7 +14,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 )
 
@@ -122,53 +121,24 @@ func newTemplatesInstallCmd() *cobra.Command {
 			"  " + product.Command + " templates install personal/digest --set lookback=72h",
 		Args: cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			plan, err := a.PlanTemplate(args[0])
+			plan, err := a.PlanTemplate(args[0], as)
 			if err != nil {
 				return err
 			}
-			t := plan.Template
-			name := t.Name
-			if as != "" {
-				name = as
-			}
-			if !routines.ValidName(name) {
-				return fmt.Errorf("%q can't name a %s: lowercase letters, digits and dashes", name, t.Kind)
-			}
+			t, name := plan.Template, plan.Name
 			values, err := paramValues(plan.Params, name, sets, cmd.InOrStdin(), cmd.ErrOrStderr())
 			if err != nil {
 				return err
 			}
 			if t.Kind != templates.KindRoutine {
-				return installFolderTemplate(cmd, a, plan, name, values)
+				return installFolderTemplate(cmd, a, plan, values)
 			}
-			if err := routines.RequireOutcome(t.Routine); err != nil {
-				return fmt.Errorf("template %s: %w", t.ID, err)
-			}
-			rdir := a.Layout.Routines()
-			r := t.Routine
-			r.Name = name
-			if _, err = a.DisableNew(name, r.Settings()); err != nil {
-				return err
-			}
-			undo := func() { _ = (settings.Store{Path: a.Layout.Config()}).ResetPrefix("routines." + name + ".") }
-			st := settings.Store{Path: a.Layout.Config(), Extra: r.Settings()}
-			for _, p := range t.Params {
-				v, ok := values[p.Name]
-				if !ok {
-					continue
-				}
-				if _, err := st.Set("routines."+name+".params."+p.Name, v); err != nil {
-					undo()
-					return err
-				}
-			}
-			path, err := templates.Copy(t, rdir, name)
+			path, warning, err := a.InstallRoutineTemplate(plan, values)
 			if err != nil {
-				undo()
 				return err
 			}
-			if err := a.RecordInstall(name, t, nil); err != nil {
-				fmt.Fprintf(cmd.ErrOrStderr(), "warning: recording %s's install (so template updates can be offered): %v\n", name, err)
+			if warning != "" {
+				fmt.Fprintln(cmd.ErrOrStderr(), "warning: "+warning)
 			}
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), InstallOutput{Template: t.ID, Kind: t.Kind, Routine: name, Path: path})
@@ -254,12 +224,12 @@ func orDash(s string) string {
 	return s
 }
 
-func installFolderTemplate(cmd *cobra.Command, a *engine.App, plan engine.TemplatePlan, name string, values map[string]string) error {
-	t := plan.Template
+func installFolderTemplate(cmd *cobra.Command, a *engine.App, plan engine.TemplatePlan, values map[string]string) error {
+	t, name := plan.Template, plan.Name
 	if t.Build != nil && !wantsJSON(cmd) {
 		fmt.Fprintf(cmd.ErrOrStderr(), "Building %s (%s)…\n", t.ID, strings.Join(t.Build.Command, " "))
 	}
-	added, err := a.InstallFolderTemplate(cmd.Context(), plan, name, values, cmd.ErrOrStderr())
+	added, err := a.InstallFolderTemplate(cmd.Context(), plan, values, cmd.ErrOrStderr())
 	if err != nil {
 		return err
 	}

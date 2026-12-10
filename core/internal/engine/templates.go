@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 )
@@ -110,12 +112,25 @@ func (a *App) templateInstalled(set *routines.Set, t templates.Template) bool {
 }
 
 type TemplatePlan struct {
+	Name     string
 	Template templates.Template
 	Stream   *templates.Template
 	Params   []routines.Param
 }
 
-func (a *App) PlanTemplate(id string) (TemplatePlan, error) {
+func (a *App) PlanTemplate(id, as string) (TemplatePlan, error) {
+	plan, err := a.planTemplate(id)
+	if err != nil {
+		return TemplatePlan{}, err
+	}
+	plan.Name = cmp.Or(as, plan.Template.Name)
+	if !routines.ValidName(plan.Name) {
+		return TemplatePlan{}, fmt.Errorf("%q can't name a %s: lowercase letters, digits and dashes", plan.Name, plan.Template.Kind)
+	}
+	return plan, nil
+}
+
+func (a *App) planTemplate(id string) (TemplatePlan, error) {
 	dir, err := product.Templates()
 	if err != nil {
 		return TemplatePlan{}, err
@@ -164,7 +179,40 @@ type Added struct {
 	Path string `json:"path" desc:"Path is its file in the app's folders."`
 }
 
-func (a *App) InstallFolderTemplate(ctx context.Context, plan TemplatePlan, name string, values map[string]string, log io.Writer) ([]Added, error) {
+func (a *App) InstallRoutineTemplate(plan TemplatePlan, values map[string]string) (path, warning string, err error) {
+	t, name := plan.Template, plan.Name
+	if err := routines.RequireOutcome(t.Routine); err != nil {
+		return "", "", fmt.Errorf("template %s: %w", t.ID, err)
+	}
+	r := t.Routine
+	r.Name = name
+	if _, err = a.DisableNew(name, r.Settings()); err != nil {
+		return "", "", err
+	}
+	undo := func() { _ = (settings.Store{Path: a.Layout.Config()}).ResetPrefix("routines." + name + ".") }
+	st := settings.Store{Path: a.Layout.Config(), Extra: r.Settings()}
+	for _, p := range t.Params {
+		v, ok := values[p.Name]
+		if !ok {
+			continue
+		}
+		if _, err := st.Set("routines."+name+".params."+p.Name, v); err != nil {
+			undo()
+			return "", "", err
+		}
+	}
+	if path, err = templates.Copy(t, a.Layout.Routines(), name); err != nil {
+		undo()
+		return "", "", err
+	}
+	if err := a.RecordInstall(name, t, nil); err != nil {
+		warning = fmt.Sprintf("recording %s's install (so template updates can be offered): %v", name, err)
+	}
+	return path, warning, nil
+}
+
+func (a *App) InstallFolderTemplate(ctx context.Context, plan TemplatePlan, values map[string]string, log io.Writer) ([]Added, error) {
+	name := plan.Name
 	var added []Added
 	if w := plan.Stream; w != nil {
 		one, err := a.installFolder(ctx, *w, w.Name, values, log)
