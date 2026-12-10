@@ -59,12 +59,12 @@ func newRunsCmd() *cobra.Command {
 			tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 			fmt.Fprintln(tw, "ID\tSTARTED\tTRIGGER\tOUTCOME\tREASON")
 			for _, r := range runs {
-				trig := r.Trigger
-				if occurrence.CatchesUp(r.Trigger) && r.For != nil {
-					trig += " " + r.For.Local().Format("Jan 2")
+				origin := r.Origin
+				if occurrence.CatchesUp(r.Origin) && r.For != nil {
+					origin += " " + r.For.Local().Format("Jan 2")
 				}
 				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", r.ID, r.StartedAt.Local().Format("Mon Jan 2 15:04"),
-					trig, r.Outcome, oneLine(r.Reason, 70))
+					origin, r.Outcome, oneLine(r.Reason, 70))
 			}
 			if err := tw.Flush(); err != nil {
 				return err
@@ -140,8 +140,8 @@ func newRunsShowCmd() *cobra.Command {
 
 func printRun(w io.Writer, e *history.Entry) {
 	fmt.Fprintf(w, "%s\n", e.ID)
-	fmt.Fprintf(w, "  trigger   %s\n", e.Trigger)
-	if e.For != nil && e.Trigger != occurrence.Manual {
+	fmt.Fprintf(w, "  trigger   %s\n", e.Origin)
+	if e.For != nil && e.Origin != occurrence.Manual {
 		fmt.Fprintf(w, "  for       %s\n", e.For.Local().Format("Mon Jan 2 15:04"))
 	}
 	fmt.Fprintf(w, "  started   %s\n", e.StartedAt.Local().Format("Mon Jan 2 15:04:05"))

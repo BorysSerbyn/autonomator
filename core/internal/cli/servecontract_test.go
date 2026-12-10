@@ -82,7 +82,7 @@ func TestServeAnswersMatchContracts(t *testing.T) {
 	enginetest.AddHook(t, a, "open-meet", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: cal, type: meeting.started}\n", "cat\n", true)
 	started := time.Now().Add(-time.Minute)
 	finished := started.Add(time.Second)
-	if err := history.Save(a.Layout.History(), history.Entry{Routine: "timesheet", Trigger: occurrence.Manual, StartedAt: started, FinishedAt: &finished,
+	if err := history.Save(a.Layout.History(), history.Entry{Routine: "timesheet", Origin: occurrence.Manual, StartedAt: started, FinishedAt: &finished,
 		Outcome: runstatus.OutcomeSuccess, Result: &llm.Result{Backend: "claude-code", Outcome: llm.OutcomeDone, Text: "Filed.", Writes: []llm.Write{}}}); err != nil {
 		t.Fatal(err)
 	}

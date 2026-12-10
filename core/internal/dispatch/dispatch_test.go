@@ -204,7 +204,7 @@ func TestWhatGoesStaleSoonestGoesFirst(t *testing.T) {
 	r.d.Submit(ctx, due("first", "first", false))
 	waitFor(t, func() bool { r.mu.Lock(); defer r.mu.Unlock(); return slices.Contains(r.started, "first") })
 	waited := due("routine", "routine", false)
-	waited.Occurrence = occurrence.Of("routine", occurrence.Scheduled, occurrence.Observed{ID: "routine", At: time.Now().Add(-55 * time.Minute)})
+	waited.Occurrence = occurrence.Of("routine", occurrence.OnEvent, occurrence.Observed{ID: "routine", At: time.Now().Add(-55 * time.Minute)})
 	r.d.Submit(ctx, waited)
 	tight := due("hook", "hook", false)
 	tight.Staleness = 10 * time.Minute
@@ -223,7 +223,7 @@ func TestAnEventDatedAheadDoesntWaitBehindEverything(t *testing.T) {
 	r.d.Submit(ctx, due("first", "first", false))
 	waitFor(t, func() bool { r.mu.Lock(); defer r.mu.Unlock(); return slices.Contains(r.started, "first") })
 	waited := due("routine", "routine", false)
-	waited.Occurrence = occurrence.Of("routine", occurrence.Scheduled, occurrence.Observed{ID: "routine", At: time.Now().Add(-45 * time.Minute)})
+	waited.Occurrence = occurrence.Of("routine", occurrence.OnEvent, occurrence.Observed{ID: "routine", At: time.Now().Add(-45 * time.Minute)})
 	r.d.Submit(ctx, waited)
 	ahead := due("hook", "ahead", false)
 	ahead.Staleness = 10 * time.Minute

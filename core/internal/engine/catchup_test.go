@@ -81,7 +81,7 @@ func TestCatchUpHookReplaysAndStaysGreen(t *testing.T) {
 		t.Fatalf("gaps after: %+v", gaps)
 	}
 	rec, _ := history.Get(a.Layout.History(), gaps[0].Run)
-	if rec.Trigger != occurrence.CatchUp || len(rec.Events) != 1 || rec.Events[0].Data["title"] != "m2" {
+	if rec.Origin != occurrence.CatchUp || len(rec.Events) != 1 || rec.Events[0].Data["title"] != "m2" {
 		t.Fatalf("its catch-up record: %+v", rec)
 	}
 	e := entryOf(t, a, "notes")
@@ -113,7 +113,7 @@ func TestBackfill(t *testing.T) {
 	record(a, occurrence.At("sheet", occurrence.Backfill, day.Add(9*time.Hour)), runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeSuccess})
 	record(a, occurrence.At("sheet", occurrence.Backfill, day.Add(17*time.Hour)), runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeFailed})
 	take, left, err := a.CatchUpPlan(x, made, now)
-	if err != nil || left != 0 || len(take) != 4 || !take[0].At.Equal(day.Add(-3*time.Hour)) || take[1].Outcome != runstatus.OutcomeFailed || take[2].Run != "" || take[2].Outcome != "" || take[2].Trigger != occurrence.Backfill ||
+	if err != nil || left != 0 || len(take) != 4 || !take[0].At.Equal(day.Add(-3*time.Hour)) || take[1].Outcome != runstatus.OutcomeFailed || take[2].Run != "" || take[2].Outcome != "" || take[2].Origin != occurrence.Backfill ||
 		!take[3].At.Equal(day.AddDate(0, 0, 1).Add(17*time.Hour)) {
 		t.Fatalf("plan: %+v %d %v", take, left, err)
 	}
@@ -204,7 +204,7 @@ func TestCatchUpTakesThe20Oldest(t *testing.T) {
 
 	var ran []string
 	fakeCatchUpRun(t, func(_ context.Context, o RunOptions) error {
-		if o.Occurrence.Trigger() != occurrence.CatchUp {
+		if o.Occurrence.Origin() != occurrence.CatchUp {
 			t.Errorf("not a catch-up as of its time: %+v", o)
 		}
 		ran = append(ran, o.Occurrence.Key())

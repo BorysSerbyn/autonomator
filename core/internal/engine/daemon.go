@@ -95,8 +95,8 @@ func (a *App) recordInterrupted() {
 	}
 	for name, run := range marked {
 		logf("%s: %s", name, run.Reason)
-		run.Trigger = cmp.Or(run.Trigger, occurrence.Scheduled)
-		f := ranFor{trigger: run.Trigger, key: occurrence.Key(time.Time{})}
+		run.Origin = cmp.Or(run.Origin, occurrence.StoredClock)
+		f := ranFor{origin: run.Origin, key: occurrence.Key(time.Time{})}
 		if run.For != nil {
 			f.key = occurrence.Key(*run.For)
 		}

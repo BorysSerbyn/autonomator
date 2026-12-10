@@ -46,7 +46,7 @@ func readZip(t *testing.T, path string) map[string]string {
 func saveRun(t *testing.T, a *engine.App, name string, hook bool, started time.Time, outcome runstatus.Outcome, reason string) string {
 	t.Helper()
 	done := started.Add(30 * time.Second)
-	if err := history.Save(a.Layout.History(), history.Entry{Routine: name, Hook: hook, Trigger: occurrence.Manual, StartedAt: started,
+	if err := history.Save(a.Layout.History(), history.Entry{Routine: name, Hook: hook, Origin: occurrence.Manual, StartedAt: started,
 		FinishedAt: &done, Outcome: outcome, Reason: reason}); err != nil {
 		t.Fatal(err)
 	}

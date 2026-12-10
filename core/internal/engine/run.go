@@ -56,7 +56,7 @@ const notStartedReason = "not run: the scheduler stopped, or the run was cancell
 func (a *App) Run(ctx context.Context, x *Hook, o RunOptions) (*RunResult, error) {
 	called := time.Now()
 	occ := o.Occurrence
-	if occ.Trigger() == "" {
+	if occ.Origin() == "" {
 		occ = occurrence.At(x.Name(), occurrence.Manual, called)
 	}
 	cfg, cfgErr := a.RunConfig(x)
@@ -212,7 +212,7 @@ func (r *runRecord) ended(ctx context.Context, started time.Time, res *RunResult
 }
 
 func forOccurrence(run runstatus.Run, o occurrence.Actual) runstatus.Run {
-	run.Trigger = o.Trigger()
+	run.Origin = o.Stored()
 	if at := o.At(); !at.IsZero() {
 		run.For = &at
 	}
@@ -229,12 +229,12 @@ func recordRun(a *App, x *Hook, occ occurrence.Actual, run runstatus.Run, res *R
 }
 
 type ranFor struct {
-	trigger, id, key string
-	events           []occurrence.Observed
+	origin, id, key string
+	events          []occurrence.Observed
 }
 
 func saveRun(a *App, s subject, occ occurrence.Actual, run runstatus.Run, res *RunResult, status bool) {
-	writeRun(a, s, ranFor{occ.Trigger(), occ.ID(), occ.Key(), occ.Observed()}, forOccurrence(run, occ), res, status)
+	writeRun(a, s, ranFor{occ.Stored(), occ.ID(), occ.Key(), occ.Observed()}, forOccurrence(run, occ), res, status)
 }
 
 func writeRun(a *App, s subject, f ranFor, run runstatus.Run, res *RunResult, status bool) {
@@ -246,7 +246,7 @@ func writeRun(a *App, s subject, f ranFor, run runstatus.Run, res *RunResult, st
 		writeStatus(a, s, run)
 	}
 	e := history.Entry{
-		ID: run.ID, Routine: s.name, Kind: s.kind.Written(), Trigger: f.trigger, TriggerID: f.id, For: run.For,
+		ID: run.ID, Routine: s.name, Kind: s.kind.Written(), Origin: f.origin, OccurrenceID: f.id, For: run.For,
 		SessionID: run.SessionID, Folder: run.Folder, StartedAt: run.StartedAt, FinishedAt: run.FinishedAt,
 		Outcome: run.Outcome, Reason: run.Reason, Hook: s.hook, Events: f.events,
 		Occurrence: f.key,
@@ -310,7 +310,7 @@ func overBudget(ctx context.Context, a *App, occ occurrence.Actual, log io.Write
 	if err != nil || !r.Over {
 		return "", err
 	}
-	if occ.Trigger() == occurrence.Scheduled || occ.Trigger() == occurrence.OnEvent {
+	if occ.Origin() == occurrence.OnEvent {
 		return r.Reason, nil
 	}
 	if log != nil {

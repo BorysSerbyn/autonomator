@@ -187,7 +187,7 @@ func checkOne(set *routines.Set, r routines.Routine, now time.Time) error {
 	if err != nil {
 		return fmt.Errorf("load: %w", err)
 	}
-	req, err := p.Render(context.Background(), routines.Inputs(occurrence.At("", occurrence.Scheduled, now)))
+	req, err := p.Render(context.Background(), routines.Inputs(occurrence.At("", occurrence.OnEvent, now)))
 	if err != nil {
 		return fmt.Errorf("render: %w", err)
 	}

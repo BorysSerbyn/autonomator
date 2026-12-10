@@ -236,7 +236,7 @@ func TestPausingAStreamLeavesARoutineQueuedBehindItsWork(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.disp.Submit(context.Background(), dueOf(c, occurrence.At("standup", occurrence.Scheduled, time.Now())))
+	p.disp.Submit(context.Background(), dueOf(c, occurrence.At("standup", occurrence.OnEvent, time.Now())))
 	stopStream()
 	close(m.gate)
 	p.disp.Wait()
@@ -263,7 +263,7 @@ func TestWaitingForTheRunQueueAtShutdownIsMissed(t *testing.T) {
 	t.Cleanup(func() { turnPoll = was })
 	ctx, stop := context.WithCancel(context.Background())
 	time.AfterFunc(20*time.Millisecond, stop)
-	if _, err := a.Run(ctx, x, RunOptions{Occurrence: occurrence.At("standup", occurrence.Scheduled, time.Now())}); err == nil {
+	if _, err := a.Run(ctx, x, RunOptions{Occurrence: occurrence.At("standup", occurrence.OnEvent, time.Now())}); err == nil {
 		t.Fatal("it ran")
 	}
 	runs, _ := history.List(a.Layout.History(), history.Filter{Routine: "standup"})
@@ -416,7 +416,7 @@ echo '{"cursor":"c1"}'
 	}
 	runs, _ := history.List(a.Layout.History(), history.Filter{Routine: "open-meet"})
 	if !slices.ContainsFunc(runs, func(r history.Summary) bool {
-		return r.Outcome == runstatus.OutcomeSuccess && r.Trigger == occurrence.OnEvent && r.Hook
+		return r.Outcome == runstatus.OutcomeSuccess && r.Origin == occurrence.OnEvent && r.Hook
 	}) {
 		t.Fatalf("runs %+v", runs)
 	}

@@ -76,11 +76,11 @@ func (onSchedule) config(vals settings.Values, key func(string) string) (occurre
 func (onSchedule) events(occurrence.Actual) ([]occurrence.Observed, error) { return nil, nil }
 
 func (onSchedule) recall(_ *App, hook string, g runstatus.Gap) (occurrence.Actual, error) {
-	trigger := occurrence.CatchUp
-	if g.Trigger == occurrence.Backfill {
-		trigger = occurrence.Backfill
+	origin := occurrence.CatchUp
+	if g.Origin == occurrence.Backfill {
+		origin = occurrence.Backfill
 	}
-	return occurrence.At(hook, trigger, g.At.Local()), nil
+	return occurrence.At(hook, origin, g.At.Local()), nil
 }
 
 func (onSchedule) occurrenceOf(_ *App, name string, _ occurrence.Observed) (occurrence.Actual, error) {
