@@ -37,7 +37,7 @@
                     "plugin",
                     "program",
                     "hook",
-                    "watcher"
+                    "stream"
                   ]
                 },
                 "name": {
@@ -50,7 +50,7 @@
                 "kind",
                 "name"
               ],
-              "description": "PermissionSource is what declares a permission something needs: a plugin it uses, its own program (a program's, a program hook's) or its watcher."
+              "description": "PermissionSource is what declares a permission something needs: a plugin it uses, its own program (a program's, a program hook's) or its stream."
             },
             "type": "array"
           },
@@ -70,7 +70,7 @@
                     "routine",
                     "program",
                     "hook",
-                    "watcher"
+                    "stream"
                   ]
                 },
                 "name": {
@@ -78,7 +78,7 @@
                 },
                 "enabled": {
                   "type": "boolean",
-                  "description": "Enabled is whether it's on: a routine or a hook enabled, a watcher not\npaused."
+                  "description": "Enabled is whether it's on: a routine or a hook enabled, a stream not\npaused."
                 },
                 "by": {
                   "items": {
@@ -89,7 +89,7 @@
                           "plugin",
                           "program",
                           "hook",
-                          "watcher"
+                          "stream"
                         ]
                       },
                       "name": {
@@ -102,7 +102,7 @@
                       "kind",
                       "name"
                     ],
-                    "description": "PermissionSource is what declares a permission something needs: a plugin it uses, its own program (a program's, a program hook's) or its watcher."
+                    "description": "PermissionSource is what declares a permission something needs: a plugin it uses, its own program (a program's, a program hook's) or its stream."
                   },
                   "type": "array",
                   "description": "By is what declares the permission for it."
@@ -116,7 +116,7 @@
                 "enabled",
                 "by"
               ],
-              "description": "PermissionUse is something that needs a permission: a routine (LLM), a program, a hook or a watcher."
+              "description": "PermissionUse is something that needs a permission: a routine (LLM), a program, a hook or a stream."
             },
             "type": "array"
           }

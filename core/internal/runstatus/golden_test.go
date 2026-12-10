@@ -19,7 +19,7 @@ func writeEverything(t *testing.T, path string) {
 			"digest":  {Enabled: true},
 			"paused":  {},
 			"broken":  {Enabled: true, Problem: "its file doesn't parse"},
-			"onkey":   {Enabled: true, Hook: true, Watcher: "keys", WatcherProblem: "keys is failing: boom"},
+			"onkey":   {Enabled: true, Hook: true, Stream: "keys", StreamProblem: "keys is failing: boom"},
 		}, t0),
 		Record(path, "digest", Run{ID: "digest-1", Trigger: "schedule", StartedAt: t0, FinishedAt: at(time.Minute), Outcome: OutcomeFailed, Reason: "exit 1"}, t0),
 		Record(path, "standup", Run{ID: "standup-1", StartedAt: t0, Outcome: OutcomeRunning, Deadline: at(10 * time.Minute)}, t0),

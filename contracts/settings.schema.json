@@ -201,7 +201,7 @@
     },
     "runs.failure-notifications": {
       "default": true,
-      "description": "Notify me when a routine, hook or watcher turns red, once until it's well again (clicking one opens what it's about: the run, if it's about one).",
+      "description": "Notify me when a routine, hook or stream turns red, once until it's well again (clicking one opens what it's about: the run, if it's about one).",
       "type": "boolean",
       "x-type": "bool"
     },

@@ -63,7 +63,7 @@ func (d Destination) Home() tray.WindowKind {
 	switch d.Kind {
 	case tray.RoutineWindow:
 		return tray.RoutinesWindow
-	case tray.HookWindow, tray.WatcherWindow:
+	case tray.HookWindow, tray.StreamWindow:
 		return tray.HooksWindow
 	}
 	return d.Kind

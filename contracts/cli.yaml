@@ -6,20 +6,20 @@ globalFlags:
     usage: 'config file (default: per-user config dir)'
 commands:
   - command: auth login
-    usage: autono auth login <server|api|claude-code|program|hook|watcher> [flags]
-    summary: 'Sign in to a server (browser for remote servers; paste credentials for local ones; `api` stores the model API''s key: Anthropic''s, or an OpenAI-compatible server''s, optional; `claude-code` stores a `claude setup-token` token, optional; a program''s, hook''s or watcher''s name stores its secrets; codex keeps its own sign-in: `codex login`)'
+    usage: autono auth login <server|api|claude-code|program|hook|stream> [flags]
+    summary: 'Sign in to a server (browser for remote servers; paste credentials for local ones; `api` stores the model API''s key: Anthropic''s, or an OpenAI-compatible server''s, optional; `claude-code` stores a `claude setup-token` token, optional; a program''s, hook''s or stream''s name stores its secrets; codex keeps its own sign-in: `codex login`)'
     flags:
       - name: --browser
         type: bool
         usage: enter keys and tokens on a local page in the browser instead of the terminal
       - name: --kind
         type: string
-        usage: the kind of sign-in the name names (program, hook or watcher for their own secrets), when several have it
+        usage: the kind of sign-in the name names (program, hook or stream for their own secrets), when several have it
       - name: --no-browser
         type: bool
         usage: print the sign-in address instead of opening it, and paste back where the browser ended up
   - command: auth logout
-    usage: autono auth logout <server|api|claude-code|program|hook|watcher>
+    usage: autono auth logout <server|api|claude-code|program|hook|stream>
     summary: Forget a server's stored credentials
   - command: auth status
     usage: autono auth status [flags]
@@ -98,7 +98,7 @@ commands:
     jsonOutput: cli/hooks-dismiss.schema.json
   - command: hooks fire
     usage: autono hooks fire <hook> [flags]
-    summary: 'Run a hook now for a sample event (a file or stdin), as its watcher would: the way to try one out'
+    summary: 'Run a hook now for a sample event (a file or stdin), as its stream would: the way to try one out'
     example: |-
       autono hooks fire open-meet --event sample.json --dry-run
       echo '{"id":"1","type":"meeting.started","data":{"link":"https://meet.google.com/abc"}}' | autono hooks fire open-meet --event -
@@ -111,7 +111,7 @@ commands:
         usage: intercept an LLM hook's side-effecting tool calls; a program hook that writes gets --dry-run
       - name: --event
         type: string
-        usage: 'the sample event''s file: a JSON object as its watcher prints it (- for stdin)'
+        usage: 'the sample event''s file: a JSON object as its stream prints it (- for stdin)'
       - name: --event-json
         type: string
         usage: the sample event itself, as JSON
@@ -200,7 +200,7 @@ commands:
     jsonOutput: cli/hooks-resume.schema.json
   - command: hooks show
     usage: autono hooks show <hook> [flags]
-    summary: 'Show a hook: its file, what it acts on, its watcher, its settings and last run'
+    summary: 'Show a hook: its file, what it acts on, its stream, its settings and last run'
     flags:
       - name: --json
         type: bool
@@ -870,7 +870,7 @@ commands:
       - name: --scope
         type: string
         default: all
-        usage: all, app (app-wide settings), routines (each routine's) or hooks (each hook's and watcher's)
+        usage: all, app (app-wide settings), routines (each routine's) or hooks (each hook's and stream's)
     jsonOutput: cli/settings-list.schema.json
   - command: settings reset
     usage: autono settings reset <key>
@@ -932,9 +932,93 @@ commands:
         type: bool
         usage: machine-readable output
     jsonOutput: cli/stop.schema.json
+  - command: streams add
+    usage: autono streams add <stream> [flags]
+    summary: Add a stream from its stream.yaml (its executable beside it); it runs once trusted
+    example: autono streams add calendar --from ./calendar/stream.yaml
+    flags:
+      - name: --from
+        type: string
+        usage: the stream's description file, with its executable beside it
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/streams-add.schema.json
+  - command: streams delete
+    usage: autono streams delete <stream> [flags]
+    summary: 'Delete a stream: its copy, settings, trust, secrets and state (the hooks listening to it stay)'
+    flags:
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/streams-delete.schema.json
+  - command: streams list
+    usage: autono streams list [flags]
+    summary: 'List streams: their mode, trust, the hooks listening and how they last went'
+    flags:
+      - name: --json
+        type: bool
+        usage: machine-readable output
+      - name: --local
+        type: bool
+        usage: only this core's rows, not its remotes'
+      - name: --remote
+        type: string
+        usage: only this remote's rows (as it last gave them)
+    jsonOutput: cli/streams-list.schema.json
+  - command: streams pause
+    usage: autono streams pause <stream> [flags]
+    summary: 'Stop a stream: its process ends, and it isn''t run until resumed'
+    flags:
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/streams-pause.schema.json
+  - command: streams resume
+    usage: autono streams resume <stream> [flags]
+    summary: Let a paused stream run again
+    flags:
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/streams-resume.schema.json
+  - command: streams show
+    usage: autono streams show <stream> [flags]
+    summary: 'Show a stream: its description file, trust, the hooks listening and how it last went'
+    flags:
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/streams-show.schema.json
+  - command: streams trust
+    usage: autono streams trust <stream> [flags]
+    summary: Review a stream's executable and secrets, and trust it to run
+    flags:
+      - name: --check
+        type: bool
+        usage: only show what it runs and what changed; trust nothing
+      - name: --json
+        type: bool
+        usage: machine-readable output
+      - name: --yes
+        type: bool
+        usage: don't ask (after reviewing it)
+    jsonOutput: cli/streams-trust.schema.json
+  - command: streams update
+    usage: autono streams update <stream> [flags]
+    summary: Replace a stream's copy from its stream.yaml; a changed one needs trusting again
+    example: autono streams add calendar --from ./calendar/stream.yaml
+    flags:
+      - name: --from
+        type: string
+        usage: the stream's description file, with its executable beside it
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/streams-update.schema.json
   - command: templates install
     usage: autono templates install <template> [flags]
-    summary: 'Install a template: a routine, a program, a hook or a watcher; it starts off and untrusted'
+    summary: 'Install a template: a routine, a program, a hook or a stream; it starts off and untrusted'
     example: |-
       autono templates install projects/acme/standup
       autono templates install personal/digest --set lookback=72h
@@ -951,7 +1035,7 @@ commands:
     jsonOutput: cli/templates-install.schema.json
   - command: templates list
     usage: autono templates list [flags]
-    summary: List templates for this OS (--all for every OS); a hook comes with its watcher, as one
+    summary: List templates for this OS (--all for every OS); a hook comes with its stream, as one
     flags:
       - name: --all
         type: bool
@@ -1079,87 +1163,3 @@ commands:
         type: bool
         usage: machine-readable output
     jsonOutput: cli/version.schema.json
-  - command: watchers add
-    usage: autono watchers add <watcher> [flags]
-    summary: Add a watcher from its watcher.yaml (its executable beside it); it runs once trusted
-    example: autono watchers add calendar --from ./calendar/watcher.yaml
-    flags:
-      - name: --from
-        type: string
-        usage: the watcher's description file, with its executable beside it
-      - name: --json
-        type: bool
-        usage: machine-readable output
-    jsonOutput: cli/watchers-add.schema.json
-  - command: watchers delete
-    usage: autono watchers delete <watcher> [flags]
-    summary: 'Delete a watcher: its copy, settings, trust, secrets and state (the hooks listening to it stay)'
-    flags:
-      - name: --json
-        type: bool
-        usage: machine-readable output
-    jsonOutput: cli/watchers-delete.schema.json
-  - command: watchers list
-    usage: autono watchers list [flags]
-    summary: 'List watchers: their mode, trust, the hooks listening and how they last went'
-    flags:
-      - name: --json
-        type: bool
-        usage: machine-readable output
-      - name: --local
-        type: bool
-        usage: only this core's rows, not its remotes'
-      - name: --remote
-        type: string
-        usage: only this remote's rows (as it last gave them)
-    jsonOutput: cli/watchers-list.schema.json
-  - command: watchers pause
-    usage: autono watchers pause <watcher> [flags]
-    summary: 'Stop a watcher: its process ends, and it isn''t run until resumed'
-    flags:
-      - name: --json
-        type: bool
-        usage: machine-readable output
-    jsonOutput: cli/watchers-pause.schema.json
-  - command: watchers resume
-    usage: autono watchers resume <watcher> [flags]
-    summary: Let a paused watcher run again
-    flags:
-      - name: --json
-        type: bool
-        usage: machine-readable output
-    jsonOutput: cli/watchers-resume.schema.json
-  - command: watchers show
-    usage: autono watchers show <watcher> [flags]
-    summary: 'Show a watcher: its description file, trust, the hooks listening and how it last went'
-    flags:
-      - name: --json
-        type: bool
-        usage: machine-readable output
-    jsonOutput: cli/watchers-show.schema.json
-  - command: watchers trust
-    usage: autono watchers trust <watcher> [flags]
-    summary: Review a watcher's executable and secrets, and trust it to run
-    flags:
-      - name: --check
-        type: bool
-        usage: only show what it runs and what changed; trust nothing
-      - name: --json
-        type: bool
-        usage: machine-readable output
-      - name: --yes
-        type: bool
-        usage: don't ask (after reviewing it)
-    jsonOutput: cli/watchers-trust.schema.json
-  - command: watchers update
-    usage: autono watchers update <watcher> [flags]
-    summary: Replace a watcher's copy from its watcher.yaml; a changed one needs trusting again
-    example: autono watchers add calendar --from ./calendar/watcher.yaml
-    flags:
-      - name: --from
-        type: string
-        usage: the watcher's description file, with its executable beside it
-      - name: --json
-        type: bool
-        usage: machine-readable output
-    jsonOutput: cli/watchers-update.schema.json

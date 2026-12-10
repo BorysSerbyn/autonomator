@@ -31,7 +31,7 @@ func TestTheReviewAsksForPermissions(t *testing.T) {
 	h.turnOn.granter.openURL = func(u string) error { opened = append(opened, u); return nil }
 	test.Tap(button(t, h.Content(), "Turn On…"))
 	c := review(t, h.turnOn)
-	mustShow(t, c, "Input Monitoring", "for its watcher home-key · Not allowed", "Notifications", "for the notify plugin · Not checked yet",
+	mustShow(t, c, "Input Monitoring", "for its stream home-key · Not allowed", "Notifications", "for the notify plugin · Not checked yet",
 		"It won't run until Input Monitoring and Notifications are allowed.")
 	mustNotShow(t, c, "Full Disk Access")
 	mustNotShow(t, c, "Camera")
@@ -81,16 +81,16 @@ func TestAWindowShowsItsPermissions(t *testing.T) {
 	h, f, _ := newHookFor(t, "tell", tellReplies("@hook-tell.json"))
 	c := h.Content()
 	mustShow(t, c, "tell needs a permission", "It won't run until Input Monitoring is allowed.", "Permissions",
-		"for its watcher home-key · Not allowed", "for the notify plugin · Allowed")
+		"for its stream home-key · Not allowed", "for the notify plugin · Allowed")
 	mustNotShow(t, c, "Full Disk Access")
 	mustNotShow(t, c, "Turn On…")
 	h.granter.openURL = func(string) error { return nil }
 	test.Tap(buttons(c, "Grant…")[0])
 	f.mustHaveRun(t, "permissions request input-monitoring --json")
 
-	w := NewWatcher(newFakeCLI(t, inboxReplies).CLI, window(t), now, "inbox", func() {}, func(string) {})
+	w := NewStream(newFakeCLI(t, inboxReplies).CLI, window(t), now, "inbox", func() {}, func(string) {})
 	w.Load()
-	mustShow(t, w.Content(), "inbox needs a permission", "for its watcher inbox · Not allowed")
+	mustShow(t, w.Content(), "inbox needs a permission", "for its stream inbox · Not allowed")
 }
 
 func TestNoRowsForUnknownOrUnsupported(t *testing.T) {

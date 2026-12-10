@@ -156,6 +156,27 @@ func TestHelloAndRefusals(t *testing.T) {
 	}
 }
 
+func TestStreamsAnswerTheirFormerNames(t *testing.T) {
+	var ran []string
+	c := serve(t, &Server{ReadOnly: true, Run: func(_ context.Context, command string, args map[string]any, _ []string) (Ran, error) {
+		b, _ := json.Marshal(args)
+		ran = append(ran, command+" "+string(b))
+		return Ran{Stdout: []byte(`[]`)}, nil
+	}})
+	c.next(t, "hello")
+	for _, ask := range []struct {
+		command string
+		args    map[string]any
+	}{{"watchers list", nil}, {"watchers show", map[string]any{"watcher": "cal"}}, {"streams show", map[string]any{"stream": "cal"}}} {
+		if res := c.ask(t, ask.command, ask.args); res.ExitCode != 0 {
+			t.Errorf("%s: %+v", ask.command, res)
+		}
+	}
+	if strings.Join(ran, ", ") != `streams list null, streams show {"stream":"cal"}, streams show {"stream":"cal"}` {
+		t.Fatalf("ran %v", ran)
+	}
+}
+
 func TestStatusAnswerIsItsOwn(t *testing.T) {
 	st := runstatus.Status{SchemaVersion: runstatus.SchemaVersion, Health: runstatus.HealthError,
 		Remotes: []runstatus.Remote{{Name: "homelab", State: runstatus.RemoteUnreachable}}}

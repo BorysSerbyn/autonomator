@@ -3,7 +3,7 @@
  "path": "/home/me/.config/acme/hooks/tell/hook.prompt",
  "description": "Tells me",
  "on": {
-  "watcher": "home-key",
+  "stream": "home-key",
   "type": "key.pressed"
  },
  "enabled": false,
@@ -24,7 +24,7 @@
    "state": "granted",
    "by": [
     {
-     "kind": "watcher",
+     "kind": "stream",
      "name": "home-key"
     }
    ],
@@ -67,11 +67,11 @@
    ]
   }
  ],
- "source": "---\nautonomator.on: {watcher: home-key}\n---\nTell me.\n",
- "watcher": {
+ "source": "---\nautonomator.on: {stream: home-key}\n---\nTell me.\n",
+ "stream": {
   "name": "home-key",
-  "path": "/w/home-key/watcher.yaml",
-  "mode": "stream",
+  "path": "/w/home-key/stream.yaml",
+  "mode": "live",
   "executable": "/w/home-key/watch",
   "args": [],
   "secrets": [],
@@ -87,7 +87,7 @@
     "state": "missing",
     "by": [
      {
-      "kind": "watcher",
+      "kind": "stream",
       "name": "home-key"
      }
     ],

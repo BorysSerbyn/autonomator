@@ -9,8 +9,8 @@ import Testing
     #expect(nav.section == .routines && nav.path == [.routine("standup")])
     #expect(nav.shown == .routine("standup") && nav.canGoBack)
 
-    nav.show(.watcher("cal"))
-    #expect(nav.section == .hooks && nav.path == [.watcher("cal")])
+    nav.show(.stream("cal"))
+    #expect(nav.section == .hooks && nav.path == [.stream("cal")])
     nav.show(.hook("open-meet"))
     #expect(nav.section == .hooks && nav.path == [.hook("open-meet")])
 
@@ -21,8 +21,8 @@ import Testing
 }
 
 @Test func aWindowOpenedOnSomethingGoesBackToItsSection() {
-    var nav = NavigationState(showing: .watcher("cal"))
-    #expect(nav.section == .hooks && nav.shown == .watcher("cal") && nav.backTitle == "Hooks")
+    var nav = NavigationState(showing: .stream("cal"))
+    #expect(nav.section == .hooks && nav.shown == .stream("cal") && nav.backTitle == "Hooks")
     nav.back()
     #expect(nav.shown == .hooks && !nav.canGoBack && nav.forwardTitle == "cal")
     #expect(!NavigationState(showing: .settings).canGoBack)
@@ -33,7 +33,7 @@ import Testing
     nav.push(.routine("standup"))
     nav.select(.hooks)
     nav.push(.hook("open-meet"))
-    nav.push(.watcher("cal"))
+    nav.push(.stream("cal"))
     #expect(nav.backTitle == "open-meet" && nav.forwardTitle == nil)
 
     var titles: [String] = []
@@ -89,11 +89,11 @@ import Testing
     #expect(nav.section == .setup && nav.path == [.routine("standup")])
 
     nav.show(.hook("open-meet"))
-    nav.push(.watcher("cal"))
+    nav.push(.stream("cal"))
     nav.push(.hook("other"))
-    #expect(nav.path == [.hook("open-meet"), .watcher("cal"), .hook("other")])
-    nav.push(.watcher("cal"))
-    #expect(nav.path == [.hook("open-meet"), .watcher("cal")])
+    #expect(nav.path == [.hook("open-meet"), .stream("cal"), .hook("other")])
+    nav.push(.stream("cal"))
+    #expect(nav.path == [.hook("open-meet"), .stream("cal")])
     nav.push(.hook("open-meet"))
     #expect(nav.path == [.hook("open-meet")])
 
@@ -111,7 +111,7 @@ import Testing
 @Test func whatsDeletedCloses() {
     var nav = NavigationState()
     nav.show(.hook("open-meet"))
-    nav.push(.watcher("cal"))
+    nav.push(.stream("cal"))
     nav.removed(.hook("open-meet"))
     #expect(nav.section == .hooks && nav.path.isEmpty)
     nav.removed(.routine("gone"))
@@ -138,7 +138,7 @@ import Testing
     #expect(SidebarSection.groups.flatMap { $0 } == SidebarSection.allCases)
     #expect(Destination.routine("standup").title == "standup")
     #expect(Destination.updates.title == "Updates" && Destination.updates.isRoot)
-    #expect(!Destination.watcher("cal").isRoot)
+    #expect(!Destination.stream("cal").isRoot)
 }
 
 @Test func theSidebarCountsWhatWaits() throws {

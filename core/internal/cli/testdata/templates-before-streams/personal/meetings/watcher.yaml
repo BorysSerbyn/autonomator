@@ -1,0 +1,6 @@
+description: The moment each event in my calendar starts (not all-day ones or ones I declined)
+executable: ./watch
+mode: stream
+permissions: [calendars]
+events:
+  meeting.started: a meeting starts

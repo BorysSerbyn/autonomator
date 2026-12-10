@@ -202,15 +202,15 @@ func TestTurningRedForAnyReason(t *testing.T) {
 	a, _ := enginetest.Fixture(t, nil, nil)
 	now := time.Now()
 	a.NotifyTurnedRed(now)
-	enginetest.AddWatcher(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n", true)
-	st := settings.Store{Path: a.Layout.Config(), Extra: settings.WatcherSettings("cal")}
-	if _, err := st.Set("watchers.cal.enabled", "false"); err != nil {
+	enginetest.AddStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n", true)
+	st := settings.Store{Path: a.Layout.Config(), Extra: settings.StreamSettings("cal")}
+	if _, err := st.Set("streams.cal.enabled", "false"); err != nil {
 		t.Fatal(err)
 	}
 	_ = runstatus.Sync(a.Layout.RunStatus(), map[string]runstatus.Setup{
 		"broken": {Enabled: true, Problem: "its file doesn't parse"},
-		"h":      {Enabled: true, Hook: true, Watcher: "keys", WatcherProblem: "keys is failing: gone"},
-		"m":      {Enabled: true, Hook: true, Watcher: "cal", WatcherProblem: "cal is paused"},
+		"h":      {Enabled: true, Hook: true, Stream: "keys", StreamProblem: "keys is failing: gone"},
+		"m":      {Enabled: true, Hook: true, Stream: "cal", StreamProblem: "cal is paused"},
 	}, now)
 	a.NotifyTurnedRed(now)
 	byTitle := map[string]notifications.Notification{}
@@ -220,8 +220,8 @@ func TestTurningRedForAnyReason(t *testing.T) {
 	if n := byTitle["broken can't be scheduled"]; n.Routine != "broken" || n.Run != "" || n.Body != "its file doesn't parse" {
 		t.Fatalf("routine's: %+v", byTitle)
 	}
-	if n := byTitle["keys is failing: gone (h listens to it)"]; n.Watcher != "keys" || n.Routine != "" {
-		t.Fatalf("watcher's: %+v", byTitle)
+	if n := byTitle["keys is failing: gone (h listens to it)"]; n.Stream != "keys" || n.Routine != "" {
+		t.Fatalf("stream's: %+v", byTitle)
 	}
 }
 

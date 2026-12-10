@@ -31,6 +31,7 @@ type App struct {
 
 func Load(path string, list []pluginapi.Plugin, secrets secrets.Store) (*App, error) {
 	files := LayoutOf(path)
+	_ = files.MoveFormerPaths()
 	base := map[string]pluginapi.ServerSpec{}
 	for _, p := range list {
 		if p.External != nil {

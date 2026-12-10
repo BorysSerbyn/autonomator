@@ -157,8 +157,12 @@
     },
     "trigger": {
       "properties": {
-        "watcher": {
+        "stream": {
           "type": "string"
+        },
+        "watcher": {
+          "type": "string",
+          "description": "Watcher is Stream under its former name, for apps from before streams."
         },
         "type": {
           "type": "string"
@@ -170,30 +174,36 @@
       "additionalProperties": false,
       "type": "object",
       "required": [
+        "stream",
         "watcher"
       ]
     },
     "on": {
       "properties": {
-        "watcher": {
+        "stream": {
           "type": "string"
+        },
+        "watcher": {
+          "type": "string",
+          "description": "Watcher is Stream under its former name, for apps from before streams;\na hook's file may still give it instead of stream."
         },
         "type": {
           "type": "string"
         },
         "label": {
           "type": "string",
-          "description": "Label is what its type means, as its watcher declares it (\"End key\npressed\"): set by the app from the watcher, never written in a hook's\nfile. Absent when it has no type, or its watcher declares none."
+          "description": "Label is what its type means, as its stream declares it (\"End key\npressed\"): set by the app from the stream, never written in a hook's\nfile. Absent when it has no type, or its stream declares none."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
+        "stream",
         "watcher"
       ],
-      "description": "On is a hook's trigger as `hooks list` gives it: with its type's\nlabel, as its watcher declares it."
+      "description": "On is a hook's trigger as `hooks list` gives it: with its type's\nlabel, as its stream declares it."
     },
-    "watcher": {
+    "stream": {
       "properties": {
         "name": {
           "type": "string"
@@ -203,17 +213,17 @@
         },
         "untrusted": {
           "type": "string",
-          "description": "Untrusted says why not (no such watcher, not trusted yet, changed)."
+          "description": "Untrusted says why not (no such stream, not trusted yet, changed)."
         },
         "description": {
           "type": "string",
-          "description": "Description, Mode and Program are what it is and runs (absent when\nthere's no such watcher): its executable by checksum, its arguments\nand secrets, each stored or not."
+          "description": "Description, Mode and Program are what it is and runs (absent when\nthere's no such stream): its executable by checksum, its arguments\nand secrets, each stored or not."
         },
         "mode": {
           "type": "string",
           "enum": [
             "poll",
-            "stream"
+            "live"
           ]
         },
         "program": {
@@ -296,7 +306,7 @@
               "label",
               "hooks"
             ],
-            "description": "WatcherEvent is an event a watcher declares, with the hooks that act on it."
+            "description": "StreamEvent is an event a stream declares, with the hooks that act on it."
           },
           "type": "array",
           "description": "Events are the events it declares it prints, which trusting it\ncovers (absent: it declares none, and may print any type)."
@@ -315,7 +325,7 @@
         "name",
         "trusted"
       ],
-      "description": "Watcher is the hook's watcher: trusting the hook (--yes) trusts it\ntoo when it isn't trusted, so its review is part of the hook's."
+      "description": "Stream is the hook's stream: trusting the hook (--yes) trusts it\ntoo when it isn't trusted, so its review is part of the hook's."
     },
     "warnings": {
       "items": {
@@ -340,7 +350,7 @@
               "token",
               "program",
               "hook",
-              "watcher"
+              "stream"
             ]
           }
         },
@@ -353,7 +363,7 @@
         "description": "SignInNeed is a sign-in still needed: `auth login \u003cname\u003e --kind \u003ckind\u003e`."
       },
       "type": "array",
-      "description": "SignIns are the sign-ins it still needs before it works (`auth login\n\u003cname\u003e --kind \u003ckind\u003e`): its servers', its own secrets' (a program's, a\nhook's), and its watcher's. Trusting doesn't wait for them."
+      "description": "SignIns are the sign-ins it still needs before it works (`auth login\n\u003cname\u003e --kind \u003ckind\u003e`): its servers', its own secrets' (a program's, a\nhook's), and its stream's. Trusting doesn't wait for them."
     },
     "permissions": {
       "items": {
@@ -385,7 +395,7 @@
                     "plugin",
                     "program",
                     "hook",
-                    "watcher"
+                    "stream"
                   ]
                 },
                 "name": {
@@ -398,7 +408,7 @@
                 "kind",
                 "name"
               ],
-              "description": "PermissionSource is what declares a permission something needs: a plugin it uses, its own program (a program's, a program hook's) or its watcher."
+              "description": "PermissionSource is what declares a permission something needs: a plugin it uses, its own program (a program's, a program hook's) or its stream."
             },
             "type": "array"
           },
@@ -421,7 +431,7 @@
         "description": "PermissionNeed is a permission something needs, what declares it, and what the scheduler last found."
       },
       "type": "array",
-      "description": "Permissions are what the OS must allow it before it works: an LLM\nroutine's plugins', a program's own, a hook's action's and its\nwatcher's, each with what declares it and what the scheduler last\nfound (`permissions request \u003cpermission\u003e` asks for one). Trusting\ncovers them (one added later needs a new review) and doesn't wait for\nthem; while one isn't granted it doesn't run."
+      "description": "Permissions are what the OS must allow it before it works: an LLM\nroutine's plugins', a program's own, a hook's action's and its\nstream's, each with what declares it and what the scheduler last\nfound (`permissions request \u003cpermission\u003e` asks for one). Trusting\ncovers them (one added later needs a new review) and doesn't wait for\nthem; while one isn't granted it doesn't run."
     }
   },
   "additionalProperties": false,

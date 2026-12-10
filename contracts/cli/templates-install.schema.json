@@ -11,13 +11,13 @@
         "routine",
         "program",
         "hook",
-        "watcher"
+        "stream"
       ],
-      "description": "Kind is what it installed: a routine, a program, a hook or a watcher."
+      "description": "Kind is what it installed: a routine, a program, a hook or a stream."
     },
     "routine": {
       "type": "string",
-      "description": "Routine is the name it's installed as (a routine's, program's, hook's\nor watcher's), and Path its file."
+      "description": "Routine is the name it's installed as (a routine's, program's, hook's\nor stream's), and Path its file."
     },
     "path": {
       "type": "string"
@@ -30,9 +30,9 @@
             "enum": [
               "program",
               "hook",
-              "watcher"
+              "stream"
             ],
-            "description": "Kind is program, hook or watcher."
+            "description": "Kind is program, hook or stream."
           },
           "name": {
             "type": "string"
@@ -52,7 +52,7 @@
         "description": "Added is one thing installing a template added."
       },
       "type": "array",
-      "description": "Also is what was installed with it: a hook's watcher, from its\ntemplate, when it wasn't there."
+      "description": "Also is what was installed with it: a hook's stream, from its\ntemplate, when it wasn't there."
     }
   },
   "additionalProperties": false,

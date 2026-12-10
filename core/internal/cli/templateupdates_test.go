@@ -219,16 +219,16 @@ func TestTemplateUpdatesFolders(t *testing.T) {
 	l := newTemplateLab(t)
 	l.put("github/src/gh.sh", "#!/bin/sh\necho v1\n", 0o755)
 	l.put("github/gh-reviews/template.yaml", "version: \"1.0\"\nparams: [{name: login, type: string}]\nbuild: {command: [cp, gh.sh, \"{{output}}\"], dir: ../src}\n", 0o600)
-	l.put("github/gh-reviews/watcher.yaml", "description: PRs\nexecutable: ./gh\nmode: poll\ninterval: 5m\nargs: [author, \"{{login}}\"]\nevents: {review.requested: A review is requested}\n", 0o600)
+	l.put("github/gh-reviews/stream.yaml", "description: PRs\nexecutable: ./gh\nmode: poll\ninterval: 5m\nargs: [author, \"{{login}}\"]\nevents: {review.requested: A review is requested}\n", 0o600)
 	l.put("github/pr-review-requested/template.yaml", "version: \"1.0\"\nbuild: {command: [cp, gh.sh, \"{{output}}\"], dir: ../src}\n", 0o600)
-	l.put("github/pr-review-requested/hook.yaml", "description: Review requests\nexecutable: ./gh\nwrites: false\nargs: [notify]\non: {watcher: gh-reviews, type: review.requested}\n", 0o600)
+	l.put("github/pr-review-requested/hook.yaml", "description: Review requests\nexecutable: ./gh\nwrites: false\nargs: [notify]\non: {stream: gh-reviews, type: review.requested}\n", 0o600)
 	l.must("templates", "install", "github/pr-review-requested", "--set", "login=me")
 	if ups := l.outdated(false); len(ups) != 0 {
 		t.Fatalf("just installed, offered: %+v", ups)
 	}
 	l.put("github/src/gh.sh", "#!/bin/sh\necho v2\n", 0o755)
 	ups := l.outdated(false)
-	if h, w := ups["pr-review-requested"], ups["gh-reviews"]; len(h.With) != 1 || h.With[0] != "gh-reviews" || w.Kind != "watcher" {
+	if h, w := ups["pr-review-requested"], ups["gh-reviews"]; len(h.With) != 1 || h.With[0] != "gh-reviews" || w.Kind != "stream" {
 		t.Fatalf("offered: %+v", ups)
 	}
 	l.must("templates", "override", "pr-review-requested")
@@ -236,20 +236,20 @@ func TestTemplateUpdatesFolders(t *testing.T) {
 		t.Fatalf("overridden, still offered: %+v", ups)
 	}
 	data := filepath.Dir(l.cfg)
-	for _, exe := range []string{"hooks/pr-review-requested/gh", "watchers/gh-reviews/gh"} {
+	for _, exe := range []string{"hooks/pr-review-requested/gh", "streams/gh-reviews/gh"} {
 		if b, _ := os.ReadFile(filepath.Join(data, exe)); !strings.Contains(string(b), "v2") {
 			t.Fatalf("%s not rebuilt: %s", exe, b)
 		}
 	}
-	if b, _ := os.ReadFile(filepath.Join(data, "watchers/gh-reviews/watcher.yaml")); !strings.Contains(string(b), "[author, \"me\"]") {
-		t.Fatalf("the watcher's value is lost:\n%s", b)
+	if b, _ := os.ReadFile(filepath.Join(data, "streams/gh-reviews/stream.yaml")); !strings.Contains(string(b), "[author, \"me\"]") {
+		t.Fatalf("the stream's value is lost:\n%s", b)
 	}
 	a := l.app()
-	w, err := a.FindWatcher("gh-reviews")
+	w, err := a.FindStream("gh-reviews")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if why, _ := a.WatcherUntrusted(w); why == "" {
-		t.Fatal("an untrusted watcher became trusted")
+	if why, _ := a.StreamUntrusted(w); why == "" {
+		t.Fatal("an untrusted stream became trusted")
 	}
 }

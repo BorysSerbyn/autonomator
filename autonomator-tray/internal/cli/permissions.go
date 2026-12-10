@@ -25,8 +25,8 @@ func (p PermissionNeed) Reason() string {
 	var parts []string
 	for _, s := range p.By {
 		switch s.Kind {
-		case "watcher":
-			parts = append(parts, "its watcher "+s.Name)
+		case "stream":
+			parts = append(parts, "its stream "+s.Name)
 		case "plugin":
 			parts = append(parts, "the "+s.Name+" plugin")
 		default:

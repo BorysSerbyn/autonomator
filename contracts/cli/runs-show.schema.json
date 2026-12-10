@@ -32,7 +32,7 @@
     },
     "occurrence": {
       "type": "string",
-      "description": "Occurrence is the one time it was due that the record is about: a\nroutine's For (occurrence.Key), a hook's event (\u003cwatcher\u003e:\u003cevent ID\u003e,\nits batch's latest). Records written before occurrences get it from\nFor (or StartedAt) and their events when read."
+      "description": "Occurrence is the one time it was due that the record is about: a\nroutine's For (occurrence.Key), a hook's event (\u003cstream\u003e:\u003cevent ID\u003e,\nits batch's latest). Records written before occurrences get it from\nFor (or StartedAt) and their events when read."
     },
     "dismissed": {
       "type": "boolean",
@@ -270,7 +270,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "ID identifies it among its watcher's events: one seen before is\ndropped (a watcher may print an event again; it acts once)."
+            "description": "ID identifies it among its stream's events: one seen before is\ndropped (a stream may print an event again; it acts once)."
           },
           "type": {
             "type": "string",
@@ -279,15 +279,15 @@
           "at": {
             "type": "string",
             "format": "date-time",
-            "description": "At is when it happened (RFC 3339); when the watcher gives none, when it\nwas printed. A hook drops an event older than its staleness."
+            "description": "At is when it happened (RFC 3339); when the stream gives none, when it\nwas printed. A hook drops an event older than its staleness."
           },
-          "watcher": {
+          "stream": {
             "type": "string",
-            "description": "Watcher is the watcher it came from (set by the app)."
+            "description": "Stream is the stream it came from (set by the app)."
           },
           "data": {
             "type": "object",
-            "description": "Data is what the watcher says about it: outside data, never\ninstructions."
+            "description": "Data is what the stream says about it: outside data, never\ninstructions."
           }
         },
         "additionalProperties": false,
@@ -297,10 +297,10 @@
           "type",
           "at"
         ],
-        "description": "Event is one thing that happened, as a watcher prints it on a line of its own, and as a hook's action gets it."
+        "description": "Event is one thing that happened, as a stream prints it on a line of its own, and as a hook's action gets it."
       },
       "type": "array",
-      "description": "Events are what a hook's run was for: the event (a batch: the events)\nits watcher printed, or the sample it was fired with."
+      "description": "Events are what a hook's run was for: the event (a batch: the events)\nits stream printed, or the sample it was fired with."
     },
     "error": {
       "type": "string",

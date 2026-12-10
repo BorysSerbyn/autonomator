@@ -1,6 +1,8 @@
 package hooks
 
 import (
+	"cmp"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -8,10 +10,12 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/former"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
 )
 
@@ -21,9 +25,25 @@ const (
 )
 
 type On struct {
-	Watcher string `yaml:"watcher" json:"watcher"`
+	Stream  string `yaml:"stream" json:"stream"`
+	Watcher string `yaml:"watcher,omitempty" json:"watcher" desc:"Watcher is Stream under its former name, for apps from before streams;\na hook's file may still give it instead of stream."`
 	Type    string `yaml:"type,omitempty" json:"type,omitempty"`
-	Label   string `yaml:"-" json:"label,omitempty" desc:"Label is what its type means, as its watcher declares it (\"End key\npressed\"): set by the app from the watcher, never written in a hook's\nfile. Absent when it has no type, or its watcher declares none."`
+	Label   string `yaml:"-" json:"label,omitempty" desc:"Label is what its type means, as its stream declares it (\"End key\npressed\"): set by the app from the stream, never written in a hook's\nfile. Absent when it has no type, or its stream declares none."`
+}
+
+func (o On) MarshalJSON() ([]byte, error) {
+	type plain On
+	o.Watcher = o.Stream
+	return json.Marshal(plain(o))
+}
+
+func (o *On) UnmarshalJSON(b []byte) error {
+	type plain On
+	return former.Unmarshal(b, (*plain)(o))
+}
+
+func (o *On) current() {
+	o.Stream, o.Watcher = cmp.Or(o.Stream, o.Watcher), ""
 }
 
 func (o On) Matches(t string) bool { return o.Type == "" || o.Type == t }
@@ -31,22 +51,26 @@ func (o On) Matches(t string) bool { return o.Type == "" || o.Type == t }
 func (o On) String() string {
 	switch {
 	case o.Type == "":
-		return "any event (from " + o.Watcher + ")"
+		return "any event (from " + o.Stream + ")"
 	case o.Label == "":
-		return "a " + o.Type + " event (from " + o.Watcher + ")"
+		return "a " + o.Type + " event (from " + o.Stream + ")"
 	}
-	return o.Label + " (from " + o.Watcher + ")"
+	return o.Label + " (from " + o.Stream + ")"
 }
 
 func (o On) When() string { return "When " + o.String() }
 
 func (o On) check(file string) error {
+	if o.Stream != "" && o.Watcher != "" && o.Stream != o.Watcher {
+		return fmt.Errorf("%s: on.stream and on.watcher (its former name) name two streams: give on.stream alone", file)
+	}
+	o.current()
 	switch {
-	case o.Watcher == "":
-		return fmt.Errorf("%s: on.watcher is required: the watcher whose events it acts on", file)
-	case !watchers.ValidName(o.Watcher):
-		return fmt.Errorf("%s: on.watcher %q isn't a watcher's name", file, o.Watcher)
-	case o.Type != "" && !watchers.ValidType(o.Type):
+	case o.Stream == "":
+		return fmt.Errorf("%s: on.stream is required: the stream whose events it acts on", file)
+	case !streams.ValidName(o.Stream):
+		return fmt.Errorf("%s: on.stream %q isn't a stream's name", file, o.Stream)
+	case o.Type != "" && !streams.ValidType(o.Type):
 		return fmt.Errorf("%s: on.type %q: letters, digits and . _ : / -, like meeting.started", file, o.Type)
 	}
 	return nil
@@ -75,7 +99,7 @@ func (h Hook) Key(field string) string { return "hooks." + h.Name + "." + field 
 var Fields = []programs.Field{
 	{Name: "executable", Type: "path", Description: "Required. The executable, relative to this file's folder (or absolute). It's copied when the hook is added."},
 	{Name: "writes", Type: "bool", Description: "Required. Whether it can change anything. A dry run passes --dry-run to one that writes, and runs one that doesn't as it is."},
-	{Name: "on", Type: "watcher, type", Description: "Required. What it listens for: on.watcher, a watcher's name, and on.type, one of the event types that watcher declares (left out, every type)."},
+	{Name: "on", Type: "stream, type", Description: "Required. What it listens for: on.stream, a stream's name, and on.type, one of the event types that stream declares (left out, every type)."},
 	{Name: "description", Type: "string", Description: "What it does, in a line."},
 	{Name: "name", Type: "string", Description: "Its name; when given, it must be the name it's added as."},
 	{Name: "args", Type: "list", Description: "Arguments passed on every run."},
@@ -88,7 +112,7 @@ var Fields = []programs.Field{
 }
 
 var PromptKeys = []programs.Field{
-	{Name: "autonomator.on", Type: "watcher, type", Description: "Required. What it listens for: watcher, a watcher's name, and type, one of the event types that watcher declares (left out, every type)."},
+	{Name: "autonomator.on", Type: "stream, type", Description: "Required. What it listens for: stream, a stream's name, and type, one of the event types that stream declares (left out, every type)."},
 	{Name: "autonomator.batch", Type: "bool", Description: "true: one run gets every event that came while it waited for its turn ({{events}}), instead of one run per event."},
 }
 
@@ -128,13 +152,14 @@ func Parse(name, path, source string) (Hook, error) {
 	case f.Name != "" && f.Name != name:
 		return Hook{}, fmt.Errorf("%s names it %q, not %q", DescriptionFile, f.Name, name)
 	case f.On == nil:
-		return Hook{}, fmt.Errorf("%s: on is required: on: {watcher: <watcher>, type: <event type>}", DescriptionFile)
+		return Hook{}, fmt.Errorf("%s: on is required: on: {stream: <stream>, type: <event type>}", DescriptionFile)
 	case f.Batch != nil:
 		return Hook{}, fmt.Errorf("%s: batch is for an LLM hook: a program gets one event per run", DescriptionFile)
 	}
 	if err := f.On.check(DescriptionFile); err != nil {
 		return Hook{}, err
 	}
+	f.On.current()
 	vals := map[string]any{}
 	for k, v := range map[string]*string{"staleness": f.Staleness, "timeout": f.Timeout, "each-run": f.EachRun, "catch-up-window": f.CatchUp} {
 		if v != nil {
@@ -162,28 +187,31 @@ func parsePrompt(name, path, source string) (Hook, error) {
 	h := Hook{Name: name, Description: r.Description, Prompt: &r, Source: source}
 	raw, ok := r.HookKeys["on"]
 	if !ok {
-		return Hook{}, fmt.Errorf("%s.on is required: what it listens for (%s.on: {watcher: <watcher>, type: <event type>})", routines.Namespace, routines.Namespace)
+		return Hook{}, fmt.Errorf("%s.on is required: what it listens for (%s.on: {stream: <stream>, type: <event type>})", routines.Namespace, routines.Namespace)
 	}
 	m, ok := raw.(map[string]any)
 	if !ok {
-		return Hook{}, fmt.Errorf("%s.on: want {watcher: <watcher>, type: <event type>}", routines.Namespace)
+		return Hook{}, fmt.Errorf("%s.on: want {stream: <stream>, type: <event type>}", routines.Namespace)
 	}
 	for k, v := range m {
 		s, ok := v.(string)
 		switch {
 		case !ok:
 			return Hook{}, fmt.Errorf("%s.on.%s: want text", routines.Namespace, k)
-		case k == "watcher":
+		case k == "stream":
+			h.On.Stream = s
+		case k == former.Stream:
 			h.On.Watcher = s
 		case k == "type":
 			h.On.Type = s
 		default:
-			return Hook{}, fmt.Errorf("%s.on: unknown field %q (watcher, type)", routines.Namespace, k)
+			return Hook{}, fmt.Errorf("%s.on: unknown field %q (stream, type)", routines.Namespace, k)
 		}
 	}
 	if err := h.On.check(routines.Namespace + ".on"); err != nil {
 		return Hook{}, errors.New(strings.TrimPrefix(err.Error(), routines.Namespace+".on: "))
 	}
+	h.On.current()
 	if v, ok := r.HookKeys["batch"]; ok {
 		b, ok := v.(bool)
 		if !ok {

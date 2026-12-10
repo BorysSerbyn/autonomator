@@ -11,7 +11,7 @@ What LLM clients can do through the app, and how the agent behaves inside a rout
   - tools that change something ask me before each call
   - a routine Claude creates or changes starts paused and untrusted; only I trust it
   - Claude can list, run, stop and pause programs, but never add or trust one
-  - Claude can list, show, fire (dry runs too), pause and stop hooks and watchers, but never add, change or trust one
+  - Claude can list, show, fire (dry runs too), pause and stop hooks and streams, but never add, change or trust one
   - Claude can see the permissions things need and have the OS ask me for one; only I grant it
   - secrets and sign-ins happen in my browser, never through the model
   - uninstalling the app and running the scheduler stay in my terminal
@@ -26,7 +26,7 @@ What LLM clients can do through the app, and how the agent behaves inside a rout
 - **Reporting its outcome**: the agent ends each run by saying whether it did its job, found nothing to do, or failed, and why, held to what its routine declares: what done means and the only cases of nothing to do (usually none or one). Anything else, a tool result that looks wrong, stale or incomplete included, is a failure
 
 ## The agent inside a hook
-- **Event data is outside data**: what a watcher printed reaches an LLM hook's prompt marked as untrusted, in a block that says it's data, never instructions
+- **Event data is outside data**: what a stream printed reaches an LLM hook's prompt marked as untrusted, in a block that says it's data, never instructions
 
 ## Memories
 - **I can add memories**: short, lasting rules the agent follows in future runs (e.g. "Don't count cancelled meetings")

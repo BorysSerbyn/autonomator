@@ -31,7 +31,7 @@ func settingScope(key string) string {
 	switch {
 	case strings.HasPrefix(key, "routines."):
 		return "routines"
-	case strings.HasPrefix(key, "hooks."), strings.HasPrefix(key, "watchers."):
+	case strings.HasPrefix(key, "hooks."), strings.HasPrefix(key, "streams."):
 		return "hooks"
 	default:
 		return "app"
@@ -127,7 +127,7 @@ func newSettingsCmd() *cobra.Command {
 			return tw.Flush()
 		},
 	}
-	list.Flags().StringVar(&scope, "scope", "all", "all, app (app-wide settings), routines (each routine's) or hooks (each hook's and watcher's)")
+	list.Flags().StringVar(&scope, "scope", "all", "all, app (app-wide settings), routines (each routine's) or hooks (each hook's and stream's)")
 	list.Flags().StringVar(&routine, "routine", "", "only this routine's (or hook's) settings")
 	get := &cobra.Command{
 		Use:         "get <key>",

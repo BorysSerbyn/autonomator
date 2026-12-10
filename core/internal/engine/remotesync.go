@@ -29,7 +29,7 @@ var rowQueries = []struct {
 }{
 	{"routines", "routines list", map[string]any{"kind": "all"}},
 	{"hooks", "hooks list", nil},
-	{"watchers", "watchers list", nil},
+	{"streams", "streams list", nil},
 }
 
 type remoteKeeper struct {

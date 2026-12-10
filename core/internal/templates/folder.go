@@ -17,7 +17,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
-	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
 )
 
@@ -31,7 +31,7 @@ const (
 	KindRoutine = "routine"
 	KindProgram = "program"
 	KindHook    = "hook"
-	KindWatcher = "watcher"
+	KindStream  = "stream"
 )
 
 type Build struct {
@@ -57,10 +57,11 @@ type paramInput struct {
 }
 
 var descriptionFiles = map[string]string{
-	programs.DescriptionFile: KindProgram,
-	hooks.DescriptionFile:    KindHook,
-	hooks.PromptFile:         KindHook,
-	watchers.DescriptionFile: KindWatcher,
+	programs.DescriptionFile:      KindProgram,
+	hooks.DescriptionFile:         KindHook,
+	hooks.PromptFile:              KindHook,
+	streams.DescriptionFile:       KindStream,
+	streams.FormerDescriptionFile: KindStream,
 }
 
 func isTemplateFolder(dir string) bool {
@@ -106,13 +107,13 @@ func loadFolder(root, dir string) (Template, error) {
 			continue
 		}
 		if t.DescFile != "" {
-			return Template{}, fmt.Errorf("it has both %s and %s: a template is one program, hook or watcher", t.DescFile, file)
+			return Template{}, fmt.Errorf("it has both %s and %s: a template is one program, hook or stream", t.DescFile, file)
 		}
 		t.DescFile, t.Kind = file, kind
 	}
 	if t.DescFile == "" {
 		return Template{}, fmt.Errorf("it has no %s, %s, %s or %s beside its %s", programs.DescriptionFile, hooks.DescriptionFile,
-			hooks.PromptFile, watchers.DescriptionFile, ManifestFile)
+			hooks.PromptFile, streams.DescriptionFile, ManifestFile)
 	}
 	src, err := os.ReadFile(filepath.Join(dir, t.DescFile))
 	if err != nil {
@@ -146,9 +147,9 @@ func (t *Template) parse(text string) error {
 			return err
 		}
 		t.describe(h.Description)
-		t.Watcher, t.On = h.On.Watcher, h.On.Type
-	case KindWatcher:
-		w, err := watchers.Parse(t.Name, text)
+		t.Stream, t.On = h.On.Stream, h.On.Type
+	case KindStream:
+		w, err := streams.Parse(t.Name, text)
 		if err != nil {
 			return err
 		}
@@ -320,29 +321,29 @@ func checkFolder(t Template, all []Template) error {
 		}
 	}
 	if t.Kind == KindHook {
-		if _, err := WatcherOf(all, t); err != nil {
+		if _, err := StreamOf(all, t); err != nil {
 			errs = append(errs, err)
 		}
 	}
 	return errors.Join(errs...)
 }
 
-func WatcherOf(all []Template, hook Template) (Template, error) {
+func StreamOf(all []Template, hook Template) (Template, error) {
 	var found []Template
 	for _, w := range all {
-		if w.Kind == KindWatcher && w.Name == hook.Watcher {
+		if w.Kind == KindStream && w.Name == hook.Stream {
 			found = append(found, w)
 		}
 	}
 	switch {
 	case len(found) == 0:
-		return Template{}, fmt.Errorf("it listens to the watcher %s, and no template is that watcher", hook.Watcher)
+		return Template{}, fmt.Errorf("it listens to the stream %s, and no template is that stream", hook.Stream)
 	case len(found) > 1:
-		return Template{}, fmt.Errorf("it listens to the watcher %s, and %d templates are that watcher", hook.Watcher, len(found))
+		return Template{}, fmt.Errorf("it listens to the stream %s, and %d templates are that stream", hook.Stream, len(found))
 	}
 	w := found[0]
 	if hook.On != "" && len(w.Events) > 0 && !slices.Contains(w.Events, hook.On) {
-		return Template{}, fmt.Errorf("it listens for %s, which the watcher %s (%s) doesn't declare (%s)", hook.On, w.Name, w.ID, strings.Join(w.Events, ", "))
+		return Template{}, fmt.Errorf("it listens for %s, which the stream %s (%s) doesn't declare (%s)", hook.On, w.Name, w.ID, strings.Join(w.Events, ", "))
 	}
 	return w, nil
 }

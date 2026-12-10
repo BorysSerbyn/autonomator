@@ -1,12 +1,15 @@
 package engine
 
 import (
+	"errors"
+	"io/fs"
+	"os"
 	"path/filepath"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
-	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 type Layout struct{ config string }
@@ -31,11 +34,85 @@ func (l Layout) Hooks() string { return hooks.Dir(l.Data()) }
 
 func (l Layout) HookData(hook string) string { return l.in("hook-data", hook) }
 
-func (l Layout) Watchers() string { return watchers.Dir(l.Data()) }
+func (l Layout) Streams() string { return streams.Dir(l.Data()) }
 
-func (l Layout) WatcherData(watcher string) string { return l.in("watcher-data", watcher) }
+func (l Layout) StreamData(stream string) string { return l.in("stream-data", stream) }
 
-func (l Layout) WatcherState() string { return l.in("watcher-state.json") }
+func (l Layout) StreamState() string { return l.in("stream-state.json") }
+
+func (l Layout) formerPaths() [][2]string {
+	return [][2]string{
+		{streams.FormerDir(l.Data()), l.Streams()},
+		{l.in("watcher-data"), l.in("stream-data")},
+		{l.in("watcher-state.json"), l.StreamState()},
+	}
+}
+
+func (l Layout) MoveFormerPaths() error {
+	var errs []error
+	for _, p := range l.formerPaths() {
+		errs = append(errs, move(p[0], p[1]))
+	}
+	return errors.Join(errs...)
+}
+
+type LeftOver struct{ Former, Kept string }
+
+func (l Layout) FormerPathsLeft() []LeftOver {
+	var left []LeftOver
+	for _, p := range l.formerPaths() {
+		entries, err := os.ReadDir(p[0])
+		switch {
+		case err == nil:
+			for _, e := range entries {
+				left = append(left, LeftOver{filepath.Join(p[0], e.Name()), filepath.Join(p[1], e.Name())})
+			}
+		case exists(p[0]):
+			left = append(left, LeftOver{p[0], p[1]})
+		}
+	}
+	return left
+}
+
+func move(from, to string) error {
+	info, err := os.Lstat(from)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	kept, err := os.Lstat(to)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return os.Rename(from, to)
+	case err != nil:
+		return err
+	case !info.IsDir():
+		if info.ModTime().After(kept.ModTime()) {
+			return os.Rename(from, to)
+		}
+		return nil
+	}
+	entries, err := os.ReadDir(from)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if src, dst := filepath.Join(from, e.Name()), filepath.Join(to, e.Name()); !exists(dst) {
+			if err := os.Rename(src, dst); err != nil {
+				return err
+			}
+		}
+	}
+	_ = os.Remove(from)
+	return nil
+}
+
+func exists(path string) bool {
+	_, err := os.Lstat(path)
+	return err == nil
+}
 
 func (l Layout) RunStatus() string { return l.in("run-status.json") }
 

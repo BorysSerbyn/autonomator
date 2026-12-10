@@ -4,7 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 
@@ -85,6 +87,7 @@ func (s Store) RawKeys() ([]string, error) {
 }
 
 func (s Store) Get(key string) (State, error) {
+	key = Current(key)
 	if _, ok := s.lookup(key); !ok {
 		return State{}, unknownKey(key)
 	}
@@ -96,6 +99,7 @@ func (s Store) Get(key string) (State, error) {
 }
 
 func (s Store) Set(key, input string) (State, error) {
+	key = Current(key)
 	def, ok := s.lookup(key)
 	if !ok {
 		return State{}, unknownKey(key)
@@ -118,6 +122,7 @@ func (s Store) Set(key, input string) (State, error) {
 }
 
 func (s Store) Reset(key string) (State, error) {
+	key = Current(key)
 	def, ok := s.lookup(key)
 	if !ok {
 		return State{}, unknownKey(key)
@@ -134,6 +139,15 @@ func unknownKey(key string) error {
 }
 
 func (s Store) read() (map[string]any, error) {
+	m, err := s.readFile()
+	if err != nil {
+		return nil, err
+	}
+	migrate(mapSection(m), false)
+	return m, nil
+}
+
+func (s Store) readFile() (map[string]any, error) {
 	raw, err := os.ReadFile(s.Path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return map[string]any{}, nil
@@ -150,7 +164,6 @@ func (s Store) read() (map[string]any, error) {
 	if file.Settings == nil {
 		file.Settings = map[string]any{}
 	}
-	migrate(mapSection(file.Settings), false)
 	return file.Settings, nil
 }
 
@@ -162,6 +175,7 @@ func (s Store) edit(fn func(section *yaml.Node) error) error {
 }
 
 type section interface {
+	keys() []string
 	value(key string) string
 	move(from, to string)
 	put(key, value string)
@@ -187,9 +201,47 @@ func migrate(s section, canonical bool) {
 	for from, to := range Retired {
 		s.move(from, to)
 	}
+	for _, key := range s.keys() {
+		if now := Current(key); now != key {
+			s.move(key, now)
+		}
+	}
+}
+
+func Current(key string) string {
+	for from, to := range RetiredPrefixes {
+		if rest, ok := strings.CutPrefix(key, from); ok {
+			return to + rest
+		}
+	}
+	return key
+}
+
+func (s Store) MigrateFile() error {
+	m, err := s.readFile()
+	if err != nil || !retired(m) {
+		return err
+	}
+	return s.edit(func(*yaml.Node) error { return nil })
+}
+
+func retired(m map[string]any) bool {
+	for key := range m {
+		if _, ok := Retired[key]; ok {
+			return true
+		}
+		for from := range RetiredPrefixes {
+			if strings.HasPrefix(key, from) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 type mapSection map[string]any
+
+func (m mapSection) keys() []string { return slices.Collect(maps.Keys(m)) }
 
 func (m mapSection) value(key string) string { v, _ := m[key].(string); return v }
 
@@ -213,6 +265,14 @@ func (m mapSection) put(key, value string) {
 func (m mapSection) replace(key, value string) { m[key] = value }
 
 type nodeSection struct{ *yaml.Node }
+
+func (n nodeSection) keys() []string {
+	var out []string
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		out = append(out, n.Content[i].Value)
+	}
+	return out
+}
 
 func (n nodeSection) value(key string) string {
 	if v := yamlfile.Get(n.Node, key); v != nil {

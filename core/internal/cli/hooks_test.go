@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,7 +16,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
+
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 func hookFiles(t *testing.T, file, source, exe, body string) string {
@@ -36,25 +39,25 @@ func hookFiles(t *testing.T, file, source, exe, body string) string {
 func TestHookCommands(t *testing.T) {
 	a, _ := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	cfg := a.Layout.Config()
-	watcher := hookFiles(t, watchers.DescriptionFile, "description: My calendar\nexecutable: ./watch\nmode: poll\ninterval: 30s\n", "watch", "true\n")
+	stream := hookFiles(t, streams.DescriptionFile, "description: My calendar\nexecutable: ./watch\nmode: poll\ninterval: 30s\n", "watch", "true\n")
 	program := hookFiles(t, hooks.DescriptionFile, "description: Opens Meet\nexecutable: ./act\nwrites: true\n"+
-		"on: {watcher: cal, type: meeting.started}\nstaleness: 2m\n", "act", "echo \"args: $*\"\ncat\n")
-	prompt := hookFiles(t, "brief.prompt", "---\ndescription: Briefs me\nautonomator.on: {watcher: cal, type: meeting.started}\nautonomator.outcome: {done: I have my brief, nothingToDo: []}\n"+
+		"on: {stream: cal, type: meeting.started}\nstaleness: 2m\n", "act", "echo \"args: $*\"\ncat\n")
+	prompt := hookFiles(t, "brief.prompt", "---\ndescription: Briefs me\nautonomator.on: {stream: cal, type: meeting.started}\nautonomator.outcome: {done: I have my brief, nothingToDo: []}\n"+
 		"autonomator.builtinTools: [Bash]\n---\nBrief me on {{event.data.title}}.\n", "", "")
 
-	if out, err := cli(t, cfg, "watchers", "add", "cal", "--from", "-"); err == nil {
-		t.Fatalf("added a watcher from stdin: %s", out)
+	if out, err := cli(t, cfg, "streams", "add", "cal", "--from", "-"); err == nil {
+		t.Fatalf("added a stream from stdin: %s", out)
 	}
-	w := cliJSON[WatcherChange](t, cfg, "watchers", "add", "cal", "--from", watcher)
-	if w.Watcher != "cal" || w.Enabled == nil || !*w.Enabled {
+	w := cliJSON[StreamChange](t, cfg, "streams", "add", "cal", "--from", stream)
+	if w.Stream != "cal" || w.Enabled == nil || !*w.Enabled {
 		t.Fatalf("%+v", w)
 	}
-	review := cliJSON[WatcherTrustOutput](t, cfg, "watchers", "trust", "cal", "--check")
+	review := cliJSON[StreamTrustOutput](t, cfg, "streams", "trust", "cal", "--check")
 	if review.Trusted || review.Program.Checksum == "" || review.Mode != "poll" {
 		t.Fatalf("%+v", review)
 	}
-	if out, err := cli(t, cfg, "watchers", "trust", "cal", "--yes"); err != nil || !strings.Contains(out, "Trusted cal") {
-		t.Fatalf("watchers trust: %v %s", err, out)
+	if out, err := cli(t, cfg, "streams", "trust", "cal", "--yes"); err != nil || !strings.Contains(out, "Trusted cal") {
+		t.Fatalf("streams trust: %v %s", err, out)
 	}
 
 	added := cliJSON[HookChange](t, cfg, "hooks", "add", "open-meet", "--from", program)
@@ -62,7 +65,7 @@ func TestHookCommands(t *testing.T) {
 		t.Fatalf("%+v", added)
 	}
 	bogus := filepath.Join(t.TempDir(), "bogus.prompt")
-	if err := os.WriteFile(bogus, []byte("---\nautonomator.on: {watcher: cal}\nautonomator.servers: [nowhere]\nautonomator.outcome: {done: I have my brief, nothingToDo: []}\n---\nHi\n"), 0o600); err != nil {
+	if err := os.WriteFile(bogus, []byte("---\nautonomator.on: {stream: cal}\nautonomator.servers: [nowhere]\nautonomator.outcome: {done: I have my brief, nothingToDo: []}\n---\nHi\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if out, err := cli(t, cfg, "hooks", "add", "bogus", "--from", bogus); err == nil || !strings.Contains(out, "no installed plugin or server provides") {
@@ -83,7 +86,7 @@ func TestHookCommands(t *testing.T) {
 	for _, args := range [][]string{
 		{"hooks", "add", "standup", "--from", prompt},
 		{"hooks", "add", "cal", "--from", prompt},
-		{"watchers", "add", "open-meet", "--from", watcher},
+		{"streams", "add", "open-meet", "--from", stream},
 		{"routines", "create", "brief", "--source", "Go."},
 	} {
 		if out, err := cli(t, cfg, args...); err == nil || !strings.Contains(out, "already exists") {
@@ -107,8 +110,8 @@ func TestHookCommands(t *testing.T) {
 		t.Fatalf("an LLM hook's built-in tools: %+v", brief.BuiltinTools)
 	}
 	show := cliJSON[HookDetail](t, cfg, "hooks", "show", "open-meet")
-	if len(show.BuiltinTools) != 0 || show.Watcher == nil || !show.Watcher.Trusted || show.Watcher.Interval != "30s" || len(show.Watcher.Hooks) != 2 || !strings.Contains(show.Source, "meeting.started") {
-		t.Fatalf("hooks show: %+v %+v", show, show.Watcher)
+	if len(show.BuiltinTools) != 0 || show.Stream == nil || !show.Stream.Trusted || show.Stream.Interval != "30s" || len(show.Stream.Hooks) != 2 || !strings.Contains(show.Source, "meeting.started") {
+		t.Fatalf("hooks show: %+v %+v", show, show.Stream)
 	}
 
 	if out, err := cli(t, cfg, "run", "open-meet"); err == nil || !strings.Contains(out, "open-meet is a hook") {
@@ -137,7 +140,7 @@ func TestHookCommands(t *testing.T) {
 	}
 
 	trustOut := cliJSON[TrustOutput](t, cfg, "hooks", "trust", "brief", "--check")
-	if !trustOut.Hook || trustOut.Trigger == nil || trustOut.Trigger.Watcher != "cal" || trustOut.Watcher == nil || !trustOut.Watcher.Trusted ||
+	if !trustOut.Hook || trustOut.Trigger == nil || trustOut.Trigger.Stream != "cal" || trustOut.Stream == nil || !trustOut.Stream.Trusted ||
 		len(trustOut.Warnings) != 1 || !strings.Contains(trustOut.Warnings[0], "Bash") {
 		t.Fatalf("hooks trust --check: %+v", trustOut)
 	}
@@ -180,7 +183,7 @@ func TestHookCommands(t *testing.T) {
 		t.Fatalf("a hook's setting: %v %s", err, out)
 	}
 	for _, s := range cliJSON[[]settings.State](t, cfg, "settings", "list", "--scope", "app") {
-		if strings.HasPrefix(s.Key, "hooks.") || strings.HasPrefix(s.Key, "watchers.") {
+		if strings.HasPrefix(s.Key, "hooks.") || strings.HasPrefix(s.Key, "streams.") {
 			t.Fatalf("a hook's setting among the app's: %s", s.Key)
 		}
 	}
@@ -188,15 +191,15 @@ func TestHookCommands(t *testing.T) {
 	if len(mine) == 0 || !strings.HasPrefix(mine[0].Key, "hooks.open-meet.") {
 		t.Fatalf("settings list --routine on a hook: %+v", mine)
 	}
-	if p := cliJSON[WatcherChange](t, cfg, "watchers", "pause", "cal"); p.Enabled == nil || *p.Enabled {
-		t.Fatalf("watchers pause: %+v", p)
+	if p := cliJSON[StreamChange](t, cfg, "streams", "pause", "cal"); p.Enabled == nil || *p.Enabled {
+		t.Fatalf("streams pause: %+v", p)
 	}
 
 	if out, err := cli(t, cfg, "hooks", "delete", "open-meet"); err != nil {
 		t.Fatalf("hooks delete: %v %s", err, out)
 	}
-	if out, err := cli(t, cfg, "watchers", "delete", "cal"); err != nil {
-		t.Fatalf("watchers delete: %v %s", err, out)
+	if out, err := cli(t, cfg, "streams", "delete", "cal"); err != nil {
+		t.Fatalf("streams delete: %v %s", err, out)
 	}
 	if got := cliJSON[[]HookInfo](t, cfg, "hooks", "list"); len(got) != 1 || got[0].Problem == "" {
 		t.Fatalf("after deleting: %+v", got)
@@ -206,12 +209,12 @@ func TestHookCommands(t *testing.T) {
 func TestHooksOverMCP(t *testing.T) {
 	tools := toolMap(testServer(t, false))
 	for _, name := range []string{"hooks_list", "hooks_show", "hooks_fire", "hooks_fire_dry_run", "hooks_pause", "hooks_resume", "stop",
-		"watchers_list", "watchers_show", "watchers_pause", "watchers_resume"} {
+		"streams_list", "streams_show", "streams_pause", "streams_resume", "watchers_list", "watchers_show", "watchers_pause", "watchers_resume"} {
 		if _, ok := tools[name]; !ok {
 			t.Errorf("missing tool %s", name)
 		}
 	}
-	for _, name := range []string{"hooks_add", "hooks_update", "hooks_trust", "watchers_add", "watchers_update", "watchers_trust"} {
+	for _, name := range []string{"hooks_add", "hooks_update", "hooks_trust", "streams_add", "streams_update", "streams_trust", "watchers_add", "watchers_update", "watchers_trust"} {
 		if _, ok := tools[name]; ok {
 			t.Errorf("%s is served over MCP", name)
 		}
@@ -226,6 +229,34 @@ func TestHooksOverMCP(t *testing.T) {
 	}
 }
 
+func TestStreamsAnswerOverMCPByTheirFormerNames(t *testing.T) {
+	s := testServer(t, true)
+	srv, err := s.build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	ct, st := sdk.NewInMemoryTransports()
+	if _, err := srv.Connect(ctx, st, nil); err != nil {
+		t.Fatal(err)
+	}
+	cs, err := sdk.NewClient(&sdk.Implementation{Name: "test"}, nil).Connect(ctx, ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cs.Close()
+	for name, args := range map[string]map[string]any{"watchers_list": nil, "watchers_show": {"watcher": "cal"}} {
+		res, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: name, Arguments: args})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if text := resultText(res); name == "watchers_list" && (res.IsError || strings.TrimSpace(text) != "[]") ||
+			name == "watchers_show" && (!res.IsError || !strings.Contains(text, `"cal"`)) {
+			t.Errorf("%s: %v %s", name, res.IsError, text)
+		}
+	}
+}
+
 func TestChangesWakeTheScheduler(t *testing.T) {
 	a, _ := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	cfg := a.Layout.Config()
@@ -234,14 +265,14 @@ func TestChangesWakeTheScheduler(t *testing.T) {
 		_ = os.Remove(a.Layout.WakeRequest())
 		return err == nil
 	}
-	watcher := hookFiles(t, watchers.DescriptionFile, "executable: ./watch\nmode: stream\n", "watch", "true\n")
-	program := hookFiles(t, hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: keys}\n", "act", "true\n")
+	stream := hookFiles(t, streams.DescriptionFile, "executable: ./watch\nmode: live\n", "watch", "true\n")
+	program := hookFiles(t, hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: keys}\n", "act", "true\n")
 	for _, args := range [][]string{
-		{"watchers", "add", "keys", "--from", watcher},
+		{"streams", "add", "keys", "--from", stream},
 		{"hooks", "add", "on-key", "--from", program},
 		{"hooks", "trust", "on-key", "--yes", "--resume"},
 		{"hooks", "pause", "on-key"},
-		{"watchers", "pause", "keys"},
+		{"streams", "pause", "keys"},
 		{"routines", "pause", "standup"},
 		{"settings", "set", "hooks.on-key.rate", "10"},
 	} {
@@ -252,7 +283,7 @@ func TestChangesWakeTheScheduler(t *testing.T) {
 			t.Errorf("%v didn't wake the scheduler", args)
 		}
 	}
-	for _, args := range [][]string{{"hooks", "list"}, {"watchers", "show", "keys"}, {"hooks", "trust", "on-key", "--check"}, {"setup", "--json"}} {
+	for _, args := range [][]string{{"hooks", "list"}, {"streams", "show", "keys"}, {"hooks", "trust", "on-key", "--check"}, {"setup", "--json"}} {
 		if out, err := cli(t, cfg, args...); err != nil {
 			t.Fatalf("%v: %v %s", args, err, out)
 		}
@@ -262,20 +293,20 @@ func TestChangesWakeTheScheduler(t *testing.T) {
 	}
 }
 
-func TestHooksSayTheirWatchersLabels(t *testing.T) {
+func TestHooksSayTheirStreamsLabels(t *testing.T) {
 	a, _ := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
-	watcher := hookFiles(t, watchers.DescriptionFile, "description: Navigation keys\nexecutable: ./watch\nmode: stream\n"+
+	stream := hookFiles(t, streams.DescriptionFile, "description: Navigation keys\nexecutable: ./watch\nmode: live\n"+
 		"events:\n  key.home: Home key pressed\n  key.end: End key pressed\n", "watch", "true\n")
-	if out, err := cli(t, cfg, "watchers", "add", "nav-keys", "--from", watcher); err != nil || strings.Contains(out, "Hint") {
-		t.Fatalf("watchers add: %v %s", err, out)
+	if out, err := cli(t, cfg, "streams", "add", "nav-keys", "--from", stream); err != nil || strings.Contains(out, "Hint") {
+		t.Fatalf("streams add: %v %s", err, out)
 	}
-	pgup := hookFiles(t, hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: nav-keys, type: key.pgup}\n", "act", "true\n")
+	pgup := hookFiles(t, hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: nav-keys, type: key.pgup}\n", "act", "true\n")
 	if out, err := cli(t, cfg, "hooks", "add", "on-pgup", "--from", pgup); err == nil ||
-		!strings.Contains(out, "on.type key.pgup isn't one of the events the watcher nav-keys prints") {
+		!strings.Contains(out, "on.type key.pgup isn't one of the events the stream nav-keys prints") {
 		t.Fatalf("a hook on an undeclared type was added: %v %s", err, out)
 	}
-	end := hookFiles(t, hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: nav-keys, type: key.end}\n", "act", "true\n")
+	end := hookFiles(t, hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: nav-keys, type: key.end}\n", "act", "true\n")
 	if out, err := cli(t, cfg, "hooks", "add", "on-end", "--from", end); err != nil ||
 		!strings.Contains(out, "It runs when End key pressed (from nav-keys).") {
 		t.Fatalf("hooks add: %v %s", err, out)
@@ -288,32 +319,32 @@ func TestHooksSayTheirWatchersLabels(t *testing.T) {
 		t.Fatalf("%+v", rows)
 	}
 	review := cliJSON[TrustOutput](t, cfg, "hooks", "trust", "on-end", "--check")
-	if review.On == nil || review.On.Label != "End key pressed" || review.Watcher == nil || len(review.Watcher.Events) != 2 {
+	if review.On == nil || review.On.Label != "End key pressed" || review.Stream == nil || len(review.Stream.Events) != 2 {
 		t.Fatalf("its review: %+v", review)
 	}
 	if out, _ := cli(t, cfg, "hooks", "trust", "on-end", "--check"); !strings.Contains(out, "it runs when End key pressed (from nav-keys)") ||
 		!strings.Contains(out, "key.end: End key pressed") {
 		t.Fatalf("its review: %s", out)
 	}
-	w := cliJSON[WatcherDetail](t, cfg, "watchers", "show", "nav-keys")
+	w := cliJSON[StreamDetail](t, cfg, "streams", "show", "nav-keys")
 	if len(w.Events) != 2 || w.Events[1].Label != "End key pressed" || strings.Join(w.Events[1].Hooks, ",") != "on-end" ||
 		len(w.Events[0].Hooks) != 0 || w.Hint != "" {
 		t.Fatalf("its events: %+v", w)
 	}
-	if out, _ := cli(t, cfg, "watchers", "show", "nav-keys"); !strings.Contains(out, "key.end: End key pressed (on-end)") {
-		t.Fatalf("watchers show: %s", out)
+	if out, _ := cli(t, cfg, "streams", "show", "nav-keys"); !strings.Contains(out, "key.end: End key pressed (on-end)") {
+		t.Fatalf("streams show: %s", out)
 	}
 
-	fewer := hookFiles(t, watchers.DescriptionFile, "executable: ./watch\nmode: stream\nevents: {key.home: Home key pressed}\n", "watch", "true\n")
-	if out, err := cli(t, cfg, "watchers", "update", "nav-keys", "--from", fewer); err != nil || !strings.Contains(out, "The hook on-end hears nothing") {
-		t.Fatalf("watchers update: %v %s", err, out)
+	fewer := hookFiles(t, streams.DescriptionFile, "executable: ./watch\nmode: live\nevents: {key.home: Home key pressed}\n", "watch", "true\n")
+	if out, err := cli(t, cfg, "streams", "update", "nav-keys", "--from", fewer); err != nil || !strings.Contains(out, "The hook on-end hears nothing") {
+		t.Fatalf("streams update: %v %s", err, out)
 	}
 
-	old := hookFiles(t, watchers.DescriptionFile, "executable: ./watch\nmode: poll\n", "watch", "true\n")
-	if out, err := cli(t, cfg, "watchers", "add", "cal", "--from", old); err != nil || !strings.Contains(out, "Hint: it doesn't declare the events it prints") {
-		t.Fatalf("watchers add: %v %s", err, out)
+	old := hookFiles(t, streams.DescriptionFile, "executable: ./watch\nmode: poll\n", "watch", "true\n")
+	if out, err := cli(t, cfg, "streams", "add", "cal", "--from", old); err != nil || !strings.Contains(out, "Hint: it doesn't declare the events it prints") {
+		t.Fatalf("streams add: %v %s", err, out)
 	}
-	if d := cliJSON[WatcherDetail](t, cfg, "watchers", "show", "cal"); d.Hint == "" || d.Events != nil {
+	if d := cliJSON[StreamDetail](t, cfg, "streams", "show", "cal"); d.Hint == "" || d.Events != nil {
 		t.Fatalf("%+v", d)
 	}
 }
@@ -321,12 +352,12 @@ func TestHooksSayTheirWatchersLabels(t *testing.T) {
 func TestSameNamedSignIns(t *testing.T) {
 	a, _ := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
-	watcher := hookFiles(t, watchers.DescriptionFile, "executable: ./watch\nmode: poll\ninterval: 30s\nsecrets:\n  - name: token\n", "watch", "true\n")
-	program := hookFiles(t, hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: dup}\n", "act", "true\n")
-	cliJSON[WatcherChange](t, cfg, "watchers", "add", "dup", "--from", watcher)
+	stream := hookFiles(t, streams.DescriptionFile, "executable: ./watch\nmode: poll\ninterval: 30s\nsecrets:\n  - name: token\n", "watch", "true\n")
+	program := hookFiles(t, hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: dup}\n", "act", "true\n")
+	cliJSON[StreamChange](t, cfg, "streams", "add", "dup", "--from", stream)
 	cliJSON[HookChange](t, cfg, "hooks", "add", "meet", "--from", program)
 	enginetest.AddProgram(t, a, "dup", "executable: ./prog\nwrites: false\nsecrets:\n  - name: token\n", "true\n", false)
-	if out, err := cli(t, cfg, "watchers", "update", "dup", "--from", watcher); err == nil || !strings.Contains(out, "already a sign-in's name") {
+	if out, err := cli(t, cfg, "streams", "update", "dup", "--from", stream); err == nil || !strings.Contains(out, "already a sign-in's name") {
 		t.Fatalf("%v %s", err, out)
 	}
 	for range 5 {
@@ -334,21 +365,21 @@ func TestSameNamedSignIns(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if kinds := strings.Join(a.SignIns().Kinds("dup"), ","); kinds != "program,watcher" {
+		if kinds := strings.Join(a.SignIns().Kinds("dup"), ","); kinds != "program,stream" {
 			t.Fatalf("%s", kinds)
 		}
-		if s, ok := a.SignIns().FindOf("dup", "watcher"); !ok || s.Kind != "watcher" {
+		if s, ok := a.SignIns().FindOf("dup", "stream"); !ok || s.Kind != "stream" {
 			t.Fatalf("%+v", s)
 		}
 	}
-	if out, err := cli(t, cfg, "auth", "login", "dup"); err == nil || !strings.Contains(out, "--kind (program, watcher)") {
+	if out, err := cli(t, cfg, "auth", "login", "dup"); err == nil || !strings.Contains(out, "--kind (program, stream)") {
 		t.Fatalf("%v %s", err, out)
 	}
 	review := cliJSON[TrustOutput](t, cfg, "hooks", "trust", "meet", "--check")
-	if !slices.Equal(review.SignIns, []engine.SignInNeed{{Name: "dup", Kind: "watcher"}}) {
+	if !slices.Equal(review.SignIns, []engine.SignInNeed{{Name: "dup", Kind: "stream"}}) {
 		t.Fatalf("%+v", review.SignIns)
 	}
-	if out, _ := cli(t, cfg, "hooks", "trust", "meet", "--check"); !strings.Contains(out, "auth login dup --kind watcher`") {
+	if out, _ := cli(t, cfg, "hooks", "trust", "meet", "--check"); !strings.Contains(out, "auth login dup --kind stream`") {
 		t.Fatalf("%s", out)
 	}
 }

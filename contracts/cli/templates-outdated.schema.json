@@ -13,7 +13,7 @@
           "routine",
           "program",
           "hook",
-          "watcher"
+          "stream"
         ]
       },
       "template": {
@@ -51,7 +51,7 @@
           "type": "string"
         },
         "type": "array",
-        "description": "With are installs overridden with it: a hook's watcher whose\ntemplate changed too."
+        "description": "With are installs overridden with it: a hook's stream whose\ntemplate changed too."
       }
     },
     "additionalProperties": false,

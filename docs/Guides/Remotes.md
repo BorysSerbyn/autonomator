@@ -46,7 +46,7 @@ restrict,command="/home/me/.local/lib/autonomator/bin/autono serve" ssh-ed25519 
 ```
 
 - **`serve`** (full access): see everything, and run, stop, pause, resume, fire and acknowledge; never add, trust, edit, sign in or read secrets
-- **`serve --read-only`**: only see routines, hooks, watchers and runs, without their tool calls, logs or files, and no notifications
+- **`serve --read-only`**: only see routines, hooks, streams and runs, without their tool calls, logs or files, and no notifications
 
 A key limited this way can't open a shell any more, so give the remote a key of its own and keep yours for logging in, with a host of its own in `~/.ssh/config`:
 
@@ -76,7 +76,7 @@ autono runs homelab:daily-report          # its runs, asked of the remote
 autono routines logs homelab:daily-report
 ```
 
-Each is done by the remote, as if you'd typed it there; a run you start keeps going if your laptop sleeps. Adding, trusting, editing and deleting routines, hooks, watchers and plugins, sign-ins, settings and templates stay on the remote: do them in its own terminal (`ssh -t homelab`). The app shows them as unavailable on a remote's rows. A routine that isn't trusted there can't be resumed from here.
+Each is done by the remote, as if you'd typed it there; a run you start keeps going if your laptop sleeps. Adding, trusting, editing and deleting routines, hooks, streams and plugins, sign-ins, settings and templates stay on the remote: do them in its own terminal (`ssh -t homelab`). The app shows them as unavailable on a remote's rows. A routine that isn't trusted there can't be resumed from here.
 
 ## Its status
 A remote's problems are yours: one that's red makes your dot red, and one waiting for an acknowledgement makes it yellow. Its reasons are listed under its name, each opening what it's about.

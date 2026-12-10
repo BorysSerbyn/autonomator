@@ -18,7 +18,7 @@ import (
 type SetupStep struct {
 	Step     string   `json:"step" jsonschema:"enum=templates,enum=backend,enum=routine,enum=sign-in,enum=turn-on,enum=usage,enum=mcp,enum=app" desc:"Step is what it sets up."`
 	Subject  string   `json:"subject,omitempty" desc:"Subject is the server or routine it's about (routine, sign-in, turn-on)."`
-	Hook     bool     "json:\"hook,omitempty\" desc:\"Hook is true when Subject is a hook (a turn-on step): turning it on\\ntrusts it, and its watcher when that isn't trusted (`hooks trust`).\""
+	Hook     bool     "json:\"hook,omitempty\" desc:\"Hook is true when Subject is a hook (a turn-on step): turning it on\\ntrusts it, and its stream when that isn't trusted (`hooks trust`).\""
 	Title    string   `json:"title" desc:"Title names the step (\"Model backend\", \"Sign in to tracker\")."`
 	Done     bool     `json:"done"`
 	Optional bool     `json:"optional,omitempty" desc:"Optional steps don't keep setup from being done: installing templates,\nand resuming a trusted routine once another routine already runs on its\nschedule (a paused one may be paused on purpose)."`
@@ -115,9 +115,9 @@ func templatesStep(set *routines.Set, offered int) SetupStep {
 		Ask: "First, on its own: which of the templates' projects do you work on (name each one, even if there's " +
 			"only one)? Then, each template as its own choice: which should be installed as routines, of those of " +
 			"your projects and those for any project? Templates with the same name are alternatives. A hook comes " +
-			"with the watcher it listens to (withWatcher): it's one choice, installed together. None are picked by default.",
+			"with the stream it listens to (withStream): it's one choice, installed together. None are picked by default.",
 		Commands: []string{
-			product.Command + " templates list --json   # each template's project (none: for any project); offer only the ones of the projects they work on, and those with none, and only those with supportsBackend (the others need another llm.backend); a hook with withWatcher is one choice with its watcher, its params theirs together",
+			product.Command + " templates list --json   # each template's project (none: for any project); offer only the ones of the projects they work on, and those with none, and only those with supportsBackend (the others need another llm.backend); a hook with withStream is one choice with its stream, its params theirs together",
 			product.Command + " templates install <template> [--set <param>=<value>]...",
 		}}
 	if offered == 0 {

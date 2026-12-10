@@ -16,8 +16,8 @@ import (
 func newPermissionsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "permissions",
-		Short: "What the OS must allow before routines, hooks and watchers can work, and asking it for one",
-		Long: "Plugins, programs, program hooks and watchers declare the permissions they need (input-monitoring, " +
+		Short: "What the OS must allow before routines, hooks and streams can work, and asking it for one",
+		Long: "Plugins, programs, program hooks and streams declare the permissions they need (input-monitoring, " +
 			"notifications, …); a prompt needs those of the plugins it uses. The scheduler checks them with the OS on every " +
 			"pass, as the app (a check from a terminal would answer for the terminal), and records what it found; one that " +
 			"isn't granted keeps what needs it from running, saying so.",

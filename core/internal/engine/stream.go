@@ -1,0 +1,165 @@
+package engine
+
+import (
+	"fmt"
+	"os"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/signin"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
+	"github.com/BorysSerbyn/autonomator/core/internal/trust"
+)
+
+type stream struct{ w streams.Stream }
+
+func (w *stream) Name() string                 { return w.w.Name }
+func (w *stream) Path() string                 { return w.w.Path }
+func (w *stream) Description() string          { return w.w.Description }
+func (w *stream) Source() string               { return w.w.Source }
+func (w *stream) Settings() []settings.Setting { return w.w.Program.Settings() }
+func (w *stream) Store() *Store                { return streamStore }
+func (w *stream) secrets() []programs.Secret   { return w.w.Program.Secrets }
+func (w *stream) needs(*App) []need {
+	return needsOf(w.w.Program.Permissions, PermissionSource{SourceStream, w.w.Name})
+}
+
+func (w *stream) approval(*App) (trust.Approval, error) {
+	sum, err := programs.Checksum(w.w.Program.Executable)
+	if err != nil {
+		return trust.Approval{}, fmt.Errorf("its executable can't be read: %w", err)
+	}
+	tp := &trust.Program{Executable: sum, Description: programs.ChecksumText(w.w.Source)}
+	for _, s := range w.w.Program.Secrets {
+		tp.Secrets = append(tp.Secrets, s.Name)
+	}
+	for _, e := range w.w.Events {
+		if tp.Events == nil {
+			tp.Events = map[string]string{}
+		}
+		tp.Events[e.Type] = e.Label
+	}
+	return trust.Approval{Stream: tp, Permissions: w.w.Program.Permissions}, nil
+}
+
+func init() {
+	streamStore.load = folderLoad(streamStore, streams.In, func(Layout) func(streams.Stream) Item {
+		return func(w streams.Stream) Item { return &stream{w: w} }
+	})
+	streamStore.add = func(a *App, name, from string, replace bool) (string, error) {
+		w, err := a.AddStream(name, from, replace)
+		return w.Path, err
+	}
+}
+
+func StreamItem(w streams.Stream) Item { return &stream{w: w} }
+
+func (a *App) AddStream(name, from string, replace bool) (streams.Stream, error) {
+	raw, err := os.ReadFile(from)
+	if err != nil {
+		return streams.Stream{}, err
+	}
+	parsed, err := streams.Parse(name, string(raw))
+	if err != nil {
+		return streams.Stream{}, err
+	}
+	if err := a.secretNameFree(name, streamStore.Noun, parsed.Program.Secrets); err != nil {
+		return streams.Stream{}, err
+	}
+	return add(a, streamStore, streams.In(a.Layout.Streams()), name, from, replace, nil)
+}
+
+type StreamEvent struct {
+	Type  string   `json:"type"`
+	Label string   `json:"label" desc:"Label is what it means, in words (\"End key pressed\")."`
+	Hooks []string `json:"hooks" desc:"Hooks are the hooks that act on it: those listening for its type, and\nthose listening for every type."`
+}
+
+func StreamEvents(w streams.Stream, on []hooks.Hook) []StreamEvent {
+	out := make([]StreamEvent, 0, len(w.Events))
+	for _, e := range w.Events {
+		ev := StreamEvent{Type: e.Type, Label: e.Label, Hooks: []string{}}
+		for _, h := range on {
+			if h.On.Matches(e.Type) {
+				ev.Hooks = append(ev.Hooks, h.Name)
+			}
+		}
+		out = append(out, ev)
+	}
+	return out
+}
+
+func StreamHint(w streams.Stream) string {
+	if w.Declared() {
+		return ""
+	}
+	return "it doesn't declare the events it prints: list them under events in its " + streams.DescriptionFile +
+		" (like key.end: End key pressed), so hooks pick from them and say what each means"
+}
+
+func (a *App) Streams() ([]streams.Stream, []Broken, error) {
+	items, broken, err := a.group(GroupStreams)
+	var out []streams.Stream
+	for _, x := range as[*stream](items) {
+		out = append(out, x.w)
+	}
+	return out, broken, err
+}
+
+func (a *App) FindStream(name string) (streams.Stream, error) {
+	x, err := findAs[*stream](a, GroupStreams, name)
+	if err != nil {
+		return streams.Stream{}, err
+	}
+	return x.w, nil
+}
+
+func (a *App) StreamUntrusted(w streams.Stream) (string, error) {
+	why, _, err := a.untrusted(StreamItem(w), "changed since you trusted it: %s")
+	return why, err
+}
+
+func (a *App) StreamStates() map[string]*streams.StreamState {
+	st, err := streams.LoadState(a.Layout.StreamState())
+	if err != nil {
+		return nil
+	}
+	return st.Streams
+}
+
+func (a *App) streamInvocation(w streams.Stream) (programs.Invocation, error) {
+	trusted, _, err := a.TrustStore().Load()
+	if err != nil {
+		return programs.Invocation{}, err
+	}
+	sum, err := programs.Checksum(w.Program.Executable)
+	if err != nil {
+		return programs.Invocation{}, fmt.Errorf("its executable can't be read: %w", err)
+	}
+	if rec, ok := trusted.Routines[w.Name]; !ok || rec.Stream == nil || rec.Stream.Executable != sum {
+		return programs.Invocation{}, fmt.Errorf("its executable isn't the one you trusted: review it with `%s streams trust %s`", product.Command, w.Name)
+	}
+	vars := map[string]string{}
+	for _, s := range w.Program.Secrets {
+		v, stored, err := signin.Stored(a.Plugins.Secrets, ItemSecret(w.Program.Kind, w.Name, s))
+		switch {
+		case err != nil:
+			return programs.Invocation{}, fmt.Errorf("its secret %s can't be read: %w", s.Name, err)
+		case !stored:
+			return programs.Invocation{}, &mcp.NeedsReauthError{Server: w.Name, Cause: fmt.Errorf("its secret %s isn't stored", s.Name)}
+		}
+		vars[s.Env] = v
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return programs.Invocation{}, err
+	}
+	dir := a.Layout.StreamData(w.Name)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return programs.Invocation{}, err
+	}
+	return programs.Invocation{Executable: w.Program.Executable, Args: w.Program.Args, Dir: dir, Env: programs.Environment(home, vars)}, nil
+}

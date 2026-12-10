@@ -40,7 +40,7 @@ type Entry struct {
 	Trigger    string                `json:"trigger" desc:"Trigger is what started the run: \"schedule\", \"manual\", \"backfill\" (a\nroutine's catch-up, as of its occurrence's time) or (a hook's) \"event\"."`
 	TriggerID  string                `json:"triggerId,omitempty" desc:"TriggerID identifies the occurrence, e.g. \"schedule:2026-11-19T09:20:00\"."`
 	For        *time.Time            `json:"for,omitempty" desc:"For is the time the run is for: the time on its schedule, the occurrence a\ncatch-up ran, or the start of a manual run. Its inputs (today, since) follow it."`
-	Occurrence string                `json:"occurrence,omitempty" desc:"Occurrence is the one time it was due that the record is about: a\nroutine's For (occurrence.Key), a hook's event (<watcher>:<event ID>,\nits batch's latest). Records written before occurrences get it from\nFor (or StartedAt) and their events when read."`
+	Occurrence string                `json:"occurrence,omitempty" desc:"Occurrence is the one time it was due that the record is about: a\nroutine's For (occurrence.Key), a hook's event (<stream>:<event ID>,\nits batch's latest). Records written before occurrences get it from\nFor (or StartedAt) and their events when read."`
 	Dismissed  bool                  `json:"dismissed,omitempty" desc:"Dismissed is true, when it's shown, for a run whose occurrence I\ndismissed; never kept."`
 	SessionID  string                `json:"sessionId,omitempty" desc:"SessionID is the run's saved agent CLI session, if it kept one."`
 	Folder     string                `json:"folder,omitempty" desc:"Folder is the folder the run worked in (where its session resumes\nfrom), unless it was an empty temporary one."`
@@ -52,7 +52,7 @@ type Entry struct {
 	Result     *llm.Result           `json:"result,omitempty" desc:"Result is the agent's result, for an LLM routine's runs that got as\nfar as the model."`
 	Program    *programs.Execution   `json:"program,omitempty" desc:"Program is how a program's run went, for runs that got as far as\nstarting it."`
 	Hook       bool                  `json:"hook,omitempty" desc:"Hook is true for a hook's run."`
-	Events     []occurrence.Observed `json:"events,omitempty" desc:"Events are what a hook's run was for: the event (a batch: the events)\nits watcher printed, or the sample it was fired with."`
+	Events     []occurrence.Observed `json:"events,omitempty" desc:"Events are what a hook's run was for: the event (a batch: the events)\nits stream printed, or the sample it was fired with."`
 	Error      string                `json:"error,omitempty" desc:"Error is how records written before outcomes were recorded said a run failed."`
 }
 

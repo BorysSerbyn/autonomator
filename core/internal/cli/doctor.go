@@ -15,7 +15,7 @@ import (
 )
 
 type Finding struct {
-	Area       string `json:"area" jsonschema:"enum=scheduler,enum=remote,enum=secrets,enum=usage,enum=notifications,enum=routine,enum=hook,enum=run" desc:"Area is what it's about: scheduler, remote, secrets, usage, notifications, routine, hook or run."`
+	Area       string `json:"area" jsonschema:"enum=scheduler,enum=remote,enum=secrets,enum=usage,enum=notifications,enum=routine,enum=hook,enum=run,enum=data" desc:"Area is what it's about: scheduler, remote, secrets, usage, notifications, routine, hook, run or data (the data folder)."`
 	Subject    string `json:"subject"`
 	Problem    string `json:"problem"`
 	Fix        string `json:"fix,omitempty"`
@@ -38,7 +38,7 @@ func newDoctorCmd() *cobra.Command {
 			"running; each enabled routine loads, its settings resolve, its folder exists, it's trusted, its " +
 			"servers connect (signed in) and offer its tools, its model's provider is set up (the local " +
 			"server answers and has the model) or, for a program, its secrets are stored; and its last run didn't fail. Hooks that are on " +
-			"too: and their watchers are there, trusted and working. Each problem comes " +
+			"too: and their streams are there, trusted and working. Each problem comes " +
 			"with what fixes it. Fails if there are any. Notifications waiting for me to acknowledge them " +
 			"(health attention) are listed as warnings: they don't make it fail.",
 		Annotations: readOnly(),
@@ -119,6 +119,12 @@ func diagnose(cmd *cobra.Command, a *engine.App, now time.Time, local bool) []Fi
 				Fix:     "acknowledge it from its notification or Notifications in the app, or `" + product.Command + " notifications ack " + w.ID + "`",
 				Warning: true})
 		}
+	}
+
+	for _, left := range a.Layout.FormerPathsLeft() {
+		findings = append(findings, Finding{Area: "data", Subject: left.Former,
+			Problem: "is left from before streams: " + left.Kept + " was kept instead (it was there already, or saved more recently)",
+			Fix:     "check that " + left.Kept + " is what you want, then delete " + left.Former, Warning: true})
 	}
 
 	for _, p := range a.SecretsProblems() {

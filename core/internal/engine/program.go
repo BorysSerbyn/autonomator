@@ -75,7 +75,7 @@ func (p *program) problems(*App) []problem.Problem { return nil }
 
 func (p *program) check(_ context.Context, a *App, rd *Readiness) {
 	for _, s := range p.p.Secrets {
-		switch _, stored, err := signin.Stored(a.Plugins.Secrets, itemSecret(p.p.Kind, p.p.Name, s)); {
+		switch _, stored, err := signin.Stored(a.Plugins.Secrets, ItemSecret(p.p.Kind, p.p.Name, s)); {
 		case err != nil:
 			rd.Problems = append(rd.Problems, problem.Problem{Text: fmt.Sprintf("its secret %s can't be read: %v", s.Name, err)})
 		case !stored:
@@ -126,7 +126,7 @@ func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, e
 		programs.RunIDEnv:   rc.id,
 	}
 	for _, s := range p.p.Secrets {
-		v, stored, err := signin.Stored(a.Plugins.Secrets, itemSecret(p.p.Kind, p.p.Name, s))
+		v, stored, err := signin.Stored(a.Plugins.Secrets, ItemSecret(p.p.Kind, p.p.Name, s))
 		switch {
 		case err != nil:
 			return res, fmt.Errorf("its secret %s can't be read: %w", s.Name, err)
@@ -222,7 +222,8 @@ func (p *program) notify(a *App, rc runContext, lines []string) (notified, probl
 }
 
 func eventFile(ev occurrence.Observed) (string, error) {
-	b, err := json.Marshal(ev.Map())
+	m := ev.Map()
+	b, err := json.Marshal(m)
 	if err != nil {
 		return "", err
 	}

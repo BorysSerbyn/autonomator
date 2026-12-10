@@ -294,6 +294,7 @@ func (c *Client) Do(ctx context.Context, command string, args map[string]any) (R
 		delete(c.pending, id)
 		c.mu.Unlock()
 	}
+	command, args = understood(command, args)
 	if err := c.conn.Send(Request{ID: id, Command: command, Args: args}); err != nil {
 		forget()
 		return Response{}, fmt.Errorf("%w: %w", ErrUnreachable, err)

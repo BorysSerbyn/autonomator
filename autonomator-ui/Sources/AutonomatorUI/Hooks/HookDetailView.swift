@@ -3,7 +3,7 @@ import SwiftUI
 
 struct HookDetailView: View {
     @ObservedObject var model: HookModel
-    let openWatcher: (String) -> Void
+    let openStream: (String) -> Void
     @State private var confirmingDelete = false
     @State private var firing = false
 
@@ -52,7 +52,7 @@ struct HookDetailView: View {
                 .frame(maxWidth: 420)
                 .frame(maxWidth: .infinity)
                 switch model.tab {
-                case .overview: HookOverview(model: model, openWatcher: openWatcher)
+                case .overview: HookOverview(model: model, openStream: openStream)
                 case .runs: RoutineRunsView(model: model)
                 case .memories: RoutineMemoriesView(model: model)
                 case .settings: HookSettingsView(model: model)
@@ -105,15 +105,15 @@ struct HookDetailView: View {
             }
             .offered(
                 model.can("fire") || model.can("fire-dry-run"), on: model.detail,
-                help: "Fire with a sample event: run it now, as a dry run or for real, as its watcher's event would")
+                help: "Fire with a sample event: run it now, as a dry run or for real, as its stream's event would")
         }
         if model.resolvable {
             ResolveButton(resolve: model.resolve)
         }
         if let detail = model.detail {
             StateToggle(
-                row: detail, pending: model.pending, turnOnTitle: TurnOn.title(trusted: detail.trustedWithWatcher),
-                turnOnHelp: detail.trustedWithWatcher
+                row: detail, pending: model.pending, turnOnTitle: TurnOn.title(trusted: detail.trustedWithStream),
+                turnOnHelp: detail.trustedWithStream
                     ? "Turn it on again: it runs on its events"
                     : "Review what it does and what tells it, then turn it on",
                 pauseHelp: "Turn it off: it no longer runs on its events",
@@ -150,7 +150,7 @@ struct FireSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Fire \(model.name) with a sample event").font(.headline)
             Text(
-                "One event as its watcher would print it: an id, a type, and optionally at and data. It runs whatever its staleness and rate."
+                "One event as its stream would print it: an id, a type, and optionally at and data. It runs whatever its staleness and rate."
             )
             .font(.subheadline)
             .foregroundStyle(.secondary)
@@ -219,13 +219,13 @@ struct FireSheet: View {
 
 struct HookOverview: View {
     @ObservedObject var model: HookModel
-    let openWatcher: (String) -> Void
+    let openStream: (String) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             SettingsCard { status }
             if let detail = model.detail {
-                SettingsCard { HookTrigger(detail: detail, openWatcher: openWatcher) }
+                SettingsCard { HookTrigger(detail: detail, openStream: openStream) }
                 SettingsCard { HookAccess(model: model, detail: detail) }
                 PermissionsCard(permissions: detail.permissions ?? [], granter: model.granter)
             }
@@ -270,7 +270,7 @@ struct HookOverview: View {
 
 struct HookTrigger: View {
     let detail: HookDetail
-    let openWatcher: (String) -> Void
+    let openStream: (String) -> Void
     @State private var open = false
 
     private func toggle() { withAnimation { open.toggle() } }
@@ -283,35 +283,35 @@ struct HookTrigger: View {
                 Text(detail.on.text).font(.subheadline).foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
-            if let watcher = detail.watcher {
-                if !watcher.enabled { Tag(text: "\(watcher.name) paused") }
-                if let error = watcher.error, !error.isEmpty { Tag(text: "\(watcher.name) failing", tint: .red) }
+            if let stream = detail.stream {
+                if !stream.enabled { Tag(text: "\(stream.name) paused") }
+                if let error = stream.error, !error.isEmpty { Tag(text: "\(stream.name) failing", tint: .red) }
             } else {
-                Tag(text: "No watcher \(detail.on.watcher)", tint: .red)
+                Tag(text: "No stream \(detail.on.stream)", tint: .red)
             }
         }
-        if let watcher = detail.watcher, let error = watcher.error, !error.isEmpty {
-            InfoRow(label: "Watcher") {
+        if let stream = detail.stream, let error = stream.error, !error.isEmpty {
+            InfoRow(label: "Stream") {
                 RowError(message: error)
-                if let at = watcher.errorAt {
+                if let at = stream.errorAt {
                     Text("Since \(Formats.when(at))").font(.subheadline).foregroundStyle(.secondary)
                 }
             }
         }
         if open {
             Divider().padding(.leading, SettingsMetrics.rowInset)
-            InfoRow(label: "Watcher") {
-                if let watcher = detail.watcher {
+            InfoRow(label: "Stream") {
+                if let stream = detail.stream {
                     HStack(spacing: 6) {
-                        Button(watcher.name) { openWatcher(watcher.name) }
+                        Button(stream.name) { openStream(stream.name) }
                             .buttonStyle(.link)
-                            .help("Open \(watcher.name)")
-                        WatcherTags(trusted: watcher.trusted, enabled: watcher.enabled, error: watcher.error)
+                            .help("Open \(stream.name)")
+                        StreamTags(trusted: stream.trusted, enabled: stream.enabled, error: stream.error)
                     }
-                    Text(watcher.modeText).font(.subheadline).foregroundStyle(.secondary)
+                    Text(stream.modeText).font(.subheadline).foregroundStyle(.secondary)
                 } else {
-                    Text(detail.on.watcher).font(.callout.monospaced())
-                    Text("There's no watcher by that name.").font(.subheadline).foregroundStyle(.red)
+                    Text(detail.on.stream).font(.callout.monospaced())
+                    Text("There's no stream by that name.").font(.subheadline).foregroundStyle(.red)
                 }
             }
             InfoRow(label: "Events") {
@@ -331,7 +331,7 @@ struct HookTrigger: View {
     }
 }
 
-struct WatcherTags: View {
+struct StreamTags: View {
     let trusted: Bool
     let enabled: Bool
     let error: String?

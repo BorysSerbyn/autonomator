@@ -118,16 +118,16 @@ type SetupStep struct {
 }
 
 type TemplateInfo struct {
-	ID          string           `json:"id"`
-	Name        string           `json:"name"`
-	Description string           `json:"description,omitempty"`
-	Project     string           `json:"project,omitempty"`
-	Installed   bool             `json:"installed"`
-	Params      []Param          `json:"params,omitempty"`
-	WithWatcher *TemplateWatcher `json:"withWatcher,omitempty"`
+	ID          string          `json:"id"`
+	Name        string          `json:"name"`
+	Description string          `json:"description,omitempty"`
+	Project     string          `json:"project,omitempty"`
+	Installed   bool            `json:"installed"`
+	Params      []Param         `json:"params,omitempty"`
+	WithStream  *TemplateStream `json:"withStream,omitempty"`
 }
 
-type TemplateWatcher struct {
+type TemplateStream struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
 	Installed bool   `json:"installed"`
@@ -165,7 +165,7 @@ type TrustOutput struct {
 	ToolsError  string           `json:"toolsError,omitempty"`
 	Hook        bool             `json:"hook,omitempty"`
 	Trigger     *Trigger         `json:"trigger,omitempty"`
-	Watcher     *WatcherTrust    `json:"watcher,omitempty"`
+	Stream      *StreamTrust     `json:"stream,omitempty"`
 	Warnings    []string         `json:"warnings,omitempty"`
 	SignIns     []SignInNeed     `json:"signIns,omitempty"`
 	Permissions []PermissionNeed `json:"permissions,omitempty"`
@@ -185,20 +185,20 @@ type PermissionSource struct {
 	Name string `json:"name"`
 }
 
-func (t TrustOutput) NeedsTrust() bool { return !t.Trusted || t.WatcherToTrust() != nil }
+func (t TrustOutput) NeedsTrust() bool { return !t.Trusted || t.StreamToTrust() != nil }
 
-func (t TrustOutput) WatcherToTrust() *WatcherTrust {
-	if t.Watcher == nil || t.Watcher.Trusted || t.Watcher.Program == nil {
+func (t TrustOutput) StreamToTrust() *StreamTrust {
+	if t.Stream == nil || t.Stream.Trusted || t.Stream.Program == nil {
 		return nil
 	}
-	return t.Watcher
+	return t.Stream
 }
 
-func (t TrustOutput) MissingWatcher() *WatcherTrust {
-	if t.Watcher == nil || t.Watcher.Trusted || t.Watcher.Program != nil {
+func (t TrustOutput) MissingStream() *StreamTrust {
+	if t.Stream == nil || t.Stream.Trusted || t.Stream.Program != nil {
 		return nil
 	}
-	return t.Watcher
+	return t.Stream
 }
 
 func (t TrustOutput) ConfirmTitle() string {
@@ -209,20 +209,20 @@ func (t TrustOutput) ConfirmTitle() string {
 }
 
 type Trigger struct {
-	Watcher string `json:"watcher"`
-	Type    string `json:"type,omitempty"`
-	Batch   bool   `json:"batch,omitempty"`
+	Stream string `json:"stream"`
+	Type   string `json:"type,omitempty"`
+	Batch  bool   `json:"batch,omitempty"`
 }
 
-type WatcherTrust struct {
-	Name        string         `json:"name"`
-	Trusted     bool           `json:"trusted"`
-	Untrusted   string         `json:"untrusted,omitempty"`
-	Description string         `json:"description,omitempty"`
-	Mode        string         `json:"mode,omitempty"`
-	Program     *ProgramInfo   `json:"program,omitempty"`
-	Events      []WatcherEvent `json:"events,omitempty"`
-	Changes     []string       `json:"changes,omitempty"`
+type StreamTrust struct {
+	Name        string        `json:"name"`
+	Trusted     bool          `json:"trusted"`
+	Untrusted   string        `json:"untrusted,omitempty"`
+	Description string        `json:"description,omitempty"`
+	Mode        string        `json:"mode,omitempty"`
+	Program     *ProgramInfo  `json:"program,omitempty"`
+	Events      []StreamEvent `json:"events,omitempty"`
+	Changes     []string      `json:"changes,omitempty"`
 }
 
 type Surface struct {

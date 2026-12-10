@@ -33,23 +33,28 @@
     },
     "on": {
       "properties": {
-        "watcher": {
+        "stream": {
           "type": "string"
+        },
+        "watcher": {
+          "type": "string",
+          "description": "Watcher is Stream under its former name, for apps from before streams;\na hook's file may still give it instead of stream."
         },
         "type": {
           "type": "string"
         },
         "label": {
           "type": "string",
-          "description": "Label is what its type means, as its watcher declares it (\"End key\npressed\"): set by the app from the watcher, never written in a hook's\nfile. Absent when it has no type, or its watcher declares none."
+          "description": "Label is what its type means, as its stream declares it (\"End key\npressed\"): set by the app from the stream, never written in a hook's\nfile. Absent when it has no type, or its stream declares none."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
+        "stream",
         "watcher"
       ],
-      "description": "On is what it acts on: a watcher's events, of one type (or every\ntype), with the type's label as its watcher declares it."
+      "description": "On is what it acts on: a stream's events, of one type (or every\ntype), with the type's label as its stream declares it."
     },
     "batch": {
       "type": "boolean",
@@ -121,11 +126,11 @@
     },
     "turnOn": {
       "type": "boolean",
-      "description": "TurnOn is true while turning it on (`hooks trust \u003chook\u003e --yes\n--resume`) has something to do: it's off, or it or its watcher isn't\ntrusted. Frontends offer Turn On… while it is."
+      "description": "TurnOn is true while turning it on (`hooks trust \u003chook\u003e --yes\n--resume`) has something to do: it's off, or it or its stream isn't\ntrusted. Frontends offer Turn On… while it is."
     },
     "problem": {
       "type": "string",
-      "description": "Problem is why it can't run while it's on (its watcher missing,\nuntrusted or failing, ...); empty when it can."
+      "description": "Problem is why it can't run while it's on (its stream missing,\nuntrusted or failing, ...); empty when it can."
     },
     "servers": {
       "items": {
@@ -346,7 +351,7 @@
                     "plugin",
                     "program",
                     "hook",
-                    "watcher"
+                    "stream"
                   ]
                 },
                 "name": {
@@ -359,7 +364,7 @@
                 "kind",
                 "name"
               ],
-              "description": "PermissionSource is what declares a permission something needs: a plugin it uses, its own program (a program's, a program hook's) or its watcher."
+              "description": "PermissionSource is what declares a permission something needs: a plugin it uses, its own program (a program's, a program hook's) or its stream."
             },
             "type": "array"
           },
@@ -382,13 +387,13 @@
         "description": "PermissionNeed is a permission something needs, what declares it, and what the scheduler last found."
       },
       "type": "array",
-      "description": "Permissions are what the OS must allow it before it can work: its\naction's (an LLM hook's plugins', a program hook's own) and its\nwatcher's, with what declares each and what the scheduler last found;\nabsent when none."
+      "description": "Permissions are what the OS must allow it before it can work: its\naction's (an LLM hook's plugins', a program hook's own) and its\nstream's, with what declares each and what the scheduler last found;\nabsent when none."
     },
     "source": {
       "type": "string",
       "description": "Source is its file as written."
     },
-    "watcher": {
+    "stream": {
       "properties": {
         "name": {
           "type": "string"
@@ -414,13 +419,13 @@
           "type": "string",
           "enum": [
             "poll",
-            "stream"
+            "live"
           ],
-          "description": "Mode is poll (run every interval) or stream (one long-lived process)."
+          "description": "Mode is poll (run every interval: a discrete stream) or live (one\nlong-lived process that prints events as they happen)."
         },
         "interval": {
           "type": "string",
-          "description": "Interval and Timeout are a poll watcher's: how often it runs, and how\nlong one poll may take."
+          "description": "Interval and Timeout are a poll stream's: how often it runs, and how\nlong one poll may take."
         },
         "timeout": {
           "type": "string"
@@ -483,7 +488,7 @@
         "lastPollAt": {
           "type": "string",
           "format": "date-time",
-          "description": "LastPollAt is when a poll last worked; StartedAt when its stream last\nstarted; LastEventAt when it last printed a new event."
+          "description": "LastPollAt is when a poll last worked; StartedAt when a live stream\nlast started; LastEventAt when it last printed a new event."
         },
         "startedAt": {
           "type": "string",
@@ -495,7 +500,7 @@
         },
         "error": {
           "type": "string",
-          "description": "Error is why its last poll failed or its stream last ended early\n(cleared once it works again, or a permission it needs changes), and\nErrorAt when."
+          "description": "Error is why its last poll failed or a live stream last ended early\n(cleared once it works again, or a permission it needs changes), and\nErrorAt when."
         },
         "errorAt": {
           "type": "string",
@@ -531,7 +536,7 @@
                         "plugin",
                         "program",
                         "hook",
-                        "watcher"
+                        "stream"
                       ]
                     },
                     "name": {
@@ -544,7 +549,7 @@
                     "kind",
                     "name"
                   ],
-                  "description": "PermissionSource is what declares a permission something needs: a plugin it uses, its own program (a program's, a program hook's) or its watcher."
+                  "description": "PermissionSource is what declares a permission something needs: a plugin it uses, its own program (a program's, a program hook's) or its stream."
                 },
                 "type": "array"
               },
@@ -581,7 +586,7 @@
             ]
           },
           "type": "array",
-          "description": "Actions are what this core takes on it now (sign-in: `auth login \u003cname\u003e --kind watcher`)."
+          "description": "Actions are what this core takes on it now (sign-in: `auth login \u003cname\u003e --kind stream`)."
         },
         "events": {
           "items": {
@@ -608,7 +613,7 @@
               "label",
               "hooks"
             ],
-            "description": "WatcherEvent is an event a watcher declares, with the hooks that act on it."
+            "description": "StreamEvent is an event a stream declares, with the hooks that act on it."
           },
           "type": "array",
           "description": "Events are the events it declares it prints, in its file's order,\neach with its label and the hooks that act on it. Absent when it\ndeclares none: it may print any type (Hint says so)."
@@ -631,14 +636,14 @@
         "trusted",
         "hooks"
       ],
-      "description": "Watcher is the watcher it listens to (absent when there's none by\nthat name)."
+      "description": "Stream is the stream it listens to (absent when there's none by\nthat name)."
     },
     "gapList": {
       "items": {
         "properties": {
           "occurrence": {
             "type": "string",
-            "description": "Occurrence identifies it: a routine's time (RFC 3339), a hook's event\n(\u003cwatcher\u003e:\u003cevent ID\u003e)."
+            "description": "Occurrence identifies it: a routine's time (RFC 3339), a hook's event\n(\u003cstream\u003e:\u003cevent ID\u003e)."
           },
           "at": {
             "type": "string",
@@ -700,5 +705,5 @@
     "source"
   ],
   "title": "autono hooks show --json",
-  "description": "HookDetail is `hooks show --json`: a hook with its file's source and its watcher."
+  "description": "HookDetail is `hooks show --json`: a hook with its file's source and its stream."
 }

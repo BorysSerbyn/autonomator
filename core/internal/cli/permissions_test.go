@@ -11,20 +11,20 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
-	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 func TestPermissionsInTheCLI(t *testing.T) {
 	a, _ := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
-	watcher := hookFiles(t, watchers.DescriptionFile, "executable: ./watch\nmode: stream\npermissions: [input-monitoring]\n", "watch", "sleep 60\n")
-	program := hookFiles(t, hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {watcher: perm-keys}\npermissions: [accessibility]\n", "act", "cat\n")
-	cliJSON[WatcherChange](t, cfg, "watchers", "add", "perm-keys", "--from", watcher)
+	stream := hookFiles(t, streams.DescriptionFile, "executable: ./watch\nmode: live\npermissions: [input-monitoring]\n", "watch", "sleep 60\n")
+	program := hookFiles(t, hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: perm-keys}\npermissions: [accessibility]\n", "act", "cat\n")
+	cliJSON[StreamChange](t, cfg, "streams", "add", "perm-keys", "--from", stream)
 	cliJSON[HookChange](t, cfg, "hooks", "add", "perm-click", "--from", program)
 
 	review := cliJSON[TrustOutput](t, cfg, "hooks", "trust", "perm-click", "--check")
 	if len(review.Permissions) != 2 || review.Permissions[0].Permission != "input-monitoring" ||
-		review.Permissions[0].By[0] != (engine.PermissionSource{Kind: "watcher", Name: "perm-keys"}) ||
+		review.Permissions[0].By[0] != (engine.PermissionSource{Kind: "stream", Name: "perm-keys"}) ||
 		review.Permissions[1].Permission != "accessibility" || review.Permissions[1].State != permissions.NotChecked {
 		t.Fatalf("the review's permissions: %+v", review.Permissions)
 	}
@@ -32,8 +32,8 @@ func TestPermissionsInTheCLI(t *testing.T) {
 		!strings.Contains(out, "Input Monitoring") || !strings.Contains(out, "not checked yet") {
 		t.Fatalf("the review in words: %s", out)
 	}
-	if w := cliJSON[WatcherTrustOutput](t, cfg, "watchers", "trust", "perm-keys", "--check"); len(w.Permissions) != 1 {
-		t.Fatalf("a watcher's review: %+v", w.Permissions)
+	if w := cliJSON[StreamTrustOutput](t, cfg, "streams", "trust", "perm-keys", "--check"); len(w.Permissions) != 1 {
+		t.Fatalf("a stream's review: %+v", w.Permissions)
 	}
 
 	if err := permissions.Update(a.Layout.Permissions(), func(s *permissions.State) {
@@ -47,7 +47,7 @@ func TestPermissionsInTheCLI(t *testing.T) {
 		t.Fatalf("turned on: %+v", on.Permissions)
 	}
 	if out, err := cli(t, cfg, "doctor", "--json"); err == nil || !strings.Contains(out, `"permission": "input-monitoring"`) ||
-		!strings.Contains(out, "its watcher perm-keys needs the Input Monitoring permission") {
+		!strings.Contains(out, "its stream perm-keys needs the Input Monitoring permission") {
 		t.Fatalf("doctor: %v %s", err, out)
 	}
 	if hl := cliJSON[[]HookInfo](t, cfg, "hooks", "list"); len(hl) != 1 || !strings.Contains(hl[0].Problem, "Input Monitoring") || len(hl[0].Permissions) != 2 {
@@ -59,7 +59,7 @@ func TestPermissionsInTheCLI(t *testing.T) {
 		t.Fatalf("the list: %+v", list)
 	}
 	im := list.Permissions[0]
-	if im.Permission != "input-monitoring" || len(im.NeededBy) != 2 || im.NeededBy[0].Kind != "hook" || im.NeededBy[1].Kind != "watcher" {
+	if im.Permission != "input-monitoring" || len(im.NeededBy) != 2 || im.NeededBy[0].Kind != "hook" || im.NeededBy[1].Kind != "stream" {
 		t.Fatalf("what needs input monitoring: %+v", im)
 	}
 	if all := cliJSON[engine.PermissionReport](t, cfg, "permissions", "list", "--all"); len(all.Permissions) != len(permissions.All) {

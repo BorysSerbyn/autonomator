@@ -14,7 +14,7 @@ autono settings reset llm.backend         # back to the default
 ## App-wide
 | Setting | Default | |
 |---|---|---|
-| `llm.backend` | `api` | What runs your routines: `claude-code`, Claude Code on your Claude subscription (recommended); `api`, a model API with your key, Anthropic's (paid per token) or any OpenAI-compatible one, hosted or your own such as Ollama (experimental, untested); `codex`, OpenAI's Codex CLI (experimental, untested); `none`, no model, for a machine that only runs programs, program hooks and watchers. See [[Guides/Plugins and sign-ins#Model backend\|Model backend]] |
+| `llm.backend` | `api` | What runs your routines: `claude-code`, Claude Code on your Claude subscription (recommended); `api`, a model API with your key, Anthropic's (paid per token) or any OpenAI-compatible one, hosted or your own such as Ollama (experimental, untested); `codex`, OpenAI's Codex CLI (experimental, untested); `none`, no model, for a machine that only runs programs, program hooks and streams. See [[Guides/Plugins and sign-ins#Model backend\|Model backend]] |
 | `llm.api.url` | `https://api.anthropic.com` | With `api`: the model API. Anthropic's speaks its own protocol; any other URL, OpenAI's (e.g. Ollama's `http://localhost:11434/v1`). See [[Guides/Plugins and sign-ins#A model API\|A model API]] |
 | `llm.api.model` | | With `api`: the model routines run on, its name on the API (e.g. `qwen3:8b`); a routine naming `anthropic/<model>` on Anthropic's API, or `openai/<model>` on another, keeps its own. Empty: each routine's own |
 | `llm.api.keep-alive` | `1m` | With `api` on an OpenAI-compatible server: how long it keeps the model loaded after the last request from anyone (Ollama; other servers ignore it). `0` unloads after each request; empty leaves the server's own (Ollama: 5 minutes) |
@@ -23,7 +23,7 @@ autono settings reset llm.backend         # back to the default
 | `history.retention-days` | `90` | How long run history and logs are kept |
 | `notifications.max-kept` | `200` | How many of the app's notifications are kept, the newest (at least 50); ones waiting for you to acknowledge them are kept besides |
 | `notifications.retention-days` | `30` | How long the app's notifications are kept; ones waiting for you to acknowledge them are kept until you do |
-| `runs.failure-notifications` | `true` | The app's own notification when a routine, hook or watcher turns red |
+| `runs.failure-notifications` | `true` | The app's own notification when a routine, hook or stream turns red |
 | `plugins.open-apps` | `true` | Keep open the apps plugins need (iMCP, say): the scheduler opens one in the background while a routine or hook that's on uses it. Off, setup says when one isn't running |
 | `memories.max-chars` | `4000` | How much each memories file may hold |
 | `update.auto` | `true` | Install new releases by themselves, as soon as no routine or hook is running (also the switch in **Updates**); see [[Guides/Getting started#Update\|Update]] |

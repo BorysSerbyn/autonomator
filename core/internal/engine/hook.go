@@ -19,8 +19,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
-	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
 type action interface {
@@ -200,7 +200,7 @@ func (a *App) HooksOn() map[string][]hooks.Hook {
 	out := map[string][]hooks.Hook{}
 	for _, x := range all {
 		if t := x.trigger.approval(); t != nil {
-			out[t.Watcher] = append(out[t.Watcher], hooks.Hook{Name: x.Name(), On: hooks.On{Watcher: t.Watcher, Type: t.Type}, Batch: t.Batch})
+			out[t.Stream] = append(out[t.Stream], hooks.Hook{Name: x.Name(), On: hooks.On{Stream: t.Stream, Type: t.Type}, Batch: t.Batch})
 		}
 	}
 	return out
@@ -211,51 +211,51 @@ func (a *App) LabeledOn(on hooks.On) hooks.On {
 	if on.Type == "" {
 		return on
 	}
-	if w, err := a.FindWatcher(on.Watcher); err == nil {
+	if w, err := a.FindStream(on.Stream); err == nil {
 		on.Label, _ = w.Label(on.Type)
 	}
 	return on
 }
 
 func (a *App) CheckOn(on hooks.On) error {
-	w, err := a.FindWatcher(on.Watcher)
+	w, err := a.FindStream(on.Stream)
 	if err != nil || on.Type == "" || w.Declares(on.Type) {
 		return nil
 	}
-	return fmt.Errorf("on.type %s isn't one of the events the watcher %s prints: it declares %s", on.Type, on.Watcher, declaredText(w))
+	return fmt.Errorf("on.type %s isn't one of the events the stream %s prints: it declares %s", on.Type, on.Stream, declaredText(w))
 }
 
 func (a *App) listening(h hooks.Hook, failing bool) []problem.Problem {
-	w := h.On.Watcher
-	found, err := a.FindWatcher(w)
+	w := h.On.Stream
+	found, err := a.FindStream(w)
 	var broken Broken
 	switch {
 	case err == nil:
-	case !watcherStore.Exists(a.Layout, w):
-		return []problem.Problem{{Text: "it listens to " + w + ", which isn't a watcher",
-			Fix: product.Command + " watchers add " + w + " --from <folder>/" + watchers.DescriptionFile}}
+	case !streamStore.Exists(a.Layout, w):
+		return []problem.Problem{{Text: "it listens to " + w + ", which isn't a stream",
+			Fix: product.Command + " streams add " + w + " --from <folder>/" + streams.DescriptionFile}}
 	case errors.As(err, &broken):
-		return []problem.Problem{{Text: fmt.Sprintf("its watcher %s doesn't load: %v", w, broken.Err)}}
+		return []problem.Problem{{Text: fmt.Sprintf("its stream %s doesn't load: %v", w, broken.Err)}}
 	default:
 		return []problem.Problem{{Text: err.Error()}}
 	}
 	if err := a.CheckOn(h.On); err != nil {
-		return []problem.Problem{{Text: fmt.Sprintf("it listens for %s, which its watcher %s doesn't print (it declares %s)", h.On.Type, w, declaredText(found)),
+		return []problem.Problem{{Text: fmt.Sprintf("it listens for %s, which its stream %s doesn't print (it declares %s)", h.On.Type, w, declaredText(found)),
 			Fix: "edit on.type in its file to one of them and `" + product.Command + " hooks update " + h.Name + " --from <file>`"}}
 	}
-	why, err := a.WatcherUntrusted(found)
+	why, err := a.StreamUntrusted(found)
 	switch {
 	case err != nil:
 		return []problem.Problem{{Text: err.Error()}}
 	case why != "":
-		return []problem.Problem{{Text: "its watcher " + w + " isn't trusted (" + why + ")", Watcher: w, Trust: true,
-			Fix: product.Command + " hooks trust " + h.Name + " (it trusts its watcher too)"}}
+		return []problem.Problem{{Text: "its stream " + w + " isn't trusted (" + why + ")", Stream: w, Trust: true,
+			Fix: product.Command + " hooks trust " + h.Name + " (it trusts its stream too)"}}
 	}
-	if on, err := a.Enabled(WatcherItem(found)); err == nil && !on {
-		return []problem.Problem{{Text: "its watcher " + w + " is paused", Watcher: w, Fix: product.Command + " watchers resume " + w}}
+	if on, err := a.Enabled(StreamItem(found)); err == nil && !on {
+		return []problem.Problem{{Text: "its stream " + w + " is paused", Stream: w, Fix: product.Command + " streams resume " + w}}
 	}
-	if ws := a.WatcherStates()[w]; failing && ws != nil && ws.Error != "" {
-		return []problem.Problem{{Text: "its watcher " + w + " is failing: " + ws.Error, Watcher: w}}
+	if ws := a.StreamStates()[w]; failing && ws != nil && ws.Error != "" {
+		return []problem.Problem{{Text: "its stream " + w + " is failing: " + ws.Error, Stream: w}}
 	}
 	return nil
 }
@@ -299,7 +299,7 @@ func (a *App) AddHook(name, from string, replace bool) (hooks.Hook, error) {
 	return add(a, hookStore, hooks.In(a.Layout.Hooks()), name, from, replace, parsed.Settings())
 }
 
-func declaredText(w watchers.Watcher) string {
+func declaredText(w streams.Stream) string {
 	parts := make([]string, len(w.Events))
 	for i, e := range w.Events {
 		parts[i] = e.Type + " (" + e.Label + ")"

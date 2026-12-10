@@ -3,6 +3,8 @@ package runstatus
 import (
 	"fmt"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/former"
 )
 
 const SchemaVersion = 2
@@ -45,7 +47,7 @@ func GapCount(n int) string {
 }
 
 type Gap struct {
-	Occurrence string    `json:"occurrence" desc:"Occurrence identifies it: a routine's time (RFC 3339), a hook's event\n(<watcher>:<event ID>)."`
+	Occurrence string    `json:"occurrence" desc:"Occurrence identifies it: a routine's time (RFC 3339), a hook's event\n(<stream>:<event ID>)."`
 	At         time.Time `json:"at" desc:"At is when it was due: its time, or the event's."`
 	Trigger    string    `json:"trigger" jsonschema:"enum=schedule,enum=backfill,enum=event" desc:"Trigger is where it comes from: schedule, backfill, or (a hook's)\nevent."`
 	Outcome    Outcome   `json:"outcome,omitempty" jsonschema:"enum=missed,enum=failed,enum=needs-reauth,enum=skipped,enum=stopped" desc:"Outcome and Reason are its latest record's; with none, missed \"not\nrun\" (on its schedule) or no outcome, \"not run yet\" (backfilled)."`
@@ -105,7 +107,7 @@ type Remote struct {
 type Reason struct {
 	Routine     string `json:"routine,omitempty" desc:"Routine it's about; empty for the scheduler itself."`
 	Hook        bool   `json:"hook,omitempty" desc:"Hook is true when Routine names a hook, not a routine."`
-	Watcher     string `json:"watcher,omitempty" desc:"Watcher is the watcher it's about, when what's wrong is a watcher's\n(failing, untrusted, paused, a permission it needs): one reason for\nit, naming the hooks that listen to it, and Routine is empty."`
+	Stream      string `json:"stream,omitempty" desc:"Stream is the stream it's about, when what's wrong is a stream's\n(failing, untrusted, paused, a permission it needs): one reason for\nit, naming the hooks that listen to it, and Routine is empty."`
 	Text        string `json:"text" desc:"Text is a short headline (\"standup failed\"); Detail the full story (the\nrun's reason), for frontends to show on demand."`
 	Detail      string `json:"detail,omitempty"`
 	Run         string "json:\"run,omitempty\" desc:\"Run is the run it's about (a history ID, as `runs show` takes), if any.\""
@@ -116,27 +118,37 @@ type Reason struct {
 	Remote      string `json:"remote,omitempty"`
 }
 
+func (r *Reason) UnmarshalJSON(b []byte) error {
+	type plain Reason
+	return former.Unmarshal(b, (*plain)(r))
+}
+
+func (r *Routine) UnmarshalJSON(b []byte) error {
+	type plain Routine
+	return former.Unmarshal(b, (*plain)(r))
+}
+
 type Waiting struct {
 	ID    string "json:\"id\" desc:\"ID is the notification's (`notifications ack <id>`).\""
 	Title string `json:"title"`
 }
 
 type Routine struct {
-	Name           string      `json:"name"`
-	Enabled        bool        `json:"enabled"`
-	Problem        string      `json:"problem,omitempty" desc:"Problem says why the routine can't be scheduled (e.g. its file doesn't\nparse). It's current state, cleared as soon as the routine is fixed. A\nhook's ends with what's wrong with its watcher, when something is:\n\"its watcher \" and WatcherProblem."`
-	Watcher        string      `json:"watcher,omitempty" desc:"Watcher is the watcher a hook listens to, and WatcherProblem what's\nwrong with it that keeps the hook from hearing its events (failing,\nuntrusted, paused, a permission it needs), said about the watcher\n(\"keys is failing: …\"): the same for every hook on it, so it's one\nreason, about the watcher, not one per hook."`
-	WatcherProblem string      `json:"watcherProblem,omitempty"`
-	TurnOn         bool        `json:"turnOn,omitempty" desc:"TurnOn is true when all that keeps it from running is that it, or its\nwatcher, isn't trusted: turning it on fixes it, setup lists it, and\nit's no reason of its own (setup's reason covers it)."`
-	HealthResetAt  *time.Time  `json:"healthResetAt,omitempty" desc:"HealthResetAt is when the scheduler last found that a permission it\nneeds changed (its state, or which ones it needs): a run that started\nbefore then no longer counts toward its health, which is none until it\nruns again. Its runs stay in history as they were."`
-	NextRunAt      *time.Time  `json:"nextRunAt,omitempty" desc:"NextRunAt is the next occurrence the scheduler will handle (enabled, scheduled\nroutines only). The scheduler moves it forward as soon as it picks an occurrence\nup, so one more than SchedulerGrace in the past means it didn't."`
-	LastRun        *Run        `json:"lastRun,omitempty"`
-	Gaps           int         `json:"gaps,omitempty" desc:"Gaps is how many gaps it has (each-run stands-alone), and OldestGap\nthe oldest of them. A health reset doesn't clear them."`
-	OldestGap      *Gap        `json:"oldestGap,omitempty"`
-	CatchingUp     *CatchingUp "json:\"catchingUp,omitempty\" desc:\"CatchingUp is its catch-up while one runs (`catch-up`); absent\\notherwise.\""
-	Health         Health      `json:"health,omitempty" desc:"Health is the routine's own verdict: error when it makes the app's\nhealth error; attention when nothing is wrong but it has gaps; ok\nwhile it's enabled and fine; none while it's paused or, after a\nhealth reset (with no gaps), until it runs again."`
-	Summary        string      `json:"summary,omitempty" desc:"Summary is its state in a few words (\"Next: tomorrow 09:20\", \"standup\nfailed\", \"Paused\"), for frontends to show as is."`
-	Running        bool        `json:"running,omitempty" desc:"Running is true while a run of it is going (not stuck): frontends\npulse its dot."`
+	Name          string      `json:"name"`
+	Enabled       bool        `json:"enabled"`
+	Problem       string      `json:"problem,omitempty" desc:"Problem says why the routine can't be scheduled (e.g. its file doesn't\nparse). It's current state, cleared as soon as the routine is fixed. A\nhook's ends with what's wrong with its stream, when something is:\n\"its stream \" and StreamProblem."`
+	Stream        string      `json:"stream,omitempty" desc:"Stream is the stream a hook listens to, and StreamProblem what's\nwrong with it that keeps the hook from hearing its events (failing,\nuntrusted, paused, a permission it needs), said about the stream\n(\"keys is failing: …\"): the same for every hook on it, so it's one\nreason, about the stream, not one per hook."`
+	StreamProblem string      `json:"streamProblem,omitempty"`
+	TurnOn        bool        `json:"turnOn,omitempty" desc:"TurnOn is true when all that keeps it from running is that it, or its\nstream, isn't trusted: turning it on fixes it, setup lists it, and\nit's no reason of its own (setup's reason covers it)."`
+	HealthResetAt *time.Time  `json:"healthResetAt,omitempty" desc:"HealthResetAt is when the scheduler last found that a permission it\nneeds changed (its state, or which ones it needs): a run that started\nbefore then no longer counts toward its health, which is none until it\nruns again. Its runs stay in history as they were."`
+	NextRunAt     *time.Time  `json:"nextRunAt,omitempty" desc:"NextRunAt is the next occurrence the scheduler will handle (enabled, scheduled\nroutines only). The scheduler moves it forward as soon as it picks an occurrence\nup, so one more than SchedulerGrace in the past means it didn't."`
+	LastRun       *Run        `json:"lastRun,omitempty"`
+	Gaps          int         `json:"gaps,omitempty" desc:"Gaps is how many gaps it has (each-run stands-alone), and OldestGap\nthe oldest of them. A health reset doesn't clear them."`
+	OldestGap     *Gap        `json:"oldestGap,omitempty"`
+	CatchingUp    *CatchingUp "json:\"catchingUp,omitempty\" desc:\"CatchingUp is its catch-up while one runs (`catch-up`); absent\\notherwise.\""
+	Health        Health      `json:"health,omitempty" desc:"Health is the routine's own verdict: error when it makes the app's\nhealth error; attention when nothing is wrong but it has gaps; ok\nwhile it's enabled and fine; none while it's paused or, after a\nhealth reset (with no gaps), until it runs again."`
+	Summary       string      `json:"summary,omitempty" desc:"Summary is its state in a few words (\"Next: tomorrow 09:20\", \"standup\nfailed\", \"Paused\"), for frontends to show as is."`
+	Running       bool        `json:"running,omitempty" desc:"Running is true while a run of it is going (not stuck): frontends\npulse its dot."`
 }
 
 type Run struct {

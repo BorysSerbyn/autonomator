@@ -62,6 +62,7 @@ type fakeTransport struct {
 	hello    *Hello
 	mute     bool
 	drop     bool
+	echo     bool
 	sessions []func()
 }
 
@@ -79,6 +80,21 @@ func (f *fakeTransport) Dial() (io.ReadWriteCloser, error) {
 	f.mu.Lock()
 	f.sessions = append(f.sessions, end)
 	f.mu.Unlock()
+	if f.echo {
+		go func() {
+			conn := NewConn(fromClient, toClient)
+			_ = conn.Send(Message{Type: "hello", Hello: &Hello{App: product.Name, BundleID: product.BundleID(), Protocol: Protocol}})
+			for {
+				var req Request
+				if conn.Receive(&req) != nil {
+					return
+				}
+				b, _ := json.Marshal(req)
+				_ = conn.Send(Message{Type: "response", Response: &Response{ID: req.ID, Output: b}})
+			}
+		}()
+		return &stream{Reader: fromServer, toServer: toServer, end: end}, nil
+	}
 	if f.hello != nil || f.mute || f.drop {
 		hello := f.hello
 		if f.drop {
@@ -144,6 +160,19 @@ func TestClient(t *testing.T) {
 	}
 	if res, err := Once(ctx, &fakeTransport{t: t}, "runs", nil); err != nil || !strings.Contains(string(res.Output), `"runs"`) {
 		t.Fatalf("%v %+v", err, res)
+	}
+}
+
+func TestAStreamIsAskedForByItsFormerName(t *testing.T) {
+	ctx := context.Background()
+	c, err := Dial(ctx, &fakeTransport{t: t, echo: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	res, err := c.Do(ctx, "streams show", map[string]any{"stream": "cal"})
+	if err != nil || string(res.Output) != `{"id":1,"command":"watchers show","args":{"watcher":"cal"}}` {
+		t.Fatalf("%v %s", err, res.Output)
 	}
 }
 

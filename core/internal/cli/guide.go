@@ -22,7 +22,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
@@ -37,7 +37,7 @@ var guideTopics = []guideTopic{
 	{Name: "routines", Summary: "Writing an LLM routine's prompt file: its keys, inputs, models and tools, how a run ends, and turning it on", file: "routines.md"},
 	{Name: "plugins", Summary: "Giving routines new tools: adding an MCP server, or writing one and installing it as a plugin folder", file: "plugins.md"},
 	{Name: "programs", Summary: "Writing a program: a routine that runs an executable rather than a prompt, and its program.yaml", file: "programs.md"},
-	{Name: "hooks", Summary: "Writing a hook (a prompt or program run on events) and a watcher (what prints the events), and the event format", file: "hooks.md"},
+	{Name: "hooks", Summary: "Writing a hook (a prompt or program run on events) and a stream (what prints the events), and the event format", file: "hooks.md"},
 }
 
 type GuideOutput struct {
@@ -76,7 +76,7 @@ func newGuideCmd() *cobra.Command {
 		Short: "How to write a routine and how to add a plugin, for people and agents",
 		Long: "Without a topic, lists the topics; with one, prints it. Read `guide routines` before writing a " +
 			"routine, `guide plugins` before adding an MCP server, `guide programs` before writing a program and `guide hooks` " +
-			"before writing a hook or a watcher. Topics:" + list.String(),
+			"before writing a hook or a stream. Topics:" + list.String(),
 		Example:     "  " + product.Command + " guide routines",
 		Annotations: readOnly(),
 		ValidArgs:   names,
@@ -224,13 +224,13 @@ func guideValues() map[string]string {
 		"dryRunFlag":     programs.DryRunFlag,
 		"programPath":    programs.DefaultPath,
 		"outputHalf":     fmt.Sprint(programs.OutputCap / 2 >> 10),
-		"cursorEnv":      watchers.CursorEnv,
-		"watcherEnv":     watchers.NameEnv,
+		"cursorEnv":      streams.CursorEnv,
+		"streamEnv":      streams.NameEnv,
 		"untrustedOpen":  engine.UntrustedOpen,
 		"untrustedClose": engine.UntrustedClose,
 		"eventBlock":     engine.EventBlockTag,
 		"loopFactor":     fmt.Sprint(engine.LoopFactor),
-		"maxBackoff":     settings.DurationText(watchers.MaxStreamBackoff),
+		"maxBackoff":     settings.DurationText(streams.MaxLiveBackoff),
 	}
 }
 
@@ -265,8 +265,8 @@ func (s guideSources) table(id string) (GuideTable, error) {
 		return fieldsTable(id, hooks.Fields), nil
 	case "hookPromptKeys":
 		return fieldsTable(id, hooks.PromptKeys), nil
-	case "watcherFields":
-		return fieldsTable(id, watchers.Fields), nil
+	case "streamFields":
+		return fieldsTable(id, streams.Fields), nil
 	case "hookSettings":
 		return hookSettingsTable(), nil
 	case "permissions":

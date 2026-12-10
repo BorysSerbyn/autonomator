@@ -38,7 +38,7 @@ func TestCoresAreKept(t *testing.T) {
 		return c.State == session.Connected && len(c.Routines) == 1 && len(c.Hooks) == 1 && c.Status != nil
 	})
 	c, _ := k.Core("homelab")
-	if c.Status.Health != "attention" || c.Status.Routines[0].Gaps != 1 || c.Hooks[0].On.Watcher != "cal" || c.Hello.Version != "6.1.0" || c.LastSeen == nil {
+	if c.Status.Health != "attention" || c.Status.Routines[0].Gaps != 1 || c.Hooks[0].On.Stream != "cal" || c.Hello.Version != "6.1.0" || c.LastSeen == nil {
 		t.Fatalf("%+v", c)
 	}
 	serve.Send(wire.Message{Type: "status", Status: &wire.Status{Health: "ok", Routines: []wire.RowStatus{{Name: "timesheet"}}}})

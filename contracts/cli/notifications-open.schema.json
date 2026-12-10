@@ -10,12 +10,12 @@
       "enum": [
         "open-url",
         "show-run",
-        "show-watcher",
+        "show-stream",
         "show-updates",
         "show-setup",
         "show-app"
       ],
-      "description": "Action is what to show: open-url (the notification has a link: open\nURL with the system's default handler), show-run (it's about a routine\nor hook: its window, on its run if there's one), show-watcher (about a\nwatcher: its window), show-updates (about an update: the\napp's updates, its window's Updates), show-setup (about setup having\nsteps left: its window's Setup) or show-app (about the app itself: the\napp)."
+      "description": "Action is what to show: open-url (the notification has a link: open\nURL with the system's default handler), show-run (it's about a routine\nor hook: its window, on its run if there's one), show-stream (about a\nstream: its window), show-updates (about an update: the\napp's updates, its window's Updates), show-setup (about setup having\nsteps left: its window's Setup) or show-app (about the app itself: the\napp)."
     },
     "url": {
       "type": "string",
@@ -36,9 +36,9 @@
       "type": "boolean",
       "description": "Gaps is true, with show-run, when it's about its gaps (a catch-up's\nend): show its window on its gaps."
     },
-    "watcher": {
+    "stream": {
       "type": "string",
-      "description": "Watcher, for show-watcher."
+      "description": "Stream, for show-stream."
     },
     "acknowledged": {
       "type": "boolean",

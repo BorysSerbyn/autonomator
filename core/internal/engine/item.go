@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/former"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -15,8 +17,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/signin"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
-	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
 )
 
 type file interface {
@@ -38,7 +40,7 @@ type Item interface {
 const (
 	GroupRoutines = "routines"
 	GroupHooks    = "hooks"
-	GroupWatchers = "watchers"
+	GroupStreams  = "streams"
 )
 
 func hookGroup(g string) bool { return g == GroupHooks }
@@ -164,11 +166,11 @@ var (
 		deleted: func(_ Layout, name, _ string) string {
 			return fmt.Sprintf("Deleted the hook %s and its settings.", name)
 		}}
-	watcherStore = &Store{Noun: "watcher", Group: GroupWatchers, Kind: KindProgram, dir: Layout.Watchers,
-		remove: folderRemove(watchers.In), taken: "a watcher named %q already exists",
-		deleted: func(_ Layout, name, _ string) string { return fmt.Sprintf("Deleted the watcher %s.", name) }}
-	stores        = []*Store{programStore, llmStore, hookStore, watcherStore}
-	settingsOrder = []*Store{llmStore, programStore, hookStore, watcherStore}
+	streamStore = &Store{Noun: "stream", Group: GroupStreams, Kind: KindProgram, dir: Layout.Streams,
+		remove: folderRemove(streams.In), taken: "a stream named %q already exists",
+		deleted: func(_ Layout, name, _ string) string { return fmt.Sprintf("Deleted the stream %s.", name) }}
+	stores        = []*Store{programStore, llmStore, hookStore, streamStore}
+	settingsOrder = []*Store{llmStore, programStore, hookStore, streamStore}
 )
 
 func init() {
@@ -188,7 +190,7 @@ func init() {
 		}
 		return fmt.Errorf("no hook %q (have: %s)", name, strings.Join(have, ", "))
 	}
-	watcherStore.notFound = func(_ *App, name string, _ []string) error { return fmt.Errorf("no watcher %q", name) }
+	streamStore.notFound = func(_ *App, name string, _ []string) error { return fmt.Errorf("no stream %q", name) }
 }
 
 func noRoutine(a *App, name string, have []string) error {
@@ -196,8 +198,8 @@ func noRoutine(a *App, name string, have []string) error {
 	case hookStore.Exists(a.Layout, name):
 		return fmt.Errorf("%s is a hook, not a routine: it runs on its events (`%s hooks show %s`; try it with `%s hooks fire %s --event <file>`)",
 			name, product.Command, name, product.Command, name)
-	case watcherStore.Exists(a.Layout, name):
-		return fmt.Errorf("%s is a watcher, not a routine (`%s watchers show %s`)", name, product.Command, name)
+	case streamStore.Exists(a.Layout, name):
+		return fmt.Errorf("%s is a stream, not a routine (`%s streams show %s`)", name, product.Command, name)
 	case len(have) == 0:
 		return fmt.Errorf("no routine %q: there are no routines installed", name)
 	}
@@ -288,7 +290,7 @@ func (a *App) find(g, name string) (Item, error) {
 func (a *App) items() ([]Item, error) {
 	var out []Item
 	var first error
-	for _, g := range []string{GroupRoutines, GroupHooks, GroupWatchers} {
+	for _, g := range []string{GroupRoutines, GroupHooks, GroupStreams} {
 		items, _, err := a.group(g)
 		if first == nil {
 			first = err
@@ -388,6 +390,7 @@ func (a *App) setEnabled(s *Store, name string, defs []settings.Setting, on bool
 }
 
 func (l Layout) SettingsStore() (st settings.Store, skipped []Broken, err error) {
+	_ = l.MoveFormerPaths()
 	st = settings.Store{Path: l.Config()}
 	for _, s := range settingsOrder {
 		items, broken, err := s.load(l)
@@ -406,12 +409,18 @@ func (l Layout) SettingsStore() (st settings.Store, skipped []Broken, err error)
 
 func SecretKey(kind, name, secret string) string { return kind + "/" + name + "/" + secret }
 
-func itemSecret(kind, name string, s programs.Secret) signin.Secret {
+func ItemSecret(kind, name string, s programs.Secret) signin.Secret {
 	label := s.Prompt
 	if label == "" {
 		label = s.Name
 	}
-	return signin.Secret{Key: SecretKey(kind, name, s.Name), Label: label}
+	sec := signin.Secret{Key: SecretKey(kind, name, s.Name), Label: label}
+	for was, now := range former.Kinds() {
+		if now == kind {
+			sec.Former = append(sec.Former, SecretKey(was, name, s.Name))
+		}
+	}
+	return sec
 }
 
 func (s *Store) secretKeys(l Layout, name string) []string {
@@ -420,7 +429,8 @@ func (s *Store) secretKeys(l Layout, name string) []string {
 	for _, x := range items {
 		if x.Name() == name {
 			for _, sec := range x.secrets() {
-				keys = append(keys, SecretKey(s.Noun, name, sec.Name))
+				is := ItemSecret(s.Noun, name, sec)
+				keys = append(append(keys, is.Key), is.Former...)
 			}
 		}
 	}

@@ -16,9 +16,9 @@
           "routine",
           "program",
           "hook",
-          "watcher"
+          "stream"
         ],
-        "description": "Kind is what installing it adds: a routine (an LLM routine), a\nprogram, a hook or a watcher."
+        "description": "Kind is what installing it adds: a routine (an LLM routine), a\nprogram, a hook or a stream."
       },
       "tags": {
         "items": {
@@ -103,11 +103,11 @@
         "required": [
           "command"
         ],
-        "description": "Build is how its executable is built when it's installed (a program's,\na hook's or a watcher's that ships as source)."
+        "description": "Build is how its executable is built when it's installed (a program's,\na hook's or a stream's that ships as source)."
       },
-      "watcher": {
+      "stream": {
         "type": "string",
-        "description": "Watcher is a hook's: the watcher it listens to, installed with it (from\nits template) when it isn't there."
+        "description": "Stream is a hook's: the stream it listens to, installed with it (from\nits template) when it isn't there."
       },
       "version": {
         "type": "string",
@@ -129,13 +129,13 @@
       },
       "installed": {
         "type": "boolean",
-        "description": "Installed is true when one of its kind with the template's name exists\n(a routine of either kind, a hook, a watcher)."
+        "description": "Installed is true when one of its kind with the template's name exists\n(a routine of either kind, a hook, a stream)."
       },
       "installedVersion": {
         "type": "string",
         "description": "InstalledVersion is the version the one installed under its name came\nfrom, when it was installed from it and the template says one."
       },
-      "withWatcher": {
+      "withStream": {
         "properties": {
           "id": {
             "type": "string"
@@ -186,7 +186,7 @@
           },
           "installed": {
             "type": "boolean",
-            "description": "Installed is true when the watcher is there already: installing the\nhook then uses it."
+            "description": "Installed is true when the stream is there already: installing the\nhook then uses it."
           }
         },
         "additionalProperties": false,
@@ -196,7 +196,7 @@
           "name",
           "installed"
         ],
-        "description": "WithWatcher is a hook template's watcher template: installing the hook\ninstalls it too while it isn't installed, so the two are one choice.\nIts parameters are among the hook's (params) while it isn't\ninstalled. A watcher template a hook comes with isn't listed on its\nown."
+        "description": "WithStream is a hook template's stream template: installing the hook\ninstalls it too while it isn't installed, so the two are one choice.\nIts parameters are among the hook's (params) while it isn't\ninstalled. A stream template a hook comes with isn't listed on its\nown."
       }
     },
     "additionalProperties": false,

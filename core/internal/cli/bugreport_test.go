@@ -21,7 +21,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 func logTime(t time.Time) string { return t.Local().Format("2006-01-02 15:04:05") }
@@ -217,11 +217,11 @@ func TestRoutineReport(t *testing.T) {
 func TestHookLogs(t *testing.T) {
 	a, _ := enginetest.Fixture(t, map[string]string{"brief": "queue"}, nil)
 	cfg := a.Layout.Config()
-	watcher := hookFiles(t, watchers.DescriptionFile, "description: My calendar\nexecutable: ./watch\nmode: poll\ninterval: 30s\n", "watch", "true\n")
-	if out, err := cli(t, cfg, "watchers", "add", "cal", "--from", watcher); err != nil {
-		t.Fatalf("watchers add: %v %s", err, out)
+	stream := hookFiles(t, streams.DescriptionFile, "description: My calendar\nexecutable: ./watch\nmode: poll\ninterval: 30s\n", "watch", "true\n")
+	if out, err := cli(t, cfg, "streams", "add", "cal", "--from", stream); err != nil {
+		t.Fatalf("streams add: %v %s", err, out)
 	}
-	hook := hookFiles(t, hooks.DescriptionFile, "description: Opens Meet\nexecutable: ./act\nwrites: false\non: {watcher: cal, type: meeting.started}\n", "act", "true\n")
+	hook := hookFiles(t, hooks.DescriptionFile, "description: Opens Meet\nexecutable: ./act\nwrites: false\non: {stream: cal, type: meeting.started}\n", "act", "true\n")
 	if out, err := cli(t, cfg, "hooks", "add", "meet", "--from", hook); err != nil {
 		t.Fatalf("hooks add: %v %s", err, out)
 	}

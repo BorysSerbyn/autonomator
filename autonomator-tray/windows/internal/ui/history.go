@@ -219,8 +219,8 @@ func events(list []cli.Event, now time.Time) fyne.CanvasObject {
 			rows = append(rows, divider())
 		}
 		about := []string{when(e.At, now)}
-		if e.Watcher != "" {
-			about = append(about, "from "+e.Watcher)
+		if e.Stream != "" {
+			about = append(about, "from "+e.Stream)
 		}
 		about = append(about, e.ID)
 		head := container.NewHBox(widget.NewLabelWithStyle(e.Type, fyne.TextAlignLeading, fyne.TextStyle{Monospace: true}),

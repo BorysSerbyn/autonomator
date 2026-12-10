@@ -20,7 +20,7 @@ type Info struct {
 }
 
 var All = []Info{
-	{"input-monitoring", "Input Monitoring", "reading the keyboard and mouse (a key-press watcher); on Linux, reading /dev/input"},
+	{"input-monitoring", "Input Monitoring", "reading the keyboard and mouse (a key-press stream); on Linux, reading /dev/input"},
 	{"accessibility", "Accessibility", "controlling other apps and reading their windows"},
 	{"screen-recording", "Screen Recording", "seeing the screen"},
 	{"notifications", "Notifications", "showing desktop notifications"},

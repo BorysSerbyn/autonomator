@@ -105,7 +105,7 @@ func TestDispatch(t *testing.T) {
 	ch <- &dbus.Signal{Name: "org.freedesktop.Notifications.ActionInvoked", Body: []any{uint32(3), "default"}}
 	ch <- &dbus.Signal{Name: "org.freedesktop.Notifications.ActionInvoked", Body: []any{"bad"}}
 	ch <- &dbus.Signal{Name: "org.freedesktop.Notifications.NotificationClosed", Body: []any{uint32(3), uint32(2)}}
-	ch <- &dbus.Signal{Name: "org.kde.StatusNotifierWatcher.Whatever", Body: []any{}}
+	ch <- &dbus.Signal{Name: "org.kde.StatusNotifierStream.Whatever", Body: []any{}}
 	ch <- &dbus.Signal{Name: "org.freedesktop.DBus.NameLost", Body: []any{"com.acme.acme-auto.Tray"}}
 	close(ch)
 	Dispatch(ch, ev)

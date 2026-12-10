@@ -137,8 +137,8 @@ func statusItems(s *cli.RunStatus, now time.Time) []MenuItem {
 			item.Action = Action{Kind: ShowWindow, Window: Window{Kind: SetupWindow}}
 		case r.Acknowledge:
 			item.Action = Action{Kind: ShowWindow, Window: Window{Kind: NotificationsWindow}}
-		case r.Watcher != "":
-			item.Action = Action{Kind: ShowWindow, Window: Window{Kind: WatcherWindow, Routine: r.Watcher}}
+		case r.Stream != "":
+			item.Action = Action{Kind: ShowWindow, Window: Window{Kind: StreamWindow, Routine: r.Stream}}
 		case (r.Gaps || r.Run != "") && r.Routine != "":
 			kind := RoutineWindow
 			if r.Hook {

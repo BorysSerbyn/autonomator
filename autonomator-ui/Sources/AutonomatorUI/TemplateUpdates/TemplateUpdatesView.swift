@@ -119,7 +119,7 @@ struct TemplateUpdateRow: View {
                 }
                 if let with = update.with, !with.isEmpty {
                     note(
-                        "Also updates its watcher\(with.count == 1 ? "" : "s") \(with.joined(separator: ", ")).",
+                        "Also updates its stream\(with.count == 1 ? "" : "s") \(with.joined(separator: ", ")).",
                         systemImage: "arrow.triangle.branch", tint: .secondary)
                 }
                 if let blocked = update.blockedReason {

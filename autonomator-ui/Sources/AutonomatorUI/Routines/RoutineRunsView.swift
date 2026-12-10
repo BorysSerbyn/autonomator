@@ -442,8 +442,8 @@ struct EventView: View {
             HStack(spacing: 6) {
                 Text(verbatim: event._type).font(.callout.monospaced().weight(.medium))
                 Text(Formats.when(event.at)).font(.caption).foregroundStyle(.secondary)
-                if let watcher = event.watcher, !watcher.isEmpty {
-                    Text(verbatim: "from \(watcher)").font(.caption).foregroundStyle(.secondary)
+                if let stream = event.stream, !stream.isEmpty {
+                    Text(verbatim: "from \(stream)").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
                 Text(verbatim: event.id).font(.caption.monospaced()).foregroundStyle(.tertiary).lineLimit(1)
@@ -460,6 +460,6 @@ struct EventView: View {
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .help("Outside data, from the watcher: shown as it came")
+        .help("Outside data, from the stream: shown as it came")
     }
 }

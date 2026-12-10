@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/former"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -72,7 +74,11 @@ func (a *App) Remotes() []RemoteInfo {
 func (a *App) remoteCache(name string) (RemoteCache, bool) {
 	var c RemoteCache
 	b, err := os.ReadFile(a.Layout.RemoteCache(name))
-	return c, err == nil && json.Unmarshal(b, &c) == nil && c.State != ""
+	if err != nil || json.Unmarshal(b, &c) != nil {
+		return c, false
+	}
+	former.Rename(c.Rows)
+	return c, c.State != ""
 }
 
 type RemoteView struct {
@@ -280,7 +286,7 @@ func remoteDoctor(ctx context.Context, r runstatus.Remote, cfg config.RemoteCore
 		found = doctor.Findings
 	} else {
 		for _, why := range r.Reasons {
-			found = append(found, remoteFinding{Area: "remote", Subject: cmp.Or(why.Routine, why.Watcher), Problem: why.Text, Warning: why.Acknowledge})
+			found = append(found, remoteFinding{Area: "remote", Subject: cmp.Or(why.Routine, why.Stream), Problem: why.Text, Warning: why.Acknowledge})
 		}
 	}
 	out := make([]RemoteProblem, 0, len(found))

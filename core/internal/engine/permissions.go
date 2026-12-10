@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/former"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -29,13 +31,18 @@ var (
 )
 
 const (
-	SourcePlugin  = "plugin"
-	SourceWatcher = programs.KindWatcher
+	SourcePlugin = "plugin"
+	SourceStream = programs.KindStream
 )
 
 type PermissionSource struct {
-	Kind string `json:"kind" jsonschema:"enum=plugin,enum=program,enum=hook,enum=watcher"`
+	Kind string `json:"kind" jsonschema:"enum=plugin,enum=program,enum=hook,enum=stream"`
 	Name string `json:"name"`
+}
+
+func (s *PermissionSource) UnmarshalJSON(b []byte) error {
+	type plain PermissionSource
+	return former.Unmarshal(b, (*plain)(s))
 }
 
 type PermissionNeed struct {
@@ -137,8 +144,8 @@ func PermissionProblems(self string, needs []PermissionNeed) []problem.Problem {
 		who := whoNeeds(self, n.By)
 		p := problem.Problem{Permission: n.Permission, Open: n.SettingsURL, Fix: PermissionFix(n),
 			Text: fmt.Sprintf("%s needs the %s permission, which isn't allowed for %s", who, n.Label, product.Name)}
-		if len(n.By) == 1 && n.By[0].Kind == SourceWatcher && n.By[0].Name != self {
-			p.Watcher = n.By[0].Name
+		if len(n.By) == 1 && n.By[0].Kind == SourceStream && n.By[0].Name != self {
+			p.Stream = n.By[0].Name
 		}
 		out = append(out, p)
 	}
@@ -159,7 +166,7 @@ func PermissionFix(n PermissionNeed) string {
 func whoNeeds(self string, by []PermissionSource) string {
 	var parts []string
 	for _, s := range by {
-		if s.Name == self && s.Kind != SourcePlugin && s.Kind != SourceWatcher {
+		if s.Name == self && s.Kind != SourcePlugin && s.Kind != SourceStream {
 			parts = append(parts, "it")
 			continue
 		}
@@ -311,10 +318,15 @@ func waitFor(ctx context.Context, d time.Duration, done func() bool) bool {
 }
 
 type PermissionUse struct {
-	Kind    string             `json:"kind" jsonschema:"enum=routine,enum=program,enum=hook,enum=watcher"`
+	Kind    string             `json:"kind" jsonschema:"enum=routine,enum=program,enum=hook,enum=stream"`
 	Name    string             `json:"name"`
-	Enabled bool               `json:"enabled" desc:"Enabled is whether it's on: a routine or a hook enabled, a watcher not\npaused."`
+	Enabled bool               `json:"enabled" desc:"Enabled is whether it's on: a routine or a hook enabled, a stream not\npaused."`
 	By      []PermissionSource `json:"by" desc:"By is what declares the permission for it."`
+}
+
+func (u *PermissionUse) UnmarshalJSON(b []byte) error {
+	type plain PermissionUse
+	return former.Unmarshal(b, (*plain)(u))
 }
 
 type PermissionStatus struct {

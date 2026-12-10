@@ -10,9 +10,9 @@ private let outdated = """
      {"name":"sync","kind":"program","template":"sync","edited":"no","blocked":"its template has no program now"}]
     """
 
-private let calRow = #"{"name":"cal","kind":"watcher","template":"cal","edited":"no"}"#
+private let calRow = #"{"name":"cal","kind":"stream","template":"cal","edited":"no"}"#
 
-private func fakeCLI(failOverride: Bool = false, withWatcher: Bool = false) throws -> (CLI, URL) {
+private func fakeCLI(failOverride: Bool = false, withStream: Bool = false) throws -> (CLI, URL) {
     let dir = FileManager.default.temporaryDirectory.appending(path: "autonomator-ui-test-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     let log = dir.appending(path: "log")
@@ -31,7 +31,7 @@ private func fakeCLI(failOverride: Bool = false, withWatcher: Bool = false) thro
             echo '[{"name":"digest","kind":"routine","template":"digest","edited":"unknown"}]'
         else
             cat <<'EOF'
-    \(withWatcher ? String(outdated.dropLast()) + ",\n " + calRow + "]" : outdated)
+    \(withStream ? String(outdated.dropLast()) + ",\n " + calRow + "]" : outdated)
     EOF
         fi ;;
     "templates override") \(override) ;;
@@ -47,8 +47,8 @@ private func ran(_ log: URL) -> [String] {
 }
 
 @MainActor
-private func loaded(failOverride: Bool = false, withWatcher: Bool = false) async throws -> (TemplateUpdates, URL) {
-    let (cli, log) = try fakeCLI(failOverride: failOverride, withWatcher: withWatcher)
+private func loaded(failOverride: Bool = false, withStream: Bool = false) async throws -> (TemplateUpdates, URL) {
+    let (cli, log) = try fakeCLI(failOverride: failOverride, withStream: withStream)
     let model = TemplateUpdates(cli: cli)
     await model.load()
     return (model, log)
@@ -126,8 +126,8 @@ private func loaded(failOverride: Bool = false, withWatcher: Bool = false) async
 }
 
 @MainActor
-@Test func tickedHookKeepsItsWatcher() async throws {
-    let (model, _) = try await loaded(withWatcher: true)
+@Test func tickedHookKeepsItsStream() async throws {
+    let (model, _) = try await loaded(withStream: true)
     model.setTicked("open-meet", true)
     #expect(!model.toSkip.contains("cal"))
     #expect(model.toSkip == ["standup", "digest"])

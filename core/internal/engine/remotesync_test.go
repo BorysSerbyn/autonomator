@@ -113,7 +113,7 @@ func (p *pipeRemote) kill() {
 func useRemote(t *testing.T, there *App) *pipeRemote {
 	t.Helper()
 	p := &pipeRemote{core: there.Layout, asked: map[string]int{},
-		rows: map[string]string{"routines list": `[{"name":"nightly"}]`, "hooks list": `[]`, "watchers list": `[]`}}
+		rows: map[string]string{"routines list": `[{"name":"nightly"}]`, "hooks list": `[]`, "streams list": `[]`}}
 	was := RemoteTransport
 	RemoteTransport = func(r config.RemoteCore) remote.Transport {
 		if r.Destination != "me@homelab" {
@@ -266,16 +266,16 @@ func TestDaemonKeepsRemotes(t *testing.T) {
 	}
 
 	p.setRows("routines list", `[{"name":"nightly"},{"name":"backup"}]`)
-	p.setRows("watchers list", "!")
+	p.setRows("streams list", "!")
 	setSetup(t, there)
 	waitUntil(t, "the new rows, despite a list refused", func() bool {
 		s, r := statusRemote(t, here)
-		return r.RowsRevision == 2 && r.Health != runstatus.HealthError && !fromRemote(s) && strings.Contains(r.Problem, "watchers list failed: refused")
+		return r.RowsRevision == 2 && r.Health != runstatus.HealthError && !fromRemote(s) && strings.Contains(r.Problem, "streams list failed: refused")
 	})
-	if c := readCache(t, here, "homelab"); compact(c.Rows["watchers"]) != `[]` {
+	if c := readCache(t, here, "homelab"); compact(c.Rows["streams"]) != `[]` {
 		t.Fatalf("the refused list's last rows were lost: %+v", c.Rows)
 	}
-	p.setRows("watchers list", `[]`)
+	p.setRows("streams list", `[]`)
 	setSetup(t, there, "again")
 	waitUntil(t, "the problem cleared", func() bool {
 		_, r := statusRemote(t, here)

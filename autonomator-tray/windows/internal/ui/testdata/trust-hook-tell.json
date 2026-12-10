@@ -12,10 +12,10 @@
  "trusted": false,
  "hook": true,
  "trigger": {
-  "watcher": "home-key",
+  "stream": "home-key",
   "type": "key.pressed"
  },
- "watcher": {
+ "stream": {
   "name": "home-key",
   "trusted": true
  },
@@ -26,7 +26,7 @@
    "state": "missing",
    "by": [
     {
-     "kind": "watcher",
+     "kind": "stream",
      "name": "home-key"
     }
    ],

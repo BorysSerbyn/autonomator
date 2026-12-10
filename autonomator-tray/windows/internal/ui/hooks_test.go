@@ -10,23 +10,23 @@ import (
 )
 
 var hooksReplies = map[string]string{
-	"hooks list --json":    "@hooks.json",
-	"watchers list --json": "@watchers.json",
+	"hooks list --json":   "@hooks.json",
+	"streams list --json": "@streams.json",
 }
 
-func TestHooksListsHooksAndWatchers(t *testing.T) {
+func TestHooksListsHooksAndStreams(t *testing.T) {
 	f := newFakeCLI(t, hooksReplies)
 	var opened []string
 	h := NewHooks(f.CLI, now, func(n string) { opened = append(opened, "hook "+n) }, func(n string) { opened = append(opened, "turn on "+n) },
-		func(n string) { opened = append(opened, "watcher "+n) })
+		func(n string) { opened = append(opened, "stream "+n) })
 	h.now = noon
 	h.Load()
 	h.Update(statusFrom(t, "status-hooks.json"))
 	c := h.Content()
 	mustShow(t, c, "Hooks", "brief", "Prompt", "When A meeting starts (from cal)", "Paused",
 		"open-meet", "Program", "When any event (from cal)", "Waiting for events", "Last run Today at",
-		"Watchers", "cal", "Polled every 30s", "Heard by brief, open-meet",
-		"inbox", "Streams events", "Failing", "exit 1: no token (since Today at", "No hook listens", "acme-auto guide hooks")
+		"Streams", "cal", "Polled every 30s", "Heard by brief, open-meet",
+		"inbox", "Live", "Failing", "exit 1: no token (since Today at", "No hook listens", "acme-auto guide hooks")
 	mustNotShow(t, c, "standup")
 	rows := all[*linkRow](c)
 	if len(rows) != 4 {
@@ -38,7 +38,7 @@ func TestHooksListsHooksAndWatchers(t *testing.T) {
 	if len(buttons(c, "Turn On…")) != 1 {
 		t.Error("Turn On… isn't only on the hook that needs it")
 	}
-	if strings.Join(opened, ",") != "hook open-meet,watcher inbox,turn on brief" {
+	if strings.Join(opened, ",") != "hook open-meet,stream inbox,turn on brief" {
 		t.Fatalf("opened %q", opened)
 	}
 }
@@ -54,15 +54,15 @@ func TestHooksFollowRunStatus(t *testing.T) {
 		t.Fatalf("read %d times", n)
 	}
 	s := statusFrom(t, "status-hooks.json")
-	s.Hooks[1].Problem = "its watcher cal is paused, so it hears nothing"
+	s.Hooks[1].Problem = "its stream cal is paused, so it hears nothing"
 	h.Update(s)
-	if n := f.count("watchers list --json"); n != 3 {
+	if n := f.count("streams list --json"); n != 3 {
 		t.Fatalf("read %d times", n)
 	}
-	empty := newFakeCLI(t, map[string]string{"hooks list --json": "[]", "watchers list --json": "!no watchers folder"})
+	empty := newFakeCLI(t, map[string]string{"hooks list --json": "[]", "streams list --json": "!no streams folder"})
 	h2 := NewHooks(empty.CLI, now, func(string) {}, func(string) {}, func(string) {})
 	h2.Load()
-	mustShow(t, h2.Content(), "No hooks.", "Couldn't read the watchers", "no watchers folder")
+	mustShow(t, h2.Content(), "No hooks.", "Couldn't read the streams", "no streams folder")
 }
 
 var openMeetReplies = map[string]string{
@@ -78,7 +78,7 @@ func newHookFor(t *testing.T, name string, replies map[string]string) (*Hook, *f
 	f := newFakeCLI(t, replies)
 	var events []string
 	h := NewHook(f.CLI, window(t), now, name, func() { events = append(events, "deleted") },
-		func(w string) { events = append(events, "watcher "+w) })
+		func(w string) { events = append(events, "stream "+w) })
 	h.now = noon
 	h.confirm = func(_, message, _ string, yes func()) {
 		events = append(events, "asked: "+message)
@@ -114,7 +114,7 @@ func TestAProgramHooksWindow(t *testing.T) {
 	if f.count("hooks trust open-meet --check --json") != 0 {
 		t.Error("checked trust where Turn On isn't offered")
 	}
-	want := "watcher cal,asked: Its copy, settings, trust and secrets are deleted. Its run history is kept.,deleted"
+	want := "stream cal,asked: Its copy, settings, trust and secrets are deleted. Its run history is kept.,deleted"
 	if got := strings.Join(*events, ","); got != want {
 		t.Fatalf("got %q", got)
 	}
@@ -170,7 +170,7 @@ var briefReplies = map[string]string{
 	"hooks trust brief --check --json":     "@trust-hook-brief.json",
 }
 
-func TestTurningOnAHookAndItsWatcher(t *testing.T) {
+func TestTurningOnAHookAndItsStream(t *testing.T) {
 	replies := map[string]string{"hooks trust brief --yes --resume --json": "{}"}
 	for k, v := range briefReplies {
 		replies[k] = v
@@ -179,7 +179,7 @@ func TestTurningOnAHookAndItsWatcher(t *testing.T) {
 	c := h.Content()
 	mustShow(t, c, "Paused")
 	mustNotShow(t, c, "brief isn't on")
-	mustNotShow(t, c, "Its watcher cal isn't trusted")
+	mustNotShow(t, c, "Its stream cal isn't trusted")
 	if len(buttons(c, "Turn On…")) != 1 || len(buttons(c, "Resume")) != 0 || len(buttons(c, "Pause")) != 0 {
 		t.Fatal("not one action, Turn On…, for a hook that's off")
 	}
@@ -187,15 +187,15 @@ func TestTurningOnAHookAndItsWatcher(t *testing.T) {
 	c = review(t, h.turnOn)
 	mustShow(t, c, "Turn on brief", "Briefs me. It runs when A meeting starts (from cal).", "Before you turn it on",
 		"it can write (Bash) and acts on outside event data", "cal needs signing in",
-		"It can be turned on now; it works once signed in.", "Its watcher, cal, is trusted with it")
+		"It can be turned on now; it works once signed in.", "Its stream, cal, is trusted with it")
 	test.Tap(button(t, c, "Sign In…"))
-	f.mustHaveRun(t, "auth login cal --browser --kind watcher")
+	f.mustHaveRun(t, "auth login cal --browser --kind stream")
 	if f.count("hooks trust brief --check --json") != 2 {
 		t.Error("the review wasn't read again after signing in")
 	}
 	test.Tap(rowOf(t, review(t, h.turnOn), "Details"))
-	mustShow(t, review(t, h.turnOn), "Built-in tools", "Bash", "Its watcher, cal", "Watches", "My calendar",
-		"/home/me/.config/acme/watchers/cal/watch", "cal-token")
+	mustShow(t, review(t, h.turnOn), "Built-in tools", "Bash", "Its stream, cal", "Watches", "My calendar",
+		"/home/me/.config/acme/streams/cal/watch", "cal-token")
 	f.answer(t, "hooks show brief --json", turnedOn(t, "hook-brief.json"))
 	test.Tap(button(t, review(t, h.turnOn), "Trust and Turn On"))
 	f.mustHaveRun(t, "hooks trust brief --yes --resume --json")
@@ -244,7 +244,7 @@ func TestAHooksSettings(t *testing.T) {
 	h.ShowTab(SettingsTab)
 	c := h.Content()
 	mustShow(t, c, "enabled", "staleness", "rate", "Program file", "Opens Meet", "/home/me/.config/acme/hooks/open-meet/hook.yaml",
-		"Data folder", "on: {watcher: cal, type: meeting.started}", "acme-auto hooks update open-meet --from <file>")
+		"Data folder", "on: {stream: cal, type: meeting.started}", "acme-auto hooks update open-meet --from <file>")
 	mustNotShow(t, c, "hooks.open-meet.rate")
 	for _, e := range all[*commitEntry](c) {
 		if e.Text == "20" {
@@ -256,14 +256,14 @@ func TestAHooksSettings(t *testing.T) {
 }
 
 var inboxReplies = map[string]string{
-	"watchers show inbox --json":          "@watcher-inbox.json",
-	"watchers trust inbox --check --json": "@trust-watcher-inbox.json",
+	"streams show inbox --json":          "@stream-inbox.json",
+	"streams trust inbox --check --json": "@trust-stream-inbox.json",
 }
 
-func TestAWatchersWindow(t *testing.T) {
+func TestAStreamsWindow(t *testing.T) {
 	f := newFakeCLI(t, inboxReplies)
 	var events []string
-	w := NewWatcher(f.CLI, window(t), now, "inbox", func() { events = append(events, "deleted") },
+	w := NewStream(f.CLI, window(t), now, "inbox", func() { events = append(events, "deleted") },
 		func(h string) { events = append(events, "hook "+h) })
 	w.now = noon
 	w.confirm = func(_, message, _ string, yes func()) {
@@ -273,31 +273,31 @@ func TestAWatchersWindow(t *testing.T) {
 	w.Update(statusFrom(t, "status-hooks.json"))
 	w.Load()
 	c := w.Content()
-	mustShow(t, c, "inbox", "Streams events", "Not trusted", "Paused", "Failing", "It doesn't run, and the hooks listening hear nothing",
+	mustShow(t, c, "inbox", "Live", "Not trusted", "Paused", "Failing", "It doesn't run, and the hooks listening hear nothing",
 		"Started", "Today at", "Last event", "Never", "exit 1: no token", "Since Today at", "Hooks listening", "1 hook", "triage",
-		"What it runs", "/home/me/.config/acme/watchers/inbox/watch", "SHA-256 1234567890ab…", "--all", "mail-token", "as $MAIL_TOKEN",
-		"Not stored", "Changed", "its executable changed", "Watcher file", "mode: stream",
+		"What it runs", "/home/me/.config/acme/streams/inbox/watch", "SHA-256 1234567890ab…", "--all", "mail-token", "as $MAIL_TOKEN",
+		"Not stored", "Changed", "its executable changed", "Stream file", "mode: live",
 		"Events it prints", "An email arrives", "email.received", "Heard by triage", "An email is read", "No hook acts on it",
-		"acme-auto watchers update inbox --from <folder>/watcher.yaml")
+		"acme-auto streams update inbox --from <folder>/stream.yaml")
 	mustNotShow(t, c, "Writes")
 	test.Tap(all[*linkRow](c)[0])
 	test.Tap(button(t, w.Content(), "Sign In…"))
 	test.Tap(button(t, w.Content(), "Turn On"))
 	release(w.pending)
 	test.Tap(button(t, w.Content(), "Delete…"))
-	f.mustHaveRun(t, "auth login inbox --browser --kind watcher", "watchers trust inbox --yes --json",
-		"watchers delete inbox --json")
+	f.mustHaveRun(t, "auth login inbox --browser --kind stream", "streams trust inbox --yes --json",
+		"streams delete inbox --json")
 	want := "hook triage,asked: Its copy, settings, trust, secrets and state are deleted. The hooks listening to it stay, and hear nothing.,deleted"
 	if got := strings.Join(events, ","); got != want {
 		t.Fatalf("got %q", got)
 	}
 }
 
-func TestAWatchersHint(t *testing.T) {
-	f := newFakeCLI(t, map[string]string{"watchers show cal --json": `{"name":"cal","path":"/w/cal/watcher.yaml","mode":"poll",` +
+func TestAStreamsHint(t *testing.T) {
+	f := newFakeCLI(t, map[string]string{"streams show cal --json": `{"name":"cal","path":"/w/cal/stream.yaml","mode":"poll",` +
 		`"interval":"30s","executable":"/w/cal/watch","args":[],"secrets":[],"enabled":true,"trusted":true,"hooks":[],` +
 		`"hint":"it doesn't declare the events it prints","source":""}`})
-	w := NewWatcher(f.CLI, window(t), now, "cal", func() {}, func(string) {})
+	w := NewStream(f.CLI, window(t), now, "cal", func() {}, func(string) {})
 	w.Load()
 	mustShow(t, w.Content(), "Events it prints", "It doesn't declare the events it prints.")
 	mustNotShow(t, w.Content(), "Heard by")

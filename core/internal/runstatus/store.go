@@ -58,16 +58,16 @@ func record(path, name string, hook bool, run Run, now time.Time) error {
 }
 
 type Setup struct {
-	Enabled                 bool
-	NextRunAt               *time.Time
-	Problem                 string
-	Hook                    bool
-	Watcher, WatcherProblem string
-	TurnOn                  bool
-	Gaps                    int
-	OldestGap               *Gap
-	KeepGaps                bool
-	CatchingUp              bool
+	Enabled               bool
+	NextRunAt             *time.Time
+	Problem               string
+	Hook                  bool
+	Stream, StreamProblem string
+	TurnOn                bool
+	Gaps                  int
+	OldestGap             *Gap
+	KeepGaps              bool
+	CatchingUp            bool
 }
 
 func Sync(path string, setups map[string]Setup, now time.Time) error {
@@ -90,9 +90,9 @@ func Sync(path string, setups map[string]Setup, now time.Time) error {
 				entry.Gaps, entry.OldestGap = prev[name].Gaps, prev[name].OldestGap
 			}
 			if setup.Hook {
-				entry.Watcher, entry.WatcherProblem = setup.Watcher, setup.WatcherProblem
-				if setup.WatcherProblem != "" {
-					entry.Problem = joinProblems(setup.Problem, watcherPart(setup.WatcherProblem))
+				entry.Stream, entry.StreamProblem = setup.Stream, setup.StreamProblem
+				if setup.StreamProblem != "" {
+					entry.Problem = joinProblems(setup.Problem, streamPart(setup.StreamProblem))
 				}
 				s.Hooks = append(s.Hooks, entry)
 			} else {
@@ -130,7 +130,7 @@ func GapsOf(gaps []Gap) (int, *Gap) {
 	return len(gaps), &oldest
 }
 
-func watcherPart(watcherProblem string) string { return "its watcher " + watcherProblem }
+func streamPart(streamProblem string) string { return "its stream " + streamProblem }
 
 func joinProblems(problems ...string) string {
 	var out []string
@@ -143,10 +143,10 @@ func joinProblems(problems ...string) string {
 }
 
 func ownProblem(r Routine) string {
-	if r.WatcherProblem == "" {
+	if r.StreamProblem == "" {
 		return r.Problem
 	}
-	return strings.TrimSuffix(strings.TrimSuffix(r.Problem, watcherPart(r.WatcherProblem)), "; ")
+	return strings.TrimSuffix(strings.TrimSuffix(r.Problem, streamPart(r.StreamProblem)), "; ")
 }
 
 func ResetHealth(path string, names []string, now time.Time) error {
@@ -233,18 +233,18 @@ func assess(s *Status, now time.Time) (Health, []Reason) {
 		}
 		verdict = HealthOK
 	}
-	listeners, watcherProblems := map[string][]string{}, map[string]string{}
+	listeners, streamProblems := map[string][]string{}, map[string]string{}
 	var failing []string
 	for _, h := range s.Hooks {
 		if !h.Enabled {
 			continue
 		}
-		if h.WatcherProblem != "" && !h.TurnOn {
-			if _, seen := watcherProblems[h.Watcher]; !seen {
-				failing = append(failing, h.Watcher)
-				watcherProblems[h.Watcher] = h.WatcherProblem
+		if h.StreamProblem != "" && !h.TurnOn {
+			if _, seen := streamProblems[h.Stream]; !seen {
+				failing = append(failing, h.Stream)
+				streamProblems[h.Stream] = h.StreamProblem
 			}
-			listeners[h.Watcher] = append(listeners[h.Watcher], h.Name)
+			listeners[h.Stream] = append(listeners[h.Stream], h.Name)
 			h.Problem = ownProblem(h)
 		}
 		if why := whyUnhealthy(h, now); why.Text != "" && !turnOnOnly(h) {
@@ -267,8 +267,8 @@ func assess(s *Status, now time.Time) (Health, []Reason) {
 		if len(hooks) > 1 {
 			verb = "listen"
 		}
-		reasons = append(reasons, Reason{Watcher: w,
-			Text: fmt.Sprintf("%s (%s %s to it)", watcherProblems[w], andList(hooks), verb)})
+		reasons = append(reasons, Reason{Stream: w,
+			Text: fmt.Sprintf("%s (%s %s to it)", streamProblems[w], andList(hooks), verb)})
 		wrong++
 	}
 	for _, r := range s.Remotes {
@@ -314,7 +314,7 @@ func remoteDown(r Remote, now time.Time) Reason {
 
 func onRemote(remote string, why Reason) Reason {
 	why.Remote, why.Text, why.Setup = remote, remote+": "+why.Text, false
-	for _, name := range []*string{&why.Routine, &why.Run, &why.Watcher} {
+	for _, name := range []*string{&why.Routine, &why.Run, &why.Stream} {
 		if *name != "" {
 			*name = remote + ":" + *name
 		}
@@ -369,8 +369,8 @@ func (s *Status) Red(now time.Time) map[string]Reason {
 	for _, why := range s.Own(now).Reasons {
 		switch {
 		case why.Gaps:
-		case why.Watcher != "":
-			red["watcher:"+why.Watcher] = why
+		case why.Stream != "":
+			red["stream:"+why.Stream] = why
 		case why.Hook:
 			red["hook:"+why.Routine] = why
 		case why.Routine != "":

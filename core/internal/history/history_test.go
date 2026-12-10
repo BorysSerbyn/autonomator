@@ -113,7 +113,7 @@ func TestGaps(t *testing.T) {
 		t.Fatalf("gaps: %+v", gaps)
 	}
 	ev := Entry{Routine: "triage", Trigger: "event", Hook: true, For: &t0, StartedAt: t0, Outcome: runstatus.OutcomeFailed,
-		Events: []occurrence.Observed{{ID: "e1", Watcher: "mail", At: t0}}}
+		Events: []occurrence.Observed{{ID: "e1", Stream: "mail", At: t0}}}
 	if err := Save(dir, ev); err != nil {
 		t.Fatal(err)
 	}
@@ -246,7 +246,7 @@ func TestGapsClosedForGoodAndZones(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	ev := []occurrence.Observed{{ID: "42", Watcher: "mail", At: at}}
+	ev := []occurrence.Observed{{ID: "42", Stream: "mail", At: at}}
 	save(Entry{Routine: "triage", Trigger: "event", Hook: true, For: &at, StartedAt: at, Outcome: runstatus.OutcomeSuccess, Events: ev})
 	save(Entry{Routine: "triage", Trigger: "event", Hook: true, For: &at, StartedAt: t0, Outcome: runstatus.OutcomeMissed, Events: ev})
 	if gaps, err := Gaps(dir, "triage", t0.AddDate(0, 0, -14), nil); err != nil || len(gaps) != 0 {

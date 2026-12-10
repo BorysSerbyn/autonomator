@@ -28,7 +28,7 @@ func TestNoModelBackendCommands(t *testing.T) {
 	put("personal/cleaner/program.yaml", "executable: ./clean\nwrites: true\n", 0o600)
 	put("personal/cleaner/clean", "#!/bin/sh\ntrue\n", 0o755)
 	put("personal/brief/template.yaml", "description: Briefs me\n", 0o600)
-	put("personal/brief/hook.prompt", "---\nautonomator.on: {watcher: cal, type: meeting.started}\nautonomator.outcome: {done: Briefed, nothingToDo: []}\n---\nBrief me.\n", 0o600)
+	put("personal/brief/hook.prompt", "---\nautonomator.on: {stream: cal, type: meeting.started}\nautonomator.outcome: {done: Briefed, nothingToDo: []}\n---\nBrief me.\n", 0o600)
 	old := product.TemplatesDir
 	product.TemplatesDir = tdir
 	t.Cleanup(func() { product.TemplatesDir = old })
@@ -39,7 +39,7 @@ func TestNoModelBackendCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	const why = "no model backend (llm.backend is none)"
-	prompt := hookFiles(t, "brief.prompt", "---\nautonomator.on: {watcher: cal, type: meeting.started}\nautonomator.outcome: {done: Briefed, nothingToDo: []}\n---\nBrief me.\n", "", "")
+	prompt := hookFiles(t, "brief.prompt", "---\nautonomator.on: {stream: cal, type: meeting.started}\nautonomator.outcome: {done: Briefed, nothingToDo: []}\n---\nBrief me.\n", "", "")
 	for what, args := range map[string][]string{
 		"routines create":         {"routines", "create", "digest", "--source", "---\nautonomator.outcome: {done: It went., nothingToDo: []}\n---\nGo.\n"},
 		"hooks add with a prompt": {"hooks", "add", "brief", "--from", prompt},

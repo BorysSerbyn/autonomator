@@ -15,8 +15,8 @@ type PathsOutput struct {
 	Data          string `json:"data"`
 	Routines      string `json:"routines"`
 	Programs      string `json:"programs,omitempty" desc:"Programs is the programs folder: the app's copies of the programs added."`
-	Hooks         string `json:"hooks,omitempty" desc:"Hooks and Watchers are the hooks' and watchers' folders: the app's\ncopies of those added."`
-	Watchers      string `json:"watchers,omitempty"`
+	Hooks         string `json:"hooks,omitempty" desc:"Hooks and Streams are the hooks' and streams' folders: the app's\ncopies of those added."`
+	Streams       string `json:"streams,omitempty"`
 	RunStatus     string `json:"runStatus"`
 	History       string `json:"history"`
 	Notifications string `json:"notifications" desc:"Notifications is the app's own notifications file."`
@@ -27,7 +27,7 @@ type PathsOutput struct {
 
 func pathsOf(l engine.Layout) PathsOutput {
 	p := PathsOutput{
-		Config: l.Config(), Data: l.Data(), Routines: l.Routines(), Programs: l.Programs(), Hooks: l.Hooks(), Watchers: l.Watchers(), RunStatus: l.RunStatus(),
+		Config: l.Config(), Data: l.Data(), Routines: l.Routines(), Programs: l.Programs(), Hooks: l.Hooks(), Streams: l.Streams(), RunStatus: l.RunStatus(),
 		History: l.History(), Notifications: l.Notifications(), MCPChanges: l.MCPChanges(),
 		FrontendLog: l.FrontendLog(),
 	}
@@ -48,7 +48,7 @@ func newPathsCmd() *cobra.Command {
 			}
 			tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 			for _, row := range [][2]string{
-				{"config", p.Config}, {"data", p.Data}, {"routines", p.Routines}, {"programs", p.Programs}, {"hooks", p.Hooks}, {"watchers", p.Watchers},
+				{"config", p.Config}, {"data", p.Data}, {"routines", p.Routines}, {"programs", p.Programs}, {"hooks", p.Hooks}, {"streams", p.Streams},
 				{"run status", p.RunStatus}, {"history", p.History}, {"notifications", p.Notifications}, {"mcp changes", p.MCPChanges},
 				{"frontend log", p.FrontendLog},
 				{"templates", orDash(p.Templates)},

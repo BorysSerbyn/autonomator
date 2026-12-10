@@ -1,0 +1,196 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "streams-trust.schema.json",
+  "properties": {
+    "stream": {
+      "type": "string"
+    },
+    "watcher": {
+      "type": "string",
+      "description": "Watcher is Stream under its former name, for apps from before streams."
+    },
+    "program": {
+      "properties": {
+        "executable": {
+          "type": "string",
+          "description": "Executable is the app's copy, the one that runs."
+        },
+        "checksum": {
+          "type": "string",
+          "description": "Checksum is the executable's SHA-256 (trust is keyed to it)."
+        },
+        "args": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "writes": {
+          "type": "boolean",
+          "description": "Writes is whether it can change anything: a dry run passes it\n--dry-run; one that doesn't write runs as it is."
+        },
+        "secrets": {
+          "items": {
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "env": {
+                "type": "string",
+                "description": "Env is the environment variable it's passed as."
+              },
+              "stored": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "name",
+              "env",
+              "stored"
+            ],
+            "description": "ProgramSecret is a secret a program declares, and whether it's stored (`auth login \u003cprogram\u003e` stores it)."
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "executable",
+        "args",
+        "writes",
+        "secrets"
+      ],
+      "description": "Program is what trusting it approves: the executable that runs (by\nchecksum, with its description file), its arguments and secrets."
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "poll",
+        "live"
+      ]
+    },
+    "events": {
+      "items": {
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string",
+            "description": "Label is what it means, in words (\"End key pressed\")."
+          },
+          "hooks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "description": "Hooks are the hooks that act on it: those listening for its type, and\nthose listening for every type."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "label",
+          "hooks"
+        ],
+        "description": "StreamEvent is an event a stream declares, with the hooks that act on it."
+      },
+      "type": "array",
+      "description": "Events are the events it declares it prints, which trusting it\ncovers (absent: it declares none)."
+    },
+    "changes": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "description": "Changes since it was last trusted (empty for a first trust)."
+    },
+    "trusted": {
+      "type": "boolean"
+    },
+    "permissions": {
+      "items": {
+        "properties": {
+          "permission": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string",
+            "description": "Label is what the OS calls it (Input Monitoring)."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "granted",
+              "missing",
+              "unknown",
+              "unsupported",
+              "not-checked"
+            ],
+            "description": "State is what the scheduler last found: granted, missing, unknown (it\ncan't be checked), unsupported (not on this OS) or not-checked\n(nothing recorded yet). Only missing and not-checked keep it from\nrunning."
+          },
+          "by": {
+            "items": {
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "plugin",
+                    "program",
+                    "hook",
+                    "stream"
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "type": "object",
+              "required": [
+                "kind",
+                "name"
+              ],
+              "description": "PermissionSource is what declares a permission something needs: a plugin it uses, its own program (a program's, a program hook's) or its stream."
+            },
+            "type": "array"
+          },
+          "where": {
+            "type": "string",
+            "description": "Where says where it's turned on, following \"turn it on\" (\"in System\nSettings \u003e Privacy \u0026 Security \u003e Input Monitoring\"), and SettingsURL is\nthe address that opens it (absent where there's none)."
+          },
+          "settingsUrl": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "permission",
+          "label",
+          "state",
+          "by"
+        ],
+        "description": "PermissionNeed is a permission something needs, what declares it, and what the scheduler last found."
+      },
+      "type": "array",
+      "description": "Permissions are what the OS must allow it, which trusting it covers,\nwith what the scheduler last found (absent when none)."
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "stream",
+    "watcher",
+    "program",
+    "mode",
+    "changes",
+    "trusted"
+  ],
+  "title": "autono streams trust --json",
+  "description": "StreamTrustOutput is `streams trust --json`."
+}

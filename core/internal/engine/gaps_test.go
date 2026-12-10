@@ -132,14 +132,14 @@ func TestGapsByEachRun(t *testing.T) {
 func TestStaleEventIsAGapOnce(t *testing.T) {
 	a := testApp(t)
 	now := time.Now()
-	addWatcher(t, a, "cal", "executable: ./watch\nmode: poll\ninterval: 5s\n", "true\n")
+	addStream(t, a, "cal", "executable: ./watch\nmode: poll\ninterval: 5s\n", "true\n")
 	addHook(t, a, "notes", hooks.DescriptionFile, recordingHook+"each-run: stands-alone\nstaleness: 1m\n", "cat >> got.jsonl\n")
 	x, err := a.FindHook("notes")
 	if err != nil {
 		t.Fatal(err)
 	}
 	turnOn(t, a, "notes", "", now.Add(-48*time.Hour))
-	old := occurrence.Observed{ID: "m0", Type: "meeting.started", Watcher: "cal", At: now.Add(-30 * time.Hour)}
+	old := occurrence.Observed{ID: "m0", Type: "meeting.started", Stream: "cal", At: now.Add(-30 * time.Hour)}
 	record(a, occurrence.Of("notes", occurrence.OnEvent, old), runstatus.Run{StartedAt: old.At, Outcome: runstatus.OutcomeSuccess})
 	hear(listen(t, a), "cal", event("m1", "meeting.started", now.Add(-time.Hour)), old)
 	gaps, err := a.Gaps(x, time.Now())
@@ -226,7 +226,7 @@ func TestHookGapsFromWhenItStandsAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	failed := func(id string, at time.Time) {
-		ev := occurrence.Observed{ID: id, Type: "meeting.started", Watcher: "cal", At: at}
+		ev := occurrence.Observed{ID: id, Type: "meeting.started", Stream: "cal", At: at}
 		record(a, occurrence.Of("notes", occurrence.OnEvent, ev), runstatus.Run{StartedAt: at, Outcome: runstatus.OutcomeFailed})
 	}
 	now := time.Now()

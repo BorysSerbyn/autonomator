@@ -251,9 +251,9 @@ func (u *TemplateUpdates) row(up cli.TemplateUpdate) fyne.CanvasObject {
 		about.Add(secondary("Installed before versions were recorded: it may have been edited, and overriding it replaces any edits."))
 	}
 	if len(up.With) > 0 {
-		word := "watcher"
+		word := "stream"
 		if len(up.With) > 1 {
-			word = "watchers"
+			word = "streams"
 		}
 		about.Add(secondary("Also updates its " + word + " " + strings.Join(up.With, ", ") + "."))
 	}

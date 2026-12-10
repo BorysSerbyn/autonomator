@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "streams-add.schema.json",
+  "properties": {
+    "stream": {
+      "type": "string"
+    },
+    "watcher": {
+      "type": "string",
+      "description": "Watcher is Stream under its former name, for apps from before streams."
+    },
+    "path": {
+      "type": "string"
+    },
+    "enabled": {
+      "type": "boolean",
+      "description": "Enabled is whether it may run after the change (absent for deletes)."
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "stream",
+    "watcher",
+    "path"
+  ],
+  "title": "autono streams add --json",
+  "description": "StreamChange is the output of `streams add/update/delete/pause/resume --json`."
+}

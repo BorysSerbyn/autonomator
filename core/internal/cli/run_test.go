@@ -212,7 +212,7 @@ func TestUsageLimitHoldsBackEvents(t *testing.T) {
 	a, set := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	enginetest.UsePlanUsage(usage.Limit{Kind: "session", Percent: 95, ResetsAt: time.Now().Add(time.Hour)})
 	r, _ := set.Find("r")
-	ev := occurrence.Observed{ID: "e1", Type: "meeting", Watcher: "cal", At: time.Now()}
+	ev := occurrence.Observed{ID: "e1", Type: "meeting", Stream: "cal", At: time.Now()}
 	_, err := a.Execute(context.Background(), set, r, engine.RunOptions{Occurrence: occurrence.Of("r", occurrence.OnEvent, ev)})
 	if err == nil || !strings.Contains(err.Error(), "skipped: the Claude plan's 5-hour usage is at 95%") {
 		t.Fatalf("an event's run past the limit: %v", err)

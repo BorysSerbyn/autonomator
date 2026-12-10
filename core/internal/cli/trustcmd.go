@@ -8,6 +8,8 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/former"
+
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
@@ -32,24 +34,24 @@ type TrustOutput struct {
 	Resumed     bool                    `json:"resumed,omitempty" desc:"Resumed is true when --resume turned its schedule on (it was paused),\nor turned a hook on."`
 	Hook        bool                    `json:"hook,omitempty" desc:"Hook is true for a hook: Kind is its action's, and Trigger is what it\nacts on, which trusting it covers too."`
 	Trigger     *trust.Trigger          `json:"trigger,omitempty"`
-	On          *hooks.On               "json:\"on,omitempty\" desc:\"On is a hook's trigger as `hooks list` gives it: with its type's\\nlabel, as its watcher declares it.\""
-	Watcher     *WatcherTrust           `json:"watcher,omitempty" desc:"Watcher is the hook's watcher: trusting the hook (--yes) trusts it\ntoo when it isn't trusted, so its review is part of the hook's."`
+	On          *hooks.On               "json:\"on,omitempty\" desc:\"On is a hook's trigger as `hooks list` gives it: with its type's\\nlabel, as its stream declares it.\""
+	Stream      *StreamTrust            `json:"stream,omitempty" desc:"Stream is the hook's stream: trusting the hook (--yes) trusts it\ntoo when it isn't trusted, so its review is part of the hook's."`
 	Warnings    []string                `json:"warnings,omitempty" desc:"Warnings are what to weigh before trusting it: an LLM hook with\nwrite tools acts on outside event data."`
-	SignIns     []engine.SignInNeed     "json:\"signIns,omitempty\" desc:\"SignIns are the sign-ins it still needs before it works (`auth login\\n<name> --kind <kind>`): its servers', its own secrets' (a program's, a\\nhook's), and its watcher's. Trusting doesn't wait for them.\""
-	Permissions []engine.PermissionNeed "json:\"permissions,omitempty\" desc:\"Permissions are what the OS must allow it before it works: an LLM\\nroutine's plugins', a program's own, a hook's action's and its\\nwatcher's, each with what declares it and what the scheduler last\\nfound (`permissions request <permission>` asks for one). Trusting\\ncovers them (one added later needs a new review) and doesn't wait for\\nthem; while one isn't granted it doesn't run.\""
+	SignIns     []engine.SignInNeed     "json:\"signIns,omitempty\" desc:\"SignIns are the sign-ins it still needs before it works (`auth login\\n<name> --kind <kind>`): its servers', its own secrets' (a program's, a\\nhook's), and its stream's. Trusting doesn't wait for them.\""
+	Permissions []engine.PermissionNeed "json:\"permissions,omitempty\" desc:\"Permissions are what the OS must allow it before it works: an LLM\\nroutine's plugins', a program's own, a hook's action's and its\\nstream's, each with what declares it and what the scheduler last\\nfound (`permissions request <permission>` asks for one). Trusting\\ncovers them (one added later needs a new review) and doesn't wait for\\nthem; while one isn't granted it doesn't run.\""
 }
 
-type WatcherTrust struct {
-	Name        string                `json:"name"`
-	Trusted     bool                  `json:"trusted"`
-	Untrusted   string                `json:"untrusted,omitempty" desc:"Untrusted says why not (no such watcher, not trusted yet, changed)."`
-	Description string                `json:"description,omitempty" desc:"Description, Mode and Program are what it is and runs (absent when\nthere's no such watcher): its executable by checksum, its arguments\nand secrets, each stored or not."`
-	Mode        string                `json:"mode,omitempty" jsonschema:"enum=poll,enum=stream"`
-	Program     *ProgramInfo          `json:"program,omitempty"`
-	Events      []engine.WatcherEvent `json:"events,omitempty" desc:"Events are the events it declares it prints, which trusting it\ncovers (absent: it declares none, and may print any type)."`
-	Changes     []string              `json:"changes,omitempty" desc:"Changes since it was last trusted (empty for a first trust)."`
+type StreamTrust struct {
+	Name        string               `json:"name"`
+	Trusted     bool                 `json:"trusted"`
+	Untrusted   string               `json:"untrusted,omitempty" desc:"Untrusted says why not (no such stream, not trusted yet, changed)."`
+	Description string               `json:"description,omitempty" desc:"Description, Mode and Program are what it is and runs (absent when\nthere's no such stream): its executable by checksum, its arguments\nand secrets, each stored or not."`
+	Mode        former.StreamMode    `json:"mode,omitempty" jsonschema:"enum=poll,enum=live"`
+	Program     *ProgramInfo         `json:"program,omitempty"`
+	Events      []engine.StreamEvent `json:"events,omitempty" desc:"Events are the events it declares it prints, which trusting it\ncovers (absent: it declares none, and may print any type)."`
+	Changes     []string             `json:"changes,omitempty" desc:"Changes since it was last trusted (empty for a first trust)."`
 
-	review *engine.WatcherReview
+	review *engine.StreamReview
 }
 
 func newRoutinesTrustCmd() *cobra.Command {
@@ -90,7 +92,7 @@ func newRoutinesTrustCmd() *cobra.Command {
 type trustReview struct {
 	out          TrustOutput
 	approval     trust.Approval
-	trustWatcher bool
+	trustStream  bool
 	canResume    bool
 	turnOn, done string
 }
@@ -103,16 +105,16 @@ func trustRunnable(cmd *cobra.Command, a *engine.App, x *engine.Hook, yes, check
 	name, out := x.Name(), &r.out
 	resuming := resume && r.canResume
 	question := "Trust " + name + " to run for real with this"
-	if r.trustWatcher {
-		question = "Trust " + name + " and its watcher " + out.Watcher.Name + " to run for real with this"
+	if r.trustStream {
+		question = "Trust " + name + " and its stream " + out.Stream.Name + " to run for real with this"
 	}
 	if resuming {
 		question += ", and " + r.turnOn
 	}
 	switch {
-	case out.Trusted && !check && !resuming && !r.trustWatcher:
+	case out.Trusted && !check && !resuming && !r.trustStream:
 		return emit(cmd, *out, name+" is already trusted with what it can reach now.")
-	case out.Trusted && !check && !r.trustWatcher:
+	case out.Trusted && !check && !r.trustStream:
 		if !wantsJSON(cmd) {
 			fmt.Fprintln(cmd.OutOrStdout(), name+" is already trusted with what it can reach now.")
 		}
@@ -168,8 +170,8 @@ func reviewTrust(a *engine.App, x *engine.Hook) (*trustReview, error) {
 		SignIns: a.SignInsNeeded(x), Permissions: a.Permissions(x)}}
 	out := &r.out
 	if t := approval.Trigger; t != nil {
-		out.Watcher = hookWatcher(a, t.Watcher)
-		r.trustWatcher = !out.Watcher.Trusted && out.Watcher.review.Approval != nil
+		out.Stream = hookStream(a, t.Stream)
+		r.trustStream = !out.Stream.Trusted && out.Stream.review.Approval != nil
 	}
 	if approval.Surface != nil {
 		out.Surface = approval.Surface.Normalized()
@@ -215,11 +217,11 @@ func (r *trustReview) apply(a *engine.App, x *engine.Hook, resuming bool) (strin
 	if !out.Trusted {
 		mine = &r.approval
 	}
-	var watcher *engine.WatcherReview
-	if r.trustWatcher {
-		watcher = out.Watcher.review
+	var stream *engine.StreamReview
+	if r.trustStream {
+		stream = out.Stream.review
 	}
-	if err := a.TrustWith(name, mine, watcher); err != nil {
+	if err := a.TrustWith(name, mine, stream); err != nil {
 		return "", err
 	}
 	var done []string
@@ -227,9 +229,9 @@ func (r *trustReview) apply(a *engine.App, x *engine.Hook, resuming bool) (strin
 		out.Trusted = true
 		done = append(done, "Trusted "+name)
 	}
-	if r.trustWatcher {
-		out.Watcher.Trusted, out.Watcher.Untrusted = true, ""
-		done = append(done, "Trusted its watcher "+out.Watcher.Name)
+	if r.trustStream {
+		out.Stream.Trusted, out.Stream.Untrusted = true, ""
+		done = append(done, "Trusted its stream "+out.Stream.Name)
 	}
 	if resuming {
 		if err := a.SetEnabled(x, true); err != nil {
@@ -238,8 +240,8 @@ func (r *trustReview) apply(a *engine.App, x *engine.Hook, resuming bool) (strin
 		out.Resumed = true
 		done = append(done, r.done)
 	}
-	if out.Watcher != nil && !out.Watcher.Trusted {
-		done = append(done, "It hears nothing: its watcher "+out.Watcher.Name+" "+out.Watcher.Untrusted)
+	if out.Stream != nil && !out.Stream.Trusted {
+		done = append(done, "It hears nothing: its stream "+out.Stream.Name+" "+out.Stream.Untrusted)
 	}
 	if len(out.SignIns) > 0 {
 		done = append(done, "It still needs signing in: "+signInCommands(a, out.SignIns))
@@ -370,13 +372,13 @@ func writesOf(a *engine.App, r routines.Routine, rc engine.LLMConfig, tools []ll
 	return append(writes, a.WriteBuiltins(rc.BuiltinTools)...)
 }
 
-func hookWatcher(a *engine.App, name string) *WatcherTrust {
-	r := a.HookWatcherReview(name)
-	wt := &WatcherTrust{Name: name, Trusted: r.Trusted, Untrusted: r.Untrusted, Changes: r.Changes, review: &r}
-	if w := r.Watcher; w != nil {
-		wt.Description, wt.Mode, wt.Program = w.Description, w.Mode, programInfo(a, w.Program)
+func hookStream(a *engine.App, name string) *StreamTrust {
+	r := a.HookStreamReview(name)
+	wt := &StreamTrust{Name: name, Trusted: r.Trusted, Untrusted: r.Untrusted, Changes: r.Changes, review: &r}
+	if w := r.Stream; w != nil {
+		wt.Description, wt.Mode, wt.Program = w.Description, former.StreamMode(w.Mode), programInfo(a, w.Program)
 		if w.Declared() {
-			wt.Events = engine.WatcherEvents(*w, nil)
+			wt.Events = engine.StreamEvents(*w, nil)
 		}
 	}
 	return wt
@@ -386,7 +388,7 @@ func onOf(a *engine.App, t *trust.Trigger) *hooks.On {
 	if t == nil {
 		return nil
 	}
-	on := a.LabeledOn(hooks.On{Watcher: t.Watcher, Type: t.Type})
+	on := a.LabeledOn(hooks.On{Stream: t.Stream, Type: t.Type})
 	return &on
 }
 
@@ -404,7 +406,7 @@ func signInCommands(a *engine.App, needs []engine.SignInNeed) string {
 
 func describeHook(w io.Writer, out TrustOutput) {
 	t := out.Trigger
-	on := hooks.On{Watcher: t.Watcher, Type: t.Type}
+	on := hooks.On{Stream: t.Stream, Type: t.Type}
 	if out.On != nil {
 		on = *out.On
 	}
@@ -413,14 +415,14 @@ func describeHook(w io.Writer, out TrustOutput) {
 		fmt.Fprint(w, ", in batches")
 	}
 	fmt.Fprintln(w, ".")
-	if wt := out.Watcher; wt != nil {
+	if wt := out.Stream; wt != nil {
 		switch {
 		case wt.Trusted:
-			fmt.Fprintf(w, "Its watcher %s is trusted.\n", wt.Name)
+			fmt.Fprintf(w, "Its stream %s is trusted.\n", wt.Name)
 		case wt.review == nil || wt.review.Approval == nil:
-			fmt.Fprintf(w, "Its watcher %s can't be trusted: %s.\n", wt.Name, wt.Untrusted)
+			fmt.Fprintf(w, "Its stream %s can't be trusted: %s.\n", wt.Name, wt.Untrusted)
 		default:
-			fmt.Fprintf(w, "Its watcher %s isn't trusted (%s); trusting the hook trusts it too. It runs:\n", wt.Name, wt.Untrusted)
+			fmt.Fprintf(w, "Its stream %s isn't trusted (%s); trusting the hook trusts it too. It runs:\n", wt.Name, wt.Untrusted)
 			tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 			fmt.Fprintf(tw, "  executable\t%s\n", wt.Program.Executable)
 			fmt.Fprintf(tw, "  sha-256\t%s\n", wt.Program.Checksum)

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/former"
+
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
@@ -15,7 +17,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/watchers"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 type HookInfo struct {
@@ -25,7 +27,7 @@ type HookInfo struct {
 	Kind          string                  `json:"kind,omitempty" jsonschema:"enum=llm,enum=program" desc:"Kind is program for a program hook; absent for an LLM hook (llm)."`
 	Path          string                  `json:"path" desc:"Path is its file: its prompt, or its program's description file (in\nthe app's copy)."`
 	Description   string                  `json:"description,omitempty"`
-	On            hooks.On                `json:"on" desc:"On is what it acts on: a watcher's events, of one type (or every\ntype), with the type's label as its watcher declares it."`
+	On            hooks.On                `json:"on" desc:"On is what it acts on: a stream's events, of one type (or every\ntype), with the type's label as its stream declares it."`
 	Batch         bool                    `json:"batch,omitempty" desc:"Batch (an LLM hook's) gives one run every event that waited for it."`
 	Enabled       bool                    `json:"enabled"`
 	Staleness     string                  `json:"staleness"`
@@ -38,8 +40,8 @@ type HookInfo struct {
 	Folder        string                  `json:"folder,omitempty" desc:"Folder is where its runs work (absent: a temporary folder)."`
 	Trusted       bool                    `json:"trusted" desc:"Trusted is whether it may run for real (what it reaches and acts on\nis what I trusted); Untrusted says why not."`
 	Untrusted     string                  `json:"untrusted,omitempty"`
-	TurnOn        bool                    "json:\"turnOn,omitempty\" desc:\"TurnOn is true while turning it on (`hooks trust <hook> --yes\\n--resume`) has something to do: it's off, or it or its watcher isn't\\ntrusted. Frontends offer Turn On… while it is.\""
-	Problem       string                  `json:"problem,omitempty" desc:"Problem is why it can't run while it's on (its watcher missing,\nuntrusted or failing, ...); empty when it can."`
+	TurnOn        bool                    "json:\"turnOn,omitempty\" desc:\"TurnOn is true while turning it on (`hooks trust <hook> --yes\\n--resume`) has something to do: it's off, or it or its stream isn't\\ntrusted. Frontends offer Turn On… while it is.\""
+	Problem       string                  `json:"problem,omitempty" desc:"Problem is why it can't run while it's on (its stream missing,\nuntrusted or failing, ...); empty when it can."`
 	Servers       []string                `json:"servers,omitempty" desc:"Servers, Tools, BuiltinTools and Model are an LLM hook's, as an LLM\nroutine's: BuiltinTools are the agent CLI built-in tools its runs may use."`
 	Tools         []string                `json:"tools,omitempty"`
 	BuiltinTools  []string                `json:"builtinTools,omitempty"`
@@ -50,13 +52,18 @@ type HookInfo struct {
 	Summary       string                  `json:"summary,omitempty"`
 	Running       bool                    `json:"running,omitempty" desc:"Running is true while a run of it is going, as run status has it\n(never on a remote that isn't connected)."`
 	Actions       []string                "json:\"actions,omitempty\" jsonschema:\"enum=run,enum=dry-run,enum=stop,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=catch-up,enum=dismiss,enum=edit,enum=delete\" desc:\"Actions are what this core takes on it now (sign-in: `auth login <name> --kind hook`).\""
-	Permissions   []engine.PermissionNeed `json:"permissions,omitempty" desc:"Permissions are what the OS must allow it before it can work: its\naction's (an LLM hook's plugins', a program hook's own) and its\nwatcher's, with what declares each and what the scheduler last found;\nabsent when none."`
+	Permissions   []engine.PermissionNeed `json:"permissions,omitempty" desc:"Permissions are what the OS must allow it before it can work: its\naction's (an LLM hook's plugins', a program hook's own) and its\nstream's, with what declares each and what the scheduler last found;\nabsent when none."`
+}
+
+func (d *HookDetail) UnmarshalJSON(b []byte) error {
+	type plain HookDetail
+	return former.Unmarshal(b, (*plain)(d))
 }
 
 type HookDetail struct {
 	HookInfo
 	Source  string          `json:"source" desc:"Source is its file as written."`
-	Watcher *WatcherInfo    `json:"watcher,omitempty" desc:"Watcher is the watcher it listens to (absent when there's none by\nthat name)."`
+	Stream  *StreamInfo     `json:"stream,omitempty" desc:"Stream is the stream it listens to (absent when there's none by\nthat name)."`
 	GapList []runstatus.Gap `json:"gapList,omitempty" desc:"GapList are its gaps, as a routine's detail has them."`
 }
 
@@ -74,8 +81,8 @@ func (r HookInfo) rowState() rowState {
 func newHooksCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "hooks",
-		Short: "Hooks: prompts or programs run when a watcher prints an event, instead of on a schedule",
-		Long: "A hook acts on a watcher's events (`" + product.Command + " watchers`): its action is a prompt (an LLM hook) or a " +
+		Short: "Hooks: prompts or programs run when a stream prints an event, instead of on a schedule",
+		Long: "A hook acts on a stream's events (`" + product.Command + " streams`): its action is a prompt (an LLM hook) or a " +
 			"program. Hooks aren't routines: they have no schedule and never show among them. How to write one: `" +
 			product.Command + " guide hooks`.",
 	}
@@ -165,7 +172,7 @@ func hookInfo(cmd *cobra.Command, a *engine.App, status *runstatus.Status, x *en
 func newHooksShowCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "show <hook>",
-		Short:       "Show a hook: its file, what it acts on, its watcher, its settings and last run",
+		Short:       "Show a hook: its file, what it acts on, its stream, its settings and last run",
 		Annotations: readOnly(),
 		Args:        cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
@@ -176,9 +183,9 @@ func newHooksShowCmd() *cobra.Command {
 				}
 				status, _ := runstatus.Load(a.Layout.RunStatus())
 				d := HookDetail{HookInfo: hookInfo(cmd, a, status, x), Source: x.Source(), GapList: gapList(cmd, a, x)}
-				if w, err := a.FindWatcher(d.On.Watcher); err == nil {
-					info := watcherInfo(a, w)
-					d.Watcher = &info
+				if w, err := a.FindStream(d.On.Stream); err == nil {
+					info := streamInfo(a, w)
+					d.Stream = &info
 				}
 				return d, nil
 			})
@@ -221,7 +228,7 @@ func newHooksAddCmd(update bool) *cobra.Command {
 		Short: short,
 		Long: "--from is the hook's file: a Dotprompt file (an LLM hook), or a hook.yaml naming the executable beside it " +
 			"(a program hook), which is copied with it. A hook is added off and untrusted: review and turn it on with `" +
-			product.Command + " hooks trust <hook> --resume` (which trusts its watcher too). Only you add a hook, from a " +
+			product.Command + " hooks trust <hook> --resume` (which trusts its stream too). Only you add a hook, from a " +
 			"terminal. How to write one: `" + product.Command + " guide hooks`.",
 		Example: "  " + product.Command + " hooks add open-meet --from ./open-meet/hook.yaml\n" +
 			"  " + product.Command + " hooks add triage --from ./triage.prompt",
@@ -289,10 +296,10 @@ func newHooksTrustCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "trust <hook>",
 		Short: "Review what a hook acts on and what it can reach, and trust it (--resume: and turn it on)",
-		Long: "Shows what the hook acts on (its watcher and event type), its action (an LLM hook's servers and tools, or a " +
-			"program hook's executable), what its watcher runs when it isn't trusted yet, and the sign-ins it still needs. An " +
-			"LLM hook that can write is flagged: it acts on outside data. The same yes trusts its watcher too, when it isn't " +
-			"trusted. Another watcher, event type or action takes the trust away until you trust it again. With --resume it " +
+		Long: "Shows what the hook acts on (its stream and event type), its action (an LLM hook's servers and tools, or a " +
+			"program hook's executable), what its stream runs when it isn't trusted yet, and the sign-ins it still needs. An " +
+			"LLM hook that can write is flagged: it acts on outside data. The same yes trusts its stream too, when it isn't " +
+			"trusted. Another stream, event type or action takes the trust away until you trust it again. With --resume it " +
 			"also turns the hook on.",
 		Example: "  " + product.Command + " hooks trust open-meet --check --json   # review only\n" +
 			"  " + product.Command + " hooks trust open-meet --yes --resume    # trust it and turn it on",
@@ -324,8 +331,8 @@ func newHooksFireCmd() *cobra.Command {
 			annReadOnlyWith: "dry-run",
 			annNotReadOnly:  "firing a hook runs it, even a dry run (an LLM hook uses the model)",
 		},
-		Short: "Run a hook now for a sample event (a file or stdin), as its watcher would: the way to try one out",
-		Long: "A hook has no run now: it runs for an event. fire gives it one, as a line its watcher would print (id, type, " +
+		Short: "Run a hook now for a sample event (a file or stdin), as its stream would: the way to try one out",
+		Long: "A hook has no run now: it runs for an event. fire gives it one, as a line its stream would print (id, type, " +
 			"and optionally at and data), whatever its staleness and rate, and runs it as `run` runs a routine: --dry-run " +
 			"intercepts an LLM hook's writes, and passes --dry-run to a program hook that writes. A real run needs trust; a " +
 			"program hook needs it for a dry run too. Its run is recorded with trigger manual and the event.",
@@ -350,7 +357,7 @@ func newHooksFireCmd() *cobra.Command {
 					return err
 				}
 			}
-			ev, err := watchers.ParseEvent(raw, time.Now())
+			ev, err := streams.ParseEvent(raw, time.Now())
 			if err != nil {
 				return err
 			}
@@ -383,7 +390,7 @@ func newHooksFireCmd() *cobra.Command {
 			return showRun(cmd, out)
 		}),
 	}
-	cmd.Flags().StringVar(&event, "event", "", "the sample event's file: a JSON object as its watcher prints it (- for stdin)")
+	cmd.Flags().StringVar(&event, "event", "", "the sample event's file: a JSON object as its stream prints it (- for stdin)")
 	cmd.Flags().StringVar(&eventJSON, "event-json", "", "the sample event itself, as JSON")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "intercept an LLM hook's side-effecting tool calls; a program hook that writes gets --dry-run")
 	cmd.Flags().BoolVar(&detach, "detach", false, "fire it in the background and return once it has started, as `start` runs a routine")

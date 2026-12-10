@@ -5,10 +5,10 @@ import SwiftUI
 @MainActor
 final class HooksModel: ObservableObject {
     @Published var hooks: [HookInfo] = []
-    @Published var watchers: [WatcherInfo] = []
+    @Published var streams: [StreamInfo] = []
     @Published var status: RunStatus?
     @Published var loadError: String?
-    @Published var watchersError: String?
+    @Published var streamsError: String?
     @Published var loaded = false
     let cli: CLI
     let turning: ListTurnOn
@@ -28,8 +28,8 @@ final class HooksModel: ObservableObject {
         let mine = generation
         Task {
             async let hooks = cli.background { $0.hooks() }
-            async let watchers = cli.background { $0.watchers() }
-            let (h, w) = await (hooks, watchers)
+            async let streams = cli.background { $0.streams() }
+            let (h, w) = await (hooks, streams)
             guard mine == generation else { return }
             switch h {
             case .success(let list):
@@ -40,10 +40,10 @@ final class HooksModel: ObservableObject {
             }
             switch w {
             case .success(let list):
-                self.watchers = list
-                watchersError = nil
+                self.streams = list
+                streamsError = nil
             case .failure(let failure):
-                watchersError = failure.message
+                streamsError = failure.message
             }
             loaded = true
             turning.loaded()
@@ -64,7 +64,7 @@ struct HooksListView: View {
     @ObservedObject var model: HooksModel
     let openHook: (String) -> Void
     let turnOn: (String) -> Void
-    let openWatcher: (String) -> Void
+    let openStream: (String) -> Void
 
     var body: some View {
         ScrollView {
@@ -83,10 +83,10 @@ struct HooksListView: View {
                 }
                 TurnOnError(turning: model.turning)
                 hooks
-                Text("Watchers").font(.headline).padding(.top, 6)
-                watchers
+                Text("Streams").font(.headline).padding(.top, 6)
+                streams
                 Text(
-                    "Add a hook or a watcher from a terminal: `\(AppInfo.command) guide hooks` says how."
+                    "Add a hook or a stream from a terminal: `\(AppInfo.command) guide hooks` says how."
                 )
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -119,8 +119,8 @@ struct HooksListView: View {
         HStack(spacing: 0) {
             HookListRow(hook: hook, status: model.status?.hook(hook.name)) { openHook(hook.name) }
             if hook.can("turn-on") {
-                let watcher = model.watchers.first { $0.name == hook.on.watcher }
-                TurnOnButton(trusted: hook.trusted && watcher?.trusted == true, turning: model.turning, name: hook.name)
+                let stream = model.streams.first { $0.name == hook.on.stream }
+                TurnOnButton(trusted: hook.trusted && stream?.trusted == true, turning: model.turning, name: hook.name)
                 {
                     turnOn(hook.name)
                 }
@@ -128,26 +128,26 @@ struct HooksListView: View {
         }
     }
 
-    @ViewBuilder private var watchers: some View {
-        if let error = model.watchersError {
-            Banner(title: "Couldn't read the watchers", message: error, systemImage: "xmark.octagon.fill", tint: .red)
+    @ViewBuilder private var streams: some View {
+        if let error = model.streamsError {
+            Banner(title: "Couldn't read the streams", message: error, systemImage: "xmark.octagon.fill", tint: .red)
         } else {
-            let sections = RemoteSection.grouped(model.watchers)
+            let sections = RemoteSection.grouped(model.streams)
             if model.loaded && sections[0].rows.isEmpty {
                 SettingsCard {
-                    Text("No watchers.").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(24)
+                    Text("No streams.").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(24)
                 }
             } else if !sections[0].rows.isEmpty {
-                RowsCard(rows: sections[0].rows, dividerInset: SettingsMetrics.rowInset, row: watcherRow)
+                RowsCard(rows: sections[0].rows, dividerInset: SettingsMetrics.rowInset, row: streamRow)
             }
             RemoteSectionsView(
                 sections: Array(sections.dropFirst()), status: model.status, dividerInset: SettingsMetrics.rowInset,
-                row: watcherRow)
+                row: streamRow)
         }
     }
 
-    private func watcherRow(_ watcher: WatcherInfo) -> some View {
-        WatcherListRow(watcher: watcher) { openWatcher(watcher.name) }
+    private func streamRow(_ stream: StreamInfo) -> some View {
+        StreamListRow(stream: stream) { openStream(stream.name) }
     }
 }
 
@@ -193,24 +193,24 @@ struct HookListRow: View {
     }
 }
 
-struct WatcherListRow: View {
-    let watcher: WatcherInfo
+struct StreamListRow: View {
+    let stream: StreamInfo
     let open: () -> Void
 
     var body: some View {
-        ListRow(help: "Show \(watcher.name)", open: open) {
+        ListRow(help: "Show \(stream.name)", open: open) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text(watcher.name).font(.body.weight(.semibold))
-                    WatcherTags(trusted: watcher.trusted, enabled: watcher.enabled, error: watcher.error)
+                    Text(stream.name).font(.body.weight(.semibold))
+                    StreamTags(trusted: stream.trusted, enabled: stream.enabled, error: stream.error)
                 }
-                Text(watcher.modeText).font(.subheadline).foregroundStyle(.secondary)
-                Text(watcher.hooks.isEmpty ? "No hook listens" : "Heard by \(watcher.hooks.joined(separator: ", "))")
+                Text(stream.modeText).font(.subheadline).foregroundStyle(.secondary)
+                Text(stream.hooks.isEmpty ? "No hook listens" : "Heard by \(stream.hooks.joined(separator: ", "))")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                if let error = watcher.error, !error.isEmpty {
+                if let error = stream.error, !error.isEmpty {
                     Group {
-                        if let at = watcher.errorAt {
+                        if let at = stream.errorAt {
                             Text(verbatim: "\(error) (since \(Formats.when(at)))")
                         } else {
                             Text(verbatim: error)
@@ -223,6 +223,6 @@ struct WatcherListRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .copyMenu(CopyItem(title: "Copy Error", text: watcher.error))
+        .copyMenu(CopyItem(title: "Copy Error", text: stream.error))
     }
 }

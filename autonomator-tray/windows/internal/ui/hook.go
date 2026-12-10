@@ -13,14 +13,14 @@ import (
 )
 
 type Hook struct {
-	cli         cli.CLI
-	win         fyne.Window
-	async       Async
-	name        string
-	now         func() time.Time
-	confirm     func(title, message, action string, yes func())
-	deleted     func()
-	openWatcher func(string)
+	cli        cli.CLI
+	win        fyne.Window
+	async      Async
+	name       string
+	now        func() time.Time
+	confirm    func(title, message, action string, yes func())
+	deleted    func()
+	openStream func(string)
 
 	tab       string
 	detail    *cli.HookDetail
@@ -63,8 +63,8 @@ type Hook struct {
 	scroll *container.Scroll
 }
 
-func NewHook(c cli.CLI, win fyne.Window, async Async, name string, deleted func(), openWatcher func(string)) *Hook {
-	h := &Hook{cli: c, win: win, async: async, name: name, now: time.Now, deleted: deleted, openWatcher: openWatcher,
+func NewHook(c cli.CLI, win fyne.Window, async Async, name string, deleted func(), openStream func(string)) *Hook {
+	h := &Hook{cli: c, win: win, async: async, name: name, now: time.Now, deleted: deleted, openStream: openStream,
 		tab: OverviewTab, errors: map[string]string{}}
 	h.history = newRunHistory(c, async, name, func() time.Time { return h.now() }, h.refresh,
 		func(msg string) { h.actionError = msg; h.refresh() })
@@ -363,7 +363,7 @@ func (h *Hook) occurrences() (int, *cli.CatchingUp) {
 }
 
 func (h *Hook) trusted() bool {
-	return h.detail != nil && hookTrusted(h.detail.HookInfo, h.detail.Watcher)
+	return h.detail != nil && hookTrusted(h.detail.HookInfo, h.detail.Stream)
 }
 
 func (h *Hook) Review() {
@@ -482,7 +482,7 @@ func (h *Hook) fireView() fyne.CanvasObject {
 		dryRun = "A program hook needs trusting even for a dry run."
 	}
 	objects := []fyne.CanvasObject{
-		secondary("One event as its watcher would print it: an id, a type, and optionally at and data. It runs whatever its staleness and rate."),
+		secondary("One event as its stream would print it: an id, a type, and optionally at and data. It runs whatever its staleness and rate."),
 		editor, secondary(dryRun)}
 	if h.firing != "" {
 		what := "Running…"
@@ -589,7 +589,7 @@ func (h *Hook) trigger() []fyne.CanvasObject {
 	d := h.detail
 	line := lines(heading("When it runs", false), secondary(onText(d.On)))
 	tags := container.NewHBox()
-	if w := d.Watcher; w != nil {
+	if w := d.Stream; w != nil {
 		if !w.Enabled {
 			tags.Add(tag(w.Name+" paused", ""))
 		}
@@ -597,36 +597,36 @@ func (h *Hook) trigger() []fyne.CanvasObject {
 			tags.Add(tag(w.Name+" failing", theme.ColorNameError))
 		}
 	} else {
-		tags.Add(tag("No watcher "+d.On.Watcher, theme.ColorNameError))
+		tags.Add(tag("No stream "+d.On.Stream, theme.ColorNameError))
 	}
 	rows := []fyne.CanvasObject{newDisclosure(h.triggerOpen, false, func() {
 		h.triggerOpen = !h.triggerOpen
 		h.refresh()
 	}, container.NewBorder(nil, nil, nil, container.NewCenter(tags), line))}
-	if w := d.Watcher; w != nil && w.Error != "" {
+	if w := d.Stream; w != nil && w.Error != "" {
 		failing := []fyne.CanvasObject{errorRow(w.Error)}
 		if w.ErrorAt != nil {
 			failing = append(failing, secondary("Since "+when(*w.ErrorAt, h.now())))
 		}
-		rows = append(rows, infoRow("Watcher", failing...))
+		rows = append(rows, infoRow("Stream", failing...))
 	}
 	if !h.triggerOpen {
 		return rows
 	}
 	rows = append(rows, divider())
-	if w := d.Watcher; w != nil {
+	if w := d.Stream; w != nil {
 		name := w.Name
-		link := widget.NewButton(name, func() { h.openWatcher(name) })
+		link := widget.NewButton(name, func() { h.openStream(name) })
 		link.Importance = widget.LowImportance
 		line := container.NewHBox(link)
-		for _, t := range watcherTags(*w) {
+		for _, t := range streamTags(*w) {
 			line.Add(t)
 		}
-		rows = append(rows, infoRow("Watcher", line, secondary(modeText(*w))))
+		rows = append(rows, infoRow("Stream", line, secondary(modeText(*w))))
 	} else {
-		missing := text("There's no watcher by that name.")
+		missing := text("There's no stream by that name.")
 		missing.Importance = widget.DangerImportance
-		rows = append(rows, infoRow("Watcher", mono(d.On.Watcher), missing))
+		rows = append(rows, infoRow("Stream", mono(d.On.Stream), missing))
 	}
 	switch {
 	case d.On.Type == "":
@@ -653,11 +653,11 @@ func (h *Hook) trigger() []fyne.CanvasObject {
 func onPhrase(on cli.On) string {
 	switch {
 	case on.Type == "":
-		return "any event (from " + on.Watcher + ")"
+		return "any event (from " + on.Stream + ")"
 	case on.Label == "":
-		return "a " + on.Type + " event (from " + on.Watcher + ")"
+		return "a " + on.Type + " event (from " + on.Stream + ")"
 	}
-	return on.Label + " (from " + on.Watcher + ")"
+	return on.Label + " (from " + on.Stream + ")"
 }
 
 func onText(on cli.On) string { return "When " + onPhrase(on) }

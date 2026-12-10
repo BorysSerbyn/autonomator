@@ -26,7 +26,7 @@ const (
 
 type TemplateUpdate struct {
 	Name             string   `json:"name" desc:"Name is what it's installed as, Kind what it is."`
-	Kind             string   `json:"kind" jsonschema:"enum=routine,enum=program,enum=hook,enum=watcher"`
+	Kind             string   `json:"kind" jsonschema:"enum=routine,enum=program,enum=hook,enum=stream"`
 	Template         string   `json:"template" desc:"Template is the template's ID; InstalledVersion the version it was\ninstalled at and Version the template's now (\"\" for none), Changes\nwhat the template says changed."`
 	InstalledVersion string   `json:"installedVersion,omitempty"`
 	Version          string   `json:"version,omitempty"`
@@ -34,12 +34,12 @@ type TemplateUpdate struct {
 	Edited           string   `json:"edited" jsonschema:"enum=no,enum=yes,enum=unknown" desc:"Edited is whether my copy changed since it was installed: no, yes, or\nunknown (installed before installs were recorded, and not the\ntemplate's content then); overriding it replaces my edits."`
 	Skipped          bool     `json:"skipped,omitempty" desc:"Skipped is that I chose not to take this change (listed with --all)."`
 	Blocked          string   `json:"blocked,omitempty" desc:"Blocked says why it can't be overridden (\"\" when it can): installing\nthe template again is the way then."`
-	With             []string `json:"with,omitempty" desc:"With are installs overridden with it: a hook's watcher whose\ntemplate changed too."`
+	With             []string `json:"with,omitempty" desc:"With are installs overridden with it: a hook's stream whose\ntemplate changed too."`
 }
 
 type Overridden struct {
 	Name    string `json:"name"`
-	Kind    string `json:"kind" jsonschema:"enum=routine,enum=program,enum=hook,enum=watcher"`
+	Kind    string `json:"kind" jsonschema:"enum=routine,enum=program,enum=hook,enum=stream"`
 	Version string `json:"version,omitempty"`
 	Trusted bool   `json:"trusted" desc:"Trusted is whether it's trusted now: kept when it was before."`
 }
@@ -298,9 +298,9 @@ func (a *App) TemplateUpdates(all bool) ([]TemplateUpdate, error) {
 		}
 		u.Blocked = a.blocked(name, t, rec, backend.Name())
 		if t.Kind == templates.KindHook {
-			if w, ok := f.Installs[t.Watcher]; ok {
-				if wt, ok := byID[w.Template]; ok && wt.Hash != w.Hash && a.installed(templates.KindWatcher, t.Watcher) {
-					u.With = []string{t.Watcher}
+			if w, ok := f.Installs[t.Stream]; ok {
+				if wt, ok := byID[w.Template]; ok && wt.Hash != w.Hash && a.installed(templates.KindStream, t.Stream) {
+					u.With = []string{t.Stream}
 				}
 			}
 		}

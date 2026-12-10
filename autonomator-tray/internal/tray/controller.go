@@ -273,8 +273,8 @@ func (t *Tray) showClick(click cli.ClickOutput) {
 		}
 		return
 	}
-	if click.Action == "show-watcher" && click.Watcher != "" {
-		t.open(Window{Kind: WatcherWindow, Routine: click.Watcher})
+	if click.Action == "show-stream" && click.Stream != "" {
+		t.open(Window{Kind: StreamWindow, Routine: click.Stream})
 		return
 	}
 	if click.Action == "show-updates" {

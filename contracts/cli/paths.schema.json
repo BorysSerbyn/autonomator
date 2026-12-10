@@ -17,9 +17,9 @@
     },
     "hooks": {
       "type": "string",
-      "description": "Hooks and Watchers are the hooks' and watchers' folders: the app's\ncopies of those added."
+      "description": "Hooks and Streams are the hooks' and streams' folders: the app's\ncopies of those added."
     },
-    "watchers": {
+    "streams": {
       "type": "string"
     },
     "runStatus": {

@@ -5,7 +5,7 @@
    "changes": "Groups the digest by sender.", "edited": "yes"},
   {"name": "open-meet", "kind": "hook", "template": "personal/open-meet", "version": "1.1", "edited": "unknown",
    "with": ["calendar"]},
-  {"name": "calendar", "kind": "watcher", "template": "personal/calendar", "installedVersion": "1.0", "version": "1.1", "edited": "no"},
+  {"name": "calendar", "kind": "stream", "template": "personal/calendar", "installedVersion": "1.0", "version": "1.1", "edited": "no"},
   {"name": "backup", "kind": "program", "template": "personal/backup", "installedVersion": "0.9", "version": "1.0",
    "edited": "no", "blocked": "the new version needs the parameter dest, which has no value"}
 ]

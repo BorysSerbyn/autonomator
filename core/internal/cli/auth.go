@@ -22,10 +22,10 @@ func newAuthLoginCmd() *cobra.Command {
 	var browser, noBrowser bool
 	var kind string
 	cmd := &cobra.Command{
-		Use: "login <server|api|claude-code|program|hook|watcher>",
+		Use: "login <server|api|claude-code|program|hook|stream>",
 		Short: "Sign in to a server (browser for remote servers; paste credentials for local ones; " +
 			"`api` stores the model API's key: Anthropic's, or an OpenAI-compatible server's, optional; " +
-			"`claude-code` stores a `claude setup-token` token, optional; a program's, hook's or watcher's name " +
+			"`claude-code` stores a `claude setup-token` token, optional; a program's, hook's or stream's name " +
 			"stores its secrets; codex keeps its own sign-in: `codex login`)",
 		Long: "Signs in to a server. OAuth servers open the browser; on a server, or with --no-browser, the address " +
 			"is printed instead, to open in a browser on any machine, and the address the browser ended on (or the " +
@@ -43,7 +43,7 @@ func newAuthLoginCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&browser, "browser", false, "enter keys and tokens on a local page in the browser instead of the terminal")
 	cmd.Flags().BoolVar(&noBrowser, "no-browser", false, "print the sign-in address instead of opening it, and paste back where the browser ended up")
-	cmd.Flags().StringVar(&kind, "kind", "", "the kind of sign-in the name names (program, hook or watcher for their own secrets), when several have it")
+	cmd.Flags().StringVar(&kind, "kind", "", "the kind of sign-in the name names (program, hook or stream for their own secrets), when several have it")
 	cmd.MarkFlagsMutuallyExclusive("browser", "no-browser")
 	return cmd
 }
@@ -113,7 +113,7 @@ func (t *terminalUI) Say(format string, args ...any) { fmt.Fprintf(t.out, format
 
 func newAuthLogoutCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "logout <server|api|claude-code|program|hook|watcher>",
+		Use:   "logout <server|api|claude-code|program|hook|stream>",
 		Short: "Forget a server's stored credentials",
 		Args:  cobra.ExactArgs(1),
 		RunE: withApp(func(_ *cobra.Command, a *engine.App, args []string) error {

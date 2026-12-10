@@ -41,7 +41,7 @@ type Program struct {
 const (
 	KindProgram = "program"
 	KindHook    = "hook"
-	KindWatcher = "watcher"
+	KindStream  = "stream"
 )
 
 func (p Program) Key(field string) string {
@@ -104,8 +104,8 @@ func (p Program) Settings() []settings.Setting {
 	switch p.Kind {
 	case KindHook:
 		return settings.HookSettings(p.Name, p.File, false)
-	case KindWatcher:
-		return settings.WatcherSettings(p.Name)
+	case KindStream:
+		return settings.StreamSettings(p.Name)
 	}
 	return settings.RoutineSettingsOf(p.Name, p.File, settings.ProgramFields)
 }

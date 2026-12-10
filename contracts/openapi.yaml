@@ -17,11 +17,11 @@ components:
       description: Added is one thing installing a template added.
       properties:
         kind:
-          description: Kind is program, hook or watcher.
+          description: Kind is program, hook or stream.
           enum:
             - program
             - hook
-            - watcher
+            - stream
           type: string
         name:
           type: string
@@ -194,15 +194,15 @@ components:
           description: |-
             Action is what to show: open-url (the notification has a link: open
             URL with the system's default handler), show-run (it's about a routine
-            or hook: its window, on its run if there's one), show-watcher (about a
-            watcher: its window), show-updates (about an update: the
+            or hook: its window, on its run if there's one), show-stream (about a
+            stream: its window), show-updates (about an update: the
             app's updates, its window's Updates), show-setup (about setup having
             steps left: its window's Setup) or show-app (about the app itself: the
             app).
           enum:
             - open-url
             - show-run
-            - show-watcher
+            - show-stream
             - show-updates
             - show-setup
             - show-app
@@ -222,11 +222,11 @@ components:
           type: string
         run:
           type: string
+        stream:
+          description: Stream, for show-stream.
+          type: string
         url:
           description: 'URL, for open-url: an http or https link.'
-          type: string
-        watcher:
-          description: Watcher, for show-watcher.
           type: string
       required:
         - notification
@@ -305,7 +305,7 @@ components:
         events:
           description: |-
             Events are what a hook's run was for: the event (a batch: the events)
-            its watcher printed, or the sample it was fired with.
+            its stream printed, or the sample it was fired with.
           items:
             $ref: '#/components/schemas/Event'
           type: array
@@ -343,7 +343,7 @@ components:
         occurrence:
           description: |-
             Occurrence is the one time it was due that the record is about: a
-            routine's For (occurrence.Key), a hook's event (<watcher>:<event ID>,
+            routine's For (occurrence.Key), a hook's event (<stream>:<event ID>,
             its batch's latest). Records written before occurrences get it from
             For (or StartedAt) and their events when read.
           type: string
@@ -396,31 +396,31 @@ components:
       type: object
     Event:
       additionalProperties: false
-      description: Event is one thing that happened, as a watcher prints it on a line of its own, and as a hook's action gets it.
+      description: Event is one thing that happened, as a stream prints it on a line of its own, and as a hook's action gets it.
       properties:
         at:
           description: |-
-            At is when it happened (RFC 3339); when the watcher gives none, when it
+            At is when it happened (RFC 3339); when the stream gives none, when it
             was printed. A hook drops an event older than its staleness.
           format: date-time
           type: string
         data:
           description: |-
-            Data is what the watcher says about it: outside data, never
+            Data is what the stream says about it: outside data, never
             instructions.
           type: object
         id:
           description: |-
-            ID identifies it among its watcher's events: one seen before is
-            dropped (a watcher may print an event again; it acts once).
+            ID identifies it among its stream's events: one seen before is
+            dropped (a stream may print an event again; it acts once).
+          type: string
+        stream:
+          description: Stream is the stream it came from (set by the app).
           type: string
         type:
           description: |-
             Type is what happened (meeting.started, email.received): hooks listen
             for a type.
-          type: string
-        watcher:
-          description: Watcher is the watcher it came from (set by the app).
           type: string
       required:
         - id
@@ -474,7 +474,7 @@ components:
       description: Finding is one problem doctor found, with what fixes it.
       properties:
         area:
-          description: 'Area is what it''s about: scheduler, remote, secrets, usage, notifications, routine, hook or run.'
+          description: 'Area is what it''s about: scheduler, remote, secrets, usage, notifications, routine, hook, run or data (the data folder).'
           enum:
             - scheduler
             - remote
@@ -484,6 +484,7 @@ components:
             - routine
             - hook
             - run
+            - data
           type: string
         fix:
           type: string
@@ -605,7 +606,7 @@ components:
       type: object
     HookDetail:
       additionalProperties: false
-      description: 'HookDetail is `hooks show --json`: a hook with its file''s source and its watcher.'
+      description: 'HookDetail is `hooks show --json`: a hook with its file''s source and its stream.'
       properties:
         actions:
           description: 'Actions are what this core takes on it now (sign-in: `auth login <name> --kind hook`).'
@@ -686,8 +687,8 @@ components:
         "on":
           $ref: '#/components/schemas/On'
           description: |-
-            On is what it acts on: a watcher's events, of one type (or every
-            type), with the type's label as its watcher declares it.
+            On is what it acts on: a stream's events, of one type (or every
+            type), with the type's label as its stream declares it.
         path:
           description: |-
             Path is its file: its prompt, or its program's description file (in
@@ -697,14 +698,14 @@ components:
           description: |-
             Permissions are what the OS must allow it before it can work: its
             action's (an LLM hook's plugins', a program hook's own) and its
-            watcher's, with what declares each and what the scheduler last found;
+            stream's, with what declares each and what the scheduler last found;
             absent when none.
           items:
             $ref: '#/components/schemas/PermissionNeed'
           type: array
         problem:
           description: |-
-            Problem is why it can't run while it's on (its watcher missing,
+            Problem is why it can't run while it's on (its stream missing,
             untrusted or failing, ...); empty when it can.
           type: string
         program:
@@ -738,6 +739,11 @@ components:
           type: string
         staleness:
           type: string
+        stream:
+          $ref: '#/components/schemas/StreamInfo'
+          description: |-
+            Stream is the stream it listens to (absent when there's none by
+            that name).
         summary:
           type: string
         timeout:
@@ -754,16 +760,11 @@ components:
         turnOn:
           description: |-
             TurnOn is true while turning it on (`hooks trust <hook> --yes
-            --resume`) has something to do: it's off, or it or its watcher isn't
+            --resume`) has something to do: it's off, or it or its stream isn't
             trusted. Frontends offer Turn On… while it is.
           type: boolean
         untrusted:
           type: string
-        watcher:
-          $ref: '#/components/schemas/WatcherInfo'
-          description: |-
-            Watcher is the watcher it listens to (absent when there's none by
-            that name).
       required:
         - name
         - path
@@ -853,8 +854,8 @@ components:
         "on":
           $ref: '#/components/schemas/On'
           description: |-
-            On is what it acts on: a watcher's events, of one type (or every
-            type), with the type's label as its watcher declares it.
+            On is what it acts on: a stream's events, of one type (or every
+            type), with the type's label as its stream declares it.
         path:
           description: |-
             Path is its file: its prompt, or its program's description file (in
@@ -864,14 +865,14 @@ components:
           description: |-
             Permissions are what the OS must allow it before it can work: its
             action's (an LLM hook's plugins', a program hook's own) and its
-            watcher's, with what declares each and what the scheduler last found;
+            stream's, with what declares each and what the scheduler last found;
             absent when none.
           items:
             $ref: '#/components/schemas/PermissionNeed'
           type: array
         problem:
           description: |-
-            Problem is why it can't run while it's on (its watcher missing,
+            Problem is why it can't run while it's on (its stream missing,
             untrusted or failing, ...); empty when it can.
           type: string
         program:
@@ -918,7 +919,7 @@ components:
         turnOn:
           description: |-
             TurnOn is true while turning it on (`hooks trust <hook> --yes
-            --resume`) has something to do: it's off, or it or its watcher isn't
+            --resume`) has something to do: it's off, or it or its stream isn't
             trusted. Frontends offer Turn On… while it is.
           type: boolean
         untrusted:
@@ -964,25 +965,25 @@ components:
       properties:
         also:
           description: |-
-            Also is what was installed with it: a hook's watcher, from its
+            Also is what was installed with it: a hook's stream, from its
             template, when it wasn't there.
           items:
             $ref: '#/components/schemas/Added'
           type: array
         kind:
-          description: 'Kind is what it installed: a routine, a program, a hook or a watcher.'
+          description: 'Kind is what it installed: a routine, a program, a hook or a stream.'
           enum:
             - routine
             - program
             - hook
-            - watcher
+            - stream
           type: string
         path:
           type: string
         routine:
           description: |-
             Routine is the name it's installed as (a routine's, program's, hook's
-            or watcher's), and Path its file.
+            or stream's), and Path its file.
           type: string
         template:
           type: string
@@ -1028,7 +1029,7 @@ components:
           type: string
         kind:
           description: |-
-            Kind is "failure" (a routine, hook or watcher that turned red), "app"
+            Kind is "failure" (a routine, hook or stream that turned red), "app"
             (about the app, e.g. an update) or "run" (a routine's or hook's own,
             asked for in its run: a plugin's, such as notify_me's, or a program's
             through $PA_NOTIFY).
@@ -1052,12 +1053,15 @@ components:
           type: boolean
         source:
           description: |-
-            Source is "system" (the app's own: a routine, hook or watcher that
+            Source is "system" (the app's own: a routine, hook or stream that
             turned red; an update; setup) or "run" (what a routine or hook asked
             for in its run).
           enum:
             - system
             - run
+          type: string
+        stream:
+          description: Stream is the stream it's about, if any.
           type: string
         title:
           type: string
@@ -1079,9 +1083,6 @@ components:
         waiting:
           description: Waiting is true while it waits for me to acknowledge it.
           type: boolean
-        watcher:
-          description: Watcher is the watcher it's about, if any.
-          type: string
       required:
         - id
         - at
@@ -1305,7 +1306,7 @@ components:
           type: string
         kind:
           description: |-
-            Kind is "failure" (a routine, hook or watcher that turned red), "app"
+            Kind is "failure" (a routine, hook or stream that turned red), "app"
             (about the app, e.g. an update) or "run" (a routine's or hook's own,
             asked for in its run: a plugin's, such as notify_me's, or a program's
             through $PA_NOTIFY).
@@ -1324,6 +1325,9 @@ components:
             Setup is true when it's about setup having steps left: a click shows
             the app's setup.
           type: boolean
+        stream:
+          description: Stream is the stream it's about, if any.
+          type: string
         title:
           type: string
         update:
@@ -1340,9 +1344,6 @@ components:
           description: |-
             URL is a link (http or https) a click on it opens (`notifications
             open`: open-url); only kind run has one.
-          type: string
-        watcher:
-          description: Watcher is the watcher it's about, if any.
           type: string
       required:
         - id
@@ -1366,19 +1367,25 @@ components:
       type: object
     "On":
       additionalProperties: false
-      description: 'On is what a hook listens for: a watcher''s events, of one type or (no type) every type.'
+      description: 'On is what a hook listens for: a stream''s events, of one type or (no type) every type.'
       properties:
         label:
           description: |-
-            Label is what its type means, as its watcher declares it ("End key
-            pressed"): set by the app from the watcher, never written in a hook's
-            file. Absent when it has no type, or its watcher declares none.
+            Label is what its type means, as its stream declares it ("End key
+            pressed"): set by the app from the stream, never written in a hook's
+            file. Absent when it has no type, or its stream declares none.
+          type: string
+        stream:
           type: string
         type:
           type: string
         watcher:
+          description: |-
+            Watcher is Stream under its former name, for apps from before streams;
+            a hook's file may still give it instead of stream.
           type: string
       required:
+        - stream
         - watcher
       type: object
     OpenAppOutput:
@@ -1406,7 +1413,7 @@ components:
             - routine
             - program
             - hook
-            - watcher
+            - stream
           type: string
         name:
           type: string
@@ -1476,7 +1483,7 @@ components:
           type: string
         hooks:
           description: |-
-            Hooks and Watchers are the hooks' and watchers' folders: the app's
+            Hooks and Streams are the hooks' and streams' folders: the app's
             copies of those added.
           type: string
         mcpChanges:
@@ -1492,10 +1499,10 @@ components:
           type: string
         runStatus:
           type: string
+        streams:
+          type: string
         templates:
           description: Templates is where the app's templates are (empty if unknown).
-          type: string
-        watchers:
           type: string
       required:
         - config
@@ -1615,14 +1622,14 @@ components:
       type: object
     PermissionSource:
       additionalProperties: false
-      description: 'PermissionSource is what declares a permission something needs: a plugin it uses, its own program (a program''s, a program hook''s) or its watcher.'
+      description: 'PermissionSource is what declares a permission something needs: a plugin it uses, its own program (a program''s, a program hook''s) or its stream.'
       properties:
         kind:
           enum:
             - plugin
             - program
             - hook
-            - watcher
+            - stream
           type: string
         name:
           type: string
@@ -1677,7 +1684,7 @@ components:
       type: object
     PermissionUse:
       additionalProperties: false
-      description: 'PermissionUse is something that needs a permission: a routine (LLM), a program, a hook or a watcher.'
+      description: 'PermissionUse is something that needs a permission: a routine (LLM), a program, a hook or a stream.'
       properties:
         by:
           description: By is what declares the permission for it.
@@ -1686,7 +1693,7 @@ components:
           type: array
         enabled:
           description: |-
-            Enabled is whether it's on: a routine or a hook enabled, a watcher not
+            Enabled is whether it's on: a routine or a hook enabled, a stream not
             paused.
           type: boolean
         kind:
@@ -1694,7 +1701,7 @@ components:
             - routine
             - program
             - hook
-            - watcher
+            - stream
           type: string
         name:
           type: string
@@ -2769,7 +2776,7 @@ components:
         occurrence:
           description: |-
             Occurrence identifies it: a routine's time (RFC 3339), a hook's event
-            (<watcher>:<event ID>).
+            (<stream>:<event ID>).
           type: string
         outcome:
           description: |-
@@ -2840,16 +2847,16 @@ components:
             Setup is true when it's about setup steps still to do (turning on
             what isn't trusted among them): choosing it opens setup.
           type: boolean
+        stream:
+          description: |-
+            Stream is the stream it's about, when what's wrong is a stream's
+            (failing, untrusted, paused, a permission it needs): one reason for
+            it, naming the hooks that listen to it, and Routine is empty.
+          type: string
         text:
           description: |-
             Text is a short headline ("standup failed"); Detail the full story (the
             run's reason), for frontends to show on demand.
-          type: string
-        watcher:
-          description: |-
-            Watcher is the watcher it's about, when what's wrong is a watcher's
-            (failing, untrusted, paused, a permission it needs): one reason for
-            it, naming the hooks that listen to it, and Routine is empty.
           type: string
       required:
         - text
@@ -2956,14 +2963,24 @@ components:
           description: |-
             Problem says why the routine can't be scheduled (e.g. its file doesn't
             parse). It's current state, cleared as soon as the routine is fixed. A
-            hook's ends with what's wrong with its watcher, when something is:
-            "its watcher " and WatcherProblem.
+            hook's ends with what's wrong with its stream, when something is:
+            "its stream " and StreamProblem.
           type: string
         running:
           description: |-
             Running is true while a run of it is going (not stuck): frontends
             pulse its dot.
           type: boolean
+        stream:
+          description: |-
+            Stream is the stream a hook listens to, and StreamProblem what's
+            wrong with it that keeps the hook from hearing its events (failing,
+            untrusted, paused, a permission it needs), said about the stream
+            ("keys is failing: …"): the same for every hook on it, so it's one
+            reason, about the stream, not one per hook.
+          type: string
+        streamProblem:
+          type: string
         summary:
           description: |-
             Summary is its state in a few words ("Next: tomorrow 09:20", "standup
@@ -2972,19 +2989,9 @@ components:
         turnOn:
           description: |-
             TurnOn is true when all that keeps it from running is that it, or its
-            watcher, isn't trusted: turning it on fixes it, setup lists it, and
+            stream, isn't trusted: turning it on fixes it, setup lists it, and
             it's no reason of its own (setup's reason covers it).
           type: boolean
-        watcher:
-          description: |-
-            Watcher is the watcher a hook listens to, and WatcherProblem what's
-            wrong with it that keeps the hook from hearing its events (failing,
-            untrusted, paused, a permission it needs), said about the watcher
-            ("keys is failing: …"): the same for every hook on it, so it's one
-            reason, about the watcher, not one per hook.
-          type: string
-        watcherProblem:
-          type: string
       required:
         - name
         - enabled
@@ -3151,7 +3158,7 @@ components:
         hook:
           description: |-
             Hook is true when Subject is a hook (a turn-on step): turning it on
-            trusts it, and its watcher when that isn't trusted (`hooks trust`).
+            trusts it, and its stream when that isn't trusted (`hooks trust`).
           type: boolean
         optional:
           description: |-
@@ -3225,7 +3232,7 @@ components:
             - token
             - program
             - hook
-            - watcher
+            - stream
           type: string
         name:
           type: string
@@ -3361,6 +3368,389 @@ components:
         - routine
         - outcome
       type: object
+    StreamChange:
+      additionalProperties: false
+      description: StreamChange is the output of `streams add/update/delete/pause/resume --json`.
+      properties:
+        enabled:
+          description: Enabled is whether it may run after the change (absent for deletes).
+          type: boolean
+        path:
+          type: string
+        stream:
+          type: string
+        watcher:
+          description: Watcher is Stream under its former name, for apps from before streams.
+          type: string
+      required:
+        - stream
+        - watcher
+        - path
+      type: object
+    StreamDetail:
+      additionalProperties: false
+      description: 'StreamDetail is `streams show --json`: a stream with its description file''s source.'
+      properties:
+        actions:
+          description: 'Actions are what this core takes on it now (sign-in: `auth login <name> --kind stream`).'
+          items:
+            enum:
+              - turn-on
+              - pause
+              - resume
+              - sign-in
+              - delete
+            type: string
+          type: array
+        args:
+          items:
+            type: string
+          type: array
+        checksum:
+          type: string
+        description:
+          type: string
+        enabled:
+          description: Enabled is false while it's paused.
+          type: boolean
+        error:
+          description: |-
+            Error is why its last poll failed or a live stream last ended early
+            (cleared once it works again, or a permission it needs changes), and
+            ErrorAt when.
+          type: string
+        errorAt:
+          format: date-time
+          type: string
+        events:
+          description: |-
+            Events are the events it declares it prints, in its file's order,
+            each with its label and the hooks that act on it. Absent when it
+            declares none: it may print any type (Hint says so).
+          items:
+            $ref: '#/components/schemas/StreamEvent'
+          type: array
+        executable:
+          description: |-
+            Executable is the app's copy, the one that runs; Checksum its SHA-256
+            (trust is keyed to it).
+          type: string
+        hint:
+          description: |-
+            Hint is a nudge about how it's written that doesn't keep it from
+            running (it doesn't declare its events): never a problem.
+          type: string
+        hooks:
+          description: |-
+            Hooks are the hooks that listen to it; it runs while one of them is
+            on (and it's trusted and not paused).
+          items:
+            type: string
+          type: array
+        interval:
+          description: |-
+            Interval and Timeout are a poll stream's: how often it runs, and how
+            long one poll may take.
+          type: string
+        lastEventAt:
+          format: date-time
+          type: string
+        lastPollAt:
+          description: |-
+            LastPollAt is when a poll last worked; StartedAt when a live stream
+            last started; LastEventAt when it last printed a new event.
+          format: date-time
+          type: string
+        mode:
+          description: |-
+            Mode is poll (run every interval: a discrete stream) or live (one
+            long-lived process that prints events as they happen).
+          enum:
+            - poll
+            - live
+          type: string
+        name:
+          type: string
+        path:
+          type: string
+        permissions:
+          description: |-
+            Permissions are what the OS must allow it, as its file declares, with
+            what the scheduler last found: it isn't started while one isn't
+            granted. Absent when none.
+          items:
+            $ref: '#/components/schemas/PermissionNeed'
+          type: array
+        remote:
+          type: string
+        remoteState:
+          enum:
+            - connected
+            - unreachable
+            - incompatible
+          type: string
+        secrets:
+          items:
+            $ref: '#/components/schemas/ProgramSecret'
+          type: array
+        source:
+          type: string
+        startedAt:
+          format: date-time
+          type: string
+        timeout:
+          type: string
+        trusted:
+          type: boolean
+        untrusted:
+          type: string
+      required:
+        - name
+        - path
+        - mode
+        - executable
+        - args
+        - secrets
+        - enabled
+        - trusted
+        - hooks
+        - source
+      type: object
+    StreamEvent:
+      additionalProperties: false
+      description: StreamEvent is an event a stream declares, with the hooks that act on it.
+      properties:
+        hooks:
+          description: |-
+            Hooks are the hooks that act on it: those listening for its type, and
+            those listening for every type.
+          items:
+            type: string
+          type: array
+        label:
+          description: Label is what it means, in words ("End key pressed").
+          type: string
+        type:
+          type: string
+      required:
+        - type
+        - label
+        - hooks
+      type: object
+    StreamInfo:
+      additionalProperties: false
+      description: StreamInfo is one row of `streams list --json`.
+      properties:
+        actions:
+          description: 'Actions are what this core takes on it now (sign-in: `auth login <name> --kind stream`).'
+          items:
+            enum:
+              - turn-on
+              - pause
+              - resume
+              - sign-in
+              - delete
+            type: string
+          type: array
+        args:
+          items:
+            type: string
+          type: array
+        checksum:
+          type: string
+        description:
+          type: string
+        enabled:
+          description: Enabled is false while it's paused.
+          type: boolean
+        error:
+          description: |-
+            Error is why its last poll failed or a live stream last ended early
+            (cleared once it works again, or a permission it needs changes), and
+            ErrorAt when.
+          type: string
+        errorAt:
+          format: date-time
+          type: string
+        events:
+          description: |-
+            Events are the events it declares it prints, in its file's order,
+            each with its label and the hooks that act on it. Absent when it
+            declares none: it may print any type (Hint says so).
+          items:
+            $ref: '#/components/schemas/StreamEvent'
+          type: array
+        executable:
+          description: |-
+            Executable is the app's copy, the one that runs; Checksum its SHA-256
+            (trust is keyed to it).
+          type: string
+        hint:
+          description: |-
+            Hint is a nudge about how it's written that doesn't keep it from
+            running (it doesn't declare its events): never a problem.
+          type: string
+        hooks:
+          description: |-
+            Hooks are the hooks that listen to it; it runs while one of them is
+            on (and it's trusted and not paused).
+          items:
+            type: string
+          type: array
+        interval:
+          description: |-
+            Interval and Timeout are a poll stream's: how often it runs, and how
+            long one poll may take.
+          type: string
+        lastEventAt:
+          format: date-time
+          type: string
+        lastPollAt:
+          description: |-
+            LastPollAt is when a poll last worked; StartedAt when a live stream
+            last started; LastEventAt when it last printed a new event.
+          format: date-time
+          type: string
+        mode:
+          description: |-
+            Mode is poll (run every interval: a discrete stream) or live (one
+            long-lived process that prints events as they happen).
+          enum:
+            - poll
+            - live
+          type: string
+        name:
+          type: string
+        path:
+          type: string
+        permissions:
+          description: |-
+            Permissions are what the OS must allow it, as its file declares, with
+            what the scheduler last found: it isn't started while one isn't
+            granted. Absent when none.
+          items:
+            $ref: '#/components/schemas/PermissionNeed'
+          type: array
+        remote:
+          type: string
+        remoteState:
+          enum:
+            - connected
+            - unreachable
+            - incompatible
+          type: string
+        secrets:
+          items:
+            $ref: '#/components/schemas/ProgramSecret'
+          type: array
+        startedAt:
+          format: date-time
+          type: string
+        timeout:
+          type: string
+        trusted:
+          type: boolean
+        untrusted:
+          type: string
+      required:
+        - name
+        - path
+        - mode
+        - executable
+        - args
+        - secrets
+        - enabled
+        - trusted
+        - hooks
+      type: object
+    StreamTrust:
+      additionalProperties: false
+      description: 'StreamTrust is a hook''s stream in the hook''s review: whether it''s trusted, and what trusting it approves.'
+      properties:
+        changes:
+          description: Changes since it was last trusted (empty for a first trust).
+          items:
+            type: string
+          type: array
+        description:
+          description: |-
+            Description, Mode and Program are what it is and runs (absent when
+            there's no such stream): its executable by checksum, its arguments
+            and secrets, each stored or not.
+          type: string
+        events:
+          description: |-
+            Events are the events it declares it prints, which trusting it
+            covers (absent: it declares none, and may print any type).
+          items:
+            $ref: '#/components/schemas/StreamEvent'
+          type: array
+        mode:
+          enum:
+            - poll
+            - live
+          type: string
+        name:
+          type: string
+        program:
+          $ref: '#/components/schemas/ProgramInfo'
+        trusted:
+          type: boolean
+        untrusted:
+          description: Untrusted says why not (no such stream, not trusted yet, changed).
+          type: string
+      required:
+        - name
+        - trusted
+      type: object
+    StreamTrustOutput:
+      additionalProperties: false
+      description: StreamTrustOutput is `streams trust --json`.
+      properties:
+        changes:
+          description: Changes since it was last trusted (empty for a first trust).
+          items:
+            type: string
+          type: array
+        events:
+          description: |-
+            Events are the events it declares it prints, which trusting it
+            covers (absent: it declares none).
+          items:
+            $ref: '#/components/schemas/StreamEvent'
+          type: array
+        mode:
+          enum:
+            - poll
+            - live
+          type: string
+        permissions:
+          description: |-
+            Permissions are what the OS must allow it, which trusting it covers,
+            with what the scheduler last found (absent when none).
+          items:
+            $ref: '#/components/schemas/PermissionNeed'
+          type: array
+        program:
+          $ref: '#/components/schemas/ProgramInfo'
+          description: |-
+            Program is what trusting it approves: the executable that runs (by
+            checksum, with its description file), its arguments and secrets.
+        stream:
+          type: string
+        trusted:
+          type: boolean
+        watcher:
+          description: Watcher is Stream under its former name, for apps from before streams.
+          type: string
+      required:
+        - stream
+        - watcher
+        - program
+        - mode
+        - changes
+        - trusted
+      type: object
     Summary:
       additionalProperties: false
       description: Summary is an entry without the agent result, for listings.
@@ -3457,7 +3847,7 @@ components:
           $ref: '#/components/schemas/Build'
           description: |-
             Build is how its executable is built when it's installed (a program's,
-            a hook's or a watcher's that ships as source).
+            a hook's or a stream's that ships as source).
         changes:
           type: string
         description:
@@ -3470,7 +3860,7 @@ components:
         installed:
           description: |-
             Installed is true when one of its kind with the template's name exists
-            (a routine of either kind, a hook, a watcher).
+            (a routine of either kind, a hook, a stream).
           type: boolean
         installedVersion:
           description: |-
@@ -3480,12 +3870,12 @@ components:
         kind:
           description: |-
             Kind is what installing it adds: a routine (an LLM routine), a
-            program, a hook or a watcher.
+            program, a hook or a stream.
           enum:
             - routine
             - program
             - hook
-            - watcher
+            - stream
           type: string
         name:
           type: string
@@ -3505,6 +3895,11 @@ components:
         runsHere:
           description: RunsHere is false for templates for another OS (listed with --all).
           type: boolean
+        stream:
+          description: |-
+            Stream is a hook's: the stream it listens to, installed with it (from
+            its template) when it isn't there.
+          type: string
         supportsBackend:
           description: |-
             SupportsBackend is false for a template that doesn't work with the
@@ -3520,18 +3915,13 @@ components:
             version), for me to read, and Changes what changed in it. Hash is its
             content's (Hash): what tells whether it changed since it was installed.
           type: string
-        watcher:
+        withStream:
+          $ref: '#/components/schemas/TemplateStream'
           description: |-
-            Watcher is a hook's: the watcher it listens to, installed with it (from
-            its template) when it isn't there.
-          type: string
-        withWatcher:
-          $ref: '#/components/schemas/TemplateWatcher'
-          description: |-
-            WithWatcher is a hook template's watcher template: installing the hook
+            WithStream is a hook template's stream template: installing the hook
             installs it too while it isn't installed, so the two are one choice.
             Its parameters are among the hook's (params) while it isn't
-            installed. A watcher template a hook comes with isn't listed on its
+            installed. A stream template a hook comes with isn't listed on its
             own.
       required:
         - id
@@ -3541,6 +3931,30 @@ components:
         - hash
         - runsHere
         - supportsBackend
+        - installed
+      type: object
+    TemplateStream:
+      additionalProperties: false
+      description: TemplateStream is the stream template a hook template comes with.
+      properties:
+        description:
+          type: string
+        id:
+          type: string
+        installed:
+          description: |-
+            Installed is true when the stream is there already: installing the
+            hook then uses it.
+          type: boolean
+        name:
+          type: string
+        params:
+          items:
+            $ref: '#/components/schemas/Param'
+          type: array
+      required:
+        - id
+        - name
         - installed
       type: object
     TemplateUpdate:
@@ -3571,7 +3985,7 @@ components:
             - routine
             - program
             - hook
-            - watcher
+            - stream
           type: string
         name:
           description: Name is what it's installed as, Kind what it is.
@@ -3589,7 +4003,7 @@ components:
           type: string
         with:
           description: |-
-            With are installs overridden with it: a hook's watcher whose
+            With are installs overridden with it: a hook's stream whose
             template changed too.
           items:
             type: string
@@ -3599,30 +4013,6 @@ components:
         - kind
         - template
         - edited
-      type: object
-    TemplateWatcher:
-      additionalProperties: false
-      description: TemplateWatcher is the watcher template a hook template comes with.
-      properties:
-        description:
-          type: string
-        id:
-          type: string
-        installed:
-          description: |-
-            Installed is true when the watcher is there already: installing the
-            hook then uses it.
-          type: boolean
-        name:
-          type: string
-        params:
-          items:
-            $ref: '#/components/schemas/Param'
-          type: array
-      required:
-        - id
-        - name
-        - installed
       type: object
     ToolInfo:
       additionalProperties: false
@@ -3642,15 +4032,19 @@ components:
       type: object
     Trigger:
       additionalProperties: false
-      description: 'Trigger is what a hook was trusted to act on: a watcher''s events, of one type (empty: every type), one at a time or in batches.'
+      description: 'Trigger is what a hook was trusted to act on: a stream''s events, of one type (empty: every type), one at a time or in batches.'
       properties:
         batch:
           type: boolean
+        stream:
+          type: string
         type:
           type: string
         watcher:
+          description: Watcher is Stream under its former name, for apps from before streams.
           type: string
       required:
+        - stream
         - watcher
       type: object
     TrustOutput:
@@ -3677,12 +4071,12 @@ components:
           $ref: '#/components/schemas/On'
           description: |-
             On is a hook's trigger as `hooks list` gives it: with its type's
-            label, as its watcher declares it.
+            label, as its stream declares it.
         permissions:
           description: |-
             Permissions are what the OS must allow it before it works: an LLM
             routine's plugins', a program's own, a hook's action's and its
-            watcher's, each with what declares it and what the scheduler last
+            stream's, each with what declares it and what the scheduler last
             found (`permissions request <permission>` asks for one). Trusting
             covers them (one added later needs a new review) and doesn't wait for
             them; while one isn't granted it doesn't run.
@@ -3705,10 +4099,15 @@ components:
           description: |-
             SignIns are the sign-ins it still needs before it works (`auth login
             <name> --kind <kind>`): its servers', its own secrets' (a program's, a
-            hook's), and its watcher's. Trusting doesn't wait for them.
+            hook's), and its stream's. Trusting doesn't wait for them.
           items:
             $ref: '#/components/schemas/SignInNeed'
           type: array
+        stream:
+          $ref: '#/components/schemas/StreamTrust'
+          description: |-
+            Stream is the hook's stream: trusting the hook (--yes) trusts it
+            too when it isn't trusted, so its review is part of the hook's.
         surface:
           $ref: '#/components/schemas/Surface'
         tools:
@@ -3734,11 +4133,6 @@ components:
           items:
             type: string
           type: array
-        watcher:
-          $ref: '#/components/schemas/WatcherTrust'
-          description: |-
-            Watcher is the hook's watcher: trusting the hook (--yes) trusts it
-            too when it isn't trusted, so its review is part of the hook's.
       required:
         - routine
         - surface
@@ -3882,377 +4276,6 @@ components:
           type: string
       required:
         - version
-      type: object
-    WatcherChange:
-      additionalProperties: false
-      description: WatcherChange is the output of `watchers add/update/delete/pause/resume --json`.
-      properties:
-        enabled:
-          description: Enabled is whether it may run after the change (absent for deletes).
-          type: boolean
-        path:
-          type: string
-        watcher:
-          type: string
-      required:
-        - watcher
-        - path
-      type: object
-    WatcherDetail:
-      additionalProperties: false
-      description: 'WatcherDetail is `watchers show --json`: a watcher with its description file''s source.'
-      properties:
-        actions:
-          description: 'Actions are what this core takes on it now (sign-in: `auth login <name> --kind watcher`).'
-          items:
-            enum:
-              - turn-on
-              - pause
-              - resume
-              - sign-in
-              - delete
-            type: string
-          type: array
-        args:
-          items:
-            type: string
-          type: array
-        checksum:
-          type: string
-        description:
-          type: string
-        enabled:
-          description: Enabled is false while it's paused.
-          type: boolean
-        error:
-          description: |-
-            Error is why its last poll failed or its stream last ended early
-            (cleared once it works again, or a permission it needs changes), and
-            ErrorAt when.
-          type: string
-        errorAt:
-          format: date-time
-          type: string
-        events:
-          description: |-
-            Events are the events it declares it prints, in its file's order,
-            each with its label and the hooks that act on it. Absent when it
-            declares none: it may print any type (Hint says so).
-          items:
-            $ref: '#/components/schemas/WatcherEvent'
-          type: array
-        executable:
-          description: |-
-            Executable is the app's copy, the one that runs; Checksum its SHA-256
-            (trust is keyed to it).
-          type: string
-        hint:
-          description: |-
-            Hint is a nudge about how it's written that doesn't keep it from
-            running (it doesn't declare its events): never a problem.
-          type: string
-        hooks:
-          description: |-
-            Hooks are the hooks that listen to it; it runs while one of them is
-            on (and it's trusted and not paused).
-          items:
-            type: string
-          type: array
-        interval:
-          description: |-
-            Interval and Timeout are a poll watcher's: how often it runs, and how
-            long one poll may take.
-          type: string
-        lastEventAt:
-          format: date-time
-          type: string
-        lastPollAt:
-          description: |-
-            LastPollAt is when a poll last worked; StartedAt when its stream last
-            started; LastEventAt when it last printed a new event.
-          format: date-time
-          type: string
-        mode:
-          description: Mode is poll (run every interval) or stream (one long-lived process).
-          enum:
-            - poll
-            - stream
-          type: string
-        name:
-          type: string
-        path:
-          type: string
-        permissions:
-          description: |-
-            Permissions are what the OS must allow it, as its file declares, with
-            what the scheduler last found: it isn't started while one isn't
-            granted. Absent when none.
-          items:
-            $ref: '#/components/schemas/PermissionNeed'
-          type: array
-        remote:
-          type: string
-        remoteState:
-          enum:
-            - connected
-            - unreachable
-            - incompatible
-          type: string
-        secrets:
-          items:
-            $ref: '#/components/schemas/ProgramSecret'
-          type: array
-        source:
-          type: string
-        startedAt:
-          format: date-time
-          type: string
-        timeout:
-          type: string
-        trusted:
-          type: boolean
-        untrusted:
-          type: string
-      required:
-        - name
-        - path
-        - mode
-        - executable
-        - args
-        - secrets
-        - enabled
-        - trusted
-        - hooks
-        - source
-      type: object
-    WatcherEvent:
-      additionalProperties: false
-      description: WatcherEvent is an event a watcher declares, with the hooks that act on it.
-      properties:
-        hooks:
-          description: |-
-            Hooks are the hooks that act on it: those listening for its type, and
-            those listening for every type.
-          items:
-            type: string
-          type: array
-        label:
-          description: Label is what it means, in words ("End key pressed").
-          type: string
-        type:
-          type: string
-      required:
-        - type
-        - label
-        - hooks
-      type: object
-    WatcherInfo:
-      additionalProperties: false
-      description: WatcherInfo is one row of `watchers list --json`.
-      properties:
-        actions:
-          description: 'Actions are what this core takes on it now (sign-in: `auth login <name> --kind watcher`).'
-          items:
-            enum:
-              - turn-on
-              - pause
-              - resume
-              - sign-in
-              - delete
-            type: string
-          type: array
-        args:
-          items:
-            type: string
-          type: array
-        checksum:
-          type: string
-        description:
-          type: string
-        enabled:
-          description: Enabled is false while it's paused.
-          type: boolean
-        error:
-          description: |-
-            Error is why its last poll failed or its stream last ended early
-            (cleared once it works again, or a permission it needs changes), and
-            ErrorAt when.
-          type: string
-        errorAt:
-          format: date-time
-          type: string
-        events:
-          description: |-
-            Events are the events it declares it prints, in its file's order,
-            each with its label and the hooks that act on it. Absent when it
-            declares none: it may print any type (Hint says so).
-          items:
-            $ref: '#/components/schemas/WatcherEvent'
-          type: array
-        executable:
-          description: |-
-            Executable is the app's copy, the one that runs; Checksum its SHA-256
-            (trust is keyed to it).
-          type: string
-        hint:
-          description: |-
-            Hint is a nudge about how it's written that doesn't keep it from
-            running (it doesn't declare its events): never a problem.
-          type: string
-        hooks:
-          description: |-
-            Hooks are the hooks that listen to it; it runs while one of them is
-            on (and it's trusted and not paused).
-          items:
-            type: string
-          type: array
-        interval:
-          description: |-
-            Interval and Timeout are a poll watcher's: how often it runs, and how
-            long one poll may take.
-          type: string
-        lastEventAt:
-          format: date-time
-          type: string
-        lastPollAt:
-          description: |-
-            LastPollAt is when a poll last worked; StartedAt when its stream last
-            started; LastEventAt when it last printed a new event.
-          format: date-time
-          type: string
-        mode:
-          description: Mode is poll (run every interval) or stream (one long-lived process).
-          enum:
-            - poll
-            - stream
-          type: string
-        name:
-          type: string
-        path:
-          type: string
-        permissions:
-          description: |-
-            Permissions are what the OS must allow it, as its file declares, with
-            what the scheduler last found: it isn't started while one isn't
-            granted. Absent when none.
-          items:
-            $ref: '#/components/schemas/PermissionNeed'
-          type: array
-        remote:
-          type: string
-        remoteState:
-          enum:
-            - connected
-            - unreachable
-            - incompatible
-          type: string
-        secrets:
-          items:
-            $ref: '#/components/schemas/ProgramSecret'
-          type: array
-        startedAt:
-          format: date-time
-          type: string
-        timeout:
-          type: string
-        trusted:
-          type: boolean
-        untrusted:
-          type: string
-      required:
-        - name
-        - path
-        - mode
-        - executable
-        - args
-        - secrets
-        - enabled
-        - trusted
-        - hooks
-      type: object
-    WatcherTrust:
-      additionalProperties: false
-      description: 'WatcherTrust is a hook''s watcher in the hook''s review: whether it''s trusted, and what trusting it approves.'
-      properties:
-        changes:
-          description: Changes since it was last trusted (empty for a first trust).
-          items:
-            type: string
-          type: array
-        description:
-          description: |-
-            Description, Mode and Program are what it is and runs (absent when
-            there's no such watcher): its executable by checksum, its arguments
-            and secrets, each stored or not.
-          type: string
-        events:
-          description: |-
-            Events are the events it declares it prints, which trusting it
-            covers (absent: it declares none, and may print any type).
-          items:
-            $ref: '#/components/schemas/WatcherEvent'
-          type: array
-        mode:
-          enum:
-            - poll
-            - stream
-          type: string
-        name:
-          type: string
-        program:
-          $ref: '#/components/schemas/ProgramInfo'
-        trusted:
-          type: boolean
-        untrusted:
-          description: Untrusted says why not (no such watcher, not trusted yet, changed).
-          type: string
-      required:
-        - name
-        - trusted
-      type: object
-    WatcherTrustOutput:
-      additionalProperties: false
-      description: WatcherTrustOutput is `watchers trust --json`.
-      properties:
-        changes:
-          description: Changes since it was last trusted (empty for a first trust).
-          items:
-            type: string
-          type: array
-        events:
-          description: |-
-            Events are the events it declares it prints, which trusting it
-            covers (absent: it declares none).
-          items:
-            $ref: '#/components/schemas/WatcherEvent'
-          type: array
-        mode:
-          enum:
-            - poll
-            - stream
-          type: string
-        permissions:
-          description: |-
-            Permissions are what the OS must allow it, which trusting it covers,
-            with what the scheduler last found (absent when none).
-          items:
-            $ref: '#/components/schemas/PermissionNeed'
-          type: array
-        program:
-          $ref: '#/components/schemas/ProgramInfo'
-          description: |-
-            Program is what trusting it approves: the executable that runs (by
-            checksum, with its description file), its arguments and secrets.
-        trusted:
-          type: boolean
-        watcher:
-          type: string
-      required:
-        - watcher
-        - program
-        - mode
-        - changes
-        - trusted
       type: object
     Window:
       additionalProperties: false
