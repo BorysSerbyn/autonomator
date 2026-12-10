@@ -16,6 +16,11 @@ type StartOutput struct {
 	Log     string `json:"log" desc:"Log is where the run's output goes; its outcome is in run status and\nthe run history, as for any run."`
 }
 
+func (v *StartOutput) qualify(o origin) {
+	o.of(&v.Routine)
+	v.Log = ""
+}
+
 func newStartCmd() *cobra.Command {
 	var dryRun bool
 	cmd := &cobra.Command{

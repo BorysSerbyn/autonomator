@@ -8,75 +8,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/former"
-
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
-
-type HookInfo struct {
-	Name          string                  `json:"name"`
-	Remote        string                  `json:"remote,omitempty"`
-	RemoteState   runstatus.RemoteState   `json:"remoteState,omitempty" jsonschema:"enum=connected,enum=unreachable,enum=incompatible"`
-	Kind          string                  `json:"kind,omitempty" jsonschema:"enum=llm,enum=program" desc:"Kind is program for a program hook; absent for an LLM hook (llm)."`
-	Path          string                  `json:"path" desc:"Path is its file: its prompt, or its program's description file (in\nthe app's copy)."`
-	Description   string                  `json:"description,omitempty"`
-	On            hooks.On                `json:"on" desc:"On is what it acts on: a stream's events, of one type (or every\ntype), with the type's label as its stream declares it."`
-	Batch         bool                    `json:"batch,omitempty" desc:"Batch (an LLM hook's) gives one run every event that waited for it."`
-	Enabled       bool                    `json:"enabled"`
-	Staleness     string                  `json:"staleness"`
-	Timeout       string                  `json:"timeout"`
-	Rate          int                     `json:"rate" desc:"Rate is how many runs it may start in any hour."`
-	EachRun       string                  `json:"eachRun,omitempty" jsonschema:"enum=supersedes-previous,enum=stands-alone" desc:"EachRun, CatchUpWindow and Gaps are as a routine's row has them."`
-	CatchUpWindow string                  `json:"catchUpWindow,omitempty"`
-	Gaps          int                     `json:"gaps,omitempty"`
-	CatchingUp    *runstatus.CatchingUp   `json:"catchingUp,omitempty" desc:"CatchingUp is its catch-up while one runs, as run status has it."`
-	Folder        string                  `json:"folder,omitempty" desc:"Folder is where its runs work (absent: a temporary folder)."`
-	Trusted       bool                    `json:"trusted" desc:"Trusted is whether it may run for real (what it reaches and acts on\nis what I trusted); Untrusted says why not."`
-	Untrusted     string                  `json:"untrusted,omitempty"`
-	TurnOn        bool                    "json:\"turnOn,omitempty\" desc:\"TurnOn is true while turning it on (`hooks trust <hook> --yes\\n--resume`) has something to do: it's off, or it or its stream isn't\\ntrusted. Frontends offer Turn On… while it is.\""
-	Problem       string                  `json:"problem,omitempty" desc:"Problem is why it can't run while it's on (its stream missing,\nuntrusted or failing, ...); empty when it can."`
-	Servers       []string                `json:"servers,omitempty" desc:"Servers, Tools, BuiltinTools and Model are an LLM hook's, as an LLM\nroutine's: BuiltinTools are the agent CLI built-in tools its runs may use."`
-	Tools         []string                `json:"tools,omitempty"`
-	BuiltinTools  []string                `json:"builtinTools,omitempty"`
-	Model         string                  `json:"model,omitempty"`
-	Program       *engine.ProgramInfo     `json:"program,omitempty" desc:"Program is a program hook's own: what runs and with what."`
-	LastRun       *runstatus.Run          `json:"lastRun,omitempty" desc:"LastRun is its latest outcome from run status."`
-	Health        runstatus.Health        `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health and Summary are its own verdict and its state in a few words,\nas run status has them (a remote's, as its last status had them)."`
-	Summary       string                  `json:"summary,omitempty"`
-	Running       bool                    `json:"running,omitempty" desc:"Running is true while a run of it is going, as run status has it\n(never on a remote that isn't connected)."`
-	Actions       []string                "json:\"actions,omitempty\" jsonschema:\"enum=run,enum=dry-run,enum=stop,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=catch-up,enum=dismiss,enum=edit,enum=delete\" desc:\"Actions are what this core takes on it now (sign-in: `auth login <name> --kind hook`).\""
-	Permissions   []engine.PermissionNeed `json:"permissions,omitempty" desc:"Permissions are what the OS must allow it before it can work: its\naction's (an LLM hook's plugins', a program hook's own) and its\nstream's, with what declares each and what the scheduler last found;\nabsent when none."`
-}
-
-func (d *HookDetail) UnmarshalJSON(b []byte) error {
-	type plain HookDetail
-	return former.Unmarshal(b, (*plain)(d))
-}
-
-type HookDetail struct {
-	HookInfo
-	Source  string          `json:"source" desc:"Source is its file as written."`
-	Stream  *StreamInfo     `json:"stream,omitempty" desc:"Stream is the stream it listens to (absent when there's none by\nthat name)."`
-	GapList []runstatus.Gap `json:"gapList,omitempty" desc:"GapList are its gaps, as a routine's detail has them."`
-}
-
-type HookChange struct {
-	Hook    string `json:"hook"`
-	Kind    string `json:"kind,omitempty" jsonschema:"enum=llm,enum=program" desc:"Kind is program for a program hook; absent for an LLM hook (llm)."`
-	Path    string `json:"path"`
-	Enabled *bool  `json:"enabled,omitempty" desc:"Enabled is whether it runs on its events after the change (added\nhooks start off; absent for deletes)."`
-}
-
-func (r HookInfo) rowState() rowState {
-	return rowState{hookRow, r.Enabled, r.Trusted, r.TurnOn, r.Program != nil && len(r.Program.Secrets) > 0, r.Gaps > 0, r.CatchingUp != nil}
-}
 
 func newHooksCmd() *cobra.Command {
 	cmd := &cobra.Command{

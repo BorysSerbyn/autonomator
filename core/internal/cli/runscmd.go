@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
-	"strings"
 	"text/tabwriter"
 	"time"
 
@@ -134,12 +133,4 @@ func newRunsShowCmd() *cobra.Command {
 	hideFromMCP(cmd, "open")
 	cmd.MarkFlagsMutuallyExclusive("open", "json")
 	return forwarded(cmd)
-}
-
-func oneLine(s string, width int) string {
-	s = strings.Join(strings.Fields(s), " ")
-	if len([]rune(s)) > width {
-		return string([]rune(s)[:width-1]) + "…"
-	}
-	return s
 }

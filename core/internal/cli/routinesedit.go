@@ -17,14 +17,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
-
-type RoutineDetail struct {
-	RoutineInfo
-	Source  string          `json:"source" desc:"Source is its file as written: an LLM routine's frontmatter and\nprompt, a program's description file."`
-	GapList []runstatus.Gap `json:"gapList,omitempty" desc:"GapList are its gaps, oldest first (each-run stands-alone): each\noccurrence, why it's a gap, and its run."`
-}
 
 type RoutineCheck struct {
 	Routine  string            `json:"routine"`

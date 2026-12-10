@@ -15,6 +15,10 @@ type StopOutput struct {
 	Reason  string            `json:"reason,omitempty"`
 }
 
+func (v *StopOutput) qualify(o origin) {
+	o.of(&v.Routine)
+}
+
 func newStopCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "stop <routine>",

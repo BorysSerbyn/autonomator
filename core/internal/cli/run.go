@@ -75,6 +75,12 @@ type RunOutput struct {
 	Started *StartOutput        `json:"started,omitempty"`
 }
 
+func (v *RunOutput) qualify(o origin) {
+	if v.Started != nil {
+		v.Started.qualify(o)
+	}
+}
+
 func showRun(cmd *cobra.Command, out RunOutput) error {
 	if wantsJSON(cmd) {
 		return writeJSON(cmd.OutOrStdout(), out)

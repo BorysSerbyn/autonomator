@@ -97,69 +97,6 @@ func flagWords(f *pflag.Flag) []string {
 
 type origin struct{ engine.RemoteView }
 
-type rowKind int
-
-const (
-	routineRow rowKind = iota
-	hookRow
-	streamRow
-)
-
-type rowState struct {
-	kind                            rowKind
-	enabled, trusted, turnOn, login bool
-	gaps, catchingUp                bool
-}
-
-type rowAction struct {
-	name     string
-	commands [3]string
-	toggle   bool
-}
-
-var rowActions = []rowAction{
-	{"run", [3]string{"start", "", ""}, false},
-	{"dry-run", [3]string{"run", "", ""}, false},
-	{"stop", [3]string{"stop", "stop", ""}, false},
-	{"turn-on", [3]string{"routines trust", "hooks trust", "streams trust"}, true},
-	{"pause", [3]string{"routines pause", "hooks pause", "streams pause"}, true},
-	{"resume", [3]string{"routines resume", "hooks resume", "streams resume"}, true},
-	{"logs", [3]string{"routines logs", "hooks logs", ""}, false},
-	{"report", [3]string{"routines report", "hooks report", ""}, false},
-	{"fire", [3]string{"", "hooks fire", ""}, false},
-	{"fire-dry-run", [3]string{"", "hooks fire", ""}, false},
-	{"sign-in", [3]string{"auth login", "auth login", "auth login"}, false},
-	{"catch-up", [3]string{"routines catch-up", "hooks catch-up", ""}, false},
-	{"dismiss", [3]string{"routines dismiss", "hooks dismiss", ""}, false},
-	{"edit", [3]string{"routines update", "hooks update", ""}, false},
-	{"delete", [3]string{"routines delete", "hooks delete", "streams delete"}, false},
-}
-
-func (o origin) toggle(r rowState) string {
-	switch {
-	case o.Remote == "" && r.turnOn:
-		return "turn-on"
-	case r.enabled:
-		return "pause"
-	case o.Remote == "" || r.trusted:
-		return "resume"
-	}
-	return ""
-}
-
-func (o origin) actions(r rowState) []string {
-	var out []string
-	for _, ra := range rowActions {
-		command := ra.commands[r.kind]
-		if command != "" && (!ra.toggle || ra.name == o.toggle(r)) && (ra.name != "sign-in" || r.login) && (ra.name != "dismiss" || r.gaps) &&
-			(ra.name != "catch-up" || r.gaps && !r.catchingUp) &&
-			(o.Remote == "" || o.State == runstatus.RemoteConnected && slices.Contains(remote.Commands(o.ReadOnly), command)) {
-			out = append(out, ra.name)
-		}
-	}
-	return out
-}
-
 func remoteOr[T any](cmd *cobra.Command, a *engine.App, args []string, local func() (T, error)) (T, error) {
 	var out T
 	if _, ok, err := remoteAnswer(cmd, a, args, commandKey(cmd), nil, &out); ok {
@@ -306,65 +243,14 @@ func (o origin) standing(name string, health *runstatus.Health, summary *string,
 	*running = *running && o.State == runstatus.RemoteConnected
 }
 
+type qualifier interface{ qualify(o origin) }
+
 func qualify(o origin, v any) {
+	if q, ok := v.(qualifier); ok {
+		q.qualify(o)
+		return
+	}
 	switch v := v.(type) {
-	case *RoutineInfo:
-		o.standing(v.Name, &v.Health, &v.Summary, &v.Running)
-		o.of(&v.Name)
-		o.run(v.LastRun)
-		o.needs(v.Permissions)
-		v.Path, v.Folder = "", ""
-		v.Remote, v.RemoteState, v.Actions = o.Remote, o.State, o.actions(v.rowState())
-	case *RoutineDetail:
-		qualify(o, &v.RoutineInfo)
-		o.gaps(v.GapList)
-	case *HookInfo:
-		o.standing(v.Name, &v.Health, &v.Summary, &v.Running)
-		o.of(&v.Name)
-		o.of(&v.On.Stream)
-		o.run(v.LastRun)
-		o.needs(v.Permissions)
-		v.Path, v.Folder = "", ""
-		v.Remote, v.RemoteState, v.Actions = o.Remote, o.State, o.actions(v.rowState())
-	case *HookDetail:
-		qualify(o, &v.HookInfo)
-		o.gaps(v.GapList)
-		if v.Stream != nil {
-			qualify(o, v.Stream)
-		}
-	case *StreamInfo:
-		o.of(&v.Name)
-		v.Path = ""
-		o.names(v.Hooks)
-		for i := range v.Events {
-			o.names(v.Events[i].Hooks)
-		}
-		o.needs(v.Permissions)
-		v.Remote, v.RemoteState, v.Actions = o.Remote, o.State, o.actions(v.rowState())
-	case *StreamDetail:
-		qualify(o, &v.StreamInfo)
-	case *CatchUpOutput:
-		o.of(&v.Routine)
-		o.gaps(v.Gaps)
-		v.Log = ""
-	case *Dismissed:
-		o.of(&v.Routine)
-		o.gaps(v.Dismissed)
-	case *RoutineChange:
-		o.of(&v.Routine)
-		v.Path = ""
-	case *HookChange:
-		o.of(&v.Hook)
-		v.Path = ""
-	case *StopOutput:
-		o.of(&v.Routine)
-	case *StartOutput:
-		o.of(&v.Routine)
-		v.Log = ""
-	case *RunOutput:
-		if v.Started != nil {
-			qualify(o, v.Started)
-		}
 	case *engine.LogsOutput:
 		o.of(&v.Name)
 		o.names(v.Runs)
@@ -381,10 +267,6 @@ func qualify(o origin, v any) {
 		o.of(&v.Routine)
 		o.of(&v.Run)
 		o.of(&v.Stream)
-	case *AckOutput:
-		for i := range v.Acknowledged {
-			qualify(o, &v.Acknowledged[i])
-		}
 	case *notifications.Notification:
 		*v = engine.Qualified(o.Remote, *v)
 	case *history.RunsPage:
@@ -395,13 +277,6 @@ func qualify(o origin, v any) {
 		}
 		o.of(&v.Next)
 	}
-}
-
-func rowName(name string, state runstatus.RemoteState) string {
-	if state != "" && state != runstatus.RemoteConnected {
-		return name + " (last seen)"
-	}
-	return name
 }
 
 type listScope struct {

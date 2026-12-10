@@ -21,6 +21,11 @@ type Dismissed struct {
 	Gaps      int             `json:"gaps" desc:"Gaps is how many gaps it has left."`
 }
 
+func (v *Dismissed) qualify(o origin) {
+	o.of(&v.Routine)
+	o.gaps(v.Dismissed)
+}
+
 func newDismissCmd(g group) *cobra.Command {
 	what := g.noun
 	var all bool
@@ -75,6 +80,12 @@ type CatchUpOutput struct {
 	Left    int             `json:"left" desc:"Left is how many are left beyond them, for another catch-up."`
 	Warning string          `json:"warning,omitempty" desc:"Warning is why it may be held back but isn't: usage over the limit."`
 	Log     string          `json:"log,omitempty" desc:"Log is where its runs' output goes; how it went is in run status\n(catchingUp while it runs), the run history and its notification."`
+}
+
+func (v *CatchUpOutput) qualify(o origin) {
+	o.of(&v.Routine)
+	o.gaps(v.Gaps)
+	v.Log = ""
 }
 
 func newCatchUpCmd(g group) *cobra.Command {

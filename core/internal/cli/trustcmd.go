@@ -12,7 +12,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
-	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
@@ -138,21 +137,6 @@ func describePermissions(w io.Writer, needs []engine.PermissionNeed) {
 		fmt.Fprintln(tw, line)
 	}
 	_ = tw.Flush()
-}
-
-func permissionStateText(s permissions.Status) string {
-	switch s {
-	case permissions.Granted:
-		return "granted"
-	case permissions.Missing:
-		return "not allowed"
-	case permissions.Unknown:
-		return "can't be checked"
-	case permissions.Unsupported:
-		return "not checked on this OS"
-	default:
-		return "not checked yet (the scheduler checks it)"
-	}
 }
 
 func describeSurface(cmd *cobra.Command, out engine.TrustOutput) {

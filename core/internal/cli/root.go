@@ -55,20 +55,6 @@ type ErrorOutput struct {
 	Error string `json:"error"`
 }
 
-type reportedError struct{ error }
-
-func (e reportedError) Unwrap() error { return e.error }
-
-func reported(err error) error { return reportedError{err} }
-
-func wantsJSON(cmd *cobra.Command) bool {
-	if cmd == nil {
-		return false
-	}
-	on, err := cmd.Flags().GetBool("json")
-	return err == nil && on
-}
-
 var useLoginPath = true
 
 func adoptLoginPath(cmd *cobra.Command) {

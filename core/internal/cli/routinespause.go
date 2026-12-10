@@ -63,14 +63,6 @@ func pauseCmd[T any](g group, resume bool, change func(*engine.Hook, bool) T, na
 	return forwarded(cmd)
 }
 
-func ifTrustedFlag(cmd *cobra.Command, v *bool) {
-	cmd.Flags().BoolVar(v, ifTrustedName, false, "refuse unless it's trusted")
-	_ = cmd.Flags().MarkHidden(ifTrustedName)
-	hideFromMCP(cmd, ifTrustedName)
-}
-
-const ifTrustedName = "if-trusted"
-
 func resumable(a *engine.App, x *engine.Hook, mustBeTrusted bool) error {
 	if !mustBeTrusted {
 		return nil
