@@ -4,13 +4,12 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
-	"strings"
 	"text/tabwriter"
 	"time"
 
 	"github.com/spf13/cobra"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/browser"
+	"github.com/BorysSerbyn/autonomator/core/internal/cli/internal/browser"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -134,12 +133,4 @@ func newRunsShowCmd() *cobra.Command {
 	hideFromMCP(cmd, "open")
 	cmd.MarkFlagsMutuallyExclusive("open", "json")
 	return forwarded(cmd)
-}
-
-func oneLine(s string, width int) string {
-	s = strings.Join(strings.Fields(s), " ")
-	if len([]rune(s)) > width {
-		return string([]rune(s)[:width-1]) + "…"
-	}
-	return s
 }

@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/update"
 )
 
 func TestVersionJSON(t *testing.T) {
@@ -94,7 +94,7 @@ func releasesAt(t *testing.T, public bool, url, repo string) {
 func privateReleases(t *testing.T, url, repo string) { t.Helper(); releasesAt(t, false, url, repo) }
 
 func TestUpdatePublicReleases(t *testing.T) {
-	name, err := update.AssetName("99.0.0")
+	name, err := enginetest.AssetName("99.0.0")
 	if err != nil {
 		t.Skip(err)
 	}
@@ -116,7 +116,7 @@ func TestUpdatePublicReleases(t *testing.T) {
 }
 
 func TestUpdateAsksFirst(t *testing.T) {
-	name, err := update.AssetName("99.0.0")
+	name, err := enginetest.AssetName("99.0.0")
 	if err != nil {
 		t.Skip(err)
 	}
@@ -152,7 +152,7 @@ func TestUpdateStatusNotes(t *testing.T) {
 	releasesAt(t, true, "http://127.0.0.1:1", "pt/public")
 	product.ReleaseAPI = gh.URL
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	must(t, update.RecordCheck(engine.LayoutOf(cfg).UpdateAuto(), "v2.0.0", true, nil, time.Now()))
+	must(t, enginetest.RecordCheck(engine.LayoutOf(cfg).UpdateAuto(), "v2.0.0", true, nil, time.Now()))
 	if st := cliJSON[engine.UpdateStatus](t, cfg, "update", "status"); st.Latest != "v2.0.0" || !st.Automatic || st.CheckedAt == nil || st.Installing {
 		t.Fatalf("update status: %+v", st)
 	}

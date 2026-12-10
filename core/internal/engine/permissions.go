@@ -102,7 +102,7 @@ func (a *App) permissionNeed(name string, state *permissions.State, by []Permiss
 	return PermissionNeed{Permission: name, Label: permissions.Label(name), State: state.Of(name), By: by, Where: where, SettingsURL: url}
 }
 
-func (a *App) Permissions(x Item) []PermissionNeed { return a.merged(x.needs(a)) }
+func (a *App) Permissions(x Installation) []PermissionNeed { return a.merged(x.needs(a)) }
 
 func blocked(needs []PermissionNeed) bool { return slices.ContainsFunc(needs, PermissionNeed.Blocks) }
 
@@ -173,7 +173,7 @@ func (a *App) RecordPermissions(now time.Time) ([]string, error) {
 
 func (a *App) allNeeds() map[string][]string {
 	out := map[string][]string{}
-	all, _ := a.items()
+	all, _ := a.installations()
 	for _, x := range all {
 		out[x.Name()] = permissionNames(x.needs(a))
 	}
@@ -311,12 +311,12 @@ type PermissionReport struct {
 }
 
 func (a *App) PermissionReport(all bool) (PermissionReport, error) {
-	items, err := a.items()
+	installations, err := a.installations()
 	if err != nil {
 		return PermissionReport{}, err
 	}
 	uses := map[string][]PermissionUse{}
-	for _, x := range items {
+	for _, x := range installations {
 		on, _ := a.Enabled(x)
 		for _, n := range a.merged(x.needs(a)) {
 			uses[n.Permission] = append(uses[n.Permission], PermissionUse{Kind: x.Store().Noun, Name: x.Name(), Enabled: on, By: n.By})

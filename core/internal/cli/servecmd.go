@@ -37,22 +37,21 @@ func newServeCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			s := &autonomatorServer{root: cmd.Root(), exe: exe, configPath: a.Layout.Config()}
 			ignoreBrokenPipes()
-			return s.serve(cmd.Context(), cmd.InOrStdin(), cmd.OutOrStdout(), a.Layout, readOnly)
+			return serve(cmd.Context(), cmd.Root(), exe, cmd.InOrStdin(), cmd.OutOrStdout(), a.Layout, readOnly)
 		}),
 	}
 	cmd.Flags().BoolVar(&readOnly, "read-only", false, "run only status and the list and show commands")
 	return cmd
 }
 
-func (s *autonomatorServer) serve(ctx context.Context, in io.Reader, out io.Writer, l engine.Layout, readOnly bool) error {
-	tools, err := s.serveTools(remote.Commands(readOnly))
+func serve(ctx context.Context, root *cobra.Command, exe string, in io.Reader, out io.Writer, l engine.Layout, readOnly bool) error {
+	tools, err := serveTools(root, remote.Commands(readOnly))
 	if err != nil {
 		return err
 	}
 	srv := remote.Server{
-		Executable: invokedAs(os.Args[0], s.exe), OS: servedOS(), In: in, Out: out, RunStatus: l.RunStatus(), Notifications: l.Notifications(), ReadOnly: readOnly,
+		Executable: invokedAs(os.Args[0], exe), OS: servedOS(), In: in, Out: out, RunStatus: l.RunStatus(), Notifications: l.Notifications(), ReadOnly: readOnly,
 		Poll: time.Second, Ping: 15 * time.Second,
 		Run: func(ctx context.Context, command string, args map[string]any, extra []string) (remote.Ran, error) {
 			t := tools[command]
@@ -72,7 +71,7 @@ func (s *autonomatorServer) serve(ctx context.Context, in io.Reader, out io.Writ
 					extra = append(extra, "--"+f)
 				}
 			}
-			cmd, err := s.command(ctx, t, args, extra...)
+			cmd, err := t.command(ctx, exe, nil, l.Config(), args, extra...)
 			if err != nil {
 				return remote.Ran{}, err
 			}
@@ -89,18 +88,10 @@ func (s *autonomatorServer) serve(ctx context.Context, in io.Reader, out io.Writ
 	return srv.Serve(ctx)
 }
 
-var servedDryRun = map[string]string{"run": "dry-run"}
-
-func servedTool(c *cobra.Command) cliTool {
-	key := commandKey(c)
-	forced := servedDryRun[key]
-	return newTool(c, key, key, isReadOnly(c) || forced != "", forced, forced, false)
-}
-
-func (s *autonomatorServer) serveTools(commands []string) (map[string]cliTool, error) {
+func serveTools(root *cobra.Command, commands []string) (map[string]cliTool, error) {
 	tools := map[string]cliTool{}
 	for _, key := range commands {
-		c, _, err := s.root.Find(strings.Fields(key))
+		c, _, err := root.Find(strings.Fields(key))
 		if err != nil || commandKey(c) != key {
 			return nil, fmt.Errorf("serve: no command %q", key)
 		}
@@ -110,7 +101,7 @@ func (s *autonomatorServer) serveTools(commands []string) (map[string]cliTool, e
 }
 
 func ServedArgs(root *cobra.Command) (map[string]any, error) {
-	tools, err := (&autonomatorServer{root: root}).serveTools(remote.Commands(false))
+	tools, err := serveTools(root, remote.Commands(false))
 	if err != nil {
 		return nil, err
 	}
@@ -126,6 +117,14 @@ func ServedArgs(root *cobra.Command) (map[string]any, error) {
 	}
 	return out, nil
 }
+
+func ifTrustedFlag(cmd *cobra.Command, v *bool) {
+	cmd.Flags().BoolVar(v, ifTrustedName, false, "refuse unless it's trusted")
+	_ = cmd.Flags().MarkHidden(ifTrustedName)
+	hideFromMCP(cmd, ifTrustedName)
+}
+
+const ifTrustedName = "if-trusted"
 
 func invokedAs(arg0, exe string) string {
 	if path, err := exec.LookPath(arg0); err == nil {

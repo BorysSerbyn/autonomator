@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"strings"
 	"text/tabwriter"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/former"
 
@@ -14,60 +13,9 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
-
-type StreamInfo struct {
-	Name        string                  `json:"name"`
-	Remote      string                  `json:"remote,omitempty"`
-	RemoteState runstatus.RemoteState   `json:"remoteState,omitempty" jsonschema:"enum=connected,enum=unreachable,enum=incompatible"`
-	Path        string                  `json:"path"`
-	Description string                  `json:"description,omitempty"`
-	Mode        former.StreamMode       `json:"mode" jsonschema:"enum=poll,enum=live" desc:"Mode is poll (run every interval: a discrete stream) or live (one\nlong-lived process that prints events as they happen)."`
-	Interval    string                  `json:"interval,omitempty" desc:"Interval and Timeout are a poll stream's: how often it runs, and how\nlong one poll may take."`
-	Timeout     string                  `json:"timeout,omitempty"`
-	Executable  string                  `json:"executable" desc:"Executable is the app's copy, the one that runs; Checksum its SHA-256\n(trust is keyed to it)."`
-	Checksum    string                  `json:"checksum,omitempty"`
-	Args        []string                `json:"args"`
-	Secrets     []engine.ProgramSecret  `json:"secrets"`
-	Enabled     bool                    `json:"enabled" desc:"Enabled is false while it's paused."`
-	Trusted     bool                    `json:"trusted"`
-	Untrusted   string                  `json:"untrusted,omitempty"`
-	Hooks       []string                `json:"hooks" desc:"Hooks are the hooks that listen to it; it runs while one of them is\non (and it's trusted and not paused)."`
-	LastPollAt  *time.Time              `json:"lastPollAt,omitempty" desc:"LastPollAt is when a poll last worked; StartedAt when a live stream\nlast started; LastEventAt when it last printed a new event."`
-	StartedAt   *time.Time              `json:"startedAt,omitempty"`
-	LastEventAt *time.Time              `json:"lastEventAt,omitempty"`
-	Error       string                  `json:"error,omitempty" desc:"Error is why its last poll failed or a live stream last ended early\n(cleared once it works again, or a permission it needs changes), and\nErrorAt when."`
-	ErrorAt     *time.Time              `json:"errorAt,omitempty"`
-	Permissions []engine.PermissionNeed `json:"permissions,omitempty" desc:"Permissions are what the OS must allow it, as its file declares, with\nwhat the scheduler last found: it isn't started while one isn't\ngranted. Absent when none."`
-	Actions     []string                "json:\"actions,omitempty\" jsonschema:\"enum=turn-on,enum=pause,enum=resume,enum=sign-in,enum=delete\" desc:\"Actions are what this core takes on it now (sign-in: `auth login <name> --kind stream`).\""
-	Events      []engine.StreamEvent    `json:"events,omitempty" desc:"Events are the events it declares it prints, in its file's order,\neach with its label and the hooks that act on it. Absent when it\ndeclares none: it may print any type (Hint says so)."`
-	Hint        string                  `json:"hint,omitempty" desc:"Hint is a nudge about how it's written that doesn't keep it from\nrunning (it doesn't declare its events): never a problem."`
-}
-
-func (w StreamInfo) rowState() rowState {
-	return rowState{streamRow, w.Enabled, w.Trusted, !w.Trusted, len(w.Secrets) > 0, false, false}
-}
-
-type StreamDetail struct {
-	StreamInfo
-	Source string `json:"source"`
-}
-
-type StreamChange struct {
-	Stream  string `json:"stream"`
-	Watcher string `json:"watcher" desc:"Watcher is Stream under its former name, for apps from before streams."`
-	Path    string `json:"path"`
-	Enabled *bool  `json:"enabled,omitempty" desc:"Enabled is whether it may run after the change (absent for deletes)."`
-}
-
-func (c StreamChange) MarshalJSON() ([]byte, error) {
-	type plain StreamChange
-	c.Watcher = c.Stream
-	return json.Marshal(plain(c))
-}
 
 type StreamTrustOutput struct {
 	Stream      string                  `json:"stream"`
@@ -253,7 +201,7 @@ func newStreamsAddCmd(update bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			enabled, _ := a.Enabled(engine.StreamItem(w))
+			enabled, _ := a.Enabled(engine.StreamInstallation(w))
 			out := StreamChange{Stream: name, Path: w.Path, Enabled: &enabled}
 			hint := ""
 			if h := engine.StreamHint(w); h != "" {
@@ -314,7 +262,7 @@ func newStreamsTrustCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			review, err := a.Review(engine.StreamItem(w))
+			review, err := a.Review(engine.StreamInstallation(w))
 			if err != nil {
 				return err
 			}
@@ -387,7 +335,7 @@ func newStreamsPauseCmd(resume bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := a.SetEnabled(engine.StreamItem(w), resume); err != nil {
+			if err := a.SetEnabled(engine.StreamInstallation(w), resume); err != nil {
 				return err
 			}
 			return emit(cmd, StreamChange{Stream: w.Name, Path: w.Path, Enabled: &resume}, fmt.Sprintf("%s %s.", verb, w.Name))

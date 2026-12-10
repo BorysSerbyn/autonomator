@@ -148,6 +148,12 @@ type AckOutput struct {
 	Acknowledged []notifications.Notification `json:"acknowledged"`
 }
 
+func (v *AckOutput) qualify(o origin) {
+	for i := range v.Acknowledged {
+		qualify(o, &v.Acknowledged[i])
+	}
+}
+
 func newNotificationsAckCmd() *cobra.Command {
 	var all bool
 	cmd := &cobra.Command{

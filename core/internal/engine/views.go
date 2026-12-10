@@ -1,10 +1,10 @@
 package engine
 
 import (
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
@@ -30,7 +30,7 @@ func (a *App) ProgramInfo(p programs.Program) *ProgramInfo {
 	}
 	info.Checksum, _ = programs.Checksum(p.Executable)
 	for _, s := range p.Secrets {
-		_, stored, _ := signin.Stored(a.Plugins.Secrets, ItemSecret(p.Kind, p.Name, s))
+		_, stored, _ := signin.Stored(a.Plugins.Secrets, InstallationSecret(p.Kind, p.Name, s))
 		info.Secrets = append(info.Secrets, ProgramSecret{Name: s.Name, Env: s.Env, Stored: stored})
 	}
 	return info
@@ -88,7 +88,7 @@ func (a *App) StreamFacts(ws []streams.Stream) []StreamFacts {
 	hooksOn, states := a.HooksOn(), a.StreamStates()
 	out := make([]StreamFacts, 0, len(ws))
 	for _, w := range ws {
-		x, on := StreamItem(w), hooksOn[w.Name]
+		x, on := StreamInstallation(w), hooksOn[w.Name]
 		f := StreamFacts{Program: a.ProgramInfo(w.Program), Hooks: []string{}, Permissions: a.Permissions(x), State: states[w.Name]}
 		f.Enabled, _ = a.Enabled(x)
 		if why, err := a.StreamUntrusted(w); err == nil {

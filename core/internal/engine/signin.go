@@ -8,12 +8,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/former"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
-	"github.com/BorysSerbyn/autonomator/core/internal/signin"
 )
 
 func (a *App) Forget(name string, all bool) error {
@@ -26,7 +26,7 @@ func (a *App) Forget(name string, all bool) error {
 
 func (a *App) secretEnv(kind, name string, secrets []programs.Secret, vars map[string]string) error {
 	for _, s := range secrets {
-		v, stored, err := signin.Stored(a.Plugins.Secrets, ItemSecret(kind, name, s))
+		v, stored, err := signin.Stored(a.Plugins.Secrets, InstallationSecret(kind, name, s))
 		switch {
 		case err != nil:
 			return fmt.Errorf("its secret %s can't be read: %w", s.Name, err)
@@ -82,12 +82,12 @@ func (a *App) SignIns() *signin.Set {
 		out = append(out, s)
 	}
 	for _, st := range stores {
-		items, _, _ := st.load(a.Layout)
-		for _, x := range items {
+		installations, _, _ := st.load(a.Layout)
+		for _, x := range installations {
 			if secs := x.secrets(); len(secs) > 0 {
 				s := signin.SignIn{Name: x.Name(), Kind: st.Noun}
 				for _, sec := range secs {
-					s.Secrets = append(s.Secrets, ItemSecret(st.Noun, x.Name(), sec))
+					s.Secrets = append(s.Secrets, InstallationSecret(st.Noun, x.Name(), sec))
 				}
 				out = append(out, s)
 			}

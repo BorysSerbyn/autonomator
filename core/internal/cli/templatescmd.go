@@ -9,7 +9,6 @@ import (
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
-	"golang.org/x/term"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -213,15 +212,6 @@ func paramValues(params []routines.Param, routine string, sets []string, in io.R
 		}
 	}
 	return values, nil
-}
-
-func isTerminal(f *os.File) bool { return term.IsTerminal(int(f.Fd())) }
-
-func orDash(s string) string {
-	if s == "" {
-		return "-"
-	}
-	return s
 }
 
 func installFolderTemplate(cmd *cobra.Command, a *engine.App, plan engine.TemplatePlan, values map[string]string) error {

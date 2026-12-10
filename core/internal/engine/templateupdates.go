@@ -11,7 +11,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/installs"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -483,7 +483,7 @@ func (a *App) override(ctx context.Context, name string, t templates.Template, r
 }
 
 func (a *App) trustedNow(name string) (bool, error) {
-	x, err := a.FindItem(name)
+	x, err := a.FindInstallation(name)
 	if err != nil {
 		return false, err
 	}
@@ -492,7 +492,7 @@ func (a *App) trustedNow(name string) (bool, error) {
 }
 
 func (a *App) trustNow(name string) error {
-	x, err := a.FindItem(name)
+	x, err := a.FindInstallation(name)
 	if err != nil {
 		return err
 	}

@@ -48,7 +48,7 @@ func addStream(t *testing.T, a *App, name, desc, body string) streams.Stream {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Trust(StreamItem(w)); err != nil {
+	if err := a.Trust(StreamInstallation(w)); err != nil {
 		t.Fatal(err)
 	}
 	return w
@@ -476,7 +476,7 @@ func TestPausingOrStoppingDropsWaitingEvents(t *testing.T) {
 			p.heard(context.Background(), "cal", []occurrence.Observed{event("1", "meeting.started", time.Now())}, time.Now())
 			waitUntil(t, "the first run", func() bool { return len(gotEvents(a, "open-meet")) == 1 })
 			p.heard(context.Background(), "cal", []occurrence.Observed{event("2", "meeting.started", time.Now()), event("3", "meeting.started", time.Now())}, time.Now())
-			x := Item(StreamItem(w))
+			x := Installation(StreamInstallation(w))
 			switch how {
 			case "shutdown":
 				stop()

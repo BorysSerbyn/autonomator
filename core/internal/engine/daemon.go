@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/clock"
-	"github.com/BorysSerbyn/autonomator/core/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
@@ -242,14 +242,14 @@ func (a *App) plan(checked gapChecks, now time.Time) (*pass, error) {
 	}
 	p := &pass{listening: map[string][]listener{}, setups: map[string]runstatus.Setup{}, now: now}
 	for _, g := range runGroups {
-		items, broken, err := a.group(g)
+		installations, broken, err := a.group(g)
 		if err != nil {
 			return nil, err
 		}
 		for _, b := range broken {
 			p.setups[b.Name] = runstatus.Setup{Hook: hookGroup(g), Enabled: true, Problem: b.Err.Error()}
 		}
-		for _, x := range as[*Hook](items) {
+		for _, x := range as[*Hook](installations) {
 			rd := a.Assess(x)
 			p.add(a, x, rd)
 			p.setups[x.Name()] = a.withGaps(x, rd, p.setups[x.Name()], checked, now)

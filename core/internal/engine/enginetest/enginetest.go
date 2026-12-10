@@ -8,9 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/clock"
-	"github.com/BorysSerbyn/autonomator/core/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
@@ -28,6 +29,8 @@ import (
 )
 
 var Secrets = secrets.NewMemory()
+
+var AssetName, RecordCheck = update.AssetName, update.RecordCheck
 
 func Load(t *testing.T, cfg string, plugins ...pluginapi.Plugin) *engine.App {
 	t.Helper()
@@ -232,7 +235,7 @@ func AddStream(t *testing.T, a *engine.App, name, desc, body string, trusted boo
 		t.Fatal(err)
 	}
 	if trusted {
-		if err := a.Trust(engine.StreamItem(w)); err != nil {
+		if err := a.Trust(engine.StreamInstallation(w)); err != nil {
 			t.Fatal(err)
 		}
 	}

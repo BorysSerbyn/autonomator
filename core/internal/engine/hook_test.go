@@ -91,7 +91,7 @@ func TestHookTrustCoversTriggerAndStream(t *testing.T) {
 		!strings.HasPrefix(rd.All()[0].Fix, "autono hooks trust ") {
 		t.Fatalf("readiness %+v", rd)
 	}
-	if err := a.Trust(engine.StreamItem(w)); err != nil {
+	if err := a.Trust(engine.StreamInstallation(w)); err != nil {
 		t.Fatal(err)
 	}
 	if rd := a.Assess(x); len(rd.All()) != 0 {

@@ -30,9 +30,9 @@ var forgetTrust = forgetter{left: "but not its trust", forget: func(a *App, d de
 	return a.trustStore().Forget(d.name)
 }}
 
-func (a *App) Approval(x Item) (trust.Approval, error) { return x.approval(a) }
+func (a *App) Approval(x Installation) (trust.Approval, error) { return x.approval(a) }
 
-func (a *App) Trust(x Item) error {
+func (a *App) Trust(x Installation) error {
 	ap, err := x.approval(a)
 	if err != nil {
 		return err
@@ -47,7 +47,7 @@ type Review struct {
 	read, approved bool
 }
 
-func (a *App) Review(x Item) (Review, error) {
+func (a *App) Review(x Installation) (Review, error) {
 	var r Review
 	f, initialized, err := a.trustStore().Load()
 	if err != nil {
@@ -69,7 +69,7 @@ func (a *App) Review(x Item) (Review, error) {
 	return r, nil
 }
 
-func (a *App) untrusted(x Item, format string) (why string, changed bool, err error) {
+func (a *App) untrusted(x Installation, format string) (why string, changed bool, err error) {
 	r, err := a.Review(x)
 	switch {
 	case r.read && !r.Known:
@@ -80,7 +80,7 @@ func (a *App) untrusted(x Item, format string) (why string, changed bool, err er
 	return fmt.Sprintf(format, strings.Join(r.Changes, "; ")), true, nil
 }
 
-func (a *App) Untrusted(x Item) (string, error) {
+func (a *App) Untrusted(x Installation) (string, error) {
 	why, changed, err := a.TrustProblem(x)
 	switch {
 	case err != nil || why == "":
@@ -92,11 +92,11 @@ func (a *App) Untrusted(x Item) (string, error) {
 	}
 }
 
-func TrustCommand(x Item) string {
+func TrustCommand(x Installation) string {
 	return product.Command + " " + x.Store().Group + " trust " + x.Name()
 }
 
-func (a *App) TrustProblem(x Item) (why string, changed bool, err error) {
+func (a *App) TrustProblem(x Installation) (why string, changed bool, err error) {
 	return a.untrusted(x, "changed since you trusted it (%s)")
 }
 
@@ -106,7 +106,7 @@ func (a *App) recordTrustedPermissions(f *trust.File) error {
 		if !rec.Unrecorded() {
 			continue
 		}
-		if x, err := a.FindItem(name); err == nil {
+		if x, err := a.FindInstallation(name); err == nil {
 			if ap, err := x.approval(a); err == nil {
 				current[name] = ap.Permissions
 			}
@@ -125,12 +125,12 @@ func (a *App) InitTrust() error {
 		}
 		return a.recordTrustedPermissions(f)
 	}
-	items, _, err := llmStore.load(a.Layout)
+	installations, _, err := llmStore.load(a.Layout)
 	if err != nil {
 		return err
 	}
 	current := map[string]trust.Approval{}
-	for _, x := range items {
+	for _, x := range installations {
 		if ap, err := x.approval(a); err == nil {
 			current[x.Name()] = ap
 		}

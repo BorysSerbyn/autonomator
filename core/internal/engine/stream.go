@@ -49,8 +49,8 @@ func (w *stream) approval(*App) (trust.Approval, error) {
 }
 
 func init() {
-	streamStore.load = folderLoad(streamStore, streams.In, func(Layout) func(streams.Stream) Item {
-		return func(w streams.Stream) Item { return &stream{w: w} }
+	streamStore.load = folderLoad(streamStore, streams.In, func(Layout) func(streams.Stream) Installation {
+		return func(w streams.Stream) Installation { return &stream{w: w} }
 	})
 	streamStore.add = func(a *App, name, from string, replace bool) (string, error) {
 		w, err := a.AddStream(name, from, replace)
@@ -58,7 +58,7 @@ func init() {
 	}
 }
 
-func StreamItem(w streams.Stream) Item { return &stream{w: w} }
+func StreamInstallation(w streams.Stream) Installation { return &stream{w: w} }
 
 type eventStream interface {
 	replay(l occurrence.Listening, hook string, to time.Time) (iter.Seq[occurrence.Expected], bool)
@@ -85,14 +85,14 @@ func (namedStream) replay(occurrence.Listening, string, time.Time) (iter.Seq[occ
 
 func (w namedStream) needs(a *App) []need {
 	if found, err := a.FindStream(string(w)); err == nil {
-		return StreamItem(found).needs(a)
+		return StreamInstallation(found).needs(a)
 	}
 	return nil
 }
 
 func (w namedStream) paused(a *App) string {
 	if found, err := a.FindStream(string(w)); err == nil {
-		if on, err := a.Enabled(StreamItem(found)); err == nil && !on {
+		if on, err := a.Enabled(StreamInstallation(found)); err == nil && !on {
 			return "its stream " + string(w) + " is paused"
 		}
 	}
@@ -174,9 +174,9 @@ func StreamHint(w streams.Stream) string {
 }
 
 func (a *App) Streams() ([]streams.Stream, []Broken, error) {
-	items, broken, err := a.group(GroupStreams)
+	installations, broken, err := a.group(GroupStreams)
 	var out []streams.Stream
-	for _, x := range as[*stream](items) {
+	for _, x := range as[*stream](installations) {
 		out = append(out, x.w)
 	}
 	return out, broken, err
@@ -191,7 +191,7 @@ func (a *App) FindStream(name string) (streams.Stream, error) {
 }
 
 func (a *App) StreamUntrusted(w streams.Stream) (string, error) {
-	why, _, err := a.untrusted(StreamItem(w), "changed since you trusted it: %s")
+	why, _, err := a.untrusted(StreamInstallation(w), "changed since you trusted it: %s")
 	return why, err
 }
 
@@ -211,7 +211,7 @@ func (a *App) HookStreamReview(name string) StreamReview {
 		return r
 	}
 	r.Stream = &w
-	rv, err := a.Review(StreamItem(w))
+	rv, err := a.Review(StreamInstallation(w))
 	switch {
 	case err != nil:
 		r.Untrusted = err.Error()

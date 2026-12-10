@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/clock"
-	"github.com/BorysSerbyn/autonomator/core/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -81,7 +81,7 @@ func streamRuns(a *App, listening map[string][]listener) ([]streams.Run, error) 
 	}
 	var want []streams.Run
 	for _, w := range ws {
-		x := StreamItem(w)
+		x := StreamInstallation(w)
 		if len(listening[w.Name]) == 0 {
 			continue
 		}

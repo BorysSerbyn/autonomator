@@ -85,11 +85,11 @@ func held(s *runstatus.Status) map[string]bool {
 
 func pausedStreams(a *App) map[string]bool {
 	out := map[string]bool{}
-	items, _, err := streamStore.load(a.Layout)
+	installations, _, err := streamStore.load(a.Layout)
 	if err != nil {
 		return out
 	}
-	for _, x := range items {
+	for _, x := range installations {
 		if on, err := a.Enabled(x); err == nil && !on {
 			out[x.Name()] = true
 		}
