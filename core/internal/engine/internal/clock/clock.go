@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 

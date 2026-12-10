@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/browser"
+	"github.com/BorysSerbyn/autonomator/core/internal/cli/internal/browser"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 

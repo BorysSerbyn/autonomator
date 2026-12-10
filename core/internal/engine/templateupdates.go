@@ -11,7 +11,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/installs"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"

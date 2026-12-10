@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/clock"
-	"github.com/BorysSerbyn/autonomator/core/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
