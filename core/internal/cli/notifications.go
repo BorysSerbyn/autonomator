@@ -11,31 +11,12 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/former"
-
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 )
-
-func (c *ClickOutput) UnmarshalJSON(b []byte) error {
-	type plain ClickOutput
-	return former.Unmarshal(b, (*plain)(c))
-}
-
-type ClickOutput struct {
-	Notification string `json:"notification"`
-	Action       string `json:"action" jsonschema:"enum=open-url,enum=show-run,enum=show-stream,enum=show-updates,enum=show-setup,enum=show-app" desc:"Action is what to show: open-url (the notification has a link: open\nURL with the system's default handler), show-run (it's about a routine\nor hook: its window, on its run if there's one), show-stream (about a\nstream: its window), show-updates (about an update: the\napp's updates, its window's Updates), show-setup (about setup having\nsteps left: its window's Setup) or show-app (about the app itself: the\napp)."`
-	URL          string `json:"url,omitempty" desc:"URL, for open-url: an http or https link."`
-	Routine      string `json:"routine,omitempty" desc:"Routine and Run, for show-run."`
-	Run          string `json:"run,omitempty"`
-	Hook         bool   `json:"hook,omitempty" desc:"Hook is true when Routine names a hook: show the hook's window."`
-	Gaps         bool   `json:"gaps,omitempty" desc:"Gaps is true, with show-run, when it's about its gaps (a catch-up's\nend): show its window on its gaps."`
-	Stream       string `json:"stream,omitempty" desc:"Stream, for show-stream."`
-	Acknowledged bool   `json:"acknowledged,omitempty" desc:"Acknowledged is true when the click acknowledged it: it was waiting\nfor me to acknowledge it, and no longer is."`
-}
 
 func newNotificationsCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "notifications", Short: "Notifications the core recorded for frontends to deliver"}
@@ -119,12 +100,7 @@ func listNotifications(cmd *cobra.Command, a *engine.App, scope listScope, filte
 	if err := json.Unmarshal(res.Output, &list); err != nil {
 		return nil, fmt.Errorf("%s: %w", scope.remote, err)
 	}
-	list = slices.DeleteFunc(list, func(l notifications.ListedNotification) bool { return notifications.IsSetup(l.Notification) })
-	here := a.ShownHere(scope.remote)
-	for i := range list {
-		list[i].Notification, list[i].Remote = here(list[i].Notification), scope.remote
-	}
-	return list, nil
+	return a.RemoteNotifications(scope.remote, list), nil
 }
 
 func newNotificationsDeliveredCmd() *cobra.Command {
@@ -153,10 +129,7 @@ func newNotificationsOpenCmd() *cobra.Command {
 			"dismissing one.",
 		Args: cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			out, err := remoteOr(cmd, a, args, func() (ClickOutput, error) {
-				n, acked, err := a.Open(args[0], time.Now())
-				return click(n, acked), err
-			})
+			out, err := remoteOr(cmd, a, args, func() (engine.ClickOutput, error) { return a.Click(args[0], time.Now()) })
 			if err != nil {
 				return err
 			}
@@ -167,25 +140,8 @@ func newNotificationsOpenCmd() *cobra.Command {
 			return emit(cmd, out, text)
 		}),
 	}
-	jsonFlag(cmd.Flags(), ClickOutput{})
+	jsonFlag(cmd.Flags(), engine.ClickOutput{})
 	return cmd
-}
-
-func click(n notifications.Notification, acked bool) ClickOutput {
-	out := ClickOutput{Notification: n.ID, Action: "show-app", Acknowledged: acked}
-	switch {
-	case n.URL != "":
-		out.Action, out.URL = "open-url", n.URL
-	case n.Routine != "" || n.Run != "":
-		out.Action, out.Routine, out.Run, out.Hook, out.Gaps = "show-run", n.Routine, n.Run, n.Hook, n.Gaps
-	case n.Stream != "":
-		out.Action, out.Stream = "show-stream", n.Stream
-	case n.Update:
-		out.Action = "show-updates"
-	case n.Setup:
-		out.Action = "show-setup"
-	}
-	return out
 }
 
 type AckOutput struct {

@@ -58,7 +58,7 @@ func (a *App) notificationsOf(r string, toTheGap bool) ([]notifications.Notifica
 	if toTheGap {
 		list = upToGap(*w)
 	}
-	here := a.ShownHere(r)
+	here := a.shownHere(r)
 	for i := range list {
 		list[i] = here(list[i])
 	}
@@ -75,7 +75,16 @@ func upToGap(w notifications.Window) []notifications.Notification {
 	return slices.DeleteFunc(newest, func(n notifications.Notification) bool { return !n.Waiting() })
 }
 
-func (a *App) ShownHere(r string) func(notifications.Notification) notifications.Notification {
+func (a *App) RemoteNotifications(r string, list []notifications.ListedNotification) []notifications.ListedNotification {
+	list = slices.DeleteFunc(list, func(l notifications.ListedNotification) bool { return notifications.IsSetup(l.Notification) })
+	here := a.shownHere(r)
+	for i := range list {
+		list[i].Notification, list[i].Remote = here(list[i].Notification), r
+	}
+	return list
+}
+
+func (a *App) shownHere(r string) func(notifications.Notification) notifications.Notification {
 	c, _ := a.remoteCache(r)
 	var session time.Time
 	if c.Hello != nil {

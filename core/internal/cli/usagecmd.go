@@ -13,8 +13,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
-	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
@@ -93,11 +91,6 @@ func printBudget(w io.Writer, r usage.Report) {
 	_ = tw.Flush()
 }
 
-type StatusLineOutput struct {
-	Installed bool   `json:"installed" desc:"Installed is whether Claude Code's status line runs the app's command."`
-	Wraps     string `json:"wraps,omitempty" desc:"Wraps is the status line command of mine the app runs (empty: none)."`
-}
-
 func newStatusLineCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "statusline",
@@ -115,17 +108,7 @@ func newStatusLineCmd() *cobra.Command {
 			if err != nil {
 				return nil
 			}
-			protocol, err := claudecode.ForStatusLine(in)
-			if err != nil {
-				protocol = claudecode.Protocols.Oldest()
-			} else if session, weekly, err := protocol.StatusLineUsage(in); err == nil {
-				_ = usage.RecordStatusLine(a.Layout.PlanUsage(), session, weekly, time.Now())
-			}
-			format, err := protocol.StatusLine()
-			if err != nil {
-				return nil
-			}
-			if mine, _ := statusline.Original(format, a.Layout.StatusLine()); mine != "" {
+			if mine := a.RecordStatusLine(in, time.Now()); mine != "" {
 				_ = runShell(mine, bytes.NewReader(in), cmd.OutOrStdout(), cmd.ErrOrStderr())
 			}
 			return nil
@@ -140,25 +123,17 @@ func newStatusLineCmd() *cobra.Command {
 			Use: use, Short: short, Args: cobra.NoArgs,
 			Annotations: map[string]string{annNotReadOnly: "it changes Claude Code's settings"},
 			RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-				format, err := claudecode.StatusLine(a.LLMEnv())
-				if err != nil {
-					return err
-				}
+				command := ""
 				if install {
-					command, cerr := statusLineCommand(a)
-					if cerr != nil {
-						return cerr
+					var err error
+					if command, err = statusLineCommand(a); err != nil {
+						return err
 					}
-					err = statusline.Install(format, a.Layout.StatusLine(), command)
-				} else {
-					err = claudecode.UninstallStatusLine(a.LLMEnv())
 				}
+				out, err := a.SetStatusLine(install, command)
 				if err != nil {
 					return err
 				}
-				out := StatusLineOutput{}
-				out.Installed, _ = statusline.Installed(format)
-				out.Wraps, _ = statusline.Original(format, a.Layout.StatusLine())
 				if wantsJSON(cmd) {
 					return writeJSON(cmd.OutOrStdout(), out)
 				}
@@ -173,7 +148,7 @@ func newStatusLineCmd() *cobra.Command {
 				return nil
 			}),
 		}
-		jsonFlag(c.Flags(), StatusLineOutput{})
+		jsonFlag(c.Flags(), engine.StatusLineOutput{})
 		return c
 	}
 	cmd.AddCommand(switchCmd(true), switchCmd(false))
@@ -189,7 +164,7 @@ func statusLineCommand(a *engine.App) (string, error) {
 	if def, err := config.DefaultPath(); err != nil || def != a.Layout.Config() {
 		command += " --config " + shellQuote(a.Layout.Config())
 	}
-	return command + " " + statusline.Marker, nil
+	return command, nil
 }
 
 func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }

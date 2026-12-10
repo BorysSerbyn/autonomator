@@ -1,8 +1,8 @@
 app: app.go layout.go kind.go backend.go usage.go logf.go
-items: item.go add.go
+items: item.go add.go settingsfile.go
 hooks: hook.go runconfig.go trigger.go llm.go program.go readiness.go
 streams: stream.go
-daemon: daemon.go wake.go pipeline.go daemonpermissions.go
+daemon: daemon.go wake.go pipeline.go daemonpermissions.go daemonstop_*.go
 runs: run.go turn.go
 gaps: gaps.go catchup.go
 trust: trust.go
@@ -16,4 +16,7 @@ remotes: remotes.go remotesync.go remotenotifications.go
 update: update.go autoupdate.go updatedetach_*.go
 review: review.go
 views: views.go
+reports: reports.go schedulerlog_*.go
+doctor: doctor.go
+memories: memories.go
 wiring: wiring.go

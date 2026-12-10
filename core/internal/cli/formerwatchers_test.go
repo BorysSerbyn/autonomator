@@ -116,7 +116,7 @@ func TestAnInstallFromBeforeStreamsKeepsWorking(t *testing.T) {
 	if got := cliJSON[settingOut](t, cfg, "settings", "get", "watchers.cal.enabled"); got.Key != "streams.cal.enabled" || got.Value != false {
 		t.Fatalf("its former key: %+v", got)
 	}
-	if click := cliJSON[ClickOutput](t, cfg, "notifications", "open", "n1"); click.Action != "show-stream" || click.Stream != "cal" {
+	if click := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", "n1"); click.Action != "show-stream" || click.Stream != "cal" {
 		t.Fatalf("a notification from before: %+v", click)
 	}
 	if hook := cliJSON[HookDetail](t, cfg, "hooks", "show", "open"); hook.On.Stream != "cal" || !hook.Trusted || !hook.Stream.Trusted {
@@ -190,7 +190,7 @@ func TestFormerAndCurrentCopiesBothThere(t *testing.T) {
 	put("watcher-state.json", `{"version": 1, "watchers": {"cal": {"cursor": "c-2"}}}`, now)
 
 	out, _ := cli(t, cfg, "doctor", "--local", "--json")
-	var doc DoctorOutput
+	var doc engine.DoctorOutput
 	if err := json.NewDecoder(strings.NewReader(out)).Decode(&doc); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -234,7 +234,7 @@ func TestOutputFromBeforeStreamsReadsAsStreams(t *testing.T) {
 	if len(listed) != 2 || listed[1].Mode != "live" {
 		t.Fatalf("watchers list: %+v", listed)
 	}
-	var click ClickOutput
+	var click engine.ClickOutput
 	if err := json.Unmarshal([]byte(`{"notification": "n2", "action": "show-watcher", "watcher": "keys"}`), &click); err != nil || click.Action != "show-stream" || click.Stream != "keys" {
 		t.Fatalf("%+v %v", click, err)
 	}

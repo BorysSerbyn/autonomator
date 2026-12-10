@@ -23,7 +23,7 @@ func TestNotificationClick(t *testing.T) {
 	a, _ := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
 	now := time.Now()
-	for n, want := range map[notifications.Notification]ClickOutput{
+	for n, want := range map[notifications.Notification]engine.ClickOutput{
 		{Kind: notifications.KindFailure, Title: "r failed", Routine: "r", Run: "r/1"}:    {Action: "show-run", Routine: "r", Run: "r/1"},
 		{Kind: notifications.KindFailure, Title: "h can't run", Routine: "h", Hook: true}: {Action: "show-run", Routine: "h", Hook: true},
 		{Kind: notifications.KindFailure, Title: "keys is failing", Stream: "keys"}:       {Action: "show-stream", Stream: "keys"},
@@ -33,7 +33,7 @@ func TestNotificationClick(t *testing.T) {
 		{Kind: notifications.KindApp, Setup: true, Title: "Finish setting up"}:            {Action: "show-setup"},
 	} {
 		want.Notification = addNotification(t, a, n, now)
-		if got := cliJSON[ClickOutput](t, cfg, "notifications", "open", want.Notification); got != want {
+		if got := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", want.Notification); got != want {
 			t.Errorf("%s: %+v, want %+v", n.Title, got, want)
 		}
 	}
@@ -79,10 +79,10 @@ func TestNotificationClickAcknowledges(t *testing.T) {
 	asked := addNotification(t, a, notifications.Notification{Kind: notifications.KindRun, Title: "Ana asked for a review", Body: "b",
 		Acknowledge: true, Routine: "r", URL: "https://github.com/o/r/pull/2"}, time.Now())
 	must(t, a.SyncStatus(time.Now()))
-	if got := cliJSON[ClickOutput](t, cfg, "notifications", "open", plain); got.Acknowledged || waiting() != 1 {
+	if got := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", plain); got.Acknowledged || waiting() != 1 {
 		t.Fatalf("a plain click: %+v, %d waiting", got, waiting())
 	}
-	if got := cliJSON[ClickOutput](t, cfg, "notifications", "open", asked); !got.Acknowledged || waiting() != 0 {
+	if got := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", asked); !got.Acknowledged || waiting() != 0 {
 		t.Fatalf("a waiting click: %+v, %d waiting", got, waiting())
 	}
 	n := ok(notifications.Get(a.Layout.Notifications(), asked))(t)

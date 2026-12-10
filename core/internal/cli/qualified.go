@@ -62,11 +62,10 @@ func doneOnRemote(cmd *cobra.Command, r string, args []string) error {
 	if err != nil {
 		return err
 	}
-	rc, ok := a.Config.Remotes[r]
-	if !ok {
+	if !a.HasRemote(r) {
 		return fmt.Errorf("no remote %q", r)
 	}
-	words := append(append([]string{rc.Command}, strings.Fields(commandKey(cmd))...), args...)
+	words := append(append([]string{a.RemoteCommand(r)}, strings.Fields(commandKey(cmd))...), args...)
 	visitSet(cmd, func(f *pflag.Flag) { words = append(words, flagWords(f)...) })
 	for i, w := range words {
 		words[i] = remote.ShellWord(w)
@@ -366,7 +365,7 @@ func qualify(o origin, v any) {
 		if v.Started != nil {
 			qualify(o, v.Started)
 		}
-	case *LogsOutput:
+	case *engine.LogsOutput:
 		o.of(&v.Name)
 		o.names(v.Runs)
 	case *history.Entry:
@@ -377,7 +376,7 @@ func qualify(o origin, v any) {
 		}
 	case **history.Entry:
 		qualify(o, *v)
-	case *ClickOutput:
+	case *engine.ClickOutput:
 		o.of(&v.Notification)
 		o.of(&v.Routine)
 		o.of(&v.Run)
@@ -423,7 +422,7 @@ func (s listScope) sources(a *engine.App) []string {
 	case s.remote != "":
 		return []string{s.remote}
 	}
-	return append([]string{""}, slices.Sorted(maps.Keys(a.Config.Remotes))...)
+	return append([]string{""}, a.RemoteNames()...)
 }
 
 func scoped[T any](cmd *cobra.Command, a *engine.App, s listScope, list string, local func() ([]T, error)) ([]T, error) {
@@ -434,7 +433,7 @@ func scoped[T any](cmd *cobra.Command, a *engine.App, s listScope, list string, 
 			return nil, err
 		}
 		rows = append(rows, mine...)
-	} else if _, ok := a.Config.Remotes[s.remote]; !ok {
+	} else if !a.HasRemote(s.remote) {
 		return nil, fmt.Errorf("no remote %q", s.remote)
 	}
 	if s.local {

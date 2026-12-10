@@ -3,7 +3,6 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"strings"
 	"time"
@@ -11,41 +10,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
-	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/update"
 )
-
-type UpdateOutput struct {
-	Current         string `json:"current"`
-	Latest          string `json:"latest" desc:"Latest is the newest release tag, empty when there are none."`
-	UpdateAvailable bool   `json:"updateAvailable"`
-	Updated         bool   `json:"updated"`
-	Started         bool   `json:"started,omitempty" desc:"Started is true when --detach started the update in the background."`
-	InProgress      bool   `json:"inProgress" desc:"InProgress is true while an update is installing (this one, or one\nstarted before)."`
-	Note            string `json:"note,omitempty" desc:"Note says what installing involves, for frontends to show before they\nstart one (set when an update is available)."`
-}
-
-type UpdateProgress struct {
-	State      string     `json:"state" jsonschema:"enum=none,enum=installing,enum=done,enum=failed" desc:"State is none (no update has run), installing, done or failed."`
-	Tag        string     `json:"tag,omitempty" desc:"Tag is the release being installed, once known."`
-	Step       string     `json:"step,omitempty" desc:"Step is what it's doing (or last did), in words."`
-	Detail     string     `json:"detail,omitempty" desc:"Detail is the latest line of the step's output (a build's), if any."`
-	StartedAt  *time.Time `json:"startedAt,omitempty"`
-	FinishedAt *time.Time `json:"finishedAt,omitempty"`
-	Error      string     `json:"error,omitempty" desc:"Error is why it failed."`
-	Log        string     `json:"log" desc:"Log is the file a detached update writes its whole output to."`
-}
-
-func updateProgress(a *engine.App, now time.Time) (UpdateProgress, error) {
-	state, p, err := update.Latest(a.Layout.UpdateProgress(), a.Layout.UpdateLock(), a.Layout.UpdateLog(), now)
-	out := UpdateProgress{State: state, Tag: p.Tag, Step: p.Step, Detail: p.Detail, FinishedAt: p.FinishedAt, Error: p.Error,
-		Log: a.Layout.UpdateLog()}
-	if !p.StartedAt.IsZero() {
-		out.StartedAt = &p.StartedAt
-	}
-	return out, err
-}
 
 func newUpdateProgressCmd() *cobra.Command {
 	cmd := &cobra.Command{
@@ -54,37 +20,15 @@ func newUpdateProgressCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			p, err := updateProgress(a, time.Now())
+			p, err := a.UpdateProgress(time.Now())
 			if err != nil {
 				return err
 			}
-			return emit(cmd, p, describeProgress(p))
+			return emit(cmd, p, engine.DescribeProgress(p))
 		}),
 	}
-	jsonFlag(cmd.Flags(), UpdateProgress{})
+	jsonFlag(cmd.Flags(), engine.UpdateProgress{})
 	return cmd
-}
-
-func describeProgress(p UpdateProgress) string {
-	switch p.State {
-	case update.StateNone:
-		return "No update has run."
-	case update.StateFailed:
-		return "The update failed: " + p.Error
-	case update.StateDone:
-		return p.Step + "."
-	}
-	text := "Updating"
-	if p.Tag != "" {
-		text += " to " + p.Tag
-	}
-	if p.Step != "" {
-		text += ": " + p.Step
-	}
-	if p.Detail != "" {
-		text += "\n  " + p.Detail
-	}
-	return text
 }
 
 var askable = func() bool { return isTerminal(os.Stdin) }
@@ -93,17 +37,16 @@ func askFirst(cmd *cobra.Command, a *engine.App) (install bool, err error) {
 	if !askable() {
 		return false, errors.New("--ask needs a terminal to ask in")
 	}
-	plan, err := a.PlanUpdate(cmd.Context())
+	res, err := a.CheckUpdate(cmd.Context())
 	if err != nil {
 		return false, err
 	}
-	res := UpdateOutput{Current: product.Version, Latest: plan.Tag, UpdateAvailable: update.Newer(product.Version, plan.Tag)}
 	out := cmd.OutOrStdout()
 	if !res.UpdateAvailable {
-		fmt.Fprintln(out, describeUpdate(res))
+		fmt.Fprintln(out, engine.DescribeUpdate(res))
 		return false, nil
 	}
-	if !newPrompt(cmd).Confirm(fmt.Sprintf("%s is available (this is %s). %s\nInstall it now?", plan.Tag, product.Version, plan.Note()), false) {
+	if !newPrompt(cmd).Confirm(fmt.Sprintf("%s is available (this is %s). %s\nInstall it now?", res.Latest, res.Current, res.Note), false) {
 		fmt.Fprintln(out, "Not updated.")
 		return false, nil
 	}
@@ -133,113 +76,23 @@ func newUpdateCmd() *cobra.Command {
 					return err
 				}
 			}
-			detached := os.Getenv(engine.DetachedUpdateEnv) == "1"
-			automatic := detached && os.Getenv(engine.AutoUpdateEnv) == "1"
-			progress := update.NewReporter("", "")
-			if !check {
-				unlock, err := filelock.Lock(a.Layout.UpdateLock(), false)
-				if errors.Is(err, filelock.ErrHeld) {
-					return errors.New("an update is already installing (log: " + a.Layout.UpdateLog() + ")")
-				}
-				if err != nil {
-					return err
-				}
-				if background {
-					unlock()
-				} else {
-					defer unlock()
-					progress = update.NewReporter(a.Layout.UpdateProgress(), "Checking for the latest release")
-				}
-			}
-			latest := ""
-			failed := func(err error) error {
-				progress.Finish("", err)
-				if detached {
-					title, body := "Couldn't update", err.Error()
-					if latest != "" {
-						title = "Couldn't update to " + latest
-					}
-					if automatic {
-						title += " automatically"
-						body += "\n" + product.Name + " " + product.Version + " keeps working."
-					}
-					a.RecordUpdate(title, body)
-				}
+			res, err := a.Update(cmd.Context(), engine.UpdateRequest{Check: check, Detach: background, Log: cmd.ErrOrStderr()})
+			if err != nil {
 				return err
 			}
-			plan, err := a.PlanUpdate(cmd.Context())
-			if err != nil {
-				return failed(err)
-			}
-			latest = plan.Tag
-			progress.Tag(latest)
-			res := UpdateOutput{Current: product.Version, Latest: latest, UpdateAvailable: update.Newer(product.Version, latest)}
-			if res.UpdateAvailable {
-				res.Note = plan.Note()
-			}
-			if check {
-				res.InProgress = update.Installing(a.Layout.UpdateLock())
-			}
-			if res.UpdateAvailable && automatic && !plan.Downloads() {
-				return failed(errors.New(latest + " has no download for this computer, and automatic updates install only downloads (`" +
-					product.Command + " update` builds it from the source checkout)"))
-			}
-			var appRoot string
-			if res.UpdateAvailable && !check && plan.Downloads() {
-				if appRoot, _, err = engine.InstalledApp(); err != nil {
-					return failed(err)
-				}
-			}
-			if res.UpdateAvailable && !check && background {
-				started := update.NewReporter(a.Layout.UpdateProgress(), "Starting the update")
-				started.Tag(latest)
-				if err := a.StartDetachedUpdate(false); err != nil {
-					started.Finish("", err)
-					return err
-				}
-				res.Started, res.InProgress = true, true
+			if res.Started {
 				return emit(cmd, res, fmt.Sprintf("Installing %s in the background; the app restarts when it's done (`%s update progress` follows it; log: %s).",
-					latest, product.Command, a.Layout.UpdateLog()))
+					res.Latest, product.Command, a.Layout.UpdateLog()))
 			}
-			if res.UpdateAvailable && !check {
-				if err := plan.Install(cmd.Context(), appRoot, progress.Step, io.MultiWriter(cmd.ErrOrStderr(), progress)); err != nil {
-					return failed(err)
-				}
-				res.Updated = true
-				if detached {
-					title := product.Name + " updated to " + strings.TrimPrefix(latest, "v")
-					body := "Click to see what's new."
-					if automatic {
-						body = "Installed automatically. " + body
-					}
-					a.RecordUpdate(title, body)
-				}
-			}
-			if !check {
-				progress.Finish(strings.TrimSuffix(describeUpdate(res), "."), nil)
-			}
-			return emit(cmd, res, describeUpdate(res))
+			return emit(cmd, res, engine.DescribeUpdate(res))
 		}),
 	}
 	cmd.Flags().BoolVar(&check, "check", false, "only report whether a newer release exists")
 	cmd.Flags().BoolVar(&background, "detach", false, "install in the background and return at once; the result comes as a notification (frontends)")
 	cmd.Flags().BoolVar(&ask, "ask", false, "say what's available and ask in the terminal before installing it (frontends that can't ask themselves)")
-	jsonFlag(cmd.Flags(), UpdateOutput{})
+	jsonFlag(cmd.Flags(), engine.UpdateOutput{})
 	cmd.AddCommand(newUpdateProgressCmd(), newUpdateStatusCmd(), newUpdateNotesCmd())
 	return cmd
-}
-
-func describeUpdate(r UpdateOutput) string {
-	switch {
-	case r.Latest == "":
-		return fmt.Sprintf("No releases yet (this is %s).", r.Current)
-	case r.Updated:
-		return fmt.Sprintf("Updated %s → %s.", r.Current, strings.TrimPrefix(r.Latest, "v"))
-	case r.UpdateAvailable:
-		return fmt.Sprintf("%s is available (this is %s). Run `"+product.Command+" update` to install it.", r.Latest, r.Current)
-	default:
-		return fmt.Sprintf("Up to date (this is %s; latest release %s).", r.Current, r.Latest)
-	}
 }
 
 func releasesHelp() string {

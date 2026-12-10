@@ -877,7 +877,7 @@ A routine recorded every missed occurrence; a hook only when its runs stood alon
 - **Recording every stale event**: red and notified after every sleep, for what the hook was told to ignore
 
 ## Decision: one Item and Store for everything installed
-Routines, programs, hooks and streams each had their own load, exists, add, delete, enabled key, trust check and settings prefix, copied per kind and branched on by name in the engine and the CLI. Each is now an `engine.Item` kept by an `engine.Store` (its folder, its group, which is also its command and settings prefix, and what's said when a name is missing or taken), and the files of the three folder kinds are one `programs.Folder[T]`. Deleting, enabling, reviewing and trusting, settings, name clashes and sign-ins are written once over the stores. A stream stays an Item only: it never runs as a routine or a hook, so it isn't an `engine.Hook`; supervising streams and their state file is `streams.Runner`'s, a hook's batches are `hooks`' and its rate `dispatch.Limiter`'s, so the daemon's event side only wires them together. `Layout.SettingsStore` is on the layout, not the app, so `settings` still works when the config doesn't load. A name in both the programs and routines folders (files made by hand) is the program's first, as before: the stores are ordered program, LLM routine, hook, stream.
+Routines, programs, hooks and streams each had their own load, exists, add, delete, enabled key, trust check and settings prefix, copied per kind and branched on by name in the engine and the CLI. Each is now an `engine.Item` kept by an `engine.Store` (its folder, its group, which is also its command and settings prefix, and what's said when a name is missing or taken), and the files of the three folder kinds are one `programs.Folder[T]`. Deleting, enabling, reviewing and trusting, settings, name clashes and sign-ins are written once over the stores. A stream stays an Item only: it never runs as a routine or a hook, so it isn't an `engine.Hook`; supervising streams and their state file is `streams.Runner`'s, a hook's batches are `hooks`' and its rate `dispatch.Limiter`'s, so the daemon's event side only wires them together. The settings store is the layout's, not the app's (`engine.OpenSettings`), so `settings` still works when the config doesn't load. A name in both the programs and routines folders (files made by hand) is the program's first, as before: the stores are ordered program, LLM routine, hook, stream.
 
 ### Rejected
 - **A stream as an `engine.Hook`**: it has no run, history or turn; every action method would be a stub
@@ -1556,3 +1556,21 @@ The CLI still names other internal packages, but only for vocabulary and contrac
 - **The trust review in the trust concept**: hooks already ask trust, and the review asks hooks, so it would be a cycle; it's a sink of its own
 - **`AddRoutine` in items, beside `add`**: it needs the routine's work folder (`LLMConfig`, hooks'), and items is below hooks
 - **Using Readiness for the trust review's tools**: it would change `toolsError`'s text
+
+## Decision: the CLI's app commands call the engine
+After items, the CLI's other commands still did the engine's work: bug reports and log exports read history, the logs and the reports folder themselves, `update` held the update lock and decided what a detached or automatic update notifies, `doctor` decided what's wrong and how to fix it, `memory` applied the size limit and ran a model, `settings` knew which keys a program takes, and `templates install`, notifications, the status line, the daemon's stop event, the login path, `mcp connect` and the remotes' list read storage or config directly. Each is now the engine's, as it was, and the CLI parses flags, calls it, asks the person, opens the browser and prints:
+- **reports**, a new concept (`reports.go`, with the scheduler log's per-OS files): `ExportLogs`, `BugReport`, `LogsPath`, `RunReport` and `WriteRun`; `LogsOutput`, `LogFile` and `ReportOutput` keep their contract names. `--since` is parsed where the runs are collected (`ParseSince`), so which error wins is as before. A sink
+- **doctor**, a new concept (`doctor.go`): `Diagnose`, with `DoctorOutput` and `Finding`; a sink
+- **memories**, a new concept (`memories.go`): who has memories, the size limit, what a list shows and compacting (`MemoryScope`, `ListMemories`, `AddMemory`, `CompactMemories`); the CLI still asks before saving a compaction
+- **settings**: `OpenSettings` takes the config's path and loads no config; each call checks the program-key rule before the store loads, as before, and returns what it skipped, for the CLI to warn about after
+- **update**: `Update` (the lock, the progress file, the detached and automatic rules, their notifications), `CheckUpdate` for `--ask`, and the texts both sides need (`DescribeUpdate`, `DescribeProgress`)
+- **the rest**: `InstallRoutineTemplate` (and the name a template installs as is its plan's), `Click` and `RemoteNotifications`, `RecordStatusLine` and `SetStatusLine`, the Windows stop event and PID file inside `App.Daemon`, `AdoptLoginPath`, `ConnectMCP`, and `RemoteNames`, `HasRemote` and `RemoteCommand`
+
+The CLI keeps how it runs itself (the status line's command, quoted for its shell) and the browser. Tests that replace the scheduler log replace `engine.SchedulerLog`, as they replace `engine.FindReleaseToken`.
+
+### Rejected
+- **Parsing `--since` in the CLI**: a build that takes no bug reports would then fail on a bad `--since` first
+- **One install call for routine and folder templates**: a routine's failed install record is a warning to me, a folder's a log line; one call would change one of them
+- **`OpenSettings` loading the store at once**: it would warn about skipped files before refusing a program's key, which it didn't
+- **The status line's command worked out by the engine**: it's the CLI's own invocation, quoted for the shell the CLI runs it in
+

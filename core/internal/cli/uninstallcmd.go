@@ -10,7 +10,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/update"
 )
 
 func newUninstallCmd() *cobra.Command {
@@ -43,11 +42,7 @@ func newUninstallCmd() *cobra.Command {
 			if err := claudecode.UninstallStatusLine(a.LLMEnv()); err != nil {
 				fmt.Fprintln(cmd.ErrOrStderr(), "warning: putting back your Claude Code status line:", err)
 			}
-			args := []string{"uninstall", "--config", a.Layout.Config()}
-			if purge {
-				args = append(args, "--purge")
-			}
-			c := update.InstallerCommand(cmd.Context(), installer, args...)
+			c := a.UninstallCommand(cmd.Context(), installer, purge)
 			c.Stdout, c.Stderr = cmd.OutOrStdout(), cmd.ErrOrStderr()
 			return c.Run()
 		}),

@@ -11,45 +11,31 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
-func settingsStore(cmd *cobra.Command) (settings.Store, error) {
+func openSettings(cmd *cobra.Command) (engine.SettingsFile, error) {
 	path, err := configPath(cmd)
-	if err != nil {
-		return settings.Store{}, err
-	}
-	st, skipped, err := engine.LayoutOf(path).SettingsStore()
+	return engine.OpenSettings(path), err
+}
+
+func warnSkipped(cmd *cobra.Command, skipped []engine.Broken) {
 	for _, b := range skipped {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: skipping %v\n", b)
 	}
-	return st, err
 }
 
-func settingScope(key string) string {
-	switch {
-	case strings.HasPrefix(key, "routines."):
-		return "routines"
-	case strings.HasPrefix(key, "hooks."), strings.HasPrefix(key, "streams."):
-		return "hooks"
-	default:
-		return "app"
+func changeSetting(cmd *cobra.Command, change func(engine.SettingsFile) (settings.State, []engine.Broken, error)) error {
+	f, err := openSettings(cmd)
+	if err != nil {
+		return err
 	}
-}
-
-func programKey(cmd *cobra.Command, key string) error {
-	rest, ok := strings.CutPrefix(key, "routines.")
-	if !ok {
-		return nil
+	s, skipped, err := change(f)
+	warnSkipped(cmd, skipped)
+	if err != nil {
+		return err
 	}
-	name, field, _ := strings.Cut(rest, ".")
-	field, _, _ = strings.Cut(field, ".")
-	path, err := configPath(cmd)
-	if err != nil || !programs.In(engine.LayoutOf(path).Programs()).Exists(name) || slices.Contains(settings.ProgramFields, field) {
-		return nil
-	}
-	return fmt.Errorf("%s is a program: %s is an LLM routine's setting (a program's are %s)", name, field, strings.Join(settings.ProgramFields, ", "))
+	return printState(cmd, s)
 }
 
 func newSettingsCmd() *cobra.Command {
@@ -71,11 +57,12 @@ func newSettingsCmd() *cobra.Command {
 			if routine != "" && cmd.Flags().Changed("scope") {
 				return errors.New("--routine already picks one routine's settings: leave out --scope")
 			}
-			st, err := settingsStore(cmd)
+			f, err := openSettings(cmd)
 			if err != nil {
 				return err
 			}
-			all, err := st.List()
+			all, skipped, err := f.List(scope)
+			warnSkipped(cmd, skipped)
 			if err != nil {
 				return err
 			}
@@ -92,14 +79,6 @@ func newSettingsCmd() *cobra.Command {
 				kept := all[:0]
 				for _, s := range all {
 					if strings.HasPrefix(s.Key, prefix) {
-						kept = append(kept, s)
-					}
-				}
-				all = kept
-			} else if scope != "all" {
-				kept := all[:0]
-				for _, s := range all {
-					if settingScope(s.Key) == scope {
 						kept = append(kept, s)
 					}
 				}
@@ -135,18 +114,7 @@ func newSettingsCmd() *cobra.Command {
 		Short:       "Print one setting's value",
 		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := programKey(cmd, args[0]); err != nil {
-				return err
-			}
-			st, err := settingsStore(cmd)
-			if err != nil {
-				return err
-			}
-			s, err := st.Get(args[0])
-			if err != nil {
-				return err
-			}
-			return printState(cmd, s)
+			return changeSetting(cmd, func(f engine.SettingsFile) (settings.State, []engine.Broken, error) { return f.Get(args[0]) })
 		},
 	}
 	set := &cobra.Command{
@@ -155,18 +123,7 @@ func newSettingsCmd() *cobra.Command {
 		Example: "  " + product.Command + " settings set llm.backend claude-code\n  " + product.Command + " settings set routines.standup.enabled false",
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := programKey(cmd, args[0]); err != nil {
-				return err
-			}
-			st, err := settingsStore(cmd)
-			if err != nil {
-				return err
-			}
-			s, err := st.Set(args[0], args[1])
-			if err != nil {
-				return err
-			}
-			return printState(cmd, s)
+			return changeSetting(cmd, func(f engine.SettingsFile) (settings.State, []engine.Broken, error) { return f.Set(args[0], args[1]) })
 		},
 	}
 	reset := &cobra.Command{
@@ -174,18 +131,7 @@ func newSettingsCmd() *cobra.Command {
 		Short: "Remove an override so the default applies",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := programKey(cmd, args[0]); err != nil {
-				return err
-			}
-			st, err := settingsStore(cmd)
-			if err != nil {
-				return err
-			}
-			s, err := st.Reset(args[0])
-			if err != nil {
-				return err
-			}
-			return printState(cmd, s)
+			return changeSetting(cmd, func(f engine.SettingsFile) (settings.State, []engine.Broken, error) { return f.Reset(args[0]) })
 		},
 	}
 	jsonFlag(cmd.PersistentFlags(), settings.State{})

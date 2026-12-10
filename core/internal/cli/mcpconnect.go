@@ -5,7 +5,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
@@ -34,15 +33,11 @@ func newMCPConnectCmd() *cobra.Command {
 		Annotations: map[string]string{annNotReadOnly: "it changes Claude Code's and Codex's own config"},
 		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			command, err := llm.MCPServeCommand()
-			if err != nil {
-				return err
-			}
 			app, err := loadApp(cmd)
 			if err != nil {
 				return err
 			}
-			connected, err := registry.ConnectMCP(cmd.Context(), app.LLMEnv(), command)
+			command, connected, err := app.ConnectMCP(cmd.Context())
 			if err != nil {
 				return err
 			}

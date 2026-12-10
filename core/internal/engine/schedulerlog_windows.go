@@ -1,4 +1,4 @@
-package cli
+package engine
 
 import (
 	"errors"
@@ -11,7 +11,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/loginitems"
 )
 
-var schedulerLog = func(time.Time) (string, error) {
+var SchedulerLog = func(time.Time) (string, error) {
 	cfg, err := config.DefaultPath()
 	if err != nil {
 		return "", err

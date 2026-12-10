@@ -26,7 +26,7 @@ func logTime(t time.Time) string { return t.Local().Format("2006-01-02 15:04:05"
 
 func withSchedulerLog(t *testing.T, text string) {
 	t.Helper()
-	swap(t, &schedulerLog, func(time.Time) (string, error) { return text, nil })
+	swap(t, &engine.SchedulerLog, func(time.Time) (string, error) { return text, nil })
 }
 
 func readZip(t *testing.T, path string) map[string]string {
@@ -65,7 +65,7 @@ func TestRoutineLogs(t *testing.T) {
 	during := now.Add(-2*time.Hour + 10*time.Second)
 	withSchedulerLog(t, logTime(now.Add(-4*time.Hour))+" standup: before the runs asked for\n"+logTime(during)+" other: running alongside it\n")
 
-	res := cliJSON[LogsOutput](t, cfg, "routines", "logs", "standup", "--runs", "2")
+	res := cliJSON[engine.LogsOutput](t, cfg, "routines", "logs", "standup", "--runs", "2")
 	if !slices.Equal(res.Runs, []string{latest, failed}) {
 		t.Fatalf("runs: %+v", res)
 	}
@@ -91,7 +91,7 @@ func TestRoutineReport(t *testing.T) {
 	swap(t, &product.BugReports, "")
 	cliFails(t, cfg, "takes no bug reports", "routines", "report", "standup", "--dry-run")
 	product.BugReports = "me/app"
-	r := cliJSON[ReportOutput](t, cfg, "routines", "report", "standup", "--dry-run", "--title", "Posts twice", "--description", "It posted twice.")
+	r := cliJSON[engine.ReportOutput](t, cfg, "routines", "report", "standup", "--dry-run", "--title", "Posts twice", "--description", "It posted twice.")
 	u, err := url.Parse(r.URL)
 	if err != nil || !strings.HasPrefix(r.URL, product.ReleaseWeb+"/me/app/issues/new?") || r.Opened || u.Query().Get("title") != "Posts twice" {
 		t.Fatalf("%+v %v", r, err)
@@ -102,11 +102,11 @@ func TestRoutineReport(t *testing.T) {
 	var opened, shown []string
 	swap(t, &browser.Open, func(s string) error { opened = append(opened, s); return nil })
 	swap(t, &browser.Reveal, func(s string) error { shown = append(shown, s); return nil })
-	r = cliJSON[ReportOutput](t, cfg, "routines", "report", "standup", "--include-logs")
+	r = cliJSON[engine.ReportOutput](t, cfg, "routines", "report", "standup", "--include-logs")
 	if !r.Opened || !slices.Equal(opened, []string{r.URL}) || !slices.Equal(shown, []string{r.Logs.Path}) {
 		t.Errorf("opened %v, shown %v: %+v", opened, shown, r)
 	}
-	r = cliJSON[ReportOutput](t, cfg, "routines", "report", "standup", "--dry-run", "--description", strings.Repeat("It broke. ", 2000))
+	r = cliJSON[engine.ReportOutput](t, cfg, "routines", "report", "standup", "--dry-run", "--description", strings.Repeat("It broke. ", 2000))
 }
 
 func TestHookLogs(t *testing.T) {
@@ -114,7 +114,7 @@ func TestHookLogs(t *testing.T) {
 	cfg := a.Layout.Config()
 	enginetest.AddHook(t, a, "meet", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: cal}\n", "true\n", false)
 	run := saveRun(t, a, "meet", true, time.Now().Add(-time.Hour), runstatus.OutcomeFailed, "exit 1")
-	res := cliJSON[LogsOutput](t, cfg, "hooks", "logs", "meet")
+	res := cliJSON[engine.LogsOutput](t, cfg, "hooks", "logs", "meet")
 	if !res.Hook || !slices.Equal(res.Runs, []string{run}) || !strings.Contains(readZip(t, res.Path)["about.txt"], "hook: meet (program hook)") {
 		t.Fatalf("%+v", res)
 	}

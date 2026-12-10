@@ -58,7 +58,7 @@ func (u *autoUpdater) pass(ctx context.Context, a *App, now time.Time) {
 	}
 	if err := a.StartDetachedUpdate(true); err != nil {
 		logf("update: couldn't start installing %s: %v", plan.Install, err)
-		a.RecordUpdate("Couldn't update to "+plan.Install, err.Error()+"\n"+product.Name+" "+product.Version+" keeps working.")
+		a.recordUpdate("Couldn't update to "+plan.Install, err.Error()+"\n"+product.Name+" "+product.Version+" keeps working.")
 	}
 }
 
