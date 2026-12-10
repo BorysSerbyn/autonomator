@@ -17,6 +17,15 @@ func (a *App) TrustStore() trust.Store {
 	return trust.Store{Path: a.Layout.Trust()}
 }
 
+func (a *App) trustedRecord(name string) (trust.Record, bool, error) {
+	f, _, err := a.TrustStore().Load()
+	if err != nil {
+		return trust.Record{}, false, err
+	}
+	rec, ok := f.Routines[name]
+	return rec, ok, nil
+}
+
 var forgetTrust = forgetter{left: "but not its trust", forget: func(a *App, d deletion) error {
 	return a.TrustStore().Forget(d.name)
 }}

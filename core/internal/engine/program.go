@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/problem"
@@ -109,7 +108,7 @@ func (p *program) approval(*App) (trust.Approval, error) {
 
 func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
 	res := &RunResult{Kind: KindProgram}
-	trusted, _, err := a.TrustStore().Load()
+	rec, ok, err := a.trustedRecord(p.p.Name)
 	if err != nil {
 		return res, err
 	}
@@ -117,23 +116,16 @@ func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, e
 	if err != nil {
 		return res, fmt.Errorf("its executable can't be read: %w", err)
 	}
-	if rec, ok := trusted.Routines[p.p.Name]; !ok || rec.Program == nil || rec.Program.Executable != sum {
-		return res, errors.New("its executable isn't the one you trusted: review it with `" + product.Command + " routines trust " + p.p.Name + "`")
+	if !ok || rec.Program == nil || rec.Program.Executable != sum {
+		return res, errors.New("its executable isn't the one you trusted: review it with `" + rc.trustCommand + "`")
 	}
 	vars := map[string]string{
 		programs.TriggerEnv: rc.occ.Stored(),
 		programs.ForEnv:     rc.occ.At().Format(time.RFC3339),
 		programs.RunIDEnv:   rc.id,
 	}
-	for _, s := range p.p.Secrets {
-		v, stored, err := signin.Stored(a.Plugins.Secrets, ItemSecret(p.p.Kind, p.p.Name, s))
-		switch {
-		case err != nil:
-			return res, fmt.Errorf("its secret %s can't be read: %w", s.Name, err)
-		case !stored:
-			return res, &mcp.NeedsReauthError{Server: p.p.Name, Cause: fmt.Errorf("its secret %s isn't stored", s.Name)}
-		}
-		vars[s.Env] = v
+	if err := a.secretEnv(p.p.Kind, p.p.Name, p.p.Secrets, vars); err != nil {
+		return res, err
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {

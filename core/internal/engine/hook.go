@@ -153,15 +153,16 @@ func (a *App) NeedsTurnOn(x *Hook) bool {
 }
 
 type runContext struct {
-	occ     occurrence.Actual
-	started time.Time
-	dryRun  bool
-	log     io.Writer
-	cfg     RunConfig
-	events  []occurrence.Observed
-	subject subject
-	id      string
-	note    func(func(*runstatus.Run))
+	occ          occurrence.Actual
+	started      time.Time
+	dryRun       bool
+	log          io.Writer
+	cfg          RunConfig
+	events       []occurrence.Observed
+	subject      subject
+	id           string
+	note         func(func(*runstatus.Run))
+	trustCommand string
 }
 
 type RunResult struct {
