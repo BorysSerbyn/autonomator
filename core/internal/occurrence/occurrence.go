@@ -73,6 +73,16 @@ func (o facts) At() time.Time {
 	return at
 }
 
+func (o facts) Earliest() time.Time {
+	var at time.Time
+	for _, e := range o.events {
+		if at.IsZero() || e.at().Before(at) {
+			at = e.at()
+		}
+	}
+	return at
+}
+
 func (o facts) ID() string { return o.trigger + ":" + o.last().id() }
 
 func (o facts) Key() string { return o.last().key() }

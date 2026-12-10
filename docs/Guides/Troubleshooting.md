@@ -77,7 +77,7 @@ To send the logs another way, **Export Logs…** (or `autono routines logs <name
   mv streams watchers
   mv stream-data watcher-data
   mv stream-state.json watcher-state.json
-  sed -i.bak 's/^  streams\./  watchers./' config.yaml
+  sed -i.bak 's/^\([[:space:]]*\)streams\./\1watchers./' config.yaml
   ```
-  Streams and hooks from before the update work as they did, still trusted (trust is kept under both names). One added since has a `stream.yaml` with `mode: live`, or a hook with `on: {stream: …}`, which the older version doesn't read: rename the file `watcher.yaml`, write `mode: stream` and `on: {watcher: …}`, and trust them again. Updating again moves everything back by itself
+  Streams and hooks from before the update work as they did, still trusted and where they left off (trust and stream state are kept under both names). One added since has a `stream.yaml` with `mode: live`, or a hook with `on: {stream: …}`, which the older version doesn't read: rename the file `watcher.yaml`, write `mode: stream` and `on: {watcher: …}`, and trust them again. Updating again moves everything back by itself
 - **Windows: a sign-in can't be kept** ("A specified logon session does not exist"): Credential Manager isn't reachable from an SSH session; sign in from your desktop

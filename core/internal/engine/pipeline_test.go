@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -103,7 +105,7 @@ func waitUntil(t *testing.T, what string, cond func() bool) {
 
 func listen(t *testing.T, a *App) *pipeline {
 	t.Helper()
-	p := newPipeline(a, func() (*App, error) { return a, nil })
+	p := newPipeline(context.Background(), a, func() (*App, error) { return a, nil })
 	p.listening = daemonPass(t, a).listening
 	return p
 }
@@ -168,7 +170,7 @@ echo '{"cursor":"c1"}'
 	poll := func(want int) {
 		t.Helper()
 		ctx, cancel := context.WithCancel(context.Background())
-		p := newPipeline(a, func() (*App, error) { return a, nil })
+		p := newPipeline(context.Background(), a, func() (*App, error) { return a, nil })
 		p.sync(ctx, a, daemonPass(t, a).listening)
 		waitUntil(t, "the poll's events", func() bool { return len(gotEvents(a, "open-meet")) == want })
 		cancel()
@@ -226,7 +228,7 @@ func TestRateLimitAndLoopPause(t *testing.T) {
 	a := testApp(t)
 	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
 	addHook(t, a, "open-meet", hooks.DescriptionFile, recordingHook+"rate: 1\n", "cat >> got.jsonl\n")
-	e := newPipeline(a, func() (*App, error) { return a, nil })
+	e := newPipeline(context.Background(), a, func() (*App, error) { return a, nil })
 	fire := func(id string) {
 		ev := occurrence.Observed{ID: id, Type: "meeting.started", At: time.Now(), Stream: "cal"}
 		submit(e, "open-meet", ev)
@@ -254,6 +256,177 @@ func TestRateLimitAndLoopPause(t *testing.T) {
 	f, err := notifications.Load(a.Layout.Notifications())
 	if err != nil || len(f.Notifications) != 1 || !f.Notifications[0].Hook || f.Notifications[0].Routine != "open-meet" {
 		t.Fatalf("notifications %+v %v", f, err)
+	}
+}
+
+func TestPausingLeavesListenersBeingHeardIntact(t *testing.T) {
+	a := testApp(t)
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
+	addHook(t, a, "alpha", hooks.DescriptionFile, recordingHook, "cat >> got.jsonl\n")
+	addHook(t, a, "zulu", hooks.DescriptionFile, recordingHook, "cat >> got.jsonl\n")
+	p := listen(t, a)
+	p.mu.Lock()
+	heard := p.listening["cal"]
+	p.mu.Unlock()
+	if len(heard) != 2 {
+		t.Fatalf("listening: %+v", heard)
+	}
+	x, err := a.FindHook(heard[0].x.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.pause(a, x, occurrence.Of(x.Name(), occurrence.OnEvent, event("e1", "meeting.started", time.Now())), 4, 1, "")
+	for i, l := range heard {
+		if l.x == nil {
+			t.Fatalf("listener %d of a pass being heard was cleared by the pause", i)
+		}
+	}
+	if got := p.listening["cal"]; len(got) != 1 || got[0].x.Name() == x.Name() {
+		t.Fatalf("still listening after the pause: %+v", got)
+	}
+
+	b := testApp(t)
+	addStream(t, b, "cal", "executable: ./watch\nmode: live\n", "true\n")
+	addHook(t, b, "open-meet", hooks.DescriptionFile, recordingHook+"rate: 10\n", "cat >> got.jsonl\nwhile [ ! -e go ]; do sleep 0.01; done\n")
+	q := listen(t, b)
+	burst := make([]occurrence.Observed, 300)
+	for i := range burst {
+		burst[i] = event(fmt.Sprint(i), "meeting.started", time.Now())
+	}
+	q.heard(context.Background(), "cal", burst, time.Now())
+	if err := os.WriteFile(filepath.Join(b.Layout.HookData("open-meet"), "go"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	q.disp.Wait()
+	runs, _ := history.List(b.Layout.History(), history.Filter{Routine: "open-meet"})
+	pauses := 0
+	for _, r := range runs {
+		if r.Outcome == runstatus.OutcomeSkipped && strings.Contains(r.Reason, "paused") {
+			pauses++
+		}
+	}
+	if pauses != 1 {
+		t.Fatalf("one burst paused it %d times", pauses)
+	}
+}
+
+func TestPausingDropsWaitingEvents(t *testing.T) {
+	for _, pause := range []string{"hook", "stream"} {
+		t.Run(pause, func(t *testing.T) {
+			a := testApp(t)
+			w := addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
+			addHook(t, a, "open-meet", hooks.DescriptionFile, recordingHook, "cat >> got.jsonl\nwhile [ ! -e go ]; do sleep 0.01; done\n")
+			p := listen(t, a)
+			ctx := context.Background()
+			p.heard(ctx, "cal", []occurrence.Observed{event("1", "meeting.started", time.Now())}, time.Now())
+			waitUntil(t, "the first run", func() bool { return len(gotEvents(a, "open-meet")) == 1 })
+			p.heard(ctx, "cal", []occurrence.Observed{event("2", "meeting.started", time.Now()), event("3", "meeting.started", time.Now())}, time.Now())
+			x := StreamItem(w)
+			if pause == "hook" {
+				h, err := a.FindHook("open-meet")
+				if err != nil {
+					t.Fatal(err)
+				}
+				x = h
+			}
+			if err := a.SetEnabled(x, false); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(a.Layout.HookData("open-meet"), "go"), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			p.disp.Wait()
+			if got := gotEvents(a, "open-meet"); !slices.Equal(got, []string{"1"}) {
+				t.Fatalf("ran after the %s was paused: %v", pause, got)
+			}
+			if p.disp.Busy("open-meet") {
+				t.Fatal("still busy")
+			}
+		})
+	}
+}
+
+func TestWhatWaitedAtShutdownIsMissedNotInterrupted(t *testing.T) {
+	a := testApp(t)
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
+	addHook(t, a, "open-meet", hooks.DescriptionFile, recordingHook, "cat >> got.jsonl\nwhile [ ! -e go ]; do sleep 0.01; done\n")
+	ctx, stop := context.WithCancel(context.Background())
+	p := newPipeline(ctx, a, func() (*App, error) { return a, nil })
+	p.listening = daemonPass(t, a).listening
+	p.heard(context.Background(), "cal", []occurrence.Observed{event("1", "meeting.started", time.Now())}, time.Now())
+	waitUntil(t, "the first run", func() bool { return len(gotEvents(a, "open-meet")) == 1 })
+	p.heard(context.Background(), "cal", []occurrence.Observed{event("2", "meeting.started", time.Now()), event("3", "meeting.started", time.Now())}, time.Now())
+	stop()
+	p.disp.Wait()
+	if got := gotEvents(a, "open-meet"); !slices.Equal(got, []string{"1"}) {
+		t.Fatalf("ran after the scheduler stopped: %v", got)
+	}
+	runs, _ := history.List(a.Layout.History(), history.Filter{Routine: "open-meet"})
+	var missed []string
+	for _, r := range runs {
+		switch {
+		case r.Outcome == runstatus.OutcomeMissed && strings.Contains(r.Reason, "before its turn"):
+			missed = append(missed, r.Occurrence)
+		case strings.Contains(r.Reason, "interrupted") && r.Occurrence != "cal:1":
+			t.Fatalf("an event that never started recorded as %s: %+v", r.Reason, r)
+		}
+	}
+	if len(missed) != 2 {
+		t.Fatalf("runs %+v", runs)
+	}
+}
+
+func TestPausingAStreamLeavesARoutineQueuedBehindItsWork(t *testing.T) {
+	a := testApp(t)
+	m := &fakeModel{gate: make(chan struct{}), started: make(chan struct{})}
+	useModel(t, a, m)
+	addStream(t, a, "inbox", "executable: ./watch\nmode: live\n", "true\n")
+	addHook(t, a, "triage", "triage.prompt", "---\nautonomator.on: {stream: inbox}\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
+	x := writeGapsRoutine(t, a, "standup", "autonomator.schedule: \"0 9 * * *\"\nautonomator.staleness: 1h\nautonomator.outcome: {done: It is done, nothingToDo: []}\n")
+	if err := a.Trust(x); err != nil {
+		t.Fatal(err)
+	}
+	p := listen(t, a)
+	streamCtx, stopStream := context.WithCancel(context.Background())
+	p.heard(streamCtx, "inbox", []occurrence.Observed{{ID: "1", Type: "email.received", At: time.Now(), Stream: "inbox"}}, time.Now())
+	<-m.started
+	c, err := a.RunConfig(x)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.disp.Submit(context.Background(), dueOf(c, occurrence.At("standup", occurrence.Scheduled, time.Now())))
+	stopStream()
+	close(m.gate)
+	p.disp.Wait()
+	runs, _ := history.List(a.Layout.History(), history.Filter{Routine: "standup"})
+	if len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeSuccess {
+		t.Fatalf("the routine queued behind the stream's work: %+v", runs)
+	}
+}
+
+func TestWaitingForTheRunQueueAtShutdownIsMissed(t *testing.T) {
+	a := testApp(t)
+	useModel(t, a, &fakeModel{})
+	x := writeGapsRoutine(t, a, "standup", "autonomator.outcome: {done: It is done, nothingToDo: []}\n")
+	if err := a.Trust(x); err != nil {
+		t.Fatal(err)
+	}
+	unlock, err := filelock.Lock(a.Layout.RunQueueLock(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	was := turnPoll
+	turnPoll = time.Millisecond
+	t.Cleanup(func() { turnPoll = was })
+	ctx, stop := context.WithCancel(context.Background())
+	time.AfterFunc(20*time.Millisecond, stop)
+	if _, err := a.Run(ctx, x, RunOptions{Occurrence: occurrence.At("standup", occurrence.Scheduled, time.Now())}); err == nil {
+		t.Fatal("it ran")
+	}
+	runs, _ := history.List(a.Layout.History(), history.Filter{Routine: "standup"})
+	if len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeMissed || !strings.Contains(runs[0].Reason, "before its turn") {
+		t.Fatalf("runs %+v", runs)
 	}
 }
 
@@ -357,7 +530,7 @@ func TestHookThatCantStartRecordsFailure(t *testing.T) {
 	a := testApp(t)
 	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
 	addHook(t, a, "open-meet", hooks.DescriptionFile, recordingHook, "cat >> got.jsonl\n")
-	e := newPipeline(a, func() (*App, error) { return nil, errors.New("config.yaml is broken") })
+	e := newPipeline(context.Background(), a, func() (*App, error) { return nil, errors.New("config.yaml is broken") })
 	submit(e, "open-meet", occurrence.Observed{ID: "1", Type: "meeting.started", At: time.Now(), Stream: "cal"})
 	runs, _ := history.List(a.Layout.History(), history.Filter{Routine: "open-meet"})
 	if len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeFailed || !strings.Contains(runs[0].Reason, "config.yaml is broken") || !runs[0].Hook {
@@ -369,7 +542,7 @@ func TestMissedRecordedOnce(t *testing.T) {
 	a := testApp(t)
 	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
 	addHook(t, a, "open-meet", hooks.DescriptionFile, recordingHook, "cat >> got.jsonl\n")
-	e := newPipeline(a, func() (*App, error) { return a, nil })
+	e := newPipeline(context.Background(), a, func() (*App, error) { return a, nil })
 	old := occurrence.Observed{ID: "1", Type: "meeting.started", At: time.Now().Add(-2 * time.Hour), Stream: "cal"}
 	submit(e, "open-meet", old)
 	submit(e, "open-meet", old)
@@ -385,7 +558,7 @@ func TestMissedScheduledRunRecordedOnce(t *testing.T) {
 	if err := a.InitTrust(); err != nil {
 		t.Fatal(err)
 	}
-	p := newPipeline(a, func() (*App, error) { return a, nil })
+	p := newPipeline(context.Background(), a, func() (*App, error) { return a, nil })
 	tick := func(now time.Time) {
 		t.Helper()
 		ps, err := a.plan(nil, now)
@@ -415,7 +588,7 @@ func TestMissedScheduledRunRecordedOnce(t *testing.T) {
 
 func TestDeletedHookRecordsNothing(t *testing.T) {
 	a := testApp(t)
-	e := newPipeline(a, func() (*App, error) { return a, nil })
+	e := newPipeline(context.Background(), a, func() (*App, error) { return a, nil })
 	submit(e, "gone", occurrence.Observed{ID: "1", Type: "meeting.started", At: time.Now(), Stream: "cal"})
 	submit(e, "gone", occurrence.Observed{ID: "2", Type: "meeting.started", At: time.Now().Add(-2 * time.Hour), Stream: "cal"})
 	runs, _ := history.List(a.Layout.History(), history.Filter{Routine: "gone"})

@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -182,6 +184,43 @@ func TestAnInstallFromBeforeStreamsKeepsWorking(t *testing.T) {
 	}
 	if _, err := enginetest.Secrets.Get(engine.SecretKey("watcher", "cal", "token")); err == nil {
 		t.Fatal("its secret, under its former key, outlived it")
+	}
+}
+
+func TestTroubleshootingRollbackMovesStreamSettingsBack(t *testing.T) {
+	doc, err := os.ReadFile(filepath.Join("..", "..", "..", "docs", "Guides", "Troubleshooting.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	step := regexp.MustCompile(`(?m)^\s*(sed -i\.bak .* config\.yaml)$`).FindSubmatch(doc)
+	if step == nil {
+		t.Fatal("no sed step for config.yaml in Troubleshooting")
+	}
+	a, _ := enginetest.Fixture(t, nil, nil)
+	cfg := a.Layout.Config()
+	if err := os.MkdirAll(filepath.Dir(cfg), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cfg, []byte("settings:\n  streams.cal.enabled: false\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := cli(t, cfg, "settings", "set", "update.auto", "false"); err != nil {
+		t.Fatalf("settings set: %v %s", err, out)
+	}
+	cmd := exec.Command("sh", "-c", string(step[1]))
+	cmd.Dir = filepath.Dir(cfg)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%s: %v %s", step[1], err, out)
+	}
+	b, err := os.ReadFile(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back struct {
+		Settings map[string]any `yaml:"settings"`
+	}
+	if err := yaml.Unmarshal(b, &back); err != nil || back.Settings["watchers.cal.enabled"] != false || back.Settings["streams.cal.enabled"] != nil || back.Settings["update.auto"] != false {
+		t.Fatalf("after %s:\n%s", step[1], b)
 	}
 }
 

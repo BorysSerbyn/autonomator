@@ -120,7 +120,7 @@ func TestCatchUpWithinStalenessElseMissed(t *testing.T) {
 	}
 }
 
-func TestTightestStalenessFirstAndRecheck(t *testing.T) {
+func TestSoonestStaleFirstAndRecheck(t *testing.T) {
 	h := newHarness(t, "2026-11-18 08:00")
 	h.jobs = []job{digest, standup}
 	h.tick(t, "2026-11-18 08:00")

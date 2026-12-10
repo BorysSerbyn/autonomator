@@ -51,6 +51,8 @@ func (a *App) CheckRun(x *Hook, dryRun bool) error {
 	return fmt.Errorf("%s isn't trusted to run for real: %s (a dry run needs no trust)", x.Name(), why)
 }
 
+const notStartedReason = "not run: the scheduler stopped, or the run was cancelled, before its turn"
+
 func (a *App) Run(ctx context.Context, x *Hook, o RunOptions) (*RunResult, error) {
 	called := time.Now()
 	occ := o.Occurrence
@@ -80,6 +82,11 @@ func (a *App) Run(ctx context.Context, x *Hook, o RunOptions) (*RunResult, error
 		}
 		r.record(runstatus.Run{StartedAt: *r.queuedAt, Outcome: runstatus.OutcomeQueued})
 	})
+	if err != nil && ctx.Err() != nil && !errors.Is(context.Cause(ctx), ErrStopped) {
+		now := time.Now()
+		r.finish(runstatus.Run{StartedAt: called, FinishedAt: &now, Outcome: runstatus.OutcomeMissed, Reason: notStartedReason}, nil)
+		return nil, errors.New("missed: " + notStartedReason)
+	}
 	if err != nil {
 		return nil, r.ended(ctx, called, nil, err)
 	}

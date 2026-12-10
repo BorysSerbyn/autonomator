@@ -4,6 +4,7 @@ package streams
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -258,5 +259,37 @@ func TestStateAcrossRestarts(t *testing.T) {
 	}
 	if fresh := ws.New(nil, now.Add(SeenFor+time.Hour)); len(fresh) != 0 || len(ws.Seen) != 0 {
 		t.Fatalf("old seen IDs kept: %v", ws.Seen)
+	}
+}
+
+func TestStateReadableByVersionsBeforeStreams(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "stream-state.json")
+	st, err := LoadState(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Of("cal").Cursor = "c9"
+	if err := st.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var before struct {
+		Version  int `json:"version"`
+		Watchers map[string]struct {
+			Cursor string `json:"cursor"`
+		} `json:"watchers"`
+	}
+	if err := json.Unmarshal(b, &before); err != nil || before.Version != 1 || before.Watchers["cal"].Cursor != "c9" {
+		t.Fatalf("a version from before streams reads %+v (%v) from %s", before, err, b)
+	}
+	both := `{"version": 1, "streams": {"cal": {"cursor": "c9"}}, "watchers": {"cal": {"cursor": "c12"}}}`
+	if err := os.WriteFile(path, []byte(both), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if again, err := LoadState(path); err != nil || again.Of("cal").Cursor != "c9" {
+		t.Fatalf("streams not preferred: %+v %v", again, err)
 	}
 }

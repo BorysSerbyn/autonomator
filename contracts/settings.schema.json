@@ -21,7 +21,7 @@
     },
     "^routines\\.[a-z0-9][a-z0-9-]*\\.concurrency$": {
       "default": "queue",
-      "description": "queue waits for other queued runs (one at a time on this device, tightest staleness first); parallel runs alongside them. A routine never overlaps itself either way. Defaults to `autonomator.concurrency` in the routine's file.",
+      "description": "queue waits for other queued runs (one at a time on this device, whichever goes stale soonest first); parallel runs alongside them. A routine never overlaps itself either way. Defaults to `autonomator.concurrency` in the routine's file.",
       "enum": [
         "queue",
         "parallel"

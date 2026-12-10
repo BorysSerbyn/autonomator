@@ -44,12 +44,12 @@ type listener struct {
 	c  RunConfig
 }
 
-func newPipeline(a *App, reload func() (*App, error)) *pipeline {
+func newPipeline(ctx context.Context, a *App, reload func() (*App, error)) *pipeline {
 	p := &pipeline{a: a, reload: reload, listening: map[string][]listener{}, limit: &dispatch.Limiter{Window: rateWindow, Factor: LoopFactor}}
 	p.runner = &streams.Runner{StatePath: a.Layout.StreamState(), Awake: sysenv.FullyAwake, Slept: sysenv.Slept,
 		Settle: WakeSettle, AwakePoll: awakePoll, MinBackoff: time.Second, Log: logf, Heard: p.heard}
 	p.runner.Load()
-	p.disp = &dispatch.Dispatcher{Run: p.run, Missed: p.missed, Queued: p.queued}
+	p.disp = &dispatch.Dispatcher{Ctx: ctx, Run: p.run, Missed: p.missed, Queued: p.queued}
 	p.clock = &clock.Clock{StatePath: a.Layout.SchedulerState(), Disp: p.disp}
 	return p
 }
@@ -101,10 +101,10 @@ func streamRuns(a *App, listening map[string][]listener) ([]streams.Run, error) 
 }
 
 func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Observed, now time.Time) {
-	p.mu.Lock()
-	targets := p.listening[stream]
-	p.mu.Unlock()
 	for _, ev := range evs {
+		p.mu.Lock()
+		targets := p.listening[stream]
+		p.mu.Unlock()
 		for _, l := range targets {
 			if l.on.Matches(ev.Type) {
 				p.offer(ctx, l, ev, now)
@@ -140,6 +140,23 @@ func (p *pipeline) hook(name string) (*App, *Hook, RunConfig, error) {
 	return a, x, c, err
 }
 
+func paused(a *App, x *Hook, c RunConfig, occ occurrence.Actual) string {
+	if t := occ.Trigger(); t != occurrence.Scheduled && t != occurrence.OnEvent {
+		return ""
+	}
+	if !c.Enabled {
+		return "it's paused"
+	}
+	if t := x.trigger.approval(); t != nil {
+		if w, err := a.FindStream(t.Stream); err == nil {
+			if on, err := a.Enabled(StreamItem(w)); err == nil && !on {
+				return "its stream " + t.Stream + " is paused"
+			}
+		}
+	}
+	return ""
+}
+
 func (p *pipeline) run(ctx context.Context, d dispatch.Due) {
 	name := d.Hook()
 	a, x, c, err := p.hook(name)
@@ -151,6 +168,16 @@ func (p *pipeline) run(ctx context.Context, d dispatch.Due) {
 	}
 	if err != nil {
 		fail(err)
+		return
+	}
+	if why := paused(a, x, c, d.Occurrence); why != "" {
+		p.disp.Drop(name)
+		logf("%s: dropped %s and what waited after it: %s", name, d.Occurrence.ID(), why)
+		return
+	}
+	if ctx.Err() != nil {
+		logf("%s: %s %s", name, notStartedReason, forText(d.Occurrence))
+		recordMissed(a, x, d.Occurrence, droppedRun(notStartedReason))
 		return
 	}
 	occ, ok := p.admit(a, x, c, d.Occurrence)
@@ -226,7 +253,7 @@ func (p *pipeline) pause(a *App, x *Hook, occ occurrence.Actual, n, rate int, wh
 	p.disp.Drop(name)
 	p.mu.Lock()
 	for w, ls := range p.listening {
-		p.listening[w] = slices.DeleteFunc(ls, func(l listener) bool { return l.x.Name() == name })
+		p.listening[w] = slices.DeleteFunc(slices.Clone(ls), func(l listener) bool { return l.x.Name() == name })
 	}
 	p.mu.Unlock()
 	if p.wake != nil {
