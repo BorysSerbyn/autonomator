@@ -384,7 +384,7 @@ func TestRequestPermission(t *testing.T) {
 	if err := runstatus.Heartbeat(a.Layout.RunStatus(), time.Now(), time.Minute); err != nil {
 		t.Fatal(err)
 	}
-	go servePermissionRequests(ctx, a, newPipeline(a, nil), func() (*App, error) { return a, nil }, newFollower(newWaker()))
+	go servePermissionRequests(ctx, a, newPipeline(context.Background(), a, nil), func() (*App, error) { return a, nil }, newFollower(newWaker()))
 	out, err = a.RequestPermission(ctx, "input-monitoring", time.Now())
 	if err != nil || !out.Asked || out.State != permissions.Granted {
 		t.Fatalf("asked: %+v %v", out, err)
@@ -420,7 +420,7 @@ func TestAPermissionChangeResetsHealth(t *testing.T) {
 	addStream(t, a, "home-key", "executable: ./watch\nmode: live\npermissions: [input-monitoring]\n", "sleep 60\n")
 	addHook(t, a, "home-joke", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: home-key}\n", "true\n")
 	addHook(t, a, "say-hi", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: home-key}\n", "true\n")
-	e := newPipeline(a, func() (*App, error) { return a, nil })
+	e := newPipeline(context.Background(), a, func() (*App, error) { return a, nil })
 	recordPermissions(a, e, time.Now())
 	if _, reasons := reasonTexts(t, a); len(reasons) != 0 {
 		t.Fatalf("at first: %v", reasons)
@@ -512,7 +512,7 @@ func TestDeclaringAnotherPermissionResetsHealth(t *testing.T) {
 		}
 	}
 	add("executable: ./prog\nwrites: false\n", false)
-	e := newPipeline(a, func() (*App, error) { return a, nil })
+	e := newPipeline(context.Background(), a, func() (*App, error) { return a, nil })
 	recordPermissions(a, e, time.Now())
 	then := time.Now().Add(-time.Second)
 	record(a, occurrence.At("snap", occurrence.Manual, then), runstatus.Run{

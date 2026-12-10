@@ -17,11 +17,18 @@ type Due struct {
 	Parallel   bool
 	Batch      bool
 	QueuedAt   *time.Time
+	submitted  time.Time
 }
 
 func (d Due) Hook() string { return d.Occurrence.Hook() }
 
-func (d Due) staleAt() time.Time { return d.Occurrence.At().Add(d.Staleness) }
+func (d Due) staleAt() time.Time {
+	at := d.Occurrence.Earliest()
+	if !d.submitted.IsZero() && d.submitted.Before(at) {
+		at = d.submitted
+	}
+	return at.Add(d.Staleness)
+}
 
 func first(a, b *Due) bool {
 	if sa, sb := a.staleAt(), b.staleAt(); !sa.Equal(sb) {
@@ -31,6 +38,7 @@ func first(a, b *Due) bool {
 }
 
 type Dispatcher struct {
+	Ctx    context.Context
 	Run    func(ctx context.Context, d Due)
 	Missed func(d Due, late time.Duration)
 	Queued func(d Due)
@@ -71,9 +79,14 @@ func (d *Dispatcher) target(name string) *target {
 func (d *Dispatcher) Submit(ctx context.Context, due Due) { d.SubmitAll(ctx, []Due{due}) }
 
 func (d *Dispatcher) SubmitAll(ctx context.Context, dues []Due) {
+	if d.Ctx != nil {
+		ctx = d.Ctx
+	}
 	var missed, queued []*Due
 	order := make([]*Due, len(dues))
+	now := d.now()
 	for i := range dues {
+		dues[i].submitted = now
 		order[i] = &dues[i]
 	}
 	sort.SliceStable(order, func(a, b int) bool { return first(order[a], order[b]) })

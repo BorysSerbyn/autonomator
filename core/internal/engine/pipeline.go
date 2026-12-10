@@ -44,12 +44,12 @@ type listener struct {
 	c  RunConfig
 }
 
-func newPipeline(a *App, reload func() (*App, error)) *pipeline {
+func newPipeline(ctx context.Context, a *App, reload func() (*App, error)) *pipeline {
 	p := &pipeline{a: a, reload: reload, listening: map[string][]listener{}, limit: &dispatch.Limiter{Window: rateWindow, Factor: LoopFactor}}
 	p.runner = &streams.Runner{StatePath: a.Layout.StreamState(), Awake: sysenv.FullyAwake, Slept: sysenv.Slept,
 		Settle: WakeSettle, AwakePoll: awakePoll, MinBackoff: time.Second, Log: logf, Heard: p.heard}
 	p.runner.Load()
-	p.disp = &dispatch.Dispatcher{Run: p.run, Missed: p.missed, Queued: p.queued}
+	p.disp = &dispatch.Dispatcher{Ctx: ctx, Run: p.run, Missed: p.missed, Queued: p.queued}
 	p.clock = &clock.Clock{StatePath: a.Layout.SchedulerState(), Disp: p.disp}
 	return p
 }
@@ -101,10 +101,10 @@ func streamRuns(a *App, listening map[string][]listener) ([]streams.Run, error) 
 }
 
 func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Observed, now time.Time) {
-	p.mu.Lock()
-	targets := p.listening[stream]
-	p.mu.Unlock()
 	for _, ev := range evs {
+		p.mu.Lock()
+		targets := p.listening[stream]
+		p.mu.Unlock()
 		for _, l := range targets {
 			if l.on.Matches(ev.Type) {
 				p.offer(ctx, l, ev, now)
@@ -176,8 +176,8 @@ func (p *pipeline) run(ctx context.Context, d dispatch.Due) {
 		return
 	}
 	if ctx.Err() != nil {
-		logf("%s: not run %s: the scheduler stopped before its turn", name, forText(d.Occurrence))
-		recordMissed(a, x, d.Occurrence, droppedRun("not run: the scheduler stopped before its turn"))
+		logf("%s: %s %s", name, notStartedReason, forText(d.Occurrence))
+		recordMissed(a, x, d.Occurrence, droppedRun(notStartedReason))
 		return
 	}
 	occ, ok := p.admit(a, x, c, d.Occurrence)

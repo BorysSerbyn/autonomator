@@ -49,7 +49,7 @@ func (a *App) Daemon(ctx context.Context) error {
 		}
 		return b, err
 	}
-	pl := newPipeline(a, reload)
+	pl := newPipeline(ctx, a, reload)
 	wake := newWaker()
 	pl.wake = wake.poke
 	_ = os.Remove(a.Layout.WakeRequest())

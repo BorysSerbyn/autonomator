@@ -254,3 +254,25 @@ func TestWhatGoesStaleSoonestGoesFirst(t *testing.T) {
 		t.Fatalf("ran %v", ran)
 	}
 }
+
+func TestAnEventDatedAheadDoesntWaitBehindEverything(t *testing.T) {
+	r := newRecorder()
+	ctx := context.Background()
+	g := r.gate("first")
+	r.d.Submit(ctx, due("first", "first", false))
+	waitFor(t, func() bool { r.mu.Lock(); defer r.mu.Unlock(); return slices.Contains(r.started, "first") })
+	waited := due("routine", "routine", false)
+	waited.Occurrence = occurrence.Of("routine", occurrence.Scheduled, occurrence.Observed{ID: "routine", At: time.Now().Add(-45 * time.Minute)})
+	r.d.Submit(ctx, waited)
+	ahead := due("hook", "ahead", false)
+	ahead.Staleness = 10 * time.Minute
+	ahead.Occurrence = occurrence.Of("hook", occurrence.OnEvent,
+		occurrence.Observed{ID: "ahead", Type: "t", Stream: "w", At: time.Now().Add(time.Hour)},
+		occurrence.Observed{ID: "later", Type: "t", Stream: "w", At: time.Now().Add(2 * time.Hour)})
+	r.d.Submit(ctx, ahead)
+	close(g)
+	r.d.Wait()
+	if ran, _ := r.got(); !slices.Equal(ran, []string{"first", "ahead+later", "routine"}) {
+		t.Fatalf("ran %v", ran)
+	}
+}
