@@ -110,7 +110,7 @@ type Store struct {
 	ext          string
 	load         func(l Layout) ([]Item, []Broken, error)
 	remove       func(dir, name string) (string, error)
-	forget       func(a *App, name string) error
+	memories     bool
 	taken, clash string
 	notFound     func(a *App, name string, have []string) error
 	add          func(a *App, name, from string, replace bool) (string, error)
@@ -184,8 +184,8 @@ var (
 		}}
 	llmStore = &Store{Noun: "routine", Group: GroupRoutines, Kind: KindLLM, firstUse: true, required: true, dir: Layout.Routines,
 		ext: routines.Ext, remove: routines.Delete,
-		forget: func(a *App, name string) error { return a.Memories().Forget(name) },
-		taken:  "routine %q already exists", clash: ": delete one (neither runs until then)",
+		memories: true,
+		taken:    "routine %q already exists", clash: ": delete one (neither runs until then)",
 		deleted: func(_ Layout, name, path string) string {
 			return fmt.Sprintf("Deleted %s (%s) and its settings.", name, path)
 		}}
@@ -376,29 +376,47 @@ func (a *App) Delete(g, name string) (Deleted, error) {
 			s = st
 		}
 	}
-	keys := s.secretKeys(a.Layout, name)
+	gone := deletion{store: s, name: name, items: s.named(a.Layout, name)}
 	path, err := s.remove(s.dir(a.Layout), name)
 	if err != nil {
 		return Deleted{Store: s}, err
 	}
 	d := Deleted{Store: s, Path: path, Text: s.deleted(a.Layout, name, path)}
-	_ = a.ForgetInstall(name)
-	if err := (settings.Store{Path: a.Layout.Config()}).ResetPrefix(s.Key(name, "")); err != nil {
-		return d, fmt.Errorf("deleted %s, but its settings remain: %w", path, err)
-	}
-	if err := a.TrustStore().Forget(name); err != nil {
-		return d, fmt.Errorf("deleted %s, but not its trust: %w", path, err)
-	}
-	if err := a.deleteSecrets(keys); err != nil {
-		return d, fmt.Errorf("deleted %s, but not its secrets: %w", path, err)
-	}
-	if s.forget != nil {
-		if err := s.forget(a, name); err != nil {
-			return d, fmt.Errorf("deleted %s, but not its memories: %w", path, err)
+	for _, f := range forgetters {
+		if err := f.forget(a, gone); err != nil {
+			return d, fmt.Errorf("deleted %s, %s: %w", path, f.left, err)
 		}
 	}
 	return d, nil
 }
+
+type deletion struct {
+	store *Store
+	name  string
+	items []Item
+}
+
+type forgetter struct {
+	left   string
+	forget func(a *App, d deletion) error
+}
+
+var forgetters []forgetter
+
+var (
+	forgetSettings = forgetter{left: "but its settings remain", forget: func(a *App, d deletion) error {
+		return (settings.Store{Path: a.Layout.Config()}).ResetPrefix(d.store.Key(d.name, ""))
+	}}
+	forgetSecrets = forgetter{left: "but not its secrets", forget: func(a *App, d deletion) error {
+		return a.deleteSecrets(d.secretKeys())
+	}}
+	forgetMemories = forgetter{left: "but not its memories", forget: func(a *App, d deletion) error {
+		if !d.store.memories {
+			return nil
+		}
+		return a.Memories().Forget(d.name)
+	}}
+)
 
 func (a *App) Enabled(x Item) (bool, error) {
 	vals, err := (settings.Store{Path: a.Layout.Config(), Extra: x.Settings()}).Values()
@@ -451,15 +469,23 @@ func ItemSecret(kind, name string, s programs.Secret) signin.Secret {
 	return sec
 }
 
-func (s *Store) secretKeys(l Layout, name string) []string {
+func (s *Store) named(l Layout, name string) []Item {
 	items, _, _ := s.load(l)
-	var keys []string
+	var out []Item
 	for _, x := range items {
 		if x.Name() == name {
-			for _, sec := range x.secrets() {
-				is := ItemSecret(s.Noun, name, sec)
-				keys = append(append(keys, is.Key), is.Former...)
-			}
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+func (d deletion) secretKeys() []string {
+	var keys []string
+	for _, x := range d.items {
+		for _, sec := range x.secrets() {
+			is := ItemSecret(d.store.Noun, d.name, sec)
+			keys = append(append(keys, is.Key), is.Former...)
 		}
 	}
 	return keys

@@ -17,6 +17,10 @@ func (a *App) TrustStore() trust.Store {
 	return trust.Store{Path: a.Layout.Trust()}
 }
 
+var forgetTrust = forgetter{left: "but not its trust", forget: func(a *App, d deletion) error {
+	return a.TrustStore().Forget(d.name)
+}}
+
 func (a *App) Approval(x Item) (trust.Approval, error) { return x.approval(a) }
 
 func (a *App) Trust(x Item) error {

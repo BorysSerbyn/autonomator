@@ -105,6 +105,9 @@ func errSupersedes(name string) error {
 }
 
 func syncGaps(a *App, x *Hook, cfg *RunConfig) {
+	if x == nil {
+		return
+	}
 	name := x.Name()
 	if cfg == nil {
 		c, err := a.RunConfig(x)

@@ -231,14 +231,17 @@ func writeRun(a *App, s subject, f ranFor, run runstatus.Run, res *RunResult, st
 	}
 }
 
+type afterRun func(a *App, x *Hook, cfg *RunConfig)
+
+var afterRuns []afterRun
+
 func afterRecord(a *App, name string, x *Hook, cfg *RunConfig) {
 	if x == nil {
 		x, _ = a.FindAny(name)
 	}
-	if x != nil {
-		syncGaps(a, x, cfg)
+	for _, observe := range afterRuns {
+		observe(a, x, cfg)
 	}
-	notifyTurnedRed(a, time.Now())
 }
 
 func runOutcome(started, finished time.Time, res *RunResult, runErr error) runstatus.Run {
