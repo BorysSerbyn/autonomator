@@ -140,6 +140,23 @@ func (p *pipeline) hook(name string) (*App, *Hook, RunConfig, error) {
 	return a, x, c, err
 }
 
+func paused(a *App, x *Hook, c RunConfig, occ occurrence.Actual) string {
+	if t := occ.Trigger(); t != occurrence.Scheduled && t != occurrence.OnEvent {
+		return ""
+	}
+	if !c.Enabled {
+		return "it's paused"
+	}
+	if t := x.trigger.approval(); t != nil {
+		if w, err := a.FindStream(t.Stream); err == nil {
+			if on, err := a.Enabled(StreamItem(w)); err == nil && !on {
+				return "its stream " + t.Stream + " is paused"
+			}
+		}
+	}
+	return ""
+}
+
 func (p *pipeline) run(ctx context.Context, d dispatch.Due) {
 	name := d.Hook()
 	a, x, c, err := p.hook(name)
@@ -151,6 +168,16 @@ func (p *pipeline) run(ctx context.Context, d dispatch.Due) {
 	}
 	if err != nil {
 		fail(err)
+		return
+	}
+	if why := paused(a, x, c, d.Occurrence); why != "" {
+		p.disp.Drop(name)
+		logf("%s: dropped %s and what waited after it: %s", name, d.Occurrence.ID(), why)
+		return
+	}
+	if ctx.Err() != nil {
+		logf("%s: not run %s: the scheduler stopped before its turn", name, forText(d.Occurrence))
+		recordMissed(a, x, d.Occurrence, droppedRun("not run: the scheduler stopped before its turn"))
 		return
 	}
 	occ, ok := p.admit(a, x, c, d.Occurrence)

@@ -62,7 +62,12 @@ func LoadState(path string) (*State, error) {
 	return st, nil
 }
 
-func (st *State) Save(path string) error { return atomicfile.WriteJSON(path, st) }
+func (st *State) Save(path string) error {
+	return atomicfile.WriteJSON(path, struct {
+		*State
+		Former map[string]*StreamState `json:"watchers"`
+	}{st, st.Streams})
+}
 
 func (st *State) Of(name string) *StreamState {
 	w := st.Streams[name]

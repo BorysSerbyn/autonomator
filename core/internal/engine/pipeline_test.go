@@ -284,6 +284,71 @@ func TestPausingLeavesListenersBeingHeardIntact(t *testing.T) {
 	}
 }
 
+func TestPausingDropsWaitingEvents(t *testing.T) {
+	for _, pause := range []string{"hook", "stream"} {
+		t.Run(pause, func(t *testing.T) {
+			a := testApp(t)
+			w := addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
+			addHook(t, a, "open-meet", hooks.DescriptionFile, recordingHook, "cat >> got.jsonl\nwhile [ ! -e go ]; do sleep 0.01; done\n")
+			p := listen(t, a)
+			ctx := context.Background()
+			p.heard(ctx, "cal", []occurrence.Observed{event("1", "meeting.started", time.Now())}, time.Now())
+			waitUntil(t, "the first run", func() bool { return len(gotEvents(a, "open-meet")) == 1 })
+			p.heard(ctx, "cal", []occurrence.Observed{event("2", "meeting.started", time.Now()), event("3", "meeting.started", time.Now())}, time.Now())
+			x := StreamItem(w)
+			if pause == "hook" {
+				h, err := a.FindHook("open-meet")
+				if err != nil {
+					t.Fatal(err)
+				}
+				x = h
+			}
+			if err := a.SetEnabled(x, false); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(a.Layout.HookData("open-meet"), "go"), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			p.disp.Wait()
+			if got := gotEvents(a, "open-meet"); !slices.Equal(got, []string{"1"}) {
+				t.Fatalf("ran after the %s was paused: %v", pause, got)
+			}
+			if p.disp.Busy("open-meet") {
+				t.Fatal("still busy")
+			}
+		})
+	}
+}
+
+func TestWhatWaitedAtShutdownIsMissedNotInterrupted(t *testing.T) {
+	a := testApp(t)
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
+	addHook(t, a, "open-meet", hooks.DescriptionFile, recordingHook, "cat >> got.jsonl\nwhile [ ! -e go ]; do sleep 0.01; done\n")
+	p := listen(t, a)
+	ctx, stop := context.WithCancel(context.Background())
+	p.heard(ctx, "cal", []occurrence.Observed{event("1", "meeting.started", time.Now())}, time.Now())
+	waitUntil(t, "the first run", func() bool { return len(gotEvents(a, "open-meet")) == 1 })
+	p.heard(ctx, "cal", []occurrence.Observed{event("2", "meeting.started", time.Now()), event("3", "meeting.started", time.Now())}, time.Now())
+	stop()
+	p.disp.Wait()
+	if got := gotEvents(a, "open-meet"); !slices.Equal(got, []string{"1"}) {
+		t.Fatalf("ran after the scheduler stopped: %v", got)
+	}
+	runs, _ := history.List(a.Layout.History(), history.Filter{Routine: "open-meet"})
+	var missed []string
+	for _, r := range runs {
+		switch {
+		case r.Outcome == runstatus.OutcomeMissed && strings.Contains(r.Reason, "stopped before its turn"):
+			missed = append(missed, r.Occurrence)
+		case strings.Contains(r.Reason, "interrupted") && r.Occurrence != "cal:1":
+			t.Fatalf("an event that never started recorded as %s: %+v", r.Reason, r)
+		}
+	}
+	if len(missed) != 2 {
+		t.Fatalf("runs %+v", runs)
+	}
+}
+
 func submit(p *pipeline, name string, evs ...occurrence.Observed) {
 	p.disp.Submit(context.Background(), dueOf(RunConfig{Trigger: occurrence.Trigger{Staleness: time.Hour}}, occurrence.Of(name, occurrence.OnEvent, evs...)))
 	p.disp.Wait()

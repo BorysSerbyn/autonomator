@@ -21,9 +21,11 @@ type Due struct {
 
 func (d Due) Hook() string { return d.Occurrence.Hook() }
 
+func (d Due) staleAt() time.Time { return d.Occurrence.At().Add(d.Staleness) }
+
 func first(a, b *Due) bool {
-	if a.Staleness != b.Staleness {
-		return a.Staleness < b.Staleness
+	if sa, sb := a.staleAt(), b.staleAt(); !sa.Equal(sb) {
+		return sa.Before(sb)
 	}
 	return a.Hook() < b.Hook()
 }

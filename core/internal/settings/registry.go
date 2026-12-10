@@ -235,7 +235,7 @@ var RoutineFields = []RoutineField{
 	},
 	{
 		Name: "concurrency", Type: TypeEnum, Default: "queue", Enum: []string{"queue", "parallel"},
-		Description: "queue waits for other queued runs (one at a time on this device, tightest staleness first); " +
+		Description: "queue waits for other queued runs (one at a time on this device, whichever goes stale soonest first); " +
 			"parallel runs alongside them. A routine never overlaps itself either way.",
 	},
 	{

@@ -235,3 +235,22 @@ func TestSubmitAll(t *testing.T) {
 		t.Fatalf("ran %v", ran)
 	}
 }
+
+func TestWhatGoesStaleSoonestGoesFirst(t *testing.T) {
+	r := newRecorder()
+	ctx := context.Background()
+	g := r.gate("first")
+	r.d.Submit(ctx, due("first", "first", false))
+	waitFor(t, func() bool { r.mu.Lock(); defer r.mu.Unlock(); return slices.Contains(r.started, "first") })
+	waited := due("routine", "routine", false)
+	waited.Occurrence = occurrence.Of("routine", occurrence.Scheduled, occurrence.Observed{ID: "routine", At: time.Now().Add(-55 * time.Minute)})
+	r.d.Submit(ctx, waited)
+	tight := due("hook", "hook", false)
+	tight.Staleness = 10 * time.Minute
+	r.d.Submit(ctx, tight)
+	close(g)
+	r.d.Wait()
+	if ran, _ := r.got(); !slices.Equal(ran, []string{"first", "routine", "hook"}) {
+		t.Fatalf("ran %v", ran)
+	}
+}
