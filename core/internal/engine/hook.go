@@ -122,6 +122,35 @@ func (a *App) TurnOn(x *Hook, c RunConfig) TurnOn {
 	return TurnOn{Resumes: t.resumes, Ask: t.ask, Done: t.done}
 }
 
+type SignInNeed struct {
+	Name string `json:"name"`
+	Kind string `json:"kind" jsonschema:"enum=remote,enum=local,enum=in-process,enum=api-key,enum=token,enum=program,enum=hook,enum=stream"`
+}
+
+func (a *App) SignInsNeeded(x *Hook) []SignInNeed {
+	wanted := x.signIns()
+	var out []SignInNeed
+	signIns := a.SignIns()
+	for _, w := range wanted {
+		if s, ok := signIns.FindOf(w.Name, w.Kind); ok && signIns.Missing(s) && !slices.Contains(out, SignInNeed{s.Name, s.Kind}) {
+			out = append(out, SignInNeed{s.Name, s.Kind})
+		}
+	}
+	return out
+}
+
+func (a *App) NeedsTurnOn(x *Hook) bool {
+	if why, err := a.Untrusted(x); err != nil || why != "" {
+		return true
+	}
+	c, err := a.RunConfig(x)
+	if err != nil {
+		return true
+	}
+	t, _ := x.trigger.turnOn(a, x, c)
+	return t.needed
+}
+
 func (h *Hook) run(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
 	evs, err := h.trigger.events(rc.occ)
 	if err != nil {

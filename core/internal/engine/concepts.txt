@@ -1,11 +1,12 @@
 app: app.go layout.go kind.go backend.go usage.go logf.go
 items: item.go add.go
-hooks: hook.go runconfig.go trigger.go llm.go program.go
+hooks: hook.go runconfig.go trigger.go llm.go program.go readiness.go
 streams: stream.go
 daemon: daemon.go wake.go pipeline.go daemonpermissions.go
 runs: run.go turn.go
 gaps: gaps.go catchup.go
-trust: trust.go turnon.go permissions.go readiness.go
+trust: trust.go
+permissions: permissions.go
 sign-ins: signin.go apps.go
 setup: setup.go setupnotification.go
 templates: templates.go templateupdates.go namespace.go

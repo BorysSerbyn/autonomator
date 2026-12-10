@@ -1493,6 +1493,14 @@ Go forbids cycles between packages, not between the concepts inside one, and the
 - **Failing the build on a cycle**: it would reward moving code to silence it
 - **An allow-list of known cycles**: it hides the boundary problem it's there to show
 
+## Decision: trust holds only approvals; permissions and readiness are cut apart from it
+The engine's trust concept held four things: approvals, turn-on, permissions and readiness, and it sat in cycles with hooks, streams and sign-ins. Now trust is only the approvals of items (`trust.go`, with `LoadForEdit`, whose job beyond the lock is the snapshot before an edit), and it reaches only items: `InitTrust` loads routines through the routines' store, not through hooks. Permissions is its own concept: checking, granting and reporting. What an item declares it needs (`need`, `PermissionSource`) is part of the `Item` interface, so it's items'. Readiness is hooks': actions fill `Readiness` and triggers read it, and it asks trust and permissions, which sit below. Turn-on was never a concept, only leftovers: what a hook needs signed in and whether it needs turning on went to hooks, a hook's stream review and trusting with it to streams.
+
+### Rejected
+- **A readiness interface across concepts** ("what's wrong with you?"): it already exists as a hook's problems, from its action and trigger; the cycle came from the `Readiness` type, which is hooks' vocabulary
+- **Permissions in plugins**: programs, hooks and streams declare permissions too, and checking (the OS, a probe process, `permissions.json`) and requesting (through the scheduler) aren't plugins' business
+- **The declaration vocabulary in the permissions concept**: every item declares its needs, so it would make a new items⇄permissions cycle
+
 ## Decision: watchers are streams
 What a hook acts on was called a watcher; it's a stream, everywhere: the code (`internal/streams`, `streams.Stream`, `streams.Runner`), the CLI (`streams …`), the folders (`streams/`, `stream-data/`, `stream-state.json`), the settings (`streams.<name>.enabled`), the description file (`stream.yaml`), a hook's `on: {stream: …}` and the apps. The model is stream → events → trigger → occurrences → action, and the clock is the built-in stream. A stream's mode says how its events come:
 - **poll**: a discrete stream, asked every interval for what's new since its cursor, so an event can reach its hooks up to an interval late. It reports only what its program finds when it's asked: something that appears and disappears between two polls is seen only if the program reports it that way (new since the cursor, say)
