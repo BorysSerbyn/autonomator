@@ -54,7 +54,7 @@ func routineOf(x interface {
 }
 
 func hookOf(h hooks.Hook, set *routines.Set) *Hook {
-	t := &onEvents{h: h, from: namedStream(h.On.Stream)}
+	t := &onEvents{h: h}
 	x := &Hook{file: t, trigger: t}
 	if h.Prompt != nil {
 		if set == nil {

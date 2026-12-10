@@ -31,7 +31,7 @@ func TestTurningRedNotifiesOnce(t *testing.T) {
 	a.NotifyTurnedRed(time.Now())
 	run := func(b llm.Runner, opts engine.RunOptions) {
 		enginetest.UseBackend(t, b)
-		_, _ = a.RunNow(context.Background(), set, r, opts)
+		_, _ = a.Run(context.Background(), a.LLM(r, set), opts)
 	}
 	run(failingBackend{}, engine.RunOptions{})
 	n := redNotifications(t, a, 1)[0]
@@ -118,7 +118,7 @@ func TestRunCutOffBySleepRunsAgain(t *testing.T) {
 				engine.FakeSleep(t)
 			}
 			r, _ := set.Find("r")
-			_, err := a.RunNow(context.Background(), set, r, engine.RunOptions{})
+			_, err := a.Run(context.Background(), a.LLM(r, set), engine.RunOptions{})
 			run := enginetest.LastRun(a, "r")
 			switch {
 			case sleep && (err != nil || b.runs != 2 || run.Outcome != runstatus.OutcomeSuccess):
@@ -151,7 +151,7 @@ func TestWhatWaitedBehindAnInterruptedRun(t *testing.T) {
 		r, _ := set.Find(name)
 		done := make(chan error, 1)
 		go func() {
-			_, err := a.RunNow(ctx, set, r, o)
+			_, err := a.Run(ctx, a.LLM(r, set), o)
 			done <- err
 		}()
 		return done

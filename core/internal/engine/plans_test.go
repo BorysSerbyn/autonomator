@@ -13,6 +13,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -150,6 +151,9 @@ func TestRecordsFromBeforeOriginsStillMatch(t *testing.T) {
 	}
 	if run := entryOf(t, a, "sheet").LastRun; run == nil || run.Origin != occurrence.StoredClock {
 		t.Fatalf("run status: %+v", run)
+	}
+	if in := routines.Inputs(occurrence.At("sheet", occurrence.OnEvent, at(13)))["trigger"].(map[string]any); in["kind"] != "schedule" {
+		t.Fatalf("the prompt's trigger: %+v", in)
 	}
 }
 

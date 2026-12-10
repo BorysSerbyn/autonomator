@@ -55,12 +55,7 @@ func (o facts) Hook() string { return o.hook }
 
 func (o facts) Origin() string { return o.origin }
 
-func (o facts) Stored() string {
-	if o.Empty() {
-		return o.origin
-	}
-	return o.last().stored(o.origin)
-}
+func (o facts) Stored() string { return o.last().stored(o.origin) }
 
 func (o facts) Empty() bool { return len(o.events) == 0 }
 

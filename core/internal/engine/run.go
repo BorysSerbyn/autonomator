@@ -10,11 +10,9 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
@@ -145,7 +143,7 @@ func carryOut(ctx context.Context, a *App, x *Hook, rc runContext) (*RunResult, 
 }
 
 func (a *App) RunEvent(ctx context.Context, x *Hook, ev occurrence.Observed, o RunOptions) (*RunResult, error) {
-	occ, err := x.trigger.occurrenceOf(a, x.Name(), ev)
+	occ, err := x.trigger.sample(a, x.Name(), ev)
 	if err != nil {
 		return nil, err
 	}
@@ -154,18 +152,10 @@ func (a *App) RunEvent(ctx context.Context, x *Hook, ev occurrence.Observed, o R
 }
 
 func (a *App) CheckEvent(x *Hook, ev occurrence.Observed, dryRun bool) error {
-	if _, err := x.trigger.occurrenceOf(a, x.Name(), ev); err != nil {
+	if _, err := x.trigger.sample(a, x.Name(), ev); err != nil {
 		return err
 	}
 	return a.CheckRun(x, dryRun)
-}
-
-func (a *App) RunNow(ctx context.Context, set *routines.Set, r routines.Routine, o RunOptions) (*llm.Result, error) {
-	res, err := a.Run(ctx, a.LLM(r, set), o)
-	if res == nil {
-		return nil, err
-	}
-	return res.Agent, err
 }
 
 type runRecord struct {

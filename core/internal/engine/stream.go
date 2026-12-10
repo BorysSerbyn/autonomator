@@ -123,8 +123,8 @@ func (w namedStream) problems(a *App, hook string, failing bool) []problem.Probl
 		return []problem.Problem{{Text: "its stream " + name + " isn't trusted (" + why + ")", Stream: name, Trust: true,
 			Fix: product.Command + " hooks trust " + hook + " (it trusts its stream too)"}}
 	}
-	if on, err := a.Enabled(StreamItem(found)); err == nil && !on {
-		return []problem.Problem{{Text: "its stream " + name + " is paused", Stream: name, Fix: product.Command + " streams resume " + name}}
+	if why := w.paused(a); why != "" {
+		return []problem.Problem{{Text: why, Stream: name, Fix: product.Command + " streams resume " + name}}
 	}
 	if ws := a.StreamStates()[name]; failing && ws != nil && ws.Error != "" {
 		return []problem.Problem{{Text: "its stream " + name + " is failing: " + ws.Error, Stream: name}}

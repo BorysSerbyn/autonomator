@@ -100,7 +100,7 @@ func (a *App) recordInterrupted() {
 		if run.For != nil {
 			f.key = occurrence.Key(*run.For)
 		}
-		s, _ := a.subjectFor(nil, name)
+		s, _ := subjectNamed(a.Layout, name)
 		writeRun(a, s, f, run, nil, true)
 		afterRecord(a, name, nil, nil)
 	}

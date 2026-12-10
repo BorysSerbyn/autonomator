@@ -281,7 +281,7 @@ func (p *pipeline) queued(d dispatch.Due) {
 	if d.QueuedAt == nil {
 		return
 	}
-	s, _ := p.a.subjectFor(nil, d.Hook())
+	s, _ := subjectNamed(p.a.Layout, d.Hook())
 	logf("%s: queued behind another run %s", d.Hook(), d.Occurrence.ForText())
 	writeStatus(p.a, s, forOccurrence(runstatus.Run{StartedAt: *d.QueuedAt, QueuedAt: d.QueuedAt, Outcome: runstatus.OutcomeQueued}, d.Occurrence))
 }

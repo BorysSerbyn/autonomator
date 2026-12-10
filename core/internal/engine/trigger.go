@@ -28,7 +28,7 @@ type trigger interface {
 	recall(a *App, hook string, g runstatus.Gap) (occurrence.Actual, error)
 	standing(a *App, x *Hook, rd Readiness, now time.Time) standing
 	turnOn(a *App, x *Hook, c RunConfig) (turnOnPlan, error)
-	occurrenceOf(a *App, name string, ev occurrence.Observed) (occurrence.Actual, error)
+	sample(a *App, name string, ev occurrence.Observed) (occurrence.Actual, error)
 	writeWarning(writes []string) string
 	rateLimited() bool
 }
@@ -83,7 +83,7 @@ func (onSchedule) recall(_ *App, hook string, g runstatus.Gap) (occurrence.Actua
 	return occurrence.At(hook, origin, g.At.Local()), nil
 }
 
-func (onSchedule) occurrenceOf(_ *App, name string, _ occurrence.Observed) (occurrence.Actual, error) {
+func (onSchedule) sample(_ *App, name string, _ occurrence.Observed) (occurrence.Actual, error) {
 	return occurrence.Actual{}, fmt.Errorf("%s isn't a hook", name)
 }
 
@@ -150,10 +150,7 @@ func (onSchedule) turnOn(a *App, x *Hook, c RunConfig) (turnOnPlan, error) {
 	return t, nil
 }
 
-type onEvents struct {
-	h    hooks.Hook
-	from namedStream
-}
+type onEvents struct{ h hooks.Hook }
 
 func (t *onEvents) Name() string                 { return t.h.Name }
 func (t *onEvents) Path() string                 { return t.h.Path }
@@ -163,7 +160,7 @@ func (t *onEvents) Settings() []settings.Setting { return t.h.Settings() }
 func (t *onEvents) Store() *Store                { return hookStore }
 func (t *onEvents) signIns() []SignInNeed        { return []SignInNeed{{t.h.On.Stream, streamStore.Noun}} }
 func (t *onEvents) rateLimited() bool            { return true }
-func (t *onEvents) stream() eventStream          { return t.from }
+func (t *onEvents) stream() eventStream          { return namedStream(t.h.On.Stream) }
 
 func (t *onEvents) approval() *trust.Trigger {
 	return &trust.Trigger{Stream: t.h.On.Stream, Type: t.h.On.Type, Batch: t.h.Batch}
@@ -201,10 +198,10 @@ func (t *onEvents) problems(a *App, failing bool) []problem.Problem {
 		return []problem.Problem{{Text: fmt.Sprintf("it listens for %s, which its stream %s doesn't print (it declares %s)", t.h.On.Type, t.h.On.Stream, declaredText(w)),
 			Fix: "edit on.type in its file to one of them and `" + product.Command + " hooks update " + t.h.Name + " --from <file>`"}}
 	}
-	return t.from.problems(a, t.h.Name, failing)
+	return namedStream(t.h.On.Stream).problems(a, t.h.Name, failing)
 }
 
-func (t *onEvents) needs(a *App) []need { return t.from.needs(a) }
+func (t *onEvents) needs(a *App) []need { return t.stream().needs(a) }
 
 func (t *onEvents) standing(a *App, x *Hook, rd Readiness, _ time.Time) standing {
 	s := standing{setup: runstatus.Setup{Hook: true, Enabled: rd.Config.Enabled, Stream: t.h.On.Stream}}
@@ -241,7 +238,7 @@ func (t *onEvents) hears(a *App, x *Hook, c RunConfig) bool {
 	return len(x.action.problems(a)) == 0 && len(t.problems(a, false)) == 0 && !blocked(a.merged(x.action.needs(a)))
 }
 
-func (t *onEvents) occurrenceOf(a *App, name string, ev occurrence.Observed) (occurrence.Actual, error) {
+func (t *onEvents) sample(a *App, name string, ev occurrence.Observed) (occurrence.Actual, error) {
 	if ev.Stream == "" {
 		ev.Stream = t.h.On.Stream
 	}
