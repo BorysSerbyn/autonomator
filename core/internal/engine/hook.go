@@ -68,12 +68,12 @@ func hookOf(h hooks.Hook, set *routines.Set) *Hook {
 }
 
 func init() {
-	hookStore.load = folderLoad(hookStore, hooks.In, func(l Layout) func(hooks.Hook) Item {
+	hookStore.load = folderLoad(hookStore, hooks.In, func(l Layout) func(hooks.Hook) Installation {
 		partials, err := routines.Load(l.Routines())
 		if err != nil {
 			partials = nil
 		}
-		return func(h hooks.Hook) Item { return hookOf(h, partials) }
+		return func(h hooks.Hook) Installation { return hookOf(h, partials) }
 	})
 	hookStore.add = func(a *App, name, from string, replace bool) (string, error) {
 		h, err := a.AddHook(name, from, replace)
@@ -175,8 +175,8 @@ type RunResult struct {
 }
 
 func (a *App) All(kinds ...Kind) ([]*Hook, []Broken, error) {
-	items, broken, err := a.group(GroupRoutines)
-	all := as[*Hook](items)
+	installations, broken, err := a.group(GroupRoutines)
+	all := as[*Hook](installations)
 	if len(kinds) == 0 || err != nil {
 		return all, broken, err
 	}
@@ -191,8 +191,8 @@ func (a *App) FindHook(name string) (*Hook, error) { return a.FindIn(GroupHooks,
 func (a *App) FindIn(group, name string) (*Hook, error) { return findAs[*Hook](a, group, name) }
 
 func (a *App) Hooks() ([]*Hook, []Broken, error) {
-	items, broken, err := a.group(GroupHooks)
-	return as[*Hook](items), broken, err
+	installations, broken, err := a.group(GroupHooks)
+	return as[*Hook](installations), broken, err
 }
 
 func (a *App) FindAny(name string) (*Hook, error) {
@@ -206,11 +206,11 @@ func (a *App) FindAny(name string) (*Hook, error) {
 func (a *App) runnables() ([]*Hook, error) {
 	var out []*Hook
 	for _, g := range runGroups {
-		items, _, err := a.group(g)
+		installations, _, err := a.group(g)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, as[*Hook](items)...)
+		out = append(out, as[*Hook](installations)...)
 	}
 	return out, nil
 }

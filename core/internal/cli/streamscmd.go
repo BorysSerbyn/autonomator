@@ -201,7 +201,7 @@ func newStreamsAddCmd(update bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			enabled, _ := a.Enabled(engine.StreamItem(w))
+			enabled, _ := a.Enabled(engine.StreamInstallation(w))
 			out := StreamChange{Stream: name, Path: w.Path, Enabled: &enabled}
 			hint := ""
 			if h := engine.StreamHint(w); h != "" {
@@ -262,7 +262,7 @@ func newStreamsTrustCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			review, err := a.Review(engine.StreamItem(w))
+			review, err := a.Review(engine.StreamInstallation(w))
 			if err != nil {
 				return err
 			}
@@ -335,7 +335,7 @@ func newStreamsPauseCmd(resume bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := a.SetEnabled(engine.StreamItem(w), resume); err != nil {
+			if err := a.SetEnabled(engine.StreamInstallation(w), resume); err != nil {
 				return err
 			}
 			return emit(cmd, StreamChange{Stream: w.Name, Path: w.Path, Enabled: &resume}, fmt.Sprintf("%s %s.", verb, w.Name))

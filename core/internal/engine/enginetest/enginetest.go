@@ -235,7 +235,7 @@ func AddStream(t *testing.T, a *engine.App, name, desc, body string, trusted boo
 		t.Fatal(err)
 	}
 	if trusted {
-		if err := a.Trust(engine.StreamItem(w)); err != nil {
+		if err := a.Trust(engine.StreamInstallation(w)); err != nil {
 			t.Fatal(err)
 		}
 	}

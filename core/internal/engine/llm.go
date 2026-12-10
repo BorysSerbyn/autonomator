@@ -103,12 +103,12 @@ func (a *App) Routine(name, what string) (routines.Routine, *routines.Set, error
 }
 
 func init() {
-	llmStore.load = func(l Layout) ([]Item, []Broken, error) {
+	llmStore.load = func(l Layout) ([]Installation, []Broken, error) {
 		set, err := routines.Load(l.Routines())
 		if err != nil {
 			return nil, nil, err
 		}
-		var out []Item
+		var out []Installation
 		for _, r := range set.Routines {
 			out = append(out, routineOf(&llmRoutine{r: r, set: set}))
 		}

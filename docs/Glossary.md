@@ -35,7 +35,7 @@ The terms the code and the docs use, each defined as the code has it.
 - **Problem**: one reason a hook can't run, with the command that fixes it when there is one (`problem.Problem`), and whether it's about trust, a permission, an app to open or its stream. ^problem
 
 ## How it's built
-- **Item**: anything installed: a routine, program, hook or stream (`engine.Item`). Each kind is kept by an `engine.Store` (its folder, group, settings prefix and messages), through which deleting, enabling, trusting, settings and name clashes go. ^item
+- **Installation**: anything I've installed and control: a routine, program, hook or stream (`engine.Installation`). Each kind is kept by an `engine.Store` (its folder, group, settings prefix and messages), through which deleting, enabling, trusting, settings and name clashes go. ^installation
 - **LLM backend**: what runs an LLM routine's prompt, chosen by the `llm.backend` setting: `claude-code`, `codex`, `api` or `none` (`llm.Backend`, one package each under `internal/llm`, picked by `llm/registry`). ^llm-backend
 - **MCP client**: connecting to an MCP server, listing and calling its tools, and OAuth sign-ins (`internal/mcp`, `mcp.Client`), given a resolved server spec and a `TokenStore`. ^mcp-client
 - **Plugin**: an MCP server a routine can use: one the app ships (`pluginapi.Plugin`, external or in-process) or one added in the config file's `mcpServers`. Finding, adding, removing and connecting them is `internal/plugins` (`plugins.Set`). ^plugin

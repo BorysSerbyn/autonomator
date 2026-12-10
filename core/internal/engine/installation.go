@@ -31,7 +31,7 @@ type file interface {
 	Store() *Store
 }
 
-type Item interface {
+type Installation interface {
 	file
 	approval(a *App) (trust.Approval, error)
 	needs(a *App) []need
@@ -130,7 +130,7 @@ type Store struct {
 	firstUse     bool
 	dir          func(Layout) string
 	ext          string
-	load         func(l Layout) ([]Item, []Broken, error)
+	load         func(l Layout) ([]Installation, []Broken, error)
 	remove       func(dir, name string) (string, error)
 	memories     bool
 	taken, clash string
@@ -178,14 +178,14 @@ func folderRemove[T any](f func(string) programs.Folder[T]) func(dir, name strin
 	return func(dir, name string) (string, error) { return f(dir).Delete(name) }
 }
 
-func folderLoad[T any](s *Store, f func(string) programs.Folder[T], item func(l Layout) func(T) Item) func(Layout) ([]Item, []Broken, error) {
-	return func(l Layout) ([]Item, []Broken, error) {
+func folderLoad[T any](s *Store, f func(string) programs.Folder[T], installation func(l Layout) func(T) Installation) func(Layout) ([]Installation, []Broken, error) {
+	return func(l Layout) ([]Installation, []Broken, error) {
 		set, err := f(s.dir(l)).Load()
 		if err != nil {
 			return nil, nil, err
 		}
-		of := item(l)
-		var out []Item
+		of := installation(l)
+		var out []Installation
 		for _, x := range set.Items {
 			out = append(out, of(x))
 		}
@@ -265,16 +265,16 @@ type Broken struct {
 
 func (b Broken) Error() string { return fmt.Sprintf("%s: %v", b.Path, b.Err) }
 
-func (a *App) group(g string) ([]Item, []Broken, error) {
-	var all []Item
+func (a *App) group(g string) ([]Installation, []Broken, error) {
+	var all []Installation
 	var broken []Broken
 	for _, s := range stores {
 		if s.Group == g {
-			items, b, err := s.load(a.Layout)
+			installations, b, err := s.load(a.Layout)
 			if err != nil {
 				return nil, nil, err
 			}
-			all, broken = append(all, items...), append(broken, b...)
+			all, broken = append(all, installations...), append(broken, b...)
 		}
 	}
 	count := map[string]int{}
@@ -312,7 +312,7 @@ func bothKinds(name string) error {
 	return fmt.Errorf("%s is both an LLM routine and a program: delete one (neither runs until then)", name)
 }
 
-func (a *App) find(g, name string) (Item, error) {
+func (a *App) find(g, name string) (Installation, error) {
 	all, broken, err := a.group(g)
 	if err != nil {
 		return nil, err
@@ -337,20 +337,20 @@ func (a *App) find(g, name string) (Item, error) {
 	return nil, fmt.Errorf("no group %q", g)
 }
 
-func (a *App) items() ([]Item, error) {
-	var out []Item
+func (a *App) installations() ([]Installation, error) {
+	var out []Installation
 	var first error
 	for _, g := range []string{GroupRoutines, GroupHooks, GroupStreams} {
-		items, _, err := a.group(g)
+		installations, _, err := a.group(g)
 		if first == nil {
 			first = err
 		}
-		out = append(out, items...)
+		out = append(out, installations...)
 	}
 	return out, first
 }
 
-func (a *App) FindItem(name string) (Item, error) {
+func (a *App) FindInstallation(name string) (Installation, error) {
 	for _, s := range stores {
 		if s.Exists(a.Layout, name) {
 			return a.find(s.Group, name)
@@ -365,9 +365,9 @@ func findAs[T any](a *App, g, name string) (T, error) {
 	return t, err
 }
 
-func as[T any](items []Item) []T {
-	out := make([]T, 0, len(items))
-	for _, x := range items {
+func as[T any](installations []Installation) []T {
+	out := make([]T, 0, len(installations))
+	for _, x := range installations {
 		if t, ok := x.(T); ok {
 			out = append(out, t)
 		}
@@ -398,7 +398,7 @@ func (a *App) Delete(g, name string) (Deleted, error) {
 			s = st
 		}
 	}
-	gone := deletion{store: s, name: name, items: s.named(a.Layout, name)}
+	gone := deletion{store: s, name: name, installations: s.named(a.Layout, name)}
 	path, err := s.remove(s.dir(a.Layout), name)
 	if err != nil {
 		return Deleted{Store: s}, err
@@ -413,9 +413,9 @@ func (a *App) Delete(g, name string) (Deleted, error) {
 }
 
 type deletion struct {
-	store *Store
-	name  string
-	items []Item
+	store         *Store
+	name          string
+	installations []Installation
 }
 
 type forgetter struct {
@@ -440,7 +440,7 @@ var (
 	}}
 )
 
-func (a *App) Enabled(x Item) (bool, error) {
+func (a *App) Enabled(x Installation) (bool, error) {
 	vals, err := (settings.Store{Path: a.Layout.Config(), Extra: x.Settings()}).Values()
 	if err != nil {
 		return false, err
@@ -448,7 +448,7 @@ func (a *App) Enabled(x Item) (bool, error) {
 	return vals.Bool(x.Store().Key(x.Name(), "enabled")), nil
 }
 
-func (a *App) SetEnabled(x Item, on bool) error {
+func (a *App) SetEnabled(x Installation, on bool) error {
 	return a.setEnabled(x.Store(), x.Name(), x.Settings(), on)
 }
 
@@ -461,11 +461,11 @@ func (l Layout) settingsStore() (st settings.Store, skipped []Broken, err error)
 	_ = l.MoveFormerPaths()
 	st = settings.Store{Path: l.Config()}
 	for _, s := range settingsOrder {
-		items, broken, err := s.load(l)
+		installations, broken, err := s.load(l)
 		if err != nil && s.required {
 			return st, nil, err
 		}
-		for _, x := range items {
+		for _, x := range installations {
 			st.Extra = append(st.Extra, x.Settings()...)
 		}
 		if s.required {
@@ -477,7 +477,7 @@ func (l Layout) settingsStore() (st settings.Store, skipped []Broken, err error)
 
 func SecretKey(kind, name, secret string) string { return kind + "/" + name + "/" + secret }
 
-func ItemSecret(kind, name string, s programs.Secret) signin.Secret {
+func InstallationSecret(kind, name string, s programs.Secret) signin.Secret {
 	label := s.Prompt
 	if label == "" {
 		label = s.Name
@@ -491,10 +491,10 @@ func ItemSecret(kind, name string, s programs.Secret) signin.Secret {
 	return sec
 }
 
-func (s *Store) named(l Layout, name string) []Item {
-	items, _, _ := s.load(l)
-	var out []Item
-	for _, x := range items {
+func (s *Store) named(l Layout, name string) []Installation {
+	installations, _, _ := s.load(l)
+	var out []Installation
+	for _, x := range installations {
 		if x.Name() == name {
 			out = append(out, x)
 		}
@@ -504,9 +504,9 @@ func (s *Store) named(l Layout, name string) []Item {
 
 func (d deletion) secretKeys() []string {
 	var keys []string
-	for _, x := range d.items {
+	for _, x := range d.installations {
 		for _, sec := range x.secrets() {
-			is := ItemSecret(d.store.Noun, d.name, sec)
+			is := InstallationSecret(d.store.Noun, d.name, sec)
 			keys = append(append(keys, is.Key), is.Former...)
 		}
 	}
