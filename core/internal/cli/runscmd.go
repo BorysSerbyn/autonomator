@@ -2,11 +2,7 @@ package cli
 
 import (
 	"cmp"
-	"encoding/json"
 	"fmt"
-	"io"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"text/tabwriter"
@@ -17,7 +13,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/browser"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
@@ -38,7 +33,7 @@ func newRunsCmd() *cobra.Command {
 				f.Limit = limit
 				if since != "" {
 					var err error
-					if f.Since, err = parseSince(since, time.Now()); err != nil {
+					if f.Since, err = engine.ParseSince(since, time.Now()); err != nil {
 						return history.RunsPage{}, err
 					}
 				}
@@ -117,7 +112,10 @@ func newRunsShowCmd() *cobra.Command {
 				return err
 			}
 			if open {
-				path, err := openRunReport(a, e)
+				path, err := a.RunReport(e, time.Now())
+				if err == nil {
+					err = browser.Open(path)
+				}
 				if err != nil {
 					return err
 				}
@@ -127,7 +125,7 @@ func newRunsShowCmd() *cobra.Command {
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), e)
 			}
-			printRun(cmd.OutOrStdout(), e)
+			engine.WriteRun(cmd.OutOrStdout(), e)
 			return nil
 		}),
 	}
@@ -138,159 +136,10 @@ func newRunsShowCmd() *cobra.Command {
 	return forwarded(cmd)
 }
 
-func printRun(w io.Writer, e *history.Entry) {
-	fmt.Fprintf(w, "%s\n", e.ID)
-	fmt.Fprintf(w, "  trigger   %s\n", e.Origin)
-	if e.For != nil && e.Origin != occurrence.Manual {
-		fmt.Fprintf(w, "  for       %s\n", e.For.Local().Format("Mon Jan 2 15:04"))
-	}
-	fmt.Fprintf(w, "  started   %s\n", e.StartedAt.Local().Format("Mon Jan 2 15:04:05"))
-	if e.FinishedAt != nil {
-		fmt.Fprintf(w, "  finished  %s (%s)\n", e.FinishedAt.Local().Format("15:04:05"), e.FinishedAt.Sub(e.StartedAt).Round(time.Second))
-	}
-	fmt.Fprintf(w, "  outcome   %s\n", e.Outcome)
-	if e.Result != nil && e.Result.Output != nil {
-		if b, err := json.MarshalIndent(e.Result.Output, "            ", "  "); err == nil {
-			fmt.Fprintf(w, "  output    %s\n", b)
-		}
-	}
-	if e.SessionID != "" {
-		fmt.Fprintf(w, "  session   %s\n", e.SessionID)
-	}
-	if e.Reason != "" {
-		fmt.Fprintf(w, "  reason    %s\n", e.Reason)
-	}
-	for _, k := range []string{"today", "since"} {
-		if v, ok := e.Inputs[k]; ok {
-			fmt.Fprintf(w, "  %-9s %v\n", k, v)
-		}
-	}
-	if p := e.Program; p != nil {
-		fmt.Fprintf(w, "\n[program · exit %d]\n", p.ExitCode)
-		if p.Summary != "" {
-			fmt.Fprintf(w, "  summary   %s\n", p.Summary)
-		}
-		if out := strings.TrimSpace(p.Output); out != "" {
-			fmt.Fprintf(w, "\n%s\n", out)
-		}
-		if p.OutputTruncated {
-			fmt.Fprintln(w, "[output past this isn't kept]")
-		}
-		for _, n := range p.Notified {
-			fmt.Fprintf(w, "  notified  %s\n", n)
-		}
-		for _, n := range p.NotifyProblems {
-			fmt.Fprintf(w, "  notify    %s\n", n)
-		}
-	}
-	r := e.Result
-	if r == nil {
-		return
-	}
-	fmt.Fprintf(w, "\n[%s]\n", r.Summary())
-	if r.Case != "" {
-		fmt.Fprintf(w, "  case      %s\n", r.Case)
-	}
-	if r.Evidence != "" {
-		fmt.Fprintf(w, "  evidence  %s\n", r.Evidence)
-	}
-	if len(r.Calls) > 0 {
-		printCalls(w, r.Calls)
-	} else {
-		for _, wr := range r.Writes {
-			status := "done"
-			switch {
-			case r.DryRun:
-				status = "intercepted (dry run)"
-			case wr.Error != "":
-				status = "failed: " + wr.Error
-			}
-			fmt.Fprintf(w, "  write %s: %s\n", wr.Tool, status)
-		}
-	}
-	if text := strings.TrimSpace(r.Text); text != "" {
-		fmt.Fprintf(w, "\n%s\n", text)
-	}
-}
-
-func printCalls(w io.Writer, calls []llm.Call) {
-	fmt.Fprintf(w, "\ntool calls (%d):\n", len(calls))
-	for i, c := range calls {
-		at := ""
-		if c.At != nil {
-			at = c.At.Local().Format("15:04:05") + " "
-		}
-		kind := ""
-		switch {
-		case c.Intercepted:
-			kind = " [write, intercepted: dry run]"
-		case c.Write:
-			kind = " [write]"
-		}
-		args, _ := json.Marshal(c.Args)
-		fmt.Fprintf(w, "  %d. %s%s%s %s\n", i+1, at, c.Tool, kind, args)
-		out, label := c.Result, "→"
-		if c.Error != "" {
-			out, label = c.Error, "✗"
-		}
-		if out != "" {
-			fmt.Fprintf(w, "     %s %s\n", label, strings.ReplaceAll(strings.TrimSpace(out), "\n", "\n       "))
-		}
-		if c.Truncated {
-			fmt.Fprintf(w, "     [clipped: %d of %d bytes kept]\n", len(out), c.ResultSize)
-		}
-	}
-}
-
-func parseSince(s string, now time.Time) (time.Time, error) {
-	if n, ok := strings.CutSuffix(s, "d"); ok {
-		var days int
-		if _, err := fmt.Sscanf(n, "%d", &days); err == nil && days >= 0 {
-			return now.AddDate(0, 0, -days), nil
-		}
-	}
-	if d, err := time.ParseDuration(s); err == nil && d >= 0 {
-		return now.Add(-d), nil
-	}
-	if t, err := time.ParseInLocation("2006-01-02", s, now.Location()); err == nil {
-		return t, nil
-	}
-	return time.Time{}, fmt.Errorf("--since %q: want a duration (7d, 12h) or a date (2026-11-17)", s)
-}
-
 func oneLine(s string, width int) string {
 	s = strings.Join(strings.Fields(s), " ")
 	if len([]rune(s)) > width {
 		return string([]rune(s)[:width-1]) + "…"
 	}
 	return s
-}
-
-const reportsKept = 7 * 24 * time.Hour
-
-func pruneReports(dir string, now time.Time) {
-	entries, _ := os.ReadDir(dir)
-	for _, e := range entries {
-		if info, err := e.Info(); err == nil && now.Sub(info.ModTime()) > reportsKept {
-			_ = os.Remove(filepath.Join(dir, e.Name()))
-		}
-	}
-}
-
-func openRunReport(a *engine.App, e *history.Entry) (string, error) {
-	dir := a.Layout.Reports()
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", err
-	}
-	pruneReports(dir, time.Now())
-	path := filepath.Join(dir, strings.NewReplacer("/", "_", ":", "_").Replace(e.ID)+".txt")
-	f, err := os.Create(path)
-	if err != nil {
-		return "", err
-	}
-	printRun(f, e)
-	if err := f.Close(); err != nil {
-		return "", err
-	}
-	return path, browser.Open(path)
 }

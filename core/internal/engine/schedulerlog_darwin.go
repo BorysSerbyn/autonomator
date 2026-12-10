@@ -1,4 +1,4 @@
-package cli
+package engine
 
 import (
 	"errors"
@@ -10,7 +10,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
-var schedulerLog = func(time.Time) (string, error) {
+var SchedulerLog = func(time.Time) (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err

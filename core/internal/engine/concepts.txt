@@ -16,4 +16,5 @@ remotes: remotes.go remotesync.go remotenotifications.go
 update: update.go autoupdate.go updatedetach_*.go
 review: review.go
 views: views.go
+reports: reports.go schedulerlog_*.go
 wiring: wiring.go

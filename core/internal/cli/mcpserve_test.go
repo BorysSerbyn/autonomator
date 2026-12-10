@@ -78,7 +78,7 @@ func TestMain(m *testing.M) {
 	codex.CodexLoginStatus = func(context.Context, string, codex.Protocol) (string, error) { return "", nil }
 	browser.Open = func(string) error { return errors.New("tests don't open things") }
 	browser.Reveal = func(string) error { return errors.New("tests don't open things") }
-	schedulerLog = func(time.Time) (string, error) { return "", nil }
+	engine.SchedulerLog = func(time.Time) (string, error) { return "", nil }
 	engine.FindReleaseToken = func(context.Context, string, string) (string, []string) { return os.Getenv("GH_TOKEN"), nil }
 	servedOS = func() string { return "linux" }
 	product.ReleaseWeb, product.ReleaseAPI = "http://127.0.0.1:1", "http://127.0.0.1:1"

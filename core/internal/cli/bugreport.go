@@ -1,74 +1,26 @@
 package cli
 
 import (
-	"archive/zip"
-	"bufio"
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
-	"net/url"
 	"os"
-	"path/filepath"
-	"runtime"
-	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/browser"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
-	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 )
-
-type LogsOutput struct {
-	Path  string    `json:"path" desc:"Path is the zip."`
-	Name  string    `json:"name" desc:"Name is the routine's or hook's."`
-	Hook  bool      `json:"hook,omitempty" desc:"Hook is true for a hook's logs."`
-	Runs  []string  "json:\"runs\" desc:\"Runs are the runs in it (history IDs, as `runs show` takes), newest first.\""
-	Files []LogFile `json:"files" desc:"Files are the zip's files."`
-}
-
-type LogFile struct {
-	Name  string `json:"name"`
-	Bytes int    `json:"bytes"`
-}
-
-type ReportOutput struct {
-	Repo   string      `json:"repo" desc:"Repo is the GitHub repository (owner/name) the report goes to."`
-	URL    string      `json:"url" desc:"URL is its new-issue page with the title and body filled in: the\nreporter files it from their own GitHub account."`
-	Title  string      `json:"title"`
-	Body   string      `json:"body"`
-	Logs   *LogsOutput `json:"logs,omitempty" desc:"Logs is the zip to drag onto the issue (--include-logs): GitHub's\nnew-issue page can't be given a file."`
-	Opened bool        `json:"opened" desc:"Opened is true when the page was opened in the browser (and the logs\nshown in the file manager); false with --dry-run or when that failed."`
-}
 
 const logsDefault = 5
 
-const issueURLMax = 7500
-
-type logOptions struct {
-	runs  int
-	since string
+func logFlags(cmd *cobra.Command, o *engine.LogOptions) {
+	cmd.Flags().IntVar(&o.Runs, "runs", logsDefault, "the latest this many runs")
+	cmd.Flags().StringVar(&o.Since, "since", "", "only runs started after this: a duration back (7d, 12h) or a date (2026-11-17)")
 }
-
-func (o *logOptions) flags(cmd *cobra.Command) {
-	cmd.Flags().IntVar(&o.runs, "runs", logsDefault, "the latest this many runs")
-	cmd.Flags().StringVar(&o.since, "since", "", "only runs started after this: a duration back (7d, 12h) or a date (2026-11-17)")
-}
-
-type subject struct {
-	name string
-	group
-}
-
-func (s subject) target(a *engine.App) (*engine.Hook, error) { return s.find(a, s.name) }
 
 func newLogsCmd(g group) *cobra.Command {
-	var o logOptions
+	var o engine.LogOptions
 	var out string
 	what := g.noun
 	cmd := &cobra.Command{
@@ -82,9 +34,9 @@ func newLogsCmd(g group) *cobra.Command {
 		Example: "  " + product.Command + " " + what + "s logs standup\n  " + product.Command + " " + what + "s logs standup --since 2d --out ~/Desktop/standup.zip",
 		Args:    cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			res, err := remoteLogs(cmd, a, args, subject{name: args[0], group: g}, out)
+			res, err := remoteLogs(cmd, a, args, g, out)
 			if res == nil && err == nil {
-				res, err = exportLogs(a, subject{name: args[0], group: g}, o, out, time.Now())
+				res, err = a.ExportLogs(g.name, args[0], o, out, time.Now())
 			}
 			if err != nil {
 				return err
@@ -100,43 +52,27 @@ func newLogsCmd(g group) *cobra.Command {
 			return nil
 		}),
 	}
-	o.flags(cmd)
+	logFlags(cmd, &o)
 	cmd.Flags().StringVar(&out, "out", "", "write the zip here (default: the app's reports folder, kept a week)")
 	hideFromMCP(cmd, "out")
-	jsonFlag(cmd.Flags(), LogsOutput{})
+	jsonFlag(cmd.Flags(), engine.LogsOutput{})
 	return forwarded(cmd)
 }
 
-func remoteLogs(cmd *cobra.Command, a *engine.App, args []string, s subject, out string) (*LogsOutput, error) {
-	var logs LogsOutput
+func remoteLogs(cmd *cobra.Command, a *engine.App, args []string, g group, out string) (*engine.LogsOutput, error) {
+	var logs engine.LogsOutput
 	res, ok, err := remoteAnswer(cmd, a, args, commandKey(cmd), nil, &logs)
 	if !ok || err != nil {
 		return nil, err
 	}
-	if logs.Path, err = logsPath(a, s, out, time.Now()); err != nil {
+	if logs.Path, err = a.LogsPath(g.name, args[0], out, time.Now()); err != nil {
 		return nil, err
 	}
 	return &logs, os.WriteFile(logs.Path, res.File, 0o600)
 }
 
-func logsPath(a *engine.App, s subject, out string, now time.Time) (string, error) {
-	if out != "" {
-		return out, nil
-	}
-	dir := a.Layout.Reports()
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", err
-	}
-	pruneReports(dir, now)
-	prefix := ""
-	if s.hook() {
-		prefix = "hook-"
-	}
-	return filepath.Join(dir, prefix+strings.ReplaceAll(s.name, ":", "-")+"-logs-"+now.Format("2006-01-02T150405")+".zip"), nil
-}
-
 func newReportCmd(g group) *cobra.Command {
-	var o logOptions
+	var o engine.LogOptions
 	var title, description string
 	var includeLogs, dryRun bool
 	what := g.noun
@@ -151,7 +87,7 @@ func newReportCmd(g group) *cobra.Command {
 		Annotations: map[string]string{annReadOnlyWith: "dry-run"},
 		Args:        cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			res, err := bugReport(a, subject{name: args[0], group: g}, o, title, description, includeLogs, time.Now())
+			res, err := a.BugReport(g.name, args[0], o, title, description, includeLogs, time.Now())
 			if err != nil {
 				return err
 			}
@@ -186,321 +122,13 @@ func newReportCmd(g group) *cobra.Command {
 			return nil
 		}),
 	}
-	o.flags(cmd)
+	logFlags(cmd, &o)
 	cmd.Flags().StringVar(&title, "title", "", "the issue's title (default: \"<name>: \", to finish on the page)")
 	cmd.Flags().StringVar(&description, "description", "", "what happened, and what you expected")
 	cmd.Flags().BoolVar(&includeLogs, "include-logs", false, "also export the logs to attach (read them first: the issue may be public)")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "only print the page's address (and export the logs): open nothing")
-	jsonFlag(cmd.Flags(), ReportOutput{})
+	jsonFlag(cmd.Flags(), engine.ReportOutput{})
 	return cmd
-}
-
-func bugReport(a *engine.App, s subject, o logOptions, title, description string, includeLogs bool, now time.Time) (*ReportOutput, error) {
-	repo := product.BugReports
-	if repo == "" {
-		return nil, fmt.Errorf("%s takes no bug reports (its build names nowhere to send them): export the logs with `%s %ss logs %s` "+
-			"and send them to whoever maintains it", product.Name, product.Command, s.noun, s.name)
-	}
-	c, err := collect(a, s, o, now)
-	if err != nil {
-		return nil, err
-	}
-	res := &ReportOutput{Repo: repo, Title: strings.TrimSpace(title)}
-	if res.Title == "" {
-		res.Title = s.name + ": "
-	}
-	if includeLogs {
-		if res.Logs, err = c.write(a, ""); err != nil {
-			return nil, err
-		}
-	}
-	description = scrub(strings.TrimSpace(description))
-	for runs := len(c.runs); ; runs-- {
-		res.Body = issueBody(c, description, runs, res.Logs)
-		res.URL = issueURL(repo, res.Title, res.Body)
-		if len(res.URL) <= issueURLMax || runs == 0 {
-			break
-		}
-	}
-	for len(res.URL) > issueURLMax && description != "" {
-		r := []rune(description)
-		description = string(r[:len(r)*3/4]) + "…"
-		res.Body = issueBody(c, description, 0, res.Logs)
-		res.URL = issueURL(repo, res.Title, res.Body)
-	}
-	return res, nil
-}
-
-func issueURL(repo, title, body string) string {
-	q := url.Values{"title": {title}, "body": {body}, "labels": {"bug"}}
-	return strings.TrimSuffix(product.ReleaseWeb, "/") + "/" + repo + "/issues/new?" + q.Encode()
-}
-
-func issueBody(c *collected, description string, runs int, logs *LogsOutput) string {
-	var b strings.Builder
-	if description == "" {
-		description = "<!-- What happened, and what did you expect? -->"
-	}
-	fmt.Fprintf(&b, "%s\n\n### Where\n\n", description)
-	fmt.Fprintf(&b, "- **%s**: `%s`", c.subject.noun, c.subject.name)
-	if c.kind != "" {
-		fmt.Fprintf(&b, " (%s)", c.kind)
-	}
-	fmt.Fprintf(&b, "\n- **app**: %s %s (`%s`), %s/%s\n", product.Name, product.Version, product.Command, routines.Platform(), runtime.GOARCH)
-	if c.backend != "" {
-		fmt.Fprintf(&b, "- **backend**: %s\n", c.backend)
-	}
-	if c.problem != "" {
-		fmt.Fprintf(&b, "- **problem**: %s\n", oneLine(c.problem, 300))
-	}
-	if runs > 0 {
-		b.WriteString("\n### Latest runs\n\n")
-		for _, r := range c.runs[:runs] {
-			fmt.Fprintf(&b, "- `%s` (%s): %s", r.ID, r.Origin, r.Outcome)
-			if r.Reason != "" {
-				fmt.Fprintf(&b, ": %s", scrub(oneLine(r.Reason, 200)))
-			}
-			b.WriteString("\n")
-		}
-	}
-	if logs != nil {
-		fmt.Fprintf(&b, "\n### Logs\n\n<!-- Drag %s here (it's in %s) before submitting. -->\n", filepath.Base(logs.Path), scrub(filepath.Dir(logs.Path)))
-	}
-	return b.String()
-}
-
-type collected struct {
-	subject                subject
-	now                    time.Time
-	kind, backend, problem string
-	source, sourceName     string
-	runs                   []history.Summary
-	entries                []*history.Entry
-}
-
-func collect(a *engine.App, s subject, o logOptions, now time.Time) (*collected, error) {
-	c := &collected{subject: s, now: now}
-	f := history.Filter{Routine: s.name}
-	if o.since != "" {
-		var err error
-		if f.Since, err = parseSince(o.since, now); err != nil {
-			return nil, err
-		}
-	}
-	all, err := history.List(a.Layout.History(), f)
-	if err != nil {
-		return nil, err
-	}
-	for _, r := range all {
-		if r.Hook == s.hook() && (o.runs <= 0 || len(c.runs) < o.runs) {
-			c.runs = append(c.runs, r)
-		}
-	}
-	x, findErr := s.target(a)
-	if findErr != nil && len(c.runs) == 0 {
-		return nil, findErr
-	}
-	if findErr != nil {
-		c.problem = findErr.Error()
-	} else {
-		c.source, c.sourceName = x.Source(), filepath.Base(x.Path())
-		c.kind = "LLM " + s.noun
-		if x.Kind() == engine.KindProgram {
-			c.kind = "program"
-			if s.hook() {
-				c.kind = "program hook"
-			}
-		}
-	}
-	if c.kind != "program" && c.kind != "program hook" {
-		if b, err := a.Backend(); err == nil {
-			c.backend = b.Name()
-		}
-	}
-	for _, r := range c.runs {
-		e, err := history.Get(a.Layout.History(), r.ID)
-		if err != nil {
-			return nil, err
-		}
-		c.entries = append(c.entries, e)
-	}
-	return c, nil
-}
-
-func exportLogs(a *engine.App, s subject, o logOptions, out string, now time.Time) (*LogsOutput, error) {
-	c, err := collect(a, s, o, now)
-	if err != nil {
-		return nil, err
-	}
-	return c.write(a, out)
-}
-
-func (c *collected) write(a *engine.App, out string) (*LogsOutput, error) {
-	out, err := logsPath(a, c.subject, out, c.now)
-	if err != nil {
-		return nil, err
-	}
-	files := c.files(a)
-	f, err := os.OpenFile(out, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
-	if err != nil {
-		return nil, err
-	}
-	zw := zip.NewWriter(f)
-	res := &LogsOutput{Path: out, Name: c.subject.name, Hook: c.subject.hook(), Runs: []string{}}
-	for _, file := range files {
-		w, err := zw.CreateHeader(&zip.FileHeader{Name: file.name, Method: zip.Deflate, Modified: c.now})
-		if err == nil {
-			_, err = w.Write([]byte(file.text))
-		}
-		if err != nil {
-			_ = f.Close()
-			return nil, err
-		}
-		res.Files = append(res.Files, LogFile{Name: file.name, Bytes: len(file.text)})
-	}
-	for _, r := range c.runs {
-		res.Runs = append(res.Runs, r.ID)
-	}
-	if err := zw.Close(); err != nil {
-		_ = f.Close()
-		return nil, err
-	}
-	return res, f.Close()
-}
-
-type namedText struct{ name, text string }
-
-func (c *collected) files(a *engine.App) []namedText {
-	var files []namedText
-	add := func(name, text string) {
-		if text != "" {
-			files = append(files, namedText{name, scrub(text)})
-		}
-	}
-	add("about.txt", c.about())
-	if c.source != "" {
-		add(c.noun()+"/"+c.sourceName, c.source)
-	}
-	for _, e := range c.entries {
-		base := "runs/" + strings.TrimPrefix(e.ID, e.Routine+"/")
-		var b strings.Builder
-		printRun(&b, e)
-		add(base+".txt", b.String())
-		if j, err := json.MarshalIndent(e, "", "  "); err == nil {
-			add(base+".json", string(j)+"\n")
-		}
-	}
-	since := c.since()
-	sched, err := schedulerLog(since)
-	if err != nil {
-		sched = fmt.Sprintf("(the scheduler's log can't be read: %v)\n", err)
-	} else {
-		sched = c.logLines(sched, since)
-	}
-	add("logs/scheduler.log", sched)
-	for _, l := range []struct{ name, path string }{
-		{"logs/start.log", a.Layout.StartLog()}, {"logs/frontend.log", a.Layout.FrontendLog()},
-	} {
-		if b, err := os.ReadFile(l.path); err == nil {
-			add(l.name, c.logLines(string(b), since))
-		} else if !errors.Is(err, fs.ErrNotExist) {
-			add(l.name, fmt.Sprintf("(can't be read: %v)\n", err))
-		}
-	}
-	return files
-}
-
-func (c *collected) noun() string { return c.subject.noun }
-
-func (c *collected) about() string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "%s %s (%s) on %s/%s\n", product.Name, product.Version, product.Command, routines.Platform(), runtime.GOARCH)
-	fmt.Fprintf(&b, "%s: %s", c.noun(), c.subject.name)
-	if c.kind != "" {
-		fmt.Fprintf(&b, " (%s)", c.kind)
-	}
-	b.WriteString("\n")
-	if c.backend != "" {
-		fmt.Fprintf(&b, "backend: %s\n", c.backend)
-	}
-	if c.problem != "" {
-		fmt.Fprintf(&b, "problem: %s\n", c.problem)
-	}
-	fmt.Fprintf(&b, "exported: %s\n", c.now.Format(time.RFC3339))
-	fmt.Fprintf(&b, "runs: %d (newest first)\n", len(c.runs))
-	for _, r := range c.runs {
-		fmt.Fprintf(&b, "  %s  %s  %s\n", r.ID, r.Origin, r.Outcome)
-	}
-	b.WriteString("\nWhat looks like a token, key or password is replaced with " + llm.Redacted +
-		" and the home folder is written ~. The runs' text and tool results are as they were: read them before sharing.\n")
-	return b.String()
-}
-
-const logContext = time.Minute
-
-const logLinesMax = 5000
-
-func (c *collected) since() time.Time {
-	if n := len(c.runs); n > 0 {
-		return c.runs[n-1].StartedAt.Add(-logContext)
-	}
-	return c.now.AddDate(0, 0, -7)
-}
-
-func (c *collected) logLines(log string, since time.Time) string {
-	var kept []string
-	keep := false
-	sc := bufio.NewScanner(strings.NewReader(log))
-	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
-	for sc.Scan() {
-		line := sc.Text()
-		if t, ok := lineTime(line); ok {
-			keep = !t.Before(since) && (c.duringRun(t) || strings.Contains(line, c.subject.name))
-		}
-		if keep {
-			kept = append(kept, line)
-		}
-	}
-	if len(kept) > logLinesMax {
-		kept = append([]string{fmt.Sprintf("(%d earlier lines left out)", len(kept)-logLinesMax)}, kept[len(kept)-logLinesMax:]...)
-	}
-	if len(kept) == 0 {
-		return ""
-	}
-	return strings.Join(kept, "\n") + "\n"
-}
-
-func (c *collected) duringRun(t time.Time) bool {
-	for _, r := range c.runs {
-		end := c.now
-		if r.FinishedAt != nil {
-			end = *r.FinishedAt
-		}
-		if !t.Before(r.StartedAt.Add(-logContext)) && !t.After(end.Add(logContext)) {
-			return true
-		}
-	}
-	return false
-}
-
-func lineTime(line string) (time.Time, bool) {
-	if len(line) < 19 {
-		return time.Time{}, false
-	}
-	for _, layout := range []string{"2006-01-02 15:04:05", "2006/01/02 15:04:05"} {
-		if t, err := time.ParseInLocation(layout, line[:19], time.Local); err == nil {
-			return t, true
-		}
-	}
-	return time.Time{}, false
-}
-
-func scrub(s string) string {
-	s = llm.Redact(s)
-	if home, err := os.UserHomeDir(); err == nil && len(home) > 1 {
-		s = strings.ReplaceAll(s, home, "~")
-	}
-	return s
 }
 
 func byteSize(n int) string {

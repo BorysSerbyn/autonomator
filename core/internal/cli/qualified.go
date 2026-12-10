@@ -366,7 +366,7 @@ func qualify(o origin, v any) {
 		if v.Started != nil {
 			qualify(o, v.Started)
 		}
-	case *LogsOutput:
+	case *engine.LogsOutput:
 		o.of(&v.Name)
 		o.names(v.Runs)
 	case *history.Entry:
