@@ -1540,12 +1540,12 @@ An occurrence's origin is `event` (the hook's own stream, the clock included), `
 - **Keeping `schedule` as an origin**: it would say what the stream is, which the event already says, and every reader would branch on it
 - **The hook owning `Fire` and `Execute`**: running is runs'; a hook that runs itself makes hooks and runs one loop
 
-## Decision: the CLI asks the engine what it knows about items
+## Decision: the CLI asks the engine what it knows about installations
 The CLI computed things about routines, hooks and streams that the engine also knows: a trust review read `trust.json` and compared approvals itself, rows checksummed programs and read secrets, `stop` decided what counts as running and ran its own wait loop, `routines create` and `update` parsed, checked tools and wrote the file, and refreshing the status after a command copied half of the daemon's setup record. Now each is the engine's, and the CLI parses flags, calls it, asks the person and prints:
 - **review**, a new concept (`review.go`): `ReviewTrust` (built on `App.Review`), `InspectTrust` (the tools check, as it was: no timeout, unknown servers not skipped) and `ApplyTrust`; `TrustOutput` and `StreamTrust` live here under the same contract names. It's a sink: it asks trust, hooks, streams, sign-ins and permissions, and nothing asks it
-- **views**, a new concept (`views.go`): `ProgramInfo` and `ProgramSecret`, and `Facts` and `StreamFacts`, from which the CLI fills its rows; a sink too
-- **runs and gaps**: `RunStatus`, `InProgress`, and `Stop` (the 250ms poll, the one-minute wait and the error texts as they were), beside catch-up, since stopping one is gaps'
-- **setup**: `RecordSetup`, which the daemon's pass shares; its notifier stays the daemon's
+- **views**, a new concept (`views.go`): `ProgramInfo` and `ProgramSecret`, and `HookView` and `StreamView` (`StreamViews`), from which the CLI fills its rows; a sink too
+- **runs and gaps**: `RunStatus` and `Stop` (the 250ms poll, the one-minute wait and the error texts as they were), beside catch-up, since stopping one is gaps'
+- **setup**: `RecordSetup`, which the daemon's pass calls too; its notifier stays the daemon's
 - **hooks**: `AddRoutine` and `CheckHookTools` beside `AddHook` and `AddProgram`, keeping the add-time policy (30s, fail only on a tools error, warn when a server can't be reached)
 - **trust**: its store is private (`trustStore`), so nothing outside the engine reaches `trust.json`; programs and streams read their record (`trustedRecord`) and their secrets (`secretEnv`) one way, and a program whose executable changed names its own trust command, so a program hook says `hooks trust`
 
@@ -1558,24 +1558,23 @@ The CLI still names other internal packages, but only for vocabulary and contrac
 - **Using Readiness for the trust review's tools**: it would change `toolsError`'s text
 
 ## Decision: the CLI's app commands call the engine
-After items, the CLI's other commands still did the engine's work: bug reports and log exports read history, the logs and the reports folder themselves, `update` held the update lock and decided what a detached or automatic update notifies, `doctor` decided what's wrong and how to fix it, `memory` applied the size limit and ran a model, `settings` knew which keys a program takes, and `templates install`, notifications, the status line, the daemon's stop event, the login path, `mcp connect` and the remotes' list read storage or config directly. Each is now the engine's, as it was, and the CLI parses flags, calls it, asks the person, opens the browser and prints:
-- **reports**, a new concept (`reports.go`, with the scheduler log's per-OS files): `ExportLogs`, `BugReport`, `LogsPath`, `RunReport` and `WriteRun`; `LogsOutput`, `LogFile` and `ReportOutput` keep their contract names. `--since` is parsed where the runs are collected (`ParseSince`), so which error wins is as before. A sink
+After installations, the CLI's other commands still did the engine's work: bug reports and log exports read history, the logs and the reports folder themselves, `update` held the update lock and decided what a detached or automatic update notifies, `doctor` decided what's wrong and how to fix it, `memory` applied the size limit and ran a model, `settings` knew which keys a program takes, and `templates install`, notifications, the status line, the daemon's stop event, the login path, `mcp connect` and the remotes' list read storage or config directly. Each is now the engine's, as it was, and the CLI parses flags, calls it, asks the person, opens the browser and prints:
+- **reports**, a new concept (`reports.go`, with the scheduler log's per-OS files): `ExportLogs`, `BugReport`, `LogsPath` and `RunReport` (a run's text is `history.Entry.WriteText`, which `runs show` prints too); `LogsOutput`, `LogFile` and `ReportOutput` keep their contract names. `--since` is parsed where the runs are collected (`ParseSince`), so which error wins is as before. A sink
 - **doctor**, a new concept (`doctor.go`): `Diagnose`, with `DoctorOutput` and `Finding`; a sink
-- **memories**, a new concept (`memories.go`): who has memories, the size limit, what a list shows and compacting (`MemoryScope`, `ListMemories`, `AddMemory`, `CompactMemories`); the CLI still asks before saving a compaction
+- **memories**, a new concept (`memories.go`): who has memories, the size limit, what a list shows and compacting (`ListMemories`, and `AddMemory` and `CompactMemories`, which check the routine themselves; the limit is `memory.Store.AddWithin`'s); the CLI still asks before saving a compaction
 - **settings**: `OpenSettings` takes the config's path and loads no config; each call checks the program-key rule before the store loads, as before, and returns what it skipped, for the CLI to warn about after
-- **update**: `Update` (the lock, the progress file, the detached and automatic rules, their notifications), `CheckUpdate` for `--ask`, and the texts both sides need (`DescribeUpdate`, `DescribeProgress`)
-- **the rest**: `InstallRoutineTemplate` (and the name a template installs as is its plan's), `Click` and `RemoteNotifications`, `RecordStatusLine` and `SetStatusLine`, the Windows stop event and PID file inside `App.Daemon`, `AdoptLoginPath`, `ConnectMCP`, and `RemoteNames`, `HasRemote` and `RemoteCommand`
+- **update**: `Update` (the lock, the progress file, the detached and automatic rules, their notifications), `--ask` checking through it (`Check`), and the text both sides need (`DescribeUpdate`); `update progress`'s text is the CLI's, from the contract's states
+- **the rest**: `InstallTemplate` (and the name a template installs as is its plan's), `Click` and `FromRemote`, `RecordStatusLine` and `SetStatusLine` (an empty command uninstalls), the Windows stop event and PID file inside `App.Daemon`, `AdoptLoginPath`, `ConnectMCP`, and `RemoteNames` and `RemoteCommand` (which says whether there's such a remote)
 
 The CLI keeps how it runs itself (the status line's command, quoted for its shell) and the browser. Tests that replace the scheduler log replace `engine.SchedulerLog`, as they replace `engine.FindReleaseToken`.
 
 ### Rejected
 - **Parsing `--since` in the CLI**: a build that takes no bug reports would then fail on a bad `--since` first
-- **One install call for routine and folder templates**: a routine's failed install record is a warning to me, a folder's a log line; one call would change one of them
 - **`OpenSettings` loading the store at once**: it would warn about skipped files before refusing a program's key, which it didn't
 - **The status line's command worked out by the engine**: it's the CLI's own invocation, quoted for the shell the CLI runs it in
 
 ## Decision: packages only one other uses are nested in its `internal/`, and the CLI's concepts are checked too
-Go's `internal` rule limits who imports a package, not who uses its values, so once nothing outside the engine names a package it can sit in the engine's own `internal/`: `clock`, `dispatch`, `installs`, `signin` and `update` are in `core/internal/engine/internal/`, and `browser`, which only the CLI uses, in `core/internal/cli/internal/`. The compiler then keeps them there, where a rule in the docs only asked. The CLI's tests reach the two things they need from `update` (a release's asset name, a check's record) through `enginetest`. A package several use stays flat: vocabulary and file formats, and `trust`, whose `Surface` and `Trigger` the contracts name.
+Go's `internal` rule limits who imports a package, not who uses its values, so once nothing outside the engine names a package it can sit in the engine's own `internal/`: `clock`, `dispatch`, `installs`, `problem`, `signin` and `update` are in `core/internal/engine/internal/`, and `browser`, which only the CLI uses, in `core/internal/cli/internal/`. The compiler then keeps them there, where a rule in the docs only asked. The CLI's tests reach the two things they need from `update` (a release's asset name, a check's record) through `enginetest`. A package several use stays flat: vocabulary and file formats, and `trust`, whose `Surface` and `Trigger` the contracts name.
 
 The CLI is one large package too, so `make coupling` reads `core/internal/cli/concepts.txt` after the engine's, and reports and never fails as the engine's does. Its concepts are layered: shell (a leaf), tools, forwarding, rows, then installations, runs, mcp and app, and root, which only registers the commands. Getting there took three moves, each a boundary that was in the wrong place:
 - **a command as a tool** (`tools.go`): its schema, arguments and the process that runs it; the MCP server and `serve` both use it, so `serve` no longer borrows the MCP server's struct
@@ -1590,3 +1589,9 @@ The CLI is one large package too, so `make coupling` reads `core/internal/cli/co
 - **Keeping the type switch with every CLI type in it**: forwarding would name every output type, so every command and forwarding would depend on each other
 - **One concept for the whole CLI**: it would hide the cycles the check is there to show
 
+## Decision: the engine's surface stays as small as what callers need
+Moving the CLI's logic into the engine grew the engine by more than it shrank the CLI: wrappers used once, two calls where one does, flags that only repeated what a caller already knew. Each now has one form: a helper used once is part of its caller (`PlanTemplate`, `Click`, `Diagnose`, `RecordSetup`); one call answers one question (`RemoteCommand` says whether there's such a remote; `InstallTemplate` installs any template and returns a routine's warning while a folder's failed record stays a log line; `SetStatusLine` uninstalls given no command); a method checks its own input (`AddMemory`, `CompactMemories`) rather than the CLI asking first; and a text only the CLI shows is the CLI's (`update progress`'s), or the type's it describes (`history.Entry.WriteText`). `problem` is the engine's alone, in its `internal/`, and the CLI capitalises its own sentences. `make coupling` loads each package for darwin, linux and windows and reports the cycles of their union, since per-OS files are concepts' too; it always exits 0 once it ran, so `make ci` needs no guard.
+
+### Rejected
+- **Asking the routines group whether a name is a program** (`App.Find`): a broken program isn't found, so `routines update` would treat it as a prompt; `App.IsProgram` asks the folder, as before
+- **Failing `make coupling` on a cycle**: it's guidance, and a gate pushes toward the lazy fix
