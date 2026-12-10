@@ -190,7 +190,7 @@ func TestFormerAndCurrentCopiesBothThere(t *testing.T) {
 	put("watcher-state.json", `{"version": 1, "watchers": {"cal": {"cursor": "c-2"}}}`, now)
 
 	out, _ := cli(t, cfg, "doctor", "--local", "--json")
-	var doc DoctorOutput
+	var doc engine.DoctorOutput
 	if err := json.NewDecoder(strings.NewReader(out)).Decode(&doc); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}

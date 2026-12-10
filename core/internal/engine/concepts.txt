@@ -17,4 +17,5 @@ update: update.go autoupdate.go updatedetach_*.go
 review: review.go
 views: views.go
 reports: reports.go schedulerlog_*.go
+doctor: doctor.go
 wiring: wiring.go
