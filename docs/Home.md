@@ -26,3 +26,6 @@ What the app is, and why it's built the way it is:
 - [[Spec/Requirements/Technical/Technical Requirements|Technical Requirements]]
 - Distribution: [[Spec/Requirements/Functional/Distribution|functional]] · [[Spec/Requirements/Technical/Distribution|technical]]
 - [[Spec/Technical Decisions|Technical Decisions]]
+
+## Glossary
+[[Glossary]]: the terms the code and the docs use, each defined as the code has it.
