@@ -39,6 +39,57 @@ func (a *App) LLM(r routines.Routine, set *routines.Set) *Hook {
 	return routineOf(&llmRoutine{r: r, set: set})
 }
 
+func (a *App) AddRoutine(ctx context.Context, name, source string, replace bool) (r routines.Routine, warning string, err error) {
+	parsed, err := routines.Parse(name, source)
+	if err != nil {
+		return r, "", err
+	}
+	if warning, err = a.checkTools(ctx, parsed); err != nil {
+		return r, warning, err
+	}
+	if replace {
+		r, err = routines.Update(a.Layout.Routines(), name, source)
+		return r, warning, err
+	}
+	undo, err := a.disableNew(llmStore, parsed.Name, parsed.Settings())
+	if err != nil {
+		return r, warning, err
+	}
+	if r, err = routines.Create(a.Layout.Routines(), name, source); err != nil {
+		undo()
+	}
+	return r, warning, err
+}
+
+const toolsCheckTimeout = 30 * time.Second
+
+func (a *App) checkTools(ctx context.Context, r routines.Routine) (warning string, err error) {
+	for _, s := range a.Servers(r) {
+		if !a.Plugins.Known(s) {
+			return "", fmt.Errorf("%s uses %s, which no installed plugin or server provides (`%s plugins list`)", r.Name, s, product.Command)
+		}
+	}
+	if len(r.Tools) == 0 {
+		return "", nil
+	}
+	folder := ""
+	if c, err := a.LLMConfig(r); err == nil {
+		folder = c.WorkFolder
+	}
+	ctx, cancel := context.WithTimeout(ctx, toolsCheckTimeout)
+	defer cancel()
+	_, err = llm.CheckTools(ctx, a.Connect(r, folder, ""), r.Servers, r.Tools)
+	var wrong *llm.ToolsError
+	switch {
+	case errors.As(err, &wrong):
+		return "", fmt.Errorf("%s: %w", r.Name, err)
+	case err != nil:
+		return fmt.Sprintf("%s's tools weren't checked (%v); `%s routines check %s` checks them once that's fixed",
+			r.Name, err, product.Command, r.Name), nil
+	}
+	return "", nil
+}
+
 func (a *App) Routine(name, what string) (routines.Routine, *routines.Set, error) {
 	x, err := a.Find(name)
 	if err != nil {

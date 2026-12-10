@@ -268,6 +268,18 @@ func (a *App) AddHook(name, from string, replace bool) (hooks.Hook, error) {
 	return add(a, hookStore, hooks.In(a.Layout.Hooks()), name, from, replace, parsed.Settings())
 }
 
+func (a *App) CheckHookTools(ctx context.Context, name, from string) (warning string, err error) {
+	raw, err := os.ReadFile(from)
+	if err != nil {
+		return "", err
+	}
+	parsed, err := hooks.Parse(name, from, string(raw))
+	if err != nil || parsed.Prompt == nil {
+		return "", err
+	}
+	return a.checkTools(ctx, *parsed.Prompt)
+}
+
 func declaredText(w streams.Stream) string {
 	parts := make([]string, len(w.Events))
 	for i, e := range w.Events {

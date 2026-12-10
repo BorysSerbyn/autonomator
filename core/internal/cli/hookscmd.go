@@ -238,7 +238,9 @@ func newHooksAddCmd(update bool) *cobra.Command {
 			if from == "" || from == "-" {
 				return errors.New("a hook is added from its file's path (--from <path>), in a terminal")
 			}
-			if err := checkHookTools(cmd, a, name, from); err != nil {
+			warning, err := a.CheckHookTools(cmd.Context(), name, from)
+			warn(cmd, warning)
+			if err != nil {
 				return err
 			}
 			off := false
@@ -399,16 +401,4 @@ func newHooksFireCmd() *cobra.Command {
 	_ = cmd.Flags().SetAnnotation("event-json", annViaStdin, []string{"event"})
 	jsonFlag(cmd.Flags(), RunOutput{})
 	return forwarded(cmd)
-}
-
-func checkHookTools(cmd *cobra.Command, a *engine.App, name, from string) error {
-	raw, err := os.ReadFile(from)
-	if err != nil {
-		return err
-	}
-	parsed, err := hooks.Parse(name, from, string(raw))
-	if err != nil || parsed.Prompt == nil {
-		return err
-	}
-	return checkRoutineTools(cmd, a, *parsed.Prompt)
 }
