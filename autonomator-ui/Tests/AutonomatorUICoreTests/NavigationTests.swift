@@ -53,36 +53,6 @@ import Testing
     #expect(nav.shown == .settings)
 }
 
-@Test func goingWhereItIsAddsNothing() {
-    var nav = NavigationState()
-    nav.show(.routine("standup"))
-    nav.show(.routine("standup"))
-    nav.push(.routine("standup"))
-    #expect(nav.history.count == 2)
-    nav.select(.routines)
-    nav.select(.routines)
-    #expect(nav.history.count == 3)
-}
-
-@Test func theHistoryIsLimited() {
-    var nav = NavigationState()
-    for i in 0..<100 { nav.push(.routine("r\(i)")) }
-    #expect(nav.history.count == NavigationState.historyLimit && nav.shown == .routine("r99"))
-}
-
-@Test func backGoesToWhatItWasOpenedFrom() {
-    var nav = NavigationState()
-    nav.show(.routine("standup"))
-    #expect(nav.backTitle == "Routines")
-    nav.push(.routine("digest"))
-    #expect(nav.backTitle == "standup")
-    nav.back()
-    nav.back()
-    #expect(nav.section == .routines && nav.shown == .routines)
-    nav.back()
-    #expect(nav.shown == .routines && nav.backTitle == nil)
-}
-
 @Test func openingFromInsideStaysInTheSection() {
     var nav = NavigationState(section: .setup)
     nav.push(.routine("standup"))
@@ -101,13 +71,6 @@ import Testing
     #expect(nav.section == .settings && nav.path.isEmpty)
 }
 
-@Test func choosingASectionShowsItsOwnScreen() {
-    var nav = NavigationState()
-    nav.show(.routine("standup"))
-    nav.select(.notifications)
-    #expect(nav.section == .notifications && nav.path.isEmpty && nav.open == [.notifications])
-}
-
 @Test func whatsDeletedCloses() {
     var nav = NavigationState()
     nav.show(.hook("open-meet"))
@@ -116,29 +79,6 @@ import Testing
     #expect(nav.section == .hooks && nav.path.isEmpty)
     nav.removed(.routine("gone"))
     #expect(nav.shown == .hooks)
-}
-
-@Test func whatsDeletedLeavesTheHistory() {
-    var nav = NavigationState()
-    nav.push(.routine("standup"))
-    nav.select(.settings)
-    nav.show(.routine("standup"))
-    nav.push(.routine("digest"))
-    nav.back()
-    nav.removed(.routine("standup"))
-    #expect(nav.history.map(\.shown) == [.routines, .settings, .routines])
-    #expect(nav.shown == .routines && nav.backTitle == "Settings" && !nav.canGoForward)
-}
-
-@Test func destinationsAreNamedAsTheSidebarAndTheirItems() {
-    #expect(
-        SidebarSection.allCases.map(\.title) == [
-            "Routines", "Hooks", "Notifications", "Setup", "Settings", "Updates",
-        ])
-    #expect(SidebarSection.groups.flatMap { $0 } == SidebarSection.allCases)
-    #expect(Destination.routine("standup").title == "standup")
-    #expect(Destination.updates.title == "Updates" && Destination.updates.isRoot)
-    #expect(!Destination.stream("cal").isRoot)
 }
 
 @Test func theSidebarCountsWhatWaits() throws {

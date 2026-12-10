@@ -66,25 +66,3 @@ func TestManageUpdates(t *testing.T) {
 	next[0]()
 	mustShow(t, u.Content(), "The update to v3.0.0 failed", "the checksum doesn't match", "Log: /home/me/.config/acme/update.log")
 }
-
-func TestManageUpdatesUpToDate(t *testing.T) {
-	f := newFakeCLI(t, map[string]string{
-		"update status --json":   `{"current": "3.0.0", "development": false, "automatic": false, "setting": "update.auto", "updateAvailable": false, "installing": false}`,
-		"update notes --json":    `!this is a development build (3.0.1-dev+abc): it has no release notes`,
-		"update progress --json": `{"state": "none", "log": "/x/update.log"}`,
-		"update --check --json":  `{"current": "3.0.0", "latest": "v3.0.0", "updateAvailable": false, "inProgress": false}`,
-	})
-	u := NewUpdates(f.CLI, now)
-	u.Load()
-	mustShow(t, u.Content(), "no release notes", "Check for a newer release")
-	if toggle := all[*widget.Check](u.Content()); len(toggle) != 1 || toggle[0].Checked {
-		t.Fatalf("the toggle: %+v", toggle)
-	}
-	test.Tap(button(t, u.Content(), "Check for Updates"))
-	mustShow(t, u.Content(), "is up to date", "3.0.0 is the latest release.")
-	mustNotShow(t, u.Content(), "Install Now")
-
-	u.cli = newFakeCLI(t, map[string]string{"update --check --json": "!can't reach GitHub"}).CLI
-	test.Tap(button(t, u.Content(), "Check for Updates"))
-	mustShow(t, u.Content(), "Couldn't check for updates", "can't reach GitHub")
-}

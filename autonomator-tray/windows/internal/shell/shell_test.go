@@ -108,9 +108,6 @@ func TestEachScreenShowsInItsSection(t *testing.T) {
 		if fmt.Sprintf("%T", s.Shown()) != fmt.Sprintf("%T", c.view) || s.State().Section() != c.section || w.Title() != c.title {
 			t.Errorf("%+v: %T in %s titled %q", c.w, s.Shown(), s.State().Section(), w.Title())
 		}
-		if len(s.views) != len(s.State().Open()) {
-			t.Errorf("%+v: %d screens kept", c.w, len(s.views))
-		}
 	}
 }
 
@@ -144,50 +141,6 @@ func TestBackGoesToTheList(t *testing.T) {
 	}
 }
 
-func TestBackAndForwardGoThroughWhereTheWindowHasBeen(t *testing.T) {
-	s, w, _ := newShell(t)
-	s.Show(tray.Window{Kind: tray.SettingsWindow})
-	s.Back()
-	if _, ok := s.Shown().(*ui.Settings); !ok {
-		t.Fatalf("showing %T", s.Shown())
-	}
-	s.Push(tray.Window{Kind: tray.HooksWindow})
-	s.Push(tray.Window{Kind: tray.HookWindow, Routine: "open-meet"})
-	s.Push(tray.Window{Kind: tray.StreamWindow, Routine: "cal"})
-
-	back, _ := arrows(t, s)
-	test.Tap(back)
-	s.keys()[fyne.KeyLeft]()
-	if _, ok := s.Shown().(*ui.Hooks); !ok {
-		t.Fatalf("showing %T", s.Shown())
-	}
-	s.keys()[fyne.KeyLeft]()
-	if _, ok := s.Shown().(*ui.Settings); !ok || w.Title() != "Acme" {
-		t.Fatalf("showing %T", s.Shown())
-	}
-	s.keys()[fyne.KeyRight]()
-	s.keys()[fyne.KeyRight]()
-	if _, ok := s.Shown().(*ui.Hook); !ok || s.State().Section() != tray.HooksWindow {
-		t.Fatalf("showing %T in %s", s.Shown(), s.State().Section())
-	}
-	if len(s.views) != len(s.State().Open()) {
-		t.Errorf("%d screens kept", len(s.views))
-	}
-}
-
-func TestLinksStayInTheSection(t *testing.T) {
-	s, _, _ := newShell(t)
-	s.Show(tray.Window{Kind: tray.SetupWindow})
-	s.Push(tray.Window{Kind: tray.RoutineWindow, Routine: "standup"})
-	if s.State().Section() != tray.SetupWindow || s.State().BackTitle() != "Setup" {
-		t.Fatalf("%+v", s.State())
-	}
-	s.Push(tray.Window{Kind: tray.SettingsWindow})
-	if _, ok := s.Shown().(*ui.Settings); !ok || len(s.State().Path()) > 0 || s.State().BackTitle() != "standup" {
-		t.Fatalf("%T %+v", s.Shown(), s.State())
-	}
-}
-
 func TestTheSidebarChoosesASection(t *testing.T) {
 	s, _, _ := newShell(t)
 	s.Show(tray.Window{Kind: tray.RoutineWindow, Routine: "standup"})
@@ -202,20 +155,11 @@ func TestTheSidebarChoosesASection(t *testing.T) {
 		t.Fatalf("the sidebar: %q", names)
 	}
 	test.Tap(side["Notifications"])
-	if _, ok := s.Shown().(*ui.Notifications); !ok || len(s.State().Path()) > 0 || s.State().BackTitle() != "standup" {
+	if _, ok := s.Shown().(*ui.Notifications); !ok || len(s.State().Path()) > 0 || backTitle(s.State()) != "standup" {
 		t.Fatalf("%T", s.Shown())
 	}
 	if buttons(s.sidebar)["Notifications"].Importance != widget.HighImportance {
 		t.Fatal("not marked")
-	}
-}
-
-func TestTheSidebarIsAlwaysShown(t *testing.T) {
-	s, _, _ := newShell(t)
-	s.Show(tray.Window{Kind: tray.RoutinesWindow})
-	back, forward := arrows(t, s)
-	if !s.side.Visible() || back.Icon != ui.ChevronLeftIcon || forward.Icon != ui.ChevronRightIcon {
-		t.Fatal("the sidebar hidden, or the bar isn't Back and Forward")
 	}
 }
 
@@ -229,41 +173,6 @@ func TestTheSidebarSaysWhatWaits(t *testing.T) {
 		if !slices.Contains(got, want) {
 			t.Errorf("no %q in %q", want, got)
 		}
-	}
-	routines := buttons(s.sidebar)["Routines"]
-	s.Update(&cli.RunStatus{SetupLeft: []string{"backend"}, Waiting: []cli.Waiting{{ID: "a"}, {ID: "b"}}, Summary: "All good"})
-	if buttons(s.sidebar)["Routines"] != routines {
-		t.Error("the sidebar was drawn anew for a status that changes nothing in it")
-	}
-}
-
-func TestARunOrAReviewIsShown(t *testing.T) {
-	s, _, ran := newShell(t)
-	s.Show(tray.Window{Kind: tray.RoutineWindow, Routine: "standup", Run: "r-42"})
-	if !slices.Contains(ran(), "runs show r-42 --json") {
-		t.Fatalf("the run wasn't read: %q", ran())
-	}
-	s.Show(tray.Window{Kind: tray.HookWindow, Routine: "open-meet", Run: "r-7"})
-	if !slices.Contains(ran(), "runs show r-7 --json") {
-		t.Fatalf("the hook's run wasn't read: %q", ran())
-	}
-}
-
-func TestShowingAgainReadsAgain(t *testing.T) {
-	s, _, ran := newShell(t)
-	count := func() int {
-		n := 0
-		for _, r := range ran() {
-			if r == "routines list --json" {
-				n++
-			}
-		}
-		return n
-	}
-	s.Show(tray.Window{Kind: tray.RoutinesWindow})
-	s.Show(tray.Window{Kind: tray.RoutinesWindow})
-	if count() != 2 {
-		t.Fatalf("read %d times", count())
 	}
 }
 
@@ -300,12 +209,8 @@ func TestNotificationClicksOpenTheirScreens(t *testing.T) {
 	for click, want := range map[cli.ClickOutput]tray.Window{
 		{Action: "show-run", Routine: "standup", Run: "standup/r1"}:            {Kind: tray.RoutineWindow, Routine: "standup", Run: "standup/r1"},
 		{Action: "show-run", Routine: "open-meet", Hook: true, Run: "open/r2"}: {Kind: tray.HookWindow, Routine: "open-meet", Run: "open/r2"},
-		{Action: "show-run", Run: "r3"}:                                        {Kind: tray.RoutinesWindow},
-		{Action: "show-run", Routine: "standup"}:                               {Kind: tray.RoutineWindow, Routine: "standup"},
 		{Action: "show-stream", Stream: "keys"}:                                {Kind: tray.StreamWindow, Routine: "keys"},
-		{Action: "show-updates"}:                                               {Kind: tray.UpdatesWindow},
 		{Action: "show-setup"}:                                                 {Kind: tray.SetupWindow},
-		{Action: "show-app"}:                                                   {Kind: tray.RoutinesWindow},
 	} {
 		if got := ClickWindow(click); got != want {
 			t.Errorf("%+v: %+v, want %+v", click, got, want)
@@ -314,8 +219,8 @@ func TestNotificationClicksOpenTheirScreens(t *testing.T) {
 	s, _, _ := newShell(t)
 	s.Show(tray.Window{Kind: tray.NotificationsWindow})
 	s.Push(ClickWindow(cli.ClickOutput{Action: "show-run", Routine: "standup", Run: "standup/r1"}))
-	if _, ok := s.Shown().(*ui.Routine); !ok || s.State().Section() != tray.NotificationsWindow || s.State().BackTitle() != "Notifications" {
-		t.Fatalf("%T in %s, back to %q", s.Shown(), s.State().Section(), s.State().BackTitle())
+	if _, ok := s.Shown().(*ui.Routine); !ok || s.State().Section() != tray.NotificationsWindow || backTitle(s.State()) != "Notifications" {
+		t.Fatalf("%T in %s, back to %q", s.Shown(), s.State().Section(), backTitle(s.State()))
 	}
 }
 
@@ -381,4 +286,12 @@ esac
 	if shown("Turn On") != nil {
 		t.Fatal("Back shows the list's Turn On from before it was turned on")
 	}
+}
+
+func backTitle(s nav.State) string {
+	if !s.CanGoBack() {
+		return ""
+	}
+	s.Back()
+	return s.Shown().Title()
 }

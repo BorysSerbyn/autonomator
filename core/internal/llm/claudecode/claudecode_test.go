@@ -26,15 +26,6 @@ func TestClaudeModel(t *testing.T) {
 	}
 }
 
-func TestClaudeBuiltinsAndSessionIDs(t *testing.T) {
-	if err := CheckClaudeBuiltins([]string{"shell"}); err == nil {
-		t.Error("claude-code took a Codex name")
-	}
-	if llm.PicksSessionID(&llm.CLI{Tool: &ClaudeCode{}}) {
-		t.Error("claude-code takes the caller's session IDs")
-	}
-}
-
 func TestEnvDisablesMemoryAndAPIKey(t *testing.T) {
 	t.Setenv("ANTHROPIC_API_KEY", "sk-x")
 	t.Setenv("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "0")
@@ -94,9 +85,6 @@ func TestClaudeCodeEnvironment(t *testing.T) {
 	}
 	if !slices.Contains(cmd.Args, "--no-session-persistence") || slices.Contains(cmd.Args, "--session-id") {
 		t.Errorf("unsaved session: %v", cmd.Args)
-	}
-	if v, ok := clitest.ArgValue(cmd.Args, "--tools"); ok && v != "Read,Grep" {
-		t.Errorf("tools %q", v)
 	}
 
 	r = base

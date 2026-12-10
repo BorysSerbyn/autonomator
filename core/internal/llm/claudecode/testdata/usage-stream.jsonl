@@ -1,3 +1,0 @@
-{"type":"system","subtype":"init"}
-{"type": "assistant", "usage_report": {"rate_limits": {"limits": [{"kind": "session", "group": "session", "percent": 2, "resets_at": "2026-11-20T23:49:59.978241+00:00", "scope": null, "severity": "normal", "is_active": false}, {"kind": "weekly_all", "group": "weekly", "percent": 47, "resets_at": "2026-11-24T03:59:59.978266+00:00", "scope": null, "severity": "normal", "is_active": true}, {"kind": "weekly_scoped", "group": "weekly", "percent": 10, "resets_at": "2026-11-24T03:59:59.978527+00:00", "scope": {"model": {"display_name": "Fable"}, "surface": null}, "severity": "normal", "is_active": false}]}}}
-{"type":"result","subtype":"success"}

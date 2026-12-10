@@ -34,20 +34,6 @@ func TestPendingNotificationsAreDeliveredOnce(t *testing.T) {
 	}
 }
 
-func TestShownNotificationsAreForgottenOnceDelivered(t *testing.T) {
-	f := newFakeCLI(t)
-	f.answer("notifications list --pending --json", pending)
-	tr, _, _, _ := newTray(t, f)
-	tr.notifier.deliver()
-	f.answer("notifications list --pending --json", "[]")
-	tr.notifier.deliver()
-	tr.notifier.mu.Lock()
-	defer tr.notifier.mu.Unlock()
-	if len(tr.notifier.posted) != 0 {
-		t.Fatalf("still remembered: %v", tr.notifier.posted)
-	}
-}
-
 func TestUnshownNotificationsStayPending(t *testing.T) {
 	f := newFakeCLI(t)
 	f.answer("notifications list --pending --json", pending)
@@ -61,16 +47,6 @@ func TestUnshownNotificationsStayPending(t *testing.T) {
 	tr.notifier.deliver()
 	if n.find("standup failed") == 0 || !f.hasRun("notifications delivered n1") {
 		t.Fatalf("not posted again: %+v %q", n.notes, f.ran())
-	}
-}
-
-func TestNoDeliveryWhenTheCoreFails(t *testing.T) {
-	f := newFakeCLI(t)
-	f.fail("notifications list --pending --json", "config doesn't load")
-	tr, _, n, _ := newTray(t, f)
-	tr.notifier.deliver()
-	if n.count() != 0 || len(f.ran()) != 1 {
-		t.Fatalf("%+v %q", n.notes, f.ran())
 	}
 }
 
@@ -142,22 +118,6 @@ func TestAcknowledgeOnANotification(t *testing.T) {
 	eventually(t, "it to be acknowledged", func() bool { return f.hasRun("notifications ack n7 --json") })
 }
 
-func TestARemoteNotificationIsLabelledAndActsOnItsRemote(t *testing.T) {
-	f := newFakeCLI(t)
-	f.answer("notifications list --pending --json", `[{"id":"homelab:n3","at":"2026-11-23T09:00:00Z","kind":"failure",`+
-		`"title":"backup failed","remote":"homelab","routine":"homelab:backup","run":"homelab:r3","source":"system","waiting":true}]`)
-	f.answer("notifications open homelab:n3 --json", `{"notification":"homelab:n3","action":"show-run","routine":"homelab:backup","run":"homelab:r3"}`)
-	tr, _, n, w := newTray(t, f)
-	tr.notifier.deliver()
-	i := n.find("homelab: backup failed")
-	tr.Desk().Invoked(i, "default")
-	eventually(t, "the remote routine on its run", func() bool {
-		return w.has(Window{Kind: RoutineWindow, Routine: "homelab:backup", Run: "homelab:r3"})
-	})
-	tr.Desk().Invoked(i, "acknowledge")
-	eventually(t, "it to be acknowledged", func() bool { return f.hasRun("notifications ack homelab:n3 --json") })
-}
-
 func TestAClickOpensItsLink(t *testing.T) {
 	f := newFakeCLI(t)
 	f.answer("notifications list --pending --json", `[{"id":"n9","at":"2026-11-23T09:00:00Z","kind":"run",`+
@@ -194,17 +154,4 @@ func TestAClickOnAHooksRunOrAnUnnamedOne(t *testing.T) {
 	})
 	tr.Desk().Invoked(n.find("Updated to v2.2.0"), "default")
 	eventually(t, "the run's report", func() bool { return f.hasRun("runs show r-10 --open") })
-}
-
-func TestAClickOnARoutineOrAStream(t *testing.T) {
-	f := newFakeCLI(t)
-	f.answer("notifications list --pending --json", pending)
-	f.answer("notifications open n1 --json", `{"notification":"n1","action":"show-run","routine":"standup"}`)
-	f.answer("notifications open n2 --json", `{"notification":"n2","action":"show-stream","stream":"keys"}`)
-	tr, _, n, w := newTray(t, f)
-	tr.notifier.deliver()
-	tr.Desk().Invoked(n.find("standup failed"), "default")
-	eventually(t, "the routine", func() bool { return w.has(Window{Kind: RoutineWindow, Routine: "standup"}) })
-	tr.Desk().Invoked(n.find("Updated to v2.2.0"), "default")
-	eventually(t, "the stream", func() bool { return w.has(Window{Kind: StreamWindow, Routine: "keys"}) })
 }

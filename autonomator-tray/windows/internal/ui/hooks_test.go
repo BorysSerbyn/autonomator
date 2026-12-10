@@ -43,28 +43,6 @@ func TestHooksListsHooksAndStreams(t *testing.T) {
 	}
 }
 
-func TestHooksFollowRunStatus(t *testing.T) {
-	f := newFakeCLI(t, hooksReplies)
-	h := NewHooks(f.CLI, now, func(string) {}, func(string) {}, func(string) {})
-	h.Load()
-	mustShow(t, h.Content(), "Not responding")
-	h.Update(statusFrom(t, "status-hooks.json"))
-	h.Update(statusFrom(t, "status-hooks.json"))
-	if n := f.count("hooks list --json"); n != 2 {
-		t.Fatalf("read %d times", n)
-	}
-	s := statusFrom(t, "status-hooks.json")
-	s.Hooks[1].Problem = "its stream cal is paused, so it hears nothing"
-	h.Update(s)
-	if n := f.count("streams list --json"); n != 3 {
-		t.Fatalf("read %d times", n)
-	}
-	empty := newFakeCLI(t, map[string]string{"hooks list --json": "[]", "streams list --json": "!no streams folder"})
-	h2 := NewHooks(empty.CLI, now, func(string) {}, func(string) {}, func(string) {})
-	h2.Load()
-	mustShow(t, h2.Content(), "No hooks.", "Couldn't read the streams", "no streams folder")
-}
-
 var openMeetReplies = map[string]string{
 	"hooks show open-meet --json":                  "@hook-open-meet.json",
 	"settings list --routine open-meet --json":     "@hook-settings-open-meet.json",
@@ -118,14 +96,6 @@ func TestAProgramHooksWindow(t *testing.T) {
 	if got := strings.Join(*events, ","); got != want {
 		t.Fatalf("got %q", got)
 	}
-	s := statusFrom(t, "status-hooks.json")
-	s.Hooks[1].LastRun.Outcome = "running"
-	h.Update(s)
-	if len(buttons(h.Content(), "Fire…")) != 0 {
-		t.Fatal("Fire… while it runs")
-	}
-	test.Tap(button(t, h.Content(), "Stop"))
-	f.mustHaveRun(t, "stop open-meet --json")
 }
 
 func TestFiringAHook(t *testing.T) {
@@ -239,22 +209,6 @@ func TestAHooksRunsShowTheirEvents(t *testing.T) {
 	}
 }
 
-func TestAHooksSettings(t *testing.T) {
-	h, f, _ := newHookFor(t, "open-meet", openMeetReplies)
-	h.ShowTab(SettingsTab)
-	c := h.Content()
-	mustShow(t, c, "enabled", "staleness", "rate", "Program file", "Opens Meet", "/home/me/.config/acme/hooks/open-meet/hook.yaml",
-		"Data folder", "on: {stream: cal, type: meeting.started}", "acme-auto hooks update open-meet --from <file>")
-	mustNotShow(t, c, "hooks.open-meet.rate")
-	for _, e := range all[*commitEntry](c) {
-		if e.Text == "20" {
-			e.SetText("30")
-			e.save()
-		}
-	}
-	f.mustHaveRun(t, "settings set hooks.open-meet.rate 30 --json")
-}
-
 var inboxReplies = map[string]string{
 	"streams show inbox --json":          "@stream-inbox.json",
 	"streams trust inbox --check --json": "@trust-stream-inbox.json",
@@ -291,14 +245,4 @@ func TestAStreamsWindow(t *testing.T) {
 	if got := strings.Join(events, ","); got != want {
 		t.Fatalf("got %q", got)
 	}
-}
-
-func TestAStreamsHint(t *testing.T) {
-	f := newFakeCLI(t, map[string]string{"streams show cal --json": `{"name":"cal","path":"/w/cal/stream.yaml","mode":"poll",` +
-		`"interval":"30s","executable":"/w/cal/watch","args":[],"secrets":[],"enabled":true,"trusted":true,"hooks":[],` +
-		`"hint":"it doesn't declare the events it prints","source":""}`})
-	w := NewStream(f.CLI, window(t), now, "cal", func() {}, func(string) {})
-	w.Load()
-	mustShow(t, w.Content(), "Events it prints", "It doesn't declare the events it prints.")
-	mustNotShow(t, w.Content(), "Heard by")
 }

@@ -8,4 +8,10 @@ func FakeSleep(t interface{ Cleanup(func()) }) {
 	t.Cleanup(func() { slept = orig })
 }
 
+func FastPolls(t interface{ Cleanup(func()) }) {
+	turn, stop := turnPoll, stopPoll
+	turnPoll, stopPoll = time.Millisecond, time.Millisecond
+	t.Cleanup(func() { turnPoll, stopPoll = turn, stop })
+}
+
 func (a *App) NotifyTurnedRed(now time.Time) { notifyTurnedRed(a, now) }

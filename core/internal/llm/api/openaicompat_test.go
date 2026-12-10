@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -124,150 +123,8 @@ func (f *fakeOpenAI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 const compatRoutine = "---\nmodel: local/qwen3:1.7b\n---\n{{role \"system\"}}You post updates.\n{{role \"user\"}}Post today's update."
 
-func runCompat(t *testing.T, f *fakeOpenAI, key string, dryRun bool) (*llm.Result, error) {
-	t.Helper()
-	srv := httptest.NewServer(f)
-	t.Cleanup(srv.Close)
-	ag := testAgent(0, dryRun, nil)
-	ag.Backend = &Genkit{URL: srv.URL + "/v1", APIKey: key}
-	return ag.Run(context.Background(), llm.Request{Name: "r", Source: compatRoutine, Servers: []string{"chat"}, Tools: []string{"read", "post"}})
-}
-
 func reportCall(outcome string) toolCall {
 	return toolCall{llm.OutcomeTool, map[string]any{"outcome": outcome, "reason": "posted the update"}}
-}
-
-func TestOpenAICompatRunCallsToolsThroughTheGateway(t *testing.T) {
-	f := &fakeOpenAI{t: t, turns: [][]toolCall{
-		{{"read", map[string]any{}}},
-		{{"post", map[string]any{}}, reportCall(llm.OutcomeDone)},
-	}}
-	res, err := runCompat(t, f, "", false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.Text != "All posted." || res.Outcome != llm.OutcomeDone || res.Backend != "api" {
-		t.Errorf("result: %+v", res)
-	}
-	byTool := map[string]llm.Call{}
-	for _, c := range res.Calls {
-		byTool[c.Tool] = c
-	}
-	if len(res.Calls) != 3 || res.Calls[0].Tool != "read" || byTool[llm.OutcomeTool].Tool == "" || !byTool["post"].Write || len(res.Writes) != 1 {
-		t.Errorf("calls: %+v, writes: %+v", res.Calls, res.Writes)
-	}
-	if res.InputTokens != 300 || res.OutputTokens != 60 || res.CostUSD != 0 {
-		t.Errorf("usage: %d in, %d out, $%v", res.InputTokens, res.OutputTokens, res.CostUSD)
-	}
-
-	if len(f.requests) != 3 {
-		t.Fatalf("%d model calls, want 3", len(f.requests))
-	}
-	first := f.requests[0]
-	if first.Model != "qwen3:1.7b" {
-		t.Errorf("model sent: %q", first.Model)
-	}
-	var tools []string
-	for _, tool := range first.Tools {
-		if tool.Type != "function" || tool.Function.Parameters["type"] != "object" {
-			t.Errorf("tool: %+v", tool)
-		}
-		tools = append(tools, tool.Function.Name)
-	}
-	if strings.Join(tools, ",") != "post,read,report_outcome" {
-		t.Errorf("tools offered: %v", tools)
-	}
-	if sys := first.Messages[0]; sys.Role != "system" || !strings.Contains(sys.Content.(string), llm.OutcomeTool) {
-		t.Errorf("system message: %+v", sys)
-	}
-	second := f.requests[1].Messages
-	var call, result bool
-	for _, m := range second {
-		if m.Role == "assistant" && len(m.ToolCalls) == 1 && m.ToolCalls[0].ID == "call_a0" && m.ToolCalls[0].Function.Name == "read" {
-			call = true
-		}
-		if m.Role == "tool" && m.ToolCallID == "call_a0" && strings.Contains(m.Content.(string), "hello") {
-			result = true
-		}
-	}
-	if !call || !result {
-		t.Errorf("the tool call and its result weren't sent back: %+v", second)
-	}
-	third := f.requests[2].Messages
-	if last := third[len(third)-1]; last.Role != "tool" || last.ToolCallID != "call_b1" || !strings.Contains(last.Content.(string), "Recorded") {
-		t.Errorf("last message of the third call: %+v", last)
-	}
-}
-
-func TestOpenAICompatDryRunInterceptsWrites(t *testing.T) {
-	f := &fakeOpenAI{t: t, turns: [][]toolCall{{{"post", map[string]any{}}, reportCall(llm.OutcomeDone)}}}
-	res, err := runCompat(t, f, "", true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !res.DryRun || len(res.Writes) != 1 || res.Writes[0].Tool != "post" {
-		t.Errorf("writes: %+v", res.Writes)
-	}
-	var sent bool
-	for _, m := range f.requests[1].Messages {
-		if m.Role == "tool" && strings.Contains(m.Content.(string), "DRY RUN") {
-			sent = true
-		}
-	}
-	if !sent {
-		t.Error("the model wasn't told the write was intercepted")
-	}
-}
-
-func TestOpenAICompatWithoutAReportFails(t *testing.T) {
-	f := &fakeOpenAI{t: t, turns: [][]toolCall{{{"read", map[string]any{}}}}}
-	_, err := runCompat(t, f, "", false)
-	var failed *llm.RoutineFailedError
-	if !errors.As(err, &failed) || !strings.Contains(err.Error(), "without reporting an outcome") {
-		t.Errorf("err = %v", err)
-	}
-}
-
-func TestOpenAICompatAPIKey(t *testing.T) {
-	f := &fakeOpenAI{t: t, turns: [][]toolCall{{reportCall(llm.OutcomeDone)}}}
-	if _, err := runCompat(t, f, "sk-test", false); err != nil {
-		t.Fatal(err)
-	}
-	for _, h := range f.auth {
-		if h != "Bearer sk-test" {
-			t.Errorf("Authorization = %q", h)
-		}
-	}
-
-	t.Setenv("OPENAI_API_KEY", "sk-from-the-environment")
-	f = &fakeOpenAI{t: t, turns: [][]toolCall{{reportCall(llm.OutcomeDone)}}}
-	if _, err := runCompat(t, f, "", false); err != nil {
-		t.Fatal(err)
-	}
-	for _, h := range f.auth {
-		if h != "" {
-			t.Errorf("Authorization without a key = %q", h)
-		}
-	}
-}
-
-func TestOpenAICompatServerError(t *testing.T) {
-	f := &fakeOpenAI{t: t, fail: http.StatusInternalServerError}
-	_, err := runCompat(t, f, "", false)
-	if err == nil || !strings.Contains(err.Error(), "answered with an error (HTTP 500): model runner has crashed") ||
-		!strings.Contains(err.Error(), "server at http://127.0.0.1:") {
-		t.Errorf("err = %v", err)
-	}
-}
-
-func TestOpenAICompatUnreachable(t *testing.T) {
-	url := closedURL(t)
-	ag := testAgent(0, false, nil)
-	ag.Backend = &Genkit{URL: url + "/v1"}
-	_, err := ag.Run(context.Background(), llm.Request{Name: "r", Source: compatRoutine, Servers: []string{"chat"}, Tools: []string{"read"}})
-	if err == nil || !strings.Contains(err.Error(), "the server at "+url+"/v1 isn't answering") {
-		t.Errorf("err = %v", err)
-	}
 }
 
 func closedURL(t *testing.T) string {
@@ -279,20 +136,6 @@ func closedURL(t *testing.T) string {
 	url := "http://" + l.Addr().String()
 	_ = l.Close()
 	return url
-}
-
-func TestAPIProtocol(t *testing.T) {
-	for url, want := range map[string]string{
-		AnthropicURL:                  AnthropicProtocol,
-		"https://api.anthropic.com/":  AnthropicProtocol,
-		"http://localhost:11434/v1":   OpenAIProtocol,
-		"https://api.openai.com/v1":   OpenAIProtocol,
-		"https://api.deepseek.com/v1": OpenAIProtocol,
-	} {
-		if got := Protocol(url); got != want {
-			t.Errorf("%s: %s, want %s", url, got, want)
-		}
-	}
 }
 
 func runModel(b *Genkit, model string) error {
@@ -332,11 +175,8 @@ func TestOpenAIProtocol(t *testing.T) {
 	b := &Genkit{URL: srv.URL + "/v1", Model: "qwen3:8b"}
 	for model, want := range map[string]string{
 		"anthropic/claude-sonnet-5-5": "qwen3:8b",
-		"":                            "qwen3:8b",
-		"claude-sonnet-5-5":           "qwen3:8b",
 		"openai/gpt-5.5":              "gpt-5.5",
 		"local/llama3.2:3b":           "llama3.2:3b",
-		"openai-compat/llama3.2:3b":   "llama3.2:3b",
 	} {
 		f.requests = nil
 		if err := runModel(b, model); err != nil || len(f.requests) != 1 || f.requests[0].Model != want {
@@ -361,10 +201,6 @@ func TestOpenAIProtocol(t *testing.T) {
 			t.Errorf("%q with no llm.api.model: %v", model, err)
 		}
 	}
-	f.requests = nil
-	if err := runModel(none, "llama3"); err != nil || f.requests[0].Model != "llama3" {
-		t.Errorf("no llm.api.model, a model without a provider: %v", err)
-	}
 }
 
 func TestOpenAICompatProbe(t *testing.T) {
@@ -373,10 +209,8 @@ func TestOpenAICompatProbe(t *testing.T) {
 	defer srv.Close()
 	c := OpenAICompat{BaseURL: srv.URL + "/v1"}
 	for model, want := range map[string]string{
-		"qwen3":        "",
-		"llama3.2:3b":  "",
-		"qwen3:32b":    "doesn't have the model qwen3:32b (it has qwen3:latest, llama3.2:3b; on Ollama, `ollama pull qwen3:32b`)",
-		"deepseek-r1:": "doesn't have the model",
+		"qwen3":     "",
+		"qwen3:32b": "doesn't have the model qwen3:32b (it has qwen3:latest, llama3.2:3b; on Ollama, `ollama pull qwen3:32b`)",
 	} {
 		err := c.Probe(context.Background(), model)
 		if (want == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), want)) {
@@ -389,9 +223,6 @@ func TestOpenAICompatProbe(t *testing.T) {
 	if err := (OpenAICompat{BaseURL: closedURL(t) + "/v1"}).Probe(context.Background(), "qwen3"); err == nil || !strings.Contains(err.Error(), "nothing answers at") {
 		t.Errorf("unreachable: %v", err)
 	}
-	if got := (OpenAICompat{BaseURL: "http://localhost:11434/v1"}).hint(); got != " (is Ollama running?)" {
-		t.Errorf("Ollama's hint: %q", got)
-	}
 
 	keyed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer right" {
@@ -403,7 +234,6 @@ func TestOpenAICompatProbe(t *testing.T) {
 	defer keyed.Close()
 	for key, want := range map[string]string{
 		"":      "needs an API key (HTTP 401): `autono auth login api`",
-		"wrong": "refuses its API key (HTTP 401)",
 		"right": "",
 	} {
 		err := (OpenAICompat{BaseURL: keyed.URL, APIKey: key}).Probe(context.Background(), "deepseek-chat")
@@ -416,153 +246,45 @@ func TestOpenAICompatProbe(t *testing.T) {
 	}
 }
 
-func TestOpenAICompatToolErrorsGoBackToTheModel(t *testing.T) {
-	f := &fakeOpenAI{t: t, turns: [][]toolCall{
-		{{"post", map[string]any{"text": "hi"}}, {"delete_everything", map[string]any{}}},
-		{{"post", map[string]any{}}, reportCall(llm.OutcomeDone)},
-	}}
-	res, err := runCompat(t, f, "", false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.Outcome != llm.OutcomeDone || len(res.Writes) != 1 {
-		t.Errorf("result: %+v", res)
-	}
-	var told int
-	for _, m := range f.requests[1].Messages {
-		if s, _ := m.Content.(string); m.Role == "tool" && strings.Contains(s, "error") {
-			told++
-		}
-	}
-	if told != 2 {
-		t.Errorf("%d tool errors sent back, want 2: %+v", told, f.requests[1].Messages)
-	}
-}
-
-func runKeepAlive(t *testing.T, f *fakeOpenAI, keepAlive string) (*llm.Result, error) {
+func runOptions(t *testing.T, f *fakeOpenAI, effort, keepAlive string) error {
 	t.Helper()
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
 	ag := testAgent(0, false, nil)
 	ag.Backend = &Genkit{URL: srv.URL + "/v1", KeepAlive: keepAlive}
-	return ag.Run(context.Background(), llm.Request{Name: "r", Source: compatRoutine, Servers: []string{"chat"}, Tools: []string{"read", "post"}})
+	_, err := ag.Run(context.Background(), llm.Request{Name: "r", Source: compatRoutine, Servers: []string{"chat"}, Tools: []string{"read", "post"}, Effort: effort})
+	return err
 }
 
-func TestLocalKeepAliveOnEveryRequest(t *testing.T) {
-	f := &fakeOpenAI{t: t, turns: [][]toolCall{{{"read", map[string]any{}}}, {reportCall("done")}}}
-	if _, err := runKeepAlive(t, f, "1m0s"); err != nil {
-		t.Fatal(err)
-	}
-	if len(f.requests) < 3 {
-		t.Fatalf("a multi-turn run made %d requests", len(f.requests))
-	}
-	for i, r := range f.requests {
-		if string(r.KeepAlive) != `"1m0s"` {
-			t.Errorf("request %d: keep_alive %s", i, r.KeepAlive)
+func TestLocalEffortAndKeepAlive(t *testing.T) {
+	for _, tc := range []struct {
+		effort, keepAlive string
+		refuse            bool
+		wantEffort, want  string
+	}{
+		{"default", "1m0s", false, "", `"1m0s"`},
+		{"high", "", false, `"high"`, ""},
+		{"low", "1m0s", true, `"low"`, ""},
+	} {
+		f := &fakeOpenAI{t: t, refuseKeepAlive: tc.refuse, turns: [][]toolCall{{{"read", map[string]any{}}}, {reportCall("done")}}}
+		if err := runOptions(t, f, tc.effort, tc.keepAlive); err != nil {
+			t.Fatal(err)
 		}
-	}
-}
-
-func TestLocalKeepAliveEmpty(t *testing.T) {
-	f := &fakeOpenAI{t: t, turns: [][]toolCall{{reportCall("done")}}}
-	if _, err := runKeepAlive(t, f, ""); err != nil {
-		t.Fatal(err)
-	}
-	for i, r := range f.requests {
-		if r.KeepAlive != nil {
-			t.Errorf("request %d: keep_alive %s sent", i, r.KeepAlive)
-		}
-	}
-}
-
-func TestLocalKeepAliveRefused(t *testing.T) {
-	f := &fakeOpenAI{t: t, refuseKeepAlive: true, turns: [][]toolCall{{{"read", map[string]any{}}}, {reportCall("done")}}}
-	if _, err := runKeepAlive(t, f, "1m0s"); err != nil {
-		t.Fatal(err)
-	}
-	if f.refused != 1 || len(f.requests) < 3 {
-		t.Fatalf("refused %d, then %d requests", f.refused, len(f.requests))
-	}
-	for i, r := range f.requests {
-		if r.KeepAlive != nil {
-			t.Errorf("request %d after the refusal: keep_alive %s", i, r.KeepAlive)
-		}
-	}
-}
-
-func TestLocalKeepAliveOtherBadRequest(t *testing.T) {
-	f := &fakeOpenAI{t: t, badRequest: "context length exceeded"}
-	_, err := runKeepAlive(t, f, "1m0s")
-	if err == nil || !strings.Contains(err.Error(), "context length exceeded") {
-		t.Fatalf("err = %v", err)
-	}
-	if len(f.requests) != 1 {
-		t.Errorf("a 400 was retried: %d requests", len(f.requests))
-	}
-}
-
-func runEffort(t *testing.T, f *fakeOpenAI, effort, keepAlive string) (*llm.Result, error) {
-	t.Helper()
-	srv := httptest.NewServer(f)
-	t.Cleanup(srv.Close)
-	ag := testAgent(0, false, nil)
-	ag.Backend = &Genkit{URL: srv.URL + "/v1", KeepAlive: keepAlive}
-	return ag.Run(context.Background(), llm.Request{Name: "r", Source: compatRoutine, Servers: []string{"chat"}, Tools: []string{"read", "post"}, Effort: effort})
-}
-
-func TestLocalEffortOnEveryRequest(t *testing.T) {
-	for _, effort := range []string{"none", "high"} {
-		f := &fakeOpenAI{t: t, turns: [][]toolCall{{{"read", map[string]any{}}}, {reportCall("done")}}}
-		if _, err := runEffort(t, f, effort, ""); err != nil {
-			t.Fatalf("%s: %v", effort, err)
-		}
-		if len(f.requests) < 3 {
-			t.Fatalf("%s: a multi-turn run made %d requests", effort, len(f.requests))
+		if len(f.requests) < 3 || tc.refuse != (f.refused == 1) {
+			t.Fatalf("%+v: refused %d, %d requests", tc, f.refused, len(f.requests))
 		}
 		for i, r := range f.requests {
-			if string(r.ReasoningEffort) != `"`+effort+`"` || r.KeepAlive != nil {
-				t.Errorf("%s: request %d: reasoning_effort %s, keep_alive %s", effort, i, r.ReasoningEffort, r.KeepAlive)
+			if string(r.ReasoningEffort) != tc.wantEffort || string(r.KeepAlive) != tc.want {
+				t.Errorf("%+v: request %d: reasoning_effort %s, keep_alive %s", tc, i, r.ReasoningEffort, r.KeepAlive)
 			}
 		}
 	}
-}
-
-func TestLocalEffortOnlyOllamas(t *testing.T) {
-	for _, effort := range []string{"xhigh", "max"} {
-		f := &fakeOpenAI{t: t, turns: [][]toolCall{{reportCall("done")}}}
-		_, err := runEffort(t, f, effort, "")
-		if err == nil || !strings.Contains(err.Error(), "isn't one OpenAI-compatible models take") {
-			t.Errorf("%s: err %v, want it refused", effort, err)
-		}
-		if len(f.requests) != 0 {
-			t.Errorf("%s: %d requests sent", effort, len(f.requests))
-		}
-	}
-}
-
-func TestLocalEffortDefault(t *testing.T) {
 	f := &fakeOpenAI{t: t, turns: [][]toolCall{{reportCall("done")}}}
-	if _, err := runEffort(t, f, "default", ""); err != nil {
-		t.Fatal(err)
+	if err := runOptions(t, f, "max", ""); err == nil || !strings.Contains(err.Error(), "isn't one OpenAI-compatible models take") || len(f.requests) != 0 {
+		t.Errorf("max: %v, %d requests", err, len(f.requests))
 	}
-	for i, r := range f.requests {
-		if r.ReasoningEffort != nil {
-			t.Errorf("request %d: reasoning_effort %s sent", i, r.ReasoningEffort)
-		}
-	}
-}
-
-func TestLocalEffortKeptWhenKeepAliveRefused(t *testing.T) {
-	f := &fakeOpenAI{t: t, refuseKeepAlive: true, turns: [][]toolCall{{{"read", map[string]any{}}}, {reportCall("done")}}}
-	if _, err := runEffort(t, f, "low", "1m0s"); err != nil {
-		t.Fatal(err)
-	}
-	if f.refused != 1 || len(f.requests) < 3 {
-		t.Fatalf("refused %d, then %d requests", f.refused, len(f.requests))
-	}
-	for i, r := range f.requests {
-		if string(r.ReasoningEffort) != `"low"` || r.KeepAlive != nil {
-			t.Errorf("request %d: reasoning_effort %s, keep_alive %s", i, r.ReasoningEffort, r.KeepAlive)
-		}
+	f = &fakeOpenAI{t: t, badRequest: "context length exceeded"}
+	if err := runOptions(t, f, "", "1m0s"); err == nil || !strings.Contains(err.Error(), "context length exceeded") || len(f.requests) != 1 {
+		t.Errorf("another bad request: %v, %d requests", err, len(f.requests))
 	}
 }

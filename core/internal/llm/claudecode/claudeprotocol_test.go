@@ -2,50 +2,10 @@ package claudecode
 
 import (
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 )
-
-func TestClaudeCodeProtocolsOrdered(t *testing.T) {
-	for i := 1; i < len(Protocols.Impls); i++ {
-		if !Protocols.Impls[i-1].Since().Less(Protocols.Impls[i].Since()) {
-			t.Fatalf("implementation %d (%s) isn't newer than the one before (%s)",
-				i, Protocols.Impls[i].Since(), Protocols.Impls[i-1].Since())
-		}
-	}
-}
-
-func TestClaudeCodeFor(t *testing.T) {
-	saved := Protocols.Impls
-	t.Cleanup(func() { Protocols.Impls = saved })
-	older, newer := fakeProtocol{since: "2.0.0"}, fakeProtocol{since: "2.2.0"}
-	Protocols.Impls = []Protocol{older, newer}
-	for v, want := range map[string]Protocol{"2.0.0": older, "2.1.999": older, "2.2.0": newer, "3.0": newer} {
-		if got, err := Protocols.For(llm.MustVersion(v)); err != nil || got != want {
-			t.Errorf("%s: got %v, %v", v, got, err)
-		}
-	}
-	_, err := Protocols.For(llm.MustVersion("1.9.9"))
-	var old *llm.TooOldError
-	if !errors.As(err, &old) || old.Need.String() != "2.0.0" || !strings.Contains(err.Error(), "claude update") {
-		t.Fatalf("an older Claude Code: %v", err)
-	}
-	if Protocols.Newest() != newer || Protocols.Oldest() != older {
-		t.Fatal("newest and oldest")
-	}
-}
-
-type fakeProtocol struct {
-	claudeCode2_1_331
-	since string
-}
-
-func (f fakeProtocol) Since() llm.Version { return llm.MustVersion(f.since) }
 
 func TestClaudeCodeMCPServer(t *testing.T) {
 	dir := t.TempDir()

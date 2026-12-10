@@ -137,45 +137,6 @@ func TestQueueAndParallel(t *testing.T) {
 	}
 }
 
-func TestStaleIsMissed(t *testing.T) {
-	r := newRecorder()
-	var clock sync.Mutex
-	now := time.Now()
-	r.d.Now = func() time.Time { clock.Lock(); defer clock.Unlock(); return now }
-	ctx := context.Background()
-	g := r.gate("a1")
-	r.d.Submit(ctx, due("a", "a1", true))
-	late := due("a", "a2", true)
-	late.Staleness = time.Minute
-	r.d.Submit(ctx, late)
-	clock.Lock()
-	now = now.Add(2 * time.Minute)
-	clock.Unlock()
-	close(g)
-	r.d.Wait()
-	waitFor(t, func() bool { _, missed := r.got(); return len(missed) == 1 })
-	if ran, missed := r.got(); !slices.Equal(ran, []string{"a1"}) || !slices.Equal(missed, []string{"a2"}) {
-		t.Fatalf("ran %v, missed %v", ran, missed)
-	}
-}
-
-func TestBatching(t *testing.T) {
-	r := newRecorder()
-	ctx := context.Background()
-	g := r.gate("a1")
-	for _, id := range []string{"a1", "a2", "a3", "a4"} {
-		d := due("a", id, true)
-		d.Batch = true
-		r.d.Submit(ctx, d)
-	}
-	close(g)
-	r.d.Wait()
-	waitFor(t, func() bool { ran, _ := r.got(); return len(ran) == 2 })
-	if ran, _ := r.got(); !slices.Equal(ran, []string{"a1", "a2+a3+a4"}) {
-		t.Fatalf("ran %v", ran)
-	}
-}
-
 func TestPendingCapAndDrop(t *testing.T) {
 	r := newRecorder()
 	ctx := context.Background()

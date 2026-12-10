@@ -121,8 +121,6 @@ func (s State) Place() Place {
 	return s.history[s.at]
 }
 
-func (s State) History() []Place { return slices.Clone(s.history) }
-
 func (s State) Section() tray.WindowKind { return s.Place().Section }
 
 func (s State) Path() []Destination { return slices.Clone(s.Place().Path) }
@@ -132,20 +130,6 @@ func (s State) Shown() Destination { return s.Place().Shown() }
 func (s State) CanGoBack() bool { return s.at > 0 }
 
 func (s State) CanGoForward() bool { return s.at < len(s.history)-1 }
-
-func (s State) BackTitle() string {
-	if !s.CanGoBack() {
-		return ""
-	}
-	return s.history[s.at-1].Shown().Title()
-}
-
-func (s State) ForwardTitle() string {
-	if !s.CanGoForward() {
-		return ""
-	}
-	return s.history[s.at+1].Shown().Title()
-}
 
 func (s State) Open() []Destination {
 	p := s.Place()

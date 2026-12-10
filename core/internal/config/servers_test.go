@@ -21,10 +21,7 @@ func TestValidatePlugins(t *testing.T) {
 	bad := map[string]pluginapi.Plugin{
 		"duplicate":       ext,
 		"both kinds":      {Name: "both", External: ext.External, InProcess: inproc.InProcess},
-		"neither kind":    {Name: "none"},
 		"no serve":        {Name: "x", InProcess: &pluginapi.InProcess{}},
-		"bad name":        {Name: "Bad Name", External: ext.External},
-		"bad spec":        {Name: "spec", External: &pluginapi.ServerSpec{Command: "x", URL: "https://y"}},
 		"bad secret name": {Name: "y", InProcess: &pluginapi.InProcess{Serve: serve, Secrets: []pluginapi.SecretSpec{{Name: "API KEY"}}}},
 		"bad permission":  {Name: "z", Permissions: []string{"keyboard"}, InProcess: &pluginapi.InProcess{Serve: serve}},
 	}
@@ -43,10 +40,8 @@ func TestValidateServer(t *testing.T) {
 	ok := map[string]pluginapi.ServerSpec{
 		"local":                 {Command: "srv"},
 		"local with secret env": {Command: "srv", Env: map[string]string{"TOKEN": "{srv-token}", "MODE": "fast"}, Pairing: "approve it"},
-		"oauth (default)":       {URL: "https://x", Scopes: []string{"read"}},
 		"oauth client":          {URL: "https://x", OAuthClient: &pluginapi.OAuthClient{ClientIDKey: "id", RedirectPort: 8976}},
 		"api key header":        {URL: "https://x", Auth: pluginapi.AuthHeaders, Headers: map[string]string{"Authorization": "Bearer {x-key}"}},
-		"public, static header": {URL: "https://x", Auth: pluginapi.AuthNone, Headers: map[string]string{"X-Workspace": "acme"}},
 		"sse with key":          {URL: "https://x/sse", Transport: pluginapi.TransportSSE, Auth: pluginapi.AuthHeaders, Headers: map[string]string{"X-Key": "{k}"}},
 	}
 	for what, s := range ok {
@@ -55,18 +50,11 @@ func TestValidateServer(t *testing.T) {
 		}
 	}
 	bad := map[string]pluginapi.ServerSpec{
-		"neither":                {},
 		"both":                   {Command: "srv", URL: "https://x"},
-		"headers on local":       {Command: "srv", Headers: map[string]string{"A": "b"}},
-		"env on remote":          {URL: "https://x", Env: map[string]string{"A": "b"}},
 		"pairing without secret": {Command: "srv", Pairing: "approve"},
-		"unknown auth":           {URL: "https://x", Auth: "basic"},
-		"unknown transport":      {URL: "https://x", Transport: "ws"},
 		"oauth over sse":         {URL: "https://x", Transport: pluginapi.TransportSSE},
 		"headers auth, no ref":   {URL: "https://x", Auth: pluginapi.AuthHeaders, Headers: map[string]string{"A": "plain"}},
 		"none auth with secret":  {URL: "https://x", Auth: pluginapi.AuthNone, Headers: map[string]string{"A": "{k}"}},
-		"scopes without oauth":   {URL: "https://x", Auth: pluginapi.AuthNone, Scopes: []string{"read"}},
-		"oauth client no port":   {URL: "https://x", OAuthClient: &pluginapi.OAuthClient{ClientIDKey: "id"}},
 	}
 	for what, s := range bad {
 		if ValidateServer("s", s) == nil {

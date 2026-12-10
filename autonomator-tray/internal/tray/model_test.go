@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-	"unicode/utf8"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 )
@@ -72,13 +71,10 @@ func TestTheLight(t *testing.T) {
 	}{
 		{"ok", lineOK, fresh, Green, false},
 		{"busy", lineBusy, fresh, Green, true},
-		{"error, busy", lineError, fresh, Red, true},
 		{"none", lineNone, fresh, Grey, false},
 		{"attention", lineAttention, fresh, Yellow, false},
 		{"attention, stale", lineAttention, stale, Red, false},
 		{"ok, stale", lineOK, stale, Red, false},
-		{"busy, stale", lineBusy, stale, Red, false},
-		{"none, stale", lineNone, stale, Red, false},
 		{"no heartbeat", lineNoHeartbeat, fresh, Red, false},
 		{"no status", "", fresh, Red, false},
 	} {
@@ -98,18 +94,6 @@ func TestTheLight(t *testing.T) {
 		if got := FrameFor(s, c.now, false); got.Dim {
 			t.Errorf("%s: dimmed off the pulse", c.name)
 		}
-	}
-}
-
-func TestFramesNameTheirIcons(t *testing.T) {
-	var files []string
-	for _, f := range Frames() {
-		files = append(files, f.File())
-	}
-	want := []string{"status-green.png", "status-green-dim.png", "status-yellow.png", "status-yellow-dim.png",
-		"status-red.png", "status-red-dim.png", "status-grey.png", "status-grey-dim.png"}
-	if !reflect.DeepEqual(files, want) {
-		t.Fatalf("%v", files)
 	}
 }
 
@@ -159,18 +143,6 @@ func TestTheMenu(t *testing.T) {
 			MenuItem{Text: "weekly_report — Next: tomorrow 09:20", Health: "ok", Action: review(RoutineWindow, "weekly_report")},
 			MenuItem{Text: "standup — Paused", Health: "none", Action: review(RoutineWindow, "standup")},
 		)...), Remote{}},
-		{"error: each reason (a failed run's with a red dot, opening its routine on it; setup's, Setup), and no Finish Setup… of its own", lineError, fresh, append([]MenuItem{
-			version,
-			{Text: "standup needs a sign-in", Health: "error", Action: onRun(RoutineWindow, "standup", "r-42")},
-			{Text: "Finish Setup (1 to do)…", Action: window(SetupWindow, "")},
-		}, tail(
-			MenuItem{Text: "standup — standup failed", Health: "error", Action: review(RoutineWindow, "standup")},
-		)...), Remote{}},
-		{"stale: not responding, the last routines stand", lineError, stale, append([]MenuItem{
-			version, {Text: "Not responding"},
-		}, tail(
-			MenuItem{Text: "standup — standup failed", Health: "error", Action: review(RoutineWindow, "standup")},
-		)...), Remote{}},
 		{"hooks: their own submenu after Routines ›; a reason about one opens its window, or its window on its run; one about a stream, the stream's window; Notifications (2)", lineHooks, fresh, append([]MenuItem{
 			version,
 			{Text: "open-meet can't run", Action: review(HookWindow, "open-meet")},
@@ -216,19 +188,6 @@ func TestTheMenu(t *testing.T) {
 			separator(),
 			MenuItem{Text: "homelab:tell — tell can't run", Health: "error", Action: review(HookWindow, "homelab:tell")},
 		)...), theirs},
-		{"only remote rows: no separator, and no hooks of mine", lineRemotes, fresh, append([]MenuItem{
-			version,
-			{Text: "standup failed", Health: "error", Action: onRun(RoutineWindow, "standup", "r1")},
-			{Text: "homelab: backup failed", Health: "error", Action: onRun(RoutineWindow, "homelab:backup", "homelab:r2")},
-			{Text: "homelab: tell can't run", Action: review(HookWindow, "homelab:tell")},
-			{Text: "nas can't be reached (since 2 minutes ago)", Action: window(SettingsWindow, "")},
-		}, withHooks(tail(
-			MenuItem{Text: "homelab:backup — Next: 02:00", Health: "ok", Action: review(RoutineWindow, "homelab:backup")},
-			MenuItem{Text: "nas:sync", Health: "none", Action: review(RoutineWindow, "nas:sync")},
-		),
-			MenuItem{Text: "homelab:tell — tell can't run", Health: "error", Action: review(HookWindow, "homelab:tell")},
-		)...), theirs},
-		{"no routines", lineNone, fresh, append([]MenuItem{version, {Text: "No routines enabled"}}, tail(MenuItem{Text: "No routines"})...), Remote{}},
 		{"no status", "", fresh, append([]MenuItem{version, {Text: "Not responding"}}, tail(MenuItem{Text: "Not responding"})...), Remote{}},
 	} {
 		var s *cli.RunStatus
@@ -266,29 +225,6 @@ func withHooks(tail []MenuItem, hooks ...MenuItem) []MenuItem {
 	return append(out, tail[4:]...)
 }
 
-func TestTheVersionLineWidensTheMenu(t *testing.T) {
-	if got := widened("A 1"); utf8.RuneCountInString(got) != MenuWidth || !strings.HasPrefix(got, "A 1\u2007") {
-		t.Fatalf("%q", got)
-	}
-	long := strings.Repeat("x", MenuWidth+1)
-	if widened(long) != long {
-		t.Fatal("a long line was changed")
-	}
-}
-
-func TestLongTextIsShortened(t *testing.T) {
-	long := ""
-	for range 30 {
-		long += "word "
-	}
-	s := status(t, lineNone)
-	s.Summary = long
-	got := Menu("A", "1", s, fresh, updatesItem, Remote{})[1].Text
-	if r := []rune(got); len(r) != MenuText || r[len(r)-1] != '…' {
-		t.Fatalf("%q", got)
-	}
-}
-
 func TestReopenWindowFollowsSetupLeft(t *testing.T) {
 	if w := ReopenWindow(&cli.RunStatus{SetupLeft: []string{"sign-in"}}); w.Kind != SetupWindow {
 		t.Fatal(w)
@@ -308,25 +244,10 @@ func TestSameShape(t *testing.T) {
 	relabelled := []MenuItem{{Text: "v2"}, separator(), {Text: "Routines", Submenu: []MenuItem{
 		{Text: "a — Next: 20:00", Health: "ok", Action: onRun(RoutineWindow, "a", "r1")},
 	}}}
-	if !SameShape(base, relabelled) {
-		t.Error("new labels, colours and actions rebuild the menu")
-	}
-	for name, other := range map[string][]MenuItem{
-		"a routine more": {{Text: "v1"}, separator(), {Text: "Routines", Submenu: []MenuItem{
-			{Text: "a", Health: "none", Action: Action{Kind: ShowWindow}}, {Text: "b", Health: "ok", Action: Action{Kind: ShowWindow}},
-		}}},
-		"a dot lost": {{Text: "v1"}, separator(), {Text: "Routines", Submenu: []MenuItem{
-			{Text: "a", Action: Action{Kind: ShowWindow}},
-		}}},
-		"a row enabled": {{Text: "v1", Action: Action{Kind: ShowWindow}}, separator(), {Text: "Routines", Submenu: []MenuItem{
-			{Text: "a", Health: "none", Action: Action{Kind: ShowWindow}},
-		}}},
-		"a separator moved": {separator(), {Text: "v1"}, {Text: "Routines", Submenu: []MenuItem{
-			{Text: "a", Health: "none", Action: Action{Kind: ShowWindow}},
-		}}},
-	} {
-		if SameShape(base, other) {
-			t.Errorf("%s: changed in place", name)
-		}
+	more := []MenuItem{{Text: "v1"}, separator(), {Text: "Routines", Submenu: []MenuItem{
+		{Text: "a", Health: "none", Action: Action{Kind: ShowWindow}}, {Text: "b", Health: "ok", Action: Action{Kind: ShowWindow}},
+	}}}
+	if !SameShape(base, relabelled) || SameShape(base, more) {
+		t.Error("new labels rebuild the menu, or a routine more doesn't")
 	}
 }

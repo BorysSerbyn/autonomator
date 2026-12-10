@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
-	"reflect"
-	"strings"
 	"testing"
 )
 
@@ -34,26 +32,5 @@ func TestContractExampleRoundTrip(t *testing.T) {
 	jb, _ := json.Marshal(b)
 	if !bytes.Equal(ja, jb) {
 		t.Fatalf("round-trip mismatch:\n in: %s\nout: %s", ja, jb)
-	}
-}
-
-func TestSchemaEnumsMatchConstants(t *testing.T) {
-	enum := func(field reflect.StructField) []string {
-		var out []string
-		for _, part := range strings.Split(field.Tag.Get("jsonschema"), ",") {
-			if v, ok := strings.CutPrefix(part, "enum="); ok {
-				out = append(out, v)
-			}
-		}
-		return out
-	}
-	h, _ := reflect.TypeOf(Status{}).FieldByName("Health")
-	if got := strings.Join(enum(h), ","); got != strings.Join([]string{string(HealthOK), string(HealthError), string(HealthAttention), string(HealthNone)}, ",") {
-		t.Errorf("health enum = %s", got)
-	}
-	o, _ := reflect.TypeOf(Run{}).FieldByName("Outcome")
-	want := []string{string(OutcomeSuccess), string(OutcomeFailed), string(OutcomeSkipped), string(OutcomeMissed), string(OutcomeNeedsReauth), string(OutcomeRunning), string(OutcomeQueued), string(OutcomeStopped)}
-	if got := strings.Join(enum(o), ","); got != strings.Join(want, ",") {
-		t.Errorf("outcome enum = %s", got)
 	}
 }

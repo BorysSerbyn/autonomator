@@ -183,11 +183,6 @@ func Heartbeat(path string, now time.Time, ttl time.Duration) error {
 	})
 }
 
-func health(s *Status, now time.Time) Health {
-	h, _ := assess(s, now)
-	return h
-}
-
 func overall(wrong, attention bool, enabled Health) Health {
 	switch {
 	case wrong:

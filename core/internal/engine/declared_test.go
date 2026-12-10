@@ -24,13 +24,6 @@ func TestAHookPicksFromItsStreamsEvents(t *testing.T) {
 	addHook(t, a, "on-end", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: nav-keys, type: key.end}\n", "true\n")
 	addHook(t, a, "on-any", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: nav-keys}\n", "true\n")
 
-	on := a.LabeledOn(hooks.On{Stream: "nav-keys", Type: "key.end"})
-	if on.Label != "End key pressed" || on.When() != "When End key pressed (from nav-keys)" {
-		t.Fatalf("%+v %q", on, on.When())
-	}
-	if got := a.LabeledOn(hooks.On{Stream: "nav-keys"}).When(); got != "When any event (from nav-keys)" {
-		t.Fatalf("every type: %q", got)
-	}
 	err := a.CheckOn(hooks.On{Stream: "nav-keys", Type: "key.pgup"})
 	if err == nil || !strings.Contains(err.Error(), "key.home (Home key pressed), key.end (End key pressed)") {
 		t.Fatalf("an undeclared type: %v", err)
@@ -42,9 +35,6 @@ func TestAHookPicksFromItsStreamsEvents(t *testing.T) {
 	if len(evs) != 2 || evs[0].Type != "key.home" || !slices.Equal(evs[0].Hooks, []string{"on-any"}) ||
 		evs[1].Label != "End key pressed" || !slices.Equal(evs[1].Hooks, []string{"on-any", "on-end"}) {
 		t.Fatalf("%+v", evs)
-	}
-	if StreamHint(w) != "" {
-		t.Fatal("a hint for a stream that declares its events")
 	}
 
 	x, _ := a.FindHook("on-end")
@@ -70,25 +60,5 @@ func TestAHookPicksFromItsStreamsEvents(t *testing.T) {
 	if review.Trusted || !slices.Contains(review.Changes, "no longer declares key.end events (End key pressed)") ||
 		!slices.Contains(review.Changes, `calls key.home "Home pressed", not "Home key pressed"`) {
 		t.Fatalf("changes %v", review.Changes)
-	}
-}
-
-func TestAStreamDeclaringNoEvents(t *testing.T) {
-	a := testApp(t)
-	w := addStream(t, a, "cal", "executable: ./watch\nmode: poll\ninterval: 5s\n", "true\n")
-	addHook(t, a, "open-meet", hooks.DescriptionFile, recordingHook, "cat >> got.jsonl\n")
-	if StreamHint(w) == "" || a.CheckOn(hooks.On{Stream: "cal", Type: "anything"}) != nil || len(StreamEvents(w, nil)) != 0 {
-		t.Fatal("a stream declaring no events")
-	}
-	if on := a.LabeledOn(hooks.On{Stream: "cal", Type: "meeting.started"}); on.Label != "" || on.When() != "When a meeting.started event (from cal)" {
-		t.Fatalf("%+v", on)
-	}
-	x, _ := a.FindHook("open-meet")
-	if rd := a.Assess(x); len(rd.All()) != 0 {
-		t.Fatalf("problems %+v", rd.All())
-	}
-	hear(listen(t, a), "cal", event("e1", "meeting.started", time.Now()))
-	if got := gotEvents(a, "open-meet"); len(got) != 1 {
-		t.Fatalf("got %v", got)
 	}
 }

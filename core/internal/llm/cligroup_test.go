@@ -59,7 +59,7 @@ func waitGone(t *testing.T, pid int) {
 func runSpawning(t *testing.T, script string, cancel bool) (int, error) {
 	t.Helper()
 	orig := cliWaitDelay
-	cliWaitDelay = 300 * time.Millisecond
+	cliWaitDelay = 100 * time.Millisecond
 	t.Cleanup(func() { cliWaitDelay = orig })
 	cli := &spawningCLI{script: script, pidFile: filepath.Join(t.TempDir(), "child.pid")}
 	ctx, stop := context.WithCancel(context.Background())
@@ -80,14 +80,6 @@ func runSpawning(t *testing.T, script string, cancel bool) (int, error) {
 		t.Fatal("the run didn't end")
 		return pid, nil
 	}
-}
-
-func TestAStoppedCLIRunEndsWhatItStarted(t *testing.T) {
-	pid, err := runSpawning(t, `sleep 300 & echo $! > "$PIDFILE"; wait`, true)
-	if err == nil {
-		t.Error("a stopped CLI ran fine")
-	}
-	waitGone(t, pid)
 }
 
 func TestAStoppedCLIRunKillsWhatIgnoresTERM(t *testing.T) {

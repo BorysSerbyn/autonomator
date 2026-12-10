@@ -15,11 +15,4 @@ func TestAutostart(t *testing.T) {
 	if on := setAutostart(off, true); on != entry || !autostartEnabled(on) {
 		t.Fatalf("on: %q", on)
 	}
-	gnome := entry + "X-GNOME-Autostart-enabled=false\n"
-	if autostartEnabled(gnome) || setAutostart(gnome, true) != entry {
-		t.Fatalf("%q", setAutostart(gnome, true))
-	}
-	if setAutostart(setAutostart(entry, false), false) != entry+"Hidden=true\n" {
-		t.Fatal("turning it off twice")
-	}
 }

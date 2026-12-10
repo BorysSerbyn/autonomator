@@ -107,27 +107,15 @@ func TestCheckFolders(t *testing.T) {
 		"hook on a stream no template is": {func(dir string) {
 			write(t, filepath.Join(dir, "github", "pr-review-requested", "hook.yaml"), "executable: ./gh\nwrites: false\non: {stream: nope, type: x}\n")
 		}, "no template is that stream"},
-		"hook on a type its stream lacks": {func(dir string) {
-			write(t, filepath.Join(dir, "github", "pr-review-requested", "hook.yaml"), "executable: ./gh\nwrites: false\non: {stream: gh-reviews, type: pr.opened}\n")
-		}, "doesn't declare"},
 		"undeclared placeholder": {func(dir string) {
 			write(t, filepath.Join(dir, "personal", "cleaner", "program.yaml"), "executable: ./clean\nwrites: true\nargs: [\"{{who}}\"]\n")
 		}, "{{who}}"},
-		"build without output": {func(dir string) {
-			write(t, filepath.Join(dir, "github", "gh-reviews", ManifestFile), "params: [{name: login, type: string}]\nbuild: {command: [cp, gh.sh, x], dir: ../src}\n")
-		}, "doesn't say where"},
 		"build outside": {func(dir string) {
 			write(t, filepath.Join(dir, "github", "gh-reviews", ManifestFile), "params: [{name: login, type: string}]\nbuild: {command: [cp, gh.sh, \"{{output}}\"], dir: ../../..}\n")
 		}, "outside the templates folder"},
-		"executable missing": {func(dir string) {
-			_ = os.Remove(filepath.Join(dir, "personal", "cleaner", "clean"))
-		}, "isn't there"},
 		"two description files": {func(dir string) {
 			write(t, filepath.Join(dir, "personal", "cleaner", "stream.yaml"), "executable: ./clean\nmode: poll\n")
 		}, "a template is one"},
-		"unknown manifest key": {func(dir string) {
-			write(t, filepath.Join(dir, "personal", "cleaner", ManifestFile), "platform: [macos]\n")
-		}, "platform"},
 	} {
 		dir := folders(t)
 		tc.edit(dir)

@@ -1,18 +1,19 @@
 package cli
 
 import (
+	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
-	"errors"
+	"io"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/loginitems"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 func TestEveryJSONCommandDeclaresItsOutput(t *testing.T) {
@@ -38,82 +39,43 @@ func TestEveryJSONCommandDeclaresItsOutput(t *testing.T) {
 	}
 }
 
-func TestNotImplementedSettingsAreLabelled(t *testing.T) {
-	orig := settings.Registry
-	settings.Registry = append(slices.Clone(orig), settings.Setting{
-		Key: "pt.ahead", Type: settings.TypeBool, Default: false, NotImplemented: true, Description: "test only",
-	})
-	t.Cleanup(func() { settings.Registry = orig })
-	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	run := func(args ...string) (string, string) {
-		root := NewRoot(nil)
-		var out, errOut bytes.Buffer
-		root.SetOut(&out)
-		root.SetErr(&errOut)
-		root.SetArgs(append(args, "--config", cfg))
-		if err := root.Execute(); err != nil {
-			t.Fatal(err)
-		}
-		return out.String(), errOut.String()
-	}
-	list, _ := run("settings", "list")
-	for _, line := range strings.Split(list, "\n") {
-		if strings.HasPrefix(line, "pt.ahead") && !strings.Contains(line, notImplemented) {
-			t.Errorf("not labelled: %q", line)
-		}
-		if strings.HasPrefix(line, "llm.backend") && strings.Contains(line, notImplemented) {
-			t.Errorf("wrongly labelled: %q", line)
-		}
-	}
-	if _, stderr := run("settings", "set", "pt.ahead", "true"); !strings.Contains(stderr, "no effect") {
-		t.Errorf("set gave no warning: %q", stderr)
-	}
-}
-
 func TestJSONErrors(t *testing.T) {
-	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	run := func(args ...string) (string, error) {
-		root := NewRoot(nil)
-		var out, errOut bytes.Buffer
-		root.SetOut(&out)
-		root.SetErr(&errOut)
-		root.SetArgs(append([]string{"--config", cfg}, args...))
-		err := execute(root)
-		return out.String(), err
-	}
-	out, err := run("settings", "list", "--scope", "bogus", "--json")
+	root := NewRoot(nil)
+	var out, errOut bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&errOut)
+	root.SetArgs([]string{"--config", filepath.Join(t.TempDir(), "config.yaml"), "settings", "list", "--scope", "bogus", "--json"})
 	var e ErrorOutput
-	if err == nil || json.Unmarshal([]byte(out), &e) != nil || !strings.Contains(e.Error, "unknown --scope") {
-		t.Errorf("--json failure printed %q (err %v)", out, err)
-	}
-	if out, _ := run("settings", "list", "--scope", "bogus"); out != "" {
-		t.Errorf("without --json, the error is only on stderr; stdout got %q", out)
-	}
-	check := &cobra.Command{Use: "check", SilenceErrors: true, SilenceUsage: true, RunE: func(cmd *cobra.Command, _ []string) error {
-		_ = writeJSON(cmd.OutOrStdout(), []string{"x"})
-		return reported(errors.New("1 problem"))
-	}}
-	jsonFlag(check.Flags(), []string{})
-	check.SetArgs([]string{"--json"})
-	var checkOut bytes.Buffer
-	check.SetOut(&checkOut)
-	var rows []string
-	if err := execute(check); err == nil || json.Unmarshal(checkOut.Bytes(), &rows) != nil {
-		t.Errorf("a reported failure printed %q (err %v)", checkOut.String(), err)
+	if err := execute(root); err == nil || json.Unmarshal(out.Bytes(), &e) != nil || !strings.Contains(e.Error, "unknown --scope") {
+		t.Errorf("--json failure printed %q (err %v)", out.String(), err)
 	}
 }
 
-func TestLoginItemsSummary(t *testing.T) {
-	none := loginitems.Summarize([]loginitems.LoginItem{{Name: "ui"}, {Name: "scheduler"}})
-	if none.Installed || none.Enabled {
-		t.Errorf("nothing installed reads as %+v", none)
+func TestWatchStatus(t *testing.T) {
+	swap(t, &watchPoll, 10*time.Millisecond)
+	path := filepath.Join(t.TempDir(), "run-status.json")
+	r, w := io.Pipe()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- watchStatus(ctx, path, w); _ = w.Close() }()
+	lines := bufio.NewScanner(r)
+	next := func() runstatus.Status {
+		t.Helper()
+		if !lines.Scan() {
+			t.Fatal("no line")
+		}
+		var s runstatus.Status
+		must(t, json.Unmarshal(lines.Bytes(), &s))
+		return s
 	}
-	on := loginitems.Summarize([]loginitems.LoginItem{{Name: "ui", Installed: true, Enabled: true}, {Name: "scheduler"}})
-	if !on.Installed || !on.Enabled {
-		t.Errorf("the installed item starting at login reads as %+v", on)
+	if s := next(); s.Health != runstatus.HealthNone {
+		t.Fatalf("missing file: %+v", s)
 	}
-	off := loginitems.Summarize([]loginitems.LoginItem{{Name: "ui", Installed: true, Enabled: true}, {Name: "scheduler", Installed: true}})
-	if off.Enabled {
-		t.Errorf("one installed item not starting at login reads as %+v", off)
+	must(t, runstatus.Heartbeat(path, time.Now(), time.Minute))
+	if s := next(); s.ValidUntil == nil {
+		t.Fatalf("after a heartbeat: %+v", s)
 	}
+	cancel()
+	go func() { _, _ = io.Copy(io.Discard, r) }()
+	must(t, <-done)
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,126 +12,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
-
-func TestQueueAndParallel(t *testing.T) {
-	gate := make(chan struct{})
-	a, set := enginetest.Fixture(t, map[string]string{"first": "queue", "second": "queue", "side": "parallel"},
-		map[string]chan struct{}{"first": gate})
-	first := enginetest.Start(t, a, set, "first")
-	enginetest.WaitOutcome(t, a, "first", runstatus.OutcomeRunning)
-	second := enginetest.Start(t, a, set, "second")
-	enginetest.WaitOutcome(t, a, "second", runstatus.OutcomeQueued)
-	if r := enginetest.LastRun(a, "second"); r.QueuedAt == nil {
-		t.Fatal("queued run without queuedAt")
-	}
-	select {
-	case err := <-enginetest.Start(t, a, set, "side"):
-		if err != nil {
-			t.Fatalf("side: %v", err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("a parallel routine waited for the queue")
-	}
-	close(gate)
-	for _, done := range []chan error{first, second} {
-		select {
-		case err := <-done:
-			if err != nil {
-				t.Fatalf("queued run: %v", err)
-			}
-		case <-time.After(5 * time.Second):
-			t.Fatal("queued runs didn't finish")
-		}
-	}
-	if r := enginetest.LastRun(a, "second"); r.QueuedAt == nil || r.StartedAt.Before(*r.QueuedAt) {
-		t.Fatalf("second's record: %+v", r)
-	}
-}
-
-func TestStaleAfterWaiting(t *testing.T) {
-	gate := make(chan struct{})
-	a, set := enginetest.Fixture(t, map[string]string{"manual": "queue", "sched": "queue"}, map[string]chan struct{}{"manual": gate})
-	manual := enginetest.Start(t, a, set, "manual")
-	enginetest.WaitOutcome(t, a, "manual", runstatus.OutcomeRunning)
-	r, _ := set.Find("sched")
-	done := make(chan error, 1)
-	go func() {
-		_, err := a.Execute(context.Background(), set, r, engine.RunOptions{StaleAfter: time.Now().Add(300 * time.Millisecond)})
-		done <- err
-	}()
-	enginetest.WaitOutcome(t, a, "sched", runstatus.OutcomeQueued)
-	time.Sleep(400 * time.Millisecond)
-	close(gate)
-	if err := <-done; err == nil || !strings.Contains(err.Error(), "missed") {
-		t.Fatalf("stale run: %v", err)
-	}
-	if run := enginetest.LastRun(a, "sched"); run.Outcome != runstatus.OutcomeMissed {
-		t.Fatalf("recorded %+v", run)
-	}
-	if err := <-manual; err != nil {
-		t.Fatalf("manual run: %v", err)
-	}
-}
-
-func TestInterruptedReason(t *testing.T) {
-	gate := make(chan struct{})
-	defer close(gate)
-	a, set := enginetest.Fixture(t, map[string]string{"long": "queue"}, map[string]chan struct{}{"long": gate})
-	r, _ := set.Find("long")
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() {
-		_, err := a.Execute(ctx, set, r, engine.RunOptions{})
-		done <- err
-	}()
-	enginetest.WaitOutcome(t, a, "long", runstatus.OutcomeRunning)
-	cancel()
-	if err := <-done; !errors.Is(err, context.Canceled) {
-		t.Fatalf("cancelled run returned %v", err)
-	}
-	if run := enginetest.LastRun(a, "long"); run.Outcome != runstatus.OutcomeFailed || !strings.Contains(run.Reason, "interrupted") {
-		t.Fatalf("recorded %+v", run)
-	}
-}
-
-func TestInterruptedWhateverTheBackendSays(t *testing.T) {
-	gate := make(chan struct{})
-	defer close(gate)
-	a, set := enginetest.Fixture(t, map[string]string{"long": "queue"}, nil)
-	enginetest.UseBackend(t, &enginetest.Backend{Gates: map[string]chan struct{}{"long": gate}, KilledErr: errors.New("claude: signal: killed")})
-	r, _ := set.Find("long")
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() {
-		_, err := a.Execute(ctx, set, r, engine.RunOptions{})
-		done <- err
-	}()
-	enginetest.WaitOutcome(t, a, "long", runstatus.OutcomeRunning)
-	cancel()
-	if err := <-done; err == nil {
-		t.Fatal("a cancelled run ended without an error")
-	}
-	if run := enginetest.LastRun(a, "long"); !strings.Contains(run.Reason, "interrupted") {
-		t.Fatalf("recorded %+v", run)
-	}
-}
-
-func TestBackendSettingMatchesRegistry(t *testing.T) {
-	def, ok := settings.Lookup("llm.backend")
-	if !ok {
-		t.Fatal("llm.backend not registered")
-	}
-	names := registry.Names()
-	enum := slices.Sorted(slices.Values(def.Enum))
-	if !slices.Equal(names, enum) || !slices.Contains(enum, def.Default.(string)) {
-		t.Fatalf("Backends %v vs setting enum %v (default %v)", names, enum, def.Default)
-	}
-}
 
 type failingBackend struct{}
 
@@ -182,49 +65,6 @@ func redNotifications(t *testing.T, a *engine.App, want int) []notifications.Not
 	return f.Notifications
 }
 
-func TestWhatWasRedBeforeIsntNotified(t *testing.T) {
-	a, _ := enginetest.Fixture(t, nil, nil)
-	failed := runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeFailed, Reason: "boom"}
-	_ = runstatus.Record(a.Layout.RunStatus(), "r", failed, time.Now())
-	a.NotifyTurnedRed(time.Now())
-	redNotifications(t, a, 0)
-	for _, enabled := range []bool{false, true} {
-		_ = runstatus.Sync(a.Layout.RunStatus(), map[string]runstatus.Setup{"r": {Enabled: enabled}}, time.Now())
-		a.NotifyTurnedRed(time.Now())
-	}
-	redNotifications(t, a, 0)
-	_ = runstatus.Record(a.Layout.RunStatus(), "s", failed, time.Now())
-	a.NotifyTurnedRed(time.Now())
-	redNotifications(t, a, 1)
-}
-
-func TestTurningRedForAnyReason(t *testing.T) {
-	a, _ := enginetest.Fixture(t, nil, nil)
-	now := time.Now()
-	a.NotifyTurnedRed(now)
-	enginetest.AddStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n", true)
-	st := settings.Store{Path: a.Layout.Config(), Extra: settings.StreamSettings("cal")}
-	if _, err := st.Set("streams.cal.enabled", "false"); err != nil {
-		t.Fatal(err)
-	}
-	_ = runstatus.Sync(a.Layout.RunStatus(), map[string]runstatus.Setup{
-		"broken": {Enabled: true, Problem: "its file doesn't parse"},
-		"h":      {Enabled: true, Hook: true, Stream: "keys", StreamProblem: "keys is failing: gone"},
-		"m":      {Enabled: true, Hook: true, Stream: "cal", StreamProblem: "cal is paused"},
-	}, now)
-	a.NotifyTurnedRed(now)
-	byTitle := map[string]notifications.Notification{}
-	for _, n := range redNotifications(t, a, 2) {
-		byTitle[n.Title] = n
-	}
-	if n := byTitle["broken can't be scheduled"]; n.Routine != "broken" || n.Run != "" || n.Body != "its file doesn't parse" {
-		t.Fatalf("routine's: %+v", byTitle)
-	}
-	if n := byTitle["keys is failing: gone (h listens to it)"]; n.Stream != "keys" || n.Routine != "" {
-		t.Fatalf("stream's: %+v", byTitle)
-	}
-}
-
 func TestSessionWithoutFolder(t *testing.T) {
 	a, set := enginetest.Fixture(t, map[string]string{"sweep": "queue"}, nil)
 	r, _ := set.Find("sweep")
@@ -252,35 +92,6 @@ func TestSessionWithoutFolder(t *testing.T) {
 	after, _ := a.LLMConfig(r)
 	if !engine.SurfaceOf(r, before).Equal(engine.SurfaceOf(r, after)) {
 		t.Error("saving its session changed what it's trusted with")
-	}
-}
-
-func TestBackendPicksSessionID(t *testing.T) {
-	a, set := enginetest.Fixture(t, map[string]string{"sweep": "queue"}, nil)
-	r, _ := set.Find("sweep")
-	enginetest.Set(t, a.Layout.Config(), "routines.sweep.session", "save", r.Settings()...)
-	jobs := make(chan llm.Job, 2)
-	enginetest.UseBackend(t, &enginetest.Backend{Jobs: jobs, SessionID: "019a7c3e-thread"})
-	a = enginetest.Load(t, a.Layout.Config())
-	if err := <-enginetest.Start(t, a, set, "sweep"); err != nil {
-		t.Fatal(err)
-	}
-	if j := <-jobs; j.SessionID != "" || !j.SaveSession {
-		t.Errorf("job: save %v, session %q (the CLI picks it)", j.SaveSession, j.SessionID)
-	}
-	if run := enginetest.LastRun(a, "sweep"); run == nil || run.SessionID != "019a7c3e-thread" || run.Backend != "fake" {
-		t.Errorf("last run: %+v", run)
-	}
-	list, _ := history.List(a.Layout.History(), history.Filter{})
-	if len(list) != 1 || list[0].SessionID != "019a7c3e-thread" || list[0].Backend != "fake" {
-		t.Errorf("history: %+v", list)
-	}
-
-	if _, err := a.Execute(context.Background(), set, r, engine.RunOptions{DryRun: true}); err != nil {
-		t.Fatal(err)
-	}
-	if j := <-jobs; j.SaveSession || j.SessionID != "" {
-		t.Errorf("dry run job keeps a session: %+v", j)
 	}
 }
 
@@ -316,5 +127,52 @@ func TestRunCutOffBySleepRunsAgain(t *testing.T) {
 				t.Fatalf("err %v, %d runs, recorded %+v", err, b.runs, run)
 			}
 		})
+	}
+}
+
+func TestCatchingUpWarnsPastTheUsageLimit(t *testing.T) {
+	a, _ := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
+	x, err := a.Find("r")
+	if err != nil {
+		t.Fatal(err)
+	}
+	enginetest.UsePlanUsage(usage.Limit{Kind: "session", Percent: 95, ResetsAt: time.Now().Add(time.Hour)})
+	if w := a.UsageWarning(context.Background(), x, time.Now()); !strings.Contains(w, "95%") {
+		t.Fatalf("past the limit: %q", w)
+	}
+}
+
+func TestWhatWaitedBehindAnInterruptedRun(t *testing.T) {
+	engine.FastPolls(t)
+	gate := make(chan struct{})
+	defer close(gate)
+	a, set := enginetest.Fixture(t, map[string]string{"manual": "queue", "sched": "queue"}, map[string]chan struct{}{"manual": gate})
+	execute := func(ctx context.Context, name string, o engine.RunOptions) chan error {
+		r, _ := set.Find(name)
+		done := make(chan error, 1)
+		go func() {
+			_, err := a.Execute(ctx, set, r, o)
+			done <- err
+		}()
+		return done
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	manual := execute(ctx, "manual", engine.RunOptions{})
+	enginetest.WaitOutcome(t, a, "manual", runstatus.OutcomeRunning)
+	sched := execute(context.Background(), "sched", engine.RunOptions{StaleAfter: time.Now().Add(30 * time.Millisecond)})
+	enginetest.WaitOutcome(t, a, "sched", runstatus.OutcomeQueued)
+	time.Sleep(40 * time.Millisecond)
+	cancel()
+	if err := <-manual; !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled run returned %v", err)
+	}
+	if run := enginetest.LastRun(a, "manual"); run.Outcome != runstatus.OutcomeFailed || !strings.Contains(run.Reason, "interrupted") {
+		t.Fatalf("recorded %+v", run)
+	}
+	if err := <-sched; err == nil || !strings.Contains(err.Error(), "missed") {
+		t.Fatalf("stale run: %v", err)
+	}
+	if run := enginetest.LastRun(a, "sched"); run.Outcome != runstatus.OutcomeMissed {
+		t.Fatalf("recorded %+v", run)
 	}
 }

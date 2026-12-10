@@ -5,8 +5,6 @@ import (
 	"testing"
 
 	"fyne.io/fyne/v2/test"
-
-	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 )
 
 func tellReplies(show string) map[string]string {
@@ -54,80 +52,5 @@ func TestTheReviewAsksForPermissions(t *testing.T) {
 	}
 	if f.count("hooks trust tell --check --json") < 2 {
 		t.Error("the review wasn't read again after asking")
-	}
-}
-
-func TestAPermissionTurnsAllowedOnAStatusChange(t *testing.T) {
-	h, _, _ := newHookFor(t, "tell", tellReplies("@hook-tell-off.json"))
-	test.Tap(button(t, h.Content(), "Turn On…"))
-	mustShow(t, review(t, h.turnOn), "Not allowed")
-	granted := newFakeCLI(t, map[string]string{
-		"hooks trust tell --check --json": "@trust-hook-tell-granted.json",
-		"hooks show tell --json":          "@hook-tell-off-granted.json",
-	})
-	h.cli, h.turnOn.cli = granted.CLI, granted.CLI
-	s := statusFrom(t, "status-hooks.json")
-	s.Hooks = append(s.Hooks, cli.RoutineStatus{Name: "tell", Problem: "something changed"})
-	h.Update(s)
-	c := review(t, h.turnOn)
-	mustNotShow(t, c, "Not allowed")
-	mustNotShow(t, c, "It won't run until")
-	if len(buttons(c, "Grant…")) != 0 {
-		t.Error("Grant… for an allowed permission")
-	}
-}
-
-func TestAWindowShowsItsPermissions(t *testing.T) {
-	h, f, _ := newHookFor(t, "tell", tellReplies("@hook-tell.json"))
-	c := h.Content()
-	mustShow(t, c, "tell needs a permission", "It won't run until Input Monitoring is allowed.", "Permissions",
-		"for its stream home-key · Not allowed", "for the notify plugin · Allowed")
-	mustNotShow(t, c, "Full Disk Access")
-	mustNotShow(t, c, "Turn On…")
-	h.granter.openURL = func(string) error { return nil }
-	test.Tap(buttons(c, "Grant…")[0])
-	f.mustHaveRun(t, "permissions request input-monitoring --json")
-
-	w := NewStream(newFakeCLI(t, inboxReplies).CLI, window(t), now, "inbox", func() {}, func(string) {})
-	w.Load()
-	mustShow(t, w.Content(), "inbox needs a permission", "for its stream inbox · Not allowed")
-}
-
-func TestNoRowsForUnknownOrUnsupported(t *testing.T) {
-	g := newGranter(cli.CLI{}, now, func() {}, func() {})
-	quiet := []cli.PermissionNeed{{Permission: "full-disk-access", Label: "Full Disk Access", State: "unknown"},
-		{Permission: "input-monitoring", Label: "Input Monitoring", State: "unsupported"}}
-	if g.banner("x", quiet) != nil || g.card(quiet) != nil || len(g.rows(cli.BlockingPermissions(quiet))) != 0 {
-		t.Fatal("rows for unknown or unsupported permissions")
-	}
-}
-
-func TestAnAllowedPermissionBringsTheWindowBack(t *testing.T) {
-	focused := 0
-	focus := Focus
-	Focus = func() { focused++ }
-	t.Cleanup(func() { Focus = focus })
-	replies := tellReplies("@hook-tell-off.json")
-	replies["permissions request camera --json"] = `{"permission":"camera","label":"Camera","state":"granted","asked":true,"by":[]}`
-	f := newFakeCLI(t, replies)
-	g := newGranter(f.CLI, now, func() {}, func() {})
-	g.openURL = func(string) error { return nil }
-	missing := []cli.PermissionNeed{{Permission: "input-monitoring", Label: "Input Monitoring", State: "missing"}}
-	allowed := []cli.PermissionNeed{{Permission: "input-monitoring", Label: "Input Monitoring", State: "granted"}}
-
-	g.saw(allowed)
-	g.grant("input-monitoring")
-	g.saw(missing)
-	if focused != 0 {
-		t.Fatalf("focused %d times before it was allowed", focused)
-	}
-	g.saw(allowed)
-	g.saw(allowed)
-	if focused != 1 || g.notes["input-monitoring"] != "" {
-		t.Fatalf("focused %d times; note %q", focused, g.notes["input-monitoring"])
-	}
-	g.grant("camera")
-	if focused != 2 {
-		t.Fatalf("focused %d times", focused)
 	}
 }

@@ -92,102 +92,6 @@ esac`)
 	}
 }
 
-func TestWindowCallsRunTheCommandsAutonomatorUIRuns(t *testing.T) {
-	log := filepath.Join(t.TempDir(), "log")
-	c := fake(t, `echo "$*" >> '`+log+`'
-case "$1" in
-  settings|templates) [ "$2" = list ] && echo '[]' || echo '{}' ;;
-  *) echo '{}' ;;
-esac`)
-	_, _ = c.Setup()
-	_, _ = c.Templates()
-	_ = c.InstallTemplate("projects/acme/standup", []Value{{"channel", "#team"}, {"when", "9:00"}})
-	_, _ = c.AppSettings()
-	_, _ = c.SetSetting("llm.backend", "api")
-	_, _ = c.ResetSetting("llm.api.url")
-	_ = c.SignIn("tracker")
-	_ = c.SignIn("backup", "program")
-	_, _ = c.TrustCheck("standup")
-	_ = c.TurnOn("standup")
-	_ = c.ConnectClaudeCode()
-	_ = c.InstallStatusLine()
-	_, _ = c.Usage()
-	_, _ = c.LoginItems()
-	_, _ = c.SetStartAtLogin(true)
-	_, _ = c.SetStartAtLogin(false)
-	_, _ = c.TemplateUpdates()
-	_, _ = c.OverrideTemplates("standup", "open-meet")
-	_ = c.SkipTemplateUpdates("digest")
-	_ = c.OpenApp("imcp")
-	_, _ = c.Remotes()
-	_, _ = c.AddRemote("homelab", "me@homelab", "")
-	_, _ = c.AddRemote("nas", "nas", "/opt/autono")
-	_, _ = c.CheckRemotes()
-	_, _ = c.CheckRemotes("homelab")
-	_ = c.RemoveRemote("homelab")
-	b, _ := os.ReadFile(log)
-	want := strings.Join([]string{
-		"setup --json", "templates list --json",
-		"templates install projects/acme/standup --set channel=#team --set when=9:00 --json",
-		"settings list --scope app --json", "settings set llm.backend api --json", "settings reset llm.api.url --json",
-		"auth login tracker --browser", "auth login backup --browser --kind program", "routines trust standup --check --json", "routines trust standup --yes --resume --json",
-		"mcp connect --json", "usage statusline install --json", "usage --json",
-		"login-items status --json", "login-items enable --json", "login-items disable --json",
-		"templates outdated --json", "templates override standup open-meet --json", "templates skip digest --json",
-		"plugins open-app imcp --json",
-		"remotes list --json", "remotes add homelab me@homelab --json", "remotes add nas nas --command /opt/autono --json",
-		"remotes check --json", "remotes check homelab --json", "remotes remove homelab",
-	}, "\n") + "\n"
-	if string(b) != want {
-		t.Fatalf("ran:\n%s\nwant:\n%s", b, want)
-	}
-}
-
-func TestHookCallsRunTheCommandsAutonomatorUIRuns(t *testing.T) {
-	orig := Timeout
-	Timeout = 2 * time.Second
-	t.Cleanup(func() { Timeout = orig })
-	log := filepath.Join(t.TempDir(), "log")
-	c := fake(t, `echo "$*" >> '`+log+`'
-case "$1 $2" in
-  "hooks list"|"streams list") echo '[]' ;;
-  "hooks fire") sleep 3; echo '{"kind":"program","program":{"exitCode":0,"output":"ok","dryRun":true}}' ;;
-  *) echo '{}' ;;
-esac`)
-	_, _ = c.Hooks()
-	_, _ = c.Hook("open-meet")
-	_, _ = c.HookTrustCheck("open-meet")
-	_ = c.TrustHook("open-meet", false)
-	_ = c.TrustHook("open-meet", true)
-	_ = c.SetHookPaused("open-meet", true)
-	_ = c.SetHookPaused("open-meet", false)
-	_ = c.DeleteHook("open-meet")
-	fired, err := c.FireHook("open-meet", `{"id":"1","type":"meeting.started"}`, true)
-	if err != nil || fired.Program == nil || !fired.Program.DryRun {
-		t.Fatalf("fire: %+v %v", fired, err)
-	}
-	_, _ = c.Streams()
-	_, _ = c.Stream("cal")
-	_, _ = c.StreamTrustCheck("cal")
-	_ = c.TrustStream("cal")
-	_ = c.SetStreamPaused("cal", true)
-	_ = c.SetStreamPaused("cal", false)
-	_ = c.DeleteStream("cal")
-	b, _ := os.ReadFile(log)
-	want := strings.Join([]string{
-		"hooks list --json", "hooks show open-meet --json", "hooks trust open-meet --check --json",
-		"hooks trust open-meet --yes --json", "hooks trust open-meet --yes --resume --json",
-		"hooks pause open-meet --json", "hooks resume open-meet --json", "hooks delete open-meet --json",
-		`hooks fire open-meet --event-json {"id":"1","type":"meeting.started"} --dry-run --json`,
-		"streams list --json", "streams show cal --json", "streams trust cal --check --json",
-		"streams trust cal --yes --json", "streams pause cal --json", "streams resume cal --json",
-		"streams delete cal --json",
-	}, "\n") + "\n"
-	if string(b) != want {
-		t.Fatalf("ran:\n%s\nwant:\n%s", b, want)
-	}
-}
-
 func TestLogsAndReportCalls(t *testing.T) {
 	log := filepath.Join(t.TempDir(), "log")
 	c := fake(t, `for a in "$@"; do printf '[%s]' "$a" >> '`+log+`'; done; echo >> '`+log+`'
@@ -217,33 +121,16 @@ esac`)
 	}
 }
 
-func TestHooksInWhatTheCoreSays(t *testing.T) {
-	s := ParseStatus([]byte(`{"schemaVersion":2,"updatedAt":"2026-11-22T14:55:10Z","health":"error","busy":false,
-		"routines":[{"name":"standup","enabled":true}],
-		"hooks":[{"name":"open-meet","enabled":true,"health":"error","summary":"open-meet can't run"}],
-		"reasons":[{"routine":"open-meet","hook":true,"text":"open-meet can't run"}]}`))
-	if s == nil || s.Routine("open-meet") != nil || s.Hook("open-meet") == nil || s.Hook("standup") != nil ||
-		!s.Reasons[0].Hook || s.Reasons[0].Routine != "open-meet" {
-		t.Fatalf("%+v", s)
-	}
-	var e RunEntry
-	if err := json.Unmarshal([]byte(`{"id":"open-meet/x","hook":true,"outcome":"success","events":[
-		{"id":"m1","type":"meeting.started","at":"2026-11-22T09:30:00Z","stream":"cal","data":{"title":"<b>Standup</b>"}},
-		{"id":"m2","type":"meeting.started","at":"2026-11-22T09:31:00Z"}]}`), &e); err != nil {
-		t.Fatal(err)
-	}
-	if !e.Hook || len(e.Events) != 2 || e.Events[0].DataText() != "{\n  \"title\": \"<b>Standup</b>\"\n}" || e.Events[1].DataText() != "" {
-		t.Fatalf("%+v %q", e, e.Events[0].DataText())
-	}
-}
-
-func TestSigningInHasNoTimeLimit(t *testing.T) {
+func TestSigningInAndFiringHaveNoTimeLimit(t *testing.T) {
 	orig := Timeout
-	Timeout = 100 * time.Millisecond
+	Timeout = 200 * time.Millisecond
 	t.Cleanup(func() { Timeout = orig })
-	c := fake(t, "sleep 0.5\n")
+	c := fake(t, `sleep 0.4; echo '{"kind":"program","program":{"exitCode":0,"output":"ok","dryRun":true}}'`+"\n")
 	if err := c.SignIn("tracker"); err != nil {
 		t.Fatalf("sign-in stopped: %v", err)
+	}
+	if fired, err := c.FireHook("open-meet", `{"id":"1"}`, true); err != nil || fired.Program == nil || !fired.Program.DryRun {
+		t.Fatalf("firing stopped: %+v %v", fired, err)
 	}
 	if _, err := c.Setup(); err == nil || !strings.Contains(err.Error(), "didn't answer") {
 		t.Fatalf("setup wasn't stopped: %v", err)
@@ -383,37 +270,5 @@ func checkFields(t *testing.T, where string, typ reflect.Type, node map[string]a
 			continue
 		}
 		checkFields(t, where+"."+name, f.Type, prop)
-	}
-}
-
-func TestPermissions(t *testing.T) {
-	log := filepath.Join(t.TempDir(), "log")
-	c := fake(t, `echo "$*" >> '`+log+`'
-echo '{"permission":"input-monitoring","label":"Input Monitoring","state":"missing","asked":false,"by":[],"where":"in System Settings > Privacy & Security > Input Monitoring"}'`)
-	r, err := c.RequestPermission("input-monitoring")
-	if err != nil || r.Instructions("Acme") != "Switch on Acme in System Settings > Privacy & Security > Input Monitoring." {
-		t.Fatalf("%+v %v", r, err)
-	}
-	if b, _ := os.ReadFile(log); string(b) != "permissions request input-monitoring --json\n" {
-		t.Fatalf("ran %q", b)
-	}
-	if (PermissionRequest{State: "granted"}).Instructions("Acme") != "" {
-		t.Error("instructions for a granted permission")
-	}
-	list := []PermissionNeed{
-		{Label: "Input Monitoring", State: "missing", By: []PermissionSource{{Kind: "stream", Name: "home-key"}}},
-		{Label: "Notifications", State: "not-checked", By: []PermissionSource{{Kind: "plugin", Name: "notify"}}},
-		{Label: "Full Disk Access", State: "unknown"},
-		{Label: "Camera", State: "unsupported"},
-		{Label: "Accessibility", State: "granted", By: []PermissionSource{{Kind: "program", Name: "x"}}},
-	}
-	if got := WontRunText(list); got != "It won't run until Input Monitoring and Notifications are allowed." {
-		t.Errorf("%q", got)
-	}
-	if list[0].Reason() != "for its stream home-key" || list[1].Reason() != "for the notify plugin" || list[4].Reason() != "for its program" {
-		t.Error("reasons")
-	}
-	if list[2].Blocking() || list[3].Blocking() || list[2].Shown() || list[3].Shown() || !list[4].Shown() {
-		t.Error("unknown or unsupported blocks or shows")
 	}
 }

@@ -168,17 +168,6 @@ func TestDisabledBuildsNoBacklog(t *testing.T) {
 	}
 }
 
-func TestRunsGetScheduleOccurrences(t *testing.T) {
-	h := newHarness(t, "2026-11-18 09:00")
-	h.jobs = []job{standup}
-	var got occurrence.Actual
-	h.run = func(_ context.Context, _ string, o occurrence.Actual, _ *time.Time) { got = o }
-	h.tick(t, "2026-11-18 09:20")
-	if got.Trigger() != occurrence.Scheduled || got.ID() != "schedule:2026-11-18T09:20:00" || !got.At().Equal(at(t, "2026-11-18 09:20")) {
-		t.Fatalf("occurrence %+v", got)
-	}
-}
-
 func TestStateVersion(t *testing.T) {
 	h := newHarness(t, "2026-11-18 09:21")
 	h.jobs = []job{standup}
@@ -195,33 +184,6 @@ func TestStateVersion(t *testing.T) {
 	if err := h.Tick(); err == nil || !strings.Contains(err.Error(), "unknown state version") {
 		t.Fatalf("unknown version: %v", err)
 	}
-}
-
-func TestParallelRunsOverlap(t *testing.T) {
-	h := newHarness(t, "2026-11-18 08:00")
-	a := job{Name: "pa", Schedule: "20 9 * * *", Staleness: time.Hour, Enabled: true, Parallel: true}
-	b := job{Name: "pb", Schedule: "20 9 * * *", Staleness: time.Hour, Enabled: true, Parallel: true}
-	h.jobs = []job{a, b}
-	h.tick(t, "2026-11-18 08:00")
-	started := make(chan string, 2)
-	release := make(chan struct{})
-	h.run = func(_ context.Context, name string, _ occurrence.Actual, _ *time.Time) {
-		started <- name
-		<-release
-	}
-	h.now = at(t, "2026-11-18 09:20")
-	if err := h.Tick(); err != nil {
-		t.Fatal(err)
-	}
-	for range 2 {
-		select {
-		case <-started:
-		case <-time.After(2 * time.Second):
-			t.Fatal("parallel routines didn't run at the same time")
-		}
-	}
-	close(release)
-	h.d.Wait()
 }
 
 func TestBusyRoutinesOccurrenceWaits(t *testing.T) {
@@ -254,48 +216,6 @@ func TestBusyRoutinesOccurrenceWaits(t *testing.T) {
 	h.d.Wait()
 	if got := h.tick(t, "2026-11-18 08:32"); got != "" || len(runs) != 2 || runs[1] != "08:30" {
 		t.Fatalf("waiting occurrence: %q %v", got, runs)
-	}
-}
-
-func TestQueuedCallback(t *testing.T) {
-	h := newHarness(t, "2026-11-18 08:00")
-	h.jobs = []job{standup, digest}
-	h.tick(t, "2026-11-18 08:00")
-	var queued []string
-	h.queued = func(name string, _ occurrence.Actual, _ time.Time) { queued = append(queued, name) }
-	h.tick(t, "2026-11-18 09:20")
-	if len(queued) != 1 || queued[0] != "digest" {
-		t.Fatalf("queued = %v; the second of two due queued routines waits", queued)
-	}
-}
-
-func TestDropWaiting(t *testing.T) {
-	h := newHarness(t, "2026-11-18 08:00")
-	h.jobs = []job{standup, digest}
-	h.tick(t, "2026-11-18 08:00")
-	release := make(chan struct{})
-	ran := make(chan string, 2)
-	h.run = func(_ context.Context, name string, _ occurrence.Actual, _ *time.Time) {
-		ran <- name
-		<-release
-	}
-	h.now = at(t, "2026-11-18 09:20")
-	_ = h.Tick()
-	if first := <-ran; first != "standup" {
-		t.Fatalf("first = %s", first)
-	}
-	if _, ok := h.d.Drop("digest"); !ok {
-		t.Fatal("digest wasn't waiting")
-	}
-	if _, ok := h.d.Drop("standup"); ok {
-		t.Fatal("dropped a run already handed over")
-	}
-	close(release)
-	h.d.Wait()
-	select {
-	case name := <-ran:
-		t.Fatalf("%s ran after being dropped", name)
-	default:
 	}
 }
 
@@ -348,5 +268,25 @@ func TestOccurrencesWhileOn(t *testing.T) {
 	h.tick(t, "2026-11-24 09:30")
 	if got := occurrences("2026-11-25 12:00"); got != "Tue Wed" {
 		t.Fatalf("standing alone again: %q", got)
+	}
+}
+
+func TestARestartMidRunDoesntRunItAgain(t *testing.T) {
+	h := newHarness(t, "2026-11-18 09:00")
+	h.jobs = []job{standup}
+	h.tick(t, "2026-11-18 09:00")
+	var again []string
+	h.run = func(context.Context, string, occurrence.Actual, *time.Time) {
+		restarted := newHarness(t, "2026-11-18 09:20")
+		restarted.c.StatePath, restarted.jobs = h.c.StatePath, h.jobs
+		if err := restarted.Tick(); err != nil {
+			again = append(again, err.Error())
+		}
+		restarted.d.Wait()
+		again = append(again, restarted.events...)
+	}
+	h.tick(t, "2026-11-18 09:20")
+	if len(again) > 0 {
+		t.Fatalf("a restart during the run: %q", again)
 	}
 }

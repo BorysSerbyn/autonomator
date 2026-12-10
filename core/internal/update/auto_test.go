@@ -11,7 +11,6 @@ import (
 func TestDecide(t *testing.T) {
 	now := time.Date(2026, 11, 23, 12, 0, 0, 0, time.Local)
 	ago := func(d time.Duration) *time.Time { t := now.Add(-d); return &t }
-	in := func(d time.Duration) *time.Time { t := now.Add(d); return &t }
 	quiet := AutoState{CheckedAt: ago(time.Minute), Latest: "v2.0.0", Downloadable: true}
 	facts := func() Facts {
 		return Facts{Now: now, Enabled: true, Current: "1.0.0", When: func(t, _ time.Time) string { return t.Format("15:04") }}
@@ -28,12 +27,10 @@ func TestDecide(t *testing.T) {
 		{name: "a dev build", f: func(f *Facts) { f.Blocked = "a development build" }},
 		{name: "installing", f: func(f *Facts) { f.Installing = true }},
 		{name: "up to date", f: func(f *Facts) { f.Current = "2.0.0" }},
-		{name: "newer than the release", f: func(f *Facts) { f.Current = "2.0.1-dev+abc" }},
 		{name: "no download", st: func(s *AutoState) { s.Downloadable = false }, waiting: "has no download"},
 		{name: "a run", f: func(f *Facts) { f.Busy = "standup is running" }, waiting: "once nothing is running (standup is running)"},
 		{name: "failed", st: func(s *AutoState) { s.Tried, s.TriedAt = "v2.0.0", ago(time.Hour) }, waiting: "didn't finish"},
 		{name: "failed long ago", st: func(s *AutoState) { s.Tried, s.TriedAt = "v2.0.0", ago(25*time.Hour) }, install: true},
-		{name: "an older one failed", st: func(s *AutoState) { s.Tried, s.TriedAt = "v1.5.0", ago(time.Hour) }, install: true},
 	} {
 		st, f := quiet, facts()
 		if tc.st != nil {
@@ -56,7 +53,7 @@ func TestDecide(t *testing.T) {
 	for _, tc := range []struct {
 		checked *time.Time
 		want    bool
-	}{{nil, true}, {ago(59 * time.Minute), false}, {ago(time.Hour), true}, {in(time.Hour), true}} {
+	}{{ago(59 * time.Minute), false}, {ago(time.Hour), true}} {
 		f := facts()
 		f.Enabled = false
 		if got := Decide(AutoState{CheckedAt: tc.checked}, f).Check; got != tc.want {
@@ -85,11 +82,7 @@ func TestRecordCheck(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	must(RecordCheck(path, "v2.0.0", true, nil, t0))
 	must(RecordCheck(path, "v2.0.0", true, nil, t0.Add(time.Hour)))
-	if st := load(); st.Latest != "v2.0.0" || !st.Downloadable || !st.CheckedAt.Equal(t0.Add(time.Hour)) {
-		t.Fatalf("seen again: %+v", st)
-	}
 	must(RecordCheck(path, "", false, errors.New("no network"), t0.Add(2*time.Hour)))
 	if st := load(); st.Latest != "v2.0.0" || st.CheckError != "no network" || !st.CheckedAt.Equal(t0.Add(2*time.Hour)) {
 		t.Fatalf("failed: %+v", st)

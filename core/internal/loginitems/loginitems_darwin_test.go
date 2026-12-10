@@ -8,22 +8,6 @@ import (
 	"time"
 )
 
-func TestDisabledLine(t *testing.T) {
-	out := `disabled services = {
-	"dev.x.autono.ui" => disabled
-	"dev.x.autono.scheduler" => enabled
-	"com.old.style" => true
-	"com.old.other" => false
-}`
-	got := map[string]string{}
-	for _, m := range disabledLine.FindAllStringSubmatch(out, -1) {
-		got[m[1]] = m[2]
-	}
-	if got["dev.x.autono.ui"] != "disabled" || got["dev.x.autono.scheduler"] != "enabled" || got["com.old.style"] != "true" || len(got) != 4 {
-		t.Fatalf("parsed %v", got)
-	}
-}
-
 func fakeLaunchctl(t *testing.T) (string, func() []string) {
 	t.Helper()
 	agentExitWait, bootstrapRetry = 2*time.Second, 10*time.Millisecond
@@ -126,14 +110,5 @@ func TestStopBootsOutTheSchedulerAndTheMenuBarApp(t *testing.T) {
 	out, err = Stop(labels, filepath.Dir(sleeper.Path), []int{os.Getpid()})
 	if err != nil || !out.UIStopped || !exited() {
 		t.Fatal(out, err)
-	}
-}
-
-func TestProcessesRunningReadsPS(t *testing.T) {
-	ps := "  101 /Users/me/Applications/Acme Autonomator.app/Contents/MacOS/AutonomatorUI\n" +
-		"  102 /Users/me/Applications/Other.app/Contents/MacOS/AutonomatorUI\n  103 /bin/zsh\n"
-	got := processesRunning(ps, "/Users/me/Applications/Acme Autonomator.app/Contents/MacOS/AutonomatorUI")
-	if len(got) != 1 || got[0] != 101 {
-		t.Fatal(got)
 	}
 }

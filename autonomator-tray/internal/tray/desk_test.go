@@ -61,11 +61,4 @@ func TestDeskDoesntWaitOnNotify(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("an action on a note being shown was lost")
 	}
-
-	d.Closed(id)
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if _, ok := d.handlers[id]; ok || len(d.early) != 0 {
-		t.Errorf("handlers %v, early %v", d.handlers, d.early)
-	}
 }

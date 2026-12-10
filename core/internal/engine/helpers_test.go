@@ -2,6 +2,7 @@ package engine
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -105,4 +106,23 @@ func statusProblems(t testing.TB, a *App) map[string]string {
 		}
 	}
 	return out
+}
+
+func writePrompt(t testing.TB, a *App, name, front string) *Hook {
+	t.Helper()
+	if err := os.MkdirAll(a.Layout.Routines(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	src := "---\n" + front + "---\nGo."
+	if front == "" {
+		src = "Go.\n"
+	}
+	if err := os.WriteFile(filepath.Join(a.Layout.Routines(), name+".prompt"), []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	x, err := a.Find(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return x
 }

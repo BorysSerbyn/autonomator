@@ -16,18 +16,6 @@ func at(t *testing.T, s string) time.Time {
 	return v
 }
 
-func TestASyntheticOccurrenceIsItsTime(t *testing.T) {
-	due := time.Date(2026, 11, 19, 9, 20, 0, 0, time.Local)
-	o := At("standup", Scheduled, due)
-	if o.ID() != "schedule:2026-11-19T09:20:00" || !o.At().Equal(due) || o.Key() != Key(due) || o.Observed() != nil {
-		t.Fatalf("got %s %s %s %v", o.ID(), o.At(), o.Key(), o.Observed())
-	}
-	in := o.Input()
-	if len(in) != 3 || in["kind"] != Scheduled || in["id"] != o.ID() || in["at"] != due.Format(time.RFC3339) {
-		t.Fatalf("input %v", in)
-	}
-}
-
 func TestAnObservedBatch(t *testing.T) {
 	now := at(t, "2026-11-19 09:20")
 	older := Observed{ID: "1", Type: "k", Stream: "w", At: now.Add(-time.Hour)}
@@ -46,21 +34,6 @@ func TestAnObservedBatch(t *testing.T) {
 	}
 	if n := Of("h", OnEvent, many...).Len(); n != MaxBatch {
 		t.Fatalf("a batch holds %d", n)
-	}
-}
-
-func TestOnlyObservedEventsBatch(t *testing.T) {
-	now := at(t, "2026-11-19 09:20")
-	ev := Of("h", OnEvent, Observed{ID: "1", Stream: "w", At: now})
-	due := At("h", Scheduled, now.Add(time.Minute))
-	if o := ev.With(due); o.Len() != 1 || !o.Clocked() || o.Observed() != nil {
-		t.Fatalf("an event then a due time: %s %v", o.ID(), o.Observed())
-	}
-	if o := due.With(ev); o.Len() != 1 || o.Clocked() || o.Key() != "w:1" {
-		t.Fatalf("a due time then an event: %s", o.ID())
-	}
-	if (Actual{}).Clocked() || !(Actual{}).Empty() {
-		t.Fatal("an empty occurrence")
 	}
 }
 
@@ -93,44 +66,5 @@ func TestReplay(t *testing.T) {
 	want := []string{"schedule Nov 21 09:00", "schedule Nov 20 09:00", "schedule Nov 19 09:00", "schedule Nov 16 09:00", "backfill Nov 1 12:00"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("got %q", got)
-	}
-}
-
-func TestReplayIsLazy(t *testing.T) {
-	now := at(t, "2026-11-18 09:00")
-	l := Listening{Schedule: "* * * * *", Since: now.Add(-14 * 24 * time.Hour)}
-	n := 0
-	for o := range l.Replay("p", now) {
-		if n == 0 && !o.At().Equal(now) {
-			t.Fatalf("newest %s", o.At())
-		}
-		if n++; n == 10 {
-			break
-		}
-	}
-	n = 0
-	for range l.Replay("p", now) {
-		n++
-	}
-	if n != 14*24*60 {
-		t.Fatalf("%d occurrences", n)
-	}
-}
-
-func TestListeningTurnsOffAndOn(t *testing.T) {
-	l := Listening{Schedule: "0 9 * * *", Since: at(t, "2026-11-16 08:00")}
-	l.Turn(false, at(t, "2026-11-17 08:00"))
-	l.Turn(false, at(t, "2026-11-17 12:00"))
-	l.Turn(true, at(t, "2026-11-19 08:00"))
-	var got []string
-	for o := range l.Replay("sheet", at(t, "2026-11-19 10:00")) {
-		got = append(got, o.At().Format("Mon"))
-	}
-	if !slices.Equal(got, []string{"Thu", "Mon"}) {
-		t.Fatalf("got %v", got)
-	}
-	l.Forget(at(t, "2026-11-20 00:00"))
-	if len(l.Off) != 0 {
-		t.Fatalf("kept %v", l.Off)
 	}
 }

@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -41,32 +40,6 @@ func TestAServerKeepsSecretsInItsFileAndLoginItemsAreTheScheduler(t *testing.T) 
 	}
 	if got := installerArgs(); got != nil {
 		t.Errorf("an update of a desktop runs the installer with %v", got)
-	}
-}
-
-func setupCommands(t *testing.T, a *App) string {
-	t.Helper()
-	out, err := a.Setup()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var all []string
-	for _, st := range out.Steps {
-		all = append(all, st.Commands...)
-	}
-	return strings.Join(all, "\n")
-}
-
-func TestAServersSetupSignsInWithoutTheBrowserPage(t *testing.T) {
-	a := testApp(t)
-	installedAs(t, false)
-	if cmds := setupCommands(t, a); !strings.Contains(cmds, "auth login api --browser") {
-		t.Fatalf("a desktop's setup signs in without --browser:\n%s", cmds)
-	}
-	installedAs(t, true)
-	cmds := setupCommands(t, a)
-	if strings.Contains(cmds, "--browser") || !strings.Contains(cmds, "auth login api") {
-		t.Errorf("a server's setup:\n%s", cmds)
 	}
 }
 

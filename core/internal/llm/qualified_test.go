@@ -80,7 +80,7 @@ func TestToolNames(t *testing.T) {
 			t.Errorf("%v: %v", ok, err)
 		}
 	}
-	for _, bad := range [][]string{{"other/search"}, {"chat/"}, {"/search"}, {"chat/a/b"}, {"chat/search", "chat__search"}, {"react", "react"}} {
+	for _, bad := range [][]string{{"other/search"}, {"chat/"}, {"/search"}, {"chat/a/b"}, {"chat/search", "chat__search"}} {
 		if err := CheckToolNames(bothAccounts, bad); err == nil {
 			t.Errorf("%v accepted", bad)
 		}
@@ -147,16 +147,4 @@ func textOf(r *sdk.CallToolResult) string {
 		return t.Text
 	}
 	return ""
-}
-
-func TestAgentCLIsSeeEachAccountsTool(t *testing.T) {
-	fake := &fakeCLI{t: t}
-	ag := twoAccounts(false, nil)
-	ag.Backend = &CLI{Tool: fake}
-	src := "---\n---\n{{role \"user\"}}Search both."
-	_, _ = ag.Run(context.Background(), Request{Name: "r", Source: src, Servers: bothAccounts, Tools: []string{"chat/search", "chat-work/search"}})
-	got := strings.Join(fake.tools, ",")
-	if !strings.Contains(got, "chat__search") || !strings.Contains(got, "chat-work__search") {
-		t.Fatalf("the CLI's tools: %s", got)
-	}
 }

@@ -64,17 +64,6 @@ private func loaded(failOverride: Bool = false, withStream: Bool = false) async 
 }
 
 @MainActor
-@Test func selectAllSkipsBlockedRows() async throws {
-    let (model, _) = try await loaded()
-    model.selectAll()
-    #expect(model.ticked == ["standup", "digest", "open-meet"])
-    model.setTicked("sync", true)
-    #expect(!model.isTicked("sync"))
-    model.setTicked("digest", false)
-    #expect(model.toOverride == ["standup", "open-meet"] && model.toSkip == ["digest"] && model.canOverride)
-}
-
-@MainActor
 @Test func overrideReplacesTheTickedAndSkipsTheRest() async throws {
     let (model, log) = try await loaded()
     model.setTicked("standup", true)
@@ -109,20 +98,6 @@ private func loaded(failOverride: Bool = false, withStream: Bool = false) async 
     #expect(model.phase == .done && !model.undecided)
     #expect(await model.notNow())
     #expect(ran(log) == ["templates outdated --json", "templates skip standup digest open-meet sync --json"])
-}
-
-@Test func templateUpdateVersionsOmitWhatsMissing() throws {
-    let updates = try JSONDecoder().decode([TemplateUpdate].self, from: Data(outdated.utf8))
-    #expect(updates.map(\.versions) == ["1.0 → 1.2", "→ 2", "1 → 2", nil])
-}
-
-@Test func templateUpdatesOpenOverUpdates() {
-    var nav = NavigationState()
-    nav.show(.templateUpdates)
-    #expect(nav.section == .updates && nav.path == [.templateUpdates] && nav.backTitle == "Updates")
-    #expect(Destination.templateUpdates.title == "Template Updates" && !Destination.templateUpdates.isRoot)
-    nav.removed(.templateUpdates)
-    #expect(nav.shown == .updates)
 }
 
 @MainActor

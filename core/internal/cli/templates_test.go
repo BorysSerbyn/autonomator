@@ -1,157 +1,208 @@
+//go:build unix
+
 package cli
 
 import (
-	"bytes"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 )
 
+func useTemplates(t *testing.T, files map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	putTemplates(t, dir, files)
+	swap(t, &product.TemplatesDir, dir)
+	return dir
+}
+
+func putTemplates(t *testing.T, dir string, files map[string]string) {
+	t.Helper()
+	for path, body := range files {
+		mode := os.FileMode(0o600)
+		if strings.HasPrefix(body, "#!") {
+			mode = 0o755
+		}
+		p := filepath.Join(dir, path)
+		must(t, os.MkdirAll(filepath.Dir(p), 0o700))
+		must(t, os.WriteFile(p, []byte(body), mode))
+	}
+}
+
+func outdated(t *testing.T, cfg string, args ...string) map[string]engine.TemplateUpdate {
+	t.Helper()
+	m := map[string]engine.TemplateUpdate{}
+	for _, u := range cliJSON[[]engine.TemplateUpdate](t, cfg, append([]string{"templates", "outdated"}, args...)...) {
+		m[u.Name] = u
+	}
+	return m
+}
+
+func digest(version, body string) string {
+	return "---\nautonomator.version: \"" + version + "\"\nautonomator.changes: Now " + version + "\n" +
+		"autonomator.outcome: {done: Posted., nothingToDo: []}\nautonomator.schedule: \"0 8 * * 1-5\"\n" +
+		"autonomator.parameters:\n  - {name: channel, type: string}\n  - {name: lookback, type: duration, default: 72h}\n---\n" + body + " {{channel}}.\n"
+}
+
 func TestTemplatesInstall(t *testing.T) {
-	tdir := t.TempDir()
-	_ = os.MkdirAll(filepath.Join(tdir, "personal"), 0o700)
-	_ = os.WriteFile(filepath.Join(tdir, "personal", "digest.prompt"), []byte(`---
-description: Finds open requests
-autonomator.outcome: {done: The open requests are posted., nothingToDo: [There are no open requests]}
-autonomator.schedule: "0 8 * * 1-5"
-autonomator.parameters:
-  - {name: lookback, type: duration, default: 72h}
-  - {name: channel, type: string, description: Chat channel ID}
----
-Look back {{lookback}} in {{channel}}.`), 0o600)
-	old := product.TemplatesDir
-	product.TemplatesDir = tdir
-	t.Cleanup(func() { product.TemplatesDir = old })
-
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	run := func(args ...string) (string, error) {
-		root := NewRoot(nil)
-		var out bytes.Buffer
-		root.SetOut(&out)
-		root.SetErr(&out)
-		root.SetIn(strings.NewReader(""))
-		root.SetArgs(append(args, "--config", cfg))
-		err := root.Execute()
-		return out.String(), err
-	}
+	dir := useTemplates(t, nil)
+	cliFails(t, cfg, "no templates", "templates", "install", "personal/digest")
+	putTemplates(t, dir, map[string]string{
+		"personal/digest.prompt": digest("1.0", "Post"),
+		"personal/sweep.prompt":  "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.backends: [claude-code]\n---\nSweep.\n",
+	})
 	installed := filepath.Join(filepath.Dir(cfg), "routines", "digest.prompt")
-
-	if _, err := run("templates", "install", "personal/digest"); err == nil || !strings.Contains(err.Error(), "channel") {
-		t.Fatalf("missing required parameter: %v", err)
-	}
+	cliFails(t, cfg, "channel", "templates", "install", "personal/digest")
 	if _, err := os.Stat(installed); !os.IsNotExist(err) {
-		t.Fatal("a failed install must not leave a routine behind")
+		t.Fatal("a failed install left a routine behind")
 	}
-	if _, err := run("templates", "install", "personal/digest", "--set", "lookback=soon", "--set", "channel=C1"); err == nil {
-		t.Fatal("an invalid value must be rejected before installing")
-	}
-
-	if out, err := run("templates", "install", "personal/digest", "--set", "channel=C1"); err != nil {
-		t.Fatalf("install: %v\n%s", err, out)
-	}
-	if _, err := run("templates", "install", "personal/digest", "--set", "channel=C2"); err == nil {
-		t.Fatal("installing over an existing routine must fail")
-	}
-	if out, err := run("templates", "install", "personal/digest", "--as", "digest-team", "--set", "channel=C2"); err != nil {
-		t.Fatalf("install under another name: %v\n%s", err, out)
-	}
-
-	a, err := loadTest(cfg, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	mustCLI(t, cfg, "templates", "install", "personal/digest", "--set", "channel=C1")
+	mustCLI(t, cfg, "templates", "install", "personal/digest", "--as", "digest-team", "--set", "channel=C2")
+	a := ok(loadTest(cfg, nil))(t)
 	set, _ := routines.Load(a.Layout.Routines())
 	for name, channel := range map[string]string{"digest": "C1", "digest-team": "C2"} {
-		r, err := set.Find(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		c, err := a.RunConfig(a.LLM(r, set))
-		if err != nil || c.LLM.Params["channel"] != channel || c.LLM.Params["lookback"] != "72h" || c.Schedule != "0 8 * * 1-5" {
+		r, _ := set.Find(name)
+		if c, err := a.LLMConfig(r); err != nil || c.Params["channel"] != channel || c.Params["lookback"] != "72h" {
 			t.Fatalf("%s: %+v %v", name, c, err)
 		}
 	}
-	out, _ := run("templates", "list")
-	if !strings.Contains(out, "personal/digest") || !strings.Contains(out, "channel*") || !strings.Contains(out, "yes") {
-		t.Fatalf("list:\n%s", out)
-	}
-}
-
-func TestTemplateBackends(t *testing.T) {
-	tdir := t.TempDir()
-	_ = os.MkdirAll(filepath.Join(tdir, "personal"), 0o700)
-	_ = os.WriteFile(filepath.Join(tdir, "personal", "sweep.prompt"), []byte(
-		"---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.backends: [claude-code]\nautonomator.builtinTools: [Bash]\n---\nSweep.\n"), 0o600)
-	old := product.TemplatesDir
-	product.TemplatesDir = tdir
-	t.Cleanup(func() { product.TemplatesDir = old })
-	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	if _, err := cli(t, cfg, "settings", "set", "llm.backend", "claude-api"); err != nil {
-		t.Fatal(err)
-	}
-	out, _ := cli(t, cfg, "templates", "list", "--json")
-	var rows []engine.TemplateInfo
-	if err := json.Unmarshal([]byte(out), &rows); err != nil || len(rows) != 1 || rows[0].SupportsBackend ||
-		len(rows[0].Backends) != 1 || rows[0].Backends[0] != "claude-code" {
-		t.Fatalf("list on api (set as claude-api): %v\n%s", err, out)
-	}
-	a, err := loadTest(cfg, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if setup, err := a.Setup(); err != nil || !strings.Contains(setup.Steps[0].Ask, "There are no templates") {
-		t.Errorf("setup offers templates on a backend they don't support: %v %+v", err, setup.Steps[0])
-	}
-	_, err = cli(t, cfg, "templates", "install", "personal/sweep")
-	if err == nil || !strings.Contains(err.Error(), "works only with the claude-code backend, and llm.backend is api") ||
-		!strings.Contains(err.Error(), "settings set llm.backend claude-code") {
+	mustCLI(t, cfg, "settings", "set", "llm.backend", "claude-api")
+	if _, err := cli(t, cfg, "templates", "install", "personal/sweep"); err == nil ||
+		!strings.Contains(err.Error(), "works only with the claude-code backend, and llm.backend is api") {
 		t.Fatalf("install on api: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(filepath.Dir(cfg), "routines", "sweep.prompt")); !os.IsNotExist(err) {
-		t.Fatal("a refused install left a routine behind")
+}
+
+func TestTemplatesInstallFolders(t *testing.T) {
+	cfg := filepath.Join(t.TempDir(), "config.yaml")
+	data := filepath.Dir(cfg)
+	dir := useTemplates(t, map[string]string{
+		"github/src/gh.sh":                         "#!/bin/sh\necho v1\n",
+		"github/gh-reviews/template.yaml":          "version: \"1.0\"\nparams: [{name: login, type: string}]\nbuild: {command: [cp, gh.sh, \"{{output}}\"], dir: ../src}\n",
+		"github/gh-reviews/stream.yaml":            "description: PRs\nexecutable: ./gh\nmode: poll\ninterval: 5m\nargs: [author, \"{{login}}\"]\nevents: {review.requested: A review is requested}\n",
+		"github/pr-review-requested/template.yaml": "version: \"1.0\"\nbuild: {command: [cp, gh.sh, \"{{output}}\"], dir: ../src}\n",
+		"github/pr-review-requested/hook.yaml":     "description: Review requests\nexecutable: ./gh\nwrites: false\nargs: [notify]\non: {stream: gh-reviews, type: review.requested}\n",
+		"personal/cleaner/template.yaml":           "description: Cleans up\n",
+		"personal/cleaner/program.yaml":            "executable: ./clean\nwrites: true\n",
+		"personal/cleaner/clean":                   "#!/bin/sh\ntrue\n",
+	})
+	rows := map[string]engine.TemplateInfo{}
+	for _, r := range cliJSON[[]engine.TemplateInfo](t, cfg, "templates", "list") {
+		rows[r.ID] = r
 	}
-	if _, err := cli(t, cfg, "settings", "set", "llm.backend", "claude-code"); err != nil {
-		t.Fatal(err)
+	if h := rows["github/pr-review-requested"]; len(rows) != 2 || h.WithStream == nil || h.WithStream.ID != "github/gh-reviews" || h.Params[0].Name != "login" {
+		t.Fatalf("listed %+v", rows)
 	}
-	if out, err := cli(t, cfg, "templates", "install", "personal/sweep"); err != nil {
-		t.Fatalf("install on claude-code: %v\n%s", err, out)
+	cliFails(t, cfg, "login", "templates", "install", "github/pr-review-requested")
+	got := cliJSON[InstallOutput](t, cfg, "templates", "install", "github/pr-review-requested", "--set", "login=rick")
+	if got.Kind != "hook" || len(got.Also) != 1 || got.Also[0].Name != "gh-reviews" {
+		t.Fatalf("%+v", got)
+	}
+	if h := cliJSON[HookDetail](t, cfg, "hooks", "show", "pr-review-requested"); h.Enabled || h.Trusted {
+		t.Fatalf("hook on or trusted: %+v", h.HookInfo)
+	}
+	putTemplates(t, dir, map[string]string{"github/src/gh.sh": "#!/bin/sh\necho v2\n"})
+	if ups := outdated(t, cfg); len(ups["pr-review-requested"].With) != 1 || ups["gh-reviews"].Kind != "stream" {
+		t.Fatalf("offered: %+v", ups)
+	}
+	cliJSON[OverrideOutput](t, cfg, "templates", "override", "pr-review-requested")
+	for _, exe := range []string{"hooks/pr-review-requested/gh", "streams/gh-reviews/gh"} {
+		if b, _ := os.ReadFile(filepath.Join(data, exe)); !strings.Contains(string(b), "v2") {
+			t.Fatalf("%s not rebuilt: %s", exe, b)
+		}
+	}
+	if b, _ := os.ReadFile(filepath.Join(data, "streams/gh-reviews/stream.yaml")); !strings.Contains(string(b), `[author, "rick"]`) {
+		t.Fatalf("the stream's value is lost:\n%s", b)
+	}
+	if s := cliJSON[StreamDetail](t, cfg, "streams", "show", "gh-reviews"); s.Trusted {
+		t.Fatal("an untrusted stream became trusted")
 	}
 }
 
-func TestNoTemplates(t *testing.T) {
-	for name, tdir := range map[string]string{"empty": t.TempDir(), "missing": filepath.Join(t.TempDir(), "missing")} {
-		t.Run(name, func(t *testing.T) {
-			old := product.TemplatesDir
-			product.TemplatesDir = tdir
-			t.Cleanup(func() { product.TemplatesDir = old })
-			cfg := filepath.Join(t.TempDir(), "config.yaml")
-
-			out, err := cli(t, cfg, "templates", "list", "--json")
-			if err != nil || strings.TrimSpace(out) != "[]" {
-				t.Fatalf("templates list: %v\n%s", err, out)
-			}
-			if _, err := cli(t, cfg, "templates", "install", "personal/digest"); err == nil || !strings.Contains(err.Error(), "no templates") {
-				t.Fatalf("install with no templates: %v", err)
-			}
-			out, err = cli(t, cfg, "setup", "--json")
-			if err != nil {
-				t.Fatalf("setup: %v\n%s", err, out)
-			}
-			var got engine.SetupOutput
-			if err := json.Unmarshal([]byte(out), &got); err != nil {
-				t.Fatal(err)
-			}
-			st := got.Steps[0]
-			if st.Step != engine.StepTemplates || st.Done || !st.Optional || !strings.Contains(st.Ask, "no templates") ||
-				len(st.Commands) != 1 || !strings.Contains(st.Commands[0], "routines create") {
-				t.Fatalf("templates step: %+v", st)
-			}
-		})
+func TestTemplateUpdates(t *testing.T) {
+	cfg := filepath.Join(t.TempDir(), "config.yaml")
+	plain := "---\nautonomator.outcome: {done: Posted., nothingToDo: []}\n---\nStand.\n"
+	dir := useTemplates(t, map[string]string{"personal/digest.prompt": digest("1.0", "Post"),
+		"projects/acme/standup.prompt": "---\nautonomator.version: \"1.0\"\n" + plain[4:]})
+	routine := filepath.Join(filepath.Dir(cfg), "routines", "digest.prompt")
+	_ = os.MkdirAll(filepath.Dir(routine), 0o700)
+	_ = os.WriteFile(filepath.Join(filepath.Dir(routine), "standup.prompt"), []byte(plain), 0o600)
+	cliJSON[InstallOutput](t, cfg, "templates", "install", "personal/digest", "--set", "channel=C1")
+	a, err := loadTest(cfg, nil)
+	if err != nil || a.RecordMatchedInstalls() != nil {
+		t.Fatal(err)
 	}
+	if ups := outdated(t, cfg, "--all"); len(ups) != 0 {
+		t.Fatalf("just installed, or the template's content but its version line, offered: %+v", ups)
+	}
+	mustCLI(t, cfg, "routines", "trust", "digest", "--yes")
+	putTemplates(t, dir, map[string]string{"personal/digest.prompt": digest("2.0", "Post now"), "projects/acme/standup.prompt": "---\nautonomator.version: \"1.0\"\n" + strings.Replace(plain[4:], "Stand.", "Stand up.", 1)})
+	ups := outdated(t, cfg)
+	if u := ups["digest"]; u.Edited != engine.EditedNo || u.InstalledVersion != "1.0" || u.Version != "2.0" || u.Changes != "Now 2.0" {
+		t.Fatalf("offered: %+v", u)
+	}
+	if u := ups["standup"]; u.Template != "projects/acme/standup" || u.Edited != engine.EditedNo {
+		t.Fatalf("matched: %+v", u)
+	}
+	cliSays(t, cfg, "still trusted", "templates", "override", "digest")
+	if b, _ := os.ReadFile(routine); string(b) != digest("2.0", "Post now") {
+		t.Fatalf("routine is now:\n%s", b)
+	}
+	must(t, os.WriteFile(routine, []byte(digest("2.0", "My own")), 0o600))
+	putTemplates(t, dir, map[string]string{"personal/digest.prompt": digest("3.0", "Post later")})
+	cliSays(t, cfg, "digest", "templates", "list")
+	if u := outdated(t, cfg)["digest"]; u.Edited != engine.EditedYes {
+		t.Fatalf("edit not seen: %+v", u)
+	}
+	cliJSON[SkipOutput](t, cfg, "templates", "skip", "digest")
+	putTemplates(t, dir, map[string]string{"personal/digest.prompt": strings.Replace(digest("4.0", "Post {{team}}"), "  - {name: channel, type: string}\n",
+		"  - {name: channel, type: string}\n  - {name: team, type: string}\n", 1)})
+	if u := outdated(t, cfg)["digest"]; !strings.Contains(u.Blocked, "team") {
+		t.Fatalf("blocked: %+v", u)
+	}
+	cliFails(t, cfg, "", "templates", "override", "digest")
+}
+
+func TestNoModelBackendCommands(t *testing.T) {
+	useTemplates(t, map[string]string{
+		"personal/digest.prompt":         "---\nautonomator.outcome: {done: It went., nothingToDo: []}\n---\nDigest.\n",
+		"personal/cleaner/template.yaml": "description: Cleans up\n",
+		"personal/cleaner/program.yaml":  "executable: ./clean\nwrites: true\n",
+		"personal/cleaner/clean":         "#!/bin/sh\ntrue\n",
+	})
+	a, _ := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
+	cfg := a.Layout.Config()
+	mustCLI(t, cfg, "settings", "set", "llm.backend", "none")
+	const why = "no model backend (llm.backend is none)"
+	prompt := hookFiles(t, "brief.prompt", "---\nautonomator.on: {stream: cal, type: meeting.started}\nautonomator.outcome: {done: Briefed, nothingToDo: []}\n---\nBrief me.\n", "", "")
+	for _, args := range [][]string{
+		{"routines", "create", "digest", "--source", "---\nautonomator.outcome: {done: It went., nothingToDo: []}\n---\nGo.\n"},
+		{"hooks", "add", "brief", "--from", prompt},
+		{"templates", "install", "personal/digest"},
+		{"run", "standup", "--dry-run"},
+		{"start", "standup"},
+	} {
+		if out, err := cli(t, cfg, args...); err == nil || !strings.Contains(err.Error()+out, why) {
+			t.Errorf("%v: %v %s", args, err, out)
+		}
+	}
+	if out, _ := cli(t, cfg, "doctor"); strings.Contains(out, "sign in") || strings.Contains(out, "API key") {
+		t.Errorf("doctor asks for a backend: %s", out)
+	}
+	if st := setupStep(t, cfg, engine.StepBackend, ""); !st.Done {
+		t.Errorf("setup asks for a backend: %+v", st)
+	}
+	if rows := cliJSON[[]engine.TemplateInfo](t, cfg, "templates", "list"); len(rows) != 1 || rows[0].ID != "personal/cleaner" {
+		t.Fatalf("templates list: %+v", rows)
+	}
+	mustCLI(t, cfg, "templates", "install", "personal/cleaner")
+	mustCLI(t, cfg, "settings", "set", "llm.backend", "claude-code")
+	mustCLI(t, cfg, "run", "standup", "--dry-run")
 }

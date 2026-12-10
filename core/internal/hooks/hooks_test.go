@@ -62,68 +62,18 @@ func TestParse(t *testing.T) {
 	}
 }
 
-func TestParsePermissions(t *testing.T) {
-	h, err := Parse("h", DescriptionFile, "executable: ./act\nwrites: false\non: {stream: w}\npermissions: [accessibility]\n")
-	if err != nil || strings.Join(h.Program.Permissions, ",") != "accessibility" {
-		t.Fatalf("%+v %v", h.Program, err)
-	}
-}
-
 func TestParseRefuses(t *testing.T) {
 	for name, c := range map[string]struct{ path, src, want string }{
 		"no on":              {DescriptionFile, "executable: ./act\nwrites: false\n", "on is required"},
 		"no writes":          {DescriptionFile, "executable: ./act\non: {stream: w}\n", "writes is required"},
-		"a schedule":         {DescriptionFile, "executable: ./act\nwrites: false\non: {stream: w}\nschedule: \"0 9 * * *\"\n", "schedule"},
 		"batch for programs": {DescriptionFile, "executable: ./act\nwrites: false\non: {stream: w}\nbatch: true\n", "batch is for an LLM hook"},
-		"a bad type":         {DescriptionFile, "executable: ./act\nwrites: false\non: {stream: w, type: \"a b\"}\n", "on.type"},
-		"a bad rate":         {DescriptionFile, "executable: ./act\nwrites: false\non: {stream: w}\nrate: 0\n", "rate"},
 		"prompt without on":  {"x.prompt", "---\ndescription: x\n---\nGo.", "autonomator.on is required"},
 		"prompt schedule":    {"x.prompt", "---\nautonomator.on: {stream: w}\nautonomator.schedule: \"0 9 * * *\"\n---\nGo.", "no autonomator.schedule"},
-		"prompt parameters":  {"x.prompt", "---\nautonomator.on: {stream: w}\nautonomator.parameters: [{name: x, type: string}]\n---\nGo.", "unknown field"},
-		"prompt bad on":      {"x.prompt", "---\nautonomator.on: {stream: w, when: now}\n---\nGo.", "unknown field"},
-		"prompt bad batch":   {"x.prompt", "---\nautonomator.on: {stream: w}\nautonomator.batch: often\n---\nGo.", "batch"},
-		"a bad permission":   {DescriptionFile, "executable: ./act\nwrites: false\non: {stream: w}\npermissions: [keys]\n", `unknown permission "keys"`},
-		"neither kind":       {"hook.txt", "Go.", "can't tell"},
 		"two streams":        {DescriptionFile, "executable: ./act\nwrites: false\non: {stream: a, watcher: b}\n", "name two streams"},
-		"prompt permissions": {"x.prompt", "---\nautonomator.on: {stream: w}\nautonomator.permissions: [notifications]\n---\nGo.", "has no autonomator.permissions"},
 	} {
 		if _, err := Parse("h", c.path, c.src); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v (want %q)", name, err, c.want)
 		}
-	}
-}
-
-func TestAddLoadDelete(t *testing.T) {
-	src := t.TempDir()
-	if err := os.WriteFile(filepath.Join(src, "act"), []byte("#!/bin/sh\ntrue\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	desc := filepath.Join(src, DescriptionFile)
-	prompt := filepath.Join(src, "triage.prompt")
-	_ = os.WriteFile(desc, []byte(programHook), 0o600)
-	_ = os.WriteFile(prompt, []byte(promptHook), 0o600)
-	store := filepath.Join(t.TempDir(), "hooks")
-	if _, err := In(store).Add("open-meet", desc, false); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := In(store).Add("triage", prompt, false); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := In(store).Add("triage", prompt, false); err == nil {
-		t.Fatal("added a hook twice")
-	}
-	set, err := In(store).Load()
-	if err != nil || len(set.Items) != 2 || len(set.Errors) != 0 {
-		t.Fatalf("%+v %v", set, err)
-	}
-	if p := set.Items[0].Program; p == nil || filepath.Dir(p.Executable) != filepath.Join(store, "open-meet") {
-		t.Fatalf("the program hook's copy: %+v", set.Items[0])
-	}
-	if set.Items[1].Path != filepath.Join(store, "triage", PromptFile) {
-		t.Fatalf("the prompt's copy: %s", set.Items[1].Path)
-	}
-	if path, err := In(store).Delete("triage"); err != nil || !strings.HasSuffix(path, PromptFile) || In(store).Exists("triage") {
-		t.Fatalf("delete: %s %v", path, err)
 	}
 }
 

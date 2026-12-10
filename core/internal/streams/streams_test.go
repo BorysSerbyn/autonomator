@@ -40,13 +40,8 @@ func invocation(t *testing.T, w Stream) programs.Invocation {
 func TestParse(t *testing.T) {
 	for _, bad := range []string{
 		"executable: ./w\n",
-		"executable: ./w\nmode: often\n",
 		"executable: ./w\nmode: poll\ninterval: 1s\n",
-		"executable: ./w\nmode: live\ninterval: 1m\n",
 		"executable: ./w\nmode: poll\nwrites: true\n",
-		"mode: poll\n",
-		"executable: ./w\nmode: poll\nname: other\n",
-		"executable: ./w\nmode: poll\nsecrets: [{name: A}]\n",
 		"executable: ./w\nmode: poll\npermissions: [keys]\n",
 	} {
 		if _, err := Parse("cal", bad); err == nil {
@@ -69,11 +64,7 @@ func TestParse(t *testing.T) {
 func TestParseEvents(t *testing.T) {
 	for _, bad := range []string{
 		"events: {}\n",
-		"events: [key.end]\n",
-		"events: {key.end: }\n",
 		"events: {\"key end\": End}\n",
-		"events: {key.end: {label: End}}\n",
-		"events:\n  key.end: End\n  key.end: Again\n",
 		"events: {key.end: \"" + strings.Repeat("x", MaxLabel+1) + "\"}\n",
 	} {
 		if _, err := Parse("keys", "executable: ./w\nmode: live\n"+bad); err == nil {

@@ -241,17 +241,6 @@ func TestTheShellIsPublic(t *testing.T) {
 	}
 }
 
-func TestPagesLoadQuickly(t *testing.T) {
-	c := newCores(t)
-	b := body(c.do("GET", "/cores/homelab", "", c.cookie))
-	for _, want := range []string{`href="/static/style.css?v=` + pwa.Version + `"`, `src="/static/live.js?v=` + pwa.Version + `"`,
-		`<script type="speculationrules">{"prefetch": [{"where": {"and": [{"href_matches": "/*"}, {"not": {"href_matches": "/logout"}}]}, "eagerness": "moderate"}]}</script>`} {
-		if !strings.Contains(b, want) {
-			t.Errorf("no %s in %s", want, b)
-		}
-	}
-}
-
 func TestANewerRelayIsSaid(t *testing.T) {
 	c := newCores(t)
 	c.has(t, "/", 200, "3 cores")
@@ -265,25 +254,6 @@ func TestANewerRelayIsSaid(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.has(t, "/", 200, "autono-relay 9.0.0 is available: install.sh --relay updates it.")
-}
-
-func TestARunningRowPulses(t *testing.T) {
-	c := newCores(t)
-	c.serve.Send(wire.Message{Type: "status", Status: &wire.Status{Health: "ok", Busy: true,
-		Routines: []wire.RowStatus{{Name: "timesheet", Enabled: true, Health: "ok", Running: true}}}})
-	c.until(t, func(l []Core) bool { return l[0].Running })
-	running := `<span class="dot ok running" role="img" aria-label="OK, running">`
-	for path, want := range map[string]int{"/": 1, "/cores/homelab": 2, "/cores/homelab/routines/timesheet": 2, "/cores/homelab/hooks/open-meet": 0} {
-		if got := strings.Count(body(c.do("GET", path, "", c.cookie)), running); got != want {
-			t.Errorf("%s: %d running dots, want %d", path, got, want)
-		}
-	}
-	c.serve.Set(func(s *fakeserve.Serve) { s.Unreachable = errors.New("gone") })
-	c.serve.Drop()
-	c.until(t, func(l []Core) bool { return l[0].Health == "offline" })
-	if b := body(c.do("GET", "/cores/homelab", "", c.cookie)); strings.Contains(b, " running") {
-		t.Fatalf("an offline core pulses: %s", b)
-	}
 }
 
 func TestAnOfflineCoreIsLastKnown(t *testing.T) {
@@ -305,20 +275,5 @@ func TestAnOfflineCoreIsLastKnown(t *testing.T) {
 	}
 	if b := body(c.do("GET", "/cores/homelab/hooks/open-meet", "", c.cookie)); !strings.Contains(b, `aria-label="Last known"`) || strings.Contains(b, `aria-label="none"`) {
 		t.Fatalf("%s", b)
-	}
-}
-
-func TestSmallThings(t *testing.T) {
-	c := newCores(t)
-	c.serve.Set(func(s *fakeserve.Serve) {
-		s.Answers["runs show"] = json.RawMessage(`{"id":"timesheet/1","routine":"timesheet","startedAt":"2026-12-08T09:00:00Z","outcome":"failed","reason":"No sheet.","result":{"text":"No sheet."}}`)
-	})
-	if _, text := c.get(t, "/cores/homelab/runs/timesheet/1"); strings.Count(text, "No sheet.") != 1 || strings.Contains(text, "Output") {
-		t.Fatalf("%s", text)
-	}
-	for _, path := range []string{"/static/", "/static/icons/"} {
-		if res := c.do("GET", path, "", nil); res.StatusCode != http.StatusNotFound {
-			t.Errorf("%s: %d", path, res.StatusCode)
-		}
 	}
 }

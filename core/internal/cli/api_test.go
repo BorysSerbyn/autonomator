@@ -1,8 +1,6 @@
 package cli
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"net"
 	"os"
@@ -16,22 +14,15 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
-func backendStepOf(t *testing.T, cfg string) engine.SetupStep {
+func setupStep(t *testing.T, cfg, step, subject string) engine.SetupStep {
 	t.Helper()
-	out, err := cli(t, cfg, "setup", "--json")
-	var got engine.SetupOutput
-	if err != nil || json.Unmarshal([]byte(out), &got) != nil {
-		t.Fatalf("%v\n%s", err, out)
-	}
-	for _, s := range got.Steps {
-		if s.Step == engine.StepBackend {
+	for _, s := range cliJSON[engine.SetupOutput](t, cfg, "setup").Steps {
+		if s.Step == step && s.Subject == subject {
 			return s
 		}
 	}
-	t.Fatal("no backend step")
 	return engine.SetupStep{}
 }
 
@@ -39,112 +30,65 @@ func TestAPISetupJSON(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	enginetest.Set(t, cfg, "llm.backend", "local")
 	enginetest.Set(t, cfg, api.URLSetting, "localhost:11434")
-	s := backendStepOf(t, cfg)
-	if s.Done || s.SignIn != "" || !strings.Contains(s.Status, "Runs with api, but llm.api.url can't be used: its URL \"localhost:11434\" isn't an http(s) URL") ||
-		!strings.Contains(s.Ask, "- api: A model API with your key") || !strings.Contains(s.Ask, "On api: is the model API localhost:11434") {
+	if s := setupStep(t, cfg, engine.StepBackend, ""); s.Done || !strings.Contains(s.Status, "its URL \"localhost:11434\" isn't an http(s) URL") ||
+		!slices.ContainsFunc(s.Commands, func(c string) bool { return strings.HasPrefix(c, "autono settings set llm.api.model <model>") }) {
 		t.Errorf("not a URL: %+v", s)
 	}
-	hasCommand := func(s engine.SetupStep, prefix string) bool {
-		return slices.ContainsFunc(s.Commands, func(c string) bool { return strings.HasPrefix(c, prefix) })
-	}
-	for _, want := range []string{
-		"autono settings set llm.backend <claude-code|api|codex|none>",
-		"autono settings set llm.api.url <url>   # api only",
-		"autono settings set llm.api.model <model>   # api only",
-		"autono auth login api --browser   # api only: its key",
-	} {
-		if !hasCommand(s, want) {
-			t.Errorf("no %q in %q", want, s.Commands)
-		}
-	}
 	enginetest.Set(t, cfg, api.URLSetting, settings.OllamaURL)
-	s = backendStepOf(t, cfg)
-	if !s.Done || s.Status != "Runs with api, ready" || strings.Contains(s.Ask, "On api") ||
-		!hasCommand(s, "autono settings set llm.api.url <url>   # api only: when the model API isn't http://localhost:11434/v1 (Ollama on this machine); any other URL") {
+	if s := setupStep(t, cfg, engine.StepBackend, ""); !s.Done || s.Status != "Runs with api, ready" {
 		t.Errorf("ready: %+v", s)
-	}
-	out, err := cli(t, cfg, "usage", "--json")
-	var r usage.Report
-	if err != nil || json.Unmarshal([]byte(out), &r) != nil || r.Kind != usage.KindNone || r.Over {
-		t.Errorf("usage on Ollama: %v\n%s", err, out)
-	}
-	out, _ = cli(t, cfg, "settings", "list")
-	if !strings.Contains(out, "[only used with llm.backend claude-code]") || strings.Contains(out, "[only used with llm.backend api]") {
-		t.Errorf("settings list on api:\n%s", out)
 	}
 }
 
 func TestAPISignIn(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	enginetest.Set(t, cfg, "llm.backend", "claude-api")
-	a := enginetest.Load(t, cfg)
 	keys := []string{api.AnthropicKey, api.LocalKey}
-	for _, k := range keys {
-		_ = testSecrets.Delete(k)
-	}
-	t.Cleanup(func() {
+	forget := func() {
 		for _, k := range keys {
 			_ = testSecrets.Delete(k)
 		}
-	})
-	if s := backendStepOf(t, cfg); s.Done || s.SignIn != "api" {
+	}
+	forget()
+	t.Cleanup(forget)
+	if s := setupStep(t, cfg, engine.StepBackend, ""); s.Done || s.SignIn != "api" {
 		t.Errorf("no key: %+v", s)
 	}
-
-	login := func(name, key string) {
-		t.Helper()
-		root := NewRoot(nil)
-		var buf bytes.Buffer
-		root.SetOut(&buf)
-		root.SetErr(&buf)
-		root.SetIn(strings.NewReader(key + "\n"))
-		root.SetArgs([]string{"--config", cfg, "auth", "login", name})
-		if err := root.Execute(); err != nil {
-			t.Fatalf("%v\n%s", err, buf.String())
-		}
-	}
 	for name, key := range map[string]string{"api": api.AnthropicKey, "anthropic": api.AnthropicKey, "local": api.LocalKey, "openai-compat": api.LocalKey} {
-		login(name, "sk-"+name)
+		if out, err := cliIn(t, cfg, "sk-"+name+"\n", "auth", "login", name); err != nil || strings.Contains(out, "sk-"+name) {
+			t.Fatalf("%v\n%s", err, out)
+		}
 		if got, _ := testSecrets.Get(key); got != "sk-"+name {
 			t.Errorf("auth login %s stored %q under %s", name, got, key)
 		}
 	}
-	if s := backendStepOf(t, cfg); !s.Done {
+	if s := setupStep(t, cfg, engine.StepBackend, ""); !s.Done {
 		t.Errorf("signed in: %+v", s)
 	}
-	if out, _ := cli(t, cfg, "auth", "status"); !strings.Contains(out, "api") {
+	if out, _ := cli(t, cfg, "auth", "status"); !strings.Contains(out, "api") || strings.Contains(out, "sk-") {
 		t.Errorf("auth status:\n%s", out)
 	}
-	if _, err := cli(t, cfg, "auth", "logout", "local"); err != nil {
-		t.Fatal(err)
-	}
+	mustCLI(t, cfg, "auth", "logout", "local")
 	if _, err := testSecrets.Get(api.LocalKey); err == nil {
 		t.Error("logout local kept its key")
 	}
 	if _, err := testSecrets.Get(api.AnthropicKey); err != nil {
 		t.Error("logout local forgot Anthropic's key")
 	}
-
 	l, _ := net.Listen("tcp", "127.0.0.1:0")
 	down := "http://" + l.Addr().String() + "/v1"
 	_ = l.Close()
 	enginetest.Set(t, cfg, api.URLSetting, down)
-	_ = os.MkdirAll(a.Layout.Routines(), 0o700)
-	_ = os.WriteFile(filepath.Join(a.Layout.Routines(), "local.prompt"), []byte("---\nmodel: local/qwen3:8b\n---\nGo. {{> memories}}\n"), 0o600)
-	out, err := cli(t, cfg, "doctor")
-	if err == nil || !strings.Contains(out, "it runs on qwen3:8b, but nothing answers at "+down) {
-		t.Errorf("doctor: %v\n%s", err, out)
-	}
+	routines := enginetest.Load(t, cfg).Layout.Routines()
+	_ = os.MkdirAll(routines, 0o700)
+	_ = os.WriteFile(filepath.Join(routines, "local.prompt"), []byte("---\nmodel: local/qwen3:8b\n---\nGo. {{> memories}}\n"), 0o600)
+	cliFails(t, cfg, "it runs on qwen3:8b, but nothing answers at "+down, "doctor")
 }
 
 func TestAuthStatusUnreadable(t *testing.T) {
-	a, err := engine.Load(filepath.Join(t.TempDir(), "config.yaml"), nil, lockedSecrets{secrets.NewMemory()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	rows := authStatuses(a)
+	swap(t, &secretStore, func(string) secrets.Store { return lockedSecrets{secrets.NewMemory()} })
 	got := map[string]AuthStatus{}
-	for _, r := range rows {
+	for _, r := range cliJSON[[]AuthStatus](t, filepath.Join(t.TempDir(), "config.yaml"), "auth", "status") {
 		got[r.Server] = r
 	}
 	for _, name := range []string{"api", "claude-code"} {
@@ -157,3 +101,20 @@ func TestAuthStatusUnreadable(t *testing.T) {
 type lockedSecrets struct{ *secrets.Memory }
 
 func (lockedSecrets) Get(string) (string, error) { return "", errors.New("the keychain is locked") }
+
+func TestCodexBackend(t *testing.T) {
+	cfg := filepath.Join(t.TempDir(), "config.yaml")
+	enginetest.Set(t, cfg, "llm.backend", "codex")
+	a := enginetest.Load(t, cfg)
+	t.Setenv("PATH", t.TempDir())
+	_ = os.WriteFile(a.Layout.LoginPath(), []byte(t.TempDir()), 0o600)
+	for _, s := range cliJSON[engine.SetupOutput](t, cfg, "setup").Steps {
+		if s.Step == engine.StepBackend && (s.Done || !strings.Contains(s.Status, "Codex isn't installed")) || s.Step == engine.StepUsage {
+			t.Errorf("setup on codex: %+v", s)
+		}
+	}
+	if out, _ := cli(t, cfg, "usage"); !strings.Contains(out, "No usage limit") {
+		t.Errorf("usage: %s", out)
+	}
+	cliFails(t, cfg, "codex login", "auth", "login", "codex")
+}

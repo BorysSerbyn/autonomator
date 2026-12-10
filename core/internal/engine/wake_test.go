@@ -89,34 +89,7 @@ func within(t *testing.T, what string, since time.Time, cond func() bool) {
 	t.Fatalf("%s: not within 1.5s of the change (the next pass is %s away)", what, TickInterval)
 }
 
-func TestTurningAHookOnTakesEffectAtOnce(t *testing.T) {
-	a := testApp(t)
-	addStream(t, a, "keys", "executable: ./watch\nmode: live\n", pidStream)
-	addHook(t, a, "on-key", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: keys}\n", "true\n")
-	setEnabled(t, a, "on-key", false)
-	startDaemon(t, a, "on-key")
-	if streamPID(a, "keys") != 0 {
-		t.Fatal("the stream of a hook that's off runs")
-	}
-
-	at := setEnabled(t, a, "on-key", true)
-	if h := statusHook(a, "on-key"); h == nil || !h.Enabled {
-		t.Fatal("run status doesn't say it's on")
-	}
-	within(t, "the stream started", at, func() bool { return streamPID(a, "keys") != 0 })
-	pid := streamPID(a, "keys")
-
-	at = setEnabled(t, a, "on-key", false)
-	if h := statusHook(a, "on-key"); h == nil || h.Enabled {
-		t.Fatal("run status doesn't say it's off")
-	}
-	within(t, "the stream stopped", at, func() bool { return syscall.Kill(pid, 0) != nil })
-	if _, err := os.Stat(a.Layout.WakeRequest()); !os.IsNotExist(err) {
-		t.Fatalf("the wake file is left: %v", err)
-	}
-}
-
-func TestAGrantedPermissionTakesEffectAtOnce(t *testing.T) {
+func TestChangesTakeEffectAtOnce(t *testing.T) {
 	fake := fakePermissions(t, map[string]permissions.Status{"full-disk-access": permissions.Missing})
 	poll := followPoll
 	followPoll = 50 * time.Millisecond
@@ -124,7 +97,13 @@ func TestAGrantedPermissionTakesEffectAtOnce(t *testing.T) {
 	a := testApp(t)
 	addStream(t, a, "mail", "executable: ./watch\nmode: live\npermissions: [full-disk-access]\n", pidStream)
 	addHook(t, a, "on-mail", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: mail}\n", "true\n")
+	setEnabled(t, a, "on-mail", false)
 	startDaemon(t, a, "on-mail")
+	setEnabled(t, a, "on-mail", true)
+	if h := statusHook(a, "on-mail"); h == nil || !h.Enabled {
+		t.Fatal("run status doesn't say it's on")
+	}
+	time.Sleep(200 * time.Millisecond)
 	if streamPID(a, "mail") != 0 {
 		t.Fatal("a stream runs without the permission it needs")
 	}
@@ -136,5 +115,14 @@ func TestAGrantedPermissionTakesEffectAtOnce(t *testing.T) {
 	within(t, "the stream started", time.Now(), func() bool { return streamPID(a, "mail") != 0 })
 	if got := a.PermissionState().Of("full-disk-access"); got != permissions.Granted {
 		t.Fatalf("recorded %s", got)
+	}
+	pid := streamPID(a, "mail")
+	at := setEnabled(t, a, "on-mail", false)
+	if h := statusHook(a, "on-mail"); h == nil || h.Enabled {
+		t.Fatal("run status doesn't say it's off")
+	}
+	within(t, "the stream stopped", at, func() bool { return syscall.Kill(pid, 0) != nil })
+	if _, err := os.Stat(a.Layout.WakeRequest()); !os.IsNotExist(err) {
+		t.Fatalf("the wake file is left: %v", err)
 	}
 }

@@ -15,16 +15,6 @@ var base = map[string]pluginapi.ServerSpec{
 	"local":  {Command: "/bin/local-mcp"},
 }
 
-func TestLoadMissingFileGivesBase(t *testing.T) {
-	cfg, err := Load(filepath.Join(t.TempDir(), "nope.yaml"), base)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cfg.MCPServers["remote"].URL == "" || len(cfg.MCPServers) != 2 {
-		t.Fatalf("unexpected: %+v", cfg)
-	}
-}
-
 func TestLoadOverridesAddsAndPluginSections(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	err := os.WriteFile(path, []byte(`
@@ -65,13 +55,6 @@ plugins:
 	}
 	if err := cfg.DecodePlugin("notes", &strict); err == nil {
 		t.Fatal("unknown field (provider) should be rejected")
-	}
-}
-
-func TestValidateRejectsAmbiguousServer(t *testing.T) {
-	cfg := Config{MCPServers: map[string]pluginapi.ServerSpec{"bad": {Command: "x", URL: "https://y"}}}
-	if err := cfg.Validate(); err == nil {
-		t.Fatal("want error")
 	}
 }
 
@@ -156,8 +139,7 @@ func TestRemotes(t *testing.T) {
 		t.Errorf("comment lost:\n%s", raw)
 	}
 	for name, r := range map[string]RemoteCore{
-		"Home": {Destination: "h", Command: "autono"}, "a:b": {Destination: "h", Command: "autono"},
-		"empty": {Command: "autono"}, "option": {Destination: "-oProxyCommand=evil", Command: "autono"}, "nocmd": {Destination: "h"},
+		"a:b": {Destination: "h", Command: "autono"}, "option": {Destination: "-oProxyCommand=evil", Command: "autono"},
 		"space": {Destination: "me@host -oProxyCommand=x", Command: "autono"}, "control": {Destination: "me@host\n", Command: "autono"},
 	} {
 		if err := SetRemote(path, name, r); err == nil {

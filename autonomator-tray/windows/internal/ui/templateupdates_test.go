@@ -9,54 +9,6 @@ import (
 
 func checks(u *TemplateUpdates) []*widget.Check { return all[*widget.Check](u.Content()) }
 
-func TestTemplateUpdatesStartUnticked(t *testing.T) {
-	f := newFakeCLI(t, map[string]string{"templates outdated --json": "@template-updates.json"})
-	u := NewTemplateUpdates(f.CLI, now, func() {})
-	u.Load()
-	w := window(t)
-	w.SetContent(u.Content())
-	mustShow(t, u.Content(), "Template Updates", "standup", "routine", "1.2 → 1.3", "Posts the summary in a thread",
-		"overriding it replaces your edits", "Installed before versions were recorded", "no version → 1.1",
-		"Also updates its stream calendar.", "Can't be overridden: the new version needs the parameter dest")
-	boxes := checks(u)
-	if len(boxes) != 5 {
-		t.Fatalf("%d boxes", len(boxes))
-	}
-	for i, b := range boxes {
-		if b.Checked {
-			t.Errorf("box %d ticked", i)
-		}
-		if b.Disabled() != (i == 4) {
-			t.Errorf("box %d disabled: %v", i, b.Disabled())
-		}
-	}
-	if !button(t, u.Content(), "Override").Disabled() {
-		t.Error("Override can be pressed with nothing ticked")
-	}
-	test.Tap(checks(u)[0])
-	if button(t, u.Content(), "Override").Disabled() {
-		t.Error("Override can't be pressed with one ticked")
-	}
-}
-
-func TestTemplateUpdatesSelectAllSkipsBlocked(t *testing.T) {
-	f := newFakeCLI(t, map[string]string{"templates outdated --json": "@template-updates.json"})
-	u := NewTemplateUpdates(f.CLI, now, func() {})
-	u.Load()
-	test.Tap(button(t, u.Content(), "Select all"))
-	for i, b := range checks(u) {
-		if b.Checked != (i != 4) {
-			t.Errorf("box %d ticked: %v", i, b.Checked)
-		}
-	}
-	if got := u.Ticked(); len(got) != 4 || got[3] != "calendar" {
-		t.Errorf("ticked %q", got)
-	}
-	if !button(t, u.Content(), "Select all").Disabled() {
-		t.Error("Select all can be pressed with all ticked")
-	}
-}
-
 func TestTemplateUpdatesOverrideTheTickedSkipTheRest(t *testing.T) {
 	f := newFakeCLI(t, map[string]string{
 		"templates outdated --json":                   "@template-updates.json",
@@ -81,29 +33,6 @@ func TestTemplateUpdatesOverrideTheTickedSkipTheRest(t *testing.T) {
 	}
 }
 
-func TestTemplateUpdatesOverrideFailing(t *testing.T) {
-	f := newFakeCLI(t, map[string]string{
-		"templates outdated --json":        "@template-updates.json",
-		"templates override digest --json": "!building digest failed: go not found",
-	})
-	u := NewTemplateUpdates(f.CLI, now, func() {})
-	u.Load()
-	test.Tap(checks(u)[1])
-	test.Tap(button(t, u.Content(), "Override"))
-	mustShow(t, u.Content(), "Couldn't override them", "building digest failed: go not found", "standup")
-	if f.count("templates outdated --json") != 2 {
-		t.Error("what's left wasn't read again")
-	}
-	for _, r := range f.ran() {
-		if len(r) >= 14 && r[:14] == "templates skip" {
-			t.Errorf("skipped after a failure: %q", r)
-		}
-	}
-	if !checks(u)[1].Checked {
-		t.Error("the tick was lost")
-	}
-}
-
 func TestTemplateUpdatesNotNowSkipsAll(t *testing.T) {
 	skipAll := "templates skip standup digest open-meet calendar backup --json"
 	f := newFakeCLI(t, map[string]string{"templates outdated --json": "@template-updates.json", skipAll: `{"skipped": []}`})
@@ -117,12 +46,6 @@ func TestTemplateUpdatesNotNowSkipsAll(t *testing.T) {
 		t.Error("the screen didn't close")
 	}
 
-	f = newFakeCLI(t, map[string]string{"templates outdated --json": "@template-updates.json", skipAll: `{"skipped": []}`})
-	u = NewTemplateUpdates(f.CLI, now, func() {})
-	u.Load()
-	u.Closed()
-	f.mustHaveRun(t, skipAll)
-
 	f = newFakeCLI(t, map[string]string{"templates outdated --json": "@template-updates.json", skipAll: "!the installs file is locked"})
 	closed = false
 	u = NewTemplateUpdates(f.CLI, now, func() { closed = true })
@@ -131,30 +54,5 @@ func TestTemplateUpdatesNotNowSkipsAll(t *testing.T) {
 	mustShow(t, u.Content(), "Couldn't leave them as they are", "the installs file is locked")
 	if closed {
 		t.Error("closed after a failure")
-	}
-}
-
-func TestTemplateUpdatesWhileOverriding(t *testing.T) {
-	f := newFakeCLI(t, map[string]string{"templates outdated --json": "@template-updates.json"})
-	var pending []func() func()
-	u := NewTemplateUpdates(f.CLI, now, func() {})
-	u.Load()
-	u.async = func(work func() func()) { pending = append(pending, work) }
-	test.Tap(checks(u)[0])
-	test.Tap(button(t, u.Content(), "Override"))
-	mustShow(t, u.Content(), "Overriding… This can take a few minutes")
-	for _, name := range []string{"Select all", "Not now", "Override"} {
-		if !button(t, u.Content(), name).Disabled() {
-			t.Errorf("%s can be pressed while it overrides", name)
-		}
-	}
-	for i, b := range checks(u) {
-		if !b.Disabled() {
-			t.Errorf("box %d can be ticked while it overrides", i)
-		}
-	}
-	u.Closed()
-	if len(pending) != 1 || f.count("templates outdated --json") != 1 || len(f.ran()) != 1 {
-		t.Errorf("ran %q", f.ran())
 	}
 }

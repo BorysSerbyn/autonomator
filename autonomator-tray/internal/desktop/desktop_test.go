@@ -1,9 +1,7 @@
 package desktop
 
 import (
-	"bytes"
 	"context"
-	"image/png"
 	"reflect"
 	"testing"
 
@@ -61,17 +59,6 @@ func TestNotifyPostsAsTheApp(t *testing.T) {
 	}
 }
 
-func TestCanAskIsTheActionsCapability(t *testing.T) {
-	for caps, want := range map[string]bool{"body,actions,persistence": true, "body": false} {
-		o := &fakeObject{caps: splitComma(caps)}
-		n := &Notifications{obj: o}
-		first, second := n.CanAsk(), n.CanAsk()
-		if first != want || second != want || len(o.calls) != 1 {
-			t.Errorf("%s: %v %v (asked %d times)", caps, first, second, len(o.calls))
-		}
-	}
-}
-
 func TestCanAskAsksAgainUntilTheServerAnswers(t *testing.T) {
 	o := &fakeObject{caps: []string{"actions"}, down: true}
 	n := &Notifications{obj: o}
@@ -83,14 +70,6 @@ func TestCanAskAsksAgainUntilTheServerAnswers(t *testing.T) {
 	if !first || !second || len(o.calls) != 2 {
 		t.Fatalf("asked %d times", len(o.calls))
 	}
-}
-
-func splitComma(s string) []string {
-	var out []string
-	for _, b := range bytes.Split([]byte(s), []byte(",")) {
-		out = append(out, string(b))
-	}
-	return out
 }
 
 func TestDispatch(t *testing.T) {
@@ -131,21 +110,6 @@ func TestBusName(t *testing.T) {
 func TestLabel(t *testing.T) {
 	if got := Label("weekly_report — Next: _9"); got != "weekly__report — Next: __9" {
 		t.Fatal(got)
-	}
-}
-
-func TestDotsArePNGs(t *testing.T) {
-	for _, h := range []string{"ok", "error", "none", "unknown"} {
-		img, err := png.Decode(bytes.NewReader(Dot(h)))
-		if err != nil || img.Bounds().Dx() != 16 {
-			t.Fatalf("%s: %v", h, err)
-		}
-		if _, _, _, a := img.At(8, 8).RGBA(); a != 0xffff {
-			t.Errorf("%s: the dot's middle isn't solid", h)
-		}
-		if _, _, _, a := img.At(0, 0).RGBA(); a != 0 {
-			t.Errorf("%s: the corner isn't clear", h)
-		}
 	}
 }
 

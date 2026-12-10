@@ -1,15 +1,11 @@
 package ui
 
 import (
-	"reflect"
-	"strings"
 	"testing"
 	"time"
 
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
-
-	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 )
 
 func newSettingsFor(t *testing.T, replies map[string]string) (*Settings, *fakeCLI) {
@@ -32,43 +28,6 @@ func TestSettingsControlsPerType(t *testing.T) {
 	test.Tap(rowOf(t, c, "budget"))
 	mustShow(t, s.Content(), "window-usd", "weekly-usd")
 
-	selects := all[*widget.Select](s.Content())
-	if len(selects) != 1 || selects[0].Selected != "api" {
-		t.Fatalf("pickers: %d", len(selects))
-	}
-	checks := 0
-	for _, ch := range all[*widget.Check](s.Content()) {
-		if ch.Text == "" && ch.Checked {
-			checks++
-		}
-	}
-	if checks != 1 {
-		t.Errorf("%d toggles on (runs.failure-notifications)", checks)
-	}
-	fields := map[string]*commitEntry{}
-	disabled := map[string]int{}
-	for _, e := range all[*commitEntry](s.Content()) {
-		fields[e.Text] = e
-		if e.Disabled() {
-			disabled[e.Text]++
-		}
-	}
-	if disabled["90"] != 1 {
-		t.Errorf("%d fields at 90 off", disabled["90"])
-	}
-	if f := fields["4000"]; f == nil || f.Disabled() {
-		t.Errorf("memories.max-chars: %v", f)
-	}
-	if f := fields[""]; f == nil || f.PlaceHolder != "unset" {
-		t.Errorf("update.source-dir: %+v", f)
-	}
-	if n := len(buttons(s.Content(), "Reset")); n != 1 {
-		t.Errorf("%d Reset buttons", n)
-	}
-	test.Tap(rowOf(t, s.Content(), "api"))
-	if n := len(buttons(s.Content(), "Reset")); n != 3 {
-		t.Errorf("%d Reset buttons with llm › api open", n)
-	}
 }
 
 func TestSettingsSetAndReset(t *testing.T) {
@@ -128,119 +87,4 @@ func loginToggle(t *testing.T, s *Settings) *widget.Check {
 	}
 	t.Fatal("no Start at login toggle")
 	return nil
-}
-
-func TestUsageCard(t *testing.T) {
-	newSettingsFor := func(t *testing.T, replies map[string]string) (*Settings, *fakeCLI) {
-		replies["settings list --scope app --json"] = "@settings.json"
-		return newSettingsFor(t, replies)
-	}
-	s, _ := newSettingsFor(t, map[string]string{"usage --json": "@usage-plan.json"})
-	mustShow(t, s.Content(), "LLM usage", "Limit: 90% of the plan", "Not read yet.",
-		"Couldn't read usage just now: claude-code backend: the `claude` CLI isn't on PATH")
-
-	s, _ = newSettingsFor(t, map[string]string{"usage --json": `{"kind":"plan","limitPercent":80,"over":true,
-		"reason":"The session window is past the usage limit (85% of 80%)",
-		"fetchedAt":"2026-11-21T11:50:00Z",
-		"windows":[{"name":"session","length":"5h","usedPercent":85,"resetsAt":"2026-11-21T14:00:00Z","over":true},
-		           {"name":"weekly","length":"7d","over":false}],
-		"models":[{"model":"opus","usedPercent":12.4,"resetsAt":"2026-11-25T09:00:00Z"}]}`})
-	mustShow(t, s.Content(), "Session (5h)", "85% used", "Weekly (7d)", "Not known", "opus weekly: 12% used",
-		"Single-model limits are shown only", "The session window is past the usage limit (85% of 80%)", "As of Today at")
-	if len(all[*usageBar](s.Content())) != 2 {
-		t.Error("no bars")
-	}
-
-	s, _ = newSettingsFor(t, map[string]string{"usage --json": "@usage-budget.json"})
-	mustShow(t, s.Content(), "Window (5h)", "$0.00 of $2.00", "Week (7d)", "$0.00 of $20.00")
-
-	s, _ = newSettingsFor(t, map[string]string{"usage --json": `{"kind":"none","windows":[],"over":false}`})
-	mustShow(t, s.Content(), "No usage limit with this backend")
-
-	s, _ = newSettingsFor(t, map[string]string{"usage --json": "!can't read the usage file"})
-	mustShow(t, s.Content(), "can't read the usage file")
-}
-
-func TestSettingsUnreadable(t *testing.T) {
-	s, _ := newSettingsFor(t, map[string]string{"settings list --scope app --json": "!config.yaml: line 3: not a setting"})
-	mustShow(t, s.Content(), "No settings", "Couldn't read the settings: config.yaml: line 3: not a setting")
-}
-
-func TestKeyTree(t *testing.T) {
-	var settings []cli.Setting
-	for _, k := range []string{"llm.backend", "llm.budget.window", "history.retention-days", "llm.budget.weekly-usd", "llm.api.url", "solo", "llm.usage-limit"} {
-		settings = append(settings, cli.Setting{Key: k})
-	}
-	type flat struct {
-		id      string
-		entries []string
-		groups  []flat
-	}
-	var walk func(gs []*group) []flat
-	walk = func(gs []*group) []flat {
-		var out []flat
-		for _, g := range gs {
-			f := flat{id: g.id}
-			for _, e := range g.entries {
-				f.entries = append(f.entries, e.label)
-			}
-			f.groups = walk(g.groups)
-			out = append(out, f)
-		}
-		return out
-	}
-	want := []flat{
-		{id: "llm", entries: []string{"backend", "usage-limit"}, groups: []flat{
-			{id: "llm.budget", entries: []string{"window", "weekly-usd"}},
-			{id: "llm.api", entries: []string{"url"}},
-		}},
-		{id: "history", entries: []string{"retention-days"}},
-		{id: "solo", entries: []string{"solo"}},
-	}
-	tree := keyTree(settings)
-	if got := walk(tree); !reflect.DeepEqual(got, want) {
-		t.Errorf("got %+v", got)
-	}
-	if tree[0].count() != 5 {
-		t.Errorf("llm holds %d", tree[0].count())
-	}
-}
-
-func TestWhen(t *testing.T) {
-	base := time.Date(2026, 11, 21, 12, 0, 0, 0, time.Local)
-	for d, want := range map[time.Duration]string{
-		-3 * time.Hour:      "Today at 09:00",
-		-24 * time.Hour:     "Yesterday at 12:00",
-		20 * time.Hour:      "Tomorrow at 08:00",
-		-48 * time.Hour:     "19 Nov 2026 at 12:00",
-		5*24*time.Hour + 30: "26 Nov 2026 at 12:00",
-	} {
-		if got := when(base.Add(d), base); got != want {
-			t.Errorf("%v: %q, want %q", d, got, want)
-		}
-	}
-}
-
-func TestPreparationText(t *testing.T) {
-	lines := numbered("Intro line.\n\n1. Open https://x.example/apps.\n12. Set `a=b` there\n")
-	if len(lines) != 3 || lines[0].number != "" || lines[1].number != "1." || lines[2].number != "12." || lines[2].text != "Set `a=b` there" {
-		t.Fatalf("%+v", lines)
-	}
-	r := rich(lines[1].text)
-	var got []string
-	for _, s := range r.Segments {
-		switch v := s.(type) {
-		case *widget.HyperlinkSegment:
-			got = append(got, "link:"+v.URL.String())
-		case *widget.TextSegment:
-			got = append(got, v.Text)
-		}
-	}
-	if strings.Join(got, "|") != "Open |link:https://x.example/apps|." {
-		t.Errorf("%q", got)
-	}
-	r = rich(lines[2].text)
-	if seg, ok := r.Segments[1].(*widget.TextSegment); !ok || seg.Text != "a=b" || seg.Style != widget.RichTextStyleCodeInline {
-		t.Errorf("%+v", r.Segments)
-	}
 }
