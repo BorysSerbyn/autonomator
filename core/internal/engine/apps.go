@@ -8,7 +8,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
@@ -110,36 +109,4 @@ func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) {
 		}
 		logf("apps: opened %s (%s use it)", n.Name, strings.Join(n.Users, ", "))
 	}
-}
-
-func (a *App) appSteps() ([]SetupStep, error) {
-	apps, err := a.NeededApps()
-	if err != nil {
-		return nil, err
-	}
-	steps := make([]SetupStep, 0, len(apps))
-	for _, n := range apps {
-		running := a.Plugins.Apps.AppRunning(n.App)
-		who := strings.Join(n.Users, ", ")
-		subject := n.Plugins[0]
-		if first, _, ok := a.Plugins.FindApp(subject); !ok || first.Name != n.Name {
-			subject = n.Name
-		}
-		st := SetupStep{Step: StepApp, Subject: subject, Title: "Keep " + n.Name + " running", Done: running,
-			Status:   "Running; used by " + who,
-			Ask:      "Open " + n.Name + "? " + who + " need it running.",
-			Commands: []string{product.Command + " plugins open-app " + shellQuote(subject)}}
-		if !running {
-			st.Status = "Not running; used by " + who
-		}
-		steps = append(steps, st)
-	}
-	return steps, nil
-}
-
-func shellQuote(s string) string {
-	if s != "" && !strings.ContainsAny(s, " \t\n'\"\\$`!*?[]{}()<>|&;#~") {
-		return s
-	}
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
