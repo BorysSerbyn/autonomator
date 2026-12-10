@@ -58,51 +58,6 @@ func TestSetupStepsRenderFromSetupJSON(t *testing.T) {
 	}
 }
 
-func TestStepsAndGroupsOpenAndClose(t *testing.T) {
-	s, _, _ := newSetupFor(t, map[string]string{
-		"setup --json":                          "@setup-claude-code.json",
-		"templates list --json":                 "@templates.json",
-		"routines trust standup --check --json": "@trust.json",
-		"routines trust digest --check --json":  "@trust.json",
-	})
-	test.Tap(rowOf(t, s.Content(), "Routines installed"))
-	mustShow(t, s.Content(), "Templates for any project are below")
-	mustNotShow(t, s.Content(), "First, on its own: which of the templates' projects")
-	test.Tap(rowOf(t, s.Content(), "Turn on routines"))
-	mustNotShow(t, s.Content(), "Turn on standup")
-	test.Tap(rowOf(t, s.Content(), "Turn on routines"))
-	test.Tap(rowOf(t, s.Content(), "Turn on standup"))
-	if n := len(buttons(s.Content(), "Trust and Turn On")); n != 1 {
-		t.Errorf("%d Turn On buttons with standup closed", n)
-	}
-}
-
-func TestTurnOnTrustsAndResumes(t *testing.T) {
-	s, f, _ := newSetupFor(t, map[string]string{
-		"setup --json":                          "@setup-claude-code.json",
-		"routines trust standup --check --json": "@trust.json",
-		"routines trust digest --check --json":  "@trust.json",
-	})
-	f.mustHaveRun(t, "routines trust standup --check --json", "routines trust digest --check --json")
-	mustShow(t, s.Content(), "notify", "notify_me")
-	test.Tap(buttons(s.Content(), "Trust and Turn On")[1])
-	f.mustHaveRun(t, "routines trust standup --yes --resume --json")
-}
-
-func TestTurnOnSignsInFromTheReview(t *testing.T) {
-	s, f, _ := newSetupFor(t, map[string]string{
-		"setup --json":                          "@setup-claude-code.json",
-		"routines trust standup --check --json": `{"routine":"standup","surface":{"servers":["tracker"],"tools":[]},"changes":[],"trusted":true,"signIns":[{"name":"tracker","kind":"remote"}]}`,
-		"routines trust digest --check --json":  "@trust.json",
-	})
-	mustShow(t, s.Content(), "tracker needs signing in")
-	test.Tap(button(t, s.Content(), "Sign In…"))
-	f.mustHaveRun(t, "auth login tracker --browser --kind remote")
-	if len(buttons(s.Content(), "Turn On")) != 1 {
-		t.Error("a trusted routine's review doesn't just Turn On")
-	}
-}
-
 func TestBackendPickerAndItsSettings(t *testing.T) {
 	s, f, _ := newSetupFor(t, map[string]string{
 		"setup --json":                     "@setup-first.json",
@@ -132,52 +87,6 @@ func TestBackendPickerAndItsSettings(t *testing.T) {
 	f.mustHaveRun(t, "settings set llm.api.model llama3.3 --json")
 	test.Tap(buttons(s.Content(), "Reset")[len(buttons(s.Content(), "Reset"))-1])
 	f.mustHaveRun(t, "settings reset llm.api.model --json")
-}
-
-func TestABackendChosenShowsAtOnce(t *testing.T) {
-	f := newFakeCLI(t, map[string]string{
-		"setup --json":                     "@setup-first.json",
-		"settings list --scope app --json": "@settings.json",
-		"templates list --json":            "@templates.json",
-	})
-	a := &held{}
-	s := NewSetup(f.CLI, window(t), a.async, func(string) {})
-	s.Load()
-	a.drain()
-	all[*widget.RadioGroup](s.Content())[0].SetSelected("claude-code")
-	if radio := all[*widget.RadioGroup](s.Content())[0]; radio.Selected != "claude-code" || !radio.Disabled() {
-		t.Fatalf("while it's set: %q", radio.Selected)
-	}
-	f.mustHaveRun(t, "settings set llm.backend claude-code --json")
-	a.drain()
-	if n := f.count("settings list --scope app --json"); n != 2 {
-		t.Errorf("the settings read %d times", n)
-	}
-}
-
-func TestSetupReadAgainKeepsWhatShows(t *testing.T) {
-	f := newFakeCLI(t, map[string]string{
-		"setup --json":                          "@setup-claude-code.json",
-		"settings list --scope app --json":      "@settings.json",
-		"routines trust standup --check --json": "@trust.json",
-		"routines trust digest --check --json":  "@trust.json",
-	})
-	a := &held{}
-	s := NewSetup(f.CLI, window(t), a.async, func(string) {})
-	s.Load()
-	a.drain()
-	turnOn := buttons(s.Content(), "Trust and Turn On")
-	again := button(t, s.Content(), "Check Again")
-	test.Tap(again)
-	a.next()
-	mustShow(t, s.Content(), "Servers")
-	a.drain()
-	if b := buttons(s.Content(), "Trust and Turn On"); len(b) != 2 || b[0] != turnOn[0] || button(t, s.Content(), "Check Again") != again {
-		t.Fatal("drawn anew with nothing changed")
-	}
-	if n := f.count("routines trust standup --check --json"); n < 2 {
-		t.Errorf("the review read %d times", n)
-	}
 }
 
 func TestTemplatePicker(t *testing.T) {

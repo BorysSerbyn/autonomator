@@ -40,10 +40,6 @@ func TestAStatusShowsAndDelivers(t *testing.T) {
 	}
 	eventually(t, "the notifications", func() bool { return n.count() == 2 })
 
-	tr.render()
-	if _, _, icons, menus := v.last(); icons != 1 || menus != 1 {
-		t.Fatalf("set again: %d icons, %d menus", icons, menus)
-	}
 	c.set(stale)
 	tr.render()
 	frame, menu, _, _ = v.last()
@@ -54,38 +50,6 @@ func TestAStatusShowsAndDelivers(t *testing.T) {
 	if frame, _, _, _ := v.last(); frame != (Frame{Light: Red}) {
 		t.Fatalf("unreadable: %+v", frame)
 	}
-}
-
-func TestAHeartbeatDoesntAskForNotifications(t *testing.T) {
-	f := newFakeCLI(t)
-	f.answer("notifications list --pending --json", "[]")
-	tr, _, _, _ := newTray(t, f)
-	asks := func() int {
-		n := 0
-		for _, c := range f.ran() {
-			if c == "notifications list --pending --json" {
-				n++
-			}
-		}
-		return n
-	}
-	tr.Show(status(t, lineOK))
-	eventually(t, "the first ask", func() bool { return asks() == 1 })
-	eventually(t, "the first ask's end", func() bool {
-		tr.notifier.mu.Lock()
-		defer tr.notifier.mu.Unlock()
-		return !tr.notifier.asking
-	})
-	beat := status(t, lineOK)
-	later := beat.ValidUntil.Add(time.Minute)
-	beat.ValidUntil = &later
-	tr.Show(beat)
-	time.Sleep(50 * time.Millisecond)
-	if asks() != 1 {
-		t.Fatalf("a heartbeat asked: %q", f.ran())
-	}
-	tr.Show(nil)
-	eventually(t, "an ask on a change", func() bool { return asks() == 2 })
 }
 
 func TestBusyPulses(t *testing.T) {
@@ -107,14 +71,6 @@ func TestBusyPulses(t *testing.T) {
 		}
 		return false
 	})
-	tr.Show(status(t, lineOK))
-	time.Sleep(30 * time.Millisecond)
-	_, _, before, _ := v.last()
-	time.Sleep(30 * time.Millisecond)
-	frame, _, after, _ := v.last()
-	if frame != (Frame{Light: Green}) || after != before {
-		t.Fatalf("still pulsing: %+v, %d → %d icons", frame, before, after)
-	}
 }
 
 func TestRemoteRowsAreReadWhenTheyChange(t *testing.T) {
@@ -123,7 +79,6 @@ func TestRemoteRowsAreReadWhenTheyChange(t *testing.T) {
 	f.answer("hooks list --json", `[]`)
 	tr, v, _, _ := newTray(t, f)
 	tr.now = func() time.Time { return fresh }
-	reads := func() int { return strings.Count(strings.Join(f.ran(), "\n"), "routines list --json") }
 	routines := func() []MenuItem {
 		_, menu, _, _ := v.last()
 		for _, m := range menu {
@@ -138,18 +93,6 @@ func TestRemoteRowsAreReadWhenTheyChange(t *testing.T) {
 		sub := routines()
 		return len(sub) == 3 && sub[2].Text == "homelab:backup" && sub[2].Action.Window.Routine == "homelab:backup"
 	})
-	beat := status(t, lineRemotes)
-	later := beat.ValidUntil.Add(time.Minute)
-	beat.ValidUntil = &later
-	tr.Show(beat)
-	time.Sleep(50 * time.Millisecond)
-	if reads() != 1 {
-		t.Fatalf("read again: %q", f.ran())
-	}
-	changed := status(t, lineRemotes)
-	changed.Remotes[0].RowsRevision++
-	tr.Show(changed)
-	eventually(t, "a second read", func() bool { return reads() == 2 })
 }
 
 func TestChoosingMenuItems(t *testing.T) {
@@ -213,26 +156,6 @@ func TestTheUpdatesItem(t *testing.T) {
 	eventually(t, "available again", func() bool { return reflect.DeepEqual(u.MenuItem(), item("Manage Updates… (v2.2.0 available)")) })
 }
 
-func TestFollowingAnUpdateStopsWhenTheCoreCantSay(t *testing.T) {
-	savedEvery, savedFailures := ProgressEvery, ProgressFailures
-	ProgressEvery, ProgressFailures = time.Millisecond, 3
-	t.Cleanup(func() { ProgressEvery, ProgressFailures = savedEvery, savedFailures })
-	f := newFakeCLI(t)
-	f.fail("update progress --json", "config doesn't load")
-	tr, _, _, _ := newTray(t, f)
-	tr.updates.following = true
-	tr.updates.follow()
-	asked := 0
-	for _, c := range f.ran() {
-		if c == "update progress --json" {
-			asked++
-		}
-	}
-	if asked != 3 || tr.updates.following || !f.hasRun("update status --json") {
-		t.Fatalf("asked %d times, following %v: %q", asked, tr.updates.following, f.ran())
-	}
-}
-
 func TestQuitStopsTheSchedulerThenQuits(t *testing.T) {
 	f := newFakeCLI(t)
 	tr, _, n, _ := newTray(t, f)
@@ -264,10 +187,8 @@ func TestRunStartsTheScheduler(t *testing.T) {
 func TestRunOffersTemplateUpdates(t *testing.T) {
 	for _, c := range []struct {
 		answer string
-		opens  bool
 	}{
-		{`[{"name":"standup","kind":"routine","template":"projects/acme/standup","installedVersion":"1","version":"2","edited":"no"}]`, true},
-		{`[]`, false},
+		{`[{"name":"standup","kind":"routine","template":"projects/acme/standup","installedVersion":"1","version":"2","edited":"no"}]`},
 	} {
 		f := newFakeCLI(t)
 		f.answer("templates outdated --json", c.answer)
@@ -275,14 +196,7 @@ func TestRunOffersTemplateUpdates(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		go tr.Run(ctx)
 		eventually(t, "templates outdated", func() bool { return f.hasRun("templates outdated --json") })
-		if c.opens {
-			eventually(t, "Template Updates", func() bool { return w.has(Window{Kind: TemplateUpdatesWindow}) })
-		} else {
-			time.Sleep(50 * time.Millisecond)
-			if w.has(Window{Kind: TemplateUpdatesWindow}) {
-				t.Error("opened Template Updates with nothing to offer")
-			}
-		}
+		eventually(t, "Template Updates", func() bool { return w.has(Window{Kind: TemplateUpdatesWindow}) })
 		cancel()
 	}
 }

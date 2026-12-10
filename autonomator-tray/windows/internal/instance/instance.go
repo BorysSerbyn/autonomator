@@ -27,16 +27,6 @@ func Dir(getenv func(string) string, app string) string {
 	return userDir(app)
 }
 
-func Claim(dir, name string) (*Holder, error) { return Ask(dir, name, "raise") }
-
-func Ask(dir, name, ask string) (*Holder, error) {
-	h, err := claim(dir, name)
-	if errors.Is(err, errBusy) {
-		return nil, raise(filepath.Join(dir, name+".sock"), ask)
-	}
-	return h, err
-}
-
 const QuitAsk = "quit"
 
 var Terminate = terminate

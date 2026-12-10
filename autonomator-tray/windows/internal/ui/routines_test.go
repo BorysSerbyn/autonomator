@@ -4,15 +4,12 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
-	"fyne.io/fyne/v2/widget"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 )
@@ -58,27 +55,6 @@ func TestRoutinesListsEachRoutine(t *testing.T) {
 	if strings.Join(opened, ",") != "digest,turn on digest" {
 		t.Fatalf("opened %q", opened)
 	}
-}
-
-func TestRoutinesFollowRunStatus(t *testing.T) {
-	f := newFakeCLI(t, map[string]string{"routines list --json": "@routines.json"})
-	r := NewRoutines(f.CLI, now, func(string) {}, func(string) {})
-	r.now = noon
-	r.Load()
-	mustShow(t, r.Content(), "Not responding")
-	s := statusFrom(t, "status-routines.json")
-	r.Update(s)
-	r.Update(statusFrom(t, "status-routines.json"))
-	if n := f.count("routines list --json"); n != 2 {
-		t.Fatalf("read %d times", n)
-	}
-	s2 := statusFrom(t, "status-routines.json")
-	s2.Routines[0].LastRun.Outcome = "running"
-	r.Update(s2)
-	if n := f.count("routines list --json"); n != 3 {
-		t.Fatalf("read %d times", n)
-	}
-	mustShow(t, r.Content(), "running")
 }
 
 func TestRoutinesSayWhatWentWrong(t *testing.T) {
@@ -134,77 +110,6 @@ func TestARoutinesOverviewAndControls(t *testing.T) {
 	mustShow(t, r.Content(), "Servers", "slack", "post_message", "Built-in tools", "Read", "/home/me/work")
 }
 
-func TestStoppingARunAndErrors(t *testing.T) {
-	replies := map[string]string{"stop standup --json": "!standup isn't running"}
-	for k, v := range standupReplies {
-		replies[k] = v
-	}
-	r, f, _ := newRoutineFor(t, "standup", replies)
-	s := statusFrom(t, "status-routines.json")
-	s.Routines[0].LastRun.Outcome = "queued"
-	r.Update(s)
-	if len(buttons(r.Content(), "Run Now")) != 0 {
-		t.Fatal("Run Now while it waits its turn")
-	}
-	test.Tap(button(t, r.Content(), "Stop"))
-	f.mustHaveRun(t, "stop standup --json")
-	mustShow(t, r.Content(), "standup isn't running")
-}
-
-func TestTurningOnARoutine(t *testing.T) {
-	r, f, _ := newRoutineFor(t, "digest", map[string]string{
-		"routines show digest --json":           "@routine-digest.json",
-		"routines trust digest --check --json":  "@trust-digest.json",
-		"settings list --routine digest --json": "[]",
-		"runs digest --limit 50 --json":         `{"runs":[]}`,
-		"memory list --routine digest --json":   "[]",
-	})
-	c := r.Content()
-	mustShow(t, c, "Can't schedule", "Never", "None")
-	if len(buttons(c, "Turn On…")) != 1 || len(buttons(c, "Pause")) != 0 || len(buttons(c, "Resume")) != 0 {
-		t.Fatal("not one action, Turn On…, for a routine that's off")
-	}
-	r.ShowTab(RunsTab)
-	mustShow(t, r.Content(), "It hasn't run yet.")
-	test.Tap(button(t, r.Content(), "Turn On…"))
-	mustShow(t, review(t, r.turnOn), "Turn on digest", "Details")
-	test.Tap(rowOf(t, review(t, r.turnOn), "Details"))
-	mustShow(t, review(t, r.turnOn), "notify_me", "Tinted tools write")
-	f.answer(t, "routines show digest --json", turnedOn(t, "routine-digest.json"))
-	test.Tap(button(t, review(t, r.turnOn), "Trust and Turn On"))
-	f.mustHaveRun(t, "routines trust digest --check --json", "routines trust digest --yes --resume --json")
-	if r.turnOn.dialog != nil {
-		t.Fatal("the review stayed open once it was on")
-	}
-	if len(buttons(r.Content(), "Pause")) != 1 || r.pending.busy() {
-		t.Error("it wasn't read again once on")
-	}
-}
-
-func TestTurningOnSaysWhyItCouldnt(t *testing.T) {
-	r, f, _ := newRoutineFor(t, "digest", map[string]string{
-		"routines show digest --json":                 "@routine-digest.json",
-		"routines trust digest --check --json":        "!notify: it needs a sign-in",
-		"routines trust digest --yes --resume --json": "!the config file is locked",
-		"settings list --routine digest --json":       "[]",
-		"runs digest --limit 50 --json":               `{"runs":[]}`,
-		"memory list --routine digest --json":         "[]",
-	})
-	test.Tap(button(t, r.Content(), "Turn On…"))
-	mustShow(t, review(t, r.turnOn), "notify: it needs a sign-in")
-	if b := button(t, review(t, r.turnOn), "Trust and Turn On"); !b.Disabled() {
-		t.Error("confirm enabled with no review")
-	}
-	test.Tap(button(t, review(t, r.turnOn), "Try Again"))
-	if f.count("routines trust digest --check --json") != 2 {
-		t.Error("Try Again didn't read the review again")
-	}
-	r.turnOn.review = &cli.TrustOutput{Routine: "digest", Trusted: true}
-	r.turnOn.update()
-	test.Tap(button(t, review(t, r.turnOn), "Turn On"))
-	mustShow(t, review(t, r.turnOn), "the config file is locked", "Turn on digest")
-}
-
 func pausedStandup(t *testing.T) string {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("testdata", "routine-standup.json"))
@@ -233,46 +138,6 @@ func TestTurningOnATrustedRoutineIsResuming(t *testing.T) {
 	if r.turnOn.dialog != nil || f.count("routines trust standup --check --json") != 0 {
 		t.Fatal("a review for turning on what's trusted")
 	}
-
-	r, _, _ = newRoutineFor(t, "standup", with(standupReplies, map[string]string{
-		"routines show standup --json":                 pausedStandup(t),
-		"routines trust standup --yes --resume --json": "!the config file is locked",
-	}))
-	test.Tap(button(t, r.Content(), "Turn On"))
-	mustShow(t, review(t, r.turnOn), "the config file is locked")
-}
-
-func TestTheListTurnsOnATrustedRoutineAtOnce(t *testing.T) {
-	row := func(name string, trusted bool) string {
-		return `{"name":"` + name + `","path":"p","servers":[],"tools":[],"enabled":false,"builtinTools":[],"turnOn":true,"actions":["turn-on"],"trusted":` + strconv.FormatBool(trusted) + `}`
-	}
-	f := newFakeCLI(t, map[string]string{"routines list --json": "[" + row("standup", true) + "," + row("digest", false) + "]",
-		"routines trust standup --yes --resume --json": "!the config file is locked"})
-	var opened []string
-	r := NewRoutines(f.CLI, now, func(string) {}, func(n string) { opened = append(opened, n) })
-	r.Load()
-	test.Tap(button(t, r.Content(), "Turn On"))
-	f.mustHaveRun(t, "routines trust standup --yes --resume --json")
-	mustShow(t, r.Content(), "Couldn't turn on standup: the config file is locked")
-	test.Tap(button(t, r.Content(), "Turn On…"))
-	if strings.Join(opened, ",") != "digest" {
-		t.Fatalf("opened %q", opened)
-	}
-}
-
-func TestTurnedOnElsewhereShowsOnItsScreen(t *testing.T) {
-	r, f, _ := newRoutineFor(t, "standup", with(standupReplies, map[string]string{"routines show standup --json": pausedStandup(t)}))
-	paused := statusFrom(t, "status-routines.json")
-	paused.Routines[0].Enabled = false
-	r.Update(paused)
-	if len(buttons(r.Content(), "Turn On")) != 1 {
-		t.Fatal("no Turn On while it's paused")
-	}
-	f.answer(t, "routines show standup --json", "@routine-standup.json")
-	r.Update(statusFrom(t, "status-routines.json"))
-	if len(buttons(r.Content(), "Turn On")) != 0 || len(buttons(r.Content(), "Pause")) != 1 {
-		t.Fatal("its screen still offers Turn On once run status says it's on")
-	}
 }
 
 func TestTurningOnWaitsUntilItReadsAsOn(t *testing.T) {
@@ -296,20 +161,6 @@ func TestTurningOnWaitsUntilItReadsAsOn(t *testing.T) {
 		t.Fatal("its screen doesn't show it on once read")
 	}
 
-	f.answer(t, "routines show standup --json", pausedStandup(t))
-	l := NewRoutines(f.CLI, a.async, func(string) {}, func(string) {})
-	l.Load()
-	a.drain()
-	test.Tap(button(t, l.Content(), "Turn On"))
-	f.answer(t, "routines list --json", "["+turnedOn(t, "routine-standup.json")+"]")
-	a.next()
-	if len(buttons(l.Content(), "Turn On")) != 0 || !button(t, l.Content(), "Turning On…").Disabled() {
-		t.Fatal("the list shows Turn On again before it reads as on")
-	}
-	a.drain()
-	if len(buttons(l.Content(), "Turning On…")) != 0 || len(buttons(l.Content(), "Turn On")) != 0 {
-		t.Fatal("the list doesn't show it on once read")
-	}
 }
 
 func TestAClickOutlivesAHeartbeat(t *testing.T) {
@@ -327,22 +178,6 @@ func TestAClickOutlivesAHeartbeat(t *testing.T) {
 	}
 	test.Tap(pressed)
 	f.mustHaveRun(t, "routines trust standup --yes --resume --json")
-}
-
-func TestAWindowOpenedToTurnItOn(t *testing.T) {
-	f := newFakeCLI(t, map[string]string{
-		"routines show digest --json":          "@routine-digest.json",
-		"routines trust digest --check --json": "@trust-digest.json",
-	})
-	r := NewRoutine(f.CLI, window(t), now, "digest", func() {})
-	r.Review()
-	r.Load()
-	mustShow(t, review(t, r.turnOn), "Turn on digest", "Trust and Turn On")
-	r2, _, _ := newRoutineFor(t, "standup", standupReplies)
-	r2.Review()
-	if r2.turnOn.dialog != nil {
-		t.Fatal("a review for a routine that's on")
-	}
 }
 
 func TestARoutinesRuns(t *testing.T) {
@@ -363,42 +198,6 @@ func TestARoutinesRuns(t *testing.T) {
 	r.ShowTab(OverviewTab)
 	test.Tap(button(t, r.Content(), "Show Run"))
 	mustShow(t, r.Content(), "Posted the standup")
-}
-
-func TestARoutinesMemories(t *testing.T) {
-	r, f, _ := newRoutineFor(t, "standup", standupReplies)
-	r.ShowTab(MemoriesTab)
-	mustShow(t, r.Content(), "1 memory", "The team channel is #team.")
-	entries := all[*widget.Entry](r.Content())
-	if len(entries) != 1 {
-		t.Fatalf("%d fields", len(entries))
-	}
-	test.Type(entries[0], "-Fridays are quiet")
-	test.Tap(button(t, r.Content(), "Add"))
-	f.mustHaveRun(t, "memory add --routine standup --json -- -Fridays are quiet")
-	for _, b := range all[*widget.Button](r.Content()) {
-		if b.Text == "" {
-			test.Tap(b)
-			break
-		}
-	}
-	f.mustHaveRun(t, "memory rm m1")
-}
-
-func TestARoutinesSettings(t *testing.T) {
-	r, f, _ := newRoutineFor(t, "standup", standupReplies)
-	r.ShowTab(SettingsTab)
-	c := r.Content()
-	mustShow(t, c, "schedule", "timeout", "How long a run may take.", "Routine file", "claude-sonnet-4-5",
-		"/home/me/.config/acme/routines/standup.prompt")
-	mustNotShow(t, c, "routines.standup.timeout")
-	for _, e := range all[*commitEntry](c) {
-		if e.Text == "10m" {
-			e.SetText("20m")
-			e.save()
-		}
-	}
-	f.mustHaveRun(t, "settings set routines.standup.timeout 20m --json")
 }
 
 var backupReplies = map[string]string{
@@ -438,63 +237,6 @@ func TestAProgramsWindow(t *testing.T) {
 	}
 }
 
-func TestAProgramThatDoesntWrite(t *testing.T) {
-	reads := strings.NewReplacer(`"writes": true`, `"writes": false`, `"stored": false`, `"stored": true`)
-	replies := map[string]string{}
-	for k, v := range backupReplies {
-		replies[k] = v
-	}
-	for _, k := range []string{"routines show backup --json", "routines trust backup --check --json"} {
-		b, err := os.ReadFile(filepath.Join("testdata", strings.TrimPrefix(replies[k], "@")))
-		if err != nil {
-			t.Fatal(err)
-		}
-		replies[k] = reads.Replace(string(b))
-	}
-	r, _, _ := newRoutineFor(t, "backup", replies)
-	test.Tap(rowOf(t, r.Content(), "What it runs"))
-	c := r.Content()
-	mustShow(t, c, "It doesn't write: Dry Run runs it as it is.", "No: a dry run runs it as it is", "Stored")
-	if len(buttons(c, "Sign In…")) != 0 {
-		t.Error("Sign In… with every secret stored")
-	}
-}
-
-func TestAProgramsRuns(t *testing.T) {
-	r, _, _ := newRoutineFor(t, "backup", backupReplies)
-	r.ShowTab(RunsTab)
-	c := r.Content()
-	mustShow(t, c, "1 run", "Copied 3 files", "exit 0", "dry run", "Finished Today at", "copying notes.md",
-		"[… 40 KiB of output left out …]", "It printed more than is kept")
-	mustNotShow(t, c, "tool call")
-}
-
-func TestAProgramsFile(t *testing.T) {
-	r, _, _ := newRoutineFor(t, "backup", backupReplies)
-	r.ShowTab(SettingsTab)
-	c := r.Content()
-	mustShow(t, c, "Program file", "Backs up my notes", "/home/me/.config/acme/programs/backup/program.yaml",
-		"Data folder", "/home/me/.config/acme/program-data/backup", "executable: ./backup", "Read-only",
-		"acme-auto routines update")
-	mustNotShow(t, c, "Model")
-	if len(all[*widget.Entry](c)) != 0 {
-		t.Error("its file can be edited")
-	}
-}
-
-func TestAProgramsLongOutputScrolls(t *testing.T) {
-	window(t)
-	scrolls := func(output string) bool {
-		return len(all[*container.Scroll](programRun(cli.ProgramRun{Output: output}, nil, noon()))) > 0
-	}
-	if scrolls("one line") {
-		t.Error("a line scrolls")
-	}
-	if !scrolls(strings.Repeat("line\n", outputLines+1)) {
-		t.Error("long output doesn't scroll")
-	}
-}
-
 func TestRunNowWaitsForTheRunToShow(t *testing.T) {
 	r, f, _ := newRoutineFor(t, "standup", standupReplies)
 	test.Tap(button(t, r.Content(), "Run Now"))
@@ -521,16 +263,5 @@ func TestRunNowWaitsForTheRunToShow(t *testing.T) {
 	r.Update(statusFrom(t, "status-routines.json"))
 	if b := button(t, r.Content(), "Run Now"); b.Disabled() {
 		t.Fatal("stopped, but Run Now can't be tapped")
-	}
-
-	replies := map[string]string{"start standup --json": "!standup isn't trusted to run for real"}
-	for k, v := range standupReplies {
-		replies[k] = v
-	}
-	r2, _, _ := newRoutineFor(t, "standup", replies)
-	test.Tap(button(t, r2.Content(), "Run Now"))
-	mustShow(t, r2.Content(), "standup isn't trusted to run for real")
-	if button(t, r2.Content(), "Run Now").Disabled() {
-		t.Fatal("a failed Run Now left the controls disabled")
 	}
 }

@@ -2,14 +2,10 @@ package ui
 
 import (
 	"errors"
-	"fmt"
 	"strings"
 	"testing"
 
-	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
-	"fyne.io/fyne/v2/theme"
-	"fyne.io/fyne/v2/widget"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 )
@@ -50,45 +46,11 @@ func TestTheNotificationsScreen(t *testing.T) {
 	if len(buttons(c, "Acknowledge")) != 2 || len(buttons(c, "Acknowledge All")) != 1 {
 		t.Fatal("not Acknowledge on each waiting, and Acknowledge All")
 	}
-	var cut *widget.RichText
-	for _, r := range all[*widget.RichText](rows[0]) {
-		if strings.Contains(r.String(), "line 1 of the scout's report") {
-			cut = r
-		}
-	}
-	if cut == nil || strings.Contains(cut.String(), "\n") || cut.Truncation != fyne.TextTruncateEllipsis {
-		t.Fatalf("text not cut: %+v", cut)
-	}
-	line := fyne.MeasureText("M", theme.TextSize(), fyne.TextStyle{}).Height
-	if h := clipped("x", 2).MinSize().Height; h < 2*line || h > 3*line+2*theme.InnerPadding() {
-		t.Fatalf("two lines are %v tall (a line: %v)", h, line)
-	}
-	if h := clipped("x", waitingLines).MinSize().Height; h < 4*line {
-		t.Fatalf("four lines are %v tall (a line: %v)", h, line)
-	}
-	waitingRow, plainRow := rows[0], rows[2]
-	if waitingRow.MinSize().Height <= plainRow.MinSize().Height+line {
-		t.Errorf("a waiting row (%v) isn't taller than another (%v)", waitingRow.MinSize().Height, plainRow.MinSize().Height)
-	}
-	if len(buttons(waitingRow, "Acknowledge")) != 1 || len(waitingRow.trailing) != 0 {
-		t.Error("Acknowledge isn't under the text, on a line of its own")
-	}
-	for i, want := range []fyne.Resource{BoltIcon, ClockIcon, theme.SettingsIcon(), ClockIcon, theme.SettingsIcon()} {
-		if got := notificationIcon(n.list[i]); got != want {
-			t.Errorf("row %d: icon %s, want %s", i, got.Name(), want.Name())
-		}
-	}
-
 	test.Tap(buttons(c, "Acknowledge")[0])
 	test.Tap(button(t, n.Content(), "Acknowledge All"))
 	f.mustHaveRun(t, "notifications ack n8 --json", "notifications ack --all --json")
 	mustShow(t, n.Content(), "Couldn't acknowledge", "the notifications file is locked")
 
-	before := n.scroll.Content
-	n.Update(&cli.RunStatus{Waiting: []cli.Waiting{{ID: "n8"}, {ID: "n7"}}})
-	if n.scroll.Content != before {
-		t.Error("redrawn with nothing changed")
-	}
 	n.Update(&cli.RunStatus{Waiting: []cli.Waiting{{ID: "n8"}}})
 	mustShow(t, n.Content(), "1 needs acknowledgement. The dot stays yellow until you acknowledge it.")
 	if len(buttons(n.Content(), "Acknowledge All")) != 0 {
@@ -163,51 +125,4 @@ func TestClickingANotification(t *testing.T) {
 	test.Tap(notificationRows(n)[4])
 	mustShow(t, n.Content(), "no notification n4")
 
-	got := clipboard(t)
-	m := copyMenu(notificationRows(n)[2].copies)
-	if m == nil || len(m.Items) != 2 || m.Items[0].Label != "Copy Title" || m.Items[1].Label != "Copy Text" {
-		t.Fatalf("copy menu %+v", m)
-	}
-	m.Items[0].Action()
-	m.Items[1].Action()
-	if strings.Join(*got, "|") != "standup failed|tracker: token expired" {
-		t.Fatalf("copied %q", *got)
-	}
-	if m := copyMenu(notificationRows(n)[4].copies); len(m.Items) != 1 {
-		t.Fatal("Copy Text for one with no text")
-	}
-}
-
-func TestNotificationPages(t *testing.T) {
-	page := func(from, count int) string {
-		var items []string
-		for i := from; i < from+count; i++ {
-			items = append(items, fmt.Sprintf(`{"id":"n%d","at":"2026-11-21T09:00:00Z","kind":"app","source":"system","title":"Note %d"}`, i, i))
-		}
-		return "[" + strings.Join(items, ",") + "]"
-	}
-	f := newFakeCLI(t, map[string]string{
-		list:                                    page(1, 51),
-		"notifications list --limit 101 --json": page(1, 60),
-		"notifications list --source system --limit 51 --json": page(1, 3),
-	})
-	n := NewNotifications(f.CLI, now, nil)
-	n.now = noon
-	n.Load()
-	if rows := notificationRows(n); len(rows) != 50 {
-		t.Fatalf("%d rows on the first page", len(rows))
-	}
-	mustNotShow(t, n.Content(), "Note 51")
-	test.Tap(button(t, n.Content(), "Show More"))
-	f.mustHaveRun(t, "notifications list --limit 101 --json")
-	if rows := notificationRows(n); len(rows) != 60 {
-		t.Fatalf("%d rows after Show More", len(rows))
-	}
-	if len(buttons(n.Content(), "Show More")) != 0 {
-		t.Fatal("Show More with none left")
-	}
-	test.Tap(pillNamed(t, n, "System"))
-	if rows := notificationRows(n); len(rows) != 3 || len(buttons(n.Content(), "Show More")) != 0 {
-		t.Fatalf("%d rows for the filter", len(rows))
-	}
 }

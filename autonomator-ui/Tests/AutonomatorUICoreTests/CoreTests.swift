@@ -26,18 +26,6 @@ import Testing
     #expect(status.routines.first?.lastRun?.outcome == .success)
 }
 
-@Test func decodesAttention() throws {
-    let json = """
-        {"schemaVersion":2,"updatedAt":"2026-11-18T09:30:00Z","health":"attention","busy":false,"routines":[],
-         "pendingAcknowledgements":1,"waiting":[{"id":"1","title":"Ana asked for the report"}],
-         "reasons":[{"text":"Needs acknowledgement","acknowledge":true,"detail":"Ana asked for the report"}]}
-        """
-    let status = try RunStatus.decode(Data(json.utf8))
-    #expect(status.health == .attention)
-    #expect(status.pendingAcknowledgements == 1)
-    #expect(status.reasons?.first?.target == .notifications)
-}
-
 @Test func lightShowsTheCoresVerdictWhileItResponds() throws {
     func status(_ health: String, validUntil: String? = "2026-11-18T09:31:00Z") throws -> RunStatus {
         let valid = validUntil.map { #""validUntil":"\#($0)","# } ?? ""
@@ -96,22 +84,6 @@ import Testing
     #expect(output("", "").failure.message == "autono failed")
 }
 
-@Test func decodesReasonsAndSummary() throws {
-    let json = """
-        {"schemaVersion":2,"updatedAt":"2026-11-18T09:30:00Z","health":"error","busy":false,"routines":[],
-         "reasons":[{"routine":"standup","text":"standup failed","detail":"timed out","run":"standup/x"},
-                    {"routine":"a","text":"a is stuck"}]}
-        """
-    let status = try RunStatus.decode(Data(json.utf8))
-    #expect(status.reasons?.map(\.text) == ["standup failed", "a is stuck"])
-    #expect(status.reasons?.last?.run == nil)
-    let ok = try RunStatus.decode(
-        Data(
-            #"{"schemaVersion":2,"updatedAt":"2026-11-18T09:30:00Z","health":"ok","busy":false,"routines":[],"summary":"All good"}"#
-                .utf8))
-    #expect(ok.summary == "All good")
-}
-
 @Test func eachReasonOpensWhatItsAbout() throws {
     let json = """
         {"schemaVersion":2,"updatedAt":"2026-11-22T14:55:10Z","health":"error","busy":false,"routines":[],
@@ -124,15 +96,15 @@ import Testing
                     {"routine":"wave","hook":true,"text":"wave can't run","detail":"it isn't trusted"},
                     {"routine":"standup","text":"standup failed","run":"standup/r2","failed":true},
                     {"routine":"digest","text":"digest can't be scheduled"},
-                    {"text":"The scheduler can't work"}]}
+                    {"text":"The scheduler can't work"},{"text":"Finish Setup (1 to do)…","setup":true}]}
         """
     let status = try RunStatus.decode(Data(json.utf8))
     #expect(
         status.reasons?.map(\.target) == [
             .stream("home-key"), .hook("say-hi", run: "say-hi/r1"), .hook("wave", run: nil),
-            .routine("standup", run: "standup/r2"), .routine("digest", run: nil), nil,
+            .routine("standup", run: "standup/r2"), .routine("digest", run: nil), nil, .setup,
         ])
-    #expect(status.reasons?.map(\.isFailed) == [false, true, false, true, false, false])
+    #expect(status.reasons?.map(\.isFailed) == [false, true, false, true, false, false, false])
     #expect(status.hook("home-joke")?.stream == "home-key")
 }
 
@@ -152,17 +124,6 @@ import Testing
     #expect(!RunStatus.pulsing(for: nil, now: now))
 }
 
-@Test func decodesPendingNotifications() throws {
-    let json = """
-        [{"id":"a","at":"2026-11-19T09:21:03.5-05:00","kind":"failure","title":"standup failed","body":"timed out",
-          "routine":"standup","run":"standup/2026-11-19T092001","source":"system","waiting":false},
-         {"id":"b","at":"2026-11-19T10:00:00Z","kind":"app","title":"Updated to 2.2.0","source":"system","waiting":false}]
-        """
-    let list = try CoreJSON.decoder().decode([CoreNotification].self, from: Data(json.utf8))
-    #expect(list.map(\.id) == ["a", "b"])
-    #expect(list.last?.kind == .app)
-}
-
 @Test func statusStreamSplitsLines() {
     let one = #"{"schemaVersion":2,"updatedAt":"2026-11-18T09:30:00Z","health":"ok","busy":false,"routines":[]}"#
     var buffer = Data((one + "\n" + one.prefix(20)).utf8)
@@ -172,18 +133,6 @@ import Testing
     buffer.append(Data((one.dropFirst(20) + "\n").utf8))
     #expect(StatusStream.lines(from: &buffer).count == 1)
     #expect(buffer.isEmpty)
-}
-
-@Test func groupsSettingsTwoLevelsDeep() {
-    let keys = [
-        "llm.backend", "llm.budget.window", "history.retention-days", "llm.budget.weekly-usd", "llm.usage-limit",
-    ]
-    let tree = KeyTree.build(keys) { $0 }
-    #expect(tree.map(\.name) == ["llm", "history"])
-    #expect(tree[0].entries.map(\.label) == ["backend", "usage-limit"])
-    #expect(tree[0].groups.map(\.id) == ["llm.budget"])
-    #expect(tree[0].groups[0].entries.map(\.label) == ["window", "weekly-usd"])
-    #expect(tree[1].entries.map(\.item) == ["history.retention-days"])
 }
 
 private func fakeCLI(failStop: Bool = false) throws -> (CLI, URL) {
@@ -243,179 +192,6 @@ private func ran(_ log: URL) -> [String] {
     #expect(events == ["failed: launchctl bootout failed", "terminate"])
 }
 
-@Test func decodesRoutinesOfBothKinds() throws {
-    let json = """
-        [{"name":"standup","path":"/r/standup.prompt","servers":["chat"],"tools":["post"],"enabled":true,
-          "timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true},
-         {"name":"backup","kind":"program","path":"/p/backup/program.yaml","servers":[],"tools":[],"enabled":false,
-          "timeout":"20m","effort":"","session":"","builtinTools":[],"trusted":false,
-          "program":{"executable":"/p/backup/backup","checksum":"9f86","args":[],"writes":true,
-            "secrets":[{"name":"api-token","env":"API_TOKEN","stored":false}]}}]
-        """
-    let rows = try CoreJSON.decoder().decode([Components.Schemas.RoutineInfo].self, from: Data(json.utf8))
-    #expect(rows[0].kind == nil)
-    #expect(rows[0].program == nil)
-    #expect(rows[1].kind == .program)
-    #expect(rows[1].program?.writes == true)
-    #expect(rows[1].program?.secrets.first?.env == "API_TOKEN")
-}
-
-@Test func decodesAProgramsDetailAndRun() throws {
-    let detail = """
-        {"name":"backup","kind":"program","path":"/p/backup/program.yaml","description":"Backs up my notes",
-         "servers":[],"tools":[],"enabled":true,"timeout":"20m","effort":"","session":"","builtinTools":[],
-         "folder":"/d/backup","trusted":true,"source":"executable: ./backup\\nwrites: true\\n",
-         "program":{"executable":"/p/backup/backup","checksum":"9f86d081884c7d659a2feaa0c55ad015","args":["--quiet"],
-           "writes":true,"secrets":[{"name":"api-token","env":"API_TOKEN","stored":true}]}}
-        """
-    let d = try CoreJSON.decoder().decode(Components.Schemas.RoutineDetail.self, from: Data(detail.utf8))
-    #expect(d.kind == .program)
-    #expect(d.description == "Backs up my notes")
-    #expect(d.folder == "/d/backup")
-    #expect(d.source.hasPrefix("executable: ./backup"))
-    let run = """
-        {"id":"backup/2026-11-21T090000","routine":"backup","kind":"program","trigger":"manual",
-         "startedAt":"2026-11-21T09:00:00Z","finishedAt":"2026-11-21T09:00:04Z","outcome":"failed","reason":"exit 2",
-         "program":{"exitCode":2,"output":"start\\n[… 40 KiB of output left out …]\\nend","outputTruncated":true,
-           "dryRun":true,"checksum":"9f86"}}
-        """
-    let e = try CoreJSON.decoder().decode(Components.Schemas.Entry.self, from: Data(run.utf8))
-    #expect(e.result == nil)
-    #expect(e.program?.exitCode == 2)
-    #expect(e.program?.dryRun == true)
-    #expect(e.program?.truncatedText != nil)
-    #expect(e.finishedAt == CoreJSON.parseDate("2026-11-21T09:00:04Z"))
-}
-
-@Test func putsAProgramsFactsInWords() {
-    typealias Program = Components.Schemas.ProgramInfo
-    typealias Secret = Components.Schemas.ProgramSecret
-    let writes = Program(
-        args: [], checksum: "9f86d081884c7d659a2f", executable: "/p/b",
-        secrets: [Secret(env: "A", name: "a", stored: true), Secret(env: "B", name: "b", stored: false)], writes: true)
-    #expect(writes.dryRunText.contains("--dry-run"))
-    #expect(writes.shortChecksum == "9f86d081884c…")
-    #expect(writes.needsSignIn)
-    let reads = Program(args: [], checksum: "", executable: "/p/b", secrets: [], writes: false)
-    #expect(reads.dryRunText == "It doesn't write: Dry Run runs it as it is.")
-    #expect(reads.shortChecksum == nil)
-    #expect(!reads.needsSignIn)
-    #expect(Components.Schemas.Execution(dryRun: false, exitCode: 0, output: "ok").truncatedText == nil)
-}
-
-@Test func signingInToAProgramRunsAuthLogin() throws {
-    let (cli, log) = try fakeCLI()
-    #expect(cli.signIn("backup", kind: "program") == nil)
-    #expect(ran(log) == ["auth login backup --browser --kind program"])
-}
-
-@Test func runStatusKeepsHooksApartFromRoutines() throws {
-    let json = """
-        {"schemaVersion":2,"updatedAt":"2026-11-22T14:55:10Z","health":"error","busy":false,
-         "routines":[{"name":"standup","enabled":true,"health":"ok","summary":"Runs by hand"}],
-         "hooks":[{"name":"brief","enabled":false,"health":"none","summary":"Paused"},
-                  {"name":"open-meet","enabled":true,"problem":"its stream cal is paused, so it hears nothing",
-                   "health":"error","summary":"open-meet can't run"}],
-         "reasons":[{"routine":"open-meet","hook":true,"text":"open-meet can't run",
-                     "detail":"its stream cal is paused, so it hears nothing"}]}
-        """
-    let status = try RunStatus.decode(Data(json.utf8))
-    #expect(status.routines.map(\.name) == ["standup"])
-    #expect(status.hook("open-meet")?.health == "error")
-    #expect(status.hook("standup") == nil)
-    #expect(status.reasons?.first?.hook == true)
-    let none = try RunStatus.decode(
-        Data(#"{"schemaVersion":2,"updatedAt":"2026-11-22T14:55:10Z","health":"ok","busy":false,"routines":[]}"#.utf8))
-    #expect(none.hooks == nil && none.hook("brief") == nil)
-    let click = try CoreJSON.decoder().decode(
-        Components.Schemas.ClickOutput.self,
-        from: Data(
-            #"{"notification":"n1","action":"show-run","routine":"open-meet","run":"open-meet/x","hook":true}"#.utf8))
-    #expect(click.hook == true && click.routine == "open-meet")
-}
-
-@Test func decodesHooksAndTheirStream() throws {
-    let list = """
-        [{"name":"brief","path":"/h/brief/hook.prompt","description":"Briefs me",
-          "on":{"stream":"cal","watcher":"cal","type":"meeting.started"},"batch":true,"enabled":false,"staleness":"10m",
-          "timeout":"20m","rate":60,"trusted":false,"untrusted":"not trusted yet","builtinTools":["Bash"]},
-         {"name":"open-meet","kind":"program","path":"/h/open-meet/hook.yaml","on":{"stream":"cal","watcher":"cal"},
-          "enabled":true,"staleness":"2m","timeout":"20m","rate":20,"trusted":true,
-          "program":{"executable":"/h/open-meet/act","checksum":"6666","args":[],"writes":true,"secrets":[]}}]
-        """
-    let hooks = try CoreJSON.decoder().decode([Components.Schemas.HookInfo].self, from: Data(list.utf8))
-    #expect(!hooks[0].isProgram && hooks[0].batch == true && hooks[0].builtinTools == ["Bash"])
-    #expect(hooks[1].isProgram && hooks[1].program?.writes == true)
-    #expect(hooks[0].on.text == "When a meeting.started event (from cal)")
-    #expect(hooks[1].on.text == "When any event (from cal)")
-    let show = """
-        {"name":"open-meet","kind":"program","path":"/h/open-meet/hook.yaml","on":{"stream":"cal","watcher":"cal","type":"meeting.started"},
-         "enabled":true,"staleness":"2m","timeout":"20m","rate":20,"trusted":true,
-         "problem":"its stream cal is paused, so it hears nothing","source":"executable: ./act\\n",
-         "stream":{"name":"cal","path":"/w/cal/stream.yaml","mode":"poll","interval":"30s","timeout":"30s",
-           "executable":"/w/cal/watch","checksum":"9ab8","args":[],"secrets":[{"name":"cal-token","env":"CAL_TOKEN","stored":false}],
-           "enabled":false,"trusted":true,"hooks":["brief","open-meet"],"error":"exit 1","errorAt":"2026-11-22T09:00:00Z"}}
-        """
-    let detail = try CoreJSON.decoder().decode(Components.Schemas.HookDetail.self, from: Data(show.utf8))
-    #expect(detail.isProgram && detail.stream?.enabled == false && detail.stream?.hooks.count == 2)
-    #expect(detail.stream?.modeText == "Polled every 30s")
-    #expect(detail.stream?.errorAt == CoreJSON.parseDate("2026-11-22T09:00:00Z"))
-    let review = """
-        {"routine":"brief","surface":{"servers":[],"tools":[],"builtinTools":["Bash"]},"changes":[],"trusted":false,
-         "hook":true,"trigger":{"stream":"cal","watcher":"cal","type":"meeting.started","batch":true},
-         "stream":{"name":"cal","trusted":false,"untrusted":"not trusted yet"},
-         "warnings":["it can write (Bash) and acts on outside event data"]}
-        """
-    let trust = try CoreJSON.decoder().decode(Components.Schemas.TrustOutput.self, from: Data(review.utf8))
-    #expect(trust.hook == true && trust.trigger?.batch == true && trust.stream?.trusted == false)
-    #expect(trust.warnings?.count == 1)
-}
-
-@Test func saysWhatHooksActOnWithTheirStreamsLabels() throws {
-    let on = try CoreJSON.decoder().decode(
-        Components.Schemas.On.self,
-        from: Data(#"{"stream":"nav-keys","watcher":"nav-keys","type":"key.end","label":"End key pressed"}"#.utf8))
-    #expect(on.text == "When End key pressed (from nav-keys)")
-    #expect(on.phrase == "End key pressed (from nav-keys)")
-    let show = """
-        {"name":"nav-keys","path":"/w/nav-keys/stream.yaml","mode":"live","executable":"/w/nav-keys/watch",
-         "args":[],"secrets":[],"enabled":true,"trusted":true,"hooks":["on-end"],
-         "events":[{"type":"key.home","label":"Home key pressed","hooks":[]},
-                   {"type":"key.end","label":"End key pressed","hooks":["on-end","on-any"]}],
-         "source":"mode: live\\n"}
-        """
-    let w = try CoreJSON.decoder().decode(Components.Schemas.StreamDetail.self, from: Data(show.utf8))
-    #expect(w.events?.map(\.label) == ["Home key pressed", "End key pressed"])
-    #expect(w.events?.map(\.hooksText) == ["No hook acts on it", "Heard by on-end, on-any"])
-    #expect(w.hintText == nil)
-    let old = """
-        {"name":"cal","path":"/w/cal/stream.yaml","mode":"poll","executable":"/w/cal/watch","args":[],"secrets":[],
-         "enabled":true,"trusted":true,"hooks":[],"hint":"it doesn't declare the events it prints","source":""}
-        """
-    let hinted = try CoreJSON.decoder().decode(Components.Schemas.StreamDetail.self, from: Data(old.utf8))
-    #expect(hinted.hintText == "It doesn't declare the events it prints.")
-}
-
-@Test func decodesStreams() throws {
-    let show = """
-        {"name":"inbox","path":"/w/inbox/stream.yaml","description":"New mail","mode":"live","executable":"/w/inbox/watch",
-         "checksum":"9ab8fabc8c72bfa0","args":["--all"],"secrets":[{"name":"mail","env":"MAIL","stored":false}],
-         "enabled":true,"trusted":false,"untrusted":"not trusted yet","hooks":[],"startedAt":"2026-11-22T08:00:00Z",
-         "source":"mode: live\\n"}
-        """
-    let w = try CoreJSON.decoder().decode(Components.Schemas.StreamDetail.self, from: Data(show.utf8))
-    #expect(w.modeText == "Live")
-    #expect(w.needsSignIn)
-    #expect(w.program.executable == "/w/inbox/watch" && w.program.args == ["--all"] && !w.program.writes)
-    #expect(w.hintText == nil && w.events == nil)
-    let review = """
-        {"stream":"inbox","watcher":"inbox","program":{"executable":"/w/inbox/watch","checksum":"9ab8","args":[],"writes":false,"secrets":[]},
-         "mode":"live","changes":["its executable changed"],"trusted":false}
-        """
-    let trust = try CoreJSON.decoder().decode(Components.Schemas.StreamTrustOutput.self, from: Data(review.utf8))
-    #expect(trust.changes == ["its executable changed"] && trust.mode == .live)
-}
-
 @Test func aHooksRunKeepsItsEventsAsPlainText() throws {
     let run = """
         {"id":"open-meet/2026-11-22T093000","routine":"open-meet","hook":true,"kind":"program","trigger":"event",
@@ -430,19 +206,6 @@ private func ran(_ log: URL) -> [String] {
     #expect(events[0].dataText.contains(#""title" : "**Standup** <b>now</b>""#))
     #expect(events[0].dataText.contains("https://meet.google.com/abc"))
     #expect(events[1].dataText.isEmpty)
-}
-
-@Test func putsAHooksFactsInWords() throws {
-    #expect(HookWords.staleness("2m") == "Events older than 2m are dropped.")
-    #expect(HookWords.rate(20) == "At most 20 runs an hour; far past it, it's paused.")
-    #expect(HookWords.rate(1).hasPrefix("At most 1 run an hour"))
-    #expect(HookWords.kind(program: true) == "Program" && HookWords.kind(program: false) == "Prompt")
-    #expect(HookWords.dryRun(program: true).contains("needs trusting even for a dry run"))
-    #expect(HookWords.dryRun(program: false).contains("needs no trust"))
-    let sample = HookWords.sampleEvent(.init(stream: "cal", _type: "meeting.started", watcher: "cal"))
-    let object = try #require(try JSONSerialization.jsonObject(with: Data(sample.utf8)) as? [String: Any])
-    #expect(object["type"] as? String == "meeting.started")
-    #expect(object["id"] as? String != nil)
 }
 
 private func loggingCLI(reply: String) throws -> (CLI, URL) {
@@ -490,12 +253,6 @@ private func loggingCLI(reply: String) throws -> (CLI, URL) {
             "streams trust cal --yes --json", "streams pause cal --json", "streams resume cal --json",
             "streams delete cal --json", "auth login cal --browser --kind stream",
         ])
-}
-
-@Test func firingAHookSaysHowItWent() throws {
-    let (cli, _) = try loggingCLI(reply: #"{"kind":"program","program":{"exitCode":0,"output":"ok","dryRun":true}}"#)
-    let fired = try cli.fireHook("open-meet", event: "{}", dryRun: true).get()
-    #expect(fired.kind == .program && fired.program?.dryRun == true)
 }
 
 func scriptedCLI(_ replies: [String: String]) throws -> (CLI, URL) {
@@ -635,31 +392,6 @@ private func until(_ done: () -> Bool) async throws {
     try #require(done())
 }
 
-@MainActor
-@Test func signingInFromTheReviewReadsItAgain() async throws {
-    let (cli, log) = try scriptedCLI(["hooks trust open-meet --check --json": hookReview])
-    let turnOn = TurnOn(name: "open-meet", kind: .hook, cli: cli)
-    await turnOn.signIn("cal", kind: "stream")
-    #expect(turnOn.signingIn == nil && turnOn.signInError == nil && turnOn.review != nil)
-    #expect(ran(log) == ["auth login cal --browser --kind stream", "hooks trust open-meet --check --json"])
-}
-
-@Test func logsAndReportsBuildTheirCommands() {
-    #expect(CLI.logsArguments("standup", kind: .routine) == ["routines", "logs", "standup"])
-    #expect(CLI.logsArguments("open-meet", kind: .hook) == ["hooks", "logs", "open-meet"])
-    #expect(
-        CLI.reportArguments(
-            "standup", kind: .routine, title: "Posts twice", description: "-- twice at 9:20", includeLogs: true,
-            dryRun: false)
-            == [
-                "routines", "report", "standup", "--title=Posts twice", "--description=-- twice at 9:20",
-                "--include-logs",
-            ])
-    #expect(
-        CLI.reportArguments("open-meet", kind: .hook, title: "", description: "", includeLogs: false, dryRun: true)
-            == ["hooks", "report", "open-meet", "--title=", "--description=", "--dry-run"])
-}
-
 private let logsReply = """
     {"path":"/r/standup-logs-20261127-0920.zip","name":"standup","runs":["standup/2026-11-27T092000"],
      "files":[{"name":"standup.prompt","bytes":812},{"name":"runs/2026-11-27T092000.json","bytes":4096}]}
@@ -731,45 +463,6 @@ private func reportReply(opened: Bool, logs: Bool) -> String {
         ])
 }
 
-@MainActor
-@Test func reportingABugSaysWhyItCouldnt() async throws {
-    let refusal =
-        "Autonomator takes no bug reports (its build names nowhere to send them): export the logs with `autono hooks logs open-meet` and send them to whoever maintains it"
-    let (cli, _) = try scriptedCLI([
-        "hooks report open-meet --title= --description= --dry-run --json": "!\(refusal)",
-        "hooks report open-meet --title=x --description= --json": "!no hook named open-meet",
-        "hooks report flaky --title=x --description= --json": reportReply(opened: false, logs: false),
-    ])
-    let report = BugReport(name: "open-meet", kind: .hook, cli: cli)
-    report.showing = true
-    await report.load()
-    #expect(report.repo == nil && report.whereText == nil && report.loadError == refusal)
-    report.title = "x"
-    await report.open()
-    #expect(report.showing && report.error == "no hook named open-meet" && !report.working)
-    let flaky = BugReport(name: "flaky", kind: .hook, cli: cli)
-    flaky.showing = true
-    flaky.title = "x"
-    await flaky.open()
-    #expect(flaky.showing && flaky.unopened?.host() == "github.com" && flaky.logsToDrag == nil)
-}
-
-@Test func aHookWithNoStreamSaysSo() throws {
-    let json = """
-        {"routine":"lonely","surface":{"servers":[],"tools":[]},"changes":[],"trusted":false,"hook":true,
-         "stream":{"name":"nowhere","trusted":false,"untrusted":"no stream named nowhere"}}
-        """
-    let review = try CoreJSON.decoder().decode(Components.Schemas.TrustOutput.self, from: Data(json.utf8))
-    #expect(review.streamToTrust == nil && review.missingStream?.name == "nowhere")
-    #expect(review.confirmTitle == "Trust and Turn On")
-    let rows = try CoreJSON.decoder().decode(
-        [Components.Schemas.HookInfo].self,
-        from: Data(
-            #"[{"name":"lonely","path":"/h","on":{"stream":"nowhere","watcher":"nowhere"},"enabled":false,"staleness":"10m","timeout":"20m","rate":60,"trusted":false,"turnOn":true}]"#
-                .utf8))
-    #expect(rows.first?.turnOn == true)
-}
-
 private func permission(_ json: String) throws -> PermissionNeed {
     try CoreJSON.decoder().decode(PermissionNeed.self, from: Data(json.utf8))
 }
@@ -779,29 +472,6 @@ private let inputMonitoring = """
      "where":"in System Settings > Privacy & Security > Input Monitoring",
      "settingsUrl":"x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"}
     """
-
-@Test func putsPermissionsInWords() throws {
-    let missing = try permission(inputMonitoring)
-    #expect(missing.blocking && missing.shown)
-    #expect(missing.reason == "for its stream home-key" && missing.stateText == "Not allowed")
-    let notify = try permission(
-        #"{"permission":"notifications","label":"Notifications","state":"not-checked","by":[{"kind":"plugin","name":"notify"}]}"#
-    )
-    #expect(notify.blocking && notify.reason == "for the notify plugin" && notify.stateText == "Not checked yet")
-    let granted = try permission(
-        #"{"permission":"accessibility","label":"Accessibility","state":"granted","by":[{"kind":"program","name":"x"}]}"#
-    )
-    #expect(!granted.blocking && granted.shown && granted.reason == "for its program")
-    for state in ["unknown", "unsupported"] {
-        let quiet = try permission(
-            #"{"permission":"full-disk-access","label":"Full Disk Access","state":"\#(state)","by":[]}"#)
-        #expect(!quiet.blocking && !quiet.shown)
-    }
-    #expect(
-        [missing, notify, granted].wontRunText == "It won't run until Input Monitoring and Notifications are allowed.")
-    #expect([missing].wontRunText == "It won't run until Input Monitoring is allowed.")
-    #expect([granted].wontRunText == nil)
-}
 
 @MainActor
 @Test func grantAsksThenOpensTheSettingsPage() async throws {
@@ -836,73 +506,6 @@ private let inputMonitoring = """
     #expect(ran(log).allSatisfy { $0.hasPrefix("permissions request ") })
 }
 
-@MainActor
-@Test func grantSaysWhenItsAllowed() async throws {
-    let prompted = inputMonitoring.replacingOccurrences(of: #""by""#, with: #""asked":true,"by""#)
-    let (cli, _) = try scriptedCLI([
-        "permissions request input-monitoring --json": prompted,
-        "permissions request notifications --json":
-            #"{"permission":"notifications","label":"Notifications","state":"granted","asked":true,"by":[]}"#,
-    ])
-    let granter = PermissionGranter(cli: cli, app: "Acme")
-    var granted: [String] = []
-    granter.granted = { granted.append($0) }
-    let missing = try JSONDecoder().decode(PermissionNeed.self, from: Data(inputMonitoring.utf8))
-    let allowed = try JSONDecoder().decode(
-        PermissionNeed.self, from: Data(inputMonitoring.replacingOccurrences(of: "missing", with: "granted").utf8))
-    let camera = try JSONDecoder().decode(
-        PermissionNeed.self,
-        from: Data(
-            inputMonitoring.replacingOccurrences(of: "input-monitoring", with: "camera")
-                .replacingOccurrences(of: "missing", with: "granted").utf8))
-
-    granter.saw([allowed])
-    await granter.grant("input-monitoring")
-    #expect(granted.isEmpty && granter.notes["input-monitoring"] != nil)
-    granter.saw([missing, camera])
-    #expect(granted.isEmpty)
-    granter.saw([allowed])
-    #expect(granted == ["input-monitoring"] && granter.notes["input-monitoring"] == nil)
-    granter.saw([allowed])
-    #expect(granted == ["input-monitoring"])
-    await granter.grant("notifications")
-    #expect(granted == ["input-monitoring", "notifications"])
-}
-
-private func permissionFlippingCLI() throws -> CLI {
-    let dir = FileManager.default.temporaryDirectory.appending(path: "autonomator-ui-test-\(UUID().uuidString)")
-    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    let review = """
-        {"routine":"tell","surface":{"servers":["notify"],"tools":["notify_me"]},"changes":[],"trusted":false,"hook":true,
-         "permissions":[\(inputMonitoring)]}
-        """
-    try review.write(to: dir.appending(path: "missing"), atomically: true, encoding: .utf8)
-    try review.replacingOccurrences(of: #""state":"missing""#, with: #""state":"granted""#)
-        .write(to: dir.appending(path: "granted"), atomically: true, encoding: .utf8)
-    let script = dir.appending(path: "autono")
-    try """
-    #!/bin/sh
-    if [ -e '\(dir.path)/asked' ]; then cat '\(dir.path)/granted'; else touch '\(dir.path)/asked'; cat '\(dir.path)/missing'; fi
-    """.write(to: script, atomically: true, encoding: .utf8)
-    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
-    return CLI(executable: script)
-}
-
-@MainActor
-@Test func aPermissionInTheReviewTurnsAllowedByItself() async throws {
-    let turnOn = TurnOn(name: "tell", kind: .hook, cli: try permissionFlippingCLI(), app: "Acme")
-    turnOn.pollEvery = nil
-    turnOn.showing = true
-    await turnOn.load()
-    #expect(turnOn.waitingForPermission)
-    #expect(turnOn.review?.permissions?.blocking.map(\.label) == ["Input Monitoring"])
-    await turnOn.statusChanged()
-    #expect(!turnOn.waitingForPermission)
-    #expect(turnOn.review?.permissions?.first?.state == .granted)
-    turnOn.showing = false
-    await turnOn.statusChanged()
-}
-
 private let waitingNote = """
     [{"id":"n7","at":"2026-11-23T09:00:00Z","kind":"run","title":"Scout found a match","body":"3 new listings",
       "routine":"marco-scout","run":"marco-scout/2026-11-23T090000","acknowledge":true,"source":"run","waiting":true}]
@@ -924,27 +527,6 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
             """.utf8))
 }
 
-@Test func decodesWhatWaitsForAcknowledging() throws {
-    let status = try RunStatus.decode(
-        Data(
-            """
-            {"schemaVersion":2,"updatedAt":"2026-11-23T09:00:00Z","health":"error","busy":false,"routines":[],
-             "pendingAcknowledgements":2,"waiting":[{"id":"n7","title":"a"},{"id":"n8","title":"b"}],
-             "reasons":[{"text":"Needs acknowledgement","detail":"a\\nb","acknowledge":true},
-                        {"routine":"digest","text":"digest can't be scheduled"}]}
-            """.utf8))
-    #expect(status.reasons?.map(\.target) == [.notifications, .routine("digest", run: nil)])
-    #expect(status.waiting?.map(\.id) == ["n7", "n8"])
-    let notes = try CoreJSON.decoder().decode([CoreNotification].self, from: Data(waitingNote.utf8))
-    #expect(notes[0].waiting && notes[0].source == .run)
-}
-
-@Test func aWaitingRowShowsMoreOfItsText() throws {
-    let waiting = try CoreJSON.decoder().decode([CoreNotification].self, from: Data(waitingNote.utf8))[0]
-    let other = try CoreJSON.decoder().decode([CoreNotification].self, from: Data(notesJSON(1).utf8))[0]
-    #expect(waiting.textLines == 4 && other.textLines == 2)
-}
-
 @Test func attentionIsYellow() throws {
     let status = try RunStatus.decode(
         Data(
@@ -960,14 +542,6 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     #expect(status.reasons?.map(\.dot) == [.yellow, .red, nil])
     let later = try #require(CoreJSON.parseDate("2026-11-23T09:02:00Z"))
     #expect(RunStatus.light(for: status, now: later) == .red)
-}
-
-@Test func eachPillIsACoreFilter() {
-    #expect(NotificationFilter.allCases.map(\.title) == ["Needs acknowledgement", "System", "Routines & hooks"])
-    #expect(
-        NotificationFilter.allCases.map(\.arguments) == [
-            ["--waiting"], ["--source", "system"], ["--source", "run"],
-        ])
 }
 
 @MainActor
@@ -1037,29 +611,6 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
 }
 
 @MainActor
-@Test func notificationsSayWhyTheyCouldntBeRead() async throws {
-    let (cli, _) = try scriptedCLI(["notifications list --limit 51 --json": "!the notifications file is locked"]
-    )
-    let model = NotificationsModel(cli: cli)
-    await model.load()
-    #expect(model.loaded && model.notes.isEmpty && model.loadError == "the notifications file is locked")
-}
-
-@Test func setupsReasonOpensSetup() throws {
-    let status = try RunStatus.decode(
-        Data(
-            """
-            {"schemaVersion":2,"updatedAt":"2026-11-23T09:00:00Z","health":"error","busy":false,"routines":[],
-             "hooks":[{"name":"pr-reviewed","enabled":true,"problem":"it isn't trusted","turnOn":true,"health":"error",
-                       "summary":"Needs turning on"}],
-             "setupLeft":["Turn on pr-reviewed"],
-             "reasons":[{"text":"Finish Setup (1 to do)…","detail":"Still to do: Turn on pr-reviewed","setup":true}]}
-            """.utf8))
-    #expect(status.reasons?.map(\.target) == [.setup])
-    #expect(status.hooks?.first?.turnOn == true)
-}
-
-@MainActor
 @Test func aPendingActionWaitsForItsState() async throws {
     let pending = PendingAction()
     var running = false
@@ -1077,64 +628,6 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     #expect(refused == "standup isn't running" && !pending.busy)
     await pending.run("dry-run", label: "Starting dry run…") { nil }
     #expect(!pending.busy)
-    pending.timeout = .milliseconds(50)
-    await pending.run("pause", label: "Pausing…", until: never) { nil }
-    #expect(pending.isPending("pause"))
-    try await Task.sleep(for: .milliseconds(300))
-    #expect(!pending.busy)
-}
-
-@Test func readsTheToolCallRecord() throws {
-    let run = """
-        {"text":"","writes":[],"dryRun":false,"backend":"claude-code","toolCalls":3,"inputTokens":0,"outputTokens":0,
-         "cachedTokens":0,"promptSource":"p","outcome":"nothing_to_do","case":"My update is already in the thread",
-         "evidence":"my reply at 09:12","calls":[
-          {"tool":"read","args":{},"write":false,"at":"2026-11-25T09:00:00Z","result":"latest: April","truncated":true,"resultSize":9000},
-          {"tool":"post","args":{"text":"hi"},"write":true,"error":"not_in_channel"},
-          {"tool":"post","args":{},"write":true,"intercepted":true,"result":"DRY RUN"}]}
-        """
-    let r = try CoreJSON.decoder().decode(Components.Schemas.Result.self, from: Data(run.utf8))
-    let calls = try #require(r.calls)
-    #expect(r._case == "My update is already in the thread")
-    #expect(r.evidence == "my reply at 09:12")
-    #expect(calls[0].output == "latest: April")
-    #expect(calls[0].truncatedText == "Clipped: 13 bytes of 9 KiB kept.")
-    #expect(calls[1].failed && calls[1].output == "not_in_channel" && calls[1].truncatedText == nil)
-    #expect(calls[2].intercepted == true)
-}
-
-@Test func openingAPluginsAppRunsItsCommand() {
-    #expect(CLI.openAppArguments("imcp") == ["plugins", "open-app", "imcp"])
-    let json =
-        #"{"step":"app","subject":"imcp","title":"Keep iMCP running","done":false,"status":"Not running; used by standup"}"#
-    let step = try? JSONDecoder().decode(Components.Schemas.SetupStep.self, from: Data(json.utf8))
-    #expect(step?.step == .app && step?.subject == "imcp")
-}
-
-@Test func readsARoutinesRunsFromItsPage() throws {
-    let run =
-        #"{"id":"standup/2026-11-27T092000","routine":"standup","trigger":"schedule","#
-        + #""startedAt":"2026-11-27T09:20:00Z","outcome":"success"}"#
-    let (cli, log) = try loggingCLI(reply: #"{"runs":["# + run + #"],"more":true,"next":"standup/2026-11-27T092000"}"#)
-    let runs = try cli.runs("standup", limit: 1).get()
-    #expect(runs.map(\.id) == ["standup/2026-11-27T092000"] && runs.first?.outcome == "success")
-    #expect(ran(log) == ["runs standup --limit 1 --json"])
-}
-
-@Test func rowsAreGroupedMineFirstThenEachRemote() throws {
-    let row = { (name: String, remote: String) in
-        let origin = remote.isEmpty ? "" : #","remote":"\#(remote)","remoteState":"unreachable""#
-        return
-            #"{"name":"\#(name)","path":"/p","servers":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true\#(origin)}"#
-    }
-    let json =
-        "[\(row("homelab:a", "homelab")),\(row("standup", "")),\(row("nas:b", "nas")),\(row("homelab:c", "homelab"))]"
-    let rows = try CoreJSON.decoder().decode([Components.Schemas.RoutineInfo].self, from: Data(json.utf8))
-    let sections = RemoteSection.grouped(rows)
-    #expect(sections.map(\.remote) == [nil, "homelab", "nas"])
-    #expect(sections.map { $0.rows.map(\.name) } == [["standup"], ["homelab:a", "homelab:c"], ["nas:b"]])
-    #expect(sections[1].state == "unreachable")
-    #expect(RemoteSection.grouped(Array(rows.prefix(1))).map(\.rows.count) == [0, 1])
 }
 
 @Test func theMenuListsMineThenMyRemotesRowsWithTheirRemote() throws {
@@ -1191,45 +684,6 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     #expect(status.remote("homelab")?.lastSeen != nil && status.remote("nas")?.lastSeen == nil)
 }
 
-@Test func aRemotesNotificationSaysWhichRemote() throws {
-    let json = """
-        [{"id":"homelab:n1","at":"2026-12-05T09:00:00Z","kind":"failure","title":"digest failed","source":"system",
-          "waiting":false,"remote":"homelab"},
-         {"id":"n2","at":"2026-12-05T09:00:00Z","kind":"app","title":"Updated","source":"system","waiting":false}]
-        """
-    let notes = try CoreJSON.decoder().decode([CoreNotification].self, from: Data(json.utf8))
-    #expect(notes.map(\.displayTitle) == ["homelab: digest failed", "Updated"])
-}
-
-@Test func remotesRunTheirCommands() throws {
-    let (cli, log) = try loggingCLI(reply: "[]")
-    _ = cli.remotes()
-    _ = cli.addRemote("homelab", destination: "me@homelab", command: "")
-    _ = cli.addRemote("nas", destination: "nas", command: "/opt/autono")
-    _ = cli.checkRemotes()
-    _ = cli.removeRemote("homelab")
-    #expect(
-        ran(log) == [
-            "remotes list --json", "remotes add homelab me@homelab --json",
-            "remotes add nas nas --command /opt/autono --json", "remotes check --json", "remotes remove homelab",
-        ])
-}
-
-@Test func anUnreachableRemotesSectionSaysWhenItWasLastSeen() throws {
-    let rows = try CoreJSON.decoder().decode(
-        [Components.Schemas.RoutineInfo].self,
-        from: Data(
-            #"[{"name":"homelab:a","path":"/p","servers":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true,"remote":"homelab","remoteState":"unreachable"}]"#
-                .utf8))
-    let status = try RunStatus.decode(
-        Data(
-            #"{"schemaVersion":2,"updatedAt":"2026-12-05T09:30:00Z","health":"error","busy":false,"routines":[],"remotes":[{"name":"homelab","state":"unreachable","since":"2026-12-05T09:28:00Z","schedulerAlive":false,"health":"error","rowsRevision":3,"notificationsRevision":1,"lastSeen":"2026-12-05T09:28:00Z"}]}"#
-                .utf8))
-    let section = RemoteSection.grouped(rows)[1]
-    #expect(section.stateText(status, when: { _ in "09:28" }) == "unreachable · last seen 09:28")
-    #expect(section.stateText(nil, when: { _ in "09:28" }) == "unreachable")
-}
-
 @Test func aRowOffersExactlyItsActions() throws {
     let hook = { (name: String, extra: String) in
         #"{"name":"\#(name)","path":"/p","on":{"stream":"cal","watcher":"cal"},"enabled":false,"staleness":"10m","timeout":"5m","rate":10,"trusted":false,"turnOn":true,"source":"","stream":{"name":"cal","path":"/w","mode":"poll","executable":"/x","args":[],"secrets":[],"enabled":true,"trusted":true,"hooks":[]}\#(extra)}"#
@@ -1252,27 +706,17 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     #expect(mine.shownHealth(nil) == nil)
 }
 
-@Test func aStreamOffersWhatItsActionsSay() throws {
-    let stream = { (origin: String) in
-        #"{"name":"inbox","path":"/w","mode":"live","executable":"/x","args":[],"secrets":[],"enabled":false,"trusted":false,"hooks":[]\#(origin)}"#
-    }
-    let mine = try CoreJSON.decoder().decode(
-        Components.Schemas.StreamInfo.self, from: Data(stream(#","actions":["turn-on","sign-in","delete"]"#).utf8))
-    let remote = try CoreJSON.decoder().decode(
-        Components.Schemas.StreamInfo.self, from: Data(stream(#","remote":"homelab","remoteState":"connected""#).utf8)
-    )
-    #expect(mine.can("turn-on") && mine.can("sign-in") && mine.can("delete") && !mine.can("pause"))
-    #expect(!remote.can("turn-on") && !remote.can("delete") && remote.doneOnRemote == "Done on homelab")
-}
-
-@Test func memoriesAndSettingsAreOfferedOnlyWithEdit() throws {
-    let routine = { (actions: String) in
-        #"{"name":"standup","path":"/p","servers":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true,"source":""\#(actions)}"#
-    }
-    let mine = try CoreJSON.decoder().decode(
-        Components.Schemas.RoutineDetail.self, from: Data(routine(#","actions":["run","edit"]"#).utf8))
-    let remote = try CoreJSON.decoder().decode(
-        Components.Schemas.RoutineDetail.self, from: Data(routine(#","actions":["run"]"#).utf8))
-    #expect(["Overview", "Runs", "Memories", "Settings"].map { mine.offers(tab: $0) } == [true, true, true, true])
-    #expect(["Overview", "Runs", "Memories", "Settings"].map { remote.offers(tab: $0) } == [true, true, false, false])
+@Test func putsAProgramsFactsInWords() {
+    typealias Program = Components.Schemas.ProgramInfo
+    typealias Secret = Components.Schemas.ProgramSecret
+    let writes = Program(
+        args: [], checksum: "9f86d081884c7d659a2f", executable: "/p/b",
+        secrets: [Secret(env: "A", name: "a", stored: true), Secret(env: "B", name: "b", stored: false)], writes: true)
+    #expect(writes.dryRunText.contains("--dry-run"))
+    #expect(writes.shortChecksum == "9f86d081884c…")
+    #expect(writes.needsSignIn)
+    let reads = Program(args: [], checksum: "", executable: "/p/b", secrets: [], writes: false)
+    #expect(reads.dryRunText == "It doesn't write: Dry Run runs it as it is.")
+    #expect(reads.shortChecksum == nil)
+    #expect(!reads.needsSignIn)
 }

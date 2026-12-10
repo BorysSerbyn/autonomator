@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestTheLogStaysSmall(t *testing.T) {
@@ -55,7 +56,11 @@ func TestTheLogHasTheWindowsAppsErrors(t *testing.T) {
 	if err := openWindow(display, cliPath, Window{Kind: SettingsWindow}, func() error { close(opened); return nil }); err != nil {
 		t.Fatal(err)
 	}
-	<-opened
+	select {
+	case <-opened:
+	case <-time.After(10 * time.Second):
+		t.Fatal("not opened in the terminal")
+	}
 	b, _ := os.ReadFile(path)
 	if !strings.Contains(string(b), "no OpenGL here\n") ||
 		!strings.Contains(string(b), "the settings window didn't open (exit status 1: what it said is above); opening it in a terminal") {

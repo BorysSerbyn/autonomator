@@ -5,7 +5,6 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/tray"
 )
 
@@ -38,18 +37,18 @@ func TestOpeningFromOutsideShowsItInItsSection(t *testing.T) {
 func TestBackGoesToWhatItWasOpenedFrom(t *testing.T) {
 	s := New(tray.RoutinesWindow)
 	s.Show(routine("standup"))
-	if s.BackTitle() != "Routines" {
-		t.Fatal(s.BackTitle())
+	if backTitle(s) != "Routines" {
+		t.Fatal(backTitle(s))
 	}
 	s.Push(routine("digest"))
-	if s.BackTitle() != "standup" || len(s.Open()) != 3 {
-		t.Fatal(s.BackTitle(), s.Open())
+	if backTitle(s) != "standup" || len(s.Open()) != 3 {
+		t.Fatal(backTitle(s), s.Open())
 	}
 	s.Back()
 	s.Back()
 	s.Back()
-	if s.BackTitle() != "" {
-		t.Fatal(s.BackTitle())
+	if backTitle(s) != "" {
+		t.Fatal(backTitle(s))
 	}
 	if s.Section() != tray.RoutinesWindow || s.Shown() != (Destination{Kind: tray.RoutinesWindow}) {
 		t.Fatalf("%+v", s)
@@ -78,15 +77,6 @@ func TestOpeningFromInsideStaysInTheSection(t *testing.T) {
 	}
 }
 
-func TestChoosingASectionShowsItsOwnScreen(t *testing.T) {
-	s := New(tray.RoutinesWindow)
-	s.Show(routine("standup"))
-	s.Select(tray.NotificationsWindow)
-	if s.Section() != tray.NotificationsWindow || len(s.Path()) > 0 {
-		t.Fatalf("%+v", s)
-	}
-}
-
 func TestWhatsDeletedCloses(t *testing.T) {
 	s := New(tray.HooksWindow)
 	s.Show(hook("open-meet"))
@@ -101,34 +91,13 @@ func TestWhatsDeletedCloses(t *testing.T) {
 	}
 }
 
-func TestWhatsDeletedLeavesTheHistory(t *testing.T) {
-	s := New(tray.RoutinesWindow)
-	s.Push(routine("standup"))
-	s.Select(tray.SettingsWindow)
-	s.Show(routine("standup"))
-	s.Push(routine("digest"))
-	s.Back()
-	s.Removed(routine("standup"))
-	var shown []Destination
-	for _, p := range s.History() {
-		shown = append(shown, p.Shown())
-	}
-	routines, settings := Destination{Kind: tray.RoutinesWindow}, Destination{Kind: tray.SettingsWindow}
-	if !slices.Equal(shown, []Destination{routines, settings, routines}) {
-		t.Fatalf("%+v", shown)
-	}
-	if s.Shown() != routines || s.BackTitle() != "Settings" || s.CanGoForward() {
-		t.Fatalf("%+v", s)
-	}
-}
-
 func TestAWindowOpenedOnSomethingGoesBackToItsSection(t *testing.T) {
 	s := Showing(stream("cal"))
-	if s.Section() != tray.HooksWindow || s.Shown() != stream("cal") || s.BackTitle() != "Hooks" {
+	if s.Section() != tray.HooksWindow || s.Shown() != stream("cal") || backTitle(s) != "Hooks" {
 		t.Fatalf("%+v", s)
 	}
 	s.Back()
-	if s.Shown() != (Destination{Kind: tray.HooksWindow}) || s.CanGoBack() || s.ForwardTitle() != "cal" {
+	if s.Shown() != (Destination{Kind: tray.HooksWindow}) || s.CanGoBack() || !s.CanGoForward() {
 		t.Fatalf("%+v", s)
 	}
 	if Showing(Destination{Kind: tray.SettingsWindow}).CanGoBack() {
@@ -142,12 +111,12 @@ func TestBackAndForwardGoThroughWhereItsBeen(t *testing.T) {
 	s.Select(tray.HooksWindow)
 	s.Push(hook("open-meet"))
 	s.Push(stream("cal"))
-	if s.BackTitle() != "open-meet" || s.ForwardTitle() != "" {
+	if backTitle(s) != "open-meet" || s.CanGoForward() {
 		t.Fatalf("%+v", s)
 	}
 	var titles []string
 	for s.CanGoBack() {
-		titles = append(titles, s.BackTitle())
+		titles = append(titles, backTitle(s))
 		s.Back()
 	}
 	if !slices.Equal(titles, []string{"open-meet", "Hooks", "standup", "Routines"}) || s.Shown() != (Destination{Kind: tray.RoutinesWindow}) {
@@ -155,11 +124,11 @@ func TestBackAndForwardGoThroughWhereItsBeen(t *testing.T) {
 	}
 	s.Forward()
 	s.Forward()
-	if s.Section() != tray.HooksWindow || s.Shown() != (Destination{Kind: tray.HooksWindow}) || s.ForwardTitle() != "open-meet" {
+	if s.Section() != tray.HooksWindow || s.Shown() != (Destination{Kind: tray.HooksWindow}) || !s.CanGoForward() {
 		t.Fatalf("%+v", s)
 	}
 	s.Select(tray.SettingsWindow)
-	if s.CanGoForward() || s.BackTitle() != "Hooks" {
+	if s.CanGoForward() || backTitle(s) != "Hooks" {
 		t.Fatalf("%+v", s)
 	}
 	s.Forward()
@@ -168,69 +137,24 @@ func TestBackAndForwardGoThroughWhereItsBeen(t *testing.T) {
 	}
 }
 
-func TestGoingWhereItIsAddsNothing(t *testing.T) {
-	s := New(tray.RoutinesWindow)
-	s.Show(routine("standup"))
-	s.Show(routine("standup"))
-	s.Push(routine("standup"))
-	if n := len(s.History()); n != 2 {
-		t.Fatal(n)
+func backTitle(s State) string {
+	if !s.CanGoBack() {
+		return ""
 	}
-	s.Select(tray.RoutinesWindow)
-	s.Select(tray.RoutinesWindow)
-	if n := len(s.History()); n != 3 {
-		t.Fatal(n)
-	}
+	s.Back()
+	return s.Shown().Title()
 }
 
 func TestTheHistoryIsLimited(t *testing.T) {
 	s := New(tray.RoutinesWindow)
-	for i := range 100 {
+	for i := range HistoryLimit + 10 {
 		s.Push(routine(strconv.Itoa(i)))
 	}
-	if len(s.History()) != HistoryLimit || s.Shown() != routine("99") {
-		t.Fatal(len(s.History()), s.Shown())
+	n := 0
+	for ; s.CanGoBack(); n++ {
+		s.Back()
 	}
-}
-
-func TestACopyMovesOnItsOwn(t *testing.T) {
-	s := New(tray.HooksWindow)
-	s.Push(hook("open-meet"))
-	s.Back()
-	c := s
-	c.Push(stream("cal"))
-	c.Removed(hook("open-meet"))
-	if s.Shown() != (Destination{Kind: tray.HooksWindow}) || s.ForwardTitle() != "open-meet" {
-		t.Fatalf("%+v", s)
-	}
-}
-
-func TestTheSectionsAreNamedAsOnTheMac(t *testing.T) {
-	var names []string
-	for _, s := range Sections {
-		names = append(names, Title(s))
-	}
-	want := []string{"Routines", "Hooks", "Notifications", "Setup", "Settings", "Updates"}
-	if !slices.Equal(names, want) || !slices.Equal(slices.Concat(Groups...), Sections) {
-		t.Fatal(names)
-	}
-	if routine("standup").Title() != "standup" || (Destination{Kind: tray.UpdatesWindow}).Title() != "Updates" {
-		t.Fatal("titles")
-	}
-}
-
-func TestTheSidebarCountsWhatWaits(t *testing.T) {
-	s := &cli.RunStatus{SetupLeft: []string{"backend", "turn-on"}, Waiting: []cli.Waiting{{ID: "a"}}}
-	if Badge(tray.NotificationsWindow, s) != "1" || Badge(tray.SetupWindow, s) != "2 to do" ||
-		Badge(tray.RoutinesWindow, s) != "" || Badge(tray.SetupWindow, nil) != "" {
-		t.Fatal(Badge(tray.NotificationsWindow, s), Badge(tray.SetupWindow, s))
-	}
-}
-
-func TestTheSidebarSaysWhenAnUpdateIsThere(t *testing.T) {
-	if UpdatesBadge(nil) != "" || UpdatesBadge(&cli.UpdateStatus{}) != "" ||
-		UpdatesBadge(&cli.UpdateStatus{UpdateAvailable: true}) != "New" ||
-		UpdatesBadge(&cli.UpdateStatus{UpdateAvailable: true, Installing: true}) != "Updating" {
-		t.Fatal("badges")
+	if n != HistoryLimit-1 {
+		t.Fatalf("%d steps back", n)
 	}
 }

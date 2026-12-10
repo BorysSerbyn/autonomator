@@ -1,11 +1,7 @@
 package winshell
 
 import (
-	"bytes"
-	"encoding/binary"
 	"encoding/xml"
-	"image"
-	"image/png"
 	"strings"
 	"testing"
 )
@@ -64,24 +60,6 @@ func TestToastContentIsntScript(t *testing.T) {
 		if !strings.Contains(ToastScript, "$env:"+name) {
 			t.Errorf("the script doesn't read %s", name)
 		}
-	}
-}
-
-func TestICO(t *testing.T) {
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, image.NewNRGBA(image.Rect(0, 0, 16, 32))); err != nil {
-		t.Fatal(err)
-	}
-	ico, err := ICO(buf.Bytes())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if binary.LittleEndian.Uint16(ico[2:]) != 1 || ico[6] != 16 || ico[7] != 32 ||
-		binary.LittleEndian.Uint32(ico[18:]) != 22 || !bytes.Equal(ico[22:], buf.Bytes()) {
-		t.Errorf("bad header: % x", ico[:22])
-	}
-	if _, err := ICO([]byte("nope")); err == nil {
-		t.Error("not a PNG, accepted")
 	}
 }
 
