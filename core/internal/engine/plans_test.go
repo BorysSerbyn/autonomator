@@ -24,7 +24,7 @@ func planFixture(t *testing.T) (a *App, now time.Time) {
 		record(a, occ, runstatus.Run{StartedAt: started, FinishedAt: &started, Outcome: outcome})
 	}
 
-	writeGapsRoutine(t, a, "sheet", "autonomator.schedule: \"0 * * * *\"\nautonomator.staleness: 2h\nautonomator.each-run: stands-alone\n")
+	writePrompt(t, a, "sheet", "autonomator.schedule: \"0 * * * *\"\nautonomator.staleness: 2h\nautonomator.each-run: stands-alone\n")
 	turnOn(t, a, "sheet", "0 * * * *", at(17, 6).Add(-time.Minute))
 	tick(t, a, job{Name: "sheet", Schedule: "0 * * * *", StandsAlone: true}, at(17, 14).Add(time.Minute))
 	tick(t, a, job{Name: "sheet", Schedule: "0 * * * *", Enabled: true, StandsAlone: true}, at(17, 18).Add(time.Minute))
@@ -42,7 +42,7 @@ func planFixture(t *testing.T) (a *App, now time.Time) {
 		t.Fatal(err)
 	}
 
-	writeGapsRoutine(t, a, "daily", "autonomator.schedule: \"0 9 * * 1-5\"\nautonomator.staleness: 1h\nautonomator.each-run: stands-alone\n")
+	writePrompt(t, a, "daily", "autonomator.schedule: \"0 9 * * 1-5\"\nautonomator.staleness: 1h\nautonomator.each-run: stands-alone\n")
 	turnOn(t, a, "daily", "0 9 * * 1-5", at(1, 0))
 	record(occurrence.At("daily", occurrence.Scheduled, at(16, 9)), runstatus.OutcomeSuccess)
 

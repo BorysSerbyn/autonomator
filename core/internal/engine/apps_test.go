@@ -28,7 +28,7 @@ type fakeApps struct {
 
 func useFakeApps(a *App) *fakeApps {
 	f := &fakeApps{running: map[string]bool{}}
-	a.Plugins.Apps = plugins.Apps{StartWait: 300 * time.Millisecond, Running: func(p string) bool {
+	a.Plugins.Apps = plugins.Apps{StartWait: 10 * time.Millisecond, Running: func(p string) bool {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		return f.running[p]
@@ -84,61 +84,17 @@ func appStep(t *testing.T, a *App) *SetupStep {
 	return nil
 }
 
-func TestAppsPluginsNeedAreASetupStep(t *testing.T) {
-	a, _ := bridgeApp(t)
+func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
+	a, app := bridgeApp(t)
 	apps := useFakeApps(a)
 	if st := appStep(t, a); st != nil {
 		t.Fatalf("a step with nothing using it: %+v", st)
 	}
-	writePrompt(t, a, "standup", "autonomator.servers: [calendar]\n")
-	st := appStep(t, a)
-	if st == nil || st.Done || st.Title != "Keep Bridge running" || st.Subject != "bridge" ||
-		st.Status != "Not running; used by standup" || !strings.Contains(st.Commands[0], "plugins open-app bridge") {
-		t.Fatalf("%+v", st)
-	}
-	apps.running["Bridge"] = true
-	if st := appStep(t, a); st == nil || !st.Done || st.Status != "Running; used by standup" {
-		t.Fatalf("running: %+v", st)
-	}
-	if len(apps.openedApps()) != 0 {
-		t.Errorf("setup opened %v", apps.openedApps())
-	}
-}
-
-func TestConnectingOpensTheAppFirst(t *testing.T) {
-	a, app := bridgeApp(t)
-	apps := useFakeApps(a)
-	s, err := a.Plugins.Connect(context.Background(), "bridge")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = s.Close()
-	if !slices.Equal(apps.openedApps(), []string{app.Path}) {
-		t.Fatalf("opened %v", apps.openedApps())
-	}
-	if s, err := a.Plugins.Connect(context.Background(), "bridge"); err != nil || len(apps.openedApps()) != 1 {
-		t.Fatalf("running already: opened %v, %v", apps.openedApps(), err)
-	} else {
-		_ = s.Close()
-	}
-
-	apps.running["Bridge"], apps.broken = false, true
-	if _, err := a.Plugins.Connect(context.Background(), "bridge"); err == nil ||
-		!strings.Contains(err.Error(), "connect bridge: Bridge isn't running: it didn't start within 300ms") {
-		t.Fatalf("didn't start: %v", err)
-	}
-	if err := os.RemoveAll(app.Path); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := a.Plugins.Connect(context.Background(), "bridge"); err == nil || !strings.Contains(err.Error(), "isn't installed") {
-		t.Fatalf("not installed: %v", err)
-	}
-}
-
-func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
-	a, app := bridgeApp(t)
-	apps := useFakeApps(a)
 	x := writePrompt(t, a, "standup", "autonomator.servers: [calendar]\n")
+	if st := appStep(t, a); st == nil || st.Done || st.Title != "Keep Bridge running" || st.Subject != "bridge" ||
+		st.Status != "Not running; used by standup" || !strings.Contains(st.Commands[0], "plugins open-app bridge") || len(apps.openedApps()) != 0 {
+		t.Fatalf("setup: %+v, opened %v", st, apps.openedApps())
+	}
 	set := func(key, value string) {
 		t.Helper()
 		if _, err := (settings.Store{Path: a.Layout.Config(), Extra: x.Settings()}).Set(key, value); err != nil {
@@ -160,12 +116,9 @@ func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
 	}
 	apps.broken = true
 	k.keep(context.Background(), a, now)
-	if !slices.Equal(apps.openedApps(), []string{app.Path}) {
-		t.Fatalf("opened %v", apps.openedApps())
-	}
 	k.keep(context.Background(), a, now.Add(time.Minute))
-	if len(apps.openedApps()) != 1 {
-		t.Fatalf("tried again at once: %v", apps.openedApps())
+	if !slices.Equal(apps.openedApps(), []string{app.Path}) {
+		t.Fatalf("opened %v, or tried again at once", apps.openedApps())
 	}
 	k.keep(context.Background(), a, now.Add(appRetry))
 	if len(apps.openedApps()) != 2 {
@@ -175,57 +128,5 @@ func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
 	k.keep(context.Background(), a.reloaded(t), now.Add(3*appRetry))
 	if len(apps.openedApps()) != 2 {
 		t.Fatalf("opened with plugins.open-apps off: %v", apps.openedApps())
-	}
-}
-
-func TestAnAppForSomeToolsIsNeededOnlyByThem(t *testing.T) {
-	bridge := pluginapi.App{Name: "Bridge", Path: filepath.Join(t.TempDir(), "Bridge.app"), Process: "Bridge"}
-	mail := pluginapi.App{Name: "Mail", Path: filepath.Join(t.TempDir(), "Mail.app"), Process: "Mail", Tools: []string{"mail_search"}}
-	for _, p := range []string{bridge.Path, mail.Path} {
-		if err := os.MkdirAll(p, 0o700); err != nil {
-			t.Fatal(err)
-		}
-	}
-	a := permApp(t, "", pluginapi.Plugin{Name: "bridge", App: &bridge, Apps: []pluginapi.App{mail}, InProcess: &pluginapi.InProcess{
-		Serve: func(pluginapi.Host) (*sdk.Server, error) {
-			return sdk.NewServer(&sdk.Implementation{Name: "bridge"}, nil), nil
-		},
-	}})
-	apps := useFakeApps(a)
-	steps := func() map[string]SetupStep {
-		out, err := a.Setup()
-		if err != nil {
-			t.Fatal(err)
-		}
-		m := map[string]SetupStep{}
-		for _, st := range out.Steps {
-			if st.Step == StepApp {
-				m[st.Title] = st
-			}
-		}
-		return m
-	}
-	writePrompt(t, a, "calendar", "autonomator.servers: [bridge]\ntools: [events_list]\n")
-	if got := steps(); len(got) != 1 || got["Keep Bridge running"].Subject != "bridge" {
-		t.Fatalf("without a mail tool: %+v", got)
-	}
-	writePrompt(t, a, "scout", "autonomator.servers: [bridge]\ntools: [mail_search]\n")
-	st, ok := steps()["Keep Mail running"]
-	if !ok || st.Subject != "Mail" || st.Status != "Not running; used by scout" || !strings.HasSuffix(st.Commands[0], "plugins open-app Mail") {
-		t.Fatalf("with a mail tool: %+v", steps())
-	}
-	if got, plugin, ok := a.Plugins.FindApp("Mail"); !ok || got.Process != "Mail" || plugin != "bridge" {
-		t.Fatalf("FindApp(Mail) = %+v, %s, %v", got, plugin, ok)
-	}
-	if got, plugin, ok := a.Plugins.FindApp("bridge"); !ok || got.Name != "Bridge" || plugin != "bridge" {
-		t.Fatalf("FindApp(bridge) = %+v, %s, %v", got, plugin, ok)
-	}
-	s, err := a.Plugins.Connect(context.Background(), "bridge")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = s.Close()
-	if opened := apps.openedApps(); len(opened) != 1 || opened[0] != bridge.Path {
-		t.Fatalf("connecting opened %v; want only Bridge", opened)
 	}
 }

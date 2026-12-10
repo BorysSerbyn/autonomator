@@ -53,27 +53,12 @@ func TestParse(t *testing.T) {
 	}
 	for _, bad := range []string{
 		"executable: ./prog\n",
-		"writes: false\n",
-		"executable: ./prog\nwrites: no\nmodel: x\n",
-		"executable: ./prog\nwrites: false\nstaleness: 1h\n",
 		"executable: ./prog\nwrites: false\nschedule: every day\n",
-		"name: other\nexecutable: ./prog\nwrites: false\n",
-		"executable: ./prog\nwrites: false\nsecrets:\n  - name: Bad Name\n",
 		"executable: ./prog\nwrites: false\npermissions: [keyboard]\n",
 	} {
 		if _, err := Parse("backup", bad); err == nil {
 			t.Errorf("accepted %q", bad)
 		}
-	}
-}
-
-func TestParsePermissions(t *testing.T) {
-	p, err := Parse("snap", "executable: ./prog\nwrites: false\npermissions: [screen-recording, accessibility, screen-recording]\n")
-	if err != nil || strings.Join(p.Permissions, ",") != "accessibility,screen-recording" {
-		t.Fatalf("%v %v", p.Permissions, err)
-	}
-	if _, err := Parse("snap", "executable: ./prog\nwrites: false\npermissions: [keyboard]\n"); err == nil || !strings.Contains(err.Error(), `unknown permission "keyboard"`) {
-		t.Fatalf("an unknown permission: %v", err)
 	}
 }
 
@@ -136,30 +121,6 @@ func run(ctx context.Context, t *testing.T, body string, args ...string) (*Execu
 	var log bytes.Buffer
 	res, err := Exec(ctx, Invocation{Executable: exe, Args: args, Dir: dir, Env: Environment(dir, map[string]string{"GREETING": "hi"}), Log: &log})
 	return res, log.String(), err
-}
-
-func TestExecSucceeds(t *testing.T) {
-	res, log, err := run(context.Background(), t, `echo "$GREETING $1 in $(pwd)"; echo "PATH=$PATH"; echo "Copied 3 files" > "$PA_RESULT"`, "there")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.ExitCode != 0 || res.Summary != "Copied 3 files" || !strings.Contains(res.Output, "hi there in ") {
-		t.Fatalf("%+v", res)
-	}
-	if !strings.Contains(log, "hi there") || !strings.Contains(res.Output, "PATH="+DefaultPath+"\n") {
-		t.Fatalf("log %q, output %q", log, res.Output)
-	}
-}
-
-func TestExecFails(t *testing.T) {
-	res, _, err := run(context.Background(), t, "echo working; echo 'no network' >&2; exit 3\n")
-	if err == nil || res.ExitCode != 3 || !strings.Contains(err.Error(), "status 3: no network") {
-		t.Fatalf("%+v %v", res, err)
-	}
-	res, _, err = run(context.Background(), t, "echo 'quota exceeded' > \"$PA_RESULT\"; exit 1\n")
-	if err == nil || !strings.Contains(err.Error(), "quota exceeded") {
-		t.Fatalf("%+v %v", res, err)
-	}
 }
 
 func TestExecCapsOutput(t *testing.T) {

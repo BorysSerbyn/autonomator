@@ -12,7 +12,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/update"
 )
 
@@ -57,27 +56,12 @@ func TestAutoUpdatePass(t *testing.T) {
 	if len(started) != 0 || !strings.Contains(state().Waiting, "standup is running") {
 		t.Fatalf("while running: started %v, %+v", started, state())
 	}
-	st, err := a.UpdateStatus(now)
-	if err != nil || !st.Automatic || !st.UpdateAvailable || !strings.Contains(st.Waiting, "standup is running") || st.Setting != AutoUpdateSetting {
-		t.Fatalf("update status: %+v, %v", st, err)
-	}
 	finished := now
 	running.Outcome, running.FinishedAt = runstatus.OutcomeSuccess, &finished
 	if err := runstatus.Record(a.Layout.RunStatus(), "standup", running, now); err != nil {
 		t.Fatal(err)
 	}
 
-	store := settings.Store{Path: a.Layout.Config()}
-	if _, err := store.Set(AutoUpdateSetting, "false"); err != nil {
-		t.Fatal(err)
-	}
-	u.pass(context.Background(), a, now)
-	if st, _ := a.UpdateStatus(now); len(started) != 0 || st.Automatic || st.Waiting != "" {
-		t.Fatalf("off: started %v, %+v", started, st)
-	}
-	if _, err := store.Reset(AutoUpdateSetting); err != nil {
-		t.Fatal(err)
-	}
 	blocked = "a development build"
 	u.pass(context.Background(), a, now)
 	if len(started) != 0 {

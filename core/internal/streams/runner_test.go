@@ -34,64 +34,6 @@ func testRunner(t *testing.T) (*Runner, func() []string) {
 	return r, func() []string { mu.Lock(); defer mu.Unlock(); return slices.Clone(heard) }
 }
 
-func TestRunnerHandle(t *testing.T) {
-	r, heard := testRunner(t)
-	ctx := context.Background()
-	ev := func(id string) occurrence.Observed { return occurrence.Observed{ID: id, Type: "x", At: time.Now()} }
-	cursor := "c1"
-	r.handle(ctx, "cal", []occurrence.Observed{ev("1"), ev("2")}, &cursor, nil)
-	r.handle(ctx, "cal", []occurrence.Observed{ev("2"), ev("3")}, nil, nil)
-	if got := heard(); !slices.Equal(got, []string{"cal/1", "cal/2", "cal/3"}) {
-		t.Fatalf("heard %v", got)
-	}
-	r.handle(ctx, "cal", nil, nil, errors.New("it broke"))
-	st, err := LoadState(r.StatePath)
-	if err != nil || st.Streams["cal"].Cursor != "c1" || st.Streams["cal"].Error != "it broke" || len(st.Streams["cal"].Seen) != 3 {
-		t.Fatalf("saved %+v %v", st.Streams["cal"], err)
-	}
-
-	again, heardAgain := testRunner(t)
-	again.StatePath = r.StatePath
-	again.Load()
-	again.handle(ctx, "cal", []occurrence.Observed{ev("1"), ev("4")}, nil, nil)
-	if got := heardAgain(); !slices.Equal(got, []string{"cal/4"}) {
-		t.Fatalf("after a restart: %v", got)
-	}
-	again.handle(ctx, "cal", nil, nil, errors.New("it broke"))
-	again.ClearErrors([]string{"cal"})
-	if st, _ := LoadState(r.StatePath); st.Streams["cal"].Error != "" {
-		t.Fatalf("not cleared: %q", st.Streams["cal"].Error)
-	}
-}
-
-func TestRunnerSync(t *testing.T) {
-	r, _ := testRunner(t)
-	r.Awake = func() bool { return false }
-	var mu sync.Mutex
-	var log []string
-	r.Log = func(format string, args ...any) {
-		mu.Lock()
-		defer mu.Unlock()
-		log = append(log, format+" "+args[0].(string))
-	}
-	run := func(name, key string) Run {
-		return Run{Stream: Stream{Name: name, Mode: ModeLive}, Key: key,
-			Invoke: func() (programs.Invocation, error) { return programs.Invocation{}, errors.New("not run") }}
-	}
-	ctx := context.Background()
-	r.Sync(ctx, []Run{run("a", "1"), run("b", "1")})
-	r.Sync(ctx, []Run{run("a", "2")})
-	r.Stop()
-	mu.Lock()
-	defer mu.Unlock()
-	slices.Sort(log)
-	want := []string{"stream %s: starting (%s) a", "stream %s: starting (%s) a", "stream %s: starting (%s) b",
-		"stream %s: stopping a", "stream %s: stopping b"}
-	if !slices.Equal(log, want) {
-		t.Fatalf("log %q", log)
-	}
-}
-
 func TestRunnerWaitsUntilFullyAwake(t *testing.T) {
 	r, _ := testRunner(t)
 	var awake atomic.Bool

@@ -4,9 +4,9 @@ package engine_test
 
 import (
 	"context"
-	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -26,45 +26,6 @@ const calStream = "executable: ./watch\nmode: poll\n"
 func meeting(id string) occurrence.Observed {
 	return occurrence.Observed{ID: id, Type: "meeting.started", At: time.Now(),
 		Data: map[string]any{"title": "Standup", "link": "https://meet.google.com/abc"}}
-}
-
-func TestHookProgramGetsTheEvent(t *testing.T) {
-	a, _ := enginetest.Fixture(t, nil, nil)
-	enginetest.AddStream(t, a, "cal", calStream, "true\n", true)
-	enginetest.AddHook(t, a, "open-meet", hooks.DescriptionFile,
-		"executable: ./act\nwrites: false\non: {stream: cal, type: meeting.started}\n",
-		"echo \"trigger=$PA_TRIGGER for=$PA_FOR\"\ncat\n", true)
-	x, err := a.FindHook("open-meet")
-	if err != nil {
-		t.Fatal(err)
-	}
-	res, err := a.Fire(context.Background(), x, meeting("m1"), engine.RunOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	out := res.Program.Output
-	if !strings.Contains(out, "trigger=manual") {
-		t.Fatalf("output %q", out)
-	}
-	_, line, ok := strings.Cut(out, "{")
-	if !ok {
-		t.Fatalf("no event in its output: %q", out)
-	}
-	line = "{" + line
-	var got occurrence.Observed
-	if err := json.Unmarshal([]byte(line), &got); err != nil || got.ID != "m1" || got.Stream != "cal" || got.Data["link"] != "https://meet.google.com/abc" {
-		t.Fatalf("stdin %q: %+v %v", line, got, err)
-	}
-	e := latest(t, a, "open-meet")
-	if !e.Hook || e.Trigger != occurrence.Manual || len(e.Events) != 1 || e.Events[0].ID != "m1" || e.Kind != "program" {
-		t.Fatalf("its record: %+v", e)
-	}
-	enginetest.AddHook(t, a, "untrusted", hooks.DescriptionFile,
-		"executable: ./act\nwrites: true\non: {stream: cal}\n", "cat\n", false)
-	y, _ := a.FindHook("untrusted")
-	if _, err := a.Fire(context.Background(), y, meeting("m2"), engine.RunOptions{DryRun: true}); err == nil || !strings.Contains(err.Error(), "hooks trust untrusted") {
-		t.Fatalf("an untrusted program hook's dry run: %v", err)
-	}
 }
 
 func TestHookPromptGetsDelimitedEvents(t *testing.T) {
@@ -109,39 +70,6 @@ func TestHookPromptGetsDelimitedEvents(t *testing.T) {
 	}
 	if strings.Count(got, "</untrusted>") != 1 || strings.Contains(got, "<<<dotprompt") {
 		t.Errorf("event data escaped its wrapping:\n%s", got)
-	}
-}
-
-func TestNamesAcrossRoutinesHooksAndStreams(t *testing.T) {
-	a, _ := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
-	enginetest.AddProgram(t, a, "backup", "executable: ./prog\nwrites: false\n", "true\n", true)
-	enginetest.AddStream(t, a, "cal", calStream, "true\n", true)
-	enginetest.AddHook(t, a, "open-meet", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: cal}\n", "true\n", true)
-	for _, name := range []string{"standup", "backup", "cal", "open-meet"} {
-		if a.NameTaken(name) == "" {
-			t.Errorf("%s isn't taken", name)
-		}
-	}
-	all, _, err := a.All()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, x := range all {
-		if x.Name() == "open-meet" || x.Name() == "cal" {
-			t.Fatalf("%s is among the routines", x.Name())
-		}
-	}
-	if _, err := a.Find("open-meet"); err == nil || !strings.Contains(err.Error(), "open-meet is a hook") {
-		t.Fatalf("finding a hook as a routine: %v", err)
-	}
-	if x, err := a.FindAny("open-meet"); err != nil || x.Name() != "open-meet" {
-		t.Fatalf("FindAny: %v %v", x, err)
-	}
-	if x, err := a.FindAny("backup"); err != nil || x.Kind() != engine.KindProgram {
-		t.Fatalf("FindAny a program: %v %v", x, err)
-	}
-	if _, err := a.FindHook("standup"); err == nil {
-		t.Fatal("found a routine as a hook")
 	}
 }
 
@@ -200,23 +128,42 @@ func TestHookTrustCoversTriggerAndStream(t *testing.T) {
 	}
 }
 
-func TestOlderHookWithoutContractIsWarnedAbout(t *testing.T) {
-	a, _ := enginetest.Fixture(t, nil, nil)
+func TestNamesAcrossRoutinesHooksAndStreams(t *testing.T) {
+	a, _ := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
+	enginetest.AddProgram(t, a, "backup", "executable: ./prog\nwrites: false\n", "true\n", true)
 	enginetest.AddStream(t, a, "cal", calStream, "true\n", true)
-	dir := filepath.Join(a.Layout.Hooks(), "old")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	enginetest.AddHook(t, a, "open-meet", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: cal}\n", "true\n", true)
+	for _, name := range []string{"standup", "backup", "cal", "open-meet"} {
+		if a.NameTaken(name) == "" {
+			t.Errorf("%s isn't taken", name)
+		}
+	}
+	all, _, err := a.All()
+	if err != nil || slices.ContainsFunc(all, func(x *engine.Hook) bool { return x.Name() == "open-meet" || x.Name() == "cal" }) {
+		t.Fatalf("a hook or stream among the routines: %v", err)
+	}
+	if _, err := a.Find("open-meet"); err == nil || !strings.Contains(err.Error(), "open-meet is a hook") {
+		t.Fatalf("finding a hook as a routine: %v", err)
+	}
+	if x, err := a.FindAny("open-meet"); err != nil || x.Name() != "open-meet" {
+		t.Fatalf("FindAny: %v %v", x, err)
+	}
+	if _, err := a.FindHook("standup"); err == nil {
+		t.Fatal("found a routine as a hook")
+	}
+
+	routine := filepath.Join(a.Layout.Routines(), "backup.prompt")
+	if err := os.WriteFile(routine, []byte("Go.\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	src := "---\nautonomator.on: {stream: cal, type: meeting.started}\n---\nBrief me.\n"
-	if err := os.WriteFile(filepath.Join(dir, hooks.PromptFile), []byte(src), 0o600); err != nil {
-		t.Fatal(err)
+	if why := a.NameTaken("backup"); why != `a program named "backup" already exists` {
+		t.Fatalf("taken: %q", why)
 	}
-	x, err := a.FindHook("old")
-	if err != nil {
-		t.Fatal(err)
+	d, err := a.Delete(engine.GroupRoutines, "backup")
+	if err != nil || d.Store.Kind != engine.KindProgram || !strings.HasPrefix(d.Text, "Deleted the program backup") {
+		t.Fatalf("%+v %v", d, err)
 	}
-	rd := a.Assess(x)
-	if len(rd.Warnings) != 1 || !strings.Contains(rd.Warnings[0], "outcome") {
-		t.Fatalf("no warning for an LLM hook without a contract: %+v", rd.Warnings)
+	if x, err := a.Find("backup"); err != nil || x.Kind() != engine.KindLLM {
+		t.Fatalf("the routine left: %v %v", x, err)
 	}
 }

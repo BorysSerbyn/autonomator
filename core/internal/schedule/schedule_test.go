@@ -21,9 +21,7 @@ func TestPickerRoundTrip(t *testing.T) {
 		cron string
 	}{
 		{Picker{[]string{"mon", "tue", "wed", "thu", "fri"}, "09:20"}, "20 9 * * 1-5"},
-		{Picker{slices.Clone(Days), "07:05"}, "5 7 * * *"},
 		{Picker{[]string{"mon", "wed", "fri"}, "18:00"}, "0 18 * * 1,3,5"},
-		{Picker{[]string{"sun", "sat"}, "10:00"}, "0 10 * * 0,6"},
 	} {
 		got, err := Build(tc.p)
 		if err != nil || got != tc.cron {

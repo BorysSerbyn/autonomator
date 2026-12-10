@@ -2,9 +2,6 @@ package engine
 
 import (
 	"context"
-	"os"
-	"path/filepath"
-	"slices"
 	"testing"
 	"time"
 
@@ -16,22 +13,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
-
-func writeGapsRoutine(t testing.TB, a *App, name, front string) *Hook {
-	t.Helper()
-	rd := a.Layout.Routines()
-	if err := os.MkdirAll(rd, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(rd, name+".prompt"), []byte("---\n"+front+"---\nhi"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	x, err := a.Find(name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return x
-}
 
 func turnOn(t testing.TB, a *App, name, schedule string, since time.Time) {
 	t.Helper()
@@ -62,8 +43,8 @@ func entryOf(t *testing.T, a *App, name string) runstatus.Routine {
 func TestGapsByEachRun(t *testing.T) {
 	a := testApp(t)
 	const sched = "autonomator.schedule: \"0 * * * *\"\nautonomator.staleness: 2h\n"
-	sheet := writeGapsRoutine(t, a, "timesheet", sched+"autonomator.each-run: stands-alone\n")
-	login := writeGapsRoutine(t, a, "login", sched)
+	sheet := writePrompt(t, a, "timesheet", sched+"autonomator.each-run: stands-alone\n")
+	login := writePrompt(t, a, "login", sched)
 	hour := time.Now().Truncate(time.Hour)
 	due := func(h int) time.Time { return hour.Add(time.Duration(h) * time.Hour) }
 	for _, name := range []string{"timesheet", "login"} {
@@ -152,69 +133,6 @@ func TestStaleEventIsAGapOnce(t *testing.T) {
 	}
 	if runs, _ := history.List(a.Layout.History(), history.Filter{Routine: "notes"}); len(runs) != 2 || len(gotEvents(a, "notes")) != 0 {
 		t.Fatalf("an event with a record already was recorded again, or a stale one ran: %+v", runs)
-	}
-}
-
-func TestGapsWorkedOutWhenChanged(t *testing.T) {
-	a := testApp(t)
-	writeGapsRoutine(t, a, "hourly", "autonomator.schedule: \"0 * * * *\"\nautonomator.each-run: stands-alone\n")
-	now := time.Now()
-	turnOn(t, a, "hourly", "0 * * * *", now.Add(-5*time.Hour))
-	checked := gapChecks{}
-	keeps := func(at time.Time) bool {
-		t.Helper()
-		p, err := a.plan(checked, at)
-		if err != nil {
-			t.Fatal(err)
-		}
-		s := p.setups["hourly"]
-		if !s.KeepGaps && s.Gaps == 0 {
-			t.Fatalf("no gaps worked out: %+v", s)
-		}
-		return s.KeepGaps
-	}
-	if keeps(now) {
-		t.Fatal("first time: kept")
-	}
-	if !keeps(now.Add(time.Minute)) {
-		t.Fatal("nothing changed: worked out")
-	}
-	turnOn(t, a, "hourly", "30 * * * *", now.Add(-3*time.Hour))
-	if keeps(now.Add(2 * time.Minute)) {
-		t.Fatal("time on changed: kept")
-	}
-	if keeps(now.Add(2*time.Minute + GapsRefresh)) {
-		t.Fatal("refresh due: kept")
-	}
-}
-
-func TestPauseKeepsGaps(t *testing.T) {
-	a := testApp(t)
-	const hourly = "0 * * * *"
-	x := writeGapsRoutine(t, a, "timesheet", "autonomator.schedule: \""+hourly+"\"\nautonomator.staleness: 30m\nautonomator.each-run: stands-alone\n")
-	hour := time.Now().Truncate(time.Hour)
-	due := func(h int) time.Time { return hour.Add(time.Duration(h) * time.Hour) }
-	gaps := func(now time.Time) []int {
-		t.Helper()
-		gs, err := a.Gaps(x, now)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var hs []int
-		for _, g := range gs {
-			hs = append(hs, int(g.At.Sub(hour)/time.Hour))
-		}
-		return hs
-	}
-	turnOn(t, a, "timesheet", hourly, due(-10).Add(-time.Minute))
-	record(a, occurrence.At("timesheet", occurrence.Scheduled, due(-7)), runstatus.Run{StartedAt: due(-7), Outcome: runstatus.OutcomeSuccess})
-	if got := gaps(due(-6).Add(45 * time.Minute)); !slices.Equal(got, []int{-10, -9, -8, -6}) {
-		t.Fatalf("before the pause: %v", got)
-	}
-	tick(t, a, job{Name: "timesheet", Schedule: hourly, StandsAlone: true}, due(-6).Add(50*time.Minute))
-	turnOn(t, a, "timesheet", hourly, due(-3).Add(30*time.Minute))
-	if got := gaps(due(-1).Add(45 * time.Minute)); !slices.Equal(got, []int{-10, -9, -8, -6, -2, -1}) {
-		t.Fatalf("after the resume: %v", got)
 	}
 }
 

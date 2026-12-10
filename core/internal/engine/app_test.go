@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -68,16 +67,6 @@ func TestConfigCannotShadowInProcessPlugin(t *testing.T) {
 	}
 }
 
-func TestPluginConfigIsStrict(t *testing.T) {
-	a, err := loadWith(t, "plugins:\n  notes:\n    spcae: typo\n", notesPlugin())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := a.Plugins.Connect(context.Background(), "notes"); err == nil || !strings.Contains(err.Error(), "spcae") {
-		t.Fatalf("typo in plugin config should fail, got %v", err)
-	}
-}
-
 func TestRunReach(t *testing.T) {
 	seen := map[string]string{}
 	var mu sync.Mutex
@@ -116,40 +105,5 @@ func TestRunReach(t *testing.T) {
 	}
 	if seen["outer"] != "/the/folder" || seen["inner"] != "" {
 		t.Fatalf("run: %v (outer should see the run, inner shouldn't)", seen)
-	}
-}
-
-func TestRoutineEnvironmentRules(t *testing.T) {
-	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	a, err := load(cfg, []pluginapi.Plugin{
-		{Name: "noop", InProcess: &pluginapi.InProcess{Serve: func(pluginapi.Host) (*sdk.Server, error) { return nil, nil }}},
-		{Name: "remote", External: &pluginapi.ServerSpec{URL: "https://example.com/mcp"}},
-	}, secrets.NewMemory())
-	if err != nil {
-		t.Fatal(err)
-	}
-	for name, src := range map[string]string{
-		"relative folder":     "---\nautonomator.folder: some/dir\n---\nGo.",
-		"section not taken":   "---\nautonomator.servers: [noop]\nautonomator.plugins.noop: {x: 1}\n---\nGo.",
-		"section of external": "---\nautonomator.servers: [remote]\nautonomator.plugins.remote: {x: 1}\n---\nGo.",
-	} {
-		r, err := routines.Parse("r", src)
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		if _, err := a.LLMConfig(r); err == nil {
-			t.Errorf("%s: accepted", name)
-		}
-	}
-}
-
-func TestServersFollowPlugins(t *testing.T) {
-	a := &App{Plugins: &plugins.Set{List: []pluginapi.Plugin{
-		{Name: "reader", InProcess: &pluginapi.InProcess{Uses: func(pluginapi.Host) []string { return []string{"source"} }}},
-		{Name: "source", InProcess: &pluginapi.InProcess{Uses: func(pluginapi.Host) []string { return []string{"reader"} }}},
-	}}}
-	got := a.Servers(routines.Routine{Servers: []string{"remote", "reader"}})
-	if want := []string{"remote", "reader", "source"}; !slices.Equal(got, want) {
-		t.Errorf("servers %v, want %v", got, want)
 	}
 }

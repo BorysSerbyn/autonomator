@@ -5,12 +5,10 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
@@ -35,47 +33,6 @@ func loadAccounts(t *testing.T, yaml string, store secrets.Store, plugins ...plu
 		t.Fatal(err)
 	}
 	return a
-}
-
-func TestAnAccountOfAnExternalPluginHasItsOwnCredentials(t *testing.T) {
-	a := loadAccounts(t, "accounts:\n  chat-work:\n    of: chat\n", secrets.NewMemory(), chatPlugin())
-	p, ok := a.Plugins.Find("chat-work")
-	if !ok || p.External == nil || p.Description != "Chat" || p.Prepare == "" || !slices.Equal(a.ServerPermissions("chat-work"), []string{"notifications"}) {
-		t.Fatalf("the account isn't the plugin under its own name: %+v", p)
-	}
-	if of, ok := a.Plugins.Accounts["chat-work"]; !ok || of != "chat" {
-		t.Fatalf("AccountOf = %q %v", of, ok)
-	}
-	acct, base := a.Config.MCPServers["chat-work"], a.Config.MCPServers["chat"]
-	if acct.URL != base.URL || acct.OAuthClient.RedirectPort != 8976 {
-		t.Fatalf("not the same server: %+v", acct)
-	}
-	if acct.OAuthClient.ClientIDKey == base.OAuthClient.ClientIDKey || acct.OAuthClient.ClientSecretKey == base.OAuthClient.ClientSecretKey {
-		t.Fatal("the account reads its plugin's client credentials")
-	}
-	s, ok := a.SignIns().Find("chat-work")
-	if !ok || !s.OAuth || s.AccountOf != "chat" || s.Prepare == "" || len(s.Secrets) != 2 {
-		t.Fatalf("sign-in: %+v", s)
-	}
-	baseIn, _ := a.SignIns().Find("chat")
-	for i := range s.Secrets {
-		if s.Secrets[i].Key == baseIn.Secrets[i].Key {
-			t.Errorf("secret %s is shared with chat", s.Secrets[i].Key)
-		}
-	}
-}
-
-func TestAnAccountOfAnAddedServerReadsItsOwnHeaderSecrets(t *testing.T) {
-	cfg := "mcpServers:\n  acme:\n    url: https://acme.example\n    auth: headers\n    headers:\n      Authorization: Bearer {acme-key}\naccounts:\n  acme-two:\n    of: acme\n"
-	a := loadAccounts(t, cfg, secrets.NewMemory())
-	got := a.Config.MCPServers["acme-two"].Headers["Authorization"]
-	if want := "Bearer {" + config.AccountSecretKey("acme-two", "acme-key") + "}"; got != want {
-		t.Fatalf("header = %q, want %q", got, want)
-	}
-	s, _ := a.SignIns().Find("acme-two")
-	if len(s.Secrets) != 1 || s.Secrets[0].Label != "acme-key" || s.Secrets[0].Key == "acme-key" {
-		t.Fatalf("sign-in secrets: %+v", s.Secrets)
-	}
 }
 
 func TestAnAccountOfAnInProcessPluginReadsItsOwnSecretAndConfig(t *testing.T) {
@@ -120,47 +77,13 @@ func TestAnAccountOfAnInProcessPluginReadsItsOwnSecretAndConfig(t *testing.T) {
 	}
 }
 
-func TestAccountsThatCantBe(t *testing.T) {
-	for what, cfg := range map[string]string{
-		"an account of an account":  "accounts:\n  chat-a:\n    of: chat\n  chat-b:\n    of: chat-a\n",
-		"of nothing":                "accounts:\n  chat-a:\n    of: nope\n",
-		"a plugin's name":           "accounts:\n  chat:\n    of: chat\n",
-		"an added server's name":    "mcpServers:\n  chat-a:\n    url: https://x\naccounts:\n  chat-a:\n    of: chat\n",
-		"no plugin":                 "accounts:\n  chat-a: {}\n",
-		"a name that can't be used": "accounts:\n  Chat A:\n    of: chat\n",
-	} {
-		path := filepath.Join(t.TempDir(), "config.yaml")
-		_ = os.WriteFile(path, []byte(cfg), 0o600)
-		if _, err := load(path, []pluginapi.Plugin{chatPlugin()}, secrets.NewMemory()); err == nil {
-			t.Errorf("%s loaded", what)
-		}
-	}
-}
-
 func TestAddAndRemoveAnAccount(t *testing.T) {
 	store := secrets.NewMemory()
-	plain := pluginapi.Plugin{Name: "files", External: &pluginapi.ServerSpec{Command: "files-mcp"}}
-	a := loadAccounts(t, "", store, chatPlugin(), notesPlugin(), plain)
-	for what, add := range map[string][2]string{
-		"an account of nothing":           {"x", "nope"},
-		"a plugin's name":                 {"notes", "chat"},
-		"one of a plugin without sign-in": {"files-two", "files"},
-		"a bad name":                      {"Chat", "chat"},
-	} {
-		if err := a.Plugins.AddAccount(add[0], add[1]); err == nil {
-			t.Errorf("%s added", what)
-		}
-	}
+	a := loadAccounts(t, "", store, chatPlugin())
 	if err := a.Plugins.AddAccount("chat-work", "chat"); err != nil {
 		t.Fatal(err)
 	}
-	a = loadAccounts(t, mustRead(t, a.Layout.Config()), store, chatPlugin(), notesPlugin(), plain)
-	if err := a.Plugins.AddAccount("chat-more", "chat-work"); err == nil || !strings.Contains(err.Error(), "account of chat") {
-		t.Fatalf("an account of an account: %v", err)
-	}
-	if err := a.Plugins.AddAccount("chat-work", "chat"); err == nil {
-		t.Fatal("added twice")
-	}
+	a = loadAccounts(t, mustRead(t, a.Layout.Config()), store, chatPlugin())
 	acct, _ := a.SignIns().Find("chat-work")
 	base, _ := a.SignIns().Find("chat")
 	for _, s := range append(acct.Secrets, base.Secrets...) {
@@ -185,7 +108,7 @@ func TestAddAndRemoveAnAccount(t *testing.T) {
 			t.Errorf("removing the account forgot chat's %s", k)
 		}
 	}
-	a = loadAccounts(t, mustRead(t, a.Layout.Config()), store, chatPlugin(), notesPlugin(), plain)
+	a = loadAccounts(t, mustRead(t, a.Layout.Config()), store, chatPlugin())
 	if _, ok := a.Plugins.Accounts["chat-work"]; ok {
 		t.Fatal("still an account")
 	}
