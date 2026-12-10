@@ -67,6 +67,11 @@ func (a *App) RecordInstall(name string, t templates.Template, values map[string
 
 func (a *App) ForgetInstall(name string) error { return a.installStore().Forget(name) }
 
+var forgetInstall = forgetter{forget: func(a *App, d deletion) error {
+	_ = a.ForgetInstall(d.name)
+	return nil
+}}
+
 func (a *App) installed(kind, name string) bool {
 	s := storeOf(kind)
 	return s != nil && s.Exists(a.Layout, name)

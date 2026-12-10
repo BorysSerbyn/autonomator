@@ -1501,6 +1501,15 @@ The engine's trust concept held four things: approvals, turn-on, permissions and
 - **Permissions in plugins**: programs, hooks and streams declare permissions too, and checking (the OS, a probe process, `permissions.json`) and requesting (through the scheduler) aren't plugins' business
 - **The declaration vocabulary in the permissions concept**: every item declares its needs, so it would make a new items⇄permissions cycle
 
+## Decision: runs and deletions call ordered lists, put together in one place
+Runs called gaps and notifications after recording a run, and `Delete` called templates and trust to forget a deleted item, so each pair depended on the other. Now runs call `afterRuns` (gaps, then the failure notifications) and `Delete` calls `forgetters` (its template install, settings, trust, secrets, memories) without naming them. Each concept defines its own observer or forgetter, with the words its error ends with ("but not its trust"), and `wiring.go`, a concept nothing depends on, puts both lists in order in one `init`. The order is the effects' order, so it's written once and read in one place: a deletion stops at the first forgetter that fails, which decides the message and what's left behind. A forgetter is handed what was deleted, read before its files went, since the secrets to delete are named by the item. Forgetting an install never stops a deletion. A store that keeps memories says so (`memories`), replacing the store's own forget function.
+
+### Rejected
+- **Each concept registering itself from its own file's `init`**: the order would be the order Go happens to initialise files in, and the order decides what a failed deletion leaves behind
+- **The lists as fields of the `App`, filled where it's built**: app is a leaf, and filling them there would make it depend on every concept in them; an `App` a test builds by hand would run none
+- **A per-store forget function alongside the list**: two ways to say what a deletion forgets
+- **Program notifications as an after-run observer**: a program's notices are sent when its process ends, before its run is recorded, and what was sent is part of that record
+
 ## Decision: watchers are streams
 What a hook acts on was called a watcher; it's a stream, everywhere: the code (`internal/streams`, `streams.Stream`, `streams.Runner`), the CLI (`streams …`), the folders (`streams/`, `stream-data/`, `stream-state.json`), the settings (`streams.<name>.enabled`), the description file (`stream.yaml`), a hook's `on: {stream: …}` and the apps. The model is stream → events → trigger → occurrences → action, and the clock is the built-in stream. A stream's mode says how its events come:
 - **poll**: a discrete stream, asked every interval for what's new since its cursor, so an event can reach its hooks up to an interval late. It reports only what its program finds when it's asked: something that appears and disappears between two polls is seen only if the program reports it that way (new since the cursor, say)
