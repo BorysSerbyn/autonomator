@@ -85,12 +85,35 @@ func (s Store) Scopes() ([]string, error) {
 	return out, nil
 }
 
-func Size(ms []Memory) int {
-	n := 0
-	for _, m := range ms {
-		n += len(m.Text)
+func ScopeName(scope string) string {
+	if scope == Global {
+		return "every routine"
 	}
-	return n
+	return scope
+}
+
+func routineArg(scope string) string {
+	if scope == Global {
+		return ""
+	}
+	return " --routine " + scope
+}
+
+func (s Store) AddWithin(scope, text string, limit int) (Memory, error) {
+	ms, err := s.List(scope)
+	if err != nil {
+		return Memory{}, err
+	}
+	size := len(text)
+	for _, m := range ms {
+		size += len(m.Text)
+	}
+	if size > limit {
+		return Memory{}, fmt.Errorf("that would make %d characters of memories for %s, past memories.max-chars (%d): "+
+			"compact them (`"+product.Command+" memory compact%s`) or remove some first",
+			size, ScopeName(scope), limit, routineArg(scope))
+	}
+	return s.Add(scope, text)
 }
 
 func (s Store) Add(scope, text string) (Memory, error) {

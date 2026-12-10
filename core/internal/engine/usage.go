@@ -74,12 +74,12 @@ type StatusLineOutput struct {
 	Wraps     string `json:"wraps,omitempty" desc:"Wraps is the status line command of mine the app runs (empty: none)."`
 }
 
-func (a *App) SetStatusLine(install bool, command string) (StatusLineOutput, error) {
+func (a *App) SetStatusLine(command string) (StatusLineOutput, error) {
 	format, err := claudecode.StatusLine(a.LLMEnv())
 	if err != nil {
 		return StatusLineOutput{}, err
 	}
-	if install {
+	if command != "" {
 		err = statusline.Install(format, a.Layout.StatusLine(), command+" "+statusline.Marker)
 	} else {
 		err = claudecode.UninstallStatusLine(a.LLMEnv())

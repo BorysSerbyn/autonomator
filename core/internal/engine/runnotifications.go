@@ -56,11 +56,16 @@ type ClickOutput struct {
 }
 
 func (a *App) Click(id string, now time.Time) (ClickOutput, error) {
-	n, acked, err := a.open(id, now)
-	return click(n, acked), err
-}
-
-func click(n notifications.Notification, acked bool) ClickOutput {
+	done, err := a.Acknowledge([]string{id}, false, now)
+	if err != nil {
+		return ClickOutput{Action: "show-app"}, err
+	}
+	n, acked := notifications.Notification{}, len(done) == 1
+	if acked {
+		n = done[0]
+	} else {
+		n, err = notifications.Get(a.Layout.Notifications(), id)
+	}
 	out := ClickOutput{Notification: n.ID, Action: "show-app", Acknowledged: acked}
 	switch {
 	case n.URL != "":
@@ -74,19 +79,7 @@ func click(n notifications.Notification, acked bool) ClickOutput {
 	case n.Setup:
 		out.Action = "show-setup"
 	}
-	return out
-}
-
-func (a *App) open(id string, now time.Time) (notifications.Notification, bool, error) {
-	done, err := a.Acknowledge([]string{id}, false, now)
-	if err != nil {
-		return notifications.Notification{}, false, err
-	}
-	if len(done) == 1 {
-		return done[0], true, nil
-	}
-	n, err := notifications.Get(a.Layout.Notifications(), id)
-	return n, false, err
+	return out, err
 }
 
 func syncWaiting(files Layout, now time.Time) error {

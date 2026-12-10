@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -36,19 +36,14 @@ func (o DoctorOutput) Problems() int {
 	return n
 }
 
-func (a *App) Diagnose(ctx context.Context, now time.Time, local bool) DoctorOutput {
-	out := DoctorOutput{Findings: a.diagnose(ctx, now, local)}
-	out.OK = out.Problems() == 0
-	return out
-}
-
-func (a *App) diagnose(ctx context.Context, now time.Time, local bool) []Finding {
-	findings := []Finding{}
+func (a *App) Diagnose(ctx context.Context, now time.Time, local bool) (out DoctorOutput) {
+	out.Findings = []Finding{}
+	defer func() { out.OK = out.Problems() == 0 }()
 	add := func(area, subject, problem, fix string) {
-		findings = append(findings, Finding{Area: area, Subject: subject, Problem: problem, Fix: fix})
+		out.Findings = append(out.Findings, Finding{Area: area, Subject: subject, Problem: problem, Fix: fix})
 	}
 	addProblem := func(area, subject string, p problem.Problem) {
-		findings = append(findings, Finding{Area: area, Subject: subject, Problem: p.Text, Fix: p.Fix, Permission: p.Permission, Open: p.Open})
+		out.Findings = append(out.Findings, Finding{Area: area, Subject: subject, Problem: p.Text, Fix: p.Fix, Permission: p.Permission, Open: p.Open})
 	}
 
 	status, err := a.RunStatus()
@@ -66,18 +61,18 @@ func (a *App) diagnose(ctx context.Context, now time.Time, local bool) []Finding
 	if status != nil {
 		if !local {
 			for _, r := range a.RemoteProblems(ctx, status.Remotes) {
-				findings = append(findings, Finding{Area: r.Area, Subject: r.Subject, Problem: r.Text, Fix: r.Fix, Warning: r.Warning})
+				out.Findings = append(out.Findings, Finding{Area: r.Area, Subject: r.Subject, Problem: r.Text, Fix: r.Fix, Warning: r.Warning})
 			}
 		}
 		for _, w := range status.Waiting {
-			findings = append(findings, Finding{Area: "notifications", Subject: w.Title, Problem: "waits for me to acknowledge it",
+			out.Findings = append(out.Findings, Finding{Area: "notifications", Subject: w.Title, Problem: "waits for me to acknowledge it",
 				Fix:     "acknowledge it from its notification or Notifications in the app, or `" + product.Command + " notifications ack " + w.ID + "`",
 				Warning: true})
 		}
 	}
 
 	for _, left := range a.Layout.FormerPathsLeft() {
-		findings = append(findings, Finding{Area: "data", Subject: left.Former,
+		out.Findings = append(out.Findings, Finding{Area: "data", Subject: left.Former,
 			Problem: "is left from before streams: " + left.Kept + " was kept instead (it was there already, or saved more recently)",
 			Fix:     "check that " + left.Kept + " is what you want, then delete " + left.Former, Warning: true})
 	}
@@ -99,7 +94,7 @@ func (a *App) diagnose(ctx context.Context, now time.Time, local bool) []Finding
 	all, broken, err := a.All()
 	if err != nil {
 		add("routine", "routines folder", err.Error(), "")
-		return findings
+		return out
 	}
 	for _, b := range broken {
 		add("routine", b.Path, b.Err.Error(), "fix the file, or `"+product.Command+" routines delete "+b.Name+"` it")
@@ -115,7 +110,7 @@ func (a *App) diagnose(ctx context.Context, now time.Time, local bool) []Finding
 			addProblem("routine", name, p)
 		}
 		for _, w := range rd.Warnings {
-			findings = append(findings, Finding{Area: "routine", Subject: name, Problem: w, Warning: true,
+			out.Findings = append(out.Findings, Finding{Area: "routine", Subject: name, Problem: w, Warning: true,
 				Fix: "add " + routines.Namespace + ".outcome to its file (`" + product.Command + " guide routines`), then `" +
 					product.Command + " routines update " + name + " --from <file>`"})
 		}
@@ -123,8 +118,8 @@ func (a *App) diagnose(ctx context.Context, now time.Time, local bool) []Finding
 			lastRunFinding(add, status, name, false)
 		}
 	}
-	a.hookFindings(ctx, status, add, addProblem, func(f Finding) { findings = append(findings, f) })
-	return findings
+	a.hookFindings(ctx, status, add, addProblem, func(f Finding) { out.Findings = append(out.Findings, f) })
+	return out
 }
 
 func lastRunFinding(add func(area, subject, problem, fix string), status *runstatus.Status, name string, skipped bool) {

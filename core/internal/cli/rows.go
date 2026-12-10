@@ -323,8 +323,8 @@ func permissionStateText(s permissions.Status) string {
 	}
 }
 
-func factsOf(cmd *cobra.Command, a *engine.App, status *runstatus.Status, x *engine.Hook) engine.Facts {
-	f := a.Facts(x, status)
+func viewOf(cmd *cobra.Command, a *engine.App, status *runstatus.Status, x *engine.Hook) engine.HookView {
+	f := a.HookView(x, status)
 	if f.Readiness.ConfigErr != nil {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s: %v\n", x.Name(), f.Readiness.ConfigErr)
 	}

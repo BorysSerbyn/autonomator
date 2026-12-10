@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
-	"github.com/BorysSerbyn/autonomator/core/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -65,12 +65,7 @@ func (a *App) SetupLeft() ([]string, error) {
 	return left, nil
 }
 
-func (a *App) RecordSetup(now time.Time) error {
-	_, _, err := a.writeSetup(now)
-	return err
-}
-
-func (a *App) writeSetup(now time.Time) (left []string, read bool, err error) {
+func (a *App) RecordSetup(now time.Time) (left []string, read bool, err error) {
 	if left, err = a.SetupLeft(); err != nil {
 		return nil, false, fmt.Errorf("setup: %w", err)
 	}

@@ -100,7 +100,7 @@ func listedKinds(kind string) ([]engine.Kind, error) {
 }
 
 func routineInfo(cmd *cobra.Command, a *engine.App, b llm.Backend, status *runstatus.Status, x *engine.Hook, now time.Time) RoutineInfo {
-	f := factsOf(cmd, a, status, x)
+	f := viewOf(cmd, a, status, x)
 	c := f.Readiness.Config
 	if f.Readiness.ConfigErr == nil && f.Readiness.TrustErr != nil {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s: %v\n", x.Name(), f.Readiness.TrustErr)

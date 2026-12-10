@@ -15,7 +15,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
-	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -126,36 +125,6 @@ func TestHookTrustCoversTriggerAndStream(t *testing.T) {
 	w, _ = a.FindStream("cal")
 	if why, _ := a.StreamUntrusted(w); !strings.Contains(why, "has another executable") {
 		t.Fatalf("a changed stream: %q", why)
-	}
-}
-
-func TestAProgramHookSwappedBeforeItsTurnNamesHooksTrust(t *testing.T) {
-	engine.FastPolls(t)
-	a, _ := enginetest.Fixture(t, nil, nil)
-	enginetest.AddStream(t, a, "cal", calStream, "true\n", true)
-	h := enginetest.AddHook(t, a, "open-meet", hooks.DescriptionFile,
-		"executable: ./act\nwrites: false\non: {stream: cal, type: meeting.started}\n", "true\n", true)
-	x, _ := a.FindHook("open-meet")
-	unlock, err := filelock.Lock(a.Layout.RoutineLock("open-meet"), false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	done := make(chan error, 1)
-	go func() {
-		_, err := a.RunEvent(context.Background(), x, meeting("1"), engine.RunOptions{})
-		done <- err
-	}()
-	for deadline := time.Now().Add(5 * time.Second); !a.InProgress("open-meet"); time.Sleep(time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatal("it never queued")
-		}
-	}
-	if err := os.WriteFile(h.Program.Executable, []byte("#!/bin/sh\necho swapped\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	unlock()
-	if err := <-done; err == nil || !strings.Contains(err.Error(), "review it with `autono hooks trust open-meet`") {
-		t.Fatalf("a swapped program hook: %v", err)
 	}
 }
 

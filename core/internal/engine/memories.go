@@ -8,20 +8,12 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/memory"
-	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
-func (a *App) MemoryScope(routine string) (string, error) {
-	if routine == "" {
-		return memory.Global, nil
-	}
-	if err := a.memoryOwner(routine); err != nil {
-		return "", err
-	}
-	return routine, nil
-}
-
 func (a *App) memoryOwner(name string) error {
+	if name == memory.Global {
+		return nil
+	}
 	if h, err := a.FindHook(name); err == nil {
 		if h.Kind() == KindLLM {
 			return nil
@@ -30,13 +22,6 @@ func (a *App) memoryOwner(name string) error {
 	}
 	_, _, err := a.Routine(name, "memories")
 	return err
-}
-
-func MemoryScopeName(scope string) string {
-	if scope == memory.Global {
-		return "every routine"
-	}
-	return scope
 }
 
 func (a *App) ListMemories(routine string) ([]memory.Memory, error) {
@@ -65,28 +50,15 @@ func (a *App) ListMemories(routine string) ([]memory.Memory, error) {
 	return all, nil
 }
 
-func (a *App) AddMemory(scope, text string) (memory.Memory, error) {
-	ms, err := a.Memories().List(scope)
-	if err != nil {
+func (a *App) AddMemory(routine, text string) (memory.Memory, error) {
+	if err := a.memoryOwner(routine); err != nil {
 		return memory.Memory{}, err
 	}
 	vals, err := a.Settings()
 	if err != nil {
 		return memory.Memory{}, err
 	}
-	if size, limit := memory.Size(ms)+len(text), vals.Int("memories.max-chars"); size > limit {
-		return memory.Memory{}, fmt.Errorf("that would make %d characters of memories for %s, past memories.max-chars (%d): "+
-			"compact them (`"+product.Command+" memory compact%s`) or remove some first",
-			size, MemoryScopeName(scope), limit, routineArg(scope))
-	}
-	return a.Memories().Add(scope, text)
-}
-
-func routineArg(scope string) string {
-	if scope == memory.Global {
-		return ""
-	}
-	return " --routine " + scope
+	return a.Memories().AddWithin(routine, text, vals.Int("memories.max-chars"))
 }
 
 type CompactOutput struct {
@@ -111,12 +83,15 @@ person's own words; don't add, generalise or explain anything.
 - {{this}}
 {{/each}}`
 
-func (a *App) CompactMemories(ctx context.Context, scope string) (CompactOutput, error) {
-	ms, err := a.Memories().List(scope)
+func (a *App) CompactMemories(ctx context.Context, routine string) (CompactOutput, error) {
+	if err := a.memoryOwner(routine); err != nil {
+		return CompactOutput{}, err
+	}
+	ms, err := a.Memories().List(routine)
 	if err != nil {
 		return CompactOutput{}, err
 	}
-	out := CompactOutput{Routine: scope, Before: []string{}, After: []string{}}
+	out := CompactOutput{Routine: routine, Before: []string{}, After: []string{}}
 	for _, m := range ms {
 		out.Before = append(out.Before, m.Text)
 	}

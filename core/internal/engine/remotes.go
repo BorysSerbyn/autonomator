@@ -16,7 +16,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/former"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
-	"github.com/BorysSerbyn/autonomator/core/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -117,12 +117,10 @@ func (a *App) RemoteRows(list string) []RemoteRows {
 
 func (a *App) RemoteNames() []string { return slices.Sorted(maps.Keys(a.Config.Remotes)) }
 
-func (a *App) HasRemote(name string) bool {
-	_, ok := a.Config.Remotes[name]
-	return ok
+func (a *App) RemoteCommand(name string) (string, bool) {
+	r, ok := a.Config.Remotes[name]
+	return r.Command, ok
 }
-
-func (a *App) RemoteCommand(name string) string { return a.Config.Remotes[name].Command }
 
 func (a *App) OnRemote(ctx context.Context, name, command string, args map[string]any) (remote.Response, error) {
 	r, ok := a.Config.Remotes[name]

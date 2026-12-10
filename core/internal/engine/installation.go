@@ -350,7 +350,7 @@ func (a *App) installations() ([]Installation, error) {
 	return out, first
 }
 
-func (a *App) FindInstallation(name string) (Installation, error) {
+func (a *App) findInstallation(name string) (Installation, error) {
 	for _, s := range stores {
 		if s.Exists(a.Layout, name) {
 			return a.find(s.Group, name)
@@ -477,7 +477,7 @@ func (l Layout) settingsStore() (st settings.Store, skipped []Broken, err error)
 
 func SecretKey(kind, name, secret string) string { return kind + "/" + name + "/" + secret }
 
-func InstallationSecret(kind, name string, s programs.Secret) signin.Secret {
+func installationSecret(kind, name string, s programs.Secret) signin.Secret {
 	label := s.Prompt
 	if label == "" {
 		label = s.Name
@@ -506,7 +506,7 @@ func (d deletion) secretKeys() []string {
 	var keys []string
 	for _, x := range d.installations {
 		for _, sec := range x.secrets() {
-			is := InstallationSecret(d.store.Noun, d.name, sec)
+			is := installationSecret(d.store.Noun, d.name, sec)
 			keys = append(append(keys, is.Key), is.Former...)
 		}
 	}

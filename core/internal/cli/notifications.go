@@ -100,7 +100,7 @@ func listNotifications(cmd *cobra.Command, a *engine.App, scope listScope, filte
 	if err := json.Unmarshal(res.Output, &list); err != nil {
 		return nil, fmt.Errorf("%s: %w", scope.remote, err)
 	}
-	return a.RemoteNotifications(scope.remote, list), nil
+	return a.FromRemote(scope.remote, list), nil
 }
 
 func newNotificationsDeliveredCmd() *cobra.Command {

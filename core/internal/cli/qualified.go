@@ -62,10 +62,11 @@ func doneOnRemote(cmd *cobra.Command, r string, args []string) error {
 	if err != nil {
 		return err
 	}
-	if !a.HasRemote(r) {
+	command, ok := a.RemoteCommand(r)
+	if !ok {
 		return fmt.Errorf("no remote %q", r)
 	}
-	words := append(append([]string{a.RemoteCommand(r)}, strings.Fields(commandKey(cmd))...), args...)
+	words := append(append([]string{command}, strings.Fields(commandKey(cmd))...), args...)
 	visitSet(cmd, func(f *pflag.Flag) { words = append(words, flagWords(f)...) })
 	for i, w := range words {
 		words[i] = remote.ShellWord(w)
@@ -246,11 +247,9 @@ func (o origin) standing(name string, health *runstatus.Health, summary *string,
 type qualifier interface{ qualify(o origin) }
 
 func qualify(o origin, v any) {
-	if q, ok := v.(qualifier); ok {
-		q.qualify(o)
-		return
-	}
 	switch v := v.(type) {
+	case qualifier:
+		v.qualify(o)
 	case *engine.LogsOutput:
 		o.of(&v.Name)
 		o.names(v.Runs)
@@ -308,7 +307,7 @@ func scoped[T any](cmd *cobra.Command, a *engine.App, s listScope, list string, 
 			return nil, err
 		}
 		rows = append(rows, mine...)
-	} else if !a.HasRemote(s.remote) {
+	} else if _, ok := a.RemoteCommand(s.remote); !ok {
 		return nil, fmt.Errorf("no remote %q", s.remote)
 	}
 	if s.local {
