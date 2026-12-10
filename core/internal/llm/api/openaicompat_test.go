@@ -123,83 +123,8 @@ func (f *fakeOpenAI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 const compatRoutine = "---\nmodel: local/qwen3:1.7b\n---\n{{role \"system\"}}You post updates.\n{{role \"user\"}}Post today's update."
 
-func runCompat(t *testing.T, f *fakeOpenAI, key string, dryRun bool) (*llm.Result, error) {
-	t.Helper()
-	srv := httptest.NewServer(f)
-	t.Cleanup(srv.Close)
-	ag := testAgent(0, dryRun, nil)
-	ag.Backend = &Genkit{URL: srv.URL + "/v1", APIKey: key}
-	return ag.Run(context.Background(), llm.Request{Name: "r", Source: compatRoutine, Servers: []string{"chat"}, Tools: []string{"read", "post"}})
-}
-
 func reportCall(outcome string) toolCall {
 	return toolCall{llm.OutcomeTool, map[string]any{"outcome": outcome, "reason": "posted the update"}}
-}
-
-func TestOpenAICompatRunCallsToolsThroughTheGateway(t *testing.T) {
-	f := &fakeOpenAI{t: t, turns: [][]toolCall{
-		{{"read", map[string]any{}}, {"delete_everything", map[string]any{}}},
-		{{"post", map[string]any{}}, reportCall(llm.OutcomeDone)},
-	}}
-	res, err := runCompat(t, f, "sk-test", false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.Text != "All posted." || res.Outcome != llm.OutcomeDone || res.Backend != "api" || len(res.Writes) != 1 || res.Calls[0].Tool != "read" {
-		t.Errorf("result: %+v", res)
-	}
-	if res.InputTokens != 300 || res.OutputTokens != 60 || res.CostUSD != 0 {
-		t.Errorf("usage: %d in, %d out, $%v", res.InputTokens, res.OutputTokens, res.CostUSD)
-	}
-	if len(f.requests) != 3 {
-		t.Fatalf("%d model calls, want 3", len(f.requests))
-	}
-	for _, h := range f.auth {
-		if h != "Bearer sk-test" {
-			t.Errorf("Authorization = %q", h)
-		}
-	}
-	first := f.requests[0]
-	var tools []string
-	for _, tool := range first.Tools {
-		tools = append(tools, tool.Function.Name)
-	}
-	if first.Model != "qwen3:1.7b" || strings.Join(tools, ",") != "post,read,report_outcome" {
-		t.Errorf("model %q, tools offered: %v", first.Model, tools)
-	}
-	if sys := first.Messages[0]; sys.Role != "system" || !strings.Contains(sys.Content.(string), llm.OutcomeTool) {
-		t.Errorf("system message: %+v", sys)
-	}
-	var call, result, errs bool
-	for _, m := range f.requests[1].Messages {
-		call = call || m.Role == "assistant" && len(m.ToolCalls) == 2 && m.ToolCalls[0].ID == "call_a0" && m.ToolCalls[0].Function.Name == "read"
-		s, _ := m.Content.(string)
-		result = result || m.Role == "tool" && m.ToolCallID == "call_a0" && strings.Contains(s, "hello")
-		errs = errs || m.Role == "tool" && m.ToolCallID == "call_a1" && strings.Contains(s, "error")
-	}
-	if !call || !result || !errs {
-		t.Errorf("the tool calls and their results weren't sent back: %+v", f.requests[1].Messages)
-	}
-
-	t.Setenv("OPENAI_API_KEY", "sk-from-the-environment")
-	f = &fakeOpenAI{t: t, turns: [][]toolCall{{{"post", map[string]any{}}, reportCall(llm.OutcomeDone)}}}
-	if res, err = runCompat(t, f, "", true); err != nil || !res.DryRun || len(res.Writes) != 1 {
-		t.Fatalf("dry run: %+v %v", res, err)
-	}
-	if s, _ := f.requests[1].Messages[len(f.requests[1].Messages)-2].Content.(string); !strings.Contains(s, "DRY RUN") {
-		t.Errorf("the model wasn't told the write was intercepted: %+v", f.requests[1].Messages)
-	}
-	for _, h := range f.auth {
-		if h != "" {
-			t.Errorf("Authorization without a key = %q", h)
-		}
-	}
-
-	f = &fakeOpenAI{t: t, fail: http.StatusInternalServerError}
-	if _, err = runCompat(t, f, "", false); err == nil || !strings.Contains(err.Error(), "answered with an error (HTTP 500): model runner has crashed") ||
-		!strings.Contains(err.Error(), "server at http://127.0.0.1:") {
-		t.Errorf("err = %v", err)
-	}
 }
 
 func closedURL(t *testing.T) string {

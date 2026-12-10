@@ -9,27 +9,6 @@ import (
 	"time"
 )
 
-func TestAssessBudget(t *testing.T) {
-	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
-	b := Budgets{Window: 5 * time.Hour, WindowUSD: 1, WeeklyUSD: 20}
-	runs := []Run{
-		{now.Add(-time.Hour), 0.6},
-		{now.Add(-4 * time.Hour), 0.5},
-		{now.Add(-6 * time.Hour), 3},
-		{now.Add(-8 * 24 * time.Hour), 50},
-	}
-	r := AssessBudget(runs, b, now)
-	if r.Kind != "budget" || !r.Over || !strings.Contains(r.Reason, "last 5h is $1.10, past its $1.00 budget") {
-		t.Errorf("over the short window: %+v", r)
-	}
-	if w := r.Windows[1]; w.Length != "7d" || *w.SpentUSD < 4.09 || *w.SpentUSD > 4.11 || w.Over {
-		t.Errorf("week: %+v", w)
-	}
-	if r := AssessBudget(runs, Budgets{Window: 5 * time.Hour}, now); r.Over {
-		t.Errorf("no budgets: %+v", r)
-	}
-}
-
 func TestPlan(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "plan-usage.json")
 	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.Local)
@@ -101,5 +80,26 @@ func TestPlan(t *testing.T) {
 	p, _ = LoadPlan(path)
 	if !p.Session.ResetsAt.Equal(now.Add(time.Hour)) {
 		t.Errorf("unknown reset: %v", p.Session.ResetsAt)
+	}
+}
+
+func TestAssessBudget(t *testing.T) {
+	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
+	b := Budgets{Window: 5 * time.Hour, WindowUSD: 1, WeeklyUSD: 20}
+	runs := []Run{
+		{now.Add(-time.Hour), 0.6},
+		{now.Add(-4 * time.Hour), 0.5},
+		{now.Add(-6 * time.Hour), 3},
+		{now.Add(-8 * 24 * time.Hour), 50},
+	}
+	r := AssessBudget(runs, b, now)
+	if r.Kind != "budget" || !r.Over || !strings.Contains(r.Reason, "last 5h is $1.10, past its $1.00 budget") {
+		t.Errorf("over the short window: %+v", r)
+	}
+	if w := r.Windows[1]; w.Length != "7d" || *w.SpentUSD < 4.09 || *w.SpentUSD > 4.11 || w.Over {
+		t.Errorf("week: %+v", w)
+	}
+	if r := AssessBudget(runs, Budgets{Window: 5 * time.Hour}, now); r.Over {
+		t.Errorf("no budgets: %+v", r)
 	}
 }

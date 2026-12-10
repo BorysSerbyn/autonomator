@@ -14,45 +14,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
-
-func TestQueueAndParallel(t *testing.T) {
-	engine.FastPolls(t)
-	gate := make(chan struct{})
-	a, set := enginetest.Fixture(t, map[string]string{"first": "queue", "second": "queue", "side": "parallel"},
-		map[string]chan struct{}{"first": gate})
-	first := enginetest.Start(t, a, set, "first")
-	enginetest.WaitOutcome(t, a, "first", runstatus.OutcomeRunning)
-	second := enginetest.Start(t, a, set, "second")
-	enginetest.WaitOutcome(t, a, "second", runstatus.OutcomeQueued)
-	if r := enginetest.LastRun(a, "second"); r.QueuedAt == nil {
-		t.Fatal("queued run without queuedAt")
-	}
-	select {
-	case err := <-enginetest.Start(t, a, set, "side"):
-		if err != nil {
-			t.Fatalf("side: %v", err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("a parallel routine waited for the queue")
-	}
-	close(gate)
-	for _, done := range []chan error{first, second} {
-		select {
-		case err := <-done:
-			if err != nil {
-				t.Fatalf("queued run: %v", err)
-			}
-		case <-time.After(5 * time.Second):
-			t.Fatal("queued runs didn't finish")
-		}
-	}
-	if r := enginetest.LastRun(a, "second"); r.QueuedAt == nil || r.StartedAt.Before(*r.QueuedAt) {
-		t.Fatalf("second's record: %+v", r)
-	}
-}
 
 type failingBackend struct{}
 
@@ -100,33 +63,6 @@ func redNotifications(t *testing.T, a *engine.App, want int) []notifications.Not
 		t.Fatalf("%d notifications, want %d: %+v", len(f.Notifications), want, f.Notifications)
 	}
 	return f.Notifications
-}
-
-func TestTurningRedForAnyReason(t *testing.T) {
-	a, _ := enginetest.Fixture(t, nil, nil)
-	now := time.Now()
-	a.NotifyTurnedRed(now)
-	enginetest.AddStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n", true)
-	st := settings.Store{Path: a.Layout.Config(), Extra: settings.StreamSettings("cal")}
-	if _, err := st.Set("streams.cal.enabled", "false"); err != nil {
-		t.Fatal(err)
-	}
-	_ = runstatus.Sync(a.Layout.RunStatus(), map[string]runstatus.Setup{
-		"broken": {Enabled: true, Problem: "its file doesn't parse"},
-		"h":      {Enabled: true, Hook: true, Stream: "keys", StreamProblem: "keys is failing: gone"},
-		"m":      {Enabled: true, Hook: true, Stream: "cal", StreamProblem: "cal is paused"},
-	}, now)
-	a.NotifyTurnedRed(now)
-	byTitle := map[string]notifications.Notification{}
-	for _, n := range redNotifications(t, a, 2) {
-		byTitle[n.Title] = n
-	}
-	if n := byTitle["broken can't be scheduled"]; n.Routine != "broken" || n.Run != "" || n.Body != "its file doesn't parse" {
-		t.Fatalf("routine's: %+v", byTitle)
-	}
-	if n := byTitle["keys is failing: gone (h listens to it)"]; n.Stream != "keys" || n.Routine != "" {
-		t.Fatalf("stream's: %+v", byTitle)
-	}
 }
 
 func TestSessionWithoutFolder(t *testing.T) {

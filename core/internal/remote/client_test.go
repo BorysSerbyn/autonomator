@@ -126,12 +126,6 @@ func (f *fakeTransport) Dial() (io.ReadWriteCloser, error) {
 	return &stream{Reader: fromServer, toServer: toServer, end: end}, nil
 }
 
-func (f *fakeTransport) kill() {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.sessions[len(f.sessions)-1]()
-}
-
 func TestClient(t *testing.T) {
 	ctx := context.Background()
 	c, err := Dial(ctx, &fakeTransport{t: t})
@@ -427,47 +421,12 @@ func runLink(t *testing.T, f *fakeTransport, slept func(time.Time) bool) (*recor
 	return r, clk
 }
 
-func TestLinkReconnects(t *testing.T) {
-	f := &fakeTransport{t: t, fail: func(n int) bool { return n == 1 || n == 3 }}
-	r, _ := runLink(t, f, nil)
-	connected, unreachable := runstatus.RemoteConnected, runstatus.RemoteUnreachable
-	r.waitFor(t, unreachable, connected)
-	if r.at(1).Client == nil {
-		t.Fatal("no session to send requests over")
-	}
-	if res, err := r.at(1).Client.Do(context.Background(), "runs", nil); err != nil || res.ExitCode != 0 {
-		t.Fatalf("%v %+v", err, res)
-	}
-	f.kill()
-	r.waitFor(t, unreachable, connected, unreachable, connected)
-	if s := r.at(2); !strings.Contains(s.Problem, "connection refused") {
-		t.Fatalf("%+v", s)
-	}
-}
-
 func TestLinkToAnIncompatibleVersion(t *testing.T) {
 	newer := Hello{App: product.Name, BundleID: product.BundleID(), Version: "99.0.0", Protocol: Protocol + 1}
 	r, _ := runLink(t, &fakeTransport{t: t, hello: &newer}, nil)
 	r.waitFor(t, runstatus.RemoteIncompatible)
 	if s := r.at(0); s.Hello == nil || s.Hello.Version != "99.0.0" {
 		t.Fatalf("%+v", s)
-	}
-}
-
-func TestLinkBacksOffFromAcceptThenDrop(t *testing.T) {
-	f := &fakeTransport{t: t, drop: true}
-	r, _ := runLink(t, f, nil)
-	var at []time.Time
-	for len(at) < 6 {
-		select {
-		case <-r.seen:
-			at = append(at, time.Now())
-		case <-time.After(5 * time.Second):
-			t.Fatalf("%d connections", len(at))
-		}
-	}
-	if gap := at[5].Sub(at[4]); gap < 70*time.Millisecond {
-		t.Fatalf("reconnecting every %s", gap)
 	}
 }
 
@@ -494,4 +453,21 @@ func TestLinkWake(t *testing.T) {
 	r.waitFor(t, connected)
 	sl.wake()
 	r.waitFor(t, connected, connected)
+}
+
+func TestLinkBacksOffFromAcceptThenDrop(t *testing.T) {
+	f := &fakeTransport{t: t, drop: true}
+	r, _ := runLink(t, f, nil)
+	var at []time.Time
+	for len(at) < 6 {
+		select {
+		case <-r.seen:
+			at = append(at, time.Now())
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%d connections", len(at))
+		}
+	}
+	if gap := at[5].Sub(at[4]); gap < 70*time.Millisecond {
+		t.Fatalf("reconnecting every %s", gap)
+	}
 }

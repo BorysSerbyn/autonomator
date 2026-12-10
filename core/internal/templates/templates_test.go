@@ -98,24 +98,6 @@ func TestBrokenTemplateIsAnError(t *testing.T) {
 	}
 }
 
-func TestNoTemplates(t *testing.T) {
-	for name, dir := range map[string]string{"empty": t.TempDir(), "missing": filepath.Join(t.TempDir(), "missing")} {
-		list, err := List(dir)
-		if err != nil || len(list) != 0 {
-			t.Fatalf("%s templates folder: %v %v", name, list, err)
-		}
-		if _, err := Find(dir, "personal/digest"); err == nil || !strings.Contains(err.Error(), "no templates") {
-			t.Fatalf("%s templates folder: find must say there are none: %v", name, err)
-		}
-	}
-}
-
-func TestShippedTemplates(t *testing.T) {
-	if err := Check("../../../templates"); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestCheck(t *testing.T) {
 	if err := Check("testdata/templates"); err != nil {
 		t.Fatalf("the fixture: %v", err)

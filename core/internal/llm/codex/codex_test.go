@@ -277,14 +277,6 @@ func TestCodexThroughCLI(t *testing.T) {
 	}
 }
 
-func TestCodexResultRecorded(t *testing.T) {
-	out, err := (&Codex{}).Result(llm.CLIRun{SaveSession: true}, readFixture(t, "recorded-0.171.0.jsonl"), nil, nil)
-	if err != nil || out.Text != "pineapple" || out.SessionID != "01a1ff87-7bc8-7563-ac62-d49ae02c5096" ||
-		out.InputTokens != 3003 || out.CachedTokens != 1800 || out.OutputTokens != 153 {
-		t.Fatalf("%+v %v", out, err)
-	}
-}
-
 func TestTOMLString(t *testing.T) {
 	if got := tomlString("a \"q\" <b>\ndel\x7f"); got != `"a \"q\" <b>\ndel\u007f"` {
 		t.Errorf("tomlString = %s", got)

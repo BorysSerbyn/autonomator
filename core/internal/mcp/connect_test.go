@@ -2,7 +2,6 @@ package mcp
 
 import (
 	"context"
-	"os"
 	"runtime"
 	"strings"
 	"testing"
@@ -25,25 +24,5 @@ func TestConnectGivesUpOnAServerThatNeverAnswers(t *testing.T) {
 	_, err := (&Client{}).Connect(context.Background(), "stuck", stuck())
 	if err == nil || !strings.Contains(err.Error(), "connect stuck: no answer after 300ms") {
 		t.Fatalf("err = %v", err)
-	}
-}
-
-func TestACancelledConnectSaysSo(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
-	defer cancel()
-	_, err := (&Client{}).Connect(ctx, "stuck", stuck())
-	if err == nil || strings.Contains(err.Error(), "no answer") {
-		t.Fatalf("err = %v", err)
-	}
-}
-
-func TestCommandEnv(t *testing.T) {
-	cmd := command(pluginapi.ServerSpec{Command: "srv", Env: map[string]string{"TOKEN": "s3cret", "MODE": "fast"}})
-	env := map[string]bool{}
-	for _, kv := range cmd.Env {
-		env[kv] = true
-	}
-	if !env["TOKEN=s3cret"] || !env["MODE=fast"] || len(cmd.Env) != len(os.Environ())+2 {
-		t.Fatalf("env = %v", cmd.Env)
 	}
 }

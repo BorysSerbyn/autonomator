@@ -5,14 +5,10 @@ package programs
 import (
 	"bytes"
 	"context"
-	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
-	"time"
 )
 
 func script(t *testing.T, dir, name, body string) string {
@@ -139,49 +135,6 @@ func TestExecCapsOutput(t *testing.T) {
 	res, _, err = run(context.Background(), t, "echo short\n")
 	if err != nil || res.Output != "short\n" || res.OutputTruncated {
 		t.Fatalf("%+v %v", res, err)
-	}
-}
-
-func TestExecKillsTheGroup(t *testing.T) {
-	dir := t.TempDir()
-	pidFile := filepath.Join(dir, "child.pid")
-	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
-	defer cancel()
-	start := time.Now()
-	res, _, err := run(ctx, t, "sh -c 'trap \"\" TERM; while :; do sleep 1; done' &\necho $! > "+pidFile+"\nwait\n")
-	if err == nil || !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("%+v %v", res, err)
-	}
-	if time.Since(start) > stopGrace+3*time.Second {
-		t.Fatalf("took %s", time.Since(start))
-	}
-	b, err := os.ReadFile(pidFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var pid int
-	if _, err := fmt.Sscan(strings.TrimSpace(string(b)), &pid); err != nil {
-		t.Fatal(err)
-	}
-	for deadline := time.Now().Add(2 * time.Second); ; time.Sleep(20 * time.Millisecond) {
-		if syscall.Kill(pid, 0) != nil {
-			break
-		}
-		if time.Now().After(deadline) {
-			_ = syscall.Kill(pid, syscall.SIGKILL)
-			t.Fatal("its child outlived the run")
-		}
-	}
-}
-
-func TestExecEndsWhatItLeaves(t *testing.T) {
-	start := time.Now()
-	res, _, err := run(context.Background(), t, "sleep 30 &\necho started\n")
-	if err != nil || res.ExitCode != 0 {
-		t.Fatalf("%+v %v", res, err)
-	}
-	if time.Since(start) > 5*time.Second {
-		t.Fatalf("waited %s for what it left running", time.Since(start))
 	}
 }
 

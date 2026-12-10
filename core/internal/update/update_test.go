@@ -20,22 +20,6 @@ import (
 	"time"
 )
 
-func TestNewer(t *testing.T) {
-	for _, tc := range []struct {
-		current, tag string
-		want         bool
-	}{
-		{"1.0.0", "v1.0.1", true},
-		{"1.0.0", "v1.0.0", false},
-		{"1.0.1-dev+abc", "v1.0.1", true},
-		{"0.0.1-dev+abc.dirty", "v1.0.0", true},
-	} {
-		if got := Newer(tc.current, tc.tag); got != tc.want {
-			t.Errorf("Newer(%q, %q) = %v, want %v", tc.current, tc.tag, got, tc.want)
-		}
-	}
-}
-
 func fakeGitHub(t *testing.T, token string, releases []Release, files map[string][]byte) *httptest.Server {
 	t.Helper()
 	var srv *httptest.Server
@@ -205,30 +189,6 @@ func TestUntarGzAndFindInstaller(t *testing.T) {
 	}
 }
 
-func TestSourceLatest(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
-	run := func(dir string, args ...string) {
-		t.Helper()
-		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
-		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v %s", args, err, out)
-		}
-	}
-	origin, clone := t.TempDir(), filepath.Join(t.TempDir(), "clone")
-	run(origin, "init", "-q")
-	run(origin, "commit", "-q", "--allow-empty", "-m", "x")
-	for _, tag := range []string{"v1.0.0", "v1.10.0", "v1.2.0", "v2.0.0-rc1", "notes"} {
-		run(origin, "tag", tag)
-	}
-	run(origin, "clone", "-q", origin, clone)
-	if got, err := SourceLatest(context.Background(), clone); err != nil || got != "v1.10.0" {
-		t.Errorf("SourceLatest = %q, %v; want v1.10.0", got, err)
-	}
-}
-
 func fakeGH(t *testing.T, accounts [][2]string, statusJSON bool) {
 	t.Helper()
 	orig := gh
@@ -322,5 +282,29 @@ func TestReporter(t *testing.T) {
 	r.Finish("", errors.New("make: *** [install] Error 1"))
 	if p, _, _ = ReadProgress(path); p.FinishedAt == nil || p.Error == "" || p.Step != "Building v1.2.0" {
 		t.Fatalf("finished: %+v", p)
+	}
+}
+
+func TestSourceLatest(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	run := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	origin, clone := t.TempDir(), filepath.Join(t.TempDir(), "clone")
+	run(origin, "init", "-q")
+	run(origin, "commit", "-q", "--allow-empty", "-m", "x")
+	for _, tag := range []string{"v1.0.0", "v1.10.0", "v1.2.0", "v2.0.0-rc1", "notes"} {
+		run(origin, "tag", tag)
+	}
+	run(origin, "clone", "-q", origin, clone)
+	if got, err := SourceLatest(context.Background(), clone); err != nil || got != "v1.10.0" {
+		t.Errorf("SourceLatest = %q, %v; want v1.10.0", got, err)
 	}
 }

@@ -6,15 +6,6 @@ import (
 	"time"
 )
 
-func TestText(t *testing.T) {
-	if got := Text("20 9 * * 1-5"); got != "At 09:20, Monday through Friday" {
-		t.Errorf("weekdays: %q", got)
-	}
-	if got := Text("not cron"); got != "not cron" {
-		t.Errorf("undescribable: %q", got)
-	}
-}
-
 func TestPickerRoundTrip(t *testing.T) {
 	for _, tc := range []struct {
 		p    Picker

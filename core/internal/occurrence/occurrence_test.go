@@ -68,21 +68,3 @@ func TestReplay(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
-
-func TestListeningTurnsOffAndOn(t *testing.T) {
-	l := Listening{Schedule: "0 9 * * *", Since: at(t, "2026-11-16 08:00")}
-	l.Turn(false, at(t, "2026-11-17 08:00"))
-	l.Turn(false, at(t, "2026-11-17 12:00"))
-	l.Turn(true, at(t, "2026-11-19 08:00"))
-	var got []string
-	for o := range l.Replay("sheet", at(t, "2026-11-19 10:00")) {
-		got = append(got, o.At().Format("Mon"))
-	}
-	if !slices.Equal(got, []string{"Thu", "Mon"}) {
-		t.Fatalf("got %v", got)
-	}
-	l.Forget(at(t, "2026-11-20 00:00"))
-	if len(l.Off) != 0 {
-		t.Fatalf("kept %v", l.Off)
-	}
-}

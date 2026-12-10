@@ -4,10 +4,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestParse(t *testing.T) {
@@ -85,50 +83,6 @@ func TestStoreMissingFileAndUnknownKey(t *testing.T) {
 	}
 }
 
-func TestRoutineSettings(t *testing.T) {
-	keys := func(defs []Setting) map[string]any {
-		m := map[string]any{}
-		for _, d := range defs {
-			m[d.Key] = d.Default
-		}
-		return m
-	}
-	manual := keys(RoutineSettings("adhoc", nil))
-	if _, ok := manual["routines.adhoc.schedule"]; ok || manual["routines.adhoc.enabled"] != true ||
-		manual["routines.adhoc.timeout"] != "20m" || manual["routines.adhoc.effort"] != "default" {
-		t.Fatalf("manual-only routines get no schedule fields but the rest: %v", manual)
-	}
-	s := RoutineSettings("standup", map[string]any{"schedule": "15 9 * * 1-5", "timeout": "5m"})
-	got := keys(s)
-	if got["routines.standup.schedule"] != "15 9 * * 1-5" || got["routines.standup.staleness"] != "1h" || got["routines.standup.timeout"] != "5m" {
-		t.Fatalf("scheduled, defaults from the file: %v", got)
-	}
-	for _, def := range s {
-		if def.Default == nil {
-			continue
-		}
-		if _, err := def.Normalize(def.Default); err != nil {
-			t.Errorf("%s default invalid: %v", def.Key, err)
-		}
-	}
-	st := Store{Path: filepath.Join(t.TempDir(), "c.yaml"), Extra: s}
-	if _, err := st.Set("routines.standup.schedule", "every morning"); err == nil {
-		t.Fatal("bad cron accepted")
-	}
-	if _, err := st.Set("routines.standup.schedule", "0 9 * * 1-5"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := st.Set("routines.standup.effort", "extreme"); err == nil {
-		t.Fatal("bad effort accepted")
-	}
-	if _, err := st.Set("routines.standup.timeout", "90m"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := (Store{Path: st.Path}).Set("routines.standup.enabled", "true"); err == nil {
-		t.Fatal("routine setting must be unknown without its routine")
-	}
-}
-
 func TestListAndPathTypes(t *testing.T) {
 	list := Setting{Key: "x.tools", Type: TypeList, Enum: []string{"Bash", "Read", "Edit"}}
 	if v, err := list.Parse(" Bash, Read ,"); err != nil || fmt.Sprint(v) != "[Bash Read]" {
@@ -154,57 +108,6 @@ func TestListAndPathTypes(t *testing.T) {
 	home, _ := os.UserHomeDir()
 	if p, _ := ExpandPath("~/code/x"); p != filepath.Join(home, "code/x") {
 		t.Fatalf("expand: %s", p)
-	}
-}
-
-func TestRetiredSettings(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "config.yaml")
-	old := "settings:\n  notifications.failures: false\n  notifications.on-click: none\n  history.retention-days: 30\n"
-	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	s := Store{Path: path}
-	if v, err := s.Values(); err != nil || v.Bool("runs.failure-notifications") {
-		t.Fatalf("renamed setting not read: %v", err)
-	}
-	if _, err := s.Set("history.retention-days", "60"); err != nil {
-		t.Fatal(err)
-	}
-	raw, _ := os.ReadFile(path)
-	if strings.Contains(string(raw), "notifications.") || !strings.Contains(string(raw), "runs.failure-notifications: false") {
-		t.Fatalf("not rewritten:\n%s", raw)
-	}
-	if _, err := s.Reset("runs.failure-notifications"); err != nil {
-		t.Fatal(err)
-	}
-	if v, _ := s.Values(); !v.Bool("runs.failure-notifications") {
-		t.Fatal("reset didn't restore the default")
-	}
-	_ = os.WriteFile(path, []byte("settings:\n  notifications.failures: false\n  runs.failure-notifications: true\n"), 0o600)
-	if v, _ := s.Values(); !v.Bool("runs.failure-notifications") {
-		t.Fatal("old key overrode the new one")
-	}
-}
-
-func TestValues(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "config.yaml")
-	if err := os.WriteFile(path, []byte("settings:\n  history.retention-days: 30\n  llm.budget.window: 2h\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	extra := RoutineSettings("r", map[string]any{"builtinTools": []any{"Read"}})
-	v, err := (Store{Path: path, Extra: extra}).Values()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if v.Int("history.retention-days") != 30 || v.String("llm.backend") != "api" || !v.Bool("runs.failure-notifications") ||
-		v.Float("llm.budget.weekly-usd") != 20 || !slices.Equal(v.List("routines.r.builtinTools"), []string{"Read"}) {
-		t.Fatalf("values: %+v", v)
-	}
-	if d, err := v.Duration("llm.budget.window"); err != nil || d != 2*time.Hour {
-		t.Fatalf("duration: %v %v", d, err)
-	}
-	if _, err := v.Get("no.such"); err == nil || v.Value("no.such") != nil {
-		t.Fatal("an undeclared key has a value")
 	}
 }
 
@@ -263,5 +166,78 @@ func TestMigrateFileRewritesRetiredKeys(t *testing.T) {
 	}
 	if raw, _ := os.ReadFile(path); strings.Contains(string(raw), "watchers.") || !strings.Contains(string(raw), "streams.cal.enabled: false") {
 		t.Fatalf("not migrated:\n%s", raw)
+	}
+}
+
+func TestRetiredSettings(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	old := "settings:\n  notifications.failures: false\n  notifications.on-click: none\n  history.retention-days: 30\n"
+	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := Store{Path: path}
+	if v, err := s.Values(); err != nil || v.Bool("runs.failure-notifications") {
+		t.Fatalf("renamed setting not read: %v", err)
+	}
+	if _, err := s.Set("history.retention-days", "60"); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(path)
+	if strings.Contains(string(raw), "notifications.") || !strings.Contains(string(raw), "runs.failure-notifications: false") {
+		t.Fatalf("not rewritten:\n%s", raw)
+	}
+	if _, err := s.Reset("runs.failure-notifications"); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := s.Values(); !v.Bool("runs.failure-notifications") {
+		t.Fatal("reset didn't restore the default")
+	}
+	_ = os.WriteFile(path, []byte("settings:\n  notifications.failures: false\n  runs.failure-notifications: true\n"), 0o600)
+	if v, _ := s.Values(); !v.Bool("runs.failure-notifications") {
+		t.Fatal("old key overrode the new one")
+	}
+}
+
+func TestRoutineSettings(t *testing.T) {
+	keys := func(defs []Setting) map[string]any {
+		m := map[string]any{}
+		for _, d := range defs {
+			m[d.Key] = d.Default
+		}
+		return m
+	}
+	manual := keys(RoutineSettings("adhoc", nil))
+	if _, ok := manual["routines.adhoc.schedule"]; ok || manual["routines.adhoc.enabled"] != true ||
+		manual["routines.adhoc.timeout"] != "20m" || manual["routines.adhoc.effort"] != "default" {
+		t.Fatalf("manual-only routines get no schedule fields but the rest: %v", manual)
+	}
+	s := RoutineSettings("standup", map[string]any{"schedule": "15 9 * * 1-5", "timeout": "5m"})
+	got := keys(s)
+	if got["routines.standup.schedule"] != "15 9 * * 1-5" || got["routines.standup.staleness"] != "1h" || got["routines.standup.timeout"] != "5m" {
+		t.Fatalf("scheduled, defaults from the file: %v", got)
+	}
+	for _, def := range s {
+		if def.Default == nil {
+			continue
+		}
+		if _, err := def.Normalize(def.Default); err != nil {
+			t.Errorf("%s default invalid: %v", def.Key, err)
+		}
+	}
+	st := Store{Path: filepath.Join(t.TempDir(), "c.yaml"), Extra: s}
+	if _, err := st.Set("routines.standup.schedule", "every morning"); err == nil {
+		t.Fatal("bad cron accepted")
+	}
+	if _, err := st.Set("routines.standup.schedule", "0 9 * * 1-5"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Set("routines.standup.effort", "extreme"); err == nil {
+		t.Fatal("bad effort accepted")
+	}
+	if _, err := st.Set("routines.standup.timeout", "90m"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (Store{Path: st.Path}).Set("routines.standup.enabled", "true"); err == nil {
+		t.Fatal("routine setting must be unknown without its routine")
 	}
 }

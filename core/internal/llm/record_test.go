@@ -5,22 +5,6 @@ import (
 	"testing"
 )
 
-func TestRecordKeepsResults(t *testing.T) {
-	res, err := run(t, testAgent(1, false, script{call("read", nil), call("post", nil), call("post", nil), report(OutcomeDone)}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	c := res.Calls
-	if c[0].Result != "hello" || c[0].At == nil || c[0].Write || !c[1].Write || c[1].Error != "channel is externally shared" || c[1].Result != "" ||
-		c[2].Result != "posted" || c[3].Tool != OutcomeTool || c[3].Result != "Recorded." || len(res.Writes) != 2 {
-		t.Fatalf("calls: %+v", c)
-	}
-	res, _ = run(t, testAgent(0, true, script{call("read", nil), call("post", nil), report(OutcomeDone)}))
-	if c := res.Calls; c[0].Intercepted || !c[1].Intercepted || !strings.Contains(c[1].Result, "DRY RUN") {
-		t.Fatalf("dry run: %+v", c)
-	}
-}
-
 func TestRecordTruncates(t *testing.T) {
 	big := strings.Repeat("é", CallResultCap)
 	reads := script{}

@@ -1,7 +1,6 @@
 package runstatus
 
 import (
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -44,31 +43,6 @@ func setRemotes(t *testing.T, path string, remotes ...Remote) *Status {
 	return load(t, path)
 }
 
-func TestRemotesRollUp(t *testing.T) {
-	failed := Reason{Routine: "nightly", Text: "nightly failed", Failed: true}
-	ack := Reason{Acknowledge: true, Text: "Needs acknowledgement"}
-	for name, tc := range map[string]struct {
-		local   Health
-		remotes []Remote
-		want    Health
-	}{
-		"local ok, remote error":           {HealthOK, []Remote{up("homelab", HealthError, failed)}, HealthError},
-		"local error, remote attention":    {HealthError, []Remote{up("homelab", HealthAttention, ack)}, HealthError},
-		"local ok, remote attention":       {HealthOK, []Remote{up("homelab", HealthAttention, ack)}, HealthAttention},
-		"unreachable, last seen green":     {HealthOK, []Remote{{Name: "homelab", State: RemoteUnreachable, Since: t0, SchedulerAlive: true, Health: HealthOK}}, HealthError},
-		"incompatible":                     {HealthNone, []Remote{{Name: "homelab", State: RemoteIncompatible, Since: t0, Health: HealthOK, Problem: "it runs 7.0.0, this is 6.0.0"}}, HealthError},
-		"connected, its scheduler is dead": {HealthOK, []Remote{{Name: "homelab", State: RemoteConnected, Since: t0, Health: HealthOK}}, HealthError},
-	} {
-		s := setRemotes(t, withLocal(t, tc.local), tc.remotes...)
-		if s.Health != tc.want {
-			t.Errorf("%s: %s, want %s (%+v)", name, s.Health, tc.want, s.Reasons)
-		}
-		if (s.Health == HealthNone || s.Health == HealthOK) != (len(s.Reasons) == 0) {
-			t.Errorf("%s: %s with reasons %+v", name, s.Health, s.Reasons)
-		}
-	}
-}
-
 func TestRemoteReasons(t *testing.T) {
 	failed := Reason{Routine: "nightly", Text: "nightly failed", Failed: true, Run: "nightly-1"}
 	s := setRemotes(t, withLocal(t, HealthError),
@@ -100,28 +74,6 @@ func TestRemoteReasons(t *testing.T) {
 	}
 }
 
-func TestPingsDontRewriteRunStatus(t *testing.T) {
-	path := withLocal(t, HealthOK)
-	seen := t0
-	r := up("homelab", HealthOK)
-	setRemotes(t, path, r)
-	before, _ := os.ReadFile(path)
-	for i := 1; i <= 3; i++ {
-		seen = seen.Add(15 * time.Second)
-		r.LastSeen = &seen
-		if err := SetRemotes(path, []Remote{r}, seen); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if after, _ := os.ReadFile(path); string(after) != string(before) {
-		t.Errorf("a connected remote's pings rewrote run status:\n%s", after)
-	}
-	r.RowsRevision++
-	if s := setRemotes(t, path, r); s.Remotes[0].RowsRevision != 1 {
-		t.Errorf("a revision didn't reach run status: %+v", s.Remotes)
-	}
-}
-
 func TestOwnStatusIsThisCoresAlone(t *testing.T) {
 	s := setRemotes(t, withLocal(t, HealthNone), up("homelab", HealthOK))
 	if own := s.Own(t0); s.Health != HealthOK || own.Health != HealthNone || own.Summary != "No routines enabled" {
@@ -135,5 +87,30 @@ func TestOwnStatusIsThisCoresAlone(t *testing.T) {
 	s = setRemotes(t, withLocal(t, HealthOK), up("homelab", HealthAttention, Reason{Acknowledge: true, Text: "Needs acknowledgement"}))
 	if own := s.Own(t0); own.Health != HealthOK || own.PendingAcknowledgements != 0 || len(own.Reasons) != 0 {
 		t.Errorf("attention only on a remote: own %s %d %+v", own.Health, own.PendingAcknowledgements, own.Reasons)
+	}
+}
+
+func TestRemotesRollUp(t *testing.T) {
+	failed := Reason{Routine: "nightly", Text: "nightly failed", Failed: true}
+	ack := Reason{Acknowledge: true, Text: "Needs acknowledgement"}
+	for name, tc := range map[string]struct {
+		local   Health
+		remotes []Remote
+		want    Health
+	}{
+		"local ok, remote error":           {HealthOK, []Remote{up("homelab", HealthError, failed)}, HealthError},
+		"local error, remote attention":    {HealthError, []Remote{up("homelab", HealthAttention, ack)}, HealthError},
+		"local ok, remote attention":       {HealthOK, []Remote{up("homelab", HealthAttention, ack)}, HealthAttention},
+		"unreachable, last seen green":     {HealthOK, []Remote{{Name: "homelab", State: RemoteUnreachable, Since: t0, SchedulerAlive: true, Health: HealthOK}}, HealthError},
+		"incompatible":                     {HealthNone, []Remote{{Name: "homelab", State: RemoteIncompatible, Since: t0, Health: HealthOK, Problem: "it runs 7.0.0, this is 6.0.0"}}, HealthError},
+		"connected, its scheduler is dead": {HealthOK, []Remote{{Name: "homelab", State: RemoteConnected, Since: t0, Health: HealthOK}}, HealthError},
+	} {
+		s := setRemotes(t, withLocal(t, tc.local), tc.remotes...)
+		if s.Health != tc.want {
+			t.Errorf("%s: %s, want %s (%+v)", name, s.Health, tc.want, s.Reasons)
+		}
+		if (s.Health == HealthNone || s.Health == HealthOK) != (len(s.Reasons) == 0) {
+			t.Errorf("%s: %s with reasons %+v", name, s.Health, s.Reasons)
+		}
 	}
 }

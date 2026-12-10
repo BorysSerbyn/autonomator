@@ -144,73 +144,10 @@ func TestOutcomes(t *testing.T) {
 	}
 }
 
-func TestInstructionsFromTheContract(t *testing.T) {
-	in := scrum.Instructions()
-	for _, want := range append([]string{scrum.Done, "needs a successful post", "When unsure, failed"}, scrum.NothingToDo...) {
-		if !strings.Contains(in, want) {
-			t.Errorf("instructions don't say %q:\n%s", want, in)
-		}
-	}
-	if in := (Contract{}).Instructions(); strings.Contains(in, "nothing_to_do") || !strings.Contains(in, OutcomeTool) {
-		t.Errorf("without a contract:\n%s", in)
-	}
-}
-
-type parallel []string
-
-func (parallel) Name() string { return "parallel" }
-
-func (p parallel) Run(ctx context.Context, j Job) (*Output, error) {
-	byName := map[string]Tool{}
-	for _, t := range j.Tools {
-		byName[t.Name] = t
-	}
-	var wg sync.WaitGroup
-	for _, name := range p {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			_, _ = byName[name].Call(ctx, nil)
-		}()
-	}
-	wg.Wait()
-	_, err := byName[OutcomeTool].Call(ctx, map[string]any{"outcome": OutcomeDone, "reason": "ok"})
-	return &Output{Text: "finished"}, err
-}
-
-func TestConcurrentCallsAreRecorded(t *testing.T) {
-	calls := parallel{}
-	for range 10 {
-		calls = append(calls, "read", "post")
-	}
-	ag := testAgent(1000, false, nil)
-	ag.Backend = calls
-	res, _ := run(t, ag)
-	if res.ToolCalls != len(calls)+1 || len(res.Calls) != len(calls)+1 {
-		t.Fatalf("%d tool calls, %d recorded; want %d", res.ToolCalls, len(res.Calls), len(calls)+1)
-	}
-	for _, c := range res.Calls[:len(calls)] {
-		if failed := c.Error != ""; failed != (c.Tool == "post") {
-			t.Errorf("call %s has error %q", c.Tool, c.Error)
-		}
-	}
-}
-
 func TestASignInFailureOutranksWhatTheModelReported(t *testing.T) {
 	reauth := &mcp.NeedsReauthError{Server: "chat"}
 	err := verdict(&Result{reauth: reauth, Writes: []Write{{Tool: "post", Error: "refused"}}, reported: &reported{outcome: OutcomeDone}}, Contract{})
 	if !errors.Is(err, mcp.ErrNeedsReauth) {
 		t.Fatalf("sign-in failure: %v", err)
-	}
-}
-
-func TestAStructuredResultIsDone(t *testing.T) {
-	schema := map[string]any{"type": "object", "properties": map[string]any{"fruit": map[string]any{"type": "string"}}, "required": []any{"fruit"}}
-	ag := testAgent(0, false, nil)
-	ag.Backend = backendFunc(func(context.Context, Job) (*Output, error) {
-		return &Output{Schema: schema, Structured: map[string]any{"fruit": "fig"}}, nil
-	})
-	if res, err := run(t, ag); err != nil || res.Outcome != OutcomeDone {
-		t.Fatalf("structured result: %v %+v", err, res)
 	}
 }

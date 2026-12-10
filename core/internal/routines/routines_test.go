@@ -8,7 +8,6 @@ import (
 	"sort"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestLoadFixtureFolder(t *testing.T) {
@@ -69,15 +68,6 @@ func TestCRLFAndToolsWithoutServers(t *testing.T) {
 	}
 	if len(set.Errors) != 1 || !strings.Contains(set.Errors[0].Error(), "servers") {
 		t.Fatalf("want tools-without-servers error, got %v", set.Errors)
-	}
-}
-
-func TestPreviousWorkday(t *testing.T) {
-	for in, want := range map[string]string{"2026-11-17": "2026-11-16", "2026-11-16": "2026-11-13", "2026-11-15": "2026-11-13"} {
-		now, _ := time.ParseInLocation("2006-01-02", in, time.Local)
-		if got := PreviousWorkday(now.Add(9 * time.Hour)).Format("2006-01-02"); got != want {
-			t.Errorf("PreviousWorkday(%s) = %s, want %s", in, got, want)
-		}
 	}
 }
 

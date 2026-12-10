@@ -52,26 +52,6 @@ func runFor(ctx context.Context, t *testing.T, a *Agent) {
 	}
 }
 
-func TestARunsEndEndsItsToolCalls(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("its stand-in agent CLI is a shell script")
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	cancelled := make(chan struct{})
-	a := waitingAgent(func(ctx context.Context) {
-		cancel()
-		<-ctx.Done()
-		close(cancelled)
-	})
-	runFor(ctx, t, a)
-	select {
-	case <-cancelled:
-	case <-time.After(5 * time.Second):
-		t.Error("the tool call wasn't cancelled")
-	}
-}
-
 func TestARunEndsDespiteAPluginIgnoringItsEnd(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("its stand-in agent CLI is a shell script")

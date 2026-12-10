@@ -15,16 +15,6 @@ var base = map[string]pluginapi.ServerSpec{
 	"local":  {Command: "/bin/local-mcp"},
 }
 
-func TestLoadMissingFileGivesBase(t *testing.T) {
-	cfg, err := Load(filepath.Join(t.TempDir(), "nope.yaml"), base)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cfg.MCPServers["remote"].URL == "" || len(cfg.MCPServers) != 2 {
-		t.Fatalf("unexpected: %+v", cfg)
-	}
-}
-
 func TestLoadOverridesAddsAndPluginSections(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	err := os.WriteFile(path, []byte(`

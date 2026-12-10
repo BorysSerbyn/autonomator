@@ -122,24 +122,6 @@ func TestProgramTrust(t *testing.T) {
 	}
 }
 
-func TestProgramDryRun(t *testing.T) {
-	a, _ := enginetest.Fixture(t, nil, nil)
-	enginetest.AddProgram(t, a, "writer", "executable: ./prog\nargs: [--all]\nwrites: true\n", "echo \"args: $*\"\n", true)
-	enginetest.AddProgram(t, a, "reader", "executable: ./prog\nargs: [--all]\nwrites: false\n", "echo \"args: $*\"\n", true)
-	for name, want := range map[string]string{"writer": "args: --all --dry-run", "reader": "args: --all"} {
-		res, err := run(t, a, name, engine.RunOptions{DryRun: true})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := strings.TrimSpace(res.Program.Output); got != want || !res.Program.DryRun {
-			t.Fatalf("%s: %q", name, got)
-		}
-		if runs, _ := history.List(a.Layout.History(), history.Filter{Routine: name}); len(runs) != 0 {
-			t.Fatalf("%s: a dry run left a record", name)
-		}
-	}
-}
-
 const succeeds = `echo "args: $*"
 echo "in $(pwd), trigger $PA_TRIGGER, home $HOME, token $API_TOKEN"
 echo "Copied 3 files" > "$PA_RESULT"

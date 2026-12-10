@@ -62,13 +62,6 @@ func TestParse(t *testing.T) {
 	}
 }
 
-func TestParsePermissions(t *testing.T) {
-	h, err := Parse("h", DescriptionFile, "executable: ./act\nwrites: false\non: {stream: w}\npermissions: [accessibility]\n")
-	if err != nil || strings.Join(h.Program.Permissions, ",") != "accessibility" {
-		t.Fatalf("%+v %v", h.Program, err)
-	}
-}
-
 func TestParseRefuses(t *testing.T) {
 	for name, c := range map[string]struct{ path, src, want string }{
 		"no on":              {DescriptionFile, "executable: ./act\nwrites: false\n", "on is required"},

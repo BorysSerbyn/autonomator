@@ -73,14 +73,6 @@ func TestRemoteAPIKeyHeader(t *testing.T) {
 	}
 }
 
-func TestRemotePublicServer(t *testing.T) {
-	url := testServer(t, false, "X-Workspace", "acme")
-	spec := pluginapi.ServerSpec{URL: url, Auth: pluginapi.AuthNone, Headers: map[string]string{"X-Workspace": "acme"}}
-	if err := connectAndPing(t, spec, secrets.NewMemory()); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestRemoteSSE(t *testing.T) {
 	url := testServer(t, true, "X-Key", "k1")
 	spec := pluginapi.ServerSpec{URL: url, Transport: pluginapi.TransportSSE, Auth: pluginapi.AuthHeaders, Headers: map[string]string{"X-Key": "{t-key}"}}

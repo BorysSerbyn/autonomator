@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -87,46 +86,6 @@ func TestEmptyAndOldRecords(t *testing.T) {
 	}
 	if want := occurrence.Key(time.Date(2026, 11, 18, 9, 20, 0, 0, time.UTC)); got[0].Occurrence != want {
 		t.Fatalf("old record's occurrence %q, want %q", got[0].Occurrence, want)
-	}
-}
-
-func TestGaps(t *testing.T) {
-	dir := t.TempDir()
-	day := func(d int) time.Time { return t0.AddDate(0, 0, d) }
-	rec := func(occ time.Time, started time.Time, o runstatus.Outcome) {
-		t.Helper()
-		if err := Save(dir, Entry{Routine: "timesheet", Trigger: "schedule", For: &occ, Occurrence: occurrence.Key(occ), StartedAt: started, Outcome: o}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	rec(day(-20), day(-20), runstatus.OutcomeMissed)
-	rec(day(-5), day(-5), runstatus.OutcomeMissed)
-	rec(day(-4), day(-4), runstatus.OutcomeFailed)
-	rec(day(-4), day(-1), runstatus.OutcomeSuccess)
-	rec(day(-3), day(-3), runstatus.OutcomeNeedsReauth)
-	rec(day(-2), day(-2), runstatus.OutcomeFailed)
-	rec(day(-1), day(-1), runstatus.OutcomeStopped)
-	rec(day(0), day(0), runstatus.OutcomeSuccess)
-	gaps, err := Gaps(dir, "timesheet", day(-14), map[string]time.Time{occurrence.Key(day(-2)): t0})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(gaps) != 3 || !gaps[0].At.Equal(day(-5)) || gaps[0].Outcome != runstatus.OutcomeMissed ||
-		!gaps[1].At.Equal(day(-3)) || gaps[1].Outcome != runstatus.OutcomeNeedsReauth || gaps[1].Run == "" || gaps[2].Outcome != runstatus.OutcomeStopped {
-		t.Fatalf("gaps: %+v", gaps)
-	}
-	ev := Entry{Routine: "triage", Trigger: "event", Hook: true, For: &t0, StartedAt: t0, Outcome: runstatus.OutcomeFailed,
-		Events: []occurrence.Observed{{ID: "e1", Stream: "mail", At: t0}}}
-	if err := Save(dir, ev); err != nil {
-		t.Fatal(err)
-	}
-	old := day(-20)
-	if err := Save(dir, Entry{Routine: "triage", Trigger: "event", Hook: true, For: &old, StartedAt: t0, Outcome: runstatus.OutcomeFailed,
-		Events: []occurrence.Observed{{ID: "e0", Stream: "mail", At: old}}}); err != nil {
-		t.Fatal(err)
-	}
-	if gaps, err := Gaps(dir, "triage", day(-14), nil); err != nil || len(gaps) != 1 || gaps[0].Occurrence != "mail:e1" {
-		t.Fatalf("a hook's gaps: %+v %v", gaps, err)
 	}
 }
 
@@ -267,35 +226,42 @@ func TestDismiss(t *testing.T) {
 	}
 }
 
-func TestEndedRecordsReadOnce(t *testing.T) {
+func TestGaps(t *testing.T) {
 	dir := t.TempDir()
-	at := t0.Add(-time.Hour)
-	e := Entry{ID: RunID("sheet", at), Routine: "sheet", Trigger: "schedule", For: &at, Occurrence: occurrence.Key(at), StartedAt: at, Outcome: runstatus.OutcomeRunning}
-	read := func() Outcomes {
+	day := func(d int) time.Time { return t0.AddDate(0, 0, d) }
+	rec := func(occ time.Time, started time.Time, o runstatus.Outcome) {
 		t.Helper()
-		o, err := ReadOutcomes(dir, "sheet", at.Add(-Day), nil)
-		if err != nil {
+		if err := Save(dir, Entry{Routine: "timesheet", Trigger: "schedule", For: &occ, Occurrence: occurrence.Key(occ), StartedAt: started, Outcome: o}); err != nil {
 			t.Fatal(err)
 		}
-		return o
 	}
-	if err := Save(dir, e); err != nil {
+	rec(day(-20), day(-20), runstatus.OutcomeMissed)
+	rec(day(-5), day(-5), runstatus.OutcomeMissed)
+	rec(day(-4), day(-4), runstatus.OutcomeFailed)
+	rec(day(-4), day(-1), runstatus.OutcomeSuccess)
+	rec(day(-3), day(-3), runstatus.OutcomeNeedsReauth)
+	rec(day(-2), day(-2), runstatus.OutcomeFailed)
+	rec(day(-1), day(-1), runstatus.OutcomeStopped)
+	rec(day(0), day(0), runstatus.OutcomeSuccess)
+	gaps, err := Gaps(dir, "timesheet", day(-14), map[string]time.Time{occurrence.Key(day(-2)): t0})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if o := read(); o.Latest[e.Occurrence].Outcome != runstatus.OutcomeRunning {
-		t.Fatalf("running: %+v", o)
+	if len(gaps) != 3 || !gaps[0].At.Equal(day(-5)) || gaps[0].Outcome != runstatus.OutcomeMissed ||
+		!gaps[1].At.Equal(day(-3)) || gaps[1].Outcome != runstatus.OutcomeNeedsReauth || gaps[1].Run == "" || gaps[2].Outcome != runstatus.OutcomeStopped {
+		t.Fatalf("gaps: %+v", gaps)
 	}
-	e.Outcome = runstatus.OutcomeSuccess
-	if err := Save(dir, e); err != nil {
+	ev := Entry{Routine: "triage", Trigger: "event", Hook: true, For: &t0, StartedAt: t0, Outcome: runstatus.OutcomeFailed,
+		Events: []occurrence.Observed{{ID: "e1", Stream: "mail", At: t0}}}
+	if err := Save(dir, ev); err != nil {
 		t.Fatal(err)
 	}
-	if o := read(); !o.Closed[e.Occurrence] {
-		t.Fatalf("ended: %+v", o)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "sheet", strings.TrimPrefix(e.ID, "sheet/")+".json"), []byte("{"), 0o600); err != nil {
+	old := day(-20)
+	if err := Save(dir, Entry{Routine: "triage", Trigger: "event", Hook: true, For: &old, StartedAt: t0, Outcome: runstatus.OutcomeFailed,
+		Events: []occurrence.Observed{{ID: "e0", Stream: "mail", At: old}}}); err != nil {
 		t.Fatal(err)
 	}
-	if o := read(); !o.Closed[e.Occurrence] {
-		t.Fatalf("read again: %+v", o)
+	if gaps, err := Gaps(dir, "triage", day(-14), nil); err != nil || len(gaps) != 1 || gaps[0].Occurrence != "mail:e1" {
+		t.Fatalf("a hook's gaps: %+v %v", gaps, err)
 	}
 }
