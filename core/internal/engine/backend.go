@@ -3,9 +3,9 @@ package engine
 import (
 	"context"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
-	"github.com/BorysSerbyn/autonomator/core/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 

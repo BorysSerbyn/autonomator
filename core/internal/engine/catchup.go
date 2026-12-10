@@ -121,7 +121,7 @@ func (a *App) CatchingUp(name string) bool {
 const stopWait = time.Minute
 
 func (a *App) Stop(ctx context.Context, name string) (runstatus.Outcome, string, error) {
-	running := func() bool { return a.InProgress(name) }
+	running := func() bool { return a.inProgress(name) }
 	catchUp := !running() && a.CatchingUp(name)
 	if catchUp {
 		running = func() bool { return a.CatchingUp(name) }

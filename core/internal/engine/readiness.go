@@ -4,8 +4,8 @@ import (
 	"context"
 	"slices"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
-	"github.com/BorysSerbyn/autonomator/core/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 )
 

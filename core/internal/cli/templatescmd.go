@@ -124,31 +124,11 @@ func newTemplatesInstallCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			t, name := plan.Template, plan.Name
-			values, err := paramValues(plan.Params, name, sets, cmd.InOrStdin(), cmd.ErrOrStderr())
+			values, err := paramValues(plan.Params, plan.Name, sets, cmd.InOrStdin(), cmd.ErrOrStderr())
 			if err != nil {
 				return err
 			}
-			if t.Kind != templates.KindRoutine {
-				return installFolderTemplate(cmd, a, plan, values)
-			}
-			path, warning, err := a.InstallRoutineTemplate(plan, values)
-			if err != nil {
-				return err
-			}
-			if warning != "" {
-				fmt.Fprintln(cmd.ErrOrStderr(), "warning: "+warning)
-			}
-			if wantsJSON(cmd) {
-				return writeJSON(cmd.OutOrStdout(), InstallOutput{Template: t.ID, Kind: t.Kind, Routine: name, Path: path})
-			}
-			if t.Description != "" {
-				fmt.Fprintf(cmd.OutOrStdout(), "%s: %s\n", t.ID, t.Description)
-			}
-			fmt.Fprintf(cmd.OutOrStdout(), "Installed %s as %q (%s), paused and not trusted.\nTry it: "+product.Command+" run %s --dry-run\n"+
-				"Turn it on (trust it and run it on its schedule): "+product.Command+" routines trust %s --resume\n",
-				t.ID, name, path, name, name)
-			return nil
+			return installTemplate(cmd, a, plan, values)
 		}),
 	}
 	cmd.Flags().StringVar(&as, "as", "", "routine name (default: the template's name)")
@@ -214,15 +194,16 @@ func paramValues(params []routines.Param, routine string, sets []string, in io.R
 	return values, nil
 }
 
-func installFolderTemplate(cmd *cobra.Command, a *engine.App, plan engine.TemplatePlan, values map[string]string) error {
+func installTemplate(cmd *cobra.Command, a *engine.App, plan engine.TemplatePlan, values map[string]string) error {
 	t, name := plan.Template, plan.Name
 	if t.Build != nil && !wantsJSON(cmd) {
 		fmt.Fprintf(cmd.ErrOrStderr(), "Building %s (%s)…\n", t.ID, strings.Join(t.Build.Command, " "))
 	}
-	added, err := a.InstallFolderTemplate(cmd.Context(), plan, values, cmd.ErrOrStderr())
+	added, warning, err := a.InstallTemplate(cmd.Context(), plan, values, cmd.ErrOrStderr())
 	if err != nil {
 		return err
 	}
+	warn(cmd, warning)
 	last := added[len(added)-1]
 	out := InstallOutput{Template: t.ID, Kind: t.Kind, Routine: last.Name, Path: last.Path, Also: added[:len(added)-1]}
 	if wantsJSON(cmd) {
@@ -236,6 +217,10 @@ func installFolderTemplate(cmd *cobra.Command, a *engine.App, plan engine.Templa
 		fmt.Fprintf(w, "Installed the %s %s (%s), which it listens to, not trusted.\n", x.Kind, x.Name, x.Path)
 	}
 	switch t.Kind {
+	case templates.KindRoutine:
+		fmt.Fprintf(w, "Installed %s as %q (%s), paused and not trusted.\nTry it: "+product.Command+" run %s --dry-run\n"+
+			"Turn it on (trust it and run it on its schedule): "+product.Command+" routines trust %s --resume\n",
+			t.ID, name, last.Path, name, name)
 	case templates.KindProgram:
 		fmt.Fprintf(w, "Installed %s as the program %q (%s), paused and not trusted.\nTurn it on (trust it and run it on its schedule): "+
 			product.Command+" routines trust %s --resume\n", t.ID, name, last.Path, name)

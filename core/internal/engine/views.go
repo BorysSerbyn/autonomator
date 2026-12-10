@@ -30,13 +30,13 @@ func (a *App) ProgramInfo(p programs.Program) *ProgramInfo {
 	}
 	info.Checksum, _ = programs.Checksum(p.Executable)
 	for _, s := range p.Secrets {
-		_, stored, _ := signin.Stored(a.Plugins.Secrets, InstallationSecret(p.Kind, p.Name, s))
+		_, stored, _ := signin.Stored(a.Plugins.Secrets, installationSecret(p.Kind, p.Name, s))
 		info.Secrets = append(info.Secrets, ProgramSecret{Name: s.Name, Env: s.Env, Stored: stored})
 	}
 	return info
 }
 
-type Facts struct {
+type HookView struct {
 	Readiness   Readiness
 	Entry       runstatus.Routine
 	Permissions []PermissionNeed
@@ -48,8 +48,8 @@ type Facts struct {
 	Batch       bool
 }
 
-func (a *App) Facts(x *Hook, status *runstatus.Status) Facts {
-	f := Facts{Readiness: a.Assess(x), Entry: status.Entry(x.Name()), Permissions: a.Permissions(x), TurnOn: a.NeedsTurnOn(x)}
+func (a *App) HookView(x *Hook, status *runstatus.Status) HookView {
+	f := HookView{Readiness: a.Assess(x), Entry: status.Entry(x.Name()), Permissions: a.Permissions(x), TurnOn: a.NeedsTurnOn(x)}
 	if f.Readiness.ConfigErr == nil && f.Readiness.TrustErr == nil {
 		f.Trusted, f.Untrusted = f.Readiness.Untrusted == "", f.Readiness.Untrusted
 	}
@@ -72,7 +72,7 @@ func (a *App) labeledOn(t *trust.Trigger) *hooks.On {
 	return &on
 }
 
-type StreamFacts struct {
+type StreamView struct {
 	Program     *ProgramInfo
 	Enabled     bool
 	Trusted     bool
@@ -84,12 +84,12 @@ type StreamFacts struct {
 	Permissions []PermissionNeed
 }
 
-func (a *App) StreamFacts(ws []streams.Stream) []StreamFacts {
+func (a *App) StreamViews(ws []streams.Stream) []StreamView {
 	hooksOn, states := a.HooksOn(), a.StreamStates()
-	out := make([]StreamFacts, 0, len(ws))
+	out := make([]StreamView, 0, len(ws))
 	for _, w := range ws {
 		x, on := StreamInstallation(w), hooksOn[w.Name]
-		f := StreamFacts{Program: a.ProgramInfo(w.Program), Hooks: []string{}, Permissions: a.Permissions(x), State: states[w.Name]}
+		f := StreamView{Program: a.ProgramInfo(w.Program), Hooks: []string{}, Permissions: a.Permissions(x), State: states[w.Name]}
 		f.Enabled, _ = a.Enabled(x)
 		if why, err := a.StreamUntrusted(w); err == nil {
 			f.Trusted, f.Untrusted = why == "", why

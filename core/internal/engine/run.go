@@ -35,7 +35,7 @@ func (a *App) lastRun(name string) *runstatus.Run {
 	return s.LastRun(name)
 }
 
-func (a *App) InProgress(name string) bool {
+func (a *App) inProgress(name string) bool {
 	run := a.lastRun(name)
 	return run != nil && (run.Outcome == runstatus.OutcomeRunning || run.Outcome == runstatus.OutcomeQueued)
 }

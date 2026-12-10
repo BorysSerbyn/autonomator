@@ -124,7 +124,7 @@ func newRunsShowCmd() *cobra.Command {
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), e)
 			}
-			engine.WriteRun(cmd.OutOrStdout(), e)
+			e.WriteText(cmd.OutOrStdout())
 			return nil
 		}),
 	}

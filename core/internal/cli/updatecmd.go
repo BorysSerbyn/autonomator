@@ -24,11 +24,33 @@ func newUpdateProgressCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return emit(cmd, p, engine.DescribeProgress(p))
+			return emit(cmd, p, describeProgress(p))
 		}),
 	}
 	jsonFlag(cmd.Flags(), engine.UpdateProgress{})
 	return cmd
+}
+
+func describeProgress(p engine.UpdateProgress) string {
+	switch p.State {
+	case "none":
+		return "No update has run."
+	case "failed":
+		return "The update failed: " + p.Error
+	case "done":
+		return p.Step + "."
+	}
+	text := "Updating"
+	if p.Tag != "" {
+		text += " to " + p.Tag
+	}
+	if p.Step != "" {
+		text += ": " + p.Step
+	}
+	if p.Detail != "" {
+		text += "\n  " + p.Detail
+	}
+	return text
 }
 
 var askable = func() bool { return isTerminal(os.Stdin) }
@@ -37,7 +59,7 @@ func askFirst(cmd *cobra.Command, a *engine.App) (install bool, err error) {
 	if !askable() {
 		return false, errors.New("--ask needs a terminal to ask in")
 	}
-	res, err := a.CheckUpdate(cmd.Context())
+	res, err := a.Update(cmd.Context(), engine.UpdateRequest{Check: true})
 	if err != nil {
 		return false, err
 	}

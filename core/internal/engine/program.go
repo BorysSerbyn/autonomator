@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
@@ -32,6 +32,8 @@ func (p *program) Description() string          { return p.p.Description }
 func (p *program) Source() string               { return p.p.Source }
 func (p *program) Settings() []settings.Setting { return p.p.Settings() }
 func (p *program) Store() *Store                { return programStore }
+
+func (a *App) IsProgram(name string) bool { return programStore.Exists(a.Layout, name) }
 
 func init() {
 	programStore.load = folderLoad(programStore, programs.In, func(Layout) func(programs.Program) Installation {
@@ -74,7 +76,7 @@ func (p *program) problems(*App) []problem.Problem { return nil }
 
 func (p *program) check(_ context.Context, a *App, rd *Readiness) {
 	for _, s := range p.p.Secrets {
-		switch _, stored, err := signin.Stored(a.Plugins.Secrets, InstallationSecret(p.p.Kind, p.p.Name, s)); {
+		switch _, stored, err := signin.Stored(a.Plugins.Secrets, installationSecret(p.p.Kind, p.p.Name, s)); {
 		case err != nil:
 			rd.Problems = append(rd.Problems, problem.Problem{Text: fmt.Sprintf("its secret %s can't be read: %v", s.Name, err)})
 		case !stored:

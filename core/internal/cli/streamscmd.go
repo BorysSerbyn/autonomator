@@ -59,15 +59,15 @@ func streamInfo(a *engine.App, w streams.Stream) StreamInfo {
 }
 
 func streamInfos(a *engine.App, ws []streams.Stream) []StreamInfo {
-	facts := a.StreamFacts(ws)
+	views := a.StreamViews(ws)
 	out := make([]StreamInfo, 0, len(ws))
 	for i, w := range ws {
-		out = append(out, streamInfoOf(w, facts[i]))
+		out = append(out, streamInfoOf(w, views[i]))
 	}
 	return out
 }
 
-func streamInfoOf(w streams.Stream, f engine.StreamFacts) StreamInfo {
+func streamInfoOf(w streams.Stream, f engine.StreamView) StreamInfo {
 	p := f.Program
 	info := StreamInfo{
 		Name: w.Name, Path: w.Path, Description: w.Description, Mode: former.StreamMode(w.Mode), Executable: p.Executable, Checksum: p.Checksum,

@@ -267,28 +267,6 @@ func (a *App) UpdateProgress(now time.Time) (UpdateProgress, error) {
 	return out, err
 }
 
-func DescribeProgress(p UpdateProgress) string {
-	switch p.State {
-	case update.StateNone:
-		return "No update has run."
-	case update.StateFailed:
-		return "The update failed: " + p.Error
-	case update.StateDone:
-		return p.Step + "."
-	}
-	text := "Updating"
-	if p.Tag != "" {
-		text += " to " + p.Tag
-	}
-	if p.Step != "" {
-		text += ": " + p.Step
-	}
-	if p.Detail != "" {
-		text += "\n  " + p.Detail
-	}
-	return text
-}
-
 func DescribeUpdate(r UpdateOutput) string {
 	switch {
 	case r.Latest == "":
@@ -300,22 +278,6 @@ func DescribeUpdate(r UpdateOutput) string {
 	default:
 		return fmt.Sprintf("Up to date (this is %s; latest release %s).", r.Current, r.Latest)
 	}
-}
-
-func (a *App) CheckUpdate(ctx context.Context) (UpdateOutput, error) {
-	plan, err := a.PlanUpdate(ctx)
-	if err != nil {
-		return UpdateOutput{}, err
-	}
-	return planned(plan), nil
-}
-
-func planned(plan UpdatePlan) UpdateOutput {
-	res := UpdateOutput{Current: product.Version, Latest: plan.Tag, UpdateAvailable: update.Newer(product.Version, plan.Tag)}
-	if res.UpdateAvailable {
-		res.Note = plan.Note()
-	}
-	return res
 }
 
 type UpdateRequest struct {
@@ -364,7 +326,10 @@ func (a *App) Update(ctx context.Context, r UpdateRequest) (UpdateOutput, error)
 	}
 	latest = plan.Tag
 	progress.Tag(latest)
-	res := planned(plan)
+	res := UpdateOutput{Current: product.Version, Latest: plan.Tag, UpdateAvailable: update.Newer(product.Version, plan.Tag)}
+	if res.UpdateAvailable {
+		res.Note = plan.Note()
+	}
 	if r.Check {
 		res.InProgress = update.Installing(a.Layout.UpdateLock())
 	}

@@ -196,7 +196,7 @@ func newRoutinesUpdateCmd() *cobra.Command {
 			"a changed executable or description file takes its trust away. How to write one: `" + product.Command + " guide programs`.",
 		Args: cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			if programs.In(a.Layout.Programs()).Exists(args[0]) {
+			if a.IsProgram(args[0]) {
 				return addProgram(cmd, a, args[0], src, true)
 			}
 			source, err := src.read(cmd.InOrStdin())

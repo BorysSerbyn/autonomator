@@ -44,7 +44,7 @@ type Review struct {
 	Known, Trusted bool
 	Changes        []string
 	Approval       trust.Approval
-	read, approved bool
+	read           bool
 }
 
 func (a *App) Review(x Installation) (Review, error) {
@@ -61,7 +61,6 @@ func (a *App) Review(x Installation) (Review, error) {
 	rec, ok := f.Routines[x.Name()]
 	r.Known = ok
 	r.Approval, err = x.approval(a)
-	r.approved = err == nil
 	if err != nil || !ok {
 		return r, err
 	}
@@ -106,7 +105,7 @@ func (a *App) recordTrustedPermissions(f *trust.File) error {
 		if !rec.Unrecorded() {
 			continue
 		}
-		if x, err := a.FindInstallation(name); err == nil {
+		if x, err := a.findInstallation(name); err == nil {
 			if ap, err := x.approval(a); err == nil {
 				current[name] = ap.Permissions
 			}

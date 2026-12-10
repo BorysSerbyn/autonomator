@@ -12,7 +12,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
-	"github.com/BorysSerbyn/autonomator/core/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
@@ -72,7 +71,7 @@ func trustRunnable(cmd *cobra.Command, a *engine.App, x *engine.Hook, yes, check
 		if !wantsJSON(cmd) {
 			fmt.Fprintln(cmd.OutOrStdout(), name+" is already trusted with what it can reach now.")
 		}
-		question = strings.Replace(problem.Capitalize(r.TurnOn), " it ", " "+name+" ", 1)
+		question = strings.Replace(capitalize(r.TurnOn), " it ", " "+name+" ", 1)
 	default:
 		showTrust(cmd, a, x, r)
 		if check {
@@ -112,7 +111,7 @@ func showTrust(cmd *cobra.Command, a *engine.App, x *engine.Hook, r *engine.Trus
 	if wantsJSON(cmd) {
 		return
 	}
-	describeSurface(cmd, out)
+	describeSurface(cmd, out, r.StreamToo)
 	if len(out.SignIns) > 0 {
 		fmt.Fprintf(cmd.OutOrStdout(), "It needs signing in before it works: %s.\n", a.SignInCommands(out.SignIns))
 	}
@@ -139,10 +138,10 @@ func describePermissions(w io.Writer, needs []engine.PermissionNeed) {
 	_ = tw.Flush()
 }
 
-func describeSurface(cmd *cobra.Command, out engine.TrustOutput) {
+func describeSurface(cmd *cobra.Command, out engine.TrustOutput, streamToo bool) {
 	w := cmd.OutOrStdout()
 	if out.Hook {
-		describeHook(w, out)
+		describeHook(w, out, streamToo)
 	}
 	if out.Program != nil {
 		describeProgram(w, out)
@@ -211,7 +210,7 @@ func describeProgram(w io.Writer, out engine.TrustOutput) {
 	}
 }
 
-func describeHook(w io.Writer, out engine.TrustOutput) {
+func describeHook(w io.Writer, out engine.TrustOutput, streamToo bool) {
 	t := out.Trigger
 	on := hooks.On{Stream: t.Stream, Type: t.Type}
 	if out.On != nil {
@@ -226,7 +225,7 @@ func describeHook(w io.Writer, out engine.TrustOutput) {
 		switch {
 		case wt.Trusted:
 			fmt.Fprintf(w, "Its stream %s is trusted.\n", wt.Name)
-		case !wt.Trustable():
+		case !streamToo:
 			fmt.Fprintf(w, "Its stream %s can't be trusted: %s.\n", wt.Name, wt.Untrusted)
 		default:
 			fmt.Fprintf(w, "Its stream %s isn't trusted (%s); trusting the hook trusts it too. It runs:\n", wt.Name, wt.Untrusted)

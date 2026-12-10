@@ -26,7 +26,7 @@ func (a *App) Forget(name string, all bool) error {
 
 func (a *App) secretEnv(kind, name string, secrets []programs.Secret, vars map[string]string) error {
 	for _, s := range secrets {
-		v, stored, err := signin.Stored(a.Plugins.Secrets, InstallationSecret(kind, name, s))
+		v, stored, err := signin.Stored(a.Plugins.Secrets, installationSecret(kind, name, s))
 		switch {
 		case err != nil:
 			return fmt.Errorf("its secret %s can't be read: %w", s.Name, err)
@@ -87,7 +87,7 @@ func (a *App) SignIns() *signin.Set {
 			if secs := x.secrets(); len(secs) > 0 {
 				s := signin.SignIn{Name: x.Name(), Kind: st.Noun}
 				for _, sec := range secs {
-					s.Secrets = append(s.Secrets, InstallationSecret(st.Noun, x.Name(), sec))
+					s.Secrets = append(s.Secrets, installationSecret(st.Noun, x.Name(), sec))
 				}
 				out = append(out, s)
 			}

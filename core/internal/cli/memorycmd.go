@@ -14,13 +14,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
-type scopeFlag struct{ routine string }
-
-func (f *scopeFlag) add(cmd *cobra.Command, verb string) {
-	cmd.Flags().StringVar(&f.routine, "routine", "", verb+" a routine's own memories (default: those every routine gets)")
+func routineFlag(cmd *cobra.Command, routine *string, verb string) {
+	cmd.Flags().StringVar(routine, "routine", "", verb+" a routine's own memories (default: those every routine gets)")
 }
-
-func (f *scopeFlag) scope(a *engine.App) (string, error) { return a.MemoryScope(f.routine) }
 
 func newMemoryCmd() *cobra.Command {
 	cmd := &cobra.Command{
@@ -35,14 +31,14 @@ func newMemoryCmd() *cobra.Command {
 }
 
 func newMemoryListCmd() *cobra.Command {
-	var sf scopeFlag
+	var routine string
 	cmd := &cobra.Command{
 		Use:         "list",
 		Short:       "List memories (all, or one routine's with --routine)",
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			all, err := a.ListMemories(sf.routine)
+			all, err := a.ListMemories(routine)
 			if err != nil {
 				return err
 			}
@@ -56,36 +52,32 @@ func newMemoryListCmd() *cobra.Command {
 			tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 			fmt.Fprintln(tw, "ID\tFOR\tMEMORY")
 			for _, m := range all {
-				fmt.Fprintf(tw, "%s\t%s\t%s\n", m.ID, engine.MemoryScopeName(m.Routine), m.Text)
+				fmt.Fprintf(tw, "%s\t%s\t%s\n", m.ID, memory.ScopeName(m.Routine), m.Text)
 			}
 			return tw.Flush()
 		}),
 	}
-	sf.add(cmd, "list")
+	routineFlag(cmd, &routine, "list")
 	jsonFlag(cmd.Flags(), []memory.Memory{})
 	return cmd
 }
 
 func newMemoryAddCmd() *cobra.Command {
-	var sf scopeFlag
+	var routine string
 	cmd := &cobra.Command{
 		Use:     "add <text>",
 		Short:   "Remember something (for every routine, or one with --routine)",
 		Example: "  " + product.Command + " memory add \"The team's thread is in #eng-updates\" --routine standup",
 		Args:    cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			scope, err := sf.scope(a)
+			m, err := a.AddMemory(routine, args[0])
 			if err != nil {
 				return err
 			}
-			m, err := a.AddMemory(scope, args[0])
-			if err != nil {
-				return err
-			}
-			return emit(cmd, m, fmt.Sprintf("Remembered for %s (%s).", engine.MemoryScopeName(scope), m.ID))
+			return emit(cmd, m, fmt.Sprintf("Remembered for %s (%s).", memory.ScopeName(m.Routine), m.ID))
 		}),
 	}
-	sf.add(cmd, "add to")
+	routineFlag(cmd, &routine, "add to")
 	jsonFlag(cmd.Flags(), memory.Memory{})
 	return cmd
 }
@@ -124,7 +116,7 @@ func newMemoryEditCmd() *cobra.Command {
 }
 
 func newMemoryCompactCmd() *cobra.Command {
-	var sf scopeFlag
+	var routine string
 	var yes bool
 	cmd := &cobra.Command{
 		Use:   "compact",
@@ -134,11 +126,7 @@ func newMemoryCompactCmd() *cobra.Command {
 		Annotations: map[string]string{annNotReadOnly: "memories are mine"},
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			scope, err := sf.scope(a)
-			if err != nil {
-				return err
-			}
-			out, err := a.CompactMemories(cmd.Context(), scope)
+			out, err := a.CompactMemories(cmd.Context(), routine)
 			if err != nil {
 				return err
 			}
@@ -159,14 +147,14 @@ func newMemoryCompactCmd() *cobra.Command {
 					return errors.New("not saved")
 				}
 			}
-			if err := a.Memories().Replace(scope, out.After); err != nil {
+			if err := a.Memories().Replace(routine, out.After); err != nil {
 				return err
 			}
 			out.Applied = true
 			return emit(cmd, out, fmt.Sprintf("Saved: %d memories, from %d.", len(out.After), len(out.Before)))
 		}),
 	}
-	sf.add(cmd, "compact")
+	routineFlag(cmd, &routine, "compact")
 	cmd.Flags().BoolVar(&yes, "yes", false, "save without asking (after reviewing the result)")
 	jsonFlag(cmd.Flags(), engine.CompactOutput{})
 	return cmd
@@ -174,7 +162,7 @@ func newMemoryCompactCmd() *cobra.Command {
 
 func describeCompact(cmd *cobra.Command, out engine.CompactOutput) {
 	w := cmd.OutOrStdout()
-	fmt.Fprintf(w, "Compacting memories for %s: %d → %d\n", engine.MemoryScopeName(out.Routine), len(out.Before), len(out.After))
+	fmt.Fprintf(w, "Compacting memories for %s: %d → %d\n", memory.ScopeName(out.Routine), len(out.Before), len(out.After))
 	for _, b := range out.Before {
 		if !slices.Contains(out.After, b) {
 			fmt.Fprintf(w, "  - %s\n", b)

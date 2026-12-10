@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"cmp"
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/types"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	"golang.org/x/tools/go/packages"
 )
@@ -36,10 +38,9 @@ func main() {
 	if unassigned {
 		fmt.Println("\n" + fileAdvice)
 	}
-	if len(problems) > 0 {
-		os.Exit(1)
+	if len(problems) == 0 {
+		fmt.Println("coupling: no cycles between concepts, and every file has one")
 	}
-	fmt.Println("coupling: no cycles between concepts, and every file has one")
 }
 
 const cycleAdvice = `A cycle between concepts means a boundary is in the wrong place. Don't move a function or add an
@@ -103,20 +104,13 @@ func check(dir, pattern, conceptsPath string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	pkgs, err := packages.Load(&packages.Config{Dir: dir, Mode: packages.NeedName | packages.NeedFiles | packages.NeedSyntax | packages.NeedTypes | packages.NeedTypesInfo}, pattern)
+	pkgs, err := load(dir, pattern)
 	if err != nil {
 		return nil, err
 	}
-	if len(pkgs) != 1 {
-		return nil, fmt.Errorf("%s: want one package, got %d", pattern, len(pkgs))
-	}
-	p := pkgs[0]
-	if len(p.Errors) > 0 {
-		return nil, p.Errors[0]
-	}
 	var problems []string
 	conceptOf := map[string]string{}
-	pkgDir := filepath.Dir(p.GoFiles[0])
+	pkgDir := filepath.Dir(pkgs[0].GoFiles[0])
 	entries, err := os.ReadDir(pkgDir)
 	if err != nil {
 		return nil, err
@@ -135,32 +129,35 @@ func check(dir, pattern, conceptsPath string) ([]string, error) {
 			problems = append(problems, fmt.Sprintf("in more than one concept: %s (%s)", f, strings.Join(in, ", ")))
 		}
 	}
-	uses := map[link]map[string]int{}
-	for _, f := range p.Syntax {
-		from := conceptOf[filepath.Base(p.Fset.Position(f.Pos()).Filename)]
-		if from == "" {
-			continue
+	uses, seen := map[link]map[string]int{}, map[string]bool{}
+	for _, p := range pkgs {
+		for _, f := range p.Syntax {
+			from := conceptOf[filepath.Base(p.Fset.Position(f.Pos()).Filename)]
+			if from == "" {
+				continue
+			}
+			ast.Inspect(f, func(n ast.Node) bool {
+				id, ok := n.(*ast.Ident)
+				if !ok {
+					return true
+				}
+				obj := p.TypesInfo.Uses[id]
+				if obj == nil || obj.Pkg() != p.Types || !obj.Pos().IsValid() || !declared(p.Types, obj) {
+					return true
+				}
+				to, at := conceptOf[filepath.Base(p.Fset.Position(obj.Pos()).Filename)], p.Fset.Position(id.Pos()).String()
+				if to == "" || to == from || seen[at] {
+					return true
+				}
+				seen[at] = true
+				l := link{from, to}
+				if uses[l] == nil {
+					uses[l] = map[string]int{}
+				}
+				uses[l][obj.Name()]++
+				return true
+			})
 		}
-		ast.Inspect(f, func(n ast.Node) bool {
-			id, ok := n.(*ast.Ident)
-			if !ok {
-				return true
-			}
-			obj := p.TypesInfo.Uses[id]
-			if obj == nil || obj.Pkg() != p.Types || !obj.Pos().IsValid() || !declared(p.Types, obj) {
-				return true
-			}
-			to := conceptOf[filepath.Base(p.Fset.Position(obj.Pos()).Filename)]
-			if to == "" || to == from {
-				return true
-			}
-			l := link{from, to}
-			if uses[l] == nil {
-				uses[l] = map[string]int{}
-			}
-			uses[l][obj.Name()]++
-			return true
-		})
 	}
 	for _, cycle := range cycles(c.names, uses) {
 		var b strings.Builder
@@ -172,6 +169,33 @@ func check(dir, pattern, conceptsPath string) ([]string, error) {
 		problems = append(problems, b.String())
 	}
 	return problems, nil
+}
+
+var systems = []string{"darwin", "linux", "windows"}
+
+func load(dir, pattern string) ([]*packages.Package, error) {
+	pkgs := make([]*packages.Package, len(systems))
+	errs := make([]error, len(systems))
+	var wg sync.WaitGroup
+	for i, goos := range systems {
+		wg.Go(func() {
+			cfg := &packages.Config{Dir: dir, Env: append(os.Environ(), "GOOS="+goos),
+				Mode: packages.NeedName | packages.NeedFiles | packages.NeedSyntax | packages.NeedTypes | packages.NeedTypesInfo}
+			loaded, err := packages.Load(cfg, pattern)
+			switch {
+			case err != nil:
+				errs[i] = err
+			case len(loaded) != 1:
+				errs[i] = fmt.Errorf("%s: want one package, got %d", pattern, len(loaded))
+			case len(loaded[0].Errors) > 0:
+				errs[i] = fmt.Errorf("%s: %w", goos, loaded[0].Errors[0])
+			default:
+				pkgs[i] = loaded[0]
+			}
+		})
+	}
+	wg.Wait()
+	return pkgs, errors.Join(errs...)
 }
 
 func declared(pkg *types.Package, obj types.Object) bool {

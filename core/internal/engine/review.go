@@ -44,8 +44,6 @@ type StreamTrust struct {
 	review *StreamReview
 }
 
-func (s *StreamTrust) Trustable() bool { return s.review != nil && s.review.Approval != nil }
-
 type TrustReview struct {
 	Out       TrustOutput
 	TurnOn    string
@@ -64,11 +62,9 @@ func (a *App) ReviewTrust(x *Hook) (*TrustReview, error) {
 	if err != nil {
 		return nil, err
 	}
-	approval := rv.Approval
-	if !rv.approved {
-		if approval, err = a.Approval(x); err != nil {
-			return nil, err
-		}
+	approval, err := a.Approval(x)
+	if err != nil {
+		return nil, err
 	}
 	r := &TrustReview{approval: approval, Out: TrustOutput{Routine: x.Name(), Kind: x.Kind().Written(), Surface: trust.Surface{}.Normalized(),
 		Changes: []string{}, Hook: x.IsHook(), Trigger: approval.Trigger, On: a.labeledOn(approval.Trigger),
@@ -110,7 +106,6 @@ func (a *App) InspectTrust(ctx context.Context, x *Hook, r *TrustReview) {
 
 func (a *App) ApplyTrust(x *Hook, r *TrustReview, resume bool) (string, error) {
 	out, name := &r.Out, x.Name()
-	resuming := resume && r.CanResume
 	var mine *trust.Approval
 	if !out.Trusted {
 		mine = &r.approval
@@ -131,7 +126,7 @@ func (a *App) ApplyTrust(x *Hook, r *TrustReview, resume bool) (string, error) {
 		out.Stream.Trusted, out.Stream.Untrusted = true, ""
 		done = append(done, "Trusted its stream "+out.Stream.Name)
 	}
-	if resuming {
+	if resume {
 		if err := a.SetEnabled(x, true); err != nil {
 			return "", err
 		}

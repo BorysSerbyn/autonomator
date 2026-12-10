@@ -167,8 +167,8 @@ contracts: ## Regenerate contracts/ (CLI reference, output schemas, settings sch
 	cd core && go run ./cmd/gencontracts ../contracts
 
 coupling: ## Check the engine's and the CLI's concepts (concepts.txt in each): no cycles between them, every file in exactly one
-	cd tools/coupling && go run . ../../core ./internal/engine ../../core/internal/engine/concepts.txt; e=$$?; \
-	  go run . ../../core ./internal/cli ../../core/internal/cli/concepts.txt && exit $$e
+	cd tools/coupling && go run . ../../core ./internal/engine ../../core/internal/engine/concepts.txt; \
+	  go run . ../../core ./internal/cli ../../core/internal/cli/concepts.txt
 
 test: test-core test-tray test-windows test-relay test-ui ## Run all tests (RACE= for the Go ones without the race detector)
 
@@ -237,7 +237,7 @@ ci-test-ui:
 ci-lint:
 	@$(TIMED) "lint" '$(MAKE) lint'
 ci-coupling:
-	@$(TIMED) "coupling (reports, never fails)" '$(MAKE) --no-print-directory coupling || echo "coupling: cycles between concepts (guidance, never a failure)"'
+	@$(TIMED) "coupling (reports, never fails)" '$(MAKE) --no-print-directory coupling'
 ci-cross-core:
 	@$(TIMED) "cross-compile: core (linux, windows)" 'cd core && GOOS=linux go build ./... && GOOS=windows go build ./...'
 ci-cross-tray:

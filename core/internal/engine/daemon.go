@@ -350,7 +350,7 @@ func stopWaiting(ctx context.Context, a *App, d *dispatch.Dispatcher) {
 
 func recordSetup(a *App, n *setupNotifier) {
 	now := time.Now()
-	left, read, err := a.writeSetup(now)
+	left, read, err := a.RecordSetup(now)
 	if err != nil {
 		logf("%v", err)
 	}

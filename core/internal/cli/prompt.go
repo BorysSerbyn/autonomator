@@ -52,3 +52,10 @@ func (p *prompt) Pick(q string, choices []string) string {
 		fmt.Fprintf(p.out, "  %d isn't one of them: a number from 1 to %d, or a name\n", n, len(choices))
 	}
 }
+
+func capitalize(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}

@@ -75,7 +75,7 @@ func newHooksListCmd() *cobra.Command {
 }
 
 func hookInfo(cmd *cobra.Command, a *engine.App, status *runstatus.Status, x *engine.Hook) HookInfo {
-	f := factsOf(cmd, a, status, x)
+	f := viewOf(cmd, a, status, x)
 	c := f.Readiness.Config
 	row := HookInfo{Name: x.Name(), Kind: x.Kind().Written(), Path: x.Path(), Description: x.Description(), Permissions: f.Permissions,
 		Trusted: f.Trusted, Untrusted: f.Untrusted, TurnOn: f.TurnOn, Program: f.Program,

@@ -119,18 +119,6 @@ type TemplatePlan struct {
 }
 
 func (a *App) PlanTemplate(id, as string) (TemplatePlan, error) {
-	plan, err := a.planTemplate(id)
-	if err != nil {
-		return TemplatePlan{}, err
-	}
-	plan.Name = cmp.Or(as, plan.Template.Name)
-	if !routines.ValidName(plan.Name) {
-		return TemplatePlan{}, fmt.Errorf("%q can't name a %s: lowercase letters, digits and dashes", plan.Name, plan.Template.Kind)
-	}
-	return plan, nil
-}
-
-func (a *App) planTemplate(id string) (TemplatePlan, error) {
 	dir, err := product.Templates()
 	if err != nil {
 		return TemplatePlan{}, err
@@ -153,23 +141,25 @@ func (a *App) planTemplate(id string) (TemplatePlan, error) {
 		return TemplatePlan{}, fmt.Errorf("%s works only with the %s backend, and llm.backend is %s: switch with `%s settings set llm.backend %s` first",
 			t.ID, strings.Join(t.Backends, " or "), backend.Name(), product.Command, t.Backends[0])
 	}
-	plan := TemplatePlan{Template: t, Params: slices.Clone(t.Params)}
-	if t.Kind != templates.KindHook || streamStore.Exists(a.Layout, t.Stream) {
-		return plan, nil
+	plan := TemplatePlan{Name: cmp.Or(as, t.Name), Template: t, Params: slices.Clone(t.Params)}
+	if t.Kind == templates.KindHook && !streamStore.Exists(a.Layout, t.Stream) {
+		all, err := templates.List(dir)
+		if err != nil {
+			return TemplatePlan{}, err
+		}
+		w, err := templates.StreamOf(all, t)
+		if err != nil {
+			return TemplatePlan{}, fmt.Errorf("%s: %w; add the stream %s first", t.ID, err, t.Stream)
+		}
+		if !w.RunsHere() {
+			return TemplatePlan{}, fmt.Errorf("%s listens to the stream %s, which runs on %s, not %s", t.ID, w.ID, strings.Join(w.Platforms, ", "), routines.Platform())
+		}
+		plan.Stream = &w
+		plan.Params = hookAndStreamParams(t.Params, w.Params)
 	}
-	all, err := templates.List(dir)
-	if err != nil {
-		return TemplatePlan{}, err
+	if !routines.ValidName(plan.Name) {
+		return TemplatePlan{}, fmt.Errorf("%q can't name a %s: lowercase letters, digits and dashes", plan.Name, t.Kind)
 	}
-	w, err := templates.StreamOf(all, t)
-	if err != nil {
-		return TemplatePlan{}, fmt.Errorf("%s: %w; add the stream %s first", t.ID, err, t.Stream)
-	}
-	if !w.RunsHere() {
-		return TemplatePlan{}, fmt.Errorf("%s listens to the stream %s, which runs on %s, not %s", t.ID, w.ID, strings.Join(w.Platforms, ", "), routines.Platform())
-	}
-	plan.Stream = &w
-	plan.Params = hookAndStreamParams(t.Params, w.Params)
 	return plan, nil
 }
 
@@ -179,15 +169,51 @@ type Added struct {
 	Path string `json:"path" desc:"Path is its file in the app's folders."`
 }
 
-func (a *App) InstallRoutineTemplate(plan TemplatePlan, values map[string]string) (path, warning string, err error) {
+func (a *App) InstallTemplate(ctx context.Context, plan TemplatePlan, values map[string]string, log io.Writer) (added []Added, warning string, err error) {
 	t, name := plan.Template, plan.Name
+	if t.Kind == templates.KindRoutine {
+		path, err := a.installRoutine(t, name, values)
+		if err != nil {
+			return nil, "", err
+		}
+		if err := a.RecordInstall(name, t, nil); err != nil {
+			warning = fmt.Sprintf("recording %s's install (so template updates can be offered): %v", name, err)
+		}
+		return []Added{{Kind: t.Kind, Name: name, Path: path}}, warning, nil
+	}
+	if w := plan.Stream; w != nil {
+		one, err := a.installFolder(ctx, *w, w.Name, values, log)
+		if err != nil {
+			return nil, "", fmt.Errorf("installing the stream %s (%s), which %s listens to: %w", w.Name, w.ID, t.ID, err)
+		}
+		added = append(added, one)
+	}
+	one, err := a.installFolder(ctx, t, name, values, log)
+	if err != nil {
+		if plan.Stream != nil {
+			_, _ = streams.In(a.Layout.Streams()).Delete(plan.Stream.Name)
+		}
+		return nil, "", err
+	}
+	if w := plan.Stream; w != nil {
+		if err := a.RecordInstall(w.Name, *w, values); err != nil {
+			logf("templates: recording %s's install: %v", w.Name, err)
+		}
+	}
+	if err := a.RecordInstall(name, t, values); err != nil {
+		logf("templates: recording %s's install: %v", name, err)
+	}
+	return append(added, one), "", nil
+}
+
+func (a *App) installRoutine(t templates.Template, name string, values map[string]string) (string, error) {
 	if err := routines.RequireOutcome(t.Routine); err != nil {
-		return "", "", fmt.Errorf("template %s: %w", t.ID, err)
+		return "", fmt.Errorf("template %s: %w", t.ID, err)
 	}
 	r := t.Routine
 	r.Name = name
-	if _, err = a.DisableNew(name, r.Settings()); err != nil {
-		return "", "", err
+	if _, err := a.DisableNew(name, r.Settings()); err != nil {
+		return "", err
 	}
 	undo := func() { _ = (settings.Store{Path: a.Layout.Config()}).ResetPrefix("routines." + name + ".") }
 	st := settings.Store{Path: a.Layout.Config(), Extra: r.Settings()}
@@ -198,45 +224,14 @@ func (a *App) InstallRoutineTemplate(plan TemplatePlan, values map[string]string
 		}
 		if _, err := st.Set("routines."+name+".params."+p.Name, v); err != nil {
 			undo()
-			return "", "", err
+			return "", err
 		}
 	}
-	if path, err = templates.Copy(t, a.Layout.Routines(), name); err != nil {
-		undo()
-		return "", "", err
-	}
-	if err := a.RecordInstall(name, t, nil); err != nil {
-		warning = fmt.Sprintf("recording %s's install (so template updates can be offered): %v", name, err)
-	}
-	return path, warning, nil
-}
-
-func (a *App) InstallFolderTemplate(ctx context.Context, plan TemplatePlan, values map[string]string, log io.Writer) ([]Added, error) {
-	name := plan.Name
-	var added []Added
-	if w := plan.Stream; w != nil {
-		one, err := a.installFolder(ctx, *w, w.Name, values, log)
-		if err != nil {
-			return nil, fmt.Errorf("installing the stream %s (%s), which %s listens to: %w", w.Name, w.ID, plan.Template.ID, err)
-		}
-		added = append(added, one)
-	}
-	one, err := a.installFolder(ctx, plan.Template, name, values, log)
+	path, err := templates.Copy(t, a.Layout.Routines(), name)
 	if err != nil {
-		if plan.Stream != nil {
-			_, _ = streams.In(a.Layout.Streams()).Delete(plan.Stream.Name)
-		}
-		return nil, err
+		undo()
 	}
-	if w := plan.Stream; w != nil {
-		if err := a.RecordInstall(w.Name, *w, values); err != nil {
-			logf("templates: recording %s's install: %v", w.Name, err)
-		}
-	}
-	if err := a.RecordInstall(name, plan.Template, values); err != nil {
-		logf("templates: recording %s's install: %v", name, err)
-	}
-	return append(added, one), nil
+	return path, err
 }
 
 func (a *App) installFolder(ctx context.Context, t templates.Template, name string, values map[string]string, log io.Writer) (Added, error) {

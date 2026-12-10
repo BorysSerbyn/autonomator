@@ -129,7 +129,7 @@ func newStatusLineCmd() *cobra.Command {
 						return err
 					}
 				}
-				out, err := a.SetStatusLine(install, command)
+				out, err := a.SetStatusLine(command)
 				if err != nil {
 					return err
 				}

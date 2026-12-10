@@ -75,7 +75,7 @@ func upToGap(w notifications.Window) []notifications.Notification {
 	return slices.DeleteFunc(newest, func(n notifications.Notification) bool { return !n.Waiting() })
 }
 
-func (a *App) RemoteNotifications(r string, list []notifications.ListedNotification) []notifications.ListedNotification {
+func (a *App) FromRemote(r string, list []notifications.ListedNotification) []notifications.ListedNotification {
 	list = slices.DeleteFunc(list, func(l notifications.ListedNotification) bool { return notifications.IsSetup(l.Notification) })
 	here := a.shownHere(r)
 	for i := range list {

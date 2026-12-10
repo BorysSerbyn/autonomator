@@ -93,5 +93,5 @@ func refreshStatus(cmd *cobra.Command) {
 	if !ranReadOnly(cmd) {
 		_ = a.Changed(time.Now())
 	}
-	_ = a.RecordSetup(time.Now())
+	_, _, _ = a.RecordSetup(time.Now())
 }
