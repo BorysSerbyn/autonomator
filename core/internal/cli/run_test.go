@@ -76,6 +76,11 @@ func TestSetupSteps(t *testing.T) {
 	}
 }
 
+func TestStopNothingRunning(t *testing.T) {
+	a, _ := enginetest.Fixture(t, map[string]string{"idle": "queue"}, nil)
+	cliFails(t, a.Layout.Config(), "idle isn't running", "stop", "idle")
+}
+
 func TestUsageLimitPlan(t *testing.T) {
 	a, set := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
