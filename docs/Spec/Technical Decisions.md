@@ -1539,3 +1539,20 @@ An occurrence's origin is `event` (the hook's own stream, the clock included), `
 - **All of `apps.go` in setup**: keeping apps open is the daemon's, not setup's; setup only makes steps of them
 - **Keeping `schedule` as an origin**: it would say what the stream is, which the event already says, and every reader would branch on it
 - **The hook owning `Fire` and `Execute`**: running is runs'; a hook that runs itself makes hooks and runs one loop
+
+## Decision: the CLI asks the engine what it knows about items
+The CLI computed things about routines, hooks and streams that the engine also knows: a trust review read `trust.json` and compared approvals itself, rows checksummed programs and read secrets, `stop` decided what counts as running and ran its own wait loop, `routines create` and `update` parsed, checked tools and wrote the file, and refreshing the status after a command copied half of the daemon's setup record. Now each is the engine's, and the CLI parses flags, calls it, asks the person and prints:
+- **review**, a new concept (`review.go`): `ReviewTrust` (built on `App.Review`), `InspectTrust` (the tools check, as it was: no timeout, unknown servers not skipped) and `ApplyTrust`; `TrustOutput` and `StreamTrust` live here under the same contract names. It's a sink: it asks trust, hooks, streams, sign-ins and permissions, and nothing asks it
+- **views**, a new concept (`views.go`): `ProgramInfo` and `ProgramSecret`, and `Facts` and `StreamFacts`, from which the CLI fills its rows; a sink too
+- **runs and gaps**: `RunStatus`, `InProgress`, and `Stop` (the 250ms poll, the one-minute wait and the error texts as they were), beside catch-up, since stopping one is gaps'
+- **setup**: `RecordSetup`, which the daemon's pass shares; its notifier stays the daemon's
+- **hooks**: `AddRoutine` and `CheckHookTools` beside `AddHook` and `AddProgram`, keeping the add-time policy (30s, fail only on a tools error, warn when a server can't be reached)
+- **trust**: its store is private (`trustStore`), so nothing outside the engine reaches `trust.json`; programs and streams read their record (`trustedRecord`) and their secrets (`secretEnv`) one way, and a program whose executable changed names its own trust command, so a program hook says `hooks trust`
+
+The CLI still names other internal packages, but only for vocabulary and contract types (`runstatus.Status`, `hooks.On`, `llm.CheckedTool`, …), never to compute something the engine knows.
+
+### Rejected
+- **Merging the add-time tools check into `Readiness.CheckTools`**: Readiness fails on any error, so `routines create` would fail while a server is down
+- **The trust review in the trust concept**: hooks already ask trust, and the review asks hooks, so it would be a cycle; it's a sink of its own
+- **`AddRoutine` in items, beside `add`**: it needs the routine's work folder (`LLMConfig`, hooks'), and items is below hooks
+- **Using Readiness for the trust review's tools**: it would change `toolsError`'s text
