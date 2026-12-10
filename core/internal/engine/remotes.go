@@ -115,6 +115,15 @@ func (a *App) RemoteRows(list string) []RemoteRows {
 	return out
 }
 
+func (a *App) RemoteNames() []string { return slices.Sorted(maps.Keys(a.Config.Remotes)) }
+
+func (a *App) HasRemote(name string) bool {
+	_, ok := a.Config.Remotes[name]
+	return ok
+}
+
+func (a *App) RemoteCommand(name string) string { return a.Config.Remotes[name].Command }
+
 func (a *App) OnRemote(ctx context.Context, name, command string, args map[string]any) (remote.Response, error) {
 	r, ok := a.Config.Remotes[name]
 	if !ok {
