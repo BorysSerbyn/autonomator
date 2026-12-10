@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"context"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/problem"
@@ -43,4 +45,12 @@ var saveLoginPath = sysenv.SaveLoginShellPath
 
 func AdoptLoginPath(configPath string, resolve bool) error {
 	return sysenv.UseSavedLoginShellPath(LayoutOf(configPath).LoginPath(), resolve)
+}
+
+func (a *App) ConnectMCP(ctx context.Context) (command []string, connected []registry.Connected, err error) {
+	if command, err = llm.MCPServeCommand(); err != nil {
+		return nil, nil, err
+	}
+	connected, err = registry.ConnectMCP(ctx, a.LLMEnv(), command)
+	return command, connected, err
 }
