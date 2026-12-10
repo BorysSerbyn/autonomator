@@ -118,6 +118,40 @@ func (a *App) CatchingUp(name string) bool {
 	return false
 }
 
+const stopWait = time.Minute
+
+func (a *App) Stop(ctx context.Context, name string) (runstatus.Outcome, string, error) {
+	running := func() bool { return a.InProgress(name) }
+	catchUp := !running() && a.CatchingUp(name)
+	if catchUp {
+		running = func() bool { return a.CatchingUp(name) }
+	} else if !running() {
+		return "", "", fmt.Errorf("%s isn't running", name)
+	}
+	if err := a.RequestStop(name, catchUp); err != nil {
+		return "", "", err
+	}
+	deadline := time.Now().Add(stopWait)
+	for running() {
+		if time.Now().After(deadline) {
+			a.CancelStop(name, catchUp)
+			return "", "", errors.New("asked the run to stop, but it hasn't ended; if its process is gone, the scheduler marks it interrupted when it next starts")
+		}
+		select {
+		case <-ctx.Done():
+			return "", "", ctx.Err()
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+	if catchUp {
+		return runstatus.OutcomeStopped, "its catch-up stopped; the gaps it didn't run stay gaps", nil
+	}
+	if run := a.lastRun(name); run != nil {
+		return run.Outcome, run.Reason, nil
+	}
+	return "", "", nil
+}
+
 func (a *App) CheckCatchUp(x *Hook) error {
 	c, err := a.RunConfig(x)
 	if err != nil {

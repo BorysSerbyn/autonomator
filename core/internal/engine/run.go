@@ -26,6 +26,20 @@ type RunOptions struct {
 	Log        io.Writer
 }
 
+func (a *App) RunStatus() (*runstatus.Status, error) {
+	return runstatus.Load(a.Layout.RunStatus())
+}
+
+func (a *App) lastRun(name string) *runstatus.Run {
+	s, _ := a.RunStatus()
+	return s.LastRun(name)
+}
+
+func (a *App) InProgress(name string) bool {
+	run := a.lastRun(name)
+	return run != nil && (run.Outcome == runstatus.OutcomeRunning || run.Outcome == runstatus.OutcomeQueued)
+}
+
 func (a *App) CheckRun(x *Hook, dryRun bool) error {
 	if p := a.NoModel(); p != nil && x.Kind() == KindLLM {
 		return p.Err()

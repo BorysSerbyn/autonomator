@@ -1,9 +1,7 @@
 package cli
 
 import (
-	"errors"
 	"fmt"
-	"time"
 
 	"github.com/spf13/cobra"
 
@@ -16,8 +14,6 @@ type StopOutput struct {
 	Outcome runstatus.Outcome `json:"outcome"`
 	Reason  string            `json:"reason,omitempty"`
 }
-
-const stopWait = time.Minute
 
 func newStopCmd() *cobra.Command {
 	cmd := &cobra.Command{
@@ -41,43 +37,9 @@ func newStopCmd() *cobra.Command {
 }
 
 func stop(cmd *cobra.Command, a *engine.App, name string) (StopOutput, error) {
-	running := func() bool { return inProgress(a, name) }
-	catchUp := !running() && a.CatchingUp(name)
-	if catchUp {
-		running = func() bool { return a.CatchingUp(name) }
-	} else if !running() {
-		return StopOutput{}, fmt.Errorf("%s isn't running", name)
-	}
-	if err := a.RequestStop(name, catchUp); err != nil {
+	outcome, reason, err := a.Stop(cmd.Context(), name)
+	if err != nil {
 		return StopOutput{}, err
 	}
-	deadline := time.Now().Add(stopWait)
-	for running() {
-		if time.Now().After(deadline) {
-			a.CancelStop(name, catchUp)
-			return StopOutput{}, errors.New("asked the run to stop, but it hasn't ended; if its process is gone, the scheduler marks it interrupted when it next starts")
-		}
-		select {
-		case <-cmd.Context().Done():
-			return StopOutput{}, cmd.Context().Err()
-		case <-time.After(250 * time.Millisecond):
-		}
-	}
-	out := StopOutput{Routine: name}
-	if catchUp {
-		out.Outcome, out.Reason = runstatus.OutcomeStopped, "its catch-up stopped; the gaps it didn't run stay gaps"
-	} else if run := lastRun(a, name); run != nil {
-		out.Outcome, out.Reason = run.Outcome, run.Reason
-	}
-	return out, nil
-}
-
-func lastRun(a *engine.App, name string) *runstatus.Run {
-	s, _ := runstatus.Load(a.Layout.RunStatus())
-	return s.LastRun(name)
-}
-
-func inProgress(a *engine.App, name string) bool {
-	run := lastRun(a, name)
-	return run != nil && (run.Outcome == runstatus.OutcomeRunning || run.Outcome == runstatus.OutcomeQueued)
+	return StopOutput{Routine: name, Outcome: outcome, Reason: reason}, nil
 }

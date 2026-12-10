@@ -79,7 +79,7 @@ func newRoutinesCmd() *cobra.Command {
 					return nil, err
 				}
 				warnBroken(cmd, broken)
-				status, err := runstatus.Load(a.Layout.RunStatus())
+				status, err := a.RunStatus()
 				if err != nil {
 					fmt.Fprintf(cmd.ErrOrStderr(), "warning: can't read run status: %v\n", err)
 				}

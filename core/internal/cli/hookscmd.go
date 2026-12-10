@@ -105,7 +105,7 @@ func newHooksListCmd() *cobra.Command {
 					return nil, err
 				}
 				warnBroken(cmd, broken)
-				status, _ := runstatus.Load(a.Layout.RunStatus())
+				status, _ := a.RunStatus()
 				rows := make([]HookInfo, 0, len(all))
 				for _, x := range all {
 					rows = append(rows, hookInfo(cmd, a, status, x))
@@ -181,7 +181,7 @@ func newHooksShowCmd() *cobra.Command {
 				if err != nil {
 					return HookDetail{}, err
 				}
-				status, _ := runstatus.Load(a.Layout.RunStatus())
+				status, _ := a.RunStatus()
 				d := HookDetail{HookInfo: hookInfo(cmd, a, status, x), Source: x.Source(), GapList: gapList(cmd, a, x)}
 				if w, err := a.FindStream(d.On.Stream); err == nil {
 					info := streamInfo(a, w)
