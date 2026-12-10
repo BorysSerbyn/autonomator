@@ -49,10 +49,10 @@ func TestGapsByEachRun(t *testing.T) {
 	due := func(h int) time.Time { return hour.Add(time.Duration(h) * time.Hour) }
 	for _, name := range []string{"timesheet", "login"} {
 		turnOn(t, a, name, "0 * * * *", due(-4).Add(-time.Minute))
-		record(a, occurrence.At(name, occurrence.Scheduled, due(-20)), runstatus.Run{StartedAt: due(-20), Outcome: runstatus.OutcomeFailed})
-		record(a, occurrence.At(name, occurrence.Scheduled, due(-3)), runstatus.Run{StartedAt: due(-3), Outcome: runstatus.OutcomeFailed})
-		record(a, occurrence.At(name, occurrence.Scheduled, due(-2)), runstatus.Run{StartedAt: due(-2), Outcome: runstatus.OutcomeStopped})
-		record(a, occurrence.At(name, occurrence.Scheduled, due(-1)), runstatus.Run{StartedAt: due(-1), Outcome: runstatus.OutcomeSuccess})
+		record(a, occurrence.At(name, occurrence.OnEvent, due(-20)), runstatus.Run{StartedAt: due(-20), Outcome: runstatus.OutcomeFailed})
+		record(a, occurrence.At(name, occurrence.OnEvent, due(-3)), runstatus.Run{StartedAt: due(-3), Outcome: runstatus.OutcomeFailed})
+		record(a, occurrence.At(name, occurrence.OnEvent, due(-2)), runstatus.Run{StartedAt: due(-2), Outcome: runstatus.OutcomeStopped})
+		record(a, occurrence.At(name, occurrence.OnEvent, due(-1)), runstatus.Run{StartedAt: due(-1), Outcome: runstatus.OutcomeSuccess})
 	}
 	if e := entryOf(t, a, "timesheet"); e.Gaps != 3 || !e.OldestGap.At.Equal(due(-4)) || e.OldestGap.Outcome != runstatus.OutcomeMissed ||
 		e.OldestGap.Run != "" || e.Health != runstatus.HealthAttention {

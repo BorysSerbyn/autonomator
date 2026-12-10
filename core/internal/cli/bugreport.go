@@ -256,7 +256,7 @@ func issueBody(c *collected, description string, runs int, logs *LogsOutput) str
 	if runs > 0 {
 		b.WriteString("\n### Latest runs\n\n")
 		for _, r := range c.runs[:runs] {
-			fmt.Fprintf(&b, "- `%s` (%s): %s", r.ID, r.Trigger, r.Outcome)
+			fmt.Fprintf(&b, "- `%s` (%s): %s", r.ID, r.Origin, r.Outcome)
 			if r.Reason != "" {
 				fmt.Fprintf(&b, ": %s", scrub(oneLine(r.Reason, 200)))
 			}
@@ -429,7 +429,7 @@ func (c *collected) about() string {
 	fmt.Fprintf(&b, "exported: %s\n", c.now.Format(time.RFC3339))
 	fmt.Fprintf(&b, "runs: %d (newest first)\n", len(c.runs))
 	for _, r := range c.runs {
-		fmt.Fprintf(&b, "  %s  %s  %s\n", r.ID, r.Trigger, r.Outcome)
+		fmt.Fprintf(&b, "  %s  %s  %s\n", r.ID, r.Origin, r.Outcome)
 	}
 	b.WriteString("\nWhat looks like a token, key or password is replaced with " + llm.Redacted +
 		" and the home folder is written ~. The runs' text and tool results are as they were: read them before sharing.\n")

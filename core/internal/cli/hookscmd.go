@@ -373,7 +373,7 @@ func newHooksFireCmd() *cobra.Command {
 				return err
 			}
 			if detach {
-				if err := a.CheckFire(x, ev, dryRun); err != nil {
+				if err := a.CheckEvent(x, ev, dryRun); err != nil {
 					return err
 				}
 				out.Started = &StartOutput{Routine: x.Name(), DryRun: dryRun, Log: a.Layout.StartLog()}
@@ -381,7 +381,7 @@ func newHooksFireCmd() *cobra.Command {
 					return err
 				}
 			} else {
-				res, err := a.Fire(cmd.Context(), x, ev, engine.RunOptions{DryRun: dryRun, Log: cmd.ErrOrStderr()})
+				res, err := a.RunEvent(cmd.Context(), x, ev, engine.RunOptions{DryRun: dryRun, Log: cmd.ErrOrStderr()})
 				if err != nil {
 					return err
 				}

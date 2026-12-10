@@ -5,37 +5,38 @@ import (
 )
 
 const (
-	Scheduled = "schedule"
-	Manual    = "manual"
-	Backfill  = "backfill"
-	CatchUp   = "catch-up"
-	OnEvent   = "event"
+	OnEvent  = "event"
+	Manual   = "manual"
+	CatchUp  = "catch-up"
+	Backfill = "backfill"
 )
+
+const StoredClock = "schedule"
 
 const MaxBatch = 100
 
-func CatchesUp(trigger string) bool { return trigger == CatchUp || trigger == Backfill }
+func CatchesUp(origin string) bool { return origin == CatchUp || origin == Backfill }
 
 type facts struct {
-	hook    string
-	trigger string
-	events  []Event
+	hook   string
+	origin string
+	events []Event
 }
 
 type Actual struct{ facts }
 
 type Expected struct{ facts }
 
-func At(hook, trigger string, t time.Time) Actual {
-	return Actual{facts{hook: hook, trigger: trigger, events: []Event{Synthetic{At: t}}}}
+func At(hook, origin string, t time.Time) Actual {
+	return Actual{facts{hook: hook, origin: origin, events: []Event{Synthetic{At: t}}}}
 }
 
-func Of(hook, trigger string, evs ...Observed) Actual {
+func Of(hook, origin string, evs ...Observed) Actual {
 	events := make([]Event, 0, len(evs))
 	for _, e := range evs {
 		events = append(events, e)
 	}
-	return Actual{facts{hook: hook, trigger: trigger}.holding(events)}
+	return Actual{facts{hook: hook, origin: origin}.holding(events)}
 }
 
 func (o facts) holding(events []Event) facts {
@@ -52,16 +53,13 @@ func (o facts) last() Event {
 
 func (o facts) Hook() string { return o.hook }
 
-func (o facts) Trigger() string { return o.trigger }
+func (o facts) Origin() string { return o.origin }
+
+func (o facts) Stored() string { return o.last().stored(o.origin) }
 
 func (o facts) Empty() bool { return len(o.events) == 0 }
 
 func (o facts) Len() int { return len(o.events) }
-
-func (o facts) Clocked() bool {
-	_, ok := o.last().(Synthetic)
-	return ok && !o.Empty()
-}
 
 func (o facts) At() time.Time {
 	var at time.Time
@@ -83,7 +81,13 @@ func (o facts) Earliest() time.Time {
 	return at
 }
 
-func (o facts) ID() string { return o.trigger + ":" + o.last().id() }
+func (o facts) ID() string { return o.Stored() + ":" + o.last().id() }
+
+func (o facts) ForText() string { return o.last().forText(o.ID()) }
+
+func (o facts) MissedText(late time.Duration) (log, reason string) {
+	return o.last().missedText(o.ID(), late)
+}
 
 func (o facts) Key() string { return o.last().key() }
 
@@ -97,7 +101,7 @@ func (o facts) Observed() []Observed {
 	return out
 }
 
-func (o facts) CatchesUp() bool { return CatchesUp(o.trigger) }
+func (o facts) CatchesUp() bool { return CatchesUp(o.origin) }
 
 func (o facts) Stale(now time.Time, staleness time.Duration) (late time.Duration, stale bool) {
 	late = now.Sub(o.At())
@@ -105,14 +109,11 @@ func (o facts) Stale(now time.Time, staleness time.Duration) (late time.Duration
 }
 
 func (o facts) Input() map[string]any {
-	return map[string]any{"kind": o.trigger, "id": o.ID(), "at": o.At().Format(time.RFC3339)}
+	return map[string]any{"kind": o.Stored(), "id": o.ID(), "at": o.At().Format(time.RFC3339)}
 }
 
 func (a Actual) With(next Actual) Actual {
-	if a.Clocked() || next.Clocked() {
-		return next
-	}
-	return Of(a.hook, a.trigger, append(a.Observed(), next.Observed()...)...)
+	return Of(a.hook, a.origin, append(a.Observed(), next.Observed()...)...)
 }
 
 func (a Actual) Split(now time.Time, staleness time.Duration) (fresh, stale Actual) {
@@ -127,8 +128,8 @@ func (a Actual) Split(now time.Time, staleness time.Duration) (fresh, stale Actu
 	return fresh, stale
 }
 
-func (e Expected) Act(trigger string) Actual {
+func (e Expected) Act(origin string) Actual {
 	o := e.facts
-	o.trigger = trigger
+	o.origin = origin
 	return Actual{o}
 }

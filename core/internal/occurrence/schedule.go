@@ -41,7 +41,7 @@ func (s Schedule) Next(hook string, after time.Time) (Expected, error) {
 		return Expected{}, err
 	}
 	for t := range future {
-		return expected(hook, Scheduled, t), nil
+		return expected(hook, OnEvent, t), nil
 	}
 	return Expected{}, ErrNoFuture
 }
@@ -53,8 +53,8 @@ func (s Schedule) Latest(hook string, since, to time.Time) (Expected, bool) {
 	return Expected{}, false
 }
 
-func expected(hook, trigger string, t time.Time) Expected {
-	return Expected{At(hook, trigger, t).facts}
+func expected(hook, origin string, t time.Time) Expected {
+	return Expected{At(hook, origin, t).facts}
 }
 
 type Listening struct {
@@ -98,7 +98,7 @@ func (l Listening) Replay(hook string, to time.Time) iter.Seq[Expected] {
 					return
 				}
 			}
-			if !yield(expected(hook, Scheduled, t)) {
+			if !yield(expected(hook, OnEvent, t)) {
 				return
 			}
 		}

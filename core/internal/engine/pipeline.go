@@ -141,20 +141,13 @@ func (p *pipeline) hook(name string) (*App, *Hook, RunConfig, error) {
 }
 
 func paused(a *App, x *Hook, c RunConfig, occ occurrence.Actual) string {
-	if t := occ.Trigger(); t != occurrence.Scheduled && t != occurrence.OnEvent {
+	if occ.Origin() != occurrence.OnEvent {
 		return ""
 	}
 	if !c.Enabled {
 		return "it's paused"
 	}
-	if t := x.trigger.approval(); t != nil {
-		if w, err := a.FindStream(t.Stream); err == nil {
-			if on, err := a.Enabled(StreamItem(w)); err == nil && !on {
-				return "its stream " + t.Stream + " is paused"
-			}
-		}
-	}
-	return ""
+	return x.trigger.stream().paused(a)
 }
 
 func (p *pipeline) run(ctx context.Context, d dispatch.Due) {
@@ -176,7 +169,7 @@ func (p *pipeline) run(ctx context.Context, d dispatch.Due) {
 		return
 	}
 	if ctx.Err() != nil {
-		logf("%s: %s %s", name, notStartedReason, forText(d.Occurrence))
+		logf("%s: %s %s", name, notStartedReason, d.Occurrence.ForText())
 		recordMissed(a, x, d.Occurrence, droppedRun(notStartedReason))
 		return
 	}
@@ -188,7 +181,7 @@ func (p *pipeline) run(ctx context.Context, d dispatch.Due) {
 		fail(errors.New("interrupted before it started (the scheduler stopped while waiting for the computer to wake fully)"))
 		return
 	}
-	logf("%s: running %s", name, forText(occ))
+	logf("%s: running %s", name, occ.ForText())
 	res, err := a.Run(ctx, x, RunOptions{Occurrence: occ, QueuedAt: d.QueuedAt, StaleAfter: occ.At().Add(c.Staleness), Log: logWriter{name}})
 	switch {
 	case errors.Is(err, ErrStopped):
@@ -235,13 +228,6 @@ func (p *pipeline) overflowed(a *App, x *Hook, c RunConfig, occ occurrence.Actua
 	}
 }
 
-func forText(occ occurrence.Actual) string {
-	if occ.Clocked() {
-		return "(due " + occ.At().Format("Mon 15:04") + ")"
-	}
-	return "for " + occ.ID()
-}
-
 func (p *pipeline) pause(a *App, x *Hook, occ occurrence.Actual, n, rate int, why string) {
 	name := x.Name()
 	why = fmt.Sprintf("paused: it was due to run %d times in the last hour, more than %d times its rate "+
@@ -274,19 +260,9 @@ func (p *pipeline) missed(d dispatch.Due, late time.Duration) {
 		}
 		return
 	}
-	log, reason := missedText(occ, late)
+	log, reason := occ.MissedText(late)
 	logf("%s: %s", name, log)
 	recordMissed(a, x, occ, runstatus.Run{StartedAt: occ.At(), Outcome: runstatus.OutcomeMissed, Reason: reason})
-}
-
-func missedText(occ occurrence.Actual, late time.Duration) (log, reason string) {
-	if occ.Clocked() {
-		due := occ.At().Format("Mon 15:04")
-		return fmt.Sprintf("missed its %s occurrence (%s late)", due, late.Round(time.Minute)),
-			fmt.Sprintf("not run at %s (computer asleep or off?); %s late is past the staleness window", due, late.Round(time.Minute))
-	}
-	return fmt.Sprintf("missed %s (%s late)", occ.ID(), late.Round(time.Second)),
-		fmt.Sprintf("not run: it waited for its turn until %s late, past its staleness", late.Round(time.Second))
 }
 
 func droppedRun(reason string) runstatus.Run {
@@ -305,8 +281,8 @@ func (p *pipeline) queued(d dispatch.Due) {
 	if d.QueuedAt == nil {
 		return
 	}
-	s, _ := p.a.subjectFor(nil, d.Hook())
-	logf("%s: queued behind another run %s", d.Hook(), forText(d.Occurrence))
+	s, _ := subjectNamed(p.a.Layout, d.Hook())
+	logf("%s: queued behind another run %s", d.Hook(), d.Occurrence.ForText())
 	writeStatus(p.a, s, forOccurrence(runstatus.Run{StartedAt: *d.QueuedAt, QueuedAt: d.QueuedAt, Outcome: runstatus.OutcomeQueued}, d.Occurrence))
 }
 

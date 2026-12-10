@@ -1,6 +1,7 @@
 package occurrence
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/former"
@@ -10,6 +11,9 @@ type Event interface {
 	at() time.Time
 	id() string
 	key() string
+	stored(origin string) string
+	forText(id string) string
+	missedText(id string, late time.Duration) (log, reason string)
 }
 
 type Observed struct {
@@ -29,6 +33,15 @@ func (e Observed) at() time.Time { return e.At }
 func (e Observed) id() string    { return e.Stream + ":" + e.ID }
 func (e Observed) key() string   { return e.id() }
 
+func (e Observed) stored(origin string) string { return origin }
+
+func (e Observed) forText(id string) string { return "for " + id }
+
+func (e Observed) missedText(id string, late time.Duration) (log, reason string) {
+	return fmt.Sprintf("missed %s (%s late)", id, late.Round(time.Second)),
+		fmt.Sprintf("not run: it waited for its turn until %s late, past its staleness", late.Round(time.Second))
+}
+
 func (e Observed) Map() map[string]any {
 	m := map[string]any{"id": e.ID, "type": e.Type, "at": e.At.Format(time.RFC3339)}
 	if e.Stream != "" {
@@ -45,5 +58,20 @@ type Synthetic struct{ At time.Time }
 func (e Synthetic) at() time.Time { return e.At }
 func (e Synthetic) id() string    { return e.At.Format("2006-01-02T15:04:05") }
 func (e Synthetic) key() string   { return Key(e.At) }
+
+func (e Synthetic) stored(origin string) string {
+	if origin == OnEvent {
+		return StoredClock
+	}
+	return origin
+}
+
+func (e Synthetic) forText(string) string { return "(due " + e.At.Format("Mon 15:04") + ")" }
+
+func (e Synthetic) missedText(_ string, late time.Duration) (log, reason string) {
+	due := e.At.Format("Mon 15:04")
+	return fmt.Sprintf("missed its %s occurrence (%s late)", due, late.Round(time.Minute)),
+		fmt.Sprintf("not run at %s (computer asleep or off?); %s late is past the staleness window", due, late.Round(time.Minute))
+}
 
 func Key(t time.Time) string { return t.UTC().Format(time.RFC3339) }

@@ -17,6 +17,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -190,5 +191,9 @@ func TestAProgramsRun(t *testing.T) {
 	}
 	if _, err := run(t, a, "slow", engine.RunOptions{}); err == nil || !strings.Contains(err.Error(), "timed out after 100ms (routines.slow.timeout)") {
 		t.Fatalf("%v", err)
+	}
+	clocked := engine.RunOptions{DryRun: true, Occurrence: occurrence.At("backup", occurrence.OnEvent, time.Now())}
+	if res, err := run(t, a, "backup", clocked); err != nil || !strings.Contains(res.Program.Output, "trigger schedule") {
+		t.Fatalf("on the clock: %+v %v", res, err)
 	}
 }

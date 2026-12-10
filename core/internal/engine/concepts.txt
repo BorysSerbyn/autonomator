@@ -7,7 +7,8 @@ runs: run.go turn.go
 gaps: gaps.go catchup.go
 trust: trust.go
 permissions: permissions.go
-sign-ins: signin.go apps.go
+sign-ins: signin.go
+apps: apps.go
 setup: setup.go setupnotification.go
 templates: templates.go templateupdates.go namespace.go
 notifications: rednotifications.go runnotifications.go keepnotifications.go

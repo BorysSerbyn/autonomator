@@ -59,7 +59,7 @@ func (c *Clock) Tick(ctx context.Context, hooks []Hook, now time.Time) error {
 			continue
 		}
 		st.handled(h.Name, exp.At())
-		occ := exp.Act(occurrence.Scheduled)
+		occ := exp.Act(occurrence.OnEvent)
 		if late, stale := occ.Stale(now, h.Trigger.Staleness); stale {
 			c.Disp.Missed(h.due(occ), late)
 		} else {
@@ -103,7 +103,7 @@ func (st *state) listen(h Hook, now time.Time) {
 }
 
 func (st *state) lastHandled(hook string) (time.Time, bool) {
-	v, ok := st.Routines[hook][occurrence.Scheduled]
+	v, ok := st.Routines[hook][occurrence.StoredClock]
 	if !ok {
 		return time.Time{}, false
 	}
@@ -115,7 +115,7 @@ func (st *state) handled(hook string, t time.Time) {
 	if st.Routines[hook] == nil {
 		st.Routines[hook] = map[string]string{}
 	}
-	st.Routines[hook][occurrence.Scheduled] = t.Format(time.RFC3339Nano)
+	st.Routines[hook][occurrence.StoredClock] = t.Format(time.RFC3339Nano)
 }
 
 func load(path string) (*state, error) {

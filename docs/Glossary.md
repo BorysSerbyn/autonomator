@@ -5,10 +5,10 @@ The terms the code and the docs use, each defined as the code has it.
 ## What runs
 - **Routine**: a hook on the built-in [[#^clock|clock]]: its trigger is its schedule, its action an LLM prompt (`routines.Routine`) or, for a [[#^program|program]], an executable. ^routine
 - **Program**: a routine whose action runs an executable rather than a model (`programs.Program`, kind `program`). Hooks and streams run programs too (`programs.KindHook`, `programs.KindStream`). ^program
-- **Hook**: a prompt or program run on a stream's events (`hooks.Hook`, `on: {stream: …}`). In the engine, everything that runs is an `engine.Hook`: a file, a [[#^trigger|trigger]] and an [[#^action|action]]; `Hook.IsHook` says whether it's one a stream starts. ^hook
-- **Trigger**: what starts a hook's runs and how its occurrences are taken on (the unexported `trigger` in `engine/trigger.go`): `onSchedule` for the clock, `onEvents` for a stream. Its settings (schedule, staleness, rate, batching) are `occurrence.Trigger`; an occurrence's own trigger is the string saying what started it (`schedule`, `event`, `manual`, `catch-up`, `backfill`). ^trigger
-- **Action**: what a hook runs (the unexported `action` in `engine/hook.go`): an LLM routine's prompt (`llmRoutine`) or a program; its kind is `engine.Kind`, `llm` or `program`. ^action
-- **Run**: one execution of a hook for an [[#^occurrence|occurrence]] (`App.Run`), recorded in run status and history (`history.Entry`) with an outcome: `success`, `failed`, `skipped`, `missed`, `needs-reauth` or `stopped` (`runstatus.Outcome`). ^run
+- **Hook**: a prompt or program run on a stream's events (`hooks.Hook`, `on: {stream: …}`). In the engine, everything that runs is an `engine.Hook`: a [[#^trigger|trigger]] and an [[#^action|action]], enabled or paused, which it hands out; it has no verbs (running it is [[#^run|runs']]). `Hook.IsHook` says whether it's one a stream starts. ^hook
+- **Trigger**: a hook's stream and condition (the unexported `trigger` in `engine/trigger.go`): the [[#^clock|clock]] and a schedule (`onSchedule`), or a [[#^stream|stream]] and an event filter (`onEvents`). It holds its stream as a part (`eventStream`) and asks it about replaying, health, permissions and pausing; it turns an event into an [[#^occurrence|occurrence]], and its condition decides whether waiting occurrences batch or the latest replaces them. Its settings (schedule, staleness, rate, batching) are `occurrence.Trigger`. ^trigger
+- **Action**: what a hook runs, as a definition with no running state (the unexported `action` in `engine/hook.go`): an LLM routine's prompt (`llmRoutine`) or a program; its kind is `engine.Kind`, `llm` or `program`. ^action
+- **Run**: carrying out an [[#^occurrence|occurrence]] with a hook's action (`App.Run`): a sample event goes through the hook's trigger first (`App.RunEvent`, as `hooks fire` does), and running now is `App.Run` with a `manual` occurrence. Runs know what's in progress, stop it (`App.RequestStop`) and record it in run status and history (`history.Entry`) with an outcome: `success`, `failed`, `skipped`, `missed`, `needs-reauth` or `stopped` (`runstatus.Outcome`). ^run
 
 ## Where it comes from
 - **Stream**: a program that prints events, kept in `streams/` and described by `stream.yaml` (`streams.Stream`, package `internal/streams`); `streams.Runner` supervises the installed ones. "Watcher" is its former name. ^stream
@@ -17,6 +17,7 @@ The terms the code and the docs use, each defined as the code has it.
 - **Clock**: the built-in stream (`internal/clock`): `Clock.Tick` turns hooks' schedules into actual occurrences and hands them to the dispatcher, keeping what it handled in `scheduler-state.json`. ^clock
 - **Event**: something a stream emitted (`occurrence.Event`): **observed** (`occurrence.Observed`, printed by an installed stream, with an ID, type, time and data) or **synthetic** (`occurrence.Synthetic`, a time the clock computed, so it can be computed again). ^event
 - **Occurrence**: a hook's batch of events, identified by its latest one (`internal/occurrence`): **actual** (`occurrence.Actual`, handed to the dispatcher, then run or recorded) or **expected** (`occurrence.Expected`, enumerated for next runs, gaps, backfill and catch-up). ^occurrence
+- **Origin**: how an occurrence came (`Actual.Origin`): `event` (the hook's own stream, the clock included), `manual` (run now, or a sample event from `hooks fire`), `catch-up` or `backfill`. An event from the clock is stored as `schedule` (`Actual.Stored`: occurrence IDs, history, run status, `PA_TRIGGER` and the `trigger` input), under the key `trigger` for historical reasons. ^origin
 
 ## When it runs
 - **Pipeline**: the daemon's path from the clock and the streams to the dispatcher (`engine/pipeline.go`, type `pipeline`): it offers each event to the hooks listening on its stream, admits it (staleness, rate, the loop pause) and records what's missed. ^pipeline
@@ -24,8 +25,8 @@ The terms the code and the docs use, each defined as the code has it.
 - **Staleness**: how late an occurrence may still run (`occurrence.Trigger.Staleness`): for a routine, after its scheduled time; for a hook, after its event's time. ^staleness
 - **Missed**: the outcome of an occurrence taken on and not run (`runstatus.OutcomeMissed`), recorded once: it went stale, was over the rate, had too many waiting, or the daemon stopped before its turn. ^missed
 - **Gap**: an occurrence of a hook whose runs stand alone (`each-run: stands-alone`), within its `catch-up-window`, with no successful run and not dismissed (`runstatus.Gap`). ^gap
-- **Catch-up**: running a hook's gaps, oldest first, each as of its own occurrence (`App.CatchUp`, trigger `catch-up`). ^catch-up
-- **Backfill**: occurrences added for times a routine never had, before it existed or off its schedule (`engine.Backfill`, trigger `backfill`); they're gaps until each succeeds or is dismissed. ^backfill
+- **Catch-up**: running a hook's gaps, oldest first, each as of its own occurrence (`App.CatchUp`, origin `catch-up`). ^catch-up
+- **Backfill**: occurrences added for times a routine never had, before it existed or off its schedule (`engine.Backfill`, origin `backfill`); they're gaps until each succeeds or is dismissed. ^backfill
 
 ## Whether it may run
 - **Trust**: my approval of an item, recorded in `trust.json` (`trust.Approval`): what it can reach (servers, tools, folder), its program, its trigger, its stream and its permissions. An item changed since is untrusted until I trust it again. ^trust

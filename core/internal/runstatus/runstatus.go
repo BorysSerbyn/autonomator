@@ -49,7 +49,7 @@ func GapCount(n int) string {
 type Gap struct {
 	Occurrence string    `json:"occurrence" desc:"Occurrence identifies it: a routine's time (RFC 3339), a hook's event\n(<stream>:<event ID>)."`
 	At         time.Time `json:"at" desc:"At is when it was due: its time, or the event's."`
-	Trigger    string    `json:"trigger" jsonschema:"enum=schedule,enum=backfill,enum=event" desc:"Trigger is where it comes from: schedule, backfill, or (a hook's)\nevent."`
+	Origin     string    `json:"trigger" jsonschema:"enum=schedule,enum=backfill,enum=event" desc:"Trigger is where it comes from: schedule, backfill, or (a hook's)\nevent."`
 	Outcome    Outcome   `json:"outcome,omitempty" jsonschema:"enum=missed,enum=failed,enum=needs-reauth,enum=skipped,enum=stopped" desc:"Outcome and Reason are its latest record's; with none, missed \"not\nrun\" (on its schedule) or no outcome, \"not run yet\" (backfilled)."`
 	Reason     string    `json:"reason,omitempty"`
 	Run        string    `json:"run,omitempty" desc:"Run is that record's history ID."`
@@ -152,7 +152,7 @@ type Routine struct {
 }
 
 type Run struct {
-	Trigger    string     `json:"trigger,omitempty" desc:"Trigger is what started the run: \"schedule\", \"manual\", \"backfill\" (a\nroutine's catch-up, as of its occurrence's time) or (a hook's) \"event\" (empty in records from before triggers were\nrecorded)."`
+	Origin     string     `json:"trigger,omitempty" desc:"Trigger is what started the run: \"schedule\", \"manual\", \"backfill\" (a\nroutine's catch-up, as of its occurrence's time) or (a hook's) \"event\" (empty in records from before triggers were\nrecorded)."`
 	For        *time.Time `json:"for,omitempty" desc:"For is the time the run is for (the time on its schedule, the backfilled day)."`
 	ID         string     "json:\"id,omitempty\" desc:\"ID is the run's history ID (as `runs show` takes).\""
 	SessionID  string     `json:"sessionId,omitempty" desc:"SessionID is the run's saved agent CLI session (routines with\nsession: save): set when the run starts if the app picks its ID, when\nit ends if the CLI does (Backend says which CLI resumes it)."`

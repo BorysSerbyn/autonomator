@@ -38,7 +38,7 @@ func TestAnObservedBatch(t *testing.T) {
 }
 
 func TestNext(t *testing.T) {
-	if o, err := Schedule("20 9 * * 1-5").Next("s", at(t, "2026-11-20 10:00")); err != nil || o.At().Format("Mon 15:04") != "Mon 09:20" || o.Trigger() != Scheduled {
+	if o, err := Schedule("20 9 * * 1-5").Next("s", at(t, "2026-11-20 10:00")); err != nil || o.At().Format("Mon 15:04") != "Mon 09:20" || o.Origin() != OnEvent {
 		t.Fatalf("Next = %+v %v", o, err)
 	}
 	if _, err := Schedule("nope").Next("s", time.Now()); err == nil || errors.Is(err, ErrNoFuture) {
@@ -61,7 +61,7 @@ func TestReplay(t *testing.T) {
 	}
 	var got []string
 	for o := range l.Replay("sheet", at(t, "2026-11-21 10:00")) {
-		got = append(got, o.Trigger()+" "+o.At().Format("Jan 2 15:04"))
+		got = append(got, o.Stored()+" "+o.At().Format("Jan 2 15:04"))
 	}
 	want := []string{"schedule Nov 21 09:00", "schedule Nov 20 09:00", "schedule Nov 19 09:00", "schedule Nov 16 09:00", "backfill Nov 1 12:00"}
 	if !slices.Equal(got, want) {

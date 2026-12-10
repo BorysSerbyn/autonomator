@@ -3,12 +3,10 @@ package engine
 import (
 	"cmp"
 	"context"
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
@@ -56,7 +54,7 @@ const notStartedReason = "not run: the scheduler stopped, or the run was cancell
 func (a *App) Run(ctx context.Context, x *Hook, o RunOptions) (*RunResult, error) {
 	called := time.Now()
 	occ := o.Occurrence
-	if occ.Trigger() == "" {
+	if occ.Origin() == "" {
 		occ = occurrence.At(x.Name(), occurrence.Manual, called)
 	}
 	cfg, cfgErr := a.RunConfig(x)
@@ -122,7 +120,7 @@ func (a *App) Run(ctx context.Context, x *Hook, o RunOptions) (*RunResult, error
 	r.record(running)
 	runCtx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
-	res, err := x.run(runCtx, a, runContext{
+	res, err := carryOut(runCtx, a, x, runContext{
 		occ: occ, started: started, dryRun: o.DryRun, log: o.Log, cfg: cfg, id: id,
 		note: func(change func(*runstatus.Run)) {
 			change(&r.live)
@@ -133,6 +131,31 @@ func (a *App) Run(ctx context.Context, x *Hook, o RunOptions) (*RunResult, error
 		err = fmt.Errorf("timed out after %s (routines.%s.timeout): %w", settings.DurationText(cfg.Timeout), x.Name(), err)
 	}
 	return res, r.ended(ctx, started, res, err)
+}
+
+func carryOut(ctx context.Context, a *App, x *Hook, rc runContext) (*RunResult, error) {
+	evs, err := x.trigger.events(rc.occ)
+	if err != nil {
+		return &RunResult{Kind: x.Kind()}, err
+	}
+	rc.events, rc.subject = evs, x.subject()
+	return x.action.run(ctx, a, rc)
+}
+
+func (a *App) RunEvent(ctx context.Context, x *Hook, ev occurrence.Observed, o RunOptions) (*RunResult, error) {
+	occ, err := x.trigger.sample(a, x.Name(), ev)
+	if err != nil {
+		return nil, err
+	}
+	o.Occurrence = occ
+	return a.Run(ctx, x, o)
+}
+
+func (a *App) CheckEvent(x *Hook, ev occurrence.Observed, dryRun bool) error {
+	if _, err := x.trigger.sample(a, x.Name(), ev); err != nil {
+		return err
+	}
+	return a.CheckRun(x, dryRun)
 }
 
 type runRecord struct {
@@ -178,10 +201,8 @@ func (r *runRecord) ended(ctx context.Context, started time.Time, res *RunResult
 	return err
 }
 
-var slept = sysenv.Slept
-
 func forOccurrence(run runstatus.Run, o occurrence.Actual) runstatus.Run {
-	run.Trigger = o.Trigger()
+	run.Origin = o.Stored()
 	if at := o.At(); !at.IsZero() {
 		run.For = &at
 	}
@@ -198,12 +219,12 @@ func recordRun(a *App, x *Hook, occ occurrence.Actual, run runstatus.Run, res *R
 }
 
 type ranFor struct {
-	trigger, id, key string
-	events           []occurrence.Observed
+	origin, id, key string
+	events          []occurrence.Observed
 }
 
 func saveRun(a *App, s subject, occ occurrence.Actual, run runstatus.Run, res *RunResult, status bool) {
-	writeRun(a, s, ranFor{occ.Trigger(), occ.ID(), occ.Key(), occ.Observed()}, forOccurrence(run, occ), res, status)
+	writeRun(a, s, ranFor{occ.Stored(), occ.ID(), occ.Key(), occ.Observed()}, forOccurrence(run, occ), res, status)
 }
 
 func writeRun(a *App, s subject, f ranFor, run runstatus.Run, res *RunResult, status bool) {
@@ -215,7 +236,7 @@ func writeRun(a *App, s subject, f ranFor, run runstatus.Run, res *RunResult, st
 		writeStatus(a, s, run)
 	}
 	e := history.Entry{
-		ID: run.ID, Routine: s.name, Kind: s.kind.Written(), Trigger: f.trigger, TriggerID: f.id, For: run.For,
+		ID: run.ID, Routine: s.name, Kind: s.kind.Written(), Origin: f.origin, OccurrenceID: f.id, For: run.For,
 		SessionID: run.SessionID, Folder: run.Folder, StartedAt: run.StartedAt, FinishedAt: run.FinishedAt,
 		Outcome: run.Outcome, Reason: run.Reason, Hook: s.hook, Events: f.events,
 		Occurrence: f.key,
@@ -257,26 +278,11 @@ func runOutcome(started, finished time.Time, res *RunResult, runErr error) runst
 	return run
 }
 
-type subject struct {
-	name string
-	kind Kind
-	hook bool
-}
-
-func subjectOf(s *Store, name string, kind Kind) subject {
-	return subject{name: name, kind: kind, hook: hookGroup(s.Group)}
-}
-
 func (a *App) subjectFor(x *Hook, name string) (subject, bool) {
 	if x != nil {
 		return x.subject(), true
 	}
-	for _, s := range stores {
-		if name != "" && slices.Contains(runGroups, s.Group) && s.Exists(a.Layout, name) {
-			return subjectOf(s, name, s.kindAt(a.Layout, name)), true
-		}
-	}
-	return subject{name: name, kind: KindLLM}, false
+	return subjectNamed(a.Layout, name)
 }
 
 func writeStatus(a *App, s subject, run runstatus.Run) {
@@ -289,31 +295,12 @@ func writeStatus(a *App, s subject, run runstatus.Run) {
 	}
 }
 
-func withParams(inputs, params map[string]any) map[string]any {
-	out := make(map[string]any, len(inputs)+len(params))
-	for k, v := range inputs {
-		out[k] = v
-	}
-	for k, v := range params {
-		out[k] = v
-	}
-	return out
-}
-
-func newSessionID() string {
-	var b [16]byte
-	_, _ = rand.Read(b[:])
-	b[6] = b[6]&0x0f | 0x40
-	b[8] = b[8]&0x3f | 0x80
-	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
-}
-
 func overBudget(ctx context.Context, a *App, occ occurrence.Actual, log io.Writer, now time.Time) (string, error) {
 	r, err := a.Usage(ctx, now)
 	if err != nil || !r.Over {
 		return "", err
 	}
-	if occ.Trigger() == occurrence.Scheduled || occ.Trigger() == occurrence.OnEvent {
+	if occ.Origin() == occurrence.OnEvent {
 		return r.Reason, nil
 	}
 	if log != nil {
