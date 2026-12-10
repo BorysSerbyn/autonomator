@@ -377,7 +377,7 @@ func qualify(o origin, v any) {
 		}
 	case **history.Entry:
 		qualify(o, *v)
-	case *ClickOutput:
+	case *engine.ClickOutput:
 		o.of(&v.Notification)
 		o.of(&v.Routine)
 		o.of(&v.Run)
