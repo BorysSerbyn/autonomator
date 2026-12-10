@@ -1,5 +1,5 @@
 app: app.go layout.go kind.go backend.go usage.go logf.go
-items: item.go add.go
+items: item.go add.go settingsfile.go
 hooks: hook.go runconfig.go trigger.go llm.go program.go readiness.go
 streams: stream.go
 daemon: daemon.go wake.go pipeline.go daemonpermissions.go

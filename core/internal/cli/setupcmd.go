@@ -120,7 +120,7 @@ func setupBackend(cmd *cobra.Command, a *engine.App, p *prompt, self func(...str
 		return err
 	}
 	fmt.Fprintln(w, "  Now: "+b.Status())
-	chosen, err := backendChosen(a)
+	chosen, err := a.BackendChosen()
 	switch {
 	case err != nil:
 		return err
@@ -144,7 +144,7 @@ func setupBackend(cmd *cobra.Command, a *engine.App, p *prompt, self func(...str
 		if choice == "" || choice == b.Name && chosen {
 			break
 		}
-		if _, err := (settings.Store{Path: a.Layout.Config()}).Set("llm.backend", choice); err != nil {
+		if _, err := a.SetSetting("llm.backend", choice); err != nil {
 			fmt.Fprintf(w, "  %q isn't one of them: a number from 1 to %d, or a name\n", choice, len(def.Enum))
 			continue
 		}
@@ -175,14 +175,8 @@ func setupBackend(cmd *cobra.Command, a *engine.App, p *prompt, self func(...str
 	return nil
 }
 
-func backendChosen(a *engine.App) (bool, error) {
-	st, err := (settings.Store{Path: a.Layout.Config()}).Get("llm.backend")
-	return err == nil && !st.IsDefault, err
-}
-
 func setupAPI(ctx context.Context, a *engine.App, p *prompt, self func(...string)) error {
 	w := p.out
-	store := settings.Store{Path: a.Layout.Config()}
 	vals, err := a.Settings()
 	if err != nil {
 		return err
@@ -197,7 +191,7 @@ func setupAPI(ctx context.Context, a *engine.App, p *prompt, self func(...string
 			fmt.Fprintf(w, "  %q isn't an http(s) URL, e.g. %s\n", answer, settings.OllamaURL)
 			continue
 		}
-		if _, err := store.Set(api.URLSetting, answer); err != nil {
+		if _, err := a.SetSetting(api.URLSetting, answer); err != nil {
 			return err
 		}
 		url = answer
@@ -246,7 +240,7 @@ func setupAPI(ctx context.Context, a *engine.App, p *prompt, self func(...string
 		model = p.Ask(byName)
 	}
 	if model != "" {
-		if _, err := store.Set(api.ModelSetting, model); err != nil {
+		if _, err := a.SetSetting(api.ModelSetting, model); err != nil {
 			return err
 		}
 	}

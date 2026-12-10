@@ -457,7 +457,7 @@ func (a *App) setEnabled(s *Store, name string, defs []settings.Setting, on bool
 	return err
 }
 
-func (l Layout) SettingsStore() (st settings.Store, skipped []Broken, err error) {
+func (l Layout) settingsStore() (st settings.Store, skipped []Broken, err error) {
 	_ = l.MoveFormerPaths()
 	st = settings.Store{Path: l.Config()}
 	for _, s := range settingsOrder {
