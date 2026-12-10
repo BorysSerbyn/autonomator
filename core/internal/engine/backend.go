@@ -40,3 +40,7 @@ func problemOf(p *llm.Problem) *problem.Problem {
 }
 
 var saveLoginPath = sysenv.SaveLoginShellPath
+
+func AdoptLoginPath(configPath string, resolve bool) error {
+	return sysenv.UseSavedLoginShellPath(LayoutOf(configPath).LoginPath(), resolve)
+}

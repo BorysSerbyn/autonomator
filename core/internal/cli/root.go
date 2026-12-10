@@ -15,7 +15,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
@@ -81,7 +80,7 @@ func adoptLoginPath(cmd *cobra.Command) {
 		return
 	}
 	interactive := isTerminal(os.Stdin)
-	if err := sysenv.UseSavedLoginShellPath(engine.LayoutOf(path).LoginPath(), !interactive); err != nil && interactive {
+	if err := engine.AdoptLoginPath(path, !interactive); err != nil && interactive {
 		fmt.Fprintln(os.Stderr, "warning: login shell PATH:", err)
 	}
 }
