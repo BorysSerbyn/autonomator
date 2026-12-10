@@ -47,7 +47,7 @@ func TestProgramCommands(t *testing.T) {
 	}
 	cliFails(t, cfg, "backup is a program", "settings", "set", "routines.backup.effort", "high")
 	cliFails(t, cfg, "not trusted", "run", "backup", "--dry-run")
-	if review := cliJSON[TrustOutput](t, cfg, "routines", "trust", "backup", "--check"); review.Program == nil || review.Program.Checksum == "" {
+	if review := cliJSON[engine.TrustOutput](t, cfg, "routines", "trust", "backup", "--check"); review.Program == nil || review.Program.Checksum == "" {
 		t.Fatalf("%+v", review)
 	}
 	cliSays(t, cfg, "Resumed backup", "routines", "trust", "backup", "--yes", "--resume")

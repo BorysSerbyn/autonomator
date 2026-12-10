@@ -236,7 +236,7 @@ func (a *App) TrustWith(name string, approval *trust.Approval, stream *StreamRev
 	if len(approve) == 0 {
 		return nil
 	}
-	return a.TrustStore().Trust(approve, time.Now())
+	return a.trustStore().Trust(approve, time.Now())
 }
 
 func (a *App) StreamStates() map[string]*streams.StreamState {

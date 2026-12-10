@@ -14,5 +14,6 @@ templates: templates.go templateupdates.go namespace.go
 notifications: rednotifications.go runnotifications.go keepnotifications.go
 remotes: remotes.go remotesync.go remotenotifications.go
 update: update.go autoupdate.go updatedetach_*.go
+review: review.go
 views: views.go
 wiring: wiring.go

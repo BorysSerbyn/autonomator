@@ -8,51 +8,14 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/former"
-
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
-	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
-
-type TrustOutput struct {
-	Routine     string                  `json:"routine"`
-	Kind        string                  `json:"kind,omitempty" jsonschema:"enum=llm,enum=program" desc:"Kind is program for a program; absent for an LLM routine (llm)."`
-	Surface     trust.Surface           `json:"surface"`
-	Program     *engine.ProgramInfo     `json:"program,omitempty" desc:"Program is what trusting a program approves: the executable that\nruns (by checksum, with its description file), what it declares."`
-	Tools       []llm.CheckedTool       `json:"tools,omitempty" desc:"Tools are its allowlisted tools with the server offering each and\nwhether it's read-only (absent when its servers couldn't be reached)."`
-	ToolsError  string                  `json:"toolsError,omitempty" desc:"ToolsError says why its tools couldn't be checked (e.g. a server needs\na sign-in)."`
-	Changes     []string                `json:"changes" desc:"Changes since it was last trusted (empty for a first trust)."`
-	Trusted     bool                    `json:"trusted"`
-	Resumed     bool                    `json:"resumed,omitempty" desc:"Resumed is true when --resume turned its schedule on (it was paused),\nor turned a hook on."`
-	Hook        bool                    `json:"hook,omitempty" desc:"Hook is true for a hook: Kind is its action's, and Trigger is what it\nacts on, which trusting it covers too."`
-	Trigger     *trust.Trigger          `json:"trigger,omitempty"`
-	On          *hooks.On               "json:\"on,omitempty\" desc:\"On is a hook's trigger as `hooks list` gives it: with its type's\\nlabel, as its stream declares it.\""
-	Stream      *StreamTrust            `json:"stream,omitempty" desc:"Stream is the hook's stream: trusting the hook (--yes) trusts it\ntoo when it isn't trusted, so its review is part of the hook's."`
-	Warnings    []string                `json:"warnings,omitempty" desc:"Warnings are what to weigh before trusting it: an LLM hook with\nwrite tools acts on outside event data."`
-	SignIns     []engine.SignInNeed     "json:\"signIns,omitempty\" desc:\"SignIns are the sign-ins it still needs before it works (`auth login\\n<name> --kind <kind>`): its servers', its own secrets' (a program's, a\\nhook's), and its stream's. Trusting doesn't wait for them.\""
-	Permissions []engine.PermissionNeed "json:\"permissions,omitempty\" desc:\"Permissions are what the OS must allow it before it works: an LLM\\nroutine's plugins', a program's own, a hook's action's and its\\nstream's, each with what declares it and what the scheduler last\\nfound (`permissions request <permission>` asks for one). Trusting\\ncovers them (one added later needs a new review) and doesn't wait for\\nthem; while one isn't granted it doesn't run.\""
-}
-
-type StreamTrust struct {
-	Name        string               `json:"name"`
-	Trusted     bool                 `json:"trusted"`
-	Untrusted   string               `json:"untrusted,omitempty" desc:"Untrusted says why not (no such stream, not trusted yet, changed)."`
-	Description string               `json:"description,omitempty" desc:"Description, Mode and Program are what it is and runs (absent when\nthere's no such stream): its executable by checksum, its arguments\nand secrets, each stored or not."`
-	Mode        former.StreamMode    `json:"mode,omitempty" jsonschema:"enum=poll,enum=live"`
-	Program     *engine.ProgramInfo  `json:"program,omitempty"`
-	Events      []engine.StreamEvent `json:"events,omitempty" desc:"Events are the events it declares it prints, which trusting it\ncovers (absent: it declares none, and may print any type)."`
-	Changes     []string             `json:"changes,omitempty" desc:"Changes since it was last trusted (empty for a first trust)."`
-
-	review *engine.StreamReview
-}
 
 func newRoutinesTrustCmd() *cobra.Command {
 	var yes, check, resume bool
@@ -85,42 +48,34 @@ func newRoutinesTrustCmd() *cobra.Command {
 	cmd.MarkFlagsMutuallyExclusive("check", "yes")
 	cmd.MarkFlagsMutuallyExclusive("check", "resume")
 	cmd.Annotations = map[string]string{annReadOnlyWith: "check"}
-	jsonFlag(cmd.Flags(), TrustOutput{})
+	jsonFlag(cmd.Flags(), engine.TrustOutput{})
 	return cmd
 }
 
-type trustReview struct {
-	out          TrustOutput
-	approval     trust.Approval
-	trustStream  bool
-	canResume    bool
-	turnOn, done string
-}
-
 func trustRunnable(cmd *cobra.Command, a *engine.App, x *engine.Hook, yes, check, resume bool) error {
-	r, err := reviewTrust(a, x)
+	r, err := a.ReviewTrust(x)
 	if err != nil {
 		return err
 	}
-	name, out := x.Name(), &r.out
-	resuming := resume && r.canResume
+	name, out := x.Name(), &r.Out
+	resuming := resume && r.CanResume
 	question := "Trust " + name + " to run for real with this"
-	if r.trustStream {
+	if r.StreamToo {
 		question = "Trust " + name + " and its stream " + out.Stream.Name + " to run for real with this"
 	}
 	if resuming {
-		question += ", and " + r.turnOn
+		question += ", and " + r.TurnOn
 	}
 	switch {
-	case out.Trusted && !check && !resuming && !r.trustStream:
+	case out.Trusted && !check && !resuming && !r.StreamToo:
 		return emit(cmd, *out, name+" is already trusted with what it can reach now.")
-	case out.Trusted && !check && !r.trustStream:
+	case out.Trusted && !check && !r.StreamToo:
 		if !wantsJSON(cmd) {
 			fmt.Fprintln(cmd.OutOrStdout(), name+" is already trusted with what it can reach now.")
 		}
-		question = strings.Replace(problem.Capitalize(r.turnOn), " it ", " "+name+" ", 1)
+		question = strings.Replace(problem.Capitalize(r.TurnOn), " it ", " "+name+" ", 1)
 	default:
-		r.show(cmd, a, x)
+		showTrust(cmd, a, x, r)
 		if check {
 			note := "\nNothing trusted (--check only reviews)."
 			if out.Trusted {
@@ -133,7 +88,7 @@ func trustRunnable(cmd *cobra.Command, a *engine.App, x *engine.Hook, yes, check
 	if err := confirmTrust(cmd, yes, question+"?"); err != nil {
 		return err
 	}
-	done, err := r.apply(a, x, resuming)
+	done, err := a.ApplyTrust(x, r, resuming)
 	if err != nil {
 		return err
 	}
@@ -152,104 +107,17 @@ func confirmTrust(cmd *cobra.Command, yes bool, question string) error {
 	return nil
 }
 
-func reviewTrust(a *engine.App, x *engine.Hook) (*trustReview, error) {
-	c, err := a.RunConfig(x)
-	if err != nil {
-		return nil, err
-	}
-	f, _, err := a.TrustStore().Load()
-	if err != nil {
-		return nil, err
-	}
-	approval, err := a.Approval(x)
-	if err != nil {
-		return nil, err
-	}
-	r := &trustReview{approval: approval, out: TrustOutput{Routine: x.Name(), Kind: x.Kind().Written(), Surface: trust.Surface{}.Normalized(),
-		Changes: []string{}, Hook: x.IsHook(), Trigger: approval.Trigger, On: onOf(a, approval.Trigger),
-		SignIns: a.SignInsNeeded(x), Permissions: a.Permissions(x)}}
-	out := &r.out
-	if t := approval.Trigger; t != nil {
-		out.Stream = hookStream(a, t.Stream)
-		r.trustStream = !out.Stream.Trusted && out.Stream.review.Approval != nil
-	}
-	if approval.Surface != nil {
-		out.Surface = approval.Surface.Normalized()
-	}
-	if rec, ok := f.Routines[x.Name()]; ok {
-		out.Changes = append(out.Changes, rec.ChangesTo(approval)...)
-		out.Trusted = rec.Approves(approval)
-	}
-	t := a.TurnOn(x, c)
-	r.canResume, r.turnOn, r.done = t.Resumes, t.Ask, t.Done
-	return r, nil
-}
-
-func (r *trustReview) show(cmd *cobra.Command, a *engine.App, x *engine.Hook) {
-	out := &r.out
-	var toolsErr error
-	if p := x.Prompt(); p != nil {
-		rc, _ := a.LLMConfig(*p)
-		out.Tools, toolsErr = llm.CheckTools(cmd.Context(), a.Connect(*p, rc.WorkFolder, ""), p.Servers, p.Tools)
-		if toolsErr != nil {
-			out.ToolsError = toolsErr.Error()
-		}
-		if w := x.WriteWarning(writesOf(a, *p, rc, out.Tools, toolsErr)); w != "" {
-			out.Warnings = append(out.Warnings, w)
-		}
-	}
-	if p := x.Program(); p != nil {
-		out.Program = a.ProgramInfo(*p)
-	}
+func showTrust(cmd *cobra.Command, a *engine.App, x *engine.Hook, r *engine.TrustReview) {
+	a.InspectTrust(cmd.Context(), x, r)
+	out := r.Out
 	if wantsJSON(cmd) {
 		return
 	}
-	describeSurface(cmd, *out, toolsErr)
+	describeSurface(cmd, out)
 	if len(out.SignIns) > 0 {
-		fmt.Fprintf(cmd.OutOrStdout(), "It needs signing in before it works: %s.\n", signInCommands(a, out.SignIns))
+		fmt.Fprintf(cmd.OutOrStdout(), "It needs signing in before it works: %s.\n", a.SignInCommands(out.SignIns))
 	}
 	describePermissions(cmd.OutOrStdout(), out.Permissions)
-}
-
-func (r *trustReview) apply(a *engine.App, x *engine.Hook, resuming bool) (string, error) {
-	out, name := &r.out, x.Name()
-	var mine *trust.Approval
-	if !out.Trusted {
-		mine = &r.approval
-	}
-	var stream *engine.StreamReview
-	if r.trustStream {
-		stream = out.Stream.review
-	}
-	if err := a.TrustWith(name, mine, stream); err != nil {
-		return "", err
-	}
-	var done []string
-	if !out.Trusted {
-		out.Trusted = true
-		done = append(done, "Trusted "+name)
-	}
-	if r.trustStream {
-		out.Stream.Trusted, out.Stream.Untrusted = true, ""
-		done = append(done, "Trusted its stream "+out.Stream.Name)
-	}
-	if resuming {
-		if err := a.SetEnabled(x, true); err != nil {
-			return "", err
-		}
-		out.Resumed = true
-		done = append(done, r.done)
-	}
-	if out.Stream != nil && !out.Stream.Trusted {
-		done = append(done, "It hears nothing: its stream "+out.Stream.Name+" "+out.Stream.Untrusted)
-	}
-	if len(out.SignIns) > 0 {
-		done = append(done, "It still needs signing in: "+signInCommands(a, out.SignIns))
-	}
-	for _, p := range engine.PermissionProblems(name, out.Permissions) {
-		done = append(done, "Before it runs, "+p.Text+" (fix: "+p.Fix+")")
-	}
-	return strings.Join(done, ". ") + ".", nil
 }
 
 func describePermissions(w io.Writer, needs []engine.PermissionNeed) {
@@ -287,7 +155,7 @@ func permissionStateText(s permissions.Status) string {
 	}
 }
 
-func describeSurface(cmd *cobra.Command, out TrustOutput, toolsErr error) {
+func describeSurface(cmd *cobra.Command, out engine.TrustOutput) {
 	w := cmd.OutOrStdout()
 	if out.Hook {
 		describeHook(w, out)
@@ -305,8 +173,8 @@ func describeSurface(cmd *cobra.Command, out TrustOutput, toolsErr error) {
 		return strings.Join(l, ", ")
 	}
 	fmt.Fprintf(tw, "  servers\t%s\n", none(out.Surface.Servers))
-	if toolsErr != nil {
-		fmt.Fprintf(tw, "  tools\t%s\t(couldn't check which write: %v)\n", none(out.Surface.Tools), toolsErr)
+	if out.ToolsError != "" {
+		fmt.Fprintf(tw, "  tools\t%s\t(couldn't check which write: %s)\n", none(out.Surface.Tools), out.ToolsError)
 	} else {
 		var writes, reads []string
 		for _, t := range out.Tools {
@@ -336,7 +204,7 @@ func describeSurface(cmd *cobra.Command, out TrustOutput, toolsErr error) {
 	}
 }
 
-func describeProgram(w io.Writer, out TrustOutput) {
+func describeProgram(w io.Writer, out engine.TrustOutput) {
 	p := out.Program
 	if out.Hook {
 		fmt.Fprintln(w, "Trusting it lets it run:")
@@ -359,52 +227,7 @@ func describeProgram(w io.Writer, out TrustOutput) {
 	}
 }
 
-func writesOf(a *engine.App, r routines.Routine, rc engine.LLMConfig, tools []llm.CheckedTool, toolsErr error) []string {
-	var writes []string
-	for _, t := range tools {
-		if !t.ReadOnly {
-			writes = append(writes, t.Name)
-		}
-	}
-	if toolsErr != nil {
-		writes = append(writes, r.Tools...)
-	}
-	return append(writes, a.WriteBuiltins(rc.BuiltinTools)...)
-}
-
-func hookStream(a *engine.App, name string) *StreamTrust {
-	r := a.HookStreamReview(name)
-	wt := &StreamTrust{Name: name, Trusted: r.Trusted, Untrusted: r.Untrusted, Changes: r.Changes, review: &r}
-	if w := r.Stream; w != nil {
-		wt.Description, wt.Mode, wt.Program = w.Description, former.StreamMode(w.Mode), a.ProgramInfo(w.Program)
-		if w.Declared() {
-			wt.Events = engine.StreamEvents(*w, nil)
-		}
-	}
-	return wt
-}
-
-func onOf(a *engine.App, t *trust.Trigger) *hooks.On {
-	if t == nil {
-		return nil
-	}
-	on := a.LabeledOn(hooks.On{Stream: t.Stream, Type: t.Type})
-	return &on
-}
-
-func signInCommands(a *engine.App, needs []engine.SignInNeed) string {
-	var cmds []string
-	for _, n := range needs {
-		cmd := product.Command + " auth login " + n.Name
-		if len(a.SignIns().Kinds(n.Name)) > 1 {
-			cmd += " --kind " + n.Kind
-		}
-		cmds = append(cmds, "`"+cmd+"`")
-	}
-	return strings.Join(cmds, ", ")
-}
-
-func describeHook(w io.Writer, out TrustOutput) {
+func describeHook(w io.Writer, out engine.TrustOutput) {
 	t := out.Trigger
 	on := hooks.On{Stream: t.Stream, Type: t.Type}
 	if out.On != nil {
@@ -419,7 +242,7 @@ func describeHook(w io.Writer, out TrustOutput) {
 		switch {
 		case wt.Trusted:
 			fmt.Fprintf(w, "Its stream %s is trusted.\n", wt.Name)
-		case wt.review == nil || wt.review.Approval == nil:
+		case !wt.Trustable():
 			fmt.Fprintf(w, "Its stream %s can't be trusted: %s.\n", wt.Name, wt.Untrusted)
 		default:
 			fmt.Fprintf(w, "Its stream %s isn't trusted (%s); trusting the hook trusts it too. It runs:\n", wt.Name, wt.Untrusted)

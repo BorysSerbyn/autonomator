@@ -157,7 +157,7 @@ func TestTrustFromBeforePermissions(t *testing.T) {
 	if err := a.InitTrust(); err != nil {
 		t.Fatal(err)
 	}
-	f, _, _ := a.TrustStore().Load()
+	f, _, _ := a.trustStore().Load()
 	if rec := f.Routines["agenda"]; rec.Unrecorded() || !slices.Equal(rec.Permissions, []string{"calendars"}) {
 		t.Fatalf("recorded: %+v", rec)
 	}

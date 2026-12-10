@@ -217,7 +217,7 @@ func heartbeat(ctx context.Context, path string) {
 
 func (a *App) SyncStatus(now time.Time) error {
 	waitErr := syncWaiting(a.Layout, now)
-	if _, initialized, err := a.TrustStore().Load(); err != nil || !initialized {
+	if _, initialized, err := a.trustStore().Load(); err != nil || !initialized {
 		return errors.Join(waitErr, err)
 	}
 	p, err := a.plan(nil, now)

@@ -320,7 +320,7 @@ func newHooksTrustCmd() *cobra.Command {
 	cmd.MarkFlagsMutuallyExclusive("check", "yes")
 	cmd.MarkFlagsMutuallyExclusive("check", "resume")
 	cmd.Annotations = map[string]string{annReadOnlyWith: "check"}
-	jsonFlag(cmd.Flags(), TrustOutput{})
+	jsonFlag(cmd.Flags(), engine.TrustOutput{})
 	return cmd
 }
 
