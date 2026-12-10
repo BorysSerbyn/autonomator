@@ -2,7 +2,6 @@ package cli
 
 import (
 	"cmp"
-	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -19,7 +18,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 type RoutineDetail struct {
@@ -53,7 +51,7 @@ func newRoutinesShowCmd() *cobra.Command {
 				if err != nil {
 					return RoutineDetail{}, err
 				}
-				status, err := runstatus.Load(a.Layout.RunStatus())
+				status, err := a.RunStatus()
 				if err != nil {
 					fmt.Fprintf(cmd.ErrOrStderr(), "warning: can't read run status: %v\n", err)
 				}
@@ -145,21 +143,9 @@ func newRoutinesCreateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			dir := a.Layout.Routines()
-			parsed, err := routines.Parse(args[0], source)
+			r, warning, err := a.AddRoutine(cmd.Context(), args[0], source, false)
+			warn(cmd, warning)
 			if err != nil {
-				return err
-			}
-			if err := checkRoutineTools(cmd, a, parsed); err != nil {
-				return err
-			}
-			undo, err := disableNew(a, parsed.Name, parsed.Settings())
-			if err != nil {
-				return err
-			}
-			r, err := routines.Create(dir, args[0], source)
-			if err != nil {
-				undo()
 				return err
 			}
 			off := false
@@ -200,37 +186,10 @@ func createdKind(src sourceFlags, kind string) (engine.Kind, error) {
 	return k, nil
 }
 
-const toolsCheckTimeout = 30 * time.Second
-
-func checkRoutineTools(cmd *cobra.Command, a *engine.App, r routines.Routine) error {
-	for _, s := range a.Servers(r) {
-		if !a.Plugins.Known(s) {
-			return fmt.Errorf("%s uses %s, which no installed plugin or server provides (`%s plugins list`)", r.Name, s, product.Command)
-		}
+func warn(cmd *cobra.Command, warning string) {
+	if warning != "" {
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s\n", warning)
 	}
-	if len(r.Tools) == 0 {
-		return nil
-	}
-	folder := ""
-	if c, err := a.LLMConfig(r); err == nil {
-		folder = c.WorkFolder
-	}
-	ctx, cancel := context.WithTimeout(cmd.Context(), toolsCheckTimeout)
-	defer cancel()
-	_, err := llm.CheckTools(ctx, a.Connect(r, folder, ""), r.Servers, r.Tools)
-	var wrong *llm.ToolsError
-	switch {
-	case errors.As(err, &wrong):
-		return fmt.Errorf("%s: %w", r.Name, err)
-	case err != nil:
-		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s's tools weren't checked (%v); `%s routines check %s` checks them once that's fixed\n",
-			r.Name, err, product.Command, r.Name)
-	}
-	return nil
-}
-
-func disableNew(a *engine.App, name string, defs []settings.Setting) (undo func(), err error) {
-	return a.DisableNew(name, defs)
 }
 
 func newRoutinesUpdateCmd() *cobra.Command {
@@ -251,14 +210,8 @@ func newRoutinesUpdateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			parsed, err := routines.Parse(args[0], source)
-			if err != nil {
-				return err
-			}
-			if err := checkRoutineTools(cmd, a, parsed); err != nil {
-				return err
-			}
-			r, err := routines.Update(a.Layout.Routines(), args[0], source)
+			r, warning, err := a.AddRoutine(cmd.Context(), args[0], source, true)
+			warn(cmd, warning)
 			if err != nil {
 				return err
 			}

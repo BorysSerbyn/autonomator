@@ -13,12 +13,21 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-func (a *App) TrustStore() trust.Store {
+func (a *App) trustStore() trust.Store {
 	return trust.Store{Path: a.Layout.Trust()}
 }
 
+func (a *App) trustedRecord(name string) (trust.Record, bool, error) {
+	f, _, err := a.trustStore().Load()
+	if err != nil {
+		return trust.Record{}, false, err
+	}
+	rec, ok := f.Routines[name]
+	return rec, ok, nil
+}
+
 var forgetTrust = forgetter{left: "but not its trust", forget: func(a *App, d deletion) error {
-	return a.TrustStore().Forget(d.name)
+	return a.trustStore().Forget(d.name)
 }}
 
 func (a *App) Approval(x Item) (trust.Approval, error) { return x.approval(a) }
@@ -28,19 +37,19 @@ func (a *App) Trust(x Item) error {
 	if err != nil {
 		return err
 	}
-	return a.TrustStore().Trust(map[string]trust.Approval{x.Name(): ap}, time.Now())
+	return a.trustStore().Trust(map[string]trust.Approval{x.Name(): ap}, time.Now())
 }
 
 type Review struct {
 	Known, Trusted bool
 	Changes        []string
 	Approval       trust.Approval
-	read           bool
+	read, approved bool
 }
 
 func (a *App) Review(x Item) (Review, error) {
 	var r Review
-	f, initialized, err := a.TrustStore().Load()
+	f, initialized, err := a.trustStore().Load()
 	if err != nil {
 		return r, err
 	}
@@ -51,7 +60,9 @@ func (a *App) Review(x Item) (Review, error) {
 	}
 	rec, ok := f.Routines[x.Name()]
 	r.Known = ok
-	if r.Approval, err = x.approval(a); err != nil || !ok {
+	r.Approval, err = x.approval(a)
+	r.approved = err == nil
+	if err != nil || !ok {
 		return r, err
 	}
 	r.Changes, r.Trusted = rec.ChangesTo(r.Approval), rec.Approves(r.Approval)
@@ -104,11 +115,11 @@ func (a *App) recordTrustedPermissions(f *trust.File) error {
 	if len(current) == 0 {
 		return nil
 	}
-	return a.TrustStore().RecordPermissions(current)
+	return a.trustStore().RecordPermissions(current)
 }
 
 func (a *App) InitTrust() error {
-	if f, ok, err := a.TrustStore().Load(); ok || err != nil {
+	if f, ok, err := a.trustStore().Load(); ok || err != nil {
 		if err != nil {
 			return err
 		}
@@ -124,7 +135,7 @@ func (a *App) InitTrust() error {
 			current[x.Name()] = ap
 		}
 	}
-	return a.TrustStore().Init(current, time.Now())
+	return a.trustStore().Init(current, time.Now())
 }
 
 func LoadForEdit(path string, plugins []pluginapi.Plugin, secrets secrets.Store) (a *App, unlock func(), err error) {

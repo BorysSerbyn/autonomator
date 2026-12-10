@@ -4,12 +4,14 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
@@ -61,6 +63,21 @@ func (a *App) SetupLeft() ([]string, error) {
 		}
 	}
 	return left, nil
+}
+
+func (a *App) RecordSetup(now time.Time) error {
+	_, _, err := a.writeSetup(now)
+	return err
+}
+
+func (a *App) writeSetup(now time.Time) (left []string, read bool, err error) {
+	if left, err = a.SetupLeft(); err != nil {
+		return nil, false, fmt.Errorf("setup: %w", err)
+	}
+	if err := runstatus.SetSetup(a.Layout.RunStatus(), left, now); err != nil {
+		return left, true, fmt.Errorf("run status: %w", err)
+	}
+	return left, true, nil
 }
 
 func (a *App) Setup() (SetupOutput, error) {

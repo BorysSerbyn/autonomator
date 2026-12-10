@@ -9,6 +9,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
+	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -19,6 +20,20 @@ func (a *App) Forget(name string, all bool) error {
 	signIns := a.SignIns()
 	if x, ok := signIns.Find(name); ok {
 		return signIns.Forget(x, all)
+	}
+	return nil
+}
+
+func (a *App) secretEnv(kind, name string, secrets []programs.Secret, vars map[string]string) error {
+	for _, s := range secrets {
+		v, stored, err := signin.Stored(a.Plugins.Secrets, ItemSecret(kind, name, s))
+		switch {
+		case err != nil:
+			return fmt.Errorf("its secret %s can't be read: %w", s.Name, err)
+		case !stored:
+			return &mcp.NeedsReauthError{Server: name, Cause: fmt.Errorf("its secret %s isn't stored", s.Name)}
+		}
+		vars[s.Env] = v
 	}
 	return nil
 }

@@ -217,7 +217,7 @@ func heartbeat(ctx context.Context, path string) {
 
 func (a *App) SyncStatus(now time.Time) error {
 	waitErr := syncWaiting(a.Layout, now)
-	if _, initialized, err := a.TrustStore().Load(); err != nil || !initialized {
+	if _, initialized, err := a.trustStore().Load(); err != nil || !initialized {
 		return errors.Join(waitErr, err)
 	}
 	p, err := a.plan(nil, now)
@@ -347,14 +347,12 @@ func stopWaiting(ctx context.Context, a *App, d *dispatch.Dispatcher) {
 }
 
 func recordSetup(a *App, n *setupNotifier) {
-	left, err := a.SetupLeft()
-	if err != nil {
-		logf("setup: %v", err)
-		return
-	}
 	now := time.Now()
-	if err := runstatus.SetSetup(a.Layout.RunStatus(), left, now); err != nil {
-		logf("run status: %v", err)
+	left, read, err := a.writeSetup(now)
+	if err != nil {
+		logf("%v", err)
 	}
-	n.record(a, left, now)
+	if read {
+		n.record(a, left, now)
+	}
 }

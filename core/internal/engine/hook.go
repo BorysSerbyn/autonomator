@@ -153,15 +153,16 @@ func (a *App) NeedsTurnOn(x *Hook) bool {
 }
 
 type runContext struct {
-	occ     occurrence.Actual
-	started time.Time
-	dryRun  bool
-	log     io.Writer
-	cfg     RunConfig
-	events  []occurrence.Observed
-	subject subject
-	id      string
-	note    func(func(*runstatus.Run))
+	occ          occurrence.Actual
+	started      time.Time
+	dryRun       bool
+	log          io.Writer
+	cfg          RunConfig
+	events       []occurrence.Observed
+	subject      subject
+	id           string
+	note         func(func(*runstatus.Run))
+	trustCommand string
 }
 
 type RunResult struct {
@@ -265,6 +266,18 @@ func (a *App) AddHook(name, from string, replace bool) (hooks.Hook, error) {
 		}
 	}
 	return add(a, hookStore, hooks.In(a.Layout.Hooks()), name, from, replace, parsed.Settings())
+}
+
+func (a *App) CheckHookTools(ctx context.Context, name, from string) (warning string, err error) {
+	raw, err := os.ReadFile(from)
+	if err != nil {
+		return "", err
+	}
+	parsed, err := hooks.Parse(name, from, string(raw))
+	if err != nil || parsed.Prompt == nil {
+		return "", err
+	}
+	return a.checkTools(ctx, *parsed.Prompt)
 }
 
 func declaredText(w streams.Stream) string {

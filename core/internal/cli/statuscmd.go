@@ -30,11 +30,10 @@ func newStatusCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			path := a.Layout.RunStatus()
 			if watch {
-				return watchStatus(cmd.Context(), path, cmd.OutOrStdout())
+				return watchStatus(cmd.Context(), a.Layout.RunStatus(), cmd.OutOrStdout())
 			}
-			s, err := runstatus.Load(path)
+			s, err := a.RunStatus()
 			if err != nil {
 				return err
 			}

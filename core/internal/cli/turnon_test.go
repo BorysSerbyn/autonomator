@@ -27,12 +27,12 @@ func TestTurningAHookOnTrustsItsStream(t *testing.T) {
 	if !turnOn() || step().Step == "" {
 		t.Fatal("an off, untrusted hook doesn't need turning on")
 	}
-	review := cliJSON[TrustOutput](t, cfg, "hooks", "trust", "turnon-meet", "--check")
+	review := cliJSON[engine.TrustOutput](t, cfg, "hooks", "trust", "turnon-meet", "--check")
 	if w := review.Stream; w == nil || w.Trusted || w.Program == nil || w.Program.Checksum == "" ||
 		!slices.Equal(review.SignIns, []engine.SignInNeed{{Name: "turnon-cal", Kind: "stream"}}) {
 		t.Fatalf("the review lacks what its stream runs: %+v", review)
 	}
-	if on := cliJSON[TrustOutput](t, cfg, "hooks", "trust", "turnon-meet", "--yes", "--resume"); !on.Resumed || !on.Stream.Trusted {
+	if on := cliJSON[engine.TrustOutput](t, cfg, "hooks", "trust", "turnon-meet", "--yes", "--resume"); !on.Resumed || !on.Stream.Trusted {
 		t.Fatalf("turning it on: %+v", on)
 	}
 	if turnOn() || !cliJSON[StreamDetail](t, cfg, "streams", "show", "turnon-cal").Trusted {
@@ -58,11 +58,11 @@ func TestTurningRoutinesOn(t *testing.T) {
 	if !turnOn() {
 		t.Fatal("a paused, untrusted program doesn't need turning on")
 	}
-	cliJSON[TrustOutput](t, cfg, "routines", "trust", "turnon-backup", "--yes")
+	cliJSON[engine.TrustOutput](t, cfg, "routines", "trust", "turnon-backup", "--yes")
 	if !turnOn() {
 		t.Fatal("a trusted program paused with a schedule doesn't need turning on")
 	}
-	if on := cliJSON[TrustOutput](t, cfg, "routines", "trust", "turnon-backup", "--yes", "--resume"); !on.Resumed || turnOn() {
+	if on := cliJSON[engine.TrustOutput](t, cfg, "routines", "trust", "turnon-backup", "--yes", "--resume"); !on.Resumed || turnOn() {
 		t.Fatalf("turned on, yet: %+v", on)
 	}
 }
@@ -75,7 +75,7 @@ func TestPermissionsInTheCLI(t *testing.T) {
 	cliJSON[StreamChange](t, cfg, "streams", "add", "perm-keys", "--from", stream)
 	cliJSON[HookChange](t, cfg, "hooks", "add", "perm-click", "--from", program)
 	cliSays(t, cfg, "not checked yet", "hooks", "trust", "perm-click", "--check")
-	review := cliJSON[TrustOutput](t, cfg, "hooks", "trust", "perm-click", "--check")
+	review := cliJSON[engine.TrustOutput](t, cfg, "hooks", "trust", "perm-click", "--check")
 	if len(review.Permissions) != 2 || review.Permissions[0].By[0] != (engine.PermissionSource{Kind: "stream", Name: "perm-keys"}) ||
 		review.Permissions[1].State != permissions.NotChecked {
 		t.Fatalf("the review's permissions: %+v", review.Permissions)
@@ -86,7 +86,7 @@ func TestPermissionsInTheCLI(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	cliJSON[TrustOutput](t, cfg, "hooks", "trust", "perm-click", "--yes", "--resume")
+	cliJSON[engine.TrustOutput](t, cfg, "hooks", "trust", "perm-click", "--yes", "--resume")
 	cliFails(t, cfg, "its stream perm-keys needs the Input Monitoring permission", "doctor", "--json")
 	list := cliJSON[engine.PermissionReport](t, cfg, "permissions", "list")
 	if im := list.Permissions[0]; len(list.Permissions) != 2 || im.Permission != "input-monitoring" || len(im.NeededBy) != 2 {

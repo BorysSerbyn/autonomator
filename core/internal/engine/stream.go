@@ -8,13 +8,11 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
-	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
@@ -238,7 +236,7 @@ func (a *App) TrustWith(name string, approval *trust.Approval, stream *StreamRev
 	if len(approve) == 0 {
 		return nil
 	}
-	return a.TrustStore().Trust(approve, time.Now())
+	return a.trustStore().Trust(approve, time.Now())
 }
 
 func (a *App) StreamStates() map[string]*streams.StreamState {
@@ -250,7 +248,7 @@ func (a *App) StreamStates() map[string]*streams.StreamState {
 }
 
 func (a *App) streamInvocation(w streams.Stream) (programs.Invocation, error) {
-	trusted, _, err := a.TrustStore().Load()
+	rec, ok, err := a.trustedRecord(w.Name)
 	if err != nil {
 		return programs.Invocation{}, err
 	}
@@ -258,19 +256,12 @@ func (a *App) streamInvocation(w streams.Stream) (programs.Invocation, error) {
 	if err != nil {
 		return programs.Invocation{}, fmt.Errorf("its executable can't be read: %w", err)
 	}
-	if rec, ok := trusted.Routines[w.Name]; !ok || rec.Stream == nil || rec.Stream.Executable != sum {
+	if !ok || rec.Stream == nil || rec.Stream.Executable != sum {
 		return programs.Invocation{}, fmt.Errorf("its executable isn't the one you trusted: review it with `%s streams trust %s`", product.Command, w.Name)
 	}
 	vars := map[string]string{}
-	for _, s := range w.Program.Secrets {
-		v, stored, err := signin.Stored(a.Plugins.Secrets, ItemSecret(w.Program.Kind, w.Name, s))
-		switch {
-		case err != nil:
-			return programs.Invocation{}, fmt.Errorf("its secret %s can't be read: %w", s.Name, err)
-		case !stored:
-			return programs.Invocation{}, &mcp.NeedsReauthError{Server: w.Name, Cause: fmt.Errorf("its secret %s isn't stored", s.Name)}
-		}
-		vars[s.Env] = v
+	if err := a.secretEnv(w.Program.Kind, w.Name, w.Program.Secrets, vars); err != nil {
+		return programs.Invocation{}, err
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {

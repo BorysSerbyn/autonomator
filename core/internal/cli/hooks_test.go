@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
@@ -55,7 +56,7 @@ func TestHookCommands(t *testing.T) {
 	if fired := cliJSON[RunOutput](t, cfg, "hooks", "fire", "brief", "--event", sample, "--dry-run"); fired.Result == nil {
 		t.Fatalf("an LLM hook's dry run: %+v", fired)
 	}
-	trustOut := cliJSON[TrustOutput](t, cfg, "hooks", "trust", "brief", "--check")
+	trustOut := cliJSON[engine.TrustOutput](t, cfg, "hooks", "trust", "brief", "--check")
 	if !trustOut.Hook || trustOut.Trigger.Stream != "cal" || len(trustOut.Warnings) != 1 || !strings.Contains(trustOut.Warnings[0], "Bash") {
 		t.Fatalf("hooks trust --check: %+v", trustOut)
 	}

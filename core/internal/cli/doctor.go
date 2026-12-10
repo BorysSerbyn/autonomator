@@ -96,7 +96,7 @@ func diagnose(cmd *cobra.Command, a *engine.App, now time.Time, local bool) []Fi
 		findings = append(findings, Finding{Area: area, Subject: subject, Problem: p.Text, Fix: p.Fix, Permission: p.Permission, Open: p.Open})
 	}
 
-	status, err := runstatus.Load(a.Layout.RunStatus())
+	status, err := a.RunStatus()
 	switch {
 	case err != nil:
 		add("scheduler", "run status", err.Error(), "")
