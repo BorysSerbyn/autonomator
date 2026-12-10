@@ -166,8 +166,9 @@ package-windows: ## Release artifact for Windows amd64 (build/dist; experimental
 contracts: ## Regenerate contracts/ (CLI reference, output schemas, settings schema) from code
 	cd core && go run ./cmd/gencontracts ../contracts
 
-coupling: ## Check the engine's concepts (core/internal/engine/concepts.txt): no cycles between them, every file in exactly one
-	cd tools/coupling && go run . ../../core ./internal/engine ../../core/internal/engine/concepts.txt
+coupling: ## Check the engine's and the CLI's concepts (concepts.txt in each): no cycles between them, every file in exactly one
+	cd tools/coupling && go run . ../../core ./internal/engine ../../core/internal/engine/concepts.txt; e=$$?; \
+	  go run . ../../core ./internal/cli ../../core/internal/cli/concepts.txt && exit $$e
 
 test: test-core test-tray test-windows test-relay test-ui ## Run all tests (RACE= for the Go ones without the race detector)
 
