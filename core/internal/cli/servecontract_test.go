@@ -24,44 +24,26 @@ var contractsDir = filepath.Join("..", "..", "..", "contracts")
 
 func contractSchema(t *testing.T, v any) *jsonschema.Resolved {
 	t.Helper()
-	b, err := json.Marshal(v)
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := ok(json.Marshal(v))(t)
 	var s jsonschema.Schema
-	if err := json.Unmarshal(b, &s); err != nil {
-		t.Fatal(err)
-	}
-	r, err := s.Resolve(&jsonschema.ResolveOptions{BaseURI: "file:///contracts/"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	must(t, json.Unmarshal(b, &s))
+	r := ok(s.Resolve(&jsonschema.ResolveOptions{BaseURI: "file:///contracts/"}))(t)
 	return r
 }
 
 func contractFile(t *testing.T, name string) any {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(contractsDir, name))
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := ok(os.ReadFile(filepath.Join(contractsDir, name)))(t)
 	var v any
-	if err := yaml.Unmarshal(b, &v); err != nil {
-		t.Fatal(err)
-	}
+	must(t, yaml.Unmarshal(b, &v))
 	return v
 }
 
 func validates(t *testing.T, s *jsonschema.Resolved, what string, v any) {
 	t.Helper()
-	b, err := json.Marshal(v)
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := ok(json.Marshal(v))(t)
 	var instance any
-	if err := json.Unmarshal(b, &instance); err != nil {
-		t.Fatal(err)
-	}
+	must(t, json.Unmarshal(b, &instance))
 	if err := s.Validate(instance); err != nil {
 		t.Errorf("%s doesn't match its contract: %v\n%s", what, err, b)
 	}
@@ -94,9 +76,7 @@ func serveContract(t *testing.T) (args, outputs map[string]*jsonschema.Resolved)
 func TestServeAnswersMatchContracts(t *testing.T) {
 	a, _ := enginetest.Fixture(t, nil, nil)
 	src := "---\nautonomator.schedule: \"0 * * * *\"\nautonomator.each-run: stands-alone\n---\nhi"
-	if err := os.WriteFile(filepath.Join(a.Layout.Routines(), "timesheet.prompt"), []byte(src), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	must(t, os.WriteFile(filepath.Join(a.Layout.Routines(), "timesheet.prompt"), []byte(src), 0o600))
 	lastHoursGap(t, a, "timesheet")
 	enginetest.AddStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n", true)
 	enginetest.AddHook(t, a, "open-meet", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: cal, type: meeting.started}\n", "cat\n", true)
@@ -107,9 +87,7 @@ func TestServeAnswersMatchContracts(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := history.RunID("timesheet", started)
-	if err := runstatus.Record(a.Layout.RunStatus(), "timesheet", runstatus.Run{ID: id, StartedAt: started, FinishedAt: &finished, Outcome: runstatus.OutcomeSuccess}, time.Now()); err != nil {
-		t.Fatal(err)
-	}
+	must(t, runstatus.Record(a.Layout.RunStatus(), "timesheet", runstatus.Run{ID: id, StartedAt: started, FinishedAt: &finished, Outcome: runstatus.OutcomeSuccess}, time.Now()))
 
 	message := contractSchema(t, contractFile(t, "serve-message.schema.json"))
 	request := contractSchema(t, contractFile(t, "serve-request.schema.json"))
@@ -119,9 +97,7 @@ func TestServeAnswersMatchContracts(t *testing.T) {
 	recordGaps(t, a, "timesheet")
 	for {
 		var raw json.RawMessage
-		if err := c.conn.Receive(&raw); err != nil {
-			t.Fatal(err)
-		}
+		must(t, c.conn.Receive(&raw))
 		var m remote.Message
 		_ = json.Unmarshal(raw, &m)
 		validates(t, message, m.Type+" message", raw)

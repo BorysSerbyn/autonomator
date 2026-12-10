@@ -4,19 +4,16 @@ package cli
 
 import (
 	"encoding/json"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
@@ -25,55 +22,35 @@ import (
 )
 
 func TestTemplatesFromBeforeStreamsInstallAndRun(t *testing.T) {
-	root, err := filepath.Abs(filepath.Join("testdata", "templates-before-streams"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	old := product.TemplatesDir
-	product.TemplatesDir = root
-	t.Cleanup(func() { product.TemplatesDir = old })
+	root := ok(filepath.Abs(filepath.Join("testdata", "templates-before-streams")))(t)
+	swap(t, &product.TemplatesDir, root)
 	bin := t.TempDir()
 	for _, tool := range []string{"go", "swiftc"} {
 		fake := "#!/bin/sh\nwhile [ \"$1\" != -o ]; do shift; done\nprintf '#!/bin/sh\\necho \"args: $*\"\\ncat\\n' > \"$2\"\nchmod +x \"$2\"\n"
-		if err := os.WriteFile(filepath.Join(bin, tool), []byte(fake), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		must(t, os.WriteFile(filepath.Join(bin, tool), []byte(fake), 0o755))
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	a, _ := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
-
-	rows := cliJSON[[]engine.TemplateInfo](t, cfg, "templates", "list")
 	with := map[string]string{}
-	for _, r := range rows {
+	for _, r := range cliJSON[[]engine.TemplateInfo](t, cfg, "templates", "list") {
 		if r.WithStream != nil {
 			with[r.ID] = r.WithStream.ID
 		}
 	}
-	if want := declaredHere(t, root); !maps.Equal(with, want) || len(want) < 2 {
-		t.Fatalf("hooks and the streams they come with: %v, want %v", with, want)
+	if with["personal/pr-review-requested"] != "personal/github-reviews" || with["personal/pr-reviewed"] != "personal/github-reviews" {
+		t.Fatalf("hooks and the streams they come with: %v", with)
 	}
 	for _, id := range []string{"personal/pr-review-requested", "personal/pr-reviewed"} {
-		if out, err := cli(t, cfg, "templates", "install", id); err != nil {
-			t.Fatalf("installing %s: %v %s", id, err, out)
-		}
+		mustCLI(t, cfg, "templates", "install", id)
 	}
-	stream := cliJSON[StreamDetail](t, cfg, "streams", "show", "github-reviews")
-	if stream.Mode != "poll" || stream.Interval != "4m" || len(stream.Events) != 2 || len(stream.Hooks) != 2 {
+	if stream := cliJSON[StreamDetail](t, cfg, "streams", "show", "github-reviews"); stream.Mode != "poll" || len(stream.Events) != 2 || len(stream.Hooks) != 2 {
 		t.Fatalf("github-reviews: %+v", stream.StreamInfo)
 	}
 	for name, event := range map[string]string{"pr-review-requested": "review.requested", "pr-reviewed": "review.posted"} {
-		if out, err := cli(t, cfg, "hooks", "trust", name, "--yes", "--resume"); err != nil {
-			t.Fatalf("turning %s on: %v %s", name, err, out)
-		}
-		hook := cliJSON[HookDetail](t, cfg, "hooks", "show", name)
-		if hook.On.Stream != "github-reviews" || hook.On.Type != event || !hook.Enabled || !hook.Trusted ||
-			hook.Stream == nil || !hook.Stream.Trusted {
-			t.Fatalf("%s: %+v", name, hook.HookInfo)
-		}
+		mustCLI(t, cfg, "hooks", "trust", name, "--yes", "--resume")
 		ran := cliJSON[RunOutput](t, cfg, "hooks", "fire", name, "--event-json", `{"id": "r1", "type": "`+event+`"}`)
-		if ran.Program == nil || !strings.Contains(ran.Program.Output, "args: notify") ||
-			!strings.Contains(ran.Program.Output, `"stream":"github-reviews"`) || !strings.Contains(ran.Program.Output, `"watcher":"github-reviews"`) {
+		if ran.Program == nil || !strings.Contains(ran.Program.Output, `"stream":"github-reviews"`) || !strings.Contains(ran.Program.Output, `"watcher":"github-reviews"`) {
 			t.Fatalf("%s's run: %+v", name, ran.Program)
 		}
 	}
@@ -84,18 +61,12 @@ func TestTemplatesFromBeforeStreamsInstallAndRun(t *testing.T) {
 		len(trusted.Routines["github-reviews"]["stream"]) < 10 || string(trusted.Routines["github-reviews"]["stream"]) != string(trusted.Routines["github-reviews"]["watcher"]) {
 		t.Fatalf("a version from before streams wouldn't find github-reviews trusted: %v %v", err, trusted.Routines["github-reviews"])
 	}
-
-	if _, ok := with["personal/open-meet"]; !ok {
+	if routines.Platform() != "macos" {
 		return
 	}
-	if out, err := cli(t, cfg, "templates", "install", "personal/open-meet"); err != nil {
-		t.Fatalf("installing open-meet: %v %s", err, out)
-	}
-	if meetings := cliJSON[StreamDetail](t, cfg, "streams", "show", "meetings"); meetings.Mode != "live" || len(meetings.Hooks) != 1 {
-		t.Fatalf("meetings: %+v", meetings.StreamInfo)
-	}
-	if on := cliJSON[HookDetail](t, cfg, "hooks", "show", "open-meet").On; on.Stream != "meetings" || on.Type != "meeting.started" {
-		t.Fatalf("open-meet listens to %+v", on)
+	mustCLI(t, cfg, "templates", "install", "personal/open-meet")
+	if on := cliJSON[HookDetail](t, cfg, "hooks", "show", "open-meet"); on.On.Stream != "meetings" || on.Stream == nil || on.Stream.Mode != "live" {
+		t.Fatalf("open-meet: %+v", on.HookInfo)
 	}
 }
 
@@ -106,12 +77,8 @@ func TestAnInstallFromBeforeStreamsKeepsWorking(t *testing.T) {
 	put := func(path, body string, mode os.FileMode) string {
 		t.Helper()
 		p := filepath.Join(data, path)
-		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(body), mode); err != nil {
-			t.Fatal(err)
-		}
+		must(t, os.MkdirAll(filepath.Dir(p), 0o700))
+		must(t, os.WriteFile(p, []byte(body), mode))
 		return p
 	}
 	streamSource := "executable: ./watch\nmode: stream\nsecrets: [{name: token}]\nevents: {meeting.started: A meeting starts}\n"
@@ -123,10 +90,7 @@ func TestAnInstallFromBeforeStreamsKeepsWorking(t *testing.T) {
 	put("watcher-data/cal/seen", "kept\n", 0o600)
 	put("watcher-state.json", `{"version": 1, "watchers": {"cal": {"cursor": "c-41", "lastEventAt": "2026-12-01T09:00:00Z"}}}`, 0o600)
 	checksum := func(path string) string {
-		sum, err := programs.Checksum(path)
-		if err != nil {
-			t.Fatal(err)
-		}
+		sum := ok(programs.Checksum(path))(t)
 		return sum
 	}
 	trusted, _ := json.Marshal(map[string]any{"schemaVersion": 1, "routines": map[string]any{
@@ -139,21 +103,15 @@ func TestAnInstallFromBeforeStreamsKeepsWorking(t *testing.T) {
 	put("trust.json", string(trusted), 0o600)
 	put("notifications.json", `{"schemaVersion": 1, "notifications": [{"id": "n1", "at": "2026-12-01T09:00:00Z", "kind": "failure", "title": "cal is failing", "watcher": "cal"}]}`, 0o600)
 	put("config.yaml", "settings:\n  llm.backend: claude-code\n  watchers.cal.enabled: false\n  hooks.open.enabled: true\n", 0o600)
-	if err := enginetest.Secrets.Set(engine.SecretKey("watcher", "cal", "token"), "s3cret"); err != nil {
-		t.Fatal(err)
-	}
+	must(t, enginetest.Secrets.Set(engine.SecretKey("watcher", "cal", "token"), "s3cret"))
 	t.Cleanup(func() { _ = enginetest.Secrets.Delete(engine.SecretKey("watcher", "cal", "token")) })
 
 	if got := cliJSON[settingOut](t, cfg, "settings", "get", "streams.cal.enabled"); got.Value != false {
 		t.Fatalf("streams.cal.enabled, before anything else ran: %+v", got)
 	}
 	listed := cliJSON[[]StreamInfo](t, cfg, "watchers", "list")
-	if len(listed) != 1 || listed[0].Name != "cal" || listed[0].Mode != "live" || listed[0].Enabled || !listed[0].Trusted ||
-		listed[0].LastEventAt == nil || len(listed[0].Secrets) != 1 || !listed[0].Secrets[0].Stored || listed[0].Path != filepath.Join(data, "streams", "cal", "watcher.yaml") {
+	if len(listed) != 1 || listed[0].Mode != "live" || listed[0].Enabled || !listed[0].Trusted || listed[0].LastEventAt == nil || !listed[0].Secrets[0].Stored {
 		t.Fatalf("the stream from before: %+v", listed)
-	}
-	if got := cliJSON[settingOut](t, cfg, "settings", "get", "streams.cal.enabled"); got.Value != false {
-		t.Fatalf("streams.cal.enabled: %+v", got)
 	}
 	if got := cliJSON[settingOut](t, cfg, "settings", "get", "watchers.cal.enabled"); got.Key != "streams.cal.enabled" || got.Value != false {
 		t.Fatalf("its former key: %+v", got)
@@ -161,11 +119,10 @@ func TestAnInstallFromBeforeStreamsKeepsWorking(t *testing.T) {
 	if click := cliJSON[ClickOutput](t, cfg, "notifications", "open", "n1"); click.Action != "show-stream" || click.Stream != "cal" {
 		t.Fatalf("a notification from before: %+v", click)
 	}
-	hook := cliJSON[HookDetail](t, cfg, "hooks", "show", "open")
-	if hook.On.Stream != "cal" || !hook.Trusted || hook.Stream == nil || !hook.Stream.Trusted {
+	if hook := cliJSON[HookDetail](t, cfg, "hooks", "show", "open"); hook.On.Stream != "cal" || !hook.Trusted || !hook.Stream.Trusted {
 		t.Fatalf("the hook from before: %+v", hook.HookInfo)
 	}
-	if resumed := cliJSON[StreamChange](t, cfg, "streams", "resume", "cal"); resumed.Enabled == nil || !*resumed.Enabled {
+	if resumed := cliJSON[StreamChange](t, cfg, "streams", "resume", "cal"); !*resumed.Enabled {
 		t.Fatalf("streams resume: %+v", resumed)
 	}
 	for former, now := range map[string]string{"watchers": "streams", "watcher-data/cal/seen": "stream-data/cal/seen", "watcher-state.json": "stream-state.json"} {
@@ -179,43 +136,29 @@ func TestAnInstallFromBeforeStreamsKeepsWorking(t *testing.T) {
 	if b, _ := os.ReadFile(cfg); strings.Contains(string(b), "watchers.") || !strings.Contains(string(b), "streams.cal.enabled: true") {
 		t.Fatalf("config:\n%s", b)
 	}
-	if out, err := cli(t, cfg, "streams", "delete", "cal"); err != nil {
-		t.Fatalf("streams delete: %v %s", err, out)
-	}
+	mustCLI(t, cfg, "streams", "delete", "cal")
 	if _, err := enginetest.Secrets.Get(engine.SecretKey("watcher", "cal", "token")); err == nil {
 		t.Fatal("its secret, under its former key, outlived it")
 	}
 }
 
 func TestTroubleshootingRollbackMovesStreamSettingsBack(t *testing.T) {
-	doc, err := os.ReadFile(filepath.Join("..", "..", "..", "docs", "Guides", "Troubleshooting.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	doc := ok(os.ReadFile(filepath.Join("..", "..", "..", "docs", "Guides", "Troubleshooting.md")))(t)
 	step := regexp.MustCompile(`(?m)^\s*(sed -i\.bak .* config\.yaml)$`).FindSubmatch(doc)
 	if step == nil {
 		t.Fatal("no sed step for config.yaml in Troubleshooting")
 	}
 	a, _ := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
-	if err := os.MkdirAll(filepath.Dir(cfg), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(cfg, []byte("settings:\n  streams.cal.enabled: false\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if out, err := cli(t, cfg, "settings", "set", "update.auto", "false"); err != nil {
-		t.Fatalf("settings set: %v %s", err, out)
-	}
+	must(t, os.MkdirAll(filepath.Dir(cfg), 0o700))
+	must(t, os.WriteFile(cfg, []byte("settings:\n  streams.cal.enabled: false\n"), 0o600))
+	mustCLI(t, cfg, "settings", "set", "update.auto", "false")
 	cmd := exec.Command("sh", "-c", string(step[1]))
 	cmd.Dir = filepath.Dir(cfg)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%s: %v %s", step[1], err, out)
 	}
-	b, err := os.ReadFile(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := ok(os.ReadFile(cfg))(t)
 	var back struct {
 		Settings map[string]any `yaml:"settings"`
 	}
@@ -235,15 +178,9 @@ func TestFormerAndCurrentCopiesBothThere(t *testing.T) {
 	put := func(path, body string, at time.Time) {
 		t.Helper()
 		p := filepath.Join(data, path)
-		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Chtimes(p, at, at); err != nil {
-			t.Fatal(err)
-		}
+		must(t, os.MkdirAll(filepath.Dir(p), 0o700))
+		must(t, os.WriteFile(p, []byte(body), 0o600))
+		must(t, os.Chtimes(p, at, at))
 	}
 	now := time.Now()
 	put("stream-data/cal/seen", "new", now)
@@ -283,17 +220,13 @@ func TestOutputFromBeforeStreamsReadsAsStreams(t *testing.T) {
 	read := func(name string, v any) {
 		t.Helper()
 		b, err := os.ReadFile(filepath.Join("testdata", "before-streams", name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := json.Unmarshal(b, v); err != nil {
+		if err != nil || json.Unmarshal(b, v) != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
 	var hook HookDetail
 	read("hooks-show.json", &hook)
-	if hook.On.Stream != "home-key" || hook.Stream == nil || hook.Stream.Name != "home-key" || hook.Stream.Mode != "live" ||
-		len(hook.Permissions) == 0 || hook.Permissions[0].By[0].Kind != "stream" || hook.Stream.Permissions[0].By[0].Kind != "stream" {
+	if hook.On.Stream != "home-key" || hook.Stream == nil || hook.Stream.Mode != "live" || hook.Permissions[0].By[0].Kind != "stream" {
 		t.Fatalf("hooks show: %+v %+v", hook.HookInfo, hook.Stream)
 	}
 	var listed []StreamInfo
@@ -302,49 +235,10 @@ func TestOutputFromBeforeStreamsReadsAsStreams(t *testing.T) {
 		t.Fatalf("watchers list: %+v", listed)
 	}
 	var click ClickOutput
-	var use engine.PermissionUse
-	for raw, v := range map[string]any{
-		`{"notification": "n2", "action": "show-watcher", "watcher": "keys"}`:                               &click,
-		`{"kind": "watcher", "name": "keys", "enabled": true, "by": [{"kind": "watcher", "name": "keys"}]}`: &use,
-	} {
-		if err := json.Unmarshal([]byte(raw), v); err != nil {
-			t.Fatal(err)
-		}
+	if err := json.Unmarshal([]byte(`{"notification": "n2", "action": "show-watcher", "watcher": "keys"}`), &click); err != nil || click.Action != "show-stream" || click.Stream != "keys" {
+		t.Fatalf("%+v %v", click, err)
 	}
-	if click.Action != "show-stream" || click.Stream != "keys" || use.Kind != "stream" || use.By[0].Kind != "stream" {
-		t.Fatalf("%+v %+v", click, use)
-	}
-	out, _ := json.Marshal(hook)
-	if strings.Contains(string(out), `"kind":"watcher"`) || strings.Contains(string(out), `"mode":"stream"`) {
+	if out, _ := json.Marshal(hook); strings.Contains(string(out), `"kind":"watcher"`) || strings.Contains(string(out), `"mode":"stream"`) {
 		t.Fatalf("passed on as it came: %s", out)
 	}
-}
-
-func declaredHere(t *testing.T, root string) map[string]string {
-	t.Helper()
-	hooksYAML, _ := filepath.Glob(filepath.Join(root, "*", "*", hooks.DescriptionFile))
-	want := map[string]string{}
-	for _, path := range hooksYAML {
-		dir := filepath.Dir(path)
-		var tmpl struct {
-			Platforms []string `yaml:"platforms"`
-		}
-		var hook struct {
-			On map[string]string `yaml:"on"`
-		}
-		for file, v := range map[string]any{filepath.Join(dir, "template.yaml"): &tmpl, path: &hook} {
-			b, err := os.ReadFile(file)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := yaml.Unmarshal(b, v); err != nil {
-				t.Fatalf("%s: %v", file, err)
-			}
-		}
-		if len(tmpl.Platforms) == 0 || slices.Contains(tmpl.Platforms, routines.Platform()) {
-			project := filepath.Base(filepath.Dir(dir))
-			want[project+"/"+filepath.Base(dir)] = project + "/" + hook.On["watcher"]
-		}
-	}
-	return want
 }

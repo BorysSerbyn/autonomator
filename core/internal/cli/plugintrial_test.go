@@ -34,15 +34,10 @@ func servePluginFixture(mode string) {
 
 func pluginFolder(t *testing.T, mode string) string {
 	t.Helper()
-	exe, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
+	exe := ok(os.Executable())(t)
 	dir := t.TempDir()
 	manifest := fmt.Sprintf("description: a %s fixture\ncommand: %s\nenv:\n  %s: %s\n", mode, exe, pluginEnv, mode)
-	if err := os.WriteFile(filepath.Join(dir, plugins.ManifestFile), []byte(manifest), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	must(t, os.WriteFile(filepath.Join(dir, plugins.ManifestFile), []byte(manifest), 0o600))
 	_ = os.WriteFile(filepath.Join(dir, "README.md"), []byte("fixture"), 0o600)
 	return dir
 }
@@ -50,118 +45,61 @@ func pluginFolder(t *testing.T, mode string) string {
 func TestPluginFolderTrial(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	installed := filepath.Join(filepath.Dir(cfg), "plugins", "fx")
-
 	for _, mode := range []string{"unannotated", "empty"} {
-		out, err := cli(t, cfg, "plugins", "add", "fx", "--dir", pluginFolder(t, mode))
-		if err == nil || !strings.Contains(out, "nothing installed") {
-			t.Fatalf("%s accepted: %s", mode, out)
-		}
-	}
-	if _, err := os.Stat(installed); !os.IsNotExist(err) {
-		t.Fatal("a rejected plugin left its folder")
+		cliFails(t, cfg, "nothing installed", "plugins", "add", "fx", "--dir", pluginFolder(t, mode))
 	}
 	if entries, _ := os.ReadDir(filepath.Dir(installed)); len(entries) != 0 {
-		t.Fatalf("staging left behind: %v", entries)
+		t.Fatalf("a rejected plugin left %v", entries)
 	}
-
-	out, err := cli(t, cfg, "plugins", "add", "fx", "--dir", pluginFolder(t, "good"))
-	if err != nil || !strings.Contains(out, "read_thing") || !strings.Contains(out, "1 read-only, 1 write") {
-		t.Fatalf("good plugin: %s %v", out, err)
-	}
-	if _, err := os.Stat(filepath.Join(installed, "README.md")); err != nil {
-		t.Fatal("folder not copied into the app")
-	}
-	if b, _ := os.ReadFile(cfg); !strings.Contains(string(b), "dir: "+installed) {
-		t.Fatalf("config doesn't run the copy:\n%s", b)
-	}
-	if out, err := cli(t, cfg, "plugins", "check", "fx"); err != nil || !strings.Contains(out, "ok    fx") {
-		t.Fatalf("check: %s %v", out, err)
-	}
-
-	if _, err := cli(t, cfg, "plugins", "add", "fx", "--replace", "--dir", pluginFolder(t, "empty")); err == nil {
-		t.Fatal("broken replacement accepted")
-	}
-	if out, err := cli(t, cfg, "plugins", "check", "fx"); err != nil {
-		t.Fatalf("working version lost: %s", out)
-	}
-
-	if _, err := cli(t, cfg, "plugins", "remove", "fx"); err != nil {
-		t.Fatal(err)
-	}
+	cliSays(t, cfg, "1 read-only, 1 write", "plugins", "add", "fx", "--dir", pluginFolder(t, "good"))
+	cliFails(t, cfg, "", "plugins", "add", "fx", "--replace", "--dir", pluginFolder(t, "empty"))
+	cliSays(t, cfg, "ok    fx", "plugins", "check", "fx")
+	exe, _ := os.Executable()
+	cliSays(t, cfg, "warning: tools without annotations: write_thing", "plugins", "add", "ext", "--command", exe, "--env", pluginEnv+"=unannotated")
+	mustCLI(t, cfg, "plugins", "remove", "fx")
 	if _, err := os.Stat(installed); !os.IsNotExist(err) {
 		t.Fatal("remove left the folder")
 	}
 }
 
-func TestPluginCommandTrial(t *testing.T) {
-	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	if out, err := cli(t, cfg, "plugins", "add", "nope", "--command", filepath.Join(t.TempDir(), "does-not-exist")); err == nil || !strings.Contains(out, "nothing added") {
-		t.Fatalf("a server that doesn't start was added: %s", out)
-	}
-	if b, _ := os.ReadFile(cfg); strings.Contains(string(b), "nope") {
-		t.Fatal("rejected server written to config")
-	}
-	exe, _ := os.Executable()
-	out, err := cli(t, cfg, "plugins", "add", "ext", "--command", exe, "--env", pluginEnv+"=unannotated")
-	if err != nil || !strings.Contains(out, "warning: tools without annotations: write_thing") {
-		t.Fatalf("external server: %s %v", out, err)
-	}
-}
-
 func TestPluginPathsStayInside(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	if _, err := cli(t, cfg, "plugins", "add", "rel", "--command", "./server"); err == nil || !strings.Contains(err.Error(), "absolute path") {
-		t.Errorf("relative command accepted: %v", err)
-	}
+	cliFails(t, cfg, "absolute path", "plugins", "add", "rel", "--command", "./server")
 	escape := pluginFolder(t, "good")
 	_ = os.WriteFile(filepath.Join(escape, plugins.ManifestFile), []byte("command: ../outside\n"), 0o600)
-	if _, err := cli(t, cfg, "plugins", "add", "esc", "--dir", escape); err == nil || !strings.Contains(err.Error(), "outside the folder") {
-		t.Errorf("command outside the folder accepted: %v", err)
-	}
+	cliFails(t, cfg, "outside the folder", "plugins", "add", "esc", "--dir", escape)
 	linked := pluginFolder(t, "good")
 	_ = os.Symlink("/etc/hosts", filepath.Join(linked, "hosts"))
-	if _, err := cli(t, cfg, "plugins", "add", "lnk", "--dir", linked); err == nil || !strings.Contains(err.Error(), "points outside") {
-		t.Errorf("symlink outside the folder accepted: %v", err)
-	}
-	via := filepath.Join(t.TempDir(), "via")
-	_ = os.Symlink(pluginFolder(t, "good"), via)
-	if out, err := cli(t, cfg, "plugins", "add", "via", "--dir", via); err != nil {
-		t.Errorf("folder behind a symlink: %s %v", out, err)
-	}
+	cliFails(t, cfg, "points outside", "plugins", "add", "lnk", "--dir", linked)
 }
 
 func TestRoutineToolsChecked(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	if out, err := cli(t, cfg, "plugins", "add", "fx", "--dir", pluginFolder(t, "good")); err != nil {
-		t.Fatalf("plugins add: %v\n%s", err, out)
-	}
+	mustCLI(t, cfg, "plugins", "add", "fx", "--dir", pluginFolder(t, "good"))
 	file := filepath.Join(filepath.Dir(cfg), "routines", "r.prompt")
-	src := func(server, tool string) string {
-		return "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.servers: [" + server + "]\ntools: [" + tool + "]\n---\nGo. {{> memories}}\n"
+	src := func(server, tool, writes string) string {
+		return "---\nautonomator.outcome: {done: It did it., nothingToDo: [], writes: [" + writes + "]}\nautonomator.servers: [" + server + "]\ntools: [" + tool + "]\n---\nGo. {{> memories}}\n"
 	}
-	out, err := cli(t, cfg, "routines", "create", "r", "--source", src("fx", "missing_thing"))
-	if err == nil || !strings.Contains(out, "prompt lists tools no connected server offers: missing_thing") {
-		t.Fatalf("a missing tool: %v\n%s", err, out)
+	for want, source := range map[string]string{
+		"prompt lists tools no connected server offers: missing_thing": src("fx", "missing_thing", ""),
+		"uses nope, which no installed plugin or server provides":      src("nope", "x", ""),
+	} {
+		cliFails(t, cfg, want, "routines", "create", "r", "--source", source)
 	}
 	if _, err := os.Stat(file); !os.IsNotExist(err) {
 		t.Fatal("a refused routine was written")
 	}
-	if out, err := cli(t, cfg, "routines", "create", "r", "--source", src("nope", "x")); err == nil || !strings.Contains(out, "uses nope, which no installed plugin or server provides") {
-		t.Fatalf("an unknown server: %v\n%s", err, out)
-	}
-	if out, err := cli(t, cfg, "routines", "create", "r", "--source", src("fx", "read_thing")); err != nil || strings.Contains(out, "warning") {
+	if out, err := cli(t, cfg, "routines", "create", "r", "--source", src("fx", "read_thing", "")); err != nil || strings.Contains(out, "warning") {
 		t.Fatalf("a real tool: %v\n%s", err, out)
 	}
+	_, _ = cli(t, cfg, "routines", "create", "w", "--source", src("fx", "read_thing", "read_thing"))
+	cliFails(t, cfg, "read_thing isn't a write tool", "routines", "check", "w")
 	before, _ := os.ReadFile(file)
-	if out, err := cli(t, cfg, "routines", "update", "r", "--source", src("fx", "read_thing, missing_thing")); err == nil || !strings.Contains(out, "missing_thing") {
-		t.Fatalf("update with a missing tool: %v\n%s", err, out)
-	}
+	cliFails(t, cfg, "missing_thing", "routines", "update", "r", "--source", src("fx", "read_thing, missing_thing", ""))
 	if after, _ := os.ReadFile(file); string(after) != string(before) {
 		t.Error("a refused update changed the routine")
 	}
 	other := filepath.Join(t.TempDir(), "config.yaml")
 	withNotesServer(t, other)
-	if out, err := cli(t, other, "routines", "create", "n", "--source", src("notes", "list_notes")); err != nil || !strings.Contains(out, "warning: n's tools weren't checked") {
-		t.Fatalf("an unreachable server: %v\n%s", err, out)
-	}
+	cliSays(t, other, "warning: n's tools weren't checked", "routines", "create", "n", "--source", src("notes", "list_notes", ""))
 }

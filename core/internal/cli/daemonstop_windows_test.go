@@ -9,16 +9,11 @@ import (
 )
 
 func TestOnEvent(t *testing.T) {
-	ev, err := windows.CreateEvent(nil, 1, 0, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	ev := ok(windows.CreateEvent(nil, 1, 0, nil))(t)
 	defer func() { _ = windows.CloseHandle(ev) }()
 
 	ctx, stop := onEvent(context.Background(), ev)
-	if err := windows.SetEvent(ev); err != nil {
-		t.Fatal(err)
-	}
+	must(t, windows.SetEvent(ev))
 	select {
 	case <-ctx.Done():
 	case <-time.After(5 * time.Second):

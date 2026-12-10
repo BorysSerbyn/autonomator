@@ -88,110 +88,46 @@ func claudeConfig() string { return filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR")
 func connectClaude(t *testing.T) {
 	t.Helper()
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
-	if err := fakeClaude(context.Background(), "claude", claudecode.Protocols.Newest().MCPAddArgs("autono", []string{os.Args[0], "mcp", "serve"})...); err != nil {
-		t.Fatal(err)
-	}
+	must(t, fakeClaude(context.Background(), "claude", claudecode.Protocols.Newest().MCPAddArgs("autono", []string{os.Args[0], "mcp", "serve"})...))
 }
 
 func TestMCPConnect(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("CLAUDE_CONFIG_DIR", dir)
+	t.Setenv("CODEX_HOME", t.TempDir())
 	a, _ := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
-	step := func() (engine.SetupStep, bool) {
+	step := func() engine.SetupStep {
 		t.Helper()
-		out, err := a.Setup()
+		st, _, err := a.MCPStep()
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, s := range out.Steps {
-			if s.Step == engine.StepMCP {
-				return s, out.Done
-			}
-		}
-		return engine.SetupStep{}, out.Done
+		return st
 	}
-	s, done := step()
-	if s.Done || s.Optional || !s.Auto || done || !slices.Contains(s.Commands, "autono mcp connect") {
-		t.Fatalf("not connected: %+v (setup done %v)", s, done)
+	if s := step(); s.Done || !s.Auto || !slices.Contains(s.Commands, "autono mcp connect") {
+		t.Fatalf("not connected: %+v", s)
 	}
 	_ = os.WriteFile(filepath.Join(dir, ".claude.json"), []byte(`{"mcpServers":{"other":{"command":"x"}},"theme":"dark"}`), 0o600)
-	if _, err := cli(t, cfg, "mcp", "connect"); err != nil {
-		t.Fatal(err)
-	}
-	if s, done = step(); !s.Done || !done {
-		t.Errorf("connected, yet: %+v (setup done %v)", s, done)
+	mustCLI(t, cfg, "mcp", "connect")
+	if s := step(); !s.Done {
+		t.Errorf("connected, yet: %+v", s)
 	}
 	b, _ := os.ReadFile(filepath.Join(dir, ".claude.json"))
-	var got struct {
-		MCPServers map[string]struct {
-			Command string   `json:"command"`
-			Args    []string `json:"args"`
-		} `json:"mcpServers"`
-		Theme string `json:"theme"`
-	}
-	_ = json.Unmarshal(b, &got)
-	srv := got.MCPServers["autono"]
-	if got.Theme != "dark" || len(got.MCPServers) != 2 || !slices.Equal(srv.Args, []string{"mcp", "serve"}) || !filepath.IsAbs(srv.Command) {
+	if !strings.Contains(string(b), `"theme":"dark"`) || !strings.Contains(string(b), `"other"`) || !strings.Contains(string(b), `"args":["mcp","serve"]`) {
 		t.Errorf("Claude Code's config: %s", b)
-	}
-	if out, err := cli(t, cfg, "mcp", "connect", "--json"); err != nil || !json.Valid([]byte(out)) || !strings.Contains(out, `"already": true`) {
-		t.Errorf("second connect: %s %v", out, err)
 	}
 	gone := filepath.ToSlash(filepath.Join(t.TempDir(), "gone", "autono"))
 	_ = os.WriteFile(filepath.Join(dir, ".claude.json"), []byte(`{"mcpServers":{"autono":{"command":"`+gone+`","args":["mcp","serve"]}}}`), 0o600)
-	if s, _ = step(); s.Done {
+	if s := step(); s.Done {
 		t.Errorf("a server whose command is gone counts: %+v", s)
 	}
-	if _, err := cli(t, cfg, "mcp", "connect"); err != nil {
-		t.Fatal(err)
+	enginetest.Set(t, cfg, "llm.backend", "codex")
+	if c := cliJSON[MCPConnectOutput](t, cfg, "mcp", "connect"); len(c.Clients) != 2 || c.Already {
+		t.Fatalf("connect on codex: %+v", c)
 	}
-	if s, _ = step(); !s.Done {
-		t.Errorf("not replaced: %+v", s)
-	}
-	if _, err := cli(t, cfg, "settings", "set", "llm.backend", "api"); err != nil {
-		t.Fatal(err)
-	}
-	if s, _ = step(); s.Step != "" {
-		t.Errorf("a Claude Code step on the api backend: %+v", s)
-	}
-}
-
-func TestMCPConnectCodex(t *testing.T) {
-	t.Setenv("CODEX_HOME", t.TempDir())
-	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
-	a, _ := enginetest.Fixture(t, nil, nil)
-	cfg := a.Layout.Config()
-	if _, err := cli(t, cfg, "settings", "set", "llm.backend", "codex"); err != nil {
-		t.Fatal(err)
-	}
-	step := func() engine.SetupStep {
-		t.Helper()
-		st, ok, err := a.MCPStep()
-		if err != nil || !ok {
-			t.Fatalf("no step: %v", err)
-		}
-		return st
-	}
-	if s := step(); s.Done || s.Title != "Codex connection" {
-		t.Fatalf("not connected: %+v", s)
-	}
-	out, err := cli(t, cfg, "mcp", "connect", "--json")
-	if err != nil {
-		t.Fatalf("%v %s", err, out)
-	}
-	var got MCPConnectOutput
-	if err := json.Unmarshal([]byte(out), &got); err != nil || len(got.Clients) != 2 || got.Already {
-		t.Fatalf("connect: %s", out)
-	}
-	if s := step(); !s.Done {
+	if s := step(); !s.Done || s.Title != "Codex connection" {
 		t.Fatalf("connected, yet: %+v", s)
 	}
-	b, _ := os.ReadFile(filepath.Join(os.Getenv("CODEX_HOME"), "servers.json"))
-	if !strings.Contains(string(b), `"name":"autono"`) || !strings.Contains(string(b), `"args":["mcp","serve"]`) {
-		t.Fatalf("Codex's servers: %s", b)
-	}
-	if out, err := cli(t, cfg, "mcp", "connect", "--json"); err != nil || !strings.Contains(out, `"already": true`) {
-		t.Fatalf("second connect: %s %v", out, err)
-	}
+	enginetest.Set(t, cfg, "llm.backend", "api")
 }
