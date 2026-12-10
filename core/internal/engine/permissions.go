@@ -18,7 +18,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
@@ -30,21 +29,6 @@ var (
 	permissionPane       = sysenv.PermissionPane
 )
 
-const (
-	SourcePlugin = "plugin"
-	SourceStream = programs.KindStream
-)
-
-type PermissionSource struct {
-	Kind string `json:"kind" jsonschema:"enum=plugin,enum=program,enum=hook,enum=stream"`
-	Name string `json:"name"`
-}
-
-func (s *PermissionSource) UnmarshalJSON(b []byte) error {
-	type plain PermissionSource
-	return former.Unmarshal(b, (*plain)(s))
-}
-
 type PermissionNeed struct {
 	Permission  string             `json:"permission"`
 	Label       string             `json:"label" desc:"Label is what the OS calls it (Input Monitoring)."`
@@ -55,19 +39,6 @@ type PermissionNeed struct {
 }
 
 func (n PermissionNeed) Blocks() bool { return n.State.Blocks() }
-
-type need struct {
-	permission string
-	by         PermissionSource
-}
-
-func needsOf(perms []string, by PermissionSource) []need {
-	out := make([]need, len(perms))
-	for i, p := range perms {
-		out[i] = need{p, by}
-	}
-	return out
-}
 
 func (a *App) ServerPermissions(server string) []string {
 	if perms, ok := a.Config.Permissions[server]; ok {

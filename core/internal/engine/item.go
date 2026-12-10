@@ -38,6 +38,34 @@ type Item interface {
 }
 
 const (
+	SourcePlugin = "plugin"
+	SourceStream = programs.KindStream
+)
+
+type PermissionSource struct {
+	Kind string `json:"kind" jsonschema:"enum=plugin,enum=program,enum=hook,enum=stream"`
+	Name string `json:"name"`
+}
+
+func (s *PermissionSource) UnmarshalJSON(b []byte) error {
+	type plain PermissionSource
+	return former.Unmarshal(b, (*plain)(s))
+}
+
+type need struct {
+	permission string
+	by         PermissionSource
+}
+
+func needsOf(perms []string, by PermissionSource) []need {
+	out := make([]need, len(perms))
+	for i, p := range perms {
+		out[i] = need{p, by}
+	}
+	return out
+}
+
+const (
 	GroupRoutines = "routines"
 	GroupHooks    = "hooks"
 	GroupStreams  = "streams"

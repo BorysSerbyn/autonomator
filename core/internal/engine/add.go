@@ -2,13 +2,9 @@ package engine
 
 import (
 	"errors"
-	"os"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
-	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 func (a *App) DisableNew(name string, defs []settings.Setting) (undo func(), err error) {
@@ -45,24 +41,4 @@ func add[T any](a *App, s *Store, f programs.Folder[T], name, from string, repla
 		undo()
 	}
 	return x, err
-}
-
-func LoadForEdit(path string, plugins []pluginapi.Plugin, secrets secrets.Store) (a *App, unlock func(), err error) {
-	files := LayoutOf(path)
-	if err := os.MkdirAll(files.Data(), 0o700); err != nil {
-		return nil, nil, err
-	}
-	unlock, err = filelock.Lock(files.EditLock(), true)
-	if err != nil {
-		return nil, nil, err
-	}
-	if a, err = Load(path, plugins, secrets); err != nil {
-		unlock()
-		return nil, nil, err
-	}
-	if err := a.InitTrust(); err != nil {
-		unlock()
-		return nil, nil, err
-	}
-	return a, unlock, nil
 }

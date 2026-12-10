@@ -3,6 +3,7 @@ package engine
 import (
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
@@ -120,6 +121,50 @@ func (a *App) FindStream(name string) (streams.Stream, error) {
 func (a *App) StreamUntrusted(w streams.Stream) (string, error) {
 	why, _, err := a.untrusted(StreamItem(w), "changed since you trusted it: %s")
 	return why, err
+}
+
+type StreamReview struct {
+	Stream    *streams.Stream
+	Trusted   bool
+	Untrusted string
+	Changes   []string
+	Approval  *trust.Approval
+}
+
+func (a *App) HookStreamReview(name string) StreamReview {
+	var r StreamReview
+	w, err := a.FindStream(name)
+	if err != nil {
+		r.Untrusted = err.Error()
+		return r
+	}
+	r.Stream = &w
+	rv, err := a.Review(StreamItem(w))
+	switch {
+	case err != nil:
+		r.Untrusted = err.Error()
+	case !rv.Known:
+		r.Untrusted, r.Approval = "not trusted yet", &rv.Approval
+	case !rv.Trusted:
+		r.Untrusted, r.Changes, r.Approval = "changed since it was trusted", rv.Changes, &rv.Approval
+	default:
+		r.Changes, r.Trusted = rv.Changes, true
+	}
+	return r
+}
+
+func (a *App) TrustWith(name string, approval *trust.Approval, stream *StreamReview) error {
+	approve := map[string]trust.Approval{}
+	if approval != nil {
+		approve[name] = *approval
+	}
+	if stream != nil && stream.Approval != nil {
+		approve[stream.Stream.Name] = *stream.Approval
+	}
+	if len(approve) == 0 {
+		return nil
+	}
+	return a.TrustStore().Trust(approve, time.Now())
 }
 
 func (a *App) StreamStates() map[string]*streams.StreamState {
