@@ -257,6 +257,33 @@ func TestRateLimitAndLoopPause(t *testing.T) {
 	}
 }
 
+func TestPausingLeavesListenersBeingHeardIntact(t *testing.T) {
+	a := testApp(t)
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
+	addHook(t, a, "alpha", hooks.DescriptionFile, recordingHook, "cat >> got.jsonl\n")
+	addHook(t, a, "zulu", hooks.DescriptionFile, recordingHook, "cat >> got.jsonl\n")
+	p := listen(t, a)
+	p.mu.Lock()
+	heard := p.listening["cal"]
+	p.mu.Unlock()
+	if len(heard) != 2 {
+		t.Fatalf("listening: %+v", heard)
+	}
+	x, err := a.FindHook(heard[0].x.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.pause(a, x, occurrence.Of(x.Name(), occurrence.OnEvent, event("e1", "meeting.started", time.Now())), 4, 1, "")
+	for i, l := range heard {
+		if l.x == nil {
+			t.Fatalf("listener %d of a pass being heard was cleared by the pause", i)
+		}
+	}
+	if got := p.listening["cal"]; len(got) != 1 || got[0].x.Name() == x.Name() {
+		t.Fatalf("still listening after the pause: %+v", got)
+	}
+}
+
 func submit(p *pipeline, name string, evs ...occurrence.Observed) {
 	p.disp.Submit(context.Background(), dueOf(RunConfig{Trigger: occurrence.Trigger{Staleness: time.Hour}}, occurrence.Of(name, occurrence.OnEvent, evs...)))
 	p.disp.Wait()

@@ -226,7 +226,7 @@ func (p *pipeline) pause(a *App, x *Hook, occ occurrence.Actual, n, rate int, wh
 	p.disp.Drop(name)
 	p.mu.Lock()
 	for w, ls := range p.listening {
-		p.listening[w] = slices.DeleteFunc(ls, func(l listener) bool { return l.x.Name() == name })
+		p.listening[w] = slices.DeleteFunc(slices.Clone(ls), func(l listener) bool { return l.x.Name() == name })
 	}
 	p.mu.Unlock()
 	if p.wake != nil {
