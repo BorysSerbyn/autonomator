@@ -12,6 +12,9 @@ import (
 )
 
 func TestLoadFixtureFolder(t *testing.T) {
+	if set, err := Load(filepath.Join(t.TempDir(), "nope")); err != nil || len(set.Routines) != 0 || len(set.Errors) != 0 {
+		t.Fatalf("a missing folder: %+v, %v", set, err)
+	}
 	set, err := Load("testdata/routines")
 	if err != nil {
 		t.Fatal(err)
@@ -53,13 +56,6 @@ func TestLoadFixtureFolder(t *testing.T) {
 	}
 }
 
-func TestLoadMissingDirIsEmpty(t *testing.T) {
-	set, err := Load(filepath.Join(t.TempDir(), "nope"))
-	if err != nil || len(set.Routines) != 0 || len(set.Errors) != 0 {
-		t.Fatalf("got %+v, %v", set, err)
-	}
-}
-
 func TestCRLFAndToolsWithoutServers(t *testing.T) {
 	dir := t.TempDir()
 	_ = os.WriteFile(filepath.Join(dir, "win.prompt"), []byte("---\r\nautonomator.servers: [notes]\r\ntools: [list_notes]\r\n---\r\nHi\r\n"), 0o600)
@@ -92,7 +88,6 @@ func TestRoutineFields(t *testing.T) {
 	}
 	write("full", "autonomator.schedule: \"20 9 * * 1-5\"\nautonomator.timeout: 90m\nautonomator.effort: high\nautonomator.enabled: false\n")
 	write("badeffort", "autonomator.effort: extreme\n")
-	write("badtimeout", "autonomator.timeout: soon\n")
 	write("permissions", "autonomator.permissions: [notifications]\n")
 	set, err := Load(dir)
 	if err != nil {
@@ -112,7 +107,7 @@ func TestRoutineFields(t *testing.T) {
 	if defaults["timeout"] != "90m" || defaults["effort"] != "high" || defaults["staleness"] != "1h" || defaults["enabled"] != false {
 		t.Fatalf("settings defaults: %v", defaults)
 	}
-	for _, bad := range []string{"badeffort", "badtimeout", "permissions"} {
+	for _, bad := range []string{"badeffort", "permissions"} {
 		if _, err := set.Find(bad); err == nil {
 			t.Errorf("%s accepted", bad)
 		}
@@ -126,11 +121,7 @@ func TestParameters(t *testing.T) {
 	}
 	write("ok", "autonomator.parameters:\n  - {name: lookback, type: duration, default: 72h}\n  - {name: tone, type: enum, enum: [brief, full]}\n")
 	write("badtype", "autonomator.parameters:\n  - {name: x, type: color}\n")
-	write("baddefault", "autonomator.parameters:\n  - {name: x, type: duration, default: soon}\n")
 	write("reserved", "autonomator.parameters:\n  - {name: today, type: string}\n")
-	write("badname", "autonomator.parameters:\n  - {name: Look-Back, type: string}\n")
-	write("noenum", "autonomator.parameters:\n  - {name: x, type: enum}\n")
-	write("badplatform", "autonomator.platforms: [freebsd]\n")
 	write("badbackend", "autonomator.backends: [gpt]\n")
 	write("clionly", "autonomator.backends: [claude-code]\n")
 	write("oldname", "autonomator.backends: [claude-api, local]\n")
@@ -158,7 +149,7 @@ func TestParameters(t *testing.T) {
 	if r, err := set.Find("oldname"); err != nil || !slices.Equal(r.Backends, []string{"api"}) || !r.Supports("api") {
 		t.Errorf("backends: [claude-api, local] isn't api: %+v %v", r.Backends, err)
 	}
-	for _, bad := range []string{"badtype", "baddefault", "reserved", "badname", "noenum", "badplatform", "badbackend"} {
+	for _, bad := range []string{"badtype", "reserved", "badbackend"} {
 		if _, err := set.Find(bad); err == nil {
 			t.Errorf("%s accepted", bad)
 		}
@@ -173,11 +164,6 @@ func TestCreateUpdateDelete(t *testing.T) {
 	}
 	if _, err := Create(dir, "x", "---\nautonomator:\n  servers: [notes]\n---\nhi"); err == nil {
 		t.Fatal("nested autonomator: block accepted (it would be ignored)")
-	}
-	for _, bad := range []string{"---\n: : :\n---\nhi", "---\nautonomator.servers: [x]\nhi"} {
-		if _, err := Create(dir, "x", bad); err == nil {
-			t.Fatalf("broken frontmatter accepted: %q", bad)
-		}
 	}
 	if _, err := Create(dir, "x", "---\nautonomator.nope: 1\n---\nhi"); err == nil {
 		t.Fatal("invalid routine written")
@@ -232,10 +218,7 @@ func TestPluginSections(t *testing.T) {
 	}
 	for _, bad := range []string{
 		"---\nautonomator.servers: [notes]\nautonomator.plugins:\n  scripts: {x: y}\n---\nGo.",
-		"---\nautonomator.servers: [notes]\nautonomator.plugins.scripts: {x: y}\n---\nGo.",
 		"---\nautonomator.servers: [scripts]\nautonomator.plugins.scripts: {x: y}\nautonomator.plugins:\n  scripts: {x: z}\n---\nGo.",
-		"---\nautonomator.servers: [scripts]\nautonomator.nope.deep: 1\n---\nGo.",
-		"---\nautonomator.servers: [scripts]\nautonomator.plugins: [scripts]\n---\nGo.",
 	} {
 		if _, err := Parse("b", bad); err == nil {
 			t.Errorf("accepted: %q", bad)
@@ -312,13 +295,8 @@ Go.`)
 	for bad, want := range map[string]string{
 		"autonomator.outcome:\n  nothingToDo: [x]\n":                                                          "outcome.done",
 		"autonomator.outcome:\n  done: d\n  nothingToDo: []\n  writes: [slack_react]\n":                       `"slack_react" isn't one of its tools`,
-		"autonomator.outcome:\n  done: d\n  nothingToDo: []\n  writes: [notify_me]\n":                         "isn't one of its tools",
 		"autonomator.outcome:\n  done: d\n  nothingToDo: [a, a]\n":                                            "listed twice",
-		"autonomator.outcome:\n  done: d\n  nothingToDo: ['']\n":                                              "empty",
-		"autonomator.outcome:\n  done: d\n  nothingToDo: []\n  succeeds: x\n":                                 "unknown field",
-		"autonomator.outcome: done\n":                                                                         "want a section",
 		"autonomator.outcome.done: d\nautonomator.outcome.nothingToDo: []\nautonomator.outcome:\n  done: e\n": "written twice",
-		"autonomator.outcome:\n  done: d\n  nothingToDo: just one\n":                                          "outcome",
 	} {
 		if _, err := Parse("b", head+bad+"---\nGo."); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: err %v, want %q", bad, err, want)

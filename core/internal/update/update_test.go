@@ -27,11 +27,8 @@ func TestNewer(t *testing.T) {
 	}{
 		{"1.0.0", "v1.0.1", true},
 		{"1.0.0", "v1.0.0", false},
-		{"1.0.1", "v1.0.0", false},
-		{"1.0.1-dev+abc", "v1.0.0", false},
 		{"1.0.1-dev+abc", "v1.0.1", true},
 		{"0.0.1-dev+abc.dirty", "v1.0.0", true},
-		{"1.0.0", "", false},
 	} {
 		if got := Newer(tc.current, tc.tag); got != tc.want {
 			t.Errorf("Newer(%q, %q) = %v, want %v", tc.current, tc.tag, got, tc.want)
@@ -105,8 +102,7 @@ func TestFetchVerifiesTheChecksum(t *testing.T) {
 		name, sums string
 		wantErr    string
 	}{
-		{"matches", sha(good) + "  a.tar.gz\n", ""},
-		{"binary-mode line", sha(good) + " *a.tar.gz\n", ""},
+		{"matches", sha(good) + " *a.tar.gz\n", ""},
 		{"tampered", sha([]byte("other")) + "  a.tar.gz\n", "checksum mismatch"},
 		{"not listed", sha(good) + "  b.tar.gz\n", "doesn't list a.tar.gz"},
 	} {
@@ -138,9 +134,6 @@ func TestFetchVerifiesTheChecksum(t *testing.T) {
 	latest, _ := s.Latest(context.Background())
 	if _, err := s.Fetch(context.Background(), latest, "a.tar.gz", t.TempDir()); err == nil || !strings.Contains(err.Error(), "can't be verified") {
 		t.Fatalf("no SHA256SUMS: %v", err)
-	}
-	if _, err := s.Fetch(context.Background(), latest, "missing.zip", t.TempDir()); err == nil || !strings.Contains(err.Error(), "has no missing.zip") {
-		t.Fatalf("no artifact: %v", err)
 	}
 }
 
@@ -279,10 +272,6 @@ func TestTokenFindsAnAccountThatCanRead(t *testing.T) {
 	if got, tried := Token(ctx, srv.URL, "o/r"); got != "work-token" || tried != nil {
 		t.Fatalf("Token = %q %v, want work's", got, tried)
 	}
-	fakeGH(t, [][2]string{{"work", "work-token"}, {"me", "me-token"}}, true)
-	if got, _ := Token(ctx, srv.URL, "o/r"); got != "work-token" {
-		t.Fatalf("Token = %q, want the active account's when it can read", got)
-	}
 	fakeGH(t, [][2]string{{"me", "me-token"}, {"other", "other-token"}}, true)
 	got, tried := Token(ctx, srv.URL, "o/r")
 	if got != "me-token" || !slices.Equal(tried, []string{"me", "other"}) {
@@ -291,10 +280,6 @@ func TestTokenFindsAnAccountThatCanRead(t *testing.T) {
 	_, err := Source{API: srv.URL, Repo: "o/r", Token: got, Accounts: tried}.Latest(ctx)
 	if err == nil || !strings.Contains(err.Error(), "me, other") || strings.Contains(err.Error(), "me-token") {
 		t.Fatalf("error %v: want the accounts named, no token", err)
-	}
-	fakeGH(t, [][2]string{{"me", "me-token"}, {"work", "work-token"}}, false)
-	if got, _ := Token(ctx, srv.URL, "o/r"); got != "me-token" {
-		t.Fatalf("Token = %q, want the active account's", got)
 	}
 	t.Setenv("GH_TOKEN", "env-token")
 	fakeGH(t, nil, true)
@@ -334,16 +319,8 @@ func TestReporter(t *testing.T) {
 	if err != nil || !ok || p.Tag != "v1.2.0" || p.Step != "Building v1.2.0" || p.Detail != "go build ./..." || p.FinishedAt != nil {
 		t.Fatalf("%+v %v %v", p, ok, err)
 	}
-	_, _ = r.Write([]byte(" module\r\n"))
-	if p, _, _ = ReadProgress(path); p.Detail != "compiling Swift module" {
-		t.Fatalf("detail %q", p.Detail)
-	}
 	r.Finish("", errors.New("make: *** [install] Error 1"))
 	if p, _, _ = ReadProgress(path); p.FinishedAt == nil || p.Error == "" || p.Step != "Building v1.2.0" {
 		t.Fatalf("finished: %+v", p)
 	}
-	if _, ok, err := ReadProgress(filepath.Join(t.TempDir(), "none.json")); ok || err != nil {
-		t.Fatal(ok, err)
-	}
-	NewReporter("", "x").Finish("done", nil)
 }

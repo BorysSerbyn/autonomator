@@ -15,7 +15,7 @@ func stuck() pluginapi.ServerSpec {
 	if runtime.GOOS == "windows" {
 		return pluginapi.ServerSpec{Command: "powershell.exe", Args: []string{"-NoProfile", "-Command", "Start-Sleep 60"}}
 	}
-	return pluginapi.ServerSpec{Command: "sleep", Args: []string{"60"}}
+	return pluginapi.ServerSpec{Command: "/bin/sh", Args: []string{"-c", "cat >/dev/null"}}
 }
 
 func TestConnectGivesUpOnAServerThatNeverAnswers(t *testing.T) {

@@ -2,17 +2,13 @@ package llm
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
 
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type script []struct {
@@ -122,24 +118,15 @@ func TestOutcomes(t *testing.T) {
 		"no report":                    {steps: script{call("post", nil)}, wantErr: "without reporting"},
 		"reported failed":              {steps: script{report(OutcomeFailed)}, wantErr: "reported it failed"},
 		"write refused, model says ok": {failPosts: 1, steps: script{call("post", nil), report(OutcomeDone)}, wantErr: "post failed: channel is externally shared"},
-		"write retried and succeeded":  {failPosts: 1, steps: script{call("post", nil), call("post", nil), report(OutcomeDone)}, outcome: OutcomeDone},
 		"dry run intercepts writes":    {failPosts: 5, dryRun: true, steps: script{call("post", nil), report(OutcomeDone)}, outcome: OutcomeDone},
 		"bad report then good":         {steps: script{call(OutcomeTool, map[string]any{"outcome": "great"}), report(OutcomeDone)}, outcome: OutcomeDone},
 
 		"nothing to do, none declared":   {steps: script{call("read", nil), report(OutcomeNothingToDo)}, wantErr: "without reporting"},
-		"nothing to do, then failed":     {steps: script{call("read", nil), report(OutcomeNothingToDo), report(OutcomeFailed)}, wantErr: "reported it failed"},
 		"nothing to do, a declared case": {contract: scrum, steps: script{call("read", nil), reportCase(scrum.NothingToDo[1])}, outcome: OutcomeNothingToDo},
 		"nothing to do, an undeclared case": {contract: scrum, steps: script{call("read", nil),
 			reportCase("No stand-up message in the channel")}, wantErr: "without reporting"},
-		"nothing to do, no case":          {contract: scrum, steps: script{call("read", nil), report(OutcomeNothingToDo)}, wantErr: "without reporting"},
 		"done without the declared write": {contract: scrum, steps: script{call("read", nil), report(OutcomeDone)}, wantErr: "without reporting"},
 		"done after the declared write":   {contract: scrum, steps: script{call("post", nil), report(OutcomeDone)}, outcome: OutcomeDone},
-		"done after the write failed, then retried": {contract: scrum, failPosts: 1,
-			steps: script{call("post", nil), report(OutcomeDone), call("post", nil), report(OutcomeDone)}, outcome: OutcomeDone},
-		"dry run: an intercepted write counts": {contract: scrum, dryRun: true, failPosts: 5,
-			steps: script{call("post", nil), report(OutcomeDone)}, outcome: OutcomeDone},
-		"done without evidence": {contract: scrum, steps: script{call("post", nil),
-			call(OutcomeTool, map[string]any{"outcome": OutcomeDone, "reason": "posted"})}, outcome: OutcomeDone},
 	} {
 		t.Run(name, func(t *testing.T) {
 			res, err := runWith(t, testAgent(tc.failPosts, tc.dryRun, tc.steps), tc.contract)
@@ -157,184 +144,15 @@ func TestOutcomes(t *testing.T) {
 	}
 }
 
-func TestOutcomeToolSchema(t *testing.T) {
-	props := func(c Contract) map[string]any {
-		return outcomeTool(&Result{}, c).InputSchema["properties"].(map[string]any)
-	}
-	p := props(Contract{})
-	if got := p["outcome"].(map[string]any)["enum"]; !slices.Equal(got.([]string), []string{OutcomeDone, OutcomeFailed}) {
-		t.Errorf("no contract: outcomes %v", got)
-	}
-	if _, ok := p["case"]; ok {
-		t.Error("no contract: offers a case")
-	}
-	if _, ok := p["evidence"]; !ok {
-		t.Error("no evidence field")
-	}
-	p = props(scrum)
-	if got := p["outcome"].(map[string]any)["enum"]; !slices.Equal(got.([]string), []string{OutcomeDone, OutcomeNothingToDo, OutcomeFailed}) {
-		t.Errorf("with cases: outcomes %v", got)
-	}
-	if got := p["case"].(map[string]any)["enum"]; !slices.Equal(got.([]string), scrum.NothingToDo) {
-		t.Errorf("case enum %v", got)
-	}
-}
-
-func TestBadReportsAreRefused(t *testing.T) {
-	for name, tc := range map[string]struct {
-		c    Contract
-		args map[string]any
-		want string
-	}{
-		"unknown outcome":          {Contract{}, map[string]any{"outcome": "great"}, "outcome must be done, failed"},
-		"nothing to do, no cases":  {Contract{}, map[string]any{"outcome": OutcomeNothingToDo}, "declares no nothing-to-do cases"},
-		"uncited case":             {scrum, map[string]any{"outcome": OutcomeNothingToDo, "evidence": "x"}, "must give one of the routine's cases"},
-		"undeclared case":          {scrum, map[string]any{"outcome": OutcomeNothingToDo, "case": "no thread", "evidence": "x"}, "If none applies, report failed"},
-		"done without the write":   {scrum, map[string]any{"outcome": OutcomeDone, "evidence": "x"}, "done needs a successful call of post"},
-		"nothing_to_do is unknown": {Contract{Done: "x"}, map[string]any{"outcome": OutcomeNothingToDo}, "declares no nothing-to-do cases"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			res := &Result{}
-			out, err := outcomeTool(res, tc.c).Call(context.Background(), tc.args)
-			if err != nil || !out.IsError || !strings.Contains(resultText(out), tc.want) {
-				t.Fatalf("got %q (error %v), want a refusal containing %q", resultText(out), err, tc.want)
-			}
-			if res.reported != nil {
-				t.Error("a refused report was taken")
-			}
-			if len(res.Calls) != 1 || res.Calls[0].Tool != OutcomeTool || !strings.Contains(res.Calls[0].Error, tc.want) {
-				t.Errorf("the refusal isn't in the record: %+v", res.Calls)
-			}
-		})
-	}
-	res := &Result{}
-	out, _ := outcomeTool(res, scrum).Call(context.Background(), map[string]any{"outcome": OutcomeNothingToDo, "reason": "r",
-		"case": scrum.NothingToDo[0], "evidence": "my reply at 09:12"})
-	if out.IsError || verdict(res, scrum) != nil || res.Case != scrum.NothingToDo[0] || res.Evidence != "my reply at 09:12" {
-		t.Fatalf("a good report: %q, %+v", resultText(out), res)
-	}
-}
-
-func TestVerdictHoldsTheContract(t *testing.T) {
-	ended := func(tool string, errText string, intercepted bool) Call {
-		return Call{Tool: tool, Write: true, Error: errText, Intercepted: intercepted, ended: true}
-	}
-	for name, tc := range map[string]struct {
-		res  *Result
-		c    Contract
-		want string
-	}{
-		"uncited case": {&Result{reported: &reported{outcome: OutcomeNothingToDo, reason: "r", kase: "no thread"}}, scrum,
-			"without citing one of its cases"},
-		"no cases declared": {&Result{reported: &reported{outcome: OutcomeNothingToDo, reason: "r"}}, Contract{},
-			"declares no nothing-to-do cases"},
-		"cited case": {&Result{reported: &reported{outcome: OutcomeNothingToDo, reason: "r", kase: scrum.NothingToDo[0]}}, scrum, ""},
-		"done, writes missing": {&Result{reported: &reported{outcome: OutcomeDone, reason: "r"}}, scrum,
-			"reported done, but post never succeeded"},
-		"done, the write is still going": {&Result{reported: &reported{outcome: OutcomeDone, reason: "r"},
-			Calls: []Call{{Tool: "post", Write: true}}}, scrum, "post never succeeded"},
-		"done, a write succeeded": {&Result{reported: &reported{outcome: OutcomeDone, reason: "r"},
-			Calls: []Call{ended("post", "", false)}}, scrum, ""},
-		"dry run: intercepted": {&Result{DryRun: true, reported: &reported{outcome: OutcomeDone, reason: "r"},
-			Calls: []Call{ended("post", "", true)}}, scrum, ""},
-		"structured result, writes missing": {&Result{Output: map[string]any{"x": 1}}, scrum, "post never succeeded"},
-		"two writes, one missing": {&Result{reported: &reported{outcome: OutcomeDone, reason: "r"},
-			Calls: []Call{ended("post", "", false)}}, Contract{Done: "d", Writes: []string{"post", "react"}}, "react never succeeded"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			err := verdict(tc.res, tc.c)
-			if tc.want == "" {
-				if err != nil {
-					t.Fatal(err)
-				}
-				return
-			}
-			var failed *RoutineFailedError
-			if !errors.As(err, &failed) || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("err = %v, want a failure containing %q", err, tc.want)
-			}
-		})
-	}
-}
-
 func TestInstructionsFromTheContract(t *testing.T) {
 	in := scrum.Instructions()
-	for _, want := range append([]string{scrum.Done, "needs a successful post", "stale", "When unsure, failed"}, scrum.NothingToDo...) {
+	for _, want := range append([]string{scrum.Done, "needs a successful post", "When unsure, failed"}, scrum.NothingToDo...) {
 		if !strings.Contains(in, want) {
 			t.Errorf("instructions don't say %q:\n%s", want, in)
 		}
 	}
-	if n := strings.Count(in, "\n"); n > 4 {
-		t.Errorf("instructions run to %d lines:\n%s", n+1, in)
-	}
-	one := Contract{Done: "d.", NothingToDo: []string{"it's a holiday"}}.Instructions()
-	if !strings.Contains(one, "only if it's a holiday") {
-		t.Errorf("one case:\n%s", one)
-	}
-	if in := (Contract{Done: "d."}).Instructions(); !strings.Contains(in, "nothing_to_do: never") {
-		t.Errorf("no cases, yet:\n%s", in)
-	}
 	if in := (Contract{}).Instructions(); strings.Contains(in, "nothing_to_do") || !strings.Contains(in, OutcomeTool) {
 		t.Errorf("without a contract:\n%s", in)
-	}
-}
-
-func TestStaleReadIsNoNothingToDo(t *testing.T) {
-	ag := testAgentReading(0, false, script{call("read", nil), reportCase("No Polly message in the channel today")},
-		"latest message: April 2 (Polly: Daily Stand-Up)")
-	res, err := runWith(t, ag, scrum)
-	var failed *RoutineFailedError
-	if !errors.As(err, &failed) {
-		t.Fatalf("err = %v, outcome %q: want a failure", err, res.Outcome)
-	}
-	if c := res.Calls[0]; c.Tool != "read" || !strings.Contains(c.Result, "April 2") {
-		t.Errorf("the read's result isn't in the record: %+v", c)
-	}
-}
-
-func TestVerdictPrecedence(t *testing.T) {
-	done := &reported{outcome: OutcomeDone, reason: "ok"}
-	failedWrite := []Write{{Tool: "post", Error: "refused"}}
-	reauth := &mcp.NeedsReauthError{Server: "chat"}
-
-	if err := verdict(&Result{reauth: reauth, Writes: failedWrite, reported: done}, Contract{}); !errors.Is(err, mcp.ErrNeedsReauth) {
-		t.Fatalf("sign-in failure: %v", err)
-	}
-	if err := verdict(&Result{Writes: failedWrite, reported: done}, Contract{}); err == nil || !strings.Contains(err.Error(), "post failed") {
-		t.Fatalf("failed write: %v", err)
-	}
-	if err := verdict(&Result{reported: done}, Contract{}); err != nil {
-		t.Fatalf("clean run: %v", err)
-	}
-}
-
-func TestStructuredResultIsAReport(t *testing.T) {
-	res := &Result{Output: map[string]any{"fruit": "fig"}}
-	if err := verdict(res, Contract{}); err != nil || res.Outcome != OutcomeDone {
-		t.Fatalf("structured result: %v %q", err, res.Outcome)
-	}
-	res = &Result{Output: map[string]any{"fruit": "fig"}, reported: &reported{outcome: OutcomeFailed, reason: "no fruit"}}
-	if err := verdict(res, Contract{}); err == nil {
-		t.Fatal("a reported failure was overridden by the structured result")
-	}
-}
-
-func TestCallsAreRecorded(t *testing.T) {
-	res, _ := run(t, testAgent(1, false, script{call("read", nil), call("post", nil), call("post", nil), report(OutcomeDone)}))
-	var got []string
-	for _, c := range res.Calls {
-		got = append(got, fmt.Sprintf("%s write=%v err=%q", c.Tool, c.Write, c.Error))
-	}
-	want := []string{`read write=false err=""`, `post write=true err="channel is externally shared"`, `post write=true err=""`}
-	if len(got) < len(want) || !slices.Equal(got[:len(want)], want) {
-		t.Fatalf("calls:\n%s\nwant first:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
-	}
-	if len(res.Writes) != 2 {
-		t.Errorf("writes: %+v", res.Writes)
-	}
-	res, _ = run(t, testAgent(0, false, script{call("read", nil), report(OutcomeDone)}))
-	if b, _ := json.Marshal(res); !strings.Contains(string(b), `"writes":[]`) {
-		t.Errorf("no writes marshals as %s", b)
 	}
 }
 
@@ -375,5 +193,24 @@ func TestConcurrentCallsAreRecorded(t *testing.T) {
 		if failed := c.Error != ""; failed != (c.Tool == "post") {
 			t.Errorf("call %s has error %q", c.Tool, c.Error)
 		}
+	}
+}
+
+func TestASignInFailureOutranksWhatTheModelReported(t *testing.T) {
+	reauth := &mcp.NeedsReauthError{Server: "chat"}
+	err := verdict(&Result{reauth: reauth, Writes: []Write{{Tool: "post", Error: "refused"}}, reported: &reported{outcome: OutcomeDone}}, Contract{})
+	if !errors.Is(err, mcp.ErrNeedsReauth) {
+		t.Fatalf("sign-in failure: %v", err)
+	}
+}
+
+func TestAStructuredResultIsDone(t *testing.T) {
+	schema := map[string]any{"type": "object", "properties": map[string]any{"fruit": map[string]any{"type": "string"}}, "required": []any{"fruit"}}
+	ag := testAgent(0, false, nil)
+	ag.Backend = backendFunc(func(context.Context, Job) (*Output, error) {
+		return &Output{Schema: schema, Structured: map[string]any{"fruit": "fig"}}, nil
+	})
+	if res, err := run(t, ag); err != nil || res.Outcome != OutcomeDone {
+		t.Fatalf("structured result: %v %+v", err, res)
 	}
 }

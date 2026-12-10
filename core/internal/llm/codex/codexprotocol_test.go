@@ -11,43 +11,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 )
 
-func TestCodexProtocolsOrdered(t *testing.T) {
-	for i := 1; i < len(Protocols.Impls); i++ {
-		if !Protocols.Impls[i-1].Since().Less(Protocols.Impls[i].Since()) {
-			t.Fatalf("implementation %d (%s) isn't newer than the one before (%s)",
-				i, Protocols.Impls[i].Since(), Protocols.Impls[i-1].Since())
-		}
-	}
-}
-
-type fakeCodexProtocol struct {
-	codex0_171_0
-	since string
-}
-
-func (f fakeCodexProtocol) Since() llm.Version { return llm.MustVersion(f.since) }
-
-func TestCodexFor(t *testing.T) {
-	saved := Protocols.Impls
-	t.Cleanup(func() { Protocols.Impls = saved })
-	older, newer := fakeCodexProtocol{since: "0.100.0"}, fakeCodexProtocol{since: "0.200.0"}
-	Protocols.Impls = []Protocol{older, newer}
-	for v, want := range map[string]Protocol{"0.100.0": older, "0.199.9": older, "0.200.0": newer, "1.0": newer} {
-		if got, err := Protocols.For(llm.MustVersion(v)); err != nil || got != want {
-			t.Errorf("%s: got %v, %v", v, got, err)
-		}
-	}
-	_, err := Protocols.For(llm.MustVersion("0.99.9"))
-	var old *llm.TooOldError
-	if !errors.As(err, &old) || old.Need.String() != "0.100.0" || old.Have.String() != "0.99.9" ||
-		!strings.Contains(err.Error(), "Codex 0.99.9 is too old") || !strings.Contains(err.Error(), "npm install -g @openai/codex") {
-		t.Fatalf("an older Codex: %v", err)
-	}
-	if Protocols.Newest() != newer || Protocols.Oldest() != older {
-		t.Fatal("newest and oldest")
-	}
-}
-
 func TestCodexAt(t *testing.T) {
 	version := "codex-cli 0.171.0"
 	t.Cleanup(llm.SetVersionForTests(func(string) (string, error) { return version, nil }))

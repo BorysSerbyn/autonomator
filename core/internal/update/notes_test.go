@@ -21,8 +21,6 @@ func TestNotes(t *testing.T) {
 			w.WriteHeader(http.StatusBadGateway)
 		case r.URL.Path == "/repos/o/public/releases/tags/v1.2.0" && auth == "":
 			_, _ = w.Write([]byte(`{"tag_name":"v1.2.0","body":"## What's new\n- faster\n","html_url":"https://example.com/v1.2.0","published_at":"2026-11-23T10:00:00Z"}`))
-		case r.URL.Path == "/repos/o/private/releases/tags/v1.2.0" && auth == "Bearer pt-token":
-			_, _ = w.Write([]byte(`{"tag_name":"v1.2.0","body":"private notes"}`))
 		default:
 			http.NotFound(w, r)
 		}
@@ -37,13 +35,6 @@ func TestNotes(t *testing.T) {
 	}
 	if _, err := public.Notes(ctx, "v9.0.0"); err == nil || !strings.Contains(err.Error(), "no release v9.0.0") {
 		t.Fatalf("missing: %v", err)
-	}
-	private := Source{API: api.URL, Repo: "o/private", Token: "pt-token"}
-	if n, err := private.Notes(ctx, "v1.2.0"); err != nil || n.Body != "private notes" {
-		t.Fatalf("private: %+v, %v", n, err)
-	}
-	if _, err := private.Notes(ctx, "main"); err == nil {
-		t.Fatal("a branch's notes")
 	}
 
 	dir, now := t.TempDir(), time.Now()

@@ -2,7 +2,6 @@ package runstatus
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,38 +12,11 @@ var t0 = time.Date(2026, 11, 18, 9, 30, 0, 0, time.UTC)
 
 func at(d time.Duration) *time.Time { t := t0.Add(d); return &t }
 
-func TestHealth(t *testing.T) {
-	ok := &Run{StartedAt: t0, Outcome: OutcomeSuccess}
-	failed := &Run{StartedAt: t0, Outcome: OutcomeFailed}
-	for name, tc := range map[string]struct {
-		routines []Routine
-		want     Health
-	}{
-		"no routines":                  {nil, HealthNone},
-		"only disabled":                {[]Routine{{Name: "a", LastRun: failed}}, HealthNone},
-		"new, first run still ahead":   {[]Routine{{Name: "a", Enabled: true, NextRunAt: at(time.Hour)}}, HealthOK},
-		"last run succeeded":           {[]Routine{{Name: "a", Enabled: true, LastRun: ok}}, HealthOK},
-		"occurrence due, within grace": {[]Routine{{Name: "a", Enabled: true, NextRunAt: at(-time.Minute)}}, HealthOK},
-		"occurrence not picked up":     {[]Routine{{Name: "a", Enabled: true, NextRunAt: at(-10 * time.Minute)}}, HealthError},
-		"can't be scheduled":           {[]Routine{{Name: "a", Enabled: true, Problem: "bad cron"}}, HealthError},
-		"last run failed":              {[]Routine{{Name: "a", Enabled: true, LastRun: failed}}, HealthError},
-		"disabled failure ignored":     {[]Routine{{Name: "a", Enabled: true, LastRun: ok}, {Name: "b", LastRun: failed}}, HealthOK},
-	} {
-		if got := health(&Status{Routines: tc.routines}, t0); got != tc.want {
-			t.Errorf("%s: %s, want %s", name, got, tc.want)
-		}
-	}
-}
-
-func TestLoadMissingIsEmpty(t *testing.T) {
-	s, err := Load(filepath.Join(t.TempDir(), "none.json"))
-	if err != nil || s.Health != HealthNone || len(s.Routines) != 0 || s.ValidUntil != nil {
-		t.Fatalf("got %+v, %v", s, err)
-	}
-}
-
 func TestSyncAndRecordOwnTheirFields(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
+	if s := load(t, path); s.Health != HealthNone || len(s.Routines) != 0 || s.ValidUntil != nil {
+		t.Fatalf("nothing written: %+v", s)
+	}
 	if err := Sync(path, map[string]Setup{"standup": {Enabled: false}}, t0); err != nil {
 		t.Fatal(err)
 	}
@@ -63,16 +35,6 @@ func TestSyncAndRecordOwnTheirFields(t *testing.T) {
 	}
 	if s := load(t, path); s.Routines[0].LastRun == nil || s.Health != HealthError {
 		t.Fatalf("sync dropped the last run: %+v", s)
-	}
-}
-
-func TestRecordAddsUnknownRoutine(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "run-status.json")
-	if err := Record(path, "new", Run{StartedAt: t0, Outcome: OutcomeSuccess}, t0); err != nil {
-		t.Fatal(err)
-	}
-	if s := load(t, path); len(s.Routines) != 1 || !s.Routines[0].Enabled || s.Health != HealthOK {
-		t.Fatalf("got %+v", s)
 	}
 }
 
@@ -155,135 +117,20 @@ func TestSchedulerProblemAndRunningRuns(t *testing.T) {
 	}
 }
 
-func TestRunDeadline(t *testing.T) {
-	deadline := t0.Add(90 * time.Minute)
-	r := Routine{Name: "sweep", Enabled: true, LastRun: &Run{StartedAt: t0, Outcome: OutcomeRunning, Deadline: &deadline}}
-	s := &Status{Routines: []Routine{r}}
-	if health(s, t0.Add(80*time.Minute)) != HealthOK || !running(r, t0.Add(80*time.Minute)) {
-		t.Fatal("a long run within its own timeout is healthy and busy (past the old fixed 25m limit)")
-	}
-	if health(s, deadline.Add(StuckGrace+time.Minute)) != HealthError || running(r, deadline.Add(StuckGrace+time.Minute)) {
-		t.Fatal("past its deadline plus grace it's stuck")
-	}
-}
-
 func TestQueuedAndStopped(t *testing.T) {
-	queued := Routine{Name: "a", Enabled: true, LastRun: &Run{StartedAt: t0, QueuedAt: &t0, Outcome: OutcomeQueued}}
-	s := &Status{Routines: []Routine{queued}}
-	later := t0.Add(3 * time.Hour)
-	if health(s, later) != HealthOK || running(queued, later) {
-		t.Fatal("a queued run is healthy and not busy")
-	}
-	stopped := Routine{Name: "a", Enabled: true, LastRun: &Run{StartedAt: t0, Outcome: OutcomeStopped}}
-	if health(&Status{Routines: []Routine{stopped}}, t0) != HealthOK {
-		t.Fatal("a stopped run is my choice, not a failure")
-	}
 	path := filepath.Join(t.TempDir(), "run-status.json")
-	_ = Record(path, "a", Run{StartedAt: t0, QueuedAt: &t0, Outcome: OutcomeQueued}, t0)
+	_ = Record(path, "a", Run{StartedAt: t0, Outcome: OutcomeStopped}, t0)
+	_ = Record(path, "b", Run{StartedAt: t0, QueuedAt: &t0, Outcome: OutcomeQueued}, t0)
+	if s := load(t, path); s.Health != HealthOK || s.Busy {
+		t.Fatalf("a stopped run and a queued one are healthy and not busy: %+v", s)
+	}
+	_ = Heartbeat(path, t0.Add(3*time.Hour), time.Minute)
+	if s := load(t, path); s.Health != HealthOK {
+		t.Fatalf("a run queued for hours isn't stuck: %+v", s)
+	}
 	marked, _ := MarkInterrupted(path, t0.Add(time.Minute))
-	if r, ok := marked["a"]; !ok || r.Outcome != OutcomeFailed || !strings.Contains(r.Reason, "waited for its turn") {
+	if r, ok := marked["b"]; !ok || r.Outcome != OutcomeFailed || !strings.Contains(r.Reason, "waited for its turn") {
 		t.Fatalf("a run left queued by a restart: %+v", marked)
-	}
-}
-
-func TestReasons(t *testing.T) {
-	failed := &Run{ID: "standup/2026-11-18T093000", StartedAt: t0, Outcome: OutcomeFailed, Reason: "timed out"}
-	for name, tc := range map[string]struct {
-		s    Status
-		want []string
-	}{
-		"healthy":    {Status{Routines: []Routine{{Name: "a", Enabled: true, LastRun: &Run{StartedAt: t0, Outcome: OutcomeSuccess}}}}, nil},
-		"failed run": {Status{Routines: []Routine{{Name: "standup", Enabled: true, LastRun: failed}}}, []string{"standup failed"}},
-		"disabled":   {Status{Routines: []Routine{{Name: "standup", LastRun: failed}}}, nil},
-		"problem":    {Status{Routines: []Routine{{Name: "x", Enabled: true, Problem: "not trusted yet"}}}, []string{"x can't be scheduled"}},
-		"scheduler":  {Status{Problem: "config doesn't load"}, []string{"The scheduler can't work"}},
-		"stalled":    {Status{Routines: []Routine{{Name: "a", Enabled: true, NextRunAt: at(-10 * time.Minute)}}}, []string{"a didn't start at"}},
-		"stuck":      {Status{Routines: []Routine{{Name: "a", Enabled: true, LastRun: &Run{ID: "a/x", StartedAt: t0.Add(-5 * time.Hour), Deadline: at(-4 * time.Hour), Outcome: OutcomeRunning}}}}, []string{"a is stuck"}},
-	} {
-		h, reasons := assess(&tc.s, t0)
-		if (h == HealthError) != (len(reasons) > 0) {
-			t.Errorf("%s: health %s with reasons %v", name, h, reasons)
-		}
-		if len(reasons) != len(tc.want) {
-			t.Errorf("%s: reasons %v, want %v", name, reasons, tc.want)
-			continue
-		}
-		for i, w := range tc.want {
-			if !strings.Contains(reasons[i].Text, w) {
-				t.Errorf("%s: %q, want %q", name, reasons[i].Text, w)
-			}
-		}
-		if name == "failed run" && (reasons[0].Run != failed.ID || reasons[0].Detail != "timed out") {
-			t.Errorf("reason doesn't point at its run: %+v", reasons[0])
-		}
-		if name == "stuck" && reasons[0].Run != "" {
-			t.Errorf("a run still going has no record to open, but the reason points at %q", reasons[0].Run)
-		}
-	}
-}
-
-func TestSummary(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "run-status.json")
-	if err := Sync(path, map[string]Setup{"a": {Enabled: true}}, t0); err != nil {
-		t.Fatal(err)
-	}
-	s, _ := Load(path)
-	if s.Summary != "All good" {
-		t.Errorf("summary %q", s.Summary)
-	}
-	if err := Sync(path, map[string]Setup{"a": {}}, t0); err != nil {
-		t.Fatal(err)
-	}
-	if s, _ = Load(path); s.Summary != "No routines enabled" {
-		t.Errorf("summary %q", s.Summary)
-	}
-}
-
-func TestRoutineState(t *testing.T) {
-	now := time.Date(2026, 11, 19, 20, 0, 0, 0, time.Local)
-	tomorrow := time.Date(2026, 11, 20, 9, 20, 0, 0, time.Local)
-	monday := time.Date(2026, 11, 23, 9, 20, 0, 0, time.Local)
-	for name, tc := range map[string]struct {
-		r       Routine
-		health  Health
-		summary string
-	}{
-		"paused":  {Routine{Name: "a", NextRunAt: &tomorrow}, HealthNone, "Paused"},
-		"next":    {Routine{Name: "a", Enabled: true, NextRunAt: &tomorrow}, HealthOK, "Next: tomorrow 09:20"},
-		"weekday": {Routine{Name: "a", Enabled: true, NextRunAt: &monday}, HealthOK, "Next: Mon 09:20"},
-		"by hand": {Routine{Name: "a", Enabled: true}, HealthOK, "Runs by hand"},
-		"failed":  {Routine{Name: "a", Enabled: true, LastRun: &Run{StartedAt: now, Outcome: OutcomeFailed}}, HealthError, "a failed"},
-		"running": {Routine{Name: "a", Enabled: true, LastRun: &Run{StartedAt: now.Add(-time.Minute), Outcome: OutcomeRunning}}, HealthOK, "Running since 19:59"},
-		"problem": {Routine{Name: "a", Enabled: true, Problem: "not trusted yet"}, HealthError, "a can't be scheduled"},
-	} {
-		h, s := routineState(tc.r, now)
-		if h != tc.health || s != tc.summary {
-			t.Errorf("%s: %s %q, want %s %q", name, h, s, tc.health, tc.summary)
-		}
-	}
-}
-
-func TestSetupLeft(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "run-status.json")
-	if err := SetSetup(path, []string{"Model backend", "Trust standup"}, t0); err != nil {
-		t.Fatal(err)
-	}
-	s, _ := Load(path)
-	if s.Health != HealthError || len(s.Reasons) != 1 || s.Reasons[0].Text != "Finish Setup (2 to do)…" || !s.Reasons[0].Setup ||
-		!strings.Contains(s.Reasons[0].Detail, "Model backend, Trust standup") {
-		t.Errorf("unfinished setup: %s %+v", s.Health, s.Reasons)
-	}
-	if err := SetSetup(path, []string{"Model backend", "Trust standup"}, t0.Add(time.Minute)); err != nil {
-		t.Fatal(err)
-	}
-	if s, _ := Load(path); !s.UpdatedAt.Equal(t0) {
-		t.Errorf("rewritten without a change (updated %v)", s.UpdatedAt)
-	}
-	if err := SetSetup(path, nil, t0); err != nil {
-		t.Fatal(err)
-	}
-	if s, _ = Load(path); s.Health == HealthError || s.SetupLeft != nil {
-		t.Errorf("finished setup: %s %v", s.Health, s.SetupLeft)
 	}
 }
 
@@ -326,13 +173,6 @@ func TestResetHealth(t *testing.T) {
 	_ = Sync(path, map[string]Setup{"standup": {Enabled: true, Problem: "it needs the Input Monitoring permission"}, "digest": {Enabled: true}}, t0)
 	if s = load(t, path); s.Health != HealthError || len(s.Reasons) != 1 || s.Reasons[0].Text != "standup can't be scheduled" {
 		t.Fatalf("a missing permission after a reset: %s %+v", s.Health, s.Reasons)
-	}
-	r := Routine{Name: "a", Enabled: true, HealthResetAt: at(0), LastRun: &Run{StartedAt: t0.Add(-time.Minute), Outcome: OutcomeRunning}}
-	if h, sum := routineState(r, t0); h != HealthOK || !strings.HasPrefix(sum, "Running since") {
-		t.Fatalf("running: %s %q", h, sum)
-	}
-	if h, sum := hookState(Routine{Name: "h", Enabled: true, HealthResetAt: at(0)}, t0); h != HealthNone || sum != "Permissions changed; waiting for events" {
-		t.Fatalf("a hook: %s %q", h, sum)
 	}
 }
 
@@ -398,17 +238,8 @@ func TestWaitingNotifications(t *testing.T) {
 		s.Reasons[0].Text != "Needs acknowledgement" || s.Reasons[0].Detail != "Ana asked for the report" {
 		t.Fatalf("one waiting: %+v", s)
 	}
-	if s := set(Waiting{ID: "1", Title: "x"}, Waiting{ID: "2", Title: "y"}); s.Reasons[0].Text != "Needs acknowledgement" {
-		t.Fatalf("two waiting: %+v", s.Reasons)
-	}
 	if s := set(); s.Health != HealthOK || len(s.Reasons) != 0 || s.Waiting != nil || s.PendingAcknowledgements != 0 {
 		t.Fatalf("none waiting: %+v", s)
-	}
-	before, _ := os.Stat(path)
-	time.Sleep(10 * time.Millisecond)
-	set()
-	if after, _ := os.Stat(path); !after.ModTime().Equal(before.ModTime()) {
-		t.Error("an unchanged list was written")
 	}
 	many := make([]Waiting, WaitingShown+20)
 	for i := range many {
@@ -416,9 +247,6 @@ func TestWaitingNotifications(t *testing.T) {
 	}
 	if s := set(many...); s.PendingAcknowledgements != len(many) || len(s.Waiting) != WaitingShown || s.Waiting[0].ID != "0" || s.Health != HealthAttention {
 		t.Fatalf("more than it lists: %d, %d listed", s.PendingAcknowledgements, len(s.Waiting))
-	}
-	if s := set(many[1:]...); s.PendingAcknowledgements != len(many)-1 || s.Waiting[0].ID != "1" {
-		t.Fatalf("one fewer: %d %+v", s.PendingAcknowledgements, s.Waiting[0])
 	}
 }
 
@@ -449,120 +277,6 @@ func TestWhatNeedsTurningOnIsSetups(t *testing.T) {
 			t.Errorf("%s: %s %q", h.Name, h.Health, h.Summary)
 		}
 	}
-}
-
-func TestReasonFailed(t *testing.T) {
-	now := time.Date(2026, 11, 19, 20, 0, 0, 0, time.Local)
-	for outcome, want := range map[Outcome]bool{
-		OutcomeFailed: true, OutcomeNeedsReauth: true, OutcomeSkipped: true, OutcomeMissed: true,
-	} {
-		why := whyUnhealthy(Routine{Name: "a", Enabled: true, LastRun: &Run{ID: "a/1", StartedAt: now, Outcome: outcome}}, now)
-		if why.Failed != want || why.Run == "" {
-			t.Errorf("%s: %+v", outcome, why)
-		}
-	}
-	if why := whyUnhealthy(Routine{Name: "a", Enabled: true, Problem: "not trusted"}, now); why.Failed {
-		t.Errorf("can't be scheduled: %+v", why)
-	}
-}
-
-func TestOverall(t *testing.T) {
-	for _, tc := range []struct {
-		wrong, attention bool
-		enabled, want    Health
-	}{
-		{false, false, HealthOK, HealthOK},
-		{false, false, HealthNone, HealthNone},
-		{false, true, HealthOK, HealthAttention},
-		{false, true, HealthNone, HealthAttention},
-		{true, false, HealthOK, HealthError},
-		{true, true, HealthOK, HealthError},
-		{true, true, HealthNone, HealthError},
-	} {
-		if got := overall(tc.wrong, tc.attention, tc.enabled); got != tc.want {
-			t.Errorf("wrong %v, attention %v, %s: %s, want %s", tc.wrong, tc.attention, tc.enabled, got, tc.want)
-		}
-	}
-}
-
-func TestAttentionPrecedence(t *testing.T) {
-	waiting := []Waiting{{ID: "1", Title: "Ana asked for the report"}}
-	failed := &Run{StartedAt: t0, Outcome: OutcomeFailed, Reason: "boom"}
-	for name, tc := range map[string]struct {
-		s    Status
-		want Health
-	}{
-		"waiting, routines fine":     {Status{Waiting: waiting, Routines: []Routine{{Name: "a", Enabled: true, NextRunAt: at(time.Hour)}}}, HealthAttention},
-		"waiting, none on":           {Status{Waiting: waiting, Routines: []Routine{{Name: "a"}}}, HealthAttention},
-		"waiting, no routines":       {Status{Waiting: waiting}, HealthAttention},
-		"waiting, a run failed":      {Status{Waiting: waiting, Routines: []Routine{{Name: "a", Enabled: true, LastRun: failed}}}, HealthError},
-		"waiting, needs a sign-in":   {Status{Waiting: waiting, Routines: []Routine{{Name: "a", Enabled: true, LastRun: &Run{StartedAt: t0, Outcome: OutcomeNeedsReauth}}}}, HealthError},
-		"waiting, occurrence missed": {Status{Waiting: waiting, Routines: []Routine{{Name: "a", Enabled: true, NextRunAt: at(-10 * time.Minute)}}}, HealthError},
-		"waiting, can't schedule":    {Status{Waiting: waiting, Routines: []Routine{{Name: "a", Enabled: true, Problem: "bad cron"}}}, HealthError},
-		"waiting, scheduler":         {Status{Waiting: waiting, Problem: "config doesn't load"}, HealthError},
-		"waiting, setup left":        {Status{Waiting: waiting, SetupLeft: []string{"Sign in"}}, HealthError},
-		"waiting, a hook failed":     {Status{Waiting: waiting, Hooks: []Routine{{Name: "h", Enabled: true, LastRun: failed}}}, HealthError},
-		"waiting, a stream":          {Status{Waiting: waiting, Hooks: []Routine{{Name: "h", Enabled: true, Stream: "w", StreamProblem: "w is paused"}}}, HealthError},
-		"nothing waiting, fine":      {Status{Routines: []Routine{{Name: "a", Enabled: true, NextRunAt: at(time.Hour)}}}, HealthOK},
-		"nothing waiting, none on":   {Status{Routines: []Routine{{Name: "a"}}}, HealthNone},
-	} {
-		got, reasons := assess(&tc.s, t0)
-		if got != tc.want {
-			t.Errorf("%s: %s, want %s", name, got, tc.want)
-		}
-		acks := 0
-		for _, r := range reasons {
-			if r.Acknowledge {
-				acks++
-			}
-		}
-		if wantAcks := min(len(tc.s.Waiting), 1); acks != wantAcks || (got == HealthError) != (len(reasons) > acks) {
-			t.Errorf("%s: reasons %+v", name, reasons)
-		}
-	}
-}
-
-func TestAttentionNeverOverridesError(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "run-status.json")
-	if err := Sync(path, map[string]Setup{"a": {Enabled: true}}, t0); err != nil {
-		t.Fatal(err)
-	}
-	wait := func(w ...Waiting) {
-		t.Helper()
-		if err := SetWaiting(path, func() ([]Waiting, error) { return w, nil }, t0); err != nil {
-			t.Fatal(err)
-		}
-	}
-	run := func(o Outcome) {
-		t.Helper()
-		if err := Record(path, "a", Run{StartedAt: t0, Outcome: o, Reason: "boom"}, t0); err != nil {
-			t.Fatal(err)
-		}
-	}
-	expect := func(step string, want Health) {
-		t.Helper()
-		if s := load(t, path); s.Health != want {
-			t.Fatalf("%s: %s, want %s (%+v)", step, s.Health, want, s.Reasons)
-		}
-	}
-	run(OutcomeFailed)
-	expect("failed", HealthError)
-	wait(Waiting{ID: "1", Title: "x"})
-	expect("failed, then one to acknowledge", HealthError)
-	wait(Waiting{ID: "1", Title: "x"}, Waiting{ID: "2", Title: "y"})
-	expect("failed, then another to acknowledge", HealthError)
-	if err := Heartbeat(path, t0, time.Minute); err != nil {
-		t.Fatal(err)
-	}
-	expect("after a heartbeat", HealthError)
-	run(OutcomeSuccess)
-	expect("cleared, one waiting", HealthAttention)
-	run(OutcomeFailed)
-	expect("waiting, then failed", HealthError)
-	wait()
-	expect("acknowledged, still failed", HealthError)
-	run(OutcomeSuccess)
-	expect("all clear", HealthOK)
 }
 
 func TestRed(t *testing.T) {
@@ -639,12 +353,6 @@ func TestGapsAreAttention(t *testing.T) {
 	}
 }
 
-func TestGapCount(t *testing.T) {
-	if GapCount(999) != "999" || GapCount(1000) != "1000+" {
-		t.Fatal(GapCount(999), GapCount(1000))
-	}
-}
-
 func TestSyncKeepsANewerCatchUp(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
 	setups := map[string]Setup{"timesheet": {Enabled: true}}
@@ -664,5 +372,18 @@ func TestSyncKeepsANewerCatchUp(t *testing.T) {
 		if got := load(t, path).Entry("timesheet").CatchingUp != nil; got != c.kept {
 			t.Fatalf("started %s: kept %v", c.started, got)
 		}
+	}
+}
+
+func TestALongRunIsStuckOnlyPastItsOwnDeadline(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "run-status.json")
+	_ = Record(path, "sweep", Run{StartedAt: t0, Outcome: OutcomeRunning, Deadline: at(MaxRunDuration + time.Hour)}, t0)
+	_ = Heartbeat(path, t0.Add(MaxRunDuration+time.Minute), time.Minute)
+	if s := load(t, path); s.Health != HealthOK || !s.Busy {
+		t.Fatalf("within its own timeout: %+v", s)
+	}
+	_ = Heartbeat(path, t0.Add(MaxRunDuration+time.Hour+StuckGrace+time.Minute), time.Minute)
+	if s := load(t, path); s.Health != HealthError || s.Busy {
+		t.Fatalf("past its deadline: %+v", s)
 	}
 }

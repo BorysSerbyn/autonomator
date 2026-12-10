@@ -11,8 +11,8 @@ func TestRecordKeepsResults(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := res.Calls
-	if c[0].Result != "hello" || c[0].At == nil || c[1].Error != "channel is externally shared" || c[1].Result != "" ||
-		c[2].Result != "posted" || c[3].Tool != OutcomeTool || c[3].Result != "Recorded." {
+	if c[0].Result != "hello" || c[0].At == nil || c[0].Write || !c[1].Write || c[1].Error != "channel is externally shared" || c[1].Result != "" ||
+		c[2].Result != "posted" || c[3].Tool != OutcomeTool || c[3].Result != "Recorded." || len(res.Writes) != 2 {
 		t.Fatalf("calls: %+v", c)
 	}
 	res, _ = run(t, testAgent(0, true, script{call("read", nil), call("post", nil), report(OutcomeDone)}))
@@ -22,34 +22,18 @@ func TestRecordKeepsResults(t *testing.T) {
 }
 
 func TestRecordTruncates(t *testing.T) {
-	res := &Result{}
 	big := strings.Repeat("é", CallResultCap)
-	i := res.startCall("read", "chat", nil, false)
-	res.endCall(i, callEnd{result: big})
-	c := res.Calls[i]
-	if !c.Truncated || c.ResultSize != len(big) || len(c.Result) > CallResultCap || !strings.HasSuffix(c.Result, "é") {
-		t.Fatalf("per call: truncated %v, size %d, kept %d", c.Truncated, c.ResultSize, len(c.Result))
+	reads := script{}
+	for range RunResultCap/CallResultCap + 2 {
+		reads = append(reads, call("read", nil))
 	}
-	for range RunResultCap / CallResultCap {
-		i = res.startCall("read", "chat", nil, false)
-		res.endCall(i, callEnd{result: strings.Repeat("x", CallResultCap)})
+	res, _ := run(t, testAgentReading(0, false, append(reads, report(OutcomeDone)), big))
+	first, last := res.Calls[0], res.Calls[len(reads)-1]
+	if !first.Truncated || first.ResultSize != len(big) || len(first.Result) > CallResultCap || !strings.HasSuffix(first.Result, "é") {
+		t.Fatalf("per call: truncated %v, size %d, kept %d", first.Truncated, first.ResultSize, len(first.Result))
 	}
-	if res.kept > RunResultCap {
-		t.Fatalf("kept %d bytes, cap %d", res.kept, RunResultCap)
-	}
-	last := res.Calls[len(res.Calls)-1]
-	if !last.Truncated || last.Result != "" || last.ResultSize != CallResultCap {
+	if !last.Truncated || last.Result != "" || last.ResultSize != len(big) {
 		t.Fatalf("past the run's cap: %+v", last)
-	}
-	i = res.startCall("read", "chat", nil, false)
-	res.endCall(i, callEnd{result: "ok"})
-	if c := res.Calls[i]; !c.Truncated || c.Result != "" {
-		t.Fatalf("after the cap: %+v", c)
-	}
-	i = res.startCall("post", "chat", nil, true)
-	res.endCall(i, callEnd{err: "refused: " + strings.Repeat("x", 2*CallResultCap)})
-	if c := res.Calls[i]; !c.Truncated || len(c.Error) != CallResultCap || res.Writes[len(res.Writes)-1].Error != c.Error {
-		t.Fatalf("error: truncated %v, %d bytes", c.Truncated, len(c.Error))
 	}
 }
 

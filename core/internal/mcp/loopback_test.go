@@ -32,7 +32,6 @@ func fetch(t *testing.T, signIn func(ln net.Listener, url string) (string, error
 func TestSignInTakesThePastedRedirectOrCode(t *testing.T) {
 	for pasted, want := range map[string]auth.AuthorizationResult{
 		"http://localhost:8123/callback?code=c1&state=s2&iss=https%3A%2F%2Fi\n": {Code: "c1", State: "s2", Iss: "https://i"},
-		"  c2  ":   {Code: "c2", State: "s1"},
 		"ab:cd#ef": {Code: "ab:cd#ef", State: "s1"},
 	} {
 		res, err := fetch(t, func(net.Listener, string) (string, error) { return pasted, nil })

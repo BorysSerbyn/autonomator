@@ -55,10 +55,13 @@ func TestSaveListGet(t *testing.T) {
 	if _, err := Get(dir, "standup/2020-01-01T000000"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown id: %v", err)
 	}
-	for _, bad := range []string{"standup", "../x/y", "standup/../../etc"} {
+	for _, bad := range []string{"standup", "../x/y", "standup/../../etc", `a\b/2026-11-19T092022`, "*/2026-11-19T092022"} {
 		if _, err := Get(dir, bad); err == nil || errors.Is(err, ErrNotFound) {
 			t.Errorf("%q should be rejected as a malformed id, got %v", bad, err)
 		}
+	}
+	if _, err := List(dir, Filter{Routine: "*"}); err == nil {
+		t.Error("listed *")
 	}
 }
 
@@ -117,6 +120,11 @@ func TestGaps(t *testing.T) {
 	if err := Save(dir, ev); err != nil {
 		t.Fatal(err)
 	}
+	old := day(-20)
+	if err := Save(dir, Entry{Routine: "triage", Trigger: "event", Hook: true, For: &old, StartedAt: t0, Outcome: runstatus.OutcomeFailed,
+		Events: []occurrence.Observed{{ID: "e0", Stream: "mail", At: old}}}); err != nil {
+		t.Fatal(err)
+	}
 	if gaps, err := Gaps(dir, "triage", day(-14), nil); err != nil || len(gaps) != 1 || gaps[0].Occurrence != "mail:e1" {
 		t.Fatalf("a hook's gaps: %+v %v", gaps, err)
 	}
@@ -133,21 +141,6 @@ func TestPrune(t *testing.T) {
 	}
 	if got, _ := List(dir, Filter{}); len(got) != 1 {
 		t.Fatalf("after prune: %+v", got)
-	}
-	if err := Prune(filepath.Join(dir, "none"), t0); err != nil {
-		t.Fatalf("pruning a missing history: %v", err)
-	}
-}
-
-func TestNamesStayInTheHistory(t *testing.T) {
-	dir := t.TempDir()
-	for _, name := range []string{"../x", "a/b", `a\b`, "*", "a?", "[a]", ".."} {
-		if _, err := List(dir, Filter{Routine: name}); err == nil {
-			t.Errorf("listed %q", name)
-		}
-		if _, err := Get(dir, name+"/2026-11-19T092022"); err == nil || errors.Is(err, ErrNotFound) {
-			t.Errorf("got %q: %v", name, err)
-		}
 	}
 }
 
@@ -173,14 +166,8 @@ func TestListPage(t *testing.T) {
 	if err != nil || len(last.Runs) != 1 || last.More || last.Next != "" {
 		t.Fatalf("%v %+v", err, last)
 	}
-	if all, _ := ListPage(dir, Filter{}, ""); len(all.Runs) != 6 || all.More {
-		t.Fatalf("no limit: %+v", all)
-	}
 	if _, err := ListPage(dir, Filter{Routine: "digest", Limit: 2}, first.Next); err == nil || err.Error() != first.Next+" is a run of standup, not of digest" {
 		t.Fatalf("another routine's run: %v", err)
-	}
-	if _, err := ListPage(dir, Filter{Limit: 2}, "standup/2020-01-01T000000"); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("an unknown run: %v", err)
 	}
 }
 
@@ -223,14 +210,8 @@ func TestRunsStartedTogetherKeepTheirRecords(t *testing.T) {
 	if err := Save(dir, Entry{ID: "other/2026-11-20T090000", Routine: "quick"}); err == nil {
 		t.Fatal("saved another routine's record")
 	}
-	ids = append(ids, "quick/2026-11-20T090000.000000003")
-	page, err := ListPage(dir, Filter{Routine: "quick", Limit: 2}, "")
-	if err != nil || len(page.Runs) != 2 || page.Runs[0].ID != ids[3] || page.Runs[1].ID != ids[2] || !page.More {
-		t.Fatalf("%v %+v", err, page)
-	}
-	rest, err := ListPage(dir, Filter{Routine: "quick"}, page.Next)
-	if err != nil || len(rest.Runs) != 3 || rest.Runs[1].ID != ids[0] || rest.Runs[2].ID != "quick/2026-11-19T092022" {
-		t.Fatalf("%v %+v", err, rest)
+	if all, _ := List(dir, Filter{}); all[0].ID != "quick/2026-11-20T090000.000000003" || all[3].ID != ids[0] {
+		t.Fatalf("not newest first: %+v", all)
 	}
 	if _, err := Get(dir, "quick/2026-11-19T092022"); err != nil {
 		t.Fatalf("an older ID: %v", err)

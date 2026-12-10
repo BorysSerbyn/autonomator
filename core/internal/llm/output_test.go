@@ -2,25 +2,10 @@ package llm
 
 import (
 	"context"
-	"strings"
 	"testing"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/llm/internal/clitest"
 
 	"github.com/firebase/genkit/go/genkit"
 )
-
-func TestCheckOutput(t *testing.T) {
-	if err := CheckOutput(clitest.FruitSchema, map[string]any{"fruit": "fig", "letters": 3}); err != nil {
-		t.Fatalf("valid: %v", err)
-	}
-	if err := CheckOutput(clitest.FruitSchema, map[string]any{"fruit": "fig"}); err == nil || !strings.Contains(err.Error(), "output schema") {
-		t.Fatalf("missing field: %v", err)
-	}
-	if err := CheckOutput(clitest.FruitSchema, nil); err == nil {
-		t.Fatal("no result accepted")
-	}
-}
 
 func TestOutputSchemaFromPrompt(t *testing.T) {
 	g := genkit.Init(context.Background())

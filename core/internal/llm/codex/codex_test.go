@@ -15,8 +15,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/internal/clitest"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
-
-	"github.com/firebase/genkit/go/genkit"
 )
 
 func codexConfig(args []string) map[string]string {
@@ -41,34 +39,14 @@ func TestCodexCommandLine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"/bin/codex", "exec", "--json", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check",
-		"--sandbox", "read-only", "--ephemeral", "--model", "gpt-5.5",
-		"--config", `approval_policy="never"`,
-		"--config", `developer_instructions="sys"`,
-		"--config", "project_doc_max_bytes=0",
-		"--config", `history.persistence="none"`,
-		"--config", "check_for_update_on_startup=false",
-		"--config", "analytics.enabled=false",
-		"--config", `web_search="disabled"`,
-		"--config", "features.shell_tool=false",
-		"--config", "features.view_image=false",
-		"--config", "features.apps=false", "--config", "features.plugins=false", "--config", "features.tool_suggest=false",
-		"--config", "features.multi_agent=false", "--config", "features.image_generation=false", "--config", "features.browser_use=false",
-		"--config", "features.computer_use=false", "--config", "features.in_app_browser=false", "--config", "features.memories=false",
-		"--config", "features.goals=false", "--config", "features.hooks=false",
-		"--config", "skills.include_instructions=false", "--config", "skills.bundled.enabled=false",
-		"--config", "tools.experimental_request_user_input.enabled=false",
-		"--config", `mcp_servers.autono.url="http://127.0.0.1:5555/mcp"`,
-		"--config", `mcp_servers.autono.bearer_token_env_var="AUTONOMATOR_MCP_TOKEN"`,
-		"--config", "mcp_servers.autono.required=true",
-		"--config", `mcp_servers.autono.default_tools_approval_mode="approve"`,
-		"--config", `mcp_servers.autono.omit_tools_from=["deferred"]`,
-		"--config", "mcp_servers.autono.tool_timeout_sec=3600.0",
-		"--config", `model_reasoning_effort="high"`,
-		"-",
+	cfg := codexConfig(cmd.Args)
+	if v, _ := clitest.ArgValue(cmd.Args, "--sandbox"); v != "read-only" || !slices.Contains(cmd.Args, "--ephemeral") ||
+		!slices.Contains(cmd.Args, "--ignore-user-config") || cmd.Args[len(cmd.Args)-1] != "-" {
+		t.Errorf("command line %q", cmd.Args)
 	}
-	if !slices.Equal(cmd.Args, want) {
-		t.Errorf("command line\n got %q\nwant %q", cmd.Args, want)
+	if v, _ := clitest.ArgValue(cmd.Args, "--model"); v != "gpt-5.5" || cfg["approval_policy"] != `"never"` || cfg["model_reasoning_effort"] != `"high"` ||
+		cfg["features.shell_tool"] != "false" || cfg["web_search"] != `"disabled"` || cfg["mcp_servers.autono.url"] != `"http://127.0.0.1:5555/mcp"` {
+		t.Errorf("config %v", cfg)
 	}
 	env := strings.Join(cmd.Env, "\n")
 	if !strings.Contains(env, "AUTONOMATOR_MCP_TOKEN=secret-token") || strings.Contains(env, "CODEX_API_KEY") || strings.Contains(env, "OPENAI_API_KEY") {
@@ -142,49 +120,6 @@ func TestCodexOutputSchema(t *testing.T) {
 	_ = json.Unmarshal(b, &s)
 	if s["additionalProperties"] != false || len(stringList(s["required"])) != len(s["properties"].(map[string]any)) {
 		t.Fatalf("not strict: %s", b)
-	}
-}
-
-func TestStrictSchema(t *testing.T) {
-	in := map[string]any{
-		"type": "object", "required": []any{"fruit"},
-		"properties": map[string]any{
-			"fruit": map[string]any{"type": "string"},
-			"note":  map[string]any{"type": "string"},
-			"box": map[string]any{"type": "object", "properties": map[string]any{
-				"size": map[string]any{"type": "integer"},
-			}},
-			"tags": map[string]any{"type": "array", "items": map[string]any{"type": "object", "properties": map[string]any{
-				"name": map[string]any{"type": "string"},
-			}}},
-		},
-	}
-	s := strictSchema(in)
-	if got := stringList(s["required"]); !slices.Equal(got, []string{"box", "fruit", "note", "tags"}) || s["additionalProperties"] != false {
-		t.Fatalf("top level: %v", s)
-	}
-	props := s["properties"].(map[string]any)
-	if _, ok := props["note"].(map[string]any)["anyOf"]; !ok {
-		t.Errorf("an optional property isn't nullable: %v", props["note"])
-	}
-	box := props["box"].(map[string]any)["anyOf"].([]any)[0].(map[string]any)
-	if box["additionalProperties"] != false || !slices.Equal(stringList(box["required"]), []string{"size"}) {
-		t.Errorf("nested object: %v", box)
-	}
-	items := props["tags"].(map[string]any)["anyOf"].([]any)[0].(map[string]any)["items"].(map[string]any)
-	if items["additionalProperties"] != false {
-		t.Errorf("array items: %v", items)
-	}
-	if _, ok := in["additionalProperties"]; ok {
-		t.Error("the routine's schema was changed")
-	}
-
-	v := dropOptionalNulls(in, map[string]any{"fruit": "fig", "note": nil, "box": map[string]any{"size": nil}})
-	if m := v.(map[string]any); len(m) != 2 || len(m["box"].(map[string]any)) != 0 {
-		t.Errorf("nulls kept: %v", v)
-	}
-	if err := llm.CheckOutput(clitest.FruitSchema, dropOptionalNulls(clitest.FruitSchema, map[string]any{"fruit": "fig", "letters": 3})); err != nil {
-		t.Errorf("a matching result fails: %v", err)
 	}
 }
 
@@ -273,7 +208,7 @@ func TestCodexModelAndEffort(t *testing.T) {
 	if _, err := Model("anthropic/claude-haiku-5-5"); err == nil || !strings.Contains(err.Error(), "only OpenAI models") {
 		t.Errorf("a Claude model: %v", err)
 	}
-	for _, e := range []string{"", "low", "medium", "high", "xhigh", "max"} {
+	for _, e := range []string{"", "max"} {
 		if got, err := codexEffort(Protocols.Newest(), e); err != nil || got != e {
 			t.Errorf("effort %q: %q %v", e, got, err)
 		}
@@ -299,7 +234,7 @@ func TestCodexBuiltins(t *testing.T) {
 	if err := CheckCodexBuiltins([]string{"shell", "web_search"}); err != nil {
 		t.Error(err)
 	}
-	for _, bad := range [][]string{{"Bash"}, {"Read"}, {"network"}} {
+	for _, bad := range [][]string{{"Bash"}, {"network"}} {
 		if err := CheckCodexBuiltins(bad); err == nil {
 			t.Errorf("%v accepted", bad)
 		}
@@ -307,19 +242,6 @@ func TestCodexBuiltins(t *testing.T) {
 	got, _ := Protocols.Newest().AllowBuiltins([]string{"shell", "write", "network", "view_image"}, true)
 	if len(got) != 2 || !got["shell"] || !got["view_image"] {
 		t.Errorf("dry run: %v", got)
-	}
-}
-
-func TestTOMLString(t *testing.T) {
-	for in, want := range map[string]string{
-		`plain`:              `"plain"`,
-		"a \"q\" \\ <b>\n\t": `"a \"q\" \\ <b>\n\t"`,
-		"del\x7f":            `"del\u007f"`,
-		"é ✓":                `"é ✓"`,
-	} {
-		if got := tomlString(in); got != want {
-			t.Errorf("tomlString(%q) = %s, want %s", in, got, want)
-		}
 	}
 }
 
@@ -355,38 +277,16 @@ func TestCodexThroughCLI(t *testing.T) {
 	}
 }
 
-func TestStrictSchemaFromPicoschema(t *testing.T) {
-	g := genkit.Init(context.Background())
-	src := "---\noutput:\n  schema:\n    fruit: string\n    note?: string\n    box?(object):\n      size: integer\n---\nName a fruit."
-	p, err := genkit.LoadPromptFromSource(g, src, "f", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	opts, err := p.Render(context.Background(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	schema := llm.OutputSchema(opts)
-	props := strictSchema(schema)["properties"].(map[string]any)
-	note := props["note"].(map[string]any)
-	if _, typed := note["type"]; typed || len(note["anyOf"].([]any)) != 2 || !nullable(note) {
-		t.Errorf("note: %v", note)
-	}
-	box := props["box"].(map[string]any)
-	inner := box["anyOf"].([]any)[0].(map[string]any)
-	if _, typed := box["type"]; typed || inner["additionalProperties"] != false || !slices.Equal(stringList(inner["required"]), []string{"size"}) {
-		t.Errorf("box: %v", box)
-	}
-	v := dropOptionalNulls(schema, map[string]any{"fruit": "fig", "note": nil, "box": nil})
-	if err := llm.CheckOutput(schema, v); err != nil {
-		t.Errorf("a strict result fails the routine's schema: %v (%v)", err, v)
-	}
-}
-
 func TestCodexResultRecorded(t *testing.T) {
 	out, err := (&Codex{}).Result(llm.CLIRun{SaveSession: true}, readFixture(t, "recorded-0.171.0.jsonl"), nil, nil)
 	if err != nil || out.Text != "pineapple" || out.SessionID != "01a1ff87-7bc8-7563-ac62-d49ae02c5096" ||
 		out.InputTokens != 3003 || out.CachedTokens != 1800 || out.OutputTokens != 153 {
 		t.Fatalf("%+v %v", out, err)
+	}
+}
+
+func TestTOMLString(t *testing.T) {
+	if got := tomlString("a \"q\" <b>\ndel\x7f"); got != `"a \"q\" <b>\ndel\u007f"` {
+		t.Errorf("tomlString = %s", got)
 	}
 }

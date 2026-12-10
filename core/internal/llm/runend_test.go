@@ -38,9 +38,8 @@ func waitingAgent(wait func(ctx context.Context)) *Agent {
 	return &Agent{Connect: connect, Backend: &CLI{Tool: &callingCLI{}}}
 }
 
-func runFor(ctx context.Context, t *testing.T, a *Agent) time.Duration {
+func runFor(ctx context.Context, t *testing.T, a *Agent) {
 	t.Helper()
-	start := time.Now()
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -48,10 +47,8 @@ func runFor(ctx context.Context, t *testing.T, a *Agent) time.Duration {
 	}()
 	select {
 	case <-done:
-		return time.Since(start)
-	case <-time.After(30 * time.Second):
+	case <-time.After(10 * time.Second):
 		t.Fatal("the run didn't end")
-		return 0
 	}
 }
 
@@ -59,22 +56,15 @@ func TestARunsEndEndsItsToolCalls(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("its stand-in agent CLI is a shell script")
 	}
-	called, cancelled := make(chan struct{}), make(chan struct{})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	cancelled := make(chan struct{})
 	a := waitingAgent(func(ctx context.Context) {
-		close(called)
+		cancel()
 		<-ctx.Done()
 		close(cancelled)
 	})
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	if took := runFor(ctx, t, a); took > 10*time.Second {
-		t.Errorf("took %s", took)
-	}
-	select {
-	case <-called:
-	default:
-		t.Fatal("the tool wasn't called")
-	}
+	runFor(ctx, t, a)
 	select {
 	case <-cancelled:
 	case <-time.After(5 * time.Second):
@@ -83,15 +73,15 @@ func TestARunsEndEndsItsToolCalls(t *testing.T) {
 }
 
 func TestARunEndsDespiteAPluginIgnoringItsEnd(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("its stand-in agent CLI is a shell script")
+	}
 	orig := closeGrace
-	closeGrace = 200 * time.Millisecond
+	closeGrace = 50 * time.Millisecond
 	t.Cleanup(func() { closeGrace = orig })
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
-	a := waitingAgent(func(context.Context) { <-release })
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	if took := runFor(ctx, t, a); took > 10*time.Second {
-		t.Errorf("took %s", took)
-	}
+	runFor(ctx, t, waitingAgent(func(context.Context) { cancel(); <-release }))
 }

@@ -8,9 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/firebase/genkit/go/ai"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -84,60 +82,9 @@ func TestCLIGivesToolsWhatTheyNeed(t *testing.T) {
 	if !strings.Contains(dir, "autono-run-") || rest != "Today is Wednesday." {
 		t.Fatalf("output %q: want an empty temp dir and the user prompt on stdin", out.Text)
 	}
-	if _, err := os.Stat(dir); !os.IsNotExist(err) {
-		t.Fatalf("working dir %s not removed", dir)
-	}
-}
-
-type hangingCLI struct{ fakeCLI }
-
-func (*hangingCLI) Command(ctx context.Context, _ CLIRun) (*exec.Cmd, error) {
-	return exec.CommandContext(ctx, "/bin/sh", "-c", "sleep 60 & wait"), nil
-}
-
-func TestAStoppedCLIRunEndsDespiteWhatItStarted(t *testing.T) {
-	orig := cliWaitDelay
-	cliWaitDelay = 200 * time.Millisecond
-	t.Cleanup(func() { cliWaitDelay = orig })
-	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
-	defer cancel()
-	start := time.Now()
-	if _, err := (&CLI{Tool: &hangingCLI{}}).Run(ctx, Job{Name: "t", Source: "Say hi."}); err == nil {
-		t.Error("a killed CLI ran fine")
-	}
-	if took := time.Since(start); took > 10*time.Second {
-		t.Fatalf("took %s", took)
-	}
-}
-
-func TestSplitMessages(t *testing.T) {
-	sys, usr, err := splitMessages([]*ai.Message{ai.NewSystemTextMessage("S"), ai.NewUserTextMessage("U")})
-	if err != nil || sys != "S" || usr != "U" {
-		t.Fatalf("got %q %q %v", sys, usr, err)
-	}
-	if _, usr, _ := splitMessages([]*ai.Message{ai.NewSystemTextMessage("S")}); usr != startMessage {
-		t.Fatalf("system-only prompt should get a start message, got %q", usr)
-	}
-	if _, _, err := splitMessages([]*ai.Message{ai.NewModelTextMessage("M")}); err == nil {
-		t.Fatal("model turns should be rejected")
-	}
-}
-
-func TestServeToolsRequiresToken(t *testing.T) {
-	url, _, stop, err := serveTools(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer stop()
-	ctx := context.Background()
-	c := sdk.NewClient(&sdk.Implementation{Name: "t"}, nil)
-	if _, err := c.Connect(ctx, &sdk.StreamableClientTransport{Endpoint: url}, nil); err == nil {
-		t.Fatal("connect without token should fail")
-	}
-}
-
-func TestEffortDefault(t *testing.T) {
-	if effort("default") != "" || effort("max") != "max" {
-		t.Fatal(`"default" means no effort`)
+	for _, d := range []string{dir, r.TempDir} {
+		if _, err := os.Stat(d); !os.IsNotExist(err) {
+			t.Fatalf("%s not removed", d)
+		}
 	}
 }

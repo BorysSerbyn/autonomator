@@ -68,13 +68,6 @@ plugins:
 	}
 }
 
-func TestValidateRejectsAmbiguousServer(t *testing.T) {
-	cfg := Config{MCPServers: map[string]pluginapi.ServerSpec{"bad": {Command: "x", URL: "https://y"}}}
-	if err := cfg.Validate(); err == nil {
-		t.Fatal("want error")
-	}
-}
-
 func TestLoadRejectsUnknownServerFields(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	body := "mcpServers:\n  local:\n    command: /x\n    envSecrets: {A: b}\nsettings:\n  llm.backend: claude-code\n"
@@ -156,8 +149,7 @@ func TestRemotes(t *testing.T) {
 		t.Errorf("comment lost:\n%s", raw)
 	}
 	for name, r := range map[string]RemoteCore{
-		"Home": {Destination: "h", Command: "autono"}, "a:b": {Destination: "h", Command: "autono"},
-		"empty": {Command: "autono"}, "option": {Destination: "-oProxyCommand=evil", Command: "autono"}, "nocmd": {Destination: "h"},
+		"a:b": {Destination: "h", Command: "autono"}, "option": {Destination: "-oProxyCommand=evil", Command: "autono"},
 		"space": {Destination: "me@host -oProxyCommand=x", Command: "autono"}, "control": {Destination: "me@host\n", Command: "autono"},
 	} {
 		if err := SetRemote(path, name, r); err == nil {

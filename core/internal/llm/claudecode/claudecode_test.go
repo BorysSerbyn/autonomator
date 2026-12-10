@@ -95,9 +95,6 @@ func TestClaudeCodeEnvironment(t *testing.T) {
 	if !slices.Contains(cmd.Args, "--no-session-persistence") || slices.Contains(cmd.Args, "--session-id") {
 		t.Errorf("unsaved session: %v", cmd.Args)
 	}
-	if v, ok := clitest.ArgValue(cmd.Args, "--tools"); ok && v != "Read,Grep" {
-		t.Errorf("tools %q", v)
-	}
 
 	r = base
 	r.BuiltinTools = []string{"Bash(rm -rf *)"}

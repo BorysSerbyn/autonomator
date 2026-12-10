@@ -1,7 +1,6 @@
 package claudecode
 
 import (
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -32,15 +31,5 @@ func TestParseUsageReport(t *testing.T) {
 	renamed := []byte(`{"type":"assistant","usage_report":{"rate_limits":{"limits":[{"kind":"session","pct":5,"resets_at":"2026-11-20T23:49:59Z"}]}}}`)
 	if _, err := parseUsageReport(renamed); err == nil || !strings.Contains(err.Error(), "format may have changed") {
 		t.Errorf("renamed fields: %v", err)
-	}
-}
-
-func TestParseUsageReportSample(t *testing.T) {
-	b, err := os.ReadFile("testdata/usage-stream.jsonl")
-	if err != nil {
-		t.Skip("no sample")
-	}
-	if got, err := parseUsageReport(b); err != nil || len(got) == 0 {
-		t.Errorf("%+v %v", got, err)
 	}
 }

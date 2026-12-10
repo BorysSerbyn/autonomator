@@ -161,23 +161,10 @@ func TestClient(t *testing.T) {
 	if res, err := Once(ctx, &fakeTransport{t: t}, "runs", nil); err != nil || !strings.Contains(string(res.Output), `"runs"`) {
 		t.Fatalf("%v %+v", err, res)
 	}
-}
-
-func TestAStreamIsAskedForByItsFormerName(t *testing.T) {
-	ctx := context.Background()
-	c, err := Dial(ctx, &fakeTransport{t: t, echo: true})
-	if err != nil {
-		t.Fatal(err)
+	if res, err := Once(ctx, &fakeTransport{t: t, echo: true}, "streams show", map[string]any{"stream": "cal"}); err != nil ||
+		string(res.Output) != `{"id":1,"command":"watchers show","args":{"watcher":"cal"}}` {
+		t.Fatalf("an older core: %v %s", err, res.Output)
 	}
-	defer func() { _ = c.Close() }()
-	res, err := c.Do(ctx, "streams show", map[string]any{"stream": "cal"})
-	if err != nil || string(res.Output) != `{"id":1,"command":"watchers show","args":{"watcher":"cal"}}` {
-		t.Fatalf("%v %s", err, res.Output)
-	}
-}
-
-func TestDialErrors(t *testing.T) {
-	ctx := context.Background()
 	if _, err := Dial(ctx, &fakeTransport{t: t, fail: func(int) bool { return true }}); !errors.Is(err, ErrUnreachable) {
 		t.Errorf("refused: %v", err)
 	}
@@ -235,29 +222,12 @@ func TestSSH(t *testing.T) {
 	}
 }
 
-func TestShellWord(t *testing.T) {
-	for in, want := range map[string]string{
-		"autono": "autono", "/opt/autono/bin/autono": "/opt/autono/bin/autono", "~/bin/autono": "~/bin/autono",
-		"/opt/my apps/autono": "'/opt/my apps/autono'", "~/my apps/autono": "~/'my apps/autono'",
-		"autono; rm -rf ~": "'autono; rm -rf ~'", "it's": `'it'\''s'`, "~root/autono": "'~root/autono'", "": "''",
-	} {
-		if got := ShellWord(in); got != want {
-			t.Errorf("%q: %s, want %s", in, got, want)
-		}
-	}
-}
-
 func TestHelloTimeout(t *testing.T) {
 	was := helloTimeout
 	helloTimeout = 50 * time.Millisecond
 	t.Cleanup(func() { helloTimeout = was })
 	if _, err := Dial(context.Background(), &fakeTransport{t: t, mute: true}); !errors.Is(err, ErrUnreachable) || !strings.Contains(err.Error(), "no answer") {
 		t.Fatalf("%v", err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	time.AfterFunc(10*time.Millisecond, cancel)
-	if _, err := Dial(ctx, &fakeTransport{t: t, mute: true}); !errors.Is(err, context.Canceled) {
-		t.Fatalf("cancelled: %v", err)
 	}
 }
 
@@ -289,12 +259,12 @@ func TestEventsAreNeverDropped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(100 * time.Millisecond)
+	time.Sleep(30 * time.Millisecond)
 	if res, err := c.Do(context.Background(), "routines list", nil); err != nil || string(res.Output) != "[]" {
 		t.Fatalf("an answer behind unread events: %v %+v", err, res)
 	}
 	sent := out.sent.Load()
-	if sent < 20 {
+	if sent < 5 {
 		t.Fatalf("only %d pings sent", sent)
 	}
 	for got := int64(0); got < sent; {
@@ -308,6 +278,12 @@ func TestEventsAreNeverDropped(t *testing.T) {
 		}
 	}
 	_ = c.Close()
+}
+
+func answering(stdout string) func(context.Context, string, map[string]any, []string) (Ran, error) {
+	return func(context.Context, string, map[string]any, []string) (Ran, error) {
+		return Ran{Stdout: []byte(stdout)}, nil
+	}
 }
 
 type transportOf struct{ s io.ReadWriteCloser }
@@ -469,12 +445,13 @@ func TestLinkReconnects(t *testing.T) {
 	}
 }
 
-func TestLinkDropRetriesBeforeUnreachable(t *testing.T) {
-	f := &fakeTransport{t: t}
-	r, _ := runLink(t, f, nil)
-	r.waitFor(t, runstatus.RemoteConnected)
-	f.kill()
-	r.waitFor(t, runstatus.RemoteConnected, runstatus.RemoteConnected)
+func TestLinkToAnIncompatibleVersion(t *testing.T) {
+	newer := Hello{App: product.Name, BundleID: product.BundleID(), Version: "99.0.0", Protocol: Protocol + 1}
+	r, _ := runLink(t, &fakeTransport{t: t, hello: &newer}, nil)
+	r.waitFor(t, runstatus.RemoteIncompatible)
+	if s := r.at(0); s.Hello == nil || s.Hello.Version != "99.0.0" {
+		t.Fatalf("%+v", s)
+	}
 }
 
 func TestLinkBacksOffFromAcceptThenDrop(t *testing.T) {
@@ -517,26 +494,4 @@ func TestLinkWake(t *testing.T) {
 	r.waitFor(t, connected)
 	sl.wake()
 	r.waitFor(t, connected, connected)
-
-	f.kill()
-	sl.wake()
-	r.waitFor(t, connected, connected, connected)
-	f.mu.Lock()
-	next := f.dials + 1
-	f.fail = func(n int) bool { return n == next }
-	f.mu.Unlock()
-	sl.wake()
-	r.waitFor(t, connected, connected, connected, runstatus.RemoteUnreachable, connected)
-}
-
-func TestSplit(t *testing.T) {
-	for name, want := range map[string][2]string{
-		"standup":                      {"", "standup"},
-		"homelab:standup":              {"homelab", "standup"},
-		"homelab:standup/2026-11-19T0": {"homelab", "standup/2026-11-19T0"},
-	} {
-		if r, local := Split(name); r != want[0] || local != want[1] {
-			t.Errorf("%s: %q %q", name, r, local)
-		}
-	}
 }

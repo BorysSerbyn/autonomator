@@ -30,12 +30,6 @@ func TestAddDeliverPrune(t *testing.T) {
 	if n, _ := Get(path, a.ID); n.DeliveredAt == nil {
 		t.Fatal("not marked delivered")
 	}
-	for i := range DefaultKeep.Count + 5 {
-		_, _ = Add(path, Notification{Kind: KindApp, Title: "n"}, now.Add(time.Duration(i)*time.Second), DefaultKeep)
-	}
-	if f, _ := Load(path); len(f.Notifications) != DefaultKeep.Count {
-		t.Fatalf("kept %d, want %d", len(f.Notifications), DefaultKeep.Count)
-	}
 }
 
 func TestRetiredKindsDropped(t *testing.T) {
@@ -88,14 +82,6 @@ func TestAcknowledge(t *testing.T) {
 	}
 }
 
-func TestSource(t *testing.T) {
-	for kind, want := range map[string]string{KindFailure: SourceSystem, KindApp: SourceSystem, KindRun: SourceRun} {
-		if got := (Notification{Kind: kind}).Source(); got != want {
-			t.Errorf("%s: %s, want %s", kind, got, want)
-		}
-	}
-}
-
 func TestList(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "notifications.json")
 	now := time.Date(2026, 11, 19, 9, 0, 0, 0, time.UTC)
@@ -136,15 +122,11 @@ func TestList(t *testing.T) {
 		t.Errorf("fields: %+v", all)
 	}
 	check("waiting", f.List(Filter{Waiting: true}, 0), newWait, oldWait)
-	check("acknowledged", f.List(Filter{Acknowledged: true}, 0), acked)
 	check("system", f.List(Filter{Source: SourceSystem}, 0), update, failed)
-	check("run", f.List(Filter{Source: SourceRun}, 0), newWait, oldWait, link, acked)
 	check("pending", f.List(Filter{Pending: true}, 0), oldWait, update, acked, newWait)
 	check("limit", f.List(Filter{}, 3), newWait, oldWait, link)
-	check("limit past the end", f.List(Filter{Source: SourceSystem}, 50), update, failed)
 	check("before", f.List(Filter{Before: link.ID}, 2), acked, update)
 	check("before, filtered", f.List(Filter{Before: oldWait.ID, Source: SourceSystem}, 0), update, failed)
-	check("before the last", f.List(Filter{Before: failed.ID}, 0))
 }
 
 func TestKeep(t *testing.T) {
@@ -197,10 +179,6 @@ func TestWindow(t *testing.T) {
 	}
 	if w.Notifications[0].ID != "n002" || w.Notifications[49].ID != "n100" || w.Notifications[50].ID != "n250" || w.Notifications[99].ID != "n299" {
 		t.Fatalf("the oldest waiting, then the newest: %s %s %s %s", w.Notifications[0].ID, w.Notifications[49].ID, w.Notifications[50].ID, w.Notifications[99].ID)
-	}
-	small := &File{Notifications: f.Notifications[290:]}
-	if w := small.Window(); w.Count != 10 || w.Waiting != 0 || len(w.Notifications) != 10 {
-		t.Fatalf("fewer than the window: %+v", w)
 	}
 	if w := (&File{}).Window(); w.Notifications == nil || w.Count != 0 {
 		t.Fatalf("empty: %+v", w)

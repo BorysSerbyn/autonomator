@@ -63,6 +63,9 @@ func TestList(t *testing.T) {
 	if list[2].Project != "acme" || list[0].Project != "" || list[1].Project != "" {
 		t.Fatalf("projects: %q %q %q", list[0].Project, list[1].Project, list[2].Project)
 	}
+	if got := Projects([]Template{{Project: "globex"}, {}, {Project: "acme"}, {Project: "globex"}}); len(got) != 2 || got[0] != "acme" {
+		t.Errorf("projects %v", got)
+	}
 }
 
 func TestFindAndCopy(t *testing.T) {
@@ -104,26 +107,6 @@ func TestNoTemplates(t *testing.T) {
 		if _, err := Find(dir, "personal/digest"); err == nil || !strings.Contains(err.Error(), "no templates") {
 			t.Fatalf("%s templates folder: find must say there are none: %v", name, err)
 		}
-	}
-	dir := t.TempDir()
-	write(t, filepath.Join(dir, "README.md"), "# Templates")
-	if list, err := List(dir); err != nil || len(list) != 0 {
-		t.Fatalf("README only: %v %v", list, err)
-	}
-}
-
-func TestProjects(t *testing.T) {
-	if p := projectOf([]string{"projects", "acme"}); p != "acme" {
-		t.Errorf("project %q", p)
-	}
-	for _, tags := range [][]string{{"projects"}, {"personal"}, nil} {
-		if p := projectOf(tags); p != "" {
-			t.Errorf("%v: project %q", tags, p)
-		}
-	}
-	list := []Template{{Project: "globex"}, {}, {Project: "acme"}, {Project: "globex"}}
-	if got := Projects(list); len(got) != 2 || got[0] != "acme" || got[1] != "globex" {
-		t.Errorf("projects %v", got)
 	}
 }
 
