@@ -20,8 +20,6 @@ func newDaemonCmd() *cobra.Command {
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
-			ctx, done := daemonContext(ctx, a)
-			defer done()
 			return a.Daemon(ctx)
 		}),
 	}

@@ -1,4 +1,4 @@
-package cli
+package engine
 
 import (
 	"context"
@@ -6,11 +6,10 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/loginitems"
 )
 
-func daemonContext(ctx context.Context, a *engine.App) (_ context.Context, done func()) {
+func daemonContext(ctx context.Context, a *App) (_ context.Context, done func()) {
 	name, err := windows.UTF16PtrFromString(loginitems.StopEventName(a.Layout.DaemonLock()))
 	if err != nil {
 		return ctx, func() {}

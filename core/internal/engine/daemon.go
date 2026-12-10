@@ -33,6 +33,8 @@ const (
 var refreshUsage = func(ctx context.Context, a *App) error { _, err := a.Usage(ctx, time.Now()); return err }
 
 func (a *App) Daemon(ctx context.Context) error {
+	ctx, done := daemonContext(ctx, a)
+	defer done()
 	unlock, err := filelock.Lock(a.Layout.DaemonLock(), false)
 	if err != nil {
 		return errors.New("another " + product.Command + " daemon is already running")
