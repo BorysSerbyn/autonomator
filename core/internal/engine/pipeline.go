@@ -147,14 +147,7 @@ func paused(a *App, x *Hook, c RunConfig, occ occurrence.Actual) string {
 	if !c.Enabled {
 		return "it's paused"
 	}
-	if t := x.trigger.approval(); t != nil {
-		if w, err := a.FindStream(t.Stream); err == nil {
-			if on, err := a.Enabled(StreamItem(w)); err == nil && !on {
-				return "its stream " + t.Stream + " is paused"
-			}
-		}
-	}
-	return ""
+	return x.trigger.stream().paused(a)
 }
 
 func (p *pipeline) run(ctx context.Context, d dispatch.Due) {

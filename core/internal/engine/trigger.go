@@ -3,7 +3,6 @@ package engine
 import (
 	"errors"
 	"fmt"
-	"iter"
 	"strings"
 	"time"
 
@@ -24,12 +23,12 @@ type trigger interface {
 	problems(a *App, failing bool) []problem.Problem
 	needs(a *App) []need
 	signIns() []SignInNeed
+	stream() eventStream
 	events(occ occurrence.Actual) ([]occurrence.Observed, error)
-	replay(l occurrence.Listening, hook string, to time.Time) (iter.Seq[occurrence.Expected], bool)
 	recall(a *App, hook string, g runstatus.Gap) (occurrence.Actual, error)
 	standing(a *App, x *Hook, rd Readiness, now time.Time) standing
 	turnOn(a *App, x *Hook, c RunConfig) (turnOnPlan, error)
-	fire(a *App, name string, ev occurrence.Observed) (occurrence.Observed, error)
+	occurrenceOf(a *App, name string, ev occurrence.Observed) (occurrence.Actual, error)
 	writeWarning(writes []string) string
 	rateLimited() bool
 }
@@ -56,6 +55,7 @@ type turnOnStep struct {
 
 type onSchedule struct{}
 
+func (onSchedule) stream() eventStream                   { return theClock{} }
 func (onSchedule) approval() *trust.Trigger              { return nil }
 func (onSchedule) problems(*App, bool) []problem.Problem { return nil }
 func (onSchedule) needs(*App) []need                     { return nil }
@@ -75,10 +75,6 @@ func (onSchedule) config(vals settings.Values, key func(string) string) (occurre
 
 func (onSchedule) events(occurrence.Actual) ([]occurrence.Observed, error) { return nil, nil }
 
-func (onSchedule) replay(l occurrence.Listening, hook string, to time.Time) (iter.Seq[occurrence.Expected], bool) {
-	return l.Replay(hook, to), true
-}
-
 func (onSchedule) recall(_ *App, hook string, g runstatus.Gap) (occurrence.Actual, error) {
 	trigger := occurrence.CatchUp
 	if g.Trigger == occurrence.Backfill {
@@ -87,8 +83,8 @@ func (onSchedule) recall(_ *App, hook string, g runstatus.Gap) (occurrence.Actua
 	return occurrence.At(hook, trigger, g.At.Local()), nil
 }
 
-func (onSchedule) fire(_ *App, name string, ev occurrence.Observed) (occurrence.Observed, error) {
-	return ev, fmt.Errorf("%s isn't a hook", name)
+func (onSchedule) occurrenceOf(_ *App, name string, _ occurrence.Observed) (occurrence.Actual, error) {
+	return occurrence.Actual{}, fmt.Errorf("%s isn't a hook", name)
 }
 
 func (onSchedule) standing(_ *App, x *Hook, rd Readiness, now time.Time) standing {
@@ -154,7 +150,10 @@ func (onSchedule) turnOn(a *App, x *Hook, c RunConfig) (turnOnPlan, error) {
 	return t, nil
 }
 
-type onEvents struct{ h hooks.Hook }
+type onEvents struct {
+	h    hooks.Hook
+	from namedStream
+}
 
 func (t *onEvents) Name() string                 { return t.h.Name }
 func (t *onEvents) Path() string                 { return t.h.Path }
@@ -164,6 +163,7 @@ func (t *onEvents) Settings() []settings.Setting { return t.h.Settings() }
 func (t *onEvents) Store() *Store                { return hookStore }
 func (t *onEvents) signIns() []SignInNeed        { return []SignInNeed{{t.h.On.Stream, streamStore.Noun}} }
 func (t *onEvents) rateLimited() bool            { return true }
+func (t *onEvents) stream() eventStream          { return t.from }
 
 func (t *onEvents) approval() *trust.Trigger {
 	return &trust.Trigger{Stream: t.h.On.Stream, Type: t.h.On.Type, Batch: t.h.Batch}
@@ -184,10 +184,6 @@ func (t *onEvents) events(occ occurrence.Actual) ([]occurrence.Observed, error) 
 	return evs, nil
 }
 
-func (t *onEvents) replay(occurrence.Listening, string, time.Time) (iter.Seq[occurrence.Expected], bool) {
-	return nil, false
-}
-
 func (t *onEvents) recall(a *App, hook string, g runstatus.Gap) (occurrence.Actual, error) {
 	e, err := history.Get(a.Layout.History(), g.Run)
 	if err != nil {
@@ -199,14 +195,16 @@ func (t *onEvents) recall(a *App, hook string, g runstatus.Gap) (occurrence.Actu
 	return occurrence.Of(hook, occurrence.CatchUp, e.Events...), nil
 }
 
-func (t *onEvents) problems(a *App, failing bool) []problem.Problem { return a.listening(t.h, failing) }
-
-func (t *onEvents) needs(a *App) []need {
-	if w, err := a.FindStream(t.h.On.Stream); err == nil {
-		return StreamItem(w).needs(a)
+func (t *onEvents) problems(a *App, failing bool) []problem.Problem {
+	if err := a.CheckOn(t.h.On); err != nil {
+		w, _ := a.FindStream(t.h.On.Stream)
+		return []problem.Problem{{Text: fmt.Sprintf("it listens for %s, which its stream %s doesn't print (it declares %s)", t.h.On.Type, t.h.On.Stream, declaredText(w)),
+			Fix: "edit on.type in its file to one of them and `" + product.Command + " hooks update " + t.h.Name + " --from <file>`"}}
 	}
-	return nil
+	return t.from.problems(a, t.h.Name, failing)
 }
+
+func (t *onEvents) needs(a *App) []need { return t.from.needs(a) }
 
 func (t *onEvents) standing(a *App, x *Hook, rd Readiness, _ time.Time) standing {
 	s := standing{setup: runstatus.Setup{Hook: true, Enabled: rd.Config.Enabled, Stream: t.h.On.Stream}}
@@ -243,14 +241,14 @@ func (t *onEvents) hears(a *App, x *Hook, c RunConfig) bool {
 	return len(x.action.problems(a)) == 0 && len(t.problems(a, false)) == 0 && !blocked(a.merged(x.action.needs(a)))
 }
 
-func (t *onEvents) fire(a *App, _ string, ev occurrence.Observed) (occurrence.Observed, error) {
+func (t *onEvents) occurrenceOf(a *App, name string, ev occurrence.Observed) (occurrence.Actual, error) {
 	if ev.Stream == "" {
 		ev.Stream = t.h.On.Stream
 	}
 	if w, err := a.FindStream(ev.Stream); err == nil && !w.Declares(ev.Type) {
-		return ev, fmt.Errorf("the stream %s doesn't print %s events: it declares %s", w.Name, ev.Type, declaredText(w))
+		return occurrence.Actual{}, fmt.Errorf("the stream %s doesn't print %s events: it declares %s", w.Name, ev.Type, declaredText(w))
 	}
-	return ev, nil
+	return occurrence.Of(name, occurrence.Manual, ev), nil
 }
 
 func (t *onEvents) turnOn(a *App, x *Hook, c RunConfig) (turnOnPlan, error) {

@@ -24,7 +24,7 @@ func TestTrust(t *testing.T) {
 		a := enginetest.Load(t, cfg)
 		set, _ := routines.Load(a.Layout.Routines())
 		r, _ := set.Find(name)
-		_, err := a.Execute(context.Background(), set, r, engine.RunOptions{DryRun: dry})
+		_, err := a.RunNow(context.Background(), set, r, engine.RunOptions{DryRun: dry})
 		return err
 	}
 	if err := run("old", false); err != nil {

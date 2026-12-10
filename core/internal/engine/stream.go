@@ -1,12 +1,16 @@
 package engine
 
 import (
+	"errors"
 	"fmt"
+	"iter"
 	"os"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -57,6 +61,76 @@ func init() {
 }
 
 func StreamItem(w streams.Stream) Item { return &stream{w: w} }
+
+type eventStream interface {
+	replay(l occurrence.Listening, hook string, to time.Time) (iter.Seq[occurrence.Expected], bool)
+	problems(a *App, hook string, failing bool) []problem.Problem
+	needs(a *App) []need
+	paused(a *App) string
+}
+
+type theClock struct{}
+
+func (theClock) replay(l occurrence.Listening, hook string, to time.Time) (iter.Seq[occurrence.Expected], bool) {
+	return l.Replay(hook, to), true
+}
+
+func (theClock) problems(*App, string, bool) []problem.Problem { return nil }
+func (theClock) needs(*App) []need                             { return nil }
+func (theClock) paused(*App) string                            { return "" }
+
+type namedStream string
+
+func (namedStream) replay(occurrence.Listening, string, time.Time) (iter.Seq[occurrence.Expected], bool) {
+	return nil, false
+}
+
+func (w namedStream) needs(a *App) []need {
+	if found, err := a.FindStream(string(w)); err == nil {
+		return StreamItem(found).needs(a)
+	}
+	return nil
+}
+
+func (w namedStream) paused(a *App) string {
+	if found, err := a.FindStream(string(w)); err == nil {
+		if on, err := a.Enabled(StreamItem(found)); err == nil && !on {
+			return "its stream " + string(w) + " is paused"
+		}
+	}
+	return ""
+}
+
+func (w namedStream) problems(a *App, hook string, failing bool) []problem.Problem {
+	name := string(w)
+	found, err := a.FindStream(name)
+	var broken Broken
+	switch {
+	case err == nil:
+	case !streamStore.Exists(a.Layout, name):
+		return []problem.Problem{{Text: "it listens to " + name + ", which isn't a stream",
+			Fix: product.Command + " streams add " + name + " --from <folder>/" + streams.DescriptionFile}}
+	case errors.As(err, &broken):
+		return []problem.Problem{{Text: fmt.Sprintf("its stream %s doesn't load: %v", name, broken.Err)}}
+	default:
+		return []problem.Problem{{Text: err.Error()}}
+	}
+	why, err := a.StreamUntrusted(found)
+	switch {
+	case err != nil:
+		return []problem.Problem{{Text: err.Error()}}
+	case why != "":
+		return []problem.Problem{{Text: "its stream " + name + " isn't trusted (" + why + ")", Stream: name, Trust: true,
+			Fix: product.Command + " hooks trust " + hook + " (it trusts its stream too)"}}
+	}
+	if on, err := a.Enabled(StreamItem(found)); err == nil && !on {
+		return []problem.Problem{{Text: "its stream " + name + " is paused", Stream: name, Fix: product.Command + " streams resume " + name}}
+	}
+	if ws := a.StreamStates()[name]; failing && ws != nil && ws.Error != "" {
+		return []problem.Problem{{Text: "its stream " + name + " is failing: " + ws.Error, Stream: name}}
+	}
+	return nil
+}
 
 func (a *App) AddStream(name, from string, replace bool) (streams.Stream, error) {
 	raw, err := os.ReadFile(from)

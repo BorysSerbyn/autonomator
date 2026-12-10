@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -14,12 +13,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
+	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
@@ -39,6 +38,8 @@ type action interface {
 	signIns() []SignInNeed
 }
 
+var slept = sysenv.Slept
+
 type Hook struct {
 	file
 	trigger trigger
@@ -53,7 +54,7 @@ func routineOf(x interface {
 }
 
 func hookOf(h hooks.Hook, set *routines.Set) *Hook {
-	t := &onEvents{h: h}
+	t := &onEvents{h: h, from: namedStream(h.On.Stream)}
 	x := &Hook{file: t, trigger: t}
 	if h.Prompt != nil {
 		if set == nil {
@@ -151,15 +152,6 @@ func (a *App) NeedsTurnOn(x *Hook) bool {
 	return t.needed
 }
 
-func (h *Hook) run(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
-	evs, err := h.trigger.events(rc.occ)
-	if err != nil {
-		return &RunResult{Kind: h.Kind()}, err
-	}
-	rc.events, rc.subject = evs, h.subject()
-	return h.action.run(ctx, a, rc)
-}
-
 type runContext struct {
 	occ     occurrence.Actual
 	started time.Time
@@ -180,8 +172,6 @@ type RunResult struct {
 	Note    string
 	Line    string
 }
-
-var runGroups = []string{GroupRoutines, GroupHooks}
 
 func (a *App) All(kinds ...Kind) ([]*Hook, []Broken, error) {
 	items, broken, err := a.group(GroupRoutines)
@@ -252,57 +242,6 @@ func (a *App) CheckOn(on hooks.On) error {
 		return nil
 	}
 	return fmt.Errorf("on.type %s isn't one of the events the stream %s prints: it declares %s", on.Type, on.Stream, declaredText(w))
-}
-
-func (a *App) listening(h hooks.Hook, failing bool) []problem.Problem {
-	w := h.On.Stream
-	found, err := a.FindStream(w)
-	var broken Broken
-	switch {
-	case err == nil:
-	case !streamStore.Exists(a.Layout, w):
-		return []problem.Problem{{Text: "it listens to " + w + ", which isn't a stream",
-			Fix: product.Command + " streams add " + w + " --from <folder>/" + streams.DescriptionFile}}
-	case errors.As(err, &broken):
-		return []problem.Problem{{Text: fmt.Sprintf("its stream %s doesn't load: %v", w, broken.Err)}}
-	default:
-		return []problem.Problem{{Text: err.Error()}}
-	}
-	if err := a.CheckOn(h.On); err != nil {
-		return []problem.Problem{{Text: fmt.Sprintf("it listens for %s, which its stream %s doesn't print (it declares %s)", h.On.Type, w, declaredText(found)),
-			Fix: "edit on.type in its file to one of them and `" + product.Command + " hooks update " + h.Name + " --from <file>`"}}
-	}
-	why, err := a.StreamUntrusted(found)
-	switch {
-	case err != nil:
-		return []problem.Problem{{Text: err.Error()}}
-	case why != "":
-		return []problem.Problem{{Text: "its stream " + w + " isn't trusted (" + why + ")", Stream: w, Trust: true,
-			Fix: product.Command + " hooks trust " + h.Name + " (it trusts its stream too)"}}
-	}
-	if on, err := a.Enabled(StreamItem(found)); err == nil && !on {
-		return []problem.Problem{{Text: "its stream " + w + " is paused", Stream: w, Fix: product.Command + " streams resume " + w}}
-	}
-	if ws := a.StreamStates()[w]; failing && ws != nil && ws.Error != "" {
-		return []problem.Problem{{Text: "its stream " + w + " is failing: " + ws.Error, Stream: w}}
-	}
-	return nil
-}
-
-func (a *App) Fire(ctx context.Context, x *Hook, ev occurrence.Observed, o RunOptions) (*RunResult, error) {
-	ev, err := x.trigger.fire(a, x.Name(), ev)
-	if err != nil {
-		return nil, err
-	}
-	o.Occurrence = occurrence.Of(x.Name(), occurrence.Manual, ev)
-	return a.Run(ctx, x, o)
-}
-
-func (a *App) CheckFire(x *Hook, ev occurrence.Observed, dryRun bool) error {
-	if _, err := x.trigger.fire(a, x.Name(), ev); err != nil {
-		return err
-	}
-	return a.CheckRun(x, dryRun)
 }
 
 func (a *App) AddHook(name, from string, replace bool) (hooks.Hook, error) {

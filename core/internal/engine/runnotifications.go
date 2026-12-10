@@ -64,6 +64,6 @@ func syncWaiting(files Layout, now time.Time) error {
 }
 
 func (a *App) isHookRun(name string) bool {
-	s, ok := a.subjectFor(nil, name)
+	s, ok := subjectNamed(a.Layout, name)
 	return ok && s.hook
 }

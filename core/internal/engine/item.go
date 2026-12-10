@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -72,6 +73,27 @@ const (
 )
 
 func hookGroup(g string) bool { return g == GroupHooks }
+
+var runGroups = []string{GroupRoutines, GroupHooks}
+
+type subject struct {
+	name string
+	kind Kind
+	hook bool
+}
+
+func subjectOf(s *Store, name string, kind Kind) subject {
+	return subject{name: name, kind: kind, hook: hookGroup(s.Group)}
+}
+
+func subjectNamed(l Layout, name string) (subject, bool) {
+	for _, s := range stores {
+		if name != "" && slices.Contains(runGroups, s.Group) && s.Exists(l, name) {
+			return subjectOf(s, name, s.kindAt(l, name)), true
+		}
+	}
+	return subject{name: name, kind: KindLLM}, false
+}
 
 type Kind string
 

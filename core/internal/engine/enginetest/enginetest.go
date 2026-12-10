@@ -168,7 +168,7 @@ func Start(t *testing.T, a *engine.App, set *routines.Set, name string) chan err
 	}
 	done := make(chan error, 1)
 	go func() {
-		_, err := a.Execute(context.Background(), set, r, engine.RunOptions{})
+		_, err := a.RunNow(context.Background(), set, r, engine.RunOptions{})
 		done <- err
 	}()
 	return done
