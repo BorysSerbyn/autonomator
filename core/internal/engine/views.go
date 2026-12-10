@@ -1,0 +1,107 @@
+package engine
+
+import (
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/signin"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
+	"github.com/BorysSerbyn/autonomator/core/internal/trust"
+)
+
+type ProgramInfo struct {
+	Executable string          `json:"executable" desc:"Executable is the app's copy, the one that runs."`
+	Checksum   string          `json:"checksum,omitempty" desc:"Checksum is the executable's SHA-256 (trust is keyed to it)."`
+	Args       []string        `json:"args"`
+	Writes     bool            `json:"writes" desc:"Writes is whether it can change anything: a dry run passes it\n--dry-run; one that doesn't write runs as it is."`
+	Secrets    []ProgramSecret `json:"secrets"`
+}
+
+type ProgramSecret struct {
+	Name   string `json:"name"`
+	Env    string `json:"env" desc:"Env is the environment variable it's passed as."`
+	Stored bool   `json:"stored"`
+}
+
+func (a *App) ProgramInfo(p programs.Program) *ProgramInfo {
+	info := &ProgramInfo{Executable: p.Executable, Args: p.Args, Writes: p.Writes, Secrets: []ProgramSecret{}}
+	if info.Args == nil {
+		info.Args = []string{}
+	}
+	info.Checksum, _ = programs.Checksum(p.Executable)
+	for _, s := range p.Secrets {
+		_, stored, _ := signin.Stored(a.Plugins.Secrets, ItemSecret(p.Kind, p.Name, s))
+		info.Secrets = append(info.Secrets, ProgramSecret{Name: s.Name, Env: s.Env, Stored: stored})
+	}
+	return info
+}
+
+type Facts struct {
+	Readiness   Readiness
+	Entry       runstatus.Routine
+	Permissions []PermissionNeed
+	Program     *ProgramInfo
+	Trusted     bool
+	Untrusted   string
+	TurnOn      bool
+	On          *hooks.On
+	Batch       bool
+}
+
+func (a *App) Facts(x *Hook, status *runstatus.Status) Facts {
+	f := Facts{Readiness: a.Assess(x), Entry: status.Entry(x.Name()), Permissions: a.Permissions(x), TurnOn: a.NeedsTurnOn(x)}
+	if f.Readiness.ConfigErr == nil && f.Readiness.TrustErr == nil {
+		f.Trusted, f.Untrusted = f.Readiness.Untrusted == "", f.Readiness.Untrusted
+	}
+	if p := x.Program(); p != nil {
+		f.Program = a.ProgramInfo(*p)
+	}
+	if x.IsHook() {
+		if ap, _ := a.Approval(x); ap.Trigger != nil {
+			f.On, f.Batch = a.labeledOn(ap.Trigger), ap.Trigger.Batch
+		}
+	}
+	return f
+}
+
+func (a *App) labeledOn(t *trust.Trigger) *hooks.On {
+	if t == nil {
+		return nil
+	}
+	on := a.LabeledOn(hooks.On{Stream: t.Stream, Type: t.Type})
+	return &on
+}
+
+type StreamFacts struct {
+	Program     *ProgramInfo
+	Enabled     bool
+	Trusted     bool
+	Untrusted   string
+	Hooks       []string
+	Events      []StreamEvent
+	Hint        string
+	State       *streams.StreamState
+	Permissions []PermissionNeed
+}
+
+func (a *App) StreamFacts(ws []streams.Stream) []StreamFacts {
+	hooksOn, states := a.HooksOn(), a.StreamStates()
+	out := make([]StreamFacts, 0, len(ws))
+	for _, w := range ws {
+		x, on := StreamItem(w), hooksOn[w.Name]
+		f := StreamFacts{Program: a.ProgramInfo(w.Program), Hooks: []string{}, Permissions: a.Permissions(x), State: states[w.Name]}
+		f.Enabled, _ = a.Enabled(x)
+		if why, err := a.StreamUntrusted(w); err == nil {
+			f.Trusted, f.Untrusted = why == "", why
+		}
+		for _, h := range on {
+			f.Hooks = append(f.Hooks, h.Name)
+		}
+		if w.Declared() {
+			f.Events = StreamEvents(w, on)
+		}
+		f.Hint = StreamHint(w)
+		out = append(out, f)
+	}
+	return out
+}

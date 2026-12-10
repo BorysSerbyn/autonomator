@@ -51,7 +51,7 @@ type RoutineInfo struct {
 	Summary       string                  `json:"summary,omitempty"`
 	Running       bool                    `json:"running,omitempty" desc:"Running is true while a run of it is going, as run status has it\n(never on a remote that isn't connected)."`
 	Actions       []string                "json:\"actions,omitempty\" jsonschema:\"enum=run,enum=dry-run,enum=stop,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=catch-up,enum=dismiss,enum=edit,enum=delete\" desc:\"Actions are what this core takes on it now (sign-in: `auth login <name> --kind program`).\""
-	Program       *ProgramInfo            `json:"program,omitempty" desc:"Program is a program's own: what runs and with what."`
+	Program       *engine.ProgramInfo     `json:"program,omitempty" desc:"Program is a program's own: what runs and with what."`
 	Permissions   []engine.PermissionNeed `json:"permissions,omitempty" desc:"Permissions are what the OS must allow it before it can work: its plugins' for an\nLLM routine, its own for a program (what declares each, and what the scheduler last found); absent when none."`
 }
 
@@ -143,16 +143,16 @@ func listedKinds(kind string) ([]engine.Kind, error) {
 
 func routineInfo(cmd *cobra.Command, a *engine.App, b llm.Backend, status *runstatus.Status, x *engine.Hook, now time.Time) RoutineInfo {
 	f := factsOf(cmd, a, status, x)
-	c := f.rd.Config
-	if f.rd.ConfigErr == nil && f.rd.TrustErr != nil {
-		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s: %v\n", x.Name(), f.rd.TrustErr)
+	c := f.Readiness.Config
+	if f.Readiness.ConfigErr == nil && f.Readiness.TrustErr != nil {
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s: %v\n", x.Name(), f.Readiness.TrustErr)
 	}
 	row := RoutineInfo{
 		Name: x.Name(), Kind: x.Kind().Written(), Path: x.Path(), Description: x.Description(),
 		Servers: []string{}, Tools: []string{}, BuiltinTools: []string{},
 		Enabled: c.Enabled, Schedule: string(c.Schedule), Timeout: settings.DurationText(c.Timeout), Folder: c.WorkFolder,
-		Permissions: f.permissions, Trusted: f.trusted, Untrusted: f.untrusted, TurnOn: f.turnOn, Program: f.program,
-		LastRun: f.entry.LastRun, Health: f.entry.Health, Summary: f.entry.Summary, Running: f.entry.Running,
+		Permissions: f.Permissions, Trusted: f.Trusted, Untrusted: f.Untrusted, TurnOn: f.TurnOn, Program: f.Program,
+		LastRun: f.Entry.LastRun, Health: f.Entry.Health, Summary: f.Entry.Summary, Running: f.Entry.Running,
 	}
 	row.EachRun, row.CatchUpWindow = eachRunOf(c)
 	if c.Schedule != "" {
@@ -161,7 +161,7 @@ func routineInfo(cmd *cobra.Command, a *engine.App, b llm.Backend, status *runst
 	}
 	row.Next = c.Next(x.Name(), now)
 	if c.StandsAlone {
-		row.Gaps, row.CatchingUp = f.entry.Gaps, f.entry.CatchingUp
+		row.Gaps, row.CatchingUp = f.Entry.Gaps, f.Entry.CatchingUp
 	}
 	if r := x.Prompt(); r != nil {
 		llmInfo(cmd, a, b, *r, &row)

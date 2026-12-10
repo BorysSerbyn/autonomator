@@ -46,7 +46,7 @@ type HookInfo struct {
 	Tools         []string                `json:"tools,omitempty"`
 	BuiltinTools  []string                `json:"builtinTools,omitempty"`
 	Model         string                  `json:"model,omitempty"`
-	Program       *ProgramInfo            `json:"program,omitempty" desc:"Program is a program hook's own: what runs and with what."`
+	Program       *engine.ProgramInfo     `json:"program,omitempty" desc:"Program is a program hook's own: what runs and with what."`
 	LastRun       *runstatus.Run          `json:"lastRun,omitempty" desc:"LastRun is its latest outcome from run status."`
 	Health        runstatus.Health        `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health and Summary are its own verdict and its state in a few words,\nas run status has them (a remote's, as its last status had them)."`
 	Summary       string                  `json:"summary,omitempty"`
@@ -137,21 +137,21 @@ func newHooksListCmd() *cobra.Command {
 
 func hookInfo(cmd *cobra.Command, a *engine.App, status *runstatus.Status, x *engine.Hook) HookInfo {
 	f := factsOf(cmd, a, status, x)
-	c := f.rd.Config
-	row := HookInfo{Name: x.Name(), Kind: x.Kind().Written(), Path: x.Path(), Description: x.Description(), Permissions: f.permissions,
-		Trusted: f.trusted, Untrusted: f.untrusted, TurnOn: f.turnOn, Program: f.program,
-		LastRun: f.entry.LastRun, Health: f.entry.Health, Summary: f.entry.Summary, Running: f.entry.Running}
-	if ap, _ := a.Approval(x); ap.Trigger != nil {
-		row.On, row.Batch = *onOf(a, ap.Trigger), ap.Trigger.Batch
+	c := f.Readiness.Config
+	row := HookInfo{Name: x.Name(), Kind: x.Kind().Written(), Path: x.Path(), Description: x.Description(), Permissions: f.Permissions,
+		Trusted: f.Trusted, Untrusted: f.Untrusted, TurnOn: f.TurnOn, Program: f.Program,
+		LastRun: f.Entry.LastRun, Health: f.Entry.Health, Summary: f.Entry.Summary, Running: f.Entry.Running}
+	if f.On != nil {
+		row.On, row.Batch = *f.On, f.Batch
 	}
-	if f.rd.ConfigErr != nil {
-		row.Problem = f.rd.ConfigErr.Error()
+	if f.Readiness.ConfigErr != nil {
+		row.Problem = f.Readiness.ConfigErr.Error()
 	} else {
 		row.Enabled, row.Rate, row.Folder = c.Enabled, c.Rate, c.WorkFolder
 		row.Staleness, row.Timeout = settings.DurationText(c.Staleness), settings.DurationText(c.Timeout)
 		row.EachRun, row.CatchUpWindow = eachRunOf(c)
 		var why []string
-		for _, p := range f.rd.Problems {
+		for _, p := range f.Readiness.Problems {
 			why = append(why, p.Text)
 		}
 		row.Problem = strings.Join(why, "; ")
@@ -163,7 +163,7 @@ func hookInfo(cmd *cobra.Command, a *engine.App, status *runstatus.Status, x *en
 		}
 	}
 	if row.EachRun == settings.EachRunStandsAlone {
-		row.Gaps, row.CatchingUp = f.entry.Gaps, f.entry.CatchingUp
+		row.Gaps, row.CatchingUp = f.Entry.Gaps, f.Entry.CatchingUp
 	}
 	row.Actions = origin{}.actions(row.rowState())
 	return row

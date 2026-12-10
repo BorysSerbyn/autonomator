@@ -26,7 +26,7 @@ type TrustOutput struct {
 	Routine     string                  `json:"routine"`
 	Kind        string                  `json:"kind,omitempty" jsonschema:"enum=llm,enum=program" desc:"Kind is program for a program; absent for an LLM routine (llm)."`
 	Surface     trust.Surface           `json:"surface"`
-	Program     *ProgramInfo            `json:"program,omitempty" desc:"Program is what trusting a program approves: the executable that\nruns (by checksum, with its description file), what it declares."`
+	Program     *engine.ProgramInfo     `json:"program,omitempty" desc:"Program is what trusting a program approves: the executable that\nruns (by checksum, with its description file), what it declares."`
 	Tools       []llm.CheckedTool       `json:"tools,omitempty" desc:"Tools are its allowlisted tools with the server offering each and\nwhether it's read-only (absent when its servers couldn't be reached)."`
 	ToolsError  string                  `json:"toolsError,omitempty" desc:"ToolsError says why its tools couldn't be checked (e.g. a server needs\na sign-in)."`
 	Changes     []string                `json:"changes" desc:"Changes since it was last trusted (empty for a first trust)."`
@@ -47,7 +47,7 @@ type StreamTrust struct {
 	Untrusted   string               `json:"untrusted,omitempty" desc:"Untrusted says why not (no such stream, not trusted yet, changed)."`
 	Description string               `json:"description,omitempty" desc:"Description, Mode and Program are what it is and runs (absent when\nthere's no such stream): its executable by checksum, its arguments\nand secrets, each stored or not."`
 	Mode        former.StreamMode    `json:"mode,omitempty" jsonschema:"enum=poll,enum=live"`
-	Program     *ProgramInfo         `json:"program,omitempty"`
+	Program     *engine.ProgramInfo  `json:"program,omitempty"`
 	Events      []engine.StreamEvent `json:"events,omitempty" desc:"Events are the events it declares it prints, which trusting it\ncovers (absent: it declares none, and may print any type)."`
 	Changes     []string             `json:"changes,omitempty" desc:"Changes since it was last trusted (empty for a first trust)."`
 
@@ -199,7 +199,7 @@ func (r *trustReview) show(cmd *cobra.Command, a *engine.App, x *engine.Hook) {
 		}
 	}
 	if p := x.Program(); p != nil {
-		out.Program = programInfo(a, *p)
+		out.Program = a.ProgramInfo(*p)
 	}
 	if wantsJSON(cmd) {
 		return
@@ -376,7 +376,7 @@ func hookStream(a *engine.App, name string) *StreamTrust {
 	r := a.HookStreamReview(name)
 	wt := &StreamTrust{Name: name, Trusted: r.Trusted, Untrusted: r.Untrusted, Changes: r.Changes, review: &r}
 	if w := r.Stream; w != nil {
-		wt.Description, wt.Mode, wt.Program = w.Description, former.StreamMode(w.Mode), programInfo(a, w.Program)
+		wt.Description, wt.Mode, wt.Program = w.Description, former.StreamMode(w.Mode), a.ProgramInfo(w.Program)
 		if w.Declared() {
 			wt.Events = engine.StreamEvents(*w, nil)
 		}
