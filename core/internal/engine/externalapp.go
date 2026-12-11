@@ -103,24 +103,12 @@ func appNames(deps []appDependency, held bool) []string {
 	return out
 }
 
-func neededAndHeld(who string, needed, held []string) error {
-	for _, name := range held {
-		if slices.Contains(needed, name) {
-			return fmt.Errorf("%s both needs and holds %s: an app it holds closed can't be running for it", who, name)
-		}
-	}
-	return nil
-}
-
 const scriptTimeout = 30 * time.Second
 
-func (a *App) OpenExternalApp(ctx context.Context, name string) error {
+func (a *App) openApp(ctx context.Context, name string) error {
 	d, err := a.FindExternalApp(name)
 	if err != nil {
 		return err
-	}
-	if by := a.heldBy(name); len(by) > 0 {
-		return fmt.Errorf("%s is held closed by %s: it opens again when they're done", name, strings.Join(by, ", "))
 	}
 	if a.Processes.Running(d.Process) {
 		return nil

@@ -17,7 +17,7 @@ func HoldsDir(locks string) string { return filepath.Join(locks, "apps") }
 
 func HoldsOf(locks, name string) Holds { return Holds{filepath.Join(HoldsDir(locks), name)} }
 
-func Closed(locks string) []string {
+func ClosedApps(locks string) []string {
 	entries, _ := os.ReadDir(HoldsDir(locks))
 	var out []string
 	for _, e := range entries {
@@ -28,8 +28,8 @@ func Closed(locks string) []string {
 	return out
 }
 
-func (h Holds) Guard() (func(), error) {
-	return filelock.Lock(filepath.Join(h.dir, "guard.lock"), true)
+func (h Holds) Guard(wait bool) (func(), error) {
+	return filelock.Lock(filepath.Join(h.dir, "guard.lock"), wait)
 }
 
 func (h Holds) Use() (func(), error) { return filelock.Shared(h.inUse(), false) }
@@ -62,7 +62,7 @@ func (h Holds) Holders() []string {
 		if !ok {
 			continue
 		}
-		unlock, err := filelock.Lock(h.holder(name), false)
+		unlock, err := filelock.Shared(h.holder(name), false)
 		if errors.Is(err, filelock.ErrHeld) {
 			out = append(out, name)
 		} else if err == nil {
@@ -72,7 +72,7 @@ func (h Holds) Holders() []string {
 	return out
 }
 
-func (h Holds) Closed() (wasRunning, closed bool) {
+func (h Holds) Record() (wasRunning, closed bool) {
 	b, err := os.ReadFile(h.record())
 	if err != nil {
 		return false, false
@@ -82,7 +82,7 @@ func (h Holds) Closed() (wasRunning, closed bool) {
 
 const wasRunningText = "was running"
 
-func (h Holds) Close(wasRunning bool) error {
+func (h Holds) WriteRecord(wasRunning bool) error {
 	text := "wasn't running"
 	if wasRunning {
 		text = wasRunningText
@@ -90,7 +90,7 @@ func (h Holds) Close(wasRunning bool) error {
 	return os.WriteFile(h.record(), []byte(text), 0o600)
 }
 
-func (h Holds) Reopened() error {
+func (h Holds) ClearRecord() error {
 	if err := os.Remove(h.record()); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
