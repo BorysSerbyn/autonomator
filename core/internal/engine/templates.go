@@ -164,7 +164,7 @@ func (a *App) PlanTemplate(id, as string) (TemplatePlan, error) {
 }
 
 type Added struct {
-	Kind string `json:"kind" jsonschema:"enum=program,enum=hook,enum=stream" desc:"Kind is program, hook or stream."`
+	Kind string `json:"kind" jsonschema:"enum=program,enum=hook,enum=stream,enum=app" desc:"Kind is program, hook, stream or app."`
 	Name string `json:"name"`
 	Path string `json:"path" desc:"Path is its file in the app's folders."`
 }

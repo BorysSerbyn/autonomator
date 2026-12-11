@@ -26,7 +26,7 @@ const (
 
 type TemplateUpdate struct {
 	Name             string   `json:"name" desc:"Name is what it's installed as, Kind what it is."`
-	Kind             string   `json:"kind" jsonschema:"enum=routine,enum=program,enum=hook,enum=stream"`
+	Kind             string   `json:"kind" jsonschema:"enum=routine,enum=program,enum=hook,enum=stream,enum=app"`
 	Template         string   `json:"template" desc:"Template is the template's ID; InstalledVersion the version it was\ninstalled at and Version the template's now (\"\" for none), Changes\nwhat the template says changed."`
 	InstalledVersion string   `json:"installedVersion,omitempty"`
 	Version          string   `json:"version,omitempty"`
@@ -39,7 +39,7 @@ type TemplateUpdate struct {
 
 type Overridden struct {
 	Name    string `json:"name"`
-	Kind    string `json:"kind" jsonschema:"enum=routine,enum=program,enum=hook,enum=stream"`
+	Kind    string `json:"kind" jsonschema:"enum=routine,enum=program,enum=hook,enum=stream,enum=app"`
 	Version string `json:"version,omitempty"`
 	Trusted bool   `json:"trusted" desc:"Trusted is whether it's trusted now: kept when it was before."`
 }

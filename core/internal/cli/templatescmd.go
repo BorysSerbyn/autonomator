@@ -18,7 +18,7 @@ import (
 
 type InstallOutput struct {
 	Template string         `json:"template"`
-	Kind     string         `json:"kind" jsonschema:"enum=routine,enum=program,enum=hook,enum=stream" desc:"Kind is what it installed: a routine, a program, a hook or a stream."`
+	Kind     string         `json:"kind" jsonschema:"enum=routine,enum=program,enum=hook,enum=stream,enum=app" desc:"Kind is what it installed: a routine, a program, a hook, a stream or an app."`
 	Routine  string         `json:"routine" desc:"Routine is the name it's installed as (a routine's, program's, hook's\nor stream's), and Path its file."`
 	Path     string         `json:"path"`
 	Also     []engine.Added `json:"also,omitempty" desc:"Also is what was installed with it: a hook's stream, from its\ntemplate, when it wasn't there."`
@@ -230,6 +230,8 @@ func installTemplate(cmd *cobra.Command, a *engine.App, plan engine.TemplatePlan
 	case templates.KindStream:
 		fmt.Fprintf(w, "Installed %s as the stream %q (%s), not trusted: it runs once trusted, while a hook that's on listens to it.\n"+
 			"Trusting a hook that listens to it trusts it too ("+product.Command+" hooks trust <hook> --resume)\n", t.ID, name, last.Path)
+	case templates.KindApp:
+		fmt.Fprintf(w, "Installed %s as the app %q (%s), not trusted.\nTrust it: "+product.Command+" apps trust %s\n", t.ID, name, last.Path, name)
 	}
 	return nil
 }

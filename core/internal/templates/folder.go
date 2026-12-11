@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
@@ -32,6 +33,7 @@ const (
 	KindProgram = "program"
 	KindHook    = "hook"
 	KindStream  = "stream"
+	KindApp     = "app"
 )
 
 type Build struct {
@@ -62,6 +64,7 @@ var descriptionFiles = map[string]string{
 	hooks.PromptFile:              KindHook,
 	streams.DescriptionFile:       KindStream,
 	streams.FormerDescriptionFile: KindStream,
+	apps.DescriptionFile:          KindApp,
 }
 
 func isTemplateFolder(dir string) bool {
@@ -107,13 +110,13 @@ func loadFolder(root, dir string) (Template, error) {
 			continue
 		}
 		if t.DescFile != "" {
-			return Template{}, fmt.Errorf("it has both %s and %s: a template is one program, hook or stream", t.DescFile, file)
+			return Template{}, fmt.Errorf("it has both %s and %s: a template is one program, hook, stream or app", t.DescFile, file)
 		}
 		t.DescFile, t.Kind = file, kind
 	}
 	if t.DescFile == "" {
-		return Template{}, fmt.Errorf("it has no %s, %s, %s or %s beside its %s", programs.DescriptionFile, hooks.DescriptionFile,
-			hooks.PromptFile, streams.DescriptionFile, ManifestFile)
+		return Template{}, fmt.Errorf("it has no %s, %s, %s, %s or %s beside its %s", programs.DescriptionFile, hooks.DescriptionFile,
+			hooks.PromptFile, streams.DescriptionFile, apps.DescriptionFile, ManifestFile)
 	}
 	src, err := os.ReadFile(filepath.Join(dir, t.DescFile))
 	if err != nil {
@@ -157,6 +160,12 @@ func (t *Template) parse(text string) error {
 		for _, e := range w.Events {
 			t.Events = append(t.Events, e.Type)
 		}
+	case KindApp:
+		d, err := apps.Parse(t.Name, text)
+		if err != nil {
+			return err
+		}
+		t.describe(d.Description)
 	}
 	return nil
 }
@@ -204,16 +213,23 @@ func (t Template) Fill(values map[string]string) string {
 	return text
 }
 
-func (t Template) Executable() string {
-	if t.Kind == KindRoutine || t.DescFile == hooks.PromptFile {
-		return ""
+func (t Template) Executables() []string {
+	desc := filepath.Join(t.Dir, t.DescFile)
+	var exes []string
+	switch {
+	case t.Kind == KindRoutine || t.DescFile == hooks.PromptFile:
+	case t.Kind == KindApp:
+		d, _ := apps.Parse(t.Name, t.Source)
+		exes = []string{programs.Beside(desc, d.Start), programs.Beside(desc, d.Stop)}
+	default:
+		exes = []string{programs.ExecutableBeside(desc, t.Source)}
 	}
-	exe := programs.ExecutableBeside(filepath.Join(t.Dir, t.DescFile), t.Source)
-	rel, err := filepath.Rel(t.Dir, exe)
-	if err != nil {
-		return exe
+	for i, exe := range exes {
+		if rel, err := filepath.Rel(t.Dir, exe); err == nil {
+			exes[i] = rel
+		}
 	}
-	return rel
+	return exes
 }
 
 func (t Template) Stage(ctx context.Context, values map[string]string, tmp string, log io.Writer) (string, error) {
@@ -225,19 +241,17 @@ func (t Template) Stage(ctx context.Context, values map[string]string, tmp strin
 	if err := os.WriteFile(desc, []byte(t.Fill(values)), 0o600); err != nil {
 		return "", err
 	}
-	rel := t.Executable()
-	if rel == "" {
-		return desc, nil
-	}
-	exe := filepath.Join(stage, rel)
-	if err := os.MkdirAll(filepath.Dir(exe), 0o700); err != nil {
-		return "", err
-	}
-	if t.Build == nil {
-		return desc, copyFile(filepath.Join(t.Dir, rel), exe)
-	}
-	if err := t.build(ctx, filepath.Join(tmp, "src"), exe, log); err != nil {
-		return "", err
+	for _, rel := range t.Executables() {
+		exe := filepath.Join(stage, rel)
+		if err := os.MkdirAll(filepath.Dir(exe), 0o700); err != nil {
+			return "", err
+		}
+		if t.Build != nil {
+			return desc, t.build(ctx, filepath.Join(tmp, "src"), exe, log)
+		}
+		if err := copyFile(filepath.Join(t.Dir, rel), exe); err != nil {
+			return "", err
+		}
 	}
 	return desc, nil
 }
@@ -293,7 +307,8 @@ func checkFolder(t Template, all []Template) error {
 			}
 		}
 	}
-	if rel := t.Executable(); rel != "" {
+	exes := t.Executables()
+	for _, rel := range exes {
 		if filepath.IsAbs(rel) || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			errs = append(errs, fmt.Errorf("its executable %s isn't in the template's folder", rel))
 		}
@@ -303,8 +318,12 @@ func checkFolder(t Template, all []Template) error {
 				errs = append(errs, fmt.Errorf("its executable %s isn't there, or can't be run (or declare a build)", rel))
 			}
 		}
-	} else if t.Build != nil {
+	}
+	switch {
+	case t.Build != nil && len(exes) == 0:
 		errs = append(errs, errors.New("an LLM hook has no executable to build"))
+	case t.Build != nil && len(exes) > 1:
+		errs = append(errs, errors.New("an app's start and stop scripts are copied, not built"))
 	}
 	if b := t.Build; b != nil {
 		switch {
