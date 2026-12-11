@@ -19,6 +19,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
@@ -56,7 +57,7 @@ func New(cfg *config.Config, plugins []pluginapi.Plugin, store secrets.Store, pa
 	}
 	return &Set{Servers: cfg.MCPServers, List: list, Accounts: cfg.Accounts, Secrets: store, Config: path, Dir: dir,
 		Client: &mcp.Client{Name: product.Command, Version: product.Version, Tokens: tokens{store}, LockDir: lockDir},
-		Apps:   Apps{Running: appRunning, Open: openApp, StartWait: 20 * time.Second}}, nil
+		Apps:   Apps{Running: apps.Running, Open: openApp, StartWait: 20 * time.Second}}, nil
 }
 
 func resolveAccounts(cfg *config.Config, plugins []pluginapi.Plugin) ([]pluginapi.Plugin, error) {

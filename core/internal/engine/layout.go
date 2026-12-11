@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
@@ -37,6 +38,8 @@ func (l Layout) HookData(hook string) string { return l.in("hook-data", hook) }
 func (l Layout) Streams() string { return streams.Dir(l.Data()) }
 
 func (l Layout) StreamData(stream string) string { return l.in("stream-data", stream) }
+
+func (l Layout) Apps() string { return apps.Dir(l.Data()) }
 
 func (l Layout) StreamState() string { return l.in("stream-state.json") }
 

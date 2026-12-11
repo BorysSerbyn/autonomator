@@ -14,7 +14,8 @@
               "routine",
               "program",
               "hook",
-              "stream"
+              "stream",
+              "app"
             ]
           },
           "version": {

@@ -2,6 +2,7 @@ app: app.go layout.go kind.go backend.go usage.go logf.go
 installations: installation.go add.go settingsfile.go
 hooks: hook.go runconfig.go trigger.go llm.go program.go readiness.go
 streams: stream.go
+external apps: externalapp.go
 daemon: daemon.go wake.go pipeline.go daemonpermissions.go daemonstop_*.go
 runs: run.go turn.go
 gaps: gaps.go catchup.go

@@ -228,9 +228,9 @@ func executableOf(source string) string {
 func In(store string) Folder[Program] {
 	return Folder[Program]{Dir: store, Noun: "program", Create: "create", Read: load,
 		File: func(dir string) string { return filepath.Join(dir, DescriptionFile) },
-		Check: func(name, from string, raw []byte) (string, string, error) {
+		Check: func(name, from string, raw []byte) (string, []string, error) {
 			p, err := Parse(name, string(raw))
-			return DescriptionFile, ExecutableBeside(from, p.Source), err
+			return DescriptionFile, []string{ExecutableBeside(from, p.Source)}, err
 		}}
 }
 
@@ -258,12 +258,13 @@ func Locate(p Program, dir, file string) (Program, error) {
 
 func Dir(dataDir string) string { return filepath.Join(dataDir, "programs") }
 
-func ExecutableBeside(descPath, source string) string {
-	exe := executableOf(source)
-	if !filepath.IsAbs(exe) {
-		exe = filepath.Join(filepath.Dir(descPath), exe)
+func ExecutableBeside(descPath, source string) string { return Beside(descPath, executableOf(source)) }
+
+func Beside(descPath, path string) string {
+	if filepath.IsAbs(path) {
+		return path
 	}
-	return exe
+	return filepath.Join(filepath.Dir(descPath), path)
 }
 
 func Checksum(path string) (string, error) {

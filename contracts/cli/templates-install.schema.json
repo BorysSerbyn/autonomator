@@ -11,9 +11,10 @@
         "routine",
         "program",
         "hook",
-        "stream"
+        "stream",
+        "app"
       ],
-      "description": "Kind is what it installed: a routine, a program, a hook or a stream."
+      "description": "Kind is what it installed: a routine, a program, a hook, a stream or an app."
     },
     "routine": {
       "type": "string",
@@ -30,9 +31,10 @@
             "enum": [
               "program",
               "hook",
-              "stream"
+              "stream",
+              "app"
             ],
-            "description": "Kind is program, hook or stream."
+            "description": "Kind is program, hook, stream or app."
           },
           "name": {
             "type": "string"

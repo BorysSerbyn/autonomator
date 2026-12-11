@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "apps-list.schema.json",
+  "items": {
+    "properties": {
+      "name": {
+        "type": "string"
+      },
+      "path": {
+        "type": "string",
+        "description": "Path is its app.yaml in the app's folders."
+      },
+      "description": {
+        "type": "string"
+      },
+      "process": {
+        "type": "string",
+        "description": "Process is the name of its process, as the OS lists it: how it's known to be running."
+      },
+      "start": {
+        "type": "string",
+        "description": "Start and Stop are the app's copies of the scripts that open and quit it."
+      },
+      "stop": {
+        "type": "string"
+      },
+      "running": {
+        "type": "boolean"
+      },
+      "trusted": {
+        "type": "boolean"
+      },
+      "untrusted": {
+        "type": "string"
+      }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+      "name",
+      "path",
+      "process",
+      "start",
+      "stop",
+      "running",
+      "trusted"
+    ],
+    "description": "ExternalAppInfo is one row of `apps list --json`."
+  },
+  "type": "array",
+  "title": "autono apps list --json"
+}

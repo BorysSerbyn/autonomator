@@ -13,7 +13,8 @@
           "routine",
           "program",
           "hook",
-          "stream"
+          "stream",
+          "app"
         ]
       },
       "template": {
