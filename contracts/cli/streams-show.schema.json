@@ -206,6 +206,10 @@
       "type": "array",
       "description": "Apps are the apps it needs running: while one isn't, the hooks\nlistening to it hear nothing. Absent when none."
     },
+    "held": {
+      "type": "string",
+      "description": "Held says an app it needs is held closed, and by what: it's stopped\nuntil they're done, and that isn't an error (Error is absent meanwhile)."
+    },
     "actions": {
       "items": {
         "type": "string",

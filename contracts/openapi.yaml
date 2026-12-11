@@ -503,6 +503,11 @@ components:
       properties:
         description:
           type: string
+        heldBy:
+          description: 'HeldBy are the runs holding it closed now, by routine or hook: it isn''t opened until they''re done.'
+          items:
+            type: string
+          type: array
         name:
           type: string
         neededBy:
@@ -547,6 +552,11 @@ components:
       properties:
         description:
           type: string
+        heldBy:
+          description: 'HeldBy are the runs holding it closed now, by routine or hook: it isn''t opened until they''re done.'
+          items:
+            type: string
+          type: array
         name:
           type: string
         neededBy:
@@ -3618,6 +3628,11 @@ components:
             Executable is the app's copy, the one that runs; Checksum its SHA-256
             (trust is keyed to it).
           type: string
+        held:
+          description: |-
+            Held says an app it needs is held closed, and by what: it's stopped
+            until they're done, and that isn't an error (Error is absent meanwhile).
+          type: string
         hint:
           description: |-
             Hint is a nudge about how it's written that doesn't keep it from
@@ -3774,6 +3789,11 @@ components:
           description: |-
             Executable is the app's copy, the one that runs; Checksum its SHA-256
             (trust is keyed to it).
+          type: string
+        held:
+          description: |-
+            Held says an app it needs is held closed, and by what: it's stopped
+            until they're done, and that isn't an error (Error is absent meanwhile).
           type: string
         hint:
           description: |-

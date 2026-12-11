@@ -39,6 +39,13 @@
       "type": "array",
       "description": "NeededBy are the routines, hooks and streams that need it running; it can't be deleted while one does."
     },
+    "heldBy": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "description": "HeldBy are the runs holding it closed now, by routine or hook: it isn't opened until they're done."
+    },
     "source": {
       "type": "string",
       "description": "Source is its app.yaml as written."
