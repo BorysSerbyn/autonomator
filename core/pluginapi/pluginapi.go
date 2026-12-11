@@ -11,18 +11,15 @@ type Plugin struct {
 	Description string
 	Prepare     string
 	Permissions []string
-	App         *App
-	Apps        []App
+	Needs       []AppDependency
 
 	External  *ServerSpec
 	InProcess *InProcess
 }
 
-type App struct {
-	Name    string
-	Path    string
-	Process string
-	Tools   []string
+type AppDependency struct {
+	App   string
+	Tools []string
 }
 
 type InProcess struct {

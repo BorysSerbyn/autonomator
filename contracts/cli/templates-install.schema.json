@@ -54,7 +54,7 @@
         "description": "Added is one thing installing a template added."
       },
       "type": "array",
-      "description": "Also is what was installed with it: a hook's stream, from its\ntemplate, when it wasn't there."
+      "description": "Also is what was installed with it, from their templates, when they\nweren't there: the apps it needs, and a hook's stream."
     }
   },
   "additionalProperties": false,

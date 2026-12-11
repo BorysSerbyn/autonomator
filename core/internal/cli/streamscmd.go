@@ -71,7 +71,7 @@ func streamInfoOf(w streams.Stream, f engine.StreamView) StreamInfo {
 	p := f.Program
 	info := StreamInfo{
 		Name: w.Name, Path: w.Path, Description: w.Description, Mode: former.StreamMode(w.Mode), Executable: p.Executable, Checksum: p.Checksum,
-		Args: p.Args, Secrets: p.Secrets, Hooks: f.Hooks, Permissions: f.Permissions,
+		Args: p.Args, Secrets: p.Secrets, Hooks: f.Hooks, Permissions: f.Permissions, Apps: f.Apps,
 		Enabled: f.Enabled, Trusted: f.Trusted, Untrusted: f.Untrusted, Events: f.Events, Hint: f.Hint,
 	}
 	if w.Mode == streams.ModePoll {

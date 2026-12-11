@@ -50,7 +50,7 @@
                 "kind",
                 "name"
               ],
-              "description": "PermissionSource is what declares a permission something needs: a plugin it uses, its own program (a program's, a program hook's) or its stream."
+              "description": "Source is what declares a permission or an app something needs: a plugin it uses, its own program (a program's, a program hook's) or its stream."
             },
             "type": "array"
           },
@@ -102,7 +102,7 @@
                       "kind",
                       "name"
                     ],
-                    "description": "PermissionSource is what declares a permission something needs: a plugin it uses, its own program (a program's, a program hook's) or its stream."
+                    "description": "Source is what declares a permission or an app something needs: a plugin it uses, its own program (a program's, a program hook's) or its stream."
                   },
                   "type": "array",
                   "description": "By is what declares the permission for it."

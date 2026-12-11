@@ -2,11 +2,12 @@ package enginetest
 
 import (
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
@@ -17,7 +18,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -38,11 +38,11 @@ func Load(t *testing.T, cfg string, plugins ...pluginapi.Plugin) *engine.App {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.Plugins.Apps = NoApps
+	a.Processes = NoApps
 	return a
 }
 
-var NoApps = plugins.Apps{Running: func(string) bool { return false }, Open: func(string) error { return errors.New("tests don't open apps") }}
+var NoApps = apps.Processes{Running: func(string) bool { return false }}
 
 func Set(t *testing.T, cfg, key, value string, extra ...settings.Setting) {
 	t.Helper()

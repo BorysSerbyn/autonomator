@@ -13,7 +13,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 )
 
@@ -23,6 +22,7 @@ type TemplateInfo struct {
 	SupportsBackend  bool            `json:"supportsBackend" desc:"SupportsBackend is false for a template that doesn't work with the\nselected backend (llm.backend): installing it is refused."`
 	Installed        bool            `json:"installed" desc:"Installed is true when one of its kind with the template's name exists\n(a routine of either kind, a hook, a stream)."`
 	InstalledVersion string          `json:"installedVersion,omitempty" desc:"InstalledVersion is the version the one installed under its name came\nfrom, when it was installed from it and the template says one."`
+	WithApps         []string        `json:"withApps,omitempty" desc:"WithApps are the apps it needs that aren't installed and that a\ntemplate is: installing it installs them too (untrusted, as apps add\nwould)."`
 	WithStream       *TemplateStream `json:"withStream,omitempty" desc:"WithStream is a hook template's stream template: installing the hook\ninstalls it too while it isn't installed, so the two are one choice.\nIts parameters are among the hook's (params) while it isn't\ninstalled. A stream template a hook comes with isn't listed on its\nown."`
 }
 
@@ -77,12 +77,15 @@ func (a *App) Templates(all bool) ([]TemplateInfo, error) {
 		if rec, ok := records.Installs[t.Name]; ok && row.Installed && rec.Template == t.ID {
 			row.InstalledVersion = rec.Version
 		}
+		for _, d := range a.missingApps(list, t) {
+			row.WithApps = append(row.WithApps, d.Name)
+		}
 		if w, ok := withStream[t.ID]; ok {
 			installed := streamStore.Exists(a.Layout, w.Name)
 			row.WithStream = &TemplateStream{ID: w.ID, Name: w.Name, Description: w.Description, Params: w.Params, Installed: installed}
 			row.RunsHere = row.RunsHere && (installed || w.RunsHere())
 			if !installed {
-				row.Params = hookAndStreamParams(t.Params, w.Params)
+				row.Params = templateParams(t.Params, w)
 			}
 		}
 		if !all && !row.RunsHere {
@@ -93,11 +96,25 @@ func (a *App) Templates(all bool) ([]TemplateInfo, error) {
 	return rows, nil
 }
 
-func hookAndStreamParams(hook, stream []routines.Param) []routines.Param {
-	out := slices.Clone(hook)
-	for _, p := range stream {
-		if !slices.ContainsFunc(out, func(q routines.Param) bool { return q.Name == p.Name }) {
-			out = append(out, p)
+func templateParams(params []routines.Param, with ...templates.Template) []routines.Param {
+	out := slices.Clone(params)
+	for _, w := range with {
+		for _, p := range w.Params {
+			if !slices.ContainsFunc(out, func(q routines.Param) bool { return q.Name == p.Name }) {
+				out = append(out, p)
+			}
+		}
+	}
+	return out
+}
+
+func (a *App) missingApps(all []templates.Template, ts ...templates.Template) []templates.Template {
+	var out []templates.Template
+	for _, t := range ts {
+		for _, d := range templates.AppsOf(all, t) {
+			if !externalAppStore.Exists(a.Layout, d.Name) && !slices.ContainsFunc(out, func(x templates.Template) bool { return x.Name == d.Name }) {
+				out = append(out, d)
+			}
 		}
 	}
 	return out
@@ -114,7 +131,7 @@ func (a *App) templateInstalled(set *routines.Set, t templates.Template) bool {
 type TemplatePlan struct {
 	Name     string
 	Template templates.Template
-	Stream   *templates.Template
+	With     []templates.Template
 	Params   []routines.Param
 }
 
@@ -141,12 +158,13 @@ func (a *App) PlanTemplate(id, as string) (TemplatePlan, error) {
 		return TemplatePlan{}, fmt.Errorf("%s works only with the %s backend, and llm.backend is %s: switch with `%s settings set llm.backend %s` first",
 			t.ID, strings.Join(t.Backends, " or "), backend.Name(), product.Command, t.Backends[0])
 	}
-	plan := TemplatePlan{Name: cmp.Or(as, t.Name), Template: t, Params: slices.Clone(t.Params)}
+	plan := TemplatePlan{Name: cmp.Or(as, t.Name), Template: t}
+	all, err := templates.List(dir)
+	if err != nil {
+		return TemplatePlan{}, err
+	}
+	brings := []templates.Template{t}
 	if t.Kind == templates.KindHook && !streamStore.Exists(a.Layout, t.Stream) {
-		all, err := templates.List(dir)
-		if err != nil {
-			return TemplatePlan{}, err
-		}
 		w, err := templates.StreamOf(all, t)
 		if err != nil {
 			return TemplatePlan{}, fmt.Errorf("%s: %w; add the stream %s first", t.ID, err, t.Stream)
@@ -154,9 +172,11 @@ func (a *App) PlanTemplate(id, as string) (TemplatePlan, error) {
 		if !w.RunsHere() {
 			return TemplatePlan{}, fmt.Errorf("%s listens to the stream %s, which runs on %s, not %s", t.ID, w.ID, strings.Join(w.Platforms, ", "), routines.Platform())
 		}
-		plan.Stream = &w
-		plan.Params = hookAndStreamParams(t.Params, w.Params)
+		plan.With = append(plan.With, w)
+		brings = append(brings, w)
 	}
+	plan.With = append(a.missingApps(all, brings...), plan.With...)
+	plan.Params = templateParams(t.Params, plan.With...)
 	if !routines.ValidName(plan.Name) {
 		return TemplatePlan{}, fmt.Errorf("%q can't name a %s: lowercase letters, digits and dashes", plan.Name, t.Kind)
 	}
@@ -181,22 +201,21 @@ func (a *App) InstallTemplate(ctx context.Context, plan TemplatePlan, values map
 		}
 		return []Added{{Kind: t.Kind, Name: name, Path: path}}, warning, nil
 	}
-	if w := plan.Stream; w != nil {
-		one, err := a.installFolder(ctx, *w, w.Name, values, log)
+	for _, w := range plan.With {
+		one, err := a.installFolder(ctx, w, w.Name, values, log)
 		if err != nil {
-			return nil, "", fmt.Errorf("installing the stream %s (%s), which %s listens to: %w", w.Name, w.ID, t.ID, err)
+			a.uninstall(added)
+			return nil, "", fmt.Errorf("installing the %s %s (%s), which %s needs: %w", w.Kind, w.Name, w.ID, t.ID, err)
 		}
 		added = append(added, one)
 	}
 	one, err := a.installFolder(ctx, t, name, values, log)
 	if err != nil {
-		if plan.Stream != nil {
-			_, _ = streams.In(a.Layout.Streams()).Delete(plan.Stream.Name)
-		}
+		a.uninstall(added)
 		return nil, "", err
 	}
-	if w := plan.Stream; w != nil {
-		if err := a.RecordInstall(w.Name, *w, values); err != nil {
+	for _, w := range plan.With {
+		if err := a.RecordInstall(w.Name, w, values); err != nil {
 			logf("templates: recording %s's install: %v", w.Name, err)
 		}
 	}
@@ -204,6 +223,14 @@ func (a *App) InstallTemplate(ctx context.Context, plan TemplatePlan, values map
 		logf("templates: recording %s's install: %v", name, err)
 	}
 	return append(added, one), "", nil
+}
+
+func (a *App) uninstall(added []Added) {
+	for _, x := range added {
+		if s := storeOf(x.Kind); s != nil {
+			_, _ = s.remove(s.dir(a.Layout), x.Name)
+		}
+	}
 }
 
 func (a *App) installRoutine(t templates.Template, name string, values map[string]string) (string, error) {

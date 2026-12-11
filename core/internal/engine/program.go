@@ -86,8 +86,10 @@ func (p *program) check(_ context.Context, a *App, rd *Readiness) {
 }
 
 func (p *program) needs(*App) []need {
-	return needsOf(p.p.Permissions, PermissionSource{p.p.Kind, p.p.Name})
+	return needsOf(p.p.Permissions, Source{p.p.Kind, p.p.Name})
 }
+
+func (p *program) apps(*App) []appDependency { return dependenciesOf(p.p, Source{p.p.Kind, p.p.Name}) }
 
 func (p *program) reaches(*App) []string {
 	if len(p.p.Secrets) == 0 {

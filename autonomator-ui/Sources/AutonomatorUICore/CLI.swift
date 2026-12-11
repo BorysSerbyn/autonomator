@@ -227,11 +227,11 @@ public struct CLI: Sendable {
         call(Components.Schemas.StatusLineOutput.self, ["usage", "statusline", "install"])
     }
 
-    public func openApp(plugin: String) -> Result<Components.Schemas.OpenAppOutput, Failure> {
-        call(Components.Schemas.OpenAppOutput.self, Self.openAppArguments(plugin))
+    public func openApp(_ app: String) -> Result<Components.Schemas.ExternalAppOpenOutput, Failure> {
+        call(Components.Schemas.ExternalAppOpenOutput.self, Self.openAppArguments(app))
     }
 
-    public static func openAppArguments(_ plugin: String) -> [String] { ["plugins", "open-app", plugin] }
+    public static func openAppArguments(_ app: String) -> [String] { ["apps", "open", app] }
 
     public func connectClaudeCode() -> Result<Components.Schemas.MCPConnectOutput, Failure> {
         call(Components.Schemas.MCPConnectOutput.self, ["mcp", "connect"])

@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/pluginapi"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/former"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -273,6 +275,26 @@ func (l *llmRoutine) check(ctx context.Context, a *App, rd *Readiness) {
 }
 
 func (l *llmRoutine) reaches(a *App) []string { return a.Servers(l.r) }
+
+func (l *llmRoutine) apps(a *App) []appDependency {
+	var out []appDependency
+	for _, s := range a.Servers(l.r) {
+		p, ok := a.Plugins.Find(s)
+		if !ok {
+			continue
+		}
+		for _, d := range p.Needs {
+			if usesApp(l.r.Tools, d) {
+				out = append(out, appDependency{app: d.App, by: Source{SourcePlugin, s}})
+			}
+		}
+	}
+	return out
+}
+
+func usesApp(tools []string, d pluginapi.AppDependency) bool {
+	return len(d.Tools) == 0 || slices.ContainsFunc(tools, func(t string) bool { return slices.Contains(d.Tools, t) })
+}
 
 func (l *llmRoutine) needs(a *App) []need { return a.serverNeeds(a.Servers(l.r)) }
 

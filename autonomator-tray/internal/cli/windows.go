@@ -72,9 +72,9 @@ func (c CLI) InstallStatusLine() error {
 	return c.call(&out, "usage", "statusline", "install")
 }
 
-func (c CLI) OpenApp(plugin string) error {
+func (c CLI) OpenApp(app string) error {
 	var out map[string]any
-	return c.call(&out, "plugins", "open-app", plugin)
+	return c.call(&out, "apps", "open", app)
 }
 
 func (c CLI) Usage() (Report, error) {
@@ -175,12 +175,12 @@ type PermissionNeed struct {
 	Permission  string             `json:"permission"`
 	Label       string             `json:"label"`
 	State       string             `json:"state"`
-	By          []PermissionSource `json:"by"`
+	By          []Source `json:"by"`
 	Where       string             `json:"where,omitempty"`
 	SettingsURL string             `json:"settingsUrl,omitempty"`
 }
 
-type PermissionSource struct {
+type Source struct {
 	Kind string `json:"kind"`
 	Name string `json:"name"`
 }

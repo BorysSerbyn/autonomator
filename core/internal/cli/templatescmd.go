@@ -21,7 +21,7 @@ type InstallOutput struct {
 	Kind     string         `json:"kind" jsonschema:"enum=routine,enum=program,enum=hook,enum=stream,enum=app" desc:"Kind is what it installed: a routine, a program, a hook, a stream or an app."`
 	Routine  string         `json:"routine" desc:"Routine is the name it's installed as (a routine's, program's, hook's\nor stream's), and Path its file."`
 	Path     string         `json:"path"`
-	Also     []engine.Added `json:"also,omitempty" desc:"Also is what was installed with it: a hook's stream, from its\ntemplate, when it wasn't there."`
+	Also     []engine.Added `json:"also,omitempty" desc:"Also is what was installed with it, from their templates, when they\nweren't there: the apps it needs, and a hook's stream."`
 }
 
 func newTemplatesCmd() *cobra.Command {
@@ -214,7 +214,11 @@ func installTemplate(cmd *cobra.Command, a *engine.App, plan engine.TemplatePlan
 		fmt.Fprintf(w, "%s: %s\n", t.ID, t.Description)
 	}
 	for _, x := range out.Also {
-		fmt.Fprintf(w, "Installed the %s %s (%s), which it listens to, not trusted.\n", x.Kind, x.Name, x.Path)
+		why := "it needs"
+		if x.Kind == templates.KindStream {
+			why = "it listens to"
+		}
+		fmt.Fprintf(w, "Installed the %s %s (%s), which %s, not trusted.\n", x.Kind, x.Name, x.Path, why)
 	}
 	switch t.Kind {
 	case templates.KindRoutine:

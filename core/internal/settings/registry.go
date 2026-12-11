@@ -132,10 +132,10 @@ var Registry = []Setting{
 			"what it's about: the run, if it's about one).",
 	},
 	{
-		Key: "plugins.open-apps", Type: TypeBool, Default: true,
-		Description: "Keep open the apps plugins need (iMCP, say): the scheduler opens one in the background when it isn't " +
-			"running and a routine or hook that's on uses its plugin. Off, setup says when one isn't running; a run " +
-			"still opens it before connecting to its plugin.",
+		Key: "apps.keep-open", Type: TypeBool, Default: true,
+		Description: "Keep open the apps that routines, hooks and streams need (iMCP, say): the scheduler runs an app's " +
+			"start script when it isn't running and something that's on needs it. Off, setup says when one isn't " +
+			"running; a run still opens the apps it needs first.",
 	},
 	{
 		Key: "update.auto", Type: TypeBool, Default: true,
@@ -159,6 +159,7 @@ var RetiredPrefixes = map[string]string{"watchers.": "streams."}
 
 var Retired = map[string]string{
 	"notifications.failures":     "runs.failure-notifications",
+	"plugins.open-apps":          "apps.keep-open",
 	"notifications.on-click":     "",
 	"llm.openai-compat.base-url": "",
 	"llm.local.url":              "",

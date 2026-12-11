@@ -32,6 +32,13 @@
       },
       "untrusted": {
         "type": "string"
+      },
+      "neededBy": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array",
+        "description": "NeededBy are the routines, hooks and streams that need it running; it can't be deleted while one does."
       }
     },
     "additionalProperties": false,
@@ -43,7 +50,8 @@
       "start",
       "stop",
       "running",
-      "trusted"
+      "trusted",
+      "neededBy"
     ],
     "description": "ExternalAppInfo is one row of `apps list --json`."
   },

@@ -109,7 +109,7 @@ func routineInfo(cmd *cobra.Command, a *engine.App, b llm.Backend, status *runst
 		Name: x.Name(), Kind: x.Kind().Written(), Path: x.Path(), Description: x.Description(),
 		Servers: []string{}, Tools: []string{}, BuiltinTools: []string{},
 		Enabled: c.Enabled, Schedule: string(c.Schedule), Timeout: settings.DurationText(c.Timeout), Folder: c.WorkFolder,
-		Permissions: f.Permissions, Trusted: f.Trusted, Untrusted: f.Untrusted, TurnOn: f.TurnOn, Program: f.Program,
+		Permissions: f.Permissions, Apps: f.Apps, Trusted: f.Trusted, Untrusted: f.Untrusted, TurnOn: f.TurnOn, Program: f.Program,
 		LastRun: f.Entry.LastRun, Health: f.Entry.Health, Summary: f.Entry.Summary, Running: f.Entry.Running,
 	}
 	row.EachRun, row.CatchUpWindow = eachRunOf(c)

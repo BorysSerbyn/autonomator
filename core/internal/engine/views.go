@@ -47,10 +47,12 @@ type HookView struct {
 	TurnOn      bool
 	On          *hooks.On
 	Batch       bool
+	Apps        []AppDependencyView
 }
 
 func (a *App) HookView(x *Hook, status *runstatus.Status) HookView {
-	f := HookView{Readiness: a.Assess(x), Entry: status.Entry(x.Name()), Permissions: a.Permissions(x), TurnOn: a.NeedsTurnOn(x)}
+	f := HookView{Readiness: a.Assess(x), Entry: status.Entry(x.Name()), Permissions: a.Permissions(x), TurnOn: a.NeedsTurnOn(x),
+		Apps: a.appDependencyViews(appNames(x.action.apps(a)))}
 	if f.Readiness.ConfigErr == nil && f.Readiness.TrustErr == nil {
 		f.Trusted, f.Untrusted = f.Readiness.Untrusted == "", f.Readiness.Untrusted
 	}
@@ -83,6 +85,7 @@ type StreamView struct {
 	Hint        string
 	State       *streams.StreamState
 	Permissions []PermissionNeed
+	Apps        []AppDependencyView
 }
 
 func (a *App) StreamViews(ws []streams.Stream) []StreamView {
@@ -90,7 +93,8 @@ func (a *App) StreamViews(ws []streams.Stream) []StreamView {
 	out := make([]StreamView, 0, len(ws))
 	for _, w := range ws {
 		x, on := StreamInstallation(w), hooksOn[w.Name]
-		f := StreamView{Program: a.ProgramInfo(w.Program), Hooks: []string{}, Permissions: a.Permissions(x), State: states[w.Name]}
+		f := StreamView{Program: a.ProgramInfo(w.Program), Hooks: []string{}, Permissions: a.Permissions(x), State: states[w.Name],
+			Apps: a.appDependencyViews(w.Program.Needs)}
 		f.Enabled, _ = a.Enabled(x)
 		if why, err := a.StreamUntrusted(w); err == nil {
 			f.Trusted, f.Untrusted = why == "", why
@@ -107,14 +111,46 @@ func (a *App) StreamViews(ws []streams.Stream) []StreamView {
 	return out
 }
 
+type AppDependencyView struct {
+	Name    string `json:"name"`
+	Running bool   `json:"running"`
+	Problem string `json:"problem,omitempty" desc:"Problem is what keeps it from being opened: not installed, not trusted."`
+}
+
+func (a *App) appDependencyViews(names []string) []AppDependencyView {
+	var out []AppDependencyView
+	for _, name := range names {
+		d, state, why := a.appState(name)
+		v := AppDependencyView{Name: name, Running: state != appMissing && state != appBroken && a.Processes.Running(d.Process)}
+		switch {
+		case state == appMissing:
+			v.Problem = "it isn't installed"
+		case state == appBroken:
+			v.Problem = "it doesn't load: " + why
+		case state == appUntrusted && !v.Running:
+			v.Problem = "it isn't trusted (" + why + ")"
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
 type ExternalAppView struct {
+	NeededBy  []string
 	Running   bool
 	Trusted   bool
 	Untrusted string
 }
 
 func (a *App) ExternalAppView(d apps.ExternalApp) ExternalAppView {
-	v := ExternalAppView{Running: apps.Running(d.Process)}
+	v := ExternalAppView{Running: a.Processes.Running(d.Process), NeededBy: []string{}}
+	if needed, err := a.NeededApps(); err == nil {
+		for _, n := range needed {
+			if n.Name == d.Name {
+				v.NeededBy = n.Users
+			}
+		}
+	}
 	if why, _, err := a.untrusted(ExternalAppInstallation(d), "changed since you trusted it: %s"); err == nil {
 		v.Trusted, v.Untrusted = why == "", why
 	}

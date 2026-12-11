@@ -36,7 +36,7 @@ var testSecrets = enginetest.Secrets
 func loadTest(cfg string, plugins []pluginapi.Plugin) (*engine.App, error) {
 	a, err := engine.Load(cfg, plugins, testSecrets)
 	if err == nil {
-		a.Plugins.Apps = enginetest.NoApps
+		a.Processes = enginetest.NoApps
 	}
 	return a, err
 }

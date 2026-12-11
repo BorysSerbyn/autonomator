@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"strings"
@@ -14,15 +15,21 @@ import (
 )
 
 type ExternalAppInfo struct {
-	Name        string `json:"name"`
-	Path        string `json:"path" desc:"Path is its app.yaml in the app's folders."`
-	Description string `json:"description,omitempty"`
-	Process     string `json:"process" desc:"Process is the name of its process, as the OS lists it: how it's known to be running."`
-	Start       string `json:"start" desc:"Start and Stop are the app's copies of the scripts that open and quit it."`
-	Stop        string `json:"stop"`
-	Running     bool   `json:"running"`
-	Trusted     bool   `json:"trusted"`
-	Untrusted   string `json:"untrusted,omitempty"`
+	Name        string   `json:"name"`
+	Path        string   `json:"path" desc:"Path is its app.yaml in the app's folders."`
+	Description string   `json:"description,omitempty"`
+	Process     string   `json:"process" desc:"Process is the name of its process, as the OS lists it: how it's known to be running."`
+	Start       string   `json:"start" desc:"Start and Stop are the app's copies of the scripts that open and quit it."`
+	Stop        string   `json:"stop"`
+	Running     bool     `json:"running"`
+	Trusted     bool     `json:"trusted"`
+	Untrusted   string   `json:"untrusted,omitempty"`
+	NeededBy    []string `json:"neededBy" desc:"NeededBy are the routines, hooks and streams that need it running; it can't be deleted while one does."`
+}
+
+type ExternalAppOpenOutput struct {
+	App     string `json:"app"`
+	Running bool   `json:"running" desc:"Running is true: it was running, or its start script opened it (else the command fails)."`
 }
 
 type ExternalAppDetail struct {
@@ -56,14 +63,14 @@ func newAppsCmd() *cobra.Command {
 		Long: "An app is described by its app.yaml: its process, and the scripts that open and quit it. It's added from " +
 			"that file, and its scripts run only once trusted. How to write one: `" + product.Command + " guide apps`.",
 	}
-	cmd.AddCommand(newAppsListCmd(), newAppsShowCmd(), newAppsAddCmd(false), newAppsAddCmd(true), newAppsDeleteCmd(), newAppsTrustCmd())
+	cmd.AddCommand(newAppsListCmd(), newAppsShowCmd(), newAppsAddCmd(false), newAppsAddCmd(true), newAppsDeleteCmd(), newAppsTrustCmd(), newAppsOpenCmd())
 	return cmd
 }
 
 func externalAppInfo(a *engine.App, d apps.ExternalApp) ExternalAppInfo {
 	v := a.ExternalAppView(d)
 	return ExternalAppInfo{Name: d.Name, Path: d.Path, Description: d.Description, Process: d.Process, Start: d.Start, Stop: d.Stop,
-		Running: v.Running, Trusted: v.Trusted, Untrusted: v.Untrusted}
+		Running: v.Running, Trusted: v.Trusted, Untrusted: v.Untrusted, NeededBy: v.NeededBy}
 }
 
 func newAppsListCmd() *cobra.Command {
@@ -92,9 +99,9 @@ func newAppsListCmd() *cobra.Command {
 				return nil
 			}
 			tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-			fmt.Fprintln(tw, "NAME\tPROCESS\tRUNNING\tTRUSTED")
+			fmt.Fprintln(tw, "NAME\tPROCESS\tRUNNING\tTRUSTED\tNEEDED BY")
 			for _, d := range rows {
-				fmt.Fprintf(tw, "%s\t%s\t%v\t%v\n", d.Name, d.Process, d.Running, d.Trusted)
+				fmt.Fprintf(tw, "%s\t%s\t%v\t%v\t%s\n", d.Name, d.Process, d.Running, d.Trusted, cmp.Or(strings.Join(d.NeededBy, ", "), "-"))
 			}
 			return tw.Flush()
 		}),
@@ -115,7 +122,8 @@ func newAppsShowCmd() *cobra.Command {
 				return err
 			}
 			out := ExternalAppDetail{ExternalAppInfo: externalAppInfo(a, d), Source: d.Source}
-			text := fmt.Sprintf("%s (%s)\n  process   %s\n  running   %v\n  trusted   %v\n", out.Name, out.Path, out.Process, out.Running, out.Trusted)
+			text := fmt.Sprintf("%s (%s)\n  process   %s\n  running   %v\n  trusted   %v\n  needed by %s\n", out.Name, out.Path, out.Process, out.Running,
+				out.Trusted, cmp.Or(strings.Join(out.NeededBy, ", "), "-"))
 			if out.Untrusted != "" {
 				text += "  untrusted " + out.Untrusted + "\n"
 			}
@@ -228,6 +236,24 @@ func newAppsTrustCmd() *cobra.Command {
 	cmd.MarkFlagsMutuallyExclusive("check", "yes")
 	cmd.Annotations = map[string]string{annReadOnlyWith: "check"}
 	jsonFlag(cmd.Flags(), ExternalAppTrustOutput{})
+	return cmd
+}
+
+func newAppsOpenCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "open <app>",
+		Short: "Open an app with its start script, unless it's running, and wait for it",
+		Long: "The scheduler keeps the apps that routines, hooks and streams that are on need open (apps.keep-open), and a " +
+			"run opens the apps it needs first; this opens one now. Its start script runs only once it's trusted.",
+		Args: cobra.ExactArgs(1),
+		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+			if err := a.OpenExternalApp(cmd.Context(), args[0]); err != nil {
+				return err
+			}
+			return emit(cmd, ExternalAppOpenOutput{App: args[0], Running: true}, args[0]+" is running.")
+		}),
+	}
+	jsonFlag(cmd.Flags(), ExternalAppOpenOutput{})
 	return cmd
 }
 
