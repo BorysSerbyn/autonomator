@@ -108,7 +108,7 @@ var Fields = []programs.Field{
 	{Name: "rate", Type: "int", Description: "At most this many runs an hour (default 60); far past it, it's paused."},
 	programs.EachRunField, programs.CatchUpWindowField,
 	{Name: "secrets", Type: "list", Description: "Secrets it's given as environment variables: name, and optionally env and prompt."},
-	programs.PermissionsField, programs.NeedsField,
+	programs.PermissionsField, programs.NeedsField, programs.HoldsField,
 }
 
 var PromptKeys = []programs.Field{
@@ -132,6 +132,7 @@ type file struct {
 	Secrets     []programs.Secret `yaml:"secrets"`
 	Permissions []string          `yaml:"permissions"`
 	Needs       []string          `yaml:"needs"`
+	Holds       []string          `yaml:"holds"`
 }
 
 func Parse(name, path, source string) (Hook, error) {
@@ -172,7 +173,7 @@ func Parse(name, path, source string) (Hook, error) {
 	}
 	p, err := programs.Build(name, DescriptionFile, programs.Spec{
 		Description: f.Description, Executable: f.Executable, Args: f.Args, Writes: f.Writes,
-		Secrets: f.Secrets, Permissions: f.Permissions, Needs: f.Needs, File: vals, Source: source, Kind: programs.KindHook,
+		Secrets: f.Secrets, Permissions: f.Permissions, Needs: f.Needs, Holds: f.Holds, File: vals, Source: source, Kind: programs.KindHook,
 	})
 	if err != nil {
 		return Hook{}, err

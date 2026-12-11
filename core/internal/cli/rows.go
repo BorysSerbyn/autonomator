@@ -203,6 +203,7 @@ type StreamInfo struct {
 	ErrorAt     *time.Time                 `json:"errorAt,omitempty"`
 	Permissions []engine.PermissionNeed    `json:"permissions,omitempty" desc:"Permissions are what the OS must allow it, as its file declares, with\nwhat the scheduler last found: it isn't started while one isn't\ngranted. Absent when none."`
 	Apps        []engine.AppDependencyView `json:"apps,omitempty" desc:"Apps are the apps it needs running: while one isn't, the hooks\nlistening to it hear nothing. Absent when none."`
+	Held        string                     `json:"held,omitempty" desc:"Held says an app it needs is held closed, and by what: it's stopped\nuntil they're done, and that isn't an error (Error is absent meanwhile)."`
 	Actions     []string                   "json:\"actions,omitempty\" jsonschema:\"enum=turn-on,enum=pause,enum=resume,enum=sign-in,enum=delete\" desc:\"Actions are what this core takes on it now (sign-in: `auth login <name> --kind stream`).\""
 	Events      []engine.StreamEvent       `json:"events,omitempty" desc:"Events are the events it declares it prints, in its file's order,\neach with its label and the hooks that act on it. Absent when it\ndeclares none: it may print any type (Hint says so)."`
 	Hint        string                     `json:"hint,omitempty" desc:"Hint is a nudge about how it's written that doesn't keep it from\nrunning (it doesn't declare its events): never a problem."`

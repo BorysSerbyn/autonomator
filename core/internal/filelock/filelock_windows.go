@@ -10,8 +10,11 @@ import (
 
 const lockOffset = math.MaxUint32
 
-func lock(f *os.File, wait bool) error {
+func lock(f *os.File, wait, shared bool) error {
 	flags := uint32(windows.LOCKFILE_EXCLUSIVE_LOCK)
+	if shared {
+		flags = 0
+	}
 	if !wait {
 		flags |= windows.LOCKFILE_FAIL_IMMEDIATELY
 	}

@@ -97,7 +97,13 @@ func (h *Hook) subject() subject { return subjectOf(h.Store(), h.Name(), h.Kind(
 func (h *Hook) key(field string) string { return h.Store().Key(h.Name(), field) }
 
 func (h *Hook) problems(a *App) []problem.Problem {
-	return append(append(h.action.problems(a), a.appProblems("it", appNames(h.action.apps(a)))...), h.trigger.problems(a, true)...)
+	deps := h.action.apps(a)
+	ps := append(h.action.problems(a), a.appProblems("it", appNames(deps, false))...)
+	ps = append(ps, a.heldAppProblems(appNames(deps, true))...)
+	if err := neededAndHeld("it", appNames(deps, false), appNames(deps, true)); err != nil {
+		ps = append(ps, problem.Problem{Text: err.Error()})
+	}
+	return append(ps, h.trigger.problems(a, true)...)
 }
 
 func (h *Hook) needs(a *App) []need { return append(h.action.needs(a), h.trigger.needs(a)...) }

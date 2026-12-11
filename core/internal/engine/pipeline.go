@@ -82,7 +82,7 @@ func streamRuns(a *App, listening map[string][]listener) ([]streams.Run, error) 
 	var want []streams.Run
 	for _, w := range ws {
 		x := StreamInstallation(w)
-		if len(listening[w.Name]) == 0 {
+		if len(listening[w.Name]) == 0 || a.streamHeld(w) != "" {
 			continue
 		}
 		if enabled, err := a.Enabled(x); err != nil || !enabled {

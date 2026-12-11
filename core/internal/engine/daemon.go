@@ -121,7 +121,7 @@ func (a *App) prepare(ctx context.Context) {
 	if err := a.RecordMatchedInstalls(); err != nil {
 		logf("templates: matching installs to their templates: %v", err)
 	}
-	a.InstallBuiltinApps(ctx)
+	a.installBuiltinApps(ctx)
 	pathStart := time.Now()
 	if err := saveLoginPath(a.Layout.LoginPath()); err != nil {
 		logf("login shell PATH: %v (keeping %s)", err, os.Getenv("PATH"))
@@ -151,6 +151,7 @@ func passer(ctx context.Context, reload func() (*App, error), pl *pipeline, remo
 		if err := runstatus.Sync(cur.Layout.RunStatus(), p.setups, now); err != nil {
 			logf("run status: %v", err)
 		}
+		recoverHolds(ctx, cur)
 		apps.keep(ctx, cur, time.Now())
 		recordSetup(cur, setup)
 		pl.sync(ctx, cur, p.listening)

@@ -35,6 +35,7 @@ type Program struct {
 	Secrets     []Secret
 	Permissions []string
 	Needs       []string
+	Holds       []string
 	File        map[string]any
 	Source      string
 	Kind        string
@@ -74,6 +75,7 @@ type file struct {
 	Secrets     []Secret `yaml:"secrets"`
 	Permissions []string `yaml:"permissions"`
 	Needs       []string `yaml:"needs"`
+	Holds       []string `yaml:"holds"`
 }
 
 type Field struct {
@@ -91,7 +93,7 @@ var Fields = []Field{
 	{"timeout", "duration", "How long a run may take before it's stopped."},
 	EachRunField, CatchUpWindowField,
 	{"secrets", "list", "Secrets it's given as environment variables: name, and optionally env and prompt."},
-	PermissionsField, NeedsField,
+	PermissionsField, NeedsField, HoldsField,
 }
 
 var (
@@ -102,6 +104,9 @@ var (
 
 var NeedsField = Field{"needs", "list", "The apps it needs running (their names, as `apps list` has them): each is opened " +
 	"with its start script before it runs, and kept open while it's on."}
+
+var HoldsField = Field{"holds", "list", "The apps it holds closed while it runs (their names, as `apps list` has them): " +
+	"each is quit with its stop script first, and opened again afterwards if it was running and nothing else still holds it."}
 
 var PermissionsField = Field{"permissions", "list", "What the OS must allow it before it can work (" + strings.Join(permissions.Names(), ", ") + "). " +
 	"Trusting it covers them; while one isn't granted it doesn't run, and says so."}
@@ -143,7 +148,7 @@ func Parse(name, source string) (Program, error) {
 	}
 	return Build(name, DescriptionFile, Spec{
 		Description: f.Description, Executable: f.Executable, Args: f.Args, Writes: f.Writes,
-		Secrets: f.Secrets, Permissions: f.Permissions, Needs: f.Needs, File: settingsOf, Source: source, Kind: KindProgram,
+		Secrets: f.Secrets, Permissions: f.Permissions, Needs: f.Needs, Holds: f.Holds, File: settingsOf, Source: source, Kind: KindProgram,
 	})
 }
 
@@ -165,6 +170,7 @@ type Spec struct {
 	Secrets     []Secret
 	Permissions []string
 	Needs       []string
+	Holds       []string
 	File        map[string]any
 	Source      string
 	Kind        string
@@ -191,8 +197,16 @@ func Build(name, file string, s Spec) (Program, error) {
 	if p.Permissions, err = permissions.Check(file, s.Permissions); err != nil {
 		return Program{}, err
 	}
-	if p.Needs, err = checkNeeds(file, s.Needs); err != nil {
+	if p.Needs, err = checkApps(file, "needs", s.Needs); err != nil {
 		return Program{}, err
+	}
+	if p.Holds, err = checkApps(file, "holds", s.Holds); err != nil {
+		return Program{}, err
+	}
+	for _, n := range p.Holds {
+		if slices.Contains(p.Needs, n) {
+			return Program{}, fmt.Errorf("%s: it both needs and holds %s: an app it holds closed can't be running for it", file, n)
+		}
 	}
 	for _, def := range p.Settings() {
 		if def.Default == nil {
@@ -205,16 +219,16 @@ func Build(name, file string, s Spec) (Program, error) {
 	return p, nil
 }
 
-func checkNeeds(file string, needs []string) ([]string, error) {
-	for i, n := range needs {
+func checkApps(file, key string, names []string) ([]string, error) {
+	for i, n := range names {
 		switch {
 		case !nameRE.MatchString(n):
-			return nil, fmt.Errorf("%s: needs %q: an app's name is lowercase letters, digits and dashes", file, n)
-		case slices.Contains(needs[:i], n):
-			return nil, fmt.Errorf("%s: needs %s twice", file, n)
+			return nil, fmt.Errorf("%s: %s %q: an app's name is lowercase letters, digits and dashes", file, key, n)
+		case slices.Contains(names[:i], n):
+			return nil, fmt.Errorf("%s: %s %s twice", file, key, n)
 		}
 	}
-	return needs, nil
+	return names, nil
 }
 
 func CheckSecrets(file string, in []Secret) ([]Secret, error) {

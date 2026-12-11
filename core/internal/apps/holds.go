@@ -1,0 +1,102 @@
+package apps
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
+)
+
+var ErrInUse = errors.New("a run that needs it running is using it")
+
+type Holds struct{ dir string }
+
+func HoldsDir(locks string) string { return filepath.Join(locks, "apps") }
+
+func HoldsOf(locks, name string) Holds { return Holds{filepath.Join(HoldsDir(locks), name)} }
+
+func Closed(locks string) []string {
+	entries, _ := os.ReadDir(HoldsDir(locks))
+	var out []string
+	for _, e := range entries {
+		if _, err := os.Stat(HoldsOf(locks, e.Name()).record()); err == nil {
+			out = append(out, e.Name())
+		}
+	}
+	return out
+}
+
+func (h Holds) Guard() (func(), error) {
+	return filelock.Lock(filepath.Join(h.dir, "guard.lock"), true)
+}
+
+func (h Holds) Use() (func(), error) { return filelock.Shared(h.inUse(), false) }
+
+func (h Holds) Hold(by string) (func(), error) {
+	free, err := filelock.Lock(h.inUse(), false)
+	if errors.Is(err, filelock.ErrHeld) {
+		return nil, ErrInUse
+	}
+	if err != nil {
+		return nil, err
+	}
+	free()
+	path := h.holder(by)
+	unlock, err := filelock.Lock(path, true)
+	if err != nil {
+		return nil, err
+	}
+	return func() {
+		unlock()
+		_ = os.Remove(path)
+	}, nil
+}
+
+func (h Holds) Holders() []string {
+	entries, _ := os.ReadDir(filepath.Join(h.dir, "holders"))
+	var out []string
+	for _, e := range entries {
+		name, ok := strings.CutSuffix(e.Name(), ".lock")
+		if !ok {
+			continue
+		}
+		unlock, err := filelock.Lock(h.holder(name), false)
+		if errors.Is(err, filelock.ErrHeld) {
+			out = append(out, name)
+		} else if err == nil {
+			unlock()
+		}
+	}
+	return out
+}
+
+func (h Holds) Closed() (wasRunning, closed bool) {
+	b, err := os.ReadFile(h.record())
+	if err != nil {
+		return false, false
+	}
+	return string(b) == wasRunningText, true
+}
+
+const wasRunningText = "was running"
+
+func (h Holds) Close(wasRunning bool) error {
+	text := "wasn't running"
+	if wasRunning {
+		text = wasRunningText
+	}
+	return os.WriteFile(h.record(), []byte(text), 0o600)
+}
+
+func (h Holds) Reopened() error {
+	if err := os.Remove(h.record()); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+func (h Holds) inUse() string           { return filepath.Join(h.dir, "in-use.lock") }
+func (h Holds) holder(by string) string { return filepath.Join(h.dir, "holders", by+".lock") }
+func (h Holds) record() string          { return filepath.Join(h.dir, "closed") }

@@ -79,7 +79,7 @@ func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
 	a := permApp(t, "", bridge, calendar)
 	log := filepath.Join(t.TempDir(), "started")
 	broken := false
-	a.Processes = apps.Processes{StartWait: 10 * time.Millisecond, Running: func(p string) bool {
+	a.Processes = apps.Processes{Wait: 10 * time.Millisecond, Running: func(p string) bool {
 		_, err := os.Stat(log)
 		return p == "Bridge" && err == nil && !broken
 	}}
@@ -220,12 +220,12 @@ func TestBuiltinPluginsBringTheirApps(t *testing.T) {
 	t.Cleanup(func() { product.TemplatesDir = was })
 	imcp := pluginapi.Plugin{Name: "imcp", Needs: []pluginapi.AppDependency{{App: "imcp"}}, InProcess: &pluginapi.InProcess{Serve: serving("imcp")}}
 	a := permApp(t, "", imcp)
-	a.InstallBuiltinApps(context.Background())
+	a.installBuiltinApps(context.Background())
 	if externalAppStore.Exists(a.Layout, "imcp") {
 		t.Fatal("installed an app nothing uses")
 	}
 	writePrompt(t, a, "mail-scout", "autonomator.servers: [imcp]\n")
-	a.InstallBuiltinApps(context.Background())
+	a.installBuiltinApps(context.Background())
 	recs, err := a.installStore().Load()
 	if _, state, why := a.appState("imcp"); err != nil || state != appReady || recs.Installs["imcp"].Template != "apps/imcp" {
 		t.Fatalf("not installed, trusted and recorded: %v %s %+v %v", state, why, recs.Installs, err)

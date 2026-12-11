@@ -12,10 +12,24 @@ import (
 
 var turnPoll = 500 * time.Millisecond
 
-func takeTurn(ctx context.Context, a *App, routine string, parallel bool, waiting func()) (release func(), err error) {
-	paths := []string{a.Layout.RoutineLock(routine)}
+func lockStep(path string) turnStep {
+	return func() (func(), error) {
+		unlock, err := filelock.Lock(path, false)
+		if errors.Is(err, filelock.ErrHeld) {
+			return nil, waitError{}
+		}
+		return unlock, err
+	}
+}
+
+func takeTurn(ctx context.Context, a *App, x *Hook, parallel bool, waiting func(reason string)) (release func(), err error) {
+	claims, err := appClaims(ctx, a, x)
+	if err != nil {
+		return nil, err
+	}
+	steps := append([]turnStep{lockStep(a.Layout.RoutineLock(x.Name()))}, claims...)
 	if !parallel {
-		paths = append(paths, a.Layout.RunQueueLock())
+		steps = append(steps, lockStep(a.Layout.RunQueueLock()))
 	}
 	var unlocks []func()
 	release = func() {
@@ -23,21 +37,22 @@ func takeTurn(ctx context.Context, a *App, routine string, parallel bool, waitin
 			unlocks[i]()
 		}
 	}
-	waited := false
-	for _, p := range paths {
+	said := "-"
+	for _, step := range steps {
 		for {
-			unlock, err := filelock.Lock(p, false)
+			unlock, err := step()
 			if err == nil {
 				unlocks = append(unlocks, unlock)
 				break
 			}
-			if !errors.Is(err, filelock.ErrHeld) {
+			var wait waitError
+			if !errors.As(err, &wait) {
 				release()
 				return nil, err
 			}
-			if !waited {
-				waited = true
-				waiting()
+			if wait.reason != said {
+				said = wait.reason
+				waiting(wait.reason)
 			}
 			select {
 			case <-ctx.Done():
