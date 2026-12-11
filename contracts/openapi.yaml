@@ -38,6 +38,9 @@ components:
       additionalProperties: false
       description: 'AppDependencyView is an app something needs running: whether it''s running, and what keeps it from opening.'
       properties:
+        fix:
+          description: Fix is the command that fixes Problem, when there is one.
+          type: string
         name:
           type: string
         problem:
@@ -4280,6 +4283,14 @@ components:
           description: Changes since it was last trusted (empty for a first trust).
           items:
             type: string
+          type: array
+        holds:
+          description: |-
+            Holds are the apps it holds closed while it runs: quit with their stop
+            scripts first, and opened again after its run if they were running.
+            Trusting it covers them.
+          items:
+            $ref: '#/components/schemas/AppDependencyView'
           type: array
         hook:
           description: |-

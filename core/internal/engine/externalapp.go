@@ -105,8 +105,16 @@ func appNames(deps []appDependency, held bool) []string {
 
 const scriptTimeout = 30 * time.Second
 
-func (a *App) openApp(ctx context.Context, name string) error {
+func (a *App) installedApp(name, what string) (apps.ExternalApp, error) {
 	d, err := a.FindExternalApp(name)
+	if err != nil && !externalAppStore.Exists(a.Layout, name) {
+		return d, appProblem(what, name, appMissing, "").Err()
+	}
+	return d, err
+}
+
+func (a *App) openApp(ctx context.Context, name string) error {
+	d, err := a.installedApp(name, "it needs the app "+name)
 	if err != nil {
 		return err
 	}

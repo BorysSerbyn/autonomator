@@ -41,6 +41,7 @@ type Invocation struct {
 	Log        io.Writer
 	Stdin      string
 	Stdout     io.Writer
+	Inherit    []*os.File
 }
 
 type Execution struct {
@@ -122,6 +123,12 @@ func Exec(ctx context.Context, inv Invocation) (*Execution, error) {
 		cmd.Stdin = in
 	}
 	procgroup.New(cmd)
+	if err := inherit(cmd, inv.Inherit); err != nil {
+		_ = r.Close()
+		_ = w.Close()
+		<-copied
+		return nil, err
+	}
 	startErr := cmd.Start()
 	_ = w.Close()
 	if outW != nil {

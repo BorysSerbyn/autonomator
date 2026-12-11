@@ -193,6 +193,10 @@
           "problem": {
             "type": "string",
             "description": "Problem is what keeps it from being opened: not installed, not trusted."
+          },
+          "fix": {
+            "type": "string",
+            "description": "Fix is the command that fixes Problem, when there is one."
           }
         },
         "additionalProperties": false,

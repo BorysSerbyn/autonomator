@@ -365,6 +365,35 @@
       "type": "array",
       "description": "SignIns are the sign-ins it still needs before it works (`auth login\n\u003cname\u003e --kind \u003ckind\u003e`): its servers', its own secrets' (a program's, a\nhook's), and its stream's. Trusting doesn't wait for them."
     },
+    "holds": {
+      "items": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "problem": {
+            "type": "string",
+            "description": "Problem is what keeps it from being opened: not installed, not trusted."
+          },
+          "fix": {
+            "type": "string",
+            "description": "Fix is the command that fixes Problem, when there is one."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "running"
+        ],
+        "description": "AppDependencyView is an app something needs running: whether it's running, and what keeps it from opening."
+      },
+      "type": "array",
+      "description": "Holds are the apps it holds closed while it runs: quit with their stop\nscripts first, and opened again after its run if they were running.\nTrusting it covers them."
+    },
     "permissions": {
       "items": {
         "properties": {

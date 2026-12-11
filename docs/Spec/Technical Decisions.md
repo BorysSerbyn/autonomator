@@ -1608,6 +1608,8 @@ An app something depends on (iMCP, Apple Mail, a daemon, a service) is installed
 
 Holds follow one rule: an app is opened again only when no hold of it is left, and only if it was running before the first. Holds of one app overlap, and exclude only runs that need it, so each is a lock that works across processes and survives a crash: a needing run holds the app's `in-use.lock` shared for its whole run, and a holder its own file under `holders/`, so a dead process's locks are gone with it and its hold counts as released. Whether the app was running is the `closed` record, written by the holder that finds none; any holder finding the app running stops it, so a stop that failed for one isn't skipped by the next; whoever finds no live holder (the last to release, the scheduler's pass, or the next run to take a lock) reopens the app and clears it, under `guard.lock`, so two never act at once. A stop that doesn't quit the app fails the run and kills nothing: what the app would lose is the app's to say. Needing runs wait for holds, and holds for needing runs, as queued runs do, with the reason in their status. Openers outside a run (`apps open`, the keeper, plugin connects) take the same guard and hold `in-use.lock` while their start script runs, so a holder can't record an app as not running while it's being opened. Steps in a run's turn don't wait on `guard.lock`, which a stop or start script can keep for most of a minute: they poll as for any lock, so a stop request still ends them.
 
+A run's program is in its own process group, so it outlives the CLI or scheduler that started it, and a lock held only by them would end first: a holder killed with its scheduler would let the app reopen under a program still working on its library. So the holder's file, and a needing run's `in-use.lock`, are given to the program, which keeps the lock until it exits. A `flock` belongs to the open file, which the program's copy keeps open; a Windows byte-range lock belongs to the process that took it and ends with it, so there the lock is the open file's share mode (`filelock.Take`), which lasts while any process has the file open.
+
 A dry run takes no holds and runs no stop script; it still waits for and opens the apps it needs. A dry run is for trying something out, and an LLM routine's needs no trust: quitting someone's app for one, unreviewed, is more than a try should do. Skipping holds is one condition in the claims and one in the preparation.
 
 ### Rejected
@@ -1621,6 +1623,7 @@ A dry run takes no holds and runs no stop script; it still waits for and opens t
 - **A run that both needs and holds one app**: what it needs open and what it needs closed can't both be true
 - **Killing an app a stop script didn't quit**: it could lose what the app hadn't saved
 - **One record of all holders, rewritten by each**: a crashed holder would stay in it; the OS lock on a file per holder goes away with the process
+- **Recording the program's process to tell whether a hold is alive**: a process ID per OS, reused once it ends, where an open file's lock is already per OS and ends with the last process holding it
 - **Dry runs holding apps**: an untrusted routine's try could quit an app
 - **Holding apps for streams**: a stream runs for as long as hooks listen, which would hold an app closed indefinitely
 

@@ -8,11 +8,7 @@ import (
 
 var ErrHeld = errors.New("lock is held by another process")
 
-func Lock(path string, wait bool) (func(), error) { return take(path, wait, false) }
-
-func Shared(path string, wait bool) (func(), error) { return take(path, wait, true) }
-
-func take(path string, wait, shared bool) (func(), error) {
+func Lock(path string, wait bool) (func(), error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}
@@ -20,7 +16,7 @@ func take(path string, wait, shared bool) (func(), error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := lock(f, wait, shared); err != nil {
+	if err := lock(f, wait); err != nil {
 		_ = f.Close()
 		return nil, err
 	}
@@ -28,4 +24,16 @@ func take(path string, wait, shared bool) (func(), error) {
 		_ = unlock(f)
 		_ = f.Close()
 	}, nil
+}
+
+func Take(path string, shared bool) (*os.File, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, err
+	}
+	return openLocked(path, shared)
+}
+
+func Drop(f *os.File) {
+	_ = dropLock(f)
+	_ = f.Close()
 }

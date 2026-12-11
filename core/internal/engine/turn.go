@@ -11,19 +11,19 @@ import (
 )
 
 func lockStep(path string) turnStep {
-	return func() (func(), error) {
+	return func() (func(), *os.File, error) {
 		unlock, err := filelock.Lock(path, false)
 		if errors.Is(err, filelock.ErrHeld) {
-			return nil, waitError{}
+			return nil, nil, waitError{}
 		}
-		return unlock, err
+		return unlock, nil, err
 	}
 }
 
-func takeTurn(ctx context.Context, a *App, x *Hook, parallel, dryRun bool, waiting func(reason string)) (release func(), err error) {
+func takeTurn(ctx context.Context, a *App, x *Hook, parallel, dryRun bool, waiting func(reason string)) (release func(), inherit []*os.File, err error) {
 	claims, err := appClaims(ctx, a, x, dryRun)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	steps := append([]turnStep{lockStep(a.Layout.RoutineLock(x.Name()))}, claims...)
 	if !parallel {
@@ -38,15 +38,18 @@ func takeTurn(ctx context.Context, a *App, x *Hook, parallel, dryRun bool, waiti
 	said := "-"
 	for _, step := range steps {
 		for {
-			unlock, err := step()
+			unlock, f, err := step()
 			if err == nil {
 				unlocks = append(unlocks, unlock)
+				if f != nil {
+					inherit = append(inherit, f)
+				}
 				break
 			}
 			var wait waitError
 			if !errors.As(err, &wait) {
 				release()
-				return nil, err
+				return nil, nil, err
 			}
 			if wait.reason != said {
 				said = wait.reason
@@ -55,12 +58,12 @@ func takeTurn(ctx context.Context, a *App, x *Hook, parallel, dryRun bool, waiti
 			select {
 			case <-ctx.Done():
 				release()
-				return nil, context.Cause(ctx)
+				return nil, nil, context.Cause(ctx)
 			case <-time.After(turnPoll):
 			}
 		}
 	}
-	return release, nil
+	return release, inherit, nil
 }
 
 var ErrStopped = errors.New("stopped on request")

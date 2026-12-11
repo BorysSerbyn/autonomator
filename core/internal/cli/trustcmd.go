@@ -115,7 +115,29 @@ func showTrust(cmd *cobra.Command, a *engine.App, x *engine.Hook, r *engine.Trus
 	if len(out.SignIns) > 0 {
 		fmt.Fprintf(cmd.OutOrStdout(), "It needs signing in before it works: %s.\n", a.SignInCommands(out.SignIns))
 	}
+	describeHolds(cmd.OutOrStdout(), out.Holds)
 	describePermissions(cmd.OutOrStdout(), out.Permissions)
+}
+
+func describeHolds(w io.Writer, held []engine.AppDependencyView) {
+	if len(held) == 0 {
+		return
+	}
+	fmt.Fprintln(w, "It holds these apps closed while it runs (quitting them first, and opening them again after if they were running):")
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	for _, d := range held {
+		state := "not running"
+		switch {
+		case d.Fix != "":
+			state = d.Problem + "; fix: " + d.Fix
+		case d.Problem != "":
+			state = d.Problem
+		case d.Running:
+			state = "running now: it's quit when this runs"
+		}
+		fmt.Fprintf(tw, "  %s\t%s\n", d.Name, state)
+	}
+	_ = tw.Flush()
 }
 
 func describePermissions(w io.Writer, needs []engine.PermissionNeed) {

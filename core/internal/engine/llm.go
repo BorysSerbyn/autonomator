@@ -46,6 +46,9 @@ func (a *App) AddRoutine(ctx context.Context, name, source string, replace bool)
 	if err != nil {
 		return r, "", err
 	}
+	if _, _, err := a.LLM(parsed, nil).appsOf(a); err != nil {
+		return r, "", err
+	}
 	if warning, err = a.checkTools(ctx, parsed); err != nil {
 		return r, warning, err
 	}

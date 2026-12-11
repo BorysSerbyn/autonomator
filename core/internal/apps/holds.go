@@ -32,24 +32,30 @@ func (h Holds) Guard(wait bool) (func(), error) {
 	return filelock.Lock(filepath.Join(h.dir, "guard.lock"), wait)
 }
 
-func (h Holds) Use() (func(), error) { return filelock.Shared(h.inUse(), false) }
+func (h Holds) Use() (*os.File, func(), error) {
+	f, err := filelock.Take(h.inUse(), true)
+	if err != nil {
+		return nil, nil, err
+	}
+	return f, func() { filelock.Drop(f) }, nil
+}
 
-func (h Holds) Hold(by string) (func(), error) {
-	free, err := filelock.Lock(h.inUse(), false)
+func (h Holds) Hold(by string) (*os.File, func(), error) {
+	in, err := filelock.Take(h.inUse(), false)
 	if errors.Is(err, filelock.ErrHeld) {
-		return nil, ErrInUse
+		return nil, nil, ErrInUse
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	free()
+	filelock.Drop(in)
 	path := h.holder(by)
-	unlock, err := filelock.Lock(path, true)
+	f, err := filelock.Take(path, false)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return func() {
-		unlock()
+	return f, func() {
+		filelock.Drop(f)
 		_ = os.Remove(path)
 	}, nil
 }
@@ -62,11 +68,11 @@ func (h Holds) Holders() []string {
 		if !ok {
 			continue
 		}
-		unlock, err := filelock.Shared(h.holder(name), false)
+		f, err := filelock.Take(h.holder(name), true)
 		if errors.Is(err, filelock.ErrHeld) {
 			out = append(out, name)
 		} else if err == nil {
-			unlock()
+			filelock.Drop(f)
 		}
 	}
 	return out

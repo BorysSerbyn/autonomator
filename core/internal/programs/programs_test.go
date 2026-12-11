@@ -5,10 +5,15 @@ package programs
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 )
 
 func script(t *testing.T, dir, name, body string) string {
@@ -153,4 +158,42 @@ func TestEnvironmentPassesTheDisplay(t *testing.T) {
 			t.Errorf("has %s:\n%s", not, env)
 		}
 	}
+}
+
+func TestAProgramKeepsTheLocksItIsGivenUntilItEnds(t *testing.T) {
+	dir := t.TempDir()
+	lock, gate := filepath.Join(dir, "x.lock"), filepath.Join(dir, "go")
+	f, err := filelock.Take(lock, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exe := script(t, dir, "prog", "while [ ! -e '"+gate+"' ]; do sleep 0.01; done\n")
+	done := make(chan error, 1)
+	go func() {
+		_, err := Exec(context.Background(), Invocation{Executable: exe, Dir: dir, Env: Environment(dir, nil), Inherit: []*os.File{f}})
+		done <- err
+	}()
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		if out, err := exec.Command("pgrep", "-f", exe).Output(); err == nil && len(out) > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the program never started")
+		}
+	}
+	_ = f.Close()
+	if _, err := filelock.Take(lock, true); !errors.Is(err, filelock.ErrHeld) {
+		t.Fatalf("the lock went with the process that took it: %v", err)
+	}
+	if err := os.WriteFile(gate, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	again, err := filelock.Take(lock, false)
+	if err != nil {
+		t.Fatalf("the lock outlived the program: %v", err)
+	}
+	filelock.Drop(again)
 }
