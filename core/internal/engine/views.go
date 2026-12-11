@@ -51,8 +51,9 @@ type HookView struct {
 }
 
 func (a *App) HookView(x *Hook, status *runstatus.Status) HookView {
+	needed, _, _ := x.appsOf(a)
 	f := HookView{Readiness: a.Assess(x), Entry: status.Entry(x.Name()), Permissions: a.Permissions(x), TurnOn: a.NeedsTurnOn(x),
-		Apps: a.appDependencyViews(appNames(x.action.apps(a), false))}
+		Apps: a.appDependencyViews(needed)}
 	if f.Readiness.ConfigErr == nil && f.Readiness.TrustErr == nil {
 		f.Trusted, f.Untrusted = f.Readiness.Untrusted == "", f.Readiness.Untrusted
 	}
@@ -146,7 +147,7 @@ type ExternalAppView struct {
 
 func (a *App) ExternalAppView(d apps.ExternalApp) ExternalAppView {
 	v := ExternalAppView{Running: a.Processes.Running(d.Process), NeededBy: []string{}, HeldBy: a.heldBy(d.Name)}
-	if needed, err := a.NeededApps(); err == nil {
+	if needed, err := a.neededApps(); err == nil {
 		for _, n := range needed {
 			if n.Name == d.Name {
 				v.NeededBy = n.Users

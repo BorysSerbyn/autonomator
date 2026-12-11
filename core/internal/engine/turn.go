@@ -10,8 +10,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 )
 
-var turnPoll = 500 * time.Millisecond
-
 func lockStep(path string) turnStep {
 	return func() (func(), error) {
 		unlock, err := filelock.Lock(path, false)
@@ -22,8 +20,8 @@ func lockStep(path string) turnStep {
 	}
 }
 
-func takeTurn(ctx context.Context, a *App, x *Hook, parallel bool, waiting func(reason string)) (release func(), err error) {
-	claims, err := appClaims(ctx, a, x)
+func takeTurn(ctx context.Context, a *App, x *Hook, parallel, dryRun bool, waiting func(reason string)) (release func(), err error) {
+	claims, err := appClaims(ctx, a, x, dryRun)
 	if err != nil {
 		return nil, err
 	}

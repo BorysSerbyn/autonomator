@@ -119,7 +119,7 @@ func TestAHoldKeepsAnAppClosedForItsRun(t *testing.T) {
 	p := photosApp(t, a)
 	backup, release := holder(t, a, "backup")
 	viewer := trustedProgram(t, a, "viewer", "needs: [photos]\n", "true\n")
-	held := inBackground(a, backup, true)
+	held := inBackground(a, backup, false)
 	eventually(t, "backup never held photos closed", func() bool { return starts(p.stops) == 1 && !a.ExternalAppRunning("photos") })
 
 	needing := inBackground(a, viewer, false)
@@ -154,6 +154,34 @@ func TestAHoldKeepsAnAppClosedForItsRun(t *testing.T) {
 	}
 }
 
+func TestAHoldWaitsForRunsThatNeedTheApp(t *testing.T) {
+	FastPolls(t)
+	a := testApp(t)
+	p := photosApp(t, a)
+	gate := filepath.Join(t.TempDir(), "go")
+	viewer := trustedProgram(t, a, "viewer", "needs: [photos]\n", "while [ ! -e '"+gate+"' ]; do sleep 0.01; done\n")
+	backup, release := holder(t, a, "backup")
+	release()
+	needing := inBackground(a, viewer, false)
+	eventually(t, "viewer never started", func() bool { r := a.lastRun("viewer"); return r != nil && r.Outcome == runstatus.OutcomeRunning })
+	holding := inBackground(a, backup, false)
+	eventually(t, "backup isn't waiting for viewer", func() bool {
+		r := a.lastRun("backup")
+		return r != nil && r.Outcome == runstatus.OutcomeQueued && r.Reason == "waiting for photos: a run that needs it running is using it"
+	})
+	if starts(p.stops) != 0 {
+		t.Fatal("photos was quit under a run that needs it")
+	}
+	if err := os.WriteFile(gate, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	finished(t, needing)
+	finished(t, holding)
+	if starts(p.stops) != 1 || starts(p.starts) != 1 {
+		t.Fatalf("quit %d times, reopened %d times", starts(p.stops), starts(p.starts))
+	}
+}
+
 func TestOverlappingHoldsReopenOnceTheLastIsDone(t *testing.T) {
 	FastPolls(t)
 	a := testApp(t)
@@ -184,7 +212,7 @@ func TestADeadHoldersAppIsReopenedOnceNoHolderLives(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := apps.HoldsOf(a.Layout.Locks(), "photos")
-	unguard, err := h.Guard()
+	unguard, err := h.Guard(true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +224,7 @@ func TestADeadHoldersAppIsReopenedOnceNoHolderLives(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := h.Close(true); err != nil {
+	if err := h.WriteRecord(true); err != nil {
 		t.Fatal(err)
 	}
 	unguard()
@@ -211,7 +239,7 @@ func TestADeadHoldersAppIsReopenedOnceNoHolderLives(t *testing.T) {
 	}
 	live()
 	recoverHolds(context.Background(), a)
-	if starts(p.starts) != 1 || len(apps.Closed(a.Layout.Locks())) != 0 {
+	if starts(p.starts) != 1 || len(apps.ClosedApps(a.Layout.Locks())) != 0 {
 		t.Fatalf("not reopened once the last holder was gone: %d starts", starts(p.starts))
 	}
 }

@@ -97,10 +97,10 @@ func (h *Hook) subject() subject { return subjectOf(h.Store(), h.Name(), h.Kind(
 func (h *Hook) key(field string) string { return h.Store().Key(h.Name(), field) }
 
 func (h *Hook) problems(a *App) []problem.Problem {
-	deps := h.action.apps(a)
-	ps := append(h.action.problems(a), a.appProblems("it", appNames(deps, false))...)
-	ps = append(ps, a.heldAppProblems(appNames(deps, true))...)
-	if err := neededAndHeld("it", appNames(deps, false), appNames(deps, true)); err != nil {
+	needed, held, err := h.appsOf(a)
+	ps := append(h.action.problems(a), a.appProblems("it", needed)...)
+	ps = append(ps, a.heldAppProblems(held)...)
+	if err != nil {
 		ps = append(ps, problem.Problem{Text: err.Error()})
 	}
 	return append(ps, h.trigger.problems(a, true)...)
@@ -293,4 +293,15 @@ func declaredText(w streams.Stream) string {
 		parts[i] = e.Type + " (" + e.Label + ")"
 	}
 	return strings.Join(parts, ", ")
+}
+
+func (h *Hook) appsOf(a *App) (needed, held []string, err error) {
+	deps := h.action.apps(a)
+	needed, held = appNames(deps, false), appNames(deps, true)
+	for _, name := range held {
+		if slices.Contains(needed, name) {
+			return needed, held, fmt.Errorf("%s both needs and holds %s: an app it holds closed can't be running for it", h.Name(), name)
+		}
+	}
+	return needed, held, nil
 }

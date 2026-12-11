@@ -203,11 +203,6 @@ func Build(name, file string, s Spec) (Program, error) {
 	if p.Holds, err = checkApps(file, "holds", s.Holds); err != nil {
 		return Program{}, err
 	}
-	for _, n := range p.Holds {
-		if slices.Contains(p.Needs, n) {
-			return Program{}, fmt.Errorf("%s: it both needs and holds %s: an app it holds closed can't be running for it", file, n)
-		}
-	}
 	for _, def := range p.Settings() {
 		if def.Default == nil {
 			continue

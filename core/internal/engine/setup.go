@@ -359,7 +359,7 @@ func ChoiceLines(def settings.Setting, prefix, sep string) []string {
 }
 
 func (a *App) appSteps() ([]SetupStep, error) {
-	needed, err := a.NeededApps()
+	needed, err := a.neededApps()
 	if err != nil {
 		return nil, err
 	}

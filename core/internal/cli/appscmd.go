@@ -29,8 +29,7 @@ type ExternalAppInfo struct {
 }
 
 type ExternalAppOpenOutput struct {
-	App     string `json:"app"`
-	Running bool   `json:"running" desc:"Running is true: it was running, or its start script opened it (else the command fails)."`
+	App string `json:"app" desc:"App is the app now running: it was, or its start script opened it (else the command fails)."`
 }
 
 type ExternalAppDetail struct {
@@ -255,7 +254,7 @@ func newAppsOpenCmd() *cobra.Command {
 			if err := a.OpenExternalApp(cmd.Context(), args[0]); err != nil {
 				return err
 			}
-			return emit(cmd, ExternalAppOpenOutput{App: args[0], Running: true}, args[0]+" is running.")
+			return emit(cmd, ExternalAppOpenOutput{App: args[0]}, args[0]+" is running.")
 		}),
 	}
 	jsonFlag(cmd.Flags(), ExternalAppOpenOutput{})

@@ -2,33 +2,36 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/apps"
+	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 const appRetry = 5 * time.Minute
 
-type NeededApp struct {
+type neededApp struct {
 	Name  string
-	By    []Source
 	Users []string
 	on    bool
 }
 
-func (a *App) NeededApps() ([]NeededApp, error) {
+func (a *App) neededApps() ([]neededApp, error) {
 	all, err := a.runnables()
 	if err != nil {
 		return nil, err
 	}
-	byName := map[string]*NeededApp{}
+	byName := map[string]*neededApp{}
 	use := func(deps []appDependency, user string, on bool) {
 		for _, d := range deps {
 			if d.hold {
@@ -36,11 +39,8 @@ func (a *App) NeededApps() ([]NeededApp, error) {
 			}
 			n := byName[d.app]
 			if n == nil {
-				n = &NeededApp{Name: d.app}
+				n = &neededApp{Name: d.app}
 				byName[d.app] = n
-			}
-			if !slices.Contains(n.By, d.by) {
-				n.By = append(n.By, d.by)
 			}
 			if !slices.Contains(n.Users, user) {
 				n.Users = append(n.Users, user)
@@ -66,10 +66,9 @@ func (a *App) NeededApps() ([]NeededApp, error) {
 		why, _, err := a.TrustProblem(x)
 		use(dependenciesOf(w.Program, Source{SourceStream, w.Name}), w.Name, heard[w.Name] && enabled && err == nil && why == "")
 	}
-	out := make([]NeededApp, 0, len(byName))
+	out := make([]neededApp, 0, len(byName))
 	for _, n := range byName {
 		sort.Strings(n.Users)
-		sort.Slice(n.By, func(i, j int) bool { return n.By[i].Kind+n.By[i].Name < n.By[j].Kind+n.By[j].Name })
 		out = append(out, *n)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
@@ -85,9 +84,25 @@ func (a *App) isOn(x *Hook) bool {
 	return err == nil && why == ""
 }
 
+func (a *App) dependents(keep func(appDependency) bool) (map[string][]string, error) {
+	all, err := a.runnables()
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]string{}
+	for _, x := range all {
+		for _, d := range x.action.apps(a) {
+			if keep(d) && !slices.Contains(out[d.app], x.Name()) {
+				out[d.app] = append(out[d.app], x.Name())
+			}
+		}
+	}
+	return out, nil
+}
+
 func init() {
 	externalAppStore.inUse = func(a *App, name string) error {
-		needed, err := a.NeededApps()
+		needed, err := a.neededApps()
 		if err != nil {
 			return err
 		}
@@ -96,19 +111,29 @@ func init() {
 				return fmt.Errorf("%s is needed by %s: change them first", name, strings.Join(n.Users, ", "))
 			}
 		}
-		return nil
+		holders, err := a.dependents(func(d appDependency) bool { return d.hold })
+		if by := holders[name]; len(by) > 0 {
+			return fmt.Errorf("%s is held closed by %s: change them first", name, strings.Join(by, ", "))
+		}
+		return err
 	}
 }
 
-func useApps(ctx context.Context, a *App, x *Hook) error {
-	deps := x.action.apps(a)
-	for _, name := range appNames(deps, true) {
+func prepareApps(ctx context.Context, a *App, x *Hook, dryRun bool) error {
+	needed, held, err := x.appsOf(a)
+	if err != nil {
+		return err
+	}
+	if dryRun {
+		held = nil
+	}
+	for _, name := range held {
 		if err := a.closeExternalApp(ctx, name); err != nil {
 			return err
 		}
 	}
-	for _, name := range appNames(deps, false) {
-		if err := a.OpenExternalApp(ctx, name); err != nil {
+	for _, name := range needed {
+		if err := a.openApp(ctx, name); err != nil {
 			return err
 		}
 	}
@@ -141,7 +166,7 @@ func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) {
 	if err != nil || !vals.Bool("apps.keep-open") {
 		return
 	}
-	needed, err := a.NeededApps()
+	needed, err := a.neededApps()
 	if err != nil {
 		logf("apps: %v", err)
 		return
@@ -155,11 +180,23 @@ func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) {
 		if !n.on || now.Sub(k.tried[n.Name]) < appRetry {
 			continue
 		}
-		if d, err := a.FindExternalApp(n.Name); err != nil || a.Processes.Running(d.Process) || len(a.heldBy(n.Name)) > 0 {
+		if d, err := a.FindExternalApp(n.Name); err != nil || a.Processes.Running(d.Process) {
+			continue
+		}
+		h := apps.HoldsOf(a.Layout.Locks(), n.Name)
+		unguard, err := h.Guard(false)
+		if errors.Is(err, filelock.ErrHeld) {
 			continue
 		}
 		k.tried[n.Name] = now
-		if err := a.OpenExternalApp(ctx, n.Name); err != nil {
+		if err == nil {
+			err = a.openUnlessHeld(ctx, h, n.Name, unguard)
+		}
+		if errors.Is(err, errHeldClosed) {
+			delete(k.tried, n.Name)
+			continue
+		}
+		if err != nil {
 			logf("apps: %v", err)
 			continue
 		}
@@ -168,7 +205,7 @@ func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) {
 }
 
 func (a *App) installBuiltinApps(ctx context.Context) {
-	needed, err := a.NeededApps()
+	users, err := a.dependents(func(d appDependency) bool { return a.builtinPlugin(d.by) })
 	if err != nil {
 		logf("apps: %v", err)
 		return
@@ -178,23 +215,24 @@ func (a *App) installBuiltinApps(ctx context.Context) {
 		logf("apps: %v", err)
 		return
 	}
-	for _, n := range needed {
-		if externalAppStore.Exists(a.Layout, n.Name) || !slices.ContainsFunc(n.By, a.builtinPlugin) {
+	for _, name := range slices.Sorted(maps.Keys(users)) {
+		who := strings.Join(users[name], ", ")
+		if externalAppStore.Exists(a.Layout, name) {
 			continue
 		}
-		i := slices.IndexFunc(list, func(t templates.Template) bool { return t.Kind == templates.KindApp && t.Name == n.Name })
+		i := slices.IndexFunc(list, func(t templates.Template) bool { return t.Kind == templates.KindApp && t.Name == name })
 		if i < 0 {
 			continue
 		}
-		if _, _, err := a.InstallTemplate(ctx, TemplatePlan{Name: n.Name, Template: list[i]}, nil, io.Discard); err != nil {
-			logf("apps: installing %s, which %s need: %v", n.Name, strings.Join(n.Users, ", "), err)
+		if _, _, err := a.InstallTemplate(ctx, TemplatePlan{Name: name, Template: list[i]}, nil, io.Discard); err != nil {
+			logf("apps: installing %s, which %s use: %v", name, who, err)
 			continue
 		}
-		if err := a.trustNow(n.Name); err != nil {
-			logf("apps: trusting %s: %v", n.Name, err)
+		if err := a.trustNow(name); err != nil {
+			logf("apps: trusting %s: %v", name, err)
 			continue
 		}
-		logf("apps: installed %s from %s, which %s need", n.Name, list[i].ID, strings.Join(n.Users, ", "))
+		logf("apps: installed %s from %s, which %s use", name, list[i].ID, who)
 	}
 }
 
