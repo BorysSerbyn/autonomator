@@ -8,8 +8,11 @@ import (
 	"syscall"
 )
 
-func lock(f *os.File, wait bool) error {
+func lock(f *os.File, wait, shared bool) error {
 	how := syscall.LOCK_EX
+	if shared {
+		how = syscall.LOCK_SH
+	}
 	if !wait {
 		how |= syscall.LOCK_NB
 	}

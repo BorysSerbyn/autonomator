@@ -8,7 +8,7 @@ import (
 	"runtime"
 )
 
-func lock(*os.File, bool) error {
+func lock(*os.File, bool, bool) error {
 	return errors.New("file locks aren't implemented on " + runtime.GOOS)
 }
 
