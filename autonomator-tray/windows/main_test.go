@@ -62,7 +62,7 @@ func TestAReasonAboutAStreamOpensItsWindow(t *testing.T) {
 		`"busy":false,"routines":[],"hooks":[{"name":"home-joke","enabled":true,"health":"error"},{"name":"say-hi","enabled":true,"health":"error"}],` +
 		`"reasons":[{"stream":"home-key","text":"home-key is failing: can't listen (home-joke and say-hi listen to it)"}]}`
 	s := cli.ParseStatus([]byte(line))
-	menu := tray.Menu("Acme", "1.0", s, time.Date(2026, 11, 17, 8, 5, 30, 0, time.UTC), tray.MenuItem{}, tray.Remote{})
+	menu := tray.Menu("Acme", "1.0", s, time.Date(2026, 11, 17, 8, 5, 30, 0, time.UTC), false, tray.MenuItem{}, tray.Remote{})
 	reason := menu[1]
 	if reason.Text != "home-key is failing: can't listen (home-joke and say-hi listen to it)" || reason.Action.Kind != tray.ShowWindow {
 		t.Fatalf("the reason: %+v", reason)

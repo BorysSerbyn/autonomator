@@ -11,6 +11,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/app"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/desktop"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/tray"
 )
 
@@ -35,13 +36,36 @@ func openLog(info app.Info) {
 
 type view struct {
 	icons  map[tray.Frame][]byte
-	dots   map[string][]byte
+	dots   map[dot][]byte
 	choose func(tray.Action)
 	label  func(string) string
 
 	mu    sync.Mutex
 	shown []tray.MenuItem
 	rows  []*row
+}
+
+type dot struct {
+	health string
+	dim    bool
+}
+
+func dots(encode func([]byte) ([]byte, error)) (map[dot][]byte, error) {
+	out := map[dot][]byte{}
+	for h := range desktop.Colours {
+		for _, dim := range []bool{false, true} {
+			alpha := 1.0
+			if dim {
+				alpha = tray.DimAlpha
+			}
+			image, err := encode(desktop.Dot(h, alpha))
+			if err != nil {
+				return nil, err
+			}
+			out[dot{h, dim}] = image
+		}
+	}
+	return out, nil
 }
 
 type row struct {
@@ -78,8 +102,8 @@ func (v *view) update(rows []*row, was, items []tray.MenuItem) {
 		if it.Text != was[i].Text {
 			r.item.SetTitle(v.label(it.Text))
 		}
-		if it.Health != was[i].Health {
-			r.item.SetIcon(v.dots[it.Health])
+		if it.Health != was[i].Health || it.Dim != was[i].Dim {
+			r.item.SetIcon(v.dots[dot{it.Health, it.Dim}])
 		}
 		v.update(r.sub, was[i].Submenu, it.Submenu)
 	}
@@ -102,7 +126,7 @@ func (v *view) add(parent *systray.MenuItem, it tray.MenuItem) *row {
 	}
 	r := &row{item: m, action: it.Action}
 	if it.Health != "" {
-		m.SetIcon(v.dots[it.Health])
+		m.SetIcon(v.dots[dot{it.Health, it.Dim}])
 	}
 	for _, sub := range it.Submenu {
 		r.sub = append(r.sub, v.add(m, sub))

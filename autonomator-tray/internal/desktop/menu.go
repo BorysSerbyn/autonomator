@@ -17,7 +17,7 @@ var Colours = map[string]color.NRGBA{
 	"none":      {R: 0x8E, G: 0x8E, B: 0x93, A: 0xFF},
 }
 
-func Dot(health string) []byte {
+func Dot(health string, alpha float64) []byte {
 	const size, r = 16, 4.5
 	c, ok := Colours[health]
 	if !ok {
@@ -37,7 +37,7 @@ func Dot(health string) []byte {
 				}
 			}
 			if n > 0 {
-				img.SetNRGBA(x, y, color.NRGBA{R: c.R, G: c.G, B: c.B, A: uint8(int(c.A) * n / 16)})
+				img.SetNRGBA(x, y, color.NRGBA{R: c.R, G: c.G, B: c.B, A: uint8(alpha * float64(int(c.A)*n) / 16)})
 			}
 		}
 	}

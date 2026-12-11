@@ -93,11 +93,13 @@ final class Indicator: NSObject, NSMenuDelegate {
     private func routinesItem() -> NSMenuItem {
         let submenu = rowsMenu("Routines", all: #selector(routinesChosen))
         let rows = MenuRow.list(mine: status?.routines ?? [], theirs: remote.routines)
-        if rows.isEmpty {
+        if rows.rows.isEmpty {
             let none = status == nil ? "Not responding" : "No routines"
             submenu.addItem(textItem(MenuTextView(text: none, lines: 1, dimmed: true)))
         }
-        addRows(rows, to: submenu, action: #selector(routineChosen(_:))) { [weak self] in self?.openRoutine($0, nil) }
+        addRows(rows, to: submenu, action: #selector(routineChosen(_:)), all: #selector(routinesChosen)) {
+            [weak self] in self?.openRoutine($0, nil)
+        }
         return item(submenu)
     }
 
@@ -105,9 +107,11 @@ final class Indicator: NSObject, NSMenuDelegate {
 
     private func hooksItem() -> NSMenuItem? {
         let rows = MenuRow.list(mine: status?.hooks ?? [], theirs: remote.hooks)
-        guard !rows.isEmpty else { return nil }
+        guard !rows.rows.isEmpty else { return nil }
         let submenu = rowsMenu("Hooks", all: #selector(hooksChosen))
-        addRows(rows, to: submenu, action: #selector(hookChosen(_:))) { [weak self] in self?.openHook($0, nil) }
+        addRows(rows, to: submenu, action: #selector(hookChosen(_:)), all: #selector(hooksChosen)) {
+            [weak self] in self?.openHook($0, nil)
+        }
         return item(submenu)
     }
 
@@ -132,8 +136,11 @@ final class Indicator: NSObject, NSMenuDelegate {
         return submenu
     }
 
-    private func addRows(_ rows: [MenuRow?], to menu: NSMenu, action: Selector, open: @escaping (String) -> Void) {
-        for row in rows {
+    private func addRows(
+        _ rows: (rows: [MenuRow?], more: Int), to menu: NSMenu, action: Selector, all: Selector,
+        open: @escaping (String) -> Void
+    ) {
+        for row in rows.rows {
             guard let row else {
                 menu.addItem(.separator())
                 continue
@@ -141,9 +148,16 @@ final class Indicator: NSObject, NSMenuDelegate {
             let item = NSMenuItem(title: row.name, action: action, keyEquivalent: "")
             item.target = self
             item.representedObject = row.name
-            item.view = RoutineMenuView(name: row.name, summary: row.summary, health: row.health) { open(row.name) }
+            item.view = RoutineMenuView(
+                name: row.name, summary: row.summary, health: row.health, running: row.running
+            ) { open(row.name) }
             menu.addItem(item)
         }
+        guard rows.more > 0 else { return }
+        menu.addItem(.separator())
+        let more = NSMenuItem(title: "And \(rows.more) more…", action: all, keyEquivalent: "")
+        more.target = self
+        menu.addItem(more)
     }
 
     private func item(_ submenu: NSMenu) -> NSMenuItem {

@@ -11,7 +11,7 @@ final class RoutineMenuView: NSView {
     private let dot = NSView()
     private let onClick: () -> Void
 
-    init(name: String, summary: String?, health: String?, onClick: @escaping () -> Void) {
+    init(name: String, summary: String?, health: String?, running: Bool, onClick: @escaping () -> Void) {
         self.onClick = onClick
         super.init(frame: NSRect(x: 0, y: 0, width: MenuTextView.menuWidth, height: Self.height))
         autoresizingMask = [.width]
@@ -29,6 +29,7 @@ final class RoutineMenuView: NSView {
             }
         dot.frame = NSRect(
             x: Self.inset, y: (Self.height - Self.dotSize) / 2, width: Self.dotSize, height: Self.dotSize)
+        if running { dot.layer?.add(Pulse.animation(), forKey: nil) }
         addSubview(dot)
 
         for (label, text, font) in [
