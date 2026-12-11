@@ -47,7 +47,7 @@ func (a *App) Daemon(ctx context.Context) error {
 
 	reload := func() (b *App, err error) {
 		if b, err = Load(a.Layout.Config(), a.builtin, a.Plugins.Secrets); err == nil {
-			b.Plugins.Apps = a.Plugins.Apps
+			b.Processes = a.Processes
 		}
 		return b, err
 	}
@@ -121,6 +121,7 @@ func (a *App) prepare(ctx context.Context) {
 	if err := a.RecordMatchedInstalls(); err != nil {
 		logf("templates: matching installs to their templates: %v", err)
 	}
+	a.InstallBuiltinApps(ctx)
 	pathStart := time.Now()
 	if err := saveLoginPath(a.Layout.LoginPath()); err != nil {
 		logf("login shell PATH: %v (keeping %s)", err, os.Getenv("PATH"))

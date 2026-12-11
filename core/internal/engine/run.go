@@ -153,6 +153,11 @@ func carryOut(ctx context.Context, a *App, x *Hook, rc runContext) (*RunResult, 
 		return &RunResult{Kind: x.Kind()}, err
 	}
 	rc.events, rc.subject, rc.trustCommand = evs, x.subject(), TrustCommand(x)
+	done, err := useApps(ctx, a, x)
+	if err != nil {
+		return &RunResult{Kind: x.Kind()}, err
+	}
+	defer done()
 	return x.action.run(ctx, a, rc)
 }
 

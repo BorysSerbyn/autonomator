@@ -364,7 +364,7 @@
                 "kind",
                 "name"
               ],
-              "description": "PermissionSource is what declares a permission something needs: a plugin it uses, its own program (a program's, a program hook's) or its stream."
+              "description": "Source is what declares a permission or an app something needs: a plugin it uses, its own program (a program's, a program hook's) or its stream."
             },
             "type": "array"
           },
@@ -388,6 +388,31 @@
       },
       "type": "array",
       "description": "Permissions are what the OS must allow it before it can work: its\naction's (an LLM hook's plugins', a program hook's own) and its\nstream's, with what declares each and what the scheduler last found;\nabsent when none."
+    },
+    "apps": {
+      "items": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "problem": {
+            "type": "string",
+            "description": "Problem is what keeps it from being opened: not installed, not trusted."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "running"
+        ],
+        "description": "AppDependencyView is an app something needs running: whether it's running, and what keeps it from opening."
+      },
+      "type": "array",
+      "description": "Apps are the apps its action needs running; a run opens them first.\nAbsent when none."
     },
     "source": {
       "type": "string",
@@ -549,7 +574,7 @@
                     "kind",
                     "name"
                   ],
-                  "description": "PermissionSource is what declares a permission something needs: a plugin it uses, its own program (a program's, a program hook's) or its stream."
+                  "description": "Source is what declares a permission or an app something needs: a plugin it uses, its own program (a program's, a program hook's) or its stream."
                 },
                 "type": "array"
               },
@@ -573,6 +598,31 @@
           },
           "type": "array",
           "description": "Permissions are what the OS must allow it, as its file declares, with\nwhat the scheduler last found: it isn't started while one isn't\ngranted. Absent when none."
+        },
+        "apps": {
+          "items": {
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "running": {
+                "type": "boolean"
+              },
+              "problem": {
+                "type": "string",
+                "description": "Problem is what keeps it from being opened: not installed, not trusted."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "name",
+              "running"
+            ],
+            "description": "AppDependencyView is an app something needs running: whether it's running, and what keeps it from opening."
+          },
+          "type": "array",
+          "description": "Apps are the apps it needs running: while one isn't, the hooks\nlistening to it hear nothing. Absent when none."
         },
         "actions": {
           "items": {

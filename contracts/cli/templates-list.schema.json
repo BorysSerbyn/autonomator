@@ -110,6 +110,13 @@
         "type": "string",
         "description": "Stream is a hook's: the stream it listens to, installed with it (from\nits template) when it isn't there."
       },
+      "needs": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array",
+        "description": "Needs are the apps it needs running (a program's, a hook's or a\nstream's): their app templates are installed with it while those apps\naren't installed."
+      },
       "version": {
         "type": "string",
         "description": "Version is its version (autonomator.version, or template.yaml's\nversion), for me to read, and Changes what changed in it. Hash is its\ncontent's (Hash): what tells whether it changed since it was installed."
@@ -135,6 +142,13 @@
       "installedVersion": {
         "type": "string",
         "description": "InstalledVersion is the version the one installed under its name came\nfrom, when it was installed from it and the template says one."
+      },
+      "withApps": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array",
+        "description": "WithApps are the apps it needs that aren't installed and that a\ntemplate is: installing it installs them too (untrusted, as apps add\nwould)."
       },
       "withStream": {
         "properties": {

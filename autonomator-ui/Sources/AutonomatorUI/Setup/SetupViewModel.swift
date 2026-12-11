@@ -241,9 +241,9 @@ final class SetupViewModel: ObservableObject {
     }
 
     func openApp(_ step: SetupStep) {
-        guard let plugin = step.subject else { return }
+        guard let app = step.subject else { return }
         run(step) { cli in
-            if case .failure(let failure) = cli.openApp(plugin: plugin) { return failure }
+            if case .failure(let failure) = cli.openApp(app) { return failure }
             return nil
         }
     }

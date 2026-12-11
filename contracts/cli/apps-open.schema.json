@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "apps-open.schema.json",
+  "properties": {
+    "app": {
+      "type": "string"
+    },
+    "running": {
+      "type": "boolean",
+      "description": "Running is true: it was running, or its start script opened it (else the command fails)."
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "app",
+    "running"
+  ],
+  "title": "autono apps open --json",
+  "description": "ExternalAppOpenOutput is `apps open --json`."
+}

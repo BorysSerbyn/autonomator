@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -33,6 +34,7 @@ type Program struct {
 	Writes      bool
 	Secrets     []Secret
 	Permissions []string
+	Needs       []string
 	File        map[string]any
 	Source      string
 	Kind        string
@@ -71,6 +73,7 @@ type file struct {
 	CatchUp     *string  `yaml:"catch-up-window"`
 	Secrets     []Secret `yaml:"secrets"`
 	Permissions []string `yaml:"permissions"`
+	Needs       []string `yaml:"needs"`
 }
 
 type Field struct {
@@ -88,7 +91,7 @@ var Fields = []Field{
 	{"timeout", "duration", "How long a run may take before it's stopped."},
 	EachRunField, CatchUpWindowField,
 	{"secrets", "list", "Secrets it's given as environment variables: name, and optionally env and prompt."},
-	PermissionsField,
+	PermissionsField, NeedsField,
 }
 
 var (
@@ -96,6 +99,9 @@ var (
 		"or stands-alone (each run's result is its own: one that didn't succeed is a gap until caught up or dismissed)."}
 	CatchUpWindowField = Field{"catch-up-window", "duration", "How far back an occurrence without a successful run is a gap (stands-alone; default 14d)."}
 )
+
+var NeedsField = Field{"needs", "list", "The apps it needs running (their names, as `apps list` has them): each is opened " +
+	"with its start script before it runs, and kept open while it's on."}
 
 var PermissionsField = Field{"permissions", "list", "What the OS must allow it before it can work (" + strings.Join(permissions.Names(), ", ") + "). " +
 	"Trusting it covers them; while one isn't granted it doesn't run, and says so."}
@@ -137,7 +143,7 @@ func Parse(name, source string) (Program, error) {
 	}
 	return Build(name, DescriptionFile, Spec{
 		Description: f.Description, Executable: f.Executable, Args: f.Args, Writes: f.Writes,
-		Secrets: f.Secrets, Permissions: f.Permissions, File: settingsOf, Source: source, Kind: KindProgram,
+		Secrets: f.Secrets, Permissions: f.Permissions, Needs: f.Needs, File: settingsOf, Source: source, Kind: KindProgram,
 	})
 }
 
@@ -158,6 +164,7 @@ type Spec struct {
 	Writes      *bool
 	Secrets     []Secret
 	Permissions []string
+	Needs       []string
 	File        map[string]any
 	Source      string
 	Kind        string
@@ -184,6 +191,9 @@ func Build(name, file string, s Spec) (Program, error) {
 	if p.Permissions, err = permissions.Check(file, s.Permissions); err != nil {
 		return Program{}, err
 	}
+	if p.Needs, err = checkNeeds(file, s.Needs); err != nil {
+		return Program{}, err
+	}
 	for _, def := range p.Settings() {
 		if def.Default == nil {
 			continue
@@ -193,6 +203,18 @@ func Build(name, file string, s Spec) (Program, error) {
 		}
 	}
 	return p, nil
+}
+
+func checkNeeds(file string, needs []string) ([]string, error) {
+	for i, n := range needs {
+		switch {
+		case !nameRE.MatchString(n):
+			return nil, fmt.Errorf("%s: needs %q: an app's name is lowercase letters, digits and dashes", file, n)
+		case slices.Contains(needs[:i], n):
+			return nil, fmt.Errorf("%s: needs %s twice", file, n)
+		}
+	}
+	return needs, nil
 }
 
 func CheckSecrets(file string, in []Secret) ([]Secret, error) {

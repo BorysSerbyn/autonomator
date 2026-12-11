@@ -28,31 +28,7 @@
         "type": "string",
         "description": "AccountOf is, for an account (a second sign-in of a plugin under a\nname of its own), the plugin it's an account of."
       },
-      "app": {
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "running": {
-            "type": "boolean"
-          },
-          "tools": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "description": "Tools, when set, are the only tools that need it."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "name",
-          "running"
-        ],
-        "description": "App is the desktop app it needs running, if any."
-      },
-      "apps": {
+      "needs": {
         "items": {
           "properties": {
             "name": {
@@ -75,10 +51,10 @@
             "name",
             "running"
           ],
-          "description": "PluginApp is a desktop app a plugin needs running, and whether it is."
+          "description": "PluginApp is an app a plugin needs running, and whether it is."
         },
         "type": "array",
-        "description": "Apps are the further apps it needs (pluginapi.Plugin.Apps)."
+        "description": "Needs are the apps it needs running (pluginapi.Plugin.Needs)."
       }
     },
     "additionalProperties": false,

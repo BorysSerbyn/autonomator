@@ -9,6 +9,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
@@ -23,10 +24,11 @@ import (
 )
 
 type App struct {
-	Config  config.Config
-	Layout  Layout
-	Plugins *plugins.Set
-	builtin []pluginapi.Plugin
+	Config    config.Config
+	Layout    Layout
+	Plugins   *plugins.Set
+	Processes apps.Processes
+	builtin   []pluginapi.Plugin
 }
 
 func Load(path string, list []pluginapi.Plugin, secrets secrets.Store) (*App, error) {
@@ -46,12 +48,17 @@ func Load(path string, list []pluginapi.Plugin, secrets secrets.Store) (*App, er
 	if err != nil {
 		return nil, err
 	}
-	a := &App{Config: cfg, Layout: files, Plugins: set, builtin: list}
+	a := &App{Config: cfg, Layout: files, Plugins: set, Processes: apps.System, builtin: list}
+	for _, f := range onLoad {
+		f(a)
+	}
 	set.Serve = func(p pluginapi.Plugin, run plugins.Run) (*sdk.Server, error) {
 		return p.InProcess.Serve(a.host(p, run))
 	}
 	return a, nil
 }
+
+var onLoad []func(a *App)
 
 func (a *App) Servers(r routines.Routine) []string {
 	out := slices.Clone(r.Servers)

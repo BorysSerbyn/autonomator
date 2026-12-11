@@ -2,33 +2,25 @@ package engine
 
 import (
 	"context"
+	"fmt"
+	"io"
 	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 const appRetry = 5 * time.Minute
 
 type NeededApp struct {
-	pluginapi.App
-	Plugins []string
-	Users   []string
-	on      bool
-}
-
-func usesApp(x *Hook, app pluginapi.App) bool {
-	if len(app.Tools) == 0 {
-		return true
-	}
-	var tools []string
-	if r := x.Prompt(); r != nil {
-		tools = r.Tools
-	}
-	return slices.ContainsFunc(tools, func(t string) bool { return slices.Contains(app.Tools, t) })
+	Name  string
+	By    []Source
+	Users []string
+	on    bool
 }
 
 func (a *App) NeededApps() ([]NeededApp, error) {
@@ -37,32 +29,44 @@ func (a *App) NeededApps() ([]NeededApp, error) {
 		return nil, err
 	}
 	byName := map[string]*NeededApp{}
+	use := func(deps []appDependency, user string, on bool) {
+		for _, d := range deps {
+			n := byName[d.app]
+			if n == nil {
+				n = &NeededApp{Name: d.app}
+				byName[d.app] = n
+			}
+			if !slices.Contains(n.By, d.by) {
+				n.By = append(n.By, d.by)
+			}
+			if !slices.Contains(n.Users, user) {
+				n.Users = append(n.Users, user)
+			}
+			n.on = n.on || on
+		}
+	}
+	heard := map[string]bool{}
 	for _, x := range all {
 		on := a.isOn(x)
-		for _, s := range x.action.reaches(a) {
-			for _, app := range a.Plugins.AppsOf(s) {
-				if !usesApp(x, app) {
-					continue
-				}
-				n := byName[app.Name]
-				if n == nil {
-					n = &NeededApp{App: app}
-					byName[app.Name] = n
-				}
-				if !slices.Contains(n.Plugins, s) {
-					n.Plugins = append(n.Plugins, s)
-				}
-				if !slices.Contains(n.Users, x.Name()) {
-					n.Users = append(n.Users, x.Name())
-				}
-				n.on = n.on || on
-			}
+		use(x.action.apps(a), x.Name(), on)
+		if t := x.trigger.approval(); t != nil && on {
+			heard[t.Stream] = true
 		}
+	}
+	ws, _, err := a.Streams()
+	if err != nil {
+		return nil, err
+	}
+	for _, w := range ws {
+		x := StreamInstallation(w)
+		enabled, _ := a.Enabled(x)
+		why, _, err := a.TrustProblem(x)
+		use(dependenciesOf(w.Program, Source{SourceStream, w.Name}), w.Name, heard[w.Name] && enabled && err == nil && why == "")
 	}
 	out := make([]NeededApp, 0, len(byName))
 	for _, n := range byName {
-		sort.Strings(n.Plugins)
 		sort.Strings(n.Users)
+		sort.Slice(n.By, func(i, j int) bool { return n.By[i].Kind+n.By[i].Name < n.By[j].Kind+n.By[j].Name })
 		out = append(out, *n)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
@@ -78,6 +82,46 @@ func (a *App) isOn(x *Hook) bool {
 	return err == nil && why == ""
 }
 
+func init() {
+	externalAppStore.inUse = func(a *App, name string) error {
+		needed, err := a.NeededApps()
+		if err != nil {
+			return err
+		}
+		for _, n := range needed {
+			if n.Name == name {
+				return fmt.Errorf("%s is needed by %s: change them first", name, strings.Join(n.Users, ", "))
+			}
+		}
+		return nil
+	}
+}
+
+func useApps(ctx context.Context, a *App, x *Hook) (release func(), err error) {
+	for _, name := range appNames(x.action.apps(a)) {
+		if err := a.OpenExternalApp(ctx, name); err != nil {
+			return nil, err
+		}
+	}
+	return func() {}, nil
+}
+
+func (a *App) openAppsOf(ctx context.Context, plugin string) error {
+	p, ok := a.Plugins.Find(plugin)
+	if !ok {
+		return nil
+	}
+	for _, d := range p.Needs {
+		if len(d.Tools) > 0 {
+			continue
+		}
+		if err := a.OpenExternalApp(ctx, d.App); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 type appKeeper struct {
 	mu    sync.Mutex
 	tried map[string]time.Time
@@ -85,10 +129,10 @@ type appKeeper struct {
 
 func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) {
 	vals, err := a.Settings()
-	if err != nil || !vals.Bool("plugins.open-apps") {
+	if err != nil || !vals.Bool("apps.keep-open") {
 		return
 	}
-	apps, err := a.NeededApps()
+	needed, err := a.NeededApps()
 	if err != nil {
 		logf("apps: %v", err)
 		return
@@ -98,15 +142,53 @@ func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) {
 	if k.tried == nil {
 		k.tried = map[string]time.Time{}
 	}
-	for _, n := range apps {
-		if !n.on || a.Plugins.Apps.AppRunning(n.App) || now.Sub(k.tried[n.Name]) < appRetry {
+	for _, n := range needed {
+		if !n.on || now.Sub(k.tried[n.Name]) < appRetry {
+			continue
+		}
+		if d, err := a.FindExternalApp(n.Name); err != nil || a.Processes.Running(d.Process) {
 			continue
 		}
 		k.tried[n.Name] = now
-		if err := a.Plugins.Apps.OpenApp(ctx, n.App); err != nil {
+		if err := a.OpenExternalApp(ctx, n.Name); err != nil {
 			logf("apps: %v", err)
 			continue
 		}
-		logf("apps: opened %s (%s use it)", n.Name, strings.Join(n.Users, ", "))
+		logf("apps: opened %s (%s need it)", n.Name, strings.Join(n.Users, ", "))
 	}
+}
+
+func (a *App) InstallBuiltinApps(ctx context.Context) {
+	needed, err := a.NeededApps()
+	if err != nil {
+		logf("apps: %v", err)
+		return
+	}
+	list, err := shipped()
+	if err != nil {
+		logf("apps: %v", err)
+		return
+	}
+	for _, n := range needed {
+		if externalAppStore.Exists(a.Layout, n.Name) || !slices.ContainsFunc(n.By, a.builtinPlugin) {
+			continue
+		}
+		i := slices.IndexFunc(list, func(t templates.Template) bool { return t.Kind == templates.KindApp && t.Name == n.Name })
+		if i < 0 {
+			continue
+		}
+		if _, _, err := a.InstallTemplate(ctx, TemplatePlan{Name: n.Name, Template: list[i]}, nil, io.Discard); err != nil {
+			logf("apps: installing %s, which %s need: %v", n.Name, strings.Join(n.Users, ", "), err)
+			continue
+		}
+		if err := a.trustNow(n.Name); err != nil {
+			logf("apps: trusting %s: %v", n.Name, err)
+			continue
+		}
+		logf("apps: installed %s from %s, which %s need", n.Name, list[i].ID, strings.Join(n.Users, ", "))
+	}
+}
+
+func (a *App) builtinPlugin(s Source) bool {
+	return s.Kind == SourcePlugin && slices.ContainsFunc(a.builtin, func(p pluginapi.Plugin) bool { return p.Name == s.Name })
 }

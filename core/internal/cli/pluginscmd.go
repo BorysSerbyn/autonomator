@@ -23,20 +23,13 @@ type PluginInfo struct {
 	Endpoint    string      `json:"endpoint,omitempty" desc:"URL or command, for external plugins"`
 	Permissions []string    `json:"permissions,omitempty" desc:"Permissions are what the OS must allow it before its tools can work,\nas it declares them (routines that use it need them too)."`
 	AccountOf   string      `json:"accountOf,omitempty" desc:"AccountOf is, for an account (a second sign-in of a plugin under a\nname of its own), the plugin it's an account of."`
-	App         *PluginApp  `json:"app,omitempty" desc:"App is the desktop app it needs running, if any."`
-	Apps        []PluginApp `json:"apps,omitempty" desc:"Apps are the further apps it needs (pluginapi.Plugin.Apps)."`
+	Needs       []PluginApp `json:"needs,omitempty" desc:"Needs are the apps it needs running (pluginapi.Plugin.Needs)."`
 }
 
 type PluginApp struct {
 	Name    string   `json:"name"`
 	Running bool     `json:"running"`
 	Tools   []string `json:"tools,omitempty" desc:"Tools, when set, are the only tools that need it."`
-}
-
-type OpenAppOutput struct {
-	Plugin  string `json:"plugin"`
-	App     string `json:"app"`
-	Running bool   `json:"running" desc:"Running is true: it was running, or opened (else the command fails)."`
 }
 
 func newPluginsCmd() *cobra.Command {
@@ -55,11 +48,8 @@ func newPluginsCmd() *cobra.Command {
 				if p.External != nil {
 					row.Kind, row.Endpoint = endpoint(a.Config.MCPServers[p.Name])
 				}
-				if p.App != nil {
-					row.App = &PluginApp{Name: p.App.Name, Running: a.Plugins.Apps.AppRunning(*p.App), Tools: p.App.Tools}
-				}
-				for _, app := range p.Apps {
-					row.Apps = append(row.Apps, PluginApp{Name: app.Name, Running: a.Plugins.Apps.AppRunning(app), Tools: app.Tools})
+				for _, d := range p.Needs {
+					row.Needs = append(row.Needs, PluginApp{Name: d.App, Running: a.ExternalAppRunning(d.App), Tools: d.Tools})
 				}
 				rows = append(rows, row)
 			}
@@ -90,7 +80,7 @@ func newPluginsCmd() *cobra.Command {
 		}),
 	}
 	jsonFlag(list.Flags(), []PluginInfo{})
-	cmd.AddCommand(list, newPluginsAddCmd(), newPluginsRemoveCmd(), newPluginsCheckCmd(), newPluginsOpenAppCmd())
+	cmd.AddCommand(list, newPluginsAddCmd(), newPluginsRemoveCmd(), newPluginsCheckCmd())
 	return cmd
 }
 
@@ -261,30 +251,6 @@ func countSet(cmd *cobra.Command, names ...string) int {
 		}
 	}
 	return n
-}
-
-func newPluginsOpenAppCmd() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "open-app <plugin|app>",
-		Short: "Open the desktop app a plugin needs running (iMCP, say), in the background, unless it's running",
-		Long: "Some plugins need an app running (pluginapi.Plugin.App): setup has a step while it isn't. The scheduler " +
-			"keeps it open while routines or hooks that are on use the plugin (plugins.open-apps), and a run opens it " +
-			"before connecting; this opens it now. Given a plugin, it opens its first app; given an app's name (a plugin's " +
-			"further app, pluginapi.Plugin.Apps), that app.",
-		Args: cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			app, plugin, ok := a.Plugins.FindApp(args[0])
-			if !ok {
-				return fmt.Errorf("%s needs no app running (or isn't a plugin: `%s plugins list`)", args[0], product.Command)
-			}
-			if err := a.Plugins.Apps.OpenApp(cmd.Context(), app); err != nil {
-				return err
-			}
-			return emit(cmd, OpenAppOutput{Plugin: plugin, App: app.Name, Running: true}, app.Name+" is running.")
-		}),
-	}
-	jsonFlag(cmd.Flags(), OpenAppOutput{})
-	return cmd
 }
 
 type PluginCheck struct {

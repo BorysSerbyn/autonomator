@@ -116,6 +116,7 @@ type file struct {
 	Secrets     []programs.Secret `yaml:"secrets"`
 	Permissions []string          `yaml:"permissions"`
 	Events      eventList         `yaml:"events"`
+	Needs       []string          `yaml:"needs"`
 }
 
 var Fields = []programs.Field{
@@ -128,7 +129,7 @@ var Fields = []programs.Field{
 	{Name: "interval", Type: "duration", Description: "poll only: how often it's run (default 1m, at least 5s)."},
 	{Name: "timeout", Type: "duration", Description: "poll only: how long one poll may take before it's stopped (default 30s)."},
 	{Name: "secrets", Type: "list", Description: "Secrets it's given as environment variables: name, and optionally env and prompt."},
-	programs.PermissionsField,
+	programs.PermissionsField, programs.NeedsField,
 }
 
 func ValidName(name string) bool { return programs.ValidName(name) }
@@ -173,7 +174,7 @@ func Parse(name, source string) (Stream, error) {
 	}
 	no := false
 	if w.Program, err = programs.Build(name, DescriptionFile, programs.Spec{
-		Description: f.Description, Executable: f.Executable, Args: f.Args, Writes: &no, Secrets: f.Secrets, Permissions: f.Permissions, Source: source, Kind: programs.KindStream,
+		Description: f.Description, Executable: f.Executable, Args: f.Args, Writes: &no, Secrets: f.Secrets, Permissions: f.Permissions, Needs: f.Needs, Source: source, Kind: programs.KindStream,
 	}); err != nil {
 		return Stream{}, err
 	}

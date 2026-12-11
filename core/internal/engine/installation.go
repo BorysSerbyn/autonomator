@@ -44,22 +44,22 @@ const (
 	SourceStream = programs.KindStream
 )
 
-type PermissionSource struct {
+type Source struct {
 	Kind string `json:"kind" jsonschema:"enum=plugin,enum=program,enum=hook,enum=stream"`
 	Name string `json:"name"`
 }
 
-func (s *PermissionSource) UnmarshalJSON(b []byte) error {
-	type plain PermissionSource
+func (s *Source) UnmarshalJSON(b []byte) error {
+	type plain Source
 	return former.Unmarshal(b, (*plain)(s))
 }
 
 type need struct {
 	permission string
-	by         PermissionSource
+	by         Source
 }
 
-func needsOf(perms []string, by PermissionSource) []need {
+func needsOf(perms []string, by Source) []need {
 	out := make([]need, len(perms))
 	for i, p := range perms {
 		out[i] = need{p, by}
@@ -141,6 +141,7 @@ type Store struct {
 	deleted      func(l Layout, name, path string) string
 	kindOf       func(l Layout, name string) Kind
 	dataDir      func(l Layout, name string) string
+	inUse        func(a *App, name string) error
 	required     bool
 }
 
@@ -404,6 +405,11 @@ func (a *App) Delete(g, name string) (Deleted, error) {
 	for _, st := range stores {
 		if st.Group == g && (s == nil || !s.Exists(a.Layout, name) && st.Exists(a.Layout, name)) {
 			s = st
+		}
+	}
+	if s.inUse != nil && s.Exists(a.Layout, name) {
+		if err := s.inUse(a, name); err != nil {
+			return Deleted{Store: s}, err
 		}
 	}
 	gone := deletion{store: s, name: name, installations: s.named(a.Layout, name)}

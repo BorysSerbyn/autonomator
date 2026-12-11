@@ -33,7 +33,7 @@ type PermissionNeed struct {
 	Permission  string             `json:"permission"`
 	Label       string             `json:"label" desc:"Label is what the OS calls it (Input Monitoring)."`
 	State       permissions.Status `json:"state" jsonschema:"enum=granted,enum=missing,enum=unknown,enum=unsupported,enum=not-checked" desc:"State is what the scheduler last found: granted, missing, unknown (it\ncan't be checked), unsupported (not on this OS) or not-checked\n(nothing recorded yet). Only missing and not-checked keep it from\nrunning."`
-	By          []PermissionSource `json:"by"`
+	By          []Source           `json:"by"`
 	Where       string             `json:"where,omitempty" desc:"Where says where it's turned on, following \"turn it on\" (\"in System\nSettings > Privacy & Security > Input Monitoring\"), and SettingsURL is\nthe address that opens it (absent where there's none)."`
 	SettingsURL string             `json:"settingsUrl,omitempty"`
 }
@@ -53,7 +53,7 @@ func (a *App) ServerPermissions(server string) []string {
 func (a *App) serverNeeds(servers []string) []need {
 	var out []need
 	for _, s := range servers {
-		out = append(out, needsOf(a.ServerPermissions(s), PermissionSource{SourcePlugin, s})...)
+		out = append(out, needsOf(a.ServerPermissions(s), Source{SourcePlugin, s})...)
 	}
 	return out
 }
@@ -81,7 +81,7 @@ func (a *App) merged(ns []need) []PermissionNeed {
 	state := a.PermissionState()
 	var out []PermissionNeed
 	for _, info := range permissions.All {
-		var by []PermissionSource
+		var by []Source
 		for _, n := range ns {
 			if n.permission == info.Name && !slices.Contains(by, n.by) {
 				by = append(by, n.by)
@@ -94,10 +94,10 @@ func (a *App) merged(ns []need) []PermissionNeed {
 	return out
 }
 
-func (a *App) permissionNeed(name string, state *permissions.State, by []PermissionSource) PermissionNeed {
+func (a *App) permissionNeed(name string, state *permissions.State, by []Source) PermissionNeed {
 	where, url := permissionPane(name)
 	if by == nil {
-		by = []PermissionSource{}
+		by = []Source{}
 	}
 	return PermissionNeed{Permission: name, Label: permissions.Label(name), State: state.Of(name), By: by, Where: where, SettingsURL: url}
 }
@@ -134,7 +134,7 @@ func PermissionFix(n PermissionNeed) string {
 	return "`" + product.Command + " permissions request " + n.Permission + "`, or " + turnOn
 }
 
-func whoNeeds(self string, by []PermissionSource) string {
+func whoNeeds(self string, by []Source) string {
 	var parts []string
 	for _, s := range by {
 		if s.Name == self && s.Kind != SourcePlugin && s.Kind != SourceStream {
@@ -289,10 +289,10 @@ func waitFor(ctx context.Context, d time.Duration, done func() bool) bool {
 }
 
 type PermissionUse struct {
-	Kind    string             `json:"kind" jsonschema:"enum=routine,enum=program,enum=hook,enum=stream"`
-	Name    string             `json:"name"`
-	Enabled bool               `json:"enabled" desc:"Enabled is whether it's on: a routine or a hook enabled, a stream not\npaused."`
-	By      []PermissionSource `json:"by" desc:"By is what declares the permission for it."`
+	Kind    string   `json:"kind" jsonschema:"enum=routine,enum=program,enum=hook,enum=stream"`
+	Name    string   `json:"name"`
+	Enabled bool     `json:"enabled" desc:"Enabled is whether it's on: a routine or a hook enabled, a stream not\npaused."`
+	By      []Source `json:"by" desc:"By is what declares the permission for it."`
 }
 
 func (u *PermissionUse) UnmarshalJSON(b []byte) error {
@@ -333,7 +333,7 @@ func (a *App) PermissionReport(all bool) (PermissionReport, error) {
 		if len(used) == 0 && !all {
 			continue
 		}
-		var by []PermissionSource
+		var by []Source
 		for _, u := range used {
 			for _, s := range u.By {
 				if !slices.Contains(by, s) {

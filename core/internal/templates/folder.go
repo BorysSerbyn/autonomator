@@ -141,6 +141,7 @@ func (t *Template) parse(text string) error {
 			return err
 		}
 		t.describe(p.Description)
+		t.Needs = p.Needs
 	case KindHook:
 		h, err := hooks.Parse(t.Name, path, text)
 		if err != nil {
@@ -151,6 +152,9 @@ func (t *Template) parse(text string) error {
 		}
 		t.describe(h.Description)
 		t.Stream, t.On = h.On.Stream, h.On.Type
+		if h.Program != nil {
+			t.Needs = h.Program.Needs
+		}
 	case KindStream:
 		w, err := streams.Parse(t.Name, text)
 		if err != nil {
@@ -160,6 +164,7 @@ func (t *Template) parse(text string) error {
 		for _, e := range w.Events {
 			t.Events = append(t.Events, e.Type)
 		}
+		t.Needs = w.Program.Needs
 	case KindApp:
 		d, err := apps.Parse(t.Name, text)
 		if err != nil {
@@ -345,6 +350,16 @@ func checkFolder(t Template, all []Template) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+func AppsOf(all []Template, t Template) []Template {
+	var out []Template
+	for _, name := range t.Needs {
+		if i := slices.IndexFunc(all, func(x Template) bool { return x.Kind == KindApp && x.Name == name && x.RunsHere() }); i >= 0 {
+			out = append(out, all[i])
+		}
+	}
+	return out
 }
 
 func StreamOf(all []Template, hook Template) (Template, error) {

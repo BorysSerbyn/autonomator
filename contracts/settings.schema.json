@@ -100,6 +100,12 @@
     }
   },
   "properties": {
+    "apps.keep-open": {
+      "default": true,
+      "description": "Keep open the apps that routines, hooks and streams need (iMCP, say): the scheduler runs an app's start script when it isn't running and something that's on needs it. Off, setup says when one isn't running; a run still opens the apps it needs first.",
+      "type": "boolean",
+      "x-type": "bool"
+    },
     "history.retention-days": {
       "default": 90,
       "description": "How long run history and logs are kept.",
@@ -193,12 +199,6 @@
       "x-type": "int",
       "x-unit": "days"
     },
-    "plugins.open-apps": {
-      "default": true,
-      "description": "Keep open the apps plugins need (iMCP, say): the scheduler opens one in the background when it isn't running and a routine or hook that's on uses its plugin. Off, setup says when one isn't running; a run still opens it before connecting to its plugin.",
-      "type": "boolean",
-      "x-type": "bool"
-    },
     "runs.failure-notifications": {
       "default": true,
       "description": "Notify me when a routine, hook or stream turns red, once until it's well again (clicking one opens what it's about: the run, if it's about one).",
@@ -233,7 +233,7 @@
     "notifications.max-kept",
     "notifications.retention-days",
     "runs.failure-notifications",
-    "plugins.open-apps",
+    "apps.keep-open",
     "update.auto",
     "update.source-dir",
     "memories.max-chars"

@@ -359,24 +359,27 @@ func ChoiceLines(def settings.Setting, prefix, sep string) []string {
 }
 
 func (a *App) appSteps() ([]SetupStep, error) {
-	apps, err := a.NeededApps()
+	needed, err := a.NeededApps()
 	if err != nil {
 		return nil, err
 	}
-	steps := make([]SetupStep, 0, len(apps))
-	for _, n := range apps {
-		running := a.Plugins.Apps.AppRunning(n.App)
+	steps := make([]SetupStep, 0, len(needed))
+	for _, n := range needed {
 		who := strings.Join(n.Users, ", ")
-		subject := n.Plugins[0]
-		if first, _, ok := a.Plugins.FindApp(subject); !ok || first.Name != n.Name {
-			subject = n.Name
-		}
-		st := SetupStep{Step: StepApp, Subject: subject, Title: "Keep " + n.Name + " running", Done: running,
-			Status:   "Running; used by " + who,
-			Ask:      "Open " + n.Name + "? " + who + " need it running.",
-			Commands: []string{product.Command + " plugins open-app " + shellQuote(subject)}}
-		if !running {
-			st.Status = "Not running; used by " + who
+		st := SetupStep{Step: StepApp, Subject: n.Name, Title: "Keep " + n.Name + " running",
+			Ask: "Open " + n.Name + "? " + who + " need it running."}
+		switch d, state, _ := a.appState(n.Name); {
+		case state == appMissing:
+			st.Status, st.Ask, st.Commands = "Not installed; used by "+who, "Install "+n.Name+"? "+who+" need it.", []string{a.appInstallFix(n.Name)}
+		case state == appBroken:
+			st.Status, st.Ask = "Doesn't load; used by "+who, ""
+		case state == appUntrusted:
+			st.Status, st.Ask, st.Commands = "Not trusted; used by "+who, "Review and trust "+n.Name+"? "+who+" need it.",
+				[]string{product.Command + " apps trust " + shellQuote(n.Name) + " --yes"}
+		case a.Processes.Running(d.Process):
+			st.Done, st.Status = true, "Running; used by "+who
+		default:
+			st.Status, st.Commands = "Not running; used by "+who, []string{product.Command + " apps open " + shellQuote(n.Name)}
 		}
 		steps = append(steps, st)
 	}

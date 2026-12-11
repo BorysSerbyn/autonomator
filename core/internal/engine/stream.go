@@ -27,7 +27,7 @@ func (w *stream) Settings() []settings.Setting { return w.w.Program.Settings() }
 func (w *stream) Store() *Store                { return streamStore }
 func (w *stream) secrets() []programs.Secret   { return w.w.Program.Secrets }
 func (w *stream) needs(*App) []need {
-	return needsOf(w.w.Program.Permissions, PermissionSource{SourceStream, w.w.Name})
+	return needsOf(w.w.Program.Permissions, Source{SourceStream, w.w.Name})
 }
 
 func (w *stream) approval(*App) (trust.Approval, error) {
@@ -123,6 +123,17 @@ func (w namedStream) problems(a *App, hook string, failing bool) []problem.Probl
 	}
 	if why := w.paused(a); why != "" {
 		return []problem.Problem{{Text: why, Stream: name, Fix: product.Command + " streams resume " + name}}
+	}
+	if ps := a.appProblems("its stream "+name, found.Program.Needs); len(ps) > 0 {
+		for i := range ps {
+			ps[i].Stream = name
+		}
+		return ps
+	}
+	for _, app := range found.Program.Needs {
+		if !a.ExternalAppRunning(app) {
+			return []problem.Problem{{Text: "its stream " + name + " needs " + app + " running", Stream: name, Fix: product.Command + " apps open " + app}}
+		}
 	}
 	if ws := a.StreamStates()[name]; failing && ws != nil && ws.Error != "" {
 		return []problem.Problem{{Text: "its stream " + name + " is failing: " + ws.Error, Stream: name}}

@@ -31,6 +31,7 @@ type action interface {
 	problems(a *App) []problem.Problem
 	check(ctx context.Context, a *App, rd *Readiness)
 	reaches(a *App) []string
+	apps(a *App) []appDependency
 	run(ctx context.Context, a *App, rc runContext) (*RunResult, error)
 	prompt() (*routines.Routine, *routines.Set)
 	program() *programs.Program
@@ -96,7 +97,7 @@ func (h *Hook) subject() subject { return subjectOf(h.Store(), h.Name(), h.Kind(
 func (h *Hook) key(field string) string { return h.Store().Key(h.Name(), field) }
 
 func (h *Hook) problems(a *App) []problem.Problem {
-	return append(h.action.problems(a), h.trigger.problems(a, true)...)
+	return append(append(h.action.problems(a), a.appProblems("it", appNames(h.action.apps(a)))...), h.trigger.problems(a, true)...)
 }
 
 func (h *Hook) needs(a *App) []need { return append(h.action.needs(a), h.trigger.needs(a)...) }

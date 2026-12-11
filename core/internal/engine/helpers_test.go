@@ -1,14 +1,13 @@
 package engine
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
@@ -17,7 +16,7 @@ import (
 func load(path string, list []pluginapi.Plugin, store secrets.Store) (*App, error) {
 	a, err := Load(path, list, store)
 	if err == nil {
-		a.Plugins.Apps = plugins.Apps{Running: func(string) bool { return false }, Open: func(string) error { return errors.New("tests don't open apps") }}
+		a.Processes = apps.Processes{Running: func(string) bool { return false }}
 	}
 	return a, err
 }

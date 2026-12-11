@@ -32,6 +32,13 @@
     "untrusted": {
       "type": "string"
     },
+    "neededBy": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "description": "NeededBy are the routines, hooks and streams that need it running; it can't be deleted while one does."
+    },
     "source": {
       "type": "string",
       "description": "Source is its app.yaml as written."
@@ -47,6 +54,7 @@
     "stop",
     "running",
     "trusted",
+    "neededBy",
     "source"
   ],
   "title": "autono apps show --json",

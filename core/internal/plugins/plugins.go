@@ -19,7 +19,6 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
@@ -41,7 +40,7 @@ type Set struct {
 	Secrets     secrets.Store
 	Client      *mcp.Client
 	Serve       func(p pluginapi.Plugin, run Run) (*sdk.Server, error)
-	Apps        Apps
+	OpenApps    func(ctx context.Context, plugin string) error
 	Config, Dir string
 }
 
@@ -56,8 +55,7 @@ func New(cfg *config.Config, plugins []pluginapi.Plugin, store secrets.Store, pa
 		return nil, err
 	}
 	return &Set{Servers: cfg.MCPServers, List: list, Accounts: cfg.Accounts, Secrets: store, Config: path, Dir: dir,
-		Client: &mcp.Client{Name: product.Command, Version: product.Version, Tokens: tokens{store}, LockDir: lockDir},
-		Apps:   Apps{Running: apps.Running, Open: openApp, StartWait: 20 * time.Second}}, nil
+		Client: &mcp.Client{Name: product.Command, Version: product.Version, Tokens: tokens{store}, LockDir: lockDir}}, nil
 }
 
 func resolveAccounts(cfg *config.Config, plugins []pluginapi.Plugin) ([]pluginapi.Plugin, error) {
@@ -284,8 +282,10 @@ func (s *Set) Connect(ctx context.Context, name string) (*mcp.Session, error) {
 }
 
 func (s *Set) ConnectFor(ctx context.Context, name string, run Run) (*mcp.Session, error) {
-	if err := s.openAppsOf(ctx, name); err != nil {
-		return nil, fmt.Errorf("connect %s: %w", name, err)
+	if s.OpenApps != nil {
+		if err := s.OpenApps(ctx, name); err != nil {
+			return nil, fmt.Errorf("connect %s: %w", name, err)
+		}
 	}
 	if p, ok := s.InProcess(name); ok {
 		srv, err := s.Serve(p, run)
@@ -384,76 +384,6 @@ func (t tokens) Load(server string) (string, bool, error) {
 }
 func (t tokens) Save(server, v string) error { return t.store.Set(key(server), v) }
 func (t tokens) Forget(server string) error  { return t.store.Delete(key(server)) }
-
-type Apps struct {
-	Running   func(process string) bool
-	Open      func(path string) error
-	StartWait time.Duration
-}
-
-func (s *Set) AppsOf(server string) []pluginapi.App {
-	p, ok := s.Find(server)
-	if !ok {
-		return nil
-	}
-	var out []pluginapi.App
-	if p.App != nil {
-		out = append(out, *p.App)
-	}
-	return append(out, p.Apps...)
-}
-
-func (s *Set) FindApp(name string) (app pluginapi.App, plugin string, ok bool) {
-	if apps := s.AppsOf(name); len(apps) > 0 {
-		return apps[0], name, true
-	}
-	for _, p := range s.List {
-		for _, app := range s.AppsOf(p.Name) {
-			if strings.EqualFold(app.Name, name) {
-				return app, p.Name, true
-			}
-		}
-	}
-	return pluginapi.App{}, "", false
-}
-
-func (a Apps) AppRunning(app pluginapi.App) bool { return a.Running(app.Process) }
-
-func (a Apps) OpenApp(ctx context.Context, app pluginapi.App) error {
-	if a.Running(app.Process) {
-		return nil
-	}
-	if _, err := os.Stat(app.Path); errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("%s isn't running, and isn't installed (no %s)", app.Name, app.Path)
-	}
-	if err := a.Open(app.Path); err != nil {
-		return fmt.Errorf("%s isn't running, and opening it failed: %w", app.Name, err)
-	}
-	deadline := time.Now().Add(a.StartWait)
-	for !a.Running(app.Process) {
-		if time.Now().After(deadline) {
-			return fmt.Errorf("%s isn't running: it didn't start within %s of opening it", app.Name, a.StartWait)
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(250 * time.Millisecond):
-		}
-	}
-	return nil
-}
-
-func (s *Set) openAppsOf(ctx context.Context, server string) error {
-	for _, app := range s.AppsOf(server) {
-		if len(app.Tools) > 0 {
-			continue
-		}
-		if err := s.Apps.OpenApp(ctx, app); err != nil {
-			return err
-		}
-	}
-	return nil
-}
 
 const trialTimeout = 90 * time.Second
 

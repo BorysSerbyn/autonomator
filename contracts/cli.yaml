@@ -33,6 +33,14 @@ commands:
         type: bool
         usage: machine-readable output
     jsonOutput: cli/apps-list.schema.json
+  - command: apps open
+    usage: autono apps open <app> [flags]
+    summary: Open an app with its start script, unless it's running, and wait for it
+    flags:
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/apps-open.schema.json
   - command: apps show
     usage: autono apps show <app> [flags]
     summary: 'Show an app: its app.yaml, whether it''s running, and trust'
@@ -570,14 +578,6 @@ commands:
         type: bool
         usage: machine-readable output
     jsonOutput: cli/plugins-list.schema.json
-  - command: plugins open-app
-    usage: autono plugins open-app <plugin|app> [flags]
-    summary: Open the desktop app a plugin needs running (iMCP, say), in the background, unless it's running
-    flags:
-      - name: --json
-        type: bool
-        usage: machine-readable output
-    jsonOutput: cli/plugins-open-app.schema.json
   - command: plugins remove
     usage: autono plugins remove <name> [flags]
     summary: Remove an MCP server added in config, and forget its credentials

@@ -34,6 +34,21 @@ components:
         - name
         - path
       type: object
+    AppDependencyView:
+      additionalProperties: false
+      description: 'AppDependencyView is an app something needs running: whether it''s running, and what keeps it from opening.'
+      properties:
+        name:
+          type: string
+        problem:
+          description: 'Problem is what keeps it from being opened: not installed, not trusted.'
+          type: string
+        running:
+          type: boolean
+      required:
+        - name
+        - running
+      type: object
     AuthStatus:
       additionalProperties: false
       description: AuthStatus is one row of `auth status --json`.
@@ -490,6 +505,11 @@ components:
           type: string
         name:
           type: string
+        neededBy:
+          description: NeededBy are the routines, hooks and streams that need it running; it can't be deleted while one does.
+          items:
+            type: string
+          type: array
         path:
           description: Path is its app.yaml in the app's folders.
           type: string
@@ -518,6 +538,7 @@ components:
         - stop
         - running
         - trusted
+        - neededBy
         - source
       type: object
     ExternalAppInfo:
@@ -528,6 +549,11 @@ components:
           type: string
         name:
           type: string
+        neededBy:
+          description: NeededBy are the routines, hooks and streams that need it running; it can't be deleted while one does.
+          items:
+            type: string
+          type: array
         path:
           description: Path is its app.yaml in the app's folders.
           type: string
@@ -553,6 +579,20 @@ components:
         - stop
         - running
         - trusted
+        - neededBy
+      type: object
+    ExternalAppOpenOutput:
+      additionalProperties: false
+      description: ExternalAppOpenOutput is `apps open --json`.
+      properties:
+        app:
+          type: string
+        running:
+          description: 'Running is true: it was running, or its start script opened it (else the command fails).'
+          type: boolean
+      required:
+        - app
+        - running
       type: object
     ExternalAppScript:
       additionalProperties: false
@@ -754,6 +794,13 @@ components:
               - delete
             type: string
           type: array
+        apps:
+          description: |-
+            Apps are the apps its action needs running; a run opens them first.
+            Absent when none.
+          items:
+            $ref: '#/components/schemas/AppDependencyView'
+          type: array
         batch:
           description: Batch (an LLM hook's) gives one run every event that waited for it.
           type: boolean
@@ -926,6 +973,13 @@ components:
               - delete
             type: string
           type: array
+        apps:
+          description: |-
+            Apps are the apps its action needs running; a run opens them first.
+            Absent when none.
+          items:
+            $ref: '#/components/schemas/AppDependencyView'
+          type: array
         batch:
           description: Batch (an LLM hook's) gives one run every event that waited for it.
           type: boolean
@@ -1090,8 +1144,8 @@ components:
       properties:
         also:
           description: |-
-            Also is what was installed with it: a hook's stream, from its
-            template, when it wasn't there.
+            Also is what was installed with it, from their templates, when they
+            weren't there: the apps it needs, and a hook's stream.
           items:
             $ref: '#/components/schemas/Added'
           type: array
@@ -1514,22 +1568,6 @@ components:
         - stream
         - watcher
       type: object
-    OpenAppOutput:
-      additionalProperties: false
-      description: OpenAppOutput is `plugins open-app --json`.
-      properties:
-        app:
-          type: string
-        plugin:
-          type: string
-        running:
-          description: 'Running is true: it was running, or opened (else the command fails).'
-          type: boolean
-      required:
-        - plugin
-        - app
-        - running
-      type: object
     Overridden:
       additionalProperties: false
       description: Overridden is one install a template update replaced.
@@ -1647,7 +1685,7 @@ components:
       properties:
         by:
           items:
-            $ref: '#/components/schemas/PermissionSource'
+            $ref: '#/components/schemas/Source'
           type: array
         label:
           description: Label is what the OS calls it (Input Monitoring).
@@ -1710,7 +1748,7 @@ components:
           type: boolean
         by:
           items:
-            $ref: '#/components/schemas/PermissionSource'
+            $ref: '#/components/schemas/Source'
           type: array
         label:
           description: Label is what the OS calls it (Input Monitoring).
@@ -1747,30 +1785,13 @@ components:
         - by
         - asked
       type: object
-    PermissionSource:
-      additionalProperties: false
-      description: 'PermissionSource is what declares a permission something needs: a plugin it uses, its own program (a program''s, a program hook''s) or its stream.'
-      properties:
-        kind:
-          enum:
-            - plugin
-            - program
-            - hook
-            - stream
-          type: string
-        name:
-          type: string
-      required:
-        - kind
-        - name
-      type: object
     PermissionStatus:
       additionalProperties: false
       description: 'PermissionStatus is a permission, what the scheduler last found, and everything that needs it (By: what declares it for any of them).'
       properties:
         by:
           items:
-            $ref: '#/components/schemas/PermissionSource'
+            $ref: '#/components/schemas/Source'
           type: array
         label:
           description: Label is what the OS calls it (Input Monitoring).
@@ -1816,7 +1837,7 @@ components:
         by:
           description: By is what declares the permission for it.
           items:
-            $ref: '#/components/schemas/PermissionSource'
+            $ref: '#/components/schemas/Source'
           type: array
         enabled:
           description: |-
@@ -1864,7 +1885,7 @@ components:
       type: object
     PluginApp:
       additionalProperties: false
-      description: PluginApp is a desktop app a plugin needs running, and whether it is.
+      description: PluginApp is an app a plugin needs running, and whether it is.
       properties:
         name:
           type: string
@@ -1941,14 +1962,6 @@ components:
             AccountOf is, for an account (a second sign-in of a plugin under a
             name of its own), the plugin it's an account of.
           type: string
-        app:
-          $ref: '#/components/schemas/PluginApp'
-          description: App is the desktop app it needs running, if any.
-        apps:
-          description: Apps are the further apps it needs (pluginapi.Plugin.Apps).
-          items:
-            $ref: '#/components/schemas/PluginApp'
-          type: array
         description:
           type: string
         endpoint:
@@ -1959,6 +1972,11 @@ components:
           type: string
         name:
           type: string
+        needs:
+          description: Needs are the apps it needs running (pluginapi.Plugin.Needs).
+          items:
+            $ref: '#/components/schemas/PluginApp'
+          type: array
         permissions:
           description: |-
             Permissions are what the OS must allow it before its tools can work,
@@ -2376,6 +2394,13 @@ components:
             model_reasoning_effort), worked out by the core so frontends never
             translate; empty means the CLI's default.
           type: string
+        apps:
+          description: |-
+            Apps are the apps it needs running: its plugins' for an LLM routine,
+            its own for a program; a run opens them first. Absent when none.
+          items:
+            $ref: '#/components/schemas/AppDependencyView'
+          type: array
         builtinTools:
           description: BuiltinTools are the agent CLI built-in tools its runs may use.
           items:
@@ -2567,6 +2592,13 @@ components:
             model_reasoning_effort), worked out by the core so frontends never
             translate; empty means the CLI's default.
           type: string
+        apps:
+          description: |-
+            Apps are the apps it needs running: its plugins' for an LLM routine,
+            its own for a program; a run opens them first. Absent when none.
+          items:
+            $ref: '#/components/schemas/AppDependencyView'
+          type: array
         builtinTools:
           description: BuiltinTools are the agent CLI built-in tools its runs may use.
           items:
@@ -3378,6 +3410,23 @@ components:
       required:
         - skipped
       type: object
+    Source:
+      additionalProperties: false
+      description: 'Source is what declares a permission or an app something needs: a plugin it uses, its own program (a program''s, a program hook''s) or its stream.'
+      properties:
+        kind:
+          enum:
+            - plugin
+            - program
+            - hook
+            - stream
+          type: string
+        name:
+          type: string
+      required:
+        - kind
+        - name
+      type: object
     StartOutput:
       additionalProperties: false
       description: 'StartOutput is `start --json`: a run started in the background.'
@@ -3529,6 +3578,13 @@ components:
               - delete
             type: string
           type: array
+        apps:
+          description: |-
+            Apps are the apps it needs running: while one isn't, the hooks
+            listening to it hear nothing. Absent when none.
+          items:
+            $ref: '#/components/schemas/AppDependencyView'
+          type: array
         args:
           items:
             type: string
@@ -3678,6 +3734,13 @@ components:
               - sign-in
               - delete
             type: string
+          type: array
+        apps:
+          description: |-
+            Apps are the apps it needs running: while one isn't, the hooks
+            listening to it hear nothing. Absent when none.
+          items:
+            $ref: '#/components/schemas/AppDependencyView'
           type: array
         args:
           items:
@@ -4007,6 +4070,14 @@ components:
           type: string
         name:
           type: string
+        needs:
+          description: |-
+            Needs are the apps it needs running (a program's, a hook's or a
+            stream's): their app templates are installed with it while those apps
+            aren't installed.
+          items:
+            type: string
+          type: array
         params:
           items:
             $ref: '#/components/schemas/Param'
@@ -4043,6 +4114,14 @@ components:
             version), for me to read, and Changes what changed in it. Hash is its
             content's (Hash): what tells whether it changed since it was installed.
           type: string
+        withApps:
+          description: |-
+            WithApps are the apps it needs that aren't installed and that a
+            template is: installing it installs them too (untrusted, as apps add
+            would).
+          items:
+            type: string
+          type: array
         withStream:
           $ref: '#/components/schemas/TemplateStream'
           description: |-
