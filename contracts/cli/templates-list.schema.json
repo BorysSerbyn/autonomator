@@ -115,7 +115,7 @@
           "type": "string"
         },
         "type": "array",
-        "description": "Needs are the apps it needs running (a program's, a hook's or a\nstream's): their app templates are installed with it while those apps\naren't installed."
+        "description": "Needs are the apps it needs running or holds closed (a program's, a\nhook's or a stream's): their app templates are installed with it while\nthose apps aren't installed."
       },
       "version": {
         "type": "string",

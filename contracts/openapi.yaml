@@ -596,13 +596,10 @@ components:
       description: ExternalAppOpenOutput is `apps open --json`.
       properties:
         app:
+          description: 'App is the app now running: it was, or its start script opened it (else the command fails).'
           type: string
-        running:
-          description: 'Running is true: it was running, or its start script opened it (else the command fails).'
-          type: boolean
       required:
         - app
-        - running
       type: object
     ExternalAppScript:
       additionalProperties: false
@@ -4092,9 +4089,9 @@ components:
           type: string
         needs:
           description: |-
-            Needs are the apps it needs running (a program's, a hook's or a
-            stream's): their app templates are installed with it while those apps
-            aren't installed.
+            Needs are the apps it needs running or holds closed (a program's, a
+            hook's or a stream's): their app templates are installed with it while
+            those apps aren't installed.
           items:
             type: string
           type: array
