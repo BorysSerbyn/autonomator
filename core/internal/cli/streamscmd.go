@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -117,13 +116,13 @@ func newStreamsListCmd() *cobra.Command {
 				return nil
 			}
 			tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-			fmt.Fprintln(tw, "NAME\tMODE\tENABLED\tTRUSTED\tHOOKS\tERROR")
+			fmt.Fprintln(tw, "NAME\tMODE\tENABLED\tTRUSTED\tHOOKS\tSTATE")
 			for _, w := range rows {
 				hooksText := strings.Join(w.Hooks, ", ")
 				if hooksText == "" {
 					hooksText = "-"
 				}
-				fmt.Fprintf(tw, "%s\t%s\t%v\t%v\t%s\t%s\n", rowName(w.Name, w.RemoteState), w.Mode, w.Enabled, w.Trusted, hooksText, oneLine(cmp.Or(w.Held, w.Error), 50))
+				fmt.Fprintf(tw, "%s\t%s\t%v\t%v\t%s\t%s\n", rowName(w.Name, w.RemoteState), w.Mode, w.Enabled, w.Trusted, hooksText, oneLine(streamState(w), 50))
 			}
 			return tw.Flush()
 		}),
@@ -349,4 +348,14 @@ func newStreamsPauseCmd(resume bool) *cobra.Command {
 	}
 	jsonFlag(cmd.Flags(), StreamChange{})
 	return cmd
+}
+
+func streamState(w StreamInfo) string {
+	switch {
+	case w.Held != "":
+		return "stopped: " + w.Held
+	case w.Error != "":
+		return "error: " + w.Error
+	}
+	return "-"
 }

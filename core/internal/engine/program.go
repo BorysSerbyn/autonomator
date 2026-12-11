@@ -57,6 +57,9 @@ func (a *App) AddProgram(name, from string, replace bool) (programs.Program, err
 	if err := a.secretNameFree(name, programStore.Noun, parsed.Secrets); err != nil {
 		return programs.Program{}, err
 	}
+	if _, _, err := routineOf(&program{p: parsed}).appsOf(a); err != nil {
+		return programs.Program{}, err
+	}
 	return add(a, programStore, programs.In(a.Layout.Programs()), name, from, replace, parsed.Settings())
 }
 func (p *program) secrets() []programs.Secret { return p.p.Secrets }
@@ -144,7 +147,7 @@ func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, e
 	}
 	inv := programs.Invocation{
 		Executable: p.p.Executable, Args: args, Dir: rc.cfg.WorkFolder,
-		Env: programs.Environment(home, vars), Log: rc.log,
+		Env: programs.Environment(home, vars), Log: rc.log, Inherit: rc.inherit,
 	}
 	if len(rc.events) > 0 {
 		f, err := eventFile(rc.events[len(rc.events)-1])

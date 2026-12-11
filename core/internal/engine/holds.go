@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -14,7 +15,7 @@ import (
 
 var turnPoll = 500 * time.Millisecond
 
-type turnStep func() (release func(), err error)
+type turnStep func() (release func(), inherit *os.File, err error)
 
 type waitError struct{ reason string }
 
@@ -62,11 +63,11 @@ func guardWhenFree(ctx context.Context, h apps.Holds) (func(), error) {
 }
 
 func useStep(ctx context.Context, a *App, name string) turnStep {
-	return func() (func(), error) {
+	return func() (func(), *os.File, error) {
 		h := apps.HoldsOf(a.Layout.Locks(), name)
 		unguard, err := guardOrWait(h)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		defer unguard()
 		if by := a.reopenUnheld(ctx, name); len(by) > 0 {
@@ -74,26 +75,29 @@ func useStep(ctx context.Context, a *App, name string) turnStep {
 			if len(by) > 1 {
 				verb = "hold"
 			}
-			return nil, waitError{fmt.Sprintf("waiting for %s: %s %s it closed", name, strings.Join(by, ", "), verb)}
+			return nil, nil, waitError{fmt.Sprintf("waiting for %s: %s %s it closed", name, strings.Join(by, ", "), verb)}
 		}
-		return h.Use()
+		f, release, err := h.Use()
+		return release, f, err
 	}
 }
 
 func holdStep(a *App, name, by string) turnStep {
-	return func() (func(), error) {
+	return func() (func(), *os.File, error) {
 		h := apps.HoldsOf(a.Layout.Locks(), name)
 		unguard, err := guardOrWait(h)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		defer unguard()
-		free, err := h.Hold(by)
-		if errors.Is(err, apps.ErrInUse) {
-			return nil, waitError{"waiting for " + name + ": " + err.Error()}
-		}
-		if err != nil {
-			return nil, err
+		f, free, err := h.Hold(by)
+		switch {
+		case errors.Is(err, apps.ErrInUse):
+			return nil, nil, waitError{"waiting for " + name + ": " + err.Error()}
+		case errors.Is(err, filelock.ErrHeld):
+			return nil, nil, waitError{}
+		case err != nil:
+			return nil, nil, err
 		}
 		return func() {
 			unguard, err := h.Guard(true)
@@ -104,7 +108,7 @@ func holdStep(a *App, name, by string) turnStep {
 			}
 			defer unguard()
 			a.reopenUnheld(context.Background(), name)
-		}, nil
+		}, f, nil
 	}
 }
 
@@ -156,7 +160,7 @@ func (a *App) closeExternalApp(ctx context.Context, name string) error {
 		return err
 	}
 	defer unguard()
-	d, err := a.FindExternalApp(name)
+	d, err := a.installedApp(name, "it holds the app "+name+" closed")
 	if err != nil {
 		return err
 	}
@@ -199,7 +203,7 @@ func (a *App) openUnlessHeld(ctx context.Context, h apps.Holds, name string, ung
 		unguard()
 		return fmt.Errorf("%s is %w by %s: it opens again when they're done", name, errHeldClosed, strings.Join(by, ", "))
 	}
-	release, err := h.Use()
+	_, release, err := h.Use()
 	unguard()
 	if err != nil {
 		return err

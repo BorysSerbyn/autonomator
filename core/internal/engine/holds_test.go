@@ -216,11 +216,11 @@ func TestADeadHoldersAppIsReopenedOnceNoHolderLives(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dead, err := h.Hold("crashed")
+	_, dead, err := h.Hold("crashed")
 	if err != nil {
 		t.Fatal(err)
 	}
-	live, err := h.Hold("live")
+	_, live, err := h.Hold("live")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,5 +241,38 @@ func TestADeadHoldersAppIsReopenedOnceNoHolderLives(t *testing.T) {
 	recoverHolds(context.Background(), a)
 	if starts(p.starts) != 1 || len(apps.ClosedApps(a.Layout.Locks())) != 0 {
 		t.Fatalf("not reopened once the last holder was gone: %d starts", starts(p.starts))
+	}
+}
+
+func TestWhatAHoldIsTrustedWith(t *testing.T) {
+	a := testApp(t)
+	photosApp(t, a)
+	src := t.TempDir()
+	writeExe(t, src, "prog", "true\n")
+	desc := filepath.Join(src, programs.DescriptionFile)
+	add := func(file string) error {
+		t.Helper()
+		if err := os.WriteFile(desc, []byte("executable: ./prog\nwrites: false\n"+file), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, err := a.AddProgram("backup", desc, false)
+		return err
+	}
+	if err := add("needs: [photos]\nholds: [photos]\n"); err == nil || !strings.Contains(err.Error(), "both needs and holds photos") {
+		t.Fatalf("added a program that needs and holds one app: %v", err)
+	}
+	if err := add("holds: [photos, albums]\n"); err != nil {
+		t.Fatal(err)
+	}
+	x, err := a.Find("backup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := a.ReviewTrust(x)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h := r.Out.Holds; len(h) != 2 || h[0].Name != "photos" || !h[0].Running || h[1].Problem != "it isn't installed" || !strings.Contains(h[1].Fix, "apps add albums") {
+		t.Fatalf("the first review doesn't show what it holds: %+v", h)
 	}
 }

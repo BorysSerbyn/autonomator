@@ -3,9 +3,13 @@ package programs
 import (
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
+
+	"golang.org/x/sys/windows"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
@@ -53,4 +57,15 @@ func command(exe string, args []string) (string, []string) {
 		return "powershell.exe", append([]string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", exe}, args...)
 	}
 	return exe, args
+}
+
+func inherit(cmd *exec.Cmd, files []*os.File) error {
+	for _, f := range files {
+		h := windows.Handle(f.Fd())
+		if err := windows.SetHandleInformation(h, windows.HANDLE_FLAG_INHERIT, windows.HANDLE_FLAG_INHERIT); err != nil {
+			return err
+		}
+		cmd.SysProcAttr.AdditionalInheritedHandles = append(cmd.SysProcAttr.AdditionalInheritedHandles, syscall.Handle(h))
+	}
+	return nil
 }

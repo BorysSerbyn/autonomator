@@ -117,6 +117,7 @@ type AppDependencyView struct {
 	Name    string `json:"name"`
 	Running bool   `json:"running"`
 	Problem string `json:"problem,omitempty" desc:"Problem is what keeps it from being opened: not installed, not trusted."`
+	Fix     string `json:"fix,omitempty" desc:"Fix is the command that fixes Problem, when there is one."`
 }
 
 func (a *App) appDependencyViews(names []string) []AppDependencyView {
@@ -124,13 +125,9 @@ func (a *App) appDependencyViews(names []string) []AppDependencyView {
 	for _, name := range names {
 		d, state, why := a.appState(name)
 		v := AppDependencyView{Name: name, Running: state != appMissing && state != appBroken && a.Processes.Running(d.Process)}
-		switch {
-		case state == appMissing:
-			v.Problem = "it isn't installed"
-		case state == appBroken:
-			v.Problem = "it doesn't load: " + why
-		case state == appUntrusted && !v.Running:
-			v.Problem = "it isn't trusted (" + why + ")"
+		if state != appReady && (state != appUntrusted || !v.Running) {
+			p := appProblem("", name, state, why)
+			v.Problem, v.Fix = appStateText(state, why), p.Fix
 		}
 		out = append(out, v)
 	}

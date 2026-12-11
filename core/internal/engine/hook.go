@@ -170,6 +170,7 @@ type runContext struct {
 	id           string
 	note         func(func(*runstatus.Run))
 	trustCommand string
+	inherit      []*os.File
 }
 
 type RunResult struct {
@@ -271,6 +272,9 @@ func (a *App) AddHook(name, from string, replace bool) (hooks.Hook, error) {
 		if err := a.secretNameFree(name, hookStore.Noun, parsed.Program.Secrets); err != nil {
 			return hooks.Hook{}, err
 		}
+	}
+	if _, _, err := hookOf(parsed, nil).appsOf(a); err != nil {
+		return hooks.Hook{}, err
 	}
 	return add(a, hookStore, hooks.In(a.Layout.Hooks()), name, from, replace, parsed.Settings())
 }

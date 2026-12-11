@@ -88,7 +88,7 @@ func (a *App) Run(ctx context.Context, x *Hook, o RunOptions) (*RunResult, error
 		ctx, endWatch = watchStop(ctx, a.Layout.StopRequest(x.Name()), since)
 		defer endWatch()
 	}
-	release, err := takeTurn(ctx, a, x, !cfg.Queued, o.DryRun, func(reason string) {
+	release, inherit, err := takeTurn(ctx, a, x, !cfg.Queued, o.DryRun, func(reason string) {
 		if r.queuedAt == nil {
 			r.queuedAt = &called
 		}
@@ -135,7 +135,7 @@ func (a *App) Run(ctx context.Context, x *Hook, o RunOptions) (*RunResult, error
 	runCtx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	res, err := carryOut(runCtx, a, x, runContext{
-		occ: occ, started: started, dryRun: o.DryRun, log: o.Log, cfg: cfg, id: id,
+		occ: occ, started: started, dryRun: o.DryRun, log: o.Log, cfg: cfg, id: id, inherit: inherit,
 		note: func(change func(*runstatus.Run)) {
 			change(&r.live)
 			r.record(running)

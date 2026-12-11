@@ -23,8 +23,7 @@ func TestLock(t *testing.T) {
 	again()
 }
 
-func TestSharedLocks(t *testing.T) {
-	take := map[bool]func(string, bool) (func(), error){false: Lock, true: Shared}
+func TestTakenLocks(t *testing.T) {
 	for _, c := range []struct {
 		first, second bool
 		held          bool
@@ -34,17 +33,17 @@ func TestSharedLocks(t *testing.T) {
 		{first: false, second: true, held: true},
 	} {
 		path := filepath.Join(t.TempDir(), "x.lock")
-		unlock, err := take[c.first](path, false)
+		f, err := Take(path, c.first)
 		if err != nil {
 			t.Fatal(err)
 		}
-		second, err := take[c.second](path, false)
+		second, err := Take(path, c.second)
 		if held := errors.Is(err, ErrHeld); held != c.held {
 			t.Errorf("shared %v, then shared %v: held %v, want %v (%v)", c.first, c.second, held, c.held, err)
 		}
 		if err == nil {
-			second()
+			Drop(second)
 		}
-		unlock()
+		Drop(f)
 	}
 }
