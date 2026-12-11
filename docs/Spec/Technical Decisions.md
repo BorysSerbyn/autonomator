@@ -1135,7 +1135,7 @@ Deliberate choices:
 - `mcp` imports `pluginapi` for `ServerSpec` rather than a copy of it: a second type would be converted at every connect, field by field
 - A trial's JSON is `plugins.Trial` and `plugins.Tool` themselves: the contract generator names `plugins` types `Plugin<Name>` (descriptions too), so the contracts keep `PluginTrial` and `PluginTool` without a copy in the CLI
 - Copying a symlink on install is in `plugins` (`copylink`), with the install it's for
-- How apps are found and opened is a value on the set (`plugins.Apps`: running, open, start wait), the real ones filled in by `New`: tests set their own on their app, with no global state
+- How an app's process is looked for is a value on the engine's `App` (`App.Processes`: running, start wait), the real one filled in by `Load`: tests set their own on their app, with no global state. Opening an app is the engine's, given to the set as `OpenApps` for connects
 - Removing a server forgets its credentials through a function the engine passes (`App.Forget`): sign-ins are `signin`'s, which imports `plugins`
 
 ### Rejected
@@ -1595,3 +1595,17 @@ Moving the CLI's logic into the engine grew the engine by more than it shrank th
 ### Rejected
 - **Asking the routines group whether a name is a program** (`App.Find`): a broken program isn't found, so `routines update` would treat it as a prompt; `App.IsProgram` asks the folder, as before
 - **Failing `make coupling` on a cycle**: it's guidance, and a gate pushes toward the lazy fix
+
+## Decision: apps are an installation kind that plugins, programs, hooks and streams name
+An app something depends on (iMCP, Apple Mail, a daemon, a service) is installed once, as `apps/<name>/`: its `app.yaml` (process, start, stop) and its two scripts, with its own approval (`trust.ExternalApp`). Plugins (`pluginapi.Plugin.Needs`), programs, program hooks and streams (`needs`) only name it. The start script is the one way an app is opened, by the keeper, by a run and by `apps open`, so the engine has no per-OS opener: what opens an app on an OS is the script's, and the guide gives one for each. `stop` is required now, though nothing runs it yet, so an app has one shape when holding an app closed arrives. `pluginapi.App` and `Plugin.Apps` are removed outright: the only other app built on the engine changes with its next pin, and two app models would live on otherwise. The apps built-in plugins need install themselves, trusted, from the build's own templates: the plugin's compiled code already runs unreviewed, and before this the engine opened the app's path with no approval at all. Opening is one function around a run (`useApps`), so holds come in one place; needing runs take no lock yet, and holds will add a shared one there.
+
+### Rejected
+- **Apps declared per declarer** (each plugin, program or stream with its path, process and scripts): the same facts repeated, a typo makes a second app, a script would be reviewed with each declarer, and plugins would carry per-OS shell text
+- **Apps defined by plugins**: programs and streams couldn't name one, and an app two plugins need would be two
+- **An app inside a program's folder**: other programs couldn't share it
+- **Apps in the config file**: they run code, which wants a review the config doesn't have
+- **Keeping `path` and the per-OS opener beside the start script**: two ways to open an app, and a rule for which wins
+- **Keeping `pluginapi.App` as deprecated**: two app models to keep working
+- **Installing built-in plugins' apps untrusted**: every iMCP user would have a new step after updating, for code that was already the build's
+- **Locking needing runs now**: nothing waits on the lock until holds exist; it comes with them
+

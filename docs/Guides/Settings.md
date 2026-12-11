@@ -24,7 +24,7 @@ autono settings reset llm.backend         # back to the default
 | `notifications.max-kept` | `200` | How many of the app's notifications are kept, the newest (at least 50); ones waiting for you to acknowledge them are kept besides |
 | `notifications.retention-days` | `30` | How long the app's notifications are kept; ones waiting for you to acknowledge them are kept until you do |
 | `runs.failure-notifications` | `true` | The app's own notification when a routine, hook or stream turns red |
-| `plugins.open-apps` | `true` | Keep open the apps plugins need (iMCP, say): the scheduler opens one in the background while a routine or hook that's on uses it. Off, setup says when one isn't running |
+| `apps.keep-open` | `true` | Keep open the apps that routines, hooks and streams need (iMCP, say): the scheduler runs an app's start script while one that's on needs it and it isn't running. Off, setup says when one isn't running; a run still opens what it needs first. `plugins.open-apps` was its name |
 | `memories.max-chars` | `4000` | How much each memories file may hold |
 | `update.auto` | `true` | Install new releases by themselves, as soon as no routine or hook is running (also the switch in **Updates**); see [[Guides/Getting started#Update\|Update]] |
 | `update.source-dir` | | The checkout `update` builds from when no release has a download for this machine (empty: the one this build came from) |

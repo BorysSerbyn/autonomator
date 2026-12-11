@@ -31,5 +31,18 @@ On Linux, a start script detaches what it opens so it outlives the script (`sets
 
 `%{command} apps list` and `%{command} apps show <name>` say whether each is running and trusted. An app's name is shared with routines, hooks and streams: no two of them have the same name.
 
+## Naming the apps something needs
+A program, a program hook or a stream lists them in its file:
+```yaml
+executable: ./export
+writes: true
+needs: [photos]
+```
+A plugin compiled into the app lists them in Go, each optionally with the tools that need it (connecting to the plugin then doesn't open it; only routines and hooks that allow one of those tools need it):
+```go
+p.Needs = []pluginapi.AppDependency{{App: "imcp"}, {App: "mail", Tools: []string{"mail_messages_search"}}}
+```
+A run opens the apps it needs first, with their start scripts, and waits up to 20 seconds for each process; while something that's on needs an app, the scheduler keeps it open (`apps.keep-open`). `%{command} apps open <name>` opens one now. A hook whose stream needs an app that isn't running hears nothing until it is. An app something needs can't be deleted; `%{command} apps show <name>` says what needs it. Nothing stops the person quitting an app by hand: the scheduler opens it again within five minutes.
+
 ## Sharing it as a template
-A folder in the app's templates, `templates/<tags>/<name>/`: `app.yaml`, its two scripts, and `template.yaml` with `description`, `platforms` (`macos`, `linux`, `windows`; scripts are usually for one OS) and `params` (each `{{name}}` in `app.yaml` is filled in at install). Its scripts are copied, never built. `%{command} templates install <tags>/<name>` adds it as `apps add` would
+A folder in the app's templates, `templates/<tags>/<name>/`: `app.yaml`, its two scripts, and `template.yaml` with `description`, `platforms` (`macos`, `linux`, `windows`; scripts are usually for one OS) and `params` (each `{{name}}` in `app.yaml` is filled in at install). Its scripts are copied, never built. `%{command} templates install <tags>/<name>` adds it as `apps add` would. A program, hook or stream template that `needs` an app brings its template along, installed with it while the app isn't installed

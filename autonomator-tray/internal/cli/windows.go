@@ -172,12 +172,12 @@ type TrustOutput struct {
 }
 
 type PermissionNeed struct {
-	Permission  string             `json:"permission"`
-	Label       string             `json:"label"`
-	State       string             `json:"state"`
+	Permission  string   `json:"permission"`
+	Label       string   `json:"label"`
+	State       string   `json:"state"`
 	By          []Source `json:"by"`
-	Where       string             `json:"where,omitempty"`
-	SettingsURL string             `json:"settingsUrl,omitempty"`
+	Where       string   `json:"where,omitempty"`
+	SettingsURL string   `json:"settingsUrl,omitempty"`
 }
 
 type Source struct {
