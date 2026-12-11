@@ -231,15 +231,15 @@ func In(store string) programs.Folder[Hook] {
 			return filepath.Join(dir, DescriptionFile)
 		},
 		Broken: func(dir string) string { return dir },
-		Check: func(name, from string, raw []byte) (string, string, error) {
+		Check: func(name, from string, raw []byte) (string, []string, error) {
 			h, err := Parse(name, from, string(raw))
 			if err == nil {
 				err = RequireOutcome(h)
 			}
 			if err != nil || h.Program == nil {
-				return PromptFile, "", err
+				return PromptFile, nil, err
 			}
-			return DescriptionFile, programs.ExecutableBeside(from, h.Source), nil
+			return DescriptionFile, []string{programs.ExecutableBeside(from, h.Source)}, nil
 		}}
 }
 

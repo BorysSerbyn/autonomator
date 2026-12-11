@@ -183,9 +183,9 @@ func Parse(name, source string) (Stream, error) {
 func In(store string) programs.Folder[Stream] {
 	return programs.Folder[Stream]{Dir: store, Noun: "stream", Create: "add", Read: load,
 		File: descriptionFile,
-		Check: func(name, from string, raw []byte) (string, string, error) {
+		Check: func(name, from string, raw []byte) (string, []string, error) {
 			w, err := Parse(name, string(raw))
-			return DescriptionFile, programs.ExecutableBeside(from, w.Source), err
+			return DescriptionFile, []string{programs.ExecutableBeside(from, w.Source)}, err
 		}}
 }
 

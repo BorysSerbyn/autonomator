@@ -12,7 +12,7 @@ import (
 type Folder[T any] struct {
 	Dir, Noun, Create string
 	Read              func(dir string) (T, error)
-	Check             func(name, from string, raw []byte) (file, exe string, err error)
+	Check             func(name, from string, raw []byte) (file string, exes []string, err error)
 	File, Broken      func(dir string) string
 }
 
@@ -68,7 +68,7 @@ func (f Folder[T]) Add(name, from string, replace bool) (T, error) {
 	if err != nil {
 		return none, err
 	}
-	file, exe, err := f.Check(name, from, raw)
+	file, exes, err := f.Check(name, from, raw)
 	if err != nil {
 		return none, err
 	}
@@ -78,7 +78,7 @@ func (f Folder[T]) Add(name, from string, replace bool) (T, error) {
 	case !exists && replace:
 		return none, fmt.Errorf("no %s %q to update; %s it instead", f.Noun, name, f.Create)
 	}
-	if err := install(f.Dir, name, file, raw, exe, replace); err != nil {
+	if err := install(f.Dir, name, file, raw, exes, replace); err != nil {
 		return none, err
 	}
 	return f.Read(filepath.Join(f.Dir, name))
@@ -92,8 +92,8 @@ func (f Folder[T]) Delete(name string) (string, error) {
 	return f.File(dir), os.RemoveAll(dir)
 }
 
-func install(store, name, file string, raw []byte, exe string, replace bool) error {
-	if exe != "" {
+func install(store, name, file string, raw []byte, exes []string, replace bool) error {
+	for _, exe := range exes {
 		info, err := os.Stat(exe)
 		switch {
 		case err != nil:
@@ -116,7 +116,7 @@ func install(store, name, file string, raw []byte, exe string, replace bool) err
 	if err := os.WriteFile(filepath.Join(staging, file), raw, 0o600); err != nil {
 		return err
 	}
-	if exe != "" {
+	for _, exe := range exes {
 		copied := filepath.Join(staging, filepath.Base(exe))
 		if err := copyFile(exe, copied, 0o700); err != nil {
 			return err
