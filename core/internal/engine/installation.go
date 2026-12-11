@@ -11,6 +11,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/former"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -70,6 +71,7 @@ const (
 	GroupRoutines = "routines"
 	GroupHooks    = "hooks"
 	GroupStreams  = "streams"
+	GroupApps     = "apps"
 )
 
 func hookGroup(g string) bool { return g == GroupHooks }
@@ -219,7 +221,10 @@ var (
 	streamStore = &Store{Noun: "stream", Group: GroupStreams, Kind: KindProgram, dir: Layout.Streams,
 		remove: folderRemove(streams.In), taken: "a stream named %q already exists",
 		deleted: func(_ Layout, name, _ string) string { return fmt.Sprintf("Deleted the stream %s.", name) }}
-	stores        = []*Store{programStore, llmStore, hookStore, streamStore}
+	externalAppStore = &Store{Noun: "app", Group: GroupApps, Kind: KindProgram, dir: Layout.Apps,
+		remove: folderRemove(apps.In), taken: "an app named %q already exists",
+		deleted: func(_ Layout, name, _ string) string { return fmt.Sprintf("Deleted the app %s.", name) }}
+	stores        = []*Store{programStore, llmStore, hookStore, streamStore, externalAppStore}
 	settingsOrder = []*Store{llmStore, programStore, hookStore, streamStore}
 )
 
@@ -241,6 +246,7 @@ func init() {
 		return fmt.Errorf("no hook %q (have: %s)", name, strings.Join(have, ", "))
 	}
 	streamStore.notFound = func(_ *App, name string, _ []string) error { return fmt.Errorf("no stream %q", name) }
+	externalAppStore.notFound = func(_ *App, name string, _ []string) error { return fmt.Errorf("no app %q", name) }
 }
 
 func noRoutine(a *App, name string, have []string) error {
@@ -250,6 +256,8 @@ func noRoutine(a *App, name string, have []string) error {
 			name, product.Command, name, product.Command, name)
 	case streamStore.Exists(a.Layout, name):
 		return fmt.Errorf("%s is a stream, not a routine (`%s streams show %s`)", name, product.Command, name)
+	case externalAppStore.Exists(a.Layout, name):
+		return fmt.Errorf("%s is an app, not a routine (`%s apps show %s`)", name, product.Command, name)
 	case len(have) == 0:
 		return fmt.Errorf("no routine %q: there are no routines installed", name)
 	}

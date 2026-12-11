@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -104,4 +105,18 @@ func (a *App) StreamViews(ws []streams.Stream) []StreamView {
 		out = append(out, f)
 	}
 	return out
+}
+
+type ExternalAppView struct {
+	Running   bool
+	Trusted   bool
+	Untrusted string
+}
+
+func (a *App) ExternalAppView(d apps.ExternalApp) ExternalAppView {
+	v := ExternalAppView{Running: apps.Running(d.Process)}
+	if why, _, err := a.untrusted(ExternalAppInstallation(d), "changed since you trusted it: %s"); err == nil {
+		v.Trusted, v.Untrusted = why == "", why
+	}
+	return v
 }

@@ -99,6 +99,30 @@ type Program struct {
 	Events      map[string]string `json:"events,omitempty"`
 }
 
+type ExternalApp struct {
+	Process     string `json:"process"`
+	Start       string `json:"start"`
+	Stop        string `json:"stop"`
+	Description string `json:"description"`
+}
+
+func (d ExternalApp) changes(old ExternalApp) []string {
+	var out []string
+	if d.Process != old.Process {
+		out = append(out, fmt.Sprintf("changes its process from %s to %s", old.Process, d.Process))
+	}
+	if d.Start != old.Start {
+		out = append(out, "has another start script")
+	}
+	if d.Stop != old.Stop {
+		out = append(out, "has another stop script")
+	}
+	if len(out) == 0 && d.Description != old.Description {
+		out = append(out, describedAnew)
+	}
+	return out
+}
+
 type Trigger struct {
 	Stream  string `json:"stream"`
 	Watcher string `json:"watcher" desc:"Watcher is Stream under its former name, for apps from before streams."`
@@ -147,12 +171,13 @@ func orEvery(t string) string {
 }
 
 type Approval struct {
-	Surface     *Surface `json:"surface,omitempty"`
-	Program     *Program `json:"program,omitempty"`
-	Trigger     *Trigger `json:"trigger,omitempty"`
-	Stream      *Program `json:"stream,omitempty"`
-	Watcher     *Program `json:"watcher,omitempty" desc:"Watcher is Stream under its former name: written with it, so a\nversion from before streams still finds it trusted."`
-	Permissions []string `json:"permissions"`
+	Surface     *Surface     `json:"surface,omitempty"`
+	Program     *Program     `json:"program,omitempty"`
+	Trigger     *Trigger     `json:"trigger,omitempty"`
+	Stream      *Program     `json:"stream,omitempty"`
+	Watcher     *Program     `json:"watcher,omitempty" desc:"Watcher is Stream under its former name: written with it, so a\nversion from before streams still finds it trusted."`
+	ExternalApp *ExternalApp `json:"externalApp,omitempty"`
+	Permissions []string     `json:"permissions"`
 }
 
 func (a Approval) Normalized() Approval {
@@ -239,9 +264,11 @@ const describedAnew = "changes its description file"
 
 func (a Approval) actionChanges(old Approval) []string {
 	switch {
+	case a.ExternalApp != nil && old.ExternalApp != nil:
+		return a.ExternalApp.changes(*old.ExternalApp)
 	case a.Stream != nil && old.Stream != nil:
 		return a.Stream.changes(*old.Stream)
-	case a.Stream != nil || old.Stream != nil:
+	case a.Stream != nil || old.Stream != nil || a.ExternalApp != nil || old.ExternalApp != nil:
 		return []string{"is something else now"}
 	case a.Program != nil && old.Program == nil:
 		return []string{"is a program now, not an LLM routine"}
