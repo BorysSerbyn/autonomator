@@ -17,11 +17,12 @@ components:
       description: Added is one thing installing a template added.
       properties:
         kind:
-          description: Kind is program, hook or stream.
+          description: Kind is program, hook, stream or app.
           enum:
             - program
             - hook
             - stream
+            - app
           type: string
         name:
           type: string
@@ -468,6 +469,130 @@ components:
       required:
         - exitCode
         - dryRun
+      type: object
+    ExternalAppChange:
+      additionalProperties: false
+      description: ExternalAppChange is the output of `apps add/update/delete --json`.
+      properties:
+        app:
+          type: string
+        path:
+          type: string
+      required:
+        - app
+        - path
+      type: object
+    ExternalAppDetail:
+      additionalProperties: false
+      description: 'ExternalAppDetail is `apps show --json`: an app with its app.yaml''s source.'
+      properties:
+        description:
+          type: string
+        name:
+          type: string
+        path:
+          description: Path is its app.yaml in the app's folders.
+          type: string
+        process:
+          description: 'Process is the name of its process, as the OS lists it: how it''s known to be running.'
+          type: string
+        running:
+          type: boolean
+        source:
+          description: Source is its app.yaml as written.
+          type: string
+        start:
+          description: Start and Stop are the app's copies of the scripts that open and quit it.
+          type: string
+        stop:
+          type: string
+        trusted:
+          type: boolean
+        untrusted:
+          type: string
+      required:
+        - name
+        - path
+        - process
+        - start
+        - stop
+        - running
+        - trusted
+        - source
+      type: object
+    ExternalAppInfo:
+      additionalProperties: false
+      description: ExternalAppInfo is one row of `apps list --json`.
+      properties:
+        description:
+          type: string
+        name:
+          type: string
+        path:
+          description: Path is its app.yaml in the app's folders.
+          type: string
+        process:
+          description: 'Process is the name of its process, as the OS lists it: how it''s known to be running.'
+          type: string
+        running:
+          type: boolean
+        start:
+          description: Start and Stop are the app's copies of the scripts that open and quit it.
+          type: string
+        stop:
+          type: string
+        trusted:
+          type: boolean
+        untrusted:
+          type: string
+      required:
+        - name
+        - path
+        - process
+        - start
+        - stop
+        - running
+        - trusted
+      type: object
+    ExternalAppScript:
+      additionalProperties: false
+      description: ExternalAppScript is an app's start or stop script, by its checksum.
+      properties:
+        checksum:
+          description: Checksum is its SHA-256 (trust is keyed to it).
+          type: string
+        path:
+          type: string
+      required:
+        - path
+        - checksum
+      type: object
+    ExternalAppTrustOutput:
+      additionalProperties: false
+      description: ExternalAppTrustOutput is `apps trust --json`.
+      properties:
+        app:
+          type: string
+        changes:
+          description: Changes since it was last trusted (empty for a first trust).
+          items:
+            type: string
+          type: array
+        process:
+          type: string
+        start:
+          $ref: '#/components/schemas/ExternalAppScript'
+        stop:
+          $ref: '#/components/schemas/ExternalAppScript'
+        trusted:
+          type: boolean
+      required:
+        - app
+        - process
+        - start
+        - stop
+        - changes
+        - trusted
       type: object
     Finding:
       additionalProperties: false
@@ -971,12 +1096,13 @@ components:
             $ref: '#/components/schemas/Added'
           type: array
         kind:
-          description: 'Kind is what it installed: a routine, a program, a hook or a stream.'
+          description: 'Kind is what it installed: a routine, a program, a hook, a stream or an app.'
           enum:
             - routine
             - program
             - hook
             - stream
+            - app
           type: string
         path:
           type: string
@@ -1414,6 +1540,7 @@ components:
             - program
             - hook
             - stream
+            - app
           type: string
         name:
           type: string
@@ -3870,12 +3997,13 @@ components:
         kind:
           description: |-
             Kind is what installing it adds: a routine (an LLM routine), a
-            program, a hook or a stream.
+            program, a hook, a stream or an app.
           enum:
             - routine
             - program
             - hook
             - stream
+            - app
           type: string
         name:
           type: string
@@ -3986,6 +4114,7 @@ components:
             - program
             - hook
             - stream
+            - app
           type: string
         name:
           description: Name is what it's installed as, Kind what it is.

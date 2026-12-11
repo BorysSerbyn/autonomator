@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "apps-trust.schema.json",
+  "properties": {
+    "app": {
+      "type": "string"
+    },
+    "process": {
+      "type": "string"
+    },
+    "start": {
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "checksum": {
+          "type": "string",
+          "description": "Checksum is its SHA-256 (trust is keyed to it)."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "path",
+        "checksum"
+      ]
+    },
+    "stop": {
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "checksum": {
+          "type": "string",
+          "description": "Checksum is its SHA-256 (trust is keyed to it)."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "path",
+        "checksum"
+      ]
+    },
+    "changes": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "description": "Changes since it was last trusted (empty for a first trust)."
+    },
+    "trusted": {
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "app",
+    "process",
+    "start",
+    "stop",
+    "changes",
+    "trusted"
+  ],
+  "title": "autono apps trust --json",
+  "description": "ExternalAppTrustOutput is `apps trust --json`."
+}

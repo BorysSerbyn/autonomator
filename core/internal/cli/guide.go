@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -26,7 +27,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-//go:embed guide/routines.md guide/plugins.md guide/programs.md guide/hooks.md guide/new-notes.prompt guide/testdata/notes-server/main.go guide/testdata/notes-server/plugin.yaml
+//go:embed guide/routines.md guide/plugins.md guide/programs.md guide/hooks.md guide/apps.md guide/new-notes.prompt guide/testdata/notes-server/main.go guide/testdata/notes-server/plugin.yaml
 var guideFiles embed.FS
 
 type guideTopic struct {
@@ -38,6 +39,7 @@ var guideTopics = []guideTopic{
 	{Name: "plugins", Summary: "Giving routines new tools: adding an MCP server, or writing one and installing it as a plugin folder", file: "plugins.md"},
 	{Name: "programs", Summary: "Writing a program: a routine that runs an executable rather than a prompt, and its program.yaml", file: "programs.md"},
 	{Name: "hooks", Summary: "Writing a hook (a prompt or program run on events) and a stream (what prints the events), and the event format", file: "hooks.md"},
+	{Name: "apps", Summary: "Adding an app (software outside " + product.Command + " that installations depend on): its app.yaml and its start and stop scripts", file: "apps.md"},
 }
 
 type GuideOutput struct {
@@ -75,7 +77,7 @@ func newGuideCmd() *cobra.Command {
 		Use:   "guide [<topic>]",
 		Short: "How to write a routine and how to add a plugin, for people and agents",
 		Long: "Without a topic, lists the topics; with one, prints it. Read `guide routines` before writing a " +
-			"routine, `guide plugins` before adding an MCP server, `guide programs` before writing a program and `guide hooks` " +
+			"routine, `guide plugins` before adding an MCP server, `guide programs` before writing a program, `guide apps` before adding an app and `guide hooks` " +
 			"before writing a hook or a stream. Topics:" + list.String(),
 		Example:     "  " + product.Command + " guide routines",
 		Annotations: readOnly(),
@@ -267,6 +269,8 @@ func (s guideSources) table(id string) (GuideTable, error) {
 		return fieldsTable(id, hooks.PromptKeys), nil
 	case "streamFields":
 		return fieldsTable(id, streams.Fields), nil
+	case "appFields":
+		return fieldsTable(id, apps.Fields), nil
 	case "hookSettings":
 		return hookSettingsTable(), nil
 	case "permissions":

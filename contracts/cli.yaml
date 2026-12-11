@@ -5,6 +5,68 @@ globalFlags:
     type: string
     usage: 'config file (default: per-user config dir)'
 commands:
+  - command: apps add
+    usage: autono apps add <app> [flags]
+    summary: Add an app from its app.yaml (its start and stop scripts beside it); its scripts run once trusted
+    example: autono apps add photos --from ./photos/app.yaml
+    flags:
+      - name: --from
+        type: string
+        usage: the app's description file, with its start and stop scripts beside it
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/apps-add.schema.json
+  - command: apps delete
+    usage: autono apps delete <app> [flags]
+    summary: 'Delete an app: its copy and trust'
+    flags:
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/apps-delete.schema.json
+  - command: apps list
+    usage: autono apps list [flags]
+    summary: 'List apps: their process, whether it''s running, and trust'
+    flags:
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/apps-list.schema.json
+  - command: apps show
+    usage: autono apps show <app> [flags]
+    summary: 'Show an app: its app.yaml, whether it''s running, and trust'
+    flags:
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/apps-show.schema.json
+  - command: apps trust
+    usage: autono apps trust <app> [flags]
+    summary: Review an app's process and scripts, and trust its scripts to run
+    flags:
+      - name: --check
+        type: bool
+        usage: only show what it runs and what changed; trust nothing
+      - name: --json
+        type: bool
+        usage: machine-readable output
+      - name: --yes
+        type: bool
+        usage: don't ask (after reviewing it)
+    jsonOutput: cli/apps-trust.schema.json
+  - command: apps update
+    usage: autono apps update <app> [flags]
+    summary: Replace an app's copy from its app.yaml; a changed one needs trusting again
+    example: autono apps add photos --from ./photos/app.yaml
+    flags:
+      - name: --from
+        type: string
+        usage: the app's description file, with its start and stop scripts beside it
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/apps-update.schema.json
   - command: auth login
     usage: autono auth login <server|api|claude-code|program|hook|stream> [flags]
     summary: 'Sign in to a server (browser for remote servers; paste credentials for local ones; `api` stores the model API''s key: Anthropic''s, or an OpenAI-compatible server''s, optional; `claude-code` stores a `claude setup-token` token, optional; a program''s, hook''s or stream''s name stores its secrets; codex keeps its own sign-in: `codex login`)'

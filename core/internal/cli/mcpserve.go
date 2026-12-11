@@ -46,6 +46,9 @@ func mcpOverrides() map[string]mcpOverride {
 		"streams add":    {exclude: "adding a stream is mine: it runs code, added from its file's path in a terminal"},
 		"streams update": {exclude: "changing a stream is mine, from a terminal"},
 		"streams trust":  {exclude: "trusting a stream is my decision, after reviewing what it runs"},
+		"apps add":       {exclude: "adding an app is mine: its scripts run code, added from its file's path in a terminal"},
+		"apps update":    {exclude: "changing an app is mine, from a terminal"},
+		"apps trust":     {exclude: "trusting an app is my decision, after reviewing the scripts it runs"},
 		"templates override": {exclude: "overriding replaces my routines', hooks' and streams' files (and code) and keeps " +
 			"their trust: it's mine, in the app's window or a terminal"},
 		"uninstall":        {exclude: "removing the app (and this server with it) is mine, from a terminal"},

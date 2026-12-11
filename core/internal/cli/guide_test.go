@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
@@ -43,6 +44,9 @@ func TestGuide(t *testing.T) {
 		for _, f := range fields {
 			documented["hooks"] = append(documented["hooks"], "`"+f.Name+"` (")
 		}
+	}
+	for _, f := range apps.Fields {
+		documented["apps"] = append(documented["apps"], "`"+f.Name+"` (")
 	}
 	for _, f := range settings.HookFields {
 		documented["hooks"] = append(documented["hooks"], "`"+f.Name+"` (")
@@ -92,5 +96,8 @@ func TestGuideExamplesParse(t *testing.T) {
 	}
 	if p, err := hooks.Parse("triage", "triage.prompt", prompts[0]); err != nil || !p.Batch {
 		t.Errorf("the example LLM hook: %+v %v", p, err)
+	}
+	if _, err := apps.Parse("photos", blocks(read("apps.md"), "yaml")[0]); err != nil {
+		t.Errorf("the example app.yaml: %v", err)
 	}
 }

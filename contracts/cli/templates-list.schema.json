@@ -16,9 +16,10 @@
           "routine",
           "program",
           "hook",
-          "stream"
+          "stream",
+          "app"
         ],
-        "description": "Kind is what installing it adds: a routine (an LLM routine), a\nprogram, a hook or a stream."
+        "description": "Kind is what installing it adds: a routine (an LLM routine), a\nprogram, a hook, a stream or an app."
       },
       "tags": {
         "items": {
