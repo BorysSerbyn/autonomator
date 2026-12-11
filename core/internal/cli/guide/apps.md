@@ -44,5 +44,14 @@ p.Needs = []pluginapi.AppDependency{{App: "imcp"}, {App: "mail", Tools: []string
 ```
 A run opens the apps it needs first, with their start scripts, and waits up to 20 seconds for each process; while something that's on needs an app, the scheduler keeps it open (`apps.keep-open`). `%{command} apps open <name>` opens one now. A hook whose stream needs an app that isn't running hears nothing until it is. An app something needs can't be deleted; `%{command} apps show <name>` says what needs it. Nothing stops the person quitting an app by hand: the scheduler opens it again within five minutes.
 
+## Holding an app closed
+Some work needs an app quit while it runs: backing up its library, say. A program or a program hook lists those apps in its file, and a plugin in Go (`p.Holds`, with the same optional `Tools`):
+```yaml
+executable: ./backup
+writes: true
+holds: [photos]
+```
+Before the run, the first hold quits the app with its stop script and waits for its process to be gone; if it isn't, the run fails and nothing is killed. Holds of one app may overlap: after the last one, the app is opened again, if it was running before the first. Meanwhile runs that need it wait (their status says so), nothing opens it (`apps open` refuses, the scheduler waits), and streams that need it stop without an error. A hold whose run died is released, and the app reopened, by the scheduler. `%{command} apps show <name>` says what holds it. Streams can't hold an app, and nothing can both need and hold one.
+
 ## Sharing it as a template
 A folder in the app's templates, `templates/<tags>/<name>/`: `app.yaml`, its two scripts, and `template.yaml` with `description`, `platforms` (`macos`, `linux`, `windows`; scripts are usually for one OS) and `params` (each `{{name}}` in `app.yaml` is filled in at install). Its scripts are copied, never built. `%{command} templates install <tags>/<name>` adds it as `apps add` would. A program, hook or stream template that `needs` an app brings its template along, installed with it while the app isn't installed

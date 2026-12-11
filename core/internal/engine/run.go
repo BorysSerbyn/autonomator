@@ -88,11 +88,11 @@ func (a *App) Run(ctx context.Context, x *Hook, o RunOptions) (*RunResult, error
 		ctx, endWatch = watchStop(ctx, a.Layout.StopRequest(x.Name()), since)
 		defer endWatch()
 	}
-	release, err := takeTurn(ctx, a, x.Name(), !cfg.Queued, func() {
+	release, err := takeTurn(ctx, a, x, !cfg.Queued, func(reason string) {
 		if r.queuedAt == nil {
 			r.queuedAt = &called
 		}
-		r.record(runstatus.Run{StartedAt: *r.queuedAt, Outcome: runstatus.OutcomeQueued})
+		r.record(runstatus.Run{StartedAt: *r.queuedAt, Outcome: runstatus.OutcomeQueued, Reason: reason})
 	})
 	if err != nil && ctx.Err() != nil && !errors.Is(context.Cause(ctx), ErrStopped) {
 		now := time.Now()
@@ -153,11 +153,9 @@ func carryOut(ctx context.Context, a *App, x *Hook, rc runContext) (*RunResult, 
 		return &RunResult{Kind: x.Kind()}, err
 	}
 	rc.events, rc.subject, rc.trustCommand = evs, x.subject(), TrustCommand(x)
-	done, err := useApps(ctx, a, x)
-	if err != nil {
+	if err := useApps(ctx, a, x); err != nil {
 		return &RunResult{Kind: x.Kind()}, err
 	}
-	defer done()
 	return x.action.run(ctx, a, rc)
 }
 

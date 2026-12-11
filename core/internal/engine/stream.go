@@ -130,6 +130,9 @@ func (w namedStream) problems(a *App, hook string, failing bool) []problem.Probl
 		}
 		return ps
 	}
+	if a.streamHeld(found) != "" {
+		return nil
+	}
 	for _, app := range found.Program.Needs {
 		if !a.ExternalAppRunning(app) {
 			return []problem.Problem{{Text: "its stream " + name + " needs " + app + " running", Stream: name, Fix: product.Command + " apps open " + app}}
@@ -139,6 +142,15 @@ func (w namedStream) problems(a *App, hook string, failing bool) []problem.Probl
 		return []problem.Problem{{Text: "its stream " + name + " is failing: " + ws.Error, Stream: name}}
 	}
 	return nil
+}
+
+func (a *App) streamHeld(w streams.Stream) string {
+	for _, app := range w.Program.Needs {
+		if by := a.heldBy(app); len(by) > 0 {
+			return heldText(app, by)
+		}
+	}
+	return ""
 }
 
 func (a *App) AddStream(name, from string, replace bool) (streams.Stream, error) {

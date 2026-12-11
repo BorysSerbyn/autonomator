@@ -70,7 +70,6 @@ func setupInteractive(cmd *cobra.Command, a *engine.App, backendOnly bool) error
 	}
 
 	fmt.Fprintln(w, "\n3. Routines and sign-ins")
-	a.InstallBuiltinApps(cmd.Context())
 	steps, err := a.Setup()
 	if err != nil {
 		return err

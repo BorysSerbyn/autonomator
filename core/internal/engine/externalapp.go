@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -76,66 +77,107 @@ func (a *App) FindExternalApp(name string) (apps.ExternalApp, error) {
 }
 
 type appDependency struct {
-	app string
-	by  Source
+	app  string
+	by   Source
+	hold bool
 }
 
 func dependenciesOf(p programs.Program, by Source) []appDependency {
-	out := make([]appDependency, len(p.Needs))
-	for i, n := range p.Needs {
-		out[i] = appDependency{app: n, by: by}
+	var out []appDependency
+	for _, n := range p.Needs {
+		out = append(out, appDependency{app: n, by: by})
+	}
+	for _, n := range p.Holds {
+		out = append(out, appDependency{app: n, by: by, hold: true})
 	}
 	return out
 }
 
-func appNames(deps []appDependency) []string {
+func appNames(deps []appDependency, held bool) []string {
 	var out []string
 	for _, d := range deps {
-		if !slices.Contains(out, d.app) {
+		if d.hold == held && !slices.Contains(out, d.app) {
 			out = append(out, d.app)
 		}
 	}
 	return out
 }
 
-const startScriptTimeout = 30 * time.Second
+func neededAndHeld(who string, needed, held []string) error {
+	for _, name := range held {
+		if slices.Contains(needed, name) {
+			return fmt.Errorf("%s both needs and holds %s: an app it holds closed can't be running for it", who, name)
+		}
+	}
+	return nil
+}
+
+const scriptTimeout = 30 * time.Second
 
 func (a *App) OpenExternalApp(ctx context.Context, name string) error {
 	d, err := a.FindExternalApp(name)
 	if err != nil {
 		return err
 	}
+	if by := a.heldBy(name); len(by) > 0 {
+		return fmt.Errorf("%s is held closed by %s: it opens again when they're done", name, strings.Join(by, ", "))
+	}
 	if a.Processes.Running(d.Process) {
 		return nil
 	}
+	if err := a.appScriptTrusted(d, "isn't running, and its start script"); err != nil {
+		return err
+	}
+	if err := runAppScript(ctx, d, d.Start); err != nil {
+		return fmt.Errorf("%s's start script failed: %w", name, err)
+	}
+	if !a.awaitApp(ctx, d, true) {
+		return fmt.Errorf("%s isn't running: it didn't start within %s of its start script", name, a.Processes.Wait)
+	}
+	return nil
+}
+
+func (a *App) appScriptTrusted(d apps.ExternalApp, what string) error {
 	why, _, err := a.TrustProblem(ExternalAppInstallation(d))
 	switch {
 	case err != nil:
 		return err
 	case why != "":
-		return fmt.Errorf("%s isn't running, and its start script isn't trusted (%s): review it with `%s apps trust %s`", name, why, product.Command, name)
+		return fmt.Errorf("%s %s isn't trusted (%s): review it with `%s apps trust %s`", d.Name, what, why, product.Command, d.Name)
 	}
+	return nil
+}
+
+func runAppScript(ctx context.Context, d apps.ExternalApp, script string) error {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
 	}
-	sctx, cancel := context.WithTimeout(ctx, startScriptTimeout)
+	sctx, cancel := context.WithTimeout(ctx, scriptTimeout)
 	defer cancel()
-	if _, err := programs.Exec(sctx, programs.Invocation{Executable: d.Start, Dir: d.Dir, Env: programs.Environment(home, nil)}); err != nil {
-		return fmt.Errorf("%s's start script failed: %w", name, err)
-	}
-	deadline := time.Now().Add(a.Processes.StartWait)
-	for !a.Processes.Running(d.Process) {
+	_, err = programs.Exec(sctx, programs.Invocation{Executable: script, Dir: d.Dir, Env: programs.Environment(home, nil)})
+	return err
+}
+
+func (a *App) awaitApp(ctx context.Context, d apps.ExternalApp, running bool) bool {
+	deadline := time.Now().Add(a.Processes.Wait)
+	for a.Processes.Running(d.Process) != running {
 		if time.Now().After(deadline) {
-			return fmt.Errorf("%s isn't running: it didn't start within %s of its start script", name, a.Processes.StartWait)
+			return false
 		}
 		select {
 		case <-ctx.Done():
-			return context.Cause(ctx)
+			return false
 		case <-time.After(250 * time.Millisecond):
 		}
 	}
-	return nil
+	return true
+}
+
+func (a *App) heldBy(name string) []string { return apps.HoldsOf(a.Layout.Locks(), name).Holders() }
+
+func heldText(name string, by []string) string {
+	return name + " held closed by " + strings.Join(by, ", ")
 }
 
 type appState int
@@ -173,20 +215,45 @@ func (a *App) appProblems(who string, names []string) []problem.Problem {
 	var out []problem.Problem
 	for _, name := range names {
 		d, state, why := a.appState(name)
-		if state != appMissing && state != appBroken && a.Processes.Running(d.Process) {
+		if state == appReady || state == appUntrusted && a.Processes.Running(d.Process) {
 			continue
 		}
-		switch state {
-		case appMissing:
-			out = append(out, problem.Problem{Text: who + " needs the app " + name + ", which isn't installed", Fix: a.appInstallFix(name)})
-		case appBroken:
-			out = append(out, problem.Problem{Text: fmt.Sprintf("%s needs the app %s, which doesn't load: %s", who, name, why)})
-		case appUntrusted:
-			out = append(out, problem.Problem{Text: who + " needs the app " + name + ", which isn't trusted (" + why + ")",
-				Fix: product.Command + " apps trust " + name})
+		out = append(out, appProblem(who+" needs the app "+name, name, state, why))
+	}
+	return out
+}
+
+func (a *App) heldAppProblems(names []string) []problem.Problem {
+	var out []problem.Problem
+	for _, name := range names {
+		if _, state, why := a.appState(name); state != appReady {
+			out = append(out, appProblem("it holds the app "+name+" closed", name, state, why))
 		}
 	}
 	return out
+}
+
+func appProblem(what, name string, state appState, why string) problem.Problem {
+	p := problem.Problem{Text: what + ", which " + strings.TrimPrefix(appStateText(state, why), "it ")}
+	switch state {
+	case appMissing:
+		p.Fix = appInstallFix(name)
+	case appUntrusted:
+		p.Fix = product.Command + " apps trust " + name
+	}
+	return p
+}
+
+func appStateText(state appState, why string) string {
+	switch state {
+	case appMissing:
+		return "it isn't installed"
+	case appBroken:
+		return "it doesn't load: " + why
+	case appUntrusted:
+		return "it isn't trusted (" + why + ")"
+	}
+	return "it's ready"
 }
 
 func (a *App) ExternalAppRunning(name string) bool {
@@ -194,7 +261,7 @@ func (a *App) ExternalAppRunning(name string) bool {
 	return err == nil && a.Processes.Running(d.Process)
 }
 
-func (a *App) appInstallFix(name string) string {
+func appInstallFix(name string) string {
 	if dir, err := product.Templates(); err == nil {
 		if list, err := templates.List(dir); err == nil {
 			for _, t := range list {

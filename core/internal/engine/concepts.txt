@@ -10,6 +10,7 @@ trust: trust.go
 permissions: permissions.go
 sign-ins: signin.go
 apps: apps.go
+holds: holds.go
 setup: setup.go setupnotification.go
 templates: templates.go templateupdates.go namespace.go
 notifications: rednotifications.go runnotifications.go keepnotifications.go

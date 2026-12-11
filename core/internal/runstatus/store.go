@@ -414,6 +414,9 @@ func entryState(r Routine, now time.Time, idle string) (Health, string) {
 		case OutcomeRunning:
 			return HealthOK, "Running since " + run.StartedAt.Local().Format("15:04")
 		case OutcomeQueued:
+			if run.Reason != "" {
+				return HealthOK, strings.ToUpper(run.Reason[:1]) + run.Reason[1:]
+			}
 			return HealthOK, "Waiting for its turn"
 		}
 	}

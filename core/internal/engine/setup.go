@@ -370,7 +370,7 @@ func (a *App) appSteps() ([]SetupStep, error) {
 			Ask: "Open " + n.Name + "? " + who + " need it running."}
 		switch d, state, _ := a.appState(n.Name); {
 		case state == appMissing:
-			st.Status, st.Ask, st.Commands = "Not installed; used by "+who, "Install "+n.Name+"? "+who+" need it.", []string{a.appInstallFix(n.Name)}
+			st.Status, st.Ask, st.Commands = "Not installed; used by "+who, "Install "+n.Name+"? "+who+" need it.", []string{appInstallFix(n.Name)}
 		case state == appBroken:
 			st.Status, st.Ask = "Doesn't load; used by "+who, ""
 		case state == appUntrusted:
@@ -378,6 +378,8 @@ func (a *App) appSteps() ([]SetupStep, error) {
 				[]string{product.Command + " apps trust " + shellQuote(n.Name) + " --yes"}
 		case a.Processes.Running(d.Process):
 			st.Done, st.Status = true, "Running; used by "+who
+		case len(a.heldBy(n.Name)) > 0:
+			st.Done, st.Status = true, problem.Capitalize(heldText(n.Name, a.heldBy(n.Name)))+"; used by "+who
 		default:
 			st.Status, st.Commands = "Not running; used by "+who, []string{product.Command + " apps open " + shellQuote(n.Name)}
 		}

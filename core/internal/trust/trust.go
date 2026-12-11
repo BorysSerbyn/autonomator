@@ -178,6 +178,7 @@ type Approval struct {
 	Watcher     *Program     `json:"watcher,omitempty" desc:"Watcher is Stream under its former name: written with it, so a\nversion from before streams still finds it trusted."`
 	ExternalApp *ExternalApp `json:"externalApp,omitempty"`
 	Permissions []string     `json:"permissions"`
+	Holds       []string     `json:"holds,omitempty"`
 }
 
 func (a Approval) Normalized() Approval {
@@ -208,6 +209,7 @@ func (a Approval) Normalized() Approval {
 	if a.Permissions == nil {
 		a.Permissions = []string{}
 	}
+	a.Holds = slices.Compact(slices.Sorted(slices.Values(a.Holds)))
 	return a
 }
 
@@ -237,7 +239,7 @@ func (a Approval) Changes(old Approval) []string {
 		trig = []string{"is no longer a hook"}
 	}
 	a.Trigger, old.Trigger = nil, nil
-	perms := permissionChanges(a.Permissions, old.Permissions)
+	perms := append(permissionChanges(a.Permissions, old.Permissions), holdChanges(a.Holds, old.Holds)...)
 	action := a.actionChanges(old)
 	if len(perms) > 0 && slices.Equal(action, []string{describedAnew}) {
 		action = nil
@@ -255,6 +257,21 @@ func permissionChanges(now, was []string) []string {
 	for _, p := range was {
 		if !slices.Contains(now, p) {
 			out = append(out, "no longer needs the "+p+" permission")
+		}
+	}
+	return out
+}
+
+func holdChanges(now, was []string) []string {
+	var out []string
+	for _, h := range now {
+		if !slices.Contains(was, h) {
+			out = append(out, "holds "+h+" closed now")
+		}
+	}
+	for _, h := range was {
+		if !slices.Contains(now, h) {
+			out = append(out, "no longer holds "+h+" closed")
 		}
 	}
 	return out

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -72,7 +73,7 @@ func streamInfoOf(w streams.Stream, f engine.StreamView) StreamInfo {
 	info := StreamInfo{
 		Name: w.Name, Path: w.Path, Description: w.Description, Mode: former.StreamMode(w.Mode), Executable: p.Executable, Checksum: p.Checksum,
 		Args: p.Args, Secrets: p.Secrets, Hooks: f.Hooks, Permissions: f.Permissions, Apps: f.Apps,
-		Enabled: f.Enabled, Trusted: f.Trusted, Untrusted: f.Untrusted, Events: f.Events, Hint: f.Hint,
+		Enabled: f.Enabled, Trusted: f.Trusted, Untrusted: f.Untrusted, Events: f.Events, Hint: f.Hint, Held: f.Held,
 	}
 	if w.Mode == streams.ModePoll {
 		info.Interval, info.Timeout = settings.DurationText(w.Interval), settings.DurationText(w.Timeout)
@@ -80,7 +81,9 @@ func streamInfoOf(w streams.Stream, f engine.StreamView) StreamInfo {
 	info.Actions = origin{}.actions(info.rowState())
 	if ws := f.State; ws != nil {
 		info.LastPollAt, info.StartedAt, info.LastEventAt = ws.LastPollAt, ws.StartedAt, ws.LastEventAt
-		info.Error, info.ErrorAt = ws.Error, ws.ErrorAt
+		if f.Held == "" {
+			info.Error, info.ErrorAt = ws.Error, ws.ErrorAt
+		}
 	}
 	return info
 }
@@ -120,7 +123,7 @@ func newStreamsListCmd() *cobra.Command {
 				if hooksText == "" {
 					hooksText = "-"
 				}
-				fmt.Fprintf(tw, "%s\t%s\t%v\t%v\t%s\t%s\n", rowName(w.Name, w.RemoteState), w.Mode, w.Enabled, w.Trusted, hooksText, oneLine(w.Error, 50))
+				fmt.Fprintf(tw, "%s\t%s\t%v\t%v\t%s\t%s\n", rowName(w.Name, w.RemoteState), w.Mode, w.Enabled, w.Trusted, hooksText, oneLine(cmp.Or(w.Held, w.Error), 50))
 			}
 			return tw.Flush()
 		}),
@@ -163,6 +166,9 @@ func newStreamsShowCmd() *cobra.Command {
 					heard = strings.Join(e.Hooks, ", ")
 				}
 				fmt.Fprintf(out, "%s%s: %s (%s)\n", label, e.Type, e.Label, heard)
+			}
+			if d.Held != "" {
+				fmt.Fprintf(out, "  held      %s\n", d.Held)
 			}
 			if d.Error != "" {
 				fmt.Fprintf(out, "  error     %s\n", d.Error)

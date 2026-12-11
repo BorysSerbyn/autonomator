@@ -288,6 +288,11 @@ func (l *llmRoutine) apps(a *App) []appDependency {
 				out = append(out, appDependency{app: d.App, by: Source{SourcePlugin, s}})
 			}
 		}
+		for _, d := range p.Holds {
+			if usesApp(l.r.Tools, d) {
+				out = append(out, appDependency{app: d.App, by: Source{SourcePlugin, s}, hold: true})
+			}
+		}
 	}
 	return out
 }
@@ -304,7 +309,7 @@ func (l *llmRoutine) approval(a *App) (trust.Approval, error) {
 		return trust.Approval{}, err
 	}
 	s := SurfaceOf(l.r, c)
-	return trust.Approval{Surface: &s, Permissions: permissionNames(l.needs(a))}, nil
+	return trust.Approval{Surface: &s, Permissions: permissionNames(l.needs(a)), Holds: appNames(l.apps(a), true)}, nil
 }
 
 func SurfaceOf(r routines.Routine, c LLMConfig) trust.Surface {

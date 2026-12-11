@@ -12,6 +12,7 @@ type Plugin struct {
 	Prepare     string
 	Permissions []string
 	Needs       []AppDependency
+	Holds       []AppDependency
 
 	External  *ServerSpec
 	InProcess *InProcess

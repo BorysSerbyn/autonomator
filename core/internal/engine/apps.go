@@ -31,6 +31,9 @@ func (a *App) NeededApps() ([]NeededApp, error) {
 	byName := map[string]*NeededApp{}
 	use := func(deps []appDependency, user string, on bool) {
 		for _, d := range deps {
+			if d.hold {
+				continue
+			}
 			n := byName[d.app]
 			if n == nil {
 				n = &NeededApp{Name: d.app}
@@ -97,13 +100,19 @@ func init() {
 	}
 }
 
-func useApps(ctx context.Context, a *App, x *Hook) (release func(), err error) {
-	for _, name := range appNames(x.action.apps(a)) {
-		if err := a.OpenExternalApp(ctx, name); err != nil {
-			return nil, err
+func useApps(ctx context.Context, a *App, x *Hook) error {
+	deps := x.action.apps(a)
+	for _, name := range appNames(deps, true) {
+		if err := a.closeExternalApp(ctx, name); err != nil {
+			return err
 		}
 	}
-	return func() {}, nil
+	for _, name := range appNames(deps, false) {
+		if err := a.OpenExternalApp(ctx, name); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (a *App) openAppsOf(ctx context.Context, plugin string) error {
@@ -146,7 +155,7 @@ func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) {
 		if !n.on || now.Sub(k.tried[n.Name]) < appRetry {
 			continue
 		}
-		if d, err := a.FindExternalApp(n.Name); err != nil || a.Processes.Running(d.Process) {
+		if d, err := a.FindExternalApp(n.Name); err != nil || a.Processes.Running(d.Process) || len(a.heldBy(n.Name)) > 0 {
 			continue
 		}
 		k.tried[n.Name] = now
@@ -158,7 +167,7 @@ func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) {
 	}
 }
 
-func (a *App) InstallBuiltinApps(ctx context.Context) {
+func (a *App) installBuiltinApps(ctx context.Context) {
 	needed, err := a.NeededApps()
 	if err != nil {
 		logf("apps: %v", err)

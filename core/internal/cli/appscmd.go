@@ -25,6 +25,7 @@ type ExternalAppInfo struct {
 	Trusted     bool     `json:"trusted"`
 	Untrusted   string   `json:"untrusted,omitempty"`
 	NeededBy    []string `json:"neededBy" desc:"NeededBy are the routines, hooks and streams that need it running; it can't be deleted while one does."`
+	HeldBy      []string `json:"heldBy,omitempty" desc:"HeldBy are the runs holding it closed now, by routine or hook: it isn't opened until they're done."`
 }
 
 type ExternalAppOpenOutput struct {
@@ -70,7 +71,7 @@ func newAppsCmd() *cobra.Command {
 func externalAppInfo(a *engine.App, d apps.ExternalApp) ExternalAppInfo {
 	v := a.ExternalAppView(d)
 	return ExternalAppInfo{Name: d.Name, Path: d.Path, Description: d.Description, Process: d.Process, Start: d.Start, Stop: d.Stop,
-		Running: v.Running, Trusted: v.Trusted, Untrusted: v.Untrusted, NeededBy: v.NeededBy}
+		Running: v.Running, Trusted: v.Trusted, Untrusted: v.Untrusted, NeededBy: v.NeededBy, HeldBy: v.HeldBy}
 }
 
 func newAppsListCmd() *cobra.Command {
@@ -99,9 +100,10 @@ func newAppsListCmd() *cobra.Command {
 				return nil
 			}
 			tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-			fmt.Fprintln(tw, "NAME\tPROCESS\tRUNNING\tTRUSTED\tNEEDED BY")
+			fmt.Fprintln(tw, "NAME\tPROCESS\tRUNNING\tTRUSTED\tNEEDED BY\tHELD BY")
 			for _, d := range rows {
-				fmt.Fprintf(tw, "%s\t%s\t%v\t%v\t%s\n", d.Name, d.Process, d.Running, d.Trusted, cmp.Or(strings.Join(d.NeededBy, ", "), "-"))
+				fmt.Fprintf(tw, "%s\t%s\t%v\t%v\t%s\t%s\n", d.Name, d.Process, d.Running, d.Trusted, cmp.Or(strings.Join(d.NeededBy, ", "), "-"),
+					cmp.Or(strings.Join(d.HeldBy, ", "), "-"))
 			}
 			return tw.Flush()
 		}),
@@ -124,6 +126,9 @@ func newAppsShowCmd() *cobra.Command {
 			out := ExternalAppDetail{ExternalAppInfo: externalAppInfo(a, d), Source: d.Source}
 			text := fmt.Sprintf("%s (%s)\n  process   %s\n  running   %v\n  trusted   %v\n  needed by %s\n", out.Name, out.Path, out.Process, out.Running,
 				out.Trusted, cmp.Or(strings.Join(out.NeededBy, ", "), "-"))
+			if len(out.HeldBy) > 0 {
+				text += "  held by   " + strings.Join(out.HeldBy, ", ") + "\n"
+			}
 			if out.Untrusted != "" {
 				text += "  untrusted " + out.Untrusted + "\n"
 			}
