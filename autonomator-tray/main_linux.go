@@ -64,10 +64,11 @@ func run(dir string, open bool) error {
 
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
 	defer cancel()
-	v := &view{icons: icons, dots: map[string][]byte{}, label: desktop.Label}
-	for h := range desktop.Colours {
-		v.dots[h] = desktop.Dot(h)
+	menuDots, err := dots(func(png []byte) ([]byte, error) { return png, nil })
+	if err != nil {
+		return err
 	}
+	v := &view{icons: icons, dots: menuDots, label: desktop.Label}
 	t := tray.New(info, v, notifications, tray.OpenWindow, systray.Quit)
 	v.choose = t.Choose
 	if err := session.Listen(desktop.Events{Invoked: t.Desk().Invoked, Closed: t.Desk().Closed, Lost: systray.Quit, Gone: systray.Quit}); err != nil {

@@ -1,6 +1,7 @@
 package tray
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -194,10 +195,31 @@ func TestTheMenu(t *testing.T) {
 		if c.line != "" {
 			s = status(t, c.line)
 		}
-		got := Menu("Acme Autonomator", "2.1.0", s, c.now, updatesItem, c.remote)
+		got := Menu("Acme Autonomator", "2.1.0", s, c.now, false, updatesItem, c.remote)
 		if !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s:\n got %+v\nwant %+v", c.name, got, c.want)
 		}
+	}
+}
+
+func TestTheMenuShowsTenRowsRunningAndProblemsFirstAndTheirCountBeyond(t *testing.T) {
+	s := status(t, lineOK)
+	s.Routines = nil
+	for i := 1; i <= 12; i++ {
+		s.Routines = append(s.Routines, cli.RoutineStatus{Name: fmt.Sprintf("r%02d", i), Health: "ok"})
+	}
+	s.Routines[10].Health, s.Routines[11].Running = "error", true
+	var got []string
+	for _, it := range Menu("Acme", "1.0", s, fresh, true, updatesItem, Remote{})[5].Submenu[2:] {
+		got = append(got, fmt.Sprintf("%s %s %v", it.Text, it.Health, it.Dim))
+	}
+	want := []string{}
+	for i := 1; i <= 8; i++ {
+		want = append(want, fmt.Sprintf("r%02d ok false", i))
+	}
+	want = append(want, "r11 error false", "r12 ok true", "  false", "And 2 more…  false")
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %q\nwant %q", got, want)
 	}
 }
 

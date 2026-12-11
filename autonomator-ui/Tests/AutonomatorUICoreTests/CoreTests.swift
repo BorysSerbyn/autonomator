@@ -630,7 +630,7 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     #expect(!pending.busy)
 }
 
-@Test func theMenuListsMineThenMyRemotesRowsWithTheirRemote() throws {
+@Test func theMenuListsMineThenMyRemotesRowsWithTheirRemoteRunningAndProblemsFirstWhenItCantShowAll() throws {
     let rows = try CoreJSON.decoder().decode(
         [Components.Schemas.RoutineInfo].self,
         from: Data(
@@ -647,16 +647,21 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
             {"schemaVersion":2,"updatedAt":"2026-12-05T09:30:00Z","health":"ok","busy":true,
              "routines":[{"name":"standup","enabled":true,"health":"ok","summary":"Next: 09:20"}]}
             """#.utf8))
-    let row = { (name: String, summary: String?, health: String?) in
-        MenuRow(name: name, summary: summary, health: health)
+    let row = { (name: String, summary: String?, health: String?, running: Bool) in
+        MenuRow(name: name, summary: summary, health: health, running: running)
     }
     #expect(
-        MenuRow.list(mine: status.routines, theirs: rows) == [
-            row("standup", "Next: 09:20", "ok"), nil,
-            row("homelab:backup", "Running since 09:30", "ok"), row("nas:sync", nil, "error"),
+        MenuRow.list(mine: status.routines, theirs: rows).rows == [
+            row("standup", "Next: 09:20", "ok", false), nil,
+            row("homelab:backup", "Running since 09:30", "ok", true), row("nas:sync", nil, "error", false),
         ])
-    #expect(MenuRow.list(mine: [], theirs: rows).first == row("homelab:backup", "Running since 09:30", "ok"))
-    #expect(MenuRow.list(mine: status.routines, theirs: [Components.Schemas.RoutineInfo]()).count == 1)
+    #expect(MenuRow.list(mine: [], theirs: rows).rows.first == row("homelab:backup", "Running since 09:30", "ok", true))
+    #expect(MenuRow.list(mine: status.routines, theirs: [Components.Schemas.RoutineInfo]()).rows.count == 1)
+    let many = (1...11).map { Components.Schemas.RunStatusRoutine(enabled: true, health: "ok", name: "r\($0)") }
+    let bounded = MenuRow.list(mine: many, theirs: rows)
+    #expect(bounded.more == 3)
+    let shown: [String] = bounded.rows.compactMap { $0?.name }
+    #expect(shown == (1...8).map { "r\($0)" } + ["homelab:backup", "nas:sync"])
     #expect(rows[1].shownRunning(nil) && !rows[2].shownRunning(nil))
     #expect(!rows[0].shownRunning(status.routines[0]))
 }

@@ -42,13 +42,30 @@ public struct MenuRow: Equatable, Sendable {
     public let name: String
     public let summary: String?
     public let health: String?
+    public let running: Bool
 
-    public static func list(mine: [Components.Schemas.RunStatusRoutine], theirs: [some ActionRow]) -> [MenuRow?] {
-        let local = mine.map { MenuRow(name: $0.name, summary: $0.summary, health: $0.health) }
-        let remote = theirs.filter(\.isRemote).map {
-            MenuRow(name: $0.name, summary: $0.summaryText, health: $0.healthName)
+    public static let shown = 10
+
+    public static func list(
+        mine: [Components.Schemas.RunStatusRoutine], theirs: [some ActionRow]
+    ) -> (rows: [MenuRow?], more: Int) {
+        let local = mine.map {
+            MenuRow(name: $0.name, summary: $0.summary, health: $0.health, running: $0.running == true)
         }
-        return local + (local.isEmpty || remote.isEmpty ? [] : [nil]) + remote
+        let remote = theirs.filter(\.isRemote).map {
+            MenuRow(name: $0.name, summary: $0.summaryText, health: $0.healthName, running: $0.shownRunning(nil))
+        }
+        let all = local + remote
+        let kept = Set(all.indices.sorted { (all[$0].rank, $0) < (all[$1].rank, $1) }.prefix(shown))
+        let localKept = local.indices.filter(kept.contains).map { local[$0] }
+        let remoteKept = remote.indices.filter { kept.contains(local.count + $0) }.map { remote[$0] }
+        let divider: [MenuRow?] = localKept.isEmpty || remoteKept.isEmpty ? [] : [nil]
+        return (localKept + divider + remoteKept, all.count - kept.count)
+    }
+
+    private var rank: Int {
+        if running { return 0 }
+        return ["error", "attention"].contains(health) ? 1 : 2
     }
 }
 

@@ -1,6 +1,8 @@
 package tray
 
 import (
+	"cmp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -86,6 +88,8 @@ type MenuItem struct {
 	Text      string
 	Separator bool
 	Health    string
+	Running   bool
+	Dim       bool
 	Action    Action
 	Submenu   []MenuItem
 }
@@ -103,12 +107,12 @@ func widened(text string) string {
 	return text
 }
 
-func Menu(name, version string, s *cli.RunStatus, now time.Time, update MenuItem, remote Remote) []MenuItem {
+func Menu(name, version string, s *cli.RunStatus, now time.Time, pulse bool, update MenuItem, remote Remote) []MenuItem {
 	items := []MenuItem{{Text: widened(name + " " + version)}}
 	items = append(items, statusItems(s, now)...)
-	items = append(items, separator(), update, separator(), routinesItem(s, remote.Routines))
+	items = append(items, separator(), update, separator(), routinesItem(s, remote.Routines, pulse))
 	if s != nil && len(s.Hooks)+len(remote.Hooks) > 0 {
-		items = append(items, hooksItem(s, remote.Hooks))
+		items = append(items, hooksItem(s, remote.Hooks, pulse))
 	}
 	notifications := "Notifications"
 	if s != nil && len(s.Waiting) > 0 {
@@ -168,11 +172,9 @@ type Remote struct {
 	Hooks    []cli.HookInfo
 }
 
-func routinesItem(s *cli.RunStatus, remote []cli.RoutineInfo) MenuItem {
-	sub := []MenuItem{
-		{Text: "All Routines…", Action: Action{Kind: ShowWindow, Window: Window{Kind: RoutinesWindow}}},
-		separator(),
-	}
+func routinesItem(s *cli.RunStatus, remote []cli.RoutineInfo, pulse bool) MenuItem {
+	all := Action{Kind: ShowWindow, Window: Window{Kind: RoutinesWindow}}
+	sub := []MenuItem{{Text: "All Routines…", Action: all}, separator()}
 	switch {
 	case s == nil:
 		sub = append(sub, MenuItem{Text: "Not responding"})
@@ -182,37 +184,75 @@ func routinesItem(s *cli.RunStatus, remote []cli.RoutineInfo) MenuItem {
 	var mine, theirs []MenuItem
 	if s != nil {
 		for _, r := range s.Routines {
-			mine = append(mine, rowItem(r.Name, r.Summary, r.Health, RoutineWindow))
+			mine = append(mine, rowItem(r.Name, r.Summary, r.Health, r.Running, pulse, RoutineWindow))
 		}
 	}
 	for _, r := range remote {
-		theirs = append(theirs, rowItem(r.Name, r.Summary, r.Health, RoutineWindow))
+		theirs = append(theirs, rowItem(r.Name, r.Summary, r.Health, r.Running, pulse, RoutineWindow))
 	}
-	return MenuItem{Text: "Routines", Submenu: append(sub, divided(mine, theirs)...)}
+	return MenuItem{Text: "Routines", Submenu: append(sub, bounded(mine, theirs, all)...)}
 }
 
-func hooksItem(s *cli.RunStatus, remote []cli.HookInfo) MenuItem {
-	sub := []MenuItem{
-		{Text: "All Hooks…", Action: Action{Kind: ShowWindow, Window: Window{Kind: HooksWindow}}},
-		separator(),
-	}
+func hooksItem(s *cli.RunStatus, remote []cli.HookInfo, pulse bool) MenuItem {
+	all := Action{Kind: ShowWindow, Window: Window{Kind: HooksWindow}}
+	sub := []MenuItem{{Text: "All Hooks…", Action: all}, separator()}
 	var mine, theirs []MenuItem
 	for _, h := range s.Hooks {
-		mine = append(mine, rowItem(h.Name, h.Summary, h.Health, HookWindow))
+		mine = append(mine, rowItem(h.Name, h.Summary, h.Health, h.Running, pulse, HookWindow))
 	}
 	for _, h := range remote {
-		theirs = append(theirs, rowItem(h.Name, h.Summary, h.Health, HookWindow))
+		theirs = append(theirs, rowItem(h.Name, h.Summary, h.Health, h.Running, pulse, HookWindow))
 	}
-	return MenuItem{Text: "Hooks", Submenu: append(sub, divided(mine, theirs)...)}
+	return MenuItem{Text: "Hooks", Submenu: append(sub, bounded(mine, theirs, all)...)}
 }
 
-func rowItem(name, summary, health string, kind WindowKind) MenuItem {
+func rowItem(name, summary, health string, running, pulse bool, kind WindowKind) MenuItem {
 	text := name
 	if summary != "" {
 		text += " — " + summary
 	}
-	return MenuItem{Text: shorten(text), Health: healthOrNone(health),
+	return MenuItem{Text: shorten(text), Health: healthOrNone(health), Running: running, Dim: running && pulse,
 		Action: Action{Kind: ShowWindow, Window: Window{Kind: kind, Routine: name, Review: true}}}
+}
+
+const MenuRows = 10
+
+func bounded(mine, theirs []MenuItem, all Action) []MenuItem {
+	rows := append(slices.Clip(mine), theirs...)
+	order := make([]int, len(rows))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(rank(rows[a]), rank(rows[b])) })
+	kept := make([]bool, len(rows))
+	for _, i := range order[:min(len(order), MenuRows)] {
+		kept[i] = true
+	}
+	var mineKept, theirsKept []MenuItem
+	for i, r := range rows {
+		switch {
+		case !kept[i]:
+		case i < len(mine):
+			mineKept = append(mineKept, r)
+		default:
+			theirsKept = append(theirsKept, r)
+		}
+	}
+	out := divided(mineKept, theirsKept)
+	if more := len(rows) - MenuRows; more > 0 {
+		out = append(out, separator(), MenuItem{Text: "And " + strconv.Itoa(more) + " more…", Action: all})
+	}
+	return out
+}
+
+func rank(row MenuItem) int {
+	switch {
+	case row.Running:
+		return 0
+	case row.Health == "error" || row.Health == "attention":
+		return 1
+	}
+	return 2
 }
 
 func divided(mine, theirs []MenuItem) []MenuItem {

@@ -147,7 +147,7 @@ func (t *Tray) render() {
 		t.view.SetIcon(frame)
 		t.shownIcon = &frame
 	}
-	menu := Menu(t.info.Name, t.info.Version, t.status, now, update, t.remote)
+	menu := Menu(t.info.Name, t.info.Version, t.status, now, t.pulse, update, t.remote)
 	if !reflect.DeepEqual(menu, t.shownMenu) {
 		t.view.SetMenu(menu)
 		t.shownMenu = menu

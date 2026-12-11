@@ -16,7 +16,6 @@ import (
 	"fyne.io/systray"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/app"
-	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/desktop"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/tray"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/winshell"
 )
@@ -97,12 +96,11 @@ func run(dir string, open bool, activate string) error {
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	v := &view{icons: icons, dots: map[string][]byte{}, label: winshell.MenuLabel}
-	for h := range desktop.Colours {
-		if v.dots[h], err = winshell.ICO(desktop.Dot(h)); err != nil {
-			return err
-		}
+	menuDots, err := dots(winshell.ICO)
+	if err != nil {
+		return err
 	}
+	v := &view{icons: icons, dots: menuDots, label: winshell.MenuLabel}
 	t := tray.New(info, v, toasts, tray.OpenWindow, systray.Quit)
 	v.choose = t.Choose
 	toasts.Gone = t.Desk().Closed
