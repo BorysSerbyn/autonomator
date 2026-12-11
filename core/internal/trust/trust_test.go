@@ -38,6 +38,7 @@ func TestProgramChanges(t *testing.T) {
 		"now writes":                   {Program: &Program{Executable: "aaa", Description: "d2", Writes: true, Secrets: []string{"key"}}},
 		"adds secret other":            {Program: &Program{Executable: "aaa", Description: "d2", Secrets: []string{"key", "other"}}},
 		"is an LLM routine now":        {Surface: &Surface{}},
+		"holds photos closed now":      {Program: &Program{Executable: "aaa", Description: "d2", Secrets: []string{"key"}}, Holds: []string{"photos"}},
 	} {
 		if cur.Equal(old) || !strings.Contains(strings.Join(cur.Changes(old), "; "), want) {
 			t.Errorf("%s: %v", want, cur.Changes(old))

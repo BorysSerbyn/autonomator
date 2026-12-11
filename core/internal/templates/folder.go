@@ -141,7 +141,7 @@ func (t *Template) parse(text string) error {
 			return err
 		}
 		t.describe(p.Description)
-		t.Needs = p.Needs
+		t.Needs = append(slices.Clone(p.Needs), p.Holds...)
 	case KindHook:
 		h, err := hooks.Parse(t.Name, path, text)
 		if err != nil {
@@ -153,7 +153,7 @@ func (t *Template) parse(text string) error {
 		t.describe(h.Description)
 		t.Stream, t.On = h.On.Stream, h.On.Type
 		if h.Program != nil {
-			t.Needs = h.Program.Needs
+			t.Needs = append(slices.Clone(h.Program.Needs), h.Program.Holds...)
 		}
 	case KindStream:
 		w, err := streams.Parse(t.Name, text)

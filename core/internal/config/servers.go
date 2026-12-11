@@ -173,21 +173,14 @@ func validatePlugin(p pluginapi.Plugin) error {
 	if _, err := permissions.Check(fmt.Sprintf("plugin %q", p.Name), p.Permissions); err != nil {
 		return err
 	}
-	seen := map[string]string{}
-	for _, list := range []struct {
-		key  string
-		deps []pluginapi.AppDependency
-	}{{"needs", p.Needs}, {"holds", p.Holds}} {
-		for _, d := range list.deps {
-			switch was, ok := seen[d.App]; {
+	for key, deps := range map[string][]pluginapi.AppDependency{"needs": p.Needs, "holds": p.Holds} {
+		for i, d := range deps {
+			switch {
 			case !ValidName(d.App):
-				return fmt.Errorf("plugin %q: %s %q: an app's name is lowercase letters, digits and dashes", p.Name, list.key, d.App)
-			case ok && was == list.key:
-				return fmt.Errorf("plugin %q: %s %s twice", p.Name, list.key, d.App)
-			case ok:
-				return fmt.Errorf("plugin %q: it both needs and holds %s", p.Name, d.App)
+				return fmt.Errorf("plugin %q: %s %q: an app's name is lowercase letters, digits and dashes", p.Name, key, d.App)
+			case slices.ContainsFunc(deps[:i], func(o pluginapi.AppDependency) bool { return o.App == d.App }):
+				return fmt.Errorf("plugin %q: %s %s twice", p.Name, key, d.App)
 			}
-			seen[d.App] = list.key
 		}
 	}
 	switch {
