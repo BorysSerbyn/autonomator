@@ -109,6 +109,9 @@ func (a *App) prepare(ctx context.Context) {
 	if err := a.migrateNamespace(); err != nil {
 		logf("routine and hook files: %v", err)
 	}
+	if err := a.replaceAppProcesses(); err != nil {
+		logf("apps: %v", err)
+	}
 	if err := a.Layout.MoveFormerPaths(); err != nil {
 		logf("streams' folders: %v", err)
 	}

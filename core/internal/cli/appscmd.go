@@ -22,7 +22,8 @@ type ExternalAppInfo struct {
 	RunningScript string   `json:"runningScript" desc:"RunningScript, Start and Stop are the app's copies of the scripts that say whether it's running, open it and quit it."`
 	Start         string   `json:"start"`
 	Stop          string   `json:"stop"`
-	Running       bool     `json:"running" desc:"Running is what its running script says; false while it isn't trusted, as its scripts run only once it is."`
+	Running       bool     `json:"running" desc:"Running is what its running script says; false while it isn't trusted, as its scripts run only once it is, and while RunningError says it gave no answer."`
+	RunningError  string   `json:"runningError,omitempty" desc:"RunningError is why its running script gave no answer: it didn't finish in time, couldn't start, or exited with neither 0 (running) nor 1 (not running)."`
 	Trusted       bool     `json:"trusted"`
 	Untrusted     string   `json:"untrusted,omitempty"`
 	NeededBy      []string `json:"neededBy" desc:"NeededBy are the routines, hooks and streams that need it running; it can't be deleted while one does."`
@@ -58,7 +59,7 @@ func newAppsCmd() *cobra.Command {
 
 func externalAppInfo(d apps.ExternalApp, v engine.ExternalAppView) ExternalAppInfo {
 	return ExternalAppInfo{Name: d.Name, Path: d.Path, Description: d.Description, RunningScript: d.Running, Start: d.Start, Stop: d.Stop,
-		Running: v.Running, Trusted: v.Trusted, Untrusted: v.Untrusted, NeededBy: v.NeededBy, HeldBy: v.HeldBy,
+		Running: v.Running, RunningError: v.RunningError, Trusted: v.Trusted, Untrusted: v.Untrusted, NeededBy: v.NeededBy, HeldBy: v.HeldBy,
 		ReopenFailed: v.ReopenFailed, ReopenFix: v.ReopenFix}
 }
 
@@ -250,8 +251,11 @@ func newAppsOpenCmd() *cobra.Command {
 }
 
 func runningText(d ExternalAppInfo) string {
-	if !d.Trusted {
+	switch {
+	case !d.Trusted:
 		return "unknown until trusted"
+	case d.RunningError != "":
+		return "unknown (" + d.RunningError + ")"
 	}
 	return fmt.Sprint(d.Running)
 }

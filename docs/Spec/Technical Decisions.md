@@ -1702,6 +1702,10 @@ An app said it was running when its process name was found (`pgrep -x`, or a Win
 
 Installed apps from before name a `process`. On load, each such `app.yaml` is rewritten: the engine writes a script equivalent to the former check (`pgrep -x`; `Get-Process` on Windows) beside it, the `process` line becomes `running: ./running`, and an app whose record approved it as it was (its scripts and its former `app.yaml`'s checksum, which pins the process name) is trusted again as it is now; an install record that matched its template is kept matching, as the routines' namespace migration does. The engine writes the script, so trusting it asks nothing the person didn't already trust: the same check, made by a file they can now read and change. `apps add` refuses `process` with what to write instead.
 
+Only 0 and 1 are answers (running, not running), as `pgrep` has it (2 and up are its errors), so the scripts written for apps that named a process fit as they are. Any other exit code, a timeout or a script that can't start is an error: opening and holding the app fail rather than act on it, a hold never records it as not running, and reports say unknown. A buggy script exiting 3 while the app ran read as not running: a hold went on without quitting the app, and a run that needed it started a second copy.
+
+An app that can't be migrated stays broken, as `doctor` and setup show; the migration is tried on every load but logged only by the scheduler, when it starts, so commands (and their `--json` output) stay quiet.
+
 ### Rejected
 - **Keeping `process` as an alternative to `running`**: two ways to say one thing, and the per-OS lookup the engine was rid of stays
 - **A trust record that names a process approving an app with an engine-written script**: the trust package would know the migration's script forever; re-trusting once, on load, keeps the record's shape the app's

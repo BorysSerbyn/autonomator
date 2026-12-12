@@ -25,7 +25,11 @@
       },
       "running": {
         "type": "boolean",
-        "description": "Running is what its running script says; false while it isn't trusted, as its scripts run only once it is."
+        "description": "Running is what its running script says; false while it isn't trusted, as its scripts run only once it is, and while RunningError says it gave no answer."
+      },
+      "runningError": {
+        "type": "string",
+        "description": "RunningError is why its running script gave no answer: it didn't finish in time, couldn't start, or exited with neither 0 (running) nor 1 (not running)."
       },
       "trusted": {
         "type": "boolean"
