@@ -55,6 +55,34 @@
         },
         "type": "array",
         "description": "Needs are the apps it needs running (pluginapi.Plugin.Needs)."
+      },
+      "holds": {
+        "items": {
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "running": {
+              "type": "boolean"
+            },
+            "tools": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "description": "Tools, when set, are the only tools that need it."
+            }
+          },
+          "additionalProperties": false,
+          "type": "object",
+          "required": [
+            "name",
+            "running"
+          ],
+          "description": "PluginApp is an app a plugin needs running, and whether it is."
+        },
+        "type": "array",
+        "description": "Holds are the apps it turns off while a run uses it (pluginapi.Plugin.Holds)."
       }
     },
     "additionalProperties": false,

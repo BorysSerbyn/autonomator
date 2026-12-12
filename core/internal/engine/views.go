@@ -141,13 +141,18 @@ type ExternalAppView struct {
 	Untrusted string
 }
 
-func (a *App) ExternalAppView(d apps.ExternalApp) ExternalAppView {
-	v := ExternalAppView{Running: a.Processes.Running(d.Process), NeededBy: []string{}, HeldBy: a.heldBy(d.Name)}
-	if needs, _, err := a.appUsers(); err == nil && needs[d.Name] != nil {
-		v.NeededBy = needs[d.Name]
+func (a *App) ExternalAppViews(ds []apps.ExternalApp) []ExternalAppView {
+	needs, _, _ := a.appUsers()
+	out := make([]ExternalAppView, len(ds))
+	for i, d := range ds {
+		v := ExternalAppView{Running: a.Processes.Running(d.Process), NeededBy: []string{}, HeldBy: a.heldBy(d.Name)}
+		if needs[d.Name] != nil {
+			v.NeededBy = needs[d.Name]
+		}
+		if why, _, err := a.untrusted(ExternalAppInstallation(d), "changed since you trusted it: %s"); err == nil {
+			v.Trusted, v.Untrusted = why == "", why
+		}
+		out[i] = v
 	}
-	if why, _, err := a.untrusted(ExternalAppInstallation(d), "changed since you trusted it: %s"); err == nil {
-		v.Trusted, v.Untrusted = why == "", why
-	}
-	return v
+	return out
 }

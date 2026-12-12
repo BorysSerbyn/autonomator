@@ -24,6 +24,7 @@ type PluginInfo struct {
 	Permissions []string    `json:"permissions,omitempty" desc:"Permissions are what the OS must allow it before its tools can work,\nas it declares them (routines that use it need them too)."`
 	AccountOf   string      `json:"accountOf,omitempty" desc:"AccountOf is, for an account (a second sign-in of a plugin under a\nname of its own), the plugin it's an account of."`
 	Needs       []PluginApp `json:"needs,omitempty" desc:"Needs are the apps it needs running (pluginapi.Plugin.Needs)."`
+	Holds       []PluginApp `json:"holds,omitempty" desc:"Holds are the apps it turns off while a run uses it (pluginapi.Plugin.Holds)."`
 }
 
 type PluginApp struct {
@@ -50,6 +51,9 @@ func newPluginsCmd() *cobra.Command {
 				}
 				for _, d := range p.Needs {
 					row.Needs = append(row.Needs, PluginApp{Name: d.App, Running: a.ExternalAppRunning(d.App), Tools: d.Tools})
+				}
+				for _, d := range p.Holds {
+					row.Holds = append(row.Holds, PluginApp{Name: d.App, Running: a.ExternalAppRunning(d.App), Tools: d.Tools})
 				}
 				rows = append(rows, row)
 			}
