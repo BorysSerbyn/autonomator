@@ -28,7 +28,7 @@ type Backend interface {
 	Ready() (problem, signIn string)
 	ModelProblem(model string) *Problem
 	ReachModel(ctx context.Context, model string) *Problem
-	Usage() string
+	Usage() usage.Meter
 	PlanUsage(ctx context.Context) ([]usage.Limit, error)
 	Keys() []Key
 	MCP() (c MCPConfig, ok bool)
@@ -171,7 +171,7 @@ func (Unsupported) ModelProblem(string) *Problem { return nil }
 
 func (Unsupported) ReachModel(context.Context, string) *Problem { return nil }
 
-func (Unsupported) Usage() string { return usage.KindNone }
+func (Unsupported) Usage() usage.Meter { return usage.NoMeter{} }
 
 func (Unsupported) PlanUsage(context.Context) ([]usage.Limit, error) { return nil, nil }
 

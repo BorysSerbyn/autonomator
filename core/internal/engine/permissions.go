@@ -65,8 +65,13 @@ func (p Permission) View(a *App) PermissionView { return p.view(a, a.dependents(
 
 func (p Permission) view(a *App, users dependents) PermissionView {
 	where, url := permissionPane(p.id)
-	return PermissionView{Permission: p.id, Label: permissions.Label(p.id), State: a.PermissionState().Of(p.id), Where: where, SettingsURL: url,
-		Fix: p.fix(), Dependents: users.on(p)}
+	v := PermissionView{Permission: p.id, Label: permissions.Label(p.id), Where: where, SettingsURL: url, Fix: p.fix(), Dependents: users.on(p)}
+	v.stated(a.PermissionState().Of(p.id))
+	return v
+}
+
+func (v *PermissionView) stated(s permissions.Status) {
+	v.State, v.Blocks, v.Shown, v.StateText = s, s.Blocks(), s.Shown(), s.Text()
 }
 
 func (a *App) RecordPermissions(now time.Time) error {
@@ -114,8 +119,25 @@ func checkInChild() map[string]permissions.Status {
 
 type PermissionRequest struct {
 	PermissionView
-	Asked bool   `json:"asked" desc:"Asked is whether the scheduler asked the OS (the first time, macOS\nshows its prompt naming the app; after that only its settings change\nit); Why says why not."`
-	Why   string `json:"why,omitempty"`
+	Asked        bool   `json:"asked" desc:"Asked is whether the scheduler asked the OS (the first time, macOS\nshows its prompt naming the app; after that only its settings change\nit); Why says why not."`
+	Why          string `json:"why,omitempty"`
+	Instructions string `json:"instructions,omitempty" desc:"Instructions say what I do now, while it isn't granted: answer the\nOS's prompt, or switch it on where it's turned on."`
+}
+
+func (r *PermissionRequest) instruct() {
+	if r.State == permissions.Granted {
+		r.Instructions = ""
+		return
+	}
+	verb := "Switch"
+	if r.Asked {
+		verb = "Answer the prompt, or switch"
+	}
+	r.Instructions = verb + " on " + product.Name
+	if r.Where != "" {
+		r.Instructions += " " + r.Where
+	}
+	r.Instructions += "."
 }
 
 const (
@@ -128,6 +150,7 @@ func (a *App) RequestPermission(ctx context.Context, name string, now time.Time)
 		return PermissionRequest{}, fmt.Errorf("unknown permission %q (one of: %s)", name, strings.Join(permissions.Names(), ", "))
 	}
 	out := PermissionRequest{PermissionView: Permission{name}.View(a)}
+	out.instruct()
 	if st, err := runstatus.Load(a.Layout.RunStatus()); err != nil || !st.SchedulerAlive(now) {
 		out.Why = "the scheduler isn't running, and only it asks as " + product.Name + ": `" + product.Command + " login-items start` (opening " + product.Name + " runs it too)"
 		return out, nil
@@ -166,7 +189,8 @@ func (a *App) RequestPermission(ctx context.Context, name string, now time.Time)
 		return !r.Asked || s.Of(name) == permissions.Granted
 	})
 	out.Asked, out.Why = req.Asked, req.Why
-	out.State = a.PermissionState().Of(name)
+	out.stated(a.PermissionState().Of(name))
+	out.instruct()
 	return out, nil
 }
 

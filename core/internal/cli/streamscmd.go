@@ -64,7 +64,7 @@ func newStreamsListCmd() *cobra.Command {
 			fmt.Fprintln(tw, "NAME\tMODE\tENABLED\tTRUSTED\tROUTINES\tSTATE")
 			for _, w := range rows {
 				listening := cmp.Or(dependentsText(w.Dependents), "-")
-				fmt.Fprintf(tw, "%s\t%s\t%v\t%v\t%s\t%s\n", rowName(w.Name, w.RemoteState), w.Mode, w.Enabled, w.Trusted, listening, oneLine(streamState(w), 50))
+				fmt.Fprintf(tw, "%s\t%s\t%v\t%v\t%s\t%s\n", rowName(w.Name, w.RemoteState), w.Mode, w.Enabled, w.Trusted, listening, oneLine(w.Summary, 50))
 			}
 			return tw.Flush()
 		}),
@@ -265,14 +265,4 @@ func newStreamsPauseCmd(resume bool) *cobra.Command {
 	}
 	jsonFlag(cmd.Flags(), Change{})
 	return cmd
-}
-
-func streamState(w engine.StreamView) string {
-	switch {
-	case w.Held != "":
-		return "stopped: " + w.Held
-	case w.Error != "":
-		return "error: " + w.Error
-	}
-	return "-"
 }

@@ -149,3 +149,38 @@ func unmetByName(a *App, _ secrets.Store) error {
 		return ok && changed
 	})
 }
+
+func notificationTargets(a *App, _ secrets.Store) error {
+	paths, _ := filepath.Glob(filepath.Join(a.Layout.in("remotes"), "*.notifications.json"))
+	var errs []error
+	for _, path := range append(paths, a.Layout.Notifications()) {
+		errs = append(errs, editJSON(path, []string{`"notifications"`}, func(v any) bool {
+			changed := false
+			for _, n := range items(field(v, "notifications")) {
+				m, ok := n.(map[string]any)
+				if !ok || m["action"] != nil {
+					continue
+				}
+				t := runstatus.Target{}
+				t.URL, _ = m["url"].(string)
+				t.Routine, _ = m["routine"].(string)
+				t.Run, _ = m["run"].(string)
+				t.Stream, _ = m["stream"].(string)
+				t.Gaps, _ = m["gaps"].(bool)
+				otherwise := "show-app"
+				if m["update"] == true {
+					otherwise = "show-updates"
+				}
+				if m["setup"] == true {
+					otherwise = "show-setup"
+				}
+				m["action"] = t.Aimed(otherwise).Action
+				delete(m, "update")
+				delete(m, "setup")
+				changed = true
+			}
+			return changed
+		}))
+	}
+	return errors.Join(errs...)
+}

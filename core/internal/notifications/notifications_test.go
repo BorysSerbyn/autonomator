@@ -7,6 +7,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 func TestAddDeliverPrune(t *testing.T) {
@@ -41,7 +43,7 @@ func TestList(t *testing.T) {
 	update, _ := Add(path, Notification{Source: SourceSystem, Title: "Updated"}, at(2), DefaultKeep)
 	acked, _ := Add(path, Notification{Source: SourceRun, Title: "acked", Body: "b", Acknowledge: true}, at(3), DefaultKeep)
 	newWait, _ := Add(path, Notification{Source: SourceRun, Title: "new ask", Body: "b", Acknowledge: true}, at(4), DefaultKeep)
-	link, _ := Add(path, Notification{Source: SourceRun, Title: "PR", URL: "https://x.test/1"}, at(5), DefaultKeep)
+	link, _ := Add(path, Notification{Source: SourceRun, Title: "PR", Target: runstatus.Target{URL: "https://x.test/1"}}, at(5), DefaultKeep)
 	if _, err := Acknowledge(path, []string{acked.ID}, false, at(6)); err != nil {
 		t.Fatal(err)
 	}

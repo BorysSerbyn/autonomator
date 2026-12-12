@@ -188,6 +188,10 @@ type RoutineView struct {
 	Description   string                `json:"description,omitempty" desc:"Description is what its file says it does."`
 	Source        string                `json:"source,omitempty" desc:"Source is its file as written (show)."`
 	On            *routines.On          `json:"on,omitempty" desc:"On is what it acts on when it runs on events: a stream's events, of one\ntype (or every type), with the type's label as its stream declares it.\nAbsent for one on a schedule (or by hand)."`
+	When          string                `json:"when" desc:"When says what sets it off, in words: its schedule (\"At 09:20, Monday\nthrough Friday\"), \"By hand\", or its events (\"When End key pressed (from\nkeys)\")."`
+	EachRunText   string                `json:"eachRunText,omitempty" desc:"EachRunText says EachRun in words."`
+	RateText      string                `json:"rateText,omitempty" desc:"RateText says Rate in words."`
+	WontRun       string                `json:"wontRun,omitempty" desc:"WontRun says, while a permission it needs isn't allowed, that it won't\nrun until it is."`
 	Batch         bool                  `json:"batch,omitempty" desc:"Batch (a prompt's on events) gives one run every event that waited for it."`
 	Tools         []string              `json:"tools"`
 	BuiltinTools  []string              `json:"builtinTools" desc:"BuiltinTools are the agent CLI built-in tools its runs may use."`
@@ -231,11 +235,17 @@ func (x *Routine) view(a *App, rd Readiness, status *runstatus.Status, now time.
 	c := rd.Config
 	v.Timeout, v.Folder = settings.DurationText(c.Timeout), c.WorkFolder
 	v.EachRun = settings.EachRunSupersedes
+	v.EachRunText = "Replaces the last"
 	if c.StandsAlone {
 		v.EachRun, v.CatchUpWindow = settings.EachRunStandsAlone, settings.DurationText(c.CatchUpWindow)
+		v.EachRunText = "Stands on its own (gaps within " + v.CatchUpWindow + ")"
 	}
 	x.action.describe(a, &v)
 	x.trigger.describe(a, &v, rd, now)
+	if v.Rate > 0 {
+		v.RateText = fmt.Sprintf("At most %d runs an hour", v.Rate)
+	}
+	v.WontRun = wontRun(v.Dependencies)
 	v.Actions = x.actions(v, a.needsTurnOn(x, rd))
 	return v
 }
@@ -270,10 +280,15 @@ func (x *Routine) actions(v RoutineView, turnOn bool) Actions {
 	name, tree := v.Name, Routines.Name()
 	var as Actions
 	x.trigger.actions(&as, name)
-	as.add("stop", "stop", name)
+	if v.Running || v.CatchingUp != nil || v.LastRun != nil && v.LastRun.Outcome == runstatus.OutcomeQueued {
+		as.add("stop", "stop", name)
+	}
 	as.toggle(tree, name, turnOn, v.Enabled, v.Trusted, "--resume")
 	as.add("logs", tree, "logs", name)
 	as.add("report", tree, "report", name)
+	if x.action.memories() {
+		as.add("memories", "memory", "list", "--routine", name)
+	}
 	if v.Program != nil && len(v.Program.Secrets) > 0 {
 		as.add("sign-in", "auth", "login", name)
 	}
@@ -284,7 +299,7 @@ func (x *Routine) actions(v RoutineView, turnOn bool) Actions {
 		as.add("dismiss", tree, "dismiss", name)
 	}
 	as.add("edit", tree, "update", name)
-	as.add("delete", tree, "delete", name)
+	as.deletes(tree, name, "Its folder, settings, trust, secrets and memories are deleted; its run history and data folder are kept.")
 	return as
 }
 

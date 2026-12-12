@@ -36,13 +36,14 @@ func newUsageCmd() *cobra.Command {
 				return writeJSON(cmd.OutOrStdout(), r)
 			}
 			w := cmd.OutOrStdout()
-			switch r.Kind {
-			case "plan":
-				printPlan(w, r)
-			case usage.KindNone:
-				fmt.Fprintln(w, "No usage limit with this backend: the app can't read its usage, and its runs have no cost.")
-			default:
-				printBudget(w, r)
+			fmt.Fprintln(w, r.Title)
+			tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+			for _, win := range r.Windows {
+				fmt.Fprintf(tw, "  %s\t%s\n", win.Label, win.Text)
+			}
+			_ = tw.Flush()
+			for _, n := range r.Notes {
+				fmt.Fprintln(w, "  "+n)
 			}
 			if r.Over {
 				fmt.Fprintf(w, "\nScheduled runs don't start: %s.\n", r.Reason)
@@ -53,41 +54,6 @@ func newUsageCmd() *cobra.Command {
 	jsonFlag(cmd.Flags(), usage.Report{})
 	cmd.AddCommand(newStatusLineCmd())
 	return cmd
-}
-
-func printPlan(w io.Writer, r usage.Report) {
-	fmt.Fprintf(w, "Claude plan usage (scheduled runs stop past %g%%):\n", r.LimitPercent)
-	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	for _, win := range r.Windows {
-		if win.UsedPercent == nil {
-			fmt.Fprintf(tw, "  %s\tnot known\n", win.Length)
-			continue
-		}
-		fmt.Fprintf(tw, "  %s\t%.0f%%\tresets %s\n", win.Length, *win.UsedPercent, win.ResetsAt.Local().Format("Mon 15:04"))
-	}
-	_ = tw.Flush()
-	for _, m := range r.Models {
-		fmt.Fprintf(w, "  (%s weekly: %.0f%%, not applied)\n", m.Model, m.UsedPercent)
-	}
-	if r.FetchedAt != nil {
-		fmt.Fprintf(w, "As of %s.\n", r.FetchedAt.Local().Format("Mon 15:04"))
-	}
-	if r.ReadError != "" {
-		fmt.Fprintf(w, "Couldn't read it just now: %s\n", r.ReadError)
-	}
-}
-
-func printBudget(w io.Writer, r usage.Report) {
-	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "WINDOW\tSPENT\tBUDGET")
-	for _, win := range r.Windows {
-		budget := "none"
-		if *win.BudgetUSD > 0 {
-			budget = fmt.Sprintf("$%.2f", *win.BudgetUSD)
-		}
-		fmt.Fprintf(tw, "last %s\t$%.2f\t%s\n", win.Length, *win.SpentUSD, budget)
-	}
-	_ = tw.Flush()
 }
 
 func newStatusLineCmd() *cobra.Command {

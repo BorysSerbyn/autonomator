@@ -4,13 +4,42 @@
   "$defs": {
     "RunStatusReason": {
       "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "open-url",
+            "show-run",
+            "show-stream",
+            "show-updates",
+            "show-setup",
+            "show-notifications",
+            "show-remotes",
+            "show-app"
+          ],
+          "description": "Action is what choosing it shows, worked out by the core: open-url\n(open URL with the system's default handler), show-run (Routine's\nwindow, on Run if there's one, on its gaps with Gaps), show-stream\n(Stream's window), show-updates (the app's updates), show-setup\n(setup), show-notifications (the notifications waiting for me to\nacknowledge them), show-remotes (Remote, among the remotes) or show-app\n(the app). Frontends map it one to one."
+        },
+        "url": {
+          "type": "string",
+          "description": "URL, for open-url: an http or https link."
+        },
         "routine": {
           "type": "string",
-          "description": "Routine is the routine it's about; empty for the scheduler itself."
+          "description": "Routine and Run (a history ID, as `runs show` takes it) are what it's about."
+        },
+        "run": {
+          "type": "string"
+        },
+        "gaps": {
+          "type": "boolean",
+          "description": "Gaps is true, with show-run, when it's about its gaps: show its window\non them."
         },
         "stream": {
           "type": "string",
-          "description": "Stream is the stream it's about, when what's wrong is a stream's\n(failing, untrusted, paused, a permission it needs): one reason for\nit, naming the routines that listen to it, and Routine is empty."
+          "description": "Stream is the stream it's about."
+        },
+        "remote": {
+          "type": "string",
+          "description": "Remote is the remote it's about, or the one it comes from."
         },
         "text": {
           "type": "string",
@@ -19,34 +48,25 @@
         "detail": {
           "type": "string"
         },
-        "run": {
+        "health": {
           "type": "string",
-          "description": "Run is the run it's about (a history ID, as `runs show` takes), if any."
+          "enum": [
+            "error",
+            "attention"
+          ],
+          "description": "Health is what it makes the app's health: error, or attention (gaps\nto catch up, notifications to acknowledge)."
         },
         "failed": {
           "type": "boolean",
-          "description": "Failed is true when it's about a run that failed, needs a sign-in,\nor was skipped or missed: frontends mark it as failed (a red dot), and\nchoosing it shows the run in its routine's window."
-        },
-        "acknowledge": {
-          "type": "boolean",
-          "description": "Acknowledge is true when it's about notifications waiting for me to\nacknowledge them: choosing it shows them (`notifications list\n--waiting`), to acknowledge."
-        },
-        "setup": {
-          "type": "boolean",
-          "description": "Setup is true when it's about setup steps still to do (turning on\nwhat isn't trusted among them): choosing it opens setup."
-        },
-        "gaps": {
-          "type": "boolean",
-          "description": "Gaps is true when it's about a routine's gaps to catch up (attention): choosing it opens its screen on its gaps."
-        },
-        "remote": {
-          "type": "string"
+          "description": "Failed is true when it's about a run that didn't succeed (its outcome's\nhealth is error): frontends mark it as a failed run."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
-        "text"
+        "action",
+        "text",
+        "health"
       ],
       "description": "Reason is one thing making health error, or (Acknowledge) attention."
     }

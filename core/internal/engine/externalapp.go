@@ -237,10 +237,19 @@ func (e ExternalApp) view(a *App, users dependents) AppView {
 	if p := a.reopenFailure(e.name); p != nil {
 		v.ReopenFailed, v.ReopenFix = p.Text(), p.Fix
 	}
+	v.RunningText = "Unknown until trusted"
 	if v.Trusted {
 		var err error
 		if v.Running, err = a.running.Recent(x.(*appInstallation).d); err != nil {
 			v.RunningError = err.Error()
+		}
+		switch {
+		case err != nil:
+			v.RunningText = "Unknown: " + v.RunningError
+		case v.Running:
+			v.RunningText = "Running"
+		default:
+			v.RunningText = "Not running"
 		}
 	}
 	return v

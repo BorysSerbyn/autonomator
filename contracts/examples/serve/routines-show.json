@@ -21,13 +21,15 @@
     "id": "timesheet/2026-12-08T090000.000000000",
     "startedAt": "2026-12-08T09:00:00-05:00",
     "finishedAt": "2026-12-08T09:00:41-05:00",
-    "outcome": "success"
+    "outcome": "success",
+    "health": "ok"
   },
   "health": "attention",
   "summary": "1 run to catch up, Tue 8 Dec 13:00",
   "actions": [
     {
       "name": "run",
+      "label": "Run Now",
       "command": [
         "run",
         "timesheet",
@@ -36,6 +38,7 @@
     },
     {
       "name": "dry-run",
+      "label": "Dry Run",
       "command": [
         "run",
         "timesheet",
@@ -43,14 +46,8 @@
       ]
     },
     {
-      "name": "stop",
-      "command": [
-        "stop",
-        "timesheet"
-      ]
-    },
-    {
       "name": "review",
+      "label": "Review",
       "command": [
         "routines",
         "trust",
@@ -60,16 +57,19 @@
     },
     {
       "name": "turn-on",
+      "label": "Trust and Turn On…",
       "command": [
         "routines",
         "trust",
         "timesheet",
         "--yes",
         "--resume"
-      ]
+      ],
+      "review": true
     },
     {
       "name": "pause",
+      "label": "Pause",
       "command": [
         "routines",
         "pause",
@@ -78,6 +78,7 @@
     },
     {
       "name": "logs",
+      "label": "Logs",
       "command": [
         "routines",
         "logs",
@@ -86,6 +87,7 @@
     },
     {
       "name": "report",
+      "label": "Report a Problem",
       "command": [
         "routines",
         "report",
@@ -94,6 +96,7 @@
     },
     {
       "name": "catch-up",
+      "label": "Catch Up",
       "command": [
         "routines",
         "catch-up",
@@ -102,6 +105,7 @@
     },
     {
       "name": "dismiss",
+      "label": "Dismiss",
       "command": [
         "routines",
         "dismiss",
@@ -110,6 +114,7 @@
     },
     {
       "name": "edit",
+      "label": "Edit…",
       "command": [
         "routines",
         "update",
@@ -118,11 +123,16 @@
     },
     {
       "name": "delete",
+      "label": "Delete…",
       "command": [
         "routines",
         "delete",
         "timesheet"
-      ]
+      ],
+      "confirm": {
+        "title": "Delete timesheet?",
+        "text": "Its folder, settings, trust, secrets and memories are deleted; its run history and data folder are kept."
+      }
     }
   ],
   "source": "---\nautonomator.schedule: \"0 * * * *\"\nautonomator.each-run: stands-alone\n---\nhi",
@@ -135,5 +145,6 @@
       "reason": "not run"
     }
   ],
-  "dependencies": []
+  "dependencies": [],
+  "when": "Every hour"
 }

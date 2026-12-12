@@ -12,6 +12,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 func newTrustCmd() *cobra.Command {
@@ -97,7 +98,7 @@ func trustFlow(cmd *cobra.Command, a *engine.App, x engine.Installation, t trust
 		if !wantsJSON(cmd) {
 			fmt.Fprintln(cmd.OutOrStdout(), already)
 		}
-		question = strings.Replace(capitalize(r.TurnOn.Resume), " it ", " "+name+" ", 1)
+		question = strings.Replace(words.Capitalize(r.TurnOn.Resume), " it ", " "+name+" ", 1)
 	default:
 		t.describe()
 		if t.check {
@@ -179,8 +180,8 @@ func describePermissions(w io.Writer, rows []engine.DependencyRow) {
 	var lines []string
 	for _, row := range rows {
 		if n := row.Permission; n != nil {
-			line := fmt.Sprintf("  %s\t%s\t(%s)", n.Label, permissionStateText(n.State), strings.Join(row.By, ", "))
-			if n.Blocks() {
+			line := fmt.Sprintf("  %s\t%s\t(%s)", n.Label, n.StateText, strings.Join(row.By, ", "))
+			if n.Blocks {
 				line += "\tfix: " + n.Fix
 			}
 			lines = append(lines, line)

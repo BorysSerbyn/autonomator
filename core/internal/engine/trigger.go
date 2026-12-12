@@ -14,6 +14,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/schedule"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 type trigger interface {
@@ -64,8 +65,9 @@ func (onSchedule) rateLimited() bool                                   { return 
 
 func (onSchedule) describe(_ *App, v *RoutineView, rd Readiness, _ time.Time) {
 	c := rd.Config
-	v.Schedule = string(c.Schedule)
+	v.Schedule, v.When = string(c.Schedule), "By hand"
 	if c.Schedule != "" {
+		v.When = schedule.Text(string(c.Schedule))
 		v.Staleness, v.ScheduleText = settings.DurationText(c.Staleness), schedule.Text(string(c.Schedule))
 	}
 }
@@ -109,32 +111,33 @@ func (onSchedule) standing(_ *App, x *Routine, rd Readiness, now time.Time) stan
 
 func (onSchedule) turnOn(_ *App, x *Routine, rd Readiness) TurnOn {
 	c := rd.Config
-	name, words := x.Name(), schedule.Text(string(c.Schedule))
+	name, when := x.Name(), schedule.Text(string(c.Schedule))
 	paused := c.Schedule != "" && !c.Enabled
 	trusted := rd.trusted()
-	t := TurnOn{Resumes: paused, Resume: "run it on its schedule (" + words + ")", Resumed: "Resumed " + name + ": it runs on its schedule",
-		SetupStep: SetupStep{Step: StepTurnOn, Subject: name, Title: "Turn on " + name, Done: trusted && !paused,
-			Commands: []string{product.Command + " routines trust " + name + " --yes --resume"}}}
+	t := TurnOn{Resumes: paused, Resume: "run it on its schedule (" + when + ")", Resumed: "Resumed " + name + ": it runs on its schedule",
+		SetupStep: SetupStep{Step: StepTurnOn, Subject: name, Title: "Turn on " + name, Done: trusted && !paused}}
 	st := &t.SetupStep
+	st.does("turn-on", "routines", "trust", name, "--yes", "--resume")
 	switch {
 	case !trusted:
-		st.Status = problem.Capitalize(rd.untrustedText())
+		st.Actions[0].Label, st.Actions[0].Review = "Trust and Turn On…", true
+		st.Status = words.Capitalize(rd.untrustedText())
 		st.Ask = "Trust " + name + " to run for real with what it can reach"
 		switch {
 		case paused:
-			st.Status += "; paused (" + words + ")"
-			st.Ask += ", and run it on its schedule (" + words + ")"
+			st.Status += "; paused (" + when + ")"
+			st.Ask += ", and run it on its schedule (" + when + ")"
 		case c.Schedule != "":
-			st.Status += ", so it can't run on its schedule (" + words + ")"
+			st.Status += ", so it can't run on its schedule (" + when + ")"
 		}
 		st.Ask += "?"
 		st.Commands = append([]string{product.Command + " routines trust " + name + " --check --json   # show me what it can reach before asking"}, st.Commands...)
 	case paused:
 		st.Optional = true
-		st.Status = "Trusted, but paused: it doesn't run on its schedule (" + words + ")"
-		st.Ask = "Run " + name + " on its schedule (" + words + ")?"
+		st.Status = "Trusted, but paused: it doesn't run on its schedule (" + when + ")"
+		st.Ask = "Run " + name + " on its schedule (" + when + ")?"
 	case c.Schedule != "":
-		st.Status = "Trusted; runs on its schedule: " + words
+		st.Status = "Trusted; runs on its schedule: " + when
 	default:
 		st.Status = "Trusted; it has no schedule, so it runs when started"
 	}
@@ -168,6 +171,7 @@ func (t *onEvents) approval() *trust.Trigger {
 
 func (t *onEvents) describe(a *App, v *RoutineView, rd Readiness, _ time.Time) {
 	v.On, v.Batch = a.labeledOn(t.approval()), t.batch
+	v.When = v.On.When()
 	if rd.broken {
 		return
 	}
@@ -242,12 +246,11 @@ func (t *onEvents) turnOn(a *App, x *Routine, rd Readiness) TurnOn {
 		for _, p := range rd.untrusted {
 			why = append(why, p.Text())
 		}
-		out.SetupStep = SetupStep{Step: StepTurnOn, Subject: name, Title: "Turn on " + name, Status: problem.Capitalize(strings.Join(why, "; ")),
-			Ask: "Trust " + name + " (and what it depends on, if it isn't trusted) to run when its events come?",
-			Commands: []string{
-				product.Command + " routines trust " + name + " --check --json   # show me what it acts on and can reach before asking",
-				product.Command + " routines trust " + name + " --yes --resume",
-			}}
+		out.SetupStep = SetupStep{Step: StepTurnOn, Subject: name, Title: "Turn on " + name, Status: words.Capitalize(strings.Join(why, "; ")),
+			Ask:      "Trust " + name + " (and what it depends on, if it isn't trusted) to run when its events come?",
+			Commands: []string{product.Command + " routines trust " + name + " --check --json   # show me what it acts on and can reach before asking"}}
+		out.does("turn-on", "routines", "trust", name, "--yes", "--resume")
+		out.Actions[0].Label, out.Actions[0].Review = "Trust and Turn On…", true
 	}
 	return out
 }

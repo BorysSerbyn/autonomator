@@ -191,7 +191,7 @@ func (s *Server) status(st *runstatus.Status, now time.Time) *runstatus.Status {
 	if s.ReadOnly {
 		own.Waiting = nil
 		for i := range own.Reasons {
-			if own.Reasons[i].Acknowledge {
+			if own.Reasons[i].Action == "show-notifications" {
 				own.Reasons[i].Detail = ""
 			}
 		}

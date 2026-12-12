@@ -50,6 +50,18 @@
           "type": "string",
           "description": "Fix says how to grant it: the command that asks the OS, or where it's\nturned on where it can't be asked for."
         },
+        "blocks": {
+          "type": "boolean",
+          "description": "Blocks is true while its state keeps what needs it from running."
+        },
+        "shown": {
+          "type": "boolean",
+          "description": "Shown is false where there's nothing to show about it (it can't be\nchecked, or isn't on this OS): frontends leave it out."
+        },
+        "stateText": {
+          "type": "string",
+          "description": "StateText is its state in words (\"Allowed\", \"Not allowed\", \"Not\nchecked yet\", \"Can't be checked\", \"Not on this computer\")."
+        },
         "dependents": {
           "items": {
             "$ref": "#/$defs/DependentRow"
@@ -63,7 +75,10 @@
       "required": [
         "permission",
         "label",
-        "state"
+        "state",
+        "blocks",
+        "shown",
+        "stateText"
       ],
       "description": "PermissionView is a permission: what the scheduler last found, how it's granted, and what needs it."
     }

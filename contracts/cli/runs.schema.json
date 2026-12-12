@@ -79,6 +79,15 @@
         "reason": {
           "type": "string"
         },
+        "health": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "error",
+            "none"
+          ],
+          "description": "Health is its outcome's: error for one that didn't succeed (failed,\nneeded a sign-in, missed, skipped), ok otherwise; frontends colour by it\nalone."
+        },
         "toolCalls": {
           "type": "integer"
         },

@@ -37,6 +37,38 @@ const (
 	OutcomeStopped     Outcome = "stopped"
 )
 
+func (o Outcome) Health() Health {
+	switch o {
+	case OutcomeFailed, OutcomeNeedsReauth, OutcomeMissed, OutcomeSkipped:
+		return HealthError
+	case "":
+		return HealthNone
+	}
+	return HealthOK
+}
+
+func (o Outcome) Said() string {
+	switch o {
+	case OutcomeNeedsReauth:
+		return "needs a sign-in"
+	case OutcomeMissed:
+		return "missed its run"
+	case OutcomeSkipped:
+		return "was skipped"
+	case OutcomeFailed:
+		return "failed"
+	case OutcomeRunning:
+		return "is running"
+	case OutcomeQueued:
+		return "is waiting for its turn"
+	case OutcomeStopped:
+		return "was stopped"
+	}
+	return "succeeded"
+}
+
+func (o Outcome) Started() bool { return o != OutcomeMissed && o != OutcomeSkipped }
+
 const MaxGaps = 1000
 
 func GapCount(n int) string {
@@ -60,6 +92,14 @@ type CatchingUp struct {
 	Done      int       `json:"done"`
 	Failed    int       `json:"failed"`
 	Left      int       `json:"left"`
+	Text      string    `json:"text,omitempty" desc:"Text says how far it got, in words (\"Caught up 3 of 10; 1 failed\")."`
+}
+
+func (c *CatchingUp) said() {
+	c.Text = fmt.Sprintf("Caught up %d of %d", c.Done, c.Done+c.Failed+c.Left)
+	if c.Failed > 0 {
+		c.Text += fmt.Sprintf("; %d failed", c.Failed)
+	}
 }
 
 type Status struct {
@@ -123,17 +163,36 @@ func (r Remote) Down(now time.Time) (text, fix string) {
 	return "", ""
 }
 
+type Target struct {
+	Action  string `json:"action" jsonschema:"enum=open-url,enum=show-run,enum=show-stream,enum=show-updates,enum=show-setup,enum=show-notifications,enum=show-remotes,enum=show-app" desc:"Action is what choosing it shows, worked out by the core: open-url\n(open URL with the system's default handler), show-run (Routine's\nwindow, on Run if there's one, on its gaps with Gaps), show-stream\n(Stream's window), show-updates (the app's updates), show-setup\n(setup), show-notifications (the notifications waiting for me to\nacknowledge them), show-remotes (Remote, among the remotes) or show-app\n(the app). Frontends map it one to one."`
+	URL     string `json:"url,omitempty" desc:"URL, for open-url: an http or https link."`
+	Routine string "json:\"routine,omitempty\" desc:\"Routine and Run (a history ID, as `runs show` takes it) are what it's about.\""
+	Run     string `json:"run,omitempty"`
+	Gaps    bool   `json:"gaps,omitempty" desc:"Gaps is true, with show-run, when it's about its gaps: show its window\non them."`
+	Stream  string `json:"stream,omitempty" desc:"Stream is the stream it's about."`
+	Remote  string `json:"remote,omitempty" desc:"Remote is the remote it's about, or the one it comes from."`
+}
+
+func (t Target) Aimed(otherwise string) Target {
+	switch {
+	case t.URL != "":
+		t.Action = "open-url"
+	case t.Routine != "" || t.Run != "":
+		t.Action = "show-run"
+	case t.Stream != "":
+		t.Action = "show-stream"
+	default:
+		t.Action = otherwise
+	}
+	return t
+}
+
 type Reason struct {
-	Routine     string `json:"routine,omitempty" desc:"Routine is the routine it's about; empty for the scheduler itself."`
-	Stream      string `json:"stream,omitempty" desc:"Stream is the stream it's about, when what's wrong is a stream's\n(failing, untrusted, paused, a permission it needs): one reason for\nit, naming the routines that listen to it, and Routine is empty."`
-	Text        string `json:"text" desc:"Text is a short headline (\"standup failed\"); Detail the full story (the\nrun's reason), for frontends to show on demand."`
-	Detail      string `json:"detail,omitempty"`
-	Run         string "json:\"run,omitempty\" desc:\"Run is the run it's about (a history ID, as `runs show` takes), if any.\""
-	Failed      bool   `json:"failed,omitempty" desc:"Failed is true when it's about a run that failed, needs a sign-in,\nor was skipped or missed: frontends mark it as failed (a red dot), and\nchoosing it shows the run in its routine's window."`
-	Acknowledge bool   "json:\"acknowledge,omitempty\" desc:\"Acknowledge is true when it's about notifications waiting for me to\\nacknowledge them: choosing it shows them (`notifications list\\n--waiting`), to acknowledge.\""
-	Setup       bool   `json:"setup,omitempty" desc:"Setup is true when it's about setup steps still to do (turning on\nwhat isn't trusted among them): choosing it opens setup."`
-	Gaps        bool   `json:"gaps,omitempty" desc:"Gaps is true when it's about a routine's gaps to catch up (attention): choosing it opens its screen on its gaps."`
-	Remote      string `json:"remote,omitempty"`
+	Target
+	Text   string `json:"text" desc:"Text is a short headline (\"standup failed\"); Detail the full story (the\nrun's reason), for frontends to show on demand."`
+	Detail string `json:"detail,omitempty"`
+	Health Health `json:"health" jsonschema:"enum=error,enum=attention" desc:"Health is what it makes the app's health: error, or attention (gaps\nto catch up, notifications to acknowledge)."`
+	Failed bool   `json:"failed,omitempty" desc:"Failed is true when it's about a run that didn't succeed (its outcome's\nhealth is error): frontends mark it as a failed run."`
 }
 
 type Problem struct {
@@ -157,7 +216,8 @@ type Routine struct {
 	HealthResetAt *time.Time  `json:"healthResetAt,omitempty" desc:"HealthResetAt is when the scheduler last found that a permission it\nneeds changed (its state, or which ones it needs): a run that started\nbefore then no longer counts toward its health, which is none until it\nruns again. Its runs stay in history as they were."`
 	NextRunAt     *time.Time  `json:"nextRunAt,omitempty" desc:"NextRunAt is the next occurrence the scheduler will handle (enabled, scheduled\nroutines only). The scheduler moves it forward as soon as it picks an occurrence\nup, so one more than SchedulerGrace in the past means it didn't."`
 	LastRun       *Run        `json:"lastRun,omitempty" desc:"LastRun is its latest run."`
-	Gaps          int         `json:"gaps,omitempty" desc:"Gaps is how many gaps it has (each-run stands-alone), and OldestGap\nthe oldest of them. A health reset doesn't clear them."`
+	Gaps          int         `json:"gaps,omitempty" desc:"Gaps is how many gaps it has (each-run stands-alone), and OldestGap\nthe oldest of them. A health reset doesn't clear them. GapsText says\nthem in words, with the count (\"1000+ runs to catch up, the oldest …\")."`
+	GapsText      string      `json:"gapsText,omitempty"`
 	OldestGap     *Gap        `json:"oldestGap,omitempty"`
 	CatchingUp    *CatchingUp "json:\"catchingUp,omitempty\" desc:\"CatchingUp is its catch-up while one runs (`catch-up`); absent\\notherwise.\""
 	Health        Health      `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is the routine's own verdict: error when it makes the app's\nhealth error; attention when nothing is wrong but it has gaps; ok\nwhile it's enabled and fine; none while it's paused or, after a\nhealth reset (with no gaps), until it runs again."`
@@ -178,7 +238,14 @@ func (r Routine) After(was Routine, keepGaps, catchingUp bool, now time.Time) Ro
 }
 
 func (r *Routine) settle(now time.Time) {
+	if r.LastRun != nil {
+		r.LastRun.Health = r.LastRun.Outcome.Health()
+	}
 	r.Health, r.Summary = entryState(*r, now)
+	r.GapsText = gapsText(*r)
+	if r.CatchingUp != nil {
+		r.CatchingUp.said()
+	}
 	r.Running = running(*r, now)
 }
 
@@ -199,6 +266,7 @@ type Run struct {
 	QueuedAt     *time.Time `json:"queuedAt,omitempty" desc:"QueuedAt is when the run started waiting for its turn, if it had to."`
 	Outcome      Outcome    `json:"outcome" jsonschema:"enum=success,enum=failed,enum=skipped,enum=missed,enum=needs-reauth,enum=running,enum=queued,enum=stopped" desc:"Outcome and Reason are the run's result."`
 	Reason       string     `json:"reason,omitempty"`
+	Health       Health     `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=none" desc:"Health is its outcome's: error for one that didn't succeed (failed,\nneeded a sign-in, missed, skipped), ok otherwise; frontends colour by it\nalone."`
 }
 
 func (s *Status) LastRun(routine string) *Run {

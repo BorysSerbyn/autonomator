@@ -16,6 +16,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 type stream struct{ parsed streams.Stream }
@@ -150,6 +151,7 @@ func (s Stream) view(a *App, users dependents) StreamView {
 	x, p := a.loaded(Streams, s.name)
 	if p != nil {
 		v.Problem, v.Fix = "it "+p.What, p.Fix
+		v.stand()
 		return v
 	}
 	found := x.(*stream).parsed
@@ -179,11 +181,13 @@ func (s Stream) view(a *App, users dependents) StreamView {
 	if found.Declared() {
 		v.Events = a.streamEvents(found)
 	}
+	v.stand()
 	v.Actions.toggle(Streams.Name(), s.name, !v.Trusted, v.Enabled, v.Trusted)
 	if v.Program != nil && len(v.Program.Secrets) > 0 {
 		v.Actions.add("sign-in", "auth", "login", s.name)
 	}
-	v.Actions.add("delete", Streams.Name(), "delete", s.name)
+	v.Actions.add("edit", Streams.Name(), "update", s.name)
+	v.Actions.deletes(Streams.Name(), s.name, "Its copy, settings, trust, secrets and state are deleted; the routines listening to it stay.")
 	return v
 }
 
@@ -350,4 +354,31 @@ func (a *App) streamInvocation(parsed streams.Stream) (programs.Invocation, erro
 	}
 	return programs.Invocation{Executable: parsed.Program.Executable, Args: parsed.Program.Args, Dir: dir, Env: programs.Environment(home, vars),
 		StopGrace: parsed.Program.StopGrace}, nil
+}
+
+func (v *StreamView) stand() {
+	switch {
+	case v.Mode == streams.ModePoll:
+		v.ModeText = "Polls every " + v.Interval
+	case v.Mode != "":
+		v.ModeText = "Runs live"
+	}
+	if v.Hint != "" {
+		v.Hint = words.Capitalize(v.Hint) + "."
+	}
+	v.WontRun = wontRun(v.Dependencies)
+	switch {
+	case v.Problem != "":
+		v.State, v.Health, v.Summary = "broken", runstatus.HealthError, words.Capitalize(v.Problem)
+	case !v.Trusted:
+		v.State, v.Health, v.Summary = "untrusted", runstatus.HealthAttention, "Not trusted ("+v.Untrusted+")"
+	case !v.Enabled:
+		v.State, v.Health, v.Summary = "paused", runstatus.HealthNone, "Paused"
+	case v.Held != "":
+		v.State, v.Health, v.Summary = "held", runstatus.HealthNone, "Stopped: "+v.Held
+	case v.Error != "":
+		v.State, v.Health, v.Summary = "failing", runstatus.HealthError, "Failing: "+v.Error
+	default:
+		v.State, v.Health, v.Summary = "ok", runstatus.HealthOK, v.ModeText
+	}
 }

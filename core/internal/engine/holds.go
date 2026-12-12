@@ -13,6 +13,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 func guardOrWait(h apps.Holds) (func(), error) {
@@ -149,7 +150,7 @@ func (a *App) reopenFailed(h apps.Holds, name, why string) {
 	}
 	p := a.reopenProblem(name, why)
 	n := notifications.Notification{Source: notifications.SourceSystem, Title: name + " couldn't be reopened",
-		Body: problem.Capitalize(p.Text()) + "."}
+		Body: words.Capitalize(p.Text()) + "."}
 	if p.Fix != "" {
 		n.Body += " Fix: " + p.Fix
 	}

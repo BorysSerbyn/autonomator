@@ -32,22 +32,8 @@ func newUpdateProgressCmd() *cobra.Command {
 }
 
 func describeProgress(p engine.UpdateProgress) string {
-	switch p.State {
-	case "none":
-		return "No update has run."
-	case "failed":
-		return "The update failed: " + p.Error
-	case "done":
-		return p.Step + "."
-	}
-	text := "Updating"
-	if p.Tag != "" {
-		text += " to " + p.Tag
-	}
-	if p.Step != "" {
-		text += ": " + p.Step
-	}
-	if p.Detail != "" {
+	text := p.Text
+	if p.State == "installing" && p.Detail != "" {
 		text += "\n  " + p.Detail
 	}
 	return text

@@ -56,8 +56,8 @@ func newPermissionsListCmd() *cobra.Command {
 			tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 			fmt.Fprintln(tw, "PERMISSION\tSTATE\tNEEDED BY")
 			for _, p := range out.Permissions {
-				fmt.Fprintf(tw, "%s\t%s\t%s\n", p.Label, permissionStateText(p.State), cmp.Or(dependentsText(p.Dependents), "(nothing)"))
-				if p.Blocks() && len(p.Dependents) > 0 {
+				fmt.Fprintf(tw, "%s\t%s\t%s\n", p.Label, p.StateText, cmp.Or(dependentsText(p.Dependents), "(nothing)"))
+				if p.Blocks && len(p.Dependents) > 0 {
 					fmt.Fprintf(tw, "\t\tfix: %s\n", p.Fix)
 				}
 			}

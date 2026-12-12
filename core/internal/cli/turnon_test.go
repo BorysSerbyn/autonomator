@@ -79,7 +79,7 @@ func TestPermissionsInTheCLI(t *testing.T) {
 	program := routineFiles(t, routines.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: perm-keys}\npermissions: [accessibility]\n", "act", "cat\n")
 	cliJSON[Change](t, cfg, "streams", "add", "perm-keys", "--from", stream)
 	cliJSON[Change](t, cfg, "routines", "add", "perm-click", "--from", program)
-	cliSays(t, cfg, "not checked yet", "routines", "trust", "perm-click", "--check")
+	cliSays(t, cfg, "Not checked yet", "routines", "trust", "perm-click", "--check")
 	review := cliJSON[engine.RoutineView](t, cfg, "routines", "trust", "perm-click", "--check")
 	asked := rowsCalled(review.Dependencies, "permission")
 	if len(asked) != 2 || asked[1].Name != "input-monitoring" || asked[1].By[0] != "its stream perm-keys" ||

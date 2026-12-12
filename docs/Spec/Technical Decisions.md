@@ -1923,3 +1923,18 @@ A template's dependencies were two fields (`stream`, `apps`) with two side maps 
 ## Decision: a stream stays two types
 Retried with the dependency keyed by name and the parsed file behind a pointer: the walk and the dependents index key on the dependency, a pointer differs per load, and a routine names a stream that may not load. The reason under "a view's dependencies are one list of rows" holds.
 
+
+## Decision: the core gives its words and targets
+Each frontend re-decided what the core already knew: where a status reason leads (a precedence switch over `failed`, `acknowledge`, `setup`, `gaps`, `stream`, `routine`, in three orders), a permission's state words and whether it blocks (copied line for line into the tray and Swift), a trigger's, a stream's and a gap's words, the actions' labels and whether turning on needs a review first, an outcome's colour (three tables that disagreed), setup's groups and the commands a step runs (shell lines parsed back). Now the core says them and frontends map them one to one:
+- Where something leads is a `Target` (`action`: open-url, show-run, show-stream, show-updates, show-setup, show-notifications, show-remotes, show-app; with what it's about), worked out by one function (`Target.Aimed`) when a notification is made or a reason assessed; a notification stores it (`update`/`setup`/`gaps` flags gone, a migration rewrites the earlier ones), a click returns it, a reason carries it with its `health`.
+- An outcome says its health and its words (`Outcome.Health`, `Said`, `Started`); records and run status's last run carry `health`, so a frontend maps health to a colour and nothing else. Doctor's last-run finding, run status's reason and the pipeline ask it.
+- A permission's view carries `blocks`, `shown` and `stateText` (`permissions.Status` answers them); a request carries `instructions`; a view with dependencies carries `wontRun`.
+- Views carry their words: a routine's `when`, `eachRunText`, `rateText`; a gap count's `gapsText` (with the cap); a catch-up's `text`; a program's `writesText`; a stream's `modeText`, `state`, `summary`, `health` and its hint as a sentence; an app's `runningText`; update progress's `text`; a usage report's `title`, its windows' `label` and `text`, and its `notes`.
+- An action carries its `label`, a `confirm` (delete), and `review` when taking it trusts something unseen (turn-on of an untrusted routine or stream: "Trust and Turn On…"); `stop` is offered only while a run goes, waits or catches up; a prompt has `memories`, a stream `edit`.
+- Setup's steps carry `actions` (argv, labelled) beside the agent's shell lines, and a `group`; the output lists the groups with their progress. The interactive setup runs the actions.
+- A backend gives its usage meter (plan, budget or none, `usage.Meter`), so `App.Usage` doesn't dispatch, and a budget counts the runs of the backend in use, by its name.
+- Capitalising and "a, b and c" are one helper each (`internal/words`).
+
+### Rejected
+- **Words in the frontends, enums in the core**: three copies that drift, as the outcome colours did
+- **Setup's commands as argv only**: an agent setting up with me needs the placeholders and the notes; the shell lines stay for it, the actions for what runs without asking me anything

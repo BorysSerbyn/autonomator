@@ -45,6 +45,7 @@ var migrations = []migration{
 	notificationSources,
 	untrustedKeys,
 	unmetByName,
+	notificationTargets,
 }
 
 func Migrate(configPath string, s secrets.Store) error { return LayoutOf(configPath).migrate(s) }

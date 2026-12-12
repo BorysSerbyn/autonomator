@@ -25,6 +25,12 @@ components:
           items:
             type: string
           type: array
+        confirm:
+          $ref: '#/components/schemas/Confirm'
+          description: Confirm, when set, is what to ask before taking it.
+        label:
+          description: Label is what a button or menu item for it says.
+          type: string
         name:
           enum:
             - run
@@ -43,9 +49,21 @@ components:
             - dismiss
             - edit
             - delete
+            - memories
+            - allow
+            - open
+            - trust
+            - install
+            - connect
           type: string
+        review:
+          description: |-
+            Review is true when taking it trusts something not yet reviewed: show
+            its review (the review action's output) first, and take it from there.
+          type: boolean
       required:
         - name
+        - label
         - command
       type: object
     Actions:
@@ -187,6 +205,11 @@ components:
         runningScript:
           $ref: '#/components/schemas/ExternalAppScript'
           description: RunningScript, Start and Stop are the app's copies of the scripts that say whether it's running, open it and quit it; they run only once it's trusted.
+        runningText:
+          description: |-
+            RunningText says whether it's running, in words ("Running", "Not running",
+            "Unknown until trusted", "Unknown: <why>").
+          type: string
         source:
           description: Source is its app.yaml as written (apps show).
           type: string
@@ -201,6 +224,7 @@ components:
       required:
         - name
         - running
+        - runningText
         - trusted
       type: object
     CatchUpOutput:
@@ -263,35 +287,40 @@ components:
           type: boolean
         action:
           description: |-
-            Action is what to show: open-url (the notification has a link: open
-            URL with the system's default handler), show-run (it's about a routine:
-            its window, on its run if there's one), show-stream (about a
-            stream: its window), show-updates (about an update: the
-            app's updates, its window's Updates), show-setup (about setup having
-            steps left: its window's Setup) or show-app (about the app itself: the
-            app).
+            Action is what choosing it shows, worked out by the core: open-url
+            (open URL with the system's default handler), show-run (Routine's
+            window, on Run if there's one, on its gaps with Gaps), show-stream
+            (Stream's window), show-updates (the app's updates), show-setup
+            (setup), show-notifications (the notifications waiting for me to
+            acknowledge them), show-remotes (Remote, among the remotes) or show-app
+            (the app). Frontends map it one to one.
           enum:
             - open-url
             - show-run
             - show-stream
             - show-updates
             - show-setup
+            - show-notifications
+            - show-remotes
             - show-app
           type: string
         gaps:
           description: |-
-            Gaps is true, with show-run, when it's about its gaps (a catch-up's
-            end): show its window on its gaps.
+            Gaps is true, with show-run, when it's about its gaps: show its window
+            on them.
           type: boolean
         notification:
           type: string
+        remote:
+          description: Remote is the remote it's about, or the one it comes from.
+          type: string
         routine:
-          description: Routine and Run, for show-run.
+          description: Routine and Run (a history ID, as `runs show` takes it) are what it's about.
           type: string
         run:
           type: string
         stream:
-          description: Stream, for show-stream.
+          description: Stream is the stream it's about.
           type: string
         url:
           description: 'URL, for open-url: an http or https link.'
@@ -320,6 +349,18 @@ components:
         - before
         - after
         - applied
+      type: object
+    Confirm:
+      additionalProperties: false
+      description: Confirm is what to ask before taking an action.
+      properties:
+        text:
+          type: string
+        title:
+          type: string
+      required:
+        - title
+        - text
       type: object
     DependencyRow:
       additionalProperties: false
@@ -646,6 +687,25 @@ components:
           description: AcknowledgedAt is when I acknowledged it; absent while it waits.
           format: date-time
           type: string
+        action:
+          description: |-
+            Action is what choosing it shows, worked out by the core: open-url
+            (open URL with the system's default handler), show-run (Routine's
+            window, on Run if there's one, on its gaps with Gaps), show-stream
+            (Stream's window), show-updates (the app's updates), show-setup
+            (setup), show-notifications (the notifications waiting for me to
+            acknowledge them), show-remotes (Remote, among the remotes) or show-app
+            (the app). Frontends map it one to one.
+          enum:
+            - open-url
+            - show-run
+            - show-stream
+            - show-updates
+            - show-setup
+            - show-notifications
+            - show-remotes
+            - show-app
+          type: string
         at:
           format: date-time
           type: string
@@ -657,8 +717,8 @@ components:
           type: string
         gaps:
           description: |-
-            Gaps is true when it's about a routine's gaps (a catch-up's end): a
-            click shows its screen on its gaps.
+            Gaps is true, with show-run, when it's about its gaps: show its window
+            on them.
           type: boolean
         id:
           type: string
@@ -666,15 +726,10 @@ components:
           description: 'Remote is the remote that made it ("": this core''s own).'
           type: string
         routine:
-          description: Routine and Run (a run ID, as in `runs show`) are what it's about, if any.
+          description: Routine and Run (a history ID, as `runs show` takes it) are what it's about.
           type: string
         run:
           type: string
-        setup:
-          description: |-
-            Setup is true when it's about setup having steps left: a click shows
-            the app's setup.
-          type: boolean
         source:
           description: |-
             Source is "system" (the app's own: a routine or stream that turned
@@ -685,24 +740,17 @@ components:
             - run
           type: string
         stream:
-          description: Stream is the stream it's about, if any.
+          description: Stream is the stream it's about.
           type: string
         title:
           type: string
-        update:
-          description: |-
-            Update is true when it's about an update (one installed, or failed):
-            a click shows the app's updates.
-          type: boolean
         urgent:
           description: |-
             Urgent breaks through focus modes where the OS allows (macOS
             time-sensitive, Linux critical urgency).
           type: boolean
         url:
-          description: |-
-            URL is a link (http or https) a click on it opens (`notifications
-            open`: open-url); only source run has one.
+          description: 'URL, for open-url: an http or https link.'
           type: string
         waiting:
           description: Waiting is true while it waits for me to acknowledge it.
@@ -712,6 +760,7 @@ components:
         - at
         - source
         - title
+        - action
         - waiting
       type: object
     LogFile:
@@ -905,6 +954,25 @@ components:
           description: AcknowledgedAt is when I acknowledged it; absent while it waits.
           format: date-time
           type: string
+        action:
+          description: |-
+            Action is what choosing it shows, worked out by the core: open-url
+            (open URL with the system's default handler), show-run (Routine's
+            window, on Run if there's one, on its gaps with Gaps), show-stream
+            (Stream's window), show-updates (the app's updates), show-setup
+            (setup), show-notifications (the notifications waiting for me to
+            acknowledge them), show-remotes (Remote, among the remotes) or show-app
+            (the app). Frontends map it one to one.
+          enum:
+            - open-url
+            - show-run
+            - show-stream
+            - show-updates
+            - show-setup
+            - show-notifications
+            - show-remotes
+            - show-app
+          type: string
         at:
           format: date-time
           type: string
@@ -916,21 +984,19 @@ components:
           type: string
         gaps:
           description: |-
-            Gaps is true when it's about a routine's gaps (a catch-up's end): a
-            click shows its screen on its gaps.
+            Gaps is true, with show-run, when it's about its gaps: show its window
+            on them.
           type: boolean
         id:
           type: string
+        remote:
+          description: Remote is the remote it's about, or the one it comes from.
+          type: string
         routine:
-          description: Routine and Run (a run ID, as in `runs show`) are what it's about, if any.
+          description: Routine and Run (a history ID, as `runs show` takes it) are what it's about.
           type: string
         run:
           type: string
-        setup:
-          description: |-
-            Setup is true when it's about setup having steps left: a click shows
-            the app's setup.
-          type: boolean
         source:
           description: |-
             Source is "system" (the app's own: a routine or stream that turned
@@ -941,30 +1007,24 @@ components:
             - run
           type: string
         stream:
-          description: Stream is the stream it's about, if any.
+          description: Stream is the stream it's about.
           type: string
         title:
           type: string
-        update:
-          description: |-
-            Update is true when it's about an update (one installed, or failed):
-            a click shows the app's updates.
-          type: boolean
         urgent:
           description: |-
             Urgent breaks through focus modes where the OS allows (macOS
             time-sensitive, Linux critical urgency).
           type: boolean
         url:
-          description: |-
-            URL is a link (http or https) a click on it opens (`notifications
-            open`: open-url); only source run has one.
+          description: 'URL, for open-url: an http or https link.'
           type: string
       required:
         - id
         - at
         - source
         - title
+        - action
       type: object
     NotificationsFile:
       additionalProperties: false
@@ -1128,6 +1188,9 @@ components:
             shows its prompt naming the app; after that only its settings change
             it); Why says why not.
           type: boolean
+        blocks:
+          description: Blocks is true while its state keeps what needs it from running.
+          type: boolean
         dependents:
           description: Dependents are the routines and streams that need it.
           items:
@@ -1138,6 +1201,11 @@ components:
             Fix says how to grant it: the command that asks the OS, or where it's
             turned on where it can't be asked for.
           type: string
+        instructions:
+          description: |-
+            Instructions say what I do now, while it isn't granted: answer the
+            OS's prompt, or switch it on where it's turned on.
+          type: string
         label:
           description: Label is what the OS calls it (Input Monitoring).
           type: string
@@ -1145,6 +1213,11 @@ components:
           type: string
         settingsUrl:
           type: string
+        shown:
+          description: |-
+            Shown is false where there's nothing to show about it (it can't be
+            checked, or isn't on this OS): frontends leave it out.
+          type: boolean
         state:
           description: |-
             State is what the scheduler last found: granted, missing, unknown (it
@@ -1157,6 +1230,11 @@ components:
             - unknown
             - unsupported
             - not-checked
+          type: string
+        stateText:
+          description: |-
+            StateText is its state in words ("Allowed", "Not allowed", "Not
+            checked yet", "Can't be checked", "Not on this computer").
           type: string
         where:
           description: |-
@@ -1170,12 +1248,18 @@ components:
         - permission
         - label
         - state
+        - blocks
+        - shown
+        - stateText
         - asked
       type: object
     PermissionView:
       additionalProperties: false
       description: 'PermissionView is a permission: what the scheduler last found, how it''s granted, and what needs it.'
       properties:
+        blocks:
+          description: Blocks is true while its state keeps what needs it from running.
+          type: boolean
         dependents:
           description: Dependents are the routines and streams that need it.
           items:
@@ -1193,6 +1277,11 @@ components:
           type: string
         settingsUrl:
           type: string
+        shown:
+          description: |-
+            Shown is false where there's nothing to show about it (it can't be
+            checked, or isn't on this OS): frontends leave it out.
+          type: boolean
         state:
           description: |-
             State is what the scheduler last found: granted, missing, unknown (it
@@ -1206,6 +1295,11 @@ components:
             - unsupported
             - not-checked
           type: string
+        stateText:
+          description: |-
+            StateText is its state in words ("Allowed", "Not allowed", "Not
+            checked yet", "Can't be checked", "Not on this computer").
+          type: string
         where:
           description: |-
             Where says where it's turned on, following "turn it on" ("in System
@@ -1216,6 +1310,9 @@ components:
         - permission
         - label
         - state
+        - blocks
+        - shown
+        - stateText
       type: object
     PluginChange:
       additionalProperties: false
@@ -1465,12 +1562,16 @@ components:
         writes:
           description: |-
             Writes is whether it can change anything: a dry run passes it
-            --dry-run; one that doesn't write runs as it is.
+            --dry-run; one that doesn't write runs as it is. WritesText says it in
+            words.
           type: boolean
+        writesText:
+          type: string
       required:
         - executable
         - args
         - writes
+        - writesText
         - secrets
       type: object
     RemoteAdded:
@@ -1666,6 +1767,9 @@ components:
             - supersedes-previous
             - stands-alone
           type: string
+        eachRunText:
+          description: EachRunText says EachRun in words.
+          type: string
         effort:
           description: |-
             Effort is its effort setting ("default" leaves it to the
@@ -1688,8 +1792,11 @@ components:
         gaps:
           description: |-
             Gaps is how many gaps it has (each-run stands-alone), and OldestGap
-            the oldest of them. A health reset doesn't clear them.
+            the oldest of them. A health reset doesn't clear them. GapsText says
+            them in words, with the count ("1000+ runs to catch up, the oldest …").
           type: integer
+        gapsText:
+          type: string
         health:
           description: |-
             Health is the routine's own verdict: error when it makes the app's
@@ -1756,6 +1863,9 @@ components:
         rate:
           description: Rate is how many runs one on events may start in any hour.
           type: integer
+        rateText:
+          description: RateText says Rate in words.
+          type: string
         remote:
           type: string
         remoteState:
@@ -1828,11 +1938,23 @@ components:
           items:
             type: string
           type: array
+        when:
+          description: |-
+            When says what sets it off, in words: its schedule ("At 09:20, Monday
+            through Friday"), "By hand", or its events ("When End key pressed (from
+            keys)").
+          type: string
+        wontRun:
+          description: |-
+            WontRun says, while a permission it needs isn't allowed, that it won't
+            run until it is.
+          type: string
       required:
         - name
         - enabled
         - called
         - path
+        - when
         - tools
         - builtinTools
         - timeout
@@ -1939,6 +2061,16 @@ components:
             For is the time the run is for: the time on its schedule, the occurrence a
             catch-up ran, or the start of a manual run. Its inputs (today, since) follow it.
           format: date-time
+          type: string
+        health:
+          description: |-
+            Health is its outcome's: error for one that didn't succeed (failed,
+            needed a sign-in, missed, skipped), ok otherwise; frontends colour by it
+            alone.
+          enum:
+            - ok
+            - error
+            - none
           type: string
         id:
           description: |-
@@ -2108,6 +2240,9 @@ components:
         startedAt:
           format: date-time
           type: string
+        text:
+          description: Text says how far it got, in words ("Caught up 3 of 10; 1 failed").
+          type: string
       required:
         - startedAt
         - done
@@ -2128,8 +2263,11 @@ components:
         gaps:
           description: |-
             Gaps is how many gaps it has (each-run stands-alone), and OldestGap
-            the oldest of them. A health reset doesn't clear them.
+            the oldest of them. A health reset doesn't clear them. GapsText says
+            them in words, with the count ("1000+ runs to catch up, the oldest …").
           type: integer
+        gapsText:
+          type: string
         health:
           description: |-
             Health is the routine's own verdict: error when it makes the app's
@@ -2241,6 +2379,7 @@ components:
       type: object
     RunStatusProblem:
       additionalProperties: false
+      description: 'Problem is one thing wrong, as a value: what, its fix, and whether it''s its own trust or its stream''s.'
       properties:
         fix:
           type: string
@@ -2268,49 +2407,68 @@ components:
       additionalProperties: false
       description: Reason is one thing making health error, or (Acknowledge) attention.
       properties:
-        acknowledge:
+        action:
           description: |-
-            Acknowledge is true when it's about notifications waiting for me to
-            acknowledge them: choosing it shows them (`notifications list
-            --waiting`), to acknowledge.
-          type: boolean
+            Action is what choosing it shows, worked out by the core: open-url
+            (open URL with the system's default handler), show-run (Routine's
+            window, on Run if there's one, on its gaps with Gaps), show-stream
+            (Stream's window), show-updates (the app's updates), show-setup
+            (setup), show-notifications (the notifications waiting for me to
+            acknowledge them), show-remotes (Remote, among the remotes) or show-app
+            (the app). Frontends map it one to one.
+          enum:
+            - open-url
+            - show-run
+            - show-stream
+            - show-updates
+            - show-setup
+            - show-notifications
+            - show-remotes
+            - show-app
+          type: string
         detail:
           type: string
         failed:
           description: |-
-            Failed is true when it's about a run that failed, needs a sign-in,
-            or was skipped or missed: frontends mark it as failed (a red dot), and
-            choosing it shows the run in its routine's window.
+            Failed is true when it's about a run that didn't succeed (its outcome's
+            health is error): frontends mark it as a failed run.
           type: boolean
         gaps:
-          description: 'Gaps is true when it''s about a routine''s gaps to catch up (attention): choosing it opens its screen on its gaps.'
+          description: |-
+            Gaps is true, with show-run, when it's about its gaps: show its window
+            on them.
           type: boolean
+        health:
+          description: |-
+            Health is what it makes the app's health: error, or attention (gaps
+            to catch up, notifications to acknowledge).
+          enum:
+            - error
+            - attention
+          type: string
         remote:
+          description: Remote is the remote it's about, or the one it comes from.
           type: string
         routine:
-          description: Routine is the routine it's about; empty for the scheduler itself.
+          description: Routine and Run (a history ID, as `runs show` takes it) are what it's about.
           type: string
         run:
-          description: Run is the run it's about (a history ID, as `runs show` takes), if any.
           type: string
-        setup:
-          description: |-
-            Setup is true when it's about setup steps still to do (turning on
-            what isn't trusted among them): choosing it opens setup.
-          type: boolean
         stream:
-          description: |-
-            Stream is the stream it's about, when what's wrong is a stream's
-            (failing, untrusted, paused, a permission it needs): one reason for
-            it, naming the routines that listen to it, and Routine is empty.
+          description: Stream is the stream it's about.
           type: string
         text:
           description: |-
             Text is a short headline ("standup failed"); Detail the full story (the
             run's reason), for frontends to show on demand.
           type: string
+        url:
+          description: 'URL, for open-url: an http or https link.'
+          type: string
       required:
+        - action
         - text
+        - health
       type: object
     RunStatusRemote:
       additionalProperties: false
@@ -2409,6 +2567,16 @@ components:
             For is the time the run is for: the time on its schedule, the occurrence a
             catch-up ran, or the start of a manual run. Its inputs (today, since) follow it.
           format: date-time
+          type: string
+        health:
+          description: |-
+            Health is its outcome's: error for one that didn't succeed (failed,
+            needed a sign-in, missed, skipped), ok otherwise; frontends colour by it
+            alone.
+          enum:
+            - ok
+            - error
+            - none
           type: string
         id:
           description: |-
@@ -2512,6 +2680,16 @@ components:
             For is the time the run is for: the time on its schedule, the occurrence a
             catch-up ran, or the start of a manual run. Its inputs (today, since) follow it.
           format: date-time
+          type: string
+        health:
+          description: |-
+            Health is its outcome's: error for one that didn't succeed (failed,
+            needed a sign-in, missed, skipped), ok otherwise; frontends colour by it
+            alone.
+          enum:
+            - ok
+            - error
+            - none
           type: string
         id:
           description: |-
@@ -2729,6 +2907,19 @@ components:
         - valueText
         - defaultText
       type: object
+    SetupGroup:
+      additionalProperties: false
+      description: SetupGroup is a group setup's steps are shown in, with its progress.
+      properties:
+        progress:
+          description: Progress says how many of its steps are done ("2 of 3 done").
+          type: string
+        title:
+          type: string
+      required:
+        - title
+        - progress
+      type: object
     SetupOutput:
       additionalProperties: false
       description: 'SetupOutput is `setup --json`: every step, in order of kind (templates, backend, plan usage, Claude Code''s MCP connection, routines to fix, what they depend on (apps, permissions, sign-ins), routines to turn on).'
@@ -2738,6 +2929,13 @@ components:
             Done is true when every step that isn't optional is; Remaining counts
             those that aren't.
           type: boolean
+        groups:
+          description: |-
+            Groups are the groups steps are shown in, in order, each with its
+            progress in words; a step names its group.
+          items:
+            $ref: '#/components/schemas/SetupGroup'
+          type: array
         remaining:
           type: integer
         steps:
@@ -2746,6 +2944,7 @@ components:
           type: array
       required:
         - steps
+        - groups
         - done
         - remaining
       type: object
@@ -2753,6 +2952,12 @@ components:
       additionalProperties: false
       description: SetupStep is one thing first-run setup covers.
       properties:
+        actions:
+          $ref: '#/components/schemas/Actions'
+          description: |-
+            Actions are the step's commands that need no answer of mine, as argv
+            (each with its label): what a frontend or the interactive setup runs,
+            in order, once I've said yes to Ask.
         ask:
           type: string
         auto:
@@ -2763,14 +2968,20 @@ components:
           type: boolean
         commands:
           description: |-
-            Commands do the step once I've answered: placeholders in <angle
-            brackets> are my answers, and a trailing # comment says when a command
-            applies or what to do with its output.
+            Commands do the step once I've answered, as shell lines for an agent:
+            placeholders in <angle brackets> are my answers, and a trailing #
+            comment says when a command applies or what to do with its output.
           items:
             type: string
           type: array
         done:
           type: boolean
+        group:
+          description: |-
+            Group is the title of the group it's shown in ("Templates", "Model
+            backend", "Routines", "What they need", "Turn on"): SetupOutput.groups
+            lists them in order, with their progress.
+          type: string
         optional:
           description: |-
             Optional steps don't keep setup from being done: installing templates,
@@ -2832,6 +3043,7 @@ components:
         - title
         - done
         - status
+        - group
       type: object
     SignInView:
       additionalProperties: false
@@ -2992,6 +3204,13 @@ components:
           type: array
         fix:
           type: string
+        health:
+          enum:
+            - ok
+            - error
+            - attention
+            - none
+          type: string
         held:
           description: |-
             Held says an app it needs is held closed, and by what: it's stopped
@@ -3000,7 +3219,7 @@ components:
         hint:
           description: |-
             Hint is a nudge about how it's written that doesn't keep it from
-            running (it doesn't declare its events): never a problem.
+            running (it doesn't declare its events), as a sentence: never a problem.
           type: string
         interval:
           description: |-
@@ -3023,6 +3242,9 @@ components:
           enum:
             - poll
             - live
+          type: string
+        modeText:
+          description: ModeText says how it runs, in words ("Polls every 5m", "Runs live").
           type: string
         name:
           type: string
@@ -3050,12 +3272,33 @@ components:
         startedAt:
           format: date-time
           type: string
+        state:
+          description: |-
+            State is where it stands: ok, paused, untrusted, held (an app it
+            needs is held closed), failing (its last poll or run failed) or broken
+            (not installed, doesn't load); Summary says it in words and Health
+            is its verdict (error, attention, none or ok).
+          enum:
+            - ok
+            - paused
+            - untrusted
+            - held
+            - failing
+            - broken
+          type: string
+        summary:
+          type: string
         timeout:
           type: string
         trusted:
           type: boolean
         untrusted:
           description: Untrusted says why it isn't trusted (not trusted yet, changed).
+          type: string
+        wontRun:
+          description: |-
+            WontRun says, while a permission it needs isn't allowed, that it won't
+            run until it is.
           type: string
       required:
         - name
@@ -3392,9 +3635,13 @@ components:
         tag:
           description: Tag is the release being installed, once known.
           type: string
+        text:
+          description: 'Text says where it stands, in words ("Updating to v2.0.0: building", "The update failed: …").'
+          type: string
       required:
         - state
         - log
+        - text
       type: object
     UpdateStatus:
       additionalProperties: false
@@ -3484,6 +3731,10 @@ components:
           items:
             $ref: '#/components/schemas/ModelUsage'
           type: array
+        notes:
+          items:
+            type: string
+          type: array
         over:
           description: Over is true when either window is past its limit; Reason says which.
           type: boolean
@@ -3497,6 +3748,11 @@ components:
             usage (plan; the fallback while /usage can't be read).
           format: date-time
           type: string
+        title:
+          description: |-
+            Title says what's measured, in words, to show above Windows (or alone,
+            for a backend with no usage limit); Notes are lines to show below them.
+          type: string
         windows:
           items:
             $ref: '#/components/schemas/UsageWindow'
@@ -3505,6 +3761,7 @@ components:
         - kind
         - windows
         - over
+        - title
       type: object
     UsageWindow:
       additionalProperties: false
@@ -3512,6 +3769,11 @@ components:
       properties:
         budgetUsd:
           type: number
+        label:
+          description: |-
+            Label names it in words ("5h", "last 7d"), and Text says where it
+            stands ("42%, resets Mon 15:04", "$1.20 of $5.00").
+          type: string
         length:
           description: Length is the window's length ("5h", "7d").
           type: string
@@ -3528,6 +3790,8 @@ components:
             SpentUSD is what runs spent in it, and BudgetUSD its budget (budget;
             a budget of 0 is none).
           type: number
+        text:
+          type: string
         usedPercent:
           description: |-
             UsedPercent is how much of the plan's limit is used, and ResetsAt when
@@ -3537,6 +3801,8 @@ components:
         - name
         - length
         - over
+        - label
+        - text
       type: object
     VersionOutput:
       additionalProperties: false

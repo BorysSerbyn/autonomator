@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -52,7 +51,7 @@ func newRoutinesShowCmd() *cobra.Command {
 }
 
 func printRoutine(out io.Writer, d engine.RoutineView) {
-	fmt.Fprintf(out, "%s (%s)\n  runs      %s\n  enabled   %v\n  trusted   %v\n", d.Name, d.Path, cmp.Or(d.ScheduleText, runsWhen(d)), d.Enabled, d.Trusted)
+	fmt.Fprintf(out, "%s (%s)\n  runs      %s\n  enabled   %v\n  trusted   %v\n", d.Name, d.Path, d.When, d.Enabled, d.Trusted)
 	if d.Untrusted != "" {
 		fmt.Fprintf(out, "            %s\n", d.Untrusted)
 	}
@@ -63,7 +62,7 @@ func printRoutine(out io.Writer, d engine.RoutineView) {
 	if d.Rate > 0 {
 		fmt.Fprintf(out, "  rate      %d an hour\n", d.Rate)
 	}
-	fmt.Fprintf(out, "  each run  %s\n", eachRunText(d.EachRun, d.CatchUpWindow))
+	fmt.Fprintf(out, "  each run  %s\n", d.EachRunText)
 	if d.Effort != "" {
 		fmt.Fprintf(out, "  effort    %s\n", d.Effort)
 	}

@@ -227,7 +227,7 @@ func remoteDoctor(ctx context.Context, r runstatus.Remote, cfg config.RemoteCore
 		theirs.Findings = nil
 		for _, why := range r.Reasons {
 			theirs.Findings = append(theirs.Findings, Finding{Area: "remote", Subject: cmp.Or(why.Routine, why.Stream),
-				Problem: runstatus.Problem{Text: why.Text}, Warning: why.Acknowledge})
+				Problem: runstatus.Problem{Text: why.Text}, Warning: why.Health != runstatus.HealthError})
 		}
 	}
 	out := make([]Finding, 0, len(theirs.Findings))

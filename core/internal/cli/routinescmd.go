@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"cmp"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -60,7 +59,7 @@ func newRoutinesCmd() *cobra.Command {
 				if r.NextRunAt != nil {
 					next = r.NextRunAt.Format("Mon Jan 2 15:04")
 				}
-				table = append(table, []string{rowName(r.Name, r.RemoteState), r.Called, fmt.Sprint(r.Enabled), runsWhen(r), next, lastRunCell(r.LastRun)})
+				table = append(table, []string{rowName(r.Name, r.RemoteState), r.Called, fmt.Sprint(r.Enabled), r.When, next, lastRunCell(r.LastRun)})
 			}
 			_ = writeTable(out, table)
 			fmt.Fprintf(out, "\nFolder: %s\n", a.Layout.Routines())
@@ -73,13 +72,6 @@ func newRoutinesCmd() *cobra.Command {
 		newRoutinesCheckCmd(), newTrustCmd(), newPauseCmd(false), newPauseCmd(true), newLogsCmd(), newReportCmd(),
 		newCatchUpCmd(), newBackfillCmd(), newDismissCmd())
 	return cmd
-}
-
-func runsWhen(r engine.RoutineView) string {
-	if r.On != nil {
-		return r.On.When()
-	}
-	return cmp.Or(r.Schedule, "(manual)")
 }
 
 func warnBroken(cmd *cobra.Command, broken []engine.Broken) {

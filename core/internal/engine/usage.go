@@ -2,12 +2,12 @@ package engine
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
@@ -20,38 +20,26 @@ func (a *App) Usage(ctx context.Context, now time.Time) (usage.Report, error) {
 		return usage.Report{}, err
 	}
 	b, ok := registry.Get(vals.String("llm.backend"), a.LLMEnv())
-	switch {
-	case !ok || b.Usage() == usage.KindBudget:
-		return apiBudget(a, vals, now)
-	case b.Usage() == usage.KindNone:
-		return usage.Report{Kind: usage.KindNone, Windows: []usage.Window{}}, nil
+	if !ok {
+		return usage.Report{}, fmt.Errorf("no backend %q", vals.String("llm.backend"))
 	}
-	plan, err := usage.Refresh(a.Layout.PlanUsage(), PlanUsageMaxAge, now, func() ([]usage.Limit, error) {
-		return b.PlanUsage(ctx)
-	})
-	if err != nil {
+	in := usage.Inputs{Now: now, PlanPath: a.Layout.PlanUsage(), MaxAge: PlanUsageMaxAge, LimitPercent: vals.Float("llm.usage-limit"),
+		Budgets: usage.Budgets{WindowUSD: vals.Float("llm.budget.window-usd"), WeeklyUSD: vals.Float("llm.budget.weekly-usd")},
+		Fetch:   b.PlanUsage,
+		Runs: func(since time.Time) ([]usage.Run, error) {
+			list, err := history.List(a.Layout.History(), history.Filter{Since: since})
+			var runs []usage.Run
+			for _, s := range list {
+				if s.Backend == b.Name() {
+					runs = append(runs, usage.Run{StartedAt: s.StartedAt, CostUSD: s.CostUSD})
+				}
+			}
+			return runs, err
+		}}
+	if in.Budgets.Window, err = vals.Duration("llm.budget.window"); err != nil {
 		return usage.Report{}, err
 	}
-	return usage.AssessPlan(plan, vals.Float("llm.usage-limit"), now), nil
-}
-
-func apiBudget(a *App, vals settings.Values, now time.Time) (usage.Report, error) {
-	b := usage.Budgets{WindowUSD: vals.Float("llm.budget.window-usd"), WeeklyUSD: vals.Float("llm.budget.weekly-usd")}
-	var err error
-	if b.Window, err = vals.Duration("llm.budget.window"); err != nil {
-		return usage.Report{}, err
-	}
-	list, err := history.List(a.Layout.History(), history.Filter{Since: now.Add(-max(usage.Week, b.Window))})
-	if err != nil {
-		return usage.Report{}, err
-	}
-	var runs []usage.Run
-	for _, s := range list {
-		if s.Backend == "api" {
-			runs = append(runs, usage.Run{StartedAt: s.StartedAt, CostUSD: s.CostUSD})
-		}
-	}
-	return usage.AssessBudget(runs, b, now), nil
+	return b.Usage().Measure(ctx, in)
 }
 
 func (a *App) RecordStatusLine(in []byte, now time.Time) (mine string) {

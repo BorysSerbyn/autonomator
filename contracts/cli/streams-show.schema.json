@@ -22,8 +22,18 @@
             "catch-up",
             "dismiss",
             "edit",
-            "delete"
+            "delete",
+            "memories",
+            "allow",
+            "open",
+            "trust",
+            "install",
+            "connect"
           ]
+        },
+        "label": {
+          "type": "string",
+          "description": "Label is what a button or menu item for it says."
         },
         "command": {
           "items": {
@@ -31,12 +41,21 @@
           },
           "type": "array",
           "description": "Command takes it: the CLI's arguments after its executable, to run as\nthey are (with --json, but sign-in, which asks in a browser: --browser),\nplus what the action asks for: fire's --event-json, dismiss's occurrence\nor --all, edit's --from, report's --title and --description."
+        },
+        "confirm": {
+          "$ref": "#/$defs/Confirm",
+          "description": "Confirm, when set, is what to ask before taking it."
+        },
+        "review": {
+          "type": "boolean",
+          "description": "Review is true when taking it trusts something not yet reviewed: show\nits review (the review action's output) first, and take it from there."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "name",
+        "label",
         "command"
       ],
       "description": "Action is something that can be done to a routine or stream now, with the command that does it."
@@ -76,6 +95,10 @@
         "running": {
           "type": "boolean",
           "description": "Running is what its running script says; false while it isn't trusted, as its scripts run only once it is, and while RunningError says it gave no answer."
+        },
+        "runningText": {
+          "type": "string",
+          "description": "RunningText says whether it's running, in words (\"Running\", \"Not running\",\n\"Unknown until trusted\", \"Unknown: \u003cwhy\u003e\")."
         },
         "runningError": {
           "type": "string",
@@ -130,9 +153,27 @@
       "required": [
         "name",
         "running",
+        "runningText",
         "trusted"
       ],
       "description": "AppView is an app: its scripts, whether it's running and trusted, what keeps it from opening, and what needs or holds it."
+    },
+    "Confirm": {
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "title",
+        "text"
+      ],
+      "description": "Confirm is what to ask before taking an action."
     },
     "DependencyRow": {
       "properties": {
@@ -249,6 +290,18 @@
           "type": "string",
           "description": "Fix says how to grant it: the command that asks the OS, or where it's\nturned on where it can't be asked for."
         },
+        "blocks": {
+          "type": "boolean",
+          "description": "Blocks is true while its state keeps what needs it from running."
+        },
+        "shown": {
+          "type": "boolean",
+          "description": "Shown is false where there's nothing to show about it (it can't be\nchecked, or isn't on this OS): frontends leave it out."
+        },
+        "stateText": {
+          "type": "string",
+          "description": "StateText is its state in words (\"Allowed\", \"Not allowed\", \"Not\nchecked yet\", \"Can't be checked\", \"Not on this computer\")."
+        },
         "dependents": {
           "items": {
             "$ref": "#/$defs/DependentRow"
@@ -262,7 +315,10 @@
       "required": [
         "permission",
         "label",
-        "state"
+        "state",
+        "blocks",
+        "shown",
+        "stateText"
       ],
       "description": "PermissionView is a permission: what the scheduler last found, how it's granted, and what needs it."
     },
@@ -352,7 +408,10 @@
         },
         "writes": {
           "type": "boolean",
-          "description": "Writes is whether it can change anything: a dry run passes it\n--dry-run; one that doesn't write runs as it is."
+          "description": "Writes is whether it can change anything: a dry run passes it\n--dry-run; one that doesn't write runs as it is. WritesText says it in\nwords."
+        },
+        "writesText": {
+          "type": "string"
         },
         "secrets": {
           "items": {
@@ -367,6 +426,7 @@
         "executable",
         "args",
         "writes",
+        "writesText",
         "secrets"
       ],
       "description": "ProgramView is a program: the copy of its executable the app runs, and what its description file declares."
@@ -557,7 +617,39 @@
         },
         "hint": {
           "type": "string",
-          "description": "Hint is a nudge about how it's written that doesn't keep it from\nrunning (it doesn't declare its events): never a problem."
+          "description": "Hint is a nudge about how it's written that doesn't keep it from\nrunning (it doesn't declare its events), as a sentence: never a problem."
+        },
+        "modeText": {
+          "type": "string",
+          "description": "ModeText says how it runs, in words (\"Polls every 5m\", \"Runs live\")."
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "paused",
+            "untrusted",
+            "held",
+            "failing",
+            "broken"
+          ],
+          "description": "State is where it stands: ok, paused, untrusted, held (an app it\nneeds is held closed), failing (its last poll or run failed) or broken\n(not installed, doesn't load); Summary says it in words and Health\nis its verdict (error, attention, none or ok)."
+        },
+        "summary": {
+          "type": "string"
+        },
+        "health": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "error",
+            "attention",
+            "none"
+          ]
+        },
+        "wontRun": {
+          "type": "string",
+          "description": "WontRun says, while a permission it needs isn't allowed, that it won't\nrun until it is."
         }
       },
       "additionalProperties": false,
@@ -691,7 +783,39 @@
     },
     "hint": {
       "type": "string",
-      "description": "Hint is a nudge about how it's written that doesn't keep it from\nrunning (it doesn't declare its events): never a problem."
+      "description": "Hint is a nudge about how it's written that doesn't keep it from\nrunning (it doesn't declare its events), as a sentence: never a problem."
+    },
+    "modeText": {
+      "type": "string",
+      "description": "ModeText says how it runs, in words (\"Polls every 5m\", \"Runs live\")."
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "paused",
+        "untrusted",
+        "held",
+        "failing",
+        "broken"
+      ],
+      "description": "State is where it stands: ok, paused, untrusted, held (an app it\nneeds is held closed), failing (its last poll or run failed) or broken\n(not installed, doesn't load); Summary says it in words and Health\nis its verdict (error, attention, none or ok)."
+    },
+    "summary": {
+      "type": "string"
+    },
+    "health": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "error",
+        "attention",
+        "none"
+      ]
+    },
+    "wontRun": {
+      "type": "string",
+      "description": "WontRun says, while a permission it needs isn't allowed, that it won't\nrun until it is."
     }
   },
   "additionalProperties": false,

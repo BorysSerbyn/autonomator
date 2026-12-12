@@ -25,32 +25,42 @@
         "body": {
           "type": "string"
         },
+        "action": {
+          "type": "string",
+          "enum": [
+            "open-url",
+            "show-run",
+            "show-stream",
+            "show-updates",
+            "show-setup",
+            "show-notifications",
+            "show-remotes",
+            "show-app"
+          ],
+          "description": "Action is what choosing it shows, worked out by the core: open-url\n(open URL with the system's default handler), show-run (Routine's\nwindow, on Run if there's one, on its gaps with Gaps), show-stream\n(Stream's window), show-updates (the app's updates), show-setup\n(setup), show-notifications (the notifications waiting for me to\nacknowledge them), show-remotes (Remote, among the remotes) or show-app\n(the app). Frontends map it one to one."
+        },
+        "url": {
+          "type": "string",
+          "description": "URL, for open-url: an http or https link."
+        },
         "routine": {
           "type": "string",
-          "description": "Routine and Run (a run ID, as in `runs show`) are what it's about, if any."
+          "description": "Routine and Run (a history ID, as `runs show` takes it) are what it's about."
         },
         "run": {
           "type": "string"
         },
-        "stream": {
-          "type": "string",
-          "description": "Stream is the stream it's about, if any."
-        },
-        "update": {
-          "type": "boolean",
-          "description": "Update is true when it's about an update (one installed, or failed):\na click shows the app's updates."
-        },
-        "setup": {
-          "type": "boolean",
-          "description": "Setup is true when it's about setup having steps left: a click shows\nthe app's setup."
-        },
         "gaps": {
           "type": "boolean",
-          "description": "Gaps is true when it's about a routine's gaps (a catch-up's end): a\nclick shows its screen on its gaps."
+          "description": "Gaps is true, with show-run, when it's about its gaps: show its window\non them."
         },
-        "url": {
+        "stream": {
           "type": "string",
-          "description": "URL is a link (http or https) a click on it opens (`notifications\nopen`: open-url); only source run has one."
+          "description": "Stream is the stream it's about."
+        },
+        "remote": {
+          "type": "string",
+          "description": "Remote is the remote that made it (\"\": this core's own)."
         },
         "urgent": {
           "type": "boolean",
@@ -73,10 +83,6 @@
         "waiting": {
           "type": "boolean",
           "description": "Waiting is true while it waits for me to acknowledge it."
-        },
-        "remote": {
-          "type": "string",
-          "description": "Remote is the remote that made it (\"\": this core's own)."
         }
       },
       "additionalProperties": false,
@@ -86,6 +92,7 @@
         "at",
         "source",
         "title",
+        "action",
         "waiting"
       ],
       "description": "ListedNotification is a notification as `notifications list` gives it: with whether it waits, and the remote that made it, so frontends needn't work them out."

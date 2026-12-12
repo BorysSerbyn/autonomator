@@ -32,6 +32,10 @@
           "type": "boolean",
           "description": "Running is what its running script says; false while it isn't trusted, as its scripts run only once it is, and while RunningError says it gave no answer."
         },
+        "runningText": {
+          "type": "string",
+          "description": "RunningText says whether it's running, in words (\"Running\", \"Not running\",\n\"Unknown until trusted\", \"Unknown: \u003cwhy\u003e\")."
+        },
         "runningError": {
           "type": "string",
           "description": "RunningError is why its running script gave no answer: it didn't finish in time, couldn't start, or exited with neither 0 (running) nor 1 (not running)."
@@ -85,6 +89,7 @@
       "required": [
         "name",
         "running",
+        "runningText",
         "trusted"
       ],
       "description": "AppView is an app: its scripts, whether it's running and trusted, what keeps it from opening, and what needs or holds it."

@@ -2,15 +2,26 @@ package engine
 
 import (
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 type Action struct {
-	Name    string   `json:"name" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=review,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=catch-up,enum=dismiss,enum=edit,enum=delete"`
+	Name    string   `json:"name" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=review,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=catch-up,enum=dismiss,enum=edit,enum=delete,enum=memories,enum=allow,enum=open,enum=trust,enum=install,enum=connect"`
+	Label   string   `json:"label" desc:"Label is what a button or menu item for it says."`
 	Command []string "json:\"command\" desc:\"Command takes it: the CLI's arguments after its executable, to run as\\nthey are (with --json, but sign-in, which asks in a browser: --browser),\\nplus what the action asks for: fire's --event-json, dismiss's occurrence\\nor --all, edit's --from, report's --title and --description.\""
+	Confirm *Confirm `json:"confirm,omitempty" desc:"Confirm, when set, is what to ask before taking it."`
+	Review  bool     `json:"review,omitempty" desc:"Review is true when taking it trusts something not yet reviewed: show\nits review (the review action's output) first, and take it from there."`
+}
+
+type Confirm struct {
+	Title string `json:"title"`
+	Text  string `json:"text"`
 }
 
 type Actions []Action
@@ -19,14 +30,25 @@ func (as Actions) Has(name string) bool {
 	return slices.ContainsFunc(as, func(a Action) bool { return a.Name == name })
 }
 
-func (as *Actions) add(name string, command ...string) {
-	*as = append(*as, Action{Name: name, Command: command})
+var actionLabels = map[string]string{
+	"run": "Run Now", "dry-run": "Dry Run", "stop": "Stop", "review": "Review", "turn-on": "Turn On", "pause": "Pause",
+	"resume": "Resume", "logs": "Logs", "report": "Report a Problem", "fire": "Run with an Event…", "fire-dry-run": "Dry Run with an Event…",
+	"sign-in": "Sign In", "catch-up": "Catch Up", "dismiss": "Dismiss", "edit": "Edit…", "delete": "Delete…", "memories": "Memories",
+	"allow": "Allow…", "open": "Open", "trust": "Review and Trust…", "install": "Install", "connect": "Connect",
+}
+
+func (as *Actions) add(name string, command ...string) *Action {
+	*as = append(*as, Action{Name: name, Label: actionLabels[name], Command: command})
+	return &(*as)[len(*as)-1]
 }
 
 func (as *Actions) toggle(group, name string, turnOn, enabled, trusted bool, turnOnFlags ...string) {
 	as.add("review", group, "trust", name, "--check")
 	if turnOn {
-		as.add("turn-on", append([]string{group, "trust", name, "--yes"}, turnOnFlags...)...)
+		t := as.add("turn-on", append([]string{group, "trust", name, "--yes"}, turnOnFlags...)...)
+		if !trusted {
+			t.Label, t.Review = "Trust and Turn On…", true
+		}
 	}
 	switch {
 	case enabled:
@@ -34,6 +56,10 @@ func (as *Actions) toggle(group, name string, turnOn, enabled, trusted bool, tur
 	case trusted:
 		as.add("resume", group, "resume", name)
 	}
+}
+
+func (as *Actions) deletes(group, name, what string) {
+	as.add("delete", group, "delete", name).Confirm = &Confirm{Title: "Delete " + name + "?", Text: what}
 }
 
 type DependencyRow struct {
@@ -47,6 +73,22 @@ type DependencyRow struct {
 	SignIn     *SignInView     `json:"signIn,omitempty"`
 	Stream     *StreamView     `json:"stream,omitempty" desc:"Stream, and Plugin, leave out their own dependencies: they're rows of\nthe same list, by them."`
 	Plugin     *PluginView     `json:"plugin,omitempty"`
+}
+
+func wontRun(rows []DependencyRow) string {
+	var labels []string
+	for _, r := range rows {
+		if r.Permission != nil && r.Permission.Blocks {
+			labels = append(labels, r.Permission.Label)
+		}
+	}
+	switch len(labels) {
+	case 0:
+		return ""
+	case 1:
+		return "It won't run until " + labels[0] + " is allowed."
+	}
+	return "It won't run until " + words.And(labels) + " are allowed."
 }
 
 type DependentRow struct {
@@ -68,6 +110,7 @@ type AppView struct {
 	Start         *ExternalAppScript `json:"start,omitempty"`
 	Stop          *ExternalAppScript `json:"stop,omitempty"`
 	Running       bool               `json:"running" desc:"Running is what its running script says; false while it isn't trusted, as its scripts run only once it is, and while RunningError says it gave no answer."`
+	RunningText   string             `json:"runningText" desc:"RunningText says whether it's running, in words (\"Running\", \"Not running\",\n\"Unknown until trusted\", \"Unknown: <why>\")."`
 	RunningError  string             `json:"runningError,omitempty" desc:"RunningError is why its running script gave no answer: it didn't finish in time, couldn't start, or exited with neither 0 (running) nor 1 (not running)."`
 	Trusted       bool               `json:"trusted"`
 	Untrusted     string             `json:"untrusted,omitempty"`
@@ -87,10 +130,11 @@ type PermissionView struct {
 	Where       string             `json:"where,omitempty" desc:"Where says where it's turned on, following \"turn it on\" (\"in System\nSettings > Privacy & Security > Input Monitoring\"), and SettingsURL is\nthe address that opens it (absent where there's none)."`
 	SettingsURL string             `json:"settingsUrl,omitempty"`
 	Fix         string             `json:"fix,omitempty" desc:"Fix says how to grant it: the command that asks the OS, or where it's\nturned on where it can't be asked for."`
+	Blocks      bool               `json:"blocks" desc:"Blocks is true while its state keeps what needs it from running."`
+	Shown       bool               `json:"shown" desc:"Shown is false where there's nothing to show about it (it can't be\nchecked, or isn't on this OS): frontends leave it out."`
+	StateText   string             `json:"stateText" desc:"StateText is its state in words (\"Allowed\", \"Not allowed\", \"Not\nchecked yet\", \"Can't be checked\", \"Not on this computer\")."`
 	Dependents  []DependentRow     `json:"dependents,omitempty" desc:"Dependents are the routines and streams that need it."`
 }
-
-func (n PermissionView) Blocks() bool { return n.State.Blocks() }
 
 type SignInView struct {
 	Name       string         `json:"name"`
@@ -128,7 +172,12 @@ type StreamView struct {
 	Held         string                `json:"held,omitempty" desc:"Held says an app it needs is held closed, and by what: it's stopped\nuntil they're done, and that isn't an error (Error is absent meanwhile)."`
 	Actions      Actions               `json:"actions,omitempty" desc:"Actions are what can be done to it now, each with its command (review,\nturn-on while it isn't trusted, pause or resume, sign-in, delete)."`
 	Events       []StreamEvent         `json:"events,omitempty" desc:"Events are the events it declares it prints, in its file's order,\neach with its label and the routines that act on it. Absent when it\ndeclares none: it may print any type (Hint says so)."`
-	Hint         string                `json:"hint,omitempty" desc:"Hint is a nudge about how it's written that doesn't keep it from\nrunning (it doesn't declare its events): never a problem."`
+	Hint         string                `json:"hint,omitempty" desc:"Hint is a nudge about how it's written that doesn't keep it from\nrunning (it doesn't declare its events), as a sentence: never a problem."`
+	ModeText     string                `json:"modeText,omitempty" desc:"ModeText says how it runs, in words (\"Polls every 5m\", \"Runs live\")."`
+	State        string                `json:"state,omitempty" jsonschema:"enum=ok,enum=paused,enum=untrusted,enum=held,enum=failing,enum=broken" desc:"State is where it stands: ok, paused, untrusted, held (an app it\nneeds is held closed), failing (its last poll or run failed) or broken\n(not installed, doesn't load); Summary says it in words and Health\nis its verdict (error, attention, none or ok)."`
+	Summary      string                `json:"summary,omitempty"`
+	Health       runstatus.Health      `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none"`
+	WontRun      string                `json:"wontRun,omitempty" desc:"WontRun says, while a permission it needs isn't allowed, that it won't\nrun until it is."`
 }
 
 type StreamEvent struct {
@@ -151,7 +200,8 @@ type ProgramView struct {
 	Executable string              `json:"executable" desc:"Executable is the app's copy, the one that runs."`
 	Checksum   string              `json:"checksum,omitempty" desc:"Checksum is the executable's SHA-256 (trust is keyed to it)."`
 	Args       []string            `json:"args"`
-	Writes     bool                `json:"writes" desc:"Writes is whether it can change anything: a dry run passes it\n--dry-run; one that doesn't write runs as it is."`
+	Writes     bool                `json:"writes" desc:"Writes is whether it can change anything: a dry run passes it\n--dry-run; one that doesn't write runs as it is. WritesText says it in\nwords."`
+	WritesText string              `json:"writesText"`
 	Secrets    []ProgramSecretView `json:"secrets"`
 }
 
@@ -174,7 +224,25 @@ type SetupStep struct {
 	SignIn   string   "json:\"signIn,omitempty\" desc:\"SignIn is what the step still needs signed in (`auth login <signIn>`,\\nwith --browser on a desktop): a server, or the api backend's key.\""
 	Setting  string   `json:"setting,omitempty" desc:"Setting is the setting the step chooses, for frontends to show and set\n(backend: llm.backend)."`
 	Settings []string `json:"settings,omitempty" desc:"Settings are further settings the step needs set, for frontends to show\nand set with each setting's own control (backend: the api backend's\nURL and model)."`
-	Commands []string `json:"commands,omitempty" desc:"Commands do the step once I've answered: placeholders in <angle\nbrackets> are my answers, and a trailing # comment says when a command\napplies or what to do with its output."`
+	Commands []string `json:"commands,omitempty" desc:"Commands do the step once I've answered, as shell lines for an agent:\nplaceholders in <angle brackets> are my answers, and a trailing #\ncomment says when a command applies or what to do with its output."`
+	Actions  Actions  `json:"actions,omitempty" desc:"Actions are the step's commands that need no answer of mine, as argv\n(each with its label): what a frontend or the interactive setup runs,\nin order, once I've said yes to Ask."`
+	Group    string   `json:"group" desc:"Group is the title of the group it's shown in (\"Templates\", \"Model\nbackend\", \"Routines\", \"What they need\", \"Turn on\"): SetupOutput.groups\nlists them in order, with their progress."`
+}
+
+func (st *SetupStep) does(name string, args ...string) {
+	st.Actions.add(name, args...)
+	quoted := make([]string, len(args))
+	for i, a := range args {
+		quoted[i] = shellQuote(a)
+	}
+	st.Commands = append(st.Commands, product.Command+" "+strings.Join(quoted, " "))
+}
+
+func shellQuote(s string) string {
+	if s != "" && !strings.ContainsAny(s, " \t\n'\"\\$`!*?[]{}()<>|&;#~") {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 const (

@@ -73,7 +73,7 @@ func theirWindow(t *testing.T, there *App) notifications.Window {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.Notifications = slices.DeleteFunc(f.Notifications, func(n notifications.Notification) bool { return n.Setup })
+	f.Notifications = slices.DeleteFunc(f.Notifications, func(n notifications.Notification) bool { return n.Action == "show-setup" })
 	return f.Window()
 }
 
@@ -295,7 +295,7 @@ func TestARemoteIsMirrored(t *testing.T) {
 	}
 	waitUntil(t, "one missed still waits", func() bool {
 		s, _ := statusRemote(t, here)
-		return slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return r.Remote == "homelab" && r.Acknowledge })
+		return slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return r.Remote == "homelab" && r.Action == "show-notifications" })
 	})
 
 	setRemote(t, here, "me@moved")

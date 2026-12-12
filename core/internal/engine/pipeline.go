@@ -57,7 +57,7 @@ func newPipeline(ctx context.Context, a *App, reload func() (*App, error)) *pipe
 func (a *App) startedSince(name string, since time.Time) []time.Time {
 	var at []time.Time
 	_ = history.Scan(a.Layout.History(), name, since, func(b history.Brief) {
-		if b.Outcome != runstatus.OutcomeMissed && b.Outcome != runstatus.OutcomeSkipped {
+		if b.Outcome.Started() {
 			at = append(at, b.StartedAt)
 		}
 	})

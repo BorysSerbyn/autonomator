@@ -9,10 +9,8 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
-	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/spf13/cobra"
 )
 
@@ -53,28 +51,6 @@ func rowName(name string, state runstatus.RemoteState) string {
 		return name + " (last seen)"
 	}
 	return name
-}
-
-func permissionStateText(s permissions.Status) string {
-	switch s {
-	case permissions.Granted:
-		return "granted"
-	case permissions.Missing:
-		return "not allowed"
-	case permissions.Unknown:
-		return "can't be checked"
-	case permissions.Unsupported:
-		return "not checked on this OS"
-	default:
-		return "not checked yet (the scheduler checks it)"
-	}
-}
-
-func eachRunText(eachRun, window string) string {
-	if eachRun == settings.EachRunStandsAlone {
-		return "stands on its own (gaps within " + window + ")"
-	}
-	return "replaces the last"
 }
 
 func writeTable(w io.Writer, rows [][]string) error {

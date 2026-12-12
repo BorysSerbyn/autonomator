@@ -242,6 +242,7 @@ func read(path string) (*Entry, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	e.ID, e.Occurrence, e.Outcome, e.Reason = r.ID, r.Occurrence, r.Outcome, r.Reason
+	e.Health = e.Outcome.Health()
 	if e.Result != nil && e.Result.Writes == nil {
 		e.Result.Writes = []llm.Write{}
 	}

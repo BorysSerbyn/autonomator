@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 )
 
@@ -36,18 +38,12 @@ type File struct {
 }
 
 type Notification struct {
-	ID             string     `json:"id"`
-	At             time.Time  `json:"at"`
-	Source         string     `json:"source" jsonschema:"enum=system,enum=run" desc:"Source is \"system\" (the app's own: a routine or stream that turned\nred, an update, setup) or \"run\" (what a routine asked for in its run:\na plugin's, such as notify_me's, or a program's through $PA_NOTIFY)."`
-	Title          string     `json:"title"`
-	Body           string     `json:"body,omitempty"`
-	Routine        string     "json:\"routine,omitempty\" desc:\"Routine and Run (a run ID, as in `runs show`) are what it's about, if any.\""
-	Run            string     `json:"run,omitempty"`
-	Stream         string     `json:"stream,omitempty" desc:"Stream is the stream it's about, if any."`
-	Update         bool       `json:"update,omitempty" desc:"Update is true when it's about an update (one installed, or failed):\na click shows the app's updates."`
-	Setup          bool       `json:"setup,omitempty" desc:"Setup is true when it's about setup having steps left: a click shows\nthe app's setup."`
-	Gaps           bool       `json:"gaps,omitempty" desc:"Gaps is true when it's about a routine's gaps (a catch-up's end): a\nclick shows its screen on its gaps."`
-	URL            string     "json:\"url,omitempty\" desc:\"URL is a link (http or https) a click on it opens (`notifications\\nopen`: open-url); only source run has one.\""
+	ID     string    `json:"id"`
+	At     time.Time `json:"at"`
+	Source string    `json:"source" jsonschema:"enum=system,enum=run" desc:"Source is \"system\" (the app's own: a routine or stream that turned\nred, an update, setup) or \"run\" (what a routine asked for in its run:\na plugin's, such as notify_me's, or a program's through $PA_NOTIFY)."`
+	Title  string    `json:"title"`
+	Body   string    `json:"body,omitempty"`
+	runstatus.Target
 	Urgent         bool       `json:"urgent,omitempty" desc:"Urgent breaks through focus modes where the OS allows (macOS\ntime-sensitive, Linux critical urgency)."`
 	DeliveredAt    *time.Time `json:"deliveredAt,omitempty" desc:"DeliveredAt is when a frontend showed it; absent until then."`
 	Acknowledge    bool       "json:\"acknowledge,omitempty\" desc:\"Acknowledge is true when it waits for me to acknowledge it (only source\\nrun may): frontends show it with an Acknowledge action that runs\\n`notifications ack <id>`, and health is attention (unless something\\nmakes it error) until then.\""
@@ -146,12 +142,15 @@ func Sorted(list []Notification) []Notification {
 }
 
 func Add(path string, n Notification, now time.Time, keep Keep) (Notification, error) {
+	if n.Action == "" {
+		n.Target = n.Aimed("show-app")
+	}
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
 	n.ID, n.At = now.UTC().Format("20060102T150405")+"-"+hex.EncodeToString(b), now
 	n.AcknowledgedAt = nil
 	err := update(path, func(f *File) {
-		if n.Setup {
+		if IsSetup(n) {
 			f.Notifications = slices.DeleteFunc(f.Notifications, IsSetup)
 		}
 		f.Notifications = prune(append(f.Notifications, n), keep, now)
@@ -163,7 +162,7 @@ func DropSetup(path string) error {
 	return update(path, func(f *File) { f.Notifications = slices.DeleteFunc(f.Notifications, IsSetup) })
 }
 
-func IsSetup(n Notification) bool { return n.Setup }
+func IsSetup(n Notification) bool { return n.Action == "show-setup" }
 
 func Prune(path string, keep Keep, now time.Time) error {
 	f, err := Load(path)

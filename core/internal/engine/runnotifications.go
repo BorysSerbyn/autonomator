@@ -20,8 +20,8 @@ func addRunNotification(files Layout, name, runID string, n pluginapi.Notice, no
 		return notifications.Notification{}, err
 	}
 	note, err := addNotification(files, notifications.Notification{
-		Source: notifications.SourceRun, Title: n.Title, Body: n.Body, URL: n.URL, Urgent: n.Urgent, Acknowledge: n.Acknowledge,
-		Routine: name, Run: runID,
+		Source: notifications.SourceRun, Title: n.Title, Body: n.Body, Urgent: n.Urgent, Acknowledge: n.Acknowledge,
+		Target: runstatus.Target{URL: n.URL, Routine: name, Run: runID},
 	}, now)
 	if err != nil || !note.Acknowledge {
 		return note, err
@@ -42,19 +42,14 @@ func (a *App) Acknowledge(ids []string, all bool, now time.Time) ([]notification
 
 type ClickOutput struct {
 	Notification string `json:"notification"`
-	Action       string `json:"action" jsonschema:"enum=open-url,enum=show-run,enum=show-stream,enum=show-updates,enum=show-setup,enum=show-app" desc:"Action is what to show: open-url (the notification has a link: open\nURL with the system's default handler), show-run (it's about a routine:\nits window, on its run if there's one), show-stream (about a\nstream: its window), show-updates (about an update: the\napp's updates, its window's Updates), show-setup (about setup having\nsteps left: its window's Setup) or show-app (about the app itself: the\napp)."`
-	URL          string `json:"url,omitempty" desc:"URL, for open-url: an http or https link."`
-	Routine      string `json:"routine,omitempty" desc:"Routine and Run, for show-run."`
-	Run          string `json:"run,omitempty"`
-	Gaps         bool   `json:"gaps,omitempty" desc:"Gaps is true, with show-run, when it's about its gaps (a catch-up's\nend): show its window on its gaps."`
-	Stream       string `json:"stream,omitempty" desc:"Stream, for show-stream."`
-	Acknowledged bool   `json:"acknowledged,omitempty" desc:"Acknowledged is true when the click acknowledged it: it was waiting\nfor me to acknowledge it, and no longer is."`
+	runstatus.Target
+	Acknowledged bool `json:"acknowledged,omitempty" desc:"Acknowledged is true when the click acknowledged it: it was waiting\nfor me to acknowledge it, and no longer is."`
 }
 
 func (a *App) Click(id string, now time.Time) (ClickOutput, error) {
 	done, err := a.Acknowledge([]string{id}, false, now)
 	if err != nil {
-		return ClickOutput{Action: "show-app"}, err
+		return ClickOutput{Target: runstatus.Target{Action: "show-app"}}, err
 	}
 	n, acked := notifications.Notification{}, len(done) == 1
 	if acked {
@@ -62,18 +57,9 @@ func (a *App) Click(id string, now time.Time) (ClickOutput, error) {
 	} else {
 		n, err = notifications.Get(a.Layout.Notifications(), id)
 	}
-	out := ClickOutput{Notification: n.ID, Action: "show-app", Acknowledged: acked}
-	switch {
-	case n.URL != "":
-		out.Action, out.URL = "open-url", n.URL
-	case n.Routine != "" || n.Run != "":
-		out.Action, out.Routine, out.Run, out.Gaps = "show-run", n.Routine, n.Run, n.Gaps
-	case n.Stream != "":
-		out.Action, out.Stream = "show-stream", n.Stream
-	case n.Update:
-		out.Action = "show-updates"
-	case n.Setup:
-		out.Action = "show-setup"
+	out := ClickOutput{Notification: n.ID, Target: n.Target, Acknowledged: acked}
+	if out.Action == "" {
+		out.Action = "show-app"
 	}
 	return out, err
 }

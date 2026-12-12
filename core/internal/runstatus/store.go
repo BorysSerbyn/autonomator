@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 func Load(path string) (*Status, error) {
@@ -134,11 +135,11 @@ func assess(s *Status, now time.Time) (Health, []Reason) {
 	reasons := []Reason{}
 	wrong := 0
 	if s.Problem != "" {
-		reasons = append(reasons, Reason{Text: "The scheduler can't work", Detail: s.Problem})
+		reasons = append(reasons, Reason{Target: Target{Action: "show-app"}, Health: HealthError, Text: "The scheduler can't work", Detail: s.Problem})
 		wrong++
 	}
 	if n := len(s.SetupLeft); n > 0 {
-		reasons = append(reasons, Reason{Setup: true, Text: fmt.Sprintf("Finish Setup (%d to do)…", n),
+		reasons = append(reasons, Reason{Target: Target{Action: "show-setup"}, Health: HealthError, Text: fmt.Sprintf("Finish Setup (%d to do)…", n),
 			Detail: "Still to do: " + strings.Join(s.SetupLeft, ", ")})
 		wrong++
 	}
@@ -148,7 +149,7 @@ func assess(s *Status, now time.Time) (Health, []Reason) {
 		for _, w := range s.Waiting {
 			titles = append(titles, w.Title)
 		}
-		reasons = append(reasons, Reason{Acknowledge: true, Text: text, Detail: strings.Join(titles, "\n")})
+		reasons = append(reasons, Reason{Target: Target{Action: "show-notifications"}, Health: HealthAttention, Text: text, Detail: strings.Join(titles, "\n")})
 	}
 	verdict := HealthNone
 	listeners, streamProblems := map[string][]string{}, map[string][]Problem{}
@@ -181,8 +182,8 @@ func assess(s *Status, now time.Time) (Health, []Reason) {
 		if len(listening) > 1 {
 			verb = "listen"
 		}
-		reasons = append(reasons, Reason{Stream: w,
-			Text: fmt.Sprintf("%s (%s %s to it)", texts(streamProblems[w]), andList(listening), verb)})
+		reasons = append(reasons, Reason{Target: Target{Stream: w}.Aimed(""), Health: HealthError,
+			Text: fmt.Sprintf("%s (%s %s to it)", texts(streamProblems[w]), words.And(listening), verb)})
 		wrong++
 	}
 	for _, r := range s.Remotes {
@@ -197,7 +198,7 @@ func assess(s *Status, now time.Time) (Health, []Reason) {
 		switch r.Health {
 		case HealthError:
 			if len(r.Reasons) == 0 {
-				reasons = append(reasons, Reason{Remote: r.Name, Text: r.Name + " has a problem"})
+				reasons = append(reasons, Reason{Target: Target{Action: "show-remotes", Remote: r.Name}, Health: HealthError, Text: r.Name + " has a problem"})
 			}
 			wrong++
 		case HealthAttention:
@@ -213,11 +214,14 @@ func down(r Remote) bool { return r.State != RemoteConnected || !r.SchedulerAliv
 
 func remoteDown(r Remote, now time.Time) Reason {
 	text, _ := r.Down(now)
-	return Reason{Remote: r.Name, Text: text, Detail: r.Problem}
+	return Reason{Target: Target{Action: "show-remotes", Remote: r.Name}, Health: HealthError, Text: text, Detail: r.Problem}
 }
 
 func onRemote(remote string, why Reason) Reason {
-	why.Remote, why.Text, why.Setup = remote, remote+": "+why.Text, false
+	why.Remote, why.Text = remote, remote+": "+why.Text
+	if why.Action == "show-setup" {
+		why.Action = "show-remotes"
+	}
 	for _, name := range []*string{&why.Routine, &why.Run, &why.Stream} {
 		if *name != "" {
 			*name = remote + ":" + *name
@@ -272,7 +276,7 @@ func (s *Status) Red(now time.Time) map[string]Reason {
 	red := map[string]Reason{}
 	for _, why := range s.Own(now).Reasons {
 		switch {
-		case why.Gaps:
+		case why.Health != HealthError:
 		case why.Stream != "":
 			red["stream:"+why.Stream] = why
 		case why.Routine != "":
@@ -301,13 +305,6 @@ func texts(ps []Problem) string {
 		out[i] = p.Text
 	}
 	return strings.Join(out, "; ")
-}
-
-func andList(names []string) string {
-	if len(names) < 2 {
-		return strings.Join(names, "")
-	}
-	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
 func summary(h Health) string {
@@ -374,7 +371,7 @@ func gapsReason(r Routine) Reason {
 	if text == "" {
 		return Reason{}
 	}
-	return Reason{Routine: r.Name, Gaps: true, Text: r.Name + ": " + text, Run: r.OldestGap.Run}
+	return Reason{Target: Target{Routine: r.Name, Run: r.OldestGap.Run, Gaps: true}.Aimed(""), Health: HealthAttention, Text: r.Name + ": " + text}
 }
 
 func When(t, now time.Time) string { return when(t, now) }
@@ -415,7 +412,7 @@ func stuck(run Run, now time.Time) bool {
 }
 
 func whyUnhealthy(r Routine, now time.Time) Reason {
-	why := Reason{Routine: r.Name}
+	why := Reason{Target: Target{Routine: r.Name}.Aimed(""), Health: HealthError}
 	if len(r.Problems) > 0 {
 		why.Text, why.Detail = r.Name+" can't run", texts(r.Problems)
 		return why
@@ -432,20 +429,11 @@ func whyUnhealthy(r Routine, now time.Time) Reason {
 	if run.Outcome != OutcomeRunning {
 		why.Run = run.ID
 	}
-	switch run.Outcome {
-	case OutcomeSuccess, OutcomeStopped, OutcomeQueued:
-	case OutcomeRunning:
-		if stuck(*run, now) {
-			why.Text, why.Detail = r.Name+" is stuck", "Its run is still going past its deadline."
-		}
-	case OutcomeNeedsReauth:
-		why.Text, why.Detail, why.Failed = r.Name+" needs a sign-in", run.Reason, true
-	case OutcomeMissed:
-		why.Text, why.Detail, why.Failed = r.Name+" missed its run", run.Reason, true
-	case OutcomeSkipped:
-		why.Text, why.Detail, why.Failed = r.Name+" was skipped", run.Reason, true
-	default:
-		why.Text, why.Detail, why.Failed = r.Name+" failed", run.Reason, true
+	switch {
+	case run.Outcome == OutcomeRunning && stuck(*run, now):
+		why.Text, why.Detail = r.Name+" is stuck", "Its run is still going past its deadline."
+	case run.Outcome.Health() == HealthError:
+		why.Text, why.Detail, why.Failed = r.Name+" "+run.Outcome.Said(), run.Reason, true
 	}
 	return why
 }

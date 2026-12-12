@@ -180,7 +180,7 @@ func TestWaitingNotifications(t *testing.T) {
 		return s
 	}
 	s := set(Waiting{ID: "1", Title: "Ana asked for the report"})
-	if s.Health != HealthAttention || s.PendingAcknowledgements != 1 || len(s.Reasons) != 1 || !s.Reasons[0].Acknowledge ||
+	if s.Health != HealthAttention || s.PendingAcknowledgements != 1 || len(s.Reasons) != 1 || s.Reasons[0].Action != "show-notifications" ||
 		s.Reasons[0].Text != "Needs acknowledgement" || s.Reasons[0].Detail != "Ana asked for the report" {
 		t.Fatalf("one waiting: %+v", s)
 	}
@@ -214,7 +214,7 @@ func TestWhatNeedsTurningOnIsSetups(t *testing.T) {
 	for _, r := range s.Reasons {
 		texts = append(texts, r.Text)
 	}
-	if len(s.Reasons) != 2 || !s.Reasons[0].Setup || s.Reasons[0].Text != "Finish Setup (3 to do)…" ||
+	if len(s.Reasons) != 2 || s.Reasons[0].Action != "show-setup" || s.Reasons[0].Text != "Finish Setup (3 to do)…" ||
 		s.Reasons[1].Text != "broken can't run" || s.Health != HealthError {
 		t.Fatalf("reasons %q", texts)
 	}

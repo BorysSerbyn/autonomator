@@ -148,13 +148,13 @@ func TestRowActions(t *testing.T) {
 	}
 	keepRows(t, here, there, runstatus.RemoteConnected, status(false))
 	expect(map[string]string{
-		"mine":               "run,dry-run,stop,review,pause,logs,report,edit,delete",
-		"raw":                "run,dry-run,stop,review,turn-on,pause,logs,report,sign-in,edit,delete",
-		"press":              "fire,fire-dry-run,stop,review,turn-on,logs,report,edit,delete",
-		"homelab:backup":     "run,dry-run,stop,pause,logs",
-		"homelab:raw":        "run,dry-run,stop,pause,logs",
-		"homelab:open-meet":  "fire,fire-dry-run,stop,logs",
-		"stream keys":        "review,turn-on,pause,delete",
+		"mine":               "run,dry-run,review,pause,logs,report,edit,delete",
+		"raw":                "run,dry-run,review,turn-on,pause,logs,report,sign-in,edit,delete",
+		"press":              "fire,fire-dry-run,review,turn-on,logs,report,edit,delete",
+		"homelab:backup":     "run,dry-run,pause,logs",
+		"homelab:raw":        "run,dry-run,pause,logs",
+		"homelab:open-meet":  "fire,fire-dry-run,logs",
+		"stream keys":        "review,turn-on,pause,edit,delete",
 		"stream homelab:cal": "",
 	})
 	if theirs := cliJSON[[]engine.RoutineView](t, cfg, "routines", "list", "--remote", "homelab")[0]; theirs.Health != runstatus.HealthError || theirs.Summary != "backup failed" {
@@ -162,7 +162,7 @@ func TestRowActions(t *testing.T) {
 	}
 	cliJSON[Change](t, thereCfg, "routines", "pause", "raw")
 	keepRows(t, here, there, runstatus.RemoteConnected, status(false))
-	expect(map[string]string{"homelab:raw": "run,dry-run,stop,logs"})
+	expect(map[string]string{"homelab:raw": "run,dry-run,logs"})
 	keepRows(t, here, there, runstatus.RemoteConnected, status(true))
 	expect(map[string]string{"homelab:backup": "", "homelab:open-meet": ""})
 }

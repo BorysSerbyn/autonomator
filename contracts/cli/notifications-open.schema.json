@@ -13,9 +13,11 @@
         "show-stream",
         "show-updates",
         "show-setup",
+        "show-notifications",
+        "show-remotes",
         "show-app"
       ],
-      "description": "Action is what to show: open-url (the notification has a link: open\nURL with the system's default handler), show-run (it's about a routine:\nits window, on its run if there's one), show-stream (about a\nstream: its window), show-updates (about an update: the\napp's updates, its window's Updates), show-setup (about setup having\nsteps left: its window's Setup) or show-app (about the app itself: the\napp)."
+      "description": "Action is what choosing it shows, worked out by the core: open-url\n(open URL with the system's default handler), show-run (Routine's\nwindow, on Run if there's one, on its gaps with Gaps), show-stream\n(Stream's window), show-updates (the app's updates), show-setup\n(setup), show-notifications (the notifications waiting for me to\nacknowledge them), show-remotes (Remote, among the remotes) or show-app\n(the app). Frontends map it one to one."
     },
     "url": {
       "type": "string",
@@ -23,18 +25,22 @@
     },
     "routine": {
       "type": "string",
-      "description": "Routine and Run, for show-run."
+      "description": "Routine and Run (a history ID, as `runs show` takes it) are what it's about."
     },
     "run": {
       "type": "string"
     },
     "gaps": {
       "type": "boolean",
-      "description": "Gaps is true, with show-run, when it's about its gaps (a catch-up's\nend): show its window on its gaps."
+      "description": "Gaps is true, with show-run, when it's about its gaps: show its window\non them."
     },
     "stream": {
       "type": "string",
-      "description": "Stream, for show-stream."
+      "description": "Stream is the stream it's about."
+    },
+    "remote": {
+      "type": "string",
+      "description": "Remote is the remote it's about, or the one it comes from."
     },
     "acknowledged": {
       "type": "boolean",

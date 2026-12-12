@@ -2,6 +2,105 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "setup.schema.json",
   "$defs": {
+    "Action": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "enum": [
+            "run",
+            "dry-run",
+            "stop",
+            "review",
+            "turn-on",
+            "pause",
+            "resume",
+            "logs",
+            "report",
+            "fire",
+            "fire-dry-run",
+            "sign-in",
+            "catch-up",
+            "dismiss",
+            "edit",
+            "delete",
+            "memories",
+            "allow",
+            "open",
+            "trust",
+            "install",
+            "connect"
+          ]
+        },
+        "label": {
+          "type": "string",
+          "description": "Label is what a button or menu item for it says."
+        },
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Command takes it: the CLI's arguments after its executable, to run as\nthey are (with --json, but sign-in, which asks in a browser: --browser),\nplus what the action asks for: fire's --event-json, dismiss's occurrence\nor --all, edit's --from, report's --title and --description."
+        },
+        "confirm": {
+          "$ref": "#/$defs/Confirm",
+          "description": "Confirm, when set, is what to ask before taking it."
+        },
+        "review": {
+          "type": "boolean",
+          "description": "Review is true when taking it trusts something not yet reviewed: show\nits review (the review action's output) first, and take it from there."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "label",
+        "command"
+      ],
+      "description": "Action is something that can be done to a routine or stream now, with the command that does it."
+    },
+    "Actions": {
+      "items": {
+        "$ref": "#/$defs/Action"
+      },
+      "type": "array"
+    },
+    "Confirm": {
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "title",
+        "text"
+      ],
+      "description": "Confirm is what to ask before taking an action."
+    },
+    "SetupGroup": {
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "progress": {
+          "type": "string",
+          "description": "Progress says how many of its steps are done (\"2 of 3 done\")."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "title",
+        "progress"
+      ],
+      "description": "SetupGroup is a group setup's steps are shown in, with its progress."
+    },
     "SetupStep": {
       "properties": {
         "step": {
@@ -69,7 +168,15 @@
             "type": "string"
           },
           "type": "array",
-          "description": "Commands do the step once I've answered: placeholders in \u003cangle\nbrackets\u003e are my answers, and a trailing # comment says when a command\napplies or what to do with its output."
+          "description": "Commands do the step once I've answered, as shell lines for an agent:\nplaceholders in \u003cangle brackets\u003e are my answers, and a trailing #\ncomment says when a command applies or what to do with its output."
+        },
+        "actions": {
+          "$ref": "#/$defs/Actions",
+          "description": "Actions are the step's commands that need no answer of mine, as argv\n(each with its label): what a frontend or the interactive setup runs,\nin order, once I've said yes to Ask."
+        },
+        "group": {
+          "type": "string",
+          "description": "Group is the title of the group it's shown in (\"Templates\", \"Model\nbackend\", \"Routines\", \"What they need\", \"Turn on\"): SetupOutput.groups\nlists them in order, with their progress."
         }
       },
       "additionalProperties": false,
@@ -78,7 +185,8 @@
         "step",
         "title",
         "done",
-        "status"
+        "status",
+        "group"
       ],
       "description": "SetupStep is one thing first-run setup covers."
     }
@@ -89,6 +197,13 @@
         "$ref": "#/$defs/SetupStep"
       },
       "type": "array"
+    },
+    "groups": {
+      "items": {
+        "$ref": "#/$defs/SetupGroup"
+      },
+      "type": "array",
+      "description": "Groups are the groups steps are shown in, in order, each with its\nprogress in words; a step names its group."
     },
     "done": {
       "type": "boolean",
@@ -102,6 +217,7 @@
   "type": "object",
   "required": [
     "steps",
+    "groups",
     "done",
     "remaining"
   ],

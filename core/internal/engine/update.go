@@ -15,6 +15,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 const AutoUpdateSetting = "update.auto"
@@ -230,7 +231,7 @@ func (a *App) StartDetachedUpdate(automatic bool) error {
 }
 
 func (a *App) recordUpdate(title, body string) {
-	n := notifications.Notification{Source: notifications.SourceSystem, Update: true, Title: title, Body: body}
+	n := notifications.Notification{Source: notifications.SourceSystem, Target: runstatus.Target{Action: "show-updates"}, Title: title, Body: body}
 	if _, err := addNotification(a.Layout, n, time.Now()); err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record a notification:", err)
 	}
@@ -255,6 +256,28 @@ type UpdateProgress struct {
 	FinishedAt *time.Time `json:"finishedAt,omitempty"`
 	Error      string     `json:"error,omitempty" desc:"Error is why it failed."`
 	Log        string     `json:"log" desc:"Log is the file a detached update writes its whole output to."`
+	Text       string     `json:"text" desc:"Text says where it stands, in words (\"Updating to v2.0.0: building\", \"The update failed: …\")."`
+}
+
+func (p *UpdateProgress) said() {
+	switch p.State {
+	case "none":
+		p.Text = "No update has run."
+		return
+	case "failed":
+		p.Text = "The update failed: " + p.Error
+		return
+	case "done":
+		p.Text = p.Step + "."
+		return
+	}
+	p.Text = "Updating"
+	if p.Tag != "" {
+		p.Text += " to " + p.Tag
+	}
+	if p.Step != "" {
+		p.Text += ": " + p.Step
+	}
 }
 
 func (a *App) UpdateProgress(now time.Time) (UpdateProgress, error) {
@@ -264,6 +287,7 @@ func (a *App) UpdateProgress(now time.Time) (UpdateProgress, error) {
 	if !p.StartedAt.IsZero() {
 		out.StartedAt = &p.StartedAt
 	}
+	out.said()
 	return out, err
 }
 

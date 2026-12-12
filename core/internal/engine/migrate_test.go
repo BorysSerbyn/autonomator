@@ -237,7 +237,7 @@ func TestRecordsFromEarlierVersionsAreCompleted(t *testing.T) {
 	} {
 		writeFile(t, filepath.Join(a.Layout.History(), "standup", name), body)
 	}
-	writeFile(t, a.Layout.Notifications(), `{"schemaVersion":1,"notifications":[{"id":"a","kind":"acknowledge","title":"t","body":"b","acknowledge":true},{"id":"b","kind":"app","title":"u"},{"id":"c","kind":"routine","title":"gone"}]}`)
+	writeFile(t, a.Layout.Notifications(), `{"schemaVersion":1,"notifications":[{"id":"a","kind":"acknowledge","title":"t","body":"b","acknowledge":true},{"id":"b","kind":"app","title":"u","update":true},{"id":"c","kind":"routine","title":"gone"}]}`)
 	a = a.asIfEarlier(t)
 	got, err := history.List(a.Layout.History(), history.Filter{})
 	if err != nil || len(got) != 3 {
@@ -251,7 +251,8 @@ func TestRecordsFromEarlierVersionsAreCompleted(t *testing.T) {
 		t.Errorf("the former error stayed: %s", b)
 	}
 	f, err := notifications.Load(a.Layout.Notifications())
-	if err != nil || len(f.Notifications) != 2 || f.Notifications[0].Source != notifications.SourceRun || f.Notifications[1].Source != notifications.SourceSystem {
+	if err != nil || len(f.Notifications) != 2 || f.Notifications[0].Source != notifications.SourceRun || f.Notifications[1].Source != notifications.SourceSystem ||
+		f.Notifications[0].Action != "show-app" || f.Notifications[1].Action != "show-updates" {
 		t.Fatalf("notifications: %+v %v", f, err)
 	}
 }
