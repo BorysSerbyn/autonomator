@@ -3,6 +3,8 @@ package engine
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -362,29 +364,31 @@ func ChoiceLines(def settings.Setting, prefix, sep string) []string {
 }
 
 func (a *App) appSteps() ([]SetupStep, error) {
-	needed, err := a.neededApps()
+	needs, _, err := a.appUsers()
 	if err != nil {
 		return nil, err
 	}
-	steps := make([]SetupStep, 0, len(needed))
-	for _, n := range needed {
-		who := strings.Join(n.Users, ", ")
-		st := SetupStep{Step: StepApp, Subject: n.Name, Title: "Keep " + n.Name + " running",
-			Ask: "Open " + n.Name + "? " + who + " need it running."}
-		switch d, state, _ := a.appState(n.Name); {
+	steps := make([]SetupStep, 0, len(needs))
+	for _, name := range slices.Sorted(maps.Keys(needs)) {
+		who := strings.Join(needs[name], ", ")
+		st := SetupStep{Step: StepApp, Subject: name, Title: "Keep " + name + " running",
+			Ask: "Open " + name + "? " + who + " need it running."}
+		switch d, state, _ := a.appState(name); {
+		case state == appMissing && shippedApp(name) != nil:
+			st.Done, st.Status = true, "Installed when first needed; used by "+who
 		case state == appMissing:
-			st.Status, st.Ask, st.Commands = "Not installed; used by "+who, "Install "+n.Name+"? "+who+" need it.", []string{appInstallFix(n.Name)}
+			st.Status, st.Ask, st.Commands = "Not installed; used by "+who, "Install "+name+"? "+who+" need it.", []string{appInstallFix(name)}
 		case state == appBroken:
 			st.Status, st.Ask = "Doesn't load; used by "+who, ""
 		case state == appUntrusted:
-			st.Status, st.Ask, st.Commands = "Not trusted; used by "+who, "Review and trust "+n.Name+"? "+who+" need it.",
-				[]string{product.Command + " apps trust " + shellQuote(n.Name) + " --yes"}
+			st.Status, st.Ask, st.Commands = "Not trusted; used by "+who, "Review and trust "+name+"? "+who+" need it.",
+				[]string{product.Command + " apps trust " + shellQuote(name) + " --yes"}
 		case a.Processes.Running(d.Process):
 			st.Done, st.Status = true, "Running; used by "+who
-		case len(a.heldBy(n.Name)) > 0:
-			st.Done, st.Status = true, problem.Capitalize(heldText(n.Name, a.heldBy(n.Name)))+"; used by "+who
+		case len(a.heldBy(name)) > 0:
+			st.Done, st.Status = true, problem.Capitalize(heldText(name, a.heldBy(name)))+"; used by "+who
 		default:
-			st.Status, st.Commands = "Not running; used by "+who, []string{product.Command + " apps open " + shellQuote(n.Name)}
+			st.Status, st.Commands = "Not running; used by "+who, []string{product.Command + " apps open " + shellQuote(name)}
 		}
 		steps = append(steps, st)
 	}

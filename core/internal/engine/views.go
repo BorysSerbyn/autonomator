@@ -125,8 +125,7 @@ func (a *App) appDependencyViews(names []string) []AppDependencyView {
 	for _, name := range names {
 		d, state, why := a.appState(name)
 		v := AppDependencyView{Name: name, Running: state != appMissing && state != appBroken && a.Processes.Running(d.Process)}
-		if state != appReady && (state != appUntrusted || !v.Running) {
-			p := appProblem("", name, state, why)
+		if p := (NeedsApp{name}).Unmet(a); p != nil {
 			v.Problem, v.Fix = appStateText(state, why), p.Fix
 		}
 		out = append(out, v)
@@ -144,12 +143,8 @@ type ExternalAppView struct {
 
 func (a *App) ExternalAppView(d apps.ExternalApp) ExternalAppView {
 	v := ExternalAppView{Running: a.Processes.Running(d.Process), NeededBy: []string{}, HeldBy: a.heldBy(d.Name)}
-	if needed, err := a.neededApps(); err == nil {
-		for _, n := range needed {
-			if n.Name == d.Name {
-				v.NeededBy = n.Users
-			}
-		}
+	if needs, _, err := a.appUsers(); err == nil && needs[d.Name] != nil {
+		v.NeededBy = needs[d.Name]
 	}
 	if why, _, err := a.untrusted(ExternalAppInstallation(d), "changed since you trusted it: %s"); err == nil {
 		v.Trusted, v.Untrusted = why == "", why

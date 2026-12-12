@@ -5,40 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"slices"
 	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 )
-
-var turnPoll = 500 * time.Millisecond
-
-type turnStep func() (release func(), inherit *os.File, err error)
-
-type waitError struct{ reason string }
-
-func (e waitError) Error() string { return e.reason }
-
-func appClaims(ctx context.Context, a *App, x *Hook, dryRun bool) ([]turnStep, error) {
-	needed, held, err := x.appsOf(a)
-	if err != nil {
-		return nil, err
-	}
-	if dryRun {
-		held = nil
-	}
-	var steps []turnStep
-	for _, name := range slices.Sorted(slices.Values(append(slices.Clone(needed), held...))) {
-		if slices.Contains(held, name) {
-			steps = append(steps, holdStep(a, name, x.Name()))
-		} else {
-			steps = append(steps, useStep(ctx, a, name))
-		}
-	}
-	return steps, nil
-}
 
 func guardOrWait(h apps.Holds) (func(), error) {
 	unguard, err := h.Guard(false)
@@ -62,54 +34,58 @@ func guardWhenFree(ctx context.Context, h apps.Holds) (func(), error) {
 	}
 }
 
-func useStep(ctx context.Context, a *App, name string) turnStep {
-	return func() (func(), *os.File, error) {
-		h := apps.HoldsOf(a.Layout.Locks(), name)
-		unguard, err := guardOrWait(h)
-		if err != nil {
-			return nil, nil, err
-		}
-		defer unguard()
-		if by := a.reopenUnheld(ctx, name); len(by) > 0 {
-			verb := "holds"
-			if len(by) > 1 {
-				verb = "hold"
-			}
-			return nil, nil, waitError{fmt.Sprintf("waiting for %s: %s %s it closed", name, strings.Join(by, ", "), verb)}
-		}
-		f, release, err := h.Use()
-		return release, f, err
+func use(ctx context.Context, a *App, name string) (func(), *os.File, error) {
+	h := apps.HoldsOf(a.Layout.Locks(), name)
+	unguard, err := guardOrWait(h)
+	if err != nil {
+		return nil, nil, err
 	}
+	defer unguard()
+	if by := a.reopenUnheld(ctx, name); len(by) > 0 {
+		verb := "holds"
+		if len(by) > 1 {
+			verb = "hold"
+		}
+		return nil, nil, waitError{fmt.Sprintf("waiting for %s: %s %s it closed", name, strings.Join(by, ", "), verb)}
+	}
+	f, release, err := h.Use()
+	return release, f, err
 }
 
-func holdStep(a *App, name, by string) turnStep {
-	return func() (func(), *os.File, error) {
-		h := apps.HoldsOf(a.Layout.Locks(), name)
-		unguard, err := guardOrWait(h)
+func (a *App) hold(ctx context.Context, name string, c claim) (func(), *os.File, error) {
+	if !c.turn || c.dryRun {
+		return func() {}, nil, nil
+	}
+	h := apps.HoldsOf(a.Layout.Locks(), name)
+	unguard, err := guardOrWait(h)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer unguard()
+	f, free, err := h.Hold(c.by)
+	switch {
+	case errors.Is(err, apps.ErrInUse):
+		return nil, nil, waitError{"waiting for " + name + ": " + err.Error()}
+	case errors.Is(err, filelock.ErrHeld):
+		return nil, nil, waitError{}
+	case err != nil:
+		return nil, nil, err
+	}
+	if err := a.quitApp(ctx, h, name); err != nil {
+		free()
+		a.reopenUnheld(context.Background(), name)
+		return nil, nil, err
+	}
+	return func() {
+		unguard, err := h.Guard(true)
+		free()
 		if err != nil {
-			return nil, nil, err
+			logf("apps: %s: %v", name, err)
+			return
 		}
 		defer unguard()
-		f, free, err := h.Hold(by)
-		switch {
-		case errors.Is(err, apps.ErrInUse):
-			return nil, nil, waitError{"waiting for " + name + ": " + err.Error()}
-		case errors.Is(err, filelock.ErrHeld):
-			return nil, nil, waitError{}
-		case err != nil:
-			return nil, nil, err
-		}
-		return func() {
-			unguard, err := h.Guard(true)
-			free()
-			if err != nil {
-				logf("apps: %s: %v", name, err)
-				return
-			}
-			defer unguard()
-			a.reopenUnheld(context.Background(), name)
-		}, f, nil
-	}
+		a.reopenUnheld(context.Background(), name)
+	}, f, nil
 }
 
 func (a *App) reopenUnheld(ctx context.Context, name string) []string {
@@ -153,13 +129,7 @@ func recoverHolds(ctx context.Context, a *App) {
 	}
 }
 
-func (a *App) closeExternalApp(ctx context.Context, name string) error {
-	h := apps.HoldsOf(a.Layout.Locks(), name)
-	unguard, err := guardWhenFree(ctx, h)
-	if err != nil {
-		return err
-	}
-	defer unguard()
+func (a *App) quitApp(ctx context.Context, h apps.Holds, name string) error {
 	d, err := a.installedApp(name, "it holds the app "+name+" closed")
 	if err != nil {
 		return err

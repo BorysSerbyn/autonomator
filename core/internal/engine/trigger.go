@@ -3,6 +3,7 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -232,7 +233,8 @@ func (t *onEvents) hears(a *App, x *Hook, c RunConfig) bool {
 	if why, err := a.Untrusted(x); err != nil || why != "" {
 		return false
 	}
-	return len(x.action.problems(a)) == 0 && len(t.problems(a, false)) == 0 && !blocks(unmetOf(a, x))
+	stopsHearing := func(p problem.Problem) bool { return p.Outcome == "" || p.Stream != "" }
+	return len(x.action.problems(a)) == 0 && len(t.problems(a, false)) == 0 && !slices.ContainsFunc(unmetOf(a, x), stopsHearing)
 }
 
 func (t *onEvents) sample(a *App, name string, ev occurrence.Observed) (occurrence.Actual, error) {

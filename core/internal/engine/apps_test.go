@@ -174,7 +174,7 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 	}
 	about := func() problem.Problem {
 		t.Helper()
-		ps := hook.problems(a)
+		ps := append(hook.problems(a), unmetOf(a, hook)...)
 		if len(ps) != 1 {
 			return problem.Problem{Text: "none"}
 		}
@@ -203,12 +203,12 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 			t.Errorf("%s: %+v", c.name, p)
 		}
 	}
-	if ps := a.appProblems("it", []string{"nowhere"}); len(ps) != 1 || ps[0].Text != "it needs the app nowhere, which isn't installed" {
+	if ps := unmet(a, []Dependency{NeedsApp{"nowhere"}}); len(ps) != 1 || ps[0].Text != "it needs the app nowhere, which isn't installed" {
 		t.Errorf("a program's missing app: %+v", ps)
 	}
 }
 
-func TestBuiltinPluginsBringTheirApps(t *testing.T) {
+func TestAShippedAppIsInstalledWhenFirstNeeded(t *testing.T) {
 	root := t.TempDir()
 	tmpl := filepath.Join(root, "apps", "imcp")
 	appFolder(t, tmpl, "iMCP", "true\n")
@@ -218,14 +218,14 @@ func TestBuiltinPluginsBringTheirApps(t *testing.T) {
 	was := product.TemplatesDir
 	product.TemplatesDir = root
 	t.Cleanup(func() { product.TemplatesDir = was })
-	imcp := pluginapi.Plugin{Name: "imcp", Needs: []pluginapi.AppDependency{{App: "imcp"}}, InProcess: &pluginapi.InProcess{Serve: serving("imcp")}}
-	a := permApp(t, "", imcp)
-	a.installBuiltinApps(context.Background())
-	if externalAppStore.Exists(a.Layout, "imcp") {
-		t.Fatal("installed an app nothing uses")
+	a := testApp(t)
+	a.Processes = apps.Processes{Running: func(string) bool { return true }}
+	if p := (NeedsApp{"imcp"}).Unmet(a); p != nil {
+		t.Fatalf("an app its template installs is unmet: %+v", p)
 	}
-	writePrompt(t, a, "mail-scout", "autonomator.servers: [imcp]\n")
-	a.installBuiltinApps(context.Background())
+	if _, _, err := (NeedsApp{"imcp"}).Resolve(context.Background(), a, claim{}); err != nil {
+		t.Fatal(err)
+	}
 	recs, err := a.installStore().Load()
 	if _, state, why := a.appState("imcp"); err != nil || state != appReady || recs.Installs["imcp"].Template != "apps/imcp" {
 		t.Fatalf("not installed, trusted and recorded: %v %s %+v %v", state, why, recs.Installs, err)
