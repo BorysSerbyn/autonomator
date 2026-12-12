@@ -22,6 +22,7 @@ func write(t *testing.T, path, body string) {
 type routineForm struct{}
 
 func (routineForm) Noun() string                         { return "routine" }
+func (routineForm) Required() bool                       { return false }
 func (routineForm) DescriptionFiles() []string           { return nil }
 func (routineForm) Read(*Template, string, string) error { return nil }
 

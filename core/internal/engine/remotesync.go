@@ -115,7 +115,7 @@ func (k *remoteKeeper) start(ctx context.Context, name string, cfg config.Remote
 	if b, err := os.ReadFile(k.layout.RemoteCache(name)); err == nil {
 		_ = json.Unmarshal(b, &r.cache)
 	}
-	r.cache.Name = name
+	r.cache.Name, r.cache.Destination, r.cache.Command = name, cfg.Destination, cfg.Command
 	_ = os.Remove(k.layout.RemoteNotifications(name))
 	r.cache.Notifications, r.cache.NotificationsWaiting = 0, 0
 	k.mu.Lock()
@@ -139,7 +139,7 @@ func (k *remoteKeeper) linked(r *keptRemote, s remote.LinkState) {
 		}
 		c.State, c.Problem, r.client = s.State, s.Problem, s.Client
 		if s.Hello != nil {
-			c.Hello = s.Hello
+			c.Hello, c.Version = s.Hello, s.Hello.Version
 		}
 		if s.State == runstatus.RemoteConnected {
 			c.SchedulerAlive, r.lastSeen, r.needStatus, r.needNotes = s.Hello.SchedulerAlive, now, true, true

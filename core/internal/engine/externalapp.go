@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -31,6 +30,7 @@ func (x *appInstallation) Settings() []settings.Setting   { return nil }
 func (x *appInstallation) Store() Store                   { return Apps }
 func (x *appInstallation) secrets() []programs.Secret     { return nil }
 func (x *appInstallation) Dependencies(*App) Dependencies { return nil }
+func (x *appInstallation) turnOn(*App) (TurnOn, error)    { return TurnOn{}, nil }
 
 func (x *appInstallation) approval(*App) (trust.Approval, error) {
 	sums := map[string]string{}
@@ -78,6 +78,8 @@ func (s *appStore) Read(t *templates.Template, path, text string) error {
 }
 
 func (s *appStore) forget(a *App, name string) error { return a.forgetHolds(name) }
+
+func (s *appStore) installFix(name string) string { return appInstallFix(name) }
 
 func ExternalAppInstallation(d apps.ExternalApp) Installation { return &appInstallation{d: d} }
 
@@ -135,12 +137,8 @@ func (a *App) openApp(ctx context.Context, name string) error {
 }
 
 func (a *App) appScriptsTrusted(d apps.ExternalApp) error {
-	why, _, err := a.TrustProblem(ExternalAppInstallation(d))
-	switch {
-	case err != nil:
-		return err
-	case why != "":
-		return fmt.Errorf("%s's scripts aren't trusted (%s): review them with `%s apps trust %s`", d.Name, why, product.Command, d.Name)
+	if _, p := a.notTrusted(ExternalAppInstallation(d)); p != nil {
+		return (&problem.Problem{What: d.Name + " " + p.What, Fix: p.Fix}).Err()
 	}
 	return nil
 }
@@ -184,25 +182,13 @@ func heldText(name string, by []string) string {
 }
 
 func (e ExternalApp) state(a *App) (d apps.ExternalApp, p *problem.Problem, untrusted string) {
-	d, err := a.FindExternalApp(e.name)
-	var broken Broken
-	switch {
-	case err == nil:
-	case !Apps.Exists(a.Layout, e.name):
-		return d, &problem.Problem{What: "isn't installed", Fix: appInstallFix(e.name)}, ""
-	case errors.As(err, &broken):
-		return d, &problem.Problem{What: "doesn't load: " + broken.Err.Error()}, ""
-	default:
-		return d, &problem.Problem{What: "doesn't load: " + err.Error()}, ""
+	x, p := a.loaded(Apps, e.name)
+	if p != nil {
+		return d, p, ""
 	}
-	why, _, err := a.TrustProblem(ExternalAppInstallation(d))
-	switch {
-	case err != nil:
-		return d, &problem.Problem{What: "doesn't load: " + err.Error()}, ""
-	case why != "":
-		return d, &problem.Problem{What: "isn't trusted (" + why + ")", Fix: product.Command + " apps trust " + e.name}, why
-	}
-	return d, nil, ""
+	d = x.(*appInstallation).d
+	untrusted, p = a.notTrusted(x)
+	return d, p, untrusted
 }
 
 func (a *App) ExternalAppRunning(name string) bool {
@@ -231,12 +217,20 @@ func shippedApp(name string) *templates.Template {
 func (e ExternalApp) View(a *App) AppView { return e.view(a, a.dependents()) }
 
 func (e ExternalApp) view(a *App, users dependents) AppView {
-	d, p, untrusted := e.state(a)
-	v := AppView{Name: e.name, Path: d.Path, Description: d.Description, HeldBy: a.heldBy(e.name), Trusted: p == nil, Untrusted: untrusted,
-		Dependents: users.on(e)}
-	if d.Path != "" {
-		v.RunningScript, v.Start, v.Stop = &ExternalAppScript{Path: d.Running}, &ExternalAppScript{Path: d.Start}, &ExternalAppScript{Path: d.Stop}
+	v := AppView{Name: e.name, HeldBy: a.heldBy(e.name), Dependents: users.on(e)}
+	x, p := a.loaded(Apps, e.name)
+	if x != nil {
+		d := x.(*appInstallation).d
+		rv, err := a.Review(x)
+		sums := rv.Approval.ExternalApp
+		if sums == nil {
+			sums = &trust.ExternalApp{}
+		}
+		v.Path, v.Description, v.Changes = d.Path, d.Description, rv.Changes
+		v.RunningScript, v.Start, v.Stop = &ExternalAppScript{d.Running, sums.Running}, &ExternalAppScript{d.Start, sums.Start}, &ExternalAppScript{d.Stop, sums.Stop}
+		v.Untrusted, p = rv.state(x, err)
 	}
+	v.Trusted = p == nil
 	if p != nil && !e.installedWhenNeeded(a) {
 		v.Problem, v.Fix = "it "+p.What, p.Fix
 	}
@@ -245,26 +239,11 @@ func (e ExternalApp) view(a *App, users dependents) AppView {
 	}
 	if v.Trusted {
 		var err error
-		if v.Running, err = a.running.Recent(d); err != nil {
+		if v.Running, err = a.running.Recent(x.(*appInstallation).d); err != nil {
 			v.RunningError = err.Error()
 		}
 	}
 	return v
-}
-
-func (a *App) ExternalAppTrust(name string) (AppView, Review, error) {
-	d, err := a.FindExternalApp(name)
-	if err != nil {
-		return AppView{}, Review{}, err
-	}
-	review, err := a.Review(ExternalAppInstallation(d))
-	if err != nil {
-		return AppView{}, review, err
-	}
-	v, sums := ExternalApp{name}.view(a, dependents{}), review.Approval.ExternalApp
-	v.RunningScript.Checksum, v.Start.Checksum, v.Stop.Checksum = sums.Running, sums.Start, sums.Stop
-	v.Changes, v.Trusted = review.Changes, review.Trusted
-	return v, review, nil
 }
 
 type ExternalApp struct{ name string }
@@ -272,15 +251,16 @@ type ExternalApp struct{ name string }
 func (e ExternalApp) Name() string { return e.name }
 
 func (ExternalApp) outcome() runstatus.Outcome { return runstatus.OutcomeFailed }
+func (ExternalApp) called() string             { return "app" }
 
 func (e ExternalApp) describe(a *App, r *DependencyRow) {
 	v := e.view(a, dependents{})
-	r.Called, r.App = "app", &v
+	r.App = &v
 }
 
-func (e ExternalApp) untrusted(a *App) (string, error) {
+func (e ExternalApp) untrusted(a *App) string {
 	_, _, why := e.state(a)
-	return why, nil
+	return why
 }
 
 func (e ExternalApp) installedWhenNeeded(a *App) bool {

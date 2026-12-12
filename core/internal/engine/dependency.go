@@ -16,7 +16,8 @@ type Dependency interface {
 	Name() string
 	Unmet(a *App, off bool) *problem.Problem
 	outcome() runstatus.Outcome
-	untrusted(a *App) (why string, err error)
+	untrusted(a *App) string
+	called() string
 	describe(a *App, r *DependencyRow)
 	setupStep(a *App, users []DependentRow) (SetupStep, bool)
 }
@@ -110,7 +111,7 @@ func untrustedIn(a *App, ns []node) []problem.Problem {
 		if slices.ContainsFunc(out, func(o problem.Problem) bool { return o.About == n.Dependency }) {
 			continue
 		}
-		if why, err := n.untrusted(a); err == nil && why != "" {
+		if n.untrusted(a) != "" {
 			if p := n.unmet(a, n.by); p != nil {
 				out = append(out, *p)
 			}

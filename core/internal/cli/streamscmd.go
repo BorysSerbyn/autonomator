@@ -7,8 +7,6 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/trust"
-
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
@@ -167,7 +165,7 @@ func newStreamsAddCmd(update bool) *cobra.Command {
 					name, w.Path, product.Command, product.Command, name, hint))
 			}
 			text := fmt.Sprintf("Updated the stream %s (%s).", name, w.Path)
-			if why, err := a.StreamUntrusted(w); err == nil && why != "" {
+			if why, err := a.Untrusted(engine.StreamInstallation(w)); err == nil && why != "" {
 				text += " It isn't trusted: " + why
 			}
 			for _, h := range a.StreamView(name).Dependents {
@@ -214,32 +212,19 @@ func newStreamsTrustCmd() *cobra.Command {
 			"listen to it need trusting of their own.",
 		Args: cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			w, err := a.FindStream(args[0])
+			x, err := a.Installation(engine.Streams, args[0])
 			if err != nil {
 				return err
 			}
-			review, err := a.Review(engine.StreamInstallation(w))
-			if err != nil {
-				return err
-			}
-			out := a.StreamView(w.Name)
-			if out.Trusted && !check {
-				return emit(cmd, out, w.Name+" is already trusted as it is now.")
-			}
-			if !wantsJSON(cmd) {
+			view := func() any { return a.StreamView(x.Name()) }
+			return trustFlow(cmd, a, x, trusting{yes: yes, check: check, what: " to run", view: view, describe: func() {
+				if wantsJSON(cmd) {
+					return
+				}
+				out := a.StreamView(x.Name())
 				describeStream(cmd, out)
 				describePermissions(cmd.OutOrStdout(), out.Dependencies)
-			}
-			if check {
-				return emit(cmd, out, "\nNothing trusted (--check only reviews).")
-			}
-			if err := confirmTrust(cmd, yes, "\nTrust "+w.Name+" to run?"); err != nil {
-				return err
-			}
-			if err := a.TrustWith(map[string]trust.Approval{w.Name: review.Approval}); err != nil {
-				return err
-			}
-			return emit(cmd, a.StreamView(w.Name), "Trusted "+w.Name+".")
+			}})
 		}),
 	}
 	cmd.Flags().BoolVar(&yes, "yes", false, "don't ask (after reviewing it)")

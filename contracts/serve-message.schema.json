@@ -193,20 +193,20 @@
         "enabled": {
           "type": "boolean"
         },
-        "problem": {
-          "type": "string",
-          "description": "Problem says why it can't run (e.g. its file doesn't parse). It's\ncurrent state, cleared as soon as it's fixed. What's wrong with the\nstream it listens to is StreamProblem."
+        "problems": {
+          "items": {
+            "$ref": "#/$defs/RunStatusProblem"
+          },
+          "type": "array",
+          "description": "Problems are why it can't run, or what would fail when it runs (its\nfile or settings broken, it or what it depends on not trusted, a\nsign-in missing, its stream failing, ...): current state, gone as\nsoon as each is fixed."
         },
         "stream": {
           "type": "string",
-          "description": "Stream is the stream it listens to (on events), and StreamProblem\nwhat's wrong with it that keeps it from hearing its events (failing,\nuntrusted, paused, a permission it needs), said about the stream\n(\"keys is failing: …\"): the same for every routine on it, so it's one\nreason, about the stream, not one per routine."
-        },
-        "streamProblem": {
-          "type": "string"
+          "description": "Stream is the stream it listens to (on events)."
         },
         "turnOn": {
           "type": "boolean",
-          "description": "TurnOn is true when all that keeps it from running is that it, or its\nstream, isn't trusted: turning it on fixes it, setup lists it, and\nit's no reason of its own (setup's reason covers it)."
+          "description": "TurnOn is true when all that keeps it from running is that it, or what\nit depends on, isn't trusted: turning it on fixes it, setup lists it,\nand it's no reason of its own (setup's reason covers it)."
         },
         "healthResetAt": {
           "type": "string",
@@ -219,7 +219,8 @@
           "description": "NextRunAt is the next occurrence the scheduler will handle (enabled, scheduled\nroutines only). The scheduler moves it forward as soon as it picks an occurrence\nup, so one more than SchedulerGrace in the past means it didn't."
         },
         "lastRun": {
-          "$ref": "#/$defs/RunStatusRun"
+          "$ref": "#/$defs/RunStatusRun",
+          "description": "LastRun is its latest run."
         },
         "gaps": {
           "type": "integer",
@@ -234,6 +235,12 @@
         },
         "health": {
           "type": "string",
+          "enum": [
+            "ok",
+            "error",
+            "attention",
+            "none"
+          ],
           "description": "Health is the routine's own verdict: error when it makes the app's\nhealth error; attention when nothing is wrong but it has gaps; ok\nwhile it's enabled and fine; none while it's paused or, after a\nhealth reset (with no gaps), until it runs again."
         },
         "summary": {
@@ -301,6 +308,30 @@
       ],
       "description": "Gap is an occurrence of a routine whose runs stand alone that no run succeeded at and I didn't dismiss."
     },
+    "RunStatusProblem": {
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "Text says what's wrong, as a sentence would; Fix the command or step\nthat fixes it, when there is one."
+        },
+        "fix": {
+          "type": "string"
+        },
+        "untrusted": {
+          "type": "boolean",
+          "description": "Untrusted is true for its own trust: it isn't trusted (yet, or since it\nchanged), which turning it on fixes."
+        },
+        "stream": {
+          "type": "string",
+          "description": "Stream is the stream it's about, when it's the stream a routine listens\nto that has it (Text then says it of the stream): every routine on\nthat stream has it, so run status gives it one reason, about the\nstream."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "text"
+      ]
+    },
     "RunStatusReason": {
       "properties": {
         "routine": {
@@ -354,24 +385,39 @@
         "name": {
           "type": "string"
         },
+        "destination": {
+          "type": "string",
+          "description": "Destination and Command are how it's reached: the ssh destination, and\nits core's command there."
+        },
+        "command": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string",
+          "description": "Version is its core's, as it last said."
+        },
         "state": {
           "type": "string",
           "enum": [
             "connected",
             "unreachable",
-            "incompatible"
-          ]
+            "incompatible",
+            "unknown"
+          ],
+          "description": "State is how its session stands: unknown until the scheduler has tried it."
         },
         "since": {
           "type": "string",
-          "format": "date-time"
+          "format": "date-time",
+          "description": "Since is when it got to State."
         },
         "lastSeen": {
           "type": "string",
           "format": "date-time"
         },
         "problem": {
-          "type": "string"
+          "type": "string",
+          "description": "Problem is what its session last said went wrong, as it said it."
         },
         "schedulerAlive": {
           "type": "boolean"
@@ -414,28 +460,41 @@
       "required": [
         "name",
         "state",
-        "since",
         "schedulerAlive",
-        "health",
         "rowsRevision",
         "notificationsRevision"
       ],
-      "description": "Remote is another core's state as its session last gave it."
+      "description": "Remote is another core: how it's reached, and its state as its session last gave it (one row of `remotes list --json`, and of run status's remotes)."
     },
     "RunStatusRun": {
       "properties": {
+        "id": {
+          "type": "string",
+          "description": "ID is the run's history ID, \"\u003croutine\u003e/\u003cstarted\u003e\" (as `runs show` takes it),\ne.g. \"standup/2026-11-19T092022\"."
+        },
+        "routine": {
+          "type": "string"
+        },
         "origin": {
           "type": "string",
           "description": "Origin is what started the run: \"schedule\", \"manual\", \"backfill\" (a\ncatch-up of one on a schedule, as of its occurrence's time) or\n\"event\" (one on events)."
         },
+        "occurrenceId": {
+          "type": "string",
+          "description": "OccurrenceID identifies the occurrence, e.g. \"schedule:2026-11-19T09:20:00\"."
+        },
         "for": {
           "type": "string",
           "format": "date-time",
-          "description": "For is the time the run is for (the time on its schedule, the backfilled day)."
+          "description": "For is the time the run is for: the time on its schedule, the occurrence a\ncatch-up ran, or the start of a manual run. Its inputs (today, since) follow it."
         },
-        "id": {
+        "occurrence": {
           "type": "string",
-          "description": "ID is the run's history ID (as `runs show` takes)."
+          "description": "Occurrence is the one time it was due that the run is about: its\nFor (occurrence.Key) on a schedule, or its event (\u003cstream\u003e:\u003cevent ID\u003e,\nits batch's latest) on events."
+        },
+        "dismissed": {
+          "type": "boolean",
+          "description": "Dismissed is true, when it's shown, for a run whose occurrence I\ndismissed; never kept."
         },
         "sessionId": {
           "type": "string",
@@ -478,7 +537,8 @@
             "running",
             "queued",
             "stopped"
-          ]
+          ],
+          "description": "Outcome and Reason are the run's result."
         },
         "reason": {
           "type": "string"
@@ -490,7 +550,7 @@
         "startedAt",
         "outcome"
       ],
-      "description": "Run is the most recent run of a routine."
+      "description": "Run is one run as its record has it: the head that history's records and listings, and run status's last run, share."
     },
     "RunStatusWaiting": {
       "properties": {

@@ -39,9 +39,9 @@ func newTemplatesListCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Short:       "List templates for this OS (--all for every OS); a routine on events comes with its stream, as one",
 		Long: "Lists the templates to install. A template of a routine on events and the stream template it listens to " +
-			"are one entry, the routine's: withStream is the stream installed with it (while it isn't installed, its " +
-			"parameters are among the routine's), and that stream template isn't listed on its own; `templates install <stream>` " +
-			"still installs it alone.",
+			"are one entry, the routine's: with lists the templates it brings, installed with it while they aren't (a stream's " +
+			"parameters are among the routine's while it isn't installed, and it isn't listed on its own; an app it needs is " +
+			"listed on its own too); `templates install <stream>` still installs a stream alone.",
 		Args: cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
 			rows, err := a.Templates(all)
@@ -79,8 +79,10 @@ func newTemplatesListCmd() *cobra.Command {
 					backends = "-"
 				}
 				description := oneLine(r.Description, 60)
-				if w := r.WithStream; w != nil && !w.Installed {
-					description += " (comes with the stream " + w.Name + ")"
+				for _, w := range r.With {
+					if !w.Installed {
+						description += " (comes with the " + w.Kind + " " + w.Name + ")"
+					}
 				}
 				installed := "no"
 				switch {

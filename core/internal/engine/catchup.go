@@ -173,8 +173,8 @@ func (a *App) CheckCatchUp(x *Routine) error {
 	if err := a.CheckRun(x, false); err != nil {
 		return err
 	}
-	for _, p := range a.Assess(x).All() {
-		if !x.aboutStream(p) {
+	for _, p := range a.Assess(x).Problems {
+		if x.problemOf(p).Stream == "" {
 			return fmt.Errorf("%s can't run: %w", x.Name(), p.Err())
 		}
 	}

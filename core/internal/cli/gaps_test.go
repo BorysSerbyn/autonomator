@@ -47,7 +47,7 @@ func TestGapsCommands(t *testing.T) {
 
 	cliSays(t, cfg, "  "+occ+"  ", "routines", "show", "timesheet")
 	d := cliJSON[engine.RoutineView](t, cfg, "routines", "show", "timesheet")
-	if d.Gaps != 1 || d.GapList[0].Occurrence != occ || !d.Actions.Has("dismiss") || !d.Actions.Has("catch-up") || d.Health != runstatus.HealthAttention {
+	if d.Gaps != 1 || d.GapList[0].Occurrence != occ || !d.Actions.Has("dismiss") || !d.Actions.Has("catch-up") || d.Summary != "Needs turning on" {
 		t.Fatalf("show: %+v", d)
 	}
 	if dry := cliJSON[CatchUpOutput](t, cfg, "routines", "catch-up", "timesheet", "--dry-run"); !dry.DryRun || len(dry.Gaps) != 1 || dry.Gaps[0].Occurrence != occ {

@@ -199,7 +199,7 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 		c.change()
 		a = a.reloaded(t)
 		p := about()
-		if p.Text() != c.text || !strings.HasSuffix(p.Fix, c.fix) || c.fix != "" && !hook.aboutStream(p) {
+		if p.Text() != c.text || !strings.HasSuffix(p.Fix, c.fix) || c.fix != "" && hook.problemOf(p).Stream == "" {
 			t.Errorf("%s: %+v", c.name, p)
 		}
 	}
@@ -245,14 +245,14 @@ func TestTrustingAProgramTrustsTheAppItNeeds(t *testing.T) {
 	}
 	x, _ := a.Runnable("sync")
 	r, err := a.ReviewTrust(x)
-	if err != nil || !slices.Equal(r.Also(), []string{"app cal-app"}) || len(r.Out.Dependencies) != 1 || !r.Out.Dependencies[0].TrustedToo || r.Out.Dependencies[0].App.Start.Checksum == "" {
+	v := x.ReviewView(a, r)
+	if err != nil || !slices.Equal(r.Also, []string{"app cal-app"}) || len(v.Dependencies) != 1 || !v.Dependencies[0].TrustedToo || v.Dependencies[0].App.Start.Checksum == "" {
 		t.Fatalf("%v %+v", err, r)
 	}
 	if _, err := a.ApplyTrust(x, r, false); err != nil {
 		t.Fatal(err)
 	}
-	d, _ := a.FindExternalApp("cal-app")
-	if why, _, _ := a.TrustProblem(ExternalAppInstallation(d)); why != "" {
+	if why := a.AppView("cal-app").Untrusted; why != "" {
 		t.Fatalf("the app it needs isn't trusted: %s", why)
 	}
 }
@@ -264,7 +264,7 @@ func TestAnUntrustedAppItNeedsAsksForAReview(t *testing.T) {
 	if v := x.View(a, &runstatus.Status{}, time.Now()); v.Trusted || !v.Actions.Has("turn-on") || !strings.Contains(v.Untrusted, "cal-app") {
 		t.Fatalf("a plain Turn On would trust cal-app unseen: %+v", v)
 	}
-	if r, err := a.ReviewTrust(x); err != nil || r.Out.Trusted || len(r.Out.Dependencies) != 1 || !r.Out.Dependencies[0].TrustedToo {
+	if r, err := a.ReviewTrust(x); err != nil || r.Trusted || len(x.ReviewView(a, r).Dependencies) != 1 || !x.ReviewView(a, r).Dependencies[0].TrustedToo {
 		t.Fatalf("its review says it may run for real: %v %+v", err, r)
 	}
 	d, _ := a.FindExternalApp("cal-app")

@@ -97,9 +97,9 @@ func templatesStep(names []string, offered int) SetupStep {
 		Ask: "First, on its own: which of the templates' projects do you work on (name each one, even if there's " +
 			"only one)? Then, each template as its own choice: which should be installed as routines, of those of " +
 			"your projects and those for any project? Templates with the same name are alternatives. A routine on events comes " +
-			"with the stream it listens to (withStream): it's one choice, installed together. None are picked by default.",
+			"with the stream it listens to (with): it's one choice, installed together. None are picked by default.",
 		Commands: []string{
-			product.Command + " templates list --json   # each template's project (none: for any project); offer only the ones of the projects they work on, and those with none, and only those with supportsBackend (the others need another llm.backend); a routine with withStream is one choice with its stream, its params theirs together",
+			product.Command + " templates list --json   # each template's project (none: for any project); offer only the ones of the projects they work on, and those with none, and only those with supportsBackend (the others need another llm.backend); a routine whose with has a stream is one choice with it, its params theirs together",
 			product.Command + " templates install <template> [--set <param>=<value>]...",
 		}}
 	if offered == 0 {
@@ -224,8 +224,8 @@ func (a *App) runnableSteps(stepped map[problem.Thing]bool) (problems, turnOns [
 	}
 	for _, x := range all {
 		rd := a.Assess(x)
-		if rd.ConfigErr != nil {
-			fix(x.Name(), rd.ConfigErr.Error())
+		if rd.broken {
+			fix(x.Name(), rd.Problems[0].Text())
 			continue
 		}
 		for _, p := range rd.Problems {
@@ -233,10 +233,8 @@ func (a *App) runnableSteps(stepped map[problem.Thing]bool) (problems, turnOns [
 				fix(x.Name(), p.Text())
 			}
 		}
-		if t := x.trigger.turnOn(a, x, rd); t.step != nil {
-			st := t.step
-			turnOns = append(turnOns, SetupStep{Step: StepTurnOn, Subject: x.Name(), Title: "Turn on " + x.Name(), Done: st.done,
-				Optional: st.optional, Status: st.status, Ask: st.ask, Commands: st.commands})
+		if t := x.trigger.turnOn(a, x, rd); t.Step != "" {
+			turnOns = append(turnOns, t.SetupStep)
 		}
 	}
 	return problems, turnOns, nil
@@ -263,22 +261,21 @@ func (a *App) dependencySteps() ([]SetupStep, map[problem.Thing]bool) {
 }
 
 func (s SignIn) setupStep(a *App, users []DependentRow) (SetupStep, bool) {
-	signIns := a.signInSet()
-	x, ok := signIns.Find(s.name)
+	x, ok := a.signInSet().Find(s.name)
 	who := strings.Join(namesOf(users, false), ", ")
 	if !ok || who == "" {
 		return SetupStep{}, false
 	}
-	in := signIns.State(x).SignedIn
+	v := s.view(a, dependents{})
 	title := "Sign in to " + s.name
-	if x.AccountOf != "" {
-		title += " (an account of " + x.AccountOf + ")"
+	if v.AccountOf != "" {
+		title += " (an account of " + v.AccountOf + ")"
 	}
-	st := SetupStep{Step: StepSignIn, Subject: s.name, Title: title, Done: in,
+	st := SetupStep{Step: StepSignIn, Subject: s.name, Title: title, Done: v.SignedIn,
 		Status:   "Signed in; used by " + who,
 		Ask:      "Sign in to " + s.name + "? " + loginHow(),
 		Commands: []string{loginCommand(s.name)}}
-	if !in {
+	if !v.SignedIn {
 		st.Status, st.SignIn, st.Prepare = "Not signed in; used by "+who, s.name, x.Prepare
 	}
 	return st, true

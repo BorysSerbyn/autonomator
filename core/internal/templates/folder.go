@@ -51,6 +51,7 @@ type paramInput struct {
 
 type Form interface {
 	Noun() string
+	Required() bool
 	DescriptionFiles() []string
 	Read(t *Template, path, text string) error
 }
@@ -247,7 +248,7 @@ func (t *tail) String() string { return strings.TrimSpace(string(t.b)) }
 
 var placeholderRE = regexp.MustCompile(`\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}`)
 
-func checkFolder(t Template, all []Template) error {
+func checkFolder(t Template, all []Template, forms []Form) error {
 	var errs []error
 	if !t.Model {
 		for _, m := range placeholderRE.FindAllStringSubmatch(t.Source, -1) {
@@ -288,10 +289,8 @@ func checkFolder(t Template, all []Template) error {
 			errs = append(errs, fmt.Errorf("build.dir %s isn't a folder", b.Dir))
 		}
 	}
-	if t.Stream != "" {
-		if _, err := StreamOf(all, t); err != nil {
-			errs = append(errs, err)
-		}
+	if _, err := t.Brought(all, forms, nil); err != nil {
+		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
 }
@@ -306,24 +305,35 @@ func AppNames(p programs.Program) []string {
 	return out
 }
 
-func StreamOf(all []Template, routine Template) (Template, error) {
-	var found []Template
-	for _, w := range all {
-		if w.Events != nil && w.Name == routine.Stream {
-			found = append(found, w)
+func (t Template) Brought(all []Template, forms []Form, have func(kind, name string) bool) ([]Template, error) {
+	var out []Template
+	var errs []error
+	for _, b := range t.brings {
+		if have != nil && have(b.kind, b.name) {
+			continue
+		}
+		var found []Template
+		for _, w := range all {
+			if w.Kind == b.kind && w.Name == b.name {
+				found = append(found, w)
+			}
+		}
+		required := slices.ContainsFunc(forms, func(f Form) bool { return f.Noun() == b.kind && f.Required() })
+		switch {
+		case len(found) == 0 && required:
+			errs = append(errs, fmt.Errorf("it needs the %s %s, and no template is that %s", b.kind, b.name, b.kind))
+		case len(found) > 1:
+			errs = append(errs, fmt.Errorf("it needs the %s %s, and %d templates are that %s", b.kind, b.name, len(found), b.kind))
+		case len(found) == 1:
+			w := found[0]
+			if t.On != "" && len(w.Events) > 0 && !slices.Contains(w.Events, t.On) {
+				errs = append(errs, fmt.Errorf("it listens for %s, which the %s %s (%s) doesn't declare (%s)", t.On, b.kind, w.Name, w.ID, strings.Join(w.Events, ", ")))
+				continue
+			}
+			out = append(out, w)
 		}
 	}
-	switch {
-	case len(found) == 0:
-		return Template{}, fmt.Errorf("it listens to the stream %s, and no template is that stream", routine.Stream)
-	case len(found) > 1:
-		return Template{}, fmt.Errorf("it listens to the stream %s, and %d templates are that stream", routine.Stream, len(found))
-	}
-	w := found[0]
-	if routine.On != "" && len(w.Events) > 0 && !slices.Contains(w.Events, routine.On) {
-		return Template{}, fmt.Errorf("it listens for %s, which the stream %s (%s) doesn't declare (%s)", routine.On, w.Name, w.ID, strings.Join(w.Events, ", "))
-	}
-	return w, nil
+	return out, errors.Join(errs...)
 }
 
 func copyFile(src, dst string) error {

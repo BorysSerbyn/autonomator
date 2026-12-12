@@ -63,12 +63,12 @@ func TestRed(t *testing.T) {
 		SetupLeft: []string{"backend"},
 		Routines: []Routine{
 			{Name: "ok", Enabled: true, LastRun: &Run{StartedAt: t0, Outcome: OutcomeSuccess}},
-			{Name: "broken", Enabled: true, Problem: "bad cron"},
+			{Name: "broken", Enabled: true, Problems: []Problem{{Text: "bad cron"}}},
 			{Name: "paused", LastRun: &Run{StartedAt: t0, Outcome: OutcomeFailed}},
-			{Name: "untrusted", Enabled: true, Problem: "not trusted", TurnOn: true},
+			{Name: "untrusted", Enabled: true, Problems: []Problem{{Text: "not trusted"}}, TurnOn: true},
 			{Name: "h", Enabled: true, LastRun: &Run{ID: "r1", StartedAt: t0, Outcome: OutcomeFailed, Reason: "boom"}},
-			{Name: "k1", Enabled: true, Stream: "keys", StreamProblem: "keys is failing: gone"},
-			{Name: "k2", Enabled: true, Stream: "keys", StreamProblem: "keys is failing: gone"},
+			{Name: "k1", Enabled: true, Stream: "keys", Problems: []Problem{{Text: "keys is failing: gone", Stream: "keys"}}},
+			{Name: "k2", Enabled: true, Stream: "keys", Problems: []Problem{{Text: "keys is failing: gone", Stream: "keys"}}},
 		},
 		Remotes: []Remote{{Name: "box", State: RemoteUnreachable}},
 	}
@@ -126,10 +126,10 @@ func TestOneReasonPerStream(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
 	failing := "home-key is failing: can't listen to the keyboard"
 	_ = Sync(path, map[string]Setup{
-		"home-joke": {Routine: Routine{Enabled: true, Stream: "home-key", StreamProblem: failing}},
-		"say-hi":    {Routine: Routine{Enabled: true, Stream: "home-key", StreamProblem: failing}},
-		"wave":      {Routine: Routine{Enabled: true, Stream: "home-key", StreamProblem: failing, Problem: "it isn't trusted"}},
-		"off":       {Routine: Routine{Stream: "home-key", StreamProblem: failing}},
+		"home-joke": {Routine: Routine{Enabled: true, Stream: "home-key", Problems: []Problem{{Text: failing, Stream: "home-key"}}}},
+		"say-hi":    {Routine: Routine{Enabled: true, Stream: "home-key", Problems: []Problem{{Text: failing, Stream: "home-key"}}}},
+		"wave":      {Routine: Routine{Enabled: true, Stream: "home-key", Problems: []Problem{{Text: "it isn't trusted"}, {Text: failing, Stream: "home-key"}}}},
+		"off":       {Routine: Routine{Stream: "home-key", Problems: []Problem{{Text: failing, Stream: "home-key"}}}},
 		"cal-brief": {Routine: Routine{Enabled: true, Stream: "cal"}},
 	}, t0)
 	s := load(t, path)
@@ -147,20 +147,20 @@ func TestOneReasonPerStream(t *testing.T) {
 	for _, h := range s.Routines {
 		switch h.Name {
 		case "home-joke", "say-hi":
-			if h.Problem != "" || h.StreamProblem != failing || h.Health != HealthError || h.Summary != h.Name+" can't run" {
+			if len(h.Problems) != 1 || h.Problems[0].Stream != "home-key" || h.Health != HealthError || h.Summary != h.Name+" can't run" {
 				t.Errorf("%s: %+v", h.Name, h)
 			}
 		case "wave":
-			if h.Problem != "it isn't trusted" || h.StreamProblem != failing {
-				t.Errorf("%s: %q", h.Name, h.Problem)
+			if len(h.Problems) != 2 || h.Problems[0].Text != "it isn't trusted" || h.Problems[1].Text != failing {
+				t.Errorf("%s: %+v", h.Name, h.Problems)
 			}
 		case "cal-brief":
-			if h.Health != HealthOK || h.Problem != "" || h.Stream != "cal" {
+			if h.Health != HealthOK || len(h.Problems) != 0 || h.Stream != "cal" {
 				t.Errorf("%s: %+v", h.Name, h)
 			}
 		}
 	}
-	_ = Sync(path, map[string]Setup{"home-joke": {Routine: Routine{Enabled: true, Stream: "home-key", StreamProblem: "home-key is paused"}}}, t0)
+	_ = Sync(path, map[string]Setup{"home-joke": {Routine: Routine{Enabled: true, Stream: "home-key", Problems: []Problem{{Text: "home-key is paused", Stream: "home-key"}}}}}, t0)
 	if s = load(t, path); len(s.Reasons) != 1 || s.Reasons[0].Text != "home-key is paused (home-joke listens to it)" {
 		t.Fatalf("one hook: %+v", s.Reasons)
 	}
@@ -199,10 +199,10 @@ func TestWaitingNotifications(t *testing.T) {
 func TestWhatNeedsTurningOnIsSetups(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
 	if err := Sync(path, map[string]Setup{
-		"pr-reviewed":   {Routine: Routine{Enabled: true, Problem: "it isn't trusted: its executable changed", TurnOn: true}},
-		"rick-gh-scout": {Routine: Routine{Enabled: true, Stream: "gh", StreamProblem: "gh isn't trusted (not trusted yet)", TurnOn: true}},
-		"digest":        {Routine: Routine{Enabled: true, Problem: "not trusted yet", TurnOn: true}},
-		"broken":        {Routine: Routine{Enabled: true, Problem: "its folder is missing"}},
+		"pr-reviewed":   {Routine: Routine{Enabled: true, Problems: []Problem{{Text: "it isn't trusted: its executable changed"}}, TurnOn: true}},
+		"rick-gh-scout": {Routine: Routine{Enabled: true, Stream: "gh", Problems: []Problem{{Text: "gh isn't trusted (not trusted yet)", Stream: "gh"}}, TurnOn: true}},
+		"digest":        {Routine: Routine{Enabled: true, Problems: []Problem{{Text: "not trusted yet"}}, TurnOn: true}},
+		"broken":        {Routine: Routine{Enabled: true, Problems: []Problem{{Text: "its folder is missing"}}}},
 	}, t0); err != nil {
 		t.Fatal(err)
 	}

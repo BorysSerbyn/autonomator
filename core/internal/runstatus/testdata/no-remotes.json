@@ -18,7 +18,11 @@
     {
       "name": "broken",
       "enabled": true,
-      "problem": "its file doesn't parse",
+      "problems": [
+        {
+          "text": "its file doesn't parse"
+        }
+      ],
       "health": "error",
       "summary": "broken can't run"
     },
@@ -26,8 +30,8 @@
       "name": "digest",
       "enabled": true,
       "lastRun": {
-        "origin": "schedule",
         "id": "digest-1",
+        "origin": "schedule",
         "startedAt": "2026-11-18T09:30:00Z",
         "finishedAt": "2026-11-18T09:31:00Z",
         "outcome": "failed",
@@ -39,8 +43,13 @@
     {
       "name": "onkey",
       "enabled": true,
+      "problems": [
+        {
+          "text": "keys is failing: boom",
+          "stream": "keys"
+        }
+      ],
       "stream": "keys",
-      "streamProblem": "keys is failing: boom",
       "health": "error",
       "summary": "onkey can't run"
     },

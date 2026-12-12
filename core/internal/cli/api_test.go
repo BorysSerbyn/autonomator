@@ -87,9 +87,9 @@ func TestAPISignIn(t *testing.T) {
 
 func TestAuthStatusUnreadable(t *testing.T) {
 	swap(t, &secretStore, func(string) secrets.Store { return lockedSecrets{secrets.NewMemory()} })
-	got := map[string]AuthStatus{}
-	for _, r := range cliJSON[[]AuthStatus](t, filepath.Join(t.TempDir(), "config.yaml"), "auth", "status") {
-		got[r.Server] = r
+	got := map[string]engine.SignInView{}
+	for _, r := range cliJSON[[]engine.SignInView](t, filepath.Join(t.TempDir(), "config.yaml"), "auth", "status") {
+		got[r.Name] = r
 	}
 	for _, name := range []string{"api", "claude-code"} {
 		if r, ok := got[name]; !ok || r.SignedIn || !strings.Contains(r.Problem, "can't be read: the keychain is locked") {

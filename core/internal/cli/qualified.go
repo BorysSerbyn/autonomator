@@ -95,12 +95,12 @@ func flagWords(f *pflag.Flag) []string {
 }
 
 type origin struct {
-	engine.RemoteView
+	engine.RemoteCache
 	served []string
 }
 
-func originOf(cmd *cobra.Command, rv engine.RemoteView) origin {
-	return origin{RemoteView: rv, served: servedKeys(cmd.Root(), rv.ReadOnly)}
+func originOf(cmd *cobra.Command, c engine.RemoteCache, readOnly bool) origin {
+	return origin{RemoteCache: c, served: servedKeys(cmd.Root(), readOnly)}
 }
 
 func remoteOr[T any](cmd *cobra.Command, a *engine.App, args []string, local func() (T, error)) (T, error) {
@@ -130,11 +130,10 @@ func decodeAnswer(cmd *cobra.Command, a *engine.App, res remote.Response, r stri
 	if err := json.Unmarshal(res.Output, out); err != nil {
 		return fmt.Errorf("%s: %w", r, err)
 	}
-	rv := a.RemoteView(r)
-	rv.ReadOnly = rv.ReadOnly || rv.State == runstatus.RemoteUnknown
-	rv.State, rv.Status = runstatus.RemoteConnected, nil
-	o := originOf(cmd, rv)
-	qualify(o, out)
+	c := a.RemoteCache(r)
+	readOnly := c.ReadOnly() || c.State == runstatus.RemoteUnknown
+	c.State, c.Status = runstatus.RemoteConnected, nil
+	qualify(originOf(cmd, c, readOnly), out)
 	return nil
 }
 
@@ -212,18 +211,18 @@ func flagValue(f *pflag.Flag) any {
 }
 
 func (o origin) of(s *string) {
-	*s = remote.Join(o.Remote, *s)
+	*s = remote.Join(o.Name, *s)
 }
 
 func (o origin) Of(s *string) { o.of(s) }
 
-func (o origin) From() (string, runstatus.RemoteState) { return o.Remote, o.State }
+func (o origin) From() (string, runstatus.RemoteState) { return o.Name, o.State }
 
-func (o origin) Standing(name string, health *runstatus.Health, summary *string, running *bool) {
-	if e := o.Status.Entry(name); e.Name != "" {
-		*health, *summary, *running = e.Health, e.Summary, e.Running
+func (o origin) Standing(r *runstatus.Routine) {
+	if e := o.Status.Entry(r.Name); e.Name != "" {
+		*r = e
 	}
-	*running = *running && o.State == runstatus.RemoteConnected
+	r.Running = r.Running && o.State == runstatus.RemoteConnected
 }
 
 func (o origin) Actions(name string, actions engine.Actions) engine.Actions {
@@ -278,17 +277,17 @@ func scoped[T any](cmd *cobra.Command, a *engine.App, s listScope, list string, 
 	if s.local {
 		return rows, nil
 	}
-	for _, rr := range a.RemoteRows(list) {
-		if s.remote != "" && rr.Remote != s.remote {
+	for _, c := range a.RemoteCaches(list) {
+		if s.remote != "" && c.Name != s.remote {
 			continue
 		}
 		var theirs []T
-		if err := json.Unmarshal(rr.Rows, &theirs); err != nil {
-			fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s's %s: %v\n", rr.Remote, list, err)
+		if err := json.Unmarshal(c.Rows[list], &theirs); err != nil {
+			fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s's %s: %v\n", c.Name, list, err)
 			continue
 		}
 		for i := range theirs {
-			qualify(originOf(cmd, rr.RemoteView), &theirs[i])
+			qualify(originOf(cmd, c, c.ReadOnly()), &theirs[i])
 		}
 		rows = append(rows, theirs...)
 	}

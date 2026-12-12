@@ -271,22 +271,15 @@ func discover(ctx context.Context, connect Connect, servers, allowed []string) (
 	return byName, sessions, nil
 }
 
-type CheckedTool struct {
-	Name      string `json:"name" desc:"Name is the allowlist's: the tool's, or server/tool."`
-	Server    string `json:"server"`
-	ModelName string `json:"modelName,omitempty" desc:"ModelName is the name the model calls it by, when it isn't Name\n(server__tool for server/tool)."`
-	ReadOnly  bool   `json:"readOnly"`
-}
-
-func CheckTools(ctx context.Context, connect Connect, servers, allowed []string) ([]CheckedTool, error) {
+func CheckTools(ctx context.Context, connect Connect, servers, allowed []string) ([]mcp.Tool, error) {
 	found, sessions, err := discover(ctx, connect, servers, allowed)
 	closeSessions(sessions)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]CheckedTool, 0, len(found))
+	out := make([]mcp.Tool, 0, len(found))
 	for name, f := range found {
-		c := CheckedTool{Name: f.entry, Server: f.server, ReadOnly: f.tool.Annotations != nil && f.tool.Annotations.ReadOnlyHint}
+		c := mcp.Tool{Name: f.entry, Server: f.server, ReadOnly: mcp.ToolOf(f.tool).ReadOnly}
 		if name != f.entry {
 			c.ModelName = name
 		}

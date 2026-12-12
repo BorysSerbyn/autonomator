@@ -92,7 +92,7 @@
             "type": "string"
           },
           "type": "array",
-          "description": "Changes since it was last trusted, in a trust review."
+          "description": "Changes since it was last trusted."
         },
         "problem": {
           "type": "string",
@@ -133,32 +133,6 @@
         "trusted"
       ],
       "description": "AppView is an app: its scripts, whether it's running and trusted, what keeps it from opening, and what needs or holds it."
-    },
-    "CheckedTool": {
-      "properties": {
-        "name": {
-          "type": "string",
-          "description": "Name is the allowlist's: the tool's, or server/tool."
-        },
-        "server": {
-          "type": "string"
-        },
-        "modelName": {
-          "type": "string",
-          "description": "ModelName is the name the model calls it by, when it isn't Name\n(server__tool for server/tool)."
-        },
-        "readOnly": {
-          "type": "boolean"
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "name",
-        "server",
-        "readOnly"
-      ],
-      "description": "CheckedTool is an allowlisted tool as a routine would get it."
     },
     "DependencyRow": {
       "properties": {
@@ -234,7 +208,7 @@
         },
         "checksum": {
           "type": "string",
-          "description": "Checksum is its SHA-256 (trust is keyed to it), in a trust review."
+          "description": "Checksum is its SHA-256 (trust is keyed to it)."
         }
       },
       "additionalProperties": false,
@@ -422,6 +396,67 @@
         "name": {
           "type": "string"
         },
+        "enabled": {
+          "type": "boolean"
+        },
+        "problems": {
+          "items": {
+            "$ref": "#/$defs/RunStatusProblem"
+          },
+          "type": "array",
+          "description": "Problems are why it can't run, or what would fail when it runs (its\nfile or settings broken, it or what it depends on not trusted, a\nsign-in missing, its stream failing, ...): current state, gone as\nsoon as each is fixed."
+        },
+        "stream": {
+          "type": "string",
+          "description": "Stream is the stream it listens to (on events)."
+        },
+        "turnOn": {
+          "type": "boolean",
+          "description": "TurnOn is true when all that keeps it from running is that it, or what\nit depends on, isn't trusted: turning it on fixes it, setup lists it,\nand it's no reason of its own (setup's reason covers it)."
+        },
+        "healthResetAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "HealthResetAt is when the scheduler last found that a permission it\nneeds changed (its state, or which ones it needs): a run that started\nbefore then no longer counts toward its health, which is none until it\nruns again. Its runs stay in history as they were."
+        },
+        "nextRunAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "NextRunAt is the next occurrence the scheduler will handle (enabled, scheduled\nroutines only). The scheduler moves it forward as soon as it picks an occurrence\nup, so one more than SchedulerGrace in the past means it didn't."
+        },
+        "lastRun": {
+          "$ref": "#/$defs/RunStatusRun",
+          "description": "LastRun is its latest run."
+        },
+        "gaps": {
+          "type": "integer",
+          "description": "Gaps is how many gaps it has (each-run stands-alone), and OldestGap\nthe oldest of them. A health reset doesn't clear them."
+        },
+        "oldestGap": {
+          "$ref": "#/$defs/RunStatusGap"
+        },
+        "catchingUp": {
+          "$ref": "#/$defs/RunStatusCatchingUp",
+          "description": "CatchingUp is its catch-up while one runs (`catch-up`); absent\notherwise."
+        },
+        "health": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "error",
+            "attention",
+            "none"
+          ],
+          "description": "Health is the routine's own verdict: error when it makes the app's\nhealth error; attention when nothing is wrong but it has gaps; ok\nwhile it's enabled and fine; none while it's paused or, after a\nhealth reset (with no gaps), until it runs again."
+        },
+        "summary": {
+          "type": "string",
+          "description": "Summary is its state in a few words (\"Next: tomorrow 09:20\", \"standup\nfailed\", \"Paused\"), for frontends to show as is."
+        },
+        "running": {
+          "type": "boolean",
+          "description": "Running is true while a run of it is going (not stuck): frontends\npulse its dot."
+        },
         "remote": {
           "type": "string"
         },
@@ -478,9 +513,6 @@
           "type": "string",
           "description": "Model is its model as written in its file (empty: the backend's default)."
         },
-        "enabled": {
-          "type": "boolean"
-        },
         "schedule": {
           "type": "string",
           "description": "Schedule is its cron schedule; absent for one on events or run only by hand."
@@ -511,20 +543,12 @@
           "type": "string",
           "description": "CatchUpWindow is how far back an occurrence can be a gap (stands-alone only)."
         },
-        "gaps": {
-          "type": "integer",
-          "description": "Gaps is how many gaps it has (stands-alone only), as run status has them."
-        },
         "gapList": {
           "items": {
             "$ref": "#/$defs/RunStatusGap"
           },
           "type": "array",
           "description": "GapList are its gaps, oldest first (each-run stands-alone, show): each\noccurrence, why it's a gap, and its run."
-        },
-        "catchingUp": {
-          "$ref": "#/$defs/RunStatusCatchingUp",
-          "description": "CatchingUp is its catch-up while one runs, as run status has it."
         },
         "effort": {
           "type": "string",
@@ -563,36 +587,6 @@
           "type": "boolean",
           "description": "Resumed is true when trusting with --resume turned it on."
         },
-        "problem": {
-          "type": "string",
-          "description": "Problem is why it can't run while it's on (its stream missing,\nuntrusted or failing, its settings broken, ...); empty when it can."
-        },
-        "next": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Next is its next scheduled run (absent when disabled, manual-only or on events)."
-        },
-        "lastRun": {
-          "$ref": "#/$defs/RunStatusRun",
-          "description": "LastRun is the latest outcome from run status."
-        },
-        "health": {
-          "type": "string",
-          "enum": [
-            "ok",
-            "error",
-            "attention",
-            "none"
-          ],
-          "description": "Health and Summary are its own verdict and its state in a few words,\nas run status has them (a remote's, as its last status had them)."
-        },
-        "summary": {
-          "type": "string"
-        },
-        "running": {
-          "type": "boolean",
-          "description": "Running is true while a run of it is going, as run status has it\n(never on a remote that isn't connected)."
-        },
         "actions": {
           "$ref": "#/$defs/Actions",
           "description": "Actions are what can be done to it now, each with its command: turn-on\nwhile turning it on has something to do (it, or what it depends on,\nisn't trusted, or it's off: a routine paused with a schedule), its\nreview first; pause or resume; run and dry-run (`run --detach`) on a\nschedule, fire and fire-dry-run (`run`, given --event-json) on events;\nsign-in for a program's secrets;\ncatch-up and dismiss for gaps. A remote's are those its core takes\nfrom here."
@@ -603,7 +597,7 @@
         },
         "checkedTools": {
           "items": {
-            "$ref": "#/$defs/CheckedTool"
+            "$ref": "#/$defs/Tool"
           },
           "type": "array",
           "description": "CheckedTools are its allowlisted tools with the server offering each and\nwhether it's read-only, in a trust review (absent when its servers\ncouldn't be reached)."
@@ -631,11 +625,11 @@
       "type": "object",
       "required": [
         "name",
+        "enabled",
         "called",
         "path",
         "tools",
         "builtinTools",
-        "enabled",
         "timeout",
         "effort",
         "session",
@@ -718,20 +712,59 @@
       ],
       "description": "Gap is an occurrence of a routine whose runs stand alone that no run succeeded at and I didn't dismiss."
     },
+    "RunStatusProblem": {
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "Text says what's wrong, as a sentence would; Fix the command or step\nthat fixes it, when there is one."
+        },
+        "fix": {
+          "type": "string"
+        },
+        "untrusted": {
+          "type": "boolean",
+          "description": "Untrusted is true for its own trust: it isn't trusted (yet, or since it\nchanged), which turning it on fixes."
+        },
+        "stream": {
+          "type": "string",
+          "description": "Stream is the stream it's about, when it's the stream a routine listens\nto that has it (Text then says it of the stream): every routine on\nthat stream has it, so run status gives it one reason, about the\nstream."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "text"
+      ]
+    },
     "RunStatusRun": {
       "properties": {
+        "id": {
+          "type": "string",
+          "description": "ID is the run's history ID, \"\u003croutine\u003e/\u003cstarted\u003e\" (as `runs show` takes it),\ne.g. \"standup/2026-11-19T092022\"."
+        },
+        "routine": {
+          "type": "string"
+        },
         "origin": {
           "type": "string",
           "description": "Origin is what started the run: \"schedule\", \"manual\", \"backfill\" (a\ncatch-up of one on a schedule, as of its occurrence's time) or\n\"event\" (one on events)."
         },
+        "occurrenceId": {
+          "type": "string",
+          "description": "OccurrenceID identifies the occurrence, e.g. \"schedule:2026-11-19T09:20:00\"."
+        },
         "for": {
           "type": "string",
           "format": "date-time",
-          "description": "For is the time the run is for (the time on its schedule, the backfilled day)."
+          "description": "For is the time the run is for: the time on its schedule, the occurrence a\ncatch-up ran, or the start of a manual run. Its inputs (today, since) follow it."
         },
-        "id": {
+        "occurrence": {
           "type": "string",
-          "description": "ID is the run's history ID (as `runs show` takes)."
+          "description": "Occurrence is the one time it was due that the run is about: its\nFor (occurrence.Key) on a schedule, or its event (\u003cstream\u003e:\u003cevent ID\u003e,\nits batch's latest) on events."
+        },
+        "dismissed": {
+          "type": "boolean",
+          "description": "Dismissed is true, when it's shown, for a run whose occurrence I\ndismissed; never kept."
         },
         "sessionId": {
           "type": "string",
@@ -774,7 +807,8 @@
             "running",
             "queued",
             "stopped"
-          ]
+          ],
+          "description": "Outcome and Reason are the run's result."
         },
         "reason": {
           "type": "string"
@@ -786,7 +820,7 @@
         "startedAt",
         "outcome"
       ],
-      "description": "Run is the most recent run of a routine."
+      "description": "Run is one run as its record has it: the head that history's records and listings, and run status's last run, share."
     },
     "SignInView": {
       "properties": {
@@ -796,6 +830,14 @@
         "signedIn": {
           "type": "boolean",
           "description": "SignedIn is false while it still needs signing in."
+        },
+        "problem": {
+          "type": "string",
+          "description": "Problem says why it can't be told: a secret that can't be read (a\nlocked Keychain or keyring), which isn't the same as not signed in."
+        },
+        "accountOf": {
+          "type": "string",
+          "description": "AccountOf is, for an account, the plugin it's an account of."
         },
         "fix": {
           "type": "string",
@@ -816,7 +858,7 @@
         "signedIn",
         "fix"
       ],
-      "description": "SignInView is a sign-in: its name and kind, and the command that signs in."
+      "description": "SignInView is a sign-in (one row of `auth status --json`): whether it's signed in, the command that signs in, and what needs it."
     },
     "StreamEvent": {
       "properties": {
@@ -898,7 +940,14 @@
         },
         "untrusted": {
           "type": "string",
-          "description": "Untrusted says why it isn't trusted (no such stream, not trusted yet,\nchanged)."
+          "description": "Untrusted says why it isn't trusted (not trusted yet, changed)."
+        },
+        "problem": {
+          "type": "string",
+          "description": "Problem is what keeps it from running at all: not installed, not loading,\nits trust not readable; Fix the command that fixes it, when there is one."
+        },
+        "fix": {
+          "type": "string"
         },
         "changes": {
           "items": {
@@ -970,6 +1019,36 @@
         "trusted"
       ],
       "description": "StreamView is a stream: what it runs, its trust, the routines listening, and how it last went."
+    },
+    "Tool": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Name is the tool's; in a routine's allowlist, the allowlist's (the tool's, or server/tool)."
+        },
+        "server": {
+          "type": "string",
+          "description": "Server is the plugin offering it, where more than one could."
+        },
+        "modelName": {
+          "type": "string",
+          "description": "ModelName is the name the model calls it by, when it isn't Name\n(server__tool for server/tool)."
+        },
+        "description": {
+          "type": "string"
+        },
+        "inputSchema": true,
+        "readOnly": {
+          "type": "boolean",
+          "description": "ReadOnly is its readOnlyHint annotation, absent when it declares none:\nonly a read-only tool runs in a dry run; the others are writes\n(intercepted)."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "description": "Tool is an MCP server's tool: one row of `mcp tools --json`, of a plugin's trial, and of a routine's checked allowlist."
     }
   },
   "items": {

@@ -57,8 +57,8 @@ func newRoutinesCmd() *cobra.Command {
 			table := [][]string{{"NAME", "ACTION", "ENABLED", "RUNS", "NEXT", "LAST RUN"}}
 			for _, r := range rows {
 				next := "-"
-				if r.Next != nil {
-					next = r.Next.Format("Mon Jan 2 15:04")
+				if r.NextRunAt != nil {
+					next = r.NextRunAt.Format("Mon Jan 2 15:04")
 				}
 				table = append(table, []string{rowName(r.Name, r.RemoteState), r.Called, fmt.Sprint(r.Enabled), runsWhen(r), next, lastRunCell(r.LastRun)})
 			}

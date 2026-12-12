@@ -14,7 +14,7 @@ func (a *App) dependencyRows(ns []node, untrusted []problem.Problem) []Dependenc
 		for j, d := range n.by {
 			by[j] = problem.Who(d)
 		}
-		out[i] = DependencyRow{Name: n.Name(), Off: n.Off, By: by,
+		out[i] = DependencyRow{Name: n.Name(), Called: n.called(), Off: n.Off, By: by,
 			TrustedToo: slices.ContainsFunc(untrusted, func(p problem.Problem) bool { return p.About == n.Dependency })}
 		n.describe(a, &out[i])
 	}

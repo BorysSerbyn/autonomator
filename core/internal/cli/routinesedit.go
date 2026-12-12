@@ -6,22 +6,16 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
+	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
-
-type RoutineCheck struct {
-	Routine  string            `json:"routine"`
-	OK       bool              `json:"ok"`
-	Problem  string            `json:"problem,omitempty" desc:"Problem is why the routine wouldn't run (file, settings, servers or tools)."`
-	Tools    []llm.CheckedTool `json:"tools,omitempty" desc:"Tools are an LLM routine's allowlisted tools and the server offering each."`
-	Warnings []string          `json:"warnings,omitempty" desc:"Warnings don't keep it from running, but want fixing (an LLM routine\nwithout an outcome contract)."`
-}
 
 func newRoutinesShowCmd() *cobra.Command {
 	cmd := &cobra.Command{
@@ -76,8 +70,8 @@ func printRoutine(out io.Writer, d engine.RoutineView) {
 	if p := d.Program; p != nil {
 		fmt.Fprintf(out, "  program   %s (writes: %v)\n", p.Executable, p.Writes)
 	}
-	if d.Problem != "" {
-		fmt.Fprintf(out, "  problem   %s\n", d.Problem)
+	for _, p := range d.Problems {
+		fmt.Fprintf(out, "  problem   %s\n", p.Text)
 	}
 	if l := d.LastRun; l != nil {
 		fmt.Fprintf(out, "  last run  %s\n", lastRunCell(l))
@@ -276,51 +270,43 @@ func newRoutinesCheckCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Args:        cobra.MaximumNArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			var rows []RoutineCheck
-			add := func(x *engine.Routine) {
-				row := RoutineCheck{Routine: x.Name()}
-				rd := a.Assess(x)
-				rd.Check(cmd.Context(), a, x)
-				if rd.ConfigErr != nil || len(rd.Problems) > 0 {
-					row.Problem = rd.All()[0].Text()
-				} else {
-					row.Tools = rd.Tools
-				}
-				row.OK = row.Problem == ""
-				row.Warnings = rd.Warnings
-				rows = append(rows, row)
+			var rows []engine.RoutineView
+			broken := func(name, why string) {
+				rows = append(rows, engine.RoutineView{Routine: runstatus.Routine{Name: name, Problems: []runstatus.Problem{{Text: why}}}})
 			}
+			status, _ := a.RunStatus()
 			if len(args) == 1 {
 				x, err := a.Runnable(args[0])
 				if err != nil {
-					rows = append(rows, RoutineCheck{Routine: args[0], Problem: err.Error()})
+					broken(args[0], err.Error())
 				} else {
-					add(x)
+					rows = append(rows, x.CheckedView(cmd.Context(), a, status, time.Now()))
 				}
 			} else {
-				all, broken, err := a.Runnables()
+				all, bad, err := a.Runnables()
 				if err != nil {
 					return err
 				}
-				for _, b := range broken {
-					rows = append(rows, RoutineCheck{Routine: b.Path, Problem: b.Err.Error()})
+				for _, b := range bad {
+					broken(b.Path, b.Err.Error())
 				}
 				for _, x := range all {
-					add(x)
+					rows = append(rows, x.CheckedView(cmd.Context(), a, status, time.Now()))
 				}
 			}
-			return reportChecks(cmd, rows, "routines", func(r RoutineCheck) (bool, string) {
+			return reportChecks(cmd, rows, "routines", func(r engine.RoutineView) (bool, string) {
 				var warn string
 				for _, w := range r.Warnings {
 					warn += "\n      warning: " + w
 				}
-				if r.OK {
-					return true, fmt.Sprintf("ok    %s (%d tools)%s", r.Routine, len(r.Tools), warn)
+				i := slices.IndexFunc(r.Problems, func(p runstatus.Problem) bool { return !p.Untrusted })
+				if i < 0 {
+					return true, fmt.Sprintf("ok    %s (%d tools)%s", r.Name, len(r.CheckedTools), warn)
 				}
-				return false, fmt.Sprintf("FAIL  %s: %s%s", r.Routine, r.Problem, warn)
+				return false, fmt.Sprintf("FAIL  %s: %s%s", r.Name, r.Problems[i].Text, warn)
 			})
 		}),
 	}
-	jsonFlag(cmd.Flags(), []RoutineCheck{})
+	jsonFlag(cmd.Flags(), []engine.RoutineView{})
 	return cmd
 }

@@ -241,14 +241,14 @@
   "properties": {
     "id": {
       "type": "string",
-      "description": "ID is \"\u003croutine\u003e/\u003cstarted\u003e\", e.g. \"standup/2026-11-19T092022\"."
+      "description": "ID is the run's history ID, \"\u003croutine\u003e/\u003cstarted\u003e\" (as `runs show` takes it),\ne.g. \"standup/2026-11-19T092022\"."
     },
     "routine": {
       "type": "string"
     },
     "origin": {
       "type": "string",
-      "description": "Origin is what started the run: \"schedule\", \"manual\", \"backfill\" (a\ncatch-up of one on a schedule, as of its occurrence's time) or \"event\"\n(one on events)."
+      "description": "Origin is what started the run: \"schedule\", \"manual\", \"backfill\" (a\ncatch-up of one on a schedule, as of its occurrence's time) or\n\"event\" (one on events)."
     },
     "occurrenceId": {
       "type": "string",
@@ -261,7 +261,7 @@
     },
     "occurrence": {
       "type": "string",
-      "description": "Occurrence is the one time it was due that the record is about: its\nFor (occurrence.Key) on a schedule, or its event (\u003cstream\u003e:\u003cevent ID\u003e,\nits batch's latest) on events."
+      "description": "Occurrence is the one time it was due that the run is about: its\nFor (occurrence.Key) on a schedule, or its event (\u003cstream\u003e:\u003cevent ID\u003e,\nits batch's latest) on events."
     },
     "dismissed": {
       "type": "boolean",
@@ -269,7 +269,11 @@
     },
     "sessionId": {
       "type": "string",
-      "description": "SessionID is the run's saved agent CLI session, if it kept one."
+      "description": "SessionID is the run's saved agent CLI session (routines with\nsession: save): set when the run starts if the app picks its ID, when\nit ends if the CLI does (Backend says which CLI resumes it)."
+    },
+    "backend": {
+      "type": "string",
+      "description": "Backend is the model backend running it, or that ran it (llm.backend's\nvalue), once it got as far as the model."
     },
     "folder": {
       "type": "string",
@@ -283,9 +287,29 @@
       "type": "string",
       "format": "date-time"
     },
+    "deadline": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Deadline is when a running run is stopped (its routine's timeout)."
+    },
+    "queuedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "QueuedAt is when the run started waiting for its turn, if it had to."
+    },
     "outcome": {
       "type": "string",
-      "description": "Outcome and Reason are the run's result, as recorded in run status."
+      "enum": [
+        "success",
+        "failed",
+        "skipped",
+        "missed",
+        "needs-reauth",
+        "running",
+        "queued",
+        "stopped"
+      ],
+      "description": "Outcome and Reason are the run's result."
     },
     "reason": {
       "type": "string"
@@ -313,9 +337,6 @@
   "additionalProperties": false,
   "type": "object",
   "required": [
-    "id",
-    "routine",
-    "origin",
     "startedAt",
     "outcome"
   ],

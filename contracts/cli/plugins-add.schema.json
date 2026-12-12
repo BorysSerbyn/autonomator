@@ -92,7 +92,7 @@
             "type": "string"
           },
           "type": "array",
-          "description": "Changes since it was last trusted, in a trust review."
+          "description": "Changes since it was last trusted."
         },
         "problem": {
           "type": "string",
@@ -208,7 +208,7 @@
         },
         "checksum": {
           "type": "string",
-          "description": "Checksum is its SHA-256 (trust is keyed to it), in a trust review."
+          "description": "Checksum is its SHA-256 (trust is keyed to it)."
         }
       },
       "additionalProperties": false,
@@ -266,34 +266,11 @@
       ],
       "description": "PermissionView is a permission: what the scheduler last found, how it's granted, and what needs it."
     },
-    "PluginTool": {
-      "properties": {
-        "name": {
-          "type": "string"
-        },
-        "readOnly": {
-          "type": "boolean",
-          "description": "ReadOnly tools run in dry runs; the others are writes (intercepted)."
-        },
-        "annotated": {
-          "type": "boolean",
-          "description": "Annotated is whether the tool declares annotations (readOnlyHint) at all."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "name",
-        "readOnly",
-        "annotated"
-      ],
-      "description": "PluginTool is one of a plugin's tools, as a routine would see it."
-    },
     "PluginTrial": {
       "properties": {
         "tools": {
           "items": {
-            "$ref": "#/$defs/PluginTool"
+            "$ref": "#/$defs/Tool"
           },
           "type": "array"
         },
@@ -426,6 +403,14 @@
           "type": "boolean",
           "description": "SignedIn is false while it still needs signing in."
         },
+        "problem": {
+          "type": "string",
+          "description": "Problem says why it can't be told: a secret that can't be read (a\nlocked Keychain or keyring), which isn't the same as not signed in."
+        },
+        "accountOf": {
+          "type": "string",
+          "description": "AccountOf is, for an account, the plugin it's an account of."
+        },
         "fix": {
           "type": "string",
           "description": "Fix is the command that signs in."
@@ -445,7 +430,7 @@
         "signedIn",
         "fix"
       ],
-      "description": "SignInView is a sign-in: its name and kind, and the command that signs in."
+      "description": "SignInView is a sign-in (one row of `auth status --json`): whether it's signed in, the command that signs in, and what needs it."
     },
     "StreamEvent": {
       "properties": {
@@ -527,7 +512,14 @@
         },
         "untrusted": {
           "type": "string",
-          "description": "Untrusted says why it isn't trusted (no such stream, not trusted yet,\nchanged)."
+          "description": "Untrusted says why it isn't trusted (not trusted yet, changed)."
+        },
+        "problem": {
+          "type": "string",
+          "description": "Problem is what keeps it from running at all: not installed, not loading,\nits trust not readable; Fix the command that fixes it, when there is one."
+        },
+        "fix": {
+          "type": "string"
         },
         "changes": {
           "items": {
@@ -599,6 +591,36 @@
         "trusted"
       ],
       "description": "StreamView is a stream: what it runs, its trust, the routines listening, and how it last went."
+    },
+    "Tool": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Name is the tool's; in a routine's allowlist, the allowlist's (the tool's, or server/tool)."
+        },
+        "server": {
+          "type": "string",
+          "description": "Server is the plugin offering it, where more than one could."
+        },
+        "modelName": {
+          "type": "string",
+          "description": "ModelName is the name the model calls it by, when it isn't Name\n(server__tool for server/tool)."
+        },
+        "description": {
+          "type": "string"
+        },
+        "inputSchema": true,
+        "readOnly": {
+          "type": "boolean",
+          "description": "ReadOnly is its readOnlyHint annotation, absent when it declares none:\nonly a read-only tool runs in a dry run; the others are writes\n(intercepted)."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "description": "Tool is an MCP server's tool: one row of `mcp tools --json`, of a plugin's trial, and of a routine's checked allowlist."
     }
   },
   "properties": {

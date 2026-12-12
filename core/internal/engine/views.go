@@ -56,7 +56,7 @@ type DependentRow struct {
 
 type ExternalAppScript struct {
 	Path     string `json:"path"`
-	Checksum string `json:"checksum,omitempty" desc:"Checksum is its SHA-256 (trust is keyed to it), in a trust review."`
+	Checksum string `json:"checksum,omitempty" desc:"Checksum is its SHA-256 (trust is keyed to it)."`
 }
 
 type AppView struct {
@@ -71,7 +71,7 @@ type AppView struct {
 	RunningError  string             `json:"runningError,omitempty" desc:"RunningError is why its running script gave no answer: it didn't finish in time, couldn't start, or exited with neither 0 (running) nor 1 (not running)."`
 	Trusted       bool               `json:"trusted"`
 	Untrusted     string             `json:"untrusted,omitempty"`
-	Changes       []string           `json:"changes,omitempty" desc:"Changes since it was last trusted, in a trust review."`
+	Changes       []string           `json:"changes,omitempty" desc:"Changes since it was last trusted."`
 	Problem       string             `json:"problem,omitempty" desc:"Problem is what keeps it from being opened: not installed, not loading, not trusted."`
 	Fix           string             `json:"fix,omitempty" desc:"Fix is the command that fixes Problem, when there is one."`
 	Dependents    []DependentRow     `json:"dependents,omitempty" desc:"Dependents are the routines and streams that need it running, or hold\nit closed (off); it can't be deleted while one does."`
@@ -95,6 +95,8 @@ func (n PermissionView) Blocks() bool { return n.State.Blocks() }
 type SignInView struct {
 	Name       string         `json:"name"`
 	SignedIn   bool           `json:"signedIn" desc:"SignedIn is false while it still needs signing in."`
+	Problem    string         `json:"problem,omitempty" desc:"Problem says why it can't be told: a secret that can't be read (a\nlocked Keychain or keyring), which isn't the same as not signed in."`
+	AccountOf  string         `json:"accountOf,omitempty" desc:"AccountOf is, for an account, the plugin it's an account of."`
 	Fix        string         `json:"fix" desc:"Fix is the command that signs in."`
 	Dependents []DependentRow `json:"dependents,omitempty" desc:"Dependents are the routines and streams that need it."`
 }
@@ -112,7 +114,9 @@ type StreamView struct {
 	Program      *ProgramView          `json:"program,omitempty" desc:"Program is what runs and with what, which trusting it approves."`
 	Enabled      bool                  `json:"enabled" desc:"Enabled is false while it's paused."`
 	Trusted      bool                  `json:"trusted"`
-	Untrusted    string                `json:"untrusted,omitempty" desc:"Untrusted says why it isn't trusted (no such stream, not trusted yet,\nchanged)."`
+	Untrusted    string                `json:"untrusted,omitempty" desc:"Untrusted says why it isn't trusted (not trusted yet, changed)."`
+	Problem      string                `json:"problem,omitempty" desc:"Problem is what keeps it from running at all: not installed, not loading,\nits trust not readable; Fix the command that fixes it, when there is one."`
+	Fix          string                `json:"fix,omitempty"`
 	Changes      []string              `json:"changes,omitempty" desc:"Changes since it was last trusted."`
 	Dependents   []DependentRow        `json:"dependents,omitempty" desc:"Dependents are the routines that listen to it; it runs while one of\nthem is on (and it's trusted and not paused)."`
 	LastPollAt   *time.Time            `json:"lastPollAt,omitempty" desc:"LastPollAt is when a poll last worked; StartedAt when a live stream\nlast started; LastEventAt when it last printed a new event."`
@@ -184,3 +188,32 @@ const (
 	StepApp        = "app"
 	StepPermission = "permission"
 )
+
+type TurnOn struct {
+	SetupStep
+	Resumes bool
+	Resume  string
+	Resumed string
+}
+
+type Finding struct {
+	Area    string `json:"area" jsonschema:"enum=scheduler,enum=remote,enum=secrets,enum=usage,enum=notifications,enum=routine,enum=app,enum=run,enum=data" desc:"Area is what it's about: scheduler, remote, secrets, usage, notifications, routine, app (an external app), run or data (the data folder)."`
+	Subject string `json:"subject"`
+	runstatus.Problem
+	Warning bool `json:"warning,omitempty" desc:"Warning is a finding that doesn't make the status red, nor doctor\nfail, but wants doing: an LLM routine without an outcome contract, or\na notification waiting for me to acknowledge it (health attention)."`
+}
+
+type DoctorOutput struct {
+	OK       bool      `json:"ok" desc:"OK is that there are no findings but warnings."`
+	Findings []Finding `json:"findings"`
+}
+
+func (o DoctorOutput) Problems() int {
+	n := 0
+	for _, f := range o.Findings {
+		if !f.Warning {
+			n++
+		}
+	}
+	return n
+}

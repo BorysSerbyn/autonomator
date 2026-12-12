@@ -12,7 +12,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
 type ExternalAppOpenOutput struct {
@@ -139,7 +138,7 @@ func newAppsAddCmd(update bool) *cobra.Command {
 					name, d.Path, product.Command, name))
 			}
 			text := fmt.Sprintf("Updated the app %s (%s).", name, d.Path)
-			if v, _, err := a.ExternalAppTrust(d.Name); err == nil && !v.Trusted {
+			if v := a.AppView(d.Name); v.Untrusted != "" {
 				text += " It isn't trusted: " + v.Untrusted
 			}
 			return emit(cmd, out, text)
@@ -177,29 +176,17 @@ func newAppsTrustCmd() *cobra.Command {
 			"trusted it, then asks. Another script or a changed app.yaml takes the trust away.",
 		Args: cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			out, review, err := a.ExternalAppTrust(args[0])
+			x, err := a.Installation(engine.Apps, args[0])
 			if err != nil {
 				return err
 			}
-			if out.Trusted && !check {
-				return emit(cmd, out, out.Name+" is already trusted as it is now.")
-			}
-			if !wantsJSON(cmd) {
-				describeExternalApp(cmd, out)
-			}
-			if check {
-				return emit(cmd, out, "\nNothing trusted (--check only reviews).")
-			}
-			if err := confirmTrust(cmd, yes, "\nTrust "+out.Name+"'s scripts to run?"); err != nil {
-				return err
-			}
-			if err := a.TrustWith(map[string]trust.Approval{out.Name: review.Approval}); err != nil {
-				return err
-			}
-			if out, _, err = a.ExternalAppTrust(args[0]); err != nil {
-				return err
-			}
-			return emit(cmd, out, "Trusted "+out.Name+".")
+			view := func() any { return a.AppView(x.Name()) }
+			return trustFlow(cmd, a, x, trusting{yes: yes, check: check, what: "'s scripts to run", view: view,
+				describe: func() {
+					if !wantsJSON(cmd) {
+						describeExternalApp(cmd, a.AppView(x.Name()))
+					}
+				}})
 		}),
 	}
 	cmd.Flags().BoolVar(&yes, "yes", false, "don't ask (after reviewing it)")

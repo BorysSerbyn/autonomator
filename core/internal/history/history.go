@@ -34,41 +34,25 @@ func RunID(routine string, started time.Time) string {
 }
 
 type Entry struct {
-	ID           string                `json:"id" desc:"ID is \"<routine>/<started>\", e.g. \"standup/2026-11-19T092022\"."`
-	Routine      string                `json:"routine"`
-	Origin       string                `json:"origin" desc:"Origin is what started the run: \"schedule\", \"manual\", \"backfill\" (a\ncatch-up of one on a schedule, as of its occurrence's time) or \"event\"\n(one on events)."`
-	OccurrenceID string                `json:"occurrenceId,omitempty" desc:"OccurrenceID identifies the occurrence, e.g. \"schedule:2026-11-19T09:20:00\"."`
-	For          *time.Time            `json:"for,omitempty" desc:"For is the time the run is for: the time on its schedule, the occurrence a\ncatch-up ran, or the start of a manual run. Its inputs (today, since) follow it."`
-	Occurrence   string                `json:"occurrence,omitempty" desc:"Occurrence is the one time it was due that the record is about: its\nFor (occurrence.Key) on a schedule, or its event (<stream>:<event ID>,\nits batch's latest) on events."`
-	Dismissed    bool                  `json:"dismissed,omitempty" desc:"Dismissed is true, when it's shown, for a run whose occurrence I\ndismissed; never kept."`
-	SessionID    string                `json:"sessionId,omitempty" desc:"SessionID is the run's saved agent CLI session, if it kept one."`
-	Folder       string                `json:"folder,omitempty" desc:"Folder is the folder the run worked in (where its session resumes\nfrom), unless it was an empty temporary one."`
-	StartedAt    time.Time             `json:"startedAt"`
-	FinishedAt   *time.Time            `json:"finishedAt,omitempty"`
-	Outcome      runstatus.Outcome     `json:"outcome" desc:"Outcome and Reason are the run's result, as recorded in run status."`
-	Reason       string                `json:"reason,omitempty"`
-	Inputs       map[string]any        `json:"inputs,omitempty" desc:"Inputs the routine ran with (e.g. today, since): what the run covered."`
-	Result       *llm.Result           `json:"result,omitempty" desc:"Result is the agent's result, for a prompt's runs that got as far as\nthe model."`
-	Program      *programs.Execution   `json:"program,omitempty" desc:"Program is how a program's run went, for runs that got as far as\nstarting it."`
-	Events       []occurrence.Observed `json:"events,omitempty" desc:"Events are what a run on events was for: the event (a batch: the\nevents) its stream printed, or the sample it was run with."`
+	runstatus.Run
+	Inputs  map[string]any        `json:"inputs,omitempty" desc:"Inputs the routine ran with (e.g. today, since): what the run covered."`
+	Result  *llm.Result           `json:"result,omitempty" desc:"Result is the agent's result, for a prompt's runs that got as far as\nthe model."`
+	Program *programs.Execution   `json:"program,omitempty" desc:"Program is how a program's run went, for runs that got as far as\nstarting it."`
+	Events  []occurrence.Observed `json:"events,omitempty" desc:"Events are what a run on events was for: the event (a batch: the\nevents) its stream printed, or the sample it was run with."`
 }
 
 type Summary struct {
-	ID         string            `json:"id"`
-	Routine    string            `json:"routine"`
-	Origin     string            `json:"origin"`
-	For        *time.Time        `json:"for,omitempty"`
-	Occurrence string            `json:"occurrence,omitempty"`
-	Dismissed  bool              `json:"dismissed,omitempty"`
-	SessionID  string            `json:"sessionId,omitempty"`
-	Folder     string            `json:"folder,omitempty"`
-	StartedAt  time.Time         `json:"startedAt"`
-	FinishedAt *time.Time        `json:"finishedAt,omitempty"`
-	Outcome    runstatus.Outcome `json:"outcome"`
-	Reason     string            `json:"reason,omitempty"`
-	ToolCalls  int               `json:"toolCalls,omitempty"`
-	Backend    string            `json:"backend,omitempty" desc:"Backend is what ran it (an llm.backend value), when it got as far as the model."`
-	CostUSD    float64           `json:"costUsd,omitempty" desc:"CostUSD is the run's cost at API list prices: runs on Anthropic's API only (a Claude\nplan's runs have no cost)."`
+	runstatus.Run
+	ToolCalls int     `json:"toolCalls,omitempty"`
+	CostUSD   float64 `json:"costUsd,omitempty" desc:"CostUSD is the run's cost at API list prices: runs on Anthropic's API only (a Claude\nplan's runs have no cost)."`
+}
+
+func (e *Entry) Summary() Summary {
+	s := Summary{Run: e.Run}
+	if r := e.Result; r != nil {
+		s.ToolCalls, s.CostUSD, s.Backend = r.ToolCalls, r.CostUSD, r.Backend
+	}
+	return s
 }
 
 func Reserve(dir, routine string, started time.Time) (string, error) {
@@ -138,13 +122,7 @@ func List(dir string, f Filter) ([]Summary, error) {
 		if !f.Since.IsZero() && e.StartedAt.Before(f.Since) {
 			continue
 		}
-		s := Summary{
-			ID: e.ID, Routine: e.Routine, Origin: e.Origin, For: e.For, Occurrence: e.Occurrence, SessionID: e.SessionID, Folder: e.Folder, StartedAt: e.StartedAt,
-			FinishedAt: e.FinishedAt, Outcome: e.Outcome, Reason: e.Reason,
-		}
-		if e.Result != nil {
-			s.ToolCalls, s.CostUSD, s.Backend = e.Result.ToolCalls, e.Result.CostUSD, e.Result.Backend
-		}
+		s := e.Summary()
 		out = append(out, s)
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -211,10 +189,8 @@ func plainName(s string) bool {
 }
 
 func (e *Entry) Public() *Entry {
-	p := &Entry{
-		ID: e.ID, Routine: e.Routine, Origin: e.Origin, OccurrenceID: e.OccurrenceID, For: e.For, Occurrence: e.Occurrence,
-		StartedAt: e.StartedAt, FinishedAt: e.FinishedAt, Outcome: e.Outcome, Reason: e.Reason,
-	}
+	p := &Entry{Run: e.Run}
+	p.SessionID, p.Folder, p.Backend, p.Deadline, p.QueuedAt, p.Dismissed = "", "", "", nil, nil, false
 	if r := e.Result; r != nil {
 		p.Result = &llm.Result{Text: r.Text, Outcome: r.Outcome, Reason: r.Reason, DryRun: r.DryRun, Writes: []llm.Write{}}
 	}

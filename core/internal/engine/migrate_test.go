@@ -92,8 +92,8 @@ func TestAnAppNamingItsProcessGetsARunningScriptAndStaysTrusted(t *testing.T) {
 	if d.Source != "description: Photos\nrunning: ./running\nstart: ./start\nstop: ./stop\n" || !strings.Contains(string(script), "pgrep -x 'Photos'") {
 		t.Fatalf("not turned into a running script: %q, %q", d.Source, script)
 	}
-	if why, _, err := a.TrustProblem(ExternalAppInstallation(d)); why != "" || err != nil {
-		t.Fatalf("no longer trusted: %s %v", why, err)
+	if v := a.AppView("photos"); !v.Trusted {
+		t.Fatalf("no longer trusted: %+v", v)
 	}
 	if raw, _ := os.ReadFile(filepath.Join(a.Layout.Apps(), "albums", apps.DescriptionFile)); string(raw) != former {
 		t.Fatalf("an app whose running script is taken was changed:\n%s", raw)

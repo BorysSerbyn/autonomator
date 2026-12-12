@@ -81,28 +81,28 @@ func TestTrustCoversTheTriggerAndStream(t *testing.T) {
 	enginetest.AddRoutine(t, a, "open-meet", routines.DescriptionFile,
 		"executable: ./act\nwrites: false\non: {stream: cal, type: meeting.started}\n", "true\n", false)
 	x, _ := a.Runnable("open-meet")
-	if why, _, _ := a.TrustProblem(x); why != "not trusted yet" {
+	if why, _ := a.Untrusted(x); !strings.HasPrefix(why, "not trusted yet") {
 		t.Fatalf("an untrusted hook: %q", why)
 	}
 	if err := a.Trust(x); err != nil {
 		t.Fatal(err)
 	}
 	rd := a.Assess(x)
-	if rd.Untrusted != "" || len(rd.Problems) != 1 || !strings.Contains(rd.Problems[0].Text(), "its stream cal isn't trusted") ||
-		!strings.HasPrefix(rd.All()[0].Fix, "autono routines trust ") {
+	if len(rd.Problems) != 1 || !strings.Contains(rd.Problems[0].Text(), "its stream cal isn't trusted") ||
+		!strings.HasPrefix(rd.Problems[0].Fix, "autono routines trust ") {
 		t.Fatalf("readiness %+v", rd)
 	}
 	if err := a.Trust(engine.StreamInstallation(w)); err != nil {
 		t.Fatal(err)
 	}
-	if rd := a.Assess(x); len(rd.All()) != 0 {
-		t.Fatalf("still a problem: %+v", rd.All())
+	if rd := a.Assess(x); len(rd.Problems) != 0 {
+		t.Fatalf("still a problem: %+v", rd.Problems)
 	}
 	st := settings.Store{Path: a.Layout.Config(), Extra: settings.StreamSettings("streams.cal.")}
 	if _, err := st.Set("streams.cal.enabled", "false"); err != nil {
 		t.Fatal(err)
 	}
-	if all := a.Assess(x).All(); len(all) != 1 || !strings.Contains(all[0].Text(), "its stream cal is paused") ||
+	if all := a.Assess(x).Problems; len(all) != 1 || !strings.Contains(all[0].Text(), "its stream cal is paused") ||
 		all[0].Fix != "autono streams resume cal" {
 		t.Fatalf("a paused stream: %+v", all)
 	}
@@ -113,9 +113,9 @@ func TestTrustCoversTheTriggerAndStream(t *testing.T) {
 	enginetest.UpdateRoutine(t, a, "open-meet", routines.DescriptionFile,
 		"executable: ./act\nwrites: false\non: {stream: cal, type: meeting.ended}\n", "true\n")
 	x, _ = a.Runnable("open-meet")
-	why, changed, err := a.TrustProblem(x)
-	if err != nil || !changed || !strings.Contains(why, "acts on meeting.ended events, not meeting.started ones") {
-		t.Fatalf("after another type: %q %v %v", why, changed, err)
+	why, err := a.Untrusted(x)
+	if err != nil || !strings.HasPrefix(why, "changed since you trusted it") || !strings.Contains(why, "acts on meeting.ended events, not meeting.started ones") {
+		t.Fatalf("after another type: %q %v", why, err)
 	}
 	if u, _ := a.Untrusted(x); !strings.Contains(u, "autono routines trust open-meet") {
 		t.Fatalf("its fix: %q", u)
@@ -125,7 +125,7 @@ func TestTrustCoversTheTriggerAndStream(t *testing.T) {
 	}
 	enginetest.UpdateStream(t, a, "cal", calStream, "echo changed\n")
 	w, _ = a.FindStream("cal")
-	if why, _ := a.StreamUntrusted(w); !strings.Contains(why, "has another executable") {
+	if why, _ := a.Untrusted(engine.StreamInstallation(w)); !strings.Contains(why, "has another executable") {
 		t.Fatalf("a changed stream: %q", why)
 	}
 }
@@ -168,8 +168,8 @@ func TestABrokenSettingOffersNoTurnOnAndSaysWhy(t *testing.T) {
 	x, _ := a.Runnable("r")
 	enginetest.Set(t, a.Layout.Config(), "routines.r.folder", "relative/path", x.Settings()...)
 	v := x.View(a, nil, time.Now())
-	if !strings.Contains(v.Problem, "absolute path") || slices.ContainsFunc(v.Actions, func(ac engine.Action) bool { return ac.Name == "turn-on" }) {
-		t.Fatalf("problem %q, actions %+v", v.Problem, v.Actions)
+	if len(v.Problems) != 1 || !strings.Contains(v.Problems[0].Text, "absolute path") || slices.ContainsFunc(v.Actions, func(ac engine.Action) bool { return ac.Name == "turn-on" }) {
+		t.Fatalf("problems %+v, actions %+v", v.Problems, v.Actions)
 	}
 	if _, err := a.ReviewTrust(x); err == nil {
 		t.Fatal("reviewed a routine whose settings are broken")

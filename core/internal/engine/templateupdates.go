@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -302,11 +303,13 @@ func (a *App) TemplateUpdates(all bool) ([]TemplateUpdate, error) {
 			}
 		}
 		u.Blocked = a.blocked(name, t, rec, backend.Name())
-		if t.Stream != "" {
-			if w, ok := f.Installs[t.Stream]; ok {
-				if wt, ok := byID[w.Template]; ok && wt.Hash != w.Hash && Streams.Exists(a.Layout, t.Stream) {
-					u.With = []string{t.Stream}
-				}
+		for _, id := range t.With {
+			w, ok := byID[id]
+			if !ok || !formStore(w).Required() {
+				continue
+			}
+			if rec, ok := f.Installs[w.Name]; ok && rec.Template == id && w.Hash != rec.Hash && formStore(w).Exists(a.Layout, w.Name) {
+				u.With = append(u.With, w.Name)
 			}
 		}
 		out = append(out, u)
@@ -483,8 +486,11 @@ func (a *App) trustedNow(name string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	why, _, err := a.TrustProblem(x)
-	return why == "", err
+	why, p := a.notTrusted(x)
+	if why == "" && p != nil {
+		return false, errors.New(p.What)
+	}
+	return why == "", nil
 }
 
 func (a *App) trustNow(name string) error {

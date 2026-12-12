@@ -4,7 +4,7 @@ import "time"
 
 func init() {
 	Routines = &routineStore{place{name: "routines", noun: "routine", descFiles: routineFiles, dir: Layout.Routines}}
-	Streams = &streamStore{place{name: "streams", noun: "stream", descFiles: streamFiles, dir: Layout.Streams}}
+	Streams = &streamStore{place{name: "streams", noun: "stream", descFiles: streamFiles, dir: Layout.Streams, required: true}}
 	Apps = &appStore{place{name: "apps", noun: "app", descFiles: appFiles, dir: Layout.Apps}}
 	stores = []Store{Routines, Streams, Apps}
 	afterRuns = []afterRun{

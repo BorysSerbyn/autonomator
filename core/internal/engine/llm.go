@@ -117,7 +117,7 @@ func (l *llmRoutine) configFrom(a *App, vals settings.Values) (LLMConfig, error)
 		}
 	}
 	for name := range r.Plugins {
-		if p, ok := a.Plugins.Find(name); !ok || !plugins.TakesRoutineSettings(p) {
+		if p, ok := a.Plugins.Find(name); !ok || !plugins.TakesRoutineSettings(p.Plugin) {
 			return c, fmt.Errorf("autonomator.plugins.%s: the %s plugin takes no settings from routines", name, name)
 		}
 	}
@@ -248,13 +248,13 @@ func (l *llmRoutine) approval(a *App) (trust.Approval, error) {
 }
 
 func (rd *Readiness) CheckTools(ctx context.Context, a *App, r prompts.Prompt) {
-	if rd.ConfigErr != nil || slices.ContainsFunc(r.Servers, func(s string) bool { _, ok := a.Plugins.Find(s); return !ok }) {
+	if rd.broken || slices.ContainsFunc(r.Servers, func(s string) bool { _, ok := a.Plugins.Find(s); return !ok }) {
 		return
 	}
 	tools, err := llm.CheckTools(ctx, a.Connect(r, rd.Config.WorkFolder, ""), r.Servers, r.Tools)
 	rd.Tools = tools
 	for _, t := range tools {
-		if t.ReadOnly && slices.Contains(r.Outcome.Writes, t.Name) {
+		if t.Reads() && slices.Contains(r.Outcome.Writes, t.Name) {
 			rd.Problems = append(rd.Problems, problem.Problem{What: fmt.Sprintf("%s.outcome.writes: %s isn't a write tool (%s marks it read-only)",
 				prompts.Namespace, t.Name, t.Server)})
 		}
@@ -271,7 +271,7 @@ func (rd *Readiness) CheckTools(ctx context.Context, a *App, r prompts.Prompt) {
 
 func (rd *Readiness) CheckModel(ctx context.Context, a *App, r prompts.Prompt) {
 	b, err := a.Backend()
-	if rd.ConfigErr != nil || err != nil || b.ModelProblem(r.Model) != nil {
+	if rd.broken || err != nil || b.ModelProblem(r.Model) != nil {
 		return
 	}
 	if p := problemOf(b.ReachModel(ctx, r.Model)); p != nil {
@@ -452,10 +452,10 @@ func newSessionID() string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
 }
 
-func (a *App) writesOf(r prompts.Prompt, rc LLMConfig, tools []llm.CheckedTool, toolsErr error) []string {
+func (a *App) writesOf(r prompts.Prompt, rc LLMConfig, tools []mcp.Tool, toolsErr error) []string {
 	var writes []string
 	for _, t := range tools {
-		if !t.ReadOnly {
+		if !t.Reads() {
 			writes = append(writes, t.Name)
 		}
 	}

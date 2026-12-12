@@ -82,8 +82,7 @@ func TestServeAnswersMatchContracts(t *testing.T) {
 	enginetest.AddRoutine(t, a, "open-meet", routines.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: cal, type: meeting.started}\n", "cat\n", true)
 	started := time.Now().Add(-time.Minute)
 	finished := started.Add(time.Second)
-	if err := history.Save(a.Layout.History(), history.Entry{Routine: "timesheet", Origin: occurrence.Manual, StartedAt: started, FinishedAt: &finished,
-		Outcome: runstatus.OutcomeSuccess, Result: &llm.Result{Backend: "claude-code", Outcome: llm.OutcomeDone, Text: "Filed.", Writes: []llm.Write{}}}); err != nil {
+	if err := history.Save(a.Layout.History(), history.Entry{Run: runstatus.Run{Routine: "timesheet", Origin: occurrence.Manual, StartedAt: started, FinishedAt: &finished, Outcome: runstatus.OutcomeSuccess}, Result: &llm.Result{Backend: "claude-code", Outcome: llm.OutcomeDone, Text: "Filed.", Writes: []llm.Write{}}}); err != nil {
 		t.Fatal(err)
 	}
 	id := history.RunID("timesheet", started)

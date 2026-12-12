@@ -30,8 +30,7 @@ type Template struct {
 	Backends                    []string        `json:"backends,omitempty" desc:"Backends it works with (llm.backend values); none: any."`
 	Params                      []prompts.Param `json:"params,omitempty"`
 	Build                       *Build          `json:"build,omitempty" desc:"Build is how its executable is built when it's installed (a program's\nor a stream's that ships as source)."`
-	Stream                      string          `json:"stream,omitempty" desc:"Stream is a routine's on events: the stream it listens to, installed\nwith it (from its template) when it isn't there."`
-	Apps                        []string        `json:"apps,omitempty" desc:"Apps are the apps it needs running or holds closed (a program's or a\nstream's): their app templates are installed with it while those apps\naren't installed."`
+	With                        []string        `json:"with,omitempty" desc:"With are the templates it brings, by ID: what it depends on that a\ntemplate is (the stream a routine on events listens to, the apps a\nprogram or stream needs), installed with it while they aren't\ninstalled. Whether one is required (one choice with it) or installed\nonly where it runs is the brought template's own answer."`
 	Version                     string          `json:"version,omitempty" desc:"Version is its version (autonomator.version, or template.yaml's\nversion), for me to read, and Changes what changed in it. Hash is its\ncontent's (Hash): what tells whether it changed since it was installed."`
 	Changes                     string          `json:"changes,omitempty"`
 	Hash                        string          `json:"hash"`
@@ -43,6 +42,15 @@ type Template struct {
 	Executables                 []string        `json:"-"`
 	On                          string          `json:"-"`
 	Events                      []string        `json:"-"`
+	brings                      []brought
+}
+
+type brought struct{ kind, name string }
+
+func (t *Template) Brings(kind string, names ...string) {
+	for _, n := range names {
+		t.brings = append(t.brings, brought{kind, n})
+	}
 }
 
 const ProjectsTag = "projects"
@@ -110,6 +118,12 @@ func List(dir string, routine Form, forms ...Form) ([]Template, error) {
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	for i := range out {
+		with, _ := out[i].Brought(out, forms, nil)
+		for _, w := range with {
+			out[i].With = append(out[i].With, w.ID)
+		}
+	}
 	return out, nil
 }
 
@@ -151,7 +165,7 @@ func Check(dir string, forms []Form) error {
 		loaded = append(loaded, t)
 	}
 	for _, t := range loaded {
-		if err := checkFolder(t, loaded); err != nil {
+		if err := checkFolder(t, loaded, forms); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", t.Dir, err))
 		}
 	}

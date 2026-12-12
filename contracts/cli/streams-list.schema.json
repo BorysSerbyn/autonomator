@@ -92,7 +92,7 @@
             "type": "string"
           },
           "type": "array",
-          "description": "Changes since it was last trusted, in a trust review."
+          "description": "Changes since it was last trusted."
         },
         "problem": {
           "type": "string",
@@ -208,7 +208,7 @@
         },
         "checksum": {
           "type": "string",
-          "description": "Checksum is its SHA-256 (trust is keyed to it), in a trust review."
+          "description": "Checksum is its SHA-256 (trust is keyed to it)."
         }
       },
       "additionalProperties": false,
@@ -380,6 +380,14 @@
           "type": "boolean",
           "description": "SignedIn is false while it still needs signing in."
         },
+        "problem": {
+          "type": "string",
+          "description": "Problem says why it can't be told: a secret that can't be read (a\nlocked Keychain or keyring), which isn't the same as not signed in."
+        },
+        "accountOf": {
+          "type": "string",
+          "description": "AccountOf is, for an account, the plugin it's an account of."
+        },
         "fix": {
           "type": "string",
           "description": "Fix is the command that signs in."
@@ -399,7 +407,7 @@
         "signedIn",
         "fix"
       ],
-      "description": "SignInView is a sign-in: its name and kind, and the command that signs in."
+      "description": "SignInView is a sign-in (one row of `auth status --json`): whether it's signed in, the command that signs in, and what needs it."
     },
     "StreamEvent": {
       "properties": {
@@ -481,7 +489,14 @@
         },
         "untrusted": {
           "type": "string",
-          "description": "Untrusted says why it isn't trusted (no such stream, not trusted yet,\nchanged)."
+          "description": "Untrusted says why it isn't trusted (not trusted yet, changed)."
+        },
+        "problem": {
+          "type": "string",
+          "description": "Problem is what keeps it from running at all: not installed, not loading,\nits trust not readable; Fix the command that fixes it, when there is one."
+        },
+        "fix": {
+          "type": "string"
         },
         "changes": {
           "items": {

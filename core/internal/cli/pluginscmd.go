@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
@@ -84,7 +85,7 @@ func newPluginsAddCmd() *cobra.Command {
 				if err := a.Plugins.AddAccount(name, accountOf); err != nil {
 					return err
 				}
-				out := PluginChange{PluginView: engine.PluginView{Name: name, AccountOf: accountOf, Dependents: []engine.DependentRow{}}, SignIn: product.Command + " auth login " + name}
+				out := PluginChange{PluginView: engine.PluginView{Name: name, AccountOf: accountOf, Dependents: []engine.DependentRow{}}, SignIn: engine.SignInFix(name)}
 				return emit(cmd, out, fmt.Sprintf("Added %s, an account of %s.\nSign in with its own credentials: %s\nThen: "+product.Command+" plugins check %s", name, accountOf, out.SignIn, name))
 			}
 			if spec.Env, err = keyValues("--env", env); err != nil {
@@ -101,7 +102,7 @@ func newPluginsAddCmd() *cobra.Command {
 			}
 			out := PluginChange{PluginView: engine.PluginViewOf(pluginapi.Plugin{Name: name, Description: server.Description, External: &server.ServerSpec}), Trial: &trial}
 			if trial.NeedsSignIn {
-				out.SignIn = product.Command + " auth login " + name
+				out.SignIn = engine.SignInFix(name)
 			}
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), out)
@@ -114,7 +115,7 @@ func newPluginsAddCmd() *cobra.Command {
 				fmt.Fprintf(w, "Tried it: %s\n", toolSummary(trial.Tools))
 				for _, t := range trial.Tools {
 					kind := "write"
-					if t.ReadOnly {
+					if t.Reads() {
 						kind = "read-only"
 					}
 					fmt.Fprintf(w, "  %-32s %s\n", t.Name, kind)
@@ -241,7 +242,7 @@ func newPluginsCheckCmd() *cobra.Command {
 					case err != nil:
 						row.Problem = err.Error()
 					case row.NeedsSignIn:
-						row.Problem = "not signed in: " + product.Command + " auth login " + name
+						row.Problem = "not signed in: " + engine.SignInFix(name)
 					}
 				}
 				row.OK = row.Problem == ""
@@ -263,10 +264,10 @@ func newPluginsCheckCmd() *cobra.Command {
 	return cmd
 }
 
-func toolSummary(tools []plugins.Tool) string {
+func toolSummary(tools []mcp.Tool) string {
 	ro := 0
 	for _, t := range tools {
-		if t.ReadOnly {
+		if t.Reads() {
 			ro++
 		}
 	}

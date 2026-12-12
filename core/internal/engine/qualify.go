@@ -6,14 +6,14 @@ import (
 
 type Origin interface {
 	Of(name *string)
-	Standing(name string, health *runstatus.Health, summary *string, running *bool)
+	Standing(r *runstatus.Routine)
 	Actions(name string, actions Actions) Actions
 	From() (string, runstatus.RemoteState)
 }
 
 func (v *RoutineView) Qualify(o Origin) {
 	local := v.Name
-	o.Standing(v.Name, &v.Health, &v.Summary, &v.Running)
+	o.Standing(&v.Routine)
 	o.Of(&v.Name)
 	if v.On != nil {
 		o.Of(&v.On.Stream)

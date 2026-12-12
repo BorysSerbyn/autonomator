@@ -143,7 +143,7 @@ components:
       description: 'AppView is an app: its scripts, whether it''s running and trusted, what keeps it from opening, and what needs or holds it.'
       properties:
         changes:
-          description: Changes since it was last trusted, in a trust review.
+          description: Changes since it was last trusted.
           items:
             type: string
           type: array
@@ -203,26 +203,6 @@ components:
         - running
         - trusted
       type: object
-    AuthStatus:
-      additionalProperties: false
-      description: AuthStatus is one row of `auth status --json`.
-      properties:
-        accountOf:
-          description: AccountOf is, for an account, the plugin it's an account of.
-          type: string
-        problem:
-          description: |-
-            Problem says why it can't be told: a secret that can't be read (a
-            locked Keychain or keyring), which isn't the same as not signed in.
-          type: string
-        server:
-          type: string
-        signedIn:
-          type: boolean
-      required:
-        - server
-        - signedIn
-      type: object
     CatchUpOutput:
       additionalProperties: false
       description: CatchUpOutput is the output of `routines catch-up --json` and `routines backfill --json`.
@@ -271,27 +251,6 @@ components:
       required:
         - name
         - path
-      type: object
-    CheckedTool:
-      additionalProperties: false
-      description: CheckedTool is an allowlisted tool as a routine would get it.
-      properties:
-        modelName:
-          description: |-
-            ModelName is the name the model calls it by, when it isn't Name
-            (server__tool for server/tool).
-          type: string
-        name:
-          description: 'Name is the allowlist''s: the tool''s, or server/tool.'
-          type: string
-        readOnly:
-          type: boolean
-        server:
-          type: string
-      required:
-        - name
-        - server
-        - readOnly
       type: object
     ClickOutput:
       additionalProperties: false
@@ -513,7 +472,7 @@ components:
       description: ExternalAppScript is an app's start or stop script, by its checksum.
       properties:
         checksum:
-          description: Checksum is its SHA-256 (trust is keyed to it), in a trust review.
+          description: Checksum is its SHA-256 (trust is keyed to it).
           type: string
         path:
           type: string
@@ -522,7 +481,7 @@ components:
       type: object
     Finding:
       additionalProperties: false
-      description: Finding is one problem doctor found, with what fixes it.
+      description: 'Finding is one problem doctor found, with what fixes it: the problem, and what it''s about.'
       properties:
         area:
           description: 'Area is what it''s about: scheduler, remote, secrets, usage, notifications, routine, app (an external app), run or data (the data folder).'
@@ -539,10 +498,25 @@ components:
           type: string
         fix:
           type: string
-        problem:
+        stream:
+          description: |-
+            Stream is the stream it's about, when it's the stream a routine listens
+            to that has it (Text then says it of the stream): every routine on
+            that stream has it, so run status gives it one reason, about the
+            stream.
           type: string
         subject:
           type: string
+        text:
+          description: |-
+            Text says what's wrong, as a sentence would; Fix the command or step
+            that fixes it, when there is one.
+          type: string
+        untrusted:
+          description: |-
+            Untrusted is true for its own trust: it isn't trusted (yet, or since it
+            changed), which turning it on fixes.
+          type: boolean
         warning:
           description: |-
             Warning is a finding that doesn't make the status red, nor doctor
@@ -552,7 +526,7 @@ components:
       required:
         - area
         - subject
-        - problem
+        - text
       type: object
     GuideOutput:
       additionalProperties: false
@@ -1342,7 +1316,7 @@ components:
           type: string
         tools:
           items:
-            $ref: '#/components/schemas/PluginTool'
+            $ref: '#/components/schemas/Tool'
           type: array
         warnings:
           items:
@@ -1351,23 +1325,6 @@ components:
       required:
         - name
         - ok
-      type: object
-    PluginTool:
-      additionalProperties: false
-      description: PluginTool is one of a plugin's tools, as a routine would see it.
-      properties:
-        annotated:
-          description: Annotated is whether the tool declares annotations (readOnlyHint) at all.
-          type: boolean
-        name:
-          type: string
-        readOnly:
-          description: ReadOnly tools run in dry runs; the others are writes (intercepted).
-          type: boolean
-      required:
-        - name
-        - readOnly
-        - annotated
       type: object
     PluginTrial:
       additionalProperties: false
@@ -1380,7 +1337,7 @@ components:
           type: boolean
         tools:
           items:
-            $ref: '#/components/schemas/PluginTool'
+            $ref: '#/components/schemas/Tool'
           type: array
         warnings:
           items:
@@ -1522,21 +1479,52 @@ components:
       properties:
         authorizedKeys:
           type: string
+        busy:
+          description: Busy is its own status's, while it's connected and its scheduler runs.
+          type: boolean
         command:
           type: string
         destination:
+          description: |-
+            Destination and Command are how it's reached: the ssh destination, and
+            its core's command there.
+          type: string
+        health:
+          enum:
+            - ok
+            - error
+            - attention
+            - none
           type: string
         lastSeen:
           format: date-time
           type: string
         name:
           type: string
+        notifications:
+          description: Notifications and NotificationsWaiting count all of its notifications, and those waiting, as its last snapshot had them.
+          type: integer
+        notificationsRevision:
+          type: integer
+        notificationsWaiting:
+          type: integer
         problem:
+          description: Problem is what its session last said went wrong, as it said it.
           type: string
+        reasons:
+          items:
+            $ref: '#/components/schemas/RunStatusReason'
+          type: array
+        rowsRevision:
+          type: integer
+        schedulerAlive:
+          type: boolean
         since:
+          description: Since is when it got to State.
           format: date-time
           type: string
         state:
+          description: 'State is how its session stands: unknown until the scheduler has tried it.'
           enum:
             - connected
             - unreachable
@@ -1544,46 +1532,15 @@ components:
             - unknown
           type: string
         version:
+          description: Version is its core's, as it last said.
           type: string
       required:
         - name
-        - destination
-        - command
         - state
+        - schedulerAlive
+        - rowsRevision
+        - notificationsRevision
         - authorizedKeys
-      type: object
-    RemoteInfo:
-      additionalProperties: false
-      description: RemoteInfo is a remote as `remotes list` shows it.
-      properties:
-        command:
-          type: string
-        destination:
-          type: string
-        lastSeen:
-          format: date-time
-          type: string
-        name:
-          type: string
-        problem:
-          type: string
-        since:
-          format: date-time
-          type: string
-        state:
-          enum:
-            - connected
-            - unreachable
-            - incompatible
-            - unknown
-          type: string
-        version:
-          type: string
-      required:
-        - name
-        - destination
-        - command
-        - state
       type: object
     RemotesCheck:
       additionalProperties: false
@@ -1593,7 +1550,7 @@ components:
           type: string
         remotes:
           items:
-            $ref: '#/components/schemas/RemoteInfo'
+            $ref: '#/components/schemas/RunStatusRemote'
           type: array
       required:
         - remotes
@@ -1630,33 +1587,6 @@ components:
         - title
         - body
         - opened
-      type: object
-    RoutineCheck:
-      additionalProperties: false
-      description: RoutineCheck is one row of `routines check --json`.
-      properties:
-        ok:
-          type: boolean
-        problem:
-          description: Problem is why the routine wouldn't run (file, settings, servers or tools).
-          type: string
-        routine:
-          type: string
-        tools:
-          description: Tools are an LLM routine's allowlisted tools and the server offering each.
-          items:
-            $ref: '#/components/schemas/CheckedTool'
-          type: array
-        warnings:
-          description: |-
-            Warnings don't keep it from running, but want fixing (an LLM routine
-            without an outcome contract).
-          items:
-            type: string
-          type: array
-      required:
-        - routine
-        - ok
       type: object
     RoutineView:
       additionalProperties: false
@@ -1700,7 +1630,9 @@ components:
           type: string
         catchingUp:
           $ref: '#/components/schemas/RunStatusCatchingUp'
-          description: CatchingUp is its catch-up while one runs, as run status has it.
+          description: |-
+            CatchingUp is its catch-up while one runs (`catch-up`); absent
+            otherwise.
         changes:
           description: Changes since it was last trusted, in a trust review.
           items:
@@ -1712,7 +1644,7 @@ components:
             whether it's read-only, in a trust review (absent when its servers
             couldn't be reached).
           items:
-            $ref: '#/components/schemas/CheckedTool'
+            $ref: '#/components/schemas/Tool'
           type: array
         dependencies:
           description: |-
@@ -1754,30 +1686,47 @@ components:
             $ref: '#/components/schemas/RunStatusGap'
           type: array
         gaps:
-          description: Gaps is how many gaps it has (stands-alone only), as run status has them.
+          description: |-
+            Gaps is how many gaps it has (each-run stands-alone), and OldestGap
+            the oldest of them. A health reset doesn't clear them.
           type: integer
         health:
           description: |-
-            Health and Summary are its own verdict and its state in a few words,
-            as run status has them (a remote's, as its last status had them).
+            Health is the routine's own verdict: error when it makes the app's
+            health error; attention when nothing is wrong but it has gaps; ok
+            while it's enabled and fine; none while it's paused or, after a
+            health reset (with no gaps), until it runs again.
           enum:
             - ok
             - error
             - attention
             - none
           type: string
+        healthResetAt:
+          description: |-
+            HealthResetAt is when the scheduler last found that a permission it
+            needs changed (its state, or which ones it needs): a run that started
+            before then no longer counts toward its health, which is none until it
+            runs again. Its runs stay in history as they were.
+          format: date-time
+          type: string
         lastRun:
           $ref: '#/components/schemas/RunStatusRun'
-          description: LastRun is the latest outcome from run status.
+          description: LastRun is its latest run.
         model:
           description: 'Model is its model as written in its file (empty: the backend''s default).'
           type: string
         name:
           type: string
-        next:
-          description: Next is its next scheduled run (absent when disabled, manual-only or on events).
+        nextRunAt:
+          description: |-
+            NextRunAt is the next occurrence the scheduler will handle (enabled, scheduled
+            routines only). The scheduler moves it forward as soon as it picks an occurrence
+            up, so one more than SchedulerGrace in the past means it didn't.
           format: date-time
           type: string
+        oldestGap:
+          $ref: '#/components/schemas/RunStatusGap'
         "on":
           $ref: '#/components/schemas/On'
           description: |-
@@ -1792,11 +1741,15 @@ components:
         plugins:
           description: Plugins are its settings for the plugins that read them, in a trust review.
           type: object
-        problem:
+        problems:
           description: |-
-            Problem is why it can't run while it's on (its stream missing,
-            untrusted or failing, its settings broken, ...); empty when it can.
-          type: string
+            Problems are why it can't run, or what would fail when it runs (its
+            file or settings broken, it or what it depends on not trusted, a
+            sign-in missing, its stream failing, ...): current state, gone as
+            soon as each is fixed.
+          items:
+            $ref: '#/components/schemas/RunStatusProblem'
+          type: array
         program:
           $ref: '#/components/schemas/ProgramView'
           description: 'Program is a program''s own: what runs and with what (by checksum).'
@@ -1816,8 +1769,8 @@ components:
           type: boolean
         running:
           description: |-
-            Running is true while a run of it is going, as run status has it
-            (never on a remote that isn't connected).
+            Running is true while a run of it is going (not stuck): frontends
+            pulse its dot.
           type: boolean
         schedule:
           description: Schedule is its cron schedule; absent for one on events or run only by hand.
@@ -1835,7 +1788,13 @@ components:
           type: string
         staleness:
           type: string
+        stream:
+          description: Stream is the stream it listens to (on events).
+          type: string
         summary:
+          description: |-
+            Summary is its state in a few words ("Next: tomorrow 09:20", "standup
+            failed", "Paused"), for frontends to show as is.
           type: string
         timeout:
           type: string
@@ -1854,6 +1813,12 @@ components:
             trusted, and so is each app or stream it depends on; Untrusted says
             why not.
           type: boolean
+        turnOn:
+          description: |-
+            TurnOn is true when all that keeps it from running is that it, or what
+            it depends on, isn't trusted: turning it on fixes it, setup lists it,
+            and it's no reason of its own (setup's reason covers it).
+          type: boolean
         untrusted:
           type: string
         warnings:
@@ -1865,11 +1830,11 @@ components:
           type: array
       required:
         - name
+        - enabled
         - called
         - path
         - tools
         - builtinTools
-        - enabled
         - timeout
         - effort
         - session
@@ -1940,6 +1905,15 @@ components:
       additionalProperties: false
       description: Entry is one run's record.
       properties:
+        backend:
+          description: |-
+            Backend is the model backend running it, or that ran it (llm.backend's
+            value), once it got as far as the model.
+          type: string
+        deadline:
+          description: Deadline is when a running run is stopped (its routine's timeout).
+          format: date-time
+          type: string
         dismissed:
           description: |-
             Dismissed is true, when it's shown, for a run whose occurrence I
@@ -1967,14 +1941,16 @@ components:
           format: date-time
           type: string
         id:
-          description: ID is "<routine>/<started>", e.g. "standup/2026-11-19T092022".
+          description: |-
+            ID is the run's history ID, "<routine>/<started>" (as `runs show` takes it),
+            e.g. "standup/2026-11-19T092022".
           type: string
         inputs:
           description: 'Inputs the routine ran with (e.g. today, since): what the run covered.'
           type: object
         occurrence:
           description: |-
-            Occurrence is the one time it was due that the record is about: its
+            Occurrence is the one time it was due that the run is about: its
             For (occurrence.Key) on a schedule, or its event (<stream>:<event ID>,
             its batch's latest) on events.
           type: string
@@ -1984,17 +1960,30 @@ components:
         origin:
           description: |-
             Origin is what started the run: "schedule", "manual", "backfill" (a
-            catch-up of one on a schedule, as of its occurrence's time) or "event"
-            (one on events).
+            catch-up of one on a schedule, as of its occurrence's time) or
+            "event" (one on events).
           type: string
         outcome:
-          description: Outcome and Reason are the run's result, as recorded in run status.
+          description: Outcome and Reason are the run's result.
+          enum:
+            - success
+            - failed
+            - skipped
+            - missed
+            - needs-reauth
+            - running
+            - queued
+            - stopped
           type: string
         program:
           $ref: '#/components/schemas/ProgramExecution'
           description: |-
             Program is how a program's run went, for runs that got as far as
             starting it.
+        queuedAt:
+          description: QueuedAt is when the run started waiting for its turn, if it had to.
+          format: date-time
+          type: string
         reason:
           type: string
         result:
@@ -2005,15 +1994,15 @@ components:
         routine:
           type: string
         sessionId:
-          description: SessionID is the run's saved agent CLI session, if it kept one.
+          description: |-
+            SessionID is the run's saved agent CLI session (routines with
+            session: save): set when the run starts if the app picks its ID, when
+            it ends if the CLI does (Backend says which CLI resumes it).
           type: string
         startedAt:
           format: date-time
           type: string
       required:
-        - id
-        - routine
-        - origin
         - startedAt
         - outcome
       type: object
@@ -2147,6 +2136,11 @@ components:
             health error; attention when nothing is wrong but it has gaps; ok
             while it's enabled and fine; none while it's paused or, after a
             health reset (with no gaps), until it runs again.
+          enum:
+            - ok
+            - error
+            - attention
+            - none
           type: string
         healthResetAt:
           description: |-
@@ -2158,6 +2152,7 @@ components:
           type: string
         lastRun:
           $ref: '#/components/schemas/RunStatusRun'
+          description: LastRun is its latest run.
         name:
           type: string
         nextRunAt:
@@ -2169,26 +2164,22 @@ components:
           type: string
         oldestGap:
           $ref: '#/components/schemas/RunStatusGap'
-        problem:
+        problems:
           description: |-
-            Problem says why it can't run (e.g. its file doesn't parse). It's
-            current state, cleared as soon as it's fixed. What's wrong with the
-            stream it listens to is StreamProblem.
-          type: string
+            Problems are why it can't run, or what would fail when it runs (its
+            file or settings broken, it or what it depends on not trusted, a
+            sign-in missing, its stream failing, ...): current state, gone as
+            soon as each is fixed.
+          items:
+            $ref: '#/components/schemas/RunStatusProblem'
+          type: array
         running:
           description: |-
             Running is true while a run of it is going (not stuck): frontends
             pulse its dot.
           type: boolean
         stream:
-          description: |-
-            Stream is the stream it listens to (on events), and StreamProblem
-            what's wrong with it that keeps it from hearing its events (failing,
-            untrusted, paused, a permission it needs), said about the stream
-            ("keys is failing: …"): the same for every routine on it, so it's one
-            reason, about the stream, not one per routine.
-          type: string
-        streamProblem:
+          description: Stream is the stream it listens to (on events).
           type: string
         summary:
           description: |-
@@ -2197,9 +2188,9 @@ components:
           type: string
         turnOn:
           description: |-
-            TurnOn is true when all that keeps it from running is that it, or its
-            stream, isn't trusted: turning it on fixes it, setup lists it, and
-            it's no reason of its own (setup's reason covers it).
+            TurnOn is true when all that keeps it from running is that it, or what
+            it depends on, isn't trusted: turning it on fixes it, setup lists it,
+            and it's no reason of its own (setup's reason covers it).
           type: boolean
       required:
         - name
@@ -2247,6 +2238,31 @@ components:
         - occurrence
         - at
         - origin
+      type: object
+    RunStatusProblem:
+      additionalProperties: false
+      properties:
+        fix:
+          type: string
+        stream:
+          description: |-
+            Stream is the stream it's about, when it's the stream a routine listens
+            to that has it (Text then says it of the stream): every routine on
+            that stream has it, so run status gives it one reason, about the
+            stream.
+          type: string
+        text:
+          description: |-
+            Text says what's wrong, as a sentence would; Fix the command or step
+            that fixes it, when there is one.
+          type: string
+        untrusted:
+          description: |-
+            Untrusted is true for its own trust: it isn't trusted (yet, or since it
+            changed), which turning it on fixes.
+          type: boolean
+      required:
+        - text
       type: object
     RunStatusReason:
       additionalProperties: false
@@ -2298,11 +2314,18 @@ components:
       type: object
     RunStatusRemote:
       additionalProperties: false
-      description: Remote is another core's state as its session last gave it.
+      description: 'Remote is another core: how it''s reached, and its state as its session last gave it (one row of `remotes list --json`, and of run status''s remotes).'
       properties:
         busy:
           description: Busy is its own status's, while it's connected and its scheduler runs.
           type: boolean
+        command:
+          type: string
+        destination:
+          description: |-
+            Destination and Command are how it's reached: the ssh destination, and
+            its core's command there.
+          type: string
         health:
           enum:
             - ok
@@ -2323,6 +2346,7 @@ components:
         notificationsWaiting:
           type: integer
         problem:
+          description: Problem is what its session last said went wrong, as it said it.
           type: string
         reasons:
           items:
@@ -2333,26 +2357,30 @@ components:
         schedulerAlive:
           type: boolean
         since:
+          description: Since is when it got to State.
           format: date-time
           type: string
         state:
+          description: 'State is how its session stands: unknown until the scheduler has tried it.'
           enum:
             - connected
             - unreachable
             - incompatible
+            - unknown
+          type: string
+        version:
+          description: Version is its core's, as it last said.
           type: string
       required:
         - name
         - state
-        - since
         - schedulerAlive
-        - health
         - rowsRevision
         - notificationsRevision
       type: object
     RunStatusRun:
       additionalProperties: false
-      description: Run is the most recent run of a routine.
+      description: 'Run is one run as its record has it: the head that history''s records and listings, and run status''s last run, share.'
       properties:
         backend:
           description: |-
@@ -2363,6 +2391,11 @@ components:
           description: Deadline is when a running run is stopped (its routine's timeout).
           format: date-time
           type: string
+        dismissed:
+          description: |-
+            Dismissed is true, when it's shown, for a run whose occurrence I
+            dismissed; never kept.
+          type: boolean
         finishedAt:
           format: date-time
           type: string
@@ -2372,11 +2405,24 @@ components:
             from), unless it was an empty temporary one.
           type: string
         for:
-          description: For is the time the run is for (the time on its schedule, the backfilled day).
+          description: |-
+            For is the time the run is for: the time on its schedule, the occurrence a
+            catch-up ran, or the start of a manual run. Its inputs (today, since) follow it.
           format: date-time
           type: string
         id:
-          description: ID is the run's history ID (as `runs show` takes).
+          description: |-
+            ID is the run's history ID, "<routine>/<started>" (as `runs show` takes it),
+            e.g. "standup/2026-11-19T092022".
+          type: string
+        occurrence:
+          description: |-
+            Occurrence is the one time it was due that the run is about: its
+            For (occurrence.Key) on a schedule, or its event (<stream>:<event ID>,
+            its batch's latest) on events.
+          type: string
+        occurrenceId:
+          description: OccurrenceID identifies the occurrence, e.g. "schedule:2026-11-19T09:20:00".
           type: string
         origin:
           description: |-
@@ -2385,6 +2431,7 @@ components:
             "event" (one on events).
           type: string
         outcome:
+          description: Outcome and Reason are the run's result.
           enum:
             - success
             - failed
@@ -2400,6 +2447,8 @@ components:
           format: date-time
           type: string
         reason:
+          type: string
+        routine:
           type: string
         sessionId:
           description: |-
@@ -2432,36 +2481,83 @@ components:
       description: Summary is an entry without the agent result, for listings.
       properties:
         backend:
-          description: Backend is what ran it (an llm.backend value), when it got as far as the model.
+          description: |-
+            Backend is the model backend running it, or that ran it (llm.backend's
+            value), once it got as far as the model.
           type: string
         costUsd:
           description: |-
             CostUSD is the run's cost at API list prices: runs on Anthropic's API only (a Claude
             plan's runs have no cost).
           type: number
+        deadline:
+          description: Deadline is when a running run is stopped (its routine's timeout).
+          format: date-time
+          type: string
         dismissed:
+          description: |-
+            Dismissed is true, when it's shown, for a run whose occurrence I
+            dismissed; never kept.
           type: boolean
         finishedAt:
           format: date-time
           type: string
         folder:
+          description: |-
+            Folder is the folder the run worked in (where its session resumes
+            from), unless it was an empty temporary one.
           type: string
         for:
+          description: |-
+            For is the time the run is for: the time on its schedule, the occurrence a
+            catch-up ran, or the start of a manual run. Its inputs (today, since) follow it.
           format: date-time
           type: string
         id:
+          description: |-
+            ID is the run's history ID, "<routine>/<started>" (as `runs show` takes it),
+            e.g. "standup/2026-11-19T092022".
           type: string
         occurrence:
+          description: |-
+            Occurrence is the one time it was due that the run is about: its
+            For (occurrence.Key) on a schedule, or its event (<stream>:<event ID>,
+            its batch's latest) on events.
+          type: string
+        occurrenceId:
+          description: OccurrenceID identifies the occurrence, e.g. "schedule:2026-11-19T09:20:00".
           type: string
         origin:
+          description: |-
+            Origin is what started the run: "schedule", "manual", "backfill" (a
+            catch-up of one on a schedule, as of its occurrence's time) or
+            "event" (one on events).
           type: string
         outcome:
+          description: Outcome and Reason are the run's result.
+          enum:
+            - success
+            - failed
+            - skipped
+            - missed
+            - needs-reauth
+            - running
+            - queued
+            - stopped
+          type: string
+        queuedAt:
+          description: QueuedAt is when the run started waiting for its turn, if it had to.
+          format: date-time
           type: string
         reason:
           type: string
         routine:
           type: string
         sessionId:
+          description: |-
+            SessionID is the run's saved agent CLI session (routines with
+            session: save): set when the run starts if the app picks its ID, when
+            it ends if the CLI does (Backend says which CLI resumes it).
           type: string
         startedAt:
           format: date-time
@@ -2469,9 +2565,6 @@ components:
         toolCalls:
           type: integer
       required:
-        - id
-        - routine
-        - origin
         - startedAt
         - outcome
       type: object
@@ -2742,8 +2835,11 @@ components:
       type: object
     SignInView:
       additionalProperties: false
-      description: 'SignInView is a sign-in: its name and kind, and the command that signs in.'
+      description: 'SignInView is a sign-in (one row of `auth status --json`): whether it''s signed in, the command that signs in, and what needs it.'
       properties:
+        accountOf:
+          description: AccountOf is, for an account, the plugin it's an account of.
+          type: string
         dependents:
           description: Dependents are the routines and streams that need it.
           items:
@@ -2753,6 +2849,11 @@ components:
           description: Fix is the command that signs in.
           type: string
         name:
+          type: string
+        problem:
+          description: |-
+            Problem says why it can't be told: a secret that can't be read (a
+            locked Keychain or keyring), which isn't the same as not signed in.
           type: string
         signedIn:
           description: SignedIn is false while it still needs signing in.
@@ -2889,6 +2990,8 @@ components:
           items:
             $ref: '#/components/schemas/StreamEvent'
           type: array
+        fix:
+          type: string
         held:
           description: |-
             Held says an app it needs is held closed, and by what: it's stopped
@@ -2925,6 +3028,11 @@ components:
           type: string
         path:
           type: string
+        problem:
+          description: |-
+            Problem is what keeps it from running at all: not installed, not loading,
+            its trust not readable; Fix the command that fixes it, when there is one.
+          type: string
         program:
           $ref: '#/components/schemas/ProgramView'
           description: Program is what runs and with what, which trusting it approves.
@@ -2947,9 +3055,7 @@ components:
         trusted:
           type: boolean
         untrusted:
-          description: |-
-            Untrusted says why it isn't trusted (no such stream, not trusted yet,
-            changed).
+          description: Untrusted says why it isn't trusted (not trusted yet, changed).
           type: string
       required:
         - name
@@ -2980,14 +3086,6 @@ components:
       additionalProperties: false
       description: TemplateInfo is one row of `templates list --json`.
       properties:
-        apps:
-          description: |-
-            Apps are the apps it needs running or holds closed (a program's or a
-            stream's): their app templates are installed with it while those apps
-            aren't installed.
-          items:
-            type: string
-          type: array
         backends:
           description: 'Backends it works with (llm.backend values); none: any.'
           items:
@@ -3042,11 +3140,6 @@ components:
         runsHere:
           description: RunsHere is false for templates for another OS (listed with --all).
           type: boolean
-        stream:
-          description: |-
-            Stream is a routine's on events: the stream it listens to, installed
-            with it (from its template) when it isn't there.
-          type: string
         supportsBackend:
           description: |-
             SupportsBackend is false for a template that doesn't work with the
@@ -3062,22 +3155,18 @@ components:
             version), for me to read, and Changes what changed in it. Hash is its
             content's (Hash): what tells whether it changed since it was installed.
           type: string
-        withApps:
+        with:
           description: |-
-            WithApps are the apps it needs that aren't installed and that a
-            template is: installing it installs them too (untrusted, as apps add
-            would).
+            With are the templates it brings (its stream, the apps it needs), each
+            as its own row: installing it installs those not installed too
+            (untrusted, as add would). A required one (a stream) is one choice with
+            it: it isn't listed on its own, its parameters are among this one's
+            (params) while it isn't installed, and it's for the OSes they both run
+            on. An optional one (an app) is listed on its own too, and brought only
+            where it runs.
           items:
-            type: string
+            $ref: '#/components/schemas/TemplateInfo'
           type: array
-        withStream:
-          $ref: '#/components/schemas/TemplateInfo'
-          description: |-
-            WithStream is the stream template of a routine template on events:
-            installing the routine installs it too while it isn't installed, so the
-            two are one choice. Its parameters are among the routine's (params)
-            while it isn't installed. A stream template a routine comes with isn't
-            listed on its own.
       required:
         - id
         - name
@@ -3144,6 +3233,33 @@ components:
         - template
         - edited
       type: object
+    Tool:
+      additionalProperties: false
+      description: 'Tool is an MCP server''s tool: one row of `mcp tools --json`, of a plugin''s trial, and of a routine''s checked allowlist.'
+      properties:
+        description:
+          type: string
+        inputSchema: {}
+        modelName:
+          description: |-
+            ModelName is the name the model calls it by, when it isn't Name
+            (server__tool for server/tool).
+          type: string
+        name:
+          description: Name is the tool's; in a routine's allowlist, the allowlist's (the tool's, or server/tool).
+          type: string
+        readOnly:
+          description: |-
+            ReadOnly is its readOnlyHint annotation, absent when it declares none:
+            only a read-only tool runs in a dry run; the others are writes
+            (intercepted).
+          type: boolean
+        server:
+          description: Server is the plugin offering it, where more than one could.
+          type: string
+      required:
+        - name
+      type: object
     ToolCall:
       additionalProperties: false
       description: Call is one tool call a run made.
@@ -3190,22 +3306,6 @@ components:
         - tool
         - args
         - write
-      type: object
-    ToolInfo:
-      additionalProperties: false
-      description: ToolInfo is one row of `mcp tools --json`.
-      properties:
-        description:
-          type: string
-        inputSchema: {}
-        name:
-          type: string
-        readOnly:
-          description: ReadOnly is the server's readOnlyHint annotation (nil when not declared).
-          type: boolean
-      required:
-        - name
-        - description
       type: object
     ToolWrite:
       additionalProperties: false

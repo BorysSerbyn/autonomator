@@ -39,7 +39,7 @@ func newDoctorCmd() *cobra.Command {
 					if f.Warning {
 						mark = "!"
 					}
-					fmt.Fprintf(cmd.OutOrStdout(), "%s %s (%s): %s\n", mark, f.Subject, f.Area, f.Problem)
+					fmt.Fprintf(cmd.OutOrStdout(), "%s %s (%s): %s\n", mark, f.Subject, f.Area, f.Text)
 					if f.Fix != "" {
 						fmt.Fprintf(cmd.OutOrStdout(), "    fix: %s\n", f.Fix)
 					}

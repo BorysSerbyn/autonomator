@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
@@ -12,38 +13,13 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-type Finding struct {
-	Area    string `json:"area" jsonschema:"enum=scheduler,enum=remote,enum=secrets,enum=usage,enum=notifications,enum=routine,enum=app,enum=run,enum=data" desc:"Area is what it's about: scheduler, remote, secrets, usage, notifications, routine, app (an external app), run or data (the data folder)."`
-	Subject string `json:"subject"`
-	Problem string `json:"problem"`
-	Fix     string `json:"fix,omitempty"`
-	Warning bool   `json:"warning,omitempty" desc:"Warning is a finding that doesn't make the status red, nor doctor\nfail, but wants doing: an LLM routine without an outcome contract, or\na notification waiting for me to acknowledge it (health attention)."`
-}
-
-type DoctorOutput struct {
-	OK       bool      `json:"ok" desc:"OK is that there are no findings but warnings."`
-	Findings []Finding `json:"findings"`
-}
-
-func (o DoctorOutput) Problems() int {
-	n := 0
-	for _, f := range o.Findings {
-		if !f.Warning {
-			n++
-		}
-	}
-	return n
-}
-
 func (a *App) Diagnose(ctx context.Context, now time.Time, local bool) (out DoctorOutput) {
 	out.Findings = []Finding{}
 	defer func() { out.OK = out.Problems() == 0 }()
-	add := func(area, subject, problem, fix string) {
-		out.Findings = append(out.Findings, Finding{Area: area, Subject: subject, Problem: problem, Fix: fix})
+	add := func(area, subject, text, fix string) {
+		out.Findings = append(out.Findings, Finding{Area: area, Subject: subject, Problem: runstatus.Problem{Text: text, Fix: fix}})
 	}
-	addProblem := func(area, subject string, p problem.Problem) {
-		out.Findings = append(out.Findings, Finding{Area: area, Subject: subject, Problem: p.Text(), Fix: p.Fix})
-	}
+	addProblem := func(area, subject string, p problem.Problem) { add(area, subject, p.Text(), p.Fix) }
 
 	status, err := a.RunStatus()
 	switch {
@@ -59,13 +35,11 @@ func (a *App) Diagnose(ctx context.Context, now time.Time, local bool) (out Doct
 
 	if status != nil {
 		if !local {
-			for _, r := range a.RemoteProblems(ctx, status.Remotes) {
-				out.Findings = append(out.Findings, Finding{Area: r.Area, Subject: r.Subject, Problem: r.Text(), Fix: r.Fix, Warning: r.Warning})
-			}
+			out.Findings = append(out.Findings, a.remoteFindings(ctx, status.Remotes, now)...)
 		}
 		for _, w := range status.Waiting {
-			out.Findings = append(out.Findings, Finding{Area: "notifications", Subject: w.Title, Problem: "waits for me to acknowledge it",
-				Fix:     "acknowledge it from its notification or Notifications in the app, or `" + product.Command + " notifications ack " + w.ID + "`",
+			out.Findings = append(out.Findings, Finding{Area: "notifications", Subject: w.Title, Problem: runstatus.Problem{Text: "waits for me to acknowledge it",
+				Fix: "acknowledge it from its notification or Notifications in the app, or `" + product.Command + " notifications ack " + w.ID + "`"},
 				Warning: true})
 		}
 	}
@@ -96,20 +70,20 @@ func (a *App) Diagnose(ctx context.Context, now time.Time, local bool) (out Doct
 	}
 	for _, x := range all {
 		rd := a.Assess(x)
-		if rd.ConfigErr == nil && !rd.Config.Enabled {
+		if !rd.broken && !rd.Config.Enabled {
 			continue
 		}
 		rd.Check(ctx, a, x)
 		name := x.Name()
-		for _, p := range rd.All() {
+		for _, p := range slices.Concat(rd.Problems, rd.self) {
 			addProblem("routine", name, p)
 		}
 		for _, w := range rd.Warnings {
-			out.Findings = append(out.Findings, Finding{Area: "routine", Subject: name, Problem: w, Warning: true,
+			out.Findings = append(out.Findings, Finding{Area: "routine", Subject: name, Warning: true, Problem: runstatus.Problem{Text: w,
 				Fix: "add " + prompts.Namespace + ".outcome to its prompt (`" + product.Command + " guide routines`), then `" +
-					product.Command + " routines update " + name + " --from <file>`"})
+					product.Command + " routines update " + name + " --from <file>`"}})
 		}
-		if rd.ConfigErr == nil {
+		if !rd.broken {
 			lastRunFinding(add, status, name)
 		}
 	}

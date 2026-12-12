@@ -42,7 +42,7 @@ func (o origin) actions(name string, actions engine.Actions) engine.Actions {
 			continue
 		}
 		a.Command = slices.Clone(a.Command)
-		a.Command[at] = remote.Join(o.Remote, name)
+		a.Command[at] = remote.Join(o.Name, name)
 		kept = append(kept, a)
 	}
 	return kept

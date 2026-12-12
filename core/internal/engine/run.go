@@ -192,7 +192,7 @@ func (r *runRecord) finish(run runstatus.Run, res *RunResult) {
 	if r.dryRun {
 		return
 	}
-	saveRun(r.a, r.x, r.occ, r.withLive(run), res, !r.occ.CatchesUp())
+	saveRun(r.a, r.occ, r.withLive(run), res, !r.occ.CatchesUp())
 	afterRecord(r.a, r.x.Name(), r.x, r.cfg)
 }
 
@@ -210,7 +210,7 @@ func (r *runRecord) ended(ctx context.Context, started time.Time, res *RunResult
 }
 
 func forOccurrence(run runstatus.Run, o occurrence.Actual) runstatus.Run {
-	run.Origin = o.Stored()
+	run.Routine, run.Origin, run.OccurrenceID, run.Occurrence = o.Routine(), o.Stored(), o.ID(), o.Key()
 	if at := o.At(); !at.IsZero() {
 		run.For = &at
 	}
@@ -224,33 +224,23 @@ func recordRun(a *App, x *Routine, occ occurrence.Actual, run runstatus.Run, res
 			return
 		}
 	}
-	saveRun(a, x, occ, run, res, true)
+	saveRun(a, occ, run, res, true)
 	afterRecord(a, occ.Routine(), x, nil)
 }
 
-type ranFor struct {
-	origin, id, key string
-	events          []occurrence.Observed
+func saveRun(a *App, occ occurrence.Actual, run runstatus.Run, res *RunResult, status bool) {
+	writeRun(a, forOccurrence(run, occ), occ.Observed(), res, status)
 }
 
-func saveRun(a *App, x *Routine, occ occurrence.Actual, run runstatus.Run, res *RunResult, status bool) {
-	writeRun(a, x.Name(), ranFor{occ.Stored(), occ.ID(), occ.Key(), occ.Observed()}, forOccurrence(run, occ), res, status)
-}
-
-func writeRun(a *App, name string, f ranFor, run runstatus.Run, res *RunResult, status bool) {
+func writeRun(a *App, run runstatus.Run, events []occurrence.Observed, res *RunResult, status bool) {
 	var err error
 	if run.ID == "" {
-		run.ID, err = history.Reserve(a.Layout.History(), name, run.StartedAt)
+		run.ID, err = history.Reserve(a.Layout.History(), run.Routine, run.StartedAt)
 	}
 	if status {
-		writeStatus(a, name, run)
+		writeStatus(a, run.Routine, run)
 	}
-	e := history.Entry{
-		ID: run.ID, Routine: name, Origin: f.origin, OccurrenceID: f.id, For: run.For,
-		SessionID: run.SessionID, Folder: run.Folder, StartedAt: run.StartedAt, FinishedAt: run.FinishedAt,
-		Outcome: run.Outcome, Reason: run.Reason, Events: f.events,
-		Occurrence: f.key,
-	}
+	e := history.Entry{Run: run, Events: events}
 	if res != nil {
 		e.Inputs, e.Result, e.Program = res.Inputs, res.Agent, res.Program
 	}

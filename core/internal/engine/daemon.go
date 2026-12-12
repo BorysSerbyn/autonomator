@@ -94,11 +94,11 @@ func (a *App) recordInterrupted(starting bool) {
 	for name, run := range marked {
 		logf("%s: %s", name, run.Reason)
 		run.Origin = cmp.Or(run.Origin, occurrence.StoredClock)
-		f := ranFor{origin: run.Origin, key: occurrence.Key(time.Time{})}
+		run.Routine, run.Occurrence = name, occurrence.Key(time.Time{})
 		if run.For != nil {
-			f.key = occurrence.Key(*run.For)
+			run.Occurrence = occurrence.Key(*run.For)
 		}
-		writeRun(a, name, f, run, nil, true)
+		writeRun(a, run, nil, nil, true)
 		afterRecord(a, name, nil, nil)
 	}
 }
@@ -232,7 +232,7 @@ func (a *App) plan(checked gapChecks, now time.Time) (*pass, error) {
 		return nil, err
 	}
 	for _, b := range broken {
-		p.setups[b.Name] = runstatus.Setup{Routine: runstatus.Routine{Enabled: true, Problem: b.Err.Error()}}
+		p.setups[b.Name] = runstatus.Setup{Routine: runstatus.Routine{Enabled: true, Problems: []runstatus.Problem{{Text: b.Err.Error()}}}}
 	}
 	for _, x := range all {
 		rd := a.Assess(x)
@@ -266,7 +266,7 @@ type gapCheck struct {
 func (a *App) withGaps(x *Routine, rd Readiness, s runstatus.Setup, checked gapChecks, now time.Time) runstatus.Setup {
 	name := x.Name()
 	s.KeepGaps, s.CatchingUp = true, a.CatchingUp(name)
-	if rd.ConfigErr != nil || checked == nil {
+	if rd.broken || checked == nil {
 		return s
 	}
 	on, _, _ := clock.Listening(a.Layout.SchedulerState(), name)

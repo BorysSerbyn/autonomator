@@ -20,9 +20,11 @@ func (a *App) AppViews(names []string) ([]AppView, error) {
 	return out, users.err
 }
 
+func (a *App) AppView(name string) AppView { return ExternalApp{name}.View(a) }
+
 func (a *App) isOn(x *Routine) bool {
 	rd := a.Assess(x)
-	return rd.ConfigErr == nil && rd.Config.Enabled && rd.trusted()
+	return !rd.broken && rd.Config.Enabled && rd.trusted()
 }
 
 func (s *appStore) inUse(a *App, name string) error {

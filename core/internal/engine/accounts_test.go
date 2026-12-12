@@ -109,7 +109,7 @@ func TestAddAndRemoveAnAccount(t *testing.T) {
 		}
 	}
 	a = loadAccounts(t, mustRead(t, a.Layout.Config()), store, chatPlugin())
-	if a.Plugins.AccountOf("chat-work") != "" {
+	if p, _ := a.Plugins.Find("chat-work"); p.AccountOf != "" {
 		t.Fatal("still an account")
 	}
 }

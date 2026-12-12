@@ -52,7 +52,7 @@ func TestRemotes(t *testing.T) {
 	}
 	useTransport(t, []string{foreignEnv + "=windows"})
 	cliFails(t, cfg, "Windows", "remotes", "add", "homelab", "me@homelab")
-	if rows := cliJSON[[]engine.RemoteInfo](t, cfg, "remotes", "list"); len(rows) != 0 {
+	if rows := cliJSON[[]runstatus.Remote](t, cfg, "remotes", "list"); len(rows) != 0 {
 		t.Fatalf("saved a remote that failed its check: %+v", rows)
 	}
 	useTransport(t, []string{cliEnv + "=1"}, "--config", there.Layout.Config(), "serve")
@@ -66,7 +66,7 @@ func TestRemotes(t *testing.T) {
 	must(t, atomicfile.WriteJSON(here.Layout.RemoteCache("homelab"), cache))
 	cliFails(t, cfg, "already a remote", "remotes", "add", "homelab", "me@elsewhere")
 	cliJSON[engine.RemoteAdded](t, cfg, "remotes", "add", "homelab", "me@elsewhere", "--replace")
-	if r := cliJSON[[]engine.RemoteInfo](t, cfg, "remotes", "list"); len(r) != 1 || r[0].Destination != "me@elsewhere" || r[0].State != "unreachable" || r[0].Problem != "no word" {
+	if r := cliJSON[[]runstatus.Remote](t, cfg, "remotes", "list"); len(r) != 1 || r[0].Destination != "me@elsewhere" || r[0].State != "unreachable" || r[0].Problem != "no word" {
 		t.Fatalf("re-added, or its cache: %+v", r)
 	}
 	cliFails(t, cfg, "scheduler isn't running", "remotes", "check", "homelab")
@@ -92,7 +92,7 @@ func TestDoctorRemotes(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, _ := cli(t, cfg, "doctor", "--json")
-	if !strings.Contains(out, "can't be reached: timed out") || !strings.Contains(out, "no agent; run `ssh me@homelab` yourself") || strings.Contains(out, `"subject": "pi"`) {
+	if !strings.Contains(out, "homelab can't be reached (since ") || !strings.Contains(out, "): timed out") || !strings.Contains(out, "no agent; run `ssh me@homelab` yourself") || strings.Contains(out, `"subject": "pi"`) {
 		t.Errorf("doctor:\n%s", out)
 	}
 }

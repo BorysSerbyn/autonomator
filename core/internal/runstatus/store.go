@@ -55,15 +55,8 @@ func Sync(path string, setups map[string]Setup, now time.Time) error {
 		}
 		s.Routines = s.Routines[:0]
 		for name, setup := range setups {
-			entry, was := setup.Routine, prev[name]
-			entry.Name, entry.LastRun, entry.HealthResetAt, entry.CatchingUp = name, was.LastRun, was.HealthResetAt, nil
-			if c := was.CatchingUp; c != nil && (setup.CatchingUp || c.StartedAt.After(now)) {
-				entry.CatchingUp = c
-			}
-			if setup.KeepGaps {
-				entry.Gaps, entry.OldestGap = was.Gaps, was.OldestGap
-			}
-			s.Routines = append(s.Routines, entry)
+			setup.Name = name
+			s.Routines = append(s.Routines, setup.After(prev[name], setup.KeepGaps, setup.CatchingUp, now))
 		}
 	})
 }
@@ -158,19 +151,20 @@ func assess(s *Status, now time.Time) (Health, []Reason) {
 		reasons = append(reasons, Reason{Acknowledge: true, Text: text, Detail: strings.Join(titles, "\n")})
 	}
 	verdict := HealthNone
-	listeners, streamProblems := map[string][]string{}, map[string]string{}
+	listeners, streamProblems := map[string][]string{}, map[string][]Problem{}
 	var failing []string
 	for _, r := range s.Routines {
 		if !r.Enabled {
 			continue
 		}
-		if r.StreamProblem != "" && !r.TurnOn {
+		own, stream := r.split()
+		if len(stream) > 0 && !r.TurnOn {
 			if _, seen := streamProblems[r.Stream]; !seen {
 				failing = append(failing, r.Stream)
-				streamProblems[r.Stream] = r.StreamProblem
+				streamProblems[r.Stream] = stream
 			}
 			listeners[r.Stream] = append(listeners[r.Stream], r.Name)
-			r.StreamProblem = ""
+			r.Problems = own
 		}
 		if why := whyUnhealthy(r, now); why.Text != "" && !turnOnOnly(r) {
 			reasons = append(reasons, why)
@@ -188,7 +182,7 @@ func assess(s *Status, now time.Time) (Health, []Reason) {
 			verb = "listen"
 		}
 		reasons = append(reasons, Reason{Stream: w,
-			Text: fmt.Sprintf("%s (%s %s to it)", streamProblems[w], andList(listening), verb)})
+			Text: fmt.Sprintf("%s (%s %s to it)", texts(streamProblems[w]), andList(listening), verb)})
 		wrong++
 	}
 	for _, r := range s.Remotes {
@@ -218,18 +212,8 @@ func assess(s *Status, now time.Time) (Health, []Reason) {
 func down(r Remote) bool { return r.State != RemoteConnected || !r.SchedulerAlive }
 
 func remoteDown(r Remote, now time.Time) Reason {
-	why := Reason{Remote: r.Name, Detail: r.Problem}
-	switch r.State {
-	case RemoteUnreachable:
-		why.Text = fmt.Sprintf("%s can't be reached (since %s)", r.Name, when(r.Since, now))
-	case RemoteIncompatible:
-		why.Text = fmt.Sprintf("%s runs an incompatible version (since %s)", r.Name, when(r.Since, now))
-	case RemoteConnected:
-		why.Text = r.Name + "'s scheduler isn't running"
-	default:
-		why.Text = r.Name + " isn't connected"
-	}
-	return why
+	text, _ := r.Down(now)
+	return Reason{Remote: r.Name, Text: text, Detail: r.Problem}
 }
 
 func onRemote(remote string, why Reason) Reason {
@@ -298,17 +282,25 @@ func (s *Status) Red(now time.Time) map[string]Reason {
 	return red
 }
 
-func turnOnOnly(r Routine) bool { return r.TurnOn && r.problem() != "" }
+func turnOnOnly(r Routine) bool { return r.TurnOn && len(r.Problems) > 0 }
 
-func (r Routine) problem() string {
-	var all []string
-	if r.Problem != "" {
-		all = append(all, r.Problem)
+func (r Routine) split() (own, stream []Problem) {
+	for _, p := range r.Problems {
+		if p.Stream != "" {
+			stream = append(stream, p)
+		} else {
+			own = append(own, p)
+		}
 	}
-	if r.StreamProblem != "" {
-		all = append(all, "its stream "+r.StreamProblem)
+	return own, stream
+}
+
+func texts(ps []Problem) string {
+	out := make([]string, len(ps))
+	for i, p := range ps {
+		out[i] = p.Text
 	}
-	return strings.Join(all, "; ")
+	return strings.Join(out, "; ")
 }
 
 func andList(names []string) string {
@@ -424,8 +416,8 @@ func stuck(run Run, now time.Time) bool {
 
 func whyUnhealthy(r Routine, now time.Time) Reason {
 	why := Reason{Routine: r.Name}
-	if p := r.problem(); p != "" {
-		why.Text, why.Detail = r.Name+" can't run", p
+	if len(r.Problems) > 0 {
+		why.Text, why.Detail = r.Name+" can't run", texts(r.Problems)
 		return why
 	}
 	if r.NextRunAt != nil && now.Sub(*r.NextRunAt) > SchedulerGrace {
@@ -524,8 +516,7 @@ func recompute(s *Status, now time.Time) {
 	}
 	s.SchemaVersion, s.UpdatedAt = SchemaVersion, now
 	for i := range s.Routines {
-		s.Routines[i].Health, s.Routines[i].Summary = entryState(s.Routines[i], now)
-		s.Routines[i].Running = running(s.Routines[i], now)
+		s.Routines[i].settle(now)
 	}
 	s.Health, s.Reasons = assess(s, now)
 	s.Summary = summary(s.Health)

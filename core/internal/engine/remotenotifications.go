@@ -85,7 +85,7 @@ func (a *App) FromRemote(r string, list []notifications.ListedNotification) []no
 }
 
 func (a *App) shownHere(r string) func(notifications.Notification) notifications.Notification {
-	c, _ := a.remoteCache(r)
+	c := a.RemoteCache(r)
 	var session time.Time
 	if c.Hello != nil {
 		session = c.Hello.StartedAt

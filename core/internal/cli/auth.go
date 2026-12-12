@@ -129,48 +129,32 @@ func logout(a *engine.App, name string) error {
 	return signIns.Forget(s, false)
 }
 
-type AuthStatus struct {
-	Server    string `json:"server"`
-	SignedIn  bool   `json:"signedIn"`
-	Problem   string `json:"problem,omitempty" desc:"Problem says why it can't be told: a secret that can't be read (a\nlocked Keychain or keyring), which isn't the same as not signed in."`
-	AccountOf string `json:"accountOf,omitempty" desc:"AccountOf is, for an account, the plugin it's an account of."`
-}
-
 func newAuthStatusCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "status",
 		Annotations: readOnly(),
 		Short:       "Show which servers have credentials stored",
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			rows := authStatuses(a)
+			rows := a.SignInViews()
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), rows)
 			}
 			for _, r := range rows {
 				state := "signed in"
-				if !r.SignedIn {
-					state = "NOT signed in (" + product.Command + " auth login " + r.Server + ")"
+				switch {
+				case r.Problem != "":
+					state = r.Problem
+				case !r.SignedIn:
+					state = "NOT signed in (" + r.Fix + ")"
 				}
 				if r.AccountOf != "" {
 					state += " (an account of " + r.AccountOf + ")"
 				}
-				fmt.Fprintf(cmd.OutOrStdout(), "%-10s %s\n", r.Server, state)
+				fmt.Fprintf(cmd.OutOrStdout(), "%-10s %s\n", r.Name, state)
 			}
 			return nil
 		}),
 	}
-	jsonFlag(cmd.Flags(), []AuthStatus{})
+	jsonFlag(cmd.Flags(), []engine.SignInView{})
 	return cmd
-}
-
-func authStatuses(a *engine.App) []AuthStatus {
-	var rows []AuthStatus
-	signIns := a.SignIns()
-	for _, s := range signIns.List {
-		if signIns.Listed(s) {
-			st := signIns.State(s)
-			rows = append(rows, AuthStatus{Server: s.Name, SignedIn: st.SignedIn, Problem: st.Problem, AccountOf: s.AccountOf})
-		}
-	}
-	return rows
 }

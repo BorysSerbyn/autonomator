@@ -28,7 +28,7 @@ type trigger interface {
 	events(occ occurrence.Actual) ([]occurrence.Observed, error)
 	recall(a *App, routine string, g runstatus.Gap) (occurrence.Actual, error)
 	standing(a *App, x *Routine, rd Readiness, now time.Time) standing
-	turnOn(a *App, x *Routine, rd Readiness) turnOnPlan
+	turnOn(a *App, x *Routine, rd Readiness) TurnOn
 	sample(a *App, name string, ev occurrence.Observed) (occurrence.Actual, error)
 	writeWarning(writes []string) string
 	rateLimited() bool
@@ -40,18 +40,6 @@ type standing struct {
 	onClock bool
 	on      bool
 	hears   *routines.On
-}
-
-type turnOnPlan struct {
-	resumes   bool
-	ask, done string
-	step      *turnOnStep
-}
-
-type turnOnStep struct {
-	done, optional bool
-	status, ask    string
-	commands       []string
 }
 
 type onSchedule struct{}
@@ -74,9 +62,9 @@ func (onSchedule) dependencies() Dependencies                          { return 
 func (onSchedule) writeWarning([]string) string                        { return "" }
 func (onSchedule) rateLimited() bool                                   { return false }
 
-func (onSchedule) describe(_ *App, v *RoutineView, rd Readiness, now time.Time) {
+func (onSchedule) describe(_ *App, v *RoutineView, rd Readiness, _ time.Time) {
 	c := rd.Config
-	v.Schedule, v.Next = string(c.Schedule), c.Next(v.Name, now)
+	v.Schedule = string(c.Schedule)
 	if c.Schedule != "" {
 		v.Staleness, v.ScheduleText = settings.DurationText(c.Staleness), schedule.Text(string(c.Schedule))
 	}
@@ -107,63 +95,49 @@ func (onSchedule) sample(_ *App, name string, _ occurrence.Observed) (occurrence
 }
 
 func (onSchedule) standing(_ *App, x *Routine, rd Readiness, now time.Time) standing {
-	c, why := rd.Config, scheduleProblem(rd)
-	if why != "" && !rd.runs() {
-		waiting := rd.onlyTrust()
-		return standing{entry: runstatus.Routine{Enabled: true, Problem: why, TurnOn: waiting}, onClock: waiting}
+	c, e := rd.Config, x.entry(rd)
+	err := c.Schedule.Check()
+	if c.Schedule != "" && err != nil {
+		e.Problems = append(e.Problems, runstatus.Problem{Text: err.Error()})
 	}
-	return standing{entry: runstatus.Routine{Enabled: c.Enabled, NextRunAt: c.Next(x.Name(), now), Problem: why}, onClock: true, on: c.Enabled}
+	if (rd.broken || (c.Schedule != "" && (err != nil || c.Enabled))) && !rd.runs() {
+		return standing{entry: e, onClock: rd.onlyTrust()}
+	}
+	e.NextRunAt = c.Next(x.Name(), now)
+	return standing{entry: e, onClock: true, on: c.Enabled}
 }
 
-func scheduleProblem(rd Readiness) string {
-	c := rd.Config
-	switch {
-	case rd.ConfigErr != nil:
-		return rd.ConfigErr.Error()
-	case c.Schedule == "":
-		return ""
-	case c.Schedule.Check() != nil:
-		return c.Schedule.Check().Error()
-	case !c.Enabled:
-		return ""
-	}
-	var why []string
-	for _, p := range rd.All() {
-		why = append(why, p.Text())
-	}
-	return strings.Join(why, "; ")
-}
-
-func (onSchedule) turnOn(_ *App, x *Routine, rd Readiness) turnOnPlan {
+func (onSchedule) turnOn(_ *App, x *Routine, rd Readiness) TurnOn {
 	c := rd.Config
 	name, words := x.Name(), schedule.Text(string(c.Schedule))
 	paused := c.Schedule != "" && !c.Enabled
-	t := turnOnPlan{resumes: paused, ask: "run it on its schedule (" + words + ")", done: "Resumed " + name + ": it runs on its schedule"}
 	trusted := rd.trusted()
-	st := &turnOnStep{done: trusted && !paused, commands: []string{product.Command + " routines trust " + name + " --yes --resume"}}
+	t := TurnOn{Resumes: paused, Resume: "run it on its schedule (" + words + ")", Resumed: "Resumed " + name + ": it runs on its schedule",
+		SetupStep: SetupStep{Step: StepTurnOn, Subject: name, Title: "Turn on " + name, Done: trusted && !paused,
+			Commands: []string{product.Command + " routines trust " + name + " --yes --resume"}}}
+	st := &t.SetupStep
 	switch {
 	case !trusted:
-		st.status = problem.Capitalize(rd.untrustedText())
-		st.ask = "Trust " + name + " to run for real with what it can reach"
+		st.Status = problem.Capitalize(rd.untrustedText())
+		st.Ask = "Trust " + name + " to run for real with what it can reach"
 		switch {
 		case paused:
-			st.status += "; paused (" + words + ")"
-			st.ask += ", and run it on its schedule (" + words + ")"
+			st.Status += "; paused (" + words + ")"
+			st.Ask += ", and run it on its schedule (" + words + ")"
 		case c.Schedule != "":
-			st.status += ", so it can't run on its schedule (" + words + ")"
+			st.Status += ", so it can't run on its schedule (" + words + ")"
 		}
-		st.ask += "?"
-		st.commands = append([]string{product.Command + " routines trust " + name + " --check --json   # show me what it can reach before asking"}, st.commands...)
+		st.Ask += "?"
+		st.Commands = append([]string{product.Command + " routines trust " + name + " --check --json   # show me what it can reach before asking"}, st.Commands...)
 	case paused:
-		st.optional = true
-		st.status = "Trusted, but paused: it doesn't run on its schedule (" + words + ")"
-		st.ask = "Run " + name + " on its schedule (" + words + ")?"
+		st.Optional = true
+		st.Status = "Trusted, but paused: it doesn't run on its schedule (" + words + ")"
+		st.Ask = "Run " + name + " on its schedule (" + words + ")?"
 	case c.Schedule != "":
-		st.status = "Trusted; runs on its schedule: " + words
+		st.Status = "Trusted; runs on its schedule: " + words
 	default:
-		st.status = "Trusted; it has no schedule, so it runs when started"
+		st.Status = "Trusted; it has no schedule, so it runs when started"
 	}
-	t.step = st
 	return t
 }
 
@@ -194,7 +168,7 @@ func (t *onEvents) approval() *trust.Trigger {
 
 func (t *onEvents) describe(a *App, v *RoutineView, rd Readiness, _ time.Time) {
 	v.On, v.Batch = a.labeledOn(t.approval()), t.batch
-	if rd.ConfigErr != nil {
+	if rd.broken {
 		return
 	}
 	v.Rate, v.Staleness = rd.Config.Rate, settings.DurationText(rd.Config.Staleness)
@@ -238,24 +212,12 @@ func (t *onEvents) problems(a *App) (stopping, failing []problem.Problem) {
 func (t *onEvents) dependencies() Dependencies { return Dependencies{{Stream{t.on.Stream}, false}} }
 
 func (t *onEvents) standing(_ *App, x *Routine, rd Readiness, _ time.Time) standing {
-	s := standing{entry: runstatus.Routine{Enabled: rd.Config.Enabled, Stream: t.on.Stream}}
-	switch {
-	case rd.ConfigErr != nil:
-		s.entry.Enabled, s.entry.Problem = true, rd.ConfigErr.Error()
-		return s
-	case rd.Config.Enabled:
-		var own, stream []string
-		for _, p := range rd.All() {
-			if x.aboutStream(p) {
-				stream = append(stream, t.on.Stream+" "+p.What)
-			} else {
-				own = append(own, p.Text())
-			}
-		}
-		s.entry.Problem, s.entry.StreamProblem = strings.Join(own, "; "), strings.Join(stream, "; ")
-		s.entry.TurnOn = rd.onlyTrust()
+	e := x.entry(rd)
+	e.Stream = t.on.Stream
+	if rd.broken {
+		return standing{entry: e}
 	}
-	s.onClock, s.on = true, rd.Config.Enabled
+	s := standing{entry: e, onClock: true, on: rd.Config.Enabled}
 	if rd.Config.Enabled && rd.runs() {
 		s.hears = &t.on
 	}
@@ -272,20 +234,17 @@ func (t *onEvents) sample(a *App, name string, ev occurrence.Observed) (occurren
 	return occurrence.Of(name, occurrence.Manual, ev), nil
 }
 
-func (t *onEvents) turnOn(a *App, x *Routine, rd Readiness) turnOnPlan {
+func (t *onEvents) turnOn(a *App, x *Routine, rd Readiness) TurnOn {
 	name, when := x.Name(), a.LabeledOn(t.on).String()
-	out := turnOnPlan{resumes: !rd.Config.Enabled, ask: "turn it on (it runs when " + when + ")", done: "Turned " + name + " on: it runs when " + when}
+	out := TurnOn{Resumes: !rd.Config.Enabled, Resume: "turn it on (it runs when " + when + ")", Resumed: "Turned " + name + " on: it runs when " + when}
 	if !rd.trusted() {
 		var why []string
-		if rd.Untrusted != "" {
-			why = append(why, rd.Untrusted)
-		}
 		for _, p := range rd.untrusted {
 			why = append(why, p.Text())
 		}
-		out.step = &turnOnStep{status: problem.Capitalize(strings.Join(why, "; ")),
-			ask: "Trust " + name + " (and what it depends on, if it isn't trusted) to run when its events come?",
-			commands: []string{
+		out.SetupStep = SetupStep{Step: StepTurnOn, Subject: name, Title: "Turn on " + name, Status: problem.Capitalize(strings.Join(why, "; ")),
+			Ask: "Trust " + name + " (and what it depends on, if it isn't trusted) to run when its events come?",
+			Commands: []string{
 				product.Command + " routines trust " + name + " --check --json   # show me what it acts on and can reach before asking",
 				product.Command + " routines trust " + name + " --yes --resume",
 			}}

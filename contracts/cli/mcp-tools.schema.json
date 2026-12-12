@@ -2,10 +2,19 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "mcp-tools.schema.json",
   "$defs": {
-    "ToolInfo": {
+    "Tool": {
       "properties": {
         "name": {
-          "type": "string"
+          "type": "string",
+          "description": "Name is the tool's; in a routine's allowlist, the allowlist's (the tool's, or server/tool)."
+        },
+        "server": {
+          "type": "string",
+          "description": "Server is the plugin offering it, where more than one could."
+        },
+        "modelName": {
+          "type": "string",
+          "description": "ModelName is the name the model calls it by, when it isn't Name\n(server__tool for server/tool)."
         },
         "description": {
           "type": "string"
@@ -13,20 +22,19 @@
         "inputSchema": true,
         "readOnly": {
           "type": "boolean",
-          "description": "ReadOnly is the server's readOnlyHint annotation (nil when not declared)."
+          "description": "ReadOnly is its readOnlyHint annotation, absent when it declares none:\nonly a read-only tool runs in a dry run; the others are writes\n(intercepted)."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
-        "name",
-        "description"
+        "name"
       ],
-      "description": "ToolInfo is one row of `mcp tools --json`."
+      "description": "Tool is an MCP server's tool: one row of `mcp tools --json`, of a plugin's trial, and of a routine's checked allowlist."
     }
   },
   "items": {
-    "$ref": "#/$defs/ToolInfo"
+    "$ref": "#/$defs/Tool"
   },
   "type": "array",
   "title": "autono mcp tools --json"

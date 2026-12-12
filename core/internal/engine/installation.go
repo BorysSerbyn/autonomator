@@ -8,7 +8,9 @@ import (
 	"path/filepath"
 	"sort"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -30,6 +32,7 @@ type Installation interface {
 	approval(a *App) (trust.Approval, error)
 	Dependencies(a *App) Dependencies
 	secrets() []programs.Secret
+	turnOn(a *App) (TurnOn, error)
 }
 
 type Store interface {
@@ -44,6 +47,7 @@ type Store interface {
 	deleted(l Layout, name, path string) string
 	installed(id, name, path string) string
 	missing(a *App, name string, have []string) error
+	installFix(name string) string
 	inUse(a *App, name string) error
 	forget(a *App, name string) error
 	data(l Layout, name string) string
@@ -53,10 +57,12 @@ type place struct {
 	name, noun string
 	descFiles  []string
 	dir        func(Layout) string
+	required   bool
 }
 
 func (p place) Name() string               { return p.name }
 func (p place) Noun() string               { return p.noun }
+func (p place) Required() bool             { return p.required }
 func (p place) DescriptionFiles() []string { return p.descFiles }
 func (p place) Key(name, field string) string {
 	return p.name + "." + name + "." + field
@@ -72,6 +78,10 @@ func (place) forget(*App, string) error  { return nil }
 func (p place) missing(_ *App, name string, _ []string) error {
 	return fmt.Errorf("no %s %q", p.noun, name)
 }
+func (p place) installFix(name string) string {
+	return product.Command + " " + p.name + " add " + name + " --from <folder>/" + p.descFiles[0]
+}
+
 func (p place) deleted(_ Layout, name, _ string) string {
 	return fmt.Sprintf("Deleted the %s %s.", p.noun, name)
 }
@@ -154,6 +164,22 @@ func (a *App) installations() ([]Installation, error) {
 	}
 	return out, first
 }
+
+func (a *App) loaded(s Store, name string) (Installation, *problem.Problem) {
+	x, err := a.find(s, name)
+	var broken Broken
+	switch {
+	case err == nil:
+		return x, nil
+	case !s.Exists(a.Layout, name):
+		return nil, &problem.Problem{What: "isn't installed", Fix: s.installFix(name)}
+	case errors.As(err, &broken):
+		return nil, &problem.Problem{What: "doesn't load: " + broken.Err.Error()}
+	}
+	return nil, &problem.Problem{What: "doesn't load: " + err.Error()}
+}
+
+func (a *App) Installation(s Store, name string) (Installation, error) { return a.find(s, name) }
 
 func (a *App) findInstallation(name string) (Installation, error) {
 	for _, s := range stores {

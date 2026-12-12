@@ -12,6 +12,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -114,10 +115,12 @@ func (s *routineStore) Read(t *templates.Template, path, text string) error {
 	t.Describe(r.Description)
 	t.Model = r.Prompt != nil
 	if r.On != nil {
-		t.Stream, t.On = r.On.Stream, r.On.Type
+		t.On = r.On.Type
+		t.Brings(Streams.Noun(), r.On.Stream)
 	}
 	if r.Program != nil {
-		t.Apps, t.Executables = templates.AppNames(*r.Program), []string{programs.ExecutableBeside(path, text)}
+		t.Executables = []string{programs.ExecutableBeside(path, text)}
+		t.Brings(Apps.Noun(), templates.AppNames(*r.Program)...)
 	}
 	return nil
 }
@@ -166,11 +169,6 @@ func (x *Routine) walk(a *App) (all, action []node) {
 	return x.Dependencies(a).walk(a), x.action.dependencies(a).walk(a)
 }
 
-func (x *Routine) aboutStream(p problem.Problem) bool {
-	t := x.trigger.approval()
-	return t != nil && slices.Equal(p.By, []problem.Named{Stream{t.Stream}})
-}
-
 func (x *Routine) approval(a *App) (trust.Approval, error) {
 	ap, err := x.action.approval(a)
 	ap.Trigger = x.trigger.approval()
@@ -182,7 +180,7 @@ func (x *Routine) WriteWarning(writes []string) string { return x.trigger.writeW
 func (x *Routine) Try(a *App) string { return x.trigger.try(a, x.Name()) }
 
 type RoutineView struct {
-	Name          string                `json:"name"`
+	runstatus.Routine
 	Remote        string                `json:"remote,omitempty"`
 	RemoteState   runstatus.RemoteState `json:"remoteState,omitempty" jsonschema:"enum=connected,enum=unreachable,enum=incompatible"`
 	Called        string                `json:"called" desc:"Called is what its action is, in a word: prompt or program (for showing;\nwhat it can do is its actions)."`
@@ -195,7 +193,6 @@ type RoutineView struct {
 	BuiltinTools  []string              `json:"builtinTools" desc:"BuiltinTools are the agent CLI built-in tools its runs may use."`
 	Plugins       map[string]any        `json:"plugins,omitempty" desc:"Plugins are its settings for the plugins that read them, in a trust review."`
 	Model         string                `json:"model,omitempty" desc:"Model is its model as written in its file (empty: the backend's default)."`
-	Enabled       bool                  `json:"enabled"`
 	Schedule      string                `json:"schedule,omitempty" desc:"Schedule is its cron schedule; absent for one on events or run only by hand."`
 	ScheduleText  string                `json:"scheduleText,omitempty" desc:"ScheduleText is the schedule in plain words (\"At 09:20, Monday through Friday\")."`
 	Staleness     string                `json:"staleness,omitempty"`
@@ -203,9 +200,7 @@ type RoutineView struct {
 	Rate          int                   `json:"rate,omitempty" desc:"Rate is how many runs one on events may start in any hour."`
 	EachRun       string                `json:"eachRun,omitempty" jsonschema:"enum=supersedes-previous,enum=stands-alone" desc:"EachRun is how its runs relate: supersedes-previous (a run that works\nmakes earlier failures irrelevant) or stands-alone (each run's result\nis its own: one that didn't succeed is a gap); absent from an older core."`
 	CatchUpWindow string                `json:"catchUpWindow,omitempty" desc:"CatchUpWindow is how far back an occurrence can be a gap (stands-alone only)."`
-	Gaps          int                   `json:"gaps,omitempty" desc:"Gaps is how many gaps it has (stands-alone only), as run status has them."`
 	GapList       []runstatus.Gap       `json:"gapList,omitempty" desc:"GapList are its gaps, oldest first (each-run stands-alone, show): each\noccurrence, why it's a gap, and its run."`
-	CatchingUp    *runstatus.CatchingUp `json:"catchingUp,omitempty" desc:"CatchingUp is its catch-up while one runs, as run status has it."`
 	Effort        string                `json:"effort" desc:"Effort is its effort setting (\"default\" leaves it to the\nbackend); empty for a program."`
 	Folder        string                `json:"folder,omitempty" desc:"Folder is where its runs work (absent: a temporary folder; a\nprogram's data folder); frontends can filter by it."`
 	Session       string                `json:"session" desc:"Session is \"save\" when runs keep their agent CLI session, else\n\"discard\"; empty for a program."`
@@ -215,15 +210,9 @@ type RoutineView struct {
 	Untrusted     string                `json:"untrusted,omitempty"`
 	Changes       []string              `json:"changes,omitempty" desc:"Changes since it was last trusted, in a trust review."`
 	Resumed       bool                  `json:"resumed,omitempty" desc:"Resumed is true when trusting with --resume turned it on."`
-	Problem       string                `json:"problem,omitempty" desc:"Problem is why it can't run while it's on (its stream missing,\nuntrusted or failing, its settings broken, ...); empty when it can."`
-	Next          *time.Time            `json:"next,omitempty" desc:"Next is its next scheduled run (absent when disabled, manual-only or on events)."`
-	LastRun       *runstatus.Run        `json:"lastRun,omitempty" desc:"LastRun is the latest outcome from run status."`
-	Health        runstatus.Health      `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health and Summary are its own verdict and its state in a few words,\nas run status has them (a remote's, as its last status had them)."`
-	Summary       string                `json:"summary,omitempty"`
-	Running       bool                  `json:"running,omitempty" desc:"Running is true while a run of it is going, as run status has it\n(never on a remote that isn't connected)."`
 	Actions       Actions               "json:\"actions,omitempty\" desc:\"Actions are what can be done to it now, each with its command: turn-on\\nwhile turning it on has something to do (it, or what it depends on,\\nisn't trusted, or it's off: a routine paused with a schedule), its\\nreview first; pause or resume; run and dry-run (`run --detach`) on a\\nschedule, fire and fire-dry-run (`run`, given --event-json) on events;\\nsign-in for a program's secrets;\\ncatch-up and dismiss for gaps. A remote's are those its core takes\\nfrom here.\""
 	Program       *ProgramView          `json:"program,omitempty" desc:"Program is a program's own: what runs and with what (by checksum)."`
-	CheckedTools  []llm.CheckedTool     `json:"checkedTools,omitempty" desc:"CheckedTools are its allowlisted tools with the server offering each and\nwhether it's read-only, in a trust review (absent when its servers\ncouldn't be reached)."`
+	CheckedTools  []mcp.Tool            `json:"checkedTools,omitempty" desc:"CheckedTools are its allowlisted tools with the server offering each and\nwhether it's read-only, in a trust review (absent when its servers\ncouldn't be reached)."`
 	ToolsError    string                `json:"toolsError,omitempty" desc:"ToolsError says why its tools couldn't be checked (e.g. a server needs\na sign-in)."`
 	Dependencies  []DependencyRow       `json:"dependencies" desc:"Dependencies are everything it depends on, its own and those of what it\ndepends on (its plugins, its stream), each once, as its graph is walked:\nthe stream it listens to, its plugins, apps, permissions and sign-ins."`
 	Warnings      []string              `json:"warnings,omitempty" desc:"Warnings are what to weigh before trusting it (a prompt on events\nwith write tools acts on outside event data), and what couldn't be worked out."`
@@ -234,35 +223,47 @@ func (x *Routine) View(a *App, status *runstatus.Status, now time.Time) RoutineV
 }
 
 func (x *Routine) view(a *App, rd Readiness, status *runstatus.Status, now time.Time) RoutineView {
-	entry := status.Entry(x.Name())
-	v := RoutineView{Name: x.Name(), Called: x.action.called(), Path: x.Path(), Description: x.Description(),
-		Tools: []string{}, BuiltinTools: []string{}, Dependencies: a.dependencyRows(rd.all, rd.untrusted),
-		LastRun: entry.LastRun, Health: entry.Health, Summary: entry.Summary, Running: entry.Running}
+	st := x.trigger.standing(a, x, rd, now)
+	v := RoutineView{Routine: st.entry.After(status.Entry(x.Name()), true, true, now), Called: x.action.called(), Path: x.Path(),
+		Description: x.Description(), Tools: []string{}, BuiltinTools: []string{}, Dependencies: a.dependencyRows(rd.all, rd.untrusted)}
+	v.Untrusted = rd.untrustedText()
+	v.Trusted = rd.trusted()
 	c := rd.Config
-	switch {
-	case rd.ConfigErr != nil:
-		v.Problem = rd.ConfigErr.Error()
-	case rd.TrustErr != nil:
-		v.Problem = rd.TrustErr.Error()
-	default:
-		v.Untrusted = rd.untrustedText()
-		v.Trusted = v.Untrusted == ""
-		var why []string
-		for _, p := range rd.Problems {
-			why = append(why, p.Text())
-		}
-		v.Problem = strings.Join(why, "; ")
-	}
-	v.Enabled, v.Timeout, v.Folder = c.Enabled, settings.DurationText(c.Timeout), c.WorkFolder
+	v.Timeout, v.Folder = settings.DurationText(c.Timeout), c.WorkFolder
 	v.EachRun = settings.EachRunSupersedes
 	if c.StandsAlone {
 		v.EachRun, v.CatchUpWindow = settings.EachRunStandsAlone, settings.DurationText(c.CatchUpWindow)
-		v.Gaps, v.CatchingUp = entry.Gaps, entry.CatchingUp
 	}
 	x.action.describe(a, &v)
 	x.trigger.describe(a, &v, rd, now)
 	v.Actions = x.actions(v, a.needsTurnOn(x, rd))
 	return v
+}
+
+func (x *Routine) CheckedView(ctx context.Context, a *App, status *runstatus.Status, now time.Time) RoutineView {
+	rd := a.Assess(x)
+	rd.Check(ctx, a, x)
+	v := x.view(a, rd, status, now)
+	v.CheckedTools, v.Warnings = rd.Tools, rd.Warnings
+	return v
+}
+
+func (x *Routine) entry(rd Readiness) runstatus.Routine {
+	e := runstatus.Routine{Name: x.Name(), Enabled: rd.broken || rd.Config.Enabled, TurnOn: rd.onlyTrust()}
+	for _, p := range rd.Problems {
+		e.Problems = append(e.Problems, x.problemOf(p))
+	}
+	for _, p := range rd.self {
+		e.Problems = append(e.Problems, runstatus.Problem{Text: p.Text(), Fix: p.Fix, Untrusted: true})
+	}
+	return e
+}
+
+func (x *Routine) problemOf(p problem.Problem) runstatus.Problem {
+	if t := x.trigger.approval(); t != nil && slices.Equal(p.By, []problem.Named{Stream{t.Stream}}) {
+		return runstatus.Problem{Text: t.Stream + " " + p.What, Fix: p.Fix, Stream: t.Stream}
+	}
+	return runstatus.Problem{Text: p.Text(), Fix: p.Fix}
 }
 
 func (x *Routine) actions(v RoutineView, turnOn bool) Actions {
@@ -287,18 +288,16 @@ func (x *Routine) actions(v RoutineView, turnOn bool) Actions {
 	return as
 }
 
-type TurnOn struct {
-	Resumes   bool
-	Ask, Done string
-}
-
-func (a *App) TurnOn(x *Routine, rd Readiness) TurnOn {
-	t := x.trigger.turnOn(a, x, rd)
-	return TurnOn{Resumes: t.resumes, Ask: t.ask, Done: t.done}
+func (x *Routine) turnOn(a *App) (TurnOn, error) {
+	rd := a.Assess(x)
+	if rd.broken {
+		return TurnOn{}, rd.Err()
+	}
+	return x.trigger.turnOn(a, x, rd), nil
 }
 
 func (a *App) needsTurnOn(x *Routine, rd Readiness) bool {
-	return rd.ConfigErr == nil && (!rd.trusted() || x.trigger.turnOn(a, x, rd).resumes)
+	return !rd.broken && (!rd.trusted() || x.trigger.turnOn(a, x, rd).Resumes)
 }
 
 type runContext struct {

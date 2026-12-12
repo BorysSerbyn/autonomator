@@ -45,11 +45,12 @@ func (p Permission) fix() string {
 	return product.Command + " permissions request " + p.id
 }
 
-func (Permission) outcome() runstatus.Outcome     { return "" }
-func (Permission) untrusted(*App) (string, error) { return "", nil }
+func (Permission) outcome() runstatus.Outcome { return "" }
+func (Permission) untrusted(*App) string      { return "" }
+func (Permission) called() string             { return "permission" }
 func (p Permission) describe(a *App, r *DependencyRow) {
 	v := p.view(a, dependents{})
-	r.Called, r.Permission = "permission", &v
+	r.Permission = &v
 }
 
 func (a *App) PermissionState() *permissions.State {

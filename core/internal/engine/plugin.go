@@ -6,6 +6,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
@@ -23,12 +24,13 @@ func (p Plugin) Unmet(a *App, _ bool) *problem.Problem {
 	return nil
 }
 
-func (Plugin) outcome() runstatus.Outcome     { return "" }
-func (Plugin) untrusted(*App) (string, error) { return "", nil }
+func (Plugin) outcome() runstatus.Outcome { return "" }
+func (Plugin) untrusted(*App) string      { return "" }
+func (Plugin) called() string             { return "plugin" }
 func (p Plugin) describe(a *App, r *DependencyRow) {
 	v := p.view(a, dependents{})
 	v.Dependencies = nil
-	r.Called, r.Plugin = "plugin", &v
+	r.Plugin = &v
 }
 
 func (p Plugin) Dependencies(a *App) Dependencies {
@@ -83,8 +85,8 @@ func PluginViewOf(p pluginapi.Plugin) PluginView {
 
 func (p Plugin) view(a *App, users dependents) PluginView {
 	found, _ := a.Plugins.Find(p.name)
-	v := PluginViewOf(found)
-	v.Name, v.AccountOf, v.Dependents = p.name, a.Plugins.AccountOf(p.name), users.on(p)
+	v := PluginViewOf(found.Plugin)
+	v.Name, v.AccountOf, v.Dependents = p.name, found.AccountOf, users.on(p)
 	v.Dependencies = a.dependencyRows(p.Dependencies(a).walk(a), nil)
 	return v
 }
@@ -92,7 +94,7 @@ func (p Plugin) view(a *App, users dependents) PluginView {
 func (a *App) PluginView(name string) PluginView { return Plugin{name}.view(a, a.dependents()) }
 
 func (a *App) PluginViews() []PluginView {
-	list := slices.SortedFunc(slices.Values(a.Plugins.List), func(x, y pluginapi.Plugin) int { return strings.Compare(x.Name, y.Name) })
+	list := slices.SortedFunc(slices.Values(a.Plugins.List), func(x, y plugins.Plugin) int { return strings.Compare(x.Name, y.Name) })
 	users := a.dependents()
 	out := make([]PluginView, 0, len(list))
 	for _, p := range list {

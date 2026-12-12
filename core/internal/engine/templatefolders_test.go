@@ -4,6 +4,7 @@ package engine
 
 import (
 	"context"
+	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 
@@ -78,11 +79,8 @@ func TestFolderTemplatesAreReadByTheirStores(t *testing.T) {
 	}
 	w, hook, prog := list[0], list[1], list[2]
 	if w.Description != "Pull requests waiting for me" || len(w.Params) != 1 || !w.Params[0].Required || w.Build == nil ||
-		hook.Stream != "gh-reviews" || prog.Description != "Cleans" {
+		!slices.Equal(hook.With, []string{w.ID}) || prog.Description != "Cleans" {
 		t.Fatalf("%+v\n%+v\n%+v", w, hook, prog)
-	}
-	if got, err := templates.StreamOf(list, hook); err != nil || got.ID != w.ID {
-		t.Fatal(got.ID, err)
 	}
 	if err := CheckTemplates(dir); err != nil {
 		t.Fatal(err)

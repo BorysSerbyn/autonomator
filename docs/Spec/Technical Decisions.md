@@ -301,6 +301,8 @@ A program, hook or stream shared as a template is a folder: its description file
 - **Prebuilt binaries per OS and architecture**: a build matrix and binaries in git nobody can review, trusted by a checksum of something no one read; on macOS, unsigned downloads carry quarantine, and a binary built here doesn't
 - **Building on first run**: the trusted checksum would be of something that doesn't exist yet, and a missing toolchain would surface as a failed run, not at install
 - **Listing a hook's stream template as an entry of its own**: Claude offered the two as separate choices, and a stream alone does nothing; the hook's entry carries it (`withStream`), and the stream stays installable by its ID
+
+Since replaced, for how a template says what it brings, by "a template brings templates, in one list": `withStream` and `withApps` are one `with`.
 - **A hook template naming its stream's template ID**: the hook's file already names its stream; the template of that name is found, and the templates' check makes sure there's exactly one
 - **Parameters as settings (`hooks.<name>.params.<param>`)**: no program, hook or stream reads settings for its arguments, and a setting changing them would change what was trusted without a review
 
@@ -1691,7 +1693,7 @@ Trusting something also trusts each untrusted stream or app it reaches, wherever
 ### Rejected
 - **Asking for each app's trust separately**: what the routine runs is reviewed in one place, and a hook trusted and on would still fail until a second review
 
-Since replaced, for where the review marks what it trusts too, by "a view's dependencies are one list of rows, and each thing answers for itself": `trustedToo` is on the row in the routine's `dependencies` (every routine view has it, not only the review), and an app's row there carries its scripts' checksums in the review.
+Since replaced, for how the review is made, by "one trust review, over any installation". Since replaced, for where the review marks what it trusts too, by "a view's dependencies are one list of rows, and each thing answers for itself": `trustedToo` is on the row in the routine's `dependencies` (every routine view has it, not only the review), and an app's row there carries its scripts' checksums in the review.
 
 ## Decision: a dependency is the thing itself, and the lists form a graph
 A dependency is the thing depended on: an app (`ExternalApp`), a permission, a sign-in, a stream or a plugin (`Plugin`, a server by its name). It isn't a link to one: an app only some of a plugin's tools need is listed by the routine that allows one of them, not by a plugin that knows the routine's tools. A dependent has one list, `Dependencies`, with two columns: the dependency and `Off`, whether it's needed turned off. That column is all a dependent adds; only an app can be off: only what resolves itself can be off, and the walk refuses it once for anything else, rather than every other dependency answering that turned off isn't supported. An app answers both directions itself: on, it's installed, trusted and opened; off, resolving it is the hold (`App.hold`, quit now, reopened after), which stays its own concept.
@@ -1885,3 +1887,39 @@ A plugin names a plugin it uses in the same list, `pluginapi.Server(name)`; one 
 - **The dependents index kept on the app once built**: an app that outlives a change to what's installed (the scheduler's between passes, a test's) read it stale; listings build it once instead
 - **One `Stream` type holding its parsed file**: a dependency is a comparable key of the walk and of the dependents index, and a routine names a stream that may not load; the stream stays a name, its installation a separate value, as an app's is
 - **The config entry's permissions added to a preset's**: replacing the preset's server and keeping its apps would join two servers' needs; the entry replaces the list as it replaces the server
+
+Since replaced, for a config entry that overrides a built-in server, by "one description per thing": the entry's permissions are added to the preset's list, so the preset's apps stay.
+
+## Decision: one description per thing
+A routine was described twice, its view and its run-status entry, the view copying the entry's last run, health, summary, running, gaps and catch-up, a remote's view copying them again from its status, and each phrasing "what's wrong" its own way: the view joined its problems without its trust, the entry joined them with its trust and split its stream's off into a second string, which run status joined back ("its stream " + …). Now the run-status entry (`runstatus.Routine`) is the routine's standing, made by its trigger from its readiness, and the view embeds it: the same `problems`, each a value (`text`, `fix`, `untrusted` for its own trust, `stream` for one about the stream it listens to, which run status gives one reason per stream), merged with what run status keeps (last run, gaps, catch-up, the health reset) by one function (`Routine.After`), which the scheduler's sync uses too. A remote's row takes its entry from the remote's status in one assignment.
+
+The same goes for the other things described more than once:
+- A run is one head (`runstatus.Run`: ID, routine, origin, occurrence, session, backend, folder, times, outcome, reason) that a history record, a listing's row and run status's last run embed; a listing's row adds what it counts.
+- A sign-in is its view (`SignInView`: signed in, the problem that keeps that from being told, the plugin an account is of, its fix, what needs it), which `auth status` lists; whether it's signed in has one rule (`signin.Set.State`), which its unmet problem reads too; a plugin's sign-in is built by the sign-ins (`signin.OfPlugins`), not a switch in the engine.
+- A plugin's account says which plugin it's an account of on its own entry (`plugins.Plugin.AccountOf`), not a side map.
+- A tool is one shape (`mcp.Tool`, made from an MCP tool by `mcp.ToolOf`): `mcp tools` lists it, a plugin's trial keeps it, a routine's checked allowlist carries it with its server; `readOnly` is absent when the tool declares no annotation, and `Reads()` says whether it runs in a dry run.
+- "What's wrong" is one value (`runstatus.Problem`): a doctor finding embeds it with its area and subject; a remote's findings are findings, its own doctor's decoded as they are; `routines check` returns routines' views, whose problems are those of run status (one that's only its own trust doesn't fail the check).
+- A remote is one view (`runstatus.Remote`: how it's reached, its version, state, since, problem, and what its status says), for `remotes list`, `remotes check` and run status's remotes alike, and it says what's wrong with it and the fix (`Remote.Down`), which run status's reason and doctor read; the CLI qualifies a remote's rows from its cache (`RemoteCache`) as it is.
+- Turning a routine on is one value its trigger makes (`TurnOn`): the setup step, whether turning on resumes it, what resuming does and what's said after; the trust review holds it.
+- A config entry for a built-in server replaces the preset's server and adds its `permissions` to the preset's dependencies, so the preset's apps stay (an entry that drops the preset's apps would silently stop opening them).
+
+### Rejected
+- **The view built from run status alone**: run status is the scheduler's last pass; a view built after a change (resumed, trusted) must say so at once, so the view makes the standing fresh and takes only what run status keeps
+- **A routine's own trust left out of its problems**: the entry and the view would again disagree on what's wrong; it's there, marked, so a check can tell it apart without a second field
+- **The stream's problems kept on a stream's own entry in run status**: every routine on the stream reads its stream's problem to know its own health; one value per problem, saying the stream it's about, is grouped once into the stream's reason
+
+## Decision: one trust review, over any installation
+Whether an installation is trusted was phrased in five places with three formats (a routine's, a stream's, an app's scripts'), a stream's view switched on the review itself and kept a load error in `untrusted`, an app's and a stream's "isn't installed, doesn't load, isn't trusted" were two copies, and `apps trust`, `streams trust` and `routines trust` were three flows, the routine's loading trust three times. Now `Review` (loaded once, its approval once) says why it isn't trusted in one phrasing (`not trusted yet`, `changed since you trusted it (…)`); said of the thing itself it adds the command, said as a dependency it's "isn't trusted (…)". Whether a thing is installed or loads is its store's answer (`App.loaded`, with the store's install fix: a shipped template, else `add --from`). A stream's view has `problem` and `fix` for those, as an app's has; an app's view always shows its scripts' checksums and changes. `ReviewTrust` takes any installation: it reviews it and what it depends on that isn't trusted, reading trust once, and holds the turn-on value; one CLI flow (`trustFlow`) asks and trusts for all three commands, each giving its own view and description. Readiness is problems only: a broken config is its one problem, and its own trust is kept apart (`self`) from its other problems so setup and checks can leave it to turning on.
+
+### Rejected
+- **A trust view per kind** (an app's review view with checksums): the view of the thing already has what the review shows
+
+## Decision: a template brings templates, in one list
+A template's dependencies were two fields (`stream`, `apps`) with two side maps in the engine (`withStream`, `comesWithHook`) and two outputs (`withStream`, `withApps`). Now a template says what it brings as kind and name when its store reads it, resolved against the catalogue into one `with` list of template IDs; `templates list` gives each brought template's own row in `with`. What differs between a brought stream and a brought app is the brought template's store's answer (`Form.Required`): a required one (a stream) is one choice with what brings it, not listed on its own, its parameters merged while it isn't installed, a missing or ambiguous template an error, and it gates the platforms; an optional one (an app) is listed on its own too and brought only where it runs. The template file keys don't change.
+
+### Rejected
+- **Template IDs in the template's own files**: the routine's file already names its stream, and a program's its apps
+
+## Decision: a stream stays two types
+Retried with the dependency keyed by name and the parsed file behind a pointer: the walk and the dependents index key on the dependency, a pointer differs per load, and a routine names a stream that may not load. The reason under "a view's dependencies are one list of rows" holds.
+

@@ -38,7 +38,24 @@ func newTrustCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return trustRunnable(cmd, a, x, yes, check, resume)
+			r, err := a.ReviewTrust(x)
+			if err != nil {
+				return err
+			}
+			reviewed := x.ReviewView(a, r)
+			view := func() any {
+				v := x.ReviewView(a, r)
+				v.CheckedTools, v.ToolsError, v.Warnings = reviewed.CheckedTools, reviewed.ToolsError, reviewed.Warnings
+				v.Resumed = resume && r.TurnOn.Resumes && v.Enabled
+				return v
+			}
+			return trustFlow(cmd, a, x, trusting{yes: yes, check: check, resume: resume, what: " to run for real with this", view: view,
+				describe: func() {
+					a.InspectTrust(cmd.Context(), x, &reviewed)
+					if !wantsJSON(cmd) {
+						showTrust(cmd, reviewed)
+					}
+				}})
 		}),
 	}
 	cmd.Flags().BoolVar(&yes, "yes", false, "don't ask (after reviewing what it can reach)")
@@ -51,48 +68,55 @@ func newTrustCmd() *cobra.Command {
 	return notATool(cmd, "trusting a routine is my decision, after reviewing what it can reach")
 }
 
-func trustRunnable(cmd *cobra.Command, a *engine.App, x *engine.Routine, yes, check, resume bool) error {
+type trusting struct {
+	yes, check, resume bool
+	what               string
+	view               func() any
+	describe           func()
+}
+
+func trustFlow(cmd *cobra.Command, a *engine.App, x engine.Installation, t trusting) error {
 	r, err := a.ReviewTrust(x)
 	if err != nil {
 		return err
 	}
-	name, out := x.Name(), &r.Out
-	resuming := resume && r.CanResume
-	also := len(r.Also()) > 0
-	question := "Trust " + name + " to run for real with this"
-	if also {
-		question = "Trust " + name + " and its " + strings.Join(r.Also(), " and its ") + " to run for real with this"
+	name := x.Name()
+	resuming := t.resume && r.TurnOn.Resumes
+	question := "Trust " + name + t.what
+	if len(r.Also) > 0 {
+		question = "Trust " + name + " and its " + strings.Join(r.Also, " and its ") + t.what
 	}
 	if resuming {
-		question += ", and " + r.TurnOn
+		question += ", and " + r.TurnOn.Resume
 	}
+	already := name + " is already trusted as it is now."
 	switch {
-	case out.Trusted && !check && !resuming && !also:
-		return emit(cmd, *out, name+" is already trusted with what it can reach now.")
-	case out.Trusted && !check && !also:
+	case r.Trusted && !t.check && !resuming:
+		return emit(cmd, t.view(), already)
+	case r.Trusted && !t.check:
 		if !wantsJSON(cmd) {
-			fmt.Fprintln(cmd.OutOrStdout(), name+" is already trusted with what it can reach now.")
+			fmt.Fprintln(cmd.OutOrStdout(), already)
 		}
-		question = strings.Replace(capitalize(r.TurnOn), " it ", " "+name+" ", 1)
+		question = strings.Replace(capitalize(r.TurnOn.Resume), " it ", " "+name+" ", 1)
 	default:
-		showTrust(cmd, a, x, r)
-		if check {
+		t.describe()
+		if t.check {
 			note := "\nNothing trusted (--check only reviews)."
-			if out.Trusted {
-				note = "\nIt's trusted with what it can reach now."
+			if r.Trusted {
+				note = "\nIt's trusted as it is now."
 			}
-			return emit(cmd, *out, note)
+			return emit(cmd, t.view(), note)
 		}
 		question = "\n" + question
 	}
-	if err := confirmTrust(cmd, yes, question+"?"); err != nil {
+	if err := confirmTrust(cmd, t.yes, question+"?"); err != nil {
 		return err
 	}
 	done, err := a.ApplyTrust(x, r, resuming)
 	if err != nil {
 		return err
 	}
-	return emit(cmd, *out, done)
+	return emit(cmd, t.view(), done)
 }
 
 func confirmTrust(cmd *cobra.Command, yes bool, question string) error {
@@ -107,12 +131,7 @@ func confirmTrust(cmd *cobra.Command, yes bool, question string) error {
 	return nil
 }
 
-func showTrust(cmd *cobra.Command, a *engine.App, x *engine.Routine, r *engine.TrustReview) {
-	a.InspectTrust(cmd.Context(), x, r)
-	out := r.Out
-	if wantsJSON(cmd) {
-		return
-	}
+func showTrust(cmd *cobra.Command, out engine.RoutineView) {
 	describeSurface(cmd, out)
 	var held []engine.DependencyRow
 	var signIns []string
@@ -207,7 +226,7 @@ func describeSurface(cmd *cobra.Command, out engine.RoutineView) {
 	} else {
 		var writes, reads []string
 		for _, t := range out.CheckedTools {
-			if t.ReadOnly {
+			if t.Reads() {
 				reads = append(reads, t.Name)
 			} else {
 				writes = append(writes, t.Name+" ("+t.Server+")")

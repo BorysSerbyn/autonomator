@@ -1,11 +1,9 @@
 package engine
 
 import (
-	"errors"
 	"fmt"
 	"iter"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -32,6 +30,7 @@ func (x *stream) Settings() []settings.Setting {
 func (x *stream) Store() Store                   { return Streams }
 func (x *stream) secrets() []programs.Secret     { return x.parsed.Program.Secrets }
 func (x *stream) Dependencies(*App) Dependencies { return programDependencies(x.parsed.Program) }
+func (x *stream) turnOn(*App) (TurnOn, error)    { return TurnOn{}, nil }
 
 func (x *stream) approval(*App) (trust.Approval, error) {
 	sum, err := programs.Checksum(x.parsed.Program.Executable)
@@ -86,7 +85,8 @@ func (s *streamStore) Read(t *templates.Template, path, text string) error {
 	for _, e := range parsed.Events {
 		t.Events = append(t.Events, e.Type)
 	}
-	t.Apps, t.Executables = templates.AppNames(parsed.Program), []string{programs.ExecutableBeside(path, text)}
+	t.Executables = []string{programs.ExecutableBeside(path, text)}
+	t.Brings(Apps.Noun(), templates.AppNames(parsed.Program)...)
 	return nil
 }
 
@@ -112,13 +112,16 @@ type Stream struct{ name string }
 func (s Stream) Name() string  { return s.name }
 func (s Stream) Named() string { return "its stream " + s.name }
 
-func (s Stream) untrusted(a *App) (string, error) {
-	found, err := a.FindStream(s.name)
-	if err != nil {
-		return "", nil
+func (s Stream) untrusted(a *App) string {
+	x, p := a.loaded(Streams, s.name)
+	if p != nil {
+		return ""
 	}
-	return a.StreamUntrusted(found)
+	why, _ := a.notTrusted(x)
+	return why
 }
+
+func (Stream) called() string { return "stream" }
 
 func (Stream) replay(occurrence.Listening, string, time.Time) (iter.Seq[occurrence.Expected], bool) {
 	return nil, false
@@ -144,12 +147,12 @@ func (s Stream) View(a *App) StreamView { return s.view(a, a.dependents()) }
 
 func (s Stream) view(a *App, users dependents) StreamView {
 	v := StreamView{Name: s.name, Dependents: users.on(s)}
-	found, err := a.FindStream(s.name)
-	if err != nil {
-		v.Untrusted = err.Error()
+	x, p := a.loaded(Streams, s.name)
+	if p != nil {
+		v.Problem, v.Fix = "it "+p.What, p.Fix
 		return v
 	}
-	x := StreamInstallation(found)
+	found := x.(*stream).parsed
 	v.Path, v.Description, v.Mode, v.Program = found.Path, found.Description, found.Mode, programView(a, Streams, found.Program)
 	v.Dependencies, v.Hint = a.dependencyRows(x.Dependencies(a).walk(a), nil), StreamHint(found)
 	v.Held = heldIn(v.Dependencies)
@@ -157,15 +160,15 @@ func (s Stream) view(a *App, users dependents) StreamView {
 		v.Interval, v.Timeout = settings.DurationText(found.Interval), settings.DurationText(found.Timeout)
 	}
 	v.Enabled, _ = a.Enabled(x)
-	switch rv, err := a.Review(x); {
-	case err != nil:
-		v.Untrusted = err.Error()
-	case !rv.Known:
-		v.Untrusted = "not trusted yet"
-	case !rv.Trusted:
-		v.Untrusted, v.Changes = "changed since you trusted it: "+strings.Join(rv.Changes, "; "), rv.Changes
+	rv, err := a.Review(x)
+	v.Changes = rv.Changes
+	switch why, p := rv.state(x, err); {
+	case why != "":
+		v.Untrusted = why
+	case p != nil:
+		v.Problem, v.Fix = "it "+p.What, p.Fix
 	default:
-		v.Trusted, v.Changes = true, rv.Changes
+		v.Trusted = true
 	}
 	if st := a.StreamStates()[s.name]; st != nil {
 		v.LastPollAt, v.StartedAt, v.LastEventAt = st.LastPollAt, st.StartedAt, st.LastEventAt
@@ -187,7 +190,7 @@ func (s Stream) view(a *App, users dependents) StreamView {
 func (s Stream) describe(a *App, r *DependencyRow) {
 	v := s.view(a, dependents{})
 	v.Dependencies = nil
-	r.Called, r.Stream = "stream", &v
+	r.Stream = &v
 }
 
 func (Stream) outcome() runstatus.Outcome { return "" }
@@ -213,22 +216,12 @@ func (a *App) StreamViews(names []string) ([]StreamView, error) {
 func (a *App) StreamView(name string) StreamView { return Stream{name}.View(a) }
 
 func (s Stream) Unmet(a *App, _ bool) *problem.Problem {
-	found, err := a.FindStream(s.name)
-	var broken Broken
-	switch {
-	case err == nil:
-	case !Streams.Exists(a.Layout, s.name):
-		return &problem.Problem{What: "isn't installed", Fix: product.Command + " streams add " + s.name + " --from <folder>/" + streams.DescriptionFile}
-	case errors.As(err, &broken):
-		return &problem.Problem{What: fmt.Sprintf("doesn't load: %v", broken.Err)}
-	default:
-		return &problem.Problem{What: err.Error()}
+	x, p := a.loaded(Streams, s.name)
+	if p != nil {
+		return p
 	}
-	switch why, err := a.StreamUntrusted(found); {
-	case err != nil:
-		return &problem.Problem{What: err.Error()}
-	case why != "":
-		return &problem.Problem{What: "isn't trusted (" + why + ")"}
+	if _, p := a.notTrusted(x); p != nil {
+		return p
 	}
 	if why := s.paused(a); why != "" {
 		return &problem.Problem{What: "is paused", Fix: product.Command + " streams resume " + s.name}
@@ -314,11 +307,6 @@ func (a *App) FindStream(name string) (streams.Stream, error) {
 		return streams.Stream{}, err
 	}
 	return x.(*stream).parsed, nil
-}
-
-func (a *App) StreamUntrusted(parsed streams.Stream) (string, error) {
-	why, _, err := a.untrusted(StreamInstallation(parsed), "changed since you trusted it: %s")
-	return why, err
 }
 
 func (a *App) TrustWith(approvals map[string]trust.Approval) error {

@@ -22,11 +22,20 @@
         "subject": {
           "type": "string"
         },
-        "problem": {
-          "type": "string"
+        "text": {
+          "type": "string",
+          "description": "Text says what's wrong, as a sentence would; Fix the command or step\nthat fixes it, when there is one."
         },
         "fix": {
           "type": "string"
+        },
+        "untrusted": {
+          "type": "boolean",
+          "description": "Untrusted is true for its own trust: it isn't trusted (yet, or since it\nchanged), which turning it on fixes."
+        },
+        "stream": {
+          "type": "string",
+          "description": "Stream is the stream it's about, when it's the stream a routine listens\nto that has it (Text then says it of the stream): every routine on\nthat stream has it, so run status gives it one reason, about the\nstream."
         },
         "warning": {
           "type": "boolean",
@@ -38,9 +47,9 @@
       "required": [
         "area",
         "subject",
-        "problem"
+        "text"
       ],
-      "description": "Finding is one problem doctor found, with what fixes it."
+      "description": "Finding is one problem doctor found, with what fixes it: the problem, and what it's about."
     }
   },
   "properties": {

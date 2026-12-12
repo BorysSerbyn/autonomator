@@ -2,13 +2,31 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "auth-status.schema.json",
   "$defs": {
-    "AuthStatus": {
+    "DependentRow": {
       "properties": {
-        "server": {
+        "name": {
+          "type": "string"
+        },
+        "off": {
+          "type": "boolean",
+          "description": "Off is true when it holds this closed while it runs, rather than needing\nit running."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "description": "DependentRow is one routine or stream that depends on a thing, and whether it holds it off."
+    },
+    "SignInView": {
+      "properties": {
+        "name": {
           "type": "string"
         },
         "signedIn": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "SignedIn is false while it still needs signing in."
         },
         "problem": {
           "type": "string",
@@ -17,19 +35,31 @@
         "accountOf": {
           "type": "string",
           "description": "AccountOf is, for an account, the plugin it's an account of."
+        },
+        "fix": {
+          "type": "string",
+          "description": "Fix is the command that signs in."
+        },
+        "dependents": {
+          "items": {
+            "$ref": "#/$defs/DependentRow"
+          },
+          "type": "array",
+          "description": "Dependents are the routines and streams that need it."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
-        "server",
-        "signedIn"
+        "name",
+        "signedIn",
+        "fix"
       ],
-      "description": "AuthStatus is one row of `auth status --json`."
+      "description": "SignInView is a sign-in (one row of `auth status --json`): whether it's signed in, the command that signs in, and what needs it."
     }
   },
   "items": {
-    "$ref": "#/$defs/AuthStatus"
+    "$ref": "#/$defs/SignInView"
   },
   "type": "array",
   "title": "autono auth status --json"

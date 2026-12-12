@@ -95,7 +95,7 @@ func TestTemplatesInstallFolders(t *testing.T) {
 	for _, r := range cliJSON[[]engine.TemplateInfo](t, cfg, "templates", "list") {
 		rows[r.ID] = r
 	}
-	if h := rows["github/pr-review-requested"]; len(rows) != 2 || h.WithStream == nil || h.WithStream.ID != "github/gh-reviews" || h.Params[0].Name != "login" {
+	if h := rows["github/pr-review-requested"]; len(rows) != 2 || len(h.With) != 1 || h.With[0].ID != "github/gh-reviews" || h.Params[0].Name != "login" {
 		t.Fatalf("listed %+v", rows)
 	}
 	cliFails(t, cfg, "login", "templates", "install", "github/pr-review-requested")

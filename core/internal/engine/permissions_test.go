@@ -183,8 +183,8 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 		t.Fatalf("the hook's problem: %+v", probs)
 	}
 	setups := statusOf(t, a, time.Now())
-	if setups["on-key"].Stream != "keys" || !strings.HasPrefix(setups["on-key"].StreamProblem, "keys needs the Input Monitoring permission") ||
-		setups["on-key"].Problem != "" {
+	if ps := setups["on-key"].Problems; setups["on-key"].Stream != "keys" || len(ps) != 1 || ps[0].Stream != "keys" ||
+		!strings.HasPrefix(ps[0].Text, "keys needs the Input Monitoring permission") {
 		t.Fatalf("run status: %+v", setups["on-key"])
 	}
 
@@ -206,7 +206,7 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	if !slices.Equal(reasons, []string{"on-key failed", failing + " (on-key and say-hi listen to it)"}) || s.Reasons[1].Stream != "keys" || s.Reasons[1].Routine != "" {
 		t.Fatalf("failing: %q", reasons)
 	}
-	if probs := a.Assess(x).All(); len(probs) != 1 || probs[0].Text() != "its stream "+failing || !x.aboutStream(probs[0]) {
+	if probs := a.Assess(x).Problems; len(probs) != 1 || probs[0].Text() != "its stream "+failing || x.problemOf(probs[0]).Stream == "" {
 		t.Fatalf("the hook's problems: %+v", probs)
 	}
 

@@ -3,6 +3,7 @@ package engine
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -88,8 +89,14 @@ func statusProblems(t testing.TB, a *App) map[string]string {
 	t.Helper()
 	out := map[string]string{}
 	for _, r := range statusFile(t, a, time.Now()).Routines {
-		if r.Problem != "" {
-			out[r.Name] = r.Problem
+		var own []string
+		for _, p := range r.Problems {
+			if p.Stream == "" {
+				own = append(own, p.Text)
+			}
+		}
+		if len(own) > 0 {
+			out[r.Name] = strings.Join(own, "; ")
 		}
 	}
 	return out
