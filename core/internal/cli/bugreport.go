@@ -25,7 +25,7 @@ func newLogsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "logs <routine>",
 		Annotations: readOnly(),
-		Short:       "Export a routine's or hook's recent logs as a zip: its runs, its file and the app's log lines about them, with secrets redacted",
+		Short:       "Export a routine's recent logs as a zip: its runs, its file and the app's log lines about them, with secrets redacted",
 		Long: "Writes a zip of its latest runs (each as `runs show` prints it, and its record), its file, and " +
 			"the scheduler's and frontends' log lines from those runs or naming it. What looks like a token, key or password " +
 			"is replaced with [redacted] and the home folder is written ~, but the runs' text and tool results are kept: " +
@@ -55,7 +55,7 @@ func newLogsCmd() *cobra.Command {
 	cmd.Flags().StringVar(&out, "out", "", "write the zip here (default: the app's reports folder, kept a week)")
 	hideFromMCP(cmd, "out")
 	jsonFlag(cmd.Flags(), engine.LogsOutput{})
-	return forwarded(cmd)
+	return annotate(served(forwarded(cmd), false), annFileOut, "out")
 }
 
 func remoteLogs(cmd *cobra.Command, a *engine.App, args []string, out string) (*engine.LogsOutput, error) {
@@ -76,7 +76,7 @@ func newReportCmd() *cobra.Command {
 	var includeLogs, dryRun bool
 	cmd := &cobra.Command{
 		Use:   "report <routine>",
-		Short: "Report a bug in a routine or hook: opens a new issue on the app's GitHub repository, filled in, to file from your own account",
+		Short: "Report a bug in a routine: opens a new issue on the app's GitHub repository, filled in, to file from your own account",
 		Long: "Fills in a new issue (the title, what happened, the app's version and OS, its latest runs) and " +
 			"opens it in the browser: you read it and submit it from your GitHub account. With --include-logs, its " +
 			"logs (as `routines logs` exports them) are saved too and shown in the file manager: drag the zip onto " +

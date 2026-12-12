@@ -6,7 +6,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
+	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 )
 
 type Readiness struct {
@@ -65,7 +65,7 @@ func (rd Readiness) All() []problem.Problem {
 	return all
 }
 
-func (a *App) Assess(x *Hook) Readiness {
+func (a *App) Assess(x *Routine) Readiness {
 	rd := Readiness{trustCommand: TrustCommand(x)}
 	rd.all, rd.action = x.walk(a)
 	rd.untrusted = untrustedIn(a, rd.all)
@@ -83,13 +83,13 @@ func (a *App) Assess(x *Hook) Readiness {
 	rd.blocked = slices.ContainsFunc(stopping, blocking)
 	rd.Problems = slices.Concat(stopping, failing)
 	if x.action.undeclaredOutcome() {
-		rd.Warnings = append(rd.Warnings, routines.ErrNoOutcome.Error()+
+		rd.Warnings = append(rd.Warnings, prompts.ErrNoOutcome.Error()+
 			"; until it does, it can report only done or failed, told nothing of what done means")
 	}
 	return rd
 }
 
-func (rd *Readiness) Check(ctx context.Context, a *App, x *Hook) {
+func (rd *Readiness) Check(ctx context.Context, a *App, x *Routine) {
 	if rd.ConfigErr == nil {
 		x.action.check(ctx, a, rd)
 	}

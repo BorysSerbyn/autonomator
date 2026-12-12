@@ -50,14 +50,14 @@ events:
   review.requested: A review is requested of me
 `)
 	writeTemplateFile(t, filepath.Join(dir, "github", "pr-review-requested", templates.ManifestFile), "description: Notifies me of a review request\n")
-	writeTemplateFile(t, filepath.Join(dir, "github", "pr-review-requested", "hook.yaml"), `executable: ./gh
+	writeTemplateFile(t, filepath.Join(dir, "github", "pr-review-requested", "routine.yaml"), `executable: ./gh
 writes: false
 args: [notify]
 on: {stream: gh-reviews, type: review.requested}
 `)
 	writeTemplateExe(t, filepath.Join(dir, "github", "pr-review-requested", "gh"), "#!/bin/sh\ntrue\n")
 	writeTemplateFile(t, filepath.Join(dir, "personal", "cleaner", templates.ManifestFile), "platforms: [macos, linux]\n")
-	writeTemplateFile(t, filepath.Join(dir, "personal", "cleaner", "program.yaml"), "description: Cleans\nexecutable: ./clean\nwrites: true\n")
+	writeTemplateFile(t, filepath.Join(dir, "personal", "cleaner", "routine.yaml"), "description: Cleans\nexecutable: ./clean\nwrites: true\n")
 	writeTemplateExe(t, filepath.Join(dir, "personal", "cleaner", "clean"), "#!/bin/sh\ntrue\n")
 	writeTemplateFile(t, filepath.Join(dir, "personal", "digest.prompt"), "---\ndescription: d\nautonomator.outcome: {done: It did it., nothingToDo: []}\n---\n{{> memories}} {{today}}")
 	return dir
@@ -73,7 +73,7 @@ func TestFolderTemplatesAreReadByTheirStores(t *testing.T) {
 	for _, x := range list {
 		got = append(got, x.ID+":"+x.Kind)
 	}
-	if s := strings.Join(got, " "); s != "github/gh-reviews:stream github/pr-review-requested:hook personal/cleaner:program personal/digest:routine" {
+	if s := strings.Join(got, " "); s != "github/gh-reviews:stream github/pr-review-requested:routine personal/cleaner:routine personal/digest:routine" {
 		t.Fatalf("listed %s", s)
 	}
 	w, hook, prog := list[0], list[1], list[2]
@@ -118,10 +118,10 @@ func TestTemplateFoldersAreChecked(t *testing.T) {
 		want string
 	}{
 		"hook on a stream no template is": {func(dir string) {
-			writeTemplateFile(t, filepath.Join(dir, "github", "pr-review-requested", "hook.yaml"), "executable: ./gh\nwrites: false\non: {stream: nope, type: x}\n")
+			writeTemplateFile(t, filepath.Join(dir, "github", "pr-review-requested", "routine.yaml"), "executable: ./gh\nwrites: false\non: {stream: nope, type: x}\n")
 		}, "no template is that stream"},
 		"undeclared placeholder": {func(dir string) {
-			writeTemplateFile(t, filepath.Join(dir, "personal", "cleaner", "program.yaml"), "executable: ./clean\nwrites: true\nargs: [\"{{who}}\"]\n")
+			writeTemplateFile(t, filepath.Join(dir, "personal", "cleaner", "routine.yaml"), "executable: ./clean\nwrites: true\nargs: [\"{{who}}\"]\n")
 		}, "{{who}}"},
 		"build outside": {func(dir string) {
 			writeTemplateFile(t, filepath.Join(dir, "github", "gh-reviews", templates.ManifestFile), "params: [{name: login, type: string}]\nbuild: {command: [cp, gh.sh, \"{{output}}\"], dir: ../../..}\n")

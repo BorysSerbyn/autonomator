@@ -11,6 +11,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
+	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
@@ -46,9 +47,13 @@ func runningScript(a *App, dir string) error {
 		return err
 	}
 	to := processLine.ReplaceAll(raw, []byte("running: ./"+script))
-	return a.rewrite(externalAppStore, filepath.Base(dir), desc, to, func(now trust.Approval) trust.Approval {
-		was := describedBy(raw)(now)
-		was.ExternalApp.Running = ""
-		return was
+	sum, err := programs.Checksum(path)
+	if err != nil {
+		return err
+	}
+	return a.rewrite(filepath.Base(dir), desc, raw, to, func(ap *trust.Approval) {
+		if ap.ExternalApp != nil && ap.ExternalApp.Running == "" {
+			ap.ExternalApp.Running = sum
+		}
 	})
 }

@@ -183,12 +183,12 @@ func assess(s *Status, now time.Time) (Health, []Reason) {
 	}
 	sort.Strings(failing)
 	for _, w := range failing {
-		hooks, verb := listeners[w], "listens"
-		if len(hooks) > 1 {
+		listening, verb := listeners[w], "listens"
+		if len(listening) > 1 {
 			verb = "listen"
 		}
 		reasons = append(reasons, Reason{Stream: w,
-			Text: fmt.Sprintf("%s (%s %s to it)", streamProblems[w], andList(hooks), verb)})
+			Text: fmt.Sprintf("%s (%s %s to it)", streamProblems[w], andList(listening), verb)})
 		wrong++
 	}
 	for _, r := range s.Remotes {

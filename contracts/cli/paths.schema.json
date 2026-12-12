@@ -9,15 +9,8 @@
       "type": "string"
     },
     "routines": {
-      "type": "string"
-    },
-    "programs": {
       "type": "string",
-      "description": "Programs is the programs folder: the app's copies of the programs added."
-    },
-    "hooks": {
-      "type": "string",
-      "description": "Hooks and Streams are the hooks' and streams' folders: the app's\ncopies of those added."
+      "description": "Routines and Streams are the routines' and streams' folders: a folder\nfor each, the app's copy of what was added."
     },
     "streams": {
       "type": "string"

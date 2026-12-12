@@ -4,8 +4,6 @@ import (
 	"path/filepath"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
-	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
@@ -24,13 +22,7 @@ func (l Layout) in(elem ...string) string {
 
 func (l Layout) Routines() string { return routines.Dir(l.Data()) }
 
-func (l Layout) Programs() string { return programs.Dir(l.Data()) }
-
-func (l Layout) ProgramData(program string) string { return l.in("program-data", program) }
-
-func (l Layout) Hooks() string { return hooks.Dir(l.Data()) }
-
-func (l Layout) HookData(hook string) string { return l.in("hook-data", hook) }
+func (l Layout) RoutineData(routine string) string { return l.in("routine-data", routine) }
 
 func (l Layout) Streams() string { return streams.Dir(l.Data()) }
 

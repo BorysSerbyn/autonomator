@@ -8,12 +8,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
+	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 type Finding struct {
-	Area       string `json:"area" jsonschema:"enum=scheduler,enum=remote,enum=secrets,enum=usage,enum=notifications,enum=routine,enum=hook,enum=app,enum=run,enum=data" desc:"Area is what it's about: scheduler, remote, secrets, usage, notifications, routine, hook, app (an external app), run or data (the data folder)."`
+	Area       string `json:"area" jsonschema:"enum=scheduler,enum=remote,enum=secrets,enum=usage,enum=notifications,enum=routine,enum=app,enum=run,enum=data" desc:"Area is what it's about: scheduler, remote, secrets, usage, notifications, routine, app (an external app), run or data (the data folder)."`
 	Subject    string `json:"subject"`
 	Problem    string `json:"problem"`
 	Fix        string `json:"fix,omitempty"`
@@ -106,11 +106,11 @@ func (a *App) Diagnose(ctx context.Context, now time.Time, local bool) (out Doct
 		rd.Check(ctx, a, x)
 		name := x.Name()
 		for _, p := range rd.All() {
-			addProblem(x.Noun(), name, p)
+			addProblem("routine", name, p)
 		}
 		for _, w := range rd.Warnings {
-			out.Findings = append(out.Findings, Finding{Area: x.Noun(), Subject: name, Problem: w, Warning: true,
-				Fix: "add " + routines.Namespace + ".outcome to its prompt (`" + product.Command + " guide routines`), then `" +
+			out.Findings = append(out.Findings, Finding{Area: "routine", Subject: name, Problem: w, Warning: true,
+				Fix: "add " + prompts.Namespace + ".outcome to its prompt (`" + product.Command + " guide routines`), then `" +
 					product.Command + " routines update " + name + " --from <file>`"})
 		}
 		if rd.ConfigErr == nil {

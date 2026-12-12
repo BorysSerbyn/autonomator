@@ -51,7 +51,7 @@ type Request struct {
 
 type Write struct {
 	Tool   string         `json:"tool" desc:"Tool is the routine's name for it (server/tool when it names the server)."`
-	Server string         `json:"server,omitempty" desc:"Server is the server offering it (absent in records from before\nthey said)."`
+	Server string         `json:"server,omitempty" desc:"Server is the server offering it."`
 	Args   map[string]any `json:"args"`
 	Error  string         `json:"error,omitempty" desc:"Error is the tool's error, when the call failed."`
 }
@@ -59,7 +59,7 @@ type Write struct {
 type Result struct {
 	Text         string  `json:"text"`
 	Writes       []Write `json:"writes"`
-	Calls        []Call  `json:"calls,omitempty" desc:"Calls are every tool call, in order (absent in records from before\nthey were kept)."`
+	Calls        []Call  `json:"calls,omitempty" desc:"Calls are every tool call, in order."`
 	DryRun       bool    `json:"dryRun"`
 	Backend      string  `json:"backend"`
 	SessionID    string  `json:"-"`

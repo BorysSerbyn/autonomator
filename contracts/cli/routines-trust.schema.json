@@ -39,7 +39,7 @@
         "name",
         "command"
       ],
-      "description": "Action is something that can be done to a routine, hook or stream now, with the command that does it."
+      "description": "Action is something that can be done to a routine or stream now, with the command that does it."
     },
     "Actions": {
       "items": {
@@ -111,7 +111,7 @@
             "type": "string"
           },
           "type": "array",
-          "description": "By is what declares it for what depends on it, each named as a sentence\nwould name it (\"its plugin imcp\", \"its stream mail-watch\", \"its program\")."
+          "description": "By is what declares it for what depends on it, each named as a sentence\nwould name it (\"its plugin imcp\", \"its stream mail-watch\", or \"it\" for its own)."
         },
         "trustedToo": {
           "type": "boolean",
@@ -122,14 +122,14 @@
             "type": "string"
           },
           "type": "array",
-          "description": "NeededBy are the routines, hooks and streams that need it running, in apps list and show; it can't be deleted while one does."
+          "description": "NeededBy are the routines and streams that need it running, in apps list and show; it can't be deleted while one does."
         },
         "heldBy": {
           "items": {
             "type": "string"
           },
           "type": "array",
-          "description": "HeldBy are the runs holding it closed now, by routine or hook: it isn't opened until they're done."
+          "description": "HeldBy are the runs holding it closed now, by routine: it isn't opened until they're done."
         },
         "reopenFailed": {
           "type": "string",
@@ -202,7 +202,7 @@
         },
         "label": {
           "type": "string",
-          "description": "Label is what its type means, as its stream declares it (\"End key\npressed\"): set by the app from the stream, never written in a hook's\nfile. Absent when it has no type, or its stream declares none."
+          "description": "Label is what its type means, as its stream declares it (\"End key\npressed\"): set by the app from the stream, never written in a routine's\nfile. Absent when it has no type, or its stream declares none."
         }
       },
       "additionalProperties": false,
@@ -210,7 +210,7 @@
       "required": [
         "stream"
       ],
-      "description": "On is what a hook listens for: a stream's events, of one type or (no type) every type."
+      "description": "On is what a routine on events listens for: a stream's events, of one type or (no type) every type."
     },
     "PermissionView": {
       "properties": {
@@ -237,7 +237,7 @@
             "type": "string"
           },
           "type": "array",
-          "description": "By is what declares it for what needs it, each named as a sentence would name it\n(\"its plugin cal\", \"its stream keys\", \"its program\"); absent in\npermissions list."
+          "description": "By is what declares it for what needs it, each named as a sentence would name it\n(\"its plugin cal\", \"its stream keys\", or \"it\" for its own); absent in\npermissions list."
         },
         "where": {
           "type": "string",
@@ -255,7 +255,7 @@
             "type": "string"
           },
           "type": "array",
-          "description": "NeededBy are the routines, hooks and streams that need it, in\npermissions list."
+          "description": "NeededBy are the routines and streams that need it, in\npermissions list."
         }
       },
       "additionalProperties": false,
@@ -356,7 +356,7 @@
       "properties": {
         "occurrence": {
           "type": "string",
-          "description": "Occurrence identifies it: a routine's time (RFC 3339), a hook's event\n(\u003cstream\u003e:\u003cevent ID\u003e)."
+          "description": "Occurrence identifies it: its time (RFC 3339) on a schedule, its\nevent (\u003cstream\u003e:\u003cevent ID\u003e) on events."
         },
         "at": {
           "type": "string",
@@ -370,7 +370,7 @@
             "backfill",
             "event"
           ],
-          "description": "Origin is where it comes from: schedule, backfill, or (a hook's)\nevent."
+          "description": "Origin is where it comes from: schedule, backfill, or (on events)\nevent."
         },
         "outcome": {
           "type": "string",
@@ -398,13 +398,13 @@
         "at",
         "origin"
       ],
-      "description": "Gap is an occurrence of a routine or a hook whose runs stand alone that no run succeeded at and I didn't dismiss."
+      "description": "Gap is an occurrence of a routine whose runs stand alone that no run succeeded at and I didn't dismiss."
     },
     "RunStatusRun": {
       "properties": {
         "origin": {
           "type": "string",
-          "description": "Origin is what started the run: \"schedule\", \"manual\", \"backfill\" (a\nroutine's catch-up, as of its occurrence's time) or (a hook's) \"event\" (empty in records from before origins were\nrecorded)."
+          "description": "Origin is what started the run: \"schedule\", \"manual\", \"backfill\" (a\ncatch-up of one on a schedule, as of its occurrence's time) or\n\"event\" (one on events)."
         },
         "for": {
           "type": "string",
@@ -497,12 +497,12 @@
           "type": "string",
           "description": "Label is what it means, in words (\"End key pressed\")."
         },
-        "hooks": {
+        "routines": {
           "items": {
             "type": "string"
           },
           "type": "array",
-          "description": "Hooks are the hooks that act on it: those listening for its type, and\nthose listening for every type."
+          "description": "Routines are the routines that act on it: those listening for its type,\nand those listening for every type."
         }
       },
       "additionalProperties": false,
@@ -510,9 +510,9 @@
       "required": [
         "type",
         "label",
-        "hooks"
+        "routines"
       ],
-      "description": "StreamEvent is an event a stream declares, with the hooks that act on it."
+      "description": "StreamEvent is an event a stream declares, with the routines that act on it."
     },
     "StreamView": {
       "properties": {
@@ -568,7 +568,7 @@
         },
         "trustedToo": {
           "type": "boolean",
-          "description": "TrustedToo is true, in a hook's review, when trusting the hook trusts\nit too (it's in the hook's Also)."
+          "description": "TrustedToo is true, in a routine's review, when trusting the routine\ntrusts it too."
         },
         "untrusted": {
           "type": "string",
@@ -581,12 +581,12 @@
           "type": "array",
           "description": "Changes since it was last trusted."
         },
-        "hooks": {
+        "routines": {
           "items": {
             "type": "string"
           },
           "type": "array",
-          "description": "Hooks are the hooks that listen to it; it runs while one of them is\non (and it's trusted and not paused)."
+          "description": "Routines are the routines that listen to it; it runs while one of\nthem is on (and it's trusted and not paused)."
         },
         "lastPollAt": {
           "type": "string",
@@ -643,7 +643,7 @@
             "$ref": "#/$defs/StreamEvent"
           },
           "type": "array",
-          "description": "Events are the events it declares it prints, in its file's order,\neach with its label and the hooks that act on it. Absent when it\ndeclares none: it may print any type (Hint says so)."
+          "description": "Events are the events it declares it prints, in its file's order,\neach with its label and the routines that act on it. Absent when it\ndeclares none: it may print any type (Hint says so)."
         },
         "hint": {
           "type": "string",
@@ -656,9 +656,9 @@
         "name",
         "enabled",
         "trusted",
-        "hooks"
+        "routines"
       ],
-      "description": "StreamView is a stream: what it runs, its trust, the hooks listening, and how it last went."
+      "description": "StreamView is a stream: what it runs, its trust, the routines listening, and how it last went."
     }
   },
   "properties": {
@@ -676,17 +676,13 @@
         "incompatible"
       ]
     },
-    "kind": {
+    "called": {
       "type": "string",
-      "enum": [
-        "llm",
-        "program"
-      ],
-      "description": "Kind is program for a program (a routine or a hook); absent for an LLM one (llm). A hook has On."
+      "description": "Called is what its action is, in a word: prompt or program (for showing;\nwhat it can do is its actions)."
     },
     "path": {
       "type": "string",
-      "description": "Path is its file: an LLM routine's or hook's prompt, a program's\ndescription file (in the app's copy)."
+      "description": "Path is its file in the app's folder: its routine.prompt, or a\nprogram's routine.yaml."
     },
     "description": {
       "type": "string",
@@ -698,15 +694,15 @@
     },
     "on": {
       "$ref": "#/$defs/On",
-      "description": "On is what a hook acts on: a stream's events, of one type (or every\ntype), with the type's label as its stream declares it."
+      "description": "On is what it acts on when it runs on events: a stream's events, of one\ntype (or every type), with the type's label as its stream declares it.\nAbsent for one on a schedule (or by hand)."
     },
     "batch": {
       "type": "boolean",
-      "description": "Batch (an LLM hook's) gives one run every event that waited for it."
+      "description": "Batch (a prompt's on events) gives one run every event that waited for it."
     },
     "stream": {
       "$ref": "#/$defs/StreamView",
-      "description": "Stream is a hook's stream (show, and the trust review: trusting the\nhook trusts it too while it isn't trusted)."
+      "description": "Stream is the stream it listens to (show, and the trust review:\ntrusting the routine trusts it too while it isn't trusted)."
     },
     "servers": {
       "items": {
@@ -740,7 +736,7 @@
     },
     "schedule": {
       "type": "string",
-      "description": "Schedule is a routine's cron schedule; absent for one run only by hand."
+      "description": "Schedule is its cron schedule; absent for one on events or run only by hand."
     },
     "scheduleText": {
       "type": "string",
@@ -754,7 +750,7 @@
     },
     "rate": {
       "type": "integer",
-      "description": "Rate is how many runs a hook may start in any hour."
+      "description": "Rate is how many runs one on events may start in any hour."
     },
     "eachRun": {
       "type": "string",
@@ -804,7 +800,7 @@
     },
     "trusted": {
       "type": "boolean",
-      "description": "Trusted is whether it may run for real: what it can reach is what I\ntrusted, and so is each app or stream it depends on (in a trust\nreview, Also is empty); Untrusted says why not."
+      "description": "Trusted is whether it may run for real: what it can reach is what I\ntrusted, and so is each app or stream it depends on; Untrusted says\nwhy not."
     },
     "untrusted": {
       "type": "string"
@@ -822,12 +818,12 @@
     },
     "problem": {
       "type": "string",
-      "description": "Problem is why it can't run while it's on (a hook's stream missing,\nuntrusted or failing, its settings broken, ...); empty when it can."
+      "description": "Problem is why it can't run while it's on (its stream missing,\nuntrusted or failing, its settings broken, ...); empty when it can."
     },
     "next": {
       "type": "string",
       "format": "date-time",
-      "description": "Next is a routine's next scheduled run (absent when disabled or manual-only)."
+      "description": "Next is its next scheduled run (absent when disabled, manual-only or on events)."
     },
     "lastRun": {
       "$ref": "#/$defs/RunStatusRun",
@@ -852,7 +848,7 @@
     },
     "actions": {
       "$ref": "#/$defs/Actions",
-      "description": "Actions are what can be done to it now, each with its command: turn-on\nwhile turning it on has something to do (it, or what it depends on,\nisn't trusted, or it's off: a routine paused with a schedule), its\nreview first; pause or resume; run and dry-run on a schedule, fire\nand fire-dry-run on events; sign-in for a program's secrets;\ncatch-up and dismiss for gaps. A remote's are those its core takes\nfrom here."
+      "description": "Actions are what can be done to it now, each with its command: turn-on\nwhile turning it on has something to do (it, or what it depends on,\nisn't trusted, or it's off: a routine paused with a schedule), its\nreview first; pause or resume; run and dry-run (`run --detach`) on a\nschedule, fire and fire-dry-run (`run`, given --event-json) on events;\nsign-in for a program's secrets;\ncatch-up and dismiss for gaps. A remote's are those its core takes\nfrom here."
     },
     "program": {
       "$ref": "#/$defs/ProgramView",
@@ -895,13 +891,14 @@
         "type": "string"
       },
       "type": "array",
-      "description": "Warnings are what to weigh before trusting it (an LLM hook with write\ntools acts on outside event data), and what couldn't be worked out."
+      "description": "Warnings are what to weigh before trusting it (a prompt on events\nwith write tools acts on outside event data), and what couldn't be worked out."
     }
   },
   "additionalProperties": false,
   "type": "object",
   "required": [
     "name",
+    "called",
     "path",
     "servers",
     "tools",
@@ -913,5 +910,5 @@
     "trusted"
   ],
   "title": "autono routines trust --json",
-  "description": "HookView is a routine or a hook: its file, settings, trust, what it depends on, and how it last went; a trust review adds what trusting it approves."
+  "description": "RoutineView is a routine: its file, what sets it off, its settings, trust, what it depends on, and how it last went; a trust review adds what trusting it approves."
 }

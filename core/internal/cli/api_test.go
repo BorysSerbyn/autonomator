@@ -81,9 +81,7 @@ func TestAPISignIn(t *testing.T) {
 	down := "http://" + l.Addr().String() + "/v1"
 	_ = l.Close()
 	enginetest.Set(t, cfg, api.URLSetting, down)
-	routines := enginetest.Load(t, cfg).Layout.Routines()
-	_ = os.MkdirAll(routines, 0o700)
-	_ = os.WriteFile(filepath.Join(routines, "local.prompt"), []byte("---\nmodel: openai/qwen3:8b\n---\nGo. {{> memories}}\n"), 0o600)
+	enginetest.WritePrompt(t, enginetest.Load(t, cfg).Layout.Routines(), "local", "---\nmodel: openai/qwen3:8b\n---\nGo. {{> memories}}\n")
 	cliFails(t, cfg, "it runs on qwen3:8b, but nothing answers at "+down, "doctor")
 }
 

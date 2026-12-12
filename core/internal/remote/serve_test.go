@@ -109,6 +109,8 @@ func mustJSON(t *testing.T, v any) string {
 	return string(b)
 }
 
+var served = []string{"status", "routines list", "routines show", "streams show", "run", "routines logs", "runs", "runs show"}
+
 func TestASession(t *testing.T) {
 	dir := t.TempDir()
 	status, notes := filepath.Join(dir, "run-status.json"), filepath.Join(dir, "notifications.json")
@@ -119,7 +121,7 @@ func TestASession(t *testing.T) {
 	var out string
 	st := runstatus.Status{SchemaVersion: runstatus.SchemaVersion, Health: runstatus.HealthError,
 		Remotes: []runstatus.Remote{{Name: "homelab", State: runstatus.RemoteUnreachable}}}
-	c := serve(t, &Server{RunStatus: status, Notifications: notes, Ping: 50 * time.Millisecond,
+	c := serve(t, &Server{RunStatus: status, Notifications: notes, Ping: 50 * time.Millisecond, Commands: served, FileCommands: []string{"routines logs"},
 		Run: func(_ context.Context, command string, args map[string]any, extra []string) (Ran, error) {
 			ran = append(ran, command+" "+mustJSON(t, args)+" "+strings.Join(extra, " "))
 			switch command {
@@ -147,7 +149,7 @@ func TestASession(t *testing.T) {
 		t.Fatalf("%+v", res)
 	}
 	c.ask(t, "streams show", map[string]any{"stream": "cal"})
-	c.ask(t, "routines fire", map[string]any{"routine": "h"})
+	c.ask(t, "run", map[string]any{"routine": "h"})
 	var got runstatus.Status
 	if err := json.Unmarshal(c.ask(t, "status", nil).Output, &got); err != nil || len(got.Remotes) != 0 || got.Health != runstatus.HealthNone {
 		t.Fatalf("another core's status answered: %+v %v", got, err)
@@ -158,7 +160,7 @@ func TestASession(t *testing.T) {
 	if _, err := os.Stat(filepath.Dir(out)); !os.IsNotExist(err) {
 		t.Fatalf("the export is still there: %v", err)
 	}
-	if want := `routines list null , streams show {"stream":"cal"} , routines fire {"routine":"h"} --detach, status null `; strings.Join(ran[:4], ", ") != want {
+	if want := `routines list null , streams show {"stream":"cal"} , run {"routine":"h"} , status null `; strings.Join(ran[:4], ", ") != want {
 		t.Fatalf("ran %q", strings.Join(ran[:4], ", "))
 	}
 
@@ -170,8 +172,8 @@ func TestASession(t *testing.T) {
 	}
 
 	if err := atomicfile.WriteJSON(notes, notifications.File{SchemaVersion: notifications.SchemaVersion, Notifications: []notifications.Notification{
-		{ID: "a", At: time.Now(), Kind: notifications.KindRun, Title: "t", Body: "b", Acknowledge: true},
-		{ID: "b", At: time.Now(), Kind: notifications.KindApp, Title: "u"},
+		{ID: "a", At: time.Now(), Source: notifications.SourceRun, Title: "t", Body: "b", Acknowledge: true},
+		{ID: "b", At: time.Now(), Source: notifications.SourceSystem, Title: "u"},
 	}}); err != nil {
 		t.Fatal(err)
 	}
@@ -208,14 +210,14 @@ func TestAReadOnlySessionShowsNoSecrets(t *testing.T) {
 		"runs":      {Stdout: []byte(`{"error": "secret failure"}`), Stderr: "Error: no such routine", ExitCode: 1},
 	}
 	ran := 0
-	c := serve(t, &Server{ReadOnly: true, Run: func(_ context.Context, command string, _ map[string]any, _ []string) (Ran, error) {
+	c := serve(t, &Server{ReadOnly: true, Commands: []string{"status", "runs", "runs show"}, Run: func(_ context.Context, command string, _ map[string]any, _ []string) (Ran, error) {
 		ran++
 		return answers[command], nil
 	}})
 	if !c.next(t, "hello").Hello.ReadOnly {
 		t.Fatal("not read-only")
 	}
-	for _, cmd := range []string{"run", "notifications list", "routines fire", WindowCommand} {
+	for _, cmd := range []string{"run", "notifications list", WindowCommand} {
 		if res := c.ask(t, cmd, nil); res.ExitCode == 0 || !strings.Contains(res.Error, "doesn't run") || ran != 0 {
 			t.Errorf("ran %q: %+v", cmd, res)
 		}
@@ -233,7 +235,7 @@ func TestAReadOnlySessionShowsNoSecrets(t *testing.T) {
 
 func TestDisconnectStopsTheCommand(t *testing.T) {
 	stopped := make(chan struct{})
-	c := serve(t, &Server{Run: func(ctx context.Context, _ string, _ map[string]any, _ []string) (Ran, error) {
+	c := serve(t, &Server{Commands: served, Run: func(ctx context.Context, _ string, _ map[string]any, _ []string) (Ran, error) {
 		<-ctx.Done()
 		close(stopped)
 		return Ran{}, ctx.Err()

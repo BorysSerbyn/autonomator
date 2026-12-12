@@ -16,8 +16,11 @@ func (h *host) Notify(n pluginapi.Notice) (string, error) {
 }
 
 func addRunNotification(files Layout, name, runID string, n pluginapi.Notice, now time.Time) (notifications.Notification, error) {
+	if err := notifications.Valid(n.Title, n.Body, n.URL, n.Acknowledge); err != nil {
+		return notifications.Notification{}, err
+	}
 	note, err := addNotification(files, notifications.Notification{
-		Kind: notifications.KindRun, Title: n.Title, Body: n.Body, URL: n.URL, Urgent: n.Urgent, Acknowledge: n.Acknowledge,
+		Source: notifications.SourceRun, Title: n.Title, Body: n.Body, URL: n.URL, Urgent: n.Urgent, Acknowledge: n.Acknowledge,
 		Routine: name, Run: runID,
 	}, now)
 	if err != nil || !note.Acknowledge {
@@ -39,7 +42,7 @@ func (a *App) Acknowledge(ids []string, all bool, now time.Time) ([]notification
 
 type ClickOutput struct {
 	Notification string `json:"notification"`
-	Action       string `json:"action" jsonschema:"enum=open-url,enum=show-run,enum=show-stream,enum=show-updates,enum=show-setup,enum=show-app" desc:"Action is what to show: open-url (the notification has a link: open\nURL with the system's default handler), show-run (it's about a routine\nor hook: its window, on its run if there's one), show-stream (about a\nstream: its window), show-updates (about an update: the\napp's updates, its window's Updates), show-setup (about setup having\nsteps left: its window's Setup) or show-app (about the app itself: the\napp)."`
+	Action       string `json:"action" jsonschema:"enum=open-url,enum=show-run,enum=show-stream,enum=show-updates,enum=show-setup,enum=show-app" desc:"Action is what to show: open-url (the notification has a link: open\nURL with the system's default handler), show-run (it's about a routine:\nits window, on its run if there's one), show-stream (about a\nstream: its window), show-updates (about an update: the\napp's updates, its window's Updates), show-setup (about setup having\nsteps left: its window's Setup) or show-app (about the app itself: the\napp)."`
 	URL          string `json:"url,omitempty" desc:"URL, for open-url: an http or https link."`
 	Routine      string `json:"routine,omitempty" desc:"Routine and Run, for show-run."`
 	Run          string `json:"run,omitempty"`

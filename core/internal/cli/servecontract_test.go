@@ -13,10 +13,10 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
+	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -74,12 +74,12 @@ func serveContract(t *testing.T) (args, outputs map[string]*jsonschema.Resolved)
 }
 
 func TestServeAnswersMatchContracts(t *testing.T) {
-	a, _ := enginetest.Fixture(t, nil, nil)
+	a := enginetest.Fixture(t, nil, nil)
 	src := "---\nautonomator.schedule: \"0 * * * *\"\nautonomator.each-run: stands-alone\n---\nhi"
-	must(t, os.WriteFile(filepath.Join(a.Layout.Routines(), "timesheet.prompt"), []byte(src), 0o600))
+	enginetest.WritePrompt(t, a.Layout.Routines(), "timesheet", src)
 	lastHoursGap(t, a, "timesheet")
 	enginetest.AddStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n", true)
-	enginetest.AddHook(t, a, "open-meet", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: cal, type: meeting.started}\n", "cat\n", true)
+	enginetest.AddRoutine(t, a, "open-meet", routines.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: cal, type: meeting.started}\n", "cat\n", true)
 	started := time.Now().Add(-time.Minute)
 	finished := started.Add(time.Second)
 	if err := history.Save(a.Layout.History(), history.Entry{Routine: "timesheet", Origin: occurrence.Manual, StartedAt: started, FinishedAt: &finished,

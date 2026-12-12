@@ -208,12 +208,9 @@ func (t cliTool) argv(configPath string, args map[string]any, extra ...string) (
 	return out, stdin, nil
 }
 
-var servedDryRun = map[string]string{"run": "dry-run"}
-
 func servedTool(c *cobra.Command) cliTool {
 	key := commandKey(c)
-	forced := servedDryRun[key]
-	return newTool(c, key, key, isReadOnly(c) || forced != "", forced, forced, false)
+	return newTool(c, key, key, isReadOnly(c), "", "", false)
 }
 
 func (t cliTool) command(ctx context.Context, exe string, env []string, configPath string, args map[string]any, extra ...string) (*exec.Cmd, error) {

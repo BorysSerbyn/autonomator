@@ -83,7 +83,7 @@
         "type": "string"
       },
       "type": "array",
-      "description": "By is what declares it for what depends on it, each named as a sentence\nwould name it (\"its plugin imcp\", \"its stream mail-watch\", \"its program\")."
+      "description": "By is what declares it for what depends on it, each named as a sentence\nwould name it (\"its plugin imcp\", \"its stream mail-watch\", or \"it\" for its own)."
     },
     "trustedToo": {
       "type": "boolean",
@@ -94,14 +94,14 @@
         "type": "string"
       },
       "type": "array",
-      "description": "NeededBy are the routines, hooks and streams that need it running, in apps list and show; it can't be deleted while one does."
+      "description": "NeededBy are the routines and streams that need it running, in apps list and show; it can't be deleted while one does."
     },
     "heldBy": {
       "items": {
         "type": "string"
       },
       "type": "array",
-      "description": "HeldBy are the runs holding it closed now, by routine or hook: it isn't opened until they're done."
+      "description": "HeldBy are the runs holding it closed now, by routine: it isn't opened until they're done."
     },
     "reopenFailed": {
       "type": "string",

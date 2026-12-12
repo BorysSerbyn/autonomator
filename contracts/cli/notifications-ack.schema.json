@@ -11,14 +11,13 @@
           "type": "string",
           "format": "date-time"
         },
-        "kind": {
+        "source": {
           "type": "string",
           "enum": [
-            "failure",
-            "app",
+            "system",
             "run"
           ],
-          "description": "Kind is \"failure\" (a routine, hook or stream that turned red), \"app\"\n(about the app, e.g. an update) or \"run\" (a routine's or hook's own,\nasked for in its run: a plugin's, such as notify_me's, or a program's\nthrough $PA_NOTIFY)."
+          "description": "Source is \"system\" (the app's own: a routine or stream that turned\nred, an update, setup) or \"run\" (what a routine asked for in its run:\na plugin's, such as notify_me's, or a program's through $PA_NOTIFY)."
         },
         "title": {
           "type": "string"
@@ -47,11 +46,11 @@
         },
         "gaps": {
           "type": "boolean",
-          "description": "Gaps is true when it's about a routine's or a hook's gaps (a\ncatch-up's end): a click shows its screen on its gaps."
+          "description": "Gaps is true when it's about a routine's gaps (a catch-up's end): a\nclick shows its screen on its gaps."
         },
         "url": {
           "type": "string",
-          "description": "URL is a link (http or https) a click on it opens (`notifications\nopen`: open-url); only kind run has one."
+          "description": "URL is a link (http or https) a click on it opens (`notifications\nopen`: open-url); only source run has one."
         },
         "urgent": {
           "type": "boolean",
@@ -64,7 +63,7 @@
         },
         "acknowledge": {
           "type": "boolean",
-          "description": "Acknowledge is true when it waits for me to acknowledge it (only kind\nrun may): frontends show it with an Acknowledge action that runs\n`notifications ack \u003cid\u003e`, and health is attention (unless something\nmakes it error) until then."
+          "description": "Acknowledge is true when it waits for me to acknowledge it (only source\nrun may): frontends show it with an Acknowledge action that runs\n`notifications ack \u003cid\u003e`, and health is attention (unless something\nmakes it error) until then."
         },
         "acknowledgedAt": {
           "type": "string",
@@ -77,7 +76,7 @@
       "required": [
         "id",
         "at",
-        "kind",
+        "source",
         "title"
       ],
       "description": "Notification is one thing to tell me."

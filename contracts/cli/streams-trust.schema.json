@@ -39,7 +39,7 @@
         "name",
         "command"
       ],
-      "description": "Action is something that can be done to a routine, hook or stream now, with the command that does it."
+      "description": "Action is something that can be done to a routine or stream now, with the command that does it."
     },
     "Actions": {
       "items": {
@@ -111,7 +111,7 @@
             "type": "string"
           },
           "type": "array",
-          "description": "By is what declares it for what depends on it, each named as a sentence\nwould name it (\"its plugin imcp\", \"its stream mail-watch\", \"its program\")."
+          "description": "By is what declares it for what depends on it, each named as a sentence\nwould name it (\"its plugin imcp\", \"its stream mail-watch\", or \"it\" for its own)."
         },
         "trustedToo": {
           "type": "boolean",
@@ -122,14 +122,14 @@
             "type": "string"
           },
           "type": "array",
-          "description": "NeededBy are the routines, hooks and streams that need it running, in apps list and show; it can't be deleted while one does."
+          "description": "NeededBy are the routines and streams that need it running, in apps list and show; it can't be deleted while one does."
         },
         "heldBy": {
           "items": {
             "type": "string"
           },
           "type": "array",
-          "description": "HeldBy are the runs holding it closed now, by routine or hook: it isn't opened until they're done."
+          "description": "HeldBy are the runs holding it closed now, by routine: it isn't opened until they're done."
         },
         "reopenFailed": {
           "type": "string",
@@ -191,7 +191,7 @@
             "type": "string"
           },
           "type": "array",
-          "description": "By is what declares it for what needs it, each named as a sentence would name it\n(\"its plugin cal\", \"its stream keys\", \"its program\"); absent in\npermissions list."
+          "description": "By is what declares it for what needs it, each named as a sentence would name it\n(\"its plugin cal\", \"its stream keys\", or \"it\" for its own); absent in\npermissions list."
         },
         "where": {
           "type": "string",
@@ -209,7 +209,7 @@
             "type": "string"
           },
           "type": "array",
-          "description": "NeededBy are the routines, hooks and streams that need it, in\npermissions list."
+          "description": "NeededBy are the routines and streams that need it, in\npermissions list."
         }
       },
       "additionalProperties": false,
@@ -307,12 +307,12 @@
           "type": "string",
           "description": "Label is what it means, in words (\"End key pressed\")."
         },
-        "hooks": {
+        "routines": {
           "items": {
             "type": "string"
           },
           "type": "array",
-          "description": "Hooks are the hooks that act on it: those listening for its type, and\nthose listening for every type."
+          "description": "Routines are the routines that act on it: those listening for its type,\nand those listening for every type."
         }
       },
       "additionalProperties": false,
@@ -320,9 +320,9 @@
       "required": [
         "type",
         "label",
-        "hooks"
+        "routines"
       ],
-      "description": "StreamEvent is an event a stream declares, with the hooks that act on it."
+      "description": "StreamEvent is an event a stream declares, with the routines that act on it."
     }
   },
   "properties": {
@@ -378,7 +378,7 @@
     },
     "trustedToo": {
       "type": "boolean",
-      "description": "TrustedToo is true, in a hook's review, when trusting the hook trusts\nit too (it's in the hook's Also)."
+      "description": "TrustedToo is true, in a routine's review, when trusting the routine\ntrusts it too."
     },
     "untrusted": {
       "type": "string",
@@ -391,12 +391,12 @@
       "type": "array",
       "description": "Changes since it was last trusted."
     },
-    "hooks": {
+    "routines": {
       "items": {
         "type": "string"
       },
       "type": "array",
-      "description": "Hooks are the hooks that listen to it; it runs while one of them is\non (and it's trusted and not paused)."
+      "description": "Routines are the routines that listen to it; it runs while one of\nthem is on (and it's trusted and not paused)."
     },
     "lastPollAt": {
       "type": "string",
@@ -453,7 +453,7 @@
         "$ref": "#/$defs/StreamEvent"
       },
       "type": "array",
-      "description": "Events are the events it declares it prints, in its file's order,\neach with its label and the hooks that act on it. Absent when it\ndeclares none: it may print any type (Hint says so)."
+      "description": "Events are the events it declares it prints, in its file's order,\neach with its label and the routines that act on it. Absent when it\ndeclares none: it may print any type (Hint says so)."
     },
     "hint": {
       "type": "string",
@@ -466,8 +466,8 @@
     "name",
     "enabled",
     "trusted",
-    "hooks"
+    "routines"
   ],
   "title": "autono streams trust --json",
-  "description": "StreamView is a stream: what it runs, its trust, the hooks listening, and how it last went."
+  "description": "StreamView is a stream: what it runs, its trust, the routines listening, and how it last went."
 }

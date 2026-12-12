@@ -44,9 +44,9 @@ func TestRulesCatchOSCode(t *testing.T) {
 }
 
 var allowed = map[string]string{
-	"internal/routines/routines.go: runtime.GOOS (put OS branches in per-OS files)": "Platform() names the OS for autonomator.platforms; it's the one place that does",
-	"internal/cli/root.go: the syscall package (OS calls go in per-OS files)":       "syscall.SIGTERM is portable (defined on every GOOS)",
-	"internal/cli/daemon.go: the syscall package (OS calls go in per-OS files)":     "syscall.SIGTERM is portable (defined on every GOOS)",
+	"internal/prompts/prompts.go: runtime.GOOS (put OS branches in per-OS files)": "Platform() names the OS for autonomator.platforms; it's the one place that does",
+	"internal/cli/root.go: the syscall package (OS calls go in per-OS files)":     "syscall.SIGTERM is portable (defined on every GOOS)",
+	"internal/cli/daemon.go: the syscall package (OS calls go in per-OS files)":   "syscall.SIGTERM is portable (defined on every GOOS)",
 }
 
 var perOS = regexp.MustCompile(`_(darwin|linux|windows|freebsd|unix|other|bsd)\.go$`)

@@ -14,7 +14,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
-	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
@@ -53,15 +53,15 @@ func (p photos) open(t *testing.T) {
 	touch(t, p.marker)
 }
 
-func trustedProgram(t *testing.T, a *App, name, desc, body string) *Hook {
+func trustedProgram(t *testing.T, a *App, name, desc, body string) *Routine {
 	t.Helper()
 	src := t.TempDir()
 	writeExe(t, src, "prog", body)
-	path := filepath.Join(src, programs.DescriptionFile)
+	path := filepath.Join(src, routines.DescriptionFile)
 	if err := os.WriteFile(path, []byte("executable: ./prog\nwrites: false\n"+desc), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := programs.In(a.Layout.Programs()).Add(name, path, false); err != nil {
+	if _, err := routines.In(a.Layout.Routines()).Add(name, path, false); err != nil {
 		t.Fatal(err)
 	}
 	x, err := a.Runnable(name)
@@ -74,7 +74,7 @@ func trustedProgram(t *testing.T, a *App, name, desc, body string) *Hook {
 	return x
 }
 
-func holder(t *testing.T, a *App, name string) (x *Hook, release func()) {
+func holder(t *testing.T, a *App, name string) (x *Routine, release func()) {
 	t.Helper()
 	gate := filepath.Join(t.TempDir(), "go")
 	x = trustedProgram(t, a, name, "holds: [photos]\n", "while [ ! -e '"+gate+"' ]; do sleep 0.01; done\n")
@@ -85,7 +85,7 @@ func holder(t *testing.T, a *App, name string) (x *Hook, release func()) {
 	}
 }
 
-func inBackground(a *App, x *Hook, dryRun bool) chan error {
+func inBackground(a *App, x *Routine, dryRun bool) chan error {
 	done := make(chan error, 1)
 	go func() {
 		_, err := a.Run(context.Background(), x, RunOptions{DryRun: dryRun})
@@ -261,13 +261,13 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 	photosApp(t, a)
 	src := t.TempDir()
 	writeExe(t, src, "prog", "true\n")
-	desc := filepath.Join(src, programs.DescriptionFile)
+	desc := filepath.Join(src, routines.DescriptionFile)
 	add := func(file string) error {
 		t.Helper()
 		if err := os.WriteFile(desc, []byte("executable: ./prog\nwrites: false\n"+file), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		_, err := a.AddProgram("backup", desc, false)
+		_, _, err := a.AddRoutine(context.Background(), "backup", desc, false)
 		return err
 	}
 	if err := add("needs: [photos]\nholds: [photos]\n"); err == nil || !strings.Contains(err.Error(), "both needs and holds photos") {

@@ -148,7 +148,7 @@ func (a *App) reopenFailed(h apps.Holds, name, why string) {
 		return
 	}
 	p := a.reopenProblem(name, why)
-	n := notifications.Notification{Kind: notifications.KindApp, Title: name + " couldn't be reopened",
+	n := notifications.Notification{Source: notifications.SourceSystem, Title: name + " couldn't be reopened",
 		Body: problem.Capitalize(p.Text()) + "."}
 	if p.Fix != "" {
 		n.Body += " Fix: " + p.Fix
@@ -240,9 +240,6 @@ func (a *App) OpenExternalApp(ctx context.Context, name string) error {
 	return a.openApp(ctx, name)
 }
 
-var forgetHolds = forgetter{left: "but not whether it was running before its holds", forget: func(a *App, d deletion) error {
-	if d.store != externalAppStore {
-		return nil
-	}
-	return apps.HoldsOf(a.Layout.Locks(), d.name).ClearRecord()
-}}
+func (a *App) forgetHolds(name string) error {
+	return apps.HoldsOf(a.Layout.Locks(), name).ClearRecord()
+}

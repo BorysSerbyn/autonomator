@@ -17,32 +17,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-var fullCommands = []string{
-	"status",
-	"routines list", "routines show", "routines pause", "routines resume", "routines fire", "routines logs", "routines catch-up", "routines backfill", "routines dismiss",
-	"streams list", "streams show",
-	"runs", "runs show",
-	"notifications list", "notifications ack", "notifications open",
-	"run", "start", "stop", "doctor",
-}
-
-var readOnlyCommands = []string{
-	"status",
-	"routines list", "routines show",
-	"streams list", "streams show",
-	"runs", "runs show",
-}
-
-var FileCommands = []string{"routines logs"}
-
 const WindowCommand = "notifications window"
-
-func Commands(readOnly bool) []string {
-	if readOnly {
-		return readOnlyCommands
-	}
-	return fullCommands
-}
 
 type Ran struct {
 	Stdout   []byte
@@ -56,6 +31,8 @@ type Server struct {
 	RunStatus     string
 	Notifications string
 	ReadOnly      bool
+	Commands      []string
+	FileCommands  []string
 	Executable    string
 	OS            string
 	Poll, Ping    time.Duration
@@ -150,16 +127,13 @@ func (s *Server) answer(ctx context.Context, req Request) Response {
 		res.ExitCode, res.Output = 0, out
 		return res
 	}
-	if !slices.Contains(Commands(s.ReadOnly), req.Command) {
+	if !slices.Contains(s.Commands, req.Command) {
 		res.Error = "serve doesn't run " + req.Command
 		return res
 	}
 	var extra []string
-	if req.Command == "routines fire" && req.Args["dry_run"] != true {
-		extra = append(extra, "--detach")
-	}
 	var file string
-	if slices.Contains(FileCommands, req.Command) {
+	if slices.Contains(s.FileCommands, req.Command) {
 		dir, err := os.MkdirTemp("", product.Command+"-serve-")
 		if err != nil {
 			res.Error = err.Error()

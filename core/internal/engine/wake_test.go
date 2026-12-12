@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
+	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
@@ -68,7 +68,7 @@ func setEnabled(t *testing.T, a *App, hook string, on bool) time.Time {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (settings.Store{Path: a.Layout.Config(), Extra: x.Settings()}).Set("hooks."+hook+".enabled", strconv.FormatBool(on)); err != nil {
+	if _, err := (settings.Store{Path: a.Layout.Config(), Extra: x.Settings()}).Set("routines."+hook+".enabled", strconv.FormatBool(on)); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.Changed(time.Now()); err != nil {
@@ -96,7 +96,7 @@ func TestChangesTakeEffectAtOnce(t *testing.T) {
 	t.Cleanup(func() { followPoll = poll })
 	a := testApp(t)
 	addStream(t, a, "mail", "executable: ./watch\nmode: live\npermissions: [full-disk-access]\n", pidStream)
-	addHook(t, a, "on-mail", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: mail}\n", "true\n")
+	addOnEvents(t, a, "on-mail", routines.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: mail}\n", "true\n")
 	setEnabled(t, a, "on-mail", false)
 	startDaemon(t, a, "on-mail")
 	setEnabled(t, a, "on-mail", true)

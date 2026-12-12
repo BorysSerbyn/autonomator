@@ -5,7 +5,6 @@ import (
 	"context"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -79,10 +78,9 @@ func (c *serveClient) ask(t *testing.T, command string, args map[string]any) rem
 }
 
 func TestServe(t *testing.T) {
-	a, _ := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
+	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	cfg := a.Layout.Config()
-	must(t, a.InitTrust())
-	must(t, os.WriteFile(filepath.Join(a.Layout.Routines(), "fresh.prompt"), []byte("---\nautonomator.outcome: {done: It went., nothingToDo: []}\n---\nGo.\n"), 0o600))
+	enginetest.WritePrompt(t, a.Layout.Routines(), "fresh", "---\nautonomator.outcome: {done: It went., nothingToDo: []}\n---\nGo.\n")
 	c := startServe(t, cfg, false)
 	if h := c.hello; h.App != product.Name || h.Protocol != remote.Protocol || h.ReadOnly {
 		t.Fatalf("%+v", h)
@@ -123,7 +121,7 @@ func TestServe(t *testing.T) {
 }
 
 func TestClientOverServe(t *testing.T) {
-	a, _ := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
+	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	exe := ok(os.Executable())(t)
 	serve := remote.Command{Path: exe, Args: []string{"--config", a.Layout.Config(), "serve"}, Env: []string{cliEnv + "=1"}}
 	ctx := context.Background()

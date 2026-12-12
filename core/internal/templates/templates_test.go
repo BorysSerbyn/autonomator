@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
+	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 )
 
 func write(t *testing.T, path, body string) {
@@ -35,7 +35,7 @@ autonomator.parameters:
 ---
 Look back {{lookback}} in {{channel}}.`)
 	other := "linux"
-	if routines.Platform() == "linux" {
+	if prompts.Platform() == "linux" {
 		other = "macos"
 	}
 	write(t, filepath.Join(dir, "projects", "acme", "elsewhere.prompt"), "---\nautonomator.platforms: ["+other+"]\n---\nhi")
@@ -74,7 +74,7 @@ func TestList(t *testing.T) {
 	}
 }
 
-func TestFindAndCopy(t *testing.T) {
+func TestFind(t *testing.T) {
 	dir := fixture(t)
 	if _, err := Find(dir, "personal/nope", routineForm{}); err == nil || !strings.Contains(err.Error(), "personal/digest") {
 		t.Fatalf("unknown template should list what exists: %v", err)
@@ -83,16 +83,8 @@ func TestFindAndCopy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rd := filepath.Join(t.TempDir(), "routines")
-	path, err := Copy(tpl, rd, "digest")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if b, _ := os.ReadFile(path); !strings.Contains(string(b), "{{lookback}}") {
-		t.Fatal("installed routine must keep the parameters")
-	}
-	if _, err := Copy(tpl, rd, "digest"); err == nil || !strings.Contains(err.Error(), "already exists") {
-		t.Fatalf("must never overwrite a routine: %v", err)
+	if !strings.Contains(tpl.Prompt.Source, "{{lookback}}") {
+		t.Fatal("the template must keep its parameters")
 	}
 }
 

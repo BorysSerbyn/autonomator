@@ -11,8 +11,6 @@
           "type": "string",
           "enum": [
             "routine",
-            "program",
-            "hook",
             "stream",
             "app"
           ]

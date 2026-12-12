@@ -151,7 +151,7 @@ func newStatusLineCmd() *cobra.Command {
 		return c
 	}
 	cmd.AddCommand(switchCmd(true), switchCmd(false))
-	return cmd
+	return notATool(cmd, "it's Claude Code's status line; it reads Claude Code's input on stdin")
 }
 
 func statusLineCommand(a *engine.App) (string, error) {

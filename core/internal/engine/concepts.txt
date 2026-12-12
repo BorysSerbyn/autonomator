@@ -2,7 +2,7 @@ app: app.go layout.go server.go backend.go usage.go logf.go
 installations: installation.go add.go settingsfile.go actions.go
 dependencies: dependency.go
 dependents: dependents.go
-hooks: hook.go runconfig.go trigger.go llm.go program.go readiness.go
+routines: routine.go runconfig.go trigger.go llm.go program.go readiness.go
 streams: stream.go
 plugins: plugin.go
 external apps: externalapp.go holds.go
@@ -17,7 +17,7 @@ apps: apps.go
 setup: setup.go setupnotification.go
 templates: templates.go templateupdates.go
 notifications: rednotifications.go runnotifications.go keepnotifications.go
-remotes: remotes.go remotesync.go remotenotifications.go
+remotes: remotes.go remotesync.go remotenotifications.go qualify.go
 update: update.go autoupdate.go updatedetach_*.go
 review: review.go
 
@@ -25,4 +25,4 @@ reports: reports.go schedulerlog_*.go
 doctor: doctor.go
 memories: memories.go
 wiring: wiring.go
-migrations: migrate.go migratenames.go migratestreams.go migratesettings.go migrateprompts.go migrateprocess.go migrateprocess_*.go migraterunnables.go
+migrations: migrate.go migratenames.go migratestreams.go migratesettings.go migrateprompts.go migrateprocess.go migrateprocess_*.go migraterunnables.go migrateroutines.go migraterecords.go

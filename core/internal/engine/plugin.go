@@ -7,7 +7,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
+	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
@@ -40,7 +40,7 @@ func (a *App) uses(p pluginapi.Plugin) []string {
 	return slices.DeleteFunc(p.InProcess.Uses(a.host(p, plugins.Run{})), func(s string) bool { return s == "" || s == p.Name })
 }
 
-func pluginDependencies(a *App, r routines.Routine) Dependencies {
+func pluginDependencies(a *App, r prompts.Prompt) Dependencies {
 	var ds Dependencies
 	for _, s := range r.Servers {
 		ds.Add(Plugin{s}, false)

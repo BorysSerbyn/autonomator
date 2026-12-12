@@ -20,7 +20,7 @@
         },
         "subject": {
           "type": "string",
-          "description": "Subject is the server, routine or hook it's about (routine, sign-in,\nturn-on, app)."
+          "description": "Subject is the server or routine it's about (routine, sign-in,\nturn-on, app)."
         },
         "title": {
           "type": "string",

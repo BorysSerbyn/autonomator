@@ -88,7 +88,7 @@ func newLoginItemsCmd() *cobra.Command {
 				" login-items start`, opening " + product.Name + ", or the next login), then the " + anyUI + " if one is " +
 				"running. The process that ran this is left to exit on its own: Quit in the " + anyUI + "'s menu runs " +
 				"it, then quits.",
-			Annotations: map[string]string{annNotReadOnly: "it stops the scheduler"},
+			Annotations: map[string]string{annNotReadOnly: "it stops the scheduler", annNoTool: "quitting the app is mine: Quit in its menu, or a terminal"},
 			Args:        cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error {
 				exe, err := os.Executable()

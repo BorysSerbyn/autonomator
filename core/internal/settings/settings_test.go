@@ -37,7 +37,7 @@ func TestStorePreservesRestOfConfig(t *testing.T) {
 	if err := os.WriteFile(path, []byte(orig), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s := Store{Path: path, Extra: RoutineSettings("routines.standup.", map[string]any{"schedule": "15 9 * * 1-5"})}
+	s := Store{Path: path, Extra: FieldSettings("routines.standup.", map[string]any{"schedule": "15 9 * * 1-5"}, EnabledFields, ScheduleFields)}
 
 	if _, err := s.Set("llm.usage-limit", "40%"); err != nil {
 		t.Fatal(err)
@@ -108,49 +108,5 @@ func TestListAndPathTypes(t *testing.T) {
 	home, _ := os.UserHomeDir()
 	if p, _ := ExpandPath("~/code/x"); p != filepath.Join(home, "code/x") {
 		t.Fatalf("expand: %s", p)
-	}
-}
-
-func TestRoutineSettings(t *testing.T) {
-	keys := func(defs []Setting) map[string]any {
-		m := map[string]any{}
-		for _, d := range defs {
-			m[d.Key] = d.Default
-		}
-		return m
-	}
-	manual := keys(RoutineSettings("routines.adhoc.", nil))
-	if _, ok := manual["routines.adhoc.schedule"]; ok || manual["routines.adhoc.enabled"] != true ||
-		manual["routines.adhoc.timeout"] != "20m" || manual["routines.adhoc.effort"] != "default" {
-		t.Fatalf("manual-only routines get no schedule fields but the rest: %v", manual)
-	}
-	s := RoutineSettings("routines.standup.", map[string]any{"schedule": "15 9 * * 1-5", "timeout": "5m"})
-	got := keys(s)
-	if got["routines.standup.schedule"] != "15 9 * * 1-5" || got["routines.standup.staleness"] != "1h" || got["routines.standup.timeout"] != "5m" {
-		t.Fatalf("scheduled, defaults from the file: %v", got)
-	}
-	for _, def := range s {
-		if def.Default == nil {
-			continue
-		}
-		if _, err := def.Normalize(def.Default); err != nil {
-			t.Errorf("%s default invalid: %v", def.Key, err)
-		}
-	}
-	st := Store{Path: filepath.Join(t.TempDir(), "c.yaml"), Extra: s}
-	if _, err := st.Set("routines.standup.schedule", "every morning"); err == nil {
-		t.Fatal("bad cron accepted")
-	}
-	if _, err := st.Set("routines.standup.schedule", "0 9 * * 1-5"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := st.Set("routines.standup.effort", "extreme"); err == nil {
-		t.Fatal("bad effort accepted")
-	}
-	if _, err := st.Set("routines.standup.timeout", "90m"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := (Store{Path: st.Path}).Set("routines.standup.enabled", "true"); err == nil {
-		t.Fatal("routine setting must be unknown without its routine")
 	}
 }

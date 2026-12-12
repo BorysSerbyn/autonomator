@@ -63,11 +63,16 @@ func (f Folder[T]) Exists(name string) bool {
 }
 
 func (f Folder[T]) Add(name, from string, replace bool) (T, error) {
-	var none T
 	raw, err := os.ReadFile(from)
 	if err != nil {
+		var none T
 		return none, err
 	}
+	return f.Write(name, from, raw, replace)
+}
+
+func (f Folder[T]) Write(name, from string, raw []byte, replace bool) (T, error) {
+	var none T
 	file, exes, err := f.Check(name, from, raw)
 	if err != nil {
 		return none, err

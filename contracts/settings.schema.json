@@ -6,32 +6,38 @@
   "patternProperties": {
     "^routines\\.[a-z0-9][a-z0-9-]*\\.builtinTools$": {
       "default": [],
-      "description": "Agent CLI built-in tools the run may use, allowed explicitly, in the backend's own names: claude-code's tools (e.g. Read, Grep, Bash, Edit); on codex shell, write (the sandbox may write in the run's folder), network (with write), web_search, view_image. Dry runs get only those that can't change anything. Defaults to `autonomator.builtinTools` in the routine's file.",
+      "description": "Agent CLI built-in tools the run may use, allowed explicitly, in the backend's own names: claude-code's tools (e.g. Read, Grep, Bash, Edit); on codex shell, write (the sandbox may write in the run's folder), network (with write), web_search, view_image. Dry runs get only those that can't change anything. Defaults to `autonomator.builtinTools` (or `builtinTools`) in the routine's file.",
       "items": {
         "type": "string"
       },
       "type": "array",
-      "x-type": "list"
+      "x-type": "list",
+      "x-when": [
+        "prompt"
+      ]
     },
     "^routines\\.[a-z0-9][a-z0-9-]*\\.catch-up-window$": {
       "default": "14d",
-      "description": "How far back an occurrence can be a gap (each-run stands-alone); older ones stay in its history. Defaults to `autonomator.catch-up-window` in the routine's file.",
+      "description": "How far back an occurrence can be a gap (each-run stands-alone); older ones stay in its history. Defaults to `autonomator.catch-up-window` (or `catch-up-window`) in the routine's file.",
       "type": "string",
       "x-type": "duration"
     },
     "^routines\\.[a-z0-9][a-z0-9-]*\\.concurrency$": {
       "default": "queue",
-      "description": "queue waits for other queued runs (one at a time on this device, whichever goes stale soonest first); parallel runs alongside them. A routine never overlaps itself either way. Defaults to `autonomator.concurrency` in the routine's file.",
+      "description": "queue waits for other queued runs (one at a time on this device, whichever goes stale soonest first); parallel runs alongside them. A routine never overlaps itself either way. Defaults to `autonomator.concurrency` (or `concurrency`) in the routine's file.",
       "enum": [
         "queue",
         "parallel"
       ],
       "type": "string",
-      "x-type": "enum"
+      "x-type": "enum",
+      "x-when": [
+        "prompt"
+      ]
     },
     "^routines\\.[a-z0-9][a-z0-9-]*\\.each-run$": {
       "default": "supersedes-previous",
-      "description": "supersedes-previous: a run that works makes the earlier ones that didn't irrelevant (its health is its last run's). stands-alone: each run's result is its own, so every occurrence within its catch-up-window without a successful run is a gap, until a run of it succeeds or I dismiss it. Defaults to `autonomator.each-run` in the routine's file.",
+      "description": "supersedes-previous: a run that works makes the earlier ones that didn't irrelevant (its health is its last run's). stands-alone: each run's result is its own, so every occurrence within its catch-up-window without a successful run is a gap, until a run of it succeeds or I dismiss it. Defaults to `autonomator.each-run` (or `each-run`) in the routine's file.",
       "enum": [
         "supersedes-previous",
         "stands-alone"
@@ -41,7 +47,7 @@
     },
     "^routines\\.[a-z0-9][a-z0-9-]*\\.effort$": {
       "default": "default",
-      "description": "How hard the model thinks; default leaves it to the model backend. none turns thinking off (on an OpenAI-compatible API only); there, the api backend takes none, low, medium or high, sent as reasoning_effort. Defaults to `autonomator.effort` in the routine's file.",
+      "description": "How hard the model thinks; default leaves it to the model backend. none turns thinking off (on an OpenAI-compatible API only); there, the api backend takes none, low, medium or high, sent as reasoning_effort. Defaults to `autonomator.effort` (or `effort`) in the routine's file.",
       "enum": [
         "default",
         "none",
@@ -52,49 +58,75 @@
         "max"
       ],
       "type": "string",
-      "x-type": "enum"
+      "x-type": "enum",
+      "x-when": [
+        "prompt"
+      ]
     },
     "^routines\\.[a-z0-9][a-z0-9-]*\\.enabled$": {
       "default": true,
-      "description": "Whether the routine runs on its schedule. Defaults to `autonomator.enabled` in the routine's file.",
+      "description": "Whether it runs: on its schedule, or when its events come. Defaults to `autonomator.enabled` (or `enabled`) in the routine's file.",
       "type": "boolean",
       "x-type": "bool"
     },
     "^routines\\.[a-z0-9][a-z0-9-]*\\.folder$": {
-      "description": "Folder the run works in (agent CLI backends), with its project instructions added to the routine's (CLAUDE.md on claude-code, AGENTS.md on codex). Without one, runs work in an empty temporary folder, or, with session save, in an empty folder of the routine's own that's kept. Defaults to `autonomator.folder` in the routine's file.",
+      "description": "Folder the run works in (agent CLI backends), with its project instructions added to the routine's (CLAUDE.md on claude-code, AGENTS.md on codex). Without one, runs work in an empty temporary folder, or, with session save, in an empty folder of the routine's own that's kept. Defaults to `autonomator.folder` (or `folder`) in the routine's file.",
       "type": "string",
-      "x-type": "path"
+      "x-type": "path",
+      "x-when": [
+        "prompt"
+      ]
     },
     "^routines\\.[a-z0-9][a-z0-9-]*\\.params\\.[a-z][a-z0-9_]*$": {
       "description": "A routine parameter's value (declared in its file's autonomator.parameters, with its type and default; required ones have no default).",
       "x-type": "parameter"
     },
+    "^routines\\.[a-z0-9][a-z0-9-]*\\.rate$": {
+      "default": 60,
+      "description": "At most this many runs in any hour; an event past it is dropped. A routine due to run more than three times its rate in an hour (its action triggering it, say) is paused. Defaults to `autonomator.rate` (or `rate`) in the routine's file.",
+      "maximum": 3600,
+      "minimum": 1,
+      "type": "integer",
+      "x-type": "int",
+      "x-unit": "runs an hour",
+      "x-when": [
+        "events"
+      ]
+    },
     "^routines\\.[a-z0-9][a-z0-9-]*\\.schedule$": {
-      "description": "When the routine runs (cron, local time). A routine without one runs only by hand. Defaults to `autonomator.schedule` in the routine's file.",
+      "description": "When it runs (cron, local time). Without one it runs only by hand. Defaults to `autonomator.schedule` (or `schedule`) in the routine's file.",
       "type": "string",
-      "x-scheduledOnly": true,
-      "x-type": "cron"
+      "x-type": "cron",
+      "x-when": [
+        "schedule"
+      ]
     },
     "^routines\\.[a-z0-9][a-z0-9-]*\\.session$": {
       "default": "discard",
-      "description": "save keeps the agent CLI session and records its ID, folder and backend with the run, so it can be resumed from that folder with that backend's CLI (the routine's folder, or one of its own when it has none); discard leaves nothing behind. Defaults to `autonomator.session` in the routine's file.",
+      "description": "save keeps the agent CLI session and records its ID, folder and backend with the run, so it can be resumed from that folder with that backend's CLI (the routine's folder, or one of its own when it has none); discard leaves nothing behind. Defaults to `autonomator.session` (or `session`) in the routine's file.",
       "enum": [
         "discard",
         "save"
       ],
       "type": "string",
-      "x-type": "enum"
+      "x-type": "enum",
+      "x-when": [
+        "prompt"
+      ]
     },
     "^routines\\.[a-z0-9][a-z0-9-]*\\.staleness$": {
       "default": "1h",
-      "description": "How late a missed run may still run before it's recorded as missed. Defaults to `autonomator.staleness` in the routine's file.",
+      "description": "How late a missed run may still run before it's recorded as missed. Defaults to `autonomator.staleness` (or `staleness`) in the routine's file. On events: How old an event may be when it would run (its at time); an older one is dropped, e.g. one that happened while the computer slept. (default 10m).",
       "type": "string",
-      "x-scheduledOnly": true,
-      "x-type": "duration"
+      "x-type": "duration",
+      "x-when": [
+        "schedule",
+        "events"
+      ]
     },
     "^routines\\.[a-z0-9][a-z0-9-]*\\.timeout$": {
       "default": "20m",
-      "description": "How long a run may take before it's stopped and recorded as failed. Defaults to `autonomator.timeout` in the routine's file.",
+      "description": "How long a run may take before it's stopped and recorded as failed. Defaults to `autonomator.timeout` (or `timeout`) in the routine's file.",
       "type": "string",
       "x-type": "duration"
     }
@@ -102,7 +134,7 @@
   "properties": {
     "apps.keep-open": {
       "default": true,
-      "description": "Keep open the apps that routines, hooks and streams need (iMCP, say): the scheduler runs an app's start script when it isn't running and something that's on needs it. Off, setup says when one isn't running; a run still opens the apps it needs first.",
+      "description": "Keep open the apps that routines and streams need (iMCP, say): the scheduler runs an app's start script when it isn't running and something that's on needs it. Off, setup says when one isn't running; a run still opens the apps it needs first.",
       "type": "boolean",
       "x-type": "bool"
     },
@@ -201,13 +233,13 @@
     },
     "runs.failure-notifications": {
       "default": true,
-      "description": "Notify me when a routine, hook or stream turns red, once until it's well again (clicking one opens what it's about: the run, if it's about one).",
+      "description": "Notify me when a routine or stream turns red, once until it's well again (clicking one opens what it's about: the run, if it's about one).",
       "type": "boolean",
       "x-type": "bool"
     },
     "update.auto": {
       "default": true,
-      "description": "Install new releases by themselves, as soon as no routine or hook is running (the scheduler checks every hour). A notification says when one is installed, or failed.",
+      "description": "Install new releases by themselves, as soon as no routine is running (the scheduler checks every hour). A notification says when one is installed, or failed.",
       "type": "boolean",
       "x-type": "bool"
     },

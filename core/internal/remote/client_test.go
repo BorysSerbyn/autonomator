@@ -28,7 +28,7 @@ func TestMain(m *testing.M) {
 		b, _ := json.Marshal(os.Args[1:])
 		_ = os.WriteFile(os.Getenv(fakeSSHArgs), b, 0o600)
 		dir, _ := os.MkdirTemp("", "fake-ssh-")
-		srv := &Server{In: os.Stdin, Out: os.Stdout, RunStatus: filepath.Join(dir, "s.json"), Notifications: filepath.Join(dir, "n.json"),
+		srv := &Server{Commands: served, In: os.Stdin, Out: os.Stdout, RunStatus: filepath.Join(dir, "s.json"), Notifications: filepath.Join(dir, "n.json"),
 			Poll: time.Hour, Ping: time.Hour, Run: answering(`["served"]`)}
 		_ = srv.Serve(context.Background())
 		_ = os.RemoveAll(dir)
@@ -97,7 +97,7 @@ func (f *fakeTransport) Dial() (io.ReadWriteCloser, error) {
 		return &stream{Reader: fromServer, toServer: toServer, end: end}, nil
 	}
 	dir := f.t.TempDir()
-	srv := &Server{In: fromClient, Out: toClient, RunStatus: filepath.Join(dir, "run-status.json"),
+	srv := &Server{Commands: served, In: fromClient, Out: toClient, RunStatus: filepath.Join(dir, "run-status.json"),
 		Notifications: filepath.Join(dir, "notifications.json"), Poll: time.Hour, Ping: time.Hour,
 		Run: func(_ context.Context, command string, args map[string]any, _ []string) (Ran, error) {
 			b, _ := json.Marshal(map[string]any{"command": command, "args": args})
@@ -222,7 +222,7 @@ func TestEventsAreNeverDropped(t *testing.T) {
 	fromServer, toClient := io.Pipe()
 	fromClient, toServer := io.Pipe()
 	out := &pings{Writer: toClient}
-	srv := &Server{In: fromClient, Out: out, RunStatus: filepath.Join(dir, "run-status.json"), Notifications: filepath.Join(dir, "notifications.json"),
+	srv := &Server{Commands: served, In: fromClient, Out: out, RunStatus: filepath.Join(dir, "run-status.json"), Notifications: filepath.Join(dir, "notifications.json"),
 		Poll: time.Hour, Ping: time.Millisecond, Run: answering(`[]`)}
 	go func() {
 		_ = srv.Serve(context.Background())

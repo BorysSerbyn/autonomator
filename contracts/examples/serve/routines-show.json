@@ -1,6 +1,7 @@
 {
   "name": "timesheet",
-  "path": "/home/me/.config/autono/routines/timesheet.prompt",
+  "called": "prompt",
+  "path": "/home/me/.config/autono/routines/timesheet/routine.prompt",
   "servers": [],
   "tools": [],
   "enabled": true,
@@ -29,8 +30,9 @@
     {
       "name": "run",
       "command": [
-        "start",
-        "timesheet"
+        "run",
+        "timesheet",
+        "--detach"
       ]
     },
     {

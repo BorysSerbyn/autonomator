@@ -150,12 +150,12 @@ func serveReference(root *cobra.Command, outputs map[string]any) ([]byte, error)
 		Command: remote.WindowCommand, Args: map[string]any{"type": "object", "properties": map[string]any{}, "additionalProperties": false},
 		Output: "notifications-window.schema.json",
 	}}}
-	for _, c := range remote.Commands(false) {
-		if _, ok := outputs[c]; !ok {
-			return nil, fmt.Errorf("serve runs %s, which has no --json output", c)
+	for _, c := range cli.ServedCommands(root) {
+		if _, ok := outputs[c.Key]; !ok {
+			return nil, fmt.Errorf("serve runs %s, which has no --json output", c.Key)
 		}
-		doc.Commands = append(doc.Commands, servedDoc{Command: c, ReadOnly: slices.Contains(remote.Commands(true), c), Args: args[c],
-			Output: "cli/" + schemaName(c), File: slices.Contains(remote.FileCommands, c)})
+		doc.Commands = append(doc.Commands, servedDoc{Command: c.Key, ReadOnly: c.ReadOnly, Args: args[c.Key],
+			Output: "cli/" + schemaName(c.Key), File: c.File})
 	}
 	sort.Slice(doc.Commands, func(i, j int) bool { return doc.Commands[i].Command < doc.Commands[j].Command })
 	return encodeYAML(doc)
@@ -330,7 +330,7 @@ var componentNames = map[string]string{
 	"schedule.Picker":     "SchedulePicker",
 	"templates.Template":  "ShippedTemplate",
 	"templates.Build":     "TemplateBuild",
-	"routines.Param":      "Parameter",
+	"prompts.Param":       "Parameter",
 	"programs.Execution":  "ProgramExecution",
 	"engine.Added":        "AddedWithTemplate",
 	"cli.Dismissed":       "DismissOutput",
@@ -374,15 +374,26 @@ func settingsSchema() ([]byte, error) {
 		props[s.Key] = settingSchema(s)
 	}
 	patterns := map[string]any{}
-	for _, f := range settings.RoutineFields {
-		p := settingSchema(settings.Setting{
-			Type: f.Type, Default: f.Default, Unit: f.Unit, Enum: f.Enum, Min: f.Min, Max: f.Max,
-			Description: f.Description + " Defaults to `autonomator." + f.Name + "` in the routine's file.",
-		})
-		if f.ScheduledOnly {
-			p["x-scheduledOnly"] = true
+	for _, part := range []struct {
+		when   string
+		fields []settings.RoutineField
+	}{{"", settings.EnabledFields}, {"schedule", settings.ScheduleFields}, {"events", settings.EventFields}, {"", settings.RunFields}, {"prompt", settings.PromptFields}} {
+		for _, f := range part.fields {
+			key := `^routines\.[a-z0-9][a-z0-9-]*\.` + f.Name + `$`
+			if had, ok := patterns[key].(map[string]any); ok {
+				had["description"] = fmt.Sprintf("%s On %s: %s (default %v).", had["description"], part.when, f.Description, f.Default)
+				had["x-when"] = append(had["x-when"].([]string), part.when)
+				continue
+			}
+			p := settingSchema(settings.Setting{
+				Type: f.Type, Default: f.Default, Unit: f.Unit, Enum: f.Enum, Min: f.Min, Max: f.Max,
+				Description: f.Description + " Defaults to `autonomator." + f.Name + "` (or `" + f.Name + "`) in the routine's file.",
+			})
+			if part.when != "" {
+				p["x-when"] = []string{part.when}
+			}
+			patterns[key] = p
 		}
-		patterns[`^routines\.[a-z0-9][a-z0-9-]*\.`+f.Name+`$`] = p
 	}
 	patterns[`^routines\.[a-z0-9][a-z0-9-]*\.params\.[a-z][a-z0-9_]*$`] = map[string]any{
 		"x-type":      "parameter",

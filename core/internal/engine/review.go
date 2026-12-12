@@ -9,7 +9,7 @@ import (
 )
 
 type TrustReview struct {
-	Out       HookView
+	Out       RoutineView
 	TurnOn    string
 	CanResume bool
 	approvals map[string]trust.Approval
@@ -17,7 +17,7 @@ type TrustReview struct {
 	done      string
 }
 
-func (a *App) ReviewTrust(x *Hook) (*TrustReview, error) {
+func (a *App) ReviewTrust(x *Routine) (*TrustReview, error) {
 	rd := a.Assess(x)
 	if rd.ConfigErr != nil {
 		return nil, rd.ConfigErr
@@ -41,7 +41,7 @@ func (a *App) ReviewTrust(x *Hook) (*TrustReview, error) {
 		if y, err := a.findInstallation(p.About.Name()); err == nil {
 			if ap, err := y.approval(a); err == nil {
 				r.approvals[y.Name()] = ap
-				r.also = append(r.also, y.Store().noun+" "+y.Name())
+				r.also = append(r.also, y.Store().Noun()+" "+y.Name())
 			}
 		}
 	}
@@ -71,11 +71,11 @@ func (a *App) ReviewTrust(x *Hook) (*TrustReview, error) {
 
 func (r *TrustReview) Also() []string { return r.also }
 
-func (a *App) InspectTrust(ctx context.Context, x *Hook, r *TrustReview) {
+func (a *App) InspectTrust(ctx context.Context, x *Routine, r *TrustReview) {
 	x.action.inspect(ctx, a, x, &r.Out)
 }
 
-func (a *App) ApplyTrust(x *Hook, r *TrustReview, resume bool) (string, error) {
+func (a *App) ApplyTrust(x *Routine, r *TrustReview, resume bool) (string, error) {
 	name := x.Name()
 	if err := a.TrustWith(r.approvals); err != nil {
 		return "", err

@@ -64,28 +64,9 @@ func TestSaveListGet(t *testing.T) {
 	}
 }
 
-func TestEmptyAndOldRecords(t *testing.T) {
+func TestMissingHistory(t *testing.T) {
 	if got, err := List(filepath.Join(t.TempDir(), "none"), Filter{}); err != nil || len(got) != 0 {
 		t.Fatalf("missing history: %v %v", got, err)
-	}
-	dir := t.TempDir()
-	_ = os.MkdirAll(filepath.Join(dir, "standup"), 0o700)
-	old := map[string]string{
-		"2026-11-18T092000.json": `{"routine":"standup","origin":"schedule","startedAt":"2026-11-18T09:20:00Z","finishedAt":"2026-11-18T09:21:00Z"}`,
-		"2026-11-17T092000.json": `{"routine":"standup","origin":"schedule","startedAt":"2026-11-17T09:20:00Z","error":"boom"}`,
-	}
-	for name, body := range old {
-		_ = os.WriteFile(filepath.Join(dir, "standup", name), []byte(body), 0o600)
-	}
-	got, err := List(dir, Filter{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got[0].Outcome != runstatus.OutcomeSuccess || got[0].ID != "standup/2026-11-18T092000" || got[1].Outcome != runstatus.OutcomeFailed || got[1].Reason != "boom" {
-		t.Fatalf("old records: %+v", got)
-	}
-	if want := occurrence.Key(time.Date(2026, 11, 18, 9, 20, 0, 0, time.UTC)); got[0].Occurrence != want {
-		t.Fatalf("old record's occurrence %q, want %q", got[0].Occurrence, want)
 	}
 }
 
@@ -187,8 +168,8 @@ func TestGapsClosedForGoodAndZones(t *testing.T) {
 		}
 	}
 	ev := []occurrence.Observed{{ID: "42", Stream: "mail", At: at}}
-	save(Entry{Routine: "triage", Origin: "event", For: &at, StartedAt: at, Outcome: runstatus.OutcomeSuccess, Events: ev})
-	save(Entry{Routine: "triage", Origin: "event", For: &at, StartedAt: t0, Outcome: runstatus.OutcomeMissed, Events: ev})
+	save(Entry{Routine: "triage", Origin: "event", For: &at, Occurrence: "mail:42", StartedAt: at, Outcome: runstatus.OutcomeSuccess, Events: ev})
+	save(Entry{Routine: "triage", Origin: "event", For: &at, Occurrence: "mail:42", StartedAt: t0, Outcome: runstatus.OutcomeMissed, Events: ev})
 	if gaps, err := Gaps(dir, "triage", t0.AddDate(0, 0, -14), nil); err != nil || len(gaps) != 0 {
 		t.Fatalf("hook: %+v %v", gaps, err)
 	}
@@ -200,14 +181,7 @@ func TestGapsClosedForGoodAndZones(t *testing.T) {
 	if occurrence.Key(at.In(paris)) != occurrence.Key(at) || occurrence.Key(at) != at.UTC().Format(time.RFC3339) {
 		t.Fatalf("not UTC: %s", occurrence.Key(at.In(paris)))
 	}
-	save(Entry{Routine: "sheet", Origin: "schedule", For: &at, Occurrence: at.In(paris).Format(time.RFC3339), StartedAt: at, Outcome: runstatus.OutcomeFailed})
-	if gaps, err := Gaps(dir, "sheet", t0.AddDate(0, 0, -14), nil); err != nil || len(gaps) != 1 || gaps[0].Occurrence != occurrence.Key(at) {
-		t.Fatalf("sheet: %+v %v", gaps, err)
-	}
-	save(Entry{Routine: "sheet", Origin: "backfill", For: &at, Occurrence: occurrence.Key(at), StartedAt: t0.Add(time.Minute), Outcome: runstatus.OutcomeSuccess})
-	if gaps, _ := Gaps(dir, "sheet", t0.AddDate(0, 0, -14), nil); len(gaps) != 0 {
-		t.Fatalf("an offset key didn't match the UTC one: %+v", gaps)
-	}
+
 }
 
 func TestDismiss(t *testing.T) {
@@ -251,13 +225,13 @@ func TestGaps(t *testing.T) {
 		!gaps[1].At.Equal(day(-3)) || gaps[1].Outcome != runstatus.OutcomeNeedsReauth || gaps[1].Run == "" || gaps[2].Outcome != runstatus.OutcomeStopped {
 		t.Fatalf("gaps: %+v", gaps)
 	}
-	ev := Entry{Routine: "triage", Origin: "event", For: &t0, StartedAt: t0, Outcome: runstatus.OutcomeFailed,
+	ev := Entry{Routine: "triage", Origin: "event", For: &t0, Occurrence: "mail:e1", StartedAt: t0, Outcome: runstatus.OutcomeFailed,
 		Events: []occurrence.Observed{{ID: "e1", Stream: "mail", At: t0}}}
 	if err := Save(dir, ev); err != nil {
 		t.Fatal(err)
 	}
 	old := day(-20)
-	if err := Save(dir, Entry{Routine: "triage", Origin: "event", For: &old, StartedAt: t0, Outcome: runstatus.OutcomeFailed,
+	if err := Save(dir, Entry{Routine: "triage", Origin: "event", For: &old, Occurrence: "mail:e0", StartedAt: t0, Outcome: runstatus.OutcomeFailed,
 		Events: []occurrence.Observed{{ID: "e0", Stream: "mail", At: old}}}); err != nil {
 		t.Fatal(err)
 	}

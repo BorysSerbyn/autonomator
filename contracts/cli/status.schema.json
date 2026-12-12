@@ -42,7 +42,7 @@
         },
         "stream": {
           "type": "string",
-          "description": "Stream is the stream it listens to (a hook's), and StreamProblem what's\nwrong with it that keeps the hook from hearing its events (failing,\nuntrusted, paused, a permission it needs), said about the stream\n(\"keys is failing: …\"): the same for every hook on it, so it's one\nreason, about the stream, not one per hook."
+          "description": "Stream is the stream it listens to (on events), and StreamProblem\nwhat's wrong with it that keeps it from hearing its events (failing,\nuntrusted, paused, a permission it needs), said about the stream\n(\"keys is failing: …\"): the same for every routine on it, so it's one\nreason, about the stream, not one per routine."
         },
         "streamProblem": {
           "type": "string"
@@ -100,7 +100,7 @@
       "properties": {
         "occurrence": {
           "type": "string",
-          "description": "Occurrence identifies it: a routine's time (RFC 3339), a hook's event\n(\u003cstream\u003e:\u003cevent ID\u003e)."
+          "description": "Occurrence identifies it: its time (RFC 3339) on a schedule, its\nevent (\u003cstream\u003e:\u003cevent ID\u003e) on events."
         },
         "at": {
           "type": "string",
@@ -114,7 +114,7 @@
             "backfill",
             "event"
           ],
-          "description": "Origin is where it comes from: schedule, backfill, or (a hook's)\nevent."
+          "description": "Origin is where it comes from: schedule, backfill, or (on events)\nevent."
         },
         "outcome": {
           "type": "string",
@@ -142,17 +142,17 @@
         "at",
         "origin"
       ],
-      "description": "Gap is an occurrence of a routine or a hook whose runs stand alone that no run succeeded at and I didn't dismiss."
+      "description": "Gap is an occurrence of a routine whose runs stand alone that no run succeeded at and I didn't dismiss."
     },
     "RunStatusReason": {
       "properties": {
         "routine": {
           "type": "string",
-          "description": "Routine is the routine or hook it's about; empty for the scheduler itself."
+          "description": "Routine is the routine it's about; empty for the scheduler itself."
         },
         "stream": {
           "type": "string",
-          "description": "Stream is the stream it's about, when what's wrong is a stream's\n(failing, untrusted, paused, a permission it needs): one reason for\nit, naming the hooks that listen to it, and Routine is empty."
+          "description": "Stream is the stream it's about, when what's wrong is a stream's\n(failing, untrusted, paused, a permission it needs): one reason for\nit, naming the routines that listen to it, and Routine is empty."
         },
         "text": {
           "type": "string",
@@ -167,7 +167,7 @@
         },
         "failed": {
           "type": "boolean",
-          "description": "Failed is true when it's about a run that failed, needs a sign-in,\nor was skipped or missed: frontends mark it as failed (a red dot), and\nchoosing it shows the run in its routine's or hook's window."
+          "description": "Failed is true when it's about a run that failed, needs a sign-in,\nor was skipped or missed: frontends mark it as failed (a red dot), and\nchoosing it shows the run in its routine's window."
         },
         "acknowledge": {
           "type": "boolean",
@@ -179,7 +179,7 @@
         },
         "gaps": {
           "type": "boolean",
-          "description": "Gaps is true when it's about a routine's or a hook's gaps to catch\nup (attention): choosing it opens its screen on its gaps."
+          "description": "Gaps is true when it's about a routine's gaps to catch up (attention): choosing it opens its screen on its gaps."
         },
         "remote": {
           "type": "string"
@@ -269,7 +269,7 @@
       "properties": {
         "origin": {
           "type": "string",
-          "description": "Origin is what started the run: \"schedule\", \"manual\", \"backfill\" (a\nroutine's catch-up, as of its occurrence's time) or (a hook's) \"event\" (empty in records from before origins were\nrecorded)."
+          "description": "Origin is what started the run: \"schedule\", \"manual\", \"backfill\" (a\ncatch-up of one on a schedule, as of its occurrence's time) or\n\"event\" (one on events)."
         },
         "for": {
           "type": "string",
@@ -375,7 +375,7 @@
         "attention",
         "none"
       ],
-      "description": "Health is the app's verdict, from all that's true now: error while\nanything is wrong (whatever else is true); attention while nothing\nis, but something waits for me to see to it (a notification to\nacknowledge, gaps to catch up); ok while routines\nor hooks are on and fine; none while none is on."
+      "description": "Health is the app's verdict, from all that's true now: error while\nanything is wrong (whatever else is true); attention while nothing\nis, but something waits for me to see to it (a notification to\nacknowledge, gaps to catch up); ok while routines are on and fine; none while none is on."
     },
     "setupLeft": {
       "items": {
@@ -397,7 +397,7 @@
     },
     "busy": {
       "type": "boolean",
-      "description": "Busy is true while a routine or hook is running, here or on a\nconnected remote (not counting runs stuck past MaxRunDuration);\nfrontends show activity from it."
+      "description": "Busy is true while a routine is running, here or on a\nconnected remote (not counting runs stuck past MaxRunDuration);\nfrontends show activity from it."
     },
     "summary": {
       "type": "string",
@@ -412,7 +412,7 @@
         "$ref": "#/$defs/RunStatusEntry"
       },
       "type": "array",
-      "description": "Routines are everything that runs, routines and hooks alike, by name:\neach with its last run, its health and summary; one that listens to a\nstream (a hook) has Stream."
+      "description": "Routines are everything that runs, by name: each with its last run,\nits health and summary; one that listens to a stream has Stream."
     },
     "reasons": {
       "items": {

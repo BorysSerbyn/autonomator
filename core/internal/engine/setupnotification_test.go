@@ -39,7 +39,7 @@ func TestSetupNotification(t *testing.T) {
 		}
 	}
 	last := told()[0]
-	if last.Kind != notifications.KindApp || !last.Setup || last.Body != "Still to do: Turn on r" {
+	if last.Source != notifications.SourceSystem || !last.Setup || last.Body != "Still to do: Turn on r" {
 		t.Fatalf("notification: %+v", last)
 	}
 	if _, err := addRunNotification(a.Layout, "r", "r1", pluginapi.Notice{Title: "kept"}, now); err != nil {

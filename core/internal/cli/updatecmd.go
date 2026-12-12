@@ -114,7 +114,7 @@ func newUpdateCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&ask, "ask", false, "say what's available and ask in the terminal before installing it (frontends that can't ask themselves)")
 	jsonFlag(cmd.Flags(), engine.UpdateOutput{})
 	cmd.AddCommand(newUpdateProgressCmd(), newUpdateStatusCmd(), newUpdateNotesCmd())
-	return cmd
+	return annotate(cmd, annAfterTool, "Later calls run the new version, but this server's tool list is from before the update: reconnect the "+product.Command+" MCP server to pick up new or changed tools.")
 }
 
 func releasesHelp() string {

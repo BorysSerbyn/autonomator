@@ -5,9 +5,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
+	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
@@ -25,7 +25,7 @@ func TestRunNotification(t *testing.T) {
 		t.Fatal(err)
 	}
 	n, err := notifications.Get(files.Notifications(), id)
-	if err != nil || n.Kind != notifications.KindRun || !n.Waiting() || !n.Urgent ||
+	if err != nil || n.Source != notifications.SourceRun || !n.Waiting() || !n.Urgent ||
 		n.Routine != "scout" || n.Run != "scout/2026-11-23T090000" || n.Body != "in #team" {
 		t.Fatalf("%+v %v", n, err)
 	}
@@ -35,13 +35,13 @@ func TestRunNotification(t *testing.T) {
 	}
 }
 
-func TestAHookRunsNotificationSaysHook(t *testing.T) {
+func TestANotificationOfARunOnEventsSaysItsRoutine(t *testing.T) {
 	a := testApp(t)
 	path := filepath.Join(t.TempDir(), "scout.prompt")
 	if err := os.WriteFile(path, []byte("---\nautonomator.on: {stream: cal}\nautonomator.outcome: {done: Scouted, nothingToDo: []}\n---\nScout.\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := hooks.In(a.Layout.Hooks()).Add("scout", path, false); err != nil {
+	if _, err := routines.In(a.Layout.Routines()).Add("scout", path, false); err != nil {
 		t.Fatal(err)
 	}
 	h := &host{a: a, run: plugins.Run{Run: pluginapi.Run{Routine: "scout", ID: "scout/2026-11-23T090000"}}}

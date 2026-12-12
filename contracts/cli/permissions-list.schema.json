@@ -27,7 +27,7 @@
             "type": "string"
           },
           "type": "array",
-          "description": "By is what declares it for what needs it, each named as a sentence would name it\n(\"its plugin cal\", \"its stream keys\", \"its program\"); absent in\npermissions list."
+          "description": "By is what declares it for what needs it, each named as a sentence would name it\n(\"its plugin cal\", \"its stream keys\", or \"it\" for its own); absent in\npermissions list."
         },
         "where": {
           "type": "string",
@@ -45,7 +45,7 @@
             "type": "string"
           },
           "type": "array",
-          "description": "NeededBy are the routines, hooks and streams that need it, in\npermissions list."
+          "description": "NeededBy are the routines and streams that need it, in\npermissions list."
         }
       },
       "additionalProperties": false,

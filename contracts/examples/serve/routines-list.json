@@ -1,8 +1,8 @@
 [
   {
     "name": "open-meet",
-    "kind": "program",
-    "path": "/home/me/.config/autono/hooks/open-meet/hook.yaml",
+    "called": "program",
+    "path": "/home/me/.config/autono/routines/open-meet/routine.yaml",
     "on": {
       "stream": "cal",
       "type": "meeting.started"
@@ -12,10 +12,10 @@
     "timeout": "20m",
     "rate": 60,
     "eachRun": "supersedes-previous",
-    "folder": "/home/me/.config/autono/hook-data/open-meet",
+    "folder": "/home/me/.config/autono/routine-data/open-meet",
     "trusted": true,
     "program": {
-      "executable": "/home/me/.config/autono/hooks/open-meet/act",
+      "executable": "/home/me/.config/autono/routines/open-meet/act",
       "checksum": "be2bb79ee3ec9a659644c659209f2e068fd069fdb1c1c6c4053f9fe0be48746c",
       "args": [],
       "writes": false,
@@ -25,16 +25,14 @@
       {
         "name": "fire",
         "command": [
-          "routines",
-          "fire",
+          "run",
           "open-meet"
         ]
       },
       {
         "name": "fire-dry-run",
         "command": [
-          "routines",
-          "fire",
+          "run",
           "open-meet",
           "--dry-run"
         ]
@@ -104,7 +102,8 @@
   },
   {
     "name": "timesheet",
-    "path": "/home/me/.config/autono/routines/timesheet.prompt",
+    "called": "prompt",
+    "path": "/home/me/.config/autono/routines/timesheet/routine.prompt",
     "servers": [],
     "tools": [],
     "enabled": true,
@@ -133,8 +132,9 @@
       {
         "name": "run",
         "command": [
-          "start",
-          "timesheet"
+          "run",
+          "timesheet",
+          "--detach"
         ]
       },
       {

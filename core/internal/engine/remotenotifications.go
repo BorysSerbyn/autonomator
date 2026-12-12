@@ -104,7 +104,7 @@ func (a *App) shownHere(r string) func(notifications.Notification) notifications
 }
 
 func Qualified(r string, n notifications.Notification) notifications.Notification {
-	n.ID, n.Routine, n.Run, n.Stream = remote.Join(r, n.ID), remote.Join(r, n.Routine), remote.Join(r, n.Run), remote.Join(r, n.Stream)
+	n.Qualify(func(s *string) { *s = remote.Join(r, *s) })
 	return n
 }
 

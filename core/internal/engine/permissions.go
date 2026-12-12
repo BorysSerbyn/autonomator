@@ -30,11 +30,11 @@ type PermissionView struct {
 	Permission  string             `json:"permission"`
 	Label       string             `json:"label" desc:"Label is what the OS calls it (Input Monitoring)."`
 	State       permissions.Status `json:"state" jsonschema:"enum=granted,enum=missing,enum=unknown,enum=unsupported,enum=not-checked" desc:"State is what the scheduler last found: granted, missing, unknown (it\ncan't be checked), unsupported (not on this OS) or not-checked\n(nothing recorded yet). Only missing and not-checked keep it from\nrunning."`
-	By          []string           `json:"by,omitempty" desc:"By is what declares it for what needs it, each named as a sentence would name it\n(\"its plugin cal\", \"its stream keys\", \"its program\"); absent in\npermissions list."`
+	By          []string           `json:"by,omitempty" desc:"By is what declares it for what needs it, each named as a sentence would name it\n(\"its plugin cal\", \"its stream keys\", or \"it\" for its own); absent in\npermissions list."`
 	Where       string             `json:"where,omitempty" desc:"Where says where it's turned on, following \"turn it on\" (\"in System\nSettings > Privacy & Security > Input Monitoring\"), and SettingsURL is\nthe address that opens it (absent where there's none)."`
 	SettingsURL string             `json:"settingsUrl,omitempty"`
 	Fix         string             `json:"fix,omitempty" desc:"Fix says how to grant it: the command that asks the OS, or where it's\nturned on."`
-	NeededBy    []string           `json:"neededBy,omitempty" desc:"NeededBy are the routines, hooks and streams that need it, in\npermissions list."`
+	NeededBy    []string           `json:"neededBy,omitempty" desc:"NeededBy are the routines and streams that need it, in\npermissions list."`
 }
 
 func (n PermissionView) Blocks() bool { return n.State.Blocks() }

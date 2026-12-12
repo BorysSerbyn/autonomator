@@ -22,7 +22,7 @@ type ExternalAppOpenOutput struct {
 func newAppsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "apps",
-		Short: "Apps: software outside " + product.Command + " that its routines, hooks and streams depend on",
+		Short: "Apps: software outside " + product.Command + " that its routines and streams depend on",
 		Long: "An app is described by its app.yaml: the scripts that say whether it's running, open it and quit it. It's added from " +
 			"that file, and its scripts run only once trusted. How to write one: `" + product.Command + " guide apps`.",
 	}
@@ -148,7 +148,7 @@ func newAppsAddCmd(update bool) *cobra.Command {
 	cmd.Flags().StringVar(&from, "from", "", "the app's description file, with its scripts beside it")
 	hideFromMCP(cmd, "from")
 	jsonFlag(cmd.Flags(), Change{})
-	return cmd
+	return notATool(cmd, "adding or changing an app is mine: its scripts run code, added from its file's path in a terminal")
 }
 
 func newAppsDeleteCmd() *cobra.Command {
@@ -207,14 +207,14 @@ func newAppsTrustCmd() *cobra.Command {
 	cmd.MarkFlagsMutuallyExclusive("check", "yes")
 	cmd.Annotations = map[string]string{annReadOnlyWith: "check"}
 	jsonFlag(cmd.Flags(), engine.AppView{})
-	return cmd
+	return notATool(cmd, "trusting an app is my decision, after reviewing the scripts it runs")
 }
 
 func newAppsOpenCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "open <app>",
 		Short: "Open an app with its start script, unless it's running, and wait for it",
-		Long: "The scheduler keeps the apps that routines, hooks and streams that are on need open (apps.keep-open), and a " +
+		Long: "The scheduler keeps the apps that routines and streams that are on need open (apps.keep-open), and a " +
 			"run opens the apps it needs first; this opens one now. Its start script runs only once it's trusted.",
 		Args: cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {

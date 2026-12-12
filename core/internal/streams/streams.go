@@ -120,7 +120,7 @@ type file struct {
 var Fields = []programs.Field{
 	{Name: "executable", Type: "path", Description: "Required. The executable, relative to this file's folder (or absolute). It's copied when the stream is added."},
 	{Name: "mode", Type: "poll or live", Description: "Required. poll: run every interval, printing what's new since its cursor, then exit (a discrete stream: an event shows up to an interval late). live: run once and keep printing events as they happen; started again when it ends."},
-	{Name: "events", Type: "map", Description: "The events it prints: each type with its label, what it means in words (key.end: End key pressed). A hook picks its on.type from them, and its windows say the label; an event of another type is dropped. Left out, it may print any type."},
+	{Name: "events", Type: "map", Description: "The events it prints: each type with its label, what it means in words (key.end: End key pressed). A routine on its events picks its on.type from them, and its windows say the label; an event of another type is dropped. Left out, it may print any type."},
 	{Name: "description", Type: "string", Description: "What it watches, in a line."},
 	{Name: "name", Type: "string", Description: "Its name; when given, it must be the name it's added as."},
 	{Name: "args", Type: "list", Description: "Arguments passed every time it starts."},

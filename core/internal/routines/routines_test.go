@@ -1,290 +1,176 @@
+//go:build unix
+
 package routines
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 )
 
-func TestLoadFixtureFolder(t *testing.T) {
-	if set, err := Load(filepath.Join(t.TempDir(), "nope")); err != nil || len(set.Routines) != 0 || len(set.Errors) != 0 {
-		t.Fatalf("a missing folder: %+v, %v", set, err)
-	}
-	set, err := Load("testdata/routines")
-	if err != nil {
-		t.Fatal(err)
-	}
+const onEvents = "description: Opens Meet\nexecutable: ./act\nwrites: false\non: {stream: calendar, type: meeting.started}\nstaleness: 2m\nrate: 5\n"
 
-	var names []string
-	for _, r := range set.Routines {
-		names = append(names, r.Name)
-	}
-	if got := strings.Join(names, ","); got != "no-schedule,standup" {
-		t.Fatalf("routines = %s", got)
-	}
-	s, _ := set.Find("standup")
-	if s.File["schedule"] != "15 9 * * 1-5" || s.File["staleness"] != "15m" || len(s.Servers) != 3 || len(s.Tools) != 2 {
-		t.Fatalf("standup parsed wrong: %+v", s)
-	}
-	if n, _ := set.Find("no-schedule"); n.Scheduled() {
-		t.Fatal("no-schedule should be manual-only")
-	}
+const promptOnEvents = "---\ndescription: Triage\nautonomator.on: {stream: inbox, type: email.received}\nautonomator.batch: true\nautonomator.rate: 10\nautonomator.outcome: {done: I know which emails need me, nothingToDo: []}\n---\nLook at {{event.data.subject}}.\n"
 
-	if set.Partials["about-me"] != "I am a test user." || len(set.Partials) != 1 {
-		t.Fatalf("partials = %v", set.Partials)
-	}
-
-	var broken []string
-	for _, e := range set.Errors {
-		broken = append(broken, filepath.Base(e.Path))
-	}
-	sort.Strings(broken)
-	want := "_memories.prompt,bad-cron.prompt,standup.v2.prompt,typo.prompt"
-	if got := strings.Join(broken, ","); got != want {
-		t.Fatalf("errors = %s, want %s", got, want)
-	}
-	if _, err := set.Find("typo"); err == nil || !strings.Contains(err.Error(), "schedul") {
-		t.Fatalf("Find(broken) should return its error, got %v", err)
-	}
-	if _, err := set.Find("nope"); err == nil || !strings.Contains(err.Error(), "standup") {
-		t.Fatalf("Find(unknown) should list routines, got %v", err)
-	}
-}
-
-func TestCRLFAndToolsWithoutServers(t *testing.T) {
-	dir := t.TempDir()
-	_ = os.WriteFile(filepath.Join(dir, "win.prompt"), []byte("---\r\nautonomator.servers: [notes]\r\ntools: [list_notes]\r\n---\r\nHi\r\n"), 0o600)
-	_ = os.WriteFile(filepath.Join(dir, "noservers.prompt"), []byte("---\ntools: [a]\n---\nhi"), 0o600)
-	set, err := Load(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(set.Routines) != 1 || set.Routines[0].Tools[0] != "list_notes" {
-		t.Fatalf("CRLF routine not parsed: %+v", set.Routines)
-	}
-	if len(set.Errors) != 1 || !strings.Contains(set.Errors[0].Error(), "servers") {
-		t.Fatalf("want tools-without-servers error, got %v", set.Errors)
-	}
-}
-
-func TestRoutineFields(t *testing.T) {
-	dir := t.TempDir()
-	write := func(name, front string) {
-		_ = os.WriteFile(filepath.Join(dir, name+".prompt"), []byte("---\nmodel: anthropic/claude-haiku-5-5\n"+front+"---\nhi"), 0o600)
-	}
-	write("full", "autonomator.schedule: \"20 9 * * 1-5\"\nautonomator.timeout: 90m\nautonomator.effort: high\nautonomator.enabled: false\n")
-	write("badeffort", "autonomator.effort: extreme\n")
-	write("permissions", "autonomator.permissions: [notifications]\n")
-	set, err := Load(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	r, err := set.Find("full")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if r.Model != "anthropic/claude-haiku-5-5" || r.File["timeout"] != "90m" || r.File["effort"] != "high" || r.File["enabled"] != false {
-		t.Fatalf("parsed: %+v", r)
-	}
-	defaults := map[string]any{}
-	for _, s := range r.Settings("routines.full.") {
-		defaults[strings.TrimPrefix(s.Key, "routines.full.")] = s.Default
-	}
-	if defaults["timeout"] != "90m" || defaults["effort"] != "high" || defaults["staleness"] != "1h" || defaults["enabled"] != false {
-		t.Fatalf("settings defaults: %v", defaults)
-	}
-	for _, bad := range []string{"badeffort", "permissions"} {
-		if _, err := set.Find(bad); err == nil {
-			t.Errorf("%s accepted", bad)
-		}
-	}
-}
-
-func TestParameters(t *testing.T) {
-	dir := t.TempDir()
-	write := func(name, front string) {
-		_ = os.WriteFile(filepath.Join(dir, name+".prompt"), []byte("---\n"+front+"---\nhi"), 0o600)
-	}
-	write("ok", "autonomator.parameters:\n  - {name: lookback, type: duration, default: 72h}\n  - {name: tone, type: enum, enum: [brief, full]}\n")
-	write("badtype", "autonomator.parameters:\n  - {name: x, type: color}\n")
-	write("reserved", "autonomator.parameters:\n  - {name: today, type: string}\n")
-	write("badbackend", "autonomator.backends: [gpt]\n")
-	write("clionly", "autonomator.backends: [claude-code]\n")
-	set, err := Load(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	r, err := set.Find("ok")
-	if err != nil {
-		t.Fatal(err)
-	}
+func settingsOf(r Routine, prefix string) map[string]any {
 	keys := map[string]any{}
-	for _, s := range r.Settings("routines.ok.") {
-		keys[s.Key] = s.Default
+	for _, s := range r.Settings(prefix) {
+		keys[strings.TrimPrefix(s.Key, prefix)] = s.Default
 	}
-	if keys["routines.ok.params.lookback"] != "72h" || keys["routines.ok.params.tone"] != nil {
-		t.Fatalf("parameter settings: %v", keys)
+	return keys
+}
+
+func TestTheTriggerAndActionSayWhatSettingsItHas(t *testing.T) {
+	r, err := Parse("open-meet", DescriptionFile, onEvents)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if r, err := set.Find("clionly"); err != nil || !r.Supports("claude-code") || r.Supports("api") {
-		t.Errorf("backends: %+v %v", r.Backends, err)
+	if r.Program == nil || r.Prompt != nil || r.On == nil || r.On.Stream != "calendar" || r.On.Type != "meeting.started" {
+		t.Fatalf("%+v", r)
 	}
-	if !r.Supports("api") {
-		t.Error("a routine without backends doesn't support api")
+	keys := settingsOf(r, "routines.open-meet.")
+	if keys["staleness"] != "2m" || keys["rate"] != 5 || keys["enabled"] != true {
+		t.Fatalf("settings: %v", keys)
 	}
-	for _, bad := range []string{"badtype", "reserved", "badbackend"} {
-		if _, err := set.Find(bad); err == nil {
-			t.Errorf("%s accepted", bad)
+	for _, none := range []string{"effort", "schedule"} {
+		if _, ok := keys[none]; ok {
+			t.Errorf("a program on events has %s", none)
 		}
 	}
-}
 
-func TestCreateUpdateDelete(t *testing.T) {
-	dir := t.TempDir()
-	src := "---\nautonomator.servers: [notes]\nautonomator.outcome: {done: It did it., nothingToDo: []}\n---\nDo it. {{> memories}}\n"
-	if _, err := Create(dir, "Bad Name", src); err == nil {
-		t.Fatal("bad name accepted")
-	}
-	if _, err := Create(dir, "x", "---\nautonomator:\n  servers: [notes]\n---\nhi"); err == nil {
-		t.Fatal("nested autonomator: block accepted (it would be ignored)")
-	}
-	if _, err := Create(dir, "x", "---\nautonomator.nope: 1\n---\nhi"); err == nil {
-		t.Fatal("invalid routine written")
-	}
-	if _, err := os.Stat(filepath.Join(dir, "x.prompt")); !os.IsNotExist(err) {
-		t.Fatal("invalid create left a file")
-	}
-	r, err := Create(dir, "x", src)
-	if err != nil || r.Name != "x" || len(r.Servers) != 1 {
-		t.Fatalf("create: %+v %v", r, err)
-	}
-	if _, err := Create(dir, "x", src); err == nil || !strings.Contains(err.Error(), "already exists") {
-		t.Fatalf("create overwrote: %v", err)
-	}
-	if _, err := Update(dir, "y", src); err == nil {
-		t.Fatal("update created a routine")
-	}
-	if _, err := Update(dir, "x", "---\nautonomator.nope: 1\n---\nhi"); err == nil {
-		t.Fatal("invalid update accepted")
-	}
-	if r, err = Update(dir, "x", strings.Replace(src, "Do it.", "Do it now.", 1)); err != nil || !strings.Contains(r.Source, "now") {
-		t.Fatalf("update: %v", err)
-	}
-	set, _ := Load(dir)
-	if len(set.Routines) != 1 || len(set.Errors) != 0 {
-		t.Fatalf("leftovers after update: %+v", set)
-	}
-	if _, err := Delete(dir, "x"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Delete(dir, "x"); err == nil {
-		t.Fatal("deleted twice")
-	}
-}
-
-func TestPluginSections(t *testing.T) {
-	dir := t.TempDir()
-	ok := "---\nautonomator.servers: [scripts]\nautonomator.outcome: {done: d, nothingToDo: []}\nautonomator.plugins:\n  scripts: {sweep: ./sweep.sh}\n---\nGo. {{> memories}}\n"
-	r, err := Create(dir, "a", ok)
+	r, err = Parse("triage", PromptFile, promptOnEvents)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sec, _ := r.Plugins["scripts"].(map[string]any); sec["sweep"] != "./sweep.sh" {
-		t.Fatalf("plugins: %#v", r.Plugins)
+	if r.Prompt == nil || !r.Batch || r.On.Stream != "inbox" {
+		t.Fatalf("%+v", r)
 	}
-	dotted, err := Parse("d", "---\nautonomator.servers: [scripts]\nautonomator.plugins.scripts: {sweep: ./sweep.sh}\n---\nGo.")
+	if keys := settingsOf(r, ""); keys["rate"] != 10 || keys["effort"] != "default" || keys["staleness"] != "10m" {
+		t.Fatalf("settings: %v", keys)
+	}
+	if r, err := Parse("triage", PromptFile, "---\nautonomator.on.stream: inbox\n---\nGo."); err != nil || r.On.Stream != "inbox" || r.On.Type != "" {
+		t.Fatalf("dotted on: %+v %v", r, err)
+	}
+
+	scheduled, err := Parse("standup", PromptFile, "---\nautonomator.schedule: \"15 9 * * 1-5\"\nautonomator.timeout: 5m\nautonomator.parameters:\n  - {name: lookback, type: duration, default: 72h}\n---\nGo.")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sec, _ := dotted.Plugins["scripts"].(map[string]any); sec["sweep"] != "./sweep.sh" {
-		t.Fatalf("dotted plugins section lost: %#v", dotted.Plugins)
+	keys = settingsOf(scheduled, "")
+	if keys["schedule"] != "15 9 * * 1-5" || keys["staleness"] != "1h" || keys["timeout"] != "5m" || keys["params.lookback"] != "72h" {
+		t.Fatalf("on a schedule: %v", keys)
 	}
-	for _, bad := range []string{
-		"---\nautonomator.servers: [notes]\nautonomator.plugins:\n  scripts: {x: y}\n---\nGo.",
-		"---\nautonomator.servers: [scripts]\nautonomator.plugins.scripts: {x: y}\nautonomator.plugins:\n  scripts: {x: z}\n---\nGo.",
+	manual, _ := Parse("adhoc", PromptFile, "---\ndescription: by hand\n---\nGo.")
+	if keys := settingsOf(manual, ""); keys["schedule"] != nil || keys["staleness"] != nil || keys["enabled"] != true {
+		t.Fatalf("by hand: %v", keys)
+	}
+	if !(On{Stream: "w"}).Matches("anything") || (On{Stream: "w", Type: "a"}).Matches("b") {
+		t.Fatal("matching")
+	}
+}
+
+func TestParseRefuses(t *testing.T) {
+	for name, c := range map[string]struct{ path, src, want string }{
+		"no writes":          {DescriptionFile, "executable: ./act\non: {stream: w}\n", "writes is required"},
+		"batch for programs": {DescriptionFile, "executable: ./act\nwrites: false\non: {stream: w}\nbatch: true\n", "batch is for a prompt"},
+		"both triggers":      {DescriptionFile, "executable: ./act\nwrites: false\non: {stream: w}\nschedule: \"0 9 * * *\"\n", "not both"},
+		"rate on a schedule": {DescriptionFile, "executable: ./act\nwrites: false\nrate: 3\n", "rate is for a routine on events"},
+		"staleness alone":    {DescriptionFile, "executable: ./act\nwrites: false\nstaleness: 1h\n", "staleness needs schedule"},
+		"bad cron":           {DescriptionFile, "executable: ./act\nwrites: false\nschedule: every day\n", "cron"},
+		"stop-grace":         {DescriptionFile, "executable: ./act\nwrites: false\nstop-grace: 11m\n", "stop-grace"},
+		"prompt both":        {PromptFile, "---\nautonomator.on: {stream: w}\nautonomator.schedule: \"0 9 * * *\"\n---\nGo.", "not both"},
+		"prompt batch":       {PromptFile, "---\nautonomator.batch: true\n---\nGo.", "batch is for a routine on events"},
+		"prompt parameters":  {PromptFile, "---\nautonomator.on: {stream: w}\nautonomator.parameters:\n  - {name: x, type: string}\n---\nGo.", "parameters"},
+		"prompt effort":      {PromptFile, "---\nautonomator.effort: extreme\n---\nGo.", "effort"},
 	} {
-		if _, err := Parse("b", bad); err == nil {
-			t.Errorf("accepted: %q", bad)
+		if _, err := Parse("r", c.path, c.src); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v (want %q)", name, err, c.want)
 		}
 	}
 }
 
-func TestParamsComputedFields(t *testing.T) {
-	src := "---\nautonomator.parameters:\n  - name: channel\n    type: string\n  - name: title\n    type: string\n    default: Daily\n---\nHi.\n"
-	r, err := Parse("p", src)
+func source(t *testing.T, desc, body string) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "prog"), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, DescriptionFile)
+	if err := os.WriteFile(path, []byte(desc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestAProgramIsCopiedIntoItsFolder(t *testing.T) {
+	store := filepath.Join(t.TempDir(), "routines")
+	desc := source(t, "executable: ./prog\nwrites: true\nschedule: \"0 9 * * *\"\nsecrets:\n  - name: api-token\n", "echo original\n")
+	r, err := In(store).Add("hello", desc, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !r.Params[0].Required || r.Params[1].Required || r.Params[1].DefaultText != "Daily" {
-		t.Errorf("params: %+v", r.Params)
+	p := r.Program
+	if filepath.Dir(p.Executable) != filepath.Join(store, "hello") || r.Path != filepath.Join(store, "hello", DescriptionFile) {
+		t.Fatalf("runs %s (%s), not its copy", p.Executable, r.Path)
 	}
-	if _, err := Parse("p", strings.Replace(src, "type: string\n  - name: title", "type: string\n    required: false\n  - name: title", 1)); err == nil {
-		t.Error("a routine file set required")
+	if !p.Writes || p.Secrets[0].Env != "API_TOKEN" || p.StopGrace != 5*time.Second {
+		t.Fatalf("%+v", p)
+	}
+	before, _ := programs.Checksum(p.Executable)
+	if err := os.WriteFile(filepath.Join(filepath.Dir(desc), "prog"), []byte("#!/bin/sh\necho swapped\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := programs.Checksum(p.Executable); after != before {
+		t.Fatal("the copy changed with the original")
+	}
+	if _, err := In(store).Add("hello", desc, false); err == nil {
+		t.Fatal("added over an existing routine")
+	}
+	if _, err := In(store).Add("other", desc, true); err == nil {
+		t.Fatal("updated a routine that doesn't exist")
+	}
+	if r, err = In(store).Add("hello", desc, true); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := programs.Checksum(r.Program.Executable); after == before {
+		t.Fatal("an update didn't copy the new executable")
+	}
+	if _, err := In(store).Delete("hello"); err != nil || In(store).Exists("hello") {
+		t.Fatalf("delete: %v", err)
+	}
+
+	bad := source(t, "executable: ./prog\nwrites: false\n", "true\n")
+	_ = os.Chmod(filepath.Join(filepath.Dir(bad), "prog"), 0o644)
+	if _, err := In(store).Add("x", bad, false); err == nil || !strings.Contains(err.Error(), "chmod") {
+		t.Fatalf("added a file that can't run: %v", err)
+	}
+	if _, err := In(store).Add("x", source(t, "executable: ./nothing\nwrites: false\n", "true\n"), false); err == nil {
+		t.Fatal("added a missing executable")
+	}
+	if In(store).Exists("x") {
+		t.Fatal("a failed add left a routine behind")
 	}
 }
 
-func TestToolsNamedWithTheirServer(t *testing.T) {
-	dir := t.TempDir()
-	_ = os.WriteFile(filepath.Join(dir, "both.prompt"), []byte("---\nautonomator.servers: [chat, chat-work]\ntools: [chat/search, chat-work/search, react]\n---\nhi"), 0o600)
-	_ = os.WriteFile(filepath.Join(dir, "other.prompt"), []byte("---\nautonomator.servers: [chat]\ntools: [chat-work/search]\n---\nhi"), 0o600)
-	set, err := Load(dir)
-	if err != nil {
+func TestAPromptNeedsAnOutcomeContractToBeAdded(t *testing.T) {
+	store := filepath.Join(t.TempDir(), "routines")
+	if _, err := In(store).Write("bare", PromptFile, []byte("---\nautonomator.on: {stream: inbox}\n---\nGo.\n"), false); err == nil || !strings.Contains(err.Error(), "outcome") {
+		t.Fatalf("added a prompt without a contract: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Join(store, "bare"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if len(set.Routines) != 1 || len(set.Routines[0].Tools) != 3 {
-		t.Fatalf("routines: %+v", set.Routines)
+	_ = os.WriteFile(filepath.Join(store, "bare", PromptFile), []byte("---\nautonomator.on: {stream: inbox}\n---\nGo.\n"), 0o600)
+	set, err := In(store).Load()
+	if err != nil || len(set.Items) != 1 || len(set.Errors) != 0 || set.Items[0].Prompt.Outcome.Declared() {
+		t.Fatalf("an older prompt without a contract: %+v %v", set, err)
 	}
-	if len(set.Errors) != 1 || !strings.Contains(set.Errors[0].Error(), "chat-work isn't one of its servers") {
-		t.Fatalf("errors: %v", set.Errors)
-	}
-}
-
-func TestOutcomeContract(t *testing.T) {
-	const head = "---\nautonomator.servers: [slack]\ntools: [slack_read_channel, slack_send_message]\n"
-	r, err := Parse("scrum", head+`autonomator.outcome:
-  done: A reply is posted in today's Polly "Daily Stand-Up" thread.
-  nothingToDo: ["I already replied in today's thread", "No stand-up today (a holiday)"]
-  writes: [slack_send_message]
----
-Go.`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	c := r.Outcome
-	if !c.Declared() || len(c.NothingToDo) != 2 || len(c.Writes) != 1 || c.Writes[0] != "slack_send_message" {
-		t.Fatalf("contract: %+v", c)
-	}
-	dotted, err := Parse("d", head+"autonomator.outcome.done: Posted.\nautonomator.outcome.nothingToDo: []\n---\nGo.")
-	if err != nil || dotted.Outcome.Done != "Posted." || len(dotted.Outcome.NothingToDo) != 0 {
-		t.Fatalf("dotted: %+v, %v", dotted.Outcome, err)
-	}
-	none, err := Parse("n", head+"---\nGo.")
-	if err != nil || none.Outcome.Declared() || !errors.Is(RequireOutcome(none), ErrNoOutcome) {
-		t.Fatalf("no contract: %+v, %v", none.Outcome, err)
-	}
-	dir := t.TempDir()
-	if _, err := Create(dir, "n", head+"---\nGo."); !errors.Is(err, ErrNoOutcome) {
-		t.Fatalf("created without a contract: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "n.prompt"), []byte(head+"---\nGo."), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if set, err := Load(dir); err != nil || len(set.Routines) != 1 {
-		t.Fatalf("an old routine without a contract didn't load: %v %+v", err, set)
-	}
-	if _, err := Update(dir, "n", head+"---\nGo. Now."); !errors.Is(err, ErrNoOutcome) {
-		t.Fatalf("updated without a contract: %v", err)
-	}
-	for bad, want := range map[string]string{
-		"autonomator.outcome:\n  nothingToDo: [x]\n":                                                          "outcome.done",
-		"autonomator.outcome:\n  done: d\n  nothingToDo: []\n  writes: [slack_react]\n":                       `"slack_react" isn't one of its tools`,
-		"autonomator.outcome:\n  done: d\n  nothingToDo: [a, a]\n":                                            "listed twice",
-		"autonomator.outcome.done: d\nautonomator.outcome.nothingToDo: []\nautonomator.outcome:\n  done: e\n": "written twice",
-	} {
-		if _, err := Parse("b", head+bad+"---\nGo."); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%q: err %v, want %q", bad, err, want)
-		}
+	r, err := In(store).Write("ok", PromptFile, []byte("---\nautonomator.outcome: {done: d, nothingToDo: []}\n---\nGo.\n"), false)
+	if err != nil || r.Path != filepath.Join(store, "ok", PromptFile) || r.On != nil {
+		t.Fatalf("written: %+v %v", r, err)
 	}
 }

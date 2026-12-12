@@ -34,7 +34,7 @@ func (n *setupNotifier) record(a *App, left []string, now time.Time) {
 
 func setupNotification(left []string) notifications.Notification {
 	return notifications.Notification{
-		Kind: notifications.KindApp, Setup: true,
+		Source: notifications.SourceSystem, Setup: true,
 		Title: "Finish setting up " + product.Name,
 		Body:  "Still to do: " + strings.Join(left, ", "),
 	}

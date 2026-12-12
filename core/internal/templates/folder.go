@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
+	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
 )
 
@@ -80,15 +80,15 @@ func loadFolder(root, dir string, forms []Form) (Template, error) {
 		Version: strings.TrimSpace(m.Version), Changes: strings.TrimSpace(m.Changes),
 	}
 	for _, p := range m.Platforms {
-		if !slices.Contains(routines.Platforms, p) {
-			return Template{}, fmt.Errorf("%s: platforms: %q isn't one of %s", ManifestFile, p, strings.Join(routines.Platforms, ", "))
+		if !slices.Contains(prompts.Platforms, p) {
+			return Template{}, fmt.Errorf("%s: platforms: %q isn't one of %s", ManifestFile, p, strings.Join(prompts.Platforms, ", "))
 		}
 	}
-	params := make([]routines.Param, len(m.Params))
+	params := make([]prompts.Param, len(m.Params))
 	for i, p := range m.Params {
-		params[i] = routines.Param{Name: p.Name, Type: p.Type, Default: p.Default, Description: p.Description, Enum: p.Enum}
+		params[i] = prompts.Param{Name: p.Name, Type: p.Type, Default: p.Default, Description: p.Description, Enum: p.Enum}
 	}
-	if t.Params, err = routines.CheckParams(params); err != nil {
+	if t.Params, err = prompts.CheckParams(params); err != nil {
 		return Template{}, fmt.Errorf("%s: %w", ManifestFile, err)
 	}
 	entries, err := os.ReadDir(dir)
@@ -101,7 +101,7 @@ func loadFolder(root, dir string, forms []Form) (Template, error) {
 			continue
 		}
 		if t.DescFile != "" {
-			return Template{}, fmt.Errorf("it has both %s and %s: a template is one program, hook, stream or app", t.DescFile, e.Name())
+			return Template{}, fmt.Errorf("it has both %s and %s: a template is one routine, stream or app", t.DescFile, e.Name())
 		}
 		t.DescFile, t.Form, t.Kind = e.Name(), forms[i], forms[i].Noun()
 	}
@@ -142,7 +142,7 @@ func (t *Template) Describe(d string) {
 	}
 }
 
-func samples(params []routines.Param) map[string]string {
+func samples(params []prompts.Param) map[string]string {
 	out := map[string]string{}
 	for _, p := range params {
 		v := p.DefaultText
@@ -249,7 +249,7 @@ func checkFolder(t Template, all []Template) error {
 	var errs []error
 	if !t.Model {
 		for _, m := range placeholderRE.FindAllStringSubmatch(t.Source, -1) {
-			if !slices.ContainsFunc(t.Params, func(p routines.Param) bool { return p.Name == m[1] }) {
+			if !slices.ContainsFunc(t.Params, func(p prompts.Param) bool { return p.Name == m[1] }) {
 				errs = append(errs, fmt.Errorf("%s uses {{%s}}, which isn't one of its params", t.DescFile, m[1]))
 			}
 		}
@@ -268,7 +268,7 @@ func checkFolder(t Template, all []Template) error {
 	}
 	switch {
 	case t.Build != nil && len(exes) == 0:
-		errs = append(errs, errors.New("an LLM hook has no executable to build"))
+		errs = append(errs, errors.New("a prompt has no executable to build"))
 	case t.Build != nil && len(exes) > 1:
 		errs = append(errs, errors.New("an app's start and stop scripts are copied, not built"))
 	}
@@ -304,22 +304,22 @@ func AppNames(p programs.Program) []string {
 	return out
 }
 
-func StreamOf(all []Template, hook Template) (Template, error) {
+func StreamOf(all []Template, routine Template) (Template, error) {
 	var found []Template
 	for _, w := range all {
-		if w.Events != nil && w.Name == hook.Stream {
+		if w.Events != nil && w.Name == routine.Stream {
 			found = append(found, w)
 		}
 	}
 	switch {
 	case len(found) == 0:
-		return Template{}, fmt.Errorf("it listens to the stream %s, and no template is that stream", hook.Stream)
+		return Template{}, fmt.Errorf("it listens to the stream %s, and no template is that stream", routine.Stream)
 	case len(found) > 1:
-		return Template{}, fmt.Errorf("it listens to the stream %s, and %d templates are that stream", hook.Stream, len(found))
+		return Template{}, fmt.Errorf("it listens to the stream %s, and %d templates are that stream", routine.Stream, len(found))
 	}
 	w := found[0]
-	if hook.On != "" && len(w.Events) > 0 && !slices.Contains(w.Events, hook.On) {
-		return Template{}, fmt.Errorf("it listens for %s, which the stream %s (%s) doesn't declare (%s)", hook.On, w.Name, w.ID, strings.Join(w.Events, ", "))
+	if routine.On != "" && len(w.Events) > 0 && !slices.Contains(w.Events, routine.On) {
+		return Template{}, fmt.Errorf("it listens for %s, which the stream %s (%s) doesn't declare (%s)", routine.On, w.Name, w.ID, strings.Join(w.Events, ", "))
 	}
 	return w, nil
 }

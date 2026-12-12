@@ -12,15 +12,10 @@ type describer interface {
 	describe(a *App, n node, v *DependenciesView)
 }
 
-const ownProgram = "its program"
-
 func phrases(by []problem.Named) []string {
 	out := make([]string, len(by))
 	for i, d := range by {
-		out[i] = ownProgram
-		if d != nil {
-			out[i] = d.Named()
-		}
+		out[i] = problem.Who(d)
 	}
 	return out
 }

@@ -13,7 +13,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
@@ -22,7 +21,7 @@ import (
 
 type SetupStep struct {
 	Step     string   `json:"step" jsonschema:"enum=templates,enum=backend,enum=routine,enum=sign-in,enum=turn-on,enum=usage,enum=mcp,enum=app" desc:"Step is what it sets up."`
-	Subject  string   `json:"subject,omitempty" desc:"Subject is the server, routine or hook it's about (routine, sign-in,\nturn-on, app)."`
+	Subject  string   `json:"subject,omitempty" desc:"Subject is the server or routine it's about (routine, sign-in,\nturn-on, app)."`
 	Title    string   `json:"title" desc:"Title names the step (\"Model backend\", \"Sign in to tracker\")."`
 	Done     bool     `json:"done"`
 	Optional bool     `json:"optional,omitempty" desc:"Optional steps don't keep setup from being done: installing templates,\nand resuming a trusted routine once another routine already runs on its\nschedule (a paused one may be paused on purpose)."`
@@ -78,15 +77,19 @@ func (a *App) RecordSetup(now time.Time) (left []string, read bool, err error) {
 }
 
 func (a *App) Setup() (SetupOutput, error) {
-	set, err := routines.Load(a.Layout.Routines())
+	installed, _, err := a.Runnables()
 	if err != nil {
 		return SetupOutput{}, err
+	}
+	names := make([]string, 0, len(installed))
+	for _, x := range installed {
+		names = append(names, x.Name())
 	}
 	backend, err := a.backendStep()
 	if err != nil {
 		return SetupOutput{}, err
 	}
-	steps := []SetupStep{templatesStep(set, a.templatesOffered()), backend}
+	steps := []SetupStep{templatesStep(names, a.templatesOffered()), backend}
 	if st, ok, err := a.usageStep(); err != nil {
 		return SetupOutput{}, err
 	} else if ok {
@@ -124,14 +127,14 @@ func (a *App) Setup() (SetupOutput, error) {
 	return out, nil
 }
 
-func templatesStep(set *routines.Set, offered int) SetupStep {
-	st := SetupStep{Step: StepTemplates, Title: "Templates", Done: len(set.Routines) > 0, Optional: true, Status: "No routines installed yet",
+func templatesStep(names []string, offered int) SetupStep {
+	st := SetupStep{Step: StepTemplates, Title: "Templates", Done: len(names) > 0, Optional: true, Status: "No routines installed yet",
 		Ask: "First, on its own: which of the templates' projects do you work on (name each one, even if there's " +
 			"only one)? Then, each template as its own choice: which should be installed as routines, of those of " +
-			"your projects and those for any project? Templates with the same name are alternatives. A hook comes " +
+			"your projects and those for any project? Templates with the same name are alternatives. A routine on events comes " +
 			"with the stream it listens to (withStream): it's one choice, installed together. None are picked by default.",
 		Commands: []string{
-			product.Command + " templates list --json   # each template's project (none: for any project); offer only the ones of the projects they work on, and those with none, and only those with supportsBackend (the others need another llm.backend); a hook with withStream is one choice with its stream, its params theirs together",
+			product.Command + " templates list --json   # each template's project (none: for any project); offer only the ones of the projects they work on, and those with none, and only those with supportsBackend (the others need another llm.backend); a routine with withStream is one choice with its stream, its params theirs together",
 			product.Command + " templates install <template> [--set <param>=<value>]...",
 		}}
 	if offered == 0 {
@@ -139,10 +142,6 @@ func templatesStep(set *routines.Set, offered int) SetupStep {
 		st.Commands = []string{product.Command + " routines create <name> --from <file>   # a routine of their own, written with them"}
 	}
 	if st.Done {
-		names := make([]string, 0, len(set.Routines))
-		for _, r := range set.Routines {
-			names = append(names, r.Name)
-		}
 		st.Status = "Routines installed: " + strings.Join(names, ", ")
 	}
 	return st

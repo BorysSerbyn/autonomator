@@ -13,7 +13,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -21,13 +20,14 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-//go:embed guide/routines.md guide/plugins.md guide/programs.md guide/hooks.md guide/apps.md guide/new-notes.prompt guide/testdata/notes-server/main.go guide/testdata/notes-server/plugin.yaml
+//go:embed guide/routines.md guide/plugins.md guide/programs.md guide/streams.md guide/apps.md guide/new-notes.prompt guide/testdata/notes-server/main.go guide/testdata/notes-server/plugin.yaml
 var guideFiles embed.FS
 
 type guideTopic struct {
@@ -35,10 +35,10 @@ type guideTopic struct {
 }
 
 var guideTopics = []guideTopic{
-	{Name: "routines", Summary: "Writing an LLM routine's prompt file: its keys, inputs, models and tools, how a run ends, and turning it on", file: "routines.md"},
+	{Name: "routines", Summary: "Writing a routine: its folder, what sets it off, and its prompt (keys, inputs, models and tools, how a run ends); turning it on", file: "routines.md"},
 	{Name: "plugins", Summary: "Giving routines new tools: adding an MCP server, or writing one and installing it as a plugin folder", file: "plugins.md"},
-	{Name: "programs", Summary: "Writing a program: a routine that runs an executable rather than a prompt, and its program.yaml", file: "programs.md"},
-	{Name: "hooks", Summary: "Writing a hook (a prompt or program run on events) and a stream (what prints the events), and the event format", file: "hooks.md"},
+	{Name: "programs", Summary: "Writing a routine that runs a program (an executable) rather than a prompt: its routine.yaml", file: "programs.md"},
+	{Name: "streams", Summary: "Writing a stream (a program that prints events) and a routine that runs on its events, and the event format", file: "streams.md"},
 	{Name: "apps", Summary: "Adding an app (software outside " + product.Command + " that installations depend on): its app.yaml and its start and stop scripts", file: "apps.md"},
 }
 
@@ -77,8 +77,8 @@ func newGuideCmd() *cobra.Command {
 		Use:   "guide [<topic>]",
 		Short: "How to write a routine and how to add a plugin, for people and agents",
 		Long: "Without a topic, lists the topics; with one, prints it. Read `guide routines` before writing a " +
-			"routine, `guide plugins` before adding an MCP server, `guide programs` before writing a program, `guide apps` before adding an app and `guide hooks` " +
-			"before writing a hook or a stream. Topics:" + list.String(),
+			"routine, `guide plugins` before adding an MCP server, `guide programs` before writing a program, `guide apps` before adding an app and `guide streams` " +
+			"before writing a stream or a routine on its events. Topics:" + list.String(),
 		Example:     "  " + product.Command + " guide routines",
 		Annotations: readOnly(),
 		ValidArgs:   names,
@@ -108,7 +108,7 @@ func newGuideCmd() *cobra.Command {
 		},
 	}
 	jsonFlag(cmd.Flags(), GuideOutput{})
-	return cmd
+	return annotate(cmd, annPlainText, "true")
 }
 
 type guideSources struct {
@@ -262,17 +262,15 @@ func (s guideSources) table(id string) (GuideTable, error) {
 	case "manifest":
 		return manifestTable()
 	case "programFields":
-		return programFieldsTable(), nil
-	case "hookFields":
-		return fieldsTable(id, hooks.Fields), nil
-	case "hookPromptKeys":
-		return fieldsTable(id, hooks.PromptKeys), nil
+		return fieldsTable(id, programs.Fields), nil
+	case "triggerFields":
+		return fieldsTable(id, routines.TriggerFields), nil
 	case "streamFields":
 		return fieldsTable(id, streams.Fields), nil
 	case "appFields":
 		return fieldsTable(id, apps.Fields), nil
-	case "hookSettings":
-		return hookSettingsTable(), nil
+	case "eventSettings":
+		return settingsTable(id, settings.EventFields), nil
 	case "permissions":
 		return permissionsTable(), nil
 	}
@@ -281,41 +279,35 @@ func (s guideSources) table(id string) (GuideTable, error) {
 
 func routineFieldsTable() GuideTable {
 	t := GuideTable{ID: "fields", Columns: []string{"Key", "Type", "Default", "Setting", "Meaning"}}
-	for _, f := range routines.Fields {
-		key := routines.Namespace + "." + f.Name
+	for _, f := range prompts.Fields {
+		key := prompts.Namespace + "." + f.Name
 		if f.Written != "" {
 			key = f.Written
 		}
 		t.Rows = append(t.Rows, []string{key, f.Type, "", "no", f.Description})
 	}
-	for _, f := range settings.RoutineFields {
-		typ := string(f.Type)
-		if len(f.Enum) > 0 {
-			typ += ": " + strings.Join(f.Enum, ", ")
-		}
-		def := "none"
-		switch v := f.Default.(type) {
-		case nil:
-		case []string:
-			def = "[" + strings.Join(v, ", ") + "]"
-		default:
-			def = fmt.Sprint(v)
-		}
-		desc := f.Description
-		if f.ScheduledOnly && f.Name != "schedule" {
-			desc += " Needs " + routines.Namespace + ".schedule."
-		}
-		t.Rows = append(t.Rows, []string{routines.Namespace + "." + f.Name, typ, def, "yes", desc})
+	for _, f := range slices.Concat(settings.EnabledFields, settings.ScheduleFields, settings.RunFields, settings.PromptFields) {
+		t.Rows = append(t.Rows, []string{prompts.Namespace + "." + f.Name, fieldType(f), fieldDefault(f), "yes", f.Description})
 	}
 	return t
 }
 
-func programFieldsTable() GuideTable {
-	t := GuideTable{ID: "programFields", Columns: []string{"Key", "Type", "Meaning"}}
-	for _, f := range programs.Fields {
-		t.Rows = append(t.Rows, []string{f.Name, f.Type, f.Description})
+func fieldType(f settings.RoutineField) string {
+	if len(f.Enum) > 0 {
+		return string(f.Type) + ": " + strings.Join(f.Enum, ", ")
 	}
-	return t
+	return string(f.Type)
+}
+
+func fieldDefault(f settings.RoutineField) string {
+	switch v := f.Default.(type) {
+	case nil:
+		return "none"
+	case []string:
+		return "[" + strings.Join(v, ", ") + "]"
+	default:
+		return fmt.Sprint(v)
+	}
 }
 
 func fieldsTable(id string, fields []programs.Field) GuideTable {
@@ -326,13 +318,11 @@ func fieldsTable(id string, fields []programs.Field) GuideTable {
 	return t
 }
 
-func hookSettingsTable() GuideTable {
-	t := GuideTable{ID: "hookSettings", Columns: []string{"Key", "Type", "Default", "Meaning"}}
-	for _, f := range settings.HookFields {
-		t.Rows = append(t.Rows, []string{f.Name, string(f.Type), fmt.Sprint(f.Default), f.Description})
+func settingsTable(id string, fields []settings.RoutineField) GuideTable {
+	t := GuideTable{ID: id, Columns: []string{"Key", "Type", "Default", "Meaning"}}
+	for _, f := range fields {
+		t.Rows = append(t.Rows, []string{f.Name, fieldType(f), fieldDefault(f), f.Description})
 	}
-	t.Rows = append(t.Rows, []string{strings.Join(settings.HookActionFields, ", "), "", "",
-		"An LLM hook's prompt takes these LLM routine settings too (guide routines)."})
 	return t
 }
 
@@ -356,7 +346,7 @@ var inputHelp = [][2]string{
 func inputsTable() (GuideTable, error) {
 	t := GuideTable{ID: "inputs", Columns: []string{"Input", "Example", "Meaning"}}
 	at := time.Date(2026, time.November, 20, 9, 20, 0, 0, time.FixedZone("", 3600))
-	in := routines.Inputs(occurrence.At("", occurrence.OnEvent, at))
+	in := prompts.Inputs(occurrence.At("", occurrence.OnEvent, at))
 	flat := map[string]string{}
 	for k, v := range in {
 		if m, ok := v.(map[string]any); ok {

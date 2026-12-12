@@ -199,7 +199,7 @@ func TestPluginAccounts(t *testing.T) {
 }
 
 func TestABrokenSettingIsAWarningInTextOutput(t *testing.T) {
-	a, _ := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
+	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
 	must(t, os.WriteFile(cfg, []byte("settings:\n  llm.backend: claude-code\n  routines.r.timeout: soon\n"), 0o600))
 	cliSays(t, cfg, "warning: r: ", "routines", "list")

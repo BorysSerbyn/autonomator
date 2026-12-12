@@ -25,9 +25,9 @@ func (a *App) Forget(name string, all bool) error {
 	return nil
 }
 
-func (a *App) secretEnv(owner *Store, name string, secrets []programs.Secret, vars map[string]string) error {
+func (a *App) secretEnv(owner Store, name string, secrets []programs.Secret, vars map[string]string) error {
 	for _, s := range secrets {
-		v, stored, err := signin.Stored(a.Plugins.Secrets, owner.secret(name, s))
+		v, stored, err := signin.Stored(a.Plugins.Secrets, secretOf(owner, name, s))
 		switch {
 		case err != nil:
 			return fmt.Errorf("its secret %s can't be read: %w", s.Name, err)
@@ -84,7 +84,7 @@ func (a *App) SignIns() *signin.Set {
 			if secs := x.secrets(); len(secs) > 0 {
 				s := signin.SignIn{Name: x.Name()}
 				for _, sec := range secs {
-					s.Secrets = append(s.Secrets, st.secret(x.Name(), sec))
+					s.Secrets = append(s.Secrets, secretOf(st, x.Name(), sec))
 				}
 				set.List = append(set.List, s)
 			}
@@ -137,9 +137,9 @@ func pluginSignIn(p pluginapi.Plugin) (signin.SignIn, bool) {
 	return s, true
 }
 
-func (a *App) secretNameFree(s *Store, name string, secrets []programs.Secret) error {
+func (a *App) secretNameFree(s Store, name string, secrets []programs.Secret) error {
 	if _, taken := a.signInsBeside().Find(name); len(secrets) > 0 && taken {
-		return fmt.Errorf("%s is already a sign-in's name (`%s auth login %s`): give a %s with secrets another name", name, product.Command, name, s.noun)
+		return fmt.Errorf("%s is already a sign-in's name (`%s auth login %s`): give a %s with secrets another name", name, product.Command, name, s.Noun())
 	}
 	return nil
 }

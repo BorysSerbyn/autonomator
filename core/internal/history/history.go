@@ -36,11 +36,10 @@ func RunID(routine string, started time.Time) string {
 type Entry struct {
 	ID           string                `json:"id" desc:"ID is \"<routine>/<started>\", e.g. \"standup/2026-11-19T092022\"."`
 	Routine      string                `json:"routine"`
-	Kind         string                `json:"kind,omitempty" jsonschema:"enum=llm,enum=program" desc:"Kind is the routine's kind: program for a program; absent for an LLM\nroutine (llm)."`
-	Origin       string                `json:"origin" desc:"Origin is what started the run: \"schedule\", \"manual\", \"backfill\" (a\nroutine's catch-up, as of its occurrence's time) or (a hook's) \"event\"."`
+	Origin       string                `json:"origin" desc:"Origin is what started the run: \"schedule\", \"manual\", \"backfill\" (a\ncatch-up of one on a schedule, as of its occurrence's time) or \"event\"\n(one on events)."`
 	OccurrenceID string                `json:"occurrenceId,omitempty" desc:"OccurrenceID identifies the occurrence, e.g. \"schedule:2026-11-19T09:20:00\"."`
 	For          *time.Time            `json:"for,omitempty" desc:"For is the time the run is for: the time on its schedule, the occurrence a\ncatch-up ran, or the start of a manual run. Its inputs (today, since) follow it."`
-	Occurrence   string                `json:"occurrence,omitempty" desc:"Occurrence is the one time it was due that the record is about: a\nroutine's For (occurrence.Key), a hook's event (<stream>:<event ID>,\nits batch's latest). Records written before occurrences get it from\nFor (or StartedAt) and their events when read."`
+	Occurrence   string                `json:"occurrence,omitempty" desc:"Occurrence is the one time it was due that the record is about: its\nFor (occurrence.Key) on a schedule, or its event (<stream>:<event ID>,\nits batch's latest) on events."`
 	Dismissed    bool                  `json:"dismissed,omitempty" desc:"Dismissed is true, when it's shown, for a run whose occurrence I\ndismissed; never kept."`
 	SessionID    string                `json:"sessionId,omitempty" desc:"SessionID is the run's saved agent CLI session, if it kept one."`
 	Folder       string                `json:"folder,omitempty" desc:"Folder is the folder the run worked in (where its session resumes\nfrom), unless it was an empty temporary one."`
@@ -49,16 +48,14 @@ type Entry struct {
 	Outcome      runstatus.Outcome     `json:"outcome" desc:"Outcome and Reason are the run's result, as recorded in run status."`
 	Reason       string                `json:"reason,omitempty"`
 	Inputs       map[string]any        `json:"inputs,omitempty" desc:"Inputs the routine ran with (e.g. today, since): what the run covered."`
-	Result       *llm.Result           `json:"result,omitempty" desc:"Result is the agent's result, for an LLM routine's runs that got as\nfar as the model."`
+	Result       *llm.Result           `json:"result,omitempty" desc:"Result is the agent's result, for a prompt's runs that got as far as\nthe model."`
 	Program      *programs.Execution   `json:"program,omitempty" desc:"Program is how a program's run went, for runs that got as far as\nstarting it."`
-	Events       []occurrence.Observed `json:"events,omitempty" desc:"Events are what a hook's run was for: the event (a batch: the events)\nits stream printed, or the sample it was fired with."`
-	Error        string                `json:"error,omitempty" desc:"Error is how records written before outcomes were recorded said a run failed."`
+	Events       []occurrence.Observed `json:"events,omitempty" desc:"Events are what a run on events was for: the event (a batch: the\nevents) its stream printed, or the sample it was run with."`
 }
 
 type Summary struct {
 	ID         string            `json:"id"`
 	Routine    string            `json:"routine"`
-	Kind       string            `json:"kind,omitempty" jsonschema:"enum=llm,enum=program" desc:"Kind is the routine's kind: program for a program; absent for an LLM\nroutine (llm)."`
 	Origin     string            `json:"origin"`
 	For        *time.Time        `json:"for,omitempty"`
 	Occurrence string            `json:"occurrence,omitempty"`
@@ -74,16 +71,9 @@ type Summary struct {
 	CostUSD    float64           `json:"costUsd,omitempty" desc:"CostUSD is the run's cost at API list prices: runs on Anthropic's API only (a Claude\nplan's runs have no cost)."`
 }
 
-func sameOccurrence(occ string) string {
-	if t, err := time.Parse(time.RFC3339, occ); err == nil {
-		return occurrence.Key(t)
-	}
-	return occ
-}
-
 func Reserve(dir, routine string, started time.Time) (string, error) {
 	if !plainName(routine) {
-		return "", fmt.Errorf("no routine or hook is named %q", routine)
+		return "", fmt.Errorf("no routine is named %q", routine)
 	}
 	if err := os.MkdirAll(filepath.Join(dir, routine), 0o700); err != nil {
 		return "", err
@@ -125,7 +115,7 @@ func List(dir string, f Filter) ([]Summary, error) {
 	pattern := filepath.Join(dir, "*", "*.json")
 	if f.Routine != "" {
 		if !plainName(f.Routine) {
-			return nil, fmt.Errorf("no routine or hook is named %q", f.Routine)
+			return nil, fmt.Errorf("no routine is named %q", f.Routine)
 		}
 		pattern = filepath.Join(dir, f.Routine, "*.json")
 	}
@@ -149,7 +139,7 @@ func List(dir string, f Filter) ([]Summary, error) {
 			continue
 		}
 		s := Summary{
-			ID: e.ID, Routine: e.Routine, Kind: e.Kind, Origin: e.Origin, For: e.For, Occurrence: e.Occurrence, SessionID: e.SessionID, Folder: e.Folder, StartedAt: e.StartedAt,
+			ID: e.ID, Routine: e.Routine, Origin: e.Origin, For: e.For, Occurrence: e.Occurrence, SessionID: e.SessionID, Folder: e.Folder, StartedAt: e.StartedAt,
 			FinishedAt: e.FinishedAt, Outcome: e.Outcome, Reason: e.Reason,
 		}
 		if e.Result != nil {
@@ -222,7 +212,7 @@ func plainName(s string) bool {
 
 func (e *Entry) Public() *Entry {
 	p := &Entry{
-		ID: e.ID, Routine: e.Routine, Kind: e.Kind, Origin: e.Origin, OccurrenceID: e.OccurrenceID, For: e.For, Occurrence: e.Occurrence,
+		ID: e.ID, Routine: e.Routine, Origin: e.Origin, OccurrenceID: e.OccurrenceID, For: e.For, Occurrence: e.Occurrence,
 		StartedAt: e.StartedAt, FinishedAt: e.FinishedAt, Outcome: e.Outcome, Reason: e.Reason,
 	}
 	if r := e.Result; r != nil {
@@ -296,46 +286,24 @@ func readBrief(path string, b []byte) (Brief, error) {
 		return Brief{}, errReserved
 	}
 	var e struct {
-		ID, Routine, Occurrence, Reason, Error string
-		For                                    *time.Time
-		StartedAt                              time.Time
-		Outcome                                runstatus.Outcome
-		Events                                 []occurrence.Observed
+		ID, Occurrence, Reason string
+		For                    *time.Time
+		StartedAt              time.Time
+		Outcome                runstatus.Outcome
 	}
 	if err := json.Unmarshal(b, &e); err != nil {
 		return Brief{}, fmt.Errorf("%s: %w", path, err)
 	}
 	r := Brief{ID: e.ID, At: e.StartedAt, StartedAt: e.StartedAt, Occurrence: e.Occurrence, Outcome: e.Outcome, Reason: e.Reason}
-	if r.ID == "" {
-		r.ID = e.Routine + "/" + strings.TrimSuffix(filepath.Base(path), ".json")
-	}
 	if e.For != nil {
 		r.At = *e.For
-	}
-	switch {
-	case r.Occurrence != "":
-	case len(e.Events) > 0:
-		r.Occurrence = occurrence.Of("", "", e.Events...).Key()
-	default:
-		r.Occurrence = occurrence.Key(r.At)
-	}
-	r.Occurrence = sameOccurrence(r.Occurrence)
-	if r.Outcome == "" {
-		switch {
-		case strings.Contains(e.Error, "needs re-authentication"):
-			r.Outcome, r.Reason = runstatus.OutcomeNeedsReauth, e.Error
-		case e.Error != "":
-			r.Outcome, r.Reason = runstatus.OutcomeFailed, e.Error
-		default:
-			r.Outcome = runstatus.OutcomeSuccess
-		}
 	}
 	return r, nil
 }
 
 func Scan(dir, routine string, since time.Time, visit func(Brief)) error {
 	if !plainName(routine) {
-		return fmt.Errorf("no routine or hook is named %q", routine)
+		return fmt.Errorf("no routine is named %q", routine)
 	}
 	paths, err := filepath.Glob(filepath.Join(dir, routine, "*.json"))
 	if err != nil {
@@ -427,8 +395,8 @@ func (o Outcomes) Gap(occ occurrence.Expected) (runstatus.Gap, bool) {
 	return g, true
 }
 
-func Gaps(dir, hook string, since time.Time, dismissed map[string]time.Time) ([]runstatus.Gap, error) {
-	o, err := ReadOutcomes(dir, hook, since, dismissed)
+func Gaps(dir, routine string, since time.Time, dismissed map[string]time.Time) ([]runstatus.Gap, error) {
+	o, err := ReadOutcomes(dir, routine, since, dismissed)
 	if err != nil {
 		return nil, err
 	}
@@ -469,7 +437,6 @@ func Dismiss(path string, occurrences []string, now, keep time.Time) error {
 }
 
 func Recorded(dir, name, occurrence string, since time.Time) (bool, error) {
-	occurrence = sameOccurrence(occurrence)
 	found := false
 	err := Scan(dir, name, since, func(r Brief) { found = found || r.Occurrence == occurrence })
 	return found, err
@@ -497,4 +464,19 @@ func SetBackfilled(path string, at []time.Time) error {
 		return nil
 	}
 	return atomicfile.WriteJSON(path, at)
+}
+
+func (e *Entry) Qualify(of func(*string)) {
+	of(&e.ID)
+	of(&e.Routine)
+	e.Folder = ""
+}
+
+func (p *RunsPage) Qualify(of func(*string)) {
+	for i := range p.Runs {
+		of(&p.Runs[i].ID)
+		of(&p.Runs[i].Routine)
+		p.Runs[i].Folder = ""
+	}
+	of(&p.Next)
 }

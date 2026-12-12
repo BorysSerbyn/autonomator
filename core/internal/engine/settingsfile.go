@@ -1,8 +1,6 @@
 package engine
 
 import (
-	"slices"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
@@ -10,7 +8,7 @@ type SettingsFile struct{ layout Layout }
 
 func OpenSettings(configPath string) SettingsFile { return SettingsFile{LayoutOf(configPath)} }
 
-var scopes = map[string][]*Store{"app": {nil}, "routines": {llmStore, programStore}, "hooks": {hookStore, streamStore}}
+func Scopes() []string { return []string{"all", "app", Routines.Name(), Streams.Name()} }
 
 func (f SettingsFile) List(scope string) ([]settings.State, []Broken, error) {
 	st, owners, skipped, err := f.layout.settingsStore()
@@ -23,7 +21,7 @@ func (f SettingsFile) List(scope string) ([]settings.State, []Broken, error) {
 	}
 	kept := all[:0]
 	for _, s := range all {
-		if slices.Contains(scopes[scope], owners[s.Key]) {
+		if owner := owners[s.Key]; owner == nil && scope == "app" || owner != nil && owner.Name() == scope {
 			kept = append(kept, s)
 		}
 	}

@@ -14,15 +14,13 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
-	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 const annRemote = "remote"
 
-var namingArgs = []string{"<routine>", "[<routine>]", "<hook>", "<stream>"}
+var namingArgs = []string{"<routine>", "[<routine>]", "<stream>"}
 
 var localFlags = []string{"json", "remote", "local"}
 
@@ -96,7 +94,14 @@ func flagWords(f *pflag.Flag) []string {
 	return []string{"--" + f.Name + "=" + f.Value.String()}
 }
 
-type origin struct{ engine.RemoteView }
+type origin struct {
+	engine.RemoteView
+	served []string
+}
+
+func originOf(cmd *cobra.Command, rv engine.RemoteView) origin {
+	return origin{RemoteView: rv, served: servedKeys(cmd.Root(), rv.ReadOnly)}
+}
 
 func remoteOr[T any](cmd *cobra.Command, a *engine.App, args []string, local func() (T, error)) (T, error) {
 	var out T
@@ -116,18 +121,19 @@ func remoteAnswer(cmd *cobra.Command, a *engine.App, args []string, command stri
 	}
 	res, err := forward(cmd, a, r, command, append([]string{name}, args[1:]...), extra)
 	if err == nil {
-		err = decodeAnswer(a, res, r, out)
+		err = decodeAnswer(cmd, a, res, r, out)
 	}
 	return res, true, err
 }
 
-func decodeAnswer(a *engine.App, res remote.Response, r string, out any) error {
+func decodeAnswer(cmd *cobra.Command, a *engine.App, res remote.Response, r string, out any) error {
 	if err := json.Unmarshal(res.Output, out); err != nil {
 		return fmt.Errorf("%s: %w", r, err)
 	}
-	o := origin{a.RemoteView(r)}
-	o.ReadOnly = o.ReadOnly || o.State == runstatus.RemoteUnknown
-	o.State, o.Status = runstatus.RemoteConnected, nil
+	rv := a.RemoteView(r)
+	rv.ReadOnly = rv.ReadOnly || rv.State == runstatus.RemoteUnknown
+	rv.State, rv.Status = runstatus.RemoteConnected, nil
+	o := originOf(cmd, rv)
 	qualify(o, out)
 	return nil
 }
@@ -209,29 +215,19 @@ func (o origin) of(s *string) {
 	*s = remote.Join(o.Remote, *s)
 }
 
-func (o origin) run(r *runstatus.Run) {
-	if r != nil {
-		o.of(&r.ID)
-	}
-}
+func (o origin) Of(s *string) { o.of(s) }
 
-func (o origin) gaps(gaps []runstatus.Gap) {
-	for i := range gaps {
-		o.of(&gaps[i].Run)
-	}
-}
+func (o origin) From() (string, runstatus.RemoteState) { return o.Remote, o.State }
 
-func (o origin) names(names []string) {
-	for i := range names {
-		o.of(&names[i])
-	}
-}
-
-func (o origin) standing(name string, health *runstatus.Health, summary *string, running *bool) {
+func (o origin) Standing(name string, health *runstatus.Health, summary *string, running *bool) {
 	if e := o.Status.Entry(name); e.Name != "" {
 		*health, *summary, *running = e.Health, e.Summary, e.Running
 	}
 	*running = *running && o.State == runstatus.RemoteConnected
+}
+
+func (o origin) Actions(name string, actions engine.Actions) engine.Actions {
+	return o.actions(name, actions)
 }
 
 type qualifier interface{ qualify(o origin) }
@@ -240,56 +236,10 @@ func qualify(o origin, v any) {
 	switch v := v.(type) {
 	case qualifier:
 		v.qualify(o)
-	case *engine.HookView:
-		if v != nil {
-			local := v.Name
-			o.standing(v.Name, &v.Health, &v.Summary, &v.Running)
-			o.of(&v.Name)
-			if v.On != nil {
-				o.of(&v.On.Stream)
-			}
-			o.run(v.LastRun)
-			o.gaps(v.GapList)
-			v.Path, v.Folder = "", ""
-			v.Remote, v.RemoteState, v.Actions = o.Remote, o.State, o.actions(local, v.Actions)
-			qualify(o, v.Stream)
-		}
-	case *engine.StreamView:
-		if v != nil {
-			local := v.Name
-			o.of(&v.Name)
-			v.Path = ""
-			o.names(v.Hooks)
-			for i := range v.Events {
-				o.names(v.Events[i].Hooks)
-			}
-			v.Remote, v.RemoteState, v.Actions = o.Remote, o.State, o.actions(local, v.Actions)
-		}
-	case *engine.LogsOutput:
-		o.of(&v.Name)
-		o.names(v.Runs)
-	case *history.Entry:
-		if v != nil {
-			o.of(&v.ID)
-			o.of(&v.Routine)
-			v.Folder = ""
-		}
-	case **history.Entry:
-		qualify(o, *v)
-	case *engine.ClickOutput:
-		o.of(&v.Notification)
-		o.of(&v.Routine)
-		o.of(&v.Run)
-		o.of(&v.Stream)
-	case *notifications.Notification:
-		*v = engine.Qualified(o.Remote, *v)
-	case *history.RunsPage:
-		for i := range v.Runs {
-			o.of(&v.Runs[i].ID)
-			o.of(&v.Runs[i].Routine)
-			v.Runs[i].Folder = ""
-		}
-		o.of(&v.Next)
+	case interface{ Qualify(engine.Origin) }:
+		v.Qualify(o)
+	case interface{ Qualify(func(*string)) }:
+		v.Qualify(o.of)
 	}
 }
 
@@ -338,9 +288,15 @@ func scoped[T any](cmd *cobra.Command, a *engine.App, s listScope, list string, 
 			continue
 		}
 		for i := range theirs {
-			qualify(origin{rr.RemoteView}, &theirs[i])
+			qualify(originOf(cmd, rr.RemoteView), &theirs[i])
 		}
 		rows = append(rows, theirs...)
 	}
 	return rows, nil
+}
+
+func (o origin) gaps(gaps []runstatus.Gap) {
+	for i := range gaps {
+		o.of(&gaps[i].Run)
+	}
 }

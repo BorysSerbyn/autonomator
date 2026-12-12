@@ -18,11 +18,11 @@ import (
 func newStreamsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "streams",
-		Short: "Streams: programs the daemon runs to hear about events, for hooks to act on",
-		Long: "A stream is a program that prints events as JSON lines, for hooks' triggers to pick from. It's polled " +
+		Short: "Streams: programs the daemon runs to hear about events, for routines to act on",
+		Long: "A stream is a program that prints events as JSON lines, for routines' triggers to pick from. It's polled " +
 			"(mode poll: run every interval, printing what's new since its cursor) or live (one long-lived process " +
-			"printing events as they happen). It runs while a hook that's on listens to it. How to write one: `" +
-			product.Command + " guide hooks`.",
+			"printing events as they happen). It runs while a routine that's on listens to it. How to write one: `" +
+			product.Command + " guide streams`.",
 	}
 	cmd.AddCommand(newStreamsListCmd(), newStreamsShowCmd(), newStreamsAddCmd(false), newStreamsAddCmd(true),
 		newStreamsDeleteCmd(), newStreamsTrustCmd(), newStreamsPauseCmd(false), newStreamsPauseCmd(true))
@@ -33,7 +33,7 @@ func newStreamsListCmd() *cobra.Command {
 	var scope listScope
 	cmd := &cobra.Command{
 		Use:         "list",
-		Short:       "List streams: their mode, trust, the hooks listening and how they last went",
+		Short:       "List streams: their mode, trust, the routines listening and how they last went",
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
@@ -57,31 +57,31 @@ func newStreamsListCmd() *cobra.Command {
 			}
 			out := cmd.OutOrStdout()
 			if len(rows) == 0 {
-				fmt.Fprintf(out, "No streams. Add one with `%s streams add <name> --from <folder>/%s` (`%s guide hooks`).\n",
+				fmt.Fprintf(out, "No streams. Add one with `%s streams add <name> --from <folder>/%s` (`%s guide streams`).\n",
 					product.Command, streams.DescriptionFile, product.Command)
 				return nil
 			}
 			tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-			fmt.Fprintln(tw, "NAME\tMODE\tENABLED\tTRUSTED\tHOOKS\tSTATE")
+			fmt.Fprintln(tw, "NAME\tMODE\tENABLED\tTRUSTED\tROUTINES\tSTATE")
 			for _, w := range rows {
-				hooksText := strings.Join(w.Hooks, ", ")
-				if hooksText == "" {
-					hooksText = "-"
+				listening := strings.Join(w.Routines, ", ")
+				if listening == "" {
+					listening = "-"
 				}
-				fmt.Fprintf(tw, "%s\t%s\t%v\t%v\t%s\t%s\n", rowName(w.Name, w.RemoteState), w.Mode, w.Enabled, w.Trusted, hooksText, oneLine(streamState(w), 50))
+				fmt.Fprintf(tw, "%s\t%s\t%v\t%v\t%s\t%s\n", rowName(w.Name, w.RemoteState), w.Mode, w.Enabled, w.Trusted, listening, oneLine(streamState(w), 50))
 			}
 			return tw.Flush()
 		}),
 	}
 	jsonFlag(cmd.Flags(), []engine.StreamView{})
 	scope.flags(cmd)
-	return cmd
+	return served(cmd, true)
 }
 
 func newStreamsShowCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "show <stream>",
-		Short:       "Show a stream: its description file, trust, the hooks listening and how it last went",
+		Short:       "Show a stream: its description file, trust, the routines listening and how it last went",
 		Annotations: readOnly(),
 		Args:        cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
@@ -104,16 +104,16 @@ func newStreamsShowCmd() *cobra.Command {
 				return writeJSON(cmd.OutOrStdout(), d)
 			}
 			out := cmd.OutOrStdout()
-			fmt.Fprintf(out, "%s (%s)\n  mode      %s\n  enabled   %v\n  trusted   %v\n  hooks     %s\n", d.Name, d.Path, d.Mode,
-				d.Enabled, d.Trusted, strings.Join(d.Hooks, ", "))
+			fmt.Fprintf(out, "%s (%s)\n  mode      %s\n  enabled   %v\n  trusted   %v\n  routines  %s\n", d.Name, d.Path, d.Mode,
+				d.Enabled, d.Trusted, strings.Join(d.Routines, ", "))
 			for i, e := range d.Events {
 				label := "  events    "
 				if i > 0 {
 					label = "            "
 				}
-				heard := "no hook"
-				if len(e.Hooks) > 0 {
-					heard = strings.Join(e.Hooks, ", ")
+				heard := "no routine"
+				if len(e.Routines) > 0 {
+					heard = strings.Join(e.Routines, ", ")
 				}
 				fmt.Fprintf(out, "%s%s: %s (%s)\n", label, e.Type, e.Label, heard)
 			}
@@ -131,7 +131,7 @@ func newStreamsShowCmd() *cobra.Command {
 		}),
 	}
 	jsonFlag(cmd.Flags(), engine.StreamView{})
-	return forwarded(cmd)
+	return served(forwarded(cmd), true)
 }
 
 func newStreamsAddCmd(update bool) *cobra.Command {
@@ -145,7 +145,7 @@ func newStreamsAddCmd(update bool) *cobra.Command {
 		Short: short,
 		Long: "--from is the stream's description file, stream.yaml: it and the executable it names are copied into the " +
 			"app's streams folder, and that copy is what runs. It runs only once trusted (`" + product.Command +
-			" streams trust <stream>`), and only while a hook that's on listens to it. Only you add a stream, from a terminal.",
+			" streams trust <stream>`), and only while a routine that's on listens to it. Only you add a stream, from a terminal.",
 		Example: "  " + product.Command + " streams add calendar --from ./calendar/stream.yaml",
 		Args:    cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
@@ -165,17 +165,17 @@ func newStreamsAddCmd(update bool) *cobra.Command {
 			}
 			if !update {
 				return emit(cmd, out, fmt.Sprintf("Added the stream %s (%s), not trusted: it runs only once you trust it.\n"+
-					"Trusting a hook that listens to it trusts it too (%s routines trust <hook> --resume), or: %s streams trust %s%s",
+					"Trusting a routine that listens to it trusts it too (%s routines trust <routine> --resume), or: %s streams trust %s%s",
 					name, w.Path, product.Command, product.Command, name, hint))
 			}
 			text := fmt.Sprintf("Updated the stream %s (%s).", name, w.Path)
 			if why, err := a.StreamUntrusted(w); err == nil && why != "" {
 				text += " It isn't trusted: " + why
 			}
-			for _, h := range a.StreamView(name).Hooks {
+			for _, h := range a.StreamView(name).Routines {
 				if x, err := a.Runnable(h); err == nil {
 					if err := a.CheckOn(*x.On()); err != nil {
-						text += fmt.Sprintf("\nThe hook %s hears nothing: %v.", h, err)
+						text += fmt.Sprintf("\nThe routine %s hears nothing: %v.", h, err)
 					}
 				}
 			}
@@ -185,13 +185,13 @@ func newStreamsAddCmd(update bool) *cobra.Command {
 	cmd.Flags().StringVar(&from, "from", "", "the stream's description file, with its executable beside it")
 	hideFromMCP(cmd, "from")
 	jsonFlag(cmd.Flags(), Change{})
-	return cmd
+	return notATool(cmd, "adding or changing a stream is mine: it runs code, added from its file's path in a terminal")
 }
 
 func newStreamsDeleteCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "delete <stream>",
-		Short: "Delete a stream: its copy, settings, trust, secrets and state (the hooks listening to it stay)",
+		Short: "Delete a stream: its copy, settings, trust, secrets and state (the routines listening to it stay)",
 		Args:  cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			name := args[0]
@@ -212,7 +212,7 @@ func newStreamsTrustCmd() *cobra.Command {
 		Use:   "trust <stream>",
 		Short: "Review a stream's executable and secrets, and trust it to run",
 		Long: "Shows the executable that runs (its checksum), its arguments and secrets, and what changed since you last " +
-			"trusted it, then asks. Another executable or a changed description file takes the trust away. The hooks that " +
+			"trusted it, then asks. Another executable or a changed description file takes the trust away. The routines that " +
 			"listen to it need trusting of their own.",
 		Args: cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
@@ -249,7 +249,7 @@ func newStreamsTrustCmd() *cobra.Command {
 	cmd.MarkFlagsMutuallyExclusive("check", "yes")
 	cmd.Annotations = map[string]string{annReadOnlyWith: "check"}
 	jsonFlag(cmd.Flags(), engine.StreamView{})
-	return cmd
+	return notATool(cmd, "trusting a stream is my decision, after reviewing what it runs")
 }
 
 func describeStream(cmd *cobra.Command, out engine.StreamView) {
@@ -267,7 +267,7 @@ func newStreamsPauseCmd(resume bool) *cobra.Command {
 		Use:   use,
 		Short: short,
 		Long: "Pausing a stream stops it (the daemon ends its process within about a second) and keeps it " +
-			"stopped: the hooks listening to it hear nothing until it's resumed. Its cursor and the events it has seen are kept.",
+			"stopped: the routines listening to it hear nothing until it's resumed. Its cursor and the events it has seen are kept.",
 		Args: cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			w, err := a.FindStream(args[0])

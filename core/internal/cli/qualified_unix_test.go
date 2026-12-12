@@ -18,24 +18,24 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
+	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 func remoteCore(t *testing.T) (here, there *engine.App, slow string) {
 	t.Helper()
-	there, _ = enginetest.Fixture(t, nil, nil)
-	here, _ = enginetest.Fixture(t, nil, nil)
+	there = enginetest.Fixture(t, nil, nil)
+	here = enginetest.Fixture(t, nil, nil)
 	slow = filepath.Join(t.TempDir(), "slow")
 	enginetest.AddProgram(t, there, "backup", "executable: ./prog\nwrites: false\n", "while [ -f '"+slow+"' ]; do sleep 0.1; done\necho 'Copied' > \"$PA_RESULT\"\n", true)
 	enginetest.AddProgram(t, here, "mine", "executable: ./prog\nwrites: false\n", "true\n", true)
 	thereCfg := there.Layout.Config()
-	stream := hookFiles(t, streams.DescriptionFile, "description: My calendar\nexecutable: ./watch\nmode: poll\ninterval: 30s\n", "watch", "true\n")
-	program := hookFiles(t, hooks.DescriptionFile, "description: Opens Meet\nexecutable: ./act\nwrites: true\non: {stream: cal, type: meeting.started}\n", "act", "true\n")
-	for _, args := range [][]string{{"streams", "add", "cal", "--from", stream}, {"hooks", "add", "open-meet", "--from", program}} {
+	stream := routineFiles(t, streams.DescriptionFile, "description: My calendar\nexecutable: ./watch\nmode: poll\ninterval: 30s\n", "watch", "true\n")
+	program := routineFiles(t, routines.DescriptionFile, "description: Opens Meet\nexecutable: ./act\nwrites: true\non: {stream: cal, type: meeting.started}\n", "act", "true\n")
+	for _, args := range [][]string{{"streams", "add", "cal", "--from", stream}, {"routines", "add", "open-meet", "--from", program}} {
 		mustCLI(t, thereCfg, args...)
 	}
 	must(t, config.SetRemote(here.Layout.Config(), "homelab", config.RemoteCore{Destination: "me@homelab", Command: product.Command}))
@@ -68,13 +68,13 @@ func names[T any](rows []T, name func(T) string) []string {
 func TestRemoteLists(t *testing.T) {
 	here, there, _ := remoteCore(t)
 	cfg := here.Layout.Config()
-	routineName := func(r engine.HookView) string { return r.Name }
+	routineName := func(r engine.RoutineView) string { return r.Name }
 	keepRows(t, here, there, runstatus.RemoteUnreachable)
-	all := cliJSON[[]engine.HookView](t, cfg, "routines", "list")
+	all := cliJSON[[]engine.RoutineView](t, cfg, "routines", "list")
 	if got := strings.Join(names(all, routineName), " "); got != "mine homelab:backup homelab:open-meet" || all[1].RemoteState != runstatus.RemoteUnreachable {
 		t.Fatalf("%+v", all)
 	}
-	if got := names(cliJSON[[]engine.HookView](t, cfg, "routines", "list", "--local"), routineName); strings.Join(got, " ") != "mine" {
+	if got := names(cliJSON[[]engine.RoutineView](t, cfg, "routines", "list", "--local"), routineName); strings.Join(got, " ") != "mine" {
 		t.Fatalf("--local: %v", got)
 	}
 	cliFails(t, cfg, `no remote "nas"`, "routines", "list", "--remote", "nas")
@@ -84,7 +84,7 @@ func TestRemoteLists(t *testing.T) {
 	if hs := all[2]; hs.On == nil || hs.On.Stream != "homelab:cal" {
 		t.Fatalf("%+v", hs)
 	}
-	if ws := cliJSON[[]engine.StreamView](t, cfg, "streams", "list", "--remote", "homelab"); len(ws) != 1 || strings.Join(ws[0].Hooks, ",") != "homelab:open-meet" {
+	if ws := cliJSON[[]engine.StreamView](t, cfg, "streams", "list", "--remote", "homelab"); len(ws) != 1 || strings.Join(ws[0].Routines, ",") != "homelab:open-meet" {
 		t.Fatalf("%+v", ws)
 	}
 	running := func(c *engine.RemoteCache) {
@@ -92,12 +92,12 @@ func TestRemoteLists(t *testing.T) {
 	}
 	for state, want := range map[runstatus.RemoteState]bool{runstatus.RemoteConnected: true, runstatus.RemoteUnreachable: false} {
 		keepRows(t, here, there, state, running)
-		if r := cliJSON[[]engine.HookView](t, cfg, "routines", "list", "--remote", "homelab"); r[0].Running != want {
+		if r := cliJSON[[]engine.RoutineView](t, cfg, "routines", "list", "--remote", "homelab"); r[0].Running != want {
 			t.Errorf("%s: running %v", state, r[0].Running)
 		}
 	}
 	served := startServe(t, cfg, false)
-	if res := served.ask(t, "routines list", map[string]any{"kind": "all"}); res.ExitCode != 0 || strings.Contains(string(res.Output), "homelab") {
+	if res := served.ask(t, "routines list", nil); res.ExitCode != 0 || strings.Contains(string(res.Output), "homelab") {
 		t.Fatalf("serve gave its remotes' rows: %+v", res)
 	}
 	if res := served.ask(t, "routines list", map[string]any{"remote": "homelab"}); res.ExitCode == 0 {
@@ -110,8 +110,8 @@ func TestRowActions(t *testing.T) {
 	cfg, thereCfg := here.Layout.Config(), there.Layout.Config()
 	enginetest.AddProgram(t, here, "raw", "executable: ./prog\nwrites: false\nsecrets:\n  - name: raw-token\n", "true\n", false)
 	enginetest.AddProgram(t, there, "raw", "executable: ./prog\nwrites: false\n", "true\n", false)
-	stream := hookFiles(t, streams.DescriptionFile, "executable: ./watch\nmode: poll\ninterval: 30s\n", "watch", "true\n")
-	program := hookFiles(t, hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: keys}\n", "act", "true\n")
+	stream := routineFiles(t, streams.DescriptionFile, "executable: ./watch\nmode: poll\ninterval: 30s\n", "watch", "true\n")
+	program := routineFiles(t, routines.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: keys}\n", "act", "true\n")
 	cliJSON[Change](t, cfg, "streams", "add", "keys", "--from", stream)
 	cliJSON[Change](t, cfg, "routines", "add", "press", "--from", program)
 	names := func(as engine.Actions) string {
@@ -123,7 +123,7 @@ func TestRowActions(t *testing.T) {
 	}
 	rows := func() map[string]string {
 		out := map[string]string{}
-		for _, r := range cliJSON[[]engine.HookView](t, cfg, "routines", "list") {
+		for _, r := range cliJSON[[]engine.RoutineView](t, cfg, "routines", "list") {
 			out[r.Name] = names(r.Actions)
 		}
 		for _, w := range cliJSON[[]engine.StreamView](t, cfg, "streams", "list") {
@@ -157,7 +157,7 @@ func TestRowActions(t *testing.T) {
 		"stream keys":        "review,turn-on,pause,delete",
 		"stream homelab:cal": "",
 	})
-	if theirs := cliJSON[[]engine.HookView](t, cfg, "routines", "list", "--remote", "homelab")[0]; theirs.Health != runstatus.HealthError || theirs.Summary != "backup failed" {
+	if theirs := cliJSON[[]engine.RoutineView](t, cfg, "routines", "list", "--remote", "homelab")[0]; theirs.Health != runstatus.HealthError || theirs.Summary != "backup failed" {
 		t.Fatalf("not from the remote's status: %+v", theirs)
 	}
 	cliJSON[Change](t, thereCfg, "routines", "pause", "raw")
@@ -170,13 +170,13 @@ func TestRowActions(t *testing.T) {
 func TestRemoteActions(t *testing.T) {
 	here, there, slow := remoteCore(t)
 	cfg := here.Layout.Config()
-	if d := cliJSON[engine.HookView](t, cfg, "routines", "show", "homelab:backup"); d.Remote != "homelab" || d.Program == nil || d.Path != "" {
+	if d := cliJSON[engine.RoutineView](t, cfg, "routines", "show", "homelab:backup"); d.Remote != "homelab" || d.Program == nil || d.Path != "" {
 		t.Fatalf("%+v", d)
 	}
 	if ch := cliJSON[Change](t, cfg, "routines", "pause", "homelab:backup"); ch.Name != "homelab:backup" || *ch.Enabled {
 		t.Fatalf("%+v", ch)
 	}
-	if d := cliJSON[engine.HookView](t, there.Layout.Config(), "routines", "show", "backup"); d.Enabled {
+	if d := cliJSON[engine.RoutineView](t, there.Layout.Config(), "routines", "show", "backup"); d.Enabled {
 		t.Fatal("not paused on the remote")
 	}
 	cliFails(t, cfg, "homelab:backup isn't running", "stop", "homelab:backup")
@@ -189,7 +189,7 @@ func TestRemoteActions(t *testing.T) {
 		t.Fatalf("%+v", s)
 	}
 	must(t, os.Remove(slow))
-	if s := cliJSON[StartOutput](t, cfg, "start", "homelab:backup"); s.Routine != "homelab:backup" {
+	if s := cliJSON[RunOutput](t, cfg, "run", "homelab:backup", "--detach"); s.Started == nil || s.Started.Routine != "homelab:backup" {
 		t.Fatalf("%+v", s)
 	}
 	enginetest.WaitOutcome(t, there, "backup", runstatus.OutcomeSuccess)
@@ -204,16 +204,16 @@ func TestRemoteActions(t *testing.T) {
 }
 
 func TestServedRunOutlivesItsSession(t *testing.T) {
-	a, _ := enginetest.Fixture(t, nil, nil)
+	a := enginetest.Fixture(t, nil, nil)
 	pidFile := filepath.Join(t.TempDir(), "run.pid")
 	enginetest.AddProgram(t, a, "backup", "executable: ./prog\nwrites: false\n",
 		"echo $PPID > '"+pidFile+"'\nsleep 0.5\necho 'Copied' > \"$PA_RESULT\"\n", true)
 	enginetest.AddProgram(t, a, "untrusted", "executable: ./prog\nwrites: false\n", "true\n", false)
 	c := startServe(t, a.Layout.Config(), false, func(cmd *exec.Cmd) { cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} })
-	if res := c.ask(t, "start", map[string]any{"routine": "untrusted"}); res.ExitCode == 0 || !strings.Contains(res.Error, "isn't trusted") {
+	if res := c.ask(t, "run", map[string]any{"routine": "untrusted", "detach": true}); res.ExitCode == 0 || !strings.Contains(res.Error, "isn't trusted") {
 		t.Fatalf("started an untrusted program: %+v", res)
 	}
-	if res := c.ask(t, "start", map[string]any{"routine": "backup"}); res.ExitCode != 0 {
+	if res := c.ask(t, "run", map[string]any{"routine": "backup", "detach": true}); res.ExitCode != 0 {
 		t.Fatalf("%+v", res)
 	}
 	must(t, syscall.Kill(-c.cmd.Process.Pid, syscall.SIGKILL))

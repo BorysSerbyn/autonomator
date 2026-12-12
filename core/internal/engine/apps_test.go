@@ -16,7 +16,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
@@ -142,11 +142,11 @@ func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
 	_ = os.Remove(log)
 	src := t.TempDir()
 	writeExe(t, src, "prog", "true\n")
-	desc := filepath.Join(src, programs.DescriptionFile)
+	desc := filepath.Join(src, routines.DescriptionFile)
 	if err := os.WriteFile(desc, []byte("executable: ./prog\nwrites: false\nneeds: [bridge-app]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := programs.In(a.Layout.Programs()).Add("backup", desc, false); err != nil {
+	if _, err := routines.In(a.Layout.Routines()).Add("backup", desc, false); err != nil {
 		t.Fatal(err)
 	}
 	backup, _ := a.Runnable("backup")
@@ -165,7 +165,7 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 	a := testApp(t)
 	marker := filepath.Join(t.TempDir(), "running")
 	addStream(t, a, "cal", "executable: ./watch\nmode: live\nneeds: [cal-app]\n", "true\n")
-	addHook(t, a, "brief", "hook.yaml", recordingHook, "true\n")
+	addOnEvents(t, a, "brief", "hook.yaml", recordingHook, "true\n")
 	hook, err := a.Runnable("brief")
 	if err != nil {
 		t.Fatal(err)
@@ -236,11 +236,11 @@ func TestTrustingAProgramTrustsTheAppItNeeds(t *testing.T) {
 	addApp(t, a, "cal-app", "exit 1\n", "true\n", false)
 	src := t.TempDir()
 	writeExe(t, src, "prog", "true\n")
-	desc := filepath.Join(src, programs.DescriptionFile)
+	desc := filepath.Join(src, routines.DescriptionFile)
 	if err := os.WriteFile(desc, []byte("executable: ./prog\nwrites: false\nneeds: [cal-app]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.AddProgram("sync", desc, false); err != nil {
+	if _, _, err := a.AddRoutine(context.Background(), "sync", desc, false); err != nil {
 		t.Fatal(err)
 	}
 	x, _ := a.Runnable("sync")
@@ -306,7 +306,7 @@ func TestAProblemIsSpokenFromItsPaths(t *testing.T) {
 	imcp := pluginapi.Plugin{Name: "imcp", Dependencies: []pluginapi.Dependency{pluginapi.App("mail")}, InProcess: &pluginapi.InProcess{Serve: serving("imcp")}}
 	a := permApp(t, "", imcp)
 	w := addStream(t, a, "mail-watch", "executable: ./watch\nmode: live\nneeds: [mail]\n", "true\n")
-	addHook(t, a, "triage", "hook.prompt", "---\nautonomator.on: {stream: mail-watch}\nautonomator.servers: [imcp]\nautonomator.outcome: {done: Triaged, nothingToDo: []}\n---\nTriage.\n", "")
+	addOnEvents(t, a, "triage", "hook.prompt", "---\nautonomator.on: {stream: mail-watch}\nautonomator.servers: [imcp]\nautonomator.outcome: {done: Triaged, nothingToDo: []}\n---\nTriage.\n", "")
 	said := func() []string {
 		t.Helper()
 		hook, err := a.Runnable("triage")
@@ -333,7 +333,7 @@ func TestAProblemIsSpokenFromItsPaths(t *testing.T) {
 func TestAnUntrustedAppBehindAPausedStreamAsksForTurningOn(t *testing.T) {
 	a := testApp(t)
 	w := addStream(t, a, "cal", "executable: ./watch\nmode: live\nneeds: [cal-app]\n", "true\n")
-	addHook(t, a, "brief", "hook.yaml", recordingHook, "true\n")
+	addOnEvents(t, a, "brief", "hook.yaml", recordingHook, "true\n")
 	addApp(t, a, "cal-app", "true\n", "true\n", false)
 	if err := a.SetEnabled(StreamInstallation(w), false); err != nil {
 		t.Fatal(err)

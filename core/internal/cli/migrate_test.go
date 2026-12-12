@@ -20,7 +20,7 @@ import (
 
 func earlierInstall(t *testing.T) (cfg string, put func(path, body string, mode os.FileMode) string) {
 	t.Helper()
-	a, _ := enginetest.Fixture(t, nil, nil)
+	a := enginetest.Fixture(t, nil, nil)
 	must(t, os.Remove(a.Layout.Migrated()))
 	data := a.Layout.Data()
 	return a.Layout.Config(), func(path, body string, mode os.FileMode) string {
@@ -76,7 +76,7 @@ func TestAnInstallFromAnEarlierVersionKeepsWorking(t *testing.T) {
 	if len(listed) != 1 || listed[0].Mode != "live" || listed[0].Enabled || !listed[0].Trusted || listed[0].LastEventAt == nil || !listed[0].Program.Secrets[0].Stored {
 		t.Fatalf("the stream from before: %+v", listed)
 	}
-	if hook := cliJSON[engine.HookView](t, cfg, "routines", "show", "open"); hook.On.Stream != "cal" || !hook.Trusted || !hook.Stream.Trusted {
+	if hook := cliJSON[engine.RoutineView](t, cfg, "routines", "show", "open"); hook.On.Stream != "cal" || !hook.Trusted || !hook.Stream.Trusted {
 		t.Fatalf("the hook from before: %+v", hook)
 	}
 	if click := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", "n1"); click.Action != "show-stream" || click.Stream != "cal" {

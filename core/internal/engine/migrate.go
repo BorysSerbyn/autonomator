@@ -40,6 +40,10 @@ var migrations = []migration{
 	originKeys,
 	installKinds,
 	oneRunList,
+	oneRoutineFolder,
+	completeRecords,
+	notificationSources,
+	untrustedKeys,
 }
 
 func Migrate(configPath string, s secrets.Store) error { return LayoutOf(configPath).migrate(s) }
@@ -86,14 +90,14 @@ func (a *App) keepingUnedited(change func() error) error {
 	}
 	unedited := map[string]installs.Record{}
 	for name, rec := range f.Installs {
-		if h, err := a.installedHash(name); err == nil && h == rec.Installed {
+		if h, err := a.hashAnywhere(name); err == nil && h == rec.Installed {
 			unedited[name] = rec
 		}
 	}
 	changed := change()
 	return errors.Join(changed, a.installStore().Change(func(f *installs.File) error {
 		for name, rec := range unedited {
-			if h, err := a.installedHash(name); err == nil {
+			if h, err := a.hashAnywhere(name); err == nil {
 				rec.Installed = h
 				f.Installs[name] = rec
 			}
@@ -102,7 +106,7 @@ func (a *App) keepingUnedited(change func() error) error {
 	}))
 }
 
-func (a *App) rewrite(s *Store, name, path string, to []byte, asItWas func(trust.Approval) trust.Approval) error {
+func (a *App) rewrite(name, path string, raw, to []byte, edit func(*trust.Approval)) error {
 	if err := trustInstallations(a, nil); err != nil {
 		return err
 	}
@@ -110,39 +114,33 @@ func (a *App) rewrite(s *Store, name, path string, to []byte, asItWas func(trust
 		if err := atomicfile.Write(path, to); err != nil {
 			return err
 		}
-		found := s.named(a.Layout, name)
-		if len(found) == 0 {
-			return nil
-		}
-		now, err := found[0].approval(a)
-		if err != nil {
-			return nil
-		}
 		rec, ok, err := a.trustedRecord(name)
-		if err != nil || !ok || !rec.Equal(asItWas(now)) {
+		if err != nil || !ok {
 			return err
 		}
-		return a.trustStore().Trust(map[string]trust.Approval{name: now}, time.Now())
+		ap := rec.Approval
+		sum := description(ap)
+		if sum == nil || *sum != programs.ChecksumText(string(raw)) {
+			return nil
+		}
+		*sum = programs.ChecksumText(string(to))
+		if edit != nil {
+			edit(&ap)
+		}
+		return a.trustStore().Trust(map[string]trust.Approval{name: ap}, time.Now())
 	})
 }
 
-func describedBy(former []byte) func(trust.Approval) trust.Approval {
-	sum := programs.ChecksumText(string(former))
-	return func(ap trust.Approval) trust.Approval {
-		if ap.Program != nil {
-			p := *ap.Program
-			p.Description, ap.Program = sum, &p
-		}
-		if ap.Stream != nil {
-			p := *ap.Stream
-			p.Description, ap.Stream = sum, &p
-		}
-		if ap.ExternalApp != nil {
-			d := *ap.ExternalApp
-			d.Description, ap.ExternalApp = sum, &d
-		}
-		return ap
+func description(ap trust.Approval) *string {
+	switch {
+	case ap.Program != nil:
+		return &ap.Program.Description
+	case ap.Stream != nil:
+		return &ap.Stream.Description
+	case ap.ExternalApp != nil:
+		return &ap.ExternalApp.Description
 	}
+	return nil
 }
 
 func folders(dir string) []string {

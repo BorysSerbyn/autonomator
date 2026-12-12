@@ -19,13 +19,6 @@ import (
 const SchemaVersion = 1
 
 const (
-	KindFailure     = "failure"
-	KindApp         = "app"
-	KindRun         = "run"
-	kindAcknowledge = "acknowledge"
-)
-
-const (
 	SourceSystem = "system"
 	SourceRun    = "run"
 )
@@ -45,7 +38,7 @@ type File struct {
 type Notification struct {
 	ID             string     `json:"id"`
 	At             time.Time  `json:"at"`
-	Kind           string     `json:"kind" jsonschema:"enum=failure,enum=app,enum=run" desc:"Kind is \"failure\" (a routine, hook or stream that turned red), \"app\"\n(about the app, e.g. an update) or \"run\" (a routine's or hook's own,\nasked for in its run: a plugin's, such as notify_me's, or a program's\nthrough $PA_NOTIFY)."`
+	Source         string     `json:"source" jsonschema:"enum=system,enum=run" desc:"Source is \"system\" (the app's own: a routine or stream that turned\nred, an update, setup) or \"run\" (what a routine asked for in its run:\na plugin's, such as notify_me's, or a program's through $PA_NOTIFY)."`
 	Title          string     `json:"title"`
 	Body           string     `json:"body,omitempty"`
 	Routine        string     "json:\"routine,omitempty\" desc:\"Routine and Run (a run ID, as in `runs show`) are what it's about, if any.\""
@@ -53,42 +46,18 @@ type Notification struct {
 	Stream         string     `json:"stream,omitempty" desc:"Stream is the stream it's about, if any."`
 	Update         bool       `json:"update,omitempty" desc:"Update is true when it's about an update (one installed, or failed):\na click shows the app's updates."`
 	Setup          bool       `json:"setup,omitempty" desc:"Setup is true when it's about setup having steps left: a click shows\nthe app's setup."`
-	Gaps           bool       `json:"gaps,omitempty" desc:"Gaps is true when it's about a routine's or a hook's gaps (a\ncatch-up's end): a click shows its screen on its gaps."`
-	URL            string     "json:\"url,omitempty\" desc:\"URL is a link (http or https) a click on it opens (`notifications\\nopen`: open-url); only kind run has one.\""
+	Gaps           bool       `json:"gaps,omitempty" desc:"Gaps is true when it's about a routine's gaps (a catch-up's end): a\nclick shows its screen on its gaps."`
+	URL            string     "json:\"url,omitempty\" desc:\"URL is a link (http or https) a click on it opens (`notifications\\nopen`: open-url); only source run has one.\""
 	Urgent         bool       `json:"urgent,omitempty" desc:"Urgent breaks through focus modes where the OS allows (macOS\ntime-sensitive, Linux critical urgency)."`
 	DeliveredAt    *time.Time `json:"deliveredAt,omitempty" desc:"DeliveredAt is when a frontend showed it; absent until then."`
-	Acknowledge    bool       "json:\"acknowledge,omitempty\" desc:\"Acknowledge is true when it waits for me to acknowledge it (only kind\\nrun may): frontends show it with an Acknowledge action that runs\\n`notifications ack <id>`, and health is attention (unless something\\nmakes it error) until then.\""
+	Acknowledge    bool       "json:\"acknowledge,omitempty\" desc:\"Acknowledge is true when it waits for me to acknowledge it (only source\\nrun may): frontends show it with an Acknowledge action that runs\\n`notifications ack <id>`, and health is attention (unless something\\nmakes it error) until then.\""
 	AcknowledgedAt *time.Time `json:"acknowledgedAt,omitempty" desc:"AcknowledgedAt is when I acknowledged it; absent while it waits."`
 }
 
 func (n Notification) Waiting() bool { return n.Acknowledge && n.AcknowledgedAt == nil }
 
-func (n Notification) Source() string {
-	if n.Kind == KindRun {
-		return SourceRun
-	}
-	return SourceSystem
-}
-
-func (l *ListedNotification) UnmarshalJSON(b []byte) error {
-	var listed struct {
-		Source  string `json:"source"`
-		Waiting bool   `json:"waiting"`
-		Remote  string `json:"remote"`
-	}
-	if err := json.Unmarshal(b, &listed); err != nil {
-		return err
-	}
-	if err := json.Unmarshal(b, &l.Notification); err != nil {
-		return err
-	}
-	l.Source, l.Waiting, l.Remote = listed.Source, listed.Waiting, listed.Remote
-	return nil
-}
-
 type ListedNotification struct {
 	Notification
-	Source  string `json:"source" jsonschema:"enum=system,enum=run" desc:"Source is \"system\" (the app's own: a routine, hook or stream that\nturned red; an update; setup) or \"run\" (what a routine or hook asked\nfor in its run)."`
 	Waiting bool   `json:"waiting" desc:"Waiting is true while it waits for me to acknowledge it."`
 	Remote  string `json:"remote,omitempty" desc:"Remote is the remote that made it (\"\": this core's own)."`
 }
@@ -115,14 +84,14 @@ func (f *File) List(filter Filter, limit int) []ListedNotification {
 		switch {
 		case filter.Waiting && !n.Waiting(),
 			filter.Acknowledged && (!n.Acknowledge || n.AcknowledgedAt == nil),
-			filter.Source != "" && n.Source() != filter.Source,
+			filter.Source != "" && n.Source != filter.Source,
 			filter.Pending && n.DeliveredAt != nil:
 			continue
 		}
 		if limit > 0 && len(out) == limit {
 			break
 		}
-		out = append(out, ListedNotification{Notification: n, Source: n.Source(), Waiting: n.Waiting()})
+		out = append(out, ListedNotification{Notification: n, Waiting: n.Waiting()})
 	}
 	return out
 }
@@ -177,13 +146,6 @@ func Sorted(list []Notification) []Notification {
 }
 
 func Add(path string, n Notification, now time.Time, keep Keep) (Notification, error) {
-	if n.Kind == KindRun {
-		if err := Valid(n.Title, n.Body, n.URL, n.Acknowledge); err != nil {
-			return Notification{}, err
-		}
-	} else {
-		n.Acknowledge, n.URL = false, ""
-	}
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
 	n.ID, n.At = now.UTC().Format("20060102T150405")+"-"+hex.EncodeToString(b), now
@@ -321,16 +283,9 @@ func Load(path string) (*File, error) {
 	if err := json.Unmarshal(b, &f); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	kept := []Notification{}
-	for _, n := range f.Notifications {
-		if n.Kind == kindAcknowledge {
-			n.Kind = KindRun
-		}
-		if n.Kind == KindFailure || n.Kind == KindApp || n.Kind == KindRun {
-			kept = append(kept, n)
-		}
+	if f.Notifications == nil {
+		f.Notifications = []Notification{}
 	}
-	f.Notifications = kept
 	return &f, nil
 }
 
@@ -353,4 +308,10 @@ func update(path string, fn func(*File)) error {
 		f.SchemaVersion = SchemaVersion
 		return nil
 	})
+}
+
+func (n *Notification) Qualify(of func(*string)) {
+	for _, s := range []*string{&n.ID, &n.Routine, &n.Run, &n.Stream} {
+		of(s)
+	}
 }

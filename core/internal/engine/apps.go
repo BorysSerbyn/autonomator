@@ -21,22 +21,20 @@ func (a *App) AppViews(names []string) ([]AppView, error) {
 	return out, err
 }
 
-func (a *App) isOn(x *Hook) bool {
+func (a *App) isOn(x *Routine) bool {
 	rd := a.Assess(x)
 	return rd.ConfigErr == nil && rd.Config.Enabled && rd.trusted()
 }
 
-func init() {
-	externalAppStore.inUse = func(a *App, name string) error {
-		users, err := a.dependents()
-		if by := users.of(ExternalApp{name}, false); len(by) > 0 {
-			return fmt.Errorf("%s is needed by %s: change them first", name, strings.Join(by, ", "))
-		}
-		if by := users.of(ExternalApp{name}, true); len(by) > 0 {
-			return fmt.Errorf("%s is held closed by %s: change them first", name, strings.Join(by, ", "))
-		}
-		return err
+func (s *appStore) inUse(a *App, name string) error {
+	users, err := a.dependents()
+	if by := users.of(ExternalApp{name}, false); len(by) > 0 {
+		return fmt.Errorf("%s is needed by %s: change them first", name, strings.Join(by, ", "))
 	}
+	if by := users.of(ExternalApp{name}, true); len(by) > 0 {
+		return fmt.Errorf("%s is held closed by %s: change them first", name, strings.Join(by, ", "))
+	}
+	return err
 }
 
 func (a *App) openAppsOf(ctx context.Context, plugin string) error {

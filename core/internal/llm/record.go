@@ -18,10 +18,10 @@ const (
 
 type Call struct {
 	Tool        string         `json:"tool" desc:"Tool is the routine's name for it (server/tool when it names the\nserver); report_outcome for the routine's report."`
-	Server      string         `json:"server,omitempty" desc:"Server is the server offering it (absent in records from before\nthey said, and for report_outcome)."`
+	Server      string         `json:"server,omitempty" desc:"Server is the server offering it (absent for report_outcome)."`
 	Args        map[string]any `json:"args"`
 	Write       bool           `json:"write" desc:"Write is whether the tool can change things (not read-only): such\ncalls are intercepted in dry runs, and are also listed in Writes."`
-	At          *time.Time     `json:"at,omitempty" desc:"At is when it was made (absent in records from before it was kept)."`
+	At          *time.Time     `json:"at,omitempty" desc:"At is when it was made."`
 	Result      string         `json:"result,omitempty" desc:"Result is what the tool returned (its text; other content as a\nplaceholder), clipped (Truncated) past CallResultCap, or past what's\nleft of RunResultCap; absent when it failed or returned nothing."`
 	Error       string         `json:"error,omitempty" desc:"Error is the tool's error, when the call failed."`
 	Truncated   bool           `json:"truncated,omitempty" desc:"Truncated says Result (or Error) was clipped; ResultSize is then its\nsize in bytes before it was."`

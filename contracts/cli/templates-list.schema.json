@@ -71,12 +71,10 @@
           "type": "string",
           "enum": [
             "routine",
-            "program",
-            "hook",
             "stream",
             "app"
           ],
-          "description": "Kind is what installing it adds: a routine (an LLM routine), a\nprogram, a hook, a stream or an app."
+          "description": "Kind is what installing it adds: a routine, a stream or an app."
         },
         "tags": {
           "items": {
@@ -112,18 +110,18 @@
         },
         "build": {
           "$ref": "#/$defs/TemplateBuild",
-          "description": "Build is how its executable is built when it's installed (a program's,\na hook's or a stream's that ships as source)."
+          "description": "Build is how its executable is built when it's installed (a program's\nor a stream's that ships as source)."
         },
         "stream": {
           "type": "string",
-          "description": "Stream is a hook's: the stream it listens to, installed with it (from\nits template) when it isn't there."
+          "description": "Stream is a routine's on events: the stream it listens to, installed\nwith it (from its template) when it isn't there."
         },
         "apps": {
           "items": {
             "type": "string"
           },
           "type": "array",
-          "description": "Apps are the apps it needs running or holds closed (a program's, a\nhook's or a stream's): their app templates are installed with it while\nthose apps aren't installed."
+          "description": "Apps are the apps it needs running or holds closed (a program's or a\nstream's): their app templates are installed with it while those apps\naren't installed."
         },
         "version": {
           "type": "string",
@@ -145,7 +143,7 @@
         },
         "installed": {
           "type": "boolean",
-          "description": "Installed is true when one of its kind with the template's name exists\n(a routine of either kind, a hook, a stream)."
+          "description": "Installed is true when one of its kind with the template's name exists\n(a routine, a stream, an app)."
         },
         "installedVersion": {
           "type": "string",
@@ -160,7 +158,7 @@
         },
         "withStream": {
           "$ref": "#/$defs/TemplateInfo",
-          "description": "WithStream is a hook template's stream template: installing the hook\ninstalls it too while it isn't installed, so the two are one choice.\nIts parameters are among the hook's (params) while it isn't\ninstalled. A stream template a hook comes with isn't listed on its\nown."
+          "description": "WithStream is the stream template of a routine template on events:\ninstalling the routine installs it too while it isn't installed, so the\ntwo are one choice. Its parameters are among the routine's (params)\nwhile it isn't installed. A stream template a routine comes with isn't\nlisted on its own."
         }
       },
       "additionalProperties": false,

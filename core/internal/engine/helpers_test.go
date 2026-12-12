@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
@@ -63,9 +64,6 @@ func jobsOf(t testing.TB, a *App) []job {
 
 func statusFile(t testing.TB, a *App, now time.Time) *runstatus.Status {
 	t.Helper()
-	if err := a.InitTrust(); err != nil {
-		t.Fatal(err)
-	}
 	if err := a.SyncStatus(now); err != nil {
 		t.Fatal(err)
 	}
@@ -97,21 +95,35 @@ func statusProblems(t testing.TB, a *App) map[string]string {
 	return out
 }
 
-func writePrompt(t testing.TB, a *App, name, front string) *Hook {
+func writePrompt(t testing.TB, a *App, name, front string) *Routine {
 	t.Helper()
-	if err := os.MkdirAll(a.Layout.Routines(), 0o700); err != nil {
+	x := writeUntrusted(t, a, name, front)
+	if err := a.Trust(x); err != nil {
 		t.Fatal(err)
 	}
+	return x
+}
+
+func writeUntrusted(t testing.TB, a *App, name, front string) *Routine {
+	t.Helper()
 	src := "---\n" + front + "---\nGo."
 	if front == "" {
 		src = "Go.\n"
 	}
-	if err := os.WriteFile(filepath.Join(a.Layout.Routines(), name+".prompt"), []byte(src), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	writeFile(t, filepath.Join(a.Layout.Routines(), name, routines.PromptFile), src)
 	x, err := a.Runnable(name)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return x
+}
+
+func writeFile(t testing.TB, path, src string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
 }

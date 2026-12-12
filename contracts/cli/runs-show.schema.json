@@ -18,7 +18,7 @@
             "$ref": "#/$defs/ToolCall"
           },
           "type": "array",
-          "description": "Calls are every tool call, in order (absent in records from before\nthey were kept)."
+          "description": "Calls are every tool call, in order."
         },
         "dryRun": {
           "type": "boolean"
@@ -87,12 +87,12 @@
         },
         "type": {
           "type": "string",
-          "description": "Type is what happened (meeting.started, email.received): hooks listen\nfor a type."
+          "description": "Type is what happened (meeting.started, email.received): routines on\nevents listen for a type."
         },
         "at": {
           "type": "string",
           "format": "date-time",
-          "description": "At is when it happened (RFC 3339); when the stream gives none, when it\nwas printed. A hook drops an event older than its staleness."
+          "description": "At is when it happened (RFC 3339); when the stream gives none, when it\nwas printed. A routine on events drops an event older than its staleness."
         },
         "stream": {
           "type": "string",
@@ -110,7 +110,7 @@
         "type",
         "at"
       ],
-      "description": "Event is one thing that happened, as a stream prints it on a line of its own, and as a hook's action gets it."
+      "description": "Event is one thing that happened, as a stream prints it on a line of its own, and as the action of a routine on events gets it."
     },
     "ProgramExecution": {
       "properties": {
@@ -168,7 +168,7 @@
         },
         "server": {
           "type": "string",
-          "description": "Server is the server offering it (absent in records from before\nthey said, and for report_outcome)."
+          "description": "Server is the server offering it (absent for report_outcome)."
         },
         "args": {
           "type": "object"
@@ -180,7 +180,7 @@
         "at": {
           "type": "string",
           "format": "date-time",
-          "description": "At is when it was made (absent in records from before it was kept)."
+          "description": "At is when it was made."
         },
         "result": {
           "type": "string",
@@ -219,7 +219,7 @@
         },
         "server": {
           "type": "string",
-          "description": "Server is the server offering it (absent in records from before\nthey said)."
+          "description": "Server is the server offering it."
         },
         "args": {
           "type": "object"
@@ -246,17 +246,9 @@
     "routine": {
       "type": "string"
     },
-    "kind": {
-      "type": "string",
-      "enum": [
-        "llm",
-        "program"
-      ],
-      "description": "Kind is the routine's kind: program for a program; absent for an LLM\nroutine (llm)."
-    },
     "origin": {
       "type": "string",
-      "description": "Origin is what started the run: \"schedule\", \"manual\", \"backfill\" (a\nroutine's catch-up, as of its occurrence's time) or (a hook's) \"event\"."
+      "description": "Origin is what started the run: \"schedule\", \"manual\", \"backfill\" (a\ncatch-up of one on a schedule, as of its occurrence's time) or \"event\"\n(one on events)."
     },
     "occurrenceId": {
       "type": "string",
@@ -269,7 +261,7 @@
     },
     "occurrence": {
       "type": "string",
-      "description": "Occurrence is the one time it was due that the record is about: a\nroutine's For (occurrence.Key), a hook's event (\u003cstream\u003e:\u003cevent ID\u003e,\nits batch's latest). Records written before occurrences get it from\nFor (or StartedAt) and their events when read."
+      "description": "Occurrence is the one time it was due that the record is about: its\nFor (occurrence.Key) on a schedule, or its event (\u003cstream\u003e:\u003cevent ID\u003e,\nits batch's latest) on events."
     },
     "dismissed": {
       "type": "boolean",
@@ -304,7 +296,7 @@
     },
     "result": {
       "$ref": "#/$defs/AgentResult",
-      "description": "Result is the agent's result, for an LLM routine's runs that got as\nfar as the model."
+      "description": "Result is the agent's result, for a prompt's runs that got as far as\nthe model."
     },
     "program": {
       "$ref": "#/$defs/ProgramExecution",
@@ -315,11 +307,7 @@
         "$ref": "#/$defs/Event"
       },
       "type": "array",
-      "description": "Events are what a hook's run was for: the event (a batch: the events)\nits stream printed, or the sample it was fired with."
-    },
-    "error": {
-      "type": "string",
-      "description": "Error is how records written before outcomes were recorded said a run failed."
+      "description": "Events are what a run on events was for: the event (a batch: the\nevents) its stream printed, or the sample it was run with."
     }
   },
   "additionalProperties": false,

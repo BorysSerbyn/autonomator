@@ -49,5 +49,5 @@ func newUninstallCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&purge, "purge", false, "also remove config, routines, history, logs and secrets")
 	cmd.Flags().BoolVar(&yes, "yes", false, "don't ask (needed without a terminal)")
-	return cmd
+	return notATool(cmd, "removing the app (and this server with it) is mine, from a terminal")
 }

@@ -17,12 +17,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
+	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 )
 
 type LogsOutput struct {
 	Path  string    `json:"path" desc:"Path is the zip."`
-	Name  string    `json:"name" desc:"Name is the routine's or hook's."`
+	Name  string    `json:"name" desc:"Name is the routine's."`
 	Runs  []string  "json:\"runs\" desc:\"Runs are the runs in it (history IDs, as `runs show` takes), newest first.\""
 	Files []LogFile `json:"files" desc:"Files are the zip's files."`
 }
@@ -107,11 +107,11 @@ func issueBody(c *collected, description string, runs int, logs *LogsOutput) str
 		description = "<!-- What happened, and what did you expect? -->"
 	}
 	fmt.Fprintf(&b, "%s\n\n### Where\n\n", description)
-	fmt.Fprintf(&b, "- **%s**: `%s`", c.noun, c.name)
+	fmt.Fprintf(&b, "- **routine**: `%s`", c.name)
 	if c.kind != "" {
 		fmt.Fprintf(&b, " (%s)", c.kind)
 	}
-	fmt.Fprintf(&b, "\n- **app**: %s %s (`%s`), %s/%s\n", product.Name, product.Version, product.Command, routines.Platform(), runtime.GOARCH)
+	fmt.Fprintf(&b, "\n- **app**: %s %s (`%s`), %s/%s\n", product.Name, product.Version, product.Command, prompts.Platform(), runtime.GOARCH)
 	if c.backend != "" {
 		fmt.Fprintf(&b, "- **backend**: %s\n", c.backend)
 	}
@@ -143,7 +143,7 @@ func oneLine(s string, width int) string {
 }
 
 type collected struct {
-	name, noun             string
+	name                   string
 	now                    time.Time
 	kind, backend, problem string
 	source, sourceName     string
@@ -152,7 +152,7 @@ type collected struct {
 }
 
 func (a *App) collect(name string, o LogOptions, now time.Time) (*collected, error) {
-	c := &collected{name: name, noun: "routine", now: now}
+	c := &collected{name: name, now: now}
 	f := history.Filter{Routine: name}
 	if o.Since != "" {
 		var err error
@@ -177,8 +177,7 @@ func (a *App) collect(name string, o LogOptions, now time.Time) (*collected, err
 		c.problem = findErr.Error()
 	} else {
 		c.source, c.sourceName = x.Source(), filepath.Base(x.Path())
-		c.noun = x.Noun()
-		c.kind = x.action.called(c.noun)
+		c.kind = x.trigger.called(x.action.called())
 		if cfg, err := a.RunConfig(x); err == nil && cfg.UsesModel {
 			if b, err := a.Backend(); err == nil {
 				c.backend = b.Name()
@@ -247,7 +246,7 @@ func (c *collected) files(a *App) []namedText {
 	}
 	add("about.txt", c.about())
 	if c.source != "" {
-		add(c.noun+"/"+c.sourceName, c.source)
+		add("routine/"+c.sourceName, c.source)
 	}
 	for _, e := range c.entries {
 		base := "runs/" + strings.TrimPrefix(e.ID, e.Routine+"/")
@@ -280,8 +279,8 @@ func (c *collected) files(a *App) []namedText {
 
 func (c *collected) about() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s %s (%s) on %s/%s\n", product.Name, product.Version, product.Command, routines.Platform(), runtime.GOARCH)
-	fmt.Fprintf(&b, "%s: %s", c.noun, c.name)
+	fmt.Fprintf(&b, "%s %s (%s) on %s/%s\n", product.Name, product.Version, product.Command, prompts.Platform(), runtime.GOARCH)
+	fmt.Fprintf(&b, "routine: %s", c.name)
 	if c.kind != "" {
 		fmt.Fprintf(&b, " (%s)", c.kind)
 	}

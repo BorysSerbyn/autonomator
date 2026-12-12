@@ -6,7 +6,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/cli"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/loginitems"
 	"github.com/BorysSerbyn/autonomator/core/internal/memory"
@@ -14,6 +13,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -28,7 +28,7 @@ import (
 var typeDescriptions = map[reflect.Type]string{
 	reflect.TypeFor[cli.AckOutput]():                    "AckOutput is `notifications ack --json`: the notifications acknowledged (none for ones acknowledged already).",
 	reflect.TypeFor[cli.AuthStatus]():                   "AuthStatus is one row of `auth status --json`.",
-	reflect.TypeFor[cli.CatchUpOutput]():                "CatchUpOutput is the output of `routines catch-up`, `routines backfill` and `hooks catch-up --json`.",
+	reflect.TypeFor[cli.CatchUpOutput]():                "CatchUpOutput is the output of `routines catch-up --json` and `routines backfill --json`.",
 	reflect.TypeFor[cli.Dismissed]():                    "Dismissed is the output of `routines dismiss --json`.",
 	reflect.TypeFor[cli.ErrorOutput]():                  "ErrorOutput is what a command given --json prints on stdout when it fails (the error line still goes to stderr, for people).",
 	reflect.TypeFor[cli.GuideOutput]():                  "GuideOutput is `guide --json`: the topics (no topic given), or one topic.",
@@ -44,12 +44,12 @@ var typeDescriptions = map[reflect.Type]string{
 	reflect.TypeFor[cli.PathsOutput]():                  "PathsOutput is `paths --json`: where the app keeps its files.",
 	reflect.TypeFor[cli.PluginChange]():                 "PluginChange is the output of `plugins add/remove --json`.",
 	reflect.TypeFor[cli.PluginCheck]():                  "PluginCheck is one row of `plugins check --json`.",
-	reflect.TypeFor[cli.Change]():                       "Change is the output of what adds, changes or deletes a routine, hook, stream or app (`routines create/add/update/delete/pause/resume`, `streams add/update/delete/pause/resume`, `apps add/update/delete`, with --json).",
-	reflect.TypeFor[engine.Action]():                    "Action is something that can be done to a routine, hook or stream now, with the command that does it.",
+	reflect.TypeFor[cli.Change]():                       "Change is the output of what adds, changes or deletes a routine, stream or app (`routines create/add/update/delete/pause/resume`, `streams add/update/delete/pause/resume`, `apps add/update/delete`, with --json).",
+	reflect.TypeFor[engine.Action]():                    "Action is something that can be done to a routine or stream now, with the command that does it.",
 	reflect.TypeFor[cli.RoutineCheck]():                 "RoutineCheck is one row of `routines check --json`.",
 	reflect.TypeFor[cli.RunOutput]():                    "RunOutput is `run --json`: how the run went.",
 	reflect.TypeFor[cli.SkipOutput]():                   "SkipOutput is `templates skip --json`.",
-	reflect.TypeFor[cli.StartOutput]():                  "StartOutput is `start --json`: a run started in the background.",
+	reflect.TypeFor[cli.StartOutput]():                  "StartOutput is a run started in the background: `run --detach --json` gives it as RunOutput.started.",
 	reflect.TypeFor[cli.StopOutput]():                   "StopOutput is `stop --json`: how the stopped run ended.",
 	reflect.TypeFor[cli.ToolInfo]():                     "ToolInfo is one row of `mcp tools --json`.",
 	reflect.TypeFor[cli.VersionOutput]():                "VersionOutput is `version --json`.",
@@ -57,13 +57,13 @@ var typeDescriptions = map[reflect.Type]string{
 	reflect.TypeFor[engine.Added]():                     "Added is one thing installing a template added.",
 	reflect.TypeFor[engine.ClickOutput]():               "ClickOutput is `notifications open --json`: what clicking a notification shows.",
 	reflect.TypeFor[engine.AppView]():                   "AppView is an app: its scripts, whether it's running and trusted, what keeps it from opening, and what needs or holds it.",
-	reflect.TypeFor[engine.StreamView]():                "StreamView is a stream: what it runs, its trust, the hooks listening, and how it last went.",
-	reflect.TypeFor[engine.HookView]():                  "HookView is a routine or a hook: its file, settings, trust, what it depends on, and how it last went; a trust review adds what trusting it approves.",
+	reflect.TypeFor[engine.StreamView]():                "StreamView is a stream: what it runs, its trust, the routines listening, and how it last went.",
+	reflect.TypeFor[engine.RoutineView]():               "RoutineView is a routine: its file, what sets it off, its settings, trust, what it depends on, and how it last went; a trust review adds what trusting it approves.",
 	reflect.TypeFor[engine.CompactOutput]():             "CompactOutput is `memory compact --json`.",
 	reflect.TypeFor[engine.DoctorOutput]():              "DoctorOutput is `doctor --json`.",
 	reflect.TypeFor[engine.Finding]():                   "Finding is one problem doctor found, with what fixes it.",
 	reflect.TypeFor[engine.LogFile]():                   "LogFile is one file in a logs zip.",
-	reflect.TypeFor[engine.LogsOutput]():                "LogsOutput is `routines logs --json` and `hooks logs --json`: the zip of a routine's or hook's recent logs, and what's in it, to show before it's shared.",
+	reflect.TypeFor[engine.LogsOutput]():                "LogsOutput is `routines logs --json`: the zip of a routine's recent logs, and what's in it, to show before it's shared.",
 	reflect.TypeFor[engine.Overridden]():                "Overridden is one install a template update replaced.",
 	reflect.TypeFor[pluginapi.Dependency]():             "PluginDependency is what a plugin depends on: an app it needs running, or turned off (off), while a run uses it, or a permission; with tools, only for those tools.",
 	reflect.TypeFor[engine.PluginView]():                "PluginView is a plugin (an MCP server): where it runs, what the OS must allow it, and the apps it needs.",
@@ -76,12 +76,12 @@ var typeDescriptions = map[reflect.Type]string{
 	reflect.TypeFor[engine.RemoteAdded]():               "RemoteAdded is a remote just added, and the options that limit a key to its sessions.",
 	reflect.TypeFor[engine.RemoteInfo]():                "RemoteInfo is a remote as `remotes list` shows it.",
 	reflect.TypeFor[engine.RemotesCheck]():              "RemotesCheck is each remote as it answered now, and what keeps the scheduler's ssh from the SSH agent.",
-	reflect.TypeFor[engine.ReportOutput]():              "ReportOutput is `routines report --json` and `hooks report --json`: the bug report's new-issue page, filled in, and the logs to attach to it.",
+	reflect.TypeFor[engine.ReportOutput]():              "ReportOutput is `routines report --json`: the bug report's new-issue page, filled in, and the logs to attach to it.",
 	reflect.TypeFor[engine.SetupOutput]():               "SetupOutput is `setup --json`: every step, in order of kind (templates, backend, plan usage, Claude Code's MCP connection, routines to fix, sign-ins, routines to turn on).",
 	reflect.TypeFor[engine.SetupStep]():                 "SetupStep is one thing first-run setup covers.",
 	reflect.TypeFor[engine.SignInView]():                "SignInView is a sign-in: its name and kind, and the command that signs in.",
 	reflect.TypeFor[engine.StatusLineOutput]():          "StatusLineOutput is `usage statusline install|uninstall --json`.",
-	reflect.TypeFor[engine.StreamEvent]():               "StreamEvent is an event a stream declares, with the hooks that act on it.",
+	reflect.TypeFor[engine.StreamEvent]():               "StreamEvent is an event a stream declares, with the routines that act on it.",
 	reflect.TypeFor[engine.TemplateInfo]():              "TemplateInfo is one row of `templates list --json`.",
 	reflect.TypeFor[engine.TemplateUpdate]():            "TemplateUpdate is one install whose template changed: one row of `templates outdated --json`.",
 	reflect.TypeFor[engine.UpdateOutput]():              "UpdateOutput is `update --json`.",
@@ -90,7 +90,7 @@ var typeDescriptions = map[reflect.Type]string{
 	reflect.TypeFor[history.Entry]():                    "Entry is one run's record.",
 	reflect.TypeFor[history.RunsPage]():                 "RunsPage is a page of runs, newest first; Next is the run to continue before, when there are More.",
 	reflect.TypeFor[history.Summary]():                  "Summary is an entry without the agent result, for listings.",
-	reflect.TypeFor[hooks.On]():                         "On is what a hook listens for: a stream's events, of one type or (no type) every type.",
+	reflect.TypeFor[routines.On]():                      "On is what a routine on events listens for: a stream's events, of one type or (no type) every type.",
 	reflect.TypeFor[llm.Call]():                         "Call is one tool call a run made.",
 	reflect.TypeFor[llm.CheckedTool]():                  "CheckedTool is an allowlisted tool as a routine would get it.",
 	reflect.TypeFor[llm.Result]():                       "Result of a run.",
@@ -100,7 +100,7 @@ var typeDescriptions = map[reflect.Type]string{
 	reflect.TypeFor[loginitems.Status]():                "Status is `login-items --json`: whether the app starts at login.",
 	reflect.TypeFor[memory.Memory]():                    "Memory is one thing to remember.",
 	reflect.TypeFor[notifications.File]():               "File is the notifications file: written and read by the core only.",
-	reflect.TypeFor[notifications.ListedNotification](): "ListedNotification is a notification as `notifications list` gives it: with its source and whether it waits, so frontends needn't work them out.",
+	reflect.TypeFor[notifications.ListedNotification](): "ListedNotification is a notification as `notifications list` gives it: with whether it waits, and the remote that made it, so frontends needn't work them out.",
 	reflect.TypeFor[notifications.Notification]():       "Notification is one thing to tell me.",
 	reflect.TypeFor[notifications.Window]():             "Window is a bounded part of a core's notifications: the newest WindowSize, the oldest WindowSize waiting, and how many there are, and waiting.",
 	reflect.TypeFor[plugins.Tool]():                     "PluginTool is one of a plugin's tools, as a routine would see it.",
@@ -110,9 +110,9 @@ var typeDescriptions = map[reflect.Type]string{
 	reflect.TypeFor[remote.Message]():                   "Message is what serve sends: Type says which of its fields is set.",
 	reflect.TypeFor[remote.Request]():                   "Request is a CLI command for serve to run.",
 	reflect.TypeFor[remote.Response]():                  "Response answers the request with the same ID.",
-	reflect.TypeFor[routines.Param]():                   "Param is one routine parameter.",
+	reflect.TypeFor[prompts.Param]():                    "Param is one routine parameter.",
 	reflect.TypeFor[runstatus.CatchingUp]():             "CatchingUp is a catch-up under way: of the gaps it took, how many were caught up (Done), failed (Failed) and are still to run (Left).",
-	reflect.TypeFor[runstatus.Gap]():                    "Gap is an occurrence of a routine or a hook whose runs stand alone that no run succeeded at and I didn't dismiss.",
+	reflect.TypeFor[runstatus.Gap]():                    "Gap is an occurrence of a routine whose runs stand alone that no run succeeded at and I didn't dismiss.",
 	reflect.TypeFor[runstatus.Reason]():                 "Reason is one thing making health error, or (Acknowledge) attention.",
 	reflect.TypeFor[runstatus.Remote]():                 "Remote is another core's state as its session last gave it.",
 	reflect.TypeFor[runstatus.Routine]():                "Routine is one routine's entry.",
@@ -124,9 +124,9 @@ var typeDescriptions = map[reflect.Type]string{
 	reflect.TypeFor[settings.State]():                   "State is a setting with its effective value.",
 	reflect.TypeFor[templates.Build]():                  "Build is how a template's executable is built from its source when it's installed.",
 	reflect.TypeFor[trust.Surface]():                    "Surface is what a routine can reach.",
-	reflect.TypeFor[trust.Trigger]():                    "Trigger is what a hook was trusted to act on: a stream's events, of one type (empty: every type), one at a time or in batches.",
+	reflect.TypeFor[trust.Trigger]():                    "Trigger is what a routine on events was trusted to act on: a stream's events, of one type (empty: every type), one at a time or in batches.",
 	reflect.TypeFor[usage.ModelUsage]():                 "ModelUsage is one model's weekly limit.",
 	reflect.TypeFor[usage.Report]():                     "Report is usage against the limit, for the backend in use.",
 	reflect.TypeFor[usage.Window]():                     "Window is usage in one window.",
-	reflect.TypeFor[occurrence.Observed]():              "Event is one thing that happened, as a stream prints it on a line of its own, and as a hook's action gets it.",
+	reflect.TypeFor[occurrence.Observed]():              "Event is one thing that happened, as a stream prints it on a line of its own, and as the action of a routine on events gets it.",
 }

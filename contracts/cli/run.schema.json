@@ -70,7 +70,7 @@
         "dryRun",
         "log"
       ],
-      "description": "StartOutput is `start --json`: a run started in the background."
+      "description": "StartOutput is a run started in the background: `run --detach --json` gives it as RunOutput.started."
     },
     "ToolCall": {
       "properties": {
@@ -80,7 +80,7 @@
         },
         "server": {
           "type": "string",
-          "description": "Server is the server offering it (absent in records from before\nthey said, and for report_outcome)."
+          "description": "Server is the server offering it (absent for report_outcome)."
         },
         "args": {
           "type": "object"
@@ -92,7 +92,7 @@
         "at": {
           "type": "string",
           "format": "date-time",
-          "description": "At is when it was made (absent in records from before it was kept)."
+          "description": "At is when it was made."
         },
         "result": {
           "type": "string",
@@ -131,7 +131,7 @@
         },
         "server": {
           "type": "string",
-          "description": "Server is the server offering it (absent in records from before\nthey said)."
+          "description": "Server is the server offering it."
         },
         "args": {
           "type": "object"
@@ -165,7 +165,7 @@
         "$ref": "#/$defs/ToolCall"
       },
       "type": "array",
-      "description": "Calls are every tool call, in order (absent in records from before\nthey were kept)."
+      "description": "Calls are every tool call, in order."
     },
     "dryRun": {
       "type": "boolean"

@@ -27,7 +27,7 @@ var rowQueries = []struct {
 	key, command string
 	args         map[string]any
 }{
-	{"routines", "routines list", map[string]any{"kind": "all"}},
+	{"routines", "routines list", nil},
 	{"streams", "streams list", nil},
 }
 

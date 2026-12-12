@@ -38,8 +38,8 @@ func useTransport(t *testing.T, env []string, args ...string) {
 }
 
 func TestRemotes(t *testing.T) {
-	there, _ := enginetest.Fixture(t, nil, nil)
-	here, _ := enginetest.Fixture(t, nil, nil)
+	there := enginetest.Fixture(t, nil, nil)
+	here := enginetest.Fixture(t, nil, nil)
 	cfg := here.Layout.Config()
 	exe, _ := os.Executable()
 	out, err := cli(t, cfg, "remotes", "add", "homelab", "me@nowhere")
@@ -78,7 +78,7 @@ func TestRemotes(t *testing.T) {
 }
 
 func TestDoctorRemotes(t *testing.T) {
-	a, _ := enginetest.Fixture(t, nil, nil)
+	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
 	for _, name := range []string{"homelab", "pi"} {
 		must(t, config.SetRemote(cfg, name, config.RemoteCore{Destination: "me@" + name, Command: product.Command}))

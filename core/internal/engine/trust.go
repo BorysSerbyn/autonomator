@@ -18,7 +18,7 @@ func (a *App) trustStore() trust.Store {
 }
 
 func (a *App) trustedRecord(name string) (trust.Record, bool, error) {
-	f, _, err := a.trustStore().Load()
+	f, err := a.trustStore().Load()
 	if err != nil {
 		return trust.Record{}, false, err
 	}
@@ -49,15 +49,11 @@ type Review struct {
 
 func (a *App) Review(x Installation) (Review, error) {
 	var r Review
-	f, initialized, err := a.trustStore().Load()
+	f, err := a.trustStore().Load()
 	if err != nil {
 		return r, err
 	}
 	r.read = true
-	if !initialized && x.Store().firstUse {
-		r.Known, r.Trusted = true, true
-		return r, nil
-	}
 	rec, ok := f.Installations[x.Name()]
 	r.Known = ok
 	r.Approval, err = x.approval(a)
@@ -92,28 +88,11 @@ func (a *App) Untrusted(x Installation) (string, error) {
 }
 
 func TrustCommand(x Installation) string {
-	return product.Command + " " + x.Store().Group().Name + " trust " + x.Name()
+	return product.Command + " " + x.Store().Name() + " trust " + x.Name()
 }
 
 func (a *App) TrustProblem(x Installation) (why string, changed bool, err error) {
 	return a.untrusted(x, "changed since you trusted it (%s)")
-}
-
-func (a *App) InitTrust() error {
-	if _, ok, err := a.trustStore().Load(); ok || err != nil {
-		return err
-	}
-	installations, _, err := llmStore.load(a.Layout)
-	if err != nil {
-		return err
-	}
-	current := map[string]trust.Approval{}
-	for _, x := range installations {
-		if ap, err := x.approval(a); err == nil {
-			current[x.Name()] = ap
-		}
-	}
-	return a.trustStore().Init(current, time.Now())
 }
 
 func LoadForEdit(path string, plugins []pluginapi.Plugin, secrets secrets.Store) (a *App, unlock func(), err error) {
@@ -126,10 +105,6 @@ func LoadForEdit(path string, plugins []pluginapi.Plugin, secrets secrets.Store)
 		return nil, nil, err
 	}
 	if a, err = Load(path, plugins, secrets); err != nil {
-		unlock()
-		return nil, nil, err
-	}
-	if err := a.InitTrust(); err != nil {
 		unlock()
 		return nil, nil, err
 	}

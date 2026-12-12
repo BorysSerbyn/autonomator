@@ -12,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
@@ -28,16 +29,17 @@ func TestWhatTheSchedulerSees(t *testing.T) {
 		"nofolder": "autonomator.schedule: \"20 9 * * 1-5\"\nautonomator.folder: " + filepath.Join(dir, "gone") + "\n",
 		"manual":   "autonomator.effort: low\n",
 	} {
-		_ = os.WriteFile(filepath.Join(rd, name+".prompt"), []byte("---\n"+front+"---\nhi"), 0o600)
+		writeFile(t, filepath.Join(rd, name, routines.PromptFile), "---\n"+front+"---\nhi")
 	}
 	a, err := Load(cfg, nil, secrets.NewMemory())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.InitTrust(); err != nil {
-		t.Fatal(err)
+	all, _, _ := a.Runnables()
+	for _, x := range all {
+		_ = a.Trust(x)
 	}
-	writePrompt(t, a, "fresh", "autonomator.schedule: \"20 9 * * 1-5\"\n")
+	writeUntrusted(t, a, "fresh", "autonomator.schedule: \"20 9 * * 1-5\"\n")
 	jobs, problems := jobsOf(t, a), statusProblems(t, a)
 	if len(jobs) != 3 || jobs[0].Name != "fresh" || jobs[0].Enabled || jobs[1].Name != "good" || !jobs[1].Enabled {
 		t.Fatalf("jobs = %+v", jobs)
@@ -80,10 +82,10 @@ func TestStopWaitingInDaemonQueue(t *testing.T) {
 	writePrompt(t, a, "second", "")
 	release := make(chan struct{})
 	defer close(release)
-	hook := func(name string, staleness time.Duration) clock.Hook {
-		return clock.Hook{Name: name, Trigger: occurrence.Trigger{Schedule: "20 9 * * *", Staleness: staleness}, On: true}
+	hook := func(name string, staleness time.Duration) clock.Routine {
+		return clock.Routine{Name: name, Trigger: occurrence.Trigger{Schedule: "20 9 * * *", Staleness: staleness}, On: true}
 	}
-	hooks := []clock.Hook{hook("first", time.Minute), hook("second", time.Hour)}
+	hooks := []clock.Routine{hook("first", time.Minute), hook("second", time.Hour)}
 	now := time.Date(2026, 11, 18, 8, 0, 0, 0, time.Local)
 	d := &dispatch.Dispatcher{Run: func(context.Context, dispatch.Due) { <-release }, Missed: func(dispatch.Due, time.Duration) {},
 		Now: func() time.Time { return now }}

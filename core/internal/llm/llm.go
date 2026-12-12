@@ -93,7 +93,7 @@ func StateOf(b Backend) State {
 
 func (s State) Status() string {
 	if s.Name == NoBackend {
-		return "No model backend: only programs, program hooks and streams run"
+		return "No model backend: only programs and streams run"
 	}
 	name := s.Name
 	if s.Experimental {

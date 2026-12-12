@@ -9,9 +9,9 @@ import (
 )
 
 func newPauseCmd(resume bool) *cobra.Command {
-	use, short, verb := "pause <routine>", "Turn a routine or hook off: it no longer runs on its schedule or events (run now and fire still work)", "Paused"
+	use, short, verb := "pause <routine>", "Turn a routine off: it no longer runs on its schedule or events (`run` still runs it)", "Paused"
 	if resume {
-		use, short, verb = "resume <routine>", "Turn a paused routine or hook on again", "Resumed"
+		use, short, verb = "resume <routine>", "Turn a paused routine on again", "Resumed"
 	}
 	var ifTrusted bool
 	cmd := &cobra.Command{
@@ -42,15 +42,12 @@ func newPauseCmd(resume bool) *cobra.Command {
 	if resume {
 		ifTrustedFlag(cmd, &ifTrusted)
 	}
-	return forwarded(cmd)
+	return served(forwarded(cmd), false)
 }
 
-func resumable(a *engine.App, x *engine.Hook, mustBeTrusted bool) error {
+func resumable(a *engine.App, x *engine.Routine, mustBeTrusted bool) error {
 	if !mustBeTrusted {
 		return nil
-	}
-	if err := a.InitTrust(); err != nil {
-		return err
 	}
 	why, err := a.Untrusted(x)
 	if err != nil || why == "" {

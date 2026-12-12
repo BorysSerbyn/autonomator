@@ -17,11 +17,8 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
-
-const DescriptionFile = "program.yaml"
 
 var nameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
@@ -37,7 +34,6 @@ type Program struct {
 	Secrets      []Secret
 	Dependencies []pluginapi.Dependency
 	StopGrace    time.Duration
-	File         map[string]any
 	Source       string
 }
 
@@ -47,39 +43,17 @@ type Secret struct {
 	Prompt string `yaml:"prompt,omitempty" json:"prompt,omitempty"`
 }
 
-type file struct {
-	Name        string   `yaml:"name"`
-	Description string   `yaml:"description"`
-	Executable  string   `yaml:"executable"`
-	Args        []string `yaml:"args"`
-	Writes      *bool    `yaml:"writes"`
-	Schedule    *string  `yaml:"schedule"`
-	Staleness   *string  `yaml:"staleness"`
-	Timeout     *string  `yaml:"timeout"`
-	EachRun     *string  `yaml:"each-run"`
-	CatchUp     *string  `yaml:"catch-up-window"`
-	Secrets     []Secret `yaml:"secrets"`
-	Permissions []string `yaml:"permissions"`
-	Needs       []string `yaml:"needs"`
-	Holds       []string `yaml:"holds"`
-	StopGrace   string   `yaml:"stop-grace"`
-}
-
 type Field struct {
 	Name, Type, Description string
 }
 
 var Fields = []Field{
-	{"executable", "path", "Required. The executable, relative to this file's folder (or absolute). It's copied when the program is added."},
+	{"executable", "path", "Required. The executable, relative to this file's folder (or absolute). It's copied when it's added."},
 	{"writes", "bool", "Required. Whether it can change anything. A dry run passes --dry-run to one that writes, and runs one that doesn't as it is."},
 	{"description", "string", "What it does, in a line."},
 	{"name", "string", "Its name; when given, it must be the name it's added as."},
 	{"args", "list", "Arguments passed on every run."},
-	{"schedule", "cron", "When it runs (local time); left out, only by hand."},
-	{"staleness", "duration", "How late a missed run may still run (needs schedule)."},
-	{"timeout", "duration", "How long a run may take before it's stopped."},
 	StopGraceField,
-	EachRunField, CatchUpWindowField,
 	{"secrets", "list", "Secrets it's given as environment variables: name, and optionally env and prompt."},
 	PermissionsField, NeedsField, HoldsField,
 }
@@ -107,10 +81,6 @@ var HoldsField = Field{"holds", "list", "The apps it holds closed while it runs 
 var PermissionsField = Field{"permissions", "list", "What the OS must allow it before it can work (" + strings.Join(permissions.Names(), ", ") + "). " +
 	"While one isn't granted it doesn't run, and says so."}
 
-func (p Program) Settings(prefix string) []settings.Setting {
-	return settings.RoutineSettingsOf(prefix, p.File, settings.ProgramFields)
-}
-
 func CheckValues(file string, defs []settings.Setting) error {
 	for _, def := range defs {
 		if def.Default == nil {
@@ -123,40 +93,7 @@ func CheckValues(file string, defs []settings.Setting) error {
 	return nil
 }
 
-func (p Program) Scheduled() bool { _, ok := p.File["schedule"]; return ok }
-
 func ValidName(name string) bool { return nameRE.MatchString(name) }
-
-func Parse(name, source string) (Program, error) {
-	if err := CheckName("a program", name, source); err != nil {
-		return Program{}, err
-	}
-	var f file
-	if err := yamlfile.DecodeStrict([]byte(source), &f); err != nil {
-		return Program{}, fmt.Errorf("%s: %w", DescriptionFile, err)
-	}
-	switch {
-	case f.Name != "" && f.Name != name:
-		return Program{}, fmt.Errorf("%s names it %q, not %q", DescriptionFile, f.Name, name)
-	case f.Staleness != nil && f.Schedule == nil:
-		return Program{}, fmt.Errorf("%s: staleness needs schedule", DescriptionFile)
-	}
-	settingsOf := map[string]any{}
-	for k, v := range map[string]*string{"schedule": f.Schedule, "staleness": f.Staleness, "timeout": f.Timeout,
-		"each-run": f.EachRun, "catch-up-window": f.CatchUp} {
-		if v != nil {
-			settingsOf[k] = *v
-		}
-	}
-	p, err := Build(name, DescriptionFile, Spec{
-		Description: f.Description, Executable: f.Executable, Args: f.Args, Writes: f.Writes,
-		Secrets: f.Secrets, Permissions: f.Permissions, Needs: f.Needs, Holds: f.Holds, StopGrace: f.StopGrace, File: settingsOf, Source: source,
-	})
-	if err != nil {
-		return Program{}, err
-	}
-	return p, CheckValues(DescriptionFile, p.Settings(""))
-}
 
 func CheckName(what, name, source string) error {
 	if !nameRE.MatchString(name) {
@@ -178,7 +115,6 @@ type Spec struct {
 	Needs       []string
 	Holds       []string
 	StopGrace   string
-	File        map[string]any
 	Source      string
 }
 
@@ -191,10 +127,7 @@ func Build(name, file string, s Spec) (Program, error) {
 	case s.Writes == nil:
 		return Program{}, fmt.Errorf("%s: writes is required: true when it can change anything, else false", file)
 	}
-	p := Program{Name: name, Description: s.Description, Args: s.Args, Writes: *s.Writes, Source: s.Source, File: s.File}
-	if p.File == nil {
-		p.File = map[string]any{}
-	}
+	p := Program{Name: name, Description: s.Description, Args: s.Args, Writes: *s.Writes, Source: s.Source}
 	secrets, err := CheckSecrets(file, s.Secrets)
 	if err != nil {
 		return Program{}, err
@@ -281,28 +214,6 @@ func executableOf(source string) string {
 	return f.Executable
 }
 
-func In(store string) Folder[Program] {
-	return Folder[Program]{Dir: store, Noun: "program", Create: "create", Read: load,
-		File: func(dir string) string { return filepath.Join(dir, DescriptionFile) },
-		Check: func(name, from string, raw []byte) (string, []string, error) {
-			p, err := Parse(name, string(raw))
-			return DescriptionFile, []string{ExecutableBeside(from, p.Source)}, err
-		}}
-}
-
-func load(dir string) (Program, error) {
-	name := filepath.Base(dir)
-	raw, err := os.ReadFile(filepath.Join(dir, DescriptionFile))
-	if err != nil {
-		return Program{}, err
-	}
-	p, err := Parse(name, string(raw))
-	if err != nil {
-		return Program{}, err
-	}
-	return Locate(p, dir, DescriptionFile)
-}
-
 func Locate(p Program, dir, file string) (Program, error) {
 	p.Dir, p.Path = dir, filepath.Join(dir, file)
 	p.Executable = filepath.Join(dir, filepath.Base(executableOf(p.Source)))
@@ -311,8 +222,6 @@ func Locate(p Program, dir, file string) (Program, error) {
 	}
 	return p, nil
 }
-
-func Dir(dataDir string) string { return filepath.Join(dataDir, "programs") }
 
 func ExecutableBeside(descPath, source string) string { return Beside(descPath, executableOf(source)) }
 

@@ -183,56 +183,6 @@ type GuideTopic struct {
 	Summary string `json:"summary"`
 }
 
-type HookView struct {
-	Name          string               `json:"name"`
-	Remote        string               `json:"remote,omitempty"`
-	RemoteState   string               `json:"remoteState,omitempty"`
-	Kind          string               `json:"kind,omitempty"`
-	Path          string               `json:"path"`
-	Description   string               `json:"description,omitempty"`
-	Source        string               `json:"source,omitempty"`
-	On            *On                  `json:"on,omitempty"`
-	Batch         bool                 `json:"batch,omitempty"`
-	Stream        *StreamView          `json:"stream,omitempty"`
-	Servers       []string             `json:"servers"`
-	Tools         []string             `json:"tools"`
-	BuiltinTools  []string             `json:"builtinTools"`
-	Plugins       map[string]any       `json:"plugins,omitempty"`
-	Model         string               `json:"model,omitempty"`
-	Enabled       bool                 `json:"enabled"`
-	Schedule      string               `json:"schedule,omitempty"`
-	ScheduleText  string               `json:"scheduleText,omitempty"`
-	Staleness     string               `json:"staleness,omitempty"`
-	Timeout       string               `json:"timeout"`
-	Rate          int                  `json:"rate,omitempty"`
-	EachRun       string               `json:"eachRun,omitempty"`
-	CatchUpWindow string               `json:"catchUpWindow,omitempty"`
-	Gaps          int                  `json:"gaps,omitempty"`
-	GapList       []RunStatusGap       `json:"gapList,omitempty"`
-	CatchingUp    *RunStatusCatchingUp `json:"catchingUp,omitempty"`
-	Effort        string               `json:"effort"`
-	Folder        string               `json:"folder,omitempty"`
-	Session       string               `json:"session"`
-	AgentModel    string               `json:"agentModel,omitempty"`
-	AgentEffort   string               `json:"agentEffort,omitempty"`
-	Trusted       bool                 `json:"trusted"`
-	Untrusted     string               `json:"untrusted,omitempty"`
-	Changes       []string             `json:"changes,omitempty"`
-	Resumed       bool                 `json:"resumed,omitempty"`
-	Problem       string               `json:"problem,omitempty"`
-	Next          *time.Time           `json:"next,omitempty"`
-	LastRun       *RunStatusRun        `json:"lastRun,omitempty"`
-	Health        string               `json:"health,omitempty"`
-	Summary       string               `json:"summary,omitempty"`
-	Running       bool                 `json:"running,omitempty"`
-	Actions       []Action             `json:"actions,omitempty"`
-	Program       *ProgramView         `json:"program,omitempty"`
-	CheckedTools  []CheckedTool        `json:"checkedTools,omitempty"`
-	ToolsError    string               `json:"toolsError,omitempty"`
-	DependenciesView
-	Warnings []string `json:"warnings,omitempty"`
-}
-
 type InstallOutput struct {
 	Template string              `json:"template"`
 	Kind     string              `json:"kind"`
@@ -243,7 +193,6 @@ type InstallOutput struct {
 
 type ListedNotification struct {
 	Notification
-	Source  string `json:"source"`
 	Waiting bool   `json:"waiting"`
 	Remote  string `json:"remote,omitempty"`
 }
@@ -307,7 +256,7 @@ type NotesOutput struct {
 type Notification struct {
 	ID             string     `json:"id"`
 	At             time.Time  `json:"at"`
-	Kind           string     `json:"kind"`
+	Source         string     `json:"source"`
 	Title          string     `json:"title"`
 	Body           string     `json:"body,omitempty"`
 	Routine        string     `json:"routine,omitempty"`
@@ -359,8 +308,6 @@ type PathsOutput struct {
 	Config        string `json:"config"`
 	Data          string `json:"data"`
 	Routines      string `json:"routines"`
-	Programs      string `json:"programs,omitempty"`
-	Hooks         string `json:"hooks,omitempty"`
 	Streams       string `json:"streams,omitempty"`
 	RunStatus     string `json:"runStatus"`
 	History       string `json:"history"`
@@ -499,6 +446,56 @@ type RoutineCheck struct {
 	Warnings []string      `json:"warnings,omitempty"`
 }
 
+type RoutineView struct {
+	Name          string               `json:"name"`
+	Remote        string               `json:"remote,omitempty"`
+	RemoteState   string               `json:"remoteState,omitempty"`
+	Called        string               `json:"called"`
+	Path          string               `json:"path"`
+	Description   string               `json:"description,omitempty"`
+	Source        string               `json:"source,omitempty"`
+	On            *On                  `json:"on,omitempty"`
+	Batch         bool                 `json:"batch,omitempty"`
+	Stream        *StreamView          `json:"stream,omitempty"`
+	Servers       []string             `json:"servers"`
+	Tools         []string             `json:"tools"`
+	BuiltinTools  []string             `json:"builtinTools"`
+	Plugins       map[string]any       `json:"plugins,omitempty"`
+	Model         string               `json:"model,omitempty"`
+	Enabled       bool                 `json:"enabled"`
+	Schedule      string               `json:"schedule,omitempty"`
+	ScheduleText  string               `json:"scheduleText,omitempty"`
+	Staleness     string               `json:"staleness,omitempty"`
+	Timeout       string               `json:"timeout"`
+	Rate          int                  `json:"rate,omitempty"`
+	EachRun       string               `json:"eachRun,omitempty"`
+	CatchUpWindow string               `json:"catchUpWindow,omitempty"`
+	Gaps          int                  `json:"gaps,omitempty"`
+	GapList       []RunStatusGap       `json:"gapList,omitempty"`
+	CatchingUp    *RunStatusCatchingUp `json:"catchingUp,omitempty"`
+	Effort        string               `json:"effort"`
+	Folder        string               `json:"folder,omitempty"`
+	Session       string               `json:"session"`
+	AgentModel    string               `json:"agentModel,omitempty"`
+	AgentEffort   string               `json:"agentEffort,omitempty"`
+	Trusted       bool                 `json:"trusted"`
+	Untrusted     string               `json:"untrusted,omitempty"`
+	Changes       []string             `json:"changes,omitempty"`
+	Resumed       bool                 `json:"resumed,omitempty"`
+	Problem       string               `json:"problem,omitempty"`
+	Next          *time.Time           `json:"next,omitempty"`
+	LastRun       *RunStatusRun        `json:"lastRun,omitempty"`
+	Health        string               `json:"health,omitempty"`
+	Summary       string               `json:"summary,omitempty"`
+	Running       bool                 `json:"running,omitempty"`
+	Actions       []Action             `json:"actions,omitempty"`
+	Program       *ProgramView         `json:"program,omitempty"`
+	CheckedTools  []CheckedTool        `json:"checkedTools,omitempty"`
+	ToolsError    string               `json:"toolsError,omitempty"`
+	DependenciesView
+	Warnings []string `json:"warnings,omitempty"`
+}
+
 type RunOutput struct {
 	*AgentResult
 	Program *ProgramExecution `json:"program,omitempty"`
@@ -508,7 +505,6 @@ type RunOutput struct {
 type RunRecord struct {
 	ID           string            `json:"id"`
 	Routine      string            `json:"routine"`
-	Kind         string            `json:"kind,omitempty"`
 	Origin       string            `json:"origin"`
 	OccurrenceID string            `json:"occurrenceId,omitempty"`
 	For          *time.Time        `json:"for,omitempty"`
@@ -524,7 +520,6 @@ type RunRecord struct {
 	Result       *AgentResult      `json:"result,omitempty"`
 	Program      *ProgramExecution `json:"program,omitempty"`
 	Events       []Event           `json:"events,omitempty"`
-	Error        string            `json:"error,omitempty"`
 }
 
 type RunStatus struct {
@@ -629,7 +624,6 @@ type RunStatusWaiting struct {
 type RunSummary struct {
 	ID         string     `json:"id"`
 	Routine    string     `json:"routine"`
-	Kind       string     `json:"kind,omitempty"`
 	Origin     string     `json:"origin"`
 	For        *time.Time `json:"for,omitempty"`
 	Occurrence string     `json:"occurrence,omitempty"`
@@ -759,9 +753,9 @@ type StopOutput struct {
 }
 
 type StreamEvent struct {
-	Type  string   `json:"type"`
-	Label string   `json:"label"`
-	Hooks []string `json:"hooks"`
+	Type     string   `json:"type"`
+	Label    string   `json:"label"`
+	Routines []string `json:"routines"`
 }
 
 type StreamView struct {
@@ -780,7 +774,7 @@ type StreamView struct {
 	TrustedToo  bool         `json:"trustedToo,omitempty"`
 	Untrusted   string       `json:"untrusted,omitempty"`
 	Changes     []string     `json:"changes,omitempty"`
-	Hooks       []string     `json:"hooks"`
+	Routines    []string     `json:"routines"`
 	LastPollAt  *time.Time   `json:"lastPollAt,omitempty"`
 	StartedAt   *time.Time   `json:"startedAt,omitempty"`
 	LastEventAt *time.Time   `json:"lastEventAt,omitempty"`

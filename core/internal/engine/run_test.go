@@ -26,16 +26,16 @@ func (failingBackend) Run(context.Context, llm.Job) (*llm.Output, error) {
 }
 
 func TestTurningRedNotifiesOnce(t *testing.T) {
-	a, set := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
-	r, _ := set.Find("r")
+	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
+	r, _ := a.Runnable("r")
 	a.NotifyTurnedRed(time.Now())
 	run := func(b llm.Runner, opts engine.RunOptions) {
 		enginetest.UseBackend(t, b)
-		_, _ = a.Run(context.Background(), a.LLM(r, set), opts)
+		_, _ = a.Run(context.Background(), r, opts)
 	}
 	run(failingBackend{}, engine.RunOptions{})
 	n := redNotifications(t, a, 1)[0]
-	if last := enginetest.LastRun(a, "r"); n.Kind != notifications.KindFailure || n.Title != "r failed" ||
+	if last := enginetest.LastRun(a, "r"); n.Source != notifications.SourceSystem || n.Title != "r failed" ||
 		!strings.Contains(n.Body, "fell over") || n.Routine != "r" || last == nil || n.Run != last.ID {
 		t.Fatalf("notification: %+v", n)
 	}
@@ -66,14 +66,14 @@ func redNotifications(t *testing.T, a *engine.App, want int) []notifications.Not
 }
 
 func TestSessionWithoutFolder(t *testing.T) {
-	a, set := enginetest.Fixture(t, map[string]string{"sweep": "queue"}, nil)
+	a := enginetest.Fixture(t, map[string]string{"sweep": "queue"}, nil)
 	x, _ := a.Runnable("sweep")
 	before, _ := a.Approval(x)
 	enginetest.Set(t, a.Layout.Config(), "routines.sweep.session", "save", x.Settings()...)
 	jobs := make(chan llm.Job, 1)
 	enginetest.UseBackend(t, &enginetest.Backend{Jobs: jobs})
 	a = enginetest.Load(t, a.Layout.Config())
-	if err := <-enginetest.Start(t, a, set, "sweep"); err != nil {
+	if err := <-enginetest.Start(t, a, "sweep"); err != nil {
 		t.Fatal(err)
 	}
 	want := a.Layout.SessionFolder("sweep")
@@ -111,14 +111,14 @@ func (b *failsOnce) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 func TestRunCutOffBySleepRunsAgain(t *testing.T) {
 	for _, sleep := range []bool{true, false} {
 		t.Run(map[bool]string{true: "slept", false: "awake"}[sleep], func(t *testing.T) {
-			a, set := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
+			a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 			b := &failsOnce{}
 			enginetest.UseBackend(t, b)
 			if sleep {
 				engine.FakeSleep(t)
 			}
-			r, _ := set.Find("r")
-			_, err := a.Run(context.Background(), a.LLM(r, set), engine.RunOptions{})
+			r, _ := a.Runnable("r")
+			_, err := a.Run(context.Background(), r, engine.RunOptions{})
 			run := enginetest.LastRun(a, "r")
 			switch {
 			case sleep && (err != nil || b.runs != 2 || run.Outcome != runstatus.OutcomeSuccess):
@@ -131,7 +131,7 @@ func TestRunCutOffBySleepRunsAgain(t *testing.T) {
 }
 
 func TestCatchingUpWarnsPastTheUsageLimit(t *testing.T) {
-	a, _ := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
+	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	x, err := a.Runnable("r")
 	if err != nil {
 		t.Fatal(err)
@@ -146,12 +146,12 @@ func TestWhatWaitedBehindAnInterruptedRun(t *testing.T) {
 	engine.FastPolls(t)
 	gate := make(chan struct{})
 	defer close(gate)
-	a, set := enginetest.Fixture(t, map[string]string{"manual": "queue", "sched": "queue"}, map[string]chan struct{}{"manual": gate})
+	a := enginetest.Fixture(t, map[string]string{"manual": "queue", "sched": "queue"}, map[string]chan struct{}{"manual": gate})
 	execute := func(ctx context.Context, name string, o engine.RunOptions) chan error {
-		r, _ := set.Find(name)
+		r, _ := a.Runnable(name)
 		done := make(chan error, 1)
 		go func() {
-			_, err := a.Run(ctx, a.LLM(r, set), o)
+			_, err := a.Run(ctx, r, o)
 			done <- err
 		}()
 		return done
@@ -180,12 +180,12 @@ func TestWhatWaitedBehindAnInterruptedRun(t *testing.T) {
 func TestStopEndsEveryRunThatBeganBeforeIt(t *testing.T) {
 	engine.StopPolls(t, 200*time.Millisecond)
 	gate := make(chan struct{})
-	a, set := enginetest.Fixture(t, map[string]string{"manual": "queue"}, map[string]chan struct{}{"manual": gate})
-	r, _ := set.Find("manual")
+	a := enginetest.Fixture(t, map[string]string{"manual": "queue"}, map[string]chan struct{}{"manual": gate})
+	r, _ := a.Runnable("manual")
 	ended := make(chan error, 2)
 	start := func() {
 		go func() {
-			_, err := a.Run(context.Background(), a.LLM(r, set), engine.RunOptions{})
+			_, err := a.Run(context.Background(), r, engine.RunOptions{})
 			ended <- err
 		}()
 	}

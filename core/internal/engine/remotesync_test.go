@@ -39,7 +39,11 @@ func (p *pipeRemote) Dial() (io.ReadWriteCloser, error) {
 	fromServer, toClient := io.Pipe()
 	fromClient, toServer := io.Pipe()
 	p.sessions = append(p.sessions, toClient)
-	s := &remote.Server{In: requests{fromClient, p}, Out: toClient, RunStatus: p.core.RunStatus(), Notifications: p.core.Notifications(), ReadOnly: p.readOnly,
+	commands := []string{"status", "routines list", "streams list", "routines show", "notifications list", "notifications ack", "run", "doctor"}
+	if p.readOnly {
+		commands = commands[:4]
+	}
+	s := &remote.Server{In: requests{fromClient, p}, Out: toClient, RunStatus: p.core.RunStatus(), Notifications: p.core.Notifications(), ReadOnly: p.readOnly, Commands: commands,
 		Poll: 20 * time.Millisecond, Ping: 50 * time.Millisecond, Run: p.run}
 	go func() { _ = toClient.CloseWithError(s.Serve(context.Background())) }()
 	return pipeConn{fromServer, toServer}, nil
@@ -101,7 +105,7 @@ func (p *pipeRemote) drop() {
 func useRemote(t *testing.T, there *App) *pipeRemote {
 	t.Helper()
 	p := &pipeRemote{core: there.Layout, asked: map[string]int{},
-		rows: map[string]string{"routines list": `[{"name":"nightly"}]`, "hooks list": `[]`, "streams list": `[]`}}
+		rows: map[string]string{"routines list": `[{"name":"nightly"}]`, "streams list": `[]`}}
 	was := RemoteTransport
 	RemoteTransport = func(r config.RemoteCore) remote.Transport {
 		if r.Destination != "me@homelab" {

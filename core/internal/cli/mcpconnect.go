@@ -52,7 +52,7 @@ func newMCPConnectCmd() *cobra.Command {
 		},
 	}
 	jsonFlag(cmd.Flags(), MCPConnectOutput{})
-	return cmd
+	return notATool(cmd, "connecting Claude Code to this server is setup's; a client calling it is connected already")
 }
 
 func connectedText(c registry.Connected, command []string) string {

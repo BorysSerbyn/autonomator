@@ -13,7 +13,7 @@ import (
 )
 
 func newRemotesCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "remotes", Short: "Other cores, reached over SSH, whose routines and hooks show here"}
+	cmd := &cobra.Command{Use: "remotes", Short: "Other cores, reached over SSH, whose routines show here"}
 
 	var command string
 	var replace bool
