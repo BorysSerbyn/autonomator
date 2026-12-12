@@ -28,7 +28,8 @@ func takeTurn(ctx context.Context, a *App, x *Hook, parallel, dryRun bool, waiti
 	if err != nil {
 		return nil, nil, err
 	}
-	steps := append([]turnStep{lockStep(a.Layout.RoutineLock(x.Name()))}, claims...)
+	met := func() (func(), *os.File, error) { return func() {}, nil, meet(a, x.action.dependencies(a)) }
+	steps := append([]turnStep{lockStep(a.Layout.RoutineLock(x.Name())), met}, claims...)
 	if !parallel {
 		steps = append(steps, lockStep(a.Layout.RunQueueLock()))
 	}

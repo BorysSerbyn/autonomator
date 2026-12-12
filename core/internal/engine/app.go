@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"sync"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -29,6 +30,8 @@ type App struct {
 	Plugins   *plugins.Set
 	Processes apps.Processes
 	builtin   []pluginapi.Plugin
+
+	signIns sync.Map
 }
 
 func Load(path string, list []pluginapi.Plugin, secrets secrets.Store) (*App, error) {

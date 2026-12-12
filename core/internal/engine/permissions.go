@@ -33,12 +33,33 @@ type PermissionNeed struct {
 	Permission  string             `json:"permission"`
 	Label       string             `json:"label" desc:"Label is what the OS calls it (Input Monitoring)."`
 	State       permissions.Status `json:"state" jsonschema:"enum=granted,enum=missing,enum=unknown,enum=unsupported,enum=not-checked" desc:"State is what the scheduler last found: granted, missing, unknown (it\ncan't be checked), unsupported (not on this OS) or not-checked\n(nothing recorded yet). Only missing and not-checked keep it from\nrunning."`
-	By          []Source           `json:"by"`
+	By          []DependentView    `json:"by"`
 	Where       string             `json:"where,omitempty" desc:"Where says where it's turned on, following \"turn it on\" (\"in System\nSettings > Privacy & Security > Input Monitoring\"), and SettingsURL is\nthe address that opens it (absent where there's none)."`
 	SettingsURL string             `json:"settingsUrl,omitempty"`
 }
 
 func (n PermissionNeed) Blocks() bool { return n.State.Blocks() }
+
+type Permission struct{ id string }
+
+func permissionsOf(ids []string) []Dependency {
+	out := make([]Dependency, len(ids))
+	for i, id := range ids {
+		out[i] = Permission{id}
+	}
+	return out
+}
+
+func (p Permission) Name() string { return "the " + p.id + " permission" }
+
+func (p Permission) Unmet(a *App) *problem.Problem {
+	n := a.permissionNeed(p.id, a.PermissionState(), nil)
+	if !n.Blocks() {
+		return nil
+	}
+	return &problem.Problem{Permission: p.id, Open: n.SettingsURL, Fix: PermissionFix(n),
+		Text: fmt.Sprintf("needs the %s permission, which isn't allowed for %s", n.Label, product.Name)}
+}
 
 func (a *App) ServerPermissions(server string) []string {
 	if perms, ok := a.Config.Permissions[server]; ok {
@@ -50,22 +71,6 @@ func (a *App) ServerPermissions(server string) []string {
 	return nil
 }
 
-func (a *App) serverNeeds(servers []string) []need {
-	var out []need
-	for _, s := range servers {
-		out = append(out, needsOf(a.ServerPermissions(s), Source{SourcePlugin, s})...)
-	}
-	return out
-}
-
-func permissionNames(ns []need) []string {
-	var out []string
-	for _, n := range ns {
-		out = append(out, n.permission)
-	}
-	return permissions.Sorted(out)
-}
-
 func (a *App) PermissionState() *permissions.State {
 	s, err := permissions.Load(a.Layout.Permissions())
 	if err != nil {
@@ -74,51 +79,32 @@ func (a *App) PermissionState() *permissions.State {
 	return s
 }
 
-func (a *App) merged(ns []need) []PermissionNeed {
-	if len(ns) == 0 {
-		return nil
-	}
-	state := a.PermissionState()
-	var out []PermissionNeed
-	for _, info := range permissions.All {
-		var by []Source
-		for _, n := range ns {
-			if n.permission == info.Name && !slices.Contains(by, n.by) {
-				by = append(by, n.by)
-			}
-		}
-		if len(by) > 0 {
-			out = append(out, a.permissionNeed(info.Name, state, by))
-		}
-	}
-	return out
-}
-
-func (a *App) permissionNeed(name string, state *permissions.State, by []Source) PermissionNeed {
+func (a *App) permissionNeed(name string, state *permissions.State, by []DependentView) PermissionNeed {
 	where, url := permissionPane(name)
 	if by == nil {
-		by = []Source{}
+		by = []DependentView{}
 	}
 	return PermissionNeed{Permission: name, Label: permissions.Label(name), State: state.Of(name), By: by, Where: where, SettingsURL: url}
 }
 
-func (a *App) Permissions(x Installation) []PermissionNeed { return a.merged(x.needs(a)) }
-
-func blocked(needs []PermissionNeed) bool { return slices.ContainsFunc(needs, PermissionNeed.Blocks) }
-
-func PermissionProblems(self string, needs []PermissionNeed) []problem.Problem {
-	var out []problem.Problem
-	for _, n := range needs {
-		if !n.Blocks() {
-			continue
+func (a *App) Permissions(x Installation) []PermissionNeed {
+	by := map[string][]DependentView{}
+	for _, d := range x.Dependencies(a) {
+		inner, via := unwrap(d)
+		p, ok := inner.(Permission)
+		if via == (DependentView{}) {
+			via = DependentView{x.Store().Noun, x.Name()}
 		}
-		who := whoNeeds(self, n.By)
-		p := problem.Problem{Permission: n.Permission, Open: n.SettingsURL, Fix: PermissionFix(n),
-			Text: fmt.Sprintf("%s needs the %s permission, which isn't allowed for %s", who, n.Label, product.Name)}
-		if len(n.By) == 1 && n.By[0].Kind == SourceStream && n.By[0].Name != self {
-			p.Stream = n.By[0].Name
+		if ok && !slices.Contains(by[p.id], via) {
+			by[p.id] = append(by[p.id], via)
 		}
-		out = append(out, p)
+	}
+	state := a.PermissionState()
+	var out []PermissionNeed
+	for _, info := range permissions.All {
+		if b := by[info.Name]; b != nil {
+			out = append(out, a.permissionNeed(info.Name, state, b))
+		}
 	}
 	return out
 }
@@ -134,50 +120,26 @@ func PermissionFix(n PermissionNeed) string {
 	return "`" + product.Command + " permissions request " + n.Permission + "`, or " + turnOn
 }
 
-func whoNeeds(self string, by []Source) string {
-	var parts []string
-	for _, s := range by {
-		if s.Name == self && s.Kind != SourcePlugin && s.Kind != SourceStream {
-			parts = append(parts, "it")
-			continue
-		}
-		parts = append(parts, "its "+s.Kind+" "+s.Name)
-	}
-	if len(parts) == 0 {
-		return "it"
-	}
-	if slices.Contains(parts, "it") {
-		return "it"
-	}
-	return strings.Join(parts, " and ")
-}
-
 func (a *App) RecordPermissions(now time.Time) ([]string, error) {
 	found := checkAll()
-	declared := a.allNeeds()
-	var changed []string
-	err := permissions.Update(a.Layout.Permissions(), func(s *permissions.State) {
-		s.CheckedAt, s.Permissions = now, found
-		needs := map[string]map[string]permissions.Status{}
-		for name, perms := range declared {
-			needs[name] = map[string]permissions.Status{}
-			for _, p := range perms {
-				needs[name][p] = s.Of(p)
-			}
-		}
-		changed = permissions.Changed(s.Needs, needs)
-		s.Needs = needs
-	})
-	return changed, err
-}
-
-func (a *App) allNeeds() map[string][]string {
-	out := map[string][]string{}
+	path := a.Layout.Permissions()
+	if err := permissions.Update(path, func(s *permissions.State) { s.CheckedAt, s.Permissions = now, found }); err != nil {
+		return nil, err
+	}
+	unmet := map[string][]string{}
 	all, _ := a.installations()
 	for _, x := range all {
-		out[x.Name()] = permissionNames(x.needs(a))
+		unmet[x.Name()] = []string{}
+		for _, p := range unmetOf(a, x) {
+			unmet[x.Name()] = append(unmet[x.Name()], p.Text)
+		}
 	}
-	return out
+	var changed []string
+	err := permissions.Update(path, func(s *permissions.State) {
+		changed = permissions.Changed(s.Unmet, unmet)
+		s.Unmet = unmet
+	})
+	return changed, err
 }
 
 const PermissionsProbeEnv = "PA_PERMISSIONS_PROBE"
@@ -289,10 +251,10 @@ func waitFor(ctx context.Context, d time.Duration, done func() bool) bool {
 }
 
 type PermissionUse struct {
-	Kind    string   `json:"kind" jsonschema:"enum=routine,enum=program,enum=hook,enum=stream"`
-	Name    string   `json:"name"`
-	Enabled bool     `json:"enabled" desc:"Enabled is whether it's on: a routine or a hook enabled, a stream not\npaused."`
-	By      []Source `json:"by" desc:"By is what declares the permission for it."`
+	Kind    string          `json:"kind" jsonschema:"enum=routine,enum=program,enum=hook,enum=stream"`
+	Name    string          `json:"name"`
+	Enabled bool            `json:"enabled" desc:"Enabled is whether it's on: a routine or a hook enabled, a stream not\npaused."`
+	By      []DependentView `json:"by" desc:"By is what declares the permission for it."`
 }
 
 func (u *PermissionUse) UnmarshalJSON(b []byte) error {
@@ -318,7 +280,7 @@ func (a *App) PermissionReport(all bool) (PermissionReport, error) {
 	uses := map[string][]PermissionUse{}
 	for _, x := range installations {
 		on, _ := a.Enabled(x)
-		for _, n := range a.merged(x.needs(a)) {
+		for _, n := range a.Permissions(x) {
 			uses[n.Permission] = append(uses[n.Permission], PermissionUse{Kind: x.Store().Noun, Name: x.Name(), Enabled: on, By: n.By})
 		}
 	}
@@ -333,7 +295,7 @@ func (a *App) PermissionReport(all bool) (PermissionReport, error) {
 		if len(used) == 0 && !all {
 			continue
 		}
-		var by []Source
+		var by []DependentView
 		for _, u := range used {
 			for _, s := range u.By {
 				if !slices.Contains(by, s) {

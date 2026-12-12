@@ -25,18 +25,16 @@ import (
 type action interface {
 	Kind() Kind
 	approval(a *App) (trust.Approval, error)
-	needs(a *App) []need
+	dependencies(a *App) []Dependency
 	secrets() []programs.Secret
 	config(a *App, vals settings.Values, data string, c *RunConfig) error
 	problems(a *App) []problem.Problem
 	check(ctx context.Context, a *App, rd *Readiness)
-	reaches(a *App) []string
 	apps(a *App) []appDependency
 	run(ctx context.Context, a *App, rc runContext) (*RunResult, error)
 	prompt() (*routines.Routine, *routines.Set)
 	program() *programs.Program
 	undeclaredOutcome() bool
-	signIns() []SignInNeed
 }
 
 var slept = sysenv.Slept
@@ -106,16 +104,14 @@ func (h *Hook) problems(a *App) []problem.Problem {
 	return append(ps, h.trigger.problems(a, true)...)
 }
 
-func (h *Hook) needs(a *App) []need { return append(h.action.needs(a), h.trigger.needs(a)...) }
+func (h *Hook) Dependencies(a *App) []Dependency {
+	return append(h.action.dependencies(a), h.trigger.dependencies(a)...)
+}
 
 func (h *Hook) approval(a *App) (trust.Approval, error) {
 	ap, err := h.action.approval(a)
 	ap.Trigger = h.trigger.approval()
 	return ap, err
-}
-
-func (h *Hook) signIns() []SignInNeed {
-	return append(append([]SignInNeed{{h.Name(), h.Store().Noun}}, h.action.signIns()...), h.trigger.signIns()...)
 }
 
 func (h *Hook) WriteWarning(writes []string) string { return h.trigger.writeWarning(writes) }
@@ -128,23 +124,6 @@ type TurnOn struct {
 func (a *App) TurnOn(x *Hook, c RunConfig) TurnOn {
 	t, _ := x.trigger.turnOn(a, x, c)
 	return TurnOn{Resumes: t.resumes, Ask: t.ask, Done: t.done}
-}
-
-type SignInNeed struct {
-	Name string `json:"name"`
-	Kind string `json:"kind" jsonschema:"enum=remote,enum=local,enum=in-process,enum=api-key,enum=token,enum=program,enum=hook,enum=stream"`
-}
-
-func (a *App) SignInsNeeded(x *Hook) []SignInNeed {
-	wanted := x.signIns()
-	var out []SignInNeed
-	signIns := a.SignIns()
-	for _, w := range wanted {
-		if s, ok := signIns.FindOf(w.Name, w.Kind); ok && signIns.Missing(s) && !slices.Contains(out, SignInNeed{s.Name, s.Kind}) {
-			out = append(out, SignInNeed{s.Name, s.Kind})
-		}
-	}
-	return out
 }
 
 func (a *App) NeedsTurnOn(x *Hook) bool {

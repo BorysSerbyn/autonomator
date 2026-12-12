@@ -79,7 +79,7 @@ var typeDescriptions = map[reflect.Type]string{
 	reflect.TypeFor[engine.PermissionNeed]():            "PermissionNeed is a permission something needs, what declares it, and what the scheduler last found.",
 	reflect.TypeFor[engine.PermissionReport]():          "PermissionReport is what's needed, by what, and what the scheduler last found (`permissions list`).",
 	reflect.TypeFor[engine.PermissionRequest]():         "PermissionRequest is how asking the OS for a permission went (`permissions request`).",
-	reflect.TypeFor[engine.Source]():                    "Source is what declares a permission or an app something needs: a plugin it uses, its own program (a program's, a program hook's) or its stream.",
+	reflect.TypeFor[engine.DependentView]():             "DependentView is what declares a permission or an app something needs: a plugin it uses, its own program (a program's, a program hook's) or its stream.",
 	reflect.TypeFor[engine.PermissionStatus]():          "PermissionStatus is a permission, what the scheduler last found, and everything that needs it (By: what declares it for any of them).",
 	reflect.TypeFor[engine.PermissionUse]():             "PermissionUse is something that needs a permission: a routine (LLM), a program, a hook or a stream.",
 	reflect.TypeFor[engine.ProgramInfo]():               "ProgramInfo is a program's section of its routine row: the copy of its executable the app runs, and what its description file declares.",

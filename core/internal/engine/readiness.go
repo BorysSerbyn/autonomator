@@ -40,7 +40,7 @@ func (a *App) Assess(x *Hook) Readiness {
 	if rd.Config, rd.ConfigErr = a.RunConfig(x); rd.ConfigErr != nil {
 		return rd
 	}
-	rd.Problems = append(x.problems(a), PermissionProblems(x.Name(), a.Permissions(x))...)
+	rd.Problems = append(x.problems(a), unmetOf(a, x)...)
 	rd.Untrusted, rd.TrustErr = a.Untrusted(x)
 	if x.action.undeclaredOutcome() {
 		rd.Warnings = append(rd.Warnings, routines.ErrNoOutcome.Error()+
