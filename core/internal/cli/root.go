@@ -44,12 +44,24 @@ func Main(plugins []pluginapi.Plugin) error {
 }
 
 func execute(root *cobra.Command) error {
+	help := root.HelpFunc()
+	root.SetHelpFunc(func(cmd *cobra.Command, args []string) {
+		if !unknownSubcommand(cmd) {
+			help(cmd, args)
+		}
+	})
 	cmd, err := root.ExecuteC()
+	if err == nil && unknownSubcommand(cmd) {
+		err = fmt.Errorf("unknown command %q for %q", cmd.Flags().Arg(0), cmd.CommandPath())
+		cmd.PrintErrln(cmd.ErrPrefix(), err.Error())
+	}
 	if err != nil && wantsJSON(cmd) && !errors.As(err, new(reportedError)) {
 		_ = writeJSON(cmd.OutOrStdout(), ErrorOutput{Error: err.Error()})
 	}
 	return err
 }
+
+func unknownSubcommand(cmd *cobra.Command) bool { return !cmd.Runnable() && cmd.Flags().NArg() > 0 }
 
 type ErrorOutput struct {
 	Error string `json:"error"`

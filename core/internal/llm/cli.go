@@ -250,7 +250,14 @@ func serveTools(tools []Tool) (url, token string, stop func(), err error) {
 		mcpHandler.ServeHTTP(w, r)
 	})}
 	go func() { _ = hs.Serve(ln) }()
-	return "http://" + ln.Addr().String() + "/mcp", token, func() { _ = hs.Close() }, nil
+	return "http://" + ln.Addr().String() + "/mcp", token, func() {
+		go func() {
+			for ss := range srv.Sessions() {
+				_ = ss.Close()
+			}
+		}()
+		_ = hs.Close()
+	}, nil
 }
 
 type MCPServer struct {

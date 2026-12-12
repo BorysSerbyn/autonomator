@@ -239,7 +239,7 @@ ci-lint:
 ci-coupling:
 	@$(TIMED) "coupling (reports, never fails)" '$(MAKE) --no-print-directory coupling'
 ci-cross-core:
-	@$(TIMED) "cross-compile: core (linux, windows)" 'cd core && GOOS=linux go build ./... && GOOS=windows go build ./...'
+	@$(TIMED) "cross-compile: core (linux, windows)" 'cd core && GOOS=linux go build ./... && GOOS=windows go vet ./...'
 ci-cross-tray:
 	@$(TIMED) "cross-compile: tray (linux amd64, arm64; windows amd64)" 'cd autonomator-tray && for arch in amd64 arm64; do CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build ./... || exit 1; done && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./...'
 ci-relay-package:

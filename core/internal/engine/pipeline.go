@@ -45,13 +45,23 @@ type listener struct {
 }
 
 func newPipeline(ctx context.Context, a *App, reload func() (*App, error)) *pipeline {
-	p := &pipeline{a: a, reload: reload, listening: map[string][]listener{}, limit: &dispatch.Limiter{Window: rateWindow, Factor: LoopFactor}}
+	p := &pipeline{a: a, reload: reload, listening: map[string][]listener{}, limit: &dispatch.Limiter{Window: rateWindow, Factor: LoopFactor, Started: a.startedSince}}
 	p.runner = &streams.Runner{StatePath: a.Layout.StreamState(), Awake: sysenv.FullyAwake, Slept: sysenv.Slept,
 		Settle: WakeSettle, AwakePoll: awakePoll, MinBackoff: time.Second, Log: logf, Heard: p.heard}
 	p.runner.Load()
 	p.disp = &dispatch.Dispatcher{Ctx: ctx, Run: p.run, Missed: p.missed, Queued: p.queued}
 	p.clock = &clock.Clock{StatePath: a.Layout.SchedulerState(), Disp: p.disp}
 	return p
+}
+
+func (a *App) startedSince(name string, since time.Time) []time.Time {
+	var at []time.Time
+	_ = history.Scan(a.Layout.History(), name, since, func(b history.Brief) {
+		if b.Outcome != runstatus.OutcomeMissed && b.Outcome != runstatus.OutcomeSkipped {
+			at = append(at, b.StartedAt)
+		}
+	})
+	return at
 }
 
 func dueOf(c RunConfig, occ occurrence.Actual) dispatch.Due {
