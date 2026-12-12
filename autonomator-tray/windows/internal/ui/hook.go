@@ -548,11 +548,11 @@ func (h *Hook) statusRows() []fyne.CanvasObject {
 	e := h.entry()
 	rows := []fyne.CanvasObject{cardTitle("Status"), divider()}
 	problem := ""
-	if e != nil {
-		problem = e.Problem
-	}
-	if problem == "" && h.detail != nil {
+	switch {
+	case h.detail != nil:
 		problem = h.detail.Problem
+	case e != nil:
+		problem = e.Problem
 	}
 	if problem != "" {
 		rows = append(rows, infoRow("Can't run", errorRow(problem)))

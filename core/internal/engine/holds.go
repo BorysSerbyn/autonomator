@@ -149,7 +149,7 @@ func (a *App) reopenFailed(h apps.Holds, name, why string) {
 	}
 	p := a.reopenProblem(name, why)
 	n := notifications.Notification{Kind: notifications.KindApp, Title: name + " couldn't be reopened",
-		Body: problem.Capitalize(p.Text) + "."}
+		Body: problem.Capitalize(p.Text()) + "."}
 	if p.Fix != "" {
 		n.Body += " Fix: " + p.Fix
 	}
@@ -159,7 +159,7 @@ func (a *App) reopenFailed(h apps.Holds, name, why string) {
 }
 
 func (a *App) reopenProblem(name, why string) problem.Problem {
-	p := problem.Problem{Text: "was running before its holds and couldn't be reopened: " + strings.TrimPrefix(why, "it "),
+	p := problem.Problem{What: "was running before its holds and couldn't be reopened: " + strings.TrimPrefix(why, "it "),
 		Fix: product.Command + " apps open " + name}
 	if _, state, now := a.appState(name); state != appReady {
 		p.Fix = appProblem("", name, state, now).Fix

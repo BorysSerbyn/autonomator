@@ -124,7 +124,7 @@ type Waiting struct {
 type Routine struct {
 	Name          string      `json:"name"`
 	Enabled       bool        `json:"enabled"`
-	Problem       string      `json:"problem,omitempty" desc:"Problem says why the routine can't be scheduled (e.g. its file doesn't\nparse). It's current state, cleared as soon as the routine is fixed. A\nhook's ends with what's wrong with its stream, when something is:\n\"its stream \" and StreamProblem."`
+	Problem       string      `json:"problem,omitempty" desc:"Problem says why the routine can't be scheduled (e.g. its file doesn't\nparse). It's current state, cleared as soon as the routine is fixed. A\nhook's is its own: what's wrong with its stream is StreamProblem."`
 	Stream        string      `json:"stream,omitempty" desc:"Stream is the stream a hook listens to, and StreamProblem what's\nwrong with it that keeps the hook from hearing its events (failing,\nuntrusted, paused, a permission it needs), said about the stream\n(\"keys is failing: …\"): the same for every hook on it, so it's one\nreason, about the stream, not one per hook."`
 	StreamProblem string      `json:"streamProblem,omitempty"`
 	TurnOn        bool        `json:"turnOn,omitempty" desc:"TurnOn is true when all that keeps it from running is that it, or its\nstream, isn't trusted: turning it on fixes it, setup lists it, and\nit's no reason of its own (setup's reason covers it)."`

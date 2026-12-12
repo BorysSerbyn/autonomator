@@ -7,7 +7,7 @@ streams: stream.go
 plugins: plugin.go
 external apps: externalapp.go holds.go
 program dependencies: programdependencies.go
-daemon: daemon.go wake.go pipeline.go daemonpermissions.go daemonstop_*.go
+daemon: daemon.go wake.go pipeline.go daemondependencies.go daemonstop_*.go
 runs: run.go turn.go
 gaps: gaps.go catchup.go
 trust: trust.go

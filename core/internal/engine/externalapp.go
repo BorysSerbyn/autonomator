@@ -267,7 +267,7 @@ func (e ExternalApp) View(a *App) AppView {
 		v.Untrusted = why
 	}
 	if p := a.reopenFailure(e.name); p != nil {
-		v.ReopenFailed, v.ReopenFix = p.Text, p.Fix
+		v.ReopenFailed, v.ReopenFix = p.Text(), p.Fix
 	}
 	if v.Trusted {
 		var err error
@@ -294,12 +294,12 @@ func (a *App) ExternalAppTrust(name string) (AppView, Review, error) {
 }
 
 func appProblem(what, name string, state appState, why string) *problem.Problem {
-	p := &problem.Problem{Text: what + ", which " + strings.TrimPrefix(appStateText(state, why), "it "), Outcome: runstatus.OutcomeFailed}
+	p := &problem.Problem{What: what + ", which " + strings.TrimPrefix(appStateText(state, why), "it ")}
 	switch state {
 	case appMissing:
 		p.Fix = appInstallFix(name)
 	case appUntrusted:
-		p.Fix, p.Untrusted = product.Command+" apps trust "+name, name
+		p.Fix = product.Command + " apps trust " + name
 	}
 	return p
 }
@@ -307,6 +307,15 @@ func appProblem(what, name string, state appState, why string) *problem.Problem 
 type ExternalApp struct{ name string }
 
 func (e ExternalApp) Name() string { return e.name }
+
+func (ExternalApp) outcome() runstatus.Outcome { return runstatus.OutcomeFailed }
+
+func (e ExternalApp) untrusted(a *App) (string, error) {
+	if _, state, why := a.appState(e.name); state == appUntrusted {
+		return why, nil
+	}
+	return "", nil
+}
 
 func (e ExternalApp) Unmet(a *App, off bool) *problem.Problem {
 	_, state, why := a.appState(e.name)

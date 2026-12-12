@@ -36,7 +36,7 @@ func (w *stream) approval(*App) (trust.Approval, error) {
 	if err != nil {
 		return trust.Approval{}, fmt.Errorf("its executable can't be read: %w", err)
 	}
-	tp := &trust.Program{Executable: sum, Description: programs.ChecksumText(w.w.Source)}
+	tp := &trust.Stream{Program: trust.Program{Executable: sum, Description: programs.ChecksumText(w.w.Source)}}
 	for _, s := range w.w.Program.Secrets {
 		tp.Secrets = append(tp.Secrets, s.Name)
 	}
@@ -63,7 +63,7 @@ func StreamInstallation(w streams.Stream) Installation { return &stream{w: w} }
 
 type eventStream interface {
 	replay(l occurrence.Listening, hook string, to time.Time) (iter.Seq[occurrence.Expected], bool)
-	problems(a *App, failing bool) []problem.Problem
+	problems(a *App) (stopping, failing []problem.Problem)
 	paused(a *App) string
 }
 
@@ -73,13 +73,21 @@ func (theClock) replay(l occurrence.Listening, hook string, to time.Time) (iter.
 	return l.Replay(hook, to), true
 }
 
-func (theClock) problems(*App, bool) []problem.Problem { return nil }
-func (theClock) paused(*App) string                    { return "" }
+func (theClock) problems(*App) (stopping, failing []problem.Problem) { return nil, nil }
+func (theClock) paused(*App) string                                  { return "" }
 
 type Stream struct{ name string }
 
 func (w Stream) Name() string  { return w.name }
 func (w Stream) Named() string { return "its stream " + w.name }
+
+func (w Stream) untrusted(a *App) (string, error) {
+	found, err := a.FindStream(w.name)
+	if err != nil {
+		return "", nil
+	}
+	return a.StreamUntrusted(found)
+}
 
 func (Stream) replay(occurrence.Listening, string, time.Time) (iter.Seq[occurrence.Expected], bool) {
 	return nil, false
@@ -202,43 +210,43 @@ func (w Stream) Unmet(a *App, off bool) *problem.Problem {
 	switch {
 	case err == nil:
 	case !streamStore.Exists(a.Layout, w.name):
-		return &problem.Problem{Text: "isn't installed", Fix: product.Command + " streams add " + w.name + " --from <folder>/" + streams.DescriptionFile}
+		return &problem.Problem{What: "isn't installed", Fix: product.Command + " streams add " + w.name + " --from <folder>/" + streams.DescriptionFile}
 	case errors.As(err, &broken):
-		return &problem.Problem{Text: fmt.Sprintf("doesn't load: %v", broken.Err)}
+		return &problem.Problem{What: fmt.Sprintf("doesn't load: %v", broken.Err)}
 	default:
-		return &problem.Problem{Text: err.Error()}
+		return &problem.Problem{What: err.Error()}
 	}
 	switch why, err := a.StreamUntrusted(found); {
 	case err != nil:
-		return &problem.Problem{Text: err.Error()}
+		return &problem.Problem{What: err.Error()}
 	case why != "":
-		return &problem.Problem{Text: "isn't trusted (" + why + ")", Untrusted: w.name}
+		return &problem.Problem{What: "isn't trusted (" + why + ")"}
 	}
 	if why := w.paused(a); why != "" {
-		return &problem.Problem{Text: "is paused", Fix: product.Command + " streams resume " + w.name}
+		return &problem.Problem{What: "is paused", Fix: product.Command + " streams resume " + w.name}
 	}
 	return nil
 }
 
-func (w Stream) problems(a *App, failing bool) []problem.Problem {
+func (w Stream) problems(a *App) (stopping, failing []problem.Problem) {
 	found, err := a.FindStream(w.name)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	v := a.dependenciesView(StreamInstallation(found).Dependencies(a).walk(a))
 	if v.held() != "" {
-		return nil
+		return nil, nil
 	}
 	by := []problem.Named{w}
 	for _, app := range v.Apps {
 		if !app.Off && !app.Running && app.Problem == "" {
-			return []problem.Problem{{Text: w.Named() + " needs " + app.Name + " running", By: by, Fix: product.Command + " apps open " + app.Name}}
+			return []problem.Problem{{What: "needs " + app.Name + " running", About: w, By: by, Fix: product.Command + " apps open " + app.Name}}, nil
 		}
 	}
-	if ws := a.StreamStates()[w.name]; failing && ws != nil && ws.Error != "" {
-		return []problem.Problem{{Text: w.Named() + " is failing: " + ws.Error, By: by}}
+	if ws := a.StreamStates()[w.name]; ws != nil && ws.Error != "" {
+		return nil, []problem.Problem{{What: "is failing: " + ws.Error, About: w, By: by}}
 	}
-	return nil
+	return nil, nil
 }
 
 func (a *App) streamHeld(w streams.Stream) string {

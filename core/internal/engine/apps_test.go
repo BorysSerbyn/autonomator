@@ -172,10 +172,9 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 	}
 	about := func() problem.Problem {
 		t.Helper()
-		all, action := hook.walk(a)
-		ps := append(hook.problems(a, action), unmetIn(a, all)...)
+		ps := a.Assess(hook).Problems
 		if len(ps) != 1 {
-			return problem.Problem{Text: "none"}
+			return problem.Problem{What: "none"}
 		}
 		return ps[0]
 	}
@@ -184,9 +183,9 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 		change          func()
 	}{
 		{"missing", "its stream cal needs the app cal-app, which isn't installed", "apps add cal-app --from <folder>/app.yaml", func() {}},
-		{"untrusted", "its stream cal needs the app cal-app, which isn't trusted (not trusted yet)", "apps trust cal-app",
+		{"untrusted", "its stream cal needs the app cal-app, which isn't trusted (not trusted yet)", "hooks trust brief (it trusts cal-app too)",
 			func() { addApp(t, a, "cal-app", "[ -e '"+marker+"' ]\n", "true\n", false) }},
-		{"untrusted, opened by hand", "its stream cal needs the app cal-app, which isn't trusted (not trusted yet)", "apps trust cal-app",
+		{"untrusted, opened by hand", "its stream cal needs the app cal-app, which isn't trusted (not trusted yet)", "hooks trust brief (it trusts cal-app too)",
 			func() { touch(t, marker) }},
 		{"trusted, not running", "its stream cal needs cal-app running", "apps open cal-app", func() {
 			_ = os.Remove(marker)
@@ -200,11 +199,11 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 		c.change()
 		a = a.reloaded(t)
 		p := about()
-		if p.Text != c.text || !strings.HasSuffix(p.Fix, c.fix) || c.fix != "" && hook.aboutStream(p) == "" {
+		if p.Text() != c.text || !strings.HasSuffix(p.Fix, c.fix) || c.fix != "" && !hook.aboutStream(p) {
 			t.Errorf("%s: %+v", c.name, p)
 		}
 	}
-	if ps := (Dependencies{{ExternalApp{"nowhere"}, false}}).Unmet(a); len(ps) != 1 || ps[0].Text != "it needs the app nowhere, which isn't installed" {
+	if ps := (Dependencies{{ExternalApp{"nowhere"}, false}}).Unmet(a); len(ps) != 1 || ps[0].Text() != "it needs the app nowhere, which isn't installed" {
 		t.Errorf("a program's missing app: %+v", ps)
 	}
 }
@@ -316,7 +315,7 @@ func TestAProblemIsSpokenFromItsPaths(t *testing.T) {
 		}
 		var out []string
 		for _, p := range hook.Dependencies(a).Unmet(a) {
-			out = append(out, p.Text)
+			out = append(out, p.Text())
 		}
 		return out
 	}
@@ -345,5 +344,9 @@ func TestAnUntrustedAppBehindAPausedStreamAsksForTurningOn(t *testing.T) {
 	}
 	if v := hook.View(a, &runstatus.Status{}, time.Now()); v.Trusted || !v.TurnOn || !strings.Contains(v.Untrusted, "cal-app") {
 		t.Fatalf("a plain Turn On would trust the app behind its paused stream unseen: %+v", v)
+	}
+	steps, err := a.turnOnSteps(nil)
+	if err != nil || len(steps) != 1 || !strings.Contains(steps[0].Status, "cal-app") || a.isOn(hook) {
+		t.Fatalf("setup and the keeper see it trusted and on: %+v %v", steps, err)
 	}
 }

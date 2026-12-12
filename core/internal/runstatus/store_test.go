@@ -69,8 +69,8 @@ func TestRed(t *testing.T) {
 		},
 		Hooks: []Routine{
 			{Name: "h", Enabled: true, LastRun: &Run{ID: "r1", StartedAt: t0, Outcome: OutcomeFailed, Reason: "boom"}},
-			{Name: "k1", Enabled: true, Stream: "keys", StreamProblem: "keys is failing: gone", Problem: streamPart("keys is failing: gone")},
-			{Name: "k2", Enabled: true, Stream: "keys", StreamProblem: "keys is failing: gone", Problem: streamPart("keys is failing: gone")},
+			{Name: "k1", Enabled: true, Stream: "keys", StreamProblem: "keys is failing: gone"},
+			{Name: "k2", Enabled: true, Stream: "keys", StreamProblem: "keys is failing: gone"},
 		},
 		Remotes: []Remote{{Name: "box", State: RemoteUnreachable}},
 	}
@@ -149,11 +149,11 @@ func TestOneReasonPerStream(t *testing.T) {
 	for _, h := range s.Hooks {
 		switch h.Name {
 		case "home-joke", "say-hi":
-			if h.Problem != "its stream "+failing || h.Health != HealthError || h.Summary != h.Name+" can't run" {
+			if h.Problem != "" || h.StreamProblem != failing || h.Health != HealthError || h.Summary != h.Name+" can't run" {
 				t.Errorf("%s: %+v", h.Name, h)
 			}
 		case "wave":
-			if h.Problem != "it isn't trusted; its stream "+failing {
+			if h.Problem != "it isn't trusted" || h.StreamProblem != failing {
 				t.Errorf("%s: %q", h.Name, h.Problem)
 			}
 		case "cal-brief":

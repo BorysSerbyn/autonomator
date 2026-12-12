@@ -2559,8 +2559,7 @@ components:
           description: |-
             Problem says why the routine can't be scheduled (e.g. its file doesn't
             parse). It's current state, cleared as soon as the routine is fixed. A
-            hook's ends with what's wrong with its stream, when something is:
-            "its stream " and StreamProblem.
+            hook's is its own: what's wrong with its stream is StreamProblem.
           type: string
         running:
           description: |-

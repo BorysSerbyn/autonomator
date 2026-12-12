@@ -260,7 +260,7 @@ func newRoutinesCheckCmd() *cobra.Command {
 				rd := a.Assess(x)
 				rd.Check(cmd.Context(), a, x)
 				if rd.ConfigErr != nil || len(rd.Problems) > 0 {
-					row.Problem = rd.All()[0].Text
+					row.Problem = rd.All()[0].Text()
 				} else {
 					row.Tools = rd.Tools
 				}

@@ -61,7 +61,6 @@
     {
       "name": "onkey",
       "enabled": true,
-      "problem": "its stream keys is failing: boom",
       "stream": "keys",
       "streamProblem": "keys is failing: boom",
       "health": "error",

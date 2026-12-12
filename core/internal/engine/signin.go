@@ -42,6 +42,8 @@ type SignIn struct{ name, kind string }
 
 func (s SignIn) Name() string { return s.name }
 
+func (SignIn) outcome() runstatus.Outcome { return runstatus.OutcomeNeedsReauth }
+
 func (s SignIn) Unmet(a *App, off bool) *problem.Problem {
 	if off {
 		return cantBeOff("needs the " + s.name + " sign-in")
@@ -59,7 +61,7 @@ func (a *App) signInProblem(s SignIn) *problem.Problem {
 	if !ok || !set.Missing(x) {
 		return nil
 	}
-	return &problem.Problem{Text: "needs the " + s.name + " sign-in", Fix: SignIn{x.Name, x.Kind}.View(a).Fix, Outcome: runstatus.OutcomeNeedsReauth}
+	return &problem.Problem{What: "needs the " + s.name + " sign-in", Fix: SignIn{x.Name, x.Kind}.View(a).Fix}
 }
 
 func (a *App) signInSet() *signin.Set {

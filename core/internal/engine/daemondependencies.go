@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -40,8 +41,10 @@ func recordUnmet(a *App) ([]string, error) {
 	all, _ := a.installations()
 	for _, x := range all {
 		unmet[x.Name()] = []string{}
-		for _, p := range x.Dependencies(a).Unmet(a) {
-			unmet[x.Name()] = append(unmet[x.Name()], p.Text)
+		for _, n := range x.Dependencies(a).walk(a) {
+			if len(n.open) > 0 && n.Unmet(a, n.Off) != nil {
+				unmet[x.Name()] = append(unmet[x.Name()], fmt.Sprintf("%T %s off=%t", n.Dependency, n.Name(), n.Off))
+			}
 		}
 	}
 	var before map[string][]string

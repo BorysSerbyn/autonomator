@@ -22,12 +22,8 @@ func (a *App) AppViews(names []string) ([]AppView, error) {
 }
 
 func (a *App) isOn(x *Hook) bool {
-	cfg, err := a.RunConfig(x)
-	if err != nil || !cfg.Enabled {
-		return false
-	}
-	why, _, err := a.TrustProblem(x)
-	return err == nil && why == ""
+	rd := a.Assess(x)
+	return rd.ConfigErr == nil && rd.Config.Enabled && rd.trusted()
 }
 
 func init() {
