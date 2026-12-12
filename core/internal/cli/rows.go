@@ -2,7 +2,6 @@ package cli
 
 import (
 	"cmp"
-	"encoding/json"
 	"fmt"
 	"io"
 	"slices"
@@ -88,15 +87,8 @@ func streamRowState(w engine.StreamView) rowState {
 
 type StreamChange struct {
 	Stream  string `json:"stream"`
-	Watcher string `json:"watcher" desc:"Watcher is Stream under its former name, for apps from before streams."`
 	Path    string `json:"path"`
 	Enabled *bool  `json:"enabled,omitempty" desc:"Enabled is whether it may run after the change (absent for deletes)."`
-}
-
-func (c StreamChange) MarshalJSON() ([]byte, error) {
-	type plain StreamChange
-	c.Watcher = c.Stream
-	return json.Marshal(plain(c))
 }
 
 type rowKind int

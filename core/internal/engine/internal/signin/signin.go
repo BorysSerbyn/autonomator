@@ -1,7 +1,6 @@
 package signin
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -27,16 +26,13 @@ type SignIn struct {
 
 type Secret struct {
 	Key, Label string
-	Former     []string
 	Kept       bool
 }
 
 type Set struct {
-	List        []SignIn
-	Aliases     map[string]SignIn
-	Elsewhere   map[string]string
-	FormerKinds map[string]string
-	Plugins     *plugins.Set
+	List      []SignIn
+	Elsewhere map[string]string
+	Plugins   *plugins.Set
 
 	known sync.Map
 }
@@ -49,10 +45,6 @@ type presence struct {
 func (s *Set) Find(name string) (SignIn, bool) { return s.FindOf(name, "") }
 
 func (s *Set) FindOf(name, kind string) (SignIn, bool) {
-	kind = cmp.Or(s.FormerKinds[kind], kind)
-	if a, ok := s.Aliases[name]; ok && kind == "" {
-		return a, true
-	}
 	i := slices.IndexFunc(s.List, func(x SignIn) bool { return x.Name == name && (kind == "" || x.Kind == kind) })
 	if i < 0 {
 		return SignIn{}, false
@@ -75,7 +67,7 @@ func (s *Set) Taken(name, kind string) bool {
 }
 
 func Stored(store secrets.Store, sec Secret) (value string, stored bool, err error) {
-	return secrets.LookupAny(store, append([]string{sec.Key}, sec.Former...)...)
+	return secrets.Lookup(store, sec.Key)
 }
 
 func (s *Set) IsStored(sec Secret) (bool, error) {
@@ -157,7 +149,7 @@ func (s *Set) Forget(x SignIn, all bool) error {
 		if (sec.Kept && !all) || shared[sec.Key] {
 			continue
 		}
-		if err := s.Delete(append([]string{sec.Key}, sec.Former...)); err != nil {
+		if err := s.Delete([]string{sec.Key}); err != nil {
 			return err
 		}
 	}

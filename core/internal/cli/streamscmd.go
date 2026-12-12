@@ -29,12 +29,6 @@ func newStreamsCmd() *cobra.Command {
 	return cmd
 }
 
-func formerStreamsCmd() *cobra.Command {
-	cmd := newStreamsCmd()
-	cmd.Use, cmd.Hidden = "watchers", true
-	return cmd
-}
-
 func streamView(a *engine.App, name string) engine.StreamView {
 	v := a.StreamView(name)
 	v.Actions = origin{}.actions(streamRowState(v))

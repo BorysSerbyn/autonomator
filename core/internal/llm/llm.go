@@ -67,9 +67,7 @@ func (p Problem) Err() error {
 
 type Key struct {
 	Name, Kind, Key, Label string
-	Former                 []string
 	Optional               bool
-	Aliases                []string
 	Unlisted               bool
 	Elsewhere              string
 }
@@ -78,7 +76,7 @@ func (k Key) Stored(s secrets.Store) (string, error) {
 	if s == nil {
 		return "", errors.New("no secrets to read")
 	}
-	v, _, err := secrets.LookupAny(s, append([]string{k.Key}, k.Former...)...)
+	v, _, err := secrets.Lookup(s, k.Key)
 	return v, err
 }
 

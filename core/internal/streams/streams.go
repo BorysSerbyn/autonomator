@@ -7,8 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/former"
-
 	"go.yaml.in/yaml/v3"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -16,8 +14,7 @@ import (
 )
 
 const (
-	DescriptionFile       = "stream.yaml"
-	FormerDescriptionFile = "watcher.yaml"
+	DescriptionFile = "stream.yaml"
 )
 
 const (
@@ -122,7 +119,7 @@ type file struct {
 
 var Fields = []programs.Field{
 	{Name: "executable", Type: "path", Description: "Required. The executable, relative to this file's folder (or absolute). It's copied when the stream is added."},
-	{Name: "mode", Type: "poll or live", Description: "Required. poll: run every interval, printing what's new since its cursor, then exit (a discrete stream: an event shows up to an interval late). live: run once and keep printing events as they happen; started again when it ends. stream is live's former name."},
+	{Name: "mode", Type: "poll or live", Description: "Required. poll: run every interval, printing what's new since its cursor, then exit (a discrete stream: an event shows up to an interval late). live: run once and keep printing events as they happen; started again when it ends."},
 	{Name: "events", Type: "map", Description: "The events it prints: each type with its label, what it means in words (key.end: End key pressed). A hook picks its on.type from them, and its windows say the label; an event of another type is dropped. Left out, it may print any type."},
 	{Name: "description", Type: "string", Description: "What it watches, in a line."},
 	{Name: "name", Type: "string", Description: "Its name; when given, it must be the name it's added as."},
@@ -150,7 +147,7 @@ func Parse(name, source string) (Stream, error) {
 	if f.Events.set && len(f.Events.events) == 0 {
 		return Stream{}, fmt.Errorf("%s: events: list each event type it prints with its label, or leave events out", DescriptionFile)
 	}
-	w := Stream{Name: name, Description: f.Description, Mode: former.Mode(f.Mode), Interval: DefaultInterval, Timeout: DefaultTimeout,
+	w := Stream{Name: name, Description: f.Description, Mode: f.Mode, Interval: DefaultInterval, Timeout: DefaultTimeout,
 		Events: f.Events.events, Source: source}
 	switch w.Mode {
 	case ModePoll:
@@ -192,17 +189,7 @@ func In(store string) programs.Folder[Stream] {
 		}}
 }
 
-func descriptionFile(dir string) string {
-	if former := filepath.Join(dir, FormerDescriptionFile); !exists(filepath.Join(dir, DescriptionFile)) && exists(former) {
-		return former
-	}
-	return filepath.Join(dir, DescriptionFile)
-}
-
-func exists(path string) bool {
-	_, err := os.Stat(path)
-	return err == nil
-}
+func descriptionFile(dir string) string { return filepath.Join(dir, DescriptionFile) }
 
 func load(dir string) (Stream, error) {
 	name := filepath.Base(dir)
@@ -223,5 +210,3 @@ func load(dir string) (Stream, error) {
 }
 
 func Dir(dataDir string) string { return filepath.Join(dataDir, "streams") }
-
-func FormerDir(dataDir string) string { return filepath.Join(dataDir, "watchers") }

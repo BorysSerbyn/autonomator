@@ -1,16 +1,12 @@
 package hooks
 
 import (
-	"cmp"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/former"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
@@ -25,25 +21,9 @@ const (
 )
 
 type On struct {
-	Stream  string `yaml:"stream" json:"stream"`
-	Watcher string `yaml:"watcher,omitempty" json:"watcher" desc:"Watcher is Stream under its former name, for apps from before streams;\na hook's file may still give it instead of stream."`
-	Type    string `yaml:"type,omitempty" json:"type,omitempty"`
-	Label   string `yaml:"-" json:"label,omitempty" desc:"Label is what its type means, as its stream declares it (\"End key\npressed\"): set by the app from the stream, never written in a hook's\nfile. Absent when it has no type, or its stream declares none."`
-}
-
-func (o On) MarshalJSON() ([]byte, error) {
-	type plain On
-	o.Watcher = o.Stream
-	return json.Marshal(plain(o))
-}
-
-func (o *On) UnmarshalJSON(b []byte) error {
-	type plain On
-	return former.Unmarshal(b, (*plain)(o))
-}
-
-func (o *On) current() {
-	o.Stream, o.Watcher = cmp.Or(o.Stream, o.Watcher), ""
+	Stream string `yaml:"stream" json:"stream"`
+	Type   string `yaml:"type,omitempty" json:"type,omitempty"`
+	Label  string `yaml:"-" json:"label,omitempty" desc:"Label is what its type means, as its stream declares it (\"End key\npressed\"): set by the app from the stream, never written in a hook's\nfile. Absent when it has no type, or its stream declares none."`
 }
 
 func (o On) Matches(t string) bool { return o.Type == "" || o.Type == t }
@@ -61,10 +41,6 @@ func (o On) String() string {
 func (o On) When() string { return "When " + o.String() }
 
 func (o On) check(file string) error {
-	if o.Stream != "" && o.Watcher != "" && o.Stream != o.Watcher {
-		return fmt.Errorf("%s: on.stream and on.watcher (its former name) name two streams: give on.stream alone", file)
-	}
-	o.current()
 	switch {
 	case o.Stream == "":
 		return fmt.Errorf("%s: on.stream is required: the stream whose events it acts on", file)
@@ -163,7 +139,6 @@ func Parse(name, path, source string) (Hook, error) {
 	if err := f.On.check(DescriptionFile); err != nil {
 		return Hook{}, err
 	}
-	f.On.current()
 	vals := map[string]any{}
 	for k, v := range map[string]*string{"staleness": f.Staleness, "timeout": f.Timeout, "each-run": f.EachRun, "catch-up-window": f.CatchUp} {
 		if v != nil {
@@ -204,8 +179,6 @@ func parsePrompt(name, path, source string) (Hook, error) {
 			return Hook{}, fmt.Errorf("%s.on.%s: want text", routines.Namespace, k)
 		case k == "stream":
 			h.On.Stream = s
-		case k == former.Stream:
-			h.On.Watcher = s
 		case k == "type":
 			h.On.Type = s
 		default:
@@ -215,7 +188,6 @@ func parsePrompt(name, path, source string) (Hook, error) {
 	if err := h.On.check(routines.Namespace + ".on"); err != nil {
 		return Hook{}, errors.New(strings.TrimPrefix(err.Error(), routines.Namespace+".on: "))
 	}
-	h.On.current()
 	if v, ok := r.HookKeys["batch"]; ok {
 		b, ok := v.(bool)
 		if !ok {

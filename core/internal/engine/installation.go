@@ -9,8 +9,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/former"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
@@ -444,7 +442,6 @@ func (a *App) setEnabled(s *Store, name string, defs []settings.Setting, on bool
 }
 
 func (l Layout) settingsStore() (st settings.Store, skipped []Broken, err error) {
-	_ = l.MoveFormerPaths()
 	st = settings.Store{Path: l.Config()}
 	for _, s := range settingsOrder {
 		installations, broken, err := s.load(l)
@@ -469,11 +466,6 @@ func installationSecret(kind, name string, s programs.Secret) signin.Secret {
 		label = s.Name
 	}
 	sec := signin.Secret{Key: SecretKey(kind, name, s.Name), Label: label}
-	for was, now := range former.Kinds() {
-		if now == kind {
-			sec.Former = append(sec.Former, SecretKey(was, name, s.Name))
-		}
-	}
 	return sec
 }
 
@@ -493,7 +485,7 @@ func (d deletion) secretKeys() []string {
 	for _, x := range d.installations {
 		for _, sec := range x.secrets() {
 			is := installationSecret(d.store.Noun, d.name, sec)
-			keys = append(append(keys, is.Key), is.Former...)
+			keys = append(keys, is.Key)
 		}
 	}
 	return keys

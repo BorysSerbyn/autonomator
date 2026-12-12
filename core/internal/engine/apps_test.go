@@ -19,7 +19,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
@@ -289,43 +288,6 @@ func shortAppWait(t *testing.T) {
 	wait, poll := appWait, appPoll
 	appWait, appPoll = 50*time.Millisecond, time.Millisecond
 	t.Cleanup(func() { appWait, appPoll = wait, poll })
-}
-
-func TestAnAppNamingItsProcessGetsARunningScriptAndStaysTrusted(t *testing.T) {
-	a := testApp(t)
-	former := "description: Photos\nprocess: Photos  # its process\nstart: ./start\nstop: ./stop\n"
-	for _, name := range []string{"albums", "photos"} {
-		dir := filepath.Join(a.Layout.Apps(), name)
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			t.Fatal(err)
-		}
-		writeExe(t, dir, "start", "true\n")
-		writeExe(t, dir, "stop", "true\n")
-		if err := os.WriteFile(filepath.Join(dir, apps.DescriptionFile), []byte(former), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	writeExe(t, filepath.Join(a.Layout.Apps(), "albums"), "running", "true\n")
-	dir := filepath.Join(a.Layout.Apps(), "photos")
-	start, _ := programs.Checksum(filepath.Join(dir, "start"))
-	stop, _ := programs.Checksum(filepath.Join(dir, "stop"))
-	was := trust.Approval{ExternalApp: &trust.ExternalApp{Start: start, Stop: stop, Description: programs.ChecksumText(former)}}
-	if err := a.trustStore().Trust(map[string]trust.Approval{"photos": was}, time.Now()); err != nil {
-		t.Fatal(err)
-	}
-
-	a = a.reloaded(t)
-	d, err := a.FindExternalApp("photos")
-	if err != nil {
-		t.Fatal(err)
-	}
-	script, _ := os.ReadFile(d.Running)
-	if d.Source != "description: Photos\nrunning: ./running\nstart: ./start\nstop: ./stop\n" || !strings.Contains(string(script), "pgrep -x 'Photos'") {
-		t.Fatalf("not turned into a running script: %q, %q", d.Source, script)
-	}
-	if why, _, err := a.TrustProblem(ExternalAppInstallation(d)); why != "" || err != nil {
-		t.Fatalf("no longer trusted: %s %v", why, err)
-	}
 }
 
 func TestARunningScriptThatAnswersNeitherYesNorNoIsAnError(t *testing.T) {

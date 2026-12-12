@@ -24,12 +24,10 @@ import (
 )
 
 const (
-	APIBackend          = "api"
-	AnthropicProtocol   = "anthropic"
-	OpenAIProtocol      = "openai"
-	AnthropicURL        = "https://api.anthropic.com"
-	LocalProvider       = "local"
-	FormerLocalProvider = "openai-compat"
+	APIBackend        = "api"
+	AnthropicProtocol = "anthropic"
+	OpenAIProtocol    = "openai"
+	AnthropicURL      = "https://api.anthropic.com"
 )
 
 func Protocol(raw string) string {
@@ -39,17 +37,17 @@ func Protocol(raw string) string {
 	return OpenAIProtocol
 }
 
-func Providers(protocol string) []string {
+func provider(protocol string) string {
 	if protocol == AnthropicProtocol {
-		return []string{llm.AnthropicProvider}
+		return llm.AnthropicProvider
 	}
-	return []string{llm.OpenAIProvider, LocalProvider, FormerLocalProvider}
+	return llm.OpenAIProvider
 }
 
 func Model(serverURL, model, def string) (string, error) {
-	provider, id, prefixed := strings.Cut(model, "/")
+	prefix, id, prefixed := strings.Cut(model, "/")
 	switch {
-	case prefixed && id != "" && slices.Contains(Providers(Protocol(serverURL)), provider):
+	case prefixed && id != "" && provider(Protocol(serverURL)) == prefix:
 		return id, nil
 	case def != "":
 		return def, nil
@@ -186,7 +184,6 @@ const (
 	KeepAliveSetting = "llm.api.keep-alive"
 	AnthropicKey     = "anthropic-api-key"
 	LocalKey         = "local-api-key"
-	FormerLocalKey   = "openai-compat-api-key"
 )
 
 func SetupHints(command, now string) (ask string, commands []string, keyNote string) {
@@ -201,10 +198,9 @@ func SetupHints(command, now string) (ask string, commands []string, keyNote str
 
 func KeyOf(protocol string) llm.Key {
 	if protocol == AnthropicProtocol {
-		return llm.Key{Name: APIBackend, Kind: "api-key", Key: AnthropicKey, Label: "your Anthropic API key", Aliases: []string{"anthropic"}}
+		return llm.Key{Name: APIBackend, Kind: "api-key", Key: AnthropicKey, Label: "your Anthropic API key"}
 	}
-	return llm.Key{Name: APIBackend, Kind: "api-key", Key: LocalKey, Former: []string{FormerLocalKey}, Label: "the model API's key", Optional: true,
-		Aliases: []string{LocalProvider, FormerLocalProvider}}
+	return llm.Key{Name: APIBackend, Kind: "api-key", Key: LocalKey, Label: "the model API's key", Optional: true}
 }
 
 func Note(url string) string {
@@ -271,7 +267,7 @@ func (b *backend) New() (llm.Runner, error) {
 }
 
 func (*backend) Info() llm.Info {
-	return llm.Info{Settings: []string{URLSetting, ModelSetting}, ModelProviders: []string{llm.AnthropicProvider, llm.OpenAIProvider, LocalProvider},
+	return llm.Info{Settings: []string{URLSetting, ModelSetting}, ModelProviders: []string{llm.AnthropicProvider, llm.OpenAIProvider},
 		DefaultModel: "llm.api.model, which also runs every model not named for llm.api.url's protocol; else the routine's own"}
 }
 

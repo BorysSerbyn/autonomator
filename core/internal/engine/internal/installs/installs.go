@@ -7,8 +7,6 @@ import (
 	"io/fs"
 	"os"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/former"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 )
 
@@ -51,10 +49,6 @@ func load(path string) (*File, error) {
 	}
 	if f.Installs == nil {
 		f.Installs = map[string]Record{}
-	}
-	for name, r := range f.Installs {
-		r.Kind = former.Kind(r.Kind)
-		f.Installs[name] = r
 	}
 	f.SchemaVersion = SchemaVersion
 	return f, nil

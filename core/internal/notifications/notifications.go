@@ -13,8 +13,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/former"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 )
 
@@ -71,11 +69,6 @@ func (n Notification) Source() string {
 		return SourceRun
 	}
 	return SourceSystem
-}
-
-func (n *Notification) UnmarshalJSON(b []byte) error {
-	type plain Notification
-	return former.Unmarshal(b, (*plain)(n))
 }
 
 func (l *ListedNotification) UnmarshalJSON(b []byte) error {

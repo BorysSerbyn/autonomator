@@ -142,12 +142,12 @@ func properties(tool *sdk.Tool) map[string]any {
 func TestMCPTools(t *testing.T) {
 	tools := listTools(t, mcpSession(t, testServer(t, false), nil, ""))
 	for _, name := range []string{"routines_list", "routines_create", "settings_set", "auth_login", "run", "run_dry_run", "update_check",
-		"mcp_call", "guide", "hooks_fire", "hooks_pause", "streams_list", "watchers_list", "stop"} {
+		"mcp_call", "guide", "hooks_fire", "hooks_pause", "streams_list", "stop"} {
 		if tools[name] == nil {
 			t.Errorf("missing tool %s", name)
 		}
 	}
-	for _, name := range []string{"daemon", "mcp_serve", "help", "routines_trust", "hooks_add", "hooks_trust", "streams_add", "streams_trust", "watchers_add"} {
+	for _, name := range []string{"daemon", "mcp_serve", "help", "routines_trust", "hooks_add", "hooks_trust", "streams_add", "streams_trust"} {
 		if tools[name] != nil {
 			t.Errorf("%s is served over MCP", name)
 		}
@@ -196,9 +196,6 @@ func TestServeEndToEnd(t *testing.T) {
 	log, err := os.ReadFile(engine.LayoutOf(s.configPath).MCPChanges())
 	if err != nil || strings.Count(string(log), "\n") != 2 || !strings.Contains(string(log), `"tool":"routines_create"`) || strings.Contains(string(log), "sk-hidden") {
 		t.Fatalf("change log (a create and a plugin, its header redacted, no reads): %s %v", log, err)
-	}
-	if res := call("watchers_list", nil); res.IsError || !strings.HasPrefix(resultText(res), "[]") {
-		t.Errorf("watchers_list: %s", resultText(res))
 	}
 }
 

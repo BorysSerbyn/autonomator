@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/former"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -184,11 +183,6 @@ type HookView struct {
 	Holds         []AppView             `json:"holds,omitempty" desc:"Holds are the apps it holds closed while it runs, in a trust review:\nquit with their stop scripts first, and opened again after its run if\nthey were running. Trusting it covers them."`
 	Permissions   []PermissionView      "json:\"permissions,omitempty\" desc:\"Permissions are what the OS must allow it before it works: an LLM\\none's plugins', a program's own, a hook's action's and its stream's,\\neach with what declares it and what the scheduler last found\\n(`permissions request <permission>` asks for one); while one isn't\\ngranted it doesn't run. Absent when none.\""
 	Apps          []AppView             `json:"apps,omitempty" desc:"Apps are the apps its action needs running: its plugins' for an LLM\none, its own for a program; a run opens them first. Absent when none."`
-}
-
-func (v *HookView) UnmarshalJSON(b []byte) error {
-	type plain HookView
-	return former.Unmarshal(b, (*plain)(v))
 }
 
 func (h *Hook) View(a *App, status *runstatus.Status, now time.Time) HookView {

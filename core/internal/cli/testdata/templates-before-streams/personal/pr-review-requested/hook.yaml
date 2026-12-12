@@ -1,7 +1,0 @@
-description: Notifies me when someone asks me to review a PR
-executable: ./github-reviews
-args: [notify]
-writes: false
-on: {watcher: github-reviews, type: review.requested}
-staleness: 1h
-rate: 30

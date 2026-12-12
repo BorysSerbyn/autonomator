@@ -1,9 +1,0 @@
-description: Review requests and reviews on my PRs, for every GitHub account gh is signed in to
-executable: ./github-reviews
-args: [--exclude, "{{exclude}}"]
-mode: poll
-interval: 4m   # GitHub's search API rate-limits bursts (secondary limit): 2m got refused with several accounts
-timeout: 90s
-events:
-  review.requested: someone asks me to review a PR
-  review.posted: someone reviews my PR

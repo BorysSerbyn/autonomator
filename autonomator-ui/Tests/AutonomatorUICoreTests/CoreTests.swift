@@ -283,7 +283,7 @@ private let hookReview = """
     {"name":"open-meet","kind":"program","path":"/h","servers":[],"tools":[],"builtinTools":[],"effort":"","session":"",
      "enabled":false,"timeout":"5m","trusted":false,
      "program":{"executable":"/h/act","checksum":"be2b","args":[],"writes":false,"secrets":[]},
-     "on":{"stream":"cal","watcher":"cal","type":"meeting.started"},
+     "on":{"stream":"cal","type":"meeting.started"},
      "stream":{"name":"cal","enabled":true,"hooks":["open-meet"],"trusted":false,"trustedToo":true,"untrusted":"not trusted yet","mode":"poll","description":"My calendar",
        "program":{"executable":"/w/watch","checksum":"4ef3","args":[],"writes":false,
          "secrets":[{"name":"cal-token","env":"CAL_TOKEN","stored":false}]}},
@@ -695,7 +695,7 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
 
 @Test func aRowOffersExactlyItsActions() throws {
     let hook = { (name: String, extra: String) in
-        #"{"name":"\#(name)","path":"/p","on":{"stream":"cal","watcher":"cal"},"enabled":false,"staleness":"10m","timeout":"5m","rate":10,"servers":[],"tools":[],"builtinTools":[],"effort":"","session":"","trusted":false,"turnOn":true,"source":"","stream":{"name":"cal","path":"/w","mode":"poll","program":{"executable":"/x","args":[],"writes":false,"secrets":[]},"enabled":true,"trusted":true,"hooks":[]}\#(extra)}"#
+        #"{"name":"\#(name)","path":"/p","on":{"stream":"cal"},"enabled":false,"staleness":"10m","timeout":"5m","rate":10,"servers":[],"tools":[],"builtinTools":[],"effort":"","session":"","trusted":false,"turnOn":true,"source":"","stream":{"name":"cal","path":"/w","mode":"poll","program":{"executable":"/x","args":[],"writes":false,"secrets":[]},"enabled":true,"trusted":true,"hooks":[]}\#(extra)}"#
     }
     let decode = { (json: String) in
         try CoreJSON.decoder().decode(Components.Schemas.HookView.self, from: Data(json.utf8))

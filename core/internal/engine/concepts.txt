@@ -4,7 +4,7 @@ dependencies: dependency.go
 hooks: hook.go runconfig.go trigger.go llm.go program.go readiness.go
 streams: stream.go
 plugins: plugin.go
-external apps: externalapp.go formerprocess.go holds.go
+external apps: externalapp.go holds.go
 program dependencies: programdependencies.go
 daemon: daemon.go wake.go pipeline.go daemonpermissions.go daemonstop_*.go
 runs: run.go turn.go
@@ -14,7 +14,7 @@ permissions: permissions.go
 sign-ins: signin.go
 apps: apps.go
 setup: setup.go setupnotification.go
-templates: templates.go templateupdates.go namespace.go
+templates: templates.go templateupdates.go
 notifications: rednotifications.go runnotifications.go keepnotifications.go
 remotes: remotes.go remotesync.go remotenotifications.go
 update: update.go autoupdate.go updatedetach_*.go
@@ -24,3 +24,4 @@ reports: reports.go schedulerlog_*.go
 doctor: doctor.go
 memories: memories.go
 wiring: wiring.go
+migrations: migrate.go migratestreams.go migratesettings.go migrateprompts.go migrateprocess.go migrateprocess_*.go

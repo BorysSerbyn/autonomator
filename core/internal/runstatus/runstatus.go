@@ -3,8 +3,6 @@ package runstatus
 import (
 	"fmt"
 	"time"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/former"
 )
 
 const SchemaVersion = 2
@@ -116,16 +114,6 @@ type Reason struct {
 	Setup       bool   `json:"setup,omitempty" desc:"Setup is true when it's about setup steps still to do (turning on\nwhat isn't trusted among them): choosing it opens setup."`
 	Gaps        bool   `json:"gaps,omitempty" desc:"Gaps is true when it's about a routine's or a hook's gaps to catch\nup (attention): choosing it opens its screen on its gaps."`
 	Remote      string `json:"remote,omitempty"`
-}
-
-func (r *Reason) UnmarshalJSON(b []byte) error {
-	type plain Reason
-	return former.Unmarshal(b, (*plain)(r))
-}
-
-func (r *Routine) UnmarshalJSON(b []byte) error {
-	type plain Routine
-	return former.Unmarshal(b, (*plain)(r))
 }
 
 type Waiting struct {

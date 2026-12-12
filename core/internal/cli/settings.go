@@ -16,7 +16,11 @@ import (
 
 func openSettings(cmd *cobra.Command) (engine.SettingsFile, error) {
 	path, err := configPath(cmd)
-	return engine.OpenSettings(path), err
+	if err != nil {
+		return engine.SettingsFile{}, err
+	}
+	_ = engine.Migrate(path, secretStore(path))
+	return engine.OpenSettings(path), nil
 }
 
 func warnSkipped(cmd *cobra.Command, skipped []engine.Broken) {

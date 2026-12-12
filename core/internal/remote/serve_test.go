@@ -146,7 +146,7 @@ func TestASession(t *testing.T) {
 	if res := c.ask(t, "routines list", nil); res.ExitCode != 0 || string(res.Output) != "[]" {
 		t.Fatalf("%+v", res)
 	}
-	c.ask(t, "watchers show", map[string]any{"watcher": "cal"})
+	c.ask(t, "streams show", map[string]any{"stream": "cal"})
 	c.ask(t, "hooks fire", map[string]any{"hook": "h"})
 	var got runstatus.Status
 	if err := json.Unmarshal(c.ask(t, "status", nil).Output, &got); err != nil || len(got.Remotes) != 0 || got.Health != runstatus.HealthNone {

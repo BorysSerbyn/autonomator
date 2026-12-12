@@ -13,7 +13,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-const Protocol = 1
+const Protocol = 2
 
 const (
 	maxMessage = 64 << 20

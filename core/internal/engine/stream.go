@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/former"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -112,7 +111,7 @@ type StreamView struct {
 	Path        string                `json:"path,omitempty"`
 	Description string                `json:"description,omitempty"`
 	Source      string                `json:"source,omitempty" desc:"Source is its file as written (streams show)."`
-	Mode        former.StreamMode     `json:"mode,omitempty" jsonschema:"enum=poll,enum=live" desc:"Mode is poll (run every interval: a discrete stream) or live (one\nlong-lived process that prints events as they happen)."`
+	Mode        string                `json:"mode,omitempty" jsonschema:"enum=poll,enum=live" desc:"Mode is poll (run every interval: a discrete stream) or live (one\nlong-lived process that prints events as they happen)."`
 	Interval    string                `json:"interval,omitempty" desc:"Interval and Timeout are a poll stream's: how often it runs, and how\nlong one poll may take."`
 	Timeout     string                `json:"timeout,omitempty"`
 	Program     *ProgramInfo          `json:"program,omitempty" desc:"Program is what runs and with what, which trusting it approves."`
@@ -145,7 +144,7 @@ func (w Stream) View(a *App) StreamView {
 	x, on := StreamInstallation(found), a.HooksOn()[w.name]
 	ns := x.Dependencies(a).walk(a)
 	needed, _ := appsIn(ns)
-	v.Path, v.Description, v.Mode, v.Program = found.Path, found.Description, former.StreamMode(found.Mode), a.ProgramInfo(found.Program)
+	v.Path, v.Description, v.Mode, v.Program = found.Path, found.Description, found.Mode, a.ProgramInfo(found.Program)
 	v.Permissions, v.Apps, v.Held, v.Hint = a.permissionViews(x, ns), appViews(a, needed), a.streamHeld(found), StreamHint(found)
 	if found.Mode == streams.ModePoll {
 		v.Interval, v.Timeout = settings.DurationText(found.Interval), settings.DurationText(found.Timeout)

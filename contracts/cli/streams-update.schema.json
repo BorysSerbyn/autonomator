@@ -5,10 +5,6 @@
     "stream": {
       "type": "string"
     },
-    "watcher": {
-      "type": "string",
-      "description": "Watcher is Stream under its former name, for apps from before streams."
-    },
     "path": {
       "type": "string"
     },
@@ -21,7 +17,6 @@
   "type": "object",
   "required": [
     "stream",
-    "watcher",
     "path"
   ],
   "title": "autono streams update --json",

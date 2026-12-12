@@ -20,15 +20,6 @@ func Lookup(s Store, key string) (value string, stored bool, err error) {
 	return v, true, nil
 }
 
-func LookupAny(s Store, keys ...string) (value string, stored bool, err error) {
-	for _, k := range keys {
-		if v, ok, err := Lookup(s, k); err != nil || ok {
-			return v, ok, err
-		}
-	}
-	return "", false, nil
-}
-
 type Store interface {
 	Get(key string) (string, error)
 	Set(key, value string) error

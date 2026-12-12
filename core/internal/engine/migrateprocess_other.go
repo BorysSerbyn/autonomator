@@ -1,6 +1,6 @@
 //go:build !windows
 
-package apps
+package engine
 
 import "strings"
 

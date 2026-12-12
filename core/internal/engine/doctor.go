@@ -72,12 +72,6 @@ func (a *App) Diagnose(ctx context.Context, now time.Time, local bool) (out Doct
 		}
 	}
 
-	for _, left := range a.Layout.FormerPathsLeft() {
-		out.Findings = append(out.Findings, Finding{Area: "data", Subject: left.Former,
-			Problem: "is left from before streams: " + left.Kept + " was kept instead (it was there already, or saved more recently)",
-			Fix:     "check that " + left.Kept + " is what you want, then delete " + left.Former, Warning: true})
-	}
-
 	for _, p := range a.SecretsProblems() {
 		addProblem("secrets", "secrets", p)
 	}

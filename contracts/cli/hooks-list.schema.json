@@ -42,10 +42,6 @@
           "stream": {
             "type": "string"
           },
-          "watcher": {
-            "type": "string",
-            "description": "Watcher is Stream under its former name, for apps from before streams;\na hook's file may still give it instead of stream."
-          },
           "type": {
             "type": "string"
           },
@@ -57,8 +53,7 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "stream",
-          "watcher"
+          "stream"
         ],
         "description": "On is what a hook acts on: a stream's events, of one type (or every\ntype), with the type's label as its stream declares it."
       },

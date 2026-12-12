@@ -88,8 +88,8 @@ func TestRemotes(t *testing.T) {
 	if code, out := r.do("remotes", "check"); code != 0 || out != "homelab: Autonomator 6.1.0 on linux, read-only\n" {
 		t.Fatalf("%d %q", code, out)
 	}
-	r.serves["me@homelab"].Hello.Protocol = 2
-	if code, out := r.do("remotes", "check", "homelab"); code != 1 || !strings.Contains(out, "serve protocol 2") {
+	r.serves["me@homelab"].Hello.Protocol = 3
+	if code, out := r.do("remotes", "check", "homelab"); code != 1 || !strings.Contains(out, "serve protocol 3") {
 		t.Fatalf("%d %q", code, out)
 	}
 	_ = os.MkdirAll(r.app.Paths.State+"/cores", 0o700)

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/former"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
@@ -36,11 +35,6 @@ func (a *App) Acknowledge(ids []string, all bool, now time.Time) ([]notification
 		return nil, err
 	}
 	return done, syncWaiting(a.Layout, now)
-}
-
-func (c *ClickOutput) UnmarshalJSON(b []byte) error {
-	type plain ClickOutput
-	return former.Unmarshal(b, (*plain)(c))
 }
 
 type ClickOutput struct {

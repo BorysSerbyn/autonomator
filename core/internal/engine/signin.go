@@ -5,8 +5,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/former"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
@@ -98,14 +96,11 @@ func (a *App) unmetSignIns(ns []node) []SignInView {
 }
 
 func (a *App) SignIns() *signin.Set {
-	set := &signin.Set{Aliases: map[string]signin.SignIn{}, Elsewhere: map[string]string{}, FormerKinds: former.Kinds(), Plugins: a.Plugins}
+	set := &signin.Set{Elsewhere: map[string]string{}, Plugins: a.Plugins}
 	var out []signin.SignIn
 	for _, b := range registry.All(a.LLMEnv()) {
 		for _, k := range b.Keys() {
-			s := signin.SignIn{Name: k.Name, Kind: k.Kind, Optional: k.Optional, Secrets: []signin.Secret{{Key: k.Key, Label: k.Label, Former: k.Former}}}
-			for _, alias := range k.Aliases {
-				set.Aliases[alias] = s
-			}
+			s := signin.SignIn{Name: k.Name, Kind: k.Kind, Optional: k.Optional, Secrets: []signin.Secret{{Key: k.Key, Label: k.Label}}}
 			if k.Elsewhere != "" {
 				set.Elsewhere[k.Name] = k.Elsewhere
 			}

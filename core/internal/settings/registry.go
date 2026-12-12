@@ -38,17 +38,10 @@ type Setting struct {
 	Unit           string            `json:"unit,omitempty"`
 	Enum           []string          `json:"enum,omitempty"`
 	EnumHelp       map[string]string `json:"enumHelp,omitempty" desc:"EnumHelp says in a line what each enum value means, for choosing one:\nsetup lists them, the Settings window shows the selected one's."`
-	FormerValues   map[string]Former `json:"-"`
 	Min            *float64          `json:"min,omitempty"`
 	Max            *float64          `json:"max,omitempty"`
 	NotImplemented bool              `json:"notImplemented,omitempty" desc:"NotImplemented marks a setting declared ahead of the feature that uses it:\nit can be set, but has no effect yet."`
 	Backend        string            `json:"backend,omitempty" desc:"Backend is the llm.backend it applies to; empty: every backend."`
-}
-
-type Former struct {
-	To      string
-	Retired map[string]string
-	Implies map[string]string
 }
 
 const OllamaURL = "http://localhost:11434/v1"
@@ -64,13 +57,6 @@ var Registry = []Setting{
 			"api":         "A model API with your key: Anthropic's, paid per token, or any OpenAI-compatible server, hosted or your own (llm.api.url)",
 			"codex":       "OpenAI's Codex CLI (experimental, untested)",
 			"none":        "No model: only programs, program hooks and streams run",
-		},
-		FormerValues: map[string]Former{
-			"claude-api": {To: "api"},
-			"local": {To: "api", Implies: map[string]string{"llm.api.url": OllamaURL}, Retired: map[string]string{
-				"llm.local.url": "llm.api.url", "llm.openai-compat.base-url": "llm.api.url",
-				"llm.local.model": "llm.api.model", "llm.local.keep-alive": "llm.api.keep-alive",
-			}},
 		},
 	},
 	{
@@ -153,18 +139,6 @@ var Registry = []Setting{
 		Description: "How much each memories file may hold (every routine's, and each routine's own): " +
 			"what a run's prompt gets, kept small. Past it, `memory add` asks to compact first.",
 	},
-}
-
-var RetiredPrefixes = map[string]string{"watchers.": "streams."}
-
-var Retired = map[string]string{
-	"notifications.failures":     "runs.failure-notifications",
-	"plugins.open-apps":          "apps.keep-open",
-	"notifications.on-click":     "",
-	"llm.openai-compat.base-url": "",
-	"llm.local.url":              "",
-	"llm.local.model":            "",
-	"llm.local.keep-alive":       "",
 }
 
 const (
@@ -389,7 +363,6 @@ func (s Setting) Parse(input string) (any, error) {
 		}
 		return in, nil
 	case TypeEnum:
-		in = s.Canonical(in)
 		for _, e := range s.Enum {
 			if in == e {
 				return in, nil
@@ -415,17 +388,9 @@ func (s Setting) Parse(input string) (any, error) {
 	return nil, fmt.Errorf("%s: unsupported type %s", s.Key, s.Type)
 }
 
-func (s Setting) Canonical(v string) string {
-	if f, ok := s.FormerValues[v]; ok {
-		return f.To
-	}
-	return v
-}
-
 func (s Setting) checkItems(items []string) ([]string, error) {
 	out := make([]string, 0, len(items))
 	for _, item := range items {
-		item = s.Canonical(item)
 		if len(s.Enum) > 0 && !slices.Contains(s.Enum, item) {
 			return nil, fmt.Errorf("%s: %q isn't one of %s", s.Key, item, strings.Join(s.Enum, ", "))
 		}

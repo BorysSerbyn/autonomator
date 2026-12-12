@@ -1,5 +1,0 @@
-version: "1.0.1"
-changes: Built from github-reviews' updated program (an exclude list, spaced-out requests, backing off when GitHub rate-limits); the hook itself is unchanged
-description: Notifies me when someone reviews one of my PRs, waiting until I acknowledge it (installs the github-reviews watcher with it)
-platforms: [macos, linux]
-build: {command: [go, build, -o, "{{output}}", .], dir: ../github-src}

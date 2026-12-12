@@ -17,7 +17,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
@@ -106,17 +105,8 @@ func (a *App) recordInterrupted(starting bool) {
 }
 
 func (a *App) prepare(ctx context.Context) {
-	if err := a.migrateNamespace(); err != nil {
-		logf("routine and hook files: %v", err)
-	}
-	if err := a.replaceAppProcesses(); err != nil {
-		logf("apps: %v", err)
-	}
-	if err := a.Layout.MoveFormerPaths(); err != nil {
-		logf("streams' folders: %v", err)
-	}
-	if err := (settings.Store{Path: a.Layout.Config()}).MigrateFile(); err != nil {
-		logf("settings: %v", err)
+	if err := a.Layout.migrate(a.Plugins.Secrets); err != nil {
+		logf("migrating what an earlier version left: %v", err)
 	}
 	if err := a.RecordMatchedInstalls(); err != nil {
 		logf("templates: matching installs to their templates: %v", err)

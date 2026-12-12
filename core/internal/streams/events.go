@@ -18,9 +18,8 @@ import (
 )
 
 const (
-	CursorEnv     = "PA_CURSOR"
-	NameEnv       = "PA_STREAM"
-	FormerNameEnv = "PA_WATCHER"
+	CursorEnv = "PA_CURSOR"
+	NameEnv   = "PA_STREAM"
 )
 
 const (
@@ -110,7 +109,7 @@ func Poll(ctx context.Context, w Stream, inv programs.Invocation, cursor string)
 	ctx, cancel := context.WithTimeout(ctx, w.Timeout)
 	defer cancel()
 	out := &limited{max: MaxPollOutput}
-	inv.Env = append(inv.Env, CursorEnv+"="+cursor, NameEnv+"="+w.Name, FormerNameEnv+"="+w.Name)
+	inv.Env = append(inv.Env, CursorEnv+"="+cursor, NameEnv+"="+w.Name)
 	inv.Stdout = out
 	_, err := programs.Exec(ctx, inv)
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
@@ -158,7 +157,7 @@ func Live(ctx context.Context, w Stream, inv programs.Invocation, cursor string,
 			event(*ev)
 		}
 	}, log: inv.Log}
-	inv.Env = append(inv.Env, CursorEnv+"="+cursor, NameEnv+"="+w.Name, FormerNameEnv+"="+w.Name)
+	inv.Env = append(inv.Env, CursorEnv+"="+cursor, NameEnv+"="+w.Name)
 	inv.Stdout = lw
 	_, err := programs.Exec(ctx, inv)
 	lw.flush()

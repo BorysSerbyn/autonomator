@@ -36,7 +36,7 @@ func newCores(t *testing.T) *cores {
 	s := &Server{Ping: 20 * time.Millisecond}
 	c := &cores{server: s, serve: serve}
 	old := fakeserve.New()
-	old.Hello.Protocol = 2
+	old.Hello.Protocol = 3
 	remotes := map[string]config.Remote{"homelab": {Destination: "homelab"}, "nas": {Destination: "nas"}, "old": {Destination: "old"}}
 	s.Cores = keeper.New(config.Paths{State: t.TempDir()}, remotes, func(r config.Remote) session.Transport {
 		switch r.Destination {
@@ -105,7 +105,7 @@ func (c *cores) has(t *testing.T, path string, status int, texts ...string) {
 
 func TestPages(t *testing.T) {
 	c := newCores(t)
-	c.has(t, "/", 200, "homelab timesheet: 1 run to catch up", "nas Offline can't be reached: connection refused", "old Incompatible it runs Autonomator 6.1.0, on serve protocol 2")
+	c.has(t, "/", 200, "homelab timesheet: 1 run to catch up", "nas Offline can't be reached: connection refused", "old Incompatible it runs Autonomator 6.1.0, on serve protocol 3")
 	c.has(t, "/cores/homelab", 200, "Linux · Autonomator 6.1.0", "Needs attention", "catch up or dismiss from a desktop app",
 		"timesheet Prompt · Every hour success", "open-meet Program · On meeting.started")
 	c.has(t, "/cores/homelab/routines/timesheet", 200, "Prompt on homelab", "Schedule Every hour",
