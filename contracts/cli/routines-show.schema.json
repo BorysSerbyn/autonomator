@@ -128,14 +128,14 @@
     },
     "trusted": {
       "type": "boolean",
-      "description": "Trusted is whether it may run for real (what it can reach is what I\ntrusted); Untrusted says why not."
+      "description": "Trusted is whether it may run for real (what it can reach is what I\ntrusted, and so is each app or stream it depends on); Untrusted says why\nnot."
     },
     "untrusted": {
       "type": "string"
     },
     "turnOn": {
       "type": "boolean",
-      "description": "TurnOn is true while turning it on (`routines trust \u003cname\u003e --yes\n--resume`) has something to do: it isn't trusted, or it's paused with\na schedule. Frontends offer Turn On… while it is."
+      "description": "TurnOn is true while turning it on (`routines trust \u003cname\u003e --yes\n--resume`) has something to do: it, or an app it depends on, isn't\ntrusted, or it's paused with a schedule. Frontends offer Turn On… while it is."
     },
     "agentModel": {
       "type": "string",

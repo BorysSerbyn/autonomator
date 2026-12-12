@@ -125,7 +125,7 @@ func (a *App) TurnOn(x *Hook, c RunConfig) TurnOn {
 }
 
 func (a *App) NeedsTurnOn(x *Hook) bool {
-	if why, err := a.Untrusted(x); err != nil || why != "" {
+	if why, err := a.Untrusted(x); err != nil || why != "" || untrustedDependency(unmetOf(a, x)) != "" {
 		return true
 	}
 	c, err := a.RunConfig(x)
@@ -134,6 +134,13 @@ func (a *App) NeedsTurnOn(x *Hook) bool {
 	}
 	t, _ := x.trigger.turnOn(a, x, c)
 	return t.needed
+}
+
+func untrustedDependency(ps []problem.Problem) string {
+	if i := slices.IndexFunc(ps, func(p problem.Problem) bool { return p.Untrusted != "" }); i >= 0 {
+		return ps[i].Text
+	}
+	return ""
 }
 
 type runContext struct {

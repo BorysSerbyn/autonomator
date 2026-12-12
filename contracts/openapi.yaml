@@ -954,13 +954,14 @@ components:
         trusted:
           description: |-
             Trusted is whether it may run for real (what it reaches and acts on
-            is what I trusted); Untrusted says why not.
+            is what I trusted, and so is each app or stream it depends on);
+            Untrusted says why not.
           type: boolean
         turnOn:
           description: |-
             TurnOn is true while turning it on (`hooks trust <hook> --yes
-            --resume`) has something to do: it's off, or it or its stream isn't
-            trusted. Frontends offer Turn On… while it is.
+            --resume`) has something to do: it's off, or it, its stream or an app
+            it depends on isn't trusted. Frontends offer Turn On… while it is.
           type: boolean
         untrusted:
           type: string
@@ -1120,13 +1121,14 @@ components:
         trusted:
           description: |-
             Trusted is whether it may run for real (what it reaches and acts on
-            is what I trusted); Untrusted says why not.
+            is what I trusted, and so is each app or stream it depends on);
+            Untrusted says why not.
           type: boolean
         turnOn:
           description: |-
             TurnOn is true while turning it on (`hooks trust <hook> --yes
-            --resume`) has something to do: it's off, or it or its stream isn't
-            trusted. Frontends offer Turn On… while it is.
+            --resume`) has something to do: it's off, or it, its stream or an app
+            it depends on isn't trusted. Frontends offer Turn On… while it is.
           type: boolean
         untrusted:
           type: string
@@ -2567,13 +2569,14 @@ components:
         trusted:
           description: |-
             Trusted is whether it may run for real (what it can reach is what I
-            trusted); Untrusted says why not.
+            trusted, and so is each app or stream it depends on); Untrusted says why
+            not.
           type: boolean
         turnOn:
           description: |-
             TurnOn is true while turning it on (`routines trust <name> --yes
-            --resume`) has something to do: it isn't trusted, or it's paused with
-            a schedule. Frontends offer Turn On… while it is.
+            --resume`) has something to do: it, or an app it depends on, isn't
+            trusted, or it's paused with a schedule. Frontends offer Turn On… while it is.
           type: boolean
         untrusted:
           type: string
@@ -2753,13 +2756,14 @@ components:
         trusted:
           description: |-
             Trusted is whether it may run for real (what it can reach is what I
-            trusted); Untrusted says why not.
+            trusted, and so is each app or stream it depends on); Untrusted says why
+            not.
           type: boolean
         turnOn:
           description: |-
             TurnOn is true while turning it on (`routines trust <name> --yes
-            --resume`) has something to do: it isn't trusted, or it's paused with
-            a schedule. Frontends offer Turn On… while it is.
+            --resume`) has something to do: it, or an app it depends on, isn't
+            trusted, or it's paused with a schedule. Frontends offer Turn On… while it is.
           type: boolean
         untrusted:
           type: string
