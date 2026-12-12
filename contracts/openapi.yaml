@@ -4390,6 +4390,9 @@ components:
         trigger:
           $ref: '#/components/schemas/Trigger'
         trusted:
+          description: |-
+            Trusted is whether it may run for real: it's trusted, and so is all it
+            depends on (Also is empty).
           type: boolean
         warnings:
           description: |-

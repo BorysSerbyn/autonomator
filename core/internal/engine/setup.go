@@ -294,7 +294,7 @@ func (a *App) signInSteps(loaded []loadedRoutine) []SetupStep {
 		}
 	}
 	var steps []SetupStep
-	signIns := a.SignIns()
+	signIns := a.signInSet()
 	for _, s := range signIns.List {
 		who := users[s.Name]
 		if len(who) == 0 {

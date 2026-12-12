@@ -49,8 +49,8 @@ func (NeedsApp) NeedsConsent() bool                 { return false }
 func (n NeedsApp) appUse() (name string, held bool) { return n.app, false }
 
 func (n NeedsApp) Unmet(a *App) *problem.Problem {
-	d, state, why := a.appState(n.app)
-	if state == appReady || state == appUntrusted && a.Processes.Running(d.Process) || state == appMissing && shippedApp(n.app) != nil {
+	_, state, why := a.appState(n.app)
+	if state == appReady || state == appMissing && shippedApp(n.app) != nil {
 		return nil
 	}
 	return appProblem("needs the app "+n.app, n.app, state, why)

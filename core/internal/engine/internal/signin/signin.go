@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -36,6 +37,13 @@ type Set struct {
 	Elsewhere   map[string]string
 	FormerKinds map[string]string
 	Plugins     *plugins.Set
+
+	known sync.Map
+}
+
+type presence struct {
+	stored bool
+	err    error
 }
 
 func (s *Set) Find(name string) (SignIn, bool) { return s.FindOf(name, "") }
@@ -70,6 +78,15 @@ func Stored(store secrets.Store, sec Secret) (value string, stored bool, err err
 	return secrets.LookupAny(store, append([]string{sec.Key}, sec.Former...)...)
 }
 
+func (s *Set) IsStored(sec Secret) (bool, error) {
+	if p, ok := s.known.Load(sec.Key); ok {
+		return p.(presence).stored, p.(presence).err
+	}
+	_, stored, err := Stored(s.Plugins.Secrets, sec)
+	s.known.Store(sec.Key, presence{stored, err})
+	return stored, err
+}
+
 type State struct {
 	SignedIn bool
 	Problem  string
@@ -85,7 +102,7 @@ func (s *Set) State(x SignIn) State {
 		st.SignedIn = in
 	}
 	for _, sec := range x.Secrets {
-		switch _, stored, err := Stored(s.Plugins.Secrets, sec); {
+		switch stored, err := s.IsStored(sec); {
 		case err != nil:
 			return State{Problem: "a secret can't be read: " + err.Error()}
 		case !stored:
@@ -97,7 +114,7 @@ func (s *Set) State(x SignIn) State {
 
 func (s *Set) Listed(x SignIn) bool {
 	return !x.Optional || slices.ContainsFunc(x.Secrets, func(sec Secret) bool {
-		_, stored, err := Stored(s.Plugins.Secrets, sec)
+		stored, err := s.IsStored(sec)
 		return stored || err != nil
 	})
 }
@@ -108,7 +125,7 @@ func (s *Set) Missing(x SignIn) bool {
 		return x.OAuth && err == nil && !in
 	}
 	return slices.ContainsFunc(x.Secrets, func(sec Secret) bool {
-		_, stored, err := Stored(s.Plugins.Secrets, sec)
+		stored, err := s.IsStored(sec)
 		return err == nil && !stored
 	})
 }
@@ -157,6 +174,7 @@ func (s *Set) Keys(name, kind string) []string {
 }
 
 func (s *Set) Delete(keys []string) error {
+	defer s.known.Clear()
 	for _, k := range keys {
 		if err := s.Plugins.Secrets.Delete(k); err != nil && !errors.Is(err, secrets.ErrNotFound) {
 			return err
@@ -215,6 +233,7 @@ func (s *Set) Login(ctx context.Context, name, kind string, ui UI) error {
 		if v = strings.TrimSpace(v); v == "" {
 			return fmt.Errorf("%s is required", sec.Key)
 		}
+		s.known.Clear()
 		if err := s.Plugins.Secrets.Set(sec.Key, v); err != nil {
 			return err
 		}

@@ -4,7 +4,6 @@ import (
 	"cmp"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -33,7 +32,7 @@ func (a *App) ProgramInfo(p programs.Program) *ProgramInfo {
 	}
 	info.Checksum, _ = programs.Checksum(p.Executable)
 	for _, s := range p.Secrets {
-		_, stored, _ := signin.Stored(a.Plugins.Secrets, installationSecret(p.Kind, p.Name, s))
+		stored, _ := a.signInSet().IsStored(installationSecret(p.Kind, p.Name, s))
 		info.Secrets = append(info.Secrets, ProgramSecret{Name: s.Name, Env: s.Env, Stored: stored})
 	}
 	return info
