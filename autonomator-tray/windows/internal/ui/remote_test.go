@@ -23,7 +23,7 @@ func remoteStatus(rowsRevision int) *contract.RunStatus {
 func TestRemoteRoutinesHaveTheirOwnSection(t *testing.T) {
 	f := newFakeCLI(t, map[string]string{"routines list --json": remoteRoutines, "streams list --json": "[]"})
 	var opened []string
-	r := NewRoutines(f.CLI, now, func(n string) { opened = append(opened, n) }, func(string) {}, func(string) {})
+	r := NewRoutines(f.CLI, window(t), now, func(n string) { opened = append(opened, n) }, func(string) {})
 	r.now = noon
 	r.Update(remoteStatus(1))
 	c := r.Content()
@@ -40,14 +40,19 @@ func TestRemoteRoutinesHaveTheirOwnSection(t *testing.T) {
 func TestARemoteRoutineOffersWhatItsActionsSay(t *testing.T) {
 	r, f, _ := newRoutineFor(t, "homelab:backup", map[string]string{"routines show homelab:backup --json": `{"name":"homelab:backup",
 	 "path":"p","servers":[],"tools":[],"enabled":true,"builtinTools":[],"trusted":true,"source":"","remote":"homelab","remoteState":"connected",
-	 "health":"error","summary":"backup failed","actions":[{"name":"run","command":["start","homelab:backup"]},
-	 {"name":"dry-run","command":["run","homelab:backup","--dry-run"]},{"name":"stop","command":["stop","homelab:backup"]},
-	 {"name":"pause","command":["routines","pause","homelab:backup"]},{"name":"logs","command":["routines","logs","homelab:backup"]}],"lastRun":{"id":"homelab:r1","outcome":"running"}}`})
+	 "health":"error","summary":"backup failed","running":true,"actions":[{"name":"run","label":"Run Now","command":["run","homelab:backup","--detach"]},
+	 {"name":"dry-run","label":"Dry Run","command":["run","homelab:backup","--detach","--dry-run"]},{"name":"stop","label":"Stop","command":["stop","homelab:backup"]},
+	 {"name":"pause","label":"Pause","command":["routines","pause","homelab:backup"]},{"name":"logs","label":"Logs","command":["routines","logs","homelab:backup"]}],"lastRun":{"id":"homelab:r1","outcome":"running"}}`})
 	c := r.Content()
 	mustShow(t, c, "Done on homelab", "backup failed")
-	for _, off := range []string{"Delete…", "Report a Bug…", "Memories", "Settings"} {
+	for _, off := range []string{"Report a Bug…", "Settings"} {
 		if !button(t, c, off).Disabled() {
 			t.Errorf("%s is offered", off)
+		}
+	}
+	for _, gone := range []string{"Delete…", "Memories"} {
+		if len(buttons(c, gone)) != 0 {
+			t.Errorf("%s is shown", gone)
 		}
 	}
 	for _, on := range []string{"Stop", "Pause", "Export Logs…"} {
@@ -81,7 +86,7 @@ func TestSettingsListsAddsChecksAndRemovesRemotes(t *testing.T) {
 	mustShow(t, s.Content(), `restrict,command="/opt/autono serve" ssh-ed25519 KEY`)
 	test.Tap(button(t, s.Content(), "Check"))
 	mustShow(t, s.Content(), "no SSH agent", "No remotes.")
-	s.remotes.list = []contract.RemoteInfo{{Name: "homelab"}}
+	s.remotes.list = []contract.RunStatusRemote{{Name: "homelab"}}
 	s.refresh()
 	test.Tap(button(t, s.Content(), "Remove…"))
 	f.mustHaveRun(t, "remotes remove homelab")

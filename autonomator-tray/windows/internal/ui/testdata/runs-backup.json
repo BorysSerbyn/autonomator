@@ -1,15 +1,15 @@
 {
-  "runs": [
-    {
-      "id": "backup/2026-11-21T090000",
-      "routine": "backup",
-      "kind": "program",
-      "origin": "schedule",
-      "startedAt": "2026-11-21T09:00:00Z",
-      "finishedAt": "2026-11-21T09:00:04Z",
-      "outcome": "success",
-      "reason": "Copied 3 files"
-    }
-  ],
-  "more": false
+ "runs": [
+  {
+   "id": "backup/2026-11-21T090000",
+   "routine": "backup",
+   "origin": "schedule",
+   "startedAt": "2026-11-21T09:00:00Z",
+   "finishedAt": "2026-11-21T09:00:04Z",
+   "outcome": "success",
+   "reason": "Copied 3 files",
+   "health": "ok"
+  }
+ ],
+ "more": false
 }

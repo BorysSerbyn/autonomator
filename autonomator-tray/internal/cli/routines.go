@@ -6,13 +6,13 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
-func (c CLI) Routines() ([]contract.HookView, error) {
-	var out []contract.HookView
+func (c CLI) Routines() ([]contract.RoutineView, error) {
+	var out []contract.RoutineView
 	return out, c.call(&out, "routines", "list")
 }
 
-func (c CLI) Routine(name string) (contract.HookView, error) {
-	var out contract.HookView
+func (c CLI) Routine(name string) (contract.RoutineView, error) {
+	var out contract.RoutineView
 	return out, c.call(&out, "routines", "show", name)
 }
 

@@ -12,13 +12,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
-func dryRunNote(p contract.ProgramView) string {
-	if p.Writes {
-		return "Dry Run passes it --dry-run: it's told to change nothing. Like a real run, a dry run needs it trusted."
-	}
-	return "It doesn't write: Dry Run runs it as it is. Like a real run, a dry run needs it trusted."
-}
-
 func checksumLine(sum string) fyne.CanvasObject {
 	short := sum
 	if len(sum) > 12 {
@@ -38,10 +31,6 @@ func mono(s string) *widget.Label {
 	return l
 }
 
-func programRows(p contract.ProgramView, signIn fyne.CanvasObject) []fyne.CanvasObject {
-	return executableRows(p, signIn, true)
-}
-
 func executableRows(p contract.ProgramView, signIn fyne.CanvasObject, writes bool) []fyne.CanvasObject {
 	exeRows := []fyne.CanvasObject{mono(p.Executable)}
 	if p.Checksum != "" {
@@ -49,11 +38,7 @@ func executableRows(p contract.ProgramView, signIn fyne.CanvasObject, writes boo
 	}
 	objects := []fyne.CanvasObject{padded(6, 0, 0, 0, infoRow("Executable", exeRows...))}
 	if writes {
-		w := "No: a dry run runs it as it is"
-		if p.Writes {
-			w = "Yes: a dry run passes it --dry-run"
-		}
-		objects = append(objects, infoRow("Writes", text(w)))
+		objects = append(objects, infoRow("Writes", text(p.WritesText)))
 	}
 	if len(p.Args) > 0 {
 		objects = append(objects, infoRow("Arguments", mono(strings.Join(p.Args, " "))))

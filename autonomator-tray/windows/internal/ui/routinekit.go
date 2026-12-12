@@ -14,19 +14,18 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/tray"
 )
 
-var healthColours = map[string]color.NRGBA{
-	"ok":        {R: 0x34, G: 0xC7, B: 0x59, A: 0xFF},
-	"attention": {R: 0xFF, G: 0xCC, B: 0x00, A: 0xFF},
-	"error":     {R: 0xFF, G: 0x3B, B: 0x30, A: 0xFF},
-	"none":      {R: 0x8E, G: 0x8E, B: 0x93, A: 0xFF},
+var healthColours = map[string]fyne.ThemeColorName{
+	"ok":        theme.ColorNameSuccess,
+	"attention": theme.ColorNameWarning,
+	"error":     theme.ColorNameError,
 }
 
 func healthDot(health string, running bool, size float32) fyne.CanvasObject {
-	c, ok := healthColours[health]
+	name, ok := healthColours[health]
 	if !ok {
-		c = healthColours["none"]
+		name = theme.ColorNamePlaceHolder
 	}
-	dot := canvas.NewCircle(c)
+	dot := canvas.NewCircle(color.NRGBAModel.Convert(theme.Color(name)))
 	dot.StrokeColor = tint(theme.ColorNameForeground, 30)
 	dot.StrokeWidth = 0.5
 	var shown fyne.CanvasObject = dot
@@ -67,21 +66,7 @@ type pulseRenderer struct {
 
 func (r pulseRenderer) Destroy() { r.pulse.Stop() }
 
-func outcomeColour(outcome string) fyne.ThemeColorName {
-	switch outcome {
-	case "success":
-		return theme.ColorNameSuccess
-	case "failed", "needs-reauth", "missed", "interrupted":
-		return theme.ColorNameError
-	case "skipped", "stopped":
-		return theme.ColorNameWarning
-	case "running", "queued":
-		return theme.ColorNamePrimary
-	}
-	return ""
-}
-
-func outcomeTag(outcome string) fyne.CanvasObject { return tag(outcome, outcomeColour(outcome)) }
+func outcomeTag(outcome, health string) fyne.CanvasObject { return tag(outcome, healthColours[health]) }
 
 type linkRow struct {
 	widget.BaseWidget

@@ -1,3 +1,31 @@
-{"name": "backup", "kind": "program", "servers": [], "tools": [], "changes": [], "trusted": false,
- "program": {"executable": "/home/me/.config/acme/programs/backup/backup", "checksum": "9f86d081884c7d65",
-  "args": ["--quiet"], "writes": true, "secrets": [{"name": "api-token", "env": "API_TOKEN", "stored": false}]}, "path": "", "builtinTools": [], "enabled": false, "timeout": "", "effort": "", "session": ""}
+{
+ "name": "backup",
+ "tools": [],
+ "changes": [],
+ "trusted": false,
+ "program": {
+  "executable": "/home/me/.config/acme/routines/backup/backup",
+  "checksum": "9f86d081884c7d65",
+  "args": [
+   "--quiet"
+  ],
+  "writes": true,
+  "secrets": [
+   {
+    "name": "api-token",
+    "env": "API_TOKEN",
+    "stored": false
+   }
+  ],
+  "writesText": "Writes: a dry run passes it --dry-run"
+ },
+ "path": "",
+ "builtinTools": [],
+ "enabled": false,
+ "timeout": "",
+ "effort": "",
+ "session": "",
+ "called": "program",
+ "when": "By hand",
+ "dependencies": []
+}

@@ -1,3 +1,29 @@
-{"name": "inbox", "mode": "live", "program": {"executable": "/home/me/.config/acme/streams/inbox/watch", "checksum": "1234567890abcdef1234",
- "args": ["--all"], "writes": false, "secrets": [{"name": "mail-token", "env": "MAIL_TOKEN", "stored": false}]},
- "changes": ["its executable changed"], "trusted": false, "enabled": false, "hooks": []}
+{
+ "name": "inbox",
+ "mode": "live",
+ "program": {
+  "executable": "/home/me/.config/acme/streams/inbox/watch",
+  "checksum": "1234567890abcdef1234",
+  "args": [
+   "--all"
+  ],
+  "writes": false,
+  "secrets": [
+   {
+    "name": "mail-token",
+    "env": "MAIL_TOKEN",
+    "stored": false
+   }
+  ],
+  "writesText": "Doesn't write: it runs as it is in a dry run"
+ },
+ "changes": [
+  "its executable changed"
+ ],
+ "trusted": false,
+ "enabled": false,
+ "modeText": "Runs live",
+ "state": "untrusted",
+ "health": "attention",
+ "summary": "Not trusted (not trusted yet)"
+}

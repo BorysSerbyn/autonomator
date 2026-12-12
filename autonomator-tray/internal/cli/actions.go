@@ -21,29 +21,32 @@ func Can(actions []contract.Action, name string) bool {
 }
 
 func (c CLI) Act(out any, actions []contract.Action, name string, extra ...string) error {
-	return c.act(Timeout, out, actions, name, extra)
-}
-
-func (c CLI) Await(out any, actions []contract.Action, name string, extra ...string) error {
-	return c.act(0, out, actions, name, extra)
-}
-
-func (c CLI) act(limit time.Duration, out any, actions []contract.Action, name string, extra []string) error {
 	a, ok := Find(actions, name)
 	if !ok {
 		return &Failure{Message: name + " isn't offered now"}
+	}
+	return c.Take(out, a, extra...)
+}
+
+func (c CLI) Await(out any, actions []contract.Action, name string, extra ...string) error {
+	a, ok := Find(actions, name)
+	if !ok {
+		return &Failure{Message: name + " isn't offered now"}
+	}
+	return c.take(0, out, a, extra)
+}
+
+func (c CLI) Take(out any, a contract.Action, extra ...string) error {
+	return c.take(Timeout, out, a, extra)
+}
+
+func (c CLI) take(limit time.Duration, out any, a contract.Action, extra []string) error {
+	if a.Name == "sign-in" {
+		_, err := c.exec(0, append(slices.Clone(a.Command), "--browser"))
+		return err
 	}
 	if out == nil {
 		out = new(any)
 	}
 	return c.callWithin(limit, out, append(slices.Clone(a.Command), extra...)...)
-}
-
-func (c CLI) SignInWith(actions []contract.Action) error {
-	a, ok := Find(actions, "sign-in")
-	if !ok {
-		return &Failure{Message: "sign-in isn't offered now"}
-	}
-	_, err := c.exec(0, append(slices.Clone(a.Command), "--browser"))
-	return err
 }

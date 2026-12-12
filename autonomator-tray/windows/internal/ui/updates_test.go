@@ -64,5 +64,5 @@ func TestManageUpdates(t *testing.T) {
 	}
 	u.cli = newFakeCLI(t, map[string]string{"update progress --json": "@update-failed.json"}).CLI
 	next[0]()
-	mustShow(t, u.Content(), "The update to v3.0.0 failed", "the checksum doesn't match", "Log: /home/me/.config/acme/update.log")
+	mustShow(t, u.Content(), "The update failed: the checksum doesn't match", "Log: /home/me/.config/acme/update.log")
 }

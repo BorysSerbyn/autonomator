@@ -31,8 +31,7 @@ func TestResolveCatchesUp(t *testing.T) {
 	r.Update(timesheetStatus(3, nil))
 	r.Load()
 	c := r.Content()
-	mustShow(t, c, "Yellow: 3 missed occurrences to catch up or dismiss.", "Each run stands on its own",
-		"(for 14d)")
+	mustShow(t, c, "3 runs to catch up, the oldest Wed 18 Nov 17:00.", "Stands on its own (gaps within 14d)")
 	test.Tap(button(t, c, resolveTitle))
 	d := shownDialog(r.win)
 	if d == nil {
@@ -51,9 +50,14 @@ func TestResolveCatchesUp(t *testing.T) {
 	if shownDialog(r.win) != nil {
 		t.Fatal("the dialog stayed")
 	}
-	r.Update(timesheetStatus(3, &contract.RunStatusCatchingUp{StartedAt: time.Now(), Done: 1, Failed: 1, Left: 1}))
+	catchingUp := &contract.RunStatusCatchingUp{StartedAt: time.Now(), Done: 1, Failed: 1, Left: 1, Text: "Caught up 1 of 3; 1 failed"}
+	v := viewIn(t, "routine-timesheet.json")
+	v.CatchingUp = catchingUp
+	v.Actions = append(v.Actions, contract.Action{Name: "stop", Label: "Stop", Command: []string{"stop", "timesheet"}})
+	f.answer(t, "routines show timesheet --json", marshalled(t, v))
+	r.Update(timesheetStatus(3, catchingUp))
 	c = r.Content()
-	mustShow(t, c, "Catching up", "Caught up 1 of 3 · 1 failed · 1 to go")
+	mustShow(t, c, "Catching up", "Caught up 1 of 3; 1 failed")
 	button(t, c, "Stop")
 	r.ShowTab(RunsTab)
 	mustShow(t, r.Content(), "dismissed")

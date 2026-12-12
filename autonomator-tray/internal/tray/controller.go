@@ -38,7 +38,7 @@ type Tray struct {
 
 	mu        sync.Mutex
 	status    *contract.RunStatus
-	remote    []contract.HookView
+	remote    []contract.RoutineView
 	rows      string
 	pulse     bool
 	pulsing   chan struct{}
@@ -113,10 +113,10 @@ func remoteRows(s *contract.RunStatus) string {
 }
 
 func (t *Tray) readRemote(rows string) {
-	var remote []contract.HookView
+	var remote []contract.RoutineView
 	if rows != "" {
 		routines, _ := t.cli.Routines()
-		remote = slices.DeleteFunc(routines, func(r contract.HookView) bool { return r.Remote == "" })
+		remote = slices.DeleteFunc(routines, func(r contract.RoutineView) bool { return r.Remote == "" })
 	}
 	t.mu.Lock()
 	if t.rows == rows {
@@ -197,6 +197,12 @@ func (t *Tray) Choose(a Action) {
 	switch a.Kind {
 	case ShowWindow:
 		t.open(a.Window)
+	case ShowRun:
+		t.openRun(a.Run)
+	case OpenLink:
+		if err := t.openURL(a.URL); err != nil {
+			t.Alert("Couldn't open the link", err.Error())
+		}
 	case Quit:
 		go t.quitApp()
 	}
@@ -256,19 +262,7 @@ func (t *Tray) openRun(id string) {
 	}
 }
 
-func (t *Tray) showClick(click contract.ClickOutput) {
-	if click.Action == "open-url" && click.URL != "" {
-		if err := t.openURL(click.URL); err != nil {
-			t.Alert("Couldn't open the link", err.Error())
-		}
-		return
-	}
-	if click.Action == "show-run" && click.Routine == "" && click.Run != "" {
-		t.openRun(click.Run)
-		return
-	}
-	t.open(ClickWindow(click))
-}
+func (t *Tray) showClick(click contract.ClickOutput) { t.Choose(Target(click.RunStatusTarget)) }
 
 func (t *Tray) Alert(title, text string) {
 	_ = t.desk.Post(Note{Summary: title, Body: text}, nil)

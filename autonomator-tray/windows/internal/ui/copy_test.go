@@ -25,7 +25,7 @@ func clipboard(t *testing.T) *[]string {
 func TestListRowsCopyTheirStatus(t *testing.T) {
 	w := window(t)
 	got := clipboard(t)
-	h := NewRoutines(newFakeCLI(t, listReplies).CLI, now, func(string) {}, func(string) {}, func(string) {})
+	h := NewRoutines(newFakeCLI(t, listReplies).CLI, w, now, func(string) {}, func(string) {})
 	h.now = noon
 	h.Load()
 	h.Update(statusFrom(t, "status-routines.json"))
@@ -45,20 +45,20 @@ func TestListRowsCopyTheirStatus(t *testing.T) {
 		it.Action()
 	}
 	copyMenu(rows[5].copies).Items[0].Action()
-	if strings.Join(*got, "|") != "Waiting for events|Opened Meet|exit 1: no token" {
+	if strings.Join(*got, "|") != "Waiting for events|Opened Meet|Not trusted (not trusted yet)" {
 		t.Fatalf("copied %q", *got)
 	}
 }
 
-func TestAHooksStatusIsCopyable(t *testing.T) {
-	h, _, _ := newHookFor(t, "open-meet", openMeetReplies)
+func TestARoutinesLastRunIsCopyable(t *testing.T) {
+	h, _, _ := newRoutineOnEvents(t, "open-meet", openMeetReplies)
 	got := clipboard(t)
 	for _, b := range all[*widget.Button](h.Content()) {
 		if b.Icon == theme.ContentCopyIcon() {
 			test.Tap(b)
 		}
 	}
-	if !slices.Contains(*got, "exit 1: calendar unreachable") || !slices.Contains(*got, "Opened Meet") {
+	if !slices.Contains(*got, "Opened Meet") {
 		t.Fatalf("copied %q", *got)
 	}
 }

@@ -36,7 +36,7 @@ func newCores(t *testing.T) *cores {
 	s := &Server{Ping: 20 * time.Millisecond}
 	c := &cores{server: s, serve: serve}
 	old := fakeserve.New()
-	old.Hello.Protocol = 3
+	old.Hello.Protocol = 2
 	remotes := map[string]config.Remote{"homelab": {Destination: "homelab"}, "nas": {Destination: "nas"}, "old": {Destination: "old"}}
 	s.Cores = keeper.New(config.Paths{State: t.TempDir()}, remotes, func(r config.Remote) session.Transport {
 		switch r.Destination {
@@ -105,15 +105,15 @@ func (c *cores) has(t *testing.T, path string, status int, texts ...string) {
 
 func TestPages(t *testing.T) {
 	c := newCores(t)
-	c.has(t, "/", 200, "homelab timesheet: 1 run to catch up", "nas Offline can't be reached: connection refused", "old Incompatible it runs Autonomator 6.1.0, on serve protocol 3")
+	c.has(t, "/", 200, "homelab timesheet: 1 run to catch up", "nas Offline can't be reached: connection refused", "old Incompatible it runs Autonomator 6.1.0, on serve protocol 2")
 	c.has(t, "/cores/homelab", 200, "Linux · Autonomator 6.1.0", "Needs attention", "catch up or dismiss from a desktop app",
-		"timesheet Prompt · Every hour success", "open-meet Program · On meeting.started")
-	c.has(t, "/cores/homelab/routines/timesheet", 200, "Prompt on homelab", "Runs Every hour",
+		"timesheet prompt · Every hour success", "open-meet program · When ...")
+	c.has(t, "/cores/homelab/routines/timesheet", 200, "prompt on homelab", "Runs Every hour",
 		"1 run to catch up, Tue 8 Dec 13:00", "success manual", "41 s")
 	if last := c.serve.Asked()[len(c.serve.Asked())-1]; last.Command != "runs" || !reflect.DeepEqual(last.Args, map[string]any{"routine": "timesheet", "limit": 20.0}) {
 		t.Fatalf("%+v", last)
 	}
-	c.has(t, "/cores/homelab/routines/open-meet", 200, "Program on homelab", "Runs On meeting.started")
+	c.has(t, "/cores/homelab/routines/open-meet", 200, "program on homelab", "Runs When ...")
 	c.has(t, "/cores/homelab/runs/timesheet/2026-12-08T090000.000000000", 200, "timesheet on homelab", "success", "manual", "Took 41 s", "Output Filed.")
 	if last := c.serve.Asked()[len(c.serve.Asked())-1]; last.Command != "runs show" || last.Args["id"] != "timesheet/2026-12-08T090000.000000000" {
 		t.Fatalf("%+v", last)
@@ -127,7 +127,7 @@ func TestPages(t *testing.T) {
 	c.has(t, "/cores/homelab/routines/nope", http.StatusNotFound, "No such routine.")
 	c.has(t, "/cores/pi/runs/x/1", http.StatusNotFound, "no such core")
 
-	c.serve.Send(wire.Message{Type: "status", Status: &wire.Status{Health: "error", Summary: "standup failed\nand more", Routines: []wire.RowStatus{}}})
+	c.serve.Send(wire.Message{Type: "status", Status: &wire.RunStatus{Health: "error", Summary: "standup failed\nand more", Routines: []wire.RunStatusEntry{}}})
 	c.until(t, func(l []Core) bool { return l[0].Health == "error" })
 	c.has(t, "/", 200, "homelab standup failed nas")
 	c.serve.Send(wire.Message{Type: "scheduler", SchedulerAlive: new(false)})
@@ -167,7 +167,7 @@ func TestChanges(t *testing.T) {
 	if event, _ := next(); event != "ping" {
 		t.Fatal(event)
 	}
-	c.serve.Send(wire.Message{Type: "status", Status: &wire.Status{Health: "ok", Routines: []wire.RowStatus{}}})
+	c.serve.Send(wire.Message{Type: "status", Status: &wire.RunStatus{Health: "ok", Routines: []wire.RunStatusEntry{}}})
 	pings := 0
 	for {
 		event, data := next()

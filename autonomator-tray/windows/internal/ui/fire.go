@@ -14,13 +14,13 @@ import (
 )
 
 type fire struct {
-	cli      cli.CLI
-	win      fyne.Window
-	async    Async
-	name     string
-	runnable func() *contract.HookView
-	now      func() time.Time
-	fired    func()
+	cli     cli.CLI
+	win     fyne.Window
+	async   Async
+	name    string
+	actions func() []contract.Action
+	now     func() time.Time
+	fired   func()
 
 	dialog *modal
 	fireB  *widget.Button
@@ -31,22 +31,15 @@ type fire struct {
 	err    string
 }
 
-func newFire(c cli.CLI, win fyne.Window, async Async, name string, runnable func() *contract.HookView, now func() time.Time, fired func()) *fire {
-	return &fire{cli: c, win: win, async: async, name: name, runnable: runnable, now: now, fired: fired}
-}
-
-func (f *fire) actions() []contract.Action {
-	if v := f.runnable(); v != nil {
-		return v.Actions
-	}
-	return nil
+func newFire(c cli.CLI, win fyne.Window, async Async, name string, actions func() []contract.Action, now func() time.Time, fired func()) *fire {
+	return &fire{cli: c, win: win, async: async, name: name, actions: actions, now: now, fired: fired}
 }
 
 func (f *fire) open() {
 	f.dryB = widget.NewButton("Dry Run", func() { f.run("fire-dry-run") })
-	f.fireB = widget.NewButton("Fire", func() { f.run("fire") })
+	f.fireB = widget.NewButton("Run", func() { f.run("fire") })
 	f.fireB.Importance = widget.HighImportance
-	f.dialog = showModal(f.win, "Fire "+f.name+" with a sample event",
+	f.dialog = showModal(f.win, "Run "+f.name+" with a sample event",
 		[]fyne.CanvasObject{widget.NewButton("Close", func() { f.dialog.hide() }), f.dryB, f.fireB},
 		func() { f.dialog = nil })
 	f.draw()
@@ -94,13 +87,9 @@ func (f *fire) view() fyne.CanvasObject {
 	editor.SetText(f.sample)
 	editor.SetMinRowsVisible(5)
 	editor.OnChanged = func(s string) { f.sample = s }
-	dryRun := "A dry run intercepts its writes, and needs no trust."
-	if v := f.runnable(); v != nil && v.Program != nil {
-		dryRun = "A program hook needs trusting even for a dry run."
-	}
 	objects := []fyne.CanvasObject{
 		secondary("One event as its stream would print it: an id, a type, and optionally at and data. It runs whatever its staleness and rate."),
-		editor, secondary(dryRun)}
+		editor}
 	if f.firing != "" {
 		what := "Running…"
 		if f.firing == "fire-dry-run" {
@@ -142,15 +131,3 @@ func fireResult(out contract.RunOutput, now time.Time) fyne.CanvasObject {
 func sampleEvent(on contract.On) string {
 	return "{\n  \"id\": \"sample-1\",\n  \"type\": \"" + cmp.Or(on.Type, "example") + "\",\n  \"data\": {}\n}"
 }
-
-func onPhrase(on contract.On) string {
-	switch {
-	case on.Type == "":
-		return "any event (from " + on.Stream + ")"
-	case on.Label == "":
-		return "a " + on.Type + " event (from " + on.Stream + ")"
-	}
-	return on.Label + " (from " + on.Stream + ")"
-}
-
-func onText(on contract.On) string { return "When " + onPhrase(on) }

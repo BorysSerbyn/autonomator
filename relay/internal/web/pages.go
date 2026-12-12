@@ -40,12 +40,12 @@ type Reason struct {
 
 type Row struct {
 	Name, Href string
-	Kind       string
+	Called     string
 	When       string
 	Health     string
 	Summary    string
 	NextRunAt  *time.Time
-	LastRun    *wire.LastRun
+	LastRun    *wire.RunStatusRun
 	Running    bool
 }
 
@@ -74,8 +74,8 @@ type page struct {
 	Sections []section
 	Row      Row
 	Facts    []fact
-	Runs     []wire.Run
-	Run      wire.RunDetail
+	Runs     []wire.RunSummary
+	Run      wire.RunRecord
 	Output   string
 	Update   string
 }
@@ -105,7 +105,7 @@ func view(c keeper.Core) Core {
 		v.Health, v.Summary, v.Running = st.Health, oneLine(st.Summary), st.Busy
 		for _, r := range st.Reasons {
 			v.Reasons = append(v.Reasons, reason(c.Name, r))
-			if r.Acknowledge || r.Gaps {
+			if r.Action == "show-notifications" || r.Gaps {
 				v.Hint = "Acknowledge, catch up or dismiss from a desktop app: the relay only shows."
 			}
 		}
@@ -133,73 +133,28 @@ func view(c keeper.Core) Core {
 	return v
 }
 
-func reason(core string, r wire.Reason) Reason {
-	v := Reason{Text: oneLine(r.Text), Health: "none"}
+func reason(core string, r wire.RunStatusReason) Reason {
+	v := Reason{Text: oneLine(r.Text), Health: cmp.Or(r.Health, "none")}
 	switch {
-	case r.Failed:
-		v.Health = "error"
-	case r.Acknowledge || r.Gaps:
-		v.Health = "attention"
-	}
-	switch {
-	case r.Run != "":
+	case r.Action == "show-run" && r.Run != "":
 		v.Href = "/cores/" + core + "/runs/" + r.Run
-	case r.Routine != "":
+	case r.Action == "show-run" && r.Routine != "":
 		v.Href = rowHref(core, r.Routine)
 	}
 	return v
 }
 
-func kind(k string) string {
-	if k == "program" {
-		return "Program"
-	}
-	return "Prompt"
-}
-
-func when(r wire.Routine) string {
-	if on := r.On; on != nil {
-		return "On " + cmp.Or(on.Label, on.Type, on.Stream+" events")
-	}
-	return cmp.Or(r.ScheduleText, "By hand")
-}
-
 func rows(c keeper.Core) []Row {
 	var list []Row
 	for _, r := range c.Routines {
-		list = append(list, Row{Name: r.Name, Kind: kind(r.Kind), When: when(r)})
-	}
-	var st wire.Status
-	if c.Status != nil {
-		st = *c.Status
-	}
-	list = merge(c.Name, list, st.Routines)
-	if c.State != session.Connected {
-		for i := range list {
-			list[i].Health, list[i].Summary, list[i].NextRunAt, list[i].Running = "stale", "Last known", nil, false
+		row := Row{Name: r.Name, Href: rowHref(c.Name, r.Name), Called: r.Called, When: r.When, Health: cmp.Or(r.Health, "none"),
+			Summary: cmp.Or(oneLine(r.Summary), healthWords[r.Health]), NextRunAt: r.NextRunAt, LastRun: r.LastRun, Running: r.Running}
+		if c.State != session.Connected {
+			row.Health, row.Summary, row.NextRunAt, row.Running = "stale", "Last known", nil, false
 		}
+		list = append(list, row)
 	}
 	return list
-}
-
-func merge(core string, rows []Row, statuses []wire.RowStatus) []Row {
-	for _, st := range statuses {
-		i := slices.IndexFunc(rows, func(r Row) bool { return r.Name == st.Name })
-		if i < 0 {
-			i, rows = len(rows), append(rows, Row{Name: st.Name, Kind: kind("")})
-		}
-		row := &rows[i]
-		row.Health, row.Summary, row.NextRunAt, row.LastRun, row.Running = st.Health, oneLine(st.Summary), st.NextRunAt, st.LastRun, st.Running
-		if !st.Enabled {
-			row.When = "Paused"
-		}
-	}
-	for i := range rows {
-		rows[i].Href = rowHref(core, rows[i].Name)
-		rows[i].Health = cmp.Or(rows[i].Health, "none")
-		rows[i].Summary = cmp.Or(rows[i].Summary, healthWords[rows[i].Health])
-	}
-	return rows
 }
 
 func facts(pairs ...string) []fact {
@@ -282,22 +237,12 @@ func took(from, to any) string {
 	}
 }
 
-func outcomeTint(outcome string) string {
-	switch outcome {
-	case "success":
-		return "green"
-	case "failed", "needs-reauth":
-		return "red"
-	case "running", "queued":
-		return "blue"
-	case "missed":
-		return "yellow"
-	}
-	return ""
-}
+var tints = map[string]string{"ok": "green", "attention": "yellow", "error": "red"}
+
+func tint(health string) string { return tints[health] }
 
 var templates = func() map[string]*template.Template {
-	funcs := template.FuncMap{"short": short, "ago": ago, "took": took, "outcomeTint": outcomeTint, "dotLabel": dotLabel,
+	funcs := template.FuncMap{"short": short, "ago": ago, "took": took, "tint": tint, "dotLabel": dotLabel,
 		"dot":   func(health string, running bool) dot { return dot{health, running} },
 		"asset": func(path string) string { return "/static/" + path + "?v=" + pwa.Version }}
 	m := map[string]*template.Template{}
@@ -339,7 +284,7 @@ func (s *Server) core(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	render(w, http.StatusOK, "core", page{Title: c.Name, Back: &link{"/", "Cores"}, Core: view(c),
-		Sections: []section{{"Routines and hooks", rows(c)}}})
+		Sections: []section{{"Routines", rows(c)}}})
 }
 
 const askTimeout = 20 * time.Second
@@ -378,7 +323,7 @@ func (s *Server) runs(w http.ResponseWriter, r *http.Request) {
 	row := list[i]
 	p := page{Title: row.Name, Back: &link{"/cores/" + c.Name, c.Name}, Core: view(c), Row: row,
 		Facts: facts("Runs", row.When, "Next run", long(row.NextRunAt))}
-	var got wire.Runs
+	var got wire.RunsPage
 	if _, err := s.ask(r, "runs", map[string]any{"routine": row.Name, "limit": 20}, &got); err != nil {
 		p.Error = err.Error()
 	}
@@ -388,7 +333,7 @@ func (s *Server) runs(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) run(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
-	var run wire.RunDetail
+	var run wire.RunRecord
 	if status, err := s.ask(r, "runs show", map[string]any{"id": r.PathValue("id")}, &run); err != nil {
 		render(w, status, "problem", page{Title: "No run", Error: err.Error(), Back: &link{"/cores/" + name, name}})
 		return

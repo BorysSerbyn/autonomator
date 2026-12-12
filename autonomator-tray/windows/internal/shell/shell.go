@@ -257,12 +257,11 @@ func (s *Shell) makeView(d nav.Destination) View {
 	case tray.SettingsWindow:
 		return ui.NewSettings(c, win, async, s.appName)
 	case tray.RoutinesWindow:
-		review := func(name string) { s.Push(tray.Window{Kind: tray.RoutineWindow, Name: name, Review: true}) }
-		return ui.NewRoutines(c, async, push(tray.RoutineWindow), review, push(tray.StreamWindow))
+		return ui.NewRoutines(c, win, async, push(tray.RoutineWindow), push(tray.StreamWindow))
 	case tray.RoutineWindow:
 		return ui.NewRoutine(c, win, async, d.Name, deleted, push(tray.StreamWindow))
 	case tray.NotificationsWindow:
-		return ui.NewNotifications(c, async, func(click contract.ClickOutput) { s.Push(tray.ClickWindow(click)) })
+		return ui.NewNotifications(c, async, func(click contract.ClickOutput) { s.Push(clicked(click)) })
 	case tray.StreamWindow:
 		return ui.NewStream(c, win, async, d.Name, deleted, push(tray.RoutineWindow))
 	case tray.TemplateUpdatesWindow:
@@ -360,4 +359,11 @@ func (t sidebarTheme) Size(n fyne.ThemeSizeName) float32 {
 		return 7
 	}
 	return t.Theme.Size(n)
+}
+
+func clicked(click contract.ClickOutput) tray.Window {
+	if a := tray.Target(click.RunStatusTarget); a.Kind == tray.ShowWindow {
+		return a.Window
+	}
+	return tray.Window{Kind: tray.RoutinesWindow}
 }

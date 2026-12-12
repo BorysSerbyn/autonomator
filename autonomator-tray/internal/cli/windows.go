@@ -38,33 +38,6 @@ func (c CLI) ResetSetting(key string) (contract.SettingState, error) {
 	return out, c.call(&out, "settings", "reset", key)
 }
 
-func (c CLI) SignIn(server string) error {
-	_, err := c.exec(0, []string{"auth", "login", server, "--browser"})
-	return err
-}
-
-func (c CLI) TrustCheck(routine string) (contract.HookView, error) {
-	var out contract.HookView
-	return out, c.call(&out, "routines", "trust", routine, "--check")
-}
-
-func ConfirmTitle(review contract.HookView) string {
-	if review.Trusted {
-		return "Turn On"
-	}
-	return "Trust and Turn On"
-}
-
-func (c CLI) ConnectClaudeCode() error {
-	var out map[string]any
-	return c.call(&out, "mcp", "connect")
-}
-
-func (c CLI) InstallStatusLine() error {
-	var out map[string]any
-	return c.call(&out, "usage", "statusline", "install")
-}
-
 func (c CLI) OpenApp(app string) error {
 	var out map[string]any
 	return c.call(&out, "apps", "open", app)

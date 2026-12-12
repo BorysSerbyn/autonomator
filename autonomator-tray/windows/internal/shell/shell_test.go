@@ -165,10 +165,10 @@ func TestTheSidebarChoosesASection(t *testing.T) {
 func TestTheSidebarSaysWhatWaits(t *testing.T) {
 	s, _, _ := newShell(t)
 	s.Show(tray.Window{Kind: tray.SettingsWindow})
-	s.Update(&contract.RunStatus{SetupLeft: []string{"backend"}, Waiting: []contract.RunStatusWaiting{{ID: "a"}, {ID: "b"}}})
+	s.Update(&contract.RunStatus{SetupLeft: []string{"backend"}, PendingAcknowledgements: 73, Waiting: []contract.RunStatusWaiting{{ID: "a"}, {ID: "b"}}})
 	s.UpdateStatus(&contract.UpdateStatus{UpdateAvailable: true})
 	got := texts(s.sidebar)
-	for _, want := range []string{"2", "1 to do", "New"} {
+	for _, want := range []string{"73", "1 to do", "New"} {
 		if !slices.Contains(got, want) {
 			t.Errorf("no %q in %q", want, got)
 		}
@@ -207,7 +207,7 @@ func TestTemplateUpdatesClosesBackToWhereTheWindowWas(t *testing.T) {
 func TestNotificationClicksOpenTheirScreens(t *testing.T) {
 	s, _, _ := newShell(t)
 	s.Show(tray.Window{Kind: tray.NotificationsWindow})
-	s.Push(tray.ClickWindow(contract.ClickOutput{Action: "show-run", Routine: "standup", Run: "standup/r1"}))
+	s.Push(clicked(contract.ClickOutput{RunStatusTarget: contract.RunStatusTarget{Action: "show-run", Routine: "standup", Run: "standup/r1"}}))
 	if _, ok := s.Shown().(*ui.Routine); !ok || s.State().Section() != tray.NotificationsWindow || backTitle(s.State()) != "Notifications" {
 		t.Fatalf("%T in %s, back to %q", s.Shown(), s.State().Section(), backTitle(s.State()))
 	}
@@ -219,11 +219,11 @@ func TestBackAfterTurningOnShowsTheListOn(t *testing.T) {
 	t.Cleanup(func() { ui.PendingTimeout = timeout })
 	dir := t.TempDir()
 	row := func(on bool) string {
-		action := `{"name": "turn-on", "command": ["routines", "trust", "digest", "--yes", "--resume"]}`
+		action := `{"name": "turn-on", "label": "Turn On", "command": ["routines", "trust", "digest", "--yes", "--resume"]}`
 		if on {
-			action = `{"name": "pause", "command": ["routines", "pause", "digest"]}`
+			action = `{"name": "pause", "label": "Pause", "command": ["routines", "pause", "digest"]}`
 		}
-		return fmt.Sprintf(`{"name": "digest", "actions": [{"name": "run", "command": ["start", "digest"]}, %s], "enabled": %t, "trusted": true, "scheduleText": "Daily"}`, action, on)
+		return fmt.Sprintf(`{"name": "digest", "actions": [{"name": "run", "label": "Run Now", "command": ["run", "digest", "--detach"]}, %s], "enabled": %t, "trusted": true, "when": "Daily"}`, action, on)
 	}
 	for name, body := range map[string]string{"off-list": "[" + row(false) + "]", "on-list": "[" + row(true) + "]",
 		"off-show": row(false), "on-show": row(true), "state": "off"} {

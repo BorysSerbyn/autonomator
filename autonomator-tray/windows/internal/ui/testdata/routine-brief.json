@@ -1,0 +1,150 @@
+{
+ "name": "brief",
+ "actions": [
+  {
+   "name": "review",
+   "label": "Review",
+   "command": [
+    "routines",
+    "trust",
+    "brief",
+    "--check"
+   ]
+  },
+  {
+   "name": "fire",
+   "label": "Run with an Event…",
+   "command": [
+    "run",
+    "brief"
+   ]
+  },
+  {
+   "name": "fire-dry-run",
+   "label": "Dry Run with an Event…",
+   "command": [
+    "run",
+    "brief",
+    "--dry-run"
+   ]
+  },
+  {
+   "name": "turn-on",
+   "label": "Trust and Turn On…",
+   "command": [
+    "routines",
+    "trust",
+    "brief",
+    "--yes",
+    "--resume"
+   ],
+   "review": true
+  },
+  {
+   "name": "logs",
+   "label": "Logs",
+   "command": [
+    "routines",
+    "logs",
+    "brief"
+   ]
+  },
+  {
+   "name": "report",
+   "label": "Report a Problem",
+   "command": [
+    "routines",
+    "report",
+    "brief"
+   ]
+  },
+  {
+   "name": "edit",
+   "label": "Edit…",
+   "command": [
+    "routines",
+    "update",
+    "brief"
+   ]
+  },
+  {
+   "name": "delete",
+   "label": "Delete…",
+   "command": [
+    "routines",
+    "delete",
+    "brief"
+   ],
+   "confirm": {
+    "title": "Delete brief?",
+    "text": "Its folder, settings, trust, secrets and memories are deleted; its run history and data folder are kept."
+   }
+  },
+  {
+   "name": "memories",
+   "label": "Memories",
+   "command": [
+    "memory",
+    "list",
+    "--routine",
+    "brief"
+   ]
+  }
+ ],
+ "path": "/home/me/.config/acme/routines/brief/routine.prompt",
+ "description": "Briefs me",
+ "on": {
+  "stream": "cal",
+  "type": "meeting.started",
+  "label": "A meeting starts"
+ },
+ "batch": true,
+ "enabled": false,
+ "staleness": "10m",
+ "timeout": "20m",
+ "rate": 60,
+ "trusted": false,
+ "untrusted": "not trusted yet: review what it can reach with `acme-auto routines trust brief`",
+ "builtinTools": [
+  "Bash"
+ ],
+ "source": "---\nautonomator.on: {stream: cal, type: meeting.started}\n---\nBrief me on {{event.data.title}}.\n",
+ "tools": [],
+ "effort": "",
+ "session": "",
+ "called": "prompt",
+ "when": "When A meeting starts (from cal)",
+ "rateText": "At most 60 runs an hour",
+ "stream": "cal",
+ "dependencies": [
+  {
+   "name": "cal",
+   "called": "stream",
+   "by": [
+    "it"
+   ],
+   "stream": {
+    "name": "cal",
+    "path": "/home/me/.config/acme/streams/cal/stream.yaml",
+    "mode": "poll",
+    "interval": "30s",
+    "program": {
+     "executable": "/home/me/.config/acme/streams/cal/watch",
+     "args": [],
+     "writes": false,
+     "secrets": [],
+     "writesText": "Doesn't write: it runs as it is in a dry run"
+    },
+    "enabled": true,
+    "trusted": false,
+    "untrusted": "not trusted yet",
+    "modeText": "Polls every 30s",
+    "state": "untrusted",
+    "health": "attention",
+    "summary": "Not trusted (not trusted yet)"
+   }
+  }
+ ],
+ "health": "none",
+ "summary": "Paused"
+}

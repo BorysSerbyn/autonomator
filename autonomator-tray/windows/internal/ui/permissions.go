@@ -2,6 +2,7 @@ package ui
 
 import (
 	"net/url"
+	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -12,8 +13,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
-
-var AppName = ""
 
 var PermissionPollEvery = 3 * time.Second
 
@@ -59,7 +58,7 @@ func (g *granter) grant(permission string) {
 			if err != nil {
 				g.errors[permission] = err.Error()
 			} else {
-				g.notes[permission] = cli.Instructions(r, AppName)
+				g.notes[permission] = r.Instructions
 				if r.State == "granted" {
 					delete(g.waiting, permission)
 					Focus()
@@ -78,9 +77,25 @@ func (g *granter) grant(permission string) {
 	})
 }
 
-func (g *granter) saw(list []contract.PermissionView) {
-	for _, p := range list {
-		if p.State == "granted" && g.waiting[p.Permission] {
+func permissions(rows []contract.DependencyRow, keep func(contract.PermissionView) bool) []contract.DependencyRow {
+	var out []contract.DependencyRow
+	for _, r := range rows {
+		if r.Permission != nil && keep(*r.Permission) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+func blocks(p contract.PermissionView) bool { return p.Blocks }
+
+func listed(p contract.PermissionView) bool { return p.Shown }
+
+func blocked(rows []contract.DependencyRow) bool { return len(permissions(rows, blocks)) > 0 }
+
+func (g *granter) saw(rows []contract.DependencyRow) {
+	for _, r := range rows {
+		if p := r.Permission; p != nil && p.State == "granted" && g.waiting[p.Permission] {
 			delete(g.waiting, p.Permission)
 			delete(g.notes, p.Permission)
 			Focus()
@@ -88,20 +103,21 @@ func (g *granter) saw(list []contract.PermissionView) {
 	}
 }
 
-func (g *granter) rows(list []contract.PermissionView) []fyne.CanvasObject {
+func (g *granter) rows(rows []contract.DependencyRow) []fyne.CanvasObject {
 	var out []fyne.CanvasObject
-	for _, p := range list {
+	for _, r := range rows {
+		p := *r.Permission
 		icon := widget.NewIcon(theme.NewSuccessThemedResource(theme.ConfirmIcon()))
-		if cli.Blocking(p) {
+		if p.Blocks {
 			icon = widget.NewIcon(theme.NewWarningThemedResource(theme.WarningIcon()))
 		}
-		about := cli.StateText(p)
-		if r := cli.Reason(p); r != "" {
-			about = r + " · " + about
+		about := p.StateText
+		if len(r.By) > 0 {
+			about = "for " + strings.Join(r.By, " and ") + " · " + about
 		}
-		name := widget.NewLabelWithStyle(p.Label, fyne.TextAlignLeading, fyne.TextStyle{Bold: cli.Blocking(p)})
+		name := widget.NewLabelWithStyle(p.Label, fyne.TextAlignLeading, fyne.TextStyle{Bold: p.Blocks})
 		var action fyne.CanvasObject = container.NewHBox()
-		if cli.Blocking(p) {
+		if p.Blocks {
 			if g.granting == p.Permission {
 				action = spinner()
 			} else {
@@ -115,7 +131,7 @@ func (g *granter) rows(list []contract.PermissionView) []fyne.CanvasObject {
 		}
 		row := container.NewVBox(container.NewBorder(nil, nil, container.NewCenter(icon), action,
 			container.NewVBox(name, padded(-10, 0, 0, 0, quiet(about)))))
-		if note := g.notes[p.Permission]; note != "" && cli.Blocking(p) {
+		if note := g.notes[p.Permission]; note != "" && p.Blocks {
 			row.Add(text(note))
 		}
 		if e := g.errors[p.Permission]; e != "" {
@@ -126,8 +142,8 @@ func (g *granter) rows(list []contract.PermissionView) []fyne.CanvasObject {
 	return out
 }
 
-func (g *granter) banner(name string, list []contract.PermissionView) fyne.CanvasObject {
-	blocking := cli.BlockingPermissions(list)
+func (g *granter) banner(name, wontRun string, rows []contract.DependencyRow) fyne.CanvasObject {
+	blocking := permissions(rows, blocks)
 	if len(blocking) == 0 {
 		return nil
 	}
@@ -135,22 +151,17 @@ func (g *granter) banner(name string, list []contract.PermissionView) fyne.Canva
 	if len(blocking) > 1 {
 		title = name + " needs permissions"
 	}
-	objects := []fyne.CanvasObject{cardTitle(title), padded(0, 0, rowInset-8, rowInset-8, secondary(cli.WontRunText(list)))}
+	objects := []fyne.CanvasObject{cardTitle(title), padded(0, 0, rowInset-8, rowInset-8, secondary(wontRun))}
 	return card(false, append(objects, g.rows(blocking)...)...)
 }
 
-func (g *granter) card(list []contract.PermissionView) fyne.CanvasObject {
-	var shown []contract.PermissionView
-	for _, p := range list {
-		if cli.Shown(p) {
-			shown = append(shown, p)
-		}
-	}
-	if len(shown) == 0 {
+func (g *granter) card(rows []contract.DependencyRow) fyne.CanvasObject {
+	list := permissions(rows, listed)
+	if len(list) == 0 {
 		return nil
 	}
 	objects := []fyne.CanvasObject{cardTitle("Permissions"), divider()}
-	objects = append(objects, g.rows(shown)...)
+	objects = append(objects, g.rows(list)...)
 	return card(false, append(objects, padded(0, 6, 0, 0, container.NewHBox()))...)
 }
 

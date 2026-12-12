@@ -1,0 +1,220 @@
+{
+ "name": "tell",
+ "actions": [
+  {
+   "name": "review",
+   "label": "Review",
+   "command": [
+    "routines",
+    "trust",
+    "tell",
+    "--check"
+   ]
+  },
+  {
+   "name": "fire",
+   "label": "Run with an Event…",
+   "command": [
+    "run",
+    "tell"
+   ]
+  },
+  {
+   "name": "fire-dry-run",
+   "label": "Dry Run with an Event…",
+   "command": [
+    "run",
+    "tell",
+    "--dry-run"
+   ]
+  },
+  {
+   "name": "pause",
+   "label": "Pause",
+   "command": [
+    "routines",
+    "pause",
+    "tell"
+   ]
+  },
+  {
+   "name": "logs",
+   "label": "Logs",
+   "command": [
+    "routines",
+    "logs",
+    "tell"
+   ]
+  },
+  {
+   "name": "report",
+   "label": "Report a Problem",
+   "command": [
+    "routines",
+    "report",
+    "tell"
+   ]
+  },
+  {
+   "name": "edit",
+   "label": "Edit…",
+   "command": [
+    "routines",
+    "update",
+    "tell"
+   ]
+  },
+  {
+   "name": "delete",
+   "label": "Delete…",
+   "command": [
+    "routines",
+    "delete",
+    "tell"
+   ],
+   "confirm": {
+    "title": "Delete tell?",
+    "text": "Its folder, settings, trust, secrets and memories are deleted; its run history and data folder are kept."
+   }
+  },
+  {
+   "name": "memories",
+   "label": "Memories",
+   "command": [
+    "memory",
+    "list",
+    "--routine",
+    "tell"
+   ]
+  }
+ ],
+ "path": "/home/me/.config/acme/routines/tell/routine.prompt",
+ "description": "Tells me",
+ "on": {
+  "stream": "home-key",
+  "type": "key.pressed"
+ },
+ "enabled": true,
+ "staleness": "10m",
+ "timeout": "20m",
+ "rate": 60,
+ "trusted": true,
+ "tools": [
+  "notify_me"
+ ],
+ "source": "---\nautonomator.on: {stream: home-key}\n---\nTell me.\n",
+ "builtinTools": [],
+ "effort": "",
+ "session": "",
+ "called": "prompt",
+ "problems": [
+  {
+   "text": "its stream home-key needs the Input Monitoring permission"
+  }
+ ],
+ "when": "When a key.pressed event (from home-key)",
+ "rateText": "At most 60 runs an hour",
+ "stream": "home-key",
+ "dependencies": [
+  {
+   "name": "notify",
+   "called": "plugin",
+   "by": [
+    "it"
+   ],
+   "plugin": {
+    "name": "notify"
+   }
+  },
+  {
+   "name": "input-monitoring",
+   "called": "permission",
+   "by": [
+    "its stream home-key"
+   ],
+   "permission": {
+    "permission": "input-monitoring",
+    "label": "Input Monitoring",
+    "state": "missing",
+    "where": "in System Settings > Privacy & Security > Input Monitoring",
+    "settingsUrl": "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent",
+    "blocks": true,
+    "shown": true,
+    "stateText": "Not allowed"
+   }
+  },
+  {
+   "name": "notifications",
+   "called": "permission",
+   "by": [
+    "its plugin notify"
+   ],
+   "permission": {
+    "permission": "notifications",
+    "label": "Notifications",
+    "state": "granted",
+    "where": "in System Settings > Notifications",
+    "settingsUrl": "x-apple.systempreferences:com.apple.Notifications-Settings.extension",
+    "blocks": false,
+    "shown": true,
+    "stateText": "Allowed"
+   }
+  },
+  {
+   "name": "full-disk-access",
+   "called": "permission",
+   "by": [
+    "its plugin files"
+   ],
+   "permission": {
+    "permission": "full-disk-access",
+    "label": "Full Disk Access",
+    "state": "unknown",
+    "blocks": false,
+    "shown": false,
+    "stateText": "Can't be checked"
+   }
+  },
+  {
+   "name": "camera",
+   "called": "permission",
+   "by": [
+    "its plugin snap"
+   ],
+   "permission": {
+    "permission": "camera",
+    "label": "Camera",
+    "state": "unsupported",
+    "blocks": false,
+    "shown": false,
+    "stateText": "Not on this computer"
+   }
+  },
+  {
+   "name": "home-key",
+   "called": "stream",
+   "by": [
+    "it"
+   ],
+   "stream": {
+    "name": "home-key",
+    "path": "/w/home-key/stream.yaml",
+    "mode": "live",
+    "program": {
+     "executable": "/w/home-key/watch",
+     "args": [],
+     "writes": false,
+     "secrets": [],
+     "writesText": "Doesn't write: it runs as it is in a dry run"
+    },
+    "enabled": true,
+    "trusted": true,
+    "modeText": "Runs live",
+    "state": "ok",
+    "health": "ok",
+    "summary": "Runs live"
+   }
+  }
+ ],
+ "wontRun": "It won't run until Input Monitoring is allowed."
+}

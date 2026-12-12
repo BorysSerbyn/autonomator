@@ -3,6 +3,7 @@ package tray
 import (
 	"fmt"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -19,31 +20,31 @@ const (
 		`"summary":"Running standup","routines":[]}`
 	lineError = `{"schemaVersion":3,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"error","busy":true,` +
 		`"setupLeft":["Choose the model backend"],"routines":[{"name":"standup","enabled":true,"health":"error","summary":"standup failed"}],` +
-		`"reasons":[{"routine":"standup","text":"standup needs a sign-in","detail":"tracker: token expired","run":"r-42","failed":true},` +
-		`{"text":"Finish Setup (1 to do)…","setup":true}]}`
+		`"reasons":[{"action":"show-run","routine":"standup","text":"standup needs a sign-in","detail":"tracker: token expired","run":"r-42","failed":true,"health":"error"},` +
+		`{"action":"show-setup","text":"Finish Setup (1 to do)…","health":"error"}]}`
 	lineNone = `{"schemaVersion":3,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"none","busy":false,` +
 		`"summary":"No routines enabled","routines":[]}`
 	lineHooks = `{"schemaVersion":3,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"error","busy":false,` +
 		`"routines":[{"name":"standup","enabled":true,"health":"ok","summary":"Next: tomorrow 09:20"},` +
 		`{"name":"brief","stream":"cal","enabled":false,"health":"none","summary":"Paused"},` +
 		`{"name":"open-meet","stream":"cal","enabled":true,"health":"error","summary":"open-meet can't run"}],` +
-		`"reasons":[{"routine":"open-meet","text":"open-meet can't run","detail":"it isn't trusted"},` +
-		`{"routine":"brief","text":"brief failed","run":"brief/r1","failed":true},` +
-		`{"stream":"cal","text":"cal is failing: no network (open-meet and brief listen to it)"},` +
-		`{"routine":"standup","text":"standup can't be scheduled","detail":"it isn't trusted"},` +
-		`{"text":"Needs acknowledgement","detail":"a\nb","acknowledge":true}],` +
-		`"waiting":[{"id":"n1","title":"a"},{"id":"n2","title":"b"}]}`
+		`"reasons":[{"action":"show-run","routine":"open-meet","text":"open-meet can't run","detail":"it isn't trusted","health":"error"},` +
+		`{"action":"show-run","routine":"brief","text":"brief failed","run":"brief/r1","failed":true,"health":"error"},` +
+		`{"action":"show-stream","stream":"cal","text":"cal is failing: no network (open-meet and brief listen to it)","health":"error"},` +
+		`{"action":"show-setup","text":"Turn on standup…","health":"attention"},` +
+		`{"action":"show-notifications","text":"Needs acknowledgement","detail":"a\nb","health":"attention"}],` +
+		`"pendingAcknowledgements":73,"waiting":[{"id":"n1","title":"a"},{"id":"n2","title":"b"}]}`
 	lineAttention = `{"schemaVersion":3,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"attention","busy":false,` +
-		`"routines":[],"reasons":[{"text":"Needs acknowledgement","detail":"a","acknowledge":true}],"waiting":[{"id":"n1","title":"a"}]}`
+		`"routines":[],"reasons":[{"action":"show-notifications","text":"Needs acknowledgement","detail":"a","health":"attention"}],"pendingAcknowledgements":1,"waiting":[{"id":"n1","title":"a"}]}`
 	lineGaps = `{"schemaVersion":3,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"attention","busy":false,` +
 		`"routines":[{"name":"timesheet","enabled":true,"health":"attention","summary":"3 runs to catch up","gaps":3}],` +
-		`"reasons":[{"routine":"timesheet","text":"timesheet: 3 runs to catch up, the oldest Mon 1 Dec 09:00","gaps":true},` +
-		`{"routine":"homelab:tell","remote":"homelab","text":"homelab: tell: 1 run to catch up","gaps":true}]}`
+		`"reasons":[{"action":"show-run","routine":"timesheet","text":"timesheet: 3 runs to catch up, the oldest Mon 1 Dec 09:00","gaps":true,"health":"attention"},` +
+		`{"action":"show-run","routine":"homelab:tell","remote":"homelab","text":"homelab: tell: 1 run to catch up","gaps":true,"health":"attention"}]}`
 	lineRemotes = `{"schemaVersion":3,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"error","busy":false,` +
-		`"routines":[],"reasons":[{"routine":"standup","text":"standup failed","run":"r1","failed":true},` +
-		`{"remote":"homelab","routine":"homelab:backup","text":"homelab: backup failed","run":"homelab:r2","failed":true},` +
-		`{"remote":"homelab","routine":"homelab:tell","text":"homelab: tell can't run"},` +
-		`{"remote":"nas","text":"nas can't be reached (since 2 minutes ago)"}],` +
+		`"routines":[],"reasons":[{"action":"show-run","routine":"standup","text":"standup failed","run":"r1","failed":true,"health":"error"},` +
+		`{"action":"show-run","remote":"homelab","routine":"homelab:backup","text":"homelab: backup failed","run":"homelab:r2","failed":true,"health":"error"},` +
+		`{"action":"show-run","remote":"homelab","routine":"homelab:tell","text":"homelab: tell can't run","health":"error"},` +
+		`{"action":"show-remotes","remote":"nas","text":"nas can't be reached (since 2 minutes ago)","health":"error"}],` +
 		`"remotes":[{"name":"homelab","state":"connected","since":"2026-11-17T08:00:00Z","schedulerAlive":true,"health":"error","rowsRevision":3,"notificationsRevision":1},` +
 		`{"name":"nas","state":"unreachable","since":"2026-11-17T08:03:00Z","schedulerAlive":false,"health":"error","rowsRevision":0,"notificationsRevision":0}]}`
 	lineNoHeartbeat = `{"schemaVersion":3,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":true,"routines":[]}`
@@ -125,17 +126,17 @@ func tail(routines ...MenuItem) []MenuItem {
 
 func TestTheMenu(t *testing.T) {
 	version := MenuItem{Text: "Acme Autonomator 2.1.0" + strings.Repeat("\u2007", 12)}
-	theirs := []contract.HookView{
-		{Name: "homelab:backup", Remote: "homelab", Health: "ok", Summary: "Next: 02:00"},
-		{Name: "nas:sync", Remote: "nas", RemoteState: "unreachable", Health: "none"},
-		{Name: "homelab:tell", Remote: "homelab", Health: "error", Summary: "tell can't run"},
+	theirs := []contract.RoutineView{
+		{RunStatusEntry: contract.RunStatusEntry{Name: "homelab:backup", Health: "ok", Summary: "Next: 02:00"}, Remote: "homelab"},
+		{RunStatusEntry: contract.RunStatusEntry{Name: "nas:sync", Health: "none"}, Remote: "nas", RemoteState: "unreachable"},
+		{RunStatusEntry: contract.RunStatusEntry{Name: "homelab:tell", Health: "error", Summary: "tell can't run"}, Remote: "homelab"},
 	}
 	for _, c := range []struct {
 		name   string
 		line   string
 		now    time.Time
 		want   []MenuItem
-		remote []contract.HookView
+		remote []contract.RoutineView
 	}{
 		{"ok: the summary, and each routine with its health and summary", lineOK, fresh, append([]MenuItem{
 			version, {Text: "All good"},
@@ -143,14 +144,14 @@ func TestTheMenu(t *testing.T) {
 			MenuItem{Text: "weekly_report — Next: tomorrow 09:20", Health: "ok", Action: review(RoutineWindow, "weekly_report")},
 			MenuItem{Text: "standup — Paused", Health: "none", Action: review(RoutineWindow, "standup")},
 		)...), nil},
-		{"hooks: among the routines; a reason about one opens its window, or its window on its run; one about a stream, the stream's window; Notifications (2)", lineHooks, fresh, append([]MenuItem{
+		{"reasons: each opens what its action says, dotted by its health; Notifications counts every pending acknowledgement", lineHooks, fresh, append([]MenuItem{
 			version,
-			{Text: "open-meet can't run", Action: review(RoutineWindow, "open-meet")},
+			{Text: "open-meet can't run", Health: "error", Action: window(RoutineWindow, "open-meet")},
 			{Text: "brief failed", Health: "error", Action: onRun(RoutineWindow, "brief", "brief/r1")},
-			{Text: "cal is failing: no network (open-meet and brief listen to it)", Action: window(StreamWindow, "cal")},
-			{Text: "standup can't be scheduled", Action: review(RoutineWindow, "standup")},
+			{Text: "cal is failing: no network (open-meet and brief listen to it)", Health: "error", Action: window(StreamWindow, "cal")},
+			{Text: "Turn on standup…", Health: "attention", Action: window(SetupWindow, "")},
 			{Text: "Needs acknowledgement", Health: "attention", Action: window(NotificationsWindow, "")},
-		}, waiting(2, tail(
+		}, waiting(73, tail(
 			MenuItem{Text: "standup — Next: tomorrow 09:20", Health: "ok", Action: review(RoutineWindow, "standup")},
 			MenuItem{Text: "brief — Paused", Health: "none", Action: review(RoutineWindow, "brief")},
 			MenuItem{Text: "open-meet — open-meet can't run", Health: "error", Action: review(RoutineWindow, "open-meet")},
@@ -159,8 +160,8 @@ func TestTheMenu(t *testing.T) {
 			version,
 			{Text: "standup failed", Health: "error", Action: onRun(RoutineWindow, "standup", "r1")},
 			{Text: "homelab: backup failed", Health: "error", Action: onRun(RoutineWindow, "homelab:backup", "homelab:r2")},
-			{Text: "homelab: tell can't run", Action: review(RoutineWindow, "homelab:tell")},
-			{Text: "nas can't be reached (since 2 minutes ago)", Action: window(SettingsWindow, "")},
+			{Text: "homelab: tell can't run", Health: "error", Action: window(RoutineWindow, "homelab:tell")},
+			{Text: "nas can't be reached (since 2 minutes ago)", Health: "error", Action: window(SettingsWindow, "")},
 		}, tail(MenuItem{Text: "No routines"})...), nil},
 		{"gaps: a yellow reason, opening its window on resolving them", lineGaps, fresh, append([]MenuItem{
 			version,
@@ -171,12 +172,12 @@ func TestTheMenu(t *testing.T) {
 		)...), nil},
 		{"remote rows: after mine, below a separator, named with their remote, opening theirs", lineHooks, fresh, append([]MenuItem{
 			version,
-			{Text: "open-meet can't run", Action: review(RoutineWindow, "open-meet")},
+			{Text: "open-meet can't run", Health: "error", Action: window(RoutineWindow, "open-meet")},
 			{Text: "brief failed", Health: "error", Action: onRun(RoutineWindow, "brief", "brief/r1")},
-			{Text: "cal is failing: no network (open-meet and brief listen to it)", Action: window(StreamWindow, "cal")},
-			{Text: "standup can't be scheduled", Action: review(RoutineWindow, "standup")},
+			{Text: "cal is failing: no network (open-meet and brief listen to it)", Health: "error", Action: window(StreamWindow, "cal")},
+			{Text: "Turn on standup…", Health: "attention", Action: window(SetupWindow, "")},
 			{Text: "Needs acknowledgement", Health: "attention", Action: window(NotificationsWindow, "")},
-		}, waiting(2, tail(
+		}, waiting(73, tail(
 			MenuItem{Text: "standup — Next: tomorrow 09:20", Health: "ok", Action: review(RoutineWindow, "standup")},
 			MenuItem{Text: "brief — Paused", Health: "none", Action: review(RoutineWindow, "brief")},
 			MenuItem{Text: "open-meet — open-meet can't run", Health: "error", Action: review(RoutineWindow, "open-meet")},
@@ -230,23 +231,27 @@ func onGaps(k WindowKind, name string) Action {
 func waiting(n int, tail []MenuItem) []MenuItem {
 	for i := range tail {
 		if tail[i].Text == "Notifications" {
-			tail[i].Text = "Notifications (" + string(rune('0'+n)) + ")"
+			tail[i].Text = "Notifications (" + strconv.Itoa(n) + ")"
 		}
 	}
 	return tail
 }
 
-func TestNotificationClicksOpenTheirWindows(t *testing.T) {
-	for click, want := range map[contract.ClickOutput]Window{
-		{Action: "show-run", Routine: "standup", Run: "standup/r1"}: {Kind: RoutineWindow, Name: "standup", Run: "standup/r1"},
-		{Action: "show-run", Routine: "timesheet", Gaps: true}:      {Kind: RoutineWindow, Name: "timesheet", Gaps: true},
-		{Action: "show-stream", Stream: "keys"}:                     {Kind: StreamWindow, Name: "keys"},
-		{Action: "show-setup"}:                                      {Kind: SetupWindow},
-		{Action: "show-updates"}:                                    {Kind: UpdatesWindow},
-		{Action: "show-run"}:                                        {Kind: RoutinesWindow},
+func TestATargetOpensWhatItsActionSays(t *testing.T) {
+	for target, want := range map[contract.RunStatusTarget]Action{
+		{Action: "show-run", Routine: "standup", Run: "standup/r1"}: onRun(RoutineWindow, "standup", "standup/r1"),
+		{Action: "show-run", Routine: "timesheet", Gaps: true}:      onGaps(RoutineWindow, "timesheet"),
+		{Action: "show-run", Run: "standup/r1"}:                     {Kind: ShowRun, Run: "standup/r1"},
+		{Action: "show-stream", Stream: "keys"}:                     window(StreamWindow, "keys"),
+		{Action: "show-setup"}:                                      window(SetupWindow, ""),
+		{Action: "show-updates"}:                                    window(UpdatesWindow, ""),
+		{Action: "show-notifications"}:                              window(NotificationsWindow, ""),
+		{Action: "show-remotes", Remote: "nas"}:                     window(SettingsWindow, ""),
+		{Action: "open-url", URL: "https://example.com/x"}:          {Kind: OpenLink, URL: "https://example.com/x"},
+		{Action: "show-app"}:                                        window(RoutinesWindow, ""),
 	} {
-		if got := ClickWindow(click); got != want {
-			t.Errorf("%+v: %+v, want %+v", click, got, want)
+		if got := Target(target); got != want {
+			t.Errorf("%+v: %+v, want %+v", target, got, want)
 		}
 	}
 }

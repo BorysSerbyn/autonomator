@@ -17,14 +17,14 @@ import (
 )
 
 type Core struct {
-	Name     string         `json:"name"`
-	State    string         `json:"state"`
-	Since    time.Time      `json:"since"`
-	LastSeen *time.Time     `json:"lastSeen,omitempty"`
-	Problem  string         `json:"problem,omitempty"`
-	Hello    *wire.Hello    `json:"hello,omitempty"`
-	Status   *wire.Status   `json:"status,omitempty"`
-	Routines []wire.Routine `json:"routines,omitempty"`
+	Name     string             `json:"name"`
+	State    string             `json:"state"`
+	Since    time.Time          `json:"since"`
+	LastSeen *time.Time         `json:"lastSeen,omitempty"`
+	Problem  string             `json:"problem,omitempty"`
+	Hello    *wire.Hello        `json:"hello,omitempty"`
+	Status   *wire.RunStatus    `json:"status,omitempty"`
+	Routines []wire.RoutineView `json:"routines,omitempty"`
 }
 
 type kept struct {
@@ -203,13 +203,13 @@ func (k *Keeper) refresh(ctx context.Context, kc *kept) {
 	if c == nil {
 		return
 	}
-	var status *wire.Status
-	var routines []wire.Routine
+	var status *wire.RunStatus
+	var routines []wire.RoutineView
 	var err error
 	if needStatus {
 		err = c.Do(ctx, "status", nil, &status)
 	}
-	err = errors.Join(err, c.Do(ctx, "routines list", map[string]any{"kind": "all"}, &routines))
+	err = errors.Join(err, c.Do(ctx, "routines list", nil, &routines))
 	if ctx.Err() != nil {
 		return
 	}

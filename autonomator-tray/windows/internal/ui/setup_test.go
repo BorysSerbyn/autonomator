@@ -19,21 +19,17 @@ func newSetupFor(t *testing.T, replies map[string]string) (*Setup, *fakeCLI, *[]
 
 func TestSetupStepsRenderFromSetupJSON(t *testing.T) {
 	s, f, _ := newSetupFor(t, map[string]string{
-		"setup --json":                          "@setup-claude-code.json",
-		"settings list --scope app --json":      "@settings.json",
-		"routines trust standup --check --json": "@trust.json",
-		"routines trust digest --check --json":  "@trust.json",
+		"setup --json":                     "@setup-claude-code.json",
+		"settings list --scope app --json": "@settings.json",
 	})
 	c := s.Content()
 	mustShow(t, c, "Setup", "4 steps to go.",
 		"Templates", "Routines installed: digest, standup",
-		"Model backend", "Runs with claude-code, but Claude Code isn't installed", "Which backend should run your routines?",
+		"Model backend", "0 of 2 done", "Runs with claude-code, but Claude Code isn't installed",
 		"Claude Code connection",
-		"Turn on routines", "0 of 2 on", "Turn on digest", "Turn on standup",
-		"Trust standup to run for real with what it can reach", "Servers", "Tools",
-		"Tinted tools write (they're intercepted in dry runs).")
+		"Turn on", "Turn on digest", "Turn on standup")
 	mustNotShow(t, c, "First, on its own: which of the templates' projects")
-	if n := len(buttons(c, "Trust and Turn On")); n != 2 {
+	if n := len(buttons(c, "Trust and Turn On…")); n != 2 {
 		t.Errorf("%d Turn On buttons", n)
 	}
 	if !slices.Contains(texts(c), "Done") {
@@ -143,7 +139,7 @@ func TestSignInsAndRoutinesToFix(t *testing.T) {
 		"settings list --scope app --json": "@settings.json",
 	})
 	c := s.Content()
-	mustShow(t, c, "Sign-ins", "1 of 3 signed in", "Routines to fix", "1 to fix",
+	mustShow(t, c, "What they need", "1 of 3 done", "Fix broken",
 		"First, set up chat", "chat needs an app of your own first.", "Open https://chat.example.com/apps and create an app.", "1.", "3.")
 	var link bool
 	for _, r := range all[*widget.RichText](c) {
@@ -156,7 +152,7 @@ func TestSignInsAndRoutinesToFix(t *testing.T) {
 	if !link {
 		t.Error("the web address isn't a link")
 	}
-	signIns := buttons(c, "Sign In…")
+	signIns := buttons(c, "Sign In")
 	if len(signIns) != 2 || signIns[0].Disabled() || !signIns[1].Disabled() {
 		t.Fatalf("Sign In buttons: %d, first off %v", len(signIns), len(signIns) > 0 && signIns[0].Disabled())
 	}
@@ -169,7 +165,7 @@ func TestSignInsAndRoutinesToFix(t *testing.T) {
 		}
 	}
 	test.Tap(done)
-	test.Tap(buttons(s.Content(), "Sign In…")[1])
+	test.Tap(buttons(s.Content(), "Sign In")[1])
 	f.mustHaveRun(t, "auth login chat --browser")
 
 	test.Tap(button(t, s.Content(), "Enter API Key…"))
@@ -183,14 +179,17 @@ func TestSignInsAndRoutinesToFix(t *testing.T) {
 func TestErrorsInTheCoresWords(t *testing.T) {
 	s, _, _ := newSetupFor(t, map[string]string{
 		"setup --json":                                 "@setup-claude-code.json",
+		"routines show standup --json":                 `{"name":"standup","actions":[{"name":"review","label":"Review","command":["routines","trust","standup","--check"]}]}`,
 		"routines trust standup --check --json":        "@trust.json",
-		"routines trust digest --check --json":         "!digest's servers can't be reached: notify doesn't answer",
 		"routines trust standup --yes --resume --json": "!standup can't be trusted: notify doesn't answer",
 		"mcp connect --json":                           "!Claude Code isn't installed",
 	})
-	mustShow(t, s.Content(), "Claude Code isn't installed", "digest's servers can't be reached: notify doesn't answer")
-	test.Tap(button(t, s.Content(), "Trust and Turn On"))
-	mustShow(t, s.Content(), "standup can't be trusted: notify doesn't answer")
+	mustShow(t, s.Content(), "Claude Code isn't installed")
+	test.Tap(buttons(s.Content(), "Trust and Turn On…")[1])
+	to := s.turnOns["turn-on:standup"]
+	mustShow(t, review(t, to), "Turn on standup")
+	test.Tap(button(t, review(t, to), "Trust and Turn On"))
+	mustShow(t, review(t, to), "standup can't be trusted: notify doesn't answer")
 
 	broken, _, _ := newSetupFor(t, map[string]string{"setup --json": "!config.yaml: line 3: not a setting"})
 	mustShow(t, broken.Content(), "Couldn't read setup", "config.yaml: line 3: not a setting")

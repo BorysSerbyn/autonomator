@@ -2,7 +2,6 @@ package ui
 
 import (
 	"fmt"
-	"math"
 	"time"
 )
 
@@ -22,9 +21,5 @@ func when(t, now time.Time) string {
 }
 
 func cost(usd float64) string { return fmt.Sprintf("$%.2f", usd) }
-
-func percent(p float64) string { return fmt.Sprintf("%.0f%%", math.Round(p)) }
-
-func number(f float64) string { return fmt.Sprintf("%g", f) }
 
 func itoa(n int) string { return fmt.Sprintf("%d", n) }

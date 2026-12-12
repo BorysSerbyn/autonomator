@@ -25,7 +25,6 @@ func TestTheArgumentsNameAWindow(t *testing.T) {
 		{[]string{"routine", "standup"}, tray.Window{Kind: tray.RoutineWindow, Name: "standup"}, true},
 		{[]string{"routine", "standup", "run", "r-42"}, tray.Window{Kind: tray.RoutineWindow, Name: "standup", Run: "r-42"}, true},
 		{[]string{"routine", "open-meet", "gaps"}, tray.Window{Kind: tray.RoutineWindow, Name: "open-meet", Gaps: true}, true},
-		{[]string{"stream", "cal", "gaps"}, tray.Window{}, false},
 		{[]string{"routine", "standup", "run"}, tray.Window{}, false},
 		{[]string{"hook", "open-meet"}, tray.Window{}, false},
 		{[]string{"template-updates"}, tray.Window{Kind: tray.TemplateUpdatesWindow}, true},
@@ -59,7 +58,7 @@ func TestAnOlderStartHandsItsScreenToTheWindow(t *testing.T) {
 func TestAReasonAboutAStreamOpensItsWindow(t *testing.T) {
 	line := `{"schemaVersion":3,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"error",` +
 		`"busy":false,"routines":[{"name":"home-joke","stream":"home-key","enabled":true,"health":"error"},{"name":"say-hi","stream":"home-key","enabled":true,"health":"error"}],` +
-		`"reasons":[{"stream":"home-key","text":"home-key is failing: can't listen (home-joke and say-hi listen to it)"}]}`
+		`"reasons":[{"action":"show-stream","stream":"home-key","health":"error","text":"home-key is failing: can't listen (home-joke and say-hi listen to it)"}]}`
 	s := cli.ParseStatus([]byte(line))
 	menu := tray.Menu("Acme", "1.0", s, time.Date(2026, 11, 17, 8, 5, 30, 0, time.UTC), false, tray.MenuItem{}, nil)
 	reason := menu[1]

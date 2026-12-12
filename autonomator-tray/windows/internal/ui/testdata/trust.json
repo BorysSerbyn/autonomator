@@ -1,19 +1,69 @@
 {
-  "name": "standup",
-  "actions": [{"name": "review", "command": ["routines", "trust", "standup", "--check"]}, {"name": "turn-on", "command": ["routines", "trust", "standup", "--yes", "--resume"]}],
-  "servers": [
-      "notify"
-    ],
-    "tools": [
-      "notify_me"
-    ],
-  "checkedTools": [
-    {
-      "name": "notify_me",
-      "server": "notify",
-      "readOnly": false
-    }
-  ],
-  "changes": [],
-  "trusted": false, "path": "", "builtinTools": [], "enabled": false, "timeout": "", "effort": "", "session": ""
+ "name": "standup",
+ "actions": [
+  {
+   "name": "review",
+   "label": "Review",
+   "command": [
+    "routines",
+    "trust",
+    "standup",
+    "--check"
+   ]
+  },
+  {
+   "name": "turn-on",
+   "label": "Trust and Turn On…",
+   "command": [
+    "routines",
+    "trust",
+    "standup",
+    "--yes",
+    "--resume"
+   ],
+   "review": true
+  },
+  {
+   "name": "memories",
+   "label": "Memories",
+   "command": [
+    "memory",
+    "list",
+    "--routine",
+    "standup"
+   ]
+  }
+ ],
+ "tools": [
+  "notify_me"
+ ],
+ "checkedTools": [
+  {
+   "name": "notify_me",
+   "server": "notify",
+   "readOnly": false
+  }
+ ],
+ "changes": [],
+ "trusted": false,
+ "path": "",
+ "builtinTools": [],
+ "enabled": false,
+ "timeout": "",
+ "effort": "",
+ "session": "",
+ "called": "prompt",
+ "when": "By hand",
+ "dependencies": [
+  {
+   "name": "notify",
+   "called": "plugin",
+   "by": [
+    "it"
+   ],
+   "plugin": {
+    "name": "notify"
+   }
+  }
+ ]
 }

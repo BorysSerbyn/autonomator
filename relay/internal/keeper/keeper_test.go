@@ -41,9 +41,9 @@ func TestCoresAreKept(t *testing.T) {
 	if c.Status.Health != "attention" || c.Status.Routines[0].Gaps != 1 || c.Routines[0].On == nil || c.Routines[0].On.Stream != "cal" || c.Hello.Version != "6.1.0" || c.LastSeen == nil {
 		t.Fatalf("%+v", c)
 	}
-	serve.Send(wire.Message{Type: "status", Status: &wire.Status{Health: "ok", Routines: []wire.RowStatus{{Name: "timesheet"}}}})
+	serve.Send(wire.Message{Type: "status", Status: &wire.RunStatus{Health: "ok", Routines: []wire.RunStatusEntry{{Name: "timesheet"}}}})
 	eventually(t, "the new status", func() bool { c, _ := k.Core("homelab"); return c.Status.Health == "ok" })
-	var runs wire.Runs
+	var runs wire.RunsPage
 	if err := k.Ask(ctx, "homelab", "runs", map[string]any{"routine": "timesheet"}, &runs); err != nil || runs.Runs[0].Outcome != "success" {
 		t.Fatalf("%+v %v", runs, err)
 	}

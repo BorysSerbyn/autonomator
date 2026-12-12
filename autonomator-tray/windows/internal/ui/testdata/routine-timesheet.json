@@ -1,9 +1,177 @@
-{"name": "timesheet", "actions": [{"name": "review", "command": ["routines", "trust", "timesheet", "--check"]}, {"name": "run", "command": ["start", "timesheet"]}, {"name": "dry-run", "command": ["run", "timesheet", "--dry-run"]}, {"name": "stop", "command": ["stop", "timesheet"]}, {"name": "pause", "command": ["routines", "pause", "timesheet"]}, {"name": "catch-up", "command": ["routines", "catch-up", "timesheet"]}, {"name": "dismiss", "command": ["routines", "dismiss", "timesheet"]}, {"name": "logs", "command": ["routines", "logs", "timesheet"]}, {"name": "report", "command": ["routines", "report", "timesheet"]}, {"name": "edit", "command": ["routines", "update", "timesheet"]}, {"name": "delete", "command": ["routines", "delete", "timesheet"]}],
- "path": "/home/me/.config/acme/routines/timesheet.prompt", "servers": ["chrono"], "tools": ["log_time"], "enabled": true,
- "scheduleText": "At 17:00, Monday through Friday", "builtinTools": [], "trusted": true, "health": "attention",
- "summary": "3 runs to catch up, the oldest Wed 18 Nov 17:00", "eachRun": "stands-alone", "catchUpWindow": "14d", "gaps": 3,
+{
+ "name": "timesheet",
+ "actions": [
+  {
+   "name": "review",
+   "label": "Review",
+   "command": [
+    "routines",
+    "trust",
+    "timesheet",
+    "--check"
+   ]
+  },
+  {
+   "name": "run",
+   "label": "Run Now",
+   "command": [
+    "run",
+    "timesheet",
+    "--detach"
+   ]
+  },
+  {
+   "name": "dry-run",
+   "label": "Dry Run",
+   "command": [
+    "run",
+    "timesheet",
+    "--detach",
+    "--dry-run"
+   ]
+  },
+  {
+   "name": "pause",
+   "label": "Pause",
+   "command": [
+    "routines",
+    "pause",
+    "timesheet"
+   ]
+  },
+  {
+   "name": "catch-up",
+   "label": "Catch Up",
+   "command": [
+    "routines",
+    "catch-up",
+    "timesheet"
+   ]
+  },
+  {
+   "name": "dismiss",
+   "label": "Dismiss",
+   "command": [
+    "routines",
+    "dismiss",
+    "timesheet"
+   ]
+  },
+  {
+   "name": "logs",
+   "label": "Logs",
+   "command": [
+    "routines",
+    "logs",
+    "timesheet"
+   ]
+  },
+  {
+   "name": "report",
+   "label": "Report a Problem",
+   "command": [
+    "routines",
+    "report",
+    "timesheet"
+   ]
+  },
+  {
+   "name": "edit",
+   "label": "Edit…",
+   "command": [
+    "routines",
+    "update",
+    "timesheet"
+   ]
+  },
+  {
+   "name": "delete",
+   "label": "Delete…",
+   "command": [
+    "routines",
+    "delete",
+    "timesheet"
+   ],
+   "confirm": {
+    "title": "Delete timesheet?",
+    "text": "Its folder, settings, trust, secrets and memories are deleted; its run history and data folder are kept."
+   }
+  },
+  {
+   "name": "memories",
+   "label": "Memories",
+   "command": [
+    "memory",
+    "list",
+    "--routine",
+    "timesheet"
+   ]
+  }
+ ],
+ "path": "/home/me/.config/acme/routines/timesheet/routine.prompt",
+ "tools": [
+  "log_time"
+ ],
+ "enabled": true,
+ "scheduleText": "At 17:00, Monday through Friday",
+ "builtinTools": [],
+ "trusted": true,
+ "health": "attention",
+ "summary": "3 runs to catch up, the oldest Wed 18 Nov 17:00",
+ "eachRun": "stands-alone",
+ "catchUpWindow": "14d",
+ "gaps": 3,
  "gapList": [
-  {"occurrence": "2026-11-18T17:00:00Z", "at": "2026-11-18T17:00:00Z", "outcome": "missed", "reason": "the computer was asleep", "run": "timesheet/2026-11-18T170000", "origin": "schedule"},
-  {"occurrence": "2026-11-19T17:00:00Z", "at": "2026-11-19T17:00:00Z", "outcome": "failed", "reason": "chrono: 502 Bad Gateway", "run": "timesheet/2026-11-19T170001", "origin": "schedule"},
-  {"occurrence": "2026-11-20T17:00:00Z", "at": "2026-11-20T17:00:00Z", "outcome": "needs-reauth", "reason": "chrono needs a sign-in", "run": "timesheet/2026-11-20T170001", "origin": "schedule"}],
- "lastRun": {"id": "timesheet/2026-11-21T092001", "origin": "schedule", "startedAt": "2026-11-21T09:20:01Z", "outcome": "success"}, "source": "---\n---\n", "timeout": "", "effort": "", "session": ""}
+  {
+   "occurrence": "2026-11-18T17:00:00Z",
+   "at": "2026-11-18T17:00:00Z",
+   "outcome": "missed",
+   "reason": "the computer was asleep",
+   "run": "timesheet/2026-11-18T170000",
+   "origin": "schedule"
+  },
+  {
+   "occurrence": "2026-11-19T17:00:00Z",
+   "at": "2026-11-19T17:00:00Z",
+   "outcome": "failed",
+   "reason": "chrono: 502 Bad Gateway",
+   "run": "timesheet/2026-11-19T170001",
+   "origin": "schedule"
+  },
+  {
+   "occurrence": "2026-11-20T17:00:00Z",
+   "at": "2026-11-20T17:00:00Z",
+   "outcome": "needs-reauth",
+   "reason": "chrono needs a sign-in",
+   "run": "timesheet/2026-11-20T170001",
+   "origin": "schedule"
+  }
+ ],
+ "lastRun": {
+  "id": "timesheet/2026-11-21T092001",
+  "origin": "schedule",
+  "startedAt": "2026-11-21T09:20:01Z",
+  "outcome": "success",
+  "health": "ok"
+ },
+ "source": "---\n---\n",
+ "timeout": "",
+ "effort": "",
+ "session": "",
+ "called": "prompt",
+ "when": "At 17:00, Monday through Friday",
+ "eachRunText": "Stands on its own (gaps within 14d)",
+ "dependencies": [
+  {
+   "name": "chrono",
+   "called": "plugin",
+   "by": [
+    "it"
+   ],
+   "plugin": {
+    "name": "chrono"
+   }
+  }
+ ],
+ "gapsText": "3 runs to catch up, the oldest Wed 18 Nov 17:00"
+}

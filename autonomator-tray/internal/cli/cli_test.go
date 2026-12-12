@@ -61,7 +61,7 @@ func TestCallsRunTheCommandsAutonomatorUIRuns(t *testing.T) {
 	c := fake(t, `echo "$*" >> '`+log+`'
 case "$*" in
   "update --check --json") echo '{"current":"1.0.0","latest":"v1.1.0","updateAvailable":true,"updated":false,"inProgress":false,"note":"It restarts."}' ;;
-  "notifications list --pending --json") echo '[{"id":"n1","at":"2026-11-17T08:00:00Z","kind":"failure","title":"standup failed","body":"why","routine":"standup","run":"r1","source":"system","waiting":false}]' ;;
+  "notifications list --pending --json") echo '[{"id":"n1","at":"2026-11-17T08:00:00Z","title":"standup failed","body":"why","routine":"standup","run":"r1","source":"system","waiting":false}]' ;;
   *) echo '{}' ;;
 esac`)
 	u, err := c.UpdateCheck()
@@ -70,7 +70,8 @@ esac`)
 	}
 	n, err := c.PendingNotifications()
 	at := time.Date(2026, 11, 17, 8, 0, 0, 0, time.UTC)
-	if err != nil || !reflect.DeepEqual(n, []contract.ListedNotification{{Notification: contract.Notification{ID: "n1", At: at, Kind: "failure", Title: "standup failed", Body: "why", Routine: "standup", Run: "r1"}, Source: "system"}}) {
+	if err != nil || !reflect.DeepEqual(n, []contract.ListedNotification{{Notification: contract.Notification{ID: "n1", At: at, Source: "system", Title: "standup failed", Body: "why",
+		RunStatusTarget: contract.RunStatusTarget{Routine: "standup", Run: "r1"}}}}) {
 		t.Fatalf("%+v %v", n, err)
 	}
 	_ = c.MarkDelivered([]string{"n1", "n2"})
@@ -112,7 +113,7 @@ esac`)
 	if err := c.Act(nil, actions, "report", "--title=Posts twice", "--description=-- it posted\ntwice"); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.SignInWith(actions); err != nil {
+	if err := c.Act(nil, actions, "sign-in"); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.Act(nil, actions, "delete"); err == nil {
@@ -131,13 +132,13 @@ esac`)
 
 func TestSigningInAndFiringHaveNoTimeLimit(t *testing.T) {
 	orig := Timeout
-	Timeout = 200 * time.Millisecond
+	Timeout = 50 * time.Millisecond
 	t.Cleanup(func() { Timeout = orig })
-	c := fake(t, `sleep 0.4; echo '{"program":{"exitCode":0,"output":"ok","dryRun":true}}'`+"\n")
-	if err := c.SignIn("tracker"); err != nil {
+	c := fake(t, `sleep 0.1; echo '{"program":{"exitCode":0,"output":"ok","dryRun":true}}'`+"\n")
+	if err := c.Act(nil, []contract.Action{{Name: "sign-in", Command: []string{"auth", "login", "tracker"}}}, "sign-in"); err != nil {
 		t.Fatalf("sign-in stopped: %v", err)
 	}
-	fire := []contract.Action{{Name: "fire-dry-run", Command: []string{"routines", "fire", "open-meet", "--dry-run"}}}
+	fire := []contract.Action{{Name: "fire-dry-run", Command: []string{"run", "open-meet", "--dry-run"}}}
 	var fired contract.RunOutput
 	if err := c.Await(&fired, fire, "fire-dry-run", "--event-json", `{"id":"1"}`); err != nil || fired.Program == nil || !fired.Program.DryRun {
 		t.Fatalf("firing stopped: %+v %v", fired, err)

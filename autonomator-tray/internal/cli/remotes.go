@@ -25,8 +25,8 @@ func RowsRevisions(s *contract.RunStatus) map[string]int {
 	return out
 }
 
-func (c CLI) Remotes() ([]contract.RemoteInfo, error) {
-	var out []contract.RemoteInfo
+func (c CLI) Remotes() ([]contract.RunStatusRemote, error) {
+	var out []contract.RunStatusRemote
 	return out, c.call(&out, "remotes", "list")
 }
 
