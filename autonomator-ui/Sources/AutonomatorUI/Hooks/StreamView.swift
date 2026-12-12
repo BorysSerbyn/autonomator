@@ -170,8 +170,8 @@ struct StreamView: View {
                     SettingsCard { access(detail) }
                     SettingsCard {
                         ProgramFile(
-                            title: "Stream file", description: detail.description, path: detail.path,
-                            source: detail.source,
+                            title: "Stream file", description: detail.description, path: detail.path ?? "",
+                            source: detail.source ?? "",
                             update: "\(AppInfo.command) streams update \(detail.name) --from <folder>/stream.yaml")
                     }
                 }
@@ -331,7 +331,8 @@ struct StreamView: View {
         }
         Divider().padding(.leading, SettingsMetrics.rowInset)
         ProgramRows(
-            program: model.review?.program ?? detail.program,
+            program: model.review?.program ?? detail.program
+                ?? .init(args: [], executable: "", secrets: [], writes: false),
             signIn: !detail.can("sign-in")
                 ? nil : SignInAction(working: model.signingIn, error: model.signInError) { [model] in model.signIn() },
             showsWrites: false)

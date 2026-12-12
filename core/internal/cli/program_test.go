@@ -39,15 +39,15 @@ func TestProgramCommands(t *testing.T) {
 	if added := cliJSON[RoutineChange](t, cfg, "routines", "create", "backup", "--from", desc); added.Kind != "program" || *added.Enabled {
 		t.Fatalf("%+v", added)
 	}
-	if llm := cliJSON[[]RoutineInfo](t, cfg, "routines", "list", "--kind", "llm"); len(llm) != 1 || llm[0].Name != "standup" {
+	if llm := cliJSON[[]engine.HookView](t, cfg, "routines", "list", "--kind", "llm"); len(llm) != 1 || llm[0].Name != "standup" {
 		t.Fatalf("routines list --kind llm: %+v", llm)
 	}
-	if show := cliJSON[RoutineDetail](t, cfg, "routines", "show", "backup"); show.Program == nil || show.Program.Secrets[0].Env != "API_TOKEN" || show.Trusted {
+	if show := cliJSON[engine.HookView](t, cfg, "routines", "show", "backup"); show.Program == nil || show.Program.Secrets[0].Env != "API_TOKEN" || show.Trusted {
 		t.Fatalf("%+v", show)
 	}
 	cliFails(t, cfg, "backup is a program", "settings", "set", "routines.backup.effort", "high")
 	cliFails(t, cfg, "not trusted", "run", "backup", "--dry-run")
-	if review := cliJSON[engine.TrustOutput](t, cfg, "routines", "trust", "backup", "--check"); review.Program == nil || review.Program.Checksum == "" {
+	if review := cliJSON[engine.HookView](t, cfg, "routines", "trust", "backup", "--check"); review.Program == nil || review.Program.Checksum == "" {
 		t.Fatalf("%+v", review)
 	}
 	cliSays(t, cfg, "Resumed backup", "routines", "trust", "backup", "--yes", "--resume")

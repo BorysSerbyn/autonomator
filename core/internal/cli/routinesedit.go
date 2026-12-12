@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/spf13/cobra"
 
@@ -35,20 +34,18 @@ func newRoutinesShowCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Args:        cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			d, err := remoteOr(cmd, a, args, func() (RoutineDetail, error) {
+			d, err := remoteOr(cmd, a, args, func() (engine.HookView, error) {
 				x, err := a.Find(args[0])
 				if err != nil {
-					return RoutineDetail{}, err
-				}
-				b, err := a.Backend()
-				if err != nil {
-					return RoutineDetail{}, err
+					return engine.HookView{}, err
 				}
 				status, err := a.RunStatus()
 				if err != nil {
 					fmt.Fprintf(cmd.ErrOrStderr(), "warning: can't read run status: %v\n", err)
 				}
-				return RoutineDetail{RoutineInfo: routineInfo(cmd, a, b, status, x, time.Now()), Source: x.Source(), GapList: gapList(cmd, a, x)}, nil
+				d := hookView(a, status, x)
+				d.Source, d.GapList = x.Source(), gapList(cmd, a, x)
+				return d, nil
 			})
 			if err != nil {
 				return err
@@ -76,7 +73,7 @@ func newRoutinesShowCmd() *cobra.Command {
 			return nil
 		}),
 	}
-	jsonFlag(cmd.Flags(), RoutineDetail{})
+	jsonFlag(cmd.Flags(), engine.HookView{})
 	return forwarded(cmd)
 }
 

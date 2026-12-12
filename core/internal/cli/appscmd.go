@@ -15,30 +15,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
-type ExternalAppInfo struct {
-	Name          string   `json:"name"`
-	Path          string   `json:"path" desc:"Path is its app.yaml in the app's folders."`
-	Description   string   `json:"description,omitempty"`
-	RunningScript string   `json:"runningScript" desc:"RunningScript, Start and Stop are the app's copies of the scripts that say whether it's running, open it and quit it."`
-	Start         string   `json:"start"`
-	Stop          string   `json:"stop"`
-	Running       bool     `json:"running" desc:"Running is what its running script says; false while it isn't trusted, as its scripts run only once it is, and while RunningError says it gave no answer."`
-	RunningError  string   `json:"runningError,omitempty" desc:"RunningError is why its running script gave no answer: it didn't finish in time, couldn't start, or exited with neither 0 (running) nor 1 (not running)."`
-	Trusted       bool     `json:"trusted"`
-	Untrusted     string   `json:"untrusted,omitempty"`
-	NeededBy      []string `json:"neededBy" desc:"NeededBy are the routines, hooks and streams that need it running; it can't be deleted while one does."`
-	HeldBy        []string `json:"heldBy,omitempty" desc:"HeldBy are the runs holding it closed now, by routine or hook: it isn't opened until they're done."`
-	ReopenFailed  string   `json:"reopenFailed,omitempty" desc:"ReopenFailed says it was running before its holds and couldn't be opened again after them, and why; the scheduler tries again every 5 minutes until it runs."`
-	ReopenFix     string   `json:"reopenFix,omitempty" desc:"ReopenFix is the command that fixes ReopenFailed."`
-}
-
 type ExternalAppOpenOutput struct {
 	App string `json:"app" desc:"App is the app now running: it was, or its start script opened it (else the command fails)."`
-}
-
-type ExternalAppDetail struct {
-	ExternalAppInfo
-	Source string `json:"source" desc:"Source is its app.yaml as written."`
 }
 
 type ExternalAppChange struct {
@@ -57,12 +35,6 @@ func newAppsCmd() *cobra.Command {
 	return cmd
 }
 
-func externalAppInfo(d apps.ExternalApp, v engine.ExternalAppView) ExternalAppInfo {
-	return ExternalAppInfo{Name: d.Name, Path: d.Path, Description: d.Description, RunningScript: d.Running, Start: d.Start, Stop: d.Stop,
-		Running: v.Running, RunningError: v.RunningError, Trusted: v.Trusted, Untrusted: v.Untrusted, NeededBy: v.NeededBy, HeldBy: v.HeldBy,
-		ReopenFailed: v.ReopenFailed, ReopenFix: v.ReopenFix}
-}
-
 func newAppsListCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "list",
@@ -75,9 +47,9 @@ func newAppsListCmd() *cobra.Command {
 				return err
 			}
 			warnBroken(cmd, broken)
-			rows := []ExternalAppInfo{}
-			for i, v := range a.ExternalAppViews(ds) {
-				rows = append(rows, externalAppInfo(ds[i], v))
+			rows := []engine.AppView{}
+			for _, d := range ds {
+				rows = append(rows, a.AppView(d.Name))
 			}
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), rows)
@@ -97,7 +69,7 @@ func newAppsListCmd() *cobra.Command {
 			return tw.Flush()
 		}),
 	}
-	jsonFlag(cmd.Flags(), []ExternalAppInfo{})
+	jsonFlag(cmd.Flags(), []engine.AppView{})
 	return cmd
 }
 
@@ -112,8 +84,9 @@ func newAppsShowCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			out := ExternalAppDetail{ExternalAppInfo: externalAppInfo(d, a.ExternalAppViews([]apps.ExternalApp{d})[0]), Source: d.Source}
-			text := fmt.Sprintf("%s (%s)\n  running   %s\n  trusted   %v\n  needed by %s\n", out.Name, out.Path, runningText(out.ExternalAppInfo),
+			out := a.AppView(d.Name)
+			out.Source = d.Source
+			text := fmt.Sprintf("%s (%s)\n  running   %s\n  trusted   %v\n  needed by %s\n", out.Name, out.Path, runningText(out),
 				out.Trusted, cmp.Or(strings.Join(out.NeededBy, ", "), "-"))
 			if len(out.HeldBy) > 0 {
 				text += "  held by   " + strings.Join(out.HeldBy, ", ") + "\n"
@@ -130,7 +103,7 @@ func newAppsShowCmd() *cobra.Command {
 			return emit(cmd, out, text+"\n"+strings.TrimRight(out.Source, "\n"))
 		}),
 	}
-	jsonFlag(cmd.Flags(), ExternalAppDetail{})
+	jsonFlag(cmd.Flags(), engine.AppView{})
 	return cmd
 }
 
@@ -163,7 +136,7 @@ func newAppsAddCmd(update bool) *cobra.Command {
 					name, d.Path, product.Command, name))
 			}
 			text := fmt.Sprintf("Updated the app %s (%s).", name, d.Path)
-			if v := a.ExternalAppViews([]apps.ExternalApp{d})[0]; !v.Trusted {
+			if v := a.AppView(d.Name); !v.Trusted {
 				text += " It isn't trusted: " + v.Untrusted
 			}
 			return emit(cmd, out, text)
@@ -206,7 +179,7 @@ func newAppsTrustCmd() *cobra.Command {
 				return err
 			}
 			if out.Trusted && !check {
-				return emit(cmd, out, out.App+" is already trusted as it is now.")
+				return emit(cmd, out, out.Name+" is already trusted as it is now.")
 			}
 			if !wantsJSON(cmd) {
 				describeExternalApp(cmd, out)
@@ -214,21 +187,21 @@ func newAppsTrustCmd() *cobra.Command {
 			if check {
 				return emit(cmd, out, "\nNothing trusted (--check only reviews).")
 			}
-			if err := confirmTrust(cmd, yes, "\nTrust "+out.App+"'s scripts to run?"); err != nil {
+			if err := confirmTrust(cmd, yes, "\nTrust "+out.Name+"'s scripts to run?"); err != nil {
 				return err
 			}
-			if err := a.TrustWith(map[string]trust.Approval{out.App: review.Approval}); err != nil {
+			if err := a.TrustWith(map[string]trust.Approval{out.Name: review.Approval}); err != nil {
 				return err
 			}
 			out.Trusted = true
-			return emit(cmd, out, "Trusted "+out.App+".")
+			return emit(cmd, out, "Trusted "+out.Name+".")
 		}),
 	}
 	cmd.Flags().BoolVar(&yes, "yes", false, "don't ask (after reviewing it)")
 	cmd.Flags().BoolVar(&check, "check", false, "only show what it runs and what changed; trust nothing")
 	cmd.MarkFlagsMutuallyExclusive("check", "yes")
 	cmd.Annotations = map[string]string{annReadOnlyWith: "check"}
-	jsonFlag(cmd.Flags(), engine.ExternalAppTrustOutput{})
+	jsonFlag(cmd.Flags(), engine.AppView{})
 	return cmd
 }
 
@@ -250,7 +223,7 @@ func newAppsOpenCmd() *cobra.Command {
 	return cmd
 }
 
-func runningText(d ExternalAppInfo) string {
+func runningText(d engine.AppView) string {
 	switch {
 	case !d.Trusted:
 		return "unknown until trusted"
@@ -260,14 +233,14 @@ func runningText(d ExternalAppInfo) string {
 	return fmt.Sprint(d.Running)
 }
 
-func describeExternalApp(cmd *cobra.Command, out engine.ExternalAppTrustOutput) {
+func describeExternalApp(cmd *cobra.Command, out engine.AppView) {
 	w := cmd.OutOrStdout()
-	fmt.Fprintf(w, "Trusting %s lets these run:\n", out.App)
+	fmt.Fprintf(w, "Trusting %s lets these run:\n", out.Name)
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	for _, s := range []struct {
 		what   string
-		script engine.ExternalAppScript
-	}{{"running", out.Running}, {"start", out.Start}, {"stop", out.Stop}} {
+		script *engine.ExternalAppScript
+	}{{"running", out.RunningScript}, {"start", out.Start}, {"stop", out.Stop}} {
 		fmt.Fprintf(tw, "  %s\t%s\n  sha-256\t%s\n", s.what, s.script.Path, s.script.Checksum)
 	}
 	_ = tw.Flush()

@@ -56,7 +56,7 @@ func TestAHookPicksFromItsStreamsEvents(t *testing.T) {
 	if len(rd.Problems) == 0 || !strings.Contains(rd.Problems[0].Text, "it listens for key.end, which its stream nav-keys doesn't print") {
 		t.Fatalf("problems %+v", rd.Problems)
 	}
-	review := a.hookStream("nav-keys")
+	review := a.StreamView("nav-keys")
 	if review.Trusted || !slices.Contains(review.Changes, "no longer declares key.end events (End key pressed)") ||
 		!slices.Contains(review.Changes, `calls key.home "Home pressed", not "Home key pressed"`) {
 		t.Fatalf("changes %v", review.Changes)

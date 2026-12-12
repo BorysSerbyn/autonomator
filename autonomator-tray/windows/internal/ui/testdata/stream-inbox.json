@@ -3,18 +3,18 @@
  "path": "/home/me/.config/acme/streams/inbox/stream.yaml",
  "description": "New mail",
  "mode": "live",
- "executable": "/home/me/.config/acme/streams/inbox/watch",
+ "program": {"executable": "/home/me/.config/acme/streams/inbox/watch",
  "checksum": "1234567890abcdef1234",
  "args": [
   "--all"
- ],
+ ], "writes": false,
  "secrets": [
   {
    "name": "mail-token",
    "env": "MAIL_TOKEN",
    "stored": false
   }
- ],
+ ]},
  "enabled": false,
  "trusted": false,
  "untrusted": "not trusted yet",

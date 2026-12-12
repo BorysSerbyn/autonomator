@@ -69,23 +69,23 @@ func names[T any](rows []T, name func(T) string) []string {
 func TestRemoteLists(t *testing.T) {
 	here, there, _ := remoteCore(t)
 	cfg := here.Layout.Config()
-	routineName := func(r RoutineInfo) string { return r.Name }
+	routineName := func(r engine.HookView) string { return r.Name }
 	keepRows(t, here, there, runstatus.RemoteUnreachable)
-	all := cliJSON[[]RoutineInfo](t, cfg, "routines", "list")
+	all := cliJSON[[]engine.HookView](t, cfg, "routines", "list")
 	if got := strings.Join(names(all, routineName), " "); got != "mine homelab:backup" || all[1].RemoteState != runstatus.RemoteUnreachable {
 		t.Fatalf("%+v", all)
 	}
-	if got := names(cliJSON[[]RoutineInfo](t, cfg, "routines", "list", "--local"), routineName); strings.Join(got, " ") != "mine" {
+	if got := names(cliJSON[[]engine.HookView](t, cfg, "routines", "list", "--local"), routineName); strings.Join(got, " ") != "mine" {
 		t.Fatalf("--local: %v", got)
 	}
 	cliFails(t, cfg, `no remote "nas"`, "routines", "list", "--remote", "nas")
 	if out, _ := cli(t, cfg, "routines", "list"); !strings.Contains(out, "homelab:backup (last seen)") {
 		t.Fatalf("%s", out)
 	}
-	if hs := cliJSON[[]HookInfo](t, cfg, "hooks", "list"); len(hs) != 1 || hs[0].Name != "homelab:open-meet" || hs[0].On.Stream != "homelab:cal" {
+	if hs := cliJSON[[]engine.HookView](t, cfg, "hooks", "list"); len(hs) != 1 || hs[0].Name != "homelab:open-meet" || hs[0].On.Stream != "homelab:cal" {
 		t.Fatalf("%+v", hs)
 	}
-	if ws := cliJSON[[]StreamInfo](t, cfg, "streams", "list", "--remote", "homelab"); len(ws) != 1 || strings.Join(ws[0].Hooks, ",") != "homelab:open-meet" {
+	if ws := cliJSON[[]engine.StreamView](t, cfg, "streams", "list", "--remote", "homelab"); len(ws) != 1 || strings.Join(ws[0].Hooks, ",") != "homelab:open-meet" {
 		t.Fatalf("%+v", ws)
 	}
 	running := func(c *engine.RemoteCache) {
@@ -93,7 +93,7 @@ func TestRemoteLists(t *testing.T) {
 	}
 	for state, want := range map[runstatus.RemoteState]bool{runstatus.RemoteConnected: true, runstatus.RemoteUnreachable: false} {
 		keepRows(t, here, there, state, running)
-		if r := cliJSON[[]RoutineInfo](t, cfg, "routines", "list", "--remote", "homelab"); r[0].Running != want {
+		if r := cliJSON[[]engine.HookView](t, cfg, "routines", "list", "--remote", "homelab"); r[0].Running != want {
 			t.Errorf("%s: running %v", state, r[0].Running)
 		}
 	}
@@ -117,13 +117,13 @@ func TestRowActions(t *testing.T) {
 	cliJSON[HookChange](t, cfg, "hooks", "add", "press", "--from", program)
 	rows := func() map[string]string {
 		out := map[string]string{}
-		for _, r := range cliJSON[[]RoutineInfo](t, cfg, "routines", "list") {
+		for _, r := range cliJSON[[]engine.HookView](t, cfg, "routines", "list") {
 			out[r.Name] = strings.Join(r.Actions, ",")
 		}
-		for _, h := range cliJSON[[]HookInfo](t, cfg, "hooks", "list") {
+		for _, h := range cliJSON[[]engine.HookView](t, cfg, "hooks", "list") {
 			out[h.Name] = strings.Join(h.Actions, ",")
 		}
-		for _, w := range cliJSON[[]StreamInfo](t, cfg, "streams", "list") {
+		for _, w := range cliJSON[[]engine.StreamView](t, cfg, "streams", "list") {
 			out["stream "+w.Name] = strings.Join(w.Actions, ",")
 		}
 		return out
@@ -154,7 +154,7 @@ func TestRowActions(t *testing.T) {
 		"stream keys":        "turn-on,delete",
 		"stream homelab:cal": "",
 	})
-	if theirs := cliJSON[[]RoutineInfo](t, cfg, "routines", "list", "--remote", "homelab")[0]; theirs.Health != runstatus.HealthError || theirs.Summary != "backup failed" {
+	if theirs := cliJSON[[]engine.HookView](t, cfg, "routines", "list", "--remote", "homelab")[0]; theirs.Health != runstatus.HealthError || theirs.Summary != "backup failed" {
 		t.Fatalf("not from the remote's status: %+v", theirs)
 	}
 	cliJSON[RoutineChange](t, thereCfg, "routines", "pause", "raw")
@@ -167,13 +167,13 @@ func TestRowActions(t *testing.T) {
 func TestRemoteActions(t *testing.T) {
 	here, there, slow := remoteCore(t)
 	cfg := here.Layout.Config()
-	if d := cliJSON[RoutineDetail](t, cfg, "routines", "show", "homelab:backup"); d.Remote != "homelab" || d.Program == nil || d.Path != "" {
-		t.Fatalf("%+v", d.RoutineInfo)
+	if d := cliJSON[engine.HookView](t, cfg, "routines", "show", "homelab:backup"); d.Remote != "homelab" || d.Program == nil || d.Path != "" {
+		t.Fatalf("%+v", d)
 	}
 	if ch := cliJSON[RoutineChange](t, cfg, "routines", "pause", "homelab:backup"); ch.Routine != "homelab:backup" || *ch.Enabled {
 		t.Fatalf("%+v", ch)
 	}
-	if d := cliJSON[RoutineDetail](t, there.Layout.Config(), "routines", "show", "backup"); d.Enabled {
+	if d := cliJSON[engine.HookView](t, there.Layout.Config(), "routines", "show", "backup"); d.Enabled {
 		t.Fatal("not paused on the remote")
 	}
 	cliFails(t, cfg, "homelab:backup isn't running", "stop", "homelab:backup")

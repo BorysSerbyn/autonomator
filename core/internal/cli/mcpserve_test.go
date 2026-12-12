@@ -188,7 +188,7 @@ func TestServeEndToEnd(t *testing.T) {
 	if res := call("routines_create", map[string]any{"routine": "x", "from": "/etc/hosts"}); !res.IsError {
 		t.Fatal("an unknown argument was taken")
 	}
-	var rows []RoutineInfo
+	var rows []engine.HookView
 	if err := json.Unmarshal([]byte(call("routines_list", nil).Content[0].(*sdk.TextContent).Text), &rows); err != nil || len(rows) != 1 || rows[0].Name != "hello" || rows[0].Enabled {
 		t.Fatalf("created routine should be listed, disabled: %+v %v", rows, err)
 	}

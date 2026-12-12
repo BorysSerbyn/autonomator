@@ -73,9 +73,9 @@
   "name": "home-key",
   "path": "/w/home-key/stream.yaml",
   "mode": "live",
-  "executable": "/w/home-key/watch",
-  "args": [],
-  "secrets": [],
+  "program": {"executable": "/w/home-key/watch",
+  "args": [], "writes": false,
+  "secrets": []},
   "enabled": true,
   "trusted": true,
   "hooks": [

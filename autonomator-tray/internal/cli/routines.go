@@ -25,7 +25,7 @@ type RoutineInfo struct {
 	LastRun      *LastRun         `json:"lastRun,omitempty"`
 	Program      *ProgramInfo     `json:"program,omitempty"`
 	Description  string           `json:"description,omitempty"`
-	Permissions  []PermissionNeed `json:"permissions,omitempty"`
+	Permissions  []PermissionView `json:"permissions,omitempty"`
 	Remote       string           `json:"remote,omitempty"`
 	RemoteState  string           `json:"remoteState,omitempty"`
 	Health       string           `json:"health,omitempty"`

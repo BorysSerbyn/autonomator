@@ -336,7 +336,7 @@ func (w *Stream) access() []fyne.CanvasObject {
 	if !d.Trusted {
 		state = tag("Not trusted", theme.ColorNameWarning)
 	}
-	program := d.Program()
+	program := d.Program
 	var changes []string
 	if w.review != nil {
 		program, changes = w.review.Program, w.review.Changes

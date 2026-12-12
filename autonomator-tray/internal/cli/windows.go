@@ -47,7 +47,7 @@ func (c CLI) SignIn(server string, kind ...string) error {
 	return err
 }
 
-type SignInNeed struct {
+type SignInView struct {
 	Name string `json:"name"`
 	Kind string `json:"kind"`
 }
@@ -156,24 +156,25 @@ type Setting struct {
 }
 
 type TrustOutput struct {
-	Routine     string           `json:"routine"`
-	Surface     Surface          `json:"surface"`
-	Program     *ProgramInfo     `json:"program,omitempty"`
-	Changes     []string         `json:"changes"`
-	Trusted     bool             `json:"trusted"`
-	Tools       []CheckedTool    `json:"tools,omitempty"`
-	ToolsError  string           `json:"toolsError,omitempty"`
-	Hook        bool             `json:"hook,omitempty"`
-	Trigger     *Trigger         `json:"trigger,omitempty"`
-	Stream      *StreamTrust     `json:"stream,omitempty"`
-	Also        []string         `json:"also,omitempty"`
-	AlsoApps    []AppTrust       `json:"alsoApps,omitempty"`
-	Warnings    []string         `json:"warnings,omitempty"`
-	SignIns     []SignInNeed     `json:"signIns,omitempty"`
-	Permissions []PermissionNeed `json:"permissions,omitempty"`
+	Name         string           `json:"name"`
+	Servers      []string         `json:"servers"`
+	Tools        []string         `json:"tools"`
+	BuiltinTools []string         `json:"builtinTools,omitempty"`
+	Folder       string           `json:"folder,omitempty"`
+	Program      *ProgramInfo     `json:"program,omitempty"`
+	Changes      []string         `json:"changes,omitempty"`
+	Trusted      bool             `json:"trusted"`
+	CheckedTools []CheckedTool    `json:"checkedTools,omitempty"`
+	ToolsError   string           `json:"toolsError,omitempty"`
+	Stream       *StreamTrust     `json:"stream,omitempty"`
+	Also         []string         `json:"also,omitempty"`
+	AlsoApps     []AppTrust       `json:"alsoApps,omitempty"`
+	Warnings     []string         `json:"warnings,omitempty"`
+	SignIns      []SignInView     `json:"signIns,omitempty"`
+	Permissions  []PermissionView `json:"permissions,omitempty"`
 }
 
-type PermissionNeed struct {
+type PermissionView struct {
 	Permission  string   `json:"permission"`
 	Label       string   `json:"label"`
 	State       string   `json:"state"`
@@ -188,11 +189,11 @@ type Source struct {
 }
 
 type AppTrust struct {
-	App     string    `json:"app"`
-	Running AppScript `json:"running"`
-	Start   AppScript `json:"start"`
-	Stop    AppScript `json:"stop"`
-	Changes []string  `json:"changes"`
+	Name          string    `json:"name"`
+	RunningScript AppScript `json:"runningScript"`
+	Start         AppScript `json:"start"`
+	Stop          AppScript `json:"stop"`
+	Changes       []string  `json:"changes,omitempty"`
 }
 
 type AppScript struct {
@@ -223,12 +224,6 @@ func (t TrustOutput) ConfirmTitle() string {
 	return "Turn On"
 }
 
-type Trigger struct {
-	Stream string `json:"stream"`
-	Type   string `json:"type,omitempty"`
-	Batch  bool   `json:"batch,omitempty"`
-}
-
 type StreamTrust struct {
 	Name        string        `json:"name"`
 	Trusted     bool          `json:"trusted"`
@@ -239,13 +234,6 @@ type StreamTrust struct {
 	Program     *ProgramInfo  `json:"program,omitempty"`
 	Events      []StreamEvent `json:"events,omitempty"`
 	Changes     []string      `json:"changes,omitempty"`
-}
-
-type Surface struct {
-	Servers      []string `json:"servers"`
-	Tools        []string `json:"tools"`
-	BuiltinTools []string `json:"builtinTools,omitempty"`
-	Folder       string   `json:"folder,omitempty"`
 }
 
 type CheckedTool struct {

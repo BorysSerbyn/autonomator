@@ -2,15 +2,13 @@ package engine
 
 import (
 	"context"
-	"fmt"
+	"iter"
 	"os"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/former"
-	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 )
 
 type Dependency interface {
@@ -24,98 +22,95 @@ type Resolvable interface {
 }
 
 type Dependent interface {
-	Name() string
+	Declarer() DependentView
 	Dependencies(a *App) Dependencies
 }
 
-type Dependencies []struct {
+type DependentView = problem.DependentView
+
+type row = struct {
 	Dependency
 	Off bool
 }
 
-func (ds *Dependencies) Add(d Dependency, off bool) {
-	*ds = append(*ds, struct {
-		Dependency
-		Off bool
-	}{d, off})
-}
+type Dependencies []row
 
-type nested interface {
-	Dependency
-	Dependent
-	view() DependentView
-}
+func (ds *Dependencies) Add(d Dependency, off bool) { *ds = append(*ds, row{d, off}) }
 
-type DependentView struct {
-	Kind string `json:"kind" jsonschema:"enum=plugin,enum=program,enum=hook,enum=stream"`
-	Name string `json:"name"`
-}
-
-func (v *DependentView) UnmarshalJSON(b []byte) error {
-	type plain DependentView
-	return former.Unmarshal(b, (*plain)(v))
-}
-
-func cantBeOff(what string) *problem.Problem {
-	return &problem.Problem{Text: "needs " + what + " turned off, which isn't supported"}
+func cantBeOff(predicate string) *problem.Problem {
+	return &problem.Problem{Text: predicate + " turned off, which isn't supported"}
 }
 
 type node struct {
-	Dependency
-	Off     bool
-	by      []DependentView
-	problem *problem.Problem
+	row
+	by, open []DependentView
 }
 
-func identity(d Dependency) string { return fmt.Sprintf("%T %s", d, d.Name()) }
-
-func (ds Dependencies) walk(a *App, checked bool) []node {
+func (ds Dependencies) walk(a *App) []node {
 	var out []node
-	at := map[string]int{}
-	var visit func(ds Dependencies, by DependentView)
-	visit = func(ds Dependencies, by DependentView) {
+	at := map[row]int{}
+	var visit func(ds Dependencies, by DependentView, behind bool)
+	visit = func(ds Dependencies, by DependentView, behind bool) {
 		for _, d := range ds {
-			n, isNested := d.Dependency.(nested)
-			who := by
-			if isNested {
-				who = n.view()
+			sub, isDependent := d.Dependency.(Dependent)
+			v := by
+			if isDependent {
+				v = sub.Declarer()
 			}
-			key := fmt.Sprint(identity(d.Dependency), d.Off)
-			i, seen := at[key]
+			i, seen := at[d]
 			if !seen {
-				i, at[key] = len(out), len(out)
-				out = append(out, node{Dependency: d.Dependency, Off: d.Off})
-				if checked {
-					out[i].problem = d.Unmet(a, d.Off)
-				}
+				i, at[d] = len(out), len(out)
+				out = append(out, node{row: d})
 			}
-			if !slices.Contains(out[i].by, who) {
-				out[i].by = append(out[i].by, who)
+			if !slices.Contains(out[i].by, v) {
+				out[i].by = append(out[i].by, v)
 			}
-			if isNested && !seen && out[i].problem == nil {
-				visit(n.Dependencies(a), who)
+			if !behind && !slices.Contains(out[i].open, v) {
+				out[i].open = append(out[i].open, v)
+			}
+			if isDependent && !seen {
+				visit(sub.Dependencies(a), v, behind || d.Unmet(a, d.Off) != nil)
 			}
 		}
 	}
-	visit(ds, DependentView{})
+	visit(ds, DependentView{}, false)
 	return out
 }
 
-func (ds Dependencies) Unmet(a *App) []problem.Problem {
+func reachedOf[T Dependency](ns []node) iter.Seq2[T, node] {
+	return func(yield func(T, node) bool) {
+		for _, n := range ns {
+			if d, ok := n.Dependency.(T); ok && !yield(d, n) {
+				return
+			}
+		}
+	}
+}
+
+func (ds Dependencies) Unmet(a *App) []problem.Problem { return unmetIn(a, ds.walk(a)) }
+
+func unmetIn(a *App, ns []node) []problem.Problem {
 	var out []problem.Problem
-	for _, r := range ds.walk(a, true) {
-		if r.problem != nil {
-			out = append(out, r.spoken(*r.problem))
+	for _, n := range ns {
+		if p := n.Unmet(a, n.Off); p != nil && len(n.open) > 0 {
+			out = append(out, spoken(*p, n.open))
 		}
 	}
 	return out
 }
 
-func (r node) spoken(p problem.Problem) problem.Problem {
-	p.Text = spokenBy(r.by, p.Text)
-	if len(r.by) == 1 && r.by[0].Kind == programs.KindStream {
-		p.Stream = r.by[0].Name
+func untrustedIn(a *App, ns []node) []string {
+	var out []string
+	for _, n := range ns {
+		if p := n.Unmet(a, n.Off); p != nil && p.Untrusted != "" {
+			out = append(out, p.Untrusted)
+		}
 	}
+	return out
+}
+
+func spoken(p problem.Problem, by []DependentView) problem.Problem {
+	p.Text, p.By = spokenBy(by, p.Text), by
 	return p
 }
 
@@ -133,13 +128,13 @@ func spokenBy(by []DependentView, predicate string) string {
 	return strings.Join(who, " and ") + " " + predicate
 }
 
-func (ds Dependencies) conflict(a *App) *problem.Problem {
-	off := map[string]bool{}
-	for _, r := range ds.walk(a, false) {
-		if was, ok := off[identity(r.Dependency)]; ok && was != r.Off {
-			return &problem.Problem{Text: "it both needs and holds " + r.Name() + ": an app it holds closed can't be running for it"}
+func conflictIn(ns []node) *problem.Problem {
+	for _, n := range ns {
+		i := slices.IndexFunc(ns, func(o node) bool { return o.row == row{n.Dependency, true} })
+		if !n.Off && i >= 0 {
+			return &problem.Problem{Text: spokenBy(n.by, "needs "+n.Name()) + " and " + spokenBy(ns[i].by, "holds it closed") +
+				": an app can't be both running and closed for one run"}
 		}
-		off[identity(r.Dependency)] = r.Off
 	}
 	return nil
 }
@@ -166,19 +161,19 @@ type waitError struct{ reason string }
 func (e waitError) Error() string { return e.reason }
 
 func (ds Dependencies) meet(ctx context.Context, a *App, c claim) ([]turnStep, error) {
-	if p := ds.conflict(a); p != nil {
+	ns := ds.walk(a)
+	if p := conflictIn(ns); p != nil {
 		return nil, p.Err()
 	}
-	leaves := ds.walk(a, false)
-	slices.SortStableFunc(leaves, func(x, y node) int { return strings.Compare(x.Name(), y.Name()) })
-	steps := make([]turnStep, len(leaves))
-	for i, r := range leaves {
+	slices.SortStableFunc(ns, func(x, y node) int { return strings.Compare(x.Name(), y.Name()) })
+	steps := make([]turnStep, len(ns))
+	for i, n := range ns {
 		steps[i] = func() (func(), *os.File, error) {
-			if p := r.Unmet(a, r.Off); p != nil {
-				return nil, nil, unmetError{r.spoken(*p)}
+			if p := n.Unmet(a, n.Off); p != nil {
+				return nil, nil, unmetError{spoken(*p, n.by)}
 			}
-			if res, ok := r.Dependency.(Resolvable); ok {
-				return res.Resolve(ctx, a, r.Off, c)
+			if r, ok := n.Dependency.(Resolvable); ok {
+				return r.Resolve(ctx, a, n.Off, c)
 			}
 			return func() {}, nil, nil
 		}

@@ -141,7 +141,7 @@ func (t *Template) parse(text string) error {
 			return err
 		}
 		t.describe(p.Description)
-		t.Needs = appNames(p)
+		t.Apps = appNames(p)
 	case KindHook:
 		h, err := hooks.Parse(t.Name, path, text)
 		if err != nil {
@@ -153,7 +153,7 @@ func (t *Template) parse(text string) error {
 		t.describe(h.Description)
 		t.Stream, t.On = h.On.Stream, h.On.Type
 		if h.Program != nil {
-			t.Needs = appNames(*h.Program)
+			t.Apps = appNames(*h.Program)
 		}
 	case KindStream:
 		w, err := streams.Parse(t.Name, text)
@@ -164,7 +164,7 @@ func (t *Template) parse(text string) error {
 		for _, e := range w.Events {
 			t.Events = append(t.Events, e.Type)
 		}
-		t.Needs = appNames(w.Program)
+		t.Apps = appNames(w.Program)
 	case KindApp:
 		d, err := apps.Parse(t.Name, text)
 		if err != nil {
@@ -362,7 +362,7 @@ func appNames(p programs.Program) []string {
 
 func AppsOf(all []Template, t Template) []Template {
 	var out []Template
-	for _, name := range t.Needs {
+	for _, name := range t.Apps {
 		if i := slices.IndexFunc(all, func(x Template) bool { return x.Kind == KindApp && x.Name == name && x.RunsHere() }); i >= 0 {
 			out = append(out, all[i])
 		}

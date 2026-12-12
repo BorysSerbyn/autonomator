@@ -21,7 +21,7 @@ func (a *App) appUsers() (needs, holds map[string][]string, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	dependents := make([]Dependent, 0, len(all)+len(ws))
+	dependents := make([]Installation, 0, len(all)+len(ws))
 	for _, x := range all {
 		dependents = append(dependents, x)
 	}
@@ -30,11 +30,11 @@ func (a *App) appUsers() (needs, holds map[string][]string, err error) {
 	}
 	needs, holds = map[string][]string{}, map[string][]string{}
 	for _, x := range dependents {
-		ds := x.Dependencies(a)
-		for _, n := range ds.apps(a, false) {
+		on, off := appsIn(x.Dependencies(a).walk(a))
+		for _, n := range on {
 			needs[n] = append(needs[n], x.Name())
 		}
-		for _, n := range ds.apps(a, true) {
+		for _, n := range off {
 			holds[n] = append(holds[n], x.Name())
 		}
 	}
@@ -42,6 +42,13 @@ func (a *App) appUsers() (needs, holds map[string][]string, err error) {
 		slices.Sort(users)
 	}
 	return needs, holds, nil
+}
+
+func (a *App) AppView(name string) AppView {
+	v := ExternalApp{name}.View(a)
+	needs, _, _ := a.appUsers()
+	v.NeededBy = needs[name]
+	return v
 }
 
 func (a *App) isOn(x *Hook) bool {
@@ -105,7 +112,8 @@ func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) {
 	var needed []string
 	for _, x := range all {
 		if a.isOn(x) {
-			needed = append(needed, x.Dependencies(a).apps(a, false)...)
+			on, _ := appsIn(x.Dependencies(a).walk(a))
+			needed = append(needed, on...)
 		}
 	}
 	slices.Sort(needed)

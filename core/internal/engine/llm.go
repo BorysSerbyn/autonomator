@@ -267,40 +267,7 @@ func (l *llmRoutine) check(ctx context.Context, a *App, rd *Readiness) {
 func (l *llmRoutine) dependencies(a *App) Dependencies {
 	var ds Dependencies
 	for _, s := range a.Servers(l.r) {
-		ds.Add(Plugin{s, l.r.Tools}, false)
-	}
-	return ds
-}
-
-const pluginKind = "plugin"
-
-type Plugin struct {
-	name  string
-	tools []string
-}
-
-func (p Plugin) Name() string        { return p.name }
-func (p Plugin) view() DependentView { return DependentView{pluginKind, p.name} }
-
-func (p Plugin) Unmet(_ *App, off bool) *problem.Problem {
-	if off {
-		return &problem.Problem{Text: "can't be turned off"}
-	}
-	return nil
-}
-
-func (p Plugin) Dependencies(a *App) Dependencies {
-	var ds Dependencies
-	for _, id := range a.ServerPermissions(p.name) {
-		ds.Add(Permission{id}, false)
-	}
-	ds.Add(SignIn{p.name, ""}, false)
-	if found, ok := a.Plugins.Find(p.name); ok {
-		for _, app := range found.Apps {
-			if usesApp(p.tools, app) {
-				ds.Add(ExternalApp{app.Name}, app.Off)
-			}
-		}
+		ds.Add(Plugin{s, strings.Join(l.r.Tools, "\n")}, false)
 	}
 	return ds
 }

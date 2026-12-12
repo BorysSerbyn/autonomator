@@ -11,7 +11,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
@@ -46,7 +45,7 @@ func newRoutinesTrustCmd() *cobra.Command {
 	cmd.MarkFlagsMutuallyExclusive("check", "yes")
 	cmd.MarkFlagsMutuallyExclusive("check", "resume")
 	cmd.Annotations = map[string]string{annReadOnlyWith: "check"}
-	jsonFlag(cmd.Flags(), engine.TrustOutput{})
+	jsonFlag(cmd.Flags(), engine.HookView{})
 	return cmd
 }
 
@@ -117,13 +116,17 @@ func showTrust(cmd *cobra.Command, a *engine.App, x *engine.Hook, r *engine.Trus
 		describeExternalApp(cmd, t)
 	}
 	if len(out.SignIns) > 0 {
-		fmt.Fprintf(cmd.OutOrStdout(), "It needs signing in before it works: %s.\n", a.SignInCommands(out.SignIns))
+		var cmds []string
+		for _, s := range out.SignIns {
+			cmds = append(cmds, "`"+s.Fix+"`")
+		}
+		fmt.Fprintf(cmd.OutOrStdout(), "It needs signing in before it works: %s.\n", strings.Join(cmds, ", "))
 	}
 	describeHolds(cmd.OutOrStdout(), out.Holds)
 	describePermissions(cmd.OutOrStdout(), out.Permissions)
 }
 
-func describeHolds(w io.Writer, held []engine.AppDependencyView) {
+func describeHolds(w io.Writer, held []engine.AppView) {
 	if len(held) == 0 {
 		return
 	}
@@ -144,7 +147,7 @@ func describeHolds(w io.Writer, held []engine.AppDependencyView) {
 	_ = tw.Flush()
 }
 
-func describePermissions(w io.Writer, needs []engine.PermissionNeed) {
+func describePermissions(w io.Writer, needs []engine.PermissionView) {
 	if len(needs) == 0 {
 		return
 	}
@@ -157,23 +160,23 @@ func describePermissions(w io.Writer, needs []engine.PermissionNeed) {
 		}
 		line := fmt.Sprintf("  %s\t%s\t(%s)", n.Label, permissionStateText(n.State), strings.Join(by, ", "))
 		if n.Blocks() {
-			line += "\tfix: " + engine.PermissionFix(n)
+			line += "\tfix: " + n.Fix
 		}
 		fmt.Fprintln(tw, line)
 	}
 	_ = tw.Flush()
 }
 
-func describeSurface(cmd *cobra.Command, out engine.TrustOutput) {
+func describeSurface(cmd *cobra.Command, out engine.HookView) {
 	w := cmd.OutOrStdout()
-	if out.Hook {
+	if out.On != nil {
 		describeHook(w, out)
 	}
 	if out.Program != nil {
 		describeProgram(w, out)
 		return
 	}
-	fmt.Fprintf(w, "%s can reach:\n", out.Routine)
+	fmt.Fprintf(w, "%s can reach:\n", out.Name)
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	none := func(l []string) string {
 		if len(l) == 0 {
@@ -181,12 +184,12 @@ func describeSurface(cmd *cobra.Command, out engine.TrustOutput) {
 		}
 		return strings.Join(l, ", ")
 	}
-	fmt.Fprintf(tw, "  servers\t%s\n", none(out.Surface.Servers))
+	fmt.Fprintf(tw, "  servers\t%s\n", none(out.Servers))
 	if out.ToolsError != "" {
-		fmt.Fprintf(tw, "  tools\t%s\t(couldn't check which write: %s)\n", none(out.Surface.Tools), out.ToolsError)
+		fmt.Fprintf(tw, "  tools\t%s\t(couldn't check which write: %s)\n", none(out.Tools), out.ToolsError)
 	} else {
 		var writes, reads []string
-		for _, t := range out.Tools {
+		for _, t := range out.CheckedTools {
 			if t.ReadOnly {
 				reads = append(reads, t.Name)
 			} else {
@@ -196,15 +199,15 @@ func describeSurface(cmd *cobra.Command, out engine.TrustOutput) {
 		fmt.Fprintf(tw, "  writes\t%s\n", none(writes))
 		fmt.Fprintf(tw, "  reads\t%s\n", none(reads))
 	}
-	if len(out.Surface.BuiltinTools) > 0 {
-		fmt.Fprintf(tw, "  built-in tools\t%s\n", none(out.Surface.BuiltinTools))
+	if len(out.BuiltinTools) > 0 {
+		fmt.Fprintf(tw, "  built-in tools\t%s\n", none(out.BuiltinTools))
 	}
-	folder := out.Surface.Folder
+	folder := out.Folder
 	if folder == "" {
 		folder = "(an empty temporary folder)"
 	}
 	fmt.Fprintf(tw, "  folder\t%s\n", folder)
-	for name, section := range out.Surface.Plugins {
+	for name, section := range out.Plugins {
 		fmt.Fprintf(tw, "  %s plugin\t%v\n", name, section)
 	}
 	_ = tw.Flush()
@@ -213,12 +216,12 @@ func describeSurface(cmd *cobra.Command, out engine.TrustOutput) {
 	}
 }
 
-func describeProgram(w io.Writer, out engine.TrustOutput) {
+func describeProgram(w io.Writer, out engine.HookView) {
 	p := out.Program
-	if out.Hook {
+	if out.On != nil {
 		fmt.Fprintln(w, "Trusting it lets it run:")
 	} else {
-		fmt.Fprintf(w, "%s is a program; trusting it lets it run:\n", out.Routine)
+		fmt.Fprintf(w, "%s is a program; trusting it lets it run:\n", out.Name)
 	}
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprintf(tw, "  executable\t%s\n", p.Executable)
@@ -236,14 +239,9 @@ func describeProgram(w io.Writer, out engine.TrustOutput) {
 	}
 }
 
-func describeHook(w io.Writer, out engine.TrustOutput) {
-	t := out.Trigger
-	on := hooks.On{Stream: t.Stream, Type: t.Type}
-	if out.On != nil {
-		on = *out.On
-	}
-	fmt.Fprintf(w, "%s is a hook; it runs when %s", out.Routine, on.String())
-	if t.Batch {
+func describeHook(w io.Writer, out engine.HookView) {
+	fmt.Fprintf(w, "%s is a hook; it runs when %s", out.Name, out.On.String())
+	if out.Batch {
 		fmt.Fprint(w, ", in batches")
 	}
 	fmt.Fprintln(w, ".")

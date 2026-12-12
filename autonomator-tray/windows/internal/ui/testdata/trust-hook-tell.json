@@ -1,17 +1,14 @@
 {
- "routine": "tell",
- "surface": {
-  "servers": [
+ "name": "tell",
+ "servers": [
    "notify"
   ],
   "tools": [
    "notify_me"
-  ]
- },
+  ],
  "changes": [],
  "trusted": false,
- "hook": true,
- "trigger": {
+ "on": {
   "stream": "home-key",
   "type": "key.pressed"
  },

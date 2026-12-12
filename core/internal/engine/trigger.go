@@ -30,6 +30,7 @@ type trigger interface {
 	sample(a *App, name string, ev occurrence.Observed) (occurrence.Actual, error)
 	writeWarning(writes []string) string
 	rateLimited() bool
+	describe(a *App, v *HookView, rd Readiness, now time.Time)
 }
 
 type standing struct {
@@ -60,6 +61,14 @@ func (onSchedule) problems(*App, bool) []problem.Problem { return nil }
 func (onSchedule) dependencies() Dependencies            { return nil }
 func (onSchedule) writeWarning([]string) string          { return "" }
 func (onSchedule) rateLimited() bool                     { return false }
+
+func (onSchedule) describe(_ *App, v *HookView, rd Readiness, now time.Time) {
+	c := rd.Config
+	v.Schedule, v.Next = string(c.Schedule), c.Next(v.Name, now)
+	if c.Schedule != "" {
+		v.Staleness, v.ScheduleText = settings.DurationText(c.Staleness), schedule.Text(string(c.Schedule))
+	}
+}
 
 func (onSchedule) config(vals settings.Values, key func(string) string) (occurrence.Trigger, error) {
 	if _, err := vals.Get(key("schedule")); err != nil {
@@ -163,6 +172,19 @@ func (t *onEvents) approval() *trust.Trigger {
 	return &trust.Trigger{Stream: t.h.On.Stream, Type: t.h.On.Type, Batch: t.h.Batch}
 }
 
+func (t *onEvents) describe(a *App, v *HookView, rd Readiness, _ time.Time) {
+	v.On, v.Batch = a.labeledOn(t.approval()), t.h.Batch
+	if rd.ConfigErr != nil {
+		return
+	}
+	v.Rate, v.Staleness = rd.Config.Rate, settings.DurationText(rd.Config.Staleness)
+	var why []string
+	for _, p := range rd.Problems {
+		why = append(why, p.Text)
+	}
+	v.Problem = strings.Join(why, "; ")
+}
+
 func (t *onEvents) config(vals settings.Values, key func(string) string) (occurrence.Trigger, error) {
 	tr := occurrence.Trigger{Rate: vals.Int(key("rate")), Batch: t.h.Batch}
 	var err error
@@ -209,7 +231,7 @@ func (t *onEvents) standing(a *App, x *Hook, rd Readiness, _ time.Time) standing
 	case rd.Config.Enabled:
 		var own, stream []string
 		for _, pr := range rd.All() {
-			if about := pr.AboutStream(); about != "" {
+			if about := x.aboutStream(pr); about != "" {
 				stream = append(stream, about)
 			} else {
 				own = append(own, pr.Text)

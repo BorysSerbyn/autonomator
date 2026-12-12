@@ -280,19 +280,20 @@ func scriptedCLI(_ replies: [String: String]) throws -> (CLI, URL) {
 }
 
 private let hookReview = """
-    {"routine":"open-meet","kind":"program","surface":{"servers":[],"tools":[]},"changes":[],"trusted":false,"hook":true,
+    {"name":"open-meet","kind":"program","path":"/h","servers":[],"tools":[],"builtinTools":[],"effort":"","session":"",
+     "enabled":false,"timeout":"5m","trusted":false,
      "program":{"executable":"/h/act","checksum":"be2b","args":[],"writes":false,"secrets":[]},
-     "trigger":{"stream":"cal","watcher":"cal","type":"meeting.started"},
-     "stream":{"name":"cal","trusted":false,"trustedToo":true,"untrusted":"not trusted yet","mode":"poll","description":"My calendar",
+     "on":{"stream":"cal","watcher":"cal","type":"meeting.started"},
+     "stream":{"name":"cal","enabled":true,"hooks":["open-meet"],"trusted":false,"trustedToo":true,"untrusted":"not trusted yet","mode":"poll","description":"My calendar",
        "program":{"executable":"/w/watch","checksum":"4ef3","args":[],"writes":false,
          "secrets":[{"name":"cal-token","env":"CAL_TOKEN","stored":false}]}},
-     "signIns":[{"name":"cal","kind":"stream"}]}
+     "signIns":[{"name":"cal","kind":"stream","fix":"autono auth login cal"}]}
     """
 
 @MainActor
 @Test func turningAHookOnIsOneReviewAndOneConfirm() async throws {
     let on = hookReview.replacingOccurrences(
-        of: #""trusted":false,"hook""#, with: #""trusted":true,"resumed":true,"hook""#)
+        of: #""timeout":"5m","trusted":false"#, with: #""timeout":"5m","trusted":true,"resumed":true"#)
     let (cli, log) = try scriptedCLI([
         "hooks trust open-meet --check --json": hookReview,
         "hooks trust open-meet --yes --resume --json": on,
@@ -314,7 +315,8 @@ private let hookReview = """
 
 @MainActor
 @Test func turningARoutineOnSaysWhyItCouldnt() async throws {
-    let review = #"{"routine":"digest","surface":{"servers":[],"tools":[]},"changes":[],"trusted":true}"#
+    let review =
+        #"{"name":"digest","path":"/p","servers":[],"tools":[],"builtinTools":[],"effort":"default","session":"discard","enabled":false,"timeout":"20m","trusted":true}"#
     let (cli, log) = try scriptedCLI([
         "routines trust digest --check --json": review,
         "routines trust digest --yes --resume --json": "!the config file is locked",
@@ -334,7 +336,8 @@ private let hookReview = """
 
 @MainActor
 @Test func turningOnOneWithNothingToTrustIsResuming() async throws {
-    let on = #"{"routine":"digest","surface":{"servers":[],"tools":[]},"changes":[],"trusted":true}"#
+    let on =
+        #"{"name":"digest","path":"/p","servers":[],"tools":[],"builtinTools":[],"effort":"default","session":"discard","enabled":false,"timeout":"20m","trusted":true}"#
     let (cli, log) = try scriptedCLI([
         "routines trust digest --check --json": on,
         "routines trust digest --yes --resume --json": on,
@@ -370,7 +373,8 @@ private let hookReview = """
 
 @MainActor
 @Test func turningOnWaitsUntilItReadsAsOn() async throws {
-    let on = #"{"routine":"digest","surface":{"servers":[],"tools":[]},"changes":[],"trusted":true}"#
+    let on =
+        #"{"name":"digest","path":"/p","servers":[],"tools":[],"builtinTools":[],"effort":"default","session":"discard","enabled":false,"timeout":"20m","trusted":true}"#
     let (cli, _) = try scriptedCLI(["routines trust digest --yes --resume --json": on])
     let pending = PendingAction()
     let turnOn = TurnOn(name: "digest", kind: .routine, cli: cli, pending: pending)
@@ -463,8 +467,8 @@ private func reportReply(opened: Bool, logs: Bool) -> String {
         ])
 }
 
-private func permission(_ json: String) throws -> PermissionNeed {
-    try CoreJSON.decoder().decode(PermissionNeed.self, from: Data(json.utf8))
+private func permission(_ json: String) throws -> PermissionView {
+    try CoreJSON.decoder().decode(PermissionView.self, from: Data(json.utf8))
 }
 
 private let inputMonitoring = """
@@ -632,7 +636,7 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
 
 @Test func theMenuListsMineThenMyRemotesRowsWithTheirRemoteRunningAndProblemsFirstWhenItCantShowAll() throws {
     let rows = try CoreJSON.decoder().decode(
-        [Components.Schemas.RoutineInfo].self,
+        [Components.Schemas.HookView].self,
         from: Data(
             #"""
             [{"name":"standup","path":"/p","servers":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true},
@@ -656,7 +660,7 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
             row("homelab:backup", "Running since 09:30", "ok", true), row("nas:sync", nil, "error", false),
         ])
     #expect(MenuRow.list(mine: [], theirs: rows).rows.first == row("homelab:backup", "Running since 09:30", "ok", true))
-    #expect(MenuRow.list(mine: status.routines, theirs: [Components.Schemas.RoutineInfo]()).rows.count == 1)
+    #expect(MenuRow.list(mine: status.routines, theirs: [Components.Schemas.HookView]()).rows.count == 1)
     let many = (1...11).map { Components.Schemas.RunStatusRoutine(enabled: true, health: "ok", name: "r\($0)") }
     let bounded = MenuRow.list(mine: many, theirs: rows)
     #expect(bounded.more == 3)
@@ -691,10 +695,10 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
 
 @Test func aRowOffersExactlyItsActions() throws {
     let hook = { (name: String, extra: String) in
-        #"{"name":"\#(name)","path":"/p","on":{"stream":"cal","watcher":"cal"},"enabled":false,"staleness":"10m","timeout":"5m","rate":10,"trusted":false,"turnOn":true,"source":"","stream":{"name":"cal","path":"/w","mode":"poll","executable":"/x","args":[],"secrets":[],"enabled":true,"trusted":true,"hooks":[]}\#(extra)}"#
+        #"{"name":"\#(name)","path":"/p","on":{"stream":"cal","watcher":"cal"},"enabled":false,"staleness":"10m","timeout":"5m","rate":10,"servers":[],"tools":[],"builtinTools":[],"effort":"","session":"","trusted":false,"turnOn":true,"source":"","stream":{"name":"cal","path":"/w","mode":"poll","program":{"executable":"/x","args":[],"writes":false,"secrets":[]},"enabled":true,"trusted":true,"hooks":[]}\#(extra)}"#
     }
     let decode = { (json: String) in
-        try CoreJSON.decoder().decode(Components.Schemas.HookDetail.self, from: Data(json.utf8))
+        try CoreJSON.decoder().decode(Components.Schemas.HookView.self, from: Data(json.utf8))
     }
     let mine = try decode(hook("tell", #","actions":["fire","turn-on","edit","delete"]"#))
     let remote = try decode(

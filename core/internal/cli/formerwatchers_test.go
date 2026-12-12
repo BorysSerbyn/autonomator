@@ -44,8 +44,8 @@ func TestTemplatesFromBeforeStreamsInstallAndRun(t *testing.T) {
 	for _, id := range []string{"personal/pr-review-requested", "personal/pr-reviewed"} {
 		mustCLI(t, cfg, "templates", "install", id)
 	}
-	if stream := cliJSON[StreamDetail](t, cfg, "streams", "show", "github-reviews"); stream.Mode != "poll" || len(stream.Events) != 2 || len(stream.Hooks) != 2 {
-		t.Fatalf("github-reviews: %+v", stream.StreamInfo)
+	if stream := cliJSON[engine.StreamView](t, cfg, "streams", "show", "github-reviews"); stream.Mode != "poll" || len(stream.Events) != 2 || len(stream.Hooks) != 2 {
+		t.Fatalf("github-reviews: %+v", stream)
 	}
 	for name, event := range map[string]string{"pr-review-requested": "review.requested", "pr-reviewed": "review.posted"} {
 		mustCLI(t, cfg, "hooks", "trust", name, "--yes", "--resume")
@@ -65,8 +65,8 @@ func TestTemplatesFromBeforeStreamsInstallAndRun(t *testing.T) {
 		return
 	}
 	mustCLI(t, cfg, "templates", "install", "personal/open-meet")
-	if on := cliJSON[HookDetail](t, cfg, "hooks", "show", "open-meet"); on.On.Stream != "meetings" || on.Stream == nil || on.Stream.Mode != "live" {
-		t.Fatalf("open-meet: %+v", on.HookInfo)
+	if on := cliJSON[engine.HookView](t, cfg, "hooks", "show", "open-meet"); on.On.Stream != "meetings" || on.Stream == nil || on.Stream.Mode != "live" {
+		t.Fatalf("open-meet: %+v", on)
 	}
 }
 
@@ -109,8 +109,8 @@ func TestAnInstallFromBeforeStreamsKeepsWorking(t *testing.T) {
 	if got := cliJSON[settingOut](t, cfg, "settings", "get", "streams.cal.enabled"); got.Value != false {
 		t.Fatalf("streams.cal.enabled, before anything else ran: %+v", got)
 	}
-	listed := cliJSON[[]StreamInfo](t, cfg, "watchers", "list")
-	if len(listed) != 1 || listed[0].Mode != "live" || listed[0].Enabled || !listed[0].Trusted || listed[0].LastEventAt == nil || !listed[0].Secrets[0].Stored {
+	listed := cliJSON[[]engine.StreamView](t, cfg, "watchers", "list")
+	if len(listed) != 1 || listed[0].Mode != "live" || listed[0].Enabled || !listed[0].Trusted || listed[0].LastEventAt == nil || !listed[0].Program.Secrets[0].Stored {
 		t.Fatalf("the stream from before: %+v", listed)
 	}
 	if got := cliJSON[settingOut](t, cfg, "settings", "get", "watchers.cal.enabled"); got.Key != "streams.cal.enabled" || got.Value != false {
@@ -119,8 +119,8 @@ func TestAnInstallFromBeforeStreamsKeepsWorking(t *testing.T) {
 	if click := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", "n1"); click.Action != "show-stream" || click.Stream != "cal" {
 		t.Fatalf("a notification from before: %+v", click)
 	}
-	if hook := cliJSON[HookDetail](t, cfg, "hooks", "show", "open"); hook.On.Stream != "cal" || !hook.Trusted || !hook.Stream.Trusted {
-		t.Fatalf("the hook from before: %+v", hook.HookInfo)
+	if hook := cliJSON[engine.HookView](t, cfg, "hooks", "show", "open"); hook.On.Stream != "cal" || !hook.Trusted || !hook.Stream.Trusted {
+		t.Fatalf("the hook from before: %+v", hook)
 	}
 	if resumed := cliJSON[StreamChange](t, cfg, "streams", "resume", "cal"); !*resumed.Enabled {
 		t.Fatalf("streams resume: %+v", resumed)
@@ -224,12 +224,12 @@ func TestOutputFromBeforeStreamsReadsAsStreams(t *testing.T) {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
-	var hook HookDetail
+	var hook engine.HookView
 	read("hooks-show.json", &hook)
 	if hook.On.Stream != "home-key" || hook.Stream == nil || hook.Stream.Mode != "live" || hook.Permissions[0].By[0].Kind != "stream" {
-		t.Fatalf("hooks show: %+v %+v", hook.HookInfo, hook.Stream)
+		t.Fatalf("hooks show: %+v %+v", hook, hook.Stream)
 	}
-	var listed []StreamInfo
+	var listed []engine.StreamView
 	read("watchers-list.json", &listed)
 	if len(listed) != 2 || listed[1].Mode != "live" {
 		t.Fatalf("watchers list: %+v", listed)

@@ -2,11 +2,11 @@ import AutonomatorUICore
 import Combine
 import SwiftUI
 
-typealias HookInfo = Components.Schemas.HookInfo
-typealias HookDetail = Components.Schemas.HookDetail
-typealias StreamInfo = Components.Schemas.StreamInfo
-typealias StreamDetail = Components.Schemas.StreamDetail
-typealias StreamReview = Components.Schemas.StreamTrustOutput
+typealias HookInfo = Components.Schemas.HookView
+typealias HookDetail = Components.Schemas.HookView
+typealias StreamInfo = Components.Schemas.StreamView
+typealias StreamDetail = Components.Schemas.StreamView
+typealias StreamReview = Components.Schemas.StreamView
 typealias FireOutput = Components.Schemas.RunOutput
 
 @MainActor
@@ -134,7 +134,7 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
                 if withSettings, detail.can("edit") { loadSettings() }
                 granter.saw(detail.permissions ?? [])
                 if !(detail.permissions ?? []).blocking.isEmpty { watchPermissions() }
-                if self.detail == nil, sampleEvent.isEmpty { sampleEvent = HookWords.sampleEvent(detail.on) }
+                if self.detail == nil, sampleEvent.isEmpty { sampleEvent = HookWords.sampleEvent(detail.trigger) }
                 self.detail = detail
                 loadError = nil
                 if !detail.isProgram, detail.can("edit"), memories == nil, memoryError == nil { loadMemories() }

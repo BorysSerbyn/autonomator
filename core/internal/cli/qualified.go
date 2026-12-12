@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -227,7 +228,7 @@ func (o origin) names(names []string) {
 	}
 }
 
-func (o origin) needs(needs []engine.PermissionNeed) {
+func (o origin) needs(needs []engine.PermissionView) {
 	for _, n := range needs {
 		for i := range n.By {
 			if n.By[i].Kind != "plugin" {
@@ -246,7 +247,21 @@ func (o origin) standing(name string, health *runstatus.Health, summary *string,
 
 type qualifier interface{ qualify(o origin) }
 
+var foreign = map[reflect.Type]func(origin, any){}
+
+func qualifies[T any](f func(o origin, v *T)) {
+	foreign[reflect.TypeFor[*T]()] = func(o origin, v any) {
+		if v := v.(*T); v != nil {
+			f(o, v)
+		}
+	}
+}
+
 func qualify(o origin, v any) {
+	if f, ok := foreign[reflect.TypeOf(v)]; ok {
+		f(o, v)
+		return
+	}
 	switch v := v.(type) {
 	case qualifier:
 		v.qualify(o)

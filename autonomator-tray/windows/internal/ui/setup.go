@@ -851,24 +851,24 @@ func trustReview(r cli.TrustOutput, action, note string, do func(), working bool
 		return reviewButton(append(programRows(*r.Program, signIn), changedRows(r.Changes)...), action, note, do, working)
 	}
 	writes := map[string]bool{}
-	for _, t := range r.Tools {
+	for _, t := range r.CheckedTools {
 		if !t.ReadOnly {
 			writes[t.Name] = true
 		}
 	}
-	tools := []fyne.CanvasObject{chips(r.Surface.Tools, writes)}
+	tools := []fyne.CanvasObject{chips(r.Tools, writes)}
 	if len(writes) > 0 {
 		tools = append(tools, secondary("Tinted tools write (they're intercepted in dry runs)."))
 	}
 	objects := []fyne.CanvasObject{
-		padded(6, 0, 0, 0, infoRow("Servers", chips(r.Surface.Servers, nil))),
+		padded(6, 0, 0, 0, infoRow("Servers", chips(r.Servers, nil))),
 		infoRow("Tools", tools...),
 	}
-	if len(r.Surface.BuiltinTools) > 0 {
-		objects = append(objects, infoRow("Built-in tools", chips(r.Surface.BuiltinTools, nil)))
+	if len(r.BuiltinTools) > 0 {
+		objects = append(objects, infoRow("Built-in tools", chips(r.BuiltinTools, nil)))
 	}
-	if r.Surface.Folder != "" {
-		folder := widget.NewLabel(r.Surface.Folder)
+	if r.Folder != "" {
+		folder := widget.NewLabel(r.Folder)
 		folder.TextStyle = fyne.TextStyle{Monospace: true}
 		folder.Wrapping = fyne.TextWrapBreak
 		objects = append(objects, infoRow("Folder", folder))

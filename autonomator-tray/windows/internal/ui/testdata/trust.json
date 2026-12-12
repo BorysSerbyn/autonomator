@@ -1,14 +1,12 @@
 {
-  "routine": "standup",
-  "surface": {
-    "servers": [
+  "name": "standup",
+  "servers": [
       "notify"
     ],
     "tools": [
       "notify_me"
-    ]
-  },
-  "tools": [
+    ],
+  "checkedTools": [
     {
       "name": "notify_me",
       "server": "notify",

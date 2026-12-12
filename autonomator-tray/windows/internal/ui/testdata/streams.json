@@ -1,7 +1,7 @@
 [{"name": "cal", "path": "/home/me/.config/acme/streams/cal/stream.yaml", "description": "My calendar", "mode": "poll",
-  "interval": "30s", "timeout": "30s", "executable": "/home/me/.config/acme/streams/cal/watch", "checksum": "9ab8fabc8c72bfa0416414",
-  "args": [], "secrets": [], "enabled": true, "trusted": true, "hooks": ["brief", "open-meet"], "lastPollAt": "2026-11-21T11:59:00Z"},
+  "interval": "30s", "timeout": "30s", "program": {"executable": "/home/me/.config/acme/streams/cal/watch", "checksum": "9ab8fabc8c72bfa0416414",
+  "args": [], "writes": false, "secrets": []}, "enabled": true, "trusted": true, "hooks": ["brief", "open-meet"], "lastPollAt": "2026-11-21T11:59:00Z"},
  {"name": "inbox", "path": "/home/me/.config/acme/streams/inbox/stream.yaml", "mode": "live",
-  "executable": "/home/me/.config/acme/streams/inbox/watch", "checksum": "1234", "args": ["--all"],
-  "secrets": [{"name": "mail-token", "env": "MAIL_TOKEN", "stored": false}], "enabled": false, "trusted": false,
+  "program": {"executable": "/home/me/.config/acme/streams/inbox/watch", "checksum": "1234", "args": ["--all"], "writes": false,
+  "secrets": [{"name": "mail-token", "env": "MAIL_TOKEN", "stored": false}]}, "enabled": false, "trusted": false,
   "untrusted": "not trusted yet", "hooks": [], "error": "exit 1: no token", "errorAt": "2026-11-21T08:00:00Z"}]

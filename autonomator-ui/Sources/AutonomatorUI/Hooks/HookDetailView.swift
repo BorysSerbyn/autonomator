@@ -86,7 +86,7 @@ struct HookDetailView: View {
 
     private var turnOnSummary: String? {
         guard let detail = model.detail else { return nil }
-        return [detail.description, "It runs when \(detail.on.phrase)."].compactMap { $0 }.joined(separator: " ")
+        return [detail.description, "It runs when \(detail.trigger.phrase)."].compactMap { $0 }.joined(separator: " ")
     }
 
     @ViewBuilder private var controls: some View {
@@ -280,14 +280,14 @@ struct HookTrigger: View {
             Image(systemName: "bolt").foregroundStyle(.secondary).frame(width: 16)
             VStack(alignment: .leading, spacing: 2) {
                 Text("When it runs").font(.headline)
-                Text(detail.on.text).font(.subheadline).foregroundStyle(.secondary)
+                Text(detail.trigger.text).font(.subheadline).foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
             if let stream = detail.stream {
                 if !stream.enabled { Tag(text: "\(stream.name) paused") }
                 if let error = stream.error, !error.isEmpty { Tag(text: "\(stream.name) failing", tint: .red) }
             } else {
-                Tag(text: "No stream \(detail.on.stream)", tint: .red)
+                Tag(text: "No stream \(detail.trigger.stream)", tint: .red)
             }
         }
         if let stream = detail.stream, let error = stream.error, !error.isEmpty {
@@ -310,12 +310,12 @@ struct HookTrigger: View {
                     }
                     Text(stream.modeText).font(.subheadline).foregroundStyle(.secondary)
                 } else {
-                    Text(detail.on.stream).font(.callout.monospaced())
+                    Text(detail.trigger.stream).font(.callout.monospaced())
                     Text("There's no stream by that name.").font(.subheadline).foregroundStyle(.red)
                 }
             }
             InfoRow(label: "Events") {
-                if let type = detail.on._type, !type.isEmpty {
+                if let type = detail.trigger._type, !type.isEmpty {
                     Text(verbatim: type).font(.callout.monospaced())
                 } else {
                     Text("Every type")
@@ -324,8 +324,8 @@ struct HookTrigger: View {
             if !detail.isProgram {
                 InfoRow(label: "Batches") { Text(HookWords.batch(detail.batch ?? false)) }
             }
-            InfoRow(label: "Staleness") { Text(HookWords.staleness(detail.staleness)) }
-            InfoRow(label: "Rate") { Text(HookWords.rate(detail.rate)) }
+            InfoRow(label: "Staleness") { Text(HookWords.staleness(detail.staleness ?? "")) }
+            InfoRow(label: "Rate") { Text(HookWords.rate(detail.rate ?? 0)) }
                 .padding(.bottom, 4)
         }
     }
@@ -372,9 +372,9 @@ struct HookAccess: View {
     }
 
     private var review: TrustReviewView {
-        let surface = model.trustReview?.surface
+        let surface = model.trustReview
         var view = TrustReviewView(
-            servers: surface?.servers ?? detail.servers ?? [], tools: surface?.tools ?? detail.tools ?? [],
+            servers: surface?.servers ?? detail.servers, tools: surface?.tools ?? detail.tools,
             builtinTools: surface?.builtinTools ?? detail.builtinTools, folder: surface?.folder ?? detail.folder,
             program: model.trustReview?.program ?? detail.program,
             review: model.trustReview, error: model.trustError, trust: nil, working: model.working)
@@ -399,7 +399,7 @@ struct HookSettingsView: View {
                 SettingsCard {
                     ProgramFile(
                         title: detail.isProgram ? "Program file" : "Prompt file", description: detail.description,
-                        path: detail.path, folder: detail.isProgram ? detail.folder : nil, source: detail.source,
+                        path: detail.path, folder: detail.isProgram ? detail.folder : nil, source: detail.source ?? "",
                         update: "\(AppInfo.command) hooks update \(detail.name) --from <file>")
                 }
             }

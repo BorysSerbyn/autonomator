@@ -7,20 +7,63 @@
     },
     "path": {
       "type": "string",
-      "description": "Path is its app.yaml in the app's folders."
+      "description": "Path is its app.yaml in the app's folders (absent while it isn't installed)."
     },
     "description": {
       "type": "string"
     },
-    "runningScript": {
+    "source": {
       "type": "string",
-      "description": "RunningScript, Start and Stop are the app's copies of the scripts that say whether it's running, open it and quit it."
+      "description": "Source is its app.yaml as written (apps show)."
+    },
+    "runningScript": {
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "checksum": {
+          "type": "string",
+          "description": "Checksum is its SHA-256 (trust is keyed to it), in a trust review."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "path"
+      ],
+      "description": "RunningScript, Start and Stop are the app's copies of the scripts that say whether it's running, open it and quit it; they run only once it's trusted."
     },
     "start": {
-      "type": "string"
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "checksum": {
+          "type": "string",
+          "description": "Checksum is its SHA-256 (trust is keyed to it), in a trust review."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "path"
+      ]
     },
     "stop": {
-      "type": "string"
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "checksum": {
+          "type": "string",
+          "description": "Checksum is its SHA-256 (trust is keyed to it), in a trust review."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "path"
+      ]
     },
     "running": {
       "type": "boolean",
@@ -36,12 +79,27 @@
     "untrusted": {
       "type": "string"
     },
+    "changes": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "description": "Changes since it was last trusted, in a trust review."
+    },
+    "problem": {
+      "type": "string",
+      "description": "Problem is what keeps it from being opened: not installed, not loading, not trusted."
+    },
+    "fix": {
+      "type": "string",
+      "description": "Fix is the command that fixes Problem, when there is one."
+    },
     "neededBy": {
       "items": {
         "type": "string"
       },
       "type": "array",
-      "description": "NeededBy are the routines, hooks and streams that need it running; it can't be deleted while one does."
+      "description": "NeededBy are the routines, hooks and streams that need it running, in apps list and show; it can't be deleted while one does."
     },
     "heldBy": {
       "items": {
@@ -57,25 +115,15 @@
     "reopenFix": {
       "type": "string",
       "description": "ReopenFix is the command that fixes ReopenFailed."
-    },
-    "source": {
-      "type": "string",
-      "description": "Source is its app.yaml as written."
     }
   },
   "additionalProperties": false,
   "type": "object",
   "required": [
     "name",
-    "path",
-    "runningScript",
-    "start",
-    "stop",
     "running",
-    "trusted",
-    "neededBy",
-    "source"
+    "trusted"
   ],
   "title": "autono apps show --json",
-  "description": "ExternalAppDetail is `apps show --json`: an app with its app.yaml's source."
+  "description": "AppView is an app: its scripts, whether it's running and trusted, what keeps it from opening, and what needs or holds it."
 }

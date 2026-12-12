@@ -28,9 +28,8 @@ type PluginInfo struct {
 }
 
 type PluginApp struct {
-	Name    string   `json:"name"`
-	Running bool     `json:"running"`
-	Tools   []string `json:"tools,omitempty" desc:"Tools, when set, are the only tools that need it."`
+	Name  string   `json:"name"`
+	Tools []string `json:"tools,omitempty" desc:"Tools, when set, are the only tools that need it."`
 }
 
 func newPluginsCmd() *cobra.Command {
@@ -50,7 +49,7 @@ func newPluginsCmd() *cobra.Command {
 					row.Kind, row.Endpoint = endpoint(a.Config.MCPServers[p.Name])
 				}
 				for _, d := range p.Apps {
-					app := PluginApp{Name: d.Name, Running: a.ExternalAppRunning(d.Name), Tools: d.Tools}
+					app := PluginApp{Name: d.Name, Tools: d.Tools}
 					if d.Off {
 						row.Holds = append(row.Holds, app)
 					} else {

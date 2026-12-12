@@ -154,12 +154,12 @@ public struct CLI: Sendable {
         perform(["runs", "show", id, "--open"])
     }
 
-    public func routines() -> Result<[Components.Schemas.RoutineInfo], Failure> {
-        call([Components.Schemas.RoutineInfo].self, ["routines", "list"])
+    public func routines() -> Result<[Components.Schemas.HookView], Failure> {
+        call([Components.Schemas.HookView].self, ["routines", "list"])
     }
 
-    public func routine(_ name: String) -> Result<Components.Schemas.RoutineDetail, Failure> {
-        call(Components.Schemas.RoutineDetail.self, ["routines", "show", name])
+    public func routine(_ name: String) -> Result<Components.Schemas.HookView, Failure> {
+        call(Components.Schemas.HookView.self, ["routines", "show", name])
     }
 
     public func runs(_ routine: String, limit: Int) -> Result<[Components.Schemas.Summary], Failure> {
@@ -191,16 +191,16 @@ public struct CLI: Sendable {
         call(Components.Schemas.RoutineChange.self, ["routines", "delete", routine])
     }
 
-    public func trustCheck(_ routine: String) -> Result<Components.Schemas.TrustOutput, Failure> {
-        call(Components.Schemas.TrustOutput.self, ["routines", "trust", routine, "--check"])
+    public func trustCheck(_ routine: String) -> Result<Components.Schemas.HookView, Failure> {
+        call(Components.Schemas.HookView.self, ["routines", "trust", routine, "--check"])
     }
 
-    public func trust(_ routine: String) -> Result<Components.Schemas.TrustOutput, Failure> {
-        call(Components.Schemas.TrustOutput.self, ["routines", "trust", routine, "--yes"])
+    public func trust(_ routine: String) -> Result<Components.Schemas.HookView, Failure> {
+        call(Components.Schemas.HookView.self, ["routines", "trust", routine, "--yes"])
     }
 
-    public func turnOn(_ routine: String) -> Result<Components.Schemas.TrustOutput, Failure> {
-        call(Components.Schemas.TrustOutput.self, ["routines", "trust", routine, "--yes", "--resume"])
+    public func turnOn(_ routine: String) -> Result<Components.Schemas.HookView, Failure> {
+        call(Components.Schemas.HookView.self, ["routines", "trust", routine, "--yes", "--resume"])
     }
 
     public func setup() -> Result<Components.Schemas.SetupOutput, Failure> {

@@ -42,7 +42,7 @@ type HookInfo struct {
 	Model        string           `json:"model,omitempty"`
 	Program      *ProgramInfo     `json:"program,omitempty"`
 	LastRun      *LastRun         `json:"lastRun,omitempty"`
-	Permissions  []PermissionNeed `json:"permissions,omitempty"`
+	Permissions  []PermissionView `json:"permissions,omitempty"`
 	Remote       string           `json:"remote,omitempty"`
 	RemoteState  string           `json:"remoteState,omitempty"`
 	Health       string           `json:"health,omitempty"`
@@ -70,10 +70,7 @@ type StreamInfo struct {
 	Mode        string           `json:"mode"`
 	Interval    string           `json:"interval,omitempty"`
 	Timeout     string           `json:"timeout,omitempty"`
-	Executable  string           `json:"executable"`
-	Checksum    string           `json:"checksum,omitempty"`
-	Args        []string         `json:"args"`
-	Secrets     []ProgramSecret  `json:"secrets"`
+	Program     ProgramInfo      `json:"program"`
 	Enabled     bool             `json:"enabled"`
 	Trusted     bool             `json:"trusted"`
 	Untrusted   string           `json:"untrusted,omitempty"`
@@ -83,7 +80,7 @@ type StreamInfo struct {
 	LastEventAt *time.Time       `json:"lastEventAt,omitempty"`
 	Error       string           `json:"error,omitempty"`
 	ErrorAt     *time.Time       `json:"errorAt,omitempty"`
-	Permissions []PermissionNeed `json:"permissions,omitempty"`
+	Permissions []PermissionView `json:"permissions,omitempty"`
 	Events      []StreamEvent    `json:"events,omitempty"`
 	Hint        string           `json:"hint,omitempty"`
 	Remote      string           `json:"remote,omitempty"`
@@ -98,18 +95,14 @@ type StreamDetail struct {
 	Source string `json:"source"`
 }
 
-func (w StreamInfo) Program() ProgramInfo {
-	return ProgramInfo{Executable: w.Executable, Checksum: w.Checksum, Args: w.Args, Secrets: w.Secrets}
-}
-
 type StreamTrustOutput struct {
-	Stream      string           `json:"stream"`
+	Name        string           `json:"name"`
 	Mode        string           `json:"mode"`
 	Program     ProgramInfo      `json:"program"`
 	Events      []StreamEvent    `json:"events,omitempty"`
-	Changes     []string         `json:"changes"`
+	Changes     []string         `json:"changes,omitempty"`
 	Trusted     bool             `json:"trusted"`
-	Permissions []PermissionNeed `json:"permissions,omitempty"`
+	Permissions []PermissionView `json:"permissions,omitempty"`
 }
 
 type Event struct {

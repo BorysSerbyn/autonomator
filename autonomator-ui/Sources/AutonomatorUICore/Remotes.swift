@@ -69,59 +69,21 @@ public struct MenuRow: Equatable, Sendable {
     }
 }
 
-extension Components.Schemas.RoutineInfo: ActionRow {
+extension Components.Schemas.HookView: ActionRow {
     public var actionNames: [String] { actions?.map(\.rawValue) ?? [] }
     public var healthName: String? { health?.rawValue }
     public var summaryText: String? { summary }
 }
 
-extension Components.Schemas.RoutineDetail: ActionRow {
-    public var actionNames: [String] { actions?.map(\.rawValue) ?? [] }
-    public var healthName: String? { health?.rawValue }
-    public var summaryText: String? { summary }
-}
-
-extension Components.Schemas.HookInfo: ActionRow {
-    public var actionNames: [String] { actions?.map(\.rawValue) ?? [] }
-    public var healthName: String? { health?.rawValue }
-    public var summaryText: String? { summary }
-}
-
-extension Components.Schemas.HookDetail: ActionRow {
-    public var actionNames: [String] { actions?.map(\.rawValue) ?? [] }
-    public var healthName: String? { health?.rawValue }
-    public var summaryText: String? { summary }
-}
-
-extension Components.Schemas.StreamInfo: Actionable {
+extension Components.Schemas.StreamView: Actionable {
     public var actionNames: [String] { actions?.map(\.rawValue) ?? [] }
 }
 
-extension Components.Schemas.StreamDetail: Actionable {
-    public var actionNames: [String] { actions?.map(\.rawValue) ?? [] }
-}
-
-extension Components.Schemas.RoutineInfo: RemoteRow {
+extension Components.Schemas.HookView: RemoteRow {
     public var remoteStateName: String? { remoteState?.rawValue }
 }
 
-extension Components.Schemas.RoutineDetail: RemoteRow {
-    public var remoteStateName: String? { remoteState?.rawValue }
-}
-
-extension Components.Schemas.HookInfo: RemoteRow {
-    public var remoteStateName: String? { remoteState?.rawValue }
-}
-
-extension Components.Schemas.HookDetail: RemoteRow {
-    public var remoteStateName: String? { remoteState?.rawValue }
-}
-
-extension Components.Schemas.StreamInfo: RemoteRow {
-    public var remoteStateName: String? { remoteState?.rawValue }
-}
-
-extension Components.Schemas.StreamDetail: RemoteRow {
+extension Components.Schemas.StreamView: RemoteRow {
     public var remoteStateName: String? { remoteState?.rawValue }
 }
 
