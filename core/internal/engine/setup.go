@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
@@ -368,12 +369,26 @@ func (a *App) appSteps() ([]SetupStep, error) {
 	if err != nil {
 		return nil, err
 	}
+	for _, name := range apps.ClosedApps(a.Layout.Locks()) {
+		if _, needed := needs[name]; !needed && a.reopenFailure(name) != nil {
+			needs[name] = nil
+		}
+	}
 	steps := make([]SetupStep, 0, len(needs))
 	for _, name := range slices.Sorted(maps.Keys(needs)) {
 		who := strings.Join(needs[name], ", ")
 		st := SetupStep{Step: StepApp, Subject: name, Title: "Keep " + name + " running",
 			Ask: "Open " + name + "? " + who + " need it running."}
+		if who == "" {
+			st.Title, st.Ask = "Reopen "+name, "Open "+name+" again?"
+		}
+		failed := a.reopenFailure(name)
 		switch d, state, _ := a.appState(name); {
+		case failed != nil:
+			st.Status = problem.Capitalize(failed.Text)
+			if failed.Fix != "" {
+				st.Commands = []string{failed.Fix}
+			}
 		case state == appMissing && shippedApp(name) != nil:
 			st.Done, st.Status = true, "Installed when first needed; used by "+who
 		case state == appMissing:

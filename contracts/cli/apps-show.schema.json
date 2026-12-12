@@ -46,6 +46,14 @@
       "type": "array",
       "description": "HeldBy are the runs holding it closed now, by routine or hook: it isn't opened until they're done."
     },
+    "reopenFailed": {
+      "type": "string",
+      "description": "ReopenFailed says it was running before its holds and couldn't be opened again after them, and why; the scheduler tries again every 5 minutes until it runs."
+    },
+    "reopenFix": {
+      "type": "string",
+      "description": "ReopenFix is the command that fixes ReopenFailed."
+    },
     "source": {
       "type": "string",
       "description": "Source is its app.yaml as written."

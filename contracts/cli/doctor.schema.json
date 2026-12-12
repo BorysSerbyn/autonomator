@@ -19,10 +19,11 @@
               "notifications",
               "routine",
               "hook",
+              "app",
               "run",
               "data"
             ],
-            "description": "Area is what it's about: scheduler, remote, secrets, usage, notifications, routine, hook, run or data (the data folder)."
+            "description": "Area is what it's about: scheduler, remote, secrets, usage, notifications, routine, hook, app (an external app), run or data (the data folder)."
           },
           "subject": {
             "type": "string"

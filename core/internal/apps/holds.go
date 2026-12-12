@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 )
@@ -97,12 +98,30 @@ func (h Holds) WriteRecord(wasRunning bool) error {
 }
 
 func (h Holds) ClearRecord() error {
-	if err := os.Remove(h.record()); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+	var errs []error
+	for _, path := range []string{h.reopenFailure(), h.record()} {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			errs = append(errs, err)
+		}
 	}
-	return nil
+	return errors.Join(errs...)
+}
+
+func (h Holds) ReopenFailure() (why string, at time.Time, failed bool) {
+	info, err := os.Stat(h.reopenFailure())
+	if err != nil {
+		return "", time.Time{}, false
+	}
+	b, _ := os.ReadFile(h.reopenFailure())
+	return string(b), info.ModTime(), true
+}
+
+func (h Holds) WriteReopenFailure(why string) (first bool, err error) {
+	_, _, failed := h.ReopenFailure()
+	return !failed, os.WriteFile(h.reopenFailure(), []byte(why), 0o600)
 }
 
 func (h Holds) inUse() string           { return filepath.Join(h.dir, "in-use.lock") }
 func (h Holds) holder(by string) string { return filepath.Join(h.dir, "holders", by+".lock") }
 func (h Holds) record() string          { return filepath.Join(h.dir, "closed") }
+func (h Holds) reopenFailure() string   { return filepath.Join(h.dir, "reopen-failed") }

@@ -12,21 +12,23 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 type photos struct {
-	marker, starts, stops string
+	marker, starts, stops, broken string
 }
 
 func photosApp(t *testing.T, a *App) photos {
 	t.Helper()
 	tmp := t.TempDir()
-	p := photos{marker: filepath.Join(tmp, "running"), starts: filepath.Join(tmp, "starts"), stops: filepath.Join(tmp, "stops")}
+	p := photos{marker: filepath.Join(tmp, "running"), starts: filepath.Join(tmp, "starts"), stops: filepath.Join(tmp, "stops"),
+		broken: filepath.Join(tmp, "broken")}
 	src := t.TempDir()
-	writeExe(t, src, "start", "echo >> '"+p.starts+"'; touch '"+p.marker+"'\n")
+	writeExe(t, src, "start", "echo >> '"+p.starts+"'; [ ! -e '"+p.broken+"' ] || { echo 'no disk' >&2; exit 1; }; touch '"+p.marker+"'\n")
 	writeExe(t, src, "stop", "echo >> '"+p.stops+"'; rm -f '"+p.marker+"'\n")
 	desc := filepath.Join(src, apps.DescriptionFile)
 	writeExe(t, src, "running", "[ -e '"+p.marker+"' ]\n")
@@ -288,5 +290,55 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 	}
 	if h := r.Out.Holds; len(h) != 2 || h[1].Name != "photos" || !h[1].Running || h[0].Problem != "it isn't installed" || !strings.Contains(h[0].Fix, "apps add albums") {
 		t.Fatalf("the first review doesn't show what it holds: %+v", h)
+	}
+}
+
+func TestAFailedReopenStaysAProblemUntilTheAppRuns(t *testing.T) {
+	FastPolls(t)
+	a := testApp(t)
+	p := photosApp(t, a)
+	touch(t, p.broken)
+	finished(t, inBackground(a, trustedProgram(t, a, "backup", "holds: [photos]\n", "true\n"), false))
+	view := func() ExternalAppView {
+		t.Helper()
+		b := a.reloaded(t)
+		d, err := b.FindExternalApp("photos")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b.ExternalAppViews([]apps.ExternalApp{d})[0]
+	}
+	told := func() int {
+		f, err := notifications.Load(a.Layout.Notifications())
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, x := range f.Notifications {
+			if x.Title == "photos couldn't be reopened" && strings.Contains(x.Body, "no disk") {
+				n++
+			}
+		}
+		return n
+	}
+	if v := view(); !strings.Contains(v.ReopenFailed, "was running before its holds") || !strings.HasSuffix(v.ReopenFix, "apps open photos") || told() != 1 {
+		t.Fatalf("the failed reopen isn't shown, or told once: %+v, %d notifications", v, told())
+	}
+
+	recoverHolds(context.Background(), a.reloaded(t))
+	if starts(p.starts) != 1 {
+		t.Fatalf("tried again at once: %d starts", starts(p.starts))
+	}
+	was := reopenRetry
+	reopenRetry = 0
+	t.Cleanup(func() { reopenRetry = was })
+	recoverHolds(context.Background(), a.reloaded(t))
+	if starts(p.starts) != 2 || told() != 1 {
+		t.Fatalf("a second failure: %d starts, %d notifications", starts(p.starts), told())
+	}
+	_ = os.Remove(p.broken)
+	recoverHolds(context.Background(), a.reloaded(t))
+	if v := view(); starts(p.starts) != 3 || !v.Running || v.ReopenFailed != "" {
+		t.Fatalf("not reopened once it could be: %d starts, %+v", starts(p.starts), v)
 	}
 }

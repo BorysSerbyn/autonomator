@@ -1689,7 +1689,7 @@ Trusting something also trusts each untrusted installation one of its unmet depe
 ## Decision: holds keep three known limits
 Three gaps in holds stay as they are, each cheaper to live with than to close:
 - **Holder files of dead holders stay** under `holders/`. They're bounded by the names of what holds an app, and their lock is gone with the process, so they count as released. Removing one is only safe under `guard.lock`, and a removal racing a new `Hold` of the same name would hide a live holder.
-- **A deleted app's lock folder stays.** `recoverHolds` clears its `closed` record within one pass, and the folder holds nothing else that matters.
+- **A deleted app's lock folder stays.** Deleting the app clears its `closed` record, and the folder holds nothing else that matters.
 - **A holder can wait as long as needing runs keep overlapping.** It takes runs of at least two routines that need the app and never leave it free at once. A fair order would change the lock protocol and its deadlock ordering, and the wait is shown in status ("waiting for photos: a run that needs it running is using it").
 
 ### Rejected
@@ -1716,3 +1716,11 @@ It isn't a field of the trust record, with no change text or consent of its own:
 ### Rejected
 - **A grace per stop (a `stop --grace` flag)**: the stop's timeout and the scheduler's shutdown would need it too, and it's the program that knows what a clean stop takes
 - **No upper bound**: a stop could wait without end for a program that never exits on SIGTERM
+
+## Decision: a reopen after holds that fails stays a problem until the app runs
+The last hold's release cleared the app's "was running" record before its start script ran, so a reopen that didn't happen (the script failed or timed out, or the app lost its trust during the hold) left a line in the scheduler's log and nothing else: an app nothing needs, a service closed for a nightly backup, stayed down unnoticed. Now the record stays until the app runs again, and a failure is written beside it (`reopen-failed`, its text the reason, its time the last try). Whoever checks the holds (the scheduler's pass, a released hold, a needing run) clears the record once the app runs, by any means, and otherwise tries again once the last try is 5 minutes old: the keeper's pacing, so a broken start script isn't run every 30 seconds. The failure is the app's own state, not a run's: it's shown where an app's state is (`apps show`, `doctor`, a setup step, which exists for an app nothing needs while it lasts) with a fix worked out from the app as it is now (trust or install it when it isn't, else `apps open`), and it's told once, when it first fails, as an `app` notification: retrying every 5 minutes shouldn't notify every 5 minutes. An app no longer trusted or installed isn't tried, only shown so. Deleting the app forgets it.
+
+### Rejected
+- **Retrying on every pass**: a start script that fails runs every 30 seconds, for as long as nobody looks
+- **Making it a problem of what held the app**: the hold is over, its run succeeded, and the app is what's down; the holder may not even run again
+- **Clearing the failure when `apps open` succeeds**: clearing outside the guard could race a new hold writing the record; the next pass clears it within 30 seconds
