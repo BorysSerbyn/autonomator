@@ -9,10 +9,10 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
-	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
-func dryRunNote(p cli.ProgramInfo) string {
+func dryRunNote(p contract.ProgramView) string {
 	if p.Writes {
 		return "Dry Run passes it --dry-run: it's told to change nothing. Like a real run, a dry run needs it trusted."
 	}
@@ -38,11 +38,11 @@ func mono(s string) *widget.Label {
 	return l
 }
 
-func programRows(p cli.ProgramInfo, signIn fyne.CanvasObject) []fyne.CanvasObject {
+func programRows(p contract.ProgramView, signIn fyne.CanvasObject) []fyne.CanvasObject {
 	return executableRows(p, signIn, true)
 }
 
-func executableRows(p cli.ProgramInfo, signIn fyne.CanvasObject, writes bool) []fyne.CanvasObject {
+func executableRows(p contract.ProgramView, signIn fyne.CanvasObject, writes bool) []fyne.CanvasObject {
 	exeRows := []fyne.CanvasObject{mono(p.Executable)}
 	if p.Checksum != "" {
 		exeRows = append(exeRows, checksumLine(p.Checksum))
@@ -76,7 +76,7 @@ func executableRows(p cli.ProgramInfo, signIn fyne.CanvasObject, writes bool) []
 	return objects
 }
 
-func needsSignIn(p *cli.ProgramInfo) bool {
+func needsSignIn(p *contract.ProgramView) bool {
 	if p == nil {
 		return false
 	}
@@ -90,7 +90,7 @@ func needsSignIn(p *cli.ProgramInfo) bool {
 
 const outputLines = 24
 
-func programRun(p cli.ProgramRun, finished *time.Time, now time.Time) fyne.CanvasObject {
+func programRun(p contract.Execution, finished *time.Time, now time.Time) fyne.CanvasObject {
 	tags := container.NewHBox(tag("exit "+itoa(p.ExitCode), ""))
 	if p.DryRun {
 		tags.Add(tag("dry run", theme.ColorNamePrimary))
@@ -116,7 +116,7 @@ func programRun(p cli.ProgramRun, finished *time.Time, now time.Time) fyne.Canva
 	return box
 }
 
-func programFile(d cli.RoutineDetail, command string) fyne.CanvasObject {
+func programFile(d contract.HookView, command string) fyne.CanvasObject {
 	return descriptionFile(sourceFile{title: "Program file", description: d.Description, path: d.Path, folder: d.Folder,
 		source: d.Source, update: command + " routines update"})
 }

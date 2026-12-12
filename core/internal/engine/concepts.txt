@@ -1,6 +1,7 @@
 app: app.go layout.go kind.go backend.go usage.go logf.go
 installations: installation.go add.go settingsfile.go
 dependencies: dependency.go
+dependents: dependents.go
 hooks: hook.go runconfig.go trigger.go llm.go program.go readiness.go
 streams: stream.go
 plugins: plugin.go
@@ -19,7 +20,7 @@ notifications: rednotifications.go runnotifications.go keepnotifications.go
 remotes: remotes.go remotesync.go remotenotifications.go
 update: update.go autoupdate.go updatedetach_*.go
 review: review.go
-views: views.go
+
 reports: reports.go schedulerlog_*.go
 doctor: doctor.go
 memories: memories.go

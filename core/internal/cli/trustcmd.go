@@ -56,10 +56,10 @@ func trustRunnable(cmd *cobra.Command, a *engine.App, x *engine.Hook, yes, check
 	}
 	name, out := x.Name(), &r.Out
 	resuming := resume && r.CanResume
-	also := len(out.Also) > 0
+	also := len(r.Also()) > 0
 	question := "Trust " + name + " to run for real with this"
 	if also {
-		question = "Trust " + name + " and its " + strings.Join(out.Also, " and its ") + " to run for real with this"
+		question = "Trust " + name + " and its " + strings.Join(r.Also(), " and its ") + " to run for real with this"
 	}
 	if resuming {
 		question += ", and " + r.TurnOn
@@ -112,8 +112,14 @@ func showTrust(cmd *cobra.Command, a *engine.App, x *engine.Hook, r *engine.Trus
 		return
 	}
 	describeSurface(cmd, out)
-	for _, t := range out.AlsoApps {
-		describeExternalApp(cmd, t)
+	var held []engine.AppView
+	for _, t := range out.Apps {
+		if t.TrustedToo {
+			describeExternalApp(cmd, t)
+		}
+		if t.Off {
+			held = append(held, t)
+		}
 	}
 	if len(out.SignIns) > 0 {
 		var cmds []string
@@ -122,7 +128,7 @@ func showTrust(cmd *cobra.Command, a *engine.App, x *engine.Hook, r *engine.Trus
 		}
 		fmt.Fprintf(cmd.OutOrStdout(), "It needs signing in before it works: %s.\n", strings.Join(cmds, ", "))
 	}
-	describeHolds(cmd.OutOrStdout(), out.Holds)
+	describeHolds(cmd.OutOrStdout(), held)
 	describePermissions(cmd.OutOrStdout(), out.Permissions)
 }
 
@@ -154,11 +160,7 @@ func describePermissions(w io.Writer, needs []engine.PermissionView) {
 	fmt.Fprintln(w, "It needs these permissions from the OS (it doesn't run while one isn't granted):")
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	for _, n := range needs {
-		var by []string
-		for _, s := range n.By {
-			by = append(by, s.Kind+" "+s.Name)
-		}
-		line := fmt.Sprintf("  %s\t%s\t(%s)", n.Label, permissionStateText(n.State), strings.Join(by, ", "))
+		line := fmt.Sprintf("  %s\t%s\t(%s)", n.Label, permissionStateText(n.State), strings.Join(n.By, ", "))
 		if n.Blocks() {
 			line += "\tfix: " + n.Fix
 		}

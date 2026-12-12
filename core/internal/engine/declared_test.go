@@ -31,7 +31,7 @@ func TestAHookPicksFromItsStreamsEvents(t *testing.T) {
 	if a.CheckOn(hooks.On{Stream: "nav-keys", Type: "key.end"}) != nil || a.CheckOn(hooks.On{Stream: "nowhere", Type: "x"}) != nil {
 		t.Fatal("a declared type, or a missing stream, refused")
 	}
-	evs := StreamEvents(w, a.HooksOn()[w.Name])
+	evs := a.StreamView(w.Name).Events
 	if len(evs) != 2 || evs[0].Type != "key.home" || !slices.Equal(evs[0].Hooks, []string{"on-any"}) ||
 		evs[1].Label != "End key pressed" || !slices.Equal(evs[1].Hooks, []string{"on-any", "on-end"}) {
 		t.Fatalf("%+v", evs)

@@ -1,45 +1,30 @@
 package cli
 
-import "strings"
+import (
+	"strings"
 
-type PermissionRequest struct {
-	Permission  string `json:"permission"`
-	Label       string `json:"label"`
-	State       string `json:"state"`
-	Asked       bool   `json:"asked"`
-	Why         string `json:"why,omitempty"`
-	Where       string `json:"where,omitempty"`
-	SettingsURL string `json:"settingsUrl,omitempty"`
-}
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
+)
 
-func (c CLI) RequestPermission(permission string) (PermissionRequest, error) {
-	var out PermissionRequest
+func (c CLI) RequestPermission(permission string) (contract.PermissionRequest, error) {
+	var out contract.PermissionRequest
 	return out, c.call(&out, "permissions", "request", permission)
 }
 
-func (p PermissionView) Blocking() bool { return p.State == "missing" || p.State == "not-checked" }
-
-func (p PermissionView) Shown() bool { return p.State != "unknown" && p.State != "unsupported" }
-
-func (p PermissionView) Reason() string {
-	var parts []string
-	for _, s := range p.By {
-		switch s.Kind {
-		case "stream":
-			parts = append(parts, "its stream "+s.Name)
-		case "plugin":
-			parts = append(parts, "the "+s.Name+" plugin")
-		default:
-			parts = append(parts, "its program")
-		}
-	}
-	if len(parts) == 0 {
-		return ""
-	}
-	return "for " + strings.Join(parts, " and ")
+func Blocking(p contract.PermissionView) bool {
+	return p.State == "missing" || p.State == "not-checked"
 }
 
-func (p PermissionView) StateText() string {
+func Shown(p contract.PermissionView) bool { return p.State != "unknown" && p.State != "unsupported" }
+
+func Reason(p contract.PermissionView) string {
+	if len(p.By) == 0 {
+		return ""
+	}
+	return "for " + strings.Join(p.By, " and ")
+}
+
+func StateText(p contract.PermissionView) string {
 	switch p.State {
 	case "granted":
 		return "Allowed"
@@ -53,17 +38,17 @@ func (p PermissionView) StateText() string {
 	return "Not on this computer"
 }
 
-func BlockingPermissions(list []PermissionView) []PermissionView {
-	var out []PermissionView
+func BlockingPermissions(list []contract.PermissionView) []contract.PermissionView {
+	var out []contract.PermissionView
 	for _, p := range list {
-		if p.Blocking() {
+		if Blocking(p) {
 			out = append(out, p)
 		}
 	}
 	return out
 }
 
-func WontRunText(list []PermissionView) string {
+func WontRunText(list []contract.PermissionView) string {
 	var labels []string
 	for _, p := range BlockingPermissions(list) {
 		labels = append(labels, p.Label)
@@ -77,7 +62,7 @@ func WontRunText(list []PermissionView) string {
 	return "It won't run until " + strings.Join(labels[:len(labels)-1], ", ") + " and " + labels[len(labels)-1] + " are allowed."
 }
 
-func (r PermissionRequest) Instructions(app string) string {
+func Instructions(r contract.PermissionRequest, app string) string {
 	if r.State == "granted" {
 		return ""
 	}

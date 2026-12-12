@@ -22,30 +22,10 @@
     },
     "by": {
       "items": {
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "plugin",
-              "program",
-              "hook",
-              "stream"
-            ]
-          },
-          "name": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "kind",
-          "name"
-        ],
-        "description": "DependentView is what declares a permission or an app something needs: a plugin it uses, its own program (a program's, a program hook's) or its stream."
+        "type": "string"
       },
       "type": "array",
-      "description": "By is what declares it for what needs it; absent in permissions list,\nwhose neededBy says it."
+      "description": "By is what declares it for what needs it, each named as a sentence would name it\n(\"its plugin cal\", \"its stream keys\", \"its program\"); absent in\npermissions list."
     },
     "where": {
       "type": "string",
@@ -60,63 +40,10 @@
     },
     "neededBy": {
       "items": {
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "routine",
-              "program",
-              "hook",
-              "stream"
-            ]
-          },
-          "name": {
-            "type": "string"
-          },
-          "enabled": {
-            "type": "boolean",
-            "description": "Enabled is whether it's on: a routine or a hook enabled, a stream not\npaused."
-          },
-          "by": {
-            "items": {
-              "properties": {
-                "kind": {
-                  "type": "string",
-                  "enum": [
-                    "plugin",
-                    "program",
-                    "hook",
-                    "stream"
-                  ]
-                },
-                "name": {
-                  "type": "string"
-                }
-              },
-              "additionalProperties": false,
-              "type": "object",
-              "required": [
-                "kind",
-                "name"
-              ],
-              "description": "DependentView is what declares a permission or an app something needs: a plugin it uses, its own program (a program's, a program hook's) or its stream."
-            },
-            "type": "array",
-            "description": "By is what declares the permission for it."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "kind",
-          "name",
-          "enabled",
-          "by"
-        ],
-        "description": "PermissionUse is something that needs a permission: a routine (LLM), a program, a hook or a stream."
+        "type": "string"
       },
       "type": "array",
-      "description": "NeededBy is everything that needs it, in permissions list."
+      "description": "NeededBy are the routines, hooks and streams that need it, in\npermissions list."
     },
     "asked": {
       "type": "boolean",

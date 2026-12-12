@@ -22,6 +22,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
+	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 var typeDescriptions = map[reflect.Type]string{
@@ -42,10 +43,8 @@ var typeDescriptions = map[reflect.Type]string{
 	reflect.TypeFor[cli.ExternalAppOpenOutput]():        "ExternalAppOpenOutput is `apps open --json`.",
 	reflect.TypeFor[cli.OverrideOutput]():               "OverrideOutput is `templates override --json`.",
 	reflect.TypeFor[cli.PathsOutput]():                  "PathsOutput is `paths --json`: where the app keeps its files.",
-	reflect.TypeFor[cli.PluginApp]():                    "PluginApp is an app a plugin names: it needs it running, or holds it closed, when one of Tools is allowed.",
 	reflect.TypeFor[cli.PluginChange]():                 "PluginChange is the output of `plugins add/remove --json`.",
 	reflect.TypeFor[cli.PluginCheck]():                  "PluginCheck is one row of `plugins check --json`.",
-	reflect.TypeFor[cli.PluginInfo]():                   "PluginInfo is one row of `plugins list --json`.",
 	reflect.TypeFor[cli.RoutineChange]():                "RoutineChange is the output of `routines create/update/delete --json`.",
 	reflect.TypeFor[cli.RoutineCheck]():                 "RoutineCheck is one row of `routines check --json`.",
 	reflect.TypeFor[cli.RunOutput]():                    "RunOutput is `run --json`: how the run went.",
@@ -68,13 +67,14 @@ var typeDescriptions = map[reflect.Type]string{
 	reflect.TypeFor[engine.LogFile]():                   "LogFile is one file in a logs zip.",
 	reflect.TypeFor[engine.LogsOutput]():                "LogsOutput is `routines logs --json` and `hooks logs --json`: the zip of a routine's or hook's recent logs, and what's in it, to show before it's shared.",
 	reflect.TypeFor[engine.Overridden]():                "Overridden is one install a template update replaced.",
-	reflect.TypeFor[engine.PermissionView]():            "PermissionView is a permission: what the scheduler last found, how it's granted, and what needs it.",
+	reflect.TypeFor[pluginapi.App]():                    "PluginApp is an app a plugin needs running, or turned off (off), while a run uses it; with tools, only for those tools.",
+	reflect.TypeFor[engine.PluginView]():                "PluginView is a plugin (an MCP server): where it runs, what the OS must allow it, and the apps it needs.",
+	reflect.TypeFor[engine.DependenciesView]():          "DependenciesView is what something depends on, as each thing describes itself: its permissions, apps and the sign-ins it still needs.",
+	reflect.TypeFor[engine.PermissionView]():            "PermissionView is a permission: what the scheduler last found, how it's granted, what declares it for what needs it, and what needs it.",
 	reflect.TypeFor[engine.PermissionReport]():          "PermissionReport is what's needed, by what, and what the scheduler last found (`permissions list`).",
 	reflect.TypeFor[engine.PermissionRequest]():         "PermissionRequest is how asking the OS for a permission went (`permissions request`).",
-	reflect.TypeFor[engine.DependentView]():             "DependentView is what declares a permission or an app something needs: a plugin it uses, its own program (a program's, a program hook's) or its stream.",
-	reflect.TypeFor[engine.PermissionUse]():             "PermissionUse is something that needs a permission: a routine (LLM), a program, a hook or a stream.",
-	reflect.TypeFor[engine.ProgramInfo]():               "ProgramInfo is a program's section of its routine row: the copy of its executable the app runs, and what its description file declares.",
-	reflect.TypeFor[engine.ProgramSecret]():             "ProgramSecret is a secret a program declares, and whether it's stored (`auth login <program>` stores it).",
+	reflect.TypeFor[engine.ProgramView]():               "ProgramView is a program: the copy of its executable the app runs, and what its description file declares.",
+	reflect.TypeFor[engine.ProgramSecretView]():         "ProgramSecretView is a secret a program declares, and whether it's stored (`auth login <program>` stores it).",
 	reflect.TypeFor[engine.RemoteAdded]():               "RemoteAdded is a remote just added, and the options that limit a key to its sessions.",
 	reflect.TypeFor[engine.RemoteInfo]():                "RemoteInfo is a remote as `remotes list` shows it.",
 	reflect.TypeFor[engine.RemotesCheck]():              "RemotesCheck is each remote as it answered now, and what keeps the scheduler's ssh from the SSH agent.",
@@ -85,7 +85,6 @@ var typeDescriptions = map[reflect.Type]string{
 	reflect.TypeFor[engine.StatusLineOutput]():          "StatusLineOutput is `usage statusline install|uninstall --json`.",
 	reflect.TypeFor[engine.StreamEvent]():               "StreamEvent is an event a stream declares, with the hooks that act on it.",
 	reflect.TypeFor[engine.TemplateInfo]():              "TemplateInfo is one row of `templates list --json`.",
-	reflect.TypeFor[engine.TemplateStream]():            "TemplateStream is the stream template a hook template comes with.",
 	reflect.TypeFor[engine.TemplateUpdate]():            "TemplateUpdate is one install whose template changed: one row of `templates outdated --json`.",
 	reflect.TypeFor[engine.UpdateOutput]():              "UpdateOutput is `update --json`.",
 	reflect.TypeFor[engine.UpdateProgress]():            "UpdateProgress is `update progress --json`: the latest update, as it goes.",

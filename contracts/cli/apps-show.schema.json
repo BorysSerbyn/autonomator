@@ -1,6 +1,25 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "apps-show.schema.json",
+  "$defs": {
+    "ExternalAppScript": {
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "checksum": {
+          "type": "string",
+          "description": "Checksum is its SHA-256 (trust is keyed to it), in a trust review."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "path"
+      ],
+      "description": "ExternalAppScript is an app's start or stop script, by its checksum."
+    }
+  },
   "properties": {
     "name": {
       "type": "string"
@@ -17,53 +36,14 @@
       "description": "Source is its app.yaml as written (apps show)."
     },
     "runningScript": {
-      "properties": {
-        "path": {
-          "type": "string"
-        },
-        "checksum": {
-          "type": "string",
-          "description": "Checksum is its SHA-256 (trust is keyed to it), in a trust review."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "path"
-      ],
+      "$ref": "#/$defs/ExternalAppScript",
       "description": "RunningScript, Start and Stop are the app's copies of the scripts that say whether it's running, open it and quit it; they run only once it's trusted."
     },
     "start": {
-      "properties": {
-        "path": {
-          "type": "string"
-        },
-        "checksum": {
-          "type": "string",
-          "description": "Checksum is its SHA-256 (trust is keyed to it), in a trust review."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "path"
-      ]
+      "$ref": "#/$defs/ExternalAppScript"
     },
     "stop": {
-      "properties": {
-        "path": {
-          "type": "string"
-        },
-        "checksum": {
-          "type": "string",
-          "description": "Checksum is its SHA-256 (trust is keyed to it), in a trust review."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "path"
-      ]
+      "$ref": "#/$defs/ExternalAppScript"
     },
     "running": {
       "type": "boolean",
@@ -93,6 +73,21 @@
     "fix": {
       "type": "string",
       "description": "Fix is the command that fixes Problem, when there is one."
+    },
+    "off": {
+      "type": "boolean",
+      "description": "Off is true, in what depends on it, when it's held closed while that\nruns rather than needed running."
+    },
+    "by": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "description": "By is what declares it for what depends on it, each named as a sentence\nwould name it (\"its plugin imcp\", \"its stream mail-watch\", \"its program\")."
+    },
+    "trustedToo": {
+      "type": "boolean",
+      "description": "TrustedToo is true, in a trust review, when trusting what depends on\nit trusts it too: its scripts are then shown by checksum."
     },
     "neededBy": {
       "items": {

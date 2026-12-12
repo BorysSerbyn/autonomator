@@ -1,15 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "schedule-describe.schema.json",
-  "properties": {
-    "cron": {
-      "type": "string"
-    },
-    "text": {
-      "type": "string",
-      "description": "Text is the schedule in plain words (\"At 09:20, Monday through Friday\")."
-    },
-    "picker": {
+  "$defs": {
+    "Picker": {
       "properties": {
         "days": {
           "items": {
@@ -38,6 +31,19 @@
         "days",
         "at"
       ],
+      "description": "Picker is a schedule as days of the week and a time of day."
+    }
+  },
+  "properties": {
+    "cron": {
+      "type": "string"
+    },
+    "text": {
+      "type": "string",
+      "description": "Text is the schedule in plain words (\"At 09:20, Monday through Friday\")."
+    },
+    "picker": {
+      "$ref": "#/$defs/Picker",
       "description": "Picker is the schedule as days and a time, when it is one (nil: only\ncron can express it)."
     },
     "next": {

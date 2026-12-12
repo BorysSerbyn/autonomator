@@ -2,6 +2,7 @@ package ui
 
 import (
 	"reflect"
+	"slices"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -11,6 +12,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 type Routines struct {
@@ -21,8 +23,8 @@ type Routines struct {
 	turning     *listTurnOn
 	now         func() time.Time
 
-	routines   []cli.RoutineInfo
-	status     *cli.RunStatus
+	routines   []contract.HookView
+	status     *contract.RunStatus
 	loadError  string
 	loaded     bool
 	generation int
@@ -61,7 +63,7 @@ func (r *Routines) Load() {
 	})
 }
 
-func (r *Routines) Update(s *cli.RunStatus) {
+func (r *Routines) Update(s *contract.RunStatus) {
 	changed := !reflect.DeepEqual(routinesShape(r.status), routinesShape(s)) || rowsChanged(r.status, s)
 	shown := shownChanged(r.status, s, r.now())
 	r.status = s
@@ -73,7 +75,7 @@ func (r *Routines) Update(s *cli.RunStatus) {
 	}
 }
 
-func routinesShape(s *cli.RunStatus) [][3]string {
+func routinesShape(s *contract.RunStatus) [][3]string {
 	if s == nil {
 		return nil
 	}
@@ -92,7 +94,7 @@ func routinesShape(s *cli.RunStatus) [][3]string {
 	return out
 }
 
-func shownChanged(was, is *cli.RunStatus, now time.Time) bool {
+func shownChanged(was, is *contract.RunStatus, now time.Time) bool {
 	if was == nil || is == nil || responding(was, now) != responding(is, now) {
 		return was != is
 	}
@@ -101,7 +103,7 @@ func shownChanged(was, is *cli.RunStatus, now time.Time) bool {
 	return !reflect.DeepEqual(a, b)
 }
 
-func responding(s *cli.RunStatus, now time.Time) bool {
+func responding(s *contract.RunStatus, now time.Time) bool {
 	return s != nil && s.ValidUntil != nil && !now.After(*s.ValidUntil)
 }
 
@@ -121,7 +123,7 @@ func (r *Routines) render() fyne.CanvasObject {
 	case !r.loaded:
 		box.Add(spinner())
 	default:
-		origin := func(rt cli.RoutineInfo) (string, string) { return rt.Remote, rt.RemoteState }
+		origin := func(rt contract.HookView) (string, string) { return rt.Remote, rt.RemoteState }
 		for _, o := range grouped(r.routines, origin, r.status, r.now(), "No routines installed.", r.row, listDivider) {
 			box.Add(o)
 		}
@@ -137,8 +139,8 @@ func (r *Routines) header() fyne.CanvasObject {
 	return title
 }
 
-func (r *Routines) row(rt cli.RoutineInfo) fyne.CanvasObject {
-	st := r.status.Routine(rt.Name)
+func (r *Routines) row(rt contract.HookView) fyne.CanvasObject {
+	st := cli.RoutineEntry(r.status, rt.Name)
 	health, summary, running := standing(st, rt.Health, rt.Summary, rt.Running)
 	last := rt.LastRun
 	if st != nil {
@@ -158,7 +160,7 @@ func (r *Routines) row(rt cli.RoutineInfo) fyne.CanvasObject {
 		reason = last.Reason
 	}
 	name2 := rt.Name
-	on := r.turning.button(name2, rt.Can("turn-on"), rt.Trusted, func() { r.turnOn(name2) }, func() error { return r.cli.TurnOn(name2) })
+	on := r.turning.button(name2, slices.Contains(rt.Actions, "turn-on"), rt.Trusted, func() { r.turnOn(name2) }, func() error { return r.cli.TurnOn(name2) })
 	return listRow(health, running, padded(4, 4, 0, 0, body), summary, reason, on, func() { r.openRoutine(name2) })
 }
 
@@ -223,10 +225,10 @@ func rowTitle(s string) *widget.Label {
 	return l
 }
 
-func lastRunLine(last *cli.LastRun, now time.Time) fyne.CanvasObject {
+func lastRunLine(last *contract.RunStatusRun, now time.Time) fyne.CanvasObject {
 	at := "Waiting for its turn"
-	if last.StartedAt != nil {
-		at = "Last run " + when(*last.StartedAt, now)
+	if !last.StartedAt.IsZero() {
+		at = "Last run " + when(last.StartedAt, now)
 	}
 	row := container.NewHBox(secondaryLine(at), outcomeTag(last.Outcome))
 	if last.Reason != "" {

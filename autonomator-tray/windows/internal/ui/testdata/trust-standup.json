@@ -1,2 +1,2 @@
 {"name": "standup", "servers": ["notify", "slack"], "tools": ["notify_me", "post_message"], "builtinTools": ["Read"], "folder": "/home/me/work",
- "checkedTools": [{"name": "notify_me", "server": "notify", "readOnly": false}, {"name": "post_message", "server": "slack", "readOnly": false}], "changes": [], "trusted": true}
+ "checkedTools": [{"name": "notify_me", "server": "notify", "readOnly": false}, {"name": "post_message", "server": "slack", "readOnly": false}], "changes": [], "trusted": true, "path": "", "enabled": false, "timeout": "", "effort": "", "session": ""}

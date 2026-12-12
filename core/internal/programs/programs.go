@@ -244,31 +244,27 @@ func stopGrace(file, s string) (time.Duration, error) {
 
 func checkApps(file string, needs, holds []string) ([]App, error) {
 	var out []App
-	for _, n := range needs {
-		if err := checkApp(file, "needs", n, out); err != nil {
-			return nil, err
+	for _, app := range append(appsOf(needs, false), appsOf(holds, true)...) {
+		key := map[bool]string{false: "needs", true: "holds"}[app.Off]
+		switch i := slices.IndexFunc(out, func(o App) bool { return o.Name == app.Name }); {
+		case !nameRE.MatchString(app.Name):
+			return nil, fmt.Errorf("%s: %s %q: an app's name is lowercase letters, digits and dashes", file, key, app.Name)
+		case i >= 0 && out[i].Off == app.Off:
+			return nil, fmt.Errorf("%s: %s %s twice", file, key, app.Name)
+		case i >= 0:
+			return nil, fmt.Errorf("%s: both needs and holds %s: an app it holds closed can't be running for it", file, app.Name)
 		}
-		out = append(out, App{Name: n})
-	}
-	for _, n := range holds {
-		if err := checkApp(file, "holds", n, out); err != nil {
-			return nil, err
-		}
-		out = append(out, App{Name: n, Off: true})
+		out = append(out, app)
 	}
 	return out, nil
 }
 
-func checkApp(file, key, name string, before []App) error {
-	switch i := slices.IndexFunc(before, func(o App) bool { return o.Name == name }); {
-	case !nameRE.MatchString(name):
-		return fmt.Errorf("%s: %s %q: an app's name is lowercase letters, digits and dashes", file, key, name)
-	case i >= 0 && before[i].Off == (key == "holds"):
-		return fmt.Errorf("%s: %s %s twice", file, key, name)
-	case i >= 0:
-		return fmt.Errorf("%s: both needs and holds %s: an app it holds closed can't be running for it", file, name)
+func appsOf(names []string, off bool) []App {
+	out := make([]App, len(names))
+	for i, n := range names {
+		out[i] = App{Name: n, Off: off}
 	}
-	return nil
+	return out
 }
 
 func CheckSecrets(file string, in []Secret) ([]Secret, error) {

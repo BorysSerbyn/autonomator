@@ -304,9 +304,7 @@ private let hookReview = """
     turnOn.showing = true
     await turnOn.load()
     let review = try #require(turnOn.review)
-    #expect(review.needsTrust && review.confirmTitle == "Trust and Turn On")
-    #expect(review.streamToTrust?.program?.executable == "/w/watch")
-    #expect(review.missingStream == nil)
+    #expect(review.confirmTitle == "Trust and Turn On")
     #expect(review.signIns?.map(\.name) == ["cal"] && review.signIns?.first?.kind == .stream)
     await turnOn.confirm()
     #expect(!turnOn.showing && turnOn.error == nil && reloaded == 1)
@@ -472,7 +470,7 @@ private func permission(_ json: String) throws -> PermissionView {
 }
 
 private let inputMonitoring = """
-    {"permission":"input-monitoring","label":"Input Monitoring","state":"missing","by":[{"kind":"stream","name":"home-key"}],
+    {"permission":"input-monitoring","label":"Input Monitoring","state":"missing","by":["its stream home-key"],
      "where":"in System Settings > Privacy & Security > Input Monitoring",
      "settingsUrl":"x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"}
     """
@@ -716,8 +714,8 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
 }
 
 @Test func putsAProgramsFactsInWords() {
-    typealias Program = Components.Schemas.ProgramInfo
-    typealias Secret = Components.Schemas.ProgramSecret
+    typealias Program = Components.Schemas.ProgramView
+    typealias Secret = Components.Schemas.ProgramSecretView
     let writes = Program(
         args: [], checksum: "9f86d081884c7d659a2f", executable: "/p/b",
         secrets: [Secret(env: "A", name: "a", stored: true), Secret(env: "B", name: "b", stored: false)], writes: true)

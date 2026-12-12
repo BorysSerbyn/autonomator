@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 var (
@@ -18,18 +19,21 @@ type Updates struct {
 	changed func()
 
 	mu        sync.Mutex
-	status    *cli.UpdateStatus
-	progress  *cli.UpdateProgress
+	status    *contract.UpdateStatus
+	progress  *contract.UpdateProgress
 	following bool
 	asking    bool
+	running   sync.WaitGroup
 }
 
 func NewUpdates(c cli.CLI, changed func()) *Updates {
 	return &Updates{cli: c, changed: changed}
 }
 
+func (u *Updates) Wait() { u.running.Wait() }
+
 func (u *Updates) Start(stop <-chan struct{}) {
-	go func() {
+	u.running.Go(func() {
 		t := time.NewTicker(StatusEvery)
 		defer t.Stop()
 		for {
@@ -40,7 +44,7 @@ func (u *Updates) Start(stop <-chan struct{}) {
 			case <-t.C:
 			}
 		}
-	}()
+	})
 }
 
 func (u *Updates) installing() bool {
@@ -74,7 +78,7 @@ func (u *Updates) MenuItem() MenuItem {
 	return MenuItem{Text: text, Action: Action{Kind: ShowWindow, Window: Window{Kind: UpdatesWindow}}}
 }
 
-func (u *Updates) MenuOpened() { go u.Refresh() }
+func (u *Updates) MenuOpened() { u.running.Go(u.Refresh) }
 
 func (u *Updates) Refresh() {
 	u.mu.Lock()
@@ -97,7 +101,7 @@ func (u *Updates) Refresh() {
 	}
 	u.mu.Unlock()
 	if follow {
-		go u.follow()
+		u.running.Go(u.follow)
 	}
 	u.changed()
 }

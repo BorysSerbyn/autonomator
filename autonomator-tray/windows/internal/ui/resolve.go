@@ -8,6 +8,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 const (
@@ -39,7 +40,7 @@ func gapCount(n int) string {
 	return plural(n, "missed occurrence", "missed occurrences")
 }
 
-func catchingUpText(c cli.CatchingUp) string {
+func catchingUpText(c contract.RunStatusCatchingUp) string {
 	s := "Caught up " + itoa(c.Done) + " of " + itoa(c.Done+c.Failed+c.Left)
 	if c.Failed > 0 {
 		s += " · " + itoa(c.Failed) + " failed"
@@ -116,7 +117,7 @@ func (r *resolve) open() {
 
 func (r *resolve) catchUp() {
 	r.step("Catch up "+r.name, catchUpExplain, "Catch Up", "catch-up", widget.HighImportance,
-		func() ([]cli.Gap, int, error) {
+		func() ([]contract.RunStatusGap, int, error) {
 			plan, err := r.cli.CatchUp(r.name, r.hook, true)
 			return plan.Gaps, plan.Left, err
 		},
@@ -125,7 +126,7 @@ func (r *resolve) catchUp() {
 
 func (r *resolve) dismiss() {
 	r.step("Dismiss missed occurrences of "+r.name, dismissExplain+" It can't be undone.", "Dismiss All", "dismiss", widget.DangerImportance,
-		func() ([]cli.Gap, int, error) {
+		func() ([]contract.RunStatusGap, int, error) {
 			if r.hook {
 				d, err := r.cli.Hook(r.name)
 				return d.GapList, 0, err
@@ -136,7 +137,7 @@ func (r *resolve) dismiss() {
 		func() error { _, err := r.cli.DismissAll(r.name, r.hook); return err })
 }
 
-func (r *resolve) step(title, explain, verb, action string, importance widget.Importance, load func() ([]cli.Gap, int, error), run func() error) {
+func (r *resolve) step(title, explain, verb, action string, importance widget.Importance, load func() ([]contract.RunStatusGap, int, error), run func() error) {
 	body := container.NewVBox()
 	d := dialog.NewCustomWithoutButtons(title, fixedWidth(520, body), r.win)
 	confirm := widget.NewButton(verb, nil)
@@ -188,9 +189,9 @@ func (r *resolve) step(title, explain, verb, action string, importance widget.Im
 	})
 }
 
-func gapWhen(g cli.Gap) string { return g.At.Local().Format("Mon 2 Jan, 15:04") }
+func gapWhen(g contract.RunStatusGap) string { return g.At.Local().Format("Mon 2 Jan, 15:04") }
 
-func gapTable(gaps []cli.Gap) fyne.CanvasObject {
+func gapTable(gaps []contract.RunStatusGap) fyne.CanvasObject {
 	rows := container.NewVBox()
 	for i, g := range gaps {
 		if i > 0 {
@@ -205,14 +206,14 @@ func gapTable(gaps []cli.Gap) fyne.CanvasObject {
 	return card(true, scroll)
 }
 
-func gapOutcome(g cli.Gap) fyne.CanvasObject {
+func gapOutcome(g contract.RunStatusGap) fyne.CanvasObject {
 	if g.Outcome == "" {
 		return tag("not run yet", "")
 	}
 	return outcomeTag(g.Outcome)
 }
 
-func (r *resolve) status(gaps int, catchingUp *cli.CatchingUp) []fyne.CanvasObject {
+func (r *resolve) status(gaps int, catchingUp *contract.RunStatusCatchingUp) []fyne.CanvasObject {
 	var objects []fyne.CanvasObject
 	if r.offered() && gaps > 0 {
 		note := widget.NewRichText(&widget.TextSegment{Text: "Yellow: " + gapCount(gaps) + " to catch up or dismiss.", Style: widget.RichTextStyle{
@@ -240,7 +241,7 @@ func detailHeader(health string, running bool, title, controls fyne.CanvasObject
 	return container.NewBorder(nil, nil, dot, container.NewCenter(controls), title)
 }
 
-func eachRunRows(o cli.Occurrences) []fyne.CanvasObject {
+func eachRunRows(o contract.HookView) []fyne.CanvasObject {
 	words, detail := eachRunWords(o.EachRun, o.CatchUpWindow)
 	if words == "" {
 		return nil
@@ -248,7 +249,7 @@ func eachRunRows(o cli.Occurrences) []fyne.CanvasObject {
 	return []fyne.CanvasObject{infoRow("Each run", lines(widget.NewLabel(words), secondary(detail)))}
 }
 
-func occurrences(e *cli.RoutineStatus, d *cli.Occurrences) (int, *cli.CatchingUp) {
+func occurrences(e *contract.RunStatusRoutine, d *contract.HookView) (int, *contract.RunStatusCatchingUp) {
 	if e != nil {
 		return e.Gaps, e.CatchingUp
 	}

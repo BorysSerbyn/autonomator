@@ -1,91 +1,96 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "notifications-window.schema.json",
+  "$defs": {
+    "Notification": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "failure",
+            "app",
+            "run"
+          ],
+          "description": "Kind is \"failure\" (a routine, hook or stream that turned red), \"app\"\n(about the app, e.g. an update) or \"run\" (a routine's or hook's own,\nasked for in its run: a plugin's, such as notify_me's, or a program's\nthrough $PA_NOTIFY)."
+        },
+        "title": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "routine": {
+          "type": "string",
+          "description": "Routine and Run (a run ID, as in `runs show`) are what it's about, if any."
+        },
+        "run": {
+          "type": "string"
+        },
+        "hook": {
+          "type": "boolean",
+          "description": "Hook is true when Routine names a hook, not a routine."
+        },
+        "stream": {
+          "type": "string",
+          "description": "Stream is the stream it's about, if any."
+        },
+        "update": {
+          "type": "boolean",
+          "description": "Update is true when it's about an update (one installed, or failed):\na click shows the app's updates."
+        },
+        "setup": {
+          "type": "boolean",
+          "description": "Setup is true when it's about setup having steps left: a click shows\nthe app's setup."
+        },
+        "gaps": {
+          "type": "boolean",
+          "description": "Gaps is true when it's about a routine's or a hook's gaps (a\ncatch-up's end): a click shows its screen on its gaps."
+        },
+        "url": {
+          "type": "string",
+          "description": "URL is a link (http or https) a click on it opens (`notifications\nopen`: open-url); only kind run has one."
+        },
+        "urgent": {
+          "type": "boolean",
+          "description": "Urgent breaks through focus modes where the OS allows (macOS\ntime-sensitive, Linux critical urgency)."
+        },
+        "deliveredAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "DeliveredAt is when a frontend showed it; absent until then."
+        },
+        "acknowledge": {
+          "type": "boolean",
+          "description": "Acknowledge is true when it waits for me to acknowledge it (only kind\nrun may): frontends show it with an Acknowledge action that runs\n`notifications ack \u003cid\u003e`, and health is attention (unless something\nmakes it error) until then."
+        },
+        "acknowledgedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "AcknowledgedAt is when I acknowledged it; absent while it waits."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "at",
+        "kind",
+        "title"
+      ],
+      "description": "Notification is one thing to tell me."
+    }
+  },
   "properties": {
     "notifications": {
       "items": {
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "failure",
-              "app",
-              "run"
-            ],
-            "description": "Kind is \"failure\" (a routine, hook or stream that turned red), \"app\"\n(about the app, e.g. an update) or \"run\" (a routine's or hook's own,\nasked for in its run: a plugin's, such as notify_me's, or a program's\nthrough $PA_NOTIFY)."
-          },
-          "title": {
-            "type": "string"
-          },
-          "body": {
-            "type": "string"
-          },
-          "routine": {
-            "type": "string",
-            "description": "Routine and Run (a run ID, as in `runs show`) are what it's about, if any."
-          },
-          "run": {
-            "type": "string"
-          },
-          "hook": {
-            "type": "boolean",
-            "description": "Hook is true when Routine names a hook, not a routine."
-          },
-          "stream": {
-            "type": "string",
-            "description": "Stream is the stream it's about, if any."
-          },
-          "update": {
-            "type": "boolean",
-            "description": "Update is true when it's about an update (one installed, or failed):\na click shows the app's updates."
-          },
-          "setup": {
-            "type": "boolean",
-            "description": "Setup is true when it's about setup having steps left: a click shows\nthe app's setup."
-          },
-          "gaps": {
-            "type": "boolean",
-            "description": "Gaps is true when it's about a routine's or a hook's gaps (a\ncatch-up's end): a click shows its screen on its gaps."
-          },
-          "url": {
-            "type": "string",
-            "description": "URL is a link (http or https) a click on it opens (`notifications\nopen`: open-url); only kind run has one."
-          },
-          "urgent": {
-            "type": "boolean",
-            "description": "Urgent breaks through focus modes where the OS allows (macOS\ntime-sensitive, Linux critical urgency)."
-          },
-          "deliveredAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "DeliveredAt is when a frontend showed it; absent until then."
-          },
-          "acknowledge": {
-            "type": "boolean",
-            "description": "Acknowledge is true when it waits for me to acknowledge it (only kind\nrun may): frontends show it with an Acknowledge action that runs\n`notifications ack \u003cid\u003e`, and health is attention (unless something\nmakes it error) until then."
-          },
-          "acknowledgedAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "AcknowledgedAt is when I acknowledged it; absent while it waits."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
-          "at",
-          "kind",
-          "title"
-        ],
-        "description": "Notification is one thing to tell me."
+        "$ref": "#/$defs/Notification"
       },
       "type": "array"
     },

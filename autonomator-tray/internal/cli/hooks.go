@@ -3,117 +3,12 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
-	"slices"
 	"strings"
-	"time"
+
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
-type On struct {
-	Stream string `json:"stream"`
-	Type   string `json:"type,omitempty"`
-	Label  string `json:"label,omitempty"`
-}
-
-type StreamEvent struct {
-	Type  string   `json:"type"`
-	Label string   `json:"label"`
-	Hooks []string `json:"hooks"`
-}
-
-type HookInfo struct {
-	Name         string           `json:"name"`
-	Kind         string           `json:"kind,omitempty"`
-	Path         string           `json:"path"`
-	Description  string           `json:"description,omitempty"`
-	On           On               `json:"on"`
-	Batch        bool             `json:"batch,omitempty"`
-	Enabled      bool             `json:"enabled"`
-	Staleness    string           `json:"staleness"`
-	Timeout      string           `json:"timeout"`
-	Rate         int              `json:"rate"`
-	Folder       string           `json:"folder,omitempty"`
-	Trusted      bool             `json:"trusted"`
-	Untrusted    string           `json:"untrusted,omitempty"`
-	TurnOn       bool             `json:"turnOn,omitempty"`
-	Problem      string           `json:"problem,omitempty"`
-	Servers      []string         `json:"servers,omitempty"`
-	Tools        []string         `json:"tools,omitempty"`
-	BuiltinTools []string         `json:"builtinTools,omitempty"`
-	Model        string           `json:"model,omitempty"`
-	Program      *ProgramInfo     `json:"program,omitempty"`
-	LastRun      *LastRun         `json:"lastRun,omitempty"`
-	Permissions  []PermissionView `json:"permissions,omitempty"`
-	Remote       string           `json:"remote,omitempty"`
-	RemoteState  string           `json:"remoteState,omitempty"`
-	Health       string           `json:"health,omitempty"`
-	Summary      string           `json:"summary,omitempty"`
-	Running      bool             `json:"running,omitempty"`
-	Actions      []string         `json:"actions,omitempty"`
-	Occurrences
-}
-
-func (h HookInfo) IsProgram() bool { return h.Kind == "program" }
-
-func (h HookInfo) Can(action string) bool { return slices.Contains(h.Actions, action) }
-
-type HookDetail struct {
-	HookInfo
-	Source  string      `json:"source"`
-	Stream  *StreamInfo `json:"stream,omitempty"`
-	GapList []Gap       `json:"gapList,omitempty"`
-}
-
-type StreamInfo struct {
-	Name        string           `json:"name"`
-	Path        string           `json:"path"`
-	Description string           `json:"description,omitempty"`
-	Mode        string           `json:"mode"`
-	Interval    string           `json:"interval,omitempty"`
-	Timeout     string           `json:"timeout,omitempty"`
-	Program     ProgramInfo      `json:"program"`
-	Enabled     bool             `json:"enabled"`
-	Trusted     bool             `json:"trusted"`
-	Untrusted   string           `json:"untrusted,omitempty"`
-	Hooks       []string         `json:"hooks"`
-	LastPollAt  *time.Time       `json:"lastPollAt,omitempty"`
-	StartedAt   *time.Time       `json:"startedAt,omitempty"`
-	LastEventAt *time.Time       `json:"lastEventAt,omitempty"`
-	Error       string           `json:"error,omitempty"`
-	ErrorAt     *time.Time       `json:"errorAt,omitempty"`
-	Permissions []PermissionView `json:"permissions,omitempty"`
-	Events      []StreamEvent    `json:"events,omitempty"`
-	Hint        string           `json:"hint,omitempty"`
-	Remote      string           `json:"remote,omitempty"`
-	RemoteState string           `json:"remoteState,omitempty"`
-	Actions     []string         `json:"actions,omitempty"`
-}
-
-func (w StreamInfo) Can(action string) bool { return slices.Contains(w.Actions, action) }
-
-type StreamDetail struct {
-	StreamInfo
-	Source string `json:"source"`
-}
-
-type StreamTrustOutput struct {
-	Name        string           `json:"name"`
-	Mode        string           `json:"mode"`
-	Program     ProgramInfo      `json:"program"`
-	Events      []StreamEvent    `json:"events,omitempty"`
-	Changes     []string         `json:"changes,omitempty"`
-	Trusted     bool             `json:"trusted"`
-	Permissions []PermissionView `json:"permissions,omitempty"`
-}
-
-type Event struct {
-	ID     string         `json:"id"`
-	Type   string         `json:"type"`
-	At     time.Time      `json:"at"`
-	Stream string         `json:"stream,omitempty"`
-	Data   map[string]any `json:"data,omitempty"`
-}
-
-func (e Event) DataText() string {
+func DataText(e contract.Event) string {
 	if len(e.Data) == 0 {
 		return ""
 	}
@@ -127,27 +22,18 @@ func (e Event) DataText() string {
 	return strings.TrimSuffix(b.String(), "\n")
 }
 
-type FireOutput struct {
-	Kind    string      `json:"kind,omitempty"`
-	Text    string      `json:"text,omitempty"`
-	Reason  string      `json:"reason,omitempty"`
-	Outcome string      `json:"outcome,omitempty"`
-	DryRun  bool        `json:"dryRun,omitempty"`
-	Program *ProgramRun `json:"program,omitempty"`
-}
-
-func (c CLI) Hooks() ([]HookInfo, error) {
-	var out []HookInfo
+func (c CLI) Hooks() ([]contract.HookView, error) {
+	var out []contract.HookView
 	return out, c.call(&out, "hooks", "list")
 }
 
-func (c CLI) Hook(name string) (HookDetail, error) {
-	var out HookDetail
+func (c CLI) Hook(name string) (contract.HookView, error) {
+	var out contract.HookView
 	return out, c.call(&out, "hooks", "show", name)
 }
 
-func (c CLI) HookTrustCheck(name string) (TrustOutput, error) {
-	var out TrustOutput
+func (c CLI) HookTrustCheck(name string) (contract.HookView, error) {
+	var out contract.HookView
 	return out, c.call(&out, "hooks", "trust", name, "--check")
 }
 
@@ -156,7 +42,7 @@ func (c CLI) TrustHook(name string, turnOn bool) error {
 	if turnOn {
 		args = append(args, "--resume")
 	}
-	var out TrustOutput
+	var out contract.HookView
 	return c.call(&out, args...)
 }
 
@@ -174,13 +60,13 @@ func (c CLI) DeleteHook(name string) error {
 	return c.call(&out, "hooks", "delete", name)
 }
 
-func (c CLI) FireHook(name, event string, dryRun bool) (FireOutput, error) {
+func (c CLI) FireHook(name, event string, dryRun bool) (contract.RunOutput, error) {
 	args := []string{"hooks", "fire", name, "--event-json", event}
 	if dryRun {
 		args = append(args, "--dry-run")
 	}
 	stdout, err := c.exec(0, append(args, "--json"))
-	var out FireOutput
+	var out contract.RunOutput
 	if err != nil {
 		return out, err
 	}
@@ -190,23 +76,23 @@ func (c CLI) FireHook(name, event string, dryRun bool) (FireOutput, error) {
 	return out, nil
 }
 
-func (c CLI) Streams() ([]StreamInfo, error) {
-	var out []StreamInfo
+func (c CLI) Streams() ([]contract.StreamView, error) {
+	var out []contract.StreamView
 	return out, c.call(&out, "streams", "list")
 }
 
-func (c CLI) Stream(name string) (StreamDetail, error) {
-	var out StreamDetail
+func (c CLI) Stream(name string) (contract.StreamView, error) {
+	var out contract.StreamView
 	return out, c.call(&out, "streams", "show", name)
 }
 
-func (c CLI) StreamTrustCheck(name string) (StreamTrustOutput, error) {
-	var out StreamTrustOutput
+func (c CLI) StreamTrustCheck(name string) (contract.StreamView, error) {
+	var out contract.StreamView
 	return out, c.call(&out, "streams", "trust", name, "--check")
 }
 
 func (c CLI) TrustStream(name string) error {
-	var out StreamTrustOutput
+	var out contract.StreamView
 	return c.call(&out, "streams", "trust", name, "--yes")
 }
 

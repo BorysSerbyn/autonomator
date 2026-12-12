@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 type Stream struct {
@@ -22,10 +24,10 @@ type Stream struct {
 	deleted  func()
 	openHook func(string)
 
-	detail              *cli.StreamDetail
+	detail              *contract.StreamView
 	loadError           string
-	status              *cli.RunStatus
-	review              *cli.StreamTrustOutput
+	status              *contract.RunStatus
+	review              *contract.StreamView
 	trustError          string
 	signingIn           bool
 	signInError         string
@@ -47,7 +49,9 @@ func NewStream(c cli.CLI, win fyne.Window, async Async, name string, deleted fun
 	return w
 }
 
-func (w *Stream) can(action string) bool { return w.detail != nil && w.detail.Can(action) }
+func (w *Stream) can(action string) bool {
+	return w.detail != nil && slices.Contains(w.detail.Actions, action)
+}
 
 func (w *Stream) Content() fyne.CanvasObject { return w.scroll }
 
@@ -62,7 +66,7 @@ func (w *Stream) Load() {
 				w.pending.settle()
 				w.granter.saw(d.Permissions)
 				w.watchPermissions()
-				if d.Can("turn-on") && w.review == nil {
+				if slices.Contains(d.Actions, "turn-on") && w.review == nil {
 					w.loadTrust()
 				}
 			}
@@ -71,7 +75,7 @@ func (w *Stream) Load() {
 	})
 }
 
-func (w *Stream) Update(s *cli.RunStatus) {
+func (w *Stream) Update(s *contract.RunStatus) {
 	changed := !sameHooks(w.status, s)
 	shown := shownChanged(w.status, s, w.now())
 	w.status = s
@@ -94,8 +98,8 @@ func (w *Stream) watchPermissions() {
 	}, w.Load)
 }
 
-func sameHooks(a, b *cli.RunStatus) bool {
-	shape := func(s *cli.RunStatus) string {
+func sameHooks(a, b *contract.RunStatus) bool {
+	shape := func(s *contract.RunStatus) string {
 		if s == nil {
 			return ""
 		}
@@ -230,8 +234,8 @@ func (w *Stream) render() fyne.CanvasObject {
 func (w *Stream) header() fyne.CanvasObject {
 	title := lines(pageTitle(w.name))
 	if d := w.detail; d != nil {
-		line := container.NewHBox(quiet(modeText(d.StreamInfo)))
-		for _, t := range streamTags(d.StreamInfo) {
+		line := container.NewHBox(quiet(modeText(*d)))
+		for _, t := range streamTags(*d) {
 			line.Add(t)
 		}
 		title.Add(line)
@@ -255,7 +259,7 @@ func (w *Stream) state() []fyne.CanvasObject {
 		}
 		return widget.NewLabel(when(*t, w.now()))
 	}
-	mode := []fyne.CanvasObject{text(modeText(d.StreamInfo))}
+	mode := []fyne.CanvasObject{text(modeText(*d))}
 	if d.Mode == "poll" && d.Timeout != "" {
 		mode = append(mode, secondary("A poll may take "+d.Timeout+" before it's stopped."))
 	}
@@ -312,7 +316,7 @@ func (w *Stream) hooks() []fyne.CanvasObject {
 		rows = append(rows, divider(), padded(16, 16, 0, 0, container.NewCenter(quiet("No hook listens to it, so it doesn't run."))))
 	}
 	for _, name := range d.Hooks {
-		health, summary, running := standing(w.status.Hook(name), "", "", false)
+		health, summary, running := standing(cli.HookEntry(w.status, name), "", "", false)
 		var trailing fyne.CanvasObject = container.NewHBox()
 		if summary != "" {
 			s := quiet(summary)
@@ -344,9 +348,11 @@ func (w *Stream) access() []fyne.CanvasObject {
 	objects := []fyne.CanvasObject{cardTitle("What it runs", state), divider()}
 	var signIn fyne.CanvasObject
 	if w.can("sign-in") {
-		signIn = signInRow(&program, w.signingIn, w.signInError, w.signIn)
+		signIn = signInRow(program, w.signingIn, w.signInError, w.signIn)
 	}
-	objects = append(objects, executableRows(program, signIn, false)...)
+	if program != nil {
+		objects = append(objects, executableRows(*program, signIn, false)...)
+	}
 	objects = append(objects, changedRows(changes)...)
 	switch {
 	case w.trustError != "" && w.review == nil:
@@ -363,7 +369,7 @@ func (w *Stream) access() []fyne.CanvasObject {
 	return objects
 }
 
-func modeText(w cli.StreamInfo) string {
+func modeText(w contract.StreamView) string {
 	if w.Mode != "poll" {
 		return "Live"
 	}
@@ -373,7 +379,7 @@ func modeText(w cli.StreamInfo) string {
 	return "Polled every " + w.Interval
 }
 
-func streamTags(w cli.StreamInfo) []fyne.CanvasObject {
+func streamTags(w contract.StreamView) []fyne.CanvasObject {
 	tags := []fyne.CanvasObject{tag("Trusted", successColour)}
 	if !w.Trusted {
 		tags[0] = tag("Not trusted", theme.ColorNameWarning)

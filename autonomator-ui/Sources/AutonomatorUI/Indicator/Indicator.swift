@@ -18,7 +18,7 @@ final class Indicator: NSObject, NSMenuDelegate {
     private let openGaps: (String, Bool) -> Void
     private let openSetup: () -> Void
     private var status: RunStatus?
-    var remote: (routines: [RoutineInfo], hooks: [HookInfo]) = ([], [])
+    var remote: (routines: [HookView], hooks: [HookView]) = ([], [])
 
     private static let iconSize = NSSize(width: 18, height: 18)
     private static let pulseKey = "pulse"

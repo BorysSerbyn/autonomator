@@ -103,7 +103,7 @@ struct RoutineDetailView: View {
                 if let program = model.detail?.program {
                     Divider()
                     Text(program.dryRunText)
-                    Text(ProgramInfo.dryRunTrust)
+                    Text(ProgramView.dryRunTrust)
                 }
             } label: {
                 PendingLabel(
@@ -228,7 +228,7 @@ struct RoutineOverview: View {
 
 struct RoutineAccess: View {
     @ObservedObject var model: RoutineModel
-    let detail: RoutineDetail
+    let detail: HookView
 
     var body: some View {
         DisclosureRow(
@@ -270,8 +270,8 @@ struct TrustReviewView: View {
     let tools: [String]
     let builtinTools: [String]
     let folder: String?
-    let program: ProgramInfo?
-    let review: TrustReview?
+    let program: ProgramView?
+    let review: HookView?
     let error: String?
     let trust: (() -> Void)?
     var working = false
@@ -281,8 +281,8 @@ struct TrustReviewView: View {
     var signIn: SignInAction?
 
     init(
-        servers: [String], tools: [String], builtinTools: [String]?, folder: String?, program: ProgramInfo? = nil,
-        review: TrustReview?, error: String?, trust: (() -> Void)?, working: Bool = false
+        servers: [String], tools: [String], builtinTools: [String]?, folder: String?, program: ProgramView? = nil,
+        review: HookView?, error: String?, trust: (() -> Void)?, working: Bool = false
     ) {
         self.servers = servers
         self.tools = tools
@@ -296,7 +296,7 @@ struct TrustReviewView: View {
     }
 
     init(
-        review: TrustReview, error: String?, trust: (() -> Void)?, working: Bool = false, actionTitle: String,
+        review: HookView, error: String?, trust: (() -> Void)?, working: Bool = false, actionTitle: String,
         note: String?
     ) {
         self.init(
@@ -428,7 +428,7 @@ struct ProgramFile: View {
     let source: String
     var update = "\(AppInfo.command) routines update"
 
-    init(detail: RoutineDetail) {
+    init(detail: HookView) {
         self.init(
             description: detail.description, path: detail.path, folder: detail.folder, source: detail.source ?? "")
     }
@@ -510,7 +510,7 @@ struct ChecksumLine: View {
 }
 
 struct ProgramRows: View {
-    let program: ProgramInfo
+    let program: ProgramView
     var signIn: SignInAction?
     var showsWrites = true
 

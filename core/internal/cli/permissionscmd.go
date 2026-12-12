@@ -55,10 +55,7 @@ func newPermissionsListCmd() *cobra.Command {
 			tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 			fmt.Fprintln(tw, "PERMISSION\tSTATE\tNEEDED BY")
 			for _, p := range out.Permissions {
-				var by []string
-				for _, u := range p.NeededBy {
-					by = append(by, u.Kind+" "+u.Name)
-				}
+				by := p.NeededBy
 				if len(by) == 0 {
 					by = []string{"(nothing)"}
 				}

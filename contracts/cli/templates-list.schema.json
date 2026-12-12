@@ -1,232 +1,185 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "templates-list.schema.json",
-  "items": {
-    "properties": {
-      "id": {
-        "type": "string",
-        "description": "ID is its tag path and name, e.g. \"projects/acme/standup\"."
-      },
-      "name": {
-        "type": "string"
-      },
-      "kind": {
-        "type": "string",
-        "enum": [
-          "routine",
-          "program",
-          "hook",
-          "stream",
-          "app"
-        ],
-        "description": "Kind is what installing it adds: a routine (an LLM routine), a\nprogram, a hook, a stream or an app."
-      },
-      "tags": {
-        "items": {
-          "type": "string"
-        },
-        "type": "array"
-      },
-      "project": {
-        "type": "string",
-        "description": "Project is the project it's for (its folder under projects/, e.g.\n\"acme\"); empty for every project or none."
-      },
-      "description": {
-        "type": "string"
-      },
-      "platforms": {
-        "items": {
-          "type": "string"
-        },
-        "type": "array"
-      },
-      "backends": {
-        "items": {
-          "type": "string"
-        },
-        "type": "array",
-        "description": "Backends it works with (llm.backend values); none: any."
-      },
-      "params": {
-        "items": {
-          "properties": {
-            "name": {
-              "type": "string"
-            },
-            "type": {
-              "type": "string"
-            },
-            "default": true,
-            "description": {
-              "type": "string"
-            },
-            "enum": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
-            "required": {
-              "type": "boolean",
-              "description": "Required is true for a parameter without a default; DefaultText is the\ndefault written as `templates install --set` takes it. Both are worked\nout when the routine is parsed."
-            },
-            "defaultText": {
-              "type": "string"
-            }
-          },
-          "additionalProperties": false,
-          "type": "object",
-          "required": [
-            "name",
-            "type",
-            "required"
-          ],
-          "description": "Param is one routine parameter."
-        },
-        "type": "array"
-      },
-      "build": {
-        "properties": {
-          "command": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "description": "Command is run with its first word looked up on my PATH; one argument\nholds OutputPlaceholder, where the executable must be written."
-          },
-          "dir": {
-            "type": "string",
-            "description": "Dir is the folder it runs in, relative to the template's (its source,\nwithin the templates folder, e.g. one several templates share): it's\ncopied to a temporary folder first. Default: the template's own."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "command"
-        ],
-        "description": "Build is how its executable is built when it's installed (a program's,\na hook's or a stream's that ships as source)."
-      },
-      "stream": {
-        "type": "string",
-        "description": "Stream is a hook's: the stream it listens to, installed with it (from\nits template) when it isn't there."
-      },
-      "needs": {
-        "items": {
-          "type": "string"
-        },
-        "type": "array",
-        "description": "Apps are the apps it needs running or holds closed (a program's, a\nhook's or a stream's): their app templates are installed with it while\nthose apps aren't installed."
-      },
-      "version": {
-        "type": "string",
-        "description": "Version is its version (autonomator.version, or template.yaml's\nversion), for me to read, and Changes what changed in it. Hash is its\ncontent's (Hash): what tells whether it changed since it was installed."
-      },
-      "changes": {
-        "type": "string"
-      },
-      "hash": {
-        "type": "string"
-      },
-      "runsHere": {
-        "type": "boolean",
-        "description": "RunsHere is false for templates for another OS (listed with --all)."
-      },
-      "supportsBackend": {
-        "type": "boolean",
-        "description": "SupportsBackend is false for a template that doesn't work with the\nselected backend (llm.backend): installing it is refused."
-      },
-      "installed": {
-        "type": "boolean",
-        "description": "Installed is true when one of its kind with the template's name exists\n(a routine of either kind, a hook, a stream)."
-      },
-      "installedVersion": {
-        "type": "string",
-        "description": "InstalledVersion is the version the one installed under its name came\nfrom, when it was installed from it and the template says one."
-      },
-      "withApps": {
-        "items": {
-          "type": "string"
-        },
-        "type": "array",
-        "description": "WithApps are the apps it needs that aren't installed and that a\ntemplate is: installing it installs them too (untrusted, as apps add\nwould)."
-      },
-      "withStream": {
-        "properties": {
-          "id": {
+  "$defs": {
+    "Build": {
+      "properties": {
+        "command": {
+          "items": {
             "type": "string"
           },
-          "name": {
-            "type": "string"
-          },
-          "description": {
-            "type": "string"
-          },
-          "params": {
-            "items": {
-              "properties": {
-                "name": {
-                  "type": "string"
-                },
-                "type": {
-                  "type": "string"
-                },
-                "default": true,
-                "description": {
-                  "type": "string"
-                },
-                "enum": {
-                  "items": {
-                    "type": "string"
-                  },
-                  "type": "array"
-                },
-                "required": {
-                  "type": "boolean",
-                  "description": "Required is true for a parameter without a default; DefaultText is the\ndefault written as `templates install --set` takes it. Both are worked\nout when the routine is parsed."
-                },
-                "defaultText": {
-                  "type": "string"
-                }
-              },
-              "additionalProperties": false,
-              "type": "object",
-              "required": [
-                "name",
-                "type",
-                "required"
-              ],
-              "description": "Param is one routine parameter."
-            },
-            "type": "array"
-          },
-          "installed": {
-            "type": "boolean",
-            "description": "Installed is true when the stream is there already: installing the\nhook then uses it."
-          }
+          "type": "array",
+          "description": "Command is run with its first word looked up on my PATH; one argument\nholds OutputPlaceholder, where the executable must be written."
         },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
-          "name",
-          "installed"
-        ],
-        "description": "WithStream is a hook template's stream template: installing the hook\ninstalls it too while it isn't installed, so the two are one choice.\nIts parameters are among the hook's (params) while it isn't\ninstalled. A stream template a hook comes with isn't listed on its\nown."
-      }
+        "dir": {
+          "type": "string",
+          "description": "Dir is the folder it runs in, relative to the template's (its source,\nwithin the templates folder, e.g. one several templates share): it's\ncopied to a temporary folder first. Default: the template's own."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "command"
+      ],
+      "description": "Build is how a template's executable is built from its source when it's installed."
     },
-    "additionalProperties": false,
-    "type": "object",
-    "required": [
-      "id",
-      "name",
-      "kind",
-      "tags",
-      "hash",
-      "runsHere",
-      "supportsBackend",
-      "installed"
-    ],
-    "description": "TemplateInfo is one row of `templates list --json`."
+    "Param": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "default": true,
+        "description": {
+          "type": "string"
+        },
+        "enum": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "required": {
+          "type": "boolean",
+          "description": "Required is true for a parameter without a default; DefaultText is the\ndefault written as `templates install --set` takes it. Both are worked\nout when the routine is parsed."
+        },
+        "defaultText": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "type",
+        "required"
+      ],
+      "description": "Param is one routine parameter."
+    },
+    "TemplateInfo": {
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "ID is its tag path and name, e.g. \"projects/acme/standup\"."
+        },
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "routine",
+            "program",
+            "hook",
+            "stream",
+            "app"
+          ],
+          "description": "Kind is what installing it adds: a routine (an LLM routine), a\nprogram, a hook, a stream or an app."
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "project": {
+          "type": "string",
+          "description": "Project is the project it's for (its folder under projects/, e.g.\n\"acme\"); empty for every project or none."
+        },
+        "description": {
+          "type": "string"
+        },
+        "platforms": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "backends": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Backends it works with (llm.backend values); none: any."
+        },
+        "params": {
+          "items": {
+            "$ref": "#/$defs/Param"
+          },
+          "type": "array"
+        },
+        "build": {
+          "$ref": "#/$defs/Build",
+          "description": "Build is how its executable is built when it's installed (a program's,\na hook's or a stream's that ships as source)."
+        },
+        "stream": {
+          "type": "string",
+          "description": "Stream is a hook's: the stream it listens to, installed with it (from\nits template) when it isn't there."
+        },
+        "apps": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Apps are the apps it needs running or holds closed (a program's, a\nhook's or a stream's): their app templates are installed with it while\nthose apps aren't installed."
+        },
+        "version": {
+          "type": "string",
+          "description": "Version is its version (autonomator.version, or template.yaml's\nversion), for me to read, and Changes what changed in it. Hash is its\ncontent's (Hash): what tells whether it changed since it was installed."
+        },
+        "changes": {
+          "type": "string"
+        },
+        "hash": {
+          "type": "string"
+        },
+        "runsHere": {
+          "type": "boolean",
+          "description": "RunsHere is false for templates for another OS (listed with --all)."
+        },
+        "supportsBackend": {
+          "type": "boolean",
+          "description": "SupportsBackend is false for a template that doesn't work with the\nselected backend (llm.backend): installing it is refused."
+        },
+        "installed": {
+          "type": "boolean",
+          "description": "Installed is true when one of its kind with the template's name exists\n(a routine of either kind, a hook, a stream)."
+        },
+        "installedVersion": {
+          "type": "string",
+          "description": "InstalledVersion is the version the one installed under its name came\nfrom, when it was installed from it and the template says one."
+        },
+        "withApps": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "WithApps are the apps it needs that aren't installed and that a\ntemplate is: installing it installs them too (untrusted, as apps add\nwould)."
+        },
+        "withStream": {
+          "$ref": "#/$defs/TemplateInfo",
+          "description": "WithStream is a hook template's stream template: installing the hook\ninstalls it too while it isn't installed, so the two are one choice.\nIts parameters are among the hook's (params) while it isn't\ninstalled. A stream template a hook comes with isn't listed on its\nown."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "kind",
+        "tags",
+        "hash",
+        "runsHere",
+        "supportsBackend",
+        "installed"
+      ],
+      "description": "TemplateInfo is one row of `templates list --json`."
+    }
+  },
+  "items": {
+    "$ref": "#/$defs/TemplateInfo"
   },
   "type": "array",
   "title": "autono templates list --json"

@@ -1,34 +1,39 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "auth-status.schema.json",
+  "$defs": {
+    "AuthStatus": {
+      "properties": {
+        "server": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "signedIn": {
+          "type": "boolean"
+        },
+        "problem": {
+          "type": "string",
+          "description": "Problem says why it can't be told: a secret that can't be read (a\nlocked Keychain or keyring), which isn't the same as not signed in."
+        },
+        "accountOf": {
+          "type": "string",
+          "description": "AccountOf is, for an account, the plugin it's an account of."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "server",
+        "kind",
+        "signedIn"
+      ],
+      "description": "AuthStatus is one row of `auth status --json`."
+    }
+  },
   "items": {
-    "properties": {
-      "server": {
-        "type": "string"
-      },
-      "kind": {
-        "type": "string"
-      },
-      "signedIn": {
-        "type": "boolean"
-      },
-      "problem": {
-        "type": "string",
-        "description": "Problem says why it can't be told: a secret that can't be read (a\nlocked Keychain or keyring), which isn't the same as not signed in."
-      },
-      "accountOf": {
-        "type": "string",
-        "description": "AccountOf is, for an account, the plugin it's an account of."
-      }
-    },
-    "additionalProperties": false,
-    "type": "object",
-    "required": [
-      "server",
-      "kind",
-      "signedIn"
-    ],
-    "description": "AuthStatus is one row of `auth status --json`."
+    "$ref": "#/$defs/AuthStatus"
   },
   "type": "array",
   "title": "autono auth status --json"

@@ -1,6 +1,25 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "hooks-logs.schema.json",
+  "$defs": {
+    "LogFile": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "bytes": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "bytes"
+      ],
+      "description": "LogFile is one file in a logs zip."
+    }
+  },
   "properties": {
     "path": {
       "type": "string",
@@ -23,21 +42,7 @@
     },
     "files": {
       "items": {
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "bytes": {
-            "type": "integer"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "name",
-          "bytes"
-        ],
-        "description": "LogFile is one file in a logs zip."
+        "$ref": "#/$defs/LogFile"
       },
       "type": "array",
       "description": "Files are the zip's files."

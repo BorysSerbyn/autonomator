@@ -47,9 +47,13 @@ func newAppsListCmd() *cobra.Command {
 				return err
 			}
 			warnBroken(cmd, broken)
-			rows := []engine.AppView{}
-			for _, d := range ds {
-				rows = append(rows, a.AppView(d.Name))
+			names := make([]string, len(ds))
+			for i, d := range ds {
+				names[i] = d.Name
+			}
+			rows, err := a.AppViews(names)
+			if err != nil {
+				return err
 			}
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), rows)
@@ -84,7 +88,11 @@ func newAppsShowCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			out := a.AppView(d.Name)
+			views, err := a.AppViews([]string{d.Name})
+			if err != nil {
+				return err
+			}
+			out := views[0]
 			out.Source = d.Source
 			text := fmt.Sprintf("%s (%s)\n  running   %s\n  trusted   %v\n  needed by %s\n", out.Name, out.Path, runningText(out),
 				out.Trusted, cmp.Or(strings.Join(out.NeededBy, ", "), "-"))
@@ -136,7 +144,7 @@ func newAppsAddCmd(update bool) *cobra.Command {
 					name, d.Path, product.Command, name))
 			}
 			text := fmt.Sprintf("Updated the app %s (%s).", name, d.Path)
-			if v := a.AppView(d.Name); !v.Trusted {
+			if v, _, err := a.ExternalAppTrust(d.Name); err == nil && !v.Trusted {
 				text += " It isn't trusted: " + v.Untrusted
 			}
 			return emit(cmd, out, text)
@@ -193,7 +201,9 @@ func newAppsTrustCmd() *cobra.Command {
 			if err := a.TrustWith(map[string]trust.Approval{out.Name: review.Approval}); err != nil {
 				return err
 			}
-			out.Trusted = true
+			if out, _, err = a.ExternalAppTrust(args[0]); err != nil {
+				return err
+			}
 			return emit(cmd, out, "Trusted "+out.Name+".")
 		}),
 	}

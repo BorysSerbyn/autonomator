@@ -44,7 +44,7 @@ func newHooksListCmd() *cobra.Command {
 				status, _ := a.RunStatus()
 				rows := make([]engine.HookView, 0, len(all))
 				for _, x := range all {
-					rows = append(rows, hookView(a, status, x))
+					rows = append(rows, hookView(cmd, a, status, x))
 				}
 				return rows, nil
 			})
@@ -84,11 +84,12 @@ func newHooksShowCmd() *cobra.Command {
 					return engine.HookView{}, err
 				}
 				status, _ := a.RunStatus()
-				d := hookView(a, status, x)
+				d := hookView(cmd, a, status, x)
 				d.Source, d.GapList = x.Source(), gapList(cmd, a, x)
 				if w, err := a.FindStream(d.On.Stream); err == nil {
-					info := streamView(a, w.Name)
-					d.Stream = &info
+					if vs, err := streamViews(a, w.Name); err == nil {
+						d.Stream = &vs[0]
+					}
 				}
 				return d, nil
 			})

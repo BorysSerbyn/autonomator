@@ -20,6 +20,14 @@ type Readiness struct {
 
 	self        problem.Problem
 	all, action []node
+	untrusted   []problem.Problem
+}
+
+func (rd Readiness) untrustedText() string {
+	if rd.Untrusted != "" || len(rd.untrusted) == 0 {
+		return rd.Untrusted
+	}
+	return rd.untrusted[0].Text
 }
 
 func (rd Readiness) All() []problem.Problem {
@@ -39,6 +47,7 @@ func (rd Readiness) All() []problem.Problem {
 func (a *App) Assess(x *Hook) Readiness {
 	rd := Readiness{self: problem.Problem{Fix: TrustCommand(x), Untrusted: x.Name()}}
 	rd.all, rd.action = x.walk(a)
+	rd.untrusted = untrustedIn(a, rd.all)
 	if rd.Config, rd.ConfigErr = a.RunConfig(x); rd.ConfigErr != nil {
 		return rd
 	}

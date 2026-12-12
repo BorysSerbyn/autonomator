@@ -9,7 +9,7 @@ public final class TurnOn: ObservableObject {
     public let kind: Kind
     let cli: CLI
     @Published public var showing = false
-    @Published public private(set) var review: Components.Schemas.HookView?
+    @Published public private(set) var review: HookView?
     @Published public private(set) var loadError: String?
     public let pending: PendingAction
     public var working: Bool { pending.isPending("turn-on") }

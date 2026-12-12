@@ -9,6 +9,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 const UsageEvery = 15 * time.Minute
@@ -20,12 +21,12 @@ type Settings struct {
 	appName string
 	now     func() time.Time
 
-	settings                    []cli.Setting
+	settings                    []contract.State
 	errors                      map[string]string
 	loadError                   string
-	loginItems                  *cli.LoginItems
+	loginItems                  *contract.LoginItemsOutput
 	loginError                  string
-	usage                       *cli.Report
+	usage                       *contract.Report
 	usageError                  string
 	remotes                     *remotes
 	expanded                    map[string]bool
@@ -51,9 +52,9 @@ func (s *Settings) Load() {
 	mine := s.generation
 	s.async(func() func() {
 		type answer struct {
-			list  []cli.Setting
+			list  []contract.State
 			err   error
-			items cli.LoginItems
+			items contract.LoginItemsOutput
 			iErr  error
 		}
 		var a answer

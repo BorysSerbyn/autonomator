@@ -13,6 +13,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/tray"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/windows/internal/nav"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/windows/internal/ui"
@@ -23,7 +24,7 @@ type View interface {
 	Load()
 }
 
-type statusFollower interface{ Update(*cli.RunStatus) }
+type statusFollower interface{ Update(*contract.RunStatus) }
 
 type reviewer interface{ Review() }
 
@@ -45,8 +46,8 @@ type Shell struct {
 	shown   bool
 	before  *nav.State
 	views   map[nav.Destination]View
-	status  *cli.RunStatus
-	updates *cli.UpdateStatus
+	status  *contract.RunStatus
+	updates *contract.UpdateStatus
 
 	side         *fyne.Container
 	sidebar      *fyne.Container
@@ -157,7 +158,7 @@ func (s *Shell) closeTemplateUpdates() {
 	s.apply(before, nav.Destination{})
 }
 
-func (s *Shell) Update(st *cli.RunStatus) {
+func (s *Shell) Update(st *contract.RunStatus) {
 	s.status = st
 	for _, v := range s.views {
 		if f, ok := v.(statusFollower); ok {
@@ -167,7 +168,7 @@ func (s *Shell) Update(st *cli.RunStatus) {
 	s.drawSidebar()
 }
 
-func (s *Shell) UpdateStatus(u *cli.UpdateStatus) {
+func (s *Shell) UpdateStatus(u *contract.UpdateStatus) {
 	s.updates = u
 	s.drawSidebar()
 }
@@ -265,7 +266,7 @@ func (s *Shell) makeView(d nav.Destination) View {
 	case tray.RoutineWindow:
 		return ui.NewRoutine(c, win, async, d.Name, deleted)
 	case tray.NotificationsWindow:
-		return ui.NewNotifications(c, async, func(click cli.ClickOutput) { s.Push(ClickWindow(click)) })
+		return ui.NewNotifications(c, async, func(click contract.ClickOutput) { s.Push(ClickWindow(click)) })
 	case tray.HooksWindow:
 		return ui.NewHooks(c, async, push(tray.HookWindow), review(tray.HookWindow), push(tray.StreamWindow))
 	case tray.HookWindow:
@@ -278,7 +279,7 @@ func (s *Shell) makeView(d nav.Destination) View {
 	return ui.NewUpdates(c, async)
 }
 
-func ClickWindow(click cli.ClickOutput) tray.Window {
+func ClickWindow(click contract.ClickOutput) tray.Window {
 	switch click.Action {
 	case "show-run":
 		if click.Routine == "" {

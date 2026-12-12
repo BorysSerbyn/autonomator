@@ -2,4 +2,4 @@
  "program": {"executable": "/home/me/.config/acme/hooks/open-meet/act", "checksum": "666611730ed583c4fae0", "args": [], "writes": true,
   "secrets": [{"name": "meet-token", "env": "MEET_TOKEN", "stored": false}]},
  "changes": [], "trusted": true, "on": {"stream": "cal", "type": "meeting.started"},
- "stream": {"name": "cal", "trusted": true}}
+ "stream": {"name": "cal", "trusted": true, "enabled": false, "hooks": []}, "path": "", "builtinTools": [], "enabled": false, "timeout": "", "effort": "", "session": ""}

@@ -2,11 +2,6 @@ import AutonomatorUICore
 import Combine
 import SwiftUI
 
-typealias HookInfo = Components.Schemas.HookView
-typealias HookDetail = Components.Schemas.HookView
-typealias StreamInfo = Components.Schemas.StreamView
-typealias StreamDetail = Components.Schemas.StreamView
-typealias StreamReview = Components.Schemas.StreamView
 typealias FireOutput = Components.Schemas.RunOutput
 
 @MainActor
@@ -22,7 +17,7 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
     let name: String
     let cli: CLI
     @Published var tab: Tab = .overview
-    @Published var detail: HookDetail?
+    @Published var detail: HookView?
     @Published var loadError: String?
     @Published var status: RunStatus?
     @Published var settings: [SettingState] = []
@@ -35,7 +30,7 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
     @Published var shownRun: String?
     @Published var memories: [Memory]?
     @Published var memoryError: String?
-    @Published var trustReview: TrustReview?
+    @Published var trustReview: HookView?
     @Published var trustError: String?
     @Published var accessOpen = false
     let turnOn: TurnOn
@@ -70,7 +65,7 @@ final class HookModel: ObservableObject, RunHistoryModel, MemoriesModel {
         pendingChanges = pending.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
         turnOn.turnedOn = { [weak self] in self?.load() }
         turnOn.needed = { [weak self] in self?.can("turn-on") == true }
-        turnOn.trusted = { [weak self] in self?.detail?.trustedWithStream == true }
+        turnOn.trusted = { [weak self] in self?.detail?.trusted == true }
         resolve.resolved = { [weak self] in self?.load() }
         turnOn.granter.openURL = { NSWorkspace.shared.open($0) }
         granter.openURL = { NSWorkspace.shared.open($0) }

@@ -10,6 +10,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 var AppName = ""
@@ -58,7 +59,7 @@ func (g *granter) grant(permission string) {
 			if err != nil {
 				g.errors[permission] = err.Error()
 			} else {
-				g.notes[permission] = r.Instructions(AppName)
+				g.notes[permission] = cli.Instructions(r, AppName)
 				if r.State == "granted" {
 					delete(g.waiting, permission)
 					Focus()
@@ -77,7 +78,7 @@ func (g *granter) grant(permission string) {
 	})
 }
 
-func (g *granter) saw(list []cli.PermissionView) {
+func (g *granter) saw(list []contract.PermissionView) {
 	for _, p := range list {
 		if p.State == "granted" && g.waiting[p.Permission] {
 			delete(g.waiting, p.Permission)
@@ -87,20 +88,20 @@ func (g *granter) saw(list []cli.PermissionView) {
 	}
 }
 
-func (g *granter) rows(list []cli.PermissionView) []fyne.CanvasObject {
+func (g *granter) rows(list []contract.PermissionView) []fyne.CanvasObject {
 	var out []fyne.CanvasObject
 	for _, p := range list {
 		icon := widget.NewIcon(theme.NewSuccessThemedResource(theme.ConfirmIcon()))
-		if p.Blocking() {
+		if cli.Blocking(p) {
 			icon = widget.NewIcon(theme.NewWarningThemedResource(theme.WarningIcon()))
 		}
-		about := p.StateText()
-		if r := p.Reason(); r != "" {
+		about := cli.StateText(p)
+		if r := cli.Reason(p); r != "" {
 			about = r + " · " + about
 		}
-		name := widget.NewLabelWithStyle(p.Label, fyne.TextAlignLeading, fyne.TextStyle{Bold: p.Blocking()})
+		name := widget.NewLabelWithStyle(p.Label, fyne.TextAlignLeading, fyne.TextStyle{Bold: cli.Blocking(p)})
 		var action fyne.CanvasObject = container.NewHBox()
-		if p.Blocking() {
+		if cli.Blocking(p) {
 			if g.granting == p.Permission {
 				action = spinner()
 			} else {
@@ -114,7 +115,7 @@ func (g *granter) rows(list []cli.PermissionView) []fyne.CanvasObject {
 		}
 		row := container.NewVBox(container.NewBorder(nil, nil, container.NewCenter(icon), action,
 			container.NewVBox(name, padded(-10, 0, 0, 0, quiet(about)))))
-		if note := g.notes[p.Permission]; note != "" && p.Blocking() {
+		if note := g.notes[p.Permission]; note != "" && cli.Blocking(p) {
 			row.Add(text(note))
 		}
 		if e := g.errors[p.Permission]; e != "" {
@@ -125,7 +126,7 @@ func (g *granter) rows(list []cli.PermissionView) []fyne.CanvasObject {
 	return out
 }
 
-func (g *granter) banner(name string, list []cli.PermissionView) fyne.CanvasObject {
+func (g *granter) banner(name string, list []contract.PermissionView) fyne.CanvasObject {
 	blocking := cli.BlockingPermissions(list)
 	if len(blocking) == 0 {
 		return nil
@@ -138,10 +139,10 @@ func (g *granter) banner(name string, list []cli.PermissionView) fyne.CanvasObje
 	return card(false, append(objects, g.rows(blocking)...)...)
 }
 
-func (g *granter) card(list []cli.PermissionView) fyne.CanvasObject {
-	var shown []cli.PermissionView
+func (g *granter) card(list []contract.PermissionView) fyne.CanvasObject {
+	var shown []contract.PermissionView
 	for _, p := range list {
-		if p.Shown() {
+		if cli.Shown(p) {
 			shown = append(shown, p)
 		}
 	}

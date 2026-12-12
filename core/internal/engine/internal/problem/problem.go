@@ -11,15 +11,12 @@ import (
 type Problem struct {
 	Text, Fix        string
 	Permission, Open string
-	By               []DependentView
+	By               []Named
 	Untrusted        string
 	Outcome          runstatus.Outcome
 }
 
-type DependentView struct {
-	Kind string `json:"kind" jsonschema:"enum=plugin,enum=program,enum=hook,enum=stream"`
-	Name string `json:"name"`
-}
+type Named interface{ Named() string }
 
 func (p Problem) Err() error {
 	if p.Fix == "" {

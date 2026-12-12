@@ -8,11 +8,13 @@ import (
 	"io"
 	"os/exec"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 var RestartDelay = 5 * time.Second
 
-func (c CLI) Follow(ctx context.Context, onStatus func(*RunStatus)) {
+func (c CLI) Follow(ctx context.Context, onStatus func(*contract.RunStatus)) {
 	for {
 		if err := c.watch(ctx, onStatus); err != nil {
 			onStatus(nil)
@@ -25,7 +27,7 @@ func (c CLI) Follow(ctx context.Context, onStatus func(*RunStatus)) {
 	}
 }
 
-func (c CLI) watch(ctx context.Context, onStatus func(*RunStatus)) error {
+func (c CLI) watch(ctx context.Context, onStatus func(*contract.RunStatus)) error {
 	cmd := exec.CommandContext(ctx, c.Path, "status", "--watch")
 	endWithParent(cmd)
 	noWindow(cmd)
@@ -53,8 +55,8 @@ func (c CLI) watch(ctx context.Context, onStatus func(*RunStatus)) error {
 	return nil
 }
 
-func ParseStatus(line []byte) *RunStatus {
-	var s RunStatus
+func ParseStatus(line []byte) *contract.RunStatus {
+	var s contract.RunStatus
 	if err := json.Unmarshal(line, &s); err != nil || s.SchemaVersion != SupportedSchemaVersion {
 		return nil
 	}

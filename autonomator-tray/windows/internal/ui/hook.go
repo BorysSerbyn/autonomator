@@ -2,6 +2,7 @@ package ui
 
 import (
 	"reflect"
+	"slices"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -10,6 +11,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 type Hook struct {
@@ -23,17 +25,17 @@ type Hook struct {
 	openStream func(string)
 
 	tab       string
-	detail    *cli.HookDetail
+	detail    *contract.HookView
 	loadError string
-	status    *cli.RunStatus
+	status    *contract.RunStatus
 
-	settings []cli.Setting
+	settings []contract.State
 	errors   map[string]string
 
 	history  *runHistory
 	memories *memoryList
 
-	review      *cli.TrustOutput
+	review      *contract.HookView
 	trustError  string
 	accessOpen  bool
 	triggerOpen bool
@@ -57,7 +59,7 @@ type Hook struct {
 	dryB       *widget.Button
 	sample     string
 	firing     string
-	fireResult *cli.FireOutput
+	fireResult *contract.RunOutput
 	fireError  string
 
 	scroll *container.Scroll
@@ -82,9 +84,9 @@ func NewHook(c cli.CLI, win fyne.Window, async Async, name string, deleted func(
 
 func (h *Hook) Content() fyne.CanvasObject { return h.scroll }
 
-func (h *Hook) entry() *cli.RoutineStatus { return h.status.Hook(h.name) }
+func (h *Hook) entry() *contract.RunStatusRoutine { return cli.HookEntry(h.status, h.name) }
 
-func (h *Hook) lastRun() *cli.LastRun {
+func (h *Hook) lastRun() *contract.RunStatusRun {
 	if e := h.entry(); e != nil && e.LastRun != nil {
 		return e.LastRun
 	}
@@ -96,12 +98,14 @@ func (h *Hook) lastRun() *cli.LastRun {
 
 func (h *Hook) running() bool {
 	_, catchingUp := h.occurrences()
-	return catchingUp != nil || h.lastRun().InProgress()
+	return catchingUp != nil || cli.InProgress(h.lastRun())
 }
 
-func (h *Hook) can(action string) bool { return h.detail != nil && h.detail.Can(action) }
+func (h *Hook) can(action string) bool {
+	return h.detail != nil && slices.Contains(h.detail.Actions, action)
+}
 
-func (h *Hook) isProgram() bool { return h.detail != nil && h.detail.IsProgram() }
+func (h *Hook) isProgram() bool { return h.detail != nil && h.detail.Kind == "program" }
 
 func (h *Hook) tabs() []string {
 	if !h.isProgram() {
@@ -115,8 +119,8 @@ func (h *Hook) Load() {
 	h.history.load()
 }
 
-func (h *Hook) Update(s *cli.RunStatus) {
-	var before, after cli.RoutineStatus
+func (h *Hook) Update(s *contract.RunStatus) {
+	var before, after contract.RunStatusRoutine
 	if e := h.entry(); e != nil {
 		before = *e
 	}
@@ -153,23 +157,23 @@ func (h *Hook) read(local func()) {
 				h.loadError = err.Error()
 			} else {
 				if h.detail == nil && h.sample == "" {
-					h.sample = sampleEvent(d.On)
+					h.sample = sampleEvent(onOf(d.On))
 				}
 				h.detail, h.loadError = &d, ""
 				h.pending.settle()
 				h.granter.saw(d.Permissions)
 				h.watchPermissions()
-				if d.Can("edit") {
+				if slices.Contains(d.Actions, "edit") {
 					if local != nil {
 						local()
 					}
-					if !d.IsProgram() && !h.memories.loaded {
+					if d.Kind != "program" && !h.memories.loaded {
 						h.memories.load()
 					}
 				}
 				if h.reviewWhenLoaded {
 					h.reviewWhenLoaded = false
-					if d.Can("turn-on") {
+					if slices.Contains(d.Actions, "turn-on") {
 						h.turnOn.startReview()
 					}
 				}
@@ -355,15 +359,12 @@ func (h *Hook) signIn() {
 
 func (h *Hook) Resolve() { h.resolve.request(h.detail != nil) }
 
-func (h *Hook) occurrences() (int, *cli.CatchingUp) {
-	if h.detail == nil {
-		return occurrences(h.entry(), nil)
-	}
-	return occurrences(h.entry(), &h.detail.Occurrences)
+func (h *Hook) occurrences() (int, *contract.RunStatusCatchingUp) {
+	return occurrences(h.entry(), h.detail)
 }
 
 func (h *Hook) trusted() bool {
-	return h.detail != nil && hookTrusted(h.detail.HookInfo, h.detail.Stream)
+	return h.detail != nil && h.detail.Trusted
 }
 
 func (h *Hook) Review() {
@@ -371,7 +372,7 @@ func (h *Hook) Review() {
 		h.reviewWhenLoaded = true
 		return
 	}
-	if h.detail.Can("turn-on") {
+	if slices.Contains(h.detail.Actions, "turn-on") {
 		h.turnOn.startReview()
 	}
 }
@@ -392,7 +393,7 @@ func (h *Hook) summary() string {
 	if d == nil {
 		return ""
 	}
-	s := "It runs when " + onPhrase(d.On) + "."
+	s := "It runs when " + onPhrase(onOf(d.On)) + "."
 	if d.Description != "" {
 		s = d.Description + ". " + s
 	}
@@ -500,19 +501,21 @@ func (h *Hook) fireView() fyne.CanvasObject {
 	return container.NewVBox(objects...)
 }
 
-func fireResult(out cli.FireOutput, now time.Time) fyne.CanvasObject {
+func fireResult(out contract.RunOutput, now time.Time) fyne.CanvasObject {
 	tags := container.NewHBox(quiet("How it went"))
-	if out.Outcome != "" {
-		tags.Add(tag(out.Outcome, ""))
-	}
-	if out.DryRun {
-		tags.Add(tag("dry run", theme.ColorNamePrimary))
-	}
 	box := container.NewVBox(tags)
-	if t := firstNonEmpty(out.Text, out.Reason); t != "" {
-		l := text(t)
-		l.Selectable = true
-		box.Add(withCopy(l, t))
+	if r := out.Result; r != nil {
+		if r.Outcome != "" {
+			tags.Add(tag(r.Outcome, ""))
+		}
+		if r.DryRun {
+			tags.Add(tag("dry run", theme.ColorNamePrimary))
+		}
+		if t := firstNonEmpty(r.Text, r.Reason); t != "" {
+			l := text(t)
+			l.Selectable = true
+			box.Add(withCopy(l, t))
+		}
 	}
 	if out.Program != nil {
 		box.Add(programRun(*out.Program, nil, now))
@@ -520,7 +523,7 @@ func fireResult(out cli.FireOutput, now time.Time) fyne.CanvasObject {
 	return box
 }
 
-func sampleEvent(on cli.On) string {
+func sampleEvent(on contract.On) string {
 	t := on.Type
 	if t == "" {
 		t = "example"
@@ -559,12 +562,12 @@ func (h *Hook) statusRows() []fyne.CanvasObject {
 		rows = append(rows, infoRow("Last run", quiet("Never")))
 	} else {
 		at := "Waiting for its turn"
-		if last.StartedAt != nil {
-			at = when(*last.StartedAt, h.now())
+		if !last.StartedAt.IsZero() {
+			at = when(last.StartedAt, h.now())
 		}
 		line := container.NewHBox(widget.NewLabel(at), outcomeTag(last.Outcome))
-		if last.Trigger != "" {
-			line.Add(tag(last.Trigger, ""))
+		if last.Origin != "" {
+			line.Add(tag(last.Origin, ""))
 		}
 		var show fyne.CanvasObject = container.NewHBox()
 		if last.ID != "" {
@@ -580,14 +583,15 @@ func (h *Hook) statusRows() []fyne.CanvasObject {
 		rows = append(rows, infoRow("Last run", content...))
 	}
 	if d := h.detail; d != nil {
-		rows = append(rows, eachRunRows(d.Occurrences)...)
+		rows = append(rows, eachRunRows(*d)...)
 	}
 	return append(rows, padded(0, 6, 0, 0, container.NewHBox()))
 }
 
 func (h *Hook) trigger() []fyne.CanvasObject {
 	d := h.detail
-	line := lines(heading("When it runs", false), secondary(onText(d.On)))
+	on := onOf(d.On)
+	line := lines(heading("When it runs", false), secondary(onText(on)))
 	tags := container.NewHBox()
 	if w := d.Stream; w != nil {
 		if !w.Enabled {
@@ -597,7 +601,7 @@ func (h *Hook) trigger() []fyne.CanvasObject {
 			tags.Add(tag(w.Name+" failing", theme.ColorNameError))
 		}
 	} else {
-		tags.Add(tag("No stream "+d.On.Stream, theme.ColorNameError))
+		tags.Add(tag("No stream "+on.Stream, theme.ColorNameError))
 	}
 	rows := []fyne.CanvasObject{newDisclosure(h.triggerOpen, false, func() {
 		h.triggerOpen = !h.triggerOpen
@@ -626,17 +630,17 @@ func (h *Hook) trigger() []fyne.CanvasObject {
 	} else {
 		missing := text("There's no stream by that name.")
 		missing.Importance = widget.DangerImportance
-		rows = append(rows, infoRow("Stream", mono(d.On.Stream), missing))
+		rows = append(rows, infoRow("Stream", mono(on.Stream), missing))
 	}
 	switch {
-	case d.On.Type == "":
+	case on.Type == "":
 		rows = append(rows, infoRow("Events", text("Every type")))
-	case d.On.Label != "":
-		rows = append(rows, infoRow("Events", container.NewVBox(text(d.On.Label), secondary(d.On.Type))))
+	case on.Label != "":
+		rows = append(rows, infoRow("Events", container.NewVBox(text(on.Label), secondary(on.Type))))
 	default:
-		rows = append(rows, infoRow("Events", mono(d.On.Type)))
+		rows = append(rows, infoRow("Events", mono(on.Type)))
 	}
-	if !d.IsProgram() {
+	if d.Kind != "program" {
 		batch := "One run per event."
 		if d.Batch {
 			batch = "One run gets every event that waited for it."
@@ -650,7 +654,14 @@ func (h *Hook) trigger() []fyne.CanvasObject {
 		padded(0, 6, 0, 0, container.NewHBox()))
 }
 
-func onPhrase(on cli.On) string {
+func onOf(on *contract.On) contract.On {
+	if on == nil {
+		return contract.On{}
+	}
+	return *on
+}
+
+func onPhrase(on contract.On) string {
 	switch {
 	case on.Type == "":
 		return "any event (from " + on.Stream + ")"
@@ -660,7 +671,7 @@ func onPhrase(on cli.On) string {
 	return on.Label + " (from " + on.Stream + ")"
 }
 
-func onText(on cli.On) string { return "When " + onPhrase(on) }
+func onText(on contract.On) string { return "When " + onPhrase(on) }
 
 func (h *Hook) access() []fyne.CanvasObject {
 	d := h.detail
@@ -669,7 +680,7 @@ func (h *Hook) access() []fyne.CanvasObject {
 		state = tag("Not trusted", theme.ColorNameWarning)
 	}
 	title := "What it can reach"
-	if d.IsProgram() {
+	if d.Kind == "program" {
 		title = "What it runs"
 	}
 	objects := []fyne.CanvasObject{newDisclosure(h.accessOpen, false, h.toggleAccess,
@@ -678,7 +689,7 @@ func (h *Hook) access() []fyne.CanvasObject {
 		return objects
 	}
 	objects = append(objects, divider())
-	review := cli.TrustOutput{Name: d.Name, Servers: d.Servers, Tools: d.Tools,
+	review := contract.HookView{Name: d.Name, Servers: d.Servers, Tools: d.Tools,
 		BuiltinTools: d.BuiltinTools, Folder: d.Folder, Program: d.Program}
 	if h.review != nil {
 		review = *h.review
@@ -697,7 +708,7 @@ func (h *Hook) access() []fyne.CanvasObject {
 	return objects
 }
 
-func (h *Hook) signInRow(p *cli.ProgramInfo) fyne.CanvasObject {
+func (h *Hook) signInRow(p *contract.ProgramView) fyne.CanvasObject {
 	return signInRow(p, h.signingIn, h.signInError, h.signIn)
 }
 
@@ -712,7 +723,7 @@ func (h *Hook) settingsView() fyne.CanvasObject {
 	if d := h.detail; d != nil {
 		f := sourceFile{title: "Prompt file", description: d.Description, path: d.Path, source: d.Source,
 			update: h.cli.Command + " hooks update " + d.Name + " --from <file>"}
-		if d.IsProgram() {
+		if d.Kind == "program" {
 			f.title, f.folder = "Program file", d.Folder
 		}
 		box.Add(descriptionFile(f))

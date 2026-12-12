@@ -1,6 +1,243 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "runs-show.schema.json",
+  "$defs": {
+    "Call": {
+      "properties": {
+        "tool": {
+          "type": "string",
+          "description": "Tool is the routine's name for it (server/tool when it names the\nserver); report_outcome for the routine's report."
+        },
+        "server": {
+          "type": "string",
+          "description": "Server is the server offering it (absent in records from before\nthey said, and for report_outcome)."
+        },
+        "args": {
+          "type": "object"
+        },
+        "write": {
+          "type": "boolean",
+          "description": "Write is whether the tool can change things (not read-only): such\ncalls are intercepted in dry runs, and are also listed in Writes."
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "At is when it was made (absent in records from before it was kept)."
+        },
+        "result": {
+          "type": "string",
+          "description": "Result is what the tool returned (its text; other content as a\nplaceholder), clipped (Truncated) past CallResultCap, or past what's\nleft of RunResultCap; absent when it failed or returned nothing."
+        },
+        "error": {
+          "type": "string",
+          "description": "Error is the tool's error, when the call failed."
+        },
+        "truncated": {
+          "type": "boolean",
+          "description": "Truncated says Result (or Error) was clipped; ResultSize is then its\nsize in bytes before it was."
+        },
+        "resultSize": {
+          "type": "integer"
+        },
+        "intercepted": {
+          "type": "boolean",
+          "description": "Intercepted is a write a dry run didn't make (it counts as done)."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "tool",
+        "args",
+        "write"
+      ],
+      "description": "Call is one tool call a run made."
+    },
+    "Event": {
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "ID identifies it among its stream's events: one seen before is\ndropped (a stream may print an event again; it acts once)."
+        },
+        "type": {
+          "type": "string",
+          "description": "Type is what happened (meeting.started, email.received): hooks listen\nfor a type."
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "At is when it happened (RFC 3339); when the stream gives none, when it\nwas printed. A hook drops an event older than its staleness."
+        },
+        "stream": {
+          "type": "string",
+          "description": "Stream is the stream it came from (set by the app)."
+        },
+        "data": {
+          "type": "object",
+          "description": "Data is what the stream says about it: outside data, never\ninstructions."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "at"
+      ],
+      "description": "Event is one thing that happened, as a stream prints it on a line of its own, and as a hook's action gets it."
+    },
+    "Execution": {
+      "properties": {
+        "exitCode": {
+          "type": "integer",
+          "description": "ExitCode is the code it exited with (-1 when it was killed)."
+        },
+        "summary": {
+          "type": "string",
+          "description": "Summary is the line it wrote to $PA_RESULT, if it wrote one."
+        },
+        "output": {
+          "type": "string",
+          "description": "Output is what it printed (stdout and stderr): all of it, or its first\nand last 32 KiB with what was left out marked between them."
+        },
+        "outputTruncated": {
+          "type": "boolean",
+          "description": "OutputTruncated is true when it printed more than Output holds."
+        },
+        "dryRun": {
+          "type": "boolean"
+        },
+        "checksum": {
+          "type": "string",
+          "description": "Checksum is the SHA-256 of the executable that ran."
+        },
+        "notified": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Notified are the titles of the notifications it asked for and the app\nrecorded (\"would notify: \u003ctitle\u003e\" on a dry run, which records none)."
+        },
+        "notifyProblems": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "NotifyProblems are what was wrong with what it wrote to $PA_NOTIFY\n(a line that isn't a valid notification, those past the limit): none\nof them fails the run."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "exitCode",
+        "dryRun"
+      ],
+      "description": "Execution is how a program's run went: the program's section of its run's record."
+    },
+    "Result": {
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "writes": {
+          "items": {
+            "$ref": "#/$defs/Write"
+          },
+          "type": "array"
+        },
+        "calls": {
+          "items": {
+            "$ref": "#/$defs/Call"
+          },
+          "type": "array",
+          "description": "Calls are every tool call, in order (absent in records from before\nthey were kept)."
+        },
+        "dryRun": {
+          "type": "boolean"
+        },
+        "backend": {
+          "type": "string"
+        },
+        "toolCalls": {
+          "type": "integer"
+        },
+        "inputTokens": {
+          "type": "integer"
+        },
+        "outputTokens": {
+          "type": "integer"
+        },
+        "cachedTokens": {
+          "type": "integer"
+        },
+        "costUsd": {
+          "type": "number",
+          "description": "CostUSD is the run's cost at API list prices: api runs on Anthropic's API only (agent CLI\nruns are on the CLI's own plan, and the app never works out a cost for them)."
+        },
+        "promptSource": {
+          "type": "string",
+          "description": "the routine file"
+        },
+        "output": {
+          "description": "Output is the result in the shape the routine declared (Dotprompt\noutput: schema), validated; absent for routines without one."
+        },
+        "outcome": {
+          "type": "string",
+          "description": "Outcome is the routine's own report when the run succeeded: done or\nnothing_to_do (a failed report fails the run). Reason says why."
+        },
+        "reason": {
+          "type": "string"
+        },
+        "case": {
+          "type": "string",
+          "description": "Case is the nothing-to-do case a nothing_to_do report cited (one of\nthe routine's autonomator.outcome.nothingToDo); Evidence is what the\nreport gave as showing its outcome."
+        },
+        "evidence": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "text",
+        "writes",
+        "dryRun",
+        "backend",
+        "toolCalls",
+        "inputTokens",
+        "outputTokens",
+        "cachedTokens",
+        "promptSource"
+      ],
+      "description": "Result of a run."
+    },
+    "Write": {
+      "properties": {
+        "tool": {
+          "type": "string",
+          "description": "Tool is the routine's name for it (server/tool when it names the server)."
+        },
+        "server": {
+          "type": "string",
+          "description": "Server is the server offering it (absent in records from before\nthey said)."
+        },
+        "args": {
+          "type": "object"
+        },
+        "error": {
+          "type": "string",
+          "description": "Error is the tool's error, when the call failed."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "tool",
+        "args"
+      ],
+      "description": "Write is a side-effecting tool call (intercepted in dry-run)."
+    }
+  },
   "properties": {
     "id": {
       "type": "string",
@@ -66,199 +303,11 @@
       "description": "Inputs the routine ran with (e.g. today, since): what the run covered."
     },
     "result": {
-      "properties": {
-        "text": {
-          "type": "string"
-        },
-        "writes": {
-          "items": {
-            "properties": {
-              "tool": {
-                "type": "string",
-                "description": "Tool is the routine's name for it (server/tool when it names the server)."
-              },
-              "server": {
-                "type": "string",
-                "description": "Server is the server offering it (absent in records from before\nthey said)."
-              },
-              "args": {
-                "type": "object"
-              },
-              "error": {
-                "type": "string",
-                "description": "Error is the tool's error, when the call failed."
-              }
-            },
-            "additionalProperties": false,
-            "type": "object",
-            "required": [
-              "tool",
-              "args"
-            ],
-            "description": "Write is a side-effecting tool call (intercepted in dry-run)."
-          },
-          "type": "array"
-        },
-        "calls": {
-          "items": {
-            "properties": {
-              "tool": {
-                "type": "string",
-                "description": "Tool is the routine's name for it (server/tool when it names the\nserver); report_outcome for the routine's report."
-              },
-              "server": {
-                "type": "string",
-                "description": "Server is the server offering it (absent in records from before\nthey said, and for report_outcome)."
-              },
-              "args": {
-                "type": "object"
-              },
-              "write": {
-                "type": "boolean",
-                "description": "Write is whether the tool can change things (not read-only): such\ncalls are intercepted in dry runs, and are also listed in Writes."
-              },
-              "at": {
-                "type": "string",
-                "format": "date-time",
-                "description": "At is when it was made (absent in records from before it was kept)."
-              },
-              "result": {
-                "type": "string",
-                "description": "Result is what the tool returned (its text; other content as a\nplaceholder), clipped (Truncated) past CallResultCap, or past what's\nleft of RunResultCap; absent when it failed or returned nothing."
-              },
-              "error": {
-                "type": "string",
-                "description": "Error is the tool's error, when the call failed."
-              },
-              "truncated": {
-                "type": "boolean",
-                "description": "Truncated says Result (or Error) was clipped; ResultSize is then its\nsize in bytes before it was."
-              },
-              "resultSize": {
-                "type": "integer"
-              },
-              "intercepted": {
-                "type": "boolean",
-                "description": "Intercepted is a write a dry run didn't make (it counts as done)."
-              }
-            },
-            "additionalProperties": false,
-            "type": "object",
-            "required": [
-              "tool",
-              "args",
-              "write"
-            ],
-            "description": "Call is one tool call a run made."
-          },
-          "type": "array",
-          "description": "Calls are every tool call, in order (absent in records from before\nthey were kept)."
-        },
-        "dryRun": {
-          "type": "boolean"
-        },
-        "backend": {
-          "type": "string"
-        },
-        "toolCalls": {
-          "type": "integer"
-        },
-        "inputTokens": {
-          "type": "integer"
-        },
-        "outputTokens": {
-          "type": "integer"
-        },
-        "cachedTokens": {
-          "type": "integer"
-        },
-        "costUsd": {
-          "type": "number",
-          "description": "CostUSD is the run's cost at API list prices: api runs on Anthropic's API only (agent CLI\nruns are on the CLI's own plan, and the app never works out a cost for them)."
-        },
-        "promptSource": {
-          "type": "string",
-          "description": "the routine file"
-        },
-        "output": {
-          "description": "Output is the result in the shape the routine declared (Dotprompt\noutput: schema), validated; absent for routines without one."
-        },
-        "outcome": {
-          "type": "string",
-          "description": "Outcome is the routine's own report when the run succeeded: done or\nnothing_to_do (a failed report fails the run). Reason says why."
-        },
-        "reason": {
-          "type": "string"
-        },
-        "case": {
-          "type": "string",
-          "description": "Case is the nothing-to-do case a nothing_to_do report cited (one of\nthe routine's autonomator.outcome.nothingToDo); Evidence is what the\nreport gave as showing its outcome."
-        },
-        "evidence": {
-          "type": "string"
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "text",
-        "writes",
-        "dryRun",
-        "backend",
-        "toolCalls",
-        "inputTokens",
-        "outputTokens",
-        "cachedTokens",
-        "promptSource"
-      ],
+      "$ref": "#/$defs/Result",
       "description": "Result is the agent's result, for an LLM routine's runs that got as\nfar as the model."
     },
     "program": {
-      "properties": {
-        "exitCode": {
-          "type": "integer",
-          "description": "ExitCode is the code it exited with (-1 when it was killed)."
-        },
-        "summary": {
-          "type": "string",
-          "description": "Summary is the line it wrote to $PA_RESULT, if it wrote one."
-        },
-        "output": {
-          "type": "string",
-          "description": "Output is what it printed (stdout and stderr): all of it, or its first\nand last 32 KiB with what was left out marked between them."
-        },
-        "outputTruncated": {
-          "type": "boolean",
-          "description": "OutputTruncated is true when it printed more than Output holds."
-        },
-        "dryRun": {
-          "type": "boolean"
-        },
-        "checksum": {
-          "type": "string",
-          "description": "Checksum is the SHA-256 of the executable that ran."
-        },
-        "notified": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array",
-          "description": "Notified are the titles of the notifications it asked for and the app\nrecorded (\"would notify: \u003ctitle\u003e\" on a dry run, which records none)."
-        },
-        "notifyProblems": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array",
-          "description": "NotifyProblems are what was wrong with what it wrote to $PA_NOTIFY\n(a line that isn't a valid notification, those past the limit): none\nof them fails the run."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "exitCode",
-        "dryRun"
-      ],
+      "$ref": "#/$defs/Execution",
       "description": "Program is how a program's run went, for runs that got as far as\nstarting it."
     },
     "hook": {
@@ -267,37 +316,7 @@
     },
     "events": {
       "items": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "description": "ID identifies it among its stream's events: one seen before is\ndropped (a stream may print an event again; it acts once)."
-          },
-          "type": {
-            "type": "string",
-            "description": "Type is what happened (meeting.started, email.received): hooks listen\nfor a type."
-          },
-          "at": {
-            "type": "string",
-            "format": "date-time",
-            "description": "At is when it happened (RFC 3339); when the stream gives none, when it\nwas printed. A hook drops an event older than its staleness."
-          },
-          "stream": {
-            "type": "string",
-            "description": "Stream is the stream it came from (set by the app)."
-          },
-          "data": {
-            "type": "object",
-            "description": "Data is what the stream says about it: outside data, never\ninstructions."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
-          "type",
-          "at"
-        ],
-        "description": "Event is one thing that happened, as a stream prints it on a line of its own, and as a hook's action gets it."
+        "$ref": "#/$defs/Event"
       },
       "type": "array",
       "description": "Events are what a hook's run was for: the event (a batch: the events)\nits stream printed, or the sample it was fired with."

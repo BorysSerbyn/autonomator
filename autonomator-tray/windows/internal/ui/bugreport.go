@@ -10,6 +10,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 type bugReporter struct {
@@ -70,7 +71,7 @@ func folderURL(path string) string {
 	return (&url.URL{Scheme: "file", Path: filepath.Dir(path)}).String()
 }
 
-func (b *bugReporter) exportedView(out cli.LogsOutput, openErr error) fyne.CanvasObject {
+func (b *bugReporter) exportedView(out contract.LogsOutput, openErr error) fyne.CanvasObject {
 	where := secondary("Saved in its folder, now open in your file manager:")
 	box := container.NewVBox()
 	if openErr != nil {
@@ -88,7 +89,7 @@ func (b *bugReporter) exportedView(out cli.LogsOutput, openErr error) fyne.Canva
 	return fixedWidth(460, box)
 }
 
-func (b *bugReporter) showExported(out cli.LogsOutput, openErr error) {
+func (b *bugReporter) showExported(out contract.LogsOutput, openErr error) {
 	dialog.NewCustom("Logs Exported", "Done", b.exportedView(out, openErr), b.win).Show()
 }
 
@@ -105,7 +106,7 @@ type reportDialog struct {
 
 	sending bool
 	err     string
-	result  *cli.ReportOutput
+	result  *contract.ReportOutput
 
 	body *fyne.Container
 	d    *dialog.CustomDialog

@@ -38,6 +38,13 @@ components:
       additionalProperties: false
       description: 'AppView is an app: its scripts, whether it''s running and trusted, what keeps it from opening, and what needs or holds it.'
       properties:
+        by:
+          description: |-
+            By is what declares it for what depends on it, each named as a sentence
+            would name it ("its plugin imcp", "its stream mail-watch", "its program").
+          items:
+            type: string
+          type: array
         changes:
           description: Changes since it was last trusted, in a trust review.
           items:
@@ -60,6 +67,11 @@ components:
           items:
             type: string
           type: array
+        "off":
+          description: |-
+            Off is true, in what depends on it, when it's held closed while that
+            runs rather than needed running.
+          type: boolean
         path:
           description: Path is its app.yaml in the app's folders (absent while it isn't installed).
           type: string
@@ -89,6 +101,11 @@ components:
         stop:
           $ref: '#/components/schemas/ExternalAppScript'
         trusted:
+          type: boolean
+        trustedToo:
+          description: |-
+            TrustedToo is true, in a trust review, when trusting what depends on
+            it trusts it too: its scripts are then shown by checksum.
           type: boolean
         untrusted:
           type: string
@@ -316,23 +333,6 @@ components:
         - before
         - after
         - applied
-      type: object
-    DependentView:
-      additionalProperties: false
-      description: 'DependentView is what declares a permission or an app something needs: a plugin it uses, its own program (a program''s, a program hook''s) or its stream.'
-      properties:
-        kind:
-          enum:
-            - plugin
-            - program
-            - hook
-            - stream
-          type: string
-        name:
-          type: string
-      required:
-        - kind
-        - name
       type: object
     Dismissed:
       additionalProperties: false
@@ -754,24 +754,11 @@ components:
             model_reasoning_effort), worked out by the core so frontends never
             translate; empty means the CLI's default.
           type: string
-        also:
-          description: |-
-            Also are what trusting it trusts too, in a trust review: its stream,
-            the apps it needs or turns off ("stream keys", "app photos").
-          items:
-            type: string
-          type: array
-        alsoApps:
-          description: |-
-            AlsoApps are the apps in Also, as apps trust gives them: the scripts
-            (by checksum) that trusting it lets run.
-          items:
-            $ref: '#/components/schemas/AppView'
-          type: array
         apps:
           description: |-
-            Apps are the apps its action needs running: its plugins' for an LLM
-            one, its own for a program; a run opens them first. Absent when none.
+            Apps are the apps it needs running, or held closed (off) while it
+            runs, each with what declares it; a run opens or quits them first.
+            Absent when none.
           items:
             $ref: '#/components/schemas/AppView'
           type: array
@@ -846,14 +833,6 @@ components:
             - attention
             - none
           type: string
-        holds:
-          description: |-
-            Holds are the apps it holds closed while it runs, in a trust review:
-            quit with their stop scripts first, and opened again after its run if
-            they were running. Trusting it covers them.
-          items:
-            $ref: '#/components/schemas/AppView'
-          type: array
         kind:
           description: Kind is program for a program (a routine or a hook); absent for an LLM one (llm). A hook has On.
           enum:
@@ -884,11 +863,10 @@ components:
           type: string
         permissions:
           description: |-
-            Permissions are what the OS must allow it before it works: an LLM
-            one's plugins', a program's own, a hook's action's and its stream's,
-            each with what declares it and what the scheduler last found
-            (`permissions request <permission>` asks for one); while one isn't
-            granted it doesn't run. Absent when none.
+            Permissions are what the OS must allow it before it works: its own,
+            its plugins' and its stream's, each with what declares it and what the
+            scheduler last found (`permissions request <permission>` asks for
+            one); while one isn't granted it doesn't run. Absent when none.
           items:
             $ref: '#/components/schemas/PermissionView'
           type: array
@@ -901,7 +879,7 @@ components:
             untrusted or failing, its settings broken, ...); empty when it can.
           type: string
         program:
-          $ref: '#/components/schemas/ProgramInfo'
+          $ref: '#/components/schemas/ProgramView'
           description: 'Program is a program''s own: what runs and with what (by checksum).'
         rate:
           description: Rate is how many runs a hook may start in any hour.
@@ -939,8 +917,8 @@ components:
           type: string
         signIns:
           description: |-
-            SignIns are the sign-ins it still needs before it works, in a trust
-            review: its servers', its own secrets', and its stream's.
+            SignIns are the sign-ins it still needs before it works: its plugins',
+            its own secrets' and its stream's.
           items:
             $ref: '#/components/schemas/SignInView'
           type: array
@@ -1590,10 +1568,11 @@ components:
           type: boolean
         by:
           description: |-
-            By is what declares it for what needs it; absent in permissions list,
-            whose neededBy says it.
+            By is what declares it for what needs it, each named as a sentence would name it
+            ("its plugin cal", "its stream keys", "its program"); absent in
+            permissions list.
           items:
-            $ref: '#/components/schemas/DependentView'
+            type: string
           type: array
         fix:
           description: |-
@@ -1604,9 +1583,11 @@ components:
           description: Label is what the OS calls it (Input Monitoring).
           type: string
         neededBy:
-          description: NeededBy is everything that needs it, in permissions list.
+          description: |-
+            NeededBy are the routines, hooks and streams that need it, in
+            permissions list.
           items:
-            $ref: '#/components/schemas/PermissionUse'
+            type: string
           type: array
         permission:
           type: string
@@ -1639,45 +1620,17 @@ components:
         - state
         - asked
       type: object
-    PermissionUse:
-      additionalProperties: false
-      description: 'PermissionUse is something that needs a permission: a routine (LLM), a program, a hook or a stream.'
-      properties:
-        by:
-          description: By is what declares the permission for it.
-          items:
-            $ref: '#/components/schemas/DependentView'
-          type: array
-        enabled:
-          description: |-
-            Enabled is whether it's on: a routine or a hook enabled, a stream not
-            paused.
-          type: boolean
-        kind:
-          enum:
-            - routine
-            - program
-            - hook
-            - stream
-          type: string
-        name:
-          type: string
-      required:
-        - kind
-        - name
-        - enabled
-        - by
-      type: object
     PermissionView:
       additionalProperties: false
-      description: 'PermissionView is a permission: what the scheduler last found, how it''s granted, and what needs it.'
+      description: 'PermissionView is a permission: what the scheduler last found, how it''s granted, what declares it for what needs it, and what needs it.'
       properties:
         by:
           description: |-
-            By is what declares it for what needs it; absent in permissions list,
-            whose neededBy says it.
+            By is what declares it for what needs it, each named as a sentence would name it
+            ("its plugin cal", "its stream keys", "its program"); absent in
+            permissions list.
           items:
-            $ref: '#/components/schemas/DependentView'
+            type: string
           type: array
         fix:
           description: |-
@@ -1688,9 +1641,11 @@ components:
           description: Label is what the OS calls it (Input Monitoring).
           type: string
         neededBy:
-          description: NeededBy is everything that needs it, in permissions list.
+          description: |-
+            NeededBy are the routines, hooks and streams that need it, in
+            permissions list.
           items:
-            $ref: '#/components/schemas/PermissionUse'
+            type: string
           type: array
         permission:
           type: string
@@ -1746,10 +1701,12 @@ components:
       type: object
     PluginApp:
       additionalProperties: false
-      description: 'PluginApp is an app a plugin names: it needs it running, or holds it closed, when one of Tools is allowed.'
+      description: PluginApp is an app a plugin needs running, or turned off (off), while a run uses it; with tools, only for those tools.
       properties:
         name:
           type: string
+        "off":
+          type: boolean
         tools:
           description: Tools, when set, are the only tools that need it.
           items:
@@ -1811,46 +1768,6 @@ components:
         - plugin
         - ok
       type: object
-    PluginInfo:
-      additionalProperties: false
-      description: PluginInfo is one row of `plugins list --json`.
-      properties:
-        accountOf:
-          description: |-
-            AccountOf is, for an account (a second sign-in of a plugin under a
-            name of its own), the plugin it's an account of.
-          type: string
-        description:
-          type: string
-        endpoint:
-          description: URL or command, for external plugins
-          type: string
-        holds:
-          description: Holds are the apps it turns off while a run uses it.
-          items:
-            $ref: '#/components/schemas/PluginApp'
-          type: array
-        kind:
-          description: in-process, remote, local
-          type: string
-        name:
-          type: string
-        needs:
-          description: Needs are the apps it needs running.
-          items:
-            $ref: '#/components/schemas/PluginApp'
-          type: array
-        permissions:
-          description: |-
-            Permissions are what the OS must allow it before its tools can work,
-            as it declares them (routines that use it need them too).
-          items:
-            type: string
-          type: array
-      required:
-        - name
-        - kind
-      type: object
     PluginTool:
       additionalProperties: false
       description: PluginTool is one of a plugin's tools, as a routine would see it.
@@ -1886,9 +1803,65 @@ components:
             type: string
           type: array
       type: object
-    ProgramInfo:
+    PluginView:
       additionalProperties: false
-      description: 'ProgramInfo is a program''s section of its routine row: the copy of its executable the app runs, and what its description file declares.'
+      description: 'PluginView is a plugin (an MCP server): where it runs, what the OS must allow it, and the apps it needs.'
+      properties:
+        accountOf:
+          description: |-
+            AccountOf is, for an account (a second sign-in of a plugin under a
+            name of its own), the plugin it's an account of.
+          type: string
+        apps:
+          description: |-
+            Apps are the apps it needs running, or turned off (off) while a run
+            uses it; with tools, only routines allowed one of them need it.
+          items:
+            $ref: '#/components/schemas/PluginApp'
+          type: array
+        description:
+          type: string
+        endpoint:
+          description: Endpoint is its URL or command, for an external plugin.
+          type: string
+        kind:
+          enum:
+            - in-process
+            - remote
+            - local
+          type: string
+        name:
+          type: string
+        permissions:
+          description: |-
+            Permissions are what the OS must allow it before its tools can work,
+            as it declares them (routines that use it need them too).
+          items:
+            type: string
+          type: array
+      required:
+        - name
+        - kind
+      type: object
+    ProgramSecretView:
+      additionalProperties: false
+      description: ProgramSecretView is a secret a program declares, and whether it's stored (`auth login <program>` stores it).
+      properties:
+        env:
+          description: Env is the environment variable it's passed as.
+          type: string
+        name:
+          type: string
+        stored:
+          type: boolean
+      required:
+        - name
+        - env
+        - stored
+      type: object
+    ProgramView:
+      additionalProperties: false
+      description: 'ProgramView is a program: the copy of its executable the app runs, and what its description file declares.'
       properties:
         args:
           items:
@@ -1902,7 +1875,7 @@ components:
           type: string
         secrets:
           items:
-            $ref: '#/components/schemas/ProgramSecret'
+            $ref: '#/components/schemas/ProgramSecretView'
           type: array
         writes:
           description: |-
@@ -1914,22 +1887,6 @@ components:
         - args
         - writes
         - secrets
-      type: object
-    ProgramSecret:
-      additionalProperties: false
-      description: ProgramSecret is a secret a program declares, and whether it's stored (`auth login <program>` stores it).
-      properties:
-        env:
-          description: Env is the environment variable it's passed as.
-          type: string
-        name:
-          type: string
-        stored:
-          type: boolean
-      required:
-        - name
-        - env
-        - stored
       type: object
     RemoteAdded:
       additionalProperties: false
@@ -3064,8 +3021,9 @@ components:
           type: array
         apps:
           description: |-
-            Apps are the apps it needs running: while one isn't, the hooks
-            listening to it hear nothing. Absent when none.
+            Apps are the apps it needs running, or held closed (off) while it
+            runs, each with what declares it; a run opens or quits them first.
+            Absent when none.
           items:
             $ref: '#/components/schemas/AppView'
           type: array
@@ -3141,14 +3099,15 @@ components:
           type: string
         permissions:
           description: |-
-            Permissions are what the OS must allow it, as its file declares, with
-            what the scheduler last found: it isn't started while one isn't
-            granted. Absent when none.
+            Permissions are what the OS must allow it before it works: its own,
+            its plugins' and its stream's, each with what declares it and what the
+            scheduler last found (`permissions request <permission>` asks for
+            one); while one isn't granted it doesn't run. Absent when none.
           items:
             $ref: '#/components/schemas/PermissionView'
           type: array
         program:
-          $ref: '#/components/schemas/ProgramInfo'
+          $ref: '#/components/schemas/ProgramView'
           description: Program is what runs and with what, which trusting it approves.
         remote:
           type: string
@@ -3158,6 +3117,13 @@ components:
             - unreachable
             - incompatible
           type: string
+        signIns:
+          description: |-
+            SignIns are the sign-ins it still needs before it works: its plugins',
+            its own secrets' and its stream's.
+          items:
+            $ref: '#/components/schemas/SignInView'
+          type: array
         source:
           description: Source is its file as written (streams show).
           type: string
@@ -3247,6 +3213,14 @@ components:
       additionalProperties: false
       description: TemplateInfo is one row of `templates list --json`.
       properties:
+        apps:
+          description: |-
+            Apps are the apps it needs running or holds closed (a program's, a
+            hook's or a stream's): their app templates are installed with it while
+            those apps aren't installed.
+          items:
+            type: string
+          type: array
         backends:
           description: 'Backends it works with (llm.backend values); none: any.'
           items:
@@ -3289,14 +3263,6 @@ components:
           type: string
         name:
           type: string
-        needs:
-          description: |-
-            Apps are the apps it needs running or holds closed (a program's, a
-            hook's or a stream's): their app templates are installed with it while
-            those apps aren't installed.
-          items:
-            type: string
-          type: array
         params:
           items:
             $ref: '#/components/schemas/Param'
@@ -3342,7 +3308,7 @@ components:
             type: string
           type: array
         withStream:
-          $ref: '#/components/schemas/TemplateStream'
+          $ref: '#/components/schemas/TemplateInfo'
           description: |-
             WithStream is a hook template's stream template: installing the hook
             installs it too while it isn't installed, so the two are one choice.
@@ -3357,30 +3323,6 @@ components:
         - hash
         - runsHere
         - supportsBackend
-        - installed
-      type: object
-    TemplateStream:
-      additionalProperties: false
-      description: TemplateStream is the stream template a hook template comes with.
-      properties:
-        description:
-          type: string
-        id:
-          type: string
-        installed:
-          description: |-
-            Installed is true when the stream is there already: installing the
-            hook then uses it.
-          type: boolean
-        name:
-          type: string
-        params:
-          items:
-            $ref: '#/components/schemas/Param'
-          type: array
-      required:
-        - id
-        - name
         - installed
       type: object
     TemplateUpdate:

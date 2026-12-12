@@ -2,6 +2,7 @@
   {
     "id": "projects/acme/digest",
     "name": "digest",
+    "kind": "routine",
     "tags": [
       "projects",
       "acme"
@@ -10,11 +11,13 @@
     "description": "Tells me what changed in the acme project since yesterday",
     "runsHere": true,
     "supportsBackend": true,
-    "installed": false
+    "installed": false,
+    "hash": ""
   },
   {
     "id": "projects/zeta/review",
     "name": "review",
+    "kind": "routine",
     "tags": [
       "projects",
       "zeta"
@@ -23,12 +26,14 @@
     "description": "Reminds me on Fridays to review zeta's open items",
     "runsHere": true,
     "supportsBackend": true,
-    "installed": false
+    "installed": false,
+    "hash": ""
   },
   {
     "id": "standup",
     "name": "standup",
-    "tags": null,
+    "kind": "routine",
+    "tags": [],
     "description": "Sends me a short standup note each weekday morning",
     "params": [
       {
@@ -52,6 +57,7 @@
     ],
     "runsHere": true,
     "supportsBackend": true,
-    "installed": false
+    "installed": false,
+    "hash": ""
   }
 ]

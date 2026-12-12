@@ -3,7 +3,7 @@ import SwiftUI
 
 struct TurnOnReview: View {
     let summary: String?
-    let review: TrustReview?
+    let review: HookView?
     let loadError: String?
     let retry: () -> Void
     var signingIn: String?
@@ -31,7 +31,7 @@ struct TurnOnReview: View {
         }
     }
 
-    @ViewBuilder private func reviewed(_ review: TrustReview) -> some View {
+    @ViewBuilder private func reviewed(_ review: HookView) -> some View {
         ForEach(review.warnings ?? [], id: \.self) { warning in
             Banner(title: "Before you turn it on", message: warning, systemImage: "exclamationmark.triangle.fill")
         }
@@ -61,7 +61,7 @@ struct TurnOnReview: View {
                     .foregroundStyle(.secondary)
             }
         }
-        if let stream = review.streamToTrust {
+        if let stream = review.stream, stream.trustedToo == true {
             Label(
                 "Its stream, \(stream.name), is trusted with it: it's what tells \(review.name) something happened.",
                 systemImage: "antenna.radiowaves.left.and.right"
@@ -69,7 +69,7 @@ struct TurnOnReview: View {
             .font(.subheadline)
             .fixedSize(horizontal: false, vertical: true)
         }
-        ForEach(review.alsoApps ?? [], id: \.name) { app in
+        ForEach(review.appsTrustedToo, id: \.name) { app in
             Label(
                 "Its app, \(app.name), is trusted with it: its scripts check whether it's running, start it and stop it.",
                 systemImage: "app.badge"
@@ -77,7 +77,7 @@ struct TurnOnReview: View {
             .font(.subheadline)
             .fixedSize(horizontal: false, vertical: true)
         }
-        if let stream = review.missingStream {
+        if let stream = review.stream, !stream.trusted, stream.trustedToo != true {
             RowError(
                 message:
                     "It listens to \(stream.name): \(stream.untrusted ?? "no such stream"). It hears nothing until there is one."
@@ -89,7 +89,7 @@ struct TurnOnReview: View {
         DisclosureGroup("Details", isExpanded: $detailsOpen) {
             SettingsCard(nested: true) {
                 TrustReviewView(review: review, error: nil, trust: nil, actionTitle: "", note: nil)
-                if let stream = review.streamToTrust, let program = stream.program {
+                if let stream = review.stream, stream.trustedToo == true, let program = stream.program {
                     Divider().padding(.leading, SettingsMetrics.rowInset)
                     CardTitle("Its stream, \(stream.name)", systemImage: "antenna.radiowaves.left.and.right")
                     if let description = stream.description, !description.isEmpty {
@@ -103,7 +103,7 @@ struct TurnOnReview: View {
                     }
                     ChangedRow(changes: stream.changes ?? [])
                 }
-                ForEach(review.alsoApps ?? [], id: \.name) { app in
+                ForEach(review.appsTrustedToo, id: \.name) { app in
                     Divider().padding(.leading, SettingsMetrics.rowInset)
                     CardTitle("Its app, \(app.name)", systemImage: "app.badge")
                     InfoRow(label: "Running") {

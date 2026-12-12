@@ -11,6 +11,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 type section[T any] struct {
@@ -34,7 +35,7 @@ func sections[T any](rows []T, origin func(T) (remote, state string)) []section[
 	return out
 }
 
-func grouped[T any](rows []T, origin func(T) (string, string), s *cli.RunStatus, now time.Time, empty string,
+func grouped[T any](rows []T, origin func(T) (string, string), s *contract.RunStatus, now time.Time, empty string,
 	row func(T) fyne.CanvasObject, gap func() fyne.CanvasObject) []fyne.CanvasObject {
 	all := sections(rows, origin)
 	out := []fyne.CanvasObject{rowsCard(all[0].rows, empty, row, gap)}
@@ -58,12 +59,12 @@ func rowsCard[T any](rows []T, empty string, row func(T) fyne.CanvasObject, gap 
 	return card(false, objects...)
 }
 
-func remoteHeader(s *cli.RunStatus, remote, state string, now time.Time) fyne.CanvasObject {
+func remoteHeader(s *contract.RunStatus, remote, state string, now time.Time) fyne.CanvasObject {
 	words := []string{remote}
 	if state != "" {
 		words = append(words, state)
 	}
-	if r := s.Remote(remote); r != nil && r.LastSeen != nil {
+	if r := cli.RemoteEntry(s, remote); r != nil && r.LastSeen != nil {
 		words = append(words, "last seen "+when(*r.LastSeen, now))
 	}
 	return padded(8, 0, 0, 0, heading(strings.Join(words, " · "), false))
@@ -87,7 +88,7 @@ func editTabs(can func(string) bool) []string {
 	return []string{MemoriesTab, SettingsTab}
 }
 
-func standing(e *cli.RoutineStatus, health, summary string, running bool) (string, string, bool) {
+func standing(e *contract.RunStatusRoutine, health, summary string, running bool) (string, string, bool) {
 	if e != nil {
 		return e.Health, e.Summary, e.Running
 	}
@@ -117,6 +118,6 @@ func toggle(can func(string) bool, p *pendingAction, title string, turnOn func()
 	return offer(widget.NewButtonWithIcon(p.title("Pause", "pause"), theme.MediaPauseIcon(), func() { paused(true) }), can("pause"))
 }
 
-func rowsChanged(a, b *cli.RunStatus) bool {
-	return !reflect.DeepEqual(a.RowsRevisions(), b.RowsRevisions())
+func rowsChanged(a, b *contract.RunStatus) bool {
+	return !reflect.DeepEqual(cli.RowsRevisions(a), cli.RowsRevisions(b))
 }

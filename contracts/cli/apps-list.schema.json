@@ -1,131 +1,129 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "apps-list.schema.json",
-  "items": {
-    "properties": {
-      "name": {
-        "type": "string"
-      },
-      "path": {
-        "type": "string",
-        "description": "Path is its app.yaml in the app's folders (absent while it isn't installed)."
-      },
-      "description": {
-        "type": "string"
-      },
-      "source": {
-        "type": "string",
-        "description": "Source is its app.yaml as written (apps show)."
-      },
-      "runningScript": {
-        "properties": {
-          "path": {
-            "type": "string"
-          },
-          "checksum": {
-            "type": "string",
-            "description": "Checksum is its SHA-256 (trust is keyed to it), in a trust review."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "path"
-        ],
-        "description": "RunningScript, Start and Stop are the app's copies of the scripts that say whether it's running, open it and quit it; they run only once it's trusted."
-      },
-      "start": {
-        "properties": {
-          "path": {
-            "type": "string"
-          },
-          "checksum": {
-            "type": "string",
-            "description": "Checksum is its SHA-256 (trust is keyed to it), in a trust review."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "path"
-        ]
-      },
-      "stop": {
-        "properties": {
-          "path": {
-            "type": "string"
-          },
-          "checksum": {
-            "type": "string",
-            "description": "Checksum is its SHA-256 (trust is keyed to it), in a trust review."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "path"
-        ]
-      },
-      "running": {
-        "type": "boolean",
-        "description": "Running is what its running script says; false while it isn't trusted, as its scripts run only once it is, and while RunningError says it gave no answer."
-      },
-      "runningError": {
-        "type": "string",
-        "description": "RunningError is why its running script gave no answer: it didn't finish in time, couldn't start, or exited with neither 0 (running) nor 1 (not running)."
-      },
-      "trusted": {
-        "type": "boolean"
-      },
-      "untrusted": {
-        "type": "string"
-      },
-      "changes": {
-        "items": {
+  "$defs": {
+    "AppView": {
+      "properties": {
+        "name": {
           "type": "string"
         },
-        "type": "array",
-        "description": "Changes since it was last trusted, in a trust review."
-      },
-      "problem": {
-        "type": "string",
-        "description": "Problem is what keeps it from being opened: not installed, not loading, not trusted."
-      },
-      "fix": {
-        "type": "string",
-        "description": "Fix is the command that fixes Problem, when there is one."
-      },
-      "neededBy": {
-        "items": {
+        "path": {
+          "type": "string",
+          "description": "Path is its app.yaml in the app's folders (absent while it isn't installed)."
+        },
+        "description": {
           "type": "string"
         },
-        "type": "array",
-        "description": "NeededBy are the routines, hooks and streams that need it running, in apps list and show; it can't be deleted while one does."
-      },
-      "heldBy": {
-        "items": {
+        "source": {
+          "type": "string",
+          "description": "Source is its app.yaml as written (apps show)."
+        },
+        "runningScript": {
+          "$ref": "#/$defs/ExternalAppScript",
+          "description": "RunningScript, Start and Stop are the app's copies of the scripts that say whether it's running, open it and quit it; they run only once it's trusted."
+        },
+        "start": {
+          "$ref": "#/$defs/ExternalAppScript"
+        },
+        "stop": {
+          "$ref": "#/$defs/ExternalAppScript"
+        },
+        "running": {
+          "type": "boolean",
+          "description": "Running is what its running script says; false while it isn't trusted, as its scripts run only once it is, and while RunningError says it gave no answer."
+        },
+        "runningError": {
+          "type": "string",
+          "description": "RunningError is why its running script gave no answer: it didn't finish in time, couldn't start, or exited with neither 0 (running) nor 1 (not running)."
+        },
+        "trusted": {
+          "type": "boolean"
+        },
+        "untrusted": {
           "type": "string"
         },
-        "type": "array",
-        "description": "HeldBy are the runs holding it closed now, by routine or hook: it isn't opened until they're done."
+        "changes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Changes since it was last trusted, in a trust review."
+        },
+        "problem": {
+          "type": "string",
+          "description": "Problem is what keeps it from being opened: not installed, not loading, not trusted."
+        },
+        "fix": {
+          "type": "string",
+          "description": "Fix is the command that fixes Problem, when there is one."
+        },
+        "off": {
+          "type": "boolean",
+          "description": "Off is true, in what depends on it, when it's held closed while that\nruns rather than needed running."
+        },
+        "by": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "By is what declares it for what depends on it, each named as a sentence\nwould name it (\"its plugin imcp\", \"its stream mail-watch\", \"its program\")."
+        },
+        "trustedToo": {
+          "type": "boolean",
+          "description": "TrustedToo is true, in a trust review, when trusting what depends on\nit trusts it too: its scripts are then shown by checksum."
+        },
+        "neededBy": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "NeededBy are the routines, hooks and streams that need it running, in apps list and show; it can't be deleted while one does."
+        },
+        "heldBy": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "HeldBy are the runs holding it closed now, by routine or hook: it isn't opened until they're done."
+        },
+        "reopenFailed": {
+          "type": "string",
+          "description": "ReopenFailed says it was running before its holds and couldn't be opened again after them, and why; the scheduler tries again every 5 minutes until it runs."
+        },
+        "reopenFix": {
+          "type": "string",
+          "description": "ReopenFix is the command that fixes ReopenFailed."
+        }
       },
-      "reopenFailed": {
-        "type": "string",
-        "description": "ReopenFailed says it was running before its holds and couldn't be opened again after them, and why; the scheduler tries again every 5 minutes until it runs."
-      },
-      "reopenFix": {
-        "type": "string",
-        "description": "ReopenFix is the command that fixes ReopenFailed."
-      }
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "running",
+        "trusted"
+      ],
+      "description": "AppView is an app: its scripts, whether it's running and trusted, what keeps it from opening, and what needs or holds it."
     },
-    "additionalProperties": false,
-    "type": "object",
-    "required": [
-      "name",
-      "running",
-      "trusted"
-    ],
-    "description": "AppView is an app: its scripts, whether it's running and trusted, what keeps it from opening, and what needs or holds it."
+    "ExternalAppScript": {
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "checksum": {
+          "type": "string",
+          "description": "Checksum is its SHA-256 (trust is keyed to it), in a trust review."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "path"
+      ],
+      "description": "ExternalAppScript is an app's start or stop script, by its checksum."
+    }
+  },
+  "items": {
+    "$ref": "#/$defs/AppView"
   },
   "type": "array",
   "title": "autono apps list --json"

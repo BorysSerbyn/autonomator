@@ -14,38 +14,16 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/spf13/cobra"
 )
 
-func hookView(a *engine.App, status *runstatus.Status, x *engine.Hook) engine.HookView {
+func hookView(cmd *cobra.Command, a *engine.App, status *runstatus.Status, x *engine.Hook) engine.HookView {
+	if _, err := a.RunConfig(x); err != nil && !wantsJSON(cmd) {
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s: %v\n", x.Name(), err)
+	}
 	v := x.View(a, status, time.Now())
 	v.Actions = origin{}.actions(hookRowState(v))
 	return v
-}
-
-func init() {
-	qualifies(func(o origin, v *engine.HookView) {
-		o.standing(v.Name, &v.Health, &v.Summary, &v.Running)
-		o.of(&v.Name)
-		if v.On != nil {
-			o.of(&v.On.Stream)
-		}
-		o.run(v.LastRun)
-		o.needs(v.Permissions)
-		o.gaps(v.GapList)
-		v.Path, v.Folder = "", ""
-		v.Remote, v.RemoteState, v.Actions = o.Remote, o.State, o.actions(hookRowState(*v))
-		qualify(o, v.Stream)
-	})
-	qualifies(func(o origin, v *engine.StreamView) {
-		o.of(&v.Name)
-		v.Path = ""
-		o.names(v.Hooks)
-		for i := range v.Events {
-			o.names(v.Events[i].Hooks)
-		}
-		o.needs(v.Permissions)
-		v.Remote, v.RemoteState, v.Actions = o.Remote, o.State, o.actions(streamRowState(*v))
-	})
 }
 
 func hookRowState(v engine.HookView) rowState {

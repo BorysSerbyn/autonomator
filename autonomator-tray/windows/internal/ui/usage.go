@@ -11,13 +11,13 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
-	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
-func usageView(r *cli.Report, problem string, now time.Time) []fyne.CanvasObject {
+func usageView(r *contract.Report, problem string, now time.Time) []fyne.CanvasObject {
 	limit := fyne.CanvasObject(container.NewHBox())
-	if r != nil && r.Kind == "plan" && r.LimitPercent != nil {
-		l := secondary("Limit: " + number(*r.LimitPercent) + "% of the plan")
+	if r != nil && r.Kind == "plan" && r.LimitPercent > 0 {
+		l := secondary("Limit: " + number(r.LimitPercent) + "% of the plan")
 		l.Wrapping = fyne.TextWrapOff
 		limit = l
 	}
@@ -51,7 +51,7 @@ func usageView(r *cli.Report, problem string, now time.Time) []fyne.CanvasObject
 	return objects
 }
 
-func planUsage(r *cli.Report, now time.Time, inset func(fyne.CanvasObject) fyne.CanvasObject) []fyne.CanvasObject {
+func planUsage(r *contract.Report, now time.Time, inset func(fyne.CanvasObject) fyne.CanvasObject) []fyne.CanvasObject {
 	known := r.FetchedAt != nil || r.RecordedAt != nil
 	for _, w := range r.Windows {
 		known = known || w.UsedPercent != nil
@@ -92,7 +92,7 @@ func planUsage(r *cli.Report, now time.Time, inset func(fyne.CanvasObject) fyne.
 	return objects
 }
 
-func windowLabel(w cli.UsageWindow) string {
+func windowLabel(w contract.Window) string {
 	name := w.Name
 	if name != "" {
 		name = strings.ToUpper(name[:1]) + name[1:]
@@ -100,7 +100,7 @@ func windowLabel(w cli.UsageWindow) string {
 	return name + " (" + w.Length + ")"
 }
 
-func planRow(w cli.UsageWindow, limit *float64, now time.Time) fyne.CanvasObject {
+func planRow(w contract.Window, limit float64, now time.Time) fyne.CanvasObject {
 	amount := widget.NewLabel("Not known")
 	amount.Importance = widget.LowImportance
 	var share *float64
@@ -114,8 +114,8 @@ func planRow(w cli.UsageWindow, limit *float64, now time.Time) fyne.CanvasObject
 		amount.Importance = widget.DangerImportance
 	}
 	var tick *float64
-	if limit != nil {
-		v := *limit / 100
+	if limit > 0 {
+		v := limit / 100
 		tick = &v
 	}
 	caption := ""
@@ -125,7 +125,7 @@ func planRow(w cli.UsageWindow, limit *float64, now time.Time) fyne.CanvasObject
 	return usageRow(windowLabel(w), newUsageBar(share, tick, w.Over), amount, caption)
 }
 
-func budgetRow(w cli.UsageWindow) fyne.CanvasObject {
+func budgetRow(w contract.Window) fyne.CanvasObject {
 	spent, budget := 0.0, 0.0
 	if w.SpentUSD != nil {
 		spent = *w.SpentUSD

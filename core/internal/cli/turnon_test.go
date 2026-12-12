@@ -76,7 +76,7 @@ func TestPermissionsInTheCLI(t *testing.T) {
 	cliJSON[HookChange](t, cfg, "hooks", "add", "perm-click", "--from", program)
 	cliSays(t, cfg, "not checked yet", "hooks", "trust", "perm-click", "--check")
 	review := cliJSON[engine.HookView](t, cfg, "hooks", "trust", "perm-click", "--check")
-	if len(review.Permissions) != 2 || review.Permissions[0].By[0] != (engine.DependentView{Kind: "stream", Name: "perm-keys"}) ||
+	if len(review.Permissions) != 2 || review.Permissions[0].By[0] != "its stream perm-keys" ||
 		review.Permissions[1].State != permissions.NotChecked {
 		t.Fatalf("the review's permissions: %+v", review.Permissions)
 	}

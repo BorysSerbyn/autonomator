@@ -103,8 +103,12 @@ func (a *App) Setup() (SetupOutput, error) {
 		return SetupOutput{}, err
 	}
 	steps = append(steps, problems...)
-	steps = append(steps, a.signInSteps(loaded)...)
-	apps, err := a.appSteps()
+	users, err := a.dependents()
+	if err != nil {
+		return SetupOutput{}, err
+	}
+	steps = append(steps, a.signInSteps(users)...)
+	apps, err := a.appSteps(users)
 	if err != nil {
 		return SetupOutput{}, err
 	}
@@ -287,17 +291,16 @@ func (a *App) loadRoutines() ([]loadedRoutine, []SetupStep, error) {
 	return loaded, problems, nil
 }
 
-func (a *App) signInSteps(loaded []loadedRoutine) []SetupStep {
-	users := map[string][]string{}
-	for _, r := range loaded {
-		for s := range reachedOf[SignIn](r.Dependencies(a).walk(a)) {
-			users[s.name] = append(users[s.name], r.Name())
-		}
-	}
+func (a *App) signInSteps(users dependents) []SetupStep {
 	var steps []SetupStep
 	signIns := a.signInSet()
 	for _, s := range signIns.List {
-		who := users[s.Name]
+		who := users.of(SignIn{s.Name, ""}, false)
+		for _, name := range users.of(SignIn{s.Name, s.Kind}, false) {
+			if !slices.Contains(who, name) {
+				who = append(who, name)
+			}
+		}
 		if len(who) == 0 {
 			continue
 		}
@@ -364,10 +367,12 @@ func ChoiceLines(def settings.Setting, prefix, sep string) []string {
 	return lines
 }
 
-func (a *App) appSteps() ([]SetupStep, error) {
-	needs, _, err := a.appUsers()
-	if err != nil {
-		return nil, err
+func (a *App) appSteps(users dependents) ([]SetupStep, error) {
+	needs := map[string][]string{}
+	for r, who := range users {
+		if _, ok := r.Dependency.(Resolvable); ok && !r.Off {
+			needs[r.Name()] = who
+		}
 	}
 	failures := map[string]*problem.Problem{}
 	for _, name := range apps.ClosedApps(a.Layout.Locks()) {

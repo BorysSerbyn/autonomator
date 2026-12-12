@@ -69,21 +69,21 @@ public struct MenuRow: Equatable, Sendable {
     }
 }
 
-extension Components.Schemas.HookView: ActionRow {
+extension HookView: ActionRow {
     public var actionNames: [String] { actions?.map(\.rawValue) ?? [] }
     public var healthName: String? { health?.rawValue }
     public var summaryText: String? { summary }
 }
 
-extension Components.Schemas.StreamView: Actionable {
+extension StreamView: Actionable {
     public var actionNames: [String] { actions?.map(\.rawValue) ?? [] }
 }
 
-extension Components.Schemas.HookView: RemoteRow {
+extension HookView: RemoteRow {
     public var remoteStateName: String? { remoteState?.rawValue }
 }
 
-extension Components.Schemas.StreamView: RemoteRow {
+extension StreamView: RemoteRow {
     public var remoteStateName: String? { remoteState?.rawValue }
 }
 

@@ -124,6 +124,6 @@ public enum ResolveWords {
     }
 }
 
-extension Components.Schemas.HookView {
+extension HookView {
     public var eachRunName: String? { eachRun?.rawValue }
 }

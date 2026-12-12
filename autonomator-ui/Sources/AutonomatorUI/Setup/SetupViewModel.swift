@@ -23,7 +23,7 @@ final class SetupViewModel: ObservableObject {
     @Published var values: [String: [String: String]] = [:]
     @Published var backend: SettingState?
     @Published var backendSettings: [SettingState] = []
-    @Published var reviews: [String: TrustReview] = [:]
+    @Published var reviews: [String: HookView] = [:]
     @Published var reviewErrors: [String: String] = [:]
     @Published var signingIn: String?
     @Published var signInError: String?

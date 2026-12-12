@@ -9,14 +9,8 @@ extension PermissionView {
     public var shown: Bool { state != .unknown && state != .unsupported }
 
     public var reason: String {
-        let parts = (by ?? []).map { source -> String in
-            switch source.kind {
-            case .stream: "its stream \(source.name)"
-            case .plugin: "the \(source.name) plugin"
-            case .program, .hook: "its program"
-            }
-        }
-        return parts.isEmpty ? "" : "for " + parts.joined(separator: " and ")
+        let by = by ?? []
+        return by.isEmpty ? "" : "for " + by.joined(separator: " and ")
     }
 
     public var stateText: String {

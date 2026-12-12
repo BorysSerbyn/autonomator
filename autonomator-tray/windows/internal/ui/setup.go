@@ -13,6 +13,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 type Setup struct {
@@ -21,7 +22,7 @@ type Setup struct {
 	async       Async
 	openRoutine func(routine string)
 
-	steps     []cli.SetupStep
+	steps     []contract.SetupStep
 	done      bool
 	remaining int
 	loaded    bool
@@ -30,15 +31,15 @@ type Setup struct {
 	working   map[string]bool
 	toggled   map[string]bool
 
-	templates       []cli.TemplateInfo
+	templates       []contract.TemplateInfo
 	templatesLoaded bool
 	chosen          map[string]bool
 	projects        map[string]bool
 	prepared        map[string]bool
 	values          map[string]map[string]string
-	backend         *cli.Setting
-	backendSettings []cli.Setting
-	reviews         map[string]cli.TrustOutput
+	backend         *contract.State
+	backendSettings []contract.State
+	reviews         map[string]contract.HookView
 	granter         *granter
 	autoStarted     map[string]bool
 	generation      int
@@ -51,7 +52,7 @@ func NewSetup(c cli.CLI, win fyne.Window, async Async, openRoutine func(string))
 		cli: c, win: win, async: async, openRoutine: openRoutine,
 		errors: map[string]string{}, working: map[string]bool{}, toggled: map[string]bool{},
 		chosen: map[string]bool{}, projects: map[string]bool{}, prepared: map[string]bool{},
-		values: map[string]map[string]string{}, reviews: map[string]cli.TrustOutput{}, autoStarted: map[string]bool{},
+		values: map[string]map[string]string{}, reviews: map[string]contract.HookView{}, autoStarted: map[string]bool{},
 	}
 	s.granter = newGranter(c, async, func() { s.refresh() }, func() { s.Load() })
 	s.scroll = container.NewVScroll(container.NewVBox())
@@ -61,16 +62,16 @@ func NewSetup(c cli.CLI, win fyne.Window, async Async, openRoutine func(string))
 
 func (s *Setup) Content() fyne.CanvasObject { return s.scroll }
 
-func stepID(step cli.SetupStep) string { return step.Step + ":" + step.Subject }
+func stepID(step contract.SetupStep) string { return step.Step + ":" + step.Subject }
 
-func (s *Setup) isOpen(step cli.SetupStep) bool {
+func (s *Setup) isOpen(step contract.SetupStep) bool {
 	if open, ok := s.toggled[stepID(step)]; ok {
 		return open
 	}
 	return !step.Done && !step.Optional
 }
 
-func (s *Setup) toggle(step cli.SetupStep) {
+func (s *Setup) toggle(step contract.SetupStep) {
 	open := !s.isOpen(step)
 	s.toggled[stepID(step)] = open
 	if open {
@@ -89,7 +90,7 @@ func (s *Setup) Load() {
 				return
 			}
 			was := s.loadError
-			changed := !s.loaded || !reflect.DeepEqual(out, cli.SetupOutput{Steps: s.steps, Done: s.done, Remaining: s.remaining})
+			changed := !s.loaded || !reflect.DeepEqual(out, contract.SetupOutput{Steps: s.steps, Done: s.done, Remaining: s.remaining})
 			if err != nil {
 				s.loadError = err.Error()
 			} else {
@@ -114,7 +115,7 @@ func (s *Setup) Load() {
 	})
 }
 
-func (s *Setup) prepare(step cli.SetupStep) {
+func (s *Setup) prepare(step contract.SetupStep) {
 	switch step.Step {
 	case "templates":
 		if !s.templatesLoaded {
@@ -129,7 +130,7 @@ func (s *Setup) prepare(step cli.SetupStep) {
 	}
 }
 
-func (s *Setup) act(step cli.SetupStep) {
+func (s *Setup) act(step contract.SetupStep) {
 	switch step.Step {
 	case "mcp":
 		s.connectClaudeCode(step)
@@ -138,7 +139,7 @@ func (s *Setup) act(step cli.SetupStep) {
 	}
 }
 
-func (s *Setup) run(step cli.SetupStep, work func() error, then func()) {
+func (s *Setup) run(step contract.SetupStep, work func() error, then func()) {
 	id := stepID(step)
 	s.working[id] = true
 	s.refresh()
@@ -164,7 +165,7 @@ func (s *Setup) setError(id string, err error) {
 	}
 }
 
-func (s *Setup) loadTemplates(step cli.SetupStep) {
+func (s *Setup) loadTemplates(step contract.SetupStep) {
 	s.async(func() func() {
 		list, err := s.cli.Templates()
 		return func() {
@@ -188,8 +189,8 @@ func (s *Setup) allProjects() []string {
 	return seen
 }
 
-func (s *Setup) offered() []cli.TemplateInfo {
-	var out []cli.TemplateInfo
+func (s *Setup) offered() []contract.TemplateInfo {
+	var out []contract.TemplateInfo
 	for _, t := range s.templates {
 		if t.Project == "" || s.projects[t.Project] {
 			out = append(out, t)
@@ -198,7 +199,7 @@ func (s *Setup) offered() []cli.TemplateInfo {
 	return out
 }
 
-func (s *Setup) install(step cli.SetupStep) {
+func (s *Setup) install(step contract.SetupStep) {
 	type pick struct {
 		id     string
 		values []cli.Value
@@ -234,7 +235,7 @@ func (s *Setup) install(step cli.SetupStep) {
 	})
 }
 
-func (s *Setup) loadBackend(step cli.SetupStep) {
+func (s *Setup) loadBackend(step contract.SetupStep) {
 	s.async(func() func() {
 		list, err := s.cli.AppSettings()
 		return func() {
@@ -243,8 +244,8 @@ func (s *Setup) loadBackend(step cli.SetupStep) {
 				s.refresh()
 				return
 			}
-			var backend *cli.Setting
-			var settings []cli.Setting
+			var backend *contract.State
+			var settings []contract.State
 			for i := range list {
 				if list[i].Key == step.Setting {
 					backend = &list[i]
@@ -268,7 +269,7 @@ func (s *Setup) loadBackend(step cli.SetupStep) {
 	})
 }
 
-func (s *Setup) setBackend(step cli.SetupStep, value string) {
+func (s *Setup) setBackend(step contract.SetupStep, value string) {
 	if s.backend == nil {
 		return
 	}
@@ -280,7 +281,7 @@ func (s *Setup) setBackend(step cli.SetupStep, value string) {
 	}, nil)
 }
 
-func (s *Setup) setBackendSetting(step cli.SetupStep, key, value string, reset bool) {
+func (s *Setup) setBackendSetting(step contract.SetupStep, key, value string, reset bool) {
 	for i := range s.backendSettings {
 		if s.backendSettings[i].Key == key && !reset {
 			s.backendSettings[i].ValueText = value
@@ -297,14 +298,14 @@ func (s *Setup) setBackendSetting(step cli.SetupStep, key, value string, reset b
 	}, nil)
 }
 
-func (s *Setup) signIn(step cli.SetupStep) {
+func (s *Setup) signIn(step contract.SetupStep) {
 	if step.SignIn == "" {
 		return
 	}
 	s.run(step, func() error { return s.cli.SignIn(step.SignIn) }, nil)
 }
 
-func (s *Setup) review(step cli.SetupStep) {
+func (s *Setup) review(step contract.SetupStep) {
 	s.async(func() func() {
 		r, err := s.cli.TrustCheck(step.Subject)
 		return func() {
@@ -322,19 +323,19 @@ func (s *Setup) review(step cli.SetupStep) {
 	})
 }
 
-func (s *Setup) turnOn(step cli.SetupStep) {
+func (s *Setup) turnOn(step contract.SetupStep) {
 	s.run(step, func() error { return s.cli.TurnOn(step.Subject) }, nil)
 }
 
-func (s *Setup) connectClaudeCode(step cli.SetupStep) {
+func (s *Setup) connectClaudeCode(step contract.SetupStep) {
 	s.run(step, s.cli.ConnectClaudeCode, nil)
 }
 
-func (s *Setup) setUpUsage(step cli.SetupStep) {
+func (s *Setup) setUpUsage(step contract.SetupStep) {
 	s.run(step, s.cli.InstallStatusLine, nil)
 }
 
-func (s *Setup) openApp(step cli.SetupStep) {
+func (s *Setup) openApp(step contract.SetupStep) {
 	s.run(step, func() error { return s.cli.OpenApp(step.Subject) }, nil)
 }
 
@@ -380,16 +381,16 @@ func (s *Setup) header() fyne.CanvasObject {
 
 type stepGroup struct {
 	kind  string
-	steps []cli.SetupStep
+	steps []contract.SetupStep
 }
 
-func groupSteps(steps []cli.SetupStep) []stepGroup {
+func groupSteps(steps []contract.SetupStep) []stepGroup {
 	var groups []stepGroup
 	for _, step := range steps {
 		if n := len(groups); n > 0 && groups[n-1].kind == step.Step {
 			groups[n-1].steps = append(groups[n-1].steps, step)
 		} else {
-			groups = append(groups, stepGroup{kind: step.Step, steps: []cli.SetupStep{step}})
+			groups = append(groups, stepGroup{kind: step.Step, steps: []contract.SetupStep{step}})
 		}
 	}
 	return groups
@@ -491,7 +492,7 @@ func (s *Setup) groupView(g stepGroup) []fyne.CanvasObject {
 	return objects
 }
 
-func (s *Setup) stepView(step cli.SetupStep, prominent bool) fyne.CanvasObject {
+func (s *Setup) stepView(step contract.SetupStep, prominent bool) fyne.CanvasObject {
 	open := s.isOpen(step)
 	row := newDisclosure(open, prominent, func() { s.toggle(step) },
 		container.NewBorder(nil, nil, container.NewCenter(mark(step)), container.NewCenter(s.stepTags(step)), stepText(step, prominent, open)))
@@ -515,7 +516,7 @@ func (s *Setup) stepView(step cli.SetupStep, prominent bool) fyne.CanvasObject {
 	return container.NewVBox(row, padded(0, 14, 60, rowInset, body))
 }
 
-func (s *Setup) action(step cli.SetupStep) fyne.CanvasObject {
+func (s *Setup) action(step contract.SetupStep) fyne.CanvasObject {
 	id := stepID(step)
 	switch step.Step {
 	case "templates":
@@ -538,7 +539,7 @@ func (s *Setup) action(step cli.SetupStep) fyne.CanvasObject {
 				rows = append(rows, padded(4, 0, rowInset-8, rowInset-8, container.NewBorder(nil, nil, nil, signIn,
 					widget.NewLabel(n+" needs signing in"))))
 			}
-			return card(true, append(rows, trustReview(r, r.ConfirmTitle(), "", turnOn, s.working[id], nil)...)...)
+			return card(true, append(rows, trustReview(r, cli.ConfirmTitle(r), "", turnOn, s.working[id], nil)...)...)
 		}
 		if s.errors[id] == "" {
 			return spinner()
@@ -555,7 +556,7 @@ func (s *Setup) action(step cli.SetupStep) fyne.CanvasObject {
 	return nil
 }
 
-func (s *Setup) button(label string, step cli.SetupStep, tapped func()) fyne.CanvasObject {
+func (s *Setup) button(label string, step contract.SetupStep, tapped func()) fyne.CanvasObject {
 	b := widget.NewButton(label, tapped)
 	if s.working[stepID(step)] {
 		b.Disable()
@@ -563,7 +564,7 @@ func (s *Setup) button(label string, step cli.SetupStep, tapped func()) fyne.Can
 	return container.NewHBox(b)
 }
 
-func (s *Setup) stepRow(step cli.SetupStep) fyne.CanvasObject {
+func (s *Setup) stepRow(step contract.SetupStep) fyne.CanvasObject {
 	prepare := ""
 	if !step.Done {
 		prepare = step.Prepare
@@ -592,7 +593,7 @@ func (s *Setup) stepRow(step cli.SetupStep) fyne.CanvasObject {
 	return padded(4, 4, rowInset+20, rowInset, box)
 }
 
-func stepText(step cli.SetupStep, prominent, expanded bool) fyne.CanvasObject {
+func stepText(step contract.SetupStep, prominent, expanded bool) fyne.CanvasObject {
 	status := secondary(step.Status)
 	if !expanded {
 		status.Wrapping, status.Truncation = fyne.TextWrapOff, fyne.TextTruncateEllipsis
@@ -600,7 +601,7 @@ func stepText(step cli.SetupStep, prominent, expanded bool) fyne.CanvasObject {
 	return lines(heading(step.Title, prominent), status)
 }
 
-func (s *Setup) stepTags(step cli.SetupStep) fyne.CanvasObject {
+func (s *Setup) stepTags(step contract.SetupStep) fyne.CanvasObject {
 	switch {
 	case s.working[stepID(step)]:
 		return spinner()
@@ -612,7 +613,7 @@ func (s *Setup) stepTags(step cli.SetupStep) fyne.CanvasObject {
 	return container.NewHBox()
 }
 
-func (s *Setup) signInButton(step cli.SetupStep, enabled bool) fyne.CanvasObject {
+func (s *Setup) signInButton(step contract.SetupStep, enabled bool) fyne.CanvasObject {
 	busy := s.working[stepID(step)]
 	label := "Sign In…"
 	if step.Step == "backend" {
@@ -630,7 +631,7 @@ func (s *Setup) signInButton(step cli.SetupStep, enabled bool) fyne.CanvasObject
 	return box
 }
 
-func (s *Setup) templatePicker(step cli.SetupStep) fyne.CanvasObject {
+func (s *Setup) templatePicker(step contract.SetupStep) fyne.CanvasObject {
 	if !s.templatesLoaded {
 		if s.errors[stepID(step)] == "" {
 			return spinner()
@@ -696,7 +697,7 @@ func (s *Setup) projectPicker(projects []string) fyne.CanvasObject {
 	return container.NewVBox(newFlow(chips...), secondary(note))
 }
 
-func (s *Setup) templateRow(t cli.TemplateInfo) fyne.CanvasObject {
+func (s *Setup) templateRow(t contract.TemplateInfo) fyne.CanvasObject {
 	check := widget.NewCheck("", nil)
 	check.Checked = s.chosen[t.ID]
 	check.OnChanged = func(on bool) {
@@ -738,7 +739,7 @@ func (s *Setup) templateRow(t cli.TemplateInfo) fyne.CanvasObject {
 	return padded(4, 4, 6, rowInset-8, box)
 }
 
-func (s *Setup) paramField(template string, p cli.Param) fyne.CanvasObject {
+func (s *Setup) paramField(template string, p contract.Param) fyne.CanvasObject {
 	placeholder := p.DefaultText
 	if placeholder == "" && p.Required {
 		placeholder = "Required"
@@ -788,7 +789,7 @@ func (s *Setup) paramField(template string, p cli.Param) fyne.CanvasObject {
 	return box
 }
 
-func (s *Setup) backendPicker(step cli.SetupStep) fyne.CanvasObject {
+func (s *Setup) backendPicker(step contract.SetupStep) fyne.CanvasObject {
 	if s.backend == nil {
 		if s.errors[stepID(step)] == "" {
 			return spinner()
@@ -817,7 +818,7 @@ func (s *Setup) backendPicker(step cli.SetupStep) fyne.CanvasObject {
 	return box
 }
 
-func (s *Setup) preparation(step cli.SetupStep, prepare string) fyne.CanvasObject {
+func (s *Setup) preparation(step contract.SetupStep, prepare string) fyne.CanvasObject {
 	id := stepID(step)
 	subject := step.Subject
 	if subject == "" {
@@ -846,7 +847,7 @@ func (s *Setup) preparation(step cli.SetupStep, prepare string) fyne.CanvasObjec
 		container.NewBorder(nil, nil, done, s.signInButton(step, s.prepared[id]))))
 }
 
-func trustReview(r cli.TrustOutput, action, note string, do func(), working bool, signIn fyne.CanvasObject) []fyne.CanvasObject {
+func trustReview(r contract.HookView, action, note string, do func(), working bool, signIn fyne.CanvasObject) []fyne.CanvasObject {
 	if r.Program != nil {
 		return reviewButton(append(programRows(*r.Program, signIn), changedRows(r.Changes)...), action, note, do, working)
 	}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"iter"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -75,26 +76,22 @@ func (theClock) replay(l occurrence.Listening, hook string, to time.Time) (iter.
 func (theClock) problems(*App, bool) []problem.Problem { return nil }
 func (theClock) paused(*App) string                    { return "" }
 
-type namedStream string
+type Stream struct{ name string }
 
-func (namedStream) replay(occurrence.Listening, string, time.Time) (iter.Seq[occurrence.Expected], bool) {
+func (w Stream) Name() string  { return w.name }
+func (w Stream) Named() string { return "its stream " + w.name }
+
+func (Stream) replay(occurrence.Listening, string, time.Time) (iter.Seq[occurrence.Expected], bool) {
 	return nil, false
 }
 
-func (w namedStream) paused(a *App) string {
-	if found, err := a.FindStream(string(w)); err == nil {
+func (w Stream) paused(a *App) string {
+	if found, err := a.FindStream(w.name); err == nil {
 		if on, err := a.Enabled(StreamInstallation(found)); err == nil && !on {
-			return "its stream " + string(w) + " is paused"
+			return w.Named() + " is paused"
 		}
 	}
 	return ""
-}
-
-type Stream struct{ name string }
-
-func (w Stream) Name() string { return w.name }
-func (w Stream) Declarer() DependentView {
-	return DependentView{Kind: programs.KindStream, Name: w.name}
 }
 
 func (w Stream) Dependencies(a *App) Dependencies {
@@ -114,7 +111,7 @@ type StreamView struct {
 	Mode        string                `json:"mode,omitempty" jsonschema:"enum=poll,enum=live" desc:"Mode is poll (run every interval: a discrete stream) or live (one\nlong-lived process that prints events as they happen)."`
 	Interval    string                `json:"interval,omitempty" desc:"Interval and Timeout are a poll stream's: how often it runs, and how\nlong one poll may take."`
 	Timeout     string                `json:"timeout,omitempty"`
-	Program     *ProgramInfo          `json:"program,omitempty" desc:"Program is what runs and with what, which trusting it approves."`
+	Program     *ProgramView          `json:"program,omitempty" desc:"Program is what runs and with what, which trusting it approves."`
 	Enabled     bool                  `json:"enabled" desc:"Enabled is false while it's paused."`
 	Trusted     bool                  `json:"trusted"`
 	TrustedToo  bool                  `json:"trustedToo,omitempty" desc:"TrustedToo is true, in a hook's review, when trusting the hook trusts\nit too (it's in the hook's Also)."`
@@ -126,12 +123,11 @@ type StreamView struct {
 	LastEventAt *time.Time            `json:"lastEventAt,omitempty"`
 	Error       string                `json:"error,omitempty" desc:"Error is why its last poll failed or a live stream last ended early\n(cleared once it works again, or a permission it needs changes), and\nErrorAt when."`
 	ErrorAt     *time.Time            `json:"errorAt,omitempty"`
-	Permissions []PermissionView      `json:"permissions,omitempty" desc:"Permissions are what the OS must allow it, as its file declares, with\nwhat the scheduler last found: it isn't started while one isn't\ngranted. Absent when none."`
-	Apps        []AppView             `json:"apps,omitempty" desc:"Apps are the apps it needs running: while one isn't, the hooks\nlistening to it hear nothing. Absent when none."`
-	Held        string                `json:"held,omitempty" desc:"Held says an app it needs is held closed, and by what: it's stopped\nuntil they're done, and that isn't an error (Error is absent meanwhile)."`
-	Actions     []string              "json:\"actions,omitempty\" jsonschema:\"enum=turn-on,enum=pause,enum=resume,enum=sign-in,enum=delete\" desc:\"Actions are what this core takes on it now (sign-in: `auth login <name> --kind stream`).\""
-	Events      []StreamEvent         `json:"events,omitempty" desc:"Events are the events it declares it prints, in its file's order,\neach with its label and the hooks that act on it. Absent when it\ndeclares none: it may print any type (Hint says so)."`
-	Hint        string                `json:"hint,omitempty" desc:"Hint is a nudge about how it's written that doesn't keep it from\nrunning (it doesn't declare its events): never a problem."`
+	DependenciesView
+	Held    string        `json:"held,omitempty" desc:"Held says an app it needs is held closed, and by what: it's stopped\nuntil they're done, and that isn't an error (Error is absent meanwhile)."`
+	Actions []string      "json:\"actions,omitempty\" jsonschema:\"enum=turn-on,enum=pause,enum=resume,enum=sign-in,enum=delete\" desc:\"Actions are what this core takes on it now (sign-in: `auth login <name> --kind stream`).\""
+	Events  []StreamEvent `json:"events,omitempty" desc:"Events are the events it declares it prints, in its file's order,\neach with its label and the hooks that act on it. Absent when it\ndeclares none: it may print any type (Hint says so)."`
+	Hint    string        `json:"hint,omitempty" desc:"Hint is a nudge about how it's written that doesn't keep it from\nrunning (it doesn't declare its events): never a problem."`
 }
 
 func (w Stream) View(a *App) StreamView {
@@ -141,11 +137,10 @@ func (w Stream) View(a *App) StreamView {
 		v.Untrusted = err.Error()
 		return v
 	}
-	x, on := StreamInstallation(found), a.HooksOn()[w.name]
-	ns := x.Dependencies(a).walk(a)
-	needed, _ := appsIn(ns)
-	v.Path, v.Description, v.Mode, v.Program = found.Path, found.Description, found.Mode, a.ProgramInfo(found.Program)
-	v.Permissions, v.Apps, v.Held, v.Hint = a.permissionViews(x, ns), appViews(a, needed), a.streamHeld(found), StreamHint(found)
+	x := StreamInstallation(found)
+	v.Path, v.Description, v.Mode, v.Program = found.Path, found.Description, found.Mode, a.ProgramView(found.Program)
+	v.DependenciesView, v.Hint = a.dependenciesView(x.Dependencies(a).walk(a)), StreamHint(found)
+	v.Held = v.held()
 	if found.Mode == streams.ModePoll {
 		v.Interval, v.Timeout = settings.DurationText(found.Interval), settings.DurationText(found.Timeout)
 	}
@@ -160,12 +155,6 @@ func (w Stream) View(a *App) StreamView {
 	default:
 		v.Trusted, v.Changes = true, rv.Changes
 	}
-	for _, h := range on {
-		v.Hooks = append(v.Hooks, h.Name)
-	}
-	if found.Declared() {
-		v.Events = StreamEvents(found, on)
-	}
 	if st := a.StreamStates()[w.name]; st != nil {
 		v.LastPollAt, v.StartedAt, v.LastEventAt = st.LastPollAt, st.StartedAt, st.LastEventAt
 		if v.Held == "" {
@@ -175,17 +164,34 @@ func (w Stream) View(a *App) StreamView {
 	return v
 }
 
-func (a *App) HooksOn() map[string][]hooks.Hook {
-	out := map[string][]hooks.Hook{}
-	if set, err := hooks.In(a.Layout.Hooks()).Load(); err == nil {
-		for _, h := range set.Items {
-			out[h.On.Stream] = append(out[h.On.Stream], hooks.Hook{Name: h.Name, On: hooks.On{Stream: h.On.Stream, Type: h.On.Type}, Batch: h.Batch})
+func (v DependenciesView) held() string {
+	for _, app := range v.Apps {
+		if !app.Off && len(app.HeldBy) > 0 {
+			return heldText(app.Name, app.HeldBy)
 		}
 	}
-	return out
+	return ""
 }
 
-func (a *App) StreamView(name string) StreamView { return Stream{name}.View(a) }
+func (a *App) StreamViews(names []string) ([]StreamView, error) {
+	users, err := a.dependents()
+	out := make([]StreamView, len(names))
+	for i, name := range names {
+		out[i] = Stream{name}.View(a)
+		if hooks := users.of(Stream{name}, false); hooks != nil {
+			out[i].Hooks = hooks
+		}
+		if found, err := a.FindStream(name); err == nil && found.Declared() {
+			out[i].Events = a.streamEvents(found, out[i].Hooks)
+		}
+	}
+	return out, err
+}
+
+func (a *App) StreamView(name string) StreamView {
+	vs, _ := a.StreamViews([]string{name})
+	return vs[0]
+}
 
 func (w Stream) Unmet(a *App, off bool) *problem.Problem {
 	if off {
@@ -208,40 +214,35 @@ func (w Stream) Unmet(a *App, off bool) *problem.Problem {
 	case why != "":
 		return &problem.Problem{Text: "isn't trusted (" + why + ")", Untrusted: w.name}
 	}
-	if why := namedStream(w.name).paused(a); why != "" {
+	if why := w.paused(a); why != "" {
 		return &problem.Problem{Text: "is paused", Fix: product.Command + " streams resume " + w.name}
 	}
 	return nil
 }
 
-func (w namedStream) problems(a *App, failing bool) []problem.Problem {
-	name := string(w)
-	found, err := a.FindStream(name)
+func (w Stream) problems(a *App, failing bool) []problem.Problem {
+	found, err := a.FindStream(w.name)
 	if err != nil {
 		return nil
 	}
-	if a.streamHeld(found) != "" {
+	v := a.dependenciesView(StreamInstallation(found).Dependencies(a).walk(a))
+	if v.held() != "" {
 		return nil
 	}
-	by := []DependentView{Stream{name}.Declarer()}
-	for _, app := range found.Program.Apps {
-		if !app.Off && !a.ExternalAppRunning(app.Name) && (ExternalApp{app.Name}).Unmet(a, false) == nil {
-			return []problem.Problem{{Text: "its stream " + name + " needs " + app.Name + " running", By: by, Fix: product.Command + " apps open " + app.Name}}
+	by := []problem.Named{w}
+	for _, app := range v.Apps {
+		if !app.Off && !app.Running && app.Problem == "" {
+			return []problem.Problem{{Text: w.Named() + " needs " + app.Name + " running", By: by, Fix: product.Command + " apps open " + app.Name}}
 		}
 	}
-	if ws := a.StreamStates()[name]; failing && ws != nil && ws.Error != "" {
-		return []problem.Problem{{Text: "its stream " + name + " is failing: " + ws.Error, By: by}}
+	if ws := a.StreamStates()[w.name]; failing && ws != nil && ws.Error != "" {
+		return []problem.Problem{{Text: w.Named() + " is failing: " + ws.Error, By: by}}
 	}
 	return nil
 }
 
 func (a *App) streamHeld(w streams.Stream) string {
-	for _, app := range w.Program.Apps {
-		if by := a.heldBy(app.Name); !app.Off && len(by) > 0 {
-			return heldText(app.Name, by)
-		}
-	}
-	return ""
+	return a.dependenciesView(StreamInstallation(w).Dependencies(a).walk(a)).held()
 }
 
 func (a *App) AddStream(name, from string, replace bool) (streams.Stream, error) {
@@ -265,12 +266,13 @@ type StreamEvent struct {
 	Hooks []string `json:"hooks" desc:"Hooks are the hooks that act on it: those listening for its type, and\nthose listening for every type."`
 }
 
-func StreamEvents(w streams.Stream, on []hooks.Hook) []StreamEvent {
+func (a *App) streamEvents(w streams.Stream, hookNames []string) []StreamEvent {
+	set, _ := hooks.In(a.Layout.Hooks()).Load()
 	out := make([]StreamEvent, 0, len(w.Events))
 	for _, e := range w.Events {
 		ev := StreamEvent{Type: e.Type, Label: e.Label, Hooks: []string{}}
-		for _, h := range on {
-			if h.On.Matches(e.Type) {
+		for _, h := range set.Items {
+			if slices.Contains(hookNames, h.Name) && h.On.Matches(e.Type) {
 				ev.Hooks = append(ev.Hooks, h.Name)
 			}
 		}

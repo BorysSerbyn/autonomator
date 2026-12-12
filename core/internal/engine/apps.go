@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -12,43 +11,14 @@ import (
 
 const appRetry = 5 * time.Minute
 
-func (a *App) appUsers() (needs, holds map[string][]string, err error) {
-	all, err := a.runnables()
-	if err != nil {
-		return nil, nil, err
+func (a *App) AppViews(names []string) ([]AppView, error) {
+	users, err := a.dependents()
+	out := make([]AppView, len(names))
+	for i, name := range names {
+		out[i] = ExternalApp{name}.View(a)
+		out[i].NeededBy = users.of(ExternalApp{name}, false)
 	}
-	ws, _, err := a.Streams()
-	if err != nil {
-		return nil, nil, err
-	}
-	dependents := make([]Installation, 0, len(all)+len(ws))
-	for _, x := range all {
-		dependents = append(dependents, x)
-	}
-	for _, w := range ws {
-		dependents = append(dependents, StreamInstallation(w))
-	}
-	needs, holds = map[string][]string{}, map[string][]string{}
-	for _, x := range dependents {
-		on, off := appsIn(x.Dependencies(a).walk(a))
-		for _, n := range on {
-			needs[n] = append(needs[n], x.Name())
-		}
-		for _, n := range off {
-			holds[n] = append(holds[n], x.Name())
-		}
-	}
-	for _, users := range needs {
-		slices.Sort(users)
-	}
-	return needs, holds, nil
-}
-
-func (a *App) AppView(name string) AppView {
-	v := ExternalApp{name}.View(a)
-	needs, _, _ := a.appUsers()
-	v.NeededBy = needs[name]
-	return v
+	return out, err
 }
 
 func (a *App) isOn(x *Hook) bool {
@@ -62,11 +32,11 @@ func (a *App) isOn(x *Hook) bool {
 
 func init() {
 	externalAppStore.inUse = func(a *App, name string) error {
-		needs, holds, err := a.appUsers()
-		if by := needs[name]; len(by) > 0 {
+		users, err := a.dependents()
+		if by := users.of(ExternalApp{name}, false); len(by) > 0 {
 			return fmt.Errorf("%s is needed by %s: change them first", name, strings.Join(by, ", "))
 		}
-		if by := holds[name]; len(by) > 0 {
+		if by := users.of(ExternalApp{name}, true); len(by) > 0 {
 			return fmt.Errorf("%s is held closed by %s: change them first", name, strings.Join(by, ", "))
 		}
 		return err
@@ -109,24 +79,24 @@ func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) {
 	if k.tried == nil {
 		k.tried = map[string]time.Time{}
 	}
-	var needed []string
+	needed := map[Dependency]bool{}
 	for _, x := range all {
 		if a.isOn(x) {
-			on, _ := appsIn(x.Dependencies(a).walk(a))
-			needed = append(needed, on...)
+			for _, n := range x.Dependencies(a).walk(a) {
+				needed[n.Dependency] = needed[n.Dependency] || !n.Off
+			}
 		}
 	}
-	slices.Sort(needed)
-	for _, app := range slices.Compact(needed) {
-		n := ExternalApp{app}
-		if now.Sub(k.tried[app]) < appRetry || n.Unmet(a, false) != nil {
+	for d, on := range needed {
+		r, ok := d.(Resolvable)
+		if !ok || !on || now.Sub(k.tried[d.Name()]) < appRetry || d.Unmet(a, false) != nil {
 			continue
 		}
-		release, _, err := n.Resolve(ctx, a, false, claim{})
+		release, _, err := r.Resolve(ctx, a, false, claim{})
 		switch {
 		case errors.As(err, new(waitError)):
 		case err != nil:
-			k.tried[app] = now
+			k.tried[d.Name()] = now
 			logf("apps: %v", err)
 		default:
 			release()

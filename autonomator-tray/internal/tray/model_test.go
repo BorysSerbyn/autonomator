@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 const (
@@ -53,7 +54,7 @@ var (
 	stale = time.Date(2026, 11, 17, 8, 6, 1, 0, time.UTC)
 )
 
-func status(t *testing.T, line string) *cli.RunStatus {
+func status(t *testing.T, line string) *contract.RunStatus {
 	t.Helper()
 	s := cli.ParseStatus([]byte(line))
 	if s == nil {
@@ -79,7 +80,7 @@ func TestTheLight(t *testing.T) {
 		{"no heartbeat", lineNoHeartbeat, fresh, Red, false},
 		{"no status", "", fresh, Red, false},
 	} {
-		var s *cli.RunStatus
+		var s *contract.RunStatus
 		if c.line != "" {
 			s = status(t, c.line)
 		}
@@ -125,11 +126,11 @@ func tail(routines ...MenuItem) []MenuItem {
 func TestTheMenu(t *testing.T) {
 	version := MenuItem{Text: "Acme Autonomator 2.1.0" + strings.Repeat("\u2007", 12)}
 	theirs := Remote{
-		Routines: []cli.RoutineInfo{
+		Routines: []contract.HookView{
 			{Name: "homelab:backup", Remote: "homelab", Health: "ok", Summary: "Next: 02:00"},
 			{Name: "nas:sync", Remote: "nas", RemoteState: "unreachable", Health: "none"},
 		},
-		Hooks: []cli.HookInfo{{Name: "homelab:tell", Remote: "homelab", Health: "error", Summary: "tell can't run"}},
+		Hooks: []contract.HookView{{Name: "homelab:tell", Remote: "homelab", Health: "error", Summary: "tell can't run"}},
 	}
 	for _, c := range []struct {
 		name   string
@@ -191,7 +192,7 @@ func TestTheMenu(t *testing.T) {
 		)...), theirs},
 		{"no status", "", fresh, append([]MenuItem{version, {Text: "Not responding"}}, tail(MenuItem{Text: "Not responding"})...), Remote{}},
 	} {
-		var s *cli.RunStatus
+		var s *contract.RunStatus
 		if c.line != "" {
 			s = status(t, c.line)
 		}
@@ -206,7 +207,7 @@ func TestTheMenuShowsTenRowsRunningAndProblemsFirstAndTheirCountBeyond(t *testin
 	s := status(t, lineOK)
 	s.Routines = nil
 	for i := 1; i <= 12; i++ {
-		s.Routines = append(s.Routines, cli.RoutineStatus{Name: fmt.Sprintf("r%02d", i), Health: "ok"})
+		s.Routines = append(s.Routines, contract.RunStatusRoutine{Name: fmt.Sprintf("r%02d", i), Health: "ok"})
 	}
 	s.Routines[10].Health, s.Routines[11].Running = "error", true
 	var got []string
@@ -248,10 +249,10 @@ func withHooks(tail []MenuItem, hooks ...MenuItem) []MenuItem {
 }
 
 func TestReopenWindowFollowsSetupLeft(t *testing.T) {
-	if w := ReopenWindow(&cli.RunStatus{SetupLeft: []string{"sign-in"}}); w.Kind != SetupWindow {
+	if w := ReopenWindow(&contract.RunStatus{SetupLeft: []string{"sign-in"}}); w.Kind != SetupWindow {
 		t.Fatal(w)
 	}
-	if w := ReopenWindow(&cli.RunStatus{}); w.Kind != SettingsWindow {
+	if w := ReopenWindow(&contract.RunStatus{}); w.Kind != SettingsWindow {
 		t.Fatal(w)
 	}
 	if w := ReopenWindow(nil); w.Kind != SettingsWindow {

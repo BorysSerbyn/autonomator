@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -115,7 +114,7 @@ func (h *Hook) walk(a *App) (all, action []node) {
 }
 
 func (h *Hook) aboutStream(p problem.Problem) string {
-	if t := h.trigger.approval(); t == nil || !slices.Equal(p.By, []DependentView{Stream{t.Stream}.Declarer()}) {
+	if t := h.trigger.approval(); t == nil || !slices.Equal(p.By, []problem.Named{Stream{t.Stream}}) {
 		return ""
 	}
 	return strings.TrimPrefix(p.Text, "its stream ")
@@ -173,25 +172,22 @@ type HookView struct {
 	Summary       string                `json:"summary,omitempty"`
 	Running       bool                  `json:"running,omitempty" desc:"Running is true while a run of it is going, as run status has it\n(never on a remote that isn't connected)."`
 	Actions       []string              "json:\"actions,omitempty\" jsonschema:\"enum=run,enum=dry-run,enum=stop,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=catch-up,enum=dismiss,enum=edit,enum=delete\" desc:\"Actions are what this core takes on it now (sign-in: `auth login <name> --kind program|hook`).\""
-	Program       *ProgramInfo          `json:"program,omitempty" desc:"Program is a program's own: what runs and with what (by checksum)."`
+	Program       *ProgramView          `json:"program,omitempty" desc:"Program is a program's own: what runs and with what (by checksum)."`
 	CheckedTools  []llm.CheckedTool     `json:"checkedTools,omitempty" desc:"CheckedTools are its allowlisted tools with the server offering each and\nwhether it's read-only, in a trust review (absent when its servers\ncouldn't be reached)."`
 	ToolsError    string                `json:"toolsError,omitempty" desc:"ToolsError says why its tools couldn't be checked (e.g. a server needs\na sign-in)."`
-	Also          []string              `json:"also,omitempty" desc:"Also are what trusting it trusts too, in a trust review: its stream,\nthe apps it needs or turns off (\"stream keys\", \"app photos\")."`
-	AlsoApps      []AppView             `json:"alsoApps,omitempty" desc:"AlsoApps are the apps in Also, as apps trust gives them: the scripts\n(by checksum) that trusting it lets run."`
-	Warnings      []string              `json:"warnings,omitempty" desc:"Warnings are what to weigh before trusting it (an LLM hook with write\ntools acts on outside event data), and what couldn't be worked out."`
-	SignIns       []SignInView          `json:"signIns,omitempty" desc:"SignIns are the sign-ins it still needs before it works, in a trust\nreview: its servers', its own secrets', and its stream's."`
-	Holds         []AppView             `json:"holds,omitempty" desc:"Holds are the apps it holds closed while it runs, in a trust review:\nquit with their stop scripts first, and opened again after its run if\nthey were running. Trusting it covers them."`
-	Permissions   []PermissionView      "json:\"permissions,omitempty\" desc:\"Permissions are what the OS must allow it before it works: an LLM\\none's plugins', a program's own, a hook's action's and its stream's,\\neach with what declares it and what the scheduler last found\\n(`permissions request <permission>` asks for one); while one isn't\\ngranted it doesn't run. Absent when none.\""
-	Apps          []AppView             `json:"apps,omitempty" desc:"Apps are the apps its action needs running: its plugins' for an LLM\none, its own for a program; a run opens them first. Absent when none."`
+	DependenciesView
+	Warnings []string `json:"warnings,omitempty" desc:"Warnings are what to weigh before trusting it (an LLM hook with write\ntools acts on outside event data), and what couldn't be worked out."`
 }
 
 func (h *Hook) View(a *App, status *runstatus.Status, now time.Time) HookView {
-	rd := a.Assess(h)
-	needed, _ := appsIn(rd.action)
+	return h.view(a, a.Assess(h), status, now)
+}
+
+func (h *Hook) view(a *App, rd Readiness, status *runstatus.Status, now time.Time) HookView {
 	entry := status.Entry(h.Name())
 	v := HookView{Name: h.Name(), Kind: h.Kind().Written(), Path: h.Path(), Description: h.Description(),
-		Servers: []string{}, Tools: []string{}, BuiltinTools: []string{}, Permissions: a.permissionViews(h, rd.all), Apps: appViews(a, needed),
-		TurnOn: a.needsTurnOn(h, rd.all), LastRun: entry.LastRun, Health: entry.Health, Summary: entry.Summary, Running: entry.Running}
+		Servers: []string{}, Tools: []string{}, BuiltinTools: []string{}, DependenciesView: a.dependenciesView(rd.all),
+		TurnOn: a.needsTurnOn(h, rd), LastRun: entry.LastRun, Health: entry.Health, Summary: entry.Summary, Running: entry.Running}
 	c := rd.Config
 	switch {
 	case rd.ConfigErr != nil:
@@ -199,17 +195,22 @@ func (h *Hook) View(a *App, status *runstatus.Status, now time.Time) HookView {
 	case rd.TrustErr != nil:
 		v.Problem = rd.TrustErr.Error()
 	default:
-		v.Untrusted = cmp.Or(rd.Untrusted, untrustedDependency(rd.Problems))
+		v.Untrusted = rd.untrustedText()
 		v.Trusted = v.Untrusted == ""
+		var why []string
+		for _, p := range rd.Problems {
+			why = append(why, p.Text)
+		}
+		v.Problem = strings.Join(why, "; ")
 	}
 	v.Enabled, v.Timeout, v.Folder = c.Enabled, settings.DurationText(c.Timeout), c.WorkFolder
-	v.EachRun, v.CatchUpWindow = settings.EachRunSupersedes, ""
+	v.EachRun = settings.EachRunSupersedes
 	if c.StandsAlone {
 		v.EachRun, v.CatchUpWindow = settings.EachRunStandsAlone, settings.DurationText(c.CatchUpWindow)
 		v.Gaps, v.CatchingUp = entry.Gaps, entry.CatchingUp
 	}
 	if p := h.Program(); p != nil {
-		v.Program = a.ProgramInfo(*p)
+		v.Program = a.ProgramView(*p)
 	}
 	if r := h.Prompt(); r != nil {
 		v.Servers, v.Tools, v.Model, v.Session = append(v.Servers, r.Servers...), append(v.Tools, r.Tools...), r.Model, "discard"
@@ -243,8 +244,8 @@ func (a *App) TurnOn(x *Hook, c RunConfig) TurnOn {
 	return TurnOn{Resumes: t.resumes, Ask: t.ask, Done: t.done}
 }
 
-func (a *App) needsTurnOn(x *Hook, all []node) bool {
-	if why, err := a.Untrusted(x); err != nil || why != "" || len(untrustedIn(a, all)) > 0 {
+func (a *App) needsTurnOn(x *Hook, rd Readiness) bool {
+	if rd.TrustErr != nil || rd.untrustedText() != "" {
 		return true
 	}
 	c, err := a.RunConfig(x)
@@ -253,13 +254,6 @@ func (a *App) needsTurnOn(x *Hook, all []node) bool {
 	}
 	t, _ := x.trigger.turnOn(a, x, c)
 	return t.needed
-}
-
-func untrustedDependency(ps []problem.Problem) string {
-	if i := slices.IndexFunc(ps, func(p problem.Problem) bool { return p.Untrusted != "" }); i >= 0 {
-		return ps[i].Text
-	}
-	return ""
 }
 
 type runContext struct {
@@ -394,4 +388,12 @@ func declaredText(w streams.Stream) string {
 		parts[i] = e.Type + " (" + e.Label + ")"
 	}
 	return strings.Join(parts, ", ")
+}
+
+func (h *Hook) On() *hooks.On {
+	t := h.trigger.approval()
+	if t == nil {
+		return nil
+	}
+	return &hooks.On{Stream: t.Stream, Type: t.Type}
 }

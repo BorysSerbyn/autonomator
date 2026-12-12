@@ -18,9 +18,9 @@ type Plugin struct {
 }
 
 type App struct {
-	Name  string
-	Off   bool
-	Tools []string
+	Name  string   `json:"name"`
+	Off   bool     `json:"off,omitempty"`
+	Tools []string `json:"tools,omitempty" desc:"Tools, when set, are the only tools that need it."`
 }
 
 type InProcess struct {

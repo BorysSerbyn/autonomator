@@ -4,7 +4,7 @@ import SwiftUI
 
 @MainActor
 final class RoutinesModel: ObservableObject {
-    @Published var routines: [RoutineInfo] = []
+    @Published var routines: [HookView] = []
     @Published var status: RunStatus?
     @Published var loadError: String?
     @Published var loaded = false
@@ -92,7 +92,7 @@ struct RoutinesListView: View {
         .frame(minWidth: 520, idealWidth: 600, minHeight: 320, idealHeight: 460)
     }
 
-    private func row(_ routine: RoutineInfo) -> some View {
+    private func row(_ routine: HookView) -> some View {
         HStack(spacing: 0) {
             RoutineListRow(routine: routine, status: model.status?.routine(routine.name)) {
                 openRoutine(routine.name)
@@ -119,7 +119,7 @@ struct RoutinesListView: View {
 }
 
 struct RoutineListRow: View {
-    let routine: RoutineInfo
+    let routine: HookView
     let status: RoutineStatus?
     let open: () -> Void
     @State private var hovering = false

@@ -1,6 +1,36 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "login-items-enable.schema.json",
+  "$defs": {
+    "LoginItem": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Name is ui (macOS's menu bar app, autonomator-ui; Linux's tray) or scheduler."
+        },
+        "label": {
+          "type": "string"
+        },
+        "installed": {
+          "type": "boolean",
+          "description": "Installed is whether it's set up to start at login at all (the\ninstall puts it there)."
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Enabled is whether it starts at login."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "label",
+        "installed",
+        "enabled"
+      ],
+      "description": "LoginItem is one thing that starts at login."
+    }
+  },
   "properties": {
     "installed": {
       "type": "boolean",
@@ -12,32 +42,7 @@
     },
     "items": {
       "items": {
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "Name is ui (macOS's menu bar app, autonomator-ui; Linux's tray) or scheduler."
-          },
-          "label": {
-            "type": "string"
-          },
-          "installed": {
-            "type": "boolean",
-            "description": "Installed is whether it's set up to start at login at all (the\ninstall puts it there)."
-          },
-          "enabled": {
-            "type": "boolean",
-            "description": "Enabled is whether it starts at login."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "name",
-          "label",
-          "installed",
-          "enabled"
-        ],
-        "description": "LoginItem is one thing that starts at login."
+        "$ref": "#/$defs/LoginItem"
       },
       "type": "array"
     }

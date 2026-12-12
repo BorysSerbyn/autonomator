@@ -1,6 +1,6 @@
 import Foundation
 
-extension Components.Schemas.ProgramInfo {
+extension Components.Schemas.ProgramView {
     public var dryRunText: String {
         writes
             ? "Dry Run passes it --dry-run: it's told to change nothing."

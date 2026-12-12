@@ -6,7 +6,7 @@ import (
 
 	"fyne.io/fyne/v2/test"
 
-	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 var timesheetReplies = map[string]string{
@@ -18,8 +18,8 @@ var timesheetReplies = map[string]string{
 		`{"occurrence":"2026-11-19T17:00:00Z","at":"2026-11-19T17:00:00Z","outcome":"failed","run":"timesheet/2026-11-19T170001"}]}`,
 }
 
-func timesheetStatus(gaps int, catchingUp *cli.CatchingUp) *cli.RunStatus {
-	return &cli.RunStatus{Health: "attention", Routines: []cli.RoutineStatus{{Name: "timesheet", Enabled: true, Health: "attention",
+func timesheetStatus(gaps int, catchingUp *contract.RunStatusCatchingUp) *contract.RunStatus {
+	return &contract.RunStatus{Health: "attention", Routines: []contract.RunStatusRoutine{{Name: "timesheet", Enabled: true, Health: "attention",
 		Summary: "3 runs to catch up, the oldest Wed 18 Nov 17:00", Gaps: gaps, CatchingUp: catchingUp}}}
 }
 
@@ -51,7 +51,7 @@ func TestResolveCatchesUp(t *testing.T) {
 	if shownDialog(r.win) != nil {
 		t.Fatal("the dialog stayed")
 	}
-	r.Update(timesheetStatus(3, &cli.CatchingUp{StartedAt: time.Now(), Done: 1, Failed: 1, Left: 1}))
+	r.Update(timesheetStatus(3, &contract.RunStatusCatchingUp{StartedAt: time.Now(), Done: 1, Failed: 1, Left: 1}))
 	c = r.Content()
 	mustShow(t, c, "Catching up", "Caught up 1 of 3 · 1 failed · 1 to go")
 	button(t, c, "Stop")

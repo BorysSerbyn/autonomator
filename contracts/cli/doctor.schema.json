@@ -1,6 +1,56 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "doctor.schema.json",
+  "$defs": {
+    "Finding": {
+      "properties": {
+        "area": {
+          "type": "string",
+          "enum": [
+            "scheduler",
+            "remote",
+            "secrets",
+            "usage",
+            "notifications",
+            "routine",
+            "hook",
+            "app",
+            "run",
+            "data"
+          ],
+          "description": "Area is what it's about: scheduler, remote, secrets, usage, notifications, routine, hook, app (an external app), run or data (the data folder)."
+        },
+        "subject": {
+          "type": "string"
+        },
+        "problem": {
+          "type": "string"
+        },
+        "fix": {
+          "type": "string"
+        },
+        "permission": {
+          "type": "string",
+          "description": "Permission is the permission it's about when one isn't granted\n(`permissions request \u003cpermission\u003e` asks the OS for it), and Open the\naddress of the OS's page that turns it on (absent when there's none)."
+        },
+        "open": {
+          "type": "string"
+        },
+        "warning": {
+          "type": "boolean",
+          "description": "Warning is a finding that doesn't make the status red, nor doctor\nfail, but wants doing: an LLM routine without an outcome contract, or\na notification waiting for me to acknowledge it (health attention)."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "area",
+        "subject",
+        "problem"
+      ],
+      "description": "Finding is one problem doctor found, with what fixes it."
+    }
+  },
   "properties": {
     "ok": {
       "type": "boolean",
@@ -8,52 +58,7 @@
     },
     "findings": {
       "items": {
-        "properties": {
-          "area": {
-            "type": "string",
-            "enum": [
-              "scheduler",
-              "remote",
-              "secrets",
-              "usage",
-              "notifications",
-              "routine",
-              "hook",
-              "app",
-              "run",
-              "data"
-            ],
-            "description": "Area is what it's about: scheduler, remote, secrets, usage, notifications, routine, hook, app (an external app), run or data (the data folder)."
-          },
-          "subject": {
-            "type": "string"
-          },
-          "problem": {
-            "type": "string"
-          },
-          "fix": {
-            "type": "string"
-          },
-          "permission": {
-            "type": "string",
-            "description": "Permission is the permission it's about when one isn't granted\n(`permissions request \u003cpermission\u003e` asks the OS for it), and Open the\naddress of the OS's page that turns it on (absent when there's none)."
-          },
-          "open": {
-            "type": "string"
-          },
-          "warning": {
-            "type": "boolean",
-            "description": "Warning is a finding that doesn't make the status red, nor doctor\nfail, but wants doing: an LLM routine without an outcome contract, or\na notification waiting for me to acknowledge it (health attention)."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "area",
-          "subject",
-          "problem"
-        ],
-        "description": "Finding is one problem doctor found, with what fixes it."
+        "$ref": "#/$defs/Finding"
       },
       "type": "array"
     }

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 type Hooks struct {
@@ -21,19 +23,15 @@ type Hooks struct {
 	openStream func(name string)
 	now        func() time.Time
 
-	hooks        []cli.HookInfo
-	streams      []cli.StreamInfo
-	status       *cli.RunStatus
+	hooks        []contract.HookView
+	streams      []contract.StreamView
+	status       *contract.RunStatus
 	loadError    string
 	streamsError string
 	loaded       bool
 	generation   int
 
 	scroll *container.Scroll
-}
-
-func hookTrusted(hk cli.HookInfo, stream *cli.StreamInfo) bool {
-	return hk.Trusted && stream != nil && stream.Trusted
 }
 
 func NewHooks(c cli.CLI, async Async, openHook, turnOn, openStream func(string)) *Hooks {
@@ -74,7 +72,7 @@ func (h *Hooks) Load() {
 	})
 }
 
-func (h *Hooks) Update(s *cli.RunStatus) {
+func (h *Hooks) Update(s *contract.RunStatus) {
 	changed := !reflect.DeepEqual(hooksShape(h.status), hooksShape(s)) || rowsChanged(h.status, s)
 	shown := shownChanged(h.status, s, h.now())
 	h.status = s
@@ -86,7 +84,7 @@ func (h *Hooks) Update(s *cli.RunStatus) {
 	}
 }
 
-func hooksShape(s *cli.RunStatus) [][4]string {
+func hooksShape(s *contract.RunStatus) [][4]string {
 	if s == nil {
 		return nil
 	}
@@ -122,7 +120,7 @@ func (h *Hooks) render() fyne.CanvasObject {
 	case !h.loaded:
 		box.Add(spinner())
 	default:
-		origin := func(hk cli.HookInfo) (string, string) { return hk.Remote, hk.RemoteState }
+		origin := func(hk contract.HookView) (string, string) { return hk.Remote, hk.RemoteState }
 		for _, o := range grouped(h.hooks, origin, h.status, h.now(), "No hooks.", h.hookRow, listDivider) {
 			box.Add(o)
 		}
@@ -132,7 +130,7 @@ func (h *Hooks) render() fyne.CanvasObject {
 	case h.streamsError != "":
 		box.Add(banner("Couldn't read the streams", h.streamsError))
 	case h.loaded:
-		origin := func(w cli.StreamInfo) (string, string) { return w.Remote, w.RemoteState }
+		origin := func(w contract.StreamView) (string, string) { return w.Remote, w.RemoteState }
 		for _, o := range grouped(h.streams, origin, h.status, h.now(), "No streams.", h.streamRow, divider) {
 			box.Add(o)
 		}
@@ -141,8 +139,8 @@ func (h *Hooks) render() fyne.CanvasObject {
 	return box
 }
 
-func (h *Hooks) hookRow(hk cli.HookInfo) fyne.CanvasObject {
-	st := h.status.Hook(hk.Name)
+func (h *Hooks) hookRow(hk contract.HookView) fyne.CanvasObject {
+	st := cli.HookEntry(h.status, hk.Name)
 	health, summary, running := standing(st, hk.Health, hk.Summary, hk.Running)
 	last := hk.LastRun
 	if st != nil {
@@ -151,28 +149,22 @@ func (h *Hooks) hookRow(hk cli.HookInfo) fyne.CanvasObject {
 		}
 	}
 	kind := "Prompt"
-	if hk.IsProgram() {
+	if hk.Kind == "program" {
 		kind = "Program"
 	}
 	name := container.NewHBox(rowTitle(hk.Name), tag(kind, ""))
-	body := lines(name, secondary(onText(hk.On)))
+	body := lines(name, secondary(onText(onOf(hk.On))))
 	reason := ""
 	if last != nil {
 		body.Add(lastRunLine(last, h.now()))
 		reason = last.Reason
 	}
 	n := hk.Name
-	var stream *cli.StreamInfo
-	for i := range h.streams {
-		if h.streams[i].Name == hk.On.Stream {
-			stream = &h.streams[i]
-		}
-	}
-	on := h.turning.button(n, hk.Can("turn-on"), hookTrusted(hk, stream), func() { h.turnOn(n) }, func() error { return h.cli.TrustHook(n, true) })
+	on := h.turning.button(n, slices.Contains(hk.Actions, "turn-on"), hk.Trusted, func() { h.turnOn(n) }, func() error { return h.cli.TrustHook(n, true) })
 	return listRow(health, running, padded(4, 4, 0, 0, body), summary, reason, on, func() { h.openHook(n) })
 }
 
-func (h *Hooks) streamRow(w cli.StreamInfo) fyne.CanvasObject {
+func (h *Hooks) streamRow(w contract.StreamView) fyne.CanvasObject {
 	name := container.NewHBox(rowTitle(w.Name))
 	for _, t := range streamTags(w) {
 		name.Add(t)

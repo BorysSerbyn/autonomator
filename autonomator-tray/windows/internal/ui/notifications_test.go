@@ -7,7 +7,7 @@ import (
 
 	"fyne.io/fyne/v2/test"
 
-	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 const list = "notifications list --limit 51 --json"
@@ -29,7 +29,7 @@ func TestTheNotificationsScreen(t *testing.T) {
 	f := newFakeCLI(t, map[string]string{list: "@notifications.json", "notifications ack --all --json": "!the notifications file is locked"})
 	n := NewNotifications(f.CLI, now, nil)
 	n.now = noon
-	n.Update(&cli.RunStatus{Waiting: []cli.Waiting{{ID: "n8"}, {ID: "n7"}}})
+	n.Update(&contract.RunStatus{Waiting: []contract.RunStatusWaiting{{ID: "n8"}, {ID: "n7"}}})
 	c := n.Content()
 	mustShow(t, c, "Notifications", "2 need acknowledgement. The dot stays yellow until you acknowledge them.",
 		"Needs acknowledgement", "System", "Routines & hooks",
@@ -51,7 +51,7 @@ func TestTheNotificationsScreen(t *testing.T) {
 	f.mustHaveRun(t, "notifications ack n8 --json", "notifications ack --all --json")
 	mustShow(t, n.Content(), "Couldn't acknowledge", "the notifications file is locked")
 
-	n.Update(&cli.RunStatus{Waiting: []cli.Waiting{{ID: "n8"}}})
+	n.Update(&contract.RunStatus{Waiting: []contract.RunStatusWaiting{{ID: "n8"}}})
 	mustShow(t, n.Content(), "1 needs acknowledgement. The dot stays yellow until you acknowledge it.")
 	if len(buttons(n.Content(), "Acknowledge All")) != 0 {
 		t.Error("Acknowledge All for one")
@@ -104,9 +104,9 @@ func TestClickingANotification(t *testing.T) {
 		"notifications open n5 --json": `{"notification":"n5","action":"open-url","url":"https://github.com/o/r/pull/1"}`,
 		"notifications open n4 --json": "!no notification n4",
 	})
-	var shown []cli.ClickOutput
+	var shown []contract.ClickOutput
 	var opened []string
-	n := NewNotifications(f.CLI, now, func(c cli.ClickOutput) { shown = append(shown, c) })
+	n := NewNotifications(f.CLI, now, func(c contract.ClickOutput) { shown = append(shown, c) })
 	n.openURL = func(u string) error { opened = append(opened, u); return nil }
 	n.now = noon
 	n.Load()

@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"iter"
 	"os"
 	"slices"
 	"strings"
@@ -22,11 +21,9 @@ type Resolvable interface {
 }
 
 type Dependent interface {
-	Declarer() DependentView
+	problem.Named
 	Dependencies(a *App) Dependencies
 }
-
-type DependentView = problem.DependentView
 
 type row = struct {
 	Dependency
@@ -43,48 +40,39 @@ func cantBeOff(predicate string) *problem.Problem {
 
 type node struct {
 	row
-	by, open []DependentView
+	by, open []problem.Named
 }
 
 func (ds Dependencies) walk(a *App) []node {
 	var out []node
 	at := map[row]int{}
-	var visit func(ds Dependencies, by DependentView, behind bool)
-	visit = func(ds Dependencies, by DependentView, behind bool) {
+	var visit func(ds Dependencies, by problem.Named, behind bool)
+	visit = func(ds Dependencies, by problem.Named, behind bool) {
 		for _, d := range ds {
-			sub, isDependent := d.Dependency.(Dependent)
-			v := by
-			if isDependent {
-				v = sub.Declarer()
-			}
 			i, seen := at[d]
 			if !seen {
 				i, at[d] = len(out), len(out)
 				out = append(out, node{row: d})
 			}
-			if !slices.Contains(out[i].by, v) {
-				out[i].by = append(out[i].by, v)
+			sub, isDependent := d.Dependency.(Dependent)
+			who := by
+			if isDependent {
+				who = sub
 			}
-			if !behind && !slices.Contains(out[i].open, v) {
-				out[i].open = append(out[i].open, v)
+			if !slices.Contains(out[i].by, who) {
+				out[i].by = append(out[i].by, who)
 			}
-			if isDependent && !seen {
-				visit(sub.Dependencies(a), v, behind || d.Unmet(a, d.Off) != nil)
+			opened := !behind && len(out[i].open) == 0
+			if !behind && !slices.Contains(out[i].open, who) {
+				out[i].open = append(out[i].open, who)
+			}
+			if isDependent && (!seen || opened) {
+				visit(sub.Dependencies(a), sub, behind || d.Unmet(a, d.Off) != nil)
 			}
 		}
 	}
-	visit(ds, DependentView{}, false)
+	visit(ds, nil, false)
 	return out
-}
-
-func reachedOf[T Dependency](ns []node) iter.Seq2[T, node] {
-	return func(yield func(T, node) bool) {
-		for _, n := range ns {
-			if d, ok := n.Dependency.(T); ok && !yield(d, n) {
-				return
-			}
-		}
-	}
 }
 
 func (ds Dependencies) Unmet(a *App) []problem.Problem { return unmetIn(a, ds.walk(a)) }
@@ -99,28 +87,29 @@ func unmetIn(a *App, ns []node) []problem.Problem {
 	return out
 }
 
-func untrustedIn(a *App, ns []node) []string {
-	var out []string
+func untrustedIn(a *App, ns []node) []problem.Problem {
+	var out []problem.Problem
 	for _, n := range ns {
-		if p := n.Unmet(a, n.Off); p != nil && p.Untrusted != "" {
-			out = append(out, p.Untrusted)
+		p := n.Unmet(a, n.Off)
+		if p != nil && p.Untrusted != "" && !slices.ContainsFunc(out, func(o problem.Problem) bool { return o.Untrusted == p.Untrusted }) {
+			out = append(out, spoken(*p, n.by))
 		}
 	}
 	return out
 }
 
-func spoken(p problem.Problem, by []DependentView) problem.Problem {
+func spoken(p problem.Problem, by []problem.Named) problem.Problem {
 	p.Text, p.By = spokenBy(by, p.Text), by
 	return p
 }
 
-func spokenBy(by []DependentView, predicate string) string {
-	if slices.Contains(by, DependentView{}) {
+func spokenBy(by []problem.Named, predicate string) string {
+	if slices.Contains(by, nil) {
 		return "it " + predicate
 	}
 	who := make([]string, len(by))
-	for i, v := range by {
-		who[i] = "its " + v.Kind + " " + v.Name
+	for i, d := range by {
+		who[i] = d.Named()
 	}
 	if len(by) > 1 {
 		predicate = strings.Replace(predicate, "needs ", "need ", 1)

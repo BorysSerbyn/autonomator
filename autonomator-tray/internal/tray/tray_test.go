@@ -1,7 +1,6 @@
 package tray
 
 import (
-	"context"
 	"reflect"
 	"strings"
 	"sync"
@@ -178,9 +177,7 @@ func TestQuitStopsTheSchedulerThenQuits(t *testing.T) {
 func TestRunStartsTheScheduler(t *testing.T) {
 	f := newFakeCLI(t)
 	tr, _, _, _ := newTray(t, f)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go tr.Run(ctx)
+	running(t, tr)
 	eventually(t, "login-items start", func() bool { return f.hasRun("login-items start --json") })
 }
 
@@ -193,11 +190,9 @@ func TestRunOffersTemplateUpdates(t *testing.T) {
 		f := newFakeCLI(t)
 		f.answer("templates outdated --json", c.answer)
 		tr, _, _, w := newTray(t, f)
-		ctx, cancel := context.WithCancel(context.Background())
-		go tr.Run(ctx)
+		running(t, tr)
 		eventually(t, "templates outdated", func() bool { return f.hasRun("templates outdated --json") })
 		eventually(t, "Template Updates", func() bool { return w.has(Window{Kind: TemplateUpdatesWindow}) })
-		cancel()
 	}
 }
 

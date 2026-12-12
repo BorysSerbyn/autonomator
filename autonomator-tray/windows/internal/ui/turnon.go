@@ -7,6 +7,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 type turnOn struct {
@@ -24,7 +25,7 @@ type turnOn struct {
 	showing     bool
 	dialog      *modal
 	confirmB    *widget.Button
-	review      *cli.TrustOutput
+	review      *contract.HookView
 	loadError   string
 	err         string
 	signingIn   string
@@ -61,7 +62,7 @@ func (t *turnOn) update() {
 	t.dialog.show(t.view())
 	title := "Trust and Turn On"
 	if t.review != nil {
-		title = t.review.ConfirmTitle()
+		title = cli.ConfirmTitle(*t.review)
 	}
 	t.confirmB.SetText(title)
 	if t.review == nil || t.working() {
@@ -132,7 +133,7 @@ func (t *turnOn) cancel() {
 func (t *turnOn) load() {
 	t.loadError = ""
 	t.async(func() func() {
-		var review cli.TrustOutput
+		var review contract.HookView
 		var err error
 		if t.hook {
 			review, err = t.cli.HookTrustCheck(t.name)
@@ -230,14 +231,14 @@ func (t *turnOn) view() fyne.CanvasObject {
 			}
 			objects = append(objects, inset(secondary("It can be turned on now; it works once signed in.")))
 		}
-		if w := r.StreamToTrust(); w != nil {
+		if w := r.Stream; w != nil && w.TrustedToo {
 			objects = append(objects, inset(secondary("Its stream, "+w.Name+", is trusted with it: it's what tells "+
 				r.Name+" something happened.")))
 		}
-		for _, a := range r.AlsoApps {
+		for _, a := range appsTrustedToo(r.Apps) {
 			objects = append(objects, inset(secondary("Its app, "+a.Name+", is trusted with it: its scripts check whether it's running, start it and stop it.")))
 		}
-		if w := r.MissingStream(); w != nil {
+		if w := r.Stream; w != nil && !w.Trusted && !w.TrustedToo {
 			why := w.Untrusted
 			if why == "" {
 				why = "no such stream"
@@ -253,7 +254,7 @@ func (t *turnOn) view() fyne.CanvasObject {
 		}, widget.NewLabel("Details")))
 		if t.detailsOpen {
 			details := trustReview(*r, "", "", nil, false, nil)
-			if w := r.StreamToTrust(); w != nil && w.Program != nil {
+			if w := r.Stream; w != nil && w.TrustedToo && w.Program != nil {
 				details = append(details, divider(), cardTitle("Its stream, "+w.Name))
 				if w.Description != "" {
 					details = append(details, infoRow("Watches", text(w.Description)))
@@ -261,11 +262,11 @@ func (t *turnOn) view() fyne.CanvasObject {
 				details = append(details, executableRows(*w.Program, nil, false)...)
 				details = append(details, changedRows(w.Changes)...)
 			}
-			for _, a := range r.AlsoApps {
-				details = append(details, divider(), cardTitle("Its app, "+a.Name),
-					infoRow("Running", mono(a.RunningScript.Path), checksumLine(a.RunningScript.Checksum)),
-					infoRow("Start", mono(a.Start.Path), checksumLine(a.Start.Checksum)),
-					infoRow("Stop", mono(a.Stop.Path), checksumLine(a.Stop.Checksum)))
+			for _, a := range appsTrustedToo(r.Apps) {
+				details = append(details, divider(), cardTitle("Its app, "+a.Name))
+				details = append(details, scriptRow("Running", a.RunningScript)...)
+				details = append(details, scriptRow("Start", a.Start)...)
+				details = append(details, scriptRow("Stop", a.Stop)...)
 				details = append(details, changedRows(a.Changes)...)
 			}
 			objects = append(objects, padded(0, 4, rowInset-8, rowInset-8, card(true, details...)))
@@ -285,4 +286,21 @@ func (t *turnOn) view() fyne.CanvasObject {
 		objects = append(objects, container.NewHBox(spinner(), quiet("Turning it on…")))
 	}
 	return container.NewVBox(objects...)
+}
+
+func appsTrustedToo(apps []contract.AppView) []contract.AppView {
+	var out []contract.AppView
+	for _, a := range apps {
+		if a.TrustedToo {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+func scriptRow(label string, s *contract.ExternalAppScript) []fyne.CanvasObject {
+	if s == nil {
+		return nil
+	}
+	return []fyne.CanvasObject{infoRow(label, mono(s.Path), checksumLine(s.Checksum))}
 }

@@ -1,22 +1,25 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "hooks-report.schema.json",
-  "properties": {
-    "repo": {
-      "type": "string",
-      "description": "Repo is the GitHub repository (owner/name) the report goes to."
+  "$defs": {
+    "LogFile": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "bytes": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "bytes"
+      ],
+      "description": "LogFile is one file in a logs zip."
     },
-    "url": {
-      "type": "string",
-      "description": "URL is its new-issue page with the title and body filled in: the\nreporter files it from their own GitHub account."
-    },
-    "title": {
-      "type": "string"
-    },
-    "body": {
-      "type": "string"
-    },
-    "logs": {
+    "LogsOutput": {
       "properties": {
         "path": {
           "type": "string",
@@ -39,21 +42,7 @@
         },
         "files": {
           "items": {
-            "properties": {
-              "name": {
-                "type": "string"
-              },
-              "bytes": {
-                "type": "integer"
-              }
-            },
-            "additionalProperties": false,
-            "type": "object",
-            "required": [
-              "name",
-              "bytes"
-            ],
-            "description": "LogFile is one file in a logs zip."
+            "$ref": "#/$defs/LogFile"
           },
           "type": "array",
           "description": "Files are the zip's files."
@@ -67,6 +56,26 @@
         "runs",
         "files"
       ],
+      "description": "LogsOutput is `routines logs --json` and `hooks logs --json`: the zip of a routine's or hook's recent logs, and what's in it, to show before it's shared."
+    }
+  },
+  "properties": {
+    "repo": {
+      "type": "string",
+      "description": "Repo is the GitHub repository (owner/name) the report goes to."
+    },
+    "url": {
+      "type": "string",
+      "description": "URL is its new-issue page with the title and body filled in: the\nreporter files it from their own GitHub account."
+    },
+    "title": {
+      "type": "string"
+    },
+    "body": {
+      "type": "string"
+    },
+    "logs": {
+      "$ref": "#/$defs/LogsOutput",
       "description": "Logs is the zip to drag onto the issue (--include-logs): GitHub's\nnew-issue page can't be given a file."
     },
     "opened": {

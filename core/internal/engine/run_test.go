@@ -190,7 +190,9 @@ func TestStopEndsEveryRunThatBeganBeforeIt(t *testing.T) {
 		}()
 	}
 	start()
-	enginetest.WaitOutcome(t, a, "manual", runstatus.OutcomeRunning)
+	enginetest.WaitRun(t, a, "manual", "running at its backend", func(run runstatus.Run) bool {
+		return run.Outcome == runstatus.OutcomeRunning && run.Backend != ""
+	})
 	engine.FastPolls(t)
 	start()
 	enginetest.WaitOutcome(t, a, "manual", runstatus.OutcomeQueued)
