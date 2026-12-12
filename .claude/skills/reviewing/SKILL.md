@@ -5,7 +5,7 @@ description: The values a change to autonomator is held to. Use when reviewing o
 
 # Reviewing
 
-**1. Complexity is the enemy.** The same behaviour can almost always be explained with much less; you just have to be creative. Complex, complicated and complected mean specific things here (see Terms); lines and type counts are symptoms, not the measure.
+**1. Complexity is the enemy.** Complexity is the length of the explanation: everything a reader must hold to predict what the code does — every type, case, condition, flag and exception. It is not how hard the ideas are. A clever design that captures the problem whole is complicated but not complex, and welcome when it makes that explanation shorter. A pile of simple types, flags and special cases is easy line by line and complex as a whole. The same behaviour can almost always be explained with much less; you just have to be creative. Lines and type counts are symptoms, not the measure.
 
 **2. Tests aren't free.** Fewer is better; weigh each one. Ask for a test only when it's worth the weight it adds to every later change. Test behaviour, never structure.
 
