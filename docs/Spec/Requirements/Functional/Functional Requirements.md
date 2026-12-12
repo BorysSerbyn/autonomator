@@ -252,7 +252,7 @@ Managing the app is possible entirely from macOS's menu bar app (autonomator-ui)
 - **Linux tray**: the same menu, updates, notifications and window; a routine's schedule is edited as its cron setting, with no days-and-time picker. With no display to show the window on, or without the windows app, each screen is its CLI command in my terminal (Setup: `setup`; Settings: `settings list --scope app`; Routines: `routines list`; a routine: `routines show <routine>`, on a run `runs show <run>`; Hooks: `hooks list`; Notifications: `notifications list`; a hook: `hooks show <hook>`; a stream: `streams show <stream>`; Updates: `update --ask`)
 
 ## CLI
-- **Everything is a command**: every feature, including what the UI does, with `--help` on each
+- **Everything is a command**: every feature, including what the UI does, with `--help` on each; an unknown subcommand of a group (`routines lsit`) is an error, not the group's help
 - **Settings**: one generic `settings list/get/set/reset` surface reads and writes any setting, app-wide or per routine; values are checked before they're saved and apply without a restart
 - **Paths**: `paths` shows where the app keeps its config, routines, programs, hooks, streams, run status, history, notifications, templates and the frontends' log
 - **Guide**: `guide` explains, from the app itself, how to write a routine (`guide routines`) and how to add a plugin or write my own, with the permissions one can declare (`guide plugins`), how to write a program (`guide programs`) how to write a hook and a stream (`guide hooks`) and how to add an app (`guide apps`), with examples that work, as text or `--json`; `routines create`, `routines update`, `hooks add`, `streams add` and `plugins add` point to it

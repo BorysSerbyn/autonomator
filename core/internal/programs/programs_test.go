@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 )
 
@@ -167,6 +169,8 @@ func TestAProgramKeepsTheLocksItIsGivenUntilItEnds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer func() { _ = f.Close() }()
+	held := int(f.Fd())
 	exe := script(t, dir, "prog", "while [ ! -e '"+gate+"' ]; do sleep 0.01; done\n")
 	done := make(chan error, 1)
 	go func() {
@@ -181,7 +185,14 @@ func TestAProgramKeepsTheLocksItIsGivenUntilItEnds(t *testing.T) {
 			t.Fatal("the program never started")
 		}
 	}
-	_ = f.Close()
+	null, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := unix.Dup2(int(null.Fd()), held); err != nil {
+		t.Fatal(err)
+	}
+	_ = null.Close()
 	if _, err := filelock.Take(lock, true); !errors.Is(err, filelock.ErrHeld) {
 		t.Fatalf("the lock went with the process that took it: %v", err)
 	}

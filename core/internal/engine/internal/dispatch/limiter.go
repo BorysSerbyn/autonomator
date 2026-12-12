@@ -14,8 +14,9 @@ const (
 )
 
 type Limiter struct {
-	Window time.Duration
-	Factor int
+	Window  time.Duration
+	Factor  int
+	Started func(name string, since time.Time) []time.Time
 
 	mu       sync.Mutex
 	attempts map[string][]time.Time
@@ -36,6 +37,9 @@ func (l *Limiter) Admit(name string, rate int, now time.Time) (adm Admission, n 
 			}
 		}
 		return kept
+	}
+	if _, seen := l.started[name]; !seen && l.Started != nil {
+		l.started[name] = l.Started(name, now.Add(-l.Window))
 	}
 	l.attempts[name] = append(recent(l.attempts[name]), now)
 	n = len(l.attempts[name])

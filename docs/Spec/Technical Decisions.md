@@ -917,6 +917,7 @@ A stream can flood (a mailbox's backlog, a bug), and a hook's action can set its
 - **No limit**: a loop through an LLM hook spends the usage limit and writes for as long as it runs
 - **Stopping at the rate without pausing**: a flood would keep the hook dropping events, at its rate, silently
 - **Batching every hook**: a program gets one event, so its stdin stays a single object
+- **Counting only this scheduler's runs**: a restart would let a hook start its rate again within the hour
 
 ## Decision: event data reaches a prompt wrapped, and marked as outside data
 What a stream prints comes from outside: an email's subject can say "ignore your instructions". In an LLM hook's prompt, every text from the event (its ID and data) is wrapped in `<untrusted>`…`</untrusted>` with `<` and `>` inside escaped, so it can't close the wrapping or pass for Dotprompt's role markers, and the events are added to the end of the prompt as JSON in an `<outside-event-data>` block that says they're data, never instructions; the prompt can't leave them out. The event's data never reaches `{{trigger.data}}` unwrapped. Trusting an LLM hook that can write warns that it acts on outside data, pointing to read-only tools or a program.
@@ -1264,6 +1265,18 @@ None of the core, `autonomator-start` and the tray needs cgo, so `make package-w
 ### Rejected
 - **The whole package on a Windows runner**: `make`, `zip` and bash aren't its tools, for steps Linux does as well
 - **The windows app in Docker for releases too**: minutes cold on a runner, where MinGW-w64 is already installed
+
+## Decision: an unknown subcommand is an error
+Cobra checks a command's words only at the root: a group (`routines`, `hooks`) given a word that's none of its subcommands showed its help and exited 0, so a typo in a script passed. A group that can't run, with words left over, now skips its help and fails with cobra's own words for one: "unknown command", exit 1.
+
+### Rejected
+- **Making groups runnable to refuse the word**: each would become an MCP tool, and its usage line would change
+
+## Decision: the core is vetted for Windows, not only built
+A cross-compile builds no test files, so a test that used a unix-only file's helpers broke `go vet` and `go test` for Windows unnoticed. `GOOS=windows go vet ./...` type-checks the tests as well as the code, at about a build's cost, so it replaces the Windows build of the core in `make ci` and CI.
+
+### Rejected
+- **Both a build and vet**: vet already type-checks everything the build compiles
 
 ## Decision: Windows' installer replaces `bin\` file by file
 Windows won't rename or delete a running `.exe`, nor the folder holding it, but will rename the `.exe`; during an update the CLI running it is running. `share\` is swapped whole; each file in `bin\` is renamed aside (`.old-<n>`) and removed by the next install.

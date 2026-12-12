@@ -49,6 +49,13 @@ func TestJSONErrors(t *testing.T) {
 	if err := execute(root); err == nil || json.Unmarshal(out.Bytes(), &e) != nil || !strings.Contains(e.Error, "unknown --scope") {
 		t.Errorf("--json failure printed %q (err %v)", out.String(), err)
 	}
+	root = NewRoot(nil)
+	root.SetOut(&out)
+	root.SetErr(&errOut)
+	root.SetArgs([]string{"routines", "lsit"})
+	if err := execute(root); err == nil || !strings.Contains(errOut.String(), "unknown command \"lsit\"") {
+		t.Errorf("an unknown subcommand printed %q (err %v)", errOut.String(), err)
+	}
 }
 
 func TestWatchStatus(t *testing.T) {

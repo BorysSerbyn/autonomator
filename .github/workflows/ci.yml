@@ -47,7 +47,7 @@ jobs:
       # for Windows.
       - name: Cross-compile (macOS, Windows)
         run: |
-          (cd core && CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build ./... && GOOS=windows go build ./...)
+          (cd core && CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build ./... && GOOS=windows go vet ./...)
           (cd autonomator-tray && CGO_ENABLED=0 GOOS=windows go build ./...)
       - uses: golangci/golangci-lint-action@v8
         with:

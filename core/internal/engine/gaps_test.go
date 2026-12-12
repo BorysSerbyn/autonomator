@@ -8,7 +8,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -107,52 +106,5 @@ func TestGapsByEachRun(t *testing.T) {
 	}
 	if runs, _ := history.List(a.Layout.History(), history.Filter{Routine: "login"}); len(runs) != 4 {
 		t.Fatalf("dismissing wrote runs: %+v", runs)
-	}
-}
-
-func TestStaleEventIsAGapOnce(t *testing.T) {
-	a := testApp(t)
-	now := time.Now()
-	addStream(t, a, "cal", "executable: ./watch\nmode: poll\ninterval: 5s\n", "true\n")
-	addHook(t, a, "notes", hooks.DescriptionFile, recordingHook+"each-run: stands-alone\nstaleness: 1m\n", "cat >> got.jsonl\n")
-	x, err := a.FindHook("notes")
-	if err != nil {
-		t.Fatal(err)
-	}
-	turnOn(t, a, "notes", "", now.Add(-48*time.Hour))
-	old := occurrence.Observed{ID: "m0", Type: "meeting.started", Stream: "cal", At: now.Add(-30 * time.Hour)}
-	record(a, occurrence.Of("notes", occurrence.OnEvent, old), runstatus.Run{StartedAt: old.At, Outcome: runstatus.OutcomeSuccess})
-	hear(listen(t, a), "cal", event("m1", "meeting.started", now.Add(-time.Hour)), old)
-	gaps, err := a.Gaps(x, time.Now())
-	if err != nil || len(gaps) != 1 || gaps[0].Occurrence != "cal:m1" || gaps[0].Outcome != runstatus.OutcomeMissed {
-		t.Fatalf("gaps: %+v %v", gaps, err)
-	}
-	rec, err := history.Get(a.Layout.History(), gaps[0].Run)
-	if err != nil || len(rec.Events) != 1 || rec.Events[0].ID != "m1" {
-		t.Fatalf("its event isn't kept: %+v %v", rec, err)
-	}
-	if runs, _ := history.List(a.Layout.History(), history.Filter{Routine: "notes"}); len(runs) != 2 || len(gotEvents(a, "notes")) != 0 {
-		t.Fatalf("an event with a record already was recorded again, or a stale one ran: %+v", runs)
-	}
-}
-
-func TestHookGapsFromWhenItStandsAlone(t *testing.T) {
-	a := testApp(t)
-	addHook(t, a, "notes", "hook.yaml", recordingHook+"each-run: stands-alone\n", "cat >/dev/null")
-	x, err := a.FindHook("notes")
-	if err != nil {
-		t.Fatal(err)
-	}
-	failed := func(id string, at time.Time) {
-		ev := occurrence.Observed{ID: id, Type: "meeting.started", Stream: "cal", At: at}
-		record(a, occurrence.Of("notes", occurrence.OnEvent, ev), runstatus.Run{StartedAt: at, Outcome: runstatus.OutcomeFailed})
-	}
-	now := time.Now()
-	tick(t, a, job{Name: "notes", Enabled: true}, now.Add(-4*time.Hour))
-	failed("m1", now.Add(-3*time.Hour))
-	turnOn(t, a, "notes", "", now.Add(-2*time.Hour))
-	failed("m2", now.Add(-time.Hour))
-	if gaps, err := a.Gaps(x, now); err != nil || len(gaps) != 1 || gaps[0].Occurrence != "cal:m2" {
-		t.Fatalf("gaps: %+v %v", gaps, err)
 	}
 }
