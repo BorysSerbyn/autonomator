@@ -318,14 +318,14 @@
           "format": "date-time",
           "description": "At is when it was due: its time, or the event's."
         },
-        "trigger": {
+        "origin": {
           "type": "string",
           "enum": [
             "schedule",
             "backfill",
             "event"
           ],
-          "description": "Trigger is where it comes from: schedule, backfill, or (a hook's)\nevent."
+          "description": "Origin is where it comes from: schedule, backfill, or (a hook's)\nevent."
         },
         "outcome": {
           "type": "string",
@@ -351,15 +351,15 @@
       "required": [
         "occurrence",
         "at",
-        "trigger"
+        "origin"
       ],
       "description": "Gap is an occurrence of a routine or a hook whose runs stand alone that no run succeeded at and I didn't dismiss."
     },
     "RunStatusRun": {
       "properties": {
-        "trigger": {
+        "origin": {
           "type": "string",
-          "description": "Trigger is what started the run: \"schedule\", \"manual\", \"backfill\" (a\nroutine's catch-up, as of its occurrence's time) or (a hook's) \"event\" (empty in records from before triggers were\nrecorded)."
+          "description": "Origin is what started the run: \"schedule\", \"manual\", \"backfill\" (a\nroutine's catch-up, as of its occurrence's time) or (a hook's) \"event\" (empty in records from before origins were\nrecorded)."
         },
         "for": {
           "type": "string",
@@ -430,19 +430,6 @@
         "name": {
           "type": "string"
         },
-        "kind": {
-          "type": "string",
-          "enum": [
-            "remote",
-            "local",
-            "in-process",
-            "api-key",
-            "token",
-            "program",
-            "hook",
-            "stream"
-          ]
-        },
         "fix": {
           "type": "string",
           "description": "Fix is the command that signs in."
@@ -452,7 +439,6 @@
       "type": "object",
       "required": [
         "name",
-        "kind",
         "fix"
       ],
       "description": "SignInView is a sign-in: its name and kind, and the command that signs in."
@@ -615,7 +601,7 @@
             ]
           },
           "type": "array",
-          "description": "Actions are what this core takes on it now (sign-in: `auth login \u003cname\u003e --kind stream`)."
+          "description": "Actions are what this core takes on it now (sign-in: `auth login \u003cname\u003e`)."
         },
         "events": {
           "items": {
@@ -855,7 +841,7 @@
         ]
       },
       "type": "array",
-      "description": "Actions are what this core takes on it now (sign-in: `auth login \u003cname\u003e --kind program|hook`)."
+      "description": "Actions are what this core takes on it now (sign-in: `auth login \u003cname\u003e`)."
     },
     "program": {
       "$ref": "#/$defs/ProgramView",

@@ -10,7 +10,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
@@ -87,4 +86,4 @@ func (a App) Validate() error {
 	return errors.Join(errs...)
 }
 
-func CheckTemplates(dir string) error { return templates.Check(dir) }
+func CheckTemplates(dir string) error { return engine.CheckTemplates(dir) }

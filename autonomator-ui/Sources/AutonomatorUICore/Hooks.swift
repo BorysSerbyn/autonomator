@@ -97,7 +97,7 @@ extension Components.Schemas.Event {
 }
 
 extension RunStatus {
-    public func hook(_ name: String) -> Components.Schemas.RunStatusRoutine? {
+    public func hook(_ name: String) -> Components.Schemas.RunStatusEntry? {
         hooks?.first { $0.name == name }
     }
 }

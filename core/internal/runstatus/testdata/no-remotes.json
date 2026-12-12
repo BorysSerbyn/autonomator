@@ -26,7 +26,7 @@
       "name": "digest",
       "enabled": true,
       "lastRun": {
-        "trigger": "schedule",
+        "origin": "schedule",
         "id": "digest-1",
         "startedAt": "2026-11-18T09:30:00Z",
         "finishedAt": "2026-11-18T09:31:00Z",

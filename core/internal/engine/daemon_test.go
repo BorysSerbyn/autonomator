@@ -63,8 +63,7 @@ func TestWhatTheSchedulerSees(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		rc, _ := a.LLMConfig(*x.Prompt())
-		return c, rc
+		return c, *c.LLM
 	}
 	if c, rc := config("good"); c.Staleness != time.Hour || c.Timeout != 90*time.Minute || rc.Effort != "high" {
 		t.Fatalf("settings override the file, defaults fill the rest: %+v %+v", c, rc)

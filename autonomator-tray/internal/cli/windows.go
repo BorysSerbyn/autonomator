@@ -23,27 +23,23 @@ func (c CLI) InstallTemplate(id string, values []Value) error {
 	return c.call(&out, args...)
 }
 
-func (c CLI) AppSettings() ([]contract.State, error) {
-	var out []contract.State
+func (c CLI) AppSettings() ([]contract.SettingState, error) {
+	var out []contract.SettingState
 	return out, c.call(&out, "settings", "list", "--scope", "app")
 }
 
-func (c CLI) SetSetting(key, text string) (contract.State, error) {
-	var out contract.State
+func (c CLI) SetSetting(key, text string) (contract.SettingState, error) {
+	var out contract.SettingState
 	return out, c.call(&out, "settings", "set", key, text)
 }
 
-func (c CLI) ResetSetting(key string) (contract.State, error) {
-	var out contract.State
+func (c CLI) ResetSetting(key string) (contract.SettingState, error) {
+	var out contract.SettingState
 	return out, c.call(&out, "settings", "reset", key)
 }
 
-func (c CLI) SignIn(server string, kind ...string) error {
-	args := []string{"auth", "login", server, "--browser"}
-	for _, k := range kind {
-		args = append(args, "--kind", k)
-	}
-	_, err := c.exec(0, args)
+func (c CLI) SignIn(server string) error {
+	_, err := c.exec(0, []string{"auth", "login", server, "--browser"})
 	return err
 }
 
@@ -79,8 +75,8 @@ func (c CLI) OpenApp(app string) error {
 	return c.call(&out, "apps", "open", app)
 }
 
-func (c CLI) Usage() (contract.Report, error) {
-	var out contract.Report
+func (c CLI) Usage() (contract.UsageReport, error) {
+	var out contract.UsageReport
 	return out, c.call(&out, "usage")
 }
 

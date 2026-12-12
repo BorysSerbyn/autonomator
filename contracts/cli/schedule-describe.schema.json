@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "schedule-describe.schema.json",
   "$defs": {
-    "Picker": {
+    "SchedulePicker": {
       "properties": {
         "days": {
           "items": {
@@ -43,7 +43,7 @@
       "description": "Text is the schedule in plain words (\"At 09:20, Monday through Friday\")."
     },
     "picker": {
-      "$ref": "#/$defs/Picker",
+      "$ref": "#/$defs/SchedulePicker",
       "description": "Picker is the schedule as days and a time, when it is one (nil: only\ncron can express it)."
     },
     "next": {

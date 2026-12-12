@@ -3,6 +3,6 @@
  "hooks": [
   {"name": "brief", "enabled": false, "health": "none", "summary": "Paused"},
   {"name": "open-meet", "enabled": true, "health": "ok", "summary": "Waiting for events",
-   "lastRun": {"id": "open-meet/2026-11-21T093000", "trigger": "event", "startedAt": "2026-11-21T09:30:00Z", "outcome": "success", "reason": "Opened Meet"}}
+   "lastRun": {"id": "open-meet/2026-11-21T093000", "origin": "event", "startedAt": "2026-11-21T09:30:00Z", "outcome": "success", "reason": "Opened Meet"}}
  ],
  "reasons": [{"routine": "open-meet", "hook": true, "text": "open-meet can't run"}]}

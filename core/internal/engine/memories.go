@@ -15,7 +15,7 @@ func (a *App) memoryOwner(name string) error {
 		return nil
 	}
 	if h, err := a.FindHook(name); err == nil {
-		if h.Kind() == KindLLM {
+		if h.action.memories() {
 			return nil
 		}
 		return fmt.Errorf("%s is a program hook: only prompts have memories", name)

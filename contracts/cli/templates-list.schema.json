@@ -2,28 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "templates-list.schema.json",
   "$defs": {
-    "Build": {
-      "properties": {
-        "command": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array",
-          "description": "Command is run with its first word looked up on my PATH; one argument\nholds OutputPlaceholder, where the executable must be written."
-        },
-        "dir": {
-          "type": "string",
-          "description": "Dir is the folder it runs in, relative to the template's (its source,\nwithin the templates folder, e.g. one several templates share): it's\ncopied to a temporary folder first. Default: the template's own."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "command"
-      ],
-      "description": "Build is how a template's executable is built from its source when it's installed."
-    },
-    "Param": {
+    "Parameter": {
       "properties": {
         "name": {
           "type": "string"
@@ -57,6 +36,27 @@
         "required"
       ],
       "description": "Param is one routine parameter."
+    },
+    "TemplateBuild": {
+      "properties": {
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Command is run with its first word looked up on my PATH; one argument\nholds OutputPlaceholder, where the executable must be written."
+        },
+        "dir": {
+          "type": "string",
+          "description": "Dir is the folder it runs in, relative to the template's (its source,\nwithin the templates folder, e.g. one several templates share): it's\ncopied to a temporary folder first. Default: the template's own."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "command"
+      ],
+      "description": "Build is how a template's executable is built from its source when it's installed."
     },
     "TemplateInfo": {
       "properties": {
@@ -106,12 +106,12 @@
         },
         "params": {
           "items": {
-            "$ref": "#/$defs/Param"
+            "$ref": "#/$defs/Parameter"
           },
           "type": "array"
         },
         "build": {
-          "$ref": "#/$defs/Build",
+          "$ref": "#/$defs/TemplateBuild",
           "description": "Build is how its executable is built when it's installed (a program's,\na hook's or a stream's that ships as source)."
         },
         "stream": {

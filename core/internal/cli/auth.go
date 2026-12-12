@@ -20,7 +20,6 @@ func newAuthCmd() *cobra.Command {
 
 func newAuthLoginCmd() *cobra.Command {
 	var browser, noBrowser bool
-	var kind string
 	cmd := &cobra.Command{
 		Use: "login <server|api|claude-code|program|hook|stream>",
 		Short: "Sign in to a server (browser for remote servers; paste credentials for local ones; " +
@@ -38,12 +37,11 @@ func newAuthLoginCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return a.SignIns().Login(cmd.Context(), args[0], kind, ui)
+			return a.SignIns().Login(cmd.Context(), args[0], ui)
 		}),
 	}
 	cmd.Flags().BoolVar(&browser, "browser", false, "enter keys and tokens on a local page in the browser instead of the terminal")
 	cmd.Flags().BoolVar(&noBrowser, "no-browser", false, "print the sign-in address instead of opening it, and paste back where the browser ended up")
-	cmd.Flags().StringVar(&kind, "kind", "", "the kind of sign-in the name names (program, hook or stream for their own secrets), when several have it")
 	cmd.MarkFlagsMutuallyExclusive("browser", "no-browser")
 	return cmd
 }
@@ -133,7 +131,6 @@ func logout(a *engine.App, name string) error {
 
 type AuthStatus struct {
 	Server    string `json:"server"`
-	Kind      string `json:"kind"`
 	SignedIn  bool   `json:"signedIn"`
 	Problem   string `json:"problem,omitempty" desc:"Problem says why it can't be told: a secret that can't be read (a\nlocked Keychain or keyring), which isn't the same as not signed in."`
 	AccountOf string `json:"accountOf,omitempty" desc:"AccountOf is, for an account, the plugin it's an account of."`
@@ -157,7 +154,7 @@ func newAuthStatusCmd() *cobra.Command {
 				if r.AccountOf != "" {
 					state += " (an account of " + r.AccountOf + ")"
 				}
-				fmt.Fprintf(cmd.OutOrStdout(), "%-10s %-7s %s\n", r.Server, r.Kind, state)
+				fmt.Fprintf(cmd.OutOrStdout(), "%-10s %s\n", r.Server, state)
 			}
 			return nil
 		}),
@@ -172,7 +169,7 @@ func authStatuses(a *engine.App) []AuthStatus {
 	for _, s := range signIns.List {
 		if signIns.Listed(s) {
 			st := signIns.State(s)
-			rows = append(rows, AuthStatus{Server: s.Name, Kind: s.Kind, SignedIn: st.SignedIn, Problem: st.Problem, AccountOf: s.AccountOf})
+			rows = append(rows, AuthStatus{Server: s.Name, SignedIn: st.SignedIn, Problem: st.Problem, AccountOf: s.AccountOf})
 		}
 	}
 	return rows

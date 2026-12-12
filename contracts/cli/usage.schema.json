@@ -24,7 +24,7 @@
       ],
       "description": "ModelUsage is one model's weekly limit."
     },
-    "Window": {
+    "UsageWindow": {
       "properties": {
         "name": {
           "type": "string",
@@ -79,7 +79,7 @@
     },
     "windows": {
       "items": {
-        "$ref": "#/$defs/Window"
+        "$ref": "#/$defs/UsageWindow"
       },
       "type": "array"
     },

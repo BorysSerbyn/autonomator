@@ -23,7 +23,7 @@ import (
 )
 
 type action interface {
-	Kind() Kind
+	kind() string
 	approval(a *App) (trust.Approval, error)
 	dependencies(a *App) Dependencies
 	secrets() []programs.Secret
@@ -34,6 +34,11 @@ type action interface {
 	prompt() (*routines.Routine, *routines.Set)
 	program() *programs.Program
 	undeclaredOutcome() bool
+	unusable(a *App) *problem.Problem
+	memories() bool
+	called(noun string) string
+	describe(a *App, v *HookView)
+	inspect(ctx context.Context, a *App, x *Hook, v *HookView)
 }
 
 var slept = sysenv.Slept
@@ -58,9 +63,9 @@ func hookOf(h hooks.Hook, set *routines.Set) *Hook {
 		if set == nil {
 			set = &routines.Set{Partials: map[string]string{}}
 		}
-		x.action = &llmRoutine{r: *h.Prompt, set: set}
+		x.action = &llmRoutine{r: *h.Prompt, set: set, owner: hookStore}
 	} else {
-		x.action = &program{p: *h.Program}
+		x.action = &program{p: *h.Program, owner: hookStore}
 	}
 	return x
 }
@@ -79,17 +84,15 @@ func init() {
 	}
 }
 
-func (h *Hook) Kind() Kind { return h.action.Kind() }
+func (h *Hook) Kind() string { return h.action.kind() }
 
-func (h *Hook) IsHook() bool { return hookGroup(h.Store().Group) }
+func (h *Hook) IsHook() bool { return h.Store().group.Hooks() }
 
 func (h *Hook) secrets() []programs.Secret { return h.action.secrets() }
 
 func (h *Hook) Prompt() *routines.Routine { r, _ := h.action.prompt(); return r }
 
 func (h *Hook) Program() *programs.Program { return h.action.program() }
-
-func (h *Hook) subject() subject { return subjectOf(h.Store(), h.Name(), h.Kind()) }
 
 func (h *Hook) key(field string) string { return h.Store().Key(h.Name(), field) }
 
@@ -170,7 +173,7 @@ type HookView struct {
 	Health        runstatus.Health      `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health and Summary are its own verdict and its state in a few words,\nas run status has them (a remote's, as its last status had them)."`
 	Summary       string                `json:"summary,omitempty"`
 	Running       bool                  `json:"running,omitempty" desc:"Running is true while a run of it is going, as run status has it\n(never on a remote that isn't connected)."`
-	Actions       []string              "json:\"actions,omitempty\" jsonschema:\"enum=run,enum=dry-run,enum=stop,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=catch-up,enum=dismiss,enum=edit,enum=delete\" desc:\"Actions are what this core takes on it now (sign-in: `auth login <name> --kind program|hook`).\""
+	Actions       []string              "json:\"actions,omitempty\" jsonschema:\"enum=run,enum=dry-run,enum=stop,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=catch-up,enum=dismiss,enum=edit,enum=delete\" desc:\"Actions are what this core takes on it now (sign-in: `auth login <name>`).\""
 	Program       *ProgramView          `json:"program,omitempty" desc:"Program is a program's own: what runs and with what (by checksum)."`
 	CheckedTools  []llm.CheckedTool     `json:"checkedTools,omitempty" desc:"CheckedTools are its allowlisted tools with the server offering each and\nwhether it's read-only, in a trust review (absent when its servers\ncouldn't be reached)."`
 	ToolsError    string                `json:"toolsError,omitempty" desc:"ToolsError says why its tools couldn't be checked (e.g. a server needs\na sign-in)."`
@@ -184,7 +187,7 @@ func (h *Hook) View(a *App, status *runstatus.Status, now time.Time) HookView {
 
 func (h *Hook) view(a *App, rd Readiness, status *runstatus.Status, now time.Time) HookView {
 	entry := status.Entry(h.Name())
-	v := HookView{Name: h.Name(), Kind: h.Kind().Written(), Path: h.Path(), Description: h.Description(),
+	v := HookView{Name: h.Name(), Kind: h.Kind(), Path: h.Path(), Description: h.Description(),
 		Servers: []string{}, Tools: []string{}, BuiltinTools: []string{}, DependenciesView: a.dependenciesView(rd.all),
 		TurnOn: a.needsTurnOn(h, rd), LastRun: entry.LastRun, Health: entry.Health, Summary: entry.Summary, Running: entry.Running}
 	c := rd.Config
@@ -208,27 +211,7 @@ func (h *Hook) view(a *App, rd Readiness, status *runstatus.Status, now time.Tim
 		v.EachRun, v.CatchUpWindow = settings.EachRunStandsAlone, settings.DurationText(c.CatchUpWindow)
 		v.Gaps, v.CatchingUp = entry.Gaps, entry.CatchingUp
 	}
-	if p := h.Program(); p != nil {
-		v.Program = a.ProgramView(*p)
-	}
-	if r := h.Prompt(); r != nil {
-		v.Servers, v.Tools, v.Model, v.Session = append(v.Servers, r.Servers...), append(v.Tools, r.Tools...), r.Model, "discard"
-		if lc, err := a.LLMConfig(*r); err == nil {
-			v.Effort, v.Folder, v.BuiltinTools = lc.Effort, lc.Folder, append(v.BuiltinTools, lc.BuiltinTools...)
-			if lc.SaveSession {
-				v.Session = "save"
-			}
-		}
-		if b, err := a.Backend(); err == nil {
-			var err error
-			if v.AgentModel, err = b.AgentModel(r.Model); err != nil {
-				v.Warnings = append(v.Warnings, err.Error())
-			}
-		}
-		if v.Effort != "default" {
-			v.AgentEffort = v.Effort
-		}
-	}
+	h.action.describe(a, &v)
 	h.trigger.describe(a, &v, rd, now)
 	return v
 }
@@ -254,7 +237,7 @@ type runContext struct {
 	log          io.Writer
 	cfg          RunConfig
 	events       []occurrence.Observed
-	subject      subject
+	x            *Hook
 	id           string
 	note         func(func(*runstatus.Run))
 	trustCommand string
@@ -262,7 +245,6 @@ type runContext struct {
 }
 
 type RunResult struct {
-	Kind    Kind
 	Inputs  map[string]any
 	Agent   *llm.Result
 	Program *programs.Execution
@@ -270,33 +252,33 @@ type RunResult struct {
 	Line    string
 }
 
-func (a *App) All(kinds ...Kind) ([]*Hook, []Broken, error) {
-	installations, broken, err := a.group(GroupRoutines)
-	all := as[*Hook](installations)
-	if len(kinds) == 0 || err != nil {
-		return all, broken, err
-	}
-	return slices.DeleteFunc(all, func(x *Hook) bool { return !slices.Contains(kinds, x.Kind()) }),
-		slices.DeleteFunc(broken, func(b Broken) bool { return !slices.Contains(kinds, b.Kind) }), nil
+func (a *App) All() ([]*Hook, []Broken, error) {
+	installations, broken, err := a.group(Routines)
+	return as[*Hook](installations), broken, err
 }
 
-func (a *App) Find(name string) (*Hook, error) { return a.FindIn(GroupRoutines, name) }
+func (a *App) Find(name string) (*Hook, error) { return a.FindIn(Routines, name) }
 
-func (a *App) FindHook(name string) (*Hook, error) { return a.FindIn(GroupHooks, name) }
+func (a *App) FindHook(name string) (*Hook, error) { return a.FindIn(Hooks, name) }
 
-func (a *App) FindIn(group, name string) (*Hook, error) { return findAs[*Hook](a, group, name) }
+func (a *App) FindIn(g *Group, name string) (*Hook, error) { return findAs[*Hook](a, g, name) }
 
 func (a *App) Hooks() ([]*Hook, []Broken, error) {
-	installations, broken, err := a.group(GroupHooks)
+	installations, broken, err := a.group(Hooks)
 	return as[*Hook](installations), broken, err
 }
 
 func (a *App) FindAny(name string) (*Hook, error) {
-	g := GroupRoutines
+	g := Routines
 	if hookStore.Exists(a.Layout, name) {
-		g = GroupHooks
+		g = Hooks
 	}
 	return a.FindIn(g, name)
+}
+
+func (a *App) runnable(name string) *Hook {
+	x, _ := a.FindAny(name)
+	return x
 }
 
 func (a *App) runnables() ([]*Hook, error) {
@@ -324,18 +306,18 @@ func (a *App) LabeledOn(on hooks.On) hooks.On {
 	if on.Type == "" {
 		return on
 	}
-	if w, err := a.FindStream(on.Stream); err == nil {
-		on.Label, _ = w.Label(on.Type)
+	if found, err := a.FindStream(on.Stream); err == nil {
+		on.Label, _ = found.Label(on.Type)
 	}
 	return on
 }
 
 func (a *App) CheckOn(on hooks.On) error {
-	w, err := a.FindStream(on.Stream)
-	if err != nil || on.Type == "" || w.Declares(on.Type) {
+	found, err := a.FindStream(on.Stream)
+	if err != nil || on.Type == "" || found.Declares(on.Type) {
 		return nil
 	}
-	return fmt.Errorf("on.type %s isn't one of the events the stream %s prints: it declares %s", on.Type, on.Stream, declaredText(w))
+	return fmt.Errorf("on.type %s isn't one of the events the stream %s prints: it declares %s", on.Type, on.Stream, declaredText(found))
 }
 
 func (a *App) AddHook(name, from string, replace bool) (hooks.Hook, error) {
@@ -354,11 +336,11 @@ func (a *App) AddHook(name, from string, replace bool) (hooks.Hook, error) {
 		return hooks.Hook{}, err
 	}
 	if parsed.Program != nil {
-		if err := a.secretNameFree(name, hookStore.Noun, parsed.Program.Secrets); err != nil {
+		if err := a.secretNameFree(hookStore, name, parsed.Program.Secrets); err != nil {
 			return hooks.Hook{}, err
 		}
 	}
-	return add(a, hookStore, hooks.In(a.Layout.Hooks()), name, from, replace, parsed.Settings())
+	return add(a, hookStore, hooks.In(a.Layout.Hooks()), name, from, replace, parsed.Settings(hookStore.Key(name, "")))
 }
 
 func (a *App) CheckHookTools(ctx context.Context, name, from string) (warning string, err error) {
@@ -370,12 +352,12 @@ func (a *App) CheckHookTools(ctx context.Context, name, from string) (warning st
 	if err != nil || parsed.Prompt == nil {
 		return "", err
 	}
-	return a.checkTools(ctx, *parsed.Prompt)
+	return a.checkTools(ctx, &llmRoutine{r: *parsed.Prompt, owner: hookStore})
 }
 
-func declaredText(w streams.Stream) string {
-	parts := make([]string, len(w.Events))
-	for i, e := range w.Events {
+func declaredText(s streams.Stream) string {
+	parts := make([]string, len(s.Events))
+	for i, e := range s.Events {
 		parts[i] = e.Type + " (" + e.Label + ")"
 	}
 	return strings.Join(parts, ", ")

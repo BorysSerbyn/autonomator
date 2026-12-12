@@ -6,5 +6,5 @@
  "apps": [{"name": "zoom", "trustedToo": true, "running": false, "trusted": false, "changes": [],
   "runningScript": {"path": "/home/me/.config/acme/apps/zoom/running", "checksum": "9e107d9d372bb682"}, "start": {"path": "/home/me/.config/acme/apps/zoom/start", "checksum": "5d41402abc4b2a76"},
   "stop": {"path": "/home/me/.config/acme/apps/zoom/stop", "checksum": "7d793037a0760186"}}],
- "signIns": [{"name": "cal", "kind": "stream", "fix": ""}],
+ "signIns": [{"name": "cal", "fix": ""}],
  "warnings": ["it can write (Bash) and acts on outside event data: an event from cal could try to steer what it writes"]}

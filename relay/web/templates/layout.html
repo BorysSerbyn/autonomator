@@ -23,6 +23,6 @@
 
 {{define "outcome"}}{{with .}}<span class="tag {{outcomeTint .}}">{{.}}</span>{{end}}{{end}}
 
-{{define "trigger"}}{{if and . (ne . "schedule")}}<span class="tag">{{.}}</span>{{end}}{{end}}
+{{define "origin"}}{{if and . (ne . "schedule")}}<span class="tag">{{.}}</span>{{end}}{{end}}
 
 {{define "facts"}}{{range .}}<dl class="info"><dt>{{.Label}}</dt><dd>{{.Value}}</dd></dl>{{end}}{{end}}

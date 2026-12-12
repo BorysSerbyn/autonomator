@@ -22,10 +22,10 @@ type runHistory struct {
 	redraw func()
 	failed func(string)
 
-	runs         []contract.Summary
+	runs         []contract.RunSummary
 	loaded       bool
 	err          string
-	entries      map[string]contract.Entry
+	entries      map[string]contract.RunRecord
 	runErrors    map[string]string
 	openRuns     map[string]bool
 	openedLatest bool
@@ -34,7 +34,7 @@ type runHistory struct {
 
 func newRunHistory(c cli.CLI, async Async, name string, now func() time.Time, redraw func(), failed func(string)) *runHistory {
 	return &runHistory{cli: c, async: async, name: name, now: now, redraw: redraw, failed: failed,
-		entries: map[string]contract.Entry{}, runErrors: map[string]string{}, openRuns: map[string]bool{}, openCalls: map[string]bool{}}
+		entries: map[string]contract.RunRecord{}, runErrors: map[string]string{}, openRuns: map[string]bool{}, openCalls: map[string]bool{}}
 }
 
 func (h *runHistory) load() {
@@ -119,7 +119,7 @@ func (h *runHistory) view() fyne.CanvasObject {
 	return card(false, objects...)
 }
 
-func (h *runHistory) row(run contract.Summary) fyne.CanvasObject {
+func (h *runHistory) row(run contract.RunSummary) fyne.CanvasObject {
 	line := container.NewHBox(widget.NewLabelWithStyle(when(run.StartedAt, h.now()), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 		outcomeTag(run.Outcome))
 	if run.Origin != "" {

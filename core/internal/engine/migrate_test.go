@@ -13,7 +13,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
-	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
@@ -41,8 +40,8 @@ func TestPromptsFromEarlierVersionsSpeakTheCurrentKeys(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	h, _ := a.installedHash(templates.KindRoutine, "standup")
-	if err := a.installStore().Set("standup", installs.Record{Template: "t", Kind: templates.KindRoutine, Installed: h}); err != nil {
+	h, _ := a.installedHash("standup")
+	if err := a.installStore().Set("standup", installs.Record{Template: "t", Installed: h}); err != nil {
 		t.Fatal(err)
 	}
 	a = a.asIfEarlier(t).asIfEarlier(t)
@@ -52,7 +51,7 @@ func TestPromptsFromEarlierVersionsSpeakTheCurrentKeys(t *testing.T) {
 		}
 	}
 	f, _ := a.installStore().Load()
-	if h, _ := a.installedHash(templates.KindRoutine, "standup"); f.Installs["standup"].Installed != h {
+	if h, _ := a.installedHash("standup"); f.Installs["standup"].Installed != h {
 		t.Error("the migrated install counts as edited")
 	}
 }
@@ -94,5 +93,28 @@ func TestAnAppNamingItsProcessGetsARunningScriptAndStaysTrusted(t *testing.T) {
 	}
 	if raw, _ := os.ReadFile(filepath.Join(a.Layout.Apps(), "albums", apps.DescriptionFile)); string(raw) != former {
 		t.Fatalf("an app whose running script is taken was changed:\n%s", raw)
+	}
+}
+
+func TestTrustFromBothKeysIsKeptOnce(t *testing.T) {
+	a := testApp(t)
+	body := `{"schemaVersion": 1, "routines": {"standup": {"surface": {"servers": ["old"]}}, "backup": {"surface": {"servers": ["kept"]}}},
+		"installations": {"standup": {"surface": {"servers": ["new"]}}}}`
+	if err := os.WriteFile(a.Layout.Trust(), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a = a.asIfEarlier(t)
+	f, _, err := a.trustStore().Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := f.Installations["standup"].Surface; s == nil || s.Servers[0] != "new" {
+		t.Errorf("the current record lost: %+v", f.Installations["standup"])
+	}
+	if s := f.Installations["backup"].Surface; s == nil || s.Servers[0] != "kept" {
+		t.Errorf("a record only under the former key lost: %+v", f.Installations)
+	}
+	if b, _ := os.ReadFile(a.Layout.Trust()); strings.Contains(string(b), `"routines"`) {
+		t.Errorf("the former key is still there: %s", b)
 	}
 }

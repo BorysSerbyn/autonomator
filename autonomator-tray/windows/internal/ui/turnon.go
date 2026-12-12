@@ -177,11 +177,11 @@ func (t *turnOn) confirm() {
 	t.update()
 }
 
-func (t *turnOn) signIn(name, kind string) {
+func (t *turnOn) signIn(name string) {
 	t.signingIn = name
 	t.update()
 	t.async(func() func() {
-		err := t.cli.SignIn(name, kind)
+		err := t.cli.SignIn(name)
 		return func() {
 			t.signingIn, t.signInError = "", ""
 			if err != nil {
@@ -211,12 +211,12 @@ func (t *turnOn) view() fyne.CanvasObject {
 		}
 		objects = append(objects, t.granter.rows(cli.BlockingPermissions(r.Permissions))...)
 		for _, need := range r.SignIns {
-			n, kind := need.Name, need.Kind
+			n := need.Name
 			var action fyne.CanvasObject
 			if t.signingIn == n {
 				action = container.NewHBox(spinner(), quiet("In your browser…"))
 			} else {
-				b := widget.NewButton("Sign In…", func() { t.signIn(n, kind) })
+				b := widget.NewButton("Sign In…", func() { t.signIn(n) })
 				if t.signingIn != "" {
 					b.Disable()
 				}

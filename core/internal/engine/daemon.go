@@ -98,8 +98,7 @@ func (a *App) recordInterrupted(starting bool) {
 		if run.For != nil {
 			f.key = occurrence.Key(*run.For)
 		}
-		s, _ := subjectNamed(a.Layout, name)
-		writeRun(a, s, f, run, nil, true)
+		writeRun(a, name, a.runnable(name), f, run, nil, true)
 		afterRecord(a, name, nil, nil)
 	}
 }
@@ -240,7 +239,7 @@ func (a *App) plan(checked gapChecks, now time.Time) (*pass, error) {
 			return nil, err
 		}
 		for _, b := range broken {
-			p.setups[b.Name] = runstatus.Setup{Hook: hookGroup(g), Enabled: true, Problem: b.Err.Error()}
+			p.setups[b.Name] = runstatus.Setup{Hook: g.Hooks(), Enabled: true, Problem: b.Err.Error()}
 		}
 		for _, x := range as[*Hook](installations) {
 			rd := a.Assess(x)

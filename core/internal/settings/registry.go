@@ -267,24 +267,24 @@ func HookFieldNames(llm bool) []string {
 	return names
 }
 
-func HookSettings(hook string, fileValues map[string]any, llm bool) []Setting {
-	out := scopedSettings("hooks", hook, fileValues, HookFields, nil)
+func HookSettings(prefix string, fileValues map[string]any, llm bool) []Setting {
+	out := scopedSettings(prefix, fileValues, HookFields, nil)
 	if llm {
-		out = append(out, scopedSettings("hooks", hook, fileValues, RoutineFields, HookActionFields)...)
+		out = append(out, scopedSettings(prefix, fileValues, RoutineFields, HookActionFields)...)
 	}
 	return out
 }
 
-func StreamSettings(stream string) []Setting {
-	return []Setting{{Key: "streams." + stream + ".enabled", Type: TypeBool, Default: true,
+func StreamSettings(prefix string) []Setting {
+	return []Setting{{Key: prefix + "enabled", Type: TypeBool, Default: true,
 		Description: "Whether the stream runs (while a hook that's on listens to it)."}}
 }
 
-func RoutineSettings(routine string, fileValues map[string]any) []Setting {
-	return RoutineSettingsOf(routine, fileValues, nil)
+func RoutineSettings(prefix string, fileValues map[string]any) []Setting {
+	return RoutineSettingsOf(prefix, fileValues, nil)
 }
 
-func RoutineSettingsOf(routine string, fileValues map[string]any, names []string) []Setting {
+func RoutineSettingsOf(prefix string, fileValues map[string]any, names []string) []Setting {
 	_, scheduled := fileValues["schedule"]
 	var fields []RoutineField
 	for _, f := range RoutineFields {
@@ -292,17 +292,17 @@ func RoutineSettingsOf(routine string, fileValues map[string]any, names []string
 			fields = append(fields, f)
 		}
 	}
-	return scopedSettings("routines", routine, fileValues, fields, names)
+	return scopedSettings(prefix, fileValues, fields, names)
 }
 
-func scopedSettings(scope, name string, fileValues map[string]any, fields []RoutineField, names []string) []Setting {
+func scopedSettings(prefix string, fileValues map[string]any, fields []RoutineField, names []string) []Setting {
 	var out []Setting
 	for _, f := range fields {
 		if names != nil && !slices.Contains(names, f.Name) {
 			continue
 		}
 		st := Setting{
-			Key: scope + "." + name + "." + f.Name, Type: f.Type, Default: f.Default,
+			Key: prefix + f.Name, Type: f.Type, Default: f.Default,
 			Description: f.Description, Unit: f.Unit, Enum: f.Enum, Min: f.Min, Max: f.Max,
 		}
 		if v, ok := fileValues[f.Name]; ok {

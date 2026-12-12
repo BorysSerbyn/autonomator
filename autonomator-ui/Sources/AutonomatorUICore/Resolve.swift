@@ -20,8 +20,8 @@ extension CLI {
             [kind == .hook ? "hooks" : "routines", "catch-up", name] + (dryRun ? ["--dry-run"] : []))
     }
 
-    public func dismissAll(_ name: String, kind: TurnOn.Kind) -> Result<Components.Schemas.Dismissed, Failure> {
-        call(Components.Schemas.Dismissed.self, [kind == .hook ? "hooks" : "routines", "dismiss", name, "--all"])
+    public func dismissAll(_ name: String, kind: TurnOn.Kind) -> Result<Components.Schemas.DismissOutput, Failure> {
+        call(Components.Schemas.DismissOutput.self, [kind == .hook ? "hooks" : "routines", "dismiss", name, "--all"])
     }
 }
 

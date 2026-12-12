@@ -37,8 +37,8 @@ type Entry struct {
 	ID           string                `json:"id" desc:"ID is \"<routine>/<started>\", e.g. \"standup/2026-11-19T092022\"."`
 	Routine      string                `json:"routine"`
 	Kind         string                `json:"kind,omitempty" jsonschema:"enum=llm,enum=program" desc:"Kind is the routine's kind: program for a program; absent for an LLM\nroutine (llm)."`
-	Origin       string                `json:"trigger" desc:"Trigger is what started the run: \"schedule\", \"manual\", \"backfill\" (a\nroutine's catch-up, as of its occurrence's time) or (a hook's) \"event\"."`
-	OccurrenceID string                `json:"triggerId,omitempty" desc:"TriggerID identifies the occurrence, e.g. \"schedule:2026-11-19T09:20:00\"."`
+	Origin       string                `json:"origin" desc:"Origin is what started the run: \"schedule\", \"manual\", \"backfill\" (a\nroutine's catch-up, as of its occurrence's time) or (a hook's) \"event\"."`
+	OccurrenceID string                `json:"occurrenceId,omitempty" desc:"OccurrenceID identifies the occurrence, e.g. \"schedule:2026-11-19T09:20:00\"."`
 	For          *time.Time            `json:"for,omitempty" desc:"For is the time the run is for: the time on its schedule, the occurrence a\ncatch-up ran, or the start of a manual run. Its inputs (today, since) follow it."`
 	Occurrence   string                `json:"occurrence,omitempty" desc:"Occurrence is the one time it was due that the record is about: a\nroutine's For (occurrence.Key), a hook's event (<stream>:<event ID>,\nits batch's latest). Records written before occurrences get it from\nFor (or StartedAt) and their events when read."`
 	Dismissed    bool                  `json:"dismissed,omitempty" desc:"Dismissed is true, when it's shown, for a run whose occurrence I\ndismissed; never kept."`
@@ -61,7 +61,7 @@ type Summary struct {
 	Routine    string            `json:"routine"`
 	Kind       string            `json:"kind,omitempty" jsonschema:"enum=llm,enum=program" desc:"Kind is the routine's kind: program for a program; absent for an LLM\nroutine (llm)."`
 	Hook       bool              `json:"hook,omitempty" desc:"Hook is true for a hook's run."`
-	Origin     string            `json:"trigger"`
+	Origin     string            `json:"origin"`
 	For        *time.Time        `json:"for,omitempty"`
 	Occurrence string            `json:"occurrence,omitempty"`
 	Dismissed  bool              `json:"dismissed,omitempty"`

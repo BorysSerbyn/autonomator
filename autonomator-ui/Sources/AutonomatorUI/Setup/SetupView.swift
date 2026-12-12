@@ -180,7 +180,7 @@ struct SetupStepView: View {
                 TurnOnReview(
                     summary: nil, review: model.reviews[routine], loadError: model.reviewErrors[routine],
                     retry: { model.review(routine, step) }, signingIn: model.signingIn,
-                    signInError: model.signInError, signIn: model.signIn(named:kind:), granter: model.granter)
+                    signInError: model.signInError, signIn: model.signIn(named:), granter: model.granter)
                 if !step.done, let review = model.reviews[routine] {
                     HStack {
                         if model.working.contains(id) { ProgressView().controlSize(.small) }
@@ -455,7 +455,7 @@ struct TemplateRow: View {
 }
 
 struct ParamField: View {
-    let param: Components.Schemas.Param
+    let param: Components.Schemas.Parameter
     @Binding var text: String
 
     private var placeholder: String { param.defaultText ?? (param.required ? "Required" : "") }

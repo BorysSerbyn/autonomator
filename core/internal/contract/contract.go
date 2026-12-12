@@ -316,21 +316,38 @@ func openAPISchema(v any) any {
 	return m
 }
 
+var componentNames = map[string]string{
+	"history.Entry":       "RunRecord",
+	"history.Summary":     "RunSummary",
+	"runstatus.Routine":   "RunStatusEntry",
+	"llm.Result":          "AgentResult",
+	"llm.Call":            "ToolCall",
+	"llm.Write":           "ToolWrite",
+	"settings.State":      "SettingState",
+	"usage.Window":        "UsageWindow",
+	"usage.Report":        "UsageReport",
+	"schedule.Info":       "ScheduleInfo",
+	"schedule.Picker":     "SchedulePicker",
+	"templates.Template":  "ShippedTemplate",
+	"templates.Build":     "TemplateBuild",
+	"routines.Param":      "Parameter",
+	"programs.Execution":  "ProgramExecution",
+	"engine.Added":        "AddedWithTemplate",
+	"cli.Dismissed":       "DismissOutput",
+	"notifications.File":  "NotificationsFile",
+	"loginitems.Status":   "LoginItemsOutput",
+	"occurrence.Observed": "Event",
+}
+
 func componentName(t reflect.Type) string {
-	if strings.HasSuffix(t.PkgPath(), "/runstatus") {
+	pkg := t.PkgPath()[strings.LastIndex(t.PkgPath(), "/")+1:]
+	switch name, ok := componentNames[pkg+"."+t.Name()]; {
+	case ok:
+		return name
+	case pkg == "runstatus":
 		return "RunStatus" + strings.TrimPrefix(t.Name(), "Status")
-	}
-	if strings.HasSuffix(t.PkgPath(), "/notifications") && t.Name() == "File" {
-		return "NotificationsFile"
-	}
-	if strings.HasSuffix(t.PkgPath(), "/loginitems") && t.Name() == "Status" {
-		return "LoginItemsOutput"
-	}
-	if strings.HasSuffix(t.PkgPath(), "/plugins") || strings.HasSuffix(t.PkgPath(), "/pluginapi") {
+	case pkg == "plugins" || pkg == "pluginapi":
 		return "Plugin" + t.Name()
-	}
-	if strings.HasSuffix(t.PkgPath(), "/occurrence") && t.Name() == "Observed" {
-		return "Event"
 	}
 	return t.Name()
 }

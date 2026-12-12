@@ -37,7 +37,7 @@ func TestStorePreservesRestOfConfig(t *testing.T) {
 	if err := os.WriteFile(path, []byte(orig), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s := Store{Path: path, Extra: RoutineSettings("standup", map[string]any{"schedule": "15 9 * * 1-5"})}
+	s := Store{Path: path, Extra: RoutineSettings("routines.standup.", map[string]any{"schedule": "15 9 * * 1-5"})}
 
 	if _, err := s.Set("llm.usage-limit", "40%"); err != nil {
 		t.Fatal(err)
@@ -119,12 +119,12 @@ func TestRoutineSettings(t *testing.T) {
 		}
 		return m
 	}
-	manual := keys(RoutineSettings("adhoc", nil))
+	manual := keys(RoutineSettings("routines.adhoc.", nil))
 	if _, ok := manual["routines.adhoc.schedule"]; ok || manual["routines.adhoc.enabled"] != true ||
 		manual["routines.adhoc.timeout"] != "20m" || manual["routines.adhoc.effort"] != "default" {
 		t.Fatalf("manual-only routines get no schedule fields but the rest: %v", manual)
 	}
-	s := RoutineSettings("standup", map[string]any{"schedule": "15 9 * * 1-5", "timeout": "5m"})
+	s := RoutineSettings("routines.standup.", map[string]any{"schedule": "15 9 * * 1-5", "timeout": "5m"})
 	got := keys(s)
 	if got["routines.standup.schedule"] != "15 9 * * 1-5" || got["routines.standup.staleness"] != "1h" || got["routines.standup.timeout"] != "5m" {
 		t.Fatalf("scheduled, defaults from the file: %v", got)

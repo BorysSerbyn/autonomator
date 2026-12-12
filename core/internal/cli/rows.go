@@ -169,7 +169,7 @@ func writeTable(w io.Writer, rows [][]string) error {
 	return tw.Flush()
 }
 
-func kindCell(kind string) string { return cmp.Or(kind, string(engine.KindLLM)) }
+func kindCell(kind string) string { return cmp.Or(kind, "llm") }
 
 func lastRunCell(l *runstatus.Run) string {
 	if l == nil {

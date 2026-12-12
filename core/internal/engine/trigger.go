@@ -160,7 +160,7 @@ func (t *onEvents) Name() string                 { return t.h.Name }
 func (t *onEvents) Path() string                 { return t.h.Path }
 func (t *onEvents) Description() string          { return t.h.Description }
 func (t *onEvents) Source() string               { return t.h.Source }
-func (t *onEvents) Settings() []settings.Setting { return t.h.Settings() }
+func (t *onEvents) Settings() []settings.Setting { return t.h.Settings(hookStore.Key(t.h.Name, "")) }
 func (t *onEvents) Store() *Store                { return hookStore }
 func (t *onEvents) rateLimited() bool            { return true }
 func (t *onEvents) stream() eventStream          { return Stream{t.h.On.Stream} }
@@ -205,8 +205,8 @@ func (t *onEvents) recall(a *App, hook string, g runstatus.Gap) (occurrence.Actu
 
 func (t *onEvents) problems(a *App) (stopping, failing []problem.Problem) {
 	if err := a.CheckOn(t.h.On); err != nil {
-		w, _ := a.FindStream(t.h.On.Stream)
-		return []problem.Problem{{What: fmt.Sprintf("it listens for %s, which its stream %s doesn't print (it declares %s)", t.h.On.Type, t.h.On.Stream, declaredText(w)),
+		found, _ := a.FindStream(t.h.On.Stream)
+		return []problem.Problem{{What: fmt.Sprintf("it listens for %s, which its stream %s doesn't print (it declares %s)", t.h.On.Type, t.h.On.Stream, declaredText(found)),
 			Fix: "edit on.type in its file to one of them and `" + product.Command + " hooks update " + t.h.Name + " --from <file>`"}}, nil
 	}
 	return t.stream().problems(a)
@@ -243,8 +243,8 @@ func (t *onEvents) sample(a *App, name string, ev occurrence.Observed) (occurren
 	if ev.Stream == "" {
 		ev.Stream = t.h.On.Stream
 	}
-	if w, err := a.FindStream(ev.Stream); err == nil && !w.Declares(ev.Type) {
-		return occurrence.Actual{}, fmt.Errorf("the stream %s doesn't print %s events: it declares %s", w.Name, ev.Type, declaredText(w))
+	if found, err := a.FindStream(ev.Stream); err == nil && !found.Declares(ev.Type) {
+		return occurrence.Actual{}, fmt.Errorf("the stream %s doesn't print %s events: it declares %s", found.Name, ev.Type, declaredText(found))
 	}
 	return occurrence.Of(name, occurrence.Manual, ev), nil
 }

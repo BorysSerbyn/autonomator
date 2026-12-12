@@ -29,7 +29,7 @@ func TestTurningAHookOnTrustsItsStream(t *testing.T) {
 	}
 	review := cliJSON[engine.HookView](t, cfg, "hooks", "trust", "turnon-meet", "--check")
 	if w := review.Stream; w == nil || w.Trusted || w.Program == nil || w.Program.Checksum == "" ||
-		!slices.Equal(review.SignIns, []engine.SignInView{{Name: "turnon-cal", Kind: "stream", Fix: "autono auth login turnon-cal"}}) {
+		!slices.Equal(review.SignIns, []engine.SignInView{{Name: "turnon-cal", Fix: "autono auth login turnon-cal"}}) {
 		t.Fatalf("the review lacks what its stream runs: %+v", review)
 	}
 	if on := cliJSON[engine.HookView](t, cfg, "hooks", "trust", "turnon-meet", "--yes", "--resume"); !on.Resumed || !on.Stream.Trusted {

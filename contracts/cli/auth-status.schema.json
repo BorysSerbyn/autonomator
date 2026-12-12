@@ -7,9 +7,6 @@
         "server": {
           "type": "string"
         },
-        "kind": {
-          "type": "string"
-        },
         "signedIn": {
           "type": "boolean"
         },
@@ -26,7 +23,6 @@
       "type": "object",
       "required": [
         "server",
-        "kind",
         "signedIn"
       ],
       "description": "AuthStatus is one row of `auth status --json`."

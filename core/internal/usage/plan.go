@@ -132,7 +132,7 @@ func RecordLimitHit(path, window string, resetsAt, now time.Time) error {
 }
 
 func AssessPlan(p *Plan, limitPercent float64, now time.Time) Report {
-	r := Report{Kind: KindPlan, LimitPercent: limitPercent, FetchedAt: p.FetchedAt, ReadError: p.TryError, RecordedAt: p.RecordedAt}
+	r := Report{Kind: KindPlan, Fix: "wait for the plan's usage to reset, or raise llm.usage-limit", LimitPercent: limitPercent, FetchedAt: p.FetchedAt, ReadError: p.TryError, RecordedAt: p.RecordedAt}
 	for _, w := range []struct {
 		name, length, words string
 		known               *PlanWindow

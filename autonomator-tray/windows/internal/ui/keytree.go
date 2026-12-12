@@ -8,7 +8,7 @@ import (
 
 type entry struct {
 	label   string
-	setting contract.State
+	setting contract.SettingState
 }
 
 type group struct {
@@ -17,7 +17,7 @@ type group struct {
 	groups   []*group
 }
 
-func keyTree(settings []contract.State) []*group {
+func keyTree(settings []contract.SettingState) []*group {
 	var tree []*group
 	find := func(list []*group, name string) *group {
 		for _, g := range list {

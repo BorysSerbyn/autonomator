@@ -8,7 +8,7 @@ struct TurnOnReview: View {
     let retry: () -> Void
     var signingIn: String?
     var signInError: String?
-    let signIn: (_ name: String, _ kind: String) -> Void
+    let signIn: (_ name: String) -> Void
     var granter: PermissionGranter?
     @State private var detailsOpen = false
 
@@ -49,7 +49,7 @@ struct TurnOnReview: View {
                             ProgressView().controlSize(.small)
                             Text("In your browser…").font(.subheadline).foregroundStyle(.secondary)
                         } else {
-                            Button("Sign In…") { signIn(name, need.kind.rawValue) }
+                            Button("Sign In…") { signIn(name) }
                                 .disabled(signingIn != nil)
                                 .help("Enter what it needs on a page in your browser; it's stored in the Keychain")
                         }
@@ -151,7 +151,7 @@ struct TurnOnSheet: View {
                     summary: summary, review: turnOn.review, loadError: turnOn.loadError,
                     retry: { Task { await turnOn.load() } }, signingIn: turnOn.signingIn,
                     signInError: turnOn.signInError,
-                    signIn: { name, kind in Task { await turnOn.signIn(name, kind: kind) } },
+                    signIn: { name in Task { await turnOn.signIn(name) } },
                     granter: turnOn.granter
                 )
                 .frame(maxWidth: .infinity, alignment: .leading)

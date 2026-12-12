@@ -36,6 +36,9 @@ var migrations = []migration{
 	hookStreams,
 	runningScripts,
 	moveSecrets,
+	trustInstallations,
+	originKeys,
+	installKinds,
 }
 
 func Migrate(configPath string, s secrets.Store) error { return LayoutOf(configPath).migrate(s) }
@@ -82,14 +85,14 @@ func (a *App) keepingUnedited(change func() error) error {
 	}
 	unedited := map[string]installs.Record{}
 	for name, rec := range f.Installs {
-		if h, err := a.installedHash(rec.Kind, name); err == nil && h == rec.Installed {
+		if h, err := a.installedHash(name); err == nil && h == rec.Installed {
 			unedited[name] = rec
 		}
 	}
 	changed := change()
 	return errors.Join(changed, a.installStore().Change(func(f *installs.File) error {
 		for name, rec := range unedited {
-			if h, err := a.installedHash(rec.Kind, name); err == nil {
+			if h, err := a.installedHash(name); err == nil {
 				rec.Installed = h
 				f.Installs[name] = rec
 			}
@@ -99,6 +102,9 @@ func (a *App) keepingUnedited(change func() error) error {
 }
 
 func (a *App) rewrite(s *Store, name, path string, to []byte, asItWas func(trust.Approval) trust.Approval) error {
+	if err := trustInstallations(a, nil); err != nil {
+		return err
+	}
 	return a.keepingUnedited(func() error {
 		if err := atomicfile.Write(path, to); err != nil {
 			return err

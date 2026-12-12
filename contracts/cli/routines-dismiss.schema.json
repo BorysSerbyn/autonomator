@@ -13,14 +13,14 @@
           "format": "date-time",
           "description": "At is when it was due: its time, or the event's."
         },
-        "trigger": {
+        "origin": {
           "type": "string",
           "enum": [
             "schedule",
             "backfill",
             "event"
           ],
-          "description": "Trigger is where it comes from: schedule, backfill, or (a hook's)\nevent."
+          "description": "Origin is where it comes from: schedule, backfill, or (a hook's)\nevent."
         },
         "outcome": {
           "type": "string",
@@ -46,7 +46,7 @@
       "required": [
         "occurrence",
         "at",
-        "trigger"
+        "origin"
       ],
       "description": "Gap is an occurrence of a routine or a hook whose runs stand alone that no run succeeded at and I didn't dismiss."
     }

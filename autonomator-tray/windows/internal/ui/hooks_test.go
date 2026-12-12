@@ -88,7 +88,7 @@ func TestAProgramHooksWindow(t *testing.T) {
 	}
 	release(h.pending)
 	test.Tap(button(t, h.Content(), "Delete…"))
-	f.mustHaveRun(t, "auth login open-meet --browser --kind hook", "hooks pause open-meet --json", "hooks delete open-meet --json")
+	f.mustHaveRun(t, "auth login open-meet --browser", "hooks pause open-meet --json", "hooks delete open-meet --json")
 	if f.count("hooks trust open-meet --check --json") != 0 {
 		t.Error("checked trust where Turn On isn't offered")
 	}
@@ -160,7 +160,7 @@ func TestTurningOnAHookAndItsStream(t *testing.T) {
 		"It can be turned on now; it works once signed in.", "Its stream, cal, is trusted with it",
 		"Its app, zoom, is trusted with it: its scripts check whether it's running, start it and stop it.")
 	test.Tap(button(t, c, "Sign In…"))
-	f.mustHaveRun(t, "auth login cal --browser --kind stream")
+	f.mustHaveRun(t, "auth login cal --browser")
 	if f.count("hooks trust brief --check --json") != 2 {
 		t.Error("the review wasn't read again after signing in")
 	}
@@ -241,7 +241,7 @@ func TestAStreamsWindow(t *testing.T) {
 	test.Tap(button(t, w.Content(), "Turn On"))
 	release(w.pending)
 	test.Tap(button(t, w.Content(), "Delete…"))
-	f.mustHaveRun(t, "auth login inbox --browser --kind stream", "streams trust inbox --yes --json",
+	f.mustHaveRun(t, "auth login inbox --browser", "streams trust inbox --yes --json",
 		"streams delete inbox --json")
 	want := "hook triage,asked: Its copy, settings, trust, secrets and state are deleted. The hooks listening to it stay, and hear nothing.,deleted"
 	if got := strings.Join(events, ","); got != want {

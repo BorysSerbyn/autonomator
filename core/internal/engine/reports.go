@@ -49,9 +49,12 @@ type LogOptions struct {
 
 const issueURLMax = 7500
 
-type reported struct{ group, name string }
+type reported struct {
+	group *Group
+	name  string
+}
 
-func (s reported) hook() bool { return hookGroup(s.group) }
+func (s reported) hook() bool { return s.group.Hooks() }
 
 func (s reported) noun() string {
 	if s.hook() {
@@ -60,7 +63,7 @@ func (s reported) noun() string {
 	return "routine"
 }
 
-func (a *App) LogsPath(group, name, out string, now time.Time) (string, error) {
+func (a *App) LogsPath(group *Group, name, out string, now time.Time) (string, error) {
 	if out != "" {
 		return out, nil
 	}
@@ -70,13 +73,13 @@ func (a *App) LogsPath(group, name, out string, now time.Time) (string, error) {
 	}
 	pruneReports(dir, now)
 	prefix := ""
-	if hookGroup(group) {
+	if group.Hooks() {
 		prefix = "hook-"
 	}
 	return filepath.Join(dir, prefix+strings.ReplaceAll(name, ":", "-")+"-logs-"+now.Format("2006-01-02T150405")+".zip"), nil
 }
 
-func (a *App) BugReport(group, name string, o LogOptions, title, description string, includeLogs bool, now time.Time) (*ReportOutput, error) {
+func (a *App) BugReport(group *Group, name string, o LogOptions, title, description string, includeLogs bool, now time.Time) (*ReportOutput, error) {
 	s := reported{group, name}
 	repo := product.BugReports
 	if repo == "" {
@@ -194,17 +197,11 @@ func (a *App) collect(s reported, o LogOptions, now time.Time) (*collected, erro
 		c.problem = findErr.Error()
 	} else {
 		c.source, c.sourceName = x.Source(), filepath.Base(x.Path())
-		c.kind = "LLM " + s.noun()
-		if x.Kind() == KindProgram {
-			c.kind = "program"
-			if s.hook() {
-				c.kind = "program hook"
+		c.kind = x.action.called(s.noun())
+		if cfg, err := a.RunConfig(x); err == nil && cfg.UsesModel {
+			if b, err := a.Backend(); err == nil {
+				c.backend = b.Name()
 			}
-		}
-	}
-	if c.kind != "program" && c.kind != "program hook" {
-		if b, err := a.Backend(); err == nil {
-			c.backend = b.Name()
 		}
 	}
 	for _, r := range c.runs {
@@ -217,7 +214,7 @@ func (a *App) collect(s reported, o LogOptions, now time.Time) (*collected, erro
 	return c, nil
 }
 
-func (a *App) ExportLogs(group, name string, o LogOptions, out string, now time.Time) (*LogsOutput, error) {
+func (a *App) ExportLogs(group *Group, name string, o LogOptions, out string, now time.Time) (*LogsOutput, error) {
 	c, err := a.collect(reported{group, name}, o, now)
 	if err != nil {
 		return nil, err

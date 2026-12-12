@@ -237,26 +237,19 @@ func newPluginsCheckCmd() *cobra.Command {
 				names = args
 			} else {
 				for _, p := range a.Plugins.List {
-					if p.InProcess != nil {
-						names = append(names, p.Name)
-					}
-				}
-				for n := range a.Config.MCPServers {
-					names = append(names, n)
+					names = append(names, p.Name)
 				}
 				sort.Strings(names)
 			}
 			var rows []PluginCheck
 			for _, name := range names {
 				p, found := a.Plugins.Find(name)
-				inProcess := found && p.InProcess != nil
-				spec, configured := a.Config.MCPServers[name]
 				row := PluginCheck{Plugin: name}
 				switch {
-				case !configured && !inProcess:
+				case !found:
 					row.Problem = "no such plugin"
 				default:
-					row.Trial, err = a.Plugins.Try(cmd.Context(), name, nil, configured && a.Plugins.Managed(spec))
+					row.Trial, err = a.Plugins.Try(cmd.Context(), name, nil, p.External != nil && a.Plugins.Managed(*p.External))
 					switch {
 					case err != nil:
 						row.Problem = err.Error()

@@ -119,11 +119,11 @@ func newRoutinesCreateCmd() *cobra.Command {
 			"  " + product.Command + " routines create backup --from ./backup/program.yaml",
 		Args: cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			k, err := createdKind(src, kind)
+			program, err := createsProgram(src, kind)
 			if err != nil {
 				return err
 			}
-			if k == engine.KindProgram {
+			if program {
 				return addProgram(cmd, a, args[0], src, false)
 			}
 			if p := a.NoModel(); p != nil {
@@ -152,28 +152,25 @@ func newRoutinesCreateCmd() *cobra.Command {
 	return cmd
 }
 
-func createdKind(src sourceFlags, kind string) (engine.Kind, error) {
-	var is engine.Kind
+func createsProgram(src sourceFlags, kind string) (bool, error) {
+	is := ""
 	switch ext := strings.ToLower(filepath.Ext(src.from)); {
 	case src.from == "" || src.from == "-" || ext == routines.Ext:
-		is = engine.KindLLM
+		is = "llm"
 	case ext == ".yaml" || ext == ".yml":
-		is = engine.KindProgram
+		is = "program"
 	}
-	if kind == "" {
-		if is == "" {
-			return "", fmt.Errorf("can't tell what %s is: give a .prompt file, a program's %s, or --kind llm|program", src.from, programs.DescriptionFile)
-		}
-		return is, nil
+	switch _, known := kindWords[kind]; {
+	case kind == "" && is == "":
+		return false, fmt.Errorf("can't tell what %s is: give a .prompt file, a program's %s, or --kind llm|program", src.from, programs.DescriptionFile)
+	case kind == "":
+		return is == "program", nil
+	case !known:
+		return false, fmt.Errorf("unknown kind %q: llm or program", kind)
+	case is != "" && kind != is:
+		return false, fmt.Errorf("--kind %s, but %s is %s", kind, cmp.Or(src.from, "the source"), map[string]string{"llm": "an LLM prompt", "program": "a program's description file"}[is])
 	}
-	k, err := engine.ParseKind(kind)
-	if err != nil {
-		return "", err
-	}
-	if is != "" && k != is {
-		return "", fmt.Errorf("--kind %s, but %s is %s", k, cmp.Or(src.from, "the source"), map[engine.Kind]string{engine.KindLLM: "an LLM prompt", engine.KindProgram: "a program's description file"}[is])
-	}
-	return k, nil
+	return kind == "program", nil
 }
 
 func warn(cmd *cobra.Command, warning string) {
@@ -229,11 +226,11 @@ func newRoutinesDeleteCmd() *cobra.Command {
 			"copy is deleted with its settings, trust and secrets; its run history and data folder are kept.",
 		Args: cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			d, err := a.Delete(engine.GroupRoutines, args[0])
+			d, err := a.Delete(engine.Routines, args[0])
 			if err != nil {
 				return err
 			}
-			return emit(cmd, RoutineChange{Routine: args[0], Kind: d.Store.Kind.Written(), Path: d.Path}, d.Text)
+			return emit(cmd, RoutineChange{Routine: args[0], Path: d.Path}, d.Text)
 		}),
 	}
 	jsonFlag(cmd.Flags(), RoutineChange{})
@@ -256,7 +253,7 @@ func newRoutinesCheckCmd() *cobra.Command {
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			var rows []RoutineCheck
 			add := func(x *engine.Hook) {
-				row := RoutineCheck{Routine: x.Name(), Kind: x.Kind().Written()}
+				row := RoutineCheck{Routine: x.Name(), Kind: x.Kind()}
 				rd := a.Assess(x)
 				rd.Check(cmd.Context(), a, x)
 				if rd.ConfigErr != nil || len(rd.Problems) > 0 {
@@ -276,19 +273,23 @@ func newRoutinesCheckCmd() *cobra.Command {
 					add(x)
 				}
 			} else {
-				kinds, err := listedKinds(kind)
+				listed, err := listedKind(kind)
 				if err != nil {
 					return err
 				}
-				all, broken, err := a.All(kinds...)
+				all, broken, err := a.All()
 				if err != nil {
 					return err
 				}
 				for _, b := range broken {
-					rows = append(rows, RoutineCheck{Routine: b.Path, Kind: b.Kind.Written(), Problem: b.Err.Error()})
+					if kind == "" {
+						rows = append(rows, RoutineCheck{Routine: b.Path, Problem: b.Err.Error()})
+					}
 				}
 				for _, x := range all {
-					add(x)
+					if listed(x.Kind()) {
+						add(x)
+					}
 				}
 			}
 			return reportChecks(cmd, rows, "routines", func(r RoutineCheck) (bool, string) {

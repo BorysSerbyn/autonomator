@@ -49,18 +49,10 @@ type Routine struct {
 	Plugins          map[string]any
 	Outcome          llm.Contract
 	Source           string
-	Hook             bool
 	HookKeys         map[string]any
 }
 
 var HookOnlyKeys = []string{"on", "batch"}
-
-func (r Routine) Key(field string) string {
-	if r.Hook {
-		return "hooks." + r.Name + "." + field
-	}
-	return "routines." + r.Name + "." + field
-}
 
 type Field struct {
 	Name        string
@@ -108,9 +100,9 @@ type paramInput struct {
 	Enum        []string `json:"enum,omitempty"`
 }
 
-func (p Param) Setting(routine string) settings.Setting {
+func (p Param) Setting(prefix string) settings.Setting {
 	return settings.Setting{
-		Key: "routines." + routine + ".params." + p.Name, Type: settings.Type(p.Type),
+		Key: prefix + "params." + p.Name, Type: settings.Type(p.Type),
 		Default: p.Default, Description: p.Description, Enum: p.Enum,
 	}
 }
@@ -132,13 +124,10 @@ func (r Routine) Supports(backend string) bool {
 	return backend != llm.NoBackend && (len(r.Backends) == 0 || slices.Contains(r.Backends, backend))
 }
 
-func (r Routine) Settings() []settings.Setting {
-	if r.Hook {
-		return settings.HookSettings(r.Name, r.File, true)
-	}
-	out := settings.RoutineSettings(r.Name, r.File)
+func (r Routine) Settings(prefix string) []settings.Setting {
+	out := settings.RoutineSettings(prefix, r.File)
 	for _, p := range r.Params {
-		out = append(out, p.Setting(r.Name))
+		out = append(out, p.Setting(prefix))
 	}
 	return out
 }
@@ -394,7 +383,7 @@ func parseSource(path, name string, raw []byte, hook bool) (Routine, error) {
 		Source: string(raw), Outcome: contract,
 	}
 	if hook {
-		r.Hook, r.HookKeys = true, hookKeys
+		r.HookKeys = hookKeys
 	}
 	if len(plugins) > 0 {
 		r.Plugins = plugins
@@ -427,7 +416,11 @@ func parseSource(path, name string, raw []byte, hook bool) (Routine, error) {
 	if _, ok := file["staleness"]; ok && !r.Scheduled() && !hook {
 		return Routine{}, fmt.Errorf("%s.staleness needs %s.schedule", Namespace, Namespace)
 	}
-	for _, def := range r.Settings() {
+	defs := r.Settings("")
+	if hook {
+		defs = settings.HookSettings("", r.File, true)
+	}
+	for _, def := range defs {
 		if def.Default == nil {
 			continue
 		}
@@ -497,7 +490,7 @@ func CheckParams(params []Param) ([]Param, error) {
 	for i, p := range params {
 		params[i].Required = p.Default == nil
 		if p.Default != nil {
-			params[i].DefaultText = p.Setting("x").Text(p.Default)
+			params[i].DefaultText = p.Setting("").Text(p.Default)
 		}
 	}
 	return params, nil
@@ -515,7 +508,7 @@ func checkParams(params []Param) error {
 			return fmt.Errorf("%s.parameters: %q declared twice", Namespace, p.Name)
 		}
 		seen[p.Name] = true
-		def := p.Setting("x")
+		def := p.Setting("")
 		if !def.Type.Valid() {
 			return fmt.Errorf("%s.parameters: %q: unknown type %q", Namespace, p.Name, p.Type)
 		}

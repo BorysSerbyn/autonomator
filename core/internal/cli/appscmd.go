@@ -162,7 +162,7 @@ func newAppsDeleteCmd() *cobra.Command {
 		Short: "Delete an app: its copy and trust",
 		Args:  cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			d, err := a.Delete(engine.GroupApps, args[0])
+			d, err := a.Delete(engine.Apps, args[0])
 			if err != nil {
 				return err
 			}

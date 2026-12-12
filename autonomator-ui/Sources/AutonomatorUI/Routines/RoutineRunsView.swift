@@ -67,7 +67,7 @@ struct RunRow: View {
                 HStack(spacing: 6) {
                     Text(Formats.when(run.startedAt)).font(.body.weight(.medium))
                     OutcomeTag(outcome: run.outcome)
-                    Tag(text: run.trigger)
+                    Tag(text: run.origin)
                     if run.dismissed == true {
                         Tag(text: "dismissed").help("Its occurrence was dismissed: it no longer counts as missed")
                     }
@@ -139,7 +139,7 @@ struct RunDetail: View {
         }
     }
 
-    @ViewBuilder private func resultView(_ result: Components.Schemas.Result) -> some View {
+    @ViewBuilder private func resultView(_ result: Components.Schemas.AgentResult) -> some View {
         if result.dryRun || result.outcome != nil {
             HStack(spacing: 6) {
                 if let outcome = result.outcome { Tag(text: outcome) }
@@ -182,7 +182,7 @@ struct RunDetail: View {
         }
     }
 
-    private func tokens(_ result: Components.Schemas.Result) -> String {
+    private func tokens(_ result: Components.Schemas.AgentResult) -> String {
         let n = { (value: Int) in value.formatted() }
         return "\(n(result.inputTokens)) in · \(n(result.outputTokens)) out · \(n(result.cachedTokens)) cached"
             + " · \(result.backend)"
@@ -196,7 +196,7 @@ struct RunDetail: View {
 }
 
 struct ProgramRunView: View {
-    let run: Components.Schemas.Execution
+    let run: Components.Schemas.ProgramExecution
     let finishedAt: Date?
 
     private static let scrollingLines = 24
@@ -248,7 +248,7 @@ struct ProgramRunView: View {
 }
 
 struct ToolCallsView: View {
-    let calls: [Components.Schemas.Call]
+    let calls: [Components.Schemas.ToolCall]
     @State private var open = false
 
     var body: some View {
@@ -292,7 +292,7 @@ struct ToolCallsView: View {
 
 struct CallRow: View {
     let number: Int
-    let call: Components.Schemas.Call
+    let call: Components.Schemas.ToolCall
     @State private var open: Bool?
 
     private var isOpen: Bool { open ?? call.write }
@@ -363,7 +363,7 @@ struct CallResultView: View {
 }
 
 struct WriteView: View {
-    let write: Components.Schemas.Write
+    let write: Components.Schemas.ToolWrite
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {

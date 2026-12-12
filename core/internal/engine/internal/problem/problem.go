@@ -12,10 +12,9 @@ type Named interface{ Named() string }
 type Thing interface{ Name() string }
 
 type Problem struct {
-	What, Fix        string
-	Permission, Open string
-	About            Thing
-	By               []Named
+	What, Fix string
+	About     Thing
+	By        []Named
 }
 
 func (p Problem) Text() string {

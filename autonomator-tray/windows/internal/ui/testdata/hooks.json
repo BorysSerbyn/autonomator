@@ -4,4 +4,4 @@
  {"name": "open-meet", "actions": ["stop", "fire", "fire-dry-run", "pause", "logs", "report", "sign-in", "edit", "delete"], "kind": "program", "path": "/home/me/.config/acme/hooks/open-meet/hook.yaml", "description": "Opens Meet",
   "on": {"stream": "cal"}, "enabled": true, "staleness": "2m", "timeout": "20m", "rate": 20, "trusted": true,
   "program": {"executable": "/home/me/.config/acme/hooks/open-meet/act", "checksum": "666611730ed583c4", "args": [], "writes": false, "secrets": []},
-  "lastRun": {"id": "open-meet/2026-11-21T093000", "trigger": "event", "startedAt": "2026-11-21T09:30:00Z", "outcome": "success"}, "servers": [], "tools": [], "builtinTools": [], "effort": "", "session": ""}]
+  "lastRun": {"id": "open-meet/2026-11-21T093000", "origin": "event", "startedAt": "2026-11-21T09:30:00Z", "outcome": "success"}, "servers": [], "tools": [], "builtinTools": [], "effort": "", "session": ""}]

@@ -3,7 +3,7 @@
  "scheduleText": "At 17:00, Monday through Friday", "builtinTools": [], "trusted": true, "health": "attention",
  "summary": "3 runs to catch up, the oldest Wed 18 Nov 17:00", "eachRun": "stands-alone", "catchUpWindow": "14d", "gaps": 3,
  "gapList": [
-  {"occurrence": "2026-11-18T17:00:00Z", "at": "2026-11-18T17:00:00Z", "outcome": "missed", "reason": "the computer was asleep", "run": "timesheet/2026-11-18T170000", "trigger": "schedule"},
-  {"occurrence": "2026-11-19T17:00:00Z", "at": "2026-11-19T17:00:00Z", "outcome": "failed", "reason": "chrono: 502 Bad Gateway", "run": "timesheet/2026-11-19T170001", "trigger": "schedule"},
-  {"occurrence": "2026-11-20T17:00:00Z", "at": "2026-11-20T17:00:00Z", "outcome": "needs-reauth", "reason": "chrono needs a sign-in", "run": "timesheet/2026-11-20T170001", "trigger": "schedule"}],
- "lastRun": {"id": "timesheet/2026-11-21T092001", "trigger": "schedule", "startedAt": "2026-11-21T09:20:01Z", "outcome": "success"}, "source": "---\n---\n", "timeout": "", "effort": "", "session": ""}
+  {"occurrence": "2026-11-18T17:00:00Z", "at": "2026-11-18T17:00:00Z", "outcome": "missed", "reason": "the computer was asleep", "run": "timesheet/2026-11-18T170000", "origin": "schedule"},
+  {"occurrence": "2026-11-19T17:00:00Z", "at": "2026-11-19T17:00:00Z", "outcome": "failed", "reason": "chrono: 502 Bad Gateway", "run": "timesheet/2026-11-19T170001", "origin": "schedule"},
+  {"occurrence": "2026-11-20T17:00:00Z", "at": "2026-11-20T17:00:00Z", "outcome": "needs-reauth", "reason": "chrono needs a sign-in", "run": "timesheet/2026-11-20T170001", "origin": "schedule"}],
+ "lastRun": {"id": "timesheet/2026-11-21T092001", "origin": "schedule", "startedAt": "2026-11-21T09:20:01Z", "outcome": "success"}, "source": "---\n---\n", "timeout": "", "effort": "", "session": ""}

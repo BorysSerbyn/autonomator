@@ -7,8 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 )
 
 const programHook = "description: Opens Meet\nexecutable: ./act\nwrites: false\non: {stream: calendar, type: meeting.started}\nstaleness: 2m\nrate: 5\n"
@@ -20,11 +18,11 @@ func TestParse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h.Program == nil || h.Prompt != nil || h.On.Stream != "calendar" || h.On.Type != "meeting.started" || h.Program.Kind != programs.KindHook {
+	if h.Program == nil || h.Prompt != nil || h.On.Stream != "calendar" || h.On.Type != "meeting.started" {
 		t.Fatalf("%+v", h)
 	}
 	keys := map[string]any{}
-	for _, s := range h.Settings() {
+	for _, s := range h.Settings("hooks.open-meet.") {
 		keys[s.Key] = s.Default
 	}
 	if keys["hooks.open-meet.staleness"] != "2m" || keys["hooks.open-meet.rate"] != 5 || keys["hooks.open-meet.enabled"] != true {
@@ -38,11 +36,11 @@ func TestParse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h.Prompt == nil || !h.Prompt.Hook || !h.Batch || h.On.Stream != "inbox" {
+	if h.Prompt == nil || h.Prompt.HookKeys == nil || !h.Batch || h.On.Stream != "inbox" {
 		t.Fatalf("%+v", h)
 	}
 	keys = map[string]any{}
-	for _, s := range h.Settings() {
+	for _, s := range h.Settings("hooks.triage.") {
 		keys[s.Key] = s.Default
 	}
 	if keys["hooks.triage.rate"] != 10 || keys["hooks.triage.effort"] != "default" {

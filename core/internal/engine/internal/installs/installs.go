@@ -14,7 +14,6 @@ const SchemaVersion = 1
 
 type Record struct {
 	Template  string            `json:"template"`
-	Kind      string            `json:"kind"`
 	Version   string            `json:"version,omitempty"`
 	Hash      string            `json:"hash"`
 	Installed string            `json:"installed,omitempty"`

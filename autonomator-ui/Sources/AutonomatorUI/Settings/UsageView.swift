@@ -2,7 +2,7 @@ import AutonomatorUICore
 import SwiftUI
 
 struct UsageView: View {
-    let report: Components.Schemas.Report?
+    let report: Components.Schemas.UsageReport?
     let error: String?
 
     var body: some View {
@@ -46,7 +46,7 @@ struct UsageView: View {
         }
     }
 
-    @ViewBuilder private func plan(_ report: Components.Schemas.Report) -> some View {
+    @ViewBuilder private func plan(_ report: Components.Schemas.UsageReport) -> some View {
         let known =
             report.fetchedAt != nil || report.recordedAt != nil || report.windows.contains { $0.usedPercent != nil }
         if known {
@@ -85,12 +85,12 @@ struct UsageView: View {
     }
 }
 
-private func windowLabel(_ window: Components.Schemas.Window) -> String {
+private func windowLabel(_ window: Components.Schemas.UsageWindow) -> String {
     "\(window.name.prefix(1).uppercased())\(window.name.dropFirst()) (\(window.length))"
 }
 
 struct PlanUsageRow: View {
-    let window: Components.Schemas.Window
+    let window: Components.Schemas.UsageWindow
     let limit: Double?
 
     var body: some View {
@@ -110,7 +110,7 @@ struct PlanUsageRow: View {
 }
 
 struct BudgetUsageRow: View {
-    let window: Components.Schemas.Window
+    let window: Components.Schemas.UsageWindow
 
     private var spent: Double { window.spentUsd ?? 0 }
     private var budget: Double { window.budgetUsd ?? 0 }

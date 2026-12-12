@@ -191,7 +191,7 @@ func moveSecrets(a *App, s secrets.Store) error {
 	found, _, _ := streamStore.load(a.Layout)
 	for _, x := range found {
 		for _, sec := range x.secrets() {
-			moves[SecretKey(formerStream, x.Name(), sec.Name)] = SecretKey(streamStore.Noun, x.Name(), sec.Name)
+			moves[SecretKey(formerStream, x.Name(), sec.Name)] = SecretKey(streamStore.noun, x.Name(), sec.Name)
 		}
 	}
 	var errs []error

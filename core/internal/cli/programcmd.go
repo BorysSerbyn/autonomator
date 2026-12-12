@@ -20,7 +20,7 @@ func addProgram(cmd *cobra.Command, a *engine.App, name string, src sourceFlags,
 	if err != nil {
 		return err
 	}
-	out := RoutineChange{Routine: p.Name, Kind: engine.KindProgram.Written(), Path: p.Path}
+	out := RoutineChange{Routine: p.Name, Kind: "program", Path: p.Path}
 	if !replace {
 		off := false
 		out.Enabled = &off

@@ -43,26 +43,26 @@ type Permission struct{ id string }
 
 func (p Permission) Name() string { return p.id }
 
-func (p Permission) Unmet(a *App, off bool) *problem.Problem {
-	if off {
-		return cantBeOff("needs the " + p.id + " permission")
-	}
+func (p Permission) Unmet(a *App, _ bool) *problem.Problem {
 	n := p.View(a)
 	if !n.Blocks() {
 		return nil
 	}
-	return &problem.Problem{Permission: p.id, Open: n.SettingsURL, Fix: n.Fix,
+	return &problem.Problem{Fix: n.Fix,
 		What: fmt.Sprintf("needs the %s permission, which isn't allowed for %s", n.Label, product.Name)}
 }
 
-func (a *App) ServerPermissions(server string) []string {
-	if perms, ok := a.Config.Permissions[server]; ok {
-		return perms
+type grantable interface {
+	pane(a *App) (permission, open string)
+}
+
+func (p Permission) pane(a *App) (permission, open string) { return p.id, p.View(a).SettingsURL }
+
+func paneOf(a *App, p problem.Problem) (permission, open string) {
+	if g, ok := p.About.(grantable); ok {
+		return g.pane(a)
 	}
-	if p, ok := a.Plugins.Find(server); ok {
-		return permissions.Sorted(p.Permissions)
-	}
-	return nil
+	return "", ""
 }
 
 func (a *App) PermissionState() *permissions.State {

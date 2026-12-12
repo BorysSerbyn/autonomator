@@ -102,16 +102,16 @@ public struct CLI: Sendable {
         return output.ok ? nil : output.failure
     }
 
-    public func appSettings() -> Result<[Components.Schemas.State], Failure> {
-        call([Components.Schemas.State].self, ["settings", "list", "--scope", "app"])
+    public func appSettings() -> Result<[Components.Schemas.SettingState], Failure> {
+        call([Components.Schemas.SettingState].self, ["settings", "list", "--scope", "app"])
     }
 
-    public func setSetting(_ key: String, _ text: String) -> Result<Components.Schemas.State, Failure> {
-        call(Components.Schemas.State.self, ["settings", "set", key, text])
+    public func setSetting(_ key: String, _ text: String) -> Result<Components.Schemas.SettingState, Failure> {
+        call(Components.Schemas.SettingState.self, ["settings", "set", key, text])
     }
 
-    public func resetSetting(_ key: String) -> Result<Components.Schemas.State, Failure> {
-        call(Components.Schemas.State.self, ["settings", "reset", key])
+    public func resetSetting(_ key: String) -> Result<Components.Schemas.SettingState, Failure> {
+        call(Components.Schemas.SettingState.self, ["settings", "reset", key])
     }
 
     public func updateStatus() -> Result<Components.Schemas.UpdateStatus, Failure> {
@@ -162,16 +162,16 @@ public struct CLI: Sendable {
         call(HookView.self, ["routines", "show", name])
     }
 
-    public func runs(_ routine: String, limit: Int) -> Result<[Components.Schemas.Summary], Failure> {
+    public func runs(_ routine: String, limit: Int) -> Result<[Components.Schemas.RunSummary], Failure> {
         call(Components.Schemas.RunsPage.self, ["runs", routine, "--limit", String(limit)]).map(\.runs)
     }
 
-    public func run(_ id: String) -> Result<Components.Schemas.Entry, Failure> {
-        call(Components.Schemas.Entry.self, ["runs", "show", id])
+    public func run(_ id: String) -> Result<Components.Schemas.RunRecord, Failure> {
+        call(Components.Schemas.RunRecord.self, ["runs", "show", id])
     }
 
-    public func routineSettings(_ routine: String) -> Result<[Components.Schemas.State], Failure> {
-        call([Components.Schemas.State].self, ["settings", "list", "--routine", routine])
+    public func routineSettings(_ routine: String) -> Result<[Components.Schemas.SettingState], Failure> {
+        call([Components.Schemas.SettingState].self, ["settings", "list", "--routine", routine])
     }
 
     public func start(_ routine: String, dryRun: Bool) -> Result<Components.Schemas.StartOutput, Failure> {
@@ -218,9 +218,8 @@ public struct CLI: Sendable {
         return call(Components.Schemas.InstallOutput.self, ["templates", "install", id] + sets)
     }
 
-    public func signIn(_ server: String, kind: String? = nil) -> Failure? {
-        let kindArgs = kind.map { ["--kind", $0] } ?? []
-        return perform(["auth", "login", server, "--browser"] + kindArgs, timeout: .infinity)
+    public func signIn(_ server: String) -> Failure? {
+        perform(["auth", "login", server, "--browser"], timeout: .infinity)
     }
 
     public func installStatusLine() -> Result<Components.Schemas.StatusLineOutput, Failure> {
@@ -237,19 +236,19 @@ public struct CLI: Sendable {
         call(Components.Schemas.MCPConnectOutput.self, ["mcp", "connect"])
     }
 
-    public func usage() -> Result<Components.Schemas.Report, Failure> {
-        call(Components.Schemas.Report.self, ["usage"])
+    public func usage() -> Result<Components.Schemas.UsageReport, Failure> {
+        call(Components.Schemas.UsageReport.self, ["usage"])
     }
 
-    public func describeSchedule(_ cron: String) -> Result<Components.Schemas.Info, Failure> {
-        call(Components.Schemas.Info.self, ["schedule", "describe"], trailing: [cron])
+    public func describeSchedule(_ cron: String) -> Result<Components.Schemas.ScheduleInfo, Failure> {
+        call(Components.Schemas.ScheduleInfo.self, ["schedule", "describe"], trailing: [cron])
     }
 
-    public func buildSchedule(days: [Components.Schemas.Picker.daysPayloadPayload], at: String)
-        -> Result<Components.Schemas.Info, Failure>
+    public func buildSchedule(days: [Components.Schemas.SchedulePicker.daysPayloadPayload], at: String)
+        -> Result<Components.Schemas.ScheduleInfo, Failure>
     {
         let names = days.map(\.rawValue).joined(separator: ",")
-        return call(Components.Schemas.Info.self, ["schedule", "build", "--days", names, "--at", at])
+        return call(Components.Schemas.ScheduleInfo.self, ["schedule", "build", "--days", names, "--at", at])
     }
 
     public func memories(_ routine: String) -> Result<[Components.Schemas.Memory], Failure> {

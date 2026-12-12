@@ -1,6 +1,7 @@
 package plugins
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -34,80 +35,68 @@ type Run struct {
 }
 
 type Set struct {
-	Servers     map[string]pluginapi.ServerSpec
-	List        []pluginapi.Plugin
-	Accounts    map[string]string
-	Secrets     secrets.Store
-	Client      *mcp.Client
-	Serve       func(p pluginapi.Plugin, run Run) (*sdk.Server, error)
-	OpenApps    func(ctx context.Context, plugin string) error
-	Config, Dir string
+	List     []pluginapi.Plugin
+	builtin  []pluginapi.Plugin
+	accounts map[string]string
+	Secrets  secrets.Store
+	Client   *mcp.Client
+	Serve    func(p pluginapi.Plugin, run Run) (*sdk.Server, error)
+	OpenApps func(ctx context.Context, plugin string) error
+	Config   string
+	Dir      string
 }
 
-func New(cfg *config.Config, plugins []pluginapi.Plugin, store secrets.Store, path, dir, lockDir string) (*Set, error) {
-	for _, p := range plugins {
-		if _, clash := cfg.MCPServers[p.Name]; clash && p.InProcess != nil {
-			return nil, fmt.Errorf("config mcpServers.%s clashes with the in-process %s plugin; use another name", p.Name, p.Name)
+func New(cfg config.Config, builtin []pluginapi.Plugin, store secrets.Store, path, dir, lockDir string) (*Set, error) {
+	list, err := listOf(cfg, builtin)
+	return &Set{List: list, builtin: builtin, accounts: cfg.Accounts, Secrets: store, Config: path, Dir: dir,
+		Client: &mcp.Client{Name: product.Command, Version: product.Version, Tokens: tokens{store}, LockDir: lockDir}}, err
+}
+
+func listOf(cfg config.Config, builtin []pluginapi.Plugin) ([]pluginapi.Plugin, error) {
+	list := slices.Clone(builtin)
+	var errs []error
+	for _, name := range slices.Sorted(maps.Keys(cfg.MCPServers)) {
+		srv := cfg.MCPServers[name]
+		spec := srv.ServerSpec
+		i := slices.IndexFunc(list, func(p pluginapi.Plugin) bool { return p.Name == name })
+		switch {
+		case i < 0:
+			list = append(list, pluginapi.Plugin{Name: name, Description: spec.Description, Permissions: srv.Permissions, External: &spec})
+		case list[i].InProcess != nil:
+			errs = append(errs, fmt.Errorf("config mcpServers.%s clashes with the in-process %s plugin; use another name", name, name))
+		default:
+			list[i].External, list[i].Permissions = &spec, srv.Permissions
+			list[i].Description = cmp.Or(list[i].Description, spec.Description)
 		}
 	}
-	list, err := resolveAccounts(cfg, plugins)
-	if err != nil {
-		return nil, err
-	}
-	return &Set{Servers: cfg.MCPServers, List: list, Accounts: cfg.Accounts, Secrets: store, Config: path, Dir: dir,
-		Client: &mcp.Client{Name: product.Command, Version: product.Version, Tokens: tokens{store}, LockDir: lockDir}}, nil
-}
-
-func resolveAccounts(cfg *config.Config, plugins []pluginapi.Plugin) ([]pluginapi.Plugin, error) {
-	out := slices.Clone(plugins)
-	names := make([]string, 0, len(cfg.Accounts))
-	for name := range cfg.Accounts {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	var errs []error
-	for _, name := range names {
+	for _, name := range slices.Sorted(maps.Keys(cfg.Accounts)) {
 		of := cfg.Accounts[name]
 		bad := func(format string, args ...any) {
 			errs = append(errs, fmt.Errorf("config accounts.%s: "+format, append([]any{name}, args...)...))
 		}
-		if slices.ContainsFunc(plugins, func(p pluginapi.Plugin) bool { return p.Name == name }) {
-			bad("%s is a plugin's name; use another", name)
-			continue
-		}
-		if base, ok := cfg.Accounts[of]; ok {
-			bad("%s is an account itself (of %s); make it an account of %s", of, base, base)
-			continue
-		}
-		i := slices.IndexFunc(plugins, func(p pluginapi.Plugin) bool { return p.Name == of })
-		spec, server := cfg.MCPServers[of]
+		i := slices.IndexFunc(list, func(p pluginapi.Plugin) bool { return p.Name == of })
 		switch {
-		case i < 0 && !server:
+		case slices.ContainsFunc(builtin, func(p pluginapi.Plugin) bool { return p.Name == name }):
+			bad("%s is a plugin's name; use another", name)
+		case cfg.Accounts[of] != "":
+			bad("%s is an account itself (of %s); make it an account of %s", of, cfg.Accounts[of], cfg.Accounts[of])
+		case i < 0:
 			bad("no plugin %q", of)
-			continue
-		case i >= 0 && plugins[i].InProcess != nil:
-			p := plugins[i]
-			p.Name = name
-			out = append(out, p)
-			if _, own := cfg.Plugins[name]; !own {
+		default:
+			acct := list[i]
+			acct.Name = name
+			if acct.External != nil {
+				spec := config.AccountSpec(name, *acct.External)
+				acct.External = &spec
+			} else if _, own := cfg.Plugins[name]; !own {
 				if section, ok := cfg.Plugins[of]; ok {
 					cfg.Plugins[name] = section
 				}
 			}
-			continue
-		}
-		acct := config.AccountSpec(name, spec)
-		cfg.MCPServers[name] = acct
-		if perms, ok := cfg.Permissions[of]; ok {
-			cfg.Permissions[name] = slices.Clone(perms)
-		}
-		if i >= 0 {
-			p := plugins[i]
-			p.Name, p.External = name, &acct
-			out = append(out, p)
+			list = append(list, acct)
 		}
 	}
-	return out, errors.Join(errs...)
+	return list, errors.Join(errs...)
 }
 
 func (s *Set) Find(name string) (pluginapi.Plugin, bool) {
@@ -118,20 +107,19 @@ func (s *Set) Find(name string) (pluginapi.Plugin, bool) {
 	return s.List[i], true
 }
 
-func (s *Set) InProcess(name string) (pluginapi.Plugin, bool) {
+func (s *Set) server(name string) (pluginapi.ServerSpec, bool) {
 	p, ok := s.Find(name)
-	return p, ok && p.InProcess != nil
+	if !ok || p.External == nil {
+		return pluginapi.ServerSpec{}, false
+	}
+	return *p.External, true
 }
 
-func (s *Set) Known(name string) bool {
-	_, inProcess := s.InProcess(name)
-	_, server := s.Servers[name]
-	return inProcess || server
-}
+func (s *Set) AccountOf(name string) string { return s.accounts[name] }
 
 func (s *Set) AccountsOf(name string) []string {
 	var out []string
-	for acct, of := range s.Accounts {
+	for acct, of := range s.accounts {
 		if of == name {
 			out = append(out, acct)
 		}
@@ -140,47 +128,59 @@ func (s *Set) AccountsOf(name string) []string {
 	return out
 }
 
-func (s *Set) SignsIn(name string) bool {
-	if p, ok := s.InProcess(name); ok {
+func SignsIn(p pluginapi.Plugin) bool {
+	if p.External == nil {
 		return len(p.InProcess.Secrets) > 0
 	}
-	srv, ok := s.Servers[name]
-	return ok && config.SignsIn(srv)
+	return config.SignsIn(*p.External)
+}
+
+func TakesRoutineSettings(p pluginapi.Plugin) bool {
+	return p.InProcess != nil && p.InProcess.RoutineSection
+}
+
+func (s *Set) builtIn(name string) (pluginapi.Plugin, bool) {
+	i := slices.IndexFunc(s.builtin, func(p pluginapi.Plugin) bool { return p.Name == name })
+	if i < 0 {
+		return pluginapi.Plugin{}, false
+	}
+	return s.builtin[i], true
 }
 
 func (s *Set) AddAccount(name, of string) error {
 	if !config.ValidName(name) {
 		return fmt.Errorf("%q can't name an account: lowercase letters, digits and dashes", name)
 	}
-	if base, ok := s.Accounts[name]; ok {
+	if base, ok := s.accounts[name]; ok {
 		return fmt.Errorf("%s is already an account of %s", name, base)
 	}
-	if _, ok := s.Find(name); ok || s.Known(name) {
+	if _, ok := s.Find(name); ok {
 		return fmt.Errorf("%q is already a plugin; choose another name", name)
 	}
-	if base, ok := s.Accounts[of]; ok {
+	if base, ok := s.accounts[of]; ok {
 		return fmt.Errorf("%s is itself an account of %s: add an account of %s", of, base, base)
 	}
-	if !s.SignsIn(of) {
-		if !s.Known(of) {
-			return fmt.Errorf("no plugin %q", of)
-		}
+	p, ok := s.Find(of)
+	switch {
+	case !ok:
+		return fmt.Errorf("no plugin %q", of)
+	case !SignsIn(p):
 		return fmt.Errorf("%s has no credentials of its own: an account of it would be the same server again", of)
 	}
 	return config.SetAccount(s.Config, name, of)
 }
 
 func (s *Set) Add(ctx context.Context, name string, spec pluginapi.ServerSpec, perms []string, dir string, replace bool, trying func()) (server config.Server, trial Trial, err error) {
-	if of, ok := s.Accounts[name]; ok {
+	if of, ok := s.accounts[name]; ok {
 		return server, trial, fmt.Errorf("%q is an account of %s; choose another name", name, of)
 	}
 	if !config.ValidName(name) {
 		return server, trial, fmt.Errorf("%q can't name a plugin: lowercase letters, digits and dashes", name)
 	}
-	if _, ok := s.InProcess(name); ok {
+	if p, ok := s.Find(name); ok && p.External == nil {
 		return server, trial, fmt.Errorf("%q is a built-in plugin; choose another name", name)
 	}
-	prev, exists := s.Servers[name]
+	prev, exists := s.server(name)
 	if exists && !replace {
 		return server, trial, fmt.Errorf("%q already exists; use --replace to replace it", name)
 	}
@@ -220,7 +220,7 @@ func (s *Set) Add(ctx context.Context, name string, spec pluginapi.ServerSpec, p
 }
 
 func (s *Set) Remove(name string, forget func(name string, all bool) error) (accountOf string, preset *pluginapi.ServerSpec, err error) {
-	if of, ok := s.Accounts[name]; ok {
+	if of, ok := s.accounts[name]; ok {
 		if _, err := config.RemoveAccount(s.Config, name); err != nil {
 			return "", nil, err
 		}
@@ -229,14 +229,14 @@ func (s *Set) Remove(name string, forget func(name string, all bool) error) (acc
 		}
 		return of, nil, nil
 	}
-	p, bundled := s.Find(name)
-	if bundled && p.InProcess != nil {
+	p, bundled := s.builtIn(name)
+	if bundled && p.External == nil {
 		return "", nil, fmt.Errorf("%q is a built-in plugin; it can't be removed", name)
 	}
 	if accts := s.AccountsOf(name); len(accts) > 0 && !bundled {
 		return "", nil, fmt.Errorf("%s has accounts (%s): remove them first", name, strings.Join(accts, ", "))
 	}
-	spec := s.Servers[name]
+	spec, _ := s.server(name)
 	removed, err := config.RemoveServer(s.Config, name)
 	if err != nil {
 		return "", nil, err
@@ -287,7 +287,8 @@ func (s *Set) ConnectFor(ctx context.Context, name string, run Run) (*mcp.Sessio
 			return nil, fmt.Errorf("connect %s: %w", name, err)
 		}
 	}
-	if p, ok := s.InProcess(name); ok {
+	p, ok := s.Find(name)
+	if ok && p.External == nil {
 		srv, err := s.Serve(p, run)
 		if err != nil {
 			return nil, fmt.Errorf("start %s: %w", name, err)
@@ -302,7 +303,7 @@ func (s *Set) ConnectFor(ctx context.Context, name string, run Run) (*mcp.Sessio
 }
 
 func (s *Set) resolved(name string) (pluginapi.ServerSpec, error) {
-	spec, ok := s.Servers[name]
+	spec, ok := s.server(name)
 	if !ok {
 		return spec, fmt.Errorf("unknown plugin %q", name)
 	}
@@ -329,7 +330,7 @@ func (s *Set) resolved(name string) (pluginapi.ServerSpec, error) {
 }
 
 func (s *Set) Pair(ctx context.Context, name string) error {
-	spec, ok := s.Servers[name]
+	spec, ok := s.server(name)
 	if !ok || spec.URL != "" {
 		return fmt.Errorf("%s is not a local server", name)
 	}
@@ -350,7 +351,7 @@ func (s *Set) Pair(ctx context.Context, name string) error {
 }
 
 func (s *Set) Login(ctx context.Context, name string, signIn func(url string) (string, error)) error {
-	if _, ok := s.Servers[name]; !ok {
+	if _, ok := s.server(name); !ok {
 		return fmt.Errorf("unknown mcp server %q", name)
 	}
 	spec, err := s.resolved(name)
@@ -404,8 +405,8 @@ func (s *Set) Try(ctx context.Context, name string, spec *pluginapi.ServerSpec, 
 	conn := s
 	if spec != nil {
 		c := *s
-		c.Servers = maps.Clone(s.Servers)
-		c.Servers[name] = *spec
+		c.List = append(slices.DeleteFunc(slices.Clone(s.List), func(p pluginapi.Plugin) bool { return p.Name == name }),
+			pluginapi.Plugin{Name: name, External: spec})
 		conn = &c
 	}
 	ctx, cancel := context.WithTimeout(ctx, trialTimeout)

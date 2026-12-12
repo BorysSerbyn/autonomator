@@ -1,10 +1,10 @@
 import AutonomatorUICore
 import SwiftUI
 
-typealias RoutineStatus = Components.Schemas.RunStatusRoutine
-typealias RunSummary = Components.Schemas.Summary
-typealias RunEntry = Components.Schemas.Entry
-typealias ScheduleInfo = Components.Schemas.Info
+typealias RoutineStatus = Components.Schemas.RunStatusEntry
+typealias RunSummary = Components.Schemas.RunSummary
+typealias RunEntry = Components.Schemas.RunRecord
+typealias ScheduleInfo = Components.Schemas.ScheduleInfo
 typealias Memory = Components.Schemas.Memory
 typealias ProgramView = Components.Schemas.ProgramView
 

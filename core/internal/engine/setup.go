@@ -280,8 +280,8 @@ func (a *App) loadRoutines() ([]loadedRoutine, []SetupStep, error) {
 			if outcomeOf(p) == runstatus.OutcomeNeedsReauth {
 				continue
 			}
-			if p.Permission != "" && p.Open != "" {
-				fix(x.Name(), p.Text(), product.Command+" permissions request "+p.Permission)
+			if permission, open := paneOf(a, p); open != "" {
+				fix(x.Name(), p.Text(), product.Command+" permissions request "+permission)
 				continue
 			}
 			fix(x.Name(), p.Text())
@@ -295,12 +295,7 @@ func (a *App) signInSteps(users dependents) []SetupStep {
 	var steps []SetupStep
 	signIns := a.signInSet()
 	for _, s := range signIns.List {
-		who := users.of(SignIn{s.Name, ""}, false)
-		for _, name := range users.of(SignIn{s.Name, s.Kind}, false) {
-			if !slices.Contains(who, name) {
-				who = append(who, name)
-			}
-		}
+		who := users.of(SignIn{s.Name}, false)
 		if len(who) == 0 {
 			continue
 		}
@@ -388,22 +383,22 @@ func (a *App) appSteps(users dependents) ([]SetupStep, error) {
 			need = " It was running before its holds."
 			st.Title, st.Ask = "Reopen "+name, "Open "+name+" again?"+need
 		}
-		switch d, state, _ := a.appState(name); {
-		case state == appMissing && shippedApp(name) != nil && failures[name] == nil:
+		switch v := (ExternalApp{name}).View(a); {
+		case v.Path == "" && v.Problem == "" && failures[name] == nil:
 			st.Done, st.Status = true, "Installed when first needed; used by "+who
-		case state == appMissing:
-			st.Status, st.Ask, st.Commands = "Not installed; used by "+who, "Install "+name+"?"+need, []string{appInstallFix(name)}
-		case state == appBroken:
-			st.Status, st.Ask = "Doesn't load; used by "+who, ""
-		case state == appUntrusted:
+		case v.Untrusted != "":
 			st.Status, st.Ask, st.Commands = "Not trusted; used by "+who, "Review and trust "+name+"?"+need,
 				[]string{product.Command + " apps trust " + shellQuote(name) + " --yes"}
+		case v.Problem != "" && v.Fix != "":
+			st.Status, st.Ask, st.Commands = "Not installed; used by "+who, "Install "+name+"?"+need, []string{v.Fix}
+		case v.Problem != "":
+			st.Status, st.Ask = "Doesn't load; used by "+who, ""
 		case failures[name] != nil:
 			st.Commands = []string{product.Command + " apps open " + shellQuote(name)}
-		case a.appRunning(d):
+		case v.Running:
 			st.Done, st.Status = true, "Running; used by "+who
-		case len(a.heldBy(name)) > 0:
-			st.Done, st.Status = true, problem.Capitalize(heldText(name, a.heldBy(name)))+"; used by "+who
+		case len(v.HeldBy) > 0:
+			st.Done, st.Status = true, problem.Capitalize(heldText(name, v.HeldBy))+"; used by "+who
 		default:
 			st.Status, st.Commands = "Not running; used by "+who, []string{product.Command + " apps open " + shellQuote(name)}
 		}

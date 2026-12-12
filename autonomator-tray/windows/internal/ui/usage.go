@@ -14,7 +14,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
-func usageView(r *contract.Report, problem string, now time.Time) []fyne.CanvasObject {
+func usageView(r *contract.UsageReport, problem string, now time.Time) []fyne.CanvasObject {
 	limit := fyne.CanvasObject(container.NewHBox())
 	if r != nil && r.Kind == "plan" && r.LimitPercent > 0 {
 		l := secondary("Limit: " + number(r.LimitPercent) + "% of the plan")
@@ -51,7 +51,7 @@ func usageView(r *contract.Report, problem string, now time.Time) []fyne.CanvasO
 	return objects
 }
 
-func planUsage(r *contract.Report, now time.Time, inset func(fyne.CanvasObject) fyne.CanvasObject) []fyne.CanvasObject {
+func planUsage(r *contract.UsageReport, now time.Time, inset func(fyne.CanvasObject) fyne.CanvasObject) []fyne.CanvasObject {
 	known := r.FetchedAt != nil || r.RecordedAt != nil
 	for _, w := range r.Windows {
 		known = known || w.UsedPercent != nil
@@ -92,7 +92,7 @@ func planUsage(r *contract.Report, now time.Time, inset func(fyne.CanvasObject) 
 	return objects
 }
 
-func windowLabel(w contract.Window) string {
+func windowLabel(w contract.UsageWindow) string {
 	name := w.Name
 	if name != "" {
 		name = strings.ToUpper(name[:1]) + name[1:]
@@ -100,7 +100,7 @@ func windowLabel(w contract.Window) string {
 	return name + " (" + w.Length + ")"
 }
 
-func planRow(w contract.Window, limit float64, now time.Time) fyne.CanvasObject {
+func planRow(w contract.UsageWindow, limit float64, now time.Time) fyne.CanvasObject {
 	amount := widget.NewLabel("Not known")
 	amount.Importance = widget.LowImportance
 	var share *float64
@@ -125,7 +125,7 @@ func planRow(w contract.Window, limit float64, now time.Time) fyne.CanvasObject 
 	return usageRow(windowLabel(w), newUsageBar(share, tick, w.Over), amount, caption)
 }
 
-func budgetRow(w contract.Window) fyne.CanvasObject {
+func budgetRow(w contract.UsageWindow) fyne.CanvasObject {
 	spent, budget := 0.0, 0.0
 	if w.SpentUSD != nil {
 		spent = *w.SpentUSD

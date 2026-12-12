@@ -11,7 +11,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 )
 
 func useTemplates(t *testing.T, files map[string]string) string {
@@ -66,10 +65,9 @@ func TestTemplatesInstall(t *testing.T) {
 	mustCLI(t, cfg, "templates", "install", "personal/digest", "--set", "channel=C1")
 	mustCLI(t, cfg, "templates", "install", "personal/digest", "--as", "digest-team", "--set", "channel=C2")
 	a := ok(loadTest(cfg, nil))(t)
-	set, _ := routines.Load(a.Layout.Routines())
 	for name, channel := range map[string]string{"digest": "C1", "digest-team": "C2"} {
-		r, _ := set.Find(name)
-		if c, err := a.LLMConfig(r); err != nil || c.Params["channel"] != channel || c.Params["lookback"] != "72h" {
+		x, _ := a.Find(name)
+		if c, err := a.RunConfig(x); err != nil || c.LLM.Params["channel"] != channel || c.LLM.Params["lookback"] != "72h" {
 			t.Fatalf("%s: %+v %v", name, c, err)
 		}
 	}

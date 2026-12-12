@@ -71,8 +71,8 @@ func TestEmptyAndOldRecords(t *testing.T) {
 	dir := t.TempDir()
 	_ = os.MkdirAll(filepath.Join(dir, "standup"), 0o700)
 	old := map[string]string{
-		"2026-11-18T092000.json": `{"routine":"standup","trigger":"schedule","startedAt":"2026-11-18T09:20:00Z","finishedAt":"2026-11-18T09:21:00Z"}`,
-		"2026-11-17T092000.json": `{"routine":"standup","trigger":"schedule","startedAt":"2026-11-17T09:20:00Z","error":"boom"}`,
+		"2026-11-18T092000.json": `{"routine":"standup","origin":"schedule","startedAt":"2026-11-18T09:20:00Z","finishedAt":"2026-11-18T09:21:00Z"}`,
+		"2026-11-17T092000.json": `{"routine":"standup","origin":"schedule","startedAt":"2026-11-17T09:20:00Z","error":"boom"}`,
 	}
 	for name, body := range old {
 		_ = os.WriteFile(filepath.Join(dir, "standup", name), []byte(body), 0o600)
