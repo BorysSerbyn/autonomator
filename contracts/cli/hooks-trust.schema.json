@@ -145,7 +145,8 @@
       "description": "Changes since it was last trusted (empty for a first trust)."
     },
     "trusted": {
-      "type": "boolean"
+      "type": "boolean",
+      "description": "Trusted is whether it may run for real: it's trusted, and so is all it\ndepends on (Also is empty)."
     },
     "resumed": {
       "type": "boolean",

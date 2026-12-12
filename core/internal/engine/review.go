@@ -19,7 +19,7 @@ type TrustOutput struct {
 	Tools       []llm.CheckedTool        `json:"tools,omitempty" desc:"Tools are its allowlisted tools with the server offering each and\nwhether it's read-only (absent when its servers couldn't be reached)."`
 	ToolsError  string                   `json:"toolsError,omitempty" desc:"ToolsError says why its tools couldn't be checked (e.g. a server needs\na sign-in)."`
 	Changes     []string                 `json:"changes" desc:"Changes since it was last trusted (empty for a first trust)."`
-	Trusted     bool                     `json:"trusted"`
+	Trusted     bool                     `json:"trusted" desc:"Trusted is whether it may run for real: it's trusted, and so is all it\ndepends on (Also is empty)."`
 	Resumed     bool                     `json:"resumed,omitempty" desc:"Resumed is true when --resume turned its schedule on (it was paused),\nor turned a hook on."`
 	Hook        bool                     `json:"hook,omitempty" desc:"Hook is true for a hook: Kind is its action's, and Trigger is what it\nacts on, which trusting it covers too."`
 	Trigger     *trust.Trigger           `json:"trigger,omitempty"`
@@ -104,6 +104,7 @@ func (a *App) ReviewTrust(x *Hook) (*TrustReview, error) {
 	if !out.Trusted {
 		r.approvals[x.Name()] = approval
 	}
+	out.Trusted = out.Trusted && len(out.Also) == 0
 	t := a.TurnOn(x, c)
 	r.CanResume, r.TurnOn, r.done = t.Resumes, t.Ask, t.Done
 	return r, nil
@@ -133,10 +134,10 @@ func (a *App) ApplyTrust(x *Hook, r *TrustReview, resume bool) (string, error) {
 		return "", err
 	}
 	var done []string
-	if !out.Trusted {
-		out.Trusted = true
+	if _, self := r.approvals[name]; self {
 		done = append(done, "Trusted "+name)
 	}
+	out.Trusted = true
 	for _, also := range out.Also {
 		done = append(done, "Trusted its "+also)
 	}

@@ -189,7 +189,8 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 		{"missing", "its stream cal needs the app cal-app, which isn't installed", "apps add cal-app --from <folder>/app.yaml", func() {}},
 		{"untrusted", "its stream cal needs the app cal-app, which isn't trusted (not trusted yet)", "apps trust cal-app",
 			func() { addApp(t, a, "cal-app", "Cal", "true\n", false) }},
-		{"untrusted, opened by hand", "none", "", func() { running["Cal"] = true }},
+		{"untrusted, opened by hand", "its stream cal needs the app cal-app, which isn't trusted (not trusted yet)", "apps trust cal-app",
+			func() { running["Cal"] = true }},
 		{"trusted, not running", "its stream cal needs cal-app running", "apps open cal-app", func() {
 			running["Cal"] = false
 			d, _ := a.FindExternalApp("cal-app")
@@ -267,6 +268,9 @@ func TestAnUntrustedAppItNeedsAsksForAReview(t *testing.T) {
 	x := trustedProgram(t, a, "sync", "needs: [cal-app]\n", "true\n")
 	if v := a.HookView(x, &runstatus.Status{}); v.Trusted || !v.TurnOn || !strings.Contains(v.Untrusted, "cal-app") {
 		t.Fatalf("a plain Turn On would trust cal-app unseen: %+v", v)
+	}
+	if r, err := a.ReviewTrust(x); err != nil || r.Out.Trusted || len(r.Out.AlsoApps) != 1 {
+		t.Fatalf("its review says it may run for real: %v %+v", err, r)
 	}
 	d, _ := a.FindExternalApp("cal-app")
 	if err := a.Trust(ExternalAppInstallation(d)); err != nil {
