@@ -292,16 +292,20 @@ func shortAppWait(t *testing.T) {
 
 func TestAnAppNamingItsProcessGetsARunningScriptAndStaysTrusted(t *testing.T) {
 	a := testApp(t)
-	dir := filepath.Join(a.Layout.Apps(), "photos")
 	former := "description: Photos\nprocess: Photos  # its process\nstart: ./start\nstop: ./stop\n"
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"albums", "photos"} {
+		dir := filepath.Join(a.Layout.Apps(), name)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		writeExe(t, dir, "start", "true\n")
+		writeExe(t, dir, "stop", "true\n")
+		if err := os.WriteFile(filepath.Join(dir, apps.DescriptionFile), []byte(former), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
-	writeExe(t, dir, "start", "true\n")
-	writeExe(t, dir, "stop", "true\n")
-	if err := os.WriteFile(filepath.Join(dir, apps.DescriptionFile), []byte(former), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	writeExe(t, filepath.Join(a.Layout.Apps(), "albums"), "running", "true\n")
+	dir := filepath.Join(a.Layout.Apps(), "photos")
 	start, _ := programs.Checksum(filepath.Join(dir, "start"))
 	stop, _ := programs.Checksum(filepath.Join(dir, "stop"))
 	was := trust.Approval{ExternalApp: &trust.ExternalApp{Start: start, Stop: stop, Description: programs.ChecksumText(former)}}

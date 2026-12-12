@@ -15,6 +15,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
@@ -182,7 +183,8 @@ func shutdown(pl *pipeline, remotes *remoteKeeper) {
 	select {
 	case <-done:
 	case <-time.After(30 * time.Second):
-		logf("runs still going after 30s; they'll be marked interrupted on the next start")
+		programs.KillRunning()
+		logf("runs still going after 30s were killed; they'll be marked interrupted on the next start")
 	}
 	logf("daemon stopped")
 }

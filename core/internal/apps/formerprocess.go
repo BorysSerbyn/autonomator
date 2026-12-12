@@ -1,7 +1,9 @@
 package apps
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -19,8 +21,8 @@ func NamesProcess(dir string) bool {
 }
 
 func ReplaceProcess(dir string) (former string, err error) {
-	path := filepath.Join(dir, DescriptionFile)
-	raw, err := os.ReadFile(path)
+	desc := filepath.Join(dir, DescriptionFile)
+	raw, err := os.ReadFile(desc)
 	if err != nil {
 		return "", err
 	}
@@ -29,23 +31,21 @@ func ReplaceProcess(dir string) (former string, err error) {
 		return "", nil
 	}
 	script, body := processCheck(process)
-	if _, err := os.Lstat(filepath.Join(dir, script)); err == nil {
-		return "", fmt.Errorf("its process can't become a running script: %s is taken", filepath.Join(dir, script))
+	path := filepath.Join(dir, script)
+	if had, err := os.ReadFile(path); err == nil && string(had) != body || err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", fmt.Errorf("its process can't become a running script: %s is taken", path)
 	}
-	if err := os.WriteFile(filepath.Join(dir, script), []byte(body), 0o755); err != nil {
+	if err := os.WriteFile(path, []byte(body), 0o755); err != nil {
 		return "", err
 	}
-	if err := atomicfile.Write(path, processLine.ReplaceAll(raw, []byte("running: ./"+script))); err != nil {
+	if err := atomicfile.Write(desc, processLine.ReplaceAll(raw, []byte("running: ./"+script))); err != nil {
 		return "", err
 	}
 	return string(raw), nil
 }
 
 func formerProcess(raw []byte) string {
-	var f struct {
-		Process string `yaml:"process"`
-		Running string `yaml:"running"`
-	}
+	var f file
 	if yaml.Unmarshal(raw, &f) != nil || f.Running != "" {
 		return ""
 	}

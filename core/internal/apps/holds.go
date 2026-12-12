@@ -109,7 +109,7 @@ func (h Holds) ClearRecord() error {
 
 func (h Holds) ReopenFailure() (why string, at time.Time, failed bool) {
 	info, err := os.Stat(h.reopenFailure())
-	if err != nil {
+	if _, closed := h.Record(); err != nil || !closed {
 		return "", time.Time{}, false
 	}
 	b, _ := os.ReadFile(h.reopenFailure())
@@ -118,7 +118,10 @@ func (h Holds) ReopenFailure() (why string, at time.Time, failed bool) {
 
 func (h Holds) WriteReopenFailure(why string) (first bool, err error) {
 	_, _, failed := h.ReopenFailure()
-	return !failed, os.WriteFile(h.reopenFailure(), []byte(why), 0o600)
+	if err := os.WriteFile(h.reopenFailure(), []byte(why), 0o600); err != nil {
+		return false, err
+	}
+	return !failed, nil
 }
 
 func (h Holds) inUse() string           { return filepath.Join(h.dir, "in-use.lock") }

@@ -369,41 +369,45 @@ func (a *App) appSteps() ([]SetupStep, error) {
 	if err != nil {
 		return nil, err
 	}
+	failures := map[string]*problem.Problem{}
 	for _, name := range apps.ClosedApps(a.Layout.Locks()) {
-		if _, needed := needs[name]; !needed && a.reopenFailure(name) != nil {
-			needs[name] = nil
+		if p := a.reopenFailure(name); p != nil {
+			failures[name] = p
+			if _, needed := needs[name]; !needed {
+				needs[name] = nil
+			}
 		}
 	}
 	steps := make([]SetupStep, 0, len(needs))
 	for _, name := range slices.Sorted(maps.Keys(needs)) {
 		who := strings.Join(needs[name], ", ")
-		st := SetupStep{Step: StepApp, Subject: name, Title: "Keep " + name + " running",
-			Ask: "Open " + name + "? " + who + " need it running."}
+		need := " " + who + " need it."
+		st := SetupStep{Step: StepApp, Subject: name, Title: "Keep " + name + " running", Ask: "Open " + name + "? " + who + " need it running."}
 		if who == "" {
-			st.Title, st.Ask = "Reopen "+name, "Open "+name+" again?"
+			need = " It was running before its holds."
+			st.Title, st.Ask = "Reopen "+name, "Open "+name+" again?"+need
 		}
-		failed := a.reopenFailure(name)
 		switch d, state, _ := a.appState(name); {
-		case failed != nil:
-			st.Status = problem.Capitalize(failed.Text)
-			if failed.Fix != "" {
-				st.Commands = []string{failed.Fix}
-			}
-		case state == appMissing && shippedApp(name) != nil:
+		case state == appMissing && shippedApp(name) != nil && failures[name] == nil:
 			st.Done, st.Status = true, "Installed when first needed; used by "+who
 		case state == appMissing:
-			st.Status, st.Ask, st.Commands = "Not installed; used by "+who, "Install "+name+"? "+who+" need it.", []string{appInstallFix(name)}
+			st.Status, st.Ask, st.Commands = "Not installed; used by "+who, "Install "+name+"?"+need, []string{appInstallFix(name)}
 		case state == appBroken:
 			st.Status, st.Ask = "Doesn't load; used by "+who, ""
 		case state == appUntrusted:
-			st.Status, st.Ask, st.Commands = "Not trusted; used by "+who, "Review and trust "+name+"? "+who+" need it.",
+			st.Status, st.Ask, st.Commands = "Not trusted; used by "+who, "Review and trust "+name+"?"+need,
 				[]string{product.Command + " apps trust " + shellQuote(name) + " --yes"}
+		case failures[name] != nil:
+			st.Commands = []string{product.Command + " apps open " + shellQuote(name)}
 		case a.appRunning(d):
 			st.Done, st.Status = true, "Running; used by "+who
 		case len(a.heldBy(name)) > 0:
 			st.Done, st.Status = true, problem.Capitalize(heldText(name, a.heldBy(name)))+"; used by "+who
 		default:
 			st.Status, st.Commands = "Not running; used by "+who, []string{product.Command + " apps open " + shellQuote(name)}
+		}
+		if failures[name] != nil {
+			st.Status = problem.Capitalize(failures[name].Text)
 		}
 		steps = append(steps, st)
 	}

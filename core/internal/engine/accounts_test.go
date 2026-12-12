@@ -28,7 +28,7 @@ func loadAccounts(t *testing.T, yaml string, store secrets.Store, plugins ...plu
 	if err := os.WriteFile(path, []byte(yaml), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	a, err := load(path, plugins, store)
+	a, err := Load(path, plugins, store)
 	if err != nil {
 		t.Fatal(err)
 	}

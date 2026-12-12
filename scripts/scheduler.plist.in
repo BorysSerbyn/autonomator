@@ -18,6 +18,8 @@
 	<true/>
 	<key>KeepAlive</key>
 	<true/>
+	<key>ExitTimeOut</key>
+	<integer>45</integer>
 	<key>ThrottleInterval</key>
 	<integer>30</integer>
 	<key>ProcessType</key>

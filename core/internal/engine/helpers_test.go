@@ -9,16 +9,11 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
-
-func load(path string, list []pluginapi.Plugin, store secrets.Store) (*App, error) {
-	return Load(path, list, store)
-}
 
 func testApp(t testing.TB) *App {
 	t.Helper()
-	a, err := load(filepath.Join(t.TempDir(), "config.yaml"), nil, secrets.NewMemory())
+	a, err := Load(filepath.Join(t.TempDir(), "config.yaml"), nil, secrets.NewMemory())
 	if err != nil {
 		t.Fatal(err)
 	}

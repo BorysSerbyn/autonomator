@@ -149,7 +149,7 @@ func (a *App) ExternalAppViews(ds []apps.ExternalApp) []ExternalAppView {
 	needs, _, _ := a.appUsers()
 	out := make([]ExternalAppView, len(ds))
 	for i, d := range ds {
-		v := ExternalAppView{Running: a.appRunning(d), NeededBy: []string{}, HeldBy: a.heldBy(d.Name)}
+		v := ExternalAppView{NeededBy: []string{}, HeldBy: a.heldBy(d.Name)}
 		if needs[d.Name] != nil {
 			v.NeededBy = needs[d.Name]
 		}
@@ -159,6 +159,7 @@ func (a *App) ExternalAppViews(ds []apps.ExternalApp) []ExternalAppView {
 		if why, _, err := a.untrusted(ExternalAppInstallation(d), "changed since you trusted it: %s"); err == nil {
 			v.Trusted, v.Untrusted = why == "", why
 		}
+		v.Running = v.Trusted && a.running.Recent(d)
 		out[i] = v
 	}
 	return out
