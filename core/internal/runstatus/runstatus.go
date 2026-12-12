@@ -85,6 +85,7 @@ type Gap struct {
 	Outcome    Outcome   `json:"outcome,omitempty" jsonschema:"enum=missed,enum=failed,enum=needs-reauth,enum=skipped,enum=stopped" desc:"Outcome and Reason are its latest record's; with none, missed \"not\nrun\" (on its schedule) or no outcome, \"not run yet\" (backfilled)."`
 	Reason     string    `json:"reason,omitempty"`
 	Run        string    `json:"run,omitempty" desc:"Run is that record's history ID."`
+	Health     Health    `json:"health,omitempty" desc:"Health is its outcome's: what colour to show it in."`
 }
 
 type CatchingUp struct {

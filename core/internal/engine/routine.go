@@ -191,6 +191,7 @@ type RoutineView struct {
 	When          string                `json:"when" desc:"When says what sets it off, in words: its schedule (\"At 09:20, Monday\nthrough Friday\"), \"By hand\", or its events (\"When End key pressed (from\nkeys)\")."`
 	EachRunText   string                `json:"eachRunText,omitempty" desc:"EachRunText says EachRun in words."`
 	RateText      string                `json:"rateText,omitempty" desc:"RateText says Rate in words."`
+	StalenessText string                `json:"stalenessText,omitempty" desc:"StalenessText says Staleness in words."`
 	WontRun       string                `json:"wontRun,omitempty" desc:"WontRun says, while a permission it needs isn't allowed, that it won't\nrun until it is."`
 	Batch         bool                  `json:"batch,omitempty" desc:"Batch (a prompt's on events) gives one run every event that waited for it."`
 	Tools         []string              `json:"tools"`
@@ -242,6 +243,9 @@ func (x *Routine) view(a *App, rd Readiness, status *runstatus.Status, now time.
 	}
 	x.action.describe(a, &v)
 	x.trigger.describe(a, &v, rd, now)
+	if v.Staleness != "" {
+		v.StalenessText = "Runs up to " + v.Staleness + " late"
+	}
 	if v.Rate > 0 {
 		v.RateText = fmt.Sprintf("At most %d runs an hour", v.Rate)
 	}

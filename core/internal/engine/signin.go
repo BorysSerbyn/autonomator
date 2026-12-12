@@ -69,6 +69,9 @@ func (s SignIn) view(a *App, users dependents) SignInView {
 		st, _ := a.signIns.LoadOrStore(s.name, set.State(x))
 		v.SignedIn, v.Problem, v.AccountOf = st.(signin.State).SignedIn, st.(signin.State).Problem, x.AccountOf
 	}
+	if !v.SignedIn {
+		v.Actions.add("sign-in", "auth", "login", s.name)
+	}
 	return v
 }
 

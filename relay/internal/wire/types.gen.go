@@ -193,6 +193,7 @@ type RoutineView struct {
 	When          string          `json:"when"`
 	EachRunText   string          `json:"eachRunText,omitempty"`
 	RateText      string          `json:"rateText,omitempty"`
+	StalenessText string          `json:"stalenessText,omitempty"`
 	WontRun       string          `json:"wontRun,omitempty"`
 	Batch         bool            `json:"batch,omitempty"`
 	Tools         []string        `json:"tools"`
@@ -281,6 +282,7 @@ type RunStatusGap struct {
 	Outcome    string    `json:"outcome,omitempty"`
 	Reason     string    `json:"reason,omitempty"`
 	Run        string    `json:"run,omitempty"`
+	Health     string    `json:"health,omitempty"`
 }
 
 type RunStatusProblem struct {
@@ -370,6 +372,7 @@ type SignInView struct {
 	Problem    string         `json:"problem,omitempty"`
 	AccountOf  string         `json:"accountOf,omitempty"`
 	Fix        string         `json:"fix"`
+	Actions    []Action       `json:"actions,omitempty"`
 	Dependents []DependentRow `json:"dependents,omitempty"`
 }
 

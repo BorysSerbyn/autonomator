@@ -369,6 +369,7 @@ func (o Outcomes) Gap(occ occurrence.Expected) (runstatus.Gap, bool) {
 	} else {
 		g.Reason = "not run yet"
 	}
+	g.Health = g.Outcome.Health()
 	return g, true
 }
 
@@ -380,7 +381,7 @@ func Gaps(dir, routine string, since time.Time, dismissed map[string]time.Time) 
 	gaps := []runstatus.Gap{}
 	for occ, r := range o.Latest {
 		if !r.At.Before(since) {
-			gaps = append(gaps, runstatus.Gap{Occurrence: occ, At: r.At, Origin: occurrence.OnEvent, Outcome: r.Outcome, Reason: r.Reason, Run: r.ID})
+			gaps = append(gaps, runstatus.Gap{Occurrence: occ, At: r.At, Origin: occurrence.OnEvent, Outcome: r.Outcome, Reason: r.Reason, Run: r.ID, Health: r.Outcome.Health()})
 		}
 	}
 	slices.SortFunc(gaps, func(x, y runstatus.Gap) int {

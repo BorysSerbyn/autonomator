@@ -452,6 +452,10 @@
           "type": "string",
           "description": "Fix is the command that signs in."
         },
+        "actions": {
+          "$ref": "#/$defs/Actions",
+          "description": "Actions has sign-in while it still needs signing in."
+        },
         "dependents": {
           "items": {
             "$ref": "#/$defs/DependentRow"

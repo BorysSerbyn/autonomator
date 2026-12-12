@@ -2,6 +2,87 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "auth-status.schema.json",
   "$defs": {
+    "Action": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "enum": [
+            "run",
+            "dry-run",
+            "stop",
+            "review",
+            "turn-on",
+            "pause",
+            "resume",
+            "logs",
+            "report",
+            "fire",
+            "fire-dry-run",
+            "sign-in",
+            "catch-up",
+            "dismiss",
+            "edit",
+            "delete",
+            "memories",
+            "allow",
+            "open",
+            "trust",
+            "install",
+            "connect"
+          ]
+        },
+        "label": {
+          "type": "string",
+          "description": "Label is what a button or menu item for it says."
+        },
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Command takes it: the CLI's arguments after its executable, to run as\nthey are (with --json, but sign-in, which asks in a browser: --browser),\nplus what the action asks for: fire's --event-json, dismiss's occurrence\nor --all, edit's --from, report's --title and --description."
+        },
+        "confirm": {
+          "$ref": "#/$defs/Confirm",
+          "description": "Confirm, when set, is what to ask before taking it."
+        },
+        "review": {
+          "type": "boolean",
+          "description": "Review is true when taking it trusts something not yet reviewed: show\nits review (the review action's output) first, and take it from there."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "label",
+        "command"
+      ],
+      "description": "Action is something that can be done to a routine or stream now, with the command that does it."
+    },
+    "Actions": {
+      "items": {
+        "$ref": "#/$defs/Action"
+      },
+      "type": "array"
+    },
+    "Confirm": {
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "title",
+        "text"
+      ],
+      "description": "Confirm is what to ask before taking an action."
+    },
     "DependentRow": {
       "properties": {
         "name": {
@@ -39,6 +120,10 @@
         "fix": {
           "type": "string",
           "description": "Fix is the command that signs in."
+        },
+        "actions": {
+          "$ref": "#/$defs/Actions",
+          "description": "Actions has sign-in while it still needs signing in."
         },
         "dependents": {
           "items": {

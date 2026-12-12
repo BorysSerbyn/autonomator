@@ -563,6 +563,10 @@
           "type": "string",
           "description": "RateText says Rate in words."
         },
+        "stalenessText": {
+          "type": "string",
+          "description": "StalenessText says Staleness in words."
+        },
         "wontRun": {
           "type": "string",
           "description": "WontRun says, while a permission it needs isn't allowed, that it won't\nrun until it is."
@@ -785,6 +789,10 @@
         "run": {
           "type": "string",
           "description": "Run is that record's history ID."
+        },
+        "health": {
+          "type": "string",
+          "description": "Health is its outcome's: what colour to show it in."
         }
       },
       "additionalProperties": false,
@@ -936,6 +944,10 @@
         "fix": {
           "type": "string",
           "description": "Fix is the command that signs in."
+        },
+        "actions": {
+          "$ref": "#/$defs/Actions",
+          "description": "Actions has sign-in while it still needs signing in."
         },
         "dependents": {
           "items": {

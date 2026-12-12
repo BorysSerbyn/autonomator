@@ -166,7 +166,7 @@ func (a *App) backendStep() (SetupStep, error) {
 		Ask:      "Which backend should run your routines?\n" + strings.Join(ChoiceLines(def, "- ", ": "), "\n"),
 		Commands: []string{product.Command + " settings set " + def.Key + " <" + strings.Join(def.Enum, "|") + ">"}}
 	if b.SignIn != "" {
-		st.Commands = append(st.Commands, loginCommand(b.SignIn))
+		st.does("sign-in", loginArgs(b.SignIn)...)
 	}
 	vals, err := a.Settings()
 	if err != nil {

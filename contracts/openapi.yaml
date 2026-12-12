@@ -1898,6 +1898,9 @@ components:
           type: string
         staleness:
           type: string
+        stalenessText:
+          description: StalenessText says Staleness in words.
+          type: string
         stream:
           description: Stream is the stream it listens to (on events).
           type: string
@@ -2341,6 +2344,9 @@ components:
         at:
           description: 'At is when it was due: its time, or the event''s.'
           format: date-time
+          type: string
+        health:
+          description: 'Health is its outcome''s: what colour to show it in.'
           type: string
         occurrence:
           description: |-
@@ -3052,6 +3058,9 @@ components:
         accountOf:
           description: AccountOf is, for an account, the plugin it's an account of.
           type: string
+        actions:
+          $ref: '#/components/schemas/Actions'
+          description: Actions has sign-in while it still needs signing in.
         dependents:
           description: Dependents are the routines and streams that need it.
           items:

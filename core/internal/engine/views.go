@@ -142,6 +142,7 @@ type SignInView struct {
 	Problem    string         `json:"problem,omitempty" desc:"Problem says why it can't be told: a secret that can't be read (a\nlocked Keychain or keyring), which isn't the same as not signed in."`
 	AccountOf  string         `json:"accountOf,omitempty" desc:"AccountOf is, for an account, the plugin it's an account of."`
 	Fix        string         `json:"fix" desc:"Fix is the command that signs in."`
+	Actions    Actions        `json:"actions,omitempty" desc:"Actions has sign-in while it still needs signing in."`
 	Dependents []DependentRow `json:"dependents,omitempty" desc:"Dependents are the routines and streams that need it."`
 }
 

@@ -39,6 +39,10 @@
         "run": {
           "type": "string",
           "description": "Run is that record's history ID."
+        },
+        "health": {
+          "type": "string",
+          "description": "Health is its outcome's: what colour to show it in."
         }
       },
       "additionalProperties": false,
