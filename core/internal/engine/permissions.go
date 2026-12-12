@@ -52,7 +52,7 @@ func (p Permission) Unmet(a *App, off bool) *problem.Problem {
 		return nil
 	}
 	return &problem.Problem{Permission: p.id, Open: n.SettingsURL, Fix: n.Fix,
-		Text: fmt.Sprintf("needs the %s permission, which isn't allowed for %s", n.Label, product.Name)}
+		What: fmt.Sprintf("needs the %s permission, which isn't allowed for %s", n.Label, product.Name)}
 }
 
 func (a *App) ServerPermissions(server string) []string {

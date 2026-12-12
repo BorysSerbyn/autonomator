@@ -61,10 +61,10 @@ func (a *App) SecretsProblems() []problem.Problem {
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
 		case err != nil:
-			out = append(out, problem.Problem{Text: err.Error()})
+			out = append(out, problem.Problem{What: err.Error()})
 		case info.Mode().Perm()&^c.mode != 0:
 			out = append(out, problem.Problem{
-				Text: fmt.Sprintf("%s is open to others (mode %04o; it should be %04o)", c.path, info.Mode().Perm(), c.mode),
+				What: fmt.Sprintf("%s is open to others (mode %04o; it should be %04o)", c.path, info.Mode().Perm(), c.mode),
 				Fix:  fmt.Sprintf("chmod %o '%s'", c.mode, c.path),
 			})
 		}

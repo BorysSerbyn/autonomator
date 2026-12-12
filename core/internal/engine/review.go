@@ -20,9 +20,9 @@ type TrustReview struct {
 }
 
 func (a *App) ReviewTrust(x *Hook) (*TrustReview, error) {
-	c, err := a.RunConfig(x)
-	if err != nil {
-		return nil, err
+	rd := a.Assess(x)
+	if rd.ConfigErr != nil {
+		return nil, rd.ConfigErr
 	}
 	rv, err := a.Review(x)
 	if err != nil {
@@ -32,7 +32,6 @@ func (a *App) ReviewTrust(x *Hook) (*TrustReview, error) {
 	if err != nil {
 		return nil, err
 	}
-	rd := a.Assess(x)
 	status, _ := a.RunStatus()
 	r := &TrustReview{approvals: map[string]trust.Approval{}, Out: x.view(a, rd, status, time.Now())}
 	out := &r.Out
@@ -41,7 +40,7 @@ func (a *App) ReviewTrust(x *Hook) (*TrustReview, error) {
 		out.Stream = &sv
 	}
 	for _, p := range rd.untrusted {
-		if y, err := a.findInstallation(p.Untrusted); err == nil {
+		if y, err := a.findInstallation(p.About.Name()); err == nil {
 			if ap, err := y.approval(a); err == nil {
 				r.approvals[y.Name()] = ap
 				r.also = append(r.also, y.Store().Noun+" "+y.Name())
@@ -67,7 +66,7 @@ func (a *App) ReviewTrust(x *Hook) (*TrustReview, error) {
 		r.approvals[x.Name()] = approval
 	}
 	out.Trusted = out.Trusted && len(r.also) == 0
-	t := a.TurnOn(x, c)
+	t := a.TurnOn(x, rd)
 	r.CanResume, r.TurnOn, r.done = t.Resumes, t.Ask, t.Done
 	return r, nil
 }
@@ -121,12 +120,11 @@ func (a *App) ApplyTrust(x *Hook, r *TrustReview, resume bool) (string, error) {
 		done = append(done, "It hears nothing: its stream "+s.Name+" "+s.Untrusted)
 	}
 	for _, p := range x.Dependencies(a).Unmet(a) {
-		switch {
-		case p.Untrusted != "":
-		case p.Fix == "":
-			done = append(done, "Before it runs, "+p.Text)
+		switch p.Fix {
+		case "":
+			done = append(done, "Before it runs, "+p.Text())
 		default:
-			done = append(done, "Before it runs, "+p.Text+" (fix: "+p.Fix+")")
+			done = append(done, "Before it runs, "+p.Text()+" (fix: "+p.Fix+")")
 		}
 	}
 	return strings.Join(done, ". ") + ".", nil

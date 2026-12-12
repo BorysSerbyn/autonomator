@@ -235,7 +235,7 @@ struct HookOverview: View {
     @ViewBuilder private var status: some View {
         CardTitle("Status", systemImage: "waveform.path.ecg")
         Divider().padding(.leading, SettingsMetrics.rowInset)
-        if let problem = model.entry?.problem ?? model.detail?.problem, !problem.isEmpty {
+        if let problem = model.detail?.problem ?? model.entry?.problem, !problem.isEmpty {
             InfoRow(label: "Can't run") { RowError(message: problem) }
         }
         InfoRow(label: "Last run") {

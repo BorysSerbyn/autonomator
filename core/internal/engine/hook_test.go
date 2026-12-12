@@ -86,7 +86,7 @@ func TestHookTrustCoversTriggerAndStream(t *testing.T) {
 		t.Fatal(err)
 	}
 	rd := a.Assess(x)
-	if rd.Untrusted != "" || len(rd.Problems) != 1 || !strings.Contains(rd.Problems[0].Text, "its stream cal isn't trusted") ||
+	if rd.Untrusted != "" || len(rd.Problems) != 1 || !strings.Contains(rd.Problems[0].Text(), "its stream cal isn't trusted") ||
 		!strings.HasPrefix(rd.All()[0].Fix, "autono hooks trust ") {
 		t.Fatalf("readiness %+v", rd)
 	}
@@ -100,7 +100,7 @@ func TestHookTrustCoversTriggerAndStream(t *testing.T) {
 	if _, err := st.Set("streams.cal.enabled", "false"); err != nil {
 		t.Fatal(err)
 	}
-	if all := a.Assess(x).All(); len(all) != 1 || !strings.Contains(all[0].Text, "its stream cal is paused") ||
+	if all := a.Assess(x).All(); len(all) != 1 || !strings.Contains(all[0].Text(), "its stream cal is paused") ||
 		all[0].Fix != "autono streams resume cal" {
 		t.Fatalf("a paused stream: %+v", all)
 	}

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 type Dependency interface {
@@ -35,7 +36,7 @@ type Dependencies []row
 func (ds *Dependencies) Add(d Dependency, off bool) { *ds = append(*ds, row{d, off}) }
 
 func cantBeOff(predicate string) *problem.Problem {
-	return &problem.Problem{Text: predicate + " turned off, which isn't supported"}
+	return &problem.Problem{What: predicate + " turned off, which isn't supported"}
 }
 
 type node struct {
@@ -77,11 +78,38 @@ func (ds Dependencies) walk(a *App) []node {
 
 func (ds Dependencies) Unmet(a *App) []problem.Problem { return unmetIn(a, ds.walk(a)) }
 
+type tryable interface{ outcome() runstatus.Outcome }
+
+type trustable interface {
+	untrusted(a *App) (why string, err error)
+}
+
+func blocking(p problem.Problem) bool {
+	_, tries := p.About.(tryable)
+	return !tries
+}
+
+func outcomeOf(p problem.Problem) runstatus.Outcome {
+	if t, ok := p.About.(tryable); ok {
+		return t.outcome()
+	}
+	return runstatus.OutcomeFailed
+}
+
+func (n node) unmet(a *App, by []problem.Named) *problem.Problem {
+	p := n.Unmet(a, n.Off)
+	if p == nil {
+		return nil
+	}
+	p.About, p.By = n.Dependency, by
+	return p
+}
+
 func unmetIn(a *App, ns []node) []problem.Problem {
 	var out []problem.Problem
 	for _, n := range ns {
-		if p := n.Unmet(a, n.Off); p != nil && len(n.open) > 0 {
-			out = append(out, spoken(*p, n.open))
+		if p := n.unmet(a, n.open); p != nil && len(n.open) > 0 {
+			out = append(out, *p)
 		}
 	}
 	return out
@@ -90,46 +118,28 @@ func unmetIn(a *App, ns []node) []problem.Problem {
 func untrustedIn(a *App, ns []node) []problem.Problem {
 	var out []problem.Problem
 	for _, n := range ns {
-		p := n.Unmet(a, n.Off)
-		if p != nil && p.Untrusted != "" && !slices.ContainsFunc(out, func(o problem.Problem) bool { return o.Untrusted == p.Untrusted }) {
-			out = append(out, spoken(*p, n.by))
+		t, ok := n.Dependency.(trustable)
+		if !ok || slices.ContainsFunc(out, func(o problem.Problem) bool { return o.About == n.Dependency }) {
+			continue
+		}
+		if why, err := t.untrusted(a); err == nil && why != "" {
+			if p := n.unmet(a, n.by); p != nil {
+				out = append(out, *p)
+			}
 		}
 	}
 	return out
-}
-
-func spoken(p problem.Problem, by []problem.Named) problem.Problem {
-	p.Text, p.By = spokenBy(by, p.Text), by
-	return p
-}
-
-func spokenBy(by []problem.Named, predicate string) string {
-	if slices.Contains(by, nil) {
-		return "it " + predicate
-	}
-	who := make([]string, len(by))
-	for i, d := range by {
-		who[i] = d.Named()
-	}
-	if len(by) > 1 {
-		predicate = strings.Replace(predicate, "needs ", "need ", 1)
-	}
-	return strings.Join(who, " and ") + " " + predicate
 }
 
 func conflictIn(ns []node) *problem.Problem {
 	for _, n := range ns {
 		i := slices.IndexFunc(ns, func(o node) bool { return o.row == row{n.Dependency, true} })
 		if !n.Off && i >= 0 {
-			return &problem.Problem{Text: spokenBy(n.by, "needs "+n.Name()) + " and " + spokenBy(ns[i].by, "holds it closed") +
+			return &problem.Problem{What: problem.Spoken(n.by, "needs "+n.Name()) + " and " + problem.Spoken(ns[i].by, "holds it closed") +
 				": an app can't be both running and closed for one run"}
 		}
 	}
 	return nil
-}
-
-func blocks(ps []problem.Problem) bool {
-	return slices.ContainsFunc(ps, func(p problem.Problem) bool { return p.Outcome == "" })
 }
 
 type unmetError struct{ problem.Problem }
@@ -158,8 +168,8 @@ func (ds Dependencies) meet(ctx context.Context, a *App, c claim) ([]turnStep, e
 	steps := make([]turnStep, len(ns))
 	for i, n := range ns {
 		steps[i] = func() (func(), *os.File, error) {
-			if p := n.Unmet(a, n.Off); p != nil {
-				return nil, nil, unmetError{spoken(*p, n.by)}
+			if p := n.unmet(a, n.by); p != nil {
+				return nil, nil, unmetError{*p}
 			}
 			if r, ok := n.Dependency.(Resolvable); ok {
 				return r.Resolve(ctx, a, n.Off, c)

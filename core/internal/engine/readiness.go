@@ -18,47 +18,70 @@ type Readiness struct {
 	Tools     []llm.CheckedTool
 	Warnings  []string
 
-	self        problem.Problem
-	all, action []node
-	untrusted   []problem.Problem
+	trustCommand string
+	all, action  []node
+	untrusted    []problem.Problem
+	blocked      bool
+}
+
+func (rd Readiness) trusted() bool {
+	return rd.TrustErr == nil && rd.Untrusted == "" && len(rd.untrusted) == 0
 }
 
 func (rd Readiness) untrustedText() string {
 	if rd.Untrusted != "" || len(rd.untrusted) == 0 {
 		return rd.Untrusted
 	}
-	return rd.untrusted[0].Text
+	return rd.untrusted[0].Text()
+}
+
+func (rd Readiness) runs() bool {
+	return rd.ConfigErr == nil && rd.trusted() && !rd.blocked
+}
+
+func (rd Readiness) onlyTrust() bool {
+	if rd.ConfigErr != nil || rd.TrustErr != nil || rd.trusted() {
+		return false
+	}
+	for _, p := range rd.Problems {
+		if blocking(p) && !slices.ContainsFunc(rd.untrusted, func(u problem.Problem) bool { return u.About == p.About }) {
+			return false
+		}
+	}
+	return true
 }
 
 func (rd Readiness) All() []problem.Problem {
 	if rd.ConfigErr != nil {
-		return []problem.Problem{{Text: rd.ConfigErr.Error()}}
+		return []problem.Problem{{What: rd.ConfigErr.Error()}}
 	}
 	all := slices.Clone(rd.Problems)
 	switch {
 	case rd.TrustErr != nil:
-		all = append(all, problem.Problem{Text: rd.TrustErr.Error()})
+		all = append(all, problem.Problem{What: rd.TrustErr.Error()})
 	case rd.Untrusted != "":
-		all = append(all, problem.Problem{Text: rd.Untrusted, Fix: rd.self.Fix, Untrusted: rd.self.Untrusted})
+		all = append(all, problem.Problem{What: rd.Untrusted, Fix: rd.trustCommand})
 	}
 	return all
 }
 
 func (a *App) Assess(x *Hook) Readiness {
-	rd := Readiness{self: problem.Problem{Fix: TrustCommand(x), Untrusted: x.Name()}}
+	rd := Readiness{trustCommand: TrustCommand(x)}
 	rd.all, rd.action = x.walk(a)
 	rd.untrusted = untrustedIn(a, rd.all)
+	rd.Untrusted, rd.TrustErr = a.Untrusted(x)
 	if rd.Config, rd.ConfigErr = a.RunConfig(x); rd.ConfigErr != nil {
 		return rd
 	}
-	rd.Problems = x.problems(a, rd.action)
+	stopping, failing := x.problems(a, rd.action)
 	for _, p := range unmetIn(a, rd.all) {
-		if p.Untrusted != "" {
-			p.Fix = rd.self.Fix + " (it trusts " + p.Untrusted + " too)"
+		if slices.ContainsFunc(rd.untrusted, func(u problem.Problem) bool { return u.About == p.About }) {
+			p.Fix = rd.trustCommand + " (it trusts " + p.About.Name() + " too)"
 		}
-		rd.Problems = append(rd.Problems, p)
+		stopping = append(stopping, p)
 	}
-	rd.Untrusted, rd.TrustErr = a.Untrusted(x)
+	rd.blocked = slices.ContainsFunc(stopping, blocking)
+	rd.Problems = slices.Concat(stopping, failing)
 	if x.action.undeclaredOutcome() {
 		rd.Warnings = append(rd.Warnings, routines.ErrNoOutcome.Error()+
 			"; until it does, it can report only done or failed, told nothing of what done means")

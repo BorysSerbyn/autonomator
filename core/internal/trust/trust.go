@@ -90,11 +90,39 @@ func (s Surface) Changes(old Surface) []string {
 }
 
 type Program struct {
-	Executable  string            `json:"executable"`
-	Description string            `json:"description"`
-	Writes      bool              `json:"writes"`
-	Secrets     []string          `json:"secrets,omitempty"`
-	Events      map[string]string `json:"events,omitempty"`
+	Executable  string   `json:"executable"`
+	Description string   `json:"description"`
+	Writes      bool     `json:"writes"`
+	Secrets     []string `json:"secrets,omitempty"`
+}
+
+type Stream struct {
+	Program
+	Events map[string]string `json:"events,omitempty"`
+}
+
+type part interface {
+	noun() string
+	changes(old part) []string
+}
+
+func (Surface) noun() string     { return "an LLM routine" }
+func (Program) noun() string     { return "a program" }
+func (Stream) noun() string      { return "a stream" }
+func (ExternalApp) noun() string { return "an app" }
+
+func (s Surface) changes(old part) []string {
+	was, _ := old.(Surface)
+	return s.Changes(was)
+}
+
+func (s Stream) changes(old part) []string {
+	was, _ := old.(Stream)
+	out := append(s.changesFrom(was.Program), eventChanges(s.Events, was.Events)...)
+	if len(out) > 1 && out[0] == describedAnew {
+		out = out[1:]
+	}
+	return out
 }
 
 type ExternalApp struct {
@@ -104,7 +132,8 @@ type ExternalApp struct {
 	Description string `json:"description"`
 }
 
-func (d ExternalApp) changes(old ExternalApp) []string {
+func (d ExternalApp) changes(was part) []string {
+	old, _ := was.(ExternalApp)
 	var out []string
 	if d.Running != old.Running {
 		out = append(out, "has another running script")
@@ -160,8 +189,22 @@ type Approval struct {
 	Surface     *Surface     `json:"surface,omitempty"`
 	Program     *Program     `json:"program,omitempty"`
 	Trigger     *Trigger     `json:"trigger,omitempty"`
-	Stream      *Program     `json:"stream,omitempty"`
+	Stream      *Stream      `json:"stream,omitempty"`
 	ExternalApp *ExternalApp `json:"externalApp,omitempty"`
+}
+
+func (a Approval) action() part {
+	switch {
+	case a.Surface != nil:
+		return *a.Surface
+	case a.Program != nil:
+		return *a.Program
+	case a.Stream != nil:
+		return *a.Stream
+	case a.ExternalApp != nil:
+		return *a.ExternalApp
+	}
+	return nil
 }
 
 func (a Approval) Normalized() Approval {
@@ -170,21 +213,12 @@ func (a Approval) Normalized() Approval {
 		a.Surface = &s
 	}
 	if a.Program != nil {
-		p := *a.Program
-		p.Secrets = slices.Clone(p.Secrets)
-		sort.Strings(p.Secrets)
-		if len(p.Secrets) == 0 {
-			p.Secrets = nil
-		}
+		p := a.Program.normalized()
 		a.Program = &p
 	}
 	if a.Stream != nil {
 		w := *a.Stream
-		w.Secrets = slices.Clone(w.Secrets)
-		sort.Strings(w.Secrets)
-		if len(w.Secrets) == 0 {
-			w.Secrets = nil
-		}
+		w.Program = w.normalized()
 		a.Stream = &w
 	}
 	return a
@@ -213,28 +247,31 @@ func (a Approval) Changes(old Approval) []string {
 const describedAnew = "changes its description file"
 
 func (a Approval) actionChanges(old Approval) []string {
+	now, was := a.action(), old.action()
 	switch {
-	case a.ExternalApp != nil && old.ExternalApp != nil:
-		return a.ExternalApp.changes(*old.ExternalApp)
-	case a.Stream != nil && old.Stream != nil:
-		return a.Stream.changes(*old.Stream)
-	case a.Stream != nil || old.Stream != nil || a.ExternalApp != nil || old.ExternalApp != nil:
-		return []string{"is something else now"}
-	case a.Program != nil && old.Program == nil:
-		return []string{"is a program now, not an LLM routine"}
-	case a.Program == nil && old.Program != nil:
-		return []string{"is an LLM routine now, not a program"}
-	case a.Program != nil:
-		return a.Program.changes(*old.Program)
-	case a.Surface != nil && old.Surface != nil:
-		return a.Surface.Changes(*old.Surface)
-	case a.Surface != nil:
-		return a.Surface.Changes(Surface{})
+	case now == nil:
+		return nil
+	case was != nil && now.noun() != was.noun():
+		return []string{"is " + now.noun() + " now, not " + was.noun()}
 	}
-	return nil
+	return now.changes(was)
 }
 
-func (p Program) changes(old Program) []string {
+func (p Program) normalized() Program {
+	p.Secrets = slices.Clone(p.Secrets)
+	sort.Strings(p.Secrets)
+	if len(p.Secrets) == 0 {
+		p.Secrets = nil
+	}
+	return p
+}
+
+func (p Program) changes(old part) []string {
+	was, _ := old.(Program)
+	return p.changesFrom(was)
+}
+
+func (p Program) changesFrom(old Program) []string {
 	var out []string
 	if p.Executable != old.Executable {
 		out = append(out, "has another executable")
@@ -256,7 +293,6 @@ func (p Program) changes(old Program) []string {
 			out = append(out, "drops secret "+s)
 		}
 	}
-	out = append(out, eventChanges(p.Events, old.Events)...)
 	if len(out) == 0 && p.Description != old.Description {
 		out = append(out, describedAnew)
 	}

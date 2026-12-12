@@ -250,7 +250,7 @@ func (a *App) MCPStep() (SetupStep, bool, error) {
 
 type loadedRoutine struct {
 	*Hook
-	cfg RunConfig
+	rd Readiness
 }
 
 func (a *App) loadRoutines() ([]loadedRoutine, []SetupStep, error) {
@@ -277,16 +277,16 @@ func (a *App) loadRoutines() ([]loadedRoutine, []SetupStep, error) {
 			continue
 		}
 		for _, p := range rd.Problems {
-			if p.Outcome == runstatus.OutcomeNeedsReauth {
+			if outcomeOf(p) == runstatus.OutcomeNeedsReauth {
 				continue
 			}
 			if p.Permission != "" && p.Open != "" {
-				fix(x.Name(), p.Text, product.Command+" permissions request "+p.Permission)
+				fix(x.Name(), p.Text(), product.Command+" permissions request "+p.Permission)
 				continue
 			}
-			fix(x.Name(), p.Text)
+			fix(x.Name(), p.Text())
 		}
-		loaded = append(loaded, loadedRoutine{x, rd.Config})
+		loaded = append(loaded, loadedRoutine{x, rd})
 	}
 	return loaded, problems, nil
 }
@@ -324,18 +324,14 @@ func (a *App) signInSteps(users dependents) []SetupStep {
 func (a *App) turnOnSteps(loaded []loadedRoutine) ([]SetupStep, error) {
 	if hooks, _, err := a.Hooks(); err == nil {
 		for _, x := range hooks {
-			if c, err := a.RunConfig(x); err == nil {
-				loaded = append(loaded, loadedRoutine{x, c})
+			if rd := a.Assess(x); rd.ConfigErr == nil {
+				loaded = append(loaded, loadedRoutine{x, rd})
 			}
 		}
 	}
 	steps := make([]SetupStep, 0, len(loaded))
 	for _, r := range loaded {
-		t, err := r.trigger.turnOn(a, r.Hook, r.cfg)
-		if err != nil {
-			return nil, err
-		}
-		if t.step != nil {
+		if t := r.trigger.turnOn(a, r.Hook, r.rd); t.step != nil {
 			steps = append(steps, turnOnStepOf(r.Hook, *t.step))
 		}
 	}
@@ -412,7 +408,7 @@ func (a *App) appSteps(users dependents) ([]SetupStep, error) {
 			st.Status, st.Commands = "Not running; used by "+who, []string{product.Command + " apps open " + shellQuote(name)}
 		}
 		if failures[name] != nil {
-			st.Status = problem.Capitalize(failures[name].Text)
+			st.Status = problem.Capitalize(failures[name].Text())
 		}
 		steps = append(steps, st)
 	}

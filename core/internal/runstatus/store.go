@@ -91,9 +91,6 @@ func Sync(path string, setups map[string]Setup, now time.Time) error {
 			}
 			if setup.Hook {
 				entry.Stream, entry.StreamProblem = setup.Stream, setup.StreamProblem
-				if setup.StreamProblem != "" {
-					entry.Problem = joinProblems(setup.Problem, streamPart(setup.StreamProblem))
-				}
 				s.Hooks = append(s.Hooks, entry)
 			} else {
 				s.Routines = append(s.Routines, entry)
@@ -128,25 +125,6 @@ func GapsOf(gaps []Gap) (int, *Gap) {
 	}
 	oldest := gaps[0]
 	return len(gaps), &oldest
-}
-
-func streamPart(streamProblem string) string { return "its stream " + streamProblem }
-
-func joinProblems(problems ...string) string {
-	var out []string
-	for _, p := range problems {
-		if p != "" {
-			out = append(out, p)
-		}
-	}
-	return strings.Join(out, "; ")
-}
-
-func ownProblem(r Routine) string {
-	if r.StreamProblem == "" {
-		return r.Problem
-	}
-	return strings.TrimSuffix(strings.TrimSuffix(r.Problem, streamPart(r.StreamProblem)), "; ")
 }
 
 func ResetHealth(path string, names []string, now time.Time) error {
@@ -240,7 +218,7 @@ func assess(s *Status, now time.Time) (Health, []Reason) {
 				streamProblems[h.Stream] = h.StreamProblem
 			}
 			listeners[h.Stream] = append(listeners[h.Stream], h.Name)
-			h.Problem = ownProblem(h)
+			h.StreamProblem = ""
 		}
 		if why := whyUnhealthy(h, now); why.Text != "" && !turnOnOnly(h) {
 			why.Hook = true
@@ -375,7 +353,18 @@ func (s *Status) Red(now time.Time) map[string]Reason {
 	return red
 }
 
-func turnOnOnly(r Routine) bool { return r.TurnOn && r.Problem != "" }
+func turnOnOnly(r Routine) bool { return r.TurnOn && r.problem() != "" }
+
+func (r Routine) problem() string {
+	var all []string
+	if r.Problem != "" {
+		all = append(all, r.Problem)
+	}
+	if r.StreamProblem != "" {
+		all = append(all, "its stream "+r.StreamProblem)
+	}
+	return strings.Join(all, "; ")
+}
 
 func andList(names []string) string {
 	if len(names) < 2 {
@@ -435,7 +424,7 @@ func entryState(r Routine, now time.Time, idle string) (Health, string) {
 
 func hookState(h Routine, now time.Time) (Health, string) {
 	health, summary := entryState(h, now, "Waiting for events")
-	if health == HealthError && h.Problem != "" && !turnOnOnly(h) {
+	if health == HealthError && h.problem() != "" && !turnOnOnly(h) {
 		return health, h.Name + " can't run"
 	}
 	return health, summary
@@ -500,8 +489,8 @@ func stuck(run Run, now time.Time) bool {
 
 func whyUnhealthy(r Routine, now time.Time) Reason {
 	why := Reason{Routine: r.Name}
-	if r.Problem != "" {
-		why.Text, why.Detail = r.Name+" can't be scheduled", r.Problem
+	if p := r.problem(); p != "" {
+		why.Text, why.Detail = r.Name+" can't be scheduled", p
 		return why
 	}
 	if r.NextRunAt != nil && now.Sub(*r.NextRunAt) > SchedulerGrace {

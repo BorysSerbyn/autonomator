@@ -20,13 +20,13 @@ import (
 type trigger interface {
 	config(vals settings.Values, key func(string) string) (occurrence.Trigger, error)
 	approval() *trust.Trigger
-	problems(a *App, failing bool) []problem.Problem
+	problems(a *App) (stopping, failing []problem.Problem)
 	dependencies() Dependencies
 	stream() eventStream
 	events(occ occurrence.Actual) ([]occurrence.Observed, error)
 	recall(a *App, hook string, g runstatus.Gap) (occurrence.Actual, error)
 	standing(a *App, x *Hook, rd Readiness, now time.Time) standing
-	turnOn(a *App, x *Hook, c RunConfig) (turnOnPlan, error)
+	turnOn(a *App, x *Hook, rd Readiness) turnOnPlan
 	sample(a *App, name string, ev occurrence.Observed) (occurrence.Actual, error)
 	writeWarning(writes []string) string
 	rateLimited() bool
@@ -43,7 +43,6 @@ type standing struct {
 type turnOnPlan struct {
 	resumes   bool
 	ask, done string
-	needed    bool
 	step      *turnOnStep
 }
 
@@ -55,12 +54,12 @@ type turnOnStep struct {
 
 type onSchedule struct{}
 
-func (onSchedule) stream() eventStream                   { return theClock{} }
-func (onSchedule) approval() *trust.Trigger              { return nil }
-func (onSchedule) problems(*App, bool) []problem.Problem { return nil }
-func (onSchedule) dependencies() Dependencies            { return nil }
-func (onSchedule) writeWarning([]string) string          { return "" }
-func (onSchedule) rateLimited() bool                     { return false }
+func (onSchedule) stream() eventStream                                 { return theClock{} }
+func (onSchedule) approval() *trust.Trigger                            { return nil }
+func (onSchedule) problems(*App) (stopping, failing []problem.Problem) { return nil, nil }
+func (onSchedule) dependencies() Dependencies                          { return nil }
+func (onSchedule) writeWarning([]string) string                        { return "" }
+func (onSchedule) rateLimited() bool                                   { return false }
 
 func (onSchedule) describe(_ *App, v *HookView, rd Readiness, now time.Time) {
 	c := rd.Config
@@ -96,8 +95,8 @@ func (onSchedule) sample(_ *App, name string, _ occurrence.Observed) (occurrence
 
 func (onSchedule) standing(_ *App, x *Hook, rd Readiness, now time.Time) standing {
 	c, why := rd.Config, scheduleProblem(rd)
-	if why != "" && blocks(rd.All()) {
-		waiting := problem.OnlyTrust(rd.All())
+	if why != "" && !rd.runs() {
+		waiting := rd.onlyTrust()
 		return standing{setup: runstatus.Setup{Enabled: true, Problem: why, TurnOn: waiting}, onClock: waiting}
 	}
 	return standing{setup: runstatus.Setup{Enabled: c.Enabled, NextRunAt: c.Next(x.Name(), now), Problem: why}, onClock: true, on: c.Enabled}
@@ -117,23 +116,21 @@ func scheduleProblem(rd Readiness) string {
 	}
 	var why []string
 	for _, p := range rd.All() {
-		why = append(why, p.Text)
+		why = append(why, p.Text())
 	}
 	return strings.Join(why, "; ")
 }
 
-func (onSchedule) turnOn(a *App, x *Hook, c RunConfig) (turnOnPlan, error) {
+func (onSchedule) turnOn(_ *App, x *Hook, rd Readiness) turnOnPlan {
+	c := rd.Config
 	name, words := x.Name(), schedule.Text(string(c.Schedule))
 	paused := c.Schedule != "" && !c.Enabled
-	t := turnOnPlan{resumes: paused, needed: paused, ask: "run it on its schedule (" + words + ")", done: "Resumed " + name + ": it runs on its schedule"}
-	why, _, err := a.TrustProblem(x)
-	if err != nil {
-		return t, err
-	}
-	st := &turnOnStep{done: why == "" && !paused, commands: []string{product.Command + " routines trust " + name + " --yes --resume"}}
+	t := turnOnPlan{resumes: paused, ask: "run it on its schedule (" + words + ")", done: "Resumed " + name + ": it runs on its schedule"}
+	trusted := rd.trusted()
+	st := &turnOnStep{done: trusted && !paused, commands: []string{product.Command + " routines trust " + name + " --yes --resume"}}
 	switch {
-	case why != "":
-		st.status = problem.Capitalize(why)
+	case !trusted:
+		st.status = problem.Capitalize(rd.untrustedText())
 		st.ask = "Trust " + name + " to run for real with what it can reach"
 		switch {
 		case paused:
@@ -154,7 +151,7 @@ func (onSchedule) turnOn(a *App, x *Hook, c RunConfig) (turnOnPlan, error) {
 		st.status = "Trusted; it has no schedule, so it runs when started"
 	}
 	t.step = st
-	return t, nil
+	return t
 }
 
 type onEvents struct{ h hooks.Hook }
@@ -206,18 +203,18 @@ func (t *onEvents) recall(a *App, hook string, g runstatus.Gap) (occurrence.Actu
 	return occurrence.Of(hook, occurrence.CatchUp, e.Events...), nil
 }
 
-func (t *onEvents) problems(a *App, failing bool) []problem.Problem {
+func (t *onEvents) problems(a *App) (stopping, failing []problem.Problem) {
 	if err := a.CheckOn(t.h.On); err != nil {
 		w, _ := a.FindStream(t.h.On.Stream)
-		return []problem.Problem{{Text: fmt.Sprintf("it listens for %s, which its stream %s doesn't print (it declares %s)", t.h.On.Type, t.h.On.Stream, declaredText(w)),
-			Fix: "edit on.type in its file to one of them and `" + product.Command + " hooks update " + t.h.Name + " --from <file>`"}}
+		return []problem.Problem{{What: fmt.Sprintf("it listens for %s, which its stream %s doesn't print (it declares %s)", t.h.On.Type, t.h.On.Stream, declaredText(w)),
+			Fix: "edit on.type in its file to one of them and `" + product.Command + " hooks update " + t.h.Name + " --from <file>`"}}, nil
 	}
-	return t.stream().problems(a, failing)
+	return t.stream().problems(a)
 }
 
 func (t *onEvents) dependencies() Dependencies { return Dependencies{{Stream{t.h.On.Stream}, false}} }
 
-func (t *onEvents) standing(a *App, x *Hook, rd Readiness, _ time.Time) standing {
+func (t *onEvents) standing(_ *App, x *Hook, rd Readiness, _ time.Time) standing {
 	s := standing{setup: runstatus.Setup{Hook: true, Enabled: rd.Config.Enabled, Stream: t.h.On.Stream}}
 	switch {
 	case rd.ConfigErr != nil:
@@ -225,31 +222,21 @@ func (t *onEvents) standing(a *App, x *Hook, rd Readiness, _ time.Time) standing
 		return s
 	case rd.Config.Enabled:
 		var own, stream []string
-		for _, pr := range rd.All() {
-			if about := x.aboutStream(pr); about != "" {
-				stream = append(stream, about)
+		for _, p := range rd.All() {
+			if x.aboutStream(p) {
+				stream = append(stream, t.h.On.Stream+" "+p.What)
 			} else {
-				own = append(own, pr.Text)
+				own = append(own, p.Text())
 			}
 		}
 		s.setup.Problem, s.setup.StreamProblem = strings.Join(own, "; "), strings.Join(stream, "; ")
-		s.setup.TurnOn = problem.OnlyTrust(rd.All())
+		s.setup.TurnOn = rd.onlyTrust()
 	}
 	s.onClock, s.on = true, rd.Config.Enabled
-	if t.hears(a, x, rd.Config) {
+	if rd.Config.Enabled && rd.runs() {
 		s.hears = &t.h.On
 	}
 	return s
-}
-
-func (t *onEvents) hears(a *App, x *Hook, c RunConfig) bool {
-	if !c.Enabled {
-		return false
-	}
-	if why, err := a.Untrusted(x); err != nil || why != "" {
-		return false
-	}
-	return len(x.action.problems(a)) == 0 && len(t.problems(a, false)) == 0 && !blocks(x.Dependencies(a).Unmet(a))
 }
 
 func (t *onEvents) sample(a *App, name string, ev occurrence.Observed) (occurrence.Actual, error) {
@@ -262,31 +249,25 @@ func (t *onEvents) sample(a *App, name string, ev occurrence.Observed) (occurren
 	return occurrence.Of(name, occurrence.Manual, ev), nil
 }
 
-func (t *onEvents) turnOn(a *App, x *Hook, c RunConfig) (turnOnPlan, error) {
-	name, w := x.Name(), t.h.On.Stream
-	when := a.LabeledOn(t.h.On).String()
-	var streamWhy string
-	if found, err := a.FindStream(w); err == nil {
-		streamWhy, _ = a.StreamUntrusted(found)
-	}
-	out := turnOnPlan{resumes: !c.Enabled, ask: "turn it on (it runs when " + when + ")", done: "Turned " + name + " on: it runs when " + when,
-		needed: !c.Enabled || streamWhy != ""}
-	var why []string
-	if u, err := a.Untrusted(x); err == nil && u != "" {
-		why = append(why, u)
-	}
-	if streamWhy != "" {
-		why = append(why, "its stream "+w+" isn't trusted ("+streamWhy+")")
-	}
-	if len(why) > 0 {
+func (t *onEvents) turnOn(a *App, x *Hook, rd Readiness) turnOnPlan {
+	name, when := x.Name(), a.LabeledOn(t.h.On).String()
+	out := turnOnPlan{resumes: !rd.Config.Enabled, ask: "turn it on (it runs when " + when + ")", done: "Turned " + name + " on: it runs when " + when}
+	if !rd.trusted() {
+		var why []string
+		if rd.Untrusted != "" {
+			why = append(why, rd.Untrusted)
+		}
+		for _, p := range rd.untrusted {
+			why = append(why, p.Text())
+		}
 		out.step = &turnOnStep{status: problem.Capitalize(strings.Join(why, "; ")),
-			ask: "Trust " + name + " (and its stream, if it isn't trusted) to run when its events come?",
+			ask: "Trust " + name + " (and what it depends on, if it isn't trusted) to run when its events come?",
 			commands: []string{
 				product.Command + " hooks trust " + name + " --check --json   # show me what it acts on and can reach before asking",
 				product.Command + " hooks trust " + name + " --yes --resume",
 			}}
 	}
-	return out, nil
+	return out
 }
 
 func (t *onEvents) writeWarning(writes []string) string {

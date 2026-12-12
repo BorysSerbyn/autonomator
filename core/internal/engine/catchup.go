@@ -176,7 +176,7 @@ func (a *App) CheckCatchUp(x *Hook) error {
 		return err
 	}
 	for _, p := range a.Assess(x).All() {
-		if x.aboutStream(p) == "" {
+		if !x.aboutStream(p) {
 			return fmt.Errorf("%s can't run: %w", x.Name(), p.Err())
 		}
 	}

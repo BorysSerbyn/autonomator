@@ -44,7 +44,7 @@ func (a *App) Diagnose(ctx context.Context, now time.Time, local bool) (out Doct
 		out.Findings = append(out.Findings, Finding{Area: area, Subject: subject, Problem: problem, Fix: fix})
 	}
 	addProblem := func(area, subject string, p problem.Problem) {
-		out.Findings = append(out.Findings, Finding{Area: area, Subject: subject, Problem: p.Text, Fix: p.Fix, Permission: p.Permission, Open: p.Open})
+		out.Findings = append(out.Findings, Finding{Area: area, Subject: subject, Problem: p.Text(), Fix: p.Fix, Permission: p.Permission, Open: p.Open})
 	}
 
 	status, err := a.RunStatus()
@@ -62,7 +62,7 @@ func (a *App) Diagnose(ctx context.Context, now time.Time, local bool) (out Doct
 	if status != nil {
 		if !local {
 			for _, r := range a.RemoteProblems(ctx, status.Remotes) {
-				out.Findings = append(out.Findings, Finding{Area: r.Area, Subject: r.Subject, Problem: r.Text, Fix: r.Fix, Warning: r.Warning})
+				out.Findings = append(out.Findings, Finding{Area: r.Area, Subject: r.Subject, Problem: r.Text(), Fix: r.Fix, Warning: r.Warning})
 			}
 		}
 		for _, w := range status.Waiting {

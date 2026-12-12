@@ -186,12 +186,12 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 		t.Fatal("started without its permission")
 	}
 	x, _ := a.FindHook("on-key")
-	if probs := problemsAbout(a.Assess(x)); !strings.Contains(probs["input-monitoring"].Text, "its stream keys needs the Input Monitoring permission") {
+	if probs := problemsAbout(a.Assess(x)); !strings.Contains(probs["input-monitoring"].Text(), "its stream keys needs the Input Monitoring permission") {
 		t.Fatalf("the hook's problem: %+v", probs)
 	}
 	setups := statusOf(t, a, time.Now())
 	if setups["on-key"].Stream != "keys" || !strings.HasPrefix(setups["on-key"].StreamProblem, "keys needs the Input Monitoring permission") ||
-		setups["on-key"].Problem != "its stream "+setups["on-key"].StreamProblem {
+		setups["on-key"].Problem != "" {
 		t.Fatalf("run status: %+v", setups["on-key"])
 	}
 
@@ -213,7 +213,7 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	if !slices.Equal(reasons, []string{"on-key failed", failing + " (on-key and say-hi listen to it)"}) || s.Reasons[1].Stream != "keys" || s.Reasons[1].Routine != "" {
 		t.Fatalf("failing: %q", reasons)
 	}
-	if probs := a.Assess(x).All(); len(probs) != 1 || probs[0].Text != "its stream "+failing || x.aboutStream(probs[0]) == "" {
+	if probs := a.Assess(x).All(); len(probs) != 1 || probs[0].Text() != "its stream "+failing || !x.aboutStream(probs[0]) {
 		t.Fatalf("the hook's problems: %+v", probs)
 	}
 

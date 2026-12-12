@@ -93,12 +93,13 @@ func (h *Hook) subject() subject { return subjectOf(h.Store(), h.Name(), h.Kind(
 
 func (h *Hook) key(field string) string { return h.Store().Key(h.Name(), field) }
 
-func (h *Hook) problems(a *App, action []node) []problem.Problem {
-	ps := h.action.problems(a)
+func (h *Hook) problems(a *App, action []node) (stopping, failing []problem.Problem) {
+	stopping = h.action.problems(a)
 	if p := conflictIn(action); p != nil {
-		ps = append(ps, *p)
+		stopping = append(stopping, *p)
 	}
-	return append(ps, h.trigger.problems(a, true)...)
+	more, failing := h.trigger.problems(a)
+	return append(stopping, more...), failing
 }
 
 func (h *Hook) Dependencies(a *App) Dependencies {
@@ -113,11 +114,9 @@ func (h *Hook) walk(a *App) (all, action []node) {
 	return all, all
 }
 
-func (h *Hook) aboutStream(p problem.Problem) string {
-	if t := h.trigger.approval(); t == nil || !slices.Equal(p.By, []problem.Named{Stream{t.Stream}}) {
-		return ""
-	}
-	return strings.TrimPrefix(p.Text, "its stream ")
+func (h *Hook) aboutStream(p problem.Problem) bool {
+	t := h.trigger.approval()
+	return t != nil && slices.Equal(p.By, []problem.Named{Stream{t.Stream}})
 }
 
 func (h *Hook) approval(a *App) (trust.Approval, error) {
@@ -199,7 +198,7 @@ func (h *Hook) view(a *App, rd Readiness, status *runstatus.Status, now time.Tim
 		v.Trusted = v.Untrusted == ""
 		var why []string
 		for _, p := range rd.Problems {
-			why = append(why, p.Text)
+			why = append(why, p.Text())
 		}
 		v.Problem = strings.Join(why, "; ")
 	}
@@ -239,21 +238,13 @@ type TurnOn struct {
 	Ask, Done string
 }
 
-func (a *App) TurnOn(x *Hook, c RunConfig) TurnOn {
-	t, _ := x.trigger.turnOn(a, x, c)
+func (a *App) TurnOn(x *Hook, rd Readiness) TurnOn {
+	t := x.trigger.turnOn(a, x, rd)
 	return TurnOn{Resumes: t.resumes, Ask: t.ask, Done: t.done}
 }
 
 func (a *App) needsTurnOn(x *Hook, rd Readiness) bool {
-	if rd.TrustErr != nil || rd.untrustedText() != "" {
-		return true
-	}
-	c, err := a.RunConfig(x)
-	if err != nil {
-		return true
-	}
-	t, _ := x.trigger.turnOn(a, x, c)
-	return t.needed
+	return rd.ConfigErr != nil || !rd.trusted() || x.trigger.turnOn(a, x, rd).resumes
 }
 
 type runContext struct {

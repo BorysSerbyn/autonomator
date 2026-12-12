@@ -255,18 +255,18 @@ func (a *App) RemoteProblems(ctx context.Context, remotes []runstatus.Remote) []
 		if !ok {
 			continue
 		}
-		p := RemoteProblem{Area: "remote", Subject: r.Name, Problem: problem.Problem{Text: r.Problem}}
+		p := RemoteProblem{Area: "remote", Subject: r.Name, Problem: problem.Problem{What: r.Problem}}
 		switch {
 		case r.State == runstatus.RemoteIncompatible:
 			p.Fix = "update " + product.Name + " here or on " + r.Name + ", so both speak the same protocol"
 		case r.State != runstatus.RemoteConnected:
-			p.Text = "can't be reached: " + r.Problem
+			p.What = "can't be reached: " + r.Problem
 			p.Fix = "run `ssh " + cfg.Destination + "` yourself to see why, then `" + product.Command + " remotes check " + r.Name + "`"
 			if agent := a.AgentProblem(); agent != "" {
 				p.Fix = agent + "; " + p.Fix
 			}
 		case !r.SchedulerAlive:
-			p.Text, p.Fix = "its scheduler isn't running", "`"+product.Command+" login-items start` on "+r.Name
+			p.What, p.Fix = "its scheduler isn't running", "`"+product.Command+" login-items start` on "+r.Name
 		default:
 			if r.Problem != "" {
 				p.Warning = true
@@ -303,7 +303,7 @@ func remoteDoctor(ctx context.Context, r runstatus.Remote, cfg config.RemoteCore
 		if f.Fix != "" {
 			fix += ": " + remote.Printable(f.Fix)
 		}
-		out = append(out, RemoteProblem{Area: remote.Printable(f.Area), Subject: subject, Problem: problem.Problem{Text: remote.Printable(f.Problem), Fix: fix}, Warning: f.Warning})
+		out = append(out, RemoteProblem{Area: remote.Printable(f.Area), Subject: subject, Problem: problem.Problem{What: remote.Printable(f.Problem), Fix: fix}, Warning: f.Warning})
 	}
 	return out
 }

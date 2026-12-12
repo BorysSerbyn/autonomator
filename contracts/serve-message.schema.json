@@ -374,7 +374,7 @@
         },
         "problem": {
           "type": "string",
-          "description": "Problem says why the routine can't be scheduled (e.g. its file doesn't\nparse). It's current state, cleared as soon as the routine is fixed. A\nhook's ends with what's wrong with its stream, when something is:\n\"its stream \" and StreamProblem."
+          "description": "Problem says why the routine can't be scheduled (e.g. its file doesn't\nparse). It's current state, cleared as soon as the routine is fixed. A\nhook's is its own: what's wrong with its stream is StreamProblem."
         },
         "stream": {
           "type": "string",

@@ -228,7 +228,7 @@ func (l *llmRoutine) problems(a *App) []problem.Problem {
 	if folder := c.Folder; folder != "" {
 		if info, err := os.Stat(folder); err != nil || !info.IsDir() {
 			out = append(out, problem.Problem{
-				Text: fmt.Sprintf("its folder %s doesn't exist", folder),
+				What: fmt.Sprintf("its folder %s doesn't exist", folder),
 				Fix:  fmt.Sprintf("create it, or `"+product.Command+" settings set routines.%s.folder <folder>`", r.Name),
 			})
 		}
@@ -237,7 +237,7 @@ func (l *llmRoutine) problems(a *App) []problem.Problem {
 		if len(c.BuiltinTools) > 0 {
 			if err := b.CheckBuiltins(c.BuiltinTools); err != nil {
 				out = append(out, problem.Problem{
-					Text: fmt.Sprintf("on the %s backend, %v", b.Name(), err),
+					What: fmt.Sprintf("on the %s backend, %v", b.Name(), err),
 					Fix:  fmt.Sprintf("`"+product.Command+" settings set routines.%s.builtinTools <tools>`, or another llm.backend", r.Name),
 				})
 			}
@@ -248,7 +248,7 @@ func (l *llmRoutine) problems(a *App) []problem.Problem {
 	}
 	for _, s := range a.Servers(r) {
 		if !a.Plugins.Known(s) {
-			out = append(out, problem.Problem{Text: "it uses " + s + ", which no installed plugin or server provides"})
+			out = append(out, problem.Problem{What: "it uses " + s + ", which no installed plugin or server provides"})
 		}
 	}
 	return out
@@ -285,7 +285,7 @@ func (rd *Readiness) CheckTools(ctx context.Context, a *App, r routines.Routine)
 	rd.Tools = tools
 	for _, t := range tools {
 		if t.ReadOnly && slices.Contains(r.Outcome.Writes, t.Name) {
-			rd.Problems = append(rd.Problems, problem.Problem{Text: fmt.Sprintf("%s.outcome.writes: %s isn't a write tool (%s marks it read-only)",
+			rd.Problems = append(rd.Problems, problem.Problem{What: fmt.Sprintf("%s.outcome.writes: %s isn't a write tool (%s marks it read-only)",
 				routines.Namespace, t.Name, t.Server)})
 		}
 	}
@@ -293,9 +293,9 @@ func (rd *Readiness) CheckTools(ctx context.Context, a *App, r routines.Routine)
 	switch {
 	case err == nil:
 	case !errors.As(err, &nr):
-		rd.Problems = append(rd.Problems, problem.Problem{Text: err.Error()})
+		rd.Problems = append(rd.Problems, problem.Problem{What: err.Error()})
 	case SignIn{nr.Server, ""}.Unmet(a, false) == nil:
-		rd.Problems = append(rd.Problems, problem.Problem{Text: err.Error(), Fix: product.Command + " auth login " + nr.Server})
+		rd.Problems = append(rd.Problems, problem.Problem{What: err.Error(), Fix: product.Command + " auth login " + nr.Server})
 	}
 }
 
