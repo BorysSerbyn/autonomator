@@ -1,6 +1,7 @@
 package tray
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -42,7 +43,11 @@ exit 0
 
 func (f *fakeCLI) answer(command, output string) {
 	f.t.Helper()
-	if err := os.WriteFile(filepath.Join(f.dir, "answers", strings.ReplaceAll(command, " ", "_")), []byte(output), 0o644); err != nil {
+	path := filepath.Join(f.dir, "answers", strings.ReplaceAll(command, " ", "_"))
+	if err := os.WriteFile(path+".new", []byte(output), 0o644); err != nil {
+		f.t.Fatal(err)
+	}
+	if err := os.Rename(path+".new", path); err != nil {
 		f.t.Fatal(err)
 	}
 }
@@ -186,5 +191,19 @@ func newTray(t *testing.T, f *fakeCLI) (*Tray, *fakeView, *fakeNotifications, *w
 	info := app.Info{Name: "Acme Autonomator", Command: "acme-auto", CLI: f.cli.Path, Version: "2.1.0"}
 	tr := New(info, v, n, w.open, func() {})
 	t.Cleanup(tr.notifier.Wait)
+	t.Cleanup(tr.updates.Wait)
 	return tr, v, n, w
+}
+
+func running(t *testing.T, tr *Tray) {
+	ctx, cancel := context.WithCancel(context.Background())
+	ended := make(chan struct{})
+	go func() {
+		tr.Run(ctx)
+		close(ended)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-ended
+	})
 }

@@ -148,14 +148,19 @@ func LastRun(a *engine.App, name string) *runstatus.Run {
 
 func WaitOutcome(t *testing.T, a *engine.App, name string, want runstatus.Outcome) {
 	t.Helper()
+	WaitRun(t, a, name, string(want), func(run runstatus.Run) bool { return run.Outcome == want })
+}
+
+func WaitRun(t *testing.T, a *engine.App, name, what string, done func(runstatus.Run) bool) {
+	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		if run := LastRun(a, name); run != nil && run.Outcome == want {
+		if run := LastRun(a, name); run != nil && done(*run) {
 			return
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	t.Fatalf("%s never became %s (last: %+v)", name, want, LastRun(a, name))
+	t.Fatalf("%s never became %s (last: %+v)", name, what, LastRun(a, name))
 }
 
 func Start(t *testing.T, a *engine.App, set *routines.Set, name string) chan error {

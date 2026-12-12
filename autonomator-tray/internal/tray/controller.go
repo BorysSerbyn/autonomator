@@ -59,11 +59,13 @@ func New(info app.Info, view View, notifications Notifications, openWindow func(
 func (t *Tray) Desk() *Desk { return t.desk }
 
 func (t *Tray) Run(ctx context.Context) {
-	go t.startScheduler()
-	go t.offerTemplateUpdates()
+	var started sync.WaitGroup
+	defer started.Wait()
+	started.Go(t.startScheduler)
+	started.Go(t.offerTemplateUpdates)
 	t.render()
 	t.updates.Start(ctx.Done())
-	go t.cli.Follow(ctx, t.Show)
+	started.Go(func() { t.cli.Follow(ctx, t.Show) })
 	tick := time.NewTicker(RefreshEvery)
 	defer tick.Stop()
 	for n := 1; ; n++ {
