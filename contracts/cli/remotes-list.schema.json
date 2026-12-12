@@ -2,16 +2,89 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "remotes-list.schema.json",
   "$defs": {
-    "RemoteInfo": {
+    "RunStatusReason": {
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "open-url",
+            "show-run",
+            "show-stream",
+            "show-updates",
+            "show-setup",
+            "show-notifications",
+            "show-remotes",
+            "show-app"
+          ],
+          "description": "Action is what choosing it shows, worked out by the core: open-url\n(open URL with the system's default handler), show-run (Routine's\nwindow, on Run if there's one, on its gaps with Gaps), show-stream\n(Stream's window), show-updates (the app's updates), show-setup\n(setup), show-notifications (the notifications waiting for me to\nacknowledge them), show-remotes (Remote, among the remotes) or show-app\n(the app). Frontends map it one to one."
+        },
+        "url": {
+          "type": "string",
+          "description": "URL, for open-url: an http or https link."
+        },
+        "routine": {
+          "type": "string",
+          "description": "Routine and Run (a history ID, as `runs show` takes it) are what it's about."
+        },
+        "run": {
+          "type": "string"
+        },
+        "gaps": {
+          "type": "boolean",
+          "description": "Gaps is true, with show-run, when it's about its gaps: show its window\non them."
+        },
+        "stream": {
+          "type": "string",
+          "description": "Stream is the stream it's about."
+        },
+        "remote": {
+          "type": "string",
+          "description": "Remote is the remote it's about, or the one it comes from."
+        },
+        "text": {
+          "type": "string",
+          "description": "Text is a short headline (\"standup failed\"); Detail the full story (the\nrun's reason), for frontends to show on demand."
+        },
+        "detail": {
+          "type": "string"
+        },
+        "health": {
+          "type": "string",
+          "enum": [
+            "error",
+            "attention"
+          ],
+          "description": "Health is what it makes the app's health: error, or attention (gaps\nto catch up, notifications to acknowledge)."
+        },
+        "failed": {
+          "type": "boolean",
+          "description": "Failed is true when it's about a run that didn't succeed (its outcome's\nhealth is error): frontends mark it as a failed run."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "action",
+        "text",
+        "health"
+      ],
+      "description": "Reason is one thing making health error, or (Acknowledge) attention."
+    },
+    "RunStatusRemote": {
       "properties": {
         "name": {
           "type": "string"
         },
         "destination": {
-          "type": "string"
+          "type": "string",
+          "description": "Destination and Command are how it's reached: the ssh destination, and\nits core's command there."
         },
         "command": {
           "type": "string"
+        },
+        "version": {
+          "type": "string",
+          "description": "Version is its core's, as it last said."
         },
         "state": {
           "type": "string",
@@ -20,36 +93,72 @@
             "unreachable",
             "incompatible",
             "unknown"
-          ]
-        },
-        "version": {
-          "type": "string"
+          ],
+          "description": "State is how its session stands: unknown until the scheduler has tried it."
         },
         "since": {
           "type": "string",
-          "format": "date-time"
+          "format": "date-time",
+          "description": "Since is when it got to State."
         },
         "lastSeen": {
           "type": "string",
           "format": "date-time"
         },
         "problem": {
-          "type": "string"
+          "type": "string",
+          "description": "Problem is what its session last said went wrong, as it said it."
+        },
+        "schedulerAlive": {
+          "type": "boolean"
+        },
+        "health": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "error",
+            "attention",
+            "none"
+          ]
+        },
+        "reasons": {
+          "items": {
+            "$ref": "#/$defs/RunStatusReason"
+          },
+          "type": "array"
+        },
+        "rowsRevision": {
+          "type": "integer"
+        },
+        "notificationsRevision": {
+          "type": "integer"
+        },
+        "notifications": {
+          "type": "integer",
+          "description": "Notifications and NotificationsWaiting count all of its notifications, and those waiting, as its last snapshot had them."
+        },
+        "notificationsWaiting": {
+          "type": "integer"
+        },
+        "busy": {
+          "type": "boolean",
+          "description": "Busy is its own status's, while it's connected and its scheduler runs."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "name",
-        "destination",
-        "command",
-        "state"
+        "state",
+        "schedulerAlive",
+        "rowsRevision",
+        "notificationsRevision"
       ],
-      "description": "RemoteInfo is a remote as `remotes list` shows it."
+      "description": "Remote is another core: how it's reached, and its state as its session last gave it (one row of `remotes list --json`, and of run status's remotes)."
     }
   },
   "items": {
-    "$ref": "#/$defs/RemoteInfo"
+    "$ref": "#/$defs/RunStatusRemote"
   },
   "type": "array",
   "title": "autono remotes list --json"

@@ -16,9 +16,9 @@ func TestRemoteNotifications(t *testing.T) {
 	here, there, _ := remoteCore(t)
 	cfg := here.Layout.Config()
 	now := time.Now()
-	look := addNotification(t, there, notifications.Notification{Kind: notifications.KindRun, Title: "look", Body: "now", Acknowledge: true, Routine: "backup", Run: "r1"}, now.Add(-3*time.Minute))
-	app := addNotification(t, there, notifications.Notification{Kind: notifications.KindApp, Title: "updated"}, now.Add(-time.Minute))
-	mine := addNotification(t, here, notifications.Notification{Kind: notifications.KindApp, Title: "mine"}, now.Add(-90*time.Second))
+	look := addNotification(t, there, notifications.Notification{Source: notifications.SourceRun, Title: "look", Body: "now", Acknowledge: true, Routine: "backup", Run: "r1"}, now.Add(-3*time.Minute))
+	app := addNotification(t, there, notifications.Notification{Source: notifications.SourceSystem, Title: "updated"}, now.Add(-time.Minute))
+	mine := addNotification(t, here, notifications.Notification{Source: notifications.SourceSystem, Title: "mine"}, now.Add(-90*time.Second))
 	f, _ := notifications.Load(there.Layout.Notifications())
 	must(t, atomicfile.WriteJSON(here.Layout.RemoteNotifications("homelab"), f.Window()))
 	ids := func(args ...string) string {
@@ -49,7 +49,7 @@ func TestRemoteNotifications(t *testing.T) {
 	if theirs, _ := notifications.Load(there.Layout.Notifications()); len(theirs.Waiting()) != 0 {
 		t.Fatalf("not acknowledged on the remote: %+v", theirs.Waiting())
 	}
-	waits := addNotification(t, here, notifications.Notification{Kind: notifications.KindRun, Title: "waits", Body: "here", Acknowledge: true}, now)
+	waits := addNotification(t, here, notifications.Notification{Source: notifications.SourceRun, Title: "waits", Body: "here", Acknowledge: true}, now)
 	if out, err := cli(t, cfg, "notifications", "ack", waits, q("nope")); err == nil || !strings.Contains(out, "Acknowledged 1: waits") || !strings.Contains(out, q("nope")) {
 		t.Fatalf("a part failing hid what was acknowledged: %v %s", err, out)
 	}

@@ -12,13 +12,14 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 func newTrustCmd() *cobra.Command {
 	var yes, check, resume bool
 	cmd := &cobra.Command{
 		Use:   "trust <routine>",
-		Short: "Review what a routine or hook can reach, and trust it to run for real (--resume: and turn it on)",
+		Short: "Review what a routine can reach, and trust it to run for real (--resume: and turn it on)",
 		Long: "Shows the routine's servers, its tools (which ones write), built-in tools, plugin settings and folder, " +
 			"and what changed since you last trusted it, then asks. A routine runs for real only while what it can " +
 			"reach is what you trusted; a change to it (a new server or tool, another folder, ...) takes the trust " +
@@ -26,10 +27,10 @@ func newTrustCmd() *cobra.Command {
 			"A program shows the executable that runs (its checksum), whether it writes, its arguments and secrets; " +
 			"another executable or a changed description file takes the trust away, and it runs only while trusted, " +
 			"dry runs included. " +
-			"A hook shows what it acts on too (its stream and event type) and, while its stream or an app it needs isn't " +
-			"trusted, what those run: the same yes trusts them too. An LLM hook that can write is flagged: it acts on " +
-			"outside data. With --resume it also turns it on (as `routines resume` does), in the same yes: turning a " +
-			"routine or hook on is one step.",
+			"One on events shows what it acts on too (its stream and event type) and, while its stream or an app it needs " +
+			"isn't trusted, what those run: the same yes trusts them too. A prompt on events that can write is flagged: it " +
+			"acts on outside data. With --resume it also turns it on (as `routines resume` does), in the same yes: turning " +
+			"a routine on is one step.",
 		Example: "  " + product.Command + " routines trust digest --check --json   # review only\n" +
 			"  " + product.Command + " routines trust digest --yes --resume    # trust it and run it on its schedule",
 		Args: cobra.ExactArgs(1),
@@ -38,7 +39,24 @@ func newTrustCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return trustRunnable(cmd, a, x, yes, check, resume)
+			r, err := a.ReviewTrust(x)
+			if err != nil {
+				return err
+			}
+			reviewed := x.ReviewView(a, r)
+			view := func() any {
+				v := x.ReviewView(a, r)
+				v.CheckedTools, v.ToolsError, v.Warnings = reviewed.CheckedTools, reviewed.ToolsError, reviewed.Warnings
+				v.Resumed = resume && r.TurnOn.Resumes && v.Enabled
+				return v
+			}
+			return trustFlow(cmd, a, x, trusting{yes: yes, check: check, resume: resume, what: " to run for real with this", view: view,
+				describe: func() {
+					a.InspectTrust(cmd.Context(), x, &reviewed)
+					if !wantsJSON(cmd) {
+						showTrust(cmd, reviewed)
+					}
+				}})
 		}),
 	}
 	cmd.Flags().BoolVar(&yes, "yes", false, "don't ask (after reviewing what it can reach)")
@@ -47,52 +65,59 @@ func newTrustCmd() *cobra.Command {
 	cmd.MarkFlagsMutuallyExclusive("check", "yes")
 	cmd.MarkFlagsMutuallyExclusive("check", "resume")
 	cmd.Annotations = map[string]string{annReadOnlyWith: "check"}
-	jsonFlag(cmd.Flags(), engine.HookView{})
-	return cmd
+	jsonFlag(cmd.Flags(), engine.RoutineView{})
+	return notATool(cmd, "trusting a routine is my decision, after reviewing what it can reach")
 }
 
-func trustRunnable(cmd *cobra.Command, a *engine.App, x *engine.Hook, yes, check, resume bool) error {
+type trusting struct {
+	yes, check, resume bool
+	what               string
+	view               func() any
+	describe           func()
+}
+
+func trustFlow(cmd *cobra.Command, a *engine.App, x engine.Installation, t trusting) error {
 	r, err := a.ReviewTrust(x)
 	if err != nil {
 		return err
 	}
-	name, out := x.Name(), &r.Out
-	resuming := resume && r.CanResume
-	also := len(r.Also()) > 0
-	question := "Trust " + name + " to run for real with this"
-	if also {
-		question = "Trust " + name + " and its " + strings.Join(r.Also(), " and its ") + " to run for real with this"
+	name := x.Name()
+	resuming := t.resume && r.TurnOn.Resumes
+	question := "Trust " + name + t.what
+	if len(r.Also) > 0 {
+		question = "Trust " + name + " and its " + strings.Join(r.Also, " and its ") + t.what
 	}
 	if resuming {
-		question += ", and " + r.TurnOn
+		question += ", and " + r.TurnOn.Resume
 	}
+	already := name + " is already trusted as it is now."
 	switch {
-	case out.Trusted && !check && !resuming && !also:
-		return emit(cmd, *out, name+" is already trusted with what it can reach now.")
-	case out.Trusted && !check && !also:
+	case r.Trusted && !t.check && !resuming:
+		return emit(cmd, t.view(), already)
+	case r.Trusted && !t.check:
 		if !wantsJSON(cmd) {
-			fmt.Fprintln(cmd.OutOrStdout(), name+" is already trusted with what it can reach now.")
+			fmt.Fprintln(cmd.OutOrStdout(), already)
 		}
-		question = strings.Replace(capitalize(r.TurnOn), " it ", " "+name+" ", 1)
+		question = strings.Replace(words.Capitalize(r.TurnOn.Resume), " it ", " "+name+" ", 1)
 	default:
-		showTrust(cmd, a, x, r)
-		if check {
+		t.describe()
+		if t.check {
 			note := "\nNothing trusted (--check only reviews)."
-			if out.Trusted {
-				note = "\nIt's trusted with what it can reach now."
+			if r.Trusted {
+				note = "\nIt's trusted as it is now."
 			}
-			return emit(cmd, *out, note)
+			return emit(cmd, t.view(), note)
 		}
 		question = "\n" + question
 	}
-	if err := confirmTrust(cmd, yes, question+"?"); err != nil {
+	if err := confirmTrust(cmd, t.yes, question+"?"); err != nil {
 		return err
 	}
 	done, err := a.ApplyTrust(x, r, resuming)
 	if err != nil {
 		return err
 	}
-	return emit(cmd, *out, done)
+	return emit(cmd, t.view(), done)
 }
 
 func confirmTrust(cmd *cobra.Command, yes bool, question string) error {
@@ -107,40 +132,36 @@ func confirmTrust(cmd *cobra.Command, yes bool, question string) error {
 	return nil
 }
 
-func showTrust(cmd *cobra.Command, a *engine.App, x *engine.Hook, r *engine.TrustReview) {
-	a.InspectTrust(cmd.Context(), x, r)
-	out := r.Out
-	if wantsJSON(cmd) {
-		return
-	}
+func showTrust(cmd *cobra.Command, out engine.RoutineView) {
 	describeSurface(cmd, out)
-	var held []engine.AppView
-	for _, t := range out.Apps {
-		if t.TrustedToo {
-			describeExternalApp(cmd, t)
+	var held []engine.DependencyRow
+	var signIns []string
+	for _, row := range out.Dependencies {
+		switch {
+		case row.App != nil && row.TrustedToo:
+			describeExternalApp(cmd, *row.App)
+		case row.SignIn != nil && !row.SignIn.SignedIn:
+			signIns = append(signIns, "`"+row.SignIn.Fix+"`")
 		}
-		if t.Off {
-			held = append(held, t)
+		if row.Off {
+			held = append(held, row)
 		}
 	}
-	if len(out.SignIns) > 0 {
-		var cmds []string
-		for _, s := range out.SignIns {
-			cmds = append(cmds, "`"+s.Fix+"`")
-		}
-		fmt.Fprintf(cmd.OutOrStdout(), "It needs signing in before it works: %s.\n", strings.Join(cmds, ", "))
+	if len(signIns) > 0 {
+		fmt.Fprintf(cmd.OutOrStdout(), "It needs signing in before it works: %s.\n", strings.Join(signIns, ", "))
 	}
 	describeHolds(cmd.OutOrStdout(), held)
-	describePermissions(cmd.OutOrStdout(), out.Permissions)
+	describePermissions(cmd.OutOrStdout(), out.Dependencies)
 }
 
-func describeHolds(w io.Writer, held []engine.AppView) {
+func describeHolds(w io.Writer, held []engine.DependencyRow) {
 	if len(held) == 0 {
 		return
 	}
 	fmt.Fprintln(w, "It holds these apps closed while it runs (quitting them first, and opening them again after if they were running):")
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	for _, d := range held {
+	for _, row := range held {
+		d := row.App
 		state := "not running"
 		switch {
 		case d.Fix != "":
@@ -155,26 +176,32 @@ func describeHolds(w io.Writer, held []engine.AppView) {
 	_ = tw.Flush()
 }
 
-func describePermissions(w io.Writer, needs []engine.PermissionView) {
-	if len(needs) == 0 {
+func describePermissions(w io.Writer, rows []engine.DependencyRow) {
+	var lines []string
+	for _, row := range rows {
+		if n := row.Permission; n != nil {
+			line := fmt.Sprintf("  %s\t%s\t(%s)", n.Label, n.StateText, strings.Join(row.By, ", "))
+			if n.Blocks {
+				line += "\tfix: " + n.Fix
+			}
+			lines = append(lines, line)
+		}
+	}
+	if len(lines) == 0 {
 		return
 	}
 	fmt.Fprintln(w, "It needs these permissions from the OS (it doesn't run while one isn't granted):")
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	for _, n := range needs {
-		line := fmt.Sprintf("  %s\t%s\t(%s)", n.Label, permissionStateText(n.State), strings.Join(n.By, ", "))
-		if n.Blocks() {
-			line += "\tfix: " + n.Fix
-		}
+	for _, line := range lines {
 		fmt.Fprintln(tw, line)
 	}
 	_ = tw.Flush()
 }
 
-func describeSurface(cmd *cobra.Command, out engine.HookView) {
+func describeSurface(cmd *cobra.Command, out engine.RoutineView) {
 	w := cmd.OutOrStdout()
 	if out.On != nil {
-		describeHook(w, out)
+		describeEvents(w, out)
 	}
 	if out.Program != nil {
 		describeProgram(w, out)
@@ -188,13 +215,19 @@ func describeSurface(cmd *cobra.Command, out engine.HookView) {
 		}
 		return strings.Join(l, ", ")
 	}
-	fmt.Fprintf(tw, "  servers\t%s\n", none(out.Servers))
+	var servers []string
+	for _, row := range out.Dependencies {
+		if row.Plugin != nil {
+			servers = append(servers, row.Name)
+		}
+	}
+	fmt.Fprintf(tw, "  servers\t%s\n", none(servers))
 	if out.ToolsError != "" {
 		fmt.Fprintf(tw, "  tools\t%s\t(couldn't check which write: %s)\n", none(out.Tools), out.ToolsError)
 	} else {
 		var writes, reads []string
 		for _, t := range out.CheckedTools {
-			if t.ReadOnly {
+			if t.Reads() {
 				reads = append(reads, t.Name)
 			} else {
 				writes = append(writes, t.Name+" ("+t.Server+")")
@@ -220,7 +253,7 @@ func describeSurface(cmd *cobra.Command, out engine.HookView) {
 	}
 }
 
-func describeProgram(w io.Writer, out engine.HookView) {
+func describeProgram(w io.Writer, out engine.RoutineView) {
 	if out.On != nil {
 		fmt.Fprintln(w, "Trusting it lets it run:")
 	} else {
@@ -251,20 +284,21 @@ func describeRuns(w io.Writer, p *engine.ProgramView, writes bool, events []engi
 	}
 }
 
-func describeHook(w io.Writer, out engine.HookView) {
-	fmt.Fprintf(w, "%s is a hook; it runs when %s", out.Name, out.On.String())
+func describeEvents(w io.Writer, out engine.RoutineView) {
+	fmt.Fprintf(w, "%s runs on events: when %s", out.Name, out.On.String())
 	if out.Batch {
 		fmt.Fprint(w, ", in batches")
 	}
 	fmt.Fprintln(w, ".")
-	if wt := out.Stream; wt != nil {
-		switch {
+	for _, row := range out.Dependencies {
+		switch wt := row.Stream; {
+		case wt == nil:
 		case wt.Trusted:
 			fmt.Fprintf(w, "Its stream %s is trusted.\n", wt.Name)
-		case !wt.TrustedToo:
+		case !row.TrustedToo || wt.Program == nil:
 			fmt.Fprintf(w, "Its stream %s can't be trusted: %s.\n", wt.Name, wt.Untrusted)
 		default:
-			fmt.Fprintf(w, "Its stream %s isn't trusted (%s); trusting the hook trusts it too. It runs:\n", wt.Name, wt.Untrusted)
+			fmt.Fprintf(w, "Its stream %s isn't trusted (%s); trusting the routine trusts it too. It runs:\n", wt.Name, wt.Untrusted)
 			describeRuns(w, wt.Program, false, wt.Events, wt.Changes)
 		}
 	}

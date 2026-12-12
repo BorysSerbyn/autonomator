@@ -13,9 +13,9 @@ import (
 )
 
 func TestAnAppIsTrustedUntilItsScriptsChange(t *testing.T) {
-	a, _ := enginetest.Fixture(t, nil, nil)
+	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
-	from := hookFiles(t, "app.yaml", "running: ./running\nstart: ./start\nstop: ./stop\n", "start", "true\n")
+	from := routineFiles(t, "app.yaml", "running: ./running\nstart: ./start\nstop: ./stop\n", "start", "true\n")
 	stop := filepath.Join(filepath.Dir(from), "stop")
 	must(t, os.WriteFile(stop, []byte("#!/bin/sh\ntrue\n"), 0o755))
 	must(t, os.WriteFile(filepath.Join(filepath.Dir(from), "running"), []byte("#!/bin/sh\nexit 1\n"), 0o755))

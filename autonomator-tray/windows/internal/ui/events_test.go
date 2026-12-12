@@ -10,14 +10,14 @@ import (
 )
 
 var openMeetReplies = map[string]string{
-	"routines show open-meet --json":               "@hook-open-meet.json",
-	"settings list --routine open-meet --json":     "@hook-settings-open-meet.json",
+	"routines show open-meet --json":               "@routine-open-meet.json",
+	"settings list --routine open-meet --json":     "@routine-settings-open-meet.json",
 	"runs open-meet --limit 50 --json":             "@runs-open-meet.json",
 	"runs show open-meet/2026-11-21T093000 --json": "@run-open-meet.json",
-	"routines trust open-meet --check --json":      "@trust-hook-open-meet.json",
+	"routines trust open-meet --check --json":      "@trust-open-meet.json",
 }
 
-func newHookFor(t *testing.T, name string, replies map[string]string) (*Routine, *fakeCLI, *[]string) {
+func newRoutineOnEvents(t *testing.T, name string, replies map[string]string) (*Routine, *fakeCLI, *[]string) {
 	t.Helper()
 	f := newFakeCLI(t, replies)
 	var events []string
@@ -33,20 +33,19 @@ func newHookFor(t *testing.T, name string, replies map[string]string) (*Routine,
 	return h, f, &events
 }
 
-func TestAProgramHooksWindow(t *testing.T) {
-	h, f, events := newHookFor(t, "open-meet", openMeetReplies)
+func TestARoutineOnEvents(t *testing.T) {
+	h, f, events := newRoutineOnEvents(t, "open-meet", openMeetReplies)
 	c := h.Content()
 	mustShow(t, c, "open-meet", "Waiting for events", "Status", "Last run", "success", "event", "When it runs",
-		"When a meeting.started event (from cal)", "cal paused", "cal failing", "exit 1: calendar unreachable", "What it runs", "Trusted")
-	for _, gone := range []string{"Run Now", "Next run", "Memories", "Batches", "Not trusted", "Turn On…", "Staleness"} {
+		"When a meeting.started event (from cal)", "cal: Paused", "What it reaches and runs", "Trusted")
+	for _, gone := range []string{"Run Now", "Next run", "Memories", "Batches", "Not trusted", "Trust and Turn On…", "Staleness"} {
 		mustNotShow(t, c, gone)
 	}
 	test.Tap(rowOf(t, c, "When it runs"))
-	mustShow(t, h.Content(), "Polled every 30s", "meeting.started", "Events older than 2m are dropped.",
-		"At most 20 runs an hour; far past it, it's paused.")
+	mustShow(t, h.Content(), "Polls every 30s", "meeting.started", "Runs up to 2m late", "At most 20 runs an hour")
 	test.Tap(button(t, h.Content(), "cal"))
-	test.Tap(rowOf(t, h.Content(), "What it runs"))
-	mustShow(t, h.Content(), "/home/me/.config/acme/hooks/open-meet/act", "meet-token", "Not stored")
+	test.Tap(rowOf(t, h.Content(), "What it reaches and runs"))
+	mustShow(t, h.Content(), "/home/me/.config/acme/routines/open-meet/act", "meet-token", "Not stored")
 	test.Tap(button(t, h.Content(), "Sign In…"))
 	test.Tap(button(t, h.Content(), "Pause"))
 	if len(buttons(h.Content(), "Pausing…")) != 1 || !button(t, h.Content(), "Delete…").Disabled() {
@@ -58,27 +57,27 @@ func TestAProgramHooksWindow(t *testing.T) {
 	if f.count("routines trust open-meet --check --json") != 0 {
 		t.Error("checked trust where Turn On isn't offered")
 	}
-	want := "stream cal,asked: Its copy, settings, trust and secrets are deleted. Its run history and data folder are kept.,deleted"
+	want := "stream cal,asked: Its folder, settings, trust, secrets and memories are deleted; its run history and data folder are kept.,deleted"
 	if got := strings.Join(*events, ","); got != want {
 		t.Fatalf("got %q", got)
 	}
 }
 
-func TestFiringAHook(t *testing.T) {
+func TestRunningARoutineWithAnEvent(t *testing.T) {
 	event := `{"id":"1","type":"meeting.started"}`
 	replies := map[string]string{
-		"routines fire open-meet --dry-run --event-json " + event + " --json": `{"program":{"exitCode":0,"output":"would open it","dryRun":true}}`,
-		"routines fire open-meet --event-json " + event + " --json":           "!open-meet isn't trusted to run for real",
+		"run open-meet --dry-run --event-json " + event + " --json": `{"program":{"exitCode":0,"output":"would open it","dryRun":true}}`,
+		"run open-meet --event-json " + event + " --json":           "!open-meet isn't trusted to run for real",
 	}
 	for k, v := range openMeetReplies {
 		replies[k] = v
 	}
-	h, f, _ := newHookFor(t, "open-meet", replies)
-	test.Tap(button(t, h.Content(), "Fire…"))
-	mustNotShow(t, h.Content(), "Fire open-meet with a sample event")
+	h, f, _ := newRoutineOnEvents(t, "open-meet", replies)
+	test.Tap(button(t, h.Content(), "Run with an Event…"))
+	mustNotShow(t, h.Content(), "Run open-meet with a sample event")
 	fire := func() fyne.CanvasObject { return shownDialog(h.win) }
 	c := fire()
-	mustShow(t, c, "Fire open-meet with a sample event", "A program hook needs trusting even for a dry run.")
+	mustShow(t, c, "Run open-meet with a sample event")
 	editors := all[*widget.Entry](c)
 	if len(editors) != 1 || !strings.Contains(editors[0].Text, `"type": "meeting.started"`) {
 		t.Fatalf("the sample: %v", editors)
@@ -87,60 +86,55 @@ func TestFiringAHook(t *testing.T) {
 	test.Tap(button(t, fire(), "Dry Run"))
 	mustShow(t, fire(), "How it went", "exit 0", "dry run", "would open it")
 	runs := f.count("runs open-meet --limit 50 --json")
-	test.Tap(button(t, fire(), "Fire"))
+	test.Tap(button(t, fire(), "Run"))
 	mustShow(t, fire(), "open-meet isn't trusted to run for real")
 	if f.count("runs open-meet --limit 50 --json") != runs+1 {
-		t.Error("its runs weren't read after a real fire")
+		t.Error("its runs weren't read after a real run")
 	}
 	test.Tap(button(t, fire(), "Close"))
 	if h.fire.dialog != nil {
-		t.Fatal("Fire's dialog stayed open")
+		t.Fatal("the dialog stayed open")
 	}
 }
 
 var briefReplies = map[string]string{
-	"routines show brief --json":           "@hook-brief.json",
+	"routines show brief --json":           "@routine-brief.json",
 	"settings list --routine brief --json": "[]",
 	"runs brief --limit 50 --json":         `{"runs":[]}`,
 	"memory list --routine brief --json":   "@memories-standup.json",
-	"routines trust brief --check --json":  "@trust-hook-brief.json",
+	"routines trust brief --check --json":  "@trust-brief.json",
 }
 
-func TestTurningOnAHookAndItsStream(t *testing.T) {
+func TestTurningOnARoutineAndItsStream(t *testing.T) {
 	replies := map[string]string{"routines trust brief --yes --resume --json": "{}"}
 	for k, v := range briefReplies {
 		replies[k] = v
 	}
-	h, f, events := newHookFor(t, "brief", replies)
+	h, f, events := newRoutineOnEvents(t, "brief", replies)
 	c := h.Content()
 	mustShow(t, c, "Paused")
-	mustNotShow(t, c, "brief isn't on")
-	mustNotShow(t, c, "Its stream cal isn't trusted")
-	if len(buttons(c, "Turn On…")) != 1 || len(buttons(c, "Resume")) != 0 || len(buttons(c, "Pause")) != 0 {
-		t.Fatal("not one action, Turn On…, for a hook that's off")
+	if len(buttons(c, "Trust and Turn On…")) != 1 || len(buttons(c, "Resume")) != 0 || len(buttons(c, "Pause")) != 0 {
+		t.Fatal("not one action, Trust and Turn On…, for a routine that's off")
 	}
-	test.Tap(button(t, c, "Turn On…"))
+	test.Tap(button(t, c, "Trust and Turn On…"))
 	c = review(t, h.turnOn)
-	mustShow(t, c, "Turn on brief", "Briefs me. It runs when A meeting starts (from cal).", "Before you turn it on",
+	mustShow(t, c, "Turn on brief", "When a meeting.started event (from cal)", "Before you turn it on",
 		"it can write (Bash) and acts on outside event data", "cal needs signing in",
-		"It can be turned on now; it works once signed in.", "Its stream, cal, is trusted with it",
-		"Its app, zoom, is trusted with it: its scripts check whether it's running, start it and stop it.")
-	test.Tap(button(t, c, "Sign In…"))
-	f.mustHaveRun(t, "auth login cal --browser")
-	if f.count("routines trust brief --check --json") != 2 {
-		t.Error("the review wasn't read again after signing in")
-	}
+		"It can be turned on now; it works once signed in", "Its stream, cal, is trusted with it.",
+		"Its app, zoom, is trusted with it.")
 	test.Tap(rowOf(t, review(t, h.turnOn), "Details"))
 	mustShow(t, review(t, h.turnOn), "Built-in tools", "Bash", "Its stream, cal", "Watches", "My calendar",
 		"/home/me/.config/acme/streams/cal/watch", "cal-token", "Its app, zoom", "/home/me/.config/acme/apps/zoom/start",
 		"SHA-256 5d41402abc4b…", "/home/me/.config/acme/apps/zoom/stop", "SHA-256 7d793037a076…")
-	f.answer(t, "routines show brief --json", turnedOn(t, "hook-brief.json"))
+	test.Tap(button(t, review(t, h.turnOn), "Sign In"))
+	f.mustHaveRun(t, "auth login cal --browser")
+	f.answer(t, "routines show brief --json", turnedOn(t, "routine-brief.json"))
 	test.Tap(button(t, review(t, h.turnOn), "Trust and Turn On"))
 	f.mustHaveRun(t, "routines trust brief --yes --resume --json")
 	if h.turnOn.dialog != nil {
 		t.Fatal("the review stayed open once it was on")
 	}
-	if len(buttons(h.Content(), "Pause")) != 1 || len(buttons(h.Content(), "Turn On…")) != 0 {
+	if len(buttons(h.Content(), "Pause")) != 1 || len(buttons(h.Content(), "Trust and Turn On…")) != 0 {
 		t.Fatal("it doesn't show as on")
 	}
 	if len(*events) != 0 {
@@ -148,15 +142,13 @@ func TestTurningOnAHookAndItsStream(t *testing.T) {
 	}
 	h.ShowTab(MemoriesTab)
 	mustShow(t, h.Content(), "The team channel is #team.")
-	test.Tap(button(t, h.Content(), "Fire…"))
-	mustShow(t, shownDialog(h.win), "A dry run intercepts its writes, and needs no trust.")
 	h.ShowTab(OverviewTab)
 	test.Tap(rowOf(t, h.Content(), "When it runs"))
 	mustShow(t, h.Content(), "One run gets every event that waited for it.")
 }
 
-func TestAHooksRunsShowTheirEvents(t *testing.T) {
-	h, _, _ := newHookFor(t, "open-meet", openMeetReplies)
+func TestARoutinesRunsShowTheirEvents(t *testing.T) {
+	h, _, _ := newRoutineOnEvents(t, "open-meet", openMeetReplies)
 	h.ShowTab(RunsTab)
 	c := h.Content()
 	mustShow(t, c, "1 run", "Opened Meet", "event", "For this event", "meeting.started", "from cal", "m1", "exit 0",
@@ -183,7 +175,7 @@ var inboxReplies = map[string]string{
 }
 
 func TestAStreamsWindow(t *testing.T) {
-	f := newFakeCLI(t, inboxReplies)
+	f := newFakeCLI(t, with(inboxReplies, map[string]string{"streams trust inbox --yes --json": "{}"}))
 	var events []string
 	w := NewStream(f.CLI, window(t), now, "inbox", func() { events = append(events, "deleted") },
 		func(h string) { events = append(events, "routine "+h) })
@@ -195,21 +187,23 @@ func TestAStreamsWindow(t *testing.T) {
 	w.Update(statusFrom(t, "status-routines.json"))
 	w.Load()
 	c := w.Content()
-	mustShow(t, c, "inbox", "Live", "Not trusted", "Paused", "Failing", "It doesn't run, and the hooks listening hear nothing",
-		"Started", "Today at", "Last event", "Never", "exit 1: no token", "Since Today at", "Hooks listening", "1 hook", "triage",
-		"What it runs", "/home/me/.config/acme/streams/inbox/watch", "SHA-256 1234567890ab…", "--all", "mail-token", "as $MAIL_TOKEN",
-		"Not stored", "Changed", "its executable changed", "Stream file", "mode: live",
-		"Events it prints", "An email arrives", "email.received", "Heard by triage", "An email is read", "No hook acts on it",
+	mustShow(t, c, "inbox", "Runs live", "Not trusted (not trusted yet)", "Started", "Today at", "exit 1: no token", "Since Today at",
+		"Routines listening", "1 routine", "triage", "What it runs", "/home/me/.config/acme/streams/inbox/watch", "SHA-256 1234567890ab…",
+		"--all", "mail-token", "as $MAIL_TOKEN", "Not stored", "Its file", "mode: live",
+		"Events it prints", "An email arrives", "email.received", "Heard by triage", "An email is read", "No routine acts on it",
 		"acme-auto streams update inbox --from <folder>/stream.yaml")
 	mustNotShow(t, c, "Writes")
 	test.Tap(all[*linkRow](c)[0])
 	test.Tap(button(t, w.Content(), "Sign In…"))
-	test.Tap(button(t, w.Content(), "Turn On"))
+	test.Tap(button(t, w.Content(), "Trust and Turn On…"))
+	test.Tap(rowOf(t, review(t, w.turnOn), "Details"))
+	mustShow(t, review(t, w.turnOn), "Turn on inbox", "its executable changed")
+	test.Tap(button(t, review(t, w.turnOn), "Trust and Turn On"))
 	release(w.pending)
 	test.Tap(button(t, w.Content(), "Delete…"))
-	f.mustHaveRun(t, "auth login inbox --browser", "streams trust inbox --yes --json",
+	f.mustHaveRun(t, "auth login inbox --browser", "streams trust inbox --check --json", "streams trust inbox --yes --json",
 		"streams delete inbox --json")
-	want := "routine triage,asked: Its copy, settings, trust, secrets and state are deleted. The hooks listening to it stay, and hear nothing.,deleted"
+	want := "routine triage,asked: Its copy, settings, trust, secrets and state are deleted; the routines listening to it stay.,deleted"
 	if got := strings.Join(events, ","); got != want {
 		t.Fatalf("got %q", got)
 	}

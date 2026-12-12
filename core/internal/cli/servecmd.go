@@ -17,11 +17,11 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 )
 
-var servedOS = routines.Platform
+var servedOS = prompts.Platform
 
 func newServeCmd() *cobra.Command {
 	var readOnly bool
@@ -42,16 +42,24 @@ func newServeCmd() *cobra.Command {
 		}),
 	}
 	cmd.Flags().BoolVar(&readOnly, "read-only", false, "run only status and the list and show commands")
-	return cmd
+	return notATool(cmd, "another core's session, over SSH")
 }
 
 func serve(ctx context.Context, root *cobra.Command, exe string, in io.Reader, out io.Writer, l engine.Layout, readOnly bool) error {
-	tools, err := serveTools(root, remote.Commands(readOnly))
+	commands := servedKeys(root, readOnly)
+	tools, err := serveTools(root, commands)
 	if err != nil {
 		return err
 	}
+	var files []string
+	for _, c := range ServedCommands(root) {
+		if c.File {
+			files = append(files, c.Key)
+		}
+	}
 	srv := remote.Server{
 		Executable: invokedAs(os.Args[0], exe), OS: servedOS(), In: in, Out: out, RunStatus: l.RunStatus(), Notifications: l.Notifications(), ReadOnly: readOnly,
+		Commands: commands, FileCommands: files,
 		Poll: time.Second, Ping: 15 * time.Second,
 		Run: func(ctx context.Context, command string, args map[string]any, extra []string) (remote.Ran, error) {
 			t := tools[command]
@@ -101,7 +109,7 @@ func serveTools(root *cobra.Command, commands []string) (map[string]cliTool, err
 }
 
 func ServedArgs(root *cobra.Command) (map[string]any, error) {
-	tools, err := serveTools(root, remote.Commands(false))
+	tools, err := serveTools(root, servedKeys(root, false))
 	if err != nil {
 		return nil, err
 	}
@@ -133,4 +141,34 @@ func invokedAs(arg0, exe string) string {
 		}
 	}
 	return exe
+}
+
+type ServedCommand struct {
+	Key            string
+	ReadOnly, File bool
+}
+
+func ServedCommands(root *cobra.Command) []ServedCommand {
+	var out []ServedCommand
+	var walk func(c *cobra.Command)
+	walk = func(c *cobra.Command) {
+		for _, sub := range c.Commands() {
+			if ro := sub.Annotations[annServedRO] != ""; ro || sub.Annotations[annServed] != "" {
+				out = append(out, ServedCommand{Key: commandKey(sub), ReadOnly: ro, File: sub.Annotations[annFileOut] != ""})
+			}
+			walk(sub)
+		}
+	}
+	walk(root)
+	return out
+}
+
+func servedKeys(root *cobra.Command, readOnly bool) []string {
+	var keys []string
+	for _, c := range ServedCommands(root) {
+		if c.ReadOnly || !readOnly {
+			keys = append(keys, c.Key)
+		}
+	}
+	return keys
 }

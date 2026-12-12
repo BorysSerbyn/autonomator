@@ -57,8 +57,7 @@ func notifyTurnedRed(a *App, now time.Time) {
 			body = string(r[:240]) + "…"
 		}
 		_, err := addNotification(a.Layout, notifications.Notification{
-			Kind: notifications.KindFailure, Title: why.Text, Body: body,
-			Routine: why.Routine, Run: why.Run, Stream: why.Stream,
+			Source: notifications.SourceSystem, Title: why.Text, Body: body, Target: why.Target,
 		}, now)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "warning: could not record a notification:", err)
@@ -78,7 +77,7 @@ func held(s *runstatus.Status) map[string]bool {
 
 func pausedStreams(a *App) map[string]bool {
 	out := map[string]bool{}
-	installations, _, err := streamStore.load(a.Layout)
+	installations, _, err := Streams.load(a.Layout)
 	if err != nil {
 		return out
 	}

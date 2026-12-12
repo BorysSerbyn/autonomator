@@ -19,7 +19,7 @@ type remotes struct {
 	now     func() time.Time
 	confirm func(title, message, action string, yes func())
 
-	list         []contract.RemoteInfo
+	list         []contract.RunStatusRemote
 	problem      string
 	agentProblem string
 	checking     bool
@@ -76,7 +76,7 @@ func (r *remotes) add() {
 }
 
 func (r *remotes) remove(name string) {
-	r.confirm("Remove "+name+"?", "Its routines, hooks and notifications are no longer shown here.", "Remove", func() {
+	r.confirm("Remove "+name+"?", "Its routines, streams and notifications are no longer shown here.", "Remove", func() {
 		r.async(func() func() {
 			err := r.cli.RemoveRemote(name)
 			return func() {
@@ -125,10 +125,10 @@ func (r *remotes) view() fyne.CanvasObject {
 	return card(false, objects...)
 }
 
-func (r *remotes) row(rm contract.RemoteInfo) fyne.CanvasObject {
+func (r *remotes) row(rm contract.RunStatusRemote) fyne.CanvasObject {
 	state := rm.State
-	if rm.Since != nil {
-		state += " since " + when(*rm.Since, r.now())
+	if !rm.Since.IsZero() {
+		state += " since " + when(rm.Since, r.now())
 	}
 	if rm.LastSeen != nil {
 		state += " · last seen " + when(*rm.LastSeen, r.now())

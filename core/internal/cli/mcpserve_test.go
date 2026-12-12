@@ -142,12 +142,12 @@ func properties(tool *sdk.Tool) map[string]any {
 func TestMCPTools(t *testing.T) {
 	tools := listTools(t, mcpSession(t, testServer(t, false), nil, ""))
 	for _, name := range []string{"routines_list", "routines_create", "settings_set", "auth_login", "run", "run_dry_run", "update_check",
-		"mcp_call", "guide", "routines_fire", "routines_pause", "streams_list", "stop"} {
+		"mcp_call", "guide", "routines_pause", "streams_list", "stop"} {
 		if tools[name] == nil {
 			t.Errorf("missing tool %s", name)
 		}
 	}
-	for _, name := range []string{"daemon", "mcp_serve", "help", "routines_trust", "routines_add", "hooks_list", "hooks_fire", "streams_add", "streams_trust"} {
+	for _, name := range []string{"daemon", "mcp_serve", "help", "completion", "routines_trust", "routines_add", "routines_fire", "start", "streams_add", "streams_trust"} {
 		if tools[name] != nil {
 			t.Errorf("%s is served over MCP", name)
 		}
@@ -157,16 +157,16 @@ func TestMCPTools(t *testing.T) {
 			t.Errorf("%s: %+v", name, a)
 		}
 	}
-	for tool, arg := range map[string]string{"routines_create": "from", "routines_fire": "event", "status": "watch", "run": "dry_run"} {
+	for tool, arg := range map[string]string{"routines_create": "from", "run": "event", "status": "watch", "run_dry_run": "dry_run"} {
 		if _, ok := properties(tools[tool])[arg]; ok {
 			t.Errorf("%s takes %s over MCP", tool, arg)
 		}
 	}
-	if _, ok := properties(tools["routines_create"])["kind"]; ok {
-		t.Error("routines_create takes a kind: a client could add a program")
+	if _, ok := properties(tools["run"])["event_json"]; !ok {
+		t.Error("run takes no sample event over MCP")
 	}
 	for name, tool := range listTools(t, mcpSession(t, testServer(t, true), nil, "")) {
-		if !tool.Annotations.ReadOnlyHint || name == "run_dry_run" || name == "routines_fire_dry_run" {
+		if !tool.Annotations.ReadOnlyHint || name == "run_dry_run" {
 			t.Errorf("the read-only server serves %s", name)
 		}
 	}
@@ -188,7 +188,7 @@ func TestServeEndToEnd(t *testing.T) {
 	if res := call("routines_create", map[string]any{"routine": "x", "from": "/etc/hosts"}); !res.IsError {
 		t.Fatal("an unknown argument was taken")
 	}
-	var rows []engine.HookView
+	var rows []engine.RoutineView
 	if err := json.Unmarshal([]byte(call("routines_list", nil).Content[0].(*sdk.TextContent).Text), &rows); err != nil || len(rows) != 1 || rows[0].Name != "hello" || rows[0].Enabled {
 		t.Fatalf("created routine should be listed, disabled: %+v %v", rows, err)
 	}

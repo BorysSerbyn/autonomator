@@ -10,7 +10,7 @@ It explains a red dot without calling the model or any tool: whether the schedul
 Narrower checks:
 - `autono routines check [<name>]`: whether a routine would run (file, settings, servers, allowed tools), paused or not
 - `autono plugins check [<name>]`: whether servers start and what tools they offer
-- `autono auth status`: which servers are signed in
+- `autono auth status`: every sign-in (servers, the model API, routines' and streams' secrets), whether it's signed in, and its fix
 - `autono usage`: where you stand against the usage limit
 
 ## Why the dot is red
@@ -23,14 +23,14 @@ The menu lists each reason; click one to open the run it's about.
 | Finish Setup (N to do)… | Click it, or run `autono setup` ([[Guides/Getting started#Set it up\|Set it up]]) |
 | *routine* can't run | Usually not trusted (after a change to what it can reach), a missing folder, a server that isn't added, or a required parameter without a value. The detail says which; `routines trust <name>` for trust |
 | *routine* needs a sign-in | `autono auth login <server>` |
-| *routine* or *hook* needs a permission | A plugin, program or stream it uses needs something macOS hasn't allowed the app (Input Monitoring, Notifications, …). `autono permissions request <permission>` asks macOS; if it asked before, turn it on at the System Settings address the command prints. `autono permissions list` shows what needs what. "Not checked yet" means the scheduler hasn't run yet |
+| *routine* needs a permission | A plugin, program or stream it uses needs something macOS hasn't allowed the app (Input Monitoring, Notifications, …). `autono permissions request <permission>` asks macOS; if it asked before, turn it on at the System Settings address the command prints. `autono permissions list` shows what needs what. "Not checked yet" means the scheduler hasn't run yet |
 | *routine* failed | Read the run (`runs show <id>`, or click the reason). Fix it, then run it again |
 | *routine* was skipped | Over the usage limit ([[Guides/Settings#Usage limit\|Usage limit]]) |
 | *routine* missed its run | The computer was asleep or off past the routine's `staleness`, or other runs took too long. Run it by hand if it still matters (`run <name>`); one whose runs stand alone has it as a gap to catch up (`routines catch-up <name>`) |
 | *routine* didn't start at *time* | Its time passed without a run: the scheduler may be stuck. Check the scheduler log |
 | *routine* is stuck | Its run is going past its timeout. `autono stop <name>` |
-| *hook* can't run | A hook that's on, whose stream is missing, not trusted or failing (its polls fail, or, live, it keeps ending), or which isn't trusted. `autono routines show <name>` and `autono streams show <stream>` say which; a stream that isn't trusted is trusted with the hook (`autono routines trust <name>`, or **Turn On…** on its screen) ([[Guides/Writing a hook\|Writing a hook]]) |
-| *hook* was skipped | It was paused for running far past its rate: its action may set it off again. Fix that, then `autono routines resume <name>` |
+| *stream* is failing, paused or not trusted | A routine on its events that's on can't run: its stream is missing, not trusted, paused or failing (its polls fail, or, live, it keeps ending). `autono streams show <stream>` says which; a stream that isn't trusted is trusted with a routine on it (`autono routines trust <name>`, or **Turn On…** on its screen) ([[Guides/Writing a stream\|Writing a stream]]) |
+| *routine* was skipped: "paused: it was due to run …" | One on events was due far past its `rate`: its action may set it off again. Fix that, then `autono routines resume <name>` |
 
 A routine stays red until its next run goes well (or you pause it).
 
@@ -44,14 +44,14 @@ A routine stays red until its next run goes well (or you pause it).
 | Scheduler (Linux) | `journalctl --user -u autono-scheduler` |
 | Scheduler (Windows) | `scheduler.log` in the data folder (`%APPDATA%\autonomator\`) |
 | Tray and its window (Linux, Windows) | `frontend.log` in the data folder (started again past 1 MB; the one before is `frontend.log.old`): why a screen opened in a terminal, why the scheduler didn't start |
-| Runs started in the background (`start`, **Run Now** in the menu bar app) | `start.log` in the data folder |
+| Runs started in the background (`run --detach`, **Run Now** in the menu bar app) | `start.log` in the data folder |
 | Updates (installed automatically, or from Updates) | `update.log` in the data folder |
 | Changes made by Claude through the MCP server | `mcp-changes.jsonl` in the data folder |
 
 `autono paths` shows the data folder (and `frontend log`).
 
 ## Reporting a bug
-When a routine or hook misbehaves and it looks like the app's fault, **Report a Bug…** on its screen (or `autono routines report <name> --include-logs`) opens a filled-in issue on GitHub. Read it, add what you expected, drag the logs zip (shown in the file manager) onto it, and submit it from your GitHub account. The issue and its logs are public: secrets that look like tokens and keys are redacted, but the runs' text and tool results aren't, so read the zip first and remove what you don't want public.
+When a routine misbehaves and it looks like the app's fault, **Report a Bug…** on its screen (or `autono routines report <name> --include-logs`) opens a filled-in issue on GitHub. Read it, add what you expected, drag the logs zip (shown in the file manager) onto it, and submit it from your GitHub account. The issue and its logs are public: secrets that look like tokens and keys are redacted, but the runs' text and tool results aren't, so read the zip first and remove what you don't want public.
 
 To send the logs another way, **Export Logs…** (or `autono routines logs <name>`) saves the same zip.
 
@@ -65,7 +65,7 @@ To send the logs another way, **Export Logs…** (or `autono routines logs <name
 - **"Codex isn't installed"** or **"Codex isn't signed in"**: the `codex` backend can't find `codex` on your login shell's `PATH`, or `codex login status` says it isn't signed in. Install the Codex CLI and run `codex login`. Runs read the sign-in from `~/.codex/auth.json`: one Codex keeps in the system keyring (`cli_auth_credentials_store`) isn't seen
 - **"Codex's usage limit is reached"**: the run hit your Codex plan's limit; it says when to try again. The app can't see Codex's usage ahead of time, so scheduled runs still start
 - **A secret "can't be read"** (`auth status` shows a problem, or a backend or routine says so): the Keychain (macOS) or keyring (Linux) holding it is locked. On macOS, unlock the login Keychain in Keychain Access. On Linux it says **"the keyring is locked"**: your secrets are in the Secret Service keyring, which is locked. A desktop session unlocks it when you log in; on a machine without one, unlock it yourself (for GNOME Keyring, `gnome-keyring-daemon --unlock`), then try again. Other `secret-tool` errors (no keyring running) are fixed the same way
-- **`notify_me` fails: "no desktop notification service is running"** (Linux): routines' notifications need a desktop session's notification service; on a machine without a desktop, leave `notify` out of the routine
+- **Routines' notifications don't pop up** (Linux): the app's frontends show them, so a machine without a desktop session shows none; they're still in `autono notifications list`, and on a remote's desktops ([[Guides/Remotes#Notifications from a remote|Notifications from a remote]])
 - **A remote "can't be reached"**: run `ssh <destination>` yourself: a password prompt, a host key question or a failure there is why (the scheduler's `ssh` can't answer questions). A key with a passphrase needs an SSH agent the scheduler can reach, which `autono remotes check` says when it can't. Then `autono remotes check <name>`. **Incompatible** means the two versions speak different protocols: update both ([[Guides/Remotes|Remotes]])
 - **A local server isn't found by the scheduler**: give its command as an absolute path, or make sure it's on your login shell's `PATH`
 - **Windows: the app won't run, or Windows says it's blocked**: Smart App Control blocks unsigned programs, and the Windows version is unsigned. Turn it off (Windows Security › App & browser control › Smart App Control) to use it. SmartScreen asking ("Windows protected your PC") means the zip came through a browser: install with `install.ps1` instead, which downloads it itself

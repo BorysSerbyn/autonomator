@@ -12,6 +12,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/tray"
 )
 
 type section[T any] struct {
@@ -88,13 +89,6 @@ func editTabs(can func(string) bool) []string {
 	return []string{MemoriesTab, SettingsTab}
 }
 
-func standing(e *contract.RunStatusEntry, health, summary string, running bool) (string, string, bool) {
-	if e != nil {
-		return e.Health, e.Summary, e.Running
-	}
-	return health, summary, running
-}
-
 func buttonRow(buttons []*widget.Button, busy bool) fyne.CanvasObject {
 	row := container.NewHBox()
 	for _, b := range buttons {
@@ -106,13 +100,11 @@ func buttonRow(buttons []*widget.Button, busy bool) fyne.CanvasObject {
 	return row
 }
 
-func toggle(can func(string) bool, p *pendingAction, title string, turnOn func(), paused func(bool)) *widget.Button {
-	switch {
-	case can("turn-on"):
-		on := widget.NewButtonWithIcon(title, theme.ConfirmIcon(), turnOn)
-		on.Importance = widget.HighImportance
-		return on
-	case can("resume"):
+func toggle(t *turnOn, can func(string) bool, p *pendingAction, paused func(bool)) *widget.Button {
+	if b := t.button(); b != nil {
+		return b
+	}
+	if can("resume") {
 		return widget.NewButtonWithIcon(p.title("Resume", "resume"), theme.MediaPlayIcon(), func() { paused(false) })
 	}
 	return offer(widget.NewButtonWithIcon(p.title("Pause", "pause"), theme.MediaPauseIcon(), func() { paused(true) }), can("pause"))
@@ -120,4 +112,32 @@ func toggle(can func(string) bool, p *pendingAction, title string, turnOn func()
 
 func rowsChanged(a, b *contract.RunStatus) bool {
 	return !reflect.DeepEqual(cli.RowsRevisions(a), cli.RowsRevisions(b))
+}
+
+func entries(s *contract.RunStatus) []contract.RunStatusEntry {
+	if s == nil {
+		return nil
+	}
+	return s.Routines
+}
+
+func entryChanged(a, b *contract.RunStatus, name string) bool {
+	find := func(s *contract.RunStatus) *contract.RunStatusEntry {
+		for _, e := range entries(s) {
+			if e.Name == name {
+				return &e
+			}
+		}
+		return nil
+	}
+	return !reflect.DeepEqual(find(a), find(b))
+}
+
+func shownChanged(was, is *contract.RunStatus, now time.Time) bool {
+	if was == nil || is == nil || tray.Responding(was, now) != tray.Responding(is, now) {
+		return was != is
+	}
+	a, b := *was, *is
+	a.ValidUntil, b.ValidUntil = nil, nil
+	return !reflect.DeepEqual(a, b)
 }

@@ -12,7 +12,7 @@ func checks(u *TemplateUpdates) []*widget.Check { return all[*widget.Check](u.Co
 func TestTemplateUpdatesOverrideTheTickedSkipTheRest(t *testing.T) {
 	f := newFakeCLI(t, map[string]string{
 		"templates outdated --json":                   "@template-updates.json",
-		"templates override standup open-meet --json": `{"overridden": [{"name": "calendar", "kind": "stream", "version": "1.1", "trusted": true}, {"name": "standup", "kind": "routine", "version": "1.3", "trusted": true}, {"name": "open-meet", "kind": "hook", "version": "1.1", "trusted": false}]}`,
+		"templates override standup open-meet --json": `{"overridden": [{"name": "calendar", "kind": "stream", "version": "1.1", "trusted": true}, {"name": "standup", "kind": "routine", "version": "1.3", "trusted": true}, {"name": "open-meet", "kind": "routine", "version": "1.1", "trusted": false}]}`,
 		"templates skip digest --json":                `{"skipped": ["digest"]}`,
 	})
 	closed := 0

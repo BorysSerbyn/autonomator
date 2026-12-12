@@ -71,12 +71,10 @@
           "type": "string",
           "enum": [
             "routine",
-            "program",
-            "hook",
             "stream",
             "app"
           ],
-          "description": "Kind is what installing it adds: a routine (an LLM routine), a\nprogram, a hook, a stream or an app."
+          "description": "Kind is what installing it adds: a routine, a stream or an app."
         },
         "tags": {
           "items": {
@@ -112,18 +110,14 @@
         },
         "build": {
           "$ref": "#/$defs/TemplateBuild",
-          "description": "Build is how its executable is built when it's installed (a program's,\na hook's or a stream's that ships as source)."
+          "description": "Build is how its executable is built when it's installed (a program's\nor a stream's that ships as source)."
         },
-        "stream": {
-          "type": "string",
-          "description": "Stream is a hook's: the stream it listens to, installed with it (from\nits template) when it isn't there."
-        },
-        "apps": {
+        "with": {
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/TemplateInfo"
           },
           "type": "array",
-          "description": "Apps are the apps it needs running or holds closed (a program's, a\nhook's or a stream's): their app templates are installed with it while\nthose apps aren't installed."
+          "description": "With are the templates it brings (its stream, the apps it needs), each\nas its own row: installing it installs those not installed too\n(untrusted, as add would). A required one (a stream) is one choice with\nit: it isn't listed on its own, its parameters are among this one's\n(params) while it isn't installed, and it's for the OSes they both run\non. An optional one (an app) is listed on its own too, and brought only\nwhere it runs."
         },
         "version": {
           "type": "string",
@@ -145,22 +139,11 @@
         },
         "installed": {
           "type": "boolean",
-          "description": "Installed is true when one of its kind with the template's name exists\n(a routine of either kind, a hook, a stream)."
+          "description": "Installed is true when one of its kind with the template's name exists\n(a routine, a stream, an app)."
         },
         "installedVersion": {
           "type": "string",
           "description": "InstalledVersion is the version the one installed under its name came\nfrom, when it was installed from it and the template says one."
-        },
-        "withApps": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array",
-          "description": "WithApps are the apps it needs that aren't installed and that a\ntemplate is: installing it installs them too (untrusted, as apps add\nwould)."
-        },
-        "withStream": {
-          "$ref": "#/$defs/TemplateInfo",
-          "description": "WithStream is a hook template's stream template: installing the hook\ninstalls it too while it isn't installed, so the two are one choice.\nIts parameters are among the hook's (params) while it isn't\ninstalled. A stream template a hook comes with isn't listed on its\nown."
         }
       },
       "additionalProperties": false,

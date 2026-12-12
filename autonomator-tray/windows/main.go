@@ -61,11 +61,11 @@ func window(args []string) (tray.Window, error) {
 		}
 	case tray.RoutineWindow, tray.StreamWindow:
 		switch {
-		case len(args) == 3 && args[2] == "review" && w.Kind != tray.StreamWindow:
+		case len(args) == 3 && args[2] == "review":
 			w.Review, args = true, args[:2]
-		case len(args) == 3 && args[2] == "gaps" && w.Kind != tray.StreamWindow:
+		case len(args) == 3 && args[2] == "gaps":
 			w.Gaps, args = true, args[:2]
-		case len(args) == 4 && args[2] == "run" && args[3] != "" && w.Kind != tray.StreamWindow:
+		case len(args) == 4 && args[2] == "run" && args[3] != "":
 			w.Run, args = args[3], args[:2]
 		}
 		if len(args) == 2 && args[1] != "" {

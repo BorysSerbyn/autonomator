@@ -39,13 +39,18 @@
     "log": {
       "type": "string",
       "description": "Log is the file a detached update writes its whole output to."
+    },
+    "text": {
+      "type": "string",
+      "description": "Text says where it stands, in words (\"Updating to v2.0.0: building\", \"The update failed: …\")."
     }
   },
   "additionalProperties": false,
   "type": "object",
   "required": [
     "state",
-    "log"
+    "log",
+    "text"
   ],
   "title": "autono update progress --json",
   "description": "UpdateProgress is `update progress --json`: the latest update, as it goes."

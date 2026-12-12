@@ -9,73 +9,62 @@ import (
 )
 
 type TrustReview struct {
-	Out       HookView
-	TurnOn    string
-	CanResume bool
+	Trusted   bool
+	Changes   []string
+	Also      []string
+	TurnOn    TurnOn
+	approval  trust.Approval
 	approvals map[string]trust.Approval
-	also      []string
-	done      string
 }
 
-func (a *App) ReviewTrust(x *Hook) (*TrustReview, error) {
-	rd := a.Assess(x)
-	if rd.ConfigErr != nil {
-		return nil, rd.ConfigErr
-	}
-	rv, err := a.Review(x)
+func (a *App) ReviewTrust(x Installation) (*TrustReview, error) {
+	t, err := x.turnOn(a)
 	if err != nil {
 		return nil, err
 	}
-	approval, err := a.Approval(x)
+	f, err := a.trustStore().Load()
 	if err != nil {
 		return nil, err
 	}
-	status, _ := a.RunStatus()
-	r := &TrustReview{approvals: map[string]trust.Approval{}, Out: x.view(a, rd, status, time.Now())}
-	out := &r.Out
-	if t := approval.Trigger; t != nil {
-		sv := a.StreamView(t.Stream)
-		out.Stream = &sv
+	rv, err := a.reviewIn(f, x)
+	if err != nil {
+		return nil, err
 	}
-	for _, p := range rd.untrusted {
-		if y, err := a.findInstallation(p.About.Name()); err == nil {
-			if ap, err := y.approval(a); err == nil {
-				r.approvals[y.Name()] = ap
-				r.also = append(r.also, y.Store().noun+" "+y.Name())
-			}
+	r := &TrustReview{Trusted: rv.Trusted, Changes: rv.Changes, TurnOn: t, approval: rv.Approval, approvals: map[string]trust.Approval{}}
+	if !rv.Trusted {
+		r.approvals[x.Name()] = rv.Approval
+	}
+	for _, n := range x.Dependencies(a).walk(a) {
+		if _, seen := r.approvals[n.Name()]; seen || n.untrusted(a) == "" {
+			continue
+		}
+		y, err := a.findInstallation(n.Name())
+		if err != nil {
+			continue
+		}
+		if rv, err := a.reviewIn(f, y); err == nil {
+			r.approvals[y.Name()], r.Also = rv.Approval, append(r.Also, n.called()+" "+n.Name())
 		}
 	}
-	for i, app := range out.Apps {
-		if _, too := r.approvals[app.Name]; too {
-			if t, _, err := a.ExternalAppTrust(app.Name); err == nil {
-				t.Off, t.By, t.TrustedToo = app.Off, app.By, true
-				out.Apps[i] = t
-			}
-		}
-	}
-	if out.Stream != nil {
-		_, out.Stream.TrustedToo = r.approvals[out.Stream.Name]
-	}
-	if approval.Surface != nil {
-		out.Plugins = approval.Surface.Plugins
-	}
-	out.Changes, out.Trusted = rv.Changes, rv.Known && rv.Trusted
-	if !out.Trusted {
-		r.approvals[x.Name()] = approval
-	}
-	out.Trusted = out.Trusted && len(r.also) == 0
-	t := a.TurnOn(x, rd)
-	r.CanResume, r.TurnOn, r.done = t.Resumes, t.Ask, t.Done
+	r.Trusted = r.Trusted && len(r.Also) == 0
 	return r, nil
 }
 
-func (r *TrustReview) Also() []string { return r.also }
-
-func (a *App) InspectTrust(ctx context.Context, x *Hook, r *TrustReview) {
-	x.action.inspect(ctx, a, x, &r.Out)
+func (x *Routine) ReviewView(a *App, r *TrustReview) RoutineView {
+	status, _ := a.RunStatus()
+	v := x.View(a, status, time.Now())
+	if r.approval.Surface != nil {
+		v.Plugins = r.approval.Surface.Plugins
+	}
+	v.Changes = r.Changes
+	return v
 }
 
-func (a *App) ApplyTrust(x *Hook, r *TrustReview, resume bool) (string, error) {
+func (a *App) InspectTrust(ctx context.Context, x *Routine, v *RoutineView) {
+	x.action.inspect(ctx, a, x, v)
+}
+
+func (a *App) ApplyTrust(x Installation, r *TrustReview, resume bool) (string, error) {
 	name := x.Name()
 	if err := a.TrustWith(r.approvals); err != nil {
 		return "", err
@@ -84,24 +73,14 @@ func (a *App) ApplyTrust(x *Hook, r *TrustReview, resume bool) (string, error) {
 	if _, self := r.approvals[name]; self {
 		done = append(done, "Trusted "+name)
 	}
-	for _, also := range r.also {
+	for _, also := range r.Also {
 		done = append(done, "Trusted its "+also)
 	}
 	if resume {
 		if err := a.SetEnabled(x, true); err != nil {
 			return "", err
 		}
-		done = append(done, r.done)
-	}
-	after, err := a.ReviewTrust(x)
-	if err != nil {
-		return "", err
-	}
-	was := r.Out
-	r.Out = after.Out
-	r.Out.Resumed, r.Out.CheckedTools, r.Out.ToolsError, r.Out.Warnings = resume, was.CheckedTools, was.ToolsError, was.Warnings
-	if s := r.Out.Stream; s != nil && !s.Trusted {
-		done = append(done, "It hears nothing: its stream "+s.Name+" "+s.Untrusted)
+		done = append(done, r.TurnOn.Resumed)
 	}
 	for _, p := range x.Dependencies(a).Unmet(a) {
 		switch p.Fix {

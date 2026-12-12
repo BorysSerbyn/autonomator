@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 type Named interface{ Named() string }
@@ -15,6 +17,7 @@ type Problem struct {
 	What, Fix string
 	About     Thing
 	By        []Named
+	Outcome   runstatus.Outcome
 }
 
 func (p Problem) Text() string {
@@ -24,13 +27,20 @@ func (p Problem) Text() string {
 	return Spoken(p.By, p.What)
 }
 
+func Who(d Named) string {
+	if d == nil {
+		return "it"
+	}
+	return d.Named()
+}
+
 func Spoken(by []Named, predicate string) string {
 	if slices.Contains(by, nil) {
-		return "it " + predicate
+		return Who(nil) + " " + predicate
 	}
 	who := make([]string, len(by))
 	for i, d := range by {
-		who[i] = d.Named()
+		who[i] = Who(d)
 	}
 	if len(by) > 1 {
 		predicate = strings.Replace(predicate, "needs ", "need ", 1)

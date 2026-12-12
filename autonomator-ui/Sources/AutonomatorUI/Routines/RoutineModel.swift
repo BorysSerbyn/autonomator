@@ -17,7 +17,7 @@ final class RoutineModel: ObservableObject {
     let name: String
     let cli: CLI
     @Published var tab: Tab = .overview
-    @Published var detail: HookView?
+    @Published var detail: RoutineView?
     @Published var loadError: String?
     @Published var status: RunStatus?
     @Published var settings: [SettingState] = []
@@ -31,11 +31,8 @@ final class RoutineModel: ObservableObject {
     @Published var shownRun: String?
     @Published var memories: [Memory]?
     @Published var memoryError: String?
-    @Published var trustReview: HookView?
-    @Published var trustError: String?
     @Published var accessOpen = false
-    let turnOn: TurnOn
-    let granter: PermissionGranter
+    let turnOn: TurnOn<RoutineView>
     let bugReport: BugReport
     @Published var signingIn = false
     @Published var signInError: String?
@@ -58,9 +55,8 @@ final class RoutineModel: ObservableObject {
         self.cli = cli
         self.status = status
         pending = PendingAction()
-        turnOn = TurnOn(name: name, cli: cli, pending: pending)
+        turnOn = TurnOn(name: name, cli: cli, pending: pending) { $0.routine(name) }
         resolve = Resolve(name: name, cli: cli)
-        granter = PermissionGranter(cli: cli, app: AppInfo.name)
         bugReport = BugReport(name: name, cli: cli)
         pendingChanges = pending.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
         let view = { [weak self] in self?.detail }
@@ -68,29 +64,19 @@ final class RoutineModel: ObservableObject {
         resolve.view = view
         bugReport.view = view
         turnOn.turnedOn = { [weak self] in self?.load() }
+        turnOn.afterSignIn = { [weak self] in self?.loadDetail() }
         resolve.resolved = { [weak self] in self?.load() }
         turnOn.granter.openURL = { NSWorkspace.shared.open($0) }
-        granter.openURL = { NSWorkspace.shared.open($0) }
         bugReport.reveal = { NSWorkspace.shared.activateFileViewerSelecting([$0]) }
-        granter.asked = { [weak self] in self?.loadDetail() }
     }
 
-    var entry: RoutineStatus? { status?.routine(name) }
+    var granter: PermissionGranter { turnOn.granter }
     var scheduleSetting: SettingState? { settings.first { $0._type == .cron } }
     var otherSettings: [SettingState] { settings.filter { $0._type != .cron } }
-    var running: Bool {
-        catchingUp != nil || [.running, .queued].contains((entry?.lastRun ?? detail?.lastRun)?.outcome)
-    }
-    var isProgram: Bool { detail?.program != nil }
-    var tabs: [Tab] { Tab.allCases.filter { $0 != .memories || !isProgram } }
+    var tabs: [Tab] { Tab.allCases.filter { $0 != .memories || can("memories") } }
 
     func can(_ action: String) -> Bool { detail?.can(action) ?? false }
     var resolvable: Bool { can("catch-up") || can("dismiss") }
-    var gaps: Int { entry?.gaps ?? detail?.gaps ?? 0 }
-    var catchingUp: CatchingUp? { entry != nil ? entry?.catchingUp : detail?.catchingUp }
-    var health: String? { detail?.shownHealth(entry) ?? entry?.health }
-    var summary: String? { detail?.shownSummary(entry) ?? entry?.summary }
-    var pulsing: Bool { detail?.shownRunning(entry) ?? (entry?.running == true) }
 
     func load() {
         loadDetail(withSettings: true)
@@ -99,17 +85,17 @@ final class RoutineModel: ObservableObject {
 
     func update(_ status: RunStatus?) {
         defer { pending.settle() }
-        let before = entry
-        let revisions = self.status?.rowsRevisions
+        let changed =
+            status?.routine(name) != self.status?.routine(name) || status?.rowsRevisions != self.status?.rowsRevisions
         self.status = status
-        if entry != before || status?.rowsRevisions != revisions {
+        if changed {
             loadDetail()
             loadRuns()
             Task { await turnOn.statusChanged() }
         }
     }
 
-    private var blocked: Bool { !(detail?.permissions ?? []).blocking.isEmpty }
+    private var blocked: Bool { !(detail?.dependencies ?? []).blocking.isEmpty }
 
     private func loadDetail(withSettings: Bool = false) {
         Task { await readDetail(withSettings: withSettings) }
@@ -120,8 +106,8 @@ final class RoutineModel: ObservableObject {
         case .success(let detail):
             defer { pending.settle() }
             if withSettings, detail.can("edit") { loadSettings() }
-            granter.saw(detail.permissions ?? [])
-            if self.detail == nil, sampleEvent.isEmpty, let on = detail.on { sampleEvent = HookWords.sampleEvent(on) }
+            granter.saw(detail.dependencies.permissions)
+            if self.detail == nil, sampleEvent.isEmpty, let on = detail.on { sampleEvent = on.sampleEvent }
             self.detail = detail
             loadError = nil
             if blocked {
@@ -129,10 +115,10 @@ final class RoutineModel: ObservableObject {
                     every: .seconds(3), while: { [weak self] in self?.blocked == true },
                     read: { [weak self] in await self?.readDetail() })
             }
-            if detail.program == nil, detail.can("edit"), memories == nil, memoryError == nil { loadMemories() }
+            if detail.can("memories"), memories == nil, memoryError == nil { loadMemories() }
             if reviewWhenLoaded {
                 reviewWhenLoaded = false
-                if detail.can("turn-on") { turnOn.startReview() }
+                if detail.can("turn-on") { turnOn.open() }
             }
             if resolveWhenLoaded {
                 resolveWhenLoaded = false
@@ -171,9 +157,9 @@ final class RoutineModel: ObservableObject {
             case .success(let list):
                 runs = list
                 runsError = nil
-                if !openedLatestRun, let latest = list.first {
+                if !openedLatestRun, let latest = list.first?.id {
                     openedLatestRun = true
-                    openRun(latest.id)
+                    openRun(latest)
                 }
             case .failure(let failure):
                 runsError = failure.message
@@ -214,10 +200,10 @@ final class RoutineModel: ObservableObject {
     }
 
     func runNow() {
-        let before = entry?.lastRun?.startedAt
+        let before = detail?.lastRun?.startedAt
         control(
             "run", "Starting…",
-            until: { [weak self] in self.map { $0.running || $0.entry?.lastRun?.startedAt != before } ?? true })
+            until: { [weak self] in self.map { $0.can("stop") || $0.detail?.lastRun?.startedAt != before } ?? true })
     }
 
     func dryRun() {
@@ -225,7 +211,7 @@ final class RoutineModel: ObservableObject {
     }
 
     func stop() {
-        control("stop", "Stopping…", until: { [weak self] in !(self?.running ?? false) })
+        control("stop", "Stopping…", until: { [weak self] in !(self?.can("stop") ?? false) })
     }
 
     func setPaused(_ paused: Bool) {
@@ -288,8 +274,9 @@ final class RoutineModel: ObservableObject {
     }
 
     func loadMemories() {
+        let list = detail?.action("memories")
         Task {
-            switch await cli.background({ [name] in $0.memories(name) }) {
+            switch await cli.background({ $0.take([Memory].self, list) }) {
             case .success(let list): memories = list
             case .failure(let failure): memoryError = failure.message
             }
@@ -317,20 +304,7 @@ final class RoutineModel: ObservableObject {
 
     func toggleAccess() {
         withAnimation(.easeInOut(duration: 0.18)) { accessOpen.toggle() }
-        if accessOpen, trustReview == nil, can("turn-on") { loadTrust() }
-    }
-
-    func loadTrust() {
-        let review = detail?.action("review")
-        Task {
-            switch await cli.background({ $0.take(HookView.self, review) }) {
-            case .success(let review):
-                trustReview = review
-                trustError = nil
-            case .failure(let failure):
-                trustError = failure.message
-            }
-        }
+        if accessOpen, turnOn.review == nil, can("turn-on") { Task { await turnOn.load() } }
     }
 
     func signIn() {
@@ -341,9 +315,11 @@ final class RoutineModel: ObservableObject {
             signingIn = false
             signInError = failure?.message
             loadDetail()
-            if trustReview != nil { loadTrust() }
+            if turnOn.review != nil { await turnOn.load() }
         }
     }
 
     func startTurnOn() { turnOn.start() }
+
+    var deleteConfirm: Components.Schemas.Confirm? { detail?.action("delete")?.confirm }
 }

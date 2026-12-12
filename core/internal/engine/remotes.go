@@ -9,12 +9,10 @@ import (
 	"maps"
 	"os"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -31,82 +29,43 @@ type RemoteCache struct {
 	Rows   map[string]json.RawMessage `json:"rows,omitempty"`
 }
 
-type RemoteInfo struct {
-	Name        string                `json:"name"`
-	Destination string                `json:"destination"`
-	Command     string                `json:"command"`
-	State       runstatus.RemoteState `json:"state" jsonschema:"enum=connected,enum=unreachable,enum=incompatible,enum=unknown"`
-	Version     string                `json:"version,omitempty"`
-	Since       *time.Time            `json:"since,omitempty"`
-	LastSeen    *time.Time            `json:"lastSeen,omitempty"`
-	Problem     string                `json:"problem,omitempty"`
-}
-
 type RemoteAdded struct {
-	RemoteInfo
+	runstatus.Remote
 	AuthorizedKeys string `json:"authorizedKeys"`
 }
 
 type RemotesCheck struct {
-	Remotes      []RemoteInfo `json:"remotes"`
-	AgentProblem string       `json:"agentProblem,omitempty"`
+	Remotes      []runstatus.Remote `json:"remotes"`
+	AgentProblem string             `json:"agentProblem,omitempty"`
 }
 
-func (a *App) Remotes() []RemoteInfo {
-	out := []RemoteInfo{}
-	for name, r := range a.Config.Remotes {
-		info := RemoteInfo{Name: name, Destination: r.Destination, Command: r.Command, State: runstatus.RemoteUnknown}
-		if c, ok := a.remoteCache(name); ok {
-			info.State, info.LastSeen, info.Problem = c.State, c.LastSeen, c.Problem
-			info.Since = &c.Since
-			if c.Hello != nil {
-				info.Version = c.Hello.Version
-			}
-		}
-		out = append(out, info)
+func (a *App) Remotes() []runstatus.Remote {
+	out := []runstatus.Remote{}
+	for _, name := range a.RemoteNames() {
+		r := a.RemoteCache(name).Remote
+		r.Destination, r.Command = a.Config.Remotes[name].Destination, a.Config.Remotes[name].Command
+		out = append(out, r)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
 }
 
-func (a *App) remoteCache(name string) (RemoteCache, bool) {
+func (a *App) RemoteCache(name string) RemoteCache {
 	var c RemoteCache
 	b, err := os.ReadFile(a.Layout.RemoteCache(name))
-	if err != nil || json.Unmarshal(b, &c) != nil {
-		return c, false
+	if err != nil || json.Unmarshal(b, &c) != nil || c.State == "" {
+		return RemoteCache{Remote: runstatus.Remote{Name: name, State: runstatus.RemoteUnknown}}
 	}
-	return c, c.State != ""
+	c.Name = name
+	return c
 }
 
-type RemoteView struct {
-	Remote   string
-	State    runstatus.RemoteState
-	ReadOnly bool
-	Status   *runstatus.Status
-}
+func (c RemoteCache) ReadOnly() bool { return c.Hello != nil && c.Hello.ReadOnly }
 
-func (a *App) RemoteView(name string) RemoteView {
-	c, ok := a.remoteCache(name)
-	if !ok {
-		return RemoteView{Remote: name, State: runstatus.RemoteUnknown}
-	}
-	return c.view(name)
-}
-
-func (c RemoteCache) view(name string) RemoteView {
-	return RemoteView{Remote: name, State: c.State, ReadOnly: c.Hello != nil && c.Hello.ReadOnly, Status: c.Status}
-}
-
-type RemoteRows struct {
-	RemoteView
-	Rows json.RawMessage
-}
-
-func (a *App) RemoteRows(list string) []RemoteRows {
-	out := []RemoteRows{}
-	for _, name := range slices.Sorted(maps.Keys(a.Config.Remotes)) {
-		if c, ok := a.remoteCache(name); ok && c.Rows[list] != nil {
-			out = append(out, RemoteRows{RemoteView: c.view(name), Rows: c.Rows[list]})
+func (a *App) RemoteCaches(list string) []RemoteCache {
+	out := []RemoteCache{}
+	for _, name := range a.RemoteNames() {
+		if c := a.RemoteCache(name); c.Rows[list] != nil {
+			out = append(out, c)
 		}
 	}
 	return out
@@ -165,7 +124,7 @@ func (a *App) AddRemote(ctx context.Context, name, destination, command string, 
 	if err := config.SetRemote(a.Layout.Config(), name, r); err != nil {
 		return RemoteAdded{}, err
 	}
-	return RemoteAdded{RemoteInfo: checked.RemoteInfo, AuthorizedKeys: authorizedKeys(checked.executable, command)}, nil
+	return RemoteAdded{Remote: checked.Remote, AuthorizedKeys: authorizedKeys(checked.executable, command)}, nil
 }
 
 func authorizedKeys(executable, command string) string {
@@ -187,38 +146,35 @@ func (a *App) RemoveRemote(name string) error {
 }
 
 type checkedRemote struct {
-	RemoteInfo
+	runstatus.Remote
 	executable string
 }
 
 func (a *App) CheckRemotes(ctx context.Context, name string) (RemotesCheck, error) {
-	out := RemotesCheck{Remotes: []RemoteInfo{}, AgentProblem: a.AgentProblem()}
+	out := RemotesCheck{Remotes: []runstatus.Remote{}, AgentProblem: a.AgentProblem()}
 	names := []string{name}
 	if name == "" {
-		names = names[:0]
-		for _, r := range a.Remotes() {
-			names = append(names, r.Name)
-		}
+		names = a.RemoteNames()
 	} else if _, ok := a.Config.Remotes[name]; !ok {
 		return out, fmt.Errorf("no remote %q", name)
 	}
 	for _, n := range names {
-		out.Remotes = append(out.Remotes, a.checkRemote(ctx, n, a.Config.Remotes[n]).RemoteInfo)
+		out.Remotes = append(out.Remotes, a.checkRemote(ctx, n, a.Config.Remotes[n]).Remote)
 	}
 	return out, nil
 }
 
 func (a *App) checkRemote(ctx context.Context, name string, r config.RemoteCore) checkedRemote {
-	info := RemoteInfo{Name: name, Destination: r.Destination, Command: r.Command, State: runstatus.RemoteConnected}
+	info := runstatus.Remote{Name: name, Destination: r.Destination, Command: r.Command, State: runstatus.RemoteConnected}
 	c, err := remote.Dial(ctx, RemoteTransport(r))
 	var incompatible *remote.IncompatibleError
 	switch {
 	case errors.As(err, &incompatible):
 		info.State, info.Version, info.Problem = runstatus.RemoteIncompatible, incompatible.Theirs.Version, err.Error()
-		return checkedRemote{RemoteInfo: info}
+		return checkedRemote{Remote: info}
 	case err != nil:
 		info.State, info.Problem = runstatus.RemoteUnreachable, err.Error()
-		return checkedRemote{RemoteInfo: info}
+		return checkedRemote{Remote: info}
 	}
 	defer func() { _ = c.Close() }()
 	info.Version = c.Hello.Version
@@ -231,70 +187,51 @@ func (a *App) checkRemote(ctx context.Context, name string, r config.RemoteCore)
 	case !c.Hello.SchedulerAlive:
 		info.Problem = "its scheduler isn't running"
 	}
-	return checkedRemote{RemoteInfo: info, executable: c.Hello.Executable}
+	return checkedRemote{Remote: info, executable: c.Hello.Executable}
 }
 
-type RemoteProblem struct {
-	Area, Subject string
-	problem.Problem
-	Warning bool
-}
-
-type remoteFinding struct {
-	Area    string `json:"area"`
-	Subject string `json:"subject"`
-	Problem string `json:"problem"`
-	Fix     string `json:"fix"`
-	Warning bool   `json:"warning"`
-}
-
-func (a *App) RemoteProblems(ctx context.Context, remotes []runstatus.Remote) []RemoteProblem {
-	out := []RemoteProblem{}
+func (a *App) remoteFindings(ctx context.Context, remotes []runstatus.Remote, now time.Time) []Finding {
+	var out []Finding
 	for _, r := range remotes {
 		cfg, ok := a.Config.Remotes[r.Name]
 		if !ok {
 			continue
 		}
-		p := RemoteProblem{Area: "remote", Subject: r.Name, Problem: problem.Problem{What: r.Problem}}
+		r.Destination = cfg.Destination
+		f := Finding{Area: "remote", Subject: r.Name, Problem: runstatus.Problem{Text: r.Problem}}
+		what, fix := r.Down(now)
 		switch {
-		case r.State == runstatus.RemoteIncompatible:
-			p.Fix = "update " + product.Name + " here or on " + r.Name + ", so both speak the same protocol"
-		case r.State != runstatus.RemoteConnected:
-			p.What = "can't be reached: " + r.Problem
-			p.Fix = "run `ssh " + cfg.Destination + "` yourself to see why, then `" + product.Command + " remotes check " + r.Name + "`"
-			if agent := a.AgentProblem(); agent != "" {
-				p.Fix = agent + "; " + p.Fix
-			}
-		case !r.SchedulerAlive:
-			p.What, p.Fix = "its scheduler isn't running", "`"+product.Command+" login-items start` on "+r.Name
-		default:
+		case what != "":
+			f.Text, f.Fix = what, fix
 			if r.Problem != "" {
-				p.Warning = true
-				out = append(out, p)
+				f.Text += ": " + r.Problem
 			}
-			out = append(out, remoteDoctor(ctx, r, cfg)...)
+			if agent := a.AgentProblem(); agent != "" && r.State == runstatus.RemoteUnreachable {
+				f.Fix = agent + "; " + f.Fix
+			}
+			out = append(out, f)
 			continue
+		case r.Problem != "":
+			f.Warning = true
+			out = append(out, f)
 		}
-		out = append(out, p)
+		out = append(out, remoteDoctor(ctx, r, cfg)...)
 	}
 	return out
 }
 
-func remoteDoctor(ctx context.Context, r runstatus.Remote, cfg config.RemoteCore) []RemoteProblem {
-	var found []remoteFinding
-	var doctor struct {
-		Findings []remoteFinding `json:"findings"`
-	}
+func remoteDoctor(ctx context.Context, r runstatus.Remote, cfg config.RemoteCore) []Finding {
+	var theirs DoctorOutput
 	res, err := remote.Once(ctx, RemoteTransport(cfg), "doctor", nil)
-	if err == nil && json.Unmarshal(res.Output, &doctor) == nil {
-		found = doctor.Findings
-	} else {
+	if err != nil || json.Unmarshal(res.Output, &theirs) != nil {
+		theirs.Findings = nil
 		for _, why := range r.Reasons {
-			found = append(found, remoteFinding{Area: "remote", Subject: cmp.Or(why.Routine, why.Stream), Problem: why.Text, Warning: why.Acknowledge})
+			theirs.Findings = append(theirs.Findings, Finding{Area: "remote", Subject: cmp.Or(why.Routine, why.Stream),
+				Problem: runstatus.Problem{Text: why.Text}, Warning: why.Health != runstatus.HealthError})
 		}
 	}
-	out := make([]RemoteProblem, 0, len(found))
-	for _, f := range found {
+	out := make([]Finding, 0, len(theirs.Findings))
+	for _, f := range theirs.Findings {
 		subject := r.Name
 		if f.Subject != "" {
 			subject += ":" + remote.Printable(f.Subject)
@@ -303,7 +240,7 @@ func remoteDoctor(ctx context.Context, r runstatus.Remote, cfg config.RemoteCore
 		if f.Fix != "" {
 			fix += ": " + remote.Printable(f.Fix)
 		}
-		out = append(out, RemoteProblem{Area: remote.Printable(f.Area), Subject: subject, Problem: problem.Problem{What: remote.Printable(f.Problem), Fix: fix}, Warning: f.Warning})
+		out = append(out, Finding{Area: remote.Printable(f.Area), Subject: subject, Problem: runstatus.Problem{Text: remote.Printable(f.Text), Fix: fix}, Warning: f.Warning})
 	}
 	return out
 }

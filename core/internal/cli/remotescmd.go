@@ -13,7 +13,7 @@ import (
 )
 
 func newRemotesCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "remotes", Short: "Other cores, reached over SSH, whose routines and hooks show here"}
+	cmd := &cobra.Command{Use: "remotes", Short: "Other cores, reached over SSH, whose routines show here"}
 
 	var command string
 	var replace bool
@@ -76,7 +76,7 @@ func newRemotesCmd() *cobra.Command {
 			return nil
 		}),
 	}
-	jsonFlag(list.Flags(), []engine.RemoteInfo{})
+	jsonFlag(list.Flags(), []runstatus.Remote{})
 
 	check := &cobra.Command{
 		Use:         "check [<name>]",
@@ -117,7 +117,7 @@ func newRemotesCmd() *cobra.Command {
 	return cmd
 }
 
-func printRemotes(w io.Writer, rows []engine.RemoteInfo) {
+func printRemotes(w io.Writer, rows []runstatus.Remote) {
 	if len(rows) == 0 {
 		fmt.Fprintf(w, "No remotes: `%s remotes add <name> <destination>` adds one.\n", product.Command)
 		return

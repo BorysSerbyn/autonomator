@@ -12,7 +12,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
 type ExternalAppOpenOutput struct {
@@ -22,7 +21,7 @@ type ExternalAppOpenOutput struct {
 func newAppsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "apps",
-		Short: "Apps: software outside " + product.Command + " that its routines, hooks and streams depend on",
+		Short: "Apps: software outside " + product.Command + " that its routines and streams depend on",
 		Long: "An app is described by its app.yaml: the scripts that say whether it's running, open it and quit it. It's added from " +
 			"that file, and its scripts run only once trusted. How to write one: `" + product.Command + " guide apps`.",
 	}
@@ -60,9 +59,9 @@ func newAppsListCmd() *cobra.Command {
 				return nil
 			}
 			tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-			fmt.Fprintln(tw, "NAME\tRUNNING\tTRUSTED\tNEEDED BY\tHELD BY")
+			fmt.Fprintln(tw, "NAME\tRUNNING\tTRUSTED\tUSED BY\tHELD BY")
 			for _, d := range rows {
-				fmt.Fprintf(tw, "%s\t%s\t%v\t%s\t%s\n", d.Name, runningText(d), d.Trusted, cmp.Or(strings.Join(d.NeededBy, ", "), "-"),
+				fmt.Fprintf(tw, "%s\t%s\t%v\t%s\t%s\n", d.Name, d.RunningText, d.Trusted, cmp.Or(dependentsText(d.Dependents), "-"),
 					cmp.Or(strings.Join(d.HeldBy, ", "), "-"))
 			}
 			return tw.Flush()
@@ -89,8 +88,8 @@ func newAppsShowCmd() *cobra.Command {
 			}
 			out := views[0]
 			out.Source = d.Source
-			text := fmt.Sprintf("%s (%s)\n  running   %s\n  trusted   %v\n  needed by %s\n", out.Name, out.Path, runningText(out),
-				out.Trusted, cmp.Or(strings.Join(out.NeededBy, ", "), "-"))
+			text := fmt.Sprintf("%s (%s)\n  running   %s\n  trusted   %v\n  used by   %s\n", out.Name, out.Path, out.RunningText,
+				out.Trusted, cmp.Or(dependentsText(out.Dependents), "-"))
 			if len(out.HeldBy) > 0 {
 				text += "  held by   " + strings.Join(out.HeldBy, ", ") + "\n"
 			}
@@ -139,7 +138,7 @@ func newAppsAddCmd(update bool) *cobra.Command {
 					name, d.Path, product.Command, name))
 			}
 			text := fmt.Sprintf("Updated the app %s (%s).", name, d.Path)
-			if v, _, err := a.ExternalAppTrust(d.Name); err == nil && !v.Trusted {
+			if v := a.AppView(d.Name); v.Untrusted != "" {
 				text += " It isn't trusted: " + v.Untrusted
 			}
 			return emit(cmd, out, text)
@@ -148,7 +147,7 @@ func newAppsAddCmd(update bool) *cobra.Command {
 	cmd.Flags().StringVar(&from, "from", "", "the app's description file, with its scripts beside it")
 	hideFromMCP(cmd, "from")
 	jsonFlag(cmd.Flags(), Change{})
-	return cmd
+	return notATool(cmd, "adding or changing an app is mine: its scripts run code, added from its file's path in a terminal")
 }
 
 func newAppsDeleteCmd() *cobra.Command {
@@ -177,29 +176,17 @@ func newAppsTrustCmd() *cobra.Command {
 			"trusted it, then asks. Another script or a changed app.yaml takes the trust away.",
 		Args: cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			out, review, err := a.ExternalAppTrust(args[0])
+			x, err := a.Installation(engine.Apps, args[0])
 			if err != nil {
 				return err
 			}
-			if out.Trusted && !check {
-				return emit(cmd, out, out.Name+" is already trusted as it is now.")
-			}
-			if !wantsJSON(cmd) {
-				describeExternalApp(cmd, out)
-			}
-			if check {
-				return emit(cmd, out, "\nNothing trusted (--check only reviews).")
-			}
-			if err := confirmTrust(cmd, yes, "\nTrust "+out.Name+"'s scripts to run?"); err != nil {
-				return err
-			}
-			if err := a.TrustWith(map[string]trust.Approval{out.Name: review.Approval}); err != nil {
-				return err
-			}
-			if out, _, err = a.ExternalAppTrust(args[0]); err != nil {
-				return err
-			}
-			return emit(cmd, out, "Trusted "+out.Name+".")
+			view := func() any { return a.AppView(x.Name()) }
+			return trustFlow(cmd, a, x, trusting{yes: yes, check: check, what: "'s scripts to run", view: view,
+				describe: func() {
+					if !wantsJSON(cmd) {
+						describeExternalApp(cmd, a.AppView(x.Name()))
+					}
+				}})
 		}),
 	}
 	cmd.Flags().BoolVar(&yes, "yes", false, "don't ask (after reviewing it)")
@@ -207,14 +194,14 @@ func newAppsTrustCmd() *cobra.Command {
 	cmd.MarkFlagsMutuallyExclusive("check", "yes")
 	cmd.Annotations = map[string]string{annReadOnlyWith: "check"}
 	jsonFlag(cmd.Flags(), engine.AppView{})
-	return cmd
+	return notATool(cmd, "trusting an app is my decision, after reviewing the scripts it runs")
 }
 
 func newAppsOpenCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "open <app>",
 		Short: "Open an app with its start script, unless it's running, and wait for it",
-		Long: "The scheduler keeps the apps that routines, hooks and streams that are on need open (apps.keep-open), and a " +
+		Long: "The scheduler keeps the apps that routines and streams that are on need open (apps.keep-open), and a " +
 			"run opens the apps it needs first; this opens one now. Its start script runs only once it's trusted.",
 		Args: cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
@@ -226,16 +213,6 @@ func newAppsOpenCmd() *cobra.Command {
 	}
 	jsonFlag(cmd.Flags(), ExternalAppOpenOutput{})
 	return cmd
-}
-
-func runningText(d engine.AppView) string {
-	switch {
-	case !d.Trusted:
-		return "unknown until trusted"
-	case d.RunningError != "":
-		return "unknown (" + d.RunningError + ")"
-	}
-	return fmt.Sprint(d.Running)
 }
 
 func describeExternalApp(cmd *cobra.Command, out engine.AppView) {
@@ -252,4 +229,15 @@ func describeExternalApp(cmd *cobra.Command, out engine.AppView) {
 	if len(out.Changes) > 0 {
 		fmt.Fprintf(w, "\nSince you last trusted it, it %s.\n", strings.Join(out.Changes, "; "))
 	}
+}
+
+func dependentsText(rows []engine.DependentRow) string {
+	out := make([]string, len(rows))
+	for i, r := range rows {
+		out[i] = r.Name
+		if r.Off {
+			out[i] += " (holds it closed)"
+		}
+	}
+	return strings.Join(out, ", ")
 }

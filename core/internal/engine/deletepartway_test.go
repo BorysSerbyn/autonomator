@@ -10,7 +10,7 @@ import (
 )
 
 func TestDeleteStopsWhereItsTrustCantBeForgotten(t *testing.T) {
-	a, _ := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
+	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	if _, err := a.Memories().Add("standup", "a note"); err != nil {
 		t.Fatal(err)
 	}

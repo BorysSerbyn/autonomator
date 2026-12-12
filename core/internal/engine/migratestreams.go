@@ -9,7 +9,6 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
@@ -151,7 +150,7 @@ func liveStreams(a *App, _ secrets.Store) error {
 			continue
 		}
 		to := formerLiveMode.ReplaceAll(raw, []byte("mode:${1}${2}live${3}${4}"))
-		if err := a.rewrite(streamStore, filepath.Base(dir), path, to, describedBy(raw)); err != nil {
+		if err := a.rewrite(filepath.Base(dir), path, raw, to, nil); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", path, err))
 		}
 	}
@@ -166,8 +165,8 @@ func streamNamed(value string) string {
 
 func hookStreams(a *App, _ secrets.Store) error {
 	var errs []error
-	for _, dir := range folders(a.Layout.Hooks()) {
-		path := filepath.Join(dir, hooks.DescriptionFile)
+	for _, dir := range folders(a.Layout.in(formerHooks)) {
+		path := filepath.Join(dir, formerHookFile)
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			continue
@@ -176,7 +175,7 @@ func hookStreams(a *App, _ secrets.Store) error {
 		if to == string(raw) {
 			continue
 		}
-		if err := a.rewrite(hookStore, filepath.Base(dir), path, []byte(to), describedBy(raw)); err != nil {
+		if err := a.rewrite(filepath.Base(dir), path, raw, []byte(to), nil); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", path, err))
 		}
 	}
@@ -188,10 +187,10 @@ func moveSecrets(a *App, s secrets.Store) error {
 		return nil
 	}
 	moves := map[string]string{formerLocalKey: localKey}
-	found, _, _ := streamStore.load(a.Layout)
+	found, _, _ := Streams.load(a.Layout)
 	for _, x := range found {
 		for _, sec := range x.secrets() {
-			moves[SecretKey(formerStream, x.Name(), sec.Name)] = SecretKey(streamStore.noun, x.Name(), sec.Name)
+			moves[SecretKey(formerStream, x.Name(), sec.Name)] = SecretKey(Streams.Noun(), x.Name(), sec.Name)
 		}
 	}
 	var errs []error

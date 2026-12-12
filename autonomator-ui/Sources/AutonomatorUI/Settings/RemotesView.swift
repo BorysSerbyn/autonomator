@@ -3,7 +3,7 @@ import SwiftUI
 
 @MainActor
 final class RemotesModel: ObservableObject {
-    @Published var remotes: [RemoteInfo] = []
+    @Published var remotes: [Remote] = []
     @Published var error: String?
     @Published var agentProblem: String?
     @Published var added: RemoteAdded?
@@ -95,12 +95,13 @@ struct RemotesCard: View {
         }
     }
 
-    private func row(_ remote: RemoteInfo) -> some View {
+    private func row(_ remote: Remote) -> some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(remote.name).font(.body.weight(.semibold))
-                Text(remote.destination).font(.subheadline).foregroundStyle(.secondary)
-                Text(stateText(remote)).font(.subheadline).foregroundStyle(.secondary)
+                Text([remote.destination, remote.version].compactMap { $0 }.joined(separator: " · "))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
                 if let problem = remote.problem, !problem.isEmpty { RowError(message: problem) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -109,12 +110,6 @@ struct RemotesCard: View {
         }
         .padding(.horizontal, SettingsMetrics.rowInset)
         .padding(.vertical, 10)
-    }
-
-    private func stateText(_ remote: RemoteInfo) -> String {
-        [remote.state.rawValue, remote.version, remote.since.map { "since \(Formats.when($0))" }]
-            .compactMap { $0 }
-            .joined(separator: " · ")
     }
 
     private var addForm: some View {

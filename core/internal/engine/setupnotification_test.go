@@ -39,7 +39,7 @@ func TestSetupNotification(t *testing.T) {
 		}
 	}
 	last := told()[0]
-	if last.Kind != notifications.KindApp || !last.Setup || last.Body != "Still to do: Turn on r" {
+	if last.Source != notifications.SourceSystem || last.Action != "show-setup" || last.Body != "Still to do: Turn on r" {
 		t.Fatalf("notification: %+v", last)
 	}
 	if _, err := addRunNotification(a.Layout, "r", "r1", pluginapi.Notice{Title: "kept"}, now); err != nil {
@@ -50,7 +50,7 @@ func TestSetupNotification(t *testing.T) {
 		t.Fatalf("a restarted daemon added a second setup notification: %+v", got)
 	}
 	(&setupNotifier{}).record(a, nil, now)
-	if got := told(); len(got) != 1 || got[0].Setup {
+	if got := told(); len(got) != 1 || got[0].Action == "show-setup" {
 		t.Fatalf("a daemon starting with setup done: %+v", got)
 	}
 }

@@ -12,21 +12,21 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
+	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 )
 
 type InstallOutput struct {
 	Template string         `json:"template"`
-	Kind     string         `json:"kind" jsonschema:"enum=routine,enum=program,enum=hook,enum=stream,enum=app" desc:"Kind is what it installed: a routine, a program, a hook, a stream or an app."`
-	Routine  string         `json:"routine" desc:"Routine is the name it's installed as (a routine's, program's, hook's\nor stream's), and Path its file."`
+	Kind     string         `json:"kind" jsonschema:"enum=routine,enum=stream,enum=app" desc:"Kind is what it installed: a routine, a stream or an app."`
+	Routine  string         `json:"routine" desc:"Routine is the name it's installed as (a routine's or a stream's),\nand Path its file."`
 	Path     string         `json:"path"`
-	Also     []engine.Added `json:"also,omitempty" desc:"Also is what was installed with it, from their templates, when they\nweren't there: the apps it needs, and a hook's stream."`
+	Also     []engine.Added `json:"also,omitempty" desc:"Also is what was installed with it, from their templates, when they\nweren't there: the apps it needs, and the stream a routine on events listens to."`
 }
 
 func newTemplatesCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "templates",
-		Short: "Templates shipped with the app (routines, programs, hooks, streams), to install as your own (as is, or to adapt)",
+		Short: "Templates shipped with the app (routines, streams, apps), to install as your own (as is, or to adapt)",
 	}
 	cmd.AddCommand(newTemplatesListCmd(), newTemplatesInstallCmd(), newTemplatesOutdatedCmd(), newTemplatesOverrideCmd(), newTemplatesSkipCmd())
 	return cmd
@@ -37,11 +37,11 @@ func newTemplatesListCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "list",
 		Annotations: readOnly(),
-		Short:       "List templates for this OS (--all for every OS); a hook comes with its stream, as one",
-		Long: "Lists the templates to install. A hook template and the stream template it listens to are one " +
-			"entry, the hook's: withStream is the stream installed with it (while it isn't installed, its parameters " +
-			"are among the hook's), and that stream template isn't listed on its own; `templates install <stream>` " +
-			"still installs it alone.",
+		Short:       "List templates for this OS (--all for every OS); a routine on events comes with its stream, as one",
+		Long: "Lists the templates to install. A template of a routine on events and the stream template it listens to " +
+			"are one entry, the routine's: with lists the templates it brings, installed with it while they aren't (a stream's " +
+			"parameters are among the routine's while it isn't installed, and it isn't listed on its own; an app it needs is " +
+			"listed on its own too); `templates install <stream>` still installs a stream alone.",
 		Args: cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
 			rows, err := a.Templates(all)
@@ -53,7 +53,7 @@ func newTemplatesListCmd() *cobra.Command {
 			}
 			out := cmd.OutOrStdout()
 			if len(rows) == 0 {
-				fmt.Fprintf(out, "No templates for %s.\n", routines.Platform())
+				fmt.Fprintf(out, "No templates for %s.\n", prompts.Platform())
 				return nil
 			}
 			tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
@@ -79,8 +79,10 @@ func newTemplatesListCmd() *cobra.Command {
 					backends = "-"
 				}
 				description := oneLine(r.Description, 60)
-				if w := r.WithStream; w != nil && !w.Installed {
-					description += " (comes with the stream " + w.Name + ")"
+				for _, w := range r.With {
+					if !w.Installed {
+						description += " (comes with the " + w.Kind + " " + w.Name + ")"
+					}
 				}
 				installed := "no"
 				switch {
@@ -106,12 +108,12 @@ func newTemplatesInstallCmd() *cobra.Command {
 	var sets []string
 	cmd := &cobra.Command{
 		Use:   "install <template>",
-		Short: "Install a template: a routine, a program, a hook or a stream; it starts off and untrusted",
+		Short: "Install a template: a routine, a stream or an app; it starts off and untrusted",
 		Long: "A routine template is copied into the routines folder (never over an existing routine), its " +
-			"parameter values stored as routines.<name>.params.<param> settings. A program, hook or stream template is " +
+			"parameter values stored as routines.<name>.params.<param> settings. A routine, stream or app template folder is " +
 			"added as `routines create`, `routines add` or `streams add` would add it, its parameter values " +
 			"filled into its description file, and its executable built first when it ships as source (the build's " +
-			"toolchain must be installed). A hook's stream is installed with it from its template when it isn't there. " +
+			"toolchain must be installed). The stream of a routine on events is installed with it from its template when it isn't there. " +
 			"Each starts off and untrusted (turn it on with `routines trust <name> --resume`). " +
 			"Values come from --set, then the template's defaults; required ones without a value are asked for (or an " +
 			"error, without a terminal).",
@@ -136,8 +138,8 @@ func newTemplatesInstallCmd() *cobra.Command {
 	return cmd
 }
 
-func paramValues(params []routines.Param, routine string, sets []string, in io.Reader, prompt io.Writer) (map[string]string, error) {
-	byName := map[string]routines.Param{}
+func paramValues(params []prompts.Param, routine string, sets []string, in io.Reader, prompt io.Writer) (map[string]string, error) {
+	byName := map[string]prompts.Param{}
 	for _, p := range params {
 		byName[p.Name] = p
 	}
@@ -153,7 +155,7 @@ func paramValues(params []routines.Param, routine string, sets []string, in io.R
 		}
 		values[k] = v
 	}
-	var missing []routines.Param
+	var missing []prompts.Param
 	for _, p := range params {
 		if _, set := values[p.Name]; !set && p.Required {
 			missing = append(missing, p)

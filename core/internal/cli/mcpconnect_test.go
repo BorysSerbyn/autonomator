@@ -95,7 +95,7 @@ func TestMCPConnect(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("CLAUDE_CONFIG_DIR", dir)
 	t.Setenv("CODEX_HOME", t.TempDir())
-	a, _ := enginetest.Fixture(t, nil, nil)
+	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
 	step := func() engine.SetupStep {
 		t.Helper()

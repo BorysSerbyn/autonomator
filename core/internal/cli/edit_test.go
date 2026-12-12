@@ -15,6 +15,16 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 )
 
+func rowsCalled(rows []engine.DependencyRow, called string) []engine.DependencyRow {
+	var out []engine.DependencyRow
+	for _, r := range rows {
+		if r.Called == called {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
 func cliJSON[T any](t *testing.T, cfg string, args ...string) T {
 	t.Helper()
 	root := NewRoot(nil)
@@ -199,7 +209,7 @@ func TestPluginAccounts(t *testing.T) {
 }
 
 func TestABrokenSettingIsAWarningInTextOutput(t *testing.T) {
-	a, _ := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
+	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
 	must(t, os.WriteFile(cfg, []byte("settings:\n  llm.backend: claude-code\n  routines.r.timeout: soon\n"), 0o600))
 	cliSays(t, cfg, "warning: r: ", "routines", "list")

@@ -10,11 +10,12 @@ import (
 func tellReplies(show string) map[string]string {
 	return map[string]string{
 		"routines show tell --json":           show,
-		"routines trust tell --check --json":  "@trust-hook-tell.json",
+		"routines trust tell --check --json":  "@trust-tell.json",
 		"settings list --routine tell --json": "[]",
 		"runs tell --limit 50 --json":         `{"runs":[]}`,
 		"memory list --routine tell --json":   "[]",
 		"permissions request input-monitoring --json": `{"permission":"input-monitoring","label":"Input Monitoring","state":"missing","asked":true,` +
+			`"instructions":"Answer the prompt, or switch on Acme in System Settings > Privacy & Security > Input Monitoring.",` +
 			`"where":"in System Settings > Privacy & Security > Input Monitoring","settingsUrl":"x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"}`,
 		"permissions request notifications --json": `{"permission":"notifications","label":"Notifications","state":"not-checked","asked":false,"why":"it can't be asked",` +
 			`"where":"in Settings > Notifications","settingsUrl":"x-test:notifications"}`,
@@ -22,12 +23,10 @@ func tellReplies(show string) map[string]string {
 }
 
 func TestTheReviewAsksForPermissions(t *testing.T) {
-	AppName = "Acme"
-	t.Cleanup(func() { AppName = "" })
-	h, f, _ := newHookFor(t, "tell", tellReplies("@hook-tell-off.json"))
+	h, f, _ := newRoutineOnEvents(t, "tell", tellReplies("@routine-tell-off.json"))
 	var opened []string
 	h.turnOn.granter.openURL = func(u string) error { opened = append(opened, u); return nil }
-	test.Tap(button(t, h.Content(), "Turn On…"))
+	test.Tap(button(t, h.Content(), "Trust and Turn On…"))
 	c := review(t, h.turnOn)
 	mustShow(t, c, "Input Monitoring", "for its stream home-key · Not allowed", "Notifications", "for its plugin notify · Not checked yet",
 		"It won't run until Input Monitoring and Notifications are allowed.")

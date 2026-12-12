@@ -81,17 +81,15 @@ func TestAPISignIn(t *testing.T) {
 	down := "http://" + l.Addr().String() + "/v1"
 	_ = l.Close()
 	enginetest.Set(t, cfg, api.URLSetting, down)
-	routines := enginetest.Load(t, cfg).Layout.Routines()
-	_ = os.MkdirAll(routines, 0o700)
-	_ = os.WriteFile(filepath.Join(routines, "local.prompt"), []byte("---\nmodel: openai/qwen3:8b\n---\nGo. {{> memories}}\n"), 0o600)
+	enginetest.WritePrompt(t, enginetest.Load(t, cfg).Layout.Routines(), "local", "---\nmodel: openai/qwen3:8b\n---\nGo. {{> memories}}\n")
 	cliFails(t, cfg, "it runs on qwen3:8b, but nothing answers at "+down, "doctor")
 }
 
 func TestAuthStatusUnreadable(t *testing.T) {
 	swap(t, &secretStore, func(string) secrets.Store { return lockedSecrets{secrets.NewMemory()} })
-	got := map[string]AuthStatus{}
-	for _, r := range cliJSON[[]AuthStatus](t, filepath.Join(t.TempDir(), "config.yaml"), "auth", "status") {
-		got[r.Server] = r
+	got := map[string]engine.SignInView{}
+	for _, r := range cliJSON[[]engine.SignInView](t, filepath.Join(t.TempDir(), "config.yaml"), "auth", "status") {
+		got[r.Name] = r
 	}
 	for _, name := range []string{"api", "claude-code"} {
 		if r, ok := got[name]; !ok || r.SignedIn || !strings.Contains(r.Problem, "can't be read: the keychain is locked") {

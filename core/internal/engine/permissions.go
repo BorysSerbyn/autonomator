@@ -26,43 +26,31 @@ var (
 	permissionPane       = sysenv.PermissionPane
 )
 
-type PermissionView struct {
-	Permission  string             `json:"permission"`
-	Label       string             `json:"label" desc:"Label is what the OS calls it (Input Monitoring)."`
-	State       permissions.Status `json:"state" jsonschema:"enum=granted,enum=missing,enum=unknown,enum=unsupported,enum=not-checked" desc:"State is what the scheduler last found: granted, missing, unknown (it\ncan't be checked), unsupported (not on this OS) or not-checked\n(nothing recorded yet). Only missing and not-checked keep it from\nrunning."`
-	By          []string           `json:"by,omitempty" desc:"By is what declares it for what needs it, each named as a sentence would name it\n(\"its plugin cal\", \"its stream keys\", \"its program\"); absent in\npermissions list."`
-	Where       string             `json:"where,omitempty" desc:"Where says where it's turned on, following \"turn it on\" (\"in System\nSettings > Privacy & Security > Input Monitoring\"), and SettingsURL is\nthe address that opens it (absent where there's none)."`
-	SettingsURL string             `json:"settingsUrl,omitempty"`
-	Fix         string             `json:"fix,omitempty" desc:"Fix says how to grant it: the command that asks the OS, or where it's\nturned on."`
-	NeededBy    []string           `json:"neededBy,omitempty" desc:"NeededBy are the routines, hooks and streams that need it, in\npermissions list."`
-}
-
-func (n PermissionView) Blocks() bool { return n.State.Blocks() }
-
 type Permission struct{ id string }
 
 func (p Permission) Name() string { return p.id }
 
 func (p Permission) Unmet(a *App, _ bool) *problem.Problem {
-	n := p.View(a)
-	if !n.Blocks() {
+	if !a.PermissionState().Of(p.id).Blocks() {
 		return nil
 	}
-	return &problem.Problem{Fix: n.Fix,
-		What: fmt.Sprintf("needs the %s permission, which isn't allowed for %s", n.Label, product.Name)}
+	return &problem.Problem{Fix: p.fix(),
+		What: fmt.Sprintf("needs the %s permission, which isn't allowed for %s", permissions.Label(p.id), product.Name)}
 }
 
-type grantable interface {
-	pane(a *App) (permission, open string)
-}
-
-func (p Permission) pane(a *App) (permission, open string) { return p.id, p.View(a).SettingsURL }
-
-func paneOf(a *App, p problem.Problem) (permission, open string) {
-	if g, ok := p.About.(grantable); ok {
-		return g.pane(a)
+func (p Permission) fix() string {
+	if where, url := permissionPane(p.id); url == "" {
+		return "turn it on for " + product.Name + strings.TrimRight(" "+where, " ")
 	}
-	return "", ""
+	return product.Command + " permissions request " + p.id
+}
+
+func (Permission) outcome() runstatus.Outcome { return "" }
+func (Permission) untrusted(*App) string      { return "" }
+func (Permission) called() string             { return "permission" }
+func (p Permission) describe(a *App, r *DependencyRow) {
+	v := p.view(a, dependents{})
+	r.Permission = &v
 }
 
 func (a *App) PermissionState() *permissions.State {
@@ -73,14 +61,17 @@ func (a *App) PermissionState() *permissions.State {
 	return s
 }
 
-func (p Permission) View(a *App) PermissionView {
+func (p Permission) View(a *App) PermissionView { return p.view(a, a.dependents()) }
+
+func (p Permission) view(a *App, users dependents) PermissionView {
 	where, url := permissionPane(p.id)
-	v := PermissionView{Permission: p.id, Label: permissions.Label(p.id), State: a.PermissionState().Of(p.id), Where: where, SettingsURL: url}
-	v.Fix = "turn it on for " + product.Name + strings.TrimRight(" "+where, " ")
-	if url != "" {
-		v.Fix = "`" + product.Command + " permissions request " + p.id + "`, or " + v.Fix
-	}
+	v := PermissionView{Permission: p.id, Label: permissions.Label(p.id), Where: where, SettingsURL: url, Fix: p.fix(), Dependents: users.on(p)}
+	v.stated(a.PermissionState().Of(p.id))
 	return v
+}
+
+func (v *PermissionView) stated(s permissions.Status) {
+	v.State, v.Blocks, v.Shown, v.StateText = s, s.Blocks(), s.Shown(), s.Text()
 }
 
 func (a *App) RecordPermissions(now time.Time) error {
@@ -128,8 +119,25 @@ func checkInChild() map[string]permissions.Status {
 
 type PermissionRequest struct {
 	PermissionView
-	Asked bool   `json:"asked" desc:"Asked is whether the scheduler asked the OS (the first time, macOS\nshows its prompt naming the app; after that only its settings change\nit); Why says why not."`
-	Why   string `json:"why,omitempty"`
+	Asked        bool   `json:"asked" desc:"Asked is whether the scheduler asked the OS (the first time, macOS\nshows its prompt naming the app; after that only its settings change\nit); Why says why not."`
+	Why          string `json:"why,omitempty"`
+	Instructions string `json:"instructions,omitempty" desc:"Instructions say what I do now, while it isn't granted: answer the\nOS's prompt, or switch it on where it's turned on."`
+}
+
+func (r *PermissionRequest) instruct() {
+	if r.State == permissions.Granted {
+		r.Instructions = ""
+		return
+	}
+	verb := "Switch"
+	if r.Asked {
+		verb = "Answer the prompt, or switch"
+	}
+	r.Instructions = verb + " on " + product.Name
+	if r.Where != "" {
+		r.Instructions += " " + r.Where
+	}
+	r.Instructions += "."
 }
 
 const (
@@ -142,6 +150,7 @@ func (a *App) RequestPermission(ctx context.Context, name string, now time.Time)
 		return PermissionRequest{}, fmt.Errorf("unknown permission %q (one of: %s)", name, strings.Join(permissions.Names(), ", "))
 	}
 	out := PermissionRequest{PermissionView: Permission{name}.View(a)}
+	out.instruct()
 	if st, err := runstatus.Load(a.Layout.RunStatus()); err != nil || !st.SchedulerAlive(now) {
 		out.Why = "the scheduler isn't running, and only it asks as " + product.Name + ": `" + product.Command + " login-items start` (opening " + product.Name + " runs it too)"
 		return out, nil
@@ -180,7 +189,8 @@ func (a *App) RequestPermission(ctx context.Context, name string, now time.Time)
 		return !r.Asked || s.Of(name) == permissions.Granted
 	})
 	out.Asked, out.Why = req.Asked, req.Why
-	out.State = a.PermissionState().Of(name)
+	out.stated(a.PermissionState().Of(name))
+	out.instruct()
 	return out, nil
 }
 
@@ -194,4 +204,25 @@ func waitFor(ctx context.Context, d time.Duration, done func() bool) bool {
 			return done()
 		}
 	}
+}
+
+type PermissionReport struct {
+	CheckedAt   *time.Time       `json:"checkedAt,omitempty" desc:"CheckedAt is when the scheduler last checked (absent: never, so every\nstate is not-checked)."`
+	Permissions []PermissionView `json:"permissions"`
+}
+
+func (a *App) PermissionReport(all bool) (PermissionReport, error) {
+	state := a.PermissionState()
+	out := PermissionReport{Permissions: []PermissionView{}}
+	if state != nil {
+		at := state.CheckedAt
+		out.CheckedAt = &at
+	}
+	users := a.dependents()
+	for _, info := range permissions.All {
+		if v := (Permission{info.Name}).view(a, users); all || len(v.Dependents) > 0 {
+			out.Permissions = append(out.Permissions, v)
+		}
+	}
+	return out, users.err
 }

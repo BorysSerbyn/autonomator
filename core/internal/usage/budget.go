@@ -16,7 +16,7 @@ type Run struct {
 }
 
 func AssessBudget(runs []Run, b Budgets, now time.Time) Report {
-	r := Report{Kind: KindBudget, Fix: "wait for spend to fall out of the window, or raise the llm.budget.* budgets"}
+	r := Report{Kind: KindBudget, Fix: "wait for spend to fall out of the window, or raise the llm.budget.* budgets", Title: "LLM spend (llm.budget.*):"}
 	for _, w := range []struct {
 		name   string
 		length time.Duration
@@ -28,7 +28,11 @@ func AssessBudget(runs []Run, b Budgets, now time.Time) Report {
 				spent += run.CostUSD
 			}
 		}
-		win := Window{Name: w.name, Length: Length(w.length), SpentUSD: &spent, BudgetUSD: &budget}
+		win := Window{Name: w.name, Length: Length(w.length), SpentUSD: &spent, BudgetUSD: &budget, Label: "last " + Length(w.length)}
+		win.Text = money(spent) + " (no budget)"
+		if budget > 0 {
+			win.Text = money(spent) + " of " + money(budget)
+		}
 		win.Over = budget > 0 && spent > budget
 		if win.Over && !r.Over {
 			r.Over = true

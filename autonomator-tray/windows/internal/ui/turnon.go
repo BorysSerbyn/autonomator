@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"strings"
+
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/theme"
@@ -10,6 +12,44 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
+type reviewed struct {
+	about        string
+	warnings     []string
+	problems     []contract.RunStatusProblem
+	dependencies []contract.DependencyRow
+	wontRun      string
+	details      []fyne.CanvasObject
+}
+
+func routineReviewed(v contract.RoutineView) reviewed {
+	about := v.When
+	if v.Description != "" {
+		about = strings.TrimSuffix(v.Description, ".") + ". " + v.When
+	}
+	return reviewed{about: about, warnings: v.Warnings, problems: v.Problems, dependencies: v.Dependencies,
+		wontRun: v.WontRun, details: reach(v, nil)}
+}
+
+func streamReviewed(v contract.StreamView) reviewed {
+	r := reviewed{about: v.Description, dependencies: v.Dependencies, wontRun: v.WontRun}
+	if v.Problem != "" {
+		r.problems = []contract.RunStatusProblem{{Text: v.Problem, Fix: v.Fix}}
+	}
+	if v.Program != nil {
+		r.details = executableRows(*v.Program, nil, false)
+	}
+	r.details = append(r.details, changedRows(v.Changes)...)
+	return r
+}
+
+func reviewOf[V any](c cli.CLI, actions func() []contract.Action, of func(V) reviewed) func() (reviewed, error) {
+	return func() (reviewed, error) {
+		var v V
+		err := c.Act(&v, actions(), "review")
+		return of(v), err
+	}
+}
+
 type turnOn struct {
 	cli      cli.CLI
 	async    Async
@@ -17,38 +57,83 @@ type turnOn struct {
 	name     string
 	pending  *pendingAction
 	actions  func() []contract.Action
-	trusted  func() bool
-	summary  func() string
+	load     func() (reviewed, error)
 	turnedOn func()
 
 	showing     bool
 	dialog      *modal
 	confirmB    *widget.Button
-	review      *contract.HookView
+	review      *reviewed
 	loadError   string
 	err         string
+	detailsOpen bool
 	signingIn   string
 	signInError string
-	detailsOpen bool
 	granter     *granter
 	polling     bool
 }
 
 func newTurnOn(c cli.CLI, async Async, win fyne.Window, name string, pending *pendingAction, actions func() []contract.Action,
-	trusted func() bool, summary func() string, turnedOn func()) *turnOn {
-	t := &turnOn{cli: c, async: async, win: win, name: name, pending: pending, actions: actions, trusted: trusted, summary: summary, turnedOn: turnedOn}
-	t.granter = newGranter(c, async, t.update, t.load)
+	load func() (reviewed, error), turnedOn func()) *turnOn {
+	t := &turnOn{cli: c, async: async, win: win, name: name, pending: pending, actions: actions, load: load, turnedOn: turnedOn}
+	t.granter = newGranter(c, async, t.update, t.reload)
 	return t
 }
 
-func (t *turnOn) title() string {
+func (t *turnOn) signInButton(v contract.SignInView) fyne.CanvasObject {
+	a, ok := cli.Find(v.Actions, "sign-in")
 	switch {
-	case t.working() && !t.showing:
-		return "Turning On…"
-	case t.trusted():
-		return "Turn On"
+	case t.signingIn == v.Name:
+		return container.NewHBox(spinner(), quiet("In your browser…"))
+	case !ok:
+		return nil
 	}
-	return "Turn On…"
+	b := widget.NewButton(a.Label, func() {
+		t.signingIn, t.signInError = v.Name, ""
+		t.update()
+		t.async(func() func() {
+			err := t.cli.Take(nil, a)
+			return func() {
+				t.signingIn = ""
+				if err != nil {
+					t.signInError = err.Error()
+				}
+				t.reload()
+				t.update()
+			}
+		})
+	})
+	if t.signingIn != "" {
+		b.Disable()
+	}
+	return b
+}
+
+func (t *turnOn) action() (contract.Action, bool) { return cli.Find(t.actions(), "turn-on") }
+
+func (t *turnOn) offered() bool {
+	_, ok := t.action()
+	return ok
+}
+
+func (t *turnOn) title() string {
+	a, _ := t.action()
+	if t.working() && !t.showing {
+		return "Turning On…"
+	}
+	return a.Label
+}
+
+func (t *turnOn) button() *widget.Button {
+	if !t.offered() {
+		return nil
+	}
+	b := widget.NewButtonWithIcon(t.title(), theme.ConfirmIcon(), t.start)
+	b.Importance = widget.HighImportance
+	if t.working() {
+		b.Disable()
+	}
+	return b
 }
 
 func (t *turnOn) working() bool { return t.pending.action == "turn-on" }
@@ -59,11 +144,8 @@ func (t *turnOn) update() {
 		return
 	}
 	t.dialog.show(t.view())
-	title := "Trust and Turn On"
-	if t.review != nil {
-		title = cli.ConfirmTitle(*t.review)
-	}
-	t.confirmB.SetText(title)
+	a, _ := t.action()
+	t.confirmB.SetText(strings.TrimSuffix(a.Label, "…"))
 	if t.review == nil || t.working() {
 		t.confirmB.Disable()
 	} else {
@@ -74,22 +156,22 @@ func (t *turnOn) update() {
 func (t *turnOn) open() {
 	if t.dialog == nil {
 		t.showing = true
-		t.confirmB = widget.NewButton("Trust and Turn On", t.confirm)
+		t.confirmB = widget.NewButton("", t.confirm)
 		t.confirmB.Importance = widget.HighImportance
 		t.dialog = showModal(t.win, "Turn on "+t.name, []fyne.CanvasObject{widget.NewButton("Cancel", t.cancel), t.confirmB},
 			func() { t.showing, t.dialog = false, nil })
 	}
-	t.load()
+	t.reload()
 	t.update()
 }
 
 func (t *turnOn) waitingForPermission() bool {
-	return t.review != nil && len(cli.BlockingPermissions(t.review.Permissions)) > 0
+	return t.review != nil && blocked(t.review.dependencies)
 }
 
 func (t *turnOn) statusChanged() {
 	if t.showing {
-		t.load()
+		t.reload()
 	}
 }
 
@@ -104,12 +186,12 @@ func (t *turnOn) poll() {
 		}
 		t.polling = false
 		return false
-	}, t.load)
+	}, t.reload)
 }
 
 func (t *turnOn) start() {
 	t.err = ""
-	if t.trusted() {
+	if a, ok := t.action(); ok && !a.Review {
 		t.confirm()
 		return
 	}
@@ -117,7 +199,7 @@ func (t *turnOn) start() {
 }
 
 func (t *turnOn) startReview() {
-	if !t.trusted() {
+	if a, ok := t.action(); ok && a.Review {
 		t.start()
 	}
 }
@@ -129,17 +211,16 @@ func (t *turnOn) cancel() {
 	t.pending.redraw()
 }
 
-func (t *turnOn) load() {
+func (t *turnOn) reload() {
 	t.loadError = ""
 	t.async(func() func() {
-		var review contract.HookView
-		err := t.cli.Act(&review, t.actions(), "review")
+		r, err := t.load()
 		return func() {
 			if err != nil {
 				t.loadError = err.Error()
 			} else {
-				t.review = &review
-				t.granter.saw(review.Permissions)
+				t.review = &r
+				t.granter.saw(r.dependencies)
 				if t.showing && t.waitingForPermission() {
 					t.poll()
 				}
@@ -151,7 +232,7 @@ func (t *turnOn) load() {
 
 func (t *turnOn) confirm() {
 	t.err = ""
-	t.pending.run("turn-on", "Turning On…", func() bool { return !cli.Can(t.actions(), "turn-on") }, func() error {
+	t.pending.run("turn-on", "Turning On…", func() bool { return !t.offered() }, func() error {
 		return t.cli.Act(nil, t.actions(), "turn-on")
 	}, func(err error) {
 		if err != nil {
@@ -168,110 +249,58 @@ func (t *turnOn) confirm() {
 	t.update()
 }
 
-func (t *turnOn) signIn(name string) {
-	t.signingIn = name
-	t.update()
-	t.async(func() func() {
-		err := t.cli.SignIn(name)
-		return func() {
-			t.signingIn, t.signInError = "", ""
-			if err != nil {
-				t.signInError = err.Error()
-			}
-			t.load()
-			t.update()
-		}
-	})
-}
-
 func (t *turnOn) view() fyne.CanvasObject {
 	var objects []fyne.CanvasObject
 	inset := func(o fyne.CanvasObject) fyne.CanvasObject { return padded(2, 2, rowInset-8, rowInset-8, o) }
-	if s := t.summary(); s != "" {
-		objects = append(objects, inset(text(s)))
-	}
 	r := t.review
 	switch {
 	case r == nil && t.loadError != "":
-		objects = append(objects, inset(errorRow(t.loadError)), inset(right(widget.NewButton("Try Again", t.load))))
+		objects = append(objects, inset(errorRow(t.loadError)), inset(right(widget.NewButton("Try Again", t.reload))))
 	case r == nil:
 		objects = append(objects, inset(container.NewHBox(spinner(), quiet("Reading what it can reach…"))))
 	default:
-		for _, w := range r.Warnings {
+		if r.about != "" {
+			objects = append(objects, inset(text(r.about)))
+		}
+		for _, w := range r.warnings {
 			objects = append(objects, padded(4, 2, rowInset-8, rowInset-8, warning("Before you turn it on", w)))
 		}
-		objects = append(objects, t.granter.rows(cli.BlockingPermissions(r.Permissions))...)
-		for _, need := range r.SignIns {
-			n := need.Name
-			var action fyne.CanvasObject
-			if t.signingIn == n {
-				action = container.NewHBox(spinner(), quiet("In your browser…"))
-			} else {
-				b := widget.NewButton("Sign In…", func() { t.signIn(n) })
-				if t.signingIn != "" {
-					b.Disable()
-				}
-				action = b
+		objects = append(objects, t.granter.rows(permissions(r.dependencies, blocks))...)
+		details := append([]fyne.CanvasObject{}, r.details...)
+		for _, row := range r.dependencies {
+			switch {
+			case row.SignIn != nil && !row.SignIn.SignedIn:
+				objects = append(objects, inset(container.NewBorder(nil, nil, widget.NewIcon(theme.AccountIcon()), t.signInButton(*row.SignIn),
+					lines(widget.NewLabel(row.Name+" needs signing in"),
+						secondary("It can be turned on now; it works once signed in.")))))
+			case row.TrustedToo:
+				objects = append(objects, inset(secondary("Its "+row.Called+", "+row.Name+", is trusted with it.")))
+				details = append(details, trustedTooRows(row)...)
 			}
-			objects = append(objects, inset(container.NewBorder(nil, nil, widget.NewIcon(theme.AccountIcon()), action,
-				widget.NewLabel(n+" needs signing in"))))
 		}
-		if len(r.SignIns) > 0 {
-			if t.signInError != "" {
-				objects = append(objects, inset(errorRow(t.signInError)))
+		if t.signInError != "" {
+			objects = append(objects, inset(errorRow(t.signInError)))
+		}
+		for _, p := range r.problems {
+			if !p.Untrusted {
+				objects = append(objects, inset(errorRow(p.Text)))
 			}
-			objects = append(objects, inset(secondary("It can be turned on now; it works once signed in.")))
-		}
-		if w := r.Stream; w != nil && w.TrustedToo {
-			objects = append(objects, inset(secondary("Its stream, "+w.Name+", is trusted with it: it's what tells "+
-				r.Name+" something happened.")))
-		}
-		for _, a := range appsTrustedToo(r.Apps) {
-			objects = append(objects, inset(secondary("Its app, "+a.Name+", is trusted with it: its scripts check whether it's running, start it and stop it.")))
-		}
-		if w := r.Stream; w != nil && !w.Trusted && !w.TrustedToo {
-			why := w.Untrusted
-			if why == "" {
-				why = "no such stream"
-			}
-			objects = append(objects, inset(errorRow("It listens to "+w.Name+": "+why+". It hears nothing until there is one.")))
-		}
-		if r.ToolsError != "" {
-			objects = append(objects, inset(errorRow("Couldn't check which of its tools write: "+r.ToolsError)))
 		}
 		objects = append(objects, newDisclosure(t.detailsOpen, false, func() {
 			t.detailsOpen = !t.detailsOpen
 			t.update()
 		}, widget.NewLabel("Details")))
 		if t.detailsOpen {
-			details := trustReview(*r, "", "", nil, false, nil)
-			if w := r.Stream; w != nil && w.TrustedToo && w.Program != nil {
-				details = append(details, divider(), cardTitle("Its stream, "+w.Name))
-				if w.Description != "" {
-					details = append(details, infoRow("Watches", text(w.Description)))
-				}
-				details = append(details, executableRows(*w.Program, nil, false)...)
-				details = append(details, changedRows(w.Changes)...)
-			}
-			for _, a := range appsTrustedToo(r.Apps) {
-				details = append(details, divider(), cardTitle("Its app, "+a.Name))
-				details = append(details, scriptRow("Running", a.RunningScript)...)
-				details = append(details, scriptRow("Start", a.Start)...)
-				details = append(details, scriptRow("Stop", a.Stop)...)
-				details = append(details, changedRows(a.Changes)...)
-			}
 			objects = append(objects, padded(0, 4, rowInset-8, rowInset-8, card(true, details...)))
+		}
+		if r.wontRun != "" {
+			l := text(r.wontRun)
+			l.Importance = widget.WarningImportance
+			objects = append(objects, padded(4, 0, rowInset-8, rowInset-8, l))
 		}
 	}
 	if t.err != "" {
 		objects = append(objects, padded(4, 0, rowInset, rowInset, errorRow(t.err)))
-	}
-	if r != nil {
-		if wontRun := cli.WontRunText(r.Permissions); wontRun != "" {
-			l := text(wontRun)
-			l.Importance = widget.WarningImportance
-			objects = append(objects, padded(4, 0, rowInset-8, rowInset-8, l))
-		}
 	}
 	if t.working() {
 		objects = append(objects, container.NewHBox(spinner(), quiet("Turning it on…")))
@@ -279,14 +308,24 @@ func (t *turnOn) view() fyne.CanvasObject {
 	return container.NewVBox(objects...)
 }
 
-func appsTrustedToo(apps []contract.AppView) []contract.AppView {
-	var out []contract.AppView
-	for _, a := range apps {
-		if a.TrustedToo {
-			out = append(out, a)
+func trustedTooRows(row contract.DependencyRow) []fyne.CanvasObject {
+	rows := []fyne.CanvasObject{divider(), cardTitle("Its " + row.Called + ", " + row.Name)}
+	if w := row.Stream; w != nil {
+		if w.Description != "" {
+			rows = append(rows, infoRow("Watches", text(w.Description)))
 		}
+		if w.Program != nil {
+			rows = append(rows, executableRows(*w.Program, nil, false)...)
+		}
+		rows = append(rows, changedRows(w.Changes)...)
 	}
-	return out
+	if a := row.App; a != nil {
+		rows = append(rows, scriptRow("Running", a.RunningScript)...)
+		rows = append(rows, scriptRow("Start", a.Start)...)
+		rows = append(rows, scriptRow("Stop", a.Stop)...)
+		rows = append(rows, changedRows(a.Changes)...)
+	}
+	return rows
 }
 
 func scriptRow(label string, s *contract.ExternalAppScript) []fyne.CanvasObject {
@@ -294,4 +333,54 @@ func scriptRow(label string, s *contract.ExternalAppScript) []fyne.CanvasObject 
 		return nil
 	}
 	return []fyne.CanvasObject{infoRow(label, mono(s.Path), checksumLine(s.Checksum))}
+}
+
+func reach(v contract.RoutineView, signIn fyne.CanvasObject) []fyne.CanvasObject {
+	var objects []fyne.CanvasObject
+	if v.ToolsError != "" {
+		objects = append(objects, infoRow("Tools", errorRow("Couldn't check which of its tools write: "+v.ToolsError)))
+	}
+	if v.Program != nil {
+		objects = append(objects, executableRows(*v.Program, signIn, true)...)
+	}
+	var plugins []string
+	for _, row := range v.Dependencies {
+		if row.Plugin != nil {
+			plugins = append(plugins, row.Name)
+		}
+	}
+	if len(plugins) > 0 {
+		objects = append(objects, padded(6, 0, 0, 0, infoRow("Plugins", chips(plugins, nil))))
+	}
+	if len(v.Tools) > 0 {
+		writes := map[string]bool{}
+		for _, t := range v.CheckedTools {
+			if t.ReadOnly == nil || !*t.ReadOnly {
+				writes[t.Name] = true
+			}
+		}
+		tools := []fyne.CanvasObject{chips(v.Tools, writes)}
+		if len(writes) > 0 {
+			tools = append(tools, secondary("Tinted tools write (they're intercepted in dry runs)."))
+		}
+		objects = append(objects, infoRow("Tools", tools...))
+	}
+	if len(v.BuiltinTools) > 0 {
+		objects = append(objects, infoRow("Built-in tools", chips(v.BuiltinTools, nil)))
+	}
+	if v.Folder != "" {
+		objects = append(objects, infoRow("Folder", mono(v.Folder)))
+	}
+	return append(objects, changedRows(v.Changes)...)
+}
+
+func changedRows(changed []string) []fyne.CanvasObject {
+	if len(changed) == 0 {
+		return nil
+	}
+	var changes []fyne.CanvasObject
+	for _, c := range changed {
+		changes = append(changes, text(c))
+	}
+	return []fyne.CanvasObject{infoRow("Changed", changes...)}
 }

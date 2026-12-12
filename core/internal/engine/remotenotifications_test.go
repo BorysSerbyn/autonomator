@@ -73,7 +73,7 @@ func theirWindow(t *testing.T, there *App) notifications.Window {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.Notifications = slices.DeleteFunc(f.Notifications, func(n notifications.Notification) bool { return n.Setup })
+	f.Notifications = slices.DeleteFunc(f.Notifications, func(n notifications.Notification) bool { return n.Action == "show-setup" })
 	return f.Window()
 }
 
@@ -221,7 +221,7 @@ func TestARemoteIsMirrored(t *testing.T) {
 	if r.RowsRevision != 1 {
 		t.Fatalf("unchanged rows bumped the revision: %+v", r)
 	}
-	if found := reloaded(t, here).RemoteProblems(context.Background(), s.Remotes); len(found) != 1 || found[0].Subject != "homelab:setup" || found[0].Fix != "on homelab: autono setup" {
+	if found := reloaded(t, here).remoteFindings(context.Background(), s.Remotes, time.Now()); len(found) != 1 || found[0].Subject != "homelab:setup" || found[0].Fix != "on homelab: autono setup" {
 		t.Fatalf("its doctor: %+v", found)
 	}
 
@@ -295,7 +295,7 @@ func TestARemoteIsMirrored(t *testing.T) {
 	}
 	waitUntil(t, "one missed still waits", func() bool {
 		s, _ := statusRemote(t, here)
-		return slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return r.Remote == "homelab" && r.Acknowledge })
+		return slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return r.Remote == "homelab" && r.Action == "show-notifications" })
 	})
 
 	setRemote(t, here, "me@moved")
@@ -309,7 +309,7 @@ func TestARemoteIsMirrored(t *testing.T) {
 	if c := readCache(t, here, "homelab"); r.LastSeen == nil || r.Problem == "" || c.State != runstatus.RemoteUnreachable || len(c.Rows["routines"]) == 0 {
 		t.Fatalf("the cache lost its last rows: %+v %+v", r, c)
 	}
-	if found := reloaded(t, here).RemoteProblems(context.Background(), s.Remotes); len(found) != 1 || found[0].Subject != "homelab" || !strings.Contains(found[0].Fix, "ssh me@moved") {
+	if found := reloaded(t, here).remoteFindings(context.Background(), s.Remotes, time.Now()); len(found) != 1 || found[0].Subject != "homelab" || !strings.Contains(found[0].Fix, "ssh me@moved") {
 		t.Fatalf("%+v", found)
 	}
 }

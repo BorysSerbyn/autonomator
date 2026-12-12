@@ -12,7 +12,8 @@
       "lastRun": {
         "startedAt": "2026-11-17T08:00:00Z",
         "finishedAt": "2026-11-17T08:01:12Z",
-        "outcome": "success"
+        "outcome": "success",
+        "health": "ok"
       }
     },
     {
@@ -21,20 +22,25 @@
       "lastRun": {
         "startedAt": "2026-11-17T08:04:00Z",
         "outcome": "needs-reauth",
-        "reason": "tracker: token expired"
+        "reason": "tracker: token expired",
+        "health": "error"
       }
     }
   ],
   "reasons": [
     {
+      "action": "show-run",
       "routine": "standup",
       "text": "standup needs a sign-in",
-      "detail": "tracker: token expired"
+      "detail": "tracker: token expired",
+      "health": "error"
     },
     {
+      "action": "show-remotes",
       "text": "homelab can't be reached (since today 07:50)",
       "detail": "ssh: connect to host homelab port 22: Connection refused",
-      "remote": "homelab"
+      "remote": "homelab",
+      "health": "error"
     }
   ],
   "remotes": [

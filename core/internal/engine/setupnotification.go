@@ -9,6 +9,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 type setupNotifier struct {
@@ -34,7 +35,7 @@ func (n *setupNotifier) record(a *App, left []string, now time.Time) {
 
 func setupNotification(left []string) notifications.Notification {
 	return notifications.Notification{
-		Kind: notifications.KindApp, Setup: true,
+		Source: notifications.SourceSystem, Target: runstatus.Target{Action: "show-setup"},
 		Title: "Finish setting up " + product.Name,
 		Body:  "Still to do: " + strings.Join(left, ", "),
 	}

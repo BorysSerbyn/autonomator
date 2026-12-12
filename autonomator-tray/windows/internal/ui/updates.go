@@ -14,6 +14,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
+var AppName = ""
+
 const ProgressEvery = 2 * time.Second
 
 type Updates struct {
@@ -214,7 +216,7 @@ func (u *Updates) render() fyne.CanvasObject {
 
 func (u *Updates) automaticView() fyne.CanvasObject {
 	left := lines(widget.NewLabel("Install updates automatically"), secondary(
-		"New releases install by themselves as soon as no routine or hook is running. "+
+		"New releases install by themselves as soon as no routine is running. "+
 			"A notification tells you when one is installed."))
 	switch {
 	case u.status != nil && u.status.Automatic && u.status.AutomaticBlocked != "":
@@ -255,15 +257,11 @@ func (u *Updates) updatesView() fyne.CanvasObject {
 	} else {
 		objects = append(objects, u.checkView()...)
 		if p := u.progress; u.sawInstalling && p != nil && p.State == "failed" {
-			title := "The update failed"
-			if p.Tag != "" {
-				title = "The update to " + p.Tag + " failed"
-			}
-			message := p.Error
+			message := ""
 			if p.Log != "" {
-				message += "\nLog: " + p.Log
+				message = "Log: " + p.Log
 			}
-			objects = append(objects, banner(title, message))
+			objects = append(objects, banner(p.Text, message))
 		}
 	}
 	return padded(6, 6, rowInset-8, rowInset-8, container.NewVBox(objects...))
@@ -330,16 +328,12 @@ func (u *Updates) checkView() []fyne.CanvasObject {
 
 func (u *Updates) installingView() []fyne.CanvasObject {
 	p := u.progress
-	tag := ""
-	if p != nil {
-		tag = p.Tag
-	}
-	if tag == "" && u.status != nil {
-		tag = u.status.InstallingTag
-	}
 	title := "Updating"
-	if tag != "" {
-		title += " to " + tag
+	if u.status != nil && u.status.InstallingTag != "" {
+		title += " to " + u.status.InstallingTag
+	}
+	if p != nil && p.Text != "" {
+		title = p.Text
 	}
 	head := lines(heading(title, false))
 	if p != nil && p.StartedAt != nil {
@@ -347,13 +341,9 @@ func (u *Updates) installingView() []fyne.CanvasObject {
 	}
 	check := widget.NewButton("Check for Updates", nil)
 	check.Disable()
-	step := "Starting…"
-	if p != nil && p.Step != "" {
-		step = p.Step
-	}
 	objects := []fyne.CanvasObject{
 		container.NewBorder(nil, nil, container.NewVBox(sized(32, widget.NewIcon(theme.DownloadIcon()))), container.NewCenter(check), head),
-		widget.NewProgressBarInfinite(), text(step),
+		widget.NewProgressBarInfinite(),
 	}
 	if p != nil && p.Detail != "" {
 		d := widget.NewLabelWithStyle(p.Detail, fyne.TextAlignLeading, fyne.TextStyle{Monospace: true})

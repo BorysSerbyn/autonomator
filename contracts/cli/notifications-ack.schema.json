@@ -11,14 +11,13 @@
           "type": "string",
           "format": "date-time"
         },
-        "kind": {
+        "source": {
           "type": "string",
           "enum": [
-            "failure",
-            "app",
+            "system",
             "run"
           ],
-          "description": "Kind is \"failure\" (a routine, hook or stream that turned red), \"app\"\n(about the app, e.g. an update) or \"run\" (a routine's or hook's own,\nasked for in its run: a plugin's, such as notify_me's, or a program's\nthrough $PA_NOTIFY)."
+          "description": "Source is \"system\" (the app's own: a routine or stream that turned\nred, an update, setup) or \"run\" (what a routine asked for in its run:\na plugin's, such as notify_me's, or a program's through $PA_NOTIFY)."
         },
         "title": {
           "type": "string"
@@ -26,32 +25,42 @@
         "body": {
           "type": "string"
         },
+        "action": {
+          "type": "string",
+          "enum": [
+            "open-url",
+            "show-run",
+            "show-stream",
+            "show-updates",
+            "show-setup",
+            "show-notifications",
+            "show-remotes",
+            "show-app"
+          ],
+          "description": "Action is what choosing it shows, worked out by the core: open-url\n(open URL with the system's default handler), show-run (Routine's\nwindow, on Run if there's one, on its gaps with Gaps), show-stream\n(Stream's window), show-updates (the app's updates), show-setup\n(setup), show-notifications (the notifications waiting for me to\nacknowledge them), show-remotes (Remote, among the remotes) or show-app\n(the app). Frontends map it one to one."
+        },
+        "url": {
+          "type": "string",
+          "description": "URL, for open-url: an http or https link."
+        },
         "routine": {
           "type": "string",
-          "description": "Routine and Run (a run ID, as in `runs show`) are what it's about, if any."
+          "description": "Routine and Run (a history ID, as `runs show` takes it) are what it's about."
         },
         "run": {
           "type": "string"
         },
-        "stream": {
-          "type": "string",
-          "description": "Stream is the stream it's about, if any."
-        },
-        "update": {
-          "type": "boolean",
-          "description": "Update is true when it's about an update (one installed, or failed):\na click shows the app's updates."
-        },
-        "setup": {
-          "type": "boolean",
-          "description": "Setup is true when it's about setup having steps left: a click shows\nthe app's setup."
-        },
         "gaps": {
           "type": "boolean",
-          "description": "Gaps is true when it's about a routine's or a hook's gaps (a\ncatch-up's end): a click shows its screen on its gaps."
+          "description": "Gaps is true, with show-run, when it's about its gaps: show its window\non them."
         },
-        "url": {
+        "stream": {
           "type": "string",
-          "description": "URL is a link (http or https) a click on it opens (`notifications\nopen`: open-url); only kind run has one."
+          "description": "Stream is the stream it's about."
+        },
+        "remote": {
+          "type": "string",
+          "description": "Remote is the remote it's about, or the one it comes from."
         },
         "urgent": {
           "type": "boolean",
@@ -64,7 +73,7 @@
         },
         "acknowledge": {
           "type": "boolean",
-          "description": "Acknowledge is true when it waits for me to acknowledge it (only kind\nrun may): frontends show it with an Acknowledge action that runs\n`notifications ack \u003cid\u003e`, and health is attention (unless something\nmakes it error) until then."
+          "description": "Acknowledge is true when it waits for me to acknowledge it (only source\nrun may): frontends show it with an Acknowledge action that runs\n`notifications ack \u003cid\u003e`, and health is attention (unless something\nmakes it error) until then."
         },
         "acknowledgedAt": {
           "type": "string",
@@ -77,8 +86,9 @@
       "required": [
         "id",
         "at",
-        "kind",
-        "title"
+        "source",
+        "title",
+        "action"
       ],
       "description": "Notification is one thing to tell me."
     }

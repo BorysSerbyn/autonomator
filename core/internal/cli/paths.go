@@ -13,9 +13,7 @@ import (
 type PathsOutput struct {
 	Config        string `json:"config"`
 	Data          string `json:"data"`
-	Routines      string `json:"routines"`
-	Programs      string `json:"programs,omitempty" desc:"Programs is the programs folder: the app's copies of the programs added."`
-	Hooks         string `json:"hooks,omitempty" desc:"Hooks and Streams are the hooks' and streams' folders: the app's\ncopies of those added."`
+	Routines      string `json:"routines" desc:"Routines and Streams are the routines' and streams' folders: a folder\nfor each, the app's copy of what was added."`
 	Streams       string `json:"streams,omitempty"`
 	RunStatus     string `json:"runStatus"`
 	History       string `json:"history"`
@@ -27,7 +25,7 @@ type PathsOutput struct {
 
 func pathsOf(l engine.Layout) PathsOutput {
 	p := PathsOutput{
-		Config: l.Config(), Data: l.Data(), Routines: l.Routines(), Programs: l.Programs(), Hooks: l.Hooks(), Streams: l.Streams(), RunStatus: l.RunStatus(),
+		Config: l.Config(), Data: l.Data(), Routines: l.Routines(), Streams: l.Streams(), RunStatus: l.RunStatus(),
 		History: l.History(), Notifications: l.Notifications(), MCPChanges: l.MCPChanges(),
 		FrontendLog: l.FrontendLog(),
 	}
@@ -39,7 +37,7 @@ func newPathsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "paths",
 		Annotations: readOnly(),
-		Short:       "Show where the app keeps its config, routines, programs, hooks, run status and history",
+		Short:       "Show where the app keeps its config, routines, streams, run status and history",
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
 			p := pathsOf(a.Layout)
@@ -48,7 +46,7 @@ func newPathsCmd() *cobra.Command {
 			}
 			tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 			for _, row := range [][2]string{
-				{"config", p.Config}, {"data", p.Data}, {"routines", p.Routines}, {"programs", p.Programs}, {"hooks", p.Hooks}, {"streams", p.Streams},
+				{"config", p.Config}, {"data", p.Data}, {"routines", p.Routines}, {"streams", p.Streams},
 				{"run status", p.RunStatus}, {"history", p.History}, {"notifications", p.Notifications}, {"mcp changes", p.MCPChanges},
 				{"frontend log", p.FrontendLog},
 				{"templates", orDash(p.Templates)},

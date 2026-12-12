@@ -16,6 +16,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/names"
+
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -34,10 +36,14 @@ type Run struct {
 	Plugins map[string]any
 }
 
+type Plugin struct {
+	pluginapi.Plugin
+	AccountOf string
+}
+
 type Set struct {
-	List     []pluginapi.Plugin
+	List     []Plugin
 	builtin  []pluginapi.Plugin
-	accounts map[string]string
 	Secrets  secrets.Store
 	Client   *mcp.Client
 	Serve    func(p pluginapi.Plugin, run Run) (*sdk.Server, error)
@@ -48,26 +54,27 @@ type Set struct {
 
 func New(cfg config.Config, builtin []pluginapi.Plugin, store secrets.Store, path, dir, lockDir string) (*Set, error) {
 	list, err := listOf(cfg, builtin)
-	return &Set{List: list, builtin: builtin, accounts: cfg.Accounts, Secrets: store, Config: path, Dir: dir,
+	return &Set{List: list, builtin: builtin, Secrets: store, Config: path, Dir: dir,
 		Client: &mcp.Client{Name: product.Command, Version: product.Version, Tokens: tokens{store}, LockDir: lockDir}}, err
 }
 
-func listOf(cfg config.Config, builtin []pluginapi.Plugin) ([]pluginapi.Plugin, error) {
-	list := slices.Clone(builtin)
+func listOf(cfg config.Config, builtin []pluginapi.Plugin) ([]Plugin, error) {
+	var list []Plugin
+	for _, p := range builtin {
+		list = append(list, Plugin{Plugin: p})
+	}
 	var errs []error
 	for _, name := range slices.Sorted(maps.Keys(cfg.MCPServers)) {
 		srv := cfg.MCPServers[name]
 		spec := srv.ServerSpec
-		i := slices.IndexFunc(list, func(p pluginapi.Plugin) bool { return p.Name == name })
+		i := slices.IndexFunc(list, func(p Plugin) bool { return p.Name == name })
 		switch {
 		case i < 0:
-			list = append(list, pluginapi.Plugin{Name: name, Description: spec.Description, Dependencies: pluginapi.Permissions(srv.Permissions), External: &spec})
+			list = append(list, Plugin{Plugin: pluginapi.Plugin{Name: name, Description: spec.Description, Dependencies: pluginapi.Permissions(srv.Permissions), External: &spec}})
 		case list[i].InProcess != nil:
 			errs = append(errs, fmt.Errorf("config mcpServers.%s clashes with the in-process %s plugin; use another name", name, name))
 		default:
-			kept := slices.DeleteFunc(slices.Clone(list[i].Dependencies), func(d pluginapi.Dependency) bool { return d.Permission != "" })
-			kept = append(kept, pluginapi.Permissions(srv.Permissions)...)
-			list[i].External, list[i].Dependencies = &spec, kept
+			list[i].External, list[i].Dependencies = &spec, withPermissions(list[i].Dependencies, srv.Permissions)
 			list[i].Description = cmp.Or(list[i].Description, spec.Description)
 		}
 	}
@@ -76,7 +83,7 @@ func listOf(cfg config.Config, builtin []pluginapi.Plugin) ([]pluginapi.Plugin, 
 		bad := func(format string, args ...any) {
 			errs = append(errs, fmt.Errorf("config accounts.%s: "+format, append([]any{name}, args...)...))
 		}
-		i := slices.IndexFunc(list, func(p pluginapi.Plugin) bool { return p.Name == of })
+		i := slices.IndexFunc(list, func(p Plugin) bool { return p.Name == of })
 		switch {
 		case slices.ContainsFunc(builtin, func(p pluginapi.Plugin) bool { return p.Name == name }):
 			bad("%s is a plugin's name; use another", name)
@@ -86,7 +93,7 @@ func listOf(cfg config.Config, builtin []pluginapi.Plugin) ([]pluginapi.Plugin, 
 			bad("no plugin %q", of)
 		default:
 			acct := list[i]
-			acct.Name = name
+			acct.Name, acct.AccountOf = name, of
 			if acct.External != nil {
 				spec := config.AccountSpec(name, *acct.External)
 				acct.External = &spec
@@ -101,10 +108,20 @@ func listOf(cfg config.Config, builtin []pluginapi.Plugin) ([]pluginapi.Plugin, 
 	return list, errors.Join(errs...)
 }
 
-func (s *Set) Find(name string) (pluginapi.Plugin, bool) {
-	i := slices.IndexFunc(s.List, func(p pluginapi.Plugin) bool { return p.Name == name })
+func withPermissions(ds []pluginapi.Dependency, perms []string) []pluginapi.Dependency {
+	out := slices.Clone(ds)
+	for _, d := range pluginapi.Permissions(perms) {
+		if !slices.ContainsFunc(out, func(o pluginapi.Dependency) bool { return o.Permission == d.Permission && len(o.Tools) == 0 }) {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+func (s *Set) Find(name string) (Plugin, bool) {
+	i := slices.IndexFunc(s.List, func(p Plugin) bool { return p.Name == name })
 	if i < 0 {
-		return pluginapi.Plugin{}, false
+		return Plugin{}, false
 	}
 	return s.List[i], true
 }
@@ -117,13 +134,16 @@ func (s *Set) server(name string) (pluginapi.ServerSpec, bool) {
 	return *p.External, true
 }
 
-func (s *Set) AccountOf(name string) string { return s.accounts[name] }
+func (s *Set) accountOf(name string) (string, bool) {
+	p, ok := s.Find(name)
+	return p.AccountOf, ok && p.AccountOf != ""
+}
 
 func (s *Set) AccountsOf(name string) []string {
 	var out []string
-	for acct, of := range s.accounts {
-		if of == name {
-			out = append(out, acct)
+	for _, p := range s.List {
+		if p.AccountOf == name {
+			out = append(out, p.Name)
 		}
 	}
 	slices.Sort(out)
@@ -150,33 +170,33 @@ func (s *Set) builtIn(name string) (pluginapi.Plugin, bool) {
 }
 
 func (s *Set) AddAccount(name, of string) error {
-	if !config.ValidName(name) {
+	if !names.Valid(name) {
 		return fmt.Errorf("%q can't name an account: lowercase letters, digits and dashes", name)
 	}
-	if base, ok := s.accounts[name]; ok {
+	if base, ok := s.accountOf(name); ok {
 		return fmt.Errorf("%s is already an account of %s", name, base)
 	}
 	if _, ok := s.Find(name); ok {
 		return fmt.Errorf("%q is already a plugin; choose another name", name)
 	}
-	if base, ok := s.accounts[of]; ok {
+	if base, ok := s.accountOf(of); ok {
 		return fmt.Errorf("%s is itself an account of %s: add an account of %s", of, base, base)
 	}
 	p, ok := s.Find(of)
 	switch {
 	case !ok:
 		return fmt.Errorf("no plugin %q", of)
-	case !SignsIn(p):
+	case !SignsIn(p.Plugin):
 		return fmt.Errorf("%s has no credentials of its own: an account of it would be the same server again", of)
 	}
 	return config.SetAccount(s.Config, name, of)
 }
 
 func (s *Set) Add(ctx context.Context, name string, spec pluginapi.ServerSpec, perms []string, dir string, replace bool, trying func()) (server config.Server, trial Trial, err error) {
-	if of, ok := s.accounts[name]; ok {
+	if of, ok := s.accountOf(name); ok {
 		return server, trial, fmt.Errorf("%q is an account of %s; choose another name", name, of)
 	}
-	if !config.ValidName(name) {
+	if !names.Valid(name) {
 		return server, trial, fmt.Errorf("%q can't name a plugin: lowercase letters, digits and dashes", name)
 	}
 	if p, ok := s.Find(name); ok && p.External == nil {
@@ -222,7 +242,7 @@ func (s *Set) Add(ctx context.Context, name string, spec pluginapi.ServerSpec, p
 }
 
 func (s *Set) Remove(name string, forget func(name string, all bool) error) (accountOf string, preset *pluginapi.ServerSpec, err error) {
-	if of, ok := s.accounts[name]; ok {
+	if of, ok := s.accountOf(name); ok {
 		if _, err := config.RemoveAccount(s.Config, name); err != nil {
 			return "", nil, err
 		}
@@ -291,7 +311,7 @@ func (s *Set) ConnectFor(ctx context.Context, name string, run Run) (*mcp.Sessio
 	}
 	p, ok := s.Find(name)
 	if ok && p.External == nil {
-		srv, err := s.Serve(p, run)
+		srv, err := s.Serve(p.Plugin, run)
 		if err != nil {
 			return nil, fmt.Errorf("start %s: %w", name, err)
 		}
@@ -390,16 +410,10 @@ func (t tokens) Forget(server string) error  { return t.store.Delete(key(server)
 
 const trialTimeout = 90 * time.Second
 
-type Tool struct {
-	Name      string `json:"name"`
-	ReadOnly  bool   `json:"readOnly" desc:"ReadOnly tools run in dry runs; the others are writes (intercepted)."`
-	Annotated bool   `json:"annotated" desc:"Annotated is whether the tool declares annotations (readOnlyHint) at all."`
-}
-
 type Trial struct {
-	Tools       []Tool   `json:"tools,omitempty"`
-	NeedsSignIn bool     "json:\"needsSignIn,omitempty\" desc:\"NeedsSignIn means it couldn't be tried further without credentials\\n(`auth login <name>`, then `plugins check <name>`).\""
-	Warnings    []string `json:"warnings,omitempty"`
+	Tools       []mcp.Tool `json:"tools,omitempty"`
+	NeedsSignIn bool       "json:\"needsSignIn,omitempty\" desc:\"NeedsSignIn means it couldn't be tried further without credentials\\n(`auth login <name>`, then `plugins check <name>`).\""
+	Warnings    []string   `json:"warnings,omitempty"`
 }
 
 func (s *Set) Try(ctx context.Context, name string, spec *pluginapi.ServerSpec, strict bool) (Trial, error) {
@@ -407,8 +421,8 @@ func (s *Set) Try(ctx context.Context, name string, spec *pluginapi.ServerSpec, 
 	conn := s
 	if spec != nil {
 		c := *s
-		c.List = append(slices.DeleteFunc(slices.Clone(s.List), func(p pluginapi.Plugin) bool { return p.Name == name }),
-			pluginapi.Plugin{Name: name, External: spec})
+		c.List = append(slices.DeleteFunc(slices.Clone(s.List), func(p Plugin) bool { return p.Name == name }),
+			Plugin{Plugin: pluginapi.Plugin{Name: name, External: spec}})
 		conn = &c
 	}
 	ctx, cancel := context.WithTimeout(ctx, trialTimeout)
@@ -441,10 +455,8 @@ func (s *Set) Try(ctx context.Context, name string, spec *pluginapi.ServerSpec, 
 		if err := checkInputSchema(tool.InputSchema); err != nil {
 			problems = append(problems, fmt.Sprintf("tool %q: %v", tool.Name, err))
 		}
-		pt := Tool{Name: tool.Name, Annotated: tool.Annotations != nil}
-		if pt.Annotated {
-			pt.ReadOnly = tool.Annotations.ReadOnlyHint
-		} else {
+		pt := mcp.Tool{Name: tool.Name, ReadOnly: mcp.ToolOf(tool).ReadOnly}
+		if pt.ReadOnly == nil {
 			unannotated = append(unannotated, tool.Name)
 		}
 		t.Tools = append(t.Tools, pt)
@@ -552,7 +564,7 @@ func (s *Set) Managed(spec pluginapi.ServerSpec) bool {
 		return false
 	}
 	d := filepath.Clean(spec.Dir)
-	return filepath.Dir(d) == s.Dir && config.ValidName(filepath.Base(d))
+	return filepath.Dir(d) == s.Dir && names.Valid(filepath.Base(d))
 }
 
 func (s *Set) install(ctx context.Context, name, src string) (spec config.Server, trial Trial, finish func(ok bool), err error) {

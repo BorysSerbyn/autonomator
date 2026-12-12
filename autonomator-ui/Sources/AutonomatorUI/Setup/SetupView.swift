@@ -12,7 +12,7 @@ struct SetupView: View {
                     Banner(
                         title: "Couldn't read setup", message: error, systemImage: "xmark.octagon.fill", tint: .red)
                 }
-                ForEach(groups, id: \.kind) { group in
+                ForEach(groups, id: \.id) { group in
                     SettingsCard {
                         if group.single {
                             SetupStepView(model: model, step: group.steps[0], prominent: true)
@@ -30,16 +30,10 @@ struct SetupView: View {
         .frame(minWidth: 560, idealWidth: 640, minHeight: 420, idealHeight: 680)
     }
 
-    private var groups: [SetupGroup] {
-        var groups: [SetupGroup] = []
-        for step in model.steps {
-            if groups.last?.kind == step.step {
-                groups[groups.count - 1].steps.append(step)
-            } else {
-                groups.append(SetupGroup(kind: step.step, steps: [step]))
-            }
+    private var groups: [SetupGroupSteps] {
+        model.groups.map { group in
+            SetupGroupSteps(group: group, steps: model.steps.filter { $0.group == group.title })
         }
-        return groups
     }
 
     private var header: some View {
@@ -68,47 +62,20 @@ struct SetupView: View {
     }
 }
 
-struct SetupGroup {
-    typealias Kind = Components.Schemas.SetupStep.stepPayload
-    let kind: Kind
-    var steps: [SetupStep]
+struct SetupGroupSteps {
+    let group: Components.Schemas.SetupGroup
+    let steps: [SetupStep]
 
-    var id: String { "group:" + kind.rawValue }
+    var id: String { "group:" + group.title }
+    var title: String { group.title }
+    var progress: String { group.progress }
     var allDone: Bool { steps.allSatisfy(\.done) }
-
-    var single: Bool { steps.count == 1 && [.templates, .backend, .usage, .mcp].contains(kind) }
-
-    var title: String {
-        switch kind {
-        case .templates: "Templates"
-        case .backend: "Model backend"
-        case .usage: "Plan usage"
-        case .mcp: "Claude Code"
-        case .routine: "Routines to fix"
-        case .sign_hyphen_in: "Sign-ins"
-        case .turn_hyphen_on: "Turn on routines"
-        case .app: "Apps to keep running"
-        }
-    }
-
-    var progress: String {
-        let done = steps.filter(\.done).count
-        let of = "\(done) of \(steps.count)"
-        switch kind {
-        case .routine:
-            let left = steps.count - done
-            return left == 0 ? "All fixed" : left == 1 ? "1 to fix" : "\(left) to fix"
-        case .sign_hyphen_in: return "\(of) signed in"
-        case .turn_hyphen_on: return "\(of) on"
-        case .app: return "\(of) running"
-        case .templates, .backend, .usage, .mcp: return "\(of) done"
-        }
-    }
+    var single: Bool { steps.count == 1 }
 }
 
 struct SetupGroupView: View {
     @ObservedObject var model: SetupViewModel
-    let group: SetupGroup
+    let group: SetupGroupSteps
 
     private var open: Bool { model.isOpen(group) }
 
@@ -126,7 +93,7 @@ struct SetupGroupView: View {
                 .foregroundStyle(group.allDone ? Color.secondary : Color.primary)
         }
         if open {
-            ForEach(group.steps, id: \.subject) { step in
+            ForEach(group.steps, id: \.title) { step in
                 Divider().padding(.leading, SettingsMetrics.rowInset)
                 if step.step == .turn_hyphen_on {
                     SetupStepView(model: model, step: step, prominent: false)
@@ -160,7 +127,11 @@ struct SetupStepView: View {
                     Text(ask).fixedSize(horizontal: false, vertical: true)
                 }
                 action
-                if step.signIn != nil { SignInButton(model: model, step: step) }
+                if step.setting != nil, !step.done,
+                    let signIn = step.actions?.first(where: { $0.name == .sign_hyphen_in })
+                {
+                    SignInButton(model: model, step: step, action: signIn)
+                }
                 if let error = model.errors[id] { RowError(message: error) }
             }
             .padding(.leading, 56)
@@ -170,31 +141,16 @@ struct SetupStepView: View {
     }
 
     @ViewBuilder private var action: some View {
-        switch step.step {
-        case .templates:
+        if step.step == .templates {
             TemplatePicker(model: model, step: step)
-        case .backend:
+        } else if step.setting != nil {
             BackendPicker(model: model, step: step)
-        case .turn_hyphen_on:
+        } else if step.step == .turn_hyphen_on {
             if let turnOn = step.subject.flatMap({ model.turnOns[$0] }) {
-                SetupTurnOn(model: model, turnOn: turnOn, done: step.done)
+                SetupTurnOn(turnOn: turnOn, done: step.done)
             }
-        case .usage:
-            if !step.done {
-                HStack(spacing: 8) {
-                    Button("Set Up") { model.setUpUsage(step) }.disabled(model.working.contains(id))
-                    if model.working.contains(id) { ProgressView().controlSize(.small) }
-                }
-            }
-        case .mcp:
-            if !step.done {
-                HStack(spacing: 8) {
-                    Button("Connect") { model.connectClaudeCode(step) }.disabled(model.working.contains(id))
-                    if model.working.contains(id) { ProgressView().controlSize(.small) }
-                }
-            }
-        case .routine, .sign_hyphen_in, .app:
-            EmptyView()
+        } else if !step.done {
+            StepActions(model: model, step: step)
         }
     }
 }
@@ -233,19 +189,31 @@ struct SetupStepRow: View {
     }
 
     @ViewBuilder private var button: some View {
-        switch step.step {
-        case .sign_hyphen_in:
-            if step.signIn != nil { SignInButton(model: model, step: step) }
-        case .routine:
-            if let routine = step.subject {
-                Button("Open \(routine)…") { model.openRoutine(routine) }
+        if step.step == .routine, let routine = step.subject {
+            Button("Open \(routine)…") { model.openRoutine(routine) }
+        } else {
+            StepActions(model: model, step: step)
+        }
+    }
+}
+
+struct StepActions: View {
+    @ObservedObject var model: SetupViewModel
+    let step: SetupStep
+
+    var body: some View {
+        let busy = model.working.contains(SetupViewModel.id(step))
+        HStack(spacing: 8) {
+            if busy, step.actions?.contains(where: { $0.name == .sign_hyphen_in }) == true {
+                Text("Finish in your browser.").font(.subheadline).foregroundStyle(.secondary)
             }
-        case .app:
-            Button("Open") { model.openApp(step) }
-                .disabled(model.working.contains(id))
-                .help("Open the app in the background")
-        case .templates, .backend, .turn_hyphen_on, .usage, .mcp:
-            EmptyView()
+            ForEach(step.actions ?? [], id: \.name) { action in
+                Button(action.label) { model.take(step, action) }
+                    .disabled(busy || model.granter.granting != nil)
+            }
+            if let permission = step.subject, let note = model.granter.notes[permission] {
+                Text(note).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 }
@@ -287,6 +255,7 @@ struct StepTags: View {
 struct SignInButton: View {
     @ObservedObject var model: SetupViewModel
     let step: SetupStep
+    let action: Action
 
     var body: some View {
         let busy = model.working.contains(SetupViewModel.id(step))
@@ -294,7 +263,7 @@ struct SignInButton: View {
             if busy {
                 Text("Finish in your browser.").font(.subheadline).foregroundStyle(.secondary)
             }
-            Button(step.step == .backend ? "Enter API Key…" : "Sign In…") { model.signIn(step) }
+            Button(action.label) { model.take(step, action) }
                 .disabled(busy)
         }
     }
@@ -419,10 +388,12 @@ struct TemplateRow: View {
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    if let stream = template.withStream, !stream.installed {
-                        Text("Comes with the stream \(stream.name) (\(stream.id)), installed with it")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                    ForEach((template.with ?? []).filter { !$0.installed }, id: \.id) { brought in
+                        Text(
+                            "Comes with the \(brought.kind.rawValue) \(brought.name) (\(brought.id)), installed with it"
+                        )
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                     }
                 }
             }
@@ -555,7 +526,7 @@ struct PreparationView: View {
                 )
                 .toggleStyle(.checkbox)
                 Spacer()
-                SignInButton(model: model, step: step).disabled(!done)
+                StepActions(model: model, step: step).disabled(!done)
             }
         }
         .padding(12)
@@ -596,20 +567,16 @@ struct PreparationView: View {
 }
 
 struct SetupTurnOn: View {
-    @ObservedObject var model: SetupViewModel
-    @ObservedObject var turnOn: TurnOn
+    @ObservedObject var turnOn: TurnOn<RoutineView>
     let done: Bool
 
     var body: some View {
-        TurnOnReview(
-            summary: nil, review: turnOn.review, loadError: turnOn.loadError, retry: { Task { await turnOn.load() } },
-            signingIn: model.signingIn, signInError: model.signInError, signIn: model.signIn(named:),
-            granter: turnOn.granter)
-        if !done, let review = turnOn.review {
+        TurnOnReview(summary: nil, turnOn: turnOn)
+        if !done, turnOn.review != nil, let action = turnOn.action {
             HStack {
                 if turnOn.working { ProgressView().controlSize(.small) }
                 Spacer()
-                Button(review.confirmTitle) { Task { await turnOn.confirm() } }
+                Button(action.label) { Task { await turnOn.confirm() } }
                     .buttonStyle(.borderedProminent)
                     .disabled(turnOn.working)
             }

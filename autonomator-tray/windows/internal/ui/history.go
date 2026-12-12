@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"cmp"
 	"fmt"
 	"strings"
 	"time"
@@ -122,7 +121,7 @@ func (h *runHistory) view() fyne.CanvasObject {
 
 func (h *runHistory) row(run contract.RunSummary) fyne.CanvasObject {
 	line := container.NewHBox(widget.NewLabelWithStyle(when(run.StartedAt, h.now()), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
-		outcomeTag(run.Outcome))
+		outcomeTag(run.Outcome, run.Health))
 	if run.Origin != "" {
 		line.Add(tag(run.Origin, ""))
 	}
@@ -197,7 +196,7 @@ func (h *runHistory) detail(id string) fyne.CanvasObject {
 		tokens := fmt.Sprintf("%d in · %d out · %d cached · %s", res.InputTokens, res.OutputTokens, res.CachedTokens, res.Backend)
 		box.Add(container.NewBorder(nil, nil, quiet(tokens), report))
 	} else {
-		if t := cmp.Or(e.Reason, e.Error); t != "" {
+		if t := e.Reason; t != "" {
 			l := text(t)
 			l.Selectable = true
 			box.Add(withCopy(l, t))

@@ -84,11 +84,11 @@ import Testing
         Data(
             """
             {"schemaVersion":3,"updatedAt":"2026-11-18T09:30:00Z","health":"error","busy":false,"routines":[],
-             "setupLeft":["backend","turn-on"],
+             "setupLeft":["backend","turn-on"],"pendingAcknowledgements":60,
              "waiting":[{"id":"a","title":"Hi"}]}
             """.utf8))
-    #expect(SidebarSection.notifications.badge(for: status) == "1")
-    #expect(SidebarSection.notifications.menuTitle(for: status) == "Notifications (1)")
+    #expect(SidebarSection.notifications.badge(for: status) == "60")
+    #expect(SidebarSection.notifications.menuTitle(for: status) == "Notifications (60)")
     #expect(SidebarSection.notifications.menuTitle(for: nil) == "Notifications")
     #expect(SidebarSection.settings.menuTitle(for: status) == "Settings")
     #expect(SidebarSection.setup.badge(for: status) == "2 to do")

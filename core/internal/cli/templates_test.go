@@ -86,24 +86,24 @@ func TestTemplatesInstallFolders(t *testing.T) {
 		"github/gh-reviews/template.yaml":          "version: \"1.0\"\nparams: [{name: login, type: string}]\nbuild: {command: [cp, gh.sh, \"{{output}}\"], dir: ../src}\n",
 		"github/gh-reviews/stream.yaml":            "description: PRs\nexecutable: ./gh\nmode: poll\ninterval: 5m\nargs: [author, \"{{login}}\"]\nevents: {review.requested: A review is requested}\n",
 		"github/pr-review-requested/template.yaml": "version: \"1.0\"\nbuild: {command: [cp, gh.sh, \"{{output}}\"], dir: ../src}\n",
-		"github/pr-review-requested/hook.yaml":     "description: Review requests\nexecutable: ./gh\nwrites: false\nargs: [notify]\non: {stream: gh-reviews, type: review.requested}\n",
+		"github/pr-review-requested/routine.yaml":  "description: Review requests\nexecutable: ./gh\nwrites: false\nargs: [notify]\non: {stream: gh-reviews, type: review.requested}\n",
 		"personal/cleaner/template.yaml":           "description: Cleans up\n",
-		"personal/cleaner/program.yaml":            "executable: ./clean\nwrites: true\n",
+		"personal/cleaner/routine.yaml":            "executable: ./clean\nwrites: true\n",
 		"personal/cleaner/clean":                   "#!/bin/sh\ntrue\n",
 	})
 	rows := map[string]engine.TemplateInfo{}
 	for _, r := range cliJSON[[]engine.TemplateInfo](t, cfg, "templates", "list") {
 		rows[r.ID] = r
 	}
-	if h := rows["github/pr-review-requested"]; len(rows) != 2 || h.WithStream == nil || h.WithStream.ID != "github/gh-reviews" || h.Params[0].Name != "login" {
+	if h := rows["github/pr-review-requested"]; len(rows) != 2 || len(h.With) != 1 || h.With[0].ID != "github/gh-reviews" || h.Params[0].Name != "login" {
 		t.Fatalf("listed %+v", rows)
 	}
 	cliFails(t, cfg, "login", "templates", "install", "github/pr-review-requested")
 	got := cliJSON[InstallOutput](t, cfg, "templates", "install", "github/pr-review-requested", "--set", "login=rick")
-	if got.Kind != "hook" || len(got.Also) != 1 || got.Also[0].Name != "gh-reviews" {
+	if got.Kind != "routine" || len(got.Also) != 1 || got.Also[0].Name != "gh-reviews" {
 		t.Fatalf("%+v", got)
 	}
-	if h := cliJSON[engine.HookView](t, cfg, "routines", "show", "pr-review-requested"); h.Enabled || h.Trusted {
+	if h := cliJSON[engine.RoutineView](t, cfg, "routines", "show", "pr-review-requested"); h.Enabled || h.Trusted {
 		t.Fatalf("hook on or trusted: %+v", h)
 	}
 	putTemplates(t, dir, map[string]string{"github/src/gh.sh": "#!/bin/sh\necho v2\n"})
@@ -111,7 +111,7 @@ func TestTemplatesInstallFolders(t *testing.T) {
 		t.Fatalf("offered: %+v", ups)
 	}
 	cliJSON[OverrideOutput](t, cfg, "templates", "override", "pr-review-requested")
-	for _, exe := range []string{"hooks/pr-review-requested/gh", "streams/gh-reviews/gh"} {
+	for _, exe := range []string{"routines/pr-review-requested/gh", "streams/gh-reviews/gh"} {
 		if b, _ := os.ReadFile(filepath.Join(data, exe)); !strings.Contains(string(b), "v2") {
 			t.Fatalf("%s not rebuilt: %s", exe, b)
 		}
@@ -129,9 +129,8 @@ func TestTemplateUpdates(t *testing.T) {
 	plain := "---\nautonomator.outcome: {done: Posted., nothingToDo: []}\n---\nStand.\n"
 	dir := useTemplates(t, map[string]string{"personal/digest.prompt": digest("1.0", "Post"),
 		"projects/acme/standup.prompt": "---\nautonomator.version: \"1.0\"\n" + plain[4:]})
-	routine := filepath.Join(filepath.Dir(cfg), "routines", "digest.prompt")
-	_ = os.MkdirAll(filepath.Dir(routine), 0o700)
-	_ = os.WriteFile(filepath.Join(filepath.Dir(routine), "standup.prompt"), []byte(plain), 0o600)
+	routine := filepath.Join(filepath.Dir(cfg), "routines", "digest", "routine.prompt")
+	enginetest.WritePrompt(t, filepath.Join(filepath.Dir(cfg), "routines"), "standup", plain)
 	cliJSON[InstallOutput](t, cfg, "templates", "install", "personal/digest", "--set", "channel=C1")
 	a, err := loadTest(cfg, nil)
 	if err != nil || a.RecordMatchedInstalls() != nil {
@@ -172,20 +171,20 @@ func TestNoModelBackendCommands(t *testing.T) {
 	useTemplates(t, map[string]string{
 		"personal/digest.prompt":         "---\nautonomator.outcome: {done: It went., nothingToDo: []}\n---\nDigest.\n",
 		"personal/cleaner/template.yaml": "description: Cleans up\n",
-		"personal/cleaner/program.yaml":  "executable: ./clean\nwrites: true\n",
+		"personal/cleaner/routine.yaml":  "executable: ./clean\nwrites: true\n",
 		"personal/cleaner/clean":         "#!/bin/sh\ntrue\n",
 	})
-	a, _ := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
+	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	cfg := a.Layout.Config()
 	mustCLI(t, cfg, "settings", "set", "llm.backend", "none")
 	const why = "no model backend (llm.backend is none)"
-	prompt := hookFiles(t, "brief.prompt", "---\nautonomator.on: {stream: cal, type: meeting.started}\nautonomator.outcome: {done: Briefed, nothingToDo: []}\n---\nBrief me.\n", "", "")
+	prompt := routineFiles(t, "brief.prompt", "---\nautonomator.on: {stream: cal, type: meeting.started}\nautonomator.outcome: {done: Briefed, nothingToDo: []}\n---\nBrief me.\n", "", "")
 	for _, args := range [][]string{
 		{"routines", "create", "digest", "--source", "---\nautonomator.outcome: {done: It went., nothingToDo: []}\n---\nGo.\n"},
-		{"hooks", "add", "brief", "--from", prompt},
+		{"routines", "add", "brief", "--from", prompt},
 		{"templates", "install", "personal/digest"},
 		{"run", "standup", "--dry-run"},
-		{"start", "standup"},
+		{"run", "standup", "--detach"},
 	} {
 		if out, err := cli(t, cfg, args...); err == nil || !strings.Contains(err.Error()+out, why) {
 			t.Errorf("%v: %v %s", args, err, out)

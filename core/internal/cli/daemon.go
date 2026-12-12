@@ -11,9 +11,9 @@ import (
 )
 
 func newDaemonCmd() *cobra.Command {
-	return &cobra.Command{
+	return notATool(&cobra.Command{
 		Use:   "daemon",
-		Short: "Run routines on their schedules (started at login by the scheduler LaunchAgent)",
+		Short: "Run routines on their schedules and streams' events (started at login by the scheduler LaunchAgent)",
 		Long: "Runs in the foreground and checks every 30s for due routines. Config, settings and routine " +
 			"files are re-read on every check, so changes apply without a restart. Only one daemon runs at a time.",
 		Args: cobra.NoArgs,
@@ -22,5 +22,5 @@ func newDaemonCmd() *cobra.Command {
 			defer stop()
 			return a.Daemon(ctx)
 		}),
-	}
+	}, "runs forever; it's started at login, not called")
 }

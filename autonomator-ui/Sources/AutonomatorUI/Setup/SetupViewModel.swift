@@ -8,6 +8,7 @@ typealias TemplateInfo = Components.Schemas.TemplateInfo
 final class SetupViewModel: ObservableObject {
     let cli: CLI
     @Published var steps: [SetupStep] = []
+    @Published var groups: [Components.Schemas.SetupGroup] = []
     @Published var done = false
     @Published var remaining = 0
     @Published var loaded = false
@@ -23,9 +24,8 @@ final class SetupViewModel: ObservableObject {
     @Published var values: [String: [String: String]] = [:]
     @Published var backend: SettingState?
     @Published var backendSettings: [SettingState] = []
-    @Published private(set) var turnOns: [String: TurnOn] = [:]
-    @Published var signingIn: String?
-    @Published var signInError: String?
+    @Published private(set) var turnOns: [String: TurnOn<RoutineView>] = [:]
+    let granter: PermissionGranter
     var granted: () -> Void = {}
     private var autoStarted: Set<String> = []
 
@@ -37,15 +37,21 @@ final class SetupViewModel: ObservableObject {
         self.cli = cli
         self.openRoutine = openRoutine
         self.changed = changed
+        granter = PermissionGranter(cli: cli)
+        granter.openURL = { NSWorkspace.shared.open($0) }
+        granter.granted = { [weak self] _ in
+            self?.granted()
+            self?.load()
+        }
     }
 
     static func id(_ step: SetupStep) -> String { step.step.rawValue + ":" + (step.subject ?? "") }
 
     func isOpen(_ step: SetupStep) -> Bool { toggled[Self.id(step)] ?? (!step.done && step.optional != true) }
 
-    func isOpen(_ group: SetupGroup) -> Bool { toggled[group.id] ?? !group.allDone }
+    func isOpen(_ group: SetupGroupSteps) -> Bool { toggled[group.id] ?? !group.allDone }
 
-    func toggle(_ group: SetupGroup) {
+    func toggle(_ group: SetupGroupSteps) {
         let open = !isOpen(group)
         withAnimation(.easeInOut(duration: 0.18)) { toggled[group.id] = open }
     }
@@ -65,13 +71,14 @@ final class SetupViewModel: ObservableObject {
             switch result {
             case .success(let output):
                 steps = output.steps
+                groups = output.groups
                 done = output.done
                 remaining = output.remaining
                 loadError = nil
                 for step in output.steps where isOpen(step) { prepare(step) }
                 for step in output.steps where step.auto == true && !step.done && !autoStarted.contains(Self.id(step)) {
                     autoStarted.insert(Self.id(step))
-                    act(step)
+                    for action in step.actions ?? [] { take(step, action) }
                 }
             case .failure(let failure):
                 loadError = failure.message
@@ -81,20 +88,17 @@ final class SetupViewModel: ObservableObject {
     }
 
     private func prepare(_ step: SetupStep) {
-        switch step.step {
-        case .templates: if templates == nil { loadTemplates(step) }
-        case .backend: loadBackend(step)
-        case .turn_hyphen_on: if let name = step.subject { review(name) }
-        case .routine, .sign_hyphen_in, .usage, .mcp, .app: break
-        }
+        if step.step == .templates, templates == nil { loadTemplates(step) }
+        if step.setting != nil { loadBackend(step) }
+        if step.step == .turn_hyphen_on, let name = step.subject { review(name) }
     }
 
-    private func act(_ step: SetupStep) {
-        switch step.step {
-        case .mcp: connectClaudeCode(step)
-        case .usage: setUpUsage(step)
-        case .templates, .backend, .routine, .sign_hyphen_in, .turn_hyphen_on, .app: break
+    func take(_ step: SetupStep, _ action: Action) {
+        if action.name == .allow, let permission = step.subject {
+            Task { await granter.grant(permission) }
+            return
         }
+        run(step) { cli in action.name == .sign_hyphen_in ? cli.signIn(action) : cli.take(action) }
     }
 
     func loadTemplates(_ step: SetupStep) {
@@ -184,18 +188,13 @@ final class SetupViewModel: ObservableObject {
         }
     }
 
-    func signIn(_ step: SetupStep) {
-        guard let server = step.signIn else { return }
-        run(step) { $0.signIn(server) }
-    }
-
     private func review(_ name: String) {
         let turnOn = turnOns[name] ?? makeTurnOn(name)
         Task { await turnOn.load() }
     }
 
-    private func makeTurnOn(_ name: String) -> TurnOn {
-        let turnOn = TurnOn(name: name, cli: cli)
+    private func makeTurnOn(_ name: String) -> TurnOn<RoutineView> {
+        let turnOn = TurnOn(name: name, cli: cli) { $0.routine(name) }
         turnOn.granter.openURL = { NSWorkspace.shared.open($0) }
         turnOn.granter.granted = { [weak self] _ in self?.granted() }
         turnOn.turnedOn = { [weak self] in
@@ -204,39 +203,6 @@ final class SetupViewModel: ObservableObject {
         }
         turnOns[name] = turnOn
         return turnOn
-    }
-
-    func signIn(named name: String) {
-        signingIn = name
-        Task {
-            let failure = await cli.background { $0.signIn(name) }
-            signingIn = nil
-            signInError = failure?.message
-            if failure == nil { changed() }
-            load()
-        }
-    }
-
-    func connectClaudeCode(_ step: SetupStep) {
-        run(step) { cli in
-            if case .failure(let failure) = cli.connectClaudeCode() { return failure }
-            return nil
-        }
-    }
-
-    func setUpUsage(_ step: SetupStep) {
-        run(step) { cli in
-            if case .failure(let failure) = cli.installStatusLine() { return failure }
-            return nil
-        }
-    }
-
-    func openApp(_ step: SetupStep) {
-        guard let app = step.subject else { return }
-        run(step) { cli in
-            if case .failure(let failure) = cli.openApp(app) { return failure }
-            return nil
-        }
     }
 
     private func run(

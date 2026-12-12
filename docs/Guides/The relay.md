@@ -1,6 +1,6 @@
 Back to [[Home]]. See also [[Guides/Remotes|Remotes]], [[Guides/Installing a server|Installing a server]]. Spec: [[Spec/Requirements/Functional/Functional Requirements#The relay|The relay]].
 
-The **relay** (`autono-relay`) shows every core's status, routines, hooks and runs on your phone, read-only, as a web app. It's an app of its own: it runs nothing, holds no core's secrets, and reaches each core over SSH with a key the core limits to `serve --read-only`. Run it on a Linux machine that's always on (x86-64 or ARM64), with `ssh` installed.
+The **relay** (`autono-relay`) shows every core's status, routines and runs on your phone, read-only, as a web app. It's an app of its own: it runs nothing, holds no core's secrets, and reaches each core over SSH with a key the core limits to `serve --read-only`. Run it on a Linux machine that's always on (x86-64 or ARM64), with `ssh` installed.
 
 ## Install
 ```sh

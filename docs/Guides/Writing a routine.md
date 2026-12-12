@@ -1,6 +1,6 @@
-Back to [[Home]]. See also [[Guides/Routines|Routines]] (adding, trying, trusting and running one), [[Guides/Adding a plugin|Adding a plugin]].
+Back to [[Home]]. See also [[Guides/Routines|Routines]] (adding, trying, trusting and running one), [[Guides/Writing a program|Writing a program]], [[Guides/Writing a stream|Writing a stream]], [[Guides/Adding a plugin|Adding a plugin]].
 
-A routine is a [Dotprompt](https://google.github.io/dotprompt/) file: YAML frontmatter that says what the routine may use and when it runs, then the prompt. The reference is in the app, so it matches the version installed:
+A routine whose action is a prompt is a [Dotprompt](https://google.github.io/dotprompt/) file, `routines/<name>/routine.prompt`: YAML frontmatter that says what the routine may use and what sets it off (`autonomator.schedule`, nothing for by hand, or `autonomator.on` for a stream's events: [[Guides/Writing a stream|Writing a stream]]), then the prompt. The reference is in the app, so it matches the version installed:
 
 ```sh
 autono guide routines
@@ -9,7 +9,7 @@ autono guide routines
 It has a working example, every frontmatter key with its type, default and meaning, the inputs, each backend's models and built-in tools, and the steps once it's written. Claude reads the same guide through the app's MCP server ([[Guides/Using it from Claude|Using it from Claude]]). What follows is what the guide leaves out.
 
 ## Saying what done means
-Every routine declares what done means and when there's nothing to do; creating or updating one without them is refused:
+Every prompt declares what done means and when there's nothing to do; creating or updating one without them is refused:
 
 ```yaml
 autonomator.outcome:
@@ -18,7 +18,7 @@ autonomator.outcome:
   writes: [slack_send_message]  # optional: done needs a successful call of it
 ```
 
-Keep `nothingToDo` to the bare minimum, usually none or one: each case is one more way for a failure to pass as a success, and a model writing a routine tends to list too many. A missing thread is a failure, not nothing to do. The app adds a few lines from this to the instructions, refuses a report that cites no declared case or claims done before each write in `writes` succeeded, and fails the run if one gets through. A routine written before this was required still runs, and `routines check` and `doctor` warn about it.
+Keep `nothingToDo` to the bare minimum, usually none or one: each case is one more way for a failure to pass as a success, and a model writing a routine tends to list too many. A missing thread is a failure, not nothing to do. The app adds a few lines from this to the instructions, refuses a report that cites no declared case or claims done before each write in `writes` succeeded, and fails the run if one gets through. A prompt written before this was required still runs, and `routines check` and `doctor` warn about it.
 
 ## Writing the prompt
 Write it for an agent working alone. Don't restate the contract (the app adds it), and remove any rule that contradicts it: "if the thread isn't there, don't post and say why" turns a failure into a success. End it with what the final reply should hold (e.g. "the message you posted, or why you didn't"): it's what run history shows. A run fails if the routine reports `failed`, never reports, or a write's last attempt failed (a server refused the post), whatever the model says. Every call to its tools is kept with the run, with what it returned: `autono runs show <id>`.

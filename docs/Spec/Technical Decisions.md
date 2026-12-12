@@ -173,6 +173,8 @@ A routine that finds something I must act on (a request someone made of me) need
 - **Run status keeping only a count**: health and its reason are worked out from run status alone, and the reason names what waits
 - **A click opening without acknowledging**: I'd open the pull request, then have to find the notification again to acknowledge what I'd just seen
 - **Each frontend running `ack` after `open`**: two commands per click, in three frontends, that could drift; the core does it in the one command every click runs
+
+Since replaced, for the record, by "compatibility with earlier records lives in migrations" (it has `source: run`, not a kind) and "the core gives its words and targets" (it stores its click's `action`).
 - **Dismissing it acknowledging too**: a notification closed unread, or gone on its own, would stop waiting with nobody having seen it
 
 ## Decision: yellow (health `attention`) is what needs acknowledging; red wins over it
@@ -294,6 +296,8 @@ Every notification ends up in one list, Notifications (which replaced Acknowledg
 - **Acknowledge beside the text, as the other rows' chevron is**: the button took a column of its own and squeezed the title and text sideways, worst in the rows that matter most; a waiting row is taller instead, with more of its text and the button on its own line under it, where the text starts
 - **A count in the menu's status line** ("2 notifications need acknowledgement"): it stretches the tray's menu, and the Notifications item beside it already says how many ("Notifications (2)"); the line says only "Needs acknowledgement"
 
+Since replaced, for how a notification is classified, by "compatibility with earlier records lives in migrations": a notification stores its `source` (system or run), and its `kind` is gone.
+
 ## Decision: program, hook and stream templates ship as source, built when they're installed
 A program, hook or stream shared as a template is a folder: its description file, its executable or the source it's built from, and `template.yaml`, which says how it's installed. An executable that's a script ships as it is. A compiled one ships as source with the command that builds it, run when it's installed, in a temporary copy of its folder (a source folder several templates share, for one Go program used by two streams and three hooks), with my own toolchain: what's added and trusted by checksum is what was built here, from source anyone can read in the repository. The cost is the toolchain (Go, or Swift with Xcode's command-line tools), which people who share programs like these have; one that's missing is named. Installing adds it exactly as the commands that add one from files do (`App.AddProgram`, `AddHook`, `AddStream`, which the commands call too), so it's off and untrusted like anything I add. A hook template brings its stream's template when I don't have the stream: a hook without its stream can't be added, and asking me to install two things in order for one is busywork. Parameters are filled into the description file when it's installed (a stream's `args`), not kept as settings: a program, hook or stream has no parameters of its own, and its description file is what's trusted.
 
@@ -303,6 +307,8 @@ A program, hook or stream shared as a template is a folder: its description file
 - **Listing a hook's stream template as an entry of its own**: Claude offered the two as separate choices, and a stream alone does nothing; the hook's entry carries it (`withStream`), and the stream stays installable by its ID
 - **A hook template naming its stream's template ID**: the hook's file already names its stream; the template of that name is found, and the templates' check makes sure there's exactly one
 - **Parameters as settings (`hooks.<name>.params.<param>`)**: no program, hook or stream reads settings for its arguments, and a setting changing them would change what was trusted without a review
+
+Since replaced, for how a template says what it brings, by "a template brings templates, in one list": `withStream` and `withApps` are one `with`. Since replaced, for how it's added, by "one runnable, one store, one folder and one verb set": a program or hook template is added as a routine (`App.AddRoutine`).
 
 ## Decision: programs ask the app to notify through a file, `$PA_NOTIFY`
 A program or program hook (one polling GitHub for review requests) needs the app's notifications: one posted with `osascript` is Script Editor's, and a click opens Script Editor, not the pull request. It names a file in the run's environment, as `$PA_RESULT` does, and writes a JSON object a line to it; the app reads it when the run ends and records each valid line as one of its notifications about the run, so it opens the link, waits to be acknowledged, and is in the run's history like the rest of the run. A file keeps a program's contract what it was: environment variables and files any language writes, nothing to link or connect to, and it runs by hand all the same. At most 20 a run: a loop gone wrong mustn't bury me. A bad line is noted, not fatal: the run did its work; a notification it got wrong is the program's bug to see in its record.
@@ -786,6 +792,8 @@ Some scheduled work needs no model: a program I wrote (usually in Go) does it th
 - **A program as a fifth model backend**: backends run models; a program has no prompt, tools, MCP servers or tokens, and a backend is chosen for every routine at once
 - **A generic "command" field in a routine file**: a prompt file that's really a shell command would carry an allowlist, model and memories that mean nothing for it
 
+Since replaced, for its names, by "one runnable, one store, one folder and one verb set": `engine.Hook` is `engine.Routine`, and its action says what it's `called` (prompt or program) instead of a kind.
+
 ## Decision: neither kind is the default
 The app first treated programs as an add-on to LLM routines, named explicitly: a bare `routines list` showed LLM routines only, and `routines create` made one unless told `--kind program`. Once programs, hooks and templates of either kind became as ordinary as prompts, that read wrong: a routine is work on a schedule, and whether a prompt or an executable does it is a detail of that routine, not a lesser category. So the command line assumes neither: listing and checking take both kinds unless `--kind` names one, and creating takes the kind its file is (`.prompt` or `program.yaml`), as `routines add` always has, with `--kind` only a check (or the answer for a file of neither extension). `--kind all` is still accepted, since remotes on older cores are asked for it, and is the same as no kind.
 
@@ -796,6 +804,8 @@ Stored and written shapes stay as they were: an LLM routine's JSON rows, run rec
 - **Keeping LLM routines the default**: a bare `routines list` hid programs that run on the same schedule, and frontends had to remember `--kind all` to show what's really there
 - **Guessing a file's kind from its content**: a `.prompt` file's frontmatter is YAML too; the extension is what `routines add` and templates already go by
 - **A second name space for programs**: two things named `backup` couldn't be told apart by `run backup`
+
+Since replaced by "one runnable, one store, one folder and one verb set": `kind` and `--kind` are gone, records lose `kind` by a migration, and a view says only what its action is `called`; remotes aren't asked for `kind: all` ("compatibility with earlier records lives in migrations").
 
 ## Decision: a program is trusted by checksum, and what runs is the app's copy
 A program has no tool allowlist and no writes the app can intercept: trust is its only guard. Adding one copies its description file and executable into the app's own folder, and that copy is what runs, so rebuilding or swapping the file where I made it changes nothing until I update the program; trust records the SHA-256 of the copy and of the description file (its arguments, `writes` and secrets with it), and the copy's checksum is taken again right before each run. On macOS the copy carries no quarantine mark: adding the program is my approval, and a mark would let Gatekeeper block a run no one is there to allow. Another executable or a changed description takes the trust away, said in words (another executable, now writes, a secret added). A program's secrets are its own keys, passed only as the environment variables it declares.
@@ -844,6 +854,8 @@ Through the app's MCP server Claude can list programs, run, stop and pause them 
 ### Rejected
 - **Letting Claude add programs, untrusted**: an executable Claude chose or built would sit one trust away from running, reviewed only by a checksum I can't read
 
+Since replaced, for how it's said, by "one runnable, one store, one folder and one verb set": `routines create` takes only a prompt not on events, and `routines add` (from a path) isn't a tool.
+
 ## Decision: hooks are kept apart from routines, with an action of their own
 Since superseded outside the engine: see "routines and hooks are one runnable, outside the engine too". A hook still has its own folder and file, and no schedule.
 
@@ -853,6 +865,8 @@ A hook is the same kind of prompt or program as a routine, run when something ha
 - **A hook as a third kind of routine** (`routines list --kind hook`): a routine without a schedule already means "run by hand", and every routine list would fill with things that never run on one
 - **A trigger field on a routine**, so one file could have a schedule and an event: no case needs both, and every routine command would have to handle a routine whose schedule isn't when it runs
 - **Hooks naming a routine to run**: the action would live apart from what sets it off, and trusting the hook wouldn't cover what it does
+
+Since replaced, for its folder and file, by "one runnable, one store, one folder and one verb set": a routine on events is `routines/<name>/` with `routine.prompt` or `routine.yaml`, like any routine.
 
 ## Decision: streams are programs, apart from hooks, polled or live
 What a hook acts on comes from a stream: an executable with a description file, copied into the app and trusted by checksum like a program, since it's code the daemon runs unattended. It's kept apart from hooks so several can listen to one (one calendar stream, a hook per kind of meeting). A stream either is polled (run every interval with its cursor, printing what's new) or live (one long-lived process), because some sources can only be asked and some push; both print JSON lines, the simplest protocol any language can speak. Streams that plugins provide (an MCP server's resource subscriptions) would be a second kind of stream behind the same event handling; prompts can never be streams, since a model polling every minute is costly and unreliable at "what's new".
@@ -877,12 +891,16 @@ A routine, a program and a hook differ in what they do (a prompt or an executabl
 - **A hook's settings apart** (`HookConfig`): two config readers, the config file read twice per run; a hook's staleness and rate are settings like any, resolved once into `RunConfig` by its trigger
 - **Each action reading the settings every kind has**: enabled, timeout, each-run and catch-up-window were read three times (an LLM routine's, a program's, and again for a hook), and the schedule by both actions; they're read once for every Hook, and the schedule and staleness by the clock
 
+Since replaced, for its name, by "one runnable, one store, one folder and one verb set" (`engine.Routine`), and, for the frontends, by "the core gives its words and targets": they show the view's `called`, `when` and `actions`, never asking `on` or `stream`.
+
 ## Decision: the trigger is embedded in the Hook, unexported
 The trigger is part of the Hook, not something to hand around or replace: an embedded, unexported interface, as the Hook's file is. The engine calls its behaviour through the Hook, which composes it with the action's where both have a part (problems, needs, sign-ins, approval). The CLI reaches only the two methods the Hook promotes, `TurnOn` (whether turning it on resumes it, the ask and what's said) and `WriteWarning`, because the trust command's words for them are the trigger's; what the trigger is as data (a hook's stream, type and batching) comes from its approval's `trust.Trigger`, and whether its records are a hook's from its store's group. A scheduled occurrence and an event are named in the daemon's log by what a person reads them by: when it was due, or the event's ID.
 
 ### Rejected
 - **An exported `Hook.Trigger` field**: anything outside the engine could replace it, and the CLI asked the trigger what it listens to (`Listens() != nil`) to decide what to print: a branch on what something is. It also existed so the CLI could call exported methods on unexported types without each needing a doc comment
 - **One log form for both** (`running for schedule:2026-12-09T09:00:00`): the occurrence ID of a schedule is a key, not something a person reads; "due Mon 15:04" is
+
+Since replaced by "one runnable, one store, one folder and one verb set" (no records are a hook's, no group) and "one description per thing" (turning on is one `TurnOn` value the trigger makes).
 
 ## Decision: every occurrence taken on and not run is recorded as missed, once
 A routine recorded every missed occurrence; a hook only when its runs stood alone, so a hook whose runs supersede never showed it missed anything, however many events it dropped waiting or past its rate. Now one rule holds: an occurrence taken on (a schedule's due one, an event handed to a hook within its staleness) that isn't run is recorded as missed, in run status and history, whether runs stand alone or supersede, and only once (a stream may print an event again after forgetting it). Standing alone only decides whether it's a gap. Missing one is something wrong, whether or not a later run covers for it, and it's what makes health red; recording it once keeps a repeated event from counting twice. An event already past its staleness when it comes isn't taken on (see "an event past its staleness is dropped without a record").
@@ -897,6 +915,8 @@ Routines, programs, hooks and streams each had their own load, exists, add, dele
 ### Rejected
 - **A stream as an `engine.Hook`**: it has no run, history or turn; every action method would be a stub
 - **An interface per operation** (Deletable, Enableable, …): every kind implements all of them, so it's one type with more names
+
+Since replaced by "one runnable, one store, one folder and one verb set": one routine store beside a stream's and an app's, each a small `Store`, with no group.
 
 ## Decision: an event is acted on at most once
 A stream may print an event again (a poll's window overlapping the last one, a live stream restarted), and the daemon may restart between printing and acting. Each stream's cursor and the IDs of the events it has printed (for 7 days, at most 5000) are saved before an event is handed to its hooks, as the scheduler marks an occurrence handled before running it: a crash can lose an event's run, never repeat one. A poll that fails keeps its events and cursor out, so the next poll gets them again.
@@ -943,6 +963,8 @@ A hook runs for an event, so it has no run now: `routines fire <hook>` gives it 
 - **Run now with an empty event**: the action would run on nothing, and fail or do the wrong thing
 - **Replaying the stream's last event**: the app keeps events' IDs, not their data, and the last one may have been handled
 
+Since replaced, for the command, by "one runnable, one store, one folder and one verb set": `run <name> --event <file>|--event-json <json>`, recorded with origin `manual`.
+
 ## Decision: one window, its screens destinations in a sidebar
 The app has one window: a sidebar of sections (Routines, Hooks, Notifications; Setup, Settings, Updates), and in each section a stack of what was opened from it, with Back and Forward through where the window has been (see the decision below). With a window per screen, and one per routine, hook and stream, I had several windows to find and close, and a link between screens opened yet another. The menus stay as they are: each item, reason and notification click opens its screen in that window, in the section it belongs to, and links inside the window stay in the section I'm in, so Back returns to where I was. The screens themselves didn't change: each is the same view as before, hosted as a destination, so the window is navigation and nothing else. Where it is follows the same rules on both OSes, as a value in each frontend's tested code (`NavigationState` in AutonomatorUICore, `nav` in the windows app), and both draw it the same way: a sidebar, and a bar with Back and Forward inside the window's content. It opens fresh each time, centred: nothing about it is remembered. On Linux it's still a process started when the window opens, now one for the window rather than one per screen: a later start replaces it (see the decision below), so the tray and its window seam didn't change.
 
@@ -952,6 +974,8 @@ The app has one window: a sidebar of sections (Routines, Hooks, Notifications; S
 - **A SwiftUI `WindowGroup` scene**: autonomator-ui is an AppKit menu bar app whose windows are opened from its menu; a scene brings its own opening and restoring rules
 - **SwiftUI's `NavigationSplitView` and `NavigationStack`, Fyne's `Navigation` container**: each toolkit's own sidebar toggle, Back and title, which differ between the two; on macOS they live in the window's toolbar, which a window hosting SwiftUI from AppKit has to bridge, and the window would resize itself to each screen's ideal size
 - **Remembering its size, place and sidebar**: something more to get wrong across screens of different sizes, for little
+
+Since replaced, for its sections, by "routines and hooks are one runnable in the app: one menu item, one list, one screen": Routines, Notifications; Setup, Settings, Updates.
 
 ## Decision: Back and Forward through a history, always in the bar; the sidebar always shown
 Back used to be the section's stack: it appeared only while something was opened on top of a section's screen, beside ☰, named after what it went to, and choosing a section or opening something from the menu emptied it, so after a click in the sidebar there was no way back. It felt as if the window hid where I'd been. The window now keeps a history of places (a section and its stack), as a browser and Finder do: every move adds one, Back and Forward move through it, across sections, and they're always in the same place at the top left, dimmed when there's nowhere to go, so the control is there before I need it. Something opened from the menu or a notification goes after its section's own screen, so Back from it is still the list it belongs to. Only the place shown keeps its screens; going back to another reads them again, as showing them always did. A deleted routine, hook or stream leaves every place, so Back never opens what's gone. The history is the last 50 places: enough to retrace a session, and it goes with the window.
@@ -985,6 +1009,8 @@ A routine is a hook on the clock, and the core gives both one view, one `routine
 - **Hooks in a section of their own, with a menu item and windows of their own** (how it was): two models, two screens and two lists that were the same but for the trigger, and `hook` flags on reasons, clicks and notifications only to pick between them
 - **A hook's window of its own from scratch**: two copies of the run history, the trust review and the program rows, drifting apart
 
+Since replaced, for what a screen reads, by "the core gives its words and targets": a view's `when`, `called` and labelled `actions` (with `review` and `confirm`), not `on`; setup's steps carry their own actions.
+
 ## Decision: trusting a hook trusts its stream, in one review
 Since generalised: trusting something trusts what it depends on (see "trust carries over to what's depended on").
 
@@ -1008,11 +1034,15 @@ Trust, settings, run status, history and stop requests are keyed by name, so a h
 - **A name space per kind**: `stop backup` couldn't tell a hook from a routine
 - **Hooks' settings under `routines.`**: they'd read as routines' everywhere settings are listed
 
+Since replaced by "one runnable, one store, one folder and one verb set": a routine on events is a routine, so its settings are `routines.<name>.<field>`, its files `routines/<name>/`, and nothing is called a hook.
+
 ## Decision: Claude can fire hooks, but not add or trust a hook or a stream
 Through the MCP server Claude can list and show hooks and streams, fire hooks (dry runs first), pause and stop them, as for programs. Adding, changing or trusting one stays mine: a hook acts unattended on outside data, and a stream is code the daemon runs. Their `--from` takes a path and isn't a tool argument; `routines fire`'s event comes as JSON on stdin, never a path to read.
 
 ### Rejected
 - **Letting Claude add hooks, untrusted**: an action and a trigger Claude chose would be one trust away from acting on every email
+
+Since replaced, for the command, by "one runnable, one store, one folder and one verb set": a sample event goes to `run` (`event_json` over MCP), and `routines create` refuses a routine on events.
 
 ## Decision: programs get the desktop session's display
 A hook's action is often opening something: a meeting's link, an app. On macOS a LaunchAgent opens apps in my session as is; on Linux a program needs the display and the session bus. Every program is given the display variables the scheduler has (`DISPLAY`, `WAYLAND_DISPLAY`, `XAUTHORITY`, `XDG_RUNTIME_DIR`, `DBUS_SESSION_BUS_ADDRESS`, the session's type and desktop), and nothing else from its environment: they say where the desktop is, not what the app knows. Under systemd they're the user manager's, there when the desktop session imports them.
@@ -1081,6 +1111,8 @@ After I took Input Monitoring away and gave it back, the key stream restarted fi
 - **Resetting everything on any change**: a routine that doesn't need the permission keeps a failure that's still true
 - **Green after a reset**: a success from before the change says no more than a failure does
 
+Since replaced, for the record, by "a dependency is what's depended on; a run meets its dependencies first": what each thing needs is recorded as its unmet dependencies, by name, in `unmet.json`.
+
 ## Decision: a stream's problem is one reason, naming the hooks on it
 A stream shared by several hooks put its error in the red dot's reasons once per hook: two hooks on the key stream listed the same "can't listen to the keyboard" twice, which read as two problems, or as the app's own fault. A stream's problem (failing, untrusted, paused, a permission only it needs) is one problem however many hooks share it, so run status keeps it apart on each hook (`streamProblem`, said about the stream) and makes one reason of it, naming the hooks that listen, with the stream's name so choosing it opens the stream's window, where it's fixed. Health is red once for it. Each hook's own `problem`, its window and `routines show` still say it's waiting on its stream and why; the hook's own reason says only what else is wrong with it. A missing stream, or one that doesn't load, stays each hook's: there's no stream window to open.
 
@@ -1088,6 +1120,8 @@ A stream shared by several hooks put its error in the red dot's reasons once per
 - **Keeping one reason per hook**: the same problem repeated, and each opened a hook's window, one step from where it's fixed
 - **Dropping the stream's problem from the hooks**: a hook's window would look fine while it hears nothing
 - **Frontends grouping reasons themselves**: that's a decision about health, which is the core's
+
+Since replaced, for its shape, by "one description per thing": `streamProblem` is gone; a routine's `problems` are values, and one about its stream says so (`stream`).
 
 ## Decision: a change wakes the scheduler through a file it looks for every 250 ms
 Turning a hook on started its stream only on the scheduler's next pass, up to 30 seconds later: key presses in between were lost, and it looked broken. Every change to what the daemon runs reaches it within about a second instead. A command that changes something writes a `wake` file from the CLI's one post-command hook (`App.Changed`, with run status brought up to date), so no command can forget it and read-only ones (`trust --check`, polled by an open review) never wake it; the daemon looks for the file every 250 ms, as it looks for permission requests, removes it and makes a pass then, the same pass as every 30 seconds. Removing it before the pass gives a change made during the pass a pass of its own. A permission is changed outside the app, so after a request the daemon follows that permission for a few minutes, checking it every 2 seconds in a fresh child process, and makes a pass once it changes.
@@ -1151,6 +1185,8 @@ Deliberate exceptions, where the engine or the CLI names a backend's package:
 - **A method per descriptive fact, or MCP problem and connect methods**: more methods every backend had to answer, most with the same zero
 - **Whether the app picks a saved session's ID on the interface**: only agent CLIs keep sessions, so it stays on the runner they share
 
+Since replaced, for former names, by "what an earlier version left is migrated once, in one place": `auth login` no longer takes them, and `Aliases` is gone; for usage, by "the core gives its words and targets": a backend gives its usage meter.
+
 ## Decision: the MCP client, plugins and sign-ins are packages of their own
 `internal/mcp` is only the MCP client: transports, connecting (with its timeout), listing and calling tools, and OAuth sign-ins, their tokens kept through a `TokenStore` it's given. It gets a server's `pluginapi.ServerSpec` already resolved, secrets filled in, a pre-registered app's client credentials passed in, and `Auth` set to `oauth` for an OAuth sign-in (the default for a remote server is `config.OAuth`'s, applied by `plugins`, so the rule has one definition); it imports nothing of the app but `pluginapi` (the spec is the public description of a server) and `product`. `internal/plugins` is the plugins and servers (`plugins.Set`): finding them, adding and removing servers and accounts (`Add`, `AddAccount`, `Remove`: names, clashes, replacing, writing the config, installed folders), the apps they need (`Set.Apps`), trying, checking and installing them, the in-process plugins' secrets, and connecting, which fills in secrets, opens needed apps and builds an in-process server for the run through `Set.Serve`, the engine's (the `Host` it hands a plugin needs the engine's notifications and folders). `engine/internal/signin` is sign-ins (`signin.Set`): finding one, where it stands, forgetting it, and the login sequence behind a `signin.UI` the CLI's terminal and MCP prompts implement; the engine builds the list (`App.SignIns`), since it needs the backend registry and the backends' environment, and the app's folders where programs, hooks and streams are. `cli/internal/browser` opens a link or shows a file, for the CLI. `llm` runs an agent with an `llm.Connect` function, so it knows neither plugins nor runs. The engine and the CLI keep what's theirs: readiness, runs, the host, and flags, output and the two login UIs.
 
@@ -1165,6 +1201,8 @@ Deliberate choices:
 - **A `Connector` in `mcp` holding the servers and the secrets store**: the client then knew plugins, secrets references and runs, and every caller of `llm` built one
 - **Sign-ins listed in `signin`**: it would need the backend registry and environment and the app's folders, which are the engine's
 - **`OAuth` in both `config` and `mcp`**: two copies of one rule (a remote server signs in with OAuth unless it says otherwise)
+
+Since replaced, for apps, by "a plugin declares one list of dependencies" (a plugin's apps are among its `Dependencies`; there's no `Set.Apps`), and, for tools, by "one description per thing" (one `mcp.Tool`; `plugins.Tool` and `PluginTool` are gone).
 
 ## Decision: template updates are told by content, versions are for reading
 Whether a template changed since I installed from it is told by a hash of its content (a routine template's file; a folder template's files, its build's source folder included), recorded at install with a hash of what was written. A changed template hash is what's offered; a changed install hash is that I edited my copy. Versions are a template's own field, shown beside it, so I can tell where I am at a glance, but they decide nothing: a template edited without its version raised is still offered, and one whose version alone changed isn't. Ticking one in the window is the trust decision for what replaces it, so a trusted one stays trusted; an untrusted one stays as it was.
@@ -1201,7 +1239,7 @@ A plugin bridging to a desktop app (iMCP) does nothing while the app is quit: it
 - **Failing the connect without opening it**: the fix is opening it, which the app can do
 
 ## Decision: a plugin can need several apps, some only for some of its tools
-Since replaced: apps became an installation kind that a plugin names in `Plugin.Apps` (see "a dependency is the thing itself, and the lists form a graph"); `Tools` stays.
+Since replaced: apps became an installation kind that a plugin names among its `Plugin.Dependencies` (`pluginapi.App(name)`, `.ForTools(…)`; see "a dependency is the thing itself, and the lists form a graph" and "a plugin declares one list of dependencies").
 
 A plugin may bridge to more than one app, and one of them may serve only a few of its tools (Apple Mail for a plugin's mail tools, say): requiring it for every routine that uses the plugin would keep an app open, and a setup step red, for routines that never touch it. So `pluginapi` gained `Plugin.Apps` (further apps beside `App`, which stays as it was so plugins written against it don't change) and `App.Tools` (the tools that need it): an app with tools is needed only by routines and hooks that allow one of them, and connecting doesn't open it, since the plugin answers without it. `plugins open-app` takes an app's name as well as a plugin's, so each app's setup step opens that app.
 
@@ -1224,6 +1262,8 @@ The scheduler, an update and `start`'s runs start with `CREATE_NO_WINDOW` (with 
 
 ### Rejected
 - **`DETACHED_PROCESS`**: no console at all, so each console program it starts opens a window of its own, and `CTRL_BREAK_EVENT` can't reach them
+
+Since replaced, for the command, by "one runnable, one store, one folder and one verb set": `start` is `run --detach`.
 
 ## Decision: the Windows scheduler starts at login through a launcher of its own, `autonomator-start`
 `autono.exe` is a console program: started from the Run key it gets a console window of its own, and, its parent being Explorer, cobra takes it for a double-click and only says to run it from a terminal. The Run value runs `autonomator-start.exe <command>.exe login-items start`: a tiny GUI program that opens no window and runs the command with a console that's never shown, which starts the daemon detached.
@@ -1530,6 +1570,8 @@ A routine runs on its schedule, a hook on a stream's events, and both are run, m
 - **Keeping events in an occurrence's data map** (`Data["events"]`): every reader cast it back, and nothing said an occurrence held events or a time
 - **A kind field on events and occurrences**: the distinction is real, and a type keeps each use honest
 
+Since replaced, for its words, by "one runnable, one store, one folder and one verb set": the umbrella word is routine (`engine.Routine`), a routine on a schedule or on a stream's events.
+
 ## Decision: concepts inside the engine are checked for cycles, as guidance
 Go forbids cycles between packages, not between the concepts inside one, and the engine is one large package. `make coupling` (`tools/coupling`, its own module, so release builds never see it) reads `core/internal/engine/concepts.txt`, which gives every non-test file one concept, and prints each cycle between concepts with the identifiers that cause it, and every file without a concept, with a fixed note on how to think about the fix (a package of its own, two concepts that are one, shared vocabulary for a leaf package) rather than moving a function to make it pass. It reports in `make ci` and in CI and never fails either: it's guidance for reflection, not a gate, because a hard rule about boundaries I don't fully understand yet would push toward the lazy fix.
 
@@ -1544,6 +1586,8 @@ The engine's trust concept held four things: approvals, turn-on, permissions and
 - **A readiness interface across concepts** ("what's wrong with you?"): it already exists as a hook's problems, from its action and trigger; the cycle came from the `Readiness` type, which is hooks' vocabulary
 - **Permissions in plugins**: programs, hooks and streams declare permissions too, and checking (the OS, a probe process, `permissions.json`) and requesting (through the scheduler) aren't plugins' business
 - **The declaration vocabulary in the permissions concept**: every installation declares its needs, so it would make a new installations⇄permissions cycle
+
+Since replaced, for `InitTrust`, by "nothing is trusted that I didn't trust": it's gone.
 
 ## Decision: runs and deletions call ordered lists, put together in one place
 Runs called gaps and notifications after recording a run, and `Delete` called templates and trust to forget a deleted installation, so each pair depended on the other. Now runs call `afterRuns` (gaps, then the failure notifications) and `Delete` calls `forgetters` (its template install, settings, trust, secrets, memories) without naming them. Each concept defines its own observer or forgetter, with the words its error ends with ("but not its trust"), and `wiring.go`, a concept nothing depends on, puts both lists in order in one `init`. The order is the effects' order, so it's written once and read in one place: a deletion stops at the first forgetter that fails, which decides the message and what's left behind. A forgetter is handed what was deleted, read before its files went, since the secrets to delete are named by the installation. Forgetting an install never stops a deletion. A store that keeps memories says so (`memories`), replacing the store's own forget function.
@@ -1581,6 +1625,8 @@ An occurrence's origin is `event` (the hook's own stream, the clock included), `
 - **Keeping `schedule` as an origin**: it would say what the stream is, which the event already says, and every reader would branch on it
 - **The hook owning `Fire` and `Execute`**: running is runs'; a hook that runs itself makes hooks and runs one loop
 
+Since replaced, for the JSON keys, by "names say what a thing is, on the wire too" (`origin`, `occurrenceId`); for running now, by "one runnable, one store, one folder and one verb set" (one `run`, `App.RunNow` asking the trigger for the occurrence); for record identity, by "routines and hooks are one runnable, outside the engine too" (no run is a hook's).
+
 ## Decision: the CLI asks the engine what it knows about installations
 The CLI computed things about routines, hooks and streams that the engine also knows: a trust review read `trust.json` and compared approvals itself, rows checksummed programs and read secrets, `stop` decided what counts as running and ran its own wait loop, `routines create` and `update` parsed, checked tools and wrote the file, and refreshing the status after a command copied half of the daemon's setup record. Now each is the engine's, and the CLI parses flags, calls it, asks the person and prints:
 - **review**, a new concept (`review.go`): `ReviewTrust` (built on `App.Review`), `InspectTrust` (the tools check, as it was: no timeout, unknown servers not skipped) and `ApplyTrust`; the review it shows is the routine's or hook's own `HookView`, with what trusting it approves filled in (since: one view per thing). It's a sink: it asks trust, hooks, streams, sign-ins and permissions, and nothing asks it
@@ -1597,6 +1643,8 @@ The CLI still names other internal packages, but only for vocabulary and contrac
 - **The trust review in the trust concept**: hooks already ask trust, and the review asks hooks, so it would be a cycle; it's a sink of its own
 - **`AddRoutine` in installations, beside `add`**: it needs the routine's work folder (`LLMConfig`, hooks'), and installations is below hooks
 - **Using Readiness for the trust review's tools**: it would change `toolsError`'s text
+
+Since replaced, for names, by "one runnable, one store, one folder and one verb set" (`RoutineView`; `AddRoutine` and `CreateRoutine`, no `AddHook`, `AddProgram` or `CheckHookTools`), "a view's dependencies are one list of rows, and each thing answers for itself" (`views.go` is the views' leaf concept: `ProgramView`, `ProgramSecretView`, the rows, actions and setup step) and "one description per thing" (`mcp.Tool` for `llm.CheckedTool`).
 
 ## Decision: the CLI's app commands call the engine
 After installations, the CLI's other commands still did the engine's work: bug reports and log exports read history, the logs and the reports folder themselves, `update` held the update lock and decided what a detached or automatic update notifies, `doctor` decided what's wrong and how to fix it, `memory` applied the size limit and ran a model, `settings` knew which keys a program takes, and `templates install`, notifications, the status line, the daemon's stop event, the login path, `mcp connect` and the remotes' list read storage or config directly. Each is now the engine's, as it was, and the CLI parses flags, calls it, asks the person, opens the browser and prints:
@@ -1630,12 +1678,16 @@ The CLI is one large package too, so `make coupling` reads `core/internal/cli/co
 - **Keeping the type switch with every CLI type in it**: forwarding would name every output type, so every command and forwarding would depend on each other
 - **One concept for the whole CLI**: it would hide the cycles the check is there to show
 
+Since replaced, for `qualify`, by "one runnable, one store, one folder and one verb set": every output type qualifies itself (`Qualify`), with no type switch.
+
 ## Decision: the engine's surface stays as small as what callers need
 Moving the CLI's logic into the engine grew the engine by more than it shrank the CLI: wrappers used once, two calls where one does, flags that only repeated what a caller already knew. Each now has one form: a helper used once is part of its caller (`PlanTemplate`, `Click`, `Diagnose`, `RecordSetup`); one call answers one question (`RemoteCommand` says whether there's such a remote; `InstallTemplate` installs any template and returns a routine's warning while a folder's failed record stays a log line; `SetStatusLine` uninstalls given no command); a method checks its own input (`AddMemory`, `CompactMemories`) rather than the CLI asking first; and a text only the CLI shows is the CLI's (`update progress`'s), or the type's it describes (`history.Entry.WriteText`). `problem` is the engine's alone, in its `internal/`, and the CLI capitalises its own sentences. `make coupling` loads each package for darwin, linux and windows and reports the cycles of their union, since per-OS files are concepts' too; it always exits 0 once it ran, so `make ci` needs no guard.
 
 ### Rejected
 - **Asking the routines group whether a name is a program** (`App.Find`): a broken program isn't found, so `routines update` would treat it as a prompt; `App.IsProgram` asks the folder, as before
 - **Failing `make coupling` on a cycle**: it's guidance, and a gate pushes toward the lazy fix
+
+Since replaced, for `routines update`, by "one runnable, one store, one folder and one verb set": it goes through the routine store's add, and `App.IsProgram` is gone.
 
 ## Decision: apps are an installation kind that plugins, programs, hooks and streams name
 An app something depends on (iMCP, Apple Mail, a daemon, a service) is installed once, as `apps/<name>/`: its `app.yaml` (running, start, stop) and its three scripts, with its own approval (`trust.ExternalApp`). Plugins (`pluginapi.App` among `Plugin.Dependencies`), programs, program hooks and streams (`needs`) only name it. The start script is the one way an app is opened, by the keeper, by a run and by `apps open`, so the engine has no per-OS opener: what opens an app on an OS is the script's, and the guide gives one for each. `stop` is required so an app has one shape for holds. The former `pluginapi.App` (an app's path, opened by the engine) was removed outright: the only other app built on the engine changes with its next pin, and two app models would live on otherwise. A needed app the build ships a template for installs itself, trusted, from that template: the template is the build's own, as a built-in plugin's compiled code is, and before this the engine opened the app's path with no approval at all. Opening and holding are one place around a run: its turn, where each app dependency resolves itself (`ExternalApp`).
@@ -1674,6 +1726,8 @@ The health reset records each installation's unmet dependencies by which things 
 - **Taking a routine with a missing sign-in off the clock**: its runs already record `needs-reauth`, which is how it's found and fixed; skipping them would hide it from history
 - **Keeping permission states in the health record**: a second record of the same changes, and sign-ins left out
 
+Since replaced, for the record's keys, by "a view's dependencies are one list of rows, and each thing answers for itself": `unmet.json` names each thing by its name, not its Go type.
+
 ## Decision: apps are dependencies that resolve themselves
 An app an action needs running or turned off (`ExternalApp`, its row's `Off` saying which) is a dependency like a permission, and it's met the same way, in the run's turn. The one difference is that it can do something about itself (`Resolvable`): a needed app takes its `in-use.lock` and opens, and a held one takes its holder file and quits the app (`App.hold`). Its `Unmet` reports only what resolving can't fix: an app that isn't installed with no shipped template, doesn't load, or isn't trusted. The app says the outcome the run would have (`failed`), so they show in status and the routine keeps its schedule, as a missing sign-in does. The turn sorts dependencies by name, so two runs take app locks in one order. The keeper resolves each needed app of what's on (`ExternalApp.Resolve`) and releases it at once, so it opens the app as a run would and never quits one; it tries and logs each app at most once every 5 minutes, whatever else is unmet for what needs it (a missing sign-in doesn't keep an app closed). A run that both needs and holds one app fails before its turn, as it would wait on itself. A shipped app is installed when a run or the keeper first needs it, not at the daemon's start, so an app nothing on needs is never installed. Waiting (`turnStep`, `waitError`) belongs to dependencies, which the run's turn and the holds both use. A hook stops hearing only on a problem a run can't even try; a stream with an unmet dependency isn't started, so its hook hears nothing anyway. An untrusted dependency's fix is the trust command of what depends on it (readiness knows it), which trusts it too.
 
@@ -1688,6 +1742,8 @@ Trusting something also trusts each untrusted stream or app it reaches, wherever
 
 ### Rejected
 - **Asking for each app's trust separately**: what the routine runs is reviewed in one place, and a hook trusted and on would still fail until a second review
+
+Since replaced, for how the review is made, by "one trust review, over any installation". Since replaced, for where the review marks what it trusts too, by "a view's dependencies are one list of rows, and each thing answers for itself": `trustedToo` is on the row in the routine's `dependencies` (every routine view has it, not only the review), and an app's row there carries its scripts' checksums in the review. Since replaced, for `turnOn` on the view, by "routines and hooks are one runnable, outside the engine too": its `turn-on` action says it.
 
 ## Decision: a dependency is the thing itself, and the lists form a graph
 A dependency is the thing depended on: an app (`ExternalApp`), a permission, a sign-in, a stream or a plugin (`Plugin`, a server by its name). It isn't a link to one: an app only some of a plugin's tools need is listed by the routine that allows one of them, not by a plugin that knows the routine's tools. A dependent has one list, `Dependencies`, with two columns: the dependency and `Off`, whether it's needed turned off. That column is all a dependent adds; only an app can be off: only what resolves itself can be off, and the walk refuses it once for anything else, rather than every other dependency answering that turned off isn't supported. An app answers both directions itself: on, it's installed, trusted and opened; off, resolving it is the hold (`App.hold`, quit now, reopened after), which stays its own concept.
@@ -1710,6 +1766,10 @@ Trust records no consent. Trusting a dependent covers what it holds (a file's ho
 - **A kind and name for what declares a thing** (`DependentView`): readers switched on the kind to phrase it, in Go and Swift alike; the thing phrases itself once
 - **The declaring thing's whole view in `by`**: heavy, and recursive (a stream's view lists its permissions, whose `by` names the stream)
 - **A walk with a flag** (checked or not): one walk records whether each path is behind an unmet dependency, and each reader takes the paths it wants
+
+Since replaced, for output and for what the walk asks, by "a view's dependencies are one list of rows, and each thing answers for itself": a view lists every row in one `dependencies` list, with `off`, `by` and `trustedToo` on the row, not the thing's view; what depends on a thing is `dependents` on every thing's view; the walk asks nothing by type but whether a thing is a dependent and whether it resolves itself; only an app is ever off, as the declarations refuse anything else.
+
+Since replaced, for what else it says, by "a view's dependencies are one list of rows…" and "one description per thing": a plugin lists only its tool-less apps (a tool's app is the routine's row), a stream that doesn't load lists nothing, a plugin's apps are among its `Dependencies` (no `Plugin.Apps`), a sign-in's view (`SignInView`, which `auth status` lists) carries its fix, and the trust records' former keys are stripped by a migration ("compatibility with earlier records lives in migrations").
 
 ## Decision: holds keep three known limits
 Three gaps in holds stay as they are, each cheaper to live with than to close:
@@ -1770,6 +1830,8 @@ The tray and the windows app read the core's JSON through types `make contracts`
 - **A public Go package of contract types the tray imports**: the core's types would become an API for the tray, and the tray stays independent of the core module
 - **One shared definitions file the per-command schemas refer to**: every reader of a schema would need to resolve another file
 
+Since replaced, for the example, by "a template brings templates, in one list": `withStream` is `with`, a list of `TemplateInfo`.
+
 ## Decision: one readiness, and problems as values
 Whether something may run, is trusted, is on or needs turning on was worked out in several places that disagreed: the keeper's "is it on" ignored an untrusted app it needed, a hook's turn-on step looked only at its stream's trust, and whether a hook hears ran its checks again. Now `App.Assess` works it out once (`Readiness`): its problems, the untrusted things it reaches on any path, and whether a problem keeps it from running, and everything reads that.
 
@@ -1780,6 +1842,8 @@ A problem is a value: what's wrong, its fix, the thing it's about (`About`) and 
 - **A kind of problem as a type per case**: a type switch in every reader, where the thing it's about already answers
 - **Joining a hook's and its stream's problems in run status**: one fact in two fields, the second derived by text, and split again by trimming
 
+Since replaced, for `Readiness` and run status, by "one trust review, over any installation" (readiness is problems only) and "one description per thing" (`problems` are values, one about the stream marked `stream`).
+
 ## Decision: what an installation is answers for itself; the engine has no kinds
 The engine classified one installation four ways: a store's noun and group, a `Kind` (`llm` or `program`, with `Written`, `ParseKind` and `Kinds`), and a `subject` carrying both to where runs were recorded; a program knew whether a routine, a hook or a stream owned it (`programs.Program.Kind`) and a prompt whether it was a hook's (`routines.Routine.Hook`), only to build a settings prefix, which was built in six places; templates kept a third copy of the nouns (`templates.Kind*` and a file-to-kind table); the `appState` enum was switched on in the app, its holds and setup. Each was a question asked of the thing's class and answered by the caller. Now the thing answers. An action says what differs between a prompt and a program: its part of a view (the `kind` word, which nothing decides by), whether it has memories, whether it can run without a model, what a report calls it and what its runs record. The store that owns a routine, hook or stream gives its settings and secrets their keys (`Store.Key`, the one place a key's prefix is made); a store says which description files are its own and reads a template of its kind, so a template's `kind` is its store's noun and an install record needs none. Stores share a group (`engine.Group`), the namespace a name is unique in and the command tree it's under; whether records are a hook's is the group's answer, for the outputs that still carry `hook`. An app loads once into its problem (not installed, doesn't load, not trusted) and its view, which setup's app steps read; a permission gives the OS page that grants it from the problem it's about; a usage report carries its own fix. `routines list|check --kind` and `routines create --kind` stay inputs, filtering on the word the view shows.
 
@@ -1789,6 +1853,8 @@ The engine classified one installation four ways: a store's noun and group, a `K
 - **A noun table in templates**: a second copy of the stores, kept in step by hand
 - **Recording the hook flag from the name** (`subjectNamed`): the run's Hook knows it, and one that doesn't load has a status entry already
 - **Keeping `kind` in install records**: the template it names says it, and a record whose template changed kind would say something false
+
+Since replaced by "one runnable, one store, one folder and one verb set": no group and no hook flag, one routine store with one prefix, and the `kind` word and `--kind` gone (a view says what its action is `called`).
 
 ## Decision: a sign-in is whatever owns secrets, by its name
 A sign-in was a name and a kind (`remote`, `local`, `in-process`, `api-key`, `token`, `program`, `hook`, `stream`), so two things could share a name: lookups took both (`FindOf`), `auth login` took `--kind`, a fix printed it, setup asked twice, and a stream that didn't load invented a sign-in of kind `stream`. Adding something with secrets already refuses a sign-in's name, so a name names one sign-in: a backend's key, a plugin (an in-process one's declared secrets, a server's keys and OAuth) or an installation with secrets, each answering its own. A key signed in to elsewhere (Codex's) is a sign-in that says where, instead of a side table of messages. `auth login` has no `--kind`, and the frontends pass none.
@@ -1804,6 +1870,8 @@ A plugin existed three times: the app's `pluginapi.Plugin`s, the config's server
 ### Rejected
 - **Methods on `pluginapi.Plugin`**: public API for questions only the engine asks
 - **Widening the routine's servers with what its plugins use**: a second dependency mechanism beside the graph, and the problems spoke of the routine instead of the plugin that needs it
+
+Since replaced, for `InProcess.Uses`, by "a view's dependencies are one list of rows, and each thing answers for itself" (`pluginapi.Server(name)` rows, `InProcess.Dependencies`), and, for a config entry replacing a preset, by "one description per thing" (its permissions are added to the preset's).
 
 ## Decision: names say what a thing is, on the wire too
 The key `trigger` held where a run or a gap came from, though trigger is a hook's own concept; `trust.json` kept every installation under `routines`; generated types had names that said nothing outside their package (`Summary`, `Entry`, `Result`, `State`, `Report`, `Window`, `Info`, `RunStatusRoutine`). The keys are `origin` and `occurrenceId`, the trust records `installations`, migrated once (history, run status and trust); generated types are named for what they are, through the contract's component names (`RunRecord`, `RunSummary`, `AgentResult`, `SettingState`, `UsageReport`, `RunStatusEntry`, …), without renaming Go types that read well in their package. A core's output changed, so the serve protocol is 3, and a core or relay from before refuses another clearly.
@@ -1824,6 +1892,38 @@ The engine ran routines and hooks as one `engine.Hook`, but everything around it
 - **Streams' and apps' trust through the runnable's review** (`ReviewTrust(Installation)`): their outputs are their own views and they have no resume; they share the one printer of what runs (executable, checksum, arguments, secrets, events) instead
 - **Regenerating run status instead of migrating it**: the scheduler rewrites it from what's installed, but a hook's last run lives only in that file, and would be lost until it ran again
 
+Since replaced, for storage, naming and running now, by "one runnable, one store, one folder and one verb set": the hook store, its `hooks.` settings prefix, the `hooks` alias, `Hook.Noun`, `start` and `routines fire` are gone. The reason to keep `routines create` and `routines add` apart stands, with the split restated there. Since replaced, for the protocol, by "compatibility with earlier records lives in migrations" (it's 3), and, for `routines check`, by "one description per thing" (it returns routines' views).
+
+## Decision: one runnable, one store, one folder and one verb set
+Routines and hooks were one `engine.Hook` that everything around it split again by where it was stored: three stores (`programStore`, `llmStore`, `hookStore`) in three folders with three file names (`routines/<n>.prompt`, `programs/<n>/program.yaml`, `hooks/<n>/hook.yaml|hook.prompt`), data under `program-data/` and `hook-data/`, settings under `routines.` and `hooks.`, secrets under `program/` and `hook/`, a `kind` (llm or program) on views, records and filters, a parser with a `hook bool`, four settings tables, `IsProgram` for `routines update`, two verbs to run now (`run`/`start` on a schedule, `routines fire`/`fire --detach` on events) and a `hooks` alias. Every reader that needed a key, a folder, a secret or a noun asked the store and got a kind back, so "is it a hook" kept coming back. Now the umbrella word is routine: `engine.Routine` (`RoutineView` in the contract) is an action (a prompt or a program) with a trigger (a schedule, nothing, or a stream's events). Every routine is a folder, `routines/<name>/`, holding `routine.prompt` (a Dotprompt file) or `routine.yaml` (a program's keys) beside its executable; what sets it off is keys in that file (`schedule`, or `on` with `batch` and `rate`). Its data is `routine-data/<name>/`, its settings `routines.<name>.<field>`, its secrets `routine/<name>/<secret>`. The trigger and the action each say which settings they have (`settings.ScheduleFields`/`EventFields`, `PromptFields`, beside `EnabledFields` and `RunFields` that every routine has); the prompt parser takes every trigger key and the routine's own parse refuses what its trigger doesn't take (a schedule and `on`, `rate` or `batch` on a schedule, `parameters` on events). `kind` is gone: a view says what its action is called (`called`: prompt or program), for showing only. One verb runs now: `run <name> [--event <file>|--event-json <json>] [--detach] [--dry-run]`; the trigger refuses what doesn't apply (a schedule refuses an event; events need one, and say how to give it). A view's `run`/`dry-run` actions are `run <name> --detach` and its `fire`/`fire-dry-run` ones `run <name>` given `--event-json`. `routines update` goes through the routine store like `routines add`. One migration step moves what an earlier version left into this shape (folders, files, data, `hooks.` settings, `program/` and `hook/` secrets), keeping trust, enabled state, history, settings and template installs; the migrations before it read the former folders by their own former names.
+
+Each kind of installation is a small `Store` (load, add, remove, its template files and words) implemented beside it (`routineStore`, `streamStore`, `appStore`), replacing a struct of function fields filled by eight `init()`s and `Group`/`as[T]`/`findAs[T]`; the three stores are assembled once in `wiring.go`, as the ordered effects are, so `installations` names no store's type. Which commands a remote is served, which aren't MCP tools and what a tool adds after it ran are annotations on the commands (`served`, `notATool`, `annSignsIn`, `annPlainText`, `annAfterTool`, `annFileOut`), not tables keyed by command path; each output type qualifies itself for a remote (`Qualify`), instead of a type switch in the CLI.
+
+### Rejected
+- **Keeping three stores with a group and one finder over them** (as #128 left it): the model said one runnable and the storage said three kinds; every new reader asked which
+- **A folder per trigger or per action** (`routines/` and `hooks/`): the split is two by two, so either cut repeats the other in every reader
+- **`run` for a schedule and `fire` for events**: two verbs for "run it now", each refusing the other's case; the trigger answers whether an event applies
+- **Merging `routines create` and `routines add`** (still rejected): `create` writes a prompt on a schedule or by hand from its text, which Claude may do over MCP; `add` takes a routine's file from a path, a program or a routine on events, which only I do, in a terminal. The file could say which it is, but then one command would carry the exception that Claude may use it for one case only; two commands carry it in their names. `create` refuses a program and a routine on events by the file's own parse, and `update` from text replaces only a prompt that isn't on events
+- **The stores assembled by `init()`s in each file**: the order they run in and which fields each sets were the reader's to work out
+
+## Decision: nothing is trusted that I didn't trust
+A routine was trusted "at first use" while `trust.json` didn't exist (`firstUse` on the LLM store), and `InitTrust` wrote that file approving every LLM routine installed, on every real run, edit, resume and scheduler pass. That covered routines from before trust existed, but every version this repo has released (from 2.0.0) wrote `trust.json` on the scheduler's first pass, and the migration chain upgrades only from those versions, so no supported upgrade lacks it; what remained was a hazard: a deleted `trust.json`, or routines copied into a fresh data folder, made every LLM routine trusted without a review. Now a missing `trust.json` means nothing is trusted, and nothing writes it but trusting something.
+
+### Rejected
+- **A migration step trusting LLM routines that ran before**: no version it would run for lacks `trust.json`, and it would still trust what I may never have reviewed
+
+## Decision: compatibility with earlier records lives in migrations
+Run history read records "from before" in `history.ReadBrief` (an ID from the path, an occurrence from events or times, an outcome from a former `error`, an occurrence written with an offset), notifications read `acknowledge` as `run` and dropped the retired kind on every load, trust records kept their former `consents`/`permissions`/`holds` keys forever, and remote sync asked `routines list` for `kind: all`. Now migration steps complete history records (`id`, `occurrence`, `outcome`; `error` and `kind` dropped), turn a notification's `kind` into its one classification, `source` (system or run; `Source()` derived it before), and strip the former trust keys; reading takes what's there. A run's notification is validated where it comes in (a plugin's `notify_me`, a program's `$PA_NOTIFY`), not by kind when it's stored. The serve protocol is 3, for the whole release: a core or relay of an earlier one refuses another clearly.
+
+### Rejected
+- **Leaving the trust records' former keys, ignored**: they stayed in the file forever, and a test pinned reading them
+
+## Decision: `PA_*` stays as programs' environment
+Programs and streams are told about their run in `PA_TRIGGER`, `PA_FOR`, `PA_RUN_ID`, `PA_RESULT`, `PA_NOTIFY`, `PA_CURSOR` and `PA_STREAM` (`PA` was the product's first name, Process Automator), and a prompt gets `{{trigger}}`, though the JSON calls the same thing `origin`. They're the interface of executables and prompts people wrote, which no migration can rewrite in a program, so they keep their names.
+
+### Rejected
+- **Renaming them to the current names**: every program written against them would break silently, reading an empty variable
+
 ## Decision: a plugin declares one list of dependencies
 The engine reads what anything depends on as one list of rows, but `pluginapi.Plugin` declared two (`Permissions`, names, and `Apps`, each `{Name, Off, Tools}`), and a program's file was read into two again (`Program.Permissions`, `Program.Apps` of a third app type), so the plugin's rows, the routine's tool-conditional apps and a program's rows were each built by a loop per list. Now a plugin's `Dependencies` is one list of `pluginapi.Dependency`, made with `pluginapi.App(name)` (`.Off()` to hold it closed) or `pluginapi.Permission(name)`, either `.ForTools(…)`; a program's `needs`, `holds` and `permissions` keys are read into the same list at parse time, and a config server's `permissions` key into its plugin's; the engine turns any such list into rows in one loop (`declared`), filtered by tools for a routine. The file keys stay, so nothing written needs migrating; a compiled-in plugin changes its declaration.
 
@@ -1831,3 +1931,70 @@ The engine reads what anything depends on as one list of rows, but `pluginapi.Pl
 - **An interface per kind of dependency in `pluginapi`**: the engine would switch on the concrete type all the same, behind more API
 - **A permission with `.Off()`**: refused when the plugin is validated, as the walk refuses anything but an app off
 
+Since replaced, for the plugins a plugin uses, by "a view's dependencies are one list of rows, and each thing answers for itself": `InProcess.Uses` is gone; a plugin names one it uses with `pluginapi.Server(name)` in the same list, and an in-process plugin whose list depends on its settings gives it from `InProcess.Dependencies(host)`, added to `Dependencies` when the app loads.
+
+## Decision: a view's dependencies are one list of rows, and each thing answers for itself
+The engine read what anything depends on as one list of rows, but output split it again: a view's `DependenciesView` had `permissions`, `apps` and `signIns`, each with its own filter (a sign-in only while missing) and sort (only permissions), with no row for a stream or a plugin; the routine's stream came back as `stream`, its plugins as `servers`, the review's "trusts too" as `also` strings and as `trustedToo` on an app's or a stream's own view, beside `off` and `by`, which meant nothing in `apps list`. What depends on a thing was `neededBy` on an app (hiding what holds it) and a permission, `routines` on a stream, and setup rebuilt "used by" itself. Every reader, in Go and in each frontend, took the lists apart by category. Now a routine's, a stream's and a plugin's view has one list, `dependencies`, of `DependencyRow`: the thing's `name`, what it's `called` (app, permission, sign-in, stream, plugin), what declares it (`by`), whether it's needed `off`, whether trusting the dependent trusts it too (`trustedToo`), and the thing's own view in the one field of its kind (`app`, `permission`, `signIn`, `stream`, `plugin`). The list is every row the walk reaches, in the walk's order, none left out (a sign-in says whether it's `signedIn`). In a row, a view leaves out its `dependents`, and a stream's or a plugin's its own `dependencies`, which are rows of the same list. Every thing's view has `dependents` (`{name, off}`), from one index of every installation's walk, built once per listing.
+
+Each dependency answers what readers asked its type: the outcome a run that tries anyway ends with (a sign-in `needs-reauth`, an app `failed`; none for a permission, a stream or a plugin, which keep it from running), carried on its problem (`Problem.Outcome`); whether it's untrusted; its row's view; and its setup step (a sign-in's, an app's, and a permission's, `Allow <label>`, with its request command where the OS can be asked; a routine's problem about a thing with a step of its own isn't a second step). A permission's fix is that command, so doctor and the review say it without a pane lookup. Only an app is ever off: the declarations refuse anything else (`pluginapi` validation, and only `holds` holds), so the walk doesn't. The health reset records unmet things by name, not Go type (a migration rewrites the earlier record). The walk still asks whether a thing is a dependent (its rows are walked in turn) and whether it resolves itself (`Resolvable`).
+
+A plugin names a plugin it uses in the same list, `pluginapi.Server(name)`; one whose list depends on its settings gives it from `InProcess.Dependencies`, called with its host and added to its `Dependencies` when the app loads, so every reader sees one list. A config entry for a built-in server replaces its whole list with the entry's `permissions`. A program's and a stream's file embed one `programs.File` (its `Declared` keys `permissions`, `needs`, `holds` read into rows at parse time) and one field table; a stream refuses `holds`. A name is valid by one rule (`names.Valid`). A plugin's kind and endpoint are worked out once (`PluginViewOf`), and `plugins add|remove|check` embed its view. The contracts' generator keeps a root type in `$defs` when it contains itself (a stream's view in a row of a stream's view). The views' types, the rows, actions and the setup step are one leaf concept (`views.go`): the vocabulary a dependency answers in, which the walk, setup and every thing share; each `View` stays beside its thing.
+
+### Rejected
+- **A `Displayable` interface returning `any`** (still rejected): the contracts are generated from the concrete types; a row with one optional field per kind is the same union, typed
+- **Views grouped by type** (the earlier choice): each category had its own filter and sort, streams and plugins had no row, and every reader rebuilt the list from the parts
+- **A thing's own dependencies nested in its row**: the walk already lists them, by it, and plugins using each other would recurse
+- **The dependents index kept on the app once built**: an app that outlives a change to what's installed (the scheduler's between passes, a test's) read it stale; listings build it once instead
+- **One `Stream` type holding its parsed file**: a dependency is a comparable key of the walk and of the dependents index, and a routine names a stream that may not load; the stream stays a name, its installation a separate value, as an app's is
+- **The config entry's permissions added to a preset's**: replacing the preset's server and keeping its apps would join two servers' needs; the entry replaces the list as it replaces the server
+
+Since replaced, for a config entry that overrides a built-in server, by "one description per thing": the entry's permissions are added to the preset's list, so the preset's apps stay.
+
+## Decision: one description per thing
+A routine was described twice, its view and its run-status entry, the view copying the entry's last run, health, summary, running, gaps and catch-up, a remote's view copying them again from its status, and each phrasing "what's wrong" its own way: the view joined its problems without its trust, the entry joined them with its trust and split its stream's off into a second string, which run status joined back ("its stream " + …). Now the run-status entry (`runstatus.Routine`) is the routine's standing, made by its trigger from its readiness, and the view embeds it: the same `problems`, each a value (`text`, `fix`, `untrusted` for its own trust, `stream` for one about the stream it listens to, which run status gives one reason per stream), merged with what run status keeps (last run, gaps, catch-up, the health reset) by one function (`Routine.After`), which the scheduler's sync uses too. A remote's row takes its entry from the remote's status in one assignment.
+
+The same goes for the other things described more than once:
+- A run is one head (`runstatus.Run`: ID, routine, origin, occurrence, session, backend, folder, times, outcome, reason) that a history record, a listing's row and run status's last run embed; a listing's row adds what it counts.
+- A sign-in is its view (`SignInView`: signed in, the problem that keeps that from being told, the plugin an account is of, its fix, what needs it), which `auth status` lists; whether it's signed in has one rule (`signin.Set.State`), which its unmet problem reads too; a plugin's sign-in is built by the sign-ins (`signin.OfPlugins`), not a switch in the engine.
+- A plugin's account says which plugin it's an account of on its own entry (`plugins.Plugin.AccountOf`), not a side map.
+- A tool is one shape (`mcp.Tool`, made from an MCP tool by `mcp.ToolOf`): `mcp tools` lists it, a plugin's trial keeps it, a routine's checked allowlist carries it with its server; `readOnly` is absent when the tool declares no annotation, and `Reads()` says whether it runs in a dry run.
+- "What's wrong" is one value (`runstatus.Problem`): a doctor finding embeds it with its area and subject; a remote's findings are findings, its own doctor's decoded as they are; `routines check` returns routines' views, whose problems are those of run status (one that's only its own trust doesn't fail the check).
+- A remote is one view (`runstatus.Remote`: how it's reached, its version, state, since, problem, and what its status says), for `remotes list`, `remotes check` and run status's remotes alike, and it says what's wrong with it and the fix (`Remote.Down`), which run status's reason and doctor read; the CLI qualifies a remote's rows from its cache (`RemoteCache`) as it is.
+- Turning a routine on is one value its trigger makes (`TurnOn`): the setup step, whether turning on resumes it, what resuming does and what's said after; the trust review holds it.
+- A config entry for a built-in server replaces the preset's server and adds its `permissions` to the preset's dependencies, so the preset's apps stay (an entry that drops the preset's apps would silently stop opening them).
+
+### Rejected
+- **The view built from run status alone**: run status is the scheduler's last pass; a view built after a change (resumed, trusted) must say so at once, so the view makes the standing fresh and takes only what run status keeps
+- **A routine's own trust left out of its problems**: the entry and the view would again disagree on what's wrong; it's there, marked, so a check can tell it apart without a second field
+- **The stream's problems kept on a stream's own entry in run status**: every routine on the stream reads its stream's problem to know its own health; one value per problem, saying the stream it's about, is grouped once into the stream's reason
+
+## Decision: one trust review, over any installation
+Whether an installation is trusted was phrased in five places with three formats (a routine's, a stream's, an app's scripts'), a stream's view switched on the review itself and kept a load error in `untrusted`, an app's and a stream's "isn't installed, doesn't load, isn't trusted" were two copies, and `apps trust`, `streams trust` and `routines trust` were three flows, the routine's loading trust three times. Now `Review` (loaded once, its approval once) says why it isn't trusted in one phrasing (`not trusted yet`, `changed since you trusted it (…)`); said of the thing itself it adds the command, said as a dependency it's "isn't trusted (…)". Whether a thing is installed or loads is its store's answer (`App.loaded`, with the store's install fix: a shipped template, else `add --from`). A stream's view has `problem` and `fix` for those, as an app's has; an app's view always shows its scripts' checksums and changes. `ReviewTrust` takes any installation: it reviews it and what it depends on that isn't trusted, reading trust once, and holds the turn-on value; one CLI flow (`trustFlow`) asks and trusts for all three commands, each giving its own view and description. Readiness is problems only: a broken config is its one problem, and its own trust is kept apart (`self`) from its other problems so setup and checks can leave it to turning on.
+
+### Rejected
+- **A trust view per kind** (an app's review view with checksums): the view of the thing already has what the review shows
+
+## Decision: a template brings templates, in one list
+A template's dependencies were two fields (`stream`, `apps`) with two side maps in the engine (`withStream`, `comesWithHook`) and two outputs (`withStream`, `withApps`). Now a template says what it brings as kind and name when its store reads it, resolved against the catalogue into one `with` list of template IDs; `templates list` gives each brought template's own row in `with`. What differs between a brought stream and a brought app is the brought template's store's answer (`Form.Required`): a required one (a stream) is one choice with what brings it, not listed on its own, its parameters merged while it isn't installed, a missing or ambiguous template an error, and it gates the platforms; an optional one (an app) is listed on its own too and brought only where it runs. The template file keys don't change.
+
+### Rejected
+- **Template IDs in the template's own files**: the routine's file already names its stream, and a program's its apps
+
+## Decision: a stream stays two types
+Retried with the dependency keyed by name and the parsed file behind a pointer: the walk and the dependents index key on the dependency, a pointer differs per load, and a routine names a stream that may not load. The reason under "a view's dependencies are one list of rows" holds.
+
+
+## Decision: the core gives its words and targets
+Each frontend re-decided what the core already knew: where a status reason leads (a precedence switch over `failed`, `acknowledge`, `setup`, `gaps`, `stream`, `routine`, in three orders), a permission's state words and whether it blocks (copied line for line into the tray and Swift), a trigger's, a stream's and a gap's words, the actions' labels and whether turning on needs a review first, an outcome's colour (three tables that disagreed), setup's groups and the commands a step runs (shell lines parsed back). Now the core says them and frontends map them one to one:
+- Where something leads is a `Target` (`action`: open-url, show-run, show-stream, show-updates, show-setup, show-notifications, show-remotes, show-app; with what it's about), worked out by one function (`Target.Aimed`) when a notification is made or a reason assessed; a notification stores it (`update`/`setup`/`gaps` flags gone, a migration rewrites the earlier ones), a click returns it, a reason carries it with its `health`.
+- An outcome says its health and its words (`Outcome.Health`, `Said`, `Started`); records and run status's last run carry `health`, so a frontend maps health to a colour and nothing else. Doctor's last-run finding, run status's reason and the pipeline ask it.
+- A permission's view carries `blocks`, `shown` and `stateText` (`permissions.Status` answers them); a request carries `instructions`; a view with dependencies carries `wontRun`.
+- Views carry their words: a routine's `when`, `eachRunText`, `rateText`; a gap count's `gapsText` (with the cap); a catch-up's `text`; a program's `writesText`; a stream's `modeText`, `state`, `summary`, `health` and its hint as a sentence; an app's `runningText`; update progress's `text`; a usage report's `title`, its windows' `label` and `text`, and its `notes`.
+- An action carries its `label`, a `confirm` (delete), and `review` when taking it trusts something unseen (turn-on of an untrusted routine or stream: "Trust and Turn On…"); `stop` is offered only while a run goes, waits or catches up; a prompt has `memories`, a stream `edit`.
+- Setup's steps carry `actions` (argv, labelled) beside the agent's shell lines, and a `group`; the output lists the groups with their progress. The interactive setup runs the actions.
+- A backend gives its usage meter (plan, budget or none, `usage.Meter`), so `App.Usage` doesn't dispatch, and a budget counts the runs of the backend in use, by its name.
+- Capitalising and "a, b and c" are one helper each (`internal/words`).
+
+### Rejected
+- **Words in the frontends, enums in the core**: three copies that drift, as the outcome colours did
+- **Setup's commands as argv only**: an agent setting up with me needs the placeholders and the notes; the shell lines stay for it, the actions for what runs without asking me anything

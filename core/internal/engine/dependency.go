@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"os"
 	"slices"
@@ -14,6 +15,11 @@ import (
 type Dependency interface {
 	Name() string
 	Unmet(a *App, off bool) *problem.Problem
+	outcome() runstatus.Outcome
+	untrusted(a *App) string
+	called() string
+	describe(a *App, r *DependencyRow)
+	setupStep(a *App, users []DependentRow) (SetupStep, bool)
 }
 
 type Resolvable interface {
@@ -74,33 +80,18 @@ func (ds Dependencies) walk(a *App) []node {
 
 func (ds Dependencies) Unmet(a *App) []problem.Problem { return unmetIn(a, ds.walk(a)) }
 
-type tryable interface{ outcome() runstatus.Outcome }
-
-type trustable interface {
-	untrusted(a *App) (why string, err error)
-}
-
-func blocking(p problem.Problem) bool {
-	_, tries := p.About.(tryable)
-	return !tries
-}
+func blocking(p problem.Problem) bool { return p.Outcome == "" }
 
 func outcomeOf(p problem.Problem) runstatus.Outcome {
-	if t, ok := p.About.(tryable); ok {
-		return t.outcome()
-	}
-	return runstatus.OutcomeFailed
+	return cmp.Or(p.Outcome, runstatus.OutcomeFailed)
 }
 
 func (n node) unmet(a *App, by []problem.Named) *problem.Problem {
 	p := n.Unmet(a, n.Off)
-	if _, resolves := n.Dependency.(Resolvable); n.Off && !resolves {
-		p = &problem.Problem{What: "needs " + n.Name() + " turned off, which isn't supported"}
-	}
 	if p == nil {
 		return nil
 	}
-	p.About, p.By = n.Dependency, by
+	p.About, p.By, p.Outcome = n.Dependency, by, n.outcome()
 	return p
 }
 
@@ -117,11 +108,10 @@ func unmetIn(a *App, ns []node) []problem.Problem {
 func untrustedIn(a *App, ns []node) []problem.Problem {
 	var out []problem.Problem
 	for _, n := range ns {
-		t, ok := n.Dependency.(trustable)
-		if !ok || slices.ContainsFunc(out, func(o problem.Problem) bool { return o.About == n.Dependency }) {
+		if slices.ContainsFunc(out, func(o problem.Problem) bool { return o.About == n.Dependency }) {
 			continue
 		}
-		if why, err := t.untrusted(a); err == nil && why != "" {
+		if n.untrusted(a) != "" {
 			if p := n.unmet(a, n.by); p != nil {
 				out = append(out, *p)
 			}

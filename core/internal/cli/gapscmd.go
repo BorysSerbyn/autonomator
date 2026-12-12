@@ -29,8 +29,8 @@ func newDismissCmd() *cobra.Command {
 	var all bool
 	cmd := &cobra.Command{
 		Use:   "dismiss <routine> [<occurrence>]",
-		Short: "Count a gap of a routine or hook whose runs stand alone as done, as a success would, without running it (one, by its occurrence, or --all)",
-		Long: "A gap is an occurrence (a time it was due, or a hook's event) within its catch-up window that no run succeeded at, whatever the reason. Dismissing it " +
+		Short: "Count a gap of a routine whose runs stand alone as done, as a success would, without running it (one, by its occurrence, or --all)",
+		Long: "A gap is an occurrence (a time it was due, or its event, on events) within its catch-up window that no run succeeded at, whatever the reason. Dismissing it " +
 			"closes it for good, as a success would. The occurrence is as `show` lists it.",
 		Args: cobra.RangeArgs(1, 2),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
@@ -66,7 +66,7 @@ func newDismissCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&all, "all", false, "dismiss every gap")
 	jsonFlag(cmd.Flags(), Dismissed{})
-	return forwarded(cmd)
+	return served(forwarded(cmd), false)
 }
 
 type CatchUpOutput struct {
@@ -85,21 +85,21 @@ func (v *CatchUpOutput) qualify(o origin) {
 }
 
 func newCatchUpCmd() *cobra.Command {
-	return catchUpCmd(false, &cobra.Command{
+	return served(catchUpCmd(false, &cobra.Command{
 		Use:   "catch-up <routine>",
-		Short: "Run the oldest 20 gaps of a routine or hook whose runs stand alone, in the background, one at a time",
-		Long: "Runs each gap as it would have run at its occurrence (as of its time, or a hook's with the event it " +
+		Short: "Run the oldest 20 gaps of a routine whose runs stand alone, in the background, one at a time",
+		Long: "Runs each gap as it would have run at its occurrence (as of its time, or with the event it " +
 			"missed, as it was), oldest first, one after another, detached " +
 			"so it keeps going whatever started it. Every gap taken is tried: one that fails stays a gap. " +
 			"Its runs never count as its last run, so a failed one doesn't turn it red. Run status shows it " +
 			"(catchingUp), `stop` ends it (the gaps not yet run stay gaps), and one notification says how it went. " +
 			"With more than 20 gaps, catching up again takes the next ones. It's refused while it isn't trusted " +
 			"or ready, and while a catch-up of it runs; over the usage limit it warns and runs anyway.",
-	})
+	}), false)
 }
 
 func newBackfillCmd() *cobra.Command {
-	return catchUpCmd(true, &cobra.Command{
+	return served(catchUpCmd(true, &cobra.Command{
 		Use:   "backfill <routine>",
 		Short: "Make occurrences of a routine whose runs stand alone at past times (before it existed, or outside its schedule) and catch them up",
 		Long: "Makes occurrences: its schedule's from --from to --to (one day without --to), and each --at " +
@@ -109,7 +109,7 @@ func newBackfillCmd() *cobra.Command {
 			"workday is backfilled with the day after the one to cover: for a Friday, the following Monday.",
 		Example: "  " + product.Command + " routines backfill timesheet --from 2026-11-16 --to 2026-11-20\n" +
 			"  " + product.Command + " routines backfill timesheet --at 2026-11-21T09:00   # a Saturday, off its schedule",
-	})
+	}), false)
 }
 
 func catchUpCmd(backfill bool, cmd *cobra.Command) *cobra.Command {
@@ -165,7 +165,7 @@ func catchUpCmd(backfill bool, cmd *cobra.Command) *cobra.Command {
 				return out, err
 			}
 			out.Warning, out.Log = a.UsageWarning(cmd.Context(), x, now), a.Layout.StartLog()
-			return out, startDetached(a, []string{engine.Routines.Name, "catch-up", x.Name(), "--here"})
+			return out, startDetached(a, []string{engine.Routines.Name(), "catch-up", x.Name(), "--here"})
 		})
 		if err != nil {
 			return err
@@ -209,7 +209,7 @@ func catchUpText(out CatchUpOutput) string {
 	return strings.TrimSuffix(b.String(), "\n")
 }
 
-func gapList(cmd *cobra.Command, a *engine.App, x *engine.Hook) []runstatus.Gap {
+func gapList(cmd *cobra.Command, a *engine.App, x *engine.Routine) []runstatus.Gap {
 	gaps, err := a.Gaps(x, time.Now())
 	if err != nil {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s: gaps: %v\n", x.Name(), err)

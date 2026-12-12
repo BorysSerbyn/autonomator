@@ -85,7 +85,7 @@ func (a *App) FromRemote(r string, list []notifications.ListedNotification) []no
 }
 
 func (a *App) shownHere(r string) func(notifications.Notification) notifications.Notification {
-	c, _ := a.remoteCache(r)
+	c := a.RemoteCache(r)
 	var session time.Time
 	if c.Hello != nil {
 		session = c.Hello.StartedAt
@@ -104,7 +104,7 @@ func (a *App) shownHere(r string) func(notifications.Notification) notifications
 }
 
 func Qualified(r string, n notifications.Notification) notifications.Notification {
-	n.ID, n.Routine, n.Run, n.Stream = remote.Join(r, n.ID), remote.Join(r, n.Routine), remote.Join(r, n.Run), remote.Join(r, n.Stream)
+	n.Qualify(func(s *string) { *s = remote.Join(r, *s) })
 	return n
 }
 

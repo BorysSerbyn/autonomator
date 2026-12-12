@@ -27,7 +27,7 @@
         },
         "name": {
           "type": "string",
-          "description": "Name is the routine's or hook's."
+          "description": "Name is the routine's."
         },
         "runs": {
           "items": {
@@ -52,7 +52,7 @@
         "runs",
         "files"
       ],
-      "description": "LogsOutput is `routines logs --json` and `hooks logs --json`: the zip of a routine's or hook's recent logs, and what's in it, to show before it's shared."
+      "description": "LogsOutput is `routines logs --json`: the zip of a routine's recent logs, and what's in it, to show before it's shared."
     }
   },
   "properties": {
@@ -89,5 +89,5 @@
     "opened"
   ],
   "title": "autono routines report --json",
-  "description": "ReportOutput is `routines report --json` and `hooks report --json`: the bug report's new-issue page, filled in, and the logs to attach to it."
+  "description": "ReportOutput is `routines report --json`: the bug report's new-issue page, filled in, and the logs to attach to it."
 }

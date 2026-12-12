@@ -3,7 +3,6 @@ package engine
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -43,7 +42,7 @@ func recordUnmet(a *App) ([]string, error) {
 		unmet[x.Name()] = []string{}
 		for _, n := range x.Dependencies(a).walk(a) {
 			if len(n.open) > 0 && n.Unmet(a, n.Off) != nil {
-				unmet[x.Name()] = append(unmet[x.Name()], fmt.Sprintf("%T %s off=%t", n.Dependency, n.Name(), n.Off))
+				unmet[x.Name()] = append(unmet[x.Name()], unmetKey(n.Name(), n.Off))
 			}
 		}
 	}
@@ -59,6 +58,13 @@ func recordUnmet(a *App) ([]string, error) {
 	}
 	slices.Sort(changed)
 	return changed, atomicfile.WriteJSON(a.Layout.Unmet(), unmet)
+}
+
+func unmetKey(name string, off bool) string {
+	if off {
+		return name + " off"
+	}
+	return name
 }
 
 func servePermissionRequests(ctx context.Context, a *App, pl *pipeline, reload func() (*App, error), f *follower) {

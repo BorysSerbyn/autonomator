@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"sync"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -17,7 +18,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/memory"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
+	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
@@ -47,6 +48,11 @@ func Load(path string, list []pluginapi.Plugin, secrets secrets.Store) (*App, er
 		return nil, err
 	}
 	a := &App{Config: cfg, Layout: files, Plugins: set, builtin: list}
+	for i, p := range set.List {
+		if p.InProcess != nil && p.InProcess.Dependencies != nil {
+			set.List[i].Dependencies = slices.Concat(p.Dependencies, p.InProcess.Dependencies(a.host(p.Plugin, plugins.Run{})))
+		}
+	}
 	for _, f := range onLoad {
 		f(a)
 	}
@@ -69,7 +75,7 @@ type host struct {
 	run     plugins.Run
 }
 
-func (a *App) Connect(r routines.Routine, folder, id string) llm.Connect {
+func (a *App) Connect(r prompts.Prompt, folder, id string) llm.Connect {
 	run := plugins.Run{Run: pluginapi.Run{Routine: r.Name, ID: id, Folder: folder}, Plugins: r.Plugins}
 	return func(ctx context.Context, server string) (*mcp.Session, error) {
 		return a.Plugins.ConnectFor(ctx, server, run)

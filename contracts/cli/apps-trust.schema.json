@@ -2,6 +2,23 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "apps-trust.schema.json",
   "$defs": {
+    "DependentRow": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "off": {
+          "type": "boolean",
+          "description": "Off is true when it holds this closed while it runs, rather than needing\nit running."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "description": "DependentRow is one routine or stream that depends on a thing, and whether it holds it off."
+    },
     "ExternalAppScript": {
       "properties": {
         "path": {
@@ -9,7 +26,7 @@
         },
         "checksum": {
           "type": "string",
-          "description": "Checksum is its SHA-256 (trust is keyed to it), in a trust review."
+          "description": "Checksum is its SHA-256 (trust is keyed to it)."
         }
       },
       "additionalProperties": false,
@@ -49,6 +66,10 @@
       "type": "boolean",
       "description": "Running is what its running script says; false while it isn't trusted, as its scripts run only once it is, and while RunningError says it gave no answer."
     },
+    "runningText": {
+      "type": "string",
+      "description": "RunningText says whether it's running, in words (\"Running\", \"Not running\",\n\"Unknown until trusted\", \"Unknown: \u003cwhy\u003e\")."
+    },
     "runningError": {
       "type": "string",
       "description": "RunningError is why its running script gave no answer: it didn't finish in time, couldn't start, or exited with neither 0 (running) nor 1 (not running)."
@@ -64,7 +85,7 @@
         "type": "string"
       },
       "type": "array",
-      "description": "Changes since it was last trusted, in a trust review."
+      "description": "Changes since it was last trusted."
     },
     "problem": {
       "type": "string",
@@ -74,34 +95,19 @@
       "type": "string",
       "description": "Fix is the command that fixes Problem, when there is one."
     },
-    "off": {
-      "type": "boolean",
-      "description": "Off is true, in what depends on it, when it's held closed while that\nruns rather than needed running."
-    },
-    "by": {
+    "dependents": {
       "items": {
-        "type": "string"
+        "$ref": "#/$defs/DependentRow"
       },
       "type": "array",
-      "description": "By is what declares it for what depends on it, each named as a sentence\nwould name it (\"its plugin imcp\", \"its stream mail-watch\", \"its program\")."
-    },
-    "trustedToo": {
-      "type": "boolean",
-      "description": "TrustedToo is true, in a trust review, when trusting what depends on\nit trusts it too: its scripts are then shown by checksum."
-    },
-    "neededBy": {
-      "items": {
-        "type": "string"
-      },
-      "type": "array",
-      "description": "NeededBy are the routines, hooks and streams that need it running, in apps list and show; it can't be deleted while one does."
+      "description": "Dependents are the routines and streams that need it running, or hold\nit closed (off); it can't be deleted while one does."
     },
     "heldBy": {
       "items": {
         "type": "string"
       },
       "type": "array",
-      "description": "HeldBy are the runs holding it closed now, by routine or hook: it isn't opened until they're done."
+      "description": "HeldBy are the runs holding it closed now, by routine: it isn't opened until they're done."
     },
     "reopenFailed": {
       "type": "string",
@@ -117,6 +123,7 @@
   "required": [
     "name",
     "running",
+    "runningText",
     "trusted"
   ],
   "title": "autono apps trust --json",

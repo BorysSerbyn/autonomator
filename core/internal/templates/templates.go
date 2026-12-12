@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -14,34 +13,44 @@ import (
 
 	"github.com/firebase/genkit/go/genkit"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 )
 
 type Template struct {
-	ID                          string           `json:"id" desc:"ID is its tag path and name, e.g. \"projects/acme/standup\"."`
-	Name                        string           `json:"name"`
-	Kind                        string           `json:"kind" jsonschema:"enum=routine,enum=program,enum=hook,enum=stream,enum=app" desc:"Kind is what installing it adds: a routine (an LLM routine), a\nprogram, a hook, a stream or an app."`
-	Tags                        []string         `json:"tags"`
-	Project                     string           `json:"project,omitempty" desc:"Project is the project it's for (its folder under projects/, e.g.\n\"acme\"); empty for every project or none."`
-	Description                 string           `json:"description,omitempty"`
-	Platforms                   []string         `json:"platforms,omitempty"`
-	Backends                    []string         `json:"backends,omitempty" desc:"Backends it works with (llm.backend values); none: any."`
-	Params                      []routines.Param `json:"params,omitempty"`
-	Build                       *Build           `json:"build,omitempty" desc:"Build is how its executable is built when it's installed (a program's,\na hook's or a stream's that ships as source)."`
-	Stream                      string           `json:"stream,omitempty" desc:"Stream is a hook's: the stream it listens to, installed with it (from\nits template) when it isn't there."`
-	Apps                        []string         `json:"apps,omitempty" desc:"Apps are the apps it needs running or holds closed (a program's, a\nhook's or a stream's): their app templates are installed with it while\nthose apps aren't installed."`
-	Version                     string           `json:"version,omitempty" desc:"Version is its version (autonomator.version, or template.yaml's\nversion), for me to read, and Changes what changed in it. Hash is its\ncontent's (Hash): what tells whether it changed since it was installed."`
-	Changes                     string           `json:"changes,omitempty"`
-	Hash                        string           `json:"hash"`
-	Path                        string           `json:"-"`
-	Routine                     routines.Routine `json:"-"`
-	Dir, Root, DescFile, Source string           `json:"-"`
-	Form                        Form             `json:"-"`
-	Model                       bool             `json:"-"`
-	Executables                 []string         `json:"-"`
-	On                          string           `json:"-"`
-	Events                      []string         `json:"-"`
+	ID                          string          `json:"id" desc:"ID is its tag path and name, e.g. \"projects/acme/standup\"."`
+	Name                        string          `json:"name"`
+	Kind                        string          `json:"kind" jsonschema:"enum=routine,enum=stream,enum=app" desc:"Kind is what installing it adds: a routine, a stream or an app."`
+	Tags                        []string        `json:"tags"`
+	Project                     string          `json:"project,omitempty" desc:"Project is the project it's for (its folder under projects/, e.g.\n\"acme\"); empty for every project or none."`
+	Description                 string          `json:"description,omitempty"`
+	Platforms                   []string        `json:"platforms,omitempty"`
+	Backends                    []string        `json:"backends,omitempty" desc:"Backends it works with (llm.backend values); none: any."`
+	Params                      []prompts.Param `json:"params,omitempty"`
+	Build                       *Build          `json:"build,omitempty" desc:"Build is how its executable is built when it's installed (a program's\nor a stream's that ships as source)."`
+	With                        []string        `json:"with,omitempty" desc:"With are the templates it brings, by ID: what it depends on that a\ntemplate is (the stream a routine on events listens to, the apps a\nprogram or stream needs), installed with it while they aren't\ninstalled. Whether one is required (one choice with it) or installed\nonly where it runs is the brought template's own answer."`
+	Version                     string          `json:"version,omitempty" desc:"Version is its version (autonomator.version, or template.yaml's\nversion), for me to read, and Changes what changed in it. Hash is its\ncontent's (Hash): what tells whether it changed since it was installed."`
+	Changes                     string          `json:"changes,omitempty"`
+	Hash                        string          `json:"hash"`
+	Path                        string          `json:"-"`
+	Prompt                      prompts.Prompt  `json:"-"`
+	Dir, Root, DescFile, Source string          `json:"-"`
+	Form                        Form            `json:"-"`
+	Model                       bool            `json:"-"`
+	Executables                 []string        `json:"-"`
+	On                          string          `json:"-"`
+	Events                      []string        `json:"-"`
+	brings                      []brought
+}
+
+type brought struct{ kind, name string }
+
+func (t *Template) Brings(kind string, names ...string) {
+	for _, n := range names {
+		t.brings = append(t.brings, brought{kind, n})
+	}
 }
 
 const ProjectsTag = "projects"
@@ -65,13 +74,13 @@ func Projects(list []Template) []string {
 }
 
 func (t Template) RunsHere() bool {
-	return len(t.Platforms) == 0 || slices.Contains(t.Platforms, routines.Platform())
+	return len(t.Platforms) == 0 || slices.Contains(t.Platforms, prompts.Platform())
 }
 
 func (t Template) Folder() bool { return t.Dir != "" }
 
 func (t Template) Supports(backend string) bool {
-	return !t.Model || t.Routine.Supports(backend)
+	return !t.Model || backend != llm.NoBackend && (len(t.Backends) == 0 || slices.Contains(t.Backends, backend))
 }
 
 func List(dir string, routine Form, forms ...Form) ([]Template, error) {
@@ -88,27 +97,33 @@ func List(dir string, routine Form, forms ...Form) ([]Template, error) {
 		out = append(out, t)
 	}
 	for _, folder := range folders {
-		set, err := routines.Load(folder)
+		set, err := prompts.Load(folder)
 		if err != nil {
 			return nil, err
 		}
-		if len(set.Errors) > 0 {
-			return nil, fmt.Errorf("template %w", set.Errors[0])
+		if err := checked(set); err != nil {
+			return nil, fmt.Errorf("template %w", err)
 		}
 		rel, _ := filepath.Rel(dir, folder)
 		var tags []string
 		if rel != "." {
 			tags = strings.Split(filepath.ToSlash(rel), "/")
 		}
-		for _, r := range set.Routines {
+		for _, r := range set.Prompts {
 			out = append(out, Template{
 				ID: strings.Join(append(slices.Clone(tags), r.Name), "/"), Name: r.Name, Kind: routine.Noun(), Form: routine, Model: true, Tags: tags, Project: projectOf(tags),
-				Description: r.Description, Platforms: r.Platforms, Backends: r.Backends, Params: r.Params, Path: r.Path, Routine: r,
+				Description: r.Description, Platforms: r.Platforms, Backends: r.Backends, Params: r.Params, Path: r.Path, Prompt: r,
 				Version: r.Version, Changes: r.Changes, Hash: TextHash(r.Source),
 			})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	for i := range out {
+		with, _ := out[i].Brought(out, forms, nil)
+		for _, w := range with {
+			out[i].With = append(out[i].With, w.ID)
+		}
+	}
 	return out, nil
 }
 
@@ -121,7 +136,7 @@ func scan(dir string) (routineFolders, templateFolders []string, err error) {
 			templateFolders = append(templateFolders, path)
 			return filepath.SkipDir
 		}
-		if !d.IsDir() && strings.HasSuffix(path, routines.Ext) && !slices.Contains(routineFolders, filepath.Dir(path)) {
+		if !d.IsDir() && strings.HasSuffix(path, prompts.Ext) && !slices.Contains(routineFolders, filepath.Dir(path)) {
 			routineFolders = append(routineFolders, filepath.Dir(path))
 		}
 		return nil
@@ -150,20 +165,20 @@ func Check(dir string, forms []Form) error {
 		loaded = append(loaded, t)
 	}
 	for _, t := range loaded {
-		if err := checkFolder(t, loaded); err != nil {
+		if err := checkFolder(t, loaded, forms); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", t.Dir, err))
 		}
 	}
 	now := time.Date(2026, 11, 17, 9, 15, 0, 0, time.Local)
 	for _, folder := range folders {
-		set, err := routines.Load(folder)
+		set, err := prompts.Load(folder)
 		if err != nil {
 			return err
 		}
-		for _, e := range set.Errors {
-			errs = append(errs, e)
+		if err := checked(set); err != nil {
+			errs = append(errs, err)
 		}
-		for _, r := range set.Routines {
+		for _, r := range set.Prompts {
 			if err := checkOne(set, r, now); err != nil {
 				errs = append(errs, fmt.Errorf("%s: %w", r.Path, err))
 			}
@@ -172,8 +187,8 @@ func Check(dir string, forms []Form) error {
 	return errors.Join(errs...)
 }
 
-func checkOne(set *routines.Set, r routines.Routine, now time.Time) error {
-	if err := routines.RequireOutcome(r); err != nil {
+func checkOne(set *prompts.Set, r prompts.Prompt, now time.Time) error {
+	if err := prompts.RequireOutcome(r); err != nil {
 		return err
 	}
 	if !strings.Contains(r.Source, "{{> memories}}") {
@@ -188,7 +203,7 @@ func checkOne(set *routines.Set, r routines.Routine, now time.Time) error {
 	if err != nil {
 		return fmt.Errorf("load: %w", err)
 	}
-	req, err := p.Render(context.Background(), routines.Inputs(occurrence.At("", occurrence.OnEvent, now)))
+	req, err := p.Render(context.Background(), prompts.Inputs(occurrence.At("", occurrence.OnEvent, now)))
 	if err != nil {
 		return fmt.Errorf("render: %w", err)
 	}
@@ -230,26 +245,15 @@ func Find(dir, id string, routine Form, forms ...Form) (Template, error) {
 	return Template{}, fmt.Errorf("no template %q (have: %s)", id, strings.Join(ids, ", "))
 }
 
-func Copy(t Template, routinesDir, name string) (string, error) {
-	src, err := os.ReadFile(t.Path)
-	if err != nil {
-		return "", err
+func checked(set *prompts.Set) error {
+	var errs []error
+	for _, e := range set.Errors {
+		errs = append(errs, e)
 	}
-	if err := os.MkdirAll(routinesDir, 0o700); err != nil {
-		return "", err
+	for _, p := range set.Prompts {
+		if _, err := routines.Parse(p.Name, p.Path, p.Source); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", p.Path, err))
+		}
 	}
-	dst := filepath.Join(routinesDir, name+routines.Ext)
-	f, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if errors.Is(err, fs.ErrExist) {
-		return "", fmt.Errorf("a routine named %q already exists (%s); install under another name with --as", name, dst)
-	}
-	if err != nil {
-		return "", err
-	}
-	if _, err := f.Write(src); err != nil {
-		_ = f.Close()
-		_ = os.Remove(dst)
-		return "", err
-	}
-	return dst, f.Close()
+	return errors.Join(errs...)
 }

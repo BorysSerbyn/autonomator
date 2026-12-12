@@ -1,15 +1,15 @@
 {
-  "runs": [
-    {
-      "id": "open-meet/2026-11-21T093000",
-      "routine": "open-meet",
-      "kind": "program",
-      "origin": "event",
-      "startedAt": "2026-11-21T09:30:00Z",
-      "finishedAt": "2026-11-21T09:30:01Z",
-      "outcome": "success",
-      "reason": "Opened Meet"
-    }
-  ],
-  "more": false
+ "runs": [
+  {
+   "id": "open-meet/2026-11-21T093000",
+   "routine": "open-meet",
+   "origin": "event",
+   "startedAt": "2026-11-21T09:30:00Z",
+   "finishedAt": "2026-11-21T09:30:01Z",
+   "outcome": "success",
+   "reason": "Opened Meet",
+   "health": "ok"
+  }
+ ],
+ "more": false
 }

@@ -16,9 +16,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -46,15 +46,14 @@ func readZip(t *testing.T, path string) map[string]string {
 func saveRun(t *testing.T, a *engine.App, name string, started time.Time, outcome runstatus.Outcome, reason string) string {
 	t.Helper()
 	done := started.Add(30 * time.Second)
-	if err := history.Save(a.Layout.History(), history.Entry{Routine: name, Origin: occurrence.Manual, StartedAt: started,
-		FinishedAt: &done, Outcome: outcome, Reason: reason}); err != nil {
+	if err := history.Save(a.Layout.History(), history.Entry{Run: runstatus.Run{Routine: name, Origin: occurrence.Manual, StartedAt: started, FinishedAt: &done, Outcome: outcome, Reason: reason}}); err != nil {
 		t.Fatal(err)
 	}
 	return history.RunID(name, started)
 }
 
 func TestRoutineLogs(t *testing.T) {
-	a, _ := enginetest.Fixture(t, map[string]string{"standup": "queue", "other": "queue"}, nil)
+	a := enginetest.Fixture(t, map[string]string{"standup": "queue", "other": "queue"}, nil)
 	cfg := a.Layout.Config()
 	home, _ := os.UserHomeDir()
 	now := time.Now().Truncate(time.Second)
@@ -74,8 +73,8 @@ func TestRoutineLogs(t *testing.T) {
 	for _, f := range res.Files {
 		all += files[f.Name]
 	}
-	if len(files) != len(res.Files) || !strings.Contains(files["routine/standup.prompt"], "Go. {{> memories}}") ||
-		!strings.Contains(files["about.txt"], "routine: standup (LLM routine)") {
+	if len(files) != len(res.Files) || !strings.Contains(files["routine/routine.prompt"], "Go. {{> memories}}") ||
+		!strings.Contains(files["about.txt"], "routine: standup (a prompt)") {
 		t.Errorf("files: %v", res.Files)
 	}
 	if strings.Contains(all, "xoxb-1234567890") || strings.Contains(all, home) || !strings.Contains(all, "[redacted]") || !strings.Contains(all, "~/notes") {
@@ -85,7 +84,7 @@ func TestRoutineLogs(t *testing.T) {
 }
 
 func TestRoutineReport(t *testing.T) {
-	a, _ := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
+	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	cfg := a.Layout.Config()
 	failed := saveRun(t, a, "standup", time.Now().Add(-time.Hour), runstatus.OutcomeFailed, "the model gave up")
 	swap(t, &product.BugReports, "")
@@ -109,13 +108,13 @@ func TestRoutineReport(t *testing.T) {
 	r = cliJSON[engine.ReportOutput](t, cfg, "routines", "report", "standup", "--dry-run", "--description", strings.Repeat("It broke. ", 2000))
 }
 
-func TestHookLogs(t *testing.T) {
-	a, _ := enginetest.Fixture(t, nil, nil)
+func TestLogsOfARoutineOnEvents(t *testing.T) {
+	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
-	enginetest.AddHook(t, a, "meet", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: cal}\n", "true\n", false)
+	enginetest.AddRoutine(t, a, "meet", routines.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: cal}\n", "true\n", false)
 	run := saveRun(t, a, "meet", time.Now().Add(-time.Hour), runstatus.OutcomeFailed, "exit 1")
 	res := cliJSON[engine.LogsOutput](t, cfg, "routines", "logs", "meet")
-	if !slices.Equal(res.Runs, []string{run}) || !strings.Contains(readZip(t, res.Path)["about.txt"], "hook: meet (program hook)") {
+	if !slices.Equal(res.Runs, []string{run}) || !strings.Contains(readZip(t, res.Path)["about.txt"], "routine: meet (a program on events)") {
 		t.Fatalf("%+v", res)
 	}
 }

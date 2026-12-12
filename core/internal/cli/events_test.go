@@ -1,0 +1,135 @@
+//go:build unix
+
+package cli
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/routines"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
+)
+
+func routineFiles(t *testing.T, file, source, exe, body string) string {
+	t.Helper()
+	dir := t.TempDir()
+	if body != "" {
+		must(t, os.WriteFile(filepath.Join(dir, exe), []byte("#!/bin/sh\n"+body), 0o755))
+	}
+	path := filepath.Join(dir, file)
+	must(t, os.WriteFile(path, []byte(source), 0o600))
+	return path
+}
+
+func TestRoutinesOnEvents(t *testing.T) {
+	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
+	cfg := a.Layout.Config()
+	stream := routineFiles(t, streams.DescriptionFile, "description: My calendar\nexecutable: ./watch\nmode: poll\ninterval: 30s\n", "watch", "true\n")
+	program := routineFiles(t, routines.DescriptionFile, "description: Opens Meet\nexecutable: ./act\nwrites: true\n"+
+		"on: {stream: cal, type: meeting.started}\nstaleness: 2m\n", "act", "echo \"args: $*\"\ncat\n")
+	prompt := routineFiles(t, "brief.prompt", "---\ndescription: Briefs me\nautonomator.on: {stream: cal, type: meeting.started}\nautonomator.outcome: {done: I have my brief, nothingToDo: []}\n"+
+		"autonomator.builtinTools: [Bash]\n---\nBrief me on {{event.data.title}}.\n", "", "")
+
+	if w := cliJSON[map[string]any](t, cfg, "streams", "add", "cal", "--from", stream); w["enabled"] != true || w["name"] != "cal" {
+		t.Fatalf("%+v", w)
+	}
+	if review := cliJSON[map[string]any](t, cfg, "streams", "trust", "cal", "--check"); review["trusted"] != false || review["name"] != "cal" {
+		t.Fatalf("streams trust --check: %v", review)
+	}
+	cliSays(t, cfg, "Trusted cal", "streams", "trust", "cal", "--yes")
+	if added := cliJSON[Change](t, cfg, "routines", "add", "open-meet", "--from", program); *added.Enabled {
+		t.Fatalf("%+v", added)
+	}
+	cliSays(t, cfg, "paused and not trusted", "routines", "add", "brief", "--from", prompt)
+	list := cliJSON[[]engine.RoutineView](t, cfg, "routines", "list")
+	if len(list) != 3 || list[1].Called != "program" || list[1].On.Type != "meeting.started" || list[1].Staleness != "2m" || list[1].Enabled || list[1].Trusted {
+		t.Fatalf("routines list: %+v", list)
+	}
+
+	sample := routineFiles(t, "sample.json", `{"id": "m1", "type": "meeting.started", "data": {"title": "Standup"}}`, "", "")
+	cliFails(t, cfg, "not trusted", "run", "open-meet", "--event", sample, "--dry-run")
+	cliFails(t, cfg, "runs on events, and this run has none", "run", "open-meet", "--dry-run")
+	cliFails(t, cfg, "doesn't run on events", "run", "standup", "--event", sample, "--dry-run")
+	if fired := cliJSON[RunOutput](t, cfg, "run", "brief", "--event", sample, "--dry-run"); fired.Result == nil {
+		t.Fatalf("a prompt's dry run with an event: %+v", fired)
+	}
+	trustOut := cliJSON[engine.RoutineView](t, cfg, "routines", "trust", "brief", "--check")
+	if trustOut.On == nil || trustOut.On.Stream != "cal" || len(trustOut.Warnings) != 1 || !strings.Contains(trustOut.Warnings[0], "Bash") {
+		t.Fatalf("routines trust --check: %+v", trustOut)
+	}
+	cliSays(t, cfg, "Turned open-meet on", "routines", "trust", "open-meet", "--yes", "--resume")
+	ran := cliJSON[RunOutput](t, cfg, "run", "open-meet", "--event", sample, "--dry-run")
+	if ran.Program == nil || !strings.Contains(ran.Program.Output, "args: --dry-run") || !strings.Contains(ran.Program.Output, `"id":"m1"`) {
+		t.Fatalf("a program's dry run with an event: %+v", ran.Program)
+	}
+	cliJSON[RunOutput](t, cfg, "run", "open-meet", "--event", sample)
+	if runs := cliJSON[history.RunsPage](t, cfg, "runs", "open-meet").Runs; len(runs) != 1 || runs[0].Origin != "manual" {
+		t.Fatalf("runs: %+v", runs)
+	}
+	if p := cliJSON[Change](t, cfg, "routines", "pause", "open-meet"); *p.Enabled {
+		t.Fatalf("routines pause: %+v", p)
+	}
+	for _, args := range [][]string{{"routines", "delete", "open-meet"}, {"streams", "delete", "cal"}} {
+		mustCLI(t, cfg, args...)
+	}
+}
+
+func TestChangesWakeTheScheduler(t *testing.T) {
+	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
+	cfg := a.Layout.Config()
+	woken := func() bool {
+		_, err := os.Stat(a.Layout.WakeRequest())
+		_ = os.Remove(a.Layout.WakeRequest())
+		return err == nil
+	}
+	stream := routineFiles(t, streams.DescriptionFile, "executable: ./watch\nmode: live\n", "watch", "true\n")
+	program := routineFiles(t, routines.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: keys}\n", "act", "true\n")
+	for _, args := range [][]string{
+		{"streams", "add", "keys", "--from", stream},
+		{"routines", "add", "on-key", "--from", program},
+		{"routines", "trust", "on-key", "--yes", "--resume"},
+		{"settings", "set", "routines.on-key.rate", "10"},
+	} {
+		if out, err := cli(t, cfg, args...); err != nil || !woken() {
+			t.Errorf("%v didn't wake the scheduler: %v %s", args, err, out)
+		}
+	}
+	for _, args := range [][]string{{"routines", "list"}, {"setup", "--json"}} {
+		if out, err := cli(t, cfg, args...); err != nil || woken() {
+			t.Errorf("%v woke the scheduler: %v %s", args, err, out)
+		}
+	}
+}
+
+func TestRoutinesSayTheirStreamsLabels(t *testing.T) {
+	a := enginetest.Fixture(t, nil, nil)
+	cfg := a.Layout.Config()
+	stream := routineFiles(t, streams.DescriptionFile, "executable: ./watch\nmode: live\n"+
+		"events:\n  key.home: Home key pressed\n  key.end: End key pressed\n", "watch", "true\n")
+	cliJSON[Change](t, cfg, "streams", "add", "nav-keys", "--from", stream)
+	pgup := routineFiles(t, routines.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: nav-keys, type: key.pgup}\n", "act", "true\n")
+	if out, err := cli(t, cfg, "routines", "add", "on-pgup", "--from", pgup); err == nil ||
+		!strings.Contains(out, "on.type key.pgup isn't one of the events the stream nav-keys prints") {
+		t.Fatalf("a routine on an undeclared type was added: %v %s", err, out)
+	}
+	end := routineFiles(t, routines.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: nav-keys, type: key.end}\n", "act", "true\n")
+	cliSays(t, cfg, "It runs when End key pressed (from nav-keys).", "routines", "add", "on-end", "--from", end)
+	if w := cliJSON[engine.StreamView](t, cfg, "streams", "show", "nav-keys"); len(w.Events) != 2 || strings.Join(w.Events[1].Routines, ",") != "on-end" {
+		t.Fatalf("its events: %+v", w)
+	}
+	fewer := routineFiles(t, streams.DescriptionFile, "executable: ./watch\nmode: live\nevents: {key.home: Home key pressed}\n", "watch", "true\n")
+	cliSays(t, cfg, "The routine on-end hears nothing", "streams", "update", "nav-keys", "--from", fewer)
+	old := routineFiles(t, streams.DescriptionFile, "executable: ./watch\nmode: poll\n", "watch", "true\n")
+	cliSays(t, cfg, "Hint: it doesn't declare the events it prints", "streams", "add", "cal", "--from", old)
+}
+
+func TestWhatHasSecretsCantTakeASignInsName(t *testing.T) {
+	a := enginetest.Fixture(t, nil, nil)
+	stream := routineFiles(t, streams.DescriptionFile, "executable: ./watch\nmode: poll\ninterval: 30s\nsecrets:\n  - name: token\n", "watch", "true\n")
+	cliFails(t, a.Layout.Config(), "already a sign-in's name", "streams", "add", "api", "--from", stream)
+}

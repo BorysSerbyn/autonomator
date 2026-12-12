@@ -21,7 +21,7 @@
 
 {{define "lastknown"}}{{if .Away}}<p class="foot">{{with .LastSeen}}Last seen {{ago .}}. {{end}}What follows is as last known{{with .LastSeen}}, as of {{short .}}{{end}}.</p>{{end}}{{end}}
 
-{{define "outcome"}}{{with .}}<span class="tag {{outcomeTint .}}">{{.}}</span>{{end}}{{end}}
+{{define "outcome"}}{{with .Outcome}}<span class="tag {{tint $.Health}}">{{.}}</span>{{end}}{{end}}
 
 {{define "origin"}}{{if and . (ne . "schedule")}}<span class="tag">{{.}}</span>{{end}}{{end}}
 

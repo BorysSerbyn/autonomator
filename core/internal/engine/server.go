@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/loginitems"
@@ -34,11 +35,15 @@ func LoginItemLabels() map[string]string {
 	return labels
 }
 
-func loginCommand(name string) string {
+func loginArgs(name string) []string {
 	if product.Server() {
-		return product.Command + " auth login " + name
+		return []string{"auth", "login", name}
 	}
-	return product.Command + " auth login " + name + " --browser"
+	return []string{"auth", "login", name, "--browser"}
+}
+
+func loginCommand(name string) string {
+	return product.Command + " " + strings.Join(loginArgs(name), " ")
 }
 
 func loginHow() string {

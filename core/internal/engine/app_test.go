@@ -13,7 +13,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
+	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
@@ -95,7 +95,7 @@ func TestRunReach(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	cs, err := a.Connect(routines.Routine{Name: "r"}, "/the/folder", "")(ctx, "outer")
+	cs, err := a.Connect(prompts.Prompt{Name: "r"}, "/the/folder", "")(ctx, "outer")
 	if err != nil {
 		t.Fatal(err)
 	}

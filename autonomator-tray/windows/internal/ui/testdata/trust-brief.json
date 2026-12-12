@@ -1,0 +1,106 @@
+{
+ "name": "brief",
+ "path": "",
+ "tools": [],
+ "builtinTools": [
+  "Bash"
+ ],
+ "changes": [],
+ "trusted": false,
+ "enabled": false,
+ "timeout": "",
+ "effort": "",
+ "session": "",
+ "on": {
+  "stream": "cal",
+  "type": "meeting.started"
+ },
+ "batch": true,
+ "warnings": [
+  "it can write (Bash) and acts on outside event data: an event from cal could try to steer what it writes"
+ ],
+ "called": "prompt",
+ "when": "When a meeting.started event (from cal)",
+ "stream": "cal",
+ "dependencies": [
+  {
+   "name": "zoom",
+   "called": "app",
+   "by": [
+    "it"
+   ],
+   "trustedToo": true,
+   "app": {
+    "name": "zoom",
+    "running": false,
+    "trusted": false,
+    "changes": [],
+    "runningScript": {
+     "path": "/home/me/.config/acme/apps/zoom/running",
+     "checksum": "9e107d9d372bb682"
+    },
+    "start": {
+     "path": "/home/me/.config/acme/apps/zoom/start",
+     "checksum": "5d41402abc4b2a76"
+    },
+    "stop": {
+     "path": "/home/me/.config/acme/apps/zoom/stop",
+     "checksum": "7d793037a0760186"
+    }
+   }
+  },
+  {
+   "name": "cal",
+   "called": "sign-in",
+   "by": [
+    "it"
+   ],
+   "signIn": {
+    "name": "cal",
+    "signedIn": false,
+    "fix": "acme-auto auth login cal",
+    "actions": [
+     {
+      "name": "sign-in",
+      "label": "Sign In",
+      "command": ["auth", "login", "cal"]
+     }
+    ]
+   }
+  },
+  {
+   "name": "cal",
+   "called": "stream",
+   "by": [
+    "it"
+   ],
+   "stream": {
+    "name": "cal",
+    "enabled": false,
+    "trusted": false,
+    "untrusted": "not trusted yet",
+    "mode": "poll",
+    "description": "My calendar",
+    "program": {
+     "executable": "/home/me/.config/acme/streams/cal/watch",
+     "checksum": "9ab8fabc8c72bfa0",
+     "args": [],
+     "writes": false,
+     "secrets": [
+      {
+       "name": "cal-token",
+       "env": "CAL_TOKEN",
+       "stored": false
+      }
+     ],
+     "writesText": "Doesn't write: it runs as it is in a dry run"
+    },
+    "modeText": "Polls",
+    "state": "untrusted",
+    "health": "attention",
+    "summary": "Not trusted (not trusted yet)"
+   },
+   "trustedToo": true
+  }
+ ]
+}

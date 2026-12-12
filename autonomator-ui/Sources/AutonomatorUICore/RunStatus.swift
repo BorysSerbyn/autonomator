@@ -1,6 +1,8 @@
 import Foundation
 
 public typealias RunStatus = Components.Schemas.RunStatus
+public typealias RunStatusReason = Components.Schemas.RunStatusReason
+public typealias ClickOutput = Components.Schemas.ClickOutput
 
 extension RunStatus {
     public func routine(_ name: String) -> Components.Schemas.RunStatusEntry? { routines.first { $0.name == name } }
@@ -11,7 +13,18 @@ extension RunStatus {
         try CoreJSON.decoder().decode(RunStatus.self, from: data)
     }
 
-    public enum Light: Equatable, Sendable { case green, yellow, red, grey }
+    public enum Light: Equatable, Sendable {
+        case green, yellow, red, grey
+
+        public init(health: String?) {
+            switch health {
+            case "ok": self = .green
+            case "attention": self = .yellow
+            case "error": self = .red
+            default: self = .grey
+            }
+        }
+    }
 
     public static func pulsing(for status: RunStatus?, now: Date = Date()) -> Bool {
         guard let status, responding(status, now: now) else { return false }
@@ -25,41 +38,45 @@ extension RunStatus {
 
     public static func light(for status: RunStatus?, now: Date = Date()) -> Light {
         guard let status, responding(status, now: now) else { return .red }
-        switch status.health {
-        case .ok: return .green
-        case .attention: return .yellow
-        case .error: return .red
-        case .none: return .grey
+        return Light(health: status.health.rawValue)
+    }
+}
+
+public enum Target: Equatable, Sendable {
+    case url(URL)
+    case show(Destination, run: String? = nil, gaps: Bool = false)
+
+    public init(action: String, url: String?, routine: String?, run: String?, gaps: Bool?, stream: String?) {
+        switch action {
+        case "open-url":
+            self = url.flatMap(URL.init(string:)).map(Target.url) ?? .show(.routines)
+        case "show-run":
+            guard let routine, !routine.isEmpty else {
+                self = .show(.routines)
+                return
+            }
+            self = .show(.routine(routine), run: run?.isEmpty == false ? run : nil, gaps: gaps == true)
+        case "show-stream":
+            self = stream.map { .show(.stream($0)) } ?? .show(.routines)
+        case "show-updates": self = .show(.updates)
+        case "show-setup": self = .show(.setup)
+        case "show-notifications": self = .show(.notifications)
+        case "show-remotes": self = .show(.settings)
+        default: self = .show(.routines)
         }
     }
 }
 
-public typealias RunStatusReason = Components.Schemas.RunStatusReason
-
 extension RunStatusReason {
-    public enum Target: Equatable, Sendable {
-        case notifications
-        case setup
-        case stream(String)
-        case routine(String, run: String?)
-        case gaps(String)
-        case remotes
+    public var target: Target {
+        Target(action: action.rawValue, url: url, routine: routine, run: run, gaps: gaps, stream: stream)
     }
 
-    public var target: Target? {
-        if acknowledge == true { return .notifications }
-        if setup == true { return .setup }
-        if let stream, !stream.isEmpty { return .stream(stream) }
-        guard let routine, !routine.isEmpty else { return remote?.isEmpty == false ? .remotes : nil }
-        if gaps == true { return .gaps(routine) }
-        return .routine(routine, run: run?.isEmpty == false ? run : nil)
-    }
+    public var dot: RunStatus.Light { failed == true ? .red : RunStatus.Light(health: health.rawValue) }
+}
 
-    public var isFailed: Bool { failed == true }
-
-    public var dot: RunStatus.Light? {
-        if isFailed { return .red }
-        if acknowledge == true || gaps == true { return .yellow }
-        return nil
+extension ClickOutput {
+    public var target: Target {
+        Target(action: action.rawValue, url: url, routine: routine, run: run, gaps: gaps, stream: stream)
     }
 }

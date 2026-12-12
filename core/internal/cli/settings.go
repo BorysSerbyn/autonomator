@@ -55,8 +55,8 @@ func newSettingsCmd() *cobra.Command {
 		Short:       "List every setting with its value, default and description",
 		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if !slices.Contains([]string{"all", "app", "routines", "hooks"}, scope) {
-				return fmt.Errorf("unknown --scope %q: all, app, routines or hooks", scope)
+			if !slices.Contains(engine.Scopes(), scope) {
+				return fmt.Errorf("unknown --scope %q: %s", scope, strings.Join(engine.Scopes(), ", "))
 			}
 			if routine != "" && cmd.Flags().Changed("scope") {
 				return errors.New("--routine already picks one routine's settings: leave out --scope")
@@ -79,14 +79,10 @@ func newSettingsCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				prefix := x.Store().Key(x.Name(), "")
-				kept := all[:0]
-				for _, s := range all {
-					if strings.HasPrefix(s.Key, prefix) {
-						kept = append(kept, s)
-					}
-				}
-				all = kept
+				own := x.Settings()
+				all = slices.DeleteFunc(all, func(s settings.State) bool {
+					return !slices.ContainsFunc(own, func(d settings.Setting) bool { return d.Key == s.Key })
+				})
 			}
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), all)
@@ -110,8 +106,8 @@ func newSettingsCmd() *cobra.Command {
 			return tw.Flush()
 		},
 	}
-	list.Flags().StringVar(&scope, "scope", "all", "all, app (app-wide settings), routines (each routine's) or hooks (each hook's and stream's)")
-	list.Flags().StringVar(&routine, "routine", "", "only this routine's (or hook's) settings")
+	list.Flags().StringVar(&scope, "scope", "all", "all, app (app-wide settings), routines (each routine's) or streams (each stream's)")
+	list.Flags().StringVar(&routine, "routine", "", "only this routine's settings")
 	get := &cobra.Command{
 		Use:         "get <key>",
 		Annotations: readOnly(),

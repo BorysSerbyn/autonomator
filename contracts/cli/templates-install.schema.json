@@ -7,12 +7,11 @@
         "kind": {
           "type": "string",
           "enum": [
-            "program",
-            "hook",
+            "routine",
             "stream",
             "app"
           ],
-          "description": "Kind is program, hook, stream or app."
+          "description": "Kind is routine, stream or app."
         },
         "name": {
           "type": "string"
@@ -40,16 +39,14 @@
       "type": "string",
       "enum": [
         "routine",
-        "program",
-        "hook",
         "stream",
         "app"
       ],
-      "description": "Kind is what it installed: a routine, a program, a hook, a stream or an app."
+      "description": "Kind is what it installed: a routine, a stream or an app."
     },
     "routine": {
       "type": "string",
-      "description": "Routine is the name it's installed as (a routine's, program's, hook's\nor stream's), and Path its file."
+      "description": "Routine is the name it's installed as (a routine's or a stream's),\nand Path its file."
     },
     "path": {
       "type": "string"
@@ -59,7 +56,7 @@
         "$ref": "#/$defs/AddedWithTemplate"
       },
       "type": "array",
-      "description": "Also is what was installed with it, from their templates, when they\nweren't there: the apps it needs, and a hook's stream."
+      "description": "Also is what was installed with it, from their templates, when they\nweren't there: the apps it needs, and the stream a routine on events listens to."
     }
   },
   "additionalProperties": false,

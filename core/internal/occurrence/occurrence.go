@@ -18,25 +18,25 @@ const MaxBatch = 100
 func CatchesUp(origin string) bool { return origin == CatchUp || origin == Backfill }
 
 type facts struct {
-	hook   string
-	origin string
-	events []Event
+	routine string
+	origin  string
+	events  []Event
 }
 
 type Actual struct{ facts }
 
 type Expected struct{ facts }
 
-func At(hook, origin string, t time.Time) Actual {
-	return Actual{facts{hook: hook, origin: origin, events: []Event{Synthetic{At: t}}}}
+func At(routine, origin string, t time.Time) Actual {
+	return Actual{facts{routine: routine, origin: origin, events: []Event{Synthetic{At: t}}}}
 }
 
-func Of(hook, origin string, evs ...Observed) Actual {
+func Of(routine, origin string, evs ...Observed) Actual {
 	events := make([]Event, 0, len(evs))
 	for _, e := range evs {
 		events = append(events, e)
 	}
-	return Actual{facts{hook: hook, origin: origin}.holding(events)}
+	return Actual{facts{routine: routine, origin: origin}.holding(events)}
 }
 
 func (o facts) holding(events []Event) facts {
@@ -51,7 +51,7 @@ func (o facts) last() Event {
 	return o.events[len(o.events)-1]
 }
 
-func (o facts) Hook() string { return o.hook }
+func (o facts) Routine() string { return o.routine }
 
 func (o facts) Origin() string { return o.origin }
 
@@ -113,7 +113,7 @@ func (o facts) Input() map[string]any {
 }
 
 func (a Actual) With(next Actual) Actual {
-	return Of(a.hook, a.origin, append(a.Observed(), next.Observed()...)...)
+	return Of(a.routine, a.origin, append(a.Observed(), next.Observed()...)...)
 }
 
 func (a Actual) Split(now time.Time, staleness time.Duration) (fresh, stale Actual) {

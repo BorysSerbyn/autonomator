@@ -106,7 +106,7 @@ type part interface {
 	changes(old part) []string
 }
 
-func (Surface) noun() string     { return "an LLM routine" }
+func (Surface) noun() string     { return "a prompt" }
 func (Program) noun() string     { return "a program" }
 func (Stream) noun() string      { return "a stream" }
 func (ExternalApp) noun() string { return "an app" }
@@ -237,9 +237,9 @@ func (a Approval) Changes(old Approval) []string {
 	case a.Trigger != nil && old.Trigger != nil:
 		trig = a.Trigger.changes(*old.Trigger)
 	case a.Trigger != nil:
-		trig = []string{"is a hook now, acting on events"}
+		trig = []string{"runs on events now"}
 	case old.Trigger != nil:
-		trig = []string{"is no longer a hook"}
+		trig = []string{"no longer runs on events"}
 	}
 	return append(a.actionChanges(old), trig...)
 }
@@ -329,22 +329,22 @@ type File struct {
 
 type Store struct{ Path string }
 
-func (st Store) Load() (f *File, ok bool, err error) {
+func (st Store) Load() (*File, error) {
 	b, err := os.ReadFile(st.Path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return &File{SchemaVersion: 1, Installations: map[string]Record{}}, false, nil
+		return &File{SchemaVersion: 1, Installations: map[string]Record{}}, nil
 	}
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
-	f = &File{}
+	f := &File{}
 	if err := json.Unmarshal(b, f); err != nil {
-		return nil, false, fmt.Errorf("%s: %w", st.Path, err)
+		return nil, fmt.Errorf("%s: %w", st.Path, err)
 	}
 	if f.Installations == nil {
 		f.Installations = map[string]Record{}
 	}
-	return f, true, nil
+	return f, nil
 }
 
 func (st Store) Trust(approvals map[string]Approval, now time.Time) error {
@@ -359,22 +359,9 @@ func (st Store) Forget(name string) error {
 	return st.update(func(f *File) { delete(f.Installations, name) })
 }
 
-func (st Store) Init(current map[string]Approval, now time.Time) error {
-	return atomicfile.Locked(st.Path, func() error {
-		f, ok, err := st.Load()
-		if err != nil || ok {
-			return err
-		}
-		for name, a := range current {
-			f.Installations[name] = Record{Approval: a.Normalized(), TrustedAt: now}
-		}
-		return st.write(f)
-	})
-}
-
 func (st Store) update(fn func(*File)) error {
 	return atomicfile.Locked(st.Path, func() error {
-		f, _, err := st.Load()
+		f, err := st.Load()
 		if err != nil {
 			return err
 		}

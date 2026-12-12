@@ -2,18 +2,15 @@ package cli
 
 import (
 	"context"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 )
 
 func TestTrust(t *testing.T) {
-	a, _ := enginetest.Fixture(t, map[string]string{"old": "queue"}, nil)
+	a := enginetest.Fixture(t, map[string]string{"old": "queue"}, nil)
 	cfg := a.Layout.Config()
 	withNotesServer(t, cfg)
 	src := func(tools string) string {
@@ -22,9 +19,8 @@ func TestTrust(t *testing.T) {
 	mustCLI(t, cfg, "routines", "create", "fresh", "--source", src("list_notes"))
 	run := func(name string, dry bool) error {
 		a := enginetest.Load(t, cfg)
-		set, _ := routines.Load(a.Layout.Routines())
-		r, _ := set.Find(name)
-		_, err := a.Run(context.Background(), a.LLM(r, set), engine.RunOptions{DryRun: dry})
+		r, _ := a.Runnable(name)
+		_, err := a.Run(context.Background(), r, engine.RunOptions{DryRun: dry})
 		return err
 	}
 	if err := run("old", false); err != nil {
@@ -56,12 +52,12 @@ func TestTrust(t *testing.T) {
 }
 
 func TestDoctor(t *testing.T) {
-	a, _ := enginetest.Fixture(t, map[string]string{"ok": "queue"}, nil)
+	a := enginetest.Fixture(t, map[string]string{"ok": "queue"}, nil)
 	cfg := a.Layout.Config()
 	withNotesServer(t, cfg)
 	_, _ = cli(t, cfg, "routines", "create", "new", "--source", "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.servers: [notes]\ntools: [list_notes]\n---\nGo.")
 	_, _ = cli(t, cfg, "routines", "resume", "new")
-	must(t, os.WriteFile(filepath.Join(a.Layout.Routines(), "old.prompt"), []byte("---\nautonomator.schedule: \"0 9 * * *\"\n---\nGo. {{> memories}}\n"), 0o600))
+	enginetest.WritePrompt(t, a.Layout.Routines(), "old", "---\nautonomator.schedule: \"0 9 * * *\"\n---\nGo. {{> memories}}\n")
 	out, err := cli(t, cfg, "doctor", "--json")
 	if err == nil {
 		t.Fatal("doctor passed with problems")

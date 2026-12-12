@@ -33,8 +33,8 @@ func newNotificationsListCmd() *cobra.Command {
 		Short: "List notifications, those waiting to be acknowledged first, then the rest, each newest first",
 		Long: "Every one of the app's notifications, as the Notifications screen shows them: those waiting for me to " +
 			"acknowledge them first, then the rest, each newest first (with --pending, the order to deliver them in: " +
-			"oldest first). Each has a source: system (the app's own: a routine, hook or stream that turned red; " +
-			"an update; setup) or run (what a routine or hook asked for in its run, through a plugin such " +
+			"oldest first). Each has a source: system (the app's own: a routine or stream that turned red; " +
+			"an update; setup) or run (what a routine asked for in its run, through a plugin such " +
 			"as notify_me, or a program's $PA_NOTIFY); and waiting, while it waits for `notifications ack`. A remote's are " +
 			"those of its last snapshot (the newest and the oldest waiting); --remote with --before asks it for the next page.",
 		Annotations: readOnly(),
@@ -77,12 +77,12 @@ func newNotificationsListCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&filter.Pending, "pending", false, "only those not delivered yet, oldest first")
 	cmd.Flags().BoolVar(&filter.Waiting, "waiting", false, "only those waiting for me to acknowledge them")
 	cmd.Flags().BoolVar(&filter.Acknowledged, "acknowledged", false, "only those I've acknowledged")
-	cmd.Flags().StringVar(&filter.Source, "source", "", "only those of a source: system (the app's own) or run (what a routine or hook asked for)")
+	cmd.Flags().StringVar(&filter.Source, "source", "", "only those of a source: system (the app's own) or run (what a routine asked for)")
 	cmd.Flags().IntVar(&limit, "limit", 0, "at most this many, the first in the order listed (0: all)")
 	cmd.Flags().StringVar(&filter.Before, "before", "", "the page after this notification (an ID), with --remote (asked of it now) or --local")
 	scope.flags(cmd)
 	jsonFlag(cmd.Flags(), []notifications.ListedNotification{})
-	return cmd
+	return served(cmd, false)
 }
 
 func listNotifications(cmd *cobra.Command, a *engine.App, scope listScope, filter notifications.Filter, limit int) ([]notifications.ListedNotification, error) {
@@ -120,7 +120,7 @@ func newNotificationsOpenCmd() *cobra.Command {
 		Use:   "open <id>",
 		Short: "Say what clicking a notification shows, and acknowledge it if it waits (frontends call this on a click)",
 		Long: "Clicking one of the app's notifications opens what it's about: its link, when it has one, with the " +
-			"system's default handler (open-url); else one about a routine or hook shows its window, on the run it's " +
+			"system's default handler (open-url); else one about a routine shows its window, on the run it's " +
 			"about if any (show-run; on its gaps, gaps, for a catch-up's end), one about a stream shows the stream's (show-stream), one about an update shows the app's updates (show-updates: Updates in the app's window), one about setup having steps left shows setup (show-setup: Setup " +
 			"in the app's window), any other " +
 			"about the app itself shows the app (show-app). " +
@@ -141,7 +141,7 @@ func newNotificationsOpenCmd() *cobra.Command {
 		}),
 	}
 	jsonFlag(cmd.Flags(), engine.ClickOutput{})
-	return cmd
+	return served(cmd, false)
 }
 
 type AckOutput struct {
@@ -188,7 +188,7 @@ func newNotificationsAckCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&all, "all", false, "every notification waiting on this core (not its remotes')")
 	jsonFlag(cmd.Flags(), AckOutput{})
-	return cmd
+	return served(cmd, false)
 }
 
 func acknowledge(cmd *cobra.Command, a *engine.App, ids []string, all bool) ([]notifications.Notification, error) {
@@ -234,7 +234,7 @@ func acknowledgeOn(cmd *cobra.Command, a *engine.App, r string, ids []string) ([
 			return done, failedOn(r, ids[i:i+1], why)
 		}
 		var out AckOutput
-		if err := decodeAnswer(a, res, r, &out); err != nil {
+		if err := decodeAnswer(cmd, a, res, r, &out); err != nil {
 			return done, err
 		}
 		done = append(done, out.Acknowledged...)

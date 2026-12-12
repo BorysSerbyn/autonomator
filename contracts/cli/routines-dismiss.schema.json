@@ -6,7 +6,7 @@
       "properties": {
         "occurrence": {
           "type": "string",
-          "description": "Occurrence identifies it: a routine's time (RFC 3339), a hook's event\n(\u003cstream\u003e:\u003cevent ID\u003e)."
+          "description": "Occurrence identifies it: its time (RFC 3339) on a schedule, its\nevent (\u003cstream\u003e:\u003cevent ID\u003e) on events."
         },
         "at": {
           "type": "string",
@@ -20,7 +20,7 @@
             "backfill",
             "event"
           ],
-          "description": "Origin is where it comes from: schedule, backfill, or (a hook's)\nevent."
+          "description": "Origin is where it comes from: schedule, backfill, or (on events)\nevent."
         },
         "outcome": {
           "type": "string",
@@ -39,6 +39,10 @@
         "run": {
           "type": "string",
           "description": "Run is that record's history ID."
+        },
+        "health": {
+          "type": "string",
+          "description": "Health is its outcome's: what colour to show it in."
         }
       },
       "additionalProperties": false,
@@ -48,7 +52,7 @@
         "at",
         "origin"
       ],
-      "description": "Gap is an occurrence of a routine or a hook whose runs stand alone that no run succeeded at and I didn't dismiss."
+      "description": "Gap is an occurrence of a routine whose runs stand alone that no run succeeded at and I didn't dismiss."
     }
   },
   "properties": {

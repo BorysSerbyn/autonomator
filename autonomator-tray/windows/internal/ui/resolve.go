@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"cmp"
+
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
@@ -18,35 +20,6 @@ const (
 	dismissExplain = "Counts them all as done without running them, for good. Their runs stay in Runs as they ended, " +
 		"marked dismissed."
 )
-
-func eachRunWords(eachRun, window string) (words, detail string) {
-	switch eachRun {
-	case "stands-alone":
-		detail = "A run that doesn't succeed leaves its occurrence missed until it's caught up or dismissed"
-		if window != "" {
-			detail += " (for " + window + ")"
-		}
-		return "Each run stands on its own", detail + "."
-	case "supersedes-previous":
-		return "Each run replaces the last", "A run that works makes earlier ones that didn't irrelevant."
-	}
-	return "", ""
-}
-
-func gapCount(n int) string {
-	if n >= 1000 {
-		return "1000+ missed occurrences"
-	}
-	return plural(n, "missed occurrence", "missed occurrences")
-}
-
-func catchingUpText(c contract.RunStatusCatchingUp) string {
-	s := "Caught up " + itoa(c.Done) + " of " + itoa(c.Done+c.Failed+c.Left)
-	if c.Failed > 0 {
-		s += " · " + itoa(c.Failed) + " failed"
-	}
-	return s + " · " + itoa(c.Left) + " to go"
-}
 
 type resolve struct {
 	cli        cli.CLI
@@ -205,28 +178,25 @@ func gapTable(gaps []contract.RunStatusGap) fyne.CanvasObject {
 }
 
 func gapOutcome(g contract.RunStatusGap) fyne.CanvasObject {
-	if g.Outcome == "" {
-		return tag("not run yet", "")
-	}
-	return outcomeTag(g.Outcome)
+	return outcomeTag(cmp.Or(g.Outcome, "not run yet"), g.Health)
 }
 
-func (r *resolve) status(gaps int, catchingUp *contract.RunStatusCatchingUp) []fyne.CanvasObject {
+func (r *resolve) status(d contract.RoutineView) []fyne.CanvasObject {
 	var objects []fyne.CanvasObject
-	if r.offered() && gaps > 0 {
-		note := widget.NewRichText(&widget.TextSegment{Text: "Yellow: " + gapCount(gaps) + " to catch up or dismiss.", Style: widget.RichTextStyle{
+	if r.offered() && d.GapsText != "" {
+		note := widget.NewRichText(&widget.TextSegment{Text: d.GapsText + ".", Style: widget.RichTextStyle{
 			ColorName: theme.ColorNameWarning, SizeName: theme.SizeNameCaptionText, Alignment: fyne.TextAlignTrailing}})
 		note.Wrapping = fyne.TextWrapWord
 		objects = append(objects, note)
 	}
-	if c := catchingUp; c != nil {
+	if c := d.CatchingUp; c != nil {
 		bar := widget.NewProgressBar()
 		if taken := c.Done + c.Failed + c.Left; taken > 0 {
 			bar.SetValue(float64(c.Done+c.Failed) / float64(taken))
 		}
 		bar.TextFormatter = func() string { return "" }
 		objects = append(objects, card(false, padded(6, 6, rowInset-8, rowInset-8, container.NewVBox(
-			lines(heading("Catching up", false), secondary(catchingUpText(*c))), bar))))
+			lines(heading("Catching up", false), secondary(c.Text)), bar))))
 	}
 	return objects
 }
@@ -237,22 +207,4 @@ func detailHeader(health string, running bool, title, controls fyne.CanvasObject
 		return container.NewVBox(container.NewBorder(nil, nil, dot, nil, title), right(controls))
 	}
 	return container.NewBorder(nil, nil, dot, container.NewCenter(controls), title)
-}
-
-func eachRunRows(o contract.HookView) []fyne.CanvasObject {
-	words, detail := eachRunWords(o.EachRun, o.CatchUpWindow)
-	if words == "" {
-		return nil
-	}
-	return []fyne.CanvasObject{infoRow("Each run", lines(widget.NewLabel(words), secondary(detail)))}
-}
-
-func occurrences(e *contract.RunStatusEntry, d *contract.HookView) (int, *contract.RunStatusCatchingUp) {
-	if e != nil {
-		return e.Gaps, e.CatchingUp
-	}
-	if d != nil {
-		return d.Gaps, d.CatchingUp
-	}
-	return 0, nil
 }

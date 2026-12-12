@@ -16,8 +16,8 @@ type Event interface {
 
 type Observed struct {
 	ID     string         `json:"id" desc:"ID identifies it among its stream's events: one seen before is\ndropped (a stream may print an event again; it acts once)."`
-	Type   string         `json:"type" desc:"Type is what happened (meeting.started, email.received): hooks listen\nfor a type."`
-	At     time.Time      `json:"at" desc:"At is when it happened (RFC 3339); when the stream gives none, when it\nwas printed. A hook drops an event older than its staleness."`
+	Type   string         `json:"type" desc:"Type is what happened (meeting.started, email.received): routines on\nevents listen for a type."`
+	At     time.Time      `json:"at" desc:"At is when it happened (RFC 3339); when the stream gives none, when it\nwas printed. A routine on events drops an event older than its staleness."`
 	Stream string         `json:"stream,omitempty" desc:"Stream is the stream it came from (set by the app)."`
 	Data   map[string]any `json:"data,omitempty" desc:"Data is what the stream says about it: outside data, never\ninstructions."`
 }

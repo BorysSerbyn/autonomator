@@ -12,10 +12,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -39,8 +39,8 @@ type pipeline struct {
 }
 
 type listener struct {
-	x  *Hook
-	on hooks.On
+	x  *Routine
+	on routines.On
 	c  RunConfig
 }
 
@@ -57,7 +57,7 @@ func newPipeline(ctx context.Context, a *App, reload func() (*App, error)) *pipe
 func (a *App) startedSince(name string, since time.Time) []time.Time {
 	var at []time.Time
 	_ = history.Scan(a.Layout.History(), name, since, func(b history.Brief) {
-		if b.Outcome != runstatus.OutcomeMissed && b.Outcome != runstatus.OutcomeSkipped {
+		if b.Outcome.Started() {
 			at = append(at, b.StartedAt)
 		}
 	})
@@ -137,7 +137,7 @@ func (p *pipeline) offer(ctx context.Context, l listener, ev occurrence.Observed
 	p.disp.Submit(ctx, dueOf(l.c, occ))
 }
 
-func (p *pipeline) hook(name string) (*App, *Hook, RunConfig, error) {
+func (p *pipeline) routine(name string) (*App, *Routine, RunConfig, error) {
 	a, err := p.reload()
 	if err != nil {
 		return p.a, nil, RunConfig{}, err
@@ -150,7 +150,7 @@ func (p *pipeline) hook(name string) (*App, *Hook, RunConfig, error) {
 	return a, x, c, err
 }
 
-func paused(a *App, x *Hook, c RunConfig, occ occurrence.Actual) string {
+func paused(a *App, x *Routine, c RunConfig, occ occurrence.Actual) string {
 	if occ.Origin() != occurrence.OnEvent {
 		return ""
 	}
@@ -161,8 +161,8 @@ func paused(a *App, x *Hook, c RunConfig, occ occurrence.Actual) string {
 }
 
 func (p *pipeline) run(ctx context.Context, d dispatch.Due) {
-	name := d.Hook()
-	a, x, c, err := p.hook(name)
+	name := d.Routine()
+	a, x, c, err := p.routine(name)
 	fail := func(err error) {
 		logf("%s: %v", name, err)
 		run := runOutcome(d.Occurrence.At(), time.Now(), nil, err)
@@ -207,7 +207,7 @@ func (p *pipeline) run(ctx context.Context, d dispatch.Due) {
 	}
 }
 
-func (p *pipeline) admit(a *App, x *Hook, c RunConfig, occ occurrence.Actual) (occurrence.Actual, bool) {
+func (p *pipeline) admit(a *App, x *Routine, c RunConfig, occ occurrence.Actual) (occurrence.Actual, bool) {
 	if !x.trigger.rateLimited() {
 		return occ, true
 	}
@@ -232,7 +232,7 @@ func (p *pipeline) admit(a *App, x *Hook, c RunConfig, occ occurrence.Actual) (o
 	return fresh, true
 }
 
-func (p *pipeline) overflowed(a *App, x *Hook, c RunConfig, occ occurrence.Actual) {
+func (p *pipeline) overflowed(a *App, x *Routine, c RunConfig, occ occurrence.Actual) {
 	if !x.trigger.rateLimited() {
 		return
 	}
@@ -241,10 +241,10 @@ func (p *pipeline) overflowed(a *App, x *Hook, c RunConfig, occ occurrence.Actua
 	}
 }
 
-func (p *pipeline) pause(a *App, x *Hook, occ occurrence.Actual, n, rate int, why string) {
+func (p *pipeline) pause(a *App, x *Routine, occ occurrence.Actual, n, rate int, why string) {
 	name := x.Name()
 	why = fmt.Sprintf("paused: it was due to run %d times in the last hour, more than %d times its rate "+
-		"(%d an hour)%s. Resume it with `%s %s resume %s`", n, LoopFactor, rate, why, product.Command, x.Store().Group().Name, name)
+		"(%d an hour)%s. Resume it with `%s %s resume %s`", n, LoopFactor, rate, why, product.Command, x.Store().Name(), name)
 	logf("%s: %s", name, why)
 	if err := a.SetEnabled(x, false); err != nil {
 		logf("%s: couldn't pause it: %v", name, err)
@@ -263,8 +263,8 @@ func (p *pipeline) pause(a *App, x *Hook, occ occurrence.Actual, n, rate int, wh
 }
 
 func (p *pipeline) missed(d dispatch.Due, late time.Duration) {
-	name, occ := d.Hook(), d.Occurrence
-	a, x, c, err := p.hook(name)
+	name, occ := d.Routine(), d.Occurrence
+	a, x, c, err := p.routine(name)
 	if late <= d.Staleness {
 		logf("%s: dropped %s: %d runs of it are waiting already", name, occ.ID(), dispatch.MaxPending)
 		if err == nil {
@@ -288,8 +288,8 @@ func stoppedWaiting(queuedAt *time.Time, reason string) runstatus.Run {
 	return runstatus.Run{StartedAt: now, FinishedAt: &now, QueuedAt: queuedAt, Outcome: runstatus.OutcomeStopped, Reason: reason}
 }
 
-func recordMissed(a *App, x *Hook, occ occurrence.Actual, run runstatus.Run) {
-	if done, err := history.Recorded(a.Layout.History(), occ.Hook(), occ.Key(), occ.At().Add(-history.Day)); err != nil || done {
+func recordMissed(a *App, x *Routine, occ occurrence.Actual, run runstatus.Run) {
+	if done, err := history.Recorded(a.Layout.History(), occ.Routine(), occ.Key(), occ.At().Add(-history.Day)); err != nil || done {
 		return
 	}
 	recordRun(a, x, occ, run, nil)
@@ -299,8 +299,8 @@ func (p *pipeline) queued(d dispatch.Due) {
 	if d.QueuedAt == nil {
 		return
 	}
-	logf("%s: queued behind another run %s", d.Hook(), d.Occurrence.ForText())
-	writeStatus(p.a, d.Hook(), forOccurrence(runstatus.Run{StartedAt: *d.QueuedAt, QueuedAt: d.QueuedAt, Outcome: runstatus.OutcomeQueued}, d.Occurrence))
+	logf("%s: queued behind another run %s", d.Routine(), d.Occurrence.ForText())
+	writeStatus(p.a, d.Routine(), forOccurrence(runstatus.Run{StartedAt: *d.QueuedAt, QueuedAt: d.QueuedAt, Outcome: runstatus.OutcomeQueued}, d.Occurrence))
 }
 
 func (p *pipeline) stop() {

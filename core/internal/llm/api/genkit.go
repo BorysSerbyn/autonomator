@@ -315,11 +315,11 @@ func (b *backend) ReachModel(ctx context.Context, model string) *llm.Problem {
 	return nil
 }
 
-func (b *backend) Usage() string {
+func (b *backend) Usage() usage.Meter {
 	if g, err := Load(b.env); err == nil && Protocol(g.URL) == AnthropicProtocol {
-		return usage.KindBudget
+		return usage.BudgetMeter{}
 	}
-	return usage.KindNone
+	return usage.NoMeter{}
 }
 
 func (b *backend) Keys() []llm.Key {

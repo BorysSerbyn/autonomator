@@ -9,6 +9,8 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/names"
+
 	"go.yaml.in/yaml/v3"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
@@ -79,7 +81,7 @@ func Load(path string) (Config, error) {
 	}
 	for name, acct := range f.Accounts {
 		switch {
-		case !ValidName(name):
+		case !names.Valid(name):
 			errs = append(errs, fmt.Errorf("config accounts.%s: names are lowercase letters, digits and dashes", name))
 		case acct.Of == "":
 			errs = append(errs, fmt.Errorf("config accounts.%s: of: names the plugin it's an account of", name))
@@ -153,7 +155,7 @@ func RemoveAccount(path, name string) (bool, error) {
 
 func ValidateRemote(name string, r RemoteCore) error {
 	switch {
-	case !ValidName(name):
+	case !names.Valid(name):
 		return fmt.Errorf("config remotes.%s: names are lowercase letters, digits and dashes", name)
 	case r.Destination == "" || strings.HasPrefix(r.Destination, "-") ||
 		strings.IndexFunc(r.Destination, func(c rune) bool { return unicode.IsSpace(c) || unicode.IsControl(c) }) >= 0:

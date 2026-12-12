@@ -56,7 +56,7 @@ var Registry = []Setting{
 			"claude-code": "Claude Code on your Claude subscription (recommended)",
 			"api":         "A model API with your key: Anthropic's, paid per token, or any OpenAI-compatible server, hosted or your own (llm.api.url)",
 			"codex":       "OpenAI's Codex CLI (experimental, untested)",
-			"none":        "No model: only programs, program hooks and streams run",
+			"none":        "No model: only programs and streams run",
 		},
 	},
 	{
@@ -114,18 +114,18 @@ var Registry = []Setting{
 	},
 	{
 		Key: "runs.failure-notifications", Type: TypeBool, Default: true,
-		Description: "Notify me when a routine, hook or stream turns red, once until it's well again (clicking one opens " +
+		Description: "Notify me when a routine or stream turns red, once until it's well again (clicking one opens " +
 			"what it's about: the run, if it's about one).",
 	},
 	{
 		Key: "apps.keep-open", Type: TypeBool, Default: true,
-		Description: "Keep open the apps that routines, hooks and streams need (iMCP, say): the scheduler runs an app's " +
+		Description: "Keep open the apps that routines and streams need (iMCP, say): the scheduler runs an app's " +
 			"start script when it isn't running and something that's on needs it. Off, setup says when one isn't " +
 			"running; a run still opens the apps it needs first.",
 	},
 	{
 		Key: "update.auto", Type: TypeBool, Default: true,
-		Description: "Install new releases by themselves, as soon as no routine or hook is running (the scheduler checks " +
+		Description: "Install new releases by themselves, as soon as no routine is running (the scheduler checks " +
 			"every hour). " +
 			"A notification says when one is installed, or failed.",
 	},
@@ -160,35 +160,54 @@ var (
 )
 
 type RoutineField struct {
-	Name          string
-	Type          Type
-	Default       any
-	Description   string
-	Unit          string
-	Enum          []string
-	Min, Max      *float64
-	ScheduledOnly bool
+	Name        string
+	Type        Type
+	Default     any
+	Description string
+	Unit        string
+	Enum        []string
+	Min, Max    *float64
 }
 
-var RoutineFields = []RoutineField{
+var EnabledFields = []RoutineField{{
+	Name: "enabled", Type: TypeBool, Default: true,
+	Description: "Whether it runs: on its schedule, or when its events come.",
+}}
+
+var ScheduleFields = []RoutineField{
 	{
-		Name: "enabled", Type: TypeBool, Default: true,
-		Description: "Whether the routine runs on its schedule.",
+		Name: "schedule", Type: TypeCron,
+		Description: "When it runs (cron, local time). Without one it runs only by hand.",
 	},
 	{
-		Name: "schedule", Type: TypeCron, ScheduledOnly: true,
-		Description: "When the routine runs (cron, local time). A routine without one runs only by hand.",
-	},
-	{
-		Name: "staleness", Type: TypeDuration, Default: "1h", ScheduledOnly: true,
+		Name: "staleness", Type: TypeDuration, Default: "1h",
 		Description: "How late a missed run may still run before it's recorded as missed.",
 	},
+}
+
+var EventFields = []RoutineField{
+	{
+		Name: "staleness", Type: TypeDuration, Default: "10m",
+		Description: "How old an event may be when it would run (its at time); an older one is dropped, " +
+			"e.g. one that happened while the computer slept.",
+	},
+	{
+		Name: "rate", Type: TypeInt, Default: 60, Min: ptr(1), Max: ptr(3600), Unit: "runs an hour",
+		Description: "At most this many runs in any hour; an event past it is dropped. A routine due to run more " +
+			"than three times its rate in an hour (its action triggering it, say) is paused.",
+	},
+}
+
+var RunFields = []RoutineField{
 	{
 		Name: "timeout", Type: TypeDuration, Default: "20m",
 		Description: "How long a run may take before it's stopped and recorded as failed.",
 	},
 	eachRunField,
 	catchUpWindowField,
+}
+
+var PromptFields = []RoutineField{
 	{
 		Name: "effort", Type: TypeEnum, Default: "default",
 		Enum: []string{"default", "none", "low", "medium", "high", "xhigh", "max"},
@@ -221,97 +240,39 @@ var RoutineFields = []RoutineField{
 	},
 }
 
-func RoutineFieldNames() []string {
-	names := make([]string, len(RoutineFields))
-	for i, f := range RoutineFields {
-		names[i] = f.Name
-	}
-	return names
-}
-
-var ProgramFields = []string{"enabled", "schedule", "staleness", "timeout", "each-run", "catch-up-window"}
-
-var HookFields = []RoutineField{
-	{
-		Name: "enabled", Type: TypeBool, Default: true,
-		Description: "Whether the hook runs when its events come.",
-	},
-	{
-		Name: "staleness", Type: TypeDuration, Default: "10m",
-		Description: "How old an event may be when the hook would run (its at time); an older one is dropped, " +
-			"e.g. one that happened while the computer slept.",
-	},
-	{
-		Name: "timeout", Type: TypeDuration, Default: "20m",
-		Description: "How long a run may take before it's stopped and recorded as failed.",
-	},
-	eachRunField,
-	catchUpWindowField,
-	{
-		Name: "rate", Type: TypeInt, Default: 60, Min: ptr(1), Max: ptr(3600), Unit: "runs an hour",
-		Description: "At most this many runs in any hour; an event past it is dropped. A hook due to run more " +
-			"than three times its rate in an hour (its action triggering it, say) is paused.",
-	},
-}
-
-var HookActionFields = []string{"effort", "folder", "session", "concurrency", "builtinTools"}
-
-func HookFieldNames(llm bool) []string {
+func FieldNames(tables ...[]RoutineField) []string {
 	var names []string
-	for _, f := range HookFields {
-		names = append(names, f.Name)
-	}
-	if llm {
-		names = append(names, HookActionFields...)
+	for _, t := range tables {
+		for _, f := range t {
+			if !slices.Contains(names, f.Name) {
+				names = append(names, f.Name)
+			}
+		}
 	}
 	return names
-}
-
-func HookSettings(prefix string, fileValues map[string]any, llm bool) []Setting {
-	out := scopedSettings(prefix, fileValues, HookFields, nil)
-	if llm {
-		out = append(out, scopedSettings(prefix, fileValues, RoutineFields, HookActionFields)...)
-	}
-	return out
 }
 
 func StreamSettings(prefix string) []Setting {
 	return []Setting{{Key: prefix + "enabled", Type: TypeBool, Default: true,
-		Description: "Whether the stream runs (while a hook that's on listens to it)."}}
+		Description: "Whether the stream runs (while a routine that's on listens to it)."}}
 }
 
-func RoutineSettings(prefix string, fileValues map[string]any) []Setting {
-	return RoutineSettingsOf(prefix, fileValues, nil)
-}
-
-func RoutineSettingsOf(prefix string, fileValues map[string]any, names []string) []Setting {
-	_, scheduled := fileValues["schedule"]
-	var fields []RoutineField
-	for _, f := range RoutineFields {
-		if !f.ScheduledOnly || scheduled {
-			fields = append(fields, f)
-		}
-	}
-	return scopedSettings(prefix, fileValues, fields, names)
-}
-
-func scopedSettings(prefix string, fileValues map[string]any, fields []RoutineField, names []string) []Setting {
+func FieldSettings(prefix string, fileValues map[string]any, tables ...[]RoutineField) []Setting {
 	var out []Setting
-	for _, f := range fields {
-		if names != nil && !slices.Contains(names, f.Name) {
-			continue
-		}
-		st := Setting{
-			Key: prefix + f.Name, Type: f.Type, Default: f.Default,
-			Description: f.Description, Unit: f.Unit, Enum: f.Enum, Min: f.Min, Max: f.Max,
-		}
-		if v, ok := fileValues[f.Name]; ok {
-			st.Default = v
-			if n, err := st.Normalize(v); err == nil {
-				st.Default = n
+	for _, t := range tables {
+		for _, f := range t {
+			st := Setting{
+				Key: prefix + f.Name, Type: f.Type, Default: f.Default,
+				Description: f.Description, Unit: f.Unit, Enum: f.Enum, Min: f.Min, Max: f.Max,
 			}
+			if v, ok := fileValues[f.Name]; ok {
+				st.Default = v
+				if n, err := st.Normalize(v); err == nil {
+					st.Default = n
+				}
+			}
+			out = append(out, st)
 		}
-		out = append(out, st)
 	}
 	return out
 }

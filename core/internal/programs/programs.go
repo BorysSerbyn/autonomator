@@ -13,17 +13,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/names"
+
 	"go.yaml.in/yaml/v3"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
-
-const DescriptionFile = "program.yaml"
-
-var nameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
 var envRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
@@ -37,7 +34,6 @@ type Program struct {
 	Secrets      []Secret
 	Dependencies []pluginapi.Dependency
 	StopGrace    time.Duration
-	File         map[string]any
 	Source       string
 }
 
@@ -47,41 +43,29 @@ type Secret struct {
 	Prompt string `yaml:"prompt,omitempty" json:"prompt,omitempty"`
 }
 
-type file struct {
-	Name        string   `yaml:"name"`
-	Description string   `yaml:"description"`
-	Executable  string   `yaml:"executable"`
-	Args        []string `yaml:"args"`
-	Writes      *bool    `yaml:"writes"`
-	Schedule    *string  `yaml:"schedule"`
-	Staleness   *string  `yaml:"staleness"`
-	Timeout     *string  `yaml:"timeout"`
-	EachRun     *string  `yaml:"each-run"`
-	CatchUp     *string  `yaml:"catch-up-window"`
-	Secrets     []Secret `yaml:"secrets"`
-	Permissions []string `yaml:"permissions"`
-	Needs       []string `yaml:"needs"`
-	Holds       []string `yaml:"holds"`
-	StopGrace   string   `yaml:"stop-grace"`
-}
-
 type Field struct {
 	Name, Type, Description string
 }
 
 var Fields = []Field{
-	{"executable", "path", "Required. The executable, relative to this file's folder (or absolute). It's copied when the program is added."},
+	{"executable", "path", "Required. The executable, relative to this file's folder (or absolute). It's copied when it's added."},
 	{"writes", "bool", "Required. Whether it can change anything. A dry run passes --dry-run to one that writes, and runs one that doesn't as it is."},
 	{"description", "string", "What it does, in a line."},
 	{"name", "string", "Its name; when given, it must be the name it's added as."},
 	{"args", "list", "Arguments passed on every run."},
-	{"schedule", "cron", "When it runs (local time); left out, only by hand."},
-	{"staleness", "duration", "How late a missed run may still run (needs schedule)."},
-	{"timeout", "duration", "How long a run may take before it's stopped."},
-	StopGraceField,
-	EachRunField, CatchUpWindowField,
+	{"stop-grace", "duration", "How long it has to end cleanly once asked to stop (SIGTERM; " +
+		"CTRL_BREAK on Windows) before it's killed: 5s unless given, at most 10m."},
 	{"secrets", "list", "Secrets it's given as environment variables: name, and optionally env and prompt."},
-	PermissionsField, NeedsField, HoldsField,
+	{"permissions", "list", "What the OS must allow it before it can work (" + strings.Join(permissions.Names(), ", ") + "). " +
+		"While one isn't granted it doesn't run, and says so."},
+	{"needs", "list", "The apps it needs running (their names, as `apps list` has them): each is opened " +
+		"with its start script before it runs, and kept open while it's on."},
+	{"holds", "list", "The apps it holds closed while it runs (their names, as `apps list` has them): " +
+		"each is quit with its stop script first, and opened again afterwards if it was running and nothing else still holds it."},
+}
+
+func FieldsWithout(names ...string) []Field {
+	return slices.DeleteFunc(slices.Clone(Fields), func(f Field) bool { return slices.Contains(names, f.Name) })
 }
 
 var (
@@ -95,22 +79,6 @@ const (
 	MaxStopGrace     = 10 * time.Minute
 )
 
-var StopGraceField = Field{"stop-grace", "duration", "How long it has to end cleanly once asked to stop (SIGTERM; " +
-	"CTRL_BREAK on Windows) before it's killed: 5s unless given, at most 10m."}
-
-var NeedsField = Field{"needs", "list", "The apps it needs running (their names, as `apps list` has them): each is opened " +
-	"with its start script before it runs, and kept open while it's on."}
-
-var HoldsField = Field{"holds", "list", "The apps it holds closed while it runs (their names, as `apps list` has them): " +
-	"each is quit with its stop script first, and opened again afterwards if it was running and nothing else still holds it."}
-
-var PermissionsField = Field{"permissions", "list", "What the OS must allow it before it can work (" + strings.Join(permissions.Names(), ", ") + "). " +
-	"While one isn't granted it doesn't run, and says so."}
-
-func (p Program) Settings(prefix string) []settings.Setting {
-	return settings.RoutineSettingsOf(prefix, p.File, settings.ProgramFields)
-}
-
 func CheckValues(file string, defs []settings.Setting) error {
 	for _, def := range defs {
 		if def.Default == nil {
@@ -123,43 +91,8 @@ func CheckValues(file string, defs []settings.Setting) error {
 	return nil
 }
 
-func (p Program) Scheduled() bool { _, ok := p.File["schedule"]; return ok }
-
-func ValidName(name string) bool { return nameRE.MatchString(name) }
-
-func Parse(name, source string) (Program, error) {
-	if err := CheckName("a program", name, source); err != nil {
-		return Program{}, err
-	}
-	var f file
-	if err := yamlfile.DecodeStrict([]byte(source), &f); err != nil {
-		return Program{}, fmt.Errorf("%s: %w", DescriptionFile, err)
-	}
-	switch {
-	case f.Name != "" && f.Name != name:
-		return Program{}, fmt.Errorf("%s names it %q, not %q", DescriptionFile, f.Name, name)
-	case f.Staleness != nil && f.Schedule == nil:
-		return Program{}, fmt.Errorf("%s: staleness needs schedule", DescriptionFile)
-	}
-	settingsOf := map[string]any{}
-	for k, v := range map[string]*string{"schedule": f.Schedule, "staleness": f.Staleness, "timeout": f.Timeout,
-		"each-run": f.EachRun, "catch-up-window": f.CatchUp} {
-		if v != nil {
-			settingsOf[k] = *v
-		}
-	}
-	p, err := Build(name, DescriptionFile, Spec{
-		Description: f.Description, Executable: f.Executable, Args: f.Args, Writes: f.Writes,
-		Secrets: f.Secrets, Permissions: f.Permissions, Needs: f.Needs, Holds: f.Holds, StopGrace: f.StopGrace, File: settingsOf, Source: source,
-	})
-	if err != nil {
-		return Program{}, err
-	}
-	return p, CheckValues(DescriptionFile, p.Settings(""))
-}
-
 func CheckName(what, name, source string) error {
-	if !nameRE.MatchString(name) {
+	if !names.Valid(name) {
 		return fmt.Errorf("%q can't name %s: lowercase letters, digits and dashes", name, what)
 	}
 	if strings.TrimSpace(source) == "" {
@@ -168,48 +101,72 @@ func CheckName(what, name, source string) error {
 	return nil
 }
 
-type Spec struct {
-	Description string
-	Executable  string
-	Args        []string
-	Writes      *bool
-	Secrets     []Secret
-	Permissions []string
-	Needs       []string
-	Holds       []string
-	StopGrace   string
-	File        map[string]any
-	Source      string
+type File struct {
+	Name        string   `yaml:"name"`
+	Description string   `yaml:"description"`
+	Executable  string   `yaml:"executable"`
+	Args        []string `yaml:"args"`
+	Secrets     []Secret `yaml:"secrets"`
+	StopGrace   string   `yaml:"stop-grace"`
+	Declared    `yaml:",inline"`
 }
 
-func Build(name, file string, s Spec) (Program, error) {
+type Declared struct {
+	Permissions []string `yaml:"permissions"`
+	Needs       []string `yaml:"needs"`
+	Holds       []string `yaml:"holds"`
+}
+
+func (d Declared) Rows(file string) ([]pluginapi.Dependency, error) {
+	granted, err := permissions.Check(file, d.Permissions)
+	if err != nil {
+		return nil, err
+	}
+	out := pluginapi.Permissions(granted)
+	for _, key := range []struct {
+		name string
+		apps []string
+		off  bool
+	}{{"needs", d.Needs, false}, {"holds", d.Holds, true}} {
+		for _, app := range key.apps {
+			switch {
+			case !names.Valid(app):
+				return nil, fmt.Errorf("%s: %s %q: an app's name is lowercase letters, digits and dashes", file, key.name, app)
+			case slices.ContainsFunc(out, func(o pluginapi.Dependency) bool { return o.App == app && o.TurnedOff == key.off }):
+				return nil, fmt.Errorf("%s: %s %s twice", file, key.name, app)
+			case slices.ContainsFunc(out, func(o pluginapi.Dependency) bool { return o.App == app }):
+				return nil, fmt.Errorf("%s: both needs and holds %s: an app it holds closed can't be running for it", file, app)
+			}
+			row := pluginapi.App(app)
+			if key.off {
+				row = row.Off()
+			}
+			out = append(out, row)
+		}
+	}
+	return out, nil
+}
+
+func Build(name, file string, f File, writes *bool, source string) (Program, error) {
 	switch {
-	case strings.TrimSpace(s.Executable) == "":
+	case f.Name != "" && f.Name != name:
+		return Program{}, fmt.Errorf("%s names it %q, not %q", file, f.Name, name)
+	case strings.TrimSpace(f.Executable) == "":
 		return Program{}, fmt.Errorf("%s: executable is required (the program's file, relative to %s)", file, file)
-	case filepath.Base(s.Executable) == file:
+	case filepath.Base(f.Executable) == file:
 		return Program{}, fmt.Errorf("%s: the executable can't be called %s", file, file)
-	case s.Writes == nil:
+	case writes == nil:
 		return Program{}, fmt.Errorf("%s: writes is required: true when it can change anything, else false", file)
 	}
-	p := Program{Name: name, Description: s.Description, Args: s.Args, Writes: *s.Writes, Source: s.Source, File: s.File}
-	if p.File == nil {
-		p.File = map[string]any{}
-	}
-	secrets, err := CheckSecrets(file, s.Secrets)
-	if err != nil {
+	p := Program{Name: name, Description: f.Description, Args: f.Args, Writes: *writes, Source: source}
+	var err error
+	if p.Secrets, err = CheckSecrets(file, f.Secrets); err != nil {
 		return Program{}, err
 	}
-	p.Secrets = secrets
-	granted, err := permissions.Check(file, s.Permissions)
-	if err != nil {
+	if p.Dependencies, err = f.Rows(file); err != nil {
 		return Program{}, err
 	}
-	apps, err := checkApps(file, s.Needs, s.Holds)
-	if err != nil {
-		return Program{}, err
-	}
-	p.Dependencies = append(pluginapi.Permissions(granted), apps...)
-	if p.StopGrace, err = stopGrace(file, s.StopGrace); err != nil {
+	if p.StopGrace, err = stopGrace(file, f.StopGrace); err != nil {
 		return Program{}, err
 	}
 	return p, nil
@@ -226,36 +183,11 @@ func stopGrace(file, s string) (time.Duration, error) {
 	return d, nil
 }
 
-func checkApps(file string, needs, holds []string) ([]pluginapi.Dependency, error) {
-	var out []pluginapi.Dependency
-	for _, app := range append(appsOf(needs, false), appsOf(holds, true)...) {
-		key := map[bool]string{false: "needs", true: "holds"}[app.TurnedOff]
-		switch i := slices.IndexFunc(out, func(o pluginapi.Dependency) bool { return o.App == app.App }); {
-		case !nameRE.MatchString(app.App):
-			return nil, fmt.Errorf("%s: %s %q: an app's name is lowercase letters, digits and dashes", file, key, app.App)
-		case i >= 0 && out[i].TurnedOff == app.TurnedOff:
-			return nil, fmt.Errorf("%s: %s %s twice", file, key, app.App)
-		case i >= 0:
-			return nil, fmt.Errorf("%s: both needs and holds %s: an app it holds closed can't be running for it", file, app.App)
-		}
-		out = append(out, app)
-	}
-	return out, nil
-}
-
-func appsOf(names []string, off bool) []pluginapi.Dependency {
-	out := make([]pluginapi.Dependency, len(names))
-	for i, n := range names {
-		out[i] = pluginapi.Dependency{App: n, TurnedOff: off}
-	}
-	return out
-}
-
 func CheckSecrets(file string, in []Secret) ([]Secret, error) {
 	var out []Secret
 	seen := map[string]bool{}
 	for _, s := range in {
-		if !nameRE.MatchString(s.Name) {
+		if !names.Valid(s.Name) {
 			return nil, fmt.Errorf("%s: secret %q: names are lowercase letters, digits and dashes", file, s.Name)
 		}
 		if s.Env == "" {
@@ -281,28 +213,6 @@ func executableOf(source string) string {
 	return f.Executable
 }
 
-func In(store string) Folder[Program] {
-	return Folder[Program]{Dir: store, Noun: "program", Create: "create", Read: load,
-		File: func(dir string) string { return filepath.Join(dir, DescriptionFile) },
-		Check: func(name, from string, raw []byte) (string, []string, error) {
-			p, err := Parse(name, string(raw))
-			return DescriptionFile, []string{ExecutableBeside(from, p.Source)}, err
-		}}
-}
-
-func load(dir string) (Program, error) {
-	name := filepath.Base(dir)
-	raw, err := os.ReadFile(filepath.Join(dir, DescriptionFile))
-	if err != nil {
-		return Program{}, err
-	}
-	p, err := Parse(name, string(raw))
-	if err != nil {
-		return Program{}, err
-	}
-	return Locate(p, dir, DescriptionFile)
-}
-
 func Locate(p Program, dir, file string) (Program, error) {
 	p.Dir, p.Path = dir, filepath.Join(dir, file)
 	p.Executable = filepath.Join(dir, filepath.Base(executableOf(p.Source)))
@@ -311,8 +221,6 @@ func Locate(p Program, dir, file string) (Program, error) {
 	}
 	return p, nil
 }
-
-func Dir(dataDir string) string { return filepath.Join(dataDir, "programs") }
 
 func ExecutableBeside(descPath, source string) string { return Beside(descPath, executableOf(source)) }
 

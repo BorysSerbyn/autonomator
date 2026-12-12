@@ -36,34 +36,42 @@ type Window struct {
 	Gaps   bool
 }
 
-func (w Window) Named() bool {
-	return w.Kind == RoutineWindow || w.Kind == StreamWindow
+var screens = map[WindowKind][]string{
+	SetupWindow:           {"setup"},
+	SettingsWindow:        {"settings", "list", "--scope", "app"},
+	RoutinesWindow:        {"routines", "list"},
+	NotificationsWindow:   {"notifications", "list"},
+	UpdatesWindow:         {"update", "--ask"},
+	TemplateUpdatesWindow: {"templates", "outdated"},
 }
 
 func (w Window) Command() []string {
-	switch w.Kind {
-	case SetupWindow:
-		return []string{"setup"}
-	case SettingsWindow:
-		return []string{"settings", "list", "--scope", "app"}
-	case RoutineWindow:
-		if w.Run != "" {
-			return []string{"runs", "show", w.Run}
-		}
-		if w.Review {
-			return []string{"routines", "trust", w.Name, "--resume"}
-		}
-		return []string{"routines", "show", w.Name}
-	case NotificationsWindow:
-		return []string{"notifications", "list"}
-	case StreamWindow:
-		return []string{"streams", "show", w.Name}
-	case UpdatesWindow:
-		return []string{"update", "--ask"}
-	case TemplateUpdatesWindow:
-		return []string{"templates", "outdated"}
+	switch {
+	case w.Run != "":
+		return []string{"runs", "show", w.Run}
+	case w.Review:
+		return []string{"routines", "trust", w.Name, "--resume"}
+	case w.Name != "":
+		return []string{string(w.Kind) + "s", "show", w.Name}
 	}
-	return []string{"routines", "list"}
+	return screens[w.Kind]
+}
+
+func (w Window) Args() []string {
+	args := []string{string(w.Kind)}
+	if w.Name == "" {
+		return args
+	}
+	args = append(args, w.Name)
+	switch {
+	case w.Gaps:
+		return append(args, "gaps")
+	case w.Run != "":
+		return append(args, "run", w.Run)
+	case w.Review:
+		return append(args, "review")
+	}
+	return args
 }
 
 const WindowsApp = "autonomator-windows"
@@ -120,18 +128,7 @@ func WindowsCommand(getenv func(string) string, cliPath string, w Window) []stri
 		log.Printf("the %s window: no windows app at %s; opening it in a terminal", w.Kind, exe)
 		return nil
 	}
-	if w.Named() {
-		switch {
-		case w.Gaps && w.Kind != StreamWindow:
-			return []string{exe, string(w.Kind), w.Name, "gaps"}
-		case w.Run != "" && w.Kind != StreamWindow:
-			return []string{exe, string(w.Kind), w.Name, "run", w.Run}
-		case w.Review:
-			return []string{exe, string(w.Kind), w.Name, "review"}
-		}
-		return []string{exe, string(w.Kind), w.Name}
-	}
-	return []string{exe, string(w.Kind)}
+	return append([]string{exe}, w.Args()...)
 }
 
 func openInTerminal(cliPath string, w Window) error {

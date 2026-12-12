@@ -188,7 +188,7 @@ func (*backend) Info() llm.Info {
 }
 func (*backend) AgentModel(model string) (string, error) { return ClaudeModel(model) }
 func (*backend) CheckBuiltins(names []string) error      { return CheckClaudeBuiltins(names) }
-func (*backend) Usage() string                           { return usage.KindPlan }
+func (*backend) Usage() usage.Meter                      { return usage.PlanMeter{} }
 
 func (b *backend) Ready() (string, string) {
 	if _, _, err := b.find(); err != nil {

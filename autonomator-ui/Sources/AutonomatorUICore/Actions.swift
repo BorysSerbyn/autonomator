@@ -10,7 +10,6 @@ public protocol Actionable: RemoteRow {
 extension Actionable {
     public func action(_ name: String) -> Action? { actions?.first { $0.name.rawValue == name } }
     public func can(_ name: String) -> Bool { action(name) != nil }
-    public func offers(tab: String) -> Bool { !["Memories", "Settings"].contains(tab) || can("edit") }
 }
 
 extension CLI {
@@ -29,6 +28,7 @@ extension CLI {
 
     public func signIn(_ action: Action?) -> Failure? {
         guard let action else { return Self.notOffered }
-        return perform(action.command + ["--browser"], timeout: .infinity)
+        let browser = action.command.contains("--browser") ? [] : ["--browser"]
+        return perform(action.command + browser, timeout: .infinity)
     }
 }

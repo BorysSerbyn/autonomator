@@ -30,7 +30,7 @@ import (
 
 func TestSetupSteps(t *testing.T) {
 	connectClaude(t)
-	a, _ := enginetest.Fixture(t, map[string]string{"old": "queue"}, nil)
+	a := enginetest.Fixture(t, map[string]string{"old": "queue"}, nil)
 	cfg := a.Layout.Config()
 	steps := func() (engine.SetupOutput, map[string]engine.SetupStep) {
 		t.Helper()
@@ -42,10 +42,7 @@ func TestSetupSteps(t *testing.T) {
 		return got, m
 	}
 	if got, m := steps(); !got.Done || !m["turn-on old"].Done {
-		t.Errorf("before trust is first used, an installed routine counts as trusted: %+v", got)
-	}
-	if _, err := os.Stat(a.Layout.Trust()); err == nil {
-		t.Error("setup --json wrote trust.json")
+		t.Errorf("a trusted routine on: %+v", got)
 	}
 	src := "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.schedule: \"20 9 * * 1-5\"\n---\nGo.\n"
 	mustCLI(t, cfg, "routines", "create", "fresh", "--source", src)
@@ -77,23 +74,23 @@ func TestSetupSteps(t *testing.T) {
 }
 
 func TestStopNothingRunning(t *testing.T) {
-	a, _ := enginetest.Fixture(t, map[string]string{"idle": "queue"}, nil)
+	a := enginetest.Fixture(t, map[string]string{"idle": "queue"}, nil)
 	cliFails(t, a.Layout.Config(), "idle isn't running", "stop", "idle")
 }
 
 func TestUsageLimitPlan(t *testing.T) {
-	a, set := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
+	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
-	r, _ := set.Find("r")
+	r, _ := a.Runnable("r")
 	scheduled := engine.RunOptions{Occurrence: occurrence.At("r", occurrence.OnEvent, time.Now())}
 	enginetest.UsePlanUsage(usage.Limit{Kind: "session", Percent: 95, ResetsAt: time.Now().Add(time.Hour)})
 	if out, _ := cli(t, cfg, "usage"); !strings.Contains(out, "95%") || !strings.Contains(out, "Scheduled runs don't start") {
 		t.Fatalf("usage:\n%s", out)
 	}
-	if _, err := a.Run(context.Background(), a.LLM(r, set), scheduled); err == nil || !strings.Contains(err.Error(), "skipped: the Claude plan's 5-hour usage is at 95%") {
+	if _, err := a.Run(context.Background(), r, scheduled); err == nil || !strings.Contains(err.Error(), "skipped: the Claude plan's 5-hour usage is at 95%") {
 		t.Fatalf("scheduled run past the limit: %v", err)
 	}
-	if _, err := a.Run(context.Background(), a.LLM(r, set), engine.RunOptions{}); err != nil {
+	if _, err := a.Run(context.Background(), r, engine.RunOptions{}); err != nil {
 		t.Fatalf("a run started by hand was stopped: %v", err)
 	}
 	if out, _ := cli(t, cfg, "doctor"); !strings.Contains(out, "scheduled runs don't start") {
@@ -102,15 +99,15 @@ func TestUsageLimitPlan(t *testing.T) {
 }
 
 func TestUsageLimitHoldsBackEvents(t *testing.T) {
-	a, set := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
+	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	enginetest.UsePlanUsage(usage.Limit{Kind: "session", Percent: 95, ResetsAt: time.Now().Add(time.Hour)})
-	r, _ := set.Find("r")
+	r, _ := a.Runnable("r")
 	ev := occurrence.Observed{ID: "e1", Type: "meeting", Stream: "cal", At: time.Now()}
-	_, err := a.Run(context.Background(), a.LLM(r, set), engine.RunOptions{Occurrence: occurrence.Of("r", occurrence.OnEvent, ev)})
+	_, err := a.Run(context.Background(), r, engine.RunOptions{Occurrence: occurrence.Of("r", occurrence.OnEvent, ev)})
 	if err == nil || !strings.Contains(err.Error(), "skipped: the Claude plan's 5-hour usage is at 95%") {
 		t.Fatalf("an event's run past the limit: %v", err)
 	}
-	if _, err := a.Run(context.Background(), a.LLM(r, set), engine.RunOptions{Occurrence: occurrence.At("r", occurrence.CatchUp, time.Now())}); err != nil {
+	if _, err := a.Run(context.Background(), r, engine.RunOptions{Occurrence: occurrence.At("r", occurrence.CatchUp, time.Now())}); err != nil {
 		t.Fatalf("a catch-up was held back: %v", err)
 	}
 }
@@ -120,7 +117,7 @@ func (limitBackend) Name() string { return "limit" }
 func (b limitBackend) Run(context.Context, llm.Job) (*llm.Output, error) { return nil, b.err }
 
 func TestUsageLimitBudget(t *testing.T) {
-	a, set := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
+	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
 	enginetest.Set(t, cfg, "llm.backend", "api")
 	enginetest.Set(t, cfg, "llm.budget.window-usd", "1")
@@ -130,15 +127,14 @@ func TestUsageLimitBudget(t *testing.T) {
 		cost    float64
 	}{{"api", 1}, {"api", 0.5}, {"claude-code", 1.5}} {
 		started := at.Add(time.Duration(i) * time.Minute)
-		_ = history.Save(a.Layout.History(), history.Entry{ID: history.RunID("r", started), Routine: "r", Origin: occurrence.Manual,
-			StartedAt: started, Outcome: runstatus.OutcomeSuccess, Result: &llm.Result{Backend: run.backend, CostUSD: run.cost}})
+		_ = history.Save(a.Layout.History(), history.Entry{Run: runstatus.Run{ID: history.RunID("r", started), Routine: "r", Origin: occurrence.Manual, StartedAt: started, Outcome: runstatus.OutcomeSuccess}, Result: &llm.Result{Backend: run.backend, CostUSD: run.cost}})
 	}
 	if out, _ := cli(t, cfg, "usage"); !strings.Contains(out, "$1.50") || !strings.Contains(out, "past its $1.00 budget") {
 		t.Fatalf("usage:\n%s", out)
 	}
-	r, _ := set.Find("r")
+	r, _ := a.Runnable("r")
 	loaded := enginetest.Load(t, cfg)
-	_, err := loaded.Run(context.Background(), loaded.LLM(r, set), engine.RunOptions{Occurrence: occurrence.At("r", occurrence.OnEvent, time.Now())})
+	_, err := loaded.Run(context.Background(), r, engine.RunOptions{Occurrence: occurrence.At("r", occurrence.OnEvent, time.Now())})
 	if err == nil || !strings.Contains(err.Error(), "skipped: LLM spend in the last 5h is $1.50") {
 		t.Fatalf("scheduled run over the budget: %v", err)
 	}
@@ -149,7 +145,7 @@ func TestUsageLimitBudget(t *testing.T) {
 
 func TestPlanUsageFallback(t *testing.T) {
 	connectClaude(t)
-	a, _ := enginetest.Fixture(t, nil, nil)
+	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
 	if _, err := a.Usage(context.Background(), time.Now()); err != nil {
 		t.Fatal(err)
@@ -259,15 +255,14 @@ func TestSetupInteractiveAPI(t *testing.T) {
 }
 
 func TestRunsShowToolCalls(t *testing.T) {
-	a, _ := enginetest.Fixture(t, nil, nil)
+	a := enginetest.Fixture(t, nil, nil)
 	started := time.Now().Add(-time.Minute)
 	res := &llm.Result{Backend: "claude-code", Outcome: llm.OutcomeNothingToDo, Case: "My report is already in today's thread", Writes: []llm.Write{},
 		Calls: []llm.Call{
 			{Tool: "slack_read_channel", Server: "slack", Args: map[string]any{"channel": "C1"}, Result: "latest: April 2", Truncated: true, ResultSize: 9000},
 			{Tool: "slack_send_message", Server: "slack", Args: map[string]any{"text": "hi"}, Write: true, Error: "not_in_channel"},
 		}}
-	_ = history.Save(a.Layout.History(), history.Entry{Routine: "scrum", Origin: occurrence.Manual, StartedAt: started,
-		Outcome: runstatus.OutcomeSuccess, Result: res})
+	_ = history.Save(a.Layout.History(), history.Entry{Run: runstatus.Run{Routine: "scrum", Origin: occurrence.Manual, StartedAt: started, Outcome: runstatus.OutcomeSuccess}, Result: res})
 	out := ok(cli(t, a.Layout.Config(), "runs", "show", history.RunID("scrum", started)))(t)
 	for _, want := range []string{"tool calls (2):", "[clipped: 15 of 9000 bytes kept]", `2. slack_send_message [write] {"text":"hi"}`, "✗ not_in_channel"} {
 		if !strings.Contains(out, want) {
@@ -277,11 +272,11 @@ func TestRunsShowToolCalls(t *testing.T) {
 }
 
 func TestPlanLimitHit(t *testing.T) {
-	a, set := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
+	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	resets := time.Now().Add(2 * time.Hour).Truncate(time.Minute)
 	enginetest.UseBackend(t, limitBackend{&llm.PlanLimitError{Window: "weekly", ResetsAt: resets, Message: "You've hit your weekly limit"}})
-	r, _ := set.Find("r")
-	if _, err := a.Run(context.Background(), a.LLM(r, set), engine.RunOptions{}); err == nil {
+	r, _ := a.Runnable("r")
+	if _, err := a.Run(context.Background(), r, engine.RunOptions{}); err == nil {
 		t.Fatal("the run hit the limit, yet succeeded")
 	}
 	rep, err := a.Usage(context.Background(), time.Now())
@@ -312,7 +307,7 @@ func (b partialsBackend) Run(ctx context.Context, j llm.Job) (*llm.Output, error
 }
 
 func TestMemories(t *testing.T) {
-	a, set := enginetest.Fixture(t, map[string]string{"standup": "queue", "other": "queue"}, nil)
+	a := enginetest.Fixture(t, map[string]string{"standup": "queue", "other": "queue"}, nil)
 	var got []string
 	enginetest.UseBackend(t, partialsBackend{&got})
 	cfg := a.Layout.Config()
@@ -323,8 +318,8 @@ func TestMemories(t *testing.T) {
 	} {
 		mustCLI(t, cfg, args...)
 	}
-	r, _ := set.Find("standup")
-	if _, err := a.Run(context.Background(), a.LLM(r, set), engine.RunOptions{}); err != nil {
+	r, _ := a.Runnable("standup")
+	if _, err := a.Run(context.Background(), r, engine.RunOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if len(got) != 1 || !strings.Contains(got[0], "Monday") || !strings.Contains(got[0], "#eng-updates") || strings.Contains(got[0], "not for standup") {

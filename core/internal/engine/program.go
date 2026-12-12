@@ -13,60 +13,25 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
+	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-type program struct {
-	p     programs.Program
-	owner *Store
-}
+type program struct{ p programs.Program }
 
-func (p *program) Name() string                                            { return p.p.Name }
-func (p *program) kind() string                                            { return "program" }
-func (p *program) Path() string                                            { return p.p.Path }
-func (p *program) Description() string                                     { return p.p.Description }
-func (p *program) Source() string                                          { return p.p.Source }
-func (p *program) Settings() []settings.Setting                            { return p.p.Settings(p.owner.Key(p.p.Name, "")) }
-func (p *program) Store() *Store                                           { return p.owner }
-func (p *program) memories() bool                                          { return false }
-func (p *program) called(noun string) string                               { return strings.TrimSuffix("program "+noun, " routine") }
-func (p *program) unusable(*App) *problem.Problem                          { return nil }
-func (p *program) describe(a *App, v *HookView)                            { v.Program = a.ProgramView(p.owner, p.p) }
-func (p *program) inspect(_ context.Context, a *App, _ *Hook, v *HookView) { p.describe(a, v) }
+func (p *program) memories() bool                                                { return false }
+func (p *program) called() string                                                { return "program" }
+func (p *program) stopGrace() time.Duration                                      { return p.p.StopGrace }
+func (p *program) unusable(*App) *problem.Problem                                { return nil }
+func (p *program) describe(a *App, v *RoutineView)                               { v.Program = programView(a, Routines, p.p) }
+func (p *program) inspect(_ context.Context, a *App, _ *Routine, v *RoutineView) { p.describe(a, v) }
 
-func (a *App) IsProgram(name string) bool { return programStore.Exists(a.Layout, name) }
-
-func init() {
-	programStore.load = folderLoad(programStore, programs.In, func(Layout) func(programs.Program) Installation {
-		return func(p programs.Program) Installation { return routineOf(&program{p: p, owner: programStore}) }
-	})
-	programStore.add = func(a *App, name, from string, replace bool) (string, error) {
-		p, err := a.AddProgram(name, from, replace)
-		return p.Path, err
-	}
-}
-
-func (a *App) AddProgram(name, from string, replace bool) (programs.Program, error) {
-	raw, err := os.ReadFile(from)
-	if err != nil {
-		return programs.Program{}, err
-	}
-	parsed, err := programs.Parse(name, string(raw))
-	if err != nil {
-		return programs.Program{}, err
-	}
-	if err := a.secretNameFree(programStore, name, parsed.Secrets); err != nil {
-		return programs.Program{}, err
-	}
-	return add(a, programStore, programs.In(a.Layout.Programs()), name, from, replace, parsed.Settings(programStore.Key(name, "")))
-}
 func (p *program) secrets() []programs.Secret { return p.p.Secrets }
 
-func (p *program) prompt() (*routines.Routine, *routines.Set) { return nil, nil }
-func (p *program) program() *programs.Program                 { return &p.p }
+func (p *program) prompt() (*prompts.Prompt, *prompts.Set) { return nil, nil }
+func (p *program) program() *programs.Program              { return &p.p }
 
 func (p *program) undeclaredOutcome() bool { return false }
 
@@ -111,7 +76,7 @@ func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, e
 		programs.ForEnv:     rc.occ.At().Format(time.RFC3339),
 		programs.RunIDEnv:   rc.id,
 	}
-	if err := a.secretEnv(p.owner, p.p.Name, p.p.Secrets, vars); err != nil {
+	if err := a.secretEnv(Routines, p.p.Name, p.p.Secrets, vars); err != nil {
 		return res, err
 	}
 	home, err := os.UserHomeDir()
@@ -171,7 +136,7 @@ func (p *program) notify(a *App, rc runContext, lines []string) (notified, probl
 		dec := json.NewDecoder(strings.NewReader(line))
 		dec.DisallowUnknownFields()
 		err := dec.Decode(&n)
-		if err == nil {
+		if err == nil && rc.dryRun {
 			err = notifications.Valid(n.Title, n.Body, n.URL, n.Acknowledge)
 		}
 		switch {
@@ -206,7 +171,7 @@ func eventFile(ev occurrence.Observed) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	f, err := os.CreateTemp("", "hook-event-")
+	f, err := os.CreateTemp("", "routine-event-")
 	if err != nil {
 		return "", err
 	}

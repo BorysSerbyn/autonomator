@@ -90,20 +90,20 @@ func (f *fakeCLI) answer(t *testing.T, args, reply string) {
 	}
 }
 
-func viewIn(t *testing.T, file string) contract.HookView {
+func viewIn(t *testing.T, file string) contract.RoutineView {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("testdata", file))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var v contract.HookView
+	var v contract.RoutineView
 	if err := json.Unmarshal(b, &v); err != nil {
 		t.Fatal(err)
 	}
 	return v
 }
 
-func marshalled(t *testing.T, v contract.HookView) string {
+func marshalled(t *testing.T, v contract.RoutineView) string {
 	t.Helper()
 	b, err := json.Marshal(v)
 	if err != nil {
@@ -126,7 +126,7 @@ func turnedOn(t *testing.T, file string) string {
 	t.Helper()
 	v := viewIn(t, file)
 	v.Enabled, v.Trusted = true, true
-	v.Actions = swapped(v.Actions, "turn-on", contract.Action{Name: "pause", Command: []string{"routines", "pause", v.Name}})
+	v.Actions = swapped(v.Actions, "turn-on", contract.Action{Name: "pause", Label: "Pause", Command: []string{"routines", "pause", v.Name}})
 	return marshalled(t, v)
 }
 

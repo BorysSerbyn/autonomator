@@ -17,12 +17,12 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -54,7 +54,7 @@ func addStream(t *testing.T, a *App, name, desc, body string) streams.Stream {
 	return w
 }
 
-func addHook(t *testing.T, a *App, name, file, source, body string) {
+func addOnEvents(t *testing.T, a *App, name, file, source, body string) {
 	t.Helper()
 	src := t.TempDir()
 	if body != "" {
@@ -64,10 +64,7 @@ func addHook(t *testing.T, a *App, name, file, source, body string) {
 	if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.InitTrust(); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := hooks.In(a.Layout.Hooks()).Add(name, path, false); err != nil {
+	if _, err := routines.In(a.Layout.Routines()).Add(name, path, false); err != nil {
 		t.Fatal(err)
 	}
 	x, err := a.Runnable(name)
@@ -82,7 +79,7 @@ func addHook(t *testing.T, a *App, name, file, source, body string) {
 const recordingHook = "executable: ./act\nwrites: false\non: {stream: cal, type: meeting.started}\n"
 
 func gotEvents(a *App, name string) []string {
-	b, _ := os.ReadFile(filepath.Join(a.Layout.HookData(name), "got.jsonl"))
+	b, _ := os.ReadFile(filepath.Join(a.Layout.RoutineData(name), "got.jsonl"))
 	var ids []string
 	for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
 		var e occurrence.Observed
@@ -135,7 +132,7 @@ func failStream(t *testing.T, p *pipeline, a *App, name string, err error) {
 func TestRateLimitAndLoopPause(t *testing.T) {
 	a := testApp(t)
 	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
-	addHook(t, a, "open-meet", hooks.DescriptionFile, recordingHook+"rate: 1\n", "cat >> got.jsonl\n")
+	addOnEvents(t, a, "open-meet", routines.DescriptionFile, recordingHook+"rate: 1\n", "cat >> got.jsonl\n")
 	e := newPipeline(context.Background(), a, func() (*App, error) { return a, nil })
 	fire := func(id string) {
 		ev := occurrence.Observed{ID: id, Type: "meeting.started", At: time.Now(), Stream: "cal"}
@@ -170,8 +167,8 @@ func TestRateLimitAndLoopPause(t *testing.T) {
 func TestPausingLeavesListenersBeingHeardIntact(t *testing.T) {
 	a := testApp(t)
 	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
-	addHook(t, a, "alpha", hooks.DescriptionFile, recordingHook, "cat >> got.jsonl\n")
-	addHook(t, a, "zulu", hooks.DescriptionFile, recordingHook, "cat >> got.jsonl\n")
+	addOnEvents(t, a, "alpha", routines.DescriptionFile, recordingHook, "cat >> got.jsonl\n")
+	addOnEvents(t, a, "zulu", routines.DescriptionFile, recordingHook, "cat >> got.jsonl\n")
 	p := listen(t, a)
 	p.mu.Lock()
 	heard := p.listening["cal"]
@@ -195,14 +192,14 @@ func TestPausingLeavesListenersBeingHeardIntact(t *testing.T) {
 
 	b := testApp(t)
 	addStream(t, b, "cal", "executable: ./watch\nmode: live\n", "true\n")
-	addHook(t, b, "open-meet", hooks.DescriptionFile, recordingHook+"rate: 10\n", "cat >> got.jsonl\nwhile [ ! -e go ]; do sleep 0.01; done\n")
+	addOnEvents(t, b, "open-meet", routines.DescriptionFile, recordingHook+"rate: 10\n", "cat >> got.jsonl\nwhile [ ! -e go ]; do sleep 0.01; done\n")
 	q := listen(t, b)
 	burst := make([]occurrence.Observed, 300)
 	for i := range burst {
 		burst[i] = event(fmt.Sprint(i), "meeting.started", time.Now())
 	}
 	q.heard(context.Background(), "cal", burst, time.Now())
-	if err := os.WriteFile(filepath.Join(b.Layout.HookData("open-meet"), "go"), nil, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(b.Layout.RoutineData("open-meet"), "go"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	q.disp.Wait()
@@ -223,7 +220,7 @@ func TestPausingAStreamLeavesARoutineQueuedBehindItsWork(t *testing.T) {
 	m := &fakeModel{gate: make(chan struct{}), started: make(chan struct{})}
 	useModel(t, a, m)
 	addStream(t, a, "inbox", "executable: ./watch\nmode: live\n", "true\n")
-	addHook(t, a, "triage", "triage.prompt", "---\nautonomator.on: {stream: inbox}\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
+	addOnEvents(t, a, "triage", "triage.prompt", "---\nautonomator.on: {stream: inbox}\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
 	x := writePrompt(t, a, "standup", "autonomator.schedule: \"0 9 * * *\"\nautonomator.staleness: 1h\nautonomator.outcome: {done: It is done, nothingToDo: []}\n")
 	if err := a.Trust(x); err != nil {
 		t.Fatal(err)
@@ -333,7 +330,7 @@ func TestBatching(t *testing.T) {
 	m := &fakeModel{gate: make(chan struct{}), started: make(chan struct{})}
 	useModel(t, a, m)
 	addStream(t, a, "inbox", "executable: ./watch\nmode: live\n", "true\n")
-	addHook(t, a, "triage", "triage.prompt", "---\nautonomator.on: {stream: inbox}\nautonomator.batch: true\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo. {{> memories}}\n", "")
+	addOnEvents(t, a, "triage", "triage.prompt", "---\nautonomator.on: {stream: inbox}\nautonomator.batch: true\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo. {{> memories}}\n", "")
 	p := listen(t, a)
 	if len(p.listening["inbox"]) != 1 {
 		t.Fatalf("listening: %+v", p.listening)
@@ -371,9 +368,6 @@ func TestBatching(t *testing.T) {
 func TestMissedScheduledRunRecordedOnce(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "standup", "autonomator.schedule: \"20 9 * * *\"\n")
-	if err := a.InitTrust(); err != nil {
-		t.Fatal(err)
-	}
 	p := newPipeline(context.Background(), a, func() (*App, error) { return a, nil })
 	tick := func(now time.Time) {
 		t.Helper()
@@ -402,14 +396,14 @@ func TestMissedScheduledRunRecordedOnce(t *testing.T) {
 	}
 }
 
-func TestEventsReachHooks(t *testing.T) {
+func TestEventsReachRoutines(t *testing.T) {
 	a := testApp(t)
 	addStream(t, a, "cal", "executable: ./watch\nmode: poll\ninterval: 5s\n", `
 echo '{"id":"e1","type":"meeting.started","data":{"title":"Standup"}}'
 echo "{\"id\":\"given-$PA_CURSOR\",\"type\":\"meeting.started\"}"
 echo '{"cursor":"c1"}'
 `)
-	addHook(t, a, "open-meet", hooks.DescriptionFile, recordingHook+"staleness: 2m\n", "cat >> got.jsonl\n")
+	addOnEvents(t, a, "open-meet", routines.DescriptionFile, recordingHook+"staleness: 2m\n", "cat >> got.jsonl\n")
 	hear(listen(t, a), "cal", event("h1", "meeting.started", time.Now()), event("other", "meeting.ended", time.Now()), event("old", "meeting.started", time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)))
 	if got := gotEvents(a, "open-meet"); !slices.Equal(got, []string{"h1"}) {
 		t.Fatalf("heard: %v", got)
@@ -447,7 +441,7 @@ echo '{"cursor":"c1"}'
 func TestWhatEventRunsRecord(t *testing.T) {
 	a := testApp(t)
 	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
-	addHook(t, a, "open-meet", hooks.DescriptionFile, recordingHook, "cat >> got.jsonl\n")
+	addOnEvents(t, a, "open-meet", routines.DescriptionFile, recordingHook, "cat >> got.jsonl\n")
 	e := newPipeline(context.Background(), a, func() (*App, error) { return a, nil })
 	old := occurrence.Observed{ID: "1", Type: "meeting.started", At: time.Now().Add(-2 * time.Hour), Stream: "cal"}
 	submit(e, "open-meet", old)
@@ -468,7 +462,7 @@ func TestPausingOrStoppingDropsWaitingEvents(t *testing.T) {
 		t.Run(how, func(t *testing.T) {
 			a := testApp(t)
 			w := addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
-			addHook(t, a, "open-meet", hooks.DescriptionFile, recordingHook, "cat >> got.jsonl\nwhile [ ! -e go ]; do sleep 0.01; done\n")
+			addOnEvents(t, a, "open-meet", routines.DescriptionFile, recordingHook, "cat >> got.jsonl\nwhile [ ! -e go ]; do sleep 0.01; done\n")
 			ctx, stop := context.WithCancel(context.Background())
 			defer stop()
 			p := newPipeline(ctx, a, func() (*App, error) { return a, nil })
@@ -487,7 +481,7 @@ func TestPausingOrStoppingDropsWaitingEvents(t *testing.T) {
 				if err := a.SetEnabled(x, false); err != nil {
 					t.Fatal(err)
 				}
-				if err := os.WriteFile(filepath.Join(a.Layout.HookData("open-meet"), "go"), nil, 0o600); err != nil {
+				if err := os.WriteFile(filepath.Join(a.Layout.RoutineData("open-meet"), "go"), nil, 0o600); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -519,7 +513,7 @@ func TestStaleEventIsAGapOnce(t *testing.T) {
 	a := testApp(t)
 	now := time.Now()
 	addStream(t, a, "cal", "executable: ./watch\nmode: poll\ninterval: 5s\n", "true\n")
-	addHook(t, a, "notes", hooks.DescriptionFile, recordingHook+"each-run: stands-alone\nstaleness: 1m\n", "cat >> got.jsonl\n")
+	addOnEvents(t, a, "notes", routines.DescriptionFile, recordingHook+"each-run: stands-alone\nstaleness: 1m\n", "cat >> got.jsonl\n")
 	x, err := a.Runnable("notes")
 	if err != nil {
 		t.Fatal(err)
@@ -541,9 +535,9 @@ func TestStaleEventIsAGapOnce(t *testing.T) {
 	}
 }
 
-func TestHookGapsFromWhenItStandsAlone(t *testing.T) {
+func TestGapsOnEventsFromWhenItStandsAlone(t *testing.T) {
 	a := testApp(t)
-	addHook(t, a, "notes", "hook.yaml", recordingHook+"each-run: stands-alone\n", "cat >/dev/null")
+	addOnEvents(t, a, "notes", "hook.yaml", recordingHook+"each-run: stands-alone\n", "cat >/dev/null")
 	x, err := a.Runnable("notes")
 	if err != nil {
 		t.Fatal(err)

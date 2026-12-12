@@ -35,26 +35,26 @@ func (s Schedule) Future(after time.Time) (iter.Seq[time.Time], error) {
 	}, nil
 }
 
-func (s Schedule) Next(hook string, after time.Time) (Expected, error) {
+func (s Schedule) Next(routine string, after time.Time) (Expected, error) {
 	future, err := s.Future(after)
 	if err != nil {
 		return Expected{}, err
 	}
 	for t := range future {
-		return expected(hook, OnEvent, t), nil
+		return expected(routine, OnEvent, t), nil
 	}
 	return Expected{}, ErrNoFuture
 }
 
-func (s Schedule) Latest(hook string, since, to time.Time) (Expected, bool) {
-	for e := range (Listening{Schedule: s, Since: since}).Replay(hook, to) {
+func (s Schedule) Latest(routine string, since, to time.Time) (Expected, bool) {
+	for e := range (Listening{Schedule: s, Since: since}).Replay(routine, to) {
 		return e, true
 	}
 	return Expected{}, false
 }
 
-func expected(hook, origin string, t time.Time) Expected {
-	return Expected{At(hook, origin, t).facts}
+func expected(routine, origin string, t time.Time) Expected {
+	return Expected{At(routine, origin, t).facts}
 }
 
 type Listening struct {
@@ -87,23 +87,23 @@ func (l *Listening) Forget(before time.Time) {
 	l.Off = slices.DeleteFunc(l.Off, func(sp Span) bool { return !sp.To.IsZero() && sp.To.Before(before) })
 }
 
-func (l Listening) Replay(hook string, to time.Time) iter.Seq[Expected] {
+func (l Listening) Replay(routine string, to time.Time) iter.Seq[Expected] {
 	return func(yield func(Expected) bool) {
 		backfilled := slices.Clone(l.Backfilled)
 		slices.SortFunc(backfilled, func(a, b time.Time) int { return b.Compare(a) })
 		backfilled = slices.CompactFunc(backfilled, time.Time.Equal)
 		for t := range l.due(to) {
 			for ; len(backfilled) > 0 && !backfilled[0].Before(t); backfilled = backfilled[1:] {
-				if !backfilled[0].After(to) && !backfilled[0].Equal(t) && !yield(expected(hook, Backfill, backfilled[0])) {
+				if !backfilled[0].After(to) && !backfilled[0].Equal(t) && !yield(expected(routine, Backfill, backfilled[0])) {
 					return
 				}
 			}
-			if !yield(expected(hook, OnEvent, t)) {
+			if !yield(expected(routine, OnEvent, t)) {
 				return
 			}
 		}
 		for _, t := range backfilled {
-			if !t.After(to) && !yield(expected(hook, Backfill, t)) {
+			if !t.After(to) && !yield(expected(routine, Backfill, t)) {
 				return
 			}
 		}

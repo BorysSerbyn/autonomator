@@ -29,7 +29,7 @@ func Badge(section tray.WindowKind, s *contract.RunStatus) string {
 	}
 	switch section {
 	case tray.NotificationsWindow:
-		if n := len(s.Waiting); n > 0 {
+		if n := s.PendingAcknowledgements; n > 0 {
 			return strconv.Itoa(n)
 		}
 	case tray.SetupWindow:

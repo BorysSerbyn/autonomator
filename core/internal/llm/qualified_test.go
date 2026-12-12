@@ -56,16 +56,19 @@ func TestAToolTwoServersOfferMustNameItsServer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []CheckedTool{
-		{Name: "chat-work/search", Server: "chat-work", ModelName: "chat-work__search", ReadOnly: true},
-		{Name: "chat/search", Server: "chat", ModelName: "chat__search", ReadOnly: true},
-		{Name: "react", Server: "chat"},
+	want := []struct {
+		name, server, modelName string
+		reads                   bool
+	}{
+		{"chat-work/search", "chat-work", "chat-work__search", true},
+		{"chat/search", "chat", "chat__search", true},
+		{"react", "chat", "", false},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("got %+v", got)
 	}
 	for i := range want {
-		if got[i] != want[i] {
+		if g := got[i]; g.Name != want[i].name || g.Server != want[i].server || g.ModelName != want[i].modelName || g.Reads() != want[i].reads {
 			t.Errorf("tool %d: got %+v, want %+v", i, got[i], want[i])
 		}
 	}

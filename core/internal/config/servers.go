@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/names"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
@@ -147,10 +149,6 @@ func ValidateServer(name string, s pluginapi.ServerSpec) error {
 	return nil
 }
 
-var nameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
-
-func ValidName(name string) bool { return nameRE.MatchString(name) }
-
 func ValidatePlugins(ps []pluginapi.Plugin) error {
 	seen := map[string]bool{}
 	var errs []error
@@ -167,19 +165,23 @@ func ValidatePlugins(ps []pluginapi.Plugin) error {
 }
 
 func validatePlugin(p pluginapi.Plugin) error {
-	if !ValidName(p.Name) {
+	if !names.Valid(p.Name) {
 		return fmt.Errorf("plugin %q: names are lowercase letters, digits and dashes", p.Name)
 	}
 	for i, d := range p.Dependencies {
-		named := d.App + d.Permission
+		named := d.App + d.Permission + d.Server
 		switch {
-		case (d.App == "") == (d.Permission == ""):
-			return fmt.Errorf("plugin %q: a dependency is an app or a permission (pluginapi.App, pluginapi.Permission)", p.Name)
-		case d.Permission != "" && d.TurnedOff:
-			return fmt.Errorf("plugin %q: permission %s: only an app can be turned off", p.Name, d.Permission)
-		case d.App != "" && !ValidName(d.App):
+		case named != d.App && named != d.Permission && named != d.Server || named == "":
+			return fmt.Errorf("plugin %q: a dependency is an app, a permission or another plugin (pluginapi.App, pluginapi.Permission, pluginapi.Server)", p.Name)
+		case d.TurnedOff && d.App == "":
+			return fmt.Errorf("plugin %q: %s: only an app can be turned off", p.Name, named)
+		case d.App != "" && !names.Valid(d.App):
 			return fmt.Errorf("plugin %q: app %q: an app's name is lowercase letters, digits and dashes", p.Name, d.App)
-		case slices.ContainsFunc(p.Dependencies[:i], func(o pluginapi.Dependency) bool { return o.App == d.App && o.Permission == d.Permission }):
+		case d.Server == p.Name:
+			return fmt.Errorf("plugin %q: it can't depend on itself", p.Name)
+		case slices.ContainsFunc(p.Dependencies[:i], func(o pluginapi.Dependency) bool {
+			return o.App == d.App && o.Permission == d.Permission && o.Server == d.Server
+		}):
 			return fmt.Errorf("plugin %q: %s twice", p.Name, named)
 		}
 		if d.Permission != "" {
@@ -197,7 +199,7 @@ func validatePlugin(p pluginapi.Plugin) error {
 		return fmt.Errorf("plugin %q: InProcess needs Serve", p.Name)
 	}
 	for _, s := range p.InProcess.Secrets {
-		if !ValidName(s.Name) {
+		if !names.Valid(s.Name) {
 			return fmt.Errorf("plugin %q: secret %q: names are lowercase letters, digits and dashes", p.Name, s.Name)
 		}
 	}

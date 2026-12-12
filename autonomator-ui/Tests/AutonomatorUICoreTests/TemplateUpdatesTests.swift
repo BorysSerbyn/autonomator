@@ -6,8 +6,8 @@ import Testing
 private let outdated = """
     [{"name":"standup","kind":"routine","template":"standup","installedVersion":"1.0","version":"1.2","changes":"Posts to the thread","edited":"yes"},
      {"name":"digest","kind":"routine","template":"digest","version":"2","edited":"unknown"},
-     {"name":"open-meet","kind":"hook","template":"open-meet","installedVersion":"1","version":"2","edited":"no","with":["cal"]},
-     {"name":"sync","kind":"program","template":"sync","edited":"no","blocked":"its template has no program now"}]
+     {"name":"open-meet","kind":"routine","template":"open-meet","installedVersion":"1","version":"2","edited":"no","with":["cal"]},
+     {"name":"sync","kind":"routine","template":"sync","edited":"no","blocked":"its template has no program now"}]
     """
 
 private let calRow = #"{"name":"cal","kind":"stream","template":"cal","edited":"no"}"#
@@ -21,7 +21,7 @@ private func fakeCLI(failOverride: Bool = false, withStream: Bool = false) throw
     let override =
         failOverride
         ? #"touch '\#(failed.path)'; echo '{"error":"building sync: go not found"}'; exit 1"#
-        : #"echo '{"overridden":[{"name":"standup","kind":"routine","version":"1.2","trusted":true},{"name":"open-meet","kind":"hook","version":"2","trusted":false}]}'"#
+        : #"echo '{"overridden":[{"name":"standup","kind":"routine","version":"1.2","trusted":true},{"name":"open-meet","kind":"routine","version":"2","trusted":false}]}'"#
     try """
     #!/bin/sh
     echo "$*" >> '\(log.path)'
@@ -101,7 +101,7 @@ private func loaded(failOverride: Bool = false, withStream: Bool = false) async 
 }
 
 @MainActor
-@Test func tickedHookKeepsItsStream() async throws {
+@Test func tickedRoutineKeepsItsStream() async throws {
     let (model, _) = try await loaded(withStream: true)
     model.setTicked("open-meet", true)
     #expect(!model.toSkip.contains("cal"))

@@ -138,3 +138,23 @@ func (c *Client) connect(ctx context.Context, name string, transport sdk.Transpo
 	}
 	return session, nil
 }
+
+type Tool struct {
+	Name        string `json:"name" desc:"Name is the tool's; in a routine's allowlist, the allowlist's (the tool's, or server/tool)."`
+	Server      string `json:"server,omitempty" desc:"Server is the plugin offering it, where more than one could."`
+	ModelName   string `json:"modelName,omitempty" desc:"ModelName is the name the model calls it by, when it isn't Name\n(server__tool for server/tool)."`
+	Description string `json:"description,omitempty"`
+	InputSchema any    `json:"inputSchema,omitempty"`
+	ReadOnly    *bool  `json:"readOnly,omitempty" desc:"ReadOnly is its readOnlyHint annotation, absent when it declares none:\nonly a read-only tool runs in a dry run; the others are writes\n(intercepted)."`
+}
+
+func ToolOf(t *sdk.Tool) Tool {
+	out := Tool{Name: t.Name, Description: t.Description, InputSchema: t.InputSchema}
+	if t.Annotations != nil {
+		ro := t.Annotations.ReadOnlyHint
+		out.ReadOnly = &ro
+	}
+	return out
+}
+
+func (t Tool) Reads() bool { return t.ReadOnly != nil && *t.ReadOnly }

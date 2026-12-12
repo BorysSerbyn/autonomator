@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
-	"reflect"
 	"sort"
 	"strings"
 	"time"
@@ -40,7 +39,7 @@ type Routine struct {
 	openStream func(string)
 
 	tab       string
-	detail    *contract.HookView
+	detail    *contract.RoutineView
 	loadError string
 	status    *contract.RunStatus
 
@@ -50,7 +49,7 @@ type Routine struct {
 	history  *runHistory
 	memories *memoryList
 
-	review      *contract.HookView
+	review      *contract.RoutineView
 	trustError  string
 	accessOpen  bool
 	triggerOpen bool
@@ -81,13 +80,12 @@ func NewRoutine(c cli.CLI, win fyne.Window, async Async, name string, deleted fu
 		func(msg string) { r.actionError = msg; r.refresh() })
 	r.memories = newMemoryList(c, async, name, r.refresh)
 	r.pending = newPendingAction(async, r.refresh)
-	r.turnOn = newTurnOn(c, async, win, name, r.pending, r.actions, func() bool { return r.detail != nil && r.detail.Trusted }, r.summary, r.Load)
+	r.turnOn = newTurnOn(c, async, win, name, r.pending, r.actions, reviewOf(c, r.actions, routineReviewed), r.Load)
 	r.granter = newGranter(c, async, r.refresh, r.loadDetail)
-	r.bugs = newBugReporter(c, win, async, name, r.actions, r.noun, r.refresh, func(msg string) { r.actionError = msg; r.refresh() })
+	r.bugs = newBugReporter(c, win, async, name, r.actions, r.refresh, func(msg string) { r.actionError = msg; r.refresh() })
 	r.confirm = confirmDialog(win)
 	r.resolve = newResolve(c, win, async, name, r.actions, r.Load)
-	r.fire = newFire(c, win, async, name, func() *contract.HookView { return r.detail }, func() time.Time { return r.now() },
-		func() { r.history.load() })
+	r.fire = newFire(c, win, async, name, r.actions, func() time.Time { return r.now() }, func() { r.history.load() })
 	r.scroll = container.NewVScroll(container.NewVBox())
 	r.refresh()
 	return r
@@ -95,22 +93,7 @@ func NewRoutine(c cli.CLI, win fyne.Window, async Async, name string, deleted fu
 
 func (r *Routine) Content() fyne.CanvasObject { return r.scroll }
 
-func (r *Routine) entry() *contract.RunStatusEntry { return cli.RoutineEntry(r.status, r.name) }
-
-func (r *Routine) lastRun() *contract.RunStatusRun {
-	if e := r.entry(); e != nil && e.LastRun != nil {
-		return e.LastRun
-	}
-	if r.detail != nil {
-		return r.detail.LastRun
-	}
-	return nil
-}
-
-func (r *Routine) running() bool {
-	_, catchingUp := r.occurrences()
-	return catchingUp != nil || cli.InProgress(r.lastRun())
-}
+func (r *Routine) running() bool { return r.detail != nil && r.detail.Running }
 
 func (r *Routine) actions() []contract.Action {
 	if r.detail == nil {
@@ -121,22 +104,13 @@ func (r *Routine) actions() []contract.Action {
 
 func (r *Routine) can(action string) bool { return cli.Can(r.actions(), action) }
 
+func (r *Routine) label(action string) string {
+	a, _ := cli.Find(r.actions(), action)
+	return a.Label
+}
+
 func (r *Routine) act(action string) func() error {
 	return func() error { return r.cli.Act(nil, r.actions(), action) }
-}
-
-func (r *Routine) hears() *contract.On {
-	if r.detail == nil {
-		return nil
-	}
-	return r.detail.On
-}
-
-func (r *Routine) noun() string {
-	if r.hears() != nil {
-		return "hook"
-	}
-	return "routine"
 }
 
 func (r *Routine) Load() {
@@ -144,32 +118,23 @@ func (r *Routine) Load() {
 	r.history.load()
 }
 
-func (r *Routine) isProgram() bool { return r.detail != nil && r.detail.Program != nil }
-
 func (r *Routine) tabs() []string {
-	if !r.isProgram() {
+	if r.can("memories") {
 		return routineTabs
 	}
 	return []string{OverviewTab, RunsTab, SettingsTab}
 }
 
 func (r *Routine) Update(s *contract.RunStatus) {
-	var before, after contract.RunStatusEntry
-	if e := r.entry(); e != nil {
-		before = *e
-	}
-	rows := rowsChanged(r.status, s)
+	changed := entryChanged(r.status, s, r.name) || rowsChanged(r.status, s)
 	shown := shownChanged(r.status, s, r.now())
 	r.status = s
-	if e := r.entry(); e != nil {
-		after = *e
-	}
 	busy := r.pending.busy()
 	r.pending.settle()
 	if shown || busy != r.pending.busy() {
 		r.refresh()
 	}
-	if !reflect.DeepEqual(before, after) || rows {
+	if changed {
 		r.loadDetail()
 		r.history.load()
 		r.turnOn.statusChanged()
@@ -195,21 +160,17 @@ func (r *Routine) read(local func()) {
 				}
 				r.detail, r.loadError = &d, ""
 				r.pending.settle()
-				r.granter.saw(d.Permissions)
+				r.granter.saw(d.Dependencies)
 				r.watchPermissions()
-				if cli.Can(d.Actions, "edit") {
-					if local != nil {
-						local()
-					}
-					if d.Program == nil && !r.memories.loaded {
-						r.memories.load()
-					}
+				if cli.Can(d.Actions, "edit") && local != nil {
+					local()
+				}
+				if cli.Can(d.Actions, "memories") && !r.memories.loaded {
+					r.memories.load()
 				}
 				if r.reviewWhenLoaded {
 					r.reviewWhenLoaded = false
-					if cli.Can(d.Actions, "turn-on") {
-						r.turnOn.startReview()
-					}
+					r.turnOn.startReview()
 				}
 				r.resolve.loaded()
 			}
@@ -253,24 +214,23 @@ func (r *Routine) control(action, label string, until func() bool, work func() e
 	})
 }
 
-func (r *Routine) runNow(dryRun bool) {
+func (r *Routine) runNow(action string) {
 	var before time.Time
-	if e := r.entry(); e != nil && e.LastRun != nil {
-		before = e.LastRun.StartedAt
+	if d := r.detail; d != nil && d.LastRun != nil {
+		before = d.LastRun.StartedAt
 	}
 	started := func() bool {
-		e := r.entry()
-		return r.running() || (e != nil && e.LastRun != nil && !e.LastRun.StartedAt.Equal(before))
+		d := r.detail
+		return r.running() || (d != nil && d.LastRun != nil && !d.LastRun.StartedAt.Equal(before))
 	}
-	if dryRun {
-		r.control("dry-run", "Starting dry run…", nil, func() error { return r.cli.Act(nil, r.actions(), "dry-run") }, nil)
-		return
+	if action != "run" {
+		started = nil
 	}
-	r.control("run", "Starting…", started, r.act("run"), nil)
+	r.control(action, "Starting…", started, r.act(action), r.loadDetail)
 }
 
 func (r *Routine) stop() {
-	r.control("stop", "Stopping…", func() bool { return !r.running() }, r.act("stop"), nil)
+	r.control("stop", "Stopping…", func() bool { return !r.can("stop") }, r.act("stop"), r.loadDetail)
 }
 
 func (r *Routine) setPaused(paused bool) {
@@ -282,14 +242,11 @@ func (r *Routine) setPaused(paused bool) {
 }
 
 func (r *Routine) askDelete() {
-	what := "Its file, settings, trust and memories are deleted. Its run history is kept."
-	switch d := r.detail; {
-	case d != nil && d.Program != nil && d.Folder != "":
-		what = "Its copy, settings, trust and secrets are deleted. Its run history and data folder are kept."
-	case d != nil && d.Program != nil:
-		what = "Its copy, settings, trust and secrets are deleted. Its run history is kept."
+	a, ok := cli.Find(r.actions(), "delete")
+	if !ok || a.Confirm == nil {
+		return
 	}
-	r.confirm("Delete "+r.name+"?", what, "Delete", func() {
+	r.confirm(a.Confirm.Title, a.Confirm.Text, "Delete", func() {
 		r.control("delete", "Deleting…", nil, r.act("delete"), r.deleted)
 	})
 }
@@ -333,7 +290,7 @@ func (r *Routine) toggleAccess() {
 
 func (r *Routine) loadTrust() {
 	r.async(func() func() {
-		var review contract.HookView
+		var review contract.RoutineView
 		err := r.cli.Act(&review, r.actions(), "review")
 		return func() {
 			if err != nil {
@@ -350,7 +307,7 @@ func (r *Routine) signIn() {
 	r.signingIn = true
 	r.refresh()
 	r.async(func() func() {
-		err := r.cli.SignInWith(r.actions())
+		err := r.cli.Act(nil, r.actions(), "sign-in")
 		return func() {
 			r.signingIn, r.signInError = false, ""
 			if err != nil {
@@ -363,10 +320,6 @@ func (r *Routine) signIn() {
 			r.refresh()
 		}
 	})
-}
-
-func (r *Routine) signInRow() fyne.CanvasObject {
-	return signInRow(r.signingIn, r.signInError, r.signIn)
 }
 
 func signInRow(signingIn bool, problem string, start func()) fyne.CanvasObject {
@@ -384,47 +337,23 @@ func signInRow(signingIn bool, problem string, start func()) fyne.CanvasObject {
 
 func (r *Routine) Resolve() { r.resolve.request(r.detail != nil) }
 
-func (r *Routine) occurrences() (int, *contract.RunStatusCatchingUp) {
-	return occurrences(r.entry(), r.detail)
-}
-
 func (r *Routine) Review() {
 	if r.detail == nil {
 		r.reviewWhenLoaded = true
 		return
 	}
-	if r.can("turn-on") {
-		r.turnOn.startReview()
-	}
+	r.turnOn.startReview()
 }
 
 func (r *Routine) watchPermissions() {
-	if r.watchingPermissions || len(cli.BlockingPermissions(r.detail.Permissions)) == 0 {
+	if r.watchingPermissions || !blocked(r.detail.Dependencies) {
 		return
 	}
 	r.watchingPermissions = true
 	pollPermissions(r.async, func() bool {
-		r.watchingPermissions = r.detail != nil && len(cli.BlockingPermissions(r.detail.Permissions)) > 0
+		r.watchingPermissions = r.detail != nil && blocked(r.detail.Dependencies)
 		return r.watchingPermissions
 	}, r.loadDetail)
-}
-
-func (r *Routine) summary() string {
-	d := r.detail
-	if d == nil {
-		return ""
-	}
-	var parts []string
-	if d.Description != "" {
-		parts = append(parts, strings.TrimSuffix(d.Description, ".")+".")
-	}
-	if d.ScheduleText != "" {
-		parts = append(parts, "Runs: "+d.ScheduleText+".")
-	}
-	if d.On != nil {
-		parts = append(parts, "It runs when "+onPhrase(*d.On)+".")
-	}
-	return strings.Join(parts, " ")
 }
 
 func (r *Routine) refresh() {
@@ -433,12 +362,8 @@ func (r *Routine) refresh() {
 
 func (r *Routine) render() fyne.CanvasObject {
 	box := container.NewVBox(r.header())
-	box.Objects = append(box.Objects, r.resolve.status(r.occurrences())...)
-	if d := r.detail; d != nil && d.Program != nil && r.can("dry-run") && !r.running() {
-		note := widget.NewRichText(&widget.TextSegment{Text: dryRunNote(*d.Program), Style: widget.RichTextStyle{
-			ColorName: theme.ColorNamePlaceHolder, SizeName: theme.SizeNameCaptionText, Alignment: fyne.TextAlignTrailing}})
-		note.Wrapping = fyne.TextWrapWord
-		box.Add(note)
+	if d := r.detail; d != nil {
+		box.Objects = append(box.Objects, r.resolve.status(*d)...)
 	}
 	if r.actionError != "" {
 		box.Add(errorRow(r.actionError))
@@ -447,7 +372,7 @@ func (r *Routine) render() fyne.CanvasObject {
 		box.Add(banner("Couldn't read "+r.name, r.loadError))
 	}
 	if d := r.detail; d != nil {
-		if b := r.granter.banner(r.name, d.Permissions); b != nil {
+		if b := r.granter.banner(r.name, d.WontRun, d.Dependencies); b != nil {
 			box.Add(b)
 		}
 	}
@@ -456,10 +381,6 @@ func (r *Routine) render() fyne.CanvasObject {
 	case RunsTab:
 		box.Add(r.history.view())
 	case MemoriesTab:
-		if r.isProgram() {
-			box.Add(r.overview())
-			break
-		}
 		box.Add(r.memories.view())
 	case SettingsTab:
 		box.Add(r.settingsView())
@@ -470,53 +391,55 @@ func (r *Routine) render() fyne.CanvasObject {
 }
 
 func (r *Routine) header() fyne.CanvasObject {
-	var health, summary string
+	title := lines(pageTitle(r.name))
+	var health string
 	var running bool
 	if d := r.detail; d != nil {
-		health, summary, running = d.Health, d.Summary, d.Running
-	}
-	health, summary, running = standing(r.entry(), health, summary, running)
-	title := lines(pageTitle(r.name))
-	if summary != "" {
-		title.Add(headerSummary(summary, health == "error"))
-	}
-	if d := r.detail; d != nil && d.Remote != "" {
-		title.Add(remoteNote(d.Remote))
+		health, running = d.Health, d.Running
+		if d.Summary != "" {
+			title.Add(headerSummary(d.Summary, d.Health == "error"))
+		}
+		if d.Remote != "" {
+			title.Add(remoteNote(d.Remote))
+		}
 	}
 	return detailHeader(health, running, title, r.controls(), r.resolve.offered())
 }
 
 func (r *Routine) controls() fyne.CanvasObject {
 	var buttons []*widget.Button
-	switch {
-	case r.running():
-		stop := offer(widget.NewButtonWithIcon(r.pending.title("Stop", "stop"), theme.MediaStopIcon(), r.stop), r.can("stop"))
+	if r.can("stop") {
+		stop := widget.NewButtonWithIcon(r.pending.title(r.label("stop"), "stop"), theme.MediaStopIcon(), r.stop)
 		stop.Importance = widget.DangerImportance
 		buttons = append(buttons, stop)
-	case r.hears() != nil:
-		buttons = append(buttons, offer(widget.NewButtonWithIcon("Fire…", theme.MediaPlayIcon(), r.fire.open), r.can("fire") || r.can("fire-dry-run")))
-	default:
-		run := offer(widget.NewButtonWithIcon(r.pending.title("Run Now", "run"), theme.MediaPlayIcon(), func() { r.runNow(false) }), r.can("run"))
-		buttons = append(buttons, run, offer(widget.NewButton(r.pending.title("Dry Run", "dry-run"), func() { r.runNow(true) }), r.can("dry-run")))
+	}
+	for _, action := range []string{"run", "dry-run"} {
+		if r.can(action) {
+			buttons = append(buttons, widget.NewButtonWithIcon(r.pending.title(r.label(action), action), theme.MediaPlayIcon(),
+				func() { r.runNow(action) }))
+		}
+	}
+	if r.can("fire") || r.can("fire-dry-run") {
+		buttons = append(buttons, widget.NewButtonWithIcon(r.label("fire"), theme.MediaPlayIcon(), r.fire.open))
 	}
 	if r.resolve.offered() {
 		buttons = append(buttons, r.resolve.button())
 	}
-	if d := r.detail; d != nil {
-		buttons = append(buttons, toggle(r.can, r.pending, r.turnOn.title(), r.turnOn.start, r.setPaused))
+	if r.detail != nil {
+		buttons = append(buttons, toggle(r.turnOn, r.can, r.pending, r.setPaused))
 	}
-	buttons = append(buttons, offer(widget.NewButtonWithIcon("Delete…", theme.DeleteIcon(), r.askDelete), r.can("delete")))
+	if r.can("delete") {
+		buttons = append(buttons, widget.NewButtonWithIcon(r.label("delete"), theme.DeleteIcon(), r.askDelete))
+	}
 	return buttonRow(buttons, r.pending.busy())
 }
 
 func (r *Routine) overview() fyne.CanvasObject {
 	box := container.NewVBox(card(false, r.statusRows()...))
-	if r.detail != nil {
-		if on := r.hears(); on != nil {
-			box.Add(card(false, r.trigger(*on)...))
-		}
+	if d := r.detail; d != nil {
+		box.Add(card(false, r.trigger(*d)...))
 		box.Add(card(false, r.access()...))
-		if c := r.granter.card(r.detail.Permissions); c != nil {
+		if c := r.granter.card(d.Dependencies); c != nil {
 			box.Add(c)
 		}
 	}
@@ -525,27 +448,24 @@ func (r *Routine) overview() fyne.CanvasObject {
 }
 
 func (r *Routine) statusRows() []fyne.CanvasObject {
-	e := r.entry()
 	rows := []fyne.CanvasObject{cardTitle("Status"), divider()}
-	problem := ""
-	switch {
-	case r.detail != nil:
-		problem = r.detail.Problem
-	case e != nil:
-		problem = e.Problem
+	d := r.detail
+	if d == nil {
+		return append(rows, padded(0, 6, 0, 0, container.NewHBox()))
 	}
-	if problem != "" {
-		rows = append(rows, infoRow("Can't run", errorRow(problem)))
+	for _, p := range d.Problems {
+		if !p.Untrusted {
+			rows = append(rows, infoRow("Can't run", errorRow(p.Text)))
+		}
 	}
-	last := r.lastRun()
-	if last == nil {
+	if last := d.LastRun; last == nil {
 		rows = append(rows, infoRow("Last run", quiet("Never")))
 	} else {
 		at := "Waiting for its turn"
 		if !last.StartedAt.IsZero() {
 			at = when(last.StartedAt, r.now())
 		}
-		line := container.NewHBox(widget.NewLabel(at), outcomeTag(last.Outcome))
+		line := container.NewHBox(widget.NewLabel(at), outcomeTag(last.Outcome, last.Health))
 		if last.Origin != "" {
 			line.Add(tag(last.Origin, ""))
 		}
@@ -562,91 +482,60 @@ func (r *Routine) statusRows() []fyne.CanvasObject {
 		}
 		rows = append(rows, infoRow("Last run", content...))
 	}
-	if r.hears() == nil {
-		rows = append(rows, r.nextRunRow(e))
+	if d.NextRunAt != nil {
+		rows = append(rows, infoRow("Next run", widget.NewLabel(when(*d.NextRunAt, r.now()))))
 	}
-	if d := r.detail; d != nil {
-		rows = append(rows, eachRunRows(*d)...)
+	if d.EachRunText != "" {
+		rows = append(rows, infoRow("Each run", widget.NewLabel(d.EachRunText)))
 	}
 	return append(rows, padded(0, 6, 0, 0, container.NewHBox()))
 }
 
-func (r *Routine) trigger(on contract.On) []fyne.CanvasObject {
-	d := r.detail
-	line := lines(heading("When it runs", false), secondary(onText(on)))
+func (r *Routine) trigger(d contract.RoutineView) []fyne.CanvasObject {
+	var streams []contract.DependencyRow
+	for _, row := range d.Dependencies {
+		if row.Stream != nil {
+			streams = append(streams, row)
+		}
+	}
 	tags := container.NewHBox()
-	if w := d.Stream; w != nil {
-		if !w.Enabled {
-			tags.Add(tag(w.Name+" paused", ""))
+	for _, row := range streams {
+		if w := row.Stream; w.Health != "ok" {
+			tags.Add(tag(w.Name+": "+w.Summary, healthColours[w.Health]))
 		}
-		if w.Error != "" {
-			tags.Add(tag(w.Name+" failing", theme.ColorNameError))
-		}
-	} else {
-		tags.Add(tag("No stream "+on.Stream, theme.ColorNameError))
+	}
+	head := container.NewBorder(nil, nil, nil, container.NewCenter(tags), heading("When it runs", false))
+	if len(streams) == 0 && d.RateText == "" && d.StalenessText == "" {
+		return []fyne.CanvasObject{lines(head, secondary(d.When))}
 	}
 	rows := []fyne.CanvasObject{newDisclosure(r.triggerOpen, false, func() {
 		r.triggerOpen = !r.triggerOpen
 		r.refresh()
-	}, container.NewBorder(nil, nil, nil, container.NewCenter(tags), line))}
-	if w := d.Stream; w != nil && w.Error != "" {
-		failing := []fyne.CanvasObject{errorRow(w.Error)}
-		if w.ErrorAt != nil {
-			failing = append(failing, secondary("Since "+when(*w.ErrorAt, r.now())))
-		}
-		rows = append(rows, infoRow("Stream", failing...))
-	}
+	}, lines(head, secondary(d.When)))}
 	if !r.triggerOpen {
 		return rows
 	}
 	rows = append(rows, divider())
-	if w := d.Stream; w != nil {
+	for _, row := range streams {
+		w := row.Stream
 		name := w.Name
 		link := widget.NewButton(name, func() { r.openStream(name) })
 		link.Importance = widget.LowImportance
-		line := container.NewHBox(link)
-		for _, t := range streamTags(*w) {
-			line.Add(t)
-		}
-		rows = append(rows, infoRow("Stream", line, secondary(modeText(*w))))
-	} else {
-		missing := text("There's no stream by that name.")
-		missing.Importance = widget.DangerImportance
-		rows = append(rows, infoRow("Stream", mono(on.Stream), missing))
+		rows = append(rows, infoRow("Stream", container.NewHBox(link, tag(w.Summary, healthColours[w.Health])), secondary(w.ModeText)))
 	}
-	switch {
-	case on.Type == "":
-		rows = append(rows, infoRow("Events", text("Every type")))
-	case on.Label != "":
-		rows = append(rows, infoRow("Events", container.NewVBox(text(on.Label), secondary(on.Type))))
-	default:
-		rows = append(rows, infoRow("Events", mono(on.Type)))
+	if on := d.On; on != nil && on.Type != "" {
+		rows = append(rows, infoRow("Events", container.NewVBox(text(cmp.Or(on.Label, on.Type)), secondary(on.Type))))
 	}
-	if d.Program == nil {
-		batch := "One run per event."
-		if d.Batch {
-			batch = "One run gets every event that waited for it."
-		}
-		rows = append(rows, infoRow("Batches", text(batch)))
+	if d.Batch {
+		rows = append(rows, infoRow("Batches", text("One run gets every event that waited for it.")))
 	}
-	rate := plural(d.Rate, "run", "runs")
-	return append(rows,
-		infoRow("Staleness", text("Events older than "+d.Staleness+" are dropped.")),
-		infoRow("Rate", text("At most "+rate+" an hour; far past it, it's paused.")),
-		padded(0, 6, 0, 0, container.NewHBox()))
-}
-
-func (r *Routine) nextRunRow(e *contract.RunStatusEntry) fyne.CanvasObject {
-	var next *time.Time
-	if e != nil && e.NextRunAt != nil {
-		next = e.NextRunAt
-	} else if r.detail != nil {
-		next = r.detail.Next
+	if d.StalenessText != "" {
+		rows = append(rows, infoRow("Staleness", text(d.StalenessText)))
 	}
-	if next == nil {
-		return infoRow("Next run", quiet("None"))
+	if d.RateText != "" {
+		rows = append(rows, infoRow("Rate", text(d.RateText)))
 	}
-	return infoRow("Next run", widget.NewLabel(when(*next, r.now())))
+	return append(rows, padded(0, 6, 0, 0, container.NewHBox()))
 }
 
 func (r *Routine) access() []fyne.CanvasObject {
@@ -655,33 +544,25 @@ func (r *Routine) access() []fyne.CanvasObject {
 	if !d.Trusted {
 		state = tag("Not trusted", theme.ColorNameWarning)
 	}
-	title := "What it can reach"
-	if d.Program != nil {
-		title = "What it runs"
-	}
 	objects := []fyne.CanvasObject{newDisclosure(r.accessOpen, false, r.toggleAccess,
-		container.NewBorder(nil, nil, nil, state, heading(title, false)))}
+		container.NewBorder(nil, nil, nil, state, heading("What it reaches and runs", false)))}
 	if !r.accessOpen {
 		return objects
 	}
 	objects = append(objects, divider())
-	review := contract.HookView{Name: d.Name, Servers: d.Servers, Tools: d.Tools,
-		BuiltinTools: d.BuiltinTools, Folder: d.Folder, Program: d.Program}
+	review := *d
 	if r.review != nil {
 		review = *r.review
 	}
-	if review.ToolsError != "" {
-		objects = append(objects, infoRow("Tools", errorRow(review.ToolsError)))
-	}
 	var signIn fyne.CanvasObject
-	if review.Program != nil && r.can("sign-in") {
-		signIn = r.signInRow()
+	if r.can("sign-in") {
+		signIn = signInRow(r.signingIn, r.signInError, r.signIn)
 	}
-	objects = append(objects, trustReview(review, "", "", nil, r.pending.busy(), signIn)...)
+	objects = append(objects, reach(review, signIn)...)
 	if r.trustError != "" {
 		objects = append(objects, padded(0, 8, rowInset, rowInset, errorRow(r.trustError)))
 	}
-	return objects
+	return append(objects, padded(0, 6, 0, 0, container.NewHBox()))
 }
 
 func toolCalls(res *contract.AgentResult, open bool, toggle func()) fyne.CanvasObject {
@@ -810,12 +691,9 @@ func (r *Routine) settingsView() fyne.CanvasObject {
 	return box
 }
 
-func (r *Routine) file(d contract.HookView) sourceFile {
-	f := sourceFile{title: "Prompt file", description: d.Description, path: d.Path, source: d.Source,
-		model: cmp.Or(d.AgentModel, d.Model, "The backend's default")}
-	if d.Program != nil {
-		f.title, f.folder, f.model = "Program file", d.Folder, ""
-	}
+func (r *Routine) file(d contract.RoutineView) sourceFile {
+	f := sourceFile{title: "Its file", description: d.Description, path: d.Path, source: d.Source, folder: d.Folder,
+		model: cmp.Or(d.AgentModel, d.Model)}
 	if edit, ok := cli.Find(d.Actions, "edit"); ok {
 		f.update = r.cli.Command + " " + strings.Join(edit.Command, " ") + " --from <file>"
 	}

@@ -22,8 +22,18 @@
             "catch-up",
             "dismiss",
             "edit",
-            "delete"
+            "delete",
+            "memories",
+            "allow",
+            "open",
+            "trust",
+            "install",
+            "connect"
           ]
+        },
+        "label": {
+          "type": "string",
+          "description": "Label is what a button or menu item for it says."
         },
         "command": {
           "items": {
@@ -31,15 +41,24 @@
           },
           "type": "array",
           "description": "Command takes it: the CLI's arguments after its executable, to run as\nthey are (with --json, but sign-in, which asks in a browser: --browser),\nplus what the action asks for: fire's --event-json, dismiss's occurrence\nor --all, edit's --from, report's --title and --description."
+        },
+        "confirm": {
+          "$ref": "#/$defs/Confirm",
+          "description": "Confirm, when set, is what to ask before taking it."
+        },
+        "review": {
+          "type": "boolean",
+          "description": "Review is true when taking it trusts something not yet reviewed: show\nits review (the review action's output) first, and take it from there."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "name",
+        "label",
         "command"
       ],
-      "description": "Action is something that can be done to a routine, hook or stream now, with the command that does it."
+      "description": "Action is something that can be done to a routine or stream now, with the command that does it."
     },
     "Actions": {
       "items": {
@@ -77,6 +96,10 @@
           "type": "boolean",
           "description": "Running is what its running script says; false while it isn't trusted, as its scripts run only once it is, and while RunningError says it gave no answer."
         },
+        "runningText": {
+          "type": "string",
+          "description": "RunningText says whether it's running, in words (\"Running\", \"Not running\",\n\"Unknown until trusted\", \"Unknown: \u003cwhy\u003e\")."
+        },
         "runningError": {
           "type": "string",
           "description": "RunningError is why its running script gave no answer: it didn't finish in time, couldn't start, or exited with neither 0 (running) nor 1 (not running)."
@@ -92,7 +115,7 @@
             "type": "string"
           },
           "type": "array",
-          "description": "Changes since it was last trusted, in a trust review."
+          "description": "Changes since it was last trusted."
         },
         "problem": {
           "type": "string",
@@ -102,34 +125,19 @@
           "type": "string",
           "description": "Fix is the command that fixes Problem, when there is one."
         },
-        "off": {
-          "type": "boolean",
-          "description": "Off is true, in what depends on it, when it's held closed while that\nruns rather than needed running."
-        },
-        "by": {
+        "dependents": {
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/DependentRow"
           },
           "type": "array",
-          "description": "By is what declares it for what depends on it, each named as a sentence\nwould name it (\"its plugin imcp\", \"its stream mail-watch\", \"its program\")."
-        },
-        "trustedToo": {
-          "type": "boolean",
-          "description": "TrustedToo is true, in a trust review, when trusting what depends on\nit trusts it too: its scripts are then shown by checksum."
-        },
-        "neededBy": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array",
-          "description": "NeededBy are the routines, hooks and streams that need it running, in apps list and show; it can't be deleted while one does."
+          "description": "Dependents are the routines and streams that need it running, or hold\nit closed (off); it can't be deleted while one does."
         },
         "heldBy": {
           "items": {
             "type": "string"
           },
           "type": "array",
-          "description": "HeldBy are the runs holding it closed now, by routine or hook: it isn't opened until they're done."
+          "description": "HeldBy are the runs holding it closed now, by routine: it isn't opened until they're done."
         },
         "reopenFailed": {
           "type": "string",
@@ -145,35 +153,94 @@
       "required": [
         "name",
         "running",
+        "runningText",
         "trusted"
       ],
       "description": "AppView is an app: its scripts, whether it's running and trusted, what keeps it from opening, and what needs or holds it."
     },
-    "CheckedTool": {
+    "Confirm": {
       "properties": {
-        "name": {
-          "type": "string",
-          "description": "Name is the allowlist's: the tool's, or server/tool."
-        },
-        "server": {
+        "title": {
           "type": "string"
         },
-        "modelName": {
-          "type": "string",
-          "description": "ModelName is the name the model calls it by, when it isn't Name\n(server__tool for server/tool)."
+        "text": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "title",
+        "text"
+      ],
+      "description": "Confirm is what to ask before taking an action."
+    },
+    "DependencyRow": {
+      "properties": {
+        "name": {
+          "type": "string"
         },
-        "readOnly": {
-          "type": "boolean"
+        "called": {
+          "type": "string",
+          "description": "Called is what it is, in a word (app, permission, sign-in, stream,\nplugin), for saying it: its view is the one field of the row set."
+        },
+        "off": {
+          "type": "boolean",
+          "description": "Off is true for an app held closed while it runs, rather than needed\nrunning."
+        },
+        "by": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "By is what declares it, each named as a sentence would name it (\"its\nplugin imcp\", \"its stream mail-watch\", or \"it\" for its own)."
+        },
+        "trustedToo": {
+          "type": "boolean",
+          "description": "TrustedToo is true while it isn't trusted and trusting what depends on it\ntrusts it too (a trust review then shows an app's scripts by checksum)."
+        },
+        "app": {
+          "$ref": "#/$defs/AppView"
+        },
+        "permission": {
+          "$ref": "#/$defs/PermissionView"
+        },
+        "signIn": {
+          "$ref": "#/$defs/SignInView"
+        },
+        "stream": {
+          "$ref": "#/$defs/StreamView",
+          "description": "Stream, and Plugin, leave out their own dependencies: they're rows of\nthe same list, by them."
+        },
+        "plugin": {
+          "$ref": "#/$defs/PluginView"
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "name",
-        "server",
-        "readOnly"
+        "called",
+        "by"
       ],
-      "description": "CheckedTool is an allowlisted tool as a routine would get it."
+      "description": "DependencyRow is one thing something depends on: the thing's own view (exactly one of app, permission, signIn, stream, plugin), what declares it, and whether it's needed off."
+    },
+    "DependentRow": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "off": {
+          "type": "boolean",
+          "description": "Off is true when it holds this closed while it runs, rather than needing\nit running."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "description": "DependentRow is one routine or stream that depends on a thing, and whether it holds it off."
     },
     "ExternalAppScript": {
       "properties": {
@@ -182,7 +249,7 @@
         },
         "checksum": {
           "type": "string",
-          "description": "Checksum is its SHA-256 (trust is keyed to it), in a trust review."
+          "description": "Checksum is its SHA-256 (trust is keyed to it)."
         }
       },
       "additionalProperties": false,
@@ -202,7 +269,7 @@
         },
         "label": {
           "type": "string",
-          "description": "Label is what its type means, as its stream declares it (\"End key\npressed\"): set by the app from the stream, never written in a hook's\nfile. Absent when it has no type, or its stream declares none."
+          "description": "Label is what its type means, as its stream declares it (\"End key\npressed\"): set by the app from the stream, never written in a routine's\nfile. Absent when it has no type, or its stream declares none."
         }
       },
       "additionalProperties": false,
@@ -210,7 +277,7 @@
       "required": [
         "stream"
       ],
-      "description": "On is what a hook listens for: a stream's events, of one type or (no type) every type."
+      "description": "On is what a routine on events listens for: a stream's events, of one type or (no type) every type."
     },
     "PermissionView": {
       "properties": {
@@ -232,13 +299,6 @@
           ],
           "description": "State is what the scheduler last found: granted, missing, unknown (it\ncan't be checked), unsupported (not on this OS) or not-checked\n(nothing recorded yet). Only missing and not-checked keep it from\nrunning."
         },
-        "by": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array",
-          "description": "By is what declares it for what needs it, each named as a sentence would name it\n(\"its plugin cal\", \"its stream keys\", \"its program\"); absent in\npermissions list."
-        },
         "where": {
           "type": "string",
           "description": "Where says where it's turned on, following \"turn it on\" (\"in System\nSettings \u003e Privacy \u0026 Security \u003e Input Monitoring\"), and SettingsURL is\nthe address that opens it (absent where there's none)."
@@ -248,14 +308,26 @@
         },
         "fix": {
           "type": "string",
-          "description": "Fix says how to grant it: the command that asks the OS, or where it's\nturned on."
+          "description": "Fix says how to grant it: the command that asks the OS, or where it's\nturned on where it can't be asked for."
         },
-        "neededBy": {
+        "blocks": {
+          "type": "boolean",
+          "description": "Blocks is true while its state keeps what needs it from running."
+        },
+        "shown": {
+          "type": "boolean",
+          "description": "Shown is false where there's nothing to show about it (it can't be\nchecked, or isn't on this OS): frontends leave it out."
+        },
+        "stateText": {
+          "type": "string",
+          "description": "StateText is its state in words (\"Allowed\", \"Not allowed\", \"Not\nchecked yet\", \"Can't be checked\", \"Not on this computer\")."
+        },
+        "dependents": {
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/DependentRow"
           },
           "type": "array",
-          "description": "NeededBy are the routines, hooks and streams that need it, in\npermissions list."
+          "description": "Dependents are the routines and streams that need it."
         }
       },
       "additionalProperties": false,
@@ -263,9 +335,58 @@
       "required": [
         "permission",
         "label",
-        "state"
+        "state",
+        "blocks",
+        "shown",
+        "stateText"
       ],
-      "description": "PermissionView is a permission: what the scheduler last found, how it's granted, what declares it for what needs it, and what needs it."
+      "description": "PermissionView is a permission: what the scheduler last found, how it's granted, and what needs it."
+    },
+    "PluginView": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "in-process",
+            "remote",
+            "local"
+          ],
+          "description": "Kind and Endpoint are where it runs: in the app (in-process), at a URL\n(remote), or as a command (local); absent while no plugin has its name."
+        },
+        "endpoint": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "accountOf": {
+          "type": "string",
+          "description": "AccountOf is, for an account (a second sign-in of a plugin under a\nname of its own), the plugin it's an account of."
+        },
+        "dependencies": {
+          "items": {
+            "$ref": "#/$defs/DependencyRow"
+          },
+          "type": "array",
+          "description": "Dependencies are what it depends on whatever tools a routine uses: the\npermissions the OS must allow it, the apps it needs running or held\nclosed, its sign-in and the plugins it uses. An app or permission only\nsome of its tools need is the routine's own, listed by a routine allowed\none of them."
+        },
+        "dependents": {
+          "items": {
+            "$ref": "#/$defs/DependentRow"
+          },
+          "type": "array",
+          "description": "Dependents are the routines and streams that depend on it."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "description": "PluginView is a plugin (an MCP server): where it runs, what it depends on, and what depends on it."
     },
     "ProgramSecretView": {
       "properties": {
@@ -307,7 +428,10 @@
         },
         "writes": {
           "type": "boolean",
-          "description": "Writes is whether it can change anything: a dry run passes it\n--dry-run; one that doesn't write runs as it is."
+          "description": "Writes is whether it can change anything: a dry run passes it\n--dry-run; one that doesn't write runs as it is. WritesText says it in\nwords."
+        },
+        "writesText": {
+          "type": "string"
         },
         "secrets": {
           "items": {
@@ -322,6 +446,7 @@
         "executable",
         "args",
         "writes",
+        "writesText",
         "secrets"
       ],
       "description": "ProgramView is a program: the copy of its executable the app runs, and what its description file declares."
@@ -340,6 +465,10 @@
         },
         "left": {
           "type": "integer"
+        },
+        "text": {
+          "type": "string",
+          "description": "Text says how far it got, in words (\"Caught up 3 of 10; 1 failed\")."
         }
       },
       "additionalProperties": false,
@@ -356,7 +485,7 @@
       "properties": {
         "occurrence": {
           "type": "string",
-          "description": "Occurrence identifies it: a routine's time (RFC 3339), a hook's event\n(\u003cstream\u003e:\u003cevent ID\u003e)."
+          "description": "Occurrence identifies it: its time (RFC 3339) on a schedule, its\nevent (\u003cstream\u003e:\u003cevent ID\u003e) on events."
         },
         "at": {
           "type": "string",
@@ -370,7 +499,7 @@
             "backfill",
             "event"
           ],
-          "description": "Origin is where it comes from: schedule, backfill, or (a hook's)\nevent."
+          "description": "Origin is where it comes from: schedule, backfill, or (on events)\nevent."
         },
         "outcome": {
           "type": "string",
@@ -389,6 +518,10 @@
         "run": {
           "type": "string",
           "description": "Run is that record's history ID."
+        },
+        "health": {
+          "type": "string",
+          "description": "Health is its outcome's: what colour to show it in."
         }
       },
       "additionalProperties": false,
@@ -398,22 +531,62 @@
         "at",
         "origin"
       ],
-      "description": "Gap is an occurrence of a routine or a hook whose runs stand alone that no run succeeded at and I didn't dismiss."
+      "description": "Gap is an occurrence of a routine whose runs stand alone that no run succeeded at and I didn't dismiss."
+    },
+    "RunStatusProblem": {
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "Text says what's wrong, as a sentence would; Fix the command or step\nthat fixes it, when there is one."
+        },
+        "fix": {
+          "type": "string"
+        },
+        "untrusted": {
+          "type": "boolean",
+          "description": "Untrusted is true for its own trust: it isn't trusted (yet, or since it\nchanged), which turning it on fixes."
+        },
+        "stream": {
+          "type": "string",
+          "description": "Stream is the stream it's about, when it's the stream a routine listens\nto that has it (Text then says it of the stream): every routine on\nthat stream has it, so run status gives it one reason, about the\nstream."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "text"
+      ],
+      "description": "Problem is one thing wrong, as a value: what, its fix, and whether it's its own trust or its stream's."
     },
     "RunStatusRun": {
       "properties": {
+        "id": {
+          "type": "string",
+          "description": "ID is the run's history ID, \"\u003croutine\u003e/\u003cstarted\u003e\" (as `runs show` takes it),\ne.g. \"standup/2026-11-19T092022\"."
+        },
+        "routine": {
+          "type": "string"
+        },
         "origin": {
           "type": "string",
-          "description": "Origin is what started the run: \"schedule\", \"manual\", \"backfill\" (a\nroutine's catch-up, as of its occurrence's time) or (a hook's) \"event\" (empty in records from before origins were\nrecorded)."
+          "description": "Origin is what started the run: \"schedule\", \"manual\", \"backfill\" (a\ncatch-up of one on a schedule, as of its occurrence's time) or\n\"event\" (one on events)."
+        },
+        "occurrenceId": {
+          "type": "string",
+          "description": "OccurrenceID identifies the occurrence, e.g. \"schedule:2026-11-19T09:20:00\"."
         },
         "for": {
           "type": "string",
           "format": "date-time",
-          "description": "For is the time the run is for (the time on its schedule, the backfilled day)."
+          "description": "For is the time the run is for: the time on its schedule, the occurrence a\ncatch-up ran, or the start of a manual run. Its inputs (today, since) follow it."
         },
-        "id": {
+        "occurrence": {
           "type": "string",
-          "description": "ID is the run's history ID (as `runs show` takes)."
+          "description": "Occurrence is the one time it was due that the run is about: its\nFor (occurrence.Key) on a schedule, or its event (\u003cstream\u003e:\u003cevent ID\u003e,\nits batch's latest) on events."
+        },
+        "dismissed": {
+          "type": "boolean",
+          "description": "Dismissed is true, when it's shown, for a run whose occurrence I\ndismissed; never kept."
         },
         "sessionId": {
           "type": "string",
@@ -456,10 +629,20 @@
             "running",
             "queued",
             "stopped"
-          ]
+          ],
+          "description": "Outcome and Reason are the run's result."
         },
         "reason": {
           "type": "string"
+        },
+        "health": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "error",
+            "none"
+          ],
+          "description": "Health is its outcome's: error for one that didn't succeed (failed,\nneeded a sign-in, missed, skipped), ok otherwise; frontends colour by it\nalone."
         }
       },
       "additionalProperties": false,
@@ -468,25 +651,49 @@
         "startedAt",
         "outcome"
       ],
-      "description": "Run is the most recent run of a routine."
+      "description": "Run is one run as its record has it: the head that history's records and listings, and run status's last run, share."
     },
     "SignInView": {
       "properties": {
         "name": {
           "type": "string"
         },
+        "signedIn": {
+          "type": "boolean",
+          "description": "SignedIn is false while it still needs signing in."
+        },
+        "problem": {
+          "type": "string",
+          "description": "Problem says why it can't be told: a secret that can't be read (a\nlocked Keychain or keyring), which isn't the same as not signed in."
+        },
+        "accountOf": {
+          "type": "string",
+          "description": "AccountOf is, for an account, the plugin it's an account of."
+        },
         "fix": {
           "type": "string",
           "description": "Fix is the command that signs in."
+        },
+        "actions": {
+          "$ref": "#/$defs/Actions",
+          "description": "Actions has sign-in while it still needs signing in."
+        },
+        "dependents": {
+          "items": {
+            "$ref": "#/$defs/DependentRow"
+          },
+          "type": "array",
+          "description": "Dependents are the routines and streams that need it."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "name",
+        "signedIn",
         "fix"
       ],
-      "description": "SignInView is a sign-in: its name and kind, and the command that signs in."
+      "description": "SignInView is a sign-in (one row of `auth status --json`): whether it's signed in, the command that signs in, and what needs it."
     },
     "StreamEvent": {
       "properties": {
@@ -497,12 +704,12 @@
           "type": "string",
           "description": "Label is what it means, in words (\"End key pressed\")."
         },
-        "hooks": {
+        "routines": {
           "items": {
             "type": "string"
           },
           "type": "array",
-          "description": "Hooks are the hooks that act on it: those listening for its type, and\nthose listening for every type."
+          "description": "Routines are the routines that act on it: those listening for its type,\nand those listening for every type."
         }
       },
       "additionalProperties": false,
@@ -510,9 +717,9 @@
       "required": [
         "type",
         "label",
-        "hooks"
+        "routines"
       ],
-      "description": "StreamEvent is an event a stream declares, with the hooks that act on it."
+      "description": "StreamEvent is an event a stream declares, with the routines that act on it."
     },
     "StreamView": {
       "properties": {
@@ -566,13 +773,16 @@
         "trusted": {
           "type": "boolean"
         },
-        "trustedToo": {
-          "type": "boolean",
-          "description": "TrustedToo is true, in a hook's review, when trusting the hook trusts\nit too (it's in the hook's Also)."
-        },
         "untrusted": {
           "type": "string",
-          "description": "Untrusted says why it isn't trusted (no such stream, not trusted yet,\nchanged)."
+          "description": "Untrusted says why it isn't trusted (not trusted yet, changed)."
+        },
+        "problem": {
+          "type": "string",
+          "description": "Problem is what keeps it from running at all: not installed, not loading,\nits trust not readable; Fix the command that fixes it, when there is one."
+        },
+        "fix": {
+          "type": "string"
         },
         "changes": {
           "items": {
@@ -581,12 +791,12 @@
           "type": "array",
           "description": "Changes since it was last trusted."
         },
-        "hooks": {
+        "dependents": {
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/DependentRow"
           },
           "type": "array",
-          "description": "Hooks are the hooks that listen to it; it runs while one of them is\non (and it's trusted and not paused)."
+          "description": "Dependents are the routines that listen to it; it runs while one of\nthem is on (and it's trusted and not paused)."
         },
         "lastPollAt": {
           "type": "string",
@@ -609,26 +819,12 @@
           "type": "string",
           "format": "date-time"
         },
-        "permissions": {
+        "dependencies": {
           "items": {
-            "$ref": "#/$defs/PermissionView"
+            "$ref": "#/$defs/DependencyRow"
           },
           "type": "array",
-          "description": "Permissions are what the OS must allow it before it works: its own,\nits plugins' and its stream's, each with what declares it and what the\nscheduler last found (`permissions request \u003cpermission\u003e` asks for\none); while one isn't granted it doesn't run. Absent when none."
-        },
-        "apps": {
-          "items": {
-            "$ref": "#/$defs/AppView"
-          },
-          "type": "array",
-          "description": "Apps are the apps it needs running, or held closed (off) while it\nruns, each with what declares it; a run opens or quits them first.\nAbsent when none."
-        },
-        "signIns": {
-          "items": {
-            "$ref": "#/$defs/SignInView"
-          },
-          "type": "array",
-          "description": "SignIns are the sign-ins it still needs before it works: its plugins',\nits own secrets' and its stream's."
+          "description": "Dependencies are what it depends on: the permissions the OS must allow\nit, the apps it needs running, and its sign-in."
         },
         "held": {
           "type": "string",
@@ -643,11 +839,43 @@
             "$ref": "#/$defs/StreamEvent"
           },
           "type": "array",
-          "description": "Events are the events it declares it prints, in its file's order,\neach with its label and the hooks that act on it. Absent when it\ndeclares none: it may print any type (Hint says so)."
+          "description": "Events are the events it declares it prints, in its file's order,\neach with its label and the routines that act on it. Absent when it\ndeclares none: it may print any type (Hint says so)."
         },
         "hint": {
           "type": "string",
-          "description": "Hint is a nudge about how it's written that doesn't keep it from\nrunning (it doesn't declare its events): never a problem."
+          "description": "Hint is a nudge about how it's written that doesn't keep it from\nrunning (it doesn't declare its events), as a sentence: never a problem."
+        },
+        "modeText": {
+          "type": "string",
+          "description": "ModeText says how it runs, in words (\"Polls every 5m\", \"Runs live\")."
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "paused",
+            "untrusted",
+            "held",
+            "failing",
+            "broken"
+          ],
+          "description": "State is where it stands: ok, paused, untrusted, held (an app it\nneeds is held closed), failing (its last poll or run failed) or broken\n(not installed, doesn't load); Summary says it in words and Health\nis its verdict (error, attention, none or ok)."
+        },
+        "summary": {
+          "type": "string"
+        },
+        "health": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "error",
+            "attention",
+            "none"
+          ]
+        },
+        "wontRun": {
+          "type": "string",
+          "description": "WontRun says, while a permission it needs isn't allowed, that it won't\nrun until it is."
         }
       },
       "additionalProperties": false,
@@ -655,15 +883,108 @@
       "required": [
         "name",
         "enabled",
-        "trusted",
-        "hooks"
+        "trusted"
       ],
-      "description": "StreamView is a stream: what it runs, its trust, the hooks listening, and how it last went."
+      "description": "StreamView is a stream: what it runs, its trust, the routines listening, and how it last went."
+    },
+    "Tool": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Name is the tool's; in a routine's allowlist, the allowlist's (the tool's, or server/tool)."
+        },
+        "server": {
+          "type": "string",
+          "description": "Server is the plugin offering it, where more than one could."
+        },
+        "modelName": {
+          "type": "string",
+          "description": "ModelName is the name the model calls it by, when it isn't Name\n(server__tool for server/tool)."
+        },
+        "description": {
+          "type": "string"
+        },
+        "inputSchema": true,
+        "readOnly": {
+          "type": "boolean",
+          "description": "ReadOnly is its readOnlyHint annotation, absent when it declares none:\nonly a read-only tool runs in a dry run; the others are writes\n(intercepted)."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "description": "Tool is an MCP server's tool: one row of `mcp tools --json`, of a plugin's trial, and of a routine's checked allowlist."
     }
   },
   "properties": {
     "name": {
       "type": "string"
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "problems": {
+      "items": {
+        "$ref": "#/$defs/RunStatusProblem"
+      },
+      "type": "array",
+      "description": "Problems are why it can't run, or what would fail when it runs (its\nfile or settings broken, it or what it depends on not trusted, a\nsign-in missing, its stream failing, ...): current state, gone as\nsoon as each is fixed."
+    },
+    "stream": {
+      "type": "string",
+      "description": "Stream is the stream it listens to (on events)."
+    },
+    "turnOn": {
+      "type": "boolean",
+      "description": "TurnOn is true when all that keeps it from running is that it, or what\nit depends on, isn't trusted: turning it on fixes it, setup lists it,\nand it's no reason of its own (setup's reason covers it)."
+    },
+    "healthResetAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "HealthResetAt is when the scheduler last found that a permission it\nneeds changed (its state, or which ones it needs): a run that started\nbefore then no longer counts toward its health, which is none until it\nruns again. Its runs stay in history as they were."
+    },
+    "nextRunAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "NextRunAt is the next occurrence the scheduler will handle (enabled, scheduled\nroutines only). The scheduler moves it forward as soon as it picks an occurrence\nup, so one more than SchedulerGrace in the past means it didn't."
+    },
+    "lastRun": {
+      "$ref": "#/$defs/RunStatusRun",
+      "description": "LastRun is its latest run."
+    },
+    "gaps": {
+      "type": "integer",
+      "description": "Gaps is how many gaps it has (each-run stands-alone), and OldestGap\nthe oldest of them. A health reset doesn't clear them. GapsText says\nthem in words, with the count (\"1000+ runs to catch up, the oldest …\")."
+    },
+    "gapsText": {
+      "type": "string"
+    },
+    "oldestGap": {
+      "$ref": "#/$defs/RunStatusGap"
+    },
+    "catchingUp": {
+      "$ref": "#/$defs/RunStatusCatchingUp",
+      "description": "CatchingUp is its catch-up while one runs (`catch-up`); absent\notherwise."
+    },
+    "health": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "error",
+        "attention",
+        "none"
+      ],
+      "description": "Health is the routine's own verdict: error when it makes the app's\nhealth error; attention when nothing is wrong but it has gaps; ok\nwhile it's enabled and fine; none while it's paused or, after a\nhealth reset (with no gaps), until it runs again."
+    },
+    "summary": {
+      "type": "string",
+      "description": "Summary is its state in a few words (\"Next: tomorrow 09:20\", \"standup\nfailed\", \"Paused\"), for frontends to show as is."
+    },
+    "running": {
+      "type": "boolean",
+      "description": "Running is true while a run of it is going (not stuck): frontends\npulse its dot."
     },
     "remote": {
       "type": "string"
@@ -676,17 +997,13 @@
         "incompatible"
       ]
     },
-    "kind": {
+    "called": {
       "type": "string",
-      "enum": [
-        "llm",
-        "program"
-      ],
-      "description": "Kind is program for a program (a routine or a hook); absent for an LLM one (llm). A hook has On."
+      "description": "Called is what its action is, in a word: prompt or program (for showing;\nwhat it can do is its actions)."
     },
     "path": {
       "type": "string",
-      "description": "Path is its file: an LLM routine's or hook's prompt, a program's\ndescription file (in the app's copy)."
+      "description": "Path is its file in the app's folder: its routine.prompt, or a\nprogram's routine.yaml."
     },
     "description": {
       "type": "string",
@@ -698,21 +1015,31 @@
     },
     "on": {
       "$ref": "#/$defs/On",
-      "description": "On is what a hook acts on: a stream's events, of one type (or every\ntype), with the type's label as its stream declares it."
+      "description": "On is what it acts on when it runs on events: a stream's events, of one\ntype (or every type), with the type's label as its stream declares it.\nAbsent for one on a schedule (or by hand)."
+    },
+    "when": {
+      "type": "string",
+      "description": "When says what sets it off, in words: its schedule (\"At 09:20, Monday\nthrough Friday\"), \"By hand\", or its events (\"When End key pressed (from\nkeys)\")."
+    },
+    "eachRunText": {
+      "type": "string",
+      "description": "EachRunText says EachRun in words."
+    },
+    "rateText": {
+      "type": "string",
+      "description": "RateText says Rate in words."
+    },
+    "stalenessText": {
+      "type": "string",
+      "description": "StalenessText says Staleness in words."
+    },
+    "wontRun": {
+      "type": "string",
+      "description": "WontRun says, while a permission it needs isn't allowed, that it won't\nrun until it is."
     },
     "batch": {
       "type": "boolean",
-      "description": "Batch (an LLM hook's) gives one run every event that waited for it."
-    },
-    "stream": {
-      "$ref": "#/$defs/StreamView",
-      "description": "Stream is a hook's stream (show, and the trust review: trusting the\nhook trusts it too while it isn't trusted)."
-    },
-    "servers": {
-      "items": {
-        "type": "string"
-      },
-      "type": "array"
+      "description": "Batch (a prompt's on events) gives one run every event that waited for it."
     },
     "tools": {
       "items": {
@@ -735,12 +1062,9 @@
       "type": "string",
       "description": "Model is its model as written in its file (empty: the backend's default)."
     },
-    "enabled": {
-      "type": "boolean"
-    },
     "schedule": {
       "type": "string",
-      "description": "Schedule is a routine's cron schedule; absent for one run only by hand."
+      "description": "Schedule is its cron schedule; absent for one on events or run only by hand."
     },
     "scheduleText": {
       "type": "string",
@@ -754,7 +1078,7 @@
     },
     "rate": {
       "type": "integer",
-      "description": "Rate is how many runs a hook may start in any hour."
+      "description": "Rate is how many runs one on events may start in any hour."
     },
     "eachRun": {
       "type": "string",
@@ -768,20 +1092,12 @@
       "type": "string",
       "description": "CatchUpWindow is how far back an occurrence can be a gap (stands-alone only)."
     },
-    "gaps": {
-      "type": "integer",
-      "description": "Gaps is how many gaps it has (stands-alone only), as run status has them."
-    },
     "gapList": {
       "items": {
         "$ref": "#/$defs/RunStatusGap"
       },
       "type": "array",
       "description": "GapList are its gaps, oldest first (each-run stands-alone, show): each\noccurrence, why it's a gap, and its run."
-    },
-    "catchingUp": {
-      "$ref": "#/$defs/RunStatusCatchingUp",
-      "description": "CatchingUp is its catch-up while one runs, as run status has it."
     },
     "effort": {
       "type": "string",
@@ -804,7 +1120,7 @@
     },
     "trusted": {
       "type": "boolean",
-      "description": "Trusted is whether it may run for real: what it can reach is what I\ntrusted, and so is each app or stream it depends on (in a trust\nreview, Also is empty); Untrusted says why not."
+      "description": "Trusted is whether it may run for real: what it can reach is what I\ntrusted, and so is each app or stream it depends on; Untrusted says\nwhy not."
     },
     "untrusted": {
       "type": "string"
@@ -820,39 +1136,9 @@
       "type": "boolean",
       "description": "Resumed is true when trusting with --resume turned it on."
     },
-    "problem": {
-      "type": "string",
-      "description": "Problem is why it can't run while it's on (a hook's stream missing,\nuntrusted or failing, its settings broken, ...); empty when it can."
-    },
-    "next": {
-      "type": "string",
-      "format": "date-time",
-      "description": "Next is a routine's next scheduled run (absent when disabled or manual-only)."
-    },
-    "lastRun": {
-      "$ref": "#/$defs/RunStatusRun",
-      "description": "LastRun is the latest outcome from run status."
-    },
-    "health": {
-      "type": "string",
-      "enum": [
-        "ok",
-        "error",
-        "attention",
-        "none"
-      ],
-      "description": "Health and Summary are its own verdict and its state in a few words,\nas run status has them (a remote's, as its last status had them)."
-    },
-    "summary": {
-      "type": "string"
-    },
-    "running": {
-      "type": "boolean",
-      "description": "Running is true while a run of it is going, as run status has it\n(never on a remote that isn't connected)."
-    },
     "actions": {
       "$ref": "#/$defs/Actions",
-      "description": "Actions are what can be done to it now, each with its command: turn-on\nwhile turning it on has something to do (it, or what it depends on,\nisn't trusted, or it's off: a routine paused with a schedule), its\nreview first; pause or resume; run and dry-run on a schedule, fire\nand fire-dry-run on events; sign-in for a program's secrets;\ncatch-up and dismiss for gaps. A remote's are those its core takes\nfrom here."
+      "description": "Actions are what can be done to it now, each with its command: turn-on\nwhile turning it on has something to do (it, or what it depends on,\nisn't trusted, or it's off: a routine paused with a schedule), its\nreview first; pause or resume; run and dry-run (`run --detach`) on a\nschedule, fire and fire-dry-run (`run`, given --event-json) on events;\nsign-in for a program's secrets;\ncatch-up and dismiss for gaps. A remote's are those its core takes\nfrom here."
     },
     "program": {
       "$ref": "#/$defs/ProgramView",
@@ -860,7 +1146,7 @@
     },
     "checkedTools": {
       "items": {
-        "$ref": "#/$defs/CheckedTool"
+        "$ref": "#/$defs/Tool"
       },
       "type": "array",
       "description": "CheckedTools are its allowlisted tools with the server offering each and\nwhether it's read-only, in a trust review (absent when its servers\ncouldn't be reached)."
@@ -869,49 +1155,37 @@
       "type": "string",
       "description": "ToolsError says why its tools couldn't be checked (e.g. a server needs\na sign-in)."
     },
-    "permissions": {
+    "dependencies": {
       "items": {
-        "$ref": "#/$defs/PermissionView"
+        "$ref": "#/$defs/DependencyRow"
       },
       "type": "array",
-      "description": "Permissions are what the OS must allow it before it works: its own,\nits plugins' and its stream's, each with what declares it and what the\nscheduler last found (`permissions request \u003cpermission\u003e` asks for\none); while one isn't granted it doesn't run. Absent when none."
-    },
-    "apps": {
-      "items": {
-        "$ref": "#/$defs/AppView"
-      },
-      "type": "array",
-      "description": "Apps are the apps it needs running, or held closed (off) while it\nruns, each with what declares it; a run opens or quits them first.\nAbsent when none."
-    },
-    "signIns": {
-      "items": {
-        "$ref": "#/$defs/SignInView"
-      },
-      "type": "array",
-      "description": "SignIns are the sign-ins it still needs before it works: its plugins',\nits own secrets' and its stream's."
+      "description": "Dependencies are everything it depends on, its own and those of what it\ndepends on (its plugins, its stream), each once, as its graph is walked:\nthe stream it listens to, its plugins, apps, permissions and sign-ins."
     },
     "warnings": {
       "items": {
         "type": "string"
       },
       "type": "array",
-      "description": "Warnings are what to weigh before trusting it (an LLM hook with write\ntools acts on outside event data), and what couldn't be worked out."
+      "description": "Warnings are what to weigh before trusting it (a prompt on events\nwith write tools acts on outside event data), and what couldn't be worked out."
     }
   },
   "additionalProperties": false,
   "type": "object",
   "required": [
     "name",
+    "enabled",
+    "called",
     "path",
-    "servers",
+    "when",
     "tools",
     "builtinTools",
-    "enabled",
     "timeout",
     "effort",
     "session",
-    "trusted"
+    "trusted",
+    "dependencies"
   ],
   "title": "autono routines trust --json",
-  "description": "HookView is a routine or a hook: its file, settings, trust, what it depends on, and how it last went; a trust review adds what trusting it approves."
+  "description": "RoutineView is a routine: its file, what sets it off, its settings, trust, what it depends on, and how it last went; a trust review adds what trusting it approves."
 }

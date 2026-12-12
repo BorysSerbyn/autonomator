@@ -28,7 +28,7 @@ type Backend interface {
 	Ready() (problem, signIn string)
 	ModelProblem(model string) *Problem
 	ReachModel(ctx context.Context, model string) *Problem
-	Usage() string
+	Usage() usage.Meter
 	PlanUsage(ctx context.Context) ([]usage.Limit, error)
 	Keys() []Key
 	MCP() (c MCPConfig, ok bool)
@@ -93,7 +93,7 @@ func StateOf(b Backend) State {
 
 func (s State) Status() string {
 	if s.Name == NoBackend {
-		return "No model backend: only programs, program hooks and streams run"
+		return "No model backend: only programs and streams run"
 	}
 	name := s.Name
 	if s.Experimental {
@@ -171,7 +171,7 @@ func (Unsupported) ModelProblem(string) *Problem { return nil }
 
 func (Unsupported) ReachModel(context.Context, string) *Problem { return nil }
 
-func (Unsupported) Usage() string { return usage.KindNone }
+func (Unsupported) Usage() usage.Meter { return usage.NoMeter{} }
 
 func (Unsupported) PlanUsage(context.Context) ([]usage.Limit, error) { return nil, nil }
 

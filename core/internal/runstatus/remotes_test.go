@@ -79,12 +79,12 @@ func TestOwnStatusIsThisCoresAlone(t *testing.T) {
 	if own := s.Own(t0); s.Health != HealthOK || own.Health != HealthNone || own.Summary != "No routines enabled" {
 		t.Errorf("nothing on here, a remote ok: %s; own %s %q", s.Health, own.Health, own.Summary)
 	}
-	s = setRemotes(t, withLocal(t, HealthAttention), up("homelab", HealthAttention, Reason{Acknowledge: true, Text: "Needs acknowledgement"}))
+	s = setRemotes(t, withLocal(t, HealthAttention), up("homelab", HealthAttention, Reason{Target: Target{Action: "show-notifications"}, Health: HealthAttention, Text: "Needs acknowledgement"}))
 	own := s.Own(t0)
 	if own.Health != HealthAttention || own.PendingAcknowledgements != 1 || len(own.Reasons) != 1 || own.Reasons[0].Remote != "" {
 		t.Errorf("attention here and on a remote: own %s %d %+v", own.Health, own.PendingAcknowledgements, own.Reasons)
 	}
-	s = setRemotes(t, withLocal(t, HealthOK), up("homelab", HealthAttention, Reason{Acknowledge: true, Text: "Needs acknowledgement"}))
+	s = setRemotes(t, withLocal(t, HealthOK), up("homelab", HealthAttention, Reason{Target: Target{Action: "show-notifications"}, Health: HealthAttention, Text: "Needs acknowledgement"}))
 	if own := s.Own(t0); own.Health != HealthOK || own.PendingAcknowledgements != 0 || len(own.Reasons) != 0 {
 		t.Errorf("attention only on a remote: own %s %d %+v", own.Health, own.PendingAcknowledgements, own.Reasons)
 	}
@@ -92,7 +92,7 @@ func TestOwnStatusIsThisCoresAlone(t *testing.T) {
 
 func TestRemotesRollUp(t *testing.T) {
 	failed := Reason{Routine: "nightly", Text: "nightly failed", Failed: true}
-	ack := Reason{Acknowledge: true, Text: "Needs acknowledgement"}
+	ack := Reason{Target: Target{Action: "show-notifications"}, Health: HealthAttention, Text: "Needs acknowledgement"}
 	for name, tc := range map[string]struct {
 		local   Health
 		remotes []Remote

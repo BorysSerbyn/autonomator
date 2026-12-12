@@ -132,18 +132,20 @@ func RecordLimitHit(path, window string, resetsAt, now time.Time) error {
 }
 
 func AssessPlan(p *Plan, limitPercent float64, now time.Time) Report {
-	r := Report{Kind: KindPlan, Fix: "wait for the plan's usage to reset, or raise llm.usage-limit", LimitPercent: limitPercent, FetchedAt: p.FetchedAt, ReadError: p.TryError, RecordedAt: p.RecordedAt}
+	r := Report{Kind: KindPlan, Fix: "wait for the plan's usage to reset, or raise llm.usage-limit", LimitPercent: limitPercent, FetchedAt: p.FetchedAt, ReadError: p.TryError, RecordedAt: p.RecordedAt,
+		Title: fmt.Sprintf("Claude plan usage (scheduled runs stop past %g%%):", limitPercent)}
 	for _, w := range []struct {
 		name, length, words string
 		known               *PlanWindow
 	}{{"session", "5h", "5-hour", p.Session}, {"weekly", "7d", "weekly", p.Weekly}} {
-		win := Window{Name: w.name, Length: w.length}
+		win := Window{Name: w.name, Length: w.length, Label: w.length, Text: "not known"}
 		if k := w.known; k != nil {
 			used, resets := k.UsedPercent, k.ResetsAt
 			if !resets.After(now) {
 				used = 0
 			}
 			win.UsedPercent, win.ResetsAt = &used, &resets
+			win.Text = fmt.Sprintf("%.0f%%, resets %s", used, resets.Local().Format("Mon 15:04"))
 			win.Over = used >= 100 || used > limitPercent
 			if win.Over && !r.Over {
 				r.Over = true
@@ -162,6 +164,13 @@ func AssessPlan(p *Plan, limitPercent float64, now time.Time) Report {
 			used = 0
 		}
 		r.Models = append(r.Models, ModelUsage{Model: m.Model, UsedPercent: used, ResetsAt: resets})
+		r.Notes = append(r.Notes, fmt.Sprintf("%s weekly: %.0f%%, not applied", m.Model, used))
+	}
+	if r.FetchedAt != nil {
+		r.Notes = append(r.Notes, "As of "+r.FetchedAt.Local().Format("Mon 15:04")+".")
+	}
+	if r.ReadError != "" {
+		r.Notes = append(r.Notes, "Couldn't read it just now: "+r.ReadError)
 	}
 	return r
 }

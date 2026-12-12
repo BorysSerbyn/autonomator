@@ -21,7 +21,7 @@ import (
 func NewRoot(plugins []pluginapi.Plugin) *cobra.Command {
 	root := &cobra.Command{
 		Use:           product.Command,
-		Short:         "Routines on a schedule and hooks on events, each an LLM prompt or a program",
+		Short:         "Routines, each an LLM prompt or a program, run on a schedule, by hand or on a stream's events",
 		Version:       product.Version,
 		SilenceUsage:  true,
 		SilenceErrors: false,
@@ -29,7 +29,14 @@ func NewRoot(plugins []pluginapi.Plugin) *cobra.Command {
 	root.PersistentFlags().String("config", "", "config file (default: per-user config dir)")
 	root.PersistentPreRun = func(cmd *cobra.Command, _ []string) { adoptLoginPath(cmd) }
 	root.PersistentPostRun = func(cmd *cobra.Command, _ []string) { refreshStatus(cmd) }
-	root.AddCommand(newVersionCmd(), newAuthCmd(), newSettingsCmd(), newMCPCmd(), newRunCmd(), newDaemonCmd(), newRoutinesCmd(), newPathsCmd(), newUpdateCmd(), newRunsCmd(), newTemplatesCmd(), newPluginsCmd(), newStartCmd(), newStopCmd(), newScheduleCmd(), newUsageCmd(), newSetupCmd(), newNotificationsCmd(), newStatusCmd(), newServeCmd(), newRemotesCmd(), newDoctorCmd(), newMemoryCmd(), newLoginItemsCmd(), newUninstallCmd(), newGuideCmd(), newStreamsCmd(), newAppsCmd(), newPermissionsCmd())
+	root.AddCommand(newVersionCmd(), newAuthCmd(), newSettingsCmd(), newMCPCmd(), newRunCmd(), newDaemonCmd(), newRoutinesCmd(), newPathsCmd(), newUpdateCmd(), newRunsCmd(), newTemplatesCmd(), newPluginsCmd(), newStopCmd(), newScheduleCmd(), newUsageCmd(), newSetupCmd(), newNotificationsCmd(), newStatusCmd(), newServeCmd(), newRemotesCmd(), newDoctorCmd(), newMemoryCmd(), newLoginItemsCmd(), newUninstallCmd(), newGuideCmd(), newStreamsCmd(), newAppsCmd(), newPermissionsCmd())
+	root.InitDefaultHelpCmd()
+	root.InitDefaultCompletionCmd()
+	for name, why := range map[string]string{"help": "tool descriptions carry the help", "completion": "shell completion scripts"} {
+		if c, _, err := root.Find([]string{name}); err == nil {
+			notATool(c, why)
+		}
+	}
 	root.SetContext(withPlugins(context.Background(), plugins))
 	refuseRemoteNames(root)
 	return root

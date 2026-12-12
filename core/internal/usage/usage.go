@@ -20,6 +20,8 @@ type Report struct {
 	Models       []ModelUsage `json:"models,omitempty" desc:"Models are single models' weekly limits (plan; shown, not applied)."`
 	Over         bool         `json:"over" desc:"Over is true when either window is past its limit; Reason says which."`
 	Reason       string       `json:"reason,omitempty"`
+	Title        string       `json:"title" desc:"Title says what's measured, in words, to show above Windows (or alone,\nfor a backend with no usage limit); Notes are lines to show below them."`
+	Notes        []string     `json:"notes,omitempty"`
 	Fix          string       `json:"-"`
 }
 
@@ -37,4 +39,6 @@ type Window struct {
 	SpentUSD    *float64   `json:"spentUsd,omitempty" desc:"SpentUSD is what runs spent in it, and BudgetUSD its budget (budget;\na budget of 0 is none)."`
 	BudgetUSD   *float64   `json:"budgetUsd,omitempty"`
 	Over        bool       `json:"over"`
+	Label       string     `json:"label" desc:"Label names it in words (\"5h\", \"last 7d\"), and Text says where it\nstands (\"42%, resets Mon 15:04\", \"$1.20 of $5.00\")."`
+	Text        string     `json:"text"`
 }

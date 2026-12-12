@@ -8,9 +8,11 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 type SignIn struct {
@@ -97,25 +99,6 @@ func (s *Set) Listed(x SignIn) bool {
 	})
 }
 
-func (s *Set) Missing(x SignIn) bool {
-	if len(x.Secrets) == 0 {
-		in, err := s.Plugins.Client.SignedIn(x.Name)
-		return x.OAuth && err == nil && !in
-	}
-	return slices.ContainsFunc(x.Secrets, func(sec Secret) bool {
-		stored, err := s.IsStored(sec)
-		return err == nil && !stored
-	})
-}
-
-func (s *Set) SignedIn(name string) (in, ok bool) {
-	x, found := s.Find(name)
-	if !found || (len(x.Secrets) == 0 && !x.OAuth) {
-		return false, false
-	}
-	return s.State(x).SignedIn, true
-}
-
 func (s *Set) Forget(x SignIn, all bool) error {
 	if x.OAuth {
 		if err := s.Plugins.Client.Tokens.Forget(x.Name); err != nil {
@@ -177,7 +160,7 @@ func (s *Set) Login(ctx context.Context, name string, ui UI) error {
 	if len(x.Secrets) == 0 && !x.OAuth {
 		return fmt.Errorf("%s needs no sign-in", x.Name)
 	}
-	if x.Prepare != "" && s.Missing(x) {
+	if x.Prepare != "" && !s.State(x).SignedIn {
 		if err := ui.Prepare(ctx, x.Name, x.Prepare); err != nil {
 			return err
 		}
@@ -213,4 +196,37 @@ func (s *Set) Login(ctx context.Context, name string, ui UI) error {
 	}
 	ui.Say("Saved credentials for %s.", x.Name)
 	return nil
+}
+
+func OfPlugins(ps *plugins.Set) []SignIn {
+	var out []SignIn
+	for _, p := range ps.List {
+		if x, ok := ofPlugin(p.Plugin); ok {
+			x.Prepare, x.AccountOf = p.Prepare, p.AccountOf
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+func ofPlugin(p pluginapi.Plugin) (SignIn, bool) {
+	x := SignIn{Name: p.Name}
+	srv := p.External
+	if srv == nil {
+		for _, sec := range p.InProcess.Secrets {
+			x.Secrets = append(x.Secrets, Secret{Key: plugins.SecretKey(p.Name, sec.Name), Label: sec.Prompt})
+		}
+		return x, len(x.Secrets) > 0
+	}
+	x.OAuth, x.Pairing = config.OAuth(*srv), srv.Pairing
+	if oc := srv.OAuthClient; oc != nil && x.OAuth {
+		x.Secrets = append(x.Secrets, Secret{Key: oc.ClientIDKey, Label: "the app's Client ID", Kept: true})
+		if oc.ClientSecretKey != "" {
+			x.Secrets = append(x.Secrets, Secret{Key: oc.ClientSecretKey, Label: "the app's Client Secret", Kept: true})
+		}
+	}
+	for _, k := range config.SecretKeys(*srv) {
+		x.Secrets = append(x.Secrets, Secret{Key: k, Label: config.AccountKeyLabel(p.Name, k)})
+	}
+	return x, true
 }

@@ -1,19 +1,19 @@
 Back to [[Home]]. Next: [[Guides/Routines|Routines]], [[Guides/The menu bar app|The menu bar app]].
 
 ## What it is
-Autonomator runs **routines**: prompt files that a model (Claude) runs on a schedule in the background, with the tools you allow. Out of the box it does nothing; the routines you add give it a purpose (e.g. a morning digest of your open issues, a weekly report, a stand-up draft).
+Autonomator runs **routines**: prompts that a model (Claude) runs in the background, on a schedule or when something happens, with the tools you allow, or programs run the same way. Out of the box it does nothing; the routines you add give it a purpose (e.g. a morning digest of your open issues, a weekly report, a stand-up draft).
 
-- **Routines** are `.prompt` files in a routines folder on your machine. You write them ([[Guides/Writing a routine|Writing a routine]]), install them from templates your team shares, or ask Claude to write them
+- **Routines** are folders in a routines folder on your machine, each a prompt or a program, run on a schedule, by hand, or on a stream's events. You write them ([[Guides/Writing a routine|Writing a routine]]), install them from templates your team shares, or ask Claude to write them
 - **Plugins** are MCP servers that give routines their tools: any server you add ([[Guides/Adding a plugin|Adding a plugin]]), plus `notify` (desktop notifications), which ships with the app ([[Guides/Plugins and sign-ins|Plugins and sign-ins]])
 - **The model backend** runs routines: `claude-code` (Claude Code on your Claude plan), `api` (a model API with your key: Anthropic's, paid per token, or any OpenAI-compatible one, hosted or your own such as Ollama; experimental, untested) or `codex` (OpenAI's Codex CLI on your Codex sign-in; experimental, untested)
-- **The scheduler** starts at login and runs enabled routines on their schedules
+- **The scheduler** starts at login and runs enabled routines on their schedules and streams' events
 - **The `autono` CLI** does everything; every command has `--help`
 - **The menu bar app** (macOS) shows whether all is well and lets you manage routines without a terminal; on Linux and Windows, **the tray** shows the same status, menu and notifications ([[Guides/The menu bar app|The menu bar app]])
 - **The MCP server** gives Claude everything the CLI does ([[Guides/Using it from Claude|Using it from Claude]])
 
 ## Requirements
 - macOS 14 or later on a Mac with Apple silicon (Intel Macs aren't supported), Linux (x86-64 or ARM64), or, experimental, Windows 10 (1809 or later) or 11 (x64; on Windows on Arm it runs emulated)
-- What your model backend needs: once installed, the installer asks which one routines run on (`claude-code`, `api`, `codex`, or `none` for a machine that only runs programs, program hooks and streams), as setup does, and says what it still needs, such as [Claude Code](https://claude.com/claude-code) or the Codex CLI at a version the app works with. With `--yes` or no terminal, or on an update, it asks nothing: setup chooses later
+- What your model backend needs: once installed, the installer asks which one routines run on (`claude-code`, `api`, `codex`, or `none` for a machine that only runs programs and streams), as setup does, and says what it still needs, such as [Claude Code](https://claude.com/claude-code) or the Codex CLI at a version the app works with. With `--yes` or no terminal, or on an update, it asks nothing: setup chooses later
 - Linux only: `secret-tool` (package `libsecret-tools`) to keep sign-ins, and a systemd user session to start the scheduler at login. The tray needs a desktop with a system tray (StatusNotifierItem): on GNOME, the AppIndicator extension, which Ubuntu enables by default
 
 ## Install
@@ -80,14 +80,14 @@ Setup takes you through what the app needs, in order:
 2. **Model backend**: `claude-code`, `api` or `codex`, and its sign-in; on `api`, the model API's URL and, on a server other than Anthropic's, which of its models to run ([[Guides/Plugins and sign-ins#Model backend|Model backend]])
 3. **Plan usage** (only if the app can't read your Claude plan's usage from Claude Code): reading it from your Claude Code status line instead ([[Guides/Settings#Usage limit|Usage limit]])
 4. **Claude Code** (on the `claude-code` backend): setup connects Claude Code to the app's MCP server, without asking, so `/mcp` lists it in every folder ([[Guides/Using it from Claude|Using it from Claude]])
-5. **Routines to fix**: any routine that can't run, and why
-6. **Sign-ins**: each server your routines use. One that needs something set up first walks you through it before asking for anything ([[Guides/Plugins and sign-ins|Plugins and sign-ins]])
-7. **Turn on routines**: what each routine can reach, for you to approve; one yes trusts it and runs it on its schedule ([[Guides/Routines#Turn it on|Turn it on]])
+5. **Routines**: any routine that can't run, and why
+6. **What they need**: each app to keep running (open, install or trust it), each permission the OS must allow, and each sign-in your routines use. One that needs something set up first walks you through it before asking for anything ([[Guides/Plugins and sign-ins|Plugins and sign-ins]])
+7. **Turn on**: what each routine can reach, for you to approve; one yes trusts it and runs it on its schedule or events ([[Guides/Routines#Turn it on|Turn it on]])
 
 Run it in a terminal with `autono setup`, which asks before each step and skips what's done, or open **Finish Setup (N to do)…** from the menu bar or the tray (also **Setup** in the app's window), which shows every step with a button for each. Run it again any time, e.g. after adding a routine. Until the required steps are done, the menu bar dot is red with "Setup isn't finished".
 
 ## Update
-New releases install by themselves, as soon as no routine or hook is running, and a notification tells you; **Manage Updates…** in the menu bar app's or tray's menu turns that off, shows what's new, and checks and installs now (see [[Guides/The menu bar app#Updates|Updates]]). In a terminal, `autono update` installs the latest release if it's newer (`--check` only reports; `update progress` says what one installing is doing; `update status` where updates stand). It verifies the download like the installer, replaces the app where it is and restarts it. Your routines, settings and sign-ins are kept.
+New releases install by themselves, as soon as no routine is running, and a notification tells you; **Manage Updates…** in the menu bar app's or tray's menu turns that off, shows what's new, and checks and installs now (see [[Guides/The menu bar app#Updates|Updates]]). In a terminal, `autono update` installs the latest release if it's newer (`--check` only reports; `update progress` says what one installing is doing; `update status` where updates stand). It verifies the download like the installer, replaces the app where it is and restarts it. Your routines, settings and sign-ins are kept.
 
 ## Uninstall
 `autono uninstall` removes the app, its `autono` link and its login items. Your config, routines, history, logs and secrets stay, unless you add `--purge`.

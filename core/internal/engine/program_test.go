@@ -18,7 +18,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -46,7 +46,7 @@ func latest(t *testing.T, a *engine.App, name string) *history.Entry {
 
 func TestProgramStopKillsTheGroup(t *testing.T) {
 	engine.FastPolls(t)
-	a, _ := enginetest.Fixture(t, nil, nil)
+	a := enginetest.Fixture(t, nil, nil)
 	pidFile := filepath.Join(t.TempDir(), "child.pid")
 	enginetest.AddProgram(t, a, "loop", "executable: ./prog\nwrites: false\n",
 		"sh -c 'trap \"\" TERM; while :; do sleep 1; done' &\necho $! > "+pidFile+"\nwait\n", true)
@@ -86,7 +86,7 @@ func TestProgramStopKillsTheGroup(t *testing.T) {
 }
 
 func TestProgramTrust(t *testing.T) {
-	a, _ := enginetest.Fixture(t, nil, nil)
+	a := enginetest.Fixture(t, nil, nil)
 	p := enginetest.AddProgram(t, a, "backup", "executable: ./prog\nwrites: false\n", "echo hi\n", false)
 	for _, dry := range []bool{false, true} {
 		if _, err := run(t, a, "backup", engine.RunOptions{DryRun: dry}); err == nil || !strings.Contains(err.Error(), "not trusted yet") {
@@ -111,10 +111,10 @@ func TestProgramTrust(t *testing.T) {
 		t.Fatal("a changed executable ran")
 	}
 	enginetest.AddProgram(t, a, "other", "executable: ./prog\nwrites: false\n", "true\n", true)
-	src := filepath.Join(t.TempDir(), programs.DescriptionFile)
+	src := filepath.Join(t.TempDir(), routines.DescriptionFile)
 	_ = os.WriteFile(filepath.Join(filepath.Dir(src), "prog"), []byte("#!/bin/sh\ntrue\n"), 0o755)
 	_ = os.WriteFile(src, []byte("executable: ./prog\nwrites: true\n"), 0o600)
-	if _, err := programs.In(a.Layout.Programs()).Add("other", src, true); err != nil {
+	if _, err := routines.In(a.Layout.Routines()).Add("other", src, true); err != nil {
 		t.Fatal(err)
 	}
 	y, _ := a.Runnable("other")
@@ -135,8 +135,8 @@ i=0; while [ $i -lt 20 ]; do echo '{"title":"more"}' >> "$PA_NOTIFY"; i=$((i+1))
 `
 
 func TestAProgramsRun(t *testing.T) {
-	a, _ := enginetest.Fixture(t, nil, nil)
-	key := engine.SecretKey("program", "backup", "api-token")
+	a := enginetest.Fixture(t, nil, nil)
+	key := engine.SecretKey("routine", "backup", "api-token")
 	if err := enginetest.Secrets.Set(key, "s3cret"); err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +159,7 @@ func TestAProgramsRun(t *testing.T) {
 		t.Fatalf("%+v", res)
 	}
 	out := res.Program.Output
-	if !strings.Contains(out, "args: --quiet\n") || !strings.Contains(out, filepath.Join("program-data", "backup")+", trigger") ||
+	if !strings.Contains(out, "args: --quiet\n") || !strings.Contains(out, filepath.Join("routine-data", "backup")+", trigger") ||
 		!strings.Contains(out, "trigger manual") || !strings.Contains(out, "token s3cret") {
 		t.Fatalf("output: %s", out)
 	}
@@ -172,11 +172,11 @@ func TestAProgramsRun(t *testing.T) {
 		t.Fatalf("notified %v, problems %v", p.Notified, p.NotifyProblems)
 	}
 	f, _ := notifications.Load(a.Layout.Notifications())
-	if first := f.Notifications[0]; len(f.Notifications) != 20 || first.Kind != notifications.KindRun || first.URL != "https://github.com/acme/app/pull/7" ||
+	if first := f.Notifications[0]; len(f.Notifications) != 20 || first.Source != notifications.SourceRun || first.URL != "https://github.com/acme/app/pull/7" ||
 		first.Routine != "backup" || first.Run == "" || !f.Notifications[1].Waiting() {
 		t.Fatalf("%+v", f.Notifications[:2])
 	}
-	if e := latest(t, a, "backup"); e.Kind != "program" || e.Program.Summary != "Copied 3 files" || e.Program.Checksum == "" || len(e.Program.NotifyProblems) != 4 {
+	if e := latest(t, a, "backup"); e.Program == nil || e.Program.Summary != "Copied 3 files" || e.Program.Checksum == "" || len(e.Program.NotifyProblems) != 4 {
 		t.Fatalf("history: %+v", e.Program)
 	}
 	if s, _ := runstatus.Load(a.Layout.RunStatus()); s.PendingAcknowledgements != 1 {

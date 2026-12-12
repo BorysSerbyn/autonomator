@@ -1,4 +1,5 @@
 import AppKit
+import AutonomatorUICore
 
 @MainActor
 final class RoutineMenuView: NSView {
@@ -20,13 +21,7 @@ final class RoutineMenuView: NSView {
 
         dot.wantsLayer = true
         dot.layer?.cornerRadius = Self.dotSize / 2
-        dot.layer?.backgroundColor =
-            switch health {
-            case "ok": NSColor.systemGreen.cgColor
-            case "attention": NSColor.systemYellow.cgColor
-            case "error": NSColor.systemRed.cgColor
-            default: NSColor.systemGray.cgColor
-            }
+        dot.layer?.backgroundColor = RunStatus.Light(health: health).colour.cgColor
         dot.frame = NSRect(
             x: Self.inset, y: (Self.height - Self.dotSize) / 2, width: Self.dotSize, height: Self.dotSize)
         if running { dot.layer?.add(Pulse.animation(), forKey: nil) }

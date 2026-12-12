@@ -7,6 +7,6 @@
 {{with $.Core.Hint}}<p class="foot">{{.}}</p>{{end}}</section>{{end}}
 {{range .Sections}}{{if .Rows}}<section class="section"><h2>{{.Title}}</h2><div class="card">{{range .Rows}}
 <a class="row top" href="{{.Href}}">{{template "dot" (dot .Health .Running)}}<div class="main">
-<div class="title"><span>{{.Name}}</span></div><div class="sub">{{.Kind}} · {{.When}}</div></div>
-{{with .LastRun}}<div class="meta">{{template "outcome" .Outcome}}<span>{{short .StartedAt}}</span></div>{{end}}</a>{{end}}
+<div class="title"><span>{{.Name}}</span></div><div class="sub">{{.Called}} · {{.When}}</div></div>
+{{with .LastRun}}<div class="meta">{{template "outcome" .}}<span>{{short .StartedAt}}</span></div>{{end}}</a>{{end}}
 </div></section>{{end}}{{end}}</main>{{end}}

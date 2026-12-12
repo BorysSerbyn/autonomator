@@ -1,6 +1,25 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "permissions-request.schema.json",
+  "$defs": {
+    "DependentRow": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "off": {
+          "type": "boolean",
+          "description": "Off is true when it holds this closed while it runs, rather than needing\nit running."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "description": "DependentRow is one routine or stream that depends on a thing, and whether it holds it off."
+    }
+  },
   "properties": {
     "permission": {
       "type": "string"
@@ -20,13 +39,6 @@
       ],
       "description": "State is what the scheduler last found: granted, missing, unknown (it\ncan't be checked), unsupported (not on this OS) or not-checked\n(nothing recorded yet). Only missing and not-checked keep it from\nrunning."
     },
-    "by": {
-      "items": {
-        "type": "string"
-      },
-      "type": "array",
-      "description": "By is what declares it for what needs it, each named as a sentence would name it\n(\"its plugin cal\", \"its stream keys\", \"its program\"); absent in\npermissions list."
-    },
     "where": {
       "type": "string",
       "description": "Where says where it's turned on, following \"turn it on\" (\"in System\nSettings \u003e Privacy \u0026 Security \u003e Input Monitoring\"), and SettingsURL is\nthe address that opens it (absent where there's none)."
@@ -36,14 +48,26 @@
     },
     "fix": {
       "type": "string",
-      "description": "Fix says how to grant it: the command that asks the OS, or where it's\nturned on."
+      "description": "Fix says how to grant it: the command that asks the OS, or where it's\nturned on where it can't be asked for."
     },
-    "neededBy": {
+    "blocks": {
+      "type": "boolean",
+      "description": "Blocks is true while its state keeps what needs it from running."
+    },
+    "shown": {
+      "type": "boolean",
+      "description": "Shown is false where there's nothing to show about it (it can't be\nchecked, or isn't on this OS): frontends leave it out."
+    },
+    "stateText": {
+      "type": "string",
+      "description": "StateText is its state in words (\"Allowed\", \"Not allowed\", \"Not\nchecked yet\", \"Can't be checked\", \"Not on this computer\")."
+    },
+    "dependents": {
       "items": {
-        "type": "string"
+        "$ref": "#/$defs/DependentRow"
       },
       "type": "array",
-      "description": "NeededBy are the routines, hooks and streams that need it, in\npermissions list."
+      "description": "Dependents are the routines and streams that need it."
     },
     "asked": {
       "type": "boolean",
@@ -51,6 +75,10 @@
     },
     "why": {
       "type": "string"
+    },
+    "instructions": {
+      "type": "string",
+      "description": "Instructions say what I do now, while it isn't granted: answer the\nOS's prompt, or switch it on where it's turned on."
     }
   },
   "additionalProperties": false,
@@ -59,6 +87,9 @@
     "permission",
     "label",
     "state",
+    "blocks",
+    "shown",
+    "stateText",
     "asked"
   ],
   "title": "autono permissions request --json",

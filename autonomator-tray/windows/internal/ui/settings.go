@@ -172,7 +172,7 @@ func (s *Settings) render() fyne.CanvasObject {
 	if s.loadError != "" {
 		return container.NewVBox(banner("No settings", s.loadError))
 	}
-	box := container.NewVBox(card(false, s.startAtLogin()), card(false, usageView(s.usage, s.usageError, s.now())...),
+	box := container.NewVBox(card(false, s.startAtLogin()), card(false, usageView(s.usage, s.usageError)...),
 		s.remotes.view())
 	for _, g := range keyTree(s.settings) {
 		box.Add(s.groupView(g))

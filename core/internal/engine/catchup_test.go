@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -33,7 +33,7 @@ func hourlyGaps(t *testing.T, a *App, name string, n int) []string {
 func fakeCatchUpRun(t *testing.T, run func(ctx context.Context, o RunOptions) error) {
 	t.Helper()
 	was := catchUpRun
-	catchUpRun = func(ctx context.Context, _ *App, _ *Hook, o RunOptions) error { return run(ctx, o) }
+	catchUpRun = func(ctx context.Context, _ *App, _ *Routine, o RunOptions) error { return run(ctx, o) }
 	t.Cleanup(func() { catchUpRun = was })
 }
 
@@ -46,9 +46,9 @@ func notificationsOf(t *testing.T, a *App) []notifications.Notification {
 	return f.Notifications
 }
 
-func TestCatchUpHookReplaysAndStaysGreen(t *testing.T) {
+func TestCatchUpOnEventsReplaysAndStaysGreen(t *testing.T) {
 	a := testApp(t)
-	addHook(t, a, "notes", hooks.DescriptionFile, recordingHook+"each-run: stands-alone\n",
+	addOnEvents(t, a, "notes", routines.DescriptionFile, recordingHook+"each-run: stands-alone\n",
 		"read ev; echo \"$ev\" >> got.jsonl; case \"$ev\" in *m2*) exit 1;; esac\n")
 	x, err := a.Runnable("notes")
 	if err != nil {
@@ -89,7 +89,7 @@ func TestCatchUpHookReplaysAndStaysGreen(t *testing.T) {
 		t.Fatalf("after: %+v", e)
 	}
 	for _, n := range notificationsOf(t, a) {
-		if n.Kind == notifications.KindFailure {
+		if n.Source == notifications.SourceSystem && !n.Gaps {
 			t.Fatalf("a failed catch-up notified: %+v", n)
 		}
 	}
@@ -154,9 +154,6 @@ func TestCatchUpTakesThe20Oldest(t *testing.T) {
 	a := testApp(t)
 	x := writePrompt(t, a, "timesheet", "autonomator.schedule: \"0 * * * *\"\nautonomator.each-run: stands-alone\n")
 	occ := hourlyGaps(t, a, "timesheet", 23)
-	if err := a.InitTrust(); err != nil {
-		t.Fatal(err)
-	}
 	if take, left, err := a.CatchUpPlan(x, nil, time.Now()); err != nil || len(take) != 20 || left != 3 || take[0].Occurrence != occ[0] {
 		t.Fatalf("plan: %d %d %v", len(take), left, err)
 	}
@@ -219,7 +216,7 @@ func TestCatchUpTakesThe20Oldest(t *testing.T) {
 		t.Fatalf("result: %+v", res)
 	}
 	ns := notificationsOf(t, a)
-	if n := ns[len(ns)-1]; len(ns) != 2 || !n.Gaps || n.Routine != "timesheet" || n.Kind != notifications.KindApp || n.Title != "timesheet: Caught up 14 of 20; 6 failed" {
+	if n := ns[len(ns)-1]; len(ns) != 2 || !n.Gaps || n.Routine != "timesheet" || n.Source != notifications.SourceSystem || n.Title != "timesheet: Caught up 14 of 20; 6 failed" {
 		t.Fatalf("notifications: %+v", ns)
 	}
 	if e := entryOf(t, a, "timesheet"); e.CatchingUp != nil || a.CatchingUp("timesheet") {

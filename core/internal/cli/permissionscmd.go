@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"text/tabwriter"
@@ -16,8 +17,8 @@ import (
 func newPermissionsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "permissions",
-		Short: "What the OS must allow before routines, hooks and streams can work, and asking it for one",
-		Long: "Plugins, programs, program hooks and streams declare the permissions they need (input-monitoring, " +
+		Short: "What the OS must allow before routines and streams can work, and asking it for one",
+		Long: "Plugins, programs and streams declare the permissions they need (input-monitoring, " +
 			"notifications, …); a prompt needs those of the plugins it uses. The scheduler checks them with the OS on every " +
 			"pass, as the app (a check from a terminal would answer for the terminal), and records what it found; one that " +
 			"isn't granted keeps what needs it from running, saying so.",
@@ -55,12 +56,8 @@ func newPermissionsListCmd() *cobra.Command {
 			tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 			fmt.Fprintln(tw, "PERMISSION\tSTATE\tNEEDED BY")
 			for _, p := range out.Permissions {
-				by := p.NeededBy
-				if len(by) == 0 {
-					by = []string{"(nothing)"}
-				}
-				fmt.Fprintf(tw, "%s\t%s\t%s\n", p.Label, permissionStateText(p.State), strings.Join(by, ", "))
-				if p.Blocks() && len(p.NeededBy) > 0 {
+				fmt.Fprintf(tw, "%s\t%s\t%s\n", p.Label, p.StateText, cmp.Or(dependentsText(p.Dependents), "(nothing)"))
+				if p.Blocks && len(p.Dependents) > 0 {
 					fmt.Fprintf(tw, "\t\tfix: %s\n", p.Fix)
 				}
 			}

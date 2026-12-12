@@ -2,6 +2,7 @@ package contracttest
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"reflect"
 	"strings"
@@ -24,6 +25,11 @@ func Load(t *testing.T, path string) map[string]any {
 
 func Fields(t *testing.T, where string, typ reflect.Type, root, node map[string]any) {
 	t.Helper()
+	fields(t, where, typ, root, node, map[string]bool{})
+}
+
+func fields(t *testing.T, where string, typ reflect.Type, root, node map[string]any, seen map[string]bool) {
+	t.Helper()
 	node = resolve(root, node)
 	for typ.Kind() == reflect.Slice || typ.Kind() == reflect.Pointer {
 		if typ.Kind() == reflect.Slice {
@@ -35,11 +41,16 @@ func Fields(t *testing.T, where string, typ reflect.Type, root, node map[string]
 	if typ.Kind() != reflect.Struct || typ == reflect.TypeOf(time.Time{}) {
 		return
 	}
+	key := fmt.Sprintf("%v %p", typ, node)
+	if seen[key] {
+		return
+	}
+	seen[key] = true
 	props := properties(root, node)
 	for i := range typ.NumField() {
 		f := typ.Field(i)
 		if f.Anonymous {
-			Fields(t, where, f.Type, root, node)
+			fields(t, where, f.Type, root, node, seen)
 			continue
 		}
 		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
@@ -51,7 +62,7 @@ func Fields(t *testing.T, where string, typ reflect.Type, root, node map[string]
 			t.Errorf("%s: no property %q (%s.%s)", where, name, typ.Name(), f.Name)
 			continue
 		}
-		Fields(t, where+"."+name, f.Type, root, prop)
+		fields(t, where+"."+name, f.Type, root, prop, seen)
 	}
 }
 

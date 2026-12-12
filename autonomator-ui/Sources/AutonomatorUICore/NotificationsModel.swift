@@ -9,7 +9,7 @@ public enum NotificationFilter: String, CaseIterable, Hashable, Sendable {
         switch self {
         case .waiting: "Needs acknowledgement"
         case .system: "System"
-        case .run: "Routines & hooks"
+        case .run: "Routines"
         }
     }
 
@@ -88,7 +88,7 @@ public final class NotificationsModel: ObservableObject {
     }
 
     public func update(_ status: RunStatus?) async {
-        let waiting = status?.waiting?.count ?? 0
+        let waiting = status?.pendingAcknowledgements ?? 0
         if waiting != waitingCount { waitingCount = waiting }
         await load()
     }

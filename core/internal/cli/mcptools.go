@@ -9,16 +9,10 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
-
-type ToolInfo struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	InputSchema any    `json:"inputSchema,omitempty"`
-	ReadOnly    *bool  `json:"readOnly,omitempty" desc:"ReadOnly is the server's readOnlyHint annotation (nil when not declared)."`
-}
 
 func newMCPCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "mcp", Short: "Inspect configured MCP servers, serve this CLI as one, and connect it to Claude Code"}
@@ -37,14 +31,9 @@ func newMCPCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			rows := make([]ToolInfo, 0, len(res.Tools))
+			rows := make([]mcp.Tool, 0, len(res.Tools))
 			for _, t := range res.Tools {
-				row := ToolInfo{Name: t.Name, Description: t.Description, InputSchema: t.InputSchema}
-				if t.Annotations != nil {
-					ro := t.Annotations.ReadOnlyHint
-					row.ReadOnly = &ro
-				}
-				rows = append(rows, row)
+				rows = append(rows, mcp.ToolOf(t))
 			}
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), rows)
@@ -59,7 +48,7 @@ func newMCPCmd() *cobra.Command {
 			return nil
 		}),
 	}
-	jsonFlag(tools.Flags(), []ToolInfo{})
+	jsonFlag(tools.Flags(), []mcp.Tool{})
 
 	call := &cobra.Command{
 		Use:     "call <server> <tool> [json-args]",

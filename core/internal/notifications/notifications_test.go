@@ -7,13 +7,15 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 func TestAddDeliverPrune(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "notifications.json")
 	now := time.Date(2026, 11, 19, 9, 0, 0, 0, time.UTC)
-	old, _ := Add(path, Notification{Kind: KindFailure, Title: "old"}, now.Add(-40*24*time.Hour), DefaultKeep)
-	a, err := Add(path, Notification{Kind: KindApp, Title: "a"}, now, DefaultKeep)
+	old, _ := Add(path, Notification{Source: SourceSystem, Title: "old"}, now.Add(-40*24*time.Hour), DefaultKeep)
+	a, err := Add(path, Notification{Source: SourceSystem, Title: "a"}, now, DefaultKeep)
 	if err != nil || a.ID == "" {
 		t.Fatal(a, err)
 	}
@@ -36,12 +38,12 @@ func TestList(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "notifications.json")
 	now := time.Date(2026, 11, 19, 9, 0, 0, 0, time.UTC)
 	at := func(m int) time.Time { return now.Add(time.Duration(m) * time.Minute) }
-	failed, _ := Add(path, Notification{Kind: KindFailure, Title: "r failed"}, at(0), DefaultKeep)
-	oldWait, _ := Add(path, Notification{Kind: KindRun, Title: "old ask", Body: "b", Acknowledge: true}, at(1), DefaultKeep)
-	update, _ := Add(path, Notification{Kind: KindApp, Title: "Updated"}, at(2), DefaultKeep)
-	acked, _ := Add(path, Notification{Kind: KindRun, Title: "acked", Body: "b", Acknowledge: true}, at(3), DefaultKeep)
-	newWait, _ := Add(path, Notification{Kind: KindRun, Title: "new ask", Body: "b", Acknowledge: true}, at(4), DefaultKeep)
-	link, _ := Add(path, Notification{Kind: KindRun, Title: "PR", URL: "https://x.test/1"}, at(5), DefaultKeep)
+	failed, _ := Add(path, Notification{Source: SourceSystem, Title: "r failed"}, at(0), DefaultKeep)
+	oldWait, _ := Add(path, Notification{Source: SourceRun, Title: "old ask", Body: "b", Acknowledge: true}, at(1), DefaultKeep)
+	update, _ := Add(path, Notification{Source: SourceSystem, Title: "Updated"}, at(2), DefaultKeep)
+	acked, _ := Add(path, Notification{Source: SourceRun, Title: "acked", Body: "b", Acknowledge: true}, at(3), DefaultKeep)
+	newWait, _ := Add(path, Notification{Source: SourceRun, Title: "new ask", Body: "b", Acknowledge: true}, at(4), DefaultKeep)
+	link, _ := Add(path, Notification{Source: SourceRun, Title: "PR", Target: runstatus.Target{URL: "https://x.test/1"}}, at(5), DefaultKeep)
 	if _, err := Acknowledge(path, []string{acked.ID}, false, at(6)); err != nil {
 		t.Fatal(err)
 	}
@@ -83,9 +85,9 @@ func TestKeep(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "notifications.json")
 	now := time.Date(2026, 11, 19, 9, 0, 0, 0, time.UTC)
 	keep := Keep{Count: 3, For: 2 * 24 * time.Hour}
-	wait, _ := Add(path, Notification{Kind: KindRun, Title: "ask", Body: "b", Acknowledge: true}, now.Add(-10*24*time.Hour), keep)
+	wait, _ := Add(path, Notification{Source: SourceRun, Title: "ask", Body: "b", Acknowledge: true}, now.Add(-10*24*time.Hour), keep)
 	for i := range 5 {
-		_, _ = Add(path, Notification{Kind: KindApp, Title: "n"}, now.Add(time.Duration(i)*time.Minute), keep)
+		_, _ = Add(path, Notification{Source: SourceSystem, Title: "n"}, now.Add(time.Duration(i)*time.Minute), keep)
 	}
 	f, _ := Load(path)
 	if len(f.Notifications) != 4 || f.Notifications[0].ID != wait.ID || f.Notifications[1].At != now.Add(2*time.Minute) {
@@ -116,7 +118,7 @@ func TestWindow(t *testing.T) {
 	now := time.Date(2026, 11, 19, 9, 0, 0, 0, time.UTC)
 	f := &File{}
 	add := func(i int, waits bool) {
-		f.Notifications = append(f.Notifications, Notification{ID: fmt.Sprintf("n%03d", i), At: now.Add(time.Duration(i) * time.Minute), Kind: KindRun, Title: "t", Acknowledge: waits})
+		f.Notifications = append(f.Notifications, Notification{ID: fmt.Sprintf("n%03d", i), At: now.Add(time.Duration(i) * time.Minute), Source: SourceRun, Title: "t", Acknowledge: waits})
 	}
 	for i := range 300 {
 		add(i, i%2 == 0 && i < 200)

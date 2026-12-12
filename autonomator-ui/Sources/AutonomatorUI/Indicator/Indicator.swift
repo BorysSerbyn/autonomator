@@ -2,6 +2,17 @@ import AppKit
 import AutonomatorUICore
 import QuartzCore
 
+extension RunStatus.Light {
+    var colour: NSColor {
+        switch self {
+        case .green: .systemGreen
+        case .yellow: .systemYellow
+        case .red: .systemRed
+        case .grey: .systemGray
+        }
+    }
+}
+
 @MainActor
 final class Indicator: NSObject, NSMenuDelegate {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -10,34 +21,25 @@ final class Indicator: NSObject, NSMenuDelegate {
     private let quit: () -> Void
     private let openSettings: () -> Void
     private let openRoutines: () -> Void
-    private let openRoutine: (String, String?) -> Void
     private let openNotifications: () -> Void
-    private let openStream: (String) -> Void
-    private let openGaps: (String) -> Void
-    private let openSetup: () -> Void
+    private let open: (Target) -> Void
     private var status: RunStatus?
-    var remote: [HookView] = []
+    var remote: [RoutineView] = []
 
     private static let iconSize = NSSize(width: 18, height: 18)
     private static let pulseKey = "pulse"
 
     init(
         updates: Updates, quit: @escaping () -> Void, openSettings: @escaping () -> Void,
-        openRoutines: @escaping () -> Void,
-        openRoutine: @escaping (String, String?) -> Void,
-        openNotifications: @escaping () -> Void,
-        openStream: @escaping (String) -> Void, openGaps: @escaping (String) -> Void,
-        openSetup: @escaping () -> Void
+        openRoutines: @escaping () -> Void, openNotifications: @escaping () -> Void,
+        open: @escaping (Target) -> Void
     ) {
-        self.openGaps = openGaps
-        self.openSetup = openSetup
-        self.openStream = openStream
         self.openNotifications = openNotifications
+        self.open = open
         self.updates = updates
         self.quit = quit
         self.openSettings = openSettings
         self.openRoutines = openRoutines
-        self.openRoutine = openRoutine
         super.init()
         statusItem.autosaveName = "indicator"
         configureIcon()
@@ -92,7 +94,7 @@ final class Indicator: NSObject, NSMenuDelegate {
             submenu.addItem(textItem(MenuTextView(text: none, lines: 1, dimmed: true)))
         }
         addRows(rows, to: submenu, action: #selector(routineChosen(_:)), all: #selector(routinesChosen)) {
-            [weak self] in self?.openRoutine($0, nil)
+            [weak self] in self?.open(.show(.routine($0)))
         }
         return item(submenu)
     }
@@ -100,7 +102,7 @@ final class Indicator: NSObject, NSMenuDelegate {
     @objc private func routinesChosen() { openRoutines() }
 
     @objc private func routineChosen(_ item: NSMenuItem) {
-        if let name = item.representedObject as? String { openRoutine(name, nil) }
+        if let name = item.representedObject as? String { open(.show(.routine(name))) }
     }
 
     private func rowsMenu(_ title: String, all action: Selector) -> NSMenu {
@@ -157,20 +159,11 @@ final class Indicator: NSObject, NSMenuDelegate {
     }
 
     private func reasonItem(_ reason: RunStatusReason) -> NSMenuItem {
-        var click: (() -> Void)?
-        switch reason.target {
-        case .notifications: click = { [weak self] in self?.openNotifications() }
-        case .setup: click = { [weak self] in self?.openSetup() }
-        case .stream(let stream): click = { [weak self] in self?.openStream(stream) }
-        case .routine(let routine, let run): click = { [weak self] in self?.openRoutine(routine, run) }
-        case .gaps(let name): click = { [weak self] in self?.openGaps(name) }
-        case .remotes: click = { [weak self] in self?.openSettings() }
-        case nil: break
-        }
+        let target = reason.target
         return textItem(
             MenuTextView(
-                text: reason.text, detail: reason.detail, lines: 2, dimmed: click == nil,
-                dot: reason.dot.map(Self.colour), onClick: click))
+                text: reason.text, detail: reason.detail, lines: 2, dimmed: false, dot: reason.dot.colour,
+                onClick: { [weak self] in self?.open(target) }))
     }
 
     private func textItem(_ view: MenuTextView) -> NSMenuItem { view.menuItem() }
@@ -196,16 +189,7 @@ final class Indicator: NSObject, NSMenuDelegate {
     }
 
     private func setLight(_ light: RunStatus.Light) {
-        dotView.contentTintColor = Self.colour(light)
-    }
-
-    static func colour(_ light: RunStatus.Light) -> NSColor {
-        switch light {
-        case .green: .systemGreen
-        case .yellow: .systemYellow
-        case .red: .systemRed
-        case .grey: .systemGray
-        }
+        dotView.contentTintColor = light.colour
     }
 
     private func setPulsing(_ on: Bool) {

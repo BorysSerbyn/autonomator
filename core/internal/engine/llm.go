@@ -19,7 +19,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
+	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
@@ -27,44 +27,14 @@ import (
 )
 
 type llmRoutine struct {
-	r     routines.Routine
-	set   *routines.Set
-	owner *Store
-}
-
-func (a *App) LLM(r routines.Routine, set *routines.Set) *Hook {
-	if set == nil {
-		set = &routines.Set{Partials: map[string]string{}}
-	}
-	return routineOf(&llmRoutine{r: r, set: set, owner: llmStore})
-}
-
-func (a *App) AddRoutine(ctx context.Context, name, source string, replace bool) (r routines.Routine, warning string, err error) {
-	parsed, err := routines.Parse(name, source)
-	if err != nil {
-		return r, "", err
-	}
-	if warning, err = a.checkTools(ctx, &llmRoutine{r: parsed, owner: llmStore}); err != nil {
-		return r, warning, err
-	}
-	if replace {
-		r, err = routines.Update(a.Layout.Routines(), name, source)
-		return r, warning, err
-	}
-	undo, err := a.disableNew(llmStore, parsed.Name, routineSettings(parsed))
-	if err != nil {
-		return r, warning, err
-	}
-	if r, err = routines.Create(a.Layout.Routines(), name, source); err != nil {
-		undo()
-	}
-	return r, warning, err
+	p   prompts.Prompt
+	set *prompts.Set
 }
 
 const toolsCheckTimeout = 30 * time.Second
 
 func (a *App) checkTools(ctx context.Context, l *llmRoutine) (warning string, err error) {
-	r := l.r
+	r := l.p
 	for _, s := range r.Servers {
 		if _, ok := a.Plugins.Find(s); !ok {
 			return "", fmt.Errorf("%s uses %s, which no installed plugin or server provides (`%s plugins list`)", r.Name, s, product.Command)
@@ -91,39 +61,18 @@ func (a *App) checkTools(ctx context.Context, l *llmRoutine) (warning string, er
 	return "", nil
 }
 
-func init() {
-	llmStore.load = func(l Layout) ([]Installation, []Broken, error) {
-		set, err := routines.Load(l.Routines())
-		if err != nil {
-			return nil, nil, err
-		}
-		var out []Installation
-		for _, r := range set.Routines {
-			out = append(out, routineOf(&llmRoutine{r: r, set: set, owner: llmStore}))
-		}
-		var broken []Broken
-		for _, e := range set.Errors {
-			broken = append(broken, Broken{Name: strings.TrimSuffix(filepath.Base(e.Path), routines.Ext), Path: e.Path, Err: e.Err})
-		}
-		return out, broken, nil
-	}
-}
-
-func (l *llmRoutine) Name() string                     { return l.r.Name }
-func (l *llmRoutine) kind() string                     { return "" }
-func (l *llmRoutine) Path() string                     { return l.r.Path }
-func (l *llmRoutine) Description() string              { return l.r.Description }
-func (l *llmRoutine) Source() string                   { return l.r.Source }
-func (l *llmRoutine) Settings() []settings.Setting     { return l.r.Settings(l.key("")) }
-func (l *llmRoutine) Store() *Store                    { return l.owner }
 func (l *llmRoutine) secrets() []programs.Secret       { return nil }
 func (l *llmRoutine) memories() bool                   { return true }
-func (l *llmRoutine) called(noun string) string        { return "LLM " + noun }
+func (l *llmRoutine) called() string                   { return "prompt" }
+func (l *llmRoutine) stopGrace() time.Duration         { return 0 }
 func (l *llmRoutine) unusable(a *App) *problem.Problem { return a.NoModel() }
-func (l *llmRoutine) key(field string) string          { return l.owner.Key(l.r.Name, field) }
+func (l *llmRoutine) key(field string) string          { return Routines.Key(l.p.Name, field) }
+func (l *llmRoutine) settings() []settings.Setting {
+	return settings.FieldSettings(l.key(""), l.p.File, settings.PromptFields)
+}
 
-func (l *llmRoutine) prompt() (*routines.Routine, *routines.Set) { return &l.r, l.set }
-func (l *llmRoutine) program() *programs.Program                 { return nil }
+func (l *llmRoutine) prompt() (*prompts.Prompt, *prompts.Set) { return &l.p, l.set }
+func (l *llmRoutine) program() *programs.Program              { return nil }
 
 func (l *llmRoutine) config(a *App, vals settings.Values, _ string, c *RunConfig) error {
 	c.UsesModel = true
@@ -143,7 +92,11 @@ type LLMConfig struct {
 }
 
 func (l *llmRoutine) llmConfig(a *App) (LLMConfig, error) {
-	vals, err := (settings.Store{Path: a.Layout.Config(), Extra: l.Settings()}).Values()
+	defs := l.settings()
+	for _, p := range l.p.Params {
+		defs = append(defs, p.Setting(l.key("")))
+	}
+	vals, err := (settings.Store{Path: a.Layout.Config(), Extra: defs}).Values()
 	if err != nil {
 		return LLMConfig{}, err
 	}
@@ -152,7 +105,7 @@ func (l *llmRoutine) llmConfig(a *App) (LLMConfig, error) {
 
 func (l *llmRoutine) configFrom(a *App, vals settings.Values) (LLMConfig, error) {
 	var c LLMConfig
-	r, key := l.r, l.key
+	r, key := l.p, l.key
 	c.Effort = vals.String(key("effort"))
 	if folder := vals.String(key("folder")); folder != "" {
 		var err error
@@ -164,7 +117,7 @@ func (l *llmRoutine) configFrom(a *App, vals settings.Values) (LLMConfig, error)
 		}
 	}
 	for name := range r.Plugins {
-		if p, ok := a.Plugins.Find(name); !ok || !plugins.TakesRoutineSettings(p) {
+		if p, ok := a.Plugins.Find(name); !ok || !plugins.TakesRoutineSettings(p.Plugin) {
 			return c, fmt.Errorf("autonomator.plugins.%s: the %s plugin takes no settings from routines", name, name)
 		}
 	}
@@ -208,11 +161,11 @@ func (a *App) WriteBuiltins(names []string) []string {
 	return out
 }
 
-func (l *llmRoutine) undeclaredOutcome() bool { return !l.r.Outcome.Declared() }
+func (l *llmRoutine) undeclaredOutcome() bool { return !l.p.Outcome.Declared() }
 
-func (l *llmRoutine) describe(a *App, v *HookView) {
-	r := l.r
-	v.Servers, v.Tools, v.Model, v.Session = append(v.Servers, r.Servers...), append(v.Tools, r.Tools...), r.Model, "discard"
+func (l *llmRoutine) describe(a *App, v *RoutineView) {
+	r := l.p
+	v.Tools, v.Model, v.Session = append(v.Tools, r.Tools...), r.Model, "discard"
 	if lc, err := l.llmConfig(a); err == nil {
 		v.Effort, v.Folder, v.BuiltinTools = lc.Effort, lc.Folder, append(v.BuiltinTools, lc.BuiltinTools...)
 		if lc.SaveSession {
@@ -230,14 +183,14 @@ func (l *llmRoutine) describe(a *App, v *HookView) {
 	}
 }
 
-func (l *llmRoutine) inspect(ctx context.Context, a *App, x *Hook, v *HookView) {
+func (l *llmRoutine) inspect(ctx context.Context, a *App, x *Routine, v *RoutineView) {
 	rc, _ := l.llmConfig(a)
 	var toolsErr error
-	v.CheckedTools, toolsErr = llm.CheckTools(ctx, a.Connect(l.r, rc.WorkFolder, ""), l.r.Servers, l.r.Tools)
+	v.CheckedTools, toolsErr = llm.CheckTools(ctx, a.Connect(l.p, rc.WorkFolder, ""), l.p.Servers, l.p.Tools)
 	if toolsErr != nil {
 		v.ToolsError = toolsErr.Error()
 	}
-	if w := x.WriteWarning(a.writesOf(l.r, rc, v.CheckedTools, toolsErr)); w != "" {
+	if w := x.WriteWarning(a.writesOf(l.p, rc, v.CheckedTools, toolsErr)); w != "" {
 		v.Warnings = append(v.Warnings, w)
 	}
 }
@@ -246,7 +199,7 @@ func (l *llmRoutine) problems(a *App) []problem.Problem {
 	if p := l.unusable(a); p != nil {
 		return []problem.Problem{*p}
 	}
-	r := l.r
+	r := l.p
 	c, err := l.llmConfig(a)
 	if err != nil {
 		return nil
@@ -280,30 +233,30 @@ func (l *llmRoutine) check(ctx context.Context, a *App, rd *Readiness) {
 	if a.NoModel() != nil {
 		return
 	}
-	rd.CheckTools(ctx, a, l.r)
-	rd.CheckModel(ctx, a, l.r)
+	rd.CheckTools(ctx, a, l.p)
+	rd.CheckModel(ctx, a, l.p)
 }
 
-func (l *llmRoutine) dependencies(a *App) Dependencies { return pluginDependencies(a, l.r) }
+func (l *llmRoutine) dependencies(a *App) Dependencies { return pluginDependencies(a, l.p) }
 
 func (l *llmRoutine) approval(a *App) (trust.Approval, error) {
 	c, err := l.llmConfig(a)
 	if err != nil {
 		return trust.Approval{}, err
 	}
-	return trust.Approval{Surface: &trust.Surface{Servers: l.r.Servers, Tools: l.r.Tools, BuiltinTools: c.BuiltinTools, Folder: c.Folder, Plugins: l.r.Plugins}}, nil
+	return trust.Approval{Surface: &trust.Surface{Servers: l.p.Servers, Tools: l.p.Tools, BuiltinTools: c.BuiltinTools, Folder: c.Folder, Plugins: l.p.Plugins}}, nil
 }
 
-func (rd *Readiness) CheckTools(ctx context.Context, a *App, r routines.Routine) {
-	if rd.ConfigErr != nil || slices.ContainsFunc(r.Servers, func(s string) bool { _, ok := a.Plugins.Find(s); return !ok }) {
+func (rd *Readiness) CheckTools(ctx context.Context, a *App, r prompts.Prompt) {
+	if rd.broken || slices.ContainsFunc(r.Servers, func(s string) bool { _, ok := a.Plugins.Find(s); return !ok }) {
 		return
 	}
 	tools, err := llm.CheckTools(ctx, a.Connect(r, rd.Config.WorkFolder, ""), r.Servers, r.Tools)
 	rd.Tools = tools
 	for _, t := range tools {
-		if t.ReadOnly && slices.Contains(r.Outcome.Writes, t.Name) {
+		if t.Reads() && slices.Contains(r.Outcome.Writes, t.Name) {
 			rd.Problems = append(rd.Problems, problem.Problem{What: fmt.Sprintf("%s.outcome.writes: %s isn't a write tool (%s marks it read-only)",
-				routines.Namespace, t.Name, t.Server)})
+				prompts.Namespace, t.Name, t.Server)})
 		}
 	}
 	var nr *mcp.NeedsReauthError
@@ -316,9 +269,9 @@ func (rd *Readiness) CheckTools(ctx context.Context, a *App, r routines.Routine)
 	}
 }
 
-func (rd *Readiness) CheckModel(ctx context.Context, a *App, r routines.Routine) {
+func (rd *Readiness) CheckModel(ctx context.Context, a *App, r prompts.Prompt) {
 	b, err := a.Backend()
-	if rd.ConfigErr != nil || err != nil || b.ModelProblem(r.Model) != nil {
+	if rd.broken || err != nil || b.ModelProblem(r.Model) != nil {
 		return
 	}
 	if p := problemOf(b.ReachModel(ctx, r.Model)); p != nil {
@@ -327,9 +280,9 @@ func (rd *Readiness) CheckModel(ctx context.Context, a *App, r routines.Routine)
 }
 
 func (l *llmRoutine) run(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
-	r := l.r
+	r := l.p
 	res := &RunResult{}
-	source, input := r.Source, routines.Inputs(rc.occ)
+	source, input := r.Source, prompts.Inputs(rc.occ)
 	res.Inputs = input
 	if len(rc.events) > 0 {
 		source, input = withEvents(r.Source, rc.occ, rc.events)
@@ -418,7 +371,7 @@ const (
 const eventBlockInput = "appEventBlock"
 
 func withEvents(source string, occ occurrence.Actual, evs []occurrence.Observed) (string, map[string]any) {
-	in := routines.Inputs(occ)
+	in := prompts.Inputs(occ)
 	list := make([]any, len(evs))
 	for i, e := range evs {
 		list[i] = eventInput(e)
@@ -499,10 +452,10 @@ func newSessionID() string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
 }
 
-func (a *App) writesOf(r routines.Routine, rc LLMConfig, tools []llm.CheckedTool, toolsErr error) []string {
+func (a *App) writesOf(r prompts.Prompt, rc LLMConfig, tools []mcp.Tool, toolsErr error) []string {
 	var writes []string
 	for _, t := range tools {
-		if !t.ReadOnly {
+		if !t.Reads() {
 			writes = append(writes, t.Name)
 		}
 	}

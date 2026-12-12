@@ -18,6 +18,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 func newSetupCmd() *cobra.Command {
@@ -100,27 +101,18 @@ func setupInteractive(cmd *cobra.Command, a *engine.App, backendOnly bool) error
 }
 
 func doStep(cmd *cobra.Command, p *prompt, self func(...string), s engine.SetupStep, ran map[string]bool) {
-	var commands [][]string
-	for _, c := range s.Commands {
-		line, _, _ := strings.Cut(c, "#")
-		args := strings.Fields(strings.TrimPrefix(strings.TrimSpace(line), product.Command+" "))
-		if strings.Contains(line, "<") {
-			return
-		}
-		commands = append(commands, slices.DeleteFunc(args, func(a string) bool { return a == "--json" }))
-	}
 	fmt.Fprintf(cmd.OutOrStdout(), "  %s: %s\n", s.Title, s.Status)
 	asked := s.Auto || s.Ask == ""
-	for _, args := range commands {
-		if key := strings.Join(args, " "); !ran[key] {
-			if !asked && !readOnlyCommand(cmd.Root(), args) {
+	for _, a := range s.Actions {
+		if key := strings.Join(a.Command, " "); !ran[key] {
+			if !asked && !readOnlyCommand(cmd.Root(), a.Command) {
 				if !p.Confirm("  "+s.Ask, true) {
 					return
 				}
 				asked = true
 			}
 			ran[key] = true
-			self(args...)
+			self(a.Command...)
 		}
 	}
 }
@@ -182,7 +174,7 @@ func setupBackend(cmd *cobra.Command, a *engine.App, p *prompt, self func(...str
 			return err
 		}
 	}
-	if b.SignIn != "" && p.Confirm("  "+capitalize(b.Problem)+". Sign in to "+b.SignIn+" now?", true) {
+	if b.SignIn != "" && p.Confirm("  "+words.Capitalize(b.Problem)+". Sign in to "+b.SignIn+" now?", true) {
 		self("auth", "login", b.SignIn)
 	} else if b.Problem != "" {
 		fmt.Fprintln(w, "  Still needed: "+b.Problem)
@@ -246,7 +238,7 @@ func setupAPI(ctx context.Context, a *engine.App, p *prompt, self func(...string
 	var model string
 	switch {
 	case err != nil:
-		fmt.Fprintln(w, "  "+capitalize(err.Error())+".")
+		fmt.Fprintln(w, "  "+words.Capitalize(err.Error())+".")
 		model = p.Ask(byName)
 	case listed && len(ids) > 0:
 		fmt.Fprintln(w, "  Which model should routines run on? The server has:")

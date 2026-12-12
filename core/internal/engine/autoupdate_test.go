@@ -85,7 +85,7 @@ func TestAutoUpdatePass(t *testing.T) {
 		t.Fatal(err)
 	}
 	list := f.Notifications
-	if len(started) != 2 || len(list) != 1 || !list[0].Update || !strings.Contains(list[0].Title, "v2.0.0") ||
+	if len(started) != 2 || len(list) != 1 || list[0].Action != "show-updates" || !strings.Contains(list[0].Title, "v2.0.0") ||
 		!strings.Contains(list[0].Body, "keeps working") {
 		t.Fatalf("couldn't start: started %v, %+v", started, list)
 	}

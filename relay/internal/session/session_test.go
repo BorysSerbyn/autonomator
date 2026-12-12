@@ -28,8 +28,8 @@ func TestASessionAsksAndHears(t *testing.T) {
 	if c.Hello.App != "Autonomator" || !c.Hello.ReadOnly {
 		t.Fatalf("%+v", c.Hello)
 	}
-	var rows []wire.Routine
-	if err := c.Do(context.Background(), "routines list", map[string]any{"kind": "all"}, &rows); err != nil || rows[1].ScheduleText != "Every hour" {
+	var rows []wire.RoutineView
+	if err := c.Do(context.Background(), "routines list", nil, &rows); err != nil || rows[1].When != "Every hour" {
 		t.Fatalf("%+v %v", rows, err)
 	}
 	serve.Set(func(s *fakeserve.Serve) { s.Failures["runs"] = "no such routine" })
@@ -55,7 +55,7 @@ func TestOnlyReadOnlySessionsOnTheProtocol(t *testing.T) {
 		want   any
 	}{
 		"full":     {func(h *wire.Hello) { h.ReadOnly = false }, &notReadOnly},
-		"protocol": {func(h *wire.Hello) { h.Protocol = 3 }, &incompatible},
+		"protocol": {func(h *wire.Hello) { h.Protocol = 2 }, &incompatible},
 		"windows":  {func(h *wire.Hello) { h.OS = "windows" }, &incompatible},
 	} {
 		serve := fakeserve.New()

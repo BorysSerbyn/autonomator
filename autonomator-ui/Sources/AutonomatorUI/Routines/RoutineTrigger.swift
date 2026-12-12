@@ -7,7 +7,7 @@ struct FireSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Fire \(model.name) with a sample event").font(.headline)
+            Text("Run \(model.name) with a sample event").font(.headline)
             Text(
                 "One event as its stream would print it: an id, a type, and optionally at and data. It runs whatever its staleness and rate."
             )
@@ -20,9 +20,9 @@ struct FireSheet: View {
                 .frame(minHeight: 130)
                 .padding(4)
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.15)))
-            Text(HookWords.dryRun(program: model.isProgram))
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+            if let writes = model.detail?.program?.writesText {
+                Text(writes).font(.subheadline).foregroundStyle(.secondary)
+            }
             result
             HStack {
                 if let dryRun = model.firing {
@@ -37,8 +37,8 @@ struct FireSheet: View {
                     Button("Dry Run") { model.fire(dryRun: true) }
                         .offered(
                             model.can("fire-dry-run"), on: model.detail,
-                            help: HookWords.dryRun(program: model.isProgram))
-                    Button("Fire") { model.fire(dryRun: false) }
+                            help: "Run it on this event with every write intercepted")
+                    Button("Run") { model.fire(dryRun: false) }
                         .keyboardShortcut(.defaultAction)
                         .offered(
                             model.can("fire"), on: model.detail,
@@ -77,50 +77,36 @@ struct FireSheet: View {
 }
 
 struct RoutineTrigger: View {
-    let detail: HookView
+    let detail: RoutineView
     let on: Components.Schemas.On
     let openStream: (String) -> Void
     @State private var open = false
 
     private func toggle() { withAnimation { open.toggle() } }
 
+    private var stream: StreamView? { detail.dependencies.compactMap(\.stream).first }
+
     var body: some View {
         DisclosureRow(open: open, help: "when it runs", toggle: toggle) {
             Image(systemName: "bolt").foregroundStyle(.secondary).frame(width: 16)
             VStack(alignment: .leading, spacing: 2) {
                 Text("When it runs").font(.headline)
-                Text(on.text).font(.subheadline).foregroundStyle(.secondary)
+                Text(detail.when).font(.subheadline).foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
-            if let stream = detail.stream {
-                if !stream.enabled { Tag(text: "\(stream.name) paused") }
-                if let error = stream.error, !error.isEmpty { Tag(text: "\(stream.name) failing", tint: .red) }
-            } else {
-                Tag(text: "No stream \(on.stream)", tint: .red)
-            }
-        }
-        if let stream = detail.stream, let error = stream.error, !error.isEmpty {
-            InfoRow(label: "Stream") {
-                RowError(message: error)
-                if let at = stream.errorAt {
-                    Text("Since \(Formats.when(at))").font(.subheadline).foregroundStyle(.secondary)
-                }
-            }
+            if let stream { StreamState(stream: stream) }
         }
         if open {
             Divider().padding(.leading, SettingsMetrics.rowInset)
             InfoRow(label: "Stream") {
-                if let stream = detail.stream {
-                    HStack(spacing: 6) {
-                        Button(stream.name) { openStream(stream.name) }
-                            .buttonStyle(.link)
-                            .help("Open \(stream.name)")
-                        StreamTags(trusted: stream.trusted, enabled: stream.enabled, error: stream.error)
-                    }
-                    Text(stream.modeText).font(.subheadline).foregroundStyle(.secondary)
-                } else {
-                    Text(on.stream).font(.callout.monospaced())
-                    Text("There's no stream by that name.").font(.subheadline).foregroundStyle(.red)
+                HStack(spacing: 6) {
+                    Button(on.stream) { openStream(on.stream) }
+                        .buttonStyle(.link)
+                        .help("Open \(on.stream)")
+                    if let stream { StreamState(stream: stream) }
+                }
+                if let mode = stream?.modeText {
+                    Text(mode).font(.subheadline).foregroundStyle(.secondary)
                 }
             }
             InfoRow(label: "Events") {
@@ -130,12 +116,16 @@ struct RoutineTrigger: View {
                     Text("Every type")
                 }
             }
-            if detail.program == nil {
-                InfoRow(label: "Batches") { Text(HookWords.batch(detail.batch ?? false)) }
+            if let batch = detail.batch {
+                InfoRow(label: "Batches") { Text(batch ? "Yes" : "No") }
             }
-            InfoRow(label: "Staleness") { Text(HookWords.staleness(detail.staleness ?? "")) }
-            InfoRow(label: "Rate") { Text(HookWords.rate(detail.rate ?? 0)) }
-                .padding(.bottom, 4)
+            if let staleness = detail.stalenessText {
+                InfoRow(label: "Staleness") { Text(staleness) }
+            }
+            if let rate = detail.rateText {
+                InfoRow(label: "Rate") { Text(rate) }
+            }
+            Spacer().frame(height: 4)
         }
     }
 }

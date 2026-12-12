@@ -18,7 +18,11 @@
     {
       "name": "broken",
       "enabled": true,
-      "problem": "its file doesn't parse",
+      "problems": [
+        {
+          "text": "its file doesn't parse"
+        }
+      ],
       "health": "error",
       "summary": "broken can't run"
     },
@@ -26,12 +30,13 @@
       "name": "digest",
       "enabled": true,
       "lastRun": {
-        "origin": "schedule",
         "id": "digest-1",
+        "origin": "schedule",
         "startedAt": "2026-11-18T09:30:00Z",
         "finishedAt": "2026-11-18T09:31:00Z",
         "outcome": "failed",
-        "reason": "exit 1"
+        "reason": "exit 1",
+        "health": "error"
       },
       "health": "error",
       "summary": "digest failed"
@@ -39,8 +44,13 @@
     {
       "name": "onkey",
       "enabled": true,
+      "problems": [
+        {
+          "text": "keys is failing: boom",
+          "stream": "keys"
+        }
+      ],
       "stream": "keys",
-      "streamProblem": "keys is failing: boom",
       "health": "error",
       "summary": "onkey can't run"
     },
@@ -58,7 +68,8 @@
         "id": "standup-1",
         "startedAt": "2026-11-18T09:30:00Z",
         "deadline": "2026-11-18T09:40:00Z",
-        "outcome": "running"
+        "outcome": "running",
+        "health": "ok"
       },
       "health": "ok",
       "summary": "Running since 09:30",
@@ -67,30 +78,38 @@
   ],
   "reasons": [
     {
+      "action": "show-setup",
       "text": "Finish Setup (1 to do)…",
       "detail": "Still to do: Sign in to tracker",
-      "setup": true
+      "health": "error"
     },
     {
+      "action": "show-notifications",
       "text": "Needs acknowledgement",
       "detail": "Approve",
-      "acknowledge": true
+      "health": "attention"
     },
     {
+      "action": "show-run",
       "routine": "broken",
       "text": "broken can't run",
-      "detail": "its file doesn't parse"
+      "detail": "its file doesn't parse",
+      "health": "error"
     },
     {
+      "action": "show-run",
       "routine": "digest",
+      "run": "digest-1",
       "text": "digest failed",
       "detail": "exit 1",
-      "run": "digest-1",
+      "health": "error",
       "failed": true
     },
     {
+      "action": "show-stream",
       "stream": "keys",
-      "text": "keys is failing: boom (onkey listens to it)"
+      "text": "keys is failing: boom (onkey listens to it)",
+      "health": "error"
     }
   ]
 }
