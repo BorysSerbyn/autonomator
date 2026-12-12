@@ -12,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
 type ExternalAppInfo struct {
@@ -205,19 +206,12 @@ func newAppsTrustCmd() *cobra.Command {
 			"trusted it, then asks. Another script, another process or a changed app.yaml takes the trust away.",
 		Args: cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			d, err := a.FindExternalApp(args[0])
+			out, review, err := appTrust(a, args[0])
 			if err != nil {
 				return err
 			}
-			review, err := a.Review(engine.ExternalAppInstallation(d))
-			if err != nil {
-				return err
-			}
-			sums := review.Approval.ExternalApp
-			out := ExternalAppTrustOutput{App: d.Name, Process: d.Process, Start: ExternalAppScript{d.Start, sums.Start},
-				Stop: ExternalAppScript{d.Stop, sums.Stop}, Changes: append([]string{}, review.Changes...), Trusted: review.Trusted}
 			if out.Trusted && !check {
-				return emit(cmd, out, d.Name+" is already trusted as it is now.")
+				return emit(cmd, out, out.App+" is already trusted as it is now.")
 			}
 			if !wantsJSON(cmd) {
 				describeExternalApp(cmd, out)
@@ -225,14 +219,14 @@ func newAppsTrustCmd() *cobra.Command {
 			if check {
 				return emit(cmd, out, "\nNothing trusted (--check only reviews).")
 			}
-			if err := confirmTrust(cmd, yes, "\nTrust "+d.Name+"'s scripts to run?"); err != nil {
+			if err := confirmTrust(cmd, yes, "\nTrust "+out.App+"'s scripts to run?"); err != nil {
 				return err
 			}
-			if err := a.TrustWith(d.Name, &review.Approval, nil); err != nil {
+			if err := a.TrustWith(map[string]trust.Approval{out.App: review.Approval}); err != nil {
 				return err
 			}
 			out.Trusted = true
-			return emit(cmd, out, "Trusted "+d.Name+".")
+			return emit(cmd, out, "Trusted "+out.App+".")
 		}),
 	}
 	cmd.Flags().BoolVar(&yes, "yes", false, "don't ask (after reviewing it)")
@@ -259,6 +253,20 @@ func newAppsOpenCmd() *cobra.Command {
 	}
 	jsonFlag(cmd.Flags(), ExternalAppOpenOutput{})
 	return cmd
+}
+
+func appTrust(a *engine.App, name string) (ExternalAppTrustOutput, engine.Review, error) {
+	d, err := a.FindExternalApp(name)
+	if err != nil {
+		return ExternalAppTrustOutput{}, engine.Review{}, err
+	}
+	review, err := a.Review(engine.ExternalAppInstallation(d))
+	if err != nil {
+		return ExternalAppTrustOutput{}, review, err
+	}
+	sums := review.Approval.ExternalApp
+	return ExternalAppTrustOutput{App: d.Name, Process: d.Process, Start: ExternalAppScript{d.Start, sums.Start},
+		Stop: ExternalAppScript{d.Stop, sums.Stop}, Changes: append([]string{}, review.Changes...), Trusted: review.Trusted}, review, nil
 }
 
 func describeExternalApp(cmd *cobra.Command, out ExternalAppTrustOutput) {

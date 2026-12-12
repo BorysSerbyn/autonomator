@@ -222,7 +222,7 @@ func appProblem(what, name string, state appState, why string) *problem.Problem 
 	case appMissing:
 		p.Fix = appInstallFix(name)
 	case appUntrusted:
-		p.Fix = product.Command + " apps trust " + name
+		p.Fix, p.Trust, p.Untrusted = product.Command+" apps trust "+name, true, name
 	}
 	return p
 }

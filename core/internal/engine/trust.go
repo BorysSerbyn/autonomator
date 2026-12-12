@@ -99,7 +99,7 @@ func (a *App) TrustProblem(x Installation) (why string, changed bool, err error)
 	return a.untrusted(x, "changed since you trusted it (%s)")
 }
 
-func (a *App) recordTrustedPermissions(f *trust.File) error {
+func (a *App) recordConsents(f *trust.File) error {
 	current := map[string][]string{}
 	for name, rec := range f.Routines {
 		if !rec.Unrecorded() {
@@ -107,14 +107,14 @@ func (a *App) recordTrustedPermissions(f *trust.File) error {
 		}
 		if x, err := a.findInstallation(name); err == nil {
 			if ap, err := x.approval(a); err == nil {
-				current[name] = ap.Permissions
+				current[name] = ap.Consents
 			}
 		}
 	}
 	if len(current) == 0 {
 		return nil
 	}
-	return a.trustStore().RecordPermissions(current)
+	return a.trustStore().RecordConsents(current)
 }
 
 func (a *App) InitTrust() error {
@@ -122,7 +122,7 @@ func (a *App) InitTrust() error {
 		if err != nil {
 			return err
 		}
-		return a.recordTrustedPermissions(f)
+		return a.recordConsents(f)
 	}
 	installations, _, err := llmStore.load(a.Layout)
 	if err != nil {

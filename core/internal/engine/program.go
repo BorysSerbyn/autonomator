@@ -87,7 +87,7 @@ func (p *program) approval(*App) (trust.Approval, error) {
 	for _, s := range p.p.Secrets {
 		tp.Secrets = append(tp.Secrets, s.Name)
 	}
-	return trust.Approval{Program: tp, Permissions: p.p.Permissions, Holds: p.p.Holds}, nil
+	return trust.Approval{Program: tp, Consents: consentsOf(programDependencies(p.p))}, nil
 }
 
 func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, error) {

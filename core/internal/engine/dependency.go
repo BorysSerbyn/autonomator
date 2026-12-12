@@ -16,6 +16,17 @@ import (
 type Dependency interface {
 	Name() string
 	Unmet(a *App) *problem.Problem
+	NeedsConsent() bool
+}
+
+func consentsOf(deps []Dependency) []string {
+	var out []string
+	for _, d := range deps {
+		if d.NeedsConsent() {
+			out = append(out, d.Name())
+		}
+	}
+	return out
 }
 
 type Dependent interface {

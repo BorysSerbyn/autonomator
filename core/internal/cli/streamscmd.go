@@ -8,6 +8,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/former"
+	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 
 	"github.com/spf13/cobra"
 
@@ -287,7 +288,7 @@ func newStreamsTrustCmd() *cobra.Command {
 			if err := confirmTrust(cmd, yes, "\nTrust "+w.Name+" to run?"); err != nil {
 				return err
 			}
-			if err := a.TrustWith(w.Name, &review.Approval, nil); err != nil {
+			if err := a.TrustWith(map[string]trust.Approval{w.Name: review.Approval}); err != nil {
 				return err
 			}
 			out.Trusted = true

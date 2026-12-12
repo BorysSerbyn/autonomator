@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"text/tabwriter"
 
@@ -57,17 +58,18 @@ func trustRunnable(cmd *cobra.Command, a *engine.App, x *engine.Hook, yes, check
 	}
 	name, out := x.Name(), &r.Out
 	resuming := resume && r.CanResume
+	also := len(out.Also) > 0
 	question := "Trust " + name + " to run for real with this"
-	if r.StreamToo {
-		question = "Trust " + name + " and its stream " + out.Stream.Name + " to run for real with this"
+	if also {
+		question = "Trust " + name + " and its " + strings.Join(out.Also, " and its ") + " to run for real with this"
 	}
 	if resuming {
 		question += ", and " + r.TurnOn
 	}
 	switch {
-	case out.Trusted && !check && !resuming && !r.StreamToo:
+	case out.Trusted && !check && !resuming && !also:
 		return emit(cmd, *out, name+" is already trusted with what it can reach now.")
-	case out.Trusted && !check && !r.StreamToo:
+	case out.Trusted && !check && !also:
 		if !wantsJSON(cmd) {
 			fmt.Fprintln(cmd.OutOrStdout(), name+" is already trusted with what it can reach now.")
 		}
@@ -111,7 +113,14 @@ func showTrust(cmd *cobra.Command, a *engine.App, x *engine.Hook, r *engine.Trus
 	if wantsJSON(cmd) {
 		return
 	}
-	describeSurface(cmd, out, r.StreamToo)
+	describeSurface(cmd, out)
+	for _, also := range out.Also {
+		if app, ok := strings.CutPrefix(also, "app "); ok {
+			if t, _, err := appTrust(a, app); err == nil {
+				describeExternalApp(cmd, t)
+			}
+		}
+	}
 	if len(out.SignIns) > 0 {
 		fmt.Fprintf(cmd.OutOrStdout(), "It needs signing in before it works: %s.\n", a.SignInCommands(out.SignIns))
 	}
@@ -160,10 +169,10 @@ func describePermissions(w io.Writer, needs []engine.PermissionNeed) {
 	_ = tw.Flush()
 }
 
-func describeSurface(cmd *cobra.Command, out engine.TrustOutput, streamToo bool) {
+func describeSurface(cmd *cobra.Command, out engine.TrustOutput) {
 	w := cmd.OutOrStdout()
 	if out.Hook {
-		describeHook(w, out, streamToo)
+		describeHook(w, out)
 	}
 	if out.Program != nil {
 		describeProgram(w, out)
@@ -232,7 +241,7 @@ func describeProgram(w io.Writer, out engine.TrustOutput) {
 	}
 }
 
-func describeHook(w io.Writer, out engine.TrustOutput, streamToo bool) {
+func describeHook(w io.Writer, out engine.TrustOutput) {
 	t := out.Trigger
 	on := hooks.On{Stream: t.Stream, Type: t.Type}
 	if out.On != nil {
@@ -247,7 +256,7 @@ func describeHook(w io.Writer, out engine.TrustOutput, streamToo bool) {
 		switch {
 		case wt.Trusted:
 			fmt.Fprintf(w, "Its stream %s is trusted.\n", wt.Name)
-		case !streamToo:
+		case !slices.Contains(out.Also, "stream "+wt.Name):
 			fmt.Fprintf(w, "Its stream %s can't be trusted: %s.\n", wt.Name, wt.Untrusted)
 		default:
 			fmt.Fprintf(w, "Its stream %s isn't trusted (%s); trusting the hook trusts it too. It runs:\n", wt.Name, wt.Untrusted)
