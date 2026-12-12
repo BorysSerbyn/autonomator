@@ -121,21 +121,22 @@ func (a *App) CatchingUp(name string) bool {
 const stopWait = time.Minute
 
 func (a *App) Stop(ctx context.Context, name string) (runstatus.Outcome, string, error) {
-	running := func() bool { return a.inProgress(name) }
-	catchUp := !running() && a.CatchingUp(name)
+	asked := time.Now()
+	stopping := func() bool { return a.inProgressBy(name, asked) }
+	catchUp := !stopping() && a.CatchingUp(name)
 	if catchUp {
-		running = func() bool { return a.CatchingUp(name) }
-	} else if !running() {
+		stopping = func() bool { return a.CatchingUp(name) }
+	} else if !stopping() {
 		return "", "", fmt.Errorf("%s isn't running", name)
 	}
 	if err := a.RequestStop(name, catchUp); err != nil {
 		return "", "", err
 	}
+	defer func() { _ = os.Remove(a.stopRequest(name, catchUp)) }()
 	deadline := time.Now().Add(stopWait)
-	for running() {
+	for stopping() {
 		if time.Now().After(deadline) {
-			a.CancelStop(name, catchUp)
-			return "", "", errors.New("asked the run to stop, but it hasn't ended; if its process is gone, the scheduler marks it interrupted when it next starts")
+			return "", "", errors.New("asked the run to stop, but it hasn't ended; if its process is gone, the scheduler marks it interrupted")
 		}
 		select {
 		case <-ctx.Done():
@@ -146,10 +147,10 @@ func (a *App) Stop(ctx context.Context, name string) (runstatus.Outcome, string,
 	if catchUp {
 		return runstatus.OutcomeStopped, "its catch-up stopped; the gaps it didn't run stay gaps", nil
 	}
-	if run := a.lastRun(name); run != nil {
+	if run := a.lastRun(name); run != nil && begunBy(run, asked) {
 		return run.Outcome, run.Reason, nil
 	}
-	return "", "", nil
+	return runstatus.OutcomeStopped, "", nil
 }
 
 func (a *App) CheckCatchUp(x *Hook) error {

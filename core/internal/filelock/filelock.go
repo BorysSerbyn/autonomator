@@ -33,6 +33,14 @@ func Take(path string, shared bool) (*os.File, error) {
 	return openLocked(path, shared)
 }
 
+func Held(path string) bool {
+	f, err := Take(path, false)
+	if err == nil {
+		Drop(f)
+	}
+	return errors.Is(err, ErrHeld)
+}
+
 func Drop(f *os.File) {
 	_ = dropLock(f)
 	_ = f.Close()

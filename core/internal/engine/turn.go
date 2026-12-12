@@ -12,11 +12,14 @@ import (
 
 func lockStep(path string) turnStep {
 	return func() (func(), *os.File, error) {
-		unlock, err := filelock.Lock(path, false)
+		f, err := filelock.Take(path, false)
 		if errors.Is(err, filelock.ErrHeld) {
 			return nil, nil, waitError{}
 		}
-		return unlock, nil, err
+		if err != nil {
+			return nil, nil, err
+		}
+		return func() { filelock.Drop(f) }, f, nil
 	}
 }
 
@@ -76,10 +79,6 @@ func (a *App) RequestStop(routine string, catchUp bool) error {
 	return os.WriteFile(req, []byte(time.Now().Format(time.RFC3339)), 0o600)
 }
 
-func (a *App) CancelStop(routine string, catchUp bool) {
-	_ = os.Remove(a.stopRequest(routine, catchUp))
-}
-
 func (a *App) stopRequest(routine string, catchUp bool) string {
 	if catchUp {
 		return a.Layout.CatchUpStop(routine)
@@ -91,30 +90,21 @@ var stopPoll = time.Second
 
 func watchStop(ctx context.Context, path string, since time.Time) (context.Context, func()) {
 	ctx, cancel := context.WithCancelCause(ctx)
-	quit, poll := make(chan struct{}), stopPoll
+	poll := stopPoll
 	go func() {
 		t := time.NewTicker(poll)
 		defer t.Stop()
 		for {
 			select {
-			case <-quit:
-				return
 			case <-ctx.Done():
 				return
 			case <-t.C:
 				if fi, err := os.Stat(path); err == nil && !fi.ModTime().Before(since) {
-					_ = os.Remove(path)
 					cancel(ErrStopped)
 					return
 				}
 			}
 		}
 	}()
-	return ctx, func() {
-		close(quit)
-		cancel(nil)
-		if fi, err := os.Stat(path); err == nil && !fi.ModTime().Before(since) {
-			_ = os.Remove(path)
-		}
-	}
+	return ctx, func() { cancel(nil) }
 }

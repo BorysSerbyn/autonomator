@@ -200,7 +200,7 @@ func (d *Dispatcher) Busy(name string) bool {
 	return t != nil && t.busy
 }
 
-func (d *Dispatcher) Drop(name string) (Due, bool) {
+func (d *Dispatcher) Drop(name string, before time.Time) (Due, bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	t := d.targets[name]
@@ -208,7 +208,7 @@ func (d *Dispatcher) Drop(name string) (Due, bool) {
 		return Due{}, false
 	}
 	t.pending = nil
-	if t.queued == nil {
+	if t.queued == nil || !t.queued.submitted.Before(before) {
 		return Due{}, false
 	}
 	due := *t.queued

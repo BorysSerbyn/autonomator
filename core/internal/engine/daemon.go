@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
@@ -41,7 +40,7 @@ func (a *App) Daemon(ctx context.Context) error {
 	}
 	defer unlock()
 	logf("daemon started (config %s)", a.Layout.Config())
-	a.recordInterrupted()
+	a.recordInterrupted(true)
 	go heartbeat(ctx, a.Layout.RunStatus())
 	a.prepare(ctx)
 
@@ -90,8 +89,10 @@ func (a *App) Daemon(ctx context.Context) error {
 	}
 }
 
-func (a *App) recordInterrupted() {
-	marked, err := runstatus.MarkInterrupted(a.Layout.RunStatus(), time.Now())
+func (a *App) recordInterrupted(starting bool) {
+	marked, err := runstatus.MarkInterrupted(a.Layout.RunStatus(), time.Now(), func(name string, run runstatus.Run) bool {
+		return (starting || run.Outcome == runstatus.OutcomeRunning) && !filelock.Held(a.Layout.RoutineLock(name))
+	})
 	if err != nil {
 		logf("run status: %v", err)
 	}
@@ -171,6 +172,7 @@ func (a *App) tick(ctx context.Context, pl *pipeline, plan func() (*pass, error)
 		logf("scheduler: %v", err)
 		problem = err.Error()
 	}
+	a.recordInterrupted(false)
 	if err := runstatus.SetProblem(a.Layout.RunStatus(), problem, time.Now()); err != nil {
 		logf("run status: %v", err)
 	}
@@ -333,19 +335,16 @@ func stopWaiting(ctx context.Context, a *App, d *dispatch.Dispatcher) {
 			continue
 		}
 		for _, e := range entries {
-			name := e.Name()
-			due, ok := d.Drop(name)
+			asked, err := e.Info()
+			if err != nil {
+				continue
+			}
+			due, ok := d.Drop(e.Name(), asked.ModTime())
 			if !ok {
 				continue
 			}
-			occ, queuedAt := due.Occurrence, due.QueuedAt
-			_ = os.Remove(filepath.Join(dir, name))
-			logf("%s: stopped while waiting for its turn", name)
-			now := time.Now()
-			recordRun(a, nil, occ, runstatus.Run{
-				StartedAt: now, FinishedAt: &now, QueuedAt: queuedAt,
-				Outcome: runstatus.OutcomeStopped, Reason: "stopped on request (" + product.Command + " stop) while waiting for its turn",
-			}, nil)
+			logf("%s: stopped while waiting for its turn", e.Name())
+			recordRun(a, nil, due.Occurrence, stoppedWaiting(due.QueuedAt, "stopped on request ("+product.Command+" stop) while waiting for its turn"), nil)
 		}
 	}
 }
