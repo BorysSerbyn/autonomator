@@ -31,7 +31,6 @@ func (x *appInstallation) Settings() []settings.Setting   { return nil }
 func (x *appInstallation) Store() *Store                  { return externalAppStore }
 func (x *appInstallation) secrets() []programs.Secret     { return nil }
 func (x *appInstallation) Dependencies(*App) Dependencies { return nil }
-func (x *appInstallation) View() DependentView            { return viewOf(x) }
 
 func (x *appInstallation) approval(*App) (trust.Approval, error) {
 	sums := map[string]string{}
@@ -228,30 +227,75 @@ func shippedApp(name string) *templates.Template {
 
 type ExternalAppScript struct {
 	Path     string `json:"path"`
-	Checksum string `json:"checksum" desc:"Checksum is its SHA-256 (trust is keyed to it)."`
+	Checksum string `json:"checksum,omitempty" desc:"Checksum is its SHA-256 (trust is keyed to it), in a trust review."`
 }
 
-type ExternalAppTrustOutput struct {
-	App     string            `json:"app"`
-	Running ExternalAppScript `json:"running" desc:"Running is the script that says whether it's running; like Start and Stop, it runs only once trusted."`
-	Start   ExternalAppScript `json:"start"`
-	Stop    ExternalAppScript `json:"stop"`
-	Changes []string          `json:"changes" desc:"Changes since it was last trusted (empty for a first trust)."`
-	Trusted bool              `json:"trusted"`
+type AppView struct {
+	Name          string             `json:"name"`
+	Path          string             `json:"path,omitempty" desc:"Path is its app.yaml in the app's folders (absent while it isn't installed)."`
+	Description   string             `json:"description,omitempty"`
+	Source        string             `json:"source,omitempty" desc:"Source is its app.yaml as written (apps show)."`
+	RunningScript *ExternalAppScript `json:"runningScript,omitempty" desc:"RunningScript, Start and Stop are the app's copies of the scripts that say whether it's running, open it and quit it; they run only once it's trusted."`
+	Start         *ExternalAppScript `json:"start,omitempty"`
+	Stop          *ExternalAppScript `json:"stop,omitempty"`
+	Running       bool               `json:"running" desc:"Running is what its running script says; false while it isn't trusted, as its scripts run only once it is, and while RunningError says it gave no answer."`
+	RunningError  string             `json:"runningError,omitempty" desc:"RunningError is why its running script gave no answer: it didn't finish in time, couldn't start, or exited with neither 0 (running) nor 1 (not running)."`
+	Trusted       bool               `json:"trusted"`
+	Untrusted     string             `json:"untrusted,omitempty"`
+	Changes       []string           `json:"changes,omitempty" desc:"Changes since it was last trusted, in a trust review."`
+	Problem       string             `json:"problem,omitempty" desc:"Problem is what keeps it from being opened: not installed, not loading, not trusted."`
+	Fix           string             `json:"fix,omitempty" desc:"Fix is the command that fixes Problem, when there is one."`
+	NeededBy      []string           `json:"neededBy,omitempty" desc:"NeededBy are the routines, hooks and streams that need it running, in apps list and show; it can't be deleted while one does."`
+	HeldBy        []string           `json:"heldBy,omitempty" desc:"HeldBy are the runs holding it closed now, by routine or hook: it isn't opened until they're done."`
+	ReopenFailed  string             `json:"reopenFailed,omitempty" desc:"ReopenFailed says it was running before its holds and couldn't be opened again after them, and why; the scheduler tries again every 5 minutes until it runs."`
+	ReopenFix     string             `json:"reopenFix,omitempty" desc:"ReopenFix is the command that fixes ReopenFailed."`
 }
 
-func (a *App) ExternalAppTrust(name string) (ExternalAppTrustOutput, Review, error) {
+func (e ExternalApp) View(a *App) AppView {
+	d, state, why := a.appState(e.name)
+	v := AppView{Name: e.name, Path: d.Path, Description: d.Description, HeldBy: a.heldBy(e.name), Trusted: state == appReady}
+	if d.Path != "" {
+		v.RunningScript, v.Start, v.Stop = &ExternalAppScript{Path: d.Running}, &ExternalAppScript{Path: d.Start}, &ExternalAppScript{Path: d.Stop}
+	}
+	if p := e.Unmet(a, false); p != nil {
+		v.Problem, v.Fix = appStateText(state, why), p.Fix
+	}
+	if state == appUntrusted {
+		v.Untrusted = why
+	}
+	if p := a.reopenFailure(e.name); p != nil {
+		v.ReopenFailed, v.ReopenFix = p.Text, p.Fix
+	}
+	if v.Trusted {
+		var err error
+		if v.Running, err = a.running.Recent(d); err != nil {
+			v.RunningError = err.Error()
+		}
+	}
+	return v
+}
+
+func appViews(a *App, names []string) []AppView {
+	var out []AppView
+	for _, name := range names {
+		out = append(out, ExternalApp{name}.View(a))
+	}
+	return out
+}
+
+func (a *App) ExternalAppTrust(name string) (AppView, Review, error) {
 	d, err := a.FindExternalApp(name)
 	if err != nil {
-		return ExternalAppTrustOutput{}, Review{}, err
+		return AppView{}, Review{}, err
 	}
 	review, err := a.Review(ExternalAppInstallation(d))
 	if err != nil {
-		return ExternalAppTrustOutput{}, review, err
+		return AppView{}, review, err
 	}
-	sums := review.Approval.ExternalApp
-	return ExternalAppTrustOutput{App: d.Name, Running: ExternalAppScript{d.Running, sums.Running}, Start: ExternalAppScript{d.Start, sums.Start},
-		Stop: ExternalAppScript{d.Stop, sums.Stop}, Changes: append([]string{}, review.Changes...), Trusted: review.Trusted}, review, nil
+	v, sums := ExternalApp{name}.View(a), review.Approval.ExternalApp
+	v.RunningScript.Checksum, v.Start.Checksum, v.Stop.Checksum = sums.Running, sums.Start, sums.Stop
+	v.Changes, v.Trusted = review.Changes, review.Trusted
+	return v, review, nil
 }
 
 func appProblem(what, name string, state appState, why string) *problem.Problem {

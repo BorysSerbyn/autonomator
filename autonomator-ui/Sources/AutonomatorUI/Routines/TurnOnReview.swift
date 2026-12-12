@@ -63,15 +63,15 @@ struct TurnOnReview: View {
         }
         if let stream = review.streamToTrust {
             Label(
-                "Its stream, \(stream.name), is trusted with it: it's what tells \(review.routine) something happened.",
+                "Its stream, \(stream.name), is trusted with it: it's what tells \(review.name) something happened.",
                 systemImage: "antenna.radiowaves.left.and.right"
             )
             .font(.subheadline)
             .fixedSize(horizontal: false, vertical: true)
         }
-        ForEach(review.alsoApps ?? [], id: \.app) { app in
+        ForEach(review.alsoApps ?? [], id: \.name) { app in
             Label(
-                "Its app, \(app.app), is trusted with it: its scripts check whether it's running, start it and stop it.",
+                "Its app, \(app.name), is trusted with it: its scripts check whether it's running, start it and stop it.",
                 systemImage: "app.badge"
             )
             .font(.subheadline)
@@ -103,22 +103,22 @@ struct TurnOnReview: View {
                     }
                     ChangedRow(changes: stream.changes ?? [])
                 }
-                ForEach(review.alsoApps ?? [], id: \.app) { app in
+                ForEach(review.alsoApps ?? [], id: \.name) { app in
                     Divider().padding(.leading, SettingsMetrics.rowInset)
-                    CardTitle("Its app, \(app.app)", systemImage: "app.badge")
+                    CardTitle("Its app, \(app.name)", systemImage: "app.badge")
                     InfoRow(label: "Running") {
-                        PathText(path: app.running.path)
-                        ChecksumLine(checksum: app.running.checksum)
+                        PathText(path: app.runningScript?.path ?? "")
+                        ChecksumLine(checksum: app.runningScript?.checksum ?? "")
                     }
                     InfoRow(label: "Start") {
-                        PathText(path: app.start.path)
-                        ChecksumLine(checksum: app.start.checksum)
+                        PathText(path: app.start?.path ?? "")
+                        ChecksumLine(checksum: app.start?.checksum ?? "")
                     }
                     InfoRow(label: "Stop") {
-                        PathText(path: app.stop.path)
-                        ChecksumLine(checksum: app.stop.checksum)
+                        PathText(path: app.stop?.path ?? "")
+                        ChecksumLine(checksum: app.stop?.checksum ?? "")
                     }
-                    ChangedRow(changes: app.changes)
+                    ChangedRow(changes: app.changes ?? [])
                 }
             }
             .padding(.top, 6)
@@ -188,7 +188,7 @@ struct TurnOnPresenter: ViewModifier {
 }
 
 struct PermissionRows: View {
-    let permissions: [PermissionDependency]
+    let permissions: [PermissionView]
     @ObservedObject var granter: PermissionGranter
 
     var body: some View {
@@ -227,7 +227,7 @@ struct PermissionRows: View {
 
 struct PermissionsBanner: View {
     let name: String
-    let permissions: [PermissionDependency]
+    let permissions: [PermissionView]
     let granter: PermissionGranter
 
     var body: some View {
@@ -258,7 +258,7 @@ struct PermissionsBanner: View {
 }
 
 struct PermissionsCard: View {
-    let permissions: [PermissionDependency]
+    let permissions: [PermissionView]
     let granter: PermissionGranter
 
     var body: some View {

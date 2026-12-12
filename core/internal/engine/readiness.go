@@ -18,7 +18,8 @@ type Readiness struct {
 	Tools     []llm.CheckedTool
 	Warnings  []string
 
-	self problem.Problem
+	self        problem.Problem
+	all, action []node
 }
 
 func (rd Readiness) All() []problem.Problem {
@@ -36,17 +37,13 @@ func (rd Readiness) All() []problem.Problem {
 }
 
 func (a *App) Assess(x *Hook) Readiness {
-	all, action := x.walk(a)
-	return a.assess(x, all, action)
-}
-
-func (a *App) assess(x *Hook, all, action []node) Readiness {
 	rd := Readiness{self: problem.Problem{Fix: TrustCommand(x), Untrusted: x.Name()}}
+	rd.all, rd.action = x.walk(a)
 	if rd.Config, rd.ConfigErr = a.RunConfig(x); rd.ConfigErr != nil {
 		return rd
 	}
-	rd.Problems = x.problems(a, action)
-	for _, p := range unmetIn(a, all) {
+	rd.Problems = x.problems(a, rd.action)
+	for _, p := range unmetIn(a, rd.all) {
 		if p.Untrusted != "" {
 			p.Fix = rd.self.Fix + " (it trusts " + p.Untrusted + " too)"
 		}

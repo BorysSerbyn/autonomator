@@ -119,7 +119,7 @@ struct HooksListView: View {
         HStack(spacing: 0) {
             HookListRow(hook: hook, status: model.status?.hook(hook.name)) { openHook(hook.name) }
             if hook.can("turn-on") {
-                let stream = model.streams.first { $0.name == hook.on.stream }
+                let stream = model.streams.first { $0.name == hook.trigger.stream }
                 TurnOnButton(trusted: hook.trusted && stream?.trusted == true, turning: model.turning, name: hook.name)
                 {
                     turnOn(hook.name)
@@ -166,7 +166,7 @@ struct HookListRow: View {
                     Text(hook.name).font(.title3.weight(.semibold))
                     Tag(text: HookWords.kind(program: hook.isProgram))
                 }
-                Text(hook.on.text).font(.subheadline).foregroundStyle(.secondary)
+                Text(hook.trigger.text).font(.subheadline).foregroundStyle(.secondary)
                 if let last = status?.lastRun ?? hook.lastRun {
                     HStack(spacing: 6) {
                         Text("Last run \(Formats.when(last.startedAt))")

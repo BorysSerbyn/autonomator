@@ -2,26 +2,36 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "apps-trust.schema.json",
   "properties": {
-    "app": {
+    "name": {
       "type": "string"
     },
-    "running": {
+    "path": {
+      "type": "string",
+      "description": "Path is its app.yaml in the app's folders (absent while it isn't installed)."
+    },
+    "description": {
+      "type": "string"
+    },
+    "source": {
+      "type": "string",
+      "description": "Source is its app.yaml as written (apps show)."
+    },
+    "runningScript": {
       "properties": {
         "path": {
           "type": "string"
         },
         "checksum": {
           "type": "string",
-          "description": "Checksum is its SHA-256 (trust is keyed to it)."
+          "description": "Checksum is its SHA-256 (trust is keyed to it), in a trust review."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
-        "path",
-        "checksum"
+        "path"
       ],
-      "description": "Running is the script that says whether it's running; like Start and Stop, it runs only once trusted."
+      "description": "RunningScript, Start and Stop are the app's copies of the scripts that say whether it's running, open it and quit it; they run only once it's trusted."
     },
     "start": {
       "properties": {
@@ -30,14 +40,13 @@
         },
         "checksum": {
           "type": "string",
-          "description": "Checksum is its SHA-256 (trust is keyed to it)."
+          "description": "Checksum is its SHA-256 (trust is keyed to it), in a trust review."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
-        "path",
-        "checksum"
+        "path"
       ]
     },
     "stop": {
@@ -47,37 +56,74 @@
         },
         "checksum": {
           "type": "string",
-          "description": "Checksum is its SHA-256 (trust is keyed to it)."
+          "description": "Checksum is its SHA-256 (trust is keyed to it), in a trust review."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
-        "path",
-        "checksum"
+        "path"
       ]
+    },
+    "running": {
+      "type": "boolean",
+      "description": "Running is what its running script says; false while it isn't trusted, as its scripts run only once it is, and while RunningError says it gave no answer."
+    },
+    "runningError": {
+      "type": "string",
+      "description": "RunningError is why its running script gave no answer: it didn't finish in time, couldn't start, or exited with neither 0 (running) nor 1 (not running)."
+    },
+    "trusted": {
+      "type": "boolean"
+    },
+    "untrusted": {
+      "type": "string"
     },
     "changes": {
       "items": {
         "type": "string"
       },
       "type": "array",
-      "description": "Changes since it was last trusted (empty for a first trust)."
+      "description": "Changes since it was last trusted, in a trust review."
     },
-    "trusted": {
-      "type": "boolean"
+    "problem": {
+      "type": "string",
+      "description": "Problem is what keeps it from being opened: not installed, not loading, not trusted."
+    },
+    "fix": {
+      "type": "string",
+      "description": "Fix is the command that fixes Problem, when there is one."
+    },
+    "neededBy": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "description": "NeededBy are the routines, hooks and streams that need it running, in apps list and show; it can't be deleted while one does."
+    },
+    "heldBy": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "description": "HeldBy are the runs holding it closed now, by routine or hook: it isn't opened until they're done."
+    },
+    "reopenFailed": {
+      "type": "string",
+      "description": "ReopenFailed says it was running before its holds and couldn't be opened again after them, and why; the scheduler tries again every 5 minutes until it runs."
+    },
+    "reopenFix": {
+      "type": "string",
+      "description": "ReopenFix is the command that fixes ReopenFailed."
     }
   },
   "additionalProperties": false,
   "type": "object",
   "required": [
-    "app",
+    "name",
     "running",
-    "start",
-    "stop",
-    "changes",
     "trusted"
   ],
   "title": "autono apps trust --json",
-  "description": "ExternalAppTrustOutput is `apps trust --json`."
+  "description": "AppView is an app: its scripts, whether it's running and trusted, what keeps it from opening, and what needs or holds it."
 }

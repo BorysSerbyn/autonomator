@@ -34,23 +34,68 @@ components:
         - name
         - path
       type: object
-    AppDependency:
+    AppView:
       additionalProperties: false
-      description: 'AppDependency is an app something depends on: whether it''s running, and what keeps it from opening.'
+      description: 'AppView is an app: its scripts, whether it''s running and trusted, what keeps it from opening, and what needs or holds it.'
       properties:
+        changes:
+          description: Changes since it was last trusted, in a trust review.
+          items:
+            type: string
+          type: array
+        description:
+          type: string
         fix:
           description: Fix is the command that fixes Problem, when there is one.
           type: string
+        heldBy:
+          description: 'HeldBy are the runs holding it closed now, by routine or hook: it isn''t opened until they''re done.'
+          items:
+            type: string
+          type: array
         name:
           type: string
+        neededBy:
+          description: NeededBy are the routines, hooks and streams that need it running, in apps list and show; it can't be deleted while one does.
+          items:
+            type: string
+          type: array
+        path:
+          description: Path is its app.yaml in the app's folders (absent while it isn't installed).
+          type: string
         problem:
-          description: 'Problem is what keeps it from being opened: not installed, not trusted.'
+          description: 'Problem is what keeps it from being opened: not installed, not loading, not trusted.'
+          type: string
+        reopenFailed:
+          description: ReopenFailed says it was running before its holds and couldn't be opened again after them, and why; the scheduler tries again every 5 minutes until it runs.
+          type: string
+        reopenFix:
+          description: ReopenFix is the command that fixes ReopenFailed.
           type: string
         running:
+          description: Running is what its running script says; false while it isn't trusted, as its scripts run only once it is, and while RunningError says it gave no answer.
           type: boolean
+        runningError:
+          description: 'RunningError is why its running script gave no answer: it didn''t finish in time, couldn''t start, or exited with neither 0 (running) nor 1 (not running).'
+          type: string
+        runningScript:
+          $ref: '#/components/schemas/ExternalAppScript'
+          description: RunningScript, Start and Stop are the app's copies of the scripts that say whether it's running, open it and quit it; they run only once it's trusted.
+        source:
+          description: Source is its app.yaml as written (apps show).
+          type: string
+        start:
+          $ref: '#/components/schemas/ExternalAppScript'
+        stop:
+          $ref: '#/components/schemas/ExternalAppScript'
+        trusted:
+          type: boolean
+        untrusted:
+          type: string
       required:
         - name
         - running
+        - trusted
       type: object
     AuthStatus:
       additionalProperties: false
@@ -517,118 +562,6 @@ components:
         - app
         - path
       type: object
-    ExternalAppDetail:
-      additionalProperties: false
-      description: 'ExternalAppDetail is `apps show --json`: an app with its app.yaml''s source.'
-      properties:
-        description:
-          type: string
-        heldBy:
-          description: 'HeldBy are the runs holding it closed now, by routine or hook: it isn''t opened until they''re done.'
-          items:
-            type: string
-          type: array
-        name:
-          type: string
-        neededBy:
-          description: NeededBy are the routines, hooks and streams that need it running; it can't be deleted while one does.
-          items:
-            type: string
-          type: array
-        path:
-          description: Path is its app.yaml in the app's folders.
-          type: string
-        reopenFailed:
-          description: ReopenFailed says it was running before its holds and couldn't be opened again after them, and why; the scheduler tries again every 5 minutes until it runs.
-          type: string
-        reopenFix:
-          description: ReopenFix is the command that fixes ReopenFailed.
-          type: string
-        running:
-          description: Running is what its running script says; false while it isn't trusted, as its scripts run only once it is, and while RunningError says it gave no answer.
-          type: boolean
-        runningError:
-          description: 'RunningError is why its running script gave no answer: it didn''t finish in time, couldn''t start, or exited with neither 0 (running) nor 1 (not running).'
-          type: string
-        runningScript:
-          description: RunningScript, Start and Stop are the app's copies of the scripts that say whether it's running, open it and quit it.
-          type: string
-        source:
-          description: Source is its app.yaml as written.
-          type: string
-        start:
-          type: string
-        stop:
-          type: string
-        trusted:
-          type: boolean
-        untrusted:
-          type: string
-      required:
-        - name
-        - path
-        - runningScript
-        - start
-        - stop
-        - running
-        - trusted
-        - neededBy
-        - source
-      type: object
-    ExternalAppInfo:
-      additionalProperties: false
-      description: ExternalAppInfo is one row of `apps list --json`.
-      properties:
-        description:
-          type: string
-        heldBy:
-          description: 'HeldBy are the runs holding it closed now, by routine or hook: it isn''t opened until they''re done.'
-          items:
-            type: string
-          type: array
-        name:
-          type: string
-        neededBy:
-          description: NeededBy are the routines, hooks and streams that need it running; it can't be deleted while one does.
-          items:
-            type: string
-          type: array
-        path:
-          description: Path is its app.yaml in the app's folders.
-          type: string
-        reopenFailed:
-          description: ReopenFailed says it was running before its holds and couldn't be opened again after them, and why; the scheduler tries again every 5 minutes until it runs.
-          type: string
-        reopenFix:
-          description: ReopenFix is the command that fixes ReopenFailed.
-          type: string
-        running:
-          description: Running is what its running script says; false while it isn't trusted, as its scripts run only once it is, and while RunningError says it gave no answer.
-          type: boolean
-        runningError:
-          description: 'RunningError is why its running script gave no answer: it didn''t finish in time, couldn''t start, or exited with neither 0 (running) nor 1 (not running).'
-          type: string
-        runningScript:
-          description: RunningScript, Start and Stop are the app's copies of the scripts that say whether it's running, open it and quit it.
-          type: string
-        start:
-          type: string
-        stop:
-          type: string
-        trusted:
-          type: boolean
-        untrusted:
-          type: string
-      required:
-        - name
-        - path
-        - runningScript
-        - start
-        - stop
-        - running
-        - trusted
-        - neededBy
-      type: object
     ExternalAppOpenOutput:
       additionalProperties: false
       description: ExternalAppOpenOutput is `apps open --json`.
@@ -644,41 +577,12 @@ components:
       description: ExternalAppScript is an app's start or stop script, by its checksum.
       properties:
         checksum:
-          description: Checksum is its SHA-256 (trust is keyed to it).
+          description: Checksum is its SHA-256 (trust is keyed to it), in a trust review.
           type: string
         path:
           type: string
       required:
         - path
-        - checksum
-      type: object
-    ExternalAppTrustOutput:
-      additionalProperties: false
-      description: ExternalAppTrustOutput is `apps trust --json`.
-      properties:
-        app:
-          type: string
-        changes:
-          description: Changes since it was last trusted (empty for a first trust).
-          items:
-            type: string
-          type: array
-        running:
-          $ref: '#/components/schemas/ExternalAppScript'
-          description: Running is the script that says whether it's running; like Start and Stop, it runs only once trusted.
-        start:
-          $ref: '#/components/schemas/ExternalAppScript'
-        stop:
-          $ref: '#/components/schemas/ExternalAppScript'
-        trusted:
-          type: boolean
-      required:
-        - app
-        - running
-        - start
-        - stop
-        - changes
-        - trusted
       type: object
     Finding:
       additionalProperties: false
@@ -816,12 +720,12 @@ components:
         - hook
         - path
       type: object
-    HookDetail:
+    HookView:
       additionalProperties: false
-      description: 'HookDetail is `hooks show --json`: a hook with its file''s source and its stream.'
+      description: 'HookView is a routine or a hook: its file, settings, trust, what it depends on, and how it last went; a trust review adds what trusting it approves.'
       properties:
         actions:
-          description: 'Actions are what this core takes on it now (sign-in: `auth login <name> --kind hook`).'
+          description: 'Actions are what this core takes on it now (sign-in: `auth login <name> --kind program|hook`).'
           items:
             enum:
               - run
@@ -841,44 +745,96 @@ components:
               - delete
             type: string
           type: array
+        agentEffort:
+          type: string
+        agentModel:
+          description: |-
+            AgentModel and AgentEffort are the model and effort as the configured
+            backend's agent CLI takes them (claude --model/--effort; codex --model and
+            model_reasoning_effort), worked out by the core so frontends never
+            translate; empty means the CLI's default.
+          type: string
+        also:
+          description: |-
+            Also are what trusting it trusts too, in a trust review: its stream,
+            the apps it needs or turns off ("stream keys", "app photos").
+          items:
+            type: string
+          type: array
+        alsoApps:
+          description: |-
+            AlsoApps are the apps in Also, as apps trust gives them: the scripts
+            (by checksum) that trusting it lets run.
+          items:
+            $ref: '#/components/schemas/AppView'
+          type: array
         apps:
           description: |-
-            Apps are the apps its action needs running; a run opens them first.
-            Absent when none.
+            Apps are the apps its action needs running: its plugins' for an LLM
+            one, its own for a program; a run opens them first. Absent when none.
           items:
-            $ref: '#/components/schemas/AppDependency'
+            $ref: '#/components/schemas/AppView'
           type: array
         batch:
           description: Batch (an LLM hook's) gives one run every event that waited for it.
           type: boolean
         builtinTools:
+          description: BuiltinTools are the agent CLI built-in tools its runs may use.
           items:
             type: string
           type: array
         catchUpWindow:
+          description: CatchUpWindow is how far back an occurrence can be a gap (stands-alone only).
           type: string
         catchingUp:
           $ref: '#/components/schemas/RunStatusCatchingUp'
           description: CatchingUp is its catch-up while one runs, as run status has it.
+        changes:
+          description: Changes since it was last trusted, in a trust review.
+          items:
+            type: string
+          type: array
+        checkedTools:
+          description: |-
+            CheckedTools are its allowlisted tools with the server offering each and
+            whether it's read-only, in a trust review (absent when its servers
+            couldn't be reached).
+          items:
+            $ref: '#/components/schemas/CheckedTool'
+          type: array
         description:
+          description: Description is what its file says it does.
           type: string
         eachRun:
-          description: EachRun, CatchUpWindow and Gaps are as a routine's row has them.
+          description: |-
+            EachRun is how its runs relate: supersedes-previous (a run that works
+            makes earlier failures irrelevant) or stands-alone (each run's result
+            is its own: one that didn't succeed is a gap); absent from an older core.
           enum:
             - supersedes-previous
             - stands-alone
           type: string
+        effort:
+          description: |-
+            Effort is its effort setting ("default" leaves it to the
+            backend); empty for a program.
+          type: string
         enabled:
           type: boolean
         folder:
-          description: 'Folder is where its runs work (absent: a temporary folder).'
+          description: |-
+            Folder is where its runs work (absent: a temporary folder; a
+            program's data folder); frontends can filter by it.
           type: string
         gapList:
-          description: GapList are its gaps, as a routine's detail has them.
+          description: |-
+            GapList are its gaps, oldest first (each-run stands-alone, show): each
+            occurrence, why it's a gap, and its run.
           items:
             $ref: '#/components/schemas/RunStatusGap'
           type: array
         gaps:
+          description: Gaps is how many gaps it has (stands-alone only), as run status has them.
           type: integer
         health:
           description: |-
@@ -890,48 +846,65 @@ components:
             - attention
             - none
           type: string
+        holds:
+          description: |-
+            Holds are the apps it holds closed while it runs, in a trust review:
+            quit with their stop scripts first, and opened again after its run if
+            they were running. Trusting it covers them.
+          items:
+            $ref: '#/components/schemas/AppView'
+          type: array
         kind:
-          description: Kind is program for a program hook; absent for an LLM hook (llm).
+          description: Kind is program for a program (a routine or a hook); absent for an LLM one (llm). A hook has On.
           enum:
             - llm
             - program
           type: string
         lastRun:
           $ref: '#/components/schemas/RunStatusRun'
-          description: LastRun is its latest outcome from run status.
+          description: LastRun is the latest outcome from run status.
         model:
+          description: 'Model is its model as written in its file (empty: the backend''s default).'
           type: string
         name:
+          type: string
+        next:
+          description: Next is a routine's next scheduled run (absent when disabled or manual-only).
+          format: date-time
           type: string
         "on":
           $ref: '#/components/schemas/On'
           description: |-
-            On is what it acts on: a stream's events, of one type (or every
+            On is what a hook acts on: a stream's events, of one type (or every
             type), with the type's label as its stream declares it.
         path:
           description: |-
-            Path is its file: its prompt, or its program's description file (in
-            the app's copy).
+            Path is its file: an LLM routine's or hook's prompt, a program's
+            description file (in the app's copy).
           type: string
         permissions:
           description: |-
-            Permissions are what the OS must allow it before it can work: its
-            action's (an LLM hook's plugins', a program hook's own) and its
-            stream's, with what declares each and what the scheduler last found;
-            absent when none.
+            Permissions are what the OS must allow it before it works: an LLM
+            one's plugins', a program's own, a hook's action's and its stream's,
+            each with what declares it and what the scheduler last found
+            (`permissions request <permission>` asks for one); while one isn't
+            granted it doesn't run. Absent when none.
           items:
-            $ref: '#/components/schemas/PermissionDependency'
+            $ref: '#/components/schemas/PermissionView'
           type: array
+        plugins:
+          description: Plugins are its settings for the plugins that read them, in a trust review.
+          type: object
         problem:
           description: |-
-            Problem is why it can't run while it's on (its stream missing,
-            untrusted or failing, ...); empty when it can.
+            Problem is why it can't run while it's on (a hook's stream missing,
+            untrusted or failing, its settings broken, ...); empty when it can.
           type: string
         program:
           $ref: '#/components/schemas/ProgramInfo'
-          description: 'Program is a program hook''s own: what runs and with what.'
+          description: 'Program is a program''s own: what runs and with what (by checksum).'
         rate:
-          description: Rate is how many runs it may start in any hour.
+          description: Rate is how many runs a hook may start in any hour.
           type: integer
         remote:
           type: string
@@ -941,28 +914,46 @@ components:
             - unreachable
             - incompatible
           type: string
+        resumed:
+          description: Resumed is true when trusting with --resume turned it on.
+          type: boolean
         running:
           description: |-
             Running is true while a run of it is going, as run status has it
             (never on a remote that isn't connected).
           type: boolean
+        schedule:
+          description: Schedule is a routine's cron schedule; absent for one run only by hand.
+          type: string
+        scheduleText:
+          description: ScheduleText is the schedule in plain words ("At 09:20, Monday through Friday").
+          type: string
         servers:
-          description: |-
-            Servers, Tools, BuiltinTools and Model are an LLM hook's, as an LLM
-            routine's: BuiltinTools are the agent CLI built-in tools its runs may use.
           items:
             type: string
           type: array
+        session:
+          description: |-
+            Session is "save" when runs keep their agent CLI session, else
+            "discard"; empty for a program.
+          type: string
+        signIns:
+          description: |-
+            SignIns are the sign-ins it still needs before it works, in a trust
+            review: its servers', its own secrets', and its stream's.
+          items:
+            $ref: '#/components/schemas/SignInView'
+          type: array
         source:
-          description: Source is its file as written.
+          description: Source is its file as written (show).
           type: string
         staleness:
           type: string
         stream:
-          $ref: '#/components/schemas/StreamInfo'
+          $ref: '#/components/schemas/StreamView'
           description: |-
-            Stream is the stream it listens to (absent when there's none by
-            that name).
+            Stream is a hook's stream (show, and the trust review: trusting the
+            hook trusts it too while it isn't trusted).
         summary:
           type: string
         timeout:
@@ -971,195 +962,43 @@ components:
           items:
             type: string
           type: array
+        toolsError:
+          description: |-
+            ToolsError says why its tools couldn't be checked (e.g. a server needs
+            a sign-in).
+          type: string
         trusted:
           description: |-
-            Trusted is whether it may run for real (what it reaches and acts on
-            is what I trusted, and so is each app or stream it depends on);
-            Untrusted says why not.
+            Trusted is whether it may run for real: what it can reach is what I
+            trusted, and so is each app or stream it depends on (in a trust
+            review, Also is empty); Untrusted says why not.
           type: boolean
         turnOn:
           description: |-
-            TurnOn is true while turning it on (`hooks trust <hook> --yes
-            --resume`) has something to do: it's off, or it, its stream or an app
-            it depends on isn't trusted. Frontends offer Turn On… while it is.
+            TurnOn is true while turning it on (`routines trust <name> --yes
+            --resume`, `hooks trust`) has something to do: it, its stream or an app
+            it depends on isn't trusted, or it's off (a routine: paused with a
+            schedule). Frontends offer Turn On… while it is.
           type: boolean
         untrusted:
           type: string
+        warnings:
+          description: |-
+            Warnings are what to weigh before trusting it (an LLM hook with write
+            tools acts on outside event data), and what couldn't be worked out.
+          items:
+            type: string
+          type: array
       required:
         - name
         - path
-        - "on"
+        - servers
+        - tools
+        - builtinTools
         - enabled
-        - staleness
         - timeout
-        - rate
-        - trusted
-        - source
-      type: object
-    HookInfo:
-      additionalProperties: false
-      description: 'HookInfo is one row of `hooks list --json`: a hook with its effective settings and last run.'
-      properties:
-        actions:
-          description: 'Actions are what this core takes on it now (sign-in: `auth login <name> --kind hook`).'
-          items:
-            enum:
-              - run
-              - dry-run
-              - stop
-              - turn-on
-              - pause
-              - resume
-              - logs
-              - report
-              - fire
-              - fire-dry-run
-              - sign-in
-              - catch-up
-              - dismiss
-              - edit
-              - delete
-            type: string
-          type: array
-        apps:
-          description: |-
-            Apps are the apps its action needs running; a run opens them first.
-            Absent when none.
-          items:
-            $ref: '#/components/schemas/AppDependency'
-          type: array
-        batch:
-          description: Batch (an LLM hook's) gives one run every event that waited for it.
-          type: boolean
-        builtinTools:
-          items:
-            type: string
-          type: array
-        catchUpWindow:
-          type: string
-        catchingUp:
-          $ref: '#/components/schemas/RunStatusCatchingUp'
-          description: CatchingUp is its catch-up while one runs, as run status has it.
-        description:
-          type: string
-        eachRun:
-          description: EachRun, CatchUpWindow and Gaps are as a routine's row has them.
-          enum:
-            - supersedes-previous
-            - stands-alone
-          type: string
-        enabled:
-          type: boolean
-        folder:
-          description: 'Folder is where its runs work (absent: a temporary folder).'
-          type: string
-        gaps:
-          type: integer
-        health:
-          description: |-
-            Health and Summary are its own verdict and its state in a few words,
-            as run status has them (a remote's, as its last status had them).
-          enum:
-            - ok
-            - error
-            - attention
-            - none
-          type: string
-        kind:
-          description: Kind is program for a program hook; absent for an LLM hook (llm).
-          enum:
-            - llm
-            - program
-          type: string
-        lastRun:
-          $ref: '#/components/schemas/RunStatusRun'
-          description: LastRun is its latest outcome from run status.
-        model:
-          type: string
-        name:
-          type: string
-        "on":
-          $ref: '#/components/schemas/On'
-          description: |-
-            On is what it acts on: a stream's events, of one type (or every
-            type), with the type's label as its stream declares it.
-        path:
-          description: |-
-            Path is its file: its prompt, or its program's description file (in
-            the app's copy).
-          type: string
-        permissions:
-          description: |-
-            Permissions are what the OS must allow it before it can work: its
-            action's (an LLM hook's plugins', a program hook's own) and its
-            stream's, with what declares each and what the scheduler last found;
-            absent when none.
-          items:
-            $ref: '#/components/schemas/PermissionDependency'
-          type: array
-        problem:
-          description: |-
-            Problem is why it can't run while it's on (its stream missing,
-            untrusted or failing, ...); empty when it can.
-          type: string
-        program:
-          $ref: '#/components/schemas/ProgramInfo'
-          description: 'Program is a program hook''s own: what runs and with what.'
-        rate:
-          description: Rate is how many runs it may start in any hour.
-          type: integer
-        remote:
-          type: string
-        remoteState:
-          enum:
-            - connected
-            - unreachable
-            - incompatible
-          type: string
-        running:
-          description: |-
-            Running is true while a run of it is going, as run status has it
-            (never on a remote that isn't connected).
-          type: boolean
-        servers:
-          description: |-
-            Servers, Tools, BuiltinTools and Model are an LLM hook's, as an LLM
-            routine's: BuiltinTools are the agent CLI built-in tools its runs may use.
-          items:
-            type: string
-          type: array
-        staleness:
-          type: string
-        summary:
-          type: string
-        timeout:
-          type: string
-        tools:
-          items:
-            type: string
-          type: array
-        trusted:
-          description: |-
-            Trusted is whether it may run for real (what it reaches and acts on
-            is what I trusted, and so is each app or stream it depends on);
-            Untrusted says why not.
-          type: boolean
-        turnOn:
-          description: |-
-            TurnOn is true while turning it on (`hooks trust <hook> --yes
-            --resume`) has something to do: it's off, or it, its stream or an app
-            it depends on isn't trusted. Frontends offer Turn On… while it is.
-          type: boolean
-        untrusted:
-          type: string
-      required:
-        - name
-        - path
-        - "on"
-        - enabled
-        - staleness
-        - timeout
-        - rate
+        - effort
+        - session
         - trusted
       type: object
     Info:
@@ -1728,46 +1567,6 @@ components:
         - mcpChanges
         - frontendLog
       type: object
-    PermissionDependency:
-      additionalProperties: false
-      description: PermissionDependency is a permission something depends on, what declares it, and what the scheduler last found.
-      properties:
-        by:
-          items:
-            $ref: '#/components/schemas/DependentView'
-          type: array
-        label:
-          description: Label is what the OS calls it (Input Monitoring).
-          type: string
-        permission:
-          type: string
-        settingsUrl:
-          type: string
-        state:
-          description: |-
-            State is what the scheduler last found: granted, missing, unknown (it
-            can't be checked), unsupported (not on this OS) or not-checked
-            (nothing recorded yet). Only missing and not-checked keep it from
-            running.
-          enum:
-            - granted
-            - missing
-            - unknown
-            - unsupported
-            - not-checked
-          type: string
-        where:
-          description: |-
-            Where says where it's turned on, following "turn it on" ("in System
-            Settings > Privacy & Security > Input Monitoring"), and SettingsURL is
-            the address that opens it (absent where there's none).
-          type: string
-      required:
-        - permission
-        - label
-        - state
-        - by
-      type: object
     PermissionReport:
       additionalProperties: false
       description: PermissionReport is what's needed, by what, and what the scheduler last found (`permissions list`).
@@ -1780,7 +1579,7 @@ components:
           type: string
         permissions:
           items:
-            $ref: '#/components/schemas/PermissionStatus'
+            $ref: '#/components/schemas/PermissionView'
           type: array
       required:
         - permissions
@@ -1796,12 +1595,25 @@ components:
             it); Why says why not.
           type: boolean
         by:
+          description: |-
+            By is what declares it for what needs it; absent in permissions list,
+            whose neededBy says it.
           items:
             $ref: '#/components/schemas/DependentView'
           type: array
+        fix:
+          description: |-
+            Fix says how to grant it: the command that asks the OS, or where it's
+            turned on.
+          type: string
         label:
           description: Label is what the OS calls it (Input Monitoring).
           type: string
+        neededBy:
+          description: NeededBy is everything that needs it, in permissions list.
+          items:
+            $ref: '#/components/schemas/PermissionUse'
+          type: array
         permission:
           type: string
         settingsUrl:
@@ -1831,53 +1643,7 @@ components:
         - permission
         - label
         - state
-        - by
         - asked
-      type: object
-    PermissionStatus:
-      additionalProperties: false
-      description: 'PermissionStatus is a permission, what the scheduler last found, and everything that needs it (By: what declares it for any of them).'
-      properties:
-        by:
-          items:
-            $ref: '#/components/schemas/DependentView'
-          type: array
-        label:
-          description: Label is what the OS calls it (Input Monitoring).
-          type: string
-        neededBy:
-          items:
-            $ref: '#/components/schemas/PermissionUse'
-          type: array
-        permission:
-          type: string
-        settingsUrl:
-          type: string
-        state:
-          description: |-
-            State is what the scheduler last found: granted, missing, unknown (it
-            can't be checked), unsupported (not on this OS) or not-checked
-            (nothing recorded yet). Only missing and not-checked keep it from
-            running.
-          enum:
-            - granted
-            - missing
-            - unknown
-            - unsupported
-            - not-checked
-          type: string
-        where:
-          description: |-
-            Where says where it's turned on, following "turn it on" ("in System
-            Settings > Privacy & Security > Input Monitoring"), and SettingsURL is
-            the address that opens it (absent where there's none).
-          type: string
-      required:
-        - permission
-        - label
-        - state
-        - by
-        - neededBy
       type: object
     PermissionUse:
       additionalProperties: false
@@ -1908,6 +1674,58 @@ components:
         - enabled
         - by
       type: object
+    PermissionView:
+      additionalProperties: false
+      description: 'PermissionView is a permission: what the scheduler last found, how it''s granted, and what needs it.'
+      properties:
+        by:
+          description: |-
+            By is what declares it for what needs it; absent in permissions list,
+            whose neededBy says it.
+          items:
+            $ref: '#/components/schemas/DependentView'
+          type: array
+        fix:
+          description: |-
+            Fix says how to grant it: the command that asks the OS, or where it's
+            turned on.
+          type: string
+        label:
+          description: Label is what the OS calls it (Input Monitoring).
+          type: string
+        neededBy:
+          description: NeededBy is everything that needs it, in permissions list.
+          items:
+            $ref: '#/components/schemas/PermissionUse'
+          type: array
+        permission:
+          type: string
+        settingsUrl:
+          type: string
+        state:
+          description: |-
+            State is what the scheduler last found: granted, missing, unknown (it
+            can't be checked), unsupported (not on this OS) or not-checked
+            (nothing recorded yet). Only missing and not-checked keep it from
+            running.
+          enum:
+            - granted
+            - missing
+            - unknown
+            - unsupported
+            - not-checked
+          type: string
+        where:
+          description: |-
+            Where says where it's turned on, following "turn it on" ("in System
+            Settings > Privacy & Security > Input Monitoring"), and SettingsURL is
+            the address that opens it (absent where there's none).
+          type: string
+      required:
+        - permission
+        - label
+        - state
+      type: object
     Picker:
       additionalProperties: false
       description: Picker is a schedule as days of the week and a time of day.
@@ -1934,12 +1752,10 @@ components:
       type: object
     PluginApp:
       additionalProperties: false
-      description: PluginApp is an app a plugin needs running, and whether it is.
+      description: 'PluginApp is an app a plugin names: it needs it running, or holds it closed, when one of Tools is allowed.'
       properties:
         name:
           type: string
-        running:
-          type: boolean
         tools:
           description: Tools, when set, are the only tools that need it.
           items:
@@ -1947,7 +1763,6 @@ components:
           type: array
       required:
         - name
-        - running
       type: object
     PluginChange:
       additionalProperties: false
@@ -2413,391 +2228,6 @@ components:
       required:
         - routine
         - ok
-      type: object
-    RoutineDetail:
-      additionalProperties: false
-      description: 'RoutineDetail is `routines show --json`: a routine of either kind with its file''s source.'
-      properties:
-        actions:
-          description: 'Actions are what this core takes on it now (sign-in: `auth login <name> --kind program`).'
-          items:
-            enum:
-              - run
-              - dry-run
-              - stop
-              - turn-on
-              - pause
-              - resume
-              - logs
-              - report
-              - fire
-              - fire-dry-run
-              - sign-in
-              - catch-up
-              - dismiss
-              - edit
-              - delete
-            type: string
-          type: array
-        agentEffort:
-          type: string
-        agentModel:
-          description: |-
-            AgentModel and AgentEffort are the model and effort as the configured
-            backend's agent CLI takes them (claude --model/--effort; codex --model and
-            model_reasoning_effort), worked out by the core so frontends never
-            translate; empty means the CLI's default.
-          type: string
-        apps:
-          description: |-
-            Apps are the apps it needs running: its plugins' for an LLM routine,
-            its own for a program; a run opens them first. Absent when none.
-          items:
-            $ref: '#/components/schemas/AppDependency'
-          type: array
-        builtinTools:
-          description: BuiltinTools are the agent CLI built-in tools its runs may use.
-          items:
-            type: string
-          type: array
-        catchUpWindow:
-          description: CatchUpWindow is how far back an occurrence can be a gap (stands-alone only).
-          type: string
-        catchingUp:
-          $ref: '#/components/schemas/RunStatusCatchingUp'
-          description: CatchingUp is its catch-up while one runs, as run status has it.
-        description:
-          description: Description is what its file says it does.
-          type: string
-        eachRun:
-          description: |-
-            EachRun is how its runs relate: supersedes-previous (a run that works
-            makes earlier failures irrelevant) or stands-alone (each run's result
-            is its own: one that didn't succeed is a gap); absent from an older core.
-          enum:
-            - supersedes-previous
-            - stands-alone
-          type: string
-        effort:
-          description: |-
-            Effort is the routine's effort setting ("default" leaves it to the
-            backend); empty for a program.
-          type: string
-        enabled:
-          type: boolean
-        folder:
-          description: |-
-            Folder is where its runs work (absent: a temporary folder; a
-            program's data folder); frontends can filter routines by it.
-          type: string
-        gapList:
-          description: |-
-            GapList are its gaps, oldest first (each-run stands-alone): each
-            occurrence, why it's a gap, and its run.
-          items:
-            $ref: '#/components/schemas/RunStatusGap'
-          type: array
-        gaps:
-          description: Gaps is how many gaps it has (stands-alone only), as run status has them.
-          type: integer
-        health:
-          description: |-
-            Health and Summary are its own verdict and its state in a few words,
-            as run status has them (a remote's, as its last status had them).
-          enum:
-            - ok
-            - error
-            - attention
-            - none
-          type: string
-        kind:
-          description: Kind is program for a program; absent for an LLM routine (llm).
-          enum:
-            - llm
-            - program
-          type: string
-        lastRun:
-          $ref: '#/components/schemas/RunStatusRun'
-          description: LastRun is the latest outcome from run status.
-        model:
-          description: 'Model is the routine''s model as written in its file (empty: the backend''s default).'
-          type: string
-        name:
-          type: string
-        next:
-          description: Next is the next scheduled run (absent when disabled or manual-only).
-          format: date-time
-          type: string
-        path:
-          description: |-
-            Path is its file: an LLM routine's .prompt file, a program's
-            description file (in the app's copy).
-          type: string
-        permissions:
-          description: |-
-            Permissions are what the OS must allow it before it can work: its plugins' for an
-            LLM routine, its own for a program (what declares each, and what the scheduler last found); absent when none.
-          items:
-            $ref: '#/components/schemas/PermissionDependency'
-          type: array
-        program:
-          $ref: '#/components/schemas/ProgramInfo'
-          description: 'Program is a program''s own: what runs and with what.'
-        remote:
-          type: string
-        remoteState:
-          enum:
-            - connected
-            - unreachable
-            - incompatible
-          type: string
-        running:
-          description: |-
-            Running is true while a run of it is going, as run status has it
-            (never on a remote that isn't connected).
-          type: boolean
-        schedule:
-          description: Schedule is the cron schedule; absent for routines run only by hand.
-          type: string
-        scheduleText:
-          description: ScheduleText is the schedule in plain words ("At 09:20, Monday through Friday").
-          type: string
-        servers:
-          items:
-            type: string
-          type: array
-        session:
-          description: |-
-            Session is "save" when runs keep their agent CLI session, else
-            "discard"; empty for a program.
-          type: string
-        source:
-          description: |-
-            Source is its file as written: an LLM routine's frontmatter and
-            prompt, a program's description file.
-          type: string
-        staleness:
-          type: string
-        summary:
-          type: string
-        timeout:
-          type: string
-        tools:
-          items:
-            type: string
-          type: array
-        trusted:
-          description: |-
-            Trusted is whether it may run for real (what it can reach is what I
-            trusted, and so is each app or stream it depends on); Untrusted says why
-            not.
-          type: boolean
-        turnOn:
-          description: |-
-            TurnOn is true while turning it on (`routines trust <name> --yes
-            --resume`) has something to do: it, or an app it depends on, isn't
-            trusted, or it's paused with a schedule. Frontends offer Turn On… while it is.
-          type: boolean
-        untrusted:
-          type: string
-      required:
-        - name
-        - path
-        - servers
-        - tools
-        - enabled
-        - timeout
-        - effort
-        - session
-        - builtinTools
-        - trusted
-        - source
-      type: object
-    RoutineInfo:
-      additionalProperties: false
-      description: 'RoutineInfo is one row of `routines list --json`: a routine of either kind with its effective settings (file values overridden by settings).'
-      properties:
-        actions:
-          description: 'Actions are what this core takes on it now (sign-in: `auth login <name> --kind program`).'
-          items:
-            enum:
-              - run
-              - dry-run
-              - stop
-              - turn-on
-              - pause
-              - resume
-              - logs
-              - report
-              - fire
-              - fire-dry-run
-              - sign-in
-              - catch-up
-              - dismiss
-              - edit
-              - delete
-            type: string
-          type: array
-        agentEffort:
-          type: string
-        agentModel:
-          description: |-
-            AgentModel and AgentEffort are the model and effort as the configured
-            backend's agent CLI takes them (claude --model/--effort; codex --model and
-            model_reasoning_effort), worked out by the core so frontends never
-            translate; empty means the CLI's default.
-          type: string
-        apps:
-          description: |-
-            Apps are the apps it needs running: its plugins' for an LLM routine,
-            its own for a program; a run opens them first. Absent when none.
-          items:
-            $ref: '#/components/schemas/AppDependency'
-          type: array
-        builtinTools:
-          description: BuiltinTools are the agent CLI built-in tools its runs may use.
-          items:
-            type: string
-          type: array
-        catchUpWindow:
-          description: CatchUpWindow is how far back an occurrence can be a gap (stands-alone only).
-          type: string
-        catchingUp:
-          $ref: '#/components/schemas/RunStatusCatchingUp'
-          description: CatchingUp is its catch-up while one runs, as run status has it.
-        description:
-          description: Description is what its file says it does.
-          type: string
-        eachRun:
-          description: |-
-            EachRun is how its runs relate: supersedes-previous (a run that works
-            makes earlier failures irrelevant) or stands-alone (each run's result
-            is its own: one that didn't succeed is a gap); absent from an older core.
-          enum:
-            - supersedes-previous
-            - stands-alone
-          type: string
-        effort:
-          description: |-
-            Effort is the routine's effort setting ("default" leaves it to the
-            backend); empty for a program.
-          type: string
-        enabled:
-          type: boolean
-        folder:
-          description: |-
-            Folder is where its runs work (absent: a temporary folder; a
-            program's data folder); frontends can filter routines by it.
-          type: string
-        gaps:
-          description: Gaps is how many gaps it has (stands-alone only), as run status has them.
-          type: integer
-        health:
-          description: |-
-            Health and Summary are its own verdict and its state in a few words,
-            as run status has them (a remote's, as its last status had them).
-          enum:
-            - ok
-            - error
-            - attention
-            - none
-          type: string
-        kind:
-          description: Kind is program for a program; absent for an LLM routine (llm).
-          enum:
-            - llm
-            - program
-          type: string
-        lastRun:
-          $ref: '#/components/schemas/RunStatusRun'
-          description: LastRun is the latest outcome from run status.
-        model:
-          description: 'Model is the routine''s model as written in its file (empty: the backend''s default).'
-          type: string
-        name:
-          type: string
-        next:
-          description: Next is the next scheduled run (absent when disabled or manual-only).
-          format: date-time
-          type: string
-        path:
-          description: |-
-            Path is its file: an LLM routine's .prompt file, a program's
-            description file (in the app's copy).
-          type: string
-        permissions:
-          description: |-
-            Permissions are what the OS must allow it before it can work: its plugins' for an
-            LLM routine, its own for a program (what declares each, and what the scheduler last found); absent when none.
-          items:
-            $ref: '#/components/schemas/PermissionDependency'
-          type: array
-        program:
-          $ref: '#/components/schemas/ProgramInfo'
-          description: 'Program is a program''s own: what runs and with what.'
-        remote:
-          type: string
-        remoteState:
-          enum:
-            - connected
-            - unreachable
-            - incompatible
-          type: string
-        running:
-          description: |-
-            Running is true while a run of it is going, as run status has it
-            (never on a remote that isn't connected).
-          type: boolean
-        schedule:
-          description: Schedule is the cron schedule; absent for routines run only by hand.
-          type: string
-        scheduleText:
-          description: ScheduleText is the schedule in plain words ("At 09:20, Monday through Friday").
-          type: string
-        servers:
-          items:
-            type: string
-          type: array
-        session:
-          description: |-
-            Session is "save" when runs keep their agent CLI session, else
-            "discard"; empty for a program.
-          type: string
-        staleness:
-          type: string
-        summary:
-          type: string
-        timeout:
-          type: string
-        tools:
-          items:
-            type: string
-          type: array
-        trusted:
-          description: |-
-            Trusted is whether it may run for real (what it can reach is what I
-            trusted, and so is each app or stream it depends on); Untrusted says why
-            not.
-          type: boolean
-        turnOn:
-          description: |-
-            TurnOn is true while turning it on (`routines trust <name> --yes
-            --resume`) has something to do: it, or an app it depends on, isn't
-            trusted, or it's paused with a schedule. Frontends offer Turn On… while it is.
-          type: boolean
-        untrusted:
-          type: string
-      required:
-        - name
-        - path
-        - servers
-        - tools
-        - enabled
-        - timeout
-        - effort
-        - session
-        - builtinTools
-        - trusted
       type: object
     RunOutput:
       additionalProperties: false
@@ -3434,10 +2864,13 @@ components:
         - done
         - status
       type: object
-    SignInDependency:
+    SignInView:
       additionalProperties: false
-      description: 'SignInDependency is a sign-in something depends on that isn''t made yet: `auth login <name> --kind <kind>`.'
+      description: 'SignInView is a sign-in: its name and kind, and the command that signs in.'
       properties:
+        fix:
+          description: Fix is the command that signs in.
+          type: string
         kind:
           enum:
             - remote
@@ -3454,6 +2887,7 @@ components:
       required:
         - name
         - kind
+        - fix
       type: object
     SkipOutput:
       additionalProperties: false
@@ -3602,147 +3036,6 @@ components:
         - watcher
         - path
       type: object
-    StreamDetail:
-      additionalProperties: false
-      description: 'StreamDetail is `streams show --json`: a stream with its description file''s source.'
-      properties:
-        actions:
-          description: 'Actions are what this core takes on it now (sign-in: `auth login <name> --kind stream`).'
-          items:
-            enum:
-              - turn-on
-              - pause
-              - resume
-              - sign-in
-              - delete
-            type: string
-          type: array
-        apps:
-          description: |-
-            Apps are the apps it needs running: while one isn't, the hooks
-            listening to it hear nothing. Absent when none.
-          items:
-            $ref: '#/components/schemas/AppDependency'
-          type: array
-        args:
-          items:
-            type: string
-          type: array
-        checksum:
-          type: string
-        description:
-          type: string
-        enabled:
-          description: Enabled is false while it's paused.
-          type: boolean
-        error:
-          description: |-
-            Error is why its last poll failed or a live stream last ended early
-            (cleared once it works again, or a permission it needs changes), and
-            ErrorAt when.
-          type: string
-        errorAt:
-          format: date-time
-          type: string
-        events:
-          description: |-
-            Events are the events it declares it prints, in its file's order,
-            each with its label and the hooks that act on it. Absent when it
-            declares none: it may print any type (Hint says so).
-          items:
-            $ref: '#/components/schemas/StreamEvent'
-          type: array
-        executable:
-          description: |-
-            Executable is the app's copy, the one that runs; Checksum its SHA-256
-            (trust is keyed to it).
-          type: string
-        held:
-          description: |-
-            Held says an app it needs is held closed, and by what: it's stopped
-            until they're done, and that isn't an error (Error is absent meanwhile).
-          type: string
-        hint:
-          description: |-
-            Hint is a nudge about how it's written that doesn't keep it from
-            running (it doesn't declare its events): never a problem.
-          type: string
-        hooks:
-          description: |-
-            Hooks are the hooks that listen to it; it runs while one of them is
-            on (and it's trusted and not paused).
-          items:
-            type: string
-          type: array
-        interval:
-          description: |-
-            Interval and Timeout are a poll stream's: how often it runs, and how
-            long one poll may take.
-          type: string
-        lastEventAt:
-          format: date-time
-          type: string
-        lastPollAt:
-          description: |-
-            LastPollAt is when a poll last worked; StartedAt when a live stream
-            last started; LastEventAt when it last printed a new event.
-          format: date-time
-          type: string
-        mode:
-          description: |-
-            Mode is poll (run every interval: a discrete stream) or live (one
-            long-lived process that prints events as they happen).
-          enum:
-            - poll
-            - live
-          type: string
-        name:
-          type: string
-        path:
-          type: string
-        permissions:
-          description: |-
-            Permissions are what the OS must allow it, as its file declares, with
-            what the scheduler last found: it isn't started while one isn't
-            granted. Absent when none.
-          items:
-            $ref: '#/components/schemas/PermissionDependency'
-          type: array
-        remote:
-          type: string
-        remoteState:
-          enum:
-            - connected
-            - unreachable
-            - incompatible
-          type: string
-        secrets:
-          items:
-            $ref: '#/components/schemas/ProgramSecret'
-          type: array
-        source:
-          type: string
-        startedAt:
-          format: date-time
-          type: string
-        timeout:
-          type: string
-        trusted:
-          type: boolean
-        untrusted:
-          type: string
-      required:
-        - name
-        - path
-        - mode
-        - executable
-        - args
-        - secrets
-        - enabled
-        - trusted
-        - hooks
-        - source
-      type: object
     StreamEvent:
       additionalProperties: false
       description: StreamEvent is an event a stream declares, with the hooks that act on it.
@@ -3764,9 +3057,9 @@ components:
         - label
         - hooks
       type: object
-    StreamInfo:
+    StreamView:
       additionalProperties: false
-      description: StreamInfo is one row of `streams list --json`.
+      description: 'StreamView is a stream: what it runs, its trust, the hooks listening, and how it last went.'
       properties:
         actions:
           description: 'Actions are what this core takes on it now (sign-in: `auth login <name> --kind stream`).'
@@ -3784,14 +3077,13 @@ components:
             Apps are the apps it needs running: while one isn't, the hooks
             listening to it hear nothing. Absent when none.
           items:
-            $ref: '#/components/schemas/AppDependency'
+            $ref: '#/components/schemas/AppView'
           type: array
-        args:
+        changes:
+          description: Changes since it was last trusted.
           items:
             type: string
           type: array
-        checksum:
-          type: string
         description:
           type: string
         enabled:
@@ -3814,11 +3106,6 @@ components:
           items:
             $ref: '#/components/schemas/StreamEvent'
           type: array
-        executable:
-          description: |-
-            Executable is the app's copy, the one that runs; Checksum its SHA-256
-            (trust is keyed to it).
-          type: string
         held:
           description: |-
             Held says an app it needs is held closed, and by what: it's stopped
@@ -3868,8 +3155,11 @@ components:
             what the scheduler last found: it isn't started while one isn't
             granted. Absent when none.
           items:
-            $ref: '#/components/schemas/PermissionDependency'
+            $ref: '#/components/schemas/PermissionView'
           type: array
+        program:
+          $ref: '#/components/schemas/ProgramInfo'
+          description: Program is what runs and with what, which trusting it approves.
         remote:
           type: string
         remoteState:
@@ -3878,10 +3168,9 @@ components:
             - unreachable
             - incompatible
           type: string
-        secrets:
-          items:
-            $ref: '#/components/schemas/ProgramSecret'
-          type: array
+        source:
+          description: Source is its file as written (streams show).
+          type: string
         startedAt:
           format: date-time
           type: string
@@ -3889,111 +3178,21 @@ components:
           type: string
         trusted:
           type: boolean
+        trustedToo:
+          description: |-
+            TrustedToo is true, in a hook's review, when trusting the hook trusts
+            it too (it's in the hook's Also).
+          type: boolean
         untrusted:
+          description: |-
+            Untrusted says why it isn't trusted (no such stream, not trusted yet,
+            changed).
           type: string
       required:
         - name
-        - path
-        - mode
-        - executable
-        - args
-        - secrets
         - enabled
         - trusted
         - hooks
-      type: object
-    StreamTrust:
-      additionalProperties: false
-      description: 'StreamTrust is a hook''s stream in the hook''s review: whether it''s trusted, and what trusting it approves.'
-      properties:
-        changes:
-          description: Changes since it was last trusted (empty for a first trust).
-          items:
-            type: string
-          type: array
-        description:
-          description: |-
-            Description, Mode and Program are what it is and runs (absent when
-            there's no such stream): its executable by checksum, its arguments
-            and secrets, each stored or not.
-          type: string
-        events:
-          description: |-
-            Events are the events it declares it prints, which trusting it
-            covers (absent: it declares none, and may print any type).
-          items:
-            $ref: '#/components/schemas/StreamEvent'
-          type: array
-        mode:
-          enum:
-            - poll
-            - live
-          type: string
-        name:
-          type: string
-        program:
-          $ref: '#/components/schemas/ProgramInfo'
-        trusted:
-          type: boolean
-        trustedToo:
-          description: |-
-            TrustedToo is true when trusting the hook trusts it too (it's in the
-            hook's Also).
-          type: boolean
-        untrusted:
-          description: Untrusted says why not (no such stream, not trusted yet, changed).
-          type: string
-      required:
-        - name
-        - trusted
-      type: object
-    StreamTrustOutput:
-      additionalProperties: false
-      description: StreamTrustOutput is `streams trust --json`.
-      properties:
-        changes:
-          description: Changes since it was last trusted (empty for a first trust).
-          items:
-            type: string
-          type: array
-        events:
-          description: |-
-            Events are the events it declares it prints, which trusting it
-            covers (absent: it declares none).
-          items:
-            $ref: '#/components/schemas/StreamEvent'
-          type: array
-        mode:
-          enum:
-            - poll
-            - live
-          type: string
-        permissions:
-          description: |-
-            Permissions are what the OS must allow it, which trusting it covers,
-            with what the scheduler last found (absent when none).
-          items:
-            $ref: '#/components/schemas/PermissionDependency'
-          type: array
-        program:
-          $ref: '#/components/schemas/ProgramInfo'
-          description: |-
-            Program is what trusting it approves: the executable that runs (by
-            checksum, with its description file), its arguments and secrets.
-        stream:
-          type: string
-        trusted:
-          type: boolean
-        watcher:
-          description: Watcher is Stream under its former name, for apps from before streams.
-          type: string
-      required:
-        - stream
-        - watcher
-        - program
-        - mode
-        - changes
-        - trusted
       type: object
     Summary:
       additionalProperties: false
@@ -4053,30 +3252,6 @@ components:
         - trigger
         - startedAt
         - outcome
-      type: object
-    Surface:
-      additionalProperties: false
-      description: Surface is what a routine can reach.
-      properties:
-        builtinTools:
-          items:
-            type: string
-          type: array
-        folder:
-          type: string
-        plugins:
-          type: object
-        servers:
-          items:
-            type: string
-          type: array
-        tools:
-          items:
-            type: string
-          type: array
-      required:
-        - servers
-        - tools
       type: object
     TemplateInfo:
       additionalProperties: false
@@ -4291,140 +3466,6 @@ components:
       required:
         - name
         - description
-      type: object
-    Trigger:
-      additionalProperties: false
-      description: 'Trigger is what a hook was trusted to act on: a stream''s events, of one type (empty: every type), one at a time or in batches.'
-      properties:
-        batch:
-          type: boolean
-        stream:
-          type: string
-        type:
-          type: string
-        watcher:
-          description: Watcher is Stream under its former name, for apps from before streams.
-          type: string
-      required:
-        - stream
-        - watcher
-      type: object
-    TrustOutput:
-      additionalProperties: false
-      description: TrustOutput is `routines trust --json`.
-      properties:
-        also:
-          description: |-
-            Also are what trusting it trusts too, as it depends on them and they
-            aren't trusted: its stream, the apps it needs or turns off ("stream keys",
-            "app photos").
-          items:
-            type: string
-          type: array
-        alsoApps:
-          description: |-
-            AlsoApps are the apps in Also, each as `apps trust --json` gives it:
-            the process and the scripts (by checksum) that trusting it lets run.
-          items:
-            $ref: '#/components/schemas/ExternalAppTrustOutput'
-          type: array
-        changes:
-          description: Changes since it was last trusted (empty for a first trust).
-          items:
-            type: string
-          type: array
-        holds:
-          description: |-
-            Holds are the apps it holds closed while it runs: quit with their stop
-            scripts first, and opened again after its run if they were running.
-            Trusting it covers them.
-          items:
-            $ref: '#/components/schemas/AppDependency'
-          type: array
-        hook:
-          description: |-
-            Hook is true for a hook: Kind is its action's, and Trigger is what it
-            acts on, which trusting it covers too.
-          type: boolean
-        kind:
-          description: Kind is program for a program; absent for an LLM routine (llm).
-          enum:
-            - llm
-            - program
-          type: string
-        "on":
-          $ref: '#/components/schemas/On'
-          description: |-
-            On is a hook's trigger as `hooks list` gives it: with its type's
-            label, as its stream declares it.
-        permissions:
-          description: |-
-            Permissions are what the OS must allow it before it works: an LLM
-            routine's plugins', a program's own, a hook's action's and its
-            stream's, each with what declares it and what the scheduler last
-            found (`permissions request <permission>` asks for one). Trusting
-            doesn't wait for them; while one isn't granted it doesn't run.
-          items:
-            $ref: '#/components/schemas/PermissionDependency'
-          type: array
-        program:
-          $ref: '#/components/schemas/ProgramInfo'
-          description: |-
-            Program is what trusting a program approves: the executable that
-            runs (by checksum, with its description file), what it declares.
-        resumed:
-          description: |-
-            Resumed is true when --resume turned its schedule on (it was paused),
-            or turned a hook on.
-          type: boolean
-        routine:
-          type: string
-        signIns:
-          description: |-
-            SignIns are the sign-ins it still needs before it works (`auth login
-            <name> --kind <kind>`): its servers', its own secrets' (a program's, a
-            hook's), and its stream's. Trusting doesn't wait for them.
-          items:
-            $ref: '#/components/schemas/SignInDependency'
-          type: array
-        stream:
-          $ref: '#/components/schemas/StreamTrust'
-          description: |-
-            Stream is the hook's stream: trusting the hook (--yes) trusts it
-            too when it isn't trusted, so its review is part of the hook's.
-        surface:
-          $ref: '#/components/schemas/Surface'
-        tools:
-          description: |-
-            Tools are its allowlisted tools with the server offering each and
-            whether it's read-only (absent when its servers couldn't be reached).
-          items:
-            $ref: '#/components/schemas/CheckedTool'
-          type: array
-        toolsError:
-          description: |-
-            ToolsError says why its tools couldn't be checked (e.g. a server needs
-            a sign-in).
-          type: string
-        trigger:
-          $ref: '#/components/schemas/Trigger'
-        trusted:
-          description: |-
-            Trusted is whether it may run for real: it's trusted, and so is all it
-            depends on (Also is empty).
-          type: boolean
-        warnings:
-          description: |-
-            Warnings are what to weigh before trusting it: an LLM hook with
-            write tools acts on outside event data.
-          items:
-            type: string
-          type: array
-      required:
-        - routine
-        - surface
-        - changes
-        - trusted
       type: object
     UpdateOutput:
       additionalProperties: false

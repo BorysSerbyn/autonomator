@@ -3,5 +3,5 @@
  "trusted": false, "turnOn": true, "untrusted": "not trusted yet: review what it can reach with `acme-auto hooks trust brief`", "builtinTools": ["Bash"],
  "source": "---\nautonomator.on: {stream: cal, type: meeting.started}\n---\nBrief me on {{event.data.title}}.\n",
  "stream": {"name": "cal", "path": "/home/me/.config/acme/streams/cal/stream.yaml", "mode": "poll", "interval": "30s",
-  "executable": "/home/me/.config/acme/streams/cal/watch", "args": [], "secrets": [], "enabled": true,
+  "program": {"executable": "/home/me/.config/acme/streams/cal/watch", "args": [], "writes": false, "secrets": []}, "enabled": true,
   "trusted": false, "untrusted": "not trusted yet", "hooks": ["brief"]}}

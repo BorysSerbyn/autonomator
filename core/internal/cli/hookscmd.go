@@ -5,15 +5,12 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
@@ -38,16 +35,16 @@ func newHooksListCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			rows, err := scoped(cmd, a, scope, "hooks", func() ([]HookInfo, error) {
+			rows, err := scoped(cmd, a, scope, "hooks", func() ([]engine.HookView, error) {
 				all, broken, err := a.Hooks()
 				if err != nil {
 					return nil, err
 				}
 				warnBroken(cmd, broken)
 				status, _ := a.RunStatus()
-				rows := make([]HookInfo, 0, len(all))
+				rows := make([]engine.HookView, 0, len(all))
 				for _, x := range all {
-					rows = append(rows, hookInfo(cmd, a, status, x))
+					rows = append(rows, hookView(a, status, x))
 				}
 				return rows, nil
 			})
@@ -69,43 +66,9 @@ func newHooksListCmd() *cobra.Command {
 			return writeTable(out, table)
 		}),
 	}
-	jsonFlag(cmd.Flags(), []HookInfo{})
+	jsonFlag(cmd.Flags(), []engine.HookView{})
 	scope.flags(cmd)
 	return cmd
-}
-
-func hookInfo(cmd *cobra.Command, a *engine.App, status *runstatus.Status, x *engine.Hook) HookInfo {
-	f := viewOf(cmd, a, status, x)
-	c := f.Readiness.Config
-	row := HookInfo{Name: x.Name(), Kind: x.Kind().Written(), Path: x.Path(), Description: x.Description(), Permissions: f.Permissions, Apps: f.Apps,
-		Trusted: f.Trusted, Untrusted: f.Untrusted, TurnOn: f.TurnOn, Program: f.Program,
-		LastRun: f.Entry.LastRun, Health: f.Entry.Health, Summary: f.Entry.Summary, Running: f.Entry.Running}
-	if f.On != nil {
-		row.On, row.Batch = *f.On, f.Batch
-	}
-	if f.Readiness.ConfigErr != nil {
-		row.Problem = f.Readiness.ConfigErr.Error()
-	} else {
-		row.Enabled, row.Rate, row.Folder = c.Enabled, c.Rate, c.WorkFolder
-		row.Staleness, row.Timeout = settings.DurationText(c.Staleness), settings.DurationText(c.Timeout)
-		row.EachRun, row.CatchUpWindow = eachRunOf(c)
-		var why []string
-		for _, p := range f.Readiness.Problems {
-			why = append(why, p.Text)
-		}
-		row.Problem = strings.Join(why, "; ")
-	}
-	if r := x.Prompt(); r != nil {
-		row.Servers, row.Tools, row.Model = r.Servers, r.Tools, r.Model
-		if rc, err := a.LLMConfig(*r); err == nil {
-			row.BuiltinTools = rc.BuiltinTools
-		}
-	}
-	if row.EachRun == settings.EachRunStandsAlone {
-		row.Gaps, row.CatchingUp = f.Entry.Gaps, f.Entry.CatchingUp
-	}
-	row.Actions = origin{}.actions(row.rowState())
-	return row
 }
 
 func newHooksShowCmd() *cobra.Command {
@@ -115,15 +78,16 @@ func newHooksShowCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Args:        cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			d, err := remoteOr(cmd, a, args, func() (HookDetail, error) {
+			d, err := remoteOr(cmd, a, args, func() (engine.HookView, error) {
 				x, err := a.FindHook(args[0])
 				if err != nil {
-					return HookDetail{}, err
+					return engine.HookView{}, err
 				}
 				status, _ := a.RunStatus()
-				d := HookDetail{HookInfo: hookInfo(cmd, a, status, x), Source: x.Source(), GapList: gapList(cmd, a, x)}
+				d := hookView(a, status, x)
+				d.Source, d.GapList = x.Source(), gapList(cmd, a, x)
 				if w, err := a.FindStream(d.On.Stream); err == nil {
-					info := streamInfo(a, w)
+					info := streamView(a, w.Name)
 					d.Stream = &info
 				}
 				return d, nil
@@ -152,7 +116,7 @@ func newHooksShowCmd() *cobra.Command {
 			return nil
 		}),
 	}
-	jsonFlag(cmd.Flags(), HookDetail{})
+	jsonFlag(cmd.Flags(), engine.HookView{})
 	return forwarded(cmd)
 }
 
@@ -259,7 +223,7 @@ func newHooksTrustCmd() *cobra.Command {
 	cmd.MarkFlagsMutuallyExclusive("check", "yes")
 	cmd.MarkFlagsMutuallyExclusive("check", "resume")
 	cmd.Annotations = map[string]string{annReadOnlyWith: "check"}
-	jsonFlag(cmd.Flags(), engine.TrustOutput{})
+	jsonFlag(cmd.Flags(), engine.HookView{})
 	return cmd
 }
 

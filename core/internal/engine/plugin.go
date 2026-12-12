@@ -12,12 +12,12 @@ const pluginKind = "plugin"
 
 type Plugin struct{ name, tools string }
 
-func (p Plugin) Name() string        { return p.name }
-func (p Plugin) View() DependentView { return DependentView{Kind: pluginKind, Name: p.name} }
+func (p Plugin) Name() string            { return p.name }
+func (p Plugin) Declarer() DependentView { return DependentView{Kind: pluginKind, Name: p.name} }
 
 func (p Plugin) Unmet(_ *App, off bool) *problem.Problem {
 	if off {
-		return cantBeOff("itself")
+		return cantBeOff("is needed")
 	}
 	return nil
 }

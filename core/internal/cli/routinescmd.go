@@ -4,17 +4,11 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
-	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/schedule"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 func newRoutinesCmd() *cobra.Command {
@@ -31,7 +25,7 @@ func newRoutinesCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			rows, err := scoped(cmd, a, scope, "routines", func() ([]RoutineInfo, error) {
+			rows, err := scoped(cmd, a, scope, "routines", func() ([]engine.HookView, error) {
 				all, broken, err := a.All(kinds...)
 				if err != nil {
 					return nil, err
@@ -41,21 +35,16 @@ func newRoutinesCmd() *cobra.Command {
 				if err != nil {
 					fmt.Fprintf(cmd.ErrOrStderr(), "warning: can't read run status: %v\n", err)
 				}
-				now := time.Now()
-				b, err := a.Backend()
-				if err != nil {
-					return nil, err
-				}
-				rows := make([]RoutineInfo, 0, len(all))
+				rows := make([]engine.HookView, 0, len(all))
 				for _, x := range all {
-					rows = append(rows, routineInfo(cmd, a, b, status, x, now))
+					rows = append(rows, hookView(a, status, x))
 				}
 				return rows, nil
 			})
 			if err != nil {
 				return err
 			}
-			rows = slices.DeleteFunc(rows, func(r RoutineInfo) bool {
+			rows = slices.DeleteFunc(rows, func(r engine.HookView) bool {
 				return r.Remote != "" && !slices.ContainsFunc(kinds, func(k engine.Kind) bool { return k.Written() == r.Kind })
 			})
 			if wantsJSON(cmd) {
@@ -81,7 +70,7 @@ func newRoutinesCmd() *cobra.Command {
 		}),
 	}
 	list.Flags().StringVar(&kind, "kind", "", "only this kind: llm or program (default: both)")
-	jsonFlag(list.Flags(), []RoutineInfo{})
+	jsonFlag(list.Flags(), []engine.HookView{})
 	scope.flags(list)
 	cmd.AddCommand(list, newRoutinesShowCmd(), newRoutinesCreateCmd(), newRoutinesUpdateCmd(), newRoutinesDeleteCmd(), newRoutinesCheckCmd(), newRoutinesTrustCmd(), newPauseCmd(routineGroup, false), newPauseCmd(routineGroup, true),
 		newLogsCmd(routineGroup), newReportCmd(routineGroup), newCatchUpCmd(routineGroup), newBackfillCmd(), newDismissCmd(routineGroup))
@@ -97,62 +86,6 @@ func listedKinds(kind string) ([]engine.Kind, error) {
 		return nil, fmt.Errorf("--kind %q: llm or program", kind)
 	}
 	return []engine.Kind{k}, nil
-}
-
-func routineInfo(cmd *cobra.Command, a *engine.App, b llm.Backend, status *runstatus.Status, x *engine.Hook, now time.Time) RoutineInfo {
-	f := viewOf(cmd, a, status, x)
-	c := f.Readiness.Config
-	if f.Readiness.ConfigErr == nil && f.Readiness.TrustErr != nil {
-		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s: %v\n", x.Name(), f.Readiness.TrustErr)
-	}
-	row := RoutineInfo{
-		Name: x.Name(), Kind: x.Kind().Written(), Path: x.Path(), Description: x.Description(),
-		Servers: []string{}, Tools: []string{}, BuiltinTools: []string{},
-		Enabled: c.Enabled, Schedule: string(c.Schedule), Timeout: settings.DurationText(c.Timeout), Folder: c.WorkFolder,
-		Permissions: f.Permissions, Apps: f.Apps, Trusted: f.Trusted, Untrusted: f.Untrusted, TurnOn: f.TurnOn, Program: f.Program,
-		LastRun: f.Entry.LastRun, Health: f.Entry.Health, Summary: f.Entry.Summary, Running: f.Entry.Running,
-	}
-	row.EachRun, row.CatchUpWindow = eachRunOf(c)
-	if c.Schedule != "" {
-		row.Staleness = settings.DurationText(c.Staleness)
-		row.ScheduleText = schedule.Text(string(c.Schedule))
-	}
-	row.Next = c.Next(x.Name(), now)
-	if c.StandsAlone {
-		row.Gaps, row.CatchingUp = f.Entry.Gaps, f.Entry.CatchingUp
-	}
-	if r := x.Prompt(); r != nil {
-		llmInfo(cmd, a, b, *r, &row)
-	}
-	row.Actions = origin{}.actions(row.rowState())
-	return row
-}
-
-func llmInfo(cmd *cobra.Command, a *engine.App, b llm.Backend, r routines.Routine, row *RoutineInfo) {
-	row.Servers, row.Tools, row.Model = r.Servers, r.Tools, r.Model
-	row.Session = "discard"
-	if row.Servers == nil {
-		row.Servers = []string{}
-	}
-	if row.Tools == nil {
-		row.Tools = []string{}
-	}
-	c, err := a.LLMConfig(r)
-	if err == nil {
-		row.Effort, row.Folder = c.Effort, c.Folder
-		if c.SaveSession {
-			row.Session = "save"
-		}
-		if c.BuiltinTools != nil {
-			row.BuiltinTools = c.BuiltinTools
-		}
-	}
-	if row.AgentModel, err = b.AgentModel(r.Model); err != nil {
-		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s: %v\n", r.Name, err)
-	}
-	if row.Effort != "default" {
-		row.AgentEffort = row.Effort
-	}
 }
 
 func warnBroken(cmd *cobra.Command, broken []engine.Broken) {

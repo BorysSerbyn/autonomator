@@ -48,7 +48,7 @@ func TestGapsCommands(t *testing.T) {
 	recordGaps(t, a, "timesheet")
 
 	cliSays(t, cfg, "  "+occ+"  ", "routines", "show", "timesheet")
-	d := cliJSON[RoutineDetail](t, cfg, "routines", "show", "timesheet")
+	d := cliJSON[engine.HookView](t, cfg, "routines", "show", "timesheet")
 	if d.Gaps != 1 || d.GapList[0].Occurrence != occ || !slices.Contains(d.Actions, "dismiss") || !slices.Contains(d.Actions, "catch-up") || d.Health != runstatus.HealthAttention {
 		t.Fatalf("show: %+v", d)
 	}
@@ -64,7 +64,7 @@ func TestGapsCommands(t *testing.T) {
 	if got := cliJSON[Dismissed](t, cfg, "routines", "dismiss", "timesheet", occ); len(got.Dismissed) != 1 || got.Gaps != 0 {
 		t.Fatalf("dismiss: %+v", got)
 	}
-	if d := cliJSON[RoutineDetail](t, cfg, "routines", "show", "timesheet"); d.Gaps != 0 || slices.Contains(d.Actions, "dismiss") {
+	if d := cliJSON[engine.HookView](t, cfg, "routines", "show", "timesheet"); d.Gaps != 0 || slices.Contains(d.Actions, "dismiss") {
 		t.Fatalf("after dismissing: %+v", d)
 	}
 }

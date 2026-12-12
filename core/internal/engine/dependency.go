@@ -22,8 +22,7 @@ type Resolvable interface {
 }
 
 type Dependent interface {
-	Name() string
-	View() DependentView
+	Declarer() DependentView
 	Dependencies(a *App) Dependencies
 }
 
@@ -38,30 +37,25 @@ type Dependencies []row
 
 func (ds *Dependencies) Add(d Dependency, off bool) { *ds = append(*ds, row{d, off}) }
 
-func cantBeOff(what string) *problem.Problem {
-	return &problem.Problem{Text: "needs " + what + " turned off, which isn't supported"}
-}
-
-type via struct {
-	DependentView
-	behind bool
+func cantBeOff(predicate string) *problem.Problem {
+	return &problem.Problem{Text: predicate + " turned off, which isn't supported"}
 }
 
 type node struct {
 	row
-	by []via
+	by, open []DependentView
 }
 
 func (ds Dependencies) walk(a *App) []node {
 	var out []node
 	at := map[row]int{}
-	var visit func(ds Dependencies, by via)
-	visit = func(ds Dependencies, by via) {
+	var visit func(ds Dependencies, by DependentView, behind bool)
+	visit = func(ds Dependencies, by DependentView, behind bool) {
 		for _, d := range ds {
 			sub, isDependent := d.Dependency.(Dependent)
 			v := by
 			if isDependent {
-				v.DependentView = sub.View()
+				v = sub.Declarer()
 			}
 			i, seen := at[d]
 			if !seen {
@@ -71,12 +65,15 @@ func (ds Dependencies) walk(a *App) []node {
 			if !slices.Contains(out[i].by, v) {
 				out[i].by = append(out[i].by, v)
 			}
+			if !behind && !slices.Contains(out[i].open, v) {
+				out[i].open = append(out[i].open, v)
+			}
 			if isDependent && !seen {
-				visit(sub.Dependencies(a), via{v.DependentView, v.behind || d.Unmet(a, d.Off) != nil})
+				visit(sub.Dependencies(a), v, behind || d.Unmet(a, d.Off) != nil)
 			}
 		}
 	}
-	visit(ds, via{})
+	visit(ds, DependentView{}, false)
 	return out
 }
 
@@ -90,25 +87,13 @@ func reachedOf[T Dependency](ns []node) iter.Seq2[T, node] {
 	}
 }
 
-func (n node) views(open bool) []DependentView {
-	var out []DependentView
-	for _, v := range n.by {
-		if !open || !v.behind {
-			out = append(out, v.DependentView)
-		}
-	}
-	return out
-}
-
 func (ds Dependencies) Unmet(a *App) []problem.Problem { return unmetIn(a, ds.walk(a)) }
 
 func unmetIn(a *App, ns []node) []problem.Problem {
 	var out []problem.Problem
 	for _, n := range ns {
-		if by := n.views(true); len(by) > 0 {
-			if p := n.Unmet(a, n.Off); p != nil {
-				out = append(out, spoken(*p, by))
-			}
+		if p := n.Unmet(a, n.Off); p != nil && len(n.open) > 0 {
+			out = append(out, spoken(*p, n.open))
 		}
 	}
 	return out
@@ -147,7 +132,7 @@ func conflictIn(ns []node) *problem.Problem {
 	for _, n := range ns {
 		i := slices.IndexFunc(ns, func(o node) bool { return o.row == row{n.Dependency, true} })
 		if !n.Off && i >= 0 {
-			return &problem.Problem{Text: spokenBy(n.views(false), "needs "+n.Name()) + " and " + spokenBy(ns[i].views(false), "holds it closed") +
+			return &problem.Problem{Text: spokenBy(n.by, "needs "+n.Name()) + " and " + spokenBy(ns[i].by, "holds it closed") +
 				": an app can't be both running and closed for one run"}
 		}
 	}
@@ -185,7 +170,7 @@ func (ds Dependencies) meet(ctx context.Context, a *App, c claim) ([]turnStep, e
 	for i, n := range ns {
 		steps[i] = func() (func(), *os.File, error) {
 			if p := n.Unmet(a, n.Off); p != nil {
-				return nil, nil, unmetError{spoken(*p, n.views(false))}
+				return nil, nil, unmetError{spoken(*p, n.by)}
 			}
 			if r, ok := n.Dependency.(Resolvable); ok {
 				return r.Resolve(ctx, a, n.Off, c)

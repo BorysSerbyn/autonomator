@@ -3,7 +3,6 @@ package problem
 import (
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/former"
@@ -33,13 +32,6 @@ func (p Problem) Err() error {
 		return errors.New(p.Text)
 	}
 	return fmt.Errorf("%s: `%s`", p.Text, p.Fix)
-}
-
-func (p Problem) About(v DependentView) string {
-	if !slices.Equal(p.By, []DependentView{v}) {
-		return ""
-	}
-	return strings.TrimPrefix(p.Text, "its "+v.Kind+" ")
 }
 
 func OnlyTrust(problems []Problem) bool {

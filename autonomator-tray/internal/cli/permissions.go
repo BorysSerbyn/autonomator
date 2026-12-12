@@ -17,13 +17,11 @@ func (c CLI) RequestPermission(permission string) (PermissionRequest, error) {
 	return out, c.call(&out, "permissions", "request", permission)
 }
 
-func (p PermissionDependency) Blocking() bool {
-	return p.State == "missing" || p.State == "not-checked"
-}
+func (p PermissionView) Blocking() bool { return p.State == "missing" || p.State == "not-checked" }
 
-func (p PermissionDependency) Shown() bool { return p.State != "unknown" && p.State != "unsupported" }
+func (p PermissionView) Shown() bool { return p.State != "unknown" && p.State != "unsupported" }
 
-func (p PermissionDependency) Reason() string {
+func (p PermissionView) Reason() string {
 	var parts []string
 	for _, s := range p.By {
 		switch s.Kind {
@@ -41,7 +39,7 @@ func (p PermissionDependency) Reason() string {
 	return "for " + strings.Join(parts, " and ")
 }
 
-func (p PermissionDependency) StateText() string {
+func (p PermissionView) StateText() string {
 	switch p.State {
 	case "granted":
 		return "Allowed"
@@ -55,8 +53,8 @@ func (p PermissionDependency) StateText() string {
 	return "Not on this computer"
 }
 
-func BlockingPermissions(list []PermissionDependency) []PermissionDependency {
-	var out []PermissionDependency
+func BlockingPermissions(list []PermissionView) []PermissionView {
+	var out []PermissionView
 	for _, p := range list {
 		if p.Blocking() {
 			out = append(out, p)
@@ -65,7 +63,7 @@ func BlockingPermissions(list []PermissionDependency) []PermissionDependency {
 	return out
 }
 
-func WontRunText(list []PermissionDependency) string {
+func WontRunText(list []PermissionView) string {
 	var labels []string
 	for _, p := range BlockingPermissions(list) {
 		labels = append(labels, p.Label)

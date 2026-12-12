@@ -46,7 +46,7 @@ func (s SignIn) Name() string { return s.name }
 
 func (s SignIn) Unmet(a *App, off bool) *problem.Problem {
 	if off {
-		return cantBeOff("the " + s.name + " sign-in")
+		return cantBeOff("needs the " + s.name + " sign-in")
 	}
 	p, ok := a.signIns.Load(s)
 	if !ok {
@@ -61,7 +61,7 @@ func (a *App) signInProblem(s SignIn) *problem.Problem {
 	if !ok || !set.Missing(x) {
 		return nil
 	}
-	return &problem.Problem{Text: "needs the " + s.name + " sign-in", Fix: a.signInCommand(SignInDependency{x.Name, x.Kind}), Outcome: runstatus.OutcomeNeedsReauth}
+	return &problem.Problem{Text: "needs the " + s.name + " sign-in", Fix: SignIn{x.Name, x.Kind}.View(a).Fix, Outcome: runstatus.OutcomeNeedsReauth}
 }
 
 func (a *App) signInSet() *signin.Set {
@@ -69,28 +69,29 @@ func (a *App) signInSet() *signin.Set {
 	return a.knownSignIns
 }
 
-func (a *App) signInCommand(n SignInDependency) string {
-	if len(a.signInSet().Kinds(n.Name)) > 1 {
-		return product.Command + " auth login " + n.Name + " --kind " + n.Kind
-	}
-	return product.Command + " auth login " + n.Name
-}
-
-type SignInDependency struct {
+type SignInView struct {
 	Name string `json:"name"`
 	Kind string `json:"kind" jsonschema:"enum=remote,enum=local,enum=in-process,enum=api-key,enum=token,enum=program,enum=hook,enum=stream"`
+	Fix  string `json:"fix" desc:"Fix is the command that signs in."`
 }
 
-func (a *App) SignInsNeeded(x Dependent) []SignInDependency {
-	return a.signInsIn(x.Dependencies(a).walk(a))
+func (s SignIn) View(a *App) SignInView {
+	set := a.signInSet()
+	if x, ok := set.FindOf(s.name, s.kind); ok {
+		s = SignIn{x.Name, x.Kind}
+	}
+	v := SignInView{Name: s.name, Kind: s.kind, Fix: product.Command + " auth login " + s.name}
+	if len(set.Kinds(s.name)) > 1 {
+		v.Fix += " --kind " + s.kind
+	}
+	return v
 }
 
-func (a *App) signInsIn(ns []node) []SignInDependency {
-	var out []SignInDependency
-	signIns := a.signInSet()
-	for w := range reachedOf[SignIn](ns) {
-		if s, ok := signIns.FindOf(w.name, w.kind); ok && w.Unmet(a, false) != nil && !slices.Contains(out, SignInDependency{s.Name, s.Kind}) {
-			out = append(out, SignInDependency{s.Name, s.Kind})
+func (a *App) unmetSignIns(ns []node) []SignInView {
+	var out []SignInView
+	for s := range reachedOf[SignIn](ns) {
+		if v := s.View(a); s.Unmet(a, false) != nil && !slices.Contains(out, v) {
+			out = append(out, v)
 		}
 	}
 	return out

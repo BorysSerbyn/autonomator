@@ -23,6 +23,10 @@
       "description": {
         "type": "string"
       },
+      "source": {
+        "type": "string",
+        "description": "Source is its file as written (streams show)."
+      },
       "mode": {
         "type": "string",
         "enum": [
@@ -38,43 +42,61 @@
       "timeout": {
         "type": "string"
       },
-      "executable": {
-        "type": "string",
-        "description": "Executable is the app's copy, the one that runs; Checksum its SHA-256\n(trust is keyed to it)."
-      },
-      "checksum": {
-        "type": "string"
-      },
-      "args": {
-        "items": {
-          "type": "string"
-        },
-        "type": "array"
-      },
-      "secrets": {
-        "items": {
-          "properties": {
-            "name": {
+      "program": {
+        "properties": {
+          "executable": {
+            "type": "string",
+            "description": "Executable is the app's copy, the one that runs."
+          },
+          "checksum": {
+            "type": "string",
+            "description": "Checksum is the executable's SHA-256 (trust is keyed to it)."
+          },
+          "args": {
+            "items": {
               "type": "string"
             },
-            "env": {
-              "type": "string",
-              "description": "Env is the environment variable it's passed as."
-            },
-            "stored": {
-              "type": "boolean"
-            }
+            "type": "array"
           },
-          "additionalProperties": false,
-          "type": "object",
-          "required": [
-            "name",
-            "env",
-            "stored"
-          ],
-          "description": "ProgramSecret is a secret a program declares, and whether it's stored (`auth login \u003cprogram\u003e` stores it)."
+          "writes": {
+            "type": "boolean",
+            "description": "Writes is whether it can change anything: a dry run passes it\n--dry-run; one that doesn't write runs as it is."
+          },
+          "secrets": {
+            "items": {
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "env": {
+                  "type": "string",
+                  "description": "Env is the environment variable it's passed as."
+                },
+                "stored": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false,
+              "type": "object",
+              "required": [
+                "name",
+                "env",
+                "stored"
+              ],
+              "description": "ProgramSecret is a secret a program declares, and whether it's stored (`auth login \u003cprogram\u003e` stores it)."
+            },
+            "type": "array"
+          }
         },
-        "type": "array"
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "executable",
+          "args",
+          "writes",
+          "secrets"
+        ],
+        "description": "Program is what runs and with what, which trusting it approves."
       },
       "enabled": {
         "type": "boolean",
@@ -83,8 +105,20 @@
       "trusted": {
         "type": "boolean"
       },
+      "trustedToo": {
+        "type": "boolean",
+        "description": "TrustedToo is true, in a hook's review, when trusting the hook trusts\nit too (it's in the hook's Also)."
+      },
       "untrusted": {
-        "type": "string"
+        "type": "string",
+        "description": "Untrusted says why it isn't trusted (no such stream, not trusted yet,\nchanged)."
+      },
+      "changes": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array",
+        "description": "Changes since it was last trusted."
       },
       "hooks": {
         "items": {
@@ -159,7 +193,8 @@
                 ],
                 "description": "DependentView is what declares a permission or an app something needs: a plugin it uses, its own program (a program's, a program hook's) or its stream."
               },
-              "type": "array"
+              "type": "array",
+              "description": "By is what declares it for what needs it; absent in permissions list,\nwhose neededBy says it."
             },
             "where": {
               "type": "string",
@@ -167,6 +202,70 @@
             },
             "settingsUrl": {
               "type": "string"
+            },
+            "fix": {
+              "type": "string",
+              "description": "Fix says how to grant it: the command that asks the OS, or where it's\nturned on."
+            },
+            "neededBy": {
+              "items": {
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "routine",
+                      "program",
+                      "hook",
+                      "stream"
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "description": "Enabled is whether it's on: a routine or a hook enabled, a stream not\npaused."
+                  },
+                  "by": {
+                    "items": {
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "plugin",
+                            "program",
+                            "hook",
+                            "stream"
+                          ]
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "kind",
+                        "name"
+                      ],
+                      "description": "DependentView is what declares a permission or an app something needs: a plugin it uses, its own program (a program's, a program hook's) or its stream."
+                    },
+                    "type": "array",
+                    "description": "By is what declares the permission for it."
+                  }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                  "kind",
+                  "name",
+                  "enabled",
+                  "by"
+                ],
+                "description": "PermissionUse is something that needs a permission: a routine (LLM), a program, a hook or a stream."
+              },
+              "type": "array",
+              "description": "NeededBy is everything that needs it, in permissions list."
             }
           },
           "additionalProperties": false,
@@ -174,10 +273,9 @@
           "required": [
             "permission",
             "label",
-            "state",
-            "by"
+            "state"
           ],
-          "description": "PermissionDependency is a permission something depends on, what declares it, and what the scheduler last found."
+          "description": "PermissionView is a permission: what the scheduler last found, how it's granted, and what needs it."
         },
         "type": "array",
         "description": "Permissions are what the OS must allow it, as its file declares, with\nwhat the scheduler last found: it isn't started while one isn't\ngranted. Absent when none."
@@ -188,25 +286,126 @@
             "name": {
               "type": "string"
             },
+            "path": {
+              "type": "string",
+              "description": "Path is its app.yaml in the app's folders (absent while it isn't installed)."
+            },
+            "description": {
+              "type": "string"
+            },
+            "source": {
+              "type": "string",
+              "description": "Source is its app.yaml as written (apps show)."
+            },
+            "runningScript": {
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "checksum": {
+                  "type": "string",
+                  "description": "Checksum is its SHA-256 (trust is keyed to it), in a trust review."
+                }
+              },
+              "additionalProperties": false,
+              "type": "object",
+              "required": [
+                "path"
+              ],
+              "description": "RunningScript, Start and Stop are the app's copies of the scripts that say whether it's running, open it and quit it; they run only once it's trusted."
+            },
+            "start": {
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "checksum": {
+                  "type": "string",
+                  "description": "Checksum is its SHA-256 (trust is keyed to it), in a trust review."
+                }
+              },
+              "additionalProperties": false,
+              "type": "object",
+              "required": [
+                "path"
+              ]
+            },
+            "stop": {
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "checksum": {
+                  "type": "string",
+                  "description": "Checksum is its SHA-256 (trust is keyed to it), in a trust review."
+                }
+              },
+              "additionalProperties": false,
+              "type": "object",
+              "required": [
+                "path"
+              ]
+            },
             "running": {
+              "type": "boolean",
+              "description": "Running is what its running script says; false while it isn't trusted, as its scripts run only once it is, and while RunningError says it gave no answer."
+            },
+            "runningError": {
+              "type": "string",
+              "description": "RunningError is why its running script gave no answer: it didn't finish in time, couldn't start, or exited with neither 0 (running) nor 1 (not running)."
+            },
+            "trusted": {
               "type": "boolean"
+            },
+            "untrusted": {
+              "type": "string"
+            },
+            "changes": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "description": "Changes since it was last trusted, in a trust review."
             },
             "problem": {
               "type": "string",
-              "description": "Problem is what keeps it from being opened: not installed, not trusted."
+              "description": "Problem is what keeps it from being opened: not installed, not loading, not trusted."
             },
             "fix": {
               "type": "string",
               "description": "Fix is the command that fixes Problem, when there is one."
+            },
+            "neededBy": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "description": "NeededBy are the routines, hooks and streams that need it running, in apps list and show; it can't be deleted while one does."
+            },
+            "heldBy": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "description": "HeldBy are the runs holding it closed now, by routine or hook: it isn't opened until they're done."
+            },
+            "reopenFailed": {
+              "type": "string",
+              "description": "ReopenFailed says it was running before its holds and couldn't be opened again after them, and why; the scheduler tries again every 5 minutes until it runs."
+            },
+            "reopenFix": {
+              "type": "string",
+              "description": "ReopenFix is the command that fixes ReopenFailed."
             }
           },
           "additionalProperties": false,
           "type": "object",
           "required": [
             "name",
-            "running"
+            "running",
+            "trusted"
           ],
-          "description": "AppDependency is an app something depends on: whether it's running, and what keeps it from opening."
+          "description": "AppView is an app: its scripts, whether it's running and trusted, what keeps it from opening, and what needs or holds it."
         },
         "type": "array",
         "description": "Apps are the apps it needs running: while one isn't, the hooks\nlistening to it hear nothing. Absent when none."
@@ -268,16 +467,11 @@
     "type": "object",
     "required": [
       "name",
-      "path",
-      "mode",
-      "executable",
-      "args",
-      "secrets",
       "enabled",
       "trusted",
       "hooks"
     ],
-    "description": "StreamInfo is one row of `streams list --json`."
+    "description": "StreamView is a stream: what it runs, its trust, the hooks listening, and how it last went."
   },
   "type": "array",
   "title": "autono streams list --json"

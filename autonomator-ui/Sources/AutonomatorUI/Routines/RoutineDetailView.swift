@@ -251,7 +251,7 @@ struct RoutineAccess: View {
     }
 
     private var review: TrustReviewView {
-        let surface = model.trustReview?.surface
+        let surface = model.trustReview
         var view = TrustReviewView(
             servers: surface?.servers ?? detail.servers, tools: surface?.tools ?? detail.tools,
             builtinTools: surface?.builtinTools ?? detail.builtinTools, folder: surface?.folder ?? detail.folder,
@@ -300,8 +300,8 @@ struct TrustReviewView: View {
         note: String?
     ) {
         self.init(
-            servers: review.surface.servers, tools: review.surface.tools, builtinTools: review.surface.builtinTools,
-            folder: review.surface.folder, program: review.program, review: review, error: error, trust: trust,
+            servers: review.servers, tools: review.tools, builtinTools: review.builtinTools,
+            folder: review.folder, program: review.program, review: review, error: error, trust: trust,
             working: working)
         self.actionTitle = actionTitle
         self.note = note
@@ -363,7 +363,7 @@ struct TrustReviewView: View {
     }
 
     private var writes: Set<String> {
-        Set((review?.tools ?? []).filter { !$0.readOnly }.map(\.name))
+        Set((review?.checkedTools ?? []).filter { !$0.readOnly }.map(\.name))
     }
 
     @ViewBuilder private func names(_ list: [String], marked: Set<String> = []) -> some View {
@@ -429,7 +429,8 @@ struct ProgramFile: View {
     var update = "\(AppInfo.command) routines update"
 
     init(detail: RoutineDetail) {
-        self.init(description: detail.description, path: detail.path, folder: detail.folder, source: detail.source)
+        self.init(
+            description: detail.description, path: detail.path, folder: detail.folder, source: detail.source ?? "")
     }
 
     init(

@@ -77,7 +77,7 @@ func (g *granter) grant(permission string) {
 	})
 }
 
-func (g *granter) saw(list []cli.PermissionDependency) {
+func (g *granter) saw(list []cli.PermissionView) {
 	for _, p := range list {
 		if p.State == "granted" && g.waiting[p.Permission] {
 			delete(g.waiting, p.Permission)
@@ -87,7 +87,7 @@ func (g *granter) saw(list []cli.PermissionDependency) {
 	}
 }
 
-func (g *granter) rows(list []cli.PermissionDependency) []fyne.CanvasObject {
+func (g *granter) rows(list []cli.PermissionView) []fyne.CanvasObject {
 	var out []fyne.CanvasObject
 	for _, p := range list {
 		icon := widget.NewIcon(theme.NewSuccessThemedResource(theme.ConfirmIcon()))
@@ -125,7 +125,7 @@ func (g *granter) rows(list []cli.PermissionDependency) []fyne.CanvasObject {
 	return out
 }
 
-func (g *granter) banner(name string, list []cli.PermissionDependency) fyne.CanvasObject {
+func (g *granter) banner(name string, list []cli.PermissionView) fyne.CanvasObject {
 	blocking := cli.BlockingPermissions(list)
 	if len(blocking) == 0 {
 		return nil
@@ -138,8 +138,8 @@ func (g *granter) banner(name string, list []cli.PermissionDependency) fyne.Canv
 	return card(false, append(objects, g.rows(blocking)...)...)
 }
 
-func (g *granter) card(list []cli.PermissionDependency) fyne.CanvasObject {
-	var shown []cli.PermissionDependency
+func (g *granter) card(list []cli.PermissionView) fyne.CanvasObject {
+	var shown []cli.PermissionView
 	for _, p := range list {
 		if p.Shown() {
 			shown = append(shown, p)

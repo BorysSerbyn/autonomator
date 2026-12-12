@@ -105,8 +105,8 @@ func TestTemplatesInstallFolders(t *testing.T) {
 	if got.Kind != "hook" || len(got.Also) != 1 || got.Also[0].Name != "gh-reviews" {
 		t.Fatalf("%+v", got)
 	}
-	if h := cliJSON[HookDetail](t, cfg, "hooks", "show", "pr-review-requested"); h.Enabled || h.Trusted {
-		t.Fatalf("hook on or trusted: %+v", h.HookInfo)
+	if h := cliJSON[engine.HookView](t, cfg, "hooks", "show", "pr-review-requested"); h.Enabled || h.Trusted {
+		t.Fatalf("hook on or trusted: %+v", h)
 	}
 	putTemplates(t, dir, map[string]string{"github/src/gh.sh": "#!/bin/sh\necho v2\n"})
 	if ups := outdated(t, cfg); len(ups["pr-review-requested"].With) != 1 || ups["gh-reviews"].Kind != "stream" {
@@ -121,7 +121,7 @@ func TestTemplatesInstallFolders(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(data, "streams/gh-reviews/stream.yaml")); !strings.Contains(string(b), `[author, "rick"]`) {
 		t.Fatalf("the stream's value is lost:\n%s", b)
 	}
-	if s := cliJSON[StreamDetail](t, cfg, "streams", "show", "gh-reviews"); s.Trusted {
+	if s := cliJSON[engine.StreamView](t, cfg, "streams", "show", "gh-reviews"); s.Trusted {
 		t.Fatal("an untrusted stream became trusted")
 	}
 }

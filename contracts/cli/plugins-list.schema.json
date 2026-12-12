@@ -34,9 +34,6 @@
             "name": {
               "type": "string"
             },
-            "running": {
-              "type": "boolean"
-            },
             "tools": {
               "items": {
                 "type": "string"
@@ -48,10 +45,9 @@
           "additionalProperties": false,
           "type": "object",
           "required": [
-            "name",
-            "running"
+            "name"
           ],
-          "description": "PluginApp is an app a plugin needs running, and whether it is."
+          "description": "PluginApp is an app a plugin names: it needs it running, or holds it closed, when one of Tools is allowed."
         },
         "type": "array",
         "description": "Needs are the apps it needs running."
@@ -62,9 +58,6 @@
             "name": {
               "type": "string"
             },
-            "running": {
-              "type": "boolean"
-            },
             "tools": {
               "items": {
                 "type": "string"
@@ -76,10 +69,9 @@
           "additionalProperties": false,
           "type": "object",
           "required": [
-            "name",
-            "running"
+            "name"
           ],
-          "description": "PluginApp is an app a plugin needs running, and whether it is."
+          "description": "PluginApp is an app a plugin names: it needs it running, or holds it closed, when one of Tools is allowed."
         },
         "type": "array",
         "description": "Holds are the apps it turns off while a run uses it."

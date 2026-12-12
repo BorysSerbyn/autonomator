@@ -304,14 +304,14 @@ func TestAFailedReopenStaysAProblemUntilTheAppRuns(t *testing.T) {
 	p := photosApp(t, a)
 	touch(t, p.broken)
 	finished(t, inBackground(a, trustedProgram(t, a, "backup", "holds: [photos]\n", "true\n"), false))
-	view := func() ExternalAppView {
+	view := func() AppView {
 		t.Helper()
 		b := a.reloaded(t)
 		d, err := b.FindExternalApp("photos")
 		if err != nil {
 			t.Fatal(err)
 		}
-		return b.ExternalAppViews([]apps.ExternalApp{d})[0]
+		return b.AppView(d.Name)
 	}
 	told := func() int {
 		f, err := notifications.Load(a.Layout.Notifications())

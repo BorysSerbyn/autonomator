@@ -678,8 +678,8 @@ func (h *Hook) access() []fyne.CanvasObject {
 		return objects
 	}
 	objects = append(objects, divider())
-	review := cli.TrustOutput{Routine: d.Name, Surface: cli.Surface{Servers: d.Servers, Tools: d.Tools,
-		BuiltinTools: d.BuiltinTools, Folder: d.Folder}, Program: d.Program}
+	review := cli.TrustOutput{Name: d.Name, Servers: d.Servers, Tools: d.Tools,
+		BuiltinTools: d.BuiltinTools, Folder: d.Folder, Program: d.Program}
 	if h.review != nil {
 		review = *h.review
 	}

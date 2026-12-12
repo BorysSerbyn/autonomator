@@ -21,7 +21,7 @@ func (a *App) appUsers() (needs, holds map[string][]string, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	dependents := make([]Dependent, 0, len(all)+len(ws))
+	dependents := make([]Installation, 0, len(all)+len(ws))
 	for _, x := range all {
 		dependents = append(dependents, x)
 	}
@@ -42,6 +42,13 @@ func (a *App) appUsers() (needs, holds map[string][]string, err error) {
 		slices.Sort(users)
 	}
 	return needs, holds, nil
+}
+
+func (a *App) AppView(name string) AppView {
+	v := ExternalApp{name}.View(a)
+	needs, _, _ := a.appUsers()
+	v.NeededBy = needs[name]
+	return v
 }
 
 func (a *App) isOn(x *Hook) bool {

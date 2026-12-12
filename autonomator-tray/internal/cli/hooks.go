@@ -21,34 +21,34 @@ type StreamEvent struct {
 }
 
 type HookInfo struct {
-	Name         string                 `json:"name"`
-	Kind         string                 `json:"kind,omitempty"`
-	Path         string                 `json:"path"`
-	Description  string                 `json:"description,omitempty"`
-	On           On                     `json:"on"`
-	Batch        bool                   `json:"batch,omitempty"`
-	Enabled      bool                   `json:"enabled"`
-	Staleness    string                 `json:"staleness"`
-	Timeout      string                 `json:"timeout"`
-	Rate         int                    `json:"rate"`
-	Folder       string                 `json:"folder,omitempty"`
-	Trusted      bool                   `json:"trusted"`
-	Untrusted    string                 `json:"untrusted,omitempty"`
-	TurnOn       bool                   `json:"turnOn,omitempty"`
-	Problem      string                 `json:"problem,omitempty"`
-	Servers      []string               `json:"servers,omitempty"`
-	Tools        []string               `json:"tools,omitempty"`
-	BuiltinTools []string               `json:"builtinTools,omitempty"`
-	Model        string                 `json:"model,omitempty"`
-	Program      *ProgramInfo           `json:"program,omitempty"`
-	LastRun      *LastRun               `json:"lastRun,omitempty"`
-	Permissions  []PermissionDependency `json:"permissions,omitempty"`
-	Remote       string                 `json:"remote,omitempty"`
-	RemoteState  string                 `json:"remoteState,omitempty"`
-	Health       string                 `json:"health,omitempty"`
-	Summary      string                 `json:"summary,omitempty"`
-	Running      bool                   `json:"running,omitempty"`
-	Actions      []string               `json:"actions,omitempty"`
+	Name         string           `json:"name"`
+	Kind         string           `json:"kind,omitempty"`
+	Path         string           `json:"path"`
+	Description  string           `json:"description,omitempty"`
+	On           On               `json:"on"`
+	Batch        bool             `json:"batch,omitempty"`
+	Enabled      bool             `json:"enabled"`
+	Staleness    string           `json:"staleness"`
+	Timeout      string           `json:"timeout"`
+	Rate         int              `json:"rate"`
+	Folder       string           `json:"folder,omitempty"`
+	Trusted      bool             `json:"trusted"`
+	Untrusted    string           `json:"untrusted,omitempty"`
+	TurnOn       bool             `json:"turnOn,omitempty"`
+	Problem      string           `json:"problem,omitempty"`
+	Servers      []string         `json:"servers,omitempty"`
+	Tools        []string         `json:"tools,omitempty"`
+	BuiltinTools []string         `json:"builtinTools,omitempty"`
+	Model        string           `json:"model,omitempty"`
+	Program      *ProgramInfo     `json:"program,omitempty"`
+	LastRun      *LastRun         `json:"lastRun,omitempty"`
+	Permissions  []PermissionView `json:"permissions,omitempty"`
+	Remote       string           `json:"remote,omitempty"`
+	RemoteState  string           `json:"remoteState,omitempty"`
+	Health       string           `json:"health,omitempty"`
+	Summary      string           `json:"summary,omitempty"`
+	Running      bool             `json:"running,omitempty"`
+	Actions      []string         `json:"actions,omitempty"`
 	Occurrences
 }
 
@@ -64,31 +64,28 @@ type HookDetail struct {
 }
 
 type StreamInfo struct {
-	Name        string                 `json:"name"`
-	Path        string                 `json:"path"`
-	Description string                 `json:"description,omitempty"`
-	Mode        string                 `json:"mode"`
-	Interval    string                 `json:"interval,omitempty"`
-	Timeout     string                 `json:"timeout,omitempty"`
-	Executable  string                 `json:"executable"`
-	Checksum    string                 `json:"checksum,omitempty"`
-	Args        []string               `json:"args"`
-	Secrets     []ProgramSecret        `json:"secrets"`
-	Enabled     bool                   `json:"enabled"`
-	Trusted     bool                   `json:"trusted"`
-	Untrusted   string                 `json:"untrusted,omitempty"`
-	Hooks       []string               `json:"hooks"`
-	LastPollAt  *time.Time             `json:"lastPollAt,omitempty"`
-	StartedAt   *time.Time             `json:"startedAt,omitempty"`
-	LastEventAt *time.Time             `json:"lastEventAt,omitempty"`
-	Error       string                 `json:"error,omitempty"`
-	ErrorAt     *time.Time             `json:"errorAt,omitempty"`
-	Permissions []PermissionDependency `json:"permissions,omitempty"`
-	Events      []StreamEvent          `json:"events,omitempty"`
-	Hint        string                 `json:"hint,omitempty"`
-	Remote      string                 `json:"remote,omitempty"`
-	RemoteState string                 `json:"remoteState,omitempty"`
-	Actions     []string               `json:"actions,omitempty"`
+	Name        string           `json:"name"`
+	Path        string           `json:"path"`
+	Description string           `json:"description,omitempty"`
+	Mode        string           `json:"mode"`
+	Interval    string           `json:"interval,omitempty"`
+	Timeout     string           `json:"timeout,omitempty"`
+	Program     ProgramInfo      `json:"program"`
+	Enabled     bool             `json:"enabled"`
+	Trusted     bool             `json:"trusted"`
+	Untrusted   string           `json:"untrusted,omitempty"`
+	Hooks       []string         `json:"hooks"`
+	LastPollAt  *time.Time       `json:"lastPollAt,omitempty"`
+	StartedAt   *time.Time       `json:"startedAt,omitempty"`
+	LastEventAt *time.Time       `json:"lastEventAt,omitempty"`
+	Error       string           `json:"error,omitempty"`
+	ErrorAt     *time.Time       `json:"errorAt,omitempty"`
+	Permissions []PermissionView `json:"permissions,omitempty"`
+	Events      []StreamEvent    `json:"events,omitempty"`
+	Hint        string           `json:"hint,omitempty"`
+	Remote      string           `json:"remote,omitempty"`
+	RemoteState string           `json:"remoteState,omitempty"`
+	Actions     []string         `json:"actions,omitempty"`
 }
 
 func (w StreamInfo) Can(action string) bool { return slices.Contains(w.Actions, action) }
@@ -98,18 +95,14 @@ type StreamDetail struct {
 	Source string `json:"source"`
 }
 
-func (w StreamInfo) Program() ProgramInfo {
-	return ProgramInfo{Executable: w.Executable, Checksum: w.Checksum, Args: w.Args, Secrets: w.Secrets}
-}
-
 type StreamTrustOutput struct {
-	Stream      string                 `json:"stream"`
-	Mode        string                 `json:"mode"`
-	Program     ProgramInfo            `json:"program"`
-	Events      []StreamEvent          `json:"events,omitempty"`
-	Changes     []string               `json:"changes"`
-	Trusted     bool                   `json:"trusted"`
-	Permissions []PermissionDependency `json:"permissions,omitempty"`
+	Name        string           `json:"name"`
+	Mode        string           `json:"mode"`
+	Program     ProgramInfo      `json:"program"`
+	Events      []StreamEvent    `json:"events,omitempty"`
+	Changes     []string         `json:"changes,omitempty"`
+	Trusted     bool             `json:"trusted"`
+	Permissions []PermissionView `json:"permissions,omitempty"`
 }
 
 type Event struct {

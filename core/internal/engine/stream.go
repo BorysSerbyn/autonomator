@@ -5,13 +5,16 @@ import (
 	"fmt"
 	"iter"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/former"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
@@ -27,7 +30,6 @@ func (w *stream) Settings() []settings.Setting   { return w.w.Program.Settings()
 func (w *stream) Store() *Store                  { return streamStore }
 func (w *stream) secrets() []programs.Secret     { return w.w.Program.Secrets }
 func (w *stream) Dependencies(*App) Dependencies { return programDependencies(w.w.Program) }
-func (w *stream) View() DependentView            { return viewOf(w) }
 
 func (w *stream) approval(*App) (trust.Approval, error) {
 	sum, err := programs.Checksum(w.w.Program.Executable)
@@ -91,8 +93,10 @@ func (w namedStream) paused(a *App) string {
 
 type Stream struct{ name string }
 
-func (w Stream) Name() string        { return w.name }
-func (w Stream) View() DependentView { return DependentView{Kind: programs.KindStream, Name: w.name} }
+func (w Stream) Name() string { return w.name }
+func (w Stream) Declarer() DependentView {
+	return DependentView{Kind: programs.KindStream, Name: w.name}
+}
 
 func (w Stream) Dependencies(a *App) Dependencies {
 	if found, err := a.FindStream(w.name); err == nil {
@@ -101,9 +105,92 @@ func (w Stream) Dependencies(a *App) Dependencies {
 	return Dependencies{{SignIn{w.name, programs.KindStream}, false}}
 }
 
+type StreamView struct {
+	Name        string                `json:"name"`
+	Remote      string                `json:"remote,omitempty"`
+	RemoteState runstatus.RemoteState `json:"remoteState,omitempty" jsonschema:"enum=connected,enum=unreachable,enum=incompatible"`
+	Path        string                `json:"path,omitempty"`
+	Description string                `json:"description,omitempty"`
+	Source      string                `json:"source,omitempty" desc:"Source is its file as written (streams show)."`
+	Mode        former.StreamMode     `json:"mode,omitempty" jsonschema:"enum=poll,enum=live" desc:"Mode is poll (run every interval: a discrete stream) or live (one\nlong-lived process that prints events as they happen)."`
+	Interval    string                `json:"interval,omitempty" desc:"Interval and Timeout are a poll stream's: how often it runs, and how\nlong one poll may take."`
+	Timeout     string                `json:"timeout,omitempty"`
+	Program     *ProgramInfo          `json:"program,omitempty" desc:"Program is what runs and with what, which trusting it approves."`
+	Enabled     bool                  `json:"enabled" desc:"Enabled is false while it's paused."`
+	Trusted     bool                  `json:"trusted"`
+	TrustedToo  bool                  `json:"trustedToo,omitempty" desc:"TrustedToo is true, in a hook's review, when trusting the hook trusts\nit too (it's in the hook's Also)."`
+	Untrusted   string                `json:"untrusted,omitempty" desc:"Untrusted says why it isn't trusted (no such stream, not trusted yet,\nchanged)."`
+	Changes     []string              `json:"changes,omitempty" desc:"Changes since it was last trusted."`
+	Hooks       []string              `json:"hooks" desc:"Hooks are the hooks that listen to it; it runs while one of them is\non (and it's trusted and not paused)."`
+	LastPollAt  *time.Time            `json:"lastPollAt,omitempty" desc:"LastPollAt is when a poll last worked; StartedAt when a live stream\nlast started; LastEventAt when it last printed a new event."`
+	StartedAt   *time.Time            `json:"startedAt,omitempty"`
+	LastEventAt *time.Time            `json:"lastEventAt,omitempty"`
+	Error       string                `json:"error,omitempty" desc:"Error is why its last poll failed or a live stream last ended early\n(cleared once it works again, or a permission it needs changes), and\nErrorAt when."`
+	ErrorAt     *time.Time            `json:"errorAt,omitempty"`
+	Permissions []PermissionView      `json:"permissions,omitempty" desc:"Permissions are what the OS must allow it, as its file declares, with\nwhat the scheduler last found: it isn't started while one isn't\ngranted. Absent when none."`
+	Apps        []AppView             `json:"apps,omitempty" desc:"Apps are the apps it needs running: while one isn't, the hooks\nlistening to it hear nothing. Absent when none."`
+	Held        string                `json:"held,omitempty" desc:"Held says an app it needs is held closed, and by what: it's stopped\nuntil they're done, and that isn't an error (Error is absent meanwhile)."`
+	Actions     []string              "json:\"actions,omitempty\" jsonschema:\"enum=turn-on,enum=pause,enum=resume,enum=sign-in,enum=delete\" desc:\"Actions are what this core takes on it now (sign-in: `auth login <name> --kind stream`).\""
+	Events      []StreamEvent         `json:"events,omitempty" desc:"Events are the events it declares it prints, in its file's order,\neach with its label and the hooks that act on it. Absent when it\ndeclares none: it may print any type (Hint says so)."`
+	Hint        string                `json:"hint,omitempty" desc:"Hint is a nudge about how it's written that doesn't keep it from\nrunning (it doesn't declare its events): never a problem."`
+}
+
+func (w Stream) View(a *App) StreamView {
+	v := StreamView{Name: w.name, Hooks: []string{}}
+	found, err := a.FindStream(w.name)
+	if err != nil {
+		v.Untrusted = err.Error()
+		return v
+	}
+	x, on := StreamInstallation(found), a.HooksOn()[w.name]
+	ns := x.Dependencies(a).walk(a)
+	needed, _ := appsIn(ns)
+	v.Path, v.Description, v.Mode, v.Program = found.Path, found.Description, former.StreamMode(found.Mode), a.ProgramInfo(found.Program)
+	v.Permissions, v.Apps, v.Held, v.Hint = a.permissionViews(x, ns), appViews(a, needed), a.streamHeld(found), StreamHint(found)
+	if found.Mode == streams.ModePoll {
+		v.Interval, v.Timeout = settings.DurationText(found.Interval), settings.DurationText(found.Timeout)
+	}
+	v.Enabled, _ = a.Enabled(x)
+	switch rv, err := a.Review(x); {
+	case err != nil:
+		v.Untrusted = err.Error()
+	case !rv.Known:
+		v.Untrusted = "not trusted yet"
+	case !rv.Trusted:
+		v.Untrusted, v.Changes = "changed since you trusted it: "+strings.Join(rv.Changes, "; "), rv.Changes
+	default:
+		v.Trusted, v.Changes = true, rv.Changes
+	}
+	for _, h := range on {
+		v.Hooks = append(v.Hooks, h.Name)
+	}
+	if found.Declared() {
+		v.Events = StreamEvents(found, on)
+	}
+	if st := a.StreamStates()[w.name]; st != nil {
+		v.LastPollAt, v.StartedAt, v.LastEventAt = st.LastPollAt, st.StartedAt, st.LastEventAt
+		if v.Held == "" {
+			v.Error, v.ErrorAt = st.Error, st.ErrorAt
+		}
+	}
+	return v
+}
+
+func (a *App) HooksOn() map[string][]hooks.Hook {
+	out := map[string][]hooks.Hook{}
+	if set, err := hooks.In(a.Layout.Hooks()).Load(); err == nil {
+		for _, h := range set.Items {
+			out[h.On.Stream] = append(out[h.On.Stream], hooks.Hook{Name: h.Name, On: hooks.On{Stream: h.On.Stream, Type: h.On.Type}, Batch: h.Batch})
+		}
+	}
+	return out
+}
+
+func (a *App) StreamView(name string) StreamView { return Stream{name}.View(a) }
+
 func (w Stream) Unmet(a *App, off bool) *problem.Problem {
 	if off {
-		return cantBeOff("itself")
+		return cantBeOff("is needed")
 	}
 	found, err := a.FindStream(w.name)
 	var broken Broken
@@ -137,7 +224,7 @@ func (w namedStream) problems(a *App, failing bool) []problem.Problem {
 	if a.streamHeld(found) != "" {
 		return nil
 	}
-	by := []DependentView{Stream{name}.View()}
+	by := []DependentView{Stream{name}.Declarer()}
 	for _, app := range found.Program.Apps {
 		if !app.Off && !a.ExternalAppRunning(app.Name) && (ExternalApp{app.Name}).Unmet(a, false) == nil {
 			return []problem.Problem{{Text: "its stream " + name + " needs " + app.Name + " running", By: by, Fix: product.Command + " apps open " + app.Name}}

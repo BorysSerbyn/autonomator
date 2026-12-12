@@ -1,39 +1,19 @@
 package cli
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"text/tabwriter"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/former"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
-
-type StreamTrustOutput struct {
-	Stream      string                        `json:"stream"`
-	Watcher     string                        `json:"watcher" desc:"Watcher is Stream under its former name, for apps from before streams."`
-	Program     engine.ProgramInfo            `json:"program" desc:"Program is what trusting it approves: the executable that runs (by\nchecksum, with its description file), its arguments and secrets."`
-	Mode        former.StreamMode             `json:"mode" jsonschema:"enum=poll,enum=live"`
-	Events      []engine.StreamEvent          `json:"events,omitempty" desc:"Events are the events it declares it prints, which trusting it\ncovers (absent: it declares none)."`
-	Changes     []string                      `json:"changes" desc:"Changes since it was last trusted (empty for a first trust)."`
-	Trusted     bool                          `json:"trusted"`
-	Permissions []engine.PermissionDependency `json:"permissions,omitempty" desc:"Permissions are what the OS must allow it, which trusting it covers,\nwith what the scheduler last found (absent when none)."`
-}
-
-func (o StreamTrustOutput) MarshalJSON() ([]byte, error) {
-	type plain StreamTrustOutput
-	o.Watcher = o.Stream
-	return json.Marshal(plain(o))
-}
 
 func newStreamsCmd() *cobra.Command {
 	cmd := &cobra.Command{
@@ -55,37 +35,10 @@ func formerStreamsCmd() *cobra.Command {
 	return cmd
 }
 
-func streamInfo(a *engine.App, w streams.Stream) StreamInfo {
-	return streamInfos(a, []streams.Stream{w})[0]
-}
-
-func streamInfos(a *engine.App, ws []streams.Stream) []StreamInfo {
-	views := a.StreamViews(ws)
-	out := make([]StreamInfo, 0, len(ws))
-	for i, w := range ws {
-		out = append(out, streamInfoOf(w, views[i]))
-	}
-	return out
-}
-
-func streamInfoOf(w streams.Stream, f engine.StreamView) StreamInfo {
-	p := f.Program
-	info := StreamInfo{
-		Name: w.Name, Path: w.Path, Description: w.Description, Mode: former.StreamMode(w.Mode), Executable: p.Executable, Checksum: p.Checksum,
-		Args: p.Args, Secrets: p.Secrets, Hooks: f.Hooks, Permissions: f.Permissions, Apps: f.Apps,
-		Enabled: f.Enabled, Trusted: f.Trusted, Untrusted: f.Untrusted, Events: f.Events, Hint: f.Hint, Held: f.Held,
-	}
-	if w.Mode == streams.ModePoll {
-		info.Interval, info.Timeout = settings.DurationText(w.Interval), settings.DurationText(w.Timeout)
-	}
-	info.Actions = origin{}.actions(info.rowState())
-	if ws := f.State; ws != nil {
-		info.LastPollAt, info.StartedAt, info.LastEventAt = ws.LastPollAt, ws.StartedAt, ws.LastEventAt
-		if f.Held == "" {
-			info.Error, info.ErrorAt = ws.Error, ws.ErrorAt
-		}
-	}
-	return info
+func streamView(a *engine.App, name string) engine.StreamView {
+	v := a.StreamView(name)
+	v.Actions = origin{}.actions(streamRowState(v))
+	return v
 }
 
 func newStreamsListCmd() *cobra.Command {
@@ -96,13 +49,17 @@ func newStreamsListCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			rows, err := scoped(cmd, a, scope, "streams", func() ([]StreamInfo, error) {
+			rows, err := scoped(cmd, a, scope, "streams", func() ([]engine.StreamView, error) {
 				ws, broken, err := a.Streams()
 				if err != nil {
 					return nil, err
 				}
 				warnBroken(cmd, broken)
-				return streamInfos(a, ws), nil
+				var out []engine.StreamView
+				for _, w := range ws {
+					out = append(out, streamView(a, w.Name))
+				}
+				return out, nil
 			})
 			if err != nil {
 				return err
@@ -128,7 +85,7 @@ func newStreamsListCmd() *cobra.Command {
 			return tw.Flush()
 		}),
 	}
-	jsonFlag(cmd.Flags(), []StreamInfo{})
+	jsonFlag(cmd.Flags(), []engine.StreamView{})
 	scope.flags(cmd)
 	return cmd
 }
@@ -140,12 +97,14 @@ func newStreamsShowCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Args:        cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			d, err := remoteOr(cmd, a, args, func() (StreamDetail, error) {
+			d, err := remoteOr(cmd, a, args, func() (engine.StreamView, error) {
 				w, err := a.FindStream(args[0])
 				if err != nil {
-					return StreamDetail{}, err
+					return engine.StreamView{}, err
 				}
-				return StreamDetail{StreamInfo: streamInfo(a, w), Source: w.Source}, nil
+				d := streamView(a, w.Name)
+				d.Source = w.Source
+				return d, nil
 			})
 			if err != nil {
 				return err
@@ -180,7 +139,7 @@ func newStreamsShowCmd() *cobra.Command {
 			return nil
 		}),
 	}
-	jsonFlag(cmd.Flags(), StreamDetail{})
+	jsonFlag(cmd.Flags(), engine.StreamView{})
 	return forwarded(cmd)
 }
 
@@ -272,9 +231,7 @@ func newStreamsTrustCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			info := streamInfo(a, w)
-			out := StreamTrustOutput{Stream: w.Name, Mode: former.StreamMode(w.Mode), Changes: append([]string{}, review.Changes...), Events: info.Events,
-				Program: *a.ProgramInfo(w.Program), Permissions: info.Permissions, Trusted: review.Trusted}
+			out := a.StreamView(w.Name)
 			if out.Trusted && !check {
 				return emit(cmd, out, w.Name+" is already trusted as it is now.")
 			}
@@ -299,14 +256,14 @@ func newStreamsTrustCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&check, "check", false, "only show what it runs and what changed; trust nothing")
 	cmd.MarkFlagsMutuallyExclusive("check", "yes")
 	cmd.Annotations = map[string]string{annReadOnlyWith: "check"}
-	jsonFlag(cmd.Flags(), StreamTrustOutput{})
+	jsonFlag(cmd.Flags(), engine.StreamView{})
 	return cmd
 }
 
-func describeStream(cmd *cobra.Command, out StreamTrustOutput) {
+func describeStream(cmd *cobra.Command, out engine.StreamView) {
 	w := cmd.OutOrStdout()
 	p := out.Program
-	fmt.Fprintf(w, "%s is a %s stream; trusting it lets it run:\n", out.Stream, out.Mode)
+	fmt.Fprintf(w, "%s is a %s stream; trusting it lets it run:\n", out.Name, out.Mode)
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprintf(tw, "  executable\t%s\n", p.Executable)
 	fmt.Fprintf(tw, "  sha-256\t%s\n", p.Checksum)
@@ -351,7 +308,7 @@ func newStreamsPauseCmd(resume bool) *cobra.Command {
 	return cmd
 }
 
-func streamState(w StreamInfo) string {
+func streamState(w engine.StreamView) string {
 	switch {
 	case w.Held != "":
 		return "stopped: " + w.Held

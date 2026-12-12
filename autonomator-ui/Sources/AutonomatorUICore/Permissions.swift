@@ -1,15 +1,15 @@
 import Combine
 import Foundation
 
-public typealias PermissionDependency = Components.Schemas.PermissionDependency
+public typealias PermissionView = Components.Schemas.PermissionView
 
-extension PermissionDependency {
+extension PermissionView {
     public var blocking: Bool { state == .missing || state == .not_hyphen_checked }
 
     public var shown: Bool { state != .unknown && state != .unsupported }
 
     public var reason: String {
-        let parts = by.map { source -> String in
+        let parts = (by ?? []).map { source -> String in
             switch source.kind {
             case .stream: "its stream \(source.name)"
             case .plugin: "the \(source.name) plugin"
@@ -30,8 +30,8 @@ extension PermissionDependency {
     }
 }
 
-extension [PermissionDependency] {
-    public var blocking: [PermissionDependency] { filter(\.blocking) }
+extension [PermissionView] {
+    public var blocking: [PermissionView] { filter(\.blocking) }
 
     public var wontRunText: String? {
         let labels = blocking.map(\.label)
@@ -98,7 +98,7 @@ public final class PermissionGranter: ObservableObject {
         asked()
     }
 
-    public func saw(_ permissions: [PermissionDependency]) {
+    public func saw(_ permissions: [PermissionView]) {
         for need in permissions where need.state == .granted && waiting.contains(need.permission) {
             waiting.remove(need.permission)
             notes[need.permission] = nil
