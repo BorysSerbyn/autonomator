@@ -177,9 +177,6 @@ type Approval struct {
 	Stream      *Program     `json:"stream,omitempty"`
 	Watcher     *Program     `json:"watcher,omitempty" desc:"Watcher is Stream under its former name: written with it, so a\nversion from before streams still finds it trusted."`
 	ExternalApp *ExternalApp `json:"externalApp,omitempty"`
-	Consents    []string     `json:"consents" desc:"Consents are what it depends on that needs my consent: a permission, an app turned off."`
-	Permissions []string     `json:"permissions,omitempty" desc:"Permissions and Holds are former records, read into Consents."`
-	Holds       []string     `json:"holds,omitempty"`
 }
 
 func (a Approval) Normalized() Approval {
@@ -205,10 +202,6 @@ func (a Approval) Normalized() Approval {
 			w.Secrets = nil
 		}
 		a.Stream = &w
-	}
-	a.Consents = slices.Compact(slices.Sorted(slices.Values(a.Consents)))
-	if a.Consents == nil {
-		a.Consents = []string{}
 	}
 	return a
 }
@@ -238,28 +231,7 @@ func (a Approval) Changes(old Approval) []string {
 	case old.Trigger != nil:
 		trig = []string{"is no longer a hook"}
 	}
-	a.Trigger, old.Trigger = nil, nil
-	consents := consentChanges(a.Consents, old.Consents)
-	action := a.actionChanges(old)
-	if len(consents) > 0 && slices.Equal(action, []string{describedAnew}) {
-		action = nil
-	}
-	return append(append(consents, action...), trig...)
-}
-
-func consentChanges(now, was []string) []string {
-	var out []string
-	for _, c := range now {
-		if !slices.Contains(was, c) {
-			out = append(out, "needs "+c+" now")
-		}
-	}
-	for _, c := range was {
-		if !slices.Contains(now, c) {
-			out = append(out, "no longer needs "+c)
-		}
-	}
-	return out
+	return append(a.actionChanges(old), trig...)
 }
 
 const describedAnew = "changes its description file"
@@ -338,36 +310,6 @@ type Record struct {
 	TrustedAt time.Time `json:"trustedAt"`
 }
 
-func (r Record) Unrecorded() bool { return r.Consents == nil }
-
-func (r Record) Approves(cur Approval) bool {
-	if r.Unrecorded() {
-		cur.Consents = nil
-	}
-	return cur.Equal(r.Approval)
-}
-
-func (r Record) ChangesTo(cur Approval) []string {
-	if r.Unrecorded() {
-		cur.Consents = nil
-	}
-	return cur.Changes(r.Approval)
-}
-
-func (r Record) migrated() Record {
-	if r.Consents == nil && (r.Permissions != nil || r.Holds != nil) {
-		r.Consents = []string{}
-		for _, p := range r.Permissions {
-			r.Consents = append(r.Consents, "the "+p+" permission")
-		}
-		for _, h := range r.Holds {
-			r.Consents = append(r.Consents, h+" turned off")
-		}
-	}
-	r.Permissions, r.Holds = nil, nil
-	return r
-}
-
 type File struct {
 	SchemaVersion int               `json:"schemaVersion"`
 	Routines      map[string]Record `json:"routines"`
@@ -392,7 +334,7 @@ func (st Store) Load() (f *File, ok bool, err error) {
 	}
 	for name, r := range f.Routines {
 		r.Approval = r.current()
-		f.Routines[name] = r.migrated()
+		f.Routines[name] = r
 	}
 	return f, true, nil
 }
@@ -401,17 +343,6 @@ func (st Store) Trust(approvals map[string]Approval, now time.Time) error {
 	return st.update(func(f *File) {
 		for name, a := range approvals {
 			f.Routines[name] = Record{Approval: a.Normalized(), TrustedAt: now}
-		}
-	})
-}
-
-func (st Store) RecordConsents(current map[string][]string) error {
-	return st.update(func(f *File) {
-		for name, consents := range current {
-			if rec, ok := f.Routines[name]; ok && rec.Unrecorded() {
-				rec.Consents = Approval{Consents: consents}.Normalized().Consents
-				f.Routines[name] = rec
-			}
 		}
 	})
 }

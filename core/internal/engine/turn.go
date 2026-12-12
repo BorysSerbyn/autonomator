@@ -24,11 +24,11 @@ func lockStep(path string) turnStep {
 }
 
 func takeTurn(ctx context.Context, a *App, x *Hook, parallel, dryRun bool, waiting func(reason string)) (release func(), inherit []*os.File, err error) {
-	if _, _, err := x.appsOf(a); err != nil {
+	met, err := x.action.dependencies(a).meet(ctx, a, claim{by: x.Name(), holds: !dryRun})
+	if err != nil {
 		return nil, nil, err
 	}
-	c := claim{by: x.Name(), holds: !dryRun}
-	steps := append([]turnStep{lockStep(a.Layout.RoutineLock(x.Name()))}, meet(ctx, a, c, x.action.dependencies(a))...)
+	steps := append([]turnStep{lockStep(a.Layout.RoutineLock(x.Name()))}, met...)
 	if !parallel {
 		steps = append(steps, lockStep(a.Layout.RunQueueLock()))
 	}

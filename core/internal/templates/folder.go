@@ -141,7 +141,7 @@ func (t *Template) parse(text string) error {
 			return err
 		}
 		t.describe(p.Description)
-		t.Needs = append(slices.Clone(p.Needs), p.Holds...)
+		t.Needs = appNames(p)
 	case KindHook:
 		h, err := hooks.Parse(t.Name, path, text)
 		if err != nil {
@@ -153,7 +153,7 @@ func (t *Template) parse(text string) error {
 		t.describe(h.Description)
 		t.Stream, t.On = h.On.Stream, h.On.Type
 		if h.Program != nil {
-			t.Needs = append(slices.Clone(h.Program.Needs), h.Program.Holds...)
+			t.Needs = appNames(*h.Program)
 		}
 	case KindStream:
 		w, err := streams.Parse(t.Name, text)
@@ -164,7 +164,7 @@ func (t *Template) parse(text string) error {
 		for _, e := range w.Events {
 			t.Events = append(t.Events, e.Type)
 		}
-		t.Needs = w.Program.Needs
+		t.Needs = appNames(w.Program)
 	case KindApp:
 		d, err := apps.Parse(t.Name, text)
 		if err != nil {
@@ -350,6 +350,14 @@ func checkFolder(t Template, all []Template) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+func appNames(p programs.Program) []string {
+	var out []string
+	for _, app := range p.Apps {
+		out = append(out, app.Name)
+	}
+	return out
 }
 
 func AppsOf(all []Template, t Template) []Template {

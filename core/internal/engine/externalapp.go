@@ -19,18 +19,18 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
-type externalApp struct{ d apps.ExternalApp }
+type appInstallation struct{ d apps.ExternalApp }
 
-func (x *externalApp) Name() string                   { return x.d.Name }
-func (x *externalApp) Path() string                   { return x.d.Path }
-func (x *externalApp) Description() string            { return x.d.Description }
-func (x *externalApp) Source() string                 { return x.d.Source }
-func (x *externalApp) Settings() []settings.Setting   { return nil }
-func (x *externalApp) Store() *Store                  { return externalAppStore }
-func (x *externalApp) secrets() []programs.Secret     { return nil }
-func (x *externalApp) Dependencies(*App) []Dependency { return nil }
+func (x *appInstallation) Name() string                   { return x.d.Name }
+func (x *appInstallation) Path() string                   { return x.d.Path }
+func (x *appInstallation) Description() string            { return x.d.Description }
+func (x *appInstallation) Source() string                 { return x.d.Source }
+func (x *appInstallation) Settings() []settings.Setting   { return nil }
+func (x *appInstallation) Store() *Store                  { return externalAppStore }
+func (x *appInstallation) secrets() []programs.Secret     { return nil }
+func (x *appInstallation) Dependencies(*App) Dependencies { return nil }
 
-func (x *externalApp) approval(*App) (trust.Approval, error) {
+func (x *appInstallation) approval(*App) (trust.Approval, error) {
 	sums := map[string]string{}
 	for what, path := range map[string]string{"running": x.d.Running, "start": x.d.Start, "stop": x.d.Stop} {
 		sum, err := programs.Checksum(path)
@@ -45,7 +45,7 @@ func (x *externalApp) approval(*App) (trust.Approval, error) {
 
 func init() {
 	externalAppStore.load = folderLoad(externalAppStore, apps.In, func(Layout) func(apps.ExternalApp) Installation {
-		return func(d apps.ExternalApp) Installation { return &externalApp{d: d} }
+		return func(d apps.ExternalApp) Installation { return &appInstallation{d: d} }
 	})
 	externalAppStore.add = func(a *App, name, from string, replace bool) (string, error) {
 		d, err := a.AddExternalApp(name, from, replace)
@@ -53,7 +53,7 @@ func init() {
 	}
 }
 
-func ExternalAppInstallation(d apps.ExternalApp) Installation { return &externalApp{d: d} }
+func ExternalAppInstallation(d apps.ExternalApp) Installation { return &appInstallation{d: d} }
 
 func (a *App) AddExternalApp(name, from string, replace bool) (apps.ExternalApp, error) {
 	return add(a, externalAppStore, apps.In(a.Layout.Apps()), name, from, replace, nil)
@@ -62,14 +62,14 @@ func (a *App) AddExternalApp(name, from string, replace bool) (apps.ExternalApp,
 func (a *App) ExternalApps() ([]apps.ExternalApp, []Broken, error) {
 	installations, broken, err := a.group(GroupApps)
 	var out []apps.ExternalApp
-	for _, x := range as[*externalApp](installations) {
+	for _, x := range as[*appInstallation](installations) {
 		out = append(out, x.d)
 	}
 	return out, broken, err
 }
 
 func (a *App) FindExternalApp(name string) (apps.ExternalApp, error) {
-	x, err := findAs[*externalApp](a, GroupApps, name)
+	x, err := findAs[*appInstallation](a, GroupApps, name)
 	if err != nil {
 		return apps.ExternalApp{}, err
 	}

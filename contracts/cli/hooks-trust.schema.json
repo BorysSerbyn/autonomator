@@ -556,7 +556,7 @@
         "description": "PermissionNeed is a permission something needs, what declares it, and what the scheduler last found."
       },
       "type": "array",
-      "description": "Permissions are what the OS must allow it before it works: an LLM\nroutine's plugins', a program's own, a hook's action's and its\nstream's, each with what declares it and what the scheduler last\nfound (`permissions request \u003cpermission\u003e` asks for one). Trusting\ncovers them (one added later needs a new review) and doesn't wait for\nthem; while one isn't granted it doesn't run."
+      "description": "Permissions are what the OS must allow it before it works: an LLM\nroutine's plugins', a program's own, a hook's action's and its\nstream's, each with what declares it and what the scheduler last\nfound (`permissions request \u003cpermission\u003e` asks for one). Trusting\ndoesn't wait for them; while one isn't granted it doesn't run."
     }
   },
   "additionalProperties": false,

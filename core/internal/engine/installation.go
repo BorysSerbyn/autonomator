@@ -35,7 +35,7 @@ type file interface {
 type Installation interface {
 	file
 	approval(a *App) (trust.Approval, error)
-	Dependencies(a *App) []Dependency
+	Dependencies(a *App) Dependencies
 	secrets() []programs.Secret
 }
 

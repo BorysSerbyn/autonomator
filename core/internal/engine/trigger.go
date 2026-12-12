@@ -21,7 +21,7 @@ type trigger interface {
 	config(vals settings.Values, key func(string) string) (occurrence.Trigger, error)
 	approval() *trust.Trigger
 	problems(a *App, failing bool) []problem.Problem
-	dependencies(a *App) []Dependency
+	dependencies() Dependencies
 	stream() eventStream
 	events(occ occurrence.Actual) ([]occurrence.Observed, error)
 	recall(a *App, hook string, g runstatus.Gap) (occurrence.Actual, error)
@@ -57,7 +57,7 @@ type onSchedule struct{}
 func (onSchedule) stream() eventStream                   { return theClock{} }
 func (onSchedule) approval() *trust.Trigger              { return nil }
 func (onSchedule) problems(*App, bool) []problem.Problem { return nil }
-func (onSchedule) dependencies(*App) []Dependency        { return nil }
+func (onSchedule) dependencies() Dependencies            { return nil }
 func (onSchedule) writeWarning([]string) string          { return "" }
 func (onSchedule) rateLimited() bool                     { return false }
 
@@ -198,7 +198,7 @@ func (t *onEvents) problems(a *App, failing bool) []problem.Problem {
 	return t.stream().problems(a, failing)
 }
 
-func (t *onEvents) dependencies(a *App) []Dependency { return t.stream().dependencies(a) }
+func (t *onEvents) dependencies() Dependencies { return Dependencies{{Stream{t.h.On.Stream}, false}} }
 
 func (t *onEvents) standing(a *App, x *Hook, rd Readiness, _ time.Time) standing {
 	s := standing{setup: runstatus.Setup{Hook: true, Enabled: rd.Config.Enabled, Stream: t.h.On.Stream}}
@@ -232,7 +232,7 @@ func (t *onEvents) hears(a *App, x *Hook, c RunConfig) bool {
 	if why, err := a.Untrusted(x); err != nil || why != "" {
 		return false
 	}
-	return len(x.action.problems(a)) == 0 && len(t.problems(a, false)) == 0 && !blocks(unmetOf(a, x))
+	return len(x.action.problems(a)) == 0 && len(t.problems(a, false)) == 0 && !blocks(x.Dependencies(a).Unmet(a))
 }
 
 func (t *onEvents) sample(a *App, name string, ev occurrence.Observed) (occurrence.Actual, error) {

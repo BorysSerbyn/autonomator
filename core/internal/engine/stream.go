@@ -26,7 +26,7 @@ func (w *stream) Source() string                 { return w.w.Source }
 func (w *stream) Settings() []settings.Setting   { return w.w.Program.Settings() }
 func (w *stream) Store() *Store                  { return streamStore }
 func (w *stream) secrets() []programs.Secret     { return w.w.Program.Secrets }
-func (w *stream) Dependencies(*App) []Dependency { return programDependencies(w.w.Program) }
+func (w *stream) Dependencies(*App) Dependencies { return programDependencies(w.w.Program) }
 
 func (w *stream) approval(*App) (trust.Approval, error) {
 	sum, err := programs.Checksum(w.w.Program.Executable)
@@ -43,7 +43,7 @@ func (w *stream) approval(*App) (trust.Approval, error) {
 		}
 		tp.Events[e.Type] = e.Label
 	}
-	return trust.Approval{Stream: tp, Consents: consentsOf(programDependencies(w.w.Program))}, nil
+	return trust.Approval{Stream: tp}, nil
 }
 
 func init() {
@@ -61,7 +61,6 @@ func StreamInstallation(w streams.Stream) Installation { return &stream{w: w} }
 type eventStream interface {
 	replay(l occurrence.Listening, hook string, to time.Time) (iter.Seq[occurrence.Expected], bool)
 	problems(a *App, failing bool) []problem.Problem
-	dependencies(a *App) []Dependency
 	paused(a *App) string
 }
 
@@ -72,21 +71,12 @@ func (theClock) replay(l occurrence.Listening, hook string, to time.Time) (iter.
 }
 
 func (theClock) problems(*App, bool) []problem.Problem { return nil }
-func (theClock) dependencies(*App) []Dependency        { return nil }
 func (theClock) paused(*App) string                    { return "" }
 
 type namedStream string
 
 func (namedStream) replay(occurrence.Listening, string, time.Time) (iter.Seq[occurrence.Expected], bool) {
 	return nil, false
-}
-
-func (w namedStream) dependencies(a *App) []Dependency {
-	deps := []Dependency{Stream{string(w)}, SignIn{string(w), programs.KindStream}}
-	if found, err := a.FindStream(string(w)); err == nil {
-		deps = append(deps, programDependencies(found.Program)...)
-	}
-	return through(DependentView{programs.KindStream, string(w)}, deps)
 }
 
 func (w namedStream) paused(a *App) string {
@@ -100,11 +90,20 @@ func (w namedStream) paused(a *App) string {
 
 type Stream struct{ name string }
 
-func (w Stream) Name() string         { return "the " + w.name + " stream" }
-func (Stream) NeedsConsent() bool     { return false }
-func (Stream) appUse() (string, bool) { return "", false }
+func (w Stream) Name() string        { return w.name }
+func (w Stream) view() DependentView { return DependentView{programs.KindStream, w.name} }
 
-func (w Stream) Unmet(a *App) *problem.Problem {
+func (w Stream) Dependencies(a *App) Dependencies {
+	if found, err := a.FindStream(w.name); err == nil {
+		return programDependencies(found.Program)
+	}
+	return nil
+}
+
+func (w Stream) Unmet(a *App, off bool) *problem.Problem {
+	if off {
+		return &problem.Problem{Text: "can't be turned off"}
+	}
 	found, err := a.FindStream(w.name)
 	var broken Broken
 	switch {
@@ -137,9 +136,9 @@ func (w namedStream) problems(a *App, failing bool) []problem.Problem {
 	if a.streamHeld(found) != "" {
 		return nil
 	}
-	for _, app := range found.Program.Needs {
-		if !a.ExternalAppRunning(app) && (NeedsApp{app}).Unmet(a) == nil {
-			return []problem.Problem{{Text: "its stream " + name + " needs " + app + " running", Stream: name, Fix: product.Command + " apps open " + app}}
+	for _, app := range found.Program.Apps {
+		if !a.ExternalAppRunning(app.Name) && (ExternalApp{app.Name}).Unmet(a, false) == nil {
+			return []problem.Problem{{Text: "its stream " + name + " needs " + app.Name + " running", Stream: name, Fix: product.Command + " apps open " + app.Name}}
 		}
 	}
 	if ws := a.StreamStates()[name]; failing && ws != nil && ws.Error != "" {
@@ -149,9 +148,9 @@ func (w namedStream) problems(a *App, failing bool) []problem.Problem {
 }
 
 func (a *App) streamHeld(w streams.Stream) string {
-	for _, app := range w.Program.Needs {
-		if by := a.heldBy(app); len(by) > 0 {
-			return heldText(app, by)
+	for _, app := range w.Program.Apps {
+		if by := a.heldBy(app.Name); len(by) > 0 {
+			return heldText(app.Name, by)
 		}
 	}
 	return ""

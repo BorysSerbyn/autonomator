@@ -148,7 +148,7 @@ func describePermissions(w io.Writer, needs []engine.PermissionNeed) {
 	if len(needs) == 0 {
 		return
 	}
-	fmt.Fprintln(w, "It needs these permissions from the OS (trusting it covers them; it doesn't run while one isn't granted):")
+	fmt.Fprintln(w, "It needs these permissions from the OS (it doesn't run while one isn't granted):")
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	for _, n := range needs {
 		var by []string

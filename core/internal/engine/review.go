@@ -30,7 +30,7 @@ type TrustOutput struct {
 	Warnings    []string                 `json:"warnings,omitempty" desc:"Warnings are what to weigh before trusting it: an LLM hook with\nwrite tools acts on outside event data."`
 	SignIns     []SignInNeed             "json:\"signIns,omitempty\" desc:\"SignIns are the sign-ins it still needs before it works (`auth login\\n<name> --kind <kind>`): its servers', its own secrets' (a program's, a\\nhook's), and its stream's. Trusting doesn't wait for them.\""
 	Holds       []AppDependencyView      `json:"holds,omitempty" desc:"Holds are the apps it holds closed while it runs: quit with their stop\nscripts first, and opened again after its run if they were running.\nTrusting it covers them."`
-	Permissions []PermissionNeed         "json:\"permissions,omitempty\" desc:\"Permissions are what the OS must allow it before it works: an LLM\\nroutine's plugins', a program's own, a hook's action's and its\\nstream's, each with what declares it and what the scheduler last\\nfound (`permissions request <permission>` asks for one). Trusting\\ncovers them (one added later needs a new review) and doesn't wait for\\nthem; while one isn't granted it doesn't run.\""
+	Permissions []PermissionNeed         "json:\"permissions,omitempty\" desc:\"Permissions are what the OS must allow it before it works: an LLM\\nroutine's plugins', a program's own, a hook's action's and its\\nstream's, each with what declares it and what the scheduler last\\nfound (`permissions request <permission>` asks for one). Trusting\\ndoesn't wait for them; while one isn't granted it doesn't run.\""
 }
 
 type StreamTrust struct {
@@ -58,10 +58,6 @@ func (a *App) ReviewTrust(x *Hook) (*TrustReview, error) {
 	if err != nil {
 		return nil, err
 	}
-	_, held, err := x.appsOf(a)
-	if err != nil {
-		return nil, err
-	}
 	rv, err := a.Review(x)
 	if err != nil {
 		return nil, err
@@ -72,13 +68,17 @@ func (a *App) ReviewTrust(x *Hook) (*TrustReview, error) {
 	}
 	r := &TrustReview{approvals: map[string]trust.Approval{}, Out: TrustOutput{Routine: x.Name(), Kind: x.Kind().Written(), Surface: trust.Surface{}.Normalized(),
 		Changes: []string{}, Hook: x.IsHook(), Trigger: approval.Trigger, On: a.labeledOn(approval.Trigger),
-		SignIns: a.SignInsNeeded(x), Permissions: a.Permissions(x), Holds: a.appDependencyViews(held)}}
+		SignIns: a.SignInsNeeded(x), Permissions: a.Permissions(x), Holds: a.appDependencyViews(x.action.dependencies(a).apps(a, true))}}
 	out := &r.Out
 	if t := approval.Trigger; t != nil {
 		out.Stream = a.hookStream(t.Stream)
 	}
-	for _, p := range unmetOf(a, x) {
-		if p.Untrusted == "" {
+	for _, d := range x.Dependencies(a).walk(a, false) {
+		p := d.Unmet(a, d.Off)
+		if p == nil || p.Untrusted == "" {
+			continue
+		}
+		if _, done := r.approvals[p.Untrusted]; done {
 			continue
 		}
 		if y, err := a.findInstallation(p.Untrusted); err == nil {
@@ -157,7 +157,7 @@ func (a *App) ApplyTrust(x *Hook, r *TrustReview, resume bool) (string, error) {
 	if out.Stream != nil && !out.Stream.Trusted {
 		done = append(done, "It hears nothing: its stream "+out.Stream.Name+" "+out.Stream.Untrusted)
 	}
-	for _, p := range unmetOf(a, x) {
+	for _, p := range x.Dependencies(a).Unmet(a) {
 		switch {
 		case p.Untrusted != "":
 		case p.Fix == "":

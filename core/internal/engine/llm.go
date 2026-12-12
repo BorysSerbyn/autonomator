@@ -44,9 +44,6 @@ func (a *App) AddRoutine(ctx context.Context, name, source string, replace bool)
 	if err != nil {
 		return r, "", err
 	}
-	if _, _, err := a.LLM(parsed, nil).appsOf(a); err != nil {
-		return r, "", err
-	}
 	if warning, err = a.checkTools(ctx, parsed); err != nil {
 		return r, warning, err
 	}
@@ -267,16 +264,45 @@ func (l *llmRoutine) check(ctx context.Context, a *App, rd *Readiness) {
 	rd.CheckModel(ctx, a, l.r)
 }
 
-func (l *llmRoutine) dependencies(a *App) []Dependency {
-	var out []Dependency
+func (l *llmRoutine) dependencies(a *App) Dependencies {
+	var ds Dependencies
 	for _, s := range a.Servers(l.r) {
-		deps := append(permissionsOf(a.ServerPermissions(s)), SignIn{s, ""})
-		if p, ok := a.Plugins.Find(s); ok {
-			deps = append(deps, pluginAppDependencies(p, l.r.Tools)...)
-		}
-		out = append(out, through(DependentView{pluginKind, s}, deps)...)
+		ds.Add(Plugin{s, l.r.Tools}, false)
 	}
-	return out
+	return ds
+}
+
+const pluginKind = "plugin"
+
+type Plugin struct {
+	name  string
+	tools []string
+}
+
+func (p Plugin) Name() string        { return p.name }
+func (p Plugin) view() DependentView { return DependentView{pluginKind, p.name} }
+
+func (p Plugin) Unmet(_ *App, off bool) *problem.Problem {
+	if off {
+		return &problem.Problem{Text: "can't be turned off"}
+	}
+	return nil
+}
+
+func (p Plugin) Dependencies(a *App) Dependencies {
+	var ds Dependencies
+	for _, id := range a.ServerPermissions(p.name) {
+		ds.Add(Permission{id}, false)
+	}
+	ds.Add(SignIn{p.name, ""}, false)
+	if found, ok := a.Plugins.Find(p.name); ok {
+		for _, app := range found.Apps {
+			if usesApp(p.tools, app) {
+				ds.Add(ExternalApp{app.Name}, app.Off)
+			}
+		}
+	}
+	return ds
 }
 
 func (l *llmRoutine) approval(a *App) (trust.Approval, error) {
@@ -285,7 +311,7 @@ func (l *llmRoutine) approval(a *App) (trust.Approval, error) {
 		return trust.Approval{}, err
 	}
 	s := SurfaceOf(l.r, c)
-	return trust.Approval{Surface: &s, Consents: consentsOf(l.dependencies(a))}, nil
+	return trust.Approval{Surface: &s}, nil
 }
 
 func SurfaceOf(r routines.Routine, c LLMConfig) trust.Surface {
@@ -309,7 +335,7 @@ func (rd *Readiness) CheckTools(ctx context.Context, a *App, r routines.Routine)
 	case err == nil:
 	case !errors.As(err, &nr):
 		rd.Problems = append(rd.Problems, problem.Problem{Text: err.Error()})
-	case SignIn{nr.Server, ""}.Unmet(a) == nil:
+	case SignIn{nr.Server, ""}.Unmet(a, false) == nil:
 		rd.Problems = append(rd.Problems, problem.Problem{Text: err.Error(), Fix: product.Command + " auth login " + nr.Server})
 	}
 }

@@ -35,12 +35,16 @@ type Program struct {
 	Writes      bool
 	Secrets     []Secret
 	Permissions []string
-	Needs       []string
-	Holds       []string
+	Apps        []App
 	StopGrace   time.Duration
 	File        map[string]any
 	Source      string
 	Kind        string
+}
+
+type App struct {
+	Name string
+	Off  bool
 }
 
 const (
@@ -121,7 +125,7 @@ var HoldsField = Field{"holds", "list", "The apps it holds closed while it runs 
 	"each is quit with its stop script first, and opened again afterwards if it was running and nothing else still holds it."}
 
 var PermissionsField = Field{"permissions", "list", "What the OS must allow it before it can work (" + strings.Join(permissions.Names(), ", ") + "). " +
-	"Trusting it covers them; while one isn't granted it doesn't run, and says so."}
+	"While one isn't granted it doesn't run, and says so."}
 
 func (p Program) Settings() []settings.Setting {
 	switch p.Kind {
@@ -210,10 +214,7 @@ func Build(name, file string, s Spec) (Program, error) {
 	if p.Permissions, err = permissions.Check(file, s.Permissions); err != nil {
 		return Program{}, err
 	}
-	if p.Needs, err = checkApps(file, "needs", s.Needs); err != nil {
-		return Program{}, err
-	}
-	if p.Holds, err = checkApps(file, "holds", s.Holds); err != nil {
+	if p.Apps, err = checkApps(file, s.Needs, s.Holds); err != nil {
 		return Program{}, err
 	}
 	if p.StopGrace, err = stopGrace(file, s.StopGrace); err != nil {
@@ -241,16 +242,25 @@ func stopGrace(file, s string) (time.Duration, error) {
 	return d, nil
 }
 
-func checkApps(file, key string, names []string) ([]string, error) {
-	for i, n := range names {
-		switch {
+func checkApps(file string, needs, holds []string) ([]App, error) {
+	var out []App
+	for i, n := range append(slices.Clone(needs), holds...) {
+		app, key := App{Name: n, Off: i >= len(needs)}, "needs"
+		if app.Off {
+			key = "holds"
+		}
+		switch j := slices.IndexFunc(out, func(o App) bool { return o.Name == n }); {
 		case !nameRE.MatchString(n):
 			return nil, fmt.Errorf("%s: %s %q: an app's name is lowercase letters, digits and dashes", file, key, n)
-		case slices.Contains(names[:i], n):
+		case j < 0:
+			out = append(out, app)
+		case out[j].Off == app.Off:
 			return nil, fmt.Errorf("%s: %s %s twice", file, key, n)
+		default:
+			return nil, fmt.Errorf("%s: both needs and holds %s: an app it holds closed can't be running for it", file, n)
 		}
 	}
-	return names, nil
+	return out, nil
 }
 
 func CheckSecrets(file string, in []Secret) ([]Secret, error) {

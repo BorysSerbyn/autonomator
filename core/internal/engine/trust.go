@@ -64,7 +64,7 @@ func (a *App) Review(x Installation) (Review, error) {
 	if err != nil || !ok {
 		return r, err
 	}
-	r.Changes, r.Trusted = rec.ChangesTo(r.Approval), rec.Approves(r.Approval)
+	r.Changes, r.Trusted = r.Approval.Changes(rec.Approval), r.Approval.Equal(rec.Approval)
 	return r, nil
 }
 
@@ -99,30 +99,9 @@ func (a *App) TrustProblem(x Installation) (why string, changed bool, err error)
 	return a.untrusted(x, "changed since you trusted it (%s)")
 }
 
-func (a *App) recordConsents(f *trust.File) error {
-	current := map[string][]string{}
-	for name, rec := range f.Routines {
-		if !rec.Unrecorded() {
-			continue
-		}
-		if x, err := a.findInstallation(name); err == nil {
-			if ap, err := x.approval(a); err == nil {
-				current[name] = ap.Consents
-			}
-		}
-	}
-	if len(current) == 0 {
-		return nil
-	}
-	return a.trustStore().RecordConsents(current)
-}
-
 func (a *App) InitTrust() error {
-	if f, ok, err := a.trustStore().Load(); ok || err != nil {
-		if err != nil {
-			return err
-		}
-		return a.recordConsents(f)
+	if _, ok, err := a.trustStore().Load(); ok || err != nil {
+		return err
 	}
 	installations, _, err := llmStore.load(a.Layout)
 	if err != nil {

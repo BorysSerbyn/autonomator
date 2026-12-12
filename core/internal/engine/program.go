@@ -55,9 +55,6 @@ func (a *App) AddProgram(name, from string, replace bool) (programs.Program, err
 	if err := a.secretNameFree(name, programStore.Noun, parsed.Secrets); err != nil {
 		return programs.Program{}, err
 	}
-	if _, _, err := routineOf(&program{p: parsed}).appsOf(a); err != nil {
-		return programs.Program{}, err
-	}
 	return add(a, programStore, programs.In(a.Layout.Programs()), name, from, replace, parsed.Settings())
 }
 func (p *program) secrets() []programs.Secret { return p.p.Secrets }
@@ -76,7 +73,7 @@ func (p *program) problems(*App) []problem.Problem { return nil }
 
 func (p *program) check(context.Context, *App, *Readiness) {}
 
-func (p *program) dependencies(*App) []Dependency { return programDependencies(p.p) }
+func (p *program) dependencies(*App) Dependencies { return programDependencies(p.p) }
 
 func (p *program) approval(*App) (trust.Approval, error) {
 	sum, err := programs.Checksum(p.p.Executable)
@@ -87,7 +84,7 @@ func (p *program) approval(*App) (trust.Approval, error) {
 	for _, s := range p.p.Secrets {
 		tp.Secrets = append(tp.Secrets, s.Name)
 	}
-	return trust.Approval{Program: tp, Consents: consentsOf(programDependencies(p.p))}, nil
+	return trust.Approval{Program: tp}, nil
 }
 
 func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
