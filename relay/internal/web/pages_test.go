@@ -56,7 +56,7 @@ func newCores(t *testing.T) *cores {
 	t.Cleanup(func() { cancel(); <-done })
 	c.until(t, func(list []Core) bool {
 		home, _ := s.Cores.Core("homelab")
-		return list[0].Health == "attention" && len(home.Hooks) == 1 && list[1].Health == "offline" && list[2].Health == "incompatible"
+		return list[0].Health == "attention" && len(home.Routines) == 2 && list[1].Health == "offline" && list[2].Health == "incompatible"
 	})
 	return c
 }
@@ -108,12 +108,12 @@ func TestPages(t *testing.T) {
 	c.has(t, "/", 200, "homelab timesheet: 1 run to catch up", "nas Offline can't be reached: connection refused", "old Incompatible it runs Autonomator 6.1.0, on serve protocol 3")
 	c.has(t, "/cores/homelab", 200, "Linux · Autonomator 6.1.0", "Needs attention", "catch up or dismiss from a desktop app",
 		"timesheet Prompt · Every hour success", "open-meet Program · On meeting.started")
-	c.has(t, "/cores/homelab/routines/timesheet", 200, "Prompt on homelab", "Schedule Every hour",
+	c.has(t, "/cores/homelab/routines/timesheet", 200, "Prompt on homelab", "Runs Every hour",
 		"1 run to catch up, Tue 8 Dec 13:00", "success manual", "41 s")
 	if last := c.serve.Asked()[len(c.serve.Asked())-1]; last.Command != "runs" || !reflect.DeepEqual(last.Args, map[string]any{"routine": "timesheet", "limit": 20.0}) {
 		t.Fatalf("%+v", last)
 	}
-	c.has(t, "/cores/homelab/hooks/open-meet", 200, "Program on homelab", "Runs On meeting.started", "No runs yet.")
+	c.has(t, "/cores/homelab/routines/open-meet", 200, "Program on homelab", "Runs On meeting.started")
 	c.has(t, "/cores/homelab/runs/timesheet/2026-12-08T090000.000000000", 200, "timesheet on homelab", "success", "manual", "Took 41 s", "Output Filed.")
 	if last := c.serve.Asked()[len(c.serve.Asked())-1]; last.Command != "runs show" || last.Args["id"] != "timesheet/2026-12-08T090000.000000000" {
 		t.Fatalf("%+v", last)
@@ -273,7 +273,7 @@ func TestAnOfflineCoreIsLastKnown(t *testing.T) {
 	if _, text := c.get(t, "/cores/homelab/routines/timesheet"); strings.Contains(text, "Next run") || strings.Contains(text, "to catch up") {
 		t.Fatalf("%s", text)
 	}
-	if b := body(c.do("GET", "/cores/homelab/hooks/open-meet", "", c.cookie)); !strings.Contains(b, `aria-label="Last known"`) || strings.Contains(b, `aria-label="none"`) {
+	if b := body(c.do("GET", "/cores/homelab/routines/open-meet", "", c.cookie)); !strings.Contains(b, `aria-label="Last known"`) || strings.Contains(b, `aria-label="none"`) {
 		t.Fatalf("%s", b)
 	}
 }

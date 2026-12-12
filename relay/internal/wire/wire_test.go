@@ -16,7 +16,6 @@ func TestTypesMatchTheContracts(t *testing.T) {
 		"serve-request.schema.json":     Request{},
 		"cli/status.schema.json":        Status{},
 		"cli/routines-list.schema.json": []Routine{},
-		"cli/hooks-list.schema.json":    []Hook{},
 		"cli/runs.schema.json":          Runs{},
 		"cli/runs-show.schema.json":     RunDetail{},
 	} {
@@ -39,20 +38,18 @@ func example(t *testing.T, name string, v any) {
 func TestTheExamplesRead(t *testing.T) {
 	var hello, status Message
 	var routines []Routine
-	var hooks []Hook
 	var runs Runs
 	var run RunDetail
 	example(t, "hello.message.json", &hello)
 	example(t, "status.message.json", &status)
 	example(t, "routines-list.json", &routines)
-	example(t, "hooks-list.json", &hooks)
 	example(t, "runs.json", &runs)
 	example(t, "runs-show.json", &run)
 	if hello.Hello == nil || !hello.Hello.ReadOnly || hello.Hello.Protocol != Protocol || status.Status == nil ||
 		status.Status.Health != "attention" || status.Status.Routines[0].Gaps != 1 || !status.Status.Reasons[0].Gaps ||
-		routines[0].ScheduleText != "Every hour" || hooks[0].On.Stream != "cal" || runs.Runs[0].Outcome != "success" ||
+		routines[1].ScheduleText != "Every hour" || routines[0].On == nil || routines[0].On.Stream != "cal" || runs.Runs[0].Outcome != "success" ||
 		run.Result == nil || run.Result.Text == "" {
-		t.Fatalf("%+v %+v %+v %+v %+v %+v", hello, status, routines, hooks, runs, run)
+		t.Fatalf("%+v %+v %+v %+v %+v", hello, status, routines, runs, run)
 	}
 }
 

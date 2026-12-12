@@ -55,10 +55,6 @@
     "routine": {
       "type": "string"
     },
-    "hook": {
-      "type": "boolean",
-      "description": "Hook is true when Routine names a hook."
-    },
     "dismissed": {
       "items": {
         "$ref": "#/$defs/RunStatusGap"
@@ -79,5 +75,5 @@
     "gaps"
   ],
   "title": "autono routines dismiss --json",
-  "description": "Dismissed is the output of `routines dismiss` and `hooks dismiss --json`."
+  "description": "Dismissed is the output of `routines dismiss --json`."
 }

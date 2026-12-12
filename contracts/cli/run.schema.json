@@ -210,14 +210,6 @@
     "evidence": {
       "type": "string"
     },
-    "kind": {
-      "type": "string",
-      "enum": [
-        "llm",
-        "program"
-      ],
-      "description": "Kind is program for a program; absent for an LLM routine (llm)."
-    },
     "program": {
       "$ref": "#/$defs/ProgramExecution",
       "description": "Program is a program's run: its exit code, summary and output."

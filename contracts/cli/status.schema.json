@@ -38,11 +38,11 @@
         },
         "problem": {
           "type": "string",
-          "description": "Problem says why the routine can't be scheduled (e.g. its file doesn't\nparse). It's current state, cleared as soon as the routine is fixed. A\nhook's is its own: what's wrong with its stream is StreamProblem."
+          "description": "Problem says why it can't run (e.g. its file doesn't parse). It's\ncurrent state, cleared as soon as it's fixed. What's wrong with the\nstream it listens to is StreamProblem."
         },
         "stream": {
           "type": "string",
-          "description": "Stream is the stream a hook listens to, and StreamProblem what's\nwrong with it that keeps the hook from hearing its events (failing,\nuntrusted, paused, a permission it needs), said about the stream\n(\"keys is failing: …\"): the same for every hook on it, so it's one\nreason, about the stream, not one per hook."
+          "description": "Stream is the stream it listens to (a hook's), and StreamProblem what's\nwrong with it that keeps the hook from hearing its events (failing,\nuntrusted, paused, a permission it needs), said about the stream\n(\"keys is failing: …\"): the same for every hook on it, so it's one\nreason, about the stream, not one per hook."
         },
         "streamProblem": {
           "type": "string"
@@ -148,11 +148,7 @@
       "properties": {
         "routine": {
           "type": "string",
-          "description": "Routine it's about; empty for the scheduler itself."
-        },
-        "hook": {
-          "type": "boolean",
-          "description": "Hook is true when Routine names a hook, not a routine."
+          "description": "Routine is the routine or hook it's about; empty for the scheduler itself."
         },
         "stream": {
           "type": "string",
@@ -415,14 +411,8 @@
       "items": {
         "$ref": "#/$defs/RunStatusEntry"
       },
-      "type": "array"
-    },
-    "hooks": {
-      "items": {
-        "$ref": "#/$defs/RunStatusEntry"
-      },
       "type": "array",
-      "description": "Hooks are the hooks, as routines are: each with its last run, its\nhealth and summary. A hook is never among Routines."
+      "description": "Routines are everything that runs, routines and hooks alike, by name:\neach with its last run, its health and summary; one that listens to a\nstream (a hook) has Stream."
     },
     "reasons": {
       "items": {

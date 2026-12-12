@@ -3,7 +3,6 @@
     {
       "id": "open-meet/2026-11-21T093000",
       "routine": "open-meet",
-      "hook": true,
       "kind": "program",
       "origin": "event",
       "startedAt": "2026-11-21T09:30:00Z",

@@ -25,7 +25,6 @@ type Core struct {
 	Hello    *wire.Hello    `json:"hello,omitempty"`
 	Status   *wire.Status   `json:"status,omitempty"`
 	Routines []wire.Routine `json:"routines,omitempty"`
-	Hooks    []wire.Hook    `json:"hooks,omitempty"`
 }
 
 type kept struct {
@@ -206,13 +205,11 @@ func (k *Keeper) refresh(ctx context.Context, kc *kept) {
 	}
 	var status *wire.Status
 	var routines []wire.Routine
-	var hooks []wire.Hook
 	var err error
 	if needStatus {
 		err = c.Do(ctx, "status", nil, &status)
 	}
-	err = errors.Join(err, c.Do(ctx, "routines list", map[string]any{"kind": "all"}, &routines),
-		c.Do(ctx, "hooks list", nil, &hooks))
+	err = errors.Join(err, c.Do(ctx, "routines list", map[string]any{"kind": "all"}, &routines))
 	if ctx.Err() != nil {
 		return
 	}
@@ -226,7 +223,7 @@ func (k *Keeper) refresh(ctx context.Context, kc *kept) {
 		if status != nil {
 			core.Status, kc.needStatus = status, false
 		}
-		core.Routines, core.Hooks = routines, hooks
+		core.Routines = routines
 	})
 }
 

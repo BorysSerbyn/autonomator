@@ -86,7 +86,7 @@ func init() {
 
 func (h *Hook) Kind() string { return h.action.kind() }
 
-func (h *Hook) IsHook() bool { return h.Store().group.Hooks() }
+func (h *Hook) Noun() string { return h.trigger.noun() }
 
 func (h *Hook) secrets() []programs.Secret { return h.action.secrets() }
 
@@ -165,7 +165,6 @@ type HookView struct {
 	Trusted       bool                  `json:"trusted" desc:"Trusted is whether it may run for real: what it can reach is what I\ntrusted, and so is each app or stream it depends on (in a trust\nreview, Also is empty); Untrusted says why not."`
 	Untrusted     string                `json:"untrusted,omitempty"`
 	Changes       []string              `json:"changes,omitempty" desc:"Changes since it was last trusted, in a trust review."`
-	TurnOn        bool                  "json:\"turnOn,omitempty\" desc:\"TurnOn is true while turning it on (`routines trust <name> --yes\\n--resume`, `hooks trust`) has something to do: it, its stream or an app\\nit depends on isn't trusted, or it's off (a routine: paused with a\\nschedule). Frontends offer Turn On… while it is.\""
 	Resumed       bool                  `json:"resumed,omitempty" desc:"Resumed is true when trusting with --resume turned it on."`
 	Problem       string                `json:"problem,omitempty" desc:"Problem is why it can't run while it's on (a hook's stream missing,\nuntrusted or failing, its settings broken, ...); empty when it can."`
 	Next          *time.Time            `json:"next,omitempty" desc:"Next is a routine's next scheduled run (absent when disabled or manual-only)."`
@@ -173,7 +172,7 @@ type HookView struct {
 	Health        runstatus.Health      `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health and Summary are its own verdict and its state in a few words,\nas run status has them (a remote's, as its last status had them)."`
 	Summary       string                `json:"summary,omitempty"`
 	Running       bool                  `json:"running,omitempty" desc:"Running is true while a run of it is going, as run status has it\n(never on a remote that isn't connected)."`
-	Actions       []string              "json:\"actions,omitempty\" jsonschema:\"enum=run,enum=dry-run,enum=stop,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=catch-up,enum=dismiss,enum=edit,enum=delete\" desc:\"Actions are what this core takes on it now (sign-in: `auth login <name>`).\""
+	Actions       Actions               "json:\"actions,omitempty\" desc:\"Actions are what can be done to it now, each with its command: turn-on\\nwhile turning it on has something to do (it, or what it depends on,\\nisn't trusted, or it's off: a routine paused with a schedule), its\\nreview first; pause or resume; run and dry-run on a schedule, fire\\nand fire-dry-run on events; sign-in for a program's secrets;\\ncatch-up and dismiss for gaps. A remote's are those its core takes\\nfrom here.\""
 	Program       *ProgramView          `json:"program,omitempty" desc:"Program is a program's own: what runs and with what (by checksum)."`
 	CheckedTools  []llm.CheckedTool     `json:"checkedTools,omitempty" desc:"CheckedTools are its allowlisted tools with the server offering each and\nwhether it's read-only, in a trust review (absent when its servers\ncouldn't be reached)."`
 	ToolsError    string                `json:"toolsError,omitempty" desc:"ToolsError says why its tools couldn't be checked (e.g. a server needs\na sign-in)."`
@@ -189,7 +188,7 @@ func (h *Hook) view(a *App, rd Readiness, status *runstatus.Status, now time.Tim
 	entry := status.Entry(h.Name())
 	v := HookView{Name: h.Name(), Kind: h.Kind(), Path: h.Path(), Description: h.Description(),
 		Servers: []string{}, Tools: []string{}, BuiltinTools: []string{}, DependenciesView: a.dependenciesView(rd.all),
-		TurnOn: a.needsTurnOn(h, rd), LastRun: entry.LastRun, Health: entry.Health, Summary: entry.Summary, Running: entry.Running}
+		LastRun: entry.LastRun, Health: entry.Health, Summary: entry.Summary, Running: entry.Running}
 	c := rd.Config
 	switch {
 	case rd.ConfigErr != nil:
@@ -213,7 +212,30 @@ func (h *Hook) view(a *App, rd Readiness, status *runstatus.Status, now time.Tim
 	}
 	h.action.describe(a, &v)
 	h.trigger.describe(a, &v, rd, now)
+	v.Actions = h.actions(v, a.needsTurnOn(h, rd))
 	return v
+}
+
+func (h *Hook) actions(v HookView, turnOn bool) Actions {
+	name, group := v.Name, h.Store().Group().Name
+	var as Actions
+	h.trigger.actions(&as, name)
+	as.add("stop", "stop", name)
+	as.toggle(group, name, turnOn, v.Enabled, v.Trusted, "--resume")
+	as.add("logs", group, "logs", name)
+	as.add("report", group, "report", name)
+	if v.Program != nil && len(v.Program.Secrets) > 0 {
+		as.add("sign-in", "auth", "login", name)
+	}
+	if v.Gaps > 0 {
+		if v.CatchingUp == nil {
+			as.add("catch-up", group, "catch-up", name)
+		}
+		as.add("dismiss", group, "dismiss", name)
+	}
+	as.add("edit", group, "update", name)
+	as.add("delete", group, "delete", name)
+	return as
 }
 
 type TurnOn struct {
@@ -252,46 +274,12 @@ type RunResult struct {
 	Line    string
 }
 
-func (a *App) All() ([]*Hook, []Broken, error) {
+func (a *App) Runnables() ([]*Hook, []Broken, error) {
 	installations, broken, err := a.group(Routines)
 	return as[*Hook](installations), broken, err
 }
 
-func (a *App) Find(name string) (*Hook, error) { return a.FindIn(Routines, name) }
-
-func (a *App) FindHook(name string) (*Hook, error) { return a.FindIn(Hooks, name) }
-
-func (a *App) FindIn(g *Group, name string) (*Hook, error) { return findAs[*Hook](a, g, name) }
-
-func (a *App) Hooks() ([]*Hook, []Broken, error) {
-	installations, broken, err := a.group(Hooks)
-	return as[*Hook](installations), broken, err
-}
-
-func (a *App) FindAny(name string) (*Hook, error) {
-	g := Routines
-	if hookStore.Exists(a.Layout, name) {
-		g = Hooks
-	}
-	return a.FindIn(g, name)
-}
-
-func (a *App) runnable(name string) *Hook {
-	x, _ := a.FindAny(name)
-	return x
-}
-
-func (a *App) runnables() ([]*Hook, error) {
-	var out []*Hook
-	for _, g := range runGroups {
-		installations, _, err := a.group(g)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, as[*Hook](installations)...)
-	}
-	return out, nil
-}
+func (a *App) Runnable(name string) (*Hook, error) { return findAs[*Hook](a, Routines, name) }
 
 func (a *App) labeledOn(t *trust.Trigger) *hooks.On {
 	if t == nil {

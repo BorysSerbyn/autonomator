@@ -2,6 +2,7 @@ package ui
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -30,6 +31,7 @@ type Notifications struct {
 	loadError     string
 	errTitle, err string
 	waiting       []string
+	hooks         []string
 	acknowledging map[string]bool
 
 	scroll *container.Scroll
@@ -77,14 +79,19 @@ func (n *Notifications) Load() {
 }
 
 func (n *Notifications) Update(s *contract.RunStatus) {
-	ids := []string{}
+	ids, hooks := []string{}, []string{}
 	if s != nil {
 		for _, w := range s.Waiting {
 			ids = append(ids, w.ID)
 		}
+		for _, e := range s.Routines {
+			if e.Stream != "" {
+				hooks = append(hooks, e.Name)
+			}
+		}
 	}
-	if !reflect.DeepEqual(ids, n.waiting) {
-		n.waiting = ids
+	if !reflect.DeepEqual(ids, n.waiting) || !reflect.DeepEqual(hooks, n.hooks) {
+		n.waiting, n.hooks = ids, hooks
 		n.refresh()
 	}
 	n.Load()
@@ -228,20 +235,20 @@ func (n *Notifications) empty() fyne.CanvasObject {
 	return card(false, padded(28, 28, 16, 16, container.NewVBox(container.NewCenter(sized(36, check)), heading, sub)))
 }
 
-func notificationIcon(note contract.ListedNotification) fyne.Resource {
+func notificationIcon(note contract.ListedNotification, hooks []string) fyne.Resource {
 	switch {
 	case note.Source != "run":
 		return theme.SettingsIcon()
-	case note.Hook:
+	case slices.Contains(hooks, note.Routine):
 		return BoltIcon
 	}
 	return ClockIcon
 }
 
 func (n *Notifications) row(note contract.ListedNotification) fyne.CanvasObject {
-	icon := widget.NewIcon(theme.NewPrimaryThemedResource(notificationIcon(note)))
+	icon := widget.NewIcon(theme.NewPrimaryThemedResource(notificationIcon(note, n.hooks)))
 	if !note.Waiting {
-		icon = widget.NewIcon(notificationIcon(note))
+		icon = widget.NewIcon(notificationIcon(note, n.hooks))
 	}
 	title := widget.NewLabelWithStyle(note.Title, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	title.Truncation = fyne.TextTruncateEllipsis

@@ -35,8 +35,7 @@ func (s *Server) Handler() http.Handler {
 	pages := http.NewServeMux()
 	pages.HandleFunc("GET /{$}", s.cores)
 	pages.HandleFunc("GET /cores/{name}", s.core)
-	pages.HandleFunc("GET /cores/{name}/routines/{row}", s.runs(false))
-	pages.HandleFunc("GET /cores/{name}/hooks/{row}", s.runs(true))
+	pages.HandleFunc("GET /cores/{name}/routines/{row}", s.runs)
 	pages.HandleFunc("GET /cores/{name}/runs/{id...}", s.run)
 	pages.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) { notFound(w, "page") })
 

@@ -110,7 +110,7 @@ func TestConnectStdioMissingSecretNeedsReauth(t *testing.T) {
 
 func TestConfigServersAndAccountsJoinTheBuiltinPlugins(t *testing.T) {
 	builtin := []pluginapi.Plugin{
-		{Name: "remote", Description: "Remote things", Permissions: []string{"camera"}, External: &pluginapi.ServerSpec{URL: "https://example.com/mcp"}},
+		{Name: "remote", Description: "Remote things", Dependencies: []pluginapi.Dependency{pluginapi.Permission("camera")}, External: &pluginapi.ServerSpec{URL: "https://example.com/mcp"}},
 		{Name: "notes", InProcess: &pluginapi.InProcess{Secrets: []pluginapi.SecretSpec{{Name: "key"}}}},
 	}
 	cfg := config.Config{
@@ -131,10 +131,10 @@ func TestConfigServersAndAccountsJoinTheBuiltinPlugins(t *testing.T) {
 		}
 		return p
 	}
-	if p := find("remote"); p.External.URL != "https://dev.example.com/mcp" || len(p.Permissions) != 0 || p.Description != "Remote things" {
+	if p := find("remote"); p.External.URL != "https://dev.example.com/mcp" || len(p.Dependencies) != 0 || p.Description != "Remote things" {
 		t.Fatalf("a config entry replaces the preset's server and permissions: %+v", p)
 	}
-	if p := find("extra"); p.External.Command != "/bin/extra" || p.Permissions[0] != "accessibility" {
+	if p := find("extra"); p.External.Command != "/bin/extra" || p.Dependencies[0].Permission != "accessibility" {
 		t.Fatalf("an added server: %+v", p)
 	}
 	if p := find("remote-work"); p.External.URL != "https://dev.example.com/mcp" || set.AccountOf("remote-work") != "remote" {

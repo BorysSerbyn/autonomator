@@ -160,7 +160,7 @@ func TestTrustRecordsFromBeforeStayTrusted(t *testing.T) {
 	}
 	_ = os.WriteFile(a.Layout.Config(), []byte("mcpServers:\n  cal:\n    command: /bin/true\n    permissions: [calendars, contacts]\n"), 0o600)
 	b := a.reloaded(t)
-	x, _ = b.Find("agenda")
+	x, _ = b.Runnable("agenda")
 	if why, _ := b.Untrusted(x); why != "" {
 		t.Fatalf("a permission added after asks for trust again: %q", why)
 	}
@@ -185,7 +185,7 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	if running() {
 		t.Fatal("started without its permission")
 	}
-	x, _ := a.FindHook("on-key")
+	x, _ := a.Runnable("on-key")
 	if probs := problemsAbout(a.Assess(x)); !strings.Contains(probs["input-monitoring"].Text(), "its stream keys needs the Input Monitoring permission") {
 		t.Fatalf("the hook's problem: %+v", probs)
 	}
@@ -234,7 +234,7 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	if len(reasons) != 0 || s.Health != runstatus.HealthOK {
 		t.Fatalf("given back: %s %q", s.Health, reasons)
 	}
-	for _, h := range s.Hooks {
+	for _, h := range s.Routines {
 		if h.Health != runstatus.HealthNone || h.Summary != "Permissions changed; waiting for events" {
 			t.Errorf("%s: %s %q, want neutral", h.Name, h.Health, h.Summary)
 		}

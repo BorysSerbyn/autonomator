@@ -25,26 +25,26 @@ func clipboard(t *testing.T) *[]string {
 func TestListRowsCopyTheirStatus(t *testing.T) {
 	w := window(t)
 	got := clipboard(t)
-	h := NewHooks(newFakeCLI(t, hooksReplies).CLI, now, func(string) {}, func(string) {}, func(string) {})
+	h := NewRoutines(newFakeCLI(t, listReplies).CLI, now, func(string) {}, func(string) {}, func(string) {})
 	h.now = noon
 	h.Load()
-	h.Update(statusFrom(t, "status-hooks.json"))
+	h.Update(statusFrom(t, "status-routines.json"))
 	w.SetContent(h.Content())
 	rows := all[*linkRow](h.Content())
-	if len(rows) != 4 {
+	if len(rows) != 6 {
 		t.Fatalf("%d rows", len(rows))
 	}
-	rows[1].TappedSecondary(&fyne.PointEvent{})
+	rows[3].TappedSecondary(&fyne.PointEvent{})
 	if top := w.Canvas().Overlays().Top(); top == nil {
 		t.Fatal("a right-click shows no menu")
 	} else {
 		mustShow(t, top, "Copy Status", "Copy Reason")
 	}
-	m := copyMenu(rows[1].copies)
+	m := copyMenu(rows[3].copies)
 	for _, it := range m.Items {
 		it.Action()
 	}
-	copyMenu(rows[3].copies).Items[0].Action()
+	copyMenu(rows[5].copies).Items[0].Action()
 	if strings.Join(*got, "|") != "Waiting for events|Opened Meet|exit 1: no token" {
 		t.Fatalf("copied %q", *got)
 	}

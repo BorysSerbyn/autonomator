@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "streams-pause.schema.json",
   "properties": {
-    "stream": {
+    "name": {
       "type": "string"
     },
     "path": {
@@ -10,15 +10,15 @@
     },
     "enabled": {
       "type": "boolean",
-      "description": "Enabled is whether it may run after the change (absent for deletes)."
+      "description": "Enabled is whether it runs (on its schedule, on its events) after the\nchange: what's added starts off; absent for deletes."
     }
   },
   "additionalProperties": false,
   "type": "object",
   "required": [
-    "stream",
+    "name",
     "path"
   ],
   "title": "autono streams pause --json",
-  "description": "StreamChange is the output of `streams add/update/delete/pause/resume --json`."
+  "description": "Change is the output of what adds, changes or deletes a routine, hook, stream or app (`routines create/add/update/delete/pause/resume`, `streams add/update/delete/pause/resume`, `apps add/update/delete`, with --json)."
 }

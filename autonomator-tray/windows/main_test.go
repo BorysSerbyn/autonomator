@@ -22,13 +22,12 @@ func TestTheArgumentsNameAWindow(t *testing.T) {
 		ok   bool
 	}{
 		{[]string{"setup"}, tray.Window{Kind: tray.SetupWindow}, true},
-		{[]string{"routine", "standup"}, tray.Window{Kind: tray.RoutineWindow, Routine: "standup"}, true},
-		{[]string{"hook", "open-meet"}, tray.Window{Kind: tray.HookWindow, Routine: "open-meet"}, true},
-		{[]string{"routine", "standup", "run", "r-42"}, tray.Window{Kind: tray.RoutineWindow, Routine: "standup", Run: "r-42"}, true},
-		{[]string{"hook", "open-meet", "gaps"}, tray.Window{Kind: tray.HookWindow, Routine: "open-meet", Gaps: true}, true},
+		{[]string{"routine", "standup"}, tray.Window{Kind: tray.RoutineWindow, Name: "standup"}, true},
+		{[]string{"routine", "standup", "run", "r-42"}, tray.Window{Kind: tray.RoutineWindow, Name: "standup", Run: "r-42"}, true},
+		{[]string{"routine", "open-meet", "gaps"}, tray.Window{Kind: tray.RoutineWindow, Name: "open-meet", Gaps: true}, true},
 		{[]string{"stream", "cal", "gaps"}, tray.Window{}, false},
 		{[]string{"routine", "standup", "run"}, tray.Window{}, false},
-		{[]string{"hooks", "x"}, tray.Window{}, false},
+		{[]string{"hook", "open-meet"}, tray.Window{}, false},
 		{[]string{"template-updates"}, tray.Window{Kind: tray.TemplateUpdatesWindow}, true},
 		{[]string{"nope"}, tray.Window{}, false},
 		{nil, tray.Window{}, false},
@@ -42,7 +41,7 @@ func TestTheArgumentsNameAWindow(t *testing.T) {
 
 func TestAnOlderStartHandsItsScreenToTheWindow(t *testing.T) {
 	for _, args := range [][]string{
-		{"setup"}, {"routine", "my report"}, {"hook", "open-meet", "review"}, {"routine", "standup", "run", "r-42"}, {"routine", "standup", "gaps"},
+		{"setup"}, {"routine", "my report"}, {"routine", "open-meet", "review"}, {"routine", "standup", "run", "r-42"}, {"routine", "standup", "gaps"},
 	} {
 		b, _ := json.Marshal(args)
 		want, _ := window(args)
@@ -58,11 +57,11 @@ func TestAnOlderStartHandsItsScreenToTheWindow(t *testing.T) {
 }
 
 func TestAReasonAboutAStreamOpensItsWindow(t *testing.T) {
-	line := `{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"error",` +
-		`"busy":false,"routines":[],"hooks":[{"name":"home-joke","enabled":true,"health":"error"},{"name":"say-hi","enabled":true,"health":"error"}],` +
+	line := `{"schemaVersion":3,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"error",` +
+		`"busy":false,"routines":[{"name":"home-joke","stream":"home-key","enabled":true,"health":"error"},{"name":"say-hi","stream":"home-key","enabled":true,"health":"error"}],` +
 		`"reasons":[{"stream":"home-key","text":"home-key is failing: can't listen (home-joke and say-hi listen to it)"}]}`
 	s := cli.ParseStatus([]byte(line))
-	menu := tray.Menu("Acme", "1.0", s, time.Date(2026, 11, 17, 8, 5, 30, 0, time.UTC), false, tray.MenuItem{}, tray.Remote{})
+	menu := tray.Menu("Acme", "1.0", s, time.Date(2026, 11, 17, 8, 5, 30, 0, time.UTC), false, tray.MenuItem{}, nil)
 	reason := menu[1]
 	if reason.Text != "home-key is failing: can't listen (home-joke and say-hi listen to it)" || reason.Action.Kind != tray.ShowWindow {
 		t.Fatalf("the reason: %+v", reason)
@@ -82,13 +81,13 @@ func TestAReasonAboutAStreamOpensItsWindow(t *testing.T) {
 		t.Fatalf("not the windows app: %q", argv)
 	}
 	which, err := window(argv[1:])
-	if err != nil || which != (tray.Window{Kind: tray.StreamWindow, Routine: "home-key"}) {
+	if err != nil || which != (tray.Window{Kind: tray.StreamWindow, Name: "home-key"}) {
 		t.Fatalf("%q: %+v %v", argv[1:], which, err)
 	}
 	w := test.NewTempApp(t).NewWindow("Acme")
 	sh := shell.New(cli.CLI{Path: "/nonexistent", Command: "acme-auto"}, w, func(work func() func()) { work()() }, "Acme")
 	sh.Show(which)
-	if _, ok := sh.Shown().(*ui.Stream); !ok || w.Title() != "home-key — Acme" || sh.State().Section() != tray.HooksWindow {
+	if _, ok := sh.Shown().(*ui.Stream); !ok || w.Title() != "home-key — Acme" || sh.State().Section() != tray.RoutinesWindow {
 		t.Fatalf("showing %T titled %q", sh.Shown(), w.Title())
 	}
 }

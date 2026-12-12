@@ -324,7 +324,8 @@ func (s *Setup) review(step contract.SetupStep) {
 }
 
 func (s *Setup) turnOn(step contract.SetupStep) {
-	s.run(step, func() error { return s.cli.TurnOn(step.Subject) }, nil)
+	actions := s.reviews[step.Subject].Actions
+	s.run(step, func() error { return s.cli.Act(nil, actions, "turn-on") }, nil)
 }
 
 func (s *Setup) connectClaudeCode(step contract.SetupStep) {

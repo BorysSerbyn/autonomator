@@ -22,24 +22,22 @@ const (
 	SettingsWindow        WindowKind = "settings"
 	RoutinesWindow        WindowKind = "routines"
 	RoutineWindow         WindowKind = "routine"
-	HooksWindow           WindowKind = "hooks"
 	NotificationsWindow   WindowKind = "notifications"
-	HookWindow            WindowKind = "hook"
 	StreamWindow          WindowKind = "stream"
 	UpdatesWindow         WindowKind = "updates"
 	TemplateUpdatesWindow WindowKind = "template-updates"
 )
 
 type Window struct {
-	Kind    WindowKind
-	Routine string
-	Review  bool
-	Run     string
-	Gaps    bool
+	Kind   WindowKind
+	Name   string
+	Review bool
+	Run    string
+	Gaps   bool
 }
 
 func (w Window) Named() bool {
-	return w.Kind == RoutineWindow || w.Kind == HookWindow || w.Kind == StreamWindow
+	return w.Kind == RoutineWindow || w.Kind == StreamWindow
 }
 
 func (w Window) Command() []string {
@@ -53,23 +51,13 @@ func (w Window) Command() []string {
 			return []string{"runs", "show", w.Run}
 		}
 		if w.Review {
-			return []string{"routines", "trust", w.Routine, "--resume"}
+			return []string{"routines", "trust", w.Name, "--resume"}
 		}
-		return []string{"routines", "show", w.Routine}
-	case HooksWindow:
-		return []string{"hooks", "list"}
+		return []string{"routines", "show", w.Name}
 	case NotificationsWindow:
 		return []string{"notifications", "list"}
-	case HookWindow:
-		if w.Run != "" {
-			return []string{"runs", "show", w.Run}
-		}
-		if w.Review {
-			return []string{"hooks", "trust", w.Routine, "--resume"}
-		}
-		return []string{"hooks", "show", w.Routine}
 	case StreamWindow:
-		return []string{"streams", "show", w.Routine}
+		return []string{"streams", "show", w.Name}
 	case UpdatesWindow:
 		return []string{"update", "--ask"}
 	case TemplateUpdatesWindow:
@@ -135,13 +123,13 @@ func WindowsCommand(getenv func(string) string, cliPath string, w Window) []stri
 	if w.Named() {
 		switch {
 		case w.Gaps && w.Kind != StreamWindow:
-			return []string{exe, string(w.Kind), w.Routine, "gaps"}
+			return []string{exe, string(w.Kind), w.Name, "gaps"}
 		case w.Run != "" && w.Kind != StreamWindow:
-			return []string{exe, string(w.Kind), w.Routine, "run", w.Run}
+			return []string{exe, string(w.Kind), w.Name, "run", w.Run}
 		case w.Review:
-			return []string{exe, string(w.Kind), w.Routine, "review"}
+			return []string{exe, string(w.Kind), w.Name, "review"}
 		}
-		return []string{exe, string(w.Kind), w.Routine}
+		return []string{exe, string(w.Kind), w.Name}
 	}
 	return []string{exe, string(w.Kind)}
 }

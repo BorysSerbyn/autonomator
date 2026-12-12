@@ -98,7 +98,8 @@ func (a *App) recordInterrupted(starting bool) {
 		if run.For != nil {
 			f.key = occurrence.Key(*run.For)
 		}
-		writeRun(a, name, a.runnable(name), f, run, nil, true)
+		x, _ := a.Runnable(name)
+		writeRun(a, name, x, f, run, nil, true)
 		afterRecord(a, name, nil, nil)
 	}
 }
@@ -233,19 +234,17 @@ func (a *App) plan(checked gapChecks, now time.Time) (*pass, error) {
 		return nil, err
 	}
 	p := &pass{listening: map[string][]listener{}, setups: map[string]runstatus.Setup{}, now: now}
-	for _, g := range runGroups {
-		installations, broken, err := a.group(g)
-		if err != nil {
-			return nil, err
-		}
-		for _, b := range broken {
-			p.setups[b.Name] = runstatus.Setup{Hook: g.Hooks(), Enabled: true, Problem: b.Err.Error()}
-		}
-		for _, x := range as[*Hook](installations) {
-			rd := a.Assess(x)
-			p.add(a, x, rd)
-			p.setups[x.Name()] = a.withGaps(x, rd, p.setups[x.Name()], checked, now)
-		}
+	all, broken, err := a.Runnables()
+	if err != nil {
+		return nil, err
+	}
+	for _, b := range broken {
+		p.setups[b.Name] = runstatus.Setup{Routine: runstatus.Routine{Enabled: true, Problem: b.Err.Error()}}
+	}
+	for _, x := range all {
+		rd := a.Assess(x)
+		p.add(a, x, rd)
+		p.setups[x.Name()] = a.withGaps(x, rd, p.setups[x.Name()], checked, now)
 	}
 	return p, nil
 }
@@ -253,7 +252,7 @@ func (a *App) plan(checked gapChecks, now time.Time) (*pass, error) {
 func (p *pass) add(a *App, x *Hook, rd Readiness) {
 	st := x.trigger.standing(a, x, rd, p.now)
 	name, c := x.Name(), rd.Config
-	p.setups[name] = st.setup
+	p.setups[name] = runstatus.Setup{Routine: st.entry}
 	if !st.onClock {
 		return
 	}

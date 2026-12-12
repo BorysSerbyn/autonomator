@@ -14,7 +14,7 @@ func serve(pluginapi.Host) (*sdk.Server, error) { return nil, nil }
 
 func TestValidatePlugins(t *testing.T) {
 	ext := pluginapi.Plugin{Name: "tracker", External: &pluginapi.ServerSpec{URL: "https://x"}}
-	inproc := pluginapi.Plugin{Name: "notes", Permissions: []string{"notifications"}, InProcess: &pluginapi.InProcess{Serve: serve, Secrets: []pluginapi.SecretSpec{{Name: "api-key", Prompt: "Token"}}}}
+	inproc := pluginapi.Plugin{Name: "notes", Dependencies: []pluginapi.Dependency{pluginapi.Permission("notifications")}, InProcess: &pluginapi.InProcess{Serve: serve, Secrets: []pluginapi.SecretSpec{{Name: "api-key", Prompt: "Token"}}}}
 	if err := ValidatePlugins([]pluginapi.Plugin{ext, inproc}); err != nil {
 		t.Fatal(err)
 	}
@@ -23,7 +23,7 @@ func TestValidatePlugins(t *testing.T) {
 		"both kinds":      {Name: "both", External: ext.External, InProcess: inproc.InProcess},
 		"no serve":        {Name: "x", InProcess: &pluginapi.InProcess{}},
 		"bad secret name": {Name: "y", InProcess: &pluginapi.InProcess{Serve: serve, Secrets: []pluginapi.SecretSpec{{Name: "API KEY"}}}},
-		"bad permission":  {Name: "z", Permissions: []string{"keyboard"}, InProcess: &pluginapi.InProcess{Serve: serve}},
+		"bad permission":  {Name: "z", Dependencies: []pluginapi.Dependency{pluginapi.Permission("keyboard")}, InProcess: &pluginapi.InProcess{Serve: serve}},
 	}
 	for what, p := range bad {
 		set := []pluginapi.Plugin{p}

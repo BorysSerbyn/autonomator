@@ -21,7 +21,7 @@ A plugin is an MCP server. `%{command} plugins add <name>` starts it, does the h
 %{file:testdata/notes-server/main.go}
 
 ## Permissions
-What the OS must allow a server before its tools can work, declared by the plugin, never by a routine: a folder's `plugin.yaml` `permissions`, a server's `--permission` (its config entry's `permissions`), a Go plugin's `pluginapi.Plugin.Permissions`. The notify plugin declares `notifications`.
+What the OS must allow a server before its tools can work, declared by the plugin, never by a routine: a folder's `plugin.yaml` `permissions`, a server's `--permission` (its config entry's `permissions`), a Go plugin's `pluginapi.Permission("<name>")` among its `Dependencies`, the one list of what it depends on (its apps too). The notify plugin declares `notifications`.
 %{table:permissions}
 
 - A routine or an LLM hook needs the permissions of the plugins in its `autonomator.servers`, and shows them when it's reviewed; a permission a plugin adds later is needed at once, with no new review: a permission is granted or not, never trusted

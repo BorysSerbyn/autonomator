@@ -14,10 +14,10 @@ const Name = "notify"
 
 func Plugin() pluginapi.Plugin {
 	return pluginapi.Plugin{
-		Name:        Name,
-		Description: "Lets routines notify me (notify_me) with a desktop notification",
-		Permissions: []string{"notifications"},
-		InProcess:   &pluginapi.InProcess{Serve: serve},
+		Name:         Name,
+		Description:  "Lets routines notify me (notify_me) with a desktop notification",
+		Dependencies: []pluginapi.Dependency{pluginapi.Permission("notifications")},
+		InProcess:    &pluginapi.InProcess{Serve: serve},
 	}
 }
 

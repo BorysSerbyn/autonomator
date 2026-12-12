@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"time"
@@ -196,7 +197,7 @@ func (h *runHistory) detail(id string) fyne.CanvasObject {
 		tokens := fmt.Sprintf("%d in · %d out · %d cached · %s", res.InputTokens, res.OutputTokens, res.CachedTokens, res.Backend)
 		box.Add(container.NewBorder(nil, nil, quiet(tokens), report))
 	} else {
-		if t := firstNonEmpty(e.Reason, e.Error); t != "" {
+		if t := cmp.Or(e.Reason, e.Error); t != "" {
 			l := text(t)
 			l.Selectable = true
 			box.Add(withCopy(l, t))

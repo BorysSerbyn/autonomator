@@ -176,20 +176,8 @@ struct SetupStepView: View {
         case .backend:
             BackendPicker(model: model, step: step)
         case .turn_hyphen_on:
-            if let routine = step.subject {
-                TurnOnReview(
-                    summary: nil, review: model.reviews[routine], loadError: model.reviewErrors[routine],
-                    retry: { model.review(routine, step) }, signingIn: model.signingIn,
-                    signInError: model.signInError, signIn: model.signIn(named:), granter: model.granter)
-                if !step.done, let review = model.reviews[routine] {
-                    HStack {
-                        if model.working.contains(id) { ProgressView().controlSize(.small) }
-                        Spacer()
-                        Button(review.confirmTitle) { model.turnOn(step) }
-                            .buttonStyle(.borderedProminent)
-                            .disabled(model.working.contains(id))
-                    }
-                }
+            if let turnOn = step.subject.flatMap({ model.turnOns[$0] }) {
+                SetupTurnOn(model: model, turnOn: turnOn, done: step.done)
             }
         case .usage:
             if !step.done {
@@ -604,5 +592,28 @@ struct PreparationView: View {
             result[start..<end].link = url
         }
         return result
+    }
+}
+
+struct SetupTurnOn: View {
+    @ObservedObject var model: SetupViewModel
+    @ObservedObject var turnOn: TurnOn
+    let done: Bool
+
+    var body: some View {
+        TurnOnReview(
+            summary: nil, review: turnOn.review, loadError: turnOn.loadError, retry: { Task { await turnOn.load() } },
+            signingIn: model.signingIn, signInError: model.signInError, signIn: model.signIn(named:),
+            granter: turnOn.granter)
+        if !done, let review = turnOn.review {
+            HStack {
+                if turnOn.working { ProgressView().controlSize(.small) }
+                Spacer()
+                Button(review.confirmTitle) { Task { await turnOn.confirm() } }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(turnOn.working)
+            }
+        }
+        if let error = turnOn.error { RowError(message: error) }
     }
 }

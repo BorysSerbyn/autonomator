@@ -240,20 +240,15 @@ func (s *Shell) deleted(d nav.Destination) {
 	next := s.state
 	next.Removed(d)
 	s.apply(next, nav.Destination{})
-	for _, k := range []tray.WindowKind{tray.RoutinesWindow, tray.HooksWindow} {
-		if v := s.views[nav.Destination{Kind: k}]; v != nil {
-			v.Load()
-		}
+	if v := s.views[nav.Destination{Kind: tray.RoutinesWindow}]; v != nil {
+		v.Load()
 	}
 }
 
 func (s *Shell) makeView(d nav.Destination) View {
 	c, win, async := s.cli, s.win, s.async
 	push := func(kind tray.WindowKind) func(string) {
-		return func(name string) { s.Push(tray.Window{Kind: kind, Routine: name}) }
-	}
-	review := func(kind tray.WindowKind) func(string) {
-		return func(name string) { s.Push(tray.Window{Kind: kind, Routine: name, Review: true}) }
+		return func(name string) { s.Push(tray.Window{Kind: kind, Name: name}) }
 	}
 	deleted := func() { s.deleted(d) }
 	switch d.Kind {
@@ -262,43 +257,18 @@ func (s *Shell) makeView(d nav.Destination) View {
 	case tray.SettingsWindow:
 		return ui.NewSettings(c, win, async, s.appName)
 	case tray.RoutinesWindow:
-		return ui.NewRoutines(c, async, push(tray.RoutineWindow), review(tray.RoutineWindow))
+		review := func(name string) { s.Push(tray.Window{Kind: tray.RoutineWindow, Name: name, Review: true}) }
+		return ui.NewRoutines(c, async, push(tray.RoutineWindow), review, push(tray.StreamWindow))
 	case tray.RoutineWindow:
-		return ui.NewRoutine(c, win, async, d.Name, deleted)
+		return ui.NewRoutine(c, win, async, d.Name, deleted, push(tray.StreamWindow))
 	case tray.NotificationsWindow:
-		return ui.NewNotifications(c, async, func(click contract.ClickOutput) { s.Push(ClickWindow(click)) })
-	case tray.HooksWindow:
-		return ui.NewHooks(c, async, push(tray.HookWindow), review(tray.HookWindow), push(tray.StreamWindow))
-	case tray.HookWindow:
-		return ui.NewHook(c, win, async, d.Name, deleted, push(tray.StreamWindow))
+		return ui.NewNotifications(c, async, func(click contract.ClickOutput) { s.Push(tray.ClickWindow(click)) })
 	case tray.StreamWindow:
-		return ui.NewStream(c, win, async, d.Name, deleted, push(tray.HookWindow))
+		return ui.NewStream(c, win, async, d.Name, deleted, push(tray.RoutineWindow))
 	case tray.TemplateUpdatesWindow:
 		return ui.NewTemplateUpdates(c, async, s.closeTemplateUpdates)
 	}
 	return ui.NewUpdates(c, async)
-}
-
-func ClickWindow(click contract.ClickOutput) tray.Window {
-	switch click.Action {
-	case "show-run":
-		if click.Routine == "" {
-			break
-		}
-		if click.Hook {
-			return tray.Window{Kind: tray.HookWindow, Routine: click.Routine, Run: click.Run, Gaps: click.Gaps}
-		}
-		return tray.Window{Kind: tray.RoutineWindow, Routine: click.Routine, Run: click.Run, Gaps: click.Gaps}
-	case "show-stream":
-		if click.Stream != "" {
-			return tray.Window{Kind: tray.StreamWindow, Routine: click.Stream}
-		}
-	case "show-updates":
-		return tray.Window{Kind: tray.UpdatesWindow}
-	case "show-setup":
-		return tray.Window{Kind: tray.SetupWindow}
-	}
-	return tray.Window{Kind: tray.RoutinesWindow}
 }
 
 func (s *Shell) drawBar() {
@@ -357,8 +327,6 @@ func icon(section tray.WindowKind) fyne.Resource {
 	switch section {
 	case tray.RoutinesWindow:
 		return ui.ClockIcon
-	case tray.HooksWindow:
-		return ui.BoltIcon
 	case tray.NotificationsWindow:
 		return ui.BellIcon
 	case tray.SetupWindow:

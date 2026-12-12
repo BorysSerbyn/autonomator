@@ -14,7 +14,7 @@ func TestDeleteStopsWhereItsTrustCantBeForgotten(t *testing.T) {
 	if _, err := a.Memories().Add("standup", "a note"); err != nil {
 		t.Fatal(err)
 	}
-	x, err := a.Find("standup")
+	x, err := a.Runnable("standup")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -29,10 +29,6 @@
       "type": "string",
       "description": "Name is the routine's or hook's."
     },
-    "hook": {
-      "type": "boolean",
-      "description": "Hook is true for a hook's logs."
-    },
     "runs": {
       "items": {
         "type": "string"

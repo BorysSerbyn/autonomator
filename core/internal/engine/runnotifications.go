@@ -11,14 +11,14 @@ import (
 
 func (h *host) Notify(n pluginapi.Notice) (string, error) {
 	run := h.run.Run
-	note, err := addRunNotification(h.a.Layout, run.Routine, h.a.isHookRun(run.Routine), run.ID, n, time.Now())
+	note, err := addRunNotification(h.a.Layout, run.Routine, run.ID, n, time.Now())
 	return note.ID, err
 }
 
-func addRunNotification(files Layout, name string, hook bool, runID string, n pluginapi.Notice, now time.Time) (notifications.Notification, error) {
+func addRunNotification(files Layout, name, runID string, n pluginapi.Notice, now time.Time) (notifications.Notification, error) {
 	note, err := addNotification(files, notifications.Notification{
 		Kind: notifications.KindRun, Title: n.Title, Body: n.Body, URL: n.URL, Urgent: n.Urgent, Acknowledge: n.Acknowledge,
-		Routine: name, Run: runID, Hook: hook,
+		Routine: name, Run: runID,
 	}, now)
 	if err != nil || !note.Acknowledge {
 		return note, err
@@ -43,7 +43,6 @@ type ClickOutput struct {
 	URL          string `json:"url,omitempty" desc:"URL, for open-url: an http or https link."`
 	Routine      string `json:"routine,omitempty" desc:"Routine and Run, for show-run."`
 	Run          string `json:"run,omitempty"`
-	Hook         bool   `json:"hook,omitempty" desc:"Hook is true when Routine names a hook: show the hook's window."`
 	Gaps         bool   `json:"gaps,omitempty" desc:"Gaps is true, with show-run, when it's about its gaps (a catch-up's\nend): show its window on its gaps."`
 	Stream       string `json:"stream,omitempty" desc:"Stream, for show-stream."`
 	Acknowledged bool   `json:"acknowledged,omitempty" desc:"Acknowledged is true when the click acknowledged it: it was waiting\nfor me to acknowledge it, and no longer is."`
@@ -65,7 +64,7 @@ func (a *App) Click(id string, now time.Time) (ClickOutput, error) {
 	case n.URL != "":
 		out.Action, out.URL = "open-url", n.URL
 	case n.Routine != "" || n.Run != "":
-		out.Action, out.Routine, out.Run, out.Hook, out.Gaps = "show-run", n.Routine, n.Run, n.Hook, n.Gaps
+		out.Action, out.Routine, out.Run, out.Gaps = "show-run", n.Routine, n.Run, n.Gaps
 	case n.Stream != "":
 		out.Action, out.Stream = "show-stream", n.Stream
 	case n.Update:
@@ -89,5 +88,3 @@ func syncWaiting(files Layout, now time.Time) error {
 		return out, nil
 	}, now)
 }
-
-func (a *App) isHookRun(name string) bool { return hookStore.Exists(a.Layout, name) }

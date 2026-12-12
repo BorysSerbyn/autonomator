@@ -2,35 +2,23 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "routines-delete.schema.json",
   "properties": {
-    "routine": {
+    "name": {
       "type": "string"
-    },
-    "kind": {
-      "type": "string",
-      "enum": [
-        "llm",
-        "program"
-      ],
-      "description": "Kind is program for a program; absent for an LLM routine (llm)."
     },
     "path": {
       "type": "string"
     },
     "enabled": {
       "type": "boolean",
-      "description": "Enabled is whether the routine runs on its schedule after the change\n(created routines start disabled; absent for deletes)."
-    },
-    "hook": {
-      "type": "boolean",
-      "description": "Hook is true when the change is to a hook (paused or resumed by name)."
+      "description": "Enabled is whether it runs (on its schedule, on its events) after the\nchange: what's added starts off; absent for deletes."
     }
   },
   "additionalProperties": false,
   "type": "object",
   "required": [
-    "routine",
+    "name",
     "path"
   ],
   "title": "autono routines delete --json",
-  "description": "RoutineChange is the output of `routines create/update/delete --json`."
+  "description": "Change is the output of what adds, changes or deletes a routine, hook, stream or app (`routines create/add/update/delete/pause/resume`, `streams add/update/delete/pause/resume`, `apps add/update/delete`, with --json)."
 }

@@ -19,11 +19,6 @@ type ExternalAppOpenOutput struct {
 	App string `json:"app" desc:"App is the app now running: it was, or its start script opened it (else the command fails)."`
 }
 
-type ExternalAppChange struct {
-	App  string `json:"app"`
-	Path string `json:"path"`
-}
-
 func newAppsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "apps",
@@ -138,7 +133,7 @@ func newAppsAddCmd(update bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			out := ExternalAppChange{App: name, Path: d.Path}
+			out := Change{Name: name, Path: d.Path}
 			if !update {
 				return emit(cmd, out, fmt.Sprintf("Added the app %s (%s), not trusted: trust it with %s apps trust %s",
 					name, d.Path, product.Command, name))
@@ -152,7 +147,7 @@ func newAppsAddCmd(update bool) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&from, "from", "", "the app's description file, with its scripts beside it")
 	hideFromMCP(cmd, "from")
-	jsonFlag(cmd.Flags(), ExternalAppChange{})
+	jsonFlag(cmd.Flags(), Change{})
 	return cmd
 }
 
@@ -166,10 +161,10 @@ func newAppsDeleteCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return emit(cmd, ExternalAppChange{App: args[0], Path: d.Path}, d.Text)
+			return emit(cmd, Change{Name: args[0], Path: d.Path}, d.Text)
 		}),
 	}
-	jsonFlag(cmd.Flags(), ExternalAppChange{})
+	jsonFlag(cmd.Flags(), Change{})
 	return cmd
 }
 

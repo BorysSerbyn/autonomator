@@ -2,6 +2,51 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "streams-trust.schema.json",
   "$defs": {
+    "Action": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "enum": [
+            "run",
+            "dry-run",
+            "stop",
+            "review",
+            "turn-on",
+            "pause",
+            "resume",
+            "logs",
+            "report",
+            "fire",
+            "fire-dry-run",
+            "sign-in",
+            "catch-up",
+            "dismiss",
+            "edit",
+            "delete"
+          ]
+        },
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Command takes it: the CLI's arguments after its executable, to run as\nthey are (with --json, but sign-in, which asks in a browser: --browser),\nplus what the action asks for: fire's --event-json, dismiss's occurrence\nor --all, edit's --from, report's --title and --description."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "command"
+      ],
+      "description": "Action is something that can be done to a routine, hook or stream now, with the command that does it."
+    },
+    "Actions": {
+      "items": {
+        "$ref": "#/$defs/Action"
+      },
+      "type": "array"
+    },
     "AppView": {
       "properties": {
         "name": {
@@ -400,18 +445,8 @@
       "description": "Held says an app it needs is held closed, and by what: it's stopped\nuntil they're done, and that isn't an error (Error is absent meanwhile)."
     },
     "actions": {
-      "items": {
-        "type": "string",
-        "enum": [
-          "turn-on",
-          "pause",
-          "resume",
-          "sign-in",
-          "delete"
-        ]
-      },
-      "type": "array",
-      "description": "Actions are what this core takes on it now (sign-in: `auth login \u003cname\u003e`)."
+      "$ref": "#/$defs/Actions",
+      "description": "Actions are what can be done to it now, each with its command (review,\nturn-on while it isn't trusted, pause or resume, sign-in, delete)."
     },
     "events": {
       "items": {

@@ -1,12 +1,11 @@
 import Foundation
 
 public enum SidebarSection: String, CaseIterable, Hashable, Sendable {
-    case routines, hooks, notifications, setup, settings, updates
+    case routines, notifications, setup, settings, updates
 
     public var title: String {
         switch self {
         case .routines: "Routines"
-        case .hooks: "Hooks"
         case .notifications: "Notifications"
         case .setup: "Setup"
         case .settings: "Settings"
@@ -17,7 +16,6 @@ public enum SidebarSection: String, CaseIterable, Hashable, Sendable {
     public var root: Destination {
         switch self {
         case .routines: .routines
-        case .hooks: .hooks
         case .notifications: .notifications
         case .setup: .setup
         case .settings: .settings
@@ -26,7 +24,7 @@ public enum SidebarSection: String, CaseIterable, Hashable, Sendable {
     }
 
     public static let groups: [[SidebarSection]] = [
-        [.routines, .hooks, .notifications], [.setup, .settings, .updates],
+        [.routines, .notifications], [.setup, .settings, .updates],
     ]
 
     public func badge(for status: RunStatus?) -> String? {
@@ -48,16 +46,14 @@ public enum SidebarSection: String, CaseIterable, Hashable, Sendable {
 }
 
 public enum Destination: Hashable, Sendable {
-    case routines, hooks, notifications, setup, settings, updates
+    case routines, notifications, setup, settings, updates
     case templateUpdates
     case routine(String)
-    case hook(String)
     case stream(String)
 
     public var home: SidebarSection {
         switch self {
-        case .routines, .routine: .routines
-        case .hooks, .hook, .stream: .hooks
+        case .routines, .routine, .stream: .routines
         case .notifications: .notifications
         case .setup: .setup
         case .settings: .settings
@@ -69,7 +65,7 @@ public enum Destination: Hashable, Sendable {
 
     public var title: String {
         switch self {
-        case .routine(let name), .hook(let name), .stream(let name): name
+        case .routine(let name), .stream(let name): name
         case .templateUpdates: "Template Updates"
         default: home.title
         }

@@ -10,7 +10,8 @@ private let gapList = """
 private let timesheet = """
     {"name":"timesheet","path":"/p","servers":[],"tools":[],"enabled":true,"trusted":true,"timeout":"10m","effort":"default","builtinTools":[],
      "session":"none","source":"","eachRun":"stands-alone","catchUpWindow":"14d","gaps":2,
-     "actions":["run","catch-up","dismiss"],"gapList":\(gapList)}
+     \(actions(("run", "start timesheet"), ("catch-up", "routines catch-up timesheet"), ("dismiss", "routines dismiss timesheet"))),
+     "gapList":\(gapList)}
     """
 
 @MainActor
@@ -22,7 +23,9 @@ private let timesheet = """
         "routines catch-up timesheet --json": #"{"routine":"timesheet","left":5,"gaps":\#(gapList)}"#,
         "routines dismiss timesheet --all --json": "!the history folder is read-only",
     ])
-    let resolve = Resolve(name: "timesheet", kind: .routine, cli: cli)
+    let view = try CoreJSON.decoder().decode(HookView.self, from: Data(timesheet.utf8))
+    let resolve = Resolve(name: "timesheet", cli: cli)
+    resolve.view = { view }
     var resolved = 0
     resolve.resolved = { resolved += 1 }
     await resolve.show(.catchUp)
@@ -44,11 +47,11 @@ private let timesheet = """
     let status = try RunStatus.decode(
         Data(
             """
-            {"schemaVersion":2,"updatedAt":"2026-11-23T09:00:00Z","health":"attention","busy":false,"routines":[],
+            {"schemaVersion":3,"updatedAt":"2026-11-23T09:00:00Z","health":"attention","busy":false,"routines":[],
              "reasons":[{"routine":"timesheet","text":"timesheet: 2 runs to catch up","gaps":true},
-                        {"routine":"tell","hook":true,"text":"tell: 1 run to catch up","gaps":true}]}
+                        {"routine":"tell","text":"tell: 1 run to catch up","gaps":true}]}
             """.utf8))
-    #expect(status.reasons?.map(\.target) == [.gaps("timesheet", hook: false), .gaps("tell", hook: true)])
+    #expect(status.reasons?.map(\.target) == [.gaps("timesheet"), .gaps("tell")])
     #expect(status.reasons?.map(\.dot) == [.yellow, .yellow])
 }
 

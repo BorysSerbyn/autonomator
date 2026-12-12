@@ -75,7 +75,6 @@ func TestBusyPulses(t *testing.T) {
 func TestRemoteRowsAreReadWhenTheyChange(t *testing.T) {
 	f := newFakeCLI(t)
 	f.answer("routines list --json", `[{"name":"mine"},{"name":"homelab:backup","remote":"homelab","health":"ok"}]`)
-	f.answer("hooks list --json", `[]`)
 	tr, v, _, _ := newTray(t, f)
 	tr.now = func() time.Time { return fresh }
 	routines := func() []MenuItem {
@@ -90,7 +89,7 @@ func TestRemoteRowsAreReadWhenTheyChange(t *testing.T) {
 	tr.Show(status(t, lineRemotes))
 	eventually(t, "the remote's routine", func() bool {
 		sub := routines()
-		return len(sub) == 3 && sub[2].Text == "homelab:backup" && sub[2].Action.Window.Routine == "homelab:backup"
+		return len(sub) == 3 && sub[2].Text == "homelab:backup" && sub[2].Action.Window.Name == "homelab:backup"
 	})
 }
 
@@ -100,8 +99,8 @@ func TestChoosingMenuItems(t *testing.T) {
 	quit := make(chan struct{})
 	tr.quit = func() { close(quit) }
 
-	for _, win := range []Window{{Kind: SetupWindow}, {Kind: SettingsWindow}, {Kind: RoutinesWindow}, {Kind: RoutineWindow, Routine: "standup"},
-		{Kind: RoutineWindow, Routine: "standup", Run: "r-42"}, {Kind: NotificationsWindow}} {
+	for _, win := range []Window{{Kind: SetupWindow}, {Kind: SettingsWindow}, {Kind: RoutinesWindow}, {Kind: RoutineWindow, Name: "standup"},
+		{Kind: RoutineWindow, Name: "standup", Run: "r-42"}, {Kind: NotificationsWindow}} {
 		tr.Choose(Action{Kind: ShowWindow, Window: win})
 		if !w.has(win) {
 			t.Fatalf("%+v not opened", win)
@@ -199,12 +198,12 @@ func TestRunOffersTemplateUpdates(t *testing.T) {
 func TestOpeningTheAppOpensSetupOrSettings(t *testing.T) {
 	f := newFakeCLI(t)
 	tr, _, _, w := newTray(t, f)
-	f.answer("status --json", `{"schemaVersion":2,"health":"error","busy":false,"setupLeft":["backend"],"routines":[]}`)
+	f.answer("status --json", `{"schemaVersion":3,"health":"error","busy":false,"setupLeft":["backend"],"routines":[]}`)
 	tr.OpenApp()
 	if !f.hasRun("login-items start --json") || !w.has(Window{Kind: SetupWindow}) {
 		t.Fatalf("%q %+v", f.ran(), w.opened)
 	}
-	f.answer("status --json", `{"schemaVersion":2,"health":"ok","busy":false,"routines":[]}`)
+	f.answer("status --json", `{"schemaVersion":3,"health":"ok","busy":false,"routines":[]}`)
 	tr.OpenApp()
 	if !w.has(Window{Kind: SettingsWindow}) {
 		t.Fatalf("%+v", w.opened)

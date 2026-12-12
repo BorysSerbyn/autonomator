@@ -174,35 +174,6 @@ public struct CLI: Sendable {
         call([Components.Schemas.SettingState].self, ["settings", "list", "--routine", routine])
     }
 
-    public func start(_ routine: String, dryRun: Bool) -> Result<Components.Schemas.StartOutput, Failure> {
-        call(Components.Schemas.StartOutput.self, ["start", routine] + (dryRun ? ["--dry-run"] : []))
-    }
-
-    public func stop(_ routine: String) -> Result<Components.Schemas.StopOutput, Failure> {
-        call(Components.Schemas.StopOutput.self, ["stop", routine])
-    }
-
-    public func setRoutinePaused(_ routine: String, _ paused: Bool) -> Result<Components.Schemas.RoutineChange, Failure>
-    {
-        call(Components.Schemas.RoutineChange.self, ["routines", paused ? "pause" : "resume", routine])
-    }
-
-    public func deleteRoutine(_ routine: String) -> Result<Components.Schemas.RoutineChange, Failure> {
-        call(Components.Schemas.RoutineChange.self, ["routines", "delete", routine])
-    }
-
-    public func trustCheck(_ routine: String) -> Result<HookView, Failure> {
-        call(HookView.self, ["routines", "trust", routine, "--check"])
-    }
-
-    public func trust(_ routine: String) -> Result<HookView, Failure> {
-        call(HookView.self, ["routines", "trust", routine, "--yes"])
-    }
-
-    public func turnOn(_ routine: String) -> Result<HookView, Failure> {
-        call(HookView.self, ["routines", "trust", routine, "--yes", "--resume"])
-    }
-
     public func setup() -> Result<Components.Schemas.SetupOutput, Failure> {
         call(Components.Schemas.SetupOutput.self, ["setup"])
     }

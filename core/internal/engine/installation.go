@@ -40,19 +40,16 @@ type Installation interface {
 
 type Group struct{ Name string }
 
-func (g *Group) Hooks() bool { return g == Hooks }
-
 var (
-	Routines  = &Group{Name: "routines"}
-	Hooks     = &Group{Name: "hooks"}
-	Streams   = &Group{Name: "streams"}
-	Apps      = &Group{Name: "apps"}
-	runGroups = []*Group{Routines, Hooks}
+	Routines = &Group{Name: "routines"}
+	Streams  = &Group{Name: "streams"}
+	Apps     = &Group{Name: "apps"}
 )
 
 type Store struct {
 	noun         string
 	group        *Group
+	keys         string
 	descFiles    []string
 	read         func(t *templates.Template, path, text string) error
 	installed    func(id, name, path string) string
@@ -97,7 +94,7 @@ func (s *Store) DescriptionFiles() []string { return s.descFiles }
 
 func (s *Store) Read(t *templates.Template, path, text string) error { return s.read(t, path, text) }
 
-func (s *Store) Key(name, field string) string { return s.group.Name + "." + name + "." + field }
+func (s *Store) Key(name, field string) string { return s.keys + "." + name + "." + field }
 
 func folderRemove[T any](f func(string) programs.Folder[T]) func(dir, name string) (string, error) {
 	return func(dir, name string) (string, error) { return f(dir).Delete(name) }
@@ -123,28 +120,28 @@ func folderLoad[T any](s *Store, f func(string) programs.Folder[T], installation
 }
 
 var (
-	programStore = &Store{noun: "program", group: Routines, required: true, dir: Layout.Programs, dataDir: Layout.ProgramData,
+	programStore = &Store{noun: "program", group: Routines, keys: "routines", required: true, dir: Layout.Programs, dataDir: Layout.ProgramData,
 		remove: folderRemove(programs.In),
 		taken:  "a program named %q already exists", clash: ": delete one (neither runs until then)",
 		deleted: func(l Layout, name, _ string) string {
 			return fmt.Sprintf("Deleted the program %s and its settings (its data folder %s is kept).", name, l.ProgramData(name))
 		}}
-	llmStore = &Store{noun: "routine", group: Routines, firstUse: true, required: true, dir: Layout.Routines,
+	llmStore = &Store{noun: "routine", group: Routines, keys: "routines", firstUse: true, required: true, dir: Layout.Routines,
 		ext: routines.Ext, remove: routines.Delete,
 		memories: true,
 		taken:    "routine %q already exists", clash: ": delete one (neither runs until then)",
 		deleted: func(_ Layout, name, path string) string {
 			return fmt.Sprintf("Deleted %s (%s) and its settings.", name, path)
 		}}
-	hookStore = &Store{noun: "hook", group: Hooks, dir: Layout.Hooks, dataDir: Layout.HookData,
+	hookStore = &Store{noun: "hook", group: Routines, keys: "hooks", dir: Layout.Hooks, dataDir: Layout.HookData,
 		remove: folderRemove(hooks.In), taken: "a hook named %q already exists",
 		deleted: func(_ Layout, name, _ string) string {
 			return fmt.Sprintf("Deleted the hook %s and its settings.", name)
 		}}
-	streamStore = &Store{noun: "stream", group: Streams, dir: Layout.Streams,
+	streamStore = &Store{noun: "stream", group: Streams, keys: "streams", dir: Layout.Streams,
 		remove: folderRemove(streams.In), taken: "a stream named %q already exists",
 		deleted: func(_ Layout, name, _ string) string { return fmt.Sprintf("Deleted the stream %s.", name) }}
-	externalAppStore = &Store{noun: "app", group: Apps, dir: Layout.Apps,
+	externalAppStore = &Store{noun: "app", group: Apps, keys: "apps", dir: Layout.Apps,
 		remove: folderRemove(apps.In), taken: "an app named %q already exists",
 		deleted: func(_ Layout, name, _ string) string { return fmt.Sprintf("Deleted the app %s.", name) }}
 	stores        = []*Store{programStore, llmStore, hookStore, streamStore, externalAppStore}
@@ -152,25 +149,13 @@ var (
 )
 
 func init() {
-	llmStore.notFound, programStore.notFound = noRoutine, noRoutine
-	hookStore.notFound = func(a *App, name string, have []string) error {
-		if why := a.takenElsewhere(name, Hooks); why != "" {
-			return fmt.Errorf("no hook %q: %s", name, why)
-		}
-		if len(have) == 0 {
-			return fmt.Errorf("no hook %q: there are no hooks", name)
-		}
-		return fmt.Errorf("no hook %q (have: %s)", name, strings.Join(have, ", "))
-	}
+	llmStore.notFound, programStore.notFound, hookStore.notFound = noRoutine, noRoutine, noRoutine
 	streamStore.notFound = func(_ *App, name string, _ []string) error { return fmt.Errorf("no stream %q", name) }
 	externalAppStore.notFound = func(_ *App, name string, _ []string) error { return fmt.Errorf("no app %q", name) }
 }
 
 func noRoutine(a *App, name string, have []string) error {
 	switch {
-	case hookStore.Exists(a.Layout, name):
-		return fmt.Errorf("%s is a hook, not a routine: it runs on its events (`%s hooks show %s`; try it with `%s hooks fire %s --event <file>`)",
-			name, product.Command, name, product.Command, name)
 	case streamStore.Exists(a.Layout, name):
 		return fmt.Errorf("%s is a stream, not a routine (`%s streams show %s`)", name, product.Command, name)
 	case externalAppStore.Exists(a.Layout, name):
@@ -202,8 +187,10 @@ func (a *App) group(g *Group) ([]Installation, []Broken, error) {
 		}
 	}
 	count := map[string]int{}
+	nouns := map[string][]string{}
 	for _, x := range all {
 		count[x.Name()]++
+		nouns[x.Name()] = append(nouns[x.Name()], x.Store().noun)
 	}
 	for _, b := range broken {
 		count[b.Name]++
@@ -212,7 +199,7 @@ func (a *App) group(g *Group) ([]Installation, []Broken, error) {
 	for _, x := range all {
 		var err error
 		if count[x.Name()] > 1 {
-			err = bothKinds(x.Name())
+			err = installedTwice(x.Name(), nouns[x.Name()])
 		} else if why := a.takenElsewhere(x.Name(), g); why != "" {
 			err = errors.New(why + x.Store().clash)
 		}
@@ -224,7 +211,7 @@ func (a *App) group(g *Group) ([]Installation, []Broken, error) {
 	}
 	for i, b := range broken {
 		if count[b.Name] > 1 {
-			broken[i].Err = bothKinds(b.Name)
+			broken[i].Err = installedTwice(b.Name, nouns[b.Name])
 		}
 	}
 	sort.Slice(kept, func(i, j int) bool { return kept[i].Name() < kept[j].Name() })
@@ -232,8 +219,11 @@ func (a *App) group(g *Group) ([]Installation, []Broken, error) {
 	return kept, broken, nil
 }
 
-func bothKinds(name string) error {
-	return fmt.Errorf("%s is both an LLM routine and a program: delete one (neither runs until then)", name)
+func installedTwice(name string, nouns []string) error {
+	if len(nouns) < 2 {
+		return fmt.Errorf("%s is installed twice: delete one (neither runs until then)", name)
+	}
+	return fmt.Errorf("%s is both a %s and a %s: delete one (neither runs until then)", name, nouns[0], nouns[1])
 }
 
 func (a *App) find(g *Group, name string) (Installation, error) {
@@ -264,7 +254,7 @@ func (a *App) find(g *Group, name string) (Installation, error) {
 func (a *App) installations() ([]Installation, error) {
 	var out []Installation
 	var first error
-	for _, g := range []*Group{Routines, Hooks, Streams} {
+	for _, g := range []*Group{Routines, Streams} {
 		installations, _, err := a.group(g)
 		if first == nil {
 			first = err
@@ -383,8 +373,8 @@ func (a *App) setEnabled(s *Store, name string, defs []settings.Setting, on bool
 	return err
 }
 
-func (l Layout) settingsStore() (st settings.Store, owners map[string]*Group, skipped []Broken, err error) {
-	st, owners = settings.Store{Path: l.Config()}, map[string]*Group{}
+func (l Layout) settingsStore() (st settings.Store, owners map[string]*Store, skipped []Broken, err error) {
+	st, owners = settings.Store{Path: l.Config()}, map[string]*Store{}
 	for _, s := range settingsOrder {
 		installations, broken, err := s.load(l)
 		if err != nil && s.required {
@@ -392,7 +382,7 @@ func (l Layout) settingsStore() (st settings.Store, owners map[string]*Group, sk
 		}
 		for _, x := range installations {
 			for _, def := range x.Settings() {
-				st.Extra, owners[def.Key] = append(st.Extra, def), s.group
+				st.Extra, owners[def.Key] = append(st.Extra, def), s
 			}
 		}
 		if s.required {

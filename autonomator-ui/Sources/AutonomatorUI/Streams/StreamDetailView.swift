@@ -19,7 +19,6 @@ final class StreamModel: ObservableObject {
     var working: Bool { pending.busy }
     var onDeleted: () -> Void = {}
     let granter: PermissionGranter
-    private var watchingPermissions = false
 
     init(name: String, cli: CLI, status: RunStatus?) {
         self.name = name
@@ -31,48 +30,43 @@ final class StreamModel: ObservableObject {
         pendingChanges = pending.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
     }
 
-    private func watchPermissions() {
-        guard !watchingPermissions else { return }
-        watchingPermissions = true
-        Task { [weak self] in
-            while true {
-                try? await Task.sleep(for: .seconds(3))
-                guard let self else { return }
-                guard !(self.detail?.permissions ?? []).blocking.isEmpty else {
-                    self.watchingPermissions = false
-                    return
-                }
-                self.load()
-            }
-        }
-    }
+    private var blocked: Bool { !(detail?.permissions ?? []).blocking.isEmpty }
 
     func load() {
-        Task {
-            switch await cli.background({ [name] in $0.stream(name) }) {
-            case .success(let detail):
-                defer { pending.settle() }
-                granter.saw(detail.permissions ?? [])
-                self.detail = detail
-                if !(detail.permissions ?? []).blocking.isEmpty { watchPermissions() }
-                loadError = nil
-                if detail.can("turn-on"), review == nil { loadTrust() }
-            case .failure(let failure):
-                loadError = failure.message
+        Task { await read() }
+    }
+
+    private func read() async {
+        switch await cli.background({ [name] in $0.stream(name) }) {
+        case .success(let detail):
+            defer { pending.settle() }
+            granter.saw(detail.permissions ?? [])
+            self.detail = detail
+            if blocked {
+                granter.watch(
+                    every: .seconds(3), while: { [weak self] in self?.blocked == true },
+                    read: { [weak self] in await self?.read() })
             }
+            loadError = nil
+            if detail.can("turn-on"), review == nil { loadTrust() }
+        case .failure(let failure):
+            loadError = failure.message
         }
     }
 
     func update(_ status: RunStatus?) {
-        let shape = { (s: RunStatus?) in s?.hooks?.map { [$0.name, $0.problem ?? "", $0.lastRun?.id ?? ""] } }
+        let shape = { [name] (s: RunStatus?) in
+            s?.routines.filter { $0.stream == name }.map { [$0.name, $0.problem ?? "", $0.lastRun?.id ?? ""] }
+        }
         let changed = shape(self.status) != shape(status)
         self.status = status
         if changed { load() }
     }
 
     func loadTrust() {
+        let review = detail?.action("review")
         Task {
-            switch await cli.background({ [name] in $0.streamTrustCheck(name) }) {
+            switch await cli.background({ $0.take(StreamView.self, review) }) {
             case .success(let review):
                 self.review = review
                 trustError = nil
@@ -83,14 +77,12 @@ final class StreamModel: ObservableObject {
     }
 
     func trust() {
-        let cli = cli
+        let (cli, turnOn) = (cli, detail?.action("turn-on"))
+        let trusted: @MainActor () -> Bool = { [weak self] in self?.detail?.trusted ?? true }
         Task {
-            let failure = await pending.run(
-                "trust", label: "Trusting…",
-                until: { [weak self] in
-                    self?.detail?.trusted ?? true
-                }
-            ) { [name] in await cli.background { $0.trustStream(name) }.failureMessage }
+            let failure = await pending.run("turn-on", label: "Trusting…", until: trusted) {
+                await cli.background { $0.take(turnOn) }?.message
+            }
             trustError = failure
             if failure == nil {
                 review = nil
@@ -101,8 +93,9 @@ final class StreamModel: ObservableObject {
 
     func signIn() {
         signingIn = true
+        let signIn = detail?.action("sign-in")
         Task {
-            let failure = await cli.background { [name] in $0.signIn(name) }
+            let failure = await cli.background { $0.signIn(signIn) }
             signingIn = false
             signInError = failure?.message
             load()
@@ -113,22 +106,20 @@ final class StreamModel: ObservableObject {
     func setPaused(_ paused: Bool) {
         control(
             paused ? "pause" : "resume", paused ? "Pausing…" : "Resuming…",
-            until: { [weak self] in self?.detail?.enabled != paused },
-            { [name] in $0.setStreamPaused(name, paused).map { _ in () } }, then: load)
+            until: { [weak self] in self?.detail?.enabled != paused }, then: load)
     }
 
     func delete() {
-        control("delete", "Deleting…", { [name] in $0.deleteStream(name).map { _ in () } }, then: { self.onDeleted() })
+        control("delete", "Deleting…", then: { self.onDeleted() })
     }
 
     private func control(
-        _ action: String, _ label: String, until: (@MainActor () -> Bool)? = nil,
-        _ work: @escaping @Sendable (CLI) -> Result<Void, CLI.Failure>, then: @escaping () -> Void = {}
+        _ action: String, _ label: String, until: (@MainActor () -> Bool)? = nil, then: @escaping () -> Void = {}
     ) {
-        let cli = cli
+        let (cli, taken) = (cli, detail?.action(action))
         Task {
             let failure = await pending.run(action, label: label, until: until) {
-                await cli.background(work).failureMessage
+                await cli.background { $0.take(taken) }?.message
             }
             actionError = failure
             if failure == nil { then() }
@@ -138,7 +129,7 @@ final class StreamModel: ObservableObject {
 
 struct StreamDetailView: View {
     @ObservedObject var model: StreamModel
-    let openHook: (String) -> Void
+    let openRoutine: (String) -> Void
     @State private var confirmingDelete = false
 
     var body: some View {
@@ -306,8 +297,8 @@ struct StreamDetailView: View {
         }
         ForEach(Array(detail.hooks.enumerated()), id: \.element) { index, hook in
             if index > 0 { Divider().padding(.leading, 38) }
-            let entry = model.status?.hook(hook)
-            ListRow(help: "Show \(hook)", open: { openHook(hook) }) {
+            let entry = model.status?.routine(hook)
+            ListRow(help: "Show \(hook)", open: { openRoutine(hook) }) {
                 HealthDot(health: entry?.health, running: entry?.running == true, size: 10)
                 Text(hook).font(.body.weight(.medium)).frame(maxWidth: .infinity, alignment: .leading)
                 if let summary = entry?.summary {
@@ -384,5 +375,55 @@ struct ListRow<Content: View>: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .help(help)
+    }
+}
+
+struct StreamTags: View {
+    let trusted: Bool
+    let enabled: Bool
+    let error: String?
+
+    var body: some View {
+        if trusted {
+            Tag(text: "Trusted", tint: .green)
+        } else {
+            Tag(text: "Not trusted", tint: .orange)
+        }
+        if !enabled { Tag(text: "Paused") }
+        if let error, !error.isEmpty { Tag(text: "Failing", tint: .red) }
+    }
+}
+
+struct StreamListRow: View {
+    let stream: StreamView
+    let open: () -> Void
+
+    var body: some View {
+        ListRow(help: "Show \(stream.name)", open: open) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(stream.name).font(.body.weight(.semibold))
+                    StreamTags(trusted: stream.trusted, enabled: stream.enabled, error: stream.error)
+                }
+                Text(stream.modeText).font(.subheadline).foregroundStyle(.secondary)
+                Text(stream.hooks.isEmpty ? "No hook listens" : "Heard by \(stream.hooks.joined(separator: ", "))")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                if let error = stream.error, !error.isEmpty {
+                    Group {
+                        if let at = stream.errorAt {
+                            Text(verbatim: "\(error) (since \(Formats.when(at)))")
+                        } else {
+                            Text(verbatim: error)
+                        }
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(.red)
+                    .lineLimit(2)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .copyMenu(CopyItem(title: "Copy Error", text: stream.error))
     }
 }

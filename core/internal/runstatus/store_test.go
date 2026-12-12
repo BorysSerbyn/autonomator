@@ -14,7 +14,7 @@ func at(d time.Duration) *time.Time { t := t0.Add(d); return &t }
 
 func TestHeartbeat(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
-	_ = Sync(path, map[string]Setup{"standup": {Enabled: true, NextRunAt: at(0)}}, t0)
+	_ = Sync(path, map[string]Setup{"standup": {Routine: Routine{Enabled: true, NextRunAt: at(0)}}}, t0)
 	if err := Heartbeat(path, t0, time.Minute); err != nil {
 		t.Fatal(err)
 	}
@@ -66,8 +66,6 @@ func TestRed(t *testing.T) {
 			{Name: "broken", Enabled: true, Problem: "bad cron"},
 			{Name: "paused", LastRun: &Run{StartedAt: t0, Outcome: OutcomeFailed}},
 			{Name: "untrusted", Enabled: true, Problem: "not trusted", TurnOn: true},
-		},
-		Hooks: []Routine{
 			{Name: "h", Enabled: true, LastRun: &Run{ID: "r1", StartedAt: t0, Outcome: OutcomeFailed, Reason: "boom"}},
 			{Name: "k1", Enabled: true, Stream: "keys", StreamProblem: "keys is failing: gone"},
 			{Name: "k2", Enabled: true, Stream: "keys", StreamProblem: "keys is failing: gone"},
@@ -78,10 +76,10 @@ func TestRed(t *testing.T) {
 	if len(red) != 3 {
 		t.Fatalf("red: %+v", red)
 	}
-	if why := red["routine:broken"]; why.Text != "broken can't be scheduled" || why.Detail != "bad cron" {
+	if why := red["routine:broken"]; why.Text != "broken can't run" || why.Detail != "bad cron" {
 		t.Errorf("routine: %+v", why)
 	}
-	if why := red["hook:h"]; !why.Hook || why.Run != "r1" || why.Detail != "boom" {
+	if why := red["routine:h"]; why.Run != "r1" || why.Detail != "boom" {
 		t.Errorf("hook: %+v", why)
 	}
 	if why := red["stream:keys"]; why.Stream != "keys" || !strings.Contains(why.Text, "keys is failing") {
@@ -104,7 +102,7 @@ func TestALongRunIsStuckOnlyPastItsOwnDeadline(t *testing.T) {
 
 func TestSyncKeepsANewerCatchUp(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
-	setups := map[string]Setup{"timesheet": {Enabled: true}}
+	setups := map[string]Setup{"timesheet": {Routine: Routine{Enabled: true}}}
 	if err := Sync(path, setups, t0); err != nil {
 		t.Fatal(err)
 	}
@@ -128,25 +126,25 @@ func TestOneReasonPerStream(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
 	failing := "home-key is failing: can't listen to the keyboard"
 	_ = Sync(path, map[string]Setup{
-		"home-joke": {Hook: true, Enabled: true, Stream: "home-key", StreamProblem: failing},
-		"say-hi":    {Hook: true, Enabled: true, Stream: "home-key", StreamProblem: failing},
-		"wave":      {Hook: true, Enabled: true, Stream: "home-key", StreamProblem: failing, Problem: "it isn't trusted"},
-		"off":       {Hook: true, Stream: "home-key", StreamProblem: failing},
-		"cal-brief": {Hook: true, Enabled: true, Stream: "cal"},
+		"home-joke": {Routine: Routine{Enabled: true, Stream: "home-key", StreamProblem: failing}},
+		"say-hi":    {Routine: Routine{Enabled: true, Stream: "home-key", StreamProblem: failing}},
+		"wave":      {Routine: Routine{Enabled: true, Stream: "home-key", StreamProblem: failing, Problem: "it isn't trusted"}},
+		"off":       {Routine: Routine{Stream: "home-key", StreamProblem: failing}},
+		"cal-brief": {Routine: Routine{Enabled: true, Stream: "cal"}},
 	}, t0)
 	s := load(t, path)
 	if s.Health != HealthError || len(s.Reasons) != 2 {
 		t.Fatalf("reasons: %s %+v", s.Health, s.Reasons)
 	}
 	own, stream := s.Reasons[0], s.Reasons[1]
-	if !own.Hook || own.Routine != "wave" || own.Text != "wave can't run" || own.Detail != "it isn't trusted" {
+	if own.Routine != "wave" || own.Text != "wave can't run" || own.Detail != "it isn't trusted" {
 		t.Errorf("the hook's own reason: %+v", own)
 	}
-	if stream.Stream != "home-key" || stream.Routine != "" || stream.Hook ||
+	if stream.Stream != "home-key" || stream.Routine != "" ||
 		stream.Text != failing+" (home-joke, say-hi and wave listen to it)" {
 		t.Errorf("the stream's reason: %+v", stream)
 	}
-	for _, h := range s.Hooks {
+	for _, h := range s.Routines {
 		switch h.Name {
 		case "home-joke", "say-hi":
 			if h.Problem != "" || h.StreamProblem != failing || h.Health != HealthError || h.Summary != h.Name+" can't run" {
@@ -162,7 +160,7 @@ func TestOneReasonPerStream(t *testing.T) {
 			}
 		}
 	}
-	_ = Sync(path, map[string]Setup{"home-joke": {Hook: true, Enabled: true, Stream: "home-key", StreamProblem: "home-key is paused"}}, t0)
+	_ = Sync(path, map[string]Setup{"home-joke": {Routine: Routine{Enabled: true, Stream: "home-key", StreamProblem: "home-key is paused"}}}, t0)
 	if s = load(t, path); len(s.Reasons) != 1 || s.Reasons[0].Text != "home-key is paused (home-joke listens to it)" {
 		t.Fatalf("one hook: %+v", s.Reasons)
 	}
@@ -170,7 +168,7 @@ func TestOneReasonPerStream(t *testing.T) {
 
 func TestWaitingNotifications(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
-	if err := Sync(path, map[string]Setup{"a": {Enabled: true, NextRunAt: at(time.Hour)}}, t0); err != nil {
+	if err := Sync(path, map[string]Setup{"a": {Routine: Routine{Enabled: true, NextRunAt: at(time.Hour)}}}, t0); err != nil {
 		t.Fatal(err)
 	}
 	set := func(w ...Waiting) *Status {
@@ -201,10 +199,10 @@ func TestWaitingNotifications(t *testing.T) {
 func TestWhatNeedsTurningOnIsSetups(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
 	if err := Sync(path, map[string]Setup{
-		"pr-reviewed":   {Hook: true, Enabled: true, Problem: "it isn't trusted: its executable changed", TurnOn: true},
-		"rick-gh-scout": {Hook: true, Enabled: true, Stream: "gh", StreamProblem: "gh isn't trusted (not trusted yet)", TurnOn: true},
-		"digest":        {Enabled: true, Problem: "not trusted yet", TurnOn: true},
-		"broken":        {Enabled: true, Problem: "its folder is missing"},
+		"pr-reviewed":   {Routine: Routine{Enabled: true, Problem: "it isn't trusted: its executable changed", TurnOn: true}},
+		"rick-gh-scout": {Routine: Routine{Enabled: true, Stream: "gh", StreamProblem: "gh isn't trusted (not trusted yet)", TurnOn: true}},
+		"digest":        {Routine: Routine{Enabled: true, Problem: "not trusted yet", TurnOn: true}},
+		"broken":        {Routine: Routine{Enabled: true, Problem: "its folder is missing"}},
 	}, t0); err != nil {
 		t.Fatal(err)
 	}
@@ -217,11 +215,11 @@ func TestWhatNeedsTurningOnIsSetups(t *testing.T) {
 		texts = append(texts, r.Text)
 	}
 	if len(s.Reasons) != 2 || !s.Reasons[0].Setup || s.Reasons[0].Text != "Finish Setup (3 to do)…" ||
-		s.Reasons[1].Text != "broken can't be scheduled" || s.Health != HealthError {
+		s.Reasons[1].Text != "broken can't run" || s.Health != HealthError {
 		t.Fatalf("reasons %q", texts)
 	}
-	for _, h := range s.Hooks {
-		if h.Health != HealthError || h.Summary != "Needs turning on" {
+	for _, h := range s.Routines {
+		if h.Name != "broken" && (h.Health != HealthError || h.Summary != "Needs turning on") {
 			t.Errorf("%s: %s %q", h.Name, h.Health, h.Summary)
 		}
 	}
@@ -229,7 +227,7 @@ func TestWhatNeedsTurningOnIsSetups(t *testing.T) {
 
 func TestSchedulerProblemAndRunningRuns(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
-	_ = Sync(path, map[string]Setup{"standup": {Enabled: true}}, t0)
+	_ = Sync(path, map[string]Setup{"standup": {Routine: Routine{Enabled: true}}}, t0)
 
 	_ = SetProblem(path, "config: bad yaml", t0)
 	if s := load(t, path); s.Health != HealthError || s.Problem == "" {

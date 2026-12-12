@@ -1,6 +1,6 @@
-{"name": "backup", "actions": ["run", "dry-run", "stop", "turn-on", "logs", "report", "sign-in", "edit", "delete"], "kind": "program", "path": "/home/me/.config/acme/programs/backup/program.yaml",
+{"name": "backup", "actions": [{"name": "review", "command": ["routines", "trust", "backup", "--check"]}, {"name": "run", "command": ["start", "backup"]}, {"name": "dry-run", "command": ["run", "backup", "--dry-run"]}, {"name": "stop", "command": ["stop", "backup"]}, {"name": "turn-on", "command": ["routines", "trust", "backup", "--yes", "--resume"]}, {"name": "logs", "command": ["routines", "logs", "backup"]}, {"name": "report", "command": ["routines", "report", "backup"]}, {"name": "sign-in", "command": ["auth", "login", "backup"]}, {"name": "edit", "command": ["routines", "update", "backup"]}, {"name": "delete", "command": ["routines", "delete", "backup"]}], "kind": "program", "path": "/home/me/.config/acme/programs/backup/program.yaml",
  "description": "Backs up my notes", "servers": [], "tools": [], "enabled": false, "timeout": "20m", "effort": "",
- "session": "", "builtinTools": [], "folder": "/home/me/.config/acme/program-data/backup", "trusted": false, "turnOn": true,
+ "session": "", "builtinTools": [], "folder": "/home/me/.config/acme/program-data/backup", "trusted": false,
  "untrusted": "not trusted yet: review what it can reach with `acme routines trust backup`",
  "program": {"executable": "/home/me/.config/acme/programs/backup/backup", "checksum": "9f86d081884c7d65",
   "args": ["--quiet"], "writes": true, "secrets": [{"name": "api-token", "env": "API_TOKEN", "stored": false}]},

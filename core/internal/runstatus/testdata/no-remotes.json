@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "updatedAt": "2026-11-18T09:30:00Z",
   "validUntil": "2026-11-18T09:31:00Z",
   "health": "error",
@@ -20,7 +20,7 @@
       "enabled": true,
       "problem": "its file doesn't parse",
       "health": "error",
-      "summary": "broken can't be scheduled"
+      "summary": "broken can't run"
     },
     {
       "name": "digest",
@@ -35,6 +35,14 @@
       },
       "health": "error",
       "summary": "digest failed"
+    },
+    {
+      "name": "onkey",
+      "enabled": true,
+      "stream": "keys",
+      "streamProblem": "keys is failing: boom",
+      "health": "error",
+      "summary": "onkey can't run"
     },
     {
       "name": "paused",
@@ -57,16 +65,6 @@
       "running": true
     }
   ],
-  "hooks": [
-    {
-      "name": "onkey",
-      "enabled": true,
-      "stream": "keys",
-      "streamProblem": "keys is failing: boom",
-      "health": "error",
-      "summary": "onkey can't run"
-    }
-  ],
   "reasons": [
     {
       "text": "Finish Setup (1 to do)…",
@@ -80,7 +78,7 @@
     },
     {
       "routine": "broken",
-      "text": "broken can't be scheduled",
+      "text": "broken can't run",
       "detail": "its file doesn't parse"
     },
     {

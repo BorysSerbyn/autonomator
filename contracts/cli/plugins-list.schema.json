@@ -2,28 +2,30 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "plugins-list.schema.json",
   "$defs": {
-    "PluginApp": {
+    "PluginDependency": {
       "properties": {
-        "name": {
+        "app": {
+          "type": "string",
+          "description": "App, or Permission, is what it depends on: an app by its name, or a\npermission the OS must allow."
+        },
+        "permission": {
           "type": "string"
         },
         "off": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "TurnedOff is true for an app it needs turned off (held closed) while a\nrun uses it."
         },
         "tools": {
           "items": {
             "type": "string"
           },
           "type": "array",
-          "description": "Tools, when set, are the only tools that need it."
+          "description": "Tools, when set, are the only tools that need it: a routine depends on\nit only when it's allowed one of them."
         }
       },
       "additionalProperties": false,
       "type": "object",
-      "required": [
-        "name"
-      ],
-      "description": "PluginApp is an app a plugin needs running, or turned off (off), while a run uses it; with tools, only for those tools."
+      "description": "PluginDependency is what a plugin depends on: an app it needs running, or turned off (off), while a run uses it, or a permission; with tools, only for those tools."
     },
     "PluginView": {
       "properties": {
@@ -45,23 +47,16 @@
           "type": "string",
           "description": "Endpoint is its URL or command, for an external plugin."
         },
-        "permissions": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array",
-          "description": "Permissions are what the OS must allow it before its tools can work,\nas it declares them (routines that use it need them too)."
-        },
         "accountOf": {
           "type": "string",
           "description": "AccountOf is, for an account (a second sign-in of a plugin under a\nname of its own), the plugin it's an account of."
         },
-        "apps": {
+        "dependencies": {
           "items": {
-            "$ref": "#/$defs/PluginApp"
+            "$ref": "#/$defs/PluginDependency"
           },
           "type": "array",
-          "description": "Apps are the apps it needs running, or turned off (off) while a run\nuses it; with tools, only routines allowed one of them need it."
+          "description": "Dependencies are what it declares it depends on, as it declares them:\nthe permissions the OS must allow it, and the apps it needs running or\nturned off (off) while a run uses it; with tools, only routines allowed\none of them depend on it."
         }
       },
       "additionalProperties": false,

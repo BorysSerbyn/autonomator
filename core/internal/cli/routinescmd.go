@@ -12,13 +12,21 @@ import (
 )
 
 func newRoutinesCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "routines", Short: "Routines installed on this device: each an LLM prompt (a .prompt file) or a program (an executable)"}
+	cmd := &cobra.Command{
+		Use:     "routines",
+		Aliases: []string{"hooks"},
+		Short:   "Routines and hooks: each an LLM prompt (a .prompt file) or a program (an executable), run on a schedule or on a stream's events",
+		Long: "Everything that runs, by name: a routine runs on its schedule (or by hand), a hook when a stream prints an event " +
+			"(`" + product.Command + " streams`). Each is a prompt or a program, and the same commands list, show, trust, pause, " +
+			"resume, export and delete either; those for one trigger (`run` and `start` for a schedule, `fire` for events) say so " +
+			"when given the other. How to write one: `" + product.Command + " guide routines`, `" + product.Command + " guide hooks`.",
+	}
 	var kind string
 	var scope listScope
 	list := &cobra.Command{
 		Use:         "list",
 		Annotations: readOnly(),
-		Short:       "List routines of both kinds with their schedule and enabled state (--kind llm or program: only that kind)",
+		Short:       "List routines and hooks with what sets them off and their enabled state (--kind llm or program: only that kind)",
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
 			listed, err := listedKind(kind)
@@ -26,7 +34,7 @@ func newRoutinesCmd() *cobra.Command {
 				return err
 			}
 			rows, err := scoped(cmd, a, scope, "routines", func() ([]engine.HookView, error) {
-				all, broken, err := a.All()
+				all, broken, err := a.Runnables()
 				if err != nil {
 					return nil, err
 				}
@@ -49,30 +57,37 @@ func newRoutinesCmd() *cobra.Command {
 				return writeJSON(cmd.OutOrStdout(), rows)
 			}
 			out := cmd.OutOrStdout()
-			dir := a.Layout.Routines()
 			if len(rows) == 0 {
-				fmt.Fprintf(out, "No routines. Add one: %s routines create <name> --from <file> (an LLM prompt, <name>.prompt, or a program's program.yaml)\n", product.Command)
+				fmt.Fprintf(out, "No routines or hooks. Add a routine: %s routines create <name> --from <file> (an LLM prompt, <name>.prompt, or a program's program.yaml)\n", product.Command)
 				return nil
 			}
-			table := [][]string{{"NAME", "KIND", "ENABLED", "SCHEDULE", "NEXT", "LAST RUN"}}
+			table := [][]string{{"NAME", "KIND", "ENABLED", "RUNS", "NEXT", "LAST RUN"}}
 			for _, r := range rows {
-				sched, next := cmp.Or(r.Schedule, "(manual)"), "-"
+				next := "-"
 				if r.Next != nil {
 					next = r.Next.Format("Mon Jan 2 15:04")
 				}
-				table = append(table, []string{rowName(r.Name, r.RemoteState), kindCell(r.Kind), fmt.Sprint(r.Enabled), sched, next, lastRunCell(r.LastRun)})
+				table = append(table, []string{rowName(r.Name, r.RemoteState), kindCell(r.Kind), fmt.Sprint(r.Enabled), runsWhen(r), next, lastRunCell(r.LastRun)})
 			}
 			_ = writeTable(out, table)
-			fmt.Fprintf(out, "\nFolder: %s\n", dir)
+			fmt.Fprintf(out, "\nFolders: %s, %s\n", a.Layout.Routines(), a.Layout.Hooks())
 			return nil
 		}),
 	}
 	list.Flags().StringVar(&kind, "kind", "", "only this kind: llm or program (default: both)")
 	jsonFlag(list.Flags(), []engine.HookView{})
 	scope.flags(list)
-	cmd.AddCommand(list, newRoutinesShowCmd(), newRoutinesCreateCmd(), newRoutinesUpdateCmd(), newRoutinesDeleteCmd(), newRoutinesCheckCmd(), newRoutinesTrustCmd(), newPauseCmd(routineGroup, false), newPauseCmd(routineGroup, true),
-		newLogsCmd(routineGroup), newReportCmd(routineGroup), newCatchUpCmd(routineGroup), newBackfillCmd(), newDismissCmd(routineGroup))
+	cmd.AddCommand(list, newRoutinesShowCmd(), newRoutinesCreateCmd(), newHooksAddCmd(), newRoutinesUpdateCmd(), newRoutinesDeleteCmd(),
+		newRoutinesCheckCmd(), newTrustCmd(), newPauseCmd(false), newPauseCmd(true), newFireCmd(), newLogsCmd(), newReportCmd(),
+		newCatchUpCmd(), newBackfillCmd(), newDismissCmd())
 	return cmd
+}
+
+func runsWhen(r engine.HookView) string {
+	if r.On != nil {
+		return r.On.When()
+	}
+	return cmp.Or(r.Schedule, "(manual)")
 }
 
 var kindWords = map[string]string{"llm": "", "program": "program"}

@@ -1,5 +1,6 @@
 {
   "name": "standup",
+  "actions": [{"name": "review", "command": ["routines", "trust", "standup", "--check"]}, {"name": "turn-on", "command": ["routines", "trust", "standup", "--yes", "--resume"]}],
   "servers": [
       "notify"
     ],

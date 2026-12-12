@@ -43,10 +43,10 @@ func readZip(t *testing.T, path string) map[string]string {
 	return out
 }
 
-func saveRun(t *testing.T, a *engine.App, name string, hook bool, started time.Time, outcome runstatus.Outcome, reason string) string {
+func saveRun(t *testing.T, a *engine.App, name string, started time.Time, outcome runstatus.Outcome, reason string) string {
 	t.Helper()
 	done := started.Add(30 * time.Second)
-	if err := history.Save(a.Layout.History(), history.Entry{Routine: name, Hook: hook, Origin: occurrence.Manual, StartedAt: started,
+	if err := history.Save(a.Layout.History(), history.Entry{Routine: name, Origin: occurrence.Manual, StartedAt: started,
 		FinishedAt: &done, Outcome: outcome, Reason: reason}); err != nil {
 		t.Fatal(err)
 	}
@@ -58,10 +58,10 @@ func TestRoutineLogs(t *testing.T) {
 	cfg := a.Layout.Config()
 	home, _ := os.UserHomeDir()
 	now := time.Now().Truncate(time.Second)
-	saveRun(t, a, "standup", false, now.Add(-3*time.Hour), runstatus.OutcomeSuccess, "")
-	failed := saveRun(t, a, "standup", false, now.Add(-2*time.Hour), runstatus.OutcomeFailed,
+	saveRun(t, a, "standup", now.Add(-3*time.Hour), runstatus.OutcomeSuccess, "")
+	failed := saveRun(t, a, "standup", now.Add(-2*time.Hour), runstatus.OutcomeFailed,
 		"slack said invalid_auth for token=xoxb-1234567890-abcdefghij in "+home+"/notes")
-	latest := saveRun(t, a, "standup", false, now.Add(-time.Hour), runstatus.OutcomeSuccess, "")
+	latest := saveRun(t, a, "standup", now.Add(-time.Hour), runstatus.OutcomeSuccess, "")
 	during := now.Add(-2*time.Hour + 10*time.Second)
 	withSchedulerLog(t, logTime(now.Add(-4*time.Hour))+" standup: before the runs asked for\n"+logTime(during)+" other: running alongside it\n")
 
@@ -87,7 +87,7 @@ func TestRoutineLogs(t *testing.T) {
 func TestRoutineReport(t *testing.T) {
 	a, _ := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	cfg := a.Layout.Config()
-	failed := saveRun(t, a, "standup", false, time.Now().Add(-time.Hour), runstatus.OutcomeFailed, "the model gave up")
+	failed := saveRun(t, a, "standup", time.Now().Add(-time.Hour), runstatus.OutcomeFailed, "the model gave up")
 	swap(t, &product.BugReports, "")
 	cliFails(t, cfg, "takes no bug reports", "routines", "report", "standup", "--dry-run")
 	product.BugReports = "me/app"
@@ -113,9 +113,9 @@ func TestHookLogs(t *testing.T) {
 	a, _ := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
 	enginetest.AddHook(t, a, "meet", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: cal}\n", "true\n", false)
-	run := saveRun(t, a, "meet", true, time.Now().Add(-time.Hour), runstatus.OutcomeFailed, "exit 1")
-	res := cliJSON[engine.LogsOutput](t, cfg, "hooks", "logs", "meet")
-	if !res.Hook || !slices.Equal(res.Runs, []string{run}) || !strings.Contains(readZip(t, res.Path)["about.txt"], "hook: meet (program hook)") {
+	run := saveRun(t, a, "meet", time.Now().Add(-time.Hour), runstatus.OutcomeFailed, "exit 1")
+	res := cliJSON[engine.LogsOutput](t, cfg, "routines", "logs", "meet")
+	if !slices.Equal(res.Runs, []string{run}) || !strings.Contains(readZip(t, res.Path)["about.txt"], "hook: meet (program hook)") {
 		t.Fatalf("%+v", res)
 	}
 }

@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-const SchemaVersion = 2
+const SchemaVersion = 3
 
 type Health string
 
@@ -71,8 +71,7 @@ type Status struct {
 	Busy                    bool       `json:"busy" desc:"Busy is true while a routine or hook is running, here or on a\nconnected remote (not counting runs stuck past MaxRunDuration);\nfrontends show activity from it."`
 	Summary                 string     `json:"summary,omitempty" desc:"Summary is the state in a few words (\"All good\", \"No routines\nenabled\"), for frontends to show when there are no reasons."`
 	Problem                 string     `json:"problem,omitempty" desc:"Problem says why the scheduler can't work right now (e.g. the config\nfile doesn't load); set and cleared by the scheduler on every check."`
-	Routines                []Routine  `json:"routines"`
-	Hooks                   []Routine  `json:"hooks,omitempty" desc:"Hooks are the hooks, as routines are: each with its last run, its\nhealth and summary. A hook is never among Routines."`
+	Routines                []Routine  `json:"routines" desc:"Routines are everything that runs, routines and hooks alike, by name:\neach with its last run, its health and summary; one that listens to a\nstream (a hook) has Stream."`
 	Reasons                 []Reason   `json:"reasons,omitempty" desc:"Reasons say why health is error or attention, in words, for frontends\nto show as they are; empty when it's neither. They come from the same\nrules as health: with error, those needing attention are among them."`
 	Remotes                 []Remote   `json:"remotes,omitempty"`
 }
@@ -103,8 +102,7 @@ type Remote struct {
 }
 
 type Reason struct {
-	Routine     string `json:"routine,omitempty" desc:"Routine it's about; empty for the scheduler itself."`
-	Hook        bool   `json:"hook,omitempty" desc:"Hook is true when Routine names a hook, not a routine."`
+	Routine     string `json:"routine,omitempty" desc:"Routine is the routine or hook it's about; empty for the scheduler itself."`
 	Stream      string `json:"stream,omitempty" desc:"Stream is the stream it's about, when what's wrong is a stream's\n(failing, untrusted, paused, a permission it needs): one reason for\nit, naming the hooks that listen to it, and Routine is empty."`
 	Text        string `json:"text" desc:"Text is a short headline (\"standup failed\"); Detail the full story (the\nrun's reason), for frontends to show on demand."`
 	Detail      string `json:"detail,omitempty"`
@@ -124,8 +122,8 @@ type Waiting struct {
 type Routine struct {
 	Name          string      `json:"name"`
 	Enabled       bool        `json:"enabled"`
-	Problem       string      `json:"problem,omitempty" desc:"Problem says why the routine can't be scheduled (e.g. its file doesn't\nparse). It's current state, cleared as soon as the routine is fixed. A\nhook's is its own: what's wrong with its stream is StreamProblem."`
-	Stream        string      `json:"stream,omitempty" desc:"Stream is the stream a hook listens to, and StreamProblem what's\nwrong with it that keeps the hook from hearing its events (failing,\nuntrusted, paused, a permission it needs), said about the stream\n(\"keys is failing: …\"): the same for every hook on it, so it's one\nreason, about the stream, not one per hook."`
+	Problem       string      `json:"problem,omitempty" desc:"Problem says why it can't run (e.g. its file doesn't parse). It's\ncurrent state, cleared as soon as it's fixed. What's wrong with the\nstream it listens to is StreamProblem."`
+	Stream        string      `json:"stream,omitempty" desc:"Stream is the stream it listens to (a hook's), and StreamProblem what's\nwrong with it that keeps the hook from hearing its events (failing,\nuntrusted, paused, a permission it needs), said about the stream\n(\"keys is failing: …\"): the same for every hook on it, so it's one\nreason, about the stream, not one per hook."`
 	StreamProblem string      `json:"streamProblem,omitempty"`
 	TurnOn        bool        `json:"turnOn,omitempty" desc:"TurnOn is true when all that keeps it from running is that it, or its\nstream, isn't trusted: turning it on fixes it, setup lists it, and\nit's no reason of its own (setup's reason covers it)."`
 	HealthResetAt *time.Time  `json:"healthResetAt,omitempty" desc:"HealthResetAt is when the scheduler last found that a permission it\nneeds changed (its state, or which ones it needs): a run that started\nbefore then no longer counts toward its health, which is none until it\nruns again. Its runs stay in history as they were."`
@@ -158,13 +156,11 @@ func (s *Status) LastRun(routine string) *Run {
 	return s.Entry(routine).LastRun
 }
 
-func (s *Status) Entry(routine string) Routine {
+func (s *Status) Entry(name string) Routine {
 	if s != nil {
-		for _, list := range [][]Routine{s.Routines, s.Hooks} {
-			for _, r := range list {
-				if r.Name == routine {
-					return r
-				}
+		for _, r := range s.Routines {
+			if r.Name == name {
+				return r
 			}
 		}
 	}

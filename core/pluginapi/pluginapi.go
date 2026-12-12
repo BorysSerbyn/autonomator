@@ -7,20 +7,42 @@ import (
 )
 
 type Plugin struct {
-	Name        string
-	Description string
-	Prepare     string
-	Permissions []string
-	Apps        []App
+	Name         string
+	Description  string
+	Prepare      string
+	Dependencies []Dependency
 
 	External  *ServerSpec
 	InProcess *InProcess
 }
 
-type App struct {
-	Name  string   `json:"name"`
-	Off   bool     `json:"off,omitempty"`
-	Tools []string `json:"tools,omitempty" desc:"Tools, when set, are the only tools that need it."`
+type Dependency struct {
+	App        string   `json:"app,omitempty" desc:"App, or Permission, is what it depends on: an app by its name, or a\npermission the OS must allow."`
+	Permission string   `json:"permission,omitempty"`
+	TurnedOff  bool     `json:"off,omitempty" desc:"TurnedOff is true for an app it needs turned off (held closed) while a\nrun uses it."`
+	Tools      []string `json:"tools,omitempty" desc:"Tools, when set, are the only tools that need it: a routine depends on\nit only when it's allowed one of them."`
+}
+
+func App(name string) Dependency { return Dependency{App: name} }
+
+func Permission(name string) Dependency { return Dependency{Permission: name} }
+
+func (d Dependency) Off() Dependency {
+	d.TurnedOff = true
+	return d
+}
+
+func (d Dependency) ForTools(tools ...string) Dependency {
+	d.Tools = tools
+	return d
+}
+
+func Permissions(names []string) []Dependency {
+	out := make([]Dependency, 0, len(names))
+	for _, n := range names {
+		out = append(out, Permission(n))
+	}
+	return out
 }
 
 type InProcess struct {

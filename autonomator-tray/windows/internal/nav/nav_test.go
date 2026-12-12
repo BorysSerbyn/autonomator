@@ -9,7 +9,6 @@ import (
 )
 
 func routine(n string) Destination { return Destination{Kind: tray.RoutineWindow, Name: n} }
-func hook(n string) Destination    { return Destination{Kind: tray.HookWindow, Name: n} }
 func stream(n string) Destination  { return Destination{Kind: tray.StreamWindow, Name: n} }
 
 func TestOpeningFromOutsideShowsItInItsSection(t *testing.T) {
@@ -18,12 +17,12 @@ func TestOpeningFromOutsideShowsItInItsSection(t *testing.T) {
 	if s.Section() != tray.RoutinesWindow || !slices.Equal(s.Path(), []Destination{routine("standup")}) || !s.CanGoBack() {
 		t.Fatalf("%+v", s)
 	}
-	s.Show(Of(tray.Window{Kind: tray.StreamWindow, Routine: "cal"}))
-	if s.Section() != tray.HooksWindow || s.Shown() != stream("cal") {
+	s.Show(Of(tray.Window{Kind: tray.StreamWindow, Name: "cal"}))
+	if s.Section() != tray.RoutinesWindow || s.Shown() != stream("cal") {
 		t.Fatalf("%+v", s)
 	}
-	s.Show(hook("open-meet"))
-	if s.Section() != tray.HooksWindow || s.Shown() != hook("open-meet") {
+	s.Show(routine("open-meet"))
+	if s.Section() != tray.RoutinesWindow || s.Shown() != routine("open-meet") {
 		t.Fatalf("%+v", s)
 	}
 	for _, section := range Sections {
@@ -61,14 +60,14 @@ func TestOpeningFromInsideStaysInTheSection(t *testing.T) {
 	if s.Section() != tray.SetupWindow || s.Shown() != routine("standup") {
 		t.Fatalf("%+v", s)
 	}
-	s.Show(hook("open-meet"))
+	s.Show(routine("open-meet"))
 	s.Push(stream("cal"))
-	s.Push(hook("other"))
-	if !slices.Equal(s.Path(), []Destination{hook("open-meet"), stream("cal"), hook("other")}) {
+	s.Push(routine("other"))
+	if !slices.Equal(s.Path(), []Destination{routine("open-meet"), stream("cal"), routine("other")}) {
 		t.Fatalf("%+v", s.Path())
 	}
 	s.Push(stream("cal"))
-	if !slices.Equal(s.Path(), []Destination{hook("open-meet"), stream("cal")}) {
+	if !slices.Equal(s.Path(), []Destination{routine("open-meet"), stream("cal")}) {
 		t.Fatalf("%+v", s.Path())
 	}
 	s.Push(Destination{Kind: tray.SettingsWindow})
@@ -78,26 +77,26 @@ func TestOpeningFromInsideStaysInTheSection(t *testing.T) {
 }
 
 func TestWhatsDeletedCloses(t *testing.T) {
-	s := New(tray.HooksWindow)
-	s.Show(hook("open-meet"))
+	s := New(tray.RoutinesWindow)
+	s.Show(routine("open-meet"))
 	s.Push(stream("cal"))
-	s.Removed(hook("open-meet"))
-	if s.Section() != tray.HooksWindow || len(s.Path()) > 0 {
+	s.Removed(routine("open-meet"))
+	if s.Section() != tray.RoutinesWindow || len(s.Path()) > 0 {
 		t.Fatalf("%+v", s)
 	}
 	s.Removed(routine("gone"))
-	if s.Shown() != (Destination{Kind: tray.HooksWindow}) {
+	if s.Shown() != (Destination{Kind: tray.RoutinesWindow}) {
 		t.Fatalf("%+v", s)
 	}
 }
 
 func TestAWindowOpenedOnSomethingGoesBackToItsSection(t *testing.T) {
 	s := Showing(stream("cal"))
-	if s.Section() != tray.HooksWindow || s.Shown() != stream("cal") || backTitle(s) != "Hooks" {
+	if s.Section() != tray.RoutinesWindow || s.Shown() != stream("cal") || backTitle(s) != "Routines" {
 		t.Fatalf("%+v", s)
 	}
 	s.Back()
-	if s.Shown() != (Destination{Kind: tray.HooksWindow}) || s.CanGoBack() || !s.CanGoForward() {
+	if s.Shown() != (Destination{Kind: tray.RoutinesWindow}) || s.CanGoBack() || !s.CanGoForward() {
 		t.Fatalf("%+v", s)
 	}
 	if Showing(Destination{Kind: tray.SettingsWindow}).CanGoBack() {
@@ -108,8 +107,8 @@ func TestAWindowOpenedOnSomethingGoesBackToItsSection(t *testing.T) {
 func TestBackAndForwardGoThroughWhereItsBeen(t *testing.T) {
 	s := New(tray.RoutinesWindow)
 	s.Push(routine("standup"))
-	s.Select(tray.HooksWindow)
-	s.Push(hook("open-meet"))
+	s.Select(tray.NotificationsWindow)
+	s.Push(routine("open-meet"))
 	s.Push(stream("cal"))
 	if backTitle(s) != "open-meet" || s.CanGoForward() {
 		t.Fatalf("%+v", s)
@@ -119,16 +118,16 @@ func TestBackAndForwardGoThroughWhereItsBeen(t *testing.T) {
 		titles = append(titles, backTitle(s))
 		s.Back()
 	}
-	if !slices.Equal(titles, []string{"open-meet", "Hooks", "standup", "Routines"}) || s.Shown() != (Destination{Kind: tray.RoutinesWindow}) {
+	if !slices.Equal(titles, []string{"open-meet", "Notifications", "standup", "Routines"}) || s.Shown() != (Destination{Kind: tray.RoutinesWindow}) {
 		t.Fatalf("%q %+v", titles, s)
 	}
 	s.Forward()
 	s.Forward()
-	if s.Section() != tray.HooksWindow || s.Shown() != (Destination{Kind: tray.HooksWindow}) || !s.CanGoForward() {
+	if s.Section() != tray.NotificationsWindow || s.Shown() != (Destination{Kind: tray.NotificationsWindow}) || !s.CanGoForward() {
 		t.Fatalf("%+v", s)
 	}
 	s.Select(tray.SettingsWindow)
-	if s.CanGoForward() || backTitle(s) != "Hooks" {
+	if s.CanGoForward() || backTitle(s) != "Notifications" {
 		t.Fatalf("%+v", s)
 	}
 	s.Forward()

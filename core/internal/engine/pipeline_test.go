@@ -70,7 +70,7 @@ func addHook(t *testing.T, a *App, name, file, source, body string) {
 	if _, err := hooks.In(a.Layout.Hooks()).Add(name, path, false); err != nil {
 		t.Fatal(err)
 	}
-	x, err := a.FindHook(name)
+	x, err := a.Runnable(name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,21 +148,21 @@ func TestRateLimitAndLoopPause(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 	fire("4")
-	x, _ := a.FindHook("open-meet")
+	x, _ := a.Runnable("open-meet")
 	c, _ := a.RunConfig(x)
 	if c.Enabled {
 		t.Fatal("not paused")
 	}
 	runs, _ := history.List(a.Layout.History(), history.Filter{Routine: "open-meet"})
 	if len(runs) != 4 || runs[1].Outcome != runstatus.OutcomeMissed || !strings.Contains(runs[1].Reason, "its rate") || runs[0].Outcome != runstatus.OutcomeSkipped || !strings.Contains(runs[0].Reason, "paused") ||
-		!strings.Contains(runs[0].Reason, "hooks resume open-meet") {
+		!strings.Contains(runs[0].Reason, "routines resume open-meet") {
 		t.Fatalf("runs %+v", runs)
 	}
 	if got := gotEvents(a, "open-meet"); len(got) != 1 {
 		t.Fatalf("it ran again: %v", got)
 	}
 	f, err := notifications.Load(a.Layout.Notifications())
-	if err != nil || len(f.Notifications) != 1 || !f.Notifications[0].Hook || f.Notifications[0].Routine != "open-meet" {
+	if err != nil || len(f.Notifications) != 1 || f.Notifications[0].Routine != "open-meet" {
 		t.Fatalf("notifications %+v %v", f, err)
 	}
 }
@@ -179,7 +179,7 @@ func TestPausingLeavesListenersBeingHeardIntact(t *testing.T) {
 	if len(heard) != 2 {
 		t.Fatalf("listening: %+v", heard)
 	}
-	x, err := a.FindHook(heard[0].x.Name())
+	x, err := a.Runnable(heard[0].x.Name())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -416,7 +416,7 @@ echo '{"cursor":"c1"}'
 	}
 	runs, _ := history.List(a.Layout.History(), history.Filter{Routine: "open-meet"})
 	if !slices.ContainsFunc(runs, func(r history.Summary) bool {
-		return r.Outcome == runstatus.OutcomeSuccess && r.Origin == occurrence.OnEvent && r.Hook
+		return r.Outcome == runstatus.OutcomeSuccess && r.Origin == occurrence.OnEvent
 	}) {
 		t.Fatalf("runs %+v", runs)
 	}
@@ -457,7 +457,7 @@ func TestWhatEventRunsRecord(t *testing.T) {
 	broken := newPipeline(context.Background(), a, func() (*App, error) { return nil, errors.New("config.yaml is broken") })
 	submit(broken, "open-meet", occurrence.Observed{ID: "3", Type: "meeting.started", At: time.Now(), Stream: "cal"})
 	runs, _ := history.List(a.Layout.History(), history.Filter{})
-	if len(runs) != 2 || runs[0].Outcome != runstatus.OutcomeFailed || !strings.Contains(runs[0].Reason, "config.yaml is broken") || !runs[0].Hook ||
+	if len(runs) != 2 || runs[0].Outcome != runstatus.OutcomeFailed || !strings.Contains(runs[0].Reason, "config.yaml is broken") ||
 		runs[1].Outcome != runstatus.OutcomeMissed || !strings.Contains(runs[1].Reason, "past its staleness") {
 		t.Fatalf("runs %+v", runs)
 	}
@@ -481,7 +481,7 @@ func TestPausingOrStoppingDropsWaitingEvents(t *testing.T) {
 			case "shutdown":
 				stop()
 			case "hook":
-				x, _ = a.FindHook("open-meet")
+				x, _ = a.Runnable("open-meet")
 				fallthrough
 			default:
 				if err := a.SetEnabled(x, false); err != nil {
@@ -520,7 +520,7 @@ func TestStaleEventIsAGapOnce(t *testing.T) {
 	now := time.Now()
 	addStream(t, a, "cal", "executable: ./watch\nmode: poll\ninterval: 5s\n", "true\n")
 	addHook(t, a, "notes", hooks.DescriptionFile, recordingHook+"each-run: stands-alone\nstaleness: 1m\n", "cat >> got.jsonl\n")
-	x, err := a.FindHook("notes")
+	x, err := a.Runnable("notes")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -544,7 +544,7 @@ func TestStaleEventIsAGapOnce(t *testing.T) {
 func TestHookGapsFromWhenItStandsAlone(t *testing.T) {
 	a := testApp(t)
 	addHook(t, a, "notes", "hook.yaml", recordingHook+"each-run: stands-alone\n", "cat >/dev/null")
-	x, err := a.FindHook("notes")
+	x, err := a.Runnable("notes")
 	if err != nil {
 		t.Fatal(err)
 	}

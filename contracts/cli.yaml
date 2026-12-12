@@ -119,194 +119,6 @@ commands:
         type: bool
         usage: machine-readable output
     jsonOutput: cli/guide.schema.json
-  - command: hooks add
-    usage: autono hooks add <hook> [flags]
-    summary: Add a hook from its file (a .prompt file, or a hook.yaml beside its executable); it starts off and untrusted
-    example: |-
-      autono hooks add open-meet --from ./open-meet/hook.yaml
-      autono hooks add triage --from ./triage.prompt
-    flags:
-      - name: --from
-        type: string
-        usage: 'the hook''s file: a .prompt file, or a hook.yaml with its executable beside it'
-      - name: --json
-        type: bool
-        usage: machine-readable output
-    jsonOutput: cli/hooks-add.schema.json
-  - command: hooks catch-up
-    usage: autono hooks catch-up <hook> [flags]
-    summary: Run the oldest 20 gaps of a hook whose runs stand alone, in the background, one at a time
-    flags:
-      - name: --dry-run
-        type: bool
-        usage: list what it would take, in order, without running it
-      - name: --json
-        type: bool
-        usage: machine-readable output
-    jsonOutput: cli/hooks-catch-up.schema.json
-  - command: hooks delete
-    usage: autono hooks delete <hook> [flags]
-    summary: 'Delete a hook: its copy, settings, trust and secrets (its run history is kept)'
-    flags:
-      - name: --json
-        type: bool
-        usage: machine-readable output
-    jsonOutput: cli/hooks-delete.schema.json
-  - command: hooks dismiss
-    usage: autono hooks dismiss <hook> [<occurrence>] [flags]
-    summary: Count a gap of a hook whose runs stand alone as done, as a success would, without running it (one, by its occurrence, or --all)
-    flags:
-      - name: --all
-        type: bool
-        usage: dismiss every gap
-      - name: --json
-        type: bool
-        usage: machine-readable output
-    jsonOutput: cli/hooks-dismiss.schema.json
-  - command: hooks fire
-    usage: autono hooks fire <hook> [flags]
-    summary: 'Run a hook now for a sample event (a file or stdin), as its stream would: the way to try one out'
-    example: |-
-      autono hooks fire open-meet --event sample.json --dry-run
-      echo '{"id":"1","type":"meeting.started","data":{"link":"https://meet.google.com/abc"}}' | autono hooks fire open-meet --event -
-    flags:
-      - name: --detach
-        type: bool
-        usage: fire it in the background and return once it has started, as `start` runs a routine
-      - name: --dry-run
-        type: bool
-        usage: intercept an LLM hook's side-effecting tool calls; a program hook that writes gets --dry-run
-      - name: --event
-        type: string
-        usage: 'the sample event''s file: a JSON object as its stream prints it (- for stdin)'
-      - name: --event-json
-        type: string
-        usage: the sample event itself, as JSON
-      - name: --json
-        type: bool
-        usage: machine-readable output
-    jsonOutput: cli/hooks-fire.schema.json
-  - command: hooks list
-    usage: autono hooks list [flags]
-    summary: 'List hooks: what each acts on, whether it''s on, and its last run'
-    flags:
-      - name: --json
-        type: bool
-        usage: machine-readable output
-      - name: --local
-        type: bool
-        usage: only this core's rows, not its remotes'
-      - name: --remote
-        type: string
-        usage: only this remote's rows (as it last gave them)
-    jsonOutput: cli/hooks-list.schema.json
-  - command: hooks logs
-    usage: autono hooks logs <hook> [flags]
-    summary: 'Export a hook''s recent logs as a zip: its runs, its file and the app''s log lines about them, with secrets redacted'
-    example: |-
-      autono hooks logs standup
-      autono hooks logs standup --since 2d --out ~/Desktop/standup.zip
-    flags:
-      - name: --json
-        type: bool
-        usage: machine-readable output
-      - name: --out
-        type: string
-        usage: 'write the zip here (default: the app''s reports folder, kept a week)'
-      - name: --runs
-        type: int
-        default: "5"
-        usage: the latest this many runs
-      - name: --since
-        type: string
-        usage: 'only runs started after this: a duration back (7d, 12h) or a date (2026-11-17)'
-    jsonOutput: cli/hooks-logs.schema.json
-  - command: hooks pause
-    usage: autono hooks pause <hook> [flags]
-    summary: 'Turn a hook off: it no longer runs on its events'
-    flags:
-      - name: --json
-        type: bool
-        usage: machine-readable output
-    jsonOutput: cli/hooks-pause.schema.json
-  - command: hooks report
-    usage: autono hooks report <hook> [flags]
-    summary: 'Report a bug in a hook: opens a new issue on the app''s GitHub repository, filled in, to file from your own account'
-    example: autono hooks report standup --title "Posts twice" --description "It posted the report twice at 9:20." --include-logs
-    flags:
-      - name: --description
-        type: string
-        usage: what happened, and what you expected
-      - name: --dry-run
-        type: bool
-        usage: 'only print the page''s address (and export the logs): open nothing'
-      - name: --include-logs
-        type: bool
-        usage: 'also export the logs to attach (read them first: the issue may be public)'
-      - name: --json
-        type: bool
-        usage: machine-readable output
-      - name: --runs
-        type: int
-        default: "5"
-        usage: the latest this many runs
-      - name: --since
-        type: string
-        usage: 'only runs started after this: a duration back (7d, 12h) or a date (2026-11-17)'
-      - name: --title
-        type: string
-        usage: 'the issue''s title (default: "<name>: ", to finish on the page)'
-    jsonOutput: cli/hooks-report.schema.json
-  - command: hooks resume
-    usage: autono hooks resume <hook> [flags]
-    summary: Turn a paused hook on again
-    flags:
-      - name: --json
-        type: bool
-        usage: machine-readable output
-    jsonOutput: cli/hooks-resume.schema.json
-  - command: hooks show
-    usage: autono hooks show <hook> [flags]
-    summary: 'Show a hook: its file, what it acts on, its stream, its settings and last run'
-    flags:
-      - name: --json
-        type: bool
-        usage: machine-readable output
-    jsonOutput: cli/hooks-show.schema.json
-  - command: hooks trust
-    usage: autono hooks trust <hook> [flags]
-    summary: 'Review what a hook acts on and what it can reach, and trust it (--resume: and turn it on)'
-    example: |-
-      autono hooks trust open-meet --check --json   # review only
-      autono hooks trust open-meet --yes --resume    # trust it and turn it on
-    flags:
-      - name: --check
-        type: bool
-        usage: only show what it acts on and can reach, and what changed; trust nothing
-      - name: --json
-        type: bool
-        usage: machine-readable output
-      - name: --resume
-        type: bool
-        usage: also turn it on, if it's off
-      - name: --yes
-        type: bool
-        usage: don't ask (after reviewing it)
-    jsonOutput: cli/hooks-trust.schema.json
-  - command: hooks update
-    usage: autono hooks update <hook> [flags]
-    summary: Replace a hook's file (its settings are kept); a changed action or trigger takes its trust away
-    example: |-
-      autono hooks add open-meet --from ./open-meet/hook.yaml
-      autono hooks add triage --from ./triage.prompt
-    flags:
-      - name: --from
-        type: string
-        usage: 'the hook''s file: a .prompt file, or a hook.yaml with its executable beside it'
-      - name: --json
-        type: bool
-        usage: machine-readable output
-    jsonOutput: cli/hooks-update.schema.json
   - command: login-items disable
     usage: autono login-items disable [flags]
     summary: Don't start the app at login (what's running keeps running)
@@ -619,6 +431,20 @@ commands:
   - command: remotes remove
     usage: autono remotes remove <name>
     summary: Remove a remote, and what was kept of it here
+  - command: routines add
+    usage: autono routines add <hook> [flags]
+    summary: Add a hook from its file (a .prompt file, or a hook.yaml beside its executable); it starts off and untrusted
+    example: |-
+      autono routines add open-meet --from ./open-meet/hook.yaml
+      autono routines add triage --from ./triage.prompt
+    flags:
+      - name: --from
+        type: string
+        usage: 'the hook''s file: a .prompt file, or a hook.yaml with its executable beside it'
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/routines-add.schema.json
   - command: routines backfill
     usage: autono routines backfill <routine> [flags]
     summary: Make occurrences of a routine whose runs stand alone at past times (before it existed, or outside its schedule) and catch them up
@@ -644,7 +470,7 @@ commands:
     jsonOutput: cli/routines-backfill.schema.json
   - command: routines catch-up
     usage: autono routines catch-up <routine> [flags]
-    summary: Run the oldest 20 gaps of a routine whose runs stand alone, in the background, one at a time
+    summary: Run the oldest 20 gaps of a routine or hook whose runs stand alone, in the background, one at a time
     flags:
       - name: --dry-run
         type: bool
@@ -686,7 +512,7 @@ commands:
     jsonOutput: cli/routines-create.schema.json
   - command: routines delete
     usage: autono routines delete <routine> [flags]
-    summary: 'Delete a routine of either kind: its file, settings, trust and memories (run history is kept)'
+    summary: 'Delete a routine or hook: its file, settings, trust and memories (run history is kept)'
     flags:
       - name: --json
         type: bool
@@ -694,7 +520,7 @@ commands:
     jsonOutput: cli/routines-delete.schema.json
   - command: routines dismiss
     usage: autono routines dismiss <routine> [<occurrence>] [flags]
-    summary: Count a gap of a routine whose runs stand alone as done, as a success would, without running it (one, by its occurrence, or --all)
+    summary: Count a gap of a routine or hook whose runs stand alone as done, as a success would, without running it (one, by its occurrence, or --all)
     flags:
       - name: --all
         type: bool
@@ -703,9 +529,32 @@ commands:
         type: bool
         usage: machine-readable output
     jsonOutput: cli/routines-dismiss.schema.json
+  - command: routines fire
+    usage: autono routines fire <routine> [flags]
+    summary: 'Run a hook now for a sample event (a file or stdin), as its stream would: the way to try one out (a routine runs with `run`)'
+    example: |-
+      autono routines fire open-meet --event sample.json --dry-run
+      echo '{"id":"1","type":"meeting.started","data":{"link":"https://meet.google.com/abc"}}' | autono routines fire open-meet --event -
+    flags:
+      - name: --detach
+        type: bool
+        usage: fire it in the background and return once it has started, as `start` runs a routine
+      - name: --dry-run
+        type: bool
+        usage: intercept an LLM hook's side-effecting tool calls; a program hook that writes gets --dry-run
+      - name: --event
+        type: string
+        usage: 'the sample event''s file: a JSON object as its stream prints it (- for stdin)'
+      - name: --event-json
+        type: string
+        usage: the sample event itself, as JSON
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/routines-fire.schema.json
   - command: routines list
     usage: autono routines list [flags]
-    summary: 'List routines of both kinds with their schedule and enabled state (--kind llm or program: only that kind)'
+    summary: 'List routines and hooks with what sets them off and their enabled state (--kind llm or program: only that kind)'
     flags:
       - name: --json
         type: bool
@@ -722,7 +571,7 @@ commands:
     jsonOutput: cli/routines-list.schema.json
   - command: routines logs
     usage: autono routines logs <routine> [flags]
-    summary: 'Export a routine''s recent logs as a zip: its runs, its file and the app''s log lines about them, with secrets redacted'
+    summary: 'Export a routine''s or hook''s recent logs as a zip: its runs, its file and the app''s log lines about them, with secrets redacted'
     example: |-
       autono routines logs standup
       autono routines logs standup --since 2d --out ~/Desktop/standup.zip
@@ -743,7 +592,7 @@ commands:
     jsonOutput: cli/routines-logs.schema.json
   - command: routines pause
     usage: autono routines pause <routine> [flags]
-    summary: Stop a routine running on its schedule (run now still works)
+    summary: 'Turn a routine or hook off: it no longer runs on its schedule or events (run now and fire still work)'
     flags:
       - name: --json
         type: bool
@@ -751,7 +600,7 @@ commands:
     jsonOutput: cli/routines-pause.schema.json
   - command: routines report
     usage: autono routines report <routine> [flags]
-    summary: 'Report a bug in a routine: opens a new issue on the app''s GitHub repository, filled in, to file from your own account'
+    summary: 'Report a bug in a routine or hook: opens a new issue on the app''s GitHub repository, filled in, to file from your own account'
     example: autono routines report standup --title "Posts twice" --description "It posted the report twice at 9:20." --include-logs
     flags:
       - name: --description
@@ -779,7 +628,7 @@ commands:
     jsonOutput: cli/routines-report.schema.json
   - command: routines resume
     usage: autono routines resume <routine> [flags]
-    summary: Let a paused routine run on its schedule again
+    summary: Turn a paused routine or hook on again
     flags:
       - name: --json
         type: bool
@@ -787,7 +636,7 @@ commands:
     jsonOutput: cli/routines-resume.schema.json
   - command: routines show
     usage: autono routines show <routine> [flags]
-    summary: 'Show a routine of either kind: its file, effective settings and last run'
+    summary: 'Show a routine or hook: its file, what sets it off, its effective settings and last run'
     flags:
       - name: --json
         type: bool
@@ -795,7 +644,7 @@ commands:
     jsonOutput: cli/routines-show.schema.json
   - command: routines trust
     usage: autono routines trust <routine> [flags]
-    summary: 'Review what a routine can reach, and trust it to run for real (--resume: and turn it on)'
+    summary: 'Review what a routine or hook can reach, and trust it to run for real (--resume: and turn it on)'
     example: |-
       autono routines trust digest --check --json   # review only
       autono routines trust digest --yes --resume    # trust it and run it on its schedule
@@ -808,14 +657,14 @@ commands:
         usage: machine-readable output
       - name: --resume
         type: bool
-        usage: also let it run on its schedule, if it's paused (turns it on in one step)
+        usage: also turn it on, if it's off (turns it on in one step)
       - name: --yes
         type: bool
         usage: don't ask (after reviewing what it can reach)
     jsonOutput: cli/routines-trust.schema.json
   - command: routines update
     usage: autono routines update <routine> [flags]
-    summary: Replace a routine's file, validated first (its settings are kept); a program's from its description file
+    summary: Replace a routine's or hook's file, validated first (its settings are kept); a program's from its description file
     flags:
       - name: --from
         type: string

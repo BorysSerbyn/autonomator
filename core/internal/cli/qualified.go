@@ -242,6 +242,7 @@ func qualify(o origin, v any) {
 		v.qualify(o)
 	case *engine.HookView:
 		if v != nil {
+			local := v.Name
 			o.standing(v.Name, &v.Health, &v.Summary, &v.Running)
 			o.of(&v.Name)
 			if v.On != nil {
@@ -250,18 +251,19 @@ func qualify(o origin, v any) {
 			o.run(v.LastRun)
 			o.gaps(v.GapList)
 			v.Path, v.Folder = "", ""
-			v.Remote, v.RemoteState, v.Actions = o.Remote, o.State, o.actions(hookRowState(*v))
+			v.Remote, v.RemoteState, v.Actions = o.Remote, o.State, o.actions(local, v.Actions)
 			qualify(o, v.Stream)
 		}
 	case *engine.StreamView:
 		if v != nil {
+			local := v.Name
 			o.of(&v.Name)
 			v.Path = ""
 			o.names(v.Hooks)
 			for i := range v.Events {
 				o.names(v.Events[i].Hooks)
 			}
-			v.Remote, v.RemoteState, v.Actions = o.Remote, o.State, o.actions(streamRowState(*v))
+			v.Remote, v.RemoteState, v.Actions = o.Remote, o.State, o.actions(local, v.Actions)
 		}
 	case *engine.LogsOutput:
 		o.of(&v.Name)

@@ -23,16 +23,10 @@ final class SetupViewModel: ObservableObject {
     @Published var values: [String: [String: String]] = [:]
     @Published var backend: SettingState?
     @Published var backendSettings: [SettingState] = []
-    @Published var reviews: [String: HookView] = [:]
-    @Published var reviewErrors: [String: String] = [:]
+    @Published private(set) var turnOns: [String: TurnOn] = [:]
     @Published var signingIn: String?
     @Published var signInError: String?
-    lazy var granter: PermissionGranter = {
-        let granter = PermissionGranter(cli: cli, app: AppInfo.name)
-        granter.openURL = { NSWorkspace.shared.open($0) }
-        granter.asked = { [weak self] in self?.load() }
-        return granter
-    }()
+    var granted: () -> Void = {}
     private var autoStarted: Set<String> = []
 
     let openRoutine: (String) -> Void
@@ -90,7 +84,7 @@ final class SetupViewModel: ObservableObject {
         switch step.step {
         case .templates: if templates == nil { loadTemplates(step) }
         case .backend: loadBackend(step)
-        case .turn_hyphen_on: if let routine = step.subject { review(routine, step) }
+        case .turn_hyphen_on: if let name = step.subject { review(name) }
         case .routine, .sign_hyphen_in, .usage, .mcp, .app: break
         }
     }
@@ -195,16 +189,21 @@ final class SetupViewModel: ObservableObject {
         run(step) { $0.signIn(server) }
     }
 
-    func review(_ routine: String, _ step: SetupStep) {
-        reviewErrors[routine] = nil
-        Task {
-            switch await cli.background({ $0.trustCheck(routine) }) {
-            case .success(let review):
-                reviews[routine] = review
-                granter.saw(review.permissions ?? [])
-            case .failure(let failure): reviewErrors[routine] = failure.message
-            }
+    private func review(_ name: String) {
+        let turnOn = turnOns[name] ?? makeTurnOn(name)
+        Task { await turnOn.load() }
+    }
+
+    private func makeTurnOn(_ name: String) -> TurnOn {
+        let turnOn = TurnOn(name: name, cli: cli)
+        turnOn.granter.openURL = { NSWorkspace.shared.open($0) }
+        turnOn.granter.granted = { [weak self] _ in self?.granted() }
+        turnOn.turnedOn = { [weak self] in
+            self?.changed()
+            self?.load()
         }
+        turnOns[name] = turnOn
+        return turnOn
     }
 
     func signIn(named name: String) {
@@ -215,14 +214,6 @@ final class SetupViewModel: ObservableObject {
             signInError = failure?.message
             if failure == nil { changed() }
             load()
-        }
-    }
-
-    func turnOn(_ step: SetupStep) {
-        guard let routine = step.subject else { return }
-        run(step) { cli in
-            if case .failure(let failure) = cli.turnOn(routine) { return failure }
-            return nil
         }
     }
 

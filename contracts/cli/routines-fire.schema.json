@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "hooks-fire.schema.json",
+  "$id": "routines-fire.schema.json",
   "$defs": {
     "ProgramExecution": {
       "properties": {
@@ -210,14 +210,6 @@
     "evidence": {
       "type": "string"
     },
-    "kind": {
-      "type": "string",
-      "enum": [
-        "llm",
-        "program"
-      ],
-      "description": "Kind is program for a program; absent for an LLM routine (llm)."
-    },
     "program": {
       "$ref": "#/$defs/ProgramExecution",
       "description": "Program is a program's run: its exit code, summary and output."
@@ -228,6 +220,6 @@
   },
   "additionalProperties": false,
   "type": "object",
-  "title": "autono hooks fire --json",
+  "title": "autono routines fire --json",
   "description": "RunOutput is `run --json`: how the run went."
 }

@@ -33,10 +33,6 @@
         "run": {
           "type": "string"
         },
-        "hook": {
-          "type": "boolean",
-          "description": "Hook is true when Routine names a hook, not a routine."
-        },
         "stream": {
           "type": "string",
           "description": "Stream is the stream it's about, if any."

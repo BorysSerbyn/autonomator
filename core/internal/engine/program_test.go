@@ -24,7 +24,7 @@ import (
 
 func run(t *testing.T, a *engine.App, name string, o engine.RunOptions) (*engine.RunResult, error) {
 	t.Helper()
-	x, err := a.Find(name)
+	x, err := a.Runnable(name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestProgramTrust(t *testing.T) {
 			t.Fatalf("an untrusted program ran (dry run %v): %v", dry, err)
 		}
 	}
-	x, _ := a.Find("backup")
+	x, _ := a.Runnable("backup")
 	if err := a.Trust(x); err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +117,7 @@ func TestProgramTrust(t *testing.T) {
 	if _, err := programs.In(a.Layout.Programs()).Add("other", src, true); err != nil {
 		t.Fatal(err)
 	}
-	y, _ := a.Find("other")
+	y, _ := a.Runnable("other")
 	if why, _ := a.Untrusted(y); !strings.Contains(why, "now writes") || strings.Contains(why, "description file") {
 		t.Fatalf("%q", why)
 	}
@@ -173,7 +173,7 @@ func TestAProgramsRun(t *testing.T) {
 	}
 	f, _ := notifications.Load(a.Layout.Notifications())
 	if first := f.Notifications[0]; len(f.Notifications) != 20 || first.Kind != notifications.KindRun || first.URL != "https://github.com/acme/app/pull/7" ||
-		first.Routine != "backup" || first.Run == "" || first.Hook || !f.Notifications[1].Waiting() {
+		first.Routine != "backup" || first.Run == "" || !f.Notifications[1].Waiting() {
 		t.Fatalf("%+v", f.Notifications[:2])
 	}
 	if e := latest(t, a, "backup"); e.Kind != "program" || e.Program.Summary != "Copied 3 files" || e.Program.Checksum == "" || len(e.Program.NotifyProblems) != 4 {

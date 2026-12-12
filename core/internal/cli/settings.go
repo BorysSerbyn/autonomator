@@ -75,7 +75,7 @@ func newSettingsCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				x, err := a.FindAny(routine)
+				x, err := a.Runnable(routine)
 				if err != nil {
 					return err
 				}

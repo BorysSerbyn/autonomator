@@ -23,7 +23,6 @@ import (
 type LogsOutput struct {
 	Path  string    `json:"path" desc:"Path is the zip."`
 	Name  string    `json:"name" desc:"Name is the routine's or hook's."`
-	Hook  bool      `json:"hook,omitempty" desc:"Hook is true for a hook's logs."`
 	Runs  []string  "json:\"runs\" desc:\"Runs are the runs in it (history IDs, as `runs show` takes), newest first.\""
 	Files []LogFile `json:"files" desc:"Files are the zip's files."`
 }
@@ -49,21 +48,7 @@ type LogOptions struct {
 
 const issueURLMax = 7500
 
-type reported struct {
-	group *Group
-	name  string
-}
-
-func (s reported) hook() bool { return s.group.Hooks() }
-
-func (s reported) noun() string {
-	if s.hook() {
-		return "hook"
-	}
-	return "routine"
-}
-
-func (a *App) LogsPath(group *Group, name, out string, now time.Time) (string, error) {
+func (a *App) LogsPath(name, out string, now time.Time) (string, error) {
 	if out != "" {
 		return out, nil
 	}
@@ -72,27 +57,22 @@ func (a *App) LogsPath(group *Group, name, out string, now time.Time) (string, e
 		return "", err
 	}
 	pruneReports(dir, now)
-	prefix := ""
-	if group.Hooks() {
-		prefix = "hook-"
-	}
-	return filepath.Join(dir, prefix+strings.ReplaceAll(name, ":", "-")+"-logs-"+now.Format("2006-01-02T150405")+".zip"), nil
+	return filepath.Join(dir, strings.ReplaceAll(name, ":", "-")+"-logs-"+now.Format("2006-01-02T150405")+".zip"), nil
 }
 
-func (a *App) BugReport(group *Group, name string, o LogOptions, title, description string, includeLogs bool, now time.Time) (*ReportOutput, error) {
-	s := reported{group, name}
+func (a *App) BugReport(name string, o LogOptions, title, description string, includeLogs bool, now time.Time) (*ReportOutput, error) {
 	repo := product.BugReports
 	if repo == "" {
-		return nil, fmt.Errorf("%s takes no bug reports (its build names nowhere to send them): export the logs with `%s %ss logs %s` "+
-			"and send them to whoever maintains it", product.Name, product.Command, s.noun(), s.name)
+		return nil, fmt.Errorf("%s takes no bug reports (its build names nowhere to send them): export the logs with `%s routines logs %s` "+
+			"and send them to whoever maintains it", product.Name, product.Command, name)
 	}
-	c, err := a.collect(s, o, now)
+	c, err := a.collect(name, o, now)
 	if err != nil {
 		return nil, err
 	}
 	res := &ReportOutput{Repo: repo, Title: strings.TrimSpace(title)}
 	if res.Title == "" {
-		res.Title = s.name + ": "
+		res.Title = name + ": "
 	}
 	if includeLogs {
 		if res.Logs, err = c.write(a, ""); err != nil {
@@ -127,7 +107,7 @@ func issueBody(c *collected, description string, runs int, logs *LogsOutput) str
 		description = "<!-- What happened, and what did you expect? -->"
 	}
 	fmt.Fprintf(&b, "%s\n\n### Where\n\n", description)
-	fmt.Fprintf(&b, "- **%s**: `%s`", c.subject.noun(), c.subject.name)
+	fmt.Fprintf(&b, "- **%s**: `%s`", c.noun, c.name)
 	if c.kind != "" {
 		fmt.Fprintf(&b, " (%s)", c.kind)
 	}
@@ -163,7 +143,7 @@ func oneLine(s string, width int) string {
 }
 
 type collected struct {
-	subject                reported
+	name, noun             string
 	now                    time.Time
 	kind, backend, problem string
 	source, sourceName     string
@@ -171,9 +151,9 @@ type collected struct {
 	entries                []*history.Entry
 }
 
-func (a *App) collect(s reported, o LogOptions, now time.Time) (*collected, error) {
-	c := &collected{subject: s, now: now}
-	f := history.Filter{Routine: s.name}
+func (a *App) collect(name string, o LogOptions, now time.Time) (*collected, error) {
+	c := &collected{name: name, noun: "routine", now: now}
+	f := history.Filter{Routine: name}
 	if o.Since != "" {
 		var err error
 		if f.Since, err = ParseSince(o.Since, now); err != nil {
@@ -185,11 +165,11 @@ func (a *App) collect(s reported, o LogOptions, now time.Time) (*collected, erro
 		return nil, err
 	}
 	for _, r := range all {
-		if r.Hook == s.hook() && (o.Runs <= 0 || len(c.runs) < o.Runs) {
+		if o.Runs <= 0 || len(c.runs) < o.Runs {
 			c.runs = append(c.runs, r)
 		}
 	}
-	x, findErr := a.FindIn(s.group, s.name)
+	x, findErr := a.Runnable(name)
 	if findErr != nil && len(c.runs) == 0 {
 		return nil, findErr
 	}
@@ -197,7 +177,8 @@ func (a *App) collect(s reported, o LogOptions, now time.Time) (*collected, erro
 		c.problem = findErr.Error()
 	} else {
 		c.source, c.sourceName = x.Source(), filepath.Base(x.Path())
-		c.kind = x.action.called(s.noun())
+		c.noun = x.Noun()
+		c.kind = x.action.called(c.noun)
 		if cfg, err := a.RunConfig(x); err == nil && cfg.UsesModel {
 			if b, err := a.Backend(); err == nil {
 				c.backend = b.Name()
@@ -214,8 +195,8 @@ func (a *App) collect(s reported, o LogOptions, now time.Time) (*collected, erro
 	return c, nil
 }
 
-func (a *App) ExportLogs(group *Group, name string, o LogOptions, out string, now time.Time) (*LogsOutput, error) {
-	c, err := a.collect(reported{group, name}, o, now)
+func (a *App) ExportLogs(name string, o LogOptions, out string, now time.Time) (*LogsOutput, error) {
+	c, err := a.collect(name, o, now)
 	if err != nil {
 		return nil, err
 	}
@@ -223,7 +204,7 @@ func (a *App) ExportLogs(group *Group, name string, o LogOptions, out string, no
 }
 
 func (c *collected) write(a *App, out string) (*LogsOutput, error) {
-	out, err := a.LogsPath(c.subject.group, c.subject.name, out, c.now)
+	out, err := a.LogsPath(c.name, out, c.now)
 	if err != nil {
 		return nil, err
 	}
@@ -233,7 +214,7 @@ func (c *collected) write(a *App, out string) (*LogsOutput, error) {
 		return nil, err
 	}
 	zw := zip.NewWriter(f)
-	res := &LogsOutput{Path: out, Name: c.subject.name, Hook: c.subject.hook(), Runs: []string{}}
+	res := &LogsOutput{Path: out, Name: c.name, Runs: []string{}}
 	for _, file := range files {
 		w, err := zw.CreateHeader(&zip.FileHeader{Name: file.name, Method: zip.Deflate, Modified: c.now})
 		if err == nil {
@@ -266,7 +247,7 @@ func (c *collected) files(a *App) []namedText {
 	}
 	add("about.txt", c.about())
 	if c.source != "" {
-		add(c.subject.noun()+"/"+c.sourceName, c.source)
+		add(c.noun+"/"+c.sourceName, c.source)
 	}
 	for _, e := range c.entries {
 		base := "runs/" + strings.TrimPrefix(e.ID, e.Routine+"/")
@@ -300,7 +281,7 @@ func (c *collected) files(a *App) []namedText {
 func (c *collected) about() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s %s (%s) on %s/%s\n", product.Name, product.Version, product.Command, routines.Platform(), runtime.GOARCH)
-	fmt.Fprintf(&b, "%s: %s", c.subject.noun(), c.subject.name)
+	fmt.Fprintf(&b, "%s: %s", c.noun, c.name)
 	if c.kind != "" {
 		fmt.Fprintf(&b, " (%s)", c.kind)
 	}
@@ -340,7 +321,7 @@ func (c *collected) logLines(log string, since time.Time) string {
 	for sc.Scan() {
 		line := sc.Text()
 		if t, ok := lineTime(line); ok {
-			keep = !t.Before(since) && (c.duringRun(t) || strings.Contains(line, c.subject.name))
+			keep = !t.Before(since) && (c.duringRun(t) || strings.Contains(line, c.name))
 		}
 		if keep {
 			kept = append(kept, line)

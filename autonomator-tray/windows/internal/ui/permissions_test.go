@@ -9,8 +9,8 @@ import (
 
 func tellReplies(show string) map[string]string {
 	return map[string]string{
-		"hooks show tell --json":              show,
-		"hooks trust tell --check --json":     "@trust-hook-tell.json",
+		"routines show tell --json":           show,
+		"routines trust tell --check --json":  "@trust-hook-tell.json",
 		"settings list --routine tell --json": "[]",
 		"runs tell --limit 50 --json":         `{"runs":[]}`,
 		"memory list --routine tell --json":   "[]",
@@ -50,7 +50,7 @@ func TestTheReviewAsksForPermissions(t *testing.T) {
 	if strings.Join(opened, ",") != "x-test:notifications" {
 		t.Fatalf("opened %q", opened)
 	}
-	if f.count("hooks trust tell --check --json") < 2 {
+	if f.count("routines trust tell --check --json") < 2 {
 		t.Error("the review wasn't read again after asking")
 	}
 }

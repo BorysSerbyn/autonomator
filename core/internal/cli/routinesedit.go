@@ -20,7 +20,6 @@ import (
 
 type RoutineCheck struct {
 	Routine  string            `json:"routine"`
-	Kind     string            `json:"kind,omitempty" jsonschema:"enum=llm,enum=program" desc:"Kind is program for a program; absent for an LLM routine (llm)."`
 	OK       bool              `json:"ok"`
 	Problem  string            `json:"problem,omitempty" desc:"Problem is why the routine wouldn't run (file, settings, servers or tools)."`
 	Tools    []llm.CheckedTool `json:"tools,omitempty" desc:"Tools are an LLM routine's allowlisted tools and the server offering each."`
@@ -30,12 +29,12 @@ type RoutineCheck struct {
 func newRoutinesShowCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "show <routine>",
-		Short:       "Show a routine of either kind: its file, effective settings and last run",
+		Short:       "Show a routine or hook: its file, what sets it off, its effective settings and last run",
 		Annotations: readOnly(),
 		Args:        cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			d, err := remoteOr(cmd, a, args, func() (engine.HookView, error) {
-				x, err := a.Find(args[0])
+				x, err := a.Runnable(args[0])
 				if err != nil {
 					return engine.HookView{}, err
 				}
@@ -45,6 +44,11 @@ func newRoutinesShowCmd() *cobra.Command {
 				}
 				d := hookView(cmd, a, status, x)
 				d.Source, d.GapList = x.Source(), gapList(cmd, a, x)
+				if on := x.On(); on != nil {
+					if vs, err := a.StreamViews([]string{on.Stream}); err == nil {
+						d.Stream = &vs[0]
+					}
+				}
 				return d, nil
 			})
 			if err != nil {
@@ -53,28 +57,41 @@ func newRoutinesShowCmd() *cobra.Command {
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), d)
 			}
-			out := cmd.OutOrStdout()
-			fmt.Fprintf(out, "%s (%s)\n  enabled   %v\n", d.Name, d.Path, d.Enabled)
-			if d.Schedule != "" {
-				fmt.Fprintf(out, "  schedule  %s (staleness %s)\n", d.Schedule, d.Staleness)
-			}
-			fmt.Fprintf(out, "  timeout   %s\n  each run  %s\n", d.Timeout, eachRunText(d.EachRun, d.CatchUpWindow))
-			if d.Effort != "" {
-				fmt.Fprintf(out, "  effort    %s\n", d.Effort)
-			}
-			if p := d.Program; p != nil {
-				fmt.Fprintf(out, "  program   %s (writes: %v)\n", p.Executable, p.Writes)
-			}
-			if l := d.LastRun; l != nil {
-				fmt.Fprintf(out, "  last run  %s\n", lastRunCell(l))
-			}
-			printGaps(out, d.GapList)
-			fmt.Fprintf(out, "\n%s", d.Source)
+			printHook(cmd.OutOrStdout(), d)
 			return nil
 		}),
 	}
 	jsonFlag(cmd.Flags(), engine.HookView{})
 	return forwarded(cmd)
+}
+
+func printHook(out io.Writer, d engine.HookView) {
+	fmt.Fprintf(out, "%s (%s)\n  runs      %s\n  enabled   %v\n  trusted   %v\n", d.Name, d.Path, cmp.Or(d.ScheduleText, runsWhen(d)), d.Enabled, d.Trusted)
+	if d.Untrusted != "" {
+		fmt.Fprintf(out, "            %s\n", d.Untrusted)
+	}
+	if d.Staleness != "" {
+		fmt.Fprintf(out, "  staleness %s\n", d.Staleness)
+	}
+	fmt.Fprintf(out, "  timeout   %s\n", d.Timeout)
+	if d.Rate > 0 {
+		fmt.Fprintf(out, "  rate      %d an hour\n", d.Rate)
+	}
+	fmt.Fprintf(out, "  each run  %s\n", eachRunText(d.EachRun, d.CatchUpWindow))
+	if d.Effort != "" {
+		fmt.Fprintf(out, "  effort    %s\n", d.Effort)
+	}
+	if p := d.Program; p != nil {
+		fmt.Fprintf(out, "  program   %s (writes: %v)\n", p.Executable, p.Writes)
+	}
+	if d.Problem != "" {
+		fmt.Fprintf(out, "  problem   %s\n", d.Problem)
+	}
+	if l := d.LastRun; l != nil {
+		fmt.Fprintf(out, "  last run  %s\n", lastRunCell(l))
+	}
+	printGaps(out, d.GapList)
+	fmt.Fprintf(out, "\n%s", d.Source)
 }
 
 type sourceFlags struct{ from, source string }
@@ -139,7 +156,7 @@ func newRoutinesCreateCmd() *cobra.Command {
 				return err
 			}
 			off := false
-			return emit(cmd, RoutineChange{Routine: r.Name, Path: r.Path, Enabled: &off},
+			return emit(cmd, Change{Name: r.Name, Path: r.Path, Enabled: &off},
 				fmt.Sprintf("Created %s (%s), paused and not trusted.\nTry it: "+product.Command+" run %s --dry-run\n"+
 					"Turn it on (trust it and run it on its schedule): "+product.Command+" routines trust %s --resume",
 					r.Name, r.Path, r.Name, r.Name))
@@ -148,7 +165,7 @@ func newRoutinesCreateCmd() *cobra.Command {
 	src.add(cmd)
 	cmd.Flags().StringVar(&kind, "kind", "", "llm or program: checked against the file's (needed only for a file that's neither a .prompt nor a .yaml)")
 	hideFromMCP(cmd, "kind")
-	jsonFlag(cmd.Flags(), RoutineChange{})
+	jsonFlag(cmd.Flags(), Change{})
 	return cmd
 }
 
@@ -183,13 +200,17 @@ func newRoutinesUpdateCmd() *cobra.Command {
 	var src sourceFlags
 	cmd := &cobra.Command{
 		Use:   "update <routine>",
-		Short: "Replace a routine's file, validated first (its settings are kept); a program's from its description file",
+		Short: "Replace a routine's or hook's file, validated first (its settings are kept); a program's from its description file",
 		Long: "Replaces <routine>.prompt after validating it like any routine. Its settings are kept; changing what " +
 			"it can reach takes its trust away. How to write the file: `" + product.Command + " guide routines`.\n\n" +
 			"For a program, --from is its description file's path: it and the executable it names are copied again; " +
-			"a changed executable or description file takes its trust away. How to write one: `" + product.Command + " guide programs`.",
+			"a changed executable or description file takes its trust away. How to write one: `" + product.Command + " guide programs`.\n\n" +
+			"A hook's file comes from its path too (--from): another action or trigger takes its trust away.",
 		Args: cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
+			if x, err := a.Runnable(args[0]); err == nil && x.On() != nil {
+				return addHook(cmd, a, args[0], src.from, true)
+			}
 			if a.IsProgram(args[0]) {
 				return addProgram(cmd, a, args[0], src, true)
 			}
@@ -202,7 +223,7 @@ func newRoutinesUpdateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			out := RoutineChange{Routine: r.Name, Path: r.Path}
+			out := Change{Name: r.Name, Path: r.Path}
 			text := fmt.Sprintf("Updated %s (%s).", r.Name, r.Path)
 			if c, err := a.RunConfig(a.LLM(r, nil)); err != nil {
 				fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s: %v\n", r.Name, err)
@@ -214,15 +235,15 @@ func newRoutinesUpdateCmd() *cobra.Command {
 		}),
 	}
 	src.add(cmd)
-	jsonFlag(cmd.Flags(), RoutineChange{})
+	jsonFlag(cmd.Flags(), Change{})
 	return cmd
 }
 
 func newRoutinesDeleteCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "delete <routine>",
-		Short: "Delete a routine of either kind: its file, settings, trust and memories (run history is kept)",
-		Long: "Deletes the routine's file, its settings, trust and memories; its run history is kept. A program's " +
+		Short: "Delete a routine or hook: its file, settings, trust and memories (run history is kept)",
+		Long: "Deletes its file, its settings, trust and memories; its run history is kept. A program's " +
 			"copy is deleted with its settings, trust and secrets; its run history and data folder are kept.",
 		Args: cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
@@ -230,10 +251,10 @@ func newRoutinesDeleteCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return emit(cmd, RoutineChange{Routine: args[0], Path: d.Path}, d.Text)
+			return emit(cmd, Change{Name: args[0], Path: d.Path}, d.Text)
 		}),
 	}
-	jsonFlag(cmd.Flags(), RoutineChange{})
+	jsonFlag(cmd.Flags(), Change{})
 	return cmd
 }
 
@@ -253,7 +274,7 @@ func newRoutinesCheckCmd() *cobra.Command {
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			var rows []RoutineCheck
 			add := func(x *engine.Hook) {
-				row := RoutineCheck{Routine: x.Name(), Kind: x.Kind()}
+				row := RoutineCheck{Routine: x.Name()}
 				rd := a.Assess(x)
 				rd.Check(cmd.Context(), a, x)
 				if rd.ConfigErr != nil || len(rd.Problems) > 0 {
@@ -266,7 +287,7 @@ func newRoutinesCheckCmd() *cobra.Command {
 				rows = append(rows, row)
 			}
 			if len(args) == 1 {
-				x, err := a.Find(args[0])
+				x, err := a.Runnable(args[0])
 				if err != nil {
 					rows = append(rows, RoutineCheck{Routine: args[0], Problem: err.Error()})
 				} else {
@@ -277,7 +298,7 @@ func newRoutinesCheckCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				all, broken, err := a.All()
+				all, broken, err := a.Runnables()
 				if err != nil {
 					return err
 				}
@@ -298,9 +319,6 @@ func newRoutinesCheckCmd() *cobra.Command {
 					warn += "\n      warning: " + w
 				}
 				if r.OK {
-					if r.Kind != "" {
-						return true, fmt.Sprintf("ok    %s (%s)%s", r.Routine, r.Kind, warn)
-					}
 					return true, fmt.Sprintf("ok    %s (%d tools)%s", r.Routine, len(r.Tools), warn)
 				}
 				return false, fmt.Sprintf("FAIL  %s: %s%s", r.Routine, r.Problem, warn)

@@ -51,7 +51,6 @@ type Entry struct {
 	Inputs       map[string]any        `json:"inputs,omitempty" desc:"Inputs the routine ran with (e.g. today, since): what the run covered."`
 	Result       *llm.Result           `json:"result,omitempty" desc:"Result is the agent's result, for an LLM routine's runs that got as\nfar as the model."`
 	Program      *programs.Execution   `json:"program,omitempty" desc:"Program is how a program's run went, for runs that got as far as\nstarting it."`
-	Hook         bool                  `json:"hook,omitempty" desc:"Hook is true for a hook's run."`
 	Events       []occurrence.Observed `json:"events,omitempty" desc:"Events are what a hook's run was for: the event (a batch: the events)\nits stream printed, or the sample it was fired with."`
 	Error        string                `json:"error,omitempty" desc:"Error is how records written before outcomes were recorded said a run failed."`
 }
@@ -60,7 +59,6 @@ type Summary struct {
 	ID         string            `json:"id"`
 	Routine    string            `json:"routine"`
 	Kind       string            `json:"kind,omitempty" jsonschema:"enum=llm,enum=program" desc:"Kind is the routine's kind: program for a program; absent for an LLM\nroutine (llm)."`
-	Hook       bool              `json:"hook,omitempty" desc:"Hook is true for a hook's run."`
 	Origin     string            `json:"origin"`
 	For        *time.Time        `json:"for,omitempty"`
 	Occurrence string            `json:"occurrence,omitempty"`
@@ -151,7 +149,7 @@ func List(dir string, f Filter) ([]Summary, error) {
 			continue
 		}
 		s := Summary{
-			ID: e.ID, Routine: e.Routine, Kind: e.Kind, Hook: e.Hook, Origin: e.Origin, For: e.For, Occurrence: e.Occurrence, SessionID: e.SessionID, Folder: e.Folder, StartedAt: e.StartedAt,
+			ID: e.ID, Routine: e.Routine, Kind: e.Kind, Origin: e.Origin, For: e.For, Occurrence: e.Occurrence, SessionID: e.SessionID, Folder: e.Folder, StartedAt: e.StartedAt,
 			FinishedAt: e.FinishedAt, Outcome: e.Outcome, Reason: e.Reason,
 		}
 		if e.Result != nil {
@@ -225,7 +223,7 @@ func plainName(s string) bool {
 func (e *Entry) Public() *Entry {
 	p := &Entry{
 		ID: e.ID, Routine: e.Routine, Kind: e.Kind, Origin: e.Origin, OccurrenceID: e.OccurrenceID, For: e.For, Occurrence: e.Occurrence,
-		StartedAt: e.StartedAt, FinishedAt: e.FinishedAt, Outcome: e.Outcome, Reason: e.Reason, Hook: e.Hook,
+		StartedAt: e.StartedAt, FinishedAt: e.FinishedAt, Outcome: e.Outcome, Reason: e.Reason,
 	}
 	if r := e.Result; r != nil {
 		p.Result = &llm.Result{Text: r.Text, Outcome: r.Outcome, Reason: r.Reason, DryRun: r.DryRun, Writes: []llm.Write{}}

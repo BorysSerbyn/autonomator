@@ -10,20 +10,20 @@ import (
 )
 
 const remoteRoutines = `[{"name":"standup","path":"p","servers":[],"tools":[],"enabled":true,"builtinTools":[],"trusted":true},
- {"name":"homelab:backup","path":"p","servers":[],"tools":[],"enabled":false,"builtinTools":[],"trusted":false,"turnOn":true,
+ {"name":"homelab:backup","path":"p","servers":[],"tools":[],"enabled":false,"builtinTools":[],"trusted":false,
   "remote":"homelab","remoteState":"unreachable"}]`
 
 func remoteStatus(rowsRevision int) *contract.RunStatus {
 	seen := time.Date(2026, 11, 21, 11, 0, 0, 0, time.UTC)
 	until := time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)
-	return &contract.RunStatus{SchemaVersion: 2, ValidUntil: &until, Health: "error",
+	return &contract.RunStatus{SchemaVersion: 3, ValidUntil: &until, Health: "error",
 		Remotes: []contract.RunStatusRemote{{Name: "homelab", State: "unreachable", Health: "error", LastSeen: &seen, RowsRevision: rowsRevision}}}
 }
 
 func TestRemoteRoutinesHaveTheirOwnSection(t *testing.T) {
-	f := newFakeCLI(t, map[string]string{"routines list --json": remoteRoutines})
+	f := newFakeCLI(t, map[string]string{"routines list --json": remoteRoutines, "streams list --json": "[]"})
 	var opened []string
-	r := NewRoutines(f.CLI, now, func(n string) { opened = append(opened, n) }, func(string) {})
+	r := NewRoutines(f.CLI, now, func(n string) { opened = append(opened, n) }, func(string) {}, func(string) {})
 	r.now = noon
 	r.Update(remoteStatus(1))
 	c := r.Content()
@@ -40,7 +40,9 @@ func TestRemoteRoutinesHaveTheirOwnSection(t *testing.T) {
 func TestARemoteRoutineOffersWhatItsActionsSay(t *testing.T) {
 	r, f, _ := newRoutineFor(t, "homelab:backup", map[string]string{"routines show homelab:backup --json": `{"name":"homelab:backup",
 	 "path":"p","servers":[],"tools":[],"enabled":true,"builtinTools":[],"trusted":true,"source":"","remote":"homelab","remoteState":"connected",
-	 "health":"error","summary":"backup failed","actions":["run","dry-run","stop","pause","logs"],"lastRun":{"id":"homelab:r1","outcome":"running"}}`})
+	 "health":"error","summary":"backup failed","actions":[{"name":"run","command":["start","homelab:backup"]},
+	 {"name":"dry-run","command":["run","homelab:backup","--dry-run"]},{"name":"stop","command":["stop","homelab:backup"]},
+	 {"name":"pause","command":["routines","pause","homelab:backup"]},{"name":"logs","command":["routines","logs","homelab:backup"]}],"lastRun":{"id":"homelab:r1","outcome":"running"}}`})
 	c := r.Content()
 	mustShow(t, c, "Done on homelab", "backup failed")
 	for _, off := range []string{"Delete…", "Report a Bug…", "Memories", "Settings"} {

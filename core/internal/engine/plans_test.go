@@ -38,7 +38,7 @@ func planFixture(t *testing.T) (a *App, now time.Time) {
 	record(occurrence.At("sheet", occurrence.OnEvent, at(18, 10)), runstatus.OutcomeSuccess)
 	record(occurrence.At("sheet", occurrence.CatchUp, at(17, 20)), runstatus.OutcomeSuccess)
 	record(occurrence.At("sheet", occurrence.OnEvent, at(18, 11)), runstatus.OutcomeFailed)
-	sheet, err := a.Find("sheet")
+	sheet, err := a.Runnable("sheet")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,13 +60,9 @@ func planFixture(t *testing.T) (a *App, now time.Time) {
 	return a, now
 }
 
-func planText(t *testing.T, a *App, name string, hook bool, now time.Time) string {
+func planText(t *testing.T, a *App, name string, now time.Time) string {
 	t.Helper()
-	find := a.Find
-	if hook {
-		find = a.FindHook
-	}
-	x, err := find(name)
+	x, err := a.Runnable(name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,11 +87,8 @@ func planText(t *testing.T, a *App, name string, hook bool, now time.Time) strin
 func TestGapAndCatchUpPlans(t *testing.T) {
 	a, now := planFixture(t)
 	var got strings.Builder
-	for _, c := range []struct {
-		name string
-		hook bool
-	}{{"sheet", false}, {"daily", false}, {"on-cal", true}} {
-		fmt.Fprintf(&got, "%s\n%s", c.name, planText(t, a, c.name, c.hook, now))
+	for _, name := range []string{"sheet", "daily", "on-cal"} {
+		fmt.Fprintf(&got, "%s\n%s", name, planText(t, a, name, now))
 	}
 	if want := wantPlans; got.String() != want {
 		t.Fatalf("got\n%s\nwant\n%s", got.String(), want)
@@ -129,7 +122,7 @@ func TestRecordsFromBeforeOriginsStillMatch(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	x, err := a.Find("sheet")
+	x, err := a.Runnable("sheet")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +134,7 @@ func TestRecordsFromBeforeOriginsStillMatch(t *testing.T) {
 	}
 	gaps := fmt.Sprintf("%s/schedule/missed %s/schedule/failed %s/schedule/missed",
 		at(9).Local().Format("01-02T15"), at(11).Local().Format("01-02T15"), at(12).Local().Format("01-02T15"))
-	if got := planText(t, a, "sheet", false, at(13).Add(30*time.Minute)); got != "gaps: "+gaps+"\ntake: "+gaps+"\nleft: 0\n" {
+	if got := planText(t, a, "sheet", at(13).Add(30*time.Minute)); got != "gaps: "+gaps+"\ntake: "+gaps+"\nleft: 0\n" {
 		t.Fatalf("plan:\n%s", got)
 	}
 	started := at(13).Add(time.Minute)

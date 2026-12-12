@@ -2,6 +2,51 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "routines-list.schema.json",
   "$defs": {
+    "Action": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "enum": [
+            "run",
+            "dry-run",
+            "stop",
+            "review",
+            "turn-on",
+            "pause",
+            "resume",
+            "logs",
+            "report",
+            "fire",
+            "fire-dry-run",
+            "sign-in",
+            "catch-up",
+            "dismiss",
+            "edit",
+            "delete"
+          ]
+        },
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Command takes it: the CLI's arguments after its executable, to run as\nthey are (with --json, but sign-in, which asks in a browser: --browser),\nplus what the action asks for: fire's --event-json, dismiss's occurrence\nor --all, edit's --from, report's --title and --description."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "command"
+      ],
+      "description": "Action is something that can be done to a routine, hook or stream now, with the command that does it."
+    },
+    "Actions": {
+      "items": {
+        "$ref": "#/$defs/Action"
+      },
+      "type": "array"
+    },
     "AppView": {
       "properties": {
         "name": {
@@ -303,10 +348,6 @@
           "type": "array",
           "description": "Changes since it was last trusted, in a trust review."
         },
-        "turnOn": {
-          "type": "boolean",
-          "description": "TurnOn is true while turning it on (`routines trust \u003cname\u003e --yes\n--resume`, `hooks trust`) has something to do: it, its stream or an app\nit depends on isn't trusted, or it's off (a routine: paused with a\nschedule). Frontends offer Turn On… while it is."
-        },
         "resumed": {
           "type": "boolean",
           "description": "Resumed is true when trusting with --resume turned it on."
@@ -342,28 +383,8 @@
           "description": "Running is true while a run of it is going, as run status has it\n(never on a remote that isn't connected)."
         },
         "actions": {
-          "items": {
-            "type": "string",
-            "enum": [
-              "run",
-              "dry-run",
-              "stop",
-              "turn-on",
-              "pause",
-              "resume",
-              "logs",
-              "report",
-              "fire",
-              "fire-dry-run",
-              "sign-in",
-              "catch-up",
-              "dismiss",
-              "edit",
-              "delete"
-            ]
-          },
-          "type": "array",
-          "description": "Actions are what this core takes on it now (sign-in: `auth login \u003cname\u003e`)."
+          "$ref": "#/$defs/Actions",
+          "description": "Actions are what can be done to it now, each with its command: turn-on\nwhile turning it on has something to do (it, or what it depends on,\nisn't trusted, or it's off: a routine paused with a schedule), its\nreview first; pause or resume; run and dry-run on a schedule, fire\nand fire-dry-run on events; sign-in for a program's secrets;\ncatch-up and dismiss for gaps. A remote's are those its core takes\nfrom here."
         },
         "program": {
           "$ref": "#/$defs/ProgramView",
@@ -868,18 +889,8 @@
           "description": "Held says an app it needs is held closed, and by what: it's stopped\nuntil they're done, and that isn't an error (Error is absent meanwhile)."
         },
         "actions": {
-          "items": {
-            "type": "string",
-            "enum": [
-              "turn-on",
-              "pause",
-              "resume",
-              "sign-in",
-              "delete"
-            ]
-          },
-          "type": "array",
-          "description": "Actions are what this core takes on it now (sign-in: `auth login \u003cname\u003e`)."
+          "$ref": "#/$defs/Actions",
+          "description": "Actions are what can be done to it now, each with its command (review,\nturn-on while it isn't trusted, pause or resume, sign-in, delete)."
         },
         "events": {
           "items": {

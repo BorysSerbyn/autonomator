@@ -3,7 +3,6 @@ package cli
 import (
 	"os"
 	"path/filepath"
-	"slices"
 	"testing"
 	"time"
 
@@ -23,7 +22,7 @@ func lastHoursGap(t *testing.T, a *engine.App, name string) string {
 
 func recordGaps(t *testing.T, a *engine.App, name string) {
 	t.Helper()
-	x := ok(a.Find(name))(t)
+	x := ok(a.Runnable(name))(t)
 	gaps, err := a.Gaps(x, time.Now())
 	if err == nil {
 		err = runstatus.SetGaps(a.Layout.RunStatus(), name, gaps, time.Now())
@@ -49,7 +48,7 @@ func TestGapsCommands(t *testing.T) {
 
 	cliSays(t, cfg, "  "+occ+"  ", "routines", "show", "timesheet")
 	d := cliJSON[engine.HookView](t, cfg, "routines", "show", "timesheet")
-	if d.Gaps != 1 || d.GapList[0].Occurrence != occ || !slices.Contains(d.Actions, "dismiss") || !slices.Contains(d.Actions, "catch-up") || d.Health != runstatus.HealthAttention {
+	if d.Gaps != 1 || d.GapList[0].Occurrence != occ || !d.Actions.Has("dismiss") || !d.Actions.Has("catch-up") || d.Health != runstatus.HealthAttention {
 		t.Fatalf("show: %+v", d)
 	}
 	if dry := cliJSON[CatchUpOutput](t, cfg, "routines", "catch-up", "timesheet", "--dry-run"); !dry.DryRun || len(dry.Gaps) != 1 || dry.Gaps[0].Occurrence != occ {
@@ -64,7 +63,7 @@ func TestGapsCommands(t *testing.T) {
 	if got := cliJSON[Dismissed](t, cfg, "routines", "dismiss", "timesheet", occ); len(got.Dismissed) != 1 || got.Gaps != 0 {
 		t.Fatalf("dismiss: %+v", got)
 	}
-	if d := cliJSON[engine.HookView](t, cfg, "routines", "show", "timesheet"); d.Gaps != 0 || slices.Contains(d.Actions, "dismiss") {
+	if d := cliJSON[engine.HookView](t, cfg, "routines", "show", "timesheet"); d.Gaps != 0 || d.Actions.Has("dismiss") {
 		t.Fatalf("after dismissing: %+v", d)
 	}
 }

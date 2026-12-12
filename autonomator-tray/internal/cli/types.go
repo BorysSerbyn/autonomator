@@ -2,26 +2,15 @@ package cli
 
 import "github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 
-const SupportedSchemaVersion = 2
+const SupportedSchemaVersion = 3
 
 func RoutineEntry(s *contract.RunStatus, name string) *contract.RunStatusEntry {
 	if s == nil {
 		return nil
 	}
-	return entry(s.Routines, name)
-}
-
-func HookEntry(s *contract.RunStatus, name string) *contract.RunStatusEntry {
-	if s == nil {
-		return nil
-	}
-	return entry(s.Hooks, name)
-}
-
-func entry(list []contract.RunStatusEntry, name string) *contract.RunStatusEntry {
-	for i := range list {
-		if list[i].Name == name {
-			return &list[i]
+	for i := range s.Routines {
+		if s.Routines[i].Name == name {
+			return &s.Routines[i]
 		}
 	}
 	return nil

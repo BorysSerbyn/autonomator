@@ -48,11 +48,6 @@ func (c CLI) TrustCheck(routine string) (contract.HookView, error) {
 	return out, c.call(&out, "routines", "trust", routine, "--check")
 }
 
-func (c CLI) TurnOn(routine string) error {
-	var out contract.HookView
-	return c.call(&out, "routines", "trust", routine, "--yes", "--resume")
-}
-
 func ConfirmTitle(review contract.HookView) string {
 	if review.Trusted {
 		return "Turn On"

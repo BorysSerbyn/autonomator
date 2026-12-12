@@ -35,41 +35,41 @@ func TestHookCommands(t *testing.T) {
 	prompt := hookFiles(t, "brief.prompt", "---\ndescription: Briefs me\nautonomator.on: {stream: cal, type: meeting.started}\nautonomator.outcome: {done: I have my brief, nothingToDo: []}\n"+
 		"autonomator.builtinTools: [Bash]\n---\nBrief me on {{event.data.title}}.\n", "", "")
 
-	if w := cliJSON[map[string]any](t, cfg, "streams", "add", "cal", "--from", stream); w["enabled"] != true || w["stream"] != "cal" {
+	if w := cliJSON[map[string]any](t, cfg, "streams", "add", "cal", "--from", stream); w["enabled"] != true || w["name"] != "cal" {
 		t.Fatalf("%+v", w)
 	}
 	if review := cliJSON[map[string]any](t, cfg, "streams", "trust", "cal", "--check"); review["trusted"] != false || review["name"] != "cal" {
 		t.Fatalf("streams trust --check: %v", review)
 	}
 	cliSays(t, cfg, "Trusted cal", "streams", "trust", "cal", "--yes")
-	if added := cliJSON[HookChange](t, cfg, "hooks", "add", "open-meet", "--from", program); added.Kind != "program" || *added.Enabled {
+	if added := cliJSON[Change](t, cfg, "routines", "add", "open-meet", "--from", program); *added.Enabled {
 		t.Fatalf("%+v", added)
 	}
-	cliSays(t, cfg, "off and not trusted", "hooks", "add", "brief", "--from", prompt)
+	cliSays(t, cfg, "off and not trusted", "routines", "add", "brief", "--from", prompt)
 	list := cliJSON[[]engine.HookView](t, cfg, "hooks", "list")
-	if len(list) != 2 || list[1].Kind != "program" || list[1].On.Type != "meeting.started" || list[1].Staleness != "2m" || list[1].Enabled || list[1].Trusted {
+	if len(list) != 3 || list[1].Kind != "program" || list[1].On.Type != "meeting.started" || list[1].Staleness != "2m" || list[1].Enabled || list[1].Trusted {
 		t.Fatalf("hooks list: %+v", list)
 	}
 
 	sample := hookFiles(t, "sample.json", `{"id": "m1", "type": "meeting.started", "data": {"title": "Standup"}}`, "", "")
-	cliFails(t, cfg, "not trusted", "hooks", "fire", "open-meet", "--event", sample, "--dry-run")
-	if fired := cliJSON[RunOutput](t, cfg, "hooks", "fire", "brief", "--event", sample, "--dry-run"); fired.Result == nil {
+	cliFails(t, cfg, "not trusted", "routines", "fire", "open-meet", "--event", sample, "--dry-run")
+	if fired := cliJSON[RunOutput](t, cfg, "routines", "fire", "brief", "--event", sample, "--dry-run"); fired.Result == nil {
 		t.Fatalf("an LLM hook's dry run: %+v", fired)
 	}
-	trustOut := cliJSON[engine.HookView](t, cfg, "hooks", "trust", "brief", "--check")
+	trustOut := cliJSON[engine.HookView](t, cfg, "routines", "trust", "brief", "--check")
 	if trustOut.On == nil || trustOut.On.Stream != "cal" || len(trustOut.Warnings) != 1 || !strings.Contains(trustOut.Warnings[0], "Bash") {
 		t.Fatalf("hooks trust --check: %+v", trustOut)
 	}
-	cliSays(t, cfg, "Turned open-meet on", "hooks", "trust", "open-meet", "--yes", "--resume")
-	ran := cliJSON[RunOutput](t, cfg, "hooks", "fire", "open-meet", "--event", sample, "--dry-run")
+	cliSays(t, cfg, "Turned open-meet on", "routines", "trust", "open-meet", "--yes", "--resume")
+	ran := cliJSON[RunOutput](t, cfg, "routines", "fire", "open-meet", "--event", sample, "--dry-run")
 	if ran.Program == nil || !strings.Contains(ran.Program.Output, "args: --dry-run") || !strings.Contains(ran.Program.Output, `"id":"m1"`) {
 		t.Fatalf("a program hook's dry run: %+v", ran.Program)
 	}
-	cliJSON[RunOutput](t, cfg, "hooks", "fire", "open-meet", "--event", sample)
-	if runs := cliJSON[history.RunsPage](t, cfg, "runs", "open-meet").Runs; len(runs) != 1 || !runs[0].Hook || runs[0].Origin != "manual" {
+	cliJSON[RunOutput](t, cfg, "routines", "fire", "open-meet", "--event", sample)
+	if runs := cliJSON[history.RunsPage](t, cfg, "runs", "open-meet").Runs; len(runs) != 1 || runs[0].Origin != "manual" {
 		t.Fatalf("runs: %+v", runs)
 	}
-	if p := cliJSON[HookChange](t, cfg, "hooks", "pause", "open-meet"); *p.Enabled {
+	if p := cliJSON[Change](t, cfg, "routines", "pause", "open-meet"); *p.Enabled {
 		t.Fatalf("hooks pause: %+v", p)
 	}
 	for _, args := range [][]string{{"hooks", "delete", "open-meet"}, {"streams", "delete", "cal"}} {
@@ -109,14 +109,14 @@ func TestHooksSayTheirStreamsLabels(t *testing.T) {
 	cfg := a.Layout.Config()
 	stream := hookFiles(t, streams.DescriptionFile, "executable: ./watch\nmode: live\n"+
 		"events:\n  key.home: Home key pressed\n  key.end: End key pressed\n", "watch", "true\n")
-	cliJSON[StreamChange](t, cfg, "streams", "add", "nav-keys", "--from", stream)
+	cliJSON[Change](t, cfg, "streams", "add", "nav-keys", "--from", stream)
 	pgup := hookFiles(t, hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: nav-keys, type: key.pgup}\n", "act", "true\n")
 	if out, err := cli(t, cfg, "hooks", "add", "on-pgup", "--from", pgup); err == nil ||
 		!strings.Contains(out, "on.type key.pgup isn't one of the events the stream nav-keys prints") {
 		t.Fatalf("a hook on an undeclared type was added: %v %s", err, out)
 	}
 	end := hookFiles(t, hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: nav-keys, type: key.end}\n", "act", "true\n")
-	cliSays(t, cfg, "It runs when End key pressed (from nav-keys).", "hooks", "add", "on-end", "--from", end)
+	cliSays(t, cfg, "It runs when End key pressed (from nav-keys).", "routines", "add", "on-end", "--from", end)
 	if w := cliJSON[engine.StreamView](t, cfg, "streams", "show", "nav-keys"); len(w.Events) != 2 || strings.Join(w.Events[1].Hooks, ",") != "on-end" {
 		t.Fatalf("its events: %+v", w)
 	}

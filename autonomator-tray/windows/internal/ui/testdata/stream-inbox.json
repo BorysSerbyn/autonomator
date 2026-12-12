@@ -1,5 +1,5 @@
 {
- "name": "inbox", "actions": ["turn-on", "sign-in", "delete"],
+ "name": "inbox", "actions": [{"name": "review", "command": ["streams", "trust", "inbox", "--check"]}, {"name": "turn-on", "command": ["streams", "trust", "inbox", "--yes"]}, {"name": "sign-in", "command": ["auth", "login", "inbox"]}, {"name": "delete", "command": ["streams", "delete", "inbox"]}],
  "path": "/home/me/.config/acme/streams/inbox/stream.yaml",
  "description": "New mail",
  "mode": "live",

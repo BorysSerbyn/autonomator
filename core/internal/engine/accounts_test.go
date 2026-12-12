@@ -16,7 +16,7 @@ import (
 
 func chatPlugin() pluginapi.Plugin {
 	return pluginapi.Plugin{
-		Name: "chat", Description: "Chat", Prepare: "1. Make an app", Permissions: []string{"notifications"},
+		Name: "chat", Description: "Chat", Prepare: "1. Make an app", Dependencies: []pluginapi.Dependency{pluginapi.Permission("notifications")},
 		External: &pluginapi.ServerSpec{URL: "https://chat.example/mcp", Scopes: []string{"search"},
 			OAuthClient: &pluginapi.OAuthClient{ClientIDKey: "chat-client-id", ClientSecretKey: "chat-client-secret", RedirectPort: 8976}},
 	}

@@ -135,7 +135,7 @@ type StreamView struct {
 	ErrorAt     *time.Time            `json:"errorAt,omitempty"`
 	DependenciesView
 	Held    string        `json:"held,omitempty" desc:"Held says an app it needs is held closed, and by what: it's stopped\nuntil they're done, and that isn't an error (Error is absent meanwhile)."`
-	Actions []string      "json:\"actions,omitempty\" jsonschema:\"enum=turn-on,enum=pause,enum=resume,enum=sign-in,enum=delete\" desc:\"Actions are what this core takes on it now (sign-in: `auth login <name>`).\""
+	Actions Actions       `json:"actions,omitempty" desc:"Actions are what can be done to it now, each with its command (review,\nturn-on while it isn't trusted, pause or resume, sign-in, delete)."`
 	Events  []StreamEvent `json:"events,omitempty" desc:"Events are the events it declares it prints, in its file's order,\neach with its label and the hooks that act on it. Absent when it\ndeclares none: it may print any type (Hint says so)."`
 	Hint    string        `json:"hint,omitempty" desc:"Hint is a nudge about how it's written that doesn't keep it from\nrunning (it doesn't declare its events): never a problem."`
 }
@@ -171,6 +171,11 @@ func (s Stream) View(a *App) StreamView {
 			v.Error, v.ErrorAt = st.Error, st.ErrorAt
 		}
 	}
+	v.Actions.toggle(Streams.Name, s.name, !v.Trusted, v.Enabled, v.Trusted)
+	if v.Program != nil && len(v.Program.Secrets) > 0 {
+		v.Actions.add("sign-in", "auth", "login", s.name)
+	}
+	v.Actions.add("delete", Streams.Name, "delete", s.name)
 	return v
 }
 

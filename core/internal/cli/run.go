@@ -49,7 +49,7 @@ func newRunCmd() *cobra.Command {
 				}
 				return showRun(cmd, RunOutput{Started: &started})
 			}
-			x, err := a.Find(args[0])
+			x, err := a.Runnable(args[0])
 			if err != nil {
 				return err
 			}
@@ -59,7 +59,7 @@ func newRunCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return showRun(cmd, RunOutput{Result: res.Agent, Kind: x.Kind(), Program: res.Program})
+			return showRun(cmd, RunOutput{Result: res.Agent, Program: res.Program})
 		}),
 	}
 	forwarded(cmd)
@@ -70,7 +70,6 @@ func newRunCmd() *cobra.Command {
 
 type RunOutput struct {
 	*llm.Result
-	Kind    string              `json:"kind,omitempty" jsonschema:"enum=llm,enum=program" desc:"Kind is program for a program; absent for an LLM routine (llm)."`
 	Program *programs.Execution `json:"program,omitempty" desc:"Program is a program's run: its exit code, summary and output."`
 	Started *StartOutput        `json:"started,omitempty"`
 }

@@ -61,11 +61,13 @@ func listOf(cfg config.Config, builtin []pluginapi.Plugin) ([]pluginapi.Plugin, 
 		i := slices.IndexFunc(list, func(p pluginapi.Plugin) bool { return p.Name == name })
 		switch {
 		case i < 0:
-			list = append(list, pluginapi.Plugin{Name: name, Description: spec.Description, Permissions: srv.Permissions, External: &spec})
+			list = append(list, pluginapi.Plugin{Name: name, Description: spec.Description, Dependencies: pluginapi.Permissions(srv.Permissions), External: &spec})
 		case list[i].InProcess != nil:
 			errs = append(errs, fmt.Errorf("config mcpServers.%s clashes with the in-process %s plugin; use another name", name, name))
 		default:
-			list[i].External, list[i].Permissions = &spec, srv.Permissions
+			kept := slices.DeleteFunc(slices.Clone(list[i].Dependencies), func(d pluginapi.Dependency) bool { return d.Permission != "" })
+			kept = append(kept, pluginapi.Permissions(srv.Permissions)...)
+			list[i].External, list[i].Dependencies = &spec, kept
 			list[i].Description = cmp.Or(list[i].Description, spec.Description)
 		}
 	}

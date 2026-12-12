@@ -19,24 +19,23 @@ func logFlags(cmd *cobra.Command, o *engine.LogOptions) {
 	cmd.Flags().StringVar(&o.Since, "since", "", "only runs started after this: a duration back (7d, 12h) or a date (2026-11-17)")
 }
 
-func newLogsCmd(g group) *cobra.Command {
+func newLogsCmd() *cobra.Command {
 	var o engine.LogOptions
 	var out string
-	what := g.noun
 	cmd := &cobra.Command{
-		Use:         "logs <" + what + ">",
+		Use:         "logs <routine>",
 		Annotations: readOnly(),
-		Short:       "Export a " + what + "'s recent logs as a zip: its runs, its file and the app's log lines about them, with secrets redacted",
-		Long: "Writes a zip of the " + what + "'s latest runs (each as `runs show` prints it, and its record), its file, and " +
+		Short:       "Export a routine's or hook's recent logs as a zip: its runs, its file and the app's log lines about them, with secrets redacted",
+		Long: "Writes a zip of its latest runs (each as `runs show` prints it, and its record), its file, and " +
 			"the scheduler's and frontends' log lines from those runs or naming it. What looks like a token, key or password " +
 			"is replaced with [redacted] and the home folder is written ~, but the runs' text and tool results are kept: " +
 			"read it before sharing it.",
-		Example: "  " + product.Command + " " + what + "s logs standup\n  " + product.Command + " " + what + "s logs standup --since 2d --out ~/Desktop/standup.zip",
+		Example: "  " + product.Command + " routines logs standup\n  " + product.Command + " routines logs standup --since 2d --out ~/Desktop/standup.zip",
 		Args:    cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			res, err := remoteLogs(cmd, a, args, g, out)
+			res, err := remoteLogs(cmd, a, args, out)
 			if res == nil && err == nil {
-				res, err = a.ExportLogs(g.Group, args[0], o, out, time.Now())
+				res, err = a.ExportLogs(args[0], o, out, time.Now())
 			}
 			if err != nil {
 				return err
@@ -59,35 +58,34 @@ func newLogsCmd(g group) *cobra.Command {
 	return forwarded(cmd)
 }
 
-func remoteLogs(cmd *cobra.Command, a *engine.App, args []string, g group, out string) (*engine.LogsOutput, error) {
+func remoteLogs(cmd *cobra.Command, a *engine.App, args []string, out string) (*engine.LogsOutput, error) {
 	var logs engine.LogsOutput
 	res, ok, err := remoteAnswer(cmd, a, args, commandKey(cmd), nil, &logs)
 	if !ok || err != nil {
 		return nil, err
 	}
-	if logs.Path, err = a.LogsPath(g.Group, args[0], out, time.Now()); err != nil {
+	if logs.Path, err = a.LogsPath(args[0], out, time.Now()); err != nil {
 		return nil, err
 	}
 	return &logs, os.WriteFile(logs.Path, res.File, 0o600)
 }
 
-func newReportCmd(g group) *cobra.Command {
+func newReportCmd() *cobra.Command {
 	var o engine.LogOptions
 	var title, description string
 	var includeLogs, dryRun bool
-	what := g.noun
 	cmd := &cobra.Command{
-		Use:   "report <" + what + ">",
-		Short: "Report a bug in a " + what + ": opens a new issue on the app's GitHub repository, filled in, to file from your own account",
-		Long: "Fills in a new issue (the title, what happened, the app's version and OS, the " + what + "'s latest runs) and " +
-			"opens it in the browser: you read it and submit it from your GitHub account. With --include-logs, the " + what +
-			"'s logs (as `" + what + "s logs` exports them) are saved too and shown in the file manager: drag the zip onto " +
+		Use:   "report <routine>",
+		Short: "Report a bug in a routine or hook: opens a new issue on the app's GitHub repository, filled in, to file from your own account",
+		Long: "Fills in a new issue (the title, what happened, the app's version and OS, its latest runs) and " +
+			"opens it in the browser: you read it and submit it from your GitHub account. With --include-logs, its " +
+			"logs (as `routines logs` exports them) are saved too and shown in the file manager: drag the zip onto " +
 			"the issue (GitHub's page can't be handed a file). Issues on a public repository are public.",
-		Example:     "  " + product.Command + " " + what + "s report standup --title \"Posts twice\" --description \"It posted the report twice at 9:20.\" --include-logs",
+		Example:     "  " + product.Command + " routines report standup --title \"Posts twice\" --description \"It posted the report twice at 9:20.\" --include-logs",
 		Annotations: map[string]string{annReadOnlyWith: "dry-run"},
 		Args:        cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			res, err := a.BugReport(g.Group, args[0], o, title, description, includeLogs, time.Now())
+			res, err := a.BugReport(args[0], o, title, description, includeLogs, time.Now())
 			if err != nil {
 				return err
 			}

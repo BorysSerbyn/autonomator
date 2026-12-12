@@ -58,7 +58,7 @@ func TestWhatTheSchedulerSees(t *testing.T) {
 	}
 	config := func(name string) (RunConfig, LLMConfig) {
 		t.Helper()
-		x, _ := a.Find(name)
+		x, _ := a.Runnable(name)
 		c, err := a.RunConfig(x)
 		if err != nil {
 			t.Fatal(err)

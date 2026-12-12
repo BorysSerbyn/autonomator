@@ -18,7 +18,8 @@ type bugReporter struct {
 	win     fyne.Window
 	async   Async
 	name    string
-	hook    bool
+	actions func() []contract.Action
+	noun    func() string
 	redraw  func()
 	fail    func(string)
 	openURL func(string) error
@@ -27,24 +28,18 @@ type bugReporter struct {
 	report    *reportDialog
 }
 
-func newBugReporter(c cli.CLI, win fyne.Window, async Async, name string, hook bool, redraw func(), fail func(string)) *bugReporter {
-	return &bugReporter{cli: c, win: win, async: async, name: name, hook: hook, redraw: redraw, fail: fail, openURL: openURL}
+func newBugReporter(c cli.CLI, win fyne.Window, async Async, name string, actions func() []contract.Action, noun func() string,
+	redraw func(), fail func(string)) *bugReporter {
+	return &bugReporter{cli: c, win: win, async: async, name: name, actions: actions, noun: noun, redraw: redraw, fail: fail, openURL: openURL}
 }
 
-func (b *bugReporter) noun() string {
-	if b.hook {
-		return "hook"
-	}
-	return "routine"
-}
-
-func (b *bugReporter) view(can func(string) bool) fyne.CanvasObject {
-	export := offer(widget.NewButton("Export Logs…", b.exportLogs), can("logs"))
+func (b *bugReporter) view() fyne.CanvasObject {
+	export := offer(widget.NewButton("Export Logs…", b.exportLogs), cli.Can(b.actions(), "logs"))
 	if b.exporting {
 		export.SetText("Exporting…")
 		export.Disable()
 	}
-	report := offer(widget.NewButton("Report a Bug…", b.startReport), can("report"))
+	report := offer(widget.NewButton("Report a Bug…", b.startReport), cli.Can(b.actions(), "report"))
 	export.Importance, report.Importance = widget.LowImportance, widget.LowImportance
 	return right(export, report)
 }
@@ -53,7 +48,8 @@ func (b *bugReporter) exportLogs() {
 	b.exporting = true
 	b.redraw()
 	b.async(func() func() {
-		out, err := b.cli.ExportLogs(b.name, b.hook)
+		var out contract.LogsOutput
+		err := b.cli.Act(&out, b.actions(), "logs")
 		return func() {
 			b.exporting = false
 			if err != nil {
@@ -193,7 +189,12 @@ func (r *reportDialog) send() {
 	r.render()
 	title, what, attach := r.title.Text, r.what.Text, r.attach.Checked
 	r.b.async(func() func() {
-		res, err := r.b.cli.ReportBug(r.b.name, r.b.hook, title, what, attach)
+		args := []string{"--title=" + title, "--description=" + what}
+		if attach {
+			args = append(args, "--include-logs")
+		}
+		var res contract.ReportOutput
+		err := r.b.cli.Act(&res, r.b.actions(), "report", args...)
 		return func() {
 			r.sending = false
 			switch {

@@ -142,7 +142,7 @@ func (p *pipeline) hook(name string) (*App, *Hook, RunConfig, error) {
 	if err != nil {
 		return p.a, nil, RunConfig{}, err
 	}
-	x, err := a.FindAny(name)
+	x, err := a.Runnable(name)
 	if err != nil {
 		return a, nil, RunConfig{}, err
 	}
@@ -300,7 +300,7 @@ func (p *pipeline) queued(d dispatch.Due) {
 		return
 	}
 	logf("%s: queued behind another run %s", d.Hook(), d.Occurrence.ForText())
-	writeStatus(p.a, d.Hook(), p.a.runnable(d.Hook()), forOccurrence(runstatus.Run{StartedAt: *d.QueuedAt, QueuedAt: d.QueuedAt, Outcome: runstatus.OutcomeQueued}, d.Occurrence))
+	writeStatus(p.a, d.Hook(), forOccurrence(runstatus.Run{StartedAt: *d.QueuedAt, QueuedAt: d.QueuedAt, Outcome: runstatus.OutcomeQueued}, d.Occurrence))
 }
 
 func (p *pipeline) stop() {

@@ -50,7 +50,6 @@ type Notification struct {
 	Body           string     `json:"body,omitempty"`
 	Routine        string     "json:\"routine,omitempty\" desc:\"Routine and Run (a run ID, as in `runs show`) are what it's about, if any.\""
 	Run            string     `json:"run,omitempty"`
-	Hook           bool       `json:"hook,omitempty" desc:"Hook is true when Routine names a hook, not a routine."`
 	Stream         string     `json:"stream,omitempty" desc:"Stream is the stream it's about, if any."`
 	Update         bool       `json:"update,omitempty" desc:"Update is true when it's about an update (one installed, or failed):\na click shows the app's updates."`
 	Setup          bool       `json:"setup,omitempty" desc:"Setup is true when it's about setup having steps left: a click shows\nthe app's setup."`

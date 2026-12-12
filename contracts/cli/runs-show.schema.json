@@ -310,10 +310,6 @@
       "$ref": "#/$defs/ProgramExecution",
       "description": "Program is how a program's run went, for runs that got as far as\nstarting it."
     },
-    "hook": {
-      "type": "boolean",
-      "description": "Hook is true for a hook's run."
-    },
     "events": {
       "items": {
         "$ref": "#/$defs/Event"

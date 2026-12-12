@@ -1,5 +1,5 @@
 {
- "name": "tell", "actions": ["stop", "fire", "fire-dry-run", "pause", "logs", "report", "edit", "delete"],
+ "name": "tell", "actions": [{"name": "review", "command": ["routines", "trust", "tell", "--check"]}, {"name": "stop", "command": ["stop", "tell"]}, {"name": "fire", "command": ["routines", "fire", "tell"]}, {"name": "fire-dry-run", "command": ["routines", "fire", "tell", "--dry-run"]}, {"name": "pause", "command": ["routines", "pause", "tell"]}, {"name": "logs", "command": ["routines", "logs", "tell"]}, {"name": "report", "command": ["routines", "report", "tell"]}, {"name": "edit", "command": ["routines", "update", "tell"]}, {"name": "delete", "command": ["routines", "delete", "tell"]}],
  "path": "/home/me/.config/acme/hooks/tell/hook.prompt",
  "description": "Tells me",
  "on": {

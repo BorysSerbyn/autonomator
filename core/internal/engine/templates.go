@@ -67,7 +67,7 @@ func init() {
 	}
 	hookStore.installed = func(id, name, path string) string {
 		return fmt.Sprintf("Installed %s as the hook %q (%s), off and not trusted.\nTurn it on (trust it and its stream, and listen): "+
-			product.Command+" hooks trust %s --resume", id, name, path, name)
+			product.Command+" routines trust %s --resume", id, name, path, name)
 	}
 	streamStore.descFiles = []string{streams.DescriptionFile}
 	streamStore.read = func(t *templates.Template, path, text string) error {
@@ -85,7 +85,7 @@ func init() {
 	}
 	streamStore.installed = func(id, name, path string) string {
 		return fmt.Sprintf("Installed %s as the stream %q (%s), not trusted: it runs once trusted, while a hook that's on listens to it.\n"+
-			"Trusting a hook that listens to it trusts it too ("+product.Command+" hooks trust <hook> --resume)", id, name, path)
+			"Trusting a hook that listens to it trusts it too ("+product.Command+" routines trust <hook> --resume)", id, name, path)
 	}
 	externalAppStore.descFiles = []string{apps.DescriptionFile}
 	externalAppStore.read = func(t *templates.Template, path, text string) error {

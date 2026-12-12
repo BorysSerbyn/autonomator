@@ -1,17 +1,29 @@
 package engine
 
-import "github.com/BorysSerbyn/autonomator/core/internal/programs"
+import (
+	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/pluginapi"
+)
 
 func programDependencies(p programs.Program) Dependencies {
-	var ds Dependencies
-	for _, id := range p.Permissions {
-		ds.Add(Permission{id}, false)
-	}
-	for _, app := range p.Apps {
-		ds.Add(ExternalApp{app.Name}, app.Off)
-	}
+	ds := declared(p.Dependencies, func([]string) bool { return true })
 	if len(p.Secrets) > 0 {
 		ds.Add(SignIn{p.Name}, false)
+	}
+	return ds
+}
+
+func declared(list []pluginapi.Dependency, needed func(tools []string) bool) Dependencies {
+	var ds Dependencies
+	for _, d := range list {
+		if !needed(d.Tools) {
+			continue
+		}
+		if d.Permission != "" {
+			ds.Add(Permission{d.Permission}, d.TurnedOff)
+		} else {
+			ds.Add(ExternalApp{d.App}, d.TurnedOff)
+		}
 	}
 	return ds
 }

@@ -50,7 +50,7 @@ func TestCatchUpHookReplaysAndStaysGreen(t *testing.T) {
 	a := testApp(t)
 	addHook(t, a, "notes", hooks.DescriptionFile, recordingHook+"each-run: stands-alone\n",
 		"read ev; echo \"$ev\" >> got.jsonl; case \"$ev\" in *m2*) exit 1;; esac\n")
-	x, err := a.FindHook("notes")
+	x, err := a.Runnable("notes")
 	if err != nil {
 		t.Fatal(err)
 	}

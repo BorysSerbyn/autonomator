@@ -113,7 +113,7 @@ func TestServeAnswersMatchContracts(t *testing.T) {
 		args    map[string]any
 	}{
 		{"status", nil}, {"routines list", nil}, {"routines show", map[string]any{"routine": "timesheet"}},
-		{"hooks list", nil}, {"hooks show", map[string]any{"hook": "open-meet"}},
+		{"routines show", map[string]any{"routine": "open-meet"}},
 		{"streams list", nil}, {"streams show", map[string]any{"stream": "cal"}},
 		{"runs", map[string]any{"routine": "timesheet"}}, {"runs show", map[string]any{"id": id}},
 	} {

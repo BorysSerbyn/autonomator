@@ -44,11 +44,11 @@ func (a *App) openAppsOf(ctx context.Context, plugin string) error {
 	if !ok {
 		return nil
 	}
-	for _, d := range p.Apps {
-		if d.Off || len(d.Tools) > 0 {
+	for _, d := range p.Dependencies {
+		if d.App == "" || d.TurnedOff || len(d.Tools) > 0 {
 			continue
 		}
-		if err := a.OpenExternalApp(ctx, d.Name); err != nil {
+		if err := a.OpenExternalApp(ctx, d.App); err != nil {
 			return err
 		}
 	}
@@ -65,7 +65,7 @@ func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) {
 	if err != nil || !vals.Bool("apps.keep-open") {
 		return
 	}
-	all, err := a.runnables()
+	all, _, err := a.Runnables()
 	if err != nil {
 		logf("apps: %v", err)
 		return

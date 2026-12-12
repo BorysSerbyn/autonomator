@@ -38,7 +38,7 @@ type Tray struct {
 
 	mu        sync.Mutex
 	status    *contract.RunStatus
-	remote    Remote
+	remote    []contract.HookView
 	rows      string
 	pulse     bool
 	pulsing   chan struct{}
@@ -113,12 +113,10 @@ func remoteRows(s *contract.RunStatus) string {
 }
 
 func (t *Tray) readRemote(rows string) {
-	var remote Remote
+	var remote []contract.HookView
 	if rows != "" {
 		routines, _ := t.cli.Routines()
-		hooks, _ := t.cli.Hooks()
-		remote.Routines = slices.DeleteFunc(routines, func(r contract.HookView) bool { return r.Remote == "" })
-		remote.Hooks = slices.DeleteFunc(hooks, func(h contract.HookView) bool { return h.Remote == "" })
+		remote = slices.DeleteFunc(routines, func(r contract.HookView) bool { return r.Remote == "" })
 	}
 	t.mu.Lock()
 	if t.rows == rows {
@@ -265,30 +263,11 @@ func (t *Tray) showClick(click contract.ClickOutput) {
 		}
 		return
 	}
-	if click.Action == "show-run" && click.Run+click.Routine != "" {
-		switch {
-		case click.Routine == "":
-			t.openRun(click.Run)
-		case click.Hook:
-			t.open(Window{Kind: HookWindow, Routine: click.Routine, Run: click.Run, Gaps: click.Gaps})
-		default:
-			t.open(Window{Kind: RoutineWindow, Routine: click.Routine, Run: click.Run, Gaps: click.Gaps})
-		}
+	if click.Action == "show-run" && click.Routine == "" && click.Run != "" {
+		t.openRun(click.Run)
 		return
 	}
-	if click.Action == "show-stream" && click.Stream != "" {
-		t.open(Window{Kind: StreamWindow, Routine: click.Stream})
-		return
-	}
-	if click.Action == "show-updates" {
-		t.open(Window{Kind: UpdatesWindow})
-		return
-	}
-	if click.Action == "show-setup" {
-		t.open(Window{Kind: SetupWindow})
-		return
-	}
-	t.open(Window{Kind: RoutinesWindow})
+	t.open(ClickWindow(click))
 }
 
 func (t *Tray) Alert(title, text string) {

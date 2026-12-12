@@ -90,7 +90,7 @@ func (a *App) Diagnose(ctx context.Context, now time.Time, local bool) (out Doct
 		}
 	}
 
-	all, broken, err := a.All()
+	all, broken, err := a.Runnables()
 	if err != nil {
 		add("routine", "routines folder", err.Error(), "")
 		return out
@@ -106,27 +106,23 @@ func (a *App) Diagnose(ctx context.Context, now time.Time, local bool) (out Doct
 		rd.Check(ctx, a, x)
 		name := x.Name()
 		for _, p := range rd.All() {
-			addProblem("routine", name, p)
+			addProblem(x.Noun(), name, p)
 		}
 		for _, w := range rd.Warnings {
-			out.Findings = append(out.Findings, Finding{Area: "routine", Subject: name, Problem: w, Warning: true,
-				Fix: "add " + routines.Namespace + ".outcome to its file (`" + product.Command + " guide routines`), then `" +
+			out.Findings = append(out.Findings, Finding{Area: x.Noun(), Subject: name, Problem: w, Warning: true,
+				Fix: "add " + routines.Namespace + ".outcome to its prompt (`" + product.Command + " guide routines`), then `" +
 					product.Command + " routines update " + name + " --from <file>`"})
 		}
 		if rd.ConfigErr == nil {
-			lastRunFinding(add, status, name, false)
+			lastRunFinding(add, status, name)
 		}
 	}
-	a.hookFindings(ctx, status, add, addProblem, func(f Finding) { out.Findings = append(out.Findings, f) })
 	return out
 }
 
-func lastRunFinding(add func(area, subject, problem, fix string), status *runstatus.Status, name string, skipped bool) {
+func lastRunFinding(add func(area, subject, problem, fix string), status *runstatus.Status, name string) {
 	run := status.LastRun(name)
 	if run == nil {
-		return
-	}
-	if run.Outcome == runstatus.OutcomeSkipped && !skipped {
 		return
 	}
 	switch run.Outcome {
@@ -135,34 +131,5 @@ func lastRunFinding(add func(area, subject, problem, fix string), status *runsta
 			"see it: "+product.Command+" runs show "+run.ID)
 	case runstatus.OutcomeNeedsReauth:
 		add("run", name, "its last run needed a sign-in: "+run.Reason, product.Command+" auth status shows which one")
-	}
-}
-
-func (a *App) hookFindings(ctx context.Context, status *runstatus.Status, add func(area, subject, problem, fix string), addProblem func(area, subject string, p problem.Problem), warn func(Finding)) {
-	all, broken, err := a.Hooks()
-	if err != nil {
-		add("hook", "hooks folder", err.Error(), "")
-		return
-	}
-	for _, b := range broken {
-		add("hook", b.Path, b.Err.Error(), "fix it, or `"+product.Command+" hooks delete "+b.Name+"` it")
-	}
-	for _, x := range all {
-		rd := a.Assess(x)
-		if rd.ConfigErr == nil && !rd.Config.Enabled {
-			continue
-		}
-		rd.Check(ctx, a, x)
-		for _, p := range rd.All() {
-			addProblem("hook", x.Name(), p)
-		}
-		for _, w := range rd.Warnings {
-			warn(Finding{Area: "hook", Subject: x.Name(), Problem: w, Warning: true,
-				Fix: "add " + routines.Namespace + ".outcome to its prompt (`" + product.Command + " guide hooks`), then `" +
-					product.Command + " hooks update " + x.Name() + " --from <file>`"})
-		}
-		if rd.ConfigErr == nil {
-			lastRunFinding(add, status, x.Name(), true)
-		}
 	}
 }

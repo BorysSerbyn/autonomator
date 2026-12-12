@@ -35,10 +35,10 @@ func TestCoresAreKept(t *testing.T) {
 	go func() { k.Run(ctx); close(done) }()
 	eventually(t, "rows fetched", func() bool {
 		c, _ := k.Core("homelab")
-		return c.State == session.Connected && len(c.Routines) == 1 && len(c.Hooks) == 1 && c.Status != nil
+		return c.State == session.Connected && len(c.Routines) == 2 && c.Status != nil
 	})
 	c, _ := k.Core("homelab")
-	if c.Status.Health != "attention" || c.Status.Routines[0].Gaps != 1 || c.Hooks[0].On.Stream != "cal" || c.Hello.Version != "6.1.0" || c.LastSeen == nil {
+	if c.Status.Health != "attention" || c.Status.Routines[0].Gaps != 1 || c.Routines[0].On == nil || c.Routines[0].On.Stream != "cal" || c.Hello.Version != "6.1.0" || c.LastSeen == nil {
 		t.Fatalf("%+v", c)
 	}
 	serve.Send(wire.Message{Type: "status", Status: &wire.Status{Health: "ok", Routines: []wire.RowStatus{{Name: "timesheet"}}}})
@@ -57,7 +57,7 @@ func TestCoresAreKept(t *testing.T) {
 	}
 
 	kept := keeper.Load(paths, "homelab")
-	if kept.Status.Health != "ok" || len(kept.Routines) != 1 {
+	if kept.Status.Health != "ok" || len(kept.Routines) != 2 {
 		t.Fatalf("kept %+v", kept)
 	}
 	serve.Set(func(s *fakeserve.Serve) { s.Unreachable = context.DeadlineExceeded })

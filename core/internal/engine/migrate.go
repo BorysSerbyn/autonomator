@@ -39,6 +39,7 @@ var migrations = []migration{
 	trustInstallations,
 	originKeys,
 	installKinds,
+	oneRunList,
 }
 
 func Migrate(configPath string, s secrets.Store) error { return LayoutOf(configPath).migrate(s) }

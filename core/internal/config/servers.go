@@ -170,15 +170,22 @@ func validatePlugin(p pluginapi.Plugin) error {
 	if !ValidName(p.Name) {
 		return fmt.Errorf("plugin %q: names are lowercase letters, digits and dashes", p.Name)
 	}
-	if _, err := permissions.Check(fmt.Sprintf("plugin %q", p.Name), p.Permissions); err != nil {
-		return err
-	}
-	for i, d := range p.Apps {
+	for i, d := range p.Dependencies {
+		named := d.App + d.Permission
 		switch {
-		case !ValidName(d.Name):
-			return fmt.Errorf("plugin %q: app %q: an app's name is lowercase letters, digits and dashes", p.Name, d.Name)
-		case slices.ContainsFunc(p.Apps[:i], func(o pluginapi.App) bool { return o.Name == d.Name }):
-			return fmt.Errorf("plugin %q: app %s twice", p.Name, d.Name)
+		case (d.App == "") == (d.Permission == ""):
+			return fmt.Errorf("plugin %q: a dependency is an app or a permission (pluginapi.App, pluginapi.Permission)", p.Name)
+		case d.Permission != "" && d.TurnedOff:
+			return fmt.Errorf("plugin %q: permission %s: only an app can be turned off", p.Name, d.Permission)
+		case d.App != "" && !ValidName(d.App):
+			return fmt.Errorf("plugin %q: app %q: an app's name is lowercase letters, digits and dashes", p.Name, d.App)
+		case slices.ContainsFunc(p.Dependencies[:i], func(o pluginapi.Dependency) bool { return o.App == d.App && o.Permission == d.Permission }):
+			return fmt.Errorf("plugin %q: %s twice", p.Name, named)
+		}
+		if d.Permission != "" {
+			if _, err := permissions.Check(fmt.Sprintf("plugin %q", p.Name), []string{d.Permission}); err != nil {
+				return err
+			}
 		}
 	}
 	switch {

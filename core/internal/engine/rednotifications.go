@@ -58,7 +58,7 @@ func notifyTurnedRed(a *App, now time.Time) {
 		}
 		_, err := addNotification(a.Layout, notifications.Notification{
 			Kind: notifications.KindFailure, Title: why.Text, Body: body,
-			Routine: why.Routine, Hook: why.Hook, Run: why.Run, Stream: why.Stream,
+			Routine: why.Routine, Run: why.Run, Stream: why.Stream,
 		}, now)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "warning: could not record a notification:", err)
@@ -68,11 +68,9 @@ func notifyTurnedRed(a *App, now time.Time) {
 
 func held(s *runstatus.Status) map[string]bool {
 	out := map[string]bool{}
-	for prefix, list := range map[string][]runstatus.Routine{"routine:": s.Routines, "hook:": s.Hooks} {
-		for _, r := range list {
-			if !r.Enabled || r.LastRun != nil && (r.LastRun.Outcome == runstatus.OutcomeRunning || r.LastRun.Outcome == runstatus.OutcomeQueued) {
-				out[prefix+r.Name] = true
-			}
+	for _, r := range s.Routines {
+		if !r.Enabled || r.LastRun != nil && (r.LastRun.Outcome == runstatus.OutcomeRunning || r.LastRun.Outcome == runstatus.OutcomeQueued) {
+			out["routine:"+r.Name] = true
 		}
 	}
 	return out

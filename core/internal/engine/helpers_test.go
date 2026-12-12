@@ -80,7 +80,7 @@ func statusOf(t testing.TB, a *App, now time.Time) map[string]runstatus.Routine 
 	t.Helper()
 	s := statusFile(t, a, now)
 	out := map[string]runstatus.Routine{}
-	for _, r := range append(s.Routines, s.Hooks...) {
+	for _, r := range s.Routines {
 		out[r.Name] = r
 	}
 	return out
@@ -109,7 +109,7 @@ func writePrompt(t testing.TB, a *App, name, front string) *Hook {
 	if err := os.WriteFile(filepath.Join(a.Layout.Routines(), name+".prompt"), []byte(src), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	x, err := a.Find(name)
+	x, err := a.Runnable(name)
 	if err != nil {
 		t.Fatal(err)
 	}

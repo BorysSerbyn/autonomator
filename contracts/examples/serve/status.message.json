@@ -1,7 +1,7 @@
 {
   "type": "status",
   "status": {
-    "schemaVersion": 2,
+    "schemaVersion": 3,
     "updatedAt": "2026-12-08T14:05:00-05:00",
     "validUntil": "2026-12-08T14:06:00-05:00",
     "health": "attention",
